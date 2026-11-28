@@ -269,6 +269,11 @@ function CombatTacticsSystem:pointOf(c, maneuver)
         local pass = units(d.passM)
         return Position(q.x + v.x * math.min(lead, 2) + dir.x * pass, q.y + v.y * math.min(lead, 2) + dir.y * pass,
             q.z + v.z * math.min(lead, 2) + dir.z * pass), true
+    elseif maneuver == "turnIn" and c.tactics.offset then
+        -- At a point beside the target on its own side, held for the maneuver and carried with the
+        -- target: one long curve in, not a chase after a point that jumps.
+        local o = c.tactics.offset
+        return Position(q.x + o.x, q.y + o.y, q.z + o.z), false
     elseif maneuver == "turnIn" or maneuver == "bombRun" then
         return Position(q.x, q.y, q.z), true
     elseif maneuver == "bracket" then
@@ -506,6 +511,18 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
         tactics.maneuver, tactics.since = want, now
         tactics.leg = nil
         if want == "evade" then tactics.evadedAt = now end
+        tactics.offset = nil
+    end
+    -- A turn-in holds its point beside the target until it gets there (within a second's flight),
+    -- then picks the next.
+    if want == "turnIn" and doctrine.runDistanceM then
+        local o = tactics.offset
+        if o then
+            local ox, oy, oz = c.targetPos.x + o.x - c.pos.x, c.targetPos.y + o.y - c.pos.y, c.targetPos.z + o.z - c.pos.z
+            local reach = units(doctrine.combatSpeedMS or 1000)
+            if ox * ox + oy * oy + oz * oz < reach * reach then o = nil end
+        end
+        tactics.offset = o or self:turnInOffset(c, doctrine)
     end
     if Maneuvers[want] then return self:flyManeuver(ship, agent, tactics, c, Maneuvers[want], fresh) end
     -- An extension, a jink, an egress and a retreat keep their point; the others follow the target.
@@ -516,6 +533,24 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
     end
     local point, facesTarget = self:pointOf(c, want)
     self:fly(ship, agent, tactics, c, point, facesTarget)
+end
+
+---A turn-in's point from its target, as the old game's attack picked it: a random direction on
+---the ship's own side of the target (a little flattened), between close in and most of its run
+---distance out, near more often than far.
+---@param c table The look
+---@param doctrine CombatDoctrine
+---@return table offset {x, y, z} in game units
+function CombatTacticsSystem:turnInOffset(c, doctrine)
+    local rng = self.rng
+    local x, y, z = rng:getUniform() * 2 - 1, (rng:getUniform() * 2 - 1) * 0.4, rng:getUniform() * 2 - 1
+    local l = math.max(math.sqrt(x * x + y * y + z * z), 1e-9)
+    x, y, z = x / l, y / l, z / l
+    -- The ship's own side: toward the ship, against its line to the target.
+    if x * c.dir.x + y * c.dir.y + z * c.dir.z > 0 then x, y, z = -x, -y, -z end
+    local near, far = units(doctrine.breakDistanceM or 350) * 2, units(doctrine.runDistanceM) * 0.6
+    local r = near + (far - near) * rng:getUniform() ^ 2
+    return { x = x * r, y = y * r, z = z * r }
 end
 
 ---Flies a tactical maneuver's legs in turn: a leg's point is fixed in the ship's axes where the leg
