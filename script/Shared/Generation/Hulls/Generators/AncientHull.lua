@@ -136,7 +136,7 @@ end
 ---@param seed integer
 ---@param params table {length, width, height, segments, decks (share of segments with a deck block),
 ---pods (share with flank pods), shoulders (share with shoulder blocks), prow {length, scale}, fins {count 2|4,
----span, chord, dihedral, sweep},
+---span, chord, dihedral, sweep, thickness (share of the chord)},
 ---ribs (share of flanks ribbed), engines {columns, rows} (a bank of nozzles at the tail), engineLength,
 ---waist (chance of a narrow module between a fore and an aft section),
 ---parts, hardpoints, albedo, smoothAngle} (number ranges as {lo, hi})
@@ -249,7 +249,8 @@ function AncientHull:generate(seed, params)
         local chord = L * pick(rng, fins.chord or { 0.08, 0.12 })
         local dihedral = math.rad(pick(rng, fins.dihedral or { 25, 45 }))
         local sweep = L * pick(rng, fins.sweep or { 0.04, 0.09 })
-        local thick = unit * 1.4
+        -- As thick as a share of its chord (a slab, not a card), at least a hull unit and a half.
+        local thick = math.max(unit * 1.4, chord * pick(rng, fins.thickness or 0.08))
         local rootZ = last.z1 - chord * 0.7
         for f = 1, count do
             local up = f <= 2 and 1 or -1
