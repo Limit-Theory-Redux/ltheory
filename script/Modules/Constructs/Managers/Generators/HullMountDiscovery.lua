@@ -478,6 +478,30 @@ end
 ---@param seed integer
 ---@param options table
 ---@return string
+---A string of what `value` holds, the same for equal content: tables by their sorted keys, numbers
+---to 6 digits, vectors and quaternions (cdata) by their components. A table's address would differ
+---for every ship, though ships of a design carry equal sockets.
+---@param value any
+---@return string
+local function signature(value)
+    local kind = type(value)
+    if kind == "number" then return string.format("%.6g", value) end
+    if kind == "table" then
+        local keys = {}
+        for key in pairs(value) do keys[#keys + 1] = key end
+        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        local parts = {}
+        for i, key in ipairs(keys) do parts[i] = tostring(key) .. "=" .. signature(value[key]) end
+        return "{" .. table.concat(parts, ",") .. "}"
+    end
+    if kind == "cdata" then
+        local ok, w = pcall(function() return value.w end)
+        local xyz = string.format("%.6g,%.6g,%.6g", value.x, value.y, value.z)
+        return "(" .. xyz .. (ok and w and string.format(",%.6g", w) or "") .. ")"
+    end
+    return tostring(value)
+end
+
 local function discoveryKey(mountSpecs, seed, options)
     local parts = { tostring(seed) }
     for _, spec in ipairs(mountSpecs or {}) do
@@ -488,7 +512,7 @@ local function discoveryKey(mountSpecs, seed, options)
         "minimumFootprintRadius", "mirrorTolerance", "socketTolerance", "minimumForwardClearance" }) do
         parts[#parts + 1] = tostring(options[name])
     end
-    parts[#parts + 1] = tostring(options.structuralSockets)
+    parts[#parts + 1] = signature(options.structuralSockets)
     return table.concat(parts, "|")
 end
 
