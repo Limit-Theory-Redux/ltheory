@@ -231,6 +231,17 @@ function BattleTestbed:onSim(data)
     self.weaponCombat:preUpdate(dt)
     self.world:update(dt)
     self.weaponCombat:update(dt)
+    -- Maneuver switches, for the status (how often ships change their minds).
+    for _, side in ipairs(self.sides) do
+        side.switches, side.lastManeuver = side.switches or 0, side.lastManeuver or {}
+        for _, ship in ipairs(side.ships) do
+            local tactics = Registry:hasEntity(ship) and ship:get(Factions.CombatTactics)
+            local maneuver = tactics and tactics:getManeuver()
+            local before = side.lastManeuver[ship.id]
+            if maneuver and before and maneuver ~= before then side.switches = side.switches + 1 end
+            side.lastManeuver[ship.id] = maneuver
+        end
+    end
 end
 
 ---What the battle is now, as lines of text.
@@ -253,11 +264,27 @@ function BattleTestbed:statusLines()
         end
         local maneuvers, names, wingmen = {}, {}, 0
         local moraleSum, moraleCount = 0, 0
-        local speedSum, speedCount = 0, 0
+        local speedSum, speedCount, slipSum, slipCount, turnSum, rollSum = 0, 0, 0, 0, 0, 0
         for _, ship in ipairs(side.ships) do
             local rb = side.kinds[ship.id] == "Fighter" and Registry:hasEntity(ship) and ship:get(PhysicsComponents.RigidBody)
             local body = rb and rb:getRigidBody()
-            if body then speedSum, speedCount = speedSum + body:getSpeed() / METRE, speedCount + 1 end
+            if body then
+                speedSum, speedCount = speedSum + body:getSpeed() / METRE, speedCount + 1
+                -- How hard it turns its nose (a jittery flight turns all the time), and how fast it
+                -- rolls about it.
+                local w, f = body:getVelocityA(), body:getRot():getForward()
+                local roll = w.x * f.x + w.y * f.y + w.z * f.z
+                turnSum = turnSum + math.deg(math.sqrt(math.max(w:length() ^ 2 - roll * roll, 0)))
+                rollSum = rollSum + math.deg(math.abs(roll))
+                -- Sideslip: the angle between the nose and the way the fighter moves.
+                local v = body:getVelocity()
+                local speed = v:length()
+                if speed > 1e-9 then
+                    local forward = body:getRot():getForward()
+                    local cos = math.max(-1, math.min(1, (v.x * forward.x + v.y * forward.y + v.z * forward.z) / speed))
+                    slipSum, slipCount = slipSum + math.deg(math.acos(cos)), slipCount + 1
+                end
+            end
             local tactics = Registry:hasEntity(ship) and ship:get(Factions.CombatTactics)
             if tactics and tactics.leadId then wingmen = wingmen + 1 end
             local captain = Registry:hasEntity(ship) and PeopleManager:commanderOf(ship)
@@ -272,8 +299,10 @@ function BattleTestbed:statusLines()
         table.sort(names)
         for i, name in ipairs(names) do names[i] = name .. " " .. maneuvers[name] end
         lines[#lines + 1] = string.format(
-            "%s: %d ships (%d wingmen), %d engaging %d targets, %d lost, fighters at %.0f m/s, morale %.2f | %s",
+            "%s: %d ships (%d wingmen), %d engaging %d targets, %d lost, fighters at %.0f m/s slipping %.0f° turning %.0f°/s rolling %.0f°/s, %.1f switches a minute, morale %.2f | %s",
             side.name, #side.ships, wingmen, engaging, distinct, side.lost, speedCount > 0 and speedSum / speedCount or 0,
+            slipCount > 0 and slipSum / slipCount or 0, speedCount > 0 and turnSum / speedCount or 0, speedCount > 0 and rollSum / speedCount or 0,
+            side.switches and self.simTime > 0 and side.switches / math.max(#side.ships, 1) / (self.simTime / 60) or 0,
             moraleCount > 0 and moraleSum / moraleCount or 0, table.concat(names, ", "))
     end
     local wrecks, hulks = 0, 0

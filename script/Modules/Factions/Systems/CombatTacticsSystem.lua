@@ -102,8 +102,9 @@ end
 function CombatTacticsSystem:release(ship)
     local tactics = ship:get(CombatTactics)
     if not tactics then return end
-    -- Its combat speed was its tactics': it flies at its own again.
+    -- Its combat speed and flying were its tactics': it flies at its own again.
     if tactics.speedCapMS then Nav.setMaxSpeed(ship, nil) end
+    Nav.setNoseOnCourse(ship, false)
     ship:remove(CombatTactics)
 end
 
@@ -363,6 +364,8 @@ function CombatTacticsSystem:fly(ship, agent, tactics, c, point, facesTarget)
     if tactics.speedCapMS ~= cap or (cap and not ship:get(Nav.Components.MaxSpeed)) then
         Nav.setMaxSpeed(ship, cap and units(cap) or nil)
         tactics.speedCapMS = cap
+        -- And it flies like an aircraft: nose on its course, carving its turns, not sliding.
+        Nav.setNoseOnCourse(ship, true)
     end
 end
 

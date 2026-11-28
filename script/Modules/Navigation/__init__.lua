@@ -62,6 +62,18 @@ function Nav.setMaxSpeed(ship, speed)
     end
 end
 
+---Makes a ship's nose hold its course at all times (`true`), as an aircraft flies, so it carves its
+---turns instead of sliding through them with its nose on the acceleration; `false` gives the
+---default back. For a ship that has a navigation agent; it lasts as long as the agent.
+---@param ship Entity
+---@param on boolean
+function Nav.setNoseOnCourse(ship, on)
+    local agent = ship:get(Components.NavAgent)
+    if agent and worldEntity then
+        worldEntity:get(Components.NavWorld):getNav():setNoseOnCourse(agent:getSlot(), on)
+    end
+end
+
 ---Cancels the orders that have not ended and destroys the navigation world. Call it before the
 ---ships' bodies leave physics.
 function Nav.detach()
