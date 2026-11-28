@@ -129,6 +129,7 @@ return function(seed, config)
             lightColor = config.lightColor,
             lightIntensity = config.lightIntensity,
             lightRadius = config.lightRadius,
+            velocity = config.velocity,
         }),
         Rendering.Render(render))
 

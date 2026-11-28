@@ -421,6 +421,7 @@ function WeaponCombatSystem:explodeDestroyedTargets()
         local preset = presets[record.sizeClass]
         if preset then
             local pos = record.body:getPos()
+            local v = record.body:getVelocity()
             -- As large as the ship that dies (`DEATH_EXPLOSION_RADII` of its bounding radius), its
             -- class's preset the most: a fighter's fireball is tens of metres, not kilometres.
             local radius = record.body.getBoundingRadius and record.body:getBoundingRadius() or preset.size
@@ -434,6 +435,8 @@ function WeaponCombatSystem:explodeDestroyedTargets()
                 -- Its light scaled with it, or bloom makes a small blast a big glow.
                 lightIntensity = preset.lightIntensity * math.max(0.1, share),
                 lightRadius = math.min(preset.lightRadius, size * 1.5),
+                -- It carries on with the ship's motion, as a wreck would.
+                velocity = { x = v.x, y = v.y, z = v.z },
             })
         end
     end
