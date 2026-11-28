@@ -1,0 +1,79 @@
+# Battle AI: plan
+
+How ships fight: which maneuvers they fly, chosen by what they are and what they carry. This is the
+plan the work follows; the sections are marked as they are built.
+
+## What there is now
+
+A ship on a fighting job (`CombatAgentSystem`) picks a hostile (spread over the enemy) and flies a
+Follow order 1.5 km behind it; its turrets aim and fire on their own (`WeaponCombatSystem`). Two
+fighters that follow each other circle at low speed and turn in place: there is no maneuver, no
+reaction to being hit, and a large ship would do exactly what a fighter does. Legacy's `Attack` flew
+to a random point round the target every 5–10 s; no roles either.
+
+## Layers
+
+| Layer | Decides | How often | Where |
+|---|---|---|---|
+| Strategy | fight or not, whom (target spread), retreat | every 2 s | `CombatAgentSystem` (captain) |
+| Tactics | the maneuver now (attack run, extend, evade, hold range...) | every 0.25–0.5 s, staggered | `CombatTacticsSystem` (new) |
+| Maneuver | where to fly and where to point the nose | when the maneuver changes or its point is spent | nav orders (MoveTo point + facing, Follow offset, Orbit, Hold), retargeted in place |
+| Guns | aim and fire, on the captain's target first | every frame | `WeaponCombatSystem` (as now) |
+
+The tactics layer never steers: it gives navigation a point and a facing, and changes them when the
+maneuver says so. Navigation already flies to a moving point with the nose on another target
+(`facing`), so an attack run is "fly through a point past the target, nose on the target", and an
+extension is "fly to a point far out, nose ahead".
+
+## Doctrines
+
+A doctrine is how a kind of ship fights: a behaviour tree (data, `CombatDoctrineDefs`) over a few
+maneuvers, with parameters. A ship's doctrine comes from its hull size and its weapons' roles
+(`MountRole`: line, heavy, missile, point defense, capital heavy), so equipment decides, as in the
+economy. A captain's traits will shift the parameters (aggression, caution) once People have them.
+
+| Doctrine | Ships | Fights by |
+|---|---|---|
+| Dogfighter | small hulls with line guns (fighters, interceptors) | attack runs through the target's path, overshoot and extend, turn back for the next run; jink when hit; break off when its hull is low |
+| Bomber | small/medium hulls with heavy or missile mounts | stand off, line up on a large target, run in straight to release range, fire, egress straight out past it, come round for another pass; avoids dogfights, ignores small craft |
+| Gunship | medium hulls with turrets | holds its guns' best range from the target, sideways to it (an Orbit at that range, facing so the turret arcs bear), keeps moving; never closes like a fighter |
+| Capital | large hulls | slow; holds long range, turns its broadside, stays with its escorts; point defense against small craft is the guns' job |
+| Evader | unarmed (haulers, miners) | flee: away from threats, to the nearest friendly station or patrol |
+
+## Behaviour trees
+
+A small runtime (`Shared/Tools/BehaviourTree`): selector, sequence, condition and action nodes,
+built once per doctrine from its definition and shared by every ship that uses it. A ship keeps only
+its state (the running node, a maneuver's point and timers) in a component (`CombatTacticsComponent`),
+so a thousand ships share a handful of trees. Conditions read a per-tick blackboard the system fills
+once per ship (distance and bearing to the target, closing speed, own hull share, being hit lately,
+the target's size class). Actions start or keep a maneuver.
+
+The dogfighter's tree, as an example:
+
+```
+selector
+  sequence: hull low      -> retreat (to the nearest friendly station or away)
+  sequence: hit lately    -> evade (jink: a point off the current path, a short time)
+  sequence: too close / overshot -> extend (fly out ahead to run distance)
+  sequence: lined up      -> attack run (through a point past the target, nose on it)
+  turn in   (come round toward the target at speed)
+```
+
+## Performance
+
+- Tactics tick staggered over ships (0.25–0.5 s each), not per frame; most ticks keep the maneuver.
+- A maneuver sets its nav order once and retargets it (`Nav.retarget`) when its point is spent,
+  instead of cancelling and ordering again (each new order plans).
+- The blackboard reads what is already there (the target record, the body, health); no queries.
+- Trees are shared; per ship only a few numbers. Later the tactics can run on a worker like the
+  captains' job choice (`JobPlanner`), since they only read a snapshot.
+
+## Phases
+
+1. Tactics system, behaviour tree runtime, dogfighter doctrine (attack run, extend, turn in, evade
+   when hit, retreat when the hull is low); the battle testbed shows the maneuvers per side.
+2. Doctrine by hull and weapons; the gunship doctrine and a larger armed ship kind to test it.
+3. Bomber doctrine and a bomber kind (heavy or missile mount), run on a large target.
+4. Wings in battle: a formation's leader picks the maneuver, the wingmen follow it or pair off.
+5. Captains' traits shift the parameters; morale makes crews break off (People).
