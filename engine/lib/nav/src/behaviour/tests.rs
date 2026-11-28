@@ -1,5 +1,28 @@
 use super::*;
 use crate::agent::Frame;
+use crate::controller::VELOCITY_GAIN;
+
+// The functions under test, for the velocity loop of a short step. They shadow the glob import.
+
+fn arrive(body: &Body, profile: &Profile, goal: &Goal) -> Wanted {
+    super::arrive(body, profile, goal, VELOCITY_GAIN)
+}
+
+fn arrive_at(body: &Body, profile: &Profile, point: DVec3, point_velocity: DVec3) -> Wanted {
+    super::arrive_at(body, profile, point, point_velocity, VELOCITY_GAIN)
+}
+
+fn seek(body: &Body, profile: &Profile, goal: &Goal, pass_speed: Speed) -> Wanted {
+    super::seek(body, profile, goal, pass_speed, VELOCITY_GAIN)
+}
+
+fn steer(behaviour: &Behaviour, body: &Body, profile: &Profile) -> (Wanted, Goal) {
+    super::steer(behaviour, body, profile, VELOCITY_GAIN)
+}
+
+fn stopping_speed(profile: &Profile, distance: f64) -> f64 {
+    crate::braking::stopping_speed(profile, distance, VELOCITY_GAIN)
+}
 
 fn body_at(position: DVec3) -> Body {
     Body {

@@ -2,6 +2,7 @@
 --   * MoveTo to a point past a planet (a plan with corners, the drive, progress and route), to a body,
 --     and to a point in a moving body's frame;
 --   * the approach specs (stand-off, point, refused) and the facing goal;
+--   * arriving and holding when each step is long;
 --   * the queue, priorities, and control ownership (a claim, a piloted ship);
 --   * Patrol with and without a loop, Hold, Orbit (a named plane, the ship's plane, a planet in a moving
 --     well) and Follow (in and out of the join range, a leader that leaves it);
@@ -40,6 +41,13 @@ local Phase      = PlanFlight.Phase
 local Components = Nav.Components
 
 local STEP = 1 / 60
+-- The step of a slow or time-accelerated frame, long against the control loops' response.
+local LONG_STEP = 1 / 4
+-- Simulated seconds a ship stays at rest on a point, without a break, to count as settled there.
+local RESTED_S = 10
+-- The speed under which a ship is at rest on a point, in game units per second: one long step moves
+-- it a small part of the arrival radius, which a ship stepping to and fro across the point doesn't.
+local AT_REST = 0.005
 -- Bounds that turn a flight or a wait that never ends into a failure.
 local MAX_FLIGHT_S = 240
 local PLAN_WAIT_S  = 30
@@ -115,26 +123,29 @@ end
 
 ---One step of the simulation, in the order a frame runs it.
 ---@param well table|nil The moving well of the scene
-function OrdersTest:step(well)
-    Nav.update(STEP)
-    TravelDriveSystem:update(STEP)
+---@param dt number|nil The step's length in seconds, `STEP` if nil
+function OrdersTest:step(well, dt)
+    dt = dt or STEP
+    Nav.update(dt)
+    TravelDriveSystem:update(dt)
     if well then
-        OrbitalSystem:update(well.orbiters, STEP, well.followers)
-        GravityWellSystem:update(STEP, self.world:getSolverSubsteps())
+        OrbitalSystem:update(well.orbiters, dt, well.followers)
+        GravityWellSystem:update(dt, self.world:getSolverSubsteps())
     end
     ShipFlightSystem:update()
-    self.world:update(STEP)
+    self.world:update(dt)
 end
 
 ---Steps until `done()` holds, for at most `seconds` of simulated time.
 ---@param done fun(): boolean
 ---@param seconds number
 ---@param well table|nil
+---@param dt number|nil The length of each step in seconds, `STEP` if nil
 ---@return boolean reached
-function OrdersTest:flyUntil(done, seconds, well)
-    for _ = 1, math.floor(seconds / STEP) do
+function OrdersTest:flyUntil(done, seconds, well, dt)
+    for _ = 1, math.floor(seconds / (dt or STEP)) do
         if done() then return true end
-        self:step(well)
+        self:step(well, dt)
     end
     return done()
 end
@@ -359,6 +370,45 @@ function OrdersTest:caseApproachStandOff()
         string.format("%.1f of %.1f", dist, want))
     self:check(dist > defaultStop, name .. "wider radii stop the ship farther out",
         string.format("%.1f against %.1f", dist, defaultStop))
+end
+
+---With long steps, a MoveTo to a point is done and a Hold after it brings the ship to rest: it
+---doesn't swing back and forth about its point.
+function OrdersTest:caseMoveToLongSteps()
+    local name = "a point at long steps: "
+    local ship = self:ship(Position(0, 0, 0))
+    local point = Position(LEG, 0, 0)
+    local order = Nav.order(ship.entity, Nav.Orders.MoveTo { target = point })
+    Nav.update(0)
+    self:awaitPlan(order)
+    local closest = math.huge
+    local reached = self:flyUntil(function()
+        closest = math.min(closest, ship.rb:getPos():distance(point))
+        return Nav.status(order) == Status.Done
+    end, MAX_FLIGHT_S, nil, LONG_STEP)
+    self:check(reached, name .. "the order is done",
+        string.format("closest %.4f, now %.4f at speed %.4f", closest, ship.rb:getPos():distance(point),
+            ship.rb:getSpeed()))
+    self:check(within(ship, point, NavConfig.pointArrival() * ARRIVED_SLACK), name .. "the ship is at the point",
+        string.format("%.4f from it", ship.rb:getPos():distance(point)))
+
+    -- An order ends on the first step that finds the ship in range, which a ship swinging about its
+    -- point passes too. A Hold doesn't end, so it shows whether the ship comes to rest.
+    local at = ship.rb:getPos()
+    local hold = Nav.order(ship.entity, Nav.Orders.Hold())
+    local restSteps, farthest = 0, 0
+    local rested = self:flyUntil(function()
+        local atRest = ship.rb:getSpeed() < AT_REST and within(ship, at, NavConfig.pointArrival())
+        restSteps = atRest and restSteps + 1 or 0
+        farthest = math.max(farthest, ship.rb:getPos():distance(at))
+        return restSteps * LONG_STEP >= RESTED_S
+    end, MAX_FLIGHT_S, nil, LONG_STEP)
+    self:check(rested, name .. "a hold brings the ship to rest on its point",
+        string.format("farthest %.4f, now %.4f at speed %.4f", farthest, ship.rb:getPos():distance(at),
+            ship.rb:getSpeed()))
+    Nav.cancel(hold)
+    self:step()
+    self:finish({ order, hold }, { ship })
 end
 
 ---A station's default approach is a point, and the ship stops at it.
@@ -1460,6 +1510,7 @@ function OrdersTest:onInit()
     self:caseMoveToBody()
     self:caseApproachStandOff()
     self:caseApproachPoint()
+    self:caseMoveToLongSteps()
     self:caseApproachRefused()
     self:caseFacingHold()
     self:caseFacingMoveTo()
