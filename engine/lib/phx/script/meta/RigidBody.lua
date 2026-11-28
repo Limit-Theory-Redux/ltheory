@@ -178,6 +178,13 @@ function RigidBody:getMass() end
 ---@param mass number
 function RigidBody:setMass(mass) end
 
+-- Sets the mass with the inertia of a solid box the size of the collider's local bounding box,
+-- its axes the body's own: a flying body turns about each of its axes on its own, as its
+-- controller assumes. The inertia a hull's shape gives can have its principal axes off the
+-- body's (a hull heavier on top: fins, towers), and a hard pitch or yaw then rolls it too.
+---@param mass number
+function RigidBody:setMassAxisAligned(mass) end
+
 -- Children return the parent position.
 ---@param result Position [out]
 function RigidBody:getPos(result) end
