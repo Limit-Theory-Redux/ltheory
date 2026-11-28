@@ -267,7 +267,7 @@ function BattleTestbed:statusLines()
                 if not targets[target] then targets[target], distinct = true, distinct + 1 end
             end
         end
-        local maneuvers, names, wingmen = {}, {}, 0
+        local maneuvers, names, wingmen, wings = {}, {}, 0, 0
         local moraleSum, moraleCount = 0, 0
         local speedSum, speedCount, slipSum, slipCount, turnSum, rollSum = 0, 0, 0, 0, 0, 0
         for _, ship in ipairs(side.ships) do
@@ -292,6 +292,7 @@ function BattleTestbed:statusLines()
             end
             local tactics = Registry:hasEntity(ship) and ship:get(Factions.CombatTactics)
             if tactics and tactics.leadId then wingmen = wingmen + 1 end
+            if tactics and #tactics.wingIds > 0 then wings = wings + 1 end
             local captain = Registry:hasEntity(ship) and PeopleManager:commanderOf(ship)
             local persona = captain and captain:get(PeopleComponents.Person)
             if persona then moraleSum, moraleCount = moraleSum + persona:getMorale(), moraleCount + 1 end
@@ -304,8 +305,8 @@ function BattleTestbed:statusLines()
         table.sort(names)
         for i, name in ipairs(names) do names[i] = name .. " " .. maneuvers[name] end
         lines[#lines + 1] = string.format(
-            "%s: %d ships (%d wingmen), %d engaging %d targets, %d lost, fighters at %.0f m/s slipping %.0f° turning %.0f°/s rolling %.0f°/s, %.1f switches a minute, morale %.2f | %s",
-            side.name, #side.ships, wingmen, engaging, distinct, side.lost, speedCount > 0 and speedSum / speedCount or 0,
+            "%s: %d ships (%d wings, %d wingmen), %d engaging %d targets, %d lost, fighters at %.0f m/s slipping %.0f° turning %.0f°/s rolling %.0f°/s, %.1f switches a minute, morale %.2f | %s",
+            side.name, #side.ships, wings, wingmen, engaging, distinct, side.lost, speedCount > 0 and speedSum / speedCount or 0,
             slipCount > 0 and slipSum / slipCount or 0, speedCount > 0 and turnSum / speedCount or 0, speedCount > 0 and rollSum / speedCount or 0,
             side.switches and self.simTime > 0 and side.switches / math.max(#side.ships, 1) / (self.simTime / 60) or 0,
             moraleCount > 0 and moraleSum / moraleCount or 0, table.concat(names, ", "))

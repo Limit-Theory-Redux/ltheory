@@ -18,8 +18,9 @@ local Component = require("Core.ECS.Component")
 ---@field legPoint Position|nil That leg's point, when it is fixed where the leg started
 ---@field mirror integer 1, or -1 for a maneuver flown to the other side
 ---@field leadId integer|nil As a wingman: its lead's entity id
----@field wingId integer|nil As a lead: its wingman's entity id
----@field side integer A wingman's side of its lead: 1 right, -1 left
+---@field wingIds integer[] As a lead: its wingmen's entity ids (up to three)
+---@field slot integer A wingman's place in its wing: 1 and 2 beside its lead, 3 above and behind
+---@field side integer A wingman's side of its lead: 1 right, -1 left, 0 above (the third slot)
 ---@field threatenedAt number When it last had an enemy on its tail (a lead's wingman covers it)
 ---@field offset table|nil A turn-in's point from its target {x, y, z} (game units), held for the maneuver
 ---@field speedCapMS number|nil The combat speed it is held to (its doctrine's), in metres a second
@@ -41,7 +42,8 @@ local CombatTacticsComponent = Subclass("CombatTacticsComponent", Component, fun
     self.legPoint = nil
     self.mirror = 1
     self.leadId = nil
-    self.wingId = nil
+    self.wingIds = {}
+    self.slot = 1
     self.side = 1
     self.threatenedAt = -math.huge
 end)

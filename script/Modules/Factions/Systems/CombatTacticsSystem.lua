@@ -28,9 +28,11 @@ local People = require("Modules.People.Components")
 ---every tick and ordered anew when the nose's goal changes.
 ---A tactical maneuver (`ManeuverDefs`: a break turn, a Split-S, an Immelmann, a high yo-yo) is flown
 ---leg by leg and runs to its end; only a retreat cuts in. Every `pairS` the free dogfighters of a
----side pair up with a partner within `pairRangeM` (`pair`): the lead fights by its doctrine, the
----wingman by the Wingman doctrine on its lead's target (covering it, bracketing its target, holding its
----slot) until either is gone. The captain's traits and morale (`TraitDefs`) shift the doctrine: an
+---side form wings within `pairRangeM` (`pair`): a lead and up to `wingSize` - 1 wingmen, the first
+---two beside it and the third above and behind. The lead fights by its doctrine, the wingmen by the
+---Wingman doctrine on its lead's target (covering it, holding their slots, and bracketing its target
+---from both sides and from above: a pincer) until they are gone; a lead short of wingmen takes on
+---free ones near it. The captain's traits and morale (`TraitDefs`) shift the doctrine: an
 ---aggressive captain attacks from wider angles and stays in longer, a cautious one jinks sooner and
 ---breaks off earlier, low morale breaks off earlier still, and an undisciplined wingman leaves its slot
 ---to hunt.
@@ -49,6 +51,8 @@ function CombatTacticsSystem:registerVars()
     self.tickS = 0.35
     self.pairS = 3
     self.pairRangeM = 3000
+    -- A wing: its lead and up to three wingmen.
+    self.wingSize = 4
     self.nextPairAt = 0
     self.rng = RNG.FromTime()
     ---@type table<string, BehaviourTree>
@@ -282,19 +286,27 @@ function CombatTacticsSystem:pointOf(c, maneuver)
         local lx, ly, lz = q.x - lead.pos.x, q.y - lead.pos.y, q.z - lead.pos.z
         local ll = math.max(math.sqrt(lx * lx + ly * ly + lz * lz), 1e-9)
         lx, ly, lz = lx / ll, ly / ll, lz / ll
+        local side, pass = units(d.bracketM), units(d.passM)
+        if c.tactics.side == 0 then
+            -- The third wingman closes the pincer from above the lead's line.
+            local ux, uy, uz = c.lead.up.x, c.lead.up.y, c.lead.up.z
+            return Position(q.x + ux * side + dir.x * pass, q.y + uy * side + dir.y * pass, q.z + uz * side + dir.z * pass), true
+        end
         -- Across the lead's line, on the wingman's side: up x the lead's line.
         local sx, sy, sz = -lz * c.tactics.side, 0, lx * c.tactics.side
         local sl = math.max(math.sqrt(sx * sx + sz * sz), 1e-9)
-        local side, pass = units(d.bracketM), units(d.passM)
         return Position(q.x + sx / sl * side + dir.x * pass, q.y + ly * 0, q.z + sz / sl * side + dir.z * pass), true
     elseif maneuver == "formUp" then
         -- The slot beside and behind the lead, where the lead will be in half a second.
         local lead, slot = c.lead, units(d.slotM)
-        local r, f, v = lead.right, lead.forward, lead.velocity
+        local r, f, u, v = lead.right, lead.forward, lead.up, lead.velocity
         local s = c.tactics.side
-        return Position(lead.pos.x + v.x * 0.5 + r.x * slot * s - f.x * slot * 0.7,
-            lead.pos.y + v.y * 0.5 + r.y * slot * s - f.y * slot * 0.7,
-            lead.pos.z + v.z * 0.5 + r.z * slot * s - f.z * slot * 0.7), false
+        -- Beside it (the second wingman a little further back), or the third above and behind.
+        local across, back, above = slot * s, slot * (0.7 + 0.3 * (c.tactics.slot - 1)), 0
+        if s == 0 then across, back, above = 0, slot * 1.3, slot * 0.6 end
+        return Position(lead.pos.x + v.x * 0.5 + r.x * across - f.x * back + u.x * above,
+            lead.pos.y + v.y * 0.5 + r.y * across - f.y * back + u.y * above,
+            lead.pos.z + v.z * 0.5 + r.z * across - f.z * back + u.z * above), false
     elseif maneuver == "egress" then
         -- Straight out, away from the target, a little off its line so the next run comes from aside.
         local ox, oy, oz = across(dir, self.rng:getUniform() * math.pi * 2)
@@ -422,48 +434,77 @@ function CombatTacticsSystem:leadOf(tactics)
     return lead
 end
 
----Pairs the free dogfighters of each side: each with the nearest free one of its side within
----`pairRangeM`, the first the lead. A pair whose wingman is gone frees its lead.
+---Forms the free dogfighters of each side into wings: a lead short of wingmen takes on the nearest
+---free one within `pairRangeM`, and the free ones left pair up, the first the lead. A wingman whose
+---lead is gone is free again; a lead keeps the wingmen that still follow it.
 function CombatTacticsSystem:pair()
-    local free = {}
+    local leads, free = {}, {}
     for ship, tactics in Registry:view(CombatTactics) do
-        if tactics.wingId then
-            local wing = Entity(tactics.wingId)
+        local kept = {}
+        for _, id in ipairs(tactics.wingIds) do
+            local wing = Entity(id)
             local wingTactics = Registry:hasEntity(wing) and wing:get(CombatTactics)
-            if not wingTactics or wingTactics.leadId ~= ship.id then tactics.wingId = nil end
+            if wingTactics and wingTactics.leadId == ship.id then kept[#kept + 1] = id end
         end
-        if tactics.doctrine == "Dogfighter" and not tactics.wingId and not self:leadOf(tactics) then
+        tactics.wingIds = kept
+        if tactics.doctrine == "Dogfighter" and not self:leadOf(tactics) then
             local rb = ship:get(PhysicsComponents.RigidBody)
             local body = rb and rb:getRigidBody()
             local faction = FactionManager:factionOf(ship)
             if body and faction then
-                free[faction.id] = free[faction.id] or {}
-                table.insert(free[faction.id], { ship = ship, tactics = tactics, pos = body:getPos() })
+                local entry = { ship = ship, tactics = tactics, pos = body:getPos() }
+                if #kept > 0 then
+                    leads[faction.id] = leads[faction.id] or {}
+                    table.insert(leads[faction.id], entry)
+                else
+                    free[faction.id] = free[faction.id] or {}
+                    table.insert(free[faction.id], entry)
+                end
             end
         end
     end
     local range = units(self.pairRangeM)
-    for _, list in pairs(free) do
+    local function nearest(a, list, taken, from)
+        local best, bestD = nil, range
+        for j = from, #list do
+            if not taken[j] then
+                local b = list[j]
+                local dx, dy, dz = a.pos.x - b.pos.x, a.pos.y - b.pos.y, a.pos.z - b.pos.z
+                local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+                if d < bestD then best, bestD = j, d end
+            end
+        end
+        return best
+    end
+    local function join(lead, wing)
+        table.insert(lead.tactics.wingIds, wing.ship.id)
+        local slot = #lead.tactics.wingIds
+        wing.tactics.leadId = lead.ship.id
+        wing.tactics.slot = slot
+        wing.tactics.side = slot == 3 and 0 or (slot == 1 and 1 or -1)
+        wing.tactics.maneuver, wing.tactics.leg = nil, nil
+    end
+    for factionId, list in pairs(free) do
         table.sort(list, function(a, b) return a.ship.id < b.ship.id end)
         local taken = {}
+        -- Leads short of wingmen take on free ones first.
+        local own = leads[factionId] or {}
+        table.sort(own, function(a, b) return a.ship.id < b.ship.id end)
+        for _, lead in ipairs(own) do
+            while #lead.tactics.wingIds < self.wingSize - 1 do
+                local j = nearest(lead, list, taken, 1)
+                if not j then break end
+                taken[j] = true
+                join(lead, list[j])
+            end
+        end
+        -- The free ones left pair up: the first the lead.
         for i, a in ipairs(list) do
             if not taken[i] then
-                local best, bestD = nil, range
-                for j = i + 1, #list do
-                    if not taken[j] then
-                        local b = list[j]
-                        local dx, dy, dz = a.pos.x - b.pos.x, a.pos.y - b.pos.y, a.pos.z - b.pos.z
-                        local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-                        if d < bestD then best, bestD = j, d end
-                    end
-                end
-                if best then
-                    taken[i], taken[best] = true, true
-                    local wing = list[best]
-                    a.tactics.wingId = wing.ship.id
-                    wing.tactics.leadId = a.ship.id
-                    wing.tactics.side = (wing.ship.id % 2 == 0) and 1 or -1
-                    wing.tactics.maneuver, wing.tactics.leg = nil, nil
+                local j = nearest(a, list, taken, i + 1)
+                if j then
+                    taken[i], taken[j] = true, true
+                    join(a, list[j])
                 end
             end
         end
@@ -483,7 +524,7 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
         if body then
             local rot = body:getRot()
             c.lead = { tactics = lead:get(CombatTactics), pos = body:getPos(), forward = rot:getForward(),
-                right = rot:getRight(), velocity = body:getVelocity() }
+                right = rot:getRight(), up = rot:getUp(), velocity = body:getVelocity() }
         else
             c.lead = nil
         end
