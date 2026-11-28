@@ -49,25 +49,41 @@ function HullGenerators:ids()
     return ids
 end
 
----The params with one of their `variants` (alternative designs) laid over them, picked by the seed:
----a style's kind can fly several designs. Without variants, the params themselves.
+---The params with one of their `variants` (alternative designs) laid over them, then each of their
+---`options` that the seed rolls ({chance, set}: fields laid over the design, `parts` merged into its
+---parts), picked by an RNG of the seed: a style's kind flies many designs, each design a combination.
+---Without variants or options, the params themselves.
 ---@param seed integer
 ---@param params table
 ---@return table
 local function withVariant(seed, params)
-    local variants = params.variants
-    if not variants or #variants == 0 then return params end
-    local pick = variants[(math.floor(seed / 7) % #variants) + 1]
+    local variants, options = params.variants, params.options
+    if (not variants or #variants == 0) and (not options or #options == 0) then return params end
+    -- Neighbouring seeds draw alike at first: scramble the seed, and skip the first draws.
+    local rng = RNG.Create(math.floor((seed * 2654435761 + 0x7a11) % 4294967296))
+    for _ = 1, 4 do rng:getUniform() end
     local merged = {}
-    -- `pairs` skips the metatable's fields (a ship generator's `hull` falls back to the style's).
-    local function copy(from)
-        for k, v in pairs(from) do merged[k] = v end
+    local function lay(from)
+        for k, v in pairs(from) do
+            if k == "parts" and type(v) == "table" and type(merged.parts) == "table" then
+                local parts = {}
+                for pk, pv in pairs(merged.parts) do parts[pk] = pv end
+                for pk, pv in pairs(v) do parts[pk] = pv end
+                merged.parts = parts
+            else
+                merged[k] = v
+            end
+        end
     end
+    -- `pairs` skips the metatable's fields (a ship generator's `hull` falls back to the style's).
     local base = getmetatable(params) and getmetatable(params).__index
-    if type(base) == "table" then copy(base) end
-    copy(params)
-    copy(pick)
-    merged.variants = nil
+    if type(base) == "table" then lay(base) end
+    lay(params)
+    if variants and #variants > 0 then lay(variants[rng:getInt(1, #variants)]) end
+    for _, option in ipairs(options or {}) do
+        if rng:getUniform() < (option.chance or 0.5) then lay(option.set) end
+    end
+    merged.variants, merged.options = nil, nil
     return merged
 end
 

@@ -30,7 +30,7 @@ from the seed (the pages use `Math.random`), so a design is the same every time.
 - `HullGenerators` (registry): id → generator `{ id, generate(seed, params) → { mesh, sockets, generator } }`.
   Registered: the old ones under their own ids (`legacy-fighter`, `legacy-basic`, `legacy-capital`,
   `layered-capital`) and the new ones (`flame-revolve`, `flame-extrude`, `industrial`,
-  `fractal-extrude`).
+  `fractal-extrude`, `hard-surface`, `organic`, `ancient`).
 - `ShipGenerator` builds from `config.generation.id` through the registry; without one it picks by
   ship type as before, so every existing caller keeps its hull.
 - One create path for every type: meshes cached per (generator, seed, params), the sockets kept.
@@ -42,15 +42,39 @@ from the seed (the pages use `Math.random`), so a design is the same every time.
   slender; the mesh is faceted (every triangle its own normal), as the prototypes draw it.
 - Meshes come out the size of the legacy fighter (a radius of 1, length along z, nose at −z, the
   engine's forward), so the hull scales (`Config.game.shipHulls.scale`) mean what they did.
-- `Testbeds/ShipGenerators`: a gallery of every generator and preset side by side, to look at and
-  compare.
+- `Testbeds/ShipGenerators`: a gallery of every generator and preset side by side, or of the styles
+  (`LTHEORY_GALLERY_STYLES=1`), each kind at its size in the game; `LTHEORY_GALLERY_ZOOM`, `_PITCH`,
+  `_YAW` and `_TURN` show a hull from every side.
 
-## Ship classes
+## Ship classes and styles
 
-`ShipKindDefs` names each kind's generation (an id and parameters): fighters an industrial hull with
-wings and their guns on the wing hardpoints, haulers a bulbous flame extrusion, miners a hexagonal
-industrial hull with a clamped mid-body, frigates a fractal extrusion with ribs and a dorsal ridge.
-The old generators stay available by id.
+`HullStyleDefs` gives each style (a civilisation's way of building: Industrial, Crystalline, Alien,
+Ancient; Legacy keeps the old hulls) a generation per ship kind, and each faction type builds in a
+style. A kind's params take ranges (`{lo, hi}`), picked by the design's seed, and two ways to make a
+kind's designs differ in kind, not only in size:
+
+- `variants`: alternative designs; the seed picks one.
+- `options`: `{chance, set}` entries, each rolled on its own (canards, tail fins, a spine, a wing
+  planform, a hood or a ring, no nacelles, a faceted hull...); `set` is laid over the design (`parts`
+  merged into its parts). The designs of a kind are combinations of them.
+
+The picks come from an RNG of the scrambled seed (`HullGenerators`), so neighbouring seeds differ as
+much as distant ones.
+
+## Hull material and features
+
+Generated hulls draw with the `ShipHull` material (`res/shader/fragment/material/shiphull.glsl`):
+plating (running-bond plates, some split or joined, or hexagonal scales) with grooved seams and grime,
+paint in the style's colours, markings, rust and scratches, windows, bridge glazing, canopy glass,
+inlays and engine glow. Every size is in metres (the draw scale times 10 km), so a detail keeps its
+size on a small hull and a large one.
+
+Which of these a design has is rolled from a ship-generation ruleset (`Config/Gen/ShipRulesets`), in
+the rule format of the system rulesets: defaults, then the style's rules, then the kind's (windows and
+how many are lit, decks, bridge windows, canopy, markings, weathering, scratches).
+
+Generators tag what they build in the vertices' second texture coordinate (`HullBuilder.Tag`): the
+main body (windows go there and nowhere else), a bridge, a canopy, inlays and engine nozzles.
 
 ## Phases
 

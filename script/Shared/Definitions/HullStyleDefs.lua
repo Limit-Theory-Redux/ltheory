@@ -38,6 +38,37 @@ end
 local HOOD = { hood = { from = 0.2, to = 0.75, gap = 0.35, span = 65 } }
 local HALO = { halo = { at = 0.62, gap = 0.6, thickness = 0.012 } }
 local SPEAR = { spear = { length = 0.3 } }
+-- Options a design rolls on its own (each by its chance, `HullGenerators`): with the variants, a
+-- kind's designs are combinations, not one shape in slightly different sizes.
+local function opt(chance, set) return { chance = chance, set = set } end
+local CANARDS = { canards = { span = { 0.5, 0.8 }, chord = { 0.08, 0.12 }, at = { 0.22, 0.3 } } }
+local TWIN_FINS = { tailFins = { count = 2, height = { 1.2, 1.8 }, chord = { 0.14, 0.2 }, cantDeg = { 10, 35 } } }
+local ONE_FIN = { tailFins = { count = 1, height = { 1.5, 2.2 }, chord = { 0.18, 0.24 } } }
+-- Wing planforms, the strongest part of a small craft's silhouette.
+local DELTA = { wings = { span = { 2.0, 2.6 }, rootChord = { 0.5, 0.6 }, tipChord = { 0.02, 0.1 },
+    sweepDeg = { 50, 62 }, dihedralDeg = { -4, 2 }, thickness = { 0.1, 0.14 }, at = { 0.62, 0.7 } } }
+local SWEPT = { wings = { span = { 2.6, 3.2 }, rootChord = { 0.3, 0.38 }, tipChord = { 0.25, 0.4 },
+    sweepDeg = { 35, 48 }, dihedralDeg = { -2, 8 }, thickness = { 0.12, 0.16 }, at = { 0.56, 0.64 } } }
+local FORWARD = { wings = { span = { 2.0, 2.6 }, rootChord = { 0.3, 0.36 }, tipChord = { 0.4, 0.55 },
+    sweepDeg = { -30, -18 }, dihedralDeg = { 0, 4 }, thickness = { 0.1, 0.14 }, at = { 0.62, 0.7 } } }
+local STUBBY = { wings = { span = { 1.2, 1.6 }, rootChord = { 0.3, 0.4 }, tipChord = { 0.6, 0.8 },
+    sweepDeg = { 5, 15 }, dihedralDeg = { -10, -4 }, thickness = { 0.16, 0.22 }, at = { 0.5, 0.6 } } }
+local SPINE = { spine = { height = { 0.2, 0.3 } } }
+local INTAKES = { intakes = { at = { 0.36, 0.46 } } }
+-- Faceted: an eight-sided hull with crisp facets instead of a rounded one.
+local FACETED = { sides = 8, bevel = 1, smoothAngle = 12 }
+local JET_OPTIONS = {
+    opt(0.25, DELTA), opt(0.25, SWEPT), opt(0.12, FORWARD), opt(0.12, STUBBY),
+    opt(0.35, CANARDS), opt(0.35, TWIN_FINS), opt(0.2, ONE_FIN), opt(0.3, SPINE), opt(0.35, INTAKES),
+    opt(0.25, { nacelles = false }), opt(0.2, FACETED),
+}
+-- A grown hull's options: more or fewer appendages, a stronger curve, a ring, more carapace.
+local ALIEN_OPTIONS = {
+    opt(0.3, { tendrils = { pairs = { 2, 3.99 }, length = { 0.4, 0.7 }, curl = { 0.8, 1.6 } } }),
+    opt(0.3, { plates = { 7, 9.99 } }), opt(0.2, { parts = HALO }), opt(0.25, { bend = { 0.7, 1.1 } }),
+    opt(0.25, { bulges = { 4, 5.99 }, lobeDepth = { 0.18, 0.3 } }), opt(0.15, { blades = false }),
+}
+local CRYSTAL_OPTIONS = { opt(0.2, SWEPT), opt(0.15, FORWARD), opt(0.35, TWIN_FINS), opt(0.3, CANARDS), opt(0.3, SPINE), opt(0.2, { parts = SPEAR }) }
 local FRIGATE_DECKS = {
     { pairId = Weapon.MountPairId.ForeOuter, zone = Weapon.MountZone.Fore, mountSizeClass = Weapon.MountSizeClass.M,
         mountRole = Weapon.MountRole.Line, at = 0.2, xFactor = 0.55 },
@@ -82,23 +113,33 @@ local HullStyles = {
                 wings = { span = { 1.8, 2.4 }, rootChord = { 0.32, 0.4 }, tipChord = { 0.3, 0.45 },
                     sweepDeg = { 22, 35 }, dihedralDeg = { -3, 6 }, thickness = { 0.14, 0.2 }, at = { 0.58, 0.66 } },
                 nacelles = { pairs = 1, radius = { 0.26, 0.32 }, length = { 0.32, 0.4 }, at = { 0.74, 0.8 },
-                    out = { 1.05, 1.2 }, up = { 0, 0.15 } } } },
+                    out = { 1.05, 1.2 }, up = { 0, 0.15 } },
+                options = JET_OPTIONS } },
             Bomber = { id = "hard-surface", params = { parts = PARTS.Bomber, hardpoints = BOMBER_LAUNCHERS,
                 length = { 10, 12 }, width = { 1.25, 1.4 }, height = { 0.7, 0.85 }, bevel = 0.35, steps = 3,
                 wings = { span = { 1.1, 1.5 }, rootChord = { 0.36, 0.44 }, tipChord = { 0.45, 0.6 },
                     sweepDeg = { 8, 18 }, dihedralDeg = { -6, 0 }, thickness = { 0.18, 0.24 }, at = { 0.55, 0.62 } },
                 nacelles = { pairs = 1, radius = { 0.3, 0.36 }, length = { 0.38, 0.46 }, at = { 0.72, 0.78 },
-                    out = { 1.2, 1.35 }, up = { -0.1, 0.1 } } } },
+                    out = { 1.2, 1.35 }, up = { -0.1, 0.1 } },
+                options = { opt(0.4, TWIN_FINS), opt(0.3, SPINE), opt(0.25, { parts = HOOD }), opt(0.2, FACETED),
+                    opt(0.25, { nacelles = { pairs = 2, radius = { 0.22, 0.26 }, length = { 0.3, 0.36 }, at = { 0.7, 0.8 },
+                        out = { 1.0, 1.3 }, up = { -0.3, 0.3 } } }) } } },
             Hauler = { id = "hard-surface", params = { parts = PARTS.Hauler, variants = { { }, { parts = with(PARTS.Hauler, HALO) } },
                 length = { 12, 14 }, width = { 1.3, 1.5 },
                 height = { 0.95, 1.1 }, bevel = 0.15, steps = 4, nose = { 0.1, 0.16 }, tail = { 0.08, 0.12 },
                 nacelles = { pairs = 2, radius = { 0.24, 0.3 }, length = { 0.22, 0.3 }, at = { 0.86, 0.9 },
-                    out = { 0.45, 0.55 }, up = { -0.5, -0.3 } } } },
+                    out = { 0.45, 0.55 }, up = { -0.5, -0.3 } },
+                options = { opt(0.2, { parts = HOOD }), opt(0.15, { parts = SPEAR }), opt(0.25, ONE_FIN), opt(0.3, SPINE),
+                    opt(0.25, FACETED), opt(0.3, { nacelles = { pairs = 1, radius = { 0.4, 0.5 }, length = { 0.25, 0.32 },
+                        at = { 0.82, 0.88 }, out = { 0.8, 1.0 }, up = { -0.2, 0.1 } } }) } } },
             Miner = { id = "hard-surface", params = { parts = PARTS.Miner, length = { 7, 8.5 }, width = { 1.15, 1.3 },
                 height = { 0.95, 1.1 }, bevel = 0.5, steps = 2, nose = { 0.12, 0.18 },
                 nacelles = { pairs = 1, radius = { 0.3, 0.36 }, length = { 0.3, 0.38 }, at = { 0.75, 0.82 },
-                    out = { 1.1, 1.25 }, up = { -0.2, 0.0 } } } },
+                    out = { 1.1, 1.25 }, up = { -0.2, 0.0 } },
+                options = { opt(0.3, { parts = HALO }), opt(0.25, { nacelles = false }), opt(0.3, SPINE), opt(0.3, FACETED) } } },
             Frigate = { id = "hard-surface", params = { parts = PARTS.Frigate, hardpoints = FRIGATE_DECKS,
+                options = { opt(0.35, TWIN_FINS), opt(0.25, { parts = HALO }), opt(0.25, { parts = HOOD }),
+                    opt(0.3, { parts = SPEAR }), opt(0.3, SPINE), opt(0.2, FACETED) },
                 variants = {
                     { },
                     { parts = with(PARTS.Frigate, HOOD) },
@@ -121,18 +162,24 @@ local HullStyles = {
             Fighter = { id = "ancient", params = { parts = { cockpit = true }, engines = { 2, 1 }, hardpoints = FIGHTER_GUNS,
                 length = { 8, 9 }, width = { 1.8, 2.2 }, height = { 0.7, 0.85 }, segments = { 2, 3.99 }, decks = 0.3,
                 pods = 0, prow = { length = { 0.18, 0.24 } },
+                options = { opt(0.3, { prow = { length = { 0.1, 0.14 }, scale = { 1.2, 1.4 } } }), opt(0.3, { shoulders = 0.9 }) },
                 fins = { count = 2, span = { 0.18, 0.26 }, chord = { 0.12, 0.17 }, dihedral = { 10, 25 }, sweep = { 0.05, 0.1 } } } },
             Bomber = { id = "ancient", params = { parts = { cockpit = true }, engines = { 3, 1 }, hardpoints = BOMBER_LAUNCHERS,
                 length = { 10, 11 }, width = { 2.2, 2.6 }, height = { 0.8, 0.95 }, segments = { 3, 4.99 },
                 fins = { count = 2, span = { 0.12, 0.18 }, chord = { 0.1, 0.14 } } } },
             Hauler = { id = "ancient", params = { parts = { bridge = true }, engines = { 2, 2 },
                 length = { 12, 14 }, width = { 2.4, 2.8 }, height = { 1.4, 1.6 }, segments = { 4, 5.99 },
-                pods = { 0.5, 0.8 }, decks = { 0.3, 0.5 }, fins = { count = 2, span = { 0.06, 0.09 } } } },
+                pods = { 0.5, 0.8 }, decks = { 0.3, 0.5 }, fins = { count = 2, span = { 0.06, 0.09 } },
+                options = { opt(0.3, { fins = false }), opt(0.35, { waist = 0.9 }), opt(0.3, { decks = { 0.8, 1 } }),
+                    opt(0.3, { prow = { length = { 0.08, 0.11 }, scale = { 1.2, 1.4 } } }), opt(0.3, { engines = { 3, 2 } }) } } },
             Miner = { id = "ancient", params = { engines = { 2, 1 },
                 length = { 8, 9.5 }, width = { 2.2, 2.6 }, height = { 1.3, 1.5 }, segments = { 3, 3.99 }, pods = { 0.6, 1 } } },
             Frigate = { id = "ancient", params = { parts = { bridge = true }, engines = { 3, 2 }, hardpoints = FRIGATE_DECKS,
                 length = { 16, 19 }, width = { 3.1, 3.5 }, height = { 1.15, 1.35 }, segments = { 6, 7.99 },
-                decks = { 0.6, 0.9 }, shoulders = 0.7, fins = { count = 4, span = { 0.07, 0.11 }, chord = { 0.06, 0.09 } } } },
+                decks = { 0.6, 0.9 }, shoulders = 0.7, fins = { count = 4, span = { 0.07, 0.11 }, chord = { 0.06, 0.09 } },
+                options = { opt(0.35, { fins = { count = 2, span = { 0.12, 0.18 }, chord = { 0.08, 0.12 } } }),
+                    opt(0.4, { waist = 0.9 }), opt(0.3, { pods = { 0.6, 1 } }), opt(0.3, { segments = { 4, 5.99 } }),
+                    opt(0.3, { prow = { length = { 0.09, 0.12 }, scale = { 1.2, 1.4 } } }), opt(0.25, { engines = { 4, 2 } }) } } },
         },
     },
     -- Grown, not built: lobed, swelling bodies on a curved spine, crescent blades, trailing tendrils,
@@ -144,20 +191,20 @@ local HullStyles = {
             panel = { 2.5, 0.06, 0.7, 0 }, windows = { 3.0, 0.3, 3, 2 }, glowColor = { 0.35, 1.0, 0.55, 1.1 },
             engine = { 0.3, 1.0, 0.5, 3.5 }, features = { 1, 1, 0, 0 }, pattern = { 1, 0, 0, 0 } },
         kinds = {
-            Fighter = { id = "organic", params = { hardpoints = FIGHTER_GUNS, length = { 8, 10 }, girth = { 0.8, 1.0 },
+            Fighter = { id = "organic", params = { options = ALIEN_OPTIONS, hardpoints = FIGHTER_GUNS, length = { 8, 10 }, girth = { 0.8, 1.0 },
                 blades = { span = { 2.6, 3.6 }, curve = { 0.6, 1.2 } }, tendrils = { pairs = { 1, 1.99 } },
                 variants = {
                     { lobes = { 3, 3.99 }, bend = { 0.2, 0.6 } },
                     { lobes = { 5, 6.99 }, bend = { -0.5, -0.1 }, blades = { span = { 2.0, 2.6 }, curve = { -0.3, 0.2 } } },
                     { lobes = { 4, 4.99 }, tendrils = { pairs = { 2, 2.99 }, length = { 0.5, 0.8 } } },
                 } } },
-            Bomber = { id = "organic", params = { hardpoints = BOMBER_LAUNCHERS, length = { 10, 12 }, girth = { 1.2, 1.4 },
+            Bomber = { id = "organic", params = { options = ALIEN_OPTIONS, hardpoints = BOMBER_LAUNCHERS, length = { 10, 12 }, girth = { 1.2, 1.4 },
                 height = { 0.9, 1.1 }, bulges = { 3, 4.99 }, blades = { span = { 1.6, 2.2 }, curve = { 0.2, 0.6 } } } },
-            Hauler = { id = "organic", params = { variants = { { }, { parts = HALO } }, length = { 12, 15 }, girth = { 1.4, 1.7 }, height = { 1.1, 1.4 },
+            Hauler = { id = "organic", params = { options = ALIEN_OPTIONS, variants = { { }, { parts = HALO } }, length = { 12, 15 }, girth = { 1.4, 1.7 }, height = { 1.1, 1.4 },
                 bulges = { 3, 5.99 }, plates = { 6, 9.99 }, tendrils = { pairs = { 1, 2.99 } } } },
-            Miner = { id = "organic", params = { length = { 7, 9 }, girth = { 1.2, 1.4 }, height = { 1.0, 1.2 },
+            Miner = { id = "organic", params = { options = ALIEN_OPTIONS, length = { 7, 9 }, girth = { 1.2, 1.4 }, height = { 1.0, 1.2 },
                 lobes = { 5, 6.99 }, tendrils = { pairs = { 2, 2.99 }, length = { 0.4, 0.6 }, curl = { 1.0, 1.6 } } } },
-            Frigate = { id = "organic", params = { hardpoints = FRIGATE_DECKS,
+            Frigate = { id = "organic", params = { options = ALIEN_OPTIONS, hardpoints = FRIGATE_DECKS,
                 variants = { { parts = HOOD }, { parts = with(HOOD, HALO) }, { } },
                 length = { 15, 18 }, girth = { 1.2, 1.4 },
                 height = { 0.8, 1.0 }, plates = { 7, 9.99 }, blades = { span = { 1.6, 2.4 }, curve = { 0.5, 1.0 } } } },
@@ -172,7 +219,7 @@ local HullStyles = {
             panel = { 8, 0.15, 0.2, 0 }, windows = { 1.6, 0.5, 1, 1 }, glowColor = { 0.4, 0.9, 1.0, 1.1 },
             engine = { 0.35, 0.85, 1.0, 3.5 }, features = { 1, 1, 0, 0.15 }, pattern = { 1, 0, 0, 0 } },
         kinds = {
-            Fighter = { id = "hard-surface", params = { parts = PARTS.Fighter, hardpoints = FIGHTER_GUNS,
+            Fighter = { id = "hard-surface", params = { options = CRYSTAL_OPTIONS, parts = PARTS.Fighter, hardpoints = FIGHTER_GUNS,
                 sides = 6, bevel = 1, smoothAngle = 12, length = { 10, 12 }, width = { 0.75, 0.9 }, height = { 0.45, 0.6 },
                 nose = { 0.35, 0.45 }, tail = { 0.1, 0.16 }, steps = 3, nacelles = false,
                 wings = { span = { 2.2, 3.0 }, rootChord = { 0.45, 0.55 }, tipChord = { 0.05, 0.15 },
@@ -184,22 +231,22 @@ local HullStyles = {
                         sweepDeg = { -30, -18 }, dihedralDeg = { 0, 4 }, thickness = { 0.1, 0.14 }, at = { 0.62, 0.7 } },
                         canards = { span = { 0.6, 0.9 }, chord = { 0.1, 0.14 }, at = { 0.3, 0.36 } } },
                 } } },
-            Bomber = { id = "hard-surface", params = { parts = PARTS.Bomber, hardpoints = BOMBER_LAUNCHERS,
+            Bomber = { id = "hard-surface", params = { options = CRYSTAL_OPTIONS, parts = PARTS.Bomber, hardpoints = BOMBER_LAUNCHERS,
                 sides = 6, bevel = 1, smoothAngle = 12, length = { 11, 13 }, width = { 1.1, 1.3 }, height = { 0.6, 0.75 },
                 nose = { 0.3, 0.38 }, steps = 3, nacelles = false,
                 wings = { span = { 1.8, 2.4 }, rootChord = { 0.55, 0.65 }, tipChord = { 0.1, 0.2 },
                     sweepDeg = { 50, 62 }, dihedralDeg = { -4, 0 }, thickness = { 0.14, 0.2 }, at = { 0.62, 0.7 } },
                 tailFins = { count = 1, height = { 0.9, 1.2 }, chord = { 0.16, 0.22 } } } },
-            Hauler = { id = "hard-surface", params = { parts = PARTS.Hauler, sides = 6, bevel = 1, smoothAngle = 12,
+            Hauler = { id = "hard-surface", params = { options = CRYSTAL_OPTIONS, parts = PARTS.Hauler, sides = 6, bevel = 1, smoothAngle = 12,
                 length = { 13, 15 }, width = { 1.4, 1.6 }, height = { 0.8, 0.95 }, nose = { 0.16, 0.22 }, steps = 5,
                 nacelles = { pairs = 2, radius = { 0.22, 0.28 }, length = { 0.24, 0.3 }, at = { 0.85, 0.9 },
                     out = { 0.5, 0.6 }, up = { -0.4, -0.2 } },
                 variants = { { }, { parts = with(PARTS.Hauler, SPEAR) } } } },
-            Miner = { id = "hard-surface", params = { parts = with(PARTS.Miner, HALO), sides = 8, bevel = 1, smoothAngle = 12,
+            Miner = { id = "hard-surface", params = { options = CRYSTAL_OPTIONS, parts = with(PARTS.Miner, HALO), sides = 8, bevel = 1, smoothAngle = 12,
                 length = { 8, 9.5 }, width = { 1.2, 1.35 }, height = { 1.0, 1.15 }, nose = { 0.2, 0.26 }, steps = 3,
                 nacelles = { pairs = 1, radius = { 0.28, 0.34 }, length = { 0.3, 0.38 }, at = { 0.75, 0.82 },
                     out = { 1.1, 1.25 }, up = { -0.2, 0.0 } } } },
-            Frigate = { id = "hard-surface", params = { parts = with(PARTS.Frigate, SPEAR), hardpoints = FRIGATE_DECKS,
+            Frigate = { id = "hard-surface", params = { options = CRYSTAL_OPTIONS, parts = with(PARTS.Frigate, SPEAR), hardpoints = FRIGATE_DECKS,
                 sides = 6, bevel = 1, smoothAngle = 12, length = { 16, 18 }, width = { 1.1, 1.25 }, height = { 0.7, 0.85 },
                 nose = { 0.24, 0.3 }, tail = { 0.1, 0.14 }, steps = 6,
                 tailFins = { count = 2, height = { 0.7, 1.0 }, chord = { 0.08, 0.12 }, cantDeg = { 20, 35 } },
