@@ -19,12 +19,23 @@ local BOMBER_LAUNCHERS = {
 }
 -- What each kind carries on its hull (`HullParts`): engines, a canopy or a bridge, a fin, greebles.
 local PARTS = {
-    Fighter = { engines = 2, cockpit = true, greebles = 6 },
-    Bomber = { engines = 3, cockpit = true, greebles = 10 },
-    Hauler = { engines = 4, bridge = true, greebles = 22 },
-    Miner = { engines = 2, greebles = 12 },
-    Frigate = { engines = 4, bridge = true, fin = true, greebles = 30 },
+    Fighter = { engines = 2, cockpit = true, greebles = 16, plates = 12 },
+    Bomber = { engines = 3, cockpit = true, greebles = 22, plates = 16 },
+    Hauler = { engines = 4, bridge = true, greebles = 48, plates = 36 },
+    Miner = { engines = 2, greebles = 30, plates = 20 },
+    Frigate = { engines = 4, bridge = true, fin = true, greebles = 70, plates = 50 },
 }
+---`base` with `extra`'s fields laid over it (a kind's parts with a hood, say).
+local function with(base, extra)
+    local merged = {}
+    for k, v in pairs(base) do merged[k] = v end
+    for k, v in pairs(extra) do merged[k] = v end
+    return merged
+end
+-- Space-opera silhouettes: a shield hood floating above the hull, a ring round it, a ram spear.
+local HOOD = { hood = { from = 0.2, to = 0.75, gap = 0.35, span = 65 } }
+local HALO = { halo = { at = 0.62, gap = 0.6, thickness = 0.012 } }
+local SPEAR = { spear = { length = 0.3 } }
 local FRIGATE_DECKS = {
     { pairId = Weapon.MountPairId.ForeOuter, zone = Weapon.MountZone.Fore, mountSizeClass = Weapon.MountSizeClass.M,
         mountRole = Weapon.MountRole.Line, at = 0.2, xFactor = 0.55 },
@@ -49,6 +60,17 @@ local HullStyles = {
         kinds = {
             Fighter = { id = "hard-surface", params = { parts = PARTS.Fighter, hardpoints = FIGHTER_GUNS,
                 length = { 9, 11 }, width = { 0.9, 1.05 }, height = { 0.55, 0.7 }, bevel = 0.45, steps = 2,
+                -- Jet-fighter designs among them: canards, twin canted fins, cheek intakes, a spine.
+                variants = {
+                    { },
+                    { nose = { 0.3, 0.38 }, canards = { span = { 0.5, 0.8 }, chord = { 0.08, 0.12 }, at = { 0.22, 0.3 } },
+                        tailFins = { count = 2, height = { 0.9, 1.3 }, chord = { 0.14, 0.2 } },
+                        intakes = { at = { 0.36, 0.44 } }, nacelles = false },
+                    { nose = { 0.26, 0.34 }, tailFins = { count = 1, height = { 1.1, 1.6 }, chord = { 0.18, 0.24 } },
+                        spine = { height = { 0.2, 0.3 } }, intakes = { at = { 0.38, 0.46 } }, nacelles = false,
+                        wings = { span = { 2.2, 2.8 }, rootChord = { 0.4, 0.5 }, tipChord = { 0.15, 0.25 },
+                            sweepDeg = { 45, 58 }, dihedralDeg = { -2, 2 }, thickness = { 0.12, 0.16 }, at = { 0.6, 0.68 } } },
+                },
                 wings = { span = { 1.8, 2.4 }, rootChord = { 0.32, 0.4 }, tipChord = { 0.3, 0.45 },
                     sweepDeg = { 22, 35 }, dihedralDeg = { -3, 6 }, thickness = { 0.14, 0.2 }, at = { 0.58, 0.66 } },
                 nacelles = { pairs = 1, radius = { 0.26, 0.32 }, length = { 0.32, 0.4 }, at = { 0.74, 0.8 },
@@ -59,7 +81,8 @@ local HullStyles = {
                     sweepDeg = { 8, 18 }, dihedralDeg = { -6, 0 }, thickness = { 0.18, 0.24 }, at = { 0.55, 0.62 } },
                 nacelles = { pairs = 1, radius = { 0.3, 0.36 }, length = { 0.38, 0.46 }, at = { 0.72, 0.78 },
                     out = { 1.2, 1.35 }, up = { -0.1, 0.1 } } } },
-            Hauler = { id = "hard-surface", params = { parts = PARTS.Hauler, length = { 12, 14 }, width = { 1.3, 1.5 },
+            Hauler = { id = "hard-surface", params = { parts = PARTS.Hauler, variants = { { }, { parts = with(PARTS.Hauler, HALO) } },
+                length = { 12, 14 }, width = { 1.3, 1.5 },
                 height = { 0.95, 1.1 }, bevel = 0.15, steps = 4, nose = { 0.1, 0.16 }, tail = { 0.08, 0.12 },
                 nacelles = { pairs = 2, radius = { 0.24, 0.3 }, length = { 0.22, 0.3 }, at = { 0.86, 0.9 },
                     out = { 0.45, 0.55 }, up = { -0.5, -0.3 } } } },
@@ -68,10 +91,39 @@ local HullStyles = {
                 nacelles = { pairs = 1, radius = { 0.3, 0.36 }, length = { 0.3, 0.38 }, at = { 0.75, 0.82 },
                     out = { 1.1, 1.25 }, up = { -0.2, 0.0 } } } },
             Frigate = { id = "hard-surface", params = { parts = PARTS.Frigate, hardpoints = FRIGATE_DECKS,
+                variants = {
+                    { },
+                    { parts = with(PARTS.Frigate, HOOD) },
+                    { parts = with(with(PARTS.Frigate, SPEAR), HALO), tailFins = { count = 2, height = { 0.8, 1.1 }, chord = { 0.08, 0.12 } } },
+                },
                 length = { 14, 16 }, width = { 1.15, 1.3 }, height = { 0.75, 0.9 }, bevel = 0.3, steps = 5,
                 nose = { 0.16, 0.22 }, tail = { 0.1, 0.14 },
                 nacelles = { pairs = 2, radius = { 0.2, 0.26 }, length = { 0.2, 0.26 }, at = { 0.86, 0.9 },
                     out = { 0.8, 0.95 }, up = { -0.2, 0.0 } } } },
+        },
+    },
+    -- Grown, not built: lobed, swelling bodies on a curved spine, crescent blades, trailing tendrils,
+    -- carapace plates. A species' kinds share the body plan in different proportions.
+    Alien = {
+        name = "Alien",
+        kinds = {
+            Fighter = { id = "organic", params = { hardpoints = FIGHTER_GUNS, length = { 8, 10 }, girth = { 0.8, 1.0 },
+                blades = { span = { 2.6, 3.6 }, curve = { 0.6, 1.2 } }, tendrils = { pairs = { 1, 1.99 } },
+                variants = {
+                    { lobes = { 3, 3.99 }, bend = { 0.2, 0.6 } },
+                    { lobes = { 5, 6.99 }, bend = { -0.5, -0.1 }, blades = { span = { 2.0, 2.6 }, curve = { -0.3, 0.2 } } },
+                    { lobes = { 4, 4.99 }, tendrils = { pairs = { 2, 2.99 }, length = { 0.5, 0.8 } } },
+                } } },
+            Bomber = { id = "organic", params = { hardpoints = BOMBER_LAUNCHERS, length = { 10, 12 }, girth = { 1.2, 1.4 },
+                height = { 0.9, 1.1 }, bulges = { 3, 4.99 }, blades = { span = { 1.6, 2.2 }, curve = { 0.2, 0.6 } } } },
+            Hauler = { id = "organic", params = { variants = { { }, { parts = HALO } }, length = { 12, 15 }, girth = { 1.4, 1.7 }, height = { 1.1, 1.4 },
+                bulges = { 3, 5.99 }, plates = { 6, 9.99 }, tendrils = { pairs = { 1, 2.99 } } } },
+            Miner = { id = "organic", params = { length = { 7, 9 }, girth = { 1.2, 1.4 }, height = { 1.0, 1.2 },
+                lobes = { 5, 6.99 }, tendrils = { pairs = { 2, 2.99 }, length = { 0.4, 0.6 }, curl = { 1.0, 1.6 } } } },
+            Frigate = { id = "organic", params = { hardpoints = FRIGATE_DECKS,
+                variants = { { parts = HOOD }, { parts = with(HOOD, HALO) }, { } },
+                length = { 15, 18 }, girth = { 1.2, 1.4 },
+                height = { 0.8, 1.0 }, plates = { 7, 9.99 }, blades = { span = { 1.6, 2.4 }, curve = { 0.5, 1.0 } } } },
         },
     },
     -- Sharp and splintered: triangular serrated fighters with swept, angled wings, jagged freighters,
@@ -85,7 +137,7 @@ local HullStyles = {
             Bomber = { id = "industrial", params = { parts = PARTS.Bomber, preset = "bifurcated", prismSides = 3,
                 wingSpan = 1.6, wingSweepDeg = 45, cutDeg = 5, hardpoints = BOMBER_LAUNCHERS } },
             Miner = { id = "flame-revolve", params = { parts = PARTS.Miner, preset = "classic", prismSides = 6 } },
-            Frigate = { id = "fractal-extrude", params = { parts = PARTS.Frigate, weights = { linear = 1, swirl = 0.55, horseshoe = 0.2 },
+            Frigate = { id = "fractal-extrude", params = { parts = with(PARTS.Frigate, SPEAR), weights = { linear = 1, swirl = 0.55, horseshoe = 0.2 },
                 modifiers = { ribs = 12, dorsal = 1.6, wedge = 0.4 }, sockets = FRIGATE_DECKS } },
         },
     },
@@ -93,6 +145,7 @@ local HullStyles = {
 
 -- The style of each faction type, and of ships with no faction.
 local byFactionType = {
+    [Enums.FactionType.TribalUnion] = "Alien",
     [Enums.FactionType.TradingGuild] = "Industrial",
     [Enums.FactionType.Marauders] = "Crystalline",
 }

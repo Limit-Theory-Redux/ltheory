@@ -1,7 +1,8 @@
 -- A designed hard-surface hull: a fuselage with an ogive nose, a body with panel steps (small drops in
 -- the section that read as plating seams) and a tapered engine section, in a chamfered rounded-box
--- section; tapered, swept wings with dihedral and thickness; engine nacelles with an intake lip and a
--- nozzle; and the parts (`HullParts`). The seed varies the proportions within ranges, so a style's ships
+-- section; tapered, swept wings with dihedral and thickness; jet-fighter features (canards, a single or
+-- canted twin tail fins, cheek intakes, a dorsal spine); engine nacelles with an intake lip and a nozzle;
+-- and the parts (`HullParts`). The seed varies the proportions within ranges, so a style's ships
 -- are one family and each its own. Shaded auto-smooth: shallow curves smooth, edges sharp.
 -- Design: doc/script/ship-generators.md
 
@@ -43,8 +44,8 @@ local function pick(rng, range)
 end
 
 ---@param seed integer
----@param params table {length, width, height, bevel, nose, tail, tailScale, steps, wings, nacelles, parts,
----hardpoints, smoothAngle} (number ranges as {lo, hi})
+---@param params table {length, width, height, bevel, nose, tail, tailScale, steps, wings, nacelles, canards,
+---tailFins, intakes, spine, parts, hardpoints, smoothAngle, albedo, variants} (number ranges as {lo, hi})
 ---@return table {mesh, sockets, generator}
 function HardSurfaceHull:generate(seed, params)
     params = params or {}
@@ -56,7 +57,7 @@ function HardSurfaceHull:generate(seed, params)
     local tail = pick(rng, params.tail or { 0.12, 0.2 })
     local tailScale = pick(rng, params.tailScale or { 0.65, 0.85 })
     local bevel = params.bevel or 0.55
-    local count = params.sides or 24
+    local count = params.sides or 32
     -- Panel steps: places along the body where the section drops a little, a seam.
     local steps = {}
     for i = 1, params.steps or 2 do steps[i] = rng:getUniformRange(nose + 0.05, 1 - tail - 0.05) end
@@ -79,7 +80,7 @@ function HardSurfaceHull:generate(seed, params)
 
     local builder = HullBuilder()
     local rings = {}
-    local stations = params.stations or 30
+    local stations = params.stations or 40
     for k = 0, stations do
         local u = k / stations
         -- Stations bunched at the nose, where the section changes most.
@@ -129,6 +130,80 @@ function HardSurfaceHull:generate(seed, params)
                 { sign * tipX, dihedral * span, atZ + sweep * span, 0, thick * 0.45, tipChord / 2 })
         end
         wingTop = { x = rootX + span * 0.7, y = dihedral * span * 0.7 + thick * 0.6, z = atZ + sweep * span * 0.7 }
+    end
+
+    -- Canards: small foreplanes near the nose.
+    local canards = params.canards
+    if canards then
+        local atZ = (pick(rng, canards.at) - 0.5) * L
+        local rootX = w * scaleAt(atZ / L + 0.5) * 0.8
+        local span, chord = pick(rng, canards.span) * w, pick(rng, canards.chord) * L
+        local sweep = math.tan(math.rad(pick(rng, canards.sweepDeg or { 25, 45 })))
+        local thick = 0.08 * h
+        for _, sign in ipairs({ -1, 1 }) do
+            builder:panel({ sign * rootX, 0, atZ, 0, thick, chord / 2 },
+                { sign * (rootX + span), 0, atZ + sweep * span, 0, thick * 0.5, chord * 0.2 })
+        end
+    end
+
+    -- Tail fins: a single one on the keel, or a canted pair; each a tapered blade up from the body,
+    -- swept back.
+    local fins = params.tailFins
+    if fins then
+        local count = fins.count or 1
+        local atZ = (pick(rng, fins.at or { 0.82, 0.9 }) - 0.5) * L
+        local s = scaleAt(atZ / L + 0.5)
+        local height = pick(rng, fins.height) * h
+        local chord = pick(rng, fins.chord) * L
+        local sweep = math.tan(math.rad(pick(rng, fins.sweepDeg or { 30, 50 })))
+        local cant = math.tan(math.rad(count == 2 and pick(rng, fins.cantDeg or { 15, 30 }) or 0))
+        local baseX = count == 2 and w * s * 0.55 or 0
+        local thick = 0.04 * h
+        for _, sign in ipairs(count == 2 and { -1, 1 } or { 1 }) do
+            local rings = {}
+            for k, f in ipairs({ 0, 1 }) do
+                local y = h * s * 0.85 + height * f
+                local cz = atZ + sweep * height * f
+                local c = chord * (1 - 0.6 * f) / 2
+                local x = sign * (baseX + cant * height * f)
+                local t = thick * (1 - 0.5 * f)
+                rings[k] = { z = cz, points = {
+                    { x, y, cz - c }, { x + t, y, cz - c * 0.3 }, { x + t, y, cz + c * 0.6 }, { x, y, cz + c },
+                    { x - t, y, cz + c * 0.6 }, { x - t, y, cz - c * 0.3 },
+                } }
+            end
+            builder:loft(rings, true)
+        end
+    end
+
+    -- Cheek intakes: blocks beside the fore body, under the wings' leading edge.
+    local intakes = params.intakes
+    if intakes then
+        local atZ = (pick(rng, intakes.at or { 0.32, 0.42 }) - 0.5) * L
+        local s = scaleAt(atZ / L + 0.5)
+        local len = pick(rng, intakes.length or { 0.18, 0.26 }) * L
+        local r = w * s * 0.32
+        for _, sign in ipairs({ -1, 1 }) do
+            builder:panel({ sign * w * s * 0.75, -h * s * 0.2, atZ + len / 2, 0, r * 0.9, len / 2 },
+                { sign * (w * s * 0.75 + r * 1.3), -h * s * 0.2, atZ + len / 2, 0, r * 0.9, len / 2 })
+        end
+    end
+
+    -- A dorsal spine: a low ridge along the top of the body.
+    if params.spine then
+        local spineRings = {}
+        local from, to = pick(rng, params.spine.from or { 0.3, 0.4 }), pick(rng, params.spine.to or { 0.8, 0.9 })
+        local hh = pick(rng, params.spine.height or { 0.15, 0.25 }) * h
+        for k = 0, 6 do
+            local u = from + (to - from) * k / 6
+            local s = scaleAt(u)
+            local rise = hh * math.sin(math.pi * k / 6) + hh * 0.2
+            local top, half = h * s * 0.92, w * s * 0.12
+            spineRings[#spineRings + 1] = { z = (u - 0.5) * L, points = {
+                { 0, top + rise }, { -half, top }, { -half * 0.6, top - hh * 0.3 }, { half * 0.6, top - hh * 0.3 }, { half, top },
+            } }
+        end
+        builder:loft(spineRings, true)
     end
 
     -- Nacelles: tubes beside the body with an intake lip and a nozzle.

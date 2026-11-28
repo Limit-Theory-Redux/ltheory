@@ -33,9 +33,12 @@ function HullBuilder:tri(a, b, c)
 end
 
 ---A closed tube through the rings (from nose to tail, z rising), capped at both ends with a fan from
----each end ring's centre.
+---each end ring's centre. With `orient`, rings that run another way (a fin up y, a blade out x) get
+---their faces turned outward: if the tube's faces point at its own axis, they are all flipped.
 ---@param rings HullRing[]
-function HullBuilder:loft(rings)
+---@param orient boolean|nil
+function HullBuilder:loft(rings, orient)
+    local firstTri = #self.tris + 1
     assert(#rings >= 2, "a loft needs two rings or more")
     local count = #rings[1].points
     local indices = {}
@@ -73,6 +76,37 @@ function HullBuilder:loft(rings)
         for i = 1, count do
             local j = i % count + 1
             if endIndex == 1 then self:tri(centre, row[j], row[i]) else self:tri(centre, row[i], row[j]) end
+        end
+    end
+    if orient then self:orientOutward(firstTri, indices[math.floor((#rings + 1) / 2)]) end
+end
+
+---Turns the triangles from `first` on outward: the side faces should point away from the middle ring's
+---centre; if most point toward it, all of them are flipped.
+---@param first integer The first triangle of the part
+---@param middleRow integer[] The middle ring's vertex indices
+function HullBuilder:orientOutward(first, middleRow)
+    local vs = self.vertices
+    local mx, my, mz = 0, 0, 0
+    for _, i in ipairs(middleRow) do
+        local v = vs[i + 1]
+        mx, my, mz = mx + v[1], my + v[2], mz + v[3]
+    end
+    mx, my, mz = mx / #middleRow, my / #middleRow, mz / #middleRow
+    local score = 0
+    for t = first, #self.tris do
+        local tri = self.tris[t]
+        local a, b, c = vs[tri[1] + 1], vs[tri[2] + 1], vs[tri[3] + 1]
+        local ux, uy, uz = b[1] - a[1], b[2] - a[2], b[3] - a[3]
+        local wx, wy, wz = c[1] - a[1], c[2] - a[2], c[3] - a[3]
+        local nx, ny, nz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
+        local ox, oy, oz = (a[1] + b[1] + c[1]) / 3 - mx, (a[2] + b[2] + c[2]) / 3 - my, (a[3] + b[3] + c[3]) / 3 - mz
+        score = score + (nx * ox + ny * oy + nz * oz > 0 and 1 or -1)
+    end
+    if score < 0 then
+        for t = first, #self.tris do
+            local tri = self.tris[t]
+            tri[2], tri[3] = tri[3], tri[2]
         end
     end
 end

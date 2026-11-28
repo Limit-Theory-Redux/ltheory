@@ -10,7 +10,11 @@
 ---@field cockpit boolean|nil A canopy on the fore hull
 ---@field bridge boolean|nil A bridge tower on the aft top
 ---@field fin boolean|nil A dorsal fin
----@field greebles integer|nil How many (each mirrored)
+---@field greebles integer|nil How many details (blocks, plates, vents, antennas, domes; each mirrored)
+---@field plates integer|nil How many flush plates besides (the hull's seams)
+---@field hood table|nil A thin arched shield plate above the hull on struts: {from, to, gap, span}
+---@field halo table|nil A ring round the hull on spokes: {at, gap, thickness}
+---@field spear table|nil A boom forward of the nose: {length}
 
 ---@class HullParts
 ---@overload fun(self: HullParts): HullParts class internal
@@ -127,6 +131,101 @@ function HullParts:add(builder, rings, seed, parts)
         box(builder, 0, s.top + hy * 2.3, z + hz * 0.3, hx * 0.65, hy * 0.7, hz * 0.6)
     end
 
+    if parts.hood then
+        -- A thin arched shield plate floating above the hull on struts: wider than the hull, closing in
+        -- at its ends. `hood` = {from, to, gap, span (degrees either side of straight up)}.
+        local hood = parts.hood
+        local from, to = hood.from or 0.25, hood.to or 0.8
+        local gap = (hood.gap or 0.25) * hull.height
+        local spanA = math.rad(hood.span or 70)
+        local thick = L * 0.006
+        local band = {}
+        local n = 12
+        for k = 0, n do
+            local f = k / n
+            local z = hull.zMin + L * (from + (to - from) * f)
+            local s = section(rings, z)
+            local cy = (s.top + s.bottom) / 2
+            local r = (s.top - cy) + gap
+            local spread = spanA * (0.55 + 0.45 * math.sin(math.pi * f))
+            local points = {}
+            for i = 0, 10 do
+                local a = math.pi / 2 - spread + 2 * spread * i / 10
+                points[#points + 1] = { math.cos(a) * (r + thick), cy + math.sin(a) * (r + thick) }
+            end
+            for i = 10, 0, -1 do
+                local a = math.pi / 2 - spread + 2 * spread * i / 10
+                points[#points + 1] = { math.cos(a) * r, cy + math.sin(a) * r }
+            end
+            band[#band + 1] = { z = z, points = points }
+        end
+        builder:loft(band, true)
+        -- Struts from the hull's top up to the hood, fore and aft.
+        for _, f in ipairs({ 0.25, 0.75 }) do
+            local z = hull.zMin + L * (from + (to - from) * f)
+            local s = section(rings, z)
+            local cy = (s.top + s.bottom) / 2
+            local top, r = s.top, (s.top - cy) + gap
+            box(builder, 0, (top + cy + r) / 2, z, L * 0.004, (cy + r - top) / 2 + thick, L * 0.012)
+        end
+    end
+
+    if parts.halo then
+        -- A ring round the hull on four spokes. `halo` = {at, gap, thickness}.
+        local halo = parts.halo
+        local z = hull.zMin + L * (halo.at or 0.6)
+        local s = section(rings, z)
+        local cy = (s.top + s.bottom) / 2
+        local r = math.max(s.width, s.top - cy) + (halo.gap or 0.5) * hull.width
+        local tr = L * (halo.thickness or 0.012)
+        local torus = {}
+        for k = 0, 32 do
+            local phi = math.pi / 2 + k / 32 * math.pi * 2
+            local px, py = math.cos(phi) * r, cy + math.sin(phi) * r
+            local points = {}
+            for i = 0, 7 do
+                local a = i / 8 * math.pi * 2
+                -- The tube's section: round the ring's radius and along z.
+                points[#points + 1] = { px + math.cos(phi) * math.cos(a) * tr, py + math.sin(phi) * math.cos(a) * tr,
+                    z + math.sin(a) * tr * 1.6 }
+            end
+            torus[#torus + 1] = { z = z, points = points }
+        end
+        builder:loft(torus, true)
+        for _, spoke in ipairs({ { 0, 1 }, { 0, -1 }, { 1, 0 }, { -1, 0 } }) do
+            local inner = spoke[1] ~= 0 and s.width or (spoke[2] > 0 and s.top - cy or cy - s.bottom)
+            local mid = (inner + r) / 2
+            local half = (r - inner) / 2
+            if spoke[1] ~= 0 then
+                box(builder, spoke[1] * mid, cy, z, half, tr * 0.5, tr * 0.8)
+            else
+                box(builder, 0, cy + spoke[2] * mid, z, tr * 0.5, half, tr * 0.8)
+            end
+        end
+    end
+
+    if parts.spear then
+        -- A long boom forward of the nose, tapering to a point: a sensor spar or a ram.
+        local nose = section(rings, hull.zMin + L * 0.02)
+        local cy = (nose.top + nose.bottom) / 2
+        local len = L * (parts.spear.length or 0.3)
+        local r0 = math.max(nose.width * 0.35, L * 0.006)
+        local spear = {}
+        for k, f in ipairs({ -0.05, 0.3, 0.7, 1 }) do
+            local points = {}
+            local r = r0 * (1 - f * 0.92)
+            for i = 0, 7 do
+                local a = math.pi / 2 + i / 8 * math.pi * 2
+                points[#points + 1] = { math.cos(a) * r, cy + math.sin(a) * r }
+            end
+            spear[k] = { z = hull.zMin - len * f, points = points }
+        end
+        -- Nose to tail order for the loft.
+        local ordered = {}
+        for i = #spear, 1, -1 do ordered[#ordered + 1] = spear[i] end
+        builder:loft(ordered, true)
+    end
+
     if parts.fin then
         local z = hull.zMin + L * 0.8
         local s = section(rings, z)
@@ -134,27 +233,75 @@ function HullParts:add(builder, rings, seed, parts)
         box(builder, 0, s.top + hy * 0.6, z, L * 0.003, hy, L * 0.045)
     end
 
-    for _ = 1, parts.greebles or 0 do
-        -- A small block on the upper hull, and its mirror.
-        local z = hull.zMin + L * rng:getUniformRange(0.15, 0.92)
-        local s = section(rings, z)
-        local upper = {}
-        for _, p in ipairs(s.ring.points) do
-            if p[1] >= 0 and p[2] > s.bottom + (s.top - s.bottom) * 0.4 then upper[#upper + 1] = p end
-        end
-        if #upper > 0 then
-            local p = upper[math.floor(rng:getUniform() * #upper) + 1]
-            local size = L * rng:getUniformRange(0.006, 0.018)
-            local hx, hy, hz = size * rng:getUniformRange(0.6, 1.4), size * rng:getUniformRange(0.3, 0.8),
-                size * rng:getUniformRange(0.8, 2.5)
-            -- On the point itself (a swept wing's points lie off their ring's z).
-            local x, y, pz = p[1] * 0.92, p[2] + hy * 0.4, p[3] or z
-            if x < hx * 1.2 then
-                box(builder, 0, y, pz, hx, hy, hz)
+    -- Details: plating, vents, antennas, sensor domes and blocks over the upper hull and its sides,
+    -- each mirrored; `greebles` how many, `plates` how many of the flush plates (the seams of the hull).
+    local kinds = { "block", "plate", "plate", "vent", "antenna", "dome" }
+    local function place(kind, p, z, nx)
+        local size = L * rng:getUniformRange(0.006, 0.02)
+        local x, y, pz = p[1], p[2], p[3] or z
+        local mirror = math.abs(x) > size * 1.2
+        local sides = mirror and { 1, -1 } or { 0 }
+        for _, sign in ipairs(sides) do
+            local bx = sign == 0 and 0 or x * sign
+            if kind == "plate" then
+                -- A wide, thin plate set into the surface: its edges read as seams.
+                local hx, hz = size * rng:getUniformRange(1.2, 2.2), size * rng:getUniformRange(1.5, 3.5)
+                if nx then
+                    box(builder, bx, y, pz, size * 0.08, hx, hz)
+                else
+                    box(builder, bx, y + size * 0.02, pz, hx, size * 0.06, hz)
+                end
+            elseif kind == "vent" then
+                -- A row of slats along the hull.
+                for k = -2, 2 do
+                    if nx then
+                        box(builder, bx, y + k * size * 0.5, pz, size * 0.12, size * 0.12, size * 1.2)
+                    else
+                        box(builder, bx + k * size * 0.5, y + size * 0.1, pz, size * 0.12, size * 0.12, size * 1.2)
+                    end
+                end
+            elseif kind == "antenna" and not nx then
+                box(builder, bx, y + size * 2.5, pz, size * 0.08, size * 2.5, size * 0.08)
+                box(builder, bx, y + size * 0.15, pz, size * 0.4, size * 0.15, size * 0.4)
+            elseif kind == "dome" and not nx then
+                local dome = {}
+                for _, step in ipairs({ { -1, 0.3 }, { -0.6, 0.85 }, { 0, 1 }, { 0.6, 0.85 }, { 1, 0.3 } }) do
+                    local points = {}
+                    for i = 0, 9 do
+                        local a = i / 10 * math.pi * 2
+                        points[#points + 1] = { bx + math.cos(a) * size * step[2], y + math.sin(a) * size * step[2] * 0.7 }
+                    end
+                    dome[#dome + 1] = { z = pz + step[1] * size, points = points }
+                end
+                builder:loft(dome)
             else
-                box(builder, x, y, pz, hx, hy, hz)
-                box(builder, -x, y, pz, hx, hy, hz)
+                local hx, hy, hz = size * rng:getUniformRange(0.6, 1.4), size * rng:getUniformRange(0.3, 0.8),
+                    size * rng:getUniformRange(0.8, 2.5)
+                if nx then box(builder, bx, y, pz, hy, hx, hz) else box(builder, bx, y + hy * 0.4, pz, hx, hy, hz) end
             end
+        end
+    end
+    local total = (parts.greebles or 0) + (parts.plates or 0)
+    for i = 1, total do
+        local z = hull.zMin + L * rng:getUniformRange(0.12, 0.92)
+        local s = section(rings, z)
+        local kind = i <= (parts.plates or 0) and "plate" or kinds[math.floor(rng:getUniform() * #kinds) + 1]
+        -- Upper hull most of the time, the sides now and then.
+        local onSide = rng:getUniform() < 0.3
+        local candidates = {}
+        for _, p in ipairs(s.ring.points) do
+            local h = s.top - s.bottom
+            if onSide then
+                if p[1] > s.width * 0.85 and math.abs(p[2] - (s.top + s.bottom) / 2) < h * 0.3 then
+                    candidates[#candidates + 1] = p
+                end
+            elseif p[1] >= 0 and p[2] > s.bottom + h * 0.55 and p[1] < s.width * 0.8 then
+                candidates[#candidates + 1] = p
+            end
+        end
+        if #candidates > 0 then
+            local p = candidates[math.floor(rng:getUniform() * #candidates) + 1]
+            place(kind, p, z, onSide)
         end
     end
 end

@@ -78,6 +78,8 @@ function ShipGeneratorsTestbed:onInit()
     local tuning = Config.game.physics
     self.world = Physics.Create()
     self.world:setLengthUnit(tuning.lengthUnit)
+    -- A bright nebula behind the ships, to see their silhouettes against it.
+    GameState.gen.nebulaBrightnessScale = 9.5
     self.skybox = Skybox.Create(SEED)
 
     local star = CelestialEntities.Star(SEED)

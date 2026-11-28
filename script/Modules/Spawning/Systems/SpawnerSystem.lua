@@ -82,6 +82,8 @@ function SpawnerSystem:registerVars()
     -- kind a faction runs.
     self.fleetDemand = 1500
     self.maxFleetPerKind = 8
+    -- The hull designs a faction builds a kind of ship in.
+    self.designsPerKind = 3
     -- How long a destroyed ship stays in the scene, in simulated seconds.
     self.wreckS = 1
     self:reset()
@@ -108,9 +110,10 @@ function SpawnerSystem:reset()
     self.designs = {}
 end
 
----The seed of the hull a faction builds its ships of a kind on: drawn at its first ship of the kind
----and kept, so its haulers look alike, its fighters alike (and the hull's mesh and collision shape
----are made once, `ShipGenerator`'s cache). A ship without an owner gets a hull of its own.
+---The seed of the hull a faction builds a ship of a kind on: one of its few designs of the kind (drawn
+---at its first ship of the kind and kept), so its haulers are one family, its fighters another (and each
+---design's mesh and collision shape are made once, `ShipGenerator`'s cache). A ship without an owner
+---gets a hull of its own.
 ---@param owner Entity|nil
 ---@param kind ShipKindDefinition
 ---@param rng RNG|nil Draws a new design (the spawner's own by default)
@@ -118,9 +121,16 @@ end
 function SpawnerSystem:designSeed(owner, kind, rng)
     rng = rng or self.rng
     if not owner then return rng:get31() end
+    -- A few designs a kind (`designsPerKind`), one drawn for each ship: a fleet of one family, not
+    -- of clones. Each design's hull is still made once.
     local key = owner.id .. ":" .. kind.name
-    if not self.designs[key] then self.designs[key] = rng:get31() end
-    return self.designs[key]
+    local designs = self.designs[key]
+    if not designs then
+        designs = {}
+        for i = 1, self.designsPerKind do designs[i] = rng:get31() end
+        self.designs[key] = designs
+    end
+    return designs[math.floor(rng:getUniform() * #designs) + 1]
 end
 
 function SpawnerSystem:registerEvents()

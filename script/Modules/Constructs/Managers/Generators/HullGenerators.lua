@@ -49,6 +49,28 @@ function HullGenerators:ids()
     return ids
 end
 
+---The params with one of their `variants` (alternative designs) laid over them, picked by the seed:
+---a style's kind can fly several designs. Without variants, the params themselves.
+---@param seed integer
+---@param params table
+---@return table
+local function withVariant(seed, params)
+    local variants = params.variants
+    if not variants or #variants == 0 then return params end
+    local pick = variants[(math.floor(seed / 7) % #variants) + 1]
+    local merged = {}
+    -- `pairs` skips the metatable's fields (a ship generator's `hull` falls back to the style's).
+    local function copy(from)
+        for k, v in pairs(from) do merged[k] = v end
+    end
+    local base = getmetatable(params) and getmetatable(params).__index
+    if type(base) == "table" then copy(base) end
+    copy(params)
+    copy(pick)
+    merged.variants = nil
+    return merged
+end
+
 ---A hull from the generator `id`.
 ---@param id string
 ---@param seed integer
@@ -56,7 +78,7 @@ end
 ---@return table {mesh, sockets, generator}
 function HullGenerators:generate(id, seed, params)
     local generator = assert(self.byId[id], "no hull generator " .. tostring(id))
-    local result = generator:generate(seed, params or {})
+    local result = generator:generate(seed, withVariant(seed, params or {}))
     if type(result) ~= "table" or not result.mesh then result = { mesh = result } end
     result.sockets = result.sockets or {}
     return result
@@ -93,5 +115,6 @@ generators:register(require("Shared.Generation.Hulls.Generators.FlameExtrudeHull
 generators:register(require("Shared.Generation.Hulls.Generators.IndustrialHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.FractalExtrudeHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.HardSurfaceHull"))
+generators:register(require("Shared.Generation.Hulls.Generators.OrganicHull"))
 
 return generators
