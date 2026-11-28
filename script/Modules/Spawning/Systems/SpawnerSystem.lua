@@ -224,9 +224,13 @@ function SpawnerSystem:spawnStation(spec)
     assert(self.world, "SpawnerSystem:spawnStation: no scene attached")
     local definition = assert(StationEconomies[spec.kind], "SpawnerSystem: no station economy " .. tostring(spec.kind))
     local radius = ScaleConfig:toGameUnits(spec.radiusM or self.stationRadiusM, "starSystem")
+    -- Built in its owner's style, as its ships are (`HullStyleDefs`).
+    local faction = spec.owner and FactionManager:factionOf(spec.owner)
+    local style = HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
     local handle = self.constructs:createStation({
         seed = spec.seed or self.rng:get31(),
-        config = { position = spec.position, scale = radius, isKinematic = true },
+        config = { position = spec.position, scale = radius, isKinematic = true,
+            generation = HullStyles.stationGenerationOf(style, spec.kind) },
     })
     -- The generator scales a mesh of its own size: the body is rescaled to the radius asked for.
     local body = handle.rigidBody

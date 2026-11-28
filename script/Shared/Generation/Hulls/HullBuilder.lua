@@ -21,6 +21,8 @@ local HullBuilder = Class("HullBuilder", function(self)
     self.sockets = {}
     -- Engine exhausts: where a nozzle's flame leaves, {x, y, z, radius}, the flame going +z.
     self.exhausts = {}
+    -- Docking ports: a bay's mouth {x, y, z} and the way out of it {dx, dy, dz}.
+    self.ports = {}
 end)
 
 -- What a part is, for the hull material (the second texture coordinate): the main body (where
@@ -316,6 +318,10 @@ function HullBuilder:finish(radius, flat, smoothAngle)
         copy.clearanceHeight = math.max((socket.clearanceHeight or 0.05) * s, 0.02 * r)
         sockets[i] = copy
     end
+    self.finishedPorts = {}
+    for i, p in ipairs(self.ports) do
+        self.finishedPorts[i] = { x = (p[1] - cx) * s, y = (p[2] - cy) * s, z = (p[3] - cz) * s, dx = p[4], dy = p[5], dz = p[6] }
+    end
     self.finishedExhausts = {}
     for i, e in ipairs(self.exhausts) do
         self.finishedExhausts[i] = { x = (e[1] - cx) * s, y = (e[2] - cy) * s, z = (e[3] - cz) * s, radius = e[4] * s }
@@ -330,6 +336,17 @@ end
 ---@param radius number
 function HullBuilder:exhaust(x, y, z, radius)
     self.exhausts[#self.exhausts + 1] = { x, y, z, radius }
+end
+
+---Marks a docking bay's mouth and the way out of it (unit), for a station's docking ports.
+function HullBuilder:port(x, y, z, dx, dy, dz)
+    self.ports[#self.ports + 1] = { x, y, z, dx, dy, dz }
+end
+
+---The docking ports in the finished hull's coordinates (after `finish`): {x, y, z, dx, dy, dz}[].
+---@return table[]
+function HullBuilder:getPorts()
+    return self.finishedPorts or {}
 end
 
 ---The exhausts in the finished hull's coordinates (after `finish`): {x, y, z, radius}[].

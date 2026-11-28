@@ -12,9 +12,9 @@ local Physics        = require("Modules.Physics.Components")
 local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
 -- Draws the engine plumes of the ships made here (their exhausts ride in the generator record).
 local _ = require("Modules.Constructs.Systems.EngineExhaustSystem")
-local RuleEvaluator  = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 
 local Materials             = require("Shared.Registries.Materials")
+local HullMaterials         = require("Shared.Helpers.HullMaterials")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local FlightProfileHelper   = require("Shared.Helpers.FlightProfileHelper")
 
@@ -34,20 +34,7 @@ local TYPE_GENERATORS = {
     [Enums.ShipType.Capital] = HullGenerators.Legacy.Capital,
 }
 
----A string of what a value holds, the same for equal content (keys sorted, numbers to 6 digits).
----@param value any
----@return string
-local function signature(value)
-    local kind = type(value)
-    if kind == "number" then return string.format("%.6g", value) end
-    if kind ~= "table" then return tostring(value) end
-    local keys = {}
-    for key in pairs(value) do keys[#keys + 1] = key end
-    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
-    local parts = {}
-    for i, key in ipairs(keys) do parts[i] = tostring(key) .. "=" .. signature(value[key]) end
-    return "{" .. table.concat(parts, ",") .. "}"
-end
+local signature = HullMaterials.signature
 
 ---The generator id and its params for a ship: the config's generation, else the type's legacy one.
 ---@param shipType ShipType
@@ -96,59 +83,6 @@ local function hullOf(seed, shipType, config)
     end
     hullMeshes[key], hullResults[mesh] = mesh, result
     return mesh, result
-end
-
--- The hull materials made so far, by design (weak: a material goes with its last ship).
-local hullMaterials = setmetatable({}, { __mode = "v" })
-
----The features of a design, rolled from its generation's `features` rules (a ship-generation
----ruleset's, `Config.Gen.ShipRulesets`) with its seed: the same design always gets the same.
----@param seed integer
----@param rules table<string, Rule>|nil
----@return table<string, any>
-local function featuresOf(seed, rules)
-    local features = {}
-    if not rules then return features end
-    local rng = RNG.Create(seed + 0x5eed)
-    local names = {}
-    for name in pairs(rules) do names[#names + 1] = name end
-    table.sort(names) -- a fixed order: the rolls do not depend on the table's
-    for _, name in ipairs(names) do features[name] = RuleEvaluator.evaluate(rng, rules[name], nil, name) end
-    return features
-end
-
----The procedural hull material (`Materials.ShipHull`) of a design: the generation's `material`
----colours (fields of the shader's `MaterialParams`, each `{x, y, z, w}`), with the design's rolled
----features turning windows, markings, bridge bands and canopy glass on or off. Nil without a
----`material` or before the material types exist.
----@param seed integer
----@param generation table|nil
----@return Material|nil
-local function hullMaterialOf(seed, generation)
-    local spec = generation and generation.material
-    if not spec or not Materials.ShipHull then return nil end
-    local key = signature(spec) .. "|" .. signature(generation.features) .. "|" .. tostring(seed)
-    local material = hullMaterials[key]
-    if material then return material end
-    material = Materials.ShipHull:instance()
-    local p = material:params()
-    for name, v in pairs(spec) do
-        local field = p[name]
-        field.x, field.y, field.z, field.w = v[1], v[2], v[3], v[4]
-    end
-    p.panel.w = (seed % 997) * 0.731
-    local features = featuresOf(seed, generation.features)
-    if features.windows == false then p.windows.w = 0 end
-    if features.litShare then p.windows.y = features.litShare end
-    if features.decks then p.windows.z = features.decks end
-    if features.markings == false then p.accentColor.w = 0 end
-    if features.bridgeWindows == false then p.features.x = 0 end
-    if features.canopy == false then p.features.y = 0 end
-    if features.weathering then p.features.z = features.weathering end
-    if features.scratches then p.features.w = features.scratches end
-    material:commit()
-    hullMaterials[key] = material
-    return material
 end
 
 local function applyGeneratedShipData(entity, shipType, config, generated, mesh)
@@ -204,7 +138,7 @@ local function build(seed, shipType, config, stats)
     config = config or {}
     local mesh, generated = hullOf(seed, shipType, config)
     local material = config.material
-        or hullMaterialOf(seed, config.generation)
+        or HullMaterials.of(seed, config.generation)
         or (Materials.Metal and Materials.Metal:instance())
     local entity = ShipEntity(seed, { { mesh = mesh, material = material } }, shipType, stats)
     if config.position or config.scale or config.rotation or config.isKinematic ~= nil then

@@ -133,5 +133,13 @@ generators:register(require("Shared.Generation.Hulls.Generators.FractalExtrudeHu
 generators:register(require("Shared.Generation.Hulls.Generators.HardSurfaceHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.OrganicHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.AncientHull"))
+-- Stations: the style's station generator, and the old one under its own id.
+generators:register(require("Shared.Generation.Hulls.Generators.StationHull"))
+generators:register({
+    id = "legacy-station",
+    generate = function(_, seed)
+        return { mesh = require("Shared.Generation.Meshes.StationOld")(seed), generator = { id = "legacy-station", seed = seed } }
+    end,
+})
 
 return generators

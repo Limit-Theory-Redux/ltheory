@@ -15,16 +15,29 @@ style, so a faction's stations and ships read as one civilisation's, and by what
   plating with orange markings like its haulers, an Alien one grown and lobed like its ships.
 - **The rulesets**: the feature rules (`Config/Gen/ShipRulesets`) roll windows, markings and wear per
   station design; stations are crewed, so most have lit decks.
-- **The registry**: `StationGenerators`, like `HullGenerators`, ids to generators; the old generator
-  stays registered as `legacy-station`.
+- **The registry**: `HullGenerators` holds the station generators beside the ships' (`station`); the
+  old generator stays registered as `legacy-station`.
 
 ## What a station is made of
+
+A station reads as one big primary form, a few secondary modules and small detail (plates, windows
+and decks drawn larger than on ships: at a station's size true sizes fall below a pixel). Each style
+has its own primary form, built of the sections its ships are:
+
+| Style | Primary form |
+|---|---|
+| Industrial | a spindle with a hub, a broad habitat ring on spokes, cargo racks; docks at its ends and hub |
+| Crystalline | a faceted shard (a long bipyramid) with crystal spires, glass at their tips |
+| Alien | a chain of lobes with pods on curving stalks and blade vanes |
+| Ancient | a stepped monolith, terraces banded with inlay, towers on its shoulders |
+
+On it, modules by its job:
 
 A station is a core plus modules chosen by its job (`StationEconomyDefs` kinds):
 
 | Kind | Modules |
 |---|---|
-| Power Plant | solar wings or a reactor sphere with radiators |
+| Power Plant | reactor spheres in containment rings, radiator fins |
 | Refinery | ore hoppers, tank clusters, refining towers |
 | Foundry | smelter blocks with glowing vents, heat radiators |
 | Outpost | a small hub, a mast, a pad |
@@ -43,8 +56,8 @@ real bays.
 
 ## Steps
 
-1. `StationGenerators` registry with `legacy-station`; `StationGenerator` builds through it, keeps
-   the cache and takes the generator's docking bays into `DockingPorts`.
+1. Station generators in `HullGenerators` with `legacy-station`; `StationGenerator` builds through
+   it, keeps the cache and takes the generator's docking bays into `DockingPorts`.
 2. A first generator per style for the core and modules, kinds choosing modules; the ships gallery
    (or a station gallery) to look at them from several sides.
 3. Style material and feature rules on stations; docking bays verified in the economy testbed (ships

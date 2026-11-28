@@ -94,6 +94,8 @@ local HullStyles = {
     -- ribbed warships.
     Industrial = {
         name = "Industrial",
+        -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
+        stations = { id = "station", params = { form = "industrial", parts = { greebles = 60, plates = 40 } } },
         -- Grey-blue plating with orange hazard stripes, warm cabin lights, blue-white drives.
         material = { hullColor = { 0.42, 0.46, 0.52, 0.7 }, accentColor = { 0.95, 0.45, 0.08, 0.6 },
             panel = { 5, 0.25, 0.35, 0 }, windows = { 1.8, 0.45, 2, 1 }, glowColor = { 1.0, 0.75, 0.45, 1.1 },
@@ -158,6 +160,8 @@ local HullStyles = {
     -- with rust-red inlays, dense machinery in clusters; weathered dark grey.
     Ancient = {
         name = "Ancient",
+        -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
+        stations = { id = "station", params = { form = "ancient", parts = { greebles = 60, plates = 40 } } },
         material = { hullColor = { 0.33, 0.34, 0.35, 0.85 }, accentColor = { 0.5, 0.2, 0.1, 0.5 },
             panel = { 3.5, 0.18, 0.35, 0 }, windows = { 2.0, 0.2, 1, 1 }, glowColor = { 0.6, 0.8, 1.0, 0.9 },
             engine = { 0.5, 0.75, 1.0, 3.5 }, features = { 1, 1, 0.3, 0.4 }, pattern = { 0, 0.35, 0, 0 } },
@@ -190,6 +194,8 @@ local HullStyles = {
     -- carapace plates. A species' kinds share the body plan in different proportions.
     Alien = {
         name = "Alien",
+        -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
+        stations = { id = "station", params = { form = "organic", parts = { greebles = 60, plates = 40 } } },
         -- A dark violet skin in small irregular scales, green bioluminescent pores and drives.
         material = { hullColor = { 0.3, 0.21, 0.4, 0.9 }, accentColor = { 0, 0, 0, 0 },
             panel = { 2.5, 0.06, 0.7, 0 }, windows = { 3.0, 0.3, 3, 2 }, glowColor = { 0.35, 1.0, 0.55, 1.1 },
@@ -218,6 +224,8 @@ local HullStyles = {
     -- forward-swept wings, canted fins, ram spears.
     Crystalline = {
         name = "Crystalline",
+        -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
+        stations = { id = "station", params = { form = "crystalline", parts = { greebles = 60, plates = 40 } } },
         -- Pale silver in long, fine-seamed plates, cyan lines and lights, cyan drives.
         material = { hullColor = { 0.8, 0.84, 0.92, 0.8 }, accentColor = { 0.25, 0.85, 1.0, 0.4 },
             panel = { 8, 0.15, 0.2, 0 }, windows = { 1.6, 0.5, 1, 1 }, glowColor = { 0.4, 0.9, 1.0, 1.1 },
@@ -277,7 +285,7 @@ local HullStyleDefs = { styles = HullStyles, ruleset = ShipRulesets.StandardShip
 ---@param ruleset table
 function HullStyleDefs.setRuleset(ruleset)
     HullStyleDefs.ruleset = ruleset
-    for _, style in pairs(HullStyles) do style.generations = nil end
+    for _, style in pairs(HullStyles) do style.generations, style.stationGenerations = nil, nil end
 end
 
 ---The style of a faction type (nil for no faction).
@@ -285,6 +293,37 @@ end
 ---@return HullStyle
 function HullStyleDefs.forFactionType(factionType)
     return HullStyles[factionType and byFactionType[factionType] or independent] or HullStyles.Legacy
+end
+
+-- How many times larger than on ships a station draws its plates, windows and decks: at a station's
+-- size, details of true size are lost below a pixel.
+local STATION_DETAIL_SCALE = 8
+
+---The generation of a station kind (a `StationEconomyDefs` key) in a style, or nil for the old station
+---generator: the style's station generator with the kind, its material and the feature rules (the
+---ruleset's, then its `stations` rules: stations are crewed and lit).
+---@param style HullStyle
+---@param kindName string
+---@return table|nil {id, params, material, features}
+function HullStyleDefs.stationGenerationOf(style, kindName)
+    local stations = style.stations
+    if not stations then return nil end
+    style.stationGenerations = style.stationGenerations or {}
+    local generation = style.stationGenerations[kindName]
+    if not generation then
+        local params = {}
+        for k, v in pairs(stations.params or {}) do params[k] = v end
+        params.kind = kindName
+        local ruleset = HullStyleDefs.ruleset
+        local features = {}
+        for _, rules in ipairs({ ruleset.features, ruleset.styles and ruleset.styles[style.name], ruleset.stations }) do
+            for k, v in pairs(rules or {}) do features[k] = v end
+        end
+        generation = { id = stations.id, params = params, material = style.material, features = features,
+            detailScale = stations.detailScale or STATION_DETAIL_SCALE }
+        style.stationGenerations[kindName] = generation
+    end
+    return generation
 end
 
 ---The generation of a ship kind in a style, or nil for its type's legacy hull.

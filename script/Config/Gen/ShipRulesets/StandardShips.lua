@@ -45,6 +45,13 @@ local Ruleset = {
             markings = { type = Rule.Chance, value = 0.8 },
         },
     },
+    -- Stations (after the style's rules): crewed and lived in, lit on several decks, usually marked.
+    stations = {
+        windows = { type = Rule.Fixed, value = true },
+        decks = { type = Rule.Count, min = 2, max = 4 },
+        litShare = { type = Rule.Range, min = 0.25, max = 0.55 },
+        markings = { type = Rule.Chance, value = 0.6 },
+    },
     kinds = {
         -- One seat: no cabin windows.
         Fighter = { windows = { type = Rule.Fixed, value = false } },

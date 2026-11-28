@@ -43,7 +43,8 @@ layout(std140) uniform MaterialParams {
   vec4 glowColor;    // rgb, w intensity (windows)
   vec4 engine;       // rgb glow, w intensity
   vec4 features;     // x bridge window bands (0 off), y canopy glass (0 off), z weathering, w scratches (0..1)
-  vec4 pattern;      // x plating: 0 plates, 1 hexagons; y share of plate seams left out (joined plates)
+  vec4 pattern;      // x plating: 0 plates, 1 hexagons; y share of plate seams left out (joined plates);
+                     // z detail scale: plates, windows and decks drawn that many times larger (0 or 1: true size)
 };
 uniform sampler2D texDiffuse;
 uniform sampler2D texNormal;
@@ -82,8 +83,8 @@ void main() {
   vec3 diff = linear(texture(texDiffuse, triplanarCoords(uvw)).xyz);
   float gloss = 1.0 - texture(texSpec, triplanarCoords(uvw)).x;
   vec3 bare = diff; // the metal under the paint (scratches show it)
-  // Mesh units per metre.
-  float metre = 1.0 / max(scale * 1.0e4, 1e-3);
+  // Mesh units per metre (of detail: a station's details are drawn larger, true sizes being lost at its size).
+  float metre = max(pattern.z, 1.0) / max(scale * 1.0e4, 1e-3);
   float tag = uv.y;
 
   // Paint over the metal: the paint's colour, still showing the metal's wear (relative to the

@@ -3,8 +3,9 @@ local SpaceStationEntity = require('Modules.Constructs.Entities.SpaceStationEnti
 local StationComponents = require("Modules.Constructs.Components")
 local Physics = require("Modules.Physics.Components")
 
--- Legacy Generator Imports
-local GenerateStationOld = require('Shared.Generation.Meshes.StationOld')
+local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
+local HullMaterials = require("Shared.Helpers.HullMaterials")
+local Docking = require("Modules.Docking.Components")
 
 local Materials = require("Shared.Registries.Materials")
 
@@ -14,21 +15,60 @@ local StationGenerator = Class("StationGenerator", function()
     -- Station generator initialization
 end)
 
----Generate station mesh
+-- The station hulls made so far, by design, while a station uses one (weak), and what each came with.
+local stationMeshes = setmetatable({}, { __mode = "v" })
+local stationResults = setmetatable({}, { __mode = "k" })
+
+---A station's hull: from its generation (`HullGenerators`, a style's station generator) or the old
+---station generator; made once per design.
 ---@param seed integer
----@return Mesh
-local function generateStationMesh(seed)
-    Log.Debug("@@@ StationGenerator:(create) - seed = %s", seed)
-
+---@param generation table|nil {id, params, material, features}
+---@return Mesh mesh, table result {mesh, ports, generator}
+local function hullOf(seed, generation)
+    local id = generation and generation.id and HullGenerators:get(generation.id) and generation.id or "legacy-station"
+    local key = id .. "|" .. tostring(seed) .. "|" .. HullMaterials.signature(generation and generation.params)
+    local mesh = stationMeshes[key]
+    if mesh then return mesh, stationResults[mesh] end
     Profiler.Begin('Gen.Station')
-    local result = GenerateStationOld(seed)
+    local result = HullGenerators:generate(id, seed, generation and generation.params or {})
     Profiler.End()
+    mesh = result.mesh
+    if not (result.generator and result.generator.normals) then mesh:computeNormals() end
+    -- A station sprawls: occlusion over a third of its radius would darken its whole core.
+    mesh:computeAO((result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
+    local albedo = result.generator and result.generator.albedo
+    if albedo and albedo ~= 1 then
+        mesh:lockVertexData(function(vertices, count)
+            for i = 0, tonumber(count) - 1 do vertices[i].uvx = vertices[i].uvx * albedo end
+        end)
+    end
+    stationMeshes[key], stationResults[mesh] = mesh, result
+    return mesh, result
+end
 
-    return result
+---The station's docking ports from its hull's bays: each a mouth and the way out, in station radii
+---along its axes (right, up, forward; the mesh's forward is -z). None when the hull marked none.
+---@param entity Entity
+---@param ports table[]|nil
+local function applyPorts(entity, ports)
+    if not ports or #ports == 0 then return end
+    local component = entity:get(Docking.DockingPorts)
+    if not component then return end
+    component.ports = {}
+    for i, p in ipairs(ports) do
+        component.ports[i] = {
+            offsetRadii = { right = p.x, up = p.y, forward = -p.z },
+            approachRadii = { right = p.x + p.dx * 0.6, up = p.y + p.dy * 0.6, forward = -(p.z + p.dz * 0.6) },
+            occupant = nil,
+        }
+    end
 end
 
 ---@class StationGenConfig
 ---@field material Material|nil
+---@field generation table|nil {id, params, material, features}: the station's hull generator and its
+---params (a style's, `HullStyleDefs.stationGenerationOf`), its hull material and feature rules; the
+---old station generator without one
 ---@field position Position|nil
 ---@field scale number|nil
 ---@field rotation Quat|nil
@@ -42,18 +82,17 @@ end
 function StationGenerator:createStation(seed, config, stats)
     config = config or {}
 
-    -- Generate mesh
-    local mesh = generateStationMesh(seed)
-    mesh:computeNormals()
-    mesh:computeAO(0.3 * mesh:getRadius())
-
-    -- Get or create material
-    local material = config.material or (Materials.Metal and Materials.Metal:instance())
+    local mesh, result = hullOf(seed, config.generation)
+    -- The style's hull material when it has one (as its ships'), else plain metal.
+    local material = config.material
+        or HullMaterials.of(seed, config.generation)
+        or (Materials.Metal and Materials.Metal:instance())
 
     local meshes = { { mesh = mesh, material = material } }
 
     -- Create entity
     local entity = SpaceStationEntity(seed, meshes, stats)
+    applyPorts(entity, result and result.ports)
 
     -- Setup physics if configured
     if config.position or config.scale or config.rotation or config.isKinematic ~= nil then

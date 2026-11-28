@@ -8,7 +8,7 @@
 -- Camera: right mouse turns, the wheel zooms. LTHEORY_GALLERY_ZOOM, _PITCH and _YAW set where it starts;
 -- LTHEORY_GALLERY_TURN turns the ships; LTHEORY_GALLERY_BURNT shows them burnt out;
 -- LTHEORY_GALLERY_BREAKUP breaks them up; LTHEORY_GALLERY_FIRE sets them burning;
--- LTHEORY_GALLERY_SHIELD strikes their shields.
+-- LTHEORY_GALLERY_SHIELD strikes their shields; LTHEORY_GALLERY_STATIONS=1 shows the styles' stations.
 -- Environment: LTHEORY_GALLERY_ONLY=<id,id,...> shows only those generators; LTHEORY_GALLERY_STYLES=1
 -- shows the hull styles instead (`HullStyleDefs`): a row per style and ship kind, as factions build them;
 -- LTHEORY_GALLERY_ROWS=<n,n,...> keeps only those rows (counted as listed), for a closer look;
@@ -132,6 +132,21 @@ function ShipGeneratorsTestbed:onInit()
             end
         end
     end
+    -- The stations instead: a row per style and station kind, at a station's size.
+    if os.getenv("LTHEORY_GALLERY_STATIONS") == "1" then
+        local styleNames = {}
+        for name in pairs(HullStyles.styles) do if name ~= "Legacy" then styleNames[#styleNames + 1] = name end end
+        table.sort(styleNames)
+        for _, styleName in ipairs(styleNames) do
+            for _, kind in ipairs({ "PowerPlant", "Refinery", "Foundry", "Outpost", "Colony" }) do
+                local generation = HullStyles.stationGenerationOf(HullStyles.styles[styleName], kind)
+                if generation then
+                    self.rows[#self.rows + 1] = { label = styleName .. " " .. kind .. " station",
+                        generation = function() return generation end, scale = 0.3, station = true }
+                end
+            end
+        end
+    end
     local ids = HullGenerators:ids()
     local only = os.getenv("LTHEORY_GALLERY_ONLY")
     if only then
@@ -163,6 +178,13 @@ function ShipGeneratorsTestbed:onInit()
             local position = Position((column - (COLUMNS + 1) / 2) * SPACING, ((rowCount + 1) / 2 - row) * SPACING, 0)
             local generation = entry.generation(column)
             local ok, err = pcall(function()
+                if entry.station then
+                    local handle = self.constructs:createStation({ seed = SEED + row * 101 + column, config = {
+                        generation = generation, position = position, scale = entry.scale, isKinematic = true,
+                        rotation = Quat.FromEuler(-2.3 + TURN, -0.35, 0) } })
+                    handle.rigidBody:setScale(handle.rigidBody:getScale() * entry.scale / handle.rigidBody:getBoundingRadius())
+                    return
+                end
                 local handle = self.constructs:createShip({
                     seed = SEED + row * 101 + column,
                     shipType = generation.id == HullGenerators.Legacy.Basic and Enums.ShipType.Basic or Enums.ShipType.Fighter,
