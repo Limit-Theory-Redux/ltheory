@@ -393,6 +393,9 @@ function WeaponCombatSystem:postUpdate(dt)
     end
 end
 
+-- A death explosion's size, in bounding radii of the ship that died.
+local DEATH_EXPLOSION_RADII = 3.5
+
 ---A death explosion for every contact that died since the last check, where
 ---it is now (its body is still there: whoever owns the contact removes it
 ---later). Each contact explodes once.
@@ -418,13 +421,19 @@ function WeaponCombatSystem:explodeDestroyedTargets()
         local preset = presets[record.sizeClass]
         if preset then
             local pos = record.body:getPos()
+            -- As large as the ship that dies (`DEATH_EXPLOSION_RADII` of its bounding radius), its
+            -- class's preset the most: a fighter's fireball is tens of metres, not kilometres.
+            local radius = record.body.getBoundingRadius and record.body:getBoundingRadius() or preset.size
+            local size = math.min(preset.size, radius * DEATH_EXPLOSION_RADII)
+            local share = size / preset.size
             self.explosionCount = self.explosionCount + 1
             self.explosions[#self.explosions + 1] = ExplosionEffectEntity(self.explosionCount * 7919, {
                 position = Position(pos.x, pos.y, pos.z),
-                size = preset.size,
-                duration = preset.duration,
-                lightIntensity = preset.lightIntensity,
-                lightRadius = preset.lightRadius,
+                size = size,
+                duration = preset.duration * (0.6 + 0.4 * share),
+                -- Its light scaled with it, or bloom makes a small blast a big glow.
+                lightIntensity = preset.lightIntensity * math.max(0.1, share),
+                lightRadius = math.min(preset.lightRadius, size * 1.5),
             })
         end
     end
