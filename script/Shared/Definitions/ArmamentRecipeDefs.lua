@@ -32,7 +32,8 @@ local FAST_BOLT = {
 ---@type table<string, fun(seed: integer, config: table): table>
 local ArmamentRecipes = {}
 
----A mirrored pair of medium burst lasers on the top of the fore hull, and the laser bank they fire from.
+---Medium burst lasers and the laser bank they fire from: on the hardpoints of a styled hull
+---(`HullStyleDefs`: its sockets name the mounts), else a mirrored pair found on the top of the fore hull.
 function ArmamentRecipes.Fighter(seed, config)
     local mount = function(side)
         return {
@@ -41,18 +42,26 @@ function ArmamentRecipes.Fighter(seed, config)
             mountRole = MountRole.Line,
         }
     end
+    local styled = config.generation ~= nil
     return {
         seed = seed,
         ship = { shipType = Enums.ShipType.Fighter, config = config },
-        mountDiscovery = {
+        mountDiscovery = styled and {
+            -- A generated hull's float vertices and bent faces: a little slack for its sockets.
+            options = { minNormalDot = 0.2, requireStructuralSockets = true, mirrorTolerance = 0.003, socketTolerance = 0.003 },
+        } or {
             specifications = { mount(Weapon.MountSide.Port), mount(Weapon.MountSide.Starboard) },
             options = { minNormalDot = 0.2 },
         },
         proceduralWeapons = { BURST_LASER },
-        loadout = {
+        loadout = not styled and {
             { mountId = "fore_" .. Weapon.MountSide.Port, generatedKey = ProceduralKey.BurstLaser },
             { mountId = "fore_" .. Weapon.MountSide.Starboard, generatedKey = ProceduralKey.BurstLaser },
-        },
+        } or nil,
+        loadoutPolicy = styled and {
+            mirrorPairs = true,
+            rules = { { when = { mountRole = MountRole.Line }, entry = { generatedKey = ProceduralKey.BurstLaser } } },
+        } or nil,
         defaultWeapon = { generatedKey = ProceduralKey.BurstLaser },
         requireLoadoutForAllMounts = false,
         -- The energy its lasers fire from: without a bank, no shot is ever paid for.
@@ -68,12 +77,14 @@ function ArmamentRecipes.Fighter(seed, config)
     }
 end
 
----A layered warship hull with three mount pairs on its top deck: burst lasers fore, plasma cannons
----amidships, point-defence bolts between them; a laser bank and a plasma bank.
+---A warship with three mount pairs on its top deck: burst lasers fore, plasma cannons amidships,
+---point-defence bolts between them; a laser bank and a plasma bank. Its hull is its style's (whose
+---sockets must give those pairs) or a layered capital hull.
 function ArmamentRecipes.Frigate(seed, config)
     local generationConfig = {}
     for key, value in pairs(config) do generationConfig[key] = value end
-    generationConfig.generation = {
+    -- A style's hull keeps its own generation (with its mount decks); else the layered capital hull.
+    generationConfig.generation = config.generation or {
         id = Enums.ShipGeneration.LayeredCapital,
         mountDecks = {
             sockets = {
@@ -90,7 +101,8 @@ function ArmamentRecipes.Frigate(seed, config)
         seed = seed,
         ship = { shipType = Enums.ShipType.Capital, config = generationConfig },
         mountDiscovery = {
-            options = { minNormalDot = 0.35, mirrorTolerance = 0.0001, requireStructuralSockets = true },
+            options = { minNormalDot = 0.35, mirrorTolerance = config.generation and 0.003 or 0.0001,
+                socketTolerance = config.generation and 0.003 or nil, requireStructuralSockets = true },
         },
         mountPlacement = { clearanceMultiplier = 0.04, minimumClearanceFraction = 0.02 },
         proceduralWeapons = { BURST_LASER, FAST_PLASMA, FAST_BOLT },

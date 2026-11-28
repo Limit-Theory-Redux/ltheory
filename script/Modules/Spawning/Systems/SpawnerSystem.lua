@@ -8,6 +8,7 @@ local Items               = require("Shared.Registries.Items")
 local StationEconomies    = require("Shared.Definitions.StationEconomyDefs")
 local ShipKinds           = require("Shared.Definitions.ShipKindDefs")
 local ArmamentRecipes     = require("Shared.Definitions.ArmamentRecipeDefs")
+local HullStyles          = require("Shared.Definitions.HullStyleDefs")
 local OreField            = require("Shared.Helpers.OreField")
 local Economy             = require("Modules.Economy.Components")
 local EconomySetup        = require("Modules.Economy.Managers.EconomySetup")
@@ -249,7 +250,8 @@ function SpawnerSystem:spawnOreField(spec)
     return rocks
 end
 
----The hull of a ship of a kind: its kind's hull size (Solo by default), with the turrets of its
+---The hull of a ship of a kind, in its owner's faction's style (`HullStyleDefs`): its kind's hull size
+---(Solo by default), with the turrets of its
 ---armament (`ArmamentRecipeDefs`) for an armed kind when the scene has weapons and the build works
 ---(else it flies unarmed and its AI takes no fighting jobs).
 ---@param kind ShipKindDefinition
@@ -266,14 +268,26 @@ function SpawnerSystem:buildHull(kind, spec, name)
         flightProfile = Enums.FlightProfile.Solo,
         sizeClass = kind.sizeClass,
     }
+    -- The hull in its builder's style: the owner's faction's (`HullStyleDefs`).
+    local faction = spec.owner and FactionManager:factionOf(spec.owner)
+    local style = HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
+    config.generation = HullStyles.generationOf(style, kind.name)
     local seed = spec.seed or self:designSeed(spec.owner, kind)
     local weaponCombat = self.hooks.weaponCombat
     if kind.armed and weaponCombat then
-        local ok, construction = pcall(function()
+        local function build()
             local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
             local recipe = assert(ArmamentRecipes[kind.armament or "Fighter"], "no armament " .. tostring(kind.armament))
             return ArmedShipBuilder:build(recipe(seed, config), { constructManager = self.constructs, shipConfig = config })
-        end)
+        end
+        local ok, construction = pcall(build)
+        if not ok and config.generation then
+            -- A styled hull whose mounts don't build: the ship type's legacy hull, armed, instead.
+            Log.Warn("[Spawner] %s: no mounts on its %s hull, a legacy hull instead: %s", name,
+                tostring(config.generation.id), tostring(construction))
+            config.generation = nil
+            ok, construction = pcall(build)
+        end
         if ok and construction then
             local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
             local battery = weaponCombat:addBattery(WeaponBattery(construction, {

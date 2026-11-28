@@ -45,7 +45,8 @@ function IndustrialHull:generate(seed, params)
         radius = math.max(HullShapes:chamfer(radius, params.chamferSteps), 0.05)
         local points = {}
         for s = 0, sides - 1 do
-            local a = s / sides * math.pi * 2
+            -- From straight up, so the prism is mirrored left to right whatever its sides.
+            local a = math.pi / 2 + s / sides * math.pi * 2
             local x, y, z = math.cos(a) * radius, math.sin(a) * radius, st.z
             if cut ~= 0 then y = y * math.cos(cut) - z * math.sin(cut) end
             -- The wings: the middle third pushed out sideways, swept, flattened at the tips.
@@ -53,13 +54,12 @@ function IndustrialHull:generate(seed, params)
             if span > 0 and normZ > 0.35 and normZ < 0.7 then
                 local wing = math.sin((normZ - 0.35) / 0.35 * math.pi)
                 local out = wing * span * 3
-                if out > 0.01 then
+                -- A point on the centre line stays: pushing it to one side would unmirror the hull.
+                if out > 0.01 and math.abs(x) > 1e-6 then
                     local side = x >= 0 and 1 or -1
                     x, z = x + out * cosS * side, z - out * sinS
-                    if wing > 0.85 and math.abs(x) > span * 0.75 then
-                        y = y * 0.15
-                        if x > 0 and y >= 0 then tips[#tips + 1] = { x, y, z } end
-                    end
+                    if wing > 0.85 and math.abs(x) > span * 0.75 then y = y * 0.15 end
+                    if x > 0 and y >= 0 then tips[#tips + 1] = { x, y, z } end
                 end
             end
             points[#points + 1] = { x, y, z }
@@ -68,7 +68,8 @@ function IndustrialHull:generate(seed, params)
     end
     builder:loft(rings)
 
-    -- Hardpoints: on the wing tips' top (the outermost of the flattened points), else on the fore hull.
+    -- Hardpoints: on the top of the wings near their tips (the outermost upper wing point), else on
+    -- the fore hull.
     local descriptors = params.hardpoints or {}
     if #descriptors > 0 then
         local tip = nil
@@ -78,7 +79,7 @@ function IndustrialHull:generate(seed, params)
             tip = { fore.r * 0.5, fore.r * 0.9, fore.z }
         end
         for i, descriptor in ipairs(descriptors) do
-            local inset = 1 - 0.15 * (i - 1)
+            local inset = 0.85 - 0.15 * (i - 1)
             HullCommon:socketPair(builder, descriptor, tip[1] * inset, tip[2] + 0.05, tip[3], nil, 0.4)
         end
     end

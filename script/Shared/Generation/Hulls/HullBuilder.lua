@@ -49,11 +49,19 @@ function HullBuilder:loft(rings)
     end
     for r = 1, #rings - 1 do
         local a, b = indices[r], indices[r + 1]
+        local pa = rings[r].points
         for i = 1, count do
             local j = i % count + 1
-            -- Outward: around the ring first, then along z.
-            self:tri(a[i], a[j], b[j])
-            self:tri(a[i], b[j], b[i])
+            -- Outward: around the ring first, then along z. The left half's quads are split along the
+            -- other diagonal, so the triangles are mirrored left to right as the hull is (a bent quad's
+            -- two splits differ, and mirrored mounts must both lie on triangles).
+            if pa[i][1] + pa[j][1] < 0 then
+                self:tri(a[i], a[j], b[i])
+                self:tri(a[j], b[j], b[i])
+            else
+                self:tri(a[i], a[j], b[j])
+                self:tri(a[i], b[j], b[i])
+            end
         end
     end
     for _, endIndex in ipairs({ 1, #rings }) do
@@ -159,20 +167,113 @@ function HullBuilder:finish(radius, flat)
         mesh:computeNormals()
     end
 
-    local sockets = {}
-    for i, socket in ipairs(self.sockets) do
+    -- A socket's zone by where it ends up, as mount discovery judges it: past 0.15 of the hull's
+    -- half-length toward +z is "fore", toward -z "aft", between "mid". (Discovery counts +z as fore;
+    -- the engine flies along -z, where these hulls have their nose.)
+    local halfLength = math.max((maxZ - minZ) * 0.5 * s, 1e-9)
+    -- Mid wherever discovery takes mid (up to 0.35), so no socket sits on a boundary.
+    local function zoneAt(z)
+        local n = z / halfLength
+        if math.abs(n) <= 0.3 then return Enums.Weapon.MountZone.Mid end
+        return n > 0 and Enums.Weapon.MountZone.Fore or Enums.Weapon.MountZone.Aft
+    end
+    -- Starboard sockets are snapped onto the surface and their port twins mirrored from them, so a
+    -- pair is exactly mirrored (as discovery wants) on a mirrored hull.
+    local snapped = {}
+    local function placed(socket)
         local p = socket.localPosition
+        local n = socket.surfaceNormal or { 0, 1, 0 }
+        local twin = socket.side == Enums.Weapon.MountSide.Port and snapped[socket.pairId]
+        if twin then
+            return { -twin.at[1], twin.at[2], twin.at[3] }, { -twin.normal[1], twin.normal[2], twin.normal[3] }
+        end
+        local x = (p[1] - cx) * s
+        if socket.side == Enums.Weapon.MountSide.Port then x = -x end
+        local at, normal = self:snap(math.abs(x), (p[2] - cy) * s, (p[3] - cz) * s, { math.abs(n[1]), n[2], n[3] }, cx, cy, cz, s)
+        snapped[socket.pairId or socket.socketId] = { at = at, normal = normal }
+        if socket.side == Enums.Weapon.MountSide.Port then
+            return { -at[1], at[2], at[3] }, { -normal[1], normal[2], normal[3] }
+        end
+        return at, normal
+    end
+    -- Starboard ones first.
+    local order = {}
+    for i, socket in ipairs(self.sockets) do order[#order + 1] = i end
+    table.sort(order, function(a, b)
+        local sa = self.sockets[a].side == Enums.Weapon.MountSide.Starboard and 0 or 1
+        local sb = self.sockets[b].side == Enums.Weapon.MountSide.Starboard and 0 or 1
+        if sa ~= sb then return sa < sb end
+        return a < b
+    end)
+    local sockets = {}
+    for _, i in ipairs(order) do
+        local socket = self.sockets[i]
         local copy = {}
         for k, v in pairs(socket) do copy[k] = v end
-        copy.localPosition = Position((p[1] - cx) * s, (p[2] - cy) * s, (p[3] - cz) * s)
-        local n = socket.surfaceNormal or { 0, 1, 0 }
-        copy.surfaceNormal = Vec3f(n[1], n[2], n[3])
-        copy.footprintRadius = (socket.footprintRadius or 0.05) * s
-        copy.forwardClearance = (socket.forwardClearance or 0.2) * s
-        copy.clearanceHeight = (socket.clearanceHeight or 0.05) * s
+        -- On the hull's surface: mount discovery takes a socket only on a triangle facing its way.
+        local at, normal = placed(socket)
+        copy.localPosition = Position(at[1], at[2], at[3])
+        copy.zone = zoneAt(at[3])
+        copy.surfaceNormal = Vec3f(normal[1], normal[2], normal[3])
+        -- No smaller than mount discovery takes (a footprint of 0.025, a clearance of 0.05, on a hull
+        -- of radius 1): a pad scaled down with a long hull would otherwise refuse its mount.
+        local r = radius
+        copy.footprintRadius = math.max((socket.footprintRadius or 0.05) * s, 0.04 * r)
+        copy.forwardClearance = math.max((socket.forwardClearance or 0.2) * s, 0.08 * r)
+        copy.clearanceHeight = math.max((socket.clearanceHeight or 0.05) * s, 0.02 * r)
         sockets[i] = copy
     end
     return mesh, sockets
+end
+
+---The closest point to `p` on the triangle a, b, c.
+local function closestOnTriangle(p, a, b, c)
+    local function sub(u, v) return { u[1] - v[1], u[2] - v[2], u[3] - v[3] } end
+    local function dot(u, v) return u[1] * v[1] + u[2] * v[2] + u[3] * v[3] end
+    local function at(o, u, t) return { o[1] + u[1] * t, o[2] + u[2] * t, o[3] + u[3] * t } end
+    local ab, ac, ap = sub(b, a), sub(c, a), sub(p, a)
+    local d1, d2 = dot(ab, ap), dot(ac, ap)
+    if d1 <= 0 and d2 <= 0 then return a end
+    local bp = sub(p, b)
+    local d3, d4 = dot(ab, bp), dot(ac, bp)
+    if d3 >= 0 and d4 <= d3 then return b end
+    local vc = d1 * d4 - d3 * d2
+    if vc <= 0 and d1 >= 0 and d3 <= 0 then return at(a, ab, d1 / (d1 - d3)) end
+    local cp = sub(p, c)
+    local d5, d6 = dot(ab, cp), dot(ac, cp)
+    if d6 >= 0 and d5 <= d6 then return c end
+    local vb = d5 * d2 - d1 * d6
+    if vb <= 0 and d2 >= 0 and d6 <= 0 then return at(a, ac, d2 / (d2 - d6)) end
+    local va = d3 * d6 - d5 * d4
+    if va <= 0 and (d4 - d3) >= 0 and (d5 - d6) >= 0 then
+        return at(b, sub(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6)))
+    end
+    local denom = 1 / (va + vb + vc)
+    local v, w = vb * denom, vc * denom
+    return { a[1] + ab[1] * v + ac[1] * w, a[2] + ab[2] * v + ac[2] * w, a[3] + ab[3] * v + ac[3] * w }
+end
+
+---The point on the hull's surface nearest `x, y, z` (finished coordinates) on a triangle facing
+---`normal` (within about 63 degrees), and that triangle's normal; the point itself when none faces it.
+---@return number[] point, number[] normal
+function HullBuilder:snap(x, y, z, normal, cx, cy, cz, s)
+    local p, vs = { x, y, z }, self.vertices
+    local best, bestPoint, bestNormal = math.huge, nil, nil
+    local function finished(v) return { (v[1] - cx) * s, (v[2] - cy) * s, (v[3] - cz) * s } end
+    for _, t in ipairs(self.tris) do
+        local a, b, c = finished(vs[t[1] + 1]), finished(vs[t[2] + 1]), finished(vs[t[3] + 1])
+        local ux, uy, uz = b[1] - a[1], b[2] - a[2], b[3] - a[3]
+        local wx, wy, wz = c[1] - a[1], c[2] - a[2], c[3] - a[3]
+        local nx, ny, nz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
+        local l = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if l > 1e-12 and (nx * normal[1] + ny * normal[2] + nz * normal[3]) / l >= 0.45 then
+            local q = closestOnTriangle(p, a, b, c)
+            local dx, dy, dz = q[1] - x, q[2] - y, q[3] - z
+            local d = dx * dx + dy * dy + dz * dz
+            if d < best then best, bestPoint, bestNormal = d, q, { nx / l, ny / l, nz / l } end
+        end
+    end
+    return bestPoint or p, bestNormal or normal
 end
 
 return HullBuilder
