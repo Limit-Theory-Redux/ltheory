@@ -23,6 +23,9 @@
 ---@field evadeCooldownS number The least time between two jinks
 ---@field retreatHull number The share of its hull a ship breaks off at
 ---@field minManeuverS number How long a maneuver is kept at least, unless an evasion or a retreat comes
+---@field combatSpeedMS number|nil The fastest it flies while it fights, in metres a second (its flight
+---profile's top speed is for travel; a hundred-metre fighter crossing thirty hull lengths a second
+---reads as a streak, not a dogfight). Bigger ships fight slower.
 ---@field passSpeedMS number|nil The fastest it flies through a maneuver's point, in metres a second
 ---(no limit when nil: fighters never brake for a point)
 ---@field releaseM number|nil How close a bomber runs in before it turns away (its weapons fire on the way)
@@ -38,6 +41,7 @@
 local CombatDoctrines = {
     Dogfighter = {
         name = "Dogfighter",
+        combatSpeedMS = 1100,
         tree = { "selector",
             { "sequence", { "when", "hullLow" }, { "do", "retreat" } },
             { "sequence", { "when", "onTail" }, { "do", "defend" } },
@@ -64,6 +68,7 @@ local CombatDoctrines = {
     -- and else holds a slot beside and behind its lead.
     Wingman = {
         name = "Wingman",
+        combatSpeedMS = 1150,
         tree = { "selector",
             { "sequence", { "when", "hullLow" }, { "do", "retreat" } },
             { "sequence", { "when", "leadThreatened" }, { "do", "attack" } },
@@ -88,6 +93,7 @@ local CombatDoctrines = {
     -- the next run; jink off a fighter on the tail, break off when the hull is low.
     Bomber = {
         name = "Bomber",
+        combatSpeedMS = 800,
         tree = { "selector",
             { "sequence", { "when", "hullLow" }, { "do", "retreat" } },
             { "sequence", { "when", "onTail" }, { "do", "defend" } },
@@ -110,6 +116,7 @@ local CombatDoctrines = {
     -- moving target, and back off when something gets in close.
     Gunship = {
         name = "Gunship",
+        combatSpeedMS = 380,
         tree = { "selector",
             { "sequence", { "when", "hullLow" }, { "do", "retreat" } },
             { "sequence", { "when", "tooFar" }, { "do", "turnIn" } },

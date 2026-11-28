@@ -21,6 +21,7 @@ local Component = require("Core.ECS.Component")
 ---@field wingId integer|nil As a lead: its wingman's entity id
 ---@field side integer A wingman's side of its lead: 1 right, -1 left
 ---@field threatenedAt number When it last had an enemy on its tail (a lead's wingman covers it)
+---@field speedCapMS number|nil The combat speed it is held to (its doctrine's), in metres a second
 ---@overload fun(self: CombatTacticsComponent, doctrine: string): CombatTacticsComponent subclass internal
 ---@overload fun(doctrine: string): CombatTacticsComponent subclass external
 local CombatTacticsComponent = Subclass("CombatTacticsComponent", Component, function(self, doctrine)

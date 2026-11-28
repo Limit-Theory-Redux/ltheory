@@ -100,7 +100,11 @@ end
 ---Ends a ship's tactics (its fighting job ended; the order is the job's to drop).
 ---@param ship Entity
 function CombatTacticsSystem:release(ship)
-    if ship:get(CombatTactics) then ship:remove(CombatTactics) end
+    local tactics = ship:get(CombatTactics)
+    if not tactics then return end
+    -- Its combat speed was its tactics': it flies at its own again.
+    if tactics.speedCapMS then Nav.setMaxSpeed(ship, nil) end
+    ship:remove(CombatTactics)
 end
 
 -- Conditions and actions ------------------------------------------------------------------------
@@ -353,6 +357,13 @@ function CombatTacticsSystem:fly(ship, agent, tactics, c, point, facesTarget)
     end
     agent.orderKind = "tactics"
     tactics.point, tactics.facesTarget = point, facesTarget
+    -- Its doctrine's combat speed (the doctrine can change as a fight wears on, and a formation it
+    -- left lifts its limit).
+    local cap = c.doctrine.combatSpeedMS
+    if tactics.speedCapMS ~= cap or (cap and not ship:get(Nav.Components.MaxSpeed)) then
+        Nav.setMaxSpeed(ship, cap and units(cap) or nil)
+        tactics.speedCapMS = cap
+    end
 end
 
 function CombatTacticsSystem:update()
