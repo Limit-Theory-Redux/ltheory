@@ -288,8 +288,12 @@ function HullParts:add(builder, rings, seed, parts)
             end
         end
     end
+    -- Machinery comes in groups, as fitted equipment does: most details bring one to three more of
+    -- their kind in a row along the hull beside them (they count toward `greebles`).
     local total = (parts.greebles or 0) + (parts.plates or 0)
-    for i = 1, total do
+    local i = 0
+    while i < total do
+        i = i + 1
         local z = hull.zMin + L * rng:getUniformRange(0.12, 0.92)
         local s = section(rings, z)
         local kind = i <= (parts.plates or 0) and "plate" or kinds[math.floor(rng:getUniform() * #kinds) + 1]
@@ -309,6 +313,24 @@ function HullParts:add(builder, rings, seed, parts)
         if #candidates > 0 then
             local p = candidates[math.floor(rng:getUniform() * #candidates) + 1]
             place(kind, p, z, onSide)
+            if kind ~= "plate" and rng:getUniform() < 0.6 then
+                local extra = math.min(rng:getInt(1, 3), total - i)
+                local step = L * rng:getUniformRange(0.025, 0.04) * (rng:getUniform() < 0.5 and -1 or 1)
+                for k = 1, extra do
+                    local zk = z + step * k
+                    if zk > hull.zMin + L * 0.08 and zk < hull.zMax - L * 0.05 then
+                        local sk = section(rings, zk)
+                        -- The ring point nearest the first one's place, on this ring.
+                        local best, bestD
+                        for _, q in ipairs(sk.ring.points) do
+                            local d = (q[1] - p[1]) ^ 2 + (q[2] - p[2]) ^ 2
+                            if q[1] >= 0 and (not bestD or d < bestD) then best, bestD = q, d end
+                        end
+                        if best then place(kind, best, zk, onSide) end
+                    end
+                    i = i + 1
+                end
+            end
         end
     end
 end
