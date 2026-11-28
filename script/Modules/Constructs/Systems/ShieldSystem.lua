@@ -9,7 +9,8 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 ---Shields: a ship's shield (`DefenseComponent`) recharges at its rate once it has gone
 ---`RECHARGE_DELAY_S` without a hit, and a hit the shield takes lights a bubble stretched round the
 ---hull: a faint rim, a hot spot where it struck and a ring spreading from it, fading a moment after.
----The weapons report shield hits (`ShieldSystem:hit`); one render entity draws the bubbles.
+---The weapons stop at the bubble (`ShieldSystem:surface`) and report shield hits (`ShieldSystem:hit`);
+---one render entity draws the bubbles.
 ---@class ShieldSystem
 ---@overload fun(self: ShieldSystem): ShieldSystem class internal
 ---@overload fun(): ShieldSystem class external
@@ -29,6 +30,21 @@ local COLOR = { 0.35, 0.8, 1.6 }
 local sphereMesh, shieldShader, DrawBlock
 local system -- the instance, for the render callback
 
+---A hull's shield bubble: its centre (world), its axes (right, up, forward) and half extents along
+---right, up and back, round the hull's box.
+local function bubbleOf(body)
+    local box = Box3f()
+    body:getBoundingBoxLocal(box)
+    local hx = (box.upperx - box.lowerx) / 2 * BUBBLE_ACROSS
+    local hy = (box.uppery - box.lowery) / 2 * BUBBLE_ACROSS
+    local hz = (box.upperz - box.lowerz) / 2 * BUBBLE_ALONG
+    local local0 = Vec3f((box.lowerx + box.upperx) / 2, (box.lowery + box.uppery) / 2, (box.lowerz + box.upperz) / 2)
+    local rot, pos = body:getRot(), body:getPos()
+    local c = rot:mulV(local0)
+    return { x = pos.x + c.x, y = pos.y + c.y, z = pos.z + c.z, r = rot:getRight(), u = rot:getUp(), f = rot:getForward(),
+        hx = hx, hy = hy, hz = hz }
+end
+
 local function render(_, blendMode)
     if blendMode ~= BlendMode.Additive or not system then return end
     local now = Engine:getTime()
@@ -46,17 +62,11 @@ local function render(_, blendMode)
             end
             pass = pass or Renderer:currentPass()
             pass:setPipeline(Pipelines.get(shieldShader, Pipelines.Additive))
-            local box = Box3f()
-            body:getBoundingBoxLocal(box)
-            local hx = (box.upperx - box.lowerx) / 2 * BUBBLE_ACROSS
-            local hy = (box.uppery - box.lowery) / 2 * BUBBLE_ACROSS
-            local hz = (box.upperz - box.lowerz) / 2 * BUBBLE_ALONG
-            local local0 = Vec3f((box.lowerx + box.upperx) / 2, (box.lowery + box.uppery) / 2, (box.lowerz + box.upperz) / 2)
-            local rot, pos = body:getRot(), body:getPos()
+            local b = bubbleOf(body)
+            local hx, hy, hz = b.hx, b.hy, b.hz
             local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
-            local c = rot:mulV(local0)
-            local cx, cy, cz = pos.x + c.x - eye.x, pos.y + c.y - eye.y, pos.z + c.z - eye.z
-            local r, u, f = rot:getRight(), rot:getUp(), rot:getForward()
+            local cx, cy, cz = b.x - eye.x, b.y - eye.y, b.z - eye.z
+            local r, u, f = b.r, b.u, b.f
             -- The mesh's axes: right, up and back (+z is the tail), scaled to the bubble.
             local d = pass:alloc(DrawBlock)
             local m = d.mWorld
@@ -115,6 +125,45 @@ function ShieldSystem:hit(targetId, position)
     hits[#hits + 1] = { dir = dir, at = now }
     while #hits > MAX_HITS do table.remove(hits, 1) end
     self.hits[targetId] = hits
+end
+
+---Where a shot along the line from `from` through `to` meets a ship's shield bubble (entering it),
+---or nil when the ship has no shield up or the line misses the bubble. Shots stop there: a beam ends
+---on the bubble, a bolt bursts on it.
+---@param targetId integer|nil
+---@param from Position|Vec3f
+---@param to Position|Vec3f
+---@return Position|nil
+function ShieldSystem:surface(targetId, from, to)
+    if not targetId or not from or not to then return nil end
+    local ship = Registry:getEntityById(targetId)
+    local defense = ship and ship:get(Constructs.Defense)
+    if not defense or defense:getCurrentShield() <= 0 then return nil end
+    local rbc = ship:get(Physics.RigidBody)
+    local body = rbc and rbc:getRigidBody()
+    if not body then return nil end
+    local b = bubbleOf(body)
+    -- Into the bubble's frame, scaled so the bubble is the unit sphere.
+    local function toUnit(p)
+        local dx, dy, dz = p.x - b.x, p.y - b.y, p.z - b.z
+        return (dx * b.r.x + dy * b.r.y + dz * b.r.z) / b.hx, (dx * b.u.x + dy * b.u.y + dz * b.u.z) / b.hy,
+            -(dx * b.f.x + dy * b.f.y + dz * b.f.z) / b.hz
+    end
+    local ox, oy, oz = toUnit(from)
+    local tx, ty, tz = toUnit(to)
+    local dx, dy, dz = tx - ox, ty - oy, tz - oz
+    local a = dx * dx + dy * dy + dz * dz
+    if a < 1e-18 then return nil end
+    local bq = 2 * (ox * dx + oy * dy + oz * dz)
+    local cq = ox * ox + oy * oy + oz * oz - 1
+    local disc = bq * bq - 4 * a * cq
+    if disc < 0 then return nil end
+    -- The entry: the nearer root, behind `from` too when the shot started inside it this step.
+    local t = (-bq - math.sqrt(disc)) / (2 * a)
+    if t > 1 then return nil end
+    local ux, uy, uz = (ox + dx * t) * b.hx, (oy + dy * t) * b.hy, (oz + dz * t) * b.hz
+    return Position(b.x + b.r.x * ux + b.u.x * uy - b.f.x * uz, b.y + b.r.y * ux + b.u.y * uy - b.f.y * uz,
+        b.z + b.r.z * ux + b.u.z * uy - b.f.z * uz)
 end
 
 ---Recharges the shields that have rested long enough, and forgets hits that have faded.

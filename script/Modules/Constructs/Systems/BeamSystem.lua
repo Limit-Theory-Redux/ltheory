@@ -303,6 +303,16 @@ function BeamSystem:update(state, dt)
                 hitValidated = hitValidated, hitReason = hitReason, hitPosition = hitPosition,
             }
         end
+        -- A shield up stops the beam at its bubble: the beam ends there, and strikes there.
+        if hitValidated and target then
+            local onShield = require("Modules.Constructs.Systems.ShieldSystem"):surface(target.id, sourcePosition,
+                hitPosition or baseTargetPoint or targetPoint)
+            if onShield then
+                hitPosition = onShield
+                component.targetPoint = onShield
+                beam.targetPoint = onShield
+            end
+        end
         component.hitValidated = hitValidated
         component.hitReason = hitReason
         beam.hitValidated = hitValidated

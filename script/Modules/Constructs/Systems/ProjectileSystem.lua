@@ -312,6 +312,10 @@ function ProjectileSystem:update(state, dt)
         end
         if bestHit then
             local hitPosition = bestHit.position
+            -- A shield up stops the shot at its bubble.
+            local onShield = bestHitEntity and require("Modules.Constructs.Systems.ShieldSystem")
+                :surface(bestHitEntity.id, startPosition, hitPosition)
+            if onShield then hitPosition = onShield end
             body:setPos(Position(hitPosition.x, hitPosition.y, hitPosition.z))
             component.previousPosition = Position(
                 hitPosition.x,
