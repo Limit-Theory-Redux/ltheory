@@ -17,8 +17,12 @@ local DEFAULT_SAMPLE_RATE = 12.0
 local DEFAULT_VELOCITY_RESPONSE = 0.75
 local DEFAULT_ACCELERATION_RESPONSE = 0.35
 local DEFAULT_PREDICTION_HORIZON = 8.0
-local INTERCEPT_SAMPLES = 48
-local INTERCEPT_ITERATIONS = 32
+local INTERCEPT_SAMPLES = 24
+local INTERCEPT_ITERATIONS = 20
+-- A warm start (the last intercept's time): steps out from it, doubling, to bracket the intercept,
+-- then this many halvings; a target's intercept time moves little from one frame to the next.
+local WARM_STEPS = 8
+local WARM_ITERATIONS = 16
 
 local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
@@ -371,6 +375,24 @@ function WeaponTrackingSystem:predictTargetPoint(track, targetPointLocal, target
     return offsetPosition(predictedCenter, predictedOffset)
 end
 
+---A mount's warm-start record for the intercept solver (its last intercept's time), kept on the battery.
+---@param state table The battery
+---@param mountId string
+---@return table
+function WeaponTrackingSystem:warmOf(state, mountId)
+    local byMount = state.interceptWarm
+    if not byMount then
+        byMount = {}
+        state.interceptWarm = byMount
+    end
+    local warm = byMount[mountId]
+    if not warm then
+        warm = {}
+        byMount[mountId] = warm
+    end
+    return warm
+end
+
 function WeaponTrackingSystem:solveIntercept(
     origin,
     originVelocity,
@@ -379,7 +401,8 @@ function WeaponTrackingSystem:solveIntercept(
     targetScale,
     projectileSpeed,
     config,
-    range)
+    range,
+    warm)
     assert(origin and originVelocity and track and targetPointLocal and config)
     if projectileSpeed == nil or projectileSpeed <= ROOT_EPSILON then
         return nil
@@ -396,6 +419,45 @@ function WeaponTrackingSystem:solveIntercept(
         local predicted = self:predictTargetPoint(track, targetPointLocal, targetScale, time, config)
         local source = offsetPosition(origin, scale(originVelocity, time))
         return length(subtract(predicted, source)) - projectileSpeed * time
+    end
+
+    -- Warm: bracket the intercept round the last one's time, and halve the bracket.
+    if warm and warm.time and warm.time > 0 and warm.time < horizon then
+        local t0 = warm.time
+        local r0 = residual(t0)
+        local step = math.max(t0 * 0.05, 1e-3)
+        local lo, hi
+        if r0 > 0 then
+            local t = t0
+            for _ = 1, WARM_STEPS do
+                local nextT = math.min(t + step, horizon)
+                if residual(nextT) <= 0 then lo, hi = t, nextT break end
+                if nextT >= horizon then break end
+                t, step = nextT, step * 2
+            end
+        else
+            local t = t0
+            for _ = 1, WARM_STEPS do
+                local prevT = math.max(t - step, 0)
+                if residual(prevT) > 0 then lo, hi = prevT, t break end
+                if prevT <= 0 then break end
+                t, step = prevT, step * 2
+            end
+        end
+        if lo then
+            for _ = 1, WARM_ITERATIONS do
+                local middle = (lo + hi) * 0.5
+                if residual(middle) > 0 then lo = middle else hi = middle end
+            end
+            local time = (lo + hi) * 0.5
+            warm.time = time
+            return {
+                time = time,
+                position = self:predictTargetPoint(track, targetPointLocal, targetScale, time, config),
+                confidence = track.confidence,
+                model = "intercept",
+            }
+        end
     end
 
     local previousTime = 0
@@ -434,6 +496,7 @@ function WeaponTrackingSystem:solveIntercept(
         time = (lowerTime + upperTime) * 0.5
     end
 
+    if warm then warm.time = lowerTime and time or nil end
     local predicted = self:predictTargetPoint(track, targetPointLocal, targetScale, time, config)
     return {
         time = time,
@@ -613,7 +676,9 @@ function WeaponTrackingSystem:update(state, dt)
                 targetScale,
                 effect.speed,
                 trackingConfig,
-                weapon.range)
+                weapon.range,
+                -- The mount's last intercept, to start from.
+                self:warmOf(state, mount.mountId))
         end
 
         local aimPosition = solution and solution.position or targetPosition

@@ -71,19 +71,25 @@ function PresenceSystem:update(dt)
     -- Built and taken down after the walk: a construct adds entities to the registry.
     local entering, leaving = nil, nil
 
+    -- The virtual bodies nothing shows move at the checks only (by the time since the last), the
+    -- materialized ones every frame: a sea of far wrecks costs little.
+    self.virtualDt = (self.virtualDt or 0) + dt
+    local virtualDt = self.virtualDt
+    if check then self.virtualDt = 0 end
     for entity, presence in Registry:view(PresenceComponents.Presence) do
         local virtual = entity:get(PresenceComponents.VirtualBody)
-        if virtual then
-            local body = self.bodies[entity.id]
+        local body = virtual and self.bodies[entity.id]
+        if virtual and (body or check) then
+            local step = body and dt or virtualDt
             if body and presence.drive == "physical" then
                 local p = body:getPos()
                 virtual.position = Position(p.x, p.y, p.z)
                 virtual.rotation = body:getRot()
             else
                 local p, v = virtual.position, virtual.velocity
-                p.x, p.y, p.z = p.x + v.x * dt, p.y + v.y * dt, p.z + v.z * dt
+                p.x, p.y, p.z = p.x + v.x * step, p.y + v.y * step, p.z + v.z * step
                 if virtual.drag > 0 then
-                    local keep = math.max(0, 1 - virtual.drag * dt)
+                    local keep = math.max(0, 1 - virtual.drag * step)
                     v.x, v.y, v.z = v.x * keep, v.y * keep, v.z * keep
                 end
                 if body then
