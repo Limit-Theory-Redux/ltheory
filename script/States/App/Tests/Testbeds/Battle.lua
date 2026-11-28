@@ -49,6 +49,8 @@ local SpawnerSystem           = require("Modules.Spawning.Systems.SpawnerSystem"
 local WreckSystem             = require("Modules.Salvage.Systems.WreckSystem")
 local Presence                = require("Modules.Presence")
 local CoreComponents          = require("Modules.Core.Components")
+local PeopleManager           = require("Modules.People.Managers.PeopleManager")
+local PeopleComponents        = require("Modules.People.Components")
 local Actions                 = require("Input.ActionBindings.EconomyDemoActions")
 
 ---@class BattleTestbed: Application
@@ -240,6 +242,7 @@ function BattleTestbed:statusLines()
             end
         end
         local maneuvers, names, wingmen = {}, {}, 0
+        local moraleSum, moraleCount = 0, 0
         local speedSum, speedCount = 0, 0
         for _, ship in ipairs(side.ships) do
             local rb = side.kinds[ship.id] == "Fighter" and Registry:hasEntity(ship) and ship:get(PhysicsComponents.RigidBody)
@@ -247,6 +250,9 @@ function BattleTestbed:statusLines()
             if body then speedSum, speedCount = speedSum + body:getSpeed() / METRE, speedCount + 1 end
             local tactics = Registry:hasEntity(ship) and ship:get(Factions.CombatTactics)
             if tactics and tactics.leadId then wingmen = wingmen + 1 end
+            local captain = Registry:hasEntity(ship) and PeopleManager:commanderOf(ship)
+            local persona = captain and captain:get(PeopleComponents.Person)
+            if persona then moraleSum, moraleCount = moraleSum + persona:getMorale(), moraleCount + 1 end
             local maneuver = tactics and tactics:getManeuver()
             if maneuver then
                 if not maneuvers[maneuver] then names[#names + 1] = maneuver end
@@ -255,9 +261,10 @@ function BattleTestbed:statusLines()
         end
         table.sort(names)
         for i, name in ipairs(names) do names[i] = name .. " " .. maneuvers[name] end
-        lines[#lines + 1] = string.format("%s: %d ships (%d wingmen), %d engaging %d targets, %d lost, fighters at %.0f m/s | %s",
+        lines[#lines + 1] = string.format(
+            "%s: %d ships (%d wingmen), %d engaging %d targets, %d lost, fighters at %.0f m/s, morale %.2f | %s",
             side.name, #side.ships, wingmen, engaging, distinct, side.lost, speedCount > 0 and speedSum / speedCount or 0,
-            table.concat(names, ", "))
+            moraleCount > 0 and moraleSum / moraleCount or 0, table.concat(names, ", "))
     end
     local wrecks, hulks = 0, 0
     for _, wreck in ipairs(WreckSystem:getWrecks()) do

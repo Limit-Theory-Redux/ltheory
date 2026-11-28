@@ -13,6 +13,8 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local Factions = require("Modules.Factions.Components")
 local CombatTactics = require("Modules.Factions.Components.CombatTacticsComponent")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local PeopleManager = require("Modules.People.Managers.PeopleManager")
+local People = require("Modules.People.Components")
 
 -- Design: doc/script/battle-ai.md
 
@@ -28,7 +30,10 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 ---leg by leg and runs to its end; only a retreat cuts in. Every `pairS` the free dogfighters of a
 ---side pair up with a partner within `pairRangeM` (`pair`): the lead fights by its doctrine, the
 ---wingman by the Wingman doctrine on its lead's target (covering it, bracketing its target, holding its
----slot) until either is gone.
+---slot) until either is gone. The captain's traits and morale (`TraitDefs`) shift the doctrine: an
+---aggressive captain attacks from wider angles and stays in longer, a cautious one jinks sooner and
+---breaks off earlier, low morale breaks off earlier still, and an undisciplined wingman leaves its slot
+---to hunt.
 ---`CombatAgentSystem` picks the target and leaves the flying to this system. Runs at PreSim.
 ---@class CombatTacticsSystem
 local CombatTacticsSystem = Class("CombatTacticsSystem", function(self)
@@ -101,8 +106,16 @@ end
 -- Conditions and actions ------------------------------------------------------------------------
 
 local conditions = {
-    hullLow = function(c) return c.hull < c.doctrine.retreatHull end,
-    hitLately = function(c) return c.hit and c.now - c.tactics.evadedAt >= c.doctrine.evadeCooldownS end,
+    -- The hull share a captain breaks off at: the doctrine's, raised by caution and low morale,
+    -- lowered by aggression.
+    hullLow = function(c)
+        local share = c.doctrine.retreatHull * (0.6 + c.caution * 0.8 - c.aggression * 0.4 + (0.6 - c.morale))
+        return c.hull < math.max(0.05, math.min(0.6, share))
+    end,
+    -- A cautious captain jinks again sooner.
+    hitLately = function(c)
+        return c.hit and c.now - c.tactics.evadedAt >= c.doctrine.evadeCooldownS * (1.3 - c.caution * 0.6)
+    end,
     -- Too close, or past the target on a run, or still out short of a new run's distance.
     overshot = function(c)
         local d, maneuver = c.doctrine, c.tactics.maneuver
@@ -135,7 +148,8 @@ local conditions = {
     linedUp = function(c)
         local d = c.doctrine
         if c.tactics.maneuver == "attack" and c.aheadCos > 0 then return true end
-        return c.aheadCos >= d.lineUpCos and c.distM <= d.runDistanceM * 1.6
+        -- An aggressive captain starts a run from a wider angle off the nose.
+        return c.aheadCos >= d.lineUpCos - (c.aggression - 0.5) * 0.3 and c.distM <= d.runDistanceM * 1.6
     end,
 }
 
@@ -201,6 +215,9 @@ local function lookAt(ship, target, tactics, doctrine, now)
     local hull = health and health:getMaxHealth() > 0 and health:getCurrentHealth() / health:getMaxHealth() or 1
     local hit = tactics.lastHull ~= nil and hull < tactics.lastHull
     tactics.lastHull = hull
+    -- The captain: their traits and morale, or the middle of each without one.
+    local commander = PeopleManager:commanderOf(ship)
+    local persona = commander and commander:get(People.Person)
     return {
         ship = ship, target = target, tactics = tactics, doctrine = doctrine, now = now,
         pos = p, targetPos = q, targetVelocity = tv, velocity = v,
@@ -213,6 +230,10 @@ local function lookAt(ship, target, tactics, doctrine, now)
         closing = (v.x - tv.x) * dir.x + (v.y - tv.y) * dir.y + (v.z - tv.z) * dir.z,
         speed = math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z),
         hull = hull, hit = hit,
+        aggression = persona and persona:getTrait("aggression") or 0.5,
+        caution = persona and persona:getTrait("caution") or 0.5,
+        discipline = persona and persona:getTrait("discipline") or 0.6,
+        morale = persona and persona:getMorale() or 0.6,
     }
 end
 
@@ -462,6 +483,8 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
             if now - tactics.since < least and not PREEMPTS[want] then want = current end
         end
     end
+    -- An undisciplined wingman leaves its slot to hunt on its own.
+    if want == "formUp" and c.discipline < 0.3 then want = "attack" end
     -- A wingman's maneuvers need its lead: one whose lead is gone turns in instead.
     if (want == "bracket" or want == "formUp") and not c.lead then want = "turnIn" end
     local fresh = want ~= current

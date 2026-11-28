@@ -105,4 +105,8 @@ selector
    brackets the lead's target from the other side during the lead's run (a pincer), and else holds a
    slot beside and behind the lead. A pair comes apart when either ship is gone. Larger wings (a
    formation's leader choosing for several) are still to come.
-5. Captains' traits shift the parameters; morale makes crews break off (People).
+5. **Built.** People are born with traits (`TraitDefs`: aggression, caution, discipline). A captain's
+   traits and morale shift the doctrine: aggressive captains start runs from wider angles and stay in
+   longer, cautious ones jink sooner and break off earlier, low morale breaks off earlier still, an
+   undisciplined wingman leaves its slot to hunt. A crew whose ship destroyed another has a Victory
+   (morale up); being attacked wears morale down, so long fights thin out.

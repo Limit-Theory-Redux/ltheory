@@ -1,4 +1,5 @@
 local Registry = require("Core.ECS.Registry")
+local TraitDefs = require("Shared.Definitions.TraitDefs")
 local Entity = require("Core.ECS.Entity")
 local Words = require("Shared.Generation.Words")
 local CrewRoles = require("Shared.Definitions.CrewRoleDefs")
@@ -72,6 +73,10 @@ end
 function PeopleManager:create(spec)
     local given, family = PeopleManager:nameFor(spec.rng)
     local person = NpcEntity(given, family, spec.credits, spec.employer and spec.employer.id or nil)
+    if spec.rng then
+        local persona = person:get(People.Person)
+        for id, value in pairs(TraitDefs.draw(spec.rng)) do persona:setTrait(id, value) end
+    end
     if spec.faction then person:add(Factions.FactionMembership(spec.faction.id)) end
     if spec.employer then PeopleManager:experience(person, "Hired", spec.employer.id) end
     return person

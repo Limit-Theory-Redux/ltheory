@@ -27,6 +27,8 @@ function CrewSystem:registerVars()
     self.attackMemoryS = 10
     ---@type table<string, number> "post:attacker" -> when it was last told
     self.lastAttacked = {}
+    ---@type table<integer, integer> Post id -> the ship that hit it last
+    self.lastAttacker = {}
     self.clock = 0
 end
 
@@ -73,12 +75,24 @@ end
 function CrewSystem:onHit(victim, attacker)
     local post = DamageEvents.rootOf(victim)
     if not post or not post:get(People.Crew) or not attacker then return end
+    self.lastAttacker[post.id] = attacker.id
     local faction = FactionManager:factionOf(attacker)
     local subject = (faction or attacker).id
     local key = post.id .. ":" .. subject
     if self.clock < (self.lastAttacked[key] or -math.huge) + self.attackMemoryS then return end
     self.lastAttacked[key] = self.clock
     PeopleManager:experienceAll(post, "Attacked", subject)
+end
+
+---A post is destroyed: the crew of the ship that hit it last have a victory (toward its faction).
+---@param post Entity
+function CrewSystem:creditKill(post)
+    local attackerId = self.lastAttacker[post.id]
+    self.lastAttacker[post.id] = nil
+    local attacker = attackerId and Entity(attackerId)
+    if not attacker or not Registry:hasEntity(attacker) or not attacker:get(People.Crew) then return end
+    local faction = FactionManager:factionOf(post)
+    PeopleManager:experienceAll(attacker, "Victory", (faction or post).id)
 end
 
 return CrewSystem()

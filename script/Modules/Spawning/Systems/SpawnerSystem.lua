@@ -432,6 +432,7 @@ end
 function SpawnerSystem:removeShip(ship)
     local entity = ship.entity
     Log.Debug("[Spawner] %s was destroyed", ship.name)
+    require("Modules.People.Systems.CrewSystem"):creditKill(entity)
     local body = entity:get(PhysicsComponents.RigidBody):getRigidBody()
     local p, v = body:getPos(), body:getVelocity()
     local cargo = {}

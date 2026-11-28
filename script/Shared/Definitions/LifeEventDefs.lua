@@ -17,6 +17,8 @@ local LifeEvents = {
     JobDone = { id = "JobDone", morale = 0.005, opinion = 0.005, remember = false },
     Attacked = { id = "Attacked", morale = -0.04, opinion = -0.08, remember = true },
     ShipLost = { id = "ShipLost", morale = -0.25, opinion = -0.20, remember = true },
+    -- Their ship destroyed an enemy (toward the enemy's faction).
+    Victory = { id = "Victory", morale = 0.08, opinion = -0.05, remember = true },
     Promoted = { id = "Promoted", morale = 0.15, opinion = 0.10, remember = true },
     CommandChanged = { id = "CommandChanged", morale = 0, opinion = 0, remember = true },
 }
