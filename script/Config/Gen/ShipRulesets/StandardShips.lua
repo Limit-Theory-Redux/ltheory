@@ -49,8 +49,11 @@ local Ruleset = {
     stations = {
         windows = { type = Rule.Fixed, value = true },
         decks = { type = Rule.Count, min = 2, max = 4 },
-        litShare = { type = Rule.Range, min = 0.25, max = 0.55 },
+        litShare = { type = Rule.Range, min = 0.5, max = 0.8 },
         markings = { type = Rule.Chance, value = 0.6 },
+        -- Kept up: little rust, and scratches would be finer than a pixel at a station's size.
+        weathering = { type = Rule.Range, min = 0, max = 0.12 },
+        scratches = { type = Rule.Fixed, value = 0 },
     },
     kinds = {
         -- One seat: no cabin windows.

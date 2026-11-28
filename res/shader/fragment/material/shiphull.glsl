@@ -44,7 +44,9 @@ layout(std140) uniform MaterialParams {
   vec4 engine;       // rgb glow, w intensity
   vec4 features;     // x bridge window bands (0 off), y canopy glass (0 off), z weathering, w scratches (0..1)
   vec4 pattern;      // x plating: 0 plates, 1 hexagons; y share of plate seams left out (joined plates);
-                     // z detail scale: plates, windows and decks drawn that many times larger (0 or 1: true size)
+                     // z detail scale: plates, windows and decks drawn that many times larger (0 or 1: true size);
+                     // w window layout: 0 a ship's (decks across its sides), 1 a station's (decks stacked
+                     // along its axis, z, panes round every side)
 };
 uniform sampler2D texDiffuse;
 uniform sampler2D texNormal;
@@ -90,15 +92,23 @@ void main() {
   // Paint over the metal: the paint's colour, still showing the metal's wear (relative to the
   // metal's brightness: the albedo is scaled up a lot below).
   float wear = 1.4 * dot(diff, vec3(0.3, 0.6, 0.1));
-  diff = mix(diff, hullColor.xyz * wear, hullColor.w);
+  // A station's metal texture is seen far coarser than a ship's: its blotches are evened out and
+  // the paint covers more of it.
+  float paint = hullColor.w;
+  if (pattern.w > 0.5) {
+    wear = mix(wear, 0.3, 0.6);
+    paint = max(paint, 0.92);
+  }
+  diff = mix(diff, hullColor.xyz * wear, paint);
   // Paint is satin, not polished: broad flat sides would mirror the key light.
-  gloss = mix(gloss, max(gloss, 0.55), hullColor.w);
+  gloss = mix(gloss, max(gloss, 0.55), paint);
 
   // Plating, in plate sizes on the face (`q` metres): `cell` names a plate, `edge` is how far the
   // point is from its nearest seam, `groove` which way that seam lies.
   vec3 T, B;
   vec2 q = faceCoords(vertPos.xyz, Nm, T, B) / metre;
-  vec2 fc = q / max(panel.x, 1e-3);
+  // A station's plates are broader still than its windows' scale: hull sections, not a mosaic.
+  vec2 fc = q / max(panel.x * (pattern.w > 0.5 ? 2.5 : 1.0), 1e-3);
   vec2 cell, groove;
   float edge;
   if (pattern.x > 0.5) {
@@ -156,7 +166,17 @@ void main() {
     vec3 Bw = normalize((mWorld * vec4(B, 0.0)).xyz);
     N = normalize(N + Tw * tilt.x + Bw * tilt.y);
   }
-  float tone = 1.0 + panel.z * (noise(cell + panel.w) - 0.5);
+  // The metal's own relief (its normal map, projected three ways like its colour): fine dents and
+  // brushing, fading where it would be finer than a pixel.
+  {
+    vec3 bump = triplanarBumpmap(texture(texNormal, uvw.yz).xyz, texture(texNormal, uvw.zx).xyz,
+                                 texture(texNormal, uvw.xy).xyz);
+    vec3 bw = (mWorld * vec4(bump, 0.0)).xyz;
+    bw -= N * dot(bw, N);
+    float fine = 1.0 - smoothstep(0.2, 0.6, length(fwidth(uvw)) * 2048.0 / 64.0);
+    N = normalize(N + bw * 0.35 * fine);
+  }
+  float tone = 1.0 + panel.z * (pattern.w > 0.5 ? 0.5 : 1.0) * (noise(cell + panel.w) - 0.5);
   diff *= tone * mix(1.0, 0.45, seam) * mix(1.0, 0.8, grime);
   gloss = mix(gloss, 0.9, seam);
 
@@ -235,16 +255,26 @@ void main() {
   // Windows: rows of small panes along the main body's sides, lit in runs (a deck's stretch lit, the
   // next dark); the unlit ones are dark glass.
   bool lit = false;
-  if (windows.w > 0.5 && !burnt && abs(tag - TAG_BODY) < 0.5 && abs(Nm.x) > 0.6) {
+  bool station = pattern.w > 0.5;
+  if (windows.w > 0.5 && !burnt && abs(tag - TAG_BODY) < 0.5 && (station ? abs(Nm.z) < 0.5 : abs(Nm.x) > 0.6)) {
     float cellSize = windows.x * metre;
-    // Decks 3.5 m apart, centred on the hull's middle; `windows.z` of them have windows.
-    vec2 wc = vec2(vertPos.z / cellSize, vertPos.y / (3.5 * metre) + 0.5 * mod(windows.z, 2.0));
+    vec2 wc;
+    float onDeck;
+    if (station) {
+      // Decks 3.5 m apart along the axis, every one windowed; panes round each side (by arc length).
+      float arc = atan(vertPos.y, vertPos.x) * length(vertPos.xy);
+      wc = vec2(arc / cellSize, vertPos.z / (3.5 * metre));
+      onDeck = 1.0;
+    } else {
+      // Decks 3.5 m apart, centred on the hull's middle; `windows.z` of them have windows.
+      wc = vec2(vertPos.z / cellSize, vertPos.y / (3.5 * metre) + 0.5 * mod(windows.z, 2.0));
+    }
     vec2 wcell = floor(wc);
     vec2 wf = fract(wc);
     // Runs of 6 panes; some runs are blank (bulkheads, machinery).
     float run = floor(wcell.x / 6.0);
-    float runSeed = noise(vec2(run, wcell.y) + panel.w * 1.7 + sign(vertPos.x));
-    float onDeck = step(abs(wcell.y + 0.5 * (1.0 - mod(windows.z, 2.0))), 0.5 * windows.z - 0.25);
+    float runSeed = noise(vec2(run, wcell.y) + panel.w * 1.7 + (station ? 0.0 : sign(vertPos.x)));
+    if (!station) onDeck = step(abs(wcell.y + 0.5 * (1.0 - mod(windows.z, 2.0))), 0.5 * windows.z - 0.25);
     // `windows.w` 2: round pores (a grown hull's glowing vents) instead of panes.
     float pane = windows.w > 1.5
       ? step(length((wf - 0.5) * vec2(1.0, 1.6)), 0.22)
@@ -277,8 +307,8 @@ void main() {
     }
   }
 
-  // Engines: the nozzles' faces looking back glow.
-  if (!burnt && abs(tag - TAG_ENGINE) < 0.5 && Nm.z > 0.5) {
+  // Engines: the nozzles' faces looking back glow (a station's lights: all their faces).
+  if (!burnt && abs(tag - TAG_ENGINE) < 0.5 && (station || Nm.z > 0.5)) {
     c = engine.xyz * engine.w;
     material = Material_NoShade;
   }

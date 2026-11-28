@@ -20,16 +20,21 @@ style, so a faction's stations and ships read as one civilisation's, and by what
 
 ## What a station is made of
 
-A station reads as one big primary form, a few secondary modules and small detail (plates, windows
-and decks drawn larger than on ships: at a station's size true sizes fall below a pixel). Each style
-has its own primary form, built of the sections its ships are:
+A station is a tall stacked spire ending in antenna needles, decks stacked round its hub like a
+wedding cake, a broad thin habitat ring on spokes round the hub (a second smaller one on some), long
+docking piers reaching out, and structures hanging under the lowest deck; machinery, lights and an
+accent band detail it as ships are detailed. Each style builds these of its own shapes:
 
-| Style | Primary form |
+| Style | Spire, decks, ring, piers |
 |---|---|
-| Industrial | a spindle with a hub, a broad habitat ring on spokes, cargo racks; docks at its ends and hub |
-| Crystalline | a faceted shard (a long bipyramid) with crystal spires, glass at their tips |
-| Alien | a chain of lobes with pods on curving stalks and blade vanes |
-| Ancient | a stepped monolith, terraces banded with inlay, towers on its shoulders |
+| Industrial | octagonal drums, a boxy ring with needles, truss piers ending in docking frames |
+| Crystalline | diamond segments, faceted lens decks, a hexagonal ring, shard piers, glass tips |
+| Alien | lobes and domes, a lumpy grown ring on curving spokes, pods on curving stalks |
+| Ancient | terraces banded with inlay, a square ring, massive bridges with towers at their ends |
+
+Its material is the ships' with a station's layout: windows in decks along the spire, every side
+windowed; plates and windows drawn larger (true sizes fall below a pixel at a station's size); the
+paint fuller and the wear lighter; its engine-tagged parts are its lights.
 
 On it, modules by its job:
 

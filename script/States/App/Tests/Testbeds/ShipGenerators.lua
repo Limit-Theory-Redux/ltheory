@@ -181,7 +181,8 @@ function ShipGeneratorsTestbed:onInit()
                 if entry.station then
                     local handle = self.constructs:createStation({ seed = SEED + row * 101 + column, config = {
                         generation = generation, position = position, scale = entry.scale, isKinematic = true,
-                        rotation = Quat.FromEuler(-2.3 + TURN, -0.35, 0) } })
+                        -- Upright: its spire (z) standing up, tipped a little toward the camera, turned by TURN.
+                        rotation = Quat.FromAxisAngle(Vec3f(0, 1, 0), 0.6 + TURN) * Quat.FromAxisAngle(Vec3f(1, 0, 0), -math.pi / 2 + 0.25) } })
                     handle.rigidBody:setScale(handle.rigidBody:getScale() * entry.scale / handle.rigidBody:getBoundingRadius())
                     return
                 end

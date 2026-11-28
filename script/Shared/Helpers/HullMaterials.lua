@@ -44,7 +44,8 @@ end
 ---colours (fields of the shader's `MaterialParams`, each `{x, y, z, w}`), with the design's rolled
 ---features turning windows, markings, bridge bands and canopy glass on or off. Nil without a
 ---`material` or before the material types exist. The generation's `detailScale` (1 by default)
----draws plates, windows and decks that many times larger.
+---draws plates, windows and decks that many times larger; with `station`, windows run in decks along
+---the design's axis and its engine-tagged parts glow as lights.
 ---@param seed integer
 ---@param generation table|nil
 ---@return Material|nil
@@ -52,7 +53,7 @@ function HullMaterials.of(seed, generation)
     local spec = generation and generation.material
     if not spec or not Materials.ShipHull then return nil end
     local key = HullMaterials.signature(spec) .. "|" .. HullMaterials.signature(generation.features) .. "|" .. tostring(seed)
-        .. "|" .. tostring(generation.detailScale or 1)
+        .. "|" .. tostring(generation.detailScale or 1) .. "|" .. tostring(generation.station or false)
     local material = hullMaterials[key]
     if material then return material end
     material = Materials.ShipHull:instance()
@@ -64,6 +65,8 @@ function HullMaterials.of(seed, generation)
     p.panel.w = (seed % 997) * 0.731
     -- A design far larger than a ship (a station) draws its plates, windows and decks larger.
     p.pattern.z = generation.detailScale or 1
+    -- A station's windows: decks stacked along its axis; its engine-tagged parts are its lights.
+    p.pattern.w = generation.station and 1 or 0
     local features = HullMaterials.featuresOf(seed, generation.features)
     if features.windows == false then p.windows.w = 0 end
     if features.litShare then p.windows.y = features.litShare end

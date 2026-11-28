@@ -297,7 +297,7 @@ end
 
 -- How many times larger than on ships a station draws its plates, windows and decks: at a station's
 -- size, details of true size are lost below a pixel.
-local STATION_DETAIL_SCALE = 8
+local STATION_DETAIL_SCALE = 5
 
 ---The generation of a station kind (a `StationEconomyDefs` key) in a style, or nil for the old station
 ---generator: the style's station generator with the kind, its material and the feature rules (the
@@ -320,7 +320,7 @@ function HullStyleDefs.stationGenerationOf(style, kindName)
             for k, v in pairs(rules or {}) do features[k] = v end
         end
         generation = { id = stations.id, params = params, material = style.material, features = features,
-            detailScale = stations.detailScale or STATION_DETAIL_SCALE }
+            detailScale = stations.detailScale or STATION_DETAIL_SCALE, station = true }
         style.stationGenerations[kindName] = generation
     end
     return generation
