@@ -11,6 +11,7 @@
 --         (or: cargo run -- Testbeds/Battle)
 -- Environment:
 --   LTHEORY_BATTLE_SHIPS      fighters a side (default 20)
+--   LTHEORY_BATTLE_FRIGATES   frigates a side, behind the fighters (default 2)
 --   LTHEORY_BATTLE_SECONDS    simulated seconds to run, then quit with a summary (default: until closed)
 --   LTHEORY_BATTLE_REINFORCE  0 to let the fleets wear down instead of replacing losses (default 1)
 --   LTHEORY_BATTLE_HULL       the fighters' hull strength (default: their own), lower for quick kills
@@ -56,6 +57,7 @@ local SEED = 20261127
 local CAMERA_NAME = "BattleTestbed"
 local STAR_RADIUS_M, STAR_DISTANCE_M = 7e8, 1.5e11
 local SHIPS = tonumber(os.getenv('LTHEORY_BATTLE_SHIPS')) or 20
+local FRIGATES = tonumber(os.getenv('LTHEORY_BATTLE_FRIGATES')) or 2
 local SECONDS = tonumber(os.getenv('LTHEORY_BATTLE_SECONDS'))
 local REINFORCE = os.getenv('LTHEORY_BATTLE_REINFORCE') ~= '0'
 local HULL = tonumber(os.getenv('LTHEORY_BATTLE_HULL'))
@@ -102,7 +104,9 @@ function BattleTestbed:onInit()
         { name = "marauders", leader = boss, start = STARTS[2], ships = {}, lost = 0 },
     }
     for _, side in ipairs(self.sides) do
-        for i = 1, SHIPS do self:spawnFighter(side, i) end
+        side.kinds = {}
+        for i = 1, SHIPS do self:spawnShip(side, "Fighter", i) end
+        for i = 1, FRIGATES do self:spawnShip(side, "Frigate", i) end
     end
 
     self.hits, self.damage = 0, 0
@@ -119,16 +123,24 @@ function BattleTestbed:onInit()
     self:select(1)
 end
 
----A fighter for `side`, in a block round its start, on a patrol round the middle.
+---A ship of `kind` for `side`, on a patrol round the middle: fighters in a block round its start,
+---frigates in a line behind them.
 ---@param side table
+---@param kind string "Fighter" or "Frigate"
 ---@param index integer
-function BattleTestbed:spawnFighter(side, index)
-    local row, column = math.floor((index - 1) / 10), (index - 1) % 10
-    local x = side.start.x + (side.start.x < 0 and -1 or 1) * row * 0.04
-    local position = Position(x, (column - 4.5) * 0.04, (row % 2) * 0.02)
-    local ship = SpawnerSystem:spawnAgent({ kind = "Fighter", owner = side.leader, position = position, economy = false })
+function BattleTestbed:spawnShip(side, kind, index)
+    local outward = side.start.x < 0 and -1 or 1
+    local position
+    if kind == "Frigate" then
+        position = Position(side.start.x + outward * 0.6, 0, (index - (FRIGATES + 1) / 2) * 0.3)
+    else
+        local row, column = math.floor((index - 1) / 10), (index - 1) % 10
+        position = Position(side.start.x + outward * row * 0.04, (column - 4.5) * 0.04, (row % 2) * 0.02)
+    end
+    local ship = SpawnerSystem:spawnAgent({ kind = kind, owner = side.leader, position = position, economy = false })
+    side.kinds[ship.id] = kind
     ship:add(Factions.CombatAgent(Enums.CombatTask.Patrol, self.patrol))
-    local health = HULL and ship:get(CoreComponents.Health)
+    local health = HULL and kind == "Fighter" and ship:get(CoreComponents.Health)
     if health then
         health:setMaxHealth(HULL)
         health:setCurrentHealth(HULL)
@@ -139,13 +151,21 @@ end
 ---Drops the lost ships from each side and, when reinforcing, replaces them.
 function BattleTestbed:upkeep()
     for _, side in ipairs(self.sides) do
-        local alive = {}
+        local alive, count = {}, { Fighter = 0, Frigate = 0 }
         for _, ship in ipairs(side.ships) do
-            if Registry:hasEntity(ship) then alive[#alive + 1] = ship else side.lost = side.lost + 1 end
+            if Registry:hasEntity(ship) then
+                alive[#alive + 1] = ship
+                local kind = side.kinds[ship.id]
+                count[kind] = count[kind] + 1
+            else
+                side.lost = side.lost + 1
+                side.kinds[ship.id] = nil
+            end
         end
         side.ships = alive
         if REINFORCE then
-            for i = #alive + 1, SHIPS do self:spawnFighter(side, i) end
+            for i = count.Fighter + 1, SHIPS do self:spawnShip(side, "Fighter", i) end
+            for i = count.Frigate + 1, FRIGATES do self:spawnShip(side, "Frigate", i) end
         end
     end
 end

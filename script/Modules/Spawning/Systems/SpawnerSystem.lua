@@ -7,6 +7,7 @@ local NameComponent       = require("Modules.Core.Components.NameComponent")
 local Items               = require("Shared.Registries.Items")
 local StationEconomies    = require("Shared.Definitions.StationEconomyDefs")
 local ShipKinds           = require("Shared.Definitions.ShipKindDefs")
+local ArmamentRecipes     = require("Shared.Definitions.ArmamentRecipeDefs")
 local OreField            = require("Shared.Helpers.OreField")
 local Economy             = require("Modules.Economy.Components")
 local EconomySetup        = require("Modules.Economy.Managers.EconomySetup")
@@ -248,26 +249,30 @@ function SpawnerSystem:spawnOreField(spec)
     return rocks
 end
 
----The hull of a ship of a kind: a Solo hull, with turrets for an armed kind when the scene has
----weapons and the build works (else it flies unarmed and its AI takes no fighting jobs).
+---The hull of a ship of a kind: its kind's hull size (Solo by default), with the turrets of its
+---armament (`ArmamentRecipeDefs`) for an armed kind when the scene has weapons and the build works
+---(else it flies unarmed and its AI takes no fighting jobs).
 ---@param kind ShipKindDefinition
 ---@param spec table
 ---@param name string
 ---@return table handle, WeaponBattery|nil battery, integer seed
 function SpawnerSystem:buildHull(kind, spec, name)
+    local hull = kind.hull or Enums.ShipHulls.Solo
     local config = {
-        hull = Enums.ShipHulls.Solo,
+        hull = hull,
         position = spec.position,
-        scale = Config.game.shipHulls.scale[Enums.ShipHulls.Solo],
+        scale = Config.game.shipHulls.scale[hull],
         isKinematic = false,
         flightProfile = Enums.FlightProfile.Solo,
+        sizeClass = kind.sizeClass,
     }
     local seed = spec.seed or self:designSeed(spec.owner, kind)
     local weaponCombat = self.hooks.weaponCombat
     if kind.armed and weaponCombat then
         local ok, construction = pcall(function()
             local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
-            return ArmedShipBuilder:build(self:fighterRecipe(seed, config), { constructManager = self.constructs, shipConfig = config })
+            local recipe = assert(ArmamentRecipes[kind.armament or "Fighter"], "no armament " .. tostring(kind.armament))
+            return ArmedShipBuilder:build(recipe(seed, config), { constructManager = self.constructs, shipConfig = config })
         end)
         if ok and construction then
             local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
@@ -279,55 +284,6 @@ function SpawnerSystem:buildHull(kind, spec, name)
         Log.Warn("[Spawner] %s flies unarmed: %s", name, tostring(construction))
     end
     return self.constructs:createShip({ seed = seed, shipType = Enums.ShipType.Fighter, config = config }), nil, seed
-end
-
----The armament of a fighter: a mirrored pair of small burst-laser turrets on the top of its fore hull,
----and the laser capacitor they fire from.
----@param seed integer
----@param config table The hull's config
----@return table recipe For `ArmedShipBuilder:build`
-function SpawnerSystem:fighterRecipe(seed, config)
-    local Weapon = Enums.Weapon
-    local mount = function(side)
-        return {
-            mountId = "fore_" .. side, pairId = Weapon.MountPairId.ForeOuter, zone = Weapon.MountZone.Fore,
-            side = side, surfaceBand = Weapon.MountSurfaceBand.Top, mountSizeClass = Weapon.MountSizeClass.M,
-            mountRole = Weapon.MountRole.Line,
-        }
-    end
-    return {
-        seed = seed,
-        ship = { shipType = Enums.ShipType.Fighter, config = config },
-        mountDiscovery = {
-            specifications = { mount(Weapon.MountSide.Port), mount(Weapon.MountSide.Starboard) },
-            options = { minNormalDot = 0.2 },
-        },
-        proceduralWeapons = {
-            {
-                key = Weapon.ProceduralKey.BurstLaser,
-                args = {
-                    family = Weapon.Family.Laser, variant = Weapon.Variant.ShortBurst, baseWeaponId = Weapon.Type.Laser,
-                    burstCount = 3, duration = 0.3,
-                },
-            },
-        },
-        loadout = {
-            { mountId = "fore_" .. Weapon.MountSide.Port, generatedKey = Weapon.ProceduralKey.BurstLaser },
-            { mountId = "fore_" .. Weapon.MountSide.Starboard, generatedKey = Weapon.ProceduralKey.BurstLaser },
-        },
-        defaultWeapon = { generatedKey = Weapon.ProceduralKey.BurstLaser },
-        requireLoadoutForAllMounts = false,
-        -- The energy its lasers fire from: without a bank, no shot is ever paid for.
-        capacitors = {
-            banks = {
-                {
-                    id = "laser", groupId = Weapon.CapacitorGroup.Laser,
-                    supportedSizeClasses = { Weapon.MountSizeClass.SM, Weapon.MountSizeClass.M },
-                    maxCharge = 30.0, chargeRate = 20.0,
-                },
-            },
-        },
-    }
 end
 
 ---An AI ship of a kind (`ShipKindDefs`), manned by a crew of its kind's roles, which becomes an agent
@@ -367,6 +323,14 @@ function SpawnerSystem:spawnAgent(spec)
     end
     ship:add(Economy.Ownership(owner.id))
     FactionManager:enlist(ship)
+    -- Enlisting makes it a target of its team; its kind says how large a one.
+    local targetable = ship:get(ConstructComponents.Targetable)
+    if targetable and kind.sizeClass then targetable:setSizeClass(kind.sizeClass) end
+    local health = kind.hullHealth and ship:get(CoreComponents.Health)
+    if health then
+        health:setMaxHealth(kind.hullHealth)
+        health:setCurrentHealth(kind.hullHealth)
+    end
     self.agents[#self.agents + 1] = { entity = ship, handle = handle, name = name, kind = spec.kind, battery = battery, seed = seed }
     if spec.economy ~= false then
         self.pending[#self.pending + 1] = { entity = ship, kind = spec.kind, name = name, owner = owner }

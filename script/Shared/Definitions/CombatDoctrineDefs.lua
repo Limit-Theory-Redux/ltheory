@@ -4,7 +4,8 @@
 ---
 ---Maneuvers: `attack` flies through a point past the target with the nose on it; `extend` flies out
 ---ahead, away from the target, to come back for another run; `turnIn` comes round toward the target;
----`evade` jinks off the current path for a moment; `retreat` flies away from the fight.
+---`evade` jinks off the current path for a moment; `retreat` flies away from the fight; `holdRange`
+---circles the target at the doctrine's range, its guns on it; `backOff` opens to that range, guns on it.
 
 ---@class CombatDoctrine
 ---@field name string
@@ -19,6 +20,9 @@
 ---@field evadeCooldownS number The least time between two jinks
 ---@field retreatHull number The share of its hull a ship breaks off at
 ---@field minManeuverS number How long a maneuver is kept at least, unless an evasion or a retreat comes
+---@field holdM number|nil The range a gunship keeps from its target
+---@field holdMinM number|nil Closer than this, it backs off
+---@field holdMaxM number|nil Farther than this, it closes
 
 ---@type table<string, CombatDoctrine>
 local CombatDoctrines = {
@@ -41,6 +45,24 @@ local CombatDoctrines = {
         evadeCooldownS = 5,
         retreatHull = 0.25,
         minManeuverS = 1.5,
+    },
+    -- Larger warships: never close like a fighter; keep their guns' range, circling so they stay a
+    -- moving target, and back off when something gets in close.
+    Gunship = {
+        name = "Gunship",
+        tree = { "selector",
+            { "sequence", { "when", "hullLow" }, { "do", "retreat" } },
+            { "sequence", { "when", "tooFar" }, { "do", "turnIn" } },
+            { "sequence", { "when", "tooNear" }, { "do", "backOff" } },
+            { "do", "holdRange" },
+        },
+        holdM = 9000,
+        holdMinM = 5000,
+        holdMaxM = 16000,
+        extendM = 4000,
+        evadeCooldownS = math.huge,
+        retreatHull = 0.15,
+        minManeuverS = 4,
     },
 }
 

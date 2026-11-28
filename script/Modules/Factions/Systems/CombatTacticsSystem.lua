@@ -58,7 +58,7 @@ local function units(metres)
 end
 
 ---The doctrine a ship fights by, from what it is and carries; nil for one that has none (it follows
----its target as before). Armed small hulls dogfight; the other doctrines come with their ships.
+---its target as before). Armed small hulls dogfight; medium and larger ones fight as gunships.
 ---@param ship Entity
 ---@return string|nil
 function CombatTacticsSystem:doctrineOf(ship)
@@ -66,7 +66,7 @@ function CombatTacticsSystem:doctrineOf(ship)
     local targetable = ship:get(ConstructComponents.Targetable)
     local size = targetable and targetable:getSizeClass() or "small"
     if size == "small" then return "Dogfighter" end
-    return nil
+    return "Gunship"
 end
 
 ---Gives a ship on a fighting job its tactics if it has a doctrine. Returns whether it fights by them.
@@ -101,6 +101,8 @@ local conditions = {
         if maneuver == "attack" and c.aheadCos < 0 then return true end
         return maneuver == "extend" and c.distM < d.runDistanceM
     end,
+    tooFar = function(c) return c.distM > c.doctrine.holdMaxM end,
+    tooNear = function(c) return c.distM < c.doctrine.holdMinM end,
     -- Nose near the target within a run's reach, or a run under way that still has it ahead.
     linedUp = function(c)
         local d = c.doctrine
@@ -110,7 +112,7 @@ local conditions = {
 }
 
 local actions = {}
-for _, name in ipairs({ "attack", "extend", "turnIn", "evade", "retreat" }) do
+for _, name in ipairs({ "attack", "extend", "turnIn", "evade", "retreat", "holdRange", "backOff" }) do
     actions[name] = function(c)
         c.want = name
         return true
@@ -193,6 +195,20 @@ function CombatTacticsSystem:pointOf(c, maneuver)
             q.z + v.z * math.min(lead, 2) + dir.z * pass), true
     elseif maneuver == "turnIn" then
         return Position(q.x, q.y, q.z), true
+    elseif maneuver == "holdRange" or maneuver == "backOff" then
+        -- On the circle round the target at the hold range: straight out from it to back off, a
+        -- part of the way round it (each ship its own way) to hold.
+        local rx, ry, rz = -dir.x, -dir.y, -dir.z
+        if maneuver == "holdRange" then
+            local turn = (c.ship.id % 2 == 0) and 1 or -1
+            -- Round the target in the plane across "up": the tangent is up x radial.
+            local tx, tz = -rz * turn, rx * turn
+            rx, rz = rx + tx * 0.6, rz + tz * 0.6
+            local l = math.max(math.sqrt(rx * rx + ry * ry + rz * rz), 1e-9)
+            rx, ry, rz = rx / l, ry / l, rz / l
+        end
+        local hold = units(d.holdM)
+        return Position(q.x + rx * hold, q.y + ry * hold, q.z + rz * hold), true
     elseif maneuver == "extend" then
         -- Out ahead, away from the target, a little off to one side.
         local f = c.forward
@@ -288,7 +304,8 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
         tactics.maneuver, tactics.since = want, now
         if want == "evade" then tactics.evadedAt = now end
     end
-    -- An extension, a jink and a retreat keep their point; the others follow the target.
+    -- An extension, a jink and a retreat keep their point; the others follow the target (a hold's
+    -- point moves with it, sent again when it has moved a share of the way).
     if not fresh and tactics.point and (want == "extend" or want == "evade" or want == "retreat") then
         local live = agent.order and Registry:hasEntity(agent.order)
             and not agent.order:get(Nav.Components.OrderStatus):hasEnded()

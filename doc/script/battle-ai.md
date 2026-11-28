@@ -74,7 +74,10 @@ selector
 1. **Built.** Tactics system (`CombatTacticsSystem`, `CombatTacticsComponent`), behaviour tree
    runtime (`Shared/Tools/BehaviourTree`), dogfighter doctrine (attack run, extend, turn in, evade when
    hit, retreat when the hull is low); the battle testbed shows the maneuvers per side.
-2. Doctrine by hull and weapons; the gunship doctrine and a larger armed ship kind to test it.
+2. **Built.** Doctrine by hull size (small hulls dogfight, larger ones fight as gunships); the
+   gunship doctrine (hold range circling the target, back off, close, retreat); a Frigate ship kind
+   (medium layered hull, lasers, plasma, point defence; `ArmamentRecipeDefs`) that the battle
+   testbed fields behind the fighters. Weapon roles don't choose yet; the bomber will need them.
 3. Bomber doctrine and a bomber kind (heavy or missile mount), run on a large target.
 4. Wings in battle: a formation's leader picks the maneuver, the wingmen follow it or pair off.
 5. Captains' traits shift the parameters; morale makes crews break off (People).
