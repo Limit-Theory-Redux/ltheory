@@ -302,6 +302,7 @@ function AncientHull:generate(seed, params)
 
     -- Engines and the like on the spine's outline.
     table.sort(outline, function(a, b) return a.z < b.z end)
+    HullParts:add(builder, outline, seed, params.parts)
 
     -- Hardpoints: on a spine block's top (at `at` along the hull, `xFactor` of its half width), clear
     -- of its deck block; else on the fore block's top.
@@ -366,8 +367,6 @@ function AncientHull:generate(seed, params)
         end
     end
 
-    -- Parts last: they keep clear of the mounts' sockets.
-    HullParts:add(builder, outline, seed, params.parts)
     local mesh, sockets = builder:finish(params.radius, true, params.smoothAngle or 25)
     return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(),
         generator = HullCommon:record(self.id, seed, { albedo = params.albedo or 0.15 }, sockets) }

@@ -231,6 +231,7 @@ function HardSurfaceHull:generate(seed, params)
         end
     end
 
+    HullParts:add(builder, rings, seed, params.parts)
 
     -- Hardpoints: decks at a place along the body (`at`, `xFactor`), else on the wings' tops, else on
     -- the fore body's top.
@@ -247,8 +248,6 @@ function HardSurfaceHull:generate(seed, params)
             HullCommon:socketPair(builder, descriptor, w * s * 0.45, h * s, z, nil, 0.3)
         end
     end
-    -- Parts last: they keep clear of the mounts' sockets.
-    HullParts:add(builder, rings, seed, params.parts)
     local mesh, sockets = builder:finish(params.radius, true, params.smoothAngle or 35)
     return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(), generator = HullCommon:record(self.id, seed, { albedo = params.albedo }, sockets) }
 end
