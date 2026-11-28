@@ -249,7 +249,7 @@ function HardSurfaceHull:generate(seed, params)
         end
     end
     local mesh, sockets = builder:finish(params.radius, true, params.smoothAngle or 35)
-    return { mesh = mesh, sockets = sockets, generator = HullCommon:record(self.id, seed, { albedo = params.albedo }, sockets) }
+    return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(), generator = HullCommon:record(self.id, seed, { albedo = params.albedo }, sockets) }
 end
 
 return HardSurfaceHull()

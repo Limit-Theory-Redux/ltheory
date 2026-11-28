@@ -294,6 +294,7 @@ function AncientHull:generate(seed, params)
                     block(builder, x, y, last.z1 + len - unit * 0.4, last.z1 + len + unit * 0.3, cellW * 0.7, cellH * 0.7,
                         unit * 0.4, 0.2, 0.2)
                 end)
+                builder:exhaust(x, y, last.z1 + len + unit * 0.3, math.min(cellW, cellH) * 0.35)
             end
         end
     end
@@ -366,7 +367,7 @@ function AncientHull:generate(seed, params)
     end
 
     local mesh, sockets = builder:finish(params.radius, true, params.smoothAngle or 25)
-    return { mesh = mesh, sockets = sockets,
+    return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(),
         generator = HullCommon:record(self.id, seed, { albedo = params.albedo or 0.15 }, sockets) }
 end
 

@@ -189,7 +189,7 @@ function OrganicHull:generate(seed, params)
         end
     end
     local mesh, sockets = builder:finish(params.radius, true, params.smoothAngle or 65)
-    return { mesh = mesh, sockets = sockets,
+    return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(),
         generator = HullCommon:record(self.id, seed, { albedo = params.albedo or 0.22 }, sockets) }
 end
 

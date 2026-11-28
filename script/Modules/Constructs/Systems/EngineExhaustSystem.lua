@@ -1,0 +1,103 @@
+local Registry = require("Core.ECS.Registry")
+local Entity = require("Core.ECS.Entity")
+local Physics = require("Modules.Physics.Components")
+local Rendering = require("Modules.Rendering.Components")
+local Constructs = require("Modules.Constructs.Components")
+local Salvage = require("Modules.Salvage.Components")
+local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local Pipelines = require("Render.Pipelines")
+local Primitive = require("Shared.Generation.Meshes.Primitive")
+
+---Engine plumes: every ship whose hull generator marked its nozzles' exhausts (in its generator
+---record, `HullBuilder:exhaust`) shows a plume out of each, back along its tail, in its hull
+---material's engine colour, as long and as bright as its forward thrust. One render entity draws
+---them all in the additive pass; plumes too small to see are skipped. Burnt hulks show none.
+---@class EngineExhaustSystem
+---@overload fun(self: EngineExhaustSystem): EngineExhaustSystem class internal
+---@overload fun(): EngineExhaustSystem class external
+local EngineExhaustSystem = Class("EngineExhaustSystem", function(self)
+    self:registerEvents()
+end)
+
+-- A plume's length in nozzle radii, idle and at full thrust; its half width in nozzle radii.
+local LENGTH_IDLE, LENGTH_FULL = 4, 25
+local HALF_WIDTH = 1.4
+-- Plumes whose nozzle covers less than this share of the distance to the eye are skipped.
+local MIN_ANGULAR_SIZE = 0.0004
+-- Colour for a hull without an engine colour (a legacy hull's material).
+local DEFAULT_COLOR = { 0.45, 0.7, 1.0 }
+
+local plumeMesh, plumeShader, DrawBlock
+
+local function render(_, blendMode)
+    if blendMode ~= BlendMode.Additive then return end
+    if not plumeMesh then
+        plumeMesh = Primitive.Billboard(-1, -1, 1, 1)
+        plumeShader = Cache.Shader("billboard/axis_draw", "effect/engine_plume_draw")
+        DrawBlock = plumeShader:blockType("DrawBlock")
+    end
+    local eye = CameraManager:getEye()
+    local now = Engine:getTime() % 1000
+    local pass = nil
+    for ship, data in Registry:iterEntities(Constructs.ShipData) do
+        local meta = data:getGenerationMetadata()
+        local exhausts = meta and meta.exhausts
+        local rbc = exhausts and #exhausts > 0 and not ship:get(Salvage.Burnt) and ship:get(Physics.RigidBody)
+        local body = rbc and rbc:getRigidBody()
+        if body then
+            local input = ship:get(Constructs.ControlInput)
+            local throttle = input and math.max(0, math.min(1, input:getThrustForward() or 0)) or 0
+            local pos, rot, scale = body:getPos(), body:getRot(), body:getScale()
+            local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
+            local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+            local back = rot:mulV(Vec3f(0, 0, 1))
+            local color = DEFAULT_COLOR
+            local renderCmp = ship:get(Rendering.Render)
+            local meshes = renderCmp and renderCmp:getMeshes()
+            local material = meshes and meshes[1] and meshes[1].material
+            if material and material.type and material.type.name == "ShipHull" then
+                local e = material:params().engine
+                color = { e.x, e.y, e.z }
+            end
+            for _, e in ipairs(exhausts) do
+                local radius = e.radius * scale
+                if radius / math.max(distance, 1e-9) >= MIN_ANGULAR_SIZE then
+                    pass = pass or Renderer:currentPass()
+                    pass:setPipeline(Pipelines.get(plumeShader, Pipelines.Additive))
+                    local length = radius * (LENGTH_IDLE + (LENGTH_FULL - LENGTH_IDLE) * throttle)
+                    local o = rot:mulV(Vec3f(e.x * scale, e.y * scale, e.z * scale))
+                    local half = length * 0.5
+                    local d = pass:alloc(DrawBlock)
+                    local m = d.mWorld
+                    -- The billboard's z axis along the tail; its centre half the plume out.
+                    local ax, ay, az = 0, 1, 0
+                    if math.abs(back.y) > 0.9 then ax, ay, az = 1, 0, 0 end
+                    local rx, ry, rz = ay * back.z - az * back.y, az * back.x - ax * back.z, ax * back.y - ay * back.x
+                    local rl = math.sqrt(rx * rx + ry * ry + rz * rz)
+                    rx, ry, rz = rx / rl, ry / rl, rz / rl
+                    local ux, uy, uz = back.y * rz - back.z * ry, back.z * rx - back.x * rz, back.x * ry - back.y * rx
+                    m[0], m[1], m[2], m[3] = rx, ry, rz, 0
+                    m[4], m[5], m[6], m[7] = ux, uy, uz, 0
+                    m[8], m[9], m[10], m[11] = back.x, back.y, back.z, 0
+                    m[12], m[13], m[14], m[15] = dx + o.x + back.x * half, dy + o.y + back.y * half, dz + o.z + back.z * half, 1
+                    local user = d.drawUser
+                    user[0], user[1], user[2], user[3] = color[1], color[2], color[3], throttle
+                    user[4], user[5], user[6] = radius * HALF_WIDTH, half, now
+                    pass:drawMesh(plumeMesh)
+                end
+            end
+        end
+    end
+end
+
+function EngineExhaustSystem:registerEvents()
+    EventBus:subscribe(Event.PreRender, self, self.onPreRender)
+end
+
+---Keeps the render entity that draws the plumes (a new scene's registry starts without it).
+function EngineExhaustSystem:onPreRender()
+    if self.drawer and Registry:hasEntity(self.drawer) then return end
+    self.drawer = Entity.Create("EngineExhausts", Rendering.Render(render))
+end
+
+return EngineExhaustSystem()

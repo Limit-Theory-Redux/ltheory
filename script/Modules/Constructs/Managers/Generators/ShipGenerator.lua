@@ -10,6 +10,8 @@ local ShipEntity     = require('Modules.Constructs.Entities.SpaceshipEntity')
 local ShipComponents = require("Modules.Constructs.Components")
 local Physics        = require("Modules.Physics.Components")
 local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
+-- Draws the engine plumes of the ships made here (their exhausts ride in the generator record).
+local _ = require("Modules.Constructs.Systems.EngineExhaustSystem")
 local RuleEvaluator  = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 
 local Materials             = require("Shared.Registries.Materials")
@@ -79,6 +81,8 @@ local function hullOf(seed, shipType, config)
     if mesh then return mesh, hullResults[mesh] end
     local result = HullGenerators:generate(id, seed, params)
     mesh = result.mesh
+    -- Its engines' exhausts ride in its generator record (the ship data keeps it).
+    if result.exhausts and result.generator then result.generator.exhausts = result.exhausts end
     -- A generator that set its normals (a faceted or auto-smoothed hull) keeps them.
     if not (result.generator and result.generator.normals) then mesh:computeNormals() end
     mesh:computeAO(0.3 * mesh:getRadius())

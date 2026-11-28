@@ -69,6 +69,7 @@ local function nozzle(builder, x, y, z, r, length)
         rings[#rings + 1] = { z = z + length * step[1], points = points }
     end
     builder:loft(rings)
+    builder:exhaust(x, y, z + length * 0.075, r * 1.1)
 end
 
 ---A box centred at x, y, z, of half-sizes hx, hy, hz.

@@ -19,6 +19,8 @@ local HullBuilder = Class("HullBuilder", function(self)
     self.vertices = {}
     self.tris = {}
     self.sockets = {}
+    -- Engine exhausts: where a nozzle's flame leaves, {x, y, z, radius}, the flame going +z.
+    self.exhausts = {}
 end)
 
 -- What a part is, for the hull material (the second texture coordinate): the main body (where
@@ -314,7 +316,26 @@ function HullBuilder:finish(radius, flat, smoothAngle)
         copy.clearanceHeight = math.max((socket.clearanceHeight or 0.05) * s, 0.02 * r)
         sockets[i] = copy
     end
+    self.finishedExhausts = {}
+    for i, e in ipairs(self.exhausts) do
+        self.finishedExhausts[i] = { x = (e[1] - cx) * s, y = (e[2] - cy) * s, z = (e[3] - cz) * s, radius = e[4] * s }
+    end
     return mesh, sockets
+end
+
+---Marks a nozzle's exit: an engine's flame leaves it going +z (`EngineExhaustSystem`).
+---@param x number
+---@param y number
+---@param z number
+---@param radius number
+function HullBuilder:exhaust(x, y, z, radius)
+    self.exhausts[#self.exhausts + 1] = { x, y, z, radius }
+end
+
+---The exhausts in the finished hull's coordinates (after `finish`): {x, y, z, radius}[].
+---@return table[]
+function HullBuilder:getExhausts()
+    return self.finishedExhausts or {}
 end
 
 ---The closest point to `p` on the triangle a, b, c.

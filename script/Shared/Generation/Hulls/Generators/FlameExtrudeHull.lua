@@ -52,7 +52,7 @@ function FlameExtrudeHull:generate(seed, params)
         HullCommon:socketPair(builder, descriptor, st.r * (descriptor.xFactor or 0.5), depth / 2, st.z, nil, 0.5)
     end
     local mesh, sockets = builder:finish(params.radius, params.flat)
-    return { mesh = mesh, sockets = sockets, generator = HullCommon:record(self.id, seed, { preset = preset }, sockets) }
+    return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(), generator = HullCommon:record(self.id, seed, { preset = preset }, sockets) }
 end
 
 return FlameExtrudeHull()

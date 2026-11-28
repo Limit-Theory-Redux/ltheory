@@ -67,7 +67,7 @@ function FractalExtrudeHull:generate(seed, params)
         HullCommon:socketPair(builder, descriptor, x, top, ring.z, nil, width * 0.08)
     end
     local mesh, sockets = builder:finish(params.radius, params.flat)
-    return { mesh = mesh, sockets = sockets, generator = HullCommon:record(self.id, seed, {}, sockets) }
+    return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(), generator = HullCommon:record(self.id, seed, {}, sockets) }
 end
 
 return FractalExtrudeHull()

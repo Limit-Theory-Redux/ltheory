@@ -37,7 +37,7 @@ function FlameRevolveHull:generate(seed, params)
     builder:tagged(builder.Tag.Body, function() builder:loft(rings) end)
     HullParts:add(builder, rings, seed, params.parts)
     local mesh, sockets = builder:finish(params.radius, params.flat)
-    return { mesh = mesh, sockets = sockets, generator = HullCommon:record(self.id, seed, { preset = preset }, sockets) }
+    return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(), generator = HullCommon:record(self.id, seed, { preset = preset }, sockets) }
 end
 
 return FlameRevolveHull()
