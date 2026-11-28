@@ -211,8 +211,19 @@ function BattleTestbed:statusLines()
                 if not targets[target] then targets[target], distinct = true, distinct + 1 end
             end
         end
-        lines[#lines + 1] = string.format("%s: %d ships, %d engaging %d targets, %d lost", side.name, #side.ships,
-            engaging, distinct, side.lost)
+        local maneuvers, names = {}, {}
+        for _, ship in ipairs(side.ships) do
+            local tactics = Registry:hasEntity(ship) and ship:get(Factions.CombatTactics)
+            local maneuver = tactics and tactics:getManeuver()
+            if maneuver then
+                if not maneuvers[maneuver] then names[#names + 1] = maneuver end
+                maneuvers[maneuver] = (maneuvers[maneuver] or 0) + 1
+            end
+        end
+        table.sort(names)
+        for i, name in ipairs(names) do names[i] = name .. " " .. maneuvers[name] end
+        lines[#lines + 1] = string.format("%s: %d ships, %d engaging %d targets, %d lost | %s", side.name, #side.ships,
+            engaging, distinct, side.lost, table.concat(names, ", "))
     end
     local wrecks, hulks = 0, 0
     for _, wreck in ipairs(WreckSystem:getWrecks()) do

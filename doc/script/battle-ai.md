@@ -71,8 +71,9 @@ selector
 
 ## Phases
 
-1. Tactics system, behaviour tree runtime, dogfighter doctrine (attack run, extend, turn in, evade
-   when hit, retreat when the hull is low); the battle testbed shows the maneuvers per side.
+1. **Built.** Tactics system (`CombatTacticsSystem`, `CombatTacticsComponent`), behaviour tree
+   runtime (`Shared/Tools/BehaviourTree`), dogfighter doctrine (attack run, extend, turn in, evade when
+   hit, retreat when the hull is low); the battle testbed shows the maneuvers per side.
 2. Doctrine by hull and weapons; the gunship doctrine and a larger armed ship kind to test it.
 3. Bomber doctrine and a bomber kind (heavy or missile mount), run on a large target.
 4. Wings in battle: a formation's leader picks the maneuver, the wingmen follow it or pair off.

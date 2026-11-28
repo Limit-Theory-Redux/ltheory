@@ -1,0 +1,301 @@
+local Registry = require("Core.ECS.Registry")
+local Entity = require("Core.ECS.Entity")
+local QuickProfiler = require("Shared.Tools.QuickProfiler")
+local BehaviourTree = require("Shared.Tools.BehaviourTree")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local Doctrines = require("Shared.Definitions.CombatDoctrineDefs")
+local Nav = require("Modules.Navigation")
+local PhysicsComponents = require("Modules.Physics.Components")
+local CoreComponents = require("Modules.Core.Components")
+local ConstructComponents = require("Modules.Constructs.Components")
+local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local Factions = require("Modules.Factions.Components")
+local CombatTactics = require("Modules.Factions.Components.CombatTacticsComponent")
+
+-- Design: doc/script/battle-ai.md
+
+---Flies the maneuvers of the ships that fight by a doctrine (`CombatDoctrineDefs`): for every ship on
+---a fighting job with a target and a `CombatTacticsComponent`, every `tickS` (the ships staggered) it
+---reads what the fight looks like (distance and bearing to the target, closing, its hull, a hit since
+---the last look), runs the doctrine's behaviour tree, and keeps the maneuver it picks for at least the
+---doctrine's `minManeuverS`, unless an evasion or a retreat comes first. A maneuver is flown as the
+---fighting job's navigation order: a MoveTo to the maneuver's point, with the nose on the target or
+---not, retargeted in place while the point moves and ordered anew when the nose's goal changes.
+---`CombatAgentSystem` picks the target and leaves the flying to this system. Runs at PreSim.
+---@class CombatTacticsSystem
+local CombatTacticsSystem = Class("CombatTacticsSystem", function(self)
+    self:registerVars()
+    self:registerEvents()
+end)
+
+-- The maneuvers that may cut in on one that has not run its least time.
+local PREEMPTS = { evade = true, retreat = true }
+
+function CombatTacticsSystem:registerVars()
+    self.profiler = QuickProfiler("CombatTacticsSystem", false, false)
+    self.tickS = 0.35
+    -- A maneuver's point is sent to navigation again when it has moved this share of the way to it.
+    self.retargetShare = 0.2
+    self.rng = RNG.FromTime()
+    ---@type table<string, BehaviourTree>
+    self.trees = {}
+    self.counter = 0
+end
+
+function CombatTacticsSystem:registerEvents()
+    EventBus:subscribe(Event.PreSim, self, self.onPreSim)
+end
+
+---@param e EventData
+function CombatTacticsSystem:onPreSim(e)
+    self:update()
+end
+
+---@param metres number
+---@return number
+local function units(metres)
+    return ScaleConfig:toGameUnits(metres, "starSystem")
+end
+
+---The doctrine a ship fights by, from what it is and carries; nil for one that has none (it follows
+---its target as before). Armed small hulls dogfight; the other doctrines come with their ships.
+---@param ship Entity
+---@return string|nil
+function CombatTacticsSystem:doctrineOf(ship)
+    if not ship:get(ConstructComponents.WeaponControl) then return nil end
+    local targetable = ship:get(ConstructComponents.Targetable)
+    local size = targetable and targetable:getSizeClass() or "small"
+    if size == "small" then return "Dogfighter" end
+    return nil
+end
+
+---Gives a ship on a fighting job its tactics if it has a doctrine. Returns whether it fights by them.
+---@param ship Entity
+---@return boolean
+function CombatTacticsSystem:adopt(ship)
+    if ship:get(CombatTactics) then return true end
+    local doctrine = self:doctrineOf(ship)
+    if not doctrine then return false end
+    local tactics = ship:add(CombatTactics(doctrine))
+    -- Staggered: a fleet spawned at once doesn't think in one frame.
+    self.counter = self.counter + 1
+    tactics.nextTickAt = MarketplaceSystem:now() + (self.counter % 8) * self.tickS / 8
+    return true
+end
+
+---Ends a ship's tactics (its fighting job ended; the order is the job's to drop).
+---@param ship Entity
+function CombatTacticsSystem:release(ship)
+    if ship:get(CombatTactics) then ship:remove(CombatTactics) end
+end
+
+-- Conditions and actions ------------------------------------------------------------------------
+
+local conditions = {
+    hullLow = function(c) return c.hull < c.doctrine.retreatHull end,
+    hitLately = function(c) return c.hit and c.now - c.tactics.evadedAt >= c.doctrine.evadeCooldownS end,
+    -- Too close, or past the target on a run, or still out short of a new run's distance.
+    overshot = function(c)
+        local d, maneuver = c.doctrine, c.tactics.maneuver
+        if c.distM < d.breakDistanceM then return true end
+        if maneuver == "attack" and c.aheadCos < 0 then return true end
+        return maneuver == "extend" and c.distM < d.runDistanceM
+    end,
+    -- Nose near the target within a run's reach, or a run under way that still has it ahead.
+    linedUp = function(c)
+        local d = c.doctrine
+        if c.tactics.maneuver == "attack" and c.aheadCos > 0 then return true end
+        return c.aheadCos >= d.lineUpCos and c.distM <= d.runDistanceM * 1.6
+    end,
+}
+
+local actions = {}
+for _, name in ipairs({ "attack", "extend", "turnIn", "evade", "retreat" }) do
+    actions[name] = function(c)
+        c.want = name
+        return true
+    end
+end
+
+---@param name string
+---@return BehaviourTree
+function CombatTacticsSystem:treeOf(name)
+    local tree = self.trees[name]
+    if not tree then
+        tree = BehaviourTree(assert(Doctrines[name], "no combat doctrine " .. tostring(name)).tree, conditions, actions)
+        self.trees[name] = tree
+    end
+    return tree
+end
+
+-- The fight as a ship sees it ----------------------------------------------------------------------
+
+---@param body RigidBody
+---@return Vec3f
+local function velocityOf(body)
+    return body:getVelocity()
+end
+
+---What a tick reads, for the conditions and the maneuvers: positions, the unit direction to the
+---target, the distance in metres, how far the target is off the nose (a cosine), its hull share and
+---whether it was hit since the last look.
+---@return table|nil
+local function lookAt(ship, target, tactics, doctrine, now)
+    local rb = ship:get(PhysicsComponents.RigidBody)
+    local trb = target:get(PhysicsComponents.RigidBody)
+    local body, targetBody = rb and rb:getRigidBody(), trb and trb:getRigidBody()
+    if not body or not targetBody then return nil end
+    local p, q = body:getPos(), targetBody:getPos()
+    local dx, dy, dz = q.x - p.x, q.y - p.y, q.z - p.z
+    local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local inv = dist > 0 and 1 / dist or 0
+    local dir = { x = dx * inv, y = dy * inv, z = dz * inv }
+    local forward = body:getRot():getForward()
+    local health = ship:get(CoreComponents.Health)
+    local hull = health and health:getMaxHealth() > 0 and health:getCurrentHealth() / health:getMaxHealth() or 1
+    local hit = tactics.lastHull ~= nil and hull < tactics.lastHull
+    tactics.lastHull = hull
+    return {
+        ship = ship, target = target, tactics = tactics, doctrine = doctrine, now = now,
+        pos = p, targetPos = q, targetVelocity = velocityOf(targetBody), velocity = velocityOf(body),
+        forward = forward, dir = dir, dist = dist, distM = dist / units(1),
+        aheadCos = forward.x * dir.x + forward.y * dir.y + forward.z * dir.z,
+        hull = hull, hit = hit,
+    }
+end
+
+---A unit vector across `dir`, turned by `angle` about it.
+---@return number, number, number
+local function across(dir, angle)
+    -- Any vector not along dir, then made perpendicular.
+    local ax, ay, az = 0, 1, 0
+    if math.abs(dir.y) > 0.9 then ax, ay, az = 1, 0, 0 end
+    local ux, uy, uz = dir.y * az - dir.z * ay, dir.z * ax - dir.x * az, dir.x * ay - dir.y * ax
+    local ul = math.sqrt(ux * ux + uy * uy + uz * uz)
+    ux, uy, uz = ux / ul, uy / ul, uz / ul
+    local vx, vy, vz = dir.y * uz - dir.z * uy, dir.z * ux - dir.x * uz, dir.x * uy - dir.y * ux
+    local c, s = math.cos(angle), math.sin(angle)
+    return ux * c + vx * s, uy * c + vy * s, uz * c + vz * s
+end
+
+---Where a maneuver flies to now, and whether the nose stays on the target.
+---@param c table The look
+---@param maneuver string
+---@return Position point, boolean facesTarget
+function CombatTacticsSystem:pointOf(c, maneuver)
+    local d, p, q, dir = c.doctrine, c.pos, c.targetPos, c.dir
+    if maneuver == "attack" then
+        -- Through the target's path and past it: where it will be, plus the pass beyond.
+        local lead = math.min(c.dist, units(d.runDistanceM)) / math.max(units(300), 1e-9)
+        local v = c.targetVelocity
+        local pass = units(d.passM)
+        return Position(q.x + v.x * math.min(lead, 2) + dir.x * pass, q.y + v.y * math.min(lead, 2) + dir.y * pass,
+            q.z + v.z * math.min(lead, 2) + dir.z * pass), true
+    elseif maneuver == "turnIn" then
+        return Position(q.x, q.y, q.z), true
+    elseif maneuver == "extend" then
+        -- Out ahead, away from the target, a little off to one side.
+        local f = c.forward
+        local ox, oy, oz = across(dir, self.rng:getUniform() * math.pi * 2)
+        local out = units(d.extendM)
+        local ax, ay, az = f.x - dir.x * 0.5 + ox * 0.3, f.y - dir.y * 0.5 + oy * 0.3, f.z - dir.z * 0.5 + oz * 0.3
+        local l = math.max(math.sqrt(ax * ax + ay * ay + az * az), 1e-9)
+        return Position(p.x + ax / l * out, p.y + ay / l * out, p.z + az / l * out), false
+    elseif maneuver == "evade" then
+        local f = c.forward
+        local ox, oy, oz = across(f, self.rng:getUniform() * math.pi * 2)
+        local side, ahead = units(d.evadeM), units(d.evadeM * 0.6)
+        return Position(p.x + ox * side + f.x * ahead, p.y + oy * side + f.y * ahead, p.z + oz * side + f.z * ahead), false
+    end
+    -- retreat: straight away from the target, far.
+    local away = units(d.extendM * 3)
+    return Position(p.x - dir.x * away, p.y - dir.y * away, p.z - dir.z * away), false
+end
+
+-- Flying it ----------------------------------------------------------------------------------------
+
+---Sends the maneuver's point to navigation: a new order when there is none, it has ended, or the
+---nose's goal changes; a retarget when the point has moved a share of the way to it.
+---@param ship Entity
+---@param agent CombatAgentComponent
+---@param tactics CombatTacticsComponent
+---@param c table The look
+---@param point Position
+---@param facesTarget boolean
+---@param fresh boolean Whether the maneuver has just started
+function CombatTacticsSystem:fly(ship, agent, tactics, c, point, facesTarget, fresh)
+    local CombatAgentSystem = require("Modules.Factions.Systems.CombatAgentSystem")
+    local order = agent.order
+    local live = order and Registry:hasEntity(order) and not order:get(Nav.Components.OrderStatus):hasEnded()
+    if live and not fresh and tactics.facesTarget == facesTarget and tactics.point then
+        local old = tactics.point
+        local mx, my, mz = point.x - old.x, point.y - old.y, point.z - old.z
+        local tx, ty, tz = old.x - c.pos.x, old.y - c.pos.y, old.z - c.pos.z
+        local moved, toward = mx * mx + my * my + mz * mz, tx * tx + ty * ty + tz * tz
+        if moved < self.retargetShare * self.retargetShare * toward then return end
+        Nav.retarget(order, point)
+        tactics.point = point
+        return
+    end
+    if live and tactics.facesTarget == facesTarget then
+        Nav.retarget(order, point)
+    else
+        CombatAgentSystem:dropOrder(agent)
+        agent.order = Nav.order(ship, Nav.Orders.MoveTo {
+            target = point, facing = facesTarget and { target = c.target } or nil, priority = Nav.Priority.Combat,
+        })
+    end
+    agent.orderKind = "tactics"
+    tactics.point, tactics.facesTarget = point, facesTarget
+end
+
+function CombatTacticsSystem:update()
+    self.profiler:start()
+    local now = MarketplaceSystem:now()
+    local due = {}
+    for ship, tactics in Registry:view(CombatTactics) do
+        if now >= tactics.nextTickAt then due[#due + 1] = { ship, tactics } end
+    end
+    for _, entry in ipairs(due) do
+        local ship, tactics = entry[1], entry[2]
+        tactics.nextTickAt = now + self.tickS
+        local agent = ship:get(Factions.CombatAgent)
+        local targetId = agent and agent.target
+        local target = targetId and Entity(targetId)
+        if target and Registry:hasEntity(target) and agent.orderKind == "tactics" then
+            self:think(ship, agent, tactics, target, now)
+        else
+            tactics.maneuver, tactics.point = nil, nil
+        end
+    end
+    self.profiler:stop()
+end
+
+---One tick of a ship's tactics.
+function CombatTacticsSystem:think(ship, agent, tactics, target, now)
+    local doctrine = Doctrines[tactics.doctrine]
+    local c = lookAt(ship, target, tactics, doctrine, now)
+    if not c then return end
+    self:treeOf(tactics.doctrine):tick(c)
+    local want, current = c.want or "turnIn", tactics.maneuver
+    -- A maneuver runs its least time (an evasion its own), unless an evasion or a retreat cuts in.
+    if current and want ~= current then
+        local least = current == "evade" and doctrine.evadeS or doctrine.minManeuverS
+        if now - tactics.since < least and not PREEMPTS[want] then want = current end
+    end
+    local fresh = want ~= current
+    if fresh then
+        tactics.maneuver, tactics.since = want, now
+        if want == "evade" then tactics.evadedAt = now end
+    end
+    -- An extension, a jink and a retreat keep their point; the others follow the target.
+    if not fresh and tactics.point and (want == "extend" or want == "evade" or want == "retreat") then
+        local live = agent.order and Registry:hasEntity(agent.order)
+            and not agent.order:get(Nav.Components.OrderStatus):hasEnded()
+        if live then return end
+    end
+    local point, facesTarget = self:pointOf(c, want)
+    self:fly(ship, agent, tactics, c, point, facesTarget, fresh)
+end
+
+return CombatTacticsSystem()

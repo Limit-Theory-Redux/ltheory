@@ -14,13 +14,15 @@ local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
+local CombatTacticsSystem = require("Modules.Factions.Systems.CombatTacticsSystem")
 local People = require("Modules.People.Components")
 
 -- Design: doc/script/factions.md
 
 ---Flies the ships on fighting jobs (`CombatAgentComponent`). On a patrol, a ship circles its points
 ---(round the station it guards) and, when a ship of a hostile faction comes within `guardRange`,
----follows it close; its weapons do the rest, the target first (`WeaponControl` focus). Among the
+---follows it close (a ship with a doctrine flies maneuvers at it instead: `CombatTacticsSystem`); its
+---weapons do the rest, the target first (`WeaponControl` focus). Among the
 ---hostiles in reach a captain takes the one nearest by a measure that grows with the others already
 ---engaging it (`crowding`) and leans by the captain's own bias, so a group spreads over the enemy
 ---instead of all of them picking the same nearest ship. On a raid, a ship hunts the nearest trader or miner of a
@@ -153,6 +155,7 @@ function CombatAgentSystem:release(ship)
     FormationSystem:leave(ship)
     local control = ship:get(ConstructComponents.WeaponControl)
     if control then control:setFocusTarget(nil) end
+    CombatTacticsSystem:release(ship)
     ship:remove(Factions.CombatAgent)
 end
 
@@ -291,7 +294,14 @@ function CombatAgentSystem:decide(ship, agent, now)
     if control then control:setFocusTarget(target and target.id or nil) end
 
     if target then
-        if agent.target ~= target.id or agent.orderKind ~= "follow" then
+        if CombatTacticsSystem:adopt(ship) then
+            -- A ship with a doctrine flies maneuvers (`CombatTacticsSystem`), which own its order.
+            if agent.orderKind ~= "tactics" then
+                self:dropOrder(agent)
+                agent.orderKind = "tactics"
+            end
+            if agent.target ~= target.id then agent.target, agent.closeSince = target.id, nil end
+        elseif agent.target ~= target.id or agent.orderKind ~= "follow" then
             self:dropOrder(agent)
             agent.target, agent.closeSince = target.id, nil
             -- A Combat order: it takes over from a wing's slot-keeping, which goes on after.

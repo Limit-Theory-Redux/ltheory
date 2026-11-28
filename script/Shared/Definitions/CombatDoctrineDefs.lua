@@ -1,0 +1,47 @@
+---How kinds of ship fight (doc/script/battle-ai.md): a behaviour tree over the maneuvers
+---`CombatTacticsSystem` flies, and the parameters of those maneuvers, in metres and seconds. The
+---tree is read top to bottom: the first branch whose conditions hold picks the maneuver.
+---
+---Maneuvers: `attack` flies through a point past the target with the nose on it; `extend` flies out
+---ahead, away from the target, to come back for another run; `turnIn` comes round toward the target;
+---`evade` jinks off the current path for a moment; `retreat` flies away from the fight.
+
+---@class CombatDoctrine
+---@field name string
+---@field tree table A `BehaviourTree` definition
+---@field runDistanceM number How far out a run starts: extend until this far, attack from within it
+---@field breakDistanceM number Closer than this, the run is over: extend
+---@field passM number How far past the target an attack run aims
+---@field lineUpCos number The cosine of the largest angle off the nose an attack run starts at
+---@field extendM number How far ahead an extension flies
+---@field evadeM number How far off the path a jink goes
+---@field evadeS number How long a jink lasts
+---@field evadeCooldownS number The least time between two jinks
+---@field retreatHull number The share of its hull a ship breaks off at
+---@field minManeuverS number How long a maneuver is kept at least, unless an evasion or a retreat comes
+
+---@type table<string, CombatDoctrine>
+local CombatDoctrines = {
+    Dogfighter = {
+        name = "Dogfighter",
+        tree = { "selector",
+            { "sequence", { "when", "hullLow" }, { "do", "retreat" } },
+            { "sequence", { "when", "hitLately" }, { "do", "evade" } },
+            { "sequence", { "when", "overshot" }, { "do", "extend" } },
+            { "sequence", { "when", "linedUp" }, { "do", "attack" } },
+            { "do", "turnIn" },
+        },
+        runDistanceM = 2500,
+        breakDistanceM = 350,
+        passM = 800,
+        lineUpCos = 0.8,
+        extendM = 3000,
+        evadeM = 700,
+        evadeS = 1.5,
+        evadeCooldownS = 5,
+        retreatHull = 0.25,
+        minManeuverS = 1.5,
+    },
+}
+
+return CombatDoctrines
