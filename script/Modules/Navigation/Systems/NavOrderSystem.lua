@@ -49,7 +49,7 @@ local FLIGHT_EVENTS = {
 ---@field order Entity
 ---@field ship Entity
 ---@field slot integer The ship's agent
----@field handler OrderHandler|nil Nil for a Hold
+---@field handler OrderHandler|nil Nil for a Hold or a Seek
 ---@field goal OrderGoal|nil
 ---@field facing FacingGoalComponent|nil What the nose is to face, when the order says
 ---@field zoneSignature integer `CostZones.signature` of this frame
@@ -217,7 +217,18 @@ local function resumeOrder(order)
     EventBus:dispatch(Event[TRANSITION_EVENTS.resumed], order.id)
 end
 
----Starts a head order that has not begun: the ship gets its agent, and a Hold its goal.
+---Gives the agent a Seek order's point, when the order moved it (or has just begun).
+---@param world NavWorldComponent
+---@param head OrderHead
+---@param seek SeekOrderComponent
+local function aimSeek(world, head, seek)
+    local flight = head.order:get(Components.OrderFlight)
+    if flight.seekRevision == seek:getRevision() then return end
+    flight.seekRevision = seek:getRevision()
+    world:getNav():setSeek(head.slot, seek:getPoint(), NavConfig.pointArrival(), seek:getPassSpeed())
+end
+
+---Starts a head order that has not begun: the ship gets its agent, and a Hold or a Seek its goal.
 ---@param world NavWorldComponent
 ---@param head OrderHead
 local function beginOrder(world, head)
@@ -235,7 +246,13 @@ local function beginOrder(world, head)
     -- Nor is a detour held from it.
     world:getNav():refresh(head.slot)
     if not head.handler then
-        world:getNav():setHold(head.slot, NavConfig.pointArrival())
+        local seek = head.order:get(Components.SeekOrder)
+        if seek then
+            flight.seekRevision = nil
+            aimSeek(world, head, seek)
+        else
+            world:getNav():setHold(head.slot, NavConfig.pointArrival())
+        end
         head.order:get(Components.OrderStatus):setStatus(Status.Active)
     end
 end
@@ -683,6 +700,8 @@ function NavOrderSystem:update(dt)
         beginOrder(world, head)
         NavAgentHelper.setFrameFromWell(world:getNav(), head.slot, head.ship)
         if head.facing then aimFacing(world, head) end
+        local seek = not head.handler and head.order:get(Components.SeekOrder)
+        if seek and not head.order:get(Components.OrderStatus):hasEnded() then aimSeek(world, head, seek) end
         if head.handler and not head.order:get(Components.OrderStatus):hasEnded() then aimGoal(world, head, dt) end
     end
     local changed = self.zones:update()

@@ -111,6 +111,16 @@ function Nav.Orders.Follow(spec)
         priority = spec.priority }
 end
 
+---Flies through a point at top speed, braking only as far as `passSpeed` (game units a second; no
+---braking when nil), with no plan: for maneuvers, whose point moves (`Nav.retarget`). Never ends:
+---cancel it.
+---@param spec { target: Position, passSpeed: number|nil, facing: NavFacing|nil, priority: NavOrderPriorityId|nil }
+---@return table
+function Nav.Orders.Seek(spec)
+    return { kind = Kind.Seek, target = spec.target, passSpeed = spec.passSpeed, facing = spec.facing,
+        priority = spec.priority }
+end
+
 ---Keeps the ship where it is, and never ends: cancel it.
 ---@param spec { facing: NavFacing|nil, priority: NavOrderPriorityId|nil }|nil
 ---@return table
@@ -225,13 +235,18 @@ function Nav.cancel(order)
     order:get(Components.OrderStatus):requestCancel()
 end
 
----Changes the target of a MoveTo order; the ship's path is planned again.
+---Changes the target of a MoveTo order (the ship's path is planned again) or the point of a Seek.
 ---@param order Entity
 ---@param target NavTarget
 ---@param frame Entity|nil As the MoveTo spec's `frame`: a point target only
 function Nav.retarget(order, target, frame)
+    local seek = order:get(Components.SeekOrder)
+    if seek then
+        seek:setPoint(target)
+        return
+    end
     local moveTo = order:get(Components.MoveToOrder)
-    assert(moveTo, "Nav.retarget: not a MoveTo order")
+    assert(moveTo, "Nav.retarget: not a MoveTo or Seek order")
     moveTo:setTarget(target, frame)
 end
 

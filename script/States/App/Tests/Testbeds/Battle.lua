@@ -65,6 +65,8 @@ local HULL = tonumber(os.getenv('LTHEORY_BATTLE_HULL'))
 local STARTS = { Position(-0.8, 0, 0), Position(0.8, 0, 0) }
 local PATROL_RADIUS, PATROL_POINTS = 0.3, 6
 local SIM_STEP_S = 0.05
+-- A metre in game units, for the speeds the log reports.
+local METRE = ScaleConfig:toGameUnits(1, "starSystem")
 local LOG_EVERY_S = 5
 
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 11
@@ -232,7 +234,11 @@ function BattleTestbed:statusLines()
             end
         end
         local maneuvers, names = {}, {}
+        local speedSum, speedCount = 0, 0
         for _, ship in ipairs(side.ships) do
+            local rb = side.kinds[ship.id] == "Fighter" and Registry:hasEntity(ship) and ship:get(PhysicsComponents.RigidBody)
+            local body = rb and rb:getRigidBody()
+            if body then speedSum, speedCount = speedSum + body:getSpeed() / METRE, speedCount + 1 end
             local tactics = Registry:hasEntity(ship) and ship:get(Factions.CombatTactics)
             local maneuver = tactics and tactics:getManeuver()
             if maneuver then
@@ -242,8 +248,9 @@ function BattleTestbed:statusLines()
         end
         table.sort(names)
         for i, name in ipairs(names) do names[i] = name .. " " .. maneuvers[name] end
-        lines[#lines + 1] = string.format("%s: %d ships, %d engaging %d targets, %d lost | %s", side.name, #side.ships,
-            engaging, distinct, side.lost, table.concat(names, ", "))
+        lines[#lines + 1] = string.format("%s: %d ships, %d engaging %d targets, %d lost, fighters at %.0f m/s | %s",
+            side.name, #side.ships, engaging, distinct, side.lost, speedCount > 0 and speedSum / speedCount or 0,
+            table.concat(names, ", "))
     end
     local wrecks, hulks = 0, 0
     for _, wreck in ipairs(WreckSystem:getWrecks()) do

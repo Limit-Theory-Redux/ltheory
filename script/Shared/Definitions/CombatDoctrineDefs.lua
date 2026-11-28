@@ -20,6 +20,8 @@
 ---@field evadeCooldownS number The least time between two jinks
 ---@field retreatHull number The share of its hull a ship breaks off at
 ---@field minManeuverS number How long a maneuver is kept at least, unless an evasion or a retreat comes
+---@field passSpeedMS number|nil The fastest it flies through a maneuver's point, in metres a second
+---(no limit when nil: fighters never brake for a point)
 ---@field holdM number|nil The range a gunship keeps from its target
 ---@field holdMinM number|nil Closer than this, it backs off
 ---@field holdMaxM number|nil Farther than this, it closes
@@ -56,6 +58,7 @@ local CombatDoctrines = {
             { "sequence", { "when", "tooNear" }, { "do", "backOff" } },
             { "do", "holdRange" },
         },
+        passSpeedMS = 120,
         holdM = 9000,
         holdMinM = 5000,
         holdMaxM = 16000,

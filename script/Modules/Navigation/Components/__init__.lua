@@ -7,6 +7,7 @@ return {
     MoveToOrder    = require("Modules.Navigation.Components.MoveToOrderComponent"),
     PatrolOrder    = require("Modules.Navigation.Components.PatrolOrderComponent"),
     HoldOrder      = require("Modules.Navigation.Components.HoldOrderComponent"),
+    SeekOrder      = require("Modules.Navigation.Components.SeekOrderComponent"),
     OrbitOrder     = require("Modules.Navigation.Components.OrbitOrderComponent"),
     FollowOrder    = require("Modules.Navigation.Components.FollowOrderComponent"),
     FacingGoal     = require("Modules.Navigation.Components.FacingGoalComponent"),

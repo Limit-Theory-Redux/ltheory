@@ -19,8 +19,9 @@ local CombatTactics = require("Modules.Factions.Components.CombatTacticsComponen
 ---reads what the fight looks like (distance and bearing to the target, closing, its hull, a hit since
 ---the last look), runs the doctrine's behaviour tree, and keeps the maneuver it picks for at least the
 ---doctrine's `minManeuverS`, unless an evasion or a retreat comes first. A maneuver is flown as the
----fighting job's navigation order: a MoveTo to the maneuver's point, with the nose on the target or
----not, retargeted in place while the point moves and ordered anew when the nose's goal changes.
+---fighting job's navigation order: a Seek through the maneuver's point at speed (no braking for a
+---fighter, the doctrine's pass speed for others), with the nose on the target or not, its point moved
+---every tick and ordered anew when the nose's goal changes.
 ---`CombatAgentSystem` picks the target and leaves the flying to this system. Runs at PreSim.
 ---@class CombatTacticsSystem
 local CombatTacticsSystem = Class("CombatTacticsSystem", function(self)
@@ -34,8 +35,6 @@ local PREEMPTS = { evade = true, retreat = true }
 function CombatTacticsSystem:registerVars()
     self.profiler = QuickProfiler("CombatTacticsSystem", false, false)
     self.tickS = 0.35
-    -- A maneuver's point is sent to navigation again when it has moved this share of the way to it.
-    self.retargetShare = 0.2
     self.rng = RNG.FromTime()
     ---@type table<string, BehaviourTree>
     self.trees = {}
@@ -230,35 +229,28 @@ end
 
 -- Flying it ----------------------------------------------------------------------------------------
 
----Sends the maneuver's point to navigation: a new order when there is none, it has ended, or the
----nose's goal changes; a retarget when the point has moved a share of the way to it.
+---Sends the maneuver's point to navigation as a Seek order (through the point at speed, no plan, no
+---stop): a new order when there is none, it has ended, or the nose's goal changes; else the order's
+---point is moved, which costs nothing.
 ---@param ship Entity
 ---@param agent CombatAgentComponent
 ---@param tactics CombatTacticsComponent
 ---@param c table The look
 ---@param point Position
 ---@param facesTarget boolean
----@param fresh boolean Whether the maneuver has just started
-function CombatTacticsSystem:fly(ship, agent, tactics, c, point, facesTarget, fresh)
+function CombatTacticsSystem:fly(ship, agent, tactics, c, point, facesTarget)
     local CombatAgentSystem = require("Modules.Factions.Systems.CombatAgentSystem")
     local order = agent.order
     local live = order and Registry:hasEntity(order) and not order:get(Nav.Components.OrderStatus):hasEnded()
-    if live and not fresh and tactics.facesTarget == facesTarget and tactics.point then
-        local old = tactics.point
-        local mx, my, mz = point.x - old.x, point.y - old.y, point.z - old.z
-        local tx, ty, tz = old.x - c.pos.x, old.y - c.pos.y, old.z - c.pos.z
-        local moved, toward = mx * mx + my * my + mz * mz, tx * tx + ty * ty + tz * tz
-        if moved < self.retargetShare * self.retargetShare * toward then return end
-        Nav.retarget(order, point)
-        tactics.point = point
-        return
-    end
+        and order:get(Nav.Components.SeekOrder) ~= nil
     if live and tactics.facesTarget == facesTarget then
         Nav.retarget(order, point)
     else
         CombatAgentSystem:dropOrder(agent)
-        agent.order = Nav.order(ship, Nav.Orders.MoveTo {
-            target = point, facing = facesTarget and { target = c.target } or nil, priority = Nav.Priority.Combat,
+        local passSpeed = c.doctrine.passSpeedMS and units(c.doctrine.passSpeedMS) or nil
+        agent.order = Nav.order(ship, Nav.Orders.Seek {
+            target = point, passSpeed = passSpeed, facing = facesTarget and { target = c.target } or nil,
+            priority = Nav.Priority.Combat,
         })
     end
     agent.orderKind = "tactics"
@@ -304,15 +296,14 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
         tactics.maneuver, tactics.since = want, now
         if want == "evade" then tactics.evadedAt = now end
     end
-    -- An extension, a jink and a retreat keep their point; the others follow the target (a hold's
-    -- point moves with it, sent again when it has moved a share of the way).
+    -- An extension, a jink and a retreat keep their point; the others follow the target.
     if not fresh and tactics.point and (want == "extend" or want == "evade" or want == "retreat") then
         local live = agent.order and Registry:hasEntity(agent.order)
             and not agent.order:get(Nav.Components.OrderStatus):hasEnded()
         if live then return end
     end
     local point, facesTarget = self:pointOf(c, want)
-    self:fly(ship, agent, tactics, c, point, facesTarget, fresh)
+    self:fly(ship, agent, tactics, c, point, facesTarget)
 end
 
 return CombatTacticsSystem()
