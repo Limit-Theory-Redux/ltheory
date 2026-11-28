@@ -343,7 +343,7 @@ function ProjectileSystem:update(state, dt)
                 -- Impact effect: shield shimmer vs hull strike,
                 -- data-driven from the projectile visual.impact def.
                 self:spawnImpactEffect(state, component.visual, hitPosition,
-                    defense and absorbed > 0)
+                    defense and absorbed > 0, bestHitEntity and bestHitEntity.id)
                 state.lastImpact = {
                     shotSerial = projectile.shotSerial,
                     mountId = projectile.mountId,
@@ -408,7 +408,8 @@ end
 ---@param effectDef table Projectile/beam effect definition (visual.impact)
 ---@param position Position|Vec3f Hit position
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
-function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp)
+---@param targetId integer|nil The entity hit (its impact lights are budgeted)
+function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, targetId)
     local impact = visual and visual.impact
     self.impactDiagCount = (self.impactDiagCount or 0) + 1
     if self.impactDiagCount <= 5 then
@@ -426,13 +427,19 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp)
     if not preset then
         return
     end
+    -- A target lights a few impacts at once, the more lit the dimmer (`ImpactLightBudget`).
+    local intensity = require("Shared.Helpers.ImpactLightBudget").claim(targetId, preset.intensity,
+        preset.duration, Engine:getTime())
+    if not intensity then
+        return
+    end
     local ImpactEffectEntity =
         require("Modules.Constructs.Entities.ImpactEffectEntity")
     self.impactSerial = (self.impactSerial or 0) + 1
     local entity = ImpactEffectEntity(self.impactSerial, {
         position = Position(position.x, position.y, position.z),
         color = preset.color,
-        intensity = preset.intensity,
+        intensity = intensity,
         radius = preset.radius,
         duration = preset.duration,
     })

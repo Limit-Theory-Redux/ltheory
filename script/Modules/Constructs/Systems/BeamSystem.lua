@@ -340,7 +340,7 @@ function BeamSystem:update(state, dt)
             if tickInterval and damageDuration >= tickInterval then
                 self:spawnImpactEffect(state, component.effect,
                     hitPosition or targetPoint or (targetBody and targetBody:getPos()),
-                    defense and absorbed > 0)
+                    defense and absorbed > 0, target and target.id)
             end
             state.lastBeamImpact = {
                 shotSerial = beam.shotSerial,
@@ -376,7 +376,8 @@ end
 ---@param effectDef table Beam effect definition (visual.impact)
 ---@param position Position|Vec3f|nil Hit position
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
-function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp)
+---@param targetId integer|nil The entity hit (its impact lights are budgeted)
+function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targetId)
     local impact = effectDef and effectDef.visual and effectDef.visual.impact
     if not impact or not position then
         return
@@ -385,13 +386,19 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp)
     if not preset then
         return
     end
+    -- A target lights a few impacts at once, the more lit the dimmer (`ImpactLightBudget`).
+    local intensity = require("Shared.Helpers.ImpactLightBudget").claim(targetId, preset.intensity,
+        preset.duration, Engine:getTime())
+    if not intensity then
+        return
+    end
     local ImpactEffectEntity =
         require("Modules.Constructs.Entities.ImpactEffectEntity")
     self.impactSerial = (self.impactSerial or 0) + 1
     local entity = ImpactEffectEntity(self.impactSerial, {
         position = Position(position.x, position.y, position.z),
         color = preset.color,
-        intensity = preset.intensity,
+        intensity = intensity,
         radius = preset.radius,
         duration = preset.duration,
     })
