@@ -29,6 +29,7 @@ function Loader.defineType()
             void      NavWorld_SetFrameVelocity   (NavWorld*, uint32 id, Vec3d const* velocity);
             void      NavWorld_SetFacing          (NavWorld*, uint32 id, Position const* point);
             void      NavWorld_ClearFacing        (NavWorld*, uint32 id);
+            void      NavWorld_SetNoseOnCourse    (NavWorld*, uint32 id, bool on);
             void      NavWorld_SetSeek            (NavWorld*, uint32 id, Position const* target, double arrivalRadius, double passSpeed);
             void      NavWorld_SetSpeedCap        (NavWorld*, uint32 id, double cap);
             void      NavWorld_SetHold            (NavWorld*, uint32 id, double arrivalRadius);
@@ -72,6 +73,7 @@ function Loader.defineType()
                 setFrameVelocity   = libphx.NavWorld_SetFrameVelocity,
                 setFacing          = libphx.NavWorld_SetFacing,
                 clearFacing        = libphx.NavWorld_ClearFacing,
+                setNoseOnCourse    = libphx.NavWorld_SetNoseOnCourse,
                 setSeek            = libphx.NavWorld_SetSeek,
                 setSpeedCap        = libphx.NavWorld_SetSpeedCap,
                 setHold            = libphx.NavWorld_SetHold,

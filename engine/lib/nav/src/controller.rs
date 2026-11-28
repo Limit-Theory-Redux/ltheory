@@ -14,6 +14,11 @@ const MAX_TURN_FREQUENCY: f64 = 10.0;
 const TURN_DAMPING_RATIO: f64 = 1.0;
 /// The roll rate, in radians per second, at which the roll axis reaches full input.
 const ROLL_RATE_SPAN: f64 = 1.0;
+/// Upper bound of the roll damping, per second: the wanted roll deceleration per unit of roll rate.
+/// Without it a body whose roll axis is light (a long thin hull) gets its whole roll torque for a
+/// small rate, overshoots within a step and rocks ever harder; like `MAX_TURN_FREQUENCY`, it keeps
+/// the loop stable however strong the roll gear is.
+const MAX_ROLL_DAMPING: f64 = 10.0;
 
 fn clamp_axis(value: f64) -> f64 {
     value.clamp(-1.0, 1.0)
@@ -47,17 +52,19 @@ fn thrust_inputs(frame: &Frame, profile: &Profile, acceleration: DVec3) -> [f64;
 
 /// The unit direction the nose points along. While the agent is gaining speed toward its course
 /// with more acceleration than the side thrusters give, it is the acceleration, so the main
-/// thruster does the work. Otherwise it is `facing` when the behaviour gives one, else the
-/// course, and strafing and braking do the rest. Zero when there is nothing to aim at.
+/// thruster does the work, unless `nose_on_course`. Otherwise it is `facing` when the behaviour
+/// gives one, else the course, and strafing and braking do the rest. Zero when there is nothing
+/// to aim at.
 fn aim_direction(
     profile: &Profile,
     wanted: &Wanted,
     acceleration: DVec3,
     facing: Option<DVec3>,
+    nose_on_course: bool,
 ) -> DVec3 {
     let side_limit = profile.accel_right.min(profile.accel_up);
     let speeding_up = acceleration.dot(wanted.direction) > 0.0;
-    if speeding_up && acceleration.length_squared() > side_limit * side_limit {
+    if !nose_on_course && speeding_up && acceleration.length_squared() > side_limit * side_limit {
         acceleration.normalize()
     } else {
         facing.unwrap_or(wanted.direction)
@@ -92,13 +99,14 @@ fn turn_input(error: f64, rate: f64, limit: f64, angular_drag: DragRate) -> f64 
 
 /// The control axes that bring the agent's velocity to the wanted one and turn its nose to the
 /// aim direction, within the profile's limits. `facing` is the unit direction the nose is to hold
-/// when the agent isn't accelerating toward its course (see `aim_direction`); with no course the
-/// agent gets no thrust, but still turns to `facing`.
+/// when the agent isn't accelerating toward its course, or always with `nose_on_course` (see
+/// `aim_direction`); with no course the agent gets no thrust, but still turns to `facing`.
 pub(crate) fn control(
     body: &Body,
     profile: &Profile,
     wanted: &Wanted,
     facing: Option<DVec3>,
+    nose_on_course: bool,
 ) -> [f64; AXIS_COUNT] {
     let mut axes = [0.0; AXIS_COUNT];
     let has_course = wanted.direction.length_squared() >= TINY_SQ;
@@ -117,7 +125,10 @@ pub(crate) fn control(
 
     // Positive pitch turns about the right axis, positive yaw about the down axis and positive
     // roll about the forward axis.
-    let error = heading_error(frame, aim_direction(profile, wanted, acceleration, facing));
+    let error = heading_error(
+        frame,
+        aim_direction(profile, wanted, acceleration, facing, nose_on_course),
+    );
     let rate = body.angular_velocity;
     axes[Axis::Pitch as usize] = turn_input(
         error.dot(frame.right),
@@ -132,7 +143,9 @@ pub(crate) fn control(
         profile.angular_drag,
     );
     if profile.turn_roll > 0.0 {
-        axes[Axis::Roll as usize] = clamp_axis(-rate.dot(frame.forward) / ROLL_RATE_SPAN);
+        let damping = (profile.turn_roll / ROLL_RATE_SPAN).min(MAX_ROLL_DAMPING);
+        axes[Axis::Roll as usize] =
+            clamp_axis(-rate.dot(frame.forward) * damping / profile.turn_roll);
     }
     axes
 }
@@ -146,7 +159,7 @@ mod tests {
     /// `super::control` without a facing: the nose follows the course. It shadows the glob import
     /// so that the tests of that case read as before.
     fn control(body: &Body, profile: &Profile, wanted: &Wanted) -> [f64; AXIS_COUNT] {
-        super::control(body, profile, wanted, None)
+        super::control(body, profile, wanted, None, false)
     }
 
     fn level_body(velocity: DVec3) -> Body {
@@ -251,6 +264,28 @@ mod tests {
     }
 
     #[test]
+    fn strong_roll_gear_damps_the_roll_gently_enough_to_stay_stable() {
+        // A light roll axis: a thousand units of roll acceleration. Full input for a small roll
+        // rate would overshoot within a step; the damping stays at `MAX_ROLL_DAMPING`.
+        let strong = Profile {
+            turn_roll: 1000.0,
+            ..PROFILE
+        };
+        let rolling = Body {
+            angular_velocity: DVec3::new(0.0, 0.0, -0.5),
+            ..level_body(DVec3::ZERO)
+        };
+        let roll = axis(
+            &control(&rolling, &strong, &wanted_toward(DVec3::NEG_Z, 1.0)),
+            Axis::Roll,
+        );
+        assert!(
+            (roll + 0.5 * MAX_ROLL_DAMPING / 1000.0).abs() < 1e-12,
+            "got {roll}"
+        );
+    }
+
+    #[test]
     fn thrust_forward_is_proportional_then_clamped() {
         // At rest, wanted speed `v` gives (VELOCITY_GAIN + drag) · v of acceleration.
         let speed = 5.0;
@@ -350,7 +385,7 @@ mod tests {
     fn yaw_toward_facing(speed: f64, facing: Option<DVec3>) -> f64 {
         let wanted = wanted_toward(DVec3::X, speed);
         axis(
-            &super::control(&level_body(DVec3::ZERO), &PROFILE, &wanted, facing),
+            &super::control(&level_body(DVec3::ZERO), &PROFILE, &wanted, facing, false),
             Axis::Yaw,
         )
     }
@@ -379,9 +414,32 @@ mod tests {
     }
 
     #[test]
+    fn nose_on_course_keeps_the_nose_on_the_course_while_sliding() {
+        // Facing -z on course straight ahead, but sliding fast to the right: the acceleration that
+        // cancels the slide points ahead and to the left.
+        let sliding = level_body(DVec3::new(100.0, 0.0, 0.0));
+        let wanted = wanted_toward(DVec3::NEG_Z, 50.0);
+        let swinging = super::control(&sliding, &PROFILE, &wanted, None, false);
+        assert!(
+            axis(&swinging, Axis::Yaw) < 0.0,
+            "by default the nose swings onto the acceleration"
+        );
+        let on_course = super::control(&sliding, &PROFILE, &wanted, None, true);
+        assert_eq!(
+            axis(&on_course, Axis::Yaw),
+            0.0,
+            "the nose stays on the course"
+        );
+        assert!(
+            axis(&on_course, Axis::ThrustRight) < 0.0,
+            "the side thrusters take off the slide"
+        );
+    }
+
+    #[test]
     fn a_facing_turns_the_nose_of_an_agent_without_a_course_and_gives_it_no_thrust() {
         let drifting = level_body(DVec3::new(0.0, 0.0, -5.0));
-        let axes = super::control(&drifting, &PROFILE, &Wanted::NONE, Some(DVec3::X));
+        let axes = super::control(&drifting, &PROFILE, &Wanted::NONE, Some(DVec3::X), false);
         assert_eq!(axis(&axes, Axis::Yaw), 1.0);
         assert_eq!(axis(&axes, Axis::ThrustForward), 0.0);
         assert_eq!(axis(&axes, Axis::ThrustRight), 0.0);
