@@ -4,6 +4,7 @@ local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local BehaviourTree = require("Shared.Tools.BehaviourTree")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Doctrines = require("Shared.Definitions.CombatDoctrineDefs")
+local Maneuvers = require("Shared.Definitions.ManeuverDefs")
 local Nav = require("Modules.Navigation")
 local PhysicsComponents = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
@@ -22,6 +23,8 @@ local CombatTactics = require("Modules.Factions.Components.CombatTacticsComponen
 ---fighting job's navigation order: a Seek through the maneuver's point at speed (no braking for a
 ---fighter, the doctrine's pass speed for others), with the nose on the target or not, its point moved
 ---every tick and ordered anew when the nose's goal changes.
+---A tactical maneuver (`ManeuverDefs`: a break turn, a Split-S, an Immelmann, a high yo-yo) is flown
+---leg by leg and runs to its end; only a retreat cuts in.
 ---`CombatAgentSystem` picks the target and leaves the flying to this system. Runs at PreSim.
 ---@class CombatTacticsSystem
 local CombatTacticsSystem = Class("CombatTacticsSystem", function(self)
@@ -100,6 +103,16 @@ local conditions = {
         if maneuver == "attack" and c.aheadCos < 0 then return true end
         return maneuver == "extend" and c.distM < d.runDistanceM
     end,
+    -- The target behind, close, its nose on this ship: it is on the tail.
+    onTail = function(c)
+        return c.aheadCos < -0.2 and c.distM < c.doctrine.runDistanceM and c.targetFacingCos > 0.75
+    end,
+    -- The target's nose on this ship as well: a head-on pass.
+    headOn = function(c) return c.targetFacingCos > 0.6 end,
+    -- Closing fast on a target that faces away: an overshoot coming.
+    closingFast = function(c)
+        return c.closing > 0.5 * c.speed and c.distM < c.doctrine.runDistanceM * 0.7 and c.targetFacingCos < 0.3
+    end,
     tooFar = function(c) return c.distM > c.doctrine.holdMaxM end,
     tooNear = function(c) return c.distM < c.doctrine.holdMinM end,
     -- Nose near the target within a run's reach, or a run under way that still has it ahead.
@@ -116,6 +129,18 @@ for _, name in ipairs({ "attack", "extend", "turnIn", "evade", "retreat", "holdR
         c.want = name
         return true
     end
+end
+for name in pairs(Maneuvers) do
+    actions[name] = function(c)
+        c.want = name
+        return true
+    end
+end
+-- Defending against one on the tail: a break turn or a Split-S, each captain at random.
+local defendRng = RNG.FromTime()
+actions.defend = function(c)
+    c.want = defendRng:getUniform() < 0.5 and "breakTurn" or "splitS"
+    return true
 end
 
 ---@param name string
@@ -151,16 +176,25 @@ local function lookAt(ship, target, tactics, doctrine, now)
     local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
     local inv = dist > 0 and 1 / dist or 0
     local dir = { x = dx * inv, y = dy * inv, z = dz * inv }
-    local forward = body:getRot():getForward()
+    local rot = body:getRot()
+    local forward = rot:getForward()
+    local targetForward = targetBody:getRot():getForward()
+    local v, tv = velocityOf(body), velocityOf(targetBody)
     local health = ship:get(CoreComponents.Health)
     local hull = health and health:getMaxHealth() > 0 and health:getCurrentHealth() / health:getMaxHealth() or 1
     local hit = tactics.lastHull ~= nil and hull < tactics.lastHull
     tactics.lastHull = hull
     return {
         ship = ship, target = target, tactics = tactics, doctrine = doctrine, now = now,
-        pos = p, targetPos = q, targetVelocity = velocityOf(targetBody), velocity = velocityOf(body),
-        forward = forward, dir = dir, dist = dist, distM = dist / units(1),
+        pos = p, targetPos = q, targetVelocity = tv, velocity = v,
+        forward = forward, right = rot:getRight(), up = rot:getUp(),
+        dir = dir, dist = dist, distM = dist / units(1),
         aheadCos = forward.x * dir.x + forward.y * dir.y + forward.z * dir.z,
+        -- How straight the target's nose points at this ship.
+        targetFacingCos = -(targetForward.x * dir.x + targetForward.y * dir.y + targetForward.z * dir.z),
+        -- How fast the two close (positive) or open, and this ship's own speed, in game units a second.
+        closing = (v.x - tv.x) * dir.x + (v.y - tv.y) * dir.y + (v.z - tv.z) * dir.z,
+        speed = math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z),
         hull = hull, hit = hit,
     }
 end
@@ -286,16 +320,23 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
     if not c then return end
     self:treeOf(tactics.doctrine):tick(c)
     local want, current = c.want or "turnIn", tactics.maneuver
-    -- A maneuver runs its least time (an evasion its own), unless an evasion or a retreat cuts in.
+    -- A tactical maneuver runs to its end (only a retreat cuts in); another maneuver runs its least
+    -- time (an evasion its own), unless an evasion or a retreat cuts in.
     if current and want ~= current then
-        local least = current == "evade" and doctrine.evadeS or doctrine.minManeuverS
-        if now - tactics.since < least and not PREEMPTS[want] then want = current end
+        if Maneuvers[current] then
+            if tactics.leg and want ~= "retreat" then want = current end
+        else
+            local least = current == "evade" and doctrine.evadeS or doctrine.minManeuverS
+            if now - tactics.since < least and not PREEMPTS[want] then want = current end
+        end
     end
     local fresh = want ~= current
     if fresh then
         tactics.maneuver, tactics.since = want, now
+        tactics.leg = nil
         if want == "evade" then tactics.evadedAt = now end
     end
+    if Maneuvers[want] then return self:flyManeuver(ship, agent, tactics, c, Maneuvers[want], fresh) end
     -- An extension, a jink and a retreat keep their point; the others follow the target.
     if not fresh and tactics.point and (want == "extend" or want == "evade" or want == "retreat") then
         local live = agent.order and Registry:hasEntity(agent.order)
@@ -304,6 +345,41 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
     end
     local point, facesTarget = self:pointOf(c, want)
     self:fly(ship, agent, tactics, c, point, facesTarget)
+end
+
+---Flies a tactical maneuver's legs in turn: a leg's point is fixed in the ship's axes where the leg
+---starts, or follows the target. When the last leg is over the maneuver ends, and the next tick picks
+---anew.
+---@param definition ManeuverDefinition
+---@param fresh boolean Whether the maneuver has just started
+function CombatTacticsSystem:flyManeuver(ship, agent, tactics, c, definition, fresh)
+    local now = c.now
+    if fresh then
+        tactics.leg, tactics.legUntil = 0, now
+        tactics.mirror = definition.mirror and self.rng:getUniform() < 0.5 and -1 or 1
+    end
+    if not tactics.leg then return end
+    local leg = definition.legs[tactics.leg]
+    if now >= tactics.legUntil then
+        tactics.leg = tactics.leg + 1
+        leg = definition.legs[tactics.leg]
+        if not leg then
+            -- Over: the next tick's tree picks what comes next.
+            tactics.leg, tactics.maneuver = nil, nil
+            return
+        end
+        tactics.legUntil = now + leg.s
+        if leg.offset then
+            local o, r, u, f, p = leg.offset, c.right, c.up, c.forward, c.pos
+            local x, y, z = o[1] * tactics.mirror, o[2], o[3]
+            local dx, dy, dz = r.x * x + u.x * y + f.x * z, r.y * x + u.y * y + f.y * z, r.z * x + u.z * y + f.z * z
+            local l = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-9)
+            local d = units(leg.distM)
+            tactics.legPoint = Position(p.x + dx / l * d, p.y + dy / l * d, p.z + dz / l * d)
+        end
+    end
+    local point = leg.toTarget and Position(c.targetPos.x, c.targetPos.y, c.targetPos.z) or tactics.legPoint
+    self:fly(ship, agent, tactics, c, point, leg.faceTarget == true)
 end
 
 return CombatTacticsSystem()

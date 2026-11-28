@@ -2,7 +2,8 @@
 ---`CombatTacticsSystem` flies, and the parameters of those maneuvers, in metres and seconds. The
 ---tree is read top to bottom: the first branch whose conditions hold picks the maneuver.
 ---
----Maneuvers: `attack` flies through a point past the target with the nose on it; `extend` flies out
+---Tactical maneuvers (`ManeuverDefs`: break turn and Split-S as `defend`, Immelmann, high yo-yo) are
+---flown leg by leg to their end. Maneuvers: `attack` flies through a point past the target with the nose on it; `extend` flies out
 ---ahead, away from the target, to come back for another run; `turnIn` comes round toward the target;
 ---`evade` jinks off the current path for a moment; `retreat` flies away from the fight; `holdRange`
 ---circles the target at the doctrine's range, its guns on it; `backOff` opens to that range, guns on it.
@@ -32,8 +33,11 @@ local CombatDoctrines = {
         name = "Dogfighter",
         tree = { "selector",
             { "sequence", { "when", "hullLow" }, { "do", "retreat" } },
+            { "sequence", { "when", "onTail" }, { "do", "defend" } },
             { "sequence", { "when", "hitLately" }, { "do", "evade" } },
+            { "sequence", { "when", "overshot" }, { "when", "headOn" }, { "do", "immelmann" } },
             { "sequence", { "when", "overshot" }, { "do", "extend" } },
+            { "sequence", { "when", "linedUp" }, { "when", "closingFast" }, { "do", "highYoYo" } },
             { "sequence", { "when", "linedUp" }, { "do", "attack" } },
             { "do", "turnIn" },
         },

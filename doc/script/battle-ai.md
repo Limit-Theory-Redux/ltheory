@@ -40,6 +40,22 @@ economy. A captain's traits will shift the parameters (aggression, caution) once
 | Capital | large hulls | slow; holds long range, turns its broadside, stays with its escorts; point defense against small craft is the guns' job |
 | Evader | unarmed (haulers, miners) | flee: away from threats, to the nearest friendly station or patrol |
 
+## Tactical maneuvers
+
+Named maneuvers (`ManeuverDefs`), each a few legs: a point in the ship's own axes where the leg
+starts (right, up, forward, scaled to a distance) or the target, a duration, and whether the nose
+stays on the target. A maneuver runs to its end once picked (only a retreat cuts in) and flies as a
+Seek order, at speed:
+
+| Maneuver | When (dogfighter) | Legs |
+|---|---|---|
+| Break turn (either side) | an enemy on the tail | hard across its line of fire, then round to face it |
+| Split-S | an enemy on the tail | half roll and dive, out the way it came |
+| Immelmann | just past a head-on pass | half loop up, back toward the enemy |
+| High yo-yo | closing fast on a target that faces away | climb out of its plane, drop back in behind it |
+
+Group maneuvers (pincer, bracket, a wingman's cover) come with the wings (phase 4).
+
 ## Behaviour trees
 
 A small runtime (`Shared/Tools/BehaviourTree`): selector, sequence, condition and action nodes,

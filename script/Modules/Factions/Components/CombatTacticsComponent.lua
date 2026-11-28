@@ -13,6 +13,10 @@ local Component = require("Core.ECS.Component")
 ---@field lastHull number|nil The hull share at the last look
 ---@field evadedAt number
 ---@field nextTickAt number
+---@field leg integer|nil The leg of a tactical maneuver (`ManeuverDefs`) it flies, nil for none
+---@field legUntil number When that leg ends
+---@field legPoint Position|nil That leg's point, when it is fixed where the leg started
+---@field mirror integer 1, or -1 for a maneuver flown to the other side
 ---@overload fun(self: CombatTacticsComponent, doctrine: string): CombatTacticsComponent subclass internal
 ---@overload fun(doctrine: string): CombatTacticsComponent subclass external
 local CombatTacticsComponent = Subclass("CombatTacticsComponent", Component, function(self, doctrine)
@@ -26,6 +30,10 @@ local CombatTacticsComponent = Subclass("CombatTacticsComponent", Component, fun
     self.lastHull = nil
     self.evadedAt = -math.huge
     self.nextTickAt = 0
+    self.leg = nil
+    self.legUntil = 0
+    self.legPoint = nil
+    self.mirror = 1
 end)
 
 ---@return string
