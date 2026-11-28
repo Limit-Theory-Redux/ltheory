@@ -21,6 +21,13 @@ local FAST_PLASMA = {
         mountSizeClass = MountSizeClass.L,
     },
 }
+local ROCKET_M = {
+    key = ProceduralKey.RocketM,
+    args = {
+        family = Weapon.Family.Missile, variant = Weapon.Variant.Rocket, baseWeaponId = Weapon.Type.MissileRocket,
+        mountSizeClass = MountSizeClass.M, launcherFamilyId = Weapon.LauncherFamily.Missile,
+    },
+}
 local FAST_BOLT = {
     key = ProceduralKey.FastBolt,
     args = {
@@ -71,6 +78,45 @@ function ArmamentRecipes.Fighter(seed, config)
                     id = "laser", groupId = Weapon.CapacitorGroup.Laser,
                     supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M },
                     maxCharge = 30.0, chargeRate = 20.0,
+                },
+            },
+        },
+    }
+end
+
+---A pair of medium rocket launchers and the plasma bank they fire from: on the hardpoints of a styled
+---hull, else a mirrored pair found on the top of the fore hull.
+function ArmamentRecipes.Bomber(seed, config)
+    local styled = config.generation ~= nil
+    local mount = function(side)
+        return {
+            mountId = "fore_" .. side, pairId = Weapon.MountPairId.ForeOuter, zone = MountZone.Fore,
+            side = side, surfaceBand = Weapon.MountSurfaceBand.Top, mountSizeClass = MountSizeClass.M,
+            mountRole = MountRole.Missile,
+        }
+    end
+    return {
+        seed = seed,
+        ship = { shipType = Enums.ShipType.Fighter, config = config },
+        mountDiscovery = styled and {
+            options = { minNormalDot = 0.2, requireStructuralSockets = true, mirrorTolerance = 0.003, socketTolerance = 0.003 },
+        } or {
+            specifications = { mount(Weapon.MountSide.Port), mount(Weapon.MountSide.Starboard) },
+            options = { minNormalDot = 0.2 },
+        },
+        proceduralWeapons = { ROCKET_M },
+        loadoutPolicy = {
+            mirrorPairs = true,
+            rules = { { when = { mountRole = MountRole.Missile }, entry = { generatedKey = ProceduralKey.RocketM } } },
+        },
+        defaultWeapon = { generatedKey = ProceduralKey.RocketM },
+        requireLoadoutForAllMounts = false,
+        capacitors = {
+            banks = {
+                {
+                    id = "plasma", groupId = Weapon.CapacitorGroup.Plasma,
+                    supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M, MountSizeClass.L },
+                    maxCharge = 24.0, chargeRate = 6.0,
                 },
             },
         },

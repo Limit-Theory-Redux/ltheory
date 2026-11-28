@@ -6,7 +6,8 @@
 ---flown leg by leg to their end. Maneuvers: `attack` flies through a point past the target with the nose on it; `extend` flies out
 ---ahead, away from the target, to come back for another run; `turnIn` comes round toward the target;
 ---`evade` jinks off the current path for a moment; `retreat` flies away from the fight; `holdRange`
----circles the target at the doctrine's range, its guns on it; `backOff` opens to that range, guns on it.
+---circles the target at the doctrine's range, its guns on it; `backOff` opens to that range, guns on it;
+---`bombRun` flies straight at the target, nose on it; `egress` flies straight out away from it.
 
 ---@class CombatDoctrine
 ---@field name string
@@ -23,6 +24,9 @@
 ---@field minManeuverS number How long a maneuver is kept at least, unless an evasion or a retreat comes
 ---@field passSpeedMS number|nil The fastest it flies through a maneuver's point, in metres a second
 ---(no limit when nil: fighters never brake for a point)
+---@field releaseM number|nil How close a bomber runs in before it turns away (its weapons fire on the way)
+---@field standoffM number|nil How far out a bomber egresses before its next run
+---@field prefers table<string, boolean>|nil The size classes it picks targets among first
 ---@field holdM number|nil The range a gunship keeps from its target
 ---@field holdMinM number|nil Closer than this, it backs off
 ---@field holdMaxM number|nil Farther than this, it closes
@@ -51,6 +55,29 @@ local CombatDoctrines = {
         evadeCooldownS = 5,
         retreatHull = 0.25,
         minManeuverS = 1.5,
+    },
+    -- Bombers: runs on large targets from outside their guns' reach. Straight in with the nose on
+    -- the target, turn away inside release range, egress straight out to stand-off, come round for
+    -- the next run; jink off a fighter on the tail, break off when the hull is low.
+    Bomber = {
+        name = "Bomber",
+        tree = { "selector",
+            { "sequence", { "when", "hullLow" }, { "do", "retreat" } },
+            { "sequence", { "when", "onTail" }, { "do", "defend" } },
+            { "sequence", { "when", "egressing" }, { "do", "egress" } },
+            { "sequence", { "when", "inRelease" }, { "do", "egress" } },
+            { "do", "bombRun" },
+        },
+        releaseM = 7000,
+        standoffM = 16000,
+        runDistanceM = 3000,
+        extendM = 6000,
+        evadeM = 800,
+        evadeS = 1.5,
+        evadeCooldownS = 6,
+        retreatHull = 0.3,
+        minManeuverS = 2,
+        prefers = { medium = true, large = true, capital = true },
     },
     -- Larger warships: never close like a fighter; keep their guns' range, circling so they stay a
     -- moving target, and back off when something gets in close.

@@ -18,12 +18,16 @@
 ---@field hull integer|nil An `Enums.ShipHulls` size (Solo by default)
 ---@field sizeClass string|nil Its `Enums.Target.SizeClass` as a target ("small" by default)
 ---@field hullHealth number|nil Its hull's strength (the hull generator's default when nil)
+---@field doctrine string|nil How it fights (`CombatDoctrineDefs`), when not by its hull size
 
 ---@type table<string, ShipKindDefinition>
 local ShipKinds = {
     Hauler = { name = "Hauler", capacity = 600, miningLaser = false, armed = false, credits = 8000, crew = { "Captain", "Mate", "Hand" }, scrap = 60, wreckIntegrity = 300 },
     Miner = { name = "Miner", capacity = 480, miningLaser = true, armed = false, credits = 500, crew = { "Captain", "Hand" }, scrap = 45, wreckIntegrity = 250 },
     Fighter = { name = "Fighter", capacity = 120, miningLaser = false, armed = true, credits = 2000, crew = { "Captain" }, scrap = 25, wreckIntegrity = 150 },
+    Bomber = { name = "Bomber", capacity = 150, miningLaser = false, armed = true, credits = 3500,
+        crew = { "Captain", "Hand" }, scrap = 40, wreckIntegrity = 300,
+        armament = "Bomber", hull = Enums.ShipHulls.Small, sizeClass = "small", hullHealth = 900, doctrine = "Bomber" },
     Frigate = { name = "Frigate", capacity = 300, miningLaser = false, armed = true, credits = 12000,
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 140, wreckIntegrity = 900,
         armament = "Frigate", hull = Enums.ShipHulls.Medium, sizeClass = "medium", hullHealth = 5000 },

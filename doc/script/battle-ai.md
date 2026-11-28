@@ -94,6 +94,10 @@ selector
    gunship doctrine (hold range circling the target, back off, close, retreat); a Frigate ship kind
    (medium layered hull, lasers, plasma, point defence; `ArmamentRecipeDefs`) that the battle
    testbed fields behind the fighters. Weapon roles don't choose yet; the bomber will need them.
-3. Bomber doctrine and a bomber kind (heavy or missile mount), run on a large target.
+3. **Built.** Bomber doctrine (`bombRun` straight in, nose on, `egress` inside release range out
+   to stand-off, then the next run; defends against one on its tail, retreats at low hull) and a
+   Bomber kind (small hull, a pair of M rocket launchers, a plasma bank; its doctrine named by its
+   kind). A doctrine may prefer target sizes: bombers pick medium and larger ships first. The battle
+   testbed fields bombers (`LTHEORY_BATTLE_BOMBERS`).
 4. Wings in battle: a formation's leader picks the maneuver, the wingmen follow it or pair off.
 5. Captains' traits shift the parameters; morale makes crews break off (People).

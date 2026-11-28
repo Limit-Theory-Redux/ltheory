@@ -227,6 +227,10 @@ end
 ---@return Entity|nil
 function CombatAgentSystem:chooseEnemy(ship, from, own, range)
     local lean, crowding, engagers = bias(ship), self.crowding, self.engagers
+    -- A doctrine's preferred sizes (a bomber's large ships) seem much nearer.
+    local tactics = ship:get(Factions.CombatTactics)
+    local doctrine = tactics and require("Shared.Definitions.CombatDoctrineDefs")[tactics:getDoctrine()]
+    local prefers = doctrine and doctrine.prefers
     local best, bestScore = nil, math.huge
     for other in Registry:view(ConstructComponents.Targetable) do
         local pos = other ~= ship and positionOf(other)
@@ -234,6 +238,10 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range)
             local d = distance(from, pos)
             if d < range then
                 local score = d * (1 + crowding * (engagers[other.id] or 0)) * lean
+                if prefers then
+                    local targetable = other:get(ConstructComponents.Targetable)
+                    if targetable and prefers[targetable:getSizeClass()] then score = score * 0.25 end
+                end
                 if score < bestScore and FactionManager:isHostile(own, FactionManager:factionOf(other)) then
                     best, bestScore = other, score
                 end

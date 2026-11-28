@@ -340,6 +340,8 @@ function SpawnerSystem:spawnAgent(spec)
     -- Enlisting makes it a target of its team; its kind says how large a one.
     local targetable = ship:get(ConstructComponents.Targetable)
     if targetable and kind.sizeClass then targetable:setSizeClass(kind.sizeClass) end
+    -- A kind with its own way of fighting (a bomber) has its tactics from the start.
+    if kind.doctrine then ship:add(Factions.CombatTactics(kind.doctrine)) end
     local health = kind.hullHealth and ship:get(CoreComponents.Health)
     if health then
         health:setMaxHealth(kind.hullHealth)

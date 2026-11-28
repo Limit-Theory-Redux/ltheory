@@ -12,9 +12,15 @@ local FIGHTER_GUNS = {
         mountRole = Weapon.MountRole.Line },
 }
 -- A frigate's mount decks, nose to tail: lasers fore, point defence and plasma amidships.
+-- A bomber's launchers: a pair of medium missile mounts on its stub wings.
+local BOMBER_LAUNCHERS = {
+    { pairId = Weapon.MountPairId.ForeOuter, zone = Weapon.MountZone.Fore, mountSizeClass = Weapon.MountSizeClass.M,
+        mountRole = Weapon.MountRole.Missile },
+}
 -- What each kind carries on its hull (`HullParts`): engines, a canopy or a bridge, a fin, greebles.
 local PARTS = {
     Fighter = { engines = 2, cockpit = true, greebles = 6 },
+    Bomber = { engines = 3, cockpit = true, greebles = 10 },
     Hauler = { engines = 4, bridge = true, greebles = 22 },
     Miner = { engines = 2, greebles = 12 },
     Frigate = { engines = 4, bridge = true, fin = true, greebles = 30 },
@@ -44,6 +50,8 @@ local HullStyles = {
             Fighter = { id = "industrial", params = { parts = PARTS.Fighter, preset = "classic", prismSides = 6, chamferSteps = 4,
                 wingSpan = 2.0, wingSweepDeg = 20, hardpoints = FIGHTER_GUNS } },
             Hauler = { id = "flame-extrude", params = { parts = PARTS.Hauler, preset = "bulbous", depth = 5, bevel = 0.5 } },
+            Bomber = { id = "industrial", params = { parts = PARTS.Bomber, preset = "bulbous", prismSides = 4,
+                chamferSteps = 4, wingSpan = 1.2, wingSweepDeg = 10, hardpoints = BOMBER_LAUNCHERS } },
             Miner = { id = "industrial", params = { parts = PARTS.Miner, preset = "bulbous", prismSides = 8, cylinder = true, wingSpan = 0 } },
             Frigate = { id = "fractal-extrude", params = { parts = PARTS.Frigate, weights = { linear = 1, swirl = 0.3 }, sockets = FRIGATE_DECKS } },
         },
@@ -56,6 +64,8 @@ local HullStyles = {
             Fighter = { id = "industrial", params = { parts = PARTS.Fighter, preset = "serrated", prismSides = 3, wingSpan = 3.0,
                 wingSweepDeg = 35, cutDeg = 8, noise = 0.12, hardpoints = FIGHTER_GUNS } },
             Hauler = { id = "flame-extrude", params = { parts = PARTS.Hauler, preset = "plasma", noise = 0.15, depth = 3, bevel = 0.1 } },
+            Bomber = { id = "industrial", params = { parts = PARTS.Bomber, preset = "bifurcated", prismSides = 3,
+                wingSpan = 1.6, wingSweepDeg = 45, cutDeg = 5, hardpoints = BOMBER_LAUNCHERS } },
             Miner = { id = "flame-revolve", params = { parts = PARTS.Miner, preset = "classic", prismSides = 6 } },
             Frigate = { id = "fractal-extrude", params = { parts = PARTS.Frigate, weights = { linear = 1, swirl = 0.55, horseshoe = 0.2 },
                 modifiers = { ribs = 12, dorsal = 1.6, wedge = 0.4 }, sockets = FRIGATE_DECKS } },

@@ -113,6 +113,9 @@ local conditions = {
     closingFast = function(c)
         return c.closing > 0.5 * c.speed and c.distM < c.doctrine.runDistanceM * 0.7 and c.targetFacingCos < 0.3
     end,
+    -- Inside a bomber's release range, or egressing still short of its stand-off.
+    inRelease = function(c) return c.distM < c.doctrine.releaseM end,
+    egressing = function(c) return c.tactics.maneuver == "egress" and c.distM < c.doctrine.standoffM end,
     tooFar = function(c) return c.distM > c.doctrine.holdMaxM end,
     tooNear = function(c) return c.distM < c.doctrine.holdMinM end,
     -- Nose near the target within a run's reach, or a run under way that still has it ahead.
@@ -124,7 +127,7 @@ local conditions = {
 }
 
 local actions = {}
-for _, name in ipairs({ "attack", "extend", "turnIn", "evade", "retreat", "holdRange", "backOff" }) do
+for _, name in ipairs({ "attack", "extend", "turnIn", "evade", "retreat", "holdRange", "backOff", "bombRun", "egress" }) do
     actions[name] = function(c)
         c.want = name
         return true
@@ -226,8 +229,15 @@ function CombatTacticsSystem:pointOf(c, maneuver)
         local pass = units(d.passM)
         return Position(q.x + v.x * math.min(lead, 2) + dir.x * pass, q.y + v.y * math.min(lead, 2) + dir.y * pass,
             q.z + v.z * math.min(lead, 2) + dir.z * pass), true
-    elseif maneuver == "turnIn" then
+    elseif maneuver == "turnIn" or maneuver == "bombRun" then
         return Position(q.x, q.y, q.z), true
+    elseif maneuver == "egress" then
+        -- Straight out, away from the target, a little off its line so the next run comes from aside.
+        local ox, oy, oz = across(dir, self.rng:getUniform() * math.pi * 2)
+        local out = units(d.standoffM * 1.2)
+        local ax, ay, az = -dir.x + ox * 0.35, -dir.y + oy * 0.35, -dir.z + oz * 0.35
+        local l = math.max(math.sqrt(ax * ax + ay * ay + az * az), 1e-9)
+        return Position(p.x + ax / l * out, p.y + ay / l * out, p.z + az / l * out), false
     elseif maneuver == "holdRange" or maneuver == "backOff" then
         -- On the circle round the target at the hold range: straight out from it to back off, a
         -- part of the way round it (each ship its own way) to hold.
@@ -337,8 +347,8 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
         if want == "evade" then tactics.evadedAt = now end
     end
     if Maneuvers[want] then return self:flyManeuver(ship, agent, tactics, c, Maneuvers[want], fresh) end
-    -- An extension, a jink and a retreat keep their point; the others follow the target.
-    if not fresh and tactics.point and (want == "extend" or want == "evade" or want == "retreat") then
+    -- An extension, a jink, an egress and a retreat keep their point; the others follow the target.
+    if not fresh and tactics.point and (want == "extend" or want == "evade" or want == "retreat" or want == "egress") then
         local live = agent.order and Registry:hasEntity(agent.order)
             and not agent.order:get(Nav.Components.OrderStatus):hasEnded()
         if live then return end

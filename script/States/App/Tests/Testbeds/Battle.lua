@@ -12,6 +12,7 @@
 -- Environment:
 --   LTHEORY_BATTLE_SHIPS      fighters a side (default 20)
 --   LTHEORY_BATTLE_FRIGATES   frigates a side, behind the fighters (default 2)
+--   LTHEORY_BATTLE_BOMBERS    bombers a side, between the fighters and the frigates (default 2)
 --   LTHEORY_BATTLE_SECONDS    simulated seconds to run, then quit with a summary (default: until closed)
 --   LTHEORY_BATTLE_REINFORCE  0 to let the fleets wear down instead of replacing losses (default 1)
 --   LTHEORY_BATTLE_HULL       the fighters' hull strength (default: their own), lower for quick kills
@@ -58,6 +59,7 @@ local CAMERA_NAME = "BattleTestbed"
 local STAR_RADIUS_M, STAR_DISTANCE_M = 7e8, 1.5e11
 local SHIPS = tonumber(os.getenv('LTHEORY_BATTLE_SHIPS')) or 20
 local FRIGATES = tonumber(os.getenv('LTHEORY_BATTLE_FRIGATES')) or 2
+local BOMBERS = tonumber(os.getenv('LTHEORY_BATTLE_BOMBERS')) or 2
 local SECONDS = tonumber(os.getenv('LTHEORY_BATTLE_SECONDS'))
 local REINFORCE = os.getenv('LTHEORY_BATTLE_REINFORCE') ~= '0'
 local HULL = tonumber(os.getenv('LTHEORY_BATTLE_HULL'))
@@ -109,6 +111,7 @@ function BattleTestbed:onInit()
         side.kinds = {}
         for i = 1, SHIPS do self:spawnShip(side, "Fighter", i) end
         for i = 1, FRIGATES do self:spawnShip(side, "Frigate", i) end
+        for i = 1, BOMBERS do self:spawnShip(side, "Bomber", i) end
     end
 
     self.hits, self.damage = 0, 0
@@ -128,13 +131,15 @@ end
 ---A ship of `kind` for `side`, on a patrol round the middle: fighters in a block round its start,
 ---frigates in a line behind them.
 ---@param side table
----@param kind string "Fighter" or "Frigate"
+---@param kind string "Fighter", "Bomber" or "Frigate"
 ---@param index integer
 function BattleTestbed:spawnShip(side, kind, index)
     local outward = side.start.x < 0 and -1 or 1
     local position
     if kind == "Frigate" then
         position = Position(side.start.x + outward * 0.6, 0, (index - (FRIGATES + 1) / 2) * 0.3)
+    elseif kind == "Bomber" then
+        position = Position(side.start.x + outward * 0.35, 0.1, (index - (BOMBERS + 1) / 2) * 0.12)
     else
         local row, column = math.floor((index - 1) / 10), (index - 1) % 10
         position = Position(side.start.x + outward * row * 0.04, (column - 4.5) * 0.04, (row % 2) * 0.02)
@@ -153,7 +158,7 @@ end
 ---Drops the lost ships from each side and, when reinforcing, replaces them.
 function BattleTestbed:upkeep()
     for _, side in ipairs(self.sides) do
-        local alive, count = {}, { Fighter = 0, Frigate = 0 }
+        local alive, count = {}, { Fighter = 0, Frigate = 0, Bomber = 0 }
         for _, ship in ipairs(side.ships) do
             if Registry:hasEntity(ship) then
                 alive[#alive + 1] = ship
@@ -168,6 +173,7 @@ function BattleTestbed:upkeep()
         if REINFORCE then
             for i = count.Fighter + 1, SHIPS do self:spawnShip(side, "Fighter", i) end
             for i = count.Frigate + 1, FRIGATES do self:spawnShip(side, "Frigate", i) end
+            for i = count.Bomber + 1, BOMBERS do self:spawnShip(side, "Bomber", i) end
         end
     end
 end
