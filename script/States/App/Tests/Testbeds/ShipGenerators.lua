@@ -5,7 +5,8 @@
 --
 -- Launch: ./bin/ltr.exe Testbeds/ShipGenerators
 --         (or: cargo run -- Testbeds/ShipGenerators)
--- Camera: right mouse turns, the wheel zooms.
+-- Camera: right mouse turns, the wheel zooms. LTHEORY_GALLERY_ZOOM, _PITCH and _YAW set where it starts;
+-- LTHEORY_GALLERY_TURN turns the ships.
 -- Environment: LTHEORY_GALLERY_ONLY=<id,id,...> shows only those generators; LTHEORY_GALLERY_STYLES=1
 -- shows the hull styles instead (`HullStyleDefs`): a row per style and ship kind, as factions build them;
 -- LTHEORY_GALLERY_ROWS=<n,n,...> keeps only those rows (counted as listed), for a closer look;
@@ -44,6 +45,13 @@ local STAR_RADIUS_M, STAR_DISTANCE_M = 7e8, 1.5e11
 local COLUMNS = tonumber(os.getenv("LTHEORY_GALLERY_COLUMNS")) or 5
 -- How much closer than the whole gallery the camera starts (LTHEORY_GALLERY_ZOOM, 1 by default).
 local ZOOM = tonumber(os.getenv("LTHEORY_GALLERY_ZOOM")) or 1
+-- The camera's starting pitch in radians (LTHEORY_GALLERY_PITCH; a little above by default).
+local PITCH = tonumber(os.getenv("LTHEORY_GALLERY_PITCH")) or 0.2
+-- The camera's starting yaw in radians (LTHEORY_GALLERY_YAW), to see the hulls from other sides.
+local YAW = tonumber(os.getenv("LTHEORY_GALLERY_YAW")) or 0
+-- How far the ships are turned from the three-quarter view, in radians (LTHEORY_GALLERY_TURN; pi
+-- shows their tails).
+local TURN = tonumber(os.getenv("LTHEORY_GALLERY_TURN")) or 0
 -- A hull's radius is about 1 before its scale; the gallery's spacing is in game units. Style rows
 -- draw each kind at its size in the game (its hull's scale): the hull material's details are in
 -- metres, so they show at their true size; the spacing follows the largest hull.
@@ -150,7 +158,7 @@ function ShipGeneratorsTestbed:onInit()
                     shipType = generation.id == HullGenerators.Legacy.Basic and Enums.ShipType.Basic or Enums.ShipType.Fighter,
                     config = { generation = generation, position = position, scale = entry.scale or HULL_SCALE, isKinematic = true, hull = 1,
                         -- Three-quarter view: nose to the left and toward the camera, from a little above.
-                        rotation = Quat.FromEuler(-2.3, -0.35, 0) },
+                        rotation = Quat.FromEuler(-2.3 + TURN, -0.35, 0) },
                 })
                 -- Its scale whatever its generator's own mesh size.
                 handle.rigidBody:setScale((entry.scale or HULL_SCALE) / math.max(handle.generatedMesh:getRadius(), 1e-6))
@@ -162,7 +170,7 @@ function ShipGeneratorsTestbed:onInit()
     local camera = CameraEntity()
     CameraManager:registerCamera(CAMERA_NAME, camera)
     self.camera = OrbitCameraController(camera, {
-        initialPitch = 0.2, distance = SPACING * math.max(rowCount * 0.9, COLUMNS * 0.4, 0.8) / ZOOM, minDistance = 0.0005, maxDistance = 5, zoomRatio = 0.15,
+        initialPitch = PITCH, initialYaw = YAW, distance = SPACING * math.max(rowCount * 0.9, COLUMNS * 0.4, 0.8) / ZOOM, minDistance = 0.0005, maxDistance = 5, zoomRatio = 0.15,
         mouseSensitivity = 0.01,
     })
     camera:get(CameraDataComponent):setController(self.camera)

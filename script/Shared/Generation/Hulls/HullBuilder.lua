@@ -22,8 +22,9 @@ local HullBuilder = Class("HullBuilder", function(self)
 end)
 
 -- What a part is, for the hull material (the second texture coordinate): the main body (where
--- windows go), a bridge, a canopy, or anything else (wings, nacelles, fittings).
-HullBuilder.Tag = { Hull = 0, Bridge = 1, Canopy = 2, Body = 3 }
+-- windows go), a bridge, a canopy, an inlay (in the accent colour), an engine nozzle (its faces
+-- looking back glow), or anything else (wings, nacelles, fittings).
+HullBuilder.Tag = { Hull = 0, Bridge = 1, Canopy = 2, Body = 3, Inlay = 4, Engine = 5 }
 
 ---@return integer index 0-based, as the mesh counts
 function HullBuilder:vertex(x, y, z, u, v)
@@ -61,7 +62,7 @@ function HullBuilder:loft(rings, orient)
         assert(#ring.points == count, "every ring of a loft needs the same number of points")
         local row = {}
         for i, p in ipairs(ring.points) do
-            row[i] = self:vertex(p[1], p[2], p[3] or ring.z, (i - 1) / count, (r - 1) / (#rings - 1))
+            row[i] = self:vertex(p[1], p[2], p[3] or ring.z, (i - 1) / count)
         end
         indices[r] = row
     end
@@ -86,7 +87,7 @@ function HullBuilder:loft(rings, orient)
         local ring = rings[endIndex]
         local cx, cy = 0, 0
         for _, p in ipairs(ring.points) do cx, cy = cx + p[1], cy + p[2] end
-        local centre = self:vertex(cx / count, cy / count, ring.z, 0.5, endIndex == 1 and 0 or 1)
+        local centre = self:vertex(cx / count, cy / count, ring.z, 0.5)
         local row = indices[endIndex]
         for i = 1, count do
             local j = i % count + 1

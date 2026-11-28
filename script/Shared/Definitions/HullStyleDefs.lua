@@ -64,7 +64,7 @@ local HullStyles = {
         -- Grey-blue plating with orange hazard stripes, warm cabin lights, blue-white drives.
         material = { hullColor = { 0.42, 0.46, 0.52, 0.7 }, accentColor = { 0.95, 0.45, 0.08, 0.6 },
             panel = { 5, 0.25, 0.35, 0 }, windows = { 1.8, 0.45, 2, 1 }, glowColor = { 1.0, 0.75, 0.45, 1.1 },
-            engine = { 0.45, 0.7, 1.0, 0.85 } },
+            engine = { 0.45, 0.7, 1.0, 3.5 }, features = { 1, 1, 0, 0.35 }, pattern = { 0, 0.25, 0, 0 } },
         kinds = {
             Fighter = { id = "hard-surface", params = { parts = PARTS.Fighter, hardpoints = FIGHTER_GUNS,
                 length = { 9, 11 }, width = { 0.9, 1.05 }, height = { 0.55, 0.7 }, bevel = 0.45, steps = 2,
@@ -110,14 +110,39 @@ local HullStyles = {
                     out = { 0.8, 0.95 }, up = { -0.2, 0.0 } } } },
         },
     },
+    -- Monumental and old: long hulls of chamfered modules, terraced decks, angular prows, swept fins
+    -- with rust-red inlays, dense machinery in clusters; weathered dark grey.
+    Ancient = {
+        name = "Ancient",
+        material = { hullColor = { 0.33, 0.34, 0.35, 0.85 }, accentColor = { 0.5, 0.2, 0.1, 0.5 },
+            panel = { 3.5, 0.18, 0.35, 0 }, windows = { 2.0, 0.2, 1, 1 }, glowColor = { 0.6, 0.8, 1.0, 0.9 },
+            engine = { 0.5, 0.75, 1.0, 3.5 }, features = { 1, 1, 0.3, 0.4 }, pattern = { 0, 0.35, 0, 0 } },
+        kinds = {
+            Fighter = { id = "ancient", params = { parts = { cockpit = true }, engines = { 2, 1 }, hardpoints = FIGHTER_GUNS,
+                length = { 8, 9 }, width = { 1.8, 2.2 }, height = { 0.7, 0.85 }, segments = { 2, 3.99 }, decks = 0.3,
+                pods = 0, prow = { length = { 0.18, 0.24 } },
+                fins = { count = 2, span = { 0.18, 0.26 }, chord = { 0.12, 0.17 }, dihedral = { 10, 25 }, sweep = { 0.05, 0.1 } } } },
+            Bomber = { id = "ancient", params = { parts = { cockpit = true }, engines = { 3, 1 }, hardpoints = BOMBER_LAUNCHERS,
+                length = { 10, 11 }, width = { 2.2, 2.6 }, height = { 0.8, 0.95 }, segments = { 3, 4.99 },
+                fins = { count = 2, span = { 0.12, 0.18 }, chord = { 0.1, 0.14 } } } },
+            Hauler = { id = "ancient", params = { parts = { bridge = true }, engines = { 2, 2 },
+                length = { 12, 14 }, width = { 2.4, 2.8 }, height = { 1.4, 1.6 }, segments = { 4, 5.99 },
+                pods = { 0.5, 0.8 }, decks = { 0.3, 0.5 }, fins = { count = 2, span = { 0.06, 0.09 } } } },
+            Miner = { id = "ancient", params = { engines = { 2, 1 },
+                length = { 8, 9.5 }, width = { 2.2, 2.6 }, height = { 1.3, 1.5 }, segments = { 3, 3.99 }, pods = { 0.6, 1 } } },
+            Frigate = { id = "ancient", params = { parts = { bridge = true }, engines = { 3, 2 }, hardpoints = FRIGATE_DECKS,
+                length = { 16, 19 }, width = { 3.1, 3.5 }, height = { 1.15, 1.35 }, segments = { 6, 7.99 },
+                decks = { 0.6, 0.9 }, shoulders = 0.7, fins = { count = 4, span = { 0.07, 0.11 }, chord = { 0.06, 0.09 } } } },
+        },
+    },
     -- Grown, not built: lobed, swelling bodies on a curved spine, crescent blades, trailing tendrils,
     -- carapace plates. A species' kinds share the body plan in different proportions.
     Alien = {
         name = "Alien",
         -- A dark violet skin in small irregular scales, green bioluminescent pores and drives.
-        material = { hullColor = { 0.42, 0.3, 0.55, 0.9 }, accentColor = { 0, 0, 0, 0 },
+        material = { hullColor = { 0.3, 0.21, 0.4, 0.9 }, accentColor = { 0, 0, 0, 0 },
             panel = { 2.5, 0.06, 0.7, 0 }, windows = { 3.0, 0.3, 3, 2 }, glowColor = { 0.35, 1.0, 0.55, 1.1 },
-            engine = { 0.3, 1.0, 0.5, 0.85 } },
+            engine = { 0.3, 1.0, 0.5, 3.5 }, features = { 1, 1, 0, 0 }, pattern = { 1, 0, 0, 0 } },
         kinds = {
             Fighter = { id = "organic", params = { hardpoints = FIGHTER_GUNS, length = { 8, 10 }, girth = { 0.8, 1.0 },
                 blades = { span = { 2.6, 3.6 }, curve = { 0.6, 1.2 } }, tendrils = { pairs = { 1, 1.99 } },
@@ -145,7 +170,7 @@ local HullStyles = {
         -- Pale silver in long, fine-seamed plates, cyan lines and lights, cyan drives.
         material = { hullColor = { 0.8, 0.84, 0.92, 0.8 }, accentColor = { 0.25, 0.85, 1.0, 0.4 },
             panel = { 8, 0.15, 0.2, 0 }, windows = { 1.6, 0.5, 1, 1 }, glowColor = { 0.4, 0.9, 1.0, 1.1 },
-            engine = { 0.35, 0.85, 1.0, 0.85 } },
+            engine = { 0.35, 0.85, 1.0, 3.5 }, features = { 1, 1, 0, 0.15 }, pattern = { 1, 0, 0, 0 } },
         kinds = {
             Fighter = { id = "hard-surface", params = { parts = PARTS.Fighter, hardpoints = FIGHTER_GUNS,
                 sides = 6, bevel = 1, smoothAngle = 12, length = { 10, 12 }, width = { 0.75, 0.9 }, height = { 0.45, 0.6 },
@@ -190,6 +215,7 @@ local byFactionType = {
     [Enums.FactionType.TribalUnion] = "Alien",
     [Enums.FactionType.TradingGuild] = "Industrial",
     [Enums.FactionType.Marauders] = "Crystalline",
+    [Enums.FactionType.Empire] = "Ancient",
 }
 local independent = "Industrial"
 

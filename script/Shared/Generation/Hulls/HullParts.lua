@@ -99,7 +99,9 @@ function HullParts:add(builder, rings, seed, parts)
             { { -0.6, 0 }, { 0, 0 }, { 0.6, 0 } },
             { { -0.5, -0.45 }, { 0.5, -0.45 }, { -0.5, 0.45 }, { 0.5, 0.45 } },
         })[n]
-        for _, at in ipairs(places) do nozzle(builder, at[1] * w, cy + at[2] * h, hull.zMax, r, L) end
+        builder:tagged(builder.Tag.Engine, function()
+            for _, at in ipairs(places) do nozzle(builder, at[1] * w, cy + at[2] * h, hull.zMax, r, L) end
+        end)
     end
 
     if parts.cockpit then

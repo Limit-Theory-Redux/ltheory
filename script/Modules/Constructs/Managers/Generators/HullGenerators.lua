@@ -116,5 +116,6 @@ generators:register(require("Shared.Generation.Hulls.Generators.IndustrialHull")
 generators:register(require("Shared.Generation.Hulls.Generators.FractalExtrudeHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.HardSurfaceHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.OrganicHull"))
+generators:register(require("Shared.Generation.Hulls.Generators.AncientHull"))
 
 return generators

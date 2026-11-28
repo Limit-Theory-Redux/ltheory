@@ -16,6 +16,8 @@
 --   LTHEORY_BATTLE_SECONDS    simulated seconds to run, then quit with a summary (default: until closed)
 --   LTHEORY_BATTLE_REINFORCE  0 to let the fleets wear down instead of replacing losses (default 1)
 --   LTHEORY_BATTLE_HULL       the fighters' hull strength (default: their own), lower for quick kills
+--   LTHEORY_BATTLE_SIDES      the two sides' faction types (`Enums.FactionType` names; they build in
+--                             their style), default TradingGuild,Marauders
 -- Camera: right mouse turns, the wheel zooms.
 
 local Application             = require("States.Application")
@@ -65,6 +67,14 @@ local BOMBERS = tonumber(os.getenv('LTHEORY_BATTLE_BOMBERS')) or 2
 local SECONDS = tonumber(os.getenv('LTHEORY_BATTLE_SECONDS'))
 local REINFORCE = os.getenv('LTHEORY_BATTLE_REINFORCE') ~= '0'
 local HULL = tonumber(os.getenv('LTHEORY_BATTLE_HULL'))
+local SIDES = { Enums.FactionType.TradingGuild, Enums.FactionType.Marauders }
+do
+    local names = {}
+    for name in (os.getenv('LTHEORY_BATTLE_SIDES') or ""):gmatch("[^,]+") do names[#names + 1] = name end
+    for i = 1, 2 do
+        if names[i] then SIDES[i] = assert(Enums.FactionType[names[i]], "no faction type " .. names[i]) end
+    end
+end
 -- In game units (a unit is 10 km): where each side starts, and the patrol both fly round the middle.
 local STARTS = { Position(-0.8, 0, 0), Position(0.8, 0, 0) }
 local PATROL_RADIUS, PATROL_POINTS = 0.3, 6
@@ -97,8 +107,8 @@ function BattleTestbed:onInit()
     SpawnerSystem:attach(self.world, self.constructs, { weaponCombat = self.weaponCombat })
 
     -- No credits: neither side buys ships of its own.
-    local _, guildLeader = SpawnerSystem:spawnFaction({ type = Enums.FactionType.TradingGuild, seed = SEED, credits = 0 })
-    local _, boss = SpawnerSystem:spawnFaction({ type = Enums.FactionType.Marauders, seed = SEED + 1, credits = 0 })
+    local _, guildLeader = SpawnerSystem:spawnFaction({ type = SIDES[1], seed = SEED, credits = 0 })
+    local _, boss = SpawnerSystem:spawnFaction({ type = SIDES[2], seed = SEED + 1, credits = 0 })
     self.patrol = {}
     for i = 1, PATROL_POINTS do
         local angle = (i - 1) / PATROL_POINTS * 2 * math.pi

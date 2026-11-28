@@ -138,8 +138,10 @@ local function hullMaterialOf(seed, generation)
     if features.litShare then p.windows.y = features.litShare end
     if features.decks then p.windows.z = features.decks end
     if features.markings == false then p.accentColor.w = 0 end
-    p.features.x = features.bridgeWindows == false and 0 or 1
-    p.features.y = features.canopy == false and 0 or 1
+    if features.bridgeWindows == false then p.features.x = 0 end
+    if features.canopy == false then p.features.y = 0 end
+    if features.weathering then p.features.z = features.weathering end
+    if features.scratches then p.features.w = features.scratches end
     material:commit()
     hullMaterials[key] = material
     return material

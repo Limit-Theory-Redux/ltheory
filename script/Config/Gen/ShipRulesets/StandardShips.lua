@@ -9,7 +9,10 @@
 ---   * decks: how many decks (3.5 m apart, about the hull's middle) have windows;
 ---   * bridgeWindows: long window bands, deck over deck, on a bridge tower;
 ---   * canopy: a cockpit canopy drawn as glass;
----   * markings: accent pinstripes and bands in the style's accent colour.
+---   * markings: accent pinstripes and bands in the style's accent colour;
+---   * weathering: how much of the hull rust or oxide patches cover (0 none, 1 much; the style's
+---     material's when not rolled);
+---   * scratches: how many fine scratches show the bare metal through the paint (0..1).
 local Rule = Enums.Gen.Rule
 
 local Ruleset = {
@@ -21,12 +24,21 @@ local Ruleset = {
         bridgeWindows = { type = Rule.Chance, value = 0.85 },
         canopy = { type = Rule.Chance, value = 0.9 },
         markings = { type = Rule.Chance, value = 0.5 },
+        scratches = { type = Rule.Range, min = 0.1, max = 0.45 },
     },
     styles = {
         -- Grown hulls: no painted markings and no glass canopy; their "windows" are glowing pores.
         Alien = {
             markings = { type = Rule.Fixed, value = false },
             canopy = { type = Rule.Fixed, value = false },
+            scratches = { type = Rule.Fixed, value = 0 },
+            windows = { type = Rule.Chance, value = 0.5 },
+        },
+        -- Inlays are part of the hull; painted markings are rare.
+        Ancient = {
+            markings = { type = Rule.Chance, value = 0.15 },
+            weathering = { type = Rule.Range, min = 0.1, max = 0.6 },
+            scratches = { type = Rule.Range, min = 0.2, max = 0.6 },
             windows = { type = Rule.Chance, value = 0.5 },
         },
         Crystalline = {
