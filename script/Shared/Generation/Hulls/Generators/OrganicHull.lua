@@ -21,7 +21,7 @@ end)
 -- Where along a blade (share of its span) mounts sit: a fighter's guns, a frigate's decks. Each is
 -- in the middle of a blade quad (its rings are a tenth of the span apart), never on a ring's edge.
 local BLADE_GUNS = { 0.55, 0.45 }
-local BLADE_DECKS = { 0.15, 0.45, 0.65 }
+local BLADE_DECKS = { 0.15, 0.55, 0.85 }
 
 local function pick(rng, range)
     if type(range) == "number" then return range end
