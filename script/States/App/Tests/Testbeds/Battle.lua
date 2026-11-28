@@ -16,6 +16,7 @@
 --   LTHEORY_BATTLE_SECONDS    simulated seconds to run, then quit with a summary (default: until closed)
 --   LTHEORY_BATTLE_REINFORCE  0 to let the fleets wear down instead of replacing losses (default 1)
 --   LTHEORY_BATTLE_HULL       the fighters' hull strength (default: their own), lower for quick kills
+--   LTHEORY_BATTLE_CAMERA     how far the camera follows its ship, in metres (default 4000)
 --   LTHEORY_BATTLE_SIDES      the two sides' faction types (`Enums.FactionType` names; they build in
 --                             their style), default TradingGuild,Marauders
 -- Camera: right mouse turns, the wheel zooms.
@@ -67,6 +68,7 @@ local BOMBERS = tonumber(os.getenv('LTHEORY_BATTLE_BOMBERS')) or 2
 local SECONDS = tonumber(os.getenv('LTHEORY_BATTLE_SECONDS'))
 local REINFORCE = os.getenv('LTHEORY_BATTLE_REINFORCE') ~= '0'
 local HULL = tonumber(os.getenv('LTHEORY_BATTLE_HULL'))
+local CAMERA_M = tonumber(os.getenv('LTHEORY_BATTLE_CAMERA'))
 local SIDES = { Enums.FactionType.TradingGuild, Enums.FactionType.Marauders }
 do
     local names = {}
@@ -197,7 +199,7 @@ function BattleTestbed:createCamera()
     local camera = CameraEntity()
     CameraManager:registerCamera(CAMERA_NAME, camera)
     self.camera = OrbitCameraController(camera, {
-        initialPitch = 0.35, distance = 0.4, minDistance = 0.01, maxDistance = 50, zoomRatio = 0.15, mouseSensitivity = 0.01,
+        initialPitch = 0.35, distance = CAMERA_M and CAMERA_M * 1e-4 or 0.4, minDistance = 0.001, maxDistance = 50, zoomRatio = 0.15, mouseSensitivity = 0.01,
     })
     camera:get(CameraDataComponent):setController(self.camera)
     CameraManager:setActiveCamera(CAMERA_NAME)

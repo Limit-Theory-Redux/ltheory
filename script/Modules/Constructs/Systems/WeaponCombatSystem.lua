@@ -36,6 +36,7 @@ local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 local BeamSystem = require("Modules.Constructs.Systems.BeamSystem")
 local ExplosionEffectEntity = require("Modules.Constructs.Entities.ExplosionEffectEntity")
+local DebrisSystem = require("Modules.Constructs.Systems.DebrisSystem")
 local Pulse = require("Legacy.GameObjects.Entities.Effects.Pulse")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 
@@ -438,6 +439,10 @@ function WeaponCombatSystem:explodeDestroyedTargets()
                 -- It carries on with the ship's motion, as a wreck would.
                 velocity = { x = v.x, y = v.y, z = v.z },
             })
+            -- And it breaks up: pieces of its hull fly off, burnt (`DebrisSystem`).
+            local render = record.entity:get(RenderingComponents.Render)
+            local meshes = render and render:getMeshes()
+            DebrisSystem:breakUp(record.body, meshes and meshes[1] and meshes[1].material)
         end
     end
 end
