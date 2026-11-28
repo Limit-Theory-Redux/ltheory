@@ -1,0 +1,180 @@
+-- A designed hard-surface hull: a fuselage with an ogive nose, a body with panel steps (small drops in
+-- the section that read as plating seams) and a tapered engine section, in a chamfered rounded-box
+-- section; tapered, swept wings with dihedral and thickness; engine nacelles with an intake lip and a
+-- nozzle; and the parts (`HullParts`). The seed varies the proportions within ranges, so a style's ships
+-- are one family and each its own. Shaded auto-smooth: shallow curves smooth, edges sharp.
+-- Design: doc/script/ship-generators.md
+
+local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
+local HullShapes = require("Shared.Generation.Hulls.HullShapes")
+local HullCommon = require("Shared.Generation.Hulls.HullCommon")
+local HullParts = require("Shared.Generation.Hulls.HullParts")
+
+---@class HardSurfaceHull
+---@overload fun(self: HardSurfaceHull): HardSurfaceHull class internal
+---@overload fun(): HardSurfaceHull class external
+local HardSurfaceHull = Class("HardSurfaceHull", function(self)
+    self.id = "hard-surface"
+end)
+
+---@class HardSurfaceWings
+---@field span number Out from the body, in body half-widths
+---@field rootChord number A share of the length
+---@field tipChord number A share of the root chord
+---@field sweepDeg number
+---@field dihedralDeg number|nil
+---@field thickness number A share of the body's half-height
+---@field at number Where the root's middle is, 0 nose to 1 tail
+
+---@class HardSurfaceNacelles
+---@field pairs integer
+---@field radius number A share of the body's half-width
+---@field length number A share of the hull's length
+---@field at number Where the nacelle's middle is, 0 nose to 1 tail
+---@field out number Its centre's offset to the side, in body half-widths
+---@field up number|nil Its centre's height, in body half-heights
+
+---@param rng RNG
+---@param range number[]|number {lo, hi}, or a fixed value
+---@return number
+local function pick(rng, range)
+    if type(range) == "number" then return range end
+    return rng:getUniformRange(range[1], range[2])
+end
+
+---@param seed integer
+---@param params table {length, width, height, bevel, nose, tail, tailScale, steps, wings, nacelles, parts,
+---hardpoints, smoothAngle} (number ranges as {lo, hi})
+---@return table {mesh, sockets, generator}
+function HardSurfaceHull:generate(seed, params)
+    params = params or {}
+    local rng = RNG.Create(seed)
+    local L = pick(rng, params.length or { 9, 11 })
+    local w = pick(rng, params.width or { 0.9, 1.1 })
+    local h = pick(rng, params.height or { 0.55, 0.75 })
+    local nose = pick(rng, params.nose or { 0.18, 0.3 })
+    local tail = pick(rng, params.tail or { 0.12, 0.2 })
+    local tailScale = pick(rng, params.tailScale or { 0.65, 0.85 })
+    local bevel = params.bevel or 0.55
+    local count = params.sides or 24
+    -- Panel steps: places along the body where the section drops a little, a seam.
+    local steps = {}
+    for i = 1, params.steps or 2 do steps[i] = rng:getUniformRange(nose + 0.05, 1 - tail - 0.05) end
+
+    ---The section's scale at `u` (0 nose, 1 tail).
+    local function scaleAt(u)
+        local s = 1
+        if u < nose then
+            local k = u / nose
+            s = math.sqrt(math.max(0, 1 - (1 - k) * (1 - k)))
+        elseif u > 1 - tail then
+            local k = (u - (1 - tail)) / tail
+            s = 1 - (1 - tailScale) * k
+        end
+        for _, at in ipairs(steps) do
+            if u > at then s = s * 0.965 end
+        end
+        return math.max(s, 0.06)
+    end
+
+    local builder = HullBuilder()
+    local rings = {}
+    local stations = params.stations or 30
+    for k = 0, stations do
+        local u = k / stations
+        -- Stations bunched at the nose, where the section changes most.
+        local uu = u < 0.4 and (u / 0.4) ^ 1.4 * 0.4 or u
+        local z = (uu - 0.5) * L
+        local s = scaleAt(uu)
+        -- A seam: two rings at a step, close together, so the drop is a sharp edge.
+        rings[#rings + 1] = { z = z, points = HullShapes:slab(count, w * s, h * s, bevel) }
+    end
+    -- Seams: a ring just before each step at the unstepped scale.
+    table.sort(steps)
+    local seamed = {}
+    for _, ring in ipairs(rings) do
+        local u = ring.z / L + 0.5
+        for _, at in ipairs(steps) do
+            local du = 0.004
+            if u > at and u < at + 2 / stations and not seamed[at] then
+                seamed[at] = true
+                local s = scaleAt(at - du)
+                seamed[#seamed + 1] = { z = (at - 0.5) * L, points = HullShapes:slab(count, w * s, h * s, bevel) }
+            end
+        end
+    end
+    for _, ring in ipairs(seamed) do rings[#rings + 1] = ring end
+    table.sort(rings, function(a, b) return a.z < b.z end)
+    builder:loft(rings)
+
+    -- Wings: tapered panels from the body's side, in two segments for a kink.
+    local wingTop = nil
+    local wings = params.wings
+    if wings then
+        local span = pick(rng, wings.span) * w
+        local rootChord, tipChord = pick(rng, wings.rootChord) * L, 0
+        tipChord = pick(rng, wings.tipChord) * rootChord
+        local sweep = math.tan(math.rad(pick(rng, wings.sweepDeg)))
+        local dihedral = math.tan(math.rad(pick(rng, wings.dihedralDeg or 0)))
+        local thick = pick(rng, wings.thickness) * h
+        local atZ = (pick(rng, wings.at) - 0.5) * L
+        local rootX = w * scaleAt(atZ / L + 0.5) * 0.85
+        local mid = 0.45
+        local midX, tipX = rootX + span * mid, rootX + span
+        local midChord = rootChord + (tipChord - rootChord) * mid
+        for _, sign in ipairs({ -1, 1 }) do
+            builder:panel({ sign * rootX, 0, atZ, 0, thick, rootChord / 2 },
+                { sign * midX, dihedral * span * mid, atZ + sweep * span * mid, 0, thick * 0.75, midChord / 2 })
+            builder:panel({ sign * midX, dihedral * span * mid, atZ + sweep * span * mid, 0, thick * 0.75, midChord / 2 },
+                { sign * tipX, dihedral * span, atZ + sweep * span, 0, thick * 0.45, tipChord / 2 })
+        end
+        wingTop = { x = rootX + span * 0.7, y = dihedral * span * 0.7 + thick * 0.6, z = atZ + sweep * span * 0.7 }
+    end
+
+    -- Nacelles: tubes beside the body with an intake lip and a nozzle.
+    local nacelles = params.nacelles
+    if nacelles then
+        local r = pick(rng, nacelles.radius) * w
+        local len = pick(rng, nacelles.length) * L
+        local cz = (pick(rng, nacelles.at) - 0.5) * L
+        local out = pick(rng, nacelles.out) * w
+        local up = pick(rng, nacelles.up or 0) * h
+        for pairIndex = 1, nacelles.pairs or 1 do
+            local x = out + (pairIndex - 1) * r * 2.4
+            for _, sign in ipairs({ -1, 1 }) do
+                local tube = {}
+                for _, step in ipairs({ { -0.5, 0.75 }, { -0.46, 1.0 }, { 0.38, 1.0 }, { 0.46, 0.85 }, { 0.5, 1.05 } }) do
+                    local points = {}
+                    for i = 0, 13 do
+                        local a = math.pi / 2 + i / 14 * math.pi * 2
+                        points[#points + 1] = { sign * x + math.cos(a) * r * step[2], up + math.sin(a) * r * step[2] }
+                    end
+                    tube[#tube + 1] = { z = cz + len * step[1], points = points }
+                end
+                builder:loft(tube)
+            end
+        end
+    end
+
+    HullParts:add(builder, rings, seed, params.parts)
+
+    -- Hardpoints: decks at a place along the body (`at`, `xFactor`), else on the wings' tops, else on
+    -- the fore body's top.
+    for i, descriptor in ipairs(params.hardpoints or {}) do
+        if descriptor.at then
+            local s = scaleAt(descriptor.at)
+            HullCommon:socketPair(builder, descriptor, w * s * (descriptor.xFactor or 0.5), h * s,
+                (descriptor.at - 0.5) * L, nil, w * s * 0.18)
+        elseif wingTop then
+            HullCommon:socketPair(builder, descriptor, wingTop.x * (1 - 0.12 * (i - 1)), wingTop.y, wingTop.z, nil, 0.4)
+        else
+            local z = (0.3 - 0.5) * L
+            local s = scaleAt(0.3)
+            HullCommon:socketPair(builder, descriptor, w * s * 0.45, h * s, z, nil, 0.3)
+        end
+    end
+    local mesh, sockets = builder:finish(params.radius, true, params.smoothAngle or 35)
+    return { mesh = mesh, sockets = sockets, generator = HullCommon:record(self.id, seed, { albedo = params.albedo }, sockets) }
+end
+
+return HardSurfaceHull()

@@ -118,13 +118,16 @@ function HullBuilder:socket(socket)
     self.sockets[#self.sockets + 1] = socket
 end
 
----Centres the hull and scales it to `radius`, and writes the mesh: faceted (`flat`, the default: every
----triangle its own vertices and its face's normal, the crystalline look) or smooth (shared vertices,
+---Centres the hull and scales it to `radius`, and writes the mesh: every triangle its own vertices
+---(`flat`, the default), each corner's normal its face's, or with `smoothAngle` (degrees) the average of
+---the faces sharing that corner within that angle of its own (hard edges stay sharp, shallow curves
+---shade smooth: how hard-surface models are shaded); or smooth all over (`flat` false: shared vertices,
 ---normals averaged).
 ---@param radius number|nil 1 by default
 ---@param flat boolean|nil
+---@param smoothAngle number|nil
 ---@return Mesh mesh, table[] sockets
-function HullBuilder:finish(radius, flat)
+function HullBuilder:finish(radius, flat, smoothAngle)
     radius = radius or 1
     if flat == nil then flat = true end
     local minX, minY, minZ, maxX, maxY, maxZ = math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
@@ -144,15 +147,46 @@ function HullBuilder:finish(radius, flat)
     local mesh = Mesh.Create()
     if flat then
         local vs, n = self.vertices, 0
-        for _, t in ipairs(self.tris) do
+        -- The faces' unit normals, and the faces at each vertex (for the auto-smoothing).
+        local normals, facesAt = {}, {}
+        for i, t in ipairs(self.tris) do
             local a, b, c = vs[t[1] + 1], vs[t[2] + 1], vs[t[3] + 1]
             local ux, uy, uz = b[1] - a[1], b[2] - a[2], b[3] - a[3]
             local wx, wy, wz = c[1] - a[1], c[2] - a[2], c[3] - a[3]
             local nx, ny, nz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
             local l = math.sqrt(nx * nx + ny * ny + nz * nz)
             if l > 1e-12 then
-                nx, ny, nz = nx / l, ny / l, nz / l
-                for _, v in ipairs({ a, b, c }) do
+                normals[i] = { nx / l, ny / l, nz / l }
+                if smoothAngle then
+                    for k = 1, 3 do
+                        local list = facesAt[t[k]]
+                        if not list then
+                            list = {}
+                            facesAt[t[k]] = list
+                        end
+                        list[#list + 1] = i
+                    end
+                end
+            end
+        end
+        local limit = smoothAngle and math.cos(math.rad(smoothAngle)) or 2
+        for i, t in ipairs(self.tris) do
+            local fn = normals[i]
+            if fn then
+                for k = 1, 3 do
+                    local v = vs[t[k] + 1]
+                    local nx, ny, nz = fn[1], fn[2], fn[3]
+                    if smoothAngle then
+                        nx, ny, nz = 0, 0, 0
+                        for _, j in ipairs(facesAt[t[k]]) do
+                            local on = normals[j]
+                            if on[1] * fn[1] + on[2] * fn[2] + on[3] * fn[3] >= limit then
+                                nx, ny, nz = nx + on[1], ny + on[2], nz + on[3]
+                            end
+                        end
+                        local l = math.max(math.sqrt(nx * nx + ny * ny + nz * nz), 1e-12)
+                        nx, ny, nz = nx / l, ny / l, nz / l
+                    end
                     mesh:addVertex((v[1] - cx) * s, (v[2] - cy) * s, (v[3] - cz) * s, nx, ny, nz, v[4], v[5])
                 end
                 mesh:addTri(n, n + 1, n + 2)

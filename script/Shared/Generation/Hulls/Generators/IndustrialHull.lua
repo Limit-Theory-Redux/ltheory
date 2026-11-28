@@ -59,7 +59,9 @@ function IndustrialHull:generate(seed, params)
                 if out > 0.01 and math.abs(x) > 1e-6 then
                     local side = x >= 0 and 1 or -1
                     x, z = x + out * cosS * side, z - out * sinS
-                    if wing > 0.85 and math.abs(x) > span * 0.75 then y = y * 0.15 end
+                    -- Flattened toward the tip, but with a wing's thickness left (the prototype's 0.15
+                    -- left paper-thin sheets).
+                    if wing > 0.85 and math.abs(x) > span * 0.75 then y = y * 0.4 end
                     if x > 0 and y >= 0 then tips[#tips + 1] = { x, y, z } end
                 end
             end

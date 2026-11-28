@@ -147,12 +147,13 @@ function HullParts:add(builder, rings, seed, parts)
             local size = L * rng:getUniformRange(0.006, 0.018)
             local hx, hy, hz = size * rng:getUniformRange(0.6, 1.4), size * rng:getUniformRange(0.3, 0.8),
                 size * rng:getUniformRange(0.8, 2.5)
-            local x, y = p[1] * 0.92, p[2] + hy * 0.4
+            -- On the point itself (a swept wing's points lie off their ring's z).
+            local x, y, pz = p[1] * 0.92, p[2] + hy * 0.4, p[3] or z
             if x < hx * 1.2 then
-                box(builder, 0, y, z, hx, hy, hz)
+                box(builder, 0, y, pz, hx, hy, hz)
             else
-                box(builder, x, y, z, hx, hy, hz)
-                box(builder, -x, y, z, hx, hy, hz)
+                box(builder, x, y, pz, hx, hy, hz)
+                box(builder, -x, y, pz, hx, hy, hz)
             end
         end
     end

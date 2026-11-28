@@ -92,5 +92,6 @@ generators:register(require("Shared.Generation.Hulls.Generators.FlameRevolveHull
 generators:register(require("Shared.Generation.Hulls.Generators.FlameExtrudeHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.IndustrialHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.FractalExtrudeHull"))
+generators:register(require("Shared.Generation.Hulls.Generators.HardSurfaceHull"))
 
 return generators

@@ -78,8 +78,17 @@ local function hullOf(seed, shipType, config)
     if mesh then return mesh, hullResults[mesh] end
     local result = HullGenerators:generate(id, seed, params)
     mesh = result.mesh
-    mesh:computeNormals()
+    -- A generator that set its normals (a faceted or auto-smoothed hull) keeps them.
+    if not (result.generator and result.generator.normals) then mesh:computeNormals() end
     mesh:computeAO(0.3 * mesh:getRadius())
+    -- The metal shader scales the hull's albedo by the occlusion (the first texture coordinate): a
+    -- generator's `albedo` darkens its hull there.
+    local albedo = result.generator and result.generator.albedo
+    if albedo and albedo ~= 1 then
+        mesh:lockVertexData(function(vertices, count)
+            for i = 0, tonumber(count) - 1 do vertices[i].uvx = vertices[i].uvx * albedo end
+        end)
+    end
     hullMeshes[key], hullResults[mesh] = mesh, result
     return mesh, result
 end

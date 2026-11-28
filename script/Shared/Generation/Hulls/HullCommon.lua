@@ -25,7 +25,11 @@ end
 ---@param sockets table[]
 ---@return table
 function HullCommon:record(id, seed, params, sockets)
-    return { id = id, version = 1, seed = seed, preset = params.preset, socketCount = #sockets }
+    -- `normals`: the builder set the mesh's normals (faceted or auto-smoothed); keep them.
+    -- `albedo`: how bright the hull's metal is (the occlusion channel is scaled by it; clean, open
+    -- generated surfaces are barely occluded and would glare).
+    return { id = id, version = 1, seed = seed, preset = params.preset, socketCount = #sockets, normals = true,
+        albedo = params.albedo or 0.15 }
 end
 
 ---A pair of sockets (port and starboard) from a descriptor, at `x` either side, `y` up, `z` along, its

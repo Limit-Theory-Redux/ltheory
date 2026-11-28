@@ -8,7 +8,9 @@
 -- Camera: right mouse turns, the wheel zooms.
 -- Environment: LTHEORY_GALLERY_ONLY=<id,id,...> shows only those generators; LTHEORY_GALLERY_STYLES=1
 -- shows the hull styles instead (`HullStyleDefs`): a row per style and ship kind, as factions build them;
--- LTHEORY_GALLERY_ROWS=<n,n,...> keeps only those rows (counted as listed), for a closer look.
+-- LTHEORY_GALLERY_ROWS=<n,n,...> keeps only those rows (counted as listed), for a closer look;
+-- LTHEORY_GALLERY_COLUMNS=<n> designs a row (5 by default): fewer is a closer look. The gallery is lit
+-- like a studio: the star behind and above the camera as the key, point lights as fill and rim.
 -- Design: doc/script/ship-generators.md
 
 local Application             = require("States.Application")
@@ -38,7 +40,7 @@ local ShipGeneratorsTestbed = Subclass("ShipGeneratorsTestbed", Application)
 local SEED = 20261128
 local CAMERA_NAME = "ShipGeneratorsTestbed"
 local STAR_RADIUS_M, STAR_DISTANCE_M = 7e8, 1.5e11
-local COLUMNS = 5
+local COLUMNS = tonumber(os.getenv("LTHEORY_GALLERY_COLUMNS")) or 5
 -- A hull's radius is about 1 before its scale; the gallery's spacing is in game units.
 local HULL_SCALE, SPACING = 0.01, 0.032
 
@@ -58,6 +60,17 @@ local function paramsFor(id, column)
             cylinder = column >= 4, wingSpan = 2.5, wingSweepDeg = (column - 1) * 12 }
     end
     if id == "fractal-extrude" then return {} end
+    if id == "hard-surface" then
+        -- Fighter-like: swept wings, a pair of nacelles, a canopy and some plating.
+        return {
+            bevel = 0.35 + 0.1 * column,
+            wings = { span = { 1.6, 2.6 }, rootChord = { 0.3, 0.4 }, tipChord = { 0.3, 0.5 },
+                sweepDeg = { 15, 40 }, dihedralDeg = { -4, 8 }, thickness = { 0.12, 0.2 }, at = { 0.55, 0.65 } },
+            nacelles = column % 2 == 0 and { pairs = 1, radius = { 0.28, 0.36 }, length = { 0.35, 0.45 },
+                at = { 0.72, 0.8 }, out = { 1.1, 1.3 }, up = { 0, 0.2 } } or nil,
+            parts = { engines = 2, cockpit = true, greebles = 8 },
+        }
+    end
     return nil
 end
 
@@ -71,7 +84,8 @@ function ShipGeneratorsTestbed:onInit()
     local transform = star:get(PhysicsComponents.Transform)
     transform:setScale(ScaleConfig:toGameUnits(STAR_RADIUS_M, "star"))
     local d = ScaleConfig:toGameUnits(STAR_DISTANCE_M, "starSystem")
-    transform:setPos(Position(-d * 0.6, d * 0.5, d * 0.75))
+    -- The key light: behind the camera (which looks along -z), above and to the right.
+    transform:setPos(Position(d * 0.45, d * 0.55, d * 0.7))
     SolarSystemVisualizer:materializeEntity(star, self.world)
     self.star = star
 
@@ -83,7 +97,7 @@ function ShipGeneratorsTestbed:onInit()
         for name in pairs(HullStyles.styles) do if name ~= "Legacy" then styleNames[#styleNames + 1] = name end end
         table.sort(styleNames)
         for _, styleName in ipairs(styleNames) do
-            for _, kind in ipairs({ "Fighter", "Hauler", "Miner", "Frigate" }) do
+            for _, kind in ipairs({ "Fighter", "Bomber", "Hauler", "Miner", "Frigate" }) do
                 local generation = HullStyles.styles[styleName].kinds[kind]
                 if generation then
                     self.rows[#self.rows + 1] = { label = styleName .. " " .. kind, generation = function() return generation end }
@@ -136,12 +150,24 @@ function ShipGeneratorsTestbed:onInit()
     local camera = CameraEntity()
     CameraManager:registerCamera(CAMERA_NAME, camera)
     self.camera = OrbitCameraController(camera, {
-        initialPitch = 0.2, distance = SPACING * math.max(rowCount, 2) * 0.9, minDistance = 0.01, maxDistance = 5, zoomRatio = 0.15,
+        initialPitch = 0.2, distance = SPACING * math.max(rowCount * 0.9, COLUMNS * 0.4, 0.8), minDistance = 0.01, maxDistance = 5, zoomRatio = 0.15,
         mouseSensitivity = 0.01,
     })
     camera:get(CameraDataComponent):setController(self.camera)
     CameraManager:setActiveCamera(CAMERA_NAME)
     self.camera:enable()
+    -- Fill (cool, low left) and rim (warm, behind) lights, so the shadow sides show their shape.
+    local Rendering = require("Modules.Rendering.Components")
+    local span = SPACING * math.max(COLUMNS, rowCount)
+    for _, light in ipairs({
+        { Position(-span, -span * 0.3, span * 0.8), Color(0.55, 0.7, 1.0, 1.0), span * 3, 2.5 },
+        { Position(span * 0.2, span * 0.6, -span * 1.2), Color(1.0, 0.8, 0.6, 1.0), span * 3, 3.0 },
+    }) do
+        local entity = Registry:createEntity()
+        Registry:add(entity, PhysicsComponents.Transform())
+        entity:get(PhysicsComponents.Transform):setPos(light[1])
+        Registry:add(entity, Rendering.PointLight(light[2], light[3], light[4]))
+    end
     -- What the camera orbits: the gallery's centre.
     self.focus = Registry:createEntity()
     Registry:add(self.focus, PhysicsComponents.Transform())
