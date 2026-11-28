@@ -6,7 +6,7 @@
 -- Launch: ./bin/ltr.exe Testbeds/ShipGenerators
 --         (or: cargo run -- Testbeds/ShipGenerators)
 -- Camera: right mouse turns, the wheel zooms. LTHEORY_GALLERY_ZOOM, _PITCH and _YAW set where it starts;
--- LTHEORY_GALLERY_TURN turns the ships.
+-- LTHEORY_GALLERY_TURN turns the ships; LTHEORY_GALLERY_BURNT shows them burnt out.
 -- Environment: LTHEORY_GALLERY_ONLY=<id,id,...> shows only those generators; LTHEORY_GALLERY_STYLES=1
 -- shows the hull styles instead (`HullStyleDefs`): a row per style and ship kind, as factions build them;
 -- LTHEORY_GALLERY_ROWS=<n,n,...> keeps only those rows (counted as listed), for a closer look;
@@ -52,6 +52,8 @@ local YAW = tonumber(os.getenv("LTHEORY_GALLERY_YAW")) or 0
 -- How far the ships are turned from the three-quarter view, in radians (LTHEORY_GALLERY_TURN; pi
 -- shows their tails).
 local TURN = tonumber(os.getenv("LTHEORY_GALLERY_TURN")) or 0
+-- Show the hulls burnt out, as wrecks: LTHEORY_GALLERY_BURNT=<seconds since they burnt>.
+local BURNT = tonumber(os.getenv("LTHEORY_GALLERY_BURNT"))
 -- A hull's radius is about 1 before its scale; the gallery's spacing is in game units. Style rows
 -- draw each kind at its size in the game (its hull's scale): the hull material's details are in
 -- metres, so they show at their true size; the spacing follows the largest hull.
@@ -162,6 +164,8 @@ function ShipGeneratorsTestbed:onInit()
                 })
                 -- Its scale whatever its generator's own mesh size.
                 handle.rigidBody:setScale((entry.scale or HULL_SCALE) / math.max(handle.generatedMesh:getRadius(), 1e-6))
+                -- Burnt out, as a wreck's hulk is, that many seconds ago.
+                if BURNT then handle.root:add(require("Modules.Salvage.Components").Burnt(Engine:getTime() - BURNT)) end
             end)
             if not ok then Log.Warn("ShipGeneratorsTestbed: %s, column %d: %s", id, column, tostring(err)) end
         end

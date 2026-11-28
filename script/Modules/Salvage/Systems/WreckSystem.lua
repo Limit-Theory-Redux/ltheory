@@ -60,14 +60,15 @@ function WreckSystem:getWrecks()
 end
 
 ---Leaves the wreck of a ship of `kind` where it was lost, drifting on as it moved.
----@param spec { kind: string, seed: integer, name: string, position: Position, velocity: Vec3d|nil, rotation: Quat|nil, cargo: table<integer, integer>|nil }
+---@param spec { kind: string, seed: integer, generation: table|nil, hull: integer|nil, name: string, position: Position, velocity: Vec3d|nil, rotation: Quat|nil, cargo: table<integer, integer>|nil }
 ---@return Entity wreck
 function WreckSystem:wreck(spec)
     local kind = ShipKinds[spec.kind] or {}
     local name = "Wreck of " .. spec.name
     local wreck = Entity.Create("Wreck",
         NameComponent(name),
-        Salvage.Wreck({ kind = spec.kind, seed = spec.seed, name = name, scrap = kind.scrap,
+        Salvage.Wreck({ kind = spec.kind, seed = spec.seed, generation = spec.generation, hull = spec.hull,
+            name = name, scrap = kind.scrap,
             cargo = spec.cargo, integrity = kind.wreckIntegrity }),
         Presence.Components.VirtualBody(spec.position, spec.velocity, spec.rotation, self.drag),
         Presence.Components.Presence("wreck", "virtual"))
@@ -85,10 +86,13 @@ function WreckSystem:buildHulk(wreck)
     local data = wreck:get(Salvage.Wreck)
     local virtual = wreck:get(Presence.Components.VirtualBody)
     local ok, handle = pcall(function()
+        -- Its ship's own hull: the same design (the generator's cache has the mesh) at its size.
+        local hull = data:getHull() or Enums.ShipHulls.Solo
         return self.constructs:createShip({ seed = data:getSeed(), shipType = Enums.ShipType.Fighter, config = {
-            hull = Enums.ShipHulls.Solo,
+            hull = hull,
+            generation = data:getGeneration(),
             position = virtual:getPosition(),
-            scale = Config.game.shipHulls.scale[Enums.ShipHulls.Solo],
+            scale = Config.game.shipHulls.scale[hull],
             isKinematic = true,
             flightProfile = Enums.FlightProfile.Solo,
         } })
@@ -99,6 +103,8 @@ function WreckSystem:buildHulk(wreck)
     end
     local hulk = handle.root
     hulk:get(NameComponent):setName(data:getName())
+    -- Burnt: the hull material chars it, embers cooling from when it was lost.
+    hulk:add(Salvage.Burnt(data:getLostAt()))
     local targetable = hulk:get(ConstructComponents.Targetable)
     if targetable then targetable:setEnabled(false) end
     local health = hulk:get(CoreComponents.Health)

@@ -267,7 +267,8 @@ end
 ---@param kind ShipKindDefinition
 ---@param spec table
 ---@param name string
----@return table handle, WeaponBattery|nil battery, integer seed
+---@return table handle, WeaponBattery|nil battery, integer seed, table config The hull's (`generation`
+---and `hull`: what its wreck is built again from)
 function SpawnerSystem:buildHull(kind, spec, name)
     local hull = kind.hull or Enums.ShipHulls.Solo
     local config = {
@@ -303,11 +304,11 @@ function SpawnerSystem:buildHull(kind, spec, name)
             local battery = weaponCombat:addBattery(WeaponBattery(construction, {
                 name = name, aiActive = true, team = spec.owner and FactionManager:teamOf(spec.owner) or FactionManager.INDEPENDENT_TEAM,
             }))
-            return construction.shipHandle, battery, seed
+            return construction.shipHandle, battery, seed, config
         end
         Log.Warn("[Spawner] %s flies unarmed: %s", name, tostring(construction))
     end
-    return self.constructs:createShip({ seed = seed, shipType = Enums.ShipType.Fighter, config = config }), nil, seed
+    return self.constructs:createShip({ seed = seed, shipType = Enums.ShipType.Fighter, config = config }), nil, seed, config
 end
 
 ---An AI ship of a kind (`ShipKindDefs`), manned by a crew of its kind's roles, which becomes an agent
@@ -323,7 +324,7 @@ function SpawnerSystem:spawnAgent(spec)
     assert(self.world, "SpawnerSystem:spawnAgent: no scene attached")
     local kind = assert(ShipKinds[spec.kind], "SpawnerSystem: no ship kind " .. tostring(spec.kind))
     local name = spec.name or self:nextName(kind.name)
-    local handle, battery, seed = self:buildHull(kind, spec, name)
+    local handle, battery, seed, hullConfig = self:buildHull(kind, spec, name)
     local ship = handle.root
     if not ship:get(ConstructComponents.TravelDrive) then ship:add(ConstructComponents.TravelDrive()) end
     if not ship:get(ConstructComponents.ControlInput) then ship:add(ConstructComponents.ControlInput()) end
@@ -357,7 +358,8 @@ function SpawnerSystem:spawnAgent(spec)
         health:setMaxHealth(kind.hullHealth)
         health:setCurrentHealth(kind.hullHealth)
     end
-    self.agents[#self.agents + 1] = { entity = ship, handle = handle, name = name, kind = spec.kind, battery = battery, seed = seed }
+    self.agents[#self.agents + 1] = { entity = ship, handle = handle, name = name, kind = spec.kind, battery = battery, seed = seed,
+        generation = hullConfig.generation, hull = hullConfig.hull }
     if spec.economy ~= false then
         self.pending[#self.pending + 1] = { entity = ship, kind = spec.kind, name = name, owner = owner }
     end
@@ -451,7 +453,8 @@ function SpawnerSystem:removeShip(ship)
         local quantity = InventoryManager:count(inventory, itemId)
         if quantity > 0 then cargo[itemId] = quantity end
     end
-    WreckSystem:wreck({ kind = ship.kind, seed = ship.seed, name = ship.name, position = Position(p.x, p.y, p.z),
+    WreckSystem:wreck({ kind = ship.kind, seed = ship.seed, generation = ship.generation, hull = ship.hull,
+        name = ship.name, position = Position(p.x, p.y, p.z),
         velocity = Vec3d(v.x, v.y, v.z), rotation = body:getRot(), cargo = cargo })
     FactionSystems.CombatAgent:release(entity)
     local agent = PeopleManager:commandOf(entity, Economy.EconomyAgent)

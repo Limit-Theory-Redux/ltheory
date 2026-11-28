@@ -49,7 +49,7 @@ MaterialType {
 ---@field ShipHull MaterialType
 -- A generated hull, procedural over the metal: plating, paint, accent stripes, lit windows and
 -- engine glow (res/shader/fragment/material/shiphull.glsl). Per design: the hull style's colours
--- and the design's seed (`panel.w`), see ShipGenerator.
+-- and the design's seed (`panel.w`), see ShipGenerator; per ship: whether it is burnt out.
 MaterialType {
     name     = "ShipHull",
     shader   = { "wvp", "material/shiphull" },
@@ -69,6 +69,17 @@ MaterialType {
         texNormal  = { tex = Cache.Texture('metal/01_n') },
         texSpec    = { tex = Cache.Texture('metal/01_s') },
     },
+    -- drawUser[0]: x 1 for a burnt-out hull (a wreck's hulk), y seconds since it burnt (its embers
+    -- cool), 0 for a ship in service.
+    perDraw  = function(entity, user)
+        ---@cast entity Entity
+        local burnt = entity:get(require("Modules.Salvage.Components").Burnt)
+        if burnt then
+            user[0].x, user[0].y = 1, Engine:getTime() - burnt:getSince()
+        else
+            user[0].x, user[0].y = 0, 0
+        end
+    end,
 }
 
 ---@class Materials

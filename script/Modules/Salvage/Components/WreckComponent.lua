@@ -7,6 +7,8 @@ local Component = require("Core.ECS.Component")
 ---@class WreckComponent: Component
 ---@field kind string A key of `ShipKindDefs`
 ---@field seed integer Its hull design
+---@field generation table|nil Its hull's generation (`ShipGenerator`; nil for its type's legacy hull)
+---@field hull integer|nil Its hull size (`Enums.ShipHulls`)
 ---@field name string
 ---@field scrap number Units of scrap left in its hull
 ---@field cargo table<integer, integer> Item id -> units left in its hold
@@ -19,10 +21,14 @@ local WreckComponent = Subclass("WreckComponent", Component, function(self, spec
 
     self.kind = spec.kind
     self.seed = spec.seed
+    self.generation = spec.generation
+    self.hull = spec.hull
     self.name = spec.name
     self.scrap = spec.scrap or 0
     self.cargo = spec.cargo or {}
     self.maxIntegrity = spec.integrity or 100
+    -- When it was lost (`Engine:getTime()`), for how far its fires have cooled.
+    self.lostAt = spec.lostAt or Engine:getTime()
     self.integrity = self.maxIntegrity
 end)
 
@@ -34,6 +40,21 @@ end
 ---@return integer
 function WreckComponent:getSeed()
     return self.seed
+end
+
+---@return number Seconds (`Engine:getTime()`) when it was lost
+function WreckComponent:getLostAt()
+    return self.lostAt
+end
+
+---@return table|nil
+function WreckComponent:getGeneration()
+    return self.generation
+end
+
+---@return integer|nil
+function WreckComponent:getHull()
+    return self.hull
 end
 
 ---@return string

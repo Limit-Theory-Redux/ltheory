@@ -18,7 +18,10 @@
 //     of them lit (emissive: no shading), the others dark glass; or round glowing pores on a grown hull;
 //   * bridge: long window bands, deck over deck, on the faces of the parts tagged as a bridge;
 //   * canopy: dark, glossy glass on the parts tagged as a canopy;
-//   * engines: the nozzles' faces that look back glow (emissive).
+//   * engines: the nozzles' faces that look back glow (emissive);
+//   * burnt out (a wreck's hulk, per draw: drawUser[0].x 1, .y seconds since): sooted all over,
+//     charred black in patches gathering at the seams, embers in a few hot zones (seam fragments and
+//     cracks in the char) that flicker and cool over half a minute; windows dark, engines cold.
 // Sizes are in metres: the mesh is drawn at `scale` game units and a game unit is 10 km, so a detail
 // keeps its size on a small hull and a large one. Positions are the mesh's: radius about 1, nose at
 // -z, tail at +z. The first texture coordinate is the hull's occlusion (scaled by its albedo), as for
@@ -198,6 +201,26 @@ void main() {
     gloss = mix(gloss, 0.2, scratch);
   }
 
+  // Burnt out: soot, char, and embers in the char that cool.
+  bool burnt = drawUser[0].x > 0.5;
+  float ember = 0.0;
+  if (burnt) {
+    float age = drawUser[0].y;
+    vec3 pm = vertPos.xyz / metre;
+    float n = hullFbm(pm / 7.0);
+    float charred = smoothstep(0.38, 0.62, n + grime * 0.35);
+    float soot = 0.5 + 0.5 * hullNoise(pm / 2.0);
+    diff *= mix(0.4 * soot, 0.05, charred);
+    gloss = mix(gloss, 0.97, 0.6 + 0.4 * charred);
+    float cracks = smoothstep(0.9, 0.97, hullNoise(vec3(pm.x * 1.3, pm.y * 0.45, pm.z * 1.3)));
+    float heat = exp(-age / 25.0);
+    float flicker = 0.75 + 0.25 * sin(age * 7.0 + n * 23.0);
+    // Only a few hot zones smoulder, and a seam glows in fragments, not all along.
+    float hot = smoothstep(0.5, 0.64, hullFbm(pm / 18.0 + 5.0));
+    float fragments = smoothstep(0.45, 0.6, hullNoise(pm / 1.5));
+    ember = (seam * fragments + cracks) * charred * hot * heat * flicker * detail;
+  }
+
   // Inlays: panels in the accent colour, worn like the paint.
   if (abs(tag - TAG_INLAY) < 0.5) diff = accentColor.xyz * wear * tone;
 
@@ -211,7 +234,7 @@ void main() {
   // Windows: rows of small panes along the main body's sides, lit in runs (a deck's stretch lit, the
   // next dark); the unlit ones are dark glass.
   bool lit = false;
-  if (windows.w > 0.5 && abs(tag - TAG_BODY) < 0.5 && abs(Nm.x) > 0.6) {
+  if (windows.w > 0.5 && !burnt && abs(tag - TAG_BODY) < 0.5 && abs(Nm.x) > 0.6) {
     float cellSize = windows.x * metre;
     // Decks 3.5 m apart, centred on the hull's middle; `windows.z` of them have windows.
     vec2 wc = vec2(vertPos.z / cellSize, vertPos.y / (3.5 * metre) + 0.5 * mod(windows.z, 2.0));
@@ -244,7 +267,7 @@ void main() {
   }
 
   // Bridge: its glazed band (a part of its own) lit along its sides and front, split by thin mullions.
-  if (features.x > 0.5 && abs(tag - TAG_BRIDGE) < 0.5 && abs(Nm.y) < 0.6) {
+  if (features.x > 0.5 && !burnt && abs(tag - TAG_BRIDGE) < 0.5 && abs(Nm.y) < 0.6) {
     float across = abs(Nm.x) > abs(Nm.z) ? vertPos.z : vertPos.x;
     float mullion = step(fract(across / (2.0 * metre)), 0.1);
     if (mullion < 0.5) {
@@ -254,8 +277,14 @@ void main() {
   }
 
   // Engines: the nozzles' faces looking back glow.
-  if (abs(tag - TAG_ENGINE) < 0.5 && Nm.z > 0.5) {
+  if (!burnt && abs(tag - TAG_ENGINE) < 0.5 && Nm.z > 0.5) {
     c = engine.xyz * engine.w;
+    material = Material_NoShade;
+  }
+
+  // Embers: emissive where they glow.
+  if (ember > 0.12) {
+    c = vec3(1.0, 0.33, 0.07) * ember * 5.0;
     material = Material_NoShade;
   }
 
