@@ -1,0 +1,140 @@
+-- Ship generators testbed: every hull generator (`HullGenerators`), the legacy ones included, side by
+-- side to compare: a row per generator, five designs in each (other seeds; the flame generators run
+-- through their presets, the industrial one through its prism sides). The camera orbits the gallery;
+-- the corner text names the rows from the top.
+--
+-- Launch: ./bin/ltr.exe Testbeds/ShipGenerators
+--         (or: cargo run -- Testbeds/ShipGenerators)
+-- Camera: right mouse turns, the wheel zooms.
+-- Environment: LTHEORY_GALLERY_ONLY=<id,id,...> shows only those generators.
+-- Design: doc/script/ship-generators.md
+
+local Application             = require("States.Application")
+local Registry                = require("Core.ECS.Registry")
+local DrawEx                  = require("UI.DrawEx")
+local PhysicsComponents       = require("Modules.Physics.Components")
+local CelestialEntities       = require("Modules.CelestialObjects.Entities")
+local SolarSystemVisualizer   = require("Modules.CelestialObjects.Managers.SolarSystemVisualizer")
+local CelestialLightingSystem = require("Modules.Rendering.Systems.CelestialLightingSystem")
+local RenderCoreSystem        = require("Modules.Rendering.Systems.RenderCoreSystem")
+local ConstructManager        = require("Modules.Constructs.Managers.ConstructManager")
+local HullGenerators          = require("Modules.Constructs.Managers.Generators.HullGenerators")
+local FlameProfile            = require("Shared.Generation.Hulls.FlameProfile")
+local CameraEntity            = require("Modules.Cameras.Entities").Camera
+local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
+local OrbitCameraController   = require("Modules.Cameras.Managers.CameraControllers.OrbitCameraController")
+local CameraDataComponent     = require("Modules.Cameras.Components.CameraDataComponent")
+-- Required for its event subscriptions: it moves the orbit camera and reads its input.
+local _                       = require("Modules.Cameras.Systems.CameraSystem")
+local Skybox                  = require("Shared.Generation.Skybox")
+local ScaleConfig             = require("Config.Gen.UniverseScaleConfig")
+
+---@class ShipGeneratorsTestbed: Application
+local ShipGeneratorsTestbed = Subclass("ShipGeneratorsTestbed", Application)
+
+local SEED = 20261128
+local CAMERA_NAME = "ShipGeneratorsTestbed"
+local STAR_RADIUS_M, STAR_DISTANCE_M = 7e8, 1.5e11
+local COLUMNS = 5
+-- A hull's radius is about 1 before its scale; the gallery's spacing is in game units.
+local HULL_SCALE, SPACING = 0.01, 0.032
+
+local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
+local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
+
+---The params of a generator's design in a column: a preset or prism sides that differ along the row.
+---@param id string
+---@param column integer
+---@return table|nil
+local function paramsFor(id, column)
+    local preset = FlameProfile.presetNames[(column - 1) % #FlameProfile.presetNames + 1]
+    if id == "flame-revolve" or id == "flame-extrude" then return { preset = preset } end
+    if id == "industrial" then
+        local sides = ({ 3, 4, 6, 8, 0 })[column]
+        return { preset = preset, prismSides = sides, chamferSteps = column % 2 == 0 and 6 or 0,
+            cylinder = column >= 4, wingSpan = 2.5, wingSweepDeg = (column - 1) * 12 }
+    end
+    if id == "fractal-extrude" then return {} end
+    return nil
+end
+
+function ShipGeneratorsTestbed:onInit()
+    local tuning = Config.game.physics
+    self.world = Physics.Create()
+    self.world:setLengthUnit(tuning.lengthUnit)
+    self.skybox = Skybox.Create(SEED)
+
+    local star = CelestialEntities.Star(SEED)
+    local transform = star:get(PhysicsComponents.Transform)
+    transform:setScale(ScaleConfig:toGameUnits(STAR_RADIUS_M, "star"))
+    local d = ScaleConfig:toGameUnits(STAR_DISTANCE_M, "starSystem")
+    transform:setPos(Position(-d * 0.6, d * 0.5, d * 0.75))
+    SolarSystemVisualizer:materializeEntity(star, self.world)
+    self.star = star
+
+    self.constructs = ConstructManager(Registry, self.world)
+    self.rows = HullGenerators:ids()
+    local only = os.getenv("LTHEORY_GALLERY_ONLY")
+    if only then
+        local wanted = {}
+        for id in only:gmatch("[^,]+") do wanted[#wanted + 1] = id end
+        self.rows = wanted
+    end
+    local rowCount = #self.rows
+    for row, id in ipairs(self.rows) do
+        for column = 1, COLUMNS do
+            local position = Position((column - (COLUMNS + 1) / 2) * SPACING, ((rowCount + 1) / 2 - row) * SPACING, 0)
+            local params = paramsFor(id, column)
+            local generation = { id = id, params = params }
+            if id == HullGenerators.Legacy.LayeredCapital then generation = { id = id } end
+            local ok, err = pcall(function()
+                local handle = self.constructs:createShip({
+                    seed = SEED + row * 101 + column,
+                    shipType = id == HullGenerators.Legacy.Basic and Enums.ShipType.Basic or Enums.ShipType.Fighter,
+                    config = { generation = generation, position = position, scale = HULL_SCALE, isKinematic = true, hull = 1,
+                        -- Three-quarter view: nose to the left and toward the camera, from a little above.
+                        rotation = Quat.FromEuler(-2.3, -0.35, 0) },
+                })
+                -- Every hull the same size on screen, whatever its generator's own scale.
+                handle.rigidBody:setScale(HULL_SCALE / math.max(handle.generatedMesh:getRadius(), 1e-6))
+            end)
+            if not ok then Log.Warn("ShipGeneratorsTestbed: %s, column %d: %s", id, column, tostring(err)) end
+        end
+    end
+
+    local camera = CameraEntity()
+    CameraManager:registerCamera(CAMERA_NAME, camera)
+    self.camera = OrbitCameraController(camera, {
+        initialPitch = 0.2, distance = SPACING * math.max(rowCount, 2) * 0.9, minDistance = 0.01, maxDistance = 5, zoomRatio = 0.15,
+        mouseSensitivity = 0.01,
+    })
+    camera:get(CameraDataComponent):setController(self.camera)
+    CameraManager:setActiveCamera(CAMERA_NAME)
+    self.camera:enable()
+    -- What the camera orbits: the gallery's centre.
+    self.focus = Registry:createEntity()
+    Registry:add(self.focus, PhysicsComponents.Transform())
+    self.focus:get(PhysicsComponents.Transform):setPos(Position(0, 0, 0))
+    self.camera:setTarget(self.focus)
+end
+
+---@param data EventData
+function ShipGeneratorsTestbed:onInput(data)
+    self:handleAppInput()
+end
+
+---@param data EventData
+function ShipGeneratorsTestbed:onRender(data)
+    CelestialLightingSystem:update(self.star)
+    RenderCoreSystem:render(data)
+    local lines = { "Ship generators (rows from the top):" }
+    for row, id in ipairs(self.rows) do lines[#lines + 1] = string.format("%d  %s", row, id) end
+    self:immediateUI(function()
+        for i, line in ipairs(lines) do
+            DrawEx.TextAdditive(HUD_FONT, line, HUD_FONT_SIZE, HUD_X, HUD_Y + (i - 1) * HUD_LINE, 40, 20,
+                0.9, 0.9, 0.9, 0.9, 0.0, 0.5)
+        end
+    end)
+end
+
+return ShipGeneratorsTestbed

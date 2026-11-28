@@ -37,8 +37,11 @@ from the seed (the pages use `Math.random`), so a design is the same every time.
 - Building blocks in `Shared/Generation/Hulls`: `FlameProfile`, `FractalOutline`, `HullLoft` (rings
   of circles, prisms, bevelled slabs or outlines → closed mesh), `HullModifiers` (taper, ribs, dorsal
   and ventral scale, thickening, chamfer, cylinder clamp, cut), wings, and sockets from hardpoints.
-- Meshes come out about the size of the legacy fighter (a radius near 1, length along z, nose at +z),
-  so the hull scales (`Config.game.shipHulls.scale`) mean what they did.
+- The new generators follow the prototypes' maths and defaults (every flame point a ring of its own,
+  radius u × 8, the outline about 7 by 10), lengthened to the prototypes' longest (40) so the hulls are
+  slender; the mesh is faceted (every triangle its own normal), as the prototypes draw it.
+- Meshes come out the size of the legacy fighter (a radius of 1, length along z, nose at −z, the
+  engine's forward), so the hull scales (`Config.game.shipHulls.scale`) mean what they did.
 - `Testbeds/ShipGenerators`: a gallery of every generator and preset side by side, to look at and
   compare.
 
@@ -51,7 +54,7 @@ The old generators stay available by id.
 
 ## Phases
 
-1. Registry with the old generators, one create path with the cache, building blocks, the four new
-   generators, the gallery testbed.
+1. **Built.** Registry with the old generators, one create path with the cache, building blocks, the
+   four new generators, the gallery testbed (`LTHEORY_GALLERY_ONLY` picks generators).
 2. Ship kinds use them; fighters' guns on their wing hardpoints; frigates' mounts on their decks.
 3. Stations from `flame-revolve` (later).
