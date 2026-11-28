@@ -66,12 +66,14 @@ local JET_OPTIONS = {
 local ALIEN_OPTIONS = {
     opt(0.3, { tendrils = { pairs = { 2, 3.99 }, length = { 0.4, 0.7 }, curl = { 0.8, 1.6 } } }),
     opt(0.3, { plates = { 7, 9.99 } }), opt(0.2, { parts = HALO }), opt(0.25, { bend = { 0.7, 1.1 } }),
-    opt(0.25, { bulges = { 4, 5.99 }, lobeDepth = { 0.18, 0.3 } }), opt(0.15, { blades = false }),
+    opt(0.25, { bulges = { 4, 5.99 }, lobeDepth = { 0.18, 0.3 } }),
 }
 local CRYSTAL_OPTIONS = { opt(0.2, SWEPT), opt(0.15, FORWARD), opt(0.35, TWIN_FINS), opt(0.3, CANARDS), opt(0.3, SPINE), opt(0.2, { parts = SPEAR }) }
+-- The large kinds: no wing planforms or canards (and their spears are their own).
+local CRYSTAL_BIG_OPTIONS = { opt(0.35, TWIN_FINS), opt(0.3, SPINE), opt(0.25, { parts = HALO }) }
 local FRIGATE_DECKS = {
     { pairId = Weapon.MountPairId.ForeOuter, zone = Weapon.MountZone.Fore, mountSizeClass = Weapon.MountSizeClass.M,
-        mountRole = Weapon.MountRole.Line, at = 0.2, xFactor = 0.55 },
+        mountRole = Weapon.MountRole.Line, at = 0.27, xFactor = 0.55 }, -- (behind the nose's curve)
     { pairId = Weapon.MountPairId.MidPd, zone = Weapon.MountZone.Mid, mountSizeClass = Weapon.MountSizeClass.SM,
         mountRole = Weapon.MountRole.PointDefense, at = 0.42, xFactor = 0.7 },
     { pairId = Weapon.MountPairId.Mid, zone = Weapon.MountZone.Mid, mountSizeClass = Weapon.MountSizeClass.L,
@@ -139,7 +141,8 @@ local HullStyles = {
                 options = { opt(0.3, { parts = HALO }), opt(0.25, { nacelles = false }), opt(0.3, SPINE), opt(0.3, FACETED) } } },
             Frigate = { id = "hard-surface", params = { parts = PARTS.Frigate, hardpoints = FRIGATE_DECKS,
                 options = { opt(0.35, TWIN_FINS), opt(0.25, { parts = HALO }), opt(0.25, { parts = HOOD }),
-                    opt(0.3, { parts = SPEAR }), opt(0.3, SPINE), opt(0.2, FACETED) },
+                    -- (Not faceted: its deck mounts sit out on the top, past a faceted hull's flat.)
+                    opt(0.3, { parts = SPEAR }), opt(0.3, SPINE) },
                 variants = {
                     { },
                     { parts = with(PARTS.Frigate, HOOD) },
@@ -237,16 +240,16 @@ local HullStyles = {
                 wings = { span = { 1.8, 2.4 }, rootChord = { 0.55, 0.65 }, tipChord = { 0.1, 0.2 },
                     sweepDeg = { 50, 62 }, dihedralDeg = { -4, 0 }, thickness = { 0.14, 0.2 }, at = { 0.62, 0.7 } },
                 tailFins = { count = 1, height = { 0.9, 1.2 }, chord = { 0.16, 0.22 } } } },
-            Hauler = { id = "hard-surface", params = { options = CRYSTAL_OPTIONS, parts = PARTS.Hauler, sides = 6, bevel = 1, smoothAngle = 12,
+            Hauler = { id = "hard-surface", params = { options = CRYSTAL_BIG_OPTIONS, parts = PARTS.Hauler, sides = 6, bevel = 1, smoothAngle = 12,
                 length = { 13, 15 }, width = { 1.4, 1.6 }, height = { 0.8, 0.95 }, nose = { 0.16, 0.22 }, steps = 5,
                 nacelles = { pairs = 2, radius = { 0.22, 0.28 }, length = { 0.24, 0.3 }, at = { 0.85, 0.9 },
                     out = { 0.5, 0.6 }, up = { -0.4, -0.2 } },
                 variants = { { }, { parts = with(PARTS.Hauler, SPEAR) } } } },
-            Miner = { id = "hard-surface", params = { options = CRYSTAL_OPTIONS, parts = with(PARTS.Miner, HALO), sides = 8, bevel = 1, smoothAngle = 12,
+            Miner = { id = "hard-surface", params = { options = CRYSTAL_BIG_OPTIONS, parts = with(PARTS.Miner, HALO), sides = 8, bevel = 1, smoothAngle = 12,
                 length = { 8, 9.5 }, width = { 1.2, 1.35 }, height = { 1.0, 1.15 }, nose = { 0.2, 0.26 }, steps = 3,
                 nacelles = { pairs = 1, radius = { 0.28, 0.34 }, length = { 0.3, 0.38 }, at = { 0.75, 0.82 },
                     out = { 1.1, 1.25 }, up = { -0.2, 0.0 } } } },
-            Frigate = { id = "hard-surface", params = { options = CRYSTAL_OPTIONS, parts = with(PARTS.Frigate, SPEAR), hardpoints = FRIGATE_DECKS,
+            Frigate = { id = "hard-surface", params = { options = CRYSTAL_BIG_OPTIONS, parts = with(PARTS.Frigate, SPEAR), hardpoints = FRIGATE_DECKS,
                 sides = 6, bevel = 1, smoothAngle = 12, length = { 16, 18 }, width = { 1.1, 1.25 }, height = { 0.7, 0.85 },
                 nose = { 0.24, 0.3 }, tail = { 0.1, 0.14 }, steps = 6,
                 tailFins = { count = 2, height = { 0.7, 1.0 }, chord = { 0.08, 0.12 }, cantDeg = { 20, 35 } },

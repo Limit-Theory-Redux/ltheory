@@ -3,7 +3,8 @@
 -- bulges and drawn to points at both ends; crescent blades curving back from it as wings; tendrils
 -- trailing from the tail, curling out; ridged carapace plates along the back. All mirrored, shaded very
 -- smooth. The seed varies every proportion within the style's ranges; `variants` give a species several
--- body plans. Hardpoints sit on the blades (or the fore back without blades).
+-- body plans. Hardpoints sit on decks along the back, or on the blades (or the fore back without
+-- blades).
 -- Design: doc/script/ship-generators.md
 
 local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
@@ -121,7 +122,7 @@ function OrganicHull:generate(seed, params)
                 end
                 blade[#blade + 1] = { z = z, points = points }
             end
-            builder:loft(blade, true)
+            builder:tagged(builder.Tag.Wing, function() builder:loft(blade, true) end)
             if sign == 1 then
                 local t = 0.55
                 bladeTop = { x = rootX + span * t, y = spineAt(atU) + droop * t * t + thick * (1 - t * 0.85),
@@ -159,12 +160,19 @@ function OrganicHull:generate(seed, params)
         end
     end
 
+    -- Hardpoints: decks along the back (`at`, `xFactor`), else on the blades, else on the fore back.
     for i, descriptor in ipairs(params.hardpoints or {}) do
-        if bladeTop then
-            HullCommon:socketPair(builder, descriptor, bladeTop.x * (1 - 0.1 * (i - 1)), bladeTop.y, bladeTop.z, nil, 0.4)
+        if descriptor.at then
+            local u = descriptor.at
+            HullCommon:socketPair(builder, descriptor, R * scaleAt(u) * (descriptor.xFactor or 0.5) * 0.5,
+                spineAt(u) + H * scaleAt(u), (u - 0.5) * L, nil, R * scaleAt(u) * 0.15, builder.Tag.Body)
+        elseif bladeTop then
+            HullCommon:socketPair(builder, descriptor, bladeTop.x * (1 - 0.1 * (i - 1)), bladeTop.y, bladeTop.z, nil, 0.4,
+                builder.Tag.Wing)
         else
             local u = 0.3
-            HullCommon:socketPair(builder, descriptor, R * scaleAt(u) * 0.4, spineAt(u) + H * scaleAt(u), (u - 0.5) * L, nil, 0.3)
+            HullCommon:socketPair(builder, descriptor, R * scaleAt(u) * 0.4, spineAt(u) + H * scaleAt(u), (u - 0.5) * L, nil, 0.3,
+                builder.Tag.Body)
         end
     end
     local mesh, sockets = builder:finish(params.radius, true, params.smoothAngle or 65)

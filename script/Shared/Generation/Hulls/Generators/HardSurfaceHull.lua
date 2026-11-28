@@ -238,8 +238,8 @@ function HardSurfaceHull:generate(seed, params)
     for i, descriptor in ipairs(params.hardpoints or {}) do
         if descriptor.at then
             local s = scaleAt(descriptor.at)
-            HullCommon:socketPair(builder, descriptor, w * s * (descriptor.xFactor or 0.5), h * s,
-                (descriptor.at - 0.5) * L, nil, w * s * 0.18)
+            local x, y = HullCommon:deckPoint(HullShapes:slab(count, w * s, h * s, bevel), w * s * (descriptor.xFactor or 0.5))
+            HullCommon:socketPair(builder, descriptor, x, y, (descriptor.at - 0.5) * L, nil, w * s * 0.18, builder.Tag.Body)
         elseif wingTop then
             HullCommon:socketPair(builder, descriptor, wingTop.x * (1 - 0.12 * (i - 1)), wingTop.y, wingTop.z, nil, 0.4)
         else

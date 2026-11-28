@@ -318,7 +318,7 @@ function AncientHull:generate(seed, params)
         local x = s.w / 2 * (descriptor.xFactor or 0.55)
         if s.deck then x = math.max(x, s.deck.halfX + footprint * 1.5) end
         x = math.min(x, flat)
-        HullCommon:socketPair(builder, descriptor, x, s.top, z, nil, footprint)
+        HullCommon:socketPair(builder, descriptor, x, s.top, z, nil, footprint, builder.Tag.Body)
         reserved[s] = true
     end
 

@@ -23,8 +23,9 @@ end)
 
 -- What a part is, for the hull material (the second texture coordinate): the main body (where
 -- windows go), a bridge, a canopy, an inlay (in the accent colour), an engine nozzle (its faces
--- looking back glow), or anything else (wings, nacelles, fittings).
-HullBuilder.Tag = { Hull = 0, Bridge = 1, Canopy = 2, Body = 3, Inlay = 4, Engine = 5 }
+-- looking back glow), a wing that carries mounts (they snap onto it), or anything else (nacelles,
+-- fittings).
+HullBuilder.Tag = { Hull = 0, Bridge = 1, Canopy = 2, Body = 3, Inlay = 4, Engine = 5, Wing = 6 }
 
 ---@return integer index 0-based, as the mesh counts
 function HullBuilder:vertex(x, y, z, u, v)
@@ -273,7 +274,7 @@ function HullBuilder:finish(radius, flat, smoothAngle)
         end
         local x = (p[1] - cx) * s
         if socket.side == Enums.Weapon.MountSide.Port then x = -x end
-        local at, normal = self:snap(math.abs(x), (p[2] - cy) * s, (p[3] - cz) * s, { math.abs(n[1]), n[2], n[3] }, cx, cy, cz, s)
+        local at, normal = self:snap(math.abs(x), (p[2] - cy) * s, (p[3] - cz) * s, { math.abs(n[1]), n[2], n[3] }, cx, cy, cz, s, socket.onTag)
         snapped[socket.pairId or socket.socketId] = { at = at, normal = normal }
         if socket.side == Enums.Weapon.MountSide.Port then
             return { -at[1], at[2], at[3] }, { -normal[1], normal[2], normal[3] }
@@ -339,12 +340,16 @@ end
 
 ---The point on the hull's surface nearest `x, y, z` (finished coordinates) on a triangle facing
 ---`normal` (within about 63 degrees), and that triangle's normal; the point itself when none faces it.
+---With `onTag`, only triangles of the parts with that tag (`HullBuilder.Tag`).
 ---@return number[] point, number[] normal
-function HullBuilder:snap(x, y, z, normal, cx, cy, cz, s)
+function HullBuilder:snap(x, y, z, normal, cx, cy, cz, s, onTag)
     local p, vs = { x, y, z }, self.vertices
     local best, bestPoint, bestNormal = math.huge, nil, nil
     local function finished(v) return { (v[1] - cx) * s, (v[2] - cy) * s, (v[3] - cz) * s } end
     for _, t in ipairs(self.tris) do
+        -- Only onto the part tagged `onTag` when asked (a deck mount onto the body, not onto a fitting
+        -- standing on it).
+        if onTag and vs[t[1] + 1][5] ~= onTag then goto continue end
         local a, b, c = finished(vs[t[1] + 1]), finished(vs[t[2] + 1]), finished(vs[t[3] + 1])
         local ux, uy, uz = b[1] - a[1], b[2] - a[2], b[3] - a[3]
         local wx, wy, wz = c[1] - a[1], c[2] - a[2], c[3] - a[3]
@@ -356,6 +361,7 @@ function HullBuilder:snap(x, y, z, normal, cx, cy, cz, s)
             local d = dx * dx + dy * dy + dz * dz
             if d < best then best, bestPoint, bestNormal = d, q, { nx / l, ny / l, nz / l } end
         end
+        ::continue::
     end
     return bestPoint or p, bestNormal or normal
 end
