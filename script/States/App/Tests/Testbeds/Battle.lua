@@ -107,8 +107,11 @@ function BattleTestbed:onInit()
     SpawnerSystem:attach(self.world, self.constructs, { weaponCombat = self.weaponCombat })
 
     -- No credits: neither side buys ships of its own.
-    local _, guildLeader = SpawnerSystem:spawnFaction({ type = SIDES[1], seed = SEED, credits = 0 })
-    local _, boss = SpawnerSystem:spawnFaction({ type = SIDES[2], seed = SEED + 1, credits = 0 })
+    local guild, guildLeader = SpawnerSystem:spawnFaction({ type = SIDES[1], seed = SEED, credits = 0 })
+    local raiders, boss = SpawnerSystem:spawnFaction({ type = SIDES[2], seed = SEED + 1, credits = 0 })
+    -- At war, whatever their types (two lawful factions would leave each other alone).
+    FactionManager:setBaseline(guild, raiders, -1)
+    FactionManager:setRelation(guild, raiders, -1)
     self.patrol = {}
     for i = 1, PATROL_POINTS do
         local angle = (i - 1) / PATROL_POINTS * 2 * math.pi
