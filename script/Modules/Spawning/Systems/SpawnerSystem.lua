@@ -276,7 +276,7 @@ function SpawnerSystem:buildHull(kind, spec, name)
         position = spec.position,
         scale = Config.game.shipHulls.scale[hull],
         isKinematic = false,
-        flightProfile = Enums.FlightProfile.Solo,
+        flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
         sizeClass = kind.sizeClass,
     }
     -- The hull in its builder's style: the owner's faction's (`HullStyleDefs`).

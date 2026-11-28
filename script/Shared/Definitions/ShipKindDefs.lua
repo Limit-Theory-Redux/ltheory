@@ -16,6 +16,7 @@
 ---@field wreckIntegrity number The damage its wreck takes before it breaks up
 ---@field armament string|nil Its `ArmamentRecipeDefs` entry, for an armed kind ("Fighter" by default)
 ---@field hull integer|nil An `Enums.ShipHulls` size (Solo by default)
+---@field flightProfile string|nil Its flight profile, a key of `Enums.FlightProfile` (Solo by default)
 ---@field sizeClass string|nil Its `Enums.Target.SizeClass` as a target ("small" by default)
 ---@field hullHealth number|nil Its hull's strength (the hull generator's default when nil). Tuned for combat
 ---at the doctrines' combat speeds: a fighter lasts about forty seconds in a dogfight.
@@ -23,15 +24,17 @@
 
 ---@type table<string, ShipKindDefinition>
 local ShipKinds = {
-    Hauler = { name = "Hauler", capacity = 600, miningLaser = false, armed = false, credits = 8000, crew = { "Captain", "Mate", "Hand" }, scrap = 60, wreckIntegrity = 300, hullHealth = 1500 },
-    Miner = { name = "Miner", capacity = 480, miningLaser = true, armed = false, credits = 500, crew = { "Captain", "Hand" }, scrap = 45, wreckIntegrity = 250, hullHealth = 1200 },
+    Hauler = { name = "Hauler", capacity = 600, miningLaser = false, armed = false, credits = 8000, crew = { "Captain", "Mate", "Hand" }, scrap = 60, wreckIntegrity = 300, hullHealth = 1500,
+        hull = Enums.ShipHulls.Small, flightProfile = "Freighter" },
+    Miner = { name = "Miner", capacity = 480, miningLaser = true, armed = false, credits = 500, crew = { "Captain", "Hand" }, scrap = 45, wreckIntegrity = 250, hullHealth = 1200,
+        hull = Enums.ShipHulls.Small, flightProfile = "Freighter" },
     Fighter = { name = "Fighter", capacity = 120, miningLaser = false, armed = true, credits = 2000, crew = { "Captain" }, scrap = 25, wreckIntegrity = 150, hullHealth = 600 },
     Bomber = { name = "Bomber", capacity = 150, miningLaser = false, armed = true, credits = 3500,
         crew = { "Captain", "Hand" }, scrap = 40, wreckIntegrity = 300,
         armament = "Bomber", hull = Enums.ShipHulls.Small, sizeClass = "small", hullHealth = 1800, doctrine = "Bomber" },
     Frigate = { name = "Frigate", capacity = 300, miningLaser = false, armed = true, credits = 12000,
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 140, wreckIntegrity = 900,
-        armament = "Frigate", hull = Enums.ShipHulls.Medium, sizeClass = "medium", hullHealth = 10000 },
+        armament = "Frigate", hull = Enums.ShipHulls.Medium, sizeClass = "medium", hullHealth = 10000, flightProfile = "Warship" },
 }
 
 return ShipKinds
