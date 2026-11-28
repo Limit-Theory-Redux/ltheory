@@ -243,9 +243,20 @@ function HullParts:add(builder, rings, seed, parts)
     -- Details: plating, vents, antennas, sensor domes and blocks over the upper hull and its sides,
     -- each mirrored; `greebles` how many, `plates` how many of the flush plates (the seams of the hull).
     local kinds = { "block", "plate", "plate", "vent", "antenna", "dome" }
+    -- The mounts' sockets (placed before the parts): no detail goes over one, or the mount would sit
+    -- on the detail instead of the hull.
+    local clear = L * 0.045
+    local function nearSocket(x, z)
+        for _, socket in ipairs(builder.sockets) do
+            local q = socket.localPosition
+            if q and math.abs(math.abs(x) - math.abs(q[1])) < clear and math.abs(z - q[3]) < clear then return true end
+        end
+        return false
+    end
     local function place(kind, p, z, nx)
         local size = L * rng:getUniformRange(0.006, 0.02)
         local x, y, pz = p[1], p[2], p[3] or z
+        if nearSocket(x, pz) then return end
         local mirror = math.abs(x) > size * 1.2
         local sides = mirror and { 1, -1 } or { 0 }
         for _, sign in ipairs(sides) do

@@ -54,7 +54,6 @@ function FractalExtrudeHull:generate(seed, params)
         rings[#rings + 1] = { z = z * scale[3], points = points }
     end
     builder:tagged(builder.Tag.Body, function() builder:loft(rings) end)
-    HullParts:add(builder, rings, seed, params.parts)
     for _, descriptor in ipairs(params.sockets or {}) do
         local ring = rings[math.floor(steps * (descriptor.at or 0.3) + 0.5) + 1]
         local width = 0
@@ -66,6 +65,8 @@ function FractalExtrudeHull:generate(seed, params)
         end
         HullCommon:socketPair(builder, descriptor, x, top, ring.z, nil, width * 0.08)
     end
+    -- Parts last: they keep clear of the mounts' sockets.
+    HullParts:add(builder, rings, seed, params.parts)
     local mesh, sockets = builder:finish(params.radius, params.flat)
     return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(), generator = HullCommon:record(self.id, seed, {}, sockets) }
 end

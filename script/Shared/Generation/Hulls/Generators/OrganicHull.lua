@@ -79,7 +79,6 @@ function OrganicHull:generate(seed, params)
         rings[#rings + 1] = { z = (u - 0.5) * L, points = points }
     end
     builder:tagged(builder.Tag.Body, function() builder:loft(rings) end)
-    HullParts:add(builder, rings, seed, params.parts)
 
     -- Carapace plates: overlapping ridged scales along the back, each a flattened lobe.
     for k = 1, math.floor(pick(rng, params.plates or { 3, 7.99 })) do
@@ -188,6 +187,8 @@ function OrganicHull:generate(seed, params)
                 builder.Tag.Body)
         end
     end
+    -- Parts last: they keep clear of the mounts' sockets.
+    HullParts:add(builder, rings, seed, params.parts)
     local mesh, sockets = builder:finish(params.radius, true, params.smoothAngle or 65)
     return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(),
         generator = HullCommon:record(self.id, seed, { albedo = params.albedo or 0.22 }, sockets) }
