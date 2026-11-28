@@ -18,6 +18,11 @@ local OrganicHull = Class("OrganicHull", function(self)
     self.id = "organic"
 end)
 
+-- Where along a blade (share of its span) mounts sit: a fighter's guns, a frigate's decks. Each is
+-- in the middle of a blade quad (its rings are a tenth of the span apart), never on a ring's edge.
+local BLADE_GUNS = { 0.55, 0.45 }
+local BLADE_DECKS = { 0.15, 0.45, 0.65 }
+
 local function pick(rng, range)
     if type(range) == "number" then return range end
     return rng:getUniformRange(range[1], range[2])
@@ -94,7 +99,9 @@ function OrganicHull:generate(seed, params)
     end
 
     -- Blades: crescents curving out and back from the body, thin, pointed.
-    local bladeTop = nil
+    ---A point on the starboard blade's top surface, `t` of the way out (nil without blades).
+    ---@type (fun(t: number): number, number, number)|nil
+    local bladePoint = nil
     local blades = params.blades
     if blades then
         local atU = pick(rng, blades.at or { 0.45, 0.6 })
@@ -124,9 +131,9 @@ function OrganicHull:generate(seed, params)
             end
             builder:tagged(builder.Tag.Wing, function() builder:loft(blade, true) end)
             if sign == 1 then
-                local t = 0.55
-                bladeTop = { x = rootX + span * t, y = spineAt(atU) + droop * t * t + thick * (1 - t * 0.85),
-                    z = rootZ + curve * span * t * t }
+                bladePoint = function(t)
+                    return rootX + span * t, spineAt(atU) + droop * t * t + thick * (1 - t * 0.85), rootZ + curve * span * t * t
+                end
             end
         end
     end
@@ -160,15 +167,21 @@ function OrganicHull:generate(seed, params)
         end
     end
 
-    -- Hardpoints: decks along the back (`at`, `xFactor`), else on the blades, else on the fore back.
+    -- Hardpoints: a frigate's decks (`at`) along its blades, or along its back without them; else
+    -- on the blades, else on the fore back.
     for i, descriptor in ipairs(params.hardpoints or {}) do
-        if descriptor.at then
+        if descriptor.at and bladePoint then
+            -- Along the blades, spread out from root to tip (the back tapers and carries carapace
+            -- plates; a blade's top is broad and level).
+            local x, y, z = bladePoint(BLADE_DECKS[i] or 0.25)
+            HullCommon:socketPair(builder, descriptor, x, y, z, nil, 0.3, builder.Tag.Wing)
+        elseif descriptor.at then
             local u = descriptor.at
             HullCommon:socketPair(builder, descriptor, R * scaleAt(u) * (descriptor.xFactor or 0.5) * 0.5,
                 spineAt(u) + H * scaleAt(u), (u - 0.5) * L, nil, R * scaleAt(u) * 0.15, builder.Tag.Body)
-        elseif bladeTop then
-            HullCommon:socketPair(builder, descriptor, bladeTop.x * (1 - 0.1 * (i - 1)), bladeTop.y, bladeTop.z, nil, 0.4,
-                builder.Tag.Wing)
+        elseif bladePoint then
+            local x, y, z = bladePoint(BLADE_GUNS[i] or 0.35)
+            HullCommon:socketPair(builder, descriptor, x, y, z, nil, 0.4, builder.Tag.Wing)
         else
             local u = 0.3
             HullCommon:socketPair(builder, descriptor, R * scaleAt(u) * 0.4, spineAt(u) + H * scaleAt(u), (u - 0.5) * L, nil, 0.3,

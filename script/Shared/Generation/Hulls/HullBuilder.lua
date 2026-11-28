@@ -70,12 +70,18 @@ function HullBuilder:loft(rings, orient)
     for r = 1, #rings - 1 do
         local a, b = indices[r], indices[r + 1]
         local pa = rings[r].points
+        -- The ring's own centre in x: a quad's side is taken from it, not from the hull's centre line.
+        local cx = 0
+        for _, p in ipairs(pa) do cx = cx + p[1] end
+        cx = cx / count
         for i = 1, count do
             local j = i % count + 1
-            -- Outward: around the ring first, then along z. The left half's quads are split along the
-            -- other diagonal, so the triangles are mirrored left to right as the hull is (a bent quad's
-            -- two splits differ, and mirrored mounts must both lie on triangles).
-            if pa[i][1] + pa[j][1] < 0 then
+            -- Outward: around the ring first, then along z. The quads left of the ring's centre are
+            -- split along the other diagonal, so the triangles are mirrored left to right as the hull
+            -- is (a bent quad's two splits differ, and mirrored mounts must both lie on triangles).
+            -- Taken from the ring's centre, this holds for a ring round the centre line, for one
+            -- beside it (a pod) and for one across it (a blade, whose mirror's points keep their order).
+            if (pa[i][1] + pa[j][1]) * 0.5 - cx < -1e-9 then
                 self:tri(a[i], a[j], b[i])
                 self:tri(a[j], b[j], b[i])
             else
@@ -355,7 +361,8 @@ function HullBuilder:snap(x, y, z, normal, cx, cy, cz, s, onTag)
         local wx, wy, wz = c[1] - a[1], c[2] - a[2], c[3] - a[3]
         local nx, ny, nz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
         local l = math.sqrt(nx * nx + ny * ny + nz * nz)
-        if l > 1e-12 and (nx * normal[1] + ny * normal[2] + nz * normal[3]) / l >= 0.45 then
+        -- Not onto a sliver: mount discovery skips triangles of under 1e-6 (twice their area).
+        if l > 2e-6 and (nx * normal[1] + ny * normal[2] + nz * normal[3]) / l >= 0.45 then
             local q = closestOnTriangle(p, a, b, c)
             local dx, dy, dz = q[1] - x, q[2] - y, q[3] - z
             local d = dx * dx + dy * dy + dz * dz
