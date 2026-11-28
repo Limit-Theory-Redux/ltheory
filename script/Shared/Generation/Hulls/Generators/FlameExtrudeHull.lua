@@ -7,6 +7,7 @@ local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
 local FlameProfile = require("Shared.Generation.Hulls.FlameProfile")
 local HullShapes = require("Shared.Generation.Hulls.HullShapes")
 local HullCommon = require("Shared.Generation.Hulls.HullCommon")
+local HullParts = require("Shared.Generation.Hulls.HullParts")
 
 ---@class FlameExtrudeHull
 ---@overload fun(self: FlameExtrudeHull): FlameExtrudeHull class internal
@@ -45,6 +46,7 @@ function FlameExtrudeHull:generate(seed, params)
         rings[#rings + 1] = { z = st.z, points = HullShapes:modify(points, st.z / length * 2, st.z, params.modifiers or {}) }
     end
     builder:loft(rings)
+    HullParts:add(builder, rings, seed, params.parts)
     for _, descriptor in ipairs(params.hardpoints or {}) do
         local st = stations[math.max(1, math.floor(#stations * (descriptor.at or 0.3)))]
         HullCommon:socketPair(builder, descriptor, st.r * (descriptor.xFactor or 0.5), depth / 2, st.z, nil, 0.5)

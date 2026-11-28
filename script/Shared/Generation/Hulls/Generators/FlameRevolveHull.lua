@@ -7,6 +7,7 @@ local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
 local FlameProfile = require("Shared.Generation.Hulls.FlameProfile")
 local HullShapes = require("Shared.Generation.Hulls.HullShapes")
 local HullCommon = require("Shared.Generation.Hulls.HullCommon")
+local HullParts = require("Shared.Generation.Hulls.HullParts")
 
 ---@class FlameRevolveHull
 ---@overload fun(self: FlameRevolveHull): FlameRevolveHull class internal
@@ -34,6 +35,7 @@ function FlameRevolveHull:generate(seed, params)
         rings[#rings + 1] = { z = st.z, points = HullShapes:modify(points, st.z / length * 2, st.z, params.modifiers or {}) }
     end
     builder:loft(rings)
+    HullParts:add(builder, rings, seed, params.parts)
     local mesh, sockets = builder:finish(params.radius, params.flat)
     return { mesh = mesh, sockets = sockets, generator = HullCommon:record(self.id, seed, { preset = preset }, sockets) }
 end

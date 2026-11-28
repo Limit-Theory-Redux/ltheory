@@ -10,6 +10,7 @@ local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
 local FractalOutline = require("Shared.Generation.Hulls.FractalOutline")
 local HullShapes = require("Shared.Generation.Hulls.HullShapes")
 local HullCommon = require("Shared.Generation.Hulls.HullCommon")
+local HullParts = require("Shared.Generation.Hulls.HullParts")
 
 ---@class FractalExtrudeHull
 ---@overload fun(self: FractalExtrudeHull): FractalExtrudeHull class internal
@@ -53,6 +54,7 @@ function FractalExtrudeHull:generate(seed, params)
         rings[#rings + 1] = { z = z * scale[3], points = points }
     end
     builder:loft(rings)
+    HullParts:add(builder, rings, seed, params.parts)
     for _, descriptor in ipairs(params.sockets or {}) do
         local ring = rings[math.floor(steps * (descriptor.at or 0.3) + 0.5) + 1]
         local width = 0

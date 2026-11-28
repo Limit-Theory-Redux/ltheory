@@ -10,6 +10,7 @@ local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
 local FlameProfile = require("Shared.Generation.Hulls.FlameProfile")
 local HullShapes = require("Shared.Generation.Hulls.HullShapes")
 local HullCommon = require("Shared.Generation.Hulls.HullCommon")
+local HullParts = require("Shared.Generation.Hulls.HullParts")
 
 ---@class IndustrialHull
 ---@overload fun(self: IndustrialHull): IndustrialHull class internal
@@ -67,6 +68,7 @@ function IndustrialHull:generate(seed, params)
         rings[#rings + 1] = { z = st.z, points = points }
     end
     builder:loft(rings)
+    HullParts:add(builder, rings, seed, params.parts)
 
     -- Hardpoints: on the top of the wings near their tips (the outermost upper wing point), else on
     -- the fore hull.

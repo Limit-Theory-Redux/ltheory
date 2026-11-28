@@ -12,6 +12,13 @@ local FIGHTER_GUNS = {
         mountRole = Weapon.MountRole.Line },
 }
 -- A frigate's mount decks, nose to tail: lasers fore, point defence and plasma amidships.
+-- What each kind carries on its hull (`HullParts`): engines, a canopy or a bridge, a fin, greebles.
+local PARTS = {
+    Fighter = { engines = 2, cockpit = true, greebles = 6 },
+    Hauler = { engines = 4, bridge = true, greebles = 22 },
+    Miner = { engines = 2, greebles = 12 },
+    Frigate = { engines = 4, bridge = true, fin = true, greebles = 30 },
+}
 local FRIGATE_DECKS = {
     { pairId = Weapon.MountPairId.ForeOuter, zone = Weapon.MountZone.Fore, mountSizeClass = Weapon.MountSizeClass.M,
         mountRole = Weapon.MountRole.Line, at = 0.2, xFactor = 0.55 },
@@ -34,11 +41,11 @@ local HullStyles = {
     Industrial = {
         name = "Industrial",
         kinds = {
-            Fighter = { id = "industrial", params = { preset = "classic", prismSides = 6, chamferSteps = 4,
+            Fighter = { id = "industrial", params = { parts = PARTS.Fighter, preset = "classic", prismSides = 6, chamferSteps = 4,
                 wingSpan = 2.0, wingSweepDeg = 20, hardpoints = FIGHTER_GUNS } },
-            Hauler = { id = "flame-extrude", params = { preset = "bulbous", depth = 5, bevel = 0.5 } },
-            Miner = { id = "industrial", params = { preset = "bulbous", prismSides = 8, cylinder = true, wingSpan = 0 } },
-            Frigate = { id = "fractal-extrude", params = { weights = { linear = 1, swirl = 0.3 }, sockets = FRIGATE_DECKS } },
+            Hauler = { id = "flame-extrude", params = { parts = PARTS.Hauler, preset = "bulbous", depth = 5, bevel = 0.5 } },
+            Miner = { id = "industrial", params = { parts = PARTS.Miner, preset = "bulbous", prismSides = 8, cylinder = true, wingSpan = 0 } },
+            Frigate = { id = "fractal-extrude", params = { parts = PARTS.Frigate, weights = { linear = 1, swirl = 0.3 }, sockets = FRIGATE_DECKS } },
         },
     },
     -- Sharp and splintered: triangular serrated fighters with swept, angled wings, jagged freighters,
@@ -46,11 +53,11 @@ local HullStyles = {
     Crystalline = {
         name = "Crystalline",
         kinds = {
-            Fighter = { id = "industrial", params = { preset = "serrated", prismSides = 3, wingSpan = 3.0,
+            Fighter = { id = "industrial", params = { parts = PARTS.Fighter, preset = "serrated", prismSides = 3, wingSpan = 3.0,
                 wingSweepDeg = 35, cutDeg = 8, noise = 0.12, hardpoints = FIGHTER_GUNS } },
-            Hauler = { id = "flame-extrude", params = { preset = "plasma", noise = 0.15, depth = 3, bevel = 0.1 } },
-            Miner = { id = "flame-revolve", params = { preset = "classic", prismSides = 6 } },
-            Frigate = { id = "fractal-extrude", params = { weights = { linear = 1, swirl = 0.55, horseshoe = 0.2 },
+            Hauler = { id = "flame-extrude", params = { parts = PARTS.Hauler, preset = "plasma", noise = 0.15, depth = 3, bevel = 0.1 } },
+            Miner = { id = "flame-revolve", params = { parts = PARTS.Miner, preset = "classic", prismSides = 6 } },
+            Frigate = { id = "fractal-extrude", params = { parts = PARTS.Frigate, weights = { linear = 1, swirl = 0.55, horseshoe = 0.2 },
                 modifiers = { ribs = 12, dorsal = 1.6, wedge = 0.4 }, sockets = FRIGATE_DECKS } },
         },
     },

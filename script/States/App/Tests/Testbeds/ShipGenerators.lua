@@ -6,7 +6,9 @@
 -- Launch: ./bin/ltr.exe Testbeds/ShipGenerators
 --         (or: cargo run -- Testbeds/ShipGenerators)
 -- Camera: right mouse turns, the wheel zooms.
--- Environment: LTHEORY_GALLERY_ONLY=<id,id,...> shows only those generators.
+-- Environment: LTHEORY_GALLERY_ONLY=<id,id,...> shows only those generators; LTHEORY_GALLERY_STYLES=1
+-- shows the hull styles instead (`HullStyleDefs`): a row per style and ship kind, as factions build them;
+-- LTHEORY_GALLERY_ROWS=<n,n,...> keeps only those rows (counted as listed), for a closer look.
 -- Design: doc/script/ship-generators.md
 
 local Application             = require("States.Application")
@@ -20,6 +22,7 @@ local RenderCoreSystem        = require("Modules.Rendering.Systems.RenderCoreSys
 local ConstructManager        = require("Modules.Constructs.Managers.ConstructManager")
 local HullGenerators          = require("Modules.Constructs.Managers.Generators.HullGenerators")
 local FlameProfile            = require("Shared.Generation.Hulls.FlameProfile")
+local HullStyles              = require("Shared.Definitions.HullStyleDefs")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
 local OrbitCameraController   = require("Modules.Cameras.Managers.CameraControllers.OrbitCameraController")
@@ -73,24 +76,52 @@ function ShipGeneratorsTestbed:onInit()
     self.star = star
 
     self.constructs = ConstructManager(Registry, self.world)
-    self.rows = HullGenerators:ids()
+    -- Each row: a label and the generation of each column's design.
+    self.rows = {}
+    if os.getenv("LTHEORY_GALLERY_STYLES") == "1" then
+        local styleNames = {}
+        for name in pairs(HullStyles.styles) do if name ~= "Legacy" then styleNames[#styleNames + 1] = name end end
+        table.sort(styleNames)
+        for _, styleName in ipairs(styleNames) do
+            for _, kind in ipairs({ "Fighter", "Hauler", "Miner", "Frigate" }) do
+                local generation = HullStyles.styles[styleName].kinds[kind]
+                if generation then
+                    self.rows[#self.rows + 1] = { label = styleName .. " " .. kind, generation = function() return generation end }
+                end
+            end
+        end
+    end
+    local ids = HullGenerators:ids()
     local only = os.getenv("LTHEORY_GALLERY_ONLY")
     if only then
         local wanted = {}
         for id in only:gmatch("[^,]+") do wanted[#wanted + 1] = id end
-        self.rows = wanted
+        ids = wanted
+    end
+    if #self.rows == 0 then
+        for _, id in ipairs(ids) do
+            self.rows[#self.rows + 1] = { label = id, generation = function(column)
+                if id == HullGenerators.Legacy.LayeredCapital then return { id = id } end
+                return { id = id, params = paramsFor(id, column) }
+            end }
+        end
+    end
+    local keep = os.getenv("LTHEORY_GALLERY_ROWS")
+    if keep then
+        local kept = {}
+        for n in keep:gmatch("%d+") do kept[#kept + 1] = self.rows[tonumber(n)] end
+        self.rows = kept
     end
     local rowCount = #self.rows
-    for row, id in ipairs(self.rows) do
+    for row, entry in ipairs(self.rows) do
+        local id = entry.label
         for column = 1, COLUMNS do
             local position = Position((column - (COLUMNS + 1) / 2) * SPACING, ((rowCount + 1) / 2 - row) * SPACING, 0)
-            local params = paramsFor(id, column)
-            local generation = { id = id, params = params }
-            if id == HullGenerators.Legacy.LayeredCapital then generation = { id = id } end
+            local generation = entry.generation(column)
             local ok, err = pcall(function()
                 local handle = self.constructs:createShip({
                     seed = SEED + row * 101 + column,
-                    shipType = id == HullGenerators.Legacy.Basic and Enums.ShipType.Basic or Enums.ShipType.Fighter,
+                    shipType = generation.id == HullGenerators.Legacy.Basic and Enums.ShipType.Basic or Enums.ShipType.Fighter,
                     config = { generation = generation, position = position, scale = HULL_SCALE, isKinematic = true, hull = 1,
                         -- Three-quarter view: nose to the left and toward the camera, from a little above.
                         rotation = Quat.FromEuler(-2.3, -0.35, 0) },
@@ -128,7 +159,7 @@ function ShipGeneratorsTestbed:onRender(data)
     CelestialLightingSystem:update(self.star)
     RenderCoreSystem:render(data)
     local lines = { "Ship generators (rows from the top):" }
-    for row, id in ipairs(self.rows) do lines[#lines + 1] = string.format("%d  %s", row, id) end
+    for row, entry in ipairs(self.rows) do lines[#lines + 1] = string.format("%d  %s", row, entry.label) end
     self:immediateUI(function()
         for i, line in ipairs(lines) do
             DrawEx.TextAdditive(HUD_FONT, line, HUD_FONT_SIZE, HUD_X, HUD_Y + (i - 1) * HUD_LINE, 40, 20,
