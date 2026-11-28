@@ -119,7 +119,7 @@ function HullParts:add(builder, rings, seed, parts)
             end
             canopy[#canopy + 1] = { z = z, points = points }
         end
-        builder:loft(canopy)
+        builder:tagged(builder.Tag.Canopy, function() builder:loft(canopy) end)
     end
 
     if parts.bridge then
@@ -129,6 +129,10 @@ function HullParts:add(builder, rings, seed, parts)
         local hx, hy, hz = math.max(s.width * 0.3, L * 0.02), L * 0.025, L * 0.06
         box(builder, 0, s.top + hy * 0.8, z, hx, hy, hz)
         box(builder, 0, s.top + hy * 2.3, z + hz * 0.3, hx * 0.65, hy * 0.7, hz * 0.6)
+        -- The bridge's windows: one glazed band around the upper block, just proud of it.
+        builder:tagged(builder.Tag.Bridge, function()
+            box(builder, 0, s.top + hy * 2.45, z + hz * 0.3, hx * 0.67, hy * 0.12, hz * 0.62)
+        end)
     end
 
     if parts.hood then

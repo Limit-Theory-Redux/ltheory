@@ -21,11 +21,26 @@ local HullBuilder = Class("HullBuilder", function(self)
     self.sockets = {}
 end)
 
+-- What a part is, for the hull material (the second texture coordinate): the main body (where
+-- windows go), a bridge, a canopy, or anything else (wings, nacelles, fittings).
+HullBuilder.Tag = { Hull = 0, Bridge = 1, Canopy = 2, Body = 3 }
+
 ---@return integer index 0-based, as the mesh counts
 function HullBuilder:vertex(x, y, z, u, v)
     local vertices = self.vertices
-    vertices[#vertices + 1] = { x, y, z, u or 0, v or 0 }
+    vertices[#vertices + 1] = { x, y, z, u or 0, v or self.tag or 0 }
     return #vertices - 1
+end
+
+---Tags what `build` adds (in its vertices' second texture coordinate: the hull material draws a
+---bridge's window bands or a canopy's glass there).
+---@param tag integer HullBuilder.Tag
+---@param build fun()
+function HullBuilder:tagged(tag, build)
+    local before = self.tag
+    self.tag = tag
+    build()
+    self.tag = before
 end
 
 function HullBuilder:tri(a, b, c)

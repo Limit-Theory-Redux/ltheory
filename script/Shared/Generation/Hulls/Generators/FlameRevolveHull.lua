@@ -34,7 +34,7 @@ function FlameRevolveHull:generate(seed, params)
         local points = HullShapes:circle(sides, math.max(st.r, 0.05), 1, 0)
         rings[#rings + 1] = { z = st.z, points = HullShapes:modify(points, st.z / length * 2, st.z, params.modifiers or {}) }
     end
-    builder:loft(rings)
+    builder:tagged(builder.Tag.Body, function() builder:loft(rings) end)
     HullParts:add(builder, rings, seed, params.parts)
     local mesh, sockets = builder:finish(params.radius, params.flat)
     return { mesh = mesh, sockets = sockets, generator = HullCommon:record(self.id, seed, { preset = preset }, sockets) }

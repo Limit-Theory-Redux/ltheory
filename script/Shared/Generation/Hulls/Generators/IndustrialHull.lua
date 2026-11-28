@@ -69,7 +69,7 @@ function IndustrialHull:generate(seed, params)
         end
         rings[#rings + 1] = { z = st.z, points = points }
     end
-    builder:loft(rings)
+    builder:tagged(builder.Tag.Body, function() builder:loft(rings) end)
     HullParts:add(builder, rings, seed, params.parts)
 
     -- Hardpoints: on the top of the wings near their tips (the outermost upper wing point), else on

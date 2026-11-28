@@ -53,7 +53,7 @@ function FractalExtrudeHull:generate(seed, params)
         for _, p in ipairs(points) do p[1], p[2] = p[1] * scale[1], p[2] * scale[2] end
         rings[#rings + 1] = { z = z * scale[3], points = points }
     end
-    builder:loft(rings)
+    builder:tagged(builder.Tag.Body, function() builder:loft(rings) end)
     HullParts:add(builder, rings, seed, params.parts)
     for _, descriptor in ipairs(params.sockets or {}) do
         local ring = rings[math.floor(steps * (descriptor.at or 0.3) + 0.5) + 1]

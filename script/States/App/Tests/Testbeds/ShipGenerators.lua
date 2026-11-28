@@ -25,6 +25,7 @@ local ConstructManager        = require("Modules.Constructs.Managers.ConstructMa
 local HullGenerators          = require("Modules.Constructs.Managers.Generators.HullGenerators")
 local FlameProfile            = require("Shared.Generation.Hulls.FlameProfile")
 local HullStyles              = require("Shared.Definitions.HullStyleDefs")
+local ShipKinds               = require("Shared.Definitions.ShipKindDefs")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
 local OrbitCameraController   = require("Modules.Cameras.Managers.CameraControllers.OrbitCameraController")
@@ -41,8 +42,12 @@ local SEED = 20261128
 local CAMERA_NAME = "ShipGeneratorsTestbed"
 local STAR_RADIUS_M, STAR_DISTANCE_M = 7e8, 1.5e11
 local COLUMNS = tonumber(os.getenv("LTHEORY_GALLERY_COLUMNS")) or 5
--- A hull's radius is about 1 before its scale; the gallery's spacing is in game units.
-local HULL_SCALE, SPACING = 0.01, 0.032
+-- How much closer than the whole gallery the camera starts (LTHEORY_GALLERY_ZOOM, 1 by default).
+local ZOOM = tonumber(os.getenv("LTHEORY_GALLERY_ZOOM")) or 1
+-- A hull's radius is about 1 before its scale; the gallery's spacing is in game units. Style rows
+-- draw each kind at its size in the game (its hull's scale): the hull material's details are in
+-- metres, so they show at their true size; the spacing follows the largest hull.
+local HULL_SCALE, SPACING_PER_SCALE = 0.01, 3.2
 
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
@@ -100,9 +105,11 @@ function ShipGeneratorsTestbed:onInit()
         table.sort(styleNames)
         for _, styleName in ipairs(styleNames) do
             for _, kind in ipairs({ "Fighter", "Bomber", "Hauler", "Miner", "Frigate" }) do
-                local generation = HullStyles.styles[styleName].kinds[kind]
+                local generation = HullStyles.generationOf(HullStyles.styles[styleName], kind)
                 if generation then
-                    self.rows[#self.rows + 1] = { label = styleName .. " " .. kind, generation = function() return generation end }
+                    local hull = ShipKinds[kind] and ShipKinds[kind].hull or Enums.ShipHulls.Solo
+                    self.rows[#self.rows + 1] = { label = styleName .. " " .. kind, generation = function() return generation end,
+                        scale = Config.game.shipHulls.scale[hull] }
                 end
             end
         end
@@ -129,6 +136,9 @@ function ShipGeneratorsTestbed:onInit()
         self.rows = kept
     end
     local rowCount = #self.rows
+    local largest = 0
+    for _, entry in ipairs(self.rows) do largest = math.max(largest, entry.scale or HULL_SCALE) end
+    local SPACING = SPACING_PER_SCALE * largest
     for row, entry in ipairs(self.rows) do
         local id = entry.label
         for column = 1, COLUMNS do
@@ -138,12 +148,12 @@ function ShipGeneratorsTestbed:onInit()
                 local handle = self.constructs:createShip({
                     seed = SEED + row * 101 + column,
                     shipType = generation.id == HullGenerators.Legacy.Basic and Enums.ShipType.Basic or Enums.ShipType.Fighter,
-                    config = { generation = generation, position = position, scale = HULL_SCALE, isKinematic = true, hull = 1,
+                    config = { generation = generation, position = position, scale = entry.scale or HULL_SCALE, isKinematic = true, hull = 1,
                         -- Three-quarter view: nose to the left and toward the camera, from a little above.
                         rotation = Quat.FromEuler(-2.3, -0.35, 0) },
                 })
-                -- Every hull the same size on screen, whatever its generator's own scale.
-                handle.rigidBody:setScale(HULL_SCALE / math.max(handle.generatedMesh:getRadius(), 1e-6))
+                -- Its scale whatever its generator's own mesh size.
+                handle.rigidBody:setScale((entry.scale or HULL_SCALE) / math.max(handle.generatedMesh:getRadius(), 1e-6))
             end)
             if not ok then Log.Warn("ShipGeneratorsTestbed: %s, column %d: %s", id, column, tostring(err)) end
         end
@@ -152,7 +162,7 @@ function ShipGeneratorsTestbed:onInit()
     local camera = CameraEntity()
     CameraManager:registerCamera(CAMERA_NAME, camera)
     self.camera = OrbitCameraController(camera, {
-        initialPitch = 0.2, distance = SPACING * math.max(rowCount * 0.9, COLUMNS * 0.4, 0.8), minDistance = 0.01, maxDistance = 5, zoomRatio = 0.15,
+        initialPitch = 0.2, distance = SPACING * math.max(rowCount * 0.9, COLUMNS * 0.4, 0.8) / ZOOM, minDistance = 0.0005, maxDistance = 5, zoomRatio = 0.15,
         mouseSensitivity = 0.01,
     })
     camera:get(CameraDataComponent):setController(self.camera)

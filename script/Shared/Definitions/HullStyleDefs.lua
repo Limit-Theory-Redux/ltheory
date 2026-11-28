@@ -4,6 +4,8 @@
 ---a ship without a faction in `independent`'s. Mount sockets (`hardpoints`, `sockets`) carry the mounts'
 ---pair, size and role, which the armaments' mount discovery takes (`ArmamentRecipeDefs`).
 
+local ShipRulesets = require("Config.Gen.ShipRulesets")
+
 local Weapon = Enums.Weapon
 
 -- A fighter's guns: a pair of medium line mounts, on its wing tips (or its fore hull without wings).
@@ -50,6 +52,8 @@ local FRIGATE_DECKS = {
 ---@field kinds table<string, { id: string, params: table }> Ship kind -> its hull's generation
 
 ---@type table<string, HullStyle>
+-- A style's `material`: its hull's `Materials.ShipHull` params (res/shader/fragment/material/shiphull.glsl),
+-- each `{x, y, z, w}`, sizes in metres; a kind's `material` fields override the style's.
 local HullStyles = {
     -- The hulls ships had before styles: every kind its ship type's legacy generator.
     Legacy = { name = "Legacy", kinds = {} },
@@ -57,6 +61,10 @@ local HullStyles = {
     -- ribbed warships.
     Industrial = {
         name = "Industrial",
+        -- Grey-blue plating with orange hazard stripes, warm cabin lights, blue-white drives.
+        material = { hullColor = { 0.42, 0.46, 0.52, 0.7 }, accentColor = { 0.95, 0.45, 0.08, 0.6 },
+            panel = { 5, 0.25, 0.35, 0 }, windows = { 1.8, 0.45, 2, 1 }, glowColor = { 1.0, 0.75, 0.45, 1.1 },
+            engine = { 0.45, 0.7, 1.0, 0.85 } },
         kinds = {
             Fighter = { id = "hard-surface", params = { parts = PARTS.Fighter, hardpoints = FIGHTER_GUNS,
                 length = { 9, 11 }, width = { 0.9, 1.05 }, height = { 0.55, 0.7 }, bevel = 0.45, steps = 2,
@@ -106,6 +114,10 @@ local HullStyles = {
     -- carapace plates. A species' kinds share the body plan in different proportions.
     Alien = {
         name = "Alien",
+        -- A dark violet skin in small irregular scales, green bioluminescent pores and drives.
+        material = { hullColor = { 0.42, 0.3, 0.55, 0.9 }, accentColor = { 0, 0, 0, 0 },
+            panel = { 2.5, 0.06, 0.7, 0 }, windows = { 3.0, 0.3, 3, 2 }, glowColor = { 0.35, 1.0, 0.55, 1.1 },
+            engine = { 0.3, 1.0, 0.5, 0.85 } },
         kinds = {
             Fighter = { id = "organic", params = { hardpoints = FIGHTER_GUNS, length = { 8, 10 }, girth = { 0.8, 1.0 },
                 blades = { span = { 2.6, 3.6 }, curve = { 0.6, 1.2 } }, tendrils = { pairs = { 1, 1.99 } },
@@ -130,6 +142,10 @@ local HullStyles = {
     -- forward-swept wings, canted fins, ram spears.
     Crystalline = {
         name = "Crystalline",
+        -- Pale silver in long, fine-seamed plates, cyan lines and lights, cyan drives.
+        material = { hullColor = { 0.8, 0.84, 0.92, 0.8 }, accentColor = { 0.25, 0.85, 1.0, 0.4 },
+            panel = { 8, 0.15, 0.2, 0 }, windows = { 1.6, 0.5, 1, 1 }, glowColor = { 0.4, 0.9, 1.0, 1.1 },
+            engine = { 0.35, 0.85, 1.0, 0.85 } },
         kinds = {
             Fighter = { id = "hard-surface", params = { parts = PARTS.Fighter, hardpoints = FIGHTER_GUNS,
                 sides = 6, bevel = 1, smoothAngle = 12, length = { 10, 12 }, width = { 0.75, 0.9 }, height = { 0.45, 0.6 },
@@ -178,7 +194,14 @@ local byFactionType = {
 local independent = "Industrial"
 
 ---@class HullStyleDefs
-local HullStyleDefs = { styles = HullStyles }
+local HullStyleDefs = { styles = HullStyles, ruleset = ShipRulesets.StandardShips }
+
+---Roll hull features by another ship-generation ruleset (`Config.Gen.ShipRulesets`) from now on.
+---@param ruleset table
+function HullStyleDefs.setRuleset(ruleset)
+    HullStyleDefs.ruleset = ruleset
+    for _, style in pairs(HullStyles) do style.generations = nil end
+end
 
 ---The style of a faction type (nil for no faction).
 ---@param factionType integer|nil An `Enums.FactionType`
@@ -192,7 +215,26 @@ end
 ---@param kindName string
 ---@return table|nil {id, params}
 function HullStyleDefs.generationOf(style, kindName)
-    return style.kinds[kindName]
+    local kind = style.kinds[kindName]
+    if not kind or not style.material then return kind end
+    style.generations = style.generations or {}
+    local generation = style.generations[kindName]
+    if not generation then
+        -- The style's material with the kind's own fields over it.
+        local material = {}
+        for k, v in pairs(style.material) do material[k] = v end
+        for k, v in pairs(kind.material or {}) do material[k] = v end
+        -- The ruleset's feature rules: its defaults, the style's over them, the kind's over both.
+        local ruleset = HullStyleDefs.ruleset
+        local features = {}
+        for _, rules in ipairs({ ruleset.features, ruleset.styles and ruleset.styles[style.name],
+            ruleset.kinds and ruleset.kinds[kindName] }) do
+            for k, v in pairs(rules or {}) do features[k] = v end
+        end
+        generation = { id = kind.id, params = kind.params, material = material, features = features }
+        style.generations[kindName] = generation
+    end
+    return generation
 end
 
 return HullStyleDefs

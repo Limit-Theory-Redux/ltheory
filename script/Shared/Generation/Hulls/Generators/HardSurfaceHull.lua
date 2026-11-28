@@ -106,7 +106,7 @@ function HardSurfaceHull:generate(seed, params)
     end
     for _, ring in ipairs(seamed) do rings[#rings + 1] = ring end
     table.sort(rings, function(a, b) return a.z < b.z end)
-    builder:loft(rings)
+    builder:tagged(builder.Tag.Body, function() builder:loft(rings) end)
 
     -- Wings: tapered panels from the body's side, in two segments for a kink.
     local wingTop = nil

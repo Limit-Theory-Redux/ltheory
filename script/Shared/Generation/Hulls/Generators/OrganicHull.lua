@@ -72,7 +72,7 @@ function OrganicHull:generate(seed, params)
         end
         rings[#rings + 1] = { z = (u - 0.5) * L, points = points }
     end
-    builder:loft(rings)
+    builder:tagged(builder.Tag.Body, function() builder:loft(rings) end)
     HullParts:add(builder, rings, seed, params.parts)
 
     -- Carapace plates: overlapping ridged scales along the back, each a flattened lobe.

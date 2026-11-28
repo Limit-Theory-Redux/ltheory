@@ -45,7 +45,7 @@ function FlameExtrudeHull:generate(seed, params)
         for i = #right, 1, -1 do points[#points + 1] = { -right[i][1], right[i][2] } end
         rings[#rings + 1] = { z = st.z, points = HullShapes:modify(points, st.z / length * 2, st.z, params.modifiers or {}) }
     end
-    builder:loft(rings)
+    builder:tagged(builder.Tag.Body, function() builder:loft(rings) end)
     HullParts:add(builder, rings, seed, params.parts)
     for _, descriptor in ipairs(params.hardpoints or {}) do
         local st = stations[math.max(1, math.floor(#stations * (descriptor.at or 0.3)))]

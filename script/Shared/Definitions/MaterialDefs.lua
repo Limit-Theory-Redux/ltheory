@@ -46,6 +46,31 @@ MaterialType {
 }
 
 ---@class Materials
+---@field ShipHull MaterialType
+-- A generated hull, procedural over the metal: plating, paint, accent stripes, lit windows and
+-- engine glow (res/shader/fragment/material/shiphull.glsl). Per design: the hull style's colours
+-- and the design's seed (`panel.w`), see ShipGenerator.
+MaterialType {
+    name     = "ShipHull",
+    shader   = { "wvp", "material/shiphull" },
+    state    = { blend = BlendMode.Disabled },
+    defaults = {
+        hullColor   = Vec4f(0.45, 0.47, 0.5, 0.6),
+        accentColor = Vec4f(0.8, 0.45, 0.15, 0.0),
+        panel       = Vec4f(5.0, 0.25, 0.35, 0.0),
+        windows     = Vec4f(1.8, 0.35, 2.0, 0.0),
+        glowColor   = Vec4f(1.0, 0.8, 0.5, 4.0),
+        engine      = Vec4f(0.4, 0.7, 1.0, 0.85),
+        features    = Vec4f(1.0, 1.0, 0.0, 0.0),
+    },
+    textures = {
+        texDiffuse = { tex = Cache.Texture('metal/01_d') },
+        texNormal  = { tex = Cache.Texture('metal/01_n') },
+        texSpec    = { tex = Cache.Texture('metal/01_s') },
+    },
+}
+
+---@class Materials
 ---@field DebugColor MaterialType
 MaterialType {
     name     = "DebugColor",
