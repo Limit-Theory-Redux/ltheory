@@ -359,6 +359,12 @@ function SpawnerSystem:spawnAgent(spec)
         health:setMaxHealth(kind.hullHealth)
         health:setCurrentHealth(kind.hullHealth)
     end
+    -- A kind with a shield: hits take it down first, and it recharges (`ShieldSystem`).
+    local defense = kind.shield and ship:get(ConstructComponents.Defense)
+    if defense then
+        defense:setMaxShield(kind.shield)
+        defense:setShieldRegen(kind.shieldRegen or 0)
+    end
     self.agents[#self.agents + 1] = { entity = ship, handle = handle, name = name, kind = spec.kind, battery = battery, seed = seed,
         generation = hullConfig.generation, hull = hullConfig.hull }
     if spec.economy ~= false then

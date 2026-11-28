@@ -382,6 +382,8 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
     if not impact or not position then
         return
     end
+    -- A shield hit lights the target's shield bubble (and holds off its recharge).
+    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position) end
     local preset = (shieldUp and impact.shield) or impact.hull
     if not preset then
         return

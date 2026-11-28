@@ -423,6 +423,8 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
     if not impact then
         return
     end
+    -- A shield hit lights the target's shield bubble (and holds off its recharge).
+    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position) end
     local preset = (shieldUp and impact.shield) or impact.hull
     if not preset then
         return
