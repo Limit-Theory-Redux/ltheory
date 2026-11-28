@@ -37,6 +37,7 @@ local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 local BeamSystem = require("Modules.Constructs.Systems.BeamSystem")
 local ExplosionEffectEntity = require("Modules.Constructs.Entities.ExplosionEffectEntity")
 local DebrisSystem = require("Modules.Constructs.Systems.DebrisSystem")
+local SalvageComponents = require("Modules.Salvage.Components")
 local Pulse = require("Legacy.GameObjects.Entities.Effects.Pulse")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 
@@ -66,6 +67,7 @@ local WeaponCombatSystem = Class("WeaponCombatSystem", function(self, world)
     -- Death explosions still burning (ExplosionEffectSystem removes them)
     self.explosions = {}
     self.explosionCount = 0 -- for each explosion's seed
+    self.fateRng = RNG.Create(7741) -- how each lost ship ends
 end)
 
 ---Run a battery from now on. Gives it the physics world and a capacitor
@@ -439,10 +441,19 @@ function WeaponCombatSystem:explodeDestroyedTargets()
                 -- It carries on with the ship's motion, as a wreck would.
                 velocity = { x = v.x, y = v.y, z = v.z },
             })
-            -- And it breaks up: pieces of its hull fly off, burnt (`DebrisSystem`).
-            local render = record.entity:get(RenderingComponents.Render)
-            local meshes = render and render:getMeshes()
-            DebrisSystem:breakUp(record.body, meshes and meshes[1] and meshes[1].material)
+            -- How it ends: it breaks up (pieces of its hull fly off, `DebrisSystem`), or its hull keeps
+            -- burning a while (its wreck carries the fires, `FireSystem`), or it just goes dark. Small
+            -- craft come apart more often; a burning hull burns longer the larger it is.
+            local fate = self.fateRng:getUniform()
+            local breakShare = record.sizeClass == "small" and 0.45 or 0.3
+            if fate < breakShare then
+                local render = record.entity:get(RenderingComponents.Render)
+                local meshes = render and render:getMeshes()
+                DebrisSystem:breakUp(record.body, meshes and meshes[1] and meshes[1].material)
+            elseif fate < breakShare + (1 - breakShare) * 0.55 then
+                local seconds = (record.sizeClass == "small" and 20 or 35) + self.fateRng:getUniformRange(0, 25)
+                record.entity:add(SalvageComponents.Burning(Engine:getTime() + seconds))
+            end
         end
     end
 end

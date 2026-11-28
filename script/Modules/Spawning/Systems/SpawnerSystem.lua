@@ -23,6 +23,7 @@ local FactionSystems      = require("Modules.Factions.Systems")
 local CoreComponents      = require("Modules.Core.Components")
 local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
 local WreckSystem         = require("Modules.Salvage.Systems.WreckSystem")
+local Salvage             = require("Modules.Salvage.Components")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
 local _                   = require("Modules.People.Systems")
 
@@ -453,7 +454,9 @@ function SpawnerSystem:removeShip(ship)
         local quantity = InventoryManager:count(inventory, itemId)
         if quantity > 0 then cargo[itemId] = quantity end
     end
+    local burning = entity:get(Salvage.Burning)
     WreckSystem:wreck({ kind = ship.kind, seed = ship.seed, generation = ship.generation, hull = ship.hull,
+        burnUntil = burning and burning:getUntil(),
         name = ship.name, position = Position(p.x, p.y, p.z),
         velocity = Vec3d(v.x, v.y, v.z), rotation = body:getRot(), cargo = cargo })
     FactionSystems.CombatAgent:release(entity)

@@ -1,0 +1,54 @@
+#include fragment
+#include math
+#include noise
+#include draw_block
+
+// A fire plume from a breach in a burning hull, on an axis billboard (vertex/billboard/axis_draw):
+// uv.x across it, uv.y along it (-1 at the breach, 1 at the tip). In space flames don't rise: they
+// jet out of the hull. Turbulence streams outward along the plume; the root burns white-yellow, then
+// orange and red, and the tip turns to dark soot. Premultiplied alpha: the soot darkens what is
+// behind it, the flame adds its light.
+//   drawUser[0]: x seconds (wrapped), y strength (0 out .. 1 full), z seed
+//   drawUser[1]: xy size (half width, half length), set for the vertex shader
+
+#define time (drawUser[0].x)
+#define strength (drawUser[0].y)
+#define seed (drawUser[0].z)
+
+float smoothValue(vec2 x) {
+  vec2 f = floor(x), i = fract(x);
+  i = i * i * (3.0 - 2.0 * i);
+  return mix(mix(noise(f), noise(f + vec2(1, 0)), i.x),
+             mix(noise(f + vec2(0, 1)), noise(f + vec2(1, 1)), i.x), i.y);
+}
+
+float turbulence(vec2 p) {
+  float sum = 0.0, amp = 0.5;
+  for (int k = 0; k < 4; k++) { sum += amp * smoothValue(p); p = p * 2.07 + 13.1; amp *= 0.5; }
+  return sum / 0.9375;
+}
+
+void main() {
+  float t = uv.y * 0.5 + 0.5;  // 0 at the breach, 1 at the tip
+  // The plume widens as it goes, and wavers.
+  float width = mix(0.3, 1.0, sqrt(t));
+  float waver = (turbulence(vec2(t * 3.0 - time * 1.7, seed)) - 0.5) * 0.6 * t;
+  float x = uv.x / width + waver;
+  // Turbulence streaming out of the breach; it frays the plume's edge into tongues.
+  float n = turbulence(vec2(x * 1.8 + seed, t * 4.0 - time * 3.2));
+  float fine = turbulence(vec2(x * 5.0 - seed, t * 9.0 - time * 6.0));
+  float flicker = 0.85 + 0.15 * sin(time * 17.0 + seed * 3.0);
+  float edge = abs(x) + (n - 0.5) * 0.9 * (0.3 + t) + (fine - 0.5) * 0.25;
+  float body = (1.0 - smoothstep(0.2, 0.75, edge)) * (1.0 - smoothstep(0.45 + 0.3 * n, 1.0, t)) * smoothstep(0.0, 0.05, t);
+  float density = smoothstep(0.08, 0.7, body * (0.55 + 0.9 * n));
+  // Heat falls off along the plume; where it is cool, soot.
+  float heat = density * (1.5 - t * 1.4) * flicker * (0.8 + 0.4 * fine);
+  vec3 flame = vec3(1.0, 0.22, 0.04) * smoothstep(0.05, 0.45, heat)
+             + vec3(0.0, 0.42, 0.12) * smoothstep(0.35, 0.85, heat)
+             + vec3(0.0, 0.3, 0.55) * smoothstep(0.8, 1.3, heat);
+  float soot = smoothstep(0.35, 0.8, t) * density;
+  float alpha = clamp(density * 0.85 + soot * 0.4, 0.0, 1.0) * strength;
+  vec3 c = flame * 3.5 * (1.0 - soot * 0.7) * strength;
+  outColor = vec4(c * density, alpha);
+  FRAGMENT_CORRECT_DEPTH;
+}

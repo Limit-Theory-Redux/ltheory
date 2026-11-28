@@ -23,6 +23,8 @@ local WreckComponent = Subclass("WreckComponent", Component, function(self, spec
     self.seed = spec.seed
     self.generation = spec.generation
     self.hull = spec.hull
+    -- When its hull's fires go out (`Engine:getTime()`), nil for none.
+    self.burnUntil = spec.burnUntil
     self.name = spec.name
     self.scrap = spec.scrap or 0
     self.cargo = spec.cargo or {}
@@ -40,6 +42,11 @@ end
 ---@return integer
 function WreckComponent:getSeed()
     return self.seed
+end
+
+---@return number|nil When its hull's fires go out (`Engine:getTime()`), nil for none
+function WreckComponent:getBurnUntil()
+    return self.burnUntil
 end
 
 ---@return number Seconds (`Engine:getTime()`) when it was lost

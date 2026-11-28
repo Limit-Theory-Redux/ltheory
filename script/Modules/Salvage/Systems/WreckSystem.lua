@@ -60,7 +60,7 @@ function WreckSystem:getWrecks()
 end
 
 ---Leaves the wreck of a ship of `kind` where it was lost, drifting on as it moved.
----@param spec { kind: string, seed: integer, generation: table|nil, hull: integer|nil, name: string, position: Position, velocity: Vec3d|nil, rotation: Quat|nil, cargo: table<integer, integer>|nil }
+---@param spec { kind: string, seed: integer, generation: table|nil, hull: integer|nil, burnUntil: number|nil, name: string, position: Position, velocity: Vec3d|nil, rotation: Quat|nil, cargo: table<integer, integer>|nil }
 ---@return Entity wreck
 function WreckSystem:wreck(spec)
     local kind = ShipKinds[spec.kind] or {}
@@ -68,6 +68,7 @@ function WreckSystem:wreck(spec)
     local wreck = Entity.Create("Wreck",
         NameComponent(name),
         Salvage.Wreck({ kind = spec.kind, seed = spec.seed, generation = spec.generation, hull = spec.hull,
+            burnUntil = spec.burnUntil,
             name = name, scrap = kind.scrap,
             cargo = spec.cargo, integrity = kind.wreckIntegrity }),
         Presence.Components.VirtualBody(spec.position, spec.velocity, spec.rotation, self.drag),
@@ -105,6 +106,9 @@ function WreckSystem:buildHulk(wreck)
     hulk:get(NameComponent):setName(data:getName())
     -- Burnt: the hull material chars it, embers cooling from when it was lost.
     hulk:add(Salvage.Burnt(data:getLostAt()))
+    -- Still burning: its fires burn on (built again later, the time left).
+    local burnUntil = data:getBurnUntil()
+    if burnUntil then require("Modules.Salvage.Systems.FireSystem"):ignite(hulk, burnUntil) end
     local targetable = hulk:get(ConstructComponents.Targetable)
     if targetable then targetable:setEnabled(false) end
     local health = hulk:get(CoreComponents.Health)

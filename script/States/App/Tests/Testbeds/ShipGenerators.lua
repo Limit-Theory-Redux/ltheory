@@ -7,7 +7,7 @@
 --         (or: cargo run -- Testbeds/ShipGenerators)
 -- Camera: right mouse turns, the wheel zooms. LTHEORY_GALLERY_ZOOM, _PITCH and _YAW set where it starts;
 -- LTHEORY_GALLERY_TURN turns the ships; LTHEORY_GALLERY_BURNT shows them burnt out;
--- LTHEORY_GALLERY_BREAKUP breaks them up.
+-- LTHEORY_GALLERY_BREAKUP breaks them up; LTHEORY_GALLERY_FIRE sets them burning.
 -- Environment: LTHEORY_GALLERY_ONLY=<id,id,...> shows only those generators; LTHEORY_GALLERY_STYLES=1
 -- shows the hull styles instead (`HullStyleDefs`): a row per style and ship kind, as factions build them;
 -- LTHEORY_GALLERY_ROWS=<n,n,...> keeps only those rows (counted as listed), for a closer look;
@@ -57,6 +57,8 @@ local TURN = tonumber(os.getenv("LTHEORY_GALLERY_TURN")) or 0
 local BURNT = tonumber(os.getenv("LTHEORY_GALLERY_BURNT"))
 -- Break the hulls up at once, to look at the pieces: LTHEORY_GALLERY_BREAKUP=1.
 local BREAKUP = os.getenv("LTHEORY_GALLERY_BREAKUP") == "1"
+-- Set the hulls burning for that many seconds: LTHEORY_GALLERY_FIRE=<seconds>.
+local FIRE = tonumber(os.getenv("LTHEORY_GALLERY_FIRE"))
 -- A hull's radius is about 1 before its scale; the gallery's spacing is in game units. Style rows
 -- draw each kind at its size in the game (its hull's scale): the hull material's details are in
 -- metres, so they show at their true size; the spacing follows the largest hull.
@@ -169,6 +171,8 @@ function ShipGeneratorsTestbed:onInit()
                 handle.rigidBody:setScale((entry.scale or HULL_SCALE) / math.max(handle.generatedMesh:getRadius(), 1e-6))
                 -- Burnt out, as a wreck's hulk is, that many seconds ago.
                 if BURNT then handle.root:add(require("Modules.Salvage.Components").Burnt(Engine:getTime() - BURNT)) end
+                -- Burning, as a wreck whose hull keeps burning, for that many seconds.
+                if FIRE then require("Modules.Salvage.Systems.FireSystem"):ignite(handle.root, Engine:getTime() + FIRE) end
                 -- Broken up where it is, as a lost ship is, its pieces left to drift.
                 if BREAKUP then
                     local meshes = handle.root:get(require("Modules.Rendering.Components").Render):getMeshes()
