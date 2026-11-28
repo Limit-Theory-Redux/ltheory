@@ -77,7 +77,10 @@ local function pointOnTriangle(point, triangle, tolerance)
     local ny = abz * acx - abx * acz
     local nz = abx * acy - aby * acx
     local normalLength = math.sqrt(nx * nx + ny * ny + nz * nz)
-    if normalLength <= 0.000001 then
+    -- Degenerate only relative to the triangle's own size: a generated hull is scaled to unit radius,
+    -- and its small faces (where rings bunch up) are far below any absolute area threshold.
+    local edgeScale = (abx * abx + aby * aby + abz * abz) * (acx * acx + acy * acy + acz * acz)
+    if normalLength <= 1e-9 * math.sqrt(edgeScale) then
         return false
     end
 
@@ -95,7 +98,7 @@ local function pointOnTriangle(point, triangle, tolerance)
     local d20 = apx * abx + apy * aby + apz * abz
     local d21 = apx * acx + apy * acy + apz * acz
     local denominator = d00 * d11 - d01 * d01
-    if math.abs(denominator) <= 0.000001 then
+    if math.abs(denominator) <= 1e-9 * d00 * d11 then
         return false
     end
 
@@ -212,7 +215,9 @@ local function collectSurfaceCandidates(mesh, desiredNormal, minNormalDot)
                 local ny = e1z * e2x - e1x * e2z
                 local nz = e1x * e2y - e1y * e2x
                 local normalLength = math.sqrt(nx * nx + ny * ny + nz * nz)
-                if normalLength > 0.000001 then
+                -- Not degenerate (relative to its own edges: small faces of a unit-sized hull count).
+                local edgeScale = math.sqrt((e1x * e1x + e1y * e1y + e1z * e1z) * (e2x * e2x + e2y * e2y + e2z * e2z))
+                if normalLength > 1e-9 * edgeScale and normalLength > 0 then
                     local dot = (nx * desiredNormal.x + ny * desiredNormal.y + nz * desiredNormal.z)
                         / (normalLength * desiredLength)
                     if dot >= minNormalDot then
