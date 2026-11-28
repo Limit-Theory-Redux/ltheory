@@ -66,7 +66,7 @@ local function shipOf(from, profile)
     local driven = isEntity(from) and from:get(ConstructComponents.TravelDrive)
         and Config.game.autoPilot.enableTravelDrive ~= false
     if driven then
-        ship.openCap = Config.game.travelDrive.maxSpeedByZone.openSpace
+        ship.openCap = Config.game.travelDrive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
         ship.rampDownSpeed = Config.game.travelDrive.rampDownSpeed
     end
     return ship

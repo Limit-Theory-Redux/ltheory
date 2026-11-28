@@ -94,7 +94,7 @@ end
 local function lawTime(profile, length, arrival, driveUsed)
     return TravelDriveMath.travelTime(length * NavConfig.estimateDetourFactor, arrival, profile.maxSpeed,
         Config.game.travelDrive.rampDownSpeed, profile.linearDrag,
-        Config.game.travelDrive.maxSpeedByZone.openSpace, driveUsed)
+        Config.game.travelDrive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace], driveUsed)
 end
 
 ---Flights in open space: the lengthened distance, top speed for a near point and the drive for a far

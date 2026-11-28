@@ -155,8 +155,6 @@ end
 -- Zone and travel-drive cap, top left (below where System / Location will go
 -- once systems and bodies have names).
 
-local ZONE_NAMES = { planet = "Planet", moon = "Moon", star = "Star", openSpace = "Open space" }
-
 --- 2005 -> "2,005"
 local function thousands(n)
     local s = tostring(math.floor(n + 0.5))
@@ -166,10 +164,10 @@ end
 
 local function updateZone(ship)
     local well = ship:get(PhysicsComponents.GravityWell)
-    local zoneType = well and well:getZoneType() or PhysicsComponents.GravityWell.OPEN_SPACE
+    local zoneType = well and well:getZoneType() or Enums.GravityWellZone.OpenSpace
     local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
     hud.zoneText = string.format("Zone: %s  ·  Travel cap ×%s",
-        ZONE_NAMES[zoneType] or zoneType, thousands(GravityWellSystem:getMaxDriveSpeedAt(rb:getPos())))
+        Enums.GravityWellZoneNames[zoneType], thousands(GravityWellSystem:getMaxDriveSpeedAt(rb:getPos())))
 end
 
 ------------------------------------------------------------------------------

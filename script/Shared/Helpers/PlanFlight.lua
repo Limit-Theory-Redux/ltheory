@@ -225,7 +225,7 @@ local function driveBlock(shipEntity, minLength)
     if not shipEntity:get(ConstructComponents.TravelDrive) or cfg.enableTravelDrive == false then return nil end
     local drive = Config.game.travelDrive
     local block = {}
-    block[Drive.OpenCap + 1] = drive.maxSpeedByZone.openSpace
+    block[Drive.OpenCap + 1] = drive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
     block[Drive.Charge + 1] = drive.chargeRequired
     block[Drive.RampUp + 1] = drive.rampUpSpeed
     block[Drive.RampDown + 1] = drive.rampDownSpeed
