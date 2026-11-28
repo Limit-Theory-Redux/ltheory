@@ -21,6 +21,10 @@ local Component = require("Core.ECS.Component")
 ---@field wingIds integer[] As a lead: its wingmen's entity ids (up to three)
 ---@field slot integer A wingman's place in its wing: 1 and 2 beside its lead, 3 above and behind
 ---@field side integer A wingman's side of its lead: 1 right, -1 left, 0 above (the third slot)
+---@field brokeOff boolean|nil It broke off (its hull low) and stays out until patched up
+---@field returnedAt number|nil When it last returned to the fight after breaking off
+---@field hitAt number|nil When its hull last took damage
+---@field repairedAt number|nil When its damage control last ran
 ---@field threatenedAt number When it last had an enemy on its tail (a lead's wingman covers it)
 ---@field offset table|nil A turn-in's point from its target {x, y, z} (game units), held for the maneuver
 ---@field speedCapMS number|nil The combat speed it is held to (its doctrine's), in metres a second

@@ -35,7 +35,8 @@ local People = require("Modules.People.Components")
 ---free ones near it. The captain's traits and morale (`TraitDefs`) shift the doctrine: an
 ---aggressive captain attacks from wider angles and stays in longer, a cautious one jinks sooner and
 ---breaks off earlier, low morale breaks off earlier still, and an undisciplined wingman leaves its slot
----to hunt.
+---to hunt. A ship that broke off patches its hull once out of fire (`repair`) and returns to the
+---fight when it is whole enough.
 ---`CombatAgentSystem` picks the target and leaves the flying to this system. Runs at PreSim.
 ---@class CombatTacticsSystem
 local CombatTacticsSystem = Class("CombatTacticsSystem", function(self)
@@ -45,6 +46,12 @@ end)
 
 -- The maneuvers that may cut in on one that has not run its least time.
 local PREEMPTS = { evade = true, retreat = true }
+-- Damage control: a ship that broke off and has not been hit for `REPAIR_QUIET_S` patches its hull
+-- by `REPAIR_RATE` of its maximum a second, up to `REPAIR_CAP`; it returns to the fight once its hull
+-- is `RETURN_FACTOR` times the share it broke off at.
+local REPAIR_QUIET_S, REPAIR_RATE, REPAIR_CAP, RETURN_FACTOR = 4, 0.03, 0.8, 1.8
+-- How much faster than its doctrine's combat speed a ship breaking off runs.
+local RETREAT_SPEED_FACTOR = 1.6
 
 function CombatTacticsSystem:registerVars()
     self.profiler = QuickProfiler("CombatTacticsSystem", false, false)
@@ -119,7 +126,10 @@ local conditions = {
     -- lowered by aggression.
     hullLow = function(c)
         local share = c.doctrine.retreatHull * (0.6 + c.caution * 0.8 - c.aggression * 0.4 + (0.6 - c.morale))
-        return c.hull < math.max(0.05, math.min(0.6, share))
+        share = math.max(0.05, math.min(0.6, share))
+        -- A ship that broke off stays out until its damage control has patched it well past that.
+        if c.tactics.brokeOff then share = math.min(REPAIR_CAP, share * RETURN_FACTOR) end
+        return c.hull < share
     end,
     -- A cautious captain jinks again sooner.
     hitLately = function(c)
@@ -222,8 +232,9 @@ local function lookAt(ship, target, tactics, doctrine, now)
     local v, tv = velocityOf(body), velocityOf(targetBody)
     local health = ship:get(CoreComponents.Health)
     local hull = health and health:getMaxHealth() > 0 and health:getCurrentHealth() / health:getMaxHealth() or 1
-    local hit = tactics.lastHull ~= nil and hull < tactics.lastHull
+    local hit = tactics.lastHull ~= nil and hull < tactics.lastHull - 1e-6
     tactics.lastHull = hull
+    if hit then tactics.hitAt = now end
     -- The captain: their traits and morale, or the middle of each without one.
     local commander = PeopleManager:commanderOf(ship)
     local persona = commander and commander:get(People.Person)
@@ -378,6 +389,8 @@ function CombatTacticsSystem:fly(ship, agent, tactics, c, point, facesTarget)
     -- Its doctrine's combat speed (the doctrine can change as a fight wears on, and a formation it
     -- left lifts its limit).
     local cap = c.doctrine.combatSpeedMS
+    -- Breaking off it runs at full speed, out of the fight's pace, so pursuers held to theirs fall back.
+    if tactics.maneuver == "retreat" and cap then cap = cap * RETREAT_SPEED_FACTOR end
     if tactics.speedCapMS ~= cap or (cap and not ship:get(Nav.Components.MaxSpeed)) then
         Nav.setMaxSpeed(ship, cap and units(cap) or nil)
         tactics.speedCapMS = cap
@@ -400,6 +413,7 @@ function CombatTacticsSystem:update()
     for _, entry in ipairs(due) do
         local ship, tactics = entry[1], entry[2]
         tactics.nextTickAt = now + self.tickS
+        self:repair(ship, tactics, now)
         local agent = ship:get(Factions.CombatAgent)
         -- A wingman fights its lead's target, its weapons on it too.
         local lead = self:leadOf(tactics)
@@ -418,6 +432,19 @@ function CombatTacticsSystem:update()
         end
     end
     self.profiler:stop()
+end
+
+---Damage control on a ship that broke off: once out of fire for a while it patches its hull, up to
+---`REPAIR_CAP` of its maximum, so it can return to the fight.
+function CombatTacticsSystem:repair(ship, tactics, now)
+    local since = tactics.repairedAt or now
+    tactics.repairedAt = now
+    if not tactics.brokeOff or now - (tactics.hitAt or -math.huge) < REPAIR_QUIET_S then return end
+    local health = ship:get(CoreComponents.Health)
+    if not health or health:isDestroyed() or health:getMaxHealth() <= 0 then return end
+    local max, current = health:getMaxHealth(), health:getCurrentHealth()
+    if current >= max * REPAIR_CAP then return end
+    health:setCurrentHealth(math.min(max * REPAIR_CAP, current + max * REPAIR_RATE * (now - since)))
 end
 
 ---A wingman's lead while both fly; the pair is undone when either is gone.
@@ -547,6 +574,12 @@ function CombatTacticsSystem:think(ship, agent, tactics, target, now)
     if want == "formUp" and c.discipline < 0.3 then want = "attack" end
     -- A wingman's maneuvers need its lead: one whose lead is gone turns in instead.
     if (want == "bracket" or want == "formUp") and not c.lead then want = "turnIn" end
+    -- Broken off until patched up: it stays out, and returns once its hull allows.
+    if want == "retreat" then
+        tactics.brokeOff = true
+    elseif tactics.brokeOff then
+        tactics.brokeOff, tactics.returnedAt = false, now
+    end
     local fresh = want ~= current
     if fresh then
         tactics.maneuver, tactics.since = want, now

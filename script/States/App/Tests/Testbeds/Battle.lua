@@ -244,6 +244,13 @@ function BattleTestbed:onSim(data)
             local maneuver = tactics and tactics:getManeuver()
             local before = side.lastManeuver[ship.id]
             if maneuver and before and maneuver ~= before then side.switches = side.switches + 1 end
+            -- A ship back in the fight after breaking off (patched up by its damage control).
+            local returnedAt = tactics and tactics.returnedAt
+            if returnedAt and returnedAt ~= (side.seenReturn or {})[ship.id] then
+                side.seenReturn = side.seenReturn or {}
+                side.seenReturn[ship.id] = returnedAt
+                side.returned = (side.returned or 0) + 1
+            end
             side.lastManeuver[ship.id] = maneuver
         end
     end
@@ -305,8 +312,8 @@ function BattleTestbed:statusLines()
         table.sort(names)
         for i, name in ipairs(names) do names[i] = name .. " " .. maneuvers[name] end
         lines[#lines + 1] = string.format(
-            "%s: %d ships (%d wings, %d wingmen), %d engaging %d targets, %d lost, fighters at %.0f m/s slipping %.0f° turning %.0f°/s rolling %.0f°/s, %.1f switches a minute, morale %.2f | %s",
-            side.name, #side.ships, wings, wingmen, engaging, distinct, side.lost, speedCount > 0 and speedSum / speedCount or 0,
+            "%s: %d ships (%d wings, %d wingmen), %d engaging %d targets, %d lost, %d returned, fighters at %.0f m/s slipping %.0f° turning %.0f°/s rolling %.0f°/s, %.1f switches a minute, morale %.2f | %s",
+            side.name, #side.ships, wings, wingmen, engaging, distinct, side.lost, side.returned or 0, speedCount > 0 and speedSum / speedCount or 0,
             slipCount > 0 and slipSum / slipCount or 0, speedCount > 0 and turnSum / speedCount or 0, speedCount > 0 and rollSum / speedCount or 0,
             side.switches and self.simTime > 0 and side.switches / math.max(#side.ships, 1) / (self.simTime / 60) or 0,
             moraleCount > 0 and moraleSum / moraleCount or 0, table.concat(names, ", "))
