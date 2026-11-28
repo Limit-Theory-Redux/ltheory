@@ -294,7 +294,10 @@ function SpawnerSystem:buildHull(kind, spec, name)
         local function build()
             local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
             local recipe = assert(ArmamentRecipes[kind.armament or "Fighter"], "no armament " .. tostring(kind.armament))
-            return ArmedShipBuilder:build(recipe(seed, config), { constructManager = self.constructs, shipConfig = config })
+            -- Its own loadout within the design (the guns a recipe rolls), from its name.
+            local loadoutSeed = 0
+            for i = 1, #name do loadoutSeed = (loadoutSeed * 31 + name:byte(i)) % 2147483647 end
+            return ArmedShipBuilder:build(recipe(seed, config, loadoutSeed), { constructManager = self.constructs, shipConfig = config })
         end
         local ok, construction = pcall(build)
         if not ok and config.generation then

@@ -28,6 +28,13 @@ local ROCKET_M = {
         mountSizeClass = MountSizeClass.M, launcherFamilyId = Weapon.LauncherFamily.Missile,
     },
 }
+local RAILGUN_M = {
+    key = ProceduralKey.Railgun,
+    args = {
+        family = Weapon.Family.Plasma, variant = Weapon.Variant.FastSmall, baseWeaponId = Weapon.Type.Railgun,
+        mountSizeClass = MountSizeClass.M,
+    },
+}
 local FAST_BOLT = {
     key = ProceduralKey.FastBolt,
     args = {
@@ -36,12 +43,31 @@ local FAST_BOLT = {
     },
 }
 
----@type table<string, fun(seed: integer, config: table): table>
+---@type table<string, fun(seed: integer, config: table, loadoutSeed: integer|nil): table>
 local ArmamentRecipes = {}
 
----Medium burst lasers and the laser bank they fire from: on the hardpoints of a styled hull
----(`HullStyleDefs`: its sockets name the mounts), else a mirrored pair found on the top of the fore hull.
-function ArmamentRecipes.Fighter(seed, config)
+-- A fighter's guns, rolled per ship (its loadout seed, else its design's): burst lasers most often, else a railgun's kinetic slugs or a
+-- laser bolt cannon, so a battle shows its weapons' kinds side by side.
+local FIGHTER_GUNS = {
+    { weapon = BURST_LASER, share = 0.45 },
+    { weapon = RAILGUN_M, share = 0.3 },
+    { weapon = FAST_BOLT, share = 0.25 },
+}
+
+---Medium guns (burst lasers, a railgun or a bolt cannon, by the ship's loadout seed) and the banks they fire
+---from: on the hardpoints of a styled hull (`HullStyleDefs`: its sockets name the mounts), else a
+---mirrored pair found on the top of the fore hull.
+---@param seed integer The design's
+---@param config table
+---@param loadoutSeed integer|nil The ship's own, for its guns
+function ArmamentRecipes.Fighter(seed, config, loadoutSeed)
+    local roll = RNG.Create((loadoutSeed or seed) + 0x6a7e):getUniform()
+    local gun = FIGHTER_GUNS[1].weapon
+    for _, option in ipairs(FIGHTER_GUNS) do
+        if roll < option.share then gun = option.weapon break end
+        roll = roll - option.share
+    end
+    local key = gun.key
     local mount = function(side)
         return {
             mountId = "fore_" .. side, pairId = Weapon.MountPairId.ForeOuter, zone = MountZone.Fore,
@@ -60,24 +86,30 @@ function ArmamentRecipes.Fighter(seed, config)
             specifications = { mount(Weapon.MountSide.Port), mount(Weapon.MountSide.Starboard) },
             options = { minNormalDot = 0.2 },
         },
-        proceduralWeapons = { BURST_LASER },
+        proceduralWeapons = { gun },
         loadout = not styled and {
-            { mountId = "fore_" .. Weapon.MountSide.Port, generatedKey = ProceduralKey.BurstLaser },
-            { mountId = "fore_" .. Weapon.MountSide.Starboard, generatedKey = ProceduralKey.BurstLaser },
+            { mountId = "fore_" .. Weapon.MountSide.Port, generatedKey = key },
+            { mountId = "fore_" .. Weapon.MountSide.Starboard, generatedKey = key },
         } or nil,
         loadoutPolicy = styled and {
             mirrorPairs = true,
-            rules = { { when = { mountRole = MountRole.Line }, entry = { generatedKey = ProceduralKey.BurstLaser } } },
+            rules = { { when = { mountRole = MountRole.Line }, entry = { generatedKey = key } } },
         } or nil,
-        defaultWeapon = { generatedKey = ProceduralKey.BurstLaser },
+        defaultWeapon = { generatedKey = key },
         requireLoadoutForAllMounts = false,
-        -- The energy its lasers fire from: without a bank, no shot is ever paid for.
+        -- The energy its guns fire from (lasers from the laser bank, a railgun from the plasma bank):
+        -- without a bank, no shot is ever paid for.
         capacitors = {
             banks = {
                 {
                     id = "laser", groupId = Weapon.CapacitorGroup.Laser,
                     supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M },
                     maxCharge = 30.0, chargeRate = 20.0,
+                },
+                {
+                    id = "plasma", groupId = Weapon.CapacitorGroup.Plasma,
+                    supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M },
+                    maxCharge = 60.0, chargeRate = 30.0,
                 },
             },
         },
