@@ -239,13 +239,14 @@ function BattleTestbed:statusLines()
                 if not targets[target] then targets[target], distinct = true, distinct + 1 end
             end
         end
-        local maneuvers, names = {}, {}
+        local maneuvers, names, wingmen = {}, {}, 0
         local speedSum, speedCount = 0, 0
         for _, ship in ipairs(side.ships) do
             local rb = side.kinds[ship.id] == "Fighter" and Registry:hasEntity(ship) and ship:get(PhysicsComponents.RigidBody)
             local body = rb and rb:getRigidBody()
             if body then speedSum, speedCount = speedSum + body:getSpeed() / METRE, speedCount + 1 end
             local tactics = Registry:hasEntity(ship) and ship:get(Factions.CombatTactics)
+            if tactics and tactics.leadId then wingmen = wingmen + 1 end
             local maneuver = tactics and tactics:getManeuver()
             if maneuver then
                 if not maneuvers[maneuver] then names[#names + 1] = maneuver end
@@ -254,8 +255,8 @@ function BattleTestbed:statusLines()
         end
         table.sort(names)
         for i, name in ipairs(names) do names[i] = name .. " " .. maneuvers[name] end
-        lines[#lines + 1] = string.format("%s: %d ships, %d engaging %d targets, %d lost, fighters at %.0f m/s | %s",
-            side.name, #side.ships, engaging, distinct, side.lost, speedCount > 0 and speedSum / speedCount or 0,
+        lines[#lines + 1] = string.format("%s: %d ships (%d wingmen), %d engaging %d targets, %d lost, fighters at %.0f m/s | %s",
+            side.name, #side.ships, wingmen, engaging, distinct, side.lost, speedCount > 0 and speedSum / speedCount or 0,
             table.concat(names, ", "))
     end
     local wrecks, hulks = 0, 0

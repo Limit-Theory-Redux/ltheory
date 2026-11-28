@@ -7,7 +7,8 @@
 ---ahead, away from the target, to come back for another run; `turnIn` comes round toward the target;
 ---`evade` jinks off the current path for a moment; `retreat` flies away from the fight; `holdRange`
 ---circles the target at the doctrine's range, its guns on it; `backOff` opens to that range, guns on it;
----`bombRun` flies straight at the target, nose on it; `egress` flies straight out away from it.
+---`bombRun` flies straight at the target, nose on it; `egress` flies straight out away from it;
+---`bracket` runs at the lead's target from the side opposite the lead; `formUp` holds a wingman's slot.
 
 ---@class CombatDoctrine
 ---@field name string
@@ -27,6 +28,8 @@
 ---@field releaseM number|nil How close a bomber runs in before it turns away (its weapons fire on the way)
 ---@field standoffM number|nil How far out a bomber egresses before its next run
 ---@field prefers table<string, boolean>|nil The size classes it picks targets among first
+---@field bracketM number|nil How far to the side of its lead's line a wingman's bracketing run goes
+---@field slotM number|nil How far beside and behind its lead a wingman holds
 ---@field holdM number|nil The range a gunship keeps from its target
 ---@field holdMinM number|nil Closer than this, it backs off
 ---@field holdMaxM number|nil Farther than this, it closes
@@ -55,6 +58,30 @@ local CombatDoctrines = {
         evadeCooldownS = 5,
         retreatHull = 0.25,
         minManeuverS = 1.5,
+    },
+    -- A dogfighter flying as a lead's wingman: it covers its lead (goes for an enemy on the lead's
+    -- tail), brackets the lead's target from the other side while the lead makes its run (a pincer),
+    -- and else holds a slot beside and behind its lead.
+    Wingman = {
+        name = "Wingman",
+        tree = { "selector",
+            { "sequence", { "when", "hullLow" }, { "do", "retreat" } },
+            { "sequence", { "when", "leadThreatened" }, { "do", "attack" } },
+            { "sequence", { "when", "leadAttacking" }, { "do", "bracket" } },
+            { "do", "formUp" },
+        },
+        runDistanceM = 2500,
+        breakDistanceM = 350,
+        passM = 800,
+        lineUpCos = 0.8,
+        extendM = 3000,
+        evadeM = 700,
+        evadeS = 1.5,
+        evadeCooldownS = 5,
+        retreatHull = 0.25,
+        minManeuverS = 1.5,
+        bracketM = 1200,
+        slotM = 600,
     },
     -- Bombers: runs on large targets from outside their guns' reach. Straight in with the nose on
     -- the target, turn away inside release range, egress straight out to stand-off, come round for

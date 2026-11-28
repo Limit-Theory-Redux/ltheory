@@ -99,5 +99,10 @@ selector
    Bomber kind (small hull, a pair of M rocket launchers, a plasma bank; its doctrine named by its
    kind). A doctrine may prefer target sizes: bombers pick medium and larger ships first. The battle
    testbed fields bombers (`LTHEORY_BATTLE_BOMBERS`).
-4. Wings in battle: a formation's leader picks the maneuver, the wingmen follow it or pair off.
+4. **Built (pairs).** Every 3 s the free dogfighters of a side pair up with the nearest free partner
+   within 3 km: the lead fights by its doctrine and notes an enemy on its tail; the wingman flies the
+   Wingman doctrine on the lead's target: it covers the lead (attacks the enemy on its tail),
+   brackets the lead's target from the other side during the lead's run (a pincer), and else holds a
+   slot beside and behind the lead. A pair comes apart when either ship is gone. Larger wings (a
+   formation's leader choosing for several) are still to come.
 5. Captains' traits shift the parameters; morale makes crews break off (People).

@@ -17,6 +17,10 @@ local Component = require("Core.ECS.Component")
 ---@field legUntil number When that leg ends
 ---@field legPoint Position|nil That leg's point, when it is fixed where the leg started
 ---@field mirror integer 1, or -1 for a maneuver flown to the other side
+---@field leadId integer|nil As a wingman: its lead's entity id
+---@field wingId integer|nil As a lead: its wingman's entity id
+---@field side integer A wingman's side of its lead: 1 right, -1 left
+---@field threatenedAt number When it last had an enemy on its tail (a lead's wingman covers it)
 ---@overload fun(self: CombatTacticsComponent, doctrine: string): CombatTacticsComponent subclass internal
 ---@overload fun(doctrine: string): CombatTacticsComponent subclass external
 local CombatTacticsComponent = Subclass("CombatTacticsComponent", Component, function(self, doctrine)
@@ -34,6 +38,10 @@ local CombatTacticsComponent = Subclass("CombatTacticsComponent", Component, fun
     self.legUntil = 0
     self.legPoint = nil
     self.mirror = 1
+    self.leadId = nil
+    self.wingId = nil
+    self.side = 1
+    self.threatenedAt = -math.huge
 end)
 
 ---@return string
