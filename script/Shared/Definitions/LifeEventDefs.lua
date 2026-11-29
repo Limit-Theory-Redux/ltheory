@@ -21,6 +21,11 @@ local LifeEvents = {
     Victory = { id = "Victory", morale = 0.08, opinion = -0.05, remember = true },
     Promoted = { id = "Promoted", morale = 0.15, opinion = 0.10, remember = true },
     CommandChanged = { id = "CommandChanged", morale = 0, opinion = 0, remember = true },
+    -- An hour on half rations, or with the stores empty (toward their employer, who feeds them).
+    Hungry = { id = "Hungry", morale = -0.04, opinion = -0.03, remember = false },
+    Starving = { id = "Starving", morale = -0.10, opinion = -0.08, remember = true },
+    -- They left a post they were unhappy on, at a station (toward the employer they left).
+    WalkedOff = { id = "WalkedOff", morale = 0.05, opinion = -0.20, remember = true },
 }
 
 return LifeEvents

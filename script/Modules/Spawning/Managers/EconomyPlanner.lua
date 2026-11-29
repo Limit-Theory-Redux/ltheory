@@ -15,8 +15,8 @@ local Items = require("Shared.Registries.Items")
 ---the tiers it builds from (a parts factory, a fabricator, ore works); each further station then
 ---makes what the stations so far run shortest of, by their recipes' rates, or when nothing runs short
 ---is another consumer (a colony, most often) that the next ones supply. With fewer, a power plant and
----outposts that live on its energy. The ore fields hold the ores the stations refine (iron, and
----silicate and aluminum ore for ore works). They are
+---outposts that live on its energy. The ore fields hold the ores the stations refine (iron, water
+---ice for colonies' hydroponics, and silicate and aluminum ore for ore works). They are
 ---dealt round the factions in turn, and placed round the planets, clear of the rings above their
 ---equatorial planes.
 ---@class EconomyPlanner
@@ -35,9 +35,11 @@ local PRODUCERS = { "PowerPlant", "Refinery", "Foundry", "OreWorks", "Fabricator
 local CONSUMERS = { { value = "Colony", weight = 3 }, { value = "Foundry", weight = 1 }, { value = "Refinery", weight = 1 } }
 -- Items no station makes (the miners bring the ore), so no station is added for them.
 local MINED = { [Items.RawMaterials.IronOre.id] = true, [Items.RawMaterials.SilicateOre.id] = true,
-    [Items.RawMaterials.AluminumOre.id] = true }
--- The ores in the order fields are given them (iron first: every chain refines it).
-local ORES = { Items.RawMaterials.IronOre, Items.RawMaterials.SilicateOre, Items.RawMaterials.AluminumOre }
+    [Items.RawMaterials.AluminumOre.id] = true, [Items.Consumables.WaterIce.id] = true }
+-- The ores in the order fields are given them (iron first: every chain refines it; water ice for a
+-- colony's hydroponics).
+local ORES = { Items.RawMaterials.IronOre, Items.Consumables.WaterIce, Items.RawMaterials.SilicateOre,
+    Items.RawMaterials.AluminumOre }
 -- Stations are placed this many planet radii from the planet's centre, give or take, at this height.
 local STATION_RADII, STATION_RADII_SPREAD, HEIGHT_RADII = 3.0, 0.6, 1.2
 

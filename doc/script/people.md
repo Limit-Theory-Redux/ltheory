@@ -61,3 +61,16 @@ opinion of the event's subject, and the ones that count are remembered.
 Pay (`Paid`, toward the employer), finished jobs (`JobDone`, toward the commander), hiring and
 promotion are reported where they happen. Nothing reads morale, opinions or memories yet: they are
 what traits, careers, crews' loyalty and mutiny will decide by.
+
+## Provisions
+
+Every crewed post carries stores of rations (`ProvisionsComponent`) and its crew eats from them as
+time passes (`ProvisionsSystem`: a ration a member an hour, six hours' worth when full). A post docked
+with its stores under half restocks: from the station's market first, else from the station's galley,
+which always has rations at three times their start price. The post's owner pays: food is an operating
+cost, and the crew's wages stay their own. A post that runs out is short until it restocks; its crew
+goes hungry but nobody dies. Colonies grow rations from water ice (hydroponics), so the galley's price
+is a ceiling the chain undercuts. Under a quarter of full stores a crew eats half rations: each hour
+of it lowers its morale and its opinion of its employer (`Hungry`, `Starving` with the stores empty),
+and at a station a badly demoralized member who dislikes their employer walks off (`WalkedOff`); the
+commander stays, so a ship goes short-handed, never abandoned. Never a dead crew or a dead economy. Crews spend their own savings on living at the system's settlements (`CrewSystem`).

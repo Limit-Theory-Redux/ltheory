@@ -63,7 +63,8 @@ ItemGroup {
     items = {
         ItemDefinition { name = "Biomass", mass = 4, energyDensity = 4, startEquilibriumPrice = 60 },
         ItemDefinition { name = "Water Ice", mass = 5, energyDensity = 1, startEquilibriumPrice = 20 },
-        ItemDefinition { name = "Liquid Water", mass = 4, energyDensity = 1, startEquilibriumPrice = 25 }
+        ItemDefinition { name = "Liquid Water", mass = 4, energyDensity = 1, startEquilibriumPrice = 25 },
+        ItemDefinition { name = "Rations", mass = 1, energyDensity = 2, startEquilibriumPrice = 12 }
     }
 }
 

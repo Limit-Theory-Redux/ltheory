@@ -4,4 +4,5 @@ return {
     Crew = require("Modules.People.Components.CrewComponent"),
     Memory = require("Modules.People.Components.MemoryComponent"),
     Person = require("Modules.People.Components.PersonComponent"),
+    Provisions = require("Modules.People.Components.ProvisionsComponent"),
 }

@@ -1,3 +1,4 @@
+local Items = require("Shared.Registries.Items")
 local Registry = require("Core.ECS.Registry")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local Economy = require("Modules.Economy.Components")
@@ -32,6 +33,9 @@ function MarketMakerSystem:registerVars()
     self.maxReferenceFactor = 4
     -- The share of its balance a station commits to its bids.
     self.bidBudgetShare = 0.8
+    -- The rations a station keeps in its larder for the crews of the ships that dock (`ProvisionsSystem`
+    -- feeds them from it), when it doesn't make rations itself.
+    self.larderRations = 30
 end
 
 function MarketMakerSystem:registerEvents()
@@ -101,11 +105,29 @@ function MarketMakerSystem:repost(entity, maker)
     local inputRates = production:getRates()
     local ttl = maker:getInterval() * 2
 
-    -- A station whose outputs sit unsold, its lines idle, buys no more inputs until they move: it
-    -- would only tie its credits up in stock.
-    local stocked = require("Modules.Economy.Systems.ProductionSystem"):isStocked(entity, production, inventory)
+    -- A line whose outputs sit unsold idles, and the station buys no more inputs for it until they
+    -- move (it would only tie its credits up in stock); its other lines (a colony's upkeep, which
+    -- makes nothing to sell) keep buying theirs.
+    local ProductionSystem = require("Modules.Economy.Systems.ProductionSystem")
+    local needed = {}
+    for _, line in ipairs(production:getLines()) do
+        if #line.recipe.outputs == 0 or not ProductionSystem:isStocked(entity, production, inventory, line.recipe) then
+            for _, stack in ipairs(line.recipe.inputs) do needed[stack.item.id] = true end
+        end
+    end
     local wanted, cost = {}, 0
-    for itemId, perCycle in pairs(stocked and {} or inputs) do
+    -- Its larder: rations for the crews that dock, bought like an input.
+    local rationsId = Items.Consumables.Rations.id
+    if not outputs[rationsId] then
+        local stock = InventoryManager:count(inventory, rationsId)
+        if stock < self.larderRations then
+            local price = self:bidPrice(self:referencePrice(marketplace, rationsId), stock / self.larderRations)
+            wanted[#wanted + 1] = { itemId = rationsId, quantity = self.larderRations - stock, price = price }
+            cost = cost + (self.larderRations - stock) * price
+        end
+    end
+    for itemId, perCycle in pairs(inputs) do
+        if not needed[itemId] then goto next_input end
         local target = math.max(perCycle * maker:getStockCycles(), math.ceil(inputRates[itemId] * maker:getResupplyS()))
         local stock = InventoryManager:count(inventory, itemId)
         if stock < target then
@@ -113,6 +135,7 @@ function MarketMakerSystem:repost(entity, maker)
             wanted[#wanted + 1] = { itemId = itemId, quantity = target - stock, price = price }
             cost = cost + (target - stock) * price
         end
+        ::next_input::
     end
     -- A station that can't pay for every bid scales them all down alike.
     local budget = AccountManager:balanceOf(entity) * self.bidBudgetShare

@@ -82,8 +82,9 @@ credits. Without a shipyard, a ship costs a fixed sum, gone from the economy.
 
 `MarketMakerSystem` reposts a station's orders every few seconds: it takes them back (their escrow
 returns), then bids for each input up to a stock target and asks for all it holds of each output.
-A station whose lines idle on unsold output (`ProductionSystem:isStocked`) bids for no inputs until
-it sells: more input would only tie its credits up in stock.
+A line that idles on unsold output (`ProductionSystem:isStocked`) gets no inputs bought for it until
+the station sells (more input would only tie its credits up in stock); the station's other lines (a
+colony's upkeep, which makes nothing to sell) keep buying theirs.
 The target is what the lines consume or make over `stockCycles` cycles; an input's target also
 covers what the lines consume over `resupplyS` seconds, since a miner or hauler takes minutes to
 bring it and brings only what is bid for. A price is the market's

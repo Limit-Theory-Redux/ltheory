@@ -72,9 +72,11 @@ local StationEconomies = {
     },
     Colony = {
         name = "Colony",
-        recipes = { Recipes.Colony },
+        -- (Its hydroponics feed the crews: rations from water ice.)
+        recipes = { Recipes.Colony, Recipes.Hydroponics },
         credits = 60000,
-        stock = { { item = Items.RefinedMaterials.Steel, count = 6 }, { item = Items.Miscellaneous.EnergyCell, count = 12 } },
+        stock = { { item = Items.RefinedMaterials.Steel, count = 6 }, { item = Items.Miscellaneous.EnergyCell, count = 12 },
+            { item = Items.Consumables.WaterIce, count = 10 } },
     },
 }
 

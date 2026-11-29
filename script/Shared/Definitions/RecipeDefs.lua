@@ -108,6 +108,12 @@ local Recipes = {
         duration = 15,
         income = 150,
     },
+    Hydroponics = {
+        name = "Hydroponics",
+        inputs = { { item = Items.Consumables.WaterIce, count = 1 }, { item = Items.Miscellaneous.EnergyCell, count = 1 } },
+        outputs = { { item = Items.Consumables.Rations, count = 4 } },
+        duration = 60,
+    },
     Colony = {
         name = "Colony",
         inputs = { { item = Items.RefinedMaterials.Steel, count = 2 }, { item = Items.Miscellaneous.EnergyCell, count = 4 } },
