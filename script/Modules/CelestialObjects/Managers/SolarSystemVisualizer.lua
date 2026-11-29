@@ -404,10 +404,10 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     local outerRadius = orbitRadius + width * 0.5
     local mesh = Primitive.Ring(innerRadius, outerRadius, 128)
 
-    -- rMin, rMax and the seed are this ring's parameters; the rest (ringHeight,
-    -- rotationSpeed, twistFactor, debug off) are the PlanetRing defaults.
+    -- rMin, rMax, the planet's radius and the seed are this ring's parameters;
+    -- the rest (rotationSpeed, debug off) are the PlanetRing defaults.
     local matRing = Materials.PlanetRing:instance()
-    PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed)
+    PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, planetScale)
 
     local renderCmp = entity:get(RenderComp)
     if not renderCmp then

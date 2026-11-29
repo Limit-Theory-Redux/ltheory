@@ -38,10 +38,13 @@ end
 ---@param innerRadius number
 ---@param outerRadius number
 ---@param seed integer the ring entity's seed
-function PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed)
+---@param planetRadius number the radius of the planet at the ring's centre (it shades the ring)
+--- The radii are in the ring mesh's units (the ring entity is not scaled).
+function PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, planetRadius)
     local p = matRing:params()
     p.rMin = innerRadius
     p.rMax = outerRadius
+    p.planetRadius = planetRadius
     p.seed = seed
     matRing:commit()
 end

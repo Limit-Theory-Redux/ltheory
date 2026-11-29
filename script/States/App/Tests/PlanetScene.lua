@@ -45,6 +45,16 @@ function PlanetScene:onInit()
 
     -- Capture variant (render validation): LTHEORY_CAPTURE_SEED picks a fixed planet, only under LTHEORY_CAPTURE.
     self.seed = os.getenv('LTHEORY_CAPTURE') and tonumber(os.getenv('LTHEORY_CAPTURE_SEED')) or 0
+    -- Capture views of the ring, also only under LTHEORY_CAPTURE (render validation keeps its scene):
+    --   LTHEORY_CAPTURE_RING=1                 give the planet a ring whatever the seed
+    --   LTHEORY_CAPTURE_VIEW=<yaw>,<pitch>,<d> hold the orbit camera at yaw and pitch (degrees) and
+    --                                          d planet radii from the planet, instead of orbiting
+    self.forceRing = os.getenv('LTHEORY_CAPTURE') and os.getenv('LTHEORY_CAPTURE_RING') == '1'
+    local yaw, pitch, dist = (os.getenv('LTHEORY_CAPTURE') and os.getenv('LTHEORY_CAPTURE_VIEW') or '')
+        :match('^(%-?[%d.]+),(%-?[%d.]+),([%d.]+)$')
+    if yaw then
+        self.fixedView = { yaw = math.rad(tonumber(yaw)), pitch = math.rad(tonumber(pitch)), dist = tonumber(dist) }
+    end
     self.rng = RNG.FromTime()
 
     -- Timers
@@ -245,7 +255,7 @@ function PlanetScene:createPlanet(seed)
     -- add rb to physics world
     self.world:addRigidBody(rb)
 
-    if planetRNG:getUniform() < 0.2 then
+    if planetRNG:getUniform() < 0.2 or self.forceRing then
         self:createPlanetRing(seed)
     else
         self.ringOuterRadius = self.planet:get(PhysicsComponents.RigidBody):getRadius()
@@ -260,6 +270,11 @@ function PlanetScene:createPlanet(seed)
     local radius = rb:getScale()
     self.targetOrbitRadius = radius * 4
     self.orbitRadius = self.targetOrbitRadius
+    if self.fixedView then
+        self.orbitAngle, self.orbitPitch = self.fixedView.yaw, self.fixedView.pitch
+        self.targetOrbitRadius = radius * self.fixedView.dist
+        self.orbitRadius = self.targetOrbitRadius
+    end
 
     -- Update camera to new position immediately
     self:updateOrbitCamera(0)
@@ -278,10 +293,10 @@ function PlanetScene:createPlanetRing(seed)
 
     local mesh = Primitive.Ring(innerRadius, outerRadius, 128)
 
-    -- The ring band's parameters (ringHeight, rotationSpeed, twistFactor come
-    -- from the PlanetRing defaults; the debug toggles are MaterialParams too).
+    -- The ring band's parameters (rotationSpeed comes from the PlanetRing
+    -- defaults; the debug toggles are MaterialParams too).
     self.matRing = Materials.PlanetRing:instance()
-    PlanetMaterials.ring(self.matRing, innerRadius, outerRadius, seed)
+    PlanetMaterials.ring(self.matRing, innerRadius, outerRadius, seed, planetRadius)
     local ringParams = self.matRing:params()
     ringParams.enableDebug = self.enableRingDebug and 1 or 0
     ringParams.debugMode = self.ringDebug
@@ -534,7 +549,7 @@ function PlanetScene:onStatePreRender(data)
         end
     else
         -- Normal orbit behavior
-        if not self.isDragging and self.dragReleaseTimer == 0 and (self.timeScale or 1) == 1 then
+        if not self.fixedView and not self.isDragging and self.dragReleaseTimer == 0 and (self.timeScale or 1) == 1 then
             self.orbitAngle = (self.orbitAngle or 0) + self.autoRotationSpeed * scaledDT
             self.orbitPitch = Math.Lerp(self.orbitPitch, 0.0, math.min(1, self.returnPitchLerp * dt))
         end
