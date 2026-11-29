@@ -66,6 +66,9 @@ function EconomyAgentSystem:registerVars()
     -- Seconds docked before a trade is done, and before an agent without a job looks again.
     self.serviceS = 6
     self.idleRetryS = 8
+    -- A ship guarding a station that engages nothing looks this often for security work beyond it
+    -- (an escort, a defense, a sweep), and leaves its guard for one.
+    self.guardRethinkS = 20
     -- The least profit a job is taken for, in credits.
     self.minProfit = 30
     -- The captains that need work think together every `thinkPeriodS`: one snapshot of the job board
@@ -334,6 +337,15 @@ function EconomyAgentSystem:applyThoughts(values)
                     DockingSystem:release(ship)
                     agent.job = job
                     self:startStage(ship, agent, now)
+                elseif (job.kind == "escort" or job.kind == "sweep") and agent.state == State.Fighting
+                    and agent.job and agent.job.kind == "patrol" then
+                    -- A guard leaves its station for security work beyond it, paid for the time it guarded.
+                    local guard = agent.job
+                    local served = 1 - math.max(0, agent.waitUntil - now) / math.max(1, guard.duration)
+                    guard.payout = math.floor(guard.payout * served)
+                    self:endFight(ship, agent)
+                    agent.job = job
+                    self:startStage(ship, agent, now)
                 end
             elseif agent.state == State.Idle then
                 self:wait(agent, now, self.idleRetryS, false)
@@ -584,6 +596,10 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         if now >= agent.waitUntil or (job and job.kind == "patrol" and not guarded)
             or (job and job.kind == "escort" and not (ward and self:escorting(ward))) then
             self:endFight(ship, agent)
+        elseif guarded and now >= (agent.nextLookAt or 0) and not self.awaiting[ship.id] then
+            local combat = ship:get(require("Modules.Factions.Components").CombatAgent)
+            agent.nextLookAt = now + self.guardRethinkS
+            if combat and not combat.target then self:awaitThought(ship, agent) end
         end
     elseif state == State.Buying then
         if now >= agent.waitUntil then self:buy(ship, agent, now) end
