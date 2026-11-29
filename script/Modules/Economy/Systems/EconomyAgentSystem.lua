@@ -66,6 +66,10 @@ function EconomyAgentSystem:registerVars()
     -- Seconds docked before a trade is done, and before an agent without a job looks again.
     self.serviceS = 6
     self.idleRetryS = 8
+    ---@type Entity[] The ships of the agents stepped this frame, beside `stepAgents`
+    self.stepShips = {}
+    ---@type EconomyAgentComponent[]
+    self.stepAgents = {}
     -- A ship guarding a station that engages nothing looks this often for security work beyond it
     -- (an escort, a defense, a sweep), and leaves its guard for one.
     self.guardRethinkS = 20
@@ -137,17 +141,22 @@ end
 function EconomyAgentSystem:update(dt)
     self.profiler:start()
     self:releaseCancelled()
-    local agents = {}
-    -- The agents are people who command a ship; the ship is what they decide for.
+    -- The agents are people who command a ship; the ship is what they decide for. The two lists are
+    -- kept from frame to frame (no table per agent each frame).
+    local ships, agents, n = self.stepShips, self.stepAgents, 0
     for commander, agent in Registry:view(Economy.EconomyAgent) do
         local ship = PeopleManager:postOf(commander)
-        if ship then agents[#agents + 1] = { ship, agent } end
+        if ship then
+            n = n + 1
+            ships[n], agents[n] = ship, agent
+        end
     end
+    for i = n + 1, #ships do ships[i], agents[i] = nil, nil end
     self:collectClaims(agents)
     local now = MarketplaceSystem:now()
     currentNow = now
-    for _, entry in ipairs(agents) do
-        local ship, agent = entry[1], entry[2]
+    for i = 1, n do
+        local ship, agent = ships[i], agents[i]
         if ship:get(PhysicsComponents.RigidBody) and ship:get(Economy.Inventory) then
             self:step(ship, agent, now, dt)
         end
@@ -167,12 +176,12 @@ local function claimKey(kind, entityId, itemId)
 end
 
 ---Sums what the agents' jobs hold, so that a job is planned on what the others leave.
----@param agents table[]
+---@param agents EconomyAgentComponent[]
 function EconomyAgentSystem:collectClaims(agents)
     self.claims = {}
     liveClaims = self.claims
-    for _, entry in ipairs(agents) do
-        local job = entry[2].job
+    for _, agent in ipairs(agents) do
+        local job = agent.job
         for _, claim in ipairs(job and job.claims or {}) do
             self.claims[claim.key] = (self.claims[claim.key] or 0) + claim.quantity
         end
