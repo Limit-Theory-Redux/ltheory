@@ -166,11 +166,11 @@ void main() {
     // is thin) scatters forward.
     float cosT = dot(-L, V);
     float dust = mix(0.1, 0.8, exp(-2.5 * tau));
-    float phase = min(mix(hg(-0.3, cosT), hg(0.7, cosT), dust), 3.0);
+    float phase = min(mix(hg(-0.3, cosT), hg(0.6, cosT), dust), 2.5);
 
     // --- Albedo: icy to dusty per ring, denser parts warmer ---
-    vec3 icy = vec3(0.74, 0.71, 0.66);
-    vec3 dusty = vec3(0.68, 0.55, 0.40);
+    vec3 icy = vec3(0.62, 0.58, 0.52);
+    vec3 dusty = vec3(0.6, 0.45, 0.3);
     float warm = ringRandom(0, 7) + 0.4 * (bandNoise(x * 7.0, salt ^ 0xabcdefu) - 0.5)
                + 0.12 * log(tau + 0.05);
     vec3 albedo = mix(icy, dusty, clamp(warm, 0.0, 1.0)) * (0.6 + 0.8 * fine);

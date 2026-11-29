@@ -122,10 +122,12 @@ void main() {
     // tinted by the nebula round the star.
     float c = dot(V, lightDir);
     const float g = 0.6;
-    float lobe = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5);
+    // A quarter of it isotropic: the haze is sunlit from every angle, not only
+    // looking toward the star.
+    float lobe = 0.75 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5) + 0.25;
     vec3 neb = linear(textureLod(envMap, lightDir, spaceHazeLod + 1.0).xyz);
     float lum = dot(neb, vec3(0.2126, 0.7152, 0.0722));
-    vec3 tint = lum > 1e-5 ? mix(vec3(1.0), min(neb / lum, vec3(3.0)), 0.7) : vec3(1.0);
+    vec3 tint = lum > 1e-5 ? mix(vec3(1.0), min(neb / lum, vec3(3.0)), 0.95) : vec3(1.0);
     vec3 glowLight = lightColor * tint * (glow * lobe);
 
     int mask = shadowMask(V, dist);

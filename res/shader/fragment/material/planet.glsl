@@ -2,6 +2,7 @@
 #include deferred
 #include math
 #include color
+#include gamma
 #include noise
 #include scattering2
 #include draw_block
@@ -171,7 +172,11 @@ void main() {
 
     // Atmosphere
     float ringT = ringTransmittance(pos - origin, L);
-    color *= light * ringT;
+    // The nebula's light from the sky round this point: what lights the night
+    // side, faintly, in the nebula's colour (broad: a blurred mip, so none of
+    // the nebula's structure maps onto the planet).
+    vec3 skyLight = linear(textureLod(irMap, N, 5.0).xyz);
+    color = color * light * ringT + color * skyLight * 0.4;
     vec4 atmo = atmosphereDefault(V, eye - origin, rPlanet, rAtmo);
     color = atmo.xyz + color * (1.0 - atmo.w);
 

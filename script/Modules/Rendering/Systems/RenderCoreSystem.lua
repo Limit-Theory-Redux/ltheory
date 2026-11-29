@@ -805,7 +805,7 @@ end
 -- per octave, the strength of the sun's glow in it, and how far the glow is
 -- gathered in front of the backdrop.
 local FOG = {
-    wispContrast = 0.7,
+    wispContrast = 0.9,
     cellScales   = { 6000, 2700, 1200 },
     glow         = 0.08,
     maxDistance  = 20000,
