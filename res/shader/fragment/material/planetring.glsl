@@ -184,7 +184,7 @@ void main() {
     }
 
     const float sunIntensity = 1.0;
-    vec3 sun = sunIntensity * phase * shadow * shadowTint;
+    vec3 sun = sunIntensity * phase * shadow * shadowTint * nebulaLightTint(normalize(starDir), spaceLightTint);
     vec3 ambient = vec3(planetshine + 0.02);
     vec3 color = albedo * (sun * S + ambient * coverage) / max(coverage, 1e-3);
     float outAlpha = coverage;

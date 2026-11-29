@@ -2,6 +2,7 @@
 #include deferred
 #include math
 #include pbr
+#include space_fog
 
 in vec3 worldOrigin;
 in vec3 worldDir;
@@ -47,16 +48,17 @@ void main () {
   vec3 L = -lightDir;  // direction toward light
 
   vec3 light = vec3(0.0);
-  float vis = lightVisibility(p, L);
+  float vis = lightVisibility(p, L) ;
+  vec3 tintedLight = lightColor * nebulaLightTint(L, spaceLightTint);
 
   if (mat == Material_Diffuse) {
     float NdotL = max(0.0, dot(N, L));
-    light += lightColor * NdotL * vis;
+    light += tintedLight * NdotL * vis;
   }
 
   else if (mat == Material_Metal) {
     float NdotL = max(0.0, dot(N, L));
-    light += lightColor * NdotL * vis;  // simple diffuse for now, cookTorrance can be added later
+    light += tintedLight * NdotL * vis;  // simple diffuse for now, cookTorrance can be added later
   }
 
   outColor = vec4(light, 1.0);

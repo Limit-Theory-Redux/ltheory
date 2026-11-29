@@ -47,8 +47,14 @@ void main() {
   fog /= wsum;
   if (depth > 0.0 && depth < 0.5 * farPlane) {
     c = mix(spaceBackdropHaze(normalize(worldDir)), c, fog.a);
+  } else if (depth > 0.0) {
+    c = mix(c, spaceBackdropHaze(normalize(worldDir)), spaceSkyHaze);
   }
   c += fog.rgb;
+
+  // A mild saturation grade: the scene in the nebula's colour, deeper.
+  float lumC = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = max(mix(vec3(lumC), c, 1.25), vec3(0.0));
 
   c += ambientLighting;
 

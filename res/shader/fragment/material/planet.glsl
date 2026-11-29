@@ -7,6 +7,7 @@
 #include scattering2
 #include draw_block
 #include planet_ring
+#include space_fog
 
 // Per-draw values of the group-2 draw block (see MaterialDefs.lua).
 #define origin (mWorld[3].xyz)    // camera-relative position of the planet
@@ -176,7 +177,7 @@ void main() {
     // side, faintly, in the nebula's colour (broad: a blurred mip, so none of
     // the nebula's structure maps onto the planet).
     vec3 skyLight = linear(textureLod(irMap, N, 5.0).xyz);
-    color = color * light * ringT + color * skyLight * 0.4;
+    color = color * light * ringT * nebulaLightTint(L, spaceLightTint) + color * skyLight * 0.4;
     vec4 atmo = atmosphereDefault(V, eye - origin, rPlanet, rAtmo);
     color = atmo.xyz + color * (1.0 - atmo.w);
 

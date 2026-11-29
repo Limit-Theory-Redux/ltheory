@@ -22,15 +22,32 @@
 
 #include gamma
 
-const float spaceFogDensity = 2.5e-4;  // per world unit: 7 % at 300, 40 % at 2000, 92 % at 10000
+const float spaceFogDensity = 3.5e-4;  // per world unit: 10 % at 300, 50 % at 2000, 97 % at 10000
 const float spaceFogMax     = 0.95;
 const float spaceHazeLod    = 5.0;     // the nebula map's mip the haze takes its colour from
+const float spaceLightTint  = 1.0;     // how far the star's light takes the nebula's hue
+const float spaceSkyHaze    = 0.6;     // how much haze lies over the backdrop (softens its wisps, fills its black)
 
 // The haze: half the backdrop behind it, softened, and half the nebula's light
 // from all round (the irradiance map), which the medium scatters too: the gaps
 // between the nebula's bright wisps fill with its glow instead of going black.
+const float spaceHazeSaturation = 2.2; // the haze is the nebula's colour, deepened
+
 vec3 spaceBackdropHaze(vec3 V) {
-  return 0.5 * linear(textureLod(envMap, V, spaceHazeLod).xyz) + 0.5 * linear(texture(irMap, V).xyz);
+  vec3 h = 0.5 * linear(textureLod(envMap, V, spaceHazeLod).xyz) + 0.5 * linear(texture(irMap, V).xyz);
+  float lum = dot(h, vec3(0.2126, 0.7152, 0.0722));
+  return max(mix(vec3(lum), h, spaceHazeSaturation), vec3(0.0));
+}
+
+// The colour the star's light takes in the nebula (as in the original game,
+// where the whole scene is cast in the nebula's hue): the hue of the nebula's
+// overall light (the irradiance map's lowest mip round the star), mixed
+// `strength` of the way from white, at the same luminance.
+vec3 nebulaLightTint(vec3 toStar, float strength) {
+  vec3 neb = linear(textureLod(irMap, toStar, 8.0).xyz) + linear(textureLod(irMap, -toStar, 8.0).xyz);
+  float lum = dot(neb, vec3(0.2126, 0.7152, 0.0722));
+  vec3 hue = lum > 1e-6 ? min(neb / lum, vec3(4.0)) : vec3(1.0);
+  return mix(vec3(1.0), hue, strength);
 }
 
 float spaceFogAmount(float dist) {
