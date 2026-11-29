@@ -23,6 +23,21 @@ function PlanetMaterials.planet(matPlanet, matAtmo, gen)
     end
 end
 
+--- The ring a planet carries, so the planet's surface lies in its shadow.
+---@param matPlanet Material the planet's `PlanetSurface` instance
+---@param normal Vec3f the ring plane's normal (world)
+---@param innerRadius number
+---@param outerRadius number
+---@param seed integer the ring's seed (as given to `PlanetMaterials.ring`)
+function PlanetMaterials.planetRing(matPlanet, normal, innerRadius, outerRadius, seed)
+    local p = matPlanet:params()
+    p.ringNormal.x, p.ringNormal.y, p.ringNormal.z = normal.x, normal.y, normal.z
+    p.ringInner = innerRadius
+    p.ringOuter = outerRadius
+    p.ringSeed = seed
+    matPlanet:commit()
+end
+
 --- A moon.
 ---@param matMoon Material a `MoonSurface` instance
 ---@param gen table `highlandColor`, `mariaColor` (the moon's gen options)
@@ -45,6 +60,9 @@ function PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, planetRad
     p.rMin = innerRadius
     p.rMax = outerRadius
     p.planetRadius = planetRadius
+    -- Up close the band is a volume this thick: far thicker than a real ring,
+    -- so flying through it there is a haze for the belt's rocks to sit in.
+    p.thickness = (outerRadius - innerRadius) * 0.04
     p.seed = seed
     matRing:commit()
 end

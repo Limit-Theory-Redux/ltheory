@@ -1,6 +1,7 @@
 #include fragment
 #include deferred
 #include gamma
+#include space_fog
 
 
 in vec3 worldOrigin;
@@ -23,14 +24,14 @@ void main() {
   vec3 ambientColor = vec3(0.0025, 0.0025, 0.0025) * ambientLightingScale;
   vec3 ambientLighting = ambientColor * albedo;
 
-  float fog = 1.0 - exp(-depth / 7000.0);
-  float fogScale = 0.0675;
-
-  fog *= fogScale;
-  //fog *= 0.0;
-
-  vec3 bg = linear(textureLod(irMap, worldDir, 3.0 + 6.0 * (1.0 - fog)).xyz);
-  c = mix(c, bg, fog);
+  // Space fog: things sink into the hazy backdrop with distance; the backdrop
+  // (drawn on the far plane) is seen through the haze; empty pixels stay black.
+  vec3 V = normalize(worldDir);
+  if (depth >= 0.5 * farPlane) {
+    c = spaceSky(c, V);
+  } else if (depth > 0.0) {
+    c = spaceFog(c, V, depth);
+  }
 
   c += ambientLighting;
 

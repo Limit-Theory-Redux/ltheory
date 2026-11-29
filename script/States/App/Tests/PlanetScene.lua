@@ -320,6 +320,9 @@ function PlanetScene:createPlanetRing(seed)
     rb:setRot(Quat.FromAxisAngle(Vec3f(1, 0, 0), tiltRad))
     rbCmp:setRigidBody(rb)
     self.ring:add(rbCmp)
+    -- The planet lies in the band's shadow.
+    PlanetMaterials.planetRing(self.matPlanet, Vec3f(0, math.cos(tiltRad), math.sin(tiltRad)),
+        innerRadius, outerRadius, seed)
 
     -- Add ring rigid body to physics world
     self.world:addRigidBody(rb)

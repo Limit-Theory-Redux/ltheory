@@ -4,6 +4,7 @@
 #include noise
 #include scattering2
 #include draw_block
+#include space_fog
 
 #define origin (mWorld[3].xyz)    // camera-relative position of the planet
 #define rPlanet (drawScale.x)     // the body's scale
@@ -23,6 +24,8 @@ void main() {
   float a = exp(-max(0.0, depth / (1.0e6) - 1.0) / 0.01);
   a = 1.0;
   vec4 c = a * vec4(atmo.xyz, atmo.w);
+  // Drawn after the composite fogs the planet: into the same haze.
+  c.xyz = spaceFog(c.xyz, V, depth);
   outColor = c;
   FRAGMENT_CORRECT_DEPTH;
 }

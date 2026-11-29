@@ -435,6 +435,15 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
         physicsWorld:addRigidBody(rb)
     end
 
+    -- The planet lies in the band's shadow: its surface material gets the ring
+    -- (the band's normal is +y turned about +x by the tilt).
+    local planetRender = parentEntity and parentEntity:get(RenderComp)
+    local planetMat = planetRender and planetRender:getMeshes() and planetRender:getMeshes()[1]
+    if planetMat and planetMat.material then
+        PlanetMaterials.planetRing(planetMat.material, Vec3f(0, math.cos(tiltRad), math.sin(tiltRad)),
+            innerRadius, outerRadius, seed)
+    end
+
     -- ROCKS: the ring band is populated by the asteroid BELT system
     -- (AsteroidBeltEntity + AsteroidBeltRenderer), the same system that
     -- renders star-system belts. The belt entity is a child of the ring

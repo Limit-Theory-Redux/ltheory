@@ -2,6 +2,7 @@
 #include deferred
 #include math
 #include draw_block
+#include space_fog
 
 /* -- Planetary ring --------------------------------------------------------------
    A flat annulus (Primitive.Ring, the ring plane is the object's xz plane with
@@ -11,9 +12,8 @@
        ringlets, a main division with a ringlet in it, narrow gaps and a narrow
        outer ringlet. Octaves finer than a pixel fade to their mean, so the
        bands do not shimmer from far away.
-     * Clumps of particles (the ring's rocks, at a scale the asteroid meshes
-       cannot fill) thicken and thin the ring along the orbit, rotate with it,
-       and shade the ring next to them on the side away from the sun.
+     * A faint broad variation along the orbit at mid distances; no finer
+       grain (it read as flakes): the belt's rocks are the grain up close.
      * Light: single scattering through the layer, from the lit side (reflected)
        or seen from the other side (transmitted: thin parts glow, dense parts
        are dark), with a phase function where dusty thin parts scatter forward
@@ -23,6 +23,15 @@
        planet and reddens like light through an atmosphere.
      * Planetshine: the planet's day side lights the ring a little; its night
        side does not.
+     * Up close (within 40 thicknesses) the ring is a volume: the view ray is
+       marched through the slab, with the same optical depth spread over a
+       gaussian vertical profile, and sunlight
+       attenuated by the column between each sample and the sun-side surface.
+       Its single scattering integrates to the flat model's, so the switch
+       between the two is not visible (the hybrid of Kitten Space Agency's
+       rings, which match a cheap far model to a raymarched near one).
+     * The space fog (include/space_fog.glsl) the composite puts on opaque
+       things, so the ring sits in the same haze as its planet.
 ----------------------------------------------------------------------------- */
 
 #define time (drawUser[0].x)      // ring rotation time (per draw)
@@ -34,110 +43,14 @@ layout(std140) uniform MaterialParams {
   float planetRadius;   // planet radius (object units); 0: no planet shadow or planetshine
   float seed;
   float rotationSpeed;  // radians per unit of `time` at the inner edge
+  float thickness;      // full thickness of the volume (object units); 0: always flat
   int enableDebug;
   int debugMode;
 };
 
 in vec3 objPos;
 
-// Per-ring random numbers come from an integer hash of the seed's bits, not
-// from `noise()`. `noise()` is `fract(sin(x) * 4137.3)`: a change in the last
-// bit of `sin(x)` moves the result anywhere in 0..1. An expression that only
-// reads uniforms (the seed) can be folded by the driver, and it was not
-// evaluated the same way on every draw: with identical uniforms, vertices,
-// pipeline and destination, the gaps jumped between two layouts on random
-// frames (BenchmarkPhases on wgpu, Vulkan and DX12; RMSE 11 to 17). Integer
-// arithmetic is exact, so these values are the same however they are
-// evaluated. The lattice noises below hash integer cells the same way, which
-// also keeps them free of the banding `sin` shows at large arguments.
-uint ringHash(uint x) {
-    x ^= x >> 16u;
-    x *= 0x7feb352du;
-    x ^= x >> 15u;
-    x *= 0x846ca68bu;
-    x ^= x >> 16u;
-    return x;
-}
-
-float toUnit(uint h) {
-    return float(h >> 8u) * (1.0 / 16777216.0);
-}
-
-// A number in [0, 1) for (index, channel) of this ring, exact in float.
-float ringRandom(int index, int channel) {
-    return toUnit(ringHash(floatBitsToUint(seed) ^ ringHash(uint(index * 8 + channel) + 0x9e3779b9u)));
-}
-
-float hash1(int i, uint salt) {
-    return toUnit(ringHash(uint(i) ^ salt));
-}
-
-float hash2(int i, int j, uint salt) {
-    return toUnit(ringHash((uint(i) * 0x8da6b343u) ^ ringHash(uint(j) ^ salt)));
-}
-
-// Smooth 1D value noise on integer cells.
-float bandNoise(float x, uint salt) {
-    float fi = floor(x);
-    float f = x - fi;
-    f = f * f * (3.0 - 2.0 * f);
-    int i = int(fi);
-    return mix(hash1(i, salt), hash1(i + 1, salt), f);
-}
-
-// 1 inside [c - hw, c + hw], edges softened by aa (a band narrower than a pixel
-// fades instead of aliasing).
-float band(float x, float c, float hw, float aa) {
-    return smoothstep(c - hw - aa, c - hw + aa, x) * (1.0 - smoothstep(c + hw - aa, c + hw + aa, x));
-}
-
-// Fractal radial structure in [0, 1]; dr is the pixel footprint in x.
-float radialFbm(float x, float dr, uint salt) {
-    float a = 0.0, tw = 0.0, w = 1.0, f = 14.0;
-    for (int k = 0; k < 9; k++) {
-        float fade = 1.0 - smoothstep(0.2, 0.6, f * dr);
-        a += w * mix(0.5, bandNoise(x * f, salt + uint(k) * 0x9e3779b9u), fade);
-        tw += w;
-        w *= 0.86;
-        f *= 2.07;
-    }
-    return a / tw;
-}
-
-// Optical depth (perpendicular to the plane) at x = normalized radius.
-float opticalDepth(float x, float dr, uint salt, out float fine) {
-    float aa = max(dr, 1e-4);
-
-    // Broad zones of different density; the inner part thins out.
-    float zone = smoothstep(0.1, 0.9, bandNoise(x * 3.0 + 7.0, salt ^ 0x51u));
-    float tau = mix(0.06, 1.0, zone) * mix(0.1, 1.0, smoothstep(0.0, 0.3, x));
-
-    // Fine ringlets, log-normal around the zone's depth.
-    fine = radialFbm(x, dr, salt);
-    tau *= exp(4.5 * (fine - 0.5));
-
-    // Main division, with a narrow ringlet inside it.
-    float g0 = 0.52 + 0.22 * ringRandom(0, 3);
-    float gw = 0.012 + 0.014 * ringRandom(0, 4);
-    float division = band(x, g0, gw, aa);
-    tau *= 1.0 - 0.96 * division;
-    tau += 0.3 * band(x, g0 + gw * (ringRandom(0, 5) - 0.5), 0.0012, aa);
-
-    // Narrow gaps.
-    for (int i = 0; i < 10; i++) {
-        float c = 0.08 + 0.82 * ringRandom(i + 1, 0);
-        float hw = 0.001 + 0.004 * ringRandom(i + 1, 1);
-        float depth = 0.5 + 0.48 * ringRandom(i + 1, 2);
-        tau *= 1.0 - depth * band(x, c, hw, aa);
-    }
-
-    // A sharp outer edge, a gap, a narrow outer ringlet, and a soft inner edge.
-    float edge = 0.92 + 0.02 * ringRandom(0, 6);
-    tau *= 1.0 - smoothstep(edge - aa, edge + aa, x);
-    tau += 0.45 * band(x, edge + 0.035, 0.0035, aa);
-    tau *= smoothstep(0.0, 0.05, x) * (1.0 - smoothstep(0.985, 1.0, x));
-    return tau;
-}
+#include planet_ring
 
 // Clumps along the orbit in [0, 1]: rows of cells (M across the ring), each row
 // turning at its own speed, N cells round the circle so the pattern wraps
@@ -155,8 +68,9 @@ float clumps(vec2 p, float M, float N, uint salt) {
     float rows[2];
     for (int k = 0; k < 2; k++) {
         float rowR = mix(rMin, rMax, (jf + float(k) + 0.5) / M);
-        float spin = mod(time * rotationSpeed * pow(rMin / max(rowR, 1e-3), 1.5), TAU);
-        float u = (ang + spin) / TAU * N + 0.3 * v;   // cells lean against the orbit
+        float spin = rotationSpeed != 0.0
+            ? mod(time * rotationSpeed * pow(rMin / max(rowR, 1e-3), 1.5), TAU) : 0.0;
+        float u = (ang + spin) / TAU * N + 0.15 * v;  // cells lean a little against the orbit
         float fi = floor(u);
         float fu = u - fi;
         fu = fu * fu * (3.0 - 2.0 * fu);
@@ -174,7 +88,8 @@ float hg(float g, float c) {
 }
 
 void main() {
-    uint salt = ringHash(floatBitsToUint(seed) ^ 0x2545f491u);
+    ringSeedBits = floatBitsToUint(seed);
+    uint salt = ringStructureSalt();
     vec2 p = objPos.xz;
     float r = length(p);
     float width = rMax - rMin;
@@ -189,21 +104,22 @@ void main() {
     // --- Optical depth ---
     float fine;
     float tau = opticalDepth(x, dr, salt, fine);
+    float tauRadial = tau;
 
-    // Clumps: fine cells and a coarser azimuthal variation, faded out where a
-    // cell is smaller than a pixel.
+    // A faint, broad variation along the orbit (no finer grain: a noise grain on
+    // the band reads as flakes; the belt's rocks are the grain). Shown only while
+    // a cell spans a few pixels, and not up close where the ring is a volume.
     float rMid = 0.5 * (rMin + rMax);
-    const float M1 = 1100.0;
     const float M2 = 90.0;
-    float N1 = max(16.0, floor(TAU * rMid * M1 / (5.0 * width)));
     float N2 = max(8.0, floor(TAU * rMid * M2 / (8.0 * width)));
-    float cell1 = width / M1;
-    float fade1 = 1.0 - smoothstep(0.35, 1.2, pix / cell1);
-    float fade2 = 1.0 - smoothstep(0.35, 1.2, pix * M2 / width);
-    float c1 = 0.6 * clumps(p, M1, N1, salt ^ 0x1234567u)
-             + 0.4 * clumps(p, M1 * 2.0, N1 * 2.0, salt ^ 0x3456789u);
-    float c2 = clumps(p, M2, N2, salt ^ 0x7654321u);
-    tau *= mix(1.0, 0.45 + 1.1 * c1, fade1) * mix(1.0, 0.8 + 0.4 * c2, fade2);
+    float px2 = pix * M2 / width;
+    float nearW = thickness > 0.0
+        ? 1.0 - smoothstep(0.5, 1.0, length(eye - pos) / max(drawScale.x, 1e-6) / (60.0 * thickness))
+        : 0.0;
+    float fade2 = (1.0 - smoothstep(0.35, 1.2, px2)) * smoothstep(0.1, 0.3, px2) * (1.0 - nearW);
+    float c2 = fade2 > 0.0 ? clumps(p, M2, N2, salt ^ 0x7654321u) : 0.5;
+    float coarse = mix(1.0, 0.9 + 0.2 * c2, fade2);
+    tau *= coarse;
 
     // --- Directions in object space (the ring plane's normal is +y) ---
     // mWorld is a rotation and a uniform scale, so its transpose maps directions back.
@@ -221,19 +137,6 @@ void main() {
     // --- Coverage: a slanted view crosses more of the layer ---
     float perspectiveFade = clamp(1.0 - viewDist / 1e5, 0.0, 1.0);
     float coverage = 1.0 - exp(-tau / aV);
-    float alpha = coverage * perspectiveFade;
-
-    // --- Clumps shading their neighbours away from the sun ---
-    // The cell a sun ray crosses on its way down to this point, a clump's
-    // height above the plane and the sun's slant apart.
-    float selfShadow = 1.0;
-    vec2 Lp = L.xz;
-    float lpLen = length(Lp);
-    if (lpLen > 1e-4 && fade1 > 0.0) {
-        float reach = min(0.6 * cell1 * lpLen / aL, 4.0 * cell1);
-        float cq = clumps(p + Lp / lpLen * reach, M1, N1, salt ^ 0x1234567u);
-        selfShadow = 1.0 - 0.5 * fade1 * smoothstep(0.5, 0.85, cq);
-    }
 
     // --- Planet shadow: the ray toward the sun against the planet ---
     float shadow = 1.0;
@@ -263,7 +166,7 @@ void main() {
     // is thin) scatters forward.
     float cosT = dot(-L, V);
     float dust = mix(0.1, 0.8, exp(-2.5 * tau));
-    float phase = min(mix(hg(-0.3, cosT), hg(0.7, cosT), dust), 8.0);
+    float phase = min(mix(hg(-0.3, cosT), hg(0.7, cosT), dust), 6.0);
 
     // --- Albedo: icy to dusty per ring, denser parts warmer ---
     vec3 icy = vec3(0.88, 0.86, 0.82);
@@ -281,9 +184,64 @@ void main() {
     }
 
     const float sunIntensity = 1.3;
-    vec3 radiance = albedo * (sunIntensity * phase * S * selfShadow * shadow * shadowTint
-                              + (planetshine + 0.02) * coverage);
-    vec3 color = radiance / max(coverage, 1e-3);
+    vec3 sun = sunIntensity * phase * shadow * shadowTint;
+    vec3 ambient = vec3(planetshine + 0.02);
+    vec3 color = albedo * (sun * S + ambient * coverage) / max(coverage, 1e-3);
+    float outAlpha = coverage;
+
+    // --- Near: the ring as a volume ---
+    float distObj = viewDist / max(drawScale.x, 1e-6);
+    float volNear = 40.0 * thickness;
+    float volW = thickness > 0.0 ? 1.0 - smoothstep(0.5 * volNear, volNear, distObj) : 0.0;
+    if (volW > 0.0) {
+        vec3 e = objPos + V * distObj;     // the eye, in object space
+        vec3 D = -V;
+        float h = 0.5 * thickness;
+        float sigma = 0.5 * h;             // gaussian profile, the slab is +-2 sigma
+        float Dy = abs(D.y) > 1e-5 ? D.y : 1e-5;
+        float ta = (-h - e.y) / Dy;
+        float tb = (h - e.y) / Dy;
+        float t0 = max(min(ta, tb), 0.0);
+        float t1 = min(max(ta, tb), t0 + 30.0 * thickness);
+        // The radial optical depth where the ray enters the slab, crosses the plane
+        // and leaves it; between them it is interpolated.
+        float fineIgnored;
+        vec3 qa = e + D * t0;
+        vec3 qb = e + D * t1;
+        float tauA = opticalDepth((length(qa.xz) - rMin) / width, dr, salt, fineIgnored);
+        float tauB = opticalDepth((length(qb.xz) - rMin) / width, dr, salt, fineIgnored);
+        float tP = clamp(distObj, t0, t1);
+        float sunSign = L.y >= 0.0 ? 1.0 : -1.0;
+
+        const int STEPS = 8;
+        float dt = (t1 - t0) / float(STEPS);
+        float T = 1.0;
+        float scat = 0.0;
+        for (int i = 0; i < STEPS; i++) {
+            float t = t0 + (float(i) + 0.5) * dt;
+            vec3 q = e + D * t;
+            float col = t < tP ? mix(tauA, tauRadial, (t - t0) / max(tP - t0, 1e-6))
+                               : mix(tauRadial, tauB, (t - tP) / max(t1 - tP, 1e-6));
+            col *= coarse;
+            float z = q.y / sigma;
+            float profile = exp(-0.5 * z * z) / (sigma * 2.5066 * 0.9545);
+            float dtau = col * profile * dt;
+            // The column between this point and the sun-side surface (gaussian CDF).
+            float above = 0.5 - 0.5 * tanh(1.202 * z * sunSign * 0.70711);
+            float Tsun = exp(-col * above / aL);
+            float a = 1.0 - exp(-dtau);
+            scat += T * a * Tsun;
+            T *= 1.0 - a;
+        }
+        float volAlpha = 1.0 - T;
+        vec3 volColor = albedo * (sun * scat + ambient * volAlpha) / max(volAlpha, 1e-3);
+        color = mix(color, volColor, volW);
+        outAlpha = mix(outAlpha, volAlpha, volW);
+    }
+    float alpha = outAlpha * perspectiveFade;
+
+    // The same haze as the planet behind (the composite fogs opaque things).
+    color = spaceFog(color, normalize(pos - eye), viewDist);
 
     setAlbedo(color);
     setAlpha(clamp(alpha, 0.0, 1.0));
