@@ -285,7 +285,8 @@ local function positionOf(entity)
     return body and body:getPos() or nil
 end
 
----Adds an escort offer for each unarmed ship on its way to sell its cargo through danger.
+---Adds an escort offer for each unarmed ship that carries, or is loading, cargo to sell through
+---danger: posted while it still loads or leaves port, so an escort can meet it there.
 ---@param offers SweepOffer[]
 ---@param threats ThreatSystem
 function JobBoardSystem:postEscorts(offers, threats)
@@ -294,12 +295,11 @@ function JobBoardSystem:postEscorts(offers, threats)
     local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
     local WeaponControl = require("Modules.Constructs.Components").WeaponControl
     local Entity = require("Core.ECS.Entity")
+    local EconomyAgentSystem = require("Modules.Economy.Systems.EconomyAgentSystem")
     for commander, agent in Registry:iterEntities(Economy.EconomyAgent) do
         local job = agent.job
-        local ship = job and job.stage == "sell" and agent.state == Enums.EconomyAgentState.DockingToSell
-            and PeopleManager:postOf(commander)
-        if ship and Registry:hasEntity(ship) and not ship:get(WeaponControl)
-            and (DockingSystem:phaseOf(ship) or Enums.DockingPhase.Approaching) == Enums.DockingPhase.Approaching then
+        local ship = job and job.sellPrice and job.destination and PeopleManager:postOf(commander)
+        if ship and Registry:hasEntity(ship) and not ship:get(WeaponControl) and EconomyAgentSystem:escortable(ship, agent) then
             local buyer = job.destination and Entity(job.destination)
             local from, to = positionOf(ship), buyer and Registry:hasEntity(buyer) and positionOf(buyer)
             local danger = from and to and threats:dangerAlong(from, to) or 0

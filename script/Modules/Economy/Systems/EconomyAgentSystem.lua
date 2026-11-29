@@ -603,7 +603,7 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         local guarded = job and job.kind == "patrol" and alive(job.destination)
         local ward = job and job.kind == "escort" and alive(job.wardId)
         if now >= agent.waitUntil or (job and job.kind == "patrol" and not guarded)
-            or (job and job.kind == "escort" and not (ward and self:escorting(ward))) then
+            or (job and job.kind == "escort" and not (ward and self:escortable(ward))) then
             self:endFight(ship, agent)
         elseif guarded and now >= (agent.nextLookAt or 0) and not self.awaiting[ship.id] then
             local combat = ship:get(require("Modules.Factions.Components").CombatAgent)
@@ -652,7 +652,7 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
     local centre, radius, task, postId, points = nil, nil, nil, nil, 4
     if job.kind == "escort" then
         local ward = alive(job.wardId)
-        if not ward or not self:escorting(ward) then return self:endJob(agent) end
+        if not ward or not self:escortable(ward) then return self:endJob(agent) end
         centre, radius, task, points = EntityPosition.Get(ward), self.defenseRadius, Enums.CombatTask.Escort, 4
         agent.activity = "escorting " .. tostring(ward)
         Log.Debug("[EconomyAgent] %s took an escort of %s for %d", tostring(ship), tostring(ward), job.payout)
@@ -689,12 +689,18 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
     enter(agent, State.Fighting, agent.activity)
 end
 
----Whether a ship still flies the leg an escort protects: on its way to sell, not yet in port.
+---Whether a ship is on, or about to start, the leg an escort protects (cargo to its buyer): loading
+---it, leaving port with it, or on its way and not yet in its buyer's port.
 ---@param ward Entity
+---@param wardAgent EconomyAgentComponent|nil Its captain's agent (looked up when not given)
 ---@return boolean
-function EconomyAgentSystem:escorting(ward)
-    local wardAgent = PeopleManager:commandOf(ward, Economy.EconomyAgent)
-    if not wardAgent or wardAgent.state ~= State.DockingToSell then return false end
+function EconomyAgentSystem:escortable(ward, wardAgent)
+    wardAgent = wardAgent or PeopleManager:commandOf(ward, Economy.EconomyAgent)
+    local job = wardAgent and wardAgent.job
+    if not job then return false end
+    local state = wardAgent.state
+    if state == State.Buying or (state == State.Undocking and job.stage == "sell") then return true end
+    if state ~= State.DockingToSell then return false end
     local phase = DockingSystem:phaseOf(ward)
     return phase == nil or phase == Enums.DockingPhase.Approaching
 end
