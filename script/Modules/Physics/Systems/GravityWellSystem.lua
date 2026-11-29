@@ -119,13 +119,34 @@ end
 ---@return table|nil
 local function innermostZone(zones, position)
     local best, bestRadius = nil, math.huge
+    local x, y, z = position.x, position.y, position.z
     for _, zone in ipairs(zones) do
-        local bodyPos = bodyPosition(zone)
-        if bodyPos and position:distance(bodyPos) < zone.radius and zone.radius < bestRadius then
-            best, bestRadius = zone, zone.radius
+        -- The body's position as `refreshZones` left it this frame (else read now).
+        local bx, by, bz = zone.bx, zone.by, zone.bz
+        if not bx then
+            local bodyPos = bodyPosition(zone)
+            if bodyPos then bx, by, bz = bodyPos.x, bodyPos.y, bodyPos.z end
+        end
+        if bx and zone.radius < bestRadius then
+            local dx, dy, dz = x - bx, y - by, z - bz
+            if dx * dx + dy * dy + dz * dz < zone.radius * zone.radius then best, bestRadius = zone, zone.radius end
         end
     end
     return best
+end
+
+---Reads each zone's body position once for the frame, and forgets the frame's predicted positions.
+---@param zones table[]
+local function refreshZones(zones)
+    for _, zone in ipairs(zones) do
+        local bodyPos = bodyPosition(zone)
+        if bodyPos then
+            zone.bx, zone.by, zone.bz = bodyPos.x, bodyPos.y, bodyPos.z
+        else
+            zone.bx, zone.by, zone.bz = nil, nil, nil
+        end
+        zone.predicted = nil
+    end
 end
 
 --- The velocity the ship's well body has over the coming physics step: its move from where it was
@@ -137,7 +158,12 @@ end
 ---@return gameunit vx, gameunit vy, gameunit vz Game units per second
 local function frameVelocity(well, zone, dt)
     -- The body's position for this step: its rigid body only reaches it when the step runs.
-    local now = OrbitalSystem:predictPos(zone.parentEntity, 0)
+    -- Predicted once a frame for the zone, shared by the ships in it.
+    local now = zone.predicted
+    if not now then
+        now = OrbitalSystem:predictPos(zone.parentEntity, 0)
+        zone.predicted = now
+    end
     local prev = well:getPrevBodyPos() or bodyPosition(zone)
     well:setPrevBodyPos(Position(now.x, now.y, now.z))
 
@@ -226,6 +252,7 @@ function GravityWellSystem:update(dt, substeps)
     if #self.zones == 0 or dt <= 0 then return end
     -- `Physics:update` takes single precision: the carry has to use the step the engine integrates.
     dt = tonumber(ffi.new("float[1]", dt)[0])
+    refreshZones(self.zones)
     for shipEntity, well in Registry:iterEntities(PhysicsComponents.GravityWell) do
         local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
         local rb = rbCmp and rbCmp:getRigidBody()
