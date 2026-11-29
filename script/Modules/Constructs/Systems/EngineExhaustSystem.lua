@@ -29,6 +29,19 @@ local DEFAULT_COLOR = { 0.45, 0.7, 1.0 }
 
 local plumeMesh, plumeShader, DrawBlock
 
+---The radius of a ship's largest nozzle (unscaled), kept in its generator record.
+---@param meta table The generator record, with `exhausts`
+---@return number
+local function largestRadius(meta)
+    local largest = meta.largestExhaust
+    if not largest then
+        largest = 0
+        for _, e in ipairs(meta.exhausts) do largest = math.max(largest, e.radius) end
+        meta.largestExhaust = largest
+    end
+    return largest
+end
+
 local function render(_, blendMode)
     if blendMode ~= BlendMode.Additive then return end
     if not plumeMesh then
@@ -44,12 +57,19 @@ local function render(_, blendMode)
         local exhausts = meta and meta.exhausts
         local rbc = exhausts and #exhausts > 0 and not ship:get(Salvage.Burnt) and ship:get(Physics.RigidBody)
         local body = rbc and rbc:getRigidBody()
+        -- A ship whose largest nozzle is too small to see from here shows none: checked before anything else.
+        local pos = body and body:getPos()
+        local scale = body and body:getScale()
+        local dx, dy, dz, distance
+        if pos then
+            dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
+            distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+            if largestRadius(meta) * scale / math.max(distance, 1e-9) < MIN_ANGULAR_SIZE then body = nil end
+        end
         if body then
             local input = ship:get(Constructs.ControlInput)
             local throttle = input and math.max(0, math.min(1, input:getThrustForward() or 0)) or 0
-            local pos, rot, scale = body:getPos(), body:getRot(), body:getScale()
-            local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
-            local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+            local rot = body:getRot()
             local back = rot:mulV(Vec3f(0, 0, 1))
             local color = DEFAULT_COLOR
             local renderCmp = ship:get(Rendering.Render)
@@ -62,8 +82,10 @@ local function render(_, blendMode)
             for _, e in ipairs(exhausts) do
                 local radius = e.radius * scale
                 if radius / math.max(distance, 1e-9) >= MIN_ANGULAR_SIZE then
-                    pass = pass or Renderer:currentPass()
-                    pass:setPipeline(Pipelines.get(plumeShader, Pipelines.Additive))
+                    if not pass then
+                        pass = Renderer:currentPass()
+                        pass:setPipeline(Pipelines.get(plumeShader, Pipelines.Additive))
+                    end
                     local length = radius * (LENGTH_IDLE + (LENGTH_FULL - LENGTH_IDLE) * throttle)
                     local o = rot:mulV(Vec3f(e.x * scale, e.y * scale, e.z * scale))
                     local half = length * 0.5
