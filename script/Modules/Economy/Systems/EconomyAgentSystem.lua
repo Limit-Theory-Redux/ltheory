@@ -608,6 +608,7 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
         if not spot then return self:endJob(agent) end
         -- A defense goes to where the attacker was seen last; a sweep searches round the hotspot.
         local seen = job.defense and threats:lastAttacker(spot) or spot
+        job.payerId = spot.payer and spot.payer.id
         centre = Position(seen.x, seen.y, seen.z)
         radius = (job.defense and self.defenseRadius or self.sweepRadius)
         task, points = Enums.CombatTask.Patrol, 8
@@ -638,8 +639,8 @@ function EconomyAgentSystem:endFight(ship, agent)
     local job = agent.job
     local station = job and job.kind == "patrol" and alive(job.destination)
     if job and job.kind == "sweep" then
-        -- Security beyond the stations is the faction's to pay.
-        station = require("Modules.Factions.Managers.FactionManager"):factionOf(ship)
+        -- Security beyond the stations is paid by whom the hotspot hurt (a faction's treasury).
+        station = alive(job.payerId)
     end
     if station then
         local paid = math.min(job.payout, AccountManager:balanceOf(station))

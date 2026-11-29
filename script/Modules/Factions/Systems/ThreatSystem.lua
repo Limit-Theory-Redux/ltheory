@@ -80,6 +80,8 @@ end
 ---@field z number Where, the danger-weighted middle of its incidents
 ---@field danger number
 ---@field faction Entity|nil The faction its incidents hurt, the last of them
+---@field payer Entity|nil Who pays for its security: the owner of the ship hurt last (a faction's leader
+---holds its treasury), else the faction
 ---@field attackers table<integer, { x: number, y: number, z: number, at: number }> Attacker id -> where and when last seen
 ---@field incidents integer
 
@@ -88,7 +90,8 @@ end
 ---@param amount number
 ---@param faction Entity|nil
 ---@param attacker Entity|nil
-function ThreatSystem:addDanger(at, amount, faction, attacker)
+---@param victim Entity|nil
+function ThreatSystem:addDanger(at, amount, faction, attacker, victim)
     local spot, best = nil, self.hotspotRadius * self.hotspotRadius
     for _, candidate in ipairs(self.hotspots) do
         local dx, dy, dz = candidate.x - at.x, candidate.y - at.y, candidate.z - at.z
@@ -107,6 +110,10 @@ function ThreatSystem:addDanger(at, amount, faction, attacker)
     spot.danger = spot.danger + amount
     spot.incidents = spot.incidents + 1
     spot.faction = faction or spot.faction
+    local ownership = victim and victim:get(Economy.Ownership)
+    local owner = ownership and ownership:getOwner()
+    owner = owner and (rawtype(owner) == "number" and Entity(owner) or owner)
+    spot.payer = (owner and Registry:hasEntity(owner) and owner) or faction or spot.payer
     local rbCmp = attacker and Registry:hasEntity(attacker) and attacker:get(PhysicsComponents.RigidBody)
     local body = rbCmp and rbCmp:getRigidBody()
     if body then
@@ -163,7 +170,7 @@ function ThreatSystem:onIncident(victim, amount, nearestOtherwise, attacker)
     local body = rbCmp and rbCmp:getRigidBody()
     if not faction or not body or amount <= 0 then return end
     local at = body:getPos()
-    self:addDanger(at, amount, faction, attacker)
+    self:addDanger(at, amount, faction, attacker, victim)
     local felt, nearest, nearestDist = false, nil, math.huge
     for station in Registry:view(Economy.Marketplace) do
         local stationBody = station:get(PhysicsComponents.RigidBody) and station:get(PhysicsComponents.RigidBody):getRigidBody()

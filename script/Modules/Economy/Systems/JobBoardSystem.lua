@@ -96,6 +96,11 @@ function JobBoardSystem:registerVars()
     self.sweepDanger = 1
     self.sweepS, self.sweepPerDanger, self.sweepMax = 150, 250, 1500
     self.sweepBudgetShare = 0.02
+    -- A standing guard: each faction's most earning station posts a guard job for its faction's own
+    -- fighters while it posts no patrol of its own (its fleet then protects it unhired), for
+    -- `guardSlots` ships, paying `guardPayout`.
+    self.guardSlots = 2
+    self.guardPayout = 50
     ---@type SweepOffer[]
     self.sweeps = {}
 end
@@ -211,16 +216,37 @@ function JobBoardSystem:refresh()
         end
     end
 
+    -- The standing guards.
+    local FactionManager = require("Modules.Factions.Managers.FactionManager")
+    local posted, best = {}, {}
+    for _, offer in ipairs(patrols) do posted[offer.station.id] = true end
+    for _, station in ipairs(stations) do
+        local faction = FactionManager:factionOf(station)
+        if faction and not FactionManager:isMarauders(faction) then
+            local rate = AccountManager:earningRate(station)
+            if not best[faction.id] or rate > best[faction.id].rate then best[faction.id] = { station = station, rate = rate } end
+        end
+    end
+    for _, entry in pairs(best) do
+        if not posted[entry.station.id] then
+            patrols[#patrols + 1] = {
+                station = entry.station, threat = 0, payout = self.guardPayout, duration = self.patrolS,
+                slots = self.guardSlots, standing = true,
+            }
+        end
+    end
+
     local sweeps = {}
     local now = MarketplaceSystem:now()
     for _, spot in ipairs(threats:getHotspots()) do
-        local faction = spot.faction
-        if faction and Registry:hasEntity(faction) and spot.danger >= self.sweepDanger then
+        local faction, payer = spot.faction, spot.payer
+        if faction and Registry:hasEntity(faction) and payer and Registry:hasEntity(payer)
+            and spot.danger >= self.sweepDanger then
             local last = threats:lastAttacker(spot)
             local defense = last ~= nil and now - last.at <= self.defenseWindowS
             local perDanger, maxPay = self.sweepPerDanger, self.sweepMax
             if defense then perDanger, maxPay = self.defensePerDanger, self.defenseMax end
-            local budget = AccountManager:balanceOf(faction) * self.sweepBudgetShare
+            local budget = AccountManager:balanceOf(payer) * self.sweepBudgetShare
             local payout = math.floor(math.min(maxPay, spot.danger * perDanger, budget))
             if payout > 0 then
                 sweeps[#sweeps + 1] = {
@@ -301,8 +327,11 @@ function JobBoardSystem:unfilledValue(kind, claimed)
         end
     elseif kind == "patrol" then
         for _, offer in ipairs(self.patrols) do
-            local open = offer.slots - claimed("patrol:" .. offer.station.id)
-            seen[offer.station.id] = math.max(0, open) * offer.payout
+            -- A standing guard is the defense fleet's: it calls for no hired ship.
+            if not offer.standing then
+                local open = offer.slots - claimed("patrol:" .. offer.station.id)
+                seen[offer.station.id] = math.max(0, open) * offer.payout
+            end
         end
         for _, offer in ipairs(self.sweeps) do
             local open = offer.slots - claimed("sweep:" .. offer.spot.id)

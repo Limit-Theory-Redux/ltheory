@@ -61,7 +61,11 @@ A faction protects its assets with a fleet of its own, sized by what it can pay:
    in the economy sim's summary. Done.
 2. Defense and Sweep jobs on the board (`getSweeps`), planned (`JobPlanner.Kind.Sweep`, the hotspot a
    place among the rocks) and flown as a patrol round the hotspot or the attacker's last sighting,
-   paid by the faction at the end. Done; seen flown once factions keep armed ships (step 4).
+   paid at the end by the owner of the ship the hotspot hurt last (a faction's leader holds its
+   treasury). Done: in a 2 h economy sim the faction's fighters fly defense and sweep jobs.
 3. Danger in the planner's scoring of trade, mining and salvage.
-4. Faction defense budget and standing and patrol fleets.
+4. Faction defense budget (`SpawnerSystem:defenseFleetOf`: `defenseShare` of the faction's earnings
+   over `fighterUpkeepPerHour`, upkeep booked as `defense`), fighters bought first; a standing guard
+   job at each faction's most earning station for its own fighters (`guardPayout`, no hired ship
+   called for); the patrol fleet is its fighters taking the sweeps. Done.
 5. Escort jobs.

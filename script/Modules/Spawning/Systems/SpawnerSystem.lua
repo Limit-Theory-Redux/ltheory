@@ -83,6 +83,11 @@ function SpawnerSystem:registerVars()
     -- kind a faction runs.
     self.fleetDemand = 1500
     self.maxFleetPerKind = 8
+    -- Faction defense: a faction (not marauders) sets `defenseShare` of what it earns aside for its
+    -- fighters, each costing `fighterUpkeepPerHour` from its treasury, and keeps as many as that pays
+    -- for (at most `maxFleetPerKind`); it buys them before ships for other work.
+    self.defenseShare = 0.03
+    self.fighterUpkeepPerHour = 1500
     -- The hull designs a faction builds a kind of ship in.
     self.designsPerKind = 3
     -- How long a destroyed ship stays in the scene, in simulated seconds.
@@ -638,13 +643,23 @@ function SpawnerSystem:hasShipyard()
     return false
 end
 
+---How many fighters a faction's defense budget pays for: `defenseShare` of what its leader's account
+---earns an hour over the upkeep of one, at most `maxFleetPerKind`.
+---@param leader Entity
+---@return integer
+function SpawnerSystem:defenseFleetOf(leader)
+    local budget = AccountManager:earningRate(leader) * 3600 * self.defenseShare
+    return math.min(self.maxFleetPerKind, math.floor(budget / self.fighterUpkeepPerHour))
+end
+
 ---Buys ships for the factions the spawner made, where there is work for them: the most valuable
 ---unfilled work of the job board (trade, mining, security) at a value of at least `fleetDemand`, a
 ---ship of the kind it calls for, while the faction has fewer than `maxFleetPerKind` of that kind and
 ---it can pay: a hull from a shipyard at its asking price when the system has one (`buyHull`), else
 ---`shipCost`. Marauders buy a fighter only out of loot to spare (twice its cost), while there is twice
 ---as much prey as their fighters; they don't buy from shipyards.
----Lost ships are replaced the same way.
+---Lost ships are replaced the same way. A faction's fighters are also its defense fleet: it keeps the
+---number its defense budget pays for (`defenseFleetOf`), buying them first, and pays their upkeep.
 function SpawnerSystem:upkeepFleets()
     if #self.factions == 0 then return end
     local now = EconomySystems.Marketplace:now()
@@ -667,7 +682,15 @@ function SpawnerSystem:upkeepFleets()
         end
         local marauders = entry.entity:get(Factions.Faction):getType() == Enums.FactionType.Marauders
         local work = nil
-        if marauders then
+        if not marauders and (fleet.Fighter or 0) > 0 then
+            -- The fleet's upkeep for the interval, as far as the treasury holds it.
+            local upkeep = math.min((fleet.Fighter or 0) * self.fighterUpkeepPerHour * self.fleetIntervalS / 3600,
+                AccountManager:balanceOf(entry.leader))
+            if upkeep >= 1 then AccountManager:withdraw(AccountManager:accountOf(entry.leader), math.floor(upkeep), "defense") end
+        end
+        if not marauders and (fleet.Fighter or 0) < self:defenseFleetOf(entry.leader) then
+            work = "patrol"
+        elseif marauders then
             -- Marauders buy a raider only out of loot to spare, while there is prey for more of them.
             local prey = board:countRaidTargets(entry.entity)
             local balance = AccountManager:balanceOf(entry.leader)
