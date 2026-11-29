@@ -149,7 +149,7 @@ end
 
 ---A torus round the z axis at height `z`, radius `r`: its section `tr` across (radial) and `th` along z,
 ---with `sides` sides. With `lumpy`, its radius and section swell and shrink round it (grown).
-local function ring(builder, z, r, tr, th, sides, lumpy, bevel)
+local function ring(builder, z, r, tr, th, sides, lumpy, bevel, square)
     sides = sides or 8
     local shape = HullShapes:slab(sides, 1, 1, bevel or 1)
     local rings = {}
@@ -157,6 +157,8 @@ local function ring(builder, z, r, tr, th, sides, lumpy, bevel)
         local phi = k / 96 * math.pi * 2
         local cphi, sphi = math.cos(phi), math.sin(phi)
         local rr, swell = r, 1
+        -- A square ring: its outline a rounded square (a superellipse) of half width `r`.
+        if square then rr = r / (math.abs(cphi) ^ 8 + math.abs(sphi) ^ 8) ^ (1 / 8) end
         if lumpy then
             rr = r * (1 + 0.04 * math.sin(5 * phi))
             swell = 1 + 0.35 * math.sin(7 * phi + 1.3) ^ 2
@@ -192,7 +194,7 @@ local STYLES = {
     industrial = { segment = "drum", deck = "drum", ringSides = 16, ringBevel = 0.5, pier = "truss", needles = 8, ringNeedles = true },
     crystalline = { segment = "crystal", deck = "lens", ringSides = 6, ringBevel = 1, pier = "shard", needles = 6, ringNeedles = true },
     organic = { segment = "lobe", deck = "dome", ringSides = 16, ringBevel = 1, pier = "stalk", needles = 10, lumpy = true },
-    ancient = { segment = "terrace", deck = "terrace", ringSides = 16, ringBevel = 0.2, pier = "bridge", needles = 8 },
+    ancient = { segment = "terrace", deck = "terrace", ringSides = 4, ringBevel = 0.2, pier = "bridge", needles = 8, squareRing = true },
 }
 
 ---A spire segment from `z0` to `z1`, radius `r`, in the style's shape; returns its profile points.
@@ -414,7 +416,7 @@ function StationHull:generate(seed, params)
             tr = tr * 0.8, th = th * 0.8 }
     end
     for _, hab in ipairs(habitats) do
-        builder:tagged(builder.Tag.Body, function() ring(builder, hab.z, hab.r, hab.tr, hab.th, style.ringSides, style.lumpy, style.ringBevel) end)
+        builder:tagged(builder.Tag.Body, function() ring(builder, hab.z, hab.r, hab.tr, hab.th, style.ringSides, style.lumpy, style.ringBevel, style.squareRing) end)
         local inner = girthAt(hab.z) * 0.9
         for i = 1, spokes do
             local a = turn + (i - 1) / spokes * math.pi * 2
@@ -514,7 +516,7 @@ function StationHull:generate(seed, params)
         end)
         if style.segment ~= "terrace" then
             builder:tagged(builder.Tag.Inlay, function()
-                ring(builder, hab.z - hab.th * 0.95, hab.r, hab.tr * 0.85, R * 0.03, style.ringSides, style.lumpy, style.ringBevel)
+                ring(builder, hab.z - hab.th * 0.95, hab.r, hab.tr * 0.85, R * 0.03, style.ringSides, style.lumpy, style.ringBevel, style.squareRing)
             end)
         end
     end
