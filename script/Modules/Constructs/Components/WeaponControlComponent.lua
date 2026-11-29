@@ -2,6 +2,7 @@ local Component = require("Core.ECS.Component")
 
 ---@class WeaponControlComponent: Component
 ---@field focusTargetId integer|nil The contact its commander engages: the weapons prefer it while it is in reach
+---@field armedOnly boolean Whether the weapons fire only at contacts that are armed themselves (a hold-up)
 ---@overload fun(mode?: string, sequence?: string[]): WeaponControlComponent
 local WeaponControlComponent = Subclass("WeaponControlComponent", Component, function(self, mode, sequence)
     self:setComponentName("WeaponControl")
@@ -20,6 +21,7 @@ local WeaponControlComponent = Subclass("WeaponControlComponent", Component, fun
     self.interShotGap = 0
     self.shotSerial = 0
     self.focusTargetId = nil
+    self.armedOnly = false
 end)
 
 ---@return integer|nil entityId
@@ -30,6 +32,16 @@ end
 ---@param entityId integer|nil
 function WeaponControlComponent:setFocusTarget(entityId)
     self.focusTargetId = entityId
+end
+
+---@return boolean
+function WeaponControlComponent:isArmedOnly()
+    return self.armedOnly
+end
+
+---@param armedOnly boolean
+function WeaponControlComponent:setArmedOnly(armedOnly)
+    self.armedOnly = armedOnly
 end
 
 function WeaponControlComponent:getMode()

@@ -162,6 +162,7 @@ function WeaponCombatSystem:refreshTargets(dt)
                     team = targetable:getTeam(),
                     sizeClass = targetable:getSizeClass(),
                     label = targetable:getTeam() .. ":" .. targetable:getSizeClass(),
+                    armed = entity:get(ConstructComponents.WeaponControl) ~= nil,
                 }
                 self.targets[entity.id] = record
             end
@@ -273,6 +274,8 @@ local function selectCandidates(battery, grid, size)
     local origin = battery.shipBody:getPos()
     local rangeSquared = battery.engagementRange * battery.engagementRange
     local shipId = battery.ship.id
+    -- A battery held to armed contacts (a raider's hold-up) leaves the unarmed alone.
+    local armedOnly = battery.control:isArmedOnly()
     local cx, cy, cz = math.floor(origin.x / size), math.floor(origin.y / size), math.floor(origin.z / size)
     for ix = cx - 1, cx + 1 do
         local plane = grid[ix]
@@ -284,7 +287,8 @@ local function selectCandidates(battery, grid, size)
                         local cell = row[iz]
                         if cell then
                             for _, record in ipairs(cell) do
-                                if record.id ~= shipId and hostileTeams(battery.team, record.team) then
+                                if record.id ~= shipId and hostileTeams(battery.team, record.team)
+                                    and (record.armed or not armedOnly) then
                                     local dx = record.position.x - origin.x
                                     local dy = record.position.y - origin.y
                                     local dz = record.position.z - origin.z

@@ -57,6 +57,8 @@ function CombatAgentSystem:registerVars()
     self.pirateCooldownS = 60
     -- Followers keep this far behind their target, in metres.
     self.followGapM = 1500
+    -- A ship with a doctrine flies its maneuvers within this of its target, and follows it from farther.
+    self.tacticsRange = ScaleConfig:toGameUnits(50e3, "starSystem")
     -- How much farther a target seems for each other ship engaging it: 0.6 makes one with two
     -- attackers already about as good as a free one twice as far.
     self.crowding = 0.6
@@ -154,7 +156,10 @@ function CombatAgentSystem:release(ship)
     self:dropOrder(agent)
     FormationSystem:leave(ship)
     local control = ship:get(ConstructComponents.WeaponControl)
-    if control then control:setFocusTarget(nil) end
+    if control then
+        control:setFocusTarget(nil)
+        control:setArmedOnly(false)
+    end
     CombatTacticsSystem:release(ship)
     ship:remove(Factions.CombatAgent)
 end
@@ -299,10 +304,20 @@ function CombatAgentSystem:decide(ship, agent, now)
     end
     if target and agent.target ~= target.id then engagers[target.id] = (engagers[target.id] or 0) + 1 end
     local control = ship:get(ConstructComponents.WeaponControl)
-    if control then control:setFocusTarget(target and target.id or nil) end
+    if control then
+        control:setFocusTarget(target and target.id or nil)
+        -- A raid is a hold-up: the prey is unarmed and gives up cargo; only armed ships are shot at.
+        control:setArmedOnly(agent.task == Enums.CombatTask.Raid)
+    end
 
     if target then
-        if CombatTacticsSystem:adopt(ship) then
+        -- Maneuvers are flown near the target; one farther off is followed under the travel drive first.
+        local near = distance(pos, positionOf(target)) <= self.tacticsRange
+        if not near and agent.orderKind == "tactics" then
+            CombatTacticsSystem:release(ship)
+            agent.orderKind = nil
+        end
+        if near and CombatTacticsSystem:adopt(ship) then
             -- A ship with a doctrine flies maneuvers (`CombatTacticsSystem`), which own its order.
             if agent.orderKind ~= "tactics" then
                 self:dropOrder(agent)
