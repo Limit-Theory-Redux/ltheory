@@ -42,6 +42,7 @@ local StationEconomies = {
         name = "Fabricator",
         recipes = { Recipes.GlassironWorks, Recipes.TransparentAluminumWorks },
         credits = 40000,
+        stockCapCycles = 6,
         stock = { { item = Items.RefinedMaterials.Silicon, count = 15 }, { item = Items.RefinedMaterials.Iron, count = 6 },
             { item = Items.RefinedMaterials.Aluminum, count = 9 }, { item = Items.Miscellaneous.EnergyCell, count = 10 } },
     },
