@@ -1,7 +1,8 @@
 -- A station, built as the ships of its style are (doc/script/station-generators.md): a tall stacked
 -- spire ending in antenna needles, decks stacked round its hub like a wedding cake, a broad thin
 -- habitat ring on spokes round the hub (a second smaller one on some), long docking piers reaching
--- out, and structures hanging under the lowest deck. Each style builds these of its own shapes, so
+-- out, and structures hanging under the lowest deck. The ring is at the hub, toward one end of the
+-- spire (a hammerhead) or wider on six spokes (a wheel). Each style builds these of its own shapes, so
 -- a faction's stations read as one with its ships:
 --   industrial  octagonal drums, a boxy ring with needles, truss piers ending in docking frames;
 --   crystalline diamond segments, a faceted lens of decks, a hexagonal ring, shard piers, glass tips;
@@ -405,14 +406,26 @@ function StationHull:generate(seed, params)
     end
 
     -- The habitat ring round the hub on spokes (a second, smaller one on a colony or by chance).
+    -- Layouts beside the ring at the hub: a hammerhead (the ring moved toward one end of the spire)
+    -- and a wheel (a wider ring on six spokes).
+    local layout = "hub"
+    if not outpost then
+        local roll = rng:getUniform()
+        layout = roll < 0.2 and "hammerhead" or roll < 0.4 and "wheel" or "hub"
+    end
     local ringR = H * rng:getUniformRange(0.17, 0.24) * (outpost and 0.75 or 1)
+    if layout == "wheel" then ringR = H * rng:getUniformRange(0.3, 0.36) end
     local tr, th = R * rng:getUniformRange(0.8, 1.1), R * rng:getUniformRange(0.45, 0.65)
-    local spokes = ({ 3, 4, 6 })[rng:getInt(1, 3)]
+    local spokes = layout == "wheel" and 6 or ({ 3, 4, 6 })[rng:getInt(1, 3)]
     local turn = rng:getUniformRange(0, math.pi)
-    local habitats = { { z = hubZ, r = ringR, tr = tr, th = th } }
+    local shift = rng:getUniform() < 0.5 and -1 or 1
+    local ringZ = layout == "hammerhead" and hubZ + shift * H * rng:getUniformRange(0.18, 0.22) or hubZ
+    local habitats = { { z = ringZ, r = ringR, tr = tr, th = th } }
     if not outpost and (colony or rng:getUniform() < 0.45) then
-        local side = rng:getUniform() < 0.5 and -1 or 1
-        habitats[2] = { z = hubZ + side * H * rng:getUniformRange(0.1, 0.16), r = ringR * rng:getUniformRange(0.55, 0.75),
+        -- A hammerhead's second ring goes the other way from the hub, clear of the first.
+        local side = layout == "hammerhead" and -shift or (rng:getUniform() < 0.5 and -1 or 1)
+        local from = layout == "hammerhead" and hubZ or ringZ
+        habitats[2] = { z = from + side * H * rng:getUniformRange(0.1, 0.16), r = ringR * rng:getUniformRange(0.55, 0.75),
             tr = tr * 0.8, th = th * 0.8 }
     end
     for _, hab in ipairs(habitats) do
@@ -446,7 +459,7 @@ function StationHull:generate(seed, params)
     for _, a in ipairs({ turn + math.pi / spokes, turn + math.pi / spokes + math.pi }) do
         local c, s = math.cos(a), math.sin(a)
         local d = ringR + tr + R * 0.4
-        builder:port(c * d, s * d, hubZ, c, s, 0)
+        builder:port(c * d, s * d, ringZ, c, s, 0)
     end
 
     -- Docking piers between the spokes, out past the ring.
