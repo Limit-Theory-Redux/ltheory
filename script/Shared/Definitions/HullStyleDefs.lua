@@ -56,6 +56,9 @@ local STUBBY = { wings = { span = { 1.2, 1.6 }, rootChord = { 0.3, 0.4 }, tipCho
 -- A blended wing-body: the wings grown out of the body by a fractal-flame planform, smooth at the root
 -- (no nacelles: the wing is where they would hang).
 local BLENDED = { blended = { span = { 1.6, 2.6 }, from = { 0.3, 0.42 }, to = { 0.86, 0.95 } }, nacelles = false }
+-- A bomber's: a broad lifting body, the wings reaching less far over more of the length.
+local BLENDED_HEAVY = { blended = { span = { 1.0, 1.6 }, from = { 0.18, 0.3 }, to = { 0.88, 0.96 }, tip = 0.18 },
+    nacelles = false }
 local SPINE = { spine = { height = { 0.2, 0.3 } } }
 local INTAKES = { intakes = { at = { 0.36, 0.46 } } }
 -- Faceted: an eight-sided hull with crisp facets instead of a rounded one.
@@ -128,7 +131,7 @@ local HullStyles = {
                     sweepDeg = { 8, 18 }, dihedralDeg = { -6, 0 }, thickness = { 0.18, 0.24 }, at = { 0.55, 0.62 } },
                 nacelles = { pairs = 1, radius = { 0.3, 0.36 }, length = { 0.38, 0.46 }, at = { 0.72, 0.78 },
                     out = { 1.2, 1.35 }, up = { -0.1, 0.1 } },
-                options = { opt(0.4, TWIN_FINS), opt(0.3, SPINE), opt(0.25, { parts = HOOD }), opt(0.2, FACETED),
+                options = { opt(0.4, TWIN_FINS), opt(0.3, SPINE), opt(0.25, { parts = HOOD }), opt(0.2, FACETED), opt(0.2, BLENDED_HEAVY),
                     opt(0.25, { nacelles = { pairs = 2, radius = { 0.22, 0.26 }, length = { 0.3, 0.36 }, at = { 0.7, 0.8 },
                         out = { 1.0, 1.3 }, up = { -0.3, 0.3 } } }) } } },
             Hauler = { id = "hard-surface", params = { parts = PARTS.Hauler, variants = { { }, { parts = with(PARTS.Hauler, HALO) } },
