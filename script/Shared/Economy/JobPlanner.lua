@@ -16,9 +16,10 @@ local JobPlanner = {}
 -- The fields of each record, 0-based, and its stride.
 JobPlanner.Layout = {
     -- A captain's ship: id, position, flight numbers (open cap 0: no drive), the shortest drive leg,
-    -- its hold's free mass (-1: no limit), its owner's balance, its faction (0: none) and `Flag`s.
+    -- its hold's free mass (-1: no limit), its owner's balance, its faction (0: none), `Flag`s and
+    -- its captain's caution trait (0..1).
     Agent = { Id = 0, X = 1, Y = 2, Z = 3, MaxSpeed = 4, Drag = 5, OpenCap = 6, RampDown = 7, DriveMin = 8,
-        FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Stride = 13 },
+        FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Caution = 13, Stride = 14 },
     -- A station: where a ship stops near it (stand-off and arrival), its radius, faction, free ports.
     Station = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Faction = 7, Ports = 8, Stride = 9 },
     Rock = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Stride = 7 },
@@ -247,7 +248,8 @@ function JobPlanner.planAll(s, checkpoint)
             return floor(a.FreeMass / mass)
         end
         local best = nil
-        local wary = has(a.Flags, Flag.Armed) and armedCaution or caution
+        -- The captain's caution trait scales it: from a quarter (0) to one and three quarters (1).
+        local wary = (has(a.Flags, Flag.Armed) and armedCaution or caution) * (0.25 + 1.5 * a.Caution)
         local function risked(score, ...)
             return score / (1 + wary * dangerAlong(a.X, a.Y, a.Z, ...))
         end
@@ -348,10 +350,13 @@ function JobPlanner.planAll(s, checkpoint)
                             duration = offer.Duration, score = offer.Payout / (fromHere[place] + offer.Duration) })
                     end
                 end
-                -- A defense or a sweep at a hotspot its faction pays for (Item 1: defense).
+                -- A defense or a sweep at a hotspot its faction pays for (Item 1: defense), or an
+                -- escort of a ship of a faction it is not hostile to (Item 2).
                 for _, offer in ipairs(sweeps) do
                     local place = placeOfRock(offer.Spot)
-                    if place and offer.Faction == a.Faction and claimed("sweep:" .. offer.Spot) < offer.Slots then
+                    local ours = offer.Defense == 2 and not isHostile(a.Faction, offer.Faction)
+                        or offer.Faction == a.Faction
+                    if place and ours and claimed("sweep:" .. offer.Spot) < offer.Slots then
                         consider({ kind = Kind.Sweep, source = offer.Spot, item = offer.Defense, payout = offer.Payout,
                             duration = offer.Duration, score = offer.Payout / (fromHere[place] + offer.Duration) })
                     end

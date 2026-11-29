@@ -159,6 +159,23 @@ function ThreatSystem:dangerAt(at)
     return total
 end
 
+---The danger of the hotspots a straight flight from `a` to `b` passes within `hotspotRadius` of.
+---@param a Position
+---@param b Position
+---@return number
+function ThreatSystem:dangerAlong(a, b)
+    local total, r2 = 0, self.hotspotRadius * self.hotspotRadius
+    local ux, uy, uz = b.x - a.x, b.y - a.y, b.z - a.z
+    local length2 = ux * ux + uy * uy + uz * uz
+    for _, spot in ipairs(self.hotspots) do
+        local px, py, pz = spot.x - a.x, spot.y - a.y, spot.z - a.z
+        local t = length2 > 0 and math.max(0, math.min(1, (px * ux + py * uy + pz * uz) / length2)) or 0
+        local dx, dy, dz = px - ux * t, py - uy * t, pz - uz * t
+        if dx * dx + dy * dy + dz * dz <= r2 then total = total + spot.danger end
+    end
+    return total
+end
+
 ---Raises the threat of the stations of the victim's faction near it.
 ---@param victim Entity
 ---@param amount number Threat to add

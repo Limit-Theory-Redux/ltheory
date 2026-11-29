@@ -30,7 +30,8 @@ local People = require("Modules.People.Components")
 ---`raidRange` for `raidS` forces part of the victim's cargo out into its hold, fences part of its
 ---value into the raider's account, raises the threat at the victim's stations, turns the victim's
 ---faction against the raider, and sends it off to find another. A raider that a hostile patrol comes
----close to breaks off. The decisions are made every `scanS`; the flights are navigation
+---close to breaks off. An escort follows its ward and engages hostile ships within `guardRange` of
+---it. The decisions are made every `scanS`; the flights are navigation
 ---orders (Patrol, Follow). The ships that patrol one station fly it as a wing (`FormationSystem`): the
 ---most experienced captain leads and flies the route, the others hold their slots, and an engagement
 ---(a Combat order) takes a wingman out of its slot until it ends. Runs at PreSim.
@@ -265,16 +266,20 @@ function CombatAgentSystem:decide(ship, agent, now)
     local own = FactionManager:factionOf(ship)
     local target = alive(agent.target)
 
-    -- Keep a target while it lives and stays within reach; else look for one.
-    local range = agent.task == Enums.CombatTask.Patrol and self.guardRange or self.huntRange
+    -- Keep a target while it lives and stays within reach; else look for one. An escort reckons
+    -- from its ward.
+    local Task = Enums.CombatTask
+    local ward = agent.task == Task.Escort and alive(agent.ward)
+    local wardPos = ward and positionOf(ward)
+    local range = agent.task == Task.Raid and self.huntRange or self.guardRange
     local targetPos = target and positionOf(target)
-    if not targetPos or distance(pos, targetPos) > range * 1.5 then target = nil end
+    if not targetPos or distance(wardPos or pos, targetPos) > range * 1.5 then target = nil end
 
     if agent.task == Enums.CombatTask.Raid then
         -- Security close by drives a pirate off.
         local guard = nearest(pos, self.raidRange * 2, function(other)
             local combat = other:get(Factions.CombatAgent)
-            return combat ~= nil and combat:getTask() == Enums.CombatTask.Patrol
+            return combat ~= nil and combat:getTask() ~= Enums.CombatTask.Raid
                 and FactionManager:isHostile(own, FactionManager:factionOf(other))
         end)
         if guard then
@@ -297,7 +302,7 @@ function CombatAgentSystem:decide(ship, agent, now)
                 or nearest(pos, self.huntRange, function(other) return prey(other, false) end)
         end
     else
-        if not target then target = self:chooseEnemy(ship, pos, own, self.guardRange) end
+        if not target then target = self:chooseEnemy(ship, wardPos or pos, own, self.guardRange) end
     end
 
     -- The others choosing after it this scan see whom it engages.
@@ -341,6 +346,18 @@ function CombatAgentSystem:decide(ship, agent, now)
     else
         agent.target = nil
         if agent.task == Enums.CombatTask.Patrol and agent.postId then self:joinWing(ship, agent) end
+        if ward and wardPos then
+            -- An escort flies beside its ward, under the travel drive as the ward does.
+            if agent.orderKind ~= "escort" then
+                self:dropOrder(agent)
+                agent.order = Nav.order(ship, Nav.Orders.Follow { target = ward,
+                    offset = Vec3d(self.followGapM, 0, -self.followGapM) })
+                agent.orderKind = "escort"
+            end
+            local name = ward:get(require("Modules.Core.Components.NameComponent"))
+            agent.activity = "escorting " .. (name and name:getName() or tostring(ward))
+            return
+        end
         if FormationSystem:isWingman(ship) then
             -- The wing flies it: no route of its own.
             if agent.orderKind ~= "wing" then

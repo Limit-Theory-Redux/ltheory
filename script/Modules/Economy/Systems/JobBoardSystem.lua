@@ -35,9 +35,11 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 ---@field duration number Seconds
 ---@field slots integer How many ships its threat calls for
 
----@class SweepOffer A security job at a danger hotspot, paid by the faction it hurt
----@field spot DangerHotspot
----@field faction Entity
+---@class SweepOffer A security job at a danger hotspot, paid by the faction it hurt, or an escort
+---of a laden ship through danger, paid by the ship's owner
+---@field spot DangerHotspot|nil The hotspot (a sweep or a defense)
+---@field ward Entity|nil The ship to escort (an escort)
+---@field faction Entity|nil
 ---@field defense boolean An attacker was seen there just now: the job is to go to it at once
 ---@field payout number
 ---@field duration number Seconds
@@ -101,6 +103,16 @@ function JobBoardSystem:registerVars()
     -- `guardSlots` ships, paying `guardPayout`.
     self.guardSlots = 2
     self.guardPayout = 50
+    -- Escorts: an unarmed ship carrying cargo to its buyer through `escortDanger` or more (the
+    -- hotspots its way passes) hires one escort, paying `escortShare` of the cargo's value per unit
+    -- of danger (danger counted up to 3), at most `escortMax` and `escortBudgetShare` of its owner's
+    -- balance, when that comes to `escortMinPayout` or more. `escortS` is the job's expected length.
+    self.escortDanger = 0.5
+    self.escortShare = 0.15
+    self.escortMax = 1500
+    self.escortBudgetShare = 0.05
+    self.escortMinPayout = 50
+    self.escortS = 120
     ---@type SweepOffer[]
     self.sweeps = {}
 end
@@ -258,9 +270,52 @@ function JobBoardSystem:refresh()
         end
     end
 
+    self:postEscorts(sweeps, threats)
+
     self.trades, self.mining, self.bids, self.patrols, self.salvage = trades, mining, bids, patrols, salvage
     self.sweeps = sweeps
     self.profiler:stop()
+end
+
+---@param entity Entity
+---@return Position|nil
+local function positionOf(entity)
+    local rbCmp = entity:get(PhysicsComponents.RigidBody)
+    local body = rbCmp and rbCmp:getRigidBody()
+    return body and body:getPos() or nil
+end
+
+---Adds an escort offer for each unarmed ship on its way to sell its cargo through danger.
+---@param offers SweepOffer[]
+---@param threats ThreatSystem
+function JobBoardSystem:postEscorts(offers, threats)
+    local FactionManager = require("Modules.Factions.Managers.FactionManager")
+    local PeopleManager = require("Modules.People.Managers.PeopleManager")
+    local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
+    local WeaponControl = require("Modules.Constructs.Components").WeaponControl
+    local Entity = require("Core.ECS.Entity")
+    for commander, agent in Registry:iterEntities(Economy.EconomyAgent) do
+        local job = agent.job
+        local ship = job and job.stage == "sell" and agent.state == Enums.EconomyAgentState.DockingToSell
+            and PeopleManager:postOf(commander)
+        if ship and Registry:hasEntity(ship) and not ship:get(WeaponControl)
+            and (DockingSystem:phaseOf(ship) or Enums.DockingPhase.Approaching) == Enums.DockingPhase.Approaching then
+            local buyer = job.destination and Entity(job.destination)
+            local from, to = positionOf(ship), buyer and Registry:hasEntity(buyer) and positionOf(buyer)
+            local danger = from and to and threats:dangerAlong(from, to) or 0
+            if danger >= self.escortDanger then
+                local value = (job.quantity or 0) * (job.sellPrice or 0)
+                local payout = math.floor(math.min(self.escortMax, value * self.escortShare * math.min(danger, 3),
+                    AccountManager:balanceOf(ship) * self.escortBudgetShare))
+                if payout >= self.escortMinPayout then
+                    offers[#offers + 1] = {
+                        ward = ship, faction = FactionManager:factionOf(ship), payout = payout,
+                        duration = self.escortS, slots = 1,
+                    }
+                end
+            end
+        end
+    end
 end
 
 ---@return TradeOffer[]
@@ -334,8 +389,9 @@ function JobBoardSystem:unfilledValue(kind, claimed)
             end
         end
         for _, offer in ipairs(self.sweeps) do
-            local open = offer.slots - claimed("sweep:" .. offer.spot.id)
-            seen[offer.spot.id] = math.max(0, open) * offer.payout
+            local id = offer.spot and offer.spot.id or offer.ward.id
+            local open = offer.slots - claimed("sweep:" .. id)
+            seen[id] = math.max(0, open) * offer.payout
         end
     else
         for _, offer in ipairs(self.mining) do

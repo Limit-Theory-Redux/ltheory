@@ -13,6 +13,8 @@ local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local PeopleManager = require("Modules.People.Managers.PeopleManager")
+local People = require("Modules.People.Components")
 
 -- Design: doc/script/economy.md
 
@@ -34,6 +36,15 @@ local function push(flat, layout, fields)
     for name, offset in pairs(layout) do
         if name ~= "Stride" then flat[base + offset + 1] = fields[name] or 0 end
     end
+end
+
+---A ship's captain's caution trait (0..1; 0.5 without one).
+---@param ship Entity
+---@return number
+local function cautionOf(ship)
+    local captain = PeopleManager:commanderOf(ship)
+    local persona = captain and captain:get(People.Person)
+    return persona and persona:getTrait("caution") or 0.5
 end
 
 ---@param entity Entity
@@ -154,9 +165,21 @@ function JobSnapshot.build(ships, board, claims, params)
 
     -- Security beyond the stations: each hotspot a place among the rocks, at its centre.
     local sweeps = {}
+    -- An escort: the ship to escort a place among the rocks, where it flies now (Defense 2).
+    for _, offer in ipairs(board.getSweeps and board:getSweeps() or {}) do
+        local ward = offer.ward
+        if ward and Registry:hasEntity(ward) and not seenRock[ward.id] then
+            seenRock[ward.id] = true
+            local at = EntityPosition.Get(ward)
+            push(rocks, L.Rock, { Id = ward.id, X = at.x, Y = at.y, Z = at.z, Safe = 0,
+                Arrival = NavConfig.pointArrival(), Radius = 0 })
+            push(sweeps, L.Sweep, { Spot = ward.id, Faction = offer.faction and offer.faction.id or 0,
+                Payout = offer.payout, Duration = offer.duration, Slots = offer.slots, Defense = 2 })
+        end
+    end
     for _, offer in ipairs(board.getSweeps and board:getSweeps() or {}) do
         local spot = offer.spot
-        if Registry:hasEntity(offer.faction) and not seenRock[spot.id] then
+        if spot and Registry:hasEntity(offer.faction) and not seenRock[spot.id] then
             seenRock[spot.id] = true
             push(rocks, L.Rock, { Id = spot.id, X = spot.x, Y = spot.y, Z = spot.z, Safe = 0,
                 Arrival = NavConfig.pointArrival(), Radius = 0 })
@@ -212,6 +235,7 @@ function JobSnapshot.build(ships, board, claims, params)
             RampDown = driven and Config.game.travelDrive.rampDownSpeed or 0,
             DriveMin = PlanFlight.driveMinLength(profile), FreeMass = free == math.huge and -1 or free,
             Balance = AccountManager:balanceOf(ship), Faction = own and own.id or 0, Flags = flags,
+            Caution = cautionOf(ship),
         })
         for itemId in pairs(inventory:getInventory()) do
             local count = InventoryManager:count(inventory, itemId)

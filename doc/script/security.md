@@ -65,9 +65,16 @@ A faction protects its assets with a fleet of its own, sized by what it can pay:
    treasury). Done: in a 2 h economy sim the faction's fighters fly defense and sweep jobs.
 3. Danger in the planner's scoring of trade, mining and salvage: a job's score over 1 plus the danger
    of the hotspots within `hotspotRadius` of its legs times the captain's caution (`dangerCaution`,
-   `armedDangerCaution` for an armed ship). Done; caution by the captain's own traits to come.
+   `armedDangerCaution` for an armed ship), scaled by the captain's caution trait (a quarter of it
+   for the boldest, one and three quarters for the most cautious). Done.
 4. Faction defense budget (`SpawnerSystem:defenseFleetOf`: `defenseShare` of the faction's earnings
    over `fighterUpkeepPerHour`, upkeep booked as `defense`), fighters bought first; a standing guard
    job at each faction's most earning station for its own fighters (`guardPayout`, no hired ship
    called for); the patrol fleet is its fighters taking the sweeps. Done.
-5. Escort jobs.
+5. Escort jobs (`JobBoardSystem:postEscorts`): an unarmed ship flying cargo to its buyer through
+   `escortDanger` or more (`ThreatSystem:dangerAlong`) posts one escort, paid by its owner out of the
+   cargo's value (`escortShare` per unit of danger, at most `escortMax` and `escortBudgetShare` of
+   the balance). Armed ships of a faction not hostile to it take it (a `Sweep` record with Defense 2,
+   the ward a place among the rocks); the escort follows its ward (`CombatTask.Escort`), engages
+   hostiles within `guardRange` of it and drives raiders off, and is paid when the ward reaches its
+   buyer. Done.

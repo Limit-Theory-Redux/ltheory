@@ -100,6 +100,8 @@ function EconomyAgentSystem:registerVars()
     -- The circle a defense flies round where the attacker was seen, and a sweep round its hotspot.
     self.defenseRadius = ScaleConfig:toGameUnits(10e3, "starSystem")
     self.sweepRadius = ScaleConfig:toGameUnits(50e3, "starSystem")
+    -- An escort ends when its ward docks, or after this long.
+    self.escortMaxS = 600
     ---@type Entity[] Navigation orders cancelled and not yet ended, released once they have
     self.cancelled = {}
     ---@type table<integer, { ship: Entity, agent: EconomyAgentComponent }> Captains waiting for a thought, by ship id
@@ -376,6 +378,12 @@ function EconomyAgentSystem:jobOf(values, base)
         job.kind, job.stage = "patrol", "fight"
         job.destination, job.payout, job.duration = destination, values[base + R.Payout], values[base + R.Duration]
         plan(job, "patrol:" .. destination, 1)
+    elseif kind == Kind.Sweep and values[base + R.Item] == 2 then
+        -- An escort: the source is the ship to escort.
+        job.kind, job.stage, job.wardId = "escort", "fight", source
+        job.payout, job.duration = values[base + R.Payout], self.escortMaxS
+        source = nil
+        plan(job, "sweep:" .. job.wardId, 1)
     elseif kind == Kind.Sweep then
         -- Its hotspot is no entity: it is looked up when the fight begins.
         job.kind, job.stage, job.spotId, job.defense = "sweep", "fight", source, values[base + R.Item] == 1
@@ -572,7 +580,11 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
     elseif state == State.Fighting then
         local job = agent.job
         local guarded = job and job.kind == "patrol" and alive(job.destination)
-        if now >= agent.waitUntil or (job and job.kind == "patrol" and not guarded) then self:endFight(ship, agent) end
+        local ward = job and job.kind == "escort" and alive(job.wardId)
+        if now >= agent.waitUntil or (job and job.kind == "patrol" and not guarded)
+            or (job and job.kind == "escort" and not (ward and self:escorting(ward))) then
+            self:endFight(ship, agent)
+        end
     elseif state == State.Buying then
         if now >= agent.waitUntil then self:buy(ship, agent, now) end
     elseif state == State.Selling then
@@ -613,7 +625,13 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
     local job = agent.job
     local CombatAgent = require("Modules.Factions.Components").CombatAgent
     local centre, radius, task, postId, points = nil, nil, nil, nil, 4
-    if job.kind == "sweep" then
+    if job.kind == "escort" then
+        local ward = alive(job.wardId)
+        if not ward or not self:escorting(ward) then return self:endJob(agent) end
+        centre, radius, task, points = EntityPosition.Get(ward), self.defenseRadius, Enums.CombatTask.Escort, 4
+        agent.activity = "escorting " .. tostring(ward)
+        Log.Debug("[EconomyAgent] %s took an escort of %s for %d", tostring(ship), tostring(ward), job.payout)
+    elseif job.kind == "sweep" then
         local threats = require("Modules.Factions.Systems.ThreatSystem")
         local spot = threats:getHotspot(job.spotId)
         if not spot then return self:endJob(agent) end
@@ -637,9 +655,23 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
         centre, radius, task = EntityPosition.Get(ship), self.raidPatrolRadius, Enums.CombatTask.Raid
         agent.activity = "raiding"
     end
-    if not ship:get(CombatAgent) then ship:add(CombatAgent(task, circleRound(centre, radius, points), postId)) end
+    if not ship:get(CombatAgent) then
+        local combat = CombatAgent(task, circleRound(centre, radius, points), postId)
+        combat.ward = job.kind == "escort" and job.wardId or nil
+        ship:add(combat)
+    end
     agent.waitUntil = now + job.duration
     enter(agent, State.Fighting, agent.activity)
+end
+
+---Whether a ship still flies the leg an escort protects: on its way to sell, not yet in port.
+---@param ward Entity
+---@return boolean
+function EconomyAgentSystem:escorting(ward)
+    local wardAgent = PeopleManager:commandOf(ward, Economy.EconomyAgent)
+    if not wardAgent or wardAgent.state ~= State.DockingToSell then return false end
+    local phase = DockingSystem:phaseOf(ward)
+    return phase == nil or phase == Enums.DockingPhase.Approaching
 end
 
 ---Ends the fighting job: the ship leaves `CombatAgentSystem`, and a patrol is paid by its station.
@@ -652,6 +684,12 @@ function EconomyAgentSystem:endFight(ship, agent)
     if job and job.kind == "sweep" then
         -- Security beyond the stations is paid by whom the hotspot hurt (a faction's treasury).
         station = alive(job.payerId)
+    elseif job and job.kind == "escort" then
+        -- The escorted ship's owner pays, when the ship made it.
+        station = alive(job.wardId)
+        local wardAgent = station and PeopleManager:commandOf(station, Economy.EconomyAgent)
+        Log.Debug("[EconomyAgent] %s ends its escort of %s (ward state %s, docking %s)", tostring(ship),
+            tostring(station), tostring(wardAgent and wardAgent.state), tostring(station and DockingSystem:phaseOf(station)))
     end
     if station then
         local paid = math.min(job.payout, AccountManager:balanceOf(station))
