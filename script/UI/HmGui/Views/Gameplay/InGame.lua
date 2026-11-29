@@ -223,6 +223,22 @@ function InGame:setHudShown(shown)
     self.hudShown = shown
 end
 
+-- The overlay text's place on screen, roughly: from the window's top-left corner, as wide as its
+-- longest line (in average glyph widths) and as tall as its lines under the zone line.
+local OVERLAY_TOP_PX, OVERLAY_LINE_PX, OVERLAY_GLYPH_PX, OVERLAY_LEFT_PX = 60, 24, 8.5, 40
+
+---Where the scenario's overlay text covers the screen, for what draws over the HUD to keep clear of
+---(world labels); nil while none shows.
+---@return { x: number, y: number, w: number, h: number }|nil
+function InGame:overlayRect()
+    local lines = hud.overlayLines
+    if not lines or #lines == 0 then return nil end
+    local longest = 0
+    for _, line in ipairs(lines) do longest = math.max(longest, #line) end
+    return { x = 0, y = 0, w = OVERLAY_LEFT_PX + longest * OVERLAY_GLYPH_PX,
+        h = OVERLAY_TOP_PX + #lines * OVERLAY_LINE_PX }
+end
+
 ---@param overlayLines (fun(): string[]|nil)|nil the scenario's text, a list of lines; nil = none
 function InGame:setOverlayLines(overlayLines)
     self.overlayLines = overlayLines

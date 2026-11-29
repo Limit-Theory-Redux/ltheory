@@ -983,8 +983,11 @@ function LimitTheoryRedux:onRender(data)
             -- Name labels next to planets, stations and the nearest asteroids:
             -- the Show HUD Indicator Names setting.
             local showLabels = showHud and GameState.ui.showIndicatorNames
+            -- Labels keep clear of the scenario's overlay text.
+            local overlay = UIViewInGame:overlayRect()
+            local reserved = overlay and { overlay } or nil
             if showLabels then
-                WorldLabelRenderSystem:draw(self.labeledEntities)
+                WorldLabelRenderSystem:draw(self.labeledEntities, nil, reserved)
             end
 
             local spawned = AsteroidFieldSystem:getSpawnedEntities()
@@ -1003,7 +1006,7 @@ function LimitTheoryRedux:onRender(data)
                         label = spawned[i].label,
                     })
                 end
-                WorldLabelRenderSystem:draw(asteroidLabels, 20000)
+                WorldLabelRenderSystem:draw(asteroidLabels, 20000, reserved)
             end
 
             if self.mapMode == 1 then

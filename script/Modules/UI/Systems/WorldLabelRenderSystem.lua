@@ -19,7 +19,9 @@ local WorldLabelRenderSystem = {}
 --- Draw labels for a list of labeled entities
 ---@param labeledEntities table Array of { entity, label, isMoon, parentPos, visible }; `visible`, a function, hides the label while it returns false
 ---@param moonDistThreshold number|nil Max camera distance to parent for moon labels (default 100000)
-function WorldLabelRenderSystem:draw(labeledEntities, moonDistThreshold)
+---@param reserved table[]|nil Screen rectangles {x, y, w, h} other things show text in (the HUD's
+---overlay): a label that would fall in one is left out
+function WorldLabelRenderSystem:draw(labeledEntities, moonDistThreshold, reserved)
     if not labeledEntities then return end
     moonDistThreshold = moonDistThreshold or 100000
 
@@ -71,6 +73,11 @@ function WorldLabelRenderSystem:draw(labeledEntities, moonDistThreshold)
     local drawn = {}
     for _, item in ipairs(shown) do
         local free = true
+        -- The label's box (as drawn below), clear of the reserved rectangles.
+        local lx, ly, lw, lh = item.x - 50, item.y - 8, 200, 16
+        for _, r in ipairs(reserved or {}) do
+            if lx < r.x + r.w and lx + lw > r.x and ly < r.y + r.h and ly + lh > r.y then free = false break end
+        end
         for _, other in ipairs(drawn) do
             if math.abs(item.x - other.x) < OVERLAP_X_PX and math.abs(item.y - other.y) < OVERLAP_Y_PX then
                 free = false
