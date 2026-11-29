@@ -471,7 +471,10 @@ impl Engine {
         }
 
         // === Focus ===
-        if self.window.focused != self.cache.window.focused && self.window.focused && !run_in_background() {
+        if self.window.focused != self.cache.window.focused
+            && self.window.focused
+            && !run_in_background()
+        {
             self.winit_window.window().focus_window();
         }
 
