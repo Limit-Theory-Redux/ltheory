@@ -1,34 +1,28 @@
 #ifndef include_space_fog
 #define include_space_fog
 
-/* -- Space fog ------------------------------------------------------------------
-   The haze of the original Limit Theory: space is filled with a soft haze in the
-   nebula's colours, glowing warm toward the sun; the backdrop is seen through
-   some of it, and the further away something is, the more it sinks into the
-   haze, until far planets are little more than their lit rims and near things
-   stand out as silhouettes against it.
+/* -- Space fog, the cheap version ------------------------------------------------
+   The opaque scene and the backdrop go through the raymarched space fog
+   (light/volfog.glsl, applied in the composite). What is drawn after the
+   composite (planetary rings, atmospheres, the star field) cannot read it, so it
+   fades into an analytic haze of about the same thickness and colour here:
 
    - hazeColor(V): the haze looking along V: the hue of the nebula there (the
-     blurred irradiance map) at no less than a floor brightness, so a dark
-     nebula still gives a coloured haze, plus the sun-lit glow.
-   - the backdrop (skybox) gets `spaceSkyHaze` of it.
-   - things fade into the haze itself with distance, never toward the sharp
-     backdrop (that would show the nebula through a fogged planet).
-
-   Used by the deferred composite (the backdrop and everything opaque) and by
-   materials drawn after it that should sit in the same haze (planetary rings,
-   atmospheres, the star field).
+     blurred irradiance map, never the sharp backdrop) at no less than a floor
+     brightness, plus the sun-lit glow.
+   - things fade into it with distance (spaceFogDistance, matching the
+     volumetric fog's thin medium).
 
    Usage: #include space_fog (needs `irMap` and `starDir`: fragment,
    view_block). V is the unit direction from the eye, camera-relative world.
      spaceFog(color, V, dist)  something `dist` world units away
-     spaceSky(color, V)        the backdrop
+     spaceSky(color, V)        the backdrop (spaceSkyHaze of the haze; 0 now)
 ----------------------------------------------------------------------------- */
 
 #include gamma
 
-const float spaceFogDistance = 8000.0;   // e-folding distance of the fade into the haze
-const float spaceFogMax      = 0.6; 
+const float spaceFogDistance = 20000.0;   // e-folding distance of the fade into the haze
+const float spaceFogMax      = 0.9; 
 const float spaceSkyHaze     = 0.0;      // how much haze lies over the backdrop
 const float spaceHazeFloor   = 0.06;     // the haze's least brightness (linear)
 const vec3  spaceGlowColor   = vec3(1.0, 0.8, 0.55);

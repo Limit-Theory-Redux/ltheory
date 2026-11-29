@@ -5,6 +5,7 @@ Config.render.general = {
     thrusterLights      = false,
     pulseLights         = false,
     deferredLighting    = true,
+    volumetricFog       = true,  -- the raymarched space fog (light/volfog.glsl)
     fullscreen          = false,
     fullscreenExclusive = false,
     presentMode         = PresentMode.Vsync,

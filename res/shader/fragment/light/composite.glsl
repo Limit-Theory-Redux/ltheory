@@ -1,7 +1,6 @@
 #include fragment
 #include deferred
 #include gamma
-#include space_fog
 
 
 in vec3 worldOrigin;
@@ -11,6 +10,7 @@ in vec3 worldDir;
 uniform sampler2D texAlbedo;
 uniform sampler2D texDepth;
 uniform sampler2D texLighting;
+uniform sampler2D texFog;       // light/volfog: rgb scattered light, a transmittance
 
 const float ambientLightingScale = 1;
 
@@ -24,14 +24,9 @@ void main() {
   vec3 ambientColor = vec3(0.0025, 0.0025, 0.0025) * ambientLightingScale;
   vec3 ambientLighting = ambientColor * albedo;
 
-  // Space fog: things sink into the hazy backdrop with distance; the backdrop
-  // (drawn on the far plane) is seen through the haze; empty pixels stay black.
-  vec3 V = normalize(worldDir);
-  if (depth >= 0.5 * farPlane) {
-    c = spaceSky(c, V);
-  } else if (depth > 0.0) {
-    c = spaceFog(c, V, depth);
-  }
+  // Seen through the space fog (the backdrop too).
+  vec4 fog = texture(texFog, uv);
+  c = c * fog.a + fog.rgb;
 
   c += ambientLighting;
 

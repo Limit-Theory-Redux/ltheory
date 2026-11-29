@@ -63,6 +63,7 @@ function RenderCoreSystem:registerVars()
         showBuffers     = Config.render.debug.showBuffers,
         cullFace        = Config.render.renderState.cullFace,
         deferredLighting = Config.render.general.deferredLighting ~= false,
+        volumetricFog   = Config.render.general.volumetricFog ~= false and os.getenv('LTHEORY_NO_FOG') == nil,
         frustumCulling  = Config.render.general.frustumCulling,
     }
 
@@ -769,20 +770,97 @@ function RenderCoreSystem:deferredLighting()
     end
     pass:finish()
 
-    -- 4. Composite: albedo * lighting -> buffer1 (reuse as temp)
+    -- 4. Volumetric fog at the downsampled resolution (dsBuffer0 is free until bloom)
+    local fog = self.buffers[Enums.BufferName.dsBuffer0]
+    if self.settings.volumetricFog then
+        self:volumetricFog(fog, depth, eye)
+    else
+        -- No fog: nothing scattered, everything seen through
+        local clear = Renderer:beginPass(self:colorPassDesc('Lighting.fog', fog, 0, false))
+        local idShader = Cache.Shader('fullscreen_ndc', 'filter/fog_none')
+        clear:setPipeline(Pipelines.get(idShader, FullscreenState))
+        clear:drawFullscreen()
+        clear:finish()
+    end
+
+    -- 5. Composite: albedo * lighting, through the fog -> buffer1 (reuse as temp)
     pass = Renderer:beginPass(self:colorPassDesc('Lighting.composite', buffer1, 0, false))
     local compShader = Cache.Shader('fullscreen_ray', 'light/composite')
     pass:setPipeline(Pipelines.get(compShader, FullscreenState))
     pass:setInputs(
         buffer0:mipView(0), Samplers.LinearClamp, -- texAlbedo
         depth, Samplers.LinearClamp,              -- texDepth
-        buffer2:mipView(0), Samplers.LinearClamp) -- texLighting
+        buffer2:mipView(0), Samplers.LinearClamp, -- texLighting
+        fog:mipView(0), Samplers.LinearClamp)     -- texFog
     pass:drawFullscreen()
     pass:finish()
 
     -- Swap buffer1 (lit result) into buffer0 (main scene buffer)
     self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] =
         self.buffers[Enums.BufferName.buffer1], self.buffers[Enums.BufferName.buffer0]
+end
+
+-- The space fog's medium (light/volfog.glsl): extinction per world unit of the
+-- thin haze, how much thicker the nebula wisps are, the wisps' noise cell sizes
+-- per octave, and how far the march goes in front of the backdrop.
+local FOG = {
+    density     = 8.0e-6,
+    wispDensity = 12.0,
+    cellScales  = { 6000, 2700, 1200 },
+    maxDistance = 40000,
+}
+
+--- The space fog: a raymarched participating medium lit by the star (with the
+--- planets' shadows) and the nebula, into `target` (rgb scattered light, a
+--- transmittance) for the composite.
+---@param target Tex2D
+---@param depth any the linear depth view
+---@param eye Position
+function RenderCoreSystem:volumetricFog(target, depth, eye)
+    local pass = Renderer:beginPass(self:colorPassDesc('Lighting.fog', target, 0, false))
+    local shader = Cache.Shader('fullscreen_ray', 'light/volfog')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(depth, Samplers.LinearClamp) -- texDepth
+    local T = paramsTypes['volfog']
+    if not T then
+        T = shader:blockType('Params')
+        paramsTypes['volfog'] = T
+    end
+    local p = pass:alloc(T)
+
+    local light = self.directionalLights and self.directionalLights[1]
+    if light then
+        p.lightDir.x, p.lightDir.y, p.lightDir.z = -light.dir.x, -light.dir.y, -light.dir.z
+        p.lightColor.x, p.lightColor.y, p.lightColor.z = light.color.x, light.color.y, light.color.z
+    else
+        local s = CameraManager:getStarDir()
+        p.lightDir.x, p.lightDir.y, p.lightDir.z = s.x, s.y, s.z
+        p.lightColor.x, p.lightColor.y, p.lightColor.z = 1.5, 1.4, 1.2
+    end
+    p.density, p.wispDensity, p.maxDistance, p.frame = FOG.density, FOG.wispDensity, FOG.maxDistance, 0
+
+    -- The noise lattice round the eye, in double precision: per octave the integer
+    -- cell the eye is in and the eye's place inside it (arrays are float lanes).
+    local scales = FOG.cellScales
+    p.cellScale.x, p.cellScale.y, p.cellScale.z = scales[1], scales[2], scales[3]
+    for k = 1, 3 do
+        local s, b = scales[k], (k - 1) * 4
+        local cx, cy, cz = eye.x / s, eye.y / s, eye.z / s
+        local fx, fy, fz = math.floor(cx), math.floor(cy), math.floor(cz)
+        p.cellBase[b], p.cellBase[b + 1], p.cellBase[b + 2] = fx, fy, fz
+        p.eyeFrac[b], p.eyeFrac[b + 1], p.eyeFrac[b + 2] = cx - fx, cy - fy, cz - fz
+    end
+
+    local occluders = light and light.occluders
+    local n = occluders and math.min(#occluders, 8) or 0
+    for i = 1, n do
+        local o, b = occluders[i], (i - 1) * 4
+        p.occluders[b], p.occluders[b + 1], p.occluders[b + 2], p.occluders[b + 3] = o.x, o.y, o.z, o.radius
+    end
+    p.occluderCount = n
+
+    pass:drawFullscreen()
+    pass:finish()
 end
 
 function RenderCoreSystem:bloom(radius)
