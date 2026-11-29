@@ -166,11 +166,11 @@ void main() {
     // is thin) scatters forward.
     float cosT = dot(-L, V);
     float dust = mix(0.1, 0.8, exp(-2.5 * tau));
-    float phase = min(mix(hg(-0.3, cosT), hg(0.7, cosT), dust), 6.0);
+    float phase = min(mix(hg(-0.3, cosT), hg(0.7, cosT), dust), 3.0);
 
     // --- Albedo: icy to dusty per ring, denser parts warmer ---
-    vec3 icy = vec3(0.88, 0.86, 0.82);
-    vec3 dusty = vec3(0.80, 0.66, 0.50);
+    vec3 icy = vec3(0.74, 0.71, 0.66);
+    vec3 dusty = vec3(0.68, 0.55, 0.40);
     float warm = ringRandom(0, 7) + 0.4 * (bandNoise(x * 7.0, salt ^ 0xabcdefu) - 0.5)
                + 0.12 * log(tau + 0.05);
     vec3 albedo = mix(icy, dusty, clamp(warm, 0.0, 1.0)) * (0.6 + 0.8 * fine);
@@ -183,7 +183,7 @@ void main() {
         planetshine = 0.3 * solid * solid * lit * lit;
     }
 
-    const float sunIntensity = 1.3;
+    const float sunIntensity = 1.0;
     vec3 sun = sunIntensity * phase * shadow * shadowTint;
     vec3 ambient = vec3(planetshine + 0.02);
     vec3 color = albedo * (sun * S + ambient * coverage) / max(coverage, 1e-3);

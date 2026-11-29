@@ -800,14 +800,15 @@ function RenderCoreSystem:deferredLighting()
         self.buffers[Enums.BufferName.buffer1], self.buffers[Enums.BufferName.buffer0]
 end
 
--- The space fog's medium (light/volfog.glsl): extinction per world unit of the
--- thin haze, how much thicker the nebula wisps are, the wisps' noise cell sizes
--- per octave, and how far the march goes in front of the backdrop.
+-- The space fog (light/volfog.glsl; its density is include/space_fog.glsl's):
+-- how much the nebula wisps thicken and thin the medium, their noise cell sizes
+-- per octave, the strength of the sun's glow in it, and how far the glow is
+-- gathered in front of the backdrop.
 local FOG = {
-    density     = 8.0e-6,
-    wispDensity = 12.0,
-    cellScales  = { 6000, 2700, 1200 },
-    maxDistance = 40000,
+    wispContrast = 0.7,
+    cellScales   = { 6000, 2700, 1200 },
+    glow         = 0.08,
+    maxDistance  = 20000,
 }
 
 --- The space fog: a raymarched participating medium lit by the star (with the
@@ -837,7 +838,7 @@ function RenderCoreSystem:volumetricFog(target, depth, eye)
         p.lightDir.x, p.lightDir.y, p.lightDir.z = s.x, s.y, s.z
         p.lightColor.x, p.lightColor.y, p.lightColor.z = 1.5, 1.4, 1.2
     end
-    p.density, p.wispDensity, p.maxDistance, p.frame = FOG.density, FOG.wispDensity, FOG.maxDistance, 0
+    p.wispContrast, p.glow, p.maxDistance = FOG.wispContrast, FOG.glow, FOG.maxDistance
 
     -- The noise lattice round the eye, in double precision: per octave the integer
     -- cell the eye is in and the eye's place inside it (arrays are float lanes).

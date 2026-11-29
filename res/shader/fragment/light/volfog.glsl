@@ -1,25 +1,24 @@
 #include fragment
 #include gamma
 #include math
+#include space_fog
 
 /* -- Volumetric space fog ---------------------------------------------------------
-   The haze of the original Limit Theory as a participating medium, raymarched per
-   pixel at a reduced resolution (the composite upsamples it):
+   The raymarched part of the space fog (include/space_fog.glsl), per pixel at the
+   downsampled resolution; the composite upsamples it.
 
-   - density: a thin medium everywhere plus nebula wisps, a fractal of 3D value
-     noise in world space, so the wisps stay where they are while the camera flies
-     through them. The noise lattice is hashed from integer cells whose offsets the
-     CPU computes in double precision (`cellBase`), so it stays exact far from the
-     origin, where the camera-relative positions alone could not place it.
-   - light: the star, through a phase function that scatters forward (the haze
-     glows toward the sun), shadowed by planets and moons (analytic spheres), which
-     gives the light shafts round a planet; plus the nebula's own light from the
-     direction looked along (blurred irradiance map).
-   - out: rgb the light scattered toward the eye, a the transmittance; the
-     composite takes `scene * a + rgb`.
+   - the medium: spaceFogDensity, thicker and thinner with nebula wisps (three
+     octaves of 3D value noise in world space, so they stay put as the camera
+     flies through; the lattice offsets come from the CPU in double precision).
+   - out.a: the transmittance from the eye to the surface. The composite fades
+     the surface by it toward the blurred backdrop behind (spaceBackdropHaze).
+   - out.rgb: sunlight scattered by the medium toward the eye (forward phase
+     function: bright toward the star, dim away from it), tinted by the nebula,
+     shadowed by planets and moons (light shafts). The
+     backdrop keeps transmittance 1 (it is the nebula), but gets the glow over
+     `maxDistance`, so the shafts show against it.
 
-   The march is 18 steps, spread quadratically (finer near the eye, where detail
-   shows), jittered per pixel and per frame against banding.
+   18 steps spread quadratically (finer near the eye), jittered per pixel.
 ----------------------------------------------------------------------------- */
 
 in vec3 worldOrigin;
@@ -28,23 +27,21 @@ in vec3 worldDir;
 #group 2
 layout(std140) uniform Params {
     vec3 lightDir;        // toward the star
-    float density;        // extinction of the thin medium per world unit
+    float wispContrast;   // how much the wisps thicken/thin the medium (0..1)
     vec3 lightColor;
-    float wispDensity;    // extra extinction inside the wisps, relative to `density`
+    float glow;           // strength of the sun's glow in the medium
     vec4 cellScale;       // world units per noise cell, per octave (x, y, z)
-    vec4 cellBase[3];     // per octave: the integer cell the eye is in (xyz), w unused
+    vec4 cellBase[3];     // per octave: the integer cell the eye is in (xyz)
     vec4 eyeFrac[3];      // per octave: the eye's position inside that cell, in cells
     vec4 occluders[8];    // camera-relative centre, radius
     int occluderCount;
-    float maxDistance;    // how far the march goes for the backdrop
-    float frame;          // jitter seed
+    float maxDistance;    // how far the glow is gathered in front of the backdrop
 };
 
 #group 3
 uniform sampler2D texDepth;
 
-// One integer hash of the cell's combined key (not one per axis): the noise runs
-// for every step of every pixel.
+// One integer hash of the cell's combined key.
 float latticeValue(ivec3 c, uint salt) {
     uint x = (uint(c.x) * 73856093u) ^ (uint(c.y) * 19349663u) ^ (uint(c.z) * 83492791u) ^ salt;
     x ^= x >> 16u;
@@ -55,7 +52,6 @@ float latticeValue(ivec3 c, uint salt) {
     return float(x >> 8u) * (1.0 / 16777216.0);
 }
 
-// Smooth value noise; `base` the integer cell offset, `q` the position from it in cells.
 float valueNoise3(ivec3 base, vec3 q, uint salt) {
     vec3 fl = floor(q);
     vec3 f = q - fl;
@@ -68,35 +64,31 @@ float valueNoise3(ivec3 base, vec3 q, uint salt) {
     return mix(mix(a, b, f.y), mix(d, e, f.y), f.z);
 }
 
-// The wisps at camera-relative p: 0 (clear) to 1 (thick). The finest octave only
-// where it can show (`fine` 0 far away: its mean instead).
-float wisps(vec3 p, bool fine) {
-    float n = 0.0;
-    n += 0.55 * valueNoise3(ivec3(cellBase[0].xyz), eyeFrac[0].xyz + p / cellScale.x, 0x51a3u);
-    n += 0.30 * valueNoise3(ivec3(cellBase[1].xyz), eyeFrac[1].xyz + p / cellScale.y, 0x9e37u);
-    n += 0.15 * (fine ? valueNoise3(ivec3(cellBase[2].xyz), eyeFrac[2].xyz + p / cellScale.z, 0x2c1bu) : 0.5);
-    return smoothstep(0.42, 0.78, n);
+// The medium's density relative to spaceFogDensity at camera-relative p (mean 1).
+float medium(vec3 p, bool fine) {
+    float n = 0.5 * valueNoise3(ivec3(cellBase[0].xyz), eyeFrac[0].xyz + p / cellScale.x, 0x51a3u)
+            + 0.3 * valueNoise3(ivec3(cellBase[1].xyz), eyeFrac[1].xyz + p / cellScale.y, 0x9e37u)
+            + 0.2 * (fine ? valueNoise3(ivec3(cellBase[2].xyz), eyeFrac[2].xyz + p / cellScale.z, 0x2c1bu) : 0.5);
+    // Sharpen round the mean, so wisps have edges rather than a uniform mottle.
+    float w = smoothstep(0.3, 0.7, n);
+    return 1.0 + wispContrast * (2.0 * w - 1.0);
 }
 
-// The bodies whose shadow this pixel's ray can pass through (bit i: occluder i),
-// found once per pixel: the closest approach between the view ray and the
-// body's shadow axis (from its centre away from the light) is within reach.
+// The bodies whose shadow this pixel's ray can pass through (bit i: occluder i).
 int shadowMask(vec3 V, float dist) {
     int mask = 0;
     for (int i = 0; i < 8; i++) {
         if (i >= occluderCount) break;
         vec3 c = occluders[i].xyz;
         float R = occluders[i].w;
-        vec3 A = -lightDir;                       // the shadow axis
-        vec3 w0 = -c;                             // ray origin (eye, 0) minus axis origin
+        vec3 A = -lightDir;
         float b = dot(V, A);
-        float d = dot(V, w0), e = dot(A, w0);
+        float d = dot(V, -c), e = dot(A, -c);
         float den = 1.0 - b * b;
         float tRay = den > 1e-6 ? clamp((b * e - d) / den, 0.0, dist) : 0.0;
         float sAxis = max(dot(V * tRay - c, A), 0.0);
         float gap = length(V * tRay - (c + A * sAxis));
-        float reach = R * 1.05 + sAxis * 0.012 + R * 0.02;
-        if (gap < reach) mask |= 1 << i;
+        if (gap < R * 1.07 + sAxis * 0.012) mask |= 1 << i;
     }
     return mask;
 }
@@ -117,57 +109,40 @@ float sunVisibility(vec3 p, int mask) {
     return vis;
 }
 
-// Henyey-Greenstein, scaled so the isotropic phase is 1.
-float hgPhase(float g, float c) {
-    return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5);
-}
-
 void main() {
     vec3 V = normalize(worldDir);
     float depth = texture(texDepth, uv).x;
     bool backdrop = depth <= 0.0 || depth >= 0.5 * farPlane;
-    float dist = backdrop ? maxDistance : min(depth, maxDistance);
+    float dist = backdrop ? maxDistance : depth;
 
-    // Interleaved gradient noise, turned every frame.
-    vec2 px = gl_FragCoord.xy + vec2(47.0, 17.0) * mod(frame, 64.0);
-    float jitter = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))));
+    float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 
-    float cosT = dot(V, lightDir);
-    float phase = mix(hgPhase(0.55, cosT), hgPhase(-0.2, cosT), 0.25);
-    // The medium takes the nebula's colour: its hue tints the sunlight it
-    // scatters, and its own light adds from the direction looked along.
-    vec3 nebula = linear(textureLod(irMap, V, 6.0).xyz);
-    float lum = dot(nebula, vec3(0.2126, 0.7152, 0.0722));
-    vec3 tint = lum > 1e-5 ? min(nebula / lum, vec3(3.0)) : vec3(1.0);
-    tint = mix(vec3(1.0), tint, 0.8);
-    vec3 sunLight = lightColor * tint * 0.5;
-    vec3 ambient = nebula * 1.5 + 0.004 * tint;
+    // Sunlight scattered by the medium: Henyey-Greenstein, forward (g 0.6): about
+    // 10x looking toward the star, 1x at 60 degrees, 0.4x sideways, 0.16x away,
+    // tinted by the nebula round the star.
+    float c = dot(V, lightDir);
+    const float g = 0.6;
+    float lobe = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5);
+    vec3 neb = linear(textureLod(envMap, lightDir, spaceHazeLod + 1.0).xyz);
+    float lum = dot(neb, vec3(0.2126, 0.7152, 0.0722));
+    vec3 tint = lum > 1e-5 ? mix(vec3(1.0), min(neb / lum, vec3(3.0)), 0.7) : vec3(1.0);
+    vec3 glowLight = lightColor * tint * (glow * lobe);
 
     int mask = shadowMask(V, dist);
     const int STEPS = 18;
     float T = 1.0;
     vec3 scat = vec3(0.0);
     float tPrev = 0.0;
-    for (int i = 0; i < STEPS; i++) {
-        float s = (float(i) + jitter) / float(STEPS);
+    for (int i = 0; i <= STEPS; i++) {
+        float s = min((float(i) + jitter) / float(STEPS), 1.0);
         float t = dist * s * s;
         float dt = t - tPrev;
         tPrev = t;
         vec3 p = V * t;
-        float sigma = density * (1.0 + wispDensity * wisps(p, i < STEPS / 2));
-        float a = 1.0 - exp(-sigma * dt);
-        vec3 inLight = sunLight * phase * (mask != 0 ? sunVisibility(p, mask) : 1.0) + ambient;
-        scat += T * a * inLight;
+        float a = 1.0 - exp(-spaceFogDensity * medium(p, i < STEPS / 2) * dt);
+        float vis = mask != 0 ? sunVisibility(p, mask) : 1.0;
+        scat += T * a * vis;
         T *= 1.0 - a;
     }
-    // The rest of the last step to the surface.
-    {
-        vec3 p = V * dist;
-        float sigma = density * (1.0 + wispDensity * wisps(p, false));
-        float a = 1.0 - exp(-sigma * (dist - tPrev));
-        scat += T * a * (sunLight * phase * (mask != 0 ? sunVisibility(p, mask) : 1.0) + ambient);
-        T *= 1.0 - a;
-    }
-
-    outColor = vec4(scat, T);
+    outColor = vec4(glowLight * scat, backdrop ? 1.0 : max(T, 1.0 - spaceFogMax));
 }

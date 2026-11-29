@@ -207,8 +207,8 @@ function LimitTheoryRedux:createMenuBackground()
     -- Capture variant (render validation): LTHEORY_CAPTURE_SEED fixes the menu scene, only under LTHEORY_CAPTURE.
     self.menuSeed = os.getenv('LTHEORY_CAPTURE') and tonumber(os.getenv('LTHEORY_CAPTURE_SEED')) or rng:get64()
     self.seed = self.menuSeed
-    self:createSkybox()
     self:generateUniverse(Scenarios.default.ruleset)
+    self:createSkybox()
 
     -- Orbit camera around the first planet (same registration pattern as
     -- PlanetTest: no controller, transform driven by updateMenuCamera).
@@ -403,8 +403,8 @@ function LimitTheoryRedux:startGame(seed, scenario)
     self.weaponCombat = WeaponCombatSystem(self.world)
     RenderCoreSystem:setDebugPhysics(self.world)
 
-    self:createSkybox()
     self:buildScene()
+    self:createSkybox()
 
     -- Player controller owns camera modes, input routing, and ship reference
     local orbit = Config.game.orbitCamera
@@ -441,9 +441,12 @@ function LimitTheoryRedux:startGame(seed, scenario)
     UIPageGameplay:setView("In_Game")
 end
 
---- The skybox for `self.seed`: nebula, stars, light direction.
+--- The skybox for `self.seed`: nebula, stars, light direction. Made after the
+--- star system: when the system has a star, no sun is baked into the nebula (the
+--- star is drawn where it is, and the space fog glows round it from anywhere in
+--- the system, where one baked direction would be wrong almost everywhere).
 function LimitTheoryRedux:createSkybox()
-    self.skybox = Skybox.Create(self.seed)
+    self.skybox = Skybox.Create(self.seed, self.starEntity ~= nil)
 end
 
 --- The star system, the player's ship and the stations, from the scenario.

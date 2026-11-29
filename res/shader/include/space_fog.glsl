@@ -1,65 +1,41 @@
 #ifndef include_space_fog
 #define include_space_fog
 
-/* -- Space fog, the cheap version ------------------------------------------------
-   The opaque scene and the backdrop go through the raymarched space fog
-   (light/volfog.glsl, applied in the composite). What is drawn after the
-   composite (planetary rings, atmospheres, the star field) cannot read it, so it
-   fades into an analytic haze of about the same thickness and colour here:
+/* -- Space fog ------------------------------------------------------------------
+   The haze of the original Limit Theory: what is far away sinks into the nebula
+   behind it. A thing seen through the haze fades toward the backdrop in its
+   direction, softened (a blurred mip of the nebula map): where the nebula is
+   dark the haze is dark, where it glows the haze glows, and the backdrop itself
+   stays sharp and untouched. Near things stay crisp; at a planet's distance the
+   haze takes a good part of it.
 
-   - hazeColor(V): the haze looking along V: the hue of the nebula there (the
-     blurred irradiance map, never the sharp backdrop) at no less than a floor
-     brightness, plus the sun-lit glow.
-   - things fade into it with distance (spaceFogDistance, matching the
-     volumetric fog's thin medium).
+   The opaque scene goes through the raymarched version (light/volfog.glsl: the
+   medium varies with nebula wisps in world space, and the sun's glow in it is
+   shadowed by planets); what is drawn after the composite (planetary rings,
+   atmospheres) uses the analytic one here, with the same medium.
 
-   Usage: #include space_fog (needs `irMap` and `starDir`: fragment,
-   view_block). V is the unit direction from the eye, camera-relative world.
-     spaceFog(color, V, dist)  something `dist` world units away
-     spaceSky(color, V)        the backdrop (spaceSkyHaze of the haze; 0 now)
+   Usage: #include space_fog (needs `envMap`: fragment).
+     spaceFogDensity            extinction of the medium per world unit
+     spaceBackdropHaze(V)       the haze colour looking along V (eye to point)
+     spaceFog(color, V, dist)   something `dist` world units away, fogged
 ----------------------------------------------------------------------------- */
 
 #include gamma
 
-const float spaceFogDistance = 20000.0;   // e-folding distance of the fade into the haze
-const float spaceFogMax      = 0.9; 
-const float spaceSkyHaze     = 0.0;      // how much haze lies over the backdrop
-const float spaceHazeFloor   = 0.06;     // the haze's least brightness (linear)
-const vec3  spaceGlowColor   = vec3(1.0, 0.8, 0.55);
+const float spaceFogDensity = 1.5e-4;  // per world unit: 4 % at 300, 36 % at 3000, 78 % at 10000
+const float spaceFogMax     = 0.95;
+const float spaceHazeLod    = 5.0;     // the nebula map's mip the haze takes its colour from
 
-float spaceSunAlign(vec3 V) {
-  return max(dot(V, normalize(starDir)), 0.0);
-}
-
-vec3 hazeColor(vec3 V) {
-  // Only the nebula's broadest light (the lowest mips: a region's average),
-  // so no structure of the backdrop can show in the haze over a planet.
-  vec3 nebula = linear(mix(textureLod(irMap, V, 8.0).xyz, textureLod(irMap, V, 6.0).xyz, 0.5));
-  float lum = dot(nebula, vec3(0.2126, 0.7152, 0.0722));
-  // The nebula's hue, a little desaturated so a faint, noisy nebula cannot give
-  // a garish one.
-  vec3 hue = lum > 1e-5 ? min(nebula / lum, vec3(3.0)) : vec3(1.0);
-  hue = mix(vec3(1.0), hue, 0.75);
-  // Where the nebula is bright the haze is brighter (the nebula is the haze),
-  // from its blurred light only, never its sharp wisps: the haze lies in front
-  // of what it fogs, so a fogged planet must not show the backdrop's detail.
-  vec3 haze = hue * max(3.0 * lum, spaceHazeFloor);
-  // Dust lit by the sun: a wide glow over half the sky, brightest toward it.
-  float c = spaceSunAlign(V);
-  haze += spaceGlowColor * (0.02 + 0.6 * pow(c, 3.0) + 0.8 * pow(c, 16.0));
-  return haze;
+vec3 spaceBackdropHaze(vec3 V) {
+  return linear(textureLod(envMap, V, spaceHazeLod).xyz);
 }
 
 float spaceFogAmount(float dist) {
-  return spaceFogMax * (1.0 - exp(-dist / spaceFogDistance));
+  return min(1.0 - exp(-spaceFogDensity * dist), spaceFogMax);
 }
 
 vec3 spaceFog(vec3 color, vec3 V, float dist) {
-  return mix(color, hazeColor(V), spaceFogAmount(dist));
-}
-
-vec3 spaceSky(vec3 color, vec3 V) {
-  return mix(color, hazeColor(V), spaceSkyHaze);
+  return mix(color, spaceBackdropHaze(V), spaceFogAmount(dist));
 }
 
 #endif

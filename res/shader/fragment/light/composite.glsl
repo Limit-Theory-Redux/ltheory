@@ -1,6 +1,7 @@
 #include fragment
 #include deferred
 #include gamma
+#include space_fog
 
 
 in vec3 worldOrigin;
@@ -24,9 +25,14 @@ void main() {
   vec3 ambientColor = vec3(0.0025, 0.0025, 0.0025) * ambientLightingScale;
   vec3 ambientLighting = ambientColor * albedo;
 
-  // Seen through the space fog (the backdrop too).
+  // Through the space fog: a surface fades toward the blurred backdrop behind
+  // it by the fog's transmittance; the backdrop stays as it is. Both get the
+  // sun's glow in the medium.
   vec4 fog = texture(texFog, uv);
-  c = c * fog.a + fog.rgb;
+  if (depth > 0.0 && depth < 0.5 * farPlane) {
+    c = mix(spaceBackdropHaze(normalize(worldDir)), c, fog.a);
+  }
+  c += fog.rgb;
 
   c += ambientLighting;
 
