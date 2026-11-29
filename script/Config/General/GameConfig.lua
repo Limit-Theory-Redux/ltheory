@@ -111,6 +111,19 @@ Config.game = {
         },
     },
 
+    -- The deep simulation of NPC lives, each part switched on its own (all off for now):
+    people = {
+        -- Crews eat rations (`ProvisionsSystem`) and stations keep a larder of them for visiting crews
+        -- (`MarketMakerSystem`). Off: crews need no food and stations buy no rations for them.
+        provisions = false,
+        -- What happens to people moves their morale and their opinions of others, and they remember it
+        -- (`PeopleManager:experience`). Off: morale and opinions stay where they start, nothing is remembered.
+        morale = false,
+        -- Crews are paid a share of what their post earns, and spend their savings at the system's
+        -- settlements (`PeopleManager:reportEarnings`, `CrewSystem`). Off: the owner keeps the earnings.
+        wages = false,
+    },
+
     autoPilot = {
         enableTravelDrive = true,   -- auto-engage travel drive during autopilot
         -- The planner keeps the ship this many hull radii from a body of each kind

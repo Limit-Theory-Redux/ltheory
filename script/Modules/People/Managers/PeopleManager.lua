@@ -83,11 +83,13 @@ function PeopleManager:create(spec)
 end
 
 ---Tells a person what happened to them: their morale and their opinion of `subjectId` move by the
----event's definition, and an event that counts is remembered.
+---event's definition, and an event that counts is remembered. Nothing while `Config.game.people.morale`
+---is off.
 ---@param person Entity
 ---@param eventId string A `LifeEventDefs` id
 ---@param subjectId integer|nil
 function PeopleManager:experience(person, eventId, subjectId)
+    if not Config.game.people.morale then return end
     local event = LifeEvents[eventId]
     if not event or not alive(person) then return end
     local persona = person:get(People.Person)
@@ -296,8 +298,8 @@ function PeopleManager:unassigned(employer)
 end
 
 ---What a post earned on a job of `activity`: everyone aboard gains experience, and each employed
----member gets their role's share, paid by the post's owner when it can. A self-employed member (an
----owner-captain) keeps what the post earns in their own account already.
+---member gets their role's share, paid by the post's owner when it can (while `Config.game.people.wages`
+---is on). A self-employed member (an owner-captain) keeps what the post earns in their own account already.
 ---@param post Entity
 ---@param activity string "trade", "mining", "patrol"...
 ---@param credits number
@@ -310,7 +312,7 @@ function PeopleManager:reportEarnings(post, activity, credits)
         career:addExperience(activity, 1)
         local employer = PeopleManager:employerOf(person)
         local wallet = person:get(Economy.PlayerBankAccount)
-        if employer and role and credits > 0 and wallet ~= ownerAccount then
+        if Config.game.people.wages and employer and role and credits > 0 and wallet ~= ownerAccount then
             local share = math.floor(credits * role.share)
             if share > 0 and AccountManager:transfer(ownerAccount, wallet, share, "wages") then
                 career:addEarned(share)

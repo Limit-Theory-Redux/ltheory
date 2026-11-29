@@ -37,7 +37,8 @@ function MarketMakerSystem:registerVars()
     -- The share of its balance a station commits to its bids.
     self.bidBudgetShare = 0.8
     -- The rations a station keeps in its larder for the crews of the ships that dock (`ProvisionsSystem`
-    -- feeds them from it), when it doesn't make rations itself.
+    -- feeds them from it), when it doesn't make rations itself and crews eat
+    -- (`Config.game.people.provisions`).
     self.larderRations = 30
     -- Freight contracts: posted below this share of an input's target; the fee a unit is this share
     -- of the bid at an empty stock (less as it fills); the station commits at most this share of its
@@ -128,7 +129,7 @@ function MarketMakerSystem:repost(entity, maker)
     local fees, feeCost = {}, 0
     -- Its larder: rations for the crews that dock, bought like an input.
     local rationsId = Items.Consumables.Rations.id
-    if not outputs[rationsId] then
+    if Config.game.people.provisions and not outputs[rationsId] then
         local stock = InventoryManager:count(inventory, rationsId)
         if stock < self.larderRations then
             local price = self:bidPrice(self:referencePrice(marketplace, rationsId), stock / self.larderRations)

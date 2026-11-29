@@ -23,7 +23,8 @@ local PeopleManager = require("Modules.People.Managers.PeopleManager")
 ---(`Hungry` an hour: morale, and opinion of their employer, fall); with the stores empty it is short
 ---(`Starving` an hour, worse). At a station a crew member who is badly demoralized (morale under
 ---`walkOffMorale`) and dislikes their employer (opinion under `walkOffOpinion`) walks off the post;
----the commander stays, so a ship is short-handed, never abandoned. Runs every `intervalS` at PreSim.
+---the commander stays, so a ship is short-handed, never abandoned. Runs every `intervalS` at PreSim,
+---while `Config.game.people.provisions` is on.
 ---@class ProvisionsSystem
 local ProvisionsSystem = Class("ProvisionsSystem", function(self)
     self:registerVars()
@@ -47,6 +48,7 @@ end
 
 ---@param e EventData
 function ProvisionsSystem:onPreSim(e)
+    if not Config.game.people.provisions then return end
     self.untilNext = self.untilNext - e:deltaTime()
     if self.untilNext > 0 then return end
     local dt = self.intervalS - self.untilNext

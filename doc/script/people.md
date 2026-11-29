@@ -3,6 +3,12 @@
 The `People` module (`script/Modules/People`): the NPCs who man ships (and, later, stations), who
 decide for them, and what they live through. Every AI ship is manned; none decides for itself.
 
+The deep parts of their lives are switched on their own in `Config.game.people`, all off for now:
+`provisions` (crews eat, below), `morale` (what happens to people moves their morale and opinions and
+is remembered: "What happens to people") and `wages` (crews are paid a share of their post's earnings
+and spend their savings at settlements: "Employment and independents"). Off, people still have posts,
+roles, command, careers and traits.
+
 ## A person
 
 A person is an entity (`NpcEntity`) of its own, apart from any ship:
@@ -63,6 +69,9 @@ promotion are reported where they happen. Nothing reads morale, opinions or memo
 what traits, careers, crews' loyalty and mutiny will decide by.
 
 ## Provisions
+
+Off by default (`Config.game.people.provisions = false`): crews then need no food, and stations
+keep no larder of rations for them. With it on:
 
 Every crewed post carries stores of rations (`ProvisionsComponent`) and its crew eats from them as
 time passes (`ProvisionsSystem`: a ration a member an hour, six hours' worth when full). A post docked

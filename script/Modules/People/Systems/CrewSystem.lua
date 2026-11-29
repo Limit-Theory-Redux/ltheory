@@ -84,6 +84,7 @@ end
 
 ---Living costs: employed crew members spend part of their savings at the system's settlements.
 function CrewSystem:payLiving()
+    if not Config.game.people.wages then return end
     local settlements = {}
     for station, production in Registry:iterEntities(Economy.Production) do
         for _, line in ipairs(production:getLines()) do
