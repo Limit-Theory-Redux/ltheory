@@ -10,24 +10,13 @@ function Ship.ShipFighter(seed, hull, res)
     Log.Debug("@@@ Ship.ShipFighter:(create) - hull = %s, res = %s", hull, res)
     local rng = RNG.Create(seed)
 
-    local type = rng:choose({ 1, 2 })
-    if type == 1 then
-        Profiler.Begin('Gen.ShipFighter.Standard')
-        local result = ShipFighter.Standard(rng, hull)
-        Profiler.End()
-        return result
-    elseif type == 3 then
-        Profiler.Begin('Gen.ShipFighter.Surreal')
-        local result = ShipFighter.Surreal(rng, hull)
-        Profiler.End()
-        return result
-    else
-        assert("Ship type non-existant. Defaulting to Standard.")
-        Profiler.Begin('Gen.ShipFighter.StandardDefault')
-        local result = ShipFighter.Standard(rng, hull)
-        Profiler.End()
-        return result
-    end
+    -- The draw is kept so a seed's hull stays the same; both of its outcomes build the standard
+    -- fighter (`ShipFighter.Surreal` is not in the rotation).
+    local _ = rng:choose({ 1, 2 })
+    Profiler.Begin('Gen.ShipFighter.Standard')
+    local result = ShipFighter.Standard(rng, hull)
+    Profiler.End()
+    return result
 end
 
 function Ship.ShipCapital(seed, hull, res)
