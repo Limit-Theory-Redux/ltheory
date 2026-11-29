@@ -10,6 +10,7 @@ local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
 local HullShapes = require("Shared.Generation.Hulls.HullShapes")
 local HullCommon = require("Shared.Generation.Hulls.HullCommon")
 local HullParts = require("Shared.Generation.Hulls.HullParts")
+local FlameProfile = require("Shared.Generation.Hulls.FlameProfile")
 
 ---@class HardSurfaceHull
 ---@overload fun(self: HardSurfaceHull): HardSurfaceHull class internal
@@ -27,6 +28,13 @@ end)
 ---@field thickness number A share of the body's half-height
 ---@field at number Where the root's middle is, 0 nose to 1 tail
 
+---@class HardSurfaceBlend A blended wing-body: the wings grown out of the body's own sections
+---@field span number[] How far the wings reach out past the body at their widest, in body half-widths
+---@field from number[] Where the wings start along the body, 0 nose to 1 tail
+---@field to number[] Where they end
+---@field tip number|nil The wing's thickness at its tip, a share of the body's (0.12 by default)
+---@field preset string|nil The flame preset of the planform (one drawn from the seed when not given)
+
 ---@class HardSurfaceNacelles
 ---@field pairs integer
 ---@field radius number A share of the body's half-width
@@ -38,13 +46,20 @@ end)
 ---@param rng RNG
 ---@param range number[]|number {lo, hi}, or a fixed value
 ---@return number
+---@param t number
+---@return number t clamped to 0..1 and eased at both ends
+local function smooth01(t)
+    t = math.max(0, math.min(1, t))
+    return t * t * (3 - 2 * t)
+end
+
 local function pick(rng, range)
     if type(range) == "number" then return range end
     return rng:getUniformRange(range[1], range[2])
 end
 
 ---@param seed integer
----@param params table {length, width, height, bevel, nose, tail, tailScale, steps, wings, nacelles, canards,
+---@param params table {length, width, height, bevel, nose, tail, tailScale, steps, wings, blended, nacelles, canards,
 ---tailFins, intakes, spine, parts, hardpoints, smoothAngle, albedo, variants} (number ranges as {lo, hi})
 ---@return table {mesh, sockets, generator}
 function HardSurfaceHull:generate(seed, params)
@@ -78,17 +93,70 @@ function HardSurfaceHull:generate(seed, params)
         return math.max(s, 0.06)
     end
 
+    -- A blended wing-body: the sections themselves widen into the wings, by a planform from a fractal
+    -- flame (wide toward its tail, like a delta), thinning out toward the tips, so the roots are smooth.
+    local blend = params.blended
+    local stations = params.stations or 40
+    local extentAt = nil
+    if blend then
+        count = math.max(count, 48)
+        local preset = blend.preset or FlameProfile.presetNames[rng:getInt(1, #FlameProfile.presetNames)]
+        local radii = FlameProfile:radii(FlameProfile:sample(rng, { preset = preset, noise = 0.02 }), stations + 1, 0.15, 0)
+        -- Smoothed further: the flame's character in the wing's edge, not lumps along it.
+        for _ = 1, 4 do
+            local smoothed = {}
+            for k = 1, #radii do
+                smoothed[k] = 0.25 * radii[math.max(1, k - 1)] + 0.5 * radii[k] + 0.25 * radii[math.min(#radii, k + 1)]
+            end
+            radii = smoothed
+        end
+        local largest = 0
+        for _, r in ipairs(radii) do largest = math.max(largest, r) end
+        local span = pick(rng, blend.span) * w
+        local from, to = pick(rng, blend.from), pick(rng, blend.to)
+        local function smooth(a, b, x)
+            local t = math.max(0, math.min(1, (x - a) / (b - a)))
+            return t * t * (3 - 2 * t)
+        end
+        extentAt = function(u)
+            local k = math.max(1, math.min(#radii, math.floor(u * stations + 0.5) + 1))
+            -- A long swept leading edge and a tapered trailing one: no wall where the wing ends.
+            local window = smooth(from, from + (to - from) * 0.6, u) * (1 - smooth(to - (to - from) * 0.3, to, u))
+            -- A full wing with the flame's shape on it: never under 40% of the span inside the window.
+            return span * (0.4 + 0.6 * (radii[k] / largest) ^ 0.7) * window
+        end
+    end
+    local tip = blend and (blend.tip or 0.12) or 1
+
+    ---The section at `u`: the chamfered box, or with a blend a superellipse lens that reaches out into
+    ---the wings and thins toward their tips.
+    local function section(u)
+        local s = scaleAt(u)
+        if not blend then return HullShapes:slab(count, w * s, h * s, bevel) end
+        local halfW, halfH, extent = w * s, h * s, extentAt(u)
+        local reach = halfW + extent
+        local points = {}
+        local e = 2 / 2.6
+        for i = 0, count - 1 do
+            local a = i / count * math.pi * 2
+            local c, sn = math.cos(a), math.sin(a)
+            local x = (c < 0 and -1 or 1) * math.abs(c) ^ e * reach
+            local y = (sn < 0 and -1 or 1) * math.abs(sn) ^ e * halfH
+            local t = smooth01((math.abs(x) - halfW * 0.5) / math.max(reach - halfW * 0.5, 1e-6))
+            points[#points + 1] = { x, y * (1 - (1 - tip) * t ^ 0.5) }
+        end
+        return points
+    end
+
     local builder = HullBuilder()
     local rings = {}
-    local stations = params.stations or 40
     for k = 0, stations do
         local u = k / stations
         -- Stations bunched at the nose, where the section changes most.
         local uu = u < 0.4 and (u / 0.4) ^ 1.4 * 0.4 or u
         local z = (uu - 0.5) * L
-        local s = scaleAt(uu)
         -- A seam: two rings at a step, close together, so the drop is a sharp edge.
-        rings[#rings + 1] = { z = z, points = HullShapes:slab(count, w * s, h * s, bevel) }
+        rings[#rings + 1] = { z = z, points = section(uu) }
     end
     -- Seams: a ring just before each step at the unstepped scale.
     table.sort(steps)
@@ -99,8 +167,7 @@ function HardSurfaceHull:generate(seed, params)
             local du = 0.004
             if u > at and u < at + 2 / stations and not seamed[at] then
                 seamed[at] = true
-                local s = scaleAt(at - du)
-                seamed[#seamed + 1] = { z = (at - 0.5) * L, points = HullShapes:slab(count, w * s, h * s, bevel) }
+                seamed[#seamed + 1] = { z = (at - 0.5) * L, points = section(at - du) }
             end
         end
     end
@@ -110,7 +177,24 @@ function HardSurfaceHull:generate(seed, params)
 
     -- Wings: tapered panels from the body's side, in two segments for a kink.
     local wingTop = nil
-    local wings = params.wings
+    if blend then
+        -- The decks go where the wings reach out most, part way out along them.
+        local bestU, best = 0.5, -1
+        for k = 0, stations do
+            local u = k / stations
+            if extentAt(u) > best then bestU, best = u, extentAt(u) end
+        end
+        local s = scaleAt(bestU)
+        local halfW, reach = w * s, w * s + best
+        local x = halfW + best * 0.55
+        -- The lens's top over x: the superellipse's height there, thinned like the section.
+        local e = 2 / 2.6
+        local c = (x / reach) ^ (1 / e)
+        local top = math.sqrt(math.max(0, 1 - c * c)) ^ e * h * s
+        local t = smooth01((x - halfW * 0.5) / math.max(reach - halfW * 0.5, 1e-6))
+        wingTop = { x = x, y = top * (1 - (1 - tip) * t ^ 0.5), z = (bestU - 0.5) * L }
+    end
+    local wings = not blend and params.wings
     if wings then
         local span = pick(rng, wings.span) * w
         local rootChord, tipChord = pick(rng, wings.rootChord) * L, 0

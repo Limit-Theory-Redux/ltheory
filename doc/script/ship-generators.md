@@ -61,6 +61,13 @@ kind's designs differ in kind, not only in size:
 The picks come from an RNG of the scrambled seed (`HullGenerators`), so neighbouring seeds differ as
 much as distant ones.
 
+A hard-surface hull can be a **blended wing-body** (`blended`, an Industrial fighter option): its
+sections themselves widen into the wings, so hull and wings are one loft with smooth roots. The span
+along the length follows a fractal flame's radii (`FlameProfile`, smoothed, at least 40% of the span
+inside the wing), over a long swept leading edge and a tapered trailing one; the section is a
+superellipse lens that thins toward the tips (`tip`). The decks go on the wings where they reach out
+most.
+
 ## Hull material and features
 
 Generated hulls draw with the `ShipHull` material (`res/shader/fragment/material/shiphull.glsl`):

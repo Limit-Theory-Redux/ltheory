@@ -53,6 +53,9 @@ local FORWARD = { wings = { span = { 2.0, 2.6 }, rootChord = { 0.3, 0.36 }, tipC
     sweepDeg = { -30, -18 }, dihedralDeg = { 0, 4 }, thickness = { 0.1, 0.14 }, at = { 0.62, 0.7 } } }
 local STUBBY = { wings = { span = { 1.2, 1.6 }, rootChord = { 0.3, 0.4 }, tipChord = { 0.6, 0.8 },
     sweepDeg = { 5, 15 }, dihedralDeg = { -10, -4 }, thickness = { 0.16, 0.22 }, at = { 0.5, 0.6 } } }
+-- A blended wing-body: the wings grown out of the body by a fractal-flame planform, smooth at the root
+-- (no nacelles: the wing is where they would hang).
+local BLENDED = { blended = { span = { 1.6, 2.6 }, from = { 0.3, 0.42 }, to = { 0.86, 0.95 } }, nacelles = false }
 local SPINE = { spine = { height = { 0.2, 0.3 } } }
 local INTAKES = { intakes = { at = { 0.36, 0.46 } } }
 -- Faceted: an eight-sided hull with crisp facets instead of a rounded one.
@@ -60,7 +63,7 @@ local FACETED = { sides = 8, bevel = 1, smoothAngle = 12 }
 local JET_OPTIONS = {
     opt(0.25, DELTA), opt(0.25, SWEPT), opt(0.12, FORWARD), opt(0.12, STUBBY),
     opt(0.35, CANARDS), opt(0.35, TWIN_FINS), opt(0.2, ONE_FIN), opt(0.3, SPINE), opt(0.35, INTAKES),
-    opt(0.25, { nacelles = false }), opt(0.2, FACETED),
+    opt(0.25, { nacelles = false }), opt(0.2, FACETED), opt(0.25, BLENDED),
 }
 -- A grown hull's options: more or fewer appendages, a stronger curve, a ring, more carapace.
 local ALIEN_OPTIONS = {
