@@ -35,6 +35,14 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 ---@field duration number Seconds
 ---@field slots integer How many ships its threat calls for
 
+---@class SweepOffer A security job at a danger hotspot, paid by the faction it hurt
+---@field spot DangerHotspot
+---@field faction Entity
+---@field defense boolean An attacker was seen there just now: the job is to go to it at once
+---@field payout number
+---@field duration number Seconds
+---@field slots integer
+
 ---@class SaleBid
 ---@field station Entity
 ---@field itemId integer
@@ -79,6 +87,17 @@ function JobBoardSystem:registerVars()
     -- security: a patrol pays no more than the share of its earnings over the patrol, split over the
     -- patrols it posts. A station that earns little can afford little protection.
     self.securityShare = 0.25
+    -- Danger beyond the stations (`ThreatSystem` hotspots), paid by the faction it hurt: a **defense**
+    -- job while an attacker was seen within `defenseWindowS` (short and well paid), else a **sweep**
+    -- of a hotspot whose danger is `sweepDanger` or more. Each pays by the danger, at most its maximum
+    -- and `sweepBudgetShare` of the faction's treasury.
+    self.defenseWindowS = 30
+    self.defenseS, self.defensePerDanger, self.defenseMax = 60, 500, 2500
+    self.sweepDanger = 1
+    self.sweepS, self.sweepPerDanger, self.sweepMax = 150, 250, 1500
+    self.sweepBudgetShare = 0.02
+    ---@type SweepOffer[]
+    self.sweeps = {}
 end
 
 function JobBoardSystem:registerEvents()
@@ -192,7 +211,29 @@ function JobBoardSystem:refresh()
         end
     end
 
+    local sweeps = {}
+    local now = MarketplaceSystem:now()
+    for _, spot in ipairs(threats:getHotspots()) do
+        local faction = spot.faction
+        if faction and Registry:hasEntity(faction) and spot.danger >= self.sweepDanger then
+            local last = threats:lastAttacker(spot)
+            local defense = last ~= nil and now - last.at <= self.defenseWindowS
+            local perDanger, maxPay = self.sweepPerDanger, self.sweepMax
+            if defense then perDanger, maxPay = self.defensePerDanger, self.defenseMax end
+            local budget = AccountManager:balanceOf(faction) * self.sweepBudgetShare
+            local payout = math.floor(math.min(maxPay, spot.danger * perDanger, budget))
+            if payout > 0 then
+                sweeps[#sweeps + 1] = {
+                    spot = spot, faction = faction, defense = defense, payout = payout,
+                    duration = defense and self.defenseS or self.sweepS,
+                    slots = math.max(1, math.ceil(spot.danger / self.threatPerSlot)),
+                }
+            end
+        end
+    end
+
     self.trades, self.mining, self.bids, self.patrols, self.salvage = trades, mining, bids, patrols, salvage
+    self.sweeps = sweeps
     self.profiler:stop()
 end
 
@@ -214,6 +255,11 @@ end
 ---@return PatrolOffer[]
 function JobBoardSystem:getPatrols()
     return self.patrols
+end
+
+---@return SweepOffer[]
+function JobBoardSystem:getSweeps()
+    return self.sweeps
 end
 
 ---How many unarmed agents (haulers, miners) of factions hostile to `faction` there are: a raider's prey.
@@ -257,6 +303,10 @@ function JobBoardSystem:unfilledValue(kind, claimed)
         for _, offer in ipairs(self.patrols) do
             local open = offer.slots - claimed("patrol:" .. offer.station.id)
             seen[offer.station.id] = math.max(0, open) * offer.payout
+        end
+        for _, offer in ipairs(self.sweeps) do
+            local open = offer.slots - claimed("sweep:" .. offer.spot.id)
+            seen[offer.spot.id] = math.max(0, open) * offer.payout
         end
     else
         for _, offer in ipairs(self.mining) do

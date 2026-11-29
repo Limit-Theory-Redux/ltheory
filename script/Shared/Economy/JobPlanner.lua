@@ -27,6 +27,8 @@ JobPlanner.Layout = {
     Trade = { Source = 0, Destination = 1, Item = 2, Buy = 3, Sell = 4, Supply = 5, Demand = 6, Fee = 7, Stride = 8 },
     Mining = { Rock = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, UseRate = 6, Stride = 7 },
     Patrol = { Station = 0, Payout = 1, Duration = 2, Slots = 3, Stride = 4 },
+    -- Security at a danger hotspot (a place among the rocks), for the ships of the faction that pays.
+    Sweep = { Spot = 0, Faction = 1, Payout = 2, Duration = 3, Slots = 4, Defense = 5, Stride = 6 },
     -- Scrap in a wreck (a place among the rocks) and a station that bids for it.
     Salvage = { Wreck = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, Stride = 6 },
     -- What an agent carries, and the rocks it has given up on until a time: by the agent's index (1-based).
@@ -41,7 +43,7 @@ JobPlanner.Layout = {
         Payout = 8, Duration = 9, Score = 10, Fee = 11, Stride = 12 },
 }
 
-JobPlanner.Kind = { None = 0, Sale = 1, Trade = 2, Mining = 3, Patrol = 4, Raid = 5, Park = 6, Salvage = 7 }
+JobPlanner.Kind = { None = 0, Sale = 1, Trade = 2, Mining = 3, Patrol = 4, Raid = 5, Park = 6, Salvage = 7, Sweep = 8 }
 JobPlanner.Flag = { Laser = 1, Armed = 2, Marauder = 4, Hold = 8, InSpace = 16 }
 
 local L, Kind, Flag = JobPlanner.Layout, JobPlanner.Kind, JobPlanner.Flag
@@ -172,6 +174,7 @@ function JobPlanner.planAll(s, checkpoint)
     end
     local trades, mining, patrols = records(s.trades, L.Trade), records(s.mining, L.Mining), records(s.patrols, L.Patrol)
     local salvage = records(s.salvage or {}, L.Salvage)
+    local sweeps = records(s.sweeps or {}, L.Sweep)
     local cargoOf, badRocksOf = {}, {}
     for _, row in ipairs(records(s.cargo, L.Cargo)) do
         cargoOf[row.Agent] = cargoOf[row.Agent] or {}
@@ -313,6 +316,14 @@ function JobPlanner.planAll(s, checkpoint)
                             duration = offer.Duration, score = offer.Payout / (fromHere[place] + offer.Duration) })
                     end
                 end
+                -- A defense or a sweep at a hotspot its faction pays for (Item 1: defense).
+                for _, offer in ipairs(sweeps) do
+                    local place = placeOfRock(offer.Spot)
+                    if place and offer.Faction == a.Faction and claimed("sweep:" .. offer.Spot) < offer.Slots then
+                        consider({ kind = Kind.Sweep, source = offer.Spot, item = offer.Defense, payout = offer.Payout,
+                            duration = offer.Duration, score = offer.Payout / (fromHere[place] + offer.Duration) })
+                    end
+                end
             end
         end
 
@@ -341,6 +352,8 @@ function JobPlanner.planAll(s, checkpoint)
                 addClaim(claimKey("bid", best.destination, best.item), best.quantity)
             elseif best.kind == Kind.Patrol then
                 addClaim("patrol:" .. best.destination, 1)
+            elseif best.kind == Kind.Sweep then
+                addClaim("sweep:" .. best.source, 1)
             end
         end
         local base = (index - 1) * R.Stride

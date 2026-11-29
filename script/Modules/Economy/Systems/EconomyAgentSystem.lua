@@ -97,6 +97,9 @@ function EconomyAgentSystem:registerVars()
     self.raidS = 240
     self.raidValue = 1500
     self.raidPatrolRadius = ScaleConfig:toGameUnits(40e3, "starSystem")
+    -- The circle a defense flies round where the attacker was seen, and a sweep round its hotspot.
+    self.defenseRadius = ScaleConfig:toGameUnits(10e3, "starSystem")
+    self.sweepRadius = ScaleConfig:toGameUnits(50e3, "starSystem")
     ---@type Entity[] Navigation orders cancelled and not yet ended, released once they have
     self.cancelled = {}
     ---@type table<integer, { ship: Entity, agent: EconomyAgentComponent }> Captains waiting for a thought, by ship id
@@ -370,6 +373,12 @@ function EconomyAgentSystem:jobOf(values, base)
         job.kind, job.stage = "patrol", "fight"
         job.destination, job.payout, job.duration = destination, values[base + R.Payout], values[base + R.Duration]
         plan(job, "patrol:" .. destination, 1)
+    elseif kind == Kind.Sweep then
+        -- Its hotspot is no entity: it is looked up when the fight begins.
+        job.kind, job.stage, job.spotId, job.defense = "sweep", "fight", source, values[base + R.Item] == 1
+        job.payout, job.duration = values[base + R.Payout], values[base + R.Duration]
+        source = nil
+        plan(job, "sweep:" .. job.spotId, 1)
     elseif kind == Kind.Raid then
         job.kind, job.stage, job.duration = "raid", "fight", values[base + R.Duration]
     elseif kind == Kind.Park then
@@ -593,7 +602,19 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
     local job = agent.job
     local CombatAgent = require("Modules.Factions.Components").CombatAgent
     local centre, radius, task, postId, points = nil, nil, nil, nil, 4
-    if job.kind == "patrol" then
+    if job.kind == "sweep" then
+        local threats = require("Modules.Factions.Systems.ThreatSystem")
+        local spot = threats:getHotspot(job.spotId)
+        if not spot then return self:endJob(agent) end
+        -- A defense goes to where the attacker was seen last; a sweep searches round the hotspot.
+        local seen = job.defense and threats:lastAttacker(spot) or spot
+        centre = Position(seen.x, seen.y, seen.z)
+        radius = (job.defense and self.defenseRadius or self.sweepRadius)
+        task, points = Enums.CombatTask.Patrol, 8
+        agent.activity = job.defense and "defending traffic" or "sweeping for raiders"
+        Log.Debug("[EconomyAgent] %s took a %s job at hotspot %d (danger %.1f) for %d", tostring(ship),
+            job.defense and "defense" or "sweep", spot.id, spot.danger, job.payout)
+    elseif job.kind == "patrol" then
         if not station then return self:endJob(agent) end
         local body = station:get(PhysicsComponents.RigidBody):getRigidBody()
         centre, radius, task = body:getPos(), body:getBoundingRadius() * 8, Enums.CombatTask.Patrol
@@ -616,6 +637,10 @@ function EconomyAgentSystem:endFight(ship, agent)
     require("Modules.Factions.Systems.CombatAgentSystem"):release(ship)
     local job = agent.job
     local station = job and job.kind == "patrol" and alive(job.destination)
+    if job and job.kind == "sweep" then
+        -- Security beyond the stations is the faction's to pay.
+        station = require("Modules.Factions.Managers.FactionManager"):factionOf(ship)
+    end
     if station then
         local paid = math.min(job.payout, AccountManager:balanceOf(station))
         if paid > 0 and AccountManager:transfer(AccountManager:accountOf(station), AccountManager:accountOf(ship), paid, "patrol") then

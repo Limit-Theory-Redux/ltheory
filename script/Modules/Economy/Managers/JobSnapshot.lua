@@ -152,6 +152,20 @@ function JobSnapshot.build(ships, board, claims, params)
     end
     s.patrols = patrols
 
+    -- Security beyond the stations: each hotspot a place among the rocks, at its centre.
+    local sweeps = {}
+    for _, offer in ipairs(board.getSweeps and board:getSweeps() or {}) do
+        local spot = offer.spot
+        if Registry:hasEntity(offer.faction) and not seenRock[spot.id] then
+            seenRock[spot.id] = true
+            push(rocks, L.Rock, { Id = spot.id, X = spot.x, Y = spot.y, Z = spot.z, Safe = 0,
+                Arrival = NavConfig.pointArrival(), Radius = 0 })
+            push(sweeps, L.Sweep, { Spot = spot.id, Faction = offer.faction.id, Payout = offer.payout,
+                Duration = offer.duration, Slots = offer.slots, Defense = offer.defense and 1 or 0 })
+        end
+    end
+    s.sweeps = sweeps
+
     -- The factions: hostile pairs, the marauders and their prey.
     local hostile, marauders, victims = {}, {}, {}
     local factions = FactionManager:all()

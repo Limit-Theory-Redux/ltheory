@@ -37,6 +37,8 @@ function ThreatSystem:registerVars()
     self.attackerMemoryS = 120
     ---@type DangerHotspot[]
     self.hotspots = {}
+    -- Hotspot ids count down from -1, so they never meet an entity's id among the places of the jobs.
+    self.lastHotspotId = 0
 end
 
 function ThreatSystem:registerEvents()
@@ -72,6 +74,7 @@ function ThreatSystem:now()
 end
 
 ---@class DangerHotspot A place of incidents
+---@field id integer Negative
 ---@field x number
 ---@field y number
 ---@field z number Where, the danger-weighted middle of its incidents
@@ -93,7 +96,8 @@ function ThreatSystem:addDanger(at, amount, faction, attacker)
         if d2 <= best then spot, best = candidate, d2 end
     end
     if not spot then
-        spot = { x = at.x, y = at.y, z = at.z, danger = 0, attackers = {}, incidents = 0 }
+        self.lastHotspotId = self.lastHotspotId - 1
+        spot = { id = self.lastHotspotId, x = at.x, y = at.y, z = at.z, danger = 0, attackers = {}, incidents = 0 }
         self.hotspots[#self.hotspots + 1] = spot
     else
         -- It drifts toward where the incidents are, by their weight.
@@ -114,6 +118,26 @@ end
 ---@return DangerHotspot[]
 function ThreatSystem:getHotspots()
     return self.hotspots
+end
+
+---@param id integer
+---@return DangerHotspot|nil
+function ThreatSystem:getHotspot(id)
+    for _, spot in ipairs(self.hotspots) do
+        if spot.id == id then return spot end
+    end
+    return nil
+end
+
+---The attacker of the hotspot seen last, and when.
+---@param spot DangerHotspot
+---@return table|nil seen { x, y, z, at }
+function ThreatSystem:lastAttacker(spot)
+    local last = nil
+    for _, seen in pairs(spot.attackers) do
+        if not last or seen.at > last.at then last = seen end
+    end
+    return last
 end
 
 ---The danger at a point: the hotspots' within `hotspotRadius` of it.

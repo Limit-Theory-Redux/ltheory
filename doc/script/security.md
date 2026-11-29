@@ -59,7 +59,9 @@ A faction protects its assets with a fleet of its own, sized by what it can pay:
 
 1. Hotspots in `ThreatSystem` (incidents, danger, decay, attackers; `getHotspots`, `dangerAt`), listed
    in the economy sim's summary. Done.
-2. Defense and Sweep jobs on the board, planned and flown (`CombatAgentSystem` tasks).
+2. Defense and Sweep jobs on the board (`getSweeps`), planned (`JobPlanner.Kind.Sweep`, the hotspot a
+   place among the rocks) and flown as a patrol round the hotspot or the attacker's last sighting,
+   paid by the faction at the end. Done; seen flown once factions keep armed ships (step 4).
 3. Danger in the planner's scoring of trade, mining and salvage.
 4. Faction defense budget and standing and patrol fleets.
 5. Escort jobs.
