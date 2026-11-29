@@ -78,8 +78,10 @@ function EconomyAgentSystem:registerVars()
     -- A miner's run lasts at most `maxMiningS`; it flies to `mineGapM` off the rock's hull first,
     -- and the mining run's glide takes it onto its circle from there.
     self.maxMiningS = 600
-    -- A salvager cuts this much scrap a second out of a wreck, with its mining laser.
+    -- A salvager cuts this much scrap a second out of a wreck, with its mining laser, from this far
+    -- off the wreck's centre (in metres: clear of its hulk).
     self.salvageRate = 0.5
+    self.salvageGapM = 300
     -- A run is planned to take about `miningRunS` at the rate miners make (`MiningSystem:expectedRate`),
     -- so a station's demand goes to several miners at once rather than one hold that takes many minutes.
     self.miningRunS = 180
@@ -420,6 +422,10 @@ end
 ---@param agent EconomyAgentComponent
 function EconomyAgentSystem:endJob(agent)
     self:dropOrder(agent)
+    -- A salvage laser left on (a job ended mid-run) comes down with it.
+    local job = agent.job
+    if job and job.beam and Registry:hasEntity(job.beam) then Registry:destroyEntity(job.beam) end
+    if job and job.emitter and Registry:hasEntity(job.emitter) then Registry:destroyEntity(job.emitter) end
     agent.job = nil
     agent.resume = false
     enter(agent, State.Idle, "idle")
@@ -469,7 +475,13 @@ function EconomyAgentSystem:startStage(ship, agent, now)
         -- To where the wreck drifts now (it is data unless someone sees it).
         local virtual = targetEntity:get(Presence.Components.VirtualBody)
         if not virtual then return self:endJob(agent) end
-        agent.order = Nav.order(ship, Nav.Orders.MoveTo { target = virtual:getPosition() })
+        -- Short of it on the ship's side: a seen wreck is a hulk in the way.
+        local at, from = virtual:getPosition(), EntityPosition.Get(ship)
+        local dx, dy, dz = from.x - at.x, from.y - at.y, from.z - at.z
+        local d = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-9)
+        local gap = math.min(d, ScaleConfig:toGameUnits(self.salvageGapM, "starSystem"))
+        agent.order = Nav.order(ship, Nav.Orders.MoveTo {
+            target = Position(at.x + dx / d * gap, at.y + dy / d * gap, at.z + dz / d * gap) })
         enter(agent, State.FlyingToSalvage, "flying to salvage " .. nameOf(target))
         return
     end
@@ -711,6 +723,48 @@ function EconomyAgentSystem:flyToSalvage(ship, agent)
     end
 end
 
+---The salvage laser, while the salvager and the wreck's hulk are both seen: from the ship's nose onto
+---the hulk's side that faces it (the mining laser's look; it does no damage). Nil `on` takes it down.
+---@param ship Entity
+---@param job table
+---@param wreck Entity|nil
+---@param on boolean
+local function salvageLaser(ship, job, wreck, on)
+    local hulk = on and wreck and require("Modules.Salvage.Systems.WreckSystem").hulks[wreck.id]
+    local hulkEntity = hulk and hulk.root
+    local hulkBody = hulkEntity and Registry:hasEntity(hulkEntity) and hulkEntity:get(PhysicsComponents.RigidBody)
+    local shipBody = ship:get(PhysicsComponents.RigidBody)
+    hulkBody, shipBody = hulkBody and hulkBody:getRigidBody(), shipBody and shipBody:getRigidBody()
+    if not (hulkBody and shipBody) then
+        if job.beam and Registry:hasEntity(job.beam) then Registry:destroyEntity(job.beam) end
+        if job.emitter and Registry:hasEntity(job.emitter) then Registry:destroyEntity(job.emitter) end
+        job.beam, job.emitter = nil, nil
+        return
+    end
+    local p, c = shipBody:getPos(), hulkBody:getPos()
+    local forward = shipBody:getRot():getForward()
+    local r = shipBody:getBoundingRadius()
+    local nose = Position(p.x + forward.x * r, p.y + forward.y * r, p.z + forward.z * r)
+    local dx, dy, dz = p.x - c.x, p.y - c.y, p.z - c.z
+    local d = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-9)
+    local hr = hulkBody:getBoundingRadius() * 0.6
+    local hit = Position(c.x + dx / d * hr, c.y + dy / d * hr, c.z + dz / d * hr)
+    if not job.emitter or not Registry:hasEntity(job.emitter) then
+        job.emitter = Entity.Create("SalvageLaserEmitter", PhysicsComponents.Transform())
+    end
+    job.emitter:get(PhysicsComponents.Transform):setPos(nose)
+    if not job.beam or not Registry:hasEntity(job.beam) then
+        local MiningLaser = require("Shared.Definitions.MiningLaserDefs")
+        job.beam = require("Modules.Constructs.Entities").Beam(hulkEntity, {}, {
+            source = job.emitter, target = hulkEntity, effect = MiningLaser.effect,
+            visual = MiningLaser.effect.visual, targetPoint = hit,
+        })
+    end
+    local beam = job.beam:get(require("Modules.Constructs.Components").Beam)
+    beam.targetPoint, beam.baseTargetPoint = hit, hit
+    job.beam:get(PhysicsComponents.Transform):setPos(hit)
+end
+
 ---Cuts scrap out of the wreck into the hold at `salvageRate`, until the job's quantity, a full hold or
 ---an empty wreck; then sells it.
 ---@param ship Entity
@@ -735,6 +789,7 @@ function EconomyAgentSystem:salvage(ship, agent, now, dt)
         done = InventoryManager:count(inventory, job.itemId) >= job.quantity or data:getScrap() < 1
             or InventoryManager:getRoomFor(inventory, job.itemId) <= 0
     end
+    salvageLaser(ship, job, wreck, not done)
     if not done then return end
     dropClaims(job, "wreck:")
     local held = InventoryManager:count(inventory, job.itemId)
