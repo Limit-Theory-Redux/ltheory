@@ -34,6 +34,10 @@ local EconomySampler = Class("EconomySampler", function(self, options)
     self.last = nil
     ---@type table<string, table<string, number>> Label -> category -> credits, over the whole run
     self.flows = {}
+    ---@type table<string, number> A station's stock at start prices when it was first sampled, by name
+    self.firstStockValue = {}
+    ---@type table<string, number> ... and when it was last sampled
+    self.lastStockValue = {}
     -- What came before the first sample isn't the run's.
     AccountManager:takeLedger()
     if options.csvPath then
@@ -154,6 +158,20 @@ function EconomySampler:sample(now)
     for _, account in Registry:view(Economy.PlayerBankAccount) do allCredits = allCredits + account:getAccountBalance() end
     totals.allCredits = allCredits
 
+    -- What each station holds, at start prices: a station that buys more than it sells may be filling
+    -- its stores rather than losing money.
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        local inventory = Registry:hasEntity(station.entity) and station.entity:get(Economy.Inventory)
+        if inventory then
+            local value = 0
+            for itemId in pairs(inventory:getInventory()) do
+                value = value + InventoryManager:count(inventory, itemId) * MarketplaceSystem:getStartPrice(itemId)
+            end
+            self.firstStockValue[station.name] = self.firstStockValue[station.name] or value
+            self.lastStockValue[station.name] = value
+        end
+    end
+
     -- Where credits came from and went since the last sample, by owner and category.
     local labels = {}
     for _, station in ipairs(SpawnerSystem:getStations()) do labels[station.entity.id] = station.name end
@@ -235,7 +253,9 @@ function EconomySampler:summary()
             net = net + amount
             parts[#parts + 1] = string.format("%s %+.0f", category, amount)
         end
-        lines[#lines + 1] = string.format("ledger %s: %s (net %+.0f)", label, table.concat(parts, ", "), net)
+        local first, last = self.firstStockValue[label], self.lastStockValue[label]
+        local stock = first and string.format(", stock %+.0f, net with stock %+.0f", last - first, net + last - first) or ""
+        lines[#lines + 1] = string.format("ledger %s: %s (net %+.0f%s)", label, table.concat(parts, ", "), net, stock)
     end
     -- The danger hotspots left (`ThreatSystem`), the most dangerous first.
     local spots = {}
