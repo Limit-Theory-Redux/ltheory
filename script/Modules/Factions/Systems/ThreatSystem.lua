@@ -7,12 +7,17 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 
--- Design: doc/script/factions.md
+-- Design: doc/script/factions.md, doc/script/security.md
 
 ---How threatened each station is: a station's threat rises when a ship of its faction is hit within
 ---`radius` of it (by the damage over `damagePerThreat`) or raided there (by `raidThreat`; a raid
 ---farther out, on the lanes and fields between, is felt at the faction's nearest station), and halves
 ---every `halfLifeS`. The job board posts security jobs at the threatened stations, paid by them.
+---
+---Danger is also kept where the incidents happen, stations or not: each incident adds its threat to
+---the **hotspot** within `hotspotRadius` of it (or starts one there), which remembers the faction hurt
+---and its attackers (where and when each was last seen) and halves like a station's threat; it goes
+---below `hotspotFloor`, and an attacker seen no more for `attackerMemoryS` is forgotten.
 ---@class ThreatSystem
 local ThreatSystem = Class("ThreatSystem", function(self)
     self:registerVars()
@@ -27,11 +32,18 @@ function ThreatSystem:registerVars()
     self.halfLifeS = 180
     ---@type table<integer, number> Station id -> threat
     self.threat = {}
+    self.hotspotRadius = ScaleConfig:toGameUnits(100e3, "starSystem")
+    self.hotspotFloor = 0.2
+    self.attackerMemoryS = 120
+    ---@type DangerHotspot[]
+    self.hotspots = {}
 end
 
 function ThreatSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
-    DamageEvents.subscribe(function(victim, _, amount) self:onIncident(victim, amount / self.damagePerThreat) end)
+    DamageEvents.subscribe(function(victim, attacker, amount)
+        self:onIncident(victim, amount / self.damagePerThreat, false, attacker)
+    end)
 end
 
 ---@param e EventData
@@ -43,18 +55,91 @@ function ThreatSystem:onPreSim(e)
         threat = threat * keep
         self.threat[id] = threat > 0.01 and threat or nil
     end
+    local now = self:now()
+    for i = #self.hotspots, 1, -1 do
+        local spot = self.hotspots[i]
+        spot.danger = spot.danger * keep
+        for id, seen in pairs(spot.attackers) do
+            if now - seen.at > self.attackerMemoryS or not Registry:hasEntity(Entity(id)) then spot.attackers[id] = nil end
+        end
+        if spot.danger < self.hotspotFloor then table.remove(self.hotspots, i) end
+    end
+end
+
+---@return number Simulated seconds
+function ThreatSystem:now()
+    return require("Modules.Economy.Systems.MarketplaceSystem"):now()
+end
+
+---@class DangerHotspot A place of incidents
+---@field x number
+---@field y number
+---@field z number Where, the danger-weighted middle of its incidents
+---@field danger number
+---@field faction Entity|nil The faction its incidents hurt, the last of them
+---@field attackers table<integer, { x: number, y: number, z: number, at: number }> Attacker id -> where and when last seen
+---@field incidents integer
+
+---Adds an incident's danger at a point to its hotspot, or starts one.
+---@param at Position
+---@param amount number
+---@param faction Entity|nil
+---@param attacker Entity|nil
+function ThreatSystem:addDanger(at, amount, faction, attacker)
+    local spot, best = nil, self.hotspotRadius * self.hotspotRadius
+    for _, candidate in ipairs(self.hotspots) do
+        local dx, dy, dz = candidate.x - at.x, candidate.y - at.y, candidate.z - at.z
+        local d2 = dx * dx + dy * dy + dz * dz
+        if d2 <= best then spot, best = candidate, d2 end
+    end
+    if not spot then
+        spot = { x = at.x, y = at.y, z = at.z, danger = 0, attackers = {}, incidents = 0 }
+        self.hotspots[#self.hotspots + 1] = spot
+    else
+        -- It drifts toward where the incidents are, by their weight.
+        local w = amount / (spot.danger + amount)
+        spot.x, spot.y, spot.z = spot.x + (at.x - spot.x) * w, spot.y + (at.y - spot.y) * w, spot.z + (at.z - spot.z) * w
+    end
+    spot.danger = spot.danger + amount
+    spot.incidents = spot.incidents + 1
+    spot.faction = faction or spot.faction
+    local rbCmp = attacker and Registry:hasEntity(attacker) and attacker:get(PhysicsComponents.RigidBody)
+    local body = rbCmp and rbCmp:getRigidBody()
+    if body then
+        local p = body:getPos()
+        spot.attackers[attacker.id] = { x = p.x, y = p.y, z = p.z, at = self:now() }
+    end
+end
+
+---@return DangerHotspot[]
+function ThreatSystem:getHotspots()
+    return self.hotspots
+end
+
+---The danger at a point: the hotspots' within `hotspotRadius` of it.
+---@param at Position
+---@return number
+function ThreatSystem:dangerAt(at)
+    local total, r2 = 0, self.hotspotRadius * self.hotspotRadius
+    for _, spot in ipairs(self.hotspots) do
+        local dx, dy, dz = spot.x - at.x, spot.y - at.y, spot.z - at.z
+        if dx * dx + dy * dy + dz * dz <= r2 then total = total + spot.danger end
+    end
+    return total
 end
 
 ---Raises the threat of the stations of the victim's faction near it.
 ---@param victim Entity
 ---@param amount number Threat to add
 ---@param nearestOtherwise boolean|nil With no station of the faction within `radius`, the nearest one feels it
-function ThreatSystem:onIncident(victim, amount, nearestOtherwise)
+---@param attacker Entity|nil Who struck
+function ThreatSystem:onIncident(victim, amount, nearestOtherwise, attacker)
     local faction = FactionManager:factionOf(victim)
     local rbCmp = victim:get(PhysicsComponents.RigidBody)
     local body = rbCmp and rbCmp:getRigidBody()
     if not faction or not body or amount <= 0 then return end
     local at = body:getPos()
+    self:addDanger(at, amount, faction, attacker)
     local felt, nearest, nearestDist = false, nil, math.huge
     for station in Registry:view(Economy.Marketplace) do
         local stationBody = station:get(PhysicsComponents.RigidBody) and station:get(PhysicsComponents.RigidBody):getRigidBody()
@@ -77,8 +162,9 @@ end
 
 ---A raid on the victim: its faction's stations near it feel it, or else its nearest.
 ---@param victim Entity
-function ThreatSystem:reportRaid(victim)
-    self:onIncident(victim, self.raidThreat, true)
+---@param raider Entity|nil
+function ThreatSystem:reportRaid(victim, raider)
+    self:onIncident(victim, self.raidThreat, true, raider)
 end
 
 ---@param station Entity

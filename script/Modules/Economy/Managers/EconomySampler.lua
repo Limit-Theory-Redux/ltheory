@@ -1,3 +1,4 @@
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Registry = require("Core.ECS.Registry")
 local Items = require("Shared.Registries.Items")
 local Economy = require("Modules.Economy.Components")
@@ -235,6 +236,17 @@ function EconomySampler:summary()
             parts[#parts + 1] = string.format("%s %+.0f", category, amount)
         end
         lines[#lines + 1] = string.format("ledger %s: %s (net %+.0f)", label, table.concat(parts, ", "), net)
+    end
+    -- The danger hotspots left (`ThreatSystem`), the most dangerous first.
+    local spots = {}
+    for _, spot in ipairs(require("Modules.Factions.Systems.ThreatSystem"):getHotspots()) do spots[#spots + 1] = spot end
+    table.sort(spots, function(a, b) return a.danger > b.danger end)
+    local unitsPerKm = ScaleConfig:toGameUnits(1e3, "starSystem")
+    for i = 1, math.min(5, #spots) do
+        local spot, attackers = spots[i], 0
+        for _ in pairs(spot.attackers) do attackers = attackers + 1 end
+        lines[#lines + 1] = string.format("hotspot %d of %d: danger %.1f, %d incidents, %d attackers seen, at (%.0f, %.0f, %.0f) km",
+            i, #spots, spot.danger, spot.incidents, attackers, spot.x / unitsPerKm, spot.y / unitsPerKm, spot.z / unitsPerKm)
     end
     return lines
 end

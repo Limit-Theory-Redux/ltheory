@@ -384,7 +384,7 @@ function CombatAgentSystem:raid(ship, agent, now)
     agent.raids = agent.raids + taken
     local victimFaction, own = FactionManager:factionOf(victim), FactionManager:factionOf(ship)
     if victimFaction and own then FactionManager:adjust(victimFaction, own, -self.raidPenalty) end
-    require("Modules.Factions.Systems.ThreatSystem"):reportRaid(victim)
+    require("Modules.Factions.Systems.ThreatSystem"):reportRaid(victim, ship)
     -- The loot is fenced at once for a share of its start price; the raider keeps the rest aboard.
     local fenced = 0
     for itemId, quantity in pairs(agent.lastLoot or {}) do

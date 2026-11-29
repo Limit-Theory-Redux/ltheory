@@ -18,7 +18,7 @@ Danger is kept where incidents happen, not only at stations. `ThreatSystem` keep
   when its danger falls below a floor.
 - A hotspot remembers its **attackers**: who struck, where and when they were last seen (an attack
   shows its attacker; a sensor contact would too).
-- A station's threat is the danger of the hotspots near it, as today, so station patrols keep working.
+- A station's threat is kept beside them, as before (incidents near it), so station patrols keep working.
 - Every job that flies somewhere can read the danger along its way (the hotspots its legs pass), so
   a captain weighs it (below).
 
@@ -57,8 +57,8 @@ A faction protects its assets with a fleet of its own, sized by what it can pay:
 
 ## Steps
 
-1. Hotspots in `ThreatSystem` (incidents, danger, decay, attackers); station threat read from them;
-   a debug readout in the economy testbed.
+1. Hotspots in `ThreatSystem` (incidents, danger, decay, attackers; `getHotspots`, `dangerAt`), listed
+   in the economy sim's summary. Done.
 2. Defense and Sweep jobs on the board, planned and flown (`CombatAgentSystem` tasks).
 3. Danger in the planner's scoring of trade, mining and salvage.
 4. Faction defense budget and standing and patrol fleets.
