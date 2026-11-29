@@ -356,8 +356,9 @@ function PlayerController:update(dt)
     local input = self.ship:get(ConstructComponents.ControlInput)
     local manual = input ~= nil and ControlOwnerSystem:ownerOf(self.ship) == Enums.ControlOwner.Manual
 
-    -- The drive is requested even with the map open: the ship keeps moving.
-    if manual then self:requestDrive(input) end
+    -- The drive is requested even with the map open (the ship keeps moving), but only from a camera
+    -- that flies the ship: an orbit camera's ship is not controlled.
+    if manual and self:isPiloting() then self:requestDrive(input) end
 
     -- Don't process other input when blocked (map open, menu, etc.)
     if self.inputBlocked then
