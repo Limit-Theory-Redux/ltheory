@@ -40,25 +40,76 @@ the weapons' targeting. Shots that hit it wear the wreck's integrity, which stay
 when the hulk is taken down. A wreck is gone when it breaks up (no integrity left) or is salvaged
 empty.
 
-## Planned: salvage
+## Salvage
 
-A salvage job on the job board for ships with a salvage tool: fly to a wreck, take its cargo and
-scrap into the hold, sell the scrap to a station that recycles it (a recipe turning scrap into
-iron). Salvage works on the wreck's data, so it runs the same whether the wreck is a hulk or not.
+A salvage job on the job board for ships with a mining laser (the salvage tool): fly to where a
+wreck drifts, cut its scrap into the hold, sell it to a station that recycles it (a foundry's Scrap
+Smelter turns scrap into iron). Salvage works on the wreck's data, so it runs the same whether the
+wreck is a hulk or not (`doc/script/economy.md`, Salvage). A wreck salvaged empty is gone. Still to
+come: the laser's beam on a seen hulk while it is salvaged, and the cargo left in a wreck.
 
 ## Planned: virtual ships
 
-Ships get the same treatment, with a `physical` drive. A virtual ship has no hull, turrets or
-flight controller; what it does is resolved over time instead of flown:
+Ships get the same treatment, with a `physical` drive: a virtual ship has no hull, turrets, collision
+shape or flight controller; what it does is resolved over time instead of flown. This is the
+attention level that legacy had and never filled in (`economy-legacy.md`), and the way to 1-2k ships:
+only what is seen pays for physics, aim and rendering.
 
-- **Flight.** A navigation order of a virtual ship moves its virtual body along the route at the
-  speed its estimate gives (`NavEstimate`), without steering.
-- **Docking and trade.** Arriving at a station docks at once; the economy's stages (buy, sell, mine)
-  run on time as they do now, since they don't need the hull.
-- **Combat.** Fights between virtual ships are resolved by rates (damage a second by armament),
-  not by shots; a fight that comes into view materializes and is flown.
-- **Materializing a ship** builds its hull, turrets and crew posts where the virtual body is, with
-  its velocity, and gives its navigation order back to the flight systems.
+### What a virtual ship is
 
-This is the attention level that legacy had and never filled in (`economy-legacy.md`), and the way to
-1–2k ships: only what is seen pays for physics, aim and rendering.
+The ship entity stays (its id, crew, agent components, cargo, ledger and faction are untouched); only
+its construct goes. It keeps:
+
+- `VirtualBodyComponent`: position, velocity, rotation (its nose), drag.
+- `PresenceComponent` (kind `ship`, drive `physical`): whether it is materialized.
+- A `VirtualShipComponent` (new): what building the construct again needs (kind, hull design seed
+  and generation, hull scale, weapon loadout), and what the construct held that must outlive it: hull
+  health, shield charge, capacitor charge, fires, the turrets' cooldowns are dropped (not worth
+  keeping).
+
+### Materializing and dematerializing
+
+- **Materialize** (camera within `materializeRange`, as wrecks now): build the hull, turrets and
+  weapon battery from `VirtualShipComponent` where the virtual body is, with its velocity and
+  rotation; set hull health and shield from it; give the navigation order back to the flight systems
+  (the order entity survives; its agent slot is created again); register the battery with the
+  weapons; re-attach the crew post's components to the new construct.
+- **Dematerialize** (beyond `dematerializeRange`, never while in a fight the camera can see, never
+  while docking's glide or a mining run's circle is under way: those finish first): copy the body
+  into the virtual body (`physical` drive), store hull health and shield, remove battery, turrets and
+  construct; the navigation order is kept, its agent slot freed.
+- Both are cheap enough to do a few a frame: `PresenceSystem` spreads them (`FrameScheduler`), the
+  nearest first.
+
+### What each system does with a virtual ship
+
+| System | Materialized | Virtual |
+|---|---|---|
+| Navigation | flies the order (agents, plans, drive) | moves the virtual body along the order's route at its estimated speed (`NavEstimate`): straight legs, the travel drive's ramps, no steering; arrival when the estimate's time is up |
+| Docking | glides into a port | docks at once on arrival (a free port is still held), undocks at once |
+| Economy | stages as now | the same stages: buy, sell, mine (a mining run's yield by rate and time, no circle or beam) |
+| Combat | weapons fire, tactics fly | fights resolved by rates: each side's damage a second from its armament and its target's defense; hits, shields and losses as now (death leaves a wreck as now); fleeing by the same rules |
+| Crews, provisions | as now | as now (data already) |
+| Rendering, labels | as now | nothing (the system map shows the virtual body) |
+
+### Steps
+
+1. `VirtualShipComponent` and a `ship` materializer that builds and takes down a ship's construct,
+   used first only for parked ships (docked and idle) far from the camera; measure frame time with
+   1-2k mostly idle ships.
+2. Virtual flight: navigation orders of virtual ships moved by estimate; trade ships flown virtual
+   between stations; verify trips and times against the materialized flight (the economy sim's trips
+   per hour within a few percent).
+3. Virtual docking and mining.
+4. Virtual combat by rates; a fight that comes into view materializes its ships mid-fight with their
+   hull and shield state.
+5. Tuning: ranges, spreading, the frame budget at 1-2k ships (Q6).
+
+### Checks
+
+- A ship that materializes and dematerializes a hundred times ends where its order takes it, with its
+  hull and cargo as they were.
+- The economy sim (no camera: everything virtual) gives the same trade, mining and fleet numbers
+  within noise as with ships flown, at a fraction of the frame time.
+- Wrecks: a wreck seen and left again folds back to data with its integrity (to verify: a hulk is
+  built within `materializeRange` of the camera and taken down beyond `dematerializeRange`).
