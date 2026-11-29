@@ -1,0 +1,127 @@
+# Projects: design
+
+A **project** is a goal someone has set themselves, the way they mean to reach it, and what happens
+when it is reached. The same structure serves the player and the AI, a single captain automating
+their own work and a faction delegating work down its ranks: a project that cannot be done in one
+step is broken into smaller projects, until the smallest are things a ship can simply go and do.
+
+This follows the community design thread (Flatfingers, BFett, 0111narwhalz, IllustrisJack): a project
+is *a type, a target, a condition and what comes next*; a **project manager** watches conditions and
+carries out consequences; decomposition picks among ways to reach a goal ("mine ore, buy ore or steal
+ore") by cost and character; and the first version is a fixed set of project types defined as data,
+like items and recipes, not a scripting language. A node editor or a task language can come later on
+the same structure.
+
+## What exists to build on
+
+- **Atomic work** already exists: a captain's jobs (`EconomyAgentSystem`): trade, mine, salvage,
+  patrol, sweep, defense, escort, raid, park. These are the leaves projects end in.
+- **Contracts with pay** exist: the job board posts offers (freight fees, patrol and sweep pay,
+  escorts) that any fitting captain may take, paid from the poster's account.
+- **Planning** exists: captains choose jobs by score in a worker (`JobPlanner`), weighing travel,
+  profit and danger.
+- **Escrow and accounts** exist (`AccountManager`), with a ledger per category.
+
+What is missing is the layer above: someone wanting an outcome (a station supplied, a fleet built, an
+area secured, a rival weakened), working out the steps, paying for them, and following them through.
+
+## The parts
+
+### A project
+
+A project (`ProjectComponent`, an entity of its own) holds:
+
+| Field | Meaning |
+|---|---|
+| `kind` | A `ProjectDefs` id: what is wanted (below) |
+| `owner` | Who wants it (a person, or a faction through its leader); pays for it |
+| `target` | What it is about: a station, an item and quantity, a place, a ship, a faction |
+| `condition` | When it is done (a predicate, below), and when it has failed (`failIf`, a deadline) |
+| `method` | The way chosen to reach it (one of its kind's methods), once planned |
+| `children` | The sub-projects the method made, in order or side by side |
+| `budget` | What the owner set aside for it; escrowed, spent by its children and contracts |
+| `next` | A project to start when this one is done (a loop: "then do it again", or the next step of a plan) |
+| `takers` | Who may take its contracts: `own` (the owner's ships only), `allied` (the owner's faction and its allies), `anyone` (any captain not hostile to the owner; the default) |
+| `status` | planning, active, waiting (on children), done, failed, cancelled |
+
+### Project kinds (`ProjectDefs`)
+
+Data, like recipes. Each kind names its target, its done-condition and its **methods**: the ways to
+reach it, each with what it needs and what it costs. The first set:
+
+| Kind | Target | Done when | Methods (cost estimate) |
+|---|---|---|---|
+| **Supply** | station, item, quantity | the station holds the quantity | buy and haul (market price + freight), mine (if the item is mined; ore value + time), produce (if a station of the owner makes it: inputs) |
+| **Acquire** | item, quantity, delivered to an owner's hold or station | the quantity is held | as Supply (it is Supply to the owner's place) |
+| **Build ship** | a hull and role, at a shipyard | the ship exists, crewed | order at a shipyard (price); or Supply its parts to the owner's shipyard |
+| **Fleet** | a role and a count | the owner has the count of that role | Build ship, repeated |
+| **Secure** | an area (a station or a hotspot) | its danger below a level for a while | own fighters (assign), hire (post a sweep / defense contract) |
+| **Escort** | a ship and its route | the ship arrives | own fighter, hire (escort contract) |
+| **Destroy** | a ship or a station | it is gone | own fighters, hire (a destroy contract with an escrowed bounty) |
+| **Explore** | a region | it has been seen | own scout, hire |
+
+Steal (raid for cargo) is a method of Acquire open only to owners whose character allows it (the
+marauders, and captains with low lawfulness, once traits have it).
+
+### Decomposition
+
+A project in `planning` asks its kind's methods for a plan: each method says whether it can be used
+now (its needs met: a shipyard exists, the owner has fighters, the item is mined somewhere) and what
+it would cost (credits and time, from the same numbers the job planner uses). The owner picks the
+cheapest usable method, leaning by character (a cautious owner prefers hiring to risking its own
+ships; an aggressive one the reverse). The method then makes its children:
+
+- **sub-projects** (Build ship makes Supply projects for missing parts), planned the same way,
+  depth first;
+- or **leaves**: a **contract** on the job board (taken by any captain the project's `takers` allows,
+  paid from the project's escrow on completion) or an **assignment** of one of the owner's own ships
+  to a job.
+
+A method that turns out impossible (its contract unfilled past a deadline, its ships lost) fails its
+child; the parent then tries its next-cheapest method, and fails itself when none is left. This is
+the "I can't do this now because I need X; here is how I get X" of the thread, kept depth first with
+unexplored branches left unplanned.
+
+### The project manager (`ProjectSystem`)
+
+Watches conditions and runs consequences, so nothing polls by hand:
+
+- A **condition** is a data predicate over the world: `StockAtLeast(station, item, n)`,
+  `HoldsAtLeast(entity, item, n)`, `Exists(entity)`, `Gone(entity)`, `DangerBelow(area, level, forS)`,
+  `ShipCount(owner, role, n)`, `Before(time)`. Each is checked at its own rate (stock every few
+  seconds, a deadline once), not every frame.
+- A **consequence** runs when a condition turns: release escrow to whoever earned it, refund the rest
+  to the owner, mark the project done or failed, wake its parent, start its `next`.
+- Events the world already sends (a ship destroyed, docked, a sale) can turn conditions at once
+  (`DamageEvents`, docking phases, the ledger), so a "destroy" bounty pays the moment its target dies.
+
+### Who makes projects
+
+- **Factions** (first): a faction looks at its needs every so often and keeps one project per need:
+  a Fleet project to keep its defense fleet at what its budget pays for (replacing today's fixed rule
+  in `SpawnerSystem`), Supply projects for its stations' inputs that run short (today's freight fees
+  become the contracts of those projects), Secure projects for its hotspots (today's sweeps and
+  defense jobs become their contracts).
+- **Captains** (later): an independent captain's standing project ("earn a living") is what the job
+  planner does now; a captain with savings may set a Build ship project to grow into a small company.
+- **The player** (later, with BFett's Projects screen): the same kinds, chosen from drop-down lists
+  (kind, target, condition, method, next), the player's ships assigned or work posted as contracts.
+
+## Steps
+
+1. `ProjectDefs` (the kinds above as data), `ProjectComponent`, and `ProjectSystem` with conditions,
+   consequences, escrow and `next`; a debug listing of projects in the economy sim summary.
+2. Decomposition for **Supply** (buy and haul via a contract on the job board, paid from escrow) and
+   **Build ship** (order at a shipyard; Supply its parts to the owner's shipyard when cheaper).
+3. Factions make **Fleet** and **Supply** projects from their needs; the defense-fleet rule and the
+   freight fees move onto them. Verified in the 2 h economy sim: projects opened, completed, failed,
+   and the economy no worse than before.
+4. **Secure**, **Escort** and **Destroy** (bounties) on the same structure, taking over the security
+   jobs' posting.
+5. The player's Projects screen (drop-down lists), and captains' own projects.
+
+## Not now
+
+A task language (the thread's Values/Steps/STOP programs) or a node editor: the structure above
+(kinds with methods, conditions, consequences, `next`) is what they would edit, so either can be
+added on top later without changing how projects run.
