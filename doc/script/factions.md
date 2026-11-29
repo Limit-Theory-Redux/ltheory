@@ -53,4 +53,7 @@ team that is no faction's is an enemy of every other team as before.
 
 So raids make threat, threat makes paid security work, and the factions buy fighters for it.
 
+The plan for danger beyond the stations, the kinds of security job and the factions' own fleets is in
+[security](security.md).
+
 `Testbeds/Factions` shows it: a trading guild with haulers and fighters, marauders near its lane.
