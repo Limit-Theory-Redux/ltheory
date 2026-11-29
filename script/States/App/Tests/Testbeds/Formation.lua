@@ -117,7 +117,7 @@ function FormationTestbed:start()
         spacingRadii = tonumber(os.getenv("LTHEORY_FORMATION_SPACING")),
         paceShare = tonumber(os.getenv("LTHEORY_FORMATION_PACE")),
     })
-    Nav.order(self.ships[1], Nav.Orders.Patrol { points = LOOP, loop = true })
+    self.order = Nav.order(self.ships[1], Nav.Orders.Patrol { points = LOOP, loop = true })
     -- For comparison: the wing with no avoidance at all.
     if os.getenv("LTHEORY_FORMATION_NO_AVOIDANCE") then
         for _, world in Registry:view(Nav.Components.NavWorld) do world:getNav():setSensing(0) end
@@ -168,7 +168,14 @@ function FormationTestbed:measure(dt)
                 local lv = lead:getVelocity()
                 local slip = math.deg(math.acos(math.max(-1, math.min(1,
                     (lv.x * forward.x + lv.y * forward.y + lv.z * forward.z) / math.max(1e-12, lv:length())))))
-                Log.Info("FormationTrace: leader nose %.1f deg off its course, turning %.3f rad/s", slip, lead:getVelocityA():length())
+                local progress = self.order and Nav.progress(self.order)
+                -- Its spin split into roll (about the nose) and turn (yaw and pitch), rad/s.
+                local w = lead:getVelocityA()
+                local roll = w.x * forward.x + w.y * forward.y + w.z * forward.z
+                local tx, ty, tz = w.x - forward.x * roll, w.y - forward.y * roll, w.z - forward.z * roll
+                Log.Info("FormationTrace: leader nose %.1f deg off its course, turning %.3f rad/s, at %.0f m/s, point %s, roll %.3f turn %.3f",
+                    slip, w:length(), lv:length() * mps, tostring(progress and progress.waypointIndex),
+                    roll, math.sqrt(tx * tx + ty * ty + tz * tz))
                 Log.Info("FormationTrace: err right %.0f up %.0f fwd %.0f | dv right %.0f up %.0f fwd %.0f | dt %.3f",
                     (ex * right.x + ey * right.y + ez * right.z) * mps, (ex * up.x + ey * up.y + ez * up.z) * mps,
                     (ex * forward.x + ey * forward.y + ez * forward.z) * mps,
