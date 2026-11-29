@@ -92,11 +92,27 @@ its construct goes. It keeps:
 | Crews, provisions | as now | as now (data already) |
 | Rendering, labels | as now | nothing (the system map shows the virtual body) |
 
+### Dormant ships (first step, done)
+
+A ship's entity is its construct's root (its crew, agent, cargo and ledger are on it), so taking the
+construct down needs the hull builders to build onto a living entity, which they don't yet. The first
+step keeps the construct and takes the ship out of the scene instead: `DormantShipSystem` puts a ship
+to sleep (`DormantComponent`) when its captain waits for work (or for a port to wait in) with no order,
+not docked, not fighting and not anyone's target, beyond `sleepRange` of the camera (any, with no
+camera). Asleep, its body is out of the physics world, its `ControlInput`, `TravelDrive` and
+`GravityWell` are off it (so the flight, drive and gravity systems pass it by), its battery is out of
+the weapons' run, and it is no target nor raid prey; it waits by the nearest station, moving with it.
+It wakes where it waited when its captain takes a job (`EconomyAgentSystem:startStage`) or the camera
+comes within `wakeRange`; a park answer for a sleeping ship is a wait where it is.
+
+Measured with 1009 ships in `Testbeds/EconomyGame` (release, most of them without work): about 80 ms
+of CPU a frame before, about 60 after; the 2 h economy sim keeps its trips and ledger.
+
 ### Steps
 
-1. `VirtualShipComponent` and a `ship` materializer that builds and takes down a ship's construct,
-   used first only for parked ships (docked and idle) far from the camera; measure frame time with
-   1-2k mostly idle ships.
+1. Dormant ships, as above. Still to do: `VirtualShipComponent` and a `ship` materializer that takes
+   the construct itself down (the hull builders building onto an existing entity), so a sleeping ship
+   also costs no rendering, turrets or registry entities.
 2. Virtual flight: navigation orders of virtual ships moved by estimate; trade ships flown virtual
    between stations; verify trips and times against the materialized flight (the economy sim's trips
    per hour within a few percent).

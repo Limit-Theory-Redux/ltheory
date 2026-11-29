@@ -319,7 +319,10 @@ function EconomyAgentSystem:applyThoughts(values)
         local ship, agent = entry and entry.ship, entry and entry.agent
         if ship and Registry:hasEntity(ship) and PeopleManager:commandOf(ship, Economy.EconomyAgent) == agent then
             local job = self:jobOf(values, base)
-            if job and (job.kind ~= "park" or agent.state == State.Idle) then
+            if job and job.kind == "park" and Presence.DormantShips:isDormant(ship) then
+                -- Asleep, it waits where it is.
+                if agent.state == State.Idle then self:wait(agent, now, self.idleRetryS, false) end
+            elseif job and (job.kind ~= "park" or agent.state == State.Idle) then
                 commitClaims(job)
                 if agent.state == State.Idle then
                     agent.job = job
@@ -448,6 +451,8 @@ end
 function EconomyAgentSystem:startStage(ship, agent, now)
     local job = agent.job
     if not job then return self:endJob(agent) end
+    -- A ship asleep while it waited (`DormantShipSystem`) is back in the scene for its job.
+    Presence.DormantShips:wake(ship)
     local stage = job.stage
     local target = (stage == "sell" or stage == "park" or stage == "fight") and job.destination or job.source
     local targetEntity = alive(target)
@@ -538,7 +543,13 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         if not self.awaiting[ship.id] then self:awaitThought(ship, agent) end
     elseif state == State.Waiting then
         if now >= agent.waitUntil then
-            if agent.resume and agent.job then self:startStage(ship, agent, now) else self:endJob(agent) end
+            -- A ship asleep (`DormantShipSystem`) has no port to wait in: it looks for work instead.
+            local asleep = Presence.DormantShips:isDormant(ship)
+            if agent.resume and agent.job and not (asleep and agent.job.kind == "park") then
+                self:startStage(ship, agent, now)
+            else
+                self:endJob(agent)
+            end
         end
     elseif state == State.Undocking then
         if DockingSystem:phaseOf(ship) == nil then

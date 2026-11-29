@@ -205,8 +205,9 @@ end
 ---@return Entity|nil, number|nil
 local function nearest(from, range, accept)
     local best, bestDistance = nil, range
-    for ship in Registry:view(ConstructComponents.Targetable) do
-        local pos = positionOf(ship)
+    for ship, targetable in Registry:view(ConstructComponents.Targetable) do
+        -- A disabled target (a dormant ship's, out of the scene) is passed by.
+        local pos = targetable:isEnabled() and positionOf(ship)
         if pos then
             local d = distance(from, pos)
             if d < bestDistance and accept(ship) then best, bestDistance = ship, d end
@@ -237,8 +238,8 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range)
     local doctrine = tactics and require("Shared.Definitions.CombatDoctrineDefs")[tactics:getDoctrine()]
     local prefers = doctrine and doctrine.prefers
     local best, bestScore = nil, math.huge
-    for other in Registry:view(ConstructComponents.Targetable) do
-        local pos = other ~= ship and positionOf(other)
+    for other, otherTarget in Registry:view(ConstructComponents.Targetable) do
+        local pos = other ~= ship and otherTarget:isEnabled() and positionOf(other)
         if pos then
             local d = distance(from, pos)
             if d < range then
@@ -284,6 +285,8 @@ function CombatAgentSystem:decide(ship, agent, now)
             local function prey(other, laden)
                 local economic = PeopleManager:commandOf(other, Economy.EconomyAgent)
                 if not economic or other:get(ConstructComponents.WeaponControl) then return false end
+                -- A ship asleep far from the camera (`DormantShipSystem`) is out of the scene.
+                if require("Modules.Presence").DormantShips:isDormant(other) then return false end
                 if not FactionManager:isHostile(own, FactionManager:factionOf(other)) then return false end
                 local phase = DockingSystem:phaseOf(other)
                 if phase ~= nil and phase ~= Enums.DockingPhase.Approaching then return false end

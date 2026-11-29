@@ -151,6 +151,7 @@ function SpawnerSystem:attach(world, constructs, hooks)
     assert(not self.world, "SpawnerSystem:attach: a scene is attached already (clear it first)")
     self.world, self.constructs, self.hooks = world, constructs, hooks or {}
     WreckSystem:attach(constructs)
+    require("Modules.Presence").DormantShips:attach(world, self.hooks.weaponCombat)
 end
 
 ---@return boolean
@@ -162,6 +163,8 @@ end
 ---`Nav.detach`, while the bodies are still in the physics world.
 function SpawnerSystem:clear()
     if not self.world then return end
+    -- Its ships' bodies back in the physics world first, which the teardown takes them out of.
+    require("Modules.Presence").DormantShips:clear()
     WreckSystem:clear()
     for _, ship in ipairs(self.agents) do
         if ship.battery and self.hooks.weaponCombat then self.hooks.weaponCombat:removeBattery(ship.battery) end
@@ -462,6 +465,7 @@ end
 ---@param ship SpawnedShip
 function SpawnerSystem:removeShip(ship)
     local entity = ship.entity
+    require("Modules.Presence").DormantShips:wake(entity)
     Log.Debug("[Spawner] %s was destroyed", ship.name)
     require("Modules.People.Systems.CrewSystem"):creditKill(entity)
     local body = entity:get(PhysicsComponents.RigidBody):getRigidBody()

@@ -3,4 +3,5 @@
 return {
     Components = require("Modules.Presence.Components"),
     System = require("Modules.Presence.Systems.PresenceSystem"),
+    DormantShips = require("Modules.Presence.Systems.DormantShipSystem"),
 }

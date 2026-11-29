@@ -97,6 +97,31 @@ function WeaponCombatSystem:removeBattery(battery)
     end
 end
 
+---Takes a battery out of the run without destroying it (its ship is dormant); `resumeBattery` puts it
+---back. Returns whether it was running.
+---@param battery WeaponBattery
+---@return boolean
+function WeaponCombatSystem:suspendBattery(battery)
+    for index = #self.batteries, 1, -1 do
+        if self.batteries[index] == battery then
+            table.remove(self.batteries, index)
+            battery:clearBeams()
+            battery:clearProjectiles()
+            battery.control:setTriggerHeld(false)
+            return true
+        end
+    end
+    return false
+end
+
+---@param battery WeaponBattery
+function WeaponCombatSystem:resumeBattery(battery)
+    for _, running in ipairs(self.batteries) do
+        if running == battery then return end
+    end
+    table.insert(self.batteries, battery)
+end
+
 ---@return WeaponBattery[]
 function WeaponCombatSystem:getBatteries()
     return self.batteries
