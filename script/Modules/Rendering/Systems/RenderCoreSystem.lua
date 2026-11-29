@@ -516,10 +516,33 @@ function RenderCoreSystem:renderFns(blendMode)
     Profiler.End()
 end
 
+-- The bounding radius of an entity's meshes about its origin (what `SceneList` culls by: a
+-- mesh's radius plus its centre's distance from the origin), kept per meshes table.
+local meshBounds = setmetatable({}, { __mode = "k" })
+local scratchCenter = Vec3f()
+
+---@param meshes table The render component's `{ mesh, material }` list
+---@return number
+local function boundOf(meshes)
+    local bound = meshBounds[meshes]
+    if not bound then
+        bound = 0
+        for mi = 1, #meshes do
+            local mesh = meshes[mi].mesh
+            mesh:getCenter(scratchCenter)
+            local c = scratchCenter
+            bound = math.max(bound, math.sqrt(c.x * c.x + c.y * c.y + c.z * c.z) + mesh:getRadius())
+        end
+        meshBounds[meshes] = bound
+    end
+    return bound
+end
+
 --- Collect what the scene passes draw, once per frame (the passes run 3x and
 --- each submits its own bucket). One transform per mesh entity, written in
---- place by the rigid body, and one item per mesh. Culling, sorting and the
---- per-draw values happen in `SceneList:submit`.
+--- place by the rigid body, and one item per mesh. An entity wholly behind the
+--- eye is left out before its transform is made; the frustum culling, sorting
+--- and per-draw values happen in `SceneList:submit`.
 function RenderCoreSystem:buildPassLists()
     local scene = self.scene
     local passRenderFns = self.passRenderFns
@@ -528,6 +551,8 @@ function RenderCoreSystem:buildPassLists()
     passRenderFns.n = 0
 
     local eye = CameraManager:getEye()
+    local forward = CameraManager:getViewRot():getForward()
+    local fx, fy, fz = forward.x, forward.y, forward.z
 
     for entity, rend in Registry:view(RenderComp) do
         if not rend:isVisible() then goto next_entity end
@@ -557,13 +582,19 @@ function RenderCoreSystem:buildPassLists()
             -- multiplies by get_scale), so mesh-local extents are scaled by it
             -- to get world extents. No rigid body -> `scale = -1`, the "never
             -- cull" sentinel, and an identity transform.
-            local t = scene:addTransform()
             local rbc = entity:get(RigidBodyComponent)
-            if rbc then
-                local rb = rbc:getRigidBody()
+            local rb = rbc and rbc:getRigidBody()
+            local cx, cy, cz, scale
+            if rb then
                 rb:getPos(scratchPos)
-                t.cx, t.cy, t.cz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
-                t.scale = rbc:getScale()
+                cx, cy, cz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
+                scale = rbc:getScale()
+                if cx * fx + cy * fy + cz * fz < -boundOf(rend:getMeshes()) * scale then goto next_entity end
+            end
+            local t = scene:addTransform()
+            if rb then
+                t.cx, t.cy, t.cz = cx, cy, cz
+                t.scale = scale
                 rb:getToWorldMatrixInto(eye, t.world)
             else
                 t.cx, t.cy, t.cz = 0, 0, 0
