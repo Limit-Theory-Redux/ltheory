@@ -128,6 +128,7 @@ function PresenceSystem:materialize(entity, presence)
     if not body then return end
     self.bodies[entity.id] = body
     presence:setMaterialized(true)
+    Log.Debug("[Presence] materialized %s (%s)", tostring(entity), presence.kind)
 end
 
 ---@param entity Entity
@@ -137,6 +138,7 @@ function PresenceSystem:dematerialize(entity, presence)
     self.bodies[entity.id] = nil
     presence:setMaterialized(false)
     if materializer then materializer.dematerialize(entity) end
+    Log.Debug("[Presence] dematerialized %s (%s)", tostring(entity), presence.kind)
 end
 
 ---Takes an entity out of presence: its construct comes down if it is up. The entity itself is the

@@ -111,5 +111,6 @@ its construct goes. It keeps:
   hull and cargo as they were.
 - The economy sim (no camera: everything virtual) gives the same trade, mining and fleet numbers
   within noise as with ships flown, at a fraction of the frame time.
-- Wrecks: a wreck seen and left again folds back to data with its integrity (to verify: a hulk is
-  built within `materializeRange` of the camera and taken down beyond `dematerializeRange`).
+- Wrecks: a wreck seen and left again folds back to data with its integrity (verified: as the camera
+  tours the stations, hulks are built within `materializeRange` and taken down beyond
+  `dematerializeRange`).
