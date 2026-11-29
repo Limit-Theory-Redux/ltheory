@@ -103,7 +103,8 @@ ItemGroup {
     items = {
         ItemDefinition { name = "Waste", mass = 1, energyDensity = 1, startEquilibriumPrice = 5 },
         ItemDefinition { name = "Radioactive Waste", mass = 10, energyDensity = 2.5, startEquilibriumPrice = 30 },
-        ItemDefinition { name = "Anode Sludge", mass = 9, energyDensity = 1, startEquilibriumPrice = 15 }
+        ItemDefinition { name = "Anode Sludge", mass = 9, energyDensity = 1, startEquilibriumPrice = 15 },
+        ItemDefinition { name = "Scrap", mass = 3, energyDensity = 1, startEquilibriumPrice = 15 }
     }
 }
 

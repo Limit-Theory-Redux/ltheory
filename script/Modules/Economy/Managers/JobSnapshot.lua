@@ -125,7 +125,23 @@ function JobSnapshot.build(ships, board, claims, params)
                 Sell = offer.sellPrice, Left = offer.left, Demand = offer.demand, UseRate = offer.useRate or 0 })
         end
     end
-    s.mining, s.rocks = mining, rocks
+    -- Wrecks with scrap: places among the rocks (where they drift now), and their salvage offers.
+    local salvage = {}
+    for _, offer in ipairs(board.getSalvage and board:getSalvage() or {}) do
+        local virtual = Registry:hasEntity(offer.wreck) and offer.wreck:get(require("Modules.Presence").Components.VirtualBody)
+        if virtual and Registry:hasEntity(offer.station) then
+            addItem(offer.itemId)
+            if not seenRock[offer.wreck.id] then
+                seenRock[offer.wreck.id] = true
+                local at = virtual:getPosition()
+                push(rocks, L.Rock, { Id = offer.wreck.id, X = at.x, Y = at.y, Z = at.z, Safe = 0,
+                    Arrival = NavConfig.pointArrival(), Radius = 0 })
+            end
+            push(salvage, L.Salvage, { Wreck = offer.wreck.id, Station = offer.station.id, Item = offer.itemId,
+                Sell = offer.sellPrice, Left = offer.left, Demand = offer.demand })
+        end
+    end
+    s.mining, s.rocks, s.salvage = mining, rocks, salvage
 
     local patrols = {}
     for _, offer in ipairs(board:getPatrols()) do

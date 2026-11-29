@@ -190,3 +190,13 @@ out, grows back as it regrows, and tumbles slowly.
 player ship, the orbit camera on the miner that starts mining first (Left and Right pick another).
 The laser fires in pulses round its spot until its capacitor is empty, then recharges while the ship
 circles and moves on to the spot that faces it.
+
+## Salvage
+
+A lost ship leaves a wreck (`WreckSystem`) with scrap in its hull (its kind's `scrap`). The job board
+offers the scrap of every wreck to the stations that bid for it (`JobBoardSystem:getSalvage`): a
+foundry melts scrap into iron (`ScrapSmelter`), so the ships a fight destroys go back into the chain.
+A captain whose ship has a mining laser weighs a salvage run like a mining run (`JobPlanner`): it flies
+to where the wreck drifts now, cuts scrap into its hold at `salvageRate` (`EconomyAgentSystem`) until
+its load, a full hold or an empty wreck, and sells it. A wreck salvaged empty is gone. The run works on
+the wreck's data, so it goes on where nobody sees it; a beam on a seen hulk is to come.

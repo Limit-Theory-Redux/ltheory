@@ -44,6 +44,13 @@ local Recipes = {
         outputs = { { item = Items.RefinedMaterials.Steel, count = 2 } },
         duration = 20,
     },
+    ScrapSmelter = {
+        name = "Scrap Smelter",
+        -- Salvaged hulls melted down: lost ships go back into the chain as iron.
+        inputs = { { item = Items.Waste.Scrap, count = 4 }, { item = Items.Miscellaneous.EnergyCell, count = 1 } },
+        outputs = { { item = Items.RefinedMaterials.Iron, count = 2 } },
+        duration = 20,
+    },
     SilicateRefinery = {
         name = "Silicate Refinery",
         inputs = { { item = Items.RawMaterials.SilicateOre, count = 5 }, { item = Items.Miscellaneous.EnergyCell, count = 1 } },

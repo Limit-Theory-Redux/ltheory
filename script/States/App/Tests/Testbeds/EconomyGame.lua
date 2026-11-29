@@ -14,6 +14,7 @@
 --   LTHEORY_ECONOMY_FOCUS     a name to keep the camera on (a station's or a ship's, e.g. "Fighter 2")
 --   LTHEORY_ECONOMY_SHIPS     more ships to spawn at the start, dealt round the factions' stations (for
 --                             measuring the simulation at a scale, with LTHEORY_PROFILE_SUBSCRIBERS)
+--   LTHEORY_ECONOMY_WRECKS    hauler wrecks to leave by the stations at the start, for salvagers
 -- Design: doc/script/spawning.md
 
 local Registry        = require('Core.ECS.Registry')
@@ -35,6 +36,8 @@ local TIME_SCALE = tonumber(os.getenv('LTHEORY_ECONOMY_TIMESCALE')) or 4
 local VISIT_FRAMES = tonumber(os.getenv('LTHEORY_ECONOMY_VISIT')) or 300
 local FOCUS = os.getenv('LTHEORY_ECONOMY_FOCUS')
 local EXTRA_SHIPS = tonumber(os.getenv('LTHEORY_ECONOMY_SHIPS')) or 0
+-- Wrecks to leave by the stations at the start, for salvagers to work (LTHEORY_ECONOMY_WRECKS).
+local WRECKS = tonumber(os.getenv('LTHEORY_ECONOMY_WRECKS')) or 0
 -- The kinds of the extra ships, in turn: half haulers, three tenths miners, a fifth fighters.
 local EXTRA_KINDS = { "Hauler", "Miner", "Hauler", "Fighter", "Hauler", "Miner", "Hauler", "Fighter", "Hauler", "Miner" }
 local LOG_FRAMES = 300
@@ -95,6 +98,7 @@ function EconomyGame:onPreSim(data)
     local frame = self.directorFrames
 
     if frame == 2 and EXTRA_SHIPS > 0 then self:spawnExtraShips() end
+    if frame == 2 and WRECKS > 0 then self:leaveWrecks() end
     local list = sights()
     if #list > 0 and (frame == 2 or frame % VISIT_FRAMES == 0) then
         local target = list[(math.floor(frame / VISIT_FRAMES)) % #list + 1]
@@ -135,6 +139,22 @@ function EconomyGame:spawnExtraShips()
         end
     end
     Log.Info("EconomyGame: %d more ships spawned, %d agents in all", EXTRA_SHIPS, #SpawnerSystem:getAgents())
+end
+
+---Leaves `WRECKS` hauler wrecks by the stations, in turn, for salvage.
+function EconomyGame:leaveWrecks()
+    local WreckSystem = require("Modules.Salvage.Systems.WreckSystem")
+    local stations = SpawnerSystem:getStations()
+    if #stations == 0 then return end
+    for i = 1, WRECKS do
+        local station = stations[(i - 1) % #stations + 1]
+        local entity = station.entity or station
+        if Registry:hasEntity(entity) then
+            WreckSystem:wreck({ kind = "Hauler", seed = 1000 + i, name = "Hauler " .. (900 + i),
+                position = SpawnerSystem:besideStation(entity, 80 + i) })
+        end
+    end
+    Log.Info("EconomyGame: %d wrecks left by the stations", WRECKS)
 end
 
 ---Where the camera is and what it follows, for checking the director against the screenshots.

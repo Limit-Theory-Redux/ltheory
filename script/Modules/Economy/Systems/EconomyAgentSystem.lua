@@ -9,6 +9,7 @@ local Nav = require("Modules.Navigation")
 local PhysicsComponents = require("Modules.Physics.Components")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local MiningSystem = require("Modules.Economy.Systems.MiningSystem")
+local Presence = require("Modules.Presence")
 local JobBoardSystem = require("Modules.Economy.Systems.JobBoardSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local ConstructComponents = require("Modules.Constructs.Components")
@@ -32,7 +33,8 @@ local State = Enums.EconomyAgentState
 local Phase = Enums.DockingPhase
 
 -- The states of a leg: flying, or docking at the end of a flight.
-local LEG_STATES = { [State.DockingToBuy] = true, [State.DockingToSell] = true, [State.FlyingToMine] = true }
+local LEG_STATES = { [State.DockingToBuy] = true, [State.DockingToSell] = true, [State.FlyingToMine] = true,
+    [State.FlyingToSalvage] = true }
 
 -- The economy clock's time this update, for the states' start times.
 local currentNow = 0
@@ -76,6 +78,8 @@ function EconomyAgentSystem:registerVars()
     -- A miner's run lasts at most `maxMiningS`; it flies to `mineGapM` off the rock's hull first,
     -- and the mining run's glide takes it onto its circle from there.
     self.maxMiningS = 600
+    -- A salvager cuts this much scrap a second out of a wreck, with its mining laser.
+    self.salvageRate = 0.5
     -- A run is planned to take about `miningRunS` at the rate miners make (`MiningSystem:expectedRate`),
     -- so a station's demand goes to several miners at once rather than one hold that takes many minutes.
     self.miningRunS = 180
@@ -262,7 +266,7 @@ function EconomyAgentSystem:think(now)
     table.sort(ships, function(a, b) return a.ship.id < b.ship.id end)
     local snapshot = JobSnapshot.build(ships, JobBoardSystem, self.claims or {}, {
         now = now, dockOverheadS = self.dockOverheadS, minProfit = self.minProfit,
-        miningRate = MiningSystem:expectedRate(), miningRunS = self.miningRunS,
+        miningRate = MiningSystem:expectedRate(), miningRunS = self.miningRunS, salvageRate = self.salvageRate,
         maxMinersPerAsteroid = self.maxMinersPerAsteroid, raidS = self.raidS, raidValue = self.raidValue,
     })
     if self.thinkInWorker then
@@ -355,6 +359,11 @@ function EconomyAgentSystem:jobOf(values, base)
         plan(job, claimKey("rock", source, item), quantity)
         plan(job, "miners:" .. source, 1)
         plan(job, claimKey("bid", destination, item), quantity)
+    elseif kind == Kind.Salvage then
+        job.kind, job.stage = "salvage", "salvage"
+        job.itemId, job.quantity, job.source, job.destination, job.sellPrice = item, quantity, source, destination, values[base + R.Sell]
+        plan(job, claimKey("wreck", source, item), quantity)
+        plan(job, claimKey("bid", destination, item), quantity)
     elseif kind == Kind.Patrol then
         job.kind, job.stage = "patrol", "fight"
         job.destination, job.payout, job.duration = destination, values[base + R.Payout], values[base + R.Duration]
@@ -436,7 +445,7 @@ function EconomyAgentSystem:startStage(ship, agent, now)
     end
     if phase then
         local docking = ship:get(DockingComponents.Docking)
-        if stage ~= "mine" and stage ~= "fight" and phase == Phase.Docked and docking:getStation() == target then
+        if stage ~= "mine" and stage ~= "fight" and stage ~= "salvage" and phase == Phase.Docked and docking:getStation() == target then
             agent.waitUntil = now + self.serviceS
             if stage == "park" then
                 agent.job = nil
@@ -455,6 +464,15 @@ function EconomyAgentSystem:startStage(ship, agent, now)
     end
 
     if stage == "fight" then return self:beginFight(ship, agent, targetEntity, now) end
+
+    if stage == "salvage" then
+        -- To where the wreck drifts now (it is data unless someone sees it).
+        local virtual = targetEntity:get(Presence.Components.VirtualBody)
+        if not virtual then return self:endJob(agent) end
+        agent.order = Nav.order(ship, Nav.Orders.MoveTo { target = virtual:getPosition() })
+        enter(agent, State.FlyingToSalvage, "flying to salvage " .. nameOf(target))
+        return
+    end
 
     if stage == "mine" then
         agent.order = Nav.order(ship, Nav.Orders.MoveTo {
@@ -531,6 +549,10 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         self:flyToMine(ship, agent, now)
     elseif state == State.Mining then
         self:mine(ship, agent, now)
+    elseif state == State.FlyingToSalvage then
+        self:flyToSalvage(ship, agent)
+    elseif state == State.Salvaging then
+        self:salvage(ship, agent, now, dt)
     end
 end
 
@@ -621,7 +643,7 @@ function EconomyAgentSystem:sell(ship, agent)
         local held = InventoryManager:count(ship:get(Economy.Inventory), job.itemId)
         local sold, earned = MarketplaceSystem:sellNow(station, ship, job.itemId, held,
             math.max(1, math.floor(job.sellPrice * (1 - self.priceSlack))))
-        local activity = job.kind == "mining" and "mining" or (job.kind == "sale" and "sale" or "trade")
+        local activity = (job.kind == "mining" or job.kind == "salvage") and job.kind or (job.kind == "sale" and "sale" or "trade")
         agent:addEarnings(activity, earned)
         PeopleManager:reportEarnings(ship, activity, earned)
         if sold > 0 then
@@ -669,6 +691,53 @@ function EconomyAgentSystem:mine(ship, agent, now)
     dropClaims(job, "rock:")
     dropClaims(job, "miners:")
     local held = InventoryManager:count(ship:get(Economy.Inventory), job.itemId)
+    if held <= 0 then return self:endJob(agent) end
+    job.quantity = held
+    job.stage = "sell"
+    self:startStage(ship, agent, now)
+end
+
+---@param ship Entity
+---@param agent EconomyAgentComponent
+function EconomyAgentSystem:flyToSalvage(ship, agent)
+    if not alive(agent.job.source) then return self:endJob(agent) end
+    local status = agent.order and Nav.status(agent.order)
+    if status == Enums.NavOrderStatus.Done then
+        self:dropOrder(agent)
+        agent.job.cut = 0
+        enter(agent, State.Salvaging, "salvaging " .. nameOf(agent.job.source))
+    elseif not status or status == Enums.NavOrderStatus.Failed or status == Enums.NavOrderStatus.Cancelled then
+        self:endJob(agent)
+    end
+end
+
+---Cuts scrap out of the wreck into the hold at `salvageRate`, until the job's quantity, a full hold or
+---an empty wreck; then sells it.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param now number
+---@param dt number
+function EconomyAgentSystem:salvage(ship, agent, now, dt)
+    local job = agent.job
+    local wreck = alive(job.source)
+    local data = wreck and wreck:get(require("Modules.Salvage.Components").Wreck)
+    local inventory = ship:get(Economy.Inventory)
+    local done = not data
+    if data then
+        job.cut = (job.cut or 0) + self.salvageRate * dt
+        local whole = math.floor(job.cut)
+        if whole > 0 then
+            job.cut = job.cut - whole
+            local take = math.min(whole, math.floor(data:getScrap()), InventoryManager:getRoomFor(inventory, job.itemId),
+                job.quantity - InventoryManager:count(inventory, job.itemId))
+            if take > 0 and InventoryManager:add(inventory, job.itemId, take) then data:setScrap(data:getScrap() - take) end
+        end
+        done = InventoryManager:count(inventory, job.itemId) >= job.quantity or data:getScrap() < 1
+            or InventoryManager:getRoomFor(inventory, job.itemId) <= 0
+    end
+    if not done then return end
+    dropClaims(job, "wreck:")
+    local held = InventoryManager:count(inventory, job.itemId)
     if held <= 0 then return self:endJob(agent) end
     job.quantity = held
     job.stage = "sell"

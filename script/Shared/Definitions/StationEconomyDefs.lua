@@ -27,7 +27,7 @@ local StationEconomies = {
     },
     Foundry = {
         name = "Foundry",
-        recipes = { Recipes.SteelFoundry },
+        recipes = { Recipes.SteelFoundry, Recipes.ScrapSmelter },
         credits = 40000,
         stock = { { item = Items.RefinedMaterials.Iron, count = 12 }, { item = Items.Miscellaneous.EnergyCell, count = 10 } },
     },

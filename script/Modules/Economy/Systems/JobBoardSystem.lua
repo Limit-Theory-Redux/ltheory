@@ -1,3 +1,4 @@
+local Items = require("Shared.Registries.Items")
 local Registry = require("Core.ECS.Registry")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local PhysicsComponents = require("Modules.Physics.Components")
@@ -152,6 +153,21 @@ function JobBoardSystem:refresh()
         end
     end
 
+    -- Salvage: the scrap left in wrecks, for the stations that bid for scrap.
+    local salvage = {}
+    local Salvage = require("Modules.Salvage.Components")
+    local scrapId = Items.Waste.Scrap.id
+    for wreck, data in Registry:iterEntities(Salvage.Wreck) do
+        local left = math.floor(data:getScrap())
+        if left > 0 then
+            for _, bid in ipairs(bids[scrapId] or {}) do
+                salvage[#salvage + 1] = {
+                    wreck = wreck, station = bid.station, itemId = scrapId, sellPrice = bid.price, left = left, demand = bid.demand,
+                }
+            end
+        end
+    end
+
     local patrols = {}
     local threats = require("Modules.Factions.Systems.ThreatSystem")
     for _, station in ipairs(stations) do
@@ -168,7 +184,7 @@ function JobBoardSystem:refresh()
         end
     end
 
-    self.trades, self.mining, self.bids, self.patrols = trades, mining, bids, patrols
+    self.trades, self.mining, self.bids, self.patrols, self.salvage = trades, mining, bids, patrols, salvage
     self.profiler:stop()
 end
 
@@ -180,6 +196,11 @@ end
 ---@return MiningOffer[]
 function JobBoardSystem:getMining()
     return self.mining
+end
+
+---@return table[] The scrap in wrecks and the stations that bid for it
+function JobBoardSystem:getSalvage()
+    return self.salvage or {}
 end
 
 ---@return PatrolOffer[]

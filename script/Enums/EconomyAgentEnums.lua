@@ -13,4 +13,6 @@ Enums.EconomyAgentState = {
     Selling = 8,       -- docked there, trading before it leaves
     Undocking = 9,     -- leaving a port
     Fighting = 10,     -- on a security or raid job, flown by CombatAgentSystem
+    FlyingToSalvage = 11, -- flying to the wreck it salvages
+    Salvaging = 12,    -- at the wreck, cutting scrap into its hold
 }

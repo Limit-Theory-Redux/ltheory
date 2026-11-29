@@ -26,6 +26,8 @@ JobPlanner.Layout = {
     Trade = { Source = 0, Destination = 1, Item = 2, Buy = 3, Sell = 4, Supply = 5, Demand = 6, Stride = 7 },
     Mining = { Rock = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, UseRate = 6, Stride = 7 },
     Patrol = { Station = 0, Payout = 1, Duration = 2, Slots = 3, Stride = 4 },
+    -- Scrap in a wreck (a place among the rocks) and a station that bids for it.
+    Salvage = { Wreck = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, Stride = 6 },
     -- What an agent carries, and the rocks it has given up on until a time: by the agent's index (1-based).
     Cargo = { Agent = 0, Item = 1, Count = 2, Stride = 3 },
     BadRock = { Agent = 0, Rock = 1, Until = 2, Stride = 3 },
@@ -38,12 +40,12 @@ JobPlanner.Layout = {
         Payout = 8, Duration = 9, Score = 10, Stride = 11 },
 }
 
-JobPlanner.Kind = { None = 0, Sale = 1, Trade = 2, Mining = 3, Patrol = 4, Raid = 5, Park = 6 }
+JobPlanner.Kind = { None = 0, Sale = 1, Trade = 2, Mining = 3, Patrol = 4, Raid = 5, Park = 6, Salvage = 7 }
 JobPlanner.Flag = { Laser = 1, Armed = 2, Marauder = 4, Hold = 8, InSpace = 16 }
 
 local L, Kind, Flag = JobPlanner.Layout, JobPlanner.Kind, JobPlanner.Flag
 
----@param kind string "ask", "bid" or "rock"
+---@param kind string "ask", "bid", "rock" or "wreck"
 ---@param entityId integer
 ---@param itemId integer
 ---@return string
@@ -168,6 +170,7 @@ function JobPlanner.planAll(s, checkpoint)
         table.insert(bids[bid.Item], bid)
     end
     local trades, mining, patrols = records(s.trades, L.Trade), records(s.mining, L.Mining), records(s.patrols, L.Patrol)
+    local salvage = records(s.salvage or {}, L.Salvage)
     local cargoOf, badRocksOf = {}, {}
     for _, row in ipairs(records(s.cargo, L.Cargo)) do
         cargoOf[row.Agent] = cargoOf[row.Agent] or {}
@@ -181,6 +184,7 @@ function JobPlanner.planAll(s, checkpoint)
     local now, dock, minProfit = p.now or 0, p.dockOverheadS or 0, p.minProfit or 0
     local miningRate, miningRunS = max(p.miningRate or 0.1, 1e-6), p.miningRunS or 180
     local maxMiners, raidS, raidValue = p.maxMinersPerAsteroid or 1, p.raidS or 60, p.raidValue or 0
+    local salvageRate = max(p.salvageRate or 0.5, 1e-6)
 
     -- Legs from a place (its departure point, above it) to each station, by flight numbers: shared by
     -- the agents of one profile.
@@ -273,6 +277,25 @@ function JobPlanner.planAll(s, checkpoint)
             end
         end
 
+        -- Salvage: a hold of scrap cut from a wreck (with the mining laser), sold where it is bid for.
+        if has(a.Flags, Flag.Laser) then
+            for _, offer in ipairs(salvage) do
+                local wreckPlace, station = placeOfRock(offer.Wreck), placeOfStation(offer.Station)
+                if wreckPlace and station and not isHostile(a.Faction, stations[station].Faction) then
+                    local left = offer.Left - claimed(claimKey("wreck", offer.Wreck, offer.Item))
+                    local demand = offer.Demand - claimed(claimKey("bid", offer.Station, offer.Item))
+                    local amount = min(left, demand, room(offer.Item), max(1, floor(salvageRate * miningRunS)))
+                    local flightS = fromHere[wreckPlace] + legs(ship, a.DriveMin, profileKey, wreckPlace)[station]
+                    local value = offer.Sell * amount
+                    if amount > 0 and value >= minProfit then
+                        consider({ kind = Kind.Salvage, item = offer.Item, quantity = amount, source = offer.Wreck,
+                            destination = offer.Station, sell = offer.Sell,
+                            score = value / max(1, flightS + amount / salvageRate + dock) })
+                    end
+                end
+            end
+        end
+
         -- Fighting: a raid for a marauder, while there is prey; else a patrol at its faction's station.
         if has(a.Flags, Flag.Armed) then
             if has(a.Flags, Flag.Marauder) then
@@ -310,6 +333,9 @@ function JobPlanner.planAll(s, checkpoint)
             elseif best.kind == Kind.Mining then
                 addClaim(claimKey("rock", best.source, best.item), best.quantity)
                 addClaim("miners:" .. best.source, 1)
+                addClaim(claimKey("bid", best.destination, best.item), best.quantity)
+            elseif best.kind == Kind.Salvage then
+                addClaim(claimKey("wreck", best.source, best.item), best.quantity)
                 addClaim(claimKey("bid", best.destination, best.item), best.quantity)
             elseif best.kind == Kind.Patrol then
                 addClaim("patrol:" .. best.destination, 1)
