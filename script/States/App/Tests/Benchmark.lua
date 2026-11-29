@@ -162,13 +162,12 @@ function Benchmark:onInit()
     local beltOuter = self.ringOuterRadius or beltInner + 200
     local beltRadius = (beltInner + beltOuter) * 0.5
     local beltWidth = math.max(beltOuter - beltInner, 100)
-    local beltTilt = self.ringTiltRad or math.rad(25)
-    -- The ring visual rotates around X by +tiltRad (rigid body quaternion),
-    -- but generateBeltAsteroids' plane formula yields py = +sin(a)*sin(inc)*r
-    -- which is the OPPOSITE rotation direction around X. Negate ONCE here so
-    -- the belt plane matches the ring; ringFlyCamPos uses the same beltTilt
-    -- and therefore follows the belt plane exactly.
-    beltTilt = -beltTilt
+    local ringTilt = self.ringTiltRad or math.rad(25)
+    -- generateBeltAsteroids turns the belt about X by +inclination, like the
+    -- ring's rigid body, so it takes the ring's tilt as it is. The fly camera's
+    -- plane formula (py = sin(a)*sin(tilt)*r) turns the other way, so it keeps
+    -- the negated tilt.
+    local beltTilt = -ringTilt
 
     -- Store for the ring fly-through camera (updateBenchCamera)
     self.beltRadius = beltRadius
@@ -182,7 +181,7 @@ function Benchmark:onInit()
         orbitRadius = beltRadius,
         width = beltWidth,
         count = BENCH_BELT_COUNT,
-        inclination = beltTilt,
+        inclination = ringTilt,
         seed = 12345,
         minScale = 0.1,
         maxScale = 5.0,

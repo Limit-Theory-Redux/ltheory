@@ -82,6 +82,7 @@ function AsteroidBeltRenderer.generateBeltAsteroids(params)
     -- get a 3-8x sigma boost -> a few visible outliers above/below the
     -- plane, the rest hug the mid-plane (engine RNG provides gaussian).
     local sigma = width * 0.08
+    local cosIncl, sinIncl = math.cos(inclination), math.sin(inclination)
     for i = 1, count do
         local angle = rng:getUniform() * math.pi * 2
         local radialOffset = (rng:getUniform() + rng:getUniform() - 1.0) * width * 0.5
@@ -89,12 +90,15 @@ function AsteroidBeltRenderer.generateBeltAsteroids(params)
         if rng:getUniform() < 0.015 then
             vertOffset = vertOffset * (3 + rng:getUniform() * 5) -- outlier tail
         end
-        vertOffset = vertOffset + math.sin(angle) * math.sin(inclination) * (orbitRadius + radialOffset)
 
+        -- The belt's plane is turned about +x by the inclination, the same
+        -- rotation as a ring band's (Quat.FromAxisAngle(x, inclination)), so
+        -- the rocks of a planetary ring lie in its band.
         local r = orbitRadius + radialOffset
+        local flatZ = math.sin(angle) * r
         local px = math.cos(angle) * r
-        local py = vertOffset
-        local pz = math.sin(angle) * r
+        local py = vertOffset * cosIncl - flatZ * sinIncl
+        local pz = vertOffset * sinIncl + flatZ * cosIncl
 
         local scale = minScale + (maxScale - minScale) * rng:getUniform() * rng:getUniform()
         local rotSeed = rng:get31()
