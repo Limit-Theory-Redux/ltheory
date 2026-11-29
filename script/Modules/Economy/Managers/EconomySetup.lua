@@ -14,7 +14,7 @@ local EconomySetup = {}
 function EconomySetup.equipStation(station, definition, name)
     if name then station:get(NameComponent):setName(name) end
     station:add(Economy.PlayerBankAccount(definition.credits))
-    station:add(Economy.Production(definition.recipes))
+    station:add(Economy.Production(definition.recipes, definition.stockCapCycles))
     station:add(Economy.MarketMaker())
     local inventory = station:get(Economy.Inventory)
     for _, stack in ipairs(definition.stock) do

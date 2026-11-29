@@ -8,6 +8,8 @@ local Recipes = require("Shared.Definitions.RecipeDefs")
 ---@field recipes RecipeDefinition[]
 ---@field credits number
 ---@field stock { item: ItemDefinition, count: integer }[]
+---@field stockCapCycles number|nil Cycles' worth of output it holds before a line idles (16 without
+---one); few for slow, dear goods, whose buyers take one now and then
 
 ---@type table<string, StationEconomyDefinition>
 local StationEconomies = {
@@ -47,6 +49,7 @@ local StationEconomies = {
         name = "Parts Factory",
         recipes = { Recipes.ShipComputerAssembly, Recipes.ShipSensorAssembly, Recipes.ThrusterAssembly },
         credits = 60000,
+        stockCapCycles = 4,
         stock = { { item = Items.RefinedMaterials.Glassiron, count = 12 }, { item = Items.RefinedMaterials.TransparentAluminum, count = 6 },
             { item = Items.RefinedMaterials.Steel, count = 12 }, { item = Items.Miscellaneous.EnergyCell, count = 20 } },
     },
@@ -54,6 +57,7 @@ local StationEconomies = {
         name = "Shipyard",
         recipes = { Recipes.SoloHullDrydock },
         credits = 120000,
+        stockCapCycles = 2,
         stock = { { item = Items.Equipment.ShipComputer, count = 1 }, { item = Items.Equipment.ShipSensor, count = 1 },
             { item = Items.Equipment["ShipEngine,Thruster"], count = 1 }, { item = Items.RefinedMaterials.Steel, count = 30 },
             { item = Items.RefinedMaterials.Glassiron, count = 24 }, { item = Items.RefinedMaterials.TransparentAluminum, count = 8 },
