@@ -529,8 +529,7 @@ function RenderCoreSystem:buildPassLists()
 
     local eye = CameraManager:getEye()
 
-    for entity in Registry:view(RenderComp) do
-        local rend = entity:get(RenderComp)
+    for entity, rend in Registry:view(RenderComp) do
         if not rend:isVisible() then goto next_entity end
 
         if rend:getRenderFn() then
