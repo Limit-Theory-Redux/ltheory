@@ -278,10 +278,11 @@ void main() {
     // `windows.w` 2: round pores (a grown hull's glowing vents) instead of panes.
     float pane = windows.w > 1.5
       ? step(length((wf - 0.5) * vec2(1.0, 1.6)), 0.22)
-      : step(0.25, wf.x) * step(wf.x, 0.75) * step(0.42, wf.y) * step(wf.y, 0.58);
+      : step(0.25, wf.x) * step(wf.x, 0.75) * step(station ? 0.34 : 0.42, wf.y) * step(wf.y, station ? 0.66 : 0.58);
     pane *= onDeck * step(0.3, runSeed);
     if (pane * (1.0 - seam) > 0.5) {
-      lit = fract(runSeed * 7.13) < windows.y;
+      // A station is seen from afar: more of its runs are lit, its strips taller and brighter (below).
+      lit = fract(runSeed * 7.13) < (station ? max(windows.y, 0.6) : windows.y);
       diff = vec3(0.01, 0.015, 0.02);
       gloss = 0.05;
     }
@@ -293,7 +294,7 @@ void main() {
 
   float material = Material_Metal;
   if (lit) {
-    c = glowColor.xyz * glowColor.w;
+    c = glowColor.xyz * glowColor.w * (station ? 2.5 : 1.0);
     material = Material_NoShade;
   }
 
