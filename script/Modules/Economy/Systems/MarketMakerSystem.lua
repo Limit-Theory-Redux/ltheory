@@ -13,9 +13,10 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---it has little of, and lowered for a glut. The stock targets are the station's consumption or
 ---making of the item over `stockCycles` cycles; an input's target also covers its consumption over
 ---`resupplyS` seconds, so a slow supply (ore that miners take minutes to bring) is bid for early.
----An input whose stock has fallen below `freightBelow` of its target is also put out as a freight
----contract: a fee a unit delivered, on top of the bid, a share of the bid that grows as the stock
----empties, so a hauler is paid to bring it even where the price spread alone would not pay the trip.
+---An input whose stock has fallen below `freightBelow` of its target becomes a Supply project of the
+---station's (doc/script/projects.md): a haul contract paying a fee a unit delivered on top of the bid,
+---out of what the station sets aside, so a hauler is paid to bring it even where the price spread
+---alone would not pay the trip.
 ---@class MarketMakerSystem
 local MarketMakerSystem = Class("MarketMakerSystem", function(self)
     self:registerVars()
@@ -46,6 +47,9 @@ function MarketMakerSystem:registerVars()
     self.freightBelow = 0.25
     self.freightFeeShare = 0.25
     self.freightBudgetShare = 0.05
+    -- Its Supply projects are done at this share of the input's target stock, and given up after this long.
+    self.supplyDoneShare = 0.5
+    self.supplyGiveUpS = 1800
 end
 
 function MarketMakerSystem:registerEvents()
@@ -149,7 +153,7 @@ function MarketMakerSystem:repost(entity, maker)
             if fill < self.freightBelow then
                 local fee = math.floor(price * self.freightFeeShare * (1 - fill / self.freightBelow))
                 if fee > 0 then
-                    fees[itemId] = fee
+                    fees[itemId] = { fee = fee, wanted = target - stock, target = target }
                     feeCost = feeCost + fee * (target - stock)
                 end
             end
@@ -165,16 +169,26 @@ function MarketMakerSystem:repost(entity, maker)
             MarketplaceSystem:postBid(entity, entity, bid.itemId, quantity, bid.price, ttl)
         end
     end
-    -- Its fees scale down alike when they would take more than their share.
+    -- An input it runs short of is a Supply project (doc/script/projects.md): the station sets aside
+    -- what the delivery fees for it would cost (scaled down alike past `freightBudgetShare` of its
+    -- balance) and posts a haul contract for it, done once its stock is back to `supplyDoneShare` of
+    -- the target, given up after `supplyGiveUpS`. Its market fees stay at none.
     local feeBudget = AccountManager:balanceOf(entity) * self.freightBudgetShare
-    if feeCost > feeBudget then
-        local feeScale = feeCost > 0 and feeBudget / feeCost or 0
-        for itemId, fee in pairs(fees) do
-            fee = math.floor(fee * feeScale)
-            fees[itemId] = fee > 0 and fee or nil
+    local feeScale = feeCost > feeBudget and (feeCost > 0 and feeBudget / feeCost or 0) or 1
+    local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
+    local open = {}
+    for _, project in ipairs(ProjectManager:openOf(entity.id, "Supply")) do
+        open[ProjectManager:dataOf(project).target.item] = true
+    end
+    for itemId, need in pairs(fees) do
+        local budget = math.floor(need.fee * feeScale) * need.wanted
+        if not open[itemId] and budget > 0 then
+            ProjectManager:create({ kind = "Supply", ownerId = entity.id, budget = budget,
+                target = { station = entity.id, item = itemId, quantity = math.ceil(need.target * self.supplyDoneShare) },
+                failIf = { "After", time = MarketplaceSystem:now() + self.supplyGiveUpS } })
         end
     end
-    maker:setFreightFees(fees)
+    maker:setFreightFees({})
 
     for itemId, perCycle in pairs(outputs) do
         -- An item the station also consumes is kept for its own lines.

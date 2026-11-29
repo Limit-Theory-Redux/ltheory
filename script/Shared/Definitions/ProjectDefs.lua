@@ -7,6 +7,7 @@
 ---@field target string[] The fields a project of the kind is given (station, item, quantity...)
 ---@field done fun(target: table): table The condition that ends it done (`ProjectConditions`)
 ---@field methods string[] The ways to reach it, by `ProjectMethods` name
+---@field standing boolean|nil Never done by itself: it keeps its target (a fleet's size) until cancelled
 
 ---@type table<string, ProjectKindDefinition>
 local Kinds = {
@@ -17,19 +18,20 @@ local Kinds = {
         done = function(t) return { "StockAtLeast", station = t.station, item = t.item, n = t.quantity } end,
         methods = { "Haul" },
     },
-    -- A ship of `hull` for `role` exists for the owner.
+    -- A ship for `role`, bought for the owner (its method ends it done when the ship is built).
     BuildShip = {
         id = "BuildShip",
-        target = { "role", "hull" },
-        done = function(t) return { "ShipBuilt", owner = t.owner, role = t.role, since = t.since } end,
+        target = { "role" },
+        done = function() return nil end,
         methods = { "OrderAtShipyard" },
     },
-    -- The owner has `count` ships of `role`.
+    -- The owner keeps `count` ships of `role` (standing: it orders a ship whenever it is short).
     Fleet = {
         id = "Fleet",
         target = { "role", "count" },
-        done = function(t) return { "ShipCount", owner = t.owner, role = t.role, n = t.count } end,
+        done = function() return nil end,
         methods = { "BuildEach" },
+        standing = true,
     },
 }
 

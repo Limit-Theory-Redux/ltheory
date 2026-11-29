@@ -28,6 +28,20 @@ end
 local ProjectMethods = {}
 
 ProjectMethods.feeShare = 0.35
+-- A Fleet project orders one ship at a time, at most this often; a ship order gives up after this long.
+ProjectMethods.orderEveryS = 30
+ProjectMethods.orderGiveUpS = 900
+
+---What buys ships for projects (the spawner, which knows the shipyards): `estimate(role)` the price
+---of one, `count(ownerId, role)` the owner's ships of the role, `order(project, data)` buys one out of
+---the project's escrow and spawns it, returning true when it did.
+---@type table|nil
+local shipyard = nil
+
+---@param hook table { estimate, count, order }
+function ProjectMethods.setShipyard(hook)
+    shipyard = hook
+end
 
 -- Who may take a project's contracts, as the job planner reads it.
 ProjectMethods.TakerCodes = { anyone = 0, allied = 1, own = 2 }
@@ -78,6 +92,43 @@ function ProjectMethods.haulFee(data)
 end
 
 local Methods = {
+    -- BuildShip: buy a hull at a shipyard (or from no shipyard, at the spawner's price) out of escrow.
+    OrderAtShipyard = {
+        usable = function() return shipyard ~= nil end,
+        start = function(project, data) data.note = "ordering at a shipyard" end,
+        step = function(project, data)
+            if shipyard.order(project, data) then
+                data.note = "ship built"
+                ProjectManager:finish(project, "done")
+            else
+                data.note = string.format("waiting for a hull (escrow %d)", data.escrow)
+            end
+        end,
+    },
+    -- Fleet: one BuildShip at a time while the owner has fewer ships of the role than the target,
+    -- each funded from the owner's account.
+    BuildEach = {
+        usable = function() return shipyard ~= nil end,
+        start = function(project, data) data.nextOrderAt = 0 end,
+        step = function(project, data)
+            local t = data.target
+            local have = shipyard.count(data.ownerId, t.role)
+            local building = 0
+            for _, childId in ipairs(data.children) do
+                local child = alive(childId)
+                local childData = child and child:get(ProjectComponent)
+                if childData and childData:isOpen() then building = building + 1 end
+            end
+            data.note = string.format("%d of %d %s, %d on order", have, t.count, t.role, building)
+            local now = MarketplaceSystem:now()
+            if have + building < t.count and building == 0 and now >= (data.nextOrderAt or 0) then
+                data.nextOrderAt = now + ProjectMethods.orderEveryS
+                ProjectManager:create({ kind = "BuildShip", ownerId = data.ownerId, parentId = project.id,
+                    fundFromOwner = true, budget = math.ceil(shipyard.estimate(t.role) * 1.1),
+                    target = { role = t.role }, failIf = { "After", time = now + ProjectMethods.orderGiveUpS } })
+            end
+        end,
+    },
     Haul = {
         usable = function(data)
             local station = alive(data.target.station)
@@ -132,6 +183,9 @@ end
 ---@param child Entity
 ---@param status string
 function ProjectMethods.childEnded(parent, data, child, status)
+    -- A standing project (a fleet) just orders again later.
+    local def = ProjectDefs.get(data.kind)
+    if def and def.standing then return end
     if status == "failed" and data.method then
         data.tried[data.method] = true
         data.method, data.status, data.contract = nil, "planning", nil

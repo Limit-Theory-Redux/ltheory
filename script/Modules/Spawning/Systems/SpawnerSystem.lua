@@ -20,7 +20,7 @@ local SpawningComponents  = require("Modules.Spawning.Components")
 local EconomySystems      = require("Modules.Economy.Systems")
 local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
 local FactionSystems      = require("Modules.Factions.Systems")
-local _                   = require("Modules.Projects.Systems") -- projects run where the economy does
+local _                   = require("Modules.Projects") -- projects run where the economy does
 local CoreComponents      = require("Modules.Core.Components")
 local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
 local WreckSystem         = require("Modules.Salvage.Systems.WreckSystem")
@@ -153,6 +153,77 @@ function SpawnerSystem:attach(world, constructs, hooks)
     self.world, self.constructs, self.hooks = world, constructs, hooks or {}
     WreckSystem:attach(constructs)
     require("Modules.Presence").DormantShips:attach(world, self.hooks.weaponCombat)
+    self:offerShipyard()
+end
+
+---Lets projects buy ships (`ProjectMethods.setShipyard`): a hull at a shipyard at its asking price,
+---paid out of the project's escrow, or `shipCost` where the system has no shipyard; the ship is
+---spawned beside the owner's faction's first station.
+function SpawnerSystem:offerShipyard()
+    local spawner = self
+    local hullId = Items.Constructs["ShipHull,Solo"].id
+    -- A shipyard with a hull: its hulls are on sale on its market (escrowed out of its stock), so the
+    -- sale is taken back first, as `buyHull` does.
+    local function yardWithHull()
+        local Marketplace = EconomySystems.Marketplace
+        for _, station in ipairs(spawner.stations) do
+            local yard = station.entity
+            local inventory = station.kind == "Shipyard" and Registry:hasEntity(yard) and yard:get(Economy.Inventory)
+            if inventory then
+                for _, order in ipairs(Marketplace:getOrdersOf(yard, yard)) do
+                    if order:get(Economy.Item):getItem() == hullId then Marketplace:cancelOrder(yard, order) end
+                end
+                if InventoryManager:count(inventory, hullId) >= 1 then return yard, inventory end
+            end
+        end
+        return nil
+    end
+    local function anyYard()
+        for _, station in ipairs(spawner.stations) do
+            if station.kind == "Shipyard" and Registry:hasEntity(station.entity) then return station.entity end
+        end
+        return nil
+    end
+    require("Modules.Projects.Managers.ProjectMethods").setShipyard({
+        estimate = function()
+            local yard = anyYard()
+            return yard and EconomySystems.Marketplace:getSuggestedAskPrice(yard, hullId) or spawner.shipCost
+        end,
+        count = function(ownerId, role)
+            local n = 0
+            for _, ship in ipairs(spawner.agents) do
+                local ownership = Registry:hasEntity(ship.entity) and ship.entity:get(Economy.Ownership)
+                if ship.kind == role and ownership and ownership:getOwner() == ownerId then n = n + 1 end
+            end
+            return n
+        end,
+        order = function(project, data)
+            local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
+            local leader = Registry:getEntityById(data.ownerId)
+            local entry = leader and spawner:factionEntryOf(leader)
+            local home = nil
+            for _, station in ipairs(entry and entry.stations or {}) do
+                if Registry:hasEntity(station) then home = station break end
+            end
+            if not home then return false end
+            local paid = 0
+            if spawner:hasShipyard() then
+                local yard, inventory = yardWithHull()
+                if not yard then return false end
+                local price = EconomySystems.Marketplace:getSuggestedAskPrice(yard, hullId)
+                if data.escrow < price then return false end
+                paid = ProjectManager:pay(project, yard, price, "ships")
+                InventoryManager:remove(inventory, hullId, 1)
+            else
+                paid = ProjectManager:spend(project, spawner.shipCost)
+                if paid <= 0 then return false end
+            end
+            local ship = spawner:spawnAgent({ kind = data.target.role, position = spawner:besideStation(home, #spawner.agents + 1),
+                owner = leader })
+            Log.Debug("[Spawner] %s's project bought %s for %d", tostring(entry.entity), tostring(ship), paid)
+            return true
+        end,
+    })
 end
 
 ---@return boolean
@@ -657,14 +728,32 @@ function SpawnerSystem:defenseFleetOf(leader)
     return math.min(self.maxFleetPerKind, math.floor(budget / self.fighterUpkeepPerHour))
 end
 
+---Keeps a faction leader's standing Fleet project for a role at `count` ships, opening it when it has
+---none.
+---@param leader Entity
+---@param role string
+---@param count integer
+function SpawnerSystem:keepFleetProject(leader, role, count)
+    local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
+    for _, project in ipairs(ProjectManager:openOf(leader.id, "Fleet")) do
+        local data = ProjectManager:dataOf(project)
+        if data.target.role == role then
+            data.target.count = count
+            return
+        end
+    end
+    ProjectManager:create({ kind = "Fleet", ownerId = leader.id, target = { role = role, count = count } })
+end
+
 ---Buys ships for the factions the spawner made, where there is work for them: the most valuable
 ---unfilled work of the job board (trade, mining, security) at a value of at least `fleetDemand`, a
 ---ship of the kind it calls for, while the faction has fewer than `maxFleetPerKind` of that kind and
 ---it can pay: a hull from a shipyard at its asking price when the system has one (`buyHull`), else
 ---`shipCost`. Marauders buy a fighter only out of loot to spare (twice its cost), while there is twice
 ---as much prey as their fighters; they don't buy from shipyards.
----Lost ships are replaced the same way. A faction's fighters are also its defense fleet: it keeps the
----number its defense budget pays for (`defenseFleetOf`), buying them first, and pays their upkeep.
+---Lost ships are replaced the same way. A faction's defense fleet is a standing Fleet project kept
+---at what its defense budget pays for (`defenseFleetOf`, `keepFleetProject`), which orders the
+---fighters; the faction pays their upkeep here.
 function SpawnerSystem:upkeepFleets()
     if #self.factions == 0 then return end
     local now = EconomySystems.Marketplace:now()
@@ -693,9 +782,12 @@ function SpawnerSystem:upkeepFleets()
                 AccountManager:balanceOf(entry.leader))
             if upkeep >= 1 then AccountManager:withdraw(AccountManager:accountOf(entry.leader), math.floor(upkeep), "defense") end
         end
-        if not marauders and (fleet.Fighter or 0) < self:defenseFleetOf(entry.leader) then
-            work = "patrol"
-        elseif marauders then
+        if not marauders then
+            -- Its defense fleet is a standing Fleet project (doc/script/projects.md), kept at what its
+            -- defense budget pays for; the project orders the fighters.
+            self:keepFleetProject(entry.leader, "Fighter", self:defenseFleetOf(entry.leader))
+        end
+        if marauders then
             -- Marauders buy a raider only out of loot to spare, while there is prey for more of them.
             local prey = board:countRaidTargets(entry.entity)
             local balance = AccountManager:balanceOf(entry.leader)

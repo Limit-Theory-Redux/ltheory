@@ -35,6 +35,7 @@ end)
 ---@field failIf table|nil
 ---@field nextSpec ProjectSpec|nil
 ---@field parentId integer|nil
+---@field fundFromOwner boolean|nil A sub-project funded from its owner's account, not its parent's escrow
 
 ---Makes a project and moves its budget into escrow (as much of it as the owner, or the parent's
 ---escrow, has). Nil for an unknown kind or an owner that is gone.
@@ -54,9 +55,10 @@ function ProjectManager:create(spec)
         failIf = spec.failIf, takers = spec.takers, nextSpec = spec.nextSpec, parentId = spec.parentId, now = now,
     }))
     local data = project:get(ProjectComponent)
+    data.fundFromOwner = spec.fundFromOwner
     local parent = spec.parentId and self:dataOf(alive(spec.parentId))
-    if parent then
-        parent.children[#parent.children + 1] = project.id
+    if parent then parent.children[#parent.children + 1] = project.id end
+    if parent and not spec.fundFromOwner then
         local amount = math.min(spec.budget or 0, parent.escrow)
         parent.escrow, data.escrow = parent.escrow - amount, amount
     elseif (spec.budget or 0) > 0 then
@@ -90,6 +92,18 @@ function ProjectManager:pay(project, payee, amount, category)
     return paid
 end
 
+---Spends `amount` of a project's escrow on something no one is paid for here (a ship bought from no
+---shipyard). Returns what was spent (nothing when the escrow holds less).
+---@param project Entity
+---@param amount number
+---@return number
+function ProjectManager:spend(project, amount)
+    local data = self:dataOf(project)
+    if not data or data.escrow < amount then return 0 end
+    data.escrow, data.spent = data.escrow - amount, data.spent + amount
+    return amount
+end
+
 ---Ends a project: its open sub-projects are cancelled, its escrow goes back (to its parent's escrow,
 ---or its owner's account), its parent hears of it, and a project done starts its `next`.
 ---@param project Entity
@@ -105,7 +119,7 @@ function ProjectManager:finish(project, status)
     local parent = data.parentId and alive(data.parentId)
     local parentData = self:dataOf(parent)
     if data.escrow > 0 then
-        if parentData then
+        if parentData and not data.fundFromOwner then
             parentData.escrow = parentData.escrow + data.escrow
         else
             local owner = alive(data.ownerId)

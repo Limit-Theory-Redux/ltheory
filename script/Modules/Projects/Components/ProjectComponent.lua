@@ -14,6 +14,7 @@ local Component = require("Core.ECS.Component")
 ---@field parentId integer|nil The project it serves
 ---@field children integer[] Its sub-projects
 ---@field contract table|nil Its job-board contract while its method posts one: { kind, station, item, fee }
+---@field fundFromOwner boolean|nil Its budget came from its owner's account, not its parent's escrow (and goes back there)
 ---@field escrow number Credits held for it
 ---@field spent number Credits paid out of the escrow
 ---@field takers string Who may take its contracts (`ProjectDefs.Takers`)
