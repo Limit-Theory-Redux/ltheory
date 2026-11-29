@@ -37,6 +37,12 @@ and `equipAgent(ship, { role, capacity, credits | owner, name })`.
   trade is at the middle of the two prices: the seller gets it, the buyer gets the goods and the
   difference to its bid back. Orders of one issuer don't trade with each other; contraband orders
   don't trade on a market.
+- **Tax.** A trader that is not the market's station pays it a share of each trade, buying or selling
+  (`levyTax`): the market's `tax`, else `defaultTaxPercent` (2 %), doubled (`foreignTaxFactor`) for a
+  trader of another faction, as far as its account holds it.
+- **Harbour fees.** `HarbourSystem` charges a docked ship's owner a `dockingFee` when it docks and
+  `berthPerHour` while it stays, paid to the station, `foreignFactor` times as much for a ship of
+  another faction.
 - **At once.** `buyNow` and `sellNow` post an order and match it in the same call, then take back
   what didn't fill: what a docked ship uses.
 - **Prices.** Each trade enters the market's history; the market price is then recomputed from the
@@ -150,8 +156,8 @@ stateDiagram-v2
 ## The ledger
 
 Credit moves name a category (`AccountManager:deposit`, `withdraw`, `transfer`): `income` (a
-recipe's), `sales` and `purchases` (booked at settlement, out of escrow), `patrol`, `freight`,
-`ships`, `wages` and `loot`. Moves into and out of escrow name none. The ledger adds each to its owner and category
+recipe's), `sales` and `purchases` (booked at settlement, out of escrow), `taxes`, `harbour`, `patrol`,
+`freight`, `ships`, `wages` and `loot`. Moves into and out of escrow name none. The ledger adds each to its owner and category
 until it is taken (`takeLedger`, by `EconomySampler`), and sales and income feed each owner's
 earning rate (`earningRate`, averaged over half an hour), which prices what a station can afford.
 

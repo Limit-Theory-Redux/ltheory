@@ -45,6 +45,10 @@ function MarketplaceSystem:registerVars()
     self.volatility = 0.05
     self.priceDiscoveryPeriod = 1000
     self.defaultStartPrice = 100
+    -- The market tax a visiting trader pays the station on each trade, in percent, and the factor for a
+    -- trader of another faction (`levyTax`).
+    self.defaultTaxPercent = 2
+    self.foreignTaxFactor = 2
     self.minPrice = 1
 
     -- Pull & timeout parameters
@@ -428,6 +432,8 @@ function MarketplaceSystem:settle(marketplace, bid, ask, buyer, seller, buyerInv
     AccountManager:deposit(AccountManager:accountOf(buyer), (bid:get(Economy.Price):getPrice() - price) * quantity)
     -- What the buyer paid, out of its bid's escrow: a purchase in the ledger.
     AccountManager:book(AccountManager:accountOf(buyer), "purchases", -price * quantity)
+    self:levyTax(marketplace, buyer, price * quantity)
+    self:levyTax(marketplace, seller, price * quantity)
 
     for _, order in ipairs({ bid, ask }) do
         local quantityComponent = order:get(Economy.Quantity)
@@ -436,6 +442,26 @@ function MarketplaceSystem:settle(marketplace, bid, ask, buyer, seller, buyerInv
     end
 
     self:recordTrade(marketplace, itemType, price, quantity)
+end
+
+---The market tax on a trade of `value`: a trader that is not the market's station pays it the
+---market's tax (`tax`, else `defaultTaxPercent`), `foreignTaxFactor` times that for a trader of
+---another faction, out of its account, as far as it can.
+---@param marketplace MarketplaceComponent
+---@param trader Entity
+---@param value number
+function MarketplaceSystem:levyTax(marketplace, trader, value)
+    local stationId = marketplace:getEntityId()
+    if not stationId or trader.id == stationId then return end
+    local station = Registry:getEntityById(stationId)
+    local from, to = AccountManager:accountOf(trader), AccountManager:accountOf(station)
+    if not station or not from or not to or from == to then return end
+    local FactionManager = require("Modules.Factions.Managers.FactionManager")
+    local own, theirs = FactionManager:factionOf(trader), FactionManager:factionOf(station)
+    local percent = marketplace:getTax() or self.defaultTaxPercent
+    if not (own and theirs and own == theirs) then percent = percent * self.foreignTaxFactor end
+    local tax = math.floor(math.min(value * percent / 100, AccountManager:balanceOf(trader)))
+    if tax > 0 then AccountManager:transfer(from, to, tax, "taxes") end
 end
 
 ---@param bidPrice integer

@@ -76,12 +76,14 @@ function MarketplaceComponent:getTrader()
     return self.trader
 end
 
----@param tax number in percent
+---The share of each trade a visiting trader pays the market's station (a ship of another faction
+---pays more: `MarketplaceSystem`); nil for the system's default.
+---@param tax number|nil in percent
 function MarketplaceComponent:setTax(tax)
     self.tax = tax
 end
 
----@return number tax in percent
+---@return number|nil tax in percent
 function MarketplaceComponent:getTax()
     return self.tax
 end
