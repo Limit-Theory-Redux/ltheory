@@ -19,6 +19,7 @@ local Component = require("Core.ECS.Component")
 
 ---@class LayoutOreField: LayoutPlace
 ---@field count integer Rocks
+---@field item ItemDefinition|nil The ore its rocks yield (iron ore without one)
 
 ---@class EconomyLayout
 ---@field factions LayoutFaction[]

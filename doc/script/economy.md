@@ -52,8 +52,33 @@ and `equipAgent(ship, { role, capacity, credits | owner, name })`.
 `ProductionSystem` starts a line's cycle when the inventory holds the recipe's inputs and has room
 for its outputs, and after the recipe's duration adds the outputs and pays the recipe's `income`, the
 economy's only source of new credits (a colony's earnings). A line idles while the station already
-holds `stockCapCycles` cycles' worth of every output (its asks on its own market included), so a
-plant nobody buys from stops piling up stock. It also regrows yields.
+holds `stockCapCycles` cycles' worth of every one of its outputs (its asks on its own market
+included; a cycle's worth is what all its lines make of the item), so a plant nobody buys from stops
+piling up stock, and a station with several recipes keeps making what runs short. It also regrows
+yields.
+
+### Production tiers
+
+The recipes (`RecipeDefs`, after Bart Stewart's chains, scaled to the game's fleets) make a chain of
+tiers; a station kind (`StationEconomyDefs`) runs one stage:
+
+| Station | Makes | From |
+|---|---|---|
+| Power Plant | energy cells | (solar) |
+| Refinery | iron | iron ore |
+| Ore Works | silicon, aluminum | silicate ore, aluminum ore |
+| Foundry | steel | iron |
+| Fabricator | glassiron, transparent aluminum | silicon, iron, aluminum |
+| Parts Factory | ship computers, sensors, thrusters | glassiron, transparent aluminum, steel |
+| Shipyard | Solo ship hulls | the parts, steel, glassiron, transparent aluminum |
+| Colony, Outpost | income | steel, energy |
+
+Each stage makes about a fifth more than its inputs cost at the start prices. A system plans a
+shipyard and the tiers it builds from when its ruleset's `productionTiers` says so (or it has the
+stations for them anyway: `EconomyPlanner`); its ore fields then hold silicate and aluminum ore too.
+The factions of a system with a shipyard buy their ships' hulls from it at its asking price
+(`SpawnerSystem:buyHull`), and the hull is used up: a lost ship is a drain on the whole chain, not on
+credits. Without a shipyard, a ship costs a fixed sum, gone from the economy.
 
 `MarketMakerSystem` reposts a station's orders every few seconds: it takes them back (their escrow
 returns), then bids for each input up to a stock target and asks for all it holds of each output.

@@ -43,7 +43,8 @@ ItemGroup {
         ItemDefinition { name = "Transparent Aluminum", mass = 5, energyDensity = 1.7, startEquilibriumPrice = 80 },
         ItemDefinition { name = "Glassiron", mass = 11, energyDensity = 1, startEquilibriumPrice = 90 },
         ItemDefinition { name = "Plastic", mass = 3, energyDensity = 1.9, startEquilibriumPrice = 45 },
-        ItemDefinition { name = "Thorium", mass = 9, energyDensity = 27, startEquilibriumPrice = 300 }
+        ItemDefinition { name = "Thorium", mass = 9, energyDensity = 27, startEquilibriumPrice = 300 },
+        ItemDefinition { name = "Silicon", mass = 2, energyDensity = 1.7, startEquilibriumPrice = 50 }
     }
 }
 

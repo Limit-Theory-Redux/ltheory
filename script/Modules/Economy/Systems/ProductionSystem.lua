@@ -8,7 +8,9 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---Runs production: each line of a `ProductionComponent` starts a cycle when the entity's inventory
 ---holds the recipe's inputs, takes them, and after the recipe's duration puts the outputs into the
 ---inventory and pays the recipe's income. A line with outputs idles while the entity already holds
----`stockCapCycles` cycles' worth of every one of them (its asks on its own market included). Also regrows natural yields (`YieldComponent`). Runs on
+---`stockCapCycles` cycles' worth of every one of its outputs (its asks on its own market included;
+---a cycle's worth is all its lines make of the item a cycle): a station with several recipes keeps
+---making what runs short and stops making what piles up. Also regrows natural yields (`YieldComponent`). Runs on
 ---simulated time, at PreSim.
 ---@class ProductionSystem
 local ProductionSystem = Class("ProductionSystem", function(self)
@@ -54,11 +56,9 @@ function ProductionSystem:update(dt)
     if dt <= 0 then return end
     self.profiler:start()
     for entity, production, inventory in Registry:iterEntities(Economy.Production, Economy.Inventory) do
-        local stocked = nil
         for _, line in ipairs(production:getLines()) do
-            if not line.running and #line.recipe.outputs > 0 then
-                if stocked == nil then stocked = self:isStocked(entity, production, inventory) end
-                if stocked then goto next_line end
+            if not line.running and #line.recipe.outputs > 0 and self:isStocked(entity, production, inventory, line.recipe) then
+                goto next_line
             end
             self:updateLine(entity, inventory, line, dt)
             ::next_line::
@@ -70,20 +70,29 @@ function ProductionSystem:update(dt)
     self.profiler:stop()
 end
 
----Whether the entity holds `stockCapCycles` cycles' worth of every output of its lines, in its
----inventory and its asks on its own market.
+---Whether the entity holds `stockCapCycles` cycles' worth of every output of `recipe` (all its lines'
+---outputs without one), in its inventory and its asks on its own market.
 ---@param entity Entity
 ---@param production ProductionComponent
 ---@param inventory InventoryComponent
+---@param recipe RecipeDefinition|nil
 ---@return boolean
-function ProductionSystem:isStocked(entity, production, inventory)
+function ProductionSystem:isStocked(entity, production, inventory, recipe)
     local _, outputs = production:getFlows()
     local any = false
     for itemId, perCycle in pairs(outputs) do
+        local mine = not recipe
+        if recipe then
+            for _, stack in ipairs(recipe.outputs) do
+                if stack.item.id == itemId then mine = true break end
+            end
+        end
+        if not mine then goto next_item end
         any = true
         local held = InventoryManager:count(inventory, itemId)
         if entity:get(Economy.Marketplace) then held = held + MarketplaceSystem:goodsHeldBy(entity, entity, itemId) end
         if held < perCycle * production:getStockCapCycles() then return false end
+        ::next_item::
     end
     return any
 end

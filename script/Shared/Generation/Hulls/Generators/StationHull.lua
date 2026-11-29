@@ -10,8 +10,9 @@
 -- Docking bays are marked as ports (a mouth and the way out): the piers' ends and the ring's rim.
 -- Modules by the station's job:
 --   PowerPlant  a reactor sphere in containment rings in place of one end's needles, radiator fins;
---   Refinery    tank clusters round the lower spire;
---   Foundry     a smelter block and long radiator fins on the upper spire;
+--   Refinery    tank clusters round the lower spire (ore works as well);
+--   Foundry     a smelter block and long radiator fins on the upper spire (fabricators, parts
+--               factories and shipyards as well);
 --   Outpost     a shorter spire, one deck, one pier;
 --   Colony      a second habitat ring and more decks.
 -- Greebles and plates come from `HullParts`; decks and rings are tagged for windows, as on ships.
@@ -558,7 +559,7 @@ function StationHull:generate(seed, params)
                 end
             end)
         end
-    elseif kind == "Refinery" then
+    elseif kind == "Refinery" or kind == "OreWorks" then
         local trk = R * rng:getUniformRange(0.4, 0.55)
         local n = rng:getInt(4, 6)
         local z0, z1 = H * 0.18, H * rng:getUniformRange(0.28, 0.34)
@@ -578,7 +579,7 @@ function StationHull:generate(seed, params)
             end
             builder:loft(tank)
         end
-    elseif kind == "Foundry" then
+    elseif kind == "Foundry" or kind == "Fabricator" or kind == "PartsFactory" or kind == "Shipyard" then
         local zs = -H * 0.24
         builder:tagged(builder.Tag.Body, function()
             local g = spireGirth(zs)

@@ -1,6 +1,6 @@
 -- The economy of a star system, for the rulesets that don't name their own: how many trading
 -- factions there are and of which kinds, how many stations and ships of each kind (haulers, miners,
--- armed fighters) each has, how many ore fields there are, whether marauders raid the system, and
+-- armed fighters) each has, whether it builds ships (production tiers up to a shipyard), how many ore fields there are, whether marauders raid the system, and
 -- how many independents (ships their own captains own, of no faction) work it and of which kinds.
 -- The ships' AI chooses their jobs by what they carry. UniverseManager evaluates it with
 -- the system's seed (EconomyPlanner); the spawner builds it, scaled by the New Game density.
@@ -18,6 +18,9 @@ return {
         },
     },
     stationsPerFaction = { type = Rule.Count, min = 2, max = 3 },
+    -- Whether the system builds ships: a shipyard and the production tiers it builds from (the
+    -- factions get the stations it takes, past their count).
+    productionTiers = { type = Rule.Chance, value = 0.5 },
     haulersPerFaction = { type = Rule.Count, min = 2, max = 4 },
     minersPerFaction = { type = Rule.Count, min = 1, max = 2 },
     fightersPerFaction = { type = Rule.Count, min = 1, max = 2 },

@@ -570,7 +570,7 @@ function SpawnerSystem:populate(planets, density)
     for _, field in ipairs(layout.oreFields) do
         self:spawnOreField({
             centre = positionOf(planets, field), halfExtent = 1.0, count = field.count,
-            minRadius = 0.06, maxRadius = 0.1, gap = 0.25, quantity = 400, regrowPerSecond = 0.5,
+            minRadius = 0.06, maxRadius = 0.1, gap = 0.25, quantity = 400, regrowPerSecond = 0.5, item = field.item,
         })
     end
     if layout.marauders then
@@ -601,11 +601,49 @@ end
 -- The kind of ship each kind of work calls for.
 local KIND_FOR_WORK = { trade = "Hauler", mining = "Miner", patrol = "Fighter" }
 
+---Takes a Solo hull from a shipyard that has one built (its asks for hulls on its own market taken
+---back): the faction's leader pays the shipyard its asking price and the hull is used up, so lost
+---ships drain the production chain. Nil when no shipyard has a hull, or the leader can't pay it.
+---@param leader Entity
+---@return number|nil price
+function SpawnerSystem:buyHull(leader)
+    local Marketplace = EconomySystems.Marketplace
+    local hullId = Items.Constructs["ShipHull,Solo"].id
+    for _, station in ipairs(self.stations) do
+        local yard = station.entity
+        if station.kind == "Shipyard" and Registry:hasEntity(yard) then
+            for _, order in ipairs(Marketplace:getOrdersOf(yard, yard)) do
+                if order:get(Economy.Item):getItem() == hullId then Marketplace:cancelOrder(yard, order) end
+            end
+            local inventory = yard:get(Economy.Inventory)
+            if inventory and InventoryManager:count(inventory, hullId) >= 1 then
+                local price = Marketplace:getSuggestedAskPrice(yard, hullId)
+                if AccountManager:transfer(AccountManager:accountOf(leader), AccountManager:accountOf(yard), price, "ships") then
+                    InventoryManager:remove(inventory, hullId, 1)
+                    return price
+                end
+                return nil
+            end
+        end
+    end
+    return nil
+end
+
+---Whether a shipyard stands in the system: its factions' ships then come from its hulls only.
+---@return boolean
+function SpawnerSystem:hasShipyard()
+    for _, station in ipairs(self.stations) do
+        if station.kind == "Shipyard" and Registry:hasEntity(station.entity) then return true end
+    end
+    return false
+end
+
 ---Buys ships for the factions the spawner made, where there is work for them: the most valuable
 ---unfilled work of the job board (trade, mining, security) at a value of at least `fleetDemand`, a
 ---ship of the kind it calls for, while the faction has fewer than `maxFleetPerKind` of that kind and
----its leader can pay `shipCost`. Marauders buy a fighter only out of loot to spare (twice its cost),
----while there is twice as much prey as their fighters.
+---it can pay: a hull from a shipyard at its asking price when the system has one (`buyHull`), else
+---`shipCost`. Marauders buy a fighter only out of loot to spare (twice its cost), while there is twice
+---as much prey as their fighters; they don't buy from shipyards.
 ---Lost ships are replaced the same way.
 function SpawnerSystem:upkeepFleets()
     if #self.factions == 0 then return end
@@ -619,6 +657,7 @@ function SpawnerSystem:upkeepFleets()
     local demand = {}
     for work in pairs(KIND_FOR_WORK) do demand[work] = board:unfilledValue(work, claimed) end
 
+    local yards = self:hasShipyard()
     for _, entry in ipairs(self.factions) do
         local fleet = {}
         for _, ship in ipairs(self.agents) do
@@ -653,10 +692,17 @@ function SpawnerSystem:upkeepFleets()
                 end
             end
         end
-        if kind and origin and (fleet[kind] or 0) < self.maxFleetPerKind
-            and AccountManager:withdraw(AccountManager:accountOf(entry.leader), self.shipCost, "ships") then
+        local paid = nil
+        if kind and origin and (fleet[kind] or 0) < self.maxFleetPerKind then
+            if not marauders and yards then
+                paid = self:buyHull(entry.leader)
+            elseif AccountManager:withdraw(AccountManager:accountOf(entry.leader), self.shipCost, "ships") then
+                paid = self.shipCost
+            end
+        end
+        if paid then
             local ship = self:spawnAgent({ kind = kind, position = origin, owner = entry.leader })
-            Log.Debug("[Spawner] %s bought %s for %d", tostring(entry.entity), tostring(ship), self.shipCost)
+            Log.Debug("[Spawner] %s bought %s for %d", tostring(entry.entity), tostring(ship), paid)
             if work and demand[work] then demand[work] = demand[work] - self.fleetDemand end
         end
     end

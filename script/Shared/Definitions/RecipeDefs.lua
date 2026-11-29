@@ -1,9 +1,15 @@
 ---Production recipes: what a station's production consumes and makes in one cycle. `income` is the
 ---credits a cycle pays the station (a colony's earnings), the economy's source of new credits.
 ---
----At the items' start prices each stage makes more than its inputs cost (the refinery and the foundry
----about a fifth), so a station that sells near the market price doesn't lose credits on every cycle;
----the colonies' income pays for the chain.
+---At the items' start prices each stage makes more than its inputs cost (most about a fifth), so a
+---station that sells near the market price doesn't lose credits on every cycle; the colonies' income
+---pays for the chain.
+---
+---The production tiers (after Bart Stewart's chains, scaled to the game's fleets): ores refined into
+---materials (iron, silicon, aluminum), materials worked into finer ones (steel, glassiron,
+---transparent aluminum), those made into ship parts (computers, sensors, thrusters), and parts and
+---materials built into ship hulls at a shipyard, which the factions buy their ships from: destroyed
+---ships drain the chain, not the credits.
 local Items = require("Shared.Registries.Items")
 require("Shared.Definitions.ItemDefs")
 
@@ -37,6 +43,63 @@ local Recipes = {
         inputs = { { item = Items.RefinedMaterials.Iron, count = 2 }, { item = Items.Miscellaneous.EnergyCell, count = 1 } },
         outputs = { { item = Items.RefinedMaterials.Steel, count = 2 } },
         duration = 20,
+    },
+    SilicateRefinery = {
+        name = "Silicate Refinery",
+        inputs = { { item = Items.RawMaterials.SilicateOre, count = 5 }, { item = Items.Miscellaneous.EnergyCell, count = 1 } },
+        outputs = { { item = Items.RefinedMaterials.Silicon, count = 3 } },
+        duration = 15,
+    },
+    AluminumRefinery = {
+        name = "Aluminum Refinery",
+        inputs = { { item = Items.RawMaterials.AluminumOre, count = 5 }, { item = Items.Miscellaneous.EnergyCell, count = 1 } },
+        outputs = { { item = Items.RefinedMaterials.Aluminum, count = 3 } },
+        duration = 15,
+    },
+    GlassironWorks = {
+        name = "Glassiron Works",
+        inputs = { { item = Items.RefinedMaterials.Silicon, count = 3 }, { item = Items.RefinedMaterials.Iron, count = 1 },
+            { item = Items.Miscellaneous.EnergyCell, count = 1 } },
+        outputs = { { item = Items.RefinedMaterials.Glassiron, count = 3 } },
+        duration = 20,
+    },
+    TransparentAluminumWorks = {
+        name = "Transparent Aluminum Works",
+        inputs = { { item = Items.RefinedMaterials.Silicon, count = 2 }, { item = Items.RefinedMaterials.Aluminum, count = 3 },
+            { item = Items.Miscellaneous.EnergyCell, count = 1 } },
+        outputs = { { item = Items.RefinedMaterials.TransparentAluminum, count = 4 } },
+        duration = 20,
+    },
+    ShipComputerAssembly = {
+        name = "Ship Computer Assembly",
+        inputs = { { item = Items.RefinedMaterials.Glassiron, count = 2 }, { item = Items.RefinedMaterials.TransparentAluminum, count = 1 },
+            { item = Items.RefinedMaterials.Steel, count = 1 }, { item = Items.Miscellaneous.EnergyCell, count = 4 } },
+        outputs = { { item = Items.Equipment.ShipComputer, count = 1 } },
+        duration = 60,
+    },
+    ShipSensorAssembly = {
+        name = "Ship Sensor Assembly",
+        inputs = { { item = Items.RefinedMaterials.Glassiron, count = 2 }, { item = Items.RefinedMaterials.TransparentAluminum, count = 1 },
+            { item = Items.Miscellaneous.EnergyCell, count = 3 } },
+        outputs = { { item = Items.Equipment.ShipSensor, count = 1 } },
+        duration = 60,
+    },
+    ThrusterAssembly = {
+        name = "Thruster Assembly",
+        inputs = { { item = Items.RefinedMaterials.Steel, count = 10 }, { item = Items.RefinedMaterials.Glassiron, count = 6 },
+            { item = Items.RefinedMaterials.TransparentAluminum, count = 3 }, { item = Items.Miscellaneous.EnergyCell, count = 10 } },
+        outputs = { { item = Items.Equipment["ShipEngine,Thruster"], count = 1 } },
+        duration = 120,
+    },
+    SoloHullDrydock = {
+        name = "Solo Hull Drydock",
+        inputs = { { item = Items.Equipment.ShipComputer, count = 1 }, { item = Items.Equipment.ShipSensor, count = 1 },
+            { item = Items.Equipment["ShipEngine,Thruster"], count = 1 }, { item = Items.RefinedMaterials.Steel, count = 30 },
+            { item = Items.RefinedMaterials.Glassiron, count = 24 }, { item = Items.RefinedMaterials.TransparentAluminum, count = 8 },
+            { item = Items.Miscellaneous.EnergyCell, count = 24 } },
+        outputs = { { item = Items.Constructs["ShipHull,Solo"], count = 1 } },
+        -- (Its parts dear and its bulk light: one foundry's steel keeps it building.)
+        duration = 400,
     },
     OutpostUpkeep = {
         name = "Outpost Upkeep",

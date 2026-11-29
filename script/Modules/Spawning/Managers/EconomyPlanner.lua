@@ -10,10 +10,13 @@ local Items = require("Shared.Registries.Items")
 ---the ore fields, and the marauders. The plan is data (`EconomyLayout`); the spawner builds it.
 ---
 ---The stations of all factions together always make up a chain that trades: with four or more, a
----power plant, a refinery, a foundry and a colony first; each further station then makes what the
----stations so far run shortest of, by their recipes' rates, or when nothing runs short is another
----consumer (a colony, most often) that the next ones supply. With fewer, a power plant and outposts
----that live on its energy. They are
+---power plant, a refinery, a foundry and a colony first; with `SHIPYARD_AT` or more, or in a system
+---whose ruleset gives it `productionTiers` (it then gets the stations for them), then a shipyard and
+---the tiers it builds from (a parts factory, a fabricator, ore works); each further station then
+---makes what the stations so far run shortest of, by their recipes' rates, or when nothing runs short
+---is another consumer (a colony, most often) that the next ones supply. With fewer, a power plant and
+---outposts that live on its energy. The ore fields hold the ores the stations refine (iron, and
+---silicate and aluminum ore for ore works). They are
 ---dealt round the factions in turn, and placed round the planets, clear of the rings above their
 ---equatorial planes.
 ---@class EconomyPlanner
@@ -22,10 +25,19 @@ local EconomyPlanner = {}
 -- The chain every system with four stations or more has; its kinds also make up the producers a
 -- further station is chosen from.
 local CHAIN = { "PowerPlant", "Refinery", "Foundry", "Colony" }
+-- The production tiers a system with this many stations or more adds after the chain: a shipyard and
+-- what it builds from.
+local SHIPYARD_AT = 8
+local TIERS = { "Shipyard", "PartsFactory", "Fabricator", "OreWorks" }
+-- The kinds a further station making what runs short is chosen from.
+local PRODUCERS = { "PowerPlant", "Refinery", "Foundry", "OreWorks", "Fabricator", "PartsFactory" }
 -- A further station when nothing runs short, by weight.
 local CONSUMERS = { { value = "Colony", weight = 3 }, { value = "Foundry", weight = 1 }, { value = "Refinery", weight = 1 } }
 -- Items no station makes (the miners bring the ore), so no station is added for them.
-local MINED = { [Items.RawMaterials.IronOre.id] = true }
+local MINED = { [Items.RawMaterials.IronOre.id] = true, [Items.RawMaterials.SilicateOre.id] = true,
+    [Items.RawMaterials.AluminumOre.id] = true }
+-- The ores in the order fields are given them (iron first: every chain refines it).
+local ORES = { Items.RawMaterials.IronOre, Items.RawMaterials.SilicateOre, Items.RawMaterials.AluminumOre }
 -- Stations are placed this many planet radii from the planet's centre, give or take, at this height.
 local STATION_RADII, STATION_RADII_SPREAD, HEIGHT_RADII = 3.0, 0.6, 1.2
 
@@ -43,11 +55,11 @@ local function addRates(net, kind)
     end
 end
 
----The chain's kind that makes this item.
+---The producer kind that makes this item.
 ---@param itemId integer
 ---@return string|nil
 local function producerOf(itemId)
-    for _, kind in ipairs(CHAIN) do
+    for _, kind in ipairs(PRODUCERS) do
         for _, recipe in ipairs(StationEconomies[kind].recipes) do
             for _, stack in ipairs(recipe.outputs) do
                 if stack.item.id == itemId then return kind end
@@ -109,6 +121,18 @@ function EconomyPlanner.plan(economy, seed, planetCount, context)
         layout.factions[i] = faction
     end
 
+    -- A system that builds ships has the stations for the whole chain: the factions get more, in turn.
+    -- (Drawn after the factions, so the rest of the plan stays as it was for a seed.)
+    local tiers = evaluate(rng, rules.productionTiers, context, false)
+    if tiers then
+        local i = 0
+        while stationCount < #CHAIN + #TIERS do
+            i = i % factionCount + 1
+            layout.factions[i].stationCount = layout.factions[i].stationCount + 1
+            stationCount = stationCount + 1
+        end
+    end
+
     -- The kinds, so that together they trade.
     local kinds = {}
     if stationCount >= #CHAIN then
@@ -116,6 +140,12 @@ function EconomyPlanner.plan(economy, seed, planetCount, context)
         for _, kind in ipairs(CHAIN) do
             kinds[#kinds + 1] = kind
             addRates(net, kind)
+        end
+        if tiers or stationCount >= SHIPYARD_AT then
+            for _, kind in ipairs(TIERS) do
+                kinds[#kinds + 1] = kind
+                addRates(net, kind)
+            end
         end
         while #kinds < stationCount do
             local kind = nextKind(rng, net)
@@ -145,8 +175,21 @@ function EconomyPlanner.plan(economy, seed, planetCount, context)
     end
     for _, faction in ipairs(layout.factions) do faction.stationCount = nil end
 
-    for i = 1, evaluate(rng, rules.oreFields, context, 1) do
+    -- The ores the stations refine, and at least a field for each.
+    local used = {}
+    for _, kind in ipairs(kinds) do
+        for _, recipe in ipairs(StationEconomies[kind].recipes) do
+            for _, stack in ipairs(recipe.inputs) do used[stack.item.id] = true end
+        end
+    end
+    local ores = {}
+    for _, ore in ipairs(ORES) do
+        if used[ore.id] then ores[#ores + 1] = ore end
+    end
+    if #ores == 0 then ores[1] = ORES[1] end
+    for i = 1, math.max(evaluate(rng, rules.oreFields, context, 1), #ores) do
         layout.oreFields[i] = {
+            item = ores[(i - 1) % #ores + 1],
             planet = (i - 1) % planetCount + 1,
             angleDeg = rng:getUniformRange(0, 360),
             radii = STATION_RADII + 0.8,
