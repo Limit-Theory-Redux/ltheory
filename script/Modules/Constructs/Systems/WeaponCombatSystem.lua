@@ -353,6 +353,9 @@ function WeaponCombatSystem:preUpdate(dt)
     end
 end
 
+-- How many frames apart a battery's weapons think (target, aim, fire); see `update`.
+local WEAPON_STRIDE = 2
+
 ---Right after the physics step: the turrets onto where their ship moved, target choice and
 ---trigger, aim, firing. (Turrets are out of the physics world: without this a fast ship's turrets
 ---trail it by the step's move.)
@@ -361,16 +364,25 @@ function WeaponCombatSystem:update(dt)
     if dt <= 0 then
         return
     end
-        for _, battery in ipairs(self.batteries) do
+    -- Each battery thinks (target, aim, fire) every `WEAPON_STRIDE` frames, the batteries taking
+    -- turns, with the time since its last turn: cooldowns and aim stay right, and the cost is spread.
+    -- Its turrets follow its ship every frame.
+    self.weaponFrame = (self.weaponFrame or 0) + 1
+    for index, battery in ipairs(self.batteries) do
         local t = clock()
         battery:syncTurretTransforms()
         SubscriberProfile:mark("weapons: turret sync", t) t = clock()
-        AIWeaponSystem:update(battery, dt)
-        SubscriberProfile:mark("weapons: AI", t) t = clock()
-        WeaponTrackingSystem:update(battery, dt)
-        SubscriberProfile:mark("weapons: tracking", t) t = clock()
-        WeaponSystem:update(battery, dt)
-        SubscriberProfile:mark("weapons: firing", t)
+        battery.weaponDt = (battery.weaponDt or 0) + dt
+        if (self.weaponFrame + index) % WEAPON_STRIDE == 0 then
+            local turnDt = battery.weaponDt
+            battery.weaponDt = 0
+            AIWeaponSystem:update(battery, turnDt)
+            SubscriberProfile:mark("weapons: AI", t) t = clock()
+            WeaponTrackingSystem:update(battery, turnDt)
+            SubscriberProfile:mark("weapons: tracking", t) t = clock()
+            WeaponSystem:update(battery, turnDt)
+            SubscriberProfile:mark("weapons: firing", t)
+        end
     end
     local t = clock()
     self:explodeDestroyedTargets()
