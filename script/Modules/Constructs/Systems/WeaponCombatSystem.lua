@@ -383,10 +383,15 @@ function WeaponCombatSystem:postUpdate(dt)
     if dt <= 0 then
         return
     end
+    ProjectileSystem:refreshContacts()
     for _, battery in ipairs(self.batteries) do
+        local t = clock()
         ProjectileSystem:update(battery, dt)
+        SubscriberProfile:mark("weapons: projectiles", t) t = clock()
         BeamSystem:update(battery, dt)
+        SubscriberProfile:mark("weapons: beams", t) t = clock()
         battery:pruneLightEffects()
+        SubscriberProfile:mark("weapons: prune lights", t)
     end
     self:explodeDestroyedTargets()
     for index = #self.explosions, 1, -1 do

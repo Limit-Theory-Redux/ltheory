@@ -329,9 +329,14 @@ end
 
 ---@param data EventData
 function BattleTestbed:onPostSim(data)
+    local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
+    local t = os.clock()
     self.weaponCombat:postUpdate(data:deltaTime())
+    SubscriberProfile:mark("battle: shots in flight", t) t = os.clock()
     ExplosionEffectSystem:update(data:deltaTime())
+    SubscriberProfile:mark("battle: explosions", t) t = os.clock()
     self:upkeep()
+    SubscriberProfile:mark("battle: upkeep", t)
     if self.followed and not Registry:hasEntity(self.followed) then self:select(self.selected) end
     self.frames = self.frames + 1
     self.logClock = self.logClock + data:deltaTime()
