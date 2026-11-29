@@ -39,6 +39,7 @@ local ExplosionEffectEntity = require("Modules.Constructs.Entities.ExplosionEffe
 local DebrisSystem = require("Modules.Constructs.Systems.DebrisSystem")
 local SalvageComponents = require("Modules.Salvage.Components")
 local Pulse = require("Legacy.GameObjects.Entities.Effects.Pulse")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 
 -- The sections' clock: read only while subscribers are profiled (a clock read a battery a section
@@ -355,6 +356,8 @@ end
 
 -- How many frames apart a battery's weapons think (target, aim, fire); see `update`.
 local WEAPON_STRIDE = 2
+-- Within this many metres of the camera a battery's turrets follow its ship every frame.
+local TURRET_SEEN_M = 50e3
 
 ---Right after the physics step: the turrets onto where their ship moved, target choice and
 ---trigger, aim, firing. (Turrets are out of the physics world: without this a fast ship's turrets
@@ -368,12 +371,24 @@ function WeaponCombatSystem:update(dt)
     -- turns, with the time since its last turn: cooldowns and aim stay right, and the cost is spread.
     -- Its turrets follow its ship every frame.
     self.weaponFrame = (self.weaponFrame or 0) + 1
+    local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
+    local seenRange = ScaleConfig:toGameUnits(TURRET_SEEN_M, "starSystem")
     for index, battery in ipairs(self.batteries) do
         local t = clock()
-        battery:syncTurretTransforms()
+        local turn = (self.weaponFrame + index) % WEAPON_STRIDE == 0
+        -- Turrets follow their ship every frame where they can be seen, else on the battery's turns
+        -- (where its shots leave from them).
+        local body = battery.shipBody
+        local seen = not eye
+        if eye and body then
+            local p = body:getPos()
+            local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
+            seen = dx * dx + dy * dy + dz * dz < seenRange * seenRange
+        end
+        if seen or turn then battery:syncTurretTransforms() end
         SubscriberProfile:mark("weapons: turret sync", t) t = clock()
         battery.weaponDt = (battery.weaponDt or 0) + dt
-        if (self.weaponFrame + index) % WEAPON_STRIDE == 0 then
+        if turn then
             local turnDt = battery.weaponDt
             battery.weaponDt = 0
             AIWeaponSystem:update(battery, turnDt)
