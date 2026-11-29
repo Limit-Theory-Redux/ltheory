@@ -257,6 +257,8 @@ function EconomySampler:summary()
         local stock = first and string.format(", stock %+.0f, net with stock %+.0f", last - first, net + last - first) or ""
         lines[#lines + 1] = string.format("ledger %s: %s (net %+.0f%s)", label, table.concat(parts, ", "), net, stock)
     end
+    -- The projects (`ProjectSystem`), open and recently ended.
+    for _, line in ipairs(require("Modules.Projects.Systems.ProjectSystem"):describe()) do lines[#lines + 1] = line end
     -- The danger hotspots left (`ThreatSystem`), the most dangerous first.
     local spots = {}
     for _, spot in ipairs(require("Modules.Factions.Systems.ThreatSystem"):getHotspots()) do spots[#spots + 1] = spot end

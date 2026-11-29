@@ -20,6 +20,7 @@ local SpawningComponents  = require("Modules.Spawning.Components")
 local EconomySystems      = require("Modules.Economy.Systems")
 local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
 local FactionSystems      = require("Modules.Factions.Systems")
+local _                   = require("Modules.Projects.Systems") -- projects run where the economy does
 local CoreComponents      = require("Modules.Core.Components")
 local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
 local WreckSystem         = require("Modules.Salvage.Systems.WreckSystem")
