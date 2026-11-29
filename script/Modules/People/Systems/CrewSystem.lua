@@ -5,13 +5,17 @@ local DamageEvents = require("Shared.Helpers.DamageEvents")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local People = require("Modules.People.Components")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
+local Economy = require("Modules.Economy.Components")
+local AccountManager = require("Modules.Economy.Managers.AccountManager")
 
 ---Keeps posts and their people in step as things happen: the people of a post that is gone (a ship
 ---destroyed) survive it, lose it (`ShipLost`, toward their employer) and are free for a new post; a
 ---post whose commander is gone gets the highest rank aboard as commander; everyone on a post that is
 ---hit learns who attacked them (`Attacked`, toward the attacker's faction, else the attacker; once in
----`attackMemoryS` for the same attacker). Runs
----every `intervalS` at PreSim.
+---`attackMemoryS` for the same attacker). Every `livingS` an employed crew member with savings past
+---`livingReserve` spends `livingShare` of the excess at a settlement of the system (a station whose
+---production earns income: a colony, an outpost): their living, so wages go round the economy again
+---instead of piling up in their wallets. Runs every `intervalS` at PreSim.
 ---@class CrewSystem
 local CrewSystem = Class("CrewSystem", function(self)
     self:registerVars()
@@ -30,6 +34,9 @@ function CrewSystem:registerVars()
     ---@type table<integer, integer> Post id -> the ship that hit it last
     self.lastAttacker = {}
     self.clock = 0
+    -- Living costs: how often, above what savings, and what share of the excess.
+    self.livingS, self.livingReserve, self.livingShare = 60, 1500, 0.1
+    self.untilLiving = self.livingS
 end
 
 function CrewSystem:registerEvents()
@@ -40,6 +47,11 @@ end
 ---@param e EventData
 function CrewSystem:onPreSim(e)
     self.clock = self.clock + e:deltaTime()
+    self.untilLiving = self.untilLiving - e:deltaTime()
+    if self.untilLiving <= 0 then
+        self.untilLiving = self.livingS
+        self:payLiving()
+    end
     self.untilNext = self.untilNext - e:deltaTime()
     if self.untilNext > 0 then return end
     self.untilNext = self.intervalS
@@ -68,6 +80,27 @@ function CrewSystem:update()
         if first then PeopleManager:setCommander(post, first.person) end
     end
     self.profiler:stop()
+end
+
+---Living costs: employed crew members spend part of their savings at the system's settlements.
+function CrewSystem:payLiving()
+    local settlements = {}
+    for station, production in Registry:iterEntities(Economy.Production) do
+        for _, line in ipairs(production:getLines()) do
+            if (line.recipe.income or 0) > 0 then settlements[#settlements + 1] = station break end
+        end
+    end
+    if #settlements == 0 then return end
+    for person, wallet in Registry:iterEntities(Economy.PlayerBankAccount) do
+        if person:get(People.Person) and PeopleManager:employerOf(person) then
+            local excess = AccountManager:balanceOf(person) - self.livingReserve
+            local spend = math.floor(excess * self.livingShare)
+            if spend > 0 then
+                local settlement = settlements[person.id % #settlements + 1]
+                AccountManager:transfer(wallet, AccountManager:accountOf(settlement), spend, "living")
+            end
+        end
+    end
 end
 
 ---@param victim Entity
