@@ -54,7 +54,7 @@ reach it, each with what it needs and what it costs. The first set:
 | **Supply** | station, item, quantity | the station holds the quantity | buy and haul (market price + freight), mine (if the item is mined; ore value + time), produce (if a station of the owner makes it: inputs) |
 | **Acquire** | item, quantity, delivered to an owner's hold or station | the quantity is held | as Supply (it is Supply to the owner's place) |
 | **Build ship** | a hull and role, at a shipyard | the ship exists, crewed | order at a shipyard (price); or Supply its parts to the owner's shipyard |
-| **Fleet** | a role and a count | the owner has the count of that role | Build ship, repeated |
+| **Fleet** | a role and a count | never by itself: it keeps the count (standing) | Build ship, one at a time |
 | **Secure** | an area (a station or a hotspot) | its danger below a level for a while | own fighters (assign), hire (post a sweep / defense contract) |
 | **Escort** | a ship and its route | the ship arrives | own fighter, hire (escort contract) |
 | **Destroy** | a ship or a station | it is gone | own fighters, hire (a destroy contract with an escrowed bounty) |
@@ -110,12 +110,17 @@ Watches conditions and runs consequences, so nothing polls by hand:
 ## Steps
 
 1. `ProjectDefs` (the kinds above as data), `ProjectComponent`, and `ProjectSystem` with conditions,
-   consequences, escrow and `next`; a debug listing of projects in the economy sim summary.
-2. Decomposition for **Supply** (buy and haul via a contract on the job board, paid from escrow) and
-   **Build ship** (order at a shipyard; Supply its parts to the owner's shipyard when cheaper).
-3. Factions make **Fleet** and **Supply** projects from their needs; the defense-fleet rule and the
-   freight fees move onto them. Verified in the 2 h economy sim: projects opened, completed, failed,
-   and the economy no worse than before.
+   consequences, escrow and `next`; a debug listing of projects in the economy sim summary. Done
+   (`Economy/ProjectsTest` checks the manager).
+2. Decomposition for **Supply** (a haul contract on the job board: a fee a unit delivered to the
+   station's bid, out of the escrow, at most `ProjectMethods.feeShare` of the item's start price, for
+   the captains `takers` allows) and **Build ship** (order at a shipyard out of the escrow, through the
+   spawner's shipyard hook). Done; supplying a ship's parts to the owner's shipyard is still to come.
+3. Stations open **Supply** projects for inputs they run short of (instead of freight fees,
+   `MarketMakerSystem`), and factions keep a standing **Fleet** project at what their defense budget
+   pays for (instead of the spawner buying defense fighters), ordering one Build ship at a time. Done:
+   in a 2 h economy sim about 140 projects open, most finish, the rest are given up after 30 minutes,
+   and the fleet's fighters are bought through projects.
 4. **Secure**, **Escort** and **Destroy** (bounties) on the same structure, taking over the security
    jobs' posting.
 5. The player's Projects screen (drop-down lists), and captains' own projects.

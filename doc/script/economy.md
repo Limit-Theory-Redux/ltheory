@@ -146,12 +146,14 @@ stateDiagram-v2
   nearest station to wait, and keeps looking for work on the way.
 - **Trades** happen docked, after `serviceS`, at once, within `priceSlack` of the planned price.
   What didn't sell is sold by the next job. Earnings are kept per kind of job.
-- **Freight contracts.** A station short of an input (its stock below `freightBelow`, a quarter, of its
-  target) offers a fee a unit delivered on top of its bid (`MarketMakerSystem`): `freightFeeShare` of
-  the bid at an empty stock, less as it fills, and all its fees within `freightBudgetShare` of its
-  balance. The fee is for freight the market wouldn't move: the board puts it only on a route whose
-  bid isn't above the ask, which then opens when `bid + fee > ask`; the station pays it to the ship's
-  owner for what is sold to it on that route, as far as it can, under `freight` in the ledger.
+- **Supply contracts.** A station short of an input (its stock below `freightBelow`, a quarter, of its
+  target) opens a Supply project (doc/script/projects.md): it sets aside what delivery fees for the
+  missing units would cost (`freightFeeShare` of the bid at an empty stock, less as it fills, all
+  within `freightBudgetShare` of its balance), and the project posts a haul contract: a fee a unit
+  delivered on top of the bid, paid out of the project's escrow to the captains it lets take it, under
+  `contract` in the ledger. The project is done when the stock is back at half its target, and given
+  up (its escrow back to the station) after 30 minutes. The board adds the fee to every route to that
+  station's bid, so a route the spread alone wouldn't pay opens when `bid + fee > ask`.
 
 ## The ledger
 

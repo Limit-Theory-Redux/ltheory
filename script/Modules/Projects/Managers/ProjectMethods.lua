@@ -27,7 +27,7 @@ end
 ---@class ProjectMethods
 local ProjectMethods = {}
 
-ProjectMethods.feeShare = 0.35
+ProjectMethods.feeShare = 0.2
 -- A Fleet project orders one ship at a time, at most this often; a ship order gives up after this long.
 ProjectMethods.orderEveryS = 30
 ProjectMethods.orderGiveUpS = 900
