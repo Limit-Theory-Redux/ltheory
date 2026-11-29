@@ -35,6 +35,8 @@ JobPlanner.Layout = {
     Cargo = { Agent = 0, Item = 1, Count = 2, Stride = 3 },
     BadRock = { Agent = 0, Rock = 1, Until = 2, Stride = 3 },
     ItemMass = { Item = 0, Mass = 1, Stride = 2 },
+    -- A danger hotspot (`ThreatSystem`): where, and how dangerous.
+    Danger = { X = 0, Y = 1, Z = 2, Danger = 3, Stride = 4 },
     -- Pairs of hostile factions; marauder factions; raid prey of each marauder faction.
     Hostile = { A = 0, B = 1, Stride = 2 },
     Victims = { Faction = 0, Count = 1, Stride = 2 },
@@ -175,6 +177,32 @@ function JobPlanner.planAll(s, checkpoint)
     local trades, mining, patrols = records(s.trades, L.Trade), records(s.mining, L.Mining), records(s.patrols, L.Patrol)
     local salvage = records(s.salvage or {}, L.Salvage)
     local sweeps = records(s.sweeps or {}, L.Sweep)
+    local hotspots = records(s.danger or {}, L.Danger)
+    local dangerR2 = (p.dangerRadius or 0) ^ 2
+    -- A captain weighs a job's danger: its score over 1 plus the danger along its legs times its
+    -- caution, less for an armed ship.
+    local caution, armedCaution = p.dangerCaution or 0.15, p.armedDangerCaution or 0.03
+    ---The danger of the hotspots within reach of the legs from place to place (a point, a place index...).
+    local function dangerAlong(ax, ay, az, ...)
+        if #hotspots == 0 then return 0 end
+        local total, legs = 0, { ... }
+        for _, spot in ipairs(hotspots) do
+            local px, py, pz = ax, ay, az
+            for _, place in ipairs(legs) do
+                local qx, qy, qz = place.X, place.Y, place.Z
+                local dx, dy, dz = qx - px, qy - py, qz - pz
+                local len2 = dx * dx + dy * dy + dz * dz
+                local t = len2 > 0 and max(0, min(1, ((spot.X - px) * dx + (spot.Y - py) * dy + (spot.Z - pz) * dz) / len2)) or 0
+                local cx, cy, cz = px + dx * t - spot.X, py + dy * t - spot.Y, pz + dz * t - spot.Z
+                if cx * cx + cy * cy + cz * cz <= dangerR2 then
+                    total = total + spot.Danger
+                    break
+                end
+                px, py, pz = qx, qy, qz
+            end
+        end
+        return total
+    end
     local cargoOf, badRocksOf = {}, {}
     for _, row in ipairs(records(s.cargo, L.Cargo)) do
         cargoOf[row.Agent] = cargoOf[row.Agent] or {}
@@ -219,6 +247,10 @@ function JobPlanner.planAll(s, checkpoint)
             return floor(a.FreeMass / mass)
         end
         local best = nil
+        local wary = has(a.Flags, Flag.Armed) and armedCaution or caution
+        local function risked(score, ...)
+            return score / (1 + wary * dangerAlong(a.X, a.Y, a.Z, ...))
+        end
         local function consider(job)
             if job and (not best or job.score > best.score) then best = job end
         end
@@ -253,7 +285,7 @@ function JobPlanner.planAll(s, checkpoint)
                         local time = fromHere[from] + legs(ship, a.DriveMin, profileKey, from)[to] + 2 * dock
                         consider({ kind = Kind.Trade, item = offer.Item, quantity = quantity, source = offer.Source,
                             destination = offer.Destination, buy = offer.Buy, sell = offer.Sell, fee = fee,
-                            score = profit / max(1, time) })
+                            score = risked(profit / max(1, time), stations[from], stations[to]) })
                     end
                 end
             end
@@ -276,7 +308,7 @@ function JobPlanner.planAll(s, checkpoint)
                     if amount > 0 and value >= minProfit then
                         consider({ kind = Kind.Mining, item = offer.Item, quantity = amount, source = offer.Rock,
                             destination = offer.Station, sell = offer.Sell,
-                            score = value / max(1, flightS + amount / miningRate + dock) })
+                            score = risked(value / max(1, flightS + amount / miningRate + dock), places[rockPlace], stations[station]) })
                     end
                 end
             end
@@ -295,7 +327,7 @@ function JobPlanner.planAll(s, checkpoint)
                     if amount > 0 and value >= minProfit then
                         consider({ kind = Kind.Salvage, item = offer.Item, quantity = amount, source = offer.Wreck,
                             destination = offer.Station, sell = offer.Sell,
-                            score = value / max(1, flightS + amount / salvageRate + dock) })
+                            score = risked(value / max(1, flightS + amount / salvageRate + dock), places[wreckPlace], stations[station]) })
                     end
                 end
             end

@@ -166,6 +166,14 @@ function JobSnapshot.build(ships, board, claims, params)
     end
     s.sweeps = sweeps
 
+    -- The danger hotspots, which captains weigh along their routes.
+    local danger = {}
+    local threats = require("Modules.Factions.Systems.ThreatSystem")
+    for _, spot in ipairs(threats:getHotspots()) do
+        push(danger, L.Danger, { X = spot.x, Y = spot.y, Z = spot.z, Danger = spot.danger })
+    end
+    s.danger, params.dangerRadius = danger, threats.hotspotRadius
+
     -- The factions: hostile pairs, the marauders and their prey.
     local hostile, marauders, victims = {}, {}, {}
     local factions = FactionManager:all()

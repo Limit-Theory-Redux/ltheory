@@ -63,7 +63,9 @@ A faction protects its assets with a fleet of its own, sized by what it can pay:
    place among the rocks) and flown as a patrol round the hotspot or the attacker's last sighting,
    paid at the end by the owner of the ship the hotspot hurt last (a faction's leader holds its
    treasury). Done: in a 2 h economy sim the faction's fighters fly defense and sweep jobs.
-3. Danger in the planner's scoring of trade, mining and salvage.
+3. Danger in the planner's scoring of trade, mining and salvage: a job's score over 1 plus the danger
+   of the hotspots within `hotspotRadius` of its legs times the captain's caution (`dangerCaution`,
+   `armedDangerCaution` for an armed ship). Done; caution by the captain's own traits to come.
 4. Faction defense budget (`SpawnerSystem:defenseFleetOf`: `defenseShare` of the faction's earnings
    over `fighterUpkeepPerHour`, upkeep booked as `defense`), fighters bought first; a standing guard
    job at each faction's most earning station for its own fighters (`guardPayout`, no hired ship
