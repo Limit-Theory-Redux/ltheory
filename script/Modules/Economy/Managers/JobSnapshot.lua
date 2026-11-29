@@ -15,6 +15,8 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local People = require("Modules.People.Components")
+local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
+local contractFaction
 
 -- Design: doc/script/economy.md
 
@@ -36,6 +38,15 @@ local function push(flat, layout, fields)
     for name, offset in pairs(layout) do
         if name ~= "Stride" then flat[base + offset + 1] = fields[name] or 0 end
     end
+end
+
+---The faction id of a project owner (0: none).
+---@param ownerId integer
+---@return integer
+contractFaction = function(ownerId)
+    local owner = Registry:getEntityById(ownerId)
+    local faction = owner and FactionManager:factionOf(owner)
+    return faction and faction.id or 0
 end
 
 ---A ship's captain's caution trait (0..1; 0.5 without one).
@@ -118,9 +129,13 @@ function JobSnapshot.build(ships, board, claims, params)
     for _, offer in ipairs(board:getTrades()) do
         if Registry:hasEntity(offer.source) and Registry:hasEntity(offer.destination) then
             addItem(offer.itemId)
+            local contract = offer.contract
+            local ownerFaction = contract and contractFaction(contract.data.ownerId) or 0
             push(trades, L.Trade, { Source = offer.source.id, Destination = offer.destination.id, Item = offer.itemId,
                 Buy = offer.buyPrice, Sell = offer.sellPrice, Supply = offer.supply, Demand = offer.demand,
-                Fee = offer.fee or 0 })
+                Fee = offer.fee or 0, ContractFee = contract and contract.fee or 0,
+                Takers = contract and ProjectMethods.TakerCodes[contract.data.takers] or 0,
+                ContractOwner = contract and contract.data.ownerId or 0, ContractFaction = ownerFaction })
         end
     end
     s.trades = trades
@@ -235,7 +250,7 @@ function JobSnapshot.build(ships, board, claims, params)
             RampDown = driven and Config.game.travelDrive.rampDownSpeed or 0,
             DriveMin = PlanFlight.driveMinLength(profile), FreeMass = free == math.huge and -1 or free,
             Balance = AccountManager:balanceOf(ship), Faction = own and own.id or 0, Flags = flags,
-            Caution = cautionOf(ship),
+            Caution = cautionOf(ship), Owner = ProjectMethods.ownerIdOf(ship),
         })
         for itemId in pairs(inventory:getInventory()) do
             local count = InventoryManager:count(inventory, itemId)

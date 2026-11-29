@@ -762,13 +762,24 @@ function EconomyAgentSystem:sell(ship, agent)
         local sold, earned = MarketplaceSystem:sellNow(station, ship, job.itemId, held,
             math.max(1, math.floor(job.sellPrice * (1 - self.priceSlack))))
         local activity = (job.kind == "mining" or job.kind == "salvage") and job.kind or (job.kind == "sale" and "sale" or "trade")
+        -- A Supply project's haul contract pays its fee a unit out of the project's escrow, to a ship
+        -- it lets take it; the rest of the job's fee is the station's freight fee.
+        local unitFee, contractPaid = job.fee or 0, 0
+        local Projects = require("Modules.Projects.Managers.ProjectMethods")
+        local contract = sold > 0 and Projects.contracts("haul")[job.destination .. ":" .. job.itemId]
+        if contract and Projects.mayTake(contract.data, ship) then
+            contractPaid = require("Modules.Projects.Managers.ProjectManager"):pay(contract.project, ship, contract.fee * sold, "contract")
+            unitFee = math.max(0, unitFee - contract.fee)
+            if contractPaid > 0 then agent:addEarnings("contract", contractPaid) end
+        end
         -- A freight contract: the station pays its fee for each unit delivered, as far as it can.
-        local fee = math.min((job.fee or 0) * sold, AccountManager:balanceOf(station))
+        local fee = math.min(unitFee * sold, AccountManager:balanceOf(station))
         if fee > 0 and AccountManager:transfer(AccountManager:accountOf(station), AccountManager:accountOf(ship), fee, "freight") then
             agent:addEarnings("freight", fee)
         else
             fee = 0
         end
+        fee = fee + contractPaid
         agent:addEarnings(activity, earned)
         PeopleManager:reportEarnings(ship, activity, earned + fee)
         if sold > 0 then

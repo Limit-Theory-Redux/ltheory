@@ -14,6 +14,7 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local Items = require("Shared.Registries.Items")
 require("Shared.Definitions.ItemDefs")
 local Projects = require("Modules.Projects")
+Projects.Managers = require("Modules.Projects.Managers")
 
 ---@class EconomyProjectsTest: Application
 local ProjectsTest = Subclass("EconomyProjectsTest", Application)
@@ -95,6 +96,27 @@ function ProjectsTest:onInit()
     self:check(Manager:dataOf(looped).status == "done", "a project's condition can hold at once")
     self:check(#Manager:openOf(owner.id, "Supply") == 1, "a project done starts its next")
     self:check(#System:describe() >= 6, "projects are listed")
+
+    -- Haul: a Supply project posts a contract whose fee a unit comes out of its escrow.
+    local Methods = Projects.Managers.Methods
+    local market = Entity.Create("Market", Economy.Inventory(1e9), Economy.Marketplace())
+    owner:get(Economy.PlayerBankAccount):setAccountBalance(10000)
+    local haul = Manager:create({ kind = "Supply", ownerId = owner.id, budget = 1000, takers = "own",
+        target = { station = market.id, item = iron, quantity = 100 } })
+    local haulData = Manager:dataOf(haul)
+    Methods.plan(haul, haulData)
+    local cap = math.floor(require("Modules.Economy.Systems.MarketplaceSystem"):getStartPrice(iron) * Methods.feeShare)
+    self:check(haulData.method == "Haul" and haulData.status == "active", "a Supply project plans to haul")
+    self:check(haulData.contract ~= nil and haulData.contract.fee == math.min(cap, 10), "its fee is the escrow over the units wanted, capped")
+    self:check(Methods.contracts("haul")[market.id .. ":" .. iron] ~= nil, "its contract is listed for the job board")
+    local ownShip = Entity.Create("Own ship", Economy.Ownership(owner.id))
+    local otherShip = Entity.Create("Other ship", Economy.Ownership(payee.id))
+    self:check(Methods.mayTake(haulData, ownShip), "the owner's own ship may take an own-ships contract")
+    self:check(not Methods.mayTake(haulData, otherShip), "another's ship may not take an own-ships contract")
+    haulData.takers = "anyone"
+    self:check(Methods.mayTake(haulData, otherShip), "anyone not hostile may take an open contract")
+    Manager:finish(haul, "cancelled")
+    self:check(Methods.contracts("haul")[market.id .. ":" .. iron] == nil, "an ended project's contract is gone")
 
     Log.Info("EconomyProjectsTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

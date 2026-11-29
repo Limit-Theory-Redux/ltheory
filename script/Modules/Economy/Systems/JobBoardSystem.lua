@@ -17,6 +17,7 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 ---@field supply integer What the source asks at that price
 ---@field demand integer What the destination bids for in all
 ---@field fee integer What the destination pays a unit delivered on top, under a freight contract, on a route
+---@field contract table|nil A Supply project's haul contract on the route's destination and item: { project, data, fee }
 ---the spread alone doesn't pay (0: none)
 
 ---@class MiningOffer
@@ -169,14 +170,19 @@ function JobBoardSystem:refresh()
     end
 
     local trades = {}
+    -- Supply projects' haul contracts: a fee a unit delivered to a station's bid, out of their escrow.
+    local contracts = require("Modules.Projects.Managers.ProjectMethods").contracts("haul")
     for _, ask in ipairs(asks) do
         for _, bid in ipairs(bids[ask.itemId] or {}) do
             -- The fee is for freight the market wouldn't move: only a route without a margin carries it.
             local fee = bid.price > ask.price and 0 or bid.fee
-            if bid.station.id ~= ask.station.id and bid.price + fee > ask.price then
+            local contract = contracts[bid.station.id .. ":" .. ask.itemId]
+            local contractFee = contract and contract.fee or 0
+            if bid.station.id ~= ask.station.id and bid.price + fee + contractFee > ask.price then
                 trades[#trades + 1] = {
                     source = ask.station, destination = bid.station, itemId = ask.itemId,
                     buyPrice = ask.price, sellPrice = bid.price, supply = ask.supply, demand = bid.demand, fee = fee,
+                    contract = contract,
                 }
             end
         end

@@ -13,7 +13,7 @@ local Component = require("Core.ECS.Component")
 ---@field tried table<string, boolean> The methods that failed it, not to be chosen again
 ---@field parentId integer|nil The project it serves
 ---@field children integer[] Its sub-projects
----@field contracts table[] Its job-board contracts: { kind, offer fields, pay }
+---@field contract table|nil Its job-board contract while its method posts one: { kind, station, item, fee }
 ---@field escrow number Credits held for it
 ---@field spent number Credits paid out of the escrow
 ---@field takers string Who may take its contracts (`ProjectDefs.Takers`)
@@ -35,7 +35,7 @@ local ProjectComponent = Subclass("ProjectComponent", Component, function(self, 
     self.tried = {}
     self.parentId = spec.parentId
     self.children = {}
-    self.contracts = {}
+    self.contract = nil
     self.escrow = 0
     self.spent = 0
     self.takers = spec.takers or "anyone"

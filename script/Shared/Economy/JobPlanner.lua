@@ -19,13 +19,16 @@ JobPlanner.Layout = {
     -- its hold's free mass (-1: no limit), its owner's balance, its faction (0: none), `Flag`s and
     -- its captain's caution trait (0..1).
     Agent = { Id = 0, X = 1, Y = 2, Z = 3, MaxSpeed = 4, Drag = 5, OpenCap = 6, RampDown = 7, DriveMin = 8,
-        FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Caution = 13, Stride = 14 },
+        FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Caution = 13, Owner = 14, Stride = 15 },
     -- A station: where a ship stops near it (stand-off and arrival), its radius, faction, free ports.
     Station = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Faction = 7, Ports = 8, Stride = 9 },
     Rock = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Stride = 7 },
     Bid = { Station = 0, Item = 1, Price = 2, Demand = 3, Stride = 4 },
-    -- A route the spread alone doesn't pay carries the destination's freight fee a unit delivered (0: none).
-    Trade = { Source = 0, Destination = 1, Item = 2, Buy = 3, Sell = 4, Supply = 5, Demand = 6, Fee = 7, Stride = 8 },
+    -- A route the spread alone doesn't pay carries the destination's freight fee a unit delivered (0: none);
+    -- a Supply project's haul contract adds its fee a unit for the captains it lets take it (`Takers`:
+    -- 0 anyone not hostile to its owner's faction, 1 the owner's faction, 2 the owner's own ships).
+    Trade = { Source = 0, Destination = 1, Item = 2, Buy = 3, Sell = 4, Supply = 5, Demand = 6, Fee = 7,
+        ContractFee = 8, Takers = 9, ContractOwner = 10, ContractFaction = 11, Stride = 12 },
     Mining = { Rock = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, UseRate = 6, Stride = 7 },
     Patrol = { Station = 0, Payout = 1, Duration = 2, Slots = 3, Stride = 4 },
     -- Security at a danger hotspot (a place among the rocks), for the ships of the faction that pays.
@@ -154,6 +157,13 @@ function JobPlanner.planAll(s, checkpoint)
         if a == 0 or b == 0 then return marauders[a == 0 and b or a] == true end
         return hostile[a] ~= nil and hostile[a][b] == true
     end
+    ---Whether an agent may take a route's haul contract (`Trade.Takers`).
+    local function mayTake(a, offer)
+        if (offer.ContractFee or 0) <= 0 then return false end
+        if offer.Takers == 2 then return a.Owner == offer.ContractOwner end
+        if offer.Takers == 1 then return a.Faction ~= 0 and a.Faction == offer.ContractFaction end
+        return not isHostile(a.Faction, offer.ContractFaction)
+    end
     local victims = {}
     for _, row in ipairs(records(s.victims, L.Victims)) do victims[row.Faction] = row.Count end
 
@@ -281,7 +291,7 @@ function JobPlanner.planAll(s, checkpoint)
                     local supply = offer.Supply - claimed(claimKey("ask", offer.Source, offer.Item))
                     local demand = offer.Demand - claimed(claimKey("bid", offer.Destination, offer.Item))
                     local quantity = min(supply, demand, room(offer.Item), floor(a.Balance / max(offer.Buy, 1e-6)))
-                    local fee = offer.Fee or 0
+                    local fee = (offer.Fee or 0) + (mayTake(a, offer) and offer.ContractFee or 0)
                     local profit = (offer.Sell + fee - offer.Buy) * quantity
                     if quantity > 0 and profit >= minProfit then
                         local time = fromHere[from] + legs(ship, a.DriveMin, profileKey, from)[to] + 2 * dock
