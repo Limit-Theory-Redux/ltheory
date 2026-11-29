@@ -34,7 +34,6 @@ local MAX_TEXTURE_DIMENSION = 8192
 
 -- Scratch for `buildPassLists`: out-param of RigidBody:getPos (double precision),
 -- reused across entities and frames to avoid per-entity allocation.
-local scratchPos = Position()
 
 -- What the speed effects (`motionFx`) do to the post filters, per 1.0 of
 -- extra: the filters' own looks are subtle constants (radial blur ~24 px at
@@ -552,7 +551,6 @@ function RenderCoreSystem:buildPassLists()
 
     local eye = CameraManager:getEye()
     local forward = CameraManager:getViewRot():getForward()
-    local fx, fy, fz = forward.x, forward.y, forward.z
 
     for entity, rend in Registry:view(RenderComp) do
         if not rend:isVisible() then goto next_entity end
@@ -584,19 +582,13 @@ function RenderCoreSystem:buildPassLists()
             -- cull" sentinel, and an identity transform.
             local rbc = entity:get(RigidBodyComponent)
             local rb = rbc and rbc:getRigidBody()
-            local cx, cy, cz, scale
+            local t
             if rb then
-                rb:getPos(scratchPos)
-                cx, cy, cz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
-                scale = rbc:getScale()
-                if cx * fx + cy * fy + cz * fz < -boundOf(rend:getMeshes()) * scale then goto next_entity end
-            end
-            local t = scene:addTransform()
-            if rb then
-                t.cx, t.cy, t.cz = cx, cy, cz
-                t.scale = scale
-                rb:getToWorldMatrixInto(eye, t.world)
+                -- Its centre, scale and matrix in one call; nothing for a body behind the eye.
+                t = scene:addBody(rb, eye, forward, boundOf(rend:getMeshes()))
+                if not t then goto next_entity end
             else
+                t = scene:addTransform()
                 t.cx, t.cy, t.cz = 0, 0, 0
                 t.scale = -1
                 local m = t.world.m
