@@ -52,8 +52,10 @@ local function render(_, blendMode)
     local eye = CameraManager:getEye()
     local now = Engine:getTime() % 1000
     local pass = nil
-    for ship, data in Registry:iterEntities(Constructs.ShipData) do
-        local meta = data:getGenerationMetadata()
+    -- A ship asleep (`DormantShipSystem`) has no flight controls and shows none; the view is a plain
+    -- walk of the ships (no coroutine or table per ship).
+    for ship, data in Registry:view(Constructs.ShipData) do
+        local meta = ship:get(Constructs.ControlInput) and data:getGenerationMetadata()
         local exhausts = meta and meta.exhausts
         local rbc = exhausts and #exhausts > 0 and not ship:get(Salvage.Burnt) and ship:get(Physics.RigidBody)
         local body = rbc and rbc:getRigidBody()
