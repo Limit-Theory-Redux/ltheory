@@ -683,7 +683,8 @@ function RenderCoreSystem:downsampleForPost()
 end
 
 --- Set directional lights for the scene (call before render)
----@param lights table[] Array of { dir: Vec3f (normalized, toward scene), color: Vec3f }
+---@param lights table[] Array of { dir: Vec3f (normalized, toward scene), color: Vec3f,
+---  occluders: { x, y, z, radius }[]|nil (camera-relative spheres that cast shadows, at most 8) }
 function RenderCoreSystem:setDirectionalLights(lights)
     self.directionalLights = lights
 end
@@ -738,6 +739,14 @@ function RenderCoreSystem:deferredLighting()
             local p = pass:alloc(DirParams)
             p.lightDir.x, p.lightDir.y, p.lightDir.z = light.dir.x, light.dir.y, light.dir.z
             p.lightColor.x, p.lightColor.y, p.lightColor.z = light.color.x, light.color.y, light.color.z
+            -- The bodies that shade the light (arrays are float lanes, 4 per vec4)
+            local occluders = light.occluders
+            local n = occluders and math.min(#occluders, 8) or 0
+            for i = 1, n do
+                local o, b = occluders[i], (i - 1) * 4
+                p.occluders[b], p.occluders[b + 1], p.occluders[b + 2], p.occluders[b + 3] = o.x, o.y, o.z, o.radius
+            end
+            p.occluderCount = n
             pass:drawFullscreen()
         end
     end
