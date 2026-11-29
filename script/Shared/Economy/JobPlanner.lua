@@ -23,7 +23,8 @@ JobPlanner.Layout = {
     Station = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Faction = 7, Ports = 8, Stride = 9 },
     Rock = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Stride = 7 },
     Bid = { Station = 0, Item = 1, Price = 2, Demand = 3, Stride = 4 },
-    Trade = { Source = 0, Destination = 1, Item = 2, Buy = 3, Sell = 4, Supply = 5, Demand = 6, Stride = 7 },
+    -- A route the spread alone doesn't pay carries the destination's freight fee a unit delivered (0: none).
+    Trade = { Source = 0, Destination = 1, Item = 2, Buy = 3, Sell = 4, Supply = 5, Demand = 6, Fee = 7, Stride = 8 },
     Mining = { Rock = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, UseRate = 6, Stride = 7 },
     Patrol = { Station = 0, Payout = 1, Duration = 2, Slots = 3, Stride = 4 },
     -- Scrap in a wreck (a place among the rocks) and a station that bids for it.
@@ -37,7 +38,7 @@ JobPlanner.Layout = {
     Victims = { Faction = 0, Count = 1, Stride = 2 },
     -- An answer: the agent's id, the job's kind and what it needs.
     Result = { Agent = 0, Kind = 1, Item = 2, Quantity = 3, Source = 4, Destination = 5, Buy = 6, Sell = 7,
-        Payout = 8, Duration = 9, Score = 10, Stride = 11 },
+        Payout = 8, Duration = 9, Score = 10, Fee = 11, Stride = 12 },
 }
 
 JobPlanner.Kind = { None = 0, Sale = 1, Trade = 2, Mining = 3, Patrol = 4, Raid = 5, Park = 6, Salvage = 7 }
@@ -243,11 +244,12 @@ function JobPlanner.planAll(s, checkpoint)
                     local supply = offer.Supply - claimed(claimKey("ask", offer.Source, offer.Item))
                     local demand = offer.Demand - claimed(claimKey("bid", offer.Destination, offer.Item))
                     local quantity = min(supply, demand, room(offer.Item), floor(a.Balance / max(offer.Buy, 1e-6)))
-                    local profit = (offer.Sell - offer.Buy) * quantity
+                    local fee = offer.Fee or 0
+                    local profit = (offer.Sell + fee - offer.Buy) * quantity
                     if quantity > 0 and profit >= minProfit then
                         local time = fromHere[from] + legs(ship, a.DriveMin, profileKey, from)[to] + 2 * dock
                         consider({ kind = Kind.Trade, item = offer.Item, quantity = quantity, source = offer.Source,
-                            destination = offer.Destination, buy = offer.Buy, sell = offer.Sell,
+                            destination = offer.Destination, buy = offer.Buy, sell = offer.Sell, fee = fee,
                             score = profit / max(1, time) })
                     end
                 end
@@ -354,6 +356,7 @@ function JobPlanner.planAll(s, checkpoint)
         results[base + R.Payout + 1] = job.payout or 0
         results[base + R.Duration + 1] = job.duration or 0
         results[base + R.Score + 1] = job.score or 0
+        results[base + R.Fee + 1] = job.fee or 0
         if checkpoint then checkpoint() end
     end
     return results

@@ -108,7 +108,8 @@ function JobSnapshot.build(ships, board, claims, params)
         if Registry:hasEntity(offer.source) and Registry:hasEntity(offer.destination) then
             addItem(offer.itemId)
             push(trades, L.Trade, { Source = offer.source.id, Destination = offer.destination.id, Item = offer.itemId,
-                Buy = offer.buyPrice, Sell = offer.sellPrice, Supply = offer.supply, Demand = offer.demand })
+                Buy = offer.buyPrice, Sell = offer.sellPrice, Supply = offer.supply, Demand = offer.demand,
+                Fee = offer.fee or 0 })
         end
     end
     s.trades = trades

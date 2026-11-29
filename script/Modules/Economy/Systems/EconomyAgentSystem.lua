@@ -344,7 +344,7 @@ function EconomyAgentSystem:jobOf(values, base)
     local kind = values[base + R.Kind]
     local item, quantity = values[base + R.Item], values[base + R.Quantity]
     local source, destination = values[base + R.Source], values[base + R.Destination]
-    local job = { claims = {}, score = values[base + R.Score] }
+    local job = { claims = {}, score = values[base + R.Score], fee = values[base + R.Fee] or 0 }
     if kind == Kind.Sale then
         job.kind, job.stage = "sale", "sell"
         job.itemId, job.quantity, job.destination, job.sellPrice = item, quantity, destination, values[base + R.Sell]
@@ -656,12 +656,19 @@ function EconomyAgentSystem:sell(ship, agent)
         local sold, earned = MarketplaceSystem:sellNow(station, ship, job.itemId, held,
             math.max(1, math.floor(job.sellPrice * (1 - self.priceSlack))))
         local activity = (job.kind == "mining" or job.kind == "salvage") and job.kind or (job.kind == "sale" and "sale" or "trade")
+        -- A freight contract: the station pays its fee for each unit delivered, as far as it can.
+        local fee = math.min((job.fee or 0) * sold, AccountManager:balanceOf(station))
+        if fee > 0 and AccountManager:transfer(AccountManager:accountOf(station), AccountManager:accountOf(ship), fee, "freight") then
+            agent:addEarnings("freight", fee)
+        else
+            fee = 0
+        end
         agent:addEarnings(activity, earned)
-        PeopleManager:reportEarnings(ship, activity, earned)
+        PeopleManager:reportEarnings(ship, activity, earned + fee)
         if sold > 0 then
             agent.trips = agent.trips + 1
-            Log.Debug("[EconomyAgent] %s sold %d %s at %s for %d", tostring(ship), sold, itemName(job.itemId),
-                nameOf(job.destination), earned)
+            Log.Debug("[EconomyAgent] %s sold %d %s at %s for %d (freight fee %d)", tostring(ship), sold,
+                itemName(job.itemId), nameOf(job.destination), earned, fee)
         end
     end
     -- Whatever didn't sell is sold elsewhere by the next job; the agent stays docked till then.

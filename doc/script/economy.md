@@ -101,7 +101,7 @@ and each time it is free `EconomyAgentSystem` chooses the best of them by profit
 | Job | Needs | Pays |
 |---|---|---|
 | Sale | cargo | what the best-paying station within reach bids for it |
-| Trade | a hold | the margin between a station's ask and another's bid |
+| Trade | a hold | the margin between a station's ask and another's bid, plus its freight fee |
 | Mining | a mining laser | the bid for the ore at a station |
 | Patrol | weapons | what the threatened station pays (see [factions](factions.md)) |
 | Raid | weapons, a marauder faction | what the fence pays for the loot |
@@ -140,12 +140,18 @@ stateDiagram-v2
   nearest station to wait, and keeps looking for work on the way.
 - **Trades** happen docked, after `serviceS`, at once, within `priceSlack` of the planned price.
   What didn't sell is sold by the next job. Earnings are kept per kind of job.
+- **Freight contracts.** A station short of an input (its stock below `freightBelow`, a quarter, of its
+  target) offers a fee a unit delivered on top of its bid (`MarketMakerSystem`): `freightFeeShare` of
+  the bid at an empty stock, less as it fills, and all its fees within `freightBudgetShare` of its
+  balance. The fee is for freight the market wouldn't move: the board puts it only on a route whose
+  bid isn't above the ask, which then opens when `bid + fee > ask`; the station pays it to the ship's
+  owner for what is sold to it on that route, as far as it can, under `freight` in the ledger.
 
 ## The ledger
 
 Credit moves name a category (`AccountManager:deposit`, `withdraw`, `transfer`): `income` (a
-recipe's), `sales` and `purchases` (booked at settlement, out of escrow), `patrol`, `ships`, `wages`
-and `loot`. Moves into and out of escrow name none. The ledger adds each to its owner and category
+recipe's), `sales` and `purchases` (booked at settlement, out of escrow), `patrol`, `freight`,
+`ships`, `wages` and `loot`. Moves into and out of escrow name none. The ledger adds each to its owner and category
 until it is taken (`takeLedger`, by `EconomySampler`), and sales and income feed each owner's
 earning rate (`earningRate`, averaged over half an hour), which prices what a station can afford.
 
