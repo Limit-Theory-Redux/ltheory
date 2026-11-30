@@ -148,15 +148,16 @@ function ActionBinding:readBind(bind)
     end
     
     if t == Enums.ControlType.MouseX then
+        -- The mouse's position is in physical pixels (the window's size times its scale factor).
         local pos = Input:mouse():position()
-        local sx = Window:width()
+        local sx = Window:physicalWidth()
         local normalized = Math.Clamp(2.0 * pos.x / sx - 1.0, -1.0, 1.0)
         return normalized * (bind.mult or 1.0)
     end
 
     if t == Enums.ControlType.MouseY then
         local pos = Input:mouse():position()
-        local sy = Window:height()
+        local sy = Window:physicalHeight()
         local normalized = Math.Clamp(2.0 * pos.y / sy - 1.0, -1.0, 1.0)
         return normalized * (bind.mult or 1.0)
     end
