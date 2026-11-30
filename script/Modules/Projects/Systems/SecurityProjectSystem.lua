@@ -77,7 +77,7 @@ end
 
 function SecurityProjectSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
-    DamageEvents.subscribe(function(victim, attacker)
+    DamageEvents:subscribe(function(victim, attacker)
         if victim and attacker and self.lastHit[victim.id] ~= nil then self.lastHit[victim.id] = attacker.id end
     end)
 end
