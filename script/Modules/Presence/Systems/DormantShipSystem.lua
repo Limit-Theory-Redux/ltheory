@@ -157,6 +157,20 @@ function DormantShipSystem:check()
             end
         end
     end
+    -- The leader a ship in the scene follows, and the ship it circles, stay in the scene too: its
+    -- navigation reads their bodies (`NavOrderSystem` lets go of one that leaves).
+    local Nav = require("Modules.Navigation")
+    for _, kind in ipairs({ Nav.Components.FollowOrder, Nav.Components.OrbitOrder }) do
+        for order, spec in Registry:iterEntities(kind) do
+            local navOrder = order:get(Nav.Components.NavOrder)
+            local status = order:get(Nav.Components.OrderStatus)
+            local ship = navOrder and Registry:getEntityById(navOrder:getShipId())
+            local id = spec.getLeaderEntityId and spec:getLeaderEntityId() or spec:getTargetEntityId()
+            if ship and id and not (status and status:hasEnded()) and not ship:get(PresenceComponents.Dormant) then
+                targeted[id] = true
+            end
+        end
+    end
     for ship in Registry:view(PresenceComponents.Dormant) do
         local body = bodyOf(ship)
         if targeted[ship.id] or (eye and body and distance(body:getPos(), eye) <= self.wakeRange) then
