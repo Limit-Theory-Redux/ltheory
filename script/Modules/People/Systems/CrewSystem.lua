@@ -32,7 +32,7 @@ end
 
 function CrewSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
-    DamageEvents.subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
+    DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
 end
 
 ---@param e EventData
@@ -71,7 +71,7 @@ end
 ---@param victim Entity
 ---@param attacker Entity|nil
 function CrewSystem:onHit(victim, attacker)
-    local post = DamageEvents.rootOf(victim)
+    local post = DamageEvents:rootOf(victim)
     if not post or not post:get(People.Crew) or not attacker then return end
     local faction = FactionManager:factionOf(attacker)
     local subject = (faction or attacker).id
