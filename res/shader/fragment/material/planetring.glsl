@@ -185,7 +185,12 @@ void main() {
 
     const float sunIntensity = 1.0;
     vec3 sun = sunIntensity * phase * shadow * shadowTint * nebulaLightTint(normalize(starDir), spaceLightTint);
-    vec3 ambient = vec3(planetshine + 0.02);
+    // Ambient: planetshine, and the nebula's light on the face toward the eye,
+    // lifted as on ships and rocks (light/global's ambientScale), so a dense
+    // band seen from its unlit side is dark but not black.
+    vec3 Nw = normalize(normal);
+    if (dot(Nw, eye - pos) < 0.0) Nw = -Nw;
+    vec3 ambient = vec3(planetshine) + 2.5 * linear(textureLod(irMap, Nw, 8.0).xyz);
     vec3 color = albedo * (sun * S + ambient * coverage) / max(coverage, 1e-3);
     float outAlpha = coverage;
 
