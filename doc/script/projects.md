@@ -56,7 +56,7 @@ reach it, each with what it needs and what it costs. The first set:
 | **Build ship** | a hull and role, at a shipyard | the ship exists, crewed | order at a shipyard (price); or Supply its parts to the owner's shipyard |
 | **Fleet** | a role and a count | never by itself: it keeps the count (standing) | Build ship, one at a time |
 | **Secure** | an area (a station or a hotspot) | its danger below a level for a while | own fighters (assign), hire (post a sweep / defense contract) |
-| **Escort** | a ship and its route | the ship arrives | own fighter, hire (escort contract) |
+| **Escort** | a ship and its route | the ship arrives (a ship with no captain's job, the player's: a set time) | own fighter, hire (escort contract) |
 | **Destroy** | a ship or a station | it is gone | own fighters, hire (a destroy contract with an escrowed bounty) |
 | **Explore** | a region | it has been seen | own scout, hire |
 
@@ -102,7 +102,10 @@ Watches conditions and runs consequences, so nothing polls by hand:
   in `SpawnerSystem`), Supply projects for its stations' inputs that run short (today's freight fees
   become the contracts of those projects), Secure projects for its hotspots (today's sweeps and
   defense jobs become their contracts).
-- **Captains** (later): an independent captain's standing project ("earn a living") is what the job
+- **Captains**: an independent captain with savings of `saveShips` times a ship's price, fewer than
+  `maxShips` ships and none on order sets a Build ship project for another of the kind it flies
+  (`CaptainProjectSystem`): it grows into a small company, its new ships beside the shipyard, crewed
+  by its employees. Its standing project ("earn a living") is still what the job
   planner does now; a captain with savings may set a Build ship project to grow into a small company.
 - **The player** (later, with BFett's Projects screen): the same kinds, chosen from drop-down lists
   (kind, target, condition, method, next), the player's ships assigned or work posted as contracts.

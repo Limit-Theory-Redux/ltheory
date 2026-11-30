@@ -85,6 +85,20 @@ function PlayerContracts:create(spec)
         takers = spec.takers or ProjectDefs.Takers.Anyone, failIf = spec.failIf, nextSpec = spec.nextSpec })
 end
 
+---Sets an Escort project for the ship the player flies: hired escorts (or the player's own, with
+---`takers` own) fly with it until `seconds` from now, paid `budget` in all out of the player's account.
+---@param seconds number
+---@param budget number
+---@param takers string|nil `ProjectDefs.Takers`; anyone by default
+---@return Entity|nil project
+function PlayerContracts:escortMe(seconds, budget, takers)
+    local ship = PlayerManager:getShip()
+    if not ship then return nil end
+    local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
+    return self:create({ kind = "Escort", budget = budget, takers = takers,
+        target = { ward = ship.id, untilTime = now + seconds }, failIf = { "Gone", entity = ship.id } })
+end
+
 ---The player's projects, open or ended (until forgotten).
 ---@return Entity[]
 function PlayerContracts:own()

@@ -67,6 +67,12 @@ function ProjectMethods.setShipyard(hook)
     shipyard = hook
 end
 
+---What a ship costs now (a shipyard's hull, or the spawner's price), or nil with nobody selling.
+---@return number|nil
+function ProjectMethods.shipEstimate()
+    return shipyard and shipyard.estimate() or nil
+end
+
 -- Who may take a project's contracts, as the job planner reads it.
 ProjectMethods.TakerCodes = { anyone = 0, allied = 1, own = 2 }
 

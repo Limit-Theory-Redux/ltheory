@@ -158,7 +158,8 @@ end
 
 ---Lets projects buy ships (`ProjectMethods.setShipyard`): a hull at a shipyard at its asking price,
 ---paid out of the project's escrow, or `shipCost` where the system has no shipyard; the ship is
----spawned beside the owner's faction's first station. It also tells whether a hull is on hand, and
+---spawned beside the owner's faction's first station (an owner with none, the player, beside the
+---shipyard, or the system's first station). It also tells whether a hull is on hand, and
 ---what parts a hull takes at a shipyard, for projects that supply them.
 function SpawnerSystem:offerShipyard()
     local spawner = self
@@ -218,22 +219,26 @@ function SpawnerSystem:offerShipyard()
             for _, station in ipairs(entry and entry.stations or {}) do
                 if Registry:hasEntity(station) then home = station break end
             end
-            if not home then return false end
             local paid = 0
             if spawner:hasShipyard() then
                 local yard, inventory = yardWithHull()
                 if not yard then return false end
+                -- An owner with no faction home (the player) gets its ship beside the shipyard.
+                home = home or yard
                 local price = EconomySystems.Marketplace:getSuggestedAskPrice(yard, hullId)
                 if data.escrow < price then return false end
                 paid = ProjectManager:pay(project, yard, price, "ships")
                 InventoryManager:remove(inventory, hullId, 1)
             else
+                -- With no shipyard, a ship for an owner with no faction home comes by the first station.
+                home = home or (spawner.stations[1] and spawner.stations[1].entity)
+                if not home or not Registry:hasEntity(home) then return false end
                 paid = ProjectManager:spend(project, spawner.shipCost)
                 if paid <= 0 then return false end
             end
             local ship = spawner:spawnAgent({ kind = data.target.role, position = spawner:besideStation(home, #spawner.agents + 1),
                 owner = leader })
-            Log.Debug("[Spawner] %s's project bought %s for %d", tostring(entry.entity), tostring(ship), paid)
+            Log.Debug("[Spawner] %s's project bought %s for %d", tostring(entry and entry.entity or leader), tostring(ship), paid)
             return true
         end,
     })
