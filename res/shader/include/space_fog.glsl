@@ -17,7 +17,8 @@
    Usage: #include space_fog (needs `envMap` and `irMap`: fragment).
      spaceHaze                  the haze's strength (the setting; 1 = default)
      spaceFogDensity            extinction of the medium per world unit
-     spaceBackdropHaze(V)       the haze colour looking along V (eye to point)
+     spaceBackdropHaze(V)       the veil over the backdrop looking along V
+     spaceFogColor(V)           the haze colour in front of something along V (eye to point)
      spaceFog(color, V, dist)   something `dist` world units away, fogged
      spaceFogGlow(V, dist)      the star's light the medium scatters toward the eye over `dist`
 ----------------------------------------------------------------------------- */
@@ -45,10 +46,24 @@ const float spaceLightTint  = 1.0;     // how far the star's light takes the neb
 // between the nebula's bright wisps fill with its glow instead of going black.
 const float spaceHazeSaturation = 2.2; // the haze is the nebula's colour, deepened
 
-vec3 spaceBackdropHaze(vec3 V) {
-  vec3 h = 0.5 * linear(textureLod(envMap, V, spaceHazeLod).xyz) + 0.5 * linear(texture(irMap, V).xyz);
+vec3 spaceHazeOf(vec3 V, float lod, float irLod) {
+  vec3 h = 0.5 * linear(textureLod(envMap, V, lod).xyz) + 0.5 * linear(textureLod(irMap, V, irLod).xyz);
   float lum = dot(h, vec3(0.2126, 0.7152, 0.0722));
   return max(mix(vec3(lum), h, spaceHazeSaturation), vec3(0.0));
+}
+
+// The veil over the backdrop itself: the nebula softened (its wisps soften
+// into glow), sharp enough not to look low resolution.
+vec3 spaceBackdropHaze(vec3 V) {
+  return spaceHazeOf(V, spaceHazeLod, 0.0);
+}
+
+// The haze in front of something (a planet, a station, a ring): the medium
+// lit by the nebula from all round, so the nebula's average colour about V
+// (the maps' coarsest mips), none of the shapes behind the object: with them a
+// far planet, mostly veiled, showed the nebula's wisps as if see-through.
+vec3 spaceFogColor(vec3 V) {
+  return spaceHazeOf(V, 10.0, 6.0);
 }
 
 // The colour the star's light takes in the nebula (as in the original game,
@@ -106,7 +121,7 @@ vec3 spaceFogGlow(vec3 V, float dist) {
 }
 
 vec3 spaceFog(vec3 color, vec3 V, float dist) {
-  return mix(color, spaceBackdropHaze(V), spaceFogAmount(dist));
+  return mix(color, spaceFogColor(V), spaceFogAmount(dist));
 }
 
 #endif

@@ -11,7 +11,7 @@
      octaves of 3D value noise in world space, so they stay put as the camera
      flies through; the lattice offsets come from the CPU in double precision).
    - out.a: the transmittance from the eye to the surface. The composite fades
-     the surface by it toward the blurred backdrop behind (spaceBackdropHaze).
+     the surface by it toward the haze's colour (spaceFogColor).
    - out.rgb: sunlight scattered by the medium toward the eye (forward phase
      function: bright toward the star, dim away from it), tinted by the nebula,
      shadowed by planets and moons (light shafts). The
