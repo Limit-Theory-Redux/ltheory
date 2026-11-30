@@ -354,13 +354,16 @@ function ProjectileSystem:update(state, dt)
             if impactHealth then
                 local defense = bestHitEntity:get(
                     require("Modules.Constructs.Components").Defense)
+                -- A shot may hit shields harder or softer than hulls (`shieldMultiplier`,
+                -- `hullMultiplier`): the shield takes its share first, the hull what got through.
                 local totalDamage = component:getDamage()
+                local shieldMultiplier = component.shieldMultiplier or 1
                 local absorbed = 0
                 if defense then
-                    absorbed = math.min(defense:getCurrentShield(), totalDamage)
+                    absorbed = math.min(defense:getCurrentShield(), totalDamage * shieldMultiplier)
                     defense:setCurrentShield(defense:getCurrentShield() - absorbed)
                 end
-                local remaining = totalDamage - absorbed
+                local remaining = (totalDamage - absorbed / shieldMultiplier) * (component.hullMultiplier or 1)
                 if remaining > 0 then
                     self:applyDamage(component, impactHealth, remaining)
                 end

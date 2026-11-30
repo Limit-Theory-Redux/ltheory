@@ -446,7 +446,10 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
         bodyMesh = nil,
     })
     -- Each shot's own phase for its look's noise (`ProjectileRenderSystem`).
-    entity:get(ConstructComponents.Projectile).seed = (shotSerial * 0.618034) % 1 * 97
+    local shot = entity:get(ConstructComponents.Projectile)
+    shot.seed = (shotSerial * 0.618034) % 1 * 97
+    -- How hard it hits shields and hulls, against its damage (an ion bolt strips shields).
+    shot.shieldMultiplier, shot.hullMultiplier = projectile.shieldMultiplier, projectile.hullMultiplier
     table.insert(self.projectiles, {
         entity = entity,
         body = entity:get(PhysicsComponents.RigidBody):getRigidBody(),
