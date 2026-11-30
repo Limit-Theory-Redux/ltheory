@@ -13,7 +13,9 @@
 --   LTHEORY_MODEL_HOURS   instead of years: hours to run, for comparing with Testbeds/EconomySim
 --   LTHEORY_MODEL_SET     the model's numbers to set, "name=value,name=value" (e.g. costFloor=0)
 --   LTHEORY_MODEL_SEED    the model's own chance (default 1): runs of a system differ by it
---   LTHEORY_MODEL_LOG     a CSV file for every report (`time,trips,runs,traded,income,loot,...`)
+--   LTHEORY_MODEL_LOG     a CSV file for every report (`set,time,trips,runs,traded,income,...`)
+--   LTHEORY_MODEL_SWEEP   a file of numbers to set, a line a run ("tripS=120,mineRunS=300"): each runs
+--                         from the same start, logged to the CSV by its line's number (for fitting)
 -- Design: doc/script/economy-model.md
 
 local Registry          = require('Core.ECS.Registry')
@@ -47,6 +49,16 @@ local function ownerKey(entity)
     return faction and tostring(faction.id) or "independent"
 end
 
+---Sets the model's numbers from "name=value,name=value".
+---@param model EconomyModel
+---@param spec string|nil
+local function setNumbers(model, spec)
+    for name, value in (spec or ""):gmatch("([%w_]+)=([%d.eE+-]+)") do
+        assert(type(model[name]) == "number", "EconomyCentury: no model number " .. name)
+        model[name] = tonumber(value)
+    end
+end
+
 ---The game's economy as a model.
 ---@return EconomyModel
 function EconomyCentury:buildModel()
@@ -55,10 +67,7 @@ function EconomyCentury:buildModel()
     model.mineLoad = require('Modules.Economy.Systems.MiningSystem'):expectedRate()
         * require('Modules.Economy.Systems.EconomyAgentSystem').miningRunS
     model.haulerMass = require('Shared.Definitions.ShipKindDefs').Hauler.capacity
-    for name, value in (os.getenv('LTHEORY_MODEL_SET') or ""):gmatch("([%w_]+)=([%d.eE+-]+)") do
-        assert(type(model[name]) == "number", "EconomyCentury: no model number " .. name)
-        model[name] = tonumber(value)
-    end
+    setNumbers(model, os.getenv('LTHEORY_MODEL_SET'))
     for _, entry in ipairs(SpawnerSystem:getFactions()) do
         if Registry:hasEntity(entry.entity) then
             model:addOwner(tostring(entry.entity.id), { name = entry.entity:get(Factions.Faction):getName(),
@@ -87,7 +96,8 @@ function EconomyCentury:buildModel()
             local production = entity:get(Economy.Production)
             for _, line in ipairs(production and production:getLines() or {}) do recipes[#recipes + 1] = line.recipe end
             model:addStation({ name = station.name, kind = station.kind, owner = ownerKey(entity), recipes = recipes, stock = stock,
-                credits = AccountManager:balanceOf(entity) + MarketplaceSystem:creditsHeldBy(entity, entity) })
+                credits = AccountManager:balanceOf(entity) + MarketplaceSystem:creditsHeldBy(entity, entity),
+                capCycles = production and production:getStockCapCycles() or nil })
         end
     end
     for _, item, quantity, yield in Registry:iterEntities(Economy.Item, Economy.Quantity, Economy.Yield) do
@@ -96,35 +106,63 @@ function EconomyCentury:buildModel()
     return model
 end
 
----@param data EventData
-function EconomyCentury:onPreSim(data)
-    EconomyGame.onPreSim(self, data)
-    if self.modelDone or #SpawnerSystem:getAgents() == 0 or MarketplaceSystem:now() < 1 then return end
-    self.modelDone = true
-    local model = self:buildModel()
-    Log.Info("EconomyCentury: %d stations, a step of %d s, %.0f s to run", #model.stations, STEP_S, RUN_S)
-    local logPath = os.getenv('LTHEORY_MODEL_LOG')
-    local file = logPath and io.open(logPath, "w")
-    local KEYS = { "time", "trips", "runs", "traded", "income", "loot", "stationCredits", "owners", "ships", "prices", "uptime",
-        "broke", "starved" }
-    if file then file:write(table.concat(KEYS, ","), "\n") end
-    local started, nextReport = os.clock(), REPORT_S
+-- The numbers each report line logs, in the CSV's order.
+local KEYS = { "time", "trips", "runs", "traded", "income", "loot", "stationCredits", "owners", "ships", "prices", "uptime",
+    "broke", "starved" }
+
+---Runs a model for `RUN_S`, logging a report every `REPORT_S` (and a CSV row, tagged with `set`).
+---@param model EconomyModel
+---@param file file*|nil
+---@param set integer The parameter set's number (0 without a sweep)
+---@param quiet boolean No log lines
+function EconomyCentury:runModel(model, file, set, quiet)
+    local nextReport = REPORT_S
     while model.time < RUN_S do
         model:step(math.min(STEP_S, RUN_S - model.time))
         if model.time >= nextReport then
             local line, numbers = model:report()
-            Log.Info("EconomyCentury: %s", line)
+            if not quiet then Log.Info("EconomyCentury: %s", line) end
             if file then
-                local row = {}
-                for i, key in ipairs(KEYS) do row[i] = string.format("%.6g", numbers[key]) end
+                local row = { tostring(set) }
+                for i, key in ipairs(KEYS) do row[i + 1] = string.format("%.6g", numbers[key]) end
                 file:write(table.concat(row, ","), "\n")
             end
             nextReport = nextReport + REPORT_S
         end
     end
+end
+
+---@param data EventData
+function EconomyCentury:onPreSim(data)
+    EconomyGame.onPreSim(self, data)
+    if self.modelDone or #SpawnerSystem:getAgents() == 0 or MarketplaceSystem:now() < 1 then return end
+    self.modelDone = true
+    local logPath = os.getenv('LTHEORY_MODEL_LOG')
+    local file = logPath and io.open(logPath, "w")
+    if file then file:write("set,", table.concat(KEYS, ","), "\n") end
+    local started = os.clock()
+    local sweep = os.getenv('LTHEORY_MODEL_SWEEP')
+    if sweep then
+        -- A run for each line of the sweep file: its numbers over the base ones (LTHEORY_MODEL_SET),
+        -- each from the game's same start.
+        local set = 0
+        for line in io.lines(sweep) do
+            if line:match("%S") then
+                set = set + 1
+                local model = self:buildModel()
+                setNumbers(model, line)
+                self:runModel(model, file, set, true)
+            end
+        end
+        Log.Info("EconomyCentury: swept %d sets in %.1f s", set, os.clock() - started)
+    else
+        local model = self:buildModel()
+        Log.Info("EconomyCentury: %d stations, a step of %d s, %.0f s to run", #model.stations, STEP_S, RUN_S)
+        self:runModel(model, file, 0, false)
+        Log.Info("EconomyCentury: done in %.1f s", os.clock() - started)
+        for _, line in ipairs(model:markets()) do Log.Info("EconomyCentury: %s", line) end
+    end
     if file then file:close() end
-    Log.Info("EconomyCentury: done in %.1f s", os.clock() - started)
-    for _, line in ipairs(model:markets()) do Log.Info("EconomyCentury: %s", line) end
     self:quit(Core.ExitCode.Success)
 end
 
