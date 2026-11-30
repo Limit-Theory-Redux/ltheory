@@ -228,21 +228,28 @@ local graphicsTab = flatten {
             UserSettings.applyFov()
         end
     },
-    checkRow(272, 456, "Vertical Sync",
+    UIComponent.MenuSlider {
+        x = 160, y = 436, label = "Space Haze",
+        toolTip = "How thick the haze between you and distant things is:\nhow far planets, stations and ships sink into the nebula's colour.\n100% is the default.",
+        min = 0, max = 2, increment = 0.05, format = percent,
+        get = function() return GameState.render.spaceHaze end,
+        set = function(v) GameState.render.spaceHaze = v end
+    },
+    checkRow(272, 562, "Vertical Sync",
         "Waits for the screen's refresh before showing a frame:\nno tearing, but the frame rate is capped to the refresh rate.",
         function() return GameState.render.vsync end,
         function(v)
             GameState.render.vsync = v
             UserSettings.applyVsync()
         end),
-    checkRow(272, 518, "Smoothing",
+    checkRow(272, 624, "Smoothing",
         "Smooths jagged edges (FXAA). Cheap; supersampling smooths them better.",
         function() return GameState.render.smoothing end,
         function(v)
             GameState.render.smoothing = v
             UserSettings.applyPostFx()
         end),
-    checkRow(272, 580, "Bloom",
+    checkRow(272, 686, "Bloom",
         "The glow around bright light sources.",
         function() return GameState.render.bloom end,
         function(v)

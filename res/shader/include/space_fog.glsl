@@ -15,6 +15,7 @@
    atmospheres) uses the analytic one here, with the same medium.
 
    Usage: #include space_fog (needs `envMap` and `irMap`: fragment).
+     spaceHaze                  the haze's strength (the setting; 1 = default)
      spaceFogDensity            extinction of the medium per world unit
      spaceBackdropHaze(V)       the haze colour looking along V (eye to point)
      spaceFog(color, V, dist)   something `dist` world units away, fogged
@@ -23,11 +24,21 @@
 
 #include gamma
 
-const float spaceFogDensity = 1.5e-3;  // per world unit: 36 % at 300, 78 % at 1000, capped at spaceFogMax beyond
-const float spaceFogMax     = 0.9;     // the most the haze takes: a far planet is mostly veiled, still a shape
+// At the haze's default strength (spaceHaze 1):
+const float spaceFogBaseDensity = 1.5e-3; // per world unit: 36 % at 300, 78 % at 1000, capped at spaceFogMax beyond
+const float spaceFogBaseMax     = 0.9;    // the most the haze takes: a far planet is mostly veiled, still a shape
+const float spaceBaseSkyHaze    = 0.6;    // how much haze lies over the backdrop (softens its wisps, fills its black)
 const float spaceHazeLod    = 5.0;     // the nebula map's mip the haze takes its colour from
 const float spaceLightTint  = 1.0;     // how far the star's light takes the nebula's hue
-const float spaceSkyHaze    = 0.6;     // how much haze lies over the backdrop (softens its wisps, fills its black)
+
+// The haze's strength, Settings > Graphics > Space Haze (Renderer:setSpaceHaze,
+// the w of the view block's star direction): 0 none, 1 the default, 2 twice as
+// dense. The medium thickens with it; how much it can veil and its veil over
+// the backdrop grow with it up to the default, then only a little more.
+#define spaceHaze (ubo_starDir.w)
+#define spaceFogDensity (spaceFogBaseDensity * spaceHaze)
+#define spaceFogMax (min(spaceFogBaseMax * spaceHaze, mix(spaceFogBaseMax, 0.97, clamp(spaceHaze - 1.0, 0.0, 1.0))))
+#define spaceSkyHaze (spaceBaseSkyHaze * min(spaceHaze, 1.0 + 0.3 * clamp(spaceHaze - 1.0, 0.0, 1.0)))
 
 // The haze: half the backdrop behind it, softened, and half the nebula's light
 // from all round (the irradiance map), which the medium scatters too: the gaps
