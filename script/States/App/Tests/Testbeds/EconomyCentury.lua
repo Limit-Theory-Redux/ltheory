@@ -122,14 +122,21 @@ end
 local KEYS = { "time", "trips", "runs", "traded", "income", "loot", "stationCredits", "owners", "ships", "prices", "uptime",
     "broke", "starved" }
 
----Runs a model for `RUN_S`, logging a report every `REPORT_S` (and a CSV row, tagged with `set`).
+-- The most simulated time a frame runs of one long model run: the app stays responsive (a run that
+-- took a whole frame for hours was killed).
+local SLICE_S = 30 * 86400
+
+---Runs a model until `untilS` (all of `RUN_S` by default), logging a report every `REPORT_S` (and a
+---CSV row, tagged with `set`).
 ---@param model EconomyModel
 ---@param file file*|nil
 ---@param set integer The parameter set's number (0 without a sweep)
 ---@param quiet boolean No log lines
-function EconomyCentury:runModel(model, file, set, quiet)
-    local nextReport = REPORT_S
-    while model.time < RUN_S do
+---@param untilS number|nil
+function EconomyCentury:runModel(model, file, set, quiet, untilS)
+    model.nextReport = model.nextReport or REPORT_S
+    local nextReport = model.nextReport
+    while model.time < math.min(RUN_S, untilS or RUN_S) do
         model:step(math.min(STEP_S, RUN_S - model.time))
         if model.time >= nextReport then
             local line, numbers = model:report()
@@ -142,11 +149,14 @@ function EconomyCentury:runModel(model, file, set, quiet)
             nextReport = nextReport + REPORT_S
         end
     end
+    model.nextReport = nextReport
 end
 
 ---@param data EventData
 function EconomyCentury:onPreSim(data)
     EconomyGame.onPreSim(self, data)
+    -- A single long run goes on a slice a frame.
+    if self.running then return self:runSlice() end
     if self.modelDone or #SpawnerSystem:getAgents() == 0 or MarketplaceSystem:now() < 1 then return end
     self.modelDone = true
     local logPath = os.getenv('LTHEORY_MODEL_LOG')
@@ -170,11 +180,24 @@ function EconomyCentury:onPreSim(data)
     else
         local model = self:buildModel()
         Log.Info("EconomyCentury: %d stations, a step of %d s, %.0f s to run", #model.stations, STEP_S, RUN_S)
-        self:runModel(model, file, 0, false)
-        Log.Info("EconomyCentury: done in %.1f s", os.clock() - started)
-        for _, line in ipairs(model:markets()) do Log.Info("EconomyCentury: %s", line) end
+        self.running = { model = model, file = file, started = started }
+        return self:runSlice()
     end
     if file then file:close() end
+    self:quit(Core.ExitCode.Success)
+end
+
+---Runs the next slice of the single run (`SLICE_S`); at its end, logs every market and quits.
+function EconomyCentury:runSlice()
+    local run = self.running
+    local model = run.model
+    self:runModel(model, run.file, 0, false, model.time + SLICE_S)
+    if run.file then run.file:flush() end
+    if model.time < RUN_S then return end
+    self.running = nil
+    Log.Info("EconomyCentury: done in %.1f s", os.clock() - run.started)
+    for _, line in ipairs(model:markets()) do Log.Info("EconomyCentury: %s", line) end
+    if run.file then run.file:close() end
     self:quit(Core.ExitCode.Success)
 end
 
