@@ -89,6 +89,9 @@ function SpawnerSystem:registerVars()
     -- for (at most `maxFleetPerKind`); it buys them before ships for other work.
     self.defenseShare = 0.03
     self.fighterUpkeepPerHour = 1500
+    -- Whatever the budget pays for, a faction keeps a fighter for every this many of its unarmed ships
+    -- (haulers, miners): their escorts, which a fleet sized by earnings alone leaves no fighter free for.
+    self.unarmedPerFighter = 3
     -- The hull designs a faction builds a kind of ship in.
     self.designsPerKind = 3
     -- How long a destroyed ship stays in the scene, in simulated seconds.
@@ -741,13 +744,17 @@ function SpawnerSystem:hasShipyard()
     return false
 end
 
----How many fighters a faction's defense budget pays for: `defenseShare` of what its leader's account
----earns an hour over the upkeep of one, at most `maxFleetPerKind`.
+---How many fighters a faction keeps: what its defense budget pays for (`defenseShare` of what its
+---leader's account earns an hour over the upkeep of one), and at least one for every
+---`unarmedPerFighter` of its unarmed ships; at most `maxFleetPerKind`.
 ---@param leader Entity
+---@param unarmed integer|nil Its unarmed ships
 ---@return integer
-function SpawnerSystem:defenseFleetOf(leader)
+function SpawnerSystem:defenseFleetOf(leader, unarmed)
     local budget = AccountManager:earningRate(leader) * 3600 * self.defenseShare
-    return math.min(self.maxFleetPerKind, math.floor(budget / self.fighterUpkeepPerHour))
+    local paid = math.floor(budget / self.fighterUpkeepPerHour)
+    local escorts = math.ceil((unarmed or 0) / self.unarmedPerFighter)
+    return math.min(self.maxFleetPerKind, math.max(paid, escorts))
 end
 
 ---Keeps a faction leader's standing Fleet project for a role at `count` ships, opening it when it has
@@ -774,7 +781,8 @@ end
 ---`shipCost`. Marauders buy a fighter only out of loot to spare (twice its cost), while there is twice
 ---as much prey as their fighters; they don't buy from shipyards.
 ---Lost ships are replaced the same way. A faction's defense fleet is a standing Fleet project kept
----at what its defense budget pays for (`defenseFleetOf`, `keepFleetProject`), which orders the
+---at what its defense budget pays for and its unarmed ships call for (`defenseFleetOf`,
+---`keepFleetProject`), which orders the
 ---fighters; the faction pays their upkeep here.
 function SpawnerSystem:upkeepFleets()
     if #self.factions == 0 then return end
@@ -807,7 +815,11 @@ function SpawnerSystem:upkeepFleets()
         if not marauders then
             -- Its defense fleet is a standing Fleet project (doc/script/projects.md), kept at what its
             -- defense budget pays for; the project orders the fighters.
-            self:keepFleetProject(entry.leader, "Fighter", self:defenseFleetOf(entry.leader))
+            local unarmed = 0
+            for kind, count in pairs(fleet) do
+                if not (ShipKinds[kind] or {}).armed then unarmed = unarmed + count end
+            end
+            self:keepFleetProject(entry.leader, "Fighter", self:defenseFleetOf(entry.leader, unarmed))
         end
         if marauders then
             -- Marauders buy a raider only out of loot to spare, while there is prey for more of them.
