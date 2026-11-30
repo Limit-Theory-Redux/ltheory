@@ -37,7 +37,11 @@ local StartPrices = require("Shared.Economy.StartPrices")
 ---undone (a fighter for every three unarmed ships; marauders a raider while prey outnumbers them);
 ---colonies' income is the money that comes in. `report` sums it up.
 ---@class EconomyModel
-local EconomyModel = Class("EconomyModel", function(self)
+local EconomyModel = Class("EconomyModel", function(self, seed)
+    -- Its chance (trip times, raids, when factions look at their fleets): seeded, so a run repeats.
+    self.rng = RNG.Create(seed or 1)
+    -- How much a pass's trips, runs and raids vary, a share either way.
+    self.jitter = 0.2
     -- A hauler's trip and a miner's run (mining, flight and docking), simulated seconds, calibrated
     -- against the flown economy; what a hauler carries by mass, and a miner's load a run, in units.
     self.tripS = 520
@@ -57,6 +61,10 @@ local EconomyModel = Class("EconomyModel", function(self)
     -- What a trader pays a station: a tax on each trade there (percent of its value) and a fee a dock.
     self.taxPercent = 2
     self.dockingFee = 25
+    -- Freight: an input below this share of its target pays a fee a unit delivered on top of its
+    -- bid, a share of the bid that grows as the stock empties (as `MarketMakerSystem`'s).
+    self.freightBelow = 0.25
+    self.freightFeeShare = 0.25
     -- A step longer than this is run as passes of it. A station's stock targets and caps cover a pass's
     -- throughput, whatever the step (a game station's cover four minutes): what it buys comes in
     -- during a pass all the same.
@@ -340,10 +348,12 @@ function EconomyModel:book()
         for itemId in pairs(inputs) do
             local price, q = self:bid(station, itemId)
             if price then
-                q = math.min(q, station.credits * self.bidBudgetShare / price)
+                local fill = (station.stock[itemId] or 0) / self:targetOf(station, itemId)
+                local fee = fill < self.freightBelow and price * self.freightFeeShare * (1 - fill / self.freightBelow) or 0
+                q = math.min(q, station.credits * self.bidBudgetShare / (price + fee))
                 if q >= 1 then
                     bids[itemId] = bids[itemId] or {}
-                    table.insert(bids[itemId], { station = station, itemId = itemId, price = price, q = q })
+                    table.insert(bids[itemId], { station = station, itemId = itemId, price = price, fee = fee, q = q })
                 end
             end
         end
@@ -357,7 +367,7 @@ end
 ---@param bids table<integer, table[]>
 function EconomyModel:haul(dt, asks, bids)
     local fleet, haulers = self:fleetOf("haulers")
-    self.tripCarry = (self.tripCarry or 0) + haulers * dt / self.tripS
+    self.tripCarry = (self.tripCarry or 0) + haulers * dt / self.tripS * (1 + self.jitter * (2 * self.rng:getUniform() - 1))
     local loss = self:raidLoss()
     self.short.haulers = false
     for _ = 1, 64 do
@@ -365,10 +375,10 @@ function EconomyModel:haul(dt, asks, bids)
         for _, a in ipairs(asks) do
             if a.q >= 1 then
                 for _, b in ipairs(bids[a.itemId] or {}) do
-                    if b.station ~= a.station and b.q >= 1 and b.price > a.price then
+                    if b.station ~= a.station and b.q >= 1 and b.price + b.fee > a.price then
                         local load = math.max(1, math.floor(self.haulerMass / massOf(a.itemId)))
                         local q = math.min(a.q, b.q, load * math.max(1, math.floor(self.tripCarry)))
-                        local value = (b.price - a.price) * q
+                        local value = (b.price + b.fee - a.price) * q
                         if not best or value > best.value then best = { a = a, b = b, q = math.floor(q), load = load, value = value } end
                     end
                 end
@@ -381,7 +391,7 @@ function EconomyModel:haul(dt, asks, bids)
         end
         local a, b, q = best.a, best.b, best.q
         local trips = math.ceil(q / best.load)
-        local delivered = q * (1 - loss)
+        local delivered = q * (1 - loss * (1 + self.jitter * (2 * self.rng:getUniform() - 1)))
         local from, to, itemId = a.station, b.station, a.itemId
         from.stock[itemId] = (from.stock[itemId] or 0) - q
         to.stock[itemId] = (to.stock[itemId] or 0) + delivered
@@ -389,8 +399,8 @@ function EconomyModel:haul(dt, asks, bids)
         local fromTax = a.price * q * self.taxPercent / 100 + self.dockingFee * trips
         local toTax = b.price * delivered * self.taxPercent / 100 + self.dockingFee * trips
         from.credits = from.credits + a.price * q + fromTax
-        to.credits = to.credits - b.price * delivered + toTax
-        payOwners(fleet, b.price * delivered - a.price * q - fromTax - toTax)
+        to.credits = to.credits - (b.price + b.fee) * delivered + toTax
+        payOwners(fleet, (b.price + b.fee) * delivered - a.price * q - fromTax - toTax)
         self:fence(a.price * (q - delivered))
         self:pull(from, itemId, a.price, q)
         self:pull(to, itemId, b.price, delivered)
@@ -410,7 +420,7 @@ function EconomyModel:mine(dt, bids)
     for _, field in pairs(self.fields) do
         field.amount = math.min(field.max, field.amount + field.regrow * dt)
     end
-    self.runCarry = (self.runCarry or 0) + miners * dt / self.mineRunS
+    self.runCarry = (self.runCarry or 0) + miners * dt / self.mineRunS * (1 + self.jitter * (2 * self.rng:getUniform() - 1))
     self.short.miners = false
     for _ = 1, 32 do
         local best = nil
@@ -448,7 +458,7 @@ function EconomyModel:fleets(dt)
     local hullId = Items.Constructs["ShipHull,Solo"].id
     self.untilFleet = self.untilFleet - dt
     local buying = self.untilFleet <= 0
-    if buying then self.untilFleet = self.fleetIntervalS end
+    if buying then self.untilFleet = self.fleetIntervalS * (1 + self.jitter * (2 * self.rng:getUniform() - 1)) end
     for _, owner in pairs(self.owners) do
         -- Ships wear out over their life (as a share of the fleet: the model's fleets are averages).
         for _, field in ipairs({ "haulers", "miners", "fighters" }) do
@@ -551,7 +561,8 @@ end
 
 ---The model's state in a line: its time, trips and runs, credits, fleets, prices and how the
 ---stations fare (their uptime, and the ones broke or starved).
----@return string
+---@return string line, table numbers time, trips, runs, traded, income, loot, stationCredits, owners,
+---ships, prices, uptime (percent), broke, starved
 function EconomyModel:report()
     local stationCredits, broke, uptime, starved = 0, 0, 0, {}
     local producers = 0
@@ -584,8 +595,11 @@ function EconomyModel:report()
         self.time / (365 * 86400), s.trips, s.runs, s.traded, s.income, s.loot, stationCredits, owners, ships, s.bought,
         s.retired, priceCount > 0 and priceSum / priceCount or 1, producers > 0 and 100 * uptime / producers or 0, broke,
         #starved > 0 and (", starved: " .. table.concat(starved, ", ")) or "")
+    local numbers = { time = self.time, trips = s.trips, runs = s.runs, traded = s.traded, income = s.income, loot = s.loot,
+        stationCredits = stationCredits, owners = owners, ships = ships, prices = priceCount > 0 and priceSum / priceCount or 1,
+        uptime = producers > 0 and 100 * uptime / producers or 0, broke = broke, starved = #starved }
     self.stats = { trips = 0, runs = 0, traded = 0, income = 0, loot = 0, bought = 0, retired = 0 }
-    return line
+    return line, numbers
 end
 
 return EconomyModel

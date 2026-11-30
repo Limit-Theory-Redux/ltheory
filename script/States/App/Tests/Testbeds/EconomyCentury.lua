@@ -12,6 +12,8 @@
 --   LTHEORY_MODEL_REPORT  simulated seconds between report lines (default a year)
 --   LTHEORY_MODEL_HOURS   instead of years: hours to run, for comparing with Testbeds/EconomySim
 --   LTHEORY_MODEL_SET     the model's numbers to set, "name=value,name=value" (e.g. costFloor=0)
+--   LTHEORY_MODEL_SEED    the model's own chance (default 1): runs of a system differ by it
+--   LTHEORY_MODEL_LOG     a CSV file for every report (`time,trips,runs,traded,income,loot,...`)
 -- Design: doc/script/economy-model.md
 
 local Registry          = require('Core.ECS.Registry')
@@ -48,7 +50,7 @@ end
 ---The game's economy as a model.
 ---@return EconomyModel
 function EconomyCentury:buildModel()
-    local model = EconomyModel()
+    local model = EconomyModel(tonumber(os.getenv('LTHEORY_MODEL_SEED')) or 1)
     -- A miner's load a run and a hauler's hold, as the game's.
     model.mineLoad = require('Modules.Economy.Systems.MiningSystem'):expectedRate()
         * require('Modules.Economy.Systems.EconomyAgentSystem').miningRunS
@@ -101,14 +103,26 @@ function EconomyCentury:onPreSim(data)
     self.modelDone = true
     local model = self:buildModel()
     Log.Info("EconomyCentury: %d stations, a step of %d s, %.0f s to run", #model.stations, STEP_S, RUN_S)
+    local logPath = os.getenv('LTHEORY_MODEL_LOG')
+    local file = logPath and io.open(logPath, "w")
+    local KEYS = { "time", "trips", "runs", "traded", "income", "loot", "stationCredits", "owners", "ships", "prices", "uptime",
+        "broke", "starved" }
+    if file then file:write(table.concat(KEYS, ","), "\n") end
     local started, nextReport = os.clock(), REPORT_S
     while model.time < RUN_S do
         model:step(math.min(STEP_S, RUN_S - model.time))
         if model.time >= nextReport then
-            Log.Info("EconomyCentury: %s", model:report())
+            local line, numbers = model:report()
+            Log.Info("EconomyCentury: %s", line)
+            if file then
+                local row = {}
+                for i, key in ipairs(KEYS) do row[i] = string.format("%.6g", numbers[key]) end
+                file:write(table.concat(row, ","), "\n")
+            end
             nextReport = nextReport + REPORT_S
         end
     end
+    if file then file:close() end
     Log.Info("EconomyCentury: done in %.1f s", os.clock() - started)
     for _, line in ipairs(model:markets()) do Log.Info("EconomyCentury: %s", line) end
     self:quit(Core.ExitCode.Success)
