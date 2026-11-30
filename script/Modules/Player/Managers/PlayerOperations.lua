@@ -96,11 +96,11 @@ end)
 -- in the code yet: projects buy ships only for factions, and escorts cover NPC haulers' laden legs.
 PlayerOperations.Kinds = {
     { id = "Supply", name = "Supply", group = "industry" },
-    { id = "BuildShip", name = "Build ship", group = "industry", unavailable = "Ships are built for factions only so far." },
-    { id = "Fleet", name = "Fleet", group = "industry", unavailable = "Ships are built for factions only so far." },
+    { id = "BuildShip", name = "Build ship", group = "industry" },
+    { id = "Fleet", name = "Fleet", group = "industry" },
     { id = "Secure", name = "Secure", group = "security" },
     { id = "Guard", name = "Guard", group = "security" },
-    { id = "Escort", name = "Escort", group = "security", unavailable = "Escorts cover NPC haulers' laden legs only so far." },
+    { id = "Escort", name = "Escort", group = "security", unavailable = "Escort projects cover NPC haulers' laden legs only so far: give your fighters escort orders under Fleets instead." },
     { id = "Destroy", name = "Destroy", group = "security" },
 }
 

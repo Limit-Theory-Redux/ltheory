@@ -100,9 +100,10 @@ what it sells at once.
 
 - A **task** is a project spec the player keeps: a `ProjectDefs` kind, its target (a station, an item
   and how many more for Supply; a station for Secure and Guard; a hostile ship for Destroy), who may
-  take its contracts, the money it puts in each run, and when it gives up. Build ship and Fleet don't
-  run for the player yet (projects buy ships for factions only), nor Escort (its contracts cover NPC
-  haulers' laden legs); `problem(task)` says why a task can't start.
+  take its contracts, the money it puts in each run, and when it gives up. Build ship and Fleet run
+  for the player too: the ships come beside the shipyard, crewed by the player's employees, into the
+  player's fleet. Escort doesn't (its contracts cover NPC haulers' laden legs; the fleet's escort
+  orders guard the player's ship); `problem(task)` says why a task can't start.
 - An **operation** is a named chain of tasks, run once or in a loop from a step.
 - A **run** starts an operation: each step becomes a project of the player's (`PlayerContracts:create`)
   with its money in held in escrow out of the player's account. When the step's project is done the
