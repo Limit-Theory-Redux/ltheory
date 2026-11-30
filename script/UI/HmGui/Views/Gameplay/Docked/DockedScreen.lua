@@ -16,6 +16,10 @@ local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem"
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local Commodities = require("UI.HmGui.Views.Gameplay.Docked.Commodities")
 local Projects = require("UI.HmGui.Views.Gameplay.Docked.Projects")
+local CargoHold = require("UI.HmGui.Views.Gameplay.Docked.CargoHold")
+local Fleets = require("UI.HmGui.Views.Gameplay.Docked.Fleets")
+local Contracts = require("UI.HmGui.Views.Gameplay.Docked.Contracts")
+local Shipyard = require("UI.HmGui.Views.Gameplay.Docked.Shipyard")
 
 local C = Style.Color
 local F = Style.Font
@@ -36,11 +40,12 @@ local MESSAGE_FADE_S = 0.6
 
 -- The rail's screens by section; `draw` marks a built one.
 local SECTIONS = {
-    { title = "Ship", items = { { name = "Cargo hold" }, { name = "Loadout" }, { name = "Ship overview" }, { name = "Scanner database" } } },
-    { title = "Occupation", items = { { name = "Fleets" }, { name = "Projects", draw = Projects.draw }, { name = "Factions" }, { name = "Finances" } } },
+    { title = "Ship", items = { { name = "Cargo hold", draw = CargoHold.draw }, { name = "Loadout" }, { name = "Ship overview" }, { name = "Scanner database" } } },
+    { title = "Occupation", items = { { name = "Fleets", draw = Fleets.draw }, { name = "Projects", draw = Projects.draw }, { name = "Factions" }, { name = "Finances" } } },
     { title = "Market", items = {
         { name = "Commodities", draw = Commodities.draw },
-        { name = "Global market" }, { name = "Contracts" }, { name = "Data & intel" }, { name = "Shipyard" },
+        { name = "Global market" }, { name = "Contracts", draw = Contracts.draw }, { name = "Data & intel" },
+        { name = "Shipyard", draw = Shipyard.draw },
     } },
 }
 

@@ -9,8 +9,9 @@ HUD. They follow the docked layouts' frame:
   change over the latest trades, and short messages (an order placed, filled, expired or cancelled).
 - **The chosen screen**, in the rest.
 
-The commodity exchange and Projects are built. The rail lists the other screens dimmed, and picking
-one says it is not built yet. J (or F) still undocks, as in flight.
+Built: the commodity exchange, Projects, Cargo hold, Fleets, Contracts and Shipyard. The rail lists
+the other screens dimmed, and picking one says it is not built yet. J (or F) still undocks, as in
+flight.
 
 ## The commodity exchange
 
@@ -57,9 +58,9 @@ Two views under one tab strip: **Builder**, where the player builds and starts o
   moved with the arrows, taken out with the cross, and added from the library or as a new task; and
   its runs (when it started, its step and round, how it stands, its last log line), each opening on
   Running.
-- **The task**: its kind (Build ship, Fleet and Escort are listed but marked: they don't run for the
-  player in the code yet), its target (station, item and how many more for Supply; station for
-  Secure and Guard; a hostile ship for a bounty), when it is done in words and in the project
+- **The task**: its kind (Escort is listed but marked: it doesn't run for the player in the code
+  yet), its target (station, item and how many more for Supply; station for Secure and Guard; a
+  hostile ship for a bounty; a role, and for Fleet how many, for Build ship and Fleet), when it is done in words and in the project
   manager's terms, how (its kind's methods, tried in order), who may take its contracts (own ships,
   allied, anyone), the money it puts in each run, and when it gives up.
 
@@ -78,6 +79,23 @@ and Open in builder for the player's, and a button to the step its run is on now
 progress, its contract on the job board, when it is done and when it gives up; its breakdown; and its
 operation's log.
 
+## Cargo hold, Fleets, Contracts and Shipyard
+
+- **Cargo hold**: what the ship carries, how full the hold is by mass, and for each item this
+  station's bid, a delivery contract's fee here and what the lot would fetch; Sell... opens the item
+  on the commodity exchange (`PlayerManager:cargo`, the market's rows).
+- **Fleets**: the player's ships (`PlayerFleet:ships`): what each does, what it has earned and
+  carries, and its standing orders as toggles (any work, trade, mine, security, escort; mine only for
+  a ship with a laser, escort only for an armed one).
+- **Contracts**: the contracts the player's ship may take (`PlayerContracts:open`), best paying first,
+  with who posted each and how it pays the player.
+- **Shipyard**: the ships the station sells (`PlayerFleet:offers`): a card a kind with what it can
+  do, its price, whether a hull is in stock, and a buy button; with none in stock it points to a
+  Build ship project.
+
+`Testbeds/DockedScreens` docks at the shipyard, buys two ships and some cargo, opens each built
+screen in turn and checks it draws (`LTHEORY_DOCKED_SHOTS=<dir>` saves a screenshot of each).
+
 ## The code
 
 `script/UI/HmGui/Views/Gameplay/Docked/`:
@@ -90,6 +108,7 @@ operation's log.
 | `ProjectsBuilder.lua` | Builder: the library, the operation and the task editor. |
 | `ProjectsRunning.lua` | Running: the table and the drawer. |
 | `ProjectsLook.lua` | What the Projects views share: kind labels, status chips, the clock, fields, the picker and the stepper. |
+| `CargoHold.lua`, `Fleets.lua`, `Contracts.lua`, `Shipyard.lua` | The Cargo hold, Fleets, Contracts and Shipyard screens. |
 | `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, chips, buttons, the currency mark, money, line charts and balance bars. |
 
 The In_Game view (`Views/Gameplay/InGame.lua`) calls `DockedScreen.update` every frame and draws the

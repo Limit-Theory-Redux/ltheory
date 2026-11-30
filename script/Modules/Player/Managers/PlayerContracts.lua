@@ -1,6 +1,5 @@
 local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
-local Items = require("Shared.Registries.Items")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local ProjectComponent = require("Modules.Projects.Components.ProjectComponent")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
@@ -47,9 +46,9 @@ function PlayerContracts:open()
         if c and data.ownerId ~= (PlayerManager:getPlayer() or {}).id and ProjectMethods.mayTake(data, ship) then
             local row = { kind = c.kind, project = project, owner = nameOf(data.ownerId), playable = false, pay = 0 }
             if c.kind == "haul" and c.fee > 0 then
-                local definition = Items:getDefinition(c.item)
                 row.pay, row.playable = c.fee, true
-                row.text = string.format("Deliver %s to %s: +%d a unit over its bid", definition and definition.name or c.item,
+                row.text = string.format("Deliver %s to %s: +%d a unit over its bid",
+                    require("Modules.Player.Managers.PlayerTrade"):itemName(c.item),
                     nameOf(c.station), c.fee)
             elseif c.kind == "bounty" then
                 row.pay, row.playable = c.payout, true

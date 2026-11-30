@@ -1,0 +1,136 @@
+-- Docked screens testbed: starts the game into the default scenario with its economy, docks the
+-- player's ship at the shipyard with credits to spend, buys a hauler and a fighter (the test stocks
+-- the yard's hulls) and some cargo, then opens each built docked screen in turn (Commodities, Cargo
+-- hold, Fleets, Projects, Contracts, Shipyard), drawing each for a while, and checks that each draws
+-- (no Lua error ends the run) and shows what it should. With LTHEORY_DOCKED_SHOTS=<dir> it saves a
+-- screenshot of each screen there.
+--
+--   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
+--
+-- Design: doc/script/docked-screens.md
+
+local PhysicsComponents   = require('Modules.Physics.Components')
+local Scenarios           = require('Config.Scenarios')
+local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
+local Economy             = require('Modules.Economy.Components')
+local Items               = require('Shared.Registries.Items')
+local InventoryManager    = require('Modules.Economy.Managers.InventoryManager')
+local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
+local PlayerFleet         = require('Modules.Player.Managers.PlayerFleet')
+local PlayerTrade         = require('Modules.Player.Managers.PlayerTrade')
+local PlayerContracts     = require('Modules.Player.Managers.PlayerContracts')
+local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
+local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
+local Game                = require('States.App.LTheoryRedux')
+
+---@class DockedScreensTestbed: LimitTheoryRedux
+local DockedScreensTest = Subclass("DockedScreensTestbed", Game)
+
+local SHOTS = os.getenv('LTHEORY_DOCKED_SHOTS')
+-- Simulated seconds a step may take; frames each screen is drawn before the next.
+local STEP_S = 300
+local SCREEN_FRAMES = 40
+local SCREENS = { "Commodities", "Cargo hold", "Fleets", "Projects", "Contracts", "Shipyard" }
+
+local scenario = {}
+for key, value in pairs(Scenarios.default) do scenario[key] = value end
+scenario.economyDensity = 1
+DockedScreensTest.autostartScenario = scenario
+DockedScreensTest.autostartSeed = 1
+
+function DockedScreensTest:check(ok, what)
+    self.passed, self.failed = self.passed or 0, self.failed or 0
+    if ok then
+        self.passed = self.passed + 1
+        Log.Info("DockedScreens: ok - %s", what)
+    else
+        self.failed = self.failed + 1
+        Log.Warn("DockedScreens: %s failed", what)
+    end
+end
+
+function DockedScreensTest:finishTest()
+    Log.Info("DockedScreens: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
+    self.testDone = true
+    self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+function DockedScreensTest:go(step)
+    self.step, self.stepFrames = step, 0
+    self.stepStart = require('Modules.Economy.Systems.MarketplaceSystem'):now()
+end
+
+function DockedScreensTest:onInit()
+    Game.onInit(self)
+    -- Each screen's shot is saved at a frame's end, which runs `captureTick` in capture mode.
+    if SHOTS then self.captureMode = true end
+end
+
+function DockedScreensTest:captureTick()
+    if not self.shotPending then return end
+    local name = self.shotPending
+    self.shotPending = nil
+    self:captureSave(string.format("%s/%s.png", SHOTS, name:gsub("[^%w]", "_")))
+end
+
+---@param data EventData
+function DockedScreensTest:onPreSim(data)
+    Game.onPreSim(self, data)
+    if self.testDone or not self.playerShip then return end
+    self.stepFrames = (self.stepFrames or 0) + 1
+    local now = require('Modules.Economy.Systems.MarketplaceSystem'):now()
+    self.stepStart = self.stepStart or now
+    if now - self.stepStart > STEP_S then
+        self:check(false, "step '" .. tostring(self.step) .. "' in time")
+        return self:finishTest()
+    end
+    local step = self.step or "place"
+    if step == "place" then
+        for _, station in ipairs(SpawnerSystem:getStations()) do
+            if station.kind == "Shipyard" then self.yard = station.entity end
+        end
+        if not self.yard then return end
+        PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(100000)
+        local body = self.yard:get(PhysicsComponents.RigidBody):getRigidBody()
+        local p, r = body:getPos(), body:getBoundingRadius()
+        self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():setPos(Position(p.x + r * 3, p.y + r * 0.5, p.z))
+        self:go("reach")
+    elseif step == "reach" then
+        if PlayerDockingSystem.inReach == self.yard then
+            PlayerDockingSystem:dock()
+            self:go("docking")
+        end
+    elseif step == "docking" then
+        if not PlayerDockingSystem:isDocked() then return end
+        InventoryManager:add(self.yard:get(Economy.Inventory), Items.Constructs["ShipHull,Solo"].id, 2)
+        self:check(PlayerFleet:buy(self.yard, "Hauler") ~= nil, "a hauler is bought")
+        self:check(PlayerFleet:buy(self.yard, "Fighter") ~= nil, "a fighter is bought")
+        -- Some cargo for the hold's screen: bought here when the yard sells something, else stocked.
+        local bought = false
+        for _, row in ipairs(PlayerTrade:rows(self.yard)) do
+            if row.ask and row.ask > 0 and PlayerTrade:buy(self.yard, row.itemId, 3) > 0 then bought = true break end
+        end
+        if not bought then
+            InventoryManager:add(self.playerShip:get(Economy.Inventory), Items.RefinedMaterials.Steel.id, 5)
+        end
+        self.screenIndex = 0
+        self:go("screens")
+    elseif step == "screens" then
+        if self.stepFrames % SCREEN_FRAMES ~= 1 then
+            if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 and SHOTS then self.shotPending = SCREENS[self.screenIndex] end
+            return
+        end
+        self.screenIndex = self.screenIndex + 1
+        local name = SCREENS[self.screenIndex]
+        if not name then
+            self:check(#PlayerFleet:ships() == 2, "the fleet lists the two ships")
+            local cargo = PlayerManager:cargo()
+            self:check(next(cargo) ~= nil, "the hold has the cargo bought")
+            self:check(type(PlayerContracts:open()) == "table", "the contracts open to the player are listed")
+            return self:finishTest()
+        end
+        self:check(DockedScreen.show(name), "the " .. name .. " screen opens")
+    end
+end
+
+return DockedScreensTest
