@@ -1,8 +1,9 @@
 -- The Contracts screen of the docked station screens: the contracts on the job board that the
 -- player's ship may take (each project's `takers`), best paying first, with who posted each and how
 -- it pays the player. Deliveries pay when the player sells the item to the station's bid (the
--- Commodities screen), bounties when the player's ship hit the target last before it went; patrols,
--- sweeps and escorts are NPC captains' for now. Data: `PlayerContracts:open` (doc/script/player.md).
+-- Commodities screen), bounties when the player's ship hit the target last before it went, scouting
+-- when the player gets to the region first; a patrol, sweep or escort is taken with Take (one at a
+-- time) and paid once served. Data: `PlayerContracts` (doc/script/player.md).
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local PlayerContracts = require("Modules.Player.Managers.PlayerContracts")
@@ -16,15 +17,17 @@ local Contracts = {}
 local KINDS = {
     haul = { "DELIVERY", C.Holo, "Sell the item to that station's bid: the fee comes on top, a unit." },
     bounty = { "BOUNTY", C.DownInk, "Destroy the ship: paid to whoever hits it last." },
-    patrol = { "PATROL", C.Ink2, "NPC captains take these for now." },
-    sweep = { "SWEEP", C.Ink2, "NPC captains take these for now." },
-    escort = { "ESCORT", C.Ink2, "NPC captains take these for now." },
+    patrol = { "PATROL", C.Warn, "Take it, then stay by the station for its duration.", true },
+    sweep = { "SWEEP", C.Warn, "Take it, then stay at the hotspot for its duration.", true },
+    escort = { "ESCORT", C.Warn, "Take it, then keep by the ship until it arrives.", true },
+    scout = { "SCOUT", C.Cyan, "Be the first to reach the region." },
 }
-local COLUMNS = { { "Kind", 120 }, { "Contract", nil }, { "Posted by", 220 }, { "Pay", 130, AlignHorizontal.Right } }
+local COLUMNS = { { "Kind", 120 }, { "Contract", nil }, { "Posted by", 220 }, { "Pay", 130, AlignHorizontal.Right }, { "", 110 } }
 local MAX_ROWS = 12
 
+---@param ctx DockedContext
 ---@param row PlayerContractRow
-local function contractRow(row)
+local function contractRow(ctx, row)
     local kind = KINDS[row.kind] or { row.kind:upper(), C.Ink2, "" }
     Gui:beginHorizontalContainer()
     Gui:setFixedHeight(50)
@@ -47,8 +50,42 @@ local function contractRow(row)
     Style.money(row.pay, 14, row.playable and C.UpInk or C.Ink2)
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:endContainer()
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(110)
+    if kind[4] then
+        local free = PlayerContracts:current() == nil
+        if Style.button("TAKE", 84, 28, free and Style.Button.Primary or Style.Button.Off, 12) then
+            if PlayerContracts:accept(row) then ctx.notify("Contract taken: " .. row.text) end
+        end
+    end
+    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+    Gui:endContainer()
     Gui:endContainer()
     Style.rule()
+end
+
+-- The contract the player has taken: what it is, the time on post, and a button to give it up.
+---@param ctx DockedContext
+local function takenPanel(ctx)
+    local contract = PlayerContracts:current()
+    if not contract then return end
+    Style.beginPanel(nil, 96)
+    Style.panelHead("Your contract", contract.kind:upper(), function()
+        if Style.button("GIVE UP", 96, 28, Style.Button.Plain, 12) then
+            PlayerContracts:abandon()
+            ctx.notify("Contract given up.")
+        end
+    end)
+    Gui:beginHorizontalContainer()
+    Gui:setPadding(20, 10)
+    Gui:setSpacing(24)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    local progress = contract.kind == "escort" and "until the ship arrives"
+        or string.format("%d of %d s on post", math.floor(contract.onPost), math.floor(contract.duration))
+    Style.text(progress, 14, C.Ink, F.Medium)
+    Style.money(contract.payout, 14, C.UpInk)
+    Gui:endContainer()
+    Style.endPanel()
 end
 
 ---Draws the Contracts screen into the content area.
@@ -61,6 +98,7 @@ function Contracts.draw(ctx)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(16)
     Style.text("CONTRACTS", 22, C.Ink, F.Semibold)
+    takenPanel(ctx)
     Style.beginPanel(nil, nil)
     Style.panelHead("Open to you", string.format("%d, %d you can take now", #rows, playable))
     if #rows == 0 then
@@ -70,7 +108,7 @@ function Contracts.draw(ctx)
         Gui:endContainer()
     else
         Style.columnHeads(COLUMNS)
-        for i = 1, math.min(#rows, MAX_ROWS) do contractRow(rows[i]) end
+        for i = 1, math.min(#rows, MAX_ROWS) do contractRow(ctx, rows[i]) end
         if #rows > MAX_ROWS then
             Gui:beginVerticalContainer()
             Gui:setPadding(16, 10)
