@@ -89,6 +89,12 @@ local FRIGATE_DECKS = {
 ---@class HullStyle
 ---@field name string
 ---@field kinds table<string, { id: string, params: table }> Ship kind -> its hull's generation
+---@field plumes table<string, HullPlume>|nil Ship kind (or `default`) -> its drives' plume
+
+---@class HullPlume
+---@field type integer An `Enums.PlumeType`
+---@field length number|nil The plume's length against the standard (default 1)
+---@field width number|nil Its width against the standard (default 1)
 
 ---@type table<string, HullStyle>
 -- A style's `material`: its hull's `Materials.ShipHull` params (res/shader/fragment/material/shiphull.glsl),
@@ -100,6 +106,10 @@ local HullStyles = {
     -- ribbed warships.
     Industrial = {
         name = "Industrial",
+        -- Chemical rockets; its small craft burn hot afterburners.
+        plumes = { default = { type = Enums.PlumeType.Chemical },
+            Fighter = { type = Enums.PlumeType.Afterburner, length = 0.7, width = 1.2 },
+            Bomber = { type = Enums.PlumeType.Afterburner, length = 0.8, width = 1.25 } },
         -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
         stations = { id = "station", params = { form = "industrial", parts = { greebles = 60, plates = 40 } } },
         -- Grey-blue plating with orange hazard stripes, warm cabin lights, blue-white drives.
@@ -166,6 +176,10 @@ local HullStyles = {
     -- with rust-red inlays, dense machinery in clusters; weathered dark grey.
     Ancient = {
         name = "Ancient",
+        -- Fusion torches on its big hulls, ion drives on its small craft.
+        plumes = { default = { type = Enums.PlumeType.Fusion, length = 1.5, width = 0.8 },
+            Fighter = { type = Enums.PlumeType.Ion, length = 1.4, width = 0.7 },
+            Bomber = { type = Enums.PlumeType.Ion, length = 1.3, width = 0.8 } },
         -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
         stations = { id = "station", params = { form = "ancient", parts = { greebles = 60, plates = 40 } } },
         material = { hullColor = { 0.33, 0.34, 0.35, 0.85 }, accentColor = { 0.5, 0.2, 0.1, 0.5 },
@@ -200,6 +214,9 @@ local HullStyles = {
     -- carapace plates. A species' kinds share the body plan in different proportions.
     Alien = {
         name = "Alien",
+        -- Grown drives that push plasma out in pulses.
+        plumes = { default = { type = Enums.PlumeType.Bio, length = 1.1, width = 1.1 },
+            Fighter = { type = Enums.PlumeType.Bio, length = 0.8, width = 1.0 } },
         -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
         stations = { id = "station", params = { form = "organic", parts = { greebles = 60, plates = 40 } } },
         -- A dark violet skin in small irregular scales, green bioluminescent pores and drives.
@@ -230,6 +247,9 @@ local HullStyles = {
     -- forward-swept wings, canted fins, ram spears.
     Crystalline = {
         name = "Crystalline",
+        -- Ion drives; its warships fire pulse drives.
+        plumes = { default = { type = Enums.PlumeType.Ion, length = 1.6, width = 0.65 },
+            Frigate = { type = Enums.PlumeType.Pulse, length = 1.3, width = 0.9 } },
         -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
         stations = { id = "station", params = { form = "crystalline", parts = { greebles = 60, plates = 40 } } },
         -- Pale silver in long, fine-seamed plates, cyan lines and lights, cyan drives.
@@ -353,8 +373,10 @@ function HullStyleDefs.generationOf(style, kindName)
             ruleset.kinds and ruleset.kinds[kindName] }) do
             for k, v in pairs(rules or {}) do features[k] = v end
         end
+        -- Its drives' plume (`EngineExhaustSystem`): the kind's own, else the style's.
+        local plumes = style.plumes or {}
         generation = { id = kind.id, params = kind.params, material = material, features = features,
-            style = style.name }
+            style = style.name, plume = plumes[kindName] or plumes.default }
         style.generations[kindName] = generation
     end
     return generation

@@ -10,8 +10,10 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 
 ---Engine plumes: every ship whose hull generator marked its nozzles' exhausts (in its generator
 ---record, `HullBuilder:exhaust`) shows a plume out of each, back along its tail, in its hull
----material's engine colour, as long and as bright as its forward thrust. One render entity draws
----them all in the additive pass; plumes too small to see are skipped. Burnt hulks show none.
+---material's engine colour, as long and as bright as its forward thrust. The record's `plume` (its
+---hull style's, `HullStyleDefs`) picks the drive's look (`Enums.PlumeType`) and stretches or narrows
+---it; a hull without one burns chemical. One render entity draws them all in the additive pass;
+---plumes too small to see are skipped. Burnt hulks show none.
 ---@class EngineExhaustSystem
 ---@overload fun(self: EngineExhaustSystem): EngineExhaustSystem class internal
 ---@overload fun(): EngineExhaustSystem class external
@@ -26,6 +28,8 @@ local HALF_WIDTH = 1.4
 local MIN_ANGULAR_SIZE = 0.0004
 -- Colour for a hull without an engine colour (a legacy hull's material).
 local DEFAULT_COLOR = { 0.45, 0.7, 1.0 }
+-- The plume of a hull whose record names none.
+local DEFAULT_PLUME = { type = Enums.PlumeType.Chemical }
 
 local plumeMesh, plumeShader, DrawBlock
 
@@ -74,6 +78,9 @@ local function render(_, blendMode)
             local rot = body:getRot()
             local back = rot:mulV(Vec3f(0, 0, 1))
             local color = DEFAULT_COLOR
+            local plume = meta.plume or DEFAULT_PLUME
+            local lengthScale, widthScale = plume.length or 1, plume.width or 1
+            local shipSeed = (tonumber(ship.id) or 0) * 0.618034 % 1 * 97
             local renderCmp = ship:get(Rendering.Render)
             local meshes = renderCmp and renderCmp:getMeshes()
             local material = meshes and meshes[1] and meshes[1].material
@@ -88,7 +95,7 @@ local function render(_, blendMode)
                         pass = Renderer:currentPass()
                         pass:setPipeline(Pipelines.get(plumeShader, Pipelines.Additive))
                     end
-                    local length = radius * (LENGTH_IDLE + (LENGTH_FULL - LENGTH_IDLE) * throttle)
+                    local length = radius * (LENGTH_IDLE + (LENGTH_FULL - LENGTH_IDLE) * throttle) * lengthScale
                     local o = rot:mulV(Vec3f(e.x * scale, e.y * scale, e.z * scale))
                     local half = length * 0.5
                     local d = pass:alloc(DrawBlock)
@@ -106,7 +113,8 @@ local function render(_, blendMode)
                     m[12], m[13], m[14], m[15] = dx + o.x + back.x * half, dy + o.y + back.y * half, dz + o.z + back.z * half, 1
                     local user = d.drawUser
                     user[0], user[1], user[2], user[3] = color[1], color[2], color[3], throttle
-                    user[4], user[5], user[6] = radius * HALF_WIDTH, half, now
+                    user[4], user[5], user[6] = radius * HALF_WIDTH * widthScale, half, now
+                    user[8], user[9] = plume.type, shipSeed
                     pass:drawMesh(plumeMesh)
                 end
             end
