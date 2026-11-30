@@ -184,14 +184,26 @@ void main() {
     }
 
     const float sunIntensity = 1.0;
-    vec3 sun = sunIntensity * phase * shadow * shadowTint * nebulaLightTint(normalize(starDir), spaceLightTint);
+    vec3 sunLight = sunIntensity * shadow * shadowTint * nebulaLightTint(normalize(starDir), spaceLightTint);
+    vec3 sun = phase * sunLight;
+
+    // A soft glow on the unlit side: light scattered many times inside the
+    // layer comes through it diffusely (single scattering alone leaves a dense
+    // band from behind near black). It is strongest where the band is of middle
+    // density (thin parts let the light straight through, dense ones keep it),
+    // and brighter looking toward the star, as dust scatters forward.
+    const float ringGlow = 0.2;
+    float unlit = 1.0 - smoothstep(-0.08, 0.08, L.y * sign(V.y));
+    float diffuseT = (1.0 - exp(-tau / aL)) * exp(-0.35 * tau / aL);
+    float glowPhase = 0.6 + 0.8 * pow2(max(cosT, 0.0));
+    vec3 glow = sunLight * (unlit * ringGlow * diffuseT * glowPhase * coverage);
     // Ambient: planetshine, and the nebula's light on the face toward the eye,
     // lifted as on ships and rocks (light/global's ambientScale), so a dense
     // band seen from its unlit side is dark but not black.
     vec3 Nw = normalize(normal);
     if (dot(Nw, eye - pos) < 0.0) Nw = -Nw;
     vec3 ambient = vec3(planetshine) + 2.5 * linear(textureLod(irMap, Nw, 8.0).xyz);
-    vec3 color = albedo * (sun * S + ambient * coverage) / max(coverage, 1e-3);
+    vec3 color = albedo * (sun * S + glow + ambient * coverage) / max(coverage, 1e-3);
     float outAlpha = coverage;
 
     // --- Near: the ring as a volume ---
