@@ -30,7 +30,7 @@ end
 
 function FactionSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
-    DamageEvents.subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
+    DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
     WeaponCombatSystem.setHostility(function(own, other) return FactionManager:teamsHostile(own, other) end)
 end
 

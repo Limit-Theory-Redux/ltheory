@@ -3,7 +3,7 @@
 The `People` module (`script/Modules/People`): the NPCs who man ships (and, later, stations), who
 decide for them, and what they live through. Every AI ship is manned; none decides for itself.
 
-The deep parts of their lives are switched on their own in `Config.game.people`, all off for now:
+The deep parts of their lives are switched on their own in `Config.game.people`, all off by default:
 `provisions` (crews eat, below), `morale` (what happens to people moves their morale and opinions and
 is remembered: "What happens to people") and `wages` (crews are paid a share of their post's earnings
 and spend their savings at settlements: "Employment and independents"). Off, people still have posts,
