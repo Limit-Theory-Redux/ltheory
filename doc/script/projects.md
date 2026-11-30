@@ -128,7 +128,7 @@ Watches conditions and runs consequences, so nothing polls by hand:
      earns), whose contract is a patrol paid by threat; a danger hotspot, a Secure project of whom it
      hurt, whose contract is a sweep, or a defense while an attacker was seen there just now; each is
      done once calm for `calmS`, given up after `giveUpS`; the captains of the owner's faction take
-     them (`allied`);
+     them (`anyone` not hostile to the owner, the player included);
    - each faction keeps a standing Guard project at its best earning station, its guards posted while
      no Secure project covers the station, its escrow topped up from the station;
    - a laden unarmed ship heading through danger opens an Escort project, funded by the ship, done

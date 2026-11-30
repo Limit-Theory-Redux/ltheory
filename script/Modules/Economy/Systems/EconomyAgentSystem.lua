@@ -188,6 +188,19 @@ function EconomyAgentSystem:collectClaims(agents)
             self.claims[claim.key] = (self.claims[claim.key] or 0) + claim.quantity
         end
     end
+    for _, claim in pairs(self.externalClaims or {}) do
+        self.claims[claim.key] = (self.claims[claim.key] or 0) + claim.quantity
+    end
+end
+
+---Holds (or with nil `key`, lets go of) a claim of someone who is no agent, such as the player on a
+---contract, so the captains count it as taken: `source` names whose it is.
+---@param source string
+---@param key string|nil
+---@param quantity integer|nil
+function EconomyAgentSystem:setExternalClaim(source, key, quantity)
+    self.externalClaims = self.externalClaims or {}
+    self.externalClaims[source] = key and { key = key, quantity = quantity or 1 } or nil
 end
 
 ---@param key string

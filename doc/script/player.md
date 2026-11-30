@@ -70,8 +70,14 @@ project's haul contract covers earns the contract's fee a unit on top, out of th
 
 - `open()`: the open contracts the player's ship may take (each project's `takers`), best paying
   first. A haul pays when the player sells the item to the station's bid; a bounty when the player's
-  ship hit the target last before it was destroyed (`DamageEvents`). Patrols, sweeps and escorts are
-  listed but only NPC captains take them for now.
+  ship hit the target last before it was destroyed (`DamageEvents`). A patrol, sweep or escort is
+  taken with `accept` (one at a time; `current`, `abandon`): it holds the contract's slot, and
+  `PlayerContractSystem` counts the time the player's ship is on post (a patrol within ten station
+  radii, a sweep within its hotspot's reach, an escort by its ward) and pays it when served (a
+  patrol or sweep after its duration on post, an escort when the ward has arrived with the player by
+  it), out of the project's escrow or by its owner when the project has ended. Unserved, it lapses
+  after four times its duration (at least ten minutes). Secure contracts are open to any captain not
+  hostile to their owner, the player included. `Testbeds/PlayerSecurity` takes and serves a patrol.
 - `create(spec)`: a project of a `ProjectDefs` kind owned by the player, with its budget out of the
   player's account and who may take its contracts (`own`, `allied` or `anyone`).
 - `own()` and `cancel(project)`: the player's projects, and calling one off (its escrow comes back).

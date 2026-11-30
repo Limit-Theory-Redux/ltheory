@@ -33,7 +33,8 @@ end
 --- - a **Secure** project for each station whose threat (`ThreatSystem`) is at least `minThreat`,
 ---   funded with `securityShare` of what the station earns over `stationBudgetS`; and for each danger
 ---   hotspot of at least `sweepDanger`, funded by whom it hurt (`payer`) with `sweepBudgetShare` of
----   its balance. Done once calm for `calmS`, given up after `giveUpS`;
+---   its balance. Done once calm for `calmS`, given up after `giveUpS`; any captain not hostile to
+---   the owner may take its contracts (the player too);
 --- - a standing **Guard** project at each faction's best earning station (not the marauders');
 --- - an **Escort** project for each unarmed ship that carries, or is loading, cargo through danger
 ---   (`escortDanger` along its way), funded by the ship: `escortShare` of the cargo's value by the
@@ -130,7 +131,7 @@ function SecurityProjectSystem:check()
             local budget = math.floor(self.securityShare * AccountManager:earningRate(station) * self.stationBudgetS)
             if budget > 0 then
                 ProjectManager:create({ kind = "Secure", ownerId = station.id, budget = budget,
-                    takers = ProjectDefs.Takers.Allied,
+                    takers = ProjectDefs.Takers.Anyone,
                     target = { station = station.id, level = self.minThreat, calmS = self.calmS },
                     failIf = { "After", time = now + self.giveUpS } })
             end
@@ -167,7 +168,7 @@ function SecurityProjectSystem:check()
                 local budget = math.floor(AccountManager:balanceOf(payer) * self.sweepBudgetShare)
                 if budget > 0 then
                     ProjectManager:create({ kind = "Secure", ownerId = payer.id, budget = budget,
-                        takers = ProjectDefs.Takers.Allied,
+                        takers = ProjectDefs.Takers.Anyone,
                         target = { spot = spot.id, level = self.sweepDanger, calmS = self.calmS },
                         failIf = { "After", time = now + self.giveUpS } })
                 end

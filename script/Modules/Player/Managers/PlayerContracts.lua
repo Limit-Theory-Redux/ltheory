@@ -15,8 +15,8 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---from their account. What the Projects screen reads and calls.
 ---
 ---Of the contracts, a haul pays when the player sells the item to the station's bid (`PlayerTrade`),
----and a bounty when the player's ship hit the target last before it went; patrols, sweeps and escorts
----are listed but only NPC captains take them for now.
+---a bounty when the player's ship hit the target last before it went, and a patrol, sweep or escort
+---once the player has taken it (`accept`) and served it (`PlayerContractSystem`).
 ---@class PlayerContracts
 local PlayerContracts = Class("PlayerContracts", function(self) end)
 
@@ -55,13 +55,13 @@ function PlayerContracts:open()
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Bounty on %s: %d", nameOf(c.entity), c.payout)
             elseif c.kind == "patrol" then
-                row.pay = c.payout
+                row.pay, row.playable = c.payout, true
                 row.text = string.format("Patrol at %s: %d a ship, %d slots", nameOf(c.station), c.payout, c.slots)
             elseif c.kind == "sweep" then
-                row.pay = c.payout
+                row.pay, row.playable = c.payout, true
                 row.text = string.format("%s at hotspot %d: %d a ship", c.defense and "Defense" or "Sweep", c.spot, c.payout)
             elseif c.kind == "escort" then
-                row.pay = c.payout
+                row.pay, row.playable = c.payout, true
                 row.text = string.format("Escort %s: %d", nameOf(c.ward), c.payout)
             end
             if row.text then rows[#rows + 1] = row end
@@ -69,6 +69,51 @@ function PlayerContracts:open()
     end
     table.sort(rows, function(a, b) return a.pay > b.pay end)
     return rows
+end
+
+-- A taken contract lapses unserved after this many times its duration (an escort's: `escortS`), at
+-- least `minLapseS`.
+PlayerContracts.lapseFactor = 4
+PlayerContracts.minLapseS = 600
+
+---Takes a patrol, sweep or escort contract (a row of `open`) for the player's ship: it holds the
+---contract's slot and is paid once served (`PlayerContractSystem`). False for another kind, or while
+---the ship has a contract already.
+---@param row PlayerContractRow
+---@return boolean
+function PlayerContracts:accept(row)
+    local ship = PlayerManager:getShip()
+    local data = row and row.project and row.project:get(ProjectComponent)
+    local c = data and data:isOpen() and data.contract
+    if not ship or not c or self:current() then return false end
+    if c.kind ~= "patrol" and c.kind ~= "sweep" and c.kind ~= "escort" then return false end
+    local key = c.kind == "patrol" and ("patrol:" .. c.station) or ("sweep:" .. (c.spot or c.ward))
+    local duration = c.duration or ProjectMethods.Security.escortS
+    local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
+    ship:add(require("Modules.Player.Components").Contract({
+        kind = c.kind, projectId = row.project.id, ownerId = data.ownerId, key = key,
+        stationId = c.station, spotId = c.spot, wardId = c.ward, payout = c.payout, duration = duration,
+        expiresAt = now + math.max(self.minLapseS, duration * self.lapseFactor),
+    }))
+    require("Modules.Economy.Systems.EconomyAgentSystem"):setExternalClaim("player", key, 1)
+    Log.Info("Player: took a %s contract for %d", c.kind, c.payout)
+    return true
+end
+
+---The contract the player has taken, or nil.
+---@return PlayerContractComponent|nil
+function PlayerContracts:current()
+    local ship = PlayerManager:getShip()
+    return ship and ship:get(require("Modules.Player.Components").Contract) or nil
+end
+
+---Gives up the taken contract, unpaid.
+---@return boolean
+function PlayerContracts:abandon()
+    local ship, contract = PlayerManager:getShip(), self:current()
+    if not contract then return false end
+    require("Modules.Player.Systems.PlayerContractSystem"):drop(ship, contract, "given up")
+    return true
 end
 
 ---Sets a project for the player: a `ProjectDefs` kind with its target, a budget out of the player's
