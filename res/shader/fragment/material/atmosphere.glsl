@@ -24,8 +24,10 @@ void main() {
   float a = exp(-max(0.0, depth / (1.0e6) - 1.0) / 0.01);
   a = 1.0;
   vec4 c = a * vec4(atmo.xyz, atmo.w);
-  // Drawn after the composite fogs the planet: into the same haze.
-  c.xyz = spaceFog(c.xyz, V, depth);
+  // Drawn after the composite fogs the planet: into the same haze, with the
+  // star's glow in it that the sky round the planet has too (without it the
+  // limb is a dark outline against the glowing haze).
+  c.xyz = spaceFog(c.xyz, V, depth) + spaceFogGlow(V, depth);
   outColor = c;
   FRAGMENT_CORRECT_DEPTH;
 }
