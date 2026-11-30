@@ -20,6 +20,22 @@ local Kinds = {
         methods = { "Produce", "Mine", "Haul" },
         ownMethods = { "Produce", "Mine" },
     },
+    -- The owner's station (`station`) holds `quantity` of `item` it gets in: as Supply, and, for an
+    -- owner whose character allows it, by stealing the item off others' haulers (Steal).
+    Acquire = {
+        id = "Acquire",
+        target = { "station", "item", "quantity" },
+        done = function(t) return { "StockAtLeast", station = t.station, item = t.item, n = t.quantity } end,
+        methods = { "Produce", "Mine", "Steal", "Haul" },
+        ownMethods = { "Produce", "Mine", "Steal" },
+    },
+    -- A region (a point `x`, `y`, `z` and a `radius`) seen: someone has been there for the owner.
+    Explore = {
+        id = "Explore",
+        target = { "x", "y", "z", "radius" },
+        done = function(t) return { "Seen", target = t } end,
+        methods = { "Scout" },
+    },
     -- A ship for `role`, bought for the owner (its method ends it done when the ship is built): a hull
     -- ordered at a shipyard, or, when none is to be had soon, the shipyard's parts for one supplied.
     BuildShip = {

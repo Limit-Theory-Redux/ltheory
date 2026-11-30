@@ -122,6 +122,13 @@ Watches conditions and runs consequences, so nothing polls by hand:
    pays for (instead of the spawner buying defense fighters), ordering one Build ship at a time. Done:
    in a 2 h economy sim about 140 projects open, most finish, the rest are given up after 30 minutes,
    and the fleet's fighters are bought through projects.
+**Acquire** (the owner's station holds an item it gets in) runs as Supply does, with one more own
+method, **Steal**, for an owner whose character allows it (a marauder, or caution under
+`stealCaution`): its raiders hunt haulers carrying the item first, and what they take of it goes to
+the project's station for the contract's fee (`payStolen`). **Explore** (a region seen) posts a
+scouting contract (`Scout`): whoever its takers allow that reaches the region first is paid what the
+escrow holds, the player included; NPC captains don't seek such contracts out yet.
+
 Methods with the owner's own ships (`ownMethods`): **Produce** (Supply: the owner's station makes the
 item and the owner's ships carry it: a haul contract kept to own ships, paid on routes from that
 station only), **Mine** (Supply: the owner's miners mine it: the contract pays on mining runs to the

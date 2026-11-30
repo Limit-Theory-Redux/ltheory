@@ -299,7 +299,15 @@ function CombatAgentSystem:decide(ship, agent, now)
                 local cargo = other:get(Economy.Inventory)
                 return not laden or (cargo ~= nil and InventoryManager:getMass(cargo) > 0)
             end
-            target = nearest(pos, self.huntRange, function(other) return prey(other, true) end, true)
+            -- An owner's Steal contract has its raiders hunt haulers carrying the item first.
+            local wanted = require("Modules.Projects.Managers.ProjectMethods").stealWanted(ship)
+            if wanted then
+                target = nearest(pos, self.huntRange, function(other)
+                    local cargo = other:get(Economy.Inventory)
+                    return prey(other, true) and cargo ~= nil and InventoryManager:count(cargo, wanted) > 0
+                end, true)
+            end
+            target = target or nearest(pos, self.huntRange, function(other) return prey(other, true) end, true)
                 or nearest(pos, self.huntRange, function(other) return prey(other, false) end, true)
             -- Prey that is virtual far from the camera (`DormantShipSystem`) comes back into the scene
             -- to be hunted by a raider in the scene; a virtual raider holds it up as data.
@@ -410,7 +418,13 @@ function CombatAgentSystem:raid(ship, agent, now)
     local victimFaction, own = FactionManager:factionOf(victim), FactionManager:factionOf(ship)
     if victimFaction and own then FactionManager:adjust(victimFaction, own, -self.raidPenalty) end
     require("Modules.Factions.Systems.ThreatSystem"):reportRaid(victim, ship)
-    -- The loot is fenced at once for a share of its start price; the raider keeps the rest aboard.
+    -- Loot an owner's Steal contract wants goes to its station, for the contract's fee; the rest is
+    -- fenced at once for a share of its start price, and the raider keeps it aboard.
+    local Projects = require("Modules.Projects.Managers.ProjectMethods")
+    for itemId, quantity in pairs(agent.lastLoot or {}) do
+        local handed = Projects.payStolen(ship, itemId, quantity)
+        if handed > 0 then agent.lastLoot[itemId] = quantity - handed end
+    end
     local fenced = 0
     for itemId, quantity in pairs(agent.lastLoot or {}) do
         fenced = fenced + quantity * MarketplaceSystem:getStartPrice(itemId) * self.fenceShare
