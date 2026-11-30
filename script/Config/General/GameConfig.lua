@@ -111,7 +111,7 @@ Config.game = {
         },
     },
 
-    -- The deep simulation of NPC lives, each part switched on its own (all off for now):
+    -- The deep simulation of NPC lives, each part switched on its own (all off by default):
     people = {
         -- Crews eat rations (`ProvisionsSystem`) and stations keep a larder of them for visiting crews
         -- (`MarketMakerSystem`). Off: crews need no food and stations buy no rations for them.
