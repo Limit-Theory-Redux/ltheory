@@ -22,7 +22,7 @@ local KINDS = {
     escort = { "ESCORT", C.Warn, "Take it, then keep by the ship until it arrives.", true },
     scout = { "SCOUT", C.Cyan, "Be the first to reach the region." },
 }
-local COLUMNS = { { "Kind", 120 }, { "Contract", nil }, { "Posted by", 220 }, { "Pay", 130, AlignHorizontal.Right }, { "", 110 } }
+local COLUMNS = { { "Kind", 120 }, { "Contract", nil }, { "Posted by", 220 }, { "Pay", 170, AlignHorizontal.Right }, { "", 110 } }
 local MAX_ROWS = 12
 
 ---@param ctx DockedContext
@@ -45,10 +45,17 @@ local function contractRow(ctx, row)
     Style.text(kind[3], 11, C.Ink3, F.Regular)
     Gui:endContainer()
     Style.cell(row.owner, 220, 13, C.Ink2, F.Regular)
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(130)
-    Style.money(row.pay, 14, row.playable and C.UpInk or C.Ink2)
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+    Gui:beginVerticalContainer()
+    Gui:setFixedWidth(170)
+    Gui:setChildrenHorizontalAlignment(AlignHorizontal.Right)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    if row.total then
+        -- A delivery: the fee a unit, and in all for what your hold can carry of what is still wanted.
+        Style.money(row.total, 14, C.UpInk)
+        Style.text(string.format("+%d a unit, %d units", row.pay, row.units), 11, C.Ink3, F.Regular)
+    else
+        Style.money(row.pay, 14, row.playable and C.UpInk or C.Ink2)
+    end
     Gui:endContainer()
     Gui:beginStackContainer()
     Gui:setFixedWidth(110)
