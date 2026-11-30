@@ -119,7 +119,7 @@ of CPU a frame before, about 60 after; the 2 h economy sim keeps its trips and l
 3. Virtual docking and mining.
 4. Virtual combat by rates; a fight that comes into view materializes its ships mid-fight with their
    hull and shield state.
-5. Tuning: ranges, spreading, the frame budget at 1-2k ships (Q6).
+5. Tuning: ranges, spreading, the frame budget at 1-2k ships.
 
 ### Checks
 
