@@ -1,6 +1,7 @@
 -- The HUD lines of a scenario with an economy: a line for each station the spawner made (credits,
--- stock) and each of its ships (what it does, its credits or earnings, cargo). A station's credits are
--- its account and, apart, what its bids on its own market hold.
+-- stock, and a producer's uptime: the share of its lines' time they ran, and what idled them) and each
+-- of its ships (what it does, its credits or earnings, cargo). A station's credits are its account
+-- and, apart, what its bids on its own market hold.
 
 local Registry          = require("Core.ECS.Registry")
 local Items             = require("Shared.Registries.Items")
@@ -11,6 +12,7 @@ local InventoryManager  = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager    = require("Modules.Economy.Managers.AccountManager")
 local SpawnerSystem     = require("Modules.Spawning.Systems.SpawnerSystem")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local ProductionSystem  = require("Modules.Economy.Systems.ProductionSystem")
 
 -- The ships listed; the rest are counted.
 local MAX_SHIPS = 10
@@ -49,8 +51,9 @@ return function()
     for _, station in ipairs(SpawnerSystem:getStations()) do
         if Registry:hasEntity(station.entity) then
             local held = MarketplaceSystem:creditsHeldBy(station.entity, station.entity)
-            lines[#lines + 1] = string.format("%s: %d cr%s | %s", station.name, AccountManager:balanceOf(station.entity),
-                held > 0 and string.format(" (+%d in bids)", held) or "",
+            local uptime = ProductionSystem:uptimeText(station.entity:get(Economy.Production))
+            lines[#lines + 1] = string.format("%s: %d cr%s%s | %s", station.name, AccountManager:balanceOf(station.entity),
+                held > 0 and string.format(" (+%d in bids)", held) or "", uptime and (" | " .. uptime) or "",
                 stockText(station.entity:get(Economy.Inventory), station.entity))
         end
     end

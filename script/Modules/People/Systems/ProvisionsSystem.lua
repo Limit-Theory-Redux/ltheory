@@ -127,7 +127,8 @@ function ProvisionsSystem:restock(post, provisions, size)
     local station = docking and Entity(docking:getStation())
     if not station or not Registry:hasEntity(station) then return end
     local rations = Items.Consumables.Rations
-    local galleyPrice = math.ceil(rations.startEquilibriumPrice * self.galleyPriceFactor)
+    local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+    local galleyPrice = math.ceil(MarketplaceSystem:getStartPrice(rations.id) * self.galleyPriceFactor)
     local want = math.ceil(self:capacityFor(size) - provisions:getStores())
     local account = AccountManager:accountOf(post)
     -- The larder: the rations the station keeps (bought in like an input), at its asking price.

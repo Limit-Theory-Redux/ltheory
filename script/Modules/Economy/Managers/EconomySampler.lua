@@ -5,6 +5,7 @@ local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local ProductionSystem = require("Modules.Economy.Systems.ProductionSystem")
 local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local Factions = require("Modules.Factions.Components")
@@ -13,7 +14,7 @@ local People = require("Modules.People.Components")
 -- Design: doc/script/economy-sim.md
 
 ---Watches an economy over time: every `intervalS` simulated seconds it takes what the economy is
----(each station's credits, stock and prices; the agents by state and kind; what they earned and spent;
+---(each station's credits, uptime, stock and prices; the agents by state and kind; what they earned and spent;
 ---the factions' treasuries; every credit there is) and keeps the series the charts draw, the last
 ---`keep` samples of each. With a CSV path it writes every sample as rows of `time,kind,name,key,value`,
 ---and a summary at `finish`.
@@ -110,6 +111,12 @@ function EconomySampler:sample(now)
             local credits = AccountManager:balanceOf(entity) + MarketplaceSystem:creditsHeldBy(entity, entity)
             totals.stationCredits = totals.stationCredits + credits
             self:row(now, "station", station.name, "credits", credits)
+            -- A producer's uptime: the share of its lines' time they ran so far.
+            local production = entity:get(Economy.Production)
+            if production and #production:getLines() > 0 then
+                local _, uptime = production:getUptime()
+                self:row(now, "station", station.name, "uptime", uptime)
+            end
             local inventory = entity:get(Economy.Inventory)
             local marketplace = entity:get(Economy.Marketplace)
             local items = {}
@@ -259,6 +266,15 @@ function EconomySampler:summary()
     end
     -- The projects (`ProjectSystem`), open and recently ended.
     for _, line in ipairs(require("Modules.Projects.Systems.ProjectSystem"):describe()) do lines[#lines + 1] = line end
+    -- Each producer's uptime and what idled it, the least running first.
+    local producers = {}
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        local production = Registry:hasEntity(station.entity) and station.entity:get(Economy.Production)
+        local text = ProductionSystem:uptimeText(production)
+        if text then producers[#producers + 1] = { name = station.name, text = text, uptime = select(2, production:getUptime()) } end
+    end
+    table.sort(producers, function(a, b) return a.uptime < b.uptime end)
+    for _, p in ipairs(producers) do lines[#lines + 1] = string.format("uptime %s: %s", p.name, p.text) end
     -- The danger hotspots left (`ThreatSystem`), the most dangerous first.
     local spots = {}
     for _, spot in ipairs(require("Modules.Factions.Systems.ThreatSystem"):getHotspots()) do spots[#spots + 1] = spot end

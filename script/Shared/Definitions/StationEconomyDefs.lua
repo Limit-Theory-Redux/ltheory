@@ -8,11 +8,20 @@ local Recipes = require("Shared.Definitions.RecipeDefs")
 ---@field recipes RecipeDefinition[]
 ---@field credits number
 ---@field stock { item: ItemDefinition, count: integer }[]
+---@field fence boolean|nil A black market (`FenceComponent`) instead of a producer's market
 ---@field stockCapCycles number|nil Cycles' worth of output it holds before a line idles (16 without
 ---one); few for slow, dear goods, whose buyers take one now and then
 
 ---@type table<string, StationEconomyDefinition>
 local StationEconomies = {
+    -- The marauders' den: no production, a fence that buys their loot and sells it on cheap.
+    Den = {
+        name = "Den",
+        recipes = {},
+        credits = 30000,
+        stock = {},
+        fence = true,
+    },
     PowerPlant = {
         name = "Power Plant",
         recipes = { Recipes.SolarArray, Recipes.SolarArray },

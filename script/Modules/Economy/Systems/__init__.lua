@@ -1,5 +1,6 @@
 return {
     EconomyAgent = require('Modules.Economy.Systems.EconomyAgentSystem'),
+    Fence = require('Modules.Economy.Systems.FenceSystem'),
     Harbour = require('Modules.Economy.Systems.HarbourSystem'),
     JobBoard = require('Modules.Economy.Systems.JobBoardSystem'),
     MarketMaker = require('Modules.Economy.Systems.MarketMakerSystem'),
