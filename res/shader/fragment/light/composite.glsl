@@ -56,7 +56,7 @@ void main() {
   }
   fog /= max(wsum, 1e-8);
   if (depth > 0.0 && depth < 0.5 * farPlane) {
-    c = mix(spaceBackdropHaze(normalize(worldDir)), c, fog.a);
+    c = mix(spaceFogColor(normalize(worldDir)), c, fog.a);
   } else if (depth > 0.0) {
     c = mix(c, spaceBackdropHaze(normalize(worldDir)), spaceSkyHaze);
   }
