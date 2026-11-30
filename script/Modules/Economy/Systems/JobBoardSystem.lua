@@ -144,6 +144,10 @@ function JobBoardSystem:refresh()
             -- The fee is for freight the market wouldn't move: only a route without a margin carries it.
             local fee = bid.price > ask.price and 0 or bid.fee
             local contract = contracts[bid.station.id .. ":" .. ask.itemId]
+            -- A contract kept to routes from one station (Produce: the owner's) pays on those only;
+            -- one for mining runs (Mine) on none.
+            local terms = contract and contract.data.contract
+            if terms and ((terms.from and terms.from ~= ask.station.id) or terms.mine) then contract = nil end
             local contractFee = contract and contract.fee or 0
             if bid.station.id ~= ask.station.id and bid.price + fee + contractFee > ask.price then
                 trades[#trades + 1] = {
@@ -162,9 +166,12 @@ function JobBoardSystem:refresh()
             for _, bid in ipairs(bids[item:getItem()] or {}) do
                 local production = bid.station:get(Economy.Production)
                 local useRate = production and production:getRates()[item:getItem()] or 0
+                -- A Mine method's contract pays its fee on mining runs to the station.
+                local contract = contracts[bid.station.id .. ":" .. item:getItem()]
+                if contract and not contract.data.contract.mine then contract = nil end
                 mining[#mining + 1] = {
                     rock = rock, station = bid.station, itemId = item:getItem(), sellPrice = bid.price,
-                    left = left, demand = bid.demand, useRate = useRate,
+                    left = left, demand = bid.demand, useRate = useRate, contract = contract,
                 }
             end
         end

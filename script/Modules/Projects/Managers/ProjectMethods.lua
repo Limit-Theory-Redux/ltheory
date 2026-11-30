@@ -44,6 +44,9 @@ ProjectMethods.Security = {
 }
 
 ProjectMethods.feeShare = 0.2
+-- A method that works with the owner's own ships (Mine, Produce, OwnFighters) gives way to the next
+-- (hiring) when it has got nowhere after this long.
+ProjectMethods.ownGiveUpS = 600
 -- A Fleet project orders one ship at a time, at most this often; a ship order gives up after this long.
 ProjectMethods.orderEveryS = 30
 ProjectMethods.orderGiveUpS = 1500
@@ -79,7 +82,8 @@ end
 ---@param ship Entity
 ---@return boolean
 function ProjectMethods.mayTake(data, ship)
-    local takers = data.takers or ProjectDefs.Takers.Anyone
+    -- A method may keep its contract to the owner's own ships (Mine, Produce, OwnFighters).
+    local takers = (data.contract and data.contract.takers) or data.takers or ProjectDefs.Takers.Anyone
     if takers == ProjectDefs.Takers.Own then return ProjectMethods.ownerIdOf(ship) == data.ownerId end
     local owner = alive(data.ownerId)
     local ownerFaction = owner and FactionManager:factionOf(owner)
@@ -145,6 +149,80 @@ local function secured(stationId)
         if data.kind == "Secure" and data.target.station == stationId and data:isOpen() then return true end
     end
     return false
+end
+
+---The owner's ships (owned through `Ownership`, by the owner itself or what it owns), those that
+---`accept` takes.
+---@param ownerId integer
+---@param accept fun(ship: Entity): boolean
+---@return integer
+local function ownShips(ownerId, accept)
+    local n = 0
+    for commander in Registry:view(Economy.EconomyAgent) do
+        local ship = require("Modules.People.Managers.PeopleManager"):postOf(commander)
+        if ship and Registry:hasEntity(ship) and ProjectMethods.ownerIdOf(ship) == ownerId and accept(ship) then n = n + 1 end
+    end
+    return n
+end
+
+---Whether some rock yields the item (it can be mined).
+---@param itemId integer
+---@return boolean
+local function mined(itemId)
+    for _, _, item in Registry:iterEntities(Economy.Yield, Economy.Item) do
+        if item:getItem() == itemId then return true end
+    end
+    return false
+end
+
+---A station of the owner's (the owner itself, or one it owns) other than `exceptId` whose production
+---makes the item, or nil.
+---@param ownerId integer
+---@param itemId integer
+---@param exceptId integer|nil
+---@return Entity|nil
+local function ownProducer(ownerId, itemId, exceptId)
+    for station, production in Registry:view(Economy.Production) do
+        local ownership = station:get(Economy.Ownership)
+        local owner = ownership and ownership:getOwner()
+        if station.id ~= exceptId and (station.id == ownerId or owner == ownerId) then
+            for _, line in ipairs(production:getLines()) do
+                for _, output in ipairs(line.recipe.outputs or {}) do
+                    if output.item and output.item.id == itemId then return station end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+---Whether a method working with the owner's ships has got nowhere for `ownGiveUpS`: no more of the
+---item at the station than when it began (Supply), or no calm yet (Secure).
+---@param data ProjectComponent
+---@return boolean
+local function stalled(data)
+    local now = MarketplaceSystem:now()
+    if now - (data.methodSince or now) < ProjectMethods.ownGiveUpS then return false end
+    if data.kind == "Supply" then
+        local station = alive(data.target.station)
+        local inventory = station and station:get(Economy.Inventory)
+        local have = inventory and InventoryManager:count(inventory, data.target.item) or 0
+        return have <= (data.methodStock or 0)
+    end
+    return true
+end
+
+---Starts a haul contract for the project's station and item, with the method's own restrictions.
+---@param data ProjectComponent
+---@param extra table|nil Fields the contract carries: `takers`, `from` (a source station), `mine`
+local function startHaul(data, extra)
+    data.contract = { kind = "haul", station = data.target.station, item = data.target.item,
+        fee = ProjectMethods.haulFee(data) }
+    for k, v in pairs(extra or {}) do data.contract[k] = v end
+    local station = alive(data.target.station)
+    local inventory = station and station:get(Economy.Inventory)
+    data.methodSince = MarketplaceSystem:now()
+    data.methodStock = inventory and InventoryManager:count(inventory, data.target.item) or 0
 end
 
 local Methods = {
@@ -221,6 +299,26 @@ local Methods = {
             end
         end,
     },
+    -- Secure: the owner's own armed ships take its contract first (it is kept to them); hired
+    -- security after `ownGiveUpS` without calm.
+    OwnFighters = {
+        usable = function(data)
+            return data.escrow > 0
+                and ownShips(data.ownerId, function(ship) return ship:get(require("Modules.Constructs.Components").WeaponControl) ~= nil end) > 0
+        end,
+        start = function(project, data)
+            data.methodSince = MarketplaceSystem:now()
+            data.contract = securityTerms(data)
+            if data.contract then data.contract.takers = ProjectDefs.Takers.Own end
+        end,
+        step = function(project, data)
+            if stalled(data) then return ProjectMethods.giveUpMethod(data) end
+            local contract = securityTerms(data)
+            if contract then contract.takers = ProjectDefs.Takers.Own end
+            data.contract = contract and contract.payout > 0 and contract or nil
+            data.note = contract and string.format("own fighters: %s, %d a ship", contract.kind, contract.payout) or "calm"
+        end,
+    },
     HireSecurity = {
         usable = function(data) return data.escrow > 0 end,
         start = function(project, data) data.contract = securityTerms(data) end,
@@ -283,14 +381,49 @@ local Methods = {
             end
         end,
     },
+    -- Supply: the owner's station makes the item and the owner's own ships carry it, paid the fee a
+    -- unit (a contract kept to own ships, on routes from that station only).
+    Produce = {
+        usable = function(data)
+            local station = alive(data.target.station)
+            return station ~= nil and station:get(Economy.Marketplace) ~= nil and data.escrow > 0
+                and ownProducer(data.ownerId, data.target.item, data.target.station) ~= nil
+                and ownShips(data.ownerId, function(ship) return ship:get(Economy.Inventory) ~= nil end) > 0
+        end,
+        start = function(project, data)
+            local producer = ownProducer(data.ownerId, data.target.item, data.target.station)
+            startHaul(data, { takers = ProjectDefs.Takers.Own, from = producer and producer.id })
+            data.note = string.format("own station makes it, own ships carry it, %d a unit", data.contract.fee)
+        end,
+        step = function(project, data)
+            if stalled(data) then return ProjectMethods.giveUpMethod(data) end
+            data.contract.fee = ProjectMethods.haulFee(data)
+        end,
+    },
+    -- Supply: the owner's own miners mine the item and sell it to the station, paid the fee a unit.
+    Mine = {
+        usable = function(data)
+            local station = alive(data.target.station)
+            return station ~= nil and station:get(Economy.Marketplace) ~= nil and data.escrow > 0
+                and mined(data.target.item)
+                and ownShips(data.ownerId, function(ship) return ship:get(Economy.MiningLaser) ~= nil end) > 0
+        end,
+        start = function(project, data)
+            startHaul(data, { takers = ProjectDefs.Takers.Own, mine = true })
+            data.note = string.format("own miners, %d a unit", data.contract.fee)
+        end,
+        step = function(project, data)
+            if stalled(data) then return ProjectMethods.giveUpMethod(data) end
+            data.contract.fee = ProjectMethods.haulFee(data)
+        end,
+    },
     Haul = {
         usable = function(data)
             local station = alive(data.target.station)
             return station ~= nil and station:get(Economy.Marketplace) ~= nil and data.escrow > 0
         end,
         start = function(project, data)
-            data.contract = { kind = "haul", station = data.target.station, item = data.target.item,
-                fee = ProjectMethods.haulFee(data) }
+            startHaul(data)
             data.note = string.format("haul contract, %d a unit", data.contract.fee)
         end,
         step = function(project, data)
@@ -302,13 +435,45 @@ local Methods = {
     },
 }
 
+---The owner's caution (0..1; 0.5 when it has none): its person's trait, or the person who owns it.
+---@param ownerId integer
+---@return number
+function ProjectMethods.cautionOf(ownerId)
+    local People = require("Modules.People.Components")
+    local owner = alive(ownerId)
+    local person = owner and owner:get(People.Person)
+    if not person and owner then
+        local ownership = owner:get(Economy.Ownership)
+        local holder = ownership and alive(ownership:getOwner())
+        person = holder and holder:get(People.Person)
+    end
+    return person and person:getTrait("caution") or 0.5
+end
+
+---A kind's methods in the order the owner tries them: as the kind lists them, but a cautious owner
+---(caution over 0.5) hires before it risks its own ships (`ownMethods` last).
+---@param def ProjectKindDefinition
+---@param data ProjectComponent
+---@return string[]
+function ProjectMethods.ordered(def, data)
+    if not def.ownMethods or ProjectMethods.cautionOf(data.ownerId) <= 0.5 then return def.methods end
+    local own, hired = {}, {}
+    for _, name in ipairs(def.methods) do
+        local isOwn = false
+        for _, o in ipairs(def.ownMethods) do isOwn = isOwn or o == name end
+        if isOwn then own[#own + 1] = name else hired[#hired + 1] = name end
+    end
+    for _, name in ipairs(own) do hired[#hired + 1] = name end
+    return hired
+end
+
 ---Chooses the first usable method of the project's kind not tried yet and starts it; with none
 ---left, the project fails.
 ---@param project Entity
 ---@param data ProjectComponent
 function ProjectMethods.plan(project, data)
     local def = ProjectDefs.get(data.kind)
-    for _, name in ipairs(def and def.methods or {}) do
+    for _, name in ipairs(def and ProjectMethods.ordered(def, data) or {}) do
         local method = Methods[name]
         if method and not data.tried[name] and method.usable(data) then
             data.method, data.status = name, "active"

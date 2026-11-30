@@ -29,7 +29,9 @@ JobPlanner.Layout = {
     -- 0 anyone not hostile to its owner's faction, 1 the owner's faction, 2 the owner's own ships).
     Trade = { Source = 0, Destination = 1, Item = 2, Buy = 3, Sell = 4, Supply = 5, Demand = 6, Fee = 7,
         ContractFee = 8, Takers = 9, ContractOwner = 10, ContractFaction = 11, Stride = 12 },
-    Mining = { Rock = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, UseRate = 6, Stride = 7 },
+    -- A Mine method's contract on a mining run pays its fee a unit, as a Trade's does.
+    Mining = { Rock = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, UseRate = 6, ContractFee = 7, Takers = 8,
+        ContractOwner = 9, ContractFaction = 10, Stride = 11 },
     -- A security contract's `Takers` (as a Trade's), its project's owner and the owner's faction.
     Patrol = { Station = 0, Payout = 1, Duration = 2, Slots = 3, Takers = 4, Owner = 5, Faction = 6, Stride = 7 },
     -- Security at a danger hotspot (a place among the rocks), for the ships of the faction that pays.
@@ -323,7 +325,7 @@ function JobPlanner.planAll(s, checkpoint)
                     local runS = flightS + load / miningRate
                     local demand = offer.Demand + floor(offer.UseRate * runS) - claimed(claimKey("bid", offer.Station, offer.Item))
                     local amount = min(left, demand, load)
-                    local value = offer.Sell * amount
+                    local value = (offer.Sell + (mayTake(a, offer) and offer.ContractFee or 0)) * amount
                     if amount > 0 and value >= minProfit then
                         consider({ kind = Kind.Mining, item = offer.Item, quantity = amount, source = offer.Rock,
                             destination = offer.Station, sell = offer.Sell,
