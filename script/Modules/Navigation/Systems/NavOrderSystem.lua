@@ -163,14 +163,21 @@ local function endOrder(world, order, ship, status, failure)
     EventBus:dispatch(Event[END_EVENTS[status]], order.id)
 end
 
----Removes the agents whose ship is gone, before the world steps: it panics if an agent's body has left.
+---Removes the agents whose ship is gone or out of the physics world (virtual), before the world steps:
+---it panics if an agent's body has left.
 ---@param world NavWorldComponent
 local function dropLostAgents(world)
+    local Dormant = require("Modules.Presence").Components.Dormant
     for slot, shipId in world:slots() do
-        if not Registry:getEntityById(shipId) then
+        local ship = Registry:getEntityById(shipId)
+        if not ship then
             world:getNav():removeAgent(slot)
             NavSpeedCaps.forget(slot)
             world:unassign(slot)
+        elseif ship:get(Dormant) or not bodyOf(ship) then
+            -- A ship whose body has left the physics world (gone virtual, its order ended or not)
+            -- leaves the world too: the step reads every agent's body.
+            detachAgent(world, ship)
         end
     end
 end
