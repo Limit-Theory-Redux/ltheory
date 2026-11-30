@@ -264,19 +264,24 @@ function JobPlanner.planAll(s, checkpoint)
             if job and (not best or job.score > best.score) then best = job end
         end
 
-        -- A sale of what it carries, where it is bid for best.
+        -- A sale of what it carries, where it is bid for best; `aboard` adds up what the cargo would
+        -- fetch, each item where it sells best.
+        local aboard = 0
         for item, held in pairs(cargo) do
+            local bestValue = 0
             if held > 0 then
                 for _, bid in ipairs(bids[item] or {}) do
                     local place = placeOfStation(bid.Station)
                     local open = bid.Demand - claimed(claimKey("bid", bid.Station, item))
                     if place and open > 0 and not closedTo(a, stations[place]) then
                         local quantity = min(held, open)
+                        bestValue = max(bestValue, bid.Price * quantity)
                         consider({ kind = Kind.Sale, item = item, quantity = quantity, destination = bid.Station,
                             sell = bid.Price, score = bid.Price * quantity / (fromHere[place] + dock) })
                     end
                 end
             end
+            aboard = aboard + bestValue
         end
 
         -- A trade route, within its hold and credits.
@@ -345,7 +350,8 @@ function JobPlanner.planAll(s, checkpoint)
         if has(a.Flags, Flag.Armed) then
             if has(a.Flags, Flag.Marauder) then
                 local prey = victims[a.Faction] or 0
-                if prey > 0 then
+                -- A raider with a raid's worth of loot aboard sells it first (at its den, `Open`).
+                if prey > 0 and aboard < raidValue then
                     consider({ kind = Kind.Raid, duration = raidS, score = raidValue * min(1, prey / 3) / raidS })
                 end
             elseif a.Faction ~= 0 then
