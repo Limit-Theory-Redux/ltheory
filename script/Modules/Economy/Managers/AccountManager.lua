@@ -11,10 +11,14 @@ local Economy = require("Modules.Economy.Components")
 ---
 ---Moves can name a category ("income", "sales", "purchases", "patrol", "ships", "wages", "loot"...):
 ---the ledger then adds the amount, with its sign, to the account's owner and the category, so where
----credits come from and go can be read (`takeLedger`). Moves into and out of escrow name none.
+---credits come from and go can be read (`takeLedger`), and the books kept for some owners
+---(`keepBook`) add it up. Moves into and out of escrow name none.
 local AccountManager = Class("AccountManager", function(self)
     ---@type table<integer, table<string, number>> Entity id -> category -> credits since the last take
     self.ledger = {}
+    ---@type table<integer, table<string, number>> Entity id -> category -> credits since `keepBook`, for
+    ---the owners whose books are kept (the player's)
+    self.books = {}
     -- What an owner earns (sales and income), credits a second, averaged over about `earningsS`.
     self.earningsS = 1800
     ---@type table<integer, { rate: number, at: number }>
@@ -56,6 +60,8 @@ function AccountManager:book(account, category, amount)
         self.ledger[id] = row
     end
     row[category] = (row[category] or 0) + amount
+    local kept = self.books[id]
+    if kept then kept[category] = (kept[category] or 0) + amount end
     if EARNINGS[category] and amount > 0 then
         local t = now()
         local entry = self.earnings[id] or { rate = 0, at = t }
@@ -63,6 +69,25 @@ function AccountManager:book(account, category, amount)
         entry.at = t
         self.earnings[id] = entry
     end
+end
+
+---Keeps the owner's book from now on: what its moves add up to by category, unlike the ledger never
+---taken. Returns the book (the same table each call), which the moves update.
+---@param ownerId integer
+---@return table<string, number> book Category -> credits, signed
+function AccountManager:keepBook(ownerId)
+    local kept = self.books[ownerId]
+    if not kept then
+        kept = {}
+        self.books[ownerId] = kept
+    end
+    return kept
+end
+
+---Stops keeping the owner's book.
+---@param ownerId integer
+function AccountManager:dropBook(ownerId)
+    self.books[ownerId] = nil
 end
 
 ---The ledger since the last take, which starts a new one.

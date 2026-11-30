@@ -67,6 +67,7 @@ local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSy
 -- Runs the player's operations step by step (it subscribes when loaded).
 require('Modules.Player.Systems.PlayerOperationsSystem')
 local _                        = require('Modules.Player.Systems.PlayerContractSystem') -- the player's security contracts
+local _                        = require('Modules.Player.Systems.PlayerFinancesSystem') -- the player's book
 local ShipActions              = require('Input.ActionBindings.ShipActions')
 local WeaponCombatSystem       = require('Modules.Constructs.Systems.WeaponCombatSystem')
 local ExplosionEffectSystem    = require('Modules.Constructs.Systems.ExplosionEffectSystem')

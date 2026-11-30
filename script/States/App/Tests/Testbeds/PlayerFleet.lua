@@ -3,8 +3,8 @@
 -- test stocks the yard's hulls),
 -- gives the hauler trade orders and the fighter escort orders, and checks: the shipyard sells
 -- ships, a bought ship is the player's and works (the hauler takes a trade job, the fighter escorts
--- the player's ship), it is listed in the fleet, and the player's own-ships Supply contract is open
--- to the fleet. Logs each failed check and ends with a failure exit code.
+-- the player's ship), it is listed in the fleet, the player's own-ships Supply contract is open
+-- to the fleet, and the fighter, assigned to a Guard project of the player's, guards its station. Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr.exe Testbeds/PlayerFleet
 --
@@ -152,6 +152,18 @@ function PlayerFleetTest:onPreSim(data)
         if self.haulerWorked and (self.fighterWorked or not self.fighter) then
             local data = self.project and self.project:get(require("Modules.Projects.Components.ProjectComponent"))
             self:check(data ~= nil and ProjectMethods.mayTake(data, self.hauler), "the player's own ships may take their own-ships contracts")
+            if not self.fighter then return self:finishTest() end
+            -- The fighter, assigned to a Guard project of the player's, leaves its escort for it.
+            self.guard = PlayerContracts:create({ kind = "Guard", budget = 2000, takers = "own",
+                target = { station = self.yard.id } })
+            self:check(self.guard ~= nil and PlayerFleet:assign(self.fighter, self.guard), "the fighter is assigned to a Guard project")
+            self:go("assigned")
+        end
+    elseif step == "assigned" then
+        local job = agentOf(self.fighter).job
+        if job and job.kind == "patrol" and job.destination == self.yard.id then
+            self:check(PlayerFleet:assignedTo(self.fighter) == self.guard.id, "the fleet lists the fighter's assignment")
+            self:check(true, "the assigned fighter guards the project's station")
             self:finishTest()
         end
     end
