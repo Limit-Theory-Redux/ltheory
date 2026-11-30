@@ -10,8 +10,9 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---inventory and pays the recipe's income. A line with outputs idles while the entity already holds
 ---`stockCapCycles` cycles' worth of every one of its outputs (its asks on its own market included;
 ---a cycle's worth is all its lines make of the item a cycle): a station with several recipes keeps
----making what runs short and stops making what piles up. Also regrows natural yields (`YieldComponent`). Runs on
----simulated time, at PreSim.
+---making what runs short and stops making what piles up. Each line counts the time it spends running,
+---stocked up, starved of an input or blocked for room (`ProductionLine.time`, its station's uptime).
+---Also regrows natural yields (`YieldComponent`). Runs on simulated time, at PreSim.
 ---@class ProductionSystem
 local ProductionSystem = Class("ProductionSystem", function(self)
     self:registerVars()
@@ -58,6 +59,7 @@ function ProductionSystem:update(dt)
     for entity, production, inventory in Registry:iterEntities(Economy.Production, Economy.Inventory) do
         for _, line in ipairs(production:getLines()) do
             if not line.running and #line.recipe.outputs > 0 and self:isStocked(entity, production, inventory, line.recipe) then
+                line.time.stocked = line.time.stocked + dt
                 goto next_line
             end
             self:updateLine(entity, inventory, line, dt)
@@ -104,16 +106,28 @@ end
 function ProductionSystem:updateLine(entity, inventory, line, dt)
     local recipe = line.recipe
     if not line.running then
-        if not hasInputs(inventory, recipe) or not hasRoomForOutputs(inventory, recipe) then return end
+        if not hasInputs(inventory, recipe) then
+            line.time.starved = line.time.starved + dt
+            return
+        end
+        if not hasRoomForOutputs(inventory, recipe) then
+            line.time.blocked = line.time.blocked + dt
+            return
+        end
         for _, stack in ipairs(recipe.inputs) do
             InventoryManager:remove(inventory, stack.item.id, stack.count)
         end
         line.running, line.progress = true, 0
     end
 
+    -- A cycle past its duration whose outputs don't fit waits for room: the cycle ends when there is.
+    if line.progress >= recipe.duration and not hasRoomForOutputs(inventory, recipe) then
+        line.time.blocked = line.time.blocked + dt
+        return
+    end
+    line.time.running = line.time.running + dt
     line.progress = line.progress + dt
     if line.progress < recipe.duration then return end
-    -- An output that no longer fits waits: the cycle ends when there is room.
     if not hasRoomForOutputs(inventory, recipe) then return end
 
     for _, stack in ipairs(recipe.outputs) do
@@ -124,6 +138,25 @@ function ProductionSystem:updateLine(entity, inventory, line, dt)
     end
     line.running, line.progress = false, 0
     line.cycles = line.cycles + 1
+end
+
+---A station's uptime in words: "up 72% (starved 20%, stocked 8%)", the states other than running
+---that took any time, the largest first; nil for a station without lines or time yet.
+---@param production ProductionComponent|nil
+---@return string|nil
+function ProductionSystem:uptimeText(production)
+    if not production or #production:getLines() == 0 then return nil end
+    local time, uptime = production:getUptime()
+    local all = time.running + time.stocked + time.starved + time.blocked
+    if all <= 0 then return nil end
+    local idle = {}
+    for _, state in ipairs({ "starved", "stocked", "blocked" }) do
+        if time[state] > 0 then idle[#idle + 1] = { state = state, share = time[state] / all } end
+    end
+    table.sort(idle, function(a, b) return a.share > b.share end)
+    local parts = {}
+    for _, entry in ipairs(idle) do parts[#parts + 1] = string.format("%s %.0f%%", entry.state, entry.share * 100) end
+    return string.format("up %.0f%%%s", uptime * 100, #parts > 0 and (" (" .. table.concat(parts, ", ") .. ")") or "")
 end
 
 ---@param yield YieldComponent

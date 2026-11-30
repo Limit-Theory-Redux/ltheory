@@ -44,7 +44,6 @@ function MarketplaceSystem:registerVars()
     self.priceMemory = 1000
     self.volatility = 0.05
     self.priceDiscoveryPeriod = 1000
-    self.defaultStartPrice = 100
     -- The market tax a visiting trader pays the station on each trade, in percent, and the factor for a
     -- trader of another faction (`levyTax`).
     self.defaultTaxPercent = 2
@@ -470,11 +469,11 @@ function MarketplaceSystem:calculateTradePrice(bidPrice, askPrice)
     return math.floor((bidPrice + askPrice) / 2)
 end
 
+---Where a market's price for the item starts (`StartPrices`: a made item's from its recipe's inputs).
 ---@param itemType integer
 ---@return number
 function MarketplaceSystem:getStartPrice(itemType)
-    local definition = Items:getDefinition(itemType)
-    return definition and definition.startEquilibriumPrice or self.defaultStartPrice
+    return require("Shared.Economy.StartPrices"):of(itemType)
 end
 
 ---Records a trade in the market's history, and starts a pull timeout on a large movement away from
