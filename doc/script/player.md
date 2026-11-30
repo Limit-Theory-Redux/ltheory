@@ -26,6 +26,18 @@ key and the station's name.
   shows the station's market.
 - **Undock** (J, or F again): the ship glides out, and once it is clear the player flies it again.
 
+## Flying
+
+- **Chase camera**: the cursor's place on screen steers (its offset from the centre is the turn
+  rate). The system cursor is hidden and kept in the window, recentred when the mode starts, and the
+  HUD draws the aim marker there in the same frame as the view (`PlayerController:aimMarker`), as
+  legacy did; a faint line from the centre shows how hard the ship turns.
+- **Mouse motion**: the engine sums a frame's raw mouse motion into the delta axes
+  (`MouseState::update_raw_delta`), so first-person aim, drive steering and the orbit and free
+  cameras see the whole movement, at any frame rate. Cursor moves don't add to it: each comes with
+  raw motion too. The orbit and free cameras' sensitivities are radians a point of motion (the free
+  camera's times the Mouse Sensitivity setting).
+
 ## Trading
 
 `PlayerTrade` lists the docked station's market (`rows`: each item's best ask and its quantity, the

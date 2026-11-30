@@ -41,7 +41,7 @@ function PlayerDocking:check(ok, what)
         Log.Info("PlayerDocking: ok - %s", what)
     else
         self.failed = self.failed + 1
-        Log.Error("PlayerDocking: %s failed", what)
+        Log.Warn("PlayerDocking: %s failed", what)
     end
 end
 
@@ -100,14 +100,18 @@ function PlayerDocking:onPreSim(data)
     elseif step == "docking" then
         if PlayerDockingSystem:isDocked() then
             self.dockedFrames = (self.dockedFrames or 0) + 1
-            if self.dockedFrames == 30 then
+            -- The station's market may have no orders up yet: it is waited for (a few seconds).
+            local waiting = #PlayerTrade:rows(self.station) == 0 and self.dockedFrames < 600
+            if self.dockedFrames >= 30 and not self.traded and not waiting then
+                self.traded = true
+                self.tradedAt = self.dockedFrames
                 self:check(CursorManager:isVisible(), "the cursor is free while docked")
                 self:check(self.player.inputBlocked == true, "the ship's keys rest while docked")
                 self:trade()
                 self:check(#PlayerContracts:open() >= 0, "the contracts open to the player are listed")
                 -- Taken at the frame's end, where captures are (`captureTick`).
                 self.shotPending = SHOT ~= nil
-            elseif self.dockedFrames == 40 then
+            elseif self.traded and self.dockedFrames == self.tradedAt + 10 then
                 self:check(PlayerDockingSystem:undock(), "the player undocks")
                 self:go("undocking")
             end
@@ -116,8 +120,38 @@ function PlayerDocking:onPreSim(data)
         if PlayerDockingSystem.lastPhase == nil and not PlayerDockingSystem.docking then
             self:check(ControlOwnerSystem:ownerOf(self.playerShip) == Enums.ControlOwner.Manual, "the player flies the ship again after undocking")
             self:check(self.player.inputBlocked == false, "the ship's keys work again after undocking")
-            self:finishTest()
+            local ax, ay = self.player:aimMarker()
+            self:check(ax ~= nil, "the chase flight draws its aim marker")
+            self.turnT, self.turnSamples = 0, {}
+            self:go("turn")
         end
+    elseif step == "turn" then
+        self:measureTurn(data:deltaTime())
+    end
+end
+
+-- The turn measured: full yaw held this long, its rate logged at these times.
+local TURN_S = 2.0
+local TURN_MARKS = { 0.05, 0.1, 0.2, 0.3, 0.5, 1.0, 2.0 }
+
+---Holds full yaw (as the cursor at the window's edge does) for `TURN_S` and logs how fast the ship
+---turns over time: how soon it answers and the rate it settles at, the turn's feel.
+---@param dt number
+function PlayerDocking:measureTurn(dt)
+    local input = self.playerShip:get(require('Modules.Constructs.Components').ControlInput)
+    input:setYaw(1)
+    input:setPitch(0)
+    local rate = math.deg(self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():getVelocityA():length())
+    self.turnT = self.turnT + dt
+    for _, mark in ipairs(TURN_MARKS) do
+        if not self.turnSamples[mark] and self.turnT >= mark then
+            self.turnSamples[mark] = rate
+            Log.Info("PlayerDocking: turn rate at %.2f s: %.1f deg/s", mark, rate)
+        end
+    end
+    if self.turnT >= TURN_S then
+        self:check(self.turnSamples[2.0] > 0, "full yaw turns the ship")
+        self:finishTest()
     end
 end
 

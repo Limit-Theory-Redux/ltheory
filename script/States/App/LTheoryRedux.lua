@@ -44,6 +44,7 @@ local CelestialLightingSystem  = require('Modules.Rendering.Systems.CelestialLig
 local LensFlareSystem          = require('Modules.Rendering.Systems.LensFlareSystem')
 local WorldLabelRenderSystem   = require('Modules.UI.Systems.WorldLabelRenderSystem')
 local RouteOverlayRenderSystem = require('Modules.UI.Systems.RouteOverlayRenderSystem')
+local DrawEx                   = require('UI.DrawEx')
 local ScreenProjection         = require('Shared.Helpers.ScreenProjection')
 local EntityPosition           = require('Shared.Helpers.EntityPosition')
 local AsteroidFieldSystem      = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
@@ -1028,8 +1029,28 @@ function LimitTheoryRedux:onRender(data)
                 RouteOverlayRenderSystem:drawNextMarker(
                     ScreenProjection.active(flightProjector), overlay.route[1], overlay.shipPos)
             end
+            if self.mapMode == 0 and showHud then self:drawAimMarker() end
         end)
     end
+end
+
+-- The chase flight's aim marker: a ring with four ticks where the cursor steers (the system cursor
+-- is hidden), and a faint line to it from the centre, as long as the turn it asks for.
+local AIM_COLOR = Color(0.51, 0.92, 1.00, 0.9)
+local AIM_LINE_COLOR = Color(0.51, 0.92, 1.00, 0.25)
+local AIM_SIZE = 16
+
+--- Draws the chase flight's aim marker, when the player steers by the cursor.
+function LimitTheoryRedux:drawAimMarker()
+    local x, y = self.player:aimMarker()
+    if not x then return end
+    local cx, cy = Window:width() / 2, Window:height() / 2
+    if (x - cx) ^ 2 + (y - cy) ^ 2 > AIM_SIZE * AIM_SIZE then DrawEx.Line(cx, cy, x, y, AIM_LINE_COLOR, true) end
+    DrawEx.Ring(x, y, AIM_SIZE, AIM_COLOR, false)
+    DrawEx.Line(x - AIM_SIZE, y, x - 2, y, AIM_COLOR, true)
+    DrawEx.Line(x, y - AIM_SIZE, x, y - 2, AIM_COLOR, true)
+    DrawEx.Line(x + AIM_SIZE, y, x + 2, y, AIM_COLOR, true)
+    DrawEx.Line(x, y + AIM_SIZE, x, y + 2, AIM_COLOR, true)
 end
 
 --- Whether a map's selection is somewhere the autopilot can go: anything but nothing or the player's own ship.
@@ -1143,6 +1164,8 @@ function LimitTheoryRedux:onInput(data)
         -- Docked, the cursor is free for the station's market and the ship's keys rest.
         self:setDockedView(PlayerDockingSystem:isDocked())
         self.player:setInputBlocked(self.dockedView == true)
+        -- A camera mode applied while docked (a menu closed, say) doesn't hide the market's cursor.
+        if self.dockedView and not CursorManager:isVisible() then CursorManager:free() end
     end
 
     if GeneralActions.AutoPilotToggle:isPressed() then

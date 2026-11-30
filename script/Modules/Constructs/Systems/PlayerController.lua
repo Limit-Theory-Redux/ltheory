@@ -29,7 +29,7 @@ local AIM_DEAD_ZONE_PITCH      = 0.008
 -- target (limited to FPS_AIM_LIMIT), which decays toward centre at FPS_AIM_DECAY_RATE per second.
 local FPS_AIM_SENSITIVITY      = 1.0
 local FPS_AIM_LIMIT            = 0.8
-local FPS_AIM_DECAY_RATE       = 4.0
+local FPS_AIM_DECAY_RATE       = 6.0
 -- Steering while the travel drive is active: window fraction moved to full axis.
 local DRIVE_STEER_SENSITIVITY  = 4.0
 local DRIVE_STEER_DEAD_ZONE    = 0.0001
@@ -114,7 +114,7 @@ function PlayerController:_createCameras(config)
         maxDistance     = orb.maxDistance or 500,
         zoomSpeed      = orb.zoomSpeed or 10.0,
         smoothing      = orb.smoothing or 0.1,
-        mouseSensitivity = orb.mouseSensitivity or 0.003,
+        mouseSensitivity = orb.mouseSensitivity or 0.0015,
     })
     camOrbit:get(CameraDataComponent):setController(self.controllers[Enums.CameraMode.Orbit])
     self.controllers[Enums.CameraMode.Orbit]:setTarget(self.ship)
@@ -128,7 +128,7 @@ function PlayerController:_createCameras(config)
     self.controllers[Enums.CameraMode.Free] = FreeCameraController(camFree, {
         moveSpeed        = free.moveSpeed or 100.0,
         fastMultiplier   = free.fastMultiplier or 10.0,
-        mouseSensitivity = free.mouseSensitivity or 0.003,
+        mouseSensitivity = free.mouseSensitivity or 0.0015,
     })
     camFree:get(CameraDataComponent):setController(self.controllers[Enums.CameraMode.Free])
     self.cameraEntities[Enums.CameraMode.Free] = camFree
@@ -190,7 +190,10 @@ function PlayerController:setMode(mode)
         CursorManager:locked()
         if renderCmp then renderCmp:setVisible(false) end
     elseif mode == Enums.CameraMode.Chase then
-        CursorManager:confined()
+        -- The cursor's place steers: it starts at the centre (no turn), and the HUD draws the aim
+        -- marker where it is, in the same frame as the view, instead of the system cursor.
+        CursorManager:hiddenConfined()
+        Window:setCursorPosition(Vec2f(Window:width() / 2, Window:height() / 2))
         if renderCmp then renderCmp:setVisible(true) end
     else
         CursorManager:free()
@@ -336,6 +339,16 @@ local function takesTheControls()
         if math.abs(action:get()) > TAKEOVER_THRESHOLD then return true end
     end
     return ShipActions.Fire:get() > FIRE_THRESHOLD or ShipActions.TravelDrive:isPressed()
+end
+
+--- Where the HUD draws the aim marker: the cursor's place while the chase camera's flight steers by
+--- it (piloting by hand, the keys not blocked); nil when there is none to draw.
+---@return number|nil x, number|nil y Window pixels
+function PlayerController:aimMarker()
+    if self.mode ~= Enums.CameraMode.Chase or self.inputBlocked or not self:isPiloting() then return nil end
+    if ControlOwnerSystem:ownerOf(self.ship) ~= Enums.ControlOwner.Manual then return nil end
+    local pos = Input:mouse():position()
+    return pos.x, pos.y
 end
 
 --- Whether the player's flight keys (thrust, roll, boost, fire, the drive) take the controls this
