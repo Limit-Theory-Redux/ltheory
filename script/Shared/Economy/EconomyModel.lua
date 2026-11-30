@@ -64,11 +64,14 @@ local EconomyModel = Class("EconomyModel", function(self, seed)
     -- Freight: an input below this share of its target pays a fee a unit delivered on top of its
     -- bid, a share of the bid that grows as the stock empties (as `MarketMakerSystem`'s).
     self.freightBelow = 0.25
-    self.freightFeeShare = 0.25
-    -- A step longer than this is run as passes of it. A station's stock targets and caps cover a pass's
-    -- throughput, whatever the step (a game station's cover four minutes): what it buys comes in
-    -- during a pass all the same.
-    self.passS = 1800
+    self.freightFeeShare = 0.08
+    -- A trade clears between the trader's price and the station's: half the traders' slack (as
+    -- `EconomyAgentSystem.priceSlack`) off a bid, on an ask.
+    self.clearShare = 0.05
+    -- A step longer than this is run as passes of it. A station's stock targets and caps also cover a
+    -- pass's throughput, whatever the step: what it buys comes in during a pass all the same. Short
+    -- (five minutes), so the targets stay near the game's; a thousand years take about an hour.
+    self.passS = 300
     -- How fast a market's reference drifts back to the item's start price (as the game's pull).
     self.revertS = 4 * 3600
     -- A faction looks at its fleets this often, and buys a ship at most each time (as the game's).
@@ -83,7 +86,13 @@ local EconomyModel = Class("EconomyModel", function(self, seed)
     self.shipLifeS = 20 * 365 * 86400
     self.fighterUpkeepPerS = 1500 / 3600
     -- A faction buys a ship when it holds this many times its price; at most this many of a kind.
-    self.buyReserve = 2
+    self.buyReserve = 1
+    -- Fighters lost in fights, a share of each side's an hour while both sides have some (the flown
+    -- economy loses about one fighter in ten an hour).
+    self.fighterLossPerS = 0.1 / 3600
+    -- What a working ship pays the stations' harbours an hour, berth rent and docking beyond its
+    -- trips' (calibrated: the flown economy's factions pay about 5k an hour for 15 ships).
+    self.harbourPerShipS = 300 / 3600
     self.maxFleetPerKind = 8
     ---@type EconomyModelStation[]
     self.stations = {}
@@ -105,14 +114,15 @@ local function massOf(itemId)
 end
 
 ---Adds a station.
----@param spec { name: string, kind: string, owner: string, credits: number, stock: table<integer, number>, recipes: RecipeDefinition[] }
+---@param spec { name: string, kind: string, owner: string, credits: number, stock: table<integer, number>, recipes: RecipeDefinition[], capCycles: number|nil }
 function EconomyModel:addStation(spec)
     local lines = {}
     for i, recipe in ipairs(spec.recipes) do lines[i] = { recipe = recipe, progress = 0, running = false } end
     local stock = {}
     for itemId, n in pairs(spec.stock or {}) do stock[itemId] = n end
     self.stations[#self.stations + 1] = { name = spec.name, kind = spec.kind, owner = spec.owner, credits = spec.credits,
-        stock = stock, lines = lines, ref = {}, time = { running = 0, stocked = 0, starved = 0 } }
+        stock = stock, lines = lines, ref = {}, time = { running = 0, stocked = 0, starved = 0 },
+        capCycles = spec.capCycles or self.outputCapCycles }
 end
 
 ---Adds an owner of ships (a faction's leader, the marauders, the independents).
@@ -182,7 +192,7 @@ function EconomyModel:capOf(station, itemId)
             if s.item.id == itemId then rate = rate + s.count / line.recipe.duration end
         end
     end
-    return math.max(outputs[itemId] * self.outputCapCycles, rate * self.passS)
+    return math.max(outputs[itemId] * station.capCycles, rate * self.passS)
 end
 
 ---What the station bids for an input now (nil: it wants none), and how many.
@@ -206,7 +216,7 @@ function EconomyModel:ask(station, itemId)
     local inputs, outputs = flows(station)
     local stock = station.stock[itemId] or 0
     if not outputs[itemId] or inputs[itemId] or stock < 1 then return nil, 0 end
-    local fill = stock / (self:capOf(station, itemId) * self.stockCycles / self.outputCapCycles)
+    local fill = stock / (self:capOf(station, itemId) * self.stockCycles / station.capCycles)
     local t = math.min(1, fill / 2)
     local price = self:refOf(station, itemId) * (self.askEmpty + (self.askGlut - self.askEmpty) * t)
     -- The inputs' cost of a unit, by its cheapest line.
@@ -390,23 +400,24 @@ function EconomyModel:haul(dt, asks, bids)
             break
         end
         local a, b, q = best.a, best.b, best.q
+        local buyAt, sellAt = a.price * (1 + self.clearShare), b.price * (1 - self.clearShare) + b.fee
         local trips = math.ceil(q / best.load)
         local delivered = q * (1 - loss * (1 + self.jitter * (2 * self.rng:getUniform() - 1)))
         local from, to, itemId = a.station, b.station, a.itemId
         from.stock[itemId] = (from.stock[itemId] or 0) - q
         to.stock[itemId] = (to.stock[itemId] or 0) + delivered
         -- The trader's taxes and docking fees go to the two stations.
-        local fromTax = a.price * q * self.taxPercent / 100 + self.dockingFee * trips
-        local toTax = b.price * delivered * self.taxPercent / 100 + self.dockingFee * trips
-        from.credits = from.credits + a.price * q + fromTax
-        to.credits = to.credits - (b.price + b.fee) * delivered + toTax
-        payOwners(fleet, (b.price + b.fee) * delivered - a.price * q - fromTax - toTax)
-        self:fence(a.price * (q - delivered))
-        self:pull(from, itemId, a.price, q)
-        self:pull(to, itemId, b.price, delivered)
+        local fromTax = buyAt * q * self.taxPercent / 100 + self.dockingFee * trips
+        local toTax = sellAt * delivered * self.taxPercent / 100 + self.dockingFee * trips
+        from.credits = from.credits + buyAt * q + fromTax
+        to.credits = to.credits - sellAt * delivered + toTax
+        payOwners(fleet, sellAt * delivered - buyAt * q - fromTax - toTax)
+        self:fence(buyAt * (q - delivered))
+        self:pull(from, itemId, buyAt, q)
+        self:pull(to, itemId, sellAt - b.fee, delivered)
         a.q, b.q = a.q - q, b.q - q
         self.tripCarry = self.tripCarry - trips
-        self.stats.trips, self.stats.traded = self.stats.trips + trips, self.stats.traded + b.price * delivered
+        self.stats.trips, self.stats.traded = self.stats.trips + trips, self.stats.traded + sellAt * delivered
     end
     -- Trips with nothing worth carrying are lost, not saved up.
     self.tripCarry = math.min(self.tripCarry, math.max(haulers, 1))
@@ -441,10 +452,11 @@ function EconomyModel:mine(dt, bids)
         best.field.amount = best.field.amount - q
         b.station.stock[best.itemId] = (b.station.stock[best.itemId] or 0) + q
         local runs = math.ceil(q / self.mineLoad)
-        local tax = b.price * q * self.taxPercent / 100 + self.dockingFee * runs
-        b.station.credits = b.station.credits - b.price * q + tax
-        payOwners(fleet, b.price * q - tax)
-        self:pull(b.station, best.itemId, b.price, q)
+        local price = b.price * (1 - self.clearShare) + b.fee
+        local tax = price * q * self.taxPercent / 100 + self.dockingFee * runs
+        b.station.credits = b.station.credits - price * q + tax
+        payOwners(fleet, price * q - tax)
+        self:pull(b.station, best.itemId, price - b.fee, q)
         b.q = b.q - q
         self.runCarry = self.runCarry - runs
         self.stats.runs = self.stats.runs + runs
@@ -459,7 +471,18 @@ function EconomyModel:fleets(dt)
     self.untilFleet = self.untilFleet - dt
     local buying = self.untilFleet <= 0
     if buying then self.untilFleet = self.fleetIntervalS * (1 + self.jitter * (2 * self.rng:getUniform() - 1)) end
+    -- Fighters lost in fights, while marauders and defenders both have some.
+    local raiders, defenders = 0, 0
     for _, owner in pairs(self.owners) do
+        if owner.marauders then raiders = raiders + owner.fighters else defenders = defenders + owner.fighters end
+    end
+    local fighting = raiders > 0 and defenders > 0
+    for _, owner in pairs(self.owners) do
+        if fighting then
+            local lost = math.min(owner.fighters, owner.fighters * self.fighterLossPerS * dt)
+            owner.fighters = owner.fighters - lost
+            self.stats.retired = self.stats.retired + lost
+        end
         -- Ships wear out over their life (as a share of the fleet: the model's fleets are averages).
         for _, field in ipairs({ "haulers", "miners", "fighters" }) do
             local retired = owner[field] * dt / self.shipLifeS
@@ -469,6 +492,10 @@ function EconomyModel:fleets(dt)
         if not owner.marauders then
             local upkeep = math.min(owner.credits, owner.fighters * self.fighterUpkeepPerS * dt)
             owner.credits = owner.credits - upkeep
+            -- Berth rent for its haulers and miners' waits in port, to the stations alike.
+            local rent = math.min(owner.credits, (owner.haulers + owner.miners + owner.fighters) * self.harbourPerShipS * dt)
+            owner.credits = owner.credits - rent
+            for _, station in ipairs(self.stations) do station.credits = station.credits + rent / #self.stations end
         end
         -- A ship when the treasury holds `buyReserve` of its price: a hull from a shipyard that holds one.
         local yard, price = nil, self.shipCost

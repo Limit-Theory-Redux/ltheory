@@ -87,7 +87,8 @@ function EconomyCentury:buildModel()
             local production = entity:get(Economy.Production)
             for _, line in ipairs(production and production:getLines() or {}) do recipes[#recipes + 1] = line.recipe end
             model:addStation({ name = station.name, kind = station.kind, owner = ownerKey(entity), recipes = recipes, stock = stock,
-                credits = AccountManager:balanceOf(entity) + MarketplaceSystem:creditsHeldBy(entity, entity) })
+                credits = AccountManager:balanceOf(entity) + MarketplaceSystem:creditsHeldBy(entity, entity),
+                capCycles = production and production:getStockCapCycles() or nil })
         end
     end
     for _, item, quantity, yield in Registry:iterEntities(Economy.Item, Economy.Quantity, Economy.Yield) do
