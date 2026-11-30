@@ -80,6 +80,27 @@ function CameraManager:getViewRot()
     return self.activeCameraTransform:getRot()
 end
 
+---Where a direction from the eye lands on the screen, as the scene is drawn
+---(`getViewRot`, the field of view): normalized device coordinates (-1..1, y
+---up) and how far along the view axis the direction points (its length times
+---the cosine to the axis; at or below 0 it is behind the camera and the
+---coordinates mean nothing). The direction need not be normalized.
+---@param dir Vec3f|Position a direction from the eye, or a point relative to it
+---@param aspect number the screen's width / height
+---@return number ndcX
+---@return number ndcY
+---@return number along
+function CameraManager:projectDirection(dir, aspect)
+    local rot = self:getViewRot()
+    local fwd, right, up = rot:getForward(), rot:getRight(), rot:getUp()
+    local along = dir.x * fwd.x + dir.y * fwd.y + dir.z * fwd.z
+    if along <= 0 then return 0, 0, along end
+    local tanHalfFov = math.tan(math.rad(self:getFov()) * 0.5)
+    local ndcX = (dir.x * right.x + dir.y * right.y + dir.z * right.z) / (along * tanHalfFov * aspect)
+    local ndcY = (dir.x * up.x + dir.y * up.y + dir.z * up.z) / (along * tanHalfFov)
+    return ndcX, ndcY, along
+end
+
 ---Set the star (primary light) direction given to the renderer in beginDraw
 ---@param dir Vec3f Star direction vector
 function CameraManager:setStarDir(dir)

@@ -29,13 +29,12 @@ layout(std140) uniform Params {
     vec3 lightDir;        // toward the star
     float wispContrast;   // how much the wisps thicken/thin the medium (0..1)
     vec3 lightColor;
-    float glow;           // strength of the sun's glow in the medium
+    float maxDistance;    // how far the glow is gathered in front of the backdrop
     vec4 cellScale;       // world units per noise cell, per octave (x, y, z)
     vec4 cellBase[3];     // per octave: the integer cell the eye is in (xyz)
     vec4 eyeFrac[3];      // per octave: the eye's position inside that cell, in cells
     vec4 occluders[8];    // camera-relative centre, radius
     int occluderCount;
-    float maxDistance;    // how far the glow is gathered in front of the backdrop
 };
 
 #group 3
@@ -120,18 +119,8 @@ void main() {
 
     float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 
-    // Sunlight scattered by the medium: Henyey-Greenstein, forward (g 0.6): about
-    // 10x looking toward the star, 1x at 60 degrees, 0.4x sideways, 0.16x away,
-    // tinted by the nebula round the star.
-    float c = dot(V, lightDir);
-    const float g = 0.6;
-    // A quarter of it isotropic: the haze is sunlit from every angle, not only
-    // looking toward the star.
-    float lobe = 0.75 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5) + 0.25;
-    vec3 neb = linear(textureLod(envMap, lightDir, spaceHazeLod + 1.0).xyz);
-    float lum = dot(neb, vec3(0.2126, 0.7152, 0.0722));
-    vec3 tint = lum > 1e-5 ? mix(vec3(1.0), min(neb / lum, vec3(3.0)), 0.95) : vec3(1.0);
-    vec3 glowLight = lightColor * tint * (glow * lobe);
+    // Sunlight scattered by the medium (include/space_fog: spaceFogGlowLight)
+    vec3 glowLight = spaceFogGlowLight(V, lightDir, lightColor);
 
     int mask = shadowMask(V, dist);
     const int STEPS = 18;

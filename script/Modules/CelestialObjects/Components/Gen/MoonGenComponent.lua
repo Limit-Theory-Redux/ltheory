@@ -29,4 +29,14 @@ local MoonGenComponent = Subclass("MoonGenComponent", Component, function(self, 
     self.enableAtmosphere = genOptions.enableAtmosphere
 end)
 
+---How the moon reflects the star's light, roughly, as one colour (its
+---planetshine, light/directional): the mean of its highland and maria colours.
+---@return Vec3f
+function MoonGenComponent:getAlbedo()
+    if self.albedo then return self.albedo end
+    local h, m = self.highlandColor, self.mariaColor
+    self.albedo = Vec3f(0.5 * (h.x + m.x), 0.5 * (h.y + m.y), 0.5 * (h.z + m.z))
+    return self.albedo
+end
+
 return MoonGenComponent

@@ -65,24 +65,33 @@ float spaceFogAmount(float dist) {
   return min(1.0 - exp(-spaceFogDensity * dist), spaceFogMax);
 }
 
-// The star's light the medium scatters toward the eye over `dist` (the glow the
-// volumetric pass, light/volfog, adds to everything it fogs), without the
-// nebula wisps or the planets' shadows: for what is drawn after the composite
-// over a backdrop that already has it, so it is not darker than the haze round
-// it. Henyey-Greenstein forward (g 0.6) plus a quarter isotropic, tinted by
-// the nebula round the star, as in light/volfog.
-const float spaceFogGlowStrength = 0.08;            // RenderCoreSystem's FOG.glow
-const vec3  spaceStarLight = vec3(1.5, 1.425, 1.2); // CelestialLightingSystem's default star colour
+// The star's light the medium scatters toward the eye, per unit of the medium
+// it crosses, looking along V with the star toward L: Henyey-Greenstein,
+// forward (g 0.6: about 10x looking toward the star, 1x at 60 degrees, 0.4x
+// sideways, 0.16x away), plus a quarter isotropic (the haze is sunlit from
+// every angle), tinted by the nebula round the star. light/volfog gathers it
+// along each ray; spaceFogGlow below takes it over a uniform medium.
+const float spaceFogGlowStrength = 0.08;
 
-vec3 spaceFogGlow(vec3 V, float dist) {
-  vec3 L = normalize(starDir);
+vec3 spaceFogGlowLight(vec3 V, vec3 L, vec3 lightColor) {
   float c = dot(V, L);
   const float g = 0.6;
   float lobe = 0.75 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5) + 0.25;
   vec3 neb = linear(textureLod(envMap, L, spaceHazeLod + 1.0).xyz);
   float lum = dot(neb, vec3(0.2126, 0.7152, 0.0722));
   vec3 tint = lum > 1e-5 ? mix(vec3(1.0), min(neb / lum, vec3(3.0)), 0.95) : vec3(1.0);
-  return spaceStarLight * tint * (spaceFogGlowStrength * lobe) * (1.0 - exp(-spaceFogDensity * dist));
+  return lightColor * tint * (spaceFogGlowStrength * lobe);
+}
+
+// The glow the volumetric pass adds to everything it fogs, over `dist` of a
+// uniform medium (without the nebula wisps or the planets' shadows): for what
+// is drawn after the composite over a backdrop that already has it (rings), so
+// it is not darker than the haze round it. The star's colour is the default
+// one (CelestialLightingSystem's): materials have no uniform for it.
+const vec3 spaceStarLight = vec3(1.5, 1.425, 1.2);
+
+vec3 spaceFogGlow(vec3 V, float dist) {
+  return spaceFogGlowLight(V, normalize(starDir), spaceStarLight) * (1.0 - exp(-spaceFogDensity * dist));
 }
 
 vec3 spaceFog(vec3 color, vec3 V, float dist) {
