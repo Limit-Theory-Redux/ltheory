@@ -27,8 +27,8 @@ local People = require("Modules.People.Components")
 ---engaging it (`crowding`) and leans by the captain's own bias, so a group spreads over the enemy
 ---instead of all of them picking the same nearest ship. On a raid, a ship hunts the nearest trader or miner of a
 ---faction it is hostile to within `huntRange` (not one docked), and follows it; staying within
----`raidRange` for `raidS` forces part of the victim's cargo out into its hold, fences part of its
----value into the raider's account, raises the threat at the victim's stations, turns the victim's
+---`raidRange` for `raidS` forces part of the victim's cargo out into its hold (carried to its
+---faction's den to sell, or, without one, fenced at once for part of its value), raises the threat at the victim's stations, turns the victim's
 ---faction against the raider, and sends it off to find another. A raider that a hostile patrol comes
 ---close to breaks off. An escort follows its ward and engages hostile ships within `guardRange` of
 ---it. The decisions are made every `scanS`; the flights are navigation
@@ -405,10 +405,13 @@ function CombatAgentSystem:raid(ship, agent, now)
     local victimFaction, own = FactionManager:factionOf(victim), FactionManager:factionOf(ship)
     if victimFaction and own then FactionManager:adjust(victimFaction, own, -self.raidPenalty) end
     require("Modules.Factions.Systems.ThreatSystem"):reportRaid(victim, ship)
-    -- The loot is fenced at once for a share of its start price; the raider keeps the rest aboard.
+    -- A raider whose faction keeps a den (`FenceSystem`) carries the loot there to sell; else it is
+    -- fenced at once for a share of its start price.
     local fenced = 0
-    for itemId, quantity in pairs(agent.lastLoot or {}) do
+    local den = require("Modules.Economy.Systems.FenceSystem"):fenceOf(own)
+    for itemId, quantity in pairs(not den and agent.lastLoot or {}) do
         fenced = fenced + quantity * MarketplaceSystem:getStartPrice(itemId) * self.fenceShare
+        InventoryManager:remove(hold, itemId, quantity)
     end
     agent.lastLoot = nil
     if fenced > 0 then

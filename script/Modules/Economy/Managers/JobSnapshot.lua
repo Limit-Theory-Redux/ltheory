@@ -87,6 +87,7 @@ function JobSnapshot.build(ships, board, claims, params)
         local place = placeOf(entity)
         place.Faction = factionId(entity)
         place.Ports = require("Modules.Docking.Systems.DockingSystem"):countPorts(entity)
+        place.Open = entity:get(Economy.Fence) and 1 or 0
         push(stations, L.Station, place)
     end
     for entity in Registry:view(Economy.Marketplace) do
