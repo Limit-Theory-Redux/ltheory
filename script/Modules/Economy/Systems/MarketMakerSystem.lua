@@ -17,6 +17,9 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---station's (doc/script/projects.md): a haul contract paying a fee a unit delivered on top of the bid,
 ---out of what the station sets aside, so a hauler is paid to bring it even where the price spread
 ---alone would not pay the trip.
+---An output's ask never goes below what its inputs cost at the station's own market (`costOf`, times
+---`costFloorFactor`): a station short of its inputs pays dear for them and passes that on, instead of
+---selling at a loss.
 ---@class MarketMakerSystem
 local MarketMakerSystem = Class("MarketMakerSystem", function(self)
     self:registerVars()
@@ -50,6 +53,8 @@ function MarketMakerSystem:registerVars()
     -- Its Supply projects are done at this share of the input's target stock, and given up after this long.
     self.supplyDoneShare = 0.5
     self.supplyGiveUpS = 1800
+    -- An output's ask is at least this multiple of what its inputs cost the station.
+    self.costFloorFactor = 1.0
 end
 
 function MarketMakerSystem:registerEvents()
@@ -86,6 +91,34 @@ function MarketMakerSystem:referencePrice(marketplace, itemId)
     local start = MarketplaceSystem:getStartPrice(itemId)
     local reference = marketplace:getShiftingEquilibrium(itemId) or start
     return math.max(start * self.minReferenceFactor, math.min(start * self.maxReferenceFactor, reference))
+end
+
+---What a unit of an output costs the station in inputs, at their prices on its own market (the
+---cheapest of its lines that make it); nil for an item none of its lines makes from inputs.
+---@param marketplace MarketplaceComponent
+---@param production ProductionComponent
+---@param itemId integer
+---@return number|nil
+function MarketMakerSystem:costOf(marketplace, production, itemId)
+    local cheapest = nil
+    for _, line in ipairs(production:getLines()) do
+        local recipe, made = line.recipe, 0
+        for _, stack in ipairs(recipe.outputs) do
+            if stack.item.id == itemId then made = made + stack.count end
+        end
+        if made > 0 and #recipe.inputs > 0 then
+            local cost = 0
+            for _, stack in ipairs(recipe.inputs) do
+                cost = cost + self:referencePrice(marketplace, stack.item.id) * stack.count
+            end
+            -- A line making several outputs charges each its share by count.
+            local units = 0
+            for _, stack in ipairs(recipe.outputs) do units = units + stack.count end
+            local perUnit = cost / units
+            if not cheapest or perUnit < cheapest then cheapest = perUnit end
+        end
+    end
+    return cheapest
 end
 
 ---@param reference number
@@ -197,6 +230,8 @@ function MarketMakerSystem:repost(entity, maker)
             if stock > 0 then
                 local target = perCycle * maker:getStockCycles()
                 local price = self:askPrice(self:referencePrice(marketplace, itemId), stock / target)
+                local cost = self:costOf(marketplace, production, itemId)
+                if cost then price = math.max(price, math.ceil(cost * self.costFloorFactor)) end
                 MarketplaceSystem:postAsk(entity, entity, itemId, stock, price, ttl)
             end
         end
