@@ -47,6 +47,11 @@ local EconomyModel = Class("EconomyModel", function(self, seed)
     -- against the flown economy; what a hauler carries by mass, and a miner's load a run, in units.
     self.tripS = 120
     self.mineRunS = 300
+    -- Geography: a trip's time is the average trip's (`tripS`) scaled by its legs. Its docking takes
+    -- `dockS` at each end and the flight `meanLegS` for the stations' average distance apart, more or
+    -- less in proportion; a mining run's flight to its station likewise.
+    self.dockS = 40
+    self.meanLegS = 80
     self.haulerMass = 600
     self.mineLoad = 50
     -- The market makers' stock targets and price factors (as `MarketMakerSystem`).
@@ -121,7 +126,7 @@ local function massOf(itemId)
 end
 
 ---Adds a station.
----@param spec { name: string, kind: string, owner: string, credits: number, stock: table<integer, number>, recipes: RecipeDefinition[], capCycles: number|nil }
+---@param spec { name: string, kind: string, owner: string, credits: number, stock: table<integer, number>, recipes: RecipeDefinition[], capCycles: number|nil, position: { x: number, y: number, z: number }|nil }
 function EconomyModel:addStation(spec)
     local lines = {}
     for i, recipe in ipairs(spec.recipes) do lines[i] = { recipe = recipe, progress = 0, running = false } end
@@ -129,7 +134,7 @@ function EconomyModel:addStation(spec)
     for itemId, n in pairs(spec.stock or {}) do stock[itemId] = n end
     self.stations[#self.stations + 1] = { name = spec.name, kind = spec.kind, owner = spec.owner, credits = spec.credits,
         stock = stock, lines = lines, ref = {}, refIds = {}, time = { running = 0, stocked = 0, starved = 0 },
-        capCycles = spec.capCycles or self.outputCapCycles }
+        capCycles = spec.capCycles or self.outputCapCycles, position = spec.position }
 end
 
 ---Adds an owner of ships (a faction's leader, the marauders, the independents).
@@ -146,12 +151,18 @@ end
 ---@param itemId integer
 ---@param amount number
 ---@param regrow number
-function EconomyModel:addOre(itemId, amount, regrow)
+---@param position { x: number, y: number, z: number }|nil Where the ore is (the fields' centre, by amount)
+function EconomyModel:addOre(itemId, amount, regrow, position)
     local field = self.fields[itemId]
     if not field then
         field = { amount = 0, max = 0, regrow = 0 }
         self.fields[itemId] = field
         self.fieldList[#self.fieldList + 1] = { itemId = itemId, field = field }
+    end
+    if position then
+        local w = field.max > 0 and field.max / (field.max + amount) or 0
+        local at = field.position or position
+        field.position = { x = at.x * w + position.x * (1 - w), y = at.y * w + position.y * (1 - w), z = at.z * w + position.z * (1 - w) }
     end
     field.amount, field.max, field.regrow = field.amount + amount, field.max + amount, field.regrow + regrow
 end
@@ -371,6 +382,78 @@ function EconomyModel:fence(loot)
     end
 end
 
+---@param a { x: number, y: number, z: number }|nil
+---@param b { x: number, y: number, z: number }|nil
+---@return number|nil
+local function distance(a, b)
+    if not a or not b then return nil end
+    local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
+    return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+---The stations' average distance apart (once).
+---@return number
+function EconomyModel:meanDistance()
+    if self.meanDist then return self.meanDist end
+    local sum, n = 0, 0
+    for i, a in ipairs(self.stations) do
+        for j = i + 1, #self.stations do
+            local d = distance(a.position, self.stations[j].position)
+            if d then sum, n = sum + d, n + 1 end
+        end
+    end
+    self.meanDist = n > 0 and sum / n or 1
+    return self.meanDist
+end
+
+---A trip from one station to another in average trips (`tripS`): its docking and its legs, the
+---flight in proportion to the distance (the average trip's legs are `meanLegS` each). 1 without
+---positions.
+---@param from EconomyModelStation
+---@param to EconomyModelStation
+---@return number
+function EconomyModel:tripsFor(from, to)
+    self.tripCache = self.tripCache or {}
+    local row = self.tripCache[from]
+    if not row then
+        row = {}
+        self.tripCache[from] = row
+    end
+    if row[to] then return row[to] end
+    local d = distance(from.position, to.position)
+    local factor = 1
+    if d then
+        local legS = self.meanLegS * d / self:meanDistance()
+        factor = math.max(0.25, (2 * self.dockS + 2 * legS) / (2 * self.dockS + 2 * self.meanLegS))
+    end
+    row[to] = factor
+    return factor
+end
+
+---A mining run from a field to a station in average runs (`mineRunS`): its mining and docking, and
+---its flight there and back in proportion to the distance. 1 without positions.
+---@param field table
+---@param to EconomyModelStation
+---@return number
+function EconomyModel:runsFor(field, to)
+    self.tripCache = self.tripCache or {}
+    local row = self.tripCache[field]
+    if not row then
+        row = {}
+        self.tripCache[field] = row
+    end
+    if row[to] then return row[to] end
+    local d = distance(field.position, to.position)
+    local factor = 1
+    if d then
+        local legS = self.meanLegS * d / self:meanDistance()
+        local fixed = math.max(0, self.mineRunS - 2 * self.meanLegS)
+        factor = math.max(0.25, (fixed + 2 * legS) / self.mineRunS)
+    end
+    row[to] = factor
+    return factor
+end
+
 ---The asks and bids on every market now: what can be bought where, and what is wanted where.
 ---@return table[] asks, table<integer, table[]> bids Item id -> its bids
 function EconomyModel:book()
@@ -412,9 +495,14 @@ function EconomyModel:haul(dt, asks, bids)
                 for _, b in ipairs(bids[a.itemId] or {}) do
                     if b.station ~= a.station and b.q >= 1 and b.price + b.fee > a.price then
                         local load = math.max(1, math.floor(self.haulerMass / massOf(a.itemId)))
-                        local q = math.min(a.q, b.q, load * math.max(1, math.floor(self.tripCarry)))
+                        local per = self:tripsFor(a.station, b.station)
+                        local q = math.min(a.q, b.q, load * math.max(1, math.floor(self.tripCarry / per)))
                         local value = (b.price + b.fee - a.price) * q
-                        if not best or value > best.value then best = { a = a, b = b, q = math.floor(q), load = load, value = value } end
+                        -- What it pays for the time it takes, as the captains weigh it.
+                        local rate = value / (math.ceil(q / load) * per)
+                        if not best or rate > best.rate then
+                            best = { a = a, b = b, q = math.floor(q), load = load, value = value, rate = rate, per = per }
+                        end
                     end
                 end
             end
@@ -424,6 +512,7 @@ function EconomyModel:haul(dt, asks, bids)
         local a, b, q = best.a, best.b, best.q
         local buyAt, sellAt = a.price * (1 + self.clearShare), b.price * (1 - self.clearShare) + b.fee
         local trips = math.ceil(q / best.load)
+        local time = trips * best.per
         local delivered = q * (1 - loss * (1 + self.jitter * (2 * self.rng:getUniform() - 1)))
         local from, to, itemId = a.station, b.station, a.itemId
         from.stock[itemId] = (from.stock[itemId] or 0) - q
@@ -438,7 +527,7 @@ function EconomyModel:haul(dt, asks, bids)
         self:pull(from, itemId, buyAt, q)
         self:pull(to, itemId, sellAt - b.fee, delivered)
         a.q, b.q = a.q - q, b.q - q
-        self.tripCarry = self.tripCarry - trips
+        self.tripCarry = self.tripCarry - time
         self.stats.trips, self.stats.traded = self.stats.trips + trips, self.stats.traded + sellAt * delivered
     end
     -- What the routes left would have paid: each source's best, as the job board counts it.
@@ -472,9 +561,11 @@ function EconomyModel:mine(dt, bids)
         for _, entry in ipairs(self.fieldList) do
             local itemId, field = entry.itemId, entry.field
             for _, b in ipairs(bids[itemId] or {}) do
-                local q = math.min(field.amount, b.q, self.mineLoad * math.max(1, math.floor(self.runCarry)))
-                if q >= 1 and (not best or b.price * q > best.b.price * best.q) then
-                    best = { b = b, itemId = itemId, q = math.floor(q), field = field }
+                local per = self:runsFor(field, b.station)
+                local q = math.min(field.amount, b.q, self.mineLoad * math.max(1, math.floor(self.runCarry / per)))
+                local rate = b.price * q / (math.ceil(q / self.mineLoad) * per)
+                if q >= 1 and (not best or rate > best.rate) then
+                    best = { b = b, itemId = itemId, q = math.floor(q), field = field, rate = rate, per = per }
                 end
             end
         end
@@ -484,13 +575,14 @@ function EconomyModel:mine(dt, bids)
         best.field.amount = best.field.amount - q
         b.station.stock[best.itemId] = (b.station.stock[best.itemId] or 0) + q
         local runs = math.ceil(q / self.mineLoad)
+        local runTime = runs * best.per
         local price = b.price * (1 - self.clearShare) + b.fee
         local tax = price * q * self.taxPercent / 100 + self.dockingFee * runs
         b.station.credits = b.station.credits - price * q + tax
         payOwners(fleet, price * q - tax)
         self:pull(b.station, best.itemId, price - b.fee, q)
         b.q = b.q - q
-        self.runCarry = self.runCarry - runs
+        self.runCarry = self.runCarry - runTime
         self.stats.runs = self.stats.runs + runs
     end
     local unfilled = 0
