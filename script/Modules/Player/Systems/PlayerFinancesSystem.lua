@@ -11,7 +11,7 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---@field earned number Credits in since the sample before
 ---@field spent number Credits out since the sample before (positive)
 
----The player's finances, for the Finances screen: the player's book (`AccountManager:keepBook`), what
+---The player's finances: the player's book (`AccountManager:keepBook`), what
 ---their moves add up to by category since the game began, and every `sampleS` a sample of their
 ---balance and what came in and went out since the sample before, the latest `keep` of them. A new
 ---player starts a new book. Runs at PreSim.
