@@ -49,6 +49,15 @@ contractFaction = function(ownerId)
     return faction and faction.id or 0
 end
 
+---Who may take a contract the job board listed (`ProjectDefs.Takers`): its own setting, or its
+---project's. The project may have ended since the board was made, its contract gone with it.
+---@param contract { data: ProjectComponent }
+---@return string
+local function takersOf(contract)
+    local terms = contract.data.contract
+    return (terms and terms.takers) or contract.data.takers
+end
+
 ---A ship's captain's caution trait (0..1; 0.5 without one).
 ---@param ship Entity
 ---@return number
@@ -145,7 +154,7 @@ function JobSnapshot.build(ships, board, claims, params)
             push(trades, L.Trade, { Source = offer.source.id, Destination = offer.destination.id, Item = offer.itemId,
                 Buy = offer.buyPrice, Sell = offer.sellPrice, Supply = offer.supply, Demand = offer.demand,
                 Fee = offer.fee or 0, ContractFee = contract and contract.fee or 0,
-                Takers = contract and ProjectMethods.TakerCodes[contract.data.contract.takers or contract.data.takers] or 0,
+                Takers = contract and ProjectMethods.TakerCodes[takersOf(contract)] or 0,
                 ContractOwner = contract and contract.data.ownerId or 0, ContractFaction = ownerFaction,
                 Project = contract and contract.project.id or 0 })
         end
@@ -164,7 +173,7 @@ function JobSnapshot.build(ships, board, claims, params)
             push(mining, L.Mining, { Rock = offer.rock.id, Station = offer.station.id, Item = offer.itemId,
                 Sell = offer.sellPrice, Left = offer.left, Demand = offer.demand, UseRate = offer.useRate or 0,
                 ContractFee = contract and contract.fee or 0,
-                Takers = contract and ProjectMethods.TakerCodes[contract.data.contract.takers or contract.data.takers] or 0,
+                Takers = contract and ProjectMethods.TakerCodes[takersOf(contract)] or 0,
                 ContractOwner = contract and contract.data.ownerId or 0,
                 ContractFaction = contract and contractFaction(contract.data.ownerId) or 0,
                 Project = contract and contract.project.id or 0 })
