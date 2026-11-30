@@ -122,13 +122,20 @@ Watches conditions and runs consequences, so nothing polls by hand:
    pays for (instead of the spawner buying defense fighters), ordering one Build ship at a time. Done:
    in a 2 h economy sim about 140 projects open, most finish, the rest are given up after 30 minutes,
    and the fleet's fighters are bought through projects.
+Methods with the owner's own ships (`ownMethods`): **Produce** (Supply: the owner's station makes the
+item and the owner's ships carry it: a haul contract kept to own ships, paid on routes from that
+station only), **Mine** (Supply: the owner's miners mine it: the contract pays on mining runs to the
+station, own ships only) and **OwnFighters** (Secure: the contract kept to the owner's armed ships).
+Each gives way to hiring after `ownGiveUpS` with no progress. A cautious owner (its person's caution
+over 0.5) tries the hiring methods first (`ProjectMethods.ordered`).
+
 4. **Secure**, **Guard**, **Escort** and **Destroy** on the same structure, taking over the security
    jobs' posting (`SecurityProjectSystem` opens them, the job board lists their contracts). Done:
    - a station whose threat is at least `minThreat` opens a Secure project (a share of what it
      earns), whose contract is a patrol paid by threat; a danger hotspot, a Secure project of whom it
      hurt, whose contract is a sweep, or a defense while an attacker was seen there just now; each is
      done once calm for `calmS`, given up after `giveUpS`; the captains of the owner's faction take
-     them (`allied`);
+     them (`anyone` not hostile to the owner, the player included);
    - each faction keeps a standing Guard project at its best earning station, its guards posted while
      no Secure project covers the station, its escrow topped up from the station;
    - a laden unarmed ship heading through danger opens an Escort project, funded by the ship, done
