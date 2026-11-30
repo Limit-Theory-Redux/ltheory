@@ -385,6 +385,20 @@ function ProjectMethods.securityContracts()
     return found
 end
 
+---Pays a ship the haul contract on units it just sold to a station's bid: the contract's fee a unit,
+---out of its project's escrow, when the ship may take it. Returns what was paid and the fee a unit.
+---@param ship Entity
+---@param stationId integer
+---@param itemId integer
+---@param sold integer
+---@return number paid, integer unitFee
+function ProjectMethods.payHaul(ship, stationId, itemId, sold)
+    if sold <= 0 then return 0, 0 end
+    local contract = ProjectMethods.contracts("haul")[stationId .. ":" .. itemId]
+    if not contract or not ProjectMethods.mayTake(contract.data, ship) then return 0, 0 end
+    return ProjectManager:pay(contract.project, ship, contract.fee * sold, "contract"), contract.fee
+end
+
 ---The open contracts of a kind, keyed `station:item`, each `{ project, data, fee }`.
 ---@param kind string
 ---@return table<string, table>

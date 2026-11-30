@@ -61,6 +61,9 @@ local ConstructManager         = require('Modules.Constructs.Managers.ConstructM
 local StationGenerator         = require('Modules.Constructs.Managers.Generators.StationGenerator')
 local SpawnerSystem            = require('Modules.Spawning.Systems.SpawnerSystem')
 local DockingSystem            = require('Modules.Docking.Systems.DockingSystem')
+local PlayerManager            = require('Modules.Player.Managers.PlayerManager')
+local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSystem')
+local ShipActions              = require('Input.ActionBindings.ShipActions')
 local WeaponCombatSystem       = require('Modules.Constructs.Systems.WeaponCombatSystem')
 local ExplosionEffectSystem    = require('Modules.Constructs.Systems.ExplosionEffectSystem')
 
@@ -328,6 +331,7 @@ function LimitTheoryRedux:closePauseMenu()
     if self.player then
         self.player:setMode(self.player:getMode())
     end
+    if self.dockedView then CursorManager:free() end
 end
 
 --- Show the Controls (help) screen; the game stays paused.
@@ -476,6 +480,8 @@ function LimitTheoryRedux:buildScene()
     })
     self:generateUniverse(self.scenario.ruleset or Scenarios.default.ruleset)
     self:spawnPlayerShip()
+    -- The player owns the ship, with an account and a hold (doc/script/player.md).
+    PlayerManager:begin(self.playerShip)
     self.stations = {}
     if self.scenario.stations ~= false then
         -- The system's planned economy, at the New Game density; plain stations when it has none.
@@ -656,6 +662,9 @@ function LimitTheoryRedux:destroyScene(keepShip)
         self.navAttached = false
         AutoPilotSystem:update()
     end
+    -- A player's ship in a port leaves it before the stations go.
+    if self.playerShip and DockingSystem:phaseOf(self.playerShip) then DockingSystem:release(self.playerShip) end
+    self:setDockedView(false)
     -- The spawner's stations and ships go while their bodies are still in the physics world.
     SpawnerSystem:clear()
     -- Beams, projectiles and effect lights, before the ships they came from
@@ -696,6 +705,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
         end
         self.playerShipHandle = nil
         self.playerShip = nil
+        PlayerManager:clear()
     end
 
     self.planets = {}
@@ -876,6 +886,7 @@ function LimitTheoryRedux:replacePlayerShip(shipType, hullIdx, seed)
     self.constructManager:destroy(self.playerShipHandle)
     self:createPlayerShip(Position(position.x, position.y, position.z), shipType, hullIdx, seed)
     self.player:setShip(self.playerShip)
+    PlayerManager:setShip(self.playerShip)
 end
 
 --- Spawn stations near planets.
@@ -1129,7 +1140,9 @@ function LimitTheoryRedux:onInput(data)
         end
         return
     else
-        self.player:setInputBlocked(false)
+        -- Docked, the cursor is free for the station's market and the ship's keys rest.
+        self:setDockedView(PlayerDockingSystem:isDocked())
+        self.player:setInputBlocked(self.dockedView == true)
     end
 
     if GeneralActions.AutoPilotToggle:isPressed() then
@@ -1164,6 +1177,34 @@ function LimitTheoryRedux:onPreSim(data)
     MemoryReporter:update(dt)
 
     self.player:update(dt)
+    self:updateDocking()
+end
+
+--- The dock and undock keys (read after the controller has updated the ship's bindings): the dock
+--- key asks for a port at the station in reach, the undock key leaves it; the flight keys call off a
+--- docking still on its way in.
+function LimitTheoryRedux:updateDocking()
+    if self.pauseMenuOpen or self.mapMode > 0 then return end
+    if ShipActions.Dock:isPressed() then
+        if not PlayerDockingSystem:dock() and PlayerDockingSystem:isDocked() then PlayerDockingSystem:undock() end
+    elseif ShipActions.Undock:isPressed() then
+        PlayerDockingSystem:undock()
+    elseif self.player:takesTheControls() then
+        PlayerDockingSystem:cancelApproach()
+    end
+end
+
+--- Shows or hides the docked view: the cursor is freed for the station's market while docked, and
+--- the camera mode's cursor comes back on leaving.
+---@param docked boolean
+function LimitTheoryRedux:setDockedView(docked)
+    if (self.dockedView == true) == docked then return end
+    self.dockedView = docked
+    if docked then
+        CursorManager:free()
+    elseif self.player then
+        self.player:setMode(self.player:getMode())
+    end
 end
 
 --- Sim: this handler owns the order, since the bus has none inside a stage. Bodies move, then

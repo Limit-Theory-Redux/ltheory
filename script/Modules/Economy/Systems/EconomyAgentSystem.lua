@@ -781,14 +781,10 @@ function EconomyAgentSystem:sell(ship, agent)
         local activity = (job.kind == "mining" or job.kind == "salvage") and job.kind or (job.kind == "sale" and "sale" or "trade")
         -- A Supply project's haul contract pays its fee a unit out of the project's escrow, to a ship
         -- it lets take it; the rest of the job's fee is the station's freight fee.
-        local unitFee, contractPaid = job.fee or 0, 0
-        local Projects = require("Modules.Projects.Managers.ProjectMethods")
-        local contract = sold > 0 and Projects.contracts("haul")[job.destination .. ":" .. job.itemId]
-        if contract and Projects.mayTake(contract.data, ship) then
-            contractPaid = require("Modules.Projects.Managers.ProjectManager"):pay(contract.project, ship, contract.fee * sold, "contract")
-            unitFee = math.max(0, unitFee - contract.fee)
-            if contractPaid > 0 then agent:addEarnings("contract", contractPaid) end
-        end
+        local contractPaid, contractFee = require("Modules.Projects.Managers.ProjectMethods").payHaul(ship,
+            job.destination, job.itemId, sold)
+        local unitFee = math.max(0, (job.fee or 0) - contractFee)
+        if contractPaid > 0 then agent:addEarnings("contract", contractPaid) end
         -- A freight contract: the station pays its fee for each unit delivered, as far as it can.
         local fee = math.min(unitFee * sold, AccountManager:balanceOf(station))
         if fee > 0 and AccountManager:transfer(AccountManager:accountOf(station), AccountManager:accountOf(ship), fee, "freight") then

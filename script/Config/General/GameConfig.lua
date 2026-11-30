@@ -124,6 +124,16 @@ Config.game = {
         wages = false,
     },
 
+    -- The player in a game with an economy (`PlayerManager`): what they start with, and how close to a
+    -- station's hull they can ask to dock.
+    player = {
+        name = "Captain",
+        startCredits = 10000,
+        holdCapacity = 120,
+        -- Hull radii off a station's surface within which the dock key works.
+        dockRangeRadii = 6,
+    },
+
     autoPilot = {
         enableTravelDrive = true,   -- auto-engage travel drive during autopilot
         -- The planner keeps the ship this many hull radii from a body of each kind

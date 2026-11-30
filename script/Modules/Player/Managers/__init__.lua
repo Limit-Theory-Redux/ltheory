@@ -1,0 +1,5 @@
+return {
+    Player = require("Modules.Player.Managers.PlayerManager"),
+    Trade = require("Modules.Player.Managers.PlayerTrade"),
+    Contracts = require("Modules.Player.Managers.PlayerContracts"),
+}

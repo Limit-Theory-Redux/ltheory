@@ -338,6 +338,13 @@ local function takesTheControls()
     return ShipActions.Fire:get() > FIRE_THRESHOLD or ShipActions.TravelDrive:isPressed()
 end
 
+--- Whether the player's flight keys (thrust, roll, boost, fire, the drive) take the controls this
+--- frame: what calls off the autopilot, or a docking on its way in.
+---@return boolean
+function PlayerController:takesTheControls()
+    return self:isPiloting() and not self.inputBlocked and takesTheControls()
+end
+
 --- Update the player controller: writes the ship's control input while the player owns it (call
 --- each frame at PreSim, before the actuation systems)
 ---@param dt number Delta time

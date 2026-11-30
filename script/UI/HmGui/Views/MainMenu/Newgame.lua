@@ -270,6 +270,33 @@ NewgameView:addContent(UIComponent.MenuScreen {
                     end,
                     setIndex = function(index) GameState.gen.economyDensity = Config.gen.economyDensities[index].value end
                 },
+                -- The deep simulation of crews (Config.game.people), each part on its own.
+                UIComponent.MenuLabel { x = 100, y = 550, h = 40, text = "Crew Needs" },
+                UIComponent.MenuCheckbox {
+                    x = 305, y = 550,
+                    toolTip = "Crews eat rations, and stations keep a larder of them for visiting crews.",
+                    get = function() return Config.game.people.provisions end,
+                    set = function(on) Config.game.people.provisions = on end
+                },
+                UIComponent.MenuLabel { x = 360, y = 550, h = 40, size = 22, font = "regular", text = "Provisions" },
+                UIComponent.MenuCheckbox {
+                    x = 540, y = 550,
+                    toolTip = "What happens to people moves their morale and opinions of others, and they remember it.",
+                    get = function() return Config.game.people.morale end,
+                    set = function(on) Config.game.people.morale = on end
+                },
+                UIComponent.MenuLabel { x = 595, y = 550, h = 40, size = 22, font = "regular", text = "Morale" },
+                UIComponent.MenuCheckbox {
+                    x = 740, y = 550,
+                    toolTip = "Crews are paid a share of what their ship earns, and spend it at settlements.",
+                    get = function() return Config.game.people.wages end,
+                    set = function(on) Config.game.people.wages = on end
+                },
+                UIComponent.MenuLabel { x = 795, y = 550, h = 40, size = 22, font = "regular", text = "Wages" },
+                UIComponent.MenuLabel {
+                    x = 305, y = 596, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                    text = "Deep crew simulation, each part on its own (all off by default)."
+                },
                 UIComponent.MenuSlider {
                     x = 100, y = 410, label = "Nebula Brightness",
                     toolTip = "1 = low brightness, 10 = high brightness.",

@@ -1,0 +1,166 @@
+local Registry = require("Core.ECS.Registry")
+local QuickProfiler = require("Shared.Tools.QuickProfiler")
+local PhysicsComponents = require("Modules.Physics.Components")
+local Docking = require("Modules.Docking.Components")
+local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
+local ControlOwnerSystem = require("Modules.Constructs.Systems.ControlOwnerSystem")
+local AutoPilotSystem = require("Modules.Constructs.Systems.AutoPilotSystem")
+local NameComponent = require("Modules.Core.Components.NameComponent")
+local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+
+-- Design: doc/script/player.md
+
+---Docking for the player's ship. Every frame it finds the station the player could dock at: the
+---nearest with docking ports whose hull is within `Config.game.player.dockRangeRadii` of its radius.
+---`dock` asks `DockingSystem` for a port there: the ship's controls go to the docking (as to the
+---autopilot) while it flies in, glides into the port and is held there; the player's flight keys
+---during the approach call it off. `undock` glides the ship out, and once it is clear the player has
+---the controls again. `status` is what the HUD shows. Runs at PreSim.
+---@class PlayerDockingSystem
+local PlayerDockingSystem = Class("PlayerDockingSystem", function(self)
+    self:registerVars()
+    self:registerEvents()
+end)
+
+function PlayerDockingSystem:registerVars()
+    self.profiler = QuickProfiler("PlayerDockingSystem", false, false)
+    ---@type Entity|nil The station in reach, when not docking
+    self.inReach = nil
+    -- Whether the player's ship docks (or leaves a port) now, as last seen.
+    self.docking = false
+    self.lastPhase = nil
+    -- Seconds between looks for a station in reach.
+    self.scanS = 0.25
+    self.untilScan = 0
+end
+
+function PlayerDockingSystem:registerEvents()
+    EventBus:subscribe(Event.PreSim, self, self.onPreSim)
+end
+
+---@param entity Entity
+---@return RigidBody|nil
+local function bodyOf(entity)
+    local rbCmp = entity:get(PhysicsComponents.RigidBody)
+    return rbCmp and rbCmp:getRigidBody() or nil
+end
+
+---@param entity Entity|nil
+---@return string
+local function nameOf(entity)
+    local name = entity and entity:get(NameComponent)
+    return name and name:getName() or tostring(entity)
+end
+
+---@param e EventData
+function PlayerDockingSystem:onPreSim(e)
+    local ship = PlayerManager:getShip()
+    if not ship then
+        self.inReach, self.docking, self.lastPhase = nil, false, nil
+        return
+    end
+    self.profiler:start()
+    local phase = DockingSystem:phaseOf(ship)
+    if self.docking and phase == nil then
+        -- Out of the port (or the docking failed and was released): the player flies again.
+        self.docking = false
+        ControlOwnerSystem:setManual(ship, true)
+    elseif phase == Enums.DockingPhase.Failed then
+        DockingSystem:release(ship)
+    end
+    self.lastPhase = phase
+    if phase == nil then
+        self.untilScan = self.untilScan - e:deltaTime()
+        if self.untilScan <= 0 then
+            self.untilScan = self.scanS
+            self.inReach = self:findInReach(ship)
+        end
+    else
+        self.inReach = nil
+    end
+    self.profiler:stop()
+end
+
+---The nearest station with ports whose hull is within reach of the ship.
+---@param ship Entity
+---@return Entity|nil
+function PlayerDockingSystem:findInReach(ship)
+    local body = bodyOf(ship)
+    if not body then return nil end
+    local at = body:getPos()
+    local best, bestGap = nil, math.huge
+    for station, ports in Registry:view(Docking.DockingPorts) do
+        local stationBody = #ports:getPorts() > 0 and bodyOf(station)
+        if stationBody then
+            local radius = stationBody:getBoundingRadius()
+            local gap = at:distance(stationBody:getPos()) - radius
+            if gap <= radius * Config.game.player.dockRangeRadii and gap < bestGap then best, bestGap = station, gap end
+        end
+    end
+    return best
+end
+
+---Asks to dock at the station in reach. False with none, or no free port.
+---@return boolean
+function PlayerDockingSystem:dock()
+    local ship, station = PlayerManager:getShip(), self.inReach
+    if not ship or not station or not Registry:hasEntity(station) then return false end
+    if AutoPilotSystem:isActive(ship) then AutoPilotSystem:disengage(ship) end
+    if not DockingSystem:requestDock(ship, station) then return false end
+    -- The docking's order flies the ship in: the player's input lets go of it.
+    ControlOwnerSystem:setManual(ship, false)
+    self.docking = true
+    Log.Info("Player: docking at %s", nameOf(station))
+    return true
+end
+
+---Leaves the port (or calls off a docking still on its way).
+---@return boolean
+function PlayerDockingSystem:undock()
+    local ship = PlayerManager:getShip()
+    if not ship or not DockingSystem:phaseOf(ship) then return false end
+    return DockingSystem:undock(ship)
+end
+
+---The player took the controls while the ship flies in: the docking is called off.
+function PlayerDockingSystem:cancelApproach()
+    local ship = PlayerManager:getShip()
+    if ship and DockingSystem:phaseOf(ship) == Enums.DockingPhase.Approaching then DockingSystem:undock(ship) end
+end
+
+---The station the player's ship docks at, is docked at or is leaving.
+---@return Entity|nil
+function PlayerDockingSystem:station()
+    local ship = PlayerManager:getShip()
+    local docking = ship and ship:get(Docking.Docking)
+    local station = docking and require("Core.ECS.Entity")(docking:getStation())
+    return station and Registry:hasEntity(station) and station or nil
+end
+
+---@return boolean
+function PlayerDockingSystem:isDocked()
+    local ship = PlayerManager:getShip()
+    return ship ~= nil and DockingSystem:isDocked(ship)
+end
+
+---What the HUD shows: the dock prompt, or the docking's phase; "" for nothing.
+---@param dockKey string
+---@param undockKey string
+---@return string
+function PlayerDockingSystem:status(dockKey, undockKey)
+    local phase = self.lastPhase
+    if phase == Enums.DockingPhase.Approaching then
+        return string.format("Docking at %s  ·  %s to call off", nameOf(self:station()), undockKey)
+    elseif phase == Enums.DockingPhase.Entering then
+        return string.format("Entering %s", nameOf(self:station()))
+    elseif phase == Enums.DockingPhase.Docked then
+        return string.format("Docked at %s  ·  %s to undock", nameOf(self:station()), undockKey)
+    elseif phase == Enums.DockingPhase.Leaving then
+        return "Undocking"
+    elseif self.inReach then
+        return string.format("%s  Dock at %s", dockKey, nameOf(self.inReach))
+    end
+    return ""
+end
+
+return PlayerDockingSystem()
