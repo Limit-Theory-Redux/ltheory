@@ -64,6 +64,7 @@ end
 ---@field orders string
 ---@field earned number
 ---@field cargo integer Units held
+---@field projectId integer|nil The open project it is assigned to (`assign`)
 
 ---The player's ships (not the one they fly), in the order they were bought.
 ---@return PlayerFleetRow[]
@@ -85,7 +86,7 @@ function PlayerFleet:ships()
             rows[#rows + 1] = {
                 ship = ship, name = name and name:getName() or tostring(ship), kind = entry.kind,
                 activity = agent and agent:getActivity() or "starting", orders = agent and agent.orders or "any",
-                earned = agent and agent.earned or 0, cargo = units,
+                earned = agent and agent.earned or 0, cargo = units, projectId = self:assignedTo(ship),
             }
         end
     end
@@ -105,6 +106,30 @@ function PlayerFleet:setOrders(ship, orders)
     agent.orders = orders
     agent.escortWardId = orders == "escort" and PlayerManager:getShip() and PlayerManager:getShip().id or nil
     return true
+end
+
+---Assigns one of the player's ships to a project (one of the player's, or a contract it may take),
+---or frees it with nil: while the project is open its captain takes that project's contracts only,
+---at its next choice of work, whatever its standing orders.
+---@param ship Entity
+---@param project Entity|nil
+---@return boolean
+function PlayerFleet:assign(ship, project)
+    local player, agent = PlayerManager:getPlayer(), agentOf(ship)
+    local ownership = ship:get(Economy.Ownership)
+    if not player or not agent or not ownership or ownership:getOwner() ~= player.id then return false end
+    agent.projectId = project and project.id or nil
+    return true
+end
+
+---The open project the ship is assigned to, or nil.
+---@param ship Entity
+---@return integer|nil projectId
+function PlayerFleet:assignedTo(ship)
+    local agent = agentOf(ship)
+    local project = agent and agent.projectId and Registry:getEntityById(agent.projectId)
+    local data = project and project:get(require("Modules.Projects.Components.ProjectComponent"))
+    return data and data:isOpen() and project.id or nil
 end
 
 ---Gives the ship the next standing orders in `OrderCycle`.

@@ -17,25 +17,32 @@ local JobPlanner = {}
 JobPlanner.Layout = {
     -- A captain's ship: id, position, flight numbers (open cap 0: no drive), the shortest drive leg,
     -- its hold's free mass (-1: no limit), its owner's balance, its faction (0: none), `Flag`s and
-    -- its captain's caution trait (0..1), its owner, and its owner's standing orders (`Orders`).
+    -- its captain's caution trait (0..1), its owner, its owner's standing orders (`Orders`) and the
+    -- project its owner assigned it to (`Project`, 0: none): an assigned ship takes that project's
+    -- contracts only (and sells what it carries, or parks), whatever its orders.
     Agent = { Id = 0, X = 1, Y = 2, Z = 3, MaxSpeed = 4, Drag = 5, OpenCap = 6, RampDown = 7, DriveMin = 8,
-        FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Caution = 13, Owner = 14, Orders = 15, Stride = 16 },
+        FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Caution = 13, Owner = 14, Orders = 15, Project = 16,
+        Stride = 17 },
     -- A station: where a ship stops near it (stand-off and arrival), its radius, faction, free ports.
     Station = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Faction = 7, Ports = 8, Stride = 9 },
     Rock = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Stride = 7 },
     Bid = { Station = 0, Item = 1, Price = 2, Demand = 3, Stride = 4 },
     -- A route the spread alone doesn't pay carries the destination's freight fee a unit delivered (0: none);
     -- a Supply project's haul contract adds its fee a unit for the captains it lets take it (`Takers`:
-    -- 0 anyone not hostile to its owner's faction, 1 the owner's faction, 2 the owner's own ships).
+    -- 0 anyone not hostile to its owner's faction, 1 the owner's faction, 2 the owner's own ships);
+    -- `Project` is the contract's project (0: none).
     Trade = { Source = 0, Destination = 1, Item = 2, Buy = 3, Sell = 4, Supply = 5, Demand = 6, Fee = 7,
-        ContractFee = 8, Takers = 9, ContractOwner = 10, ContractFaction = 11, Stride = 12 },
+        ContractFee = 8, Takers = 9, ContractOwner = 10, ContractFaction = 11, Project = 12, Stride = 13 },
     -- A Mine method's contract on a mining run pays its fee a unit, as a Trade's does.
     Mining = { Rock = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, UseRate = 6, ContractFee = 7, Takers = 8,
-        ContractOwner = 9, ContractFaction = 10, Stride = 11 },
-    -- A security contract's `Takers` (as a Trade's), its project's owner and the owner's faction.
-    Patrol = { Station = 0, Payout = 1, Duration = 2, Slots = 3, Takers = 4, Owner = 5, Faction = 6, Stride = 7 },
+        ContractOwner = 9, ContractFaction = 10, Project = 11, Stride = 12 },
+    -- A security contract's `Takers` (as a Trade's), its project's owner and the owner's faction, and
+    -- its project.
+    Patrol = { Station = 0, Payout = 1, Duration = 2, Slots = 3, Takers = 4, Owner = 5, Faction = 6, Project = 7,
+        Stride = 8 },
     -- Security at a danger hotspot (a place among the rocks), for the ships of the faction that pays.
-    Sweep = { Spot = 0, Faction = 1, Payout = 2, Duration = 3, Slots = 4, Defense = 5, Takers = 6, Owner = 7, Stride = 8 },
+    Sweep = { Spot = 0, Faction = 1, Payout = 2, Duration = 3, Slots = 4, Defense = 5, Takers = 6, Owner = 7,
+        Project = 8, Stride = 9 },
     -- Scrap in a wreck (a place among the rocks) and a station that bids for it.
     Salvage = { Wreck = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, Stride = 6 },
     -- What an agent carries, and the rocks it has given up on until a time: by the agent's index (1-based).
@@ -279,9 +286,13 @@ function JobPlanner.planAll(s, checkpoint)
         local function risked(score, ...)
             return score / (1 + wary * dangerAlong(a.X, a.Y, a.Z, ...))
         end
-        local allowed = JobPlanner.OrderKinds[a.Orders or 0]
+        -- An assigned ship works its project only: sales of what it carries and parking aside, a job
+        -- counts when it is that project's contract; its standing orders don't apply meanwhile.
+        local project = a.Project or 0
+        local allowed = project == 0 and JobPlanner.OrderKinds[a.Orders or 0] or nil
         local function consider(job)
             if job and allowed and not allowed[job.kind] then return end
+            if job and project ~= 0 and job.kind ~= Kind.Sale and job.kind ~= Kind.Park and job.project ~= project then return end
             if job and (not best or job.score > best.score) then best = job end
         end
 
@@ -314,7 +325,7 @@ function JobPlanner.planAll(s, checkpoint)
                     if quantity > 0 and profit >= minProfit then
                         local time = fromHere[from] + legs(ship, a.DriveMin, profileKey, from)[to] + 2 * dock
                         consider({ kind = Kind.Trade, item = offer.Item, quantity = quantity, source = offer.Source,
-                            destination = offer.Destination, buy = offer.Buy, sell = offer.Sell, fee = fee,
+                            destination = offer.Destination, buy = offer.Buy, sell = offer.Sell, fee = fee, project = offer.Project,
                             score = risked(profit / max(1, time), stations[from], stations[to]) })
                     end
                 end
@@ -337,7 +348,7 @@ function JobPlanner.planAll(s, checkpoint)
                     local value = (offer.Sell + (mayTake(a, offer) and offer.ContractFee or 0)) * amount
                     if amount > 0 and value >= minProfit then
                         consider({ kind = Kind.Mining, item = offer.Item, quantity = amount, source = offer.Rock,
-                            destination = offer.Station, sell = offer.Sell,
+                            destination = offer.Station, sell = offer.Sell, project = offer.Project,
                             score = risked(value / max(1, flightS + amount / miningRate + dock), places[rockPlace], stations[station]) })
                     end
                 end
@@ -363,19 +374,20 @@ function JobPlanner.planAll(s, checkpoint)
             end
         end
 
-        -- Fighting: a raid for a marauder, while there is prey; else a patrol at its faction's station.
+        -- Fighting: a raid for a marauder, while there is prey; else the security contracts it may take
+        -- (an independent's ship too: a contract open to anyone not hostile).
         if has(a.Flags, Flag.Armed) then
             if has(a.Flags, Flag.Marauder) then
                 local prey = victims[a.Faction] or 0
                 if prey > 0 then
                     consider({ kind = Kind.Raid, duration = raidS, score = raidValue * min(1, prey / 3) / raidS })
                 end
-            elseif a.Faction ~= 0 then
+            else
                 for _, offer in ipairs(patrols) do
                     local place = placeOfStation(offer.Station)
                     if place and mayTakeSecurity(a, offer) and claimed("patrol:" .. offer.Station) < offer.Slots then
                         consider({ kind = Kind.Patrol, destination = offer.Station, payout = offer.Payout,
-                            duration = offer.Duration, score = offer.Payout / (fromHere[place] + offer.Duration) })
+                            project = offer.Project, duration = offer.Duration, score = offer.Payout / (fromHere[place] + offer.Duration) })
                     end
                 end
                 -- A defense or a sweep at a hotspot (Item 1: defense), or an escort of a ship (Item 2),
@@ -384,7 +396,7 @@ function JobPlanner.planAll(s, checkpoint)
                     local place = placeOfRock(offer.Spot)
                     if place and mayTakeSecurity(a, offer) and claimed("sweep:" .. offer.Spot) < offer.Slots then
                         consider({ kind = Kind.Sweep, source = offer.Spot, item = offer.Defense, payout = offer.Payout,
-                            duration = offer.Duration, score = offer.Payout / (fromHere[place] + offer.Duration) })
+                            project = offer.Project, duration = offer.Duration, score = offer.Payout / (fromHere[place] + offer.Duration) })
                     end
                 end
             end

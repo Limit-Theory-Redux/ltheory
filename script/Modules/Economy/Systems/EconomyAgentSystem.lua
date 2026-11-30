@@ -589,9 +589,10 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
 
     if state == State.Idle then
         -- Under "escort" orders it escorts its owner's ship (`escortWardId`) for as long as the orders
-        -- stand, paid nothing; else its captain thinks with the others (`think`): the answer sets the
-        -- ship off, or, when nothing pays, a ship out in space docks to wait and a docked one waits.
-        local ward = agent.orders == "escort" and alive(agent.escortWardId)
+        -- stand and it isn't assigned to a project, paid nothing; else its captain thinks with the
+        -- others (`think`): the answer sets the ship off, or, when nothing pays, a ship out in space
+        -- docks to wait and a docked one waits.
+        local ward = self:standingWard(agent)
         if ward and ship:get(require("Modules.Constructs.Components").WeaponControl) then
             agent.job = { kind = "escort", stage = "fight", wardId = ward.id, follow = true, payout = 0,
                 duration = self.followEscortS, claims = {}, score = 0, fee = 0 }
@@ -634,7 +635,7 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         -- An escort under standing orders follows its ward while the orders stand; a hired one ends
         -- when its ward is past the leg it covers.
         local escortOver = job and job.kind == "escort" and (not ward
-            or (job.follow and (agent.orders ~= "escort" or agent.escortWardId ~= job.wardId))
+            or (job.follow and (self:standingWard(agent) or {}).id ~= job.wardId)
             or (not job.follow and not self:escortable(ward)))
         if now >= agent.waitUntil or (job and job.kind == "patrol" and not guarded) or escortOver then
             self:endFight(ship, agent)
@@ -722,6 +723,18 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
     end
     agent.waitUntil = now + job.duration
     enter(agent, State.Fighting, agent.activity)
+end
+
+---The ship the agent escorts under standing "escort" orders (`escortWardId`), or nil: none while it
+---is assigned to an open project (`projectId`), which it works instead.
+---@param agent EconomyAgentComponent
+---@return Entity|nil
+function EconomyAgentSystem:standingWard(agent)
+    if agent.orders ~= "escort" then return nil end
+    local project = alive(agent.projectId)
+    local data = project and project:get(require("Modules.Projects.Components.ProjectComponent"))
+    if data and data:isOpen() then return nil end
+    return alive(agent.escortWardId)
 end
 
 ---Whether a ship is on, or about to start, the leg an escort protects (cargo to its buyer): loading

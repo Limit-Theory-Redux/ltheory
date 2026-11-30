@@ -58,6 +58,16 @@ local function cautionOf(ship)
     return persona and persona:getTrait("caution") or 0.5
 end
 
+---The open project the agent's owner assigned it to (`EconomyAgentComponent.projectId`); 0 for none,
+---or once the project has ended.
+---@param agent EconomyAgentComponent
+---@return integer
+local function assignedProject(agent)
+    local project = agent.projectId and Registry:getEntityById(agent.projectId)
+    local data = project and project:get(require("Modules.Projects.Components.ProjectComponent"))
+    return data and data:isOpen() and project.id or 0
+end
+
 ---@param entity Entity
 ---@return integer 0 for none
 local function factionId(entity)
@@ -135,7 +145,8 @@ function JobSnapshot.build(ships, board, claims, params)
                 Buy = offer.buyPrice, Sell = offer.sellPrice, Supply = offer.supply, Demand = offer.demand,
                 Fee = offer.fee or 0, ContractFee = contract and contract.fee or 0,
                 Takers = contract and ProjectMethods.TakerCodes[contract.data.contract.takers or contract.data.takers] or 0,
-                ContractOwner = contract and contract.data.ownerId or 0, ContractFaction = ownerFaction })
+                ContractOwner = contract and contract.data.ownerId or 0, ContractFaction = ownerFaction,
+                Project = contract and contract.project.id or 0 })
         end
     end
     s.trades = trades
@@ -154,7 +165,8 @@ function JobSnapshot.build(ships, board, claims, params)
                 ContractFee = contract and contract.fee or 0,
                 Takers = contract and ProjectMethods.TakerCodes[contract.data.contract.takers or contract.data.takers] or 0,
                 ContractOwner = contract and contract.data.ownerId or 0,
-                ContractFaction = contract and contractFaction(contract.data.ownerId) or 0 })
+                ContractFaction = contract and contractFaction(contract.data.ownerId) or 0,
+                Project = contract and contract.project.id or 0 })
         end
     end
     -- Wrecks with scrap: places among the rocks (where they drift now), and their salvage offers.
@@ -181,7 +193,7 @@ function JobSnapshot.build(ships, board, claims, params)
             local data = offer.contract.data
             push(patrols, L.Patrol, { Station = offer.station.id, Payout = offer.payout, Duration = offer.duration,
                 Slots = offer.slots, Takers = ProjectMethods.TakerCodes[data.takers] or 0, Owner = data.ownerId,
-                Faction = contractFaction(data.ownerId) })
+                Faction = contractFaction(data.ownerId), Project = offer.contract.project.id })
         end
     end
     s.patrols = patrols
@@ -199,7 +211,8 @@ function JobSnapshot.build(ships, board, claims, params)
             local data = offer.contract.data
             push(sweeps, L.Sweep, { Spot = ward.id, Faction = offer.faction and offer.faction.id or 0,
                 Payout = offer.payout, Duration = offer.duration, Slots = offer.slots, Defense = 2,
-                Takers = ProjectMethods.TakerCodes[data.takers] or 0, Owner = data.ownerId })
+                Takers = ProjectMethods.TakerCodes[data.takers] or 0, Owner = data.ownerId,
+                Project = offer.contract.project.id })
         end
     end
     for _, offer in ipairs(board.getSweeps and board:getSweeps() or {}) do
@@ -211,7 +224,8 @@ function JobSnapshot.build(ships, board, claims, params)
             local data = offer.contract.data
             push(sweeps, L.Sweep, { Spot = spot.id, Faction = offer.faction.id, Payout = offer.payout,
                 Duration = offer.duration, Slots = offer.slots, Defense = offer.defense and 1 or 0,
-                Takers = ProjectMethods.TakerCodes[data.takers] or 0, Owner = data.ownerId })
+                Takers = ProjectMethods.TakerCodes[data.takers] or 0, Owner = data.ownerId,
+                Project = offer.contract.project.id })
         end
     end
     s.sweeps = sweeps
@@ -263,7 +277,7 @@ function JobSnapshot.build(ships, board, claims, params)
             DriveMin = PlanFlight.driveMinLength(profile), FreeMass = free == math.huge and -1 or free,
             Balance = AccountManager:balanceOf(ship), Faction = own and own.id or 0, Flags = flags,
             Caution = cautionOf(ship), Owner = ProjectMethods.ownerIdOf(ship),
-            Orders = Economy.EconomyAgent.Orders[agent.orders or "any"] or 0,
+            Orders = Economy.EconomyAgent.Orders[agent.orders or "any"] or 0, Project = assignedProject(agent),
         })
         for itemId in pairs(inventory:getInventory()) do
             local count = InventoryManager:count(inventory, itemId)

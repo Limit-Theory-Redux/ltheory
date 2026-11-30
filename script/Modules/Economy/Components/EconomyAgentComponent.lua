@@ -50,6 +50,9 @@ local EconomyAgentComponent = Subclass("EconomyAgentComponent", Component, funct
     self.orders = "any"
     ---@type integer|nil The ship it escorts under "escort" orders
     self.escortWardId = nil
+    ---@type integer|nil The project its owner assigned it to: while that project is open, its captain
+    ---takes the project's contracts only (`JobPlanner`), whatever the standing orders
+    self.projectId = nil
 end)
 
 ---@return string kind
