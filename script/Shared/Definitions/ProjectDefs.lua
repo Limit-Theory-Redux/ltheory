@@ -7,6 +7,7 @@
 ---@field target string[] The fields a project of the kind is given (station, item, quantity...)
 ---@field done fun(target: table): table The condition that ends it done (`ProjectConditions`)
 ---@field methods string[] The ways to reach it, by `ProjectMethods` name
+---@field ownMethods string[]|nil Those that risk the owner's own ships: a cautious owner tries them after the others
 ---@field standing boolean|nil Never done by itself: it keeps its target (a fleet's size) until cancelled
 
 ---@type table<string, ProjectKindDefinition>
@@ -16,7 +17,8 @@ local Kinds = {
         id = "Supply",
         target = { "station", "item", "quantity" },
         done = function(t) return { "StockAtLeast", station = t.station, item = t.item, n = t.quantity } end,
-        methods = { "Haul" },
+        methods = { "Produce", "Mine", "Haul" },
+        ownMethods = { "Produce", "Mine" },
     },
     -- A ship for `role`, bought for the owner (its method ends it done when the ship is built): a hull
     -- ordered at a shipyard, or, when none is to be had soon, the shipyard's parts for one supplied.
@@ -39,7 +41,8 @@ local Kinds = {
         id = "Secure",
         target = { "station", "spot", "level", "calmS" },
         done = function(t) return { "Calm", station = t.station, spot = t.spot, level = t.level, forS = t.calmS } end,
-        methods = { "HireSecurity" },
+        methods = { "OwnFighters", "HireSecurity" },
+        ownMethods = { "OwnFighters" },
     },
     -- A station kept guarded (standing: guards are hired while no Secure project covers it).
     Guard = {

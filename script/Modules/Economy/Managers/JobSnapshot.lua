@@ -134,7 +134,7 @@ function JobSnapshot.build(ships, board, claims, params)
             push(trades, L.Trade, { Source = offer.source.id, Destination = offer.destination.id, Item = offer.itemId,
                 Buy = offer.buyPrice, Sell = offer.sellPrice, Supply = offer.supply, Demand = offer.demand,
                 Fee = offer.fee or 0, ContractFee = contract and contract.fee or 0,
-                Takers = contract and ProjectMethods.TakerCodes[contract.data.takers] or 0,
+                Takers = contract and ProjectMethods.TakerCodes[contract.data.contract.takers or contract.data.takers] or 0,
                 ContractOwner = contract and contract.data.ownerId or 0, ContractFaction = ownerFaction })
         end
     end
@@ -148,8 +148,13 @@ function JobSnapshot.build(ships, board, claims, params)
                 seenRock[offer.rock.id] = true
                 push(rocks, L.Rock, placeOf(offer.rock))
             end
+            local contract = offer.contract
             push(mining, L.Mining, { Rock = offer.rock.id, Station = offer.station.id, Item = offer.itemId,
-                Sell = offer.sellPrice, Left = offer.left, Demand = offer.demand, UseRate = offer.useRate or 0 })
+                Sell = offer.sellPrice, Left = offer.left, Demand = offer.demand, UseRate = offer.useRate or 0,
+                ContractFee = contract and contract.fee or 0,
+                Takers = contract and ProjectMethods.TakerCodes[contract.data.contract.takers or contract.data.takers] or 0,
+                ContractOwner = contract and contract.data.ownerId or 0,
+                ContractFaction = contract and contractFaction(contract.data.ownerId) or 0 })
         end
     end
     -- Wrecks with scrap: places among the rocks (where they drift now), and their salvage offers.
