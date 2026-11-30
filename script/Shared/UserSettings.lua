@@ -55,6 +55,7 @@ local defaults = {
         superSampleRate     = Config.render.general.superSampleRate,
         fov                 = Config.render.camera.fov,
         brightness          = Config.render.general.brightness,
+        spaceHaze           = Config.render.spaceLight.haze,
         bloom               = Config.render.postFx.bloom.enable,
         smoothing           = Config.render.postFx.fxaa.enable,
         textureQuality      = Config.render.general.textureQuality,
@@ -238,6 +239,7 @@ local groups = {
         -- not resX/resY: they are the window's current size (see applyResolution)
         { "render", "fullscreen" }, { "render", "fullscreenExclusive" }, { "render", "vsync" },
         { "render", "superSampleRate" }, { "render", "fov" }, { "render", "brightness" },
+        { "render", "spaceHaze" },
         { "render", "bloom" }, { "render", "smoothing" }, { "render", "textureQuality" },
         { "render", "speedFov" }, { "render", "speedShake" }, { "render", "speedBlur" },
         { "render", "speedAberration" }, { "render", "speedVignette" },

@@ -280,6 +280,8 @@ function RenderCoreSystem:render(data)
     CameraManager:updateViewMatrix()
     CameraManager:updateProjectionMatrix(self.resX, self.resY)
     CameraManager:beginDraw()
+    -- The haze's strength the shaders read (Settings > Graphics > Space Haze)
+    Renderer:setSpaceHaze(GameState.render.spaceHaze or Config.render.spaceLight.haze)
 
     -- Refresh the generic ECS light snapshot once per frame. All render passes
     -- (including reusable diagnostics) consume this same snapshot.
