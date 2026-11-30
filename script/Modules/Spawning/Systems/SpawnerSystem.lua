@@ -676,6 +676,10 @@ function SpawnerSystem:populate(planets, density)
         local plan = layout.marauders
         local _, boss = self:spawnFaction({ type = Enums.FactionType.Marauders, credits = 20000 })
         local den = positionOf(planets, plan.place)
+        -- Their den, a black market by their gathering place, where they sell their loot.
+        -- Its seed is the boss's id, so the den takes nothing from the plan's draws after it.
+        local above = ScaleConfig:toGameUnits(5e3, "starSystem")
+        self:spawnStation({ kind = "Den", owner = boss, seed = boss.id, position = Position(den.x, den.y + above, den.z) })
         local spread = ScaleConfig:toGameUnits(20e3, "starSystem")
         for i = 1, scaled(plan.pirates, density) do
             local angle = i * 2 * math.pi / plan.pirates
