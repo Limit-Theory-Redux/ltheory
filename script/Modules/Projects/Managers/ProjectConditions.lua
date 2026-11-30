@@ -82,6 +82,8 @@ local Predicates = {
         c.calmSince = c.calmSince or now
         return now - c.calmSince >= (c.forS or 0)
     end,
+    -- An Explore project's region seen (its `Scout` method sets `seenBy` when a ship gets there).
+    Seen = function(c) return c.target ~= nil and c.target.seenBy ~= nil end,
     -- A ship on, or about to start, the leg an escort covers (`EconomyAgentSystem:escortable`).
     Escortable = function(c)
         local ship = alive(c.entity)

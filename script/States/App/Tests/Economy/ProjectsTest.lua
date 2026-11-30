@@ -191,6 +191,28 @@ function ProjectsTest:onInit()
     self:check(buildData.status == "done" and part.status == "cancelled", "once a hull is on hand its parts' projects end and it is bought")
     Methods.setShipyard(nil)
 
+    -- Acquire: with no ships of its own the owner hires (Haul); Steal is not for a cautious owner.
+    owner:get(Economy.PlayerBankAccount):setAccountBalance(10000)
+    local acquire = Manager:create({ kind = "Acquire", ownerId = owner.id, budget = 500,
+        target = { station = market.id, item = iron, quantity = 1000 } })
+    local acquireData = Manager:dataOf(acquire)
+    Methods.plan(acquire, acquireData)
+    self:check(acquireData.method == "Haul", "an Acquire project with no ships of its own hires haulers")
+    Manager:finish(acquire, "cancelled")
+
+    -- Explore: a scouting contract, done once someone has been there.
+    local explore = Manager:create({ kind = "Explore", ownerId = owner.id, budget = 400,
+        target = { x = 0, y = 0, z = 0, radius = 10 } })
+    local exploreData = Manager:dataOf(explore)
+    Methods.plan(explore, exploreData)
+    self:check(exploreData.method == "Scout" and exploreData.contract and exploreData.contract.kind == "scout",
+        "an Explore project posts a scouting contract")
+    System:check()
+    self:check(exploreData:isOpen(), "an Explore project waits while nobody has been there")
+    exploreData.target.seenBy = owner.id
+    System:check()
+    self:check(exploreData.status == "done", "an Explore project is done once its region is seen")
+
     Log.Info("EconomyProjectsTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end

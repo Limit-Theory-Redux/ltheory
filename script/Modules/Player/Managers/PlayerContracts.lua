@@ -59,6 +59,9 @@ function PlayerContracts:open()
             elseif c.kind == "sweep" then
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("%s at hotspot %d: %d a ship", c.defense and "Defense" or "Sweep", c.spot, c.payout)
+            elseif c.kind == "scout" then
+                row.pay, row.playable = c.payout, true
+                row.text = string.format("Explore the region at %.0f, %.0f, %.0f (within %.0f): %d", c.x, c.y, c.z, c.radius, c.payout)
             elseif c.kind == "escort" then
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Escort %s: %d", nameOf(c.ward), c.payout)
