@@ -1,7 +1,7 @@
 -- The Projects builder of the docked station screens: the player's library of operations and tasks,
 -- the chosen operation (its steps in order, run once or in a loop, its runs) and the chosen task's
--- editor (its kind and target, when it is done, how, who may work on it, the money it puts in and
--- when it gives up). Building and starting happen here; what runs is followed on Running.
+-- editor (its kind and target, when it is done, how, who may work on it, which of the player's ships
+-- it takes, the money it puts in and when it gives up). Building and starting happen here; what runs is followed on Running.
 --
 -- Laid out like the docked layouts' Projects builder: the library on the left, the operation in the
 -- middle, the task on the right. The data and the runs are `PlayerOperations`'.
@@ -10,6 +10,7 @@ local NameComponent = require("Modules.Core.Components.NameComponent")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local PlayerOperations = require("Modules.Player.Managers.PlayerOperations")
+local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local ProjectDefs = require("Shared.Definitions.ProjectDefs")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local Look = require("UI.HmGui.Views.Gameplay.Docked.ProjectsLook")
@@ -471,12 +472,41 @@ local function drawTarget(task)
                 if count then task.amount = count end
             end)
         end
+    elseif kind == "Escort" then
+        Look.field("For", function()
+            local minutes = Look.stepper(task.amount, { 1, 10 }, 1, 64)
+            if minutes then task.amount = math.min(minutes, 120) end
+            Style.text("minutes: escorts fly with the ship you fly", 11, C.Ink3, F.Regular)
+        end)
     end
+end
+
+---The player's ships as toggles: those on assigned to the task's project while it runs.
+---@param task PlayerTask
+local function drawShips(task)
+    Look.field("Your ships", function()
+        local ships = PlayerFleet:ships()
+        if #ships == 0 then
+            Style.text("none beside the one you fly", 12, C.Ink3, F.Regular)
+            return
+        end
+        Gui:beginVerticalContainer()
+        Gui:setSpacing(6)
+        for _, row in ipairs(ships) do
+            local on = PlayerOperations:hasShip(task, row.ship)
+            if Style.button(row.name, CONTROL_W, 26, on and Style.Button.Selected or Style.Button.Plain, 12) then
+                PlayerOperations:toggleShip(task, row.ship)
+            end
+        end
+        Gui:endContainer()
+        Style.wrapped("A ship chosen works this step's project only while it runs, whatever its orders.",
+            11, C.Ink3, F.Regular, CONTROL_W)
+    end)
 end
 
 -- What the takers choices mean for the player, who owns only the ship they fly and has no faction.
 local TAKERS = {
-    { ProjectDefs.Takers.Own, "Own ships", "Only ships you own: today that's the one you fly." },
+    { ProjectDefs.Takers.Own, "Own ships", "Only ships you own: the one you fly and your fleet." },
     { ProjectDefs.Takers.Allied, "Allied", "Your faction's captains: you have no faction, so nobody." },
     { ProjectDefs.Takers.Anyone, "Anyone", "Any captain not hostile to you." },
 }
@@ -571,6 +601,7 @@ local function drawTaskEditor(ctx)
             if t[1] == task.takers then Style.wrapped(t[3], 11, C.Ink3, F.Regular, CONTROL_W) end
         end
     end)
+    drawShips(task)
     Look.field("Money in", function()
         local budget = Look.stepper(task.budget, { 100, 1000 }, 0, 76)
         if budget then task.budget = budget end

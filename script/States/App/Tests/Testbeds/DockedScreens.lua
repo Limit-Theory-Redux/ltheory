@@ -1,8 +1,9 @@
 -- Docked screens testbed: starts the game into the default scenario with its economy, docks the
 -- player's ship at the shipyard with credits to spend, buys a hauler and a fighter (the test stocks
 -- the yard's hulls) and some cargo, then opens each built docked screen in turn (Commodities, Cargo
--- hold, Fleets, Projects, Contracts, Shipyard), drawing each for a while, and checks that each draws
--- (no Lua error ends the run) and shows what it should. With LTHEORY_DOCKED_SHOTS=<dir> it saves a
+-- hold, Fleets, Projects, Contracts, Shipyard, Factions, Finances), drawing each for a while, and
+-- checks that each draws (no Lua error ends the run) and shows what it should; an operation whose step
+-- names the hauler assigns it while it runs, and the ledger books the ships bought. With LTHEORY_DOCKED_SHOTS=<dir> it saves a
 -- screenshot of each screen there.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
@@ -20,6 +21,8 @@ local PlayerFleet         = require('Modules.Player.Managers.PlayerFleet')
 local PlayerTrade         = require('Modules.Player.Managers.PlayerTrade')
 local PlayerContracts     = require('Modules.Player.Managers.PlayerContracts')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
+local PlayerOperations    = require('Modules.Player.Managers.PlayerOperations')
+local PlayerFinances      = require('Modules.Player.Systems.PlayerFinancesSystem')
 local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local Game                = require('States.App.LTheoryRedux')
 
@@ -30,7 +33,7 @@ local SHOTS = os.getenv('LTHEORY_DOCKED_SHOTS')
 -- Simulated seconds a step may take; frames each screen is drawn before the next.
 local STEP_S = 300
 local SCREEN_FRAMES = 40
-local SCREENS = { "Commodities", "Cargo hold", "Fleets", "Projects", "Contracts", "Shipyard" }
+local SCREENS = { "Commodities", "Cargo hold", "Fleets", "Projects", "Contracts", "Shipyard", "Factions", "Finances" }
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -113,6 +116,13 @@ function DockedScreensTest:onPreSim(data)
         if not bought then
             InventoryManager:add(self.playerShip:get(Economy.Inventory), Items.RefinedMaterials.Steel.id, 5)
         end
+        -- An operation whose step names the hauler: starting it assigns the hauler to its project.
+        local hauler = PlayerFleet:ships()[1]
+        local task = PlayerOperations:newTask("Guard")
+        task.station, task.budget = self.yard.id, 500
+        if hauler then PlayerOperations:toggleShip(task, hauler.ship) end
+        self.run = PlayerOperations:start(PlayerOperations:newOperation(task))
+        self:check(self.run ~= nil and hauler ~= nil, "an operation naming the hauler starts")
         self.screenIndex = 0
         self:go("screens")
     elseif step == "screens" then
@@ -127,6 +137,17 @@ function DockedScreensTest:onPreSim(data)
             local cargo = PlayerManager:cargo()
             self:check(next(cargo) ~= nil, "the hold has the cargo bought")
             self:check(type(PlayerContracts:open()) == "table", "the contracts open to the player are listed")
+            local ships = false
+            for _, row in ipairs(PlayerFinances:categories()) do ships = ships or (row.category == "ships" and row.amount < 0) end
+            self:check(ships, "the ledger books the ships bought")
+            self:check(#PlayerFinances:history() >= 1, "the finances keep samples of the balance")
+            if self.run then
+                -- Its captain came aboard after the run started: the running step assigns it then.
+                self:check(PlayerFleet:assignedTo(PlayerFleet:ships()[1].ship) == self.run.project.id,
+                    "an operation's step assigns the ship it names")
+                PlayerOperations:stop(self.run)
+                self:check(PlayerFleet:assignedTo(PlayerFleet:ships()[1].ship) == nil, "stopping the run frees the ship")
+            end
             return self:finishTest()
         end
         self:check(DockedScreen.show(name), "the " .. name .. " screen opens")
