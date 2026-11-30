@@ -49,7 +49,8 @@ function CelestialLightingSystem:update(starEntity)
     CameraManager:setStarDir(Vec3f(toStar.x / dist, toStar.y / dist, toStar.z / dist))
 
     RenderCoreSystem:setDirectionalLights({
-        { dir = dir, color = color * 1.5, occluders = self:occluders(eye) }
+        { dir = dir, color = color * 1.5, occluders = self:occluders(eye),
+          distance = dist, radius = starTransform:getScale() }
     })
 end
 

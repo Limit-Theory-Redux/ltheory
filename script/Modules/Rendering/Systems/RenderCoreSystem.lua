@@ -64,6 +64,7 @@ function RenderCoreSystem:registerVars()
         cullFace        = Config.render.renderState.cullFace,
         deferredLighting = Config.render.general.deferredLighting ~= false,
         volumetricFog   = Config.render.general.volumetricFog ~= false and os.getenv('LTHEORY_NO_FOG') == nil,
+        godRays         = Config.render.general.godRays ~= false and os.getenv('LTHEORY_NO_GODRAYS') == nil,
         frustumCulling  = Config.render.general.frustumCulling,
     }
 
@@ -321,6 +322,13 @@ function RenderCoreSystem:render(data)
         pass:finish()
     end
     Profiler.End() -- Render.Alpha
+
+    -- Light shafts from the star, over everything drawn so far (before bloom)
+    if self.settings.deferredLighting and self.settings.godRays then
+        Profiler.Begin('Render.GodRays')
+        self:godRays()
+        Profiler.End() -- Render.GodRays
+    end
 
     local scene, st = self.scene, self.cullStats
     st.submitted, st.visible, st.culled = scene:getSubmitted(), scene:getVisible(), scene:getCulled()
@@ -860,6 +868,72 @@ function RenderCoreSystem:volumetricFog(target, depth, eye)
     end
     p.occluderCount = n
 
+    pass:drawFullscreen()
+    pass:finish()
+end
+
+-- The god rays (light/godray_*.glsl): how tightly the light source hugs the
+-- star (a power of the cosine to it), the brightest a source texel counts,
+-- the share of the way to the star each texel marches and the falloff per tap,
+-- and the strength of the shafts on the scene.
+local GODRAYS = {
+    glowPower = 2000,
+    sourceCap = 8,
+    reach     = 0.95,
+    decay     = 0.99,
+    strength  = 1.6,
+}
+
+--- Screen-space god rays: the light round the star that nothing blocks,
+--- marched toward the star on screen (dsBuffer1, free until bloom), added to
+--- the scene in buffer0.
+function RenderCoreSystem:godRays()
+    local light = self.directionalLights and self.directionalLights[1]
+    if not (light and light.distance) then return end
+
+    -- Nothing to do unless the star is near the screen (the shaders' godRayFade:
+    -- in front of the camera and within half a screen of its edge)
+    local sx, sy, sz = -light.dir.x, -light.dir.y, -light.dir.z
+    local fwd, right, up = CameraManager:getForward(), CameraManager:getRight(), CameraManager:getUp()
+    local depthAlong = sx * fwd.x + sy * fwd.y + sz * fwd.z
+    if depthAlong < 0.05 then return end
+    local tanY = math.tan(math.rad(CameraManager:getFov()) * 0.5)
+    local ndcX = (sx * right.x + sy * right.y + sz * right.z) / (depthAlong * tanY * self.resX / self.resY)
+    local ndcY = (sx * up.x + sy * up.y + sz * up.z) / (depthAlong * tanY)
+    if math.max(math.abs(ndcX), math.abs(ndcY)) >= 2 then return end
+
+    local raysBuf = self.buffers[Enums.BufferName.dsBuffer1]
+    local scene = self.buffers[Enums.BufferName.buffer0]
+    local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
+
+    local function params(pass, shader, name)
+        local T = paramsTypes[name]
+        if not T then
+            T = shader:blockType('Params')
+            paramsTypes[name] = T
+        end
+        return pass:alloc(T)
+    end
+
+    -- 1. The march toward the star, gathering the unblocked light round it
+    local pass = Renderer:beginPass(self:colorPassDesc('GodRays.march', raysBuf, 0, false))
+    local shader = Cache.Shader('fullscreen_ray', 'light/godray_march')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(scene:mipView(0), Samplers.LinearClamp, depth, Samplers.LinearClamp)
+    local p = params(pass, shader, 'godray_march')
+    p.starDistance, p.starRadius = light.distance, light.radius or 0
+    p.glowPower, p.sourceCap = GODRAYS.glowPower, GODRAYS.sourceCap
+    p.reach, p.decay = GODRAYS.reach, GODRAYS.decay
+    pass:drawFullscreen()
+    pass:finish()
+
+    -- 2. Onto the scene
+    pass = Renderer:beginPass(self:colorPassDesc('GodRays.apply', scene, 0, false))
+    shader = Cache.Shader('fullscreen_ray', 'light/godray_apply')
+    pass:setPipeline(Pipelines.get(shader, FullscreenAdditive))
+    pass:setInputs(raysBuf:mipView(0), Samplers.LinearClamp)
+    p = params(pass, shader, 'godray_apply')
+    p.tint.x, p.tint.y, p.tint.z = GODRAYS.strength, GODRAYS.strength, GODRAYS.strength
     pass:drawFullscreen()
     pass:finish()
 end
