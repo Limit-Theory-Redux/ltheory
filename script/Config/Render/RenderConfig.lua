@@ -6,6 +6,7 @@ Config.render.general = {
     pulseLights         = false,
     deferredLighting    = true,
     volumetricFog       = true,  -- the raymarched space fog (light/volfog.glsl)
+    ambientOcclusion    = true,  -- screen-space ambient occlusion of the ambient light (light/ssao.glsl)
     godRays             = true,  -- screen-space light shafts from the star (light/godray_*.glsl)
     fullscreen          = false,
     fullscreenExclusive = false,

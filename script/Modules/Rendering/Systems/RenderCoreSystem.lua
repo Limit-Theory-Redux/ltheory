@@ -65,6 +65,7 @@ function RenderCoreSystem:registerVars()
         deferredLighting = Config.render.general.deferredLighting ~= false,
         volumetricFog   = Config.render.general.volumetricFog ~= false and os.getenv('LTHEORY_NO_FOG') == nil,
         godRays         = Config.render.general.godRays ~= false and os.getenv('LTHEORY_NO_GODRAYS') == nil,
+        ambientOcclusion = Config.render.general.ambientOcclusion ~= false and os.getenv('LTHEORY_NO_AO') == nil,
         frustumCulling  = Config.render.general.frustumCulling,
     }
 
@@ -693,7 +694,8 @@ end
 
 --- Set directional lights for the scene (call before render)
 ---@param lights table[] Array of { dir: Vec3f (normalized, toward scene), color: Vec3f,
----  occluders: { x, y, z, radius }[]|nil (camera-relative spheres that cast shadows, at most 8) }
+---  occluders: { x, y, z, radius, color }[]|nil (camera-relative spheres that cast shadows and
+---  reflect light, at most 8; color = { r, g, b }, the light they reflect, optional) }
 function RenderCoreSystem:setDirectionalLights(lights)
     self.directionalLights = lights
 end
@@ -731,11 +733,18 @@ function RenderCoreSystem:deferredLighting()
     local normalMat = buffer1:mipView(0)
     local depth = zBufferL:mipView(0)
 
+    -- 0. Ambient occlusion at the downsampled resolution (dsBuffer1 is free
+    -- until the god rays)
+    local ao = self.buffers[Enums.BufferName.dsBuffer1]
+    self:ambientOcclusion(ao, normalMat, depth)
+    local aoView = ao:mipView(0)
+
     -- 1. Global lighting (environment from irMap/envMap)
     local pass = Renderer:beginPass(self:colorPassDesc('Lighting', buffer2, 0, true))
     local globalShader = Cache.Shader('fullscreen_ray', 'light/global')
     pass:setPipeline(Pipelines.get(globalShader, FullscreenState))
-    pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp) -- texNormalMat, texDepth
+    pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp, -- texNormalMat, texDepth
+        aoView, Samplers.LinearClamp)                                             -- texAO
     pass:drawFullscreen()
 
     -- 2. Directional lights (star - no distance falloff, like the sun)
@@ -743,6 +752,7 @@ function RenderCoreSystem:deferredLighting()
     if directional and #directional > 0 then
         local dirShader = Cache.Shader('fullscreen_ray', 'light/directional')
         pass:setPipeline(Pipelines.get(dirShader, FullscreenAdditive))
+        pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp, aoView, Samplers.LinearClamp)
         local DirParams = dirShader:blockType('Params')
         for _, light in ipairs(directional) do
             local p = pass:alloc(DirParams)
@@ -754,6 +764,12 @@ function RenderCoreSystem:deferredLighting()
             for i = 1, n do
                 local o, b = occluders[i], (i - 1) * 4
                 p.occluders[b], p.occluders[b + 1], p.occluders[b + 2], p.occluders[b + 3] = o.x, o.y, o.z, o.radius
+                local c = o.color
+                if c then
+                    p.occluderShine[b], p.occluderShine[b + 1], p.occluderShine[b + 2] = c[1], c[2], c[3]
+                else
+                    p.occluderShine[b], p.occluderShine[b + 1], p.occluderShine[b + 2] = 0.35, 0.35, 0.35
+                end
             end
             p.occluderCount = n
             pass:drawFullscreen()
@@ -765,6 +781,7 @@ function RenderCoreSystem:deferredLighting()
     if #pointLights > 0 then
         local pointShader = Cache.Shader('fullscreen_ray', 'light/point')
         pass:setPipeline(Pipelines.get(pointShader, FullscreenAdditive))
+        pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp)
         local PointLight = pointShader:blockType('PointLight')
         for _, light in ipairs(pointLights) do
             local renderPos = light.pos:relativeTo(eye)
@@ -806,6 +823,44 @@ function RenderCoreSystem:deferredLighting()
     -- Swap buffer1 (lit result) into buffer0 (main scene buffer)
     self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] =
         self.buffers[Enums.BufferName.buffer1], self.buffers[Enums.BufferName.buffer0]
+end
+
+-- The ambient occlusion (light/ssao.glsl): the world units round a point that
+-- occlude its sky, how dark full occlusion makes the ambient light (0..1), how
+-- far from the eye it is computed (beyond, the radius is under a pixel), and how
+-- far behind a surface a tap may lie and still count as open.
+local AO = {
+    radius      = 3.0,
+    strength    = 0.9,
+    maxDistance = 1500,
+    bias        = 0.05,
+}
+
+--- Screen-space ambient occlusion into `target` (r: the share of the sky each
+--- point sees) for the ambient and planetshine light; all ones when it is off.
+---@param target Tex2D
+---@param normalMat any the normal/material view
+---@param depth any the linear depth view
+function RenderCoreSystem:ambientOcclusion(target, normalMat, depth)
+    local pass = Renderer:beginPass(self:colorPassDesc('Lighting.ao', target, 0, false))
+    if not self.settings.ambientOcclusion then
+        pass:setPipeline(Pipelines.get(Cache.Shader('fullscreen_ndc', 'filter/ao_none'), FullscreenState))
+        pass:drawFullscreen()
+        pass:finish()
+        return
+    end
+    local shader = Cache.Shader('fullscreen_ray', 'light/ssao')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp) -- texNormalMat, texDepth
+    local T = paramsTypes['ssao']
+    if not T then
+        T = shader:blockType('Params')
+        paramsTypes['ssao'] = T
+    end
+    local p = pass:alloc(T)
+    p.radius, p.strength, p.maxDistance, p.bias = AO.radius, AO.strength, AO.maxDistance, AO.bias
+    pass:drawFullscreen()
+    pass:finish()
 end
 
 -- The space fog (light/volfog.glsl; its density is include/space_fog.glsl's):

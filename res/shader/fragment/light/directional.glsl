@@ -13,6 +13,7 @@ layout(std140) uniform Params {
     vec3 lightColor;  // light color and intensity
     vec4 occluders[8];  // bodies that cast shadows: camera-relative centre, radius
     int occluderCount;
+    vec4 occluderShine[8];  // the colour each body reflects (its albedo), rgb
 };
 
 // How much of the light reaches p past the occluding spheres (planets, moons):
@@ -35,12 +36,10 @@ float lightVisibility(vec3 p, vec3 L) {
 
 // Planetshine: the light the bodies' sunlit sides throw back on p (a planet
 // fills the sky of whatever is near it). Each body is a Lambertian sphere of
-// albedo planetAlbedo: what reaches p falls off with the solid angle it fills,
+// its own colour (occluderShine): what reaches p falls off with the solid angle it fills,
 // (R/d)^2, and with how much of its lit side p sees (the Lambert sphere's
 // phase law). The surface takes it wrapped by the body's apparent size: a big
 // planet close by lights a surface even turned partly away from its centre.
-const float planetAlbedo = 0.35;
-
 vec3 planetshine(vec3 p, vec3 N, vec3 L) {
   vec3 sum = vec3(0.0);
   for (int i = 0; i < 8; i++) {
@@ -56,7 +55,7 @@ vec3 planetshine(vec3 p, vec3 N, vec3 L) {
     float sinR = R / d;
     float wrap = sinR;
     float facing = clamp((dot(N, Lp) + wrap) / (1.0 + wrap), 0.0, 1.0);
-    sum += vec3(planetAlbedo * (2.0 / 3.0) * sinR * sinR * phase * facing);
+    sum += occluderShine[i].rgb * ((2.0 / 3.0) * sinR * sinR * phase * facing);
   }
   return sum;
 }
@@ -64,6 +63,9 @@ vec3 planetshine(vec3 p, vec3 N, vec3 L) {
 #group 3
 uniform sampler2D texNormalMat;
 uniform sampler2D texDepth;
+uniform sampler2D texAO;        // light/ssao: the share of the sky each point sees
+
+#include ssao_upsample
 
 void main () {
   vec4 normalMat = texture(texNormalMat, uv);
@@ -82,7 +84,8 @@ void main () {
   if (mat == Material_Diffuse || mat == Material_Metal) {
     // (metal: simple diffuse for now, cookTorrance can be added later)
     float NdotL = max(0.0, dot(N, L));
-    light += tintedLight * (NdotL * vis + planetshine(p, N, L));
+    // Planetshine is light from a large part of the sky: occluded like the ambient
+    light += tintedLight * (NdotL * vis + planetshine(p, N, L) * ambientOcclusion(uv, depth));
   }
 
   outColor = vec4(light, 1.0);
