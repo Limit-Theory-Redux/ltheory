@@ -11,6 +11,7 @@
 --   LTHEORY_MODEL_STEP    simulated seconds a step (default a day, 86400)
 --   LTHEORY_MODEL_REPORT  simulated seconds between report lines (default a year)
 --   LTHEORY_MODEL_HOURS   instead of years: hours to run, for comparing with Testbeds/EconomySim
+--   LTHEORY_MODEL_SET     the model's numbers to set, "name=value,name=value" (e.g. costFloor=0)
 -- Design: doc/script/economy-model.md
 
 local Registry          = require('Core.ECS.Registry')
@@ -52,6 +53,10 @@ function EconomyCentury:buildModel()
     model.mineLoad = require('Modules.Economy.Systems.MiningSystem'):expectedRate()
         * require('Modules.Economy.Systems.EconomyAgentSystem').miningRunS
     model.haulerMass = require('Shared.Definitions.ShipKindDefs').Hauler.capacity
+    for name, value in (os.getenv('LTHEORY_MODEL_SET') or ""):gmatch("([%w_]+)=([%d.eE+-]+)") do
+        assert(type(model[name]) == "number", "EconomyCentury: no model number " .. name)
+        model[name] = tonumber(value)
+    end
     for _, entry in ipairs(SpawnerSystem:getFactions()) do
         if Registry:hasEntity(entry.entity) then
             model:addOwner(tostring(entry.entity.id), { name = entry.entity:get(Factions.Faction):getName(),
@@ -105,9 +110,7 @@ function EconomyCentury:onPreSim(data)
         end
     end
     Log.Info("EconomyCentury: done in %.1f s", os.clock() - started)
-    for _, station in ipairs(model.stations) do
-        Log.Info("EconomyCentury: %s %s: %.0f credits", station.kind, station.name, station.credits)
-    end
+    for _, line in ipairs(model:markets()) do Log.Info("EconomyCentury: %s", line) end
     self:quit(Core.ExitCode.Success)
 end
 
