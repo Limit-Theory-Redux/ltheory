@@ -59,6 +59,16 @@ local function setNumbers(model, spec)
     end
 end
 
+---Where an entity is, as plain numbers; nil without a body.
+---@param entity Entity
+---@return { x: number, y: number, z: number }|nil
+local function positionOf(entity)
+    local rbCmp = entity:get(require('Modules.Physics.Components').RigidBody)
+    local body = rbCmp and rbCmp:getRigidBody()
+    local at = body and body:getPos()
+    return at and { x = at.x, y = at.y, z = at.z } or nil
+end
+
 ---The game's economy as a model.
 ---@return EconomyModel
 function EconomyCentury:buildModel()
@@ -99,11 +109,11 @@ function EconomyCentury:buildModel()
             for _, line in ipairs(production and production:getLines() or {}) do recipes[#recipes + 1] = line.recipe end
             model:addStation({ name = station.name, kind = station.kind, owner = ownerKey(entity), recipes = recipes, stock = stock,
                 credits = AccountManager:balanceOf(entity) + MarketplaceSystem:creditsHeldBy(entity, entity),
-                capCycles = production and production:getStockCapCycles() or nil })
+                capCycles = production and production:getStockCapCycles() or nil, position = positionOf(entity) })
         end
     end
-    for _, item, quantity, yield in Registry:iterEntities(Economy.Item, Economy.Quantity, Economy.Yield) do
-        model:addOre(item:getItem(), quantity:getQuantity(), yield:getRegrowRate())
+    for rock, item, quantity, yield in Registry:iterEntities(Economy.Item, Economy.Quantity, Economy.Yield) do
+        model:addOre(item:getItem(), quantity:getQuantity(), yield:getRegrowRate(), positionOf(rock))
     end
     return model
 end
