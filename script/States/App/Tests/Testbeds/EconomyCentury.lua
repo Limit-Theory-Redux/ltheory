@@ -70,8 +70,10 @@ function EconomyCentury:buildModel()
     setNumbers(model, os.getenv('LTHEORY_MODEL_SET'))
     for _, entry in ipairs(SpawnerSystem:getFactions()) do
         if Registry:hasEntity(entry.entity) then
+            local marauders = FactionManager:isMarauders(entry.entity)
             model:addOwner(tostring(entry.entity.id), { name = entry.entity:get(Factions.Faction):getName(),
-                credits = AccountManager:balanceOf(entry.leader), marauders = FactionManager:isMarauders(entry.entity) })
+                credits = AccountManager:balanceOf(entry.leader), marauders = marauders,
+                buys = not marauders and #entry.stations > 0 })
         end
     end
     model:addOwner("independent", { name = "Independents", credits = 0 })
