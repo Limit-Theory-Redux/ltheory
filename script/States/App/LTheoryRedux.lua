@@ -832,10 +832,14 @@ function LimitTheoryRedux:defaultShipSpawn()
     return Position(0, 0, 0)
 end
 
---- Spawn the player's ship where the scenario says, or at the default spot.
+--- Spawn the player's ship where the scenario says, or at the default spot: a fighter in the
+--- independents' hull style (`HullStyleDefs`), as the ships the player buys are built (the player
+--- has no faction).
 function LimitTheoryRedux:spawnPlayerShip()
     local spawnPos = self.scenario.spawnShip and self.scenario.spawnShip(self) or self:defaultShipSpawn()
-    self:createPlayerShip(spawnPos, Enums.ShipType.Fighter, 1, self.rng:get31())
+    local HullStyles = require('Shared.Definitions.HullStyleDefs')
+    local generation = HullStyles.generationOf(HullStyles.forFactionType(nil), "Fighter")
+    self:createPlayerShip(spawnPos, Enums.ShipType.Fighter, 1, self.rng:get31(), generation)
 end
 
 --- Build a flyable ship for the player.
@@ -843,21 +847,26 @@ end
 ---@param shipType integer Enums.ShipType
 ---@param hullIdx integer index into Config.game.shipHulls (size)
 ---@param seed integer
-function LimitTheoryRedux:createPlayerShip(position, shipType, hullIdx, seed)
+---@param generation table|nil A styled hull's generation (`HullStyleDefs.generationOf`); nil for the
+---ship type's legacy hull
+function LimitTheoryRedux:createPlayerShip(position, shipType, hullIdx, seed, generation)
     local hullCfg = Config.game.shipHulls
+    -- A styled hull is sized as an NPC's of its kind (the Solo hull's scale).
+    local hull = generation and Enums.ShipHulls.Solo or hullIdx
 
     self.playerShipHandle = self.constructManager:createShip({
         seed = seed,
         shipType = shipType,
         config = {
             position = position,
-            scale = hullCfg.scale[hullIdx],
+            scale = hullCfg.scale[hull],
             isKinematic = false,
             -- The Legacy basic and capital generators size the hull by its
             -- index; the fighter's has its own size
-            hull = shipType ~= Enums.ShipType.Fighter and hullIdx or nil,
+            hull = (generation or shipType ~= Enums.ShipType.Fighter) and hull or nil,
             -- Mass, drag and thrust: Solo is the only flight profile so far
             flightProfile = Enums.FlightProfile.Solo,
+            generation = generation,
         },
     })
     self.playerShip = self.playerShipHandle.root
