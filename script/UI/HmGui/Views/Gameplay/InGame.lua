@@ -12,6 +12,7 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PlayerManager       = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade         = require("Modules.Player.Managers.PlayerTrade")
+local PlayerFleet         = require("Modules.Player.Managers.PlayerFleet")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 
 -- NOTE: in-game input (pause, map, camera, autopilot) is owned by
@@ -41,6 +42,8 @@ local hud = {
     docked = false, -- docked: the station's market panel shows
     marketTitle = "", marketStatus = "",
     marketRows = {}, -- PlayerTradeRow[] of the docked station
+    shipOffers = {}, -- the ships the docked station sells
+    fleet = {}, -- PlayerFleetRow[]: the player's ships
 }
 
 -- The keys the docking line names (the Dock and Undock bindings' keyboard keys).
@@ -50,11 +53,13 @@ local function updateDocking()
     hud.dockText = PlayerDockingSystem:status(DOCK_KEY, UNDOCK_KEY)
     hud.docked = PlayerDockingSystem:isDocked()
     if not hud.docked then
-        hud.marketRows = {}
+        hud.marketRows, hud.shipOffers, hud.fleet = {}, {}, {}
         return
     end
     local station = PlayerDockingSystem:station()
     hud.marketRows = PlayerTrade:rows(station)
+    hud.shipOffers = PlayerFleet:offers(station)
+    hud.fleet = PlayerFleet:ships()
     local _, used, capacity = PlayerManager:cargo()
     local name = station and station:get(require("Modules.Core.Components.NameComponent"))
     hud.marketTitle = name and name:getName() or "Station"
@@ -529,6 +534,70 @@ for index = 1, MARKET_ROWS do
     marketLines[#marketLines + 1] = UIComponent.Container {
         visible = function() return hud.marketRows[index] ~= nil end,
         width = "fit", height = 30, layoutType = GuiLayoutType.Horizontal, contents = cells,
+    }
+end
+-- The ships the station sells: kind, price, in stock, and a buy button.
+local OFFER_ROWS = 3
+marketLines[#marketLines + 1] = UIComponent.Text {
+    visible = function() return #hud.shipOffers > 0 end,
+    text = "Shipyard", font = "Unageo-Medium", size = 20, color = MARKET_DIM,
+}
+for index = 1, OFFER_ROWS do
+    local function offer() return hud.shipOffers[index] end
+    marketLines[#marketLines + 1] = UIComponent.Container {
+        visible = function() return offer() ~= nil end,
+        width = "fit", height = 30, layoutType = GuiLayoutType.Horizontal,
+        contents = {
+            UIComponent.Text {
+                text = function()
+                    local o = offer()
+                    return o and string.format("%s  %d cr%s", o.kind, o.price, o.inStock and "" or "  (no hull in stock)") or ""
+                end,
+                font = "Unageo-Medium", size = 18, width = 520, height = 28,
+                align = { AlignHorizontal.Left, AlignVertical.Default }, color = MARKET_TEXT,
+            },
+            UIComponent.Button {
+                title = "Buy", width = 64, height = 26, font = { name = "Unageo-Medium", size = 16 }, margin = { 4, 0 },
+                color = { background = Color(0.10, 0.16, 0.22, 0.9), highlight = Color(0.20, 0.36, 0.48, 1.0) },
+                callback = function()
+                    local o, station = offer(), PlayerDockingSystem:station()
+                    if o and station then PlayerFleet:buy(station, o.kind) end
+                end,
+            },
+        },
+    }
+end
+
+-- The player's ships: name, what it does, its orders (a button cycles them), what it earned.
+local FLEET_ROWS = 8
+marketLines[#marketLines + 1] = UIComponent.Text {
+    visible = function() return #hud.fleet > 0 end,
+    text = "Your fleet", font = "Unageo-Medium", size = 20, color = MARKET_DIM,
+}
+for index = 1, FLEET_ROWS do
+    local function row() return hud.fleet[index] end
+    marketLines[#marketLines + 1] = UIComponent.Container {
+        visible = function() return row() ~= nil end,
+        width = "fit", height = 30, layoutType = GuiLayoutType.Horizontal,
+        contents = {
+            UIComponent.Text {
+                text = function()
+                    local r = row()
+                    return r and string.format("%s: %s  (%d cr)", r.name, r.activity, math.floor(r.earned)) or ""
+                end,
+                font = "Unageo-Medium", size = 16, width = 520, height = 28,
+                align = { AlignHorizontal.Left, AlignVertical.Default }, color = MARKET_TEXT,
+            },
+            UIComponent.Button {
+                title = function() local r = row() return r and r.orders or "" end,
+                width = 110, height = 26, font = { name = "Unageo-Medium", size = 16 }, margin = { 4, 0 },
+                color = { background = Color(0.10, 0.16, 0.22, 0.9), highlight = Color(0.20, 0.36, 0.48, 1.0) },
+                callback = function()
+                    local r = row()
+                    if r then PlayerFleet:cycleOrders(r.ship) end
+                end,
+            },
+        },
     }
 end
 marketLines[#marketLines + 1] = UIComponent.Text {

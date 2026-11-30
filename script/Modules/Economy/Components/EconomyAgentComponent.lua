@@ -46,6 +46,10 @@ local EconomyAgentComponent = Subclass("EconomyAgentComponent", Component, funct
     self.spent = 0
     self.earnedBy = {}
     self.activity = "idle"
+    -- Its owner's standing orders (`EconomyAgentComponent.Orders`): which work its captain takes.
+    self.orders = "any"
+    ---@type integer|nil The ship it escorts under "escort" orders
+    self.escortWardId = nil
 end)
 
 ---@return string kind
@@ -85,5 +89,10 @@ end
 function EconomyAgentComponent:getStats()
     return self.trips, self.earned, self.spent
 end
+
+---The standing orders an owner can give its ship's captain, and the planner's code for each (`JobPlanner`
+---`Agent.Orders`): any work, trade (sales and trade routes), mining (mining, salvage and sales of what it
+---mined), security (patrols, sweeps, escorts) or escorting one ship (`escortWardId`, the owner's own).
+EconomyAgentComponent.Orders = { any = 0, trade = 1, mine = 2, security = 3, escort = 4 }
 
 return EconomyAgentComponent

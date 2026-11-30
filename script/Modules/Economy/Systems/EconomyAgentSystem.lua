@@ -62,6 +62,8 @@ end)
 
 function EconomyAgentSystem:registerVars()
     self.profiler = QuickProfiler("EconomyAgentSystem", false, false)
+    -- How long an escort under standing orders follows before it renews (it renews at once).
+    self.followEscortS = 600
     self.rng = RNG.FromTime()
     -- Seconds docked before a trade is done, and before an agent without a job looks again.
     self.serviceS = 6
@@ -573,9 +575,17 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
     end
 
     if state == State.Idle then
-        -- Its captain thinks with the others (`think`); the answer sets the ship off, or, when
-        -- nothing pays, a ship out in space docks to wait and a docked one waits where it is.
-        if not self.awaiting[ship.id] then self:awaitThought(ship, agent) end
+        -- Under "escort" orders it escorts its owner's ship (`escortWardId`) for as long as the orders
+        -- stand, paid nothing; else its captain thinks with the others (`think`): the answer sets the
+        -- ship off, or, when nothing pays, a ship out in space docks to wait and a docked one waits.
+        local ward = agent.orders == "escort" and alive(agent.escortWardId)
+        if ward and ship:get(require("Modules.Constructs.Components").WeaponControl) then
+            agent.job = { kind = "escort", stage = "fight", wardId = ward.id, follow = true, payout = 0,
+                duration = self.followEscortS, claims = {}, score = 0, fee = 0 }
+            self:startStage(ship, agent, now)
+        elseif not self.awaiting[ship.id] then
+            self:awaitThought(ship, agent)
+        end
     elseif state == State.Waiting then
         if now >= agent.waitUntil then
             -- A ship asleep (`DormantShipSystem`) has no port to wait in: it looks for work instead.
@@ -608,8 +618,12 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         local job = agent.job
         local guarded = job and job.kind == "patrol" and alive(job.destination)
         local ward = job and job.kind == "escort" and alive(job.wardId)
-        if now >= agent.waitUntil or (job and job.kind == "patrol" and not guarded)
-            or (job and job.kind == "escort" and not (ward and self:escortable(ward))) then
+        -- An escort under standing orders follows its ward while the orders stand; a hired one ends
+        -- when its ward is past the leg it covers.
+        local escortOver = job and job.kind == "escort" and (not ward
+            or (job.follow and (agent.orders ~= "escort" or agent.escortWardId ~= job.wardId))
+            or (not job.follow and not self:escortable(ward)))
+        if now >= agent.waitUntil or (job and job.kind == "patrol" and not guarded) or escortOver then
             self:endFight(ship, agent)
         elseif guarded and now >= (agent.nextLookAt or 0) and not self.awaiting[ship.id] then
             local combat = ship:get(require("Modules.Factions.Components").CombatAgent)
@@ -658,7 +672,7 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
     local centre, radius, task, postId, points = nil, nil, nil, nil, 4
     if job.kind == "escort" then
         local ward = alive(job.wardId)
-        if not ward or not self:escortable(ward) then return self:endJob(agent) end
+        if not ward or (not job.follow and not self:escortable(ward)) then return self:endJob(agent) end
         -- Its escort follows it in the scene.
         Presence.DormantShips:wake(ward)
         centre, radius, task, points = EntityPosition.Get(ward), self.defenseRadius, Enums.CombatTask.Escort, 4

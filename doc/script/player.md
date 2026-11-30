@@ -46,6 +46,24 @@ at once at the best prices (`MarketplaceSystem:buyNow`/`sellNow`). A sale into a
 project's haul contract covers earns the contract's fee a unit on top, out of the project's escrow
 (`ProjectMethods.payHaul`), as an AI hauler's sale does.
 
+## The fleet
+
+`PlayerFleet` is the player's ships beyond the one they fly:
+
+- **Buying**: a shipyard sells the player haulers, miners and fighters (`offers`, `buy`) at its hull's
+  asking price, when it has one in stock (`SpawnerSystem:sellShip`); in a system with no shipyard
+  every market sells them at `shipCost`. The ship is crewed by the player's employees, owned by the
+  player, and joins the economy as an AI captain's: what it earns goes to the player's account.
+- **Standing orders** (`setOrders`, `cycleOrders`; `EconomyAgentComponent.Orders`): `any` work, `trade`
+  (sales and trade routes), `mine` (mining, salvage, sales), `security` (patrols, sweeps, escorts), or
+  `escort`: a fighter escorts the ship the player flies for as long as the orders stand, unpaid. The
+  job planner keeps a captain to the kinds its orders allow.
+- **Projects**: a project the player sets with `takers` own is worked by this fleet (and by the
+  player): a Supply project's haul contract pays the player's own haulers out of its escrow.
+- **The list** (`ships`): each ship's name, kind, activity, orders, earnings and cargo. Docked, the
+  HUD's station panel shows the shipyard's offers with buy buttons and the fleet with an orders
+  button that cycles them.
+
 ## Contracts and projects
 
 `PlayerContracts` is what a Projects screen reads and calls:
@@ -61,4 +79,6 @@ project's haul contract covers earns the contract's fee a unit on top, out of th
 ## Testing
 
 `Testbeds/PlayerDocking` runs the main game with its economy, puts the ship by the first station,
-docks there, buys and sells, undocks, and checks each step.
+docks there, buys and sells, undocks, and checks each step. `Testbeds/PlayerFleet` docks at the
+shipyard, buys a hauler and a fighter, gives them trade and escort orders, sets an own-ships Supply
+project, and checks that the hauler trades and the fighter escorts the player.

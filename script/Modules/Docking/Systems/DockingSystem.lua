@@ -432,6 +432,8 @@ function DockingSystem:updateDocking(ship, docking, dt)
                 self:beginGlide(ship, docking, station, Enums.DockingPhase.Entering)
             end
         elseif status == Enums.NavOrderStatus.Failed or status == Enums.NavOrderStatus.Cancelled then
+            Log.Debug("[Docking] %s's approach to %s ended %s (%s)", tostring(ship), tostring(station),
+                tostring(status), tostring(Nav.failure(docking.order)))
             Nav.release(docking.order)
             docking.order = nil
             local port = station:get(Docking.DockingPorts):getPort(docking:getPort())

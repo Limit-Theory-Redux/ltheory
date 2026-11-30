@@ -25,8 +25,9 @@ local Game                = require('States.App.LTheoryRedux')
 local PlayerDocking = Subclass("PlayerDockingTestbed", Game)
 
 local SHOT = os.getenv('LTHEORY_PLAYER_SHOT')
--- Frames each step may take before it counts as failed.
-local STEP_FRAMES = 3600
+-- Simulated seconds each step may take before it counts as failed (a glide into a far port
+-- takes up to `DockingSystem.maxGlideS`, a minute).
+local STEP_S = 240
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -67,6 +68,7 @@ end
 ---@param step string
 function PlayerDocking:go(step)
     self.step, self.stepFrames = step, 0
+    self.stepStart = require('Modules.Economy.Systems.MarketplaceSystem'):now()
 end
 
 ---@param data EventData
@@ -74,7 +76,9 @@ function PlayerDocking:onPreSim(data)
     Game.onPreSim(self, data)
     if self.testDone or not self.playerShip then return end
     self.stepFrames = (self.stepFrames or 0) + 1
-    if self.stepFrames > STEP_FRAMES then
+    local now = require('Modules.Economy.Systems.MarketplaceSystem'):now()
+    self.stepStart = self.stepStart or now
+    if now - self.stepStart > STEP_S then
         self:check(false, "step '" .. tostring(self.step) .. "' in time")
         return self:finishTest()
     end
@@ -98,6 +102,15 @@ function PlayerDocking:onPreSim(data)
             self:go("docking")
         end
     elseif step == "docking" then
+        if self.stepFrames % 600 == 0 then
+            local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
+            local body = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+            local sb = self.station:get(PhysicsComponents.RigidBody):getRigidBody()
+            local docking = self.playerShip:get(require('Modules.Docking.Components').Docking)
+            Log.Info("PlayerDocking: waiting to dock: phase %s, %.3f from the station (radius %.3f), glide %s of %s s",
+                tostring(DockingSystem:phaseOf(self.playerShip)), body:getPos():distance(sb:getPos()), sb:getBoundingRadius(),
+                tostring(docking and docking.progress), tostring(docking and docking.duration))
+        end
         if PlayerDockingSystem:isDocked() then
             self.dockedFrames = (self.dockedFrames or 0) + 1
             -- The station's market may have no orders up yet: it is waited for (a few seconds).

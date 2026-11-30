@@ -723,6 +723,67 @@ function SpawnerSystem:buyHull(leader)
     return nil
 end
 
+---The shipyard station entry of an entity, or nil.
+---@param entity Entity
+---@return SpawnedStation|nil
+function SpawnerSystem:shipyardEntryOf(entity)
+    for _, station in ipairs(self.stations) do
+        if station.entity == entity and station.kind == "Shipyard" then return station end
+    end
+    return nil
+end
+
+---What a ship costs at a station: the shipyard's hull at its asking price, or `shipCost` at any
+---station of a system with no shipyard; nil where none is sold. `inStock` says whether a hull is
+---there to be had now.
+---@param station Entity
+---@return number|nil price, boolean inStock
+function SpawnerSystem:shipPriceAt(station)
+    local hullId = Items.Constructs["ShipHull,Solo"].id
+    if self:shipyardEntryOf(station) then
+        local inventory = station:get(Economy.Inventory)
+        local held = inventory and InventoryManager:count(inventory, hullId) or 0
+        local orders = 0
+        for _, order in ipairs(EconomySystems.Marketplace:getOrdersOf(station, station)) do
+            if order:get(Economy.Item):getItem() == hullId then orders = orders + order:get(Economy.Quantity):getQuantity() end
+        end
+        return EconomySystems.Marketplace:getSuggestedAskPrice(station, hullId), held + orders > 0
+    end
+    if not self:hasShipyard() and station:get(Economy.Marketplace) then return self.shipCost, true end
+    return nil, false
+end
+
+---Sells a ship of `kind` (`ShipKindDefs`) to `buyer` at a station (`shipPriceAt`), paid from the
+---buyer's account to the shipyard (or spent, with no shipyard): crewed by the buyer's employees,
+---owned by the buyer, spawned beside the station. Nil when none is sold there, no hull is in stock or
+---the buyer can't pay.
+---@param buyer Entity
+---@param kind string
+---@param station Entity
+---@return Entity|nil ship, number|nil price
+function SpawnerSystem:sellShip(buyer, kind, station)
+    local price, inStock = self:shipPriceAt(station)
+    if not price or not inStock or AccountManager:balanceOf(buyer) < price then return nil end
+    local hullId = Items.Constructs["ShipHull,Solo"].id
+    if self:shipyardEntryOf(station) then
+        local Marketplace = EconomySystems.Marketplace
+        for _, order in ipairs(Marketplace:getOrdersOf(station, station)) do
+            if order:get(Economy.Item):getItem() == hullId then Marketplace:cancelOrder(station, order) end
+        end
+        local inventory = station:get(Economy.Inventory)
+        if not inventory or InventoryManager:count(inventory, hullId) < 1 then return nil end
+        if not AccountManager:transfer(AccountManager:accountOf(buyer), AccountManager:accountOf(station), price, "ships") then
+            return nil
+        end
+        InventoryManager:remove(inventory, hullId, 1)
+    elseif not AccountManager:withdraw(AccountManager:accountOf(buyer), price, "ships") then
+        return nil
+    end
+    local ship = self:spawnAgent({ kind = kind, position = self:besideStation(station, #self.agents + 1), owner = buyer })
+    Log.Info("[Spawner] %s bought %s for %d", tostring(buyer), tostring(ship), price)
+    return ship, price
+end
+
 ---Whether a shipyard stands in the system: its factions' ships then come from its hulls only.
 ---@return boolean
 function SpawnerSystem:hasShipyard()

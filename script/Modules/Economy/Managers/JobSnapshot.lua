@@ -258,6 +258,7 @@ function JobSnapshot.build(ships, board, claims, params)
             DriveMin = PlanFlight.driveMinLength(profile), FreeMass = free == math.huge and -1 or free,
             Balance = AccountManager:balanceOf(ship), Faction = own and own.id or 0, Flags = flags,
             Caution = cautionOf(ship), Owner = ProjectMethods.ownerIdOf(ship),
+            Orders = Economy.EconomyAgent.Orders[agent.orders or "any"] or 0,
         })
         for itemId in pairs(inventory:getInventory()) do
             local count = InventoryManager:count(inventory, itemId)

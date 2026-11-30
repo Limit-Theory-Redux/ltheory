@@ -17,9 +17,9 @@ local JobPlanner = {}
 JobPlanner.Layout = {
     -- A captain's ship: id, position, flight numbers (open cap 0: no drive), the shortest drive leg,
     -- its hold's free mass (-1: no limit), its owner's balance, its faction (0: none), `Flag`s and
-    -- its captain's caution trait (0..1).
+    -- its captain's caution trait (0..1), its owner, and its owner's standing orders (`Orders`).
     Agent = { Id = 0, X = 1, Y = 2, Z = 3, MaxSpeed = 4, Drag = 5, OpenCap = 6, RampDown = 7, DriveMin = 8,
-        FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Caution = 13, Owner = 14, Stride = 15 },
+        FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Caution = 13, Owner = 14, Orders = 15, Stride = 16 },
     -- A station: where a ship stops near it (stand-off and arrival), its radius, faction, free ports.
     Station = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Faction = 7, Ports = 8, Stride = 9 },
     Rock = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Stride = 7 },
@@ -52,6 +52,13 @@ JobPlanner.Layout = {
 
 JobPlanner.Kind = { None = 0, Sale = 1, Trade = 2, Mining = 3, Patrol = 4, Raid = 5, Park = 6, Salvage = 7, Sweep = 8 }
 JobPlanner.Flag = { Laser = 1, Armed = 2, Marauder = 4, Hold = 8, InSpace = 16 }
+-- The job kinds each standing order lets a captain take (`EconomyAgentComponent.Orders`; 0: any).
+JobPlanner.OrderKinds = {
+    [1] = { [1] = true, [2] = true, [6] = true },                  -- trade: sales, trade routes, parking
+    [2] = { [1] = true, [3] = true, [6] = true, [7] = true },      -- mine: sales, mining, salvage, parking
+    [3] = { [4] = true, [6] = true, [8] = true },                  -- security: patrols, sweeps, parking
+    [4] = { [6] = true },                                          -- escort: given its escort, else parks
+}
 
 local L, Kind, Flag = JobPlanner.Layout, JobPlanner.Kind, JobPlanner.Flag
 
@@ -270,7 +277,9 @@ function JobPlanner.planAll(s, checkpoint)
         local function risked(score, ...)
             return score / (1 + wary * dangerAlong(a.X, a.Y, a.Z, ...))
         end
+        local allowed = JobPlanner.OrderKinds[a.Orders or 0]
         local function consider(job)
+            if job and allowed and not allowed[job.kind] then return end
             if job and (not best or job.score > best.score) then best = job end
         end
 
