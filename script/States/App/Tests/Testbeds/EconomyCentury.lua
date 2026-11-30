@@ -48,6 +48,10 @@ end
 ---@return EconomyModel
 function EconomyCentury:buildModel()
     local model = EconomyModel()
+    -- A miner's load a run and a hauler's hold, as the game's.
+    model.mineLoad = require('Modules.Economy.Systems.MiningSystem'):expectedRate()
+        * require('Modules.Economy.Systems.EconomyAgentSystem').miningRunS
+    model.haulerMass = require('Shared.Definitions.ShipKindDefs').Hauler.capacity
     for _, entry in ipairs(SpawnerSystem:getFactions()) do
         if Registry:hasEntity(entry.entity) then
             model:addOwner(tostring(entry.entity.id), { name = entry.entity:get(Factions.Faction):getName(),
