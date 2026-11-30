@@ -8,7 +8,7 @@
 
 local NavigationSandbox = require("States.App.Tests.NavigationSandbox")
 
--- The gap between the hulls that ship 2 stops at, in metres: a ship's own stand-off is hundreds of kilometres.
+-- The gap between the hulls that ship 2 stops at, in metres.
 local STAND_OFF_GAP_M = 5000
 -- The zone costs nothing worth a detour until the change.
 local CHEAP_COST = 0.1

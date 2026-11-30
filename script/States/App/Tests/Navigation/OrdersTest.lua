@@ -313,11 +313,12 @@ function OrdersTest:caseMoveToBody()
     self:check(reached, name .. "the order is done")
     local dist = ship.rb:getPos():distance(bodyPos)
     local hull = ship.rb:getBoundingRadius()
-    local arrival = PlanFlight.arrivalRadius(BODY_RADIUS, gap)
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship.entity)
+    local stop = PlanFlight.standOff(BODY_RADIUS, hull, profile, gap)
+    local arrival = PlanFlight.arrivalRadius(BODY_RADIUS, hull, profile, gap)
     self:check(dist >= BODY_RADIUS + hull, name .. "the ship is outside the body's hull", string.format("%.3f", dist))
-    self:check(math.abs(dist - PlanFlight.standOff(BODY_RADIUS, gap)) <= arrival * ARRIVED_SLACK,
-        name .. "the ship stops at the stand-off", string.format("%.3f of %.3f", dist,
-            PlanFlight.standOff(BODY_RADIUS, gap)))
+    self:check(math.abs(dist - stop) <= arrival * ARRIVED_SLACK,
+        name .. "the ship stops at the stand-off", string.format("%.3f of %.3f", dist, stop))
     self:finish({ order }, { ship, body })
 end
 
@@ -326,7 +327,7 @@ end
 ---@param markers Component[]|nil Added to the body, to make it a kind of target
 ---@return number dist
 ---@return gameunit arrival The arrival radius of the stand-off
----@return ApproachSpec spec The spec the order flew by
+---@return gameunit hull The ship's radius
 function OrdersTest:standOffTo(approach, markers)
     local ship = self:ship(Position(0, 0, 0))
     local body = FlightScene.spawnBody(self.world, Position(LEG * FAR_BODY_LEGS, 0, 0), FAR_BODY_RADIUS)
@@ -338,34 +339,38 @@ function OrdersTest:standOffTo(approach, markers)
     self:check(reached, "an approach to a body: the order is done",
         string.format("status %s, %.1f from the body", tostring(Nav.status(order)), dist))
     if not reached then Nav.cancel(order); self:step() end
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship.entity)
+    local hull = ship.rb:getBoundingRadius()
+    local spec = ApproachSpecs.For(body.entity, approach and ApproachSpec.Of(approach) or nil, profile)
+    local arrival = PlanFlight.arrivalRadius(FAR_BODY_RADIUS, hull, profile, spec:getGap(), spec:getRadii())
     self:finish({ order }, { ship, body })
-    local spec = ApproachSpecs.For(body.entity, approach and ApproachSpec.Of(approach) or nil)
-    return dist, PlanFlight.arrivalRadius(FAR_BODY_RADIUS, spec:getGap(), spec:getRadii()), spec
+    return dist, arrival, hull
 end
 
 ---Stand-off approaches: the default of a target with no kind, a named spec and an inline one, and wider
 ---radii that stop the ship farther out.
 function OrdersTest:caseApproachStandOff()
     local name = "a stand-off approach: "
-    local default = ApproachSpecs.For(Registry:createEntity(), nil)
+    local default = ApproachSpecs.For(Registry:createEntity(), nil,
+        FlightProfileRegistry:get(Enums.FlightProfile.Solo))
     self:check(not default:isPoint() and default:getRadii() == nil
             and default:getGap() == ScaleConfig:toGameUnits(NavConfig.genericGapM, "starSystem"),
         name .. "a target of no kind gets a stand-off of a gap from its hull")
 
-    local dist, arrival = self:standOffTo(nil)
-    local want = PlanFlight.standOff(FAR_BODY_RADIUS, default:getGap(), nil)
+    local dist, arrival, hull = self:standOffTo(nil)
+    local want = FAR_BODY_RADIUS + hull + default:getGap()
     self:check(math.abs(dist - want) <= arrival * ARRIVED_SLACK, name .. "without an approach, the default stand-off",
         string.format("%.1f of %.1f", dist, want))
 
     local defaultStop = dist
     dist, arrival = self:standOffTo(Enums.ApproachSpec.PlanetStandOff)
-    want = PlanFlight.standOff(FAR_BODY_RADIUS, nil, NavConfig.standOffRadii)
+    want = FAR_BODY_RADIUS * NavConfig.approachRadii.planet
     self:check(math.abs(dist - want) <= arrival * ARRIVED_SLACK, name .. "a named spec stops at its stand-off",
         string.format("%.1f of %.1f", dist, want))
 
     local wide = { kind = Enums.ApproachKind.StandOff, radii = WIDE_RADII }
     dist, arrival = self:standOffTo(wide)
-    want = PlanFlight.standOff(FAR_BODY_RADIUS, nil, WIDE_RADII)
+    want = FAR_BODY_RADIUS * WIDE_RADII
     self:check(math.abs(dist - want) <= arrival * ARRIVED_SLACK, name .. "an inline spec stops at its stand-off",
         string.format("%.1f of %.1f", dist, want))
     self:check(dist > defaultStop, name .. "wider radii stop the ship farther out",
@@ -419,7 +424,7 @@ function OrdersTest:caseApproachPoint()
     local station = FlightScene.spawnBody(self.world, at, STATION_RADIUS)
     station.entity:add(ConstructComponents.SpaceStation())
     self.world:update(STEP)
-    local spec = ApproachSpecs.For(station.entity, nil)
+    local spec = ApproachSpecs.For(station.entity, nil, ConstructComponents.FlightProfile.ProfileOf(ship.entity))
     self:check(spec:isPoint(), name .. "a station has a point approach by default")
     local point = spec:pointOf(at, STATION_RADIUS, station.rb:getRot())
 
@@ -1252,7 +1257,7 @@ function OrdersTest:caseOrbit(named)
     local normal = Vec3d(0.3, 0.2, 0.9)
     local order = Nav.order(ship.entity, Nav.Orders.Orbit {
         target = body.entity, altitude = ORBIT_ALTITUDE, normal = named and normal or nil })
-    local radius = PlanFlight.standOff(FAR_BODY_RADIUS, nil, ORBIT_ALTITUDE)
+    local radius = FAR_BODY_RADIUS * ORBIT_ALTITUDE
     self:flyOrbit(name, order, ship, function() return centre end, radius)
     if named then
         local chosen = order:get(Components.OrbitOrder):getChosenNormal()
@@ -1274,7 +1279,7 @@ function OrdersTest:caseOrbitInWell()
     self.world:update(STEP)
     local order = Nav.order(ship.entity, Nav.Orders.Orbit {
         target = planet.planetBody.entity, normal = Vec3d(0, 1, 0) })
-    local radius = PlanFlight.standOff(WELL_PLANET_RADIUS, nil, NavConfig.standOffRadii)
+    local radius = WELL_PLANET_RADIUS * NavConfig.approachRadii.planet
     local start = planet.planetBody.rb:getPos()
     self:flyOrbit(name, order, ship, function() return planet.planetBody.rb:getPos() end, radius, nil, planet)
     self:check(planet.planetBody.rb:getPos():distance(start) > WELL_MOVED * radius, name .. "the planet has moved",

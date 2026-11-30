@@ -25,7 +25,7 @@ local Kind = Enums.NavOrderKind
 ---What differs between the kinds of order that fly to a goal.
 ---@class OrderHandler
 ---@field spec table The component type that holds what the order flies to
----@field goal fun(spec: Component): OrderGoal|nil The goal now; nil when the target is gone
+---@field goal fun(spec: Component, ship: Entity): OrderGoal|nil The ship's goal now; nil when the target is gone
 ---@field key fun(spec: Component, goal: OrderGoal, shipPos: Position, ship: Entity): integer A number that changes when the order's goal is another one, which drops the plan
 ---@field drift (fun(spec: Component, goal: OrderGoal, shipPos: Position, ship: Entity): integer)|nil A number that rises when a goal that moves has gone far from where the plan ends, which asks for a refresh; nil for a goal that does not move
 ---@field arrive fun(spec: Component): boolean|nil Takes the order on from an arrival; true when it is done. Nil for an order with a `track`
@@ -140,7 +140,7 @@ end
 local HANDLERS = {
     [Kind.MoveTo] = {
         spec = Components.MoveToOrder,
-        goal = function(spec)
+        goal = function(spec, ship)
             local targetId = spec:getTargetEntityId()
             if not targetId then
                 local frameId = spec:getFrameEntityId()
@@ -150,7 +150,9 @@ local HANDLERS = {
             end
             local target = Registry:getEntityById(targetId)
             if not target then return nil end
-            return approachGoal(target, ApproachSpecs.For(target, spec:getApproach()))
+            local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
+            return approachGoal(target, ApproachSpecs.For(target, spec:getApproach(), profile),
+                PlanFlight.radiusOf(ship), profile)
         end,
         key = function(spec) return spec:getRevision() end,
         drift = function(spec, goal, shipPos)
@@ -181,12 +183,15 @@ local HANDLERS = {
     },
     [Kind.Orbit] = {
         spec = Components.OrbitOrder,
-        goal = function(spec)
+        goal = function(spec, ship)
             local target = Registry:getEntityById(spec:getTargetEntityId())
             if not target or not bodyOf(target) then return nil end
-            local radius, radii = PlanFlight.targetRadius(target), spec:getAltitude()
-            return makeGoal(EntityPosition.Get(target), PlanFlight.standOff(radius, nil, radii),
-                PlanFlight.arrivalRadius(radius, nil, radii), target)
+            local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
+            local radius, shipRadius = PlanFlight.radiusOf(target), PlanFlight.radiusOf(ship)
+            local radii = spec:getAltitude() or ApproachSpecs.RadiiFor(target, profile) or NavConfig.genericOrbitRadii
+            return makeGoal(EntityPosition.Get(target),
+                PlanFlight.standOff(radius, shipRadius, profile, nil, radii),
+                PlanFlight.arrivalRadius(radius, shipRadius, profile, nil, radii), target)
         end,
         key = function() return 1 end,
         track = {

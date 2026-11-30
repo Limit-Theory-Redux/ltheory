@@ -52,25 +52,33 @@ local FLYABLE = { [Status.Ok] = true, [Status.GoalNotSettled] = true, [Status.Dr
 ---@class PlanFlight
 local PlanFlight = { Phase = Phase }
 
----The distance from a target's centre at which a ship stops.
+---The distance from a target's centre to a ship's at which the ship stops. Exactly one of `gap` and
+---`radii` is given.
 ---@param targetRadius gameunit 0 for a point
----@param gap gameunit|nil The wanted distance from the target's hull; `radii` decide when nil
----@param radii number|nil The wanted distance in target radii, at least `NavConfig.minStandOff()`; `NavConfig.standOffRadii` when nil
+---@param shipRadius gameunit 0 for a ship with no hull
+---@param profile FlightProfile The ship's
+---@param gap gameunit|nil The wanted distance between the hulls
+---@param radii number|nil The wanted distance in target radii; at least `profile.approachGapRadii` ship radii stay between the hulls
 ---@return gameunit
-function PlanFlight.standOff(targetRadius, gap, radii)
-    if gap then return targetRadius + gap end
-    return math.max(NavConfig.minStandOff(), targetRadius * (radii or NavConfig.standOffRadii))
+function PlanFlight.standOff(targetRadius, shipRadius, profile, gap, radii)
+    assert((gap == nil) ~= (radii == nil), "PlanFlight.standOff: takes either a gap or radii")
+    local touching = targetRadius + shipRadius
+    if gap then return touching + gap end
+    return math.max(targetRadius * radii, touching + profile.approachGapRadii * shipRadius)
 end
 
 ---How far from its stand-off point a ship counts as arrived: `NavConfig.arrivalShare` of the gap
----between the target's hull and the stand-off distance, so a ship that coasts in afterwards stops
----outside the hull.
----@param targetRadius gameunit 0 for a point
----@param gap gameunit|nil As in `standOff`
----@param radii number|nil As in `standOff`
+---between the hulls at the stand-off distance, so a ship that coasts in afterwards stops short of the
+---target.
+---@param targetRadius gameunit As in `standOff`, like the other arguments
+---@param shipRadius gameunit
+---@param profile FlightProfile
+---@param gap gameunit|nil
+---@param radii number|nil
 ---@return gameunit
-function PlanFlight.arrivalRadius(targetRadius, gap, radii)
-    return NavConfig.arrivalShare * (PlanFlight.standOff(targetRadius, gap, radii) - targetRadius)
+function PlanFlight.arrivalRadius(targetRadius, shipRadius, profile, gap, radii)
+    local standOff = PlanFlight.standOff(targetRadius, shipRadius, profile, gap, radii)
+    return NavConfig.arrivalShare * (standOff - targetRadius - shipRadius)
 end
 
 ---The shortest leg the travel drive is used on: what the ship covers in `NavConfig.driveMinLegTimeS`
@@ -82,16 +90,16 @@ function PlanFlight.driveMinLength(profile)
     return NavConfig.driveMinLegTimeS * profile.maxSpeed
 end
 
----Radius of the target for the stand-off distance.
----@param targetEntity Entity|nil
+---An entity's radius for a stand-off distance: its body's bounding radius, else its scale, else 0.
+---@param entity Entity|nil
 ---@return gameunit
-function PlanFlight.targetRadius(targetEntity)
-    if not targetEntity then return 0 end
-    local rbCmp = targetEntity:get(PhysicsComponents.RigidBody)
+function PlanFlight.radiusOf(entity)
+    if not entity then return 0 end
+    local rbCmp = entity:get(PhysicsComponents.RigidBody)
     if rbCmp and rbCmp:getRigidBody() then
         return rbCmp:getRigidBody():getBoundingRadius()
     end
-    local transform = targetEntity:get(PhysicsComponents.Transform)
+    local transform = entity:get(PhysicsComponents.Transform)
     return transform and transform:getScale() or 0
 end
 

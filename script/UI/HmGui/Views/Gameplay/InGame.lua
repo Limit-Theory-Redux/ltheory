@@ -135,16 +135,18 @@ local function updateAutopilot(ship, dt)
     }
     if AutoPilotSystem:isPlanning(ship) then
         reading.eta = "planning…"
-    elseif progress and progress.distanceLeft then
-        reading.distance = "·  " .. UniverseScaleConfig:formatDistance(progress.distanceLeft)
-        if progress.eta and progress.eta > 0 then
-            reading.eta = "·  ETA " .. UniverseScaleConfig:formatDuration(progress.eta)
-        end
+    elseif progress and progress.eta and progress.eta > 0 then
+        reading.eta = "·  ETA " .. UniverseScaleConfig:formatDuration(progress.eta)
+    end
+    local shipPos = ship:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    -- To the target's centre (or the target point), not to the stop short of it.
+    local targetPos = AutoPilotSystem:getTargetPosition(ship)
+    if targetPos then
+        reading.distance = "·  " .. UniverseScaleConfig:formatDistance(shipPos:distance(targetPos))
     end
     -- The next waypoint, when the plan has corners left: how far it is and how many are to go.
     local corners = AutoPilotSystem:getRoute(ship, route)
     if corners and #corners >= 2 then
-        local shipPos = ship:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
         reading.next = string.format("·  next %s  ·  %d to go",
             UniverseScaleConfig:formatDistance(shipPos:distance(corners[1])), #corners - 1)
     end

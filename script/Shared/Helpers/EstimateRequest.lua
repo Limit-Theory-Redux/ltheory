@@ -75,9 +75,10 @@ end
 ---The goals: where a ship stops for each target. A target that is gone has no goal.
 ---@param start Position
 ---@param targets NavTarget[]
+---@param shipRadius gameunit 0 for a ship with no hull
 ---@param profile FlightProfile
 ---@return number[] goals `NavEstimate.GOAL_STRIDE` numbers per target
-local function goalsOf(start, targets, profile)
+local function goalsOf(start, targets, shipRadius, profile)
     local goals = {}
     local driveMinLength = PlanFlight.driveMinLength(profile)
     for _, target in ipairs(targets) do
@@ -86,7 +87,7 @@ local function goalsOf(start, targets, profile)
             row[EstGoal.X + 1], row[EstGoal.Y + 1], row[EstGoal.Z + 1] = start.x, start.y, start.z
             row[EstGoal.ArrivalRadius + 1], row[EstGoal.DriveMinLength + 1] = NavEstimate.NO_GOAL, 0
         else
-            local goal = OrderGoals.moveTo(target)
+            local goal = OrderGoals.moveTo(target, nil, shipRadius, profile)
             local dist = start:distance(goal.targetPos)
             local stop = PlanFlight.standOffGoal(start, goal.targetPos, dist, dist, goal.safeRange)
             row[EstGoal.X + 1], row[EstGoal.Y + 1], row[EstGoal.Z + 1] = stop.x, stop.y, stop.z
@@ -99,7 +100,7 @@ local function goalsOf(start, targets, profile)
 end
 
 ---The request for the estimates of flights from `from` to each target.
----@param from NavTarget The start: a ship (its flight and cost profile and drive are the defaults) or a point
+---@param from NavTarget The start: a ship (its hull, flight and cost profile and drive count) or a point (no hull)
 ---@param targets NavTarget[]
 ---@param flightProfile FlightProfile|nil The ship's, when `from` is a ship
 ---@param costProfile CostProfile|nil The ship's, when `from` is a ship and has one; none weighs each zone at its own cost
@@ -117,7 +118,7 @@ function EstimateRequest.build(from, targets, flightProfile, costProfile)
     local request = sceneOf(PlannerSnapshot.take(costProfile))
     request.ship = shipOf(from, profile)
     request.start = { start.x, start.y, start.z }
-    request.goals = goalsOf(start, targets, profile)
+    request.goals = goalsOf(start, targets, fromEntity and PlanFlight.radiusOf(from) or 0, profile)
     request.goalCount = #targets
     return request
 end
