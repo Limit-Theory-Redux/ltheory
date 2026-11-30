@@ -219,7 +219,7 @@ local function nearest(from, range, accept, includeVirtual)
 end
 
 ---A captain's own lean in choosing among targets, fixed per ship: a share around 1 (from 0.85 to
----1.15). Traits will decide it later; for now it keeps captains from choosing alike.
+---1.15), so captains don't all choose alike.
 ---@param ship Entity
 ---@return number
 local function bias(ship)

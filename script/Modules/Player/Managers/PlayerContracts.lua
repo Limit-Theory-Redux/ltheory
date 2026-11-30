@@ -11,7 +11,7 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 
 ---The player and projects: the contracts on the job board the player's ship may take (`open`), and
 ---the projects the player sets (`create`, `own`, `cancel`), owned by the player entity and funded
----from their account. What the Projects screen reads and calls.
+---from their account.
 ---
 ---Of the contracts, a haul pays when the player sells the item to the station's bid (`PlayerTrade`),
 ---a bounty when the player's ship hit the target last before it went, and a patrol, sweep or escort

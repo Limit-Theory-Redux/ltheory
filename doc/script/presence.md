@@ -143,7 +143,7 @@ every ship flown. `LTHEORY_NO_DORMANCY=1` turns it off.
 4. Virtual combat by rates: done (as above). An hour of the economy sim: 32 raids (24 flown); 1000
    extra ships in EconomyGame at 24 ms a frame (46 with fighting ships kept in the scene). Shields
    are not counted in virtual fights yet.
-5. Tuning: ranges, spreading, the frame budget at 1-2k ships (Q6).
+5. Tuning: ranges, spreading, the frame budget at 1-2k ships.
 
 ### Checks
 
