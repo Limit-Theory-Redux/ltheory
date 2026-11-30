@@ -353,7 +353,8 @@ function HullStyleDefs.generationOf(style, kindName)
             ruleset.kinds and ruleset.kinds[kindName] }) do
             for k, v in pairs(rules or {}) do features[k] = v end
         end
-        generation = { id = kind.id, params = kind.params, material = material, features = features }
+        generation = { id = kind.id, params = kind.params, material = material, features = features,
+            style = style.name }
         style.generations[kindName] = generation
     end
     return generation
