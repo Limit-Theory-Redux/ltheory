@@ -486,8 +486,8 @@ end
 function EconomyAgentSystem:startStage(ship, agent, now)
     local job = agent.job
     if not job then return self:endJob(agent) end
-    -- A ship asleep while it waited (`DormantShipSystem`) is back in the scene for its job.
-    Presence.DormantShips:wake(ship)
+    -- A virtual ship (`DormantShipSystem`) does its job as data: its legs, docking and mining go on
+    -- without it in the scene.
     local stage = job.stage
     local target = (stage == "sell" or stage == "park" or stage == "fight") and job.destination or job.source
     local targetEntity = alive(target)
@@ -659,6 +659,8 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
     if job.kind == "escort" then
         local ward = alive(job.wardId)
         if not ward or not self:escortable(ward) then return self:endJob(agent) end
+        -- Its escort follows it in the scene.
+        Presence.DormantShips:wake(ward)
         centre, radius, task, points = EntityPosition.Get(ward), self.defenseRadius, Enums.CombatTask.Escort, 4
         agent.activity = "escorting " .. tostring(ward)
         Log.Debug("[EconomyAgent] %s took an escort of %s for %d", tostring(ship), tostring(ward), job.payout)

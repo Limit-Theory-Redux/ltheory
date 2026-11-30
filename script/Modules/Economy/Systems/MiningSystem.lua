@@ -44,9 +44,10 @@ function MiningSystem:registerVars()
     self.pulseSpread = 0.15
     self.pulsesPerCharge = 5
     self.rechargeS = 6
-    -- About this share of each lap the spot faces the ship (the laser's on only then): for the
-    -- expected rate before any run has ended.
-    self.facingShare = 0.5
+    -- About this share of the pulses meets the spot (the laser's on only when it faces the ship): for
+    -- the expected rate before any run has ended, and the rate of virtual runs then. Measured: flown
+    -- runs settle at about 0.28 units a second, which this gives.
+    self.facingShare = 0.9
     -- A run's rate counts this much in the rate observed so far (`expectedRate`); runs this short
     -- don't count.
     self.observedWeight = 0.3
@@ -280,7 +281,8 @@ function MiningSystem:stop(ship, mining)
     mining.done = true
 
     local elapsed = require("Modules.Economy.Systems.MarketplaceSystem"):now() - (mining.startedAt or 0)
-    if mining.startedAt and elapsed >= self.minObservedS then
+    -- Only runs flown in the scene teach the rate: a virtual run takes ore at it.
+    if mining.startedAt and elapsed >= self.minObservedS and not mining.virtual then
         local rate = mining.taken / elapsed
         self.observedRate = self.observedRate and (self.observedWeight * rate + (1 - self.observedWeight) * self.observedRate) or rate
     end
@@ -330,6 +332,17 @@ function MiningSystem:updateRun(ship, mining, dt)
     local deposit = rock and rock:get(Economy.Quantity)
     local shipBody = bodyOf(ship)
     if not rockBody or not deposit or not shipBody then return self:stop(ship, mining) end
+
+    -- A virtual ship (`DormantShipSystem`, out of the scene) takes ore at the rate runs take it, with
+    -- no circle or laser; it glides onto its circle from where it is when it comes back.
+    if ship:get(require("Modules.Presence.Components").Dormant) then
+        mining.virtual = true
+        self:laserOff(mining)
+        mining.from, mining.settle = shipBody:getPos(), 0
+        mining.lasing = false
+        self:extract(ship, mining, deposit, self:expectedRate() * dt)
+        return self:checkEnd(ship, mining, deposit)
+    end
 
     -- Fly: glide onto the circle, then round it.
     local centre = rockBody:getPos()
@@ -399,20 +412,38 @@ function MiningSystem:updateRun(ship, mining, dt)
     mining.lasing = hit ~= nil
     if hit then
         self:laserOn(ship, mining, nose, hit)
-        local inventory = ship:get(Economy.Inventory)
-        local room = InventoryManager:getRoomFor(inventory, mining.itemId)
-        mining.extracted = mining.extracted + self.rate * dt
-        local whole = math.min(math.floor(mining.extracted), deposit:getQuantity(), room, mining.quantity - mining.taken)
-        if whole > 0 then
-            deposit:setQuantity(deposit:getQuantity() - whole)
-            InventoryManager:add(inventory, mining.itemId, whole)
-            mining.taken = mining.taken + whole
-            mining.extracted = mining.extracted - whole
-        end
+        self:extract(ship, mining, deposit, self.rate * dt)
     else
         self:laserOff(mining)
     end
+    self:checkEnd(ship, mining, deposit)
+end
 
+---Takes `amount` more ore from the rock into the hold, whole units at a time, within the deposit,
+---the room and what the run asks for.
+---@param ship Entity
+---@param mining MiningComponent
+---@param deposit QuantityComponent
+---@param amount number
+function MiningSystem:extract(ship, mining, deposit, amount)
+    local inventory = ship:get(Economy.Inventory)
+    local room = InventoryManager:getRoomFor(inventory, mining.itemId)
+    mining.extracted = mining.extracted + amount
+    local whole = math.min(math.floor(mining.extracted), deposit:getQuantity(), room, mining.quantity - mining.taken)
+    if whole > 0 then
+        deposit:setQuantity(deposit:getQuantity() - whole)
+        InventoryManager:add(inventory, mining.itemId, whole)
+        mining.taken = mining.taken + whole
+        mining.extracted = mining.extracted - whole
+    end
+end
+
+---Ends the run when the hold is full, the run has what it asked for, the rock is empty or its time
+---is up.
+---@param ship Entity
+---@param mining MiningComponent
+---@param deposit QuantityComponent
+function MiningSystem:checkEnd(ship, mining, deposit)
     local inventory = ship:get(Economy.Inventory)
     local full = InventoryManager:getRoomFor(inventory, mining.itemId) <= 0
     local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()

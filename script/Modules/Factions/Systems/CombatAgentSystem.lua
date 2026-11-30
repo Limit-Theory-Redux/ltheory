@@ -203,12 +203,13 @@ end
 ---@param from Position
 ---@param range number
 ---@param accept fun(ship: Entity): boolean
+---@param includeVirtual boolean|nil Virtual ships too (their targets are disabled)
 ---@return Entity|nil, number|nil
-local function nearest(from, range, accept)
+local function nearest(from, range, accept, includeVirtual)
     local best, bestDistance = nil, range
     for ship, targetable in Registry:view(ConstructComponents.Targetable) do
-        -- A disabled target (a dormant ship's, out of the scene) is passed by.
-        local pos = targetable:isEnabled() and positionOf(ship)
+        -- A disabled target (a virtual ship's, out of the scene) is passed by, unless asked for.
+        local pos = (targetable:isEnabled() or includeVirtual) and positionOf(ship)
         if pos then
             local d = distance(from, pos)
             if d < bestDistance and accept(ship) then best, bestDistance = ship, d end
@@ -290,16 +291,17 @@ function CombatAgentSystem:decide(ship, agent, now)
             local function prey(other, laden)
                 local economic = PeopleManager:commandOf(other, Economy.EconomyAgent)
                 if not economic or other:get(ConstructComponents.WeaponControl) then return false end
-                -- A ship asleep far from the camera (`DormantShipSystem`) is out of the scene.
-                if require("Modules.Presence").DormantShips:isDormant(other) then return false end
                 if not FactionManager:isHostile(own, FactionManager:factionOf(other)) then return false end
                 local phase = DockingSystem:phaseOf(other)
                 if phase ~= nil and phase ~= Enums.DockingPhase.Approaching then return false end
                 local cargo = other:get(Economy.Inventory)
                 return not laden or (cargo ~= nil and InventoryManager:getMass(cargo) > 0)
             end
-            target = nearest(pos, self.huntRange, function(other) return prey(other, true) end)
-                or nearest(pos, self.huntRange, function(other) return prey(other, false) end)
+            target = nearest(pos, self.huntRange, function(other) return prey(other, true) end, true)
+                or nearest(pos, self.huntRange, function(other) return prey(other, false) end, true)
+            -- Prey that is virtual far from the camera (`DormantShipSystem`) comes back into the scene
+            -- to be hunted.
+            if target then require("Modules.Presence").DormantShips:wake(target) end
         end
     else
         if not target then target = self:chooseEnemy(ship, wardPos or pos, own, self.guardRange) end

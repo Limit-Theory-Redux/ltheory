@@ -70,6 +70,8 @@ end
 ---@return boolean
 local function flownByOrders(ship)
     return ControlOwnerSystem:ownerOf(ship) == Enums.ControlOwner.Orders
+        -- A ship without control input (a virtual ship, `DormantShipSystem`) is moved by its own mover.
+        and ship:get(ConstructComponents.ControlInput) ~= nil
 end
 
 ---Takes a ship's agent out of the world. The control input is not touched: whoever owns it now
@@ -720,6 +722,17 @@ function NavOrderSystem:update(dt)
             end
         end
     end
+end
+
+---Ends an order done that something other than the world flew: a virtual ship's mover
+---(`DormantShipSystem`) when the ship has arrived.
+---@param order Entity
+function NavOrderSystem:complete(order)
+    local world = firstWorld()
+    local status = order:get(Components.OrderStatus)
+    if not world or status:hasEnded() then return end
+    local navOrder = order:get(Components.NavOrder)
+    endOrder(world, order, Registry:getEntityById(navOrder:getShipId()), Status.Done)
 end
 
 ---Cancels every order that has not ended; used when the world goes.

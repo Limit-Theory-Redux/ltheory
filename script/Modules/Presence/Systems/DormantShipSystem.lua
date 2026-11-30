@@ -7,25 +7,35 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
 local PresenceComponents = require("Modules.Presence.Components")
+local Rendering = require("Modules.Rendering.Components")
 
 -- Design: doc/script/presence.md
 
--- What a dormant ship gives up: the components the flight systems run it by.
+-- What a virtual ship gives up: the components the flight systems run it by. It keeps its travel
+-- drive, which the estimates of its legs (and its captain's planning) count, but without controls
+-- the drive system passes it by.
 local STASHED = {
     ConstructComponents.ControlInput,
-    ConstructComponents.TravelDrive,
     PhysicsComponents.GravityWell,
 }
 
----Puts the AI ships that wait for work far from the camera to sleep, the first step of keeping ships
----as data: a ship whose captain is waiting (or idle) with no order, not docked and not fighting, more
----than `sleepRange` from the camera (any, in a run without one), goes **dormant** (`DormantComponent`):
----its body leaves the physics world, its flight components (`STASHED`) come off, so the flight,
----travel drive and gravity systems pass it by, its weapons stop and it is no target. It waits by the
----nearest station, moving with it. It wakes when its captain takes a job (`wake`, from the economy
----agents) or the camera comes within `wakeRange`, where it waited. A ship a fighting ship targets
----stays awake, and a dormant one is no prey (`CombatAgentSystem`). At most
----`maxPerCheck` ships fall asleep a check (every `checkS`). Runs at PreSim.
+---Keeps the AI ships far from the camera as **virtual** ships (`DormantComponent`), the way to 1-2k
+---ships: a virtual ship's body is out of the physics world, its flight components (`STASHED`) are off
+---it, so the flight, travel drive, gravity and navigation systems pass it by, its weapons stop, it is
+---no target and it isn't drawn. What it does goes on as data:
+---
+--- - **Flight**: the head order of its queue (a MoveTo: a job's leg or a docking's approach) is flown
+---   by `move` instead of the navigation world: straight at the order's goal, at the speed the
+---   navigation estimate gives for the leg (`Nav.estimate`), and done on arrival (`Nav.complete`);
+--- - **Docking**: it docks at once on arrival and leaves its port at once (`DockingSystem`);
+--- - **Mining**: it takes ore at the rate runs take it (`MiningSystem`);
+--- - **Waiting**: a ship that waits for work with no order waits by the nearest station, moving with it.
+---
+---Any economic ship goes virtual more than `sleepRange` from the camera (any, in a run without one)
+---unless it is fighting (`CombatAgent`), someone's target or ward, or gliding in or out of a port. It
+---comes back where it is when the camera comes within `wakeRange`, or when a raider picks it as prey or
+---an escort takes it as its ward (`wake`); its order then flies on from there. At most `maxPerCheck`
+---ships go virtual a check (every `checkS`). Runs at PreSim.
 ---@class DormantShipSystem
 local DormantShipSystem = Class("DormantShipSystem", function(self)
     self:registerVars()
@@ -39,6 +49,8 @@ function DormantShipSystem:registerVars()
     self.checkS = 1
     self.untilCheck = 0
     self.maxPerCheck = 100
+    -- A virtual ship's leg at no less than this (game units a second), when no estimate can be had.
+    self.minSpeed = ScaleConfig:toGameUnits(500, "starSystem")
     self.enabled = os.getenv("LTHEORY_NO_DORMANCY") == nil
     ---@type Physics|nil
     self.world = nil
@@ -68,11 +80,14 @@ end
 ---@param e EventData
 function DormantShipSystem:onPreSim(e)
     if not self.world or not self.enabled then return end
-    self.untilCheck = self.untilCheck - e:deltaTime()
-    if self.untilCheck > 0 then return end
-    self.untilCheck = self.checkS
     self.profiler:start()
-    self:check()
+    local dt = e:deltaTime()
+    for ship, dormant in Registry:view(PresenceComponents.Dormant) do self:move(ship, dormant, dt) end
+    self.untilCheck = self.untilCheck - dt
+    if self.untilCheck <= 0 then
+        self.untilCheck = self.checkS
+        self:check()
+    end
     self.profiler:stop()
 end
 
@@ -97,21 +112,17 @@ local function bodyOf(ship)
     return rbCmp and rbCmp:getRigidBody()
 end
 
----Whether the ship has nothing under way that needs it in the scene.
+---Whether the ship may be virtual: an economic ship (awake) that isn't fighting, nobody's target or
+---ward, and not gliding in or out of a port.
 ---@param ship Entity
----@param agent EconomyAgentComponent
----@param targeted table<integer, boolean> The ships a fighting ship has as its target (followed by its order)
+---@param targeted table<integer, boolean> The ships a fighting ship has as its target or ward
 ---@return boolean
-local function resting(ship, agent, targeted)
+local function virtualizable(ship, targeted)
     if targeted[ship.id] then return false end
-    local State = Enums.EconomyAgentState
-    -- Waiting for work, or for a port to wait in (a park its wait goes back to: it wakes for it).
-    local parking = agent.job and agent.job.kind == "park"
-    local waiting = (agent.state == State.Waiting and (not agent.resume or parking))
-        or (agent.state == State.Idle and not agent.job)
-    if not waiting or agent.order then return false end
-    if require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) then return false end
     if ship:get(require("Modules.Factions.Components").CombatAgent) then return false end
+    local Phase = Enums.DockingPhase
+    local phase = require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship)
+    if phase == Phase.Entering or phase == Phase.Leaving or phase == Phase.Failed then return false end
     return ship:get(ConstructComponents.ControlInput) ~= nil
 end
 
@@ -123,15 +134,18 @@ function DormantShipSystem:check()
     local targeted = {}
     for _, combat in Registry:iterEntities(require("Modules.Factions.Components").CombatAgent) do
         if combat.target then targeted[combat.target] = true end
+        if combat.ward then targeted[combat.ward] = true end
     end
     for ship in Registry:view(PresenceComponents.Dormant) do
         local body = bodyOf(ship)
-        if eye and body and distance(body:getPos(), eye) <= self.wakeRange then waking[#waking + 1] = ship end
+        if targeted[ship.id] or (eye and body and distance(body:getPos(), eye) <= self.wakeRange) then
+            waking[#waking + 1] = ship
+        end
     end
-    for commander, agent in Registry:iterEntities(Economy.EconomyAgent) do
+    for commander in Registry:view(Economy.EconomyAgent) do
         if #sleepers >= self.maxPerCheck then break end
         local ship = PeopleManager:postOf(commander)
-        if ship and Registry:hasEntity(ship) and not ship:get(PresenceComponents.Dormant) and resting(ship, agent, targeted) then
+        if ship and Registry:hasEntity(ship) and not ship:get(PresenceComponents.Dormant) and virtualizable(ship, targeted) then
             local body = bodyOf(ship)
             if body and (not eye or distance(body:getPos(), eye) > self.sleepRange) then sleepers[#sleepers + 1] = ship end
         end
@@ -182,34 +196,118 @@ function DormantShipSystem:sleep(ship)
     if battery and self.weaponCombat:suspendBattery(battery) then dormant.battery = battery end
     local targetable = ship:get(ConstructComponents.Targetable)
     if targetable then targetable:setEnabled(false) end
+    local render = ship:get(Rendering.Render)
+    if render and render:isVisible() then
+        render:setVisible(false)
+        dormant.hidden = true
+    end
     local p = body:getPos()
     dormant.position = Position(p.x, p.y, p.z)
+    self.world:removeRigidBody(body)
+    ship:add(dormant)
+    self:anchor(ship, dormant)
+end
+
+---Ties a virtual ship that waits with no order to the nearest station, so it moves with it; one
+---with an order (or in a port) moves on its own.
+---@param ship Entity
+---@param dormant DormantComponent
+function DormantShipSystem:anchor(ship, dormant)
+    dormant.anchorId, dormant.offset = nil, nil
+    local queue = ship:get(require("Modules.Navigation").Components.OrderQueue)
+    if (queue and queue:head()) or require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) then return end
+    local p = dormant.position
     local station = nearestStation(p)
     local stationBody = station and bodyOf(station)
     if stationBody then
         local s = stationBody:getPos()
         dormant.anchorId, dormant.offset = station.id, Vec3d(p.x - s.x, p.y - s.y, p.z - s.z)
     end
-    self.world:removeRigidBody(body)
-    ship:add(dormant)
 end
 
----Wakes a dormant ship where it waited (nothing for one that is awake).
+---The speed a virtual ship flies a leg of `length` toward `target` at: the leg's length over the
+---navigation estimate's time, or `minSpeed`.
+---@param ship Entity
+---@param target Entity|Position
+---@param length number
+---@return number
+function DormantShipSystem:legSpeed(ship, target, length)
+    local Nav = require("Modules.Navigation")
+    local ok, estimate = pcall(Nav.estimate, ship, target)
+    local time = ok and estimate and estimate.reachable and estimate.time
+    if time and time > 0 then return math.max(self.minSpeed, length / time) end
+    return self.minSpeed
+end
+
+---Moves a virtual ship for `dt`: along its head order (a MoveTo) toward the order's goal, done on
+---arrival; with no order, with the station it waits by.
+---@param ship Entity
+---@param dormant DormantComponent
+---@param dt number
+function DormantShipSystem:move(ship, dormant, dt)
+    local body = bodyOf(ship)
+    if not body then return end
+    local Nav = require("Modules.Navigation")
+    local queue = ship:get(Nav.Components.OrderQueue)
+    local headId = queue and queue:head()
+    local order = headId and Registry:getEntityById(headId)
+    local navOrder = order and order:get(Nav.Components.NavOrder)
+    local spec = order and order:get(Nav.Components.MoveToOrder)
+    if not (navOrder and spec) or order:get(Nav.Components.OrderStatus):hasEnded() then
+        local station = dormant.anchorId and Registry:getEntityById(dormant.anchorId)
+        local stationBody = station and bodyOf(station)
+        if stationBody and dormant.offset then
+            local s, o = stationBody:getPos(), dormant.offset
+            dormant.position = Position(s.x + o.x, s.y + o.y, s.z + o.z)
+            body:setPos(dormant.position)
+        elseif not dormant.anchorId and not require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) then
+            self:anchor(ship, dormant)
+        end
+        return
+    end
+    dormant.anchorId, dormant.offset = nil, nil
+    local goal = require("Shared.Helpers.OrderHandlers")[Enums.NavOrderKind.MoveTo].goal(spec)
+    if not goal then return end
+    local p, t = body:getPos(), goal.targetPos
+    local dx, dy, dz = t.x - p.x, t.y - p.y, t.z - p.z
+    local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local left = d - (goal.safeRange or 0)
+    if dormant.orderId ~= order.id then
+        dormant.orderId = order.id
+        local targetId = spec:getTargetEntityId()
+        dormant.speed = self:legSpeed(ship, targetId and Registry:getEntityById(targetId) or t, math.max(left, 0))
+    end
+    local step = dormant.speed * dt
+    local nx, ny, nz = d > 1e-9 and dx / d or 0, d > 1e-9 and dy / d or 0, d > 1e-9 and dz / d or 0
+    if left <= step + (goal.arrivalRadius or 0) then
+        local stop = math.max(0, d - math.max(left, 0))
+        dormant.position = Position(t.x - nx * stop, t.y - ny * stop, t.z - nz * stop)
+        body:setPos(dormant.position)
+        dormant.orderId = nil
+        Nav.complete(order)
+        return
+    end
+    dormant.position = Position(p.x + nx * step, p.y + ny * step, p.z + nz * step)
+    body:setPos(dormant.position)
+    if d > 1e-9 then body:setRot(Quat.FromLook(Vec3f(nx, ny, nz), Vec3f(0, 1, 0))) end
+end
+
+---Brings a virtual ship back into the scene where it is (nothing for one that is not virtual). A
+---ship in a port or on a mining run is placed by those systems.
 ---@param ship Entity
 function DormantShipSystem:wake(ship)
     local dormant = ship:get(PresenceComponents.Dormant)
     if not dormant then return end
     local body = bodyOf(ship)
     if body and self.world then
-        local at = dormant.position
-        local station = dormant.anchorId and Registry:hasEntity(Entity(dormant.anchorId)) and Entity(dormant.anchorId)
-        local stationBody = station and bodyOf(station)
-        if stationBody and dormant.offset then
-            local s, o = stationBody:getPos(), dormant.offset
-            at = Position(s.x + o.x, s.y + o.y, s.z + o.z)
-        end
-        body:setPos(at)
+        local placed = require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) ~= nil
+            or ship:get(Economy.Mining) ~= nil
+        if not placed then body:setPos(dormant.position) end
         self.world:addRigidBody(body)
+    end
+    if dormant.hidden then
+        local render = ship:get(Rendering.Render)
+        if render then render:setVisible(true) end
     end
     for _, component in ipairs(dormant.stashed) do ship:add(component) end
     if dormant.battery and self.weaponCombat then self.weaponCombat:resumeBattery(dormant.battery) end

@@ -92,31 +92,45 @@ its construct goes. It keeps:
 | Crews, provisions | as now | as now (data already) |
 | Rendering, labels | as now | nothing (the system map shows the virtual body) |
 
-### Dormant ships (first step, done)
+### Virtual ships now (dormant constructs)
 
 A ship's entity is its construct's root (its crew, agent, cargo and ledger are on it), so taking the
-construct down needs the hull builders to build onto a living entity, which they don't yet. The first
-step keeps the construct and takes the ship out of the scene instead: `DormantShipSystem` puts a ship
-to sleep (`DormantComponent`) when its captain waits for work (or for a port to wait in) with no order,
-not docked, not fighting and not anyone's target, beyond `sleepRange` of the camera (any, with no
-camera). Asleep, its body is out of the physics world, its `ControlInput`, `TravelDrive` and
-`GravityWell` are off it (so the flight, drive and gravity systems pass it by), its battery is out of
-the weapons' run, and it is no target nor raid prey; it waits by the nearest station, moving with it.
-It wakes where it waited when its captain takes a job (`EconomyAgentSystem:startStage`) or the camera
-comes within `wakeRange`; a park answer for a sleeping ship is a wait where it is.
+construct down needs the hull builders to build onto a living entity, which they don't yet. Until
+they do, a virtual ship keeps its construct but leaves the scene: `DormantShipSystem` makes an
+economic ship virtual (`DormantComponent`) more than `sleepRange` from the camera (any, with no
+camera), unless it is fighting, someone's target or ward, or gliding in or out of a port.
 
-Measured with 1009 ships in `Testbeds/EconomyGame` (release, most of them without work): about 80 ms
-of CPU a frame before, about 60 after; the 2 h economy sim keeps its trips and ledger.
+- **Out of the scene**: its body leaves the physics world, its `ControlInput` and `GravityWell` come
+  off (so the flight, drive, gravity and navigation systems pass it by; it keeps its `TravelDrive`,
+  which its legs' estimates and its captain's planning count), its battery leaves the weapons' run,
+  its target is disabled and its render hidden.
+- **Flight**: `move` flies the head order of its queue (a MoveTo: a job's leg or a docking's
+  approach) straight at the order's goal (`OrderHandlers`' MoveTo goal), at the leg's length over the
+  navigation estimate's time (`Nav.estimate`), and ends it done on arrival (`Nav.complete`).
+  Navigation leaves a ship without control input alone (its order waits, suspended, until it is
+  back), and treats a virtual ship it flies to as a moving point, not a body to ride on.
+- **Docking**: a virtual ship docks at once on arrival and leaves its port at once, with no glide;
+  in port it is placed by the port, held, as a docked ship is.
+- **Mining**: a virtual ship's run takes ore at the rate flown runs take it (`MiningSystem:expectedRate`;
+  virtual runs don't teach it), with no circle or laser.
+- **Waiting**: one that waits with no order waits by the nearest station, moving with it.
+- **Back in the scene** where it is, when the camera comes within `wakeRange`, when a raider picks it
+  as prey or an escort takes it as its ward; its order then flies on from there, a docked one is
+  held in its port, a mining one glides onto its circle.
+
+Measured (seed 1): an hour of the economy sim (no camera, so every economic ship is virtual) gives 177
+trips against 186 flown, 154k earned against 161k; legs take the estimate's time,
+where flown ones take about 18 % longer, and fewer raids land (12 against 24) since prey must be
+brought back to be hunted. `Testbeds/EconomyGame` with 1000 more ships: 46 ms a frame against 75 with
+every ship flown. `LTHEORY_NO_DORMANCY=1` turns it off.
 
 ### Steps
 
 1. Dormant ships, as above. Still to do: `VirtualShipComponent` and a `ship` materializer that takes
-   the construct itself down (the hull builders building onto an existing entity), so a sleeping ship
-   also costs no rendering, turrets or registry entities.
-2. Virtual flight: navigation orders of virtual ships moved by estimate; trade ships flown virtual
-   between stations; verify trips and times against the materialized flight (the economy sim's trips
-   per hour within a few percent).
-3. Virtual docking and mining.
+   the construct itself down (the hull builders building onto an existing entity), so a virtual ship
+   also costs no turrets or registry entities.
+2. Virtual flight: done (as above), trips within about 5 % of flown.
+3. Virtual docking and mining: done (as above).
 4. Virtual combat by rates; a fight that comes into view materializes its ships mid-fight with their
    hull and shield state.
 5. Tuning: ranges, spreading, the frame budget at 1-2k ships (Q6).

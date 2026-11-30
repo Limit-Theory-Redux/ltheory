@@ -241,6 +241,12 @@ function Nav.update(dt)
     system:update(dt)
 end
 
+---Ends the order done, for a mover other than the navigation world that flew it (a virtual ship's).
+---@param order Entity
+function Nav.complete(order)
+    if system then system:complete(order) end
+end
+
 ---Asks for the order to end as cancelled; the system ends it at its next update.
 ---@param order Entity
 function Nav.cancel(order)

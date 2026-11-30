@@ -48,6 +48,14 @@ local function alive(entityOrId)
     return Registry:hasEntity(entity) and entity or nil
 end
 
+---Whether the ship is virtual (`DormantShipSystem`): out of the physics scene, moved by its own mover.
+---It docks at once on arrival and leaves its port at once, with no glide.
+---@param ship Entity
+---@return boolean
+local function virtual(ship)
+    return ship:get(require("Modules.Presence.Components").Dormant) ~= nil
+end
+
 ---@param entity Entity
 ---@return RigidBody|nil
 local function bodyOf(entity)
@@ -122,7 +130,7 @@ function DockingSystem:undock(ship)
     local phase = docking:getPhase()
     if phase == Enums.DockingPhase.Docked or phase == Enums.DockingPhase.Entering then
         local station = alive(docking:getStation())
-        if not station then
+        if not station or virtual(ship) then
             self:release(ship, docking)
             return true
         end
@@ -418,7 +426,11 @@ function DockingSystem:updateDocking(ship, docking, dt)
             Nav.release(docking.order)
             docking.order = nil
             self:holdBody(ship)
-            self:beginGlide(ship, docking, station, Enums.DockingPhase.Entering)
+            if virtual(ship) then
+                docking:setPhase(Enums.DockingPhase.Docked)
+            else
+                self:beginGlide(ship, docking, station, Enums.DockingPhase.Entering)
+            end
         elseif status == Enums.NavOrderStatus.Failed or status == Enums.NavOrderStatus.Cancelled then
             Nav.release(docking.order)
             docking.order = nil
@@ -435,7 +447,13 @@ function DockingSystem:updateDocking(ship, docking, dt)
     local facing = portFacing(port)
 
     if phase == Enums.DockingPhase.Docked then
-        bodyOf(ship):setKinematicTarget(toWorld(pos, rot, inPort), rot:mul(facing))
+        -- A virtual ship's body is out of the scene: it is placed in its port when it comes back.
+        if virtual(ship) then
+            bodyOf(ship):setPos(toWorld(pos, rot, inPort))
+            bodyOf(ship):setRot(rot:mul(facing))
+        else
+            bodyOf(ship):setKinematicTarget(toWorld(pos, rot, inPort), rot:mul(facing))
+        end
         return
     end
 
