@@ -68,11 +68,13 @@ local Kinds = {
         methods = { "HireGuards" },
         standing = true,
     },
-    -- A ship (`ward`) brought to its buyer: done once it is no longer on the leg an escort covers.
+    -- A ship (`ward`) brought to its buyer: done once it is no longer on the leg an escort covers; a
+    -- ward with no captain's job (the player's ship) is escorted until `untilTime`.
     Escort = {
         id = "Escort",
-        target = { "ward" },
+        target = { "ward", "untilTime" },
         done = function(t)
+            if t.untilTime then return { "After", time = t.untilTime } end
             return { "All", { "Exists", entity = t.ward }, { "Not", { "Escortable", entity = t.ward } } }
         end,
         methods = { "HireEscort" },

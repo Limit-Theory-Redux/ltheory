@@ -731,6 +731,8 @@ end
 ---@return boolean
 function EconomyAgentSystem:escortable(ward, wardAgent)
     wardAgent = wardAgent or PeopleManager:commandOf(ward, Economy.EconomyAgent)
+    -- A ship with no captain's job (the player's) is escorted while its Escort project lasts.
+    if not wardAgent and ward:get(require("Modules.Constructs.Components").ControlInput) then return true end
     local job = wardAgent and wardAgent.job
     if not job then return false end
     local state = wardAgent.state
