@@ -25,6 +25,7 @@ local StartPrices = require("Shared.Economy.StartPrices")
 ---@field miners number
 ---@field fighters number
 ---@field marauders boolean
+---@field buys boolean Whether it buys ships for the work left undone (a faction with stations)
 
 ---A coarse, data-only model of a star system's economy, for runs of centuries: the same stations,
 ---recipes, stocks, credits and fleets as the game's (`fromGame`), stepped in whole simulated seconds
@@ -133,10 +134,10 @@ end
 
 ---Adds an owner of ships (a faction's leader, the marauders, the independents).
 ---@param key string
----@param spec { name: string, credits: number, haulers: number|nil, miners: number|nil, fighters: number|nil, marauders: boolean|nil }
+---@param spec { name: string, credits: number, haulers: number|nil, miners: number|nil, fighters: number|nil, marauders: boolean|nil, buys: boolean|nil }
 function EconomyModel:addOwner(key, spec)
     self.owners[key] = { name = spec.name, credits = spec.credits, haulers = spec.haulers or 0, miners = spec.miners or 0,
-        fighters = spec.fighters or 0, marauders = spec.marauders or false }
+        fighters = spec.fighters or 0, marauders = spec.marauders or false, buys = spec.buys or false }
     -- The owners in a list too, for the step's loops (LuaJIT compiles `ipairs`, not `pairs`).
     self.ownerList[#self.ownerList + 1] = self.owners[key]
 end
@@ -552,6 +553,8 @@ function EconomyModel:fleets(dt)
                     if not other.marauders then prey = prey + other.haulers + other.miners end
                 end
                 if prey >= 2 * (owner.fighters + 1) then kind = "fighters" end
+            elseif not owner.buys then
+                kind = nil
             elseif owner.fighters + 1 <= math.ceil((owner.haulers + owner.miners) / 3) then
                 kind = "fighters"
             elseif self.unfilled.haulers >= self.fleetDemand and self.unfilled.haulers >= self.unfilled.miners then
