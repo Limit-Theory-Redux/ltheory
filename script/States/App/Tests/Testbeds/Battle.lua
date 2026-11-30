@@ -132,7 +132,7 @@ function BattleTestbed:onInit()
     end
 
     self.hits, self.damage = 0, 0
-    self.unsubscribeDamage = DamageEvents.subscribe(function(_, _, amount)
+    self.unsubscribeDamage = DamageEvents:subscribe(function(_, _, amount)
         self.hits = self.hits + 1
         self.damage = self.damage + amount
     end)
