@@ -96,6 +96,12 @@ function Mesh:getCenter(out) end
 ---@return integer
 function Mesh:getIndexCount() end
 
+-- The index at `index` (0-based; 0 past the end). Lets Lua read the index data without a
+-- callback (`LockIndexData`), which LuaJIT can't always run safely from compiled code.
+---@param index integer
+---@return integer
+function Mesh:getIndex(index) end
+
 ---@param f fun(arg1: integer[]): nil
 function Mesh:lockIndexData(f) end
 

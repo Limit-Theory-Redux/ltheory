@@ -9,6 +9,18 @@ local HullMaterials = {}
 ---A string of what a value holds, the same for equal content (keys sorted, numbers to 6 digits).
 ---@param value any
 ---@return string
+---Scales a hull mesh's albedo by `factor` where the metal shader reads it: its occlusion, the first
+---texture coordinate (`uvx`). Vertex by vertex through `Mesh:getVertex`, not `lockVertexData`: a
+---Lua callback run from C can crash LuaJIT when the call into C was made from compiled code.
+---@param mesh Mesh
+---@param factor number
+function HullMaterials.scaleAlbedo(mesh, factor)
+    for i = 0, mesh:getVertexCount() - 1 do
+        local vertex = mesh:getVertex(i)
+        vertex.uvx = vertex.uvx * factor
+    end
+end
+
 function HullMaterials.signature(value)
     local kind = type(value)
     if kind == "number" then return string.format("%.6g", value) end

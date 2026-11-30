@@ -38,9 +38,7 @@ local function hullOf(seed, generation)
     mesh:computeAO((result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
     local albedo = result.generator and result.generator.albedo
     if albedo and albedo ~= 1 then
-        mesh:lockVertexData(function(vertices, count)
-            for i = 0, tonumber(count) - 1 do vertices[i].uvx = vertices[i].uvx * albedo end
-        end)
+        HullMaterials.scaleAlbedo(mesh, albedo)
     end
     stationMeshes[key], stationResults[mesh] = mesh, result
     return mesh, result

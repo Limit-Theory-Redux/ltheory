@@ -77,9 +77,7 @@ local function hullOf(seed, shipType, config)
     -- generator's `albedo` darkens its hull there.
     local albedo = result.generator and result.generator.albedo
     if albedo and albedo ~= 1 then
-        mesh:lockVertexData(function(vertices, count)
-            for i = 0, tonumber(count) - 1 do vertices[i].uvx = vertices[i].uvx * albedo end
-        end)
+        HullMaterials.scaleAlbedo(mesh, albedo)
     end
     hullMeshes[key], hullResults[mesh] = mesh, result
     return mesh, result

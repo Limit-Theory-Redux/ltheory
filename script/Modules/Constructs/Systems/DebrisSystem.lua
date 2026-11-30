@@ -60,9 +60,7 @@ local function shard(rng)
     builder:loft(rings, true)
     local mesh = builder:finish(1, true)
     mesh:computeAO(0.3)
-    mesh:lockVertexData(function(vertices, count)
-        for i = 0, tonumber(count) - 1 do vertices[i].uvx = vertices[i].uvx * 0.15 end
-    end)
+    require("Shared.Helpers.HullMaterials").scaleAlbedo(mesh, 0.15)
     return mesh
 end
 
