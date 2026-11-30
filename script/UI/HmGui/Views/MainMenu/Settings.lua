@@ -426,8 +426,16 @@ local tabs = { interfaceTab, graphicsTab, audioTab, keybindingTab }
 
 -- SCREEN
 
+-- Where Back leads: the main menu's Main screen, unless the screen was opened
+-- from somewhere else (`SettingsView:openFrom`, the in-game pause menu).
+local leaveTo
+
 local function switchToMainScreen()
-    UIRouter:getCurrentPage():setView("Main")
+    if leaveTo then
+        leaveTo()
+    else
+        UIRouter:getCurrentPage():setView("Main")
+    end
 end
 
 local function save()
@@ -442,6 +450,30 @@ local function back()
     else
         switchToMainScreen()
     end
+end
+
+--- Back from the screen (the Back button; in game also Escape): leaves it, or
+--- first asks about unsaved changes. With the question open, closes it.
+function SettingsView:back()
+    if confirmBack then
+        confirmBack = false
+    else
+        back()
+    end
+end
+
+--- Open the screen on `page` with Back leading to `leave()` rather than the
+--- main menu: the in-game pause menu opens it this way (LimitTheoryRedux).
+---@param page UIPage the page the screen shows on (it holds this view too)
+---@param leave fun() called when the player leaves the screen
+function SettingsView:openFrom(page, leave)
+    leaveTo = leave
+    page:setView(self.name)
+end
+
+--- Back on the main menu, Back leads to its Main screen again.
+function SettingsView:clearOpenedFrom()
+    leaveTo = nil
 end
 
 -- The "unsaved changes" modal, centred.

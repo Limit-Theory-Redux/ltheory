@@ -40,6 +40,13 @@ local menuContainer = UIComponent.Container {
             callback = function() LimitTheoryRedux:openControls() end
         },
         UIComponent.Button_MainMenu {
+            title = "Settings",
+            size = ResponsiveSize(200, 40, true),
+            font = { name = "Unageo-Medium", size = 20 },
+            align = { AlignHorizontal.Center, AlignVertical.Center },
+            callback = function() LimitTheoryRedux:openSettings() end
+        },
+        UIComponent.Button_MainMenu {
             title = "Back to Main Menu",
             size = ResponsiveSize(200, 40, true),
             font = { name = "Unageo-Medium", size = 20 },
