@@ -22,8 +22,8 @@ key and the station's name.
 - **Dock** (F): asks `DockingSystem` for a free port. The docking's navigation order flies the ship to
   the port's approach point and the glide takes it in, as for an AI ship; the player's manual input
   lets go of the ship meanwhile, as for the autopilot. The flight keys during the approach call it off.
-- **Docked**: the ship is held in its port; the cursor is freed and the ship's keys rest, and the HUD
-  shows the station's market.
+- **Docked**: the ship is held in its port; the cursor is freed and the ship's keys rest, and the
+  [docked station screens](docked-screens.md) replace the flight HUD.
 - **Undock** (J, or F again): the ship glides out, and once it is clear the player flies it again.
 
 ## Flying
@@ -41,10 +41,27 @@ key and the station's name.
 ## Trading
 
 `PlayerTrade` lists the docked station's market (`rows`: each item's best ask and its quantity, the
-best bid, a haul contract's fee for delivering it there, and what the ship holds) and buys and sells
-at once at the best prices (`MarketplaceSystem:buyNow`/`sellNow`). A sale into a bid that a Supply
-project's haul contract covers earns the contract's fee a unit on top, out of the project's escrow
-(`ProjectMethods.payHaul`), as an AI hauler's sale does.
+best bid, a haul contract's fee for delivering it there, what the ship holds, the market's conditions
+and recent trades) and shows one item in full (`detail`: its order book and trades). It buys and sells
+at once at the best prices (`buy`/`sell`, through `MarketplaceSystem:buyNow`/`sellNow`), and places
+orders at a limit price:
+
+- `place(station, item, side, quantity, limit)` posts a bid out of the player's credits or an ask of
+  the ship's goods (`MarketplaceSystem:postBid`/`postAsk`). What meets the limit trades at once, at
+  the middle of the two prices as every trade does; the rest waits in the market's book for
+  `PlayerTrade.orderTtl` economy seconds, holding its credits or goods, and fills as other traders meet
+  it. Goods it buys go into the ship's hold, wherever the ship is by then.
+- `estimate` works out what an order would come to now: what trades at once and what would wait,
+  the market tax (`MarketplaceSystem:taxPercentFor`; the player has no faction, so it is twice the
+  market's), contract fees, and what keeps the quantity down (credits, the hold's room, what the ship
+  carries).
+- `orders()` lists the player's orders with what each has traded and where it stands (open, partly
+  filled, filled, cancelled, expired); `cancel` calls one off, giving back what is left of it, and
+  `clearEnded` forgets the ended ones. A new player starts with none.
+
+A sale into a bid that a Supply project's haul contract covers earns the contract's fee a unit on top,
+out of the project's escrow (`ProjectMethods.payHaul`), as an AI hauler's sale does; for an order, on
+what it sells at once.
 
 ## The fleet
 
@@ -75,6 +92,28 @@ project's haul contract covers earns the contract's fee a unit on top, out of th
 - `create(spec)`: a project of a `ProjectDefs` kind owned by the player, with its budget out of the
   player's account and who may take its contracts (`own`, `allied` or `anyone`).
 - `own()` and `cancel(project)`: the player's projects, and calling one off (its escrow comes back).
+
+## Operations
+
+`PlayerOperations` keeps the player's library and runs, for the docked Projects screen
+([docked station screens](docked-screens.md#projects)):
+
+- A **task** is a project spec the player keeps: a `ProjectDefs` kind, its target (a station, an item
+  and how many more for Supply; a station for Secure and Guard; a hostile ship for Destroy), who may
+  take its contracts, the money it puts in each run, and when it gives up. Build ship and Fleet don't
+  run for the player yet (projects buy ships for factions only), nor Escort (its contracts cover NPC
+  haulers' laden legs); `problem(task)` says why a task can't start.
+- An **operation** is a named chain of tasks, run once or in a loop from a step.
+- A **run** starts an operation: each step becomes a project of the player's (`PlayerContracts:create`)
+  with its money in held in escrow out of the player's account. When the step's project is done the
+  next step starts; after the last, a loop starts again from its step; a step that fails or is called
+  off ends the run (`stop` calls it off, its escrow back). A run keeps copies of the tasks as they were
+  when it started, so the library can change while it runs, and a log of what happened.
+
+`PlayerOperationsSystem` follows the runs every second (at PreSim, so not while paused). It also names
+and measures any owner's project for listings (`projectName`, `ownerName`, `progress`,
+`needsAttention`, `contractText`, `describeCondition`). A new player starts with an empty library; the
+Projects screen seeds it with a Supply task and an operation the first time it opens.
 
 ## Testing
 

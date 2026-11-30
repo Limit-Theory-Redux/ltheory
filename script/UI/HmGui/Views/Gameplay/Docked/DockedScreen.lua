@@ -1,0 +1,307 @@
+-- The docked station screens: what fills the screen while the player's ship is docked. A rail on the
+-- left names the station and its owner, shows the player's credits, lists the screens (ship,
+-- occupation, market) and has the Undock button; a strip along the top carries the market's alerts
+-- and prices, and short messages (a trade done); the chosen screen fills the rest.
+--
+-- Of the screens, the commodity exchange and Projects are built; the others are listed, dimmed, for
+-- the layout's sake and say so when picked.
+
+local Registry = require("Core.ECS.Registry")
+local NameComponent = require("Modules.Core.Components.NameComponent")
+local Factions = require("Modules.Factions.Components")
+local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
+local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
+local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
+local Commodities = require("UI.HmGui.Views.Gameplay.Docked.Commodities")
+local Projects = require("UI.HmGui.Views.Gameplay.Docked.Projects")
+
+local C = Style.Color
+local F = Style.Font
+
+local DockedScreen = {}
+
+-- The layout's design size; the screen is scaled to fit the window (`scale`).
+local DESIGN_W, DESIGN_H = 1920, 1080
+-- The smallest design area the layout fits in, which caps the UI Scale setting's enlargement.
+local MIN_W, MIN_H = 1820, 1000
+local RAIL_W = 236
+local TOP_H = 44
+
+-- Seconds between reads of the market, and how long a message shows.
+local REFRESH_S = 0.25
+local MESSAGE_S = 4.0
+local MESSAGE_FADE_S = 0.6
+
+-- The rail's screens by section; `draw` marks a built one.
+local SECTIONS = {
+    { title = "Ship", items = { { name = "Cargo hold" }, { name = "Loadout" }, { name = "Ship overview" }, { name = "Scanner database" } } },
+    { title = "Occupation", items = { { name = "Fleets" }, { name = "Projects", draw = Projects.draw }, { name = "Factions" }, { name = "Finances" } } },
+    { title = "Market", items = {
+        { name = "Commodities", draw = Commodities.draw },
+        { name = "Global market" }, { name = "Contracts" }, { name = "Data & intel" }, { name = "Shipyard" },
+    } },
+}
+
+local screen = "Commodities"
+
+-- The current visit: the station, the credits on arrival, and the market as last read.
+local visit = { stationId = nil, creditsAtDock = 0 }
+---@type DockedContext
+local ctx = {
+    station = nil, stationName = "", rows = {},
+    notify = function(text) DockedScreen.notify(text) end,
+    refresh = function() visit.refreshLeft = 0 end,
+}
+local ownerName = ""
+---@type { text: string, left: number }|nil The message showing, with its seconds left
+local message = nil
+local clock, lastTime
+
+---@param entity Entity|nil
+---@return string
+local function nameOf(entity)
+    local name = entity and entity:get(NameComponent)
+    return name and name:getName() or ""
+end
+
+---Shows one of the built screens (a rail entry's name, such as "Commodities").
+---@param name string
+---@return boolean shown False for a screen that isn't built
+function DockedScreen.show(name)
+    for _, section in ipairs(SECTIONS) do
+        for _, item in ipairs(section.items) do
+            if item.name == name and item.draw then
+                screen = name
+                return true
+            end
+        end
+    end
+    return false
+end
+
+---Shows a short message in the top strip for a few seconds.
+---@param text string
+function DockedScreen.notify(text)
+    message = { text = text, left = MESSAGE_S }
+end
+
+---Follows the docking: a new visit starts when the ship docks at a station (its trades list starts
+---empty, the credits change counts from there). Call every frame with the station the ship is docked
+---at, or nil.
+---@param station Entity|nil
+function DockedScreen.update(station)
+    local id = station and station.id or nil
+    if id == visit.stationId then return end
+    visit.stationId = id
+    if not station then return end
+    visit.creditsAtDock = PlayerManager:credits()
+    visit.refreshLeft = 0
+    message = nil
+    ctx.station, ctx.stationName = station, nameOf(station)
+    local faction = FactionManager:factionOf(station)
+    local data = faction and faction:get(Factions.Faction)
+    ownerName = data and data:getName() or "Independent"
+    Commodities.resetVisit()
+end
+
+---Design pixels to screen pixels: the layout fits the window, enlarged by the UI Scale setting as far
+---as it still fits.
+---@return number
+local function scale()
+    local w, h = Window:width(), Window:height()
+    local fit = math.min(w / DESIGN_W, h / DESIGN_H)
+    return math.min(fit * GameState.ui.hudScale, w / MIN_W, h / MIN_H)
+end
+
+------------------------------------------------------------------------------
+-- The rail
+
+local function drawRail()
+    Gui:beginVerticalContainer()
+    Gui:setFixedWidth(RAIL_W)
+    Gui:setVerticalAlignment(AlignVertical.Stretch)
+    Gui:setBackgroundColor(C.Rail)
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(C.Line3)
+    Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
+
+    -- Where the ship is docked, and the player's credits.
+    Gui:beginVerticalContainer()
+    Gui:setPadding(22, 26)
+    Gui:setSpacing(4)
+    Gui:setChildrenHorizontalAlignment(AlignHorizontal.Center)
+    Style.text("DOCKED AT", 25, C.Ink, F.Regular)
+    Style.gap(0, 6)
+    Style.text(ctx.stationName:upper(), 16, C.Ink, F.Semibold)
+    Style.text(ownerName, 13, C.Ink2, F.Italic)
+    Style.gap(0, 12)
+    Gui:beginVerticalContainer()
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    Gui:setChildrenHorizontalAlignment(AlignHorizontal.Right)
+    Gui:setSpacing(2)
+    local credits = PlayerManager:credits()
+    Style.money(credits, 17, C.Ink)
+    local delta = credits - visit.creditsAtDock
+    if math.abs(delta) >= 1 then
+        Style.text(Style.signed(delta), 12, delta > 0 and C.UpInk or C.DownInk, F.Number)
+    end
+    Gui:endContainer()
+    Gui:endContainer()
+    Style.rect(nil, 1, C.Line2)
+    Gui:setMargin(18, 0)
+
+    -- The screens.
+    for _, section in ipairs(SECTIONS) do
+        Gui:beginStackContainer()
+        Gui:setPadding(26, 0)
+        Gui:setFixedHeight(56)
+        Style.text(section.title:upper(), 19, C.Ink, F.Medium)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
+        Gui:endContainer()
+        Style.gap(0, 8)
+        for _, item in ipairs(section.items) do
+            local active = item.name == screen
+            Gui:beginStackContainer()
+            Gui:setFixedHeight(32)
+            local hover = Style.hover()
+            Gui:setBackgroundColor(active and C.HoloDim or (hover and C.Raise or C.Clear))
+            if active then
+                Style.rect(3, nil, C.Holo)
+                Gui:setHorizontalAlignment(AlignHorizontal.Left)
+            end
+            local color = active and C.Cyan or (item.draw and C.Ink2 or Color(C.Ink3.r, C.Ink3.g, C.Ink3.b, 0.75))
+            Style.text(item.name:upper(), 12, color, F.Medium)
+            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            Gui:setMarginLeft(40)
+            Gui:endContainer()
+            if hover and Style.pressed() then
+                if item.draw then screen = item.name
+                else DockedScreen.notify(string.format("%s: not built yet", item.name)) end
+            end
+        end
+    end
+
+    Style.fill()
+    Style.rect(nil, 1, C.Line2)
+    Gui:setMargin(18, 0)
+    Gui:beginStackContainer()
+    Gui:setPadding(16, 22)
+    if Style.button("UNDOCK", nil, 46, Style.Button.Primary, 15) then PlayerDockingSystem:undock() end
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    Gui:endContainer()
+    Gui:endContainer()
+end
+
+------------------------------------------------------------------------------
+-- The top strip
+
+-- How many of the market's items the strip shows.
+local TICKER_ITEMS = 8
+
+local function drawTopStrip()
+    Gui:beginHorizontalContainer()
+    Gui:setFixedHeight(TOP_H)
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    Gui:setPadding(16, 0)
+    Gui:setSpacing(26)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+
+    -- The first item the market runs short of, as an alert.
+    for _, row in ipairs(ctx.rows) do
+        local c = row.conditions
+        if c and c.lowSupply then
+            Style.chip(string.format("%s: %s supply is short", ctx.stationName, row.name), C.Warn, C.WarnDim, Style.Icon.Warning, 13)
+            break
+        end
+    end
+    -- Prices: the last trade and its change over the latest trades.
+    for i = 1, math.min(TICKER_ITEMS, #ctx.rows) do
+        local row = ctx.rows[i]
+        local history = row.history
+        local n = #history
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(6)
+        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+        Style.text(row.name:upper(), 11, C.Ink, F.Semibold)
+        local price = n > 0 and history[n].price or row.ask or row.bid
+        Style.text(price and Style.thousands(price) or "–", 12, C.Ink2, F.Number)
+        if n >= 2 then
+            local first = history[math.max(1, n - 29)].price
+            local ratio = first > 0 and (history[n].price - first) / first or 0
+            local up = ratio >= 0
+            Style.icon(up and Style.Icon.CaretUp or Style.Icon.CaretDown, 9, up and C.UpInk or C.DownInk)
+            Style.text(Style.percent(ratio), 11, up and C.UpInk or C.DownInk, F.Number)
+        end
+        Gui:endContainer()
+    end
+    Style.fill()
+    -- The latest message, fading out at the end of its time; it covers nothing there.
+    if message then
+        local alpha = math.min(1, message.left / MESSAGE_FADE_S)
+        Gui:beginHorizontalContainer()
+        Gui:setPadding(12, 5)
+        Gui:setSpacing(8)
+        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+        Gui:setBackgroundColor(Color(C.PanelHi.r, C.PanelHi.g, C.PanelHi.b, 0.95 * alpha))
+        Gui:setBorderWidth(1)
+        Gui:setBorderColor(Color(C.Holo.r, C.Holo.g, C.Holo.b, 0.6 * alpha))
+        Style.icon(Style.Icon.Check, 11, Color(C.Cyan.r, C.Cyan.g, C.Cyan.b, alpha))
+        Style.text(message.text, 13, Color(C.Ink.r, C.Ink.g, C.Ink.b, alpha), F.Medium)
+        Gui:endContainer()
+    end
+    Style.text("J  UNDOCK", 11, C.Ink3, F.Medium)
+    Gui:endContainer()
+    Style.rule()
+end
+
+------------------------------------------------------------------------------
+
+---Draws the docked screens over the whole window. Call while docked (after `update`).
+function DockedScreen.draw()
+    clock = clock or TimeStamp.Now()
+    local now = clock:getElapsed()
+    local dt = lastTime and math.min(0.1, now - lastTime) or 0
+    lastTime = now
+
+    if message then
+        message.left = message.left - dt
+        if message.left <= 0 then message = nil end
+    end
+
+    local station = ctx.station
+    if not station or not Registry:hasEntity(station) then return end
+    visit.refreshLeft = (visit.refreshLeft or 0) - dt
+    if visit.refreshLeft <= 0 then
+        visit.refreshLeft = REFRESH_S
+        ctx.rows = PlayerTrade:rows(station)
+    end
+
+    Gui:beginStackContainer()
+    Gui:setScale(scale()) -- before the children, so everything in it is in design pixels
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:setBackgroundColor(Color(C.Void.r, C.Void.g, C.Void.b, 0.94))
+
+    Gui:beginHorizontalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    drawRail()
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    drawTopStrip()
+    Gui:beginStackContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:setPadding(20, 20)
+    for _, section in ipairs(SECTIONS) do
+        for _, item in ipairs(section.items) do
+            if item.name == screen and item.draw then item.draw(ctx) end
+        end
+    end
+    Gui:endContainer()
+    Gui:endContainer()
+    Gui:endContainer()
+
+    Gui:endContainer()
+end
+
+return DockedScreen

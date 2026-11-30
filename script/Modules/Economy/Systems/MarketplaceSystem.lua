@@ -445,8 +445,7 @@ function MarketplaceSystem:settle(marketplace, bid, ask, buyer, seller, buyerInv
 end
 
 ---The market tax on a trade of `value`: a trader that is not the market's station pays it the
----market's tax (`tax`, else `defaultTaxPercent`), `foreignTaxFactor` times that for a trader of
----another faction, out of its account, as far as it can.
+---market's tax (`taxPercentFor`), out of its account, as far as it can.
 ---@param marketplace MarketplaceComponent
 ---@param trader Entity
 ---@param value number
@@ -456,12 +455,26 @@ function MarketplaceSystem:levyTax(marketplace, trader, value)
     local station = Registry:getEntityById(stationId)
     local from, to = AccountManager:accountOf(trader), AccountManager:accountOf(station)
     if not station or not from or not to or from == to then return end
+    local tax = math.floor(math.min(value * self:taxPercentFor(marketplace, trader) / 100, AccountManager:balanceOf(trader)))
+    if tax > 0 then AccountManager:transfer(from, to, tax, "taxes") end
+end
+
+---The market tax a trader pays on its trades at a market, in percent: the market's tax (`tax`, else
+---`defaultTaxPercent`), `foreignTaxFactor` times that for a trader of another faction or of none.
+---The market's own station pays none.
+---@param market Entity|MarketplaceComponent
+---@param trader Entity
+---@return number percent
+function MarketplaceSystem:taxPercentFor(market, trader)
+    local marketplace = marketplaceOf(market)
+    local stationId = marketplace and marketplace:getEntityId()
+    if not stationId or trader.id == stationId then return 0 end
+    local station = Registry:getEntityById(stationId)
     local FactionManager = require("Modules.Factions.Managers.FactionManager")
-    local own, theirs = FactionManager:factionOf(trader), FactionManager:factionOf(station)
+    local own, theirs = FactionManager:factionOf(trader), station and FactionManager:factionOf(station)
     local percent = marketplace:getTax() or self.defaultTaxPercent
     if not (own and theirs and own == theirs) then percent = percent * self.foreignTaxFactor end
-    local tax = math.floor(math.min(value * percent / 100, AccountManager:balanceOf(trader)))
-    if tax > 0 then AccountManager:transfer(from, to, tax, "taxes") end
+    return percent
 end
 
 ---@param bidPrice integer

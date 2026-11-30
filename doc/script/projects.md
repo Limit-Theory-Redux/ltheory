@@ -138,7 +138,10 @@ Watches conditions and runs consequences, so nothing polls by hand:
 
    A security job is paid out of its project's escrow when it ends, or by the project's owner when
    the project has ended first.
-5. The player's Projects screen (drop-down lists), and captains' own projects.
+5. The player's Projects screen (drop-down lists), and captains' own projects. The player's side is in:
+   operations of tasks built and run on the docked Projects screen (`PlayerOperations`,
+   [docked station screens](docked-screens.md#projects)), each step a project of the player's. Captains'
+   own projects are still to come.
 
 ## Not now
 
