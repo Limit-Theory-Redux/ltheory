@@ -342,7 +342,7 @@ function BeamSystem:update(state, dt)
             local tick = component.effect and component.effect.tickInterval or 0.25
             beam.reportIn = (beam.reportIn or 0) - damageDuration
             if beam.reportIn <= 0 or targetHealth:isDestroyed() then
-                require("Shared.Helpers.DamageEvents").report(targetHealth:getEntityId(), component:getSource(), beam.unreported)
+                require("Shared.Helpers.DamageEvents"):report(targetHealth:getEntityId(), component:getSource(), beam.unreported)
                 beam.unreported, beam.reportIn = 0, tick
             end
             -- Impact flash keyed by shield vs hull, from the beam def.
@@ -427,7 +427,7 @@ function BeamSystem:applyDamage(beam, health)
     end
 
     health:setCurrentHealth(health:getCurrentHealth() - beam.component.damagePerSecond)
-    require("Shared.Helpers.DamageEvents").report(health:getEntityId(), beam.component:getSource(),
+    require("Shared.Helpers.DamageEvents"):report(health:getEntityId(), beam.component:getSource(),
         beam.component.damagePerSecond)
     return true
 end
