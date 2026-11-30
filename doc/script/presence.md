@@ -114,6 +114,15 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
 - **Mining**: a virtual ship's run takes ore at the rate flown runs take it (`MiningSystem:expectedRate`;
   virtual runs don't teach it), with no circle or laser.
 - **Waiting**: one that waits with no order waits by the nearest station, moving with it.
+- **Fighting**: fighting ships go virtual too (not while flying maneuvers). A virtual ship flies a
+  Follow order toward its leader or target (a raider its prey, an escort its ward, a wingman its
+  leader), `followGap` short of it and up to `chaseFactor` times its speed, and a Patrol order
+  through its points. A virtual raider holds up virtual prey as data (the raid is data already). An
+  armed virtual ship fights a hostile armed target within `fightRange` by its kind's `virtualDps`
+  (`ShipKindDefs`), reported as hits are (`DamageEvents`), so the target dies and leaves its wreck as a
+  shot-down ship does, and bounties pay as for hits. A ship a fighting ship in the scene targets or
+  escorts comes into the scene, as does a virtual fighting ship whose target is in it; a ship in the
+  scene that follows or circles a virtual one brings it into the scene (`OrderHandlers`).
 - **Back in the scene** where it is, when the camera comes within `wakeRange`, when a raider picks it
   as prey or an escort takes it as its ward; its order then flies on from there, a docked one is
   held in its port, a mining one glides onto its circle.
@@ -131,8 +140,9 @@ every ship flown. `LTHEORY_NO_DORMANCY=1` turns it off.
    also costs no turrets or registry entities.
 2. Virtual flight: done (as above), trips within about 5 % of flown.
 3. Virtual docking and mining: done (as above).
-4. Virtual combat by rates; a fight that comes into view materializes its ships mid-fight with their
-   hull and shield state.
+4. Virtual combat by rates: done (as above). An hour of the economy sim: 32 raids (24 flown); 1000
+   extra ships in EconomyGame at 24 ms a frame (46 with fighting ships kept in the scene). Shields
+   are not counted in virtual fights yet.
 5. Tuning: ranges, spreading, the frame budget at 1-2k ships (Q6).
 
 ### Checks

@@ -51,6 +51,12 @@ function DormantShipSystem:registerVars()
     self.maxPerCheck = 100
     -- A virtual ship's leg at no less than this (game units a second), when no estimate can be had.
     self.minSpeed = ScaleConfig:toGameUnits(500, "starSystem")
+    -- A virtual follower closes on its target this much faster than the target moves.
+    self.chaseFactor = 1.3
+    -- A virtual follower keeps this far from its target, in game units (the combat agents' follow gap).
+    self.followGap = ScaleConfig:toGameUnits(1500, "starSystem")
+    -- Armed virtual ships fight a hostile target within this (the tactics range), by their kind's rate.
+    self.fightRange = ScaleConfig:toGameUnits(50e3, "starSystem")
     self.enabled = os.getenv("LTHEORY_NO_DORMANCY") == nil
     ---@type Physics|nil
     self.world = nil
@@ -82,7 +88,10 @@ function DormantShipSystem:onPreSim(e)
     if not self.world or not self.enabled then return end
     self.profiler:start()
     local dt = e:deltaTime()
-    for ship, dormant in Registry:view(PresenceComponents.Dormant) do self:move(ship, dormant, dt) end
+    for ship, dormant in Registry:view(PresenceComponents.Dormant) do
+        self:move(ship, dormant, dt)
+        if ship:get(require("Modules.Factions.Components").CombatAgent) then self:fight(ship, dormant, dt) end
+    end
     self.untilCheck = self.untilCheck - dt
     if self.untilCheck <= 0 then
         self.untilCheck = self.checkS
@@ -119,7 +128,8 @@ end
 ---@return boolean
 local function virtualizable(ship, targeted)
     if targeted[ship.id] then return false end
-    if ship:get(require("Modules.Factions.Components").CombatAgent) then return false end
+    -- A fighting ship flying maneuvers (`CombatTactics`) is in a fight that needs the scene.
+    if ship:get(require("Modules.Factions.Components").CombatTactics) then return false end
     local Phase = Enums.DockingPhase
     local phase = require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship)
     if phase == Phase.Entering or phase == Phase.Leaving or phase == Phase.Failed then return false end
@@ -132,9 +142,20 @@ function DormantShipSystem:check()
     local eye = observer()
     local sleepers, waking = {}, {}
     local targeted = {}
-    for _, combat in Registry:iterEntities(require("Modules.Factions.Components").CombatAgent) do
-        if combat.target then targeted[combat.target] = true end
-        if combat.ward then targeted[combat.ward] = true end
+    -- A ship that a fighting ship in the scene targets or escorts must be in the scene too; one a
+    -- virtual ship fights stays virtual (its fight goes by rates), and a virtual ship whose target or
+    -- ward is in the scene comes into it.
+    for attacker, combat in Registry:iterEntities(require("Modules.Factions.Components").CombatAgent) do
+        local virtual = attacker:get(PresenceComponents.Dormant) ~= nil
+        for _, id in ipairs({ combat.target or false, combat.ward or false }) do
+            local other = id and Registry:getEntityById(id)
+            if other then
+                if not virtual then targeted[id] = true end
+                if virtual and not other:get(PresenceComponents.Dormant) and other:get(ConstructComponents.ControlInput) then
+                    waking[#waking + 1] = attacker
+                end
+            end
+        end
     end
     for ship in Registry:view(PresenceComponents.Dormant) do
         local body = bodyOf(ship)
@@ -253,6 +274,11 @@ function DormantShipSystem:move(ship, dormant, dt)
     local order = headId and Registry:getEntityById(headId)
     local navOrder = order and order:get(Nav.Components.NavOrder)
     local spec = order and order:get(Nav.Components.MoveToOrder)
+    local running = navOrder and not order:get(Nav.Components.OrderStatus):hasEnded()
+    if running and (order:get(Nav.Components.FollowOrder) or order:get(Nav.Components.PatrolOrder)) then
+        dormant.anchorId, dormant.offset = nil, nil
+        return self:moveAlong(ship, dormant, order, body, dt)
+    end
     if not (navOrder and spec) or order:get(Nav.Components.OrderStatus):hasEnded() then
         local station = dormant.anchorId and Registry:getEntityById(dormant.anchorId)
         local stationBody = station and bodyOf(station)
@@ -290,6 +316,93 @@ function DormantShipSystem:move(ship, dormant, dt)
     dormant.position = Position(p.x + nx * step, p.y + ny * step, p.z + nz * step)
     body:setPos(dormant.position)
     if d > 1e-9 then body:setRot(Quat.FromLook(Vec3f(nx, ny, nz), Vec3f(0, 1, 0))) end
+end
+
+---Moves a virtual ship along a Follow order (toward its leader, `followGap` short of it, closing at
+---`chaseFactor` times the leader's speed or at its own leg speed, whichever is more) or a Patrol
+---order (through its points in turn, at its leg speed). Neither ends by itself.
+---@param ship Entity
+---@param dormant DormantComponent
+---@param order Entity
+---@param body RigidBody
+---@param dt number
+function DormantShipSystem:moveAlong(ship, dormant, order, body, dt)
+    local Nav = require("Modules.Navigation")
+    local follow, patrol = order:get(Nav.Components.FollowOrder), order:get(Nav.Components.PatrolOrder)
+    local p, goal, stop, leader = body:getPos(), nil, 0, nil
+    if follow then
+        leader = Registry:getEntityById(follow:getLeaderEntityId())
+        local leaderBody = leader and bodyOf(leader)
+        if not leaderBody then return end
+        goal, stop = leaderBody:getPos(), self.followGap
+    else
+        local points = patrol:getPoints()
+        local index = patrol:getIndex()
+        goal = points[index]
+        if not goal then return end
+    end
+    local dx, dy, dz = goal.x - p.x, goal.y - p.y, goal.z - p.z
+    local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local leg = order.id .. ":" .. (leader and leader.id or patrol:getIndex())
+    if dormant.legKey ~= leg then
+        dormant.legKey = leg
+        dormant.speed = self:legSpeed(ship, leader or goal, math.max(d - stop, 0))
+    end
+    local speed = dormant.speed
+    local leaderVirtual = leader and leader:get(PresenceComponents.Dormant)
+    if leaderVirtual and leaderVirtual.speed then speed = math.max(speed, leaderVirtual.speed * self.chaseFactor) end
+    local step = speed * dt
+    if d - stop <= step then
+        if patrol then
+            local points = patrol:getPoints()
+            patrol:setIndex(patrol:getIndex() % #points + 1)
+        end
+        if d > stop and d > 1e-9 then
+            local k = (d - stop) / d
+            dormant.position = Position(p.x + dx * k, p.y + dy * k, p.z + dz * k)
+            body:setPos(dormant.position)
+        end
+        return
+    end
+    local nx, ny, nz = dx / d, dy / d, dz / d
+    dormant.position = Position(p.x + nx * step, p.y + ny * step, p.z + nz * step)
+    body:setPos(dormant.position)
+    body:setRot(Quat.FromLook(Vec3f(nx, ny, nz), Vec3f(0, 1, 0)))
+end
+
+---A virtual armed ship fights its target by rates: while the target is hostile, armed (a raid's prey
+---is held up, not shot) and within `fightRange`, it takes the ship's kind's `virtualDps` a second off
+---the target's hull, reported as hits are (`DamageEvents`), so the target is destroyed and its wreck
+---left as a shot-down ship's.
+---@param ship Entity
+---@param dormant DormantComponent
+---@param dt number
+function DormantShipSystem:fight(ship, dormant, dt)
+    local Factions = require("Modules.Factions.Components")
+    local combat = ship:get(Factions.CombatAgent)
+    local target = combat and combat.target and Registry:getEntityById(combat.target)
+    if not target or not target:get(ConstructComponents.WeaponControl) then return end
+    local FactionManager = require("Modules.Factions.Managers.FactionManager")
+    if not FactionManager:isHostile(FactionManager:factionOf(ship), FactionManager:factionOf(target)) then return end
+    local a, b = bodyOf(ship), bodyOf(target)
+    if not a or not b or distance(a:getPos(), b:getPos()) > self.fightRange then return end
+    if dormant.kindDef == nil then dormant.kindDef = self:kindOf(ship) or false end
+    local dps = dormant.kindDef and dormant.kindDef.virtualDps or 0
+    local health = target:get(require("Modules.Core.Components").Health)
+    if dps <= 0 or not health or health:isDestroyed() then return end
+    local damage = dps * dt
+    health:setCurrentHealth(math.max(0, health:getCurrentHealth() - damage))
+    require("Shared.Helpers.DamageEvents").report(target.id, ship, damage)
+end
+
+---The `ShipKindDefs` entry of a spawned ship (its kind, as the spawner made it), or nil.
+---@param ship Entity
+---@return table|nil
+function DormantShipSystem:kindOf(ship)
+    for _, entry in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getAgents()) do
+        if entry.entity == ship then return require("Shared.Definitions.ShipKindDefs")[entry.kind] end
+    end
+    return nil
 end
 
 ---Brings a virtual ship back into the scene where it is (nothing for one that is not virtual). A
