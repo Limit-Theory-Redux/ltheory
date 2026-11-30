@@ -1,6 +1,7 @@
 return {
     EconomyAgent = require('Modules.Economy.Components.EconomyAgentComponent'),
     Expiry = require('Modules.Economy.Components.ExpiryComponent'),
+    Fence = require('Modules.Economy.Components.FenceComponent'),
     Inventory = require('Modules.Economy.Components.InventoryComponent'),
     Marketplace = require('Modules.Economy.Components.MarketplaceComponent'),
     MarketMaker = require('Modules.Economy.Components.MarketMakerComponent'),

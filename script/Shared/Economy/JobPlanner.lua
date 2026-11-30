@@ -20,8 +20,10 @@ JobPlanner.Layout = {
     -- its captain's caution trait (0..1).
     Agent = { Id = 0, X = 1, Y = 2, Z = 3, MaxSpeed = 4, Drag = 5, OpenCap = 6, RampDown = 7, DriveMin = 8,
         FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Caution = 13, Stride = 14 },
-    -- A station: where a ship stops near it (stand-off and arrival), its radius, faction, free ports.
-    Station = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Faction = 7, Ports = 8, Stride = 9 },
+    -- A station: where a ship stops near it (stand-off and arrival), its radius, faction, free ports,
+    -- and `Open` 1 for a black market (a fence), where captains of any faction trade.
+    Station = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Faction = 7, Ports = 8, Open = 9,
+        Stride = 10 },
     Rock = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Stride = 7 },
     Bid = { Station = 0, Item = 1, Price = 2, Demand = 3, Stride = 4 },
     -- A route the spread alone doesn't pay carries the destination's freight fee a unit delivered (0: none).
@@ -154,6 +156,11 @@ function JobPlanner.planAll(s, checkpoint)
         if a == 0 or b == 0 then return marauders[a == 0 and b or a] == true end
         return hostile[a] ~= nil and hostile[a][b] == true
     end
+    ---Whether an agent may not trade at a station: its faction is hostile to the station's, unless
+    ---the station is a black market (`Open`), where anyone trades.
+    local function closedTo(a, station)
+        return station.Open ~= 1 and isHostile(a.Faction, station.Faction)
+    end
     local victims = {}
     for _, row in ipairs(records(s.victims, L.Victims)) do victims[row.Faction] = row.Count end
 
@@ -263,7 +270,7 @@ function JobPlanner.planAll(s, checkpoint)
                 for _, bid in ipairs(bids[item] or {}) do
                     local place = placeOfStation(bid.Station)
                     local open = bid.Demand - claimed(claimKey("bid", bid.Station, item))
-                    if place and open > 0 and not isHostile(a.Faction, stations[place].Faction) then
+                    if place and open > 0 and not closedTo(a, stations[place]) then
                         local quantity = min(held, open)
                         consider({ kind = Kind.Sale, item = item, quantity = quantity, destination = bid.Station,
                             sell = bid.Price, score = bid.Price * quantity / (fromHere[place] + dock) })
@@ -276,8 +283,7 @@ function JobPlanner.planAll(s, checkpoint)
         if has(a.Flags, Flag.Hold) then
             for _, offer in ipairs(trades) do
                 local from, to = placeOfStation(offer.Source), placeOfStation(offer.Destination)
-                if from and to and not isHostile(a.Faction, stations[from].Faction)
-                    and not isHostile(a.Faction, stations[to].Faction) then
+                if from and to and not closedTo(a, stations[from]) and not closedTo(a, stations[to]) then
                     local supply = offer.Supply - claimed(claimKey("ask", offer.Source, offer.Item))
                     local demand = offer.Demand - claimed(claimKey("bid", offer.Destination, offer.Item))
                     local quantity = min(supply, demand, room(offer.Item), floor(a.Balance / max(offer.Buy, 1e-6)))
@@ -299,7 +305,7 @@ function JobPlanner.planAll(s, checkpoint)
                 local rockPlace, station = placeOfRock(offer.Rock), placeOfStation(offer.Station)
                 local avoidUntil = bad[offer.Rock]
                 if rockPlace and station and claimed("miners:" .. offer.Rock) < maxMiners
-                    and not (avoidUntil and now < avoidUntil) and not isHostile(a.Faction, stations[station].Faction) then
+                    and not (avoidUntil and now < avoidUntil) and not closedTo(a, stations[station]) then
                     local left = offer.Left - claimed(claimKey("rock", offer.Rock, offer.Item))
                     local load = min(room(offer.Item), max(1, floor(miningRate * miningRunS)))
                     local flightS = fromHere[rockPlace] + legs(ship, a.DriveMin, profileKey, rockPlace)[station]
@@ -320,7 +326,7 @@ function JobPlanner.planAll(s, checkpoint)
         if has(a.Flags, Flag.Laser) then
             for _, offer in ipairs(salvage) do
                 local wreckPlace, station = placeOfRock(offer.Wreck), placeOfStation(offer.Station)
-                if wreckPlace and station and not isHostile(a.Faction, stations[station].Faction) then
+                if wreckPlace and station and not closedTo(a, stations[station]) then
                     local left = offer.Left - claimed(claimKey("wreck", offer.Wreck, offer.Item))
                     local demand = offer.Demand - claimed(claimKey("bid", offer.Station, offer.Item))
                     local amount = min(left, demand, room(offer.Item), max(1, floor(salvageRate * miningRunS)))
