@@ -111,7 +111,10 @@ float sunVisibility(vec3 p, int mask) {
 
 void main() {
     vec3 V = normalize(worldDir);
-    float depth = texture(texDepth, uv).x;
+    // One full-res depth, not a filtered one: at a silhouette a blend of the
+    // object's depth and the sky's is neither. The composite reads the same
+    // pixel for this texel (fogDepthPixel) to upsample it.
+    float depth = texelFetch(texDepth, fogDepthPixel(uv, textureSize(texDepth, 0)), 0).x;
     bool backdrop = depth <= 0.0 || depth >= 0.5 * farPlane;
     float dist = backdrop ? maxDistance : depth;
 

@@ -240,8 +240,10 @@ void main() {
     }
     float alpha = outAlpha * perspectiveFade;
 
-    // The same haze as the planet behind (the composite fogs opaque things).
-    color = spaceFog(color, normalize(pos - eye), viewDist);
+    // The same haze as the planet behind (the composite fogs opaque things),
+    // and the sun's glow in it, which the backdrop round the ring has too.
+    vec3 Vw = normalize(pos - eye);
+    color = spaceFog(color, Vw, viewDist) + spaceFogGlow(Vw, viewDist);
 
     setAlbedo(color);
     setAlpha(clamp(alpha, 0.0, 1.0));

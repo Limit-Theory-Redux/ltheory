@@ -18,12 +18,13 @@
      spaceFogDensity            extinction of the medium per world unit
      spaceBackdropHaze(V)       the haze colour looking along V (eye to point)
      spaceFog(color, V, dist)   something `dist` world units away, fogged
+     spaceFogGlow(V, dist)      the star's light the medium scatters toward the eye over `dist`
 ----------------------------------------------------------------------------- */
 
 #include gamma
 
-const float spaceFogDensity = 3.5e-4;  // per world unit: 10 % at 300, 50 % at 2000, 97 % at 10000
-const float spaceFogMax     = 0.95;
+const float spaceFogDensity = 1.5e-3;  // per world unit: 36 % at 300, 78 % at 1000, capped at spaceFogMax beyond
+const float spaceFogMax     = 0.9;     // the most the haze takes: a far planet is mostly veiled, still a shape
 const float spaceHazeLod    = 5.0;     // the nebula map's mip the haze takes its colour from
 const float spaceLightTint  = 1.0;     // how far the star's light takes the nebula's hue
 const float spaceSkyHaze    = 0.6;     // how much haze lies over the backdrop (softens its wisps, fills its black)
@@ -50,8 +51,38 @@ vec3 nebulaLightTint(vec3 toStar, float strength) {
   return mix(vec3(1.0), hue, strength);
 }
 
+// The depth a quarter-res fog texel centred at `uvc` is computed for: one
+// full-res depth pixel (fogDepthPixel of the depth texture's size), read the
+// same way by the fog pass and the composite. (The samplers are read in the
+// shaders themselves: the engine's sampler rewrite runs before macros expand,
+// and naga takes no sampler parameters.)
+ivec2 fogDepthPixel(vec2 uvc, ivec2 size) {
+  return clamp(ivec2(uvc * vec2(size)), ivec2(0), size - 1);
+}
+float fogDepthOf(float d) { return d <= 0.0 ? farPlane : min(d, farPlane); }
+
 float spaceFogAmount(float dist) {
   return min(1.0 - exp(-spaceFogDensity * dist), spaceFogMax);
+}
+
+// The star's light the medium scatters toward the eye over `dist` (the glow the
+// volumetric pass, light/volfog, adds to everything it fogs), without the
+// nebula wisps or the planets' shadows: for what is drawn after the composite
+// over a backdrop that already has it, so it is not darker than the haze round
+// it. Henyey-Greenstein forward (g 0.6) plus a quarter isotropic, tinted by
+// the nebula round the star, as in light/volfog.
+const float spaceFogGlowStrength = 0.08;            // RenderCoreSystem's FOG.glow
+const vec3  spaceStarLight = vec3(1.5, 1.425, 1.2); // CelestialLightingSystem's default star colour
+
+vec3 spaceFogGlow(vec3 V, float dist) {
+  vec3 L = normalize(starDir);
+  float c = dot(V, L);
+  const float g = 0.6;
+  float lobe = 0.75 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5) + 0.25;
+  vec3 neb = linear(textureLod(envMap, L, spaceHazeLod + 1.0).xyz);
+  float lum = dot(neb, vec3(0.2126, 0.7152, 0.0722));
+  vec3 tint = lum > 1e-5 ? mix(vec3(1.0), min(neb / lum, vec3(3.0)), 0.95) : vec3(1.0);
+  return spaceStarLight * tint * (spaceFogGlowStrength * lobe) * (1.0 - exp(-spaceFogDensity * dist));
 }
 
 vec3 spaceFog(vec3 color, vec3 V, float dist) {
