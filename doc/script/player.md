@@ -60,6 +60,11 @@ project's haul contract covers earns the contract's fee a unit on top, out of th
   job planner keeps a captain to the kinds its orders allow.
 - **Projects**: a project the player sets with `takers` own is worked by this fleet (and by the
   player): a Supply project's haul contract pays the player's own haulers out of its escrow.
+- **Assignment** (`assign`, `assignedTo`; `EconomyAgentComponent.projectId`): a ship assigned to an
+  open project takes that project's contracts only (the job planner's `Agent.Project` against each
+  offer's `Project`), besides selling what it carries and parking; its standing orders, an escort's
+  too, wait until the project ends. An independent's armed ship (the player's fighters too) takes
+  the security contracts open to it as a faction's does.
 - **The list** (`ships`): each ship's name, kind, activity, orders, earnings and cargo. Docked, the
   HUD's station panel shows the shipyard's offers with buy buttons and the fleet with an orders
   button that cycles them.
@@ -81,10 +86,19 @@ project's haul contract covers earns the contract's fee a unit on top, out of th
 - `create(spec)`: a project of a `ProjectDefs` kind owned by the player, with its budget out of the
   player's account and who may take its contracts (`own`, `allied` or `anyone`).
 - `own()` and `cancel(project)`: the player's projects, and calling one off (its escrow comes back).
+- `escortMe(seconds, budget, takers)`: an Escort project for the ship the player flies.
+
+## Finances
+
+`AccountManager:keepBook` keeps an owner's book: what its moves add up to by category, never taken
+as the ledger is. `PlayerFinancesSystem` keeps the player's from the start, and every minute samples
+their balance and what came in and went out since the sample before (the latest four hours):
+`categories()` and `history()`, which the Finances screen draws.
 
 ## Testing
 
 `Testbeds/PlayerDocking` runs the main game with its economy, puts the ship by the first station,
 docks there, buys and sells, undocks, and checks each step. `Testbeds/PlayerFleet` docks at the
 shipyard, buys a hauler and a fighter, gives them trade and escort orders, sets an own-ships Supply
-project, and checks that the hauler trades and the fighter escorts the player.
+project, and checks that the hauler trades and the fighter escorts the player, then assigns the
+fighter to a Guard project of the player's and checks that it guards the project's station.
