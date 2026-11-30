@@ -42,9 +42,9 @@ local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 ---@field distance number Game units from the player's ship
 
 ---What the player knows of the system beyond the station they are at: the prices of every item at
----every market (`market`, for the Global market screen), and the stations and danger hotspots with
----their threat and distance from the player's ship (`stations`, `hotspots`, for Data & intel). The
----player knows every market in the system so far: there is no scanning or exploring for it yet.
+---every market (`market`), and the stations and danger hotspots with their threat and distance from
+---the player's ship (`stations`, `hotspots`). The player knows every market in the system: nothing
+---has to be scanned or explored to learn of one.
 ---@class PlayerIntel
 local PlayerIntel = Class("PlayerIntel", function(self) end)
 

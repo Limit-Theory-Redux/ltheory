@@ -52,8 +52,7 @@ end
 ---when a step's project is done the next step starts, after the last one the loop starts again from
 ---its step, and a step that fails or is called off ends the run. The ships a step names are assigned
 ---to its project while it runs, and freed when it ends. A run keeps copies of the tasks as
----they were when it started, so the library can be edited while it runs. `update` follows the runs
----(`PlayerOperationsSystem` calls it).
+---they were when it started, so the library can be edited while it runs. `update` follows the runs.
 ---@class PlayerOperations
 local PlayerOperations = Class("PlayerOperations", function(self)
     self:clear()

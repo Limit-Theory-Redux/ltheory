@@ -33,7 +33,7 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---@field cargoCapacity number
 ---@field mounts PlayerShipMount[]
 
----The ship the player flies, read for the Ship overview and Loadout screens: its hull, flight numbers,
+---The ship the player flies, read: its hull, flight numbers,
 ---defense, engines, hold and mounts (each mount's socket from the hull's generation, and the weapon
 ---its turret carries when the ship is armed, from its weapon battery). Read only.
 ---@class PlayerShipInfo
