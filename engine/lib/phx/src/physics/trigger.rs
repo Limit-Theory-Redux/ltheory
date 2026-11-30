@@ -137,6 +137,20 @@ impl Trigger {
         }
     }
 
+    /// A sphere: for volumes that are round, a nebula cloud's bounds say.
+    pub fn create_sphere(radius: f64) -> Trigger {
+        let collider = rp::ColliderBuilder::ball(radius as rp::Real)
+            .sensor(true)
+            .density(0.0)
+            .build();
+        Trigger {
+            collider: ColliderWrapper::Removed(collider),
+            collision_group: rp::InteractionGroups::all(),
+            parent: None,
+            contents_cache: vec![],
+        }
+    }
+
     #[bind(out_param = true)]
     pub fn get_bounding_box(&self) -> Box3 {
         let aabb = self.collider.as_ref().compute_aabb();

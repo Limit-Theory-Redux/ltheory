@@ -15,6 +15,11 @@ function Trigger:attach(parent, offset) end
 ---@param parent RigidBody
 function Trigger:detach(parent) end
 
+-- A sphere: for volumes that are round, a nebula cloud's bounds say.
+---@param radius number
+---@return Trigger
+function Trigger.CreateSphere(radius) end
+
 ---@param result Box3f [out]
 function Trigger:getBoundingBox(result) end
 

@@ -21,6 +21,7 @@ function Loader.defineType()
             Trigger*         Trigger_CreateBox        (Vec3f const* halfExtents);
             void             Trigger_Attach           (Trigger*, RigidBody* parent, Vec3f const* offset);
             void             Trigger_Detach           (Trigger*, RigidBody* parent);
+            Trigger*         Trigger_CreateSphere     (double radius);
             void             Trigger_GetBoundingBox   (Trigger const*, Box3f* out);
             int              Trigger_GetContentsCount (Trigger*);
             RigidBody const* Trigger_GetContents      (Trigger const*, int i);
@@ -37,6 +38,10 @@ function Loader.defineType()
         Trigger = {
             CreateBox        = function(halfExtents)
                 local _instance = libphx.Trigger_CreateBox(halfExtents)
+                return Core.ManagedObject(_instance, libphx.Trigger_Free)
+            end,
+            CreateSphere     = function(radius)
+                local _instance = libphx.Trigger_CreateSphere(radius)
                 return Core.ManagedObject(_instance, libphx.Trigger_Free)
             end,
         }
