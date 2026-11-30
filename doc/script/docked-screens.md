@@ -9,8 +9,8 @@ HUD. They follow the docked layouts' frame:
   change over the latest trades, and short messages (an order placed, filled, expired or cancelled).
 - **The chosen screen**, in the rest.
 
-Built: the commodity exchange, Projects, Cargo hold, Fleets, Contracts and Shipyard. The rail lists
-the other screens dimmed, and picking one says it is not built yet. J (or F) still undocks, as in
+Built: every screen but the Scanner database, which the rail lists dimmed (picking it says it is
+not built yet). J (or F) still undocks, as in
 flight.
 
 ## The commodity exchange
@@ -93,8 +93,21 @@ operation's log.
   do, its price, whether a hull is in stock, and a buy button; with none in stock it points to a
   Build ship project.
 
+- **Ship overview** and **Loadout**, read only (`PlayerShipInfo:summary`): the ship's hull, flight
+  profile, mass, top speed, travel drive, engines, hull, shield and hold; and each mount with its
+  place, size class, role and weapon (from the ship's weapon battery when it is armed).
+- **Factions** (`FactionManager`): each faction's kind, stations, ships, stance toward the player and
+  wars, and the relations of the station owner's faction, -1 to 1.
+- **Finances** (`PlayerFinancesSystem`): the balance over time, money in and out in the last hour,
+  the ledger by category with each one's share, and each ship's earnings.
+- **Global market** (`PlayerIntel:market`): each item's best bid and best ask in the system and
+  where, the spread and how many markets trade it; the item picked shows each market's prices.
+- **Data & intel** (`PlayerIntel:stations`, `:hotspots`): the markets by distance, with owner,
+  threat and items traded, and the danger hotspots, the most dangerous first.
+
 `Testbeds/DockedScreens` docks at the shipyard, buys two ships and some cargo, opens each built
-screen in turn and checks it draws (`LTHEORY_DOCKED_SHOTS=<dir>` saves a screenshot of each).
+screen in turn and checks it draws and reads what it should (`LTHEORY_DOCKED_SHOTS=<dir>` saves a
+screenshot of each).
 
 ## The code
 

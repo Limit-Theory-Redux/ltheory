@@ -4,4 +4,6 @@ return {
     Contracts = require("Modules.Player.Managers.PlayerContracts"),
     Fleet = require("Modules.Player.Managers.PlayerFleet"),
     Operations = require("Modules.Player.Managers.PlayerOperations"),
+    ShipInfo = require("Modules.Player.Managers.PlayerShipInfo"),
+    Intel = require("Modules.Player.Managers.PlayerIntel"),
 }

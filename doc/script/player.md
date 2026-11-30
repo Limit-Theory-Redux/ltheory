@@ -112,6 +112,15 @@ as the ledger is. `PlayerFinancesSystem` keeps the player's from the start, and 
 their balance and what came in and went out since the sample before (the latest four hours):
 `categories()` and `history()`, which the Finances screen draws.
 
+## The ship and the system
+
+`PlayerShipInfo:summary()` reads the ship the player flies for the Ship overview and Loadout
+screens: hull, flight numbers, defense, engines, hold, and its mounts (the hull's sockets, with the
+weapon its battery puts on each). `PlayerIntel` is what the player knows of the system, which so far
+is every market: `market()` (each item's prices at every market, best bid and ask), `stations()` (by
+distance from the player's ship, with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous
+first).
+
 ## Operations
 
 `PlayerOperations` keeps the player's library and runs, for the docked Projects screen

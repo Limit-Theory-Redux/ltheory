@@ -1,7 +1,8 @@
 -- Docked screens testbed: starts the game into the default scenario with its economy, docks the
 -- player's ship at the shipyard with credits to spend, buys a hauler and a fighter (the test stocks
 -- the yard's hulls) and some cargo, then opens each built docked screen in turn (Commodities, Cargo
--- hold, Fleets, Projects, Contracts, Shipyard, Factions, Finances), drawing each for a while, and
+-- hold, Fleets, Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global
+-- market, Data & intel), drawing each for a while, and
 -- checks that each draws (no Lua error ends the run) and shows what it should; an operation whose step
 -- names the hauler assigns it while it runs, and the ledger books the ships bought. With LTHEORY_DOCKED_SHOTS=<dir> it saves a
 -- screenshot of each screen there.
@@ -23,6 +24,8 @@ local PlayerContracts     = require('Modules.Player.Managers.PlayerContracts')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerOperations    = require('Modules.Player.Managers.PlayerOperations')
 local PlayerFinances      = require('Modules.Player.Systems.PlayerFinancesSystem')
+local PlayerShipInfo      = require('Modules.Player.Managers.PlayerShipInfo')
+local PlayerIntel         = require('Modules.Player.Managers.PlayerIntel')
 local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local Game                = require('States.App.LTheoryRedux')
 
@@ -33,7 +36,8 @@ local SHOTS = os.getenv('LTHEORY_DOCKED_SHOTS')
 -- Simulated seconds a step may take; frames each screen is drawn before the next.
 local STEP_S = 300
 local SCREEN_FRAMES = 40
-local SCREENS = { "Commodities", "Cargo hold", "Fleets", "Projects", "Contracts", "Shipyard", "Factions", "Finances" }
+local SCREENS = { "Commodities", "Cargo hold", "Fleets", "Projects", "Contracts", "Shipyard", "Factions", "Finances",
+    "Ship overview", "Loadout", "Global market", "Data & intel" }
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -141,6 +145,15 @@ function DockedScreensTest:onPreSim(data)
             for _, row in ipairs(PlayerFinances:categories()) do ships = ships or (row.category == "ships" and row.amount < 0) end
             self:check(ships, "the ledger books the ships bought")
             self:check(#PlayerFinances:history() >= 1, "the finances keep samples of the balance")
+            local summary = PlayerShipInfo:summary()
+            self:check(summary ~= nil and summary.maxSpeed > 0 and summary.cargoCapacity > 0, "the ship overview reads the ship")
+            local priced = 0
+            for _, row in ipairs(PlayerIntel:market()) do
+                if row.bestBid and row.bestAsk then priced = priced + 1 end
+            end
+            self:check(priced > 0, "the global market lists items bid and asked across markets")
+            local stations = PlayerIntel:stations()
+            self:check(#stations > 0 and stations[1].distance < math.huge, "the intel lists the stations by distance")
             if self.run then
                 -- Its captain came aboard after the run started: the running step assigns it then.
                 self:check(PlayerFleet:assignedTo(PlayerFleet:ships()[1].ship) == self.run.project.id,

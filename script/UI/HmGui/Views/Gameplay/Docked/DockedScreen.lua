@@ -22,6 +22,10 @@ local Contracts = require("UI.HmGui.Views.Gameplay.Docked.Contracts")
 local Shipyard = require("UI.HmGui.Views.Gameplay.Docked.Shipyard")
 local Finances = require("UI.HmGui.Views.Gameplay.Docked.Finances")
 local FactionsScreen = require("UI.HmGui.Views.Gameplay.Docked.Factions")
+local ShipOverview = require("UI.HmGui.Views.Gameplay.Docked.ShipOverview")
+local Loadout = require("UI.HmGui.Views.Gameplay.Docked.Loadout")
+local GlobalMarket = require("UI.HmGui.Views.Gameplay.Docked.GlobalMarket")
+local DataIntel = require("UI.HmGui.Views.Gameplay.Docked.DataIntel")
 
 local C = Style.Color
 local F = Style.Font
@@ -42,14 +46,18 @@ local MESSAGE_FADE_S = 0.6
 
 -- The rail's screens by section; `draw` marks a built one.
 local SECTIONS = {
-    { title = "Ship", items = { { name = "Cargo hold", draw = CargoHold.draw }, { name = "Loadout" }, { name = "Ship overview" }, { name = "Scanner database" } } },
+    { title = "Ship", items = {
+        { name = "Cargo hold", draw = CargoHold.draw }, { name = "Loadout", draw = Loadout.draw },
+        { name = "Ship overview", draw = ShipOverview.draw }, { name = "Scanner database" },
+    } },
     { title = "Occupation", items = {
         { name = "Fleets", draw = Fleets.draw }, { name = "Projects", draw = Projects.draw },
         { name = "Factions", draw = FactionsScreen.draw }, { name = "Finances", draw = Finances.draw },
     } },
     { title = "Market", items = {
         { name = "Commodities", draw = Commodities.draw },
-        { name = "Global market" }, { name = "Contracts", draw = Contracts.draw }, { name = "Data & intel" },
+        { name = "Global market", draw = GlobalMarket.draw }, { name = "Contracts", draw = Contracts.draw },
+        { name = "Data & intel", draw = DataIntel.draw },
         { name = "Shipyard", draw = Shipyard.draw },
     } },
 }
