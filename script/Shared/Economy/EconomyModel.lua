@@ -33,16 +33,17 @@ local StartPrices = require("Shared.Economy.StartPrices")
 ---output gluts, never under the inputs' cost); haulers are a flow of trips (`tripS` each) along the
 ---routes that pay best, miners a flow of runs (`mineRunS`) from the ore fields; marauders take
 ---`raidShare` of cargo for each of their ships against the fighters; ships wear out after
----`shipLifeS` and factions buy new ones from a shipyard's hulls; colonies' income is the money that
----comes in. `report` sums it up.
+---`shipLifeS`, and a faction buys a ship of a kind from a shipyard's hulls when that kind's work goes
+---undone (a fighter for every three unarmed ships; marauders a raider while prey outnumbers them);
+---colonies' income is the money that comes in. `report` sums it up.
 ---@class EconomyModel
 local EconomyModel = Class("EconomyModel", function(self)
-    -- A hauler's trip and a miner's run, simulated seconds (calibrated against the flown economy).
-    self.tripS = 420
-    self.mineRunS = 600
-    -- What a hauler and a miner carry, by mass.
-    self.haulerMass = 400
-    self.minerMass = 200
+    -- A hauler's trip and a miner's run (mining, flight and docking), simulated seconds, calibrated
+    -- against the flown economy; what a hauler carries by mass, and a miner's load a run, in units.
+    self.tripS = 520
+    self.mineRunS = 300
+    self.haulerMass = 600
+    self.mineLoad = 50
     -- The market makers' stock targets and price factors (as `MarketMakerSystem`).
     self.stockCycles = 8
     self.resupplyS = 240
@@ -70,6 +71,8 @@ local EconomyModel = Class("EconomyModel", function(self)
     self.fields = {}
     self.time = 0
     self.stats = { trips = 0, runs = 0, traded = 0, income = 0, loot = 0, bought = 0, retired = 0 }
+    -- Whether paying work of a kind was left undone for want of ships, the last step.
+    self.short = { haulers = false, miners = false }
 end)
 
 ---@param itemId integer
@@ -298,11 +301,10 @@ end
 ---@param dt number
 function EconomyModel:haul(dt)
     local fleet, haulers = self:fleetOf("haulers")
-    if haulers <= 0 then return end
     self.tripCarry = (self.tripCarry or 0) + haulers * dt / self.tripS
     local loss = self:raidLoss()
+    self.short.haulers = false
     for _ = 1, 64 do
-        if self.tripCarry < 1 then break end
         local best = nil
         for _, from in ipairs(self.stations) do
             local _, outputs = flows(from)
@@ -314,7 +316,7 @@ function EconomyModel:haul(dt)
                             local bid, demand = self:bid(to, itemId)
                             if bid and bid > ask then
                                 local load = math.max(1, math.floor(self.haulerMass / massOf(itemId)))
-                                local q = math.min(supply, demand, load * math.floor(self.tripCarry), to.credits * self.bidBudgetShare / bid)
+                                local q = math.min(supply, demand, load * math.max(1, math.floor(self.tripCarry)), to.credits * self.bidBudgetShare / bid)
                                 local value = (bid - ask) * q
                                 if q >= 1 and (not best or value > best.value) then
                                     best = { from = from, to = to, itemId = itemId, q = math.floor(q), ask = ask, bid = bid, load = load, value = value }
@@ -326,6 +328,10 @@ function EconomyModel:haul(dt)
             end
         end
         if not best then break end
+        if self.tripCarry < 1 then
+            self.short.haulers = true
+            break
+        end
         local q, trips = best.q, math.ceil(best.q / best.load)
         local delivered = q * (1 - loss)
         best.from.stock[best.itemId] = best.from.stock[best.itemId] - q
@@ -340,7 +346,7 @@ function EconomyModel:haul(dt)
         self.stats.trips, self.stats.traded = self.stats.trips + trips, self.stats.traded + best.bid * delivered
     end
     -- Trips with nothing worth carrying are lost, not saved up.
-    self.tripCarry = math.min(self.tripCarry, haulers)
+    self.tripCarry = math.min(self.tripCarry, math.max(haulers, 1))
 end
 
 ---The miners' runs for `dt`: ore from the fields to the station that bids best for it.
@@ -350,17 +356,16 @@ function EconomyModel:mine(dt)
     for itemId, field in pairs(self.fields) do
         field.amount = math.min(field.max, field.amount + field.regrow * dt)
     end
-    if miners <= 0 then return end
     self.runCarry = (self.runCarry or 0) + miners * dt / self.mineRunS
+    self.short.miners = false
     for _ = 1, 32 do
-        if self.runCarry < 1 then break end
         local best = nil
         for itemId, field in pairs(self.fields) do
             for _, to in ipairs(self.stations) do
                 local bid, demand = self:bid(to, itemId)
                 if bid then
-                    local load = math.max(1, math.floor(self.minerMass / massOf(itemId)))
-                    local q = math.min(field.amount, demand, load * math.floor(self.runCarry), to.credits * self.bidBudgetShare / bid)
+                    local load = self.mineLoad
+                    local q = math.min(field.amount, demand, load * math.max(1, math.floor(self.runCarry)), to.credits * self.bidBudgetShare / bid)
                     if q >= 1 and (not best or bid * q > best.bid * best.q) then
                         best = { to = to, itemId = itemId, q = math.floor(q), bid = bid, load = load, field = field }
                     end
@@ -368,6 +373,10 @@ function EconomyModel:mine(dt)
             end
         end
         if not best then break end
+        if self.runCarry < 1 then
+            self.short.miners = true
+            break
+        end
         best.field.amount = best.field.amount - best.q
         best.to.stock[best.itemId] = (best.to.stock[best.itemId] or 0) + best.q
         best.to.credits = best.to.credits - best.bid * best.q
@@ -377,7 +386,7 @@ function EconomyModel:mine(dt)
         self.runCarry = self.runCarry - runs
         self.stats.runs = self.stats.runs + runs
     end
-    self.runCarry = math.min(self.runCarry, miners)
+    self.runCarry = math.min(self.runCarry, math.max(miners, 1))
 end
 
 ---The ships' wear, the fighters' upkeep and the factions' purchases for `dt`.
@@ -405,13 +414,19 @@ function EconomyModel:fleets(dt)
         if owner.credits >= self.buyReserve * price then
             local kind = nil
             if owner.marauders then
-                kind = owner.fighters < self.maxFleetPerKind and "fighters" or nil
-            else
-                local need = { haulers = owner.haulers, miners = owner.miners, fighters = owner.fighters * 2 }
-                for _, field in ipairs({ "haulers", "miners", "fighters" }) do
-                    if owner[field] < self.maxFleetPerKind and (not kind or need[field] < need[kind]) then kind = field end
+                local prey = 0
+                for _, other in pairs(self.owners) do
+                    if not other.marauders then prey = prey + other.haulers + other.miners end
                 end
+                if prey >= 2 * (owner.fighters + 1) then kind = "fighters" end
+            elseif owner.fighters + 1 <= math.ceil((owner.haulers + owner.miners) / 3) then
+                kind = "fighters"
+            elseif self.short.haulers then
+                kind = "haulers"
+            elseif self.short.miners then
+                kind = "miners"
             end
+            if kind and owner[kind] >= self.maxFleetPerKind then kind = nil end
             if kind and (yard or owner.marauders) then
                 owner.credits = owner.credits - price
                 if yard then
