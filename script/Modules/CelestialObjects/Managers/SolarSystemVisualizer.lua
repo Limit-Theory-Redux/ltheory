@@ -12,6 +12,7 @@ local Primitive           = require("Legacy.Systems.Gen.Primitive")
 local GenUtil             = require("Core.ECS.Mesh.Util.GenUtil")
 local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
+local NebulaCloudSystem   = require("Modules.CelestialObjects.Systems.NebulaCloudSystem")
 local SpatialComponents   = require("Modules.Spatial.Components")
 
 ---@class SolarSystemVisualizer
@@ -47,6 +48,9 @@ function SolarSystemVisualizer:materialize(physicsWorld)
             end
         end
     end
+
+    -- Local nebula and dust clouds round the planets (by their seeds)
+    NebulaCloudSystem:populate(physicsWorld)
 
     self:_hideEmptyRenders()
 end
