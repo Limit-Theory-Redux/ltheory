@@ -20,6 +20,7 @@ local UserSettings = require('Shared.UserSettings')
 local UIRouter            = require('UI.HmGui.UICore.UIRouter')
 local UIPageMainMenu      = require('UI.HmGui.Pages.MainMenu')
 local UIPageGameplay      = require('UI.HmGui.Pages.Gameplay')
+local SettingsView        = require('UI.HmGui.Views.MainMenu.Settings')
 local UIViewInGame        = require('UI.HmGui.Views.Gameplay.InGame')
 local ApplicationBindings = require('States.ApplicationBindings')
 
@@ -295,7 +296,7 @@ function LimitTheoryRedux:cleanupMenuBackground()
 end
 
 --- Open the in-game pause menu (Escape). The Gameplay page's Paused view
---- provides Return to Game / Controls / Back to Main Menu / Exit.
+--- provides Return to Game / Controls / Settings / Back to Main Menu / Exit.
 function LimitTheoryRedux:openPauseMenu()
     self.pauseMenuOpen = true
     GameState:Pause()
@@ -309,6 +310,10 @@ end
 function LimitTheoryRedux:closePauseMenu()
     self.pauseMenuOpen = false
     self.controlsOpen = false
+    if self.settingsOpen then
+        self.settingsOpen = false
+        SettingsView:clearOpenedFrom()
+    end
     UIPageGameplay:setView("In_Game")
     GameState:Unpause()
     -- Re-apply the gameplay cursor state for the current camera mode
@@ -327,6 +332,20 @@ end
 --- Back from the Controls screen to the pause menu.
 function LimitTheoryRedux:closeControls()
     self.controlsOpen = false
+    UIPageGameplay:setView("Paused")
+end
+
+--- Show the Settings screen over the game; the game stays paused, and Back
+--- (or Escape) leads to the pause menu.
+function LimitTheoryRedux:openSettings()
+    self.settingsOpen = true
+    SettingsView:openFrom(UIPageGameplay, function() self:closeSettings() end)
+end
+
+--- Back from the Settings screen to the pause menu.
+function LimitTheoryRedux:closeSettings()
+    self.settingsOpen = false
+    SettingsView:clearOpenedFrom()
     UIPageGameplay:setView("Paused")
 end
 
@@ -1022,12 +1041,15 @@ function LimitTheoryRedux:onInput(data)
     if not self.playerShip then return end
     local dt = data:deltaTime()
 
-    -- Escape toggles the pause menu (Return to Game / Controls / Back to Main
-    -- Menu / Exit); from the Controls screen it goes back to the pause menu.
-    -- In a system map it only freezes the sim (as P does), so the map stays usable.
+    -- Escape toggles the pause menu (Return to Game / Controls / Settings /
+    -- Back to Main Menu / Exit); from the Controls and Settings screens it
+    -- goes back to the pause menu. In a system map it only freezes the sim
+    -- (as P does), so the map stays usable.
     if Input:isPressed(ApplicationBindings.Escape) then
         if self.controlsOpen then
             self:closeControls()
+        elseif self.settingsOpen then
+            SettingsView:back() -- asks about unsaved changes first, like Back
         elseif self.pauseMenuOpen then
             self:closePauseMenu()
         elseif self.mapMode > 0 then
