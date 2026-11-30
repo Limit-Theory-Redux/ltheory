@@ -198,6 +198,12 @@ function Renderer:swapBuffers() end
 ---@param starDir Vec3f
 function Renderer:setCamera(view, proj, starDir) end
 
+-- Set the strength of the space haze (the fog, its glow and the veil over
+-- the backdrop; `res/shader/include/space_fog.glsl`) of the passes that
+-- begin from now on (and of the open pass): 1 is the shaders' own, 0 none.
+---@param strength number
+function Renderer:setSpaceHaze(strength) end
+
 -- Set the environment cube maps (`envMap` and `irMap` of group 0) of the
 -- passes that begin from now on (and of the open pass). Replaces
 -- the old per-shader `envMap`/`irMap` variables.

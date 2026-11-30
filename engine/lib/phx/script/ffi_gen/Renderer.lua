@@ -58,6 +58,7 @@ function Loader.defineType()
             void            Renderer_Resize                 (Renderer*, uint32 width, uint32 height);
             void            Renderer_SwapBuffers            (Renderer*);
             void            Renderer_SetCamera              (Renderer*, Matrix const* view, Matrix const* proj, Vec3f const* starDir);
+            void            Renderer_SetSpaceHaze           (Renderer*, float strength);
             void            Renderer_SetEnvironment         (Renderer*, TexCube const* envMap, TexCube const* irMap);
             BindGroup*      Renderer_CreateBindGroup        (Renderer*, BindGroupDesc const* desc);
         ]]
@@ -126,6 +127,7 @@ function Loader.defineType()
                 resize                 = libphx.Renderer_Resize,
                 swapBuffers            = libphx.Renderer_SwapBuffers,
                 setCamera              = libphx.Renderer_SetCamera,
+                setSpaceHaze           = libphx.Renderer_SetSpaceHaze,
                 setEnvironment         = libphx.Renderer_SetEnvironment,
                 createBindGroup        = function(self, desc)
                     local _instance = libphx.Renderer_CreateBindGroup(self, desc)

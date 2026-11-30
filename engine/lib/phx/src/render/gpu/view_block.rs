@@ -11,6 +11,9 @@ pub struct CameraState {
     pub view: Mat4,
     pub proj: Mat4,
     pub star_dir: Vec3,
+    /// Strength of the space haze (`Renderer:setSpaceHaze`): 1 the
+    /// shaders' own, 0 none. Goes to the w of `ubo_starDir`.
+    pub space_haze: f32,
 }
 
 impl Default for CameraState {
@@ -19,6 +22,7 @@ impl Default for CameraState {
             view: Mat4::IDENTITY,
             proj: Mat4::IDENTITY,
             star_dir: Vec3::Y,
+            space_haze: 1.0,
         }
     }
 }
@@ -39,7 +43,8 @@ pub struct ViewBlock {
     /// xyz = eye position (camera-relative rendering keeps it at the
     /// origin), w = 1.
     pub eye: [f32; 4],
-    /// xyz = direction towards the primary light.
+    /// xyz = direction towards the primary light, w = the space haze's
+    /// strength (`CameraState::space_haze`).
     pub star_dir: [f32; 4],
     /// Orthographic projection for the pass (was ShaderVar `mProjUI`).
     pub m_proj_ui: [f32; 16],
@@ -99,7 +104,12 @@ impl ViewBlock {
             m_view_inv: camera.view.inverse().to_cols_array(),
             m_proj_inv: camera.proj.inverse().to_cols_array(),
             eye: [0.0, 0.0, 0.0, 1.0],
-            star_dir: [camera.star_dir.x, camera.star_dir.y, camera.star_dir.z, 0.0],
+            star_dir: [
+                camera.star_dir.x,
+                camera.star_dir.y,
+                camera.star_dir.z,
+                camera.space_haze,
+            ],
             m_proj_ui: [0.0; 16],
             m_world_view_ui: Mat4::IDENTITY.to_cols_array(),
             viewport: [0.0; 4],

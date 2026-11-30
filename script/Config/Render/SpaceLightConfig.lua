@@ -8,6 +8,9 @@
 -- For a run, LTHEORY_NO_FOG=1, LTHEORY_NO_AO=1 and LTHEORY_NO_GODRAYS=1 turn
 -- each off without touching these (A/B captures).
 Config.render.spaceLight = {
+    -- Strength of the space haze, the default of Settings > Graphics > Space
+    -- Haze: 1 is the medium as space_fog.glsl describes it, 0 none, 2 denser
+    haze = 1.0,
     -- The raymarched space fog
     fog = {
         enable       = true,
