@@ -51,8 +51,10 @@ local function contractRow(ctx, row)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     if row.total then
         -- A delivery: the fee a unit, and in all for what your hold can carry of what is still wanted.
-        Style.money(row.total, 14, C.UpInk)
-        Style.text(string.format("+%d a unit, %d units", row.pay, row.units), 11, C.Ink3, F.Regular)
+        Style.money(row.total, 14, row.units > 0 and C.UpInk or C.Ink3)
+        local detail = row.units > 0 and string.format("+%d a unit, %d unit%s", row.pay, row.units, row.units == 1 and "" or "s")
+            or string.format("+%d a unit, too heavy for your hold", row.pay)
+        Style.text(detail, 11, C.Ink3, F.Regular)
     else
         Style.money(row.pay, 14, row.playable and C.UpInk or C.Ink2)
     end
