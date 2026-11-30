@@ -3,8 +3,8 @@
 -- occupation, market) and has the Undock button; a strip along the top carries the market's alerts
 -- and prices, and short messages (a trade done); the chosen screen fills the rest.
 --
--- Of the screens, the commodity exchange and Projects are built; the others are listed, dimmed, for
--- the layout's sake and say so when picked.
+-- Of the screens, those not built yet are listed, dimmed, for the layout's sake and say so when
+-- picked.
 
 local Registry = require("Core.ECS.Registry")
 local NameComponent = require("Modules.Core.Components.NameComponent")
@@ -20,6 +20,8 @@ local CargoHold = require("UI.HmGui.Views.Gameplay.Docked.CargoHold")
 local Fleets = require("UI.HmGui.Views.Gameplay.Docked.Fleets")
 local Contracts = require("UI.HmGui.Views.Gameplay.Docked.Contracts")
 local Shipyard = require("UI.HmGui.Views.Gameplay.Docked.Shipyard")
+local Finances = require("UI.HmGui.Views.Gameplay.Docked.Finances")
+local FactionsScreen = require("UI.HmGui.Views.Gameplay.Docked.Factions")
 
 local C = Style.Color
 local F = Style.Font
@@ -41,7 +43,10 @@ local MESSAGE_FADE_S = 0.6
 -- The rail's screens by section; `draw` marks a built one.
 local SECTIONS = {
     { title = "Ship", items = { { name = "Cargo hold", draw = CargoHold.draw }, { name = "Loadout" }, { name = "Ship overview" }, { name = "Scanner database" } } },
-    { title = "Occupation", items = { { name = "Fleets", draw = Fleets.draw }, { name = "Projects", draw = Projects.draw }, { name = "Factions" }, { name = "Finances" } } },
+    { title = "Occupation", items = {
+        { name = "Fleets", draw = Fleets.draw }, { name = "Projects", draw = Projects.draw },
+        { name = "Factions", draw = FactionsScreen.draw }, { name = "Finances", draw = Finances.draw },
+    } },
     { title = "Market", items = {
         { name = "Commodities", draw = Commodities.draw },
         { name = "Global market" }, { name = "Contracts", draw = Contracts.draw }, { name = "Data & intel" },
