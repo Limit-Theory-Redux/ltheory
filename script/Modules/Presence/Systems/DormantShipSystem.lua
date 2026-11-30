@@ -392,7 +392,7 @@ function DormantShipSystem:fight(ship, dormant, dt)
     if dps <= 0 or not health or health:isDestroyed() then return end
     local damage = dps * dt
     health:setCurrentHealth(math.max(0, health:getCurrentHealth() - damage))
-    require("Shared.Helpers.DamageEvents").report(target.id, ship, damage)
+    require("Shared.Helpers.DamageEvents"):report(target.id, ship, damage)
 end
 
 ---The `ShipKindDefs` entry of a spawned ship (its kind, as the spawner made it), or nil.
