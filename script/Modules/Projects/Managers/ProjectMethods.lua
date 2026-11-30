@@ -44,6 +44,8 @@ ProjectMethods.Security = {
 }
 
 ProjectMethods.feeShare = 0.2
+-- An owner this cautious or less may steal (Acquire's Steal), as may a marauder.
+ProjectMethods.stealCaution = 0.3
 -- A method that works with the owner's own ships (Mine, Produce, OwnFighters) gives way to the next
 -- (hiring) when it has got nowhere after this long.
 ProjectMethods.ownGiveUpS = 600
@@ -203,7 +205,7 @@ end
 local function stalled(data)
     local now = MarketplaceSystem:now()
     if now - (data.methodSince or now) < ProjectMethods.ownGiveUpS then return false end
-    if data.kind == "Supply" then
+    if data.kind == "Supply" or data.kind == "Acquire" then
         local station = alive(data.target.station)
         local inventory = station and station:get(Economy.Inventory)
         local have = inventory and InventoryManager:count(inventory, data.target.item) or 0
@@ -400,6 +402,47 @@ local Methods = {
             data.contract.fee = ProjectMethods.haulFee(data)
         end,
     },
+    -- Acquire: the owner's raiders hold up haulers carrying the item, for an owner whose character
+    -- allows it (a marauder, or caution under `stealCaution`); the item they take goes to the project's
+    -- station, and each unit earns the raider the fee (`ProjectMethods.payStolen`).
+    Steal = {
+        usable = function(data)
+            local owner = alive(data.ownerId)
+            local FactionManager = require("Modules.Factions.Managers.FactionManager")
+            local lawless = (owner and FactionManager:isMarauders(FactionManager:factionOf(owner)))
+                or ProjectMethods.cautionOf(data.ownerId) < ProjectMethods.stealCaution
+            return lawless and data.escrow > 0 and alive(data.target.station) ~= nil
+                and ownShips(data.ownerId, function(ship) return ship:get(require("Modules.Constructs.Components").WeaponControl) ~= nil end) > 0
+        end,
+        start = function(project, data)
+            startHaul(data, { kind = "steal", takers = ProjectDefs.Takers.Own })
+            data.note = string.format("own raiders steal it, %d a unit", data.contract.fee)
+        end,
+        step = function(project, data)
+            if stalled(data) then return ProjectMethods.giveUpMethod(data) end
+            data.contract.fee = ProjectMethods.haulFee(data)
+        end,
+    },
+    -- Explore: whoever its `takers` allows that reaches the region first is paid what the escrow holds.
+    Scout = {
+        usable = function(data) return data.escrow > 0 end,
+        start = function(project, data)
+            local t = data.target
+            data.contract = { kind = "scout", x = t.x, y = t.y, z = t.z, radius = t.radius, payout = data.escrow }
+            data.note = string.format("scouting contract, %d", data.escrow)
+        end,
+        step = function(project, data)
+            local t, contract = data.target, data.contract
+            if not contract then return end
+            contract.payout = data.escrow
+            local scout = ProjectMethods.scoutIn(data)
+            if scout then
+                t.seenBy = scout.id
+                local paid = ProjectManager:pay(project, scout, data.escrow, "contract")
+                Log.Debug("[Projects] %s explored region for %d, paid %d", tostring(scout), data.ownerId, paid)
+            end
+        end,
+    },
     -- Supply: the owner's own miners mine the item and sell it to the station, paid the fee a unit.
     Mine = {
         usable = function(data)
@@ -562,6 +605,67 @@ function ProjectMethods.payHaul(ship, stationId, itemId, sold)
     local contract = ProjectMethods.contracts("haul")[stationId .. ":" .. itemId]
     if not contract or not ProjectMethods.mayTake(contract.data, ship) then return 0, 0 end
     return ProjectManager:pay(contract.project, ship, contract.fee * sold, "contract"), contract.fee
+end
+
+---A ship in an Explore project's region that may take its contract (an economic ship or the
+---player's), or nil.
+---@param data ProjectComponent
+---@return Entity|nil
+function ProjectMethods.scoutIn(data)
+    local t = data.target
+    local PhysicsComponents = require("Modules.Physics.Components")
+    local function inRegion(ship)
+        local rbCmp = ship and Registry:hasEntity(ship) and ship:get(PhysicsComponents.RigidBody)
+        local body = rbCmp and rbCmp:getRigidBody()
+        if not body then return false end
+        local p = body:getPos()
+        local dx, dy, dz = p.x - t.x, p.y - t.y, p.z - t.z
+        return dx * dx + dy * dy + dz * dz <= t.radius * t.radius and ProjectMethods.mayTake(data, ship)
+    end
+    local ok, PlayerManager = pcall(require, "Modules.Player.Managers.PlayerManager")
+    local player = ok and PlayerManager:getShip()
+    if player and inRegion(player) then return player end
+    for commander in Registry:view(Economy.EconomyAgent) do
+        local ship = require("Modules.People.Managers.PeopleManager"):postOf(commander)
+        if inRegion(ship) then return ship end
+    end
+    return nil
+end
+
+---A raider took `quantity` of an item: if an open Steal contract of its owner wants that item, the
+---units go to the contract's station and the raider is paid the fee for each, out of the escrow.
+---Returns the units handed over.
+---@param raider Entity
+---@param itemId integer
+---@param quantity integer
+---@return integer
+function ProjectMethods.payStolen(raider, itemId, quantity)
+    for project, data in Registry:view(ProjectComponent) do
+        local c = data:isOpen() and data.contract
+        if c and c.kind == "steal" and c.item == itemId and ProjectMethods.mayTake(data, raider) then
+            local station = alive(c.station)
+            local raiderHold = raider:get(Economy.Inventory)
+            local inventory = station and station:get(Economy.Inventory)
+            if inventory and raiderHold and InventoryManager:remove(raiderHold, itemId, quantity) then
+                InventoryManager:add(inventory, itemId, quantity)
+                ProjectManager:pay(project, raider, c.fee * quantity, "contract")
+                return quantity
+            end
+        end
+    end
+    return 0
+end
+
+---The item an open Steal contract of the raider's owner wants, or nil (its raiders hunt haulers
+---carrying it first).
+---@param raider Entity
+---@return integer|nil
+function ProjectMethods.stealWanted(raider)
+    for _, data in Registry:view(ProjectComponent) do
+        local c = data:isOpen() and data.contract
+        if c and c.kind == "steal" and ProjectMethods.mayTake(data, raider) then return c.item end
+    end
+    return nil
 end
 
 ---The open contracts of a kind, keyed `station:item`, each `{ project, data, fee }`.
