@@ -35,6 +35,15 @@ layout(std140) uniform Params {
     vec4 eyeFrac[3];      // per octave: the eye's position inside that cell, in cells
     vec4 occluders[8];    // camera-relative centre, radius
     int occluderCount;
+    int blobCount;        // local nebula and dust clouds (NebulaCloudSystem)
+    int blobSteps;        // samples through each blob a ray crosses
+    float blobScatter;    // share of the star's light the dust scatters
+    vec4 blobPos[16];     // camera-relative centre, w: signed density (< 0 carves)
+    vec4 blobRadii[16];   // xyz radii, world units
+    vec4 blobColor[16];   // the dust's tint
+    float blobAmbient;    // share of the nebula's light it scatters
+    float blobSelfShadow; // how dark its far side from the star gets
+    float blobWisp;       // how much the noise breaks it into wisps (0..1)
 };
 
 #group 3
@@ -108,6 +117,95 @@ float sunVisibility(vec3 p, int mask) {
     return vis;
 }
 
+// --- Local nebula and dust clouds -------------------------------------------------
+// Soft ellipsoids: (1 - r^2)^2 inside, r the distance in the blob's radii.
+float blobProfile(int i, vec3 p) {
+    vec3 q = (p - blobPos[i].xyz) / blobRadii[i].xyz;
+    float r2 = dot(q, q);
+    return r2 < 1.0 ? (1.0 - r2) * (1.0 - r2) : 0.0;
+}
+
+// What the carving blobs leave of the density at p.
+float blobCarve(vec3 p) {
+    float keep = 1.0;
+    for (int j = 0; j < 16; j++) {
+        if (j >= blobCount) break;
+        if (blobPos[j].w < 0.0) keep *= 1.0 - min(1.0, -blobPos[j].w) * blobProfile(j, p);
+    }
+    return keep;
+}
+
+// Where a ray from o along d is inside blob i: (enter, leave), enter > leave if never.
+vec2 blobInterval(int i, vec3 o, vec3 d) {
+    vec3 r = blobRadii[i].xyz;
+    vec3 oo = (o - blobPos[i].xyz) / r;
+    vec3 dd = d / r;
+    float a = dot(dd, dd), b = dot(oo, dd), c = dot(oo, oo) - 1.0;
+    float disc = b * b - a * c;
+    if (disc <= 0.0) return vec2(1.0, 0.0);
+    float s = sqrt(disc);
+    return vec2((-b - s) / a, (-b + s) / a);
+}
+
+// One octave of value noise at 1/k of the medium's finest cell, its lattice
+// kept exact round the eye (the CPU's double-precision cell, subdivided).
+float wispOctave(vec3 p, float k, uint salt) {
+    ivec3 base = ivec3(cellBase[2].xyz) * int(k) + ivec3(floor(eyeFrac[2].xyz * k));
+    vec3 frac = fract(eyeFrac[2].xyz * k);
+    return valueNoise3(base, frac + p * k / cellScale.z, salt);
+}
+
+// Wisps: three octaves (a quarter, a tenth and a twenty-fifth of the medium's
+// finest cell), the finer ones warped by the coarse one, sharpened: the blobs'
+// smooth shells break into filaments, lanes and knots.
+float blobWisps(vec3 p) {
+    float n1 = wispOctave(p, 4.0, 0x7b1du);
+    vec3 warp = vec3(n1 - 0.5) * (cellScale.z * 0.08);
+    float n2 = wispOctave(p + warp, 10.0, 0x91a7u);
+    float n3 = wispOctave(p + warp, 25.0, 0x3c5fu);
+    float n = 0.5 * n1 + 0.33 * n2 + 0.17 * n3;
+    float w = smoothstep(0.3, 0.7, n);
+    return mix(1.0, 2.2 * w * w, blobWisp);
+}
+
+// The clouds along this pixel's ray up to `limit`: the light they scatter
+// toward the eye (rgb) and what they let through (a). Each blob is marched
+// through its own interval; the star's light reaching a sample is dimmed by
+// the planets' shadows and by the blob's own dust toward the star.
+vec4 marchBlobs(vec3 V, float limit, float jitter, vec3 sunLight, vec3 ambient) {
+    vec3 scat = vec3(0.0);
+    float T = 1.0;
+    float g = 0.4;
+    float c = dot(V, lightDir);
+    float phase = 0.7 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5) + 0.3;
+    int allOccluders = (1 << occluderCount) - 1;
+    for (int i = 0; i < 16; i++) {
+        if (i >= blobCount) break;
+        float w = blobPos[i].w;
+        if (w <= 0.0) continue;
+        vec2 span = blobInterval(i, vec3(0.0), V);
+        float t0 = max(span.x, 0.0), t1 = min(span.y, limit);
+        if (t1 <= t0) continue;
+        float dt = (t1 - t0) / float(blobSteps);
+        for (int k = 0; k < 16; k++) {
+            if (k >= blobSteps) break;
+            vec3 p = V * (t0 + (float(k) + jitter) * dt);
+            float dens = w * blobProfile(i, p);
+            if (dens <= 1e-4) continue;
+            dens *= blobCarve(p) * blobWisps(p);
+            float a = 1.0 - exp(-spaceFogDensity * dens * dt);
+            // dust toward the star, through this blob (its mean profile is a half)
+            vec2 toSun = blobInterval(i, p, lightDir);
+            float tSun = exp(-blobSelfShadow * spaceFogDensity * w * 0.5 * max(toSun.y, 0.0));
+            float vis = occluderCount > 0 ? sunVisibility(p, allOccluders) : 1.0;
+            vec3 light = sunLight * (blobScatter * phase * tSun * vis) + ambient * blobAmbient;
+            scat += T * a * light * blobColor[i].rgb;
+            T *= 1.0 - a;
+        }
+    }
+    return vec4(scat, T);
+}
+
 void main() {
     vec3 V = normalize(worldDir);
     // One full-res depth, not a filtered one: at a silhouette a blend of the
@@ -138,5 +236,14 @@ void main() {
         scat += T * a * vis;
         T *= 1.0 - a;
     }
-    outColor = vec4(glowLight * scat, backdrop ? 1.0 : max(T, 1.0 - spaceFogMax));
+    // The local clouds in front of what this pixel sees (the backdrop: all of them)
+    vec4 clouds = vec4(0.0, 0.0, 0.0, 1.0);
+    if (blobCount > 0) {
+        vec3 sunLight = lightColor * nebulaLightTint(lightDir, spaceLightTint);
+        clouds = marchBlobs(V, backdrop ? 1e30 : depth, jitter, sunLight, spaceFogColor(V));
+    }
+    // Clouds and haze together: the clouds' light, and the haze's glow behind
+    // them dimmed by them; the transmittance of both (the backdrop: the clouds').
+    outColor = vec4(clouds.rgb + clouds.a * glowLight * scat,
+                    clouds.a * (backdrop ? 1.0 : max(T, 1.0 - spaceFogMax)));
 }

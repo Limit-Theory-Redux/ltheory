@@ -5,8 +5,8 @@
 -- res/shader/include/space_fog.glsl, which the materials drawn after the
 -- composite (rings, atmospheres) share.
 --
--- For a run, LTHEORY_NO_FOG=1, LTHEORY_NO_AO=1 and LTHEORY_NO_GODRAYS=1 turn
--- each off without touching these (A/B captures).
+-- For a run, LTHEORY_NO_FOG=1, LTHEORY_NO_AO=1, LTHEORY_NO_GODRAYS=1 and
+-- LTHEORY_NO_CLOUDS=1 turn each off without touching these (A/B captures).
 Config.render.spaceLight = {
     -- Strength of the space haze, the default of Settings > Graphics > Space
     -- Haze: 1 is the medium as space_fog.glsl describes it, 0 none, 2 denser
@@ -26,6 +26,17 @@ Config.render.spaceLight = {
         strength    = 0.9,  -- how dark full occlusion makes the ambient light (0..1)
         maxDistance = 1500, -- from the eye; beyond, the radius is under a pixel
         bias        = 0.05, -- world units behind a surface a tap may lie and still count as open
+    },
+    -- Local nebula and dust clouds (NebulaCloudSystem, marched by the fog pass)
+    nebulaClouds = {
+        enable       = true,
+        maxBlobs     = 16,   -- the nearest blobs the fog pass marches (the shader's array size)
+        steps        = 6,    -- samples through each blob a ray crosses (the main cost)
+        scatter      = 1.0,  -- how much of the star's light the dust scatters toward the eye
+        ambient      = 0.6,  -- how much of the nebula's light it scatters
+        selfShadow   = 1.5,  -- how dark the dust's far side from the star gets
+        wispiness    = 0.8,  -- how much the noise breaks the blobs into wisps (0..1)
+        maxDistance  = 2.0e5, -- beyond this from the eye a cloud is not drawn
     },
     -- Light shafts from the star past whatever stands in front of it
     godRays = {
