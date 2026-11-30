@@ -43,7 +43,7 @@ end
 
 function ThreatSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
-    DamageEvents.subscribe(function(victim, attacker, amount)
+    DamageEvents:subscribe(function(victim, attacker, amount)
         self:onIncident(victim, amount / self.damagePerThreat, false, attacker)
     end)
 end

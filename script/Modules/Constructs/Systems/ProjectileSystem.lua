@@ -208,8 +208,8 @@ end
 ---@param state table
 ---@param dt number
 ---Gathers the live Targetable contacts shots can hit this frame: each one's position, radius and
----health, read once for all of a frame's projectiles (`WeaponCombatSystem:postUpdate` calls it
----before stepping the batteries' shots; their positions don't change meanwhile).
+---health, read once for all of a frame's projectiles, before their shots are stepped (the contacts'
+---positions don't change meanwhile).
 ---@return table[] contacts
 function ProjectileSystem:refreshContacts()
     local Registry = require("Core.ECS.Registry")
@@ -484,7 +484,7 @@ function ProjectileSystem:applyDamage(projectile, health, amount)
         return true
     end
     health:setCurrentHealth(health:getCurrentHealth() - damage)
-    require("Shared.Helpers.DamageEvents").report(health:getEntityId(), projectile:getSource(), damage)
+    require("Shared.Helpers.DamageEvents"):report(health:getEntityId(), projectile:getSource(), damage)
     return true
 end
 
