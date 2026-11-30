@@ -112,6 +112,13 @@ local function stillWanted(data)
     return math.max(0, (t.quantity or 0) - have)
 end
 
+---The units a Supply or Acquire project still wants at its station.
+---@param data ProjectComponent
+---@return integer
+function ProjectMethods.stillWanted(data)
+    return stillWanted(data)
+end
+
 ---The fee a unit of a Haul contract pays now.
 ---@param data ProjectComponent
 ---@return integer
