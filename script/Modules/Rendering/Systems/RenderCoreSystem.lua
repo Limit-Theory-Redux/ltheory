@@ -67,6 +67,7 @@ function RenderCoreSystem:registerVars()
         volumetricFog   = Config.render.spaceLight.fog.enable and os.getenv('LTHEORY_NO_FOG') == nil,
         ambientOcclusion = Config.render.spaceLight.ambientOcclusion.enable and os.getenv('LTHEORY_NO_AO') == nil,
         godRays         = Config.render.spaceLight.godRays.enable and os.getenv('LTHEORY_NO_GODRAYS') == nil,
+        nebulaClouds    = Config.render.spaceLight.nebulaClouds.enable and os.getenv('LTHEORY_NO_CLOUDS') == nil,
         frustumCulling  = Config.render.general.frustumCulling,
     }
 
@@ -757,6 +758,13 @@ function RenderCoreSystem:setDirectionalLights(lights)
     self.directionalLights = lights
 end
 
+--- The local nebula and dust clouds' blobs nearest the eye, for the fog pass
+--- (NebulaCloudSystem:blobsNear); nil or empty for none.
+---@param blobs NebulaRenderBlob[]|nil
+function RenderCoreSystem:setNebulaBlobs(blobs)
+    self.nebulaBlobs = blobs
+end
+
 --- Enable or disable the deferred lighting pass for the active scene
 ---@param enabled boolean
 function RenderCoreSystem:setDeferredLightingEnabled(enabled)
@@ -925,6 +933,21 @@ function RenderCoreSystem:volumetricFog(target, depth, eye)
     end
 
     packOccluders(p, light and light.occluders)
+
+    -- The local clouds' blobs (arrays are float lanes, 4 per vec4)
+    local clouds = Config.render.spaceLight.nebulaClouds
+    local blobs = self.settings.nebulaClouds and self.nebulaBlobs or nil
+    local nb = blobs and math.min(#blobs, 16) or 0
+    for i = 1, nb do
+        local b, k = blobs[i], (i - 1) * 4
+        p.blobPos[k], p.blobPos[k + 1], p.blobPos[k + 2], p.blobPos[k + 3] = b.x, b.y, b.z, b.density
+        p.blobRadii[k], p.blobRadii[k + 1], p.blobRadii[k + 2] = b.radii.x, b.radii.y, b.radii.z
+        p.blobColor[k], p.blobColor[k + 1], p.blobColor[k + 2] = b.color.x, b.color.y, b.color.z
+    end
+    p.blobCount = nb
+    p.blobSteps = clouds.steps
+    p.blobScatter, p.blobAmbient = clouds.scatter, clouds.ambient
+    p.blobSelfShadow, p.blobWisp = clouds.selfShadow, clouds.wispiness
 
     pass:drawFullscreen()
     pass:finish()
