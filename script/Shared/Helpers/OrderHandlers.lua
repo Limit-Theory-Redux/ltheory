@@ -115,8 +115,18 @@ end
 ---@param world NavWorldComponent
 ---@param head OrderHead
 ---@param spec OrbitOrderComponent
+---A virtual ship (`DormantShipSystem`, its body out of the physics world) that a ship in the scene
+---follows or circles comes into the scene: the world tracks bodies in it.
+---@param entity Entity|nil
+local function inScene(entity)
+    if entity and entity:get(require("Modules.Presence.Components").Dormant) then
+        require("Modules.Presence").DormantShips:wake(entity)
+    end
+end
+
 local function startOrbit(world, head, spec)
     local target = Registry:getEntityById(spec:getTargetEntityId())
+    inScene(target)
     local normal = spec:getChosenNormal()
     if not normal then
         normal = orbitPlane(head.ship, target)
@@ -132,6 +142,7 @@ end
 ---@param spec FollowOrderComponent
 local function startFollow(world, head, spec)
     local leader = Registry:getEntityById(spec:getLeaderEntityId())
+    inScene(leader)
     local offset = spec:getOffset()
     world:getNav():setFollow(head.slot, bodyOf(leader), offset.x, offset.y, offset.z, head.goal.arrivalRadius)
 end

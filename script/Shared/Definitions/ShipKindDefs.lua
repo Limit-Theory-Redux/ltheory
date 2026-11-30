@@ -20,6 +20,7 @@
 ---@field shieldRegen number|nil Shield it recharges a second, after a few seconds without a hit
 ---@field flightProfile string|nil Its flight profile, a key of `Enums.FlightProfile` (Solo by default)
 ---@field sizeClass string|nil Its `Enums.Target.SizeClass` as a target ("small" by default)
+---@field virtualDps number|nil Hull damage a second it deals in a fight away from the camera (`DormantShipSystem`), for an armed kind
 ---@field hullHealth number|nil Its hull's strength (the hull generator's default when nil). Tuned for combat
 ---at the doctrines' combat speeds: a fighter lasts about forty seconds in a dogfight.
 ---@field doctrine string|nil How it fights (`CombatDoctrineDefs`), when not by its hull size
@@ -30,14 +31,14 @@ local ShipKinds = {
         hull = Enums.ShipHulls.Small, flightProfile = "Freighter" },
     Miner = { name = "Miner", capacity = 480, miningLaser = true, armed = false, credits = 500, crew = { "Captain", "Hand" }, scrap = 45, wreckIntegrity = 250, hullHealth = 1200,
         hull = Enums.ShipHulls.Small, flightProfile = "Freighter" },
-    Fighter = { name = "Fighter", capacity = 120, miningLaser = false, armed = true, credits = 2000, crew = { "Captain" }, scrap = 25, wreckIntegrity = 150, hullHealth = 600 },
+    Fighter = { name = "Fighter", capacity = 120, miningLaser = false, armed = true, credits = 2000, crew = { "Captain" }, scrap = 25, wreckIntegrity = 150, hullHealth = 600, virtualDps = 30 },
     Bomber = { name = "Bomber", capacity = 150, miningLaser = false, armed = true, credits = 3500,
         crew = { "Captain", "Hand" }, scrap = 40, wreckIntegrity = 300,
-        armament = "Bomber", hull = Enums.ShipHulls.Small, sizeClass = "small", hullHealth = 1800, doctrine = "Bomber",
+        armament = "Bomber", hull = Enums.ShipHulls.Small, sizeClass = "small", hullHealth = 1800, doctrine = "Bomber", virtualDps = 50,
         shield = 500, shieldRegen = 25 },
     Frigate = { name = "Frigate", capacity = 300, miningLaser = false, armed = true, credits = 12000,
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 140, wreckIntegrity = 900,
-        armament = "Frigate", hull = Enums.ShipHulls.Medium, sizeClass = "medium", hullHealth = 10000, flightProfile = "Warship",
+        armament = "Frigate", hull = Enums.ShipHulls.Medium, sizeClass = "medium", hullHealth = 10000, flightProfile = "Warship", virtualDps = 120,
         shield = 3000, shieldRegen = 75 },
 }
 
