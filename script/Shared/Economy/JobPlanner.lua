@@ -30,9 +30,10 @@ JobPlanner.Layout = {
     Trade = { Source = 0, Destination = 1, Item = 2, Buy = 3, Sell = 4, Supply = 5, Demand = 6, Fee = 7,
         ContractFee = 8, Takers = 9, ContractOwner = 10, ContractFaction = 11, Stride = 12 },
     Mining = { Rock = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, UseRate = 6, Stride = 7 },
-    Patrol = { Station = 0, Payout = 1, Duration = 2, Slots = 3, Stride = 4 },
+    -- A security contract's `Takers` (as a Trade's), its project's owner and the owner's faction.
+    Patrol = { Station = 0, Payout = 1, Duration = 2, Slots = 3, Takers = 4, Owner = 5, Faction = 6, Stride = 7 },
     -- Security at a danger hotspot (a place among the rocks), for the ships of the faction that pays.
-    Sweep = { Spot = 0, Faction = 1, Payout = 2, Duration = 3, Slots = 4, Defense = 5, Stride = 6 },
+    Sweep = { Spot = 0, Faction = 1, Payout = 2, Duration = 3, Slots = 4, Defense = 5, Takers = 6, Owner = 7, Stride = 8 },
     -- Scrap in a wreck (a place among the rocks) and a station that bids for it.
     Salvage = { Wreck = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, Stride = 6 },
     -- What an agent carries, and the rocks it has given up on until a time: by the agent's index (1-based).
@@ -163,6 +164,12 @@ function JobPlanner.planAll(s, checkpoint)
         if offer.Takers == 2 then return a.Owner == offer.ContractOwner end
         if offer.Takers == 1 then return a.Faction ~= 0 and a.Faction == offer.ContractFaction end
         return not isHostile(a.Faction, offer.ContractFaction)
+    end
+    ---Whether an agent may take a security contract (`Patrol`/`Sweep` `Takers`, `Owner`, `Faction`).
+    local function mayTakeSecurity(a, offer)
+        if offer.Takers == 2 then return a.Owner == offer.Owner end
+        if offer.Takers == 1 then return a.Faction ~= 0 and a.Faction == offer.Faction end
+        return not isHostile(a.Faction, offer.Faction)
     end
     local victims = {}
     for _, row in ipairs(records(s.victims, L.Victims)) do victims[row.Faction] = row.Count end
@@ -355,18 +362,16 @@ function JobPlanner.planAll(s, checkpoint)
             elseif a.Faction ~= 0 then
                 for _, offer in ipairs(patrols) do
                     local place = placeOfStation(offer.Station)
-                    if place and stations[place].Faction == a.Faction and claimed("patrol:" .. offer.Station) < offer.Slots then
+                    if place and mayTakeSecurity(a, offer) and claimed("patrol:" .. offer.Station) < offer.Slots then
                         consider({ kind = Kind.Patrol, destination = offer.Station, payout = offer.Payout,
                             duration = offer.Duration, score = offer.Payout / (fromHere[place] + offer.Duration) })
                     end
                 end
-                -- A defense or a sweep at a hotspot its faction pays for (Item 1: defense), or an
-                -- escort of a ship of a faction it is not hostile to (Item 2).
+                -- A defense or a sweep at a hotspot (Item 1: defense), or an escort of a ship (Item 2),
+                -- whose contract it may take.
                 for _, offer in ipairs(sweeps) do
                     local place = placeOfRock(offer.Spot)
-                    local ours = offer.Defense == 2 and not isHostile(a.Faction, offer.Faction)
-                        or offer.Faction == a.Faction
-                    if place and ours and claimed("sweep:" .. offer.Spot) < offer.Slots then
+                    if place and mayTakeSecurity(a, offer) and claimed("sweep:" .. offer.Spot) < offer.Slots then
                         consider({ kind = Kind.Sweep, source = offer.Spot, item = offer.Defense, payout = offer.Payout,
                             duration = offer.Duration, score = offer.Payout / (fromHere[place] + offer.Duration) })
                     end

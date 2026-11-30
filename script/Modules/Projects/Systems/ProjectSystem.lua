@@ -8,7 +8,7 @@ local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 -- Design: doc/script/projects.md
 
 ---The project manager's clock (doc/script/projects.md): every `checkS` it looks at each open
----project. One whose done-condition holds is finished done (its escrow refunded, its parent told,
+---project. One whose done-condition holds settles with its planner (`done`) and is finished done (its escrow refunded, its parent told,
 ---its `next` started); one whose `failIf` holds is finished failed. A project still `planning` asks
 ---its planner (`setPlanner`: the methods, `ProjectMethods`) for a way, and a parent whose child ended
 ---hears of it through the planner too. Ended projects are forgotten after `keepEndedS`. Runs at
@@ -24,7 +24,7 @@ function ProjectSystem:registerVars()
     self.checkS = 2
     self.untilCheck = 0
     self.keepEndedS = 1800
-    ---@type table|nil { plan = fun(project, data), childEnded = fun(project, data, child, status), step = fun(project, data) }
+    ---@type table|nil { plan, step, done (before a project done is finished), childEnded }
     self.planner = nil
 end
 
@@ -63,6 +63,7 @@ function ProjectSystem:check()
         local data = project:get(ProjectComponent)
         if data and data:isOpen() then
             if ProjectConditions.holds(data.condition) then
+                if planner and planner.done then planner.done(project, data) end
                 ProjectManager:finish(project, "done")
             elseif data.failIf and ProjectConditions.holds(data.failIf) then
                 ProjectManager:finish(project, "failed")

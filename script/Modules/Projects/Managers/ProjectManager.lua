@@ -92,6 +92,21 @@ function ProjectManager:pay(project, payee, amount, category)
     return paid
 end
 
+---Moves up to `amount` more from the owner's account into a project's escrow (a standing project
+---topping itself up). Returns what was moved.
+---@param project Entity
+---@param amount number
+---@return number
+function ProjectManager:fund(project, amount)
+    local data = self:dataOf(project)
+    local owner = data and alive(data.ownerId)
+    if not owner then return 0 end
+    local moved = math.floor(math.min(amount, AccountManager:balanceOf(owner)))
+    if moved <= 0 or not AccountManager:withdraw(AccountManager:accountOf(owner), moved, "projects") then return 0 end
+    data.escrow = data.escrow + moved
+    return moved
+end
+
 ---Spends `amount` of a project's escrow on something no one is paid for here (a ship bought from no
 ---shipyard). Returns what was spent (nothing when the escrow holds less).
 ---@param project Entity

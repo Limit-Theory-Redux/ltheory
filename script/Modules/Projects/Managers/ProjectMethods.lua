@@ -19,22 +19,41 @@ local function alive(id)
 end
 
 ---How projects are planned and followed: each kind's methods (`ProjectDefs`), and the contracts
----they post on the job board. The planner `ProjectSystem` uses (`plan`, `step`, `childEnded`).
+---they post on the job board. The planner `ProjectSystem` uses (`plan`, `step`, `done`, `childEnded`).
 ---
 ---**Haul** (Supply): a contract on the job board for the station's input: every unit delivered to
 ---the station's bid earns a fee on top of the price, paid out of the project's escrow, at most
 ---`feeShare` of the item's start price and what the escrow holds for the units still wanted.
+---
+---**HireSecurity** (Secure), **HireGuards** (Guard), **HireEscort** (Escort): a security contract on
+---the job board (a patrol at a station, a sweep or a defense at a hotspot, an escort of a ship), its
+---pay a job out of the escrow at most what the escrow holds for its slots (`Security`). **Bounty**
+---(Destroy): the escrow goes to whoever destroys the target, when the captains `takers` allows.
 ---@class ProjectMethods
 local ProjectMethods = {}
+
+-- The terms of security contracts: pay by threat (a station's) or danger (a hotspot's), its caps and
+-- lengths, and the slots a threat calls for.
+ProjectMethods.Security = {
+    payPerThreat = 250, maxPayout = 3000, patrolS = 150, threatPerSlot = 3,
+    -- A defense: an attacker was seen at the hotspot within `defenseWindowS`; else a sweep.
+    defenseWindowS = 30, defenseS = 60, defensePerDanger = 500, defenseMax = 2500,
+    sweepS = 150, sweepPerDanger = 250, sweepMax = 1500,
+    guardSlots = 2, guardPayout = 50,
+    escortS = 120,
+}
 
 ProjectMethods.feeShare = 0.2
 -- A Fleet project orders one ship at a time, at most this often; a ship order gives up after this long.
 ProjectMethods.orderEveryS = 30
-ProjectMethods.orderGiveUpS = 900
+ProjectMethods.orderGiveUpS = 1500
+-- A ship order that finds no hull for this long supplies the shipyard's parts for one instead.
+ProjectMethods.orderWaitS = 300
 
 ---What buys ships for projects (the spawner, which knows the shipyards): `estimate(role)` the price
 ---of one, `count(ownerId, role)` the owner's ships of the role, `order(project, data)` buys one out of
----the project's escrow and spawns it, returning true when it did.
+---the project's escrow and spawns it, returning true when it did, `ready()` whether a hull is on hand,
+---`parts()` a shipyard and the parts `{ item, count }` one hull takes there.
 ---@type table|nil
 local shipyard = nil
 
@@ -91,17 +110,90 @@ function ProjectMethods.haulFee(data)
     return math.floor(math.min(cap, data.escrow / wanted))
 end
 
+---The terms of a Secure project's contract now: a patrol at its station, or a sweep (a defense, when
+---an attacker was seen there just now) at its hotspot; nil once there is nothing to secure.
+---@param data ProjectComponent
+---@return table|nil
+local function securityTerms(data)
+    local S, t = ProjectMethods.Security, data.target
+    local threats = require("Modules.Factions.Systems.ThreatSystem")
+    if t.spot then
+        local spot = threats:getHotspot(t.spot)
+        if not spot or spot.danger <= 0 then return nil end
+        local last = threats:lastAttacker(spot)
+        local defense = last ~= nil and MarketplaceSystem:now() - last.at <= S.defenseWindowS
+        local perDanger, maxPay = S.sweepPerDanger, S.sweepMax
+        if defense then perDanger, maxPay = S.defensePerDanger, S.defenseMax end
+        local slots = math.max(1, math.ceil(spot.danger / S.threatPerSlot))
+        return { kind = "sweep", spot = t.spot, defense = defense, slots = slots,
+            duration = defense and S.defenseS or S.sweepS,
+            payout = math.floor(math.min(maxPay, spot.danger * perDanger, data.escrow / slots)) }
+    end
+    local station = alive(t.station)
+    local threat = station and threats:threatOf(station) or 0
+    if threat <= 0 then return nil end
+    local slots = math.max(1, math.ceil(threat / S.threatPerSlot))
+    return { kind = "patrol", station = t.station, slots = slots, duration = S.patrolS,
+        payout = math.floor(math.min(S.maxPayout, threat * S.payPerThreat, data.escrow / slots)) }
+end
+
+---Whether an open Secure project covers a station (its guards then give way to its patrols).
+---@param stationId integer
+---@return boolean
+local function secured(stationId)
+    for _, data in Registry:view(ProjectComponent) do
+        if data.kind == "Secure" and data.target.station == stationId and data:isOpen() then return true end
+    end
+    return false
+end
+
 local Methods = {
     -- BuildShip: buy a hull at a shipyard (or from no shipyard, at the spawner's price) out of escrow.
     OrderAtShipyard = {
         usable = function() return shipyard ~= nil end,
-        start = function(project, data) data.note = "ordering at a shipyard" end,
+        start = function(project, data)
+            data.note, data.orderSince = "ordering at a shipyard", MarketplaceSystem:now()
+        end,
         step = function(project, data)
             if shipyard.order(project, data) then
                 data.note = "ship built"
                 ProjectManager:finish(project, "done")
+            elseif MarketplaceSystem:now() - data.orderSince > ProjectMethods.orderWaitS and shipyard.parts
+                and shipyard.parts() ~= nil then
+                -- No hull to be had soon: its parts are supplied instead.
+                ProjectMethods.giveUpMethod(data)
             else
                 data.note = string.format("waiting for a hull (escrow %d)", data.escrow)
+            end
+        end,
+    },
+    -- BuildShip: a Supply sub-project for each part a hull takes at a shipyard (its stock and one
+    -- hull's worth), funded out of the escrow; once the shipyard has a hull on hand the parts' projects
+    -- end (their escrow back) and the hull is bought.
+    SupplyParts = {
+        usable = function() return shipyard ~= nil and shipyard.parts ~= nil and shipyard.parts() ~= nil end,
+        start = function(project, data)
+            local yard, parts = shipyard.parts()
+            local inventory = yard:get(Economy.Inventory)
+            for _, part in ipairs(parts) do
+                local have = inventory and InventoryManager:count(inventory, part.item) or 0
+                local budget = math.ceil(part.count * MarketplaceSystem:getStartPrice(part.item) * ProjectMethods.feeShare)
+                ProjectManager:create({ kind = "Supply", ownerId = data.ownerId, parentId = project.id, budget = budget,
+                    takers = data.takers, target = { station = yard.id, item = part.item, quantity = have + part.count },
+                    failIf = data.failIf })
+            end
+            data.note = string.format("supplying %d parts to %s", #parts, tostring(yard))
+        end,
+        step = function(project, data)
+            if not shipyard.ready() then return end
+            for _, childId in ipairs(data.children) do
+                local child = alive(childId)
+                local childData = child and child:get(ProjectComponent)
+                if childData and childData:isOpen() then ProjectManager:finish(child, "cancelled") end
+            end
+            if shipyard.order(project, data) then
+                data.note = "ship built"
+                ProjectManager:finish(project, "done")
             end
         end,
     },
@@ -126,6 +218,68 @@ local Methods = {
                 ProjectManager:create({ kind = "BuildShip", ownerId = data.ownerId, parentId = project.id,
                     fundFromOwner = true, budget = math.ceil(shipyard.estimate(t.role) * 1.1),
                     target = { role = t.role }, failIf = { "After", time = now + ProjectMethods.orderGiveUpS } })
+            end
+        end,
+    },
+    HireSecurity = {
+        usable = function(data) return data.escrow > 0 end,
+        start = function(project, data) data.contract = securityTerms(data) end,
+        step = function(project, data)
+            local contract = securityTerms(data)
+            data.contract = contract and contract.payout > 0 and contract or nil
+            data.note = contract and string.format("%s contract, %d a ship, %d slots", contract.kind, contract.payout,
+                contract.slots) or "calm"
+        end,
+    },
+    -- Standing guards at a station, paid out of the escrow, topped up from the owner as it runs low.
+    HireGuards = {
+        usable = function() return true end,
+        start = function(project, data) data.contract = nil end,
+        step = function(project, data)
+            local S = ProjectMethods.Security
+            local round = S.guardPayout * S.guardSlots
+            if data.escrow < round then ProjectManager:fund(project, round * 10 - data.escrow) end
+            if data.escrow < S.guardPayout or secured(data.target.station) then
+                data.contract, data.note = nil, "no guards posted"
+                return
+            end
+            data.contract = { kind = "patrol", station = data.target.station, standing = true, slots = S.guardSlots,
+                duration = S.patrolS, payout = S.guardPayout }
+            data.note = string.format("guard contract, %d a ship", S.guardPayout)
+        end,
+    },
+    HireEscort = {
+        usable = function(data) return data.escrow > 0 and alive(data.target.ward) ~= nil end,
+        start = function(project, data)
+            data.contract = { kind = "escort", ward = data.target.ward, slots = 1,
+                duration = ProjectMethods.Security.escortS, payout = data.escrow }
+            data.note = string.format("escort contract, %d", data.escrow)
+        end,
+        step = function(project, data)
+            if data.contract then data.contract.payout = data.escrow end
+        end,
+    },
+    Bounty = {
+        usable = function(data) return data.escrow > 0 end,
+        start = function(project, data)
+            data.contract = { kind = "bounty", entity = data.target.entity, payout = data.escrow }
+            data.note = string.format("bounty, %d", data.escrow)
+        end,
+        -- The target is gone: whoever hit it last is paid, when it may take the bounty.
+        done = function(project, data)
+            local SecurityProjectSystem = require("Modules.Projects.Systems.SecurityProjectSystem")
+            local killer = alive(SecurityProjectSystem:lastHitOn(data.target.entity))
+            if not killer or not ProjectMethods.mayTake(data, killer) then return end
+            local paid = ProjectManager:pay(project, killer, data.escrow, "bounty")
+            if paid > 0 then
+                local PeopleManager = require("Modules.People.Managers.PeopleManager")
+                local agent = PeopleManager:commandOf(killer, Economy.EconomyAgent)
+                if agent then
+                    agent:addEarnings("bounty", paid)
+                    PeopleManager:reportEarnings(killer, "patrol", paid)
+                end
+                data.note = string.format("bounty paid to %s", tostring(killer))
+                Log.Debug("[Projects] bounty of %d paid to %s", paid, tostring(killer))
             end
         end,
     },
@@ -177,6 +331,22 @@ function ProjectMethods.step(project, data)
     if method and method.step then method.step(project, data) end
 end
 
+---A project's done-condition holds: its method settles what it owes first (a bounty).
+---@param project Entity
+---@param data ProjectComponent
+function ProjectMethods.done(project, data)
+    local method = data.method and Methods[data.method]
+    if method and method.done then method.done(project, data) end
+end
+
+---Gives up a project's method: it is not chosen again, and the project plans anew.
+---@param data ProjectComponent
+function ProjectMethods.giveUpMethod(data)
+    if not data.method then return end
+    data.tried[data.method] = true
+    data.method, data.status, data.contract = nil, "planning", nil
+end
+
 ---A sub-project ended: a failed one makes its parent try its next method.
 ---@param parent Entity
 ---@param data ProjectComponent
@@ -186,10 +356,33 @@ function ProjectMethods.childEnded(parent, data, child, status)
     -- A standing project (a fleet) just orders again later.
     local def = ProjectDefs.get(data.kind)
     if def and def.standing then return end
-    if status == "failed" and data.method then
-        data.tried[data.method] = true
-        data.method, data.status, data.contract = nil, "planning", nil
+    -- A part not supplied in time: the shipyard may still build the hull from what it has.
+    if data.method == "SupplyParts" then return end
+    if status == "failed" then ProjectMethods.giveUpMethod(data) end
+end
+
+---The open security contracts (patrols, sweeps, escorts), keyed by what their jobs claim
+---(`patrol:<station>`, `sweep:<spot or ward>`), each `{ project, data, contract }`: the best paying
+---one of a key.
+---@return table<string, table>
+function ProjectMethods.securityContracts()
+    local found = {}
+    for project, data in Registry:view(ProjectComponent) do
+        local c = data:isOpen() and data.contract
+        local key = nil
+        if c and c.kind == "patrol" then
+            key = "patrol:" .. c.station
+        elseif c and c.kind == "sweep" then
+            key = "sweep:" .. c.spot
+        elseif c and c.kind == "escort" then
+            key = "sweep:" .. c.ward
+        end
+        if key and c.payout > 0 then
+            local best = found[key]
+            if not best or c.payout > best.contract.payout then found[key] = { project = project, data = data, contract = c } end
+        end
     end
+    return found
 end
 
 ---The open contracts of a kind, keyed `station:item`, each `{ project, data, fee }`.

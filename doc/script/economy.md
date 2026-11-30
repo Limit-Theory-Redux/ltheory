@@ -109,7 +109,7 @@ and each time it is free `EconomyAgentSystem` chooses the best of them by profit
 | Sale | cargo | what the best-paying station within reach bids for it |
 | Trade | a hold | the margin between a station's ask and another's bid, plus its freight fee |
 | Mining | a mining laser | the bid for the ore at a station |
-| Patrol | weapons | what the threatened station pays (see [factions](factions.md)) |
+| Patrol | weapons | what a security project's contract pays (see [factions](factions.md), [projects](projects.md)) |
 | Raid | weapons, a marauder faction | what the fence pays for the loot |
 
 ```mermaid

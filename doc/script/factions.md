@@ -32,11 +32,14 @@ team that is no faction's is an enemy of every other team as before.
 
 - `ThreatSystem` keeps a threat per station: it rises when a ship of the station's faction is hit
   within `radius` of it or raided there, and halves every `halfLifeS`.
-- The job board posts a **security job** at each station with a threat of `minThreat` or more, paid by
-  the station by its threat (at most `securityShare`, a quarter, of what the station earns over the
-  patrol, `AccountManager:earningRate`, split over its patrols: a station that earns little can
-  afford little protection), for as many ships as the threat calls for. Marauders' armed ships see
-  **raid jobs** while there is unarmed hostile traffic.
+- Security jobs are the contracts of security projects ([projects](projects.md), step 4): a station
+  with a threat of `minThreat` or more opens a **Secure** project funded with `securityShare`, a
+  quarter, of what it earns (`AccountManager:earningRate`) over `stationBudgetS`, so a station that
+  earns little can afford little protection; its contract is a patrol paid by threat, for as many
+  ships as the threat calls for. Hotspots get Secure projects of whom they hurt (sweeps and
+  defenses), each faction a standing **Guard** project, laden ships in danger **Escort** projects,
+  and attackers **Destroy** bounties. Marauders' armed ships see **raid jobs** while there is
+  unarmed hostile traffic.
 - No ship has a fixed role: an armed ship's AI weighs these jobs against trade and mining (see
   [economy](economy.md#agents)). While it is on one, `CombatAgentSystem` flies it:
   - **Patrol**: round its station; a ship of a hostile faction within `guardRange` is followed close,

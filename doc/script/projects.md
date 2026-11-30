@@ -115,14 +115,29 @@ Watches conditions and runs consequences, so nothing polls by hand:
 2. Decomposition for **Supply** (a haul contract on the job board: a fee a unit delivered to the
    station's bid, out of the escrow, at most `ProjectMethods.feeShare` of the item's start price, for
    the captains `takers` allows) and **Build ship** (order at a shipyard out of the escrow, through the
-   spawner's shipyard hook). Done; supplying a ship's parts to the owner's shipyard is still to come.
+   spawner's shipyard hook; when no hull is to be had within `orderWaitS`, a Supply sub-project for
+   each part a hull takes at the shipyard, ended once a hull is on hand and the hull bought). Done.
 3. Stations open **Supply** projects for inputs they run short of (instead of freight fees,
    `MarketMakerSystem`), and factions keep a standing **Fleet** project at what their defense budget
    pays for (instead of the spawner buying defense fighters), ordering one Build ship at a time. Done:
    in a 2 h economy sim about 140 projects open, most finish, the rest are given up after 30 minutes,
    and the fleet's fighters are bought through projects.
-4. **Secure**, **Escort** and **Destroy** (bounties) on the same structure, taking over the security
-   jobs' posting.
+4. **Secure**, **Guard**, **Escort** and **Destroy** on the same structure, taking over the security
+   jobs' posting (`SecurityProjectSystem` opens them, the job board lists their contracts). Done:
+   - a station whose threat is at least `minThreat` opens a Secure project (a share of what it
+     earns), whose contract is a patrol paid by threat; a danger hotspot, a Secure project of whom it
+     hurt, whose contract is a sweep, or a defense while an attacker was seen there just now; each is
+     done once calm for `calmS`, given up after `giveUpS`; the captains of the owner's faction take
+     them (`allied`);
+   - each faction keeps a standing Guard project at its best earning station, its guards posted while
+     no Secure project covers the station, its escrow topped up from the station;
+   - a laden unarmed ship heading through danger opens an Escort project, funded by the ship, done
+     once it is past the leg an escort covers; any captain not hostile may take it;
+   - an attacker seen at a hotspot gets a Destroy project from whom it hurt: a bounty paid, when the
+     attacker is gone, to whoever hit it last (`DamageEvents`), if `takers` allows.
+
+   A security job is paid out of its project's escrow when it ends, or by the project's owner when
+   the project has ended first.
 5. The player's Projects screen (drop-down lists), and captains' own projects.
 
 ## Not now

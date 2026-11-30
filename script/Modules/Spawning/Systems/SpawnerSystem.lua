@@ -158,7 +158,8 @@ end
 
 ---Lets projects buy ships (`ProjectMethods.setShipyard`): a hull at a shipyard at its asking price,
 ---paid out of the project's escrow, or `shipCost` where the system has no shipyard; the ship is
----spawned beside the owner's faction's first station.
+---spawned beside the owner's faction's first station. It also tells whether a hull is on hand, and
+---what parts a hull takes at a shipyard, for projects that supply them.
 function SpawnerSystem:offerShipyard()
     local spawner = self
     local hullId = Items.Constructs["ShipHull,Solo"].id
@@ -185,6 +186,18 @@ function SpawnerSystem:offerShipyard()
         return nil
     end
     require("Modules.Projects.Managers.ProjectMethods").setShipyard({
+        -- A hull built and on hand at a shipyard now.
+        ready = function() return yardWithHull() ~= nil end,
+        -- A shipyard and what one hull takes there (its drydock's inputs), for supplying the parts.
+        parts = function()
+            local yard = anyYard()
+            if not yard then return nil end
+            local parts = {}
+            for _, input in ipairs(require("Shared.Definitions.RecipeDefs").SoloHullDrydock.inputs) do
+                parts[#parts + 1] = { item = input.item.id, count = input.count }
+            end
+            return yard, parts
+        end,
         estimate = function()
             local yard = anyYard()
             return yard and EconomySystems.Marketplace:getSuggestedAskPrice(yard, hullId) or spawner.shipCost

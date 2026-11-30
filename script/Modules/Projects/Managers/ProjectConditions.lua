@@ -62,14 +62,41 @@ local Predicates = {
     ShipBuilt = function(c)
         return builtCounter ~= nil and builtCounter(c.owner, c.role, c.since or 0) >= 1
     end,
+    -- A station's threat, or a hotspot's danger (a hotspot gone: none), below `level` for `forS`
+    -- seconds on end. It keeps when the calm began on the condition itself.
+    Calm = function(c)
+        local threats = require("Modules.Factions.Systems.ThreatSystem")
+        local danger = 0
+        if c.spot then
+            local spot = threats:getHotspot(c.spot)
+            danger = spot and spot.danger or 0
+        else
+            local station = alive(c.station)
+            danger = station and threats:threatOf(station) or 0
+        end
+        if danger >= (c.level or 1) then
+            c.calmSince = nil
+            return false
+        end
+        local now = MarketplaceSystem:now()
+        c.calmSince = c.calmSince or now
+        return now - c.calmSince >= (c.forS or 0)
+    end,
+    -- A ship on, or about to start, the leg an escort covers (`EconomyAgentSystem:escortable`).
+    Escortable = function(c)
+        local ship = alive(c.entity)
+        return ship ~= nil and require("Modules.Economy.Systems.EconomyAgentSystem"):escortable(ship)
+    end,
 }
 
----Whether a condition holds now. A condition may also be `{ "All", c1, c2... }` or `{ "Any", ... }`.
+---Whether a condition holds now. A condition may also be `{ "All", c1, c2... }`, `{ "Any", ... }` or
+---`{ "Not", c }`.
 ---@param condition table|nil
 ---@return boolean
 function ProjectConditions.holds(condition)
     if not condition then return false end
     local name = condition[1]
+    if name == "Not" then return not ProjectConditions.holds(condition[2]) end
     if name == "All" or name == "Any" then
         local any = name == "Any"
         for i = 2, #condition do

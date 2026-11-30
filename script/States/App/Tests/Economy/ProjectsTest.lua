@@ -1,7 +1,8 @@
 -- Checks the project manager (doc/script/projects.md): budgets go into escrow and come back when a
 -- project ends, payouts come out of the escrow, a project is done when its condition holds and
 -- failed when its fail condition does, ending a project ends its open sub-projects and tells its
--- parent, and a project done starts its `next`. Logs each failed check and ends with a failure exit
+-- parent, and a project done starts its `next`; Supply hauls, Secure and Guard post security
+-- contracts, and a Destroy bounty pays whoever destroyed its target. Logs each failed check and ends with a failure exit
 -- code.
 --
 -- Run: LTHEORY_BACKGROUND=1 ./bin/ltr.exe Economy/ProjectsTest
@@ -117,6 +118,78 @@ function ProjectsTest:onInit()
     self:check(Methods.mayTake(haulData, otherShip), "anyone not hostile may take an open contract")
     Manager:finish(haul, "cancelled")
     self:check(Methods.contracts("haul")[market.id .. ":" .. iron] == nil, "an ended project's contract is gone")
+
+    -- Conditions: Not, Calm.
+    local Conditions = Projects.Conditions
+    local threats = require("Modules.Factions.Systems.ThreatSystem")
+    self:check(Conditions.holds({ "Not", { "Gone", entity = market.id } }), "Not turns a condition round")
+    threats.threat[market.id] = 5
+    self:check(not Conditions.holds({ "Calm", station = market.id, level = 1, forS = 0 }), "a threatened station is not calm")
+    threats.threat[market.id] = 0
+    self:check(Conditions.holds({ "Calm", station = market.id, level = 1, forS = 0 }), "a station without threat is calm")
+
+    -- Secure: a patrol contract by the station's threat, out of the escrow; guards give way to it.
+    owner:get(Economy.PlayerBankAccount):setAccountBalance(10000)
+    local S = Methods.Security
+    local guard = Manager:create({ kind = "Guard", ownerId = owner.id, takers = "allied", target = { station = market.id } })
+    local guardData = Manager:dataOf(guard)
+    Methods.plan(guard, guardData)
+    Methods.step(guard, guardData)
+    self:check(guardData.escrow == S.guardPayout * S.guardSlots * 10, "a standing guard tops its escrow up from its owner")
+    self:check(Methods.securityContracts()["patrol:" .. market.id] ~= nil, "its guard contract is listed")
+    threats.threat[market.id] = 5
+    local secure = Manager:create({ kind = "Secure", ownerId = owner.id, budget = 1000, takers = "allied",
+        target = { station = market.id, level = 1, calmS = 0 } })
+    local secureData = Manager:dataOf(secure)
+    Methods.plan(secure, secureData)
+    Methods.step(secure, secureData)
+    local c = secureData.contract
+    self:check(c ~= nil and c.kind == "patrol" and c.slots == 2 and c.payout == 500,
+        "a Secure project posts a patrol by threat, its pay at most the escrow over its slots")
+    Methods.step(guard, guardData)
+    self:check(guardData.contract == nil, "guards give way to a Secure project at their station")
+    threats.threat[market.id] = 0
+    System:setPlanner(Methods)
+    System:check()
+    self:check(secureData.status == "done", "a Secure project is done once its station is calm")
+    Manager:finish(guard, "cancelled")
+
+    -- Destroy: the bounty goes to whoever hit the target last.
+    local SecuritySystem = Projects.SecuritySystem
+    local target = Entity.Create("Target", Economy.Inventory(1))
+    local before = balance(payee)
+    local bounty = Manager:create({ kind = "Destroy", ownerId = owner.id, budget = 300, target = { entity = target.id } })
+    System:check()
+    self:check(Manager:dataOf(bounty).method == "Bounty", "a Destroy project posts a bounty")
+    SecuritySystem.lastHit[target.id] = payee.id
+    require("Core.ECS.Registry"):destroyEntity(target)
+    System:check()
+    self:check(Manager:dataOf(bounty).status == "done" and balance(payee) == before + 300,
+        "a bounty is paid to whoever destroyed its target")
+
+    -- Build ship: no hull to be had, it supplies a hull's parts to the shipyard, then buys the hull.
+    local hullReady = false
+    Methods.setShipyard({
+        estimate = function() return 500 end,
+        count = function() return 0 end,
+        ready = function() return hullReady end,
+        parts = function() return market, { { item = iron, count = 5 } } end,
+        order = function(project, data) return hullReady end,
+    })
+    local build = Manager:create({ kind = "BuildShip", ownerId = owner.id, budget = 1000, target = { role = "Fighter" } })
+    local buildData = Manager:dataOf(build)
+    Methods.plan(build, buildData)
+    buildData.orderSince = buildData.orderSince - Methods.orderWaitS - 1
+    Methods.step(build, buildData)
+    Methods.plan(build, buildData)
+    local part = buildData.children[1] and Manager:dataOf(Entity(buildData.children[1]))
+    self:check(buildData.method == "SupplyParts" and part ~= nil and part.kind == "Supply"
+        and part.target.station == market.id and part.escrow > 0,
+        "a ship order without a hull supplies the shipyard a hull's parts out of its escrow")
+    hullReady = true
+    Methods.step(build, buildData)
+    self:check(buildData.status == "done" and part.status == "cancelled", "once a hull is on hand its parts' projects end and it is bought")
+    Methods.setShipyard(nil)
 
     Log.Info("EconomyProjectsTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

@@ -173,7 +173,10 @@ function JobSnapshot.build(ships, board, claims, params)
     local patrols = {}
     for _, offer in ipairs(board:getPatrols()) do
         if Registry:hasEntity(offer.station) then
-            push(patrols, L.Patrol, { Station = offer.station.id, Payout = offer.payout, Duration = offer.duration, Slots = offer.slots })
+            local data = offer.contract.data
+            push(patrols, L.Patrol, { Station = offer.station.id, Payout = offer.payout, Duration = offer.duration,
+                Slots = offer.slots, Takers = ProjectMethods.TakerCodes[data.takers] or 0, Owner = data.ownerId,
+                Faction = contractFaction(data.ownerId) })
         end
     end
     s.patrols = patrols
@@ -188,8 +191,10 @@ function JobSnapshot.build(ships, board, claims, params)
             local at = EntityPosition.Get(ward)
             push(rocks, L.Rock, { Id = ward.id, X = at.x, Y = at.y, Z = at.z, Safe = 0,
                 Arrival = NavConfig.pointArrival(), Radius = 0 })
+            local data = offer.contract.data
             push(sweeps, L.Sweep, { Spot = ward.id, Faction = offer.faction and offer.faction.id or 0,
-                Payout = offer.payout, Duration = offer.duration, Slots = offer.slots, Defense = 2 })
+                Payout = offer.payout, Duration = offer.duration, Slots = offer.slots, Defense = 2,
+                Takers = ProjectMethods.TakerCodes[data.takers] or 0, Owner = data.ownerId })
         end
     end
     for _, offer in ipairs(board.getSweeps and board:getSweeps() or {}) do
@@ -198,8 +203,10 @@ function JobSnapshot.build(ships, board, claims, params)
             seenRock[spot.id] = true
             push(rocks, L.Rock, { Id = spot.id, X = spot.x, Y = spot.y, Z = spot.z, Safe = 0,
                 Arrival = NavConfig.pointArrival(), Radius = 0 })
+            local data = offer.contract.data
             push(sweeps, L.Sweep, { Spot = spot.id, Faction = offer.faction.id, Payout = offer.payout,
-                Duration = offer.duration, Slots = offer.slots, Defense = offer.defense and 1 or 0 })
+                Duration = offer.duration, Slots = offer.slots, Defense = offer.defense and 1 or 0,
+                Takers = ProjectMethods.TakerCodes[data.takers] or 0, Owner = data.ownerId })
         end
     end
     s.sweeps = sweeps

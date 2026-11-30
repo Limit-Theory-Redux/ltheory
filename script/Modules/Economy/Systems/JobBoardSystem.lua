@@ -4,7 +4,6 @@ local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
-local AccountManager = require("Modules.Economy.Managers.AccountManager")
 
 -- Design: doc/script/economy.md
 
@@ -30,14 +29,16 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 ---@field useRate number What the station's production uses of the item per simulated second
 
 ---@class PatrolOffer
----@field station Entity A threatened station, which pays for its security
+---@field station Entity The station to patrol at (a Secure or Guard project's)
 ---@field threat number
 ---@field payout number What a patrol of `duration` earns
 ---@field duration number Seconds
 ---@field slots integer How many ships its threat calls for
+---@field standing boolean|nil A Guard project's standing guards
+---@field contract table The project contract it is: { project, data, contract }
 
----@class SweepOffer A security job at a danger hotspot, paid by the faction it hurt, or an escort
----of a laden ship through danger, paid by the ship's owner
+---@class SweepOffer A security job at a danger hotspot, posted by a Secure project of whom it hurt,
+---or an escort of a laden ship through danger, by the ship's Escort project
 ---@field spot DangerHotspot|nil The hotspot (a sweep or a defense)
 ---@field ward Entity|nil The ship to escort (an escort)
 ---@field faction Entity|nil
@@ -45,6 +46,7 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 ---@field payout number
 ---@field duration number Seconds
 ---@field slots integer
+---@field contract table The project contract it is: { project, data, contract }
 
 ---@class SaleBid
 ---@field station Entity
@@ -54,11 +56,11 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 ---@field fee integer The station's freight fee a unit delivered (0: none)
 
 ---The work a star system offers, gathered every `refreshS` seconds instead of by every agent on every
----decision: trade routes (an item asked for at one station for less than another bids, with its freight
----fee: `MarketMakerSystem` contracts), mining runs
----(a rock's item bid for at a station), the bids an agent with cargo can sell to, and security: a
----patrol at each station whose threat (`ThreatSystem`) is at least `minThreat`, paid by the station
----by its threat. Agents take work from it and weigh it by their own place, hold and
+---decision: trade routes (an item asked for at one station for less than another bids, with the fee
+---of a Supply project's haul contract on it), mining runs (a rock's item bid for at a station), the
+---bids an agent with cargo can sell to, salvage, and security: the patrols, guards, sweeps, defenses
+---and escorts that Secure, Guard and Escort projects post as contracts (doc/script/projects.md), each
+---offer with its contract. Agents take work from it and weigh it by their own place, hold and
 ---credits; what they plan to take they claim with the agent system, so `unfilledValue` is what is
 ---left. Runs at PreSim.
 ---@class JobBoardSystem
@@ -79,42 +81,7 @@ function JobBoardSystem:registerVars()
     self.bids = {}
     ---@type PatrolOffer[]
     self.patrols = {}
-    -- Security: a station posts a patrol from this threat, paying `payPerThreat` a threat (at most
-    -- `maxPayout`) for `patrolS` seconds, and wants a ship for each `threatPerSlot` of its threat.
-    self.minThreat = 1
-    self.payPerThreat = 250
-    self.maxPayout = 3000
-    self.patrolS = 150
-    self.threatPerSlot = 3
-    -- A station spends at most this share of what it earns (`AccountManager:earningRate`) on
-    -- security: a patrol pays no more than the share of its earnings over the patrol, split over the
-    -- patrols it posts. A station that earns little can afford little protection.
-    self.securityShare = 0.25
-    -- Danger beyond the stations (`ThreatSystem` hotspots), paid by the faction it hurt: a **defense**
-    -- job while an attacker was seen within `defenseWindowS` (short and well paid), else a **sweep**
-    -- of a hotspot whose danger is `sweepDanger` or more. Each pays by the danger, at most its maximum
-    -- and `sweepBudgetShare` of the faction's treasury.
-    self.defenseWindowS = 30
-    self.defenseS, self.defensePerDanger, self.defenseMax = 60, 500, 2500
-    self.sweepDanger = 1
-    self.sweepS, self.sweepPerDanger, self.sweepMax = 150, 250, 1500
-    self.sweepBudgetShare = 0.02
-    -- A standing guard: each faction's most earning station posts a guard job for its faction's own
-    -- fighters while it posts no patrol of its own (its fleet then protects it unhired), for
-    -- `guardSlots` ships, paying `guardPayout`.
-    self.guardSlots = 2
-    self.guardPayout = 50
-    -- Escorts: an unarmed ship carrying cargo to its buyer through `escortDanger` or more (the
-    -- hotspots its way passes) hires one escort, paying `escortShare` of the cargo's value per unit
-    -- of danger (danger counted up to 3), at most `escortMax` and `escortBudgetShare` of its owner's
-    -- balance, when that comes to `escortMinPayout` or more. `escortS` is the job's expected length.
-    self.escortDanger = 0.5
-    self.escortShare = 0.15
-    self.escortMax = 1500
-    self.escortBudgetShare = 0.05
-    self.escortMinPayout = 50
-    self.escortS = 120
-    ---@type SweepOffer[]
+    self.security = {}
     self.sweeps = {}
 end
 
@@ -218,110 +185,60 @@ function JobBoardSystem:refresh()
         end
     end
 
-    local patrols = {}
+    -- Security: the contracts of Secure, Guard and Escort projects (`SecurityProjectSystem` opens them).
+    local patrols, sweeps = {}, {}
     local threats = require("Modules.Factions.Systems.ThreatSystem")
-    for _, station in ipairs(stations) do
-        local threat = threats:threatOf(station)
-        if threat >= self.minThreat then
-            local slots = math.max(1, math.ceil(threat / self.threatPerSlot))
-            local budget = self.securityShare * AccountManager:earningRate(station) * self.patrolS / slots
-            local payout = math.floor(math.min(self.maxPayout, threat * self.payPerThreat, budget))
-            if payout > 0 then
-                patrols[#patrols + 1] = {
-                    station = station, threat = threat, payout = payout, duration = self.patrolS, slots = slots,
-                }
-            end
-        end
-    end
-
-    -- The standing guards.
     local FactionManager = require("Modules.Factions.Managers.FactionManager")
-    local posted, best = {}, {}
-    for _, offer in ipairs(patrols) do posted[offer.station.id] = true end
-    for _, station in ipairs(stations) do
-        local faction = FactionManager:factionOf(station)
-        if faction and not FactionManager:isMarauders(faction) then
-            local rate = AccountManager:earningRate(station)
-            if not best[faction.id] or rate > best[faction.id].rate then best[faction.id] = { station = station, rate = rate } end
-        end
-    end
-    for _, entry in pairs(best) do
-        if not posted[entry.station.id] then
-            patrols[#patrols + 1] = {
-                station = entry.station, threat = 0, payout = self.guardPayout, duration = self.patrolS,
-                slots = self.guardSlots, standing = true,
-            }
-        end
-    end
-
-    local sweeps = {}
-    local now = MarketplaceSystem:now()
-    for _, spot in ipairs(threats:getHotspots()) do
-        local faction, payer = spot.faction, spot.payer
-        if faction and Registry:hasEntity(faction) and payer and Registry:hasEntity(payer)
-            and spot.danger >= self.sweepDanger then
-            local last = threats:lastAttacker(spot)
-            local defense = last ~= nil and now - last.at <= self.defenseWindowS
-            local perDanger, maxPay = self.sweepPerDanger, self.sweepMax
-            if defense then perDanger, maxPay = self.defensePerDanger, self.defenseMax end
-            local budget = AccountManager:balanceOf(payer) * self.sweepBudgetShare
-            local payout = math.floor(math.min(maxPay, spot.danger * perDanger, budget))
-            if payout > 0 then
+    local Entity = require("Core.ECS.Entity")
+    local security = require("Modules.Projects.Managers.ProjectMethods").securityContracts()
+    local keys = {}
+    for key in pairs(security) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        local entry = security[key]
+        local c = entry.contract
+        local owner = Entity(entry.data.ownerId)
+        local faction = Registry:hasEntity(owner) and FactionManager:factionOf(owner) or nil
+        if c.kind == "patrol" then
+            local station = Entity(c.station)
+            if Registry:hasEntity(station) then
+                patrols[#patrols + 1] = {
+                    station = station, threat = threats:threatOf(station), payout = c.payout, duration = c.duration,
+                    slots = c.slots, standing = c.standing, contract = entry,
+                }
+            end
+        elseif c.kind == "sweep" then
+            local spot = threats:getHotspot(c.spot)
+            faction = faction or (spot and spot.faction)
+            if spot and faction and Registry:hasEntity(faction) then
                 sweeps[#sweeps + 1] = {
-                    spot = spot, faction = faction, defense = defense, payout = payout,
-                    duration = defense and self.defenseS or self.sweepS,
-                    slots = math.max(1, math.ceil(spot.danger / self.threatPerSlot)),
+                    spot = spot, faction = faction, defense = c.defense, payout = c.payout, duration = c.duration,
+                    slots = c.slots, contract = entry,
+                }
+            end
+        elseif c.kind == "escort" then
+            local ward = Entity(c.ward)
+            if Registry:hasEntity(ward) then
+                sweeps[#sweeps + 1] = {
+                    ward = ward, faction = FactionManager:factionOf(ward), payout = c.payout, duration = c.duration,
+                    slots = 1, contract = entry,
                 }
             end
         end
     end
-
-    self:postEscorts(sweeps, threats)
+    self.security = security
 
     self.trades, self.mining, self.bids, self.patrols, self.salvage = trades, mining, bids, patrols, salvage
     self.sweeps = sweeps
     self.profiler:stop()
 end
 
----@param entity Entity
----@return Position|nil
-local function positionOf(entity)
-    local rbCmp = entity:get(PhysicsComponents.RigidBody)
-    local body = rbCmp and rbCmp:getRigidBody()
-    return body and body:getPos() or nil
-end
-
----Adds an escort offer for each unarmed ship that carries, or is loading, cargo to sell through
----danger: posted while it still loads or leaves port, so an escort can meet it there.
----@param offers SweepOffer[]
----@param threats ThreatSystem
-function JobBoardSystem:postEscorts(offers, threats)
-    local FactionManager = require("Modules.Factions.Managers.FactionManager")
-    local PeopleManager = require("Modules.People.Managers.PeopleManager")
-    local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
-    local WeaponControl = require("Modules.Constructs.Components").WeaponControl
-    local Entity = require("Core.ECS.Entity")
-    local EconomyAgentSystem = require("Modules.Economy.Systems.EconomyAgentSystem")
-    for commander, agent in Registry:iterEntities(Economy.EconomyAgent) do
-        local job = agent.job
-        local ship = job and job.sellPrice and job.destination and PeopleManager:postOf(commander)
-        if ship and Registry:hasEntity(ship) and not ship:get(WeaponControl) and EconomyAgentSystem:escortable(ship, agent) then
-            local buyer = job.destination and Entity(job.destination)
-            local from, to = positionOf(ship), buyer and Registry:hasEntity(buyer) and positionOf(buyer)
-            local danger = from and to and threats:dangerAlong(from, to) or 0
-            if danger >= self.escortDanger then
-                local value = (job.quantity or 0) * (job.sellPrice or 0)
-                local payout = math.floor(math.min(self.escortMax, value * self.escortShare * math.min(danger, 3),
-                    AccountManager:balanceOf(ship) * self.escortBudgetShare))
-                if payout >= self.escortMinPayout then
-                    offers[#offers + 1] = {
-                        ward = ship, faction = FactionManager:factionOf(ship), payout = payout,
-                        duration = self.escortS, slots = 1,
-                    }
-                end
-            end
-        end
-    end
+---The security contract whose jobs claim `key` (`patrol:<station>`, `sweep:<spot or ward>`) as last
+---posted: `{ project, data, contract }`, or nil.
+---@param key string
+---@return table|nil
+function JobBoardSystem:securityContract(key)
+    return self.security and self.security[key] or nil
 end
 
 ---@return TradeOffer[]

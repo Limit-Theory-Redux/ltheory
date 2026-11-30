@@ -419,6 +419,12 @@ function EconomyAgentSystem:jobOf(values, base)
         return nil
     end
     if (job.source and not alive(job.source)) or (job.destination and not alive(job.destination)) then return nil end
+    -- A security job is a project's contract: it is paid out of that project's escrow, or by the
+    -- project's owner once the project has ended.
+    local key = job.kind == "patrol" and "patrol:" .. job.destination
+        or (job.kind == "escort" and "sweep:" .. job.wardId) or (job.kind == "sweep" and "sweep:" .. job.spotId) or nil
+    local contract = key and JobBoardSystem:securityContract(key)
+    if contract then job.projectId, job.payerId = contract.project.id, contract.data.ownerId end
     return job
 end
 
@@ -662,7 +668,7 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
         if not spot then return self:endJob(agent) end
         -- A defense goes to where the attacker was seen last; a sweep searches round the hotspot.
         local seen = job.defense and threats:lastAttacker(spot) or spot
-        job.payerId = spot.payer and spot.payer.id
+        job.payerId = job.payerId or (spot.payer and spot.payer.id)
         centre = Position(seen.x, seen.y, seen.z)
         radius = (job.defense and self.defenseRadius or self.sweepRadius)
         task, points = Enums.CombatTask.Patrol, 8
@@ -705,29 +711,40 @@ function EconomyAgentSystem:escortable(ward, wardAgent)
     return phase == nil or phase == Enums.DockingPhase.Approaching
 end
 
----Ends the fighting job: the ship leaves `CombatAgentSystem`, and a patrol is paid by its station.
+---Ends the fighting job: the ship leaves `CombatAgentSystem`, and a security job is paid: out of its
+---project's escrow while the project is open, else by the project's owner (a patrol's station, a
+---hotspot's payer, an escorted ship).
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
 function EconomyAgentSystem:endFight(ship, agent)
     require("Modules.Factions.Systems.CombatAgentSystem"):release(ship)
     local job = agent.job
-    local station = job and job.kind == "patrol" and alive(job.destination)
-    if job and job.kind == "sweep" then
-        -- Security beyond the stations is paid by whom the hotspot hurt (a faction's treasury).
-        station = alive(job.payerId)
-    elseif job and job.kind == "escort" then
-        -- The escorted ship's owner pays, when the ship made it.
-        station = alive(job.wardId)
-        local wardAgent = station and PeopleManager:commandOf(station, Economy.EconomyAgent)
-        Log.Debug("[EconomyAgent] %s ends its escort of %s (ward state %s, docking %s)", tostring(ship),
-            tostring(station), tostring(wardAgent and wardAgent.state), tostring(station and DockingSystem:phaseOf(station)))
+    local payer = nil
+    if job and (job.kind == "patrol" or job.kind == "sweep" or job.kind == "escort") then
+        payer = alive(job.payerId) or (job.kind == "patrol" and alive(job.destination))
+            or (job.kind == "escort" and alive(job.wardId)) or nil
     end
-    if station then
-        local paid = math.min(job.payout, AccountManager:balanceOf(station))
-        if paid > 0 and AccountManager:transfer(AccountManager:accountOf(station), AccountManager:accountOf(ship), paid, "patrol") then
-            agent:addEarnings("patrol", paid)
-            PeopleManager:reportEarnings(ship, "patrol", paid)
+    if job and job.kind == "escort" then
+        local ward = alive(job.wardId)
+        local wardAgent = ward and PeopleManager:commandOf(ward, Economy.EconomyAgent)
+        Log.Debug("[EconomyAgent] %s ends its escort of %s (ward state %s, docking %s)", tostring(ship),
+            tostring(ward), tostring(wardAgent and wardAgent.state), tostring(ward and DockingSystem:phaseOf(ward)))
+    end
+    local paid = 0
+    local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
+    local project = job and alive(job.projectId)
+    local projectData = project and ProjectManager:dataOf(project)
+    if projectData and projectData:isOpen() then
+        paid = ProjectManager:pay(project, ship, job.payout, "patrol")
+    elseif payer then
+        paid = math.min(job.payout, AccountManager:balanceOf(payer))
+        if paid <= 0 or not AccountManager:transfer(AccountManager:accountOf(payer), AccountManager:accountOf(ship), paid, "patrol") then
+            paid = 0
         end
+    end
+    if paid > 0 then
+        agent:addEarnings("patrol", paid)
+        PeopleManager:reportEarnings(ship, "patrol", paid)
     end
     agent.trips = agent.trips + 1
     self:endJob(agent)

@@ -18,12 +18,13 @@ local Kinds = {
         done = function(t) return { "StockAtLeast", station = t.station, item = t.item, n = t.quantity } end,
         methods = { "Haul" },
     },
-    -- A ship for `role`, bought for the owner (its method ends it done when the ship is built).
+    -- A ship for `role`, bought for the owner (its method ends it done when the ship is built): a hull
+    -- ordered at a shipyard, or, when none is to be had soon, the shipyard's parts for one supplied.
     BuildShip = {
         id = "BuildShip",
         target = { "role" },
         done = function() return nil end,
-        methods = { "OrderAtShipyard" },
+        methods = { "OrderAtShipyard", "SupplyParts" },
     },
     -- The owner keeps `count` ships of `role` (standing: it orders a ship whenever it is short).
     Fleet = {
@@ -32,6 +33,37 @@ local Kinds = {
         done = function() return nil end,
         methods = { "BuildEach" },
         standing = true,
+    },
+    -- An area (a station, or a danger hotspot by `spot`) calm: its danger below `level` for `calmS`.
+    Secure = {
+        id = "Secure",
+        target = { "station", "spot", "level", "calmS" },
+        done = function(t) return { "Calm", station = t.station, spot = t.spot, level = t.level, forS = t.calmS } end,
+        methods = { "HireSecurity" },
+    },
+    -- A station kept guarded (standing: guards are hired while no Secure project covers it).
+    Guard = {
+        id = "Guard",
+        target = { "station" },
+        done = function() return nil end,
+        methods = { "HireGuards" },
+        standing = true,
+    },
+    -- A ship (`ward`) brought to its buyer: done once it is no longer on the leg an escort covers.
+    Escort = {
+        id = "Escort",
+        target = { "ward" },
+        done = function(t)
+            return { "All", { "Exists", entity = t.ward }, { "Not", { "Escortable", entity = t.ward } } }
+        end,
+        methods = { "HireEscort" },
+    },
+    -- A ship (`entity`) destroyed: a bounty for whoever destroys it.
+    Destroy = {
+        id = "Destroy",
+        target = { "entity" },
+        done = function(t) return { "Gone", entity = t.entity } end,
+        methods = { "Bounty" },
     },
 }
 
