@@ -63,9 +63,10 @@ function RenderCoreSystem:registerVars()
         showBuffers     = Config.render.debug.showBuffers,
         cullFace        = Config.render.renderState.cullFace,
         deferredLighting = Config.render.general.deferredLighting ~= false,
-        volumetricFog   = Config.render.general.volumetricFog ~= false and os.getenv('LTHEORY_NO_FOG') == nil,
-        godRays         = Config.render.general.godRays ~= false and os.getenv('LTHEORY_NO_GODRAYS') == nil,
-        ambientOcclusion = Config.render.general.ambientOcclusion ~= false and os.getenv('LTHEORY_NO_AO') == nil,
+        -- Space lighting (Config/Render/SpaceLightConfig.lua); LTHEORY_NO_* turn each off for a run
+        volumetricFog   = Config.render.spaceLight.fog.enable and os.getenv('LTHEORY_NO_FOG') == nil,
+        ambientOcclusion = Config.render.spaceLight.ambientOcclusion.enable and os.getenv('LTHEORY_NO_AO') == nil,
+        godRays         = Config.render.spaceLight.godRays.enable and os.getenv('LTHEORY_NO_GODRAYS') == nil,
         frustumCulling  = Config.render.general.frustumCulling,
     }
 
@@ -617,8 +618,66 @@ function RenderCoreSystem:colorPassDesc(label, tex, level, clear)
     return desc
 end
 
+--- Clears `tex` (mip 0) to a colour, in a pass of its own (no draw): for a
+--- buffer that a switched-off effect leaves at its neutral value.
+---@param label string
+---@param tex Tex2D
+---@param r number
+---@param g number
+---@param b number
+---@param a number
+function RenderCoreSystem:clearTarget(label, tex, r, g, b, a)
+    local byTex = self.passDescCache[tex]
+    if not byTex then
+        byTex = {}
+        self.passDescCache[tex] = byTex
+    end
+    local key = label .. '#clear'
+    local desc = byTex[key]
+    if not desc then
+        desc = RenderPassDesc.Create(label)
+        desc:color(0, tex:mipView(0), LoadOp.Clear, r, g, b, a)
+        byTex[key] = desc
+    end
+    Renderer:beginPass(desc):finish()
+end
+
 -- `Params` struct types of the filters, by shader name.
 local paramsTypes = {}
+
+--- The group-2 `Params` block of `shader` for `pass` (its struct type cached by `name`).
+---@param pass RenderPass
+---@param shader Shader
+---@param name string
+---@return ffi.cdata*
+local function allocParams(pass, shader, name)
+    local T = paramsTypes[name]
+    if not T then
+        T = shader:blockType('Params')
+        paramsTypes[name] = T
+    end
+    return pass:alloc(T)
+end
+
+--- The bodies that shade a light (CelestialLightingSystem's LightOccluder list)
+--- into a Params block: `occluders` (centre, radius), `occluderCount` and, when
+--- `withAlbedo`, `occluderShine` (the colour each reflects). Arrays are float
+--- lanes, 4 per vec4.
+---@param p ffi.cdata*
+---@param occluders LightOccluder[]|nil
+---@param withAlbedo boolean|nil
+local function packOccluders(p, occluders, withAlbedo)
+    local n = occluders and math.min(#occluders, 8) or 0
+    for i = 1, n do
+        local o, b = occluders[i], (i - 1) * 4
+        p.occluders[b], p.occluders[b + 1], p.occluders[b + 2], p.occluders[b + 3] = o.x, o.y, o.z, o.radius
+        if withAlbedo then
+            local c = o.albedo
+            p.occluderShine[b], p.occluderShine[b + 1], p.occluderShine[b + 2] = c.x, c.y, c.z
+        end
+    end
+    p.occluderCount = n
+end
 
 --- One post-processing filter pass: the current level of `buffer0` through
 --- `filter/<fragName>` into the same level of `buffer1`, then the two swap.
@@ -641,12 +700,7 @@ function RenderCoreSystem:applyFilter(fragName, fill, extra)
         pass:setInputs(src, Samplers.LinearClamp)
     end
     if fill then
-        local T = paramsTypes[fragName]
-        if not T then
-            T = shader:blockType('Params')
-            paramsTypes[fragName] = T
-        end
-        fill(pass:alloc(T))
+        fill(allocParams(pass, shader, fragName))
     end
     pass:drawFullscreen()
 
@@ -694,8 +748,8 @@ end
 
 --- Set directional lights for the scene (call before render)
 ---@param lights table[] Array of { dir: Vec3f (normalized, toward scene), color: Vec3f,
----  occluders: { x, y, z, radius, color }[]|nil (camera-relative spheres that cast shadows and
----  reflect light, at most 8; color = { r, g, b }, the light they reflect, optional) }
+---  occluders: LightOccluder[]|nil (the bodies that shadow it and light what is near them, at
+---  most 8 used), distance: number|nil, radius: number|nil (the star's, for the god rays) }
 function RenderCoreSystem:setDirectionalLights(lights)
     self.directionalLights = lights
 end
@@ -758,20 +812,8 @@ function RenderCoreSystem:deferredLighting()
             local p = pass:alloc(DirParams)
             p.lightDir.x, p.lightDir.y, p.lightDir.z = light.dir.x, light.dir.y, light.dir.z
             p.lightColor.x, p.lightColor.y, p.lightColor.z = light.color.x, light.color.y, light.color.z
-            -- The bodies that shade the light (arrays are float lanes, 4 per vec4)
-            local occluders = light.occluders
-            local n = occluders and math.min(#occluders, 8) or 0
-            for i = 1, n do
-                local o, b = occluders[i], (i - 1) * 4
-                p.occluders[b], p.occluders[b + 1], p.occluders[b + 2], p.occluders[b + 3] = o.x, o.y, o.z, o.radius
-                local c = o.color
-                if c then
-                    p.occluderShine[b], p.occluderShine[b + 1], p.occluderShine[b + 2] = c[1], c[2], c[3]
-                else
-                    p.occluderShine[b], p.occluderShine[b + 1], p.occluderShine[b + 2] = 0.35, 0.35, 0.35
-                end
-            end
-            p.occluderCount = n
+            -- The bodies that shade the light and light what is near them
+            packOccluders(p, light.occluders, true)
             pass:drawFullscreen()
         end
     end
@@ -800,12 +842,7 @@ function RenderCoreSystem:deferredLighting()
     if self.settings.volumetricFog then
         self:volumetricFog(fog, depth, eye)
     else
-        -- No fog: nothing scattered, everything seen through
-        local clear = Renderer:beginPass(self:colorPassDesc('Lighting.fog', fog, 0, false))
-        local idShader = Cache.Shader('fullscreen_ndc', 'filter/fog_none')
-        clear:setPipeline(Pipelines.get(idShader, FullscreenState))
-        clear:drawFullscreen()
-        clear:finish()
+        self:clearTarget('Lighting.fog', fog, 0, 0, 0, 1) -- nothing scattered, everything seen through
     end
 
     -- 5. Composite: albedo * lighting, through the fog -> buffer1 (reuse as temp)
@@ -825,54 +862,26 @@ function RenderCoreSystem:deferredLighting()
         self.buffers[Enums.BufferName.buffer1], self.buffers[Enums.BufferName.buffer0]
 end
 
--- The ambient occlusion (light/ssao.glsl): the world units round a point that
--- occlude its sky, how dark full occlusion makes the ambient light (0..1), how
--- far from the eye it is computed (beyond, the radius is under a pixel), and how
--- far behind a surface a tap may lie and still count as open.
-local AO = {
-    radius      = 3.0,
-    strength    = 0.9,
-    maxDistance = 1500,
-    bias        = 0.05,
-}
-
 --- Screen-space ambient occlusion into `target` (r: the share of the sky each
 --- point sees) for the ambient and planetshine light; all ones when it is off.
 ---@param target Tex2D
 ---@param normalMat any the normal/material view
 ---@param depth any the linear depth view
 function RenderCoreSystem:ambientOcclusion(target, normalMat, depth)
-    local pass = Renderer:beginPass(self:colorPassDesc('Lighting.ao', target, 0, false))
     if not self.settings.ambientOcclusion then
-        pass:setPipeline(Pipelines.get(Cache.Shader('fullscreen_ndc', 'filter/ao_none'), FullscreenState))
-        pass:drawFullscreen()
-        pass:finish()
+        self:clearTarget('Lighting.ao', target, 1, 1, 1, 1) -- every point sees all its sky
         return
     end
+    local pass = Renderer:beginPass(self:colorPassDesc('Lighting.ao', target, 0, false))
     local shader = Cache.Shader('fullscreen_ray', 'light/ssao')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp) -- texNormalMat, texDepth
-    local T = paramsTypes['ssao']
-    if not T then
-        T = shader:blockType('Params')
-        paramsTypes['ssao'] = T
-    end
-    local p = pass:alloc(T)
-    p.radius, p.strength, p.maxDistance, p.bias = AO.radius, AO.strength, AO.maxDistance, AO.bias
+    local ao = Config.render.spaceLight.ambientOcclusion
+    local p = allocParams(pass, shader, 'ssao')
+    p.radius, p.strength, p.maxDistance, p.bias = ao.radius, ao.strength, ao.maxDistance, ao.bias
     pass:drawFullscreen()
     pass:finish()
 end
-
--- The space fog (light/volfog.glsl; its density is include/space_fog.glsl's):
--- how much the nebula wisps thicken and thin the medium, their noise cell sizes
--- per octave, the strength of the sun's glow in it, and how far the glow is
--- gathered in front of the backdrop.
-local FOG = {
-    wispContrast = 0.9,
-    cellScales   = { 6000, 2700, 1200 },
-    glow         = 0.08,
-    maxDistance  = 20000,
-}
 
 --- The space fog: a raymarched participating medium lit by the star (with the
 --- planets' shadows) and the nebula, into `target` (rgb scattered light, a
@@ -885,12 +894,8 @@ function RenderCoreSystem:volumetricFog(target, depth, eye)
     local shader = Cache.Shader('fullscreen_ray', 'light/volfog')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     pass:setInputs(depth, Samplers.LinearClamp) -- texDepth
-    local T = paramsTypes['volfog']
-    if not T then
-        T = shader:blockType('Params')
-        paramsTypes['volfog'] = T
-    end
-    local p = pass:alloc(T)
+    local fog = Config.render.spaceLight.fog
+    local p = allocParams(pass, shader, 'volfog')
 
     local light = self.directionalLights and self.directionalLights[1]
     if light then
@@ -901,11 +906,11 @@ function RenderCoreSystem:volumetricFog(target, depth, eye)
         p.lightDir.x, p.lightDir.y, p.lightDir.z = s.x, s.y, s.z
         p.lightColor.x, p.lightColor.y, p.lightColor.z = 1.5, 1.4, 1.2
     end
-    p.wispContrast, p.glow, p.maxDistance = FOG.wispContrast, FOG.glow, FOG.maxDistance
+    p.wispContrast, p.maxDistance = fog.wispContrast, fog.maxDistance
 
     -- The noise lattice round the eye, in double precision: per octave the integer
     -- cell the eye is in and the eye's place inside it (arrays are float lanes).
-    local scales = FOG.cellScales
+    local scales = fog.cellScales
     p.cellScale.x, p.cellScale.y, p.cellScale.z = scales[1], scales[2], scales[3]
     for k = 1, 3 do
         local s, b = scales[k], (k - 1) * 4
@@ -915,29 +920,11 @@ function RenderCoreSystem:volumetricFog(target, depth, eye)
         p.eyeFrac[b], p.eyeFrac[b + 1], p.eyeFrac[b + 2] = cx - fx, cy - fy, cz - fz
     end
 
-    local occluders = light and light.occluders
-    local n = occluders and math.min(#occluders, 8) or 0
-    for i = 1, n do
-        local o, b = occluders[i], (i - 1) * 4
-        p.occluders[b], p.occluders[b + 1], p.occluders[b + 2], p.occluders[b + 3] = o.x, o.y, o.z, o.radius
-    end
-    p.occluderCount = n
+    packOccluders(p, light and light.occluders)
 
     pass:drawFullscreen()
     pass:finish()
 end
-
--- The god rays (light/godray_*.glsl): how tightly the light source hugs the
--- star (a power of the cosine to it), the brightest a source texel counts,
--- the share of the way to the star each texel marches and the falloff per tap,
--- and the strength of the shafts on the scene.
-local GODRAYS = {
-    glowPower = 2000,
-    sourceCap = 8,
-    reach     = 0.95,
-    decay     = 0.99,
-    strength  = 1.6,
-}
 
 --- Screen-space god rays: the light round the star that nothing blocks,
 --- marched toward the star on screen (dsBuffer1, free until bloom), added to
@@ -948,37 +935,25 @@ function RenderCoreSystem:godRays()
 
     -- Nothing to do unless the star is near the screen (the shaders' godRayFade:
     -- in front of the camera and within half a screen of its edge)
-    local sx, sy, sz = -light.dir.x, -light.dir.y, -light.dir.z
-    local fwd, right, up = CameraManager:getForward(), CameraManager:getRight(), CameraManager:getUp()
-    local depthAlong = sx * fwd.x + sy * fwd.y + sz * fwd.z
-    if depthAlong < 0.05 then return end
-    local tanY = math.tan(math.rad(CameraManager:getFov()) * 0.5)
-    local ndcX = (sx * right.x + sy * right.y + sz * right.z) / (depthAlong * tanY * self.resX / self.resY)
-    local ndcY = (sx * up.x + sy * up.y + sz * up.z) / (depthAlong * tanY)
-    if math.max(math.abs(ndcX), math.abs(ndcY)) >= 2 then return end
+    local toStar = Vec3f(-light.dir.x, -light.dir.y, -light.dir.z)
+    local ndcX, ndcY, along = CameraManager:projectDirection(toStar, self.resX / self.resY)
+    if along < 0.05 or math.max(math.abs(ndcX), math.abs(ndcY)) >= 2 then return end
 
     local raysBuf = self.buffers[Enums.BufferName.dsBuffer1]
     local scene = self.buffers[Enums.BufferName.buffer0]
     local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
 
-    local function params(pass, shader, name)
-        local T = paramsTypes[name]
-        if not T then
-            T = shader:blockType('Params')
-            paramsTypes[name] = T
-        end
-        return pass:alloc(T)
-    end
+    local rays = Config.render.spaceLight.godRays
 
     -- 1. The march toward the star, gathering the unblocked light round it
     local pass = Renderer:beginPass(self:colorPassDesc('GodRays.march', raysBuf, 0, false))
     local shader = Cache.Shader('fullscreen_ray', 'light/godray_march')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     pass:setInputs(scene:mipView(0), Samplers.LinearClamp, depth, Samplers.LinearClamp)
-    local p = params(pass, shader, 'godray_march')
+    local p = allocParams(pass, shader, 'godray_march')
     p.starDistance, p.starRadius = light.distance, light.radius or 0
-    p.glowPower, p.sourceCap = GODRAYS.glowPower, GODRAYS.sourceCap
-    p.reach, p.decay = GODRAYS.reach, GODRAYS.decay
+    p.glowPower, p.sourceCap = rays.glowPower, rays.sourceCap
+    p.reach, p.decay = rays.reach, rays.decay
     pass:drawFullscreen()
     pass:finish()
 
@@ -987,8 +962,8 @@ function RenderCoreSystem:godRays()
     shader = Cache.Shader('fullscreen_ray', 'light/godray_apply')
     pass:setPipeline(Pipelines.get(shader, FullscreenAdditive))
     pass:setInputs(raysBuf:mipView(0), Samplers.LinearClamp)
-    p = params(pass, shader, 'godray_apply')
-    p.tint.x, p.tint.y, p.tint.z = GODRAYS.strength, GODRAYS.strength, GODRAYS.strength
+    p = allocParams(pass, shader, 'godray_apply')
+    p.tint.x, p.tint.y, p.tint.z = rays.strength, rays.strength, rays.strength
     pass:drawFullscreen()
     pass:finish()
 end
@@ -1006,12 +981,7 @@ function RenderCoreSystem:bloom(radius)
         local pass = Renderer:beginPass(self:colorPassDesc('Post.bloompre', A, 0, false))
         pass:setPipeline(Pipelines.get(shader, FullscreenState))
         pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0), Samplers.LinearClamp)
-        local T = paramsTypes['bloompre']
-        if not T then
-            T = shader:blockType('Params')
-            paramsTypes['bloompre'] = T
-        end
-        local p = pass:alloc(T)
+        local p = allocParams(pass, shader, 'bloompre')
         p.size.x, p.size.y = self.resX, self.resY
         pass:drawFullscreen()
         pass:finish()
@@ -1031,12 +1001,7 @@ function RenderCoreSystem:blur(dst, src, dx, dy, radius, variance)
     local pass = Renderer:beginPass(self:colorPassDesc('Post.blur', dst, 0, false))
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     pass:setInputs(src:mipView(0), Samplers.LinearClamp)
-    local T = paramsTypes['blur']
-    if not T then
-        T = shader:blockType('Params')
-        paramsTypes['blur'] = T
-    end
-    local p = pass:alloc(T)
+    local p = allocParams(pass, shader, 'blur')
     p.variance = variance
     p.dir.x, p.dir.y = dx, dy
     p.size.x, p.size.y = size.x, size.y
