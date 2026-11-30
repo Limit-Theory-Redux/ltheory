@@ -222,7 +222,7 @@ function EconomyModel:produce(station, dt)
                 n = math.min(n, math.max(0, math.floor(room / s.count)))
             end
             local fresh = math.max(0, n - held)
-            for _, s in ipairs(recipe.inputs) do station.stock[s.item.id] = station.stock[s.item.id] - s.count * fresh end
+            for _, s in ipairs(recipe.inputs) do station.stock[s.item.id] = (station.stock[s.item.id] or 0) - s.count * fresh end
             for _, s in ipairs(recipe.outputs) do station.stock[s.item.id] = (station.stock[s.item.id] or 0) + s.count * n end
             if recipe.income and n > 0 then
                 station.credits = station.credits + recipe.income * n
@@ -239,7 +239,7 @@ function EconomyModel:produce(station, dt)
             end
             if canStart and rest > 0 then
                 if not (line.running and n == 0) then
-                    for _, s in ipairs(recipe.inputs) do station.stock[s.item.id] = station.stock[s.item.id] - s.count end
+                    for _, s in ipairs(recipe.inputs) do station.stock[s.item.id] = (station.stock[s.item.id] or 0) - s.count end
                 end
                 line.running, line.progress = true, rest
                 ran = dt
