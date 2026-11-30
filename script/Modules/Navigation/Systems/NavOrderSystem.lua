@@ -679,6 +679,19 @@ local function collectHeads(world)
     return heads
 end
 
+---Whether a tracking order's target (a Follow's leader, an Orbit's target) has its body in the
+---physics world: not gone, and not a virtual ship (`DormantShipSystem`), whose body is out of it.
+---@param order Entity
+---@return boolean
+local function trackedInScene(order)
+    local follow, orbit = order:get(Components.FollowOrder), order:get(Components.OrbitOrder)
+    local id = (follow and follow:getLeaderEntityId()) or (orbit and orbit:getTargetEntityId())
+    local target = id and Registry:getEntityById(id)
+    if not target then return false end
+    return target:get(require("Modules.Presence").Components.Dormant) == nil
+        and bodyOf(target) ~= nil
+end
+
 ---Steps the world and copies what it computed.
 ---@param world NavWorldComponent
 ---@param dt number Seconds
@@ -705,6 +718,13 @@ function NavOrderSystem:update(dt)
         local seek = not head.handler and head.order:get(Components.SeekOrder)
         if seek and not head.order:get(Components.OrderStatus):hasEnded() then aimSeek(world, head, seek) end
         if head.handler and not head.order:get(Components.OrderStatus):hasEnded() then aimGoal(world, head, dt) end
+    end
+    -- A tracked target whose body has left the physics world since (gone, or gone virtual) is let go:
+    -- the world would read it in its step. The order plans again, and tracks it again (bringing it
+    -- back into the scene) when it comes near.
+    for _, head in ipairs(heads) do
+        local flight = head.order:get(Components.OrderFlight)
+        if flight.tracking and not trackedInScene(head.order) then dropTracking(world, head.ship, flight) end
     end
     local changed = self.zones:update()
     self.rates:update(world, dt, heads, changed)
