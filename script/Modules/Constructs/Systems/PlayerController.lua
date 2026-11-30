@@ -343,12 +343,13 @@ end
 
 --- Where the HUD draws the aim marker: the cursor's place while the chase camera's flight steers by
 --- it (piloting by hand, the keys not blocked); nil when there is none to draw.
----@return number|nil x, number|nil y Window pixels
+---@return number|nil x, number|nil y Logical window pixels
 function PlayerController:aimMarker()
     if self.mode ~= Enums.CameraMode.Chase or self.inputBlocked or not self:isPiloting() then return nil end
     if ControlOwnerSystem:ownerOf(self.ship) ~= Enums.ControlOwner.Manual then return nil end
-    local pos = Input:mouse():position()
-    return pos.x, pos.y
+    -- The mouse's position is in physical pixels; the HUD draws in logical ones.
+    local pos, scale = Input:mouse():position(), Window:scaleFactor()
+    return pos.x / scale, pos.y / scale
 end
 
 --- Whether the player's flight keys (thrust, roll, boost, fire, the drive) take the controls this
