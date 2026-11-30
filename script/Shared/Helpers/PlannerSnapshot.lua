@@ -135,7 +135,7 @@ local function appendBody(values, item, indexOf, zone)
     row[Body.Radius + 1] = radius
     row[Body.SafeRadius + 1] = PlannerSnapshot.safeRadius(radius, item.kind)
     row[Body.ZoneRadius + 1] = zone and zone.radius or 0
-    row[Body.ZoneCap + 1] = zone and (drive[zone.zoneType] or drive.openSpace) or 0
+    row[Body.ZoneCap + 1] = zone and drive[zone.zoneType] or 0
     for i = 1, SystemPlanner.BODY_STRIDE do values[#values + 1] = row[i] end
 end
 

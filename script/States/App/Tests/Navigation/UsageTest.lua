@@ -10,6 +10,7 @@
 
 local Application         = require("States.Application")
 local Registry            = require("Core.ECS.Registry")
+local ConstructComponents = require("Modules.Constructs.Components")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local TravelDriveSystem   = require("Modules.Constructs.Systems.TravelDriveSystem")
 local Nav                 = require("Modules.Navigation")
@@ -153,8 +154,10 @@ function UsageTest:caseMoveToBody()
     self:check(sawRoute, name .. "the route lists the path left to fly")
     local gap = approach:getGap()
     local dist = ship.rb:getPos():distance(bodyPos)
-    local arrival = PlanFlight.arrivalRadius(BODY_RADIUS, gap)
-    self:check(math.abs(dist - PlanFlight.standOff(BODY_RADIUS, gap)) <= arrival * ARRIVED_SLACK,
+    local hull = ship.rb:getBoundingRadius()
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship.entity)
+    local arrival = PlanFlight.arrivalRadius(BODY_RADIUS, hull, profile, gap)
+    self:check(math.abs(dist - PlanFlight.standOff(BODY_RADIUS, hull, profile, gap)) <= arrival * ARRIVED_SLACK,
         name .. "the ship stops at the stand-off", string.format("%.3f", dist))
     self:despawn({ ship, body })
 end

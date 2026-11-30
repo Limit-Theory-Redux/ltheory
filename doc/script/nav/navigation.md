@@ -38,7 +38,7 @@ if Nav.status(order) == Enums.NavOrderStatus.Done then Nav.release(order) end
 | `Nav.Orders.MoveTo { target, approach, frame, facing }` | Flies to `target`, an entity or a `Position`. For an entity it stops where its [approach](#approach-specs) says: `approach` names a spec, and without it the target's kind decides. For a point it stops within `NavConfig.pointArrivalM` of it, and an `approach` for a point is an error. With a `frame`, an entity with a rigid body, the point rides it: the order keeps the point's offset from the frame's centre, as it was when the order was given (or retargeted), and the offset is translation only, so the point does not turn with the body. A `frame` for an entity target is an error. If the frame is destroyed, or loses its body, the order ends `Failed` with `TargetLost`. It ends `Done` at the point. |
 | `Nav.Orders.Patrol { points, loop, facing }` | Flies to each point in turn, as a MoveTo to a point. Without `loop` it ends `Done` at the last point; with it, it goes back to the first and never ends. `progress.waypointIndex` is the point it flies to. |
 | `Nav.Orders.Hold { facing }` | Stays where it was when the order began, and brings the ship back if it drifts. It never ends by itself: cancel it. `Nav.Orders.Hold()` has no facing. |
-| `Nav.Orders.Orbit { target, altitude, normal, facing }` | Circles `target`, an entity with a rigid body, anticlockwise about `normal`, at a radius of `altitude` target radii from its centre (at least 500 km, `NavConfig.minStandOffM`, as a stand-off; `NavConfig.standOffRadii` when `altitude` is `nil`). `altitude` must be more than 1. It never ends by itself: cancel it. See [Orbit and Follow](#orbit-and-follow). |
+| `Nav.Orders.Orbit { target, altitude, normal, facing }` | Circles `target`, an entity with a rigid body, anticlockwise about `normal`, at a radius of `altitude` target radii from its centre. `altitude` must be more than 1; when it is `nil`, the ship's [radii for the target's kind](#approach-specs) decide, or `NavConfig.genericOrbitRadii` for a target of no kind. The circle is never closer than the [least gap](#stop-distance). It never ends by itself: cancel it. See [Orbit and Follow](#orbit-and-follow). |
 | `Nav.Orders.Follow { target, offset, facing }` | Keeps a slot at `offset`, a `Vec3d` of metres (right, up, forward) along the leader's level axes (its nose, with the system's up; see [Follow](../../engine/nav.md)), flying predictively and matching the slot's velocity. `target` is an entity with a rigid body. It never ends by itself: cancel it. See [Orbit and Follow](#orbit-and-follow). |
 
 Every spec also takes `priority`, a level of `Nav.Priority` (`Routine`, `Urgent`, `Combat`; `Routine` when `nil`). See [Queue and status](#queue-and-status).
@@ -55,12 +55,34 @@ An `ApproachSpec` says where a ship stops at an entity. It is data, like a cost 
 
 | Kind | Fields | The ship stops |
 |---|---|---|
-| `StandOff` | `radii` or `gapM`, exactly one | `radii` target radii from the target's centre, at least 500 km (`NavConfig.minStandOffM`); or `gapM` metres from its hull. On the side it comes from, within `NavConfig.arrivalShare` (half) of the distance between the hull and that circle. |
+| `StandOff` | `radii` or `gapM`, exactly one | At the [stop distance](#stop-distance) from the target's centre, on the side it comes from: `radii` target radii, or a gap of `gapM` metres between the hulls. |
 | `Point` | `offsetRadii = { right, up, forward }` | At the offset from the target's centre, in target radii along the target's own axes, within `NavConfig.pointArrivalM`. The point is worked out from the target's position and rotation at every update, so it travels with the target. |
 
-The default of a target is chosen by its kind (a marker component): a planet, a moon and an asteroid have a `StandOff` of `NavConfig.standOffRadii` radii; a space station has a `Point` one and a half radii ahead of it (`forward`). Any other entity (a ship) has the generic `StandOff` of a gap of `NavConfig.genericGapM` (1 km) from its hull, not radii: a ship is small, and the 500 km floor of a stand-off in radii would put a ship that is within it already at its goal, so its `MoveTo` would be done in its first update.
+The kind of a target is told by a marker component: planet, moon, asteroid or space station. The spec a ship follows to an entity is the first of these:
 
-A turn of the target does not make the order plan again: the point moves with it, and the ship follows it in the final approach.
+1. the spec the order names;
+2. a spec at the radii the ship's [flight profile](../flight.md#flight-profiles) has for the target's kind (`approachRadii`);
+3. the default of the kind, at `NavConfig.approachRadii`: a `StandOff` for a planet, a moon and an asteroid, and a `Point` that many radii ahead of a station (`forward`);
+4. for any other entity (a ship), the generic `StandOff` of a gap of `NavConfig.genericGapM` from the hull.
+
+A profile's radii keep the form of the kind's default, so a station stays a `Point`.
+
+#### Stop distance
+
+For a `StandOff` and for an Orbit, `PlanFlight.standOff` gives the distance from the target's centre to the ship's. With the target's radius `R` and the ship's radius `r` (their bodies' bounding radii):
+
+| Given as | Stop distance |
+|---|---|
+| radii (a default, a profile's own, a named spec, an Orbit) | `max(radii × R, R + r + approachGapRadii × r)` |
+| `gapM` | `R + r + gap` |
+
+The second term of the first row is the **least gap**: a distance in target radii leaves at least the profile's `approachGapRadii` ship radii between the hulls, so a ship of any size stays off a small target. A `gapM` is already a distance between the hulls and has no least value. A `Point` is an exact place on the target and has none either.
+
+The ship has arrived within `NavConfig.arrivalShare` of the gap between the hulls at the stop distance (`PlanFlight.arrivalRadius`), so a ship that coasts in after its order is done stops short of the target. The engine counts an agent arrived within at least [two of its radii](../../engine/nav.md#behaviours). A profile whose least gap is that many ship radii or fewer therefore guarantees no space between the hulls where the least gap decides the stop, and [avoidance](../../engine/nav.md#obstacle-avoidance) keeps at most the space the goal leaves.
+
+A stop can lie inside the [safe sphere](system-planner.md#input) of a planet, a moon or a station, when the radii are below the planner's `Config.game.autoPilot.safeRadiusFactor` of that kind. For a `StandOff` or an Orbit the planner [cuts that body's safe radius](system-planner.md#algorithm) for the plan, so the ship passes closer to it. A station's `Point` on or inside its safe sphere can leave the planner without a usable plan, and the ship then flies straight to it with no detours.
+
+A turn of the target does not make the order plan again: a `Point` moves with it, and the ship follows it in the final approach.
 
 For a `StandOff`, the plan goes to the target's centre, and its last leg stops the stand-off distance short, on its own line to the centre ([goal with a stand-off](system-planner.md#goal-with-a-stand-off)). The last leg therefore points at the target, on the line the final approach steers along, and the ship does not turn when the plan ends, even after a detour.
 
@@ -85,7 +107,7 @@ While it flies, the order is a MoveTo to the point where tracking begins: the pl
 
 While it tracks, the order stops flying a plan: the navigation world holds the Orbit or Follow behaviour of the ship, which steers it onto the circle or the slot as the body moves, and the drive is released. `progress.distanceLeft` is then the distance from the circle or the slot, and `eta` is 0. The status is `Active`.
 
-- **Orbit radius.** `max(NavConfig.minStandOffM, altitude × target radius)`: the stand-off of a [StandOff approach](#approach-specs) with `radii = altitude`, since the ship goes to that distance first.
+- **Orbit radius.** The [stop distance](#stop-distance) of a `StandOff` with `radii = altitude`, since the ship goes to that distance first: `max(altitude × R, R + r + approachGapRadii × r)`. The order holds no altitude when it names none; each update takes it from the ship's profile and the target's kind.
 - **Orbit plane.** With a `normal` the ship circles about it. Without one, it circles in the plane that holds the target's centre and the ship's position and velocity relative to the target, taken when the final approach ends and kept from then on. When these are along one line (a ship that arrives head-on), the plane is the one that holds the radius and the ship's up axis. The order records the normal it chose (`getChosenNormal`).
 - **Follow range.** `joinRange` is the shortest leg the travel drive flies (`PlanFlight.driveMinLength` of the follower's flight profile: its top speed times `NavConfig.driveMinLegTimeS`, about 53 game units for the standard ship). A follower whose slot is within it tracks at once, with no plan; the slot is nearer than the drive's shortest leg, so a plan could not use the drive. Beyond it, the follower plans to the slot and joins when it is within `joinRange`. A tracking follower whose slot is then more than `NavConfig.followLeaveFactor` (2) × `joinRange` away goes back to planning; the gap between 1 and that many times keeps a follower at the edge from switching every frame.
 
@@ -163,7 +185,7 @@ local request = Nav.estimateMany(ship, candidates)
 local estimates = Nav.takeEstimates(request)     -- one result per candidate, in order
 ```
 
-`from` is a ship or a `Position` (a point needs `flightProfile`), `to` an entity or a `Position`. `flightProfile` and `costProfile` default to the ship's own. An entity `to` is flown to its stand-off, as a MoveTo does (`OrderGoals` is the maths both use), and a point `to` to within `pointArrivalM`.
+`from` is a ship or a `Position` (a point needs `flightProfile`), `to` an entity or a `Position`. `flightProfile` and `costProfile` default to the ship's own. An entity `to` is flown to where a MoveTo with no named approach stops (`OrderGoals` is the maths both use): the [approach](#approach-specs) of the flight profile, with the `from` ship's radius. A point `from` has no hull, so its `r` is 0: the profile's radii apply, and the least gap adds nothing. A point `to` is flown to within `pointArrivalM`.
 
 | Result | Meaning |
 |---|---|
@@ -280,4 +302,4 @@ The issuer releases an order. The system never destroys one, so a finished order
 
 ## Values
 
-`Config/Navigation/NavConfig.lua` holds what orders fly by, authored in metres and converted to game units on use: `pointArrivalM`, the distance from a point at which a ship has arrived, `standOffRadii`, the stand-off in target radii of the default approach of a planet, a moon and an asteroid, and `genericGapM`, the gap from the hull of the default approach of any other entity (a ship). `estimateDetourFactor` is how much longer than the straight line an [estimate](#estimates) takes a flight to be. `blockedProgressM` and `blockedWindowS` are the [stall](#events) rule. `goalDriftShare` is the drift of a target in [replanning](#replanning). `rateClasses`, `rateJudgePeriodS`, `trafficRadiusM` and `trafficShips` are the [update-rate classes](#update-rate-classes): the periods of each class, how often a ship is judged, and the radius and the count of ships that make traffic dense. `arrivalShare` is the share of the gap between a target's hull and its stand-off distance within which a ship has arrived. `driveMinLegTimeS` is the time at top speed that gives the shortest leg the travel drive is used on (and a follower's `joinRange`), and `followLeaveFactor` is the multiple of that range at which a tracking follower goes back to planning. `avoidance` (`horizonS`, `clearanceRadii`, `aimFactor`) is the [avoidance tuning](../../engine/nav.md#tuning) of the navigation world: `Nav.attach` applies it.
+`Config/Navigation/NavConfig.lua` holds what orders fly by, authored in metres and converted to game units on use: `pointArrivalM`, the distance from a point at which a ship has arrived, `approachRadii`, the [approach](#approach-specs) of each kind of target in target radii, `genericOrbitRadii`, the radius of an Orbit with no altitude about a target of no kind, and `genericGapM`, the gap between the hulls of the default approach of such a target. A ship's own radii and its least gap are in its [flight profile](../flight.md#flight-profiles). `estimateDetourFactor` is how much longer than the straight line an [estimate](#estimates) takes a flight to be. `blockedProgressM` and `blockedWindowS` are the [stall](#events) rule. `goalDriftShare` is the drift of a target in [replanning](#replanning). `rateClasses`, `rateJudgePeriodS`, `trafficRadiusM` and `trafficShips` are the [update-rate classes](#update-rate-classes): the periods of each class, how often a ship is judged, and the radius and the count of ships that make traffic dense. `arrivalShare` is the share of the gap between the hulls at the stop distance within which a ship has arrived. `driveMinLegTimeS` is the time at top speed that gives the shortest leg the travel drive is used on (and a follower's `joinRange`), and `followLeaveFactor` is the multiple of that range at which a tracking follower goes back to planning. `avoidance` (`horizonS`, `clearanceRadii`, `aimFactor`) is the [avoidance tuning](../../engine/nav.md#tuning) of the navigation world: `Nav.attach` applies it.

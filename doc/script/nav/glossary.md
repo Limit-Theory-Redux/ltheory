@@ -18,6 +18,8 @@ Docs: [navigation guide](guide.md), [navigation orders](navigation.md), [system 
 
 **Aligned entry** — the point a ship steers at to cross a goal well's entry sphere when the entry is the plan's last corner: where the line from the ship to the target's centre first meets the sphere. [Consumers](system-planner.md#consumers).
 
+**Approach radii** (`approachRadii`) — target radii by kind of target at which a ship stops, or, for a station, how far ahead of its nose; a flight profile can have its own. [Approach specs](navigation.md#approach-specs).
+
 **Approach spec** (`ApproachSpec`) — data that says where a ship stops at an entity: a `StandOff` or a `Point`. [Approach specs](navigation.md#approach-specs).
 
 **Arc** — the circle segment that rounds a corner of a plan, tangent to both legs and flown at a speed the ship can hold. A corner that cannot get one stays sharp. [Corners](system-planner.md#corners).
@@ -172,6 +174,8 @@ Docs: [navigation guide](guide.md), [navigation orders](navigation.md), [system 
 
 **Leader** — the ship of a demo scenario that the others follow or chase; it never swaps. [Swaps](guide.md#swaps).
 
+**Least gap** (`approachGapRadii`) — the least distance between the hulls, in ship radii, at a stop given in target radii. [Stop distance](navigation.md#stop-distance).
+
 **Leg** — the straight (or framed) segment of a plan between two waypoints. [Algorithm](system-planner.md#algorithm).
 
 **Lifetime** (of an order) — an order lives until its issuer releases it; the system never destroys one. [Lifetime](navigation.md#lifetime).
@@ -286,7 +290,7 @@ Docs: [navigation guide](guide.md), [navigation orders](navigation.md), [system 
 
 **Stall** — see [blocked](#b).
 
-**Stand-off** — the distance a ship stops short of a target. For a `StandOff` approach it is in target radii or a gap in metres. [Approach specs](navigation.md#approach-specs), [goal with a stand-off](system-planner.md#goal-with-a-stand-off).
+**Stand-off** — the distance a ship stops short of a target. For a `StandOff` approach it is given in target radii or as a gap in metres. [Stop distance](navigation.md#stop-distance), [goal with a stand-off](system-planner.md#goal-with-a-stand-off).
 
 **StandOff** — an `ApproachSpec` that stops on a circle around the target. [Approach specs](navigation.md#approach-specs).
 
@@ -295,6 +299,8 @@ Docs: [navigation guide](guide.md), [navigation orders](navigation.md), [system 
 **Status** (order) — `Queued`, `Planning`, `Active`, `Suspended`, `Done`, `Failed` or `Cancelled`. [Queue and status](navigation.md#queue-and-status).
 
 **Status** (planner) — the result of a plan: `Ok`, `DepthExceeded`, `NoDetour` and the others. [Status](system-planner.md#status).
+
+**Stop distance** — the distance from a target's centre to a ship's at which an approach or an orbit holds the ship: its stand-off, with the hulls and the least gap counted. [Stop distance](navigation.md#stop-distance).
 
 **Stopping speed** — the inverse of the braking curve: the speed from which the agent stops within a distance. [Behaviours](../../engine/nav.md#behaviours).
 
