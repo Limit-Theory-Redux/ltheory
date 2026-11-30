@@ -126,6 +126,9 @@ function DockedScreensTest:onPreSim(data)
         task.station, task.budget = self.yard.id, 500
         if hauler then PlayerOperations:toggleShip(task, hauler.ship) end
         self.run = PlayerOperations:start(PlayerOperations:newOperation(task))
+        -- A patrol the yard posts for anyone, for the Contracts screen's Take.
+        require('Modules.Projects.Managers.ProjectManager'):create({ kind = "Guard", ownerId = self.yard.id,
+            takers = "anyone", target = { station = self.yard.id } })
         self:check(self.run ~= nil and hauler ~= nil, "an operation naming the hauler starts")
         self.screenIndex = 0
         self:go("screens")
@@ -140,7 +143,9 @@ function DockedScreensTest:onPreSim(data)
             self:check(#PlayerFleet:ships() == 2, "the fleet lists the two ships")
             local cargo = PlayerManager:cargo()
             self:check(next(cargo) ~= nil, "the hold has the cargo bought")
-            self:check(type(PlayerContracts:open()) == "table", "the contracts open to the player are listed")
+            local patrol = false
+            for _, row in ipairs(PlayerContracts:open()) do patrol = patrol or row.kind == "patrol" end
+            self:check(patrol, "the contracts open to the player list a patrol to take")
             local ships = false
             for _, row in ipairs(PlayerFinances:categories()) do ships = ships or (row.category == "ships" and row.amount < 0) end
             self:check(ships, "the ledger books the ships bought")

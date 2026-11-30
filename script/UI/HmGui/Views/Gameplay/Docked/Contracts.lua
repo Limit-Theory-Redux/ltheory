@@ -1,9 +1,10 @@
 -- The Contracts screen of the docked station screens: the contracts on the job board that the
--- player's ship may take (each project's `takers`), best paying first, with who posted each and how
--- it pays the player. Deliveries pay when the player sells the item to the station's bid (the
--- Commodities screen), bounties when the player's ship hit the target last before it went, scouting
--- when the player gets to the region first; a patrol, sweep or escort is taken with Take (one at a
--- time) and paid once served. Data: `PlayerContracts` (doc/script/player.md).
+-- player's ship may take (each project's `takers`), those taken with Take first and then the best
+-- paying, with who posted each and how it pays the player. Deliveries pay when the player sells the
+-- item to the station's bid (the Commodities screen), bounties when the player's ship hit the target
+-- last before it went, scouting when the player gets to the region first; a patrol, sweep or escort
+-- is taken with Take (one at a time) and paid once served. Data: `PlayerContracts`
+-- (doc/script/player.md).
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local PlayerContracts = require("Modules.Player.Managers.PlayerContracts")
@@ -23,7 +24,7 @@ local KINDS = {
     scout = { "SCOUT", C.Cyan, "Be the first to reach the region." },
 }
 local COLUMNS = { { "Kind", 120 }, { "Contract", nil }, { "Posted by", 220 }, { "Pay", 170, AlignHorizontal.Right }, { "", 110 } }
-local MAX_ROWS = 12
+local MAX_ROWS = 16
 
 ---@param ctx DockedContext
 ---@param row PlayerContractRow
@@ -51,10 +52,15 @@ local function contractRow(ctx, row)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     if row.total then
         -- A delivery: the fee a unit, and in all for what your hold can carry of what is still wanted.
-        Style.money(row.total, 14, row.units > 0 and C.UpInk or C.Ink3)
-        local detail = row.units > 0 and string.format("+%d a unit, %d unit%s", row.pay, row.units, row.units == 1 and "" or "s")
-            or string.format("+%d a unit, too heavy for your hold", row.pay)
-        Style.text(detail, 11, C.Ink3, F.Regular)
+        if row.units > 0 then
+            Style.money(row.total, 14, C.UpInk)
+            local units = string.format("+%d a unit, %d unit%s", row.pay, row.units, row.units == 1 and "" or "s")
+            Style.text(units, 11, C.Ink3, F.Regular)
+        else
+            -- Not one unit fits the hold.
+            Style.text("too heavy", 13, C.Ink3, F.Regular)
+            Style.text(string.format("+%d a unit", row.pay), 11, C.Ink3, F.Regular)
+        end
     else
         Style.money(row.pay, 14, row.playable and C.UpInk or C.Ink2)
     end
@@ -100,7 +106,13 @@ end
 ---Draws the Contracts screen into the content area.
 ---@param ctx DockedContext
 function Contracts.draw(ctx)
+    -- The contracts to take (patrols, sweeps, escorts) first, so none is past the rows shown; then by pay.
     local rows = PlayerContracts:open()
+    local function taken(row) return (KINDS[row.kind] or {})[4] and 1 or 0 end
+    table.sort(rows, function(a, b)
+        if taken(a) ~= taken(b) then return taken(a) > taken(b) end
+        return a.pay > b.pay
+    end)
     local playable = 0
     for _, row in ipairs(rows) do if row.playable then playable = playable + 1 end end
     Gui:beginVerticalContainer()
@@ -109,7 +121,8 @@ function Contracts.draw(ctx)
     Style.text("CONTRACTS", 22, C.Ink, F.Semibold)
     takenPanel(ctx)
     Style.beginPanel(nil, nil)
-    Style.panelHead("Open to you", string.format("%d, %d you can take now", #rows, playable))
+    local note = playable == #rows and string.format("%d", #rows) or string.format("%d, %d you can take now", #rows, playable)
+    Style.panelHead("Open to you", note)
     if #rows == 0 then
         Gui:beginVerticalContainer()
         Gui:setPadding(20, 18)
