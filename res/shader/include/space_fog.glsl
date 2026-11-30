@@ -59,11 +59,19 @@ vec3 spaceBackdropHaze(vec3 V) {
 }
 
 // The haze in front of something (a planet, a station, a ring): the medium
-// lit by the nebula from all round, so the nebula's average colour about V
-// (the maps' coarsest mips), none of the shapes behind the object: with them a
-// far planet, mostly veiled, showed the nebula's wisps as if see-through.
+// lit by the nebula from all round, so the nebula's overall colour (the mean
+// of the irradiance map's coarsest mip over the six axes, the same in every
+// direction), leaning a quarter toward the side V looks to. Nothing of the
+// shapes behind the object: with them a far planet, mostly veiled, showed the
+// nebula's wisps as if see-through.
 vec3 spaceFogColor(vec3 V) {
-  return spaceHazeOf(V, 10.0, 6.0);
+  const float lod = 8.0;
+  vec3 mean = (linear(textureLod(irMap, vec3( 1.0, 0.0, 0.0), lod).xyz) + linear(textureLod(irMap, vec3(-1.0, 0.0, 0.0), lod).xyz)
+             + linear(textureLod(irMap, vec3(0.0,  1.0, 0.0), lod).xyz) + linear(textureLod(irMap, vec3(0.0, -1.0, 0.0), lod).xyz)
+             + linear(textureLod(irMap, vec3(0.0, 0.0,  1.0), lod).xyz) + linear(textureLod(irMap, vec3(0.0, 0.0, -1.0), lod).xyz)) / 6.0;
+  vec3 h = mix(mean, linear(textureLod(irMap, V, lod).xyz), 0.25);
+  float lum = dot(h, vec3(0.2126, 0.7152, 0.0722));
+  return max(mix(vec3(lum), h, spaceHazeSaturation), vec3(0.0));
 }
 
 // The colour the star's light takes in the nebula (as in the original game,
