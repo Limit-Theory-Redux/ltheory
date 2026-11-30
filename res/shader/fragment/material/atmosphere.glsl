@@ -16,6 +16,13 @@ layout(std140) uniform MaterialParams {
 };
 
 void main() {
+  // One layer of the shell: its outside seen from outside, its inside from
+  // within. The shell is drawn without culling, and its far side, behind the
+  // planet's faceted silhouette, passed the depth test in some pixels and not
+  // in others: those got the atmosphere twice, dark facets along the limb.
+  bool outside = length(eye - origin) > rAtmo;
+  if (gl_FrontFacing != outside) discard;
+
   vec3 L = starDir;
   vec3 N = normalize(normal);
   vec3 V = normalize(pos - eye);
