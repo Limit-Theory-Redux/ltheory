@@ -34,6 +34,8 @@ end
 ---@field owner string Who posted it
 ---@field text string One line: what, where, the pay
 ---@field pay number A unit for a haul, else the job's
+---@field units integer|nil A haul's units the player's ship can deliver of what is still wanted
+---@field total number|nil A haul's fee for those units
 ---@field playable boolean Whether the player can do it now (haul, bounty)
 
 ---The open contracts the player's ship may take (`ProjectMethods.mayTake`), best paying first.
@@ -49,6 +51,14 @@ function PlayerContracts:open()
             if c.kind == "haul" and c.fee > 0 then
                 local definition = Items:getDefinition(c.item)
                 row.pay, row.playable = c.fee, true
+                -- What it pays in all: the fee for the units still wanted, as far as the ship's hold
+                -- carries them (by mass).
+                local wanted = ProjectMethods.stillWanted(data)
+                local inventory = ship:get(require("Modules.Economy.Components").Inventory)
+                local mass = definition and definition.mass or 1
+                local room = inventory and math.floor(inventory:getCapacity() / math.max(mass, 1e-6)) or wanted
+                row.units = math.min(wanted, room)
+                row.total = row.units * c.fee
                 row.text = string.format("Deliver %s to %s: +%d a unit over its bid", definition and definition.name or c.item,
                     nameOf(c.station), c.fee)
             elseif c.kind == "bounty" then
