@@ -165,7 +165,8 @@ Config.game = {
     freeCamera = {
         moveSpeed      = 1.0,
         fastMultiplier = 100.0,
-        mouseSensitivity = 0.003,
+        -- Radians a point of mouse motion turns the view (times the Mouse Sensitivity setting).
+        mouseSensitivity = 0.0015,
     },
 
     -- Texture quality (cube map resolution for planet/moon surfaces). The game sets
