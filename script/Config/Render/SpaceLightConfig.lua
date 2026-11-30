@@ -1,0 +1,35 @@
+-- Space lighting: the space fog, the ambient occlusion and the god rays that
+-- RenderCoreSystem's deferred lighting adds (light/volfog, light/ssao and
+-- light/godray_* in res/shader/fragment). The haze's medium itself (its
+-- density, how much it can veil, the strength of the star's glow in it) is in
+-- res/shader/include/space_fog.glsl, which the materials drawn after the
+-- composite (rings, atmospheres) share.
+--
+-- For a run, LTHEORY_NO_FOG=1, LTHEORY_NO_AO=1 and LTHEORY_NO_GODRAYS=1 turn
+-- each off without touching these (A/B captures).
+Config.render.spaceLight = {
+    -- The raymarched space fog
+    fog = {
+        enable       = true,
+        wispContrast = 0.9,                  -- how much the nebula wisps thicken and thin the medium (0..1)
+        cellScales   = { 6000, 2700, 1200 }, -- world units per noise cell of its three octaves
+        maxDistance  = 20000,                -- how far the star's glow is gathered in front of the backdrop
+    },
+    -- Screen-space ambient occlusion of the ambient light and planetshine
+    ambientOcclusion = {
+        enable      = true,
+        radius      = 3.0,  -- world units round a point that occlude its sky
+        strength    = 0.9,  -- how dark full occlusion makes the ambient light (0..1)
+        maxDistance = 1500, -- from the eye; beyond, the radius is under a pixel
+        bias        = 0.05, -- world units behind a surface a tap may lie and still count as open
+    },
+    -- Light shafts from the star past whatever stands in front of it
+    godRays = {
+        enable    = true,
+        glowPower = 2000, -- how tightly the light source hugs the star (a power of the cosine to it)
+        sourceCap = 8,    -- the brightest a source tap counts (one bright pixel can't flood the rays)
+        reach     = 0.95, -- share of the way to the star each texel marches
+        decay     = 0.99, -- falloff per tap of the march
+        strength  = 1.6,  -- of the shafts on the scene
+    },
+}
