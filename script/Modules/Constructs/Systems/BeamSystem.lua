@@ -414,6 +414,7 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
         intensity = intensity,
         radius = preset.radius,
         duration = preset.duration,
+        kind = shieldUp and "shield" or preset.kind,
     })
     state.lightEffects = state.lightEffects or {}
     table.insert(state.lightEffects, entity)

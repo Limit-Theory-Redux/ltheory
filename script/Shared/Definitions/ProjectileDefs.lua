@@ -18,6 +18,7 @@ end
 --   shieldImpact: visual on an active shield bubble (cooler, wider, shorter)
 local function energyHullImpact(color)
     return {
+        kind = "energy",
         color = color,
         intensity = 6.0,
         radius = 0.0055, -- game units (55 m)
@@ -27,6 +28,7 @@ end
 
 local function kineticHullImpact(color)
     return {
+        kind = "kinetic",
         color = color,
         intensity = 8.0,
         radius = 0.004, -- game units (40 m)
@@ -36,6 +38,7 @@ end
 
 local function shieldImpact()
     return {
+        kind = "shield",
         -- Cyan-white arc: reads as energy dispersing over a barrier.
         color = Color(0.55, 1.4, 2.2, 1.0),
         intensity = 9.0,
@@ -52,6 +55,7 @@ ProjectileDefinition {
     scale = 0.005,
     visual = {
         kind = Enums.Weapon.Visual.Pulse,
+        style = Enums.Weapon.ProjectileStyle.Plasma,
         bodyColor = Color(0.3, 0.8, 2.0, 1.0),
         lightColor = Color(0.3, 0.9, 3.0, 1.0),
         lightRadius = 0.0,
@@ -85,6 +89,7 @@ ProjectileDefinition {
     shaderKey = "laserbolt",
     visual = {
         kind = Enums.Weapon.Visual.Pulse,
+        style = Enums.Weapon.ProjectileStyle.Bolt,
         bodyColor = Color(1.75, 0.16, 0.035, 1.0),
         lightColor = Color(2.0, 0.24, 0.05, 1.0),
         lightRadius = 0.0,
@@ -116,6 +121,7 @@ ProjectileDefinition {
     scale = 0.0018,
     visual = {
         kind = Enums.Weapon.Visual.Pulse,
+        style = Enums.Weapon.ProjectileStyle.Tracer,
         bodyColor = Color(2.4, 1.6, 0.5, 1.0),
         lightColor = Color(3.0, 2.0, 0.7, 1.0),
         lightRadius = 0.0,
@@ -149,6 +155,7 @@ ProjectileDefinition {
     shaderKey = "laserbolt",
     visual = {
         kind = Enums.Weapon.Visual.Pulse,
+        style = Enums.Weapon.ProjectileStyle.Slug,
         bodyColor = Color(1.6, 1.9, 2.4, 1.0),
         lightColor = Color(1.9, 2.2, 2.8, 1.0),
         lightRadius = 0.0,
@@ -171,3 +178,4 @@ ProjectileDefinition {
         },
     },
 }
+

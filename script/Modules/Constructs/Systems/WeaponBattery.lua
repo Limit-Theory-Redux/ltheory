@@ -445,6 +445,8 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
         targetEntity = targetEntity,
         bodyMesh = nil,
     })
+    -- Each shot's own phase for its look's noise (`ProjectileRenderSystem`).
+    entity:get(ConstructComponents.Projectile).seed = (shotSerial * 0.618034) % 1 * 97
     table.insert(self.projectiles, {
         entity = entity,
         body = entity:get(PhysicsComponents.RigidBody):getRigidBody(),
