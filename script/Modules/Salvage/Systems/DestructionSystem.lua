@@ -51,7 +51,7 @@ local STAGES = {
 }
 -- Size classes in order, and the hull radius (metres) from which a hull counts as each.
 local RANK = { small = 1, medium = 2, large = 3, capital = 4 }
-local CLASS_FROM_M = { { "capital", 400 }, { "large", 150 }, { "medium", 40 } }
+local CLASS_FROM_M = { { "capital", 450 }, { "large", 180 }, { "medium", 80 } }
 
 ---@param body RigidBody
 ---@return string
