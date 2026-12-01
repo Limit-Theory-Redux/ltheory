@@ -29,6 +29,16 @@ function DockingSystem:registerVars()
     self.maxGlideS = 60
     -- Navigation flies a docking ship to this gap off the station's hull, in metres.
     self.approachGapM = 1500
+    ---@type (fun(ship: Entity): boolean)|nil Whether a docked ship gives its port up to one that needs it
+    self.yieldRule = nil
+end
+
+---Sets which docked ships give their port up (`yieldRule`): a ship that asks to dock with `evict` at a
+---station whose ports are all held sends one docked ship the rule names on its way, and takes its
+---port. A ship that only sits in its port, waiting for work, should not shut out one that trades.
+---@param rule (fun(ship: Entity): boolean)|nil
+function DockingSystem:setYieldRule(rule)
+    self.yieldRule = rule
 end
 
 function DockingSystem:registerEvents()
@@ -87,6 +97,24 @@ local function freePort(station, ports)
     return nil
 end
 
+---Sends a docked ship that `yieldRule` names out of the station's ports, for `ship`. A virtual ship
+---leaves at once; one in the scene glides out, and its port is free when it has left.
+---@param ship Entity The ship that needs a port
+---@param station Entity
+---@param ports DockingPortsComponent
+function DockingSystem:evictFor(ship, station, ports)
+    if not self.yieldRule then return end
+    for _, port in ipairs(ports:getPorts()) do
+        local holder = port.occupant and port.occupant ~= ship.id and alive(port.occupant)
+        local docking = holder and holder:get(Docking.Docking)
+        if docking and docking:getPhase() == Enums.DockingPhase.Docked and self.yieldRule(holder) then
+            Log.Debug("[Docking] %s leaves its port at %s for %s", tostring(holder), tostring(station), tostring(ship))
+            self:undock(holder)
+            return
+        end
+    end
+end
+
 ---@param station Entity
 ---@return integer free, integer total Ports of the station
 function DockingSystem:countPorts(station)
@@ -99,15 +127,22 @@ function DockingSystem:countPorts(station)
     return free, #ports:getPorts()
 end
 
----Asks for the ship to dock at the station: it takes a free port and flies to it.
+---Asks for the ship to dock at the station: it takes a free port and flies to it. With `evict`, at a
+---station whose ports are all held, a docked ship that gives its port up (`setYieldRule`) is sent on
+---its way: its port is taken at once when it leaves at once (a virtual ship), else on a later ask.
 ---@param ship Entity A ship that takes navigation orders
 ---@param station Entity A station with `DockingPortsComponent` and a rigid body
+---@param evict boolean|nil Whether a docked ship that yields leaves for this one
 ---@return boolean asked False when the station has no free port, or the ship docks already
-function DockingSystem:requestDock(ship, station)
+function DockingSystem:requestDock(ship, station, evict)
     if ship:get(Docking.Docking) then return false end
     local ports = station:get(Docking.DockingPorts)
     if not ports or not bodyOf(station) then return false end
     local index = freePort(station, ports)
+    if not index and evict then
+        self:evictFor(ship, station, ports)
+        index = freePort(station, ports)
+    end
     if not index then return false end
 
     local port = ports:getPort(index)

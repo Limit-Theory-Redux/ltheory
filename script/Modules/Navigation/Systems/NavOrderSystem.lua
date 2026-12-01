@@ -174,9 +174,10 @@ local function dropLostAgents(world)
             world:getNav():removeAgent(slot)
             NavSpeedCaps.forget(slot)
             world:unassign(slot)
-        elseif ship:get(Dormant) or not bodyOf(ship) then
-            -- A ship whose body has left the physics world (gone virtual, its order ended or not)
-            -- leaves the world too: the step reads every agent's body.
+        elseif ship:get(Dormant) or not bodyOf(ship) or not world:getNav():hasBody(slot) then
+            -- A ship whose body has left the physics world (gone virtual, its order ended or not),
+            -- or left and came back as a new body, leaves the world too: the step reads every
+            -- agent's body. Its order attaches it again from the body it has now.
             detachAgent(world, ship)
         end
     end
