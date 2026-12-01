@@ -45,13 +45,38 @@ function CameraManager:registerVars()
     self.shake = CameraShake()
     ---@type Quat|nil the active camera's rotation with the shake, as last drawn
     self.viewRot = nil
+    -- A field of view that replaces the setting and the offset (photo mode,
+    -- the cinematic camera's lens), nil = none.
+    ---@type number|nil degrees
+    self.fovOverride = nil
+    -- Whether the view is drawn without the shake (photo mode, cinematic shots)
+    self.steady = false
 end
 
 ---The field of view the scene is drawn with: the setting plus the offset.
 ---Whatever projects onto the screen by hand (labels, lens flares) uses this.
 ---@return number fov degrees
 function CameraManager:getFov()
+    if self.fovOverride then return Math.Clamp(self.fovOverride, 1, 150) end
     return Math.Clamp(Config.render.camera.fov + self.fovOffset, 10, 150)
+end
+
+---A field of view for the scene in place of the setting and its offset (a
+---photo's lens), or nil to go back to them.
+---@param degrees number|nil
+function CameraManager:setFovOverride(degrees)
+    self.fovOverride = degrees
+end
+
+---Draw the view without the shake (true), or with it again (false).
+---@param steady boolean
+function CameraManager:setSteady(steady)
+    self.steady = steady
+end
+
+---@return number|nil degrees the field of view override, nil when there is none
+function CameraManager:getFovOverride()
+    return self.fovOverride
 end
 
 ---@param degrees number added to the field of view setting (0: none)
@@ -336,7 +361,8 @@ function CameraManager:updateViewMatrix()
     -- The shake turns the view about the camera's own axes, the way the free
     -- camera turns itself: yaw about its up, pitch about its right, roll about
     -- its forward.
-    local yaw, pitch, roll = self.shake:sample(Engine:getTime())
+    local yaw, pitch, roll = 0, 0, 0
+    if not self.steady then yaw, pitch, roll = self.shake:sample(Engine:getTime()) end
     if yaw ~= 0 or pitch ~= 0 or roll ~= 0 then
         local up, right, forward = rot:getUp(), rot:getRight(), rot:getForward()
         rot = Quat.FromAxisAngle(up, yaw):mul(rot)

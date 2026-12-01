@@ -32,3 +32,58 @@ Config.render.photo = {
         fovStep        = 3,   -- degrees per wheel notch
     },
 }
+
+-- The cinematic director: which shots it frames and how long they last.
+Config.render.cinematic = {
+    -- Film the main menu's star system behind the menu (attract mode)
+    attractMode = true,
+    -- Seconds a shot lasts, at least and at most (a shot ends early when its
+    -- subject is gone)
+    shotMin = 7,
+    shotMax = 13,
+    -- Seconds the camera eases from one shot's framing into the next one's
+    -- when they are near each other (farther apart, it cuts)
+    blendTime   = 2.0,
+    cutDistance = 20000, -- metres between the two framings above which it cuts
+    -- Seconds between the director's looks at the world for something to film
+    scanInterval = 1.5,
+    -- How much each kind of action is worth (the director films the best,
+    -- and lowers what it just filmed so the shots vary)
+    interest = {
+        battle   = 10,
+        explosion = 8,
+        jump     = 7,
+        dock     = 5,
+        flight   = 2,
+        station  = 1.5,
+        planet   = 1,
+    },
+    repeatPenalty = 0.35, -- multiplies the interest of a subject filmed in the last few shots
+    -- Shot framing, in subject radii unless said otherwise
+    orbit   = { distance = { 3.5, 6 }, speed = 0.12, height = { -0.3, 0.5 } },
+    flyby   = { lead = 8, offset = 2.5, pass = 0.9 },
+    chase   = { distance = 4.5, height = 1.0, lag = 0.35 },
+    tracking = { distance = { 12, 25 } },
+    -- Planets and stations are framed from farther
+    sceneryDistance = { 2.4, 4 },
+    -- Smallest radius a subject is framed by, metres (a fighter is tiny)
+    minRadius = 12,
+    -- The look while filming
+    look = {
+        letterbox = 2.39,
+        grain     = 0.025,
+        vignette  = 0.45,
+        dof       = true,
+        aperture  = 6,
+        maxBlur   = 10,
+    },
+    -- The look behind the main menu (attract mode): no bars over the menu
+    attractLook = {
+        letterbox = 0,
+        grain     = 0.015,
+        vignette  = 0.5,
+        dof       = false,
+        aperture  = 4,
+        maxBlur   = 8,
+    },
+}
