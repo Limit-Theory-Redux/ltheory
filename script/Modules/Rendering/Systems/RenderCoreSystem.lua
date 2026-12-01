@@ -139,8 +139,6 @@ function RenderCoreSystem:registerVars()
         ringRadius  = 0.15, -- its radius, share of the screen height
         travelFlash = 0,   -- a blink over the overlay (leaving travel mode)
         travelCharge = 0,  -- the drive spooling up: the picture shimmers round the ring (0..1)
-        travelShock = 0,   -- the arrival's shockwave over the picture (0..1, 0 = none)
-        travelShockRadius = 0, -- its front, share of the screen height from the ring
         ringDistance = 1e30, -- game units from the camera to the ring: what's closer hides it
         interference = 0,  -- sensor interference over the picture and the HUD (0..1, WeatherSystem)
         interferenceFlash = 0, -- a lightning flash washing over it (0..1)
@@ -1551,7 +1549,7 @@ end
 --- `motionFx.travelDrive` or its blink is above 0.
 function RenderCoreSystem:travelDrive()
     local fx = self.motionFx
-    if fx.travelDrive <= 0 and fx.travelFlash <= 0 and fx.travelShock <= 0 then return end
+    if fx.travelDrive <= 0 and fx.travelFlash <= 0 and fx.travelCharge <= 0 then return end
     self:applyFilter('traveldrive', function(p)
         p.intensity = fx.travelDrive
         p.driveSpeed = fx.driveSpeed
@@ -1562,8 +1560,6 @@ function RenderCoreSystem:travelDrive()
         p.flash = fx.travelFlash
         p.ringDistance = fx.ringDistance
         p.charge = fx.travelCharge
-        p.shock = fx.travelShock
-        p.shockRadius = fx.travelShockRadius
     end, self.buffers[Enums.BufferName.zBufferL]:mipView(0))
 end
 
