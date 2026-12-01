@@ -1,0 +1,239 @@
+-- Arsenal testbed: a still range to look at weapons, engine plumes and drones one at a time, in the
+-- Battle testbed's scene (its star, physics, weapon combat and spawner). Its ships hold still
+-- (kinematic, their hulls too strong to lose), so a capture frames the same thing every run.
+--
+-- Launch: ./bin/ltr.exe Testbeds/Arsenal   (or: cargo run -- Testbeds/Arsenal)
+-- Environment:
+--   LTHEORY_ARSENAL_SHOW    what it shows (default weapons):
+--     weapons  a line of shooters of a trading guild, each with one weapon (`WEAPONS`: fighters
+--              with the small and medium ones, frigates with the heavy ones), firing at two shielded
+--              marauder frigates 5 km off
+--     plumes   a row of ships under full thrust, one of each drive (`PLUMES`)
+--     drones   two carriers of different styles launching their drones at marauder fighters
+--   LTHEORY_ARSENAL_FOCUS   what the camera looks at: a shooter's or ship's number (1 first), or
+--                           "target" (the first target); default 1. LTHEORY_BATTLE_FOLLOW=Drone
+--                           follows a drone instead.
+--   LTHEORY_ARSENAL_CYCLE   seconds the camera stays on each ship shown before it moves on to the
+--                           next, from the first (default: it stays on the focus)
+--   LTHEORY_ARSENAL_CAMERA  the camera's distance, in metres (default 900)
+--   LTHEORY_ARSENAL_PITCH   the camera's pitch, in radians (default 0.25)
+--   LTHEORY_ARSENAL_YAW     the camera's yaw, in radians (default 0.6)
+--   LTHEORY_ARSENAL_YAW_STEP  with a cycle, the yaw added at each step (default 0)
+-- Camera: right mouse turns, the wheel zooms; Left/Right look at another ship.
+
+local Registry              = require("Core.ECS.Registry")
+local BattleTestbed         = require("States.App.Tests.Testbeds.Battle")
+local SpawnerSystem         = require("Modules.Spawning.Systems.SpawnerSystem")
+local FactionManager        = require("Modules.Factions.Managers.FactionManager")
+local PhysicsComponents     = require("Modules.Physics.Components")
+local ConstructComponents   = require("Modules.Constructs.Components")
+local CoreComponents        = require("Modules.Core.Components")
+local Drones                = require("Modules.Drones")
+local ArmamentRecipes       = require("Shared.Definitions.ArmamentRecipeDefs")
+
+---@class ArsenalTestbed: BattleTestbed
+local ArsenalTestbed = Subclass("ArsenalTestbed", BattleTestbed)
+
+local SHOW = os.getenv('LTHEORY_ARSENAL_SHOW') or "weapons"
+local FOCUS = os.getenv('LTHEORY_ARSENAL_FOCUS') or "1"
+local CAMERA_M = tonumber(os.getenv('LTHEORY_ARSENAL_CAMERA')) or 900
+local CYCLE_S = tonumber(os.getenv('LTHEORY_ARSENAL_CYCLE'))
+local YAW_STEP = tonumber(os.getenv('LTHEORY_ARSENAL_YAW_STEP')) or 0
+local PITCH = tonumber(os.getenv('LTHEORY_ARSENAL_PITCH')) or 0.25
+local YAW = tonumber(os.getenv('LTHEORY_ARSENAL_YAW')) or 0.6
+local Type = Enums.Weapon.Type
+
+-- The weapons on show, each on its own shooter: a fighter's mounts take the small and medium ones,
+-- a frigate's heavy mounts the large ones.
+local WEAPONS = {
+    { kind = "Fighter", weapon = Type.Laser },
+    { kind = "Fighter", weapon = Type.LaserBolt },
+    { kind = "Fighter", weapon = Type.Railgun },
+    { kind = "Fighter", weapon = Type.FlakCannon },
+    { kind = "Fighter", weapon = Type.Autocannon },
+    { kind = "Fighter", weapon = Type.IonCannon },
+    { kind = "Fighter", weapon = Type.ArcProjector },
+    { kind = "Fighter", weapon = Type.SwarmLauncher },
+    { kind = "Bomber" },
+    { kind = "Frigate", weapon = Type.Plasma },
+    { kind = "Frigate", weapon = Type.ParticleBeam },
+    { kind = "Frigate", weapon = Type.Disruptor },
+}
+-- The drives on show: a ship kind of a faction type whose hull style burns that drive (`HullStyleDefs`).
+local PLUMES = {
+    { faction = Enums.FactionType.TradingGuild, kind = "Hauler" },   -- chemical
+    { faction = Enums.FactionType.TradingGuild, kind = "Fighter" },  -- afterburner
+    { faction = Enums.FactionType.Empire, kind = "Fighter" },        -- ion
+    { faction = Enums.FactionType.Empire, kind = "Frigate" },        -- fusion
+    { faction = Enums.FactionType.TribalUnion, kind = "Fighter" },   -- bio
+    { faction = Enums.FactionType.Marauders, kind = "Frigate" },     -- pulse
+}
+-- Game units (a unit is 10 km).
+local SPACING = 0.04
+local PLUME_SPACING = 0.025
+local RANGE = 0.5
+
+function ArsenalTestbed:onInit()
+    self:createScene()
+    self.sides = {}
+    self.still = {}  -- ships held still (and, for the plumes, under full thrust)
+    self.thrust = {}
+    self.hits, self.damage = 0, 0
+    self.unsubscribeDamage = require("Shared.Helpers.DamageEvents"):subscribe(function(_, _, amount)
+        self.hits = self.hits + 1
+        self.damage = self.damage + amount
+    end)
+    self.simTime, self.logClock, self.frames = 0, 0, 0
+    self.realClock = TimeStamp.Now()
+    self.lastLogReal = 0
+    if SHOW == "plumes" then self:showPlumes()
+    elseif SHOW == "drones" then self:showDrones()
+    else self:showWeapons() end
+    self:createCamera()
+    self.camera.yaw, self.camera.pitch = YAW, PITCH
+    self.camera:setDistance(CAMERA_M * 1e-4)
+    local focus = FOCUS == "target" and self.targets[1] or self.shown[tonumber(FOCUS) or 1] or self.shown[1]
+    self.followed = focus
+    self.selected = tonumber(FOCUS) or 1
+    self.camera:setTarget(focus)
+end
+
+---A ship of a kind for a faction's leader at `position`, held still, its hull too strong to lose.
+function ArsenalTestbed:spawnStill(leader, kind, position)
+    local ship = SpawnerSystem:spawnAgent({ kind = kind, owner = leader, position = position, economy = false })
+    local health = ship:get(CoreComponents.Health)
+    if health then
+        health:setMaxHealth(1e7)
+        health:setCurrentHealth(1e7)
+    end
+    self.still[#self.still + 1] = ship
+    return ship
+end
+
+---Two factions at war: the shooters' (a trading guild by default) and the marauders.
+function ArsenalTestbed:enemies(ownType)
+    local own, leader = SpawnerSystem:spawnFaction({ type = ownType, seed = 11, credits = 0 })
+    local raiders, boss = SpawnerSystem:spawnFaction({ type = Enums.FactionType.Marauders, seed = 12, credits = 0 })
+    FactionManager:setBaseline(own, raiders, -1)
+    FactionManager:setRelation(own, raiders, -1)
+    return leader, boss
+end
+
+function ArsenalTestbed:showWeapons()
+    local leader, boss = self:enemies(Enums.FactionType.TradingGuild)
+    self.shown, self.targets = {}, {}
+    for i, entry in ipairs(WEAPONS) do
+        if entry.kind == "Fighter" then ArmamentRecipes.armFightersWith(entry.weapon) end
+        if entry.kind == "Frigate" then ArmamentRecipes.armHeaviesWith(entry.weapon) end
+        local x = (i - (#WEAPONS + 1) / 2) * SPACING * (entry.kind == "Frigate" and 1.5 or 1)
+        local ship = self:spawnStill(leader, entry.kind, Position(x, 0, -RANGE))
+        if ship:get(Drones.Components.DroneBay) then ship:remove(Drones.Components.DroneBay) end
+        self.shown[#self.shown + 1] = ship
+    end
+    ArmamentRecipes.armFightersWith(nil)
+    ArmamentRecipes.armHeaviesWith(nil)
+    for i = 1, 2 do
+        local target = self:spawnStill(boss, "Frigate", Position((i - 1.5) * 0.08, 0, 0))
+        if target:get(Drones.Components.DroneBay) then target:remove(Drones.Components.DroneBay) end
+        self.targets[#self.targets + 1] = target
+    end
+end
+
+function ArsenalTestbed:showPlumes()
+    self.shown, self.targets = {}, {}
+    local leaders = {}
+    for i, entry in ipairs(PLUMES) do
+        local leader = leaders[entry.faction]
+        if not leader then
+            local _
+            _, leader = SpawnerSystem:spawnFaction({ type = entry.faction, seed = 20 + i, credits = 0 })
+            leaders[entry.faction] = leader
+        end
+        local ship = self:spawnStill(leader, entry.kind, Position((i - (#PLUMES + 1) / 2) * PLUME_SPACING, 0, 0))
+        self.thrust[#self.thrust + 1] = ship
+        self.shown[#self.shown + 1] = ship
+    end
+    -- Nobody fights: every faction at peace with every other.
+    for a in pairs(leaders) do
+        for b in pairs(leaders) do
+            if a ~= b then
+                local fa, fb = FactionManager:factionOf(leaders[a]), FactionManager:factionOf(leaders[b])
+                FactionManager:setBaseline(fa, fb, 1)
+                FactionManager:setRelation(fa, fb, 1)
+            end
+        end
+    end
+end
+
+function ArsenalTestbed:showDrones()
+    local leader, boss = self:enemies(Enums.FactionType.Empire)
+    local _, guildLeader = SpawnerSystem:spawnFaction({ type = Enums.FactionType.TradingGuild, seed = 13, credits = 0 })
+    local guild = FactionManager:factionOf(guildLeader)
+    local raiders = FactionManager:factionOf(boss)
+    FactionManager:setBaseline(guild, raiders, -1)
+    FactionManager:setRelation(guild, raiders, -1)
+    self.shown, self.targets = {}, {}
+    self.shown[1] = self:spawnStill(leader, "Frigate", Position(-0.1, 0, -0.3))
+    self.shown[2] = self:spawnStill(guildLeader, "Frigate", Position(0.1, 0, -0.3))
+    for i = 1, 4 do
+        self.targets[i] = self:spawnStill(boss, "Fighter", Position((i - 2.5) * 0.05, 0.02 * (i % 2), 0))
+    end
+end
+
+---Holds the ships still (the plumes' ships at full thrust), then runs the battle's step.
+function ArsenalTestbed:onSim(data)
+    for _, ship in ipairs(self.still) do
+        local rbc = Registry:hasEntity(ship) and ship:get(PhysicsComponents.RigidBody)
+        local body = rbc and rbc:getRigidBody()
+        if body and not self.stillSet then body:setKinematic(true) end
+    end
+    self.stillSet = true
+    for _, ship in ipairs(self.thrust) do
+        local input = Registry:hasEntity(ship) and ship:get(ConstructComponents.ControlInput)
+        if input then input:setThrustForward(1) end
+    end
+    -- The drones on show live as long as the ships (they would be shot down in seconds).
+    for drone in Registry:view(Drones.Components.Drone) do
+        local health = drone:get(CoreComponents.Health)
+        if health and health:getMaxHealth() < 1e6 then
+            health:setMaxHealth(1e6)
+            health:setCurrentHealth(1e6)
+        end
+    end
+    BattleTestbed.onSim(self, data)
+    if CYCLE_S and #self.shown > 0 then
+        local step = math.floor(self.simTime / CYCLE_S)
+        local index = step % #self.shown + 1
+        if index ~= self.cycled then
+            self.camera.yaw = YAW + step * YAW_STEP
+            self.cycled, self.selected = index, index
+            self.followed = self.shown[index]
+            if Registry:hasEntity(self.followed) then self.camera:setTarget(self.followed) end
+        end
+    end
+end
+
+function ArsenalTestbed:upkeep() end
+
+---@return Entity[]
+function ArsenalTestbed:ships()
+    local list = {}
+    for _, ship in ipairs(self.shown) do
+        if Registry:hasEntity(ship) then list[#list + 1] = ship end
+    end
+    for _, ship in ipairs(self.targets) do
+        if Registry:hasEntity(ship) then list[#list + 1] = ship end
+    end
+    return list
+end
+
+function ArsenalTestbed:statusLines()
+    local drones = 0
+    for _ in Registry:view(Drones.Components.Drone) do drones = drones + 1 end
+    return {
+        string.format("showing %s | %.0f s simulated | hits %d, damage %.0f | drones out %d", SHOW,
+            self.simTime, self.hits, self.damage, drones),
+    }
+end
+
+return ArsenalTestbed
