@@ -92,7 +92,27 @@ function ChronicleTest:runGalaxy(count)
     end
     Log.Info("Chronicle:   %d figures; the longest dynasty: %d rulers of the %s family", #model.figures, longest, longestName)
     Log.Info("Chronicle:   checks: %d problems%s", #problems, #problems > 0 and (" (first: " .. problems[1] .. ")") or "")
+    -- The annals: importance and eras, timed apart from the history.
+    local annalsClock = TimeStamp.Now()
+    local annals = History.Annals(model):compile()
+    local annalsSeconds = annalsClock:getElapsed()
+    local notable, eraCount, eraKinds = 0, 0, {}
+    for _ in pairs(annals.notable) do notable = notable + 1 end
+    for _, eras in pairs(annals.eras) do
+        for _, era in ipairs(eras) do
+            eraCount = eraCount + 1
+            eraKinds[era.kind] = (eraKinds[era.kind] or 0) + 1
+            if era.from > era.to then problem("an era of %s runs backwards", era.name) end
+        end
+    end
+    local eraList = {}
+    for kind, n in pairs(eraKinds) do eraList[#eraList + 1] = kind .. " " .. n end
+    table.sort(eraList)
+    Log.Info("Chronicle:   annals in %.2f s: %d notable events of %d, %d eras (%s)", annalsSeconds, notable,
+        #model.events, eraCount, table.concat(eraList, ", "))
+    Log.Info("Chronicle:   checks with the annals: %d problems", #problems)
     table.sort(alive, function(a, b) return #(owned[a.id] or {}) > #(owned[b.id] or {}) end)
+    self.lastAnnals, self.lastTop = annals, alive[1]
     for i = 1, math.min(3, #alive) do
         local f = alive[i]
         Log.Info("Chronicle:   %s: %d systems, era %d, treasury %.0f M, %.0f ships, founded in year %d",
@@ -107,7 +127,27 @@ function ChronicleTest:onInit()
     local total = TimeStamp.Now()
     local model
     for _, count in ipairs(sizes) do model = self:runGalaxy(count) end
+    self.model = model
     Log.Info("Chronicle: all galaxies in %.2f s real", total:getElapsed())
+    -- The largest faction's timeline, in its own voice, and a conquest told from both sides.
+    local annals, top = self.lastAnnals, self.lastTop
+    if annals and top then
+        Log.Info("Chronicle: the timeline of %s (it tells in the %s voice):", top.name, top.culture.voice)
+        for _, era in ipairs(annals.eras[top.id] or {}) do
+            Log.Info("Chronicle:   %d-%d %s", era.from, era.to, era.name)
+            for i = 1, math.min(2, #era.notable) do
+                Log.Info("Chronicle:       %s", History.Narrator.line(model, model.events[era.notable[i]], top.id))
+            end
+        end
+        for _, e in ipairs(model.events) do
+            if e.kind == "conquest" and annals.notable[e.id] then
+                Log.Info("Chronicle: one conquest, as each side tells it:")
+                Log.Info("Chronicle:   %s", History.Narrator.line(model, e, e.actors[1]))
+                Log.Info("Chronicle:   %s", History.Narrator.line(model, e, e.actors[2]))
+                break
+            end
+        end
+    end
     local path = os.getenv('LTHEORY_CHRONICLE_LOG')
     local file = path and model and io.open(path, "w")
     if file then

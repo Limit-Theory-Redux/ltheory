@@ -83,14 +83,57 @@ local TEMPLATES = {
     plague = function(m, e) return string.format("plague strikes %s", systemName(m, e.place)) end,
 }
 
----The event as a line: "Year 1243: Faction 3 goes to war with Faction 7".
+-- How a side tells the kinds it took part in: the teller is the first actor (`us`) or the second
+-- (`them`, told from the other side). Missing ones fall back to the neutral template.
+local TOLD = {
+    conquest = {
+        us = function(m, e) return string.format("%s wins %s from %s", figureName(m, e.figures[1]), systemName(m, e.place), factionName(m, e.actors[2])) end,
+        them = function(m, e) return string.format("%s falls to %s", systemName(m, e.place), factionName(m, e.actors[1])) end,
+    },
+    warDeclared = {
+        us = function(m, e) return string.format("%s leads us to war against %s", figureName(m, e.figures[1]), factionName(m, e.actors[2])) end,
+        them = function(m, e) return string.format("%s attacks us", factionName(m, e.actors[1])) end,
+    },
+    schism = {
+        us = function(m, e) return string.format("%s frees %s from %s", figureName(m, e.figures[1]), systemName(m, e.place), factionName(m, e.actors[2])) end,
+        them = function(m, e) return string.format("traitors under %s take %s from us", figureName(m, e.figures[1]), systemName(m, e.place)) end,
+    },
+    treaty = {
+        us = function(m, e) return string.format("peace is made with %s", factionName(m, e.actors[2])) end,
+        them = function(m, e) return string.format("peace is made with %s", factionName(m, e.actors[1])) end,
+    },
+}
+
+-- How each voice frames a line: plain annals, grand, terse.
+local VOICES = {
+    annals = function(year, text) return string.format("In the year %d, %s.", year, text) end,
+    grand = function(year, text) return string.format("Year %d. Let it be remembered: %s!", year, text) end,
+    terse = function(year, text) return string.format("%d: %s.", year, text) end,
+}
+
+local function capitalise(text) return text:sub(1, 1):upper() .. text:sub(2) end
+
+---The event as a line: "Year 1243: the Varn Compact goes to war with the Ithuan League". Told by
+---`teller` (a faction id), it is in that faction's voice, and from its side when it took part.
 ---@param model CivModel
 ---@param event CivEvent
+---@param teller integer|nil
 ---@return string
-function Narrator.line(model, event)
-    local template = TEMPLATES[event.kind]
-    local text = template and template(model, event) or event.kind
-    return string.format("Year %d: %s", event.year, text:sub(1, 1):upper() .. text:sub(2))
+function Narrator.line(model, event, teller)
+    local text
+    local told = teller and TOLD[event.kind]
+    if told and event.actors[1] == teller then
+        text = told.us(model, event)
+    elseif told and event.actors[2] == teller then
+        text = told.them(model, event)
+    else
+        local template = TEMPLATES[event.kind]
+        text = template and template(model, event) or event.kind
+    end
+    local faction = teller and model.factions[teller]
+    local voice = faction and faction.culture and VOICES[faction.culture.voice]
+    if voice then return voice(event.year, text) end
+    return string.format("Year %d: %s", event.year, capitalise(text))
 end
 
 return Narrator
