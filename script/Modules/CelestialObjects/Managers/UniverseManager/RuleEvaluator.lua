@@ -1,6 +1,68 @@
 ---@class RuleEvaluator
 local RuleEvaluator = {}
 
+---What a rule gives for the range (or type entry) its condition matched: Weighted draws with the
+---entry's `weights`, Fixed gives its `value`, Chance draws against its `chance`, Range draws between
+---its `from` and `to` (else the rule's `min` and `max`), Count draws a whole number the same way.
+---@param rng RNG
+---@param rule Rule
+---@param entry table
+---@return any
+local function fromEntry(rng, rule, entry)
+    if rule.type == Enums.Gen.Rule.Weighted then
+        return RuleEvaluator.evaluateWeighted(rng, rule.values, entry.weights)
+    elseif rule.type == Enums.Gen.Rule.Fixed then
+        return entry.value
+    elseif rule.type == Enums.Gen.Rule.Chance then
+        return rng:getUniformRange(0, 1) < (entry.chance or rule.value or 0.5)
+    elseif rule.type == Enums.Gen.Rule.Range then
+        return rng:getUniformRange(entry.from or rule.min or 0, entry.to or rule.max or 1)
+    elseif rule.type == Enums.Gen.Rule.Count then
+        return rng:getInt(entry.from or rule.min or 0, entry.to or rule.max or 0)
+    end
+    return nil
+end
+
+-- Conditions on a number in the context, matched by `ranges` ({ min, max, ... }, first match wins).
+---@type table<integer, string>
+local rangeKeys = {
+    [Enums.Gen.Condition.Density] = "density",
+    [Enums.Gen.Condition.GalacticRadius] = "galacticRadius",
+    [Enums.Gen.Condition.Habitability] = "habitability",
+    [Enums.Gen.Condition.Danger] = "danger",
+    [Enums.Gen.Condition.ClusterSize] = "clusterSize",
+    [Enums.Gen.Condition.SystemCount] = "systemCount",
+}
+
+-- Conditions on a name in the context, matched by `types` (a table by name).
+---@type table<integer, string>
+local typeKeys = {
+    [Enums.Gen.Condition.Region] = "region",
+    [Enums.Gen.Condition.GalaxyShape] = "shape",
+}
+
+---@param key string
+local function rangeHandler(key)
+    return function(rng, rule, context)
+        local v = context:get(key)
+        if v == nil then return nil end
+        for _, range in ipairs(rule.condition.ranges) do
+            if v >= range.min and v <= range.max then return fromEntry(rng, rule, range) end
+        end
+        return nil
+    end
+end
+
+---@param key string
+local function typeHandler(key)
+    return function(rng, rule, context)
+        local v = context:get(key)
+        local entry = v ~= nil and rule.condition.types[v]
+        if not entry then return nil end
+        return fromEntry(rng, rule, entry)
+    end
+end
+
 ---@type table<integer, fun(rng: RNG, rule: Rule, context: GenerationContext): any>
 local conditionHandlers = {
     [Enums.Gen.Condition.OrbitRadius] = function(rng, rule, context)
@@ -222,6 +284,18 @@ local conditionHandlers = {
                         allConditionsMet = false
                         break
                     end
+                elseif rangeKeys[cond.type] then
+                    value = context:get(rangeKeys[cond.type])
+                    if not value or value < cond.min or value > cond.max then
+                        allConditionsMet = false
+                        break
+                    end
+                elseif typeKeys[cond.type] then
+                    value = context:get(typeKeys[cond.type])
+                    if not value or not cond.types or not cond.types[value] then
+                        allConditionsMet = false
+                        break
+                    end
                 else
                     Log.Warn("Unsupported condition type in Combined: %s", tostring(cond.type))
                     allConditionsMet = false
@@ -229,11 +303,8 @@ local conditionHandlers = {
                 end
             end
             if allConditionsMet then
-                if rule.type == Enums.Gen.Rule.Weighted then
-                    return RuleEvaluator.evaluateWeighted(rng, rule.values, criterion.weights)
-                elseif rule.type == Enums.Gen.Rule.Fixed then
-                    return criterion.value
-                end
+                local result = fromEntry(rng, rule, criterion)
+                if result ~= nil then return result end
             end
         end
         Log.Warn("No matching Combined condition found, falling back to default weights")
@@ -245,6 +316,8 @@ local conditionHandlers = {
         return nil
     end
 }
+for condition, key in pairs(rangeKeys) do conditionHandlers[condition] = rangeHandler(key) end
+for condition, key in pairs(typeKeys) do conditionHandlers[condition] = typeHandler(key) end
 
 ---@param rng RNG
 ---@param rule Rule
