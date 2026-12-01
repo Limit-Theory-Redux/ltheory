@@ -55,8 +55,13 @@ local GalaxyField = Class("GalaxyField", function(self, def, rng, options)
     local native = DensityField.Create(self.dims)
     self.native = native
     for _, src in ipairs(def or {}) do
+        -- Parameters in name order: rules among them draw from `rng`, and table order differs
+        -- between runs.
+        local keys = {}
+        for k in pairs(src) do keys[#keys + 1] = k end
+        table.sort(keys)
         local term = {}
-        for k, v in pairs(src) do term[k] = resolve(rng, v, options.context) end
+        for _, k in ipairs(keys) do term[k] = resolve(rng, src[k], options.context) end
         local w = term.weight or 1
         term.weight = w
         local kind = term.kind

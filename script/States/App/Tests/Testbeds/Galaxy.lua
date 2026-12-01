@@ -140,6 +140,8 @@ function GalaxyTest:generate()
     self.saveS = clock:getElapsed()
     self.saveBytes = #text
     self.saveOk = loaded ~= nil and loaded:serialize() == text
+    -- The save's hash: the same seed and settings give the same one in every run.
+    self.saveHash = string.format("%08x", Hash.FNVStr32(text))
     self.summary = self.graph:summary()
     self.layout = nil
     self.clusterLayout = nil
@@ -149,9 +151,9 @@ function GalaxyTest:generate()
     Log.Info("Galaxy: seed %d %s %s %dD: %d systems, %d links (%d tree, %d extra, %d wild), %d dead ends, %d clusters (%d-%d), %d cluster links, connected %s",
         self.seed, self.graph.ruleset, self.graph.shape, self.graph.dims, s.systems, s.links, s.kinds.tree, s.kinds.extra,
         s.kinds.wild, s.deadEnds, s.clusters, s.minCluster, s.maxCluster, s.clusterLinks, tostring(s.connected))
-    Log.Info("Galaxy:   %.1f ms (placement %.1f, links %.1f, clusters %.1f, fields %.1f, systems %.1f); save %d bytes, %.1f ms, round trip %s",
+    Log.Info("Galaxy:   %.1f ms (placement %.1f, links %.1f, clusters %.1f, fields %.1f, systems %.1f); save %d bytes (hash %s), %.1f ms, round trip %s",
         self.generateS * 1000, st.placementS * 1000, st.linksS * 1000, st.clustersS * 1000, st.fieldsS * 1000,
-        st.systemsS * 1000, self.saveBytes, self.saveS * 1000, self.saveOk and "ok" or "DIFFERS")
+        st.systemsS * 1000, self.saveBytes, self.saveHash, self.saveS * 1000, self.saveOk and "ok" or "DIFFERS")
 end
 
 ---Times generation at each size, flat and with height, three seeds each, and logs it.
@@ -434,7 +436,8 @@ function GalaxyTest:drawStats(x, y)
         { string.format("Generated in %.1f ms", self.generateS * 1000), white },
         { string.format("  placement %.1f  links %.1f  clusters %.1f", st.placementS * 1000, st.linksS * 1000, st.clustersS * 1000), dim },
         { string.format("  fields %.1f  systems %.1f", st.fieldsS * 1000, st.systemsS * 1000), dim },
-        { string.format("Save %.1f kB, round trip %s", self.saveBytes / 1024, self.saveOk and "identical" or "DIFFERS"), dim },
+        { string.format("Save %.1f kB (hash %s), round trip %s", self.saveBytes / 1024, self.saveHash,
+            self.saveOk and "identical" or "DIFFERS"), dim },
         { "", dim },
         { string.format("View: %s%s   Colour: %s   Systems: %s", VIEW_NAMES[self.view],
             (self.view == "side" and self.stretch ~= 1) and string.format(" (height x%d)", self.stretch) or "",
