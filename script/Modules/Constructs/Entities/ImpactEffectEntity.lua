@@ -13,7 +13,7 @@ local DrawBlock
 -- The burst's least half size on screen, as a share of its distance (a few pixels at 1080p).
 local MIN_ANGULAR_SIZE = 0.004
 -- The burst's half size, in its light's reach.
-local SIZE_PER_RADIUS = 1.6
+local SIZE_PER_RADIUS = 0.75
 
 -- The look of each impact kind (res/shader/fragment/effect/impact_burst.glsl).
 local KIND_INDEX = { energy = 0, kinetic = 1, shield = 2, ion = 3, blast = 4 }

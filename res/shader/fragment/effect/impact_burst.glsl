@@ -7,7 +7,8 @@
 // it. A flash that dies fast, a shock ring that runs out and thins, and sparks or arcs by kind,
 // all driven by the impact's progress (0 when it lands, 1 when it is gone); drawn additively.
 //   drawUser[0]: rgb colour, w brightness
-//   drawUser[1]: x the quad's half size (vertex shader), y kind (0 energy, 1 kinetic, 2 shield,
+//   drawUser[1]: x the quad's half size (vertex shader), y kind (0 energy, 1 kinetic, 2 shield (a soft
+//                glow; the bubble draws the rest),
 //                3 ion, 4 blast), z progress, w seed
 
 #define color (drawUser[0].xyz)
@@ -35,24 +36,22 @@ void main() {
   float ringR = mix(0.08, 0.85, sqrt(k));
   float ringW = mix(0.05, 0.16, k);
   float ring = exp(-pow2((r - ringR) / ringW)) * pow(1.0 - k, 1.6);
-  vec3 c = hot(color, 0.8) * flash + color * ring * 0.9;
+  vec3 c = hot(color, 0.8) * flash + color * ring * 0.6;
 
   if (isKind(1.0) || isKind(4.0)) {
     // Sparks: thin rays thrown out on random headings, their tips running ahead of the ring.
     float sector = floor((angle + PI) / TAU * 24.0);
     float heading = (sector + 0.5) / 24.0 * TAU - PI;
-    float live = step(0.45, noise(sector + seed * 31.0));
+    float live = step(0.6, noise(sector + seed * 31.0));
     float reach = mix(0.3, 1.0, noise(sector * 1.7 + seed)) * sqrt(k) * 1.1;
     float off = abs(sin(angle - heading)) * r;
-    float spark = exp(-pow2(off * 90.0)) * smoothstep(reach, reach - 0.25, r) * step(0.05, r);
-    c += hot(color, 0.6) * spark * live * pow(1.0 - k, 1.2) * 2.0;
+    float spark = exp(-pow2(off * 140.0)) * smoothstep(reach, reach - 0.25, r) * step(0.05, r);
+    c += hot(color, 0.6) * spark * live * pow(1.0 - k, 1.5) * 1.5;
   }
   if (isKind(2.0)) {
-    // A shield: a hexagonal shimmer over the flash, cooler and wider.
-    vec2 h = p * 9.0;
-    vec2 cell = abs(fract(vec2(h.x + 0.5 * floor(h.y), h.y)) - 0.5);
-    float grid = smoothstep(0.42, 0.5, max(cell.x, cell.y));
-    c += color * grid * exp(-pow2(r * 1.8)) * pow(1.0 - k, 2.0) * 0.8;
+    // A shield: the bubble itself shows the hit (`ShieldSystem`); here only a soft, wide glow that
+    // spreads over it.
+    c += color * exp(-pow2(r * 2.2)) * pow(1.0 - k, 2.0) * 0.6;
   }
   if (isKind(3.0)) {
     // Ion: arcs that crawl over the struck surface.

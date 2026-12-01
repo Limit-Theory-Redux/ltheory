@@ -286,7 +286,7 @@ function ProjectileRenderSystem:renderFlashes(pass, eye, now, wrapped)
             local d = pass:alloc(HeadBlock)
             quadTransform(d.mWorld, dx, dy, dz)
             local user = d.drawUser
-            user[0], user[1], user[2], user[3] = f.r, f.g, f.b, k * 1.5
+            user[0], user[1], user[2], user[3] = f.r, f.g, f.b, k
             user[4] = math.max(f.size * (1.4 - 0.6 * k), distance * MIN_HEAD_ANGLE)
             user[5], user[6], user[7] = Style.Missile, wrapped, f.seed
             pass:drawMesh(quadMesh)
