@@ -677,6 +677,21 @@ impl NavWorld {
         self.world.refresh(agent);
     }
 
+    /// Whether the agent's body is still in the physics world. A body that was removed (or removed
+    /// and added again, under new handles) is not: the agent then has to be removed before the
+    /// next [`step`](NavWorld::step) or [`sensing_range`](NavWorld::sensing_range), which read it.
+    ///
+    /// # Panics
+    /// If `id` isn't an agent.
+    pub fn has_body(&self, id: u32) -> bool {
+        let agent = usize::try_from(id)
+            .ok()
+            .and_then(|index| self.agents.get(index))
+            .and_then(Option::as_ref)
+            .unwrap_or_else(|| panic!("NavWorld has no agent {id}"));
+        self.physics.as_ref().body_state(&agent.handles).is_some()
+    }
+
     /// The distance (game units) from the agent's centre within which it senses bodies now, from
     /// its velocity relative to its frame: the longer it takes to stop, the farther it looks. It
     /// is the range [`step`](NavWorld::step) queries, whatever the sensing mask.

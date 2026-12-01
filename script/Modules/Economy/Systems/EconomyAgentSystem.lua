@@ -62,6 +62,12 @@ end)
 
 function EconomyAgentSystem:registerVars()
     self.profiler = QuickProfiler("EconomyAgentSystem", false, false)
+    -- A docked ship whose captain has no job (it waits there for work) gives its port up to a ship
+    -- that comes to trade: otherwise waiting ships fill a station's ports and shut its trade out.
+    DockingSystem:setYieldRule(function(ship)
+        local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+        return agent ~= nil and agent.job == nil
+    end)
     -- How long an escort under standing orders follows before it renews (it renews at once).
     self.followEscortS = 600
     self.rng = RNG.FromTime()
@@ -559,7 +565,9 @@ function EconomyAgentSystem:startStage(ship, agent, now)
         return
     end
 
-    if not DockingSystem:requestDock(ship, targetEntity) then
+    -- A ship that comes to trade may send one that only waits there out of its port; one that comes
+    -- to wait may not.
+    if not DockingSystem:requestDock(ship, targetEntity, stage ~= "park") then
         -- Every port is taken: try again shortly, keeping the job.
         return self:wait(agent, now, self.idleRetryS * 0.5, true)
     end
