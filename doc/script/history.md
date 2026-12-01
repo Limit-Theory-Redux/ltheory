@@ -77,8 +77,9 @@ The economy's processes:
 |---|---|---|
 | `Credits` | every account's balance (a station's with what its bids hold) | a step is bounded by a faction's credits (treasury and stations) running out; a station keeps at least a share of its balance over a step, since its cash swings within hours |
 | `Ore` | every rock's ore | bounded by its most; a step by a rock being mined out |
-| `Stock` | every station's stock of every item | bounded by a share over the most the station has held; without it credits would move for goods that never moved, and no hulls would be built over a step |
+| `Stock` | every station's stock of every item | bounded by a share over the most the station has held; without it credits would move for goods that never moved. A shipyard's hull rate leaves out the hulls sold, so the hulls it builds pile up for the fleet process |
 | `ShipWear` | ships | a ship wears out over a step with the chance its life gives |
+| `Loss` | ships | ships of each kind lost at the rate the spells lose them (raids, fights), at most half a kind a step |
 | `Fleet` | the factions' fleets | registered last: the factions buy, by the spawner's own rule (`SpawnerSystem:buyShips`), the ships the step would have bought, from the credits and hulls the others lifted |
 
 People, factions, colonies and assets come later as processes of their own; a process that has no

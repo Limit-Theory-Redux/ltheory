@@ -6,6 +6,7 @@ return {
         Ore = require("Modules.History.Processes.OreProcess"),
         Stock = require("Modules.History.Processes.StockProcess"),
         Fleet = require("Modules.History.Processes.FleetProcess"),
+        Loss = require("Modules.History.Processes.LossProcess"),
         ShipWear = require("Modules.History.Processes.ShipWearProcess"),
     },
 }

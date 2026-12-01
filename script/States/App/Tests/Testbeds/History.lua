@@ -44,6 +44,7 @@ function HistoryTest:onInit()
     self.historian:register(History.Processes.Ore())
     self.historian:register(History.Processes.Stock())
     self.historian:register(History.Processes.ShipWear())
+    self.historian:register(History.Processes.Loss())
     -- Last: it buys from the credits and hulls the others have lifted.
     self.historian:register(History.Processes.Fleet())
     self.nextSummary = SUMMARY_S

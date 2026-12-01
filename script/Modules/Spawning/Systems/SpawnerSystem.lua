@@ -108,6 +108,10 @@ function SpawnerSystem:reset()
     ---@type SpawnedStation[]
     self.stations = {}
     ---@type SpawnedShip[]
+    -- Ships lost by kind, and hulls each shipyard has sold to the factions, over the whole run: a
+    -- history (doc/script/history.md) measures their rates from them.
+    self.lost = {}
+    self.hullsSold = {}
     self.agents = {}
     ---@type Entity[]
     self.rocks = {}
@@ -637,6 +641,7 @@ function SpawnerSystem:removeShip(ship)
     local entity = ship.entity
     require("Modules.Presence").DormantShips:wake(entity)
     Log.Debug("[Spawner] %s was destroyed", ship.name)
+    self.lost[ship.kind] = (self.lost[ship.kind] or 0) + 1
     require("Modules.People.Systems.CrewSystem"):creditKill(entity)
     local body = entity:get(PhysicsComponents.RigidBody):getRigidBody()
     local p, v = body:getPos(), body:getVelocity()
@@ -803,6 +808,7 @@ function SpawnerSystem:buyHull(leader)
                 local price = Marketplace:getSuggestedAskPrice(yard, hullId)
                 if AccountManager:transfer(AccountManager:accountOf(leader), AccountManager:accountOf(yard), price, "ships") then
                     InventoryManager:remove(inventory, hullId, 1)
+                    self.hullsSold[yard.id] = (self.hullsSold[yard.id] or 0) + 1
                     return price
                 end
                 return nil
@@ -951,13 +957,15 @@ function SpawnerSystem:upkeepFleets()
     self:buyShips()
 end
 
----The ships of a kind a faction runs now.
+---The ships of each kind a faction runs now (not those destroyed).
 ---@param entry table A faction entry of the spawner's
 ---@return table<string, integer> fleet Ship kind -> count
 function SpawnerSystem:fleetOf(entry)
     local fleet = {}
     for _, ship in ipairs(self.agents) do
-        if Registry:hasEntity(ship.entity) and FactionManager:factionOf(ship.entity) == entry.entity then
+        local health = Registry:hasEntity(ship.entity) and ship.entity:get(CoreComponents.Health)
+        -- A ship destroyed and not yet removed is no longer in the fleet.
+        if health and not health:isDestroyed() and FactionManager:factionOf(ship.entity) == entry.entity then
             fleet[ship.kind] = (fleet[ship.kind] or 0) + 1
         end
     end

@@ -1,6 +1,7 @@
 local Registry = require("Core.ECS.Registry")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local Items = require("Shared.Registries.Items")
 
 -- Design: doc/script/history.md
 
@@ -10,6 +11,8 @@ local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 ---most the station has held of it in any spell (its lines stop when their outputs pile up, and a
 ---station buys an input only up to its target). Without it a step would move credits for sales whose
 ---goods never moved, and a shipyard would build no hulls over a step for the fleets to buy.
+---A shipyard's hull rate leaves out the hulls the factions bought (`SpawnerSystem.hullsSold`): over a
+---step the fleet process buys them, so the hulls the yard builds pile up for it to.
 ---@class StockProcess: HistoryProcess
 local StockProcess = Class("StockProcess", function(self)
     self.name = "stock"
@@ -24,7 +27,9 @@ end)
 ---@param state table
 function StockProcess:restrict(state)
     local stock = {}
-    for _, station in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getStations()) do
+    local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
+    local hullId = Items.Constructs["ShipHull,Solo"].id
+    for _, station in ipairs(SpawnerSystem:getStations()) do
         local entity = station.entity
         local inventory = Registry:hasEntity(entity) and entity:get(Economy.Inventory)
         if inventory then
@@ -32,6 +37,7 @@ function StockProcess:restrict(state)
                 local key = entity.id .. ":" .. itemId
                 local count = InventoryManager:count(inventory, itemId)
                 stock[key] = { station = entity.id, item = itemId, count = count }
+                if itemId == hullId then stock[key].sold = SpawnerSystem.hullsSold[entity.id] or 0 end
                 self.most[key] = math.max(self.most[key] or 0, count)
             end
         end
@@ -46,7 +52,8 @@ function StockProcess:measure(before, after, seconds)
     if seconds <= 0 then return end
     for key, entry in pairs(after.stock) do
         local start = before.stock[key]
-        local rate = (entry.count - (start and start.count or 0)) / seconds
+        local sold = (entry.sold or 0) - (start and start.sold or 0)
+        local rate = (entry.count - (start and start.count or 0) + sold) / seconds
         local prior = self.rates[key]
         self.rates[key] = prior and (prior * self.smoothing + rate * (1 - self.smoothing)) or rate
     end
