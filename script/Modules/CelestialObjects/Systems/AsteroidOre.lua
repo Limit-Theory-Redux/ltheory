@@ -161,7 +161,7 @@ local function vec4(field, x, y, z, w)
     field.x, field.y, field.z, field.w = x or 0, y or 0, z or 0, w or 0
 end
 
---- Write a rock's ore into an asteroid_proc material (`oreA`, `oreB`, `veinXform`,
+--- Write a rock's ore into an asteroid_proc material (`oreA..D`, `veinXform`,
 --- `texVeins`): no ore or no veins leave it bare rock. Commit it afterwards.
 ---@param mat Material
 ---@param itemId integer|nil
@@ -171,10 +171,13 @@ function AsteroidOre.writeMaterial(mat, itemId, richness, veins)
     local p = mat:params()
     local look = itemId and AsteroidOre.lookOf(itemId)
     if look and veins then
-        vec4(p.oreA, look.color[1], look.color[2], look.color[3], richness or 0.5)
+        local sp, st, g = look.speck, look.stain, look.gangue
+        vec4(p.oreA, sp[1], sp[2], sp[3], richness or 0.5)
         -- z: the veins' debug view (LTHEORY_ASTEROID_VEINDEBUG=1)
-        vec4(p.oreB, look.metal and 1 or 0, look.glow or 0, os.getenv("LTHEORY_ASTEROID_VEINDEBUG") == "1" and 1 or 0,
-            look.crystal and 1 or 0)
+        vec4(p.oreB, look.metal and 1 or 0, look.stainAmount or 0,
+            os.getenv("LTHEORY_ASTEROID_VEINDEBUG") == "1" and 1 or 0, 0)
+        vec4(p.oreC, st[1], st[2], st[3], 0)
+        vec4(p.oreD, g[1], g[2], g[3], 0)
         vec4(p.veinXform, veins.xform[1], veins.xform[2], veins.xform[3], veins.xform[4])
         mat:setTexture("texVeins", veins.tex, Samplers.LinearClamp, false)
     else

@@ -15,6 +15,7 @@
 --                             radii, 2 by default; under 1 is inside), then flies into it
 --
 -- LTHEORY_JUMP_CLEAN=1 hides the HUD and this testbed's own line, for clips to share.
+-- LTHEORY_JUMP_VIEW=first watches the player shot from the cockpit instead.
 --
 -- Each moment is logged with its frame, so screenshots can be taken at them:
 --   LTHEORY_CAPTURE=shot.png LTHEORY_CAPTURE_FRAME=420 LTHEORY_CAPTURE_EXTRA_FRAMES=200,330 \
@@ -34,6 +35,7 @@ local JumpDrive = Subclass("JumpDriveTestbed", Game)
 
 local SHOT = os.getenv('LTHEORY_JUMP_SHOT') or 'depart'
 local CLEAN = os.getenv('LTHEORY_JUMP_CLEAN') == '1'
+local FIRST_PERSON = os.getenv('LTHEORY_JUMP_VIEW') == 'first'
 -- Seconds after the setup at which the shot's drive is started.
 local START_S = 2.0
 -- Seconds after its jump out at which the player shot's ship drops out of its drive.
@@ -163,6 +165,9 @@ scenario.update = function(game, dt)
     local data = game.scenarioData
     if not data.t then return end
     if CLEAN then game.hudHidden = true end
+    if FIRST_PERSON and SHOT == 'player' and game.player:getMode() ~= Enums.CameraMode.FirstPerson then
+        game.player:setMode(Enums.CameraMode.FirstPerson)
+    end
     if data.stormShot and not data.placed then
         data.placed = placeByStorm(game)
     end

@@ -14,7 +14,8 @@
 -- Camera: right mouse turns, the wheel zooms. Keys: numpad 6 4 next / previous rock (turntable),
 -- numpad 5 the grid, numpad 0 close-up / turntable.
 -- Environment: LTHEORY_ASTEROID_SEED=<n> the first column's seed (1 by default),
--- LTHEORY_ASTEROID_COLUMNS=<n> seeds per row (6), LTHEORY_ASTEROID_VIEW=grid|turntable|close.
+-- LTHEORY_ASTEROID_COLUMNS=<n> seeds per row (6), LTHEORY_ASTEROID_VIEW=grid|turntable|close|ores|palette,
+-- LTHEORY_ASTEROID_ORE=<item> another ore on the close-up.
 
 local Application             = require("States.Application")
 local Registry                = require("Core.ECS.Registry")
@@ -216,7 +217,10 @@ end
 function AsteroidGalleryTestbed:showClose(index)
     self:clearScene()
     self.view, self.current = "close", index
-    self:place(self.rocks[index], Position(0, 0, 0), GRID_TURN)
+    -- LTHEORY_ASTEROID_ORE=<item, e.g. IronOre> shows that ore instead of the rock's own
+    local oreName = os.getenv("LTHEORY_ASTEROID_ORE")
+    local ore = oreName and Items.RawMaterials[oreName] and Items.RawMaterials[oreName].id
+    self:place(self.rocks[index], Position(0, 0, 0), GRID_TURN, ore)
     -- A little above and to the side: the key light grazes the near face
     self.camera:setAngles(-0.35, 0.15)
     self.camera:setDistances({ distance = RADIUS * 2.4, minDistance = RADIUS * 1.05, maxDistance = 100, zoomRatio = 0.15 })

@@ -2,15 +2,15 @@
 #include math
 
 /* -- Asteroid veins ---------------------------------------------------------------
-   The ore veins of a procedural asteroid as a volume over [-1,1]^3 (the same
+   The veins of a procedural asteroid as a volume over [-1,1]^3 (the same
    space as its density, sdf/asteroid_proc), one z-slice per pass: R the signed
    distance across the nearest vein's mid-sheet in its own half-thicknesses (the
-   vein where |R| < 1), G that vein's order (0 a trunk, 1 the finest branch).
-   Signed across the sheet, the field passes zero linearly through it, so it
-   survives trilinear sampling even where the vein is thinner than a voxel. The veins are
-   sheets (AsteroidProcMesh.veins): each segment of a branching lightning path
-   swept along a direction across the surface, with a thickness tapering along
-   the path. The surface cuts them along lines that follow the paths.
+   vein where |R| < 1), G the distance to it in the rock's units (for the stain
+   round it). Signed across the sheet, R passes zero linearly through it, so it
+   survives trilinear sampling even where the vein is thinner than a voxel.
+   The veins are sheets (AsteroidProcMesh.veins): fracture paths through the
+   rock swept across it, their thickness changing along the path. The surface
+   cuts them along lines.
 ----------------------------------------------------------------------------- */
 
 #define MAX_SEGS 128
@@ -24,7 +24,6 @@ layout(std140) uniform Params {
     vec4 frame;              // x the rock's scale into the volume, y segments
     vec4 segs[MAX_SEGS * 3]; // per segment: xyz one end, w half-thickness; xyz the other, w there;
                              // xyz the sheet's sweep (unit, across the path), w its half-height
-    vec4 orders[MAX_SEGS / 4]; // each segment's order, four per vec4
 };
 #define origin genOrigin.xyz
 #define du genDu.xyz
@@ -34,7 +33,7 @@ void main() {
   vec3 q = (origin + du * uv.x + dv * uv.y) / frame.x;
   float best = 1e3;
   float across = 1e3;
-  float order = 1.0;
+  float dist = 1e3;
   int n = int(frame.y);
   for (int i = 0; i < MAX_SEGS; i++) {
     if (i >= n) break;
@@ -56,8 +55,8 @@ void main() {
       vec3 n = normalize(cross(ab, e.xyz));
       float side = dot(off, n);
       across = (abs(side) > 0.7 * length(off) ? side : sign(side + 1e-6) * length(off)) / thick;
-      order = orders[i / 4][i % 4];
+      dist = length(off);
     }
   }
-  outColor = vec4(across, order, 0.0, 1.0);
+  outColor = vec4(across, dist, 0.0, 1.0);
 }
