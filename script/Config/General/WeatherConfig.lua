@@ -41,7 +41,7 @@ Config.game.weather = {
     tint      = { 0.42, 0.22, 0.95 },
     lightning = { 0.75, 0.85, 1.0 },
     -- How thick the cloud is: optical depth across its middle
-    density   = 6.0,
+    density   = 10.0,
 
     -- The economy: captains weigh a storm on a route as `risk` x its severity (beside the danger of
     -- hotspots), and a station within `premiumReach` radii of a storm's centre bids up to `premium`

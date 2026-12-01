@@ -9,10 +9,11 @@
    pixel at the downsampled resolution after everything is drawn; light/
    storm_apply puts them over the picture. Each storm is marched on its own
    between where the ray enters it and where it leaves it or meets the scene
-   (14 steps, finer near the eye when it is inside). The cloud glows faintly in
-   its own colour, is lit by the star on its sunward side (one probe toward the
-   star), and its lightning lights it round the last strike. The haze between
-   the eye and a storm veils it.
+   (14 steps; 22 from inside, finer near the eye). The cloud's thick lumps glow
+   in its own colour while the thin gas between them stays dark, pockets of
+   charge glow in the lightning's colour, it is lit by the star on its sunward
+   side (one probe toward the star), and its lightning lights it round the last
+   strike. The haze between the eye and a storm veils it.
 
    out.rgb: the storms' light; out.a: how much of what lies behind them shows.
 ----------------------------------------------------------------------------- */
@@ -37,7 +38,7 @@ layout(std140) uniform Params {
 uniform sampler2D texDepth;
 
 // The cloud at q (the storm's own space: the unit sphere), 0..1: big lumps folded by finer ones,
-// churning, thinning out to the edge.
+// churning, thinning out to the edge, torn into wisps at the finest scale.
 float stormCloud(vec3 q, float seed) {
     float r2 = dot(q, q);
     if (r2 >= 1.0) return 0.0;
@@ -51,7 +52,15 @@ float stormCloud(vec3 q, float seed) {
             + 0.12 * valueNoise3(ivec3(0), w * 7.3, 0x6b83u)
             + 0.10 * valueNoise3(ivec3(0), w * 19.0 + drift * 3.0, 0x4e2fu);
     float body = 1.0 - r2;
-    return smoothstep(0.34, 0.6, n * (0.55 + 0.6 * body) + 0.22 * body) * smoothstep(0.0, 0.25, body);
+    float d = smoothstep(0.34, 0.6, n * (0.55 + 0.6 * body) + 0.22 * body) * smoothstep(0.0, 0.25, body);
+    // Wisps: the lumps' edges eaten away in streaks.
+    float wisp = valueNoise3(ivec3(0), w * vec3(31.0, 11.0, 31.0) + drift * 5.0, 0x51c3u);
+    return d * mix(1.0, smoothstep(0.2, 0.7, wisp), 0.6 * (1.0 - d));
+}
+
+// Pockets of charge through the storm, 0..1: where the cloud glows in the lightning's colour.
+float stormCharge(vec3 q, float seed) {
+    return smoothstep(0.55, 0.8, valueNoise3(ivec3(0), q * 1.6 + seed + vec3(0.0, 0.02, 0.0) * time, 0x2a97u));
 }
 
 void main() {
@@ -80,12 +89,14 @@ void main() {
         vec3 strike = stormStrike[k].xyz;
         float reach = stormStrike[k].w;
         float veil = max(exp(-spaceFogDensity * t0), 1.0 - spaceFogMax);
-        const int STEPS = 14;
+        const int MAX_STEPS = 22;
+        int steps = inside ? MAX_STEPS : 14;
         float Ts = 1.0;
         vec3 Ls = vec3(0.0);
         float tPrev = t0;
-        for (int i = 1; i <= STEPS; i++) {
-            float s = (float(i) - 1.0 + jitter) / float(STEPS);
+        for (int i = 1; i <= MAX_STEPS; i++) {
+            if (i > steps) break;
+            float s = (float(i) - 1.0 + jitter) / float(steps);
             // From inside, finer near the eye, where the cloud's detail is seen.
             float t = t0 + (t1 - t0) * (inside ? s * s : s);
             float dt = t - tPrev;
@@ -96,10 +107,14 @@ void main() {
             float a = 1.0 - exp(-sigma * d * dt);
             vec3 sp = p - strike;
             float lit = flash * exp(-dot(sp, sp) / (reach * reach));
-            float toStar = stormCloud((p + lightDir * 0.2 * R - c) / R, seed);
-            float sun = exp(-sigma * toStar * 0.2 * R);
+            // Two probes toward the star: the lump's own shade, and the lumps beyond it.
+            float near = stormCloud((p + lightDir * 0.06 * R - c) / R, seed);
+            float far = stormCloud((p + lightDir * 0.25 * R - c) / R, seed);
+            float sun = exp(-sigma * (near * 0.06 + far * 0.19) * R);
             // Thick lumps glow and catch the star; the thin gas between them stays dark.
-            vec3 glow = stormTint.rgb * (0.08 + 1.1 * d * d) + lightColor * 0.14 * sun * d;
+            float charge = stormCharge((p - c) / R, seed);
+            vec3 own = mix(stormTint.rgb, lightningColor.rgb * 0.8, 0.6 * charge);
+            vec3 glow = own * (0.03 + 1.2 * d * d * d) + lightColor * 0.18 * sun * d;
             Ls += Ts * a * (glow + lightningColor.rgb * (lit * 12.0 + flash * 0.5));
             Ts *= 1.0 - a;
         }
