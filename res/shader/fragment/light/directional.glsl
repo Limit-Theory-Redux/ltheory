@@ -128,12 +128,14 @@ void main () {
   vec3 L = -lightDir;  // direction toward light
 
   vec3 light = vec3(0.0);
-  float vis = lightVisibility(p, L) * starShadow(p, N, L);
+  float vis = lightVisibility(p, L);
   vec3 tintedLight = lightColor * nebulaLightTint(L, spaceLightTint);
 
   if (mat == Material_Diffuse || mat == Material_Metal) {
     // (metal: simple diffuse for now, cookTorrance can be added later)
     float NdotL = max(0.0, dot(N, L));
+    // The ships', rocks' and stations' shadows (only where the light falls)
+    if (NdotL * vis > 0.0) vis *= starShadow(p, N, L);
     // Planetshine is light from a large part of the sky: occluded like the ambient
     light += tintedLight * (NdotL * vis + planetshine(p, N, L) * ambientOcclusion(uv, depth));
   }
