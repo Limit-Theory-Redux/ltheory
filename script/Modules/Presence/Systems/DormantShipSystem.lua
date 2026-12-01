@@ -8,6 +8,8 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
 local PresenceComponents = require("Modules.Presence.Components")
 local Rendering = require("Modules.Rendering.Components")
+local JumpEvents = require("Shared.Helpers.JumpEvents")
+local NavConfig = require("Config.Navigation.NavConfig")
 
 -- Design: doc/script/presence.md
 
@@ -312,18 +314,28 @@ function DormantShipSystem:move(ship, dormant, dt)
     local dx, dy, dz = t.x - p.x, t.y - p.y, t.z - p.z
     local d = math.sqrt(dx * dx + dy * dy + dz * dz)
     local left = d - (goal.safeRange or 0)
+    local nx, ny, nz = d > 1e-9 and dx / d or 0, d > 1e-9 and dy / d or 0, d > 1e-9 and dz / d or 0
     if dormant.orderId ~= order.id then
         dormant.orderId = order.id
         local targetId = spec:getTargetEntityId()
         dormant.speed = self:legSpeed(ship, targetId and Registry:getEntityById(targetId) or t, math.max(left, 0))
+        -- A leg long enough for a flown ship to take its drive is a jump out and, at its end, an
+        -- arrival: reported as a flown ship's drive would, without one.
+        dormant.jumped = left / dormant.speed >= NavConfig.driveMinLegTimeS
+        if dormant.jumped then
+            JumpEvents:report(JumpEvents.Depart, ship, p, Vec3f(nx, ny, nz), true)
+        end
     end
     local step = dormant.speed * dt
-    local nx, ny, nz = d > 1e-9 and dx / d or 0, d > 1e-9 and dy / d or 0, d > 1e-9 and dz / d or 0
     if left <= step + (goal.arrivalRadius or 0) then
         local stop = math.max(0, d - math.max(left, 0))
         dormant.position = Position(t.x - nx * stop, t.y - ny * stop, t.z - nz * stop)
         body:setPos(dormant.position)
         dormant.orderId = nil
+        if dormant.jumped then
+            dormant.jumped = false
+            JumpEvents:report(JumpEvents.Arrive, ship, dormant.position, Vec3f(nx, ny, nz), true)
+        end
         Nav.complete(order)
         return
     end

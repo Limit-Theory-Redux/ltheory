@@ -2,6 +2,7 @@ local Registry            = require("Core.ECS.Registry")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
+local JumpEvents          = require("Shared.Helpers.JumpEvents")
 
 -- A decelerating drive goes idle once its multiplier falls to this.
 local IDLE_MULT = 1.1
@@ -11,15 +12,18 @@ local IDLE_MULT = 1.1
 --- the ship's ControlInputComponent and the system reads no input device.
 ---
 --- States: Idle -> Charging -> Active -> Decelerating -> Idle
+--- Each change that matters to the eye is reported to `JumpEvents`: the spool-up (idle -> charging),
+--- the jump out (charging -> active), the arrival (active -> decelerating) and a cancelled charge.
 ---@class TravelDriveSystem
 local TravelDriveSystem = {}
 
 --- Take the ship's pending drive request and apply it to the drive state.
 ---@param drive TravelDriveComponent
 ---@param input ControlInputComponent
+---@return JumpEventKind|nil moment what the request started, if anything
 local function consumeRequest(drive, input)
     local request = input:getDriveRequest()
-    if request == Enums.TravelDriveRequest.None then return end
+    if request == Enums.TravelDriveRequest.None then return nil end
     input:setDriveRequest(Enums.TravelDriveRequest.None)
 
     local state = drive:getState()
@@ -27,10 +31,13 @@ local function consumeRequest(drive, input)
         if state == "idle" then
             drive:setState("charging")
             drive:setChargeTime(0)
+            return JumpEvents.Spool
         end
     elseif state == "active" or state == "charging" then
         drive:setState("decelerating")
+        return state == "active" and JumpEvents.Arrive or JumpEvents.Abort
     end
+    return nil
 end
 
 --- The drive multiplier to approach while active: the zone cap at the ship's position, lowered by the ship's cap.
@@ -52,12 +59,11 @@ end
 ---@param input ControlInputComponent|nil
 ---@param rb RigidBody
 ---@param profile FlightProfile
+---@return JumpEventKind|nil moment the moment the drive passed this step, if any
 local function updateDrive(dt, drive, input, rb, profile)
     local cfg = Config.game.travelDrive
 
-    if input then
-        consumeRequest(drive, input)
-    end
+    local moment = input and consumeRequest(drive, input) or nil
 
     local state = drive:getState()
     local currentMult = drive:getCurrentMult()
@@ -71,6 +77,7 @@ local function updateDrive(dt, drive, input, rb, profile)
         if chargeTime >= cfg.chargeRequired then
             drive:setState("active")
             drive:setActiveTime(0)
+            moment = JumpEvents.Depart
         end
         currentMult = math.max(1.0, currentMult - cfg.rampDownSpeed * dt)
 
@@ -99,6 +106,7 @@ local function updateDrive(dt, drive, input, rb, profile)
     end
 
     drive:setCurrentMult(currentMult)
+    return moment
 end
 
 --- Advance the drive of every ship that has one and controls (a virtual ship, which has none, keeps
@@ -110,7 +118,10 @@ function TravelDriveSystem:update(dt)
         local rb = rbCmp and rbCmp:getRigidBody()
         if rb and shipEntity:get(ConstructComponents.ControlInput) then
             local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
-            updateDrive(dt, drive, shipEntity:get(ConstructComponents.ControlInput), rb, profile)
+            local moment = updateDrive(dt, drive, shipEntity:get(ConstructComponents.ControlInput), rb, profile)
+            if moment then
+                JumpEvents:report(moment, shipEntity, rb:getPos(), rb:getRot():getForward())
+            end
         end
     end
 end
