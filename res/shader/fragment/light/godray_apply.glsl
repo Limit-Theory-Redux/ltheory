@@ -17,5 +17,8 @@ layout(std140) uniform Params {
 uniform sampler2D texRays;
 
 void main() {
-    outColor = vec4(godRayFade() * tint * texture(texRays, uv).xyz, 1.0);
+    vec3 rays = godRayFade() * tint * texture(texRays, uv).xyz;
+    // Never add a NaN or an infinity to the scene: bloom would spread it over the screen.
+    if (!all(equal(rays, rays)) || any(greaterThan(rays, vec3(65504.0)))) rays = vec3(0.0);
+    outColor = vec4(rays, 1.0);
 }
