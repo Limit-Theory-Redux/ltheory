@@ -53,17 +53,23 @@ function CivDiplomacyProcess:step(model, years)
             fa.wars, fb.wars = math.max(0, fa.wars - 1), math.max(0, fb.wars - 1)
             model.activeWars[key] = nil
         elseif not r.war then
+            -- Rival rulers carry their grudge into it.
+            local ra, rb = model.figures[fa.ruler], model.figures[fb.ruler]
+            local grudge = (ra and rb and (ra.rival == rb.id or rb.rival == ra.id)) and 0.3 or 0
             r.tension = r.tension * rates.tensionDecay ^ years
-                + count * rates.tensionPerBorder * (fa.aggression + fb.aggression) * years
+                + (count * rates.tensionPerBorder * (model:aggressionOf(fa) + model:aggressionOf(fb)) + grudge) * years
             if r.tension >= rates.warAt and model.year - r.treaty > self.treatyYears then
                 r.war, r.weariness = true, 0
                 fa.wars, fb.wars = fa.wars + 1, fb.wars + 1
                 model.activeWars[key] = true
                 -- The aggressor first; the war follows from whatever last passed between them.
                 local first, second = fa, fb
-                if fb.aggression > fa.aggression then first, second = fb, fa end
+                if model:aggressionOf(fb) > model:aggressionOf(fa) then first, second = fb, fa end
+                local ruler, foe = model.figures[first.ruler], model.figures[second.ruler]
+                if ruler and foe then ruler.rival, foe.rival = foe.id, ruler.id end
+                local admiral = model:figureFor(first, "admiral")
                 r.warEvent = model:record(model.Kind.WarDeclared, { actors = { first.id, second.id },
-                    magnitude = 2 + count, cause = r.lastEvent })
+                    figures = { first.ruler, admiral.id }, magnitude = 2 + count, cause = r.lastEvent })
                 r.lastEvent = r.warEvent
                 fa.lastWar, fb.lastWar = r.warEvent, r.warEvent
             end
@@ -83,7 +89,7 @@ function CivDiplomacyProcess:step(model, years)
                 fa.wars, fb.wars = fa.wars - 1, fb.wars - 1
                 model.activeWars[key] = nil
                 r.lastEvent = model:record(model.Kind.Treaty, { actors = { fa.id, fb.id }, outcome = "peace",
-                    magnitude = 2, cause = r.warEvent })
+                    figures = { fa.ruler, fb.ruler }, magnitude = 2, cause = r.warEvent })
             end
         end
     end
@@ -95,7 +101,8 @@ end
 ---@param loser CivFaction
 ---@param war integer|nil The war's event
 function CivDiplomacyProcess:conquer(model, system, winner, loser, war)
-    model:record(model.Kind.Conquest, { actors = { winner.id, loser.id }, place = system.id,
+    local admiral = model:figureFor(winner, "admiral")
+    model:record(model.Kind.Conquest, { actors = { winner.id, loser.id }, figures = { admiral.id }, place = system.id,
         outcome = system.capital and "capital" or "system", magnitude = 1 + system.stations / 5, cause = war })
     system.owner = winner.id
     system.stations = system.stations * 0.8

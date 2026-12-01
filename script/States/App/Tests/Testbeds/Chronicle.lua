@@ -56,6 +56,13 @@ function ChronicleTest:runGalaxy(count)
             if ended[id] and e.kind ~= model.Kind.WarEnded then problem("event %d (%s) after faction %d ended", e.id, e.kind, id) end
         end
         if e.place and not model.systems[e.place] then problem("event %d names system %s", e.id, tostring(e.place)) end
+        for _, figureId in ipairs(e.figures or {}) do
+            local f = model.figures[figureId]
+            if not f then problem("event %d names figure %s", e.id, tostring(figureId))
+            elseif f.born > e.year or (f.died and e.year > f.died) then
+                problem("event %d (%s, year %d) has %s %s, %d-%s", e.id, e.kind, e.year, f.given, f.family, f.born, tostring(f.died))
+            end
+        end
         if e.cause and not (model.events[e.cause] and model.events[e.cause].year <= e.year and e.cause < e.id) then
             problem("event %d has cause %s", e.id, tostring(e.cause))
         end
@@ -72,6 +79,18 @@ function ChronicleTest:runGalaxy(count)
     Log.Info("Chronicle:   %d factions alive of %d founded, %d systems owned, %.0f stations, %.0f M people, %.0f ships",
         #alive, model.nextFactionId - 1, ownedSystems, stations, people, ships)
     Log.Info("Chronicle:   %d events: %s; %d wars still on", #model.events, table.concat(kinds, ", "), stillOn)
+    -- The people: how many, and the longest dynasty (a ruler's heirs of the same family in a row).
+    local longest, longestName = 0, ""
+    for _, f in ipairs(model.figures) do
+        if f.role == "ruler" or f.role == "founder" or f.role == "rebel" then
+            local length, g = 1, f
+            while g.parent and model.figures[g.parent] and model.figures[g.parent].family == f.family do
+                length, g = length + 1, model.figures[g.parent]
+            end
+            if length > longest then longest, longestName = length, f.family end
+        end
+    end
+    Log.Info("Chronicle:   %d figures; the longest dynasty: %d rulers of the %s family", #model.figures, longest, longestName)
     Log.Info("Chronicle:   checks: %d problems%s", #problems, #problems > 0 and (" (first: " .. problems[1] .. ")") or "")
     table.sort(alive, function(a, b) return #(owned[a.id] or {}) > #(owned[b.id] or {}) end)
     for i = 1, math.min(3, #alive) do

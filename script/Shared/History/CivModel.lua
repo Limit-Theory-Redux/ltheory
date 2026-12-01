@@ -1,4 +1,8 @@
 local CivRates = require("Shared.History.CivRates")
+local NameCulture = require("Shared.History.NameCulture")
+
+-- Traits a figure may have, two or three of them, which bias what they do.
+local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "just", "pious" }
 
 -- Design: doc/script/history.md
 
@@ -25,6 +29,8 @@ local CivRates = require("Shared.History.CivRates")
 ---@field alive boolean
 ---@field brokeYears integer Years in a row the treasury could not pay its upkeep
 ---@field founded integer The year it was founded
+---@field culture NameCulture How its people name things
+---@field ruler integer|nil Its ruler's figure id
 ---@field wars integer The wars it is in now
 ---@field lastWar integer|nil The event of the last war it went into
 ---@field foundingEvent integer|nil The event that founded it (a founding or a schism)
@@ -51,6 +57,8 @@ local CivModel = Class("CivModel", function(self, options)
     self.activeWars = {}
     ---@type CivEvent[] What happened, in order: the history's record, which `Narrator` tells
     self.events = {}
+    ---@type CivFigure[] The notable people, made when an event needs one
+    self.figures = {}
     self.processes = {}
     self.nextFactionId = 1
 end)
@@ -66,7 +74,25 @@ CivModel.Kind = {
     WarDeclared = "warDeclared", WarEnded = "warEnded", Treaty = "treaty", Conquest = "conquest",
     Schism = "schism", Collapse = "collapse", Extinction = "extinction",
     Discovery = "discovery", Plague = "plague",
+    Succession = "succession", Coup = "coup", Assassination = "assassination",
 }
+
+---@class CivFigure
+---@field id integer
+---@field given string
+---@field family string
+---@field faction integer
+---@field role string founder, ruler, admiral, scientist, rebel
+---@field traits string[]
+---@field born number
+---@field died number|nil The year they died, once they have
+---@field diesAt number|nil For figures nobody follows: the year they will die
+---@field parent integer|nil
+---@field successor integer|nil
+---@field rival integer|nil
+---@field deeds integer[] Their events' ids
+---@field fame number The magnitudes of their deeds, summed
+---@field fate string|nil How they ended
 
 ---@class CivEvent
 ---@field id integer Its index in `events`
@@ -75,20 +101,112 @@ CivModel.Kind = {
 ---@field actors integer[] Faction ids (later also figures), the main actor first
 ---@field place integer|nil The system it happened in
 ---@field outcome string|nil What came of it, by kind (a war's end: "treaty" or "gone")
+---@field figures integer[] The figures who took part, the main one first
 ---@field magnitude number How much it changed: systems, people or ships at stake, on a common scale
 ---@field cause integer|nil The event that led to it, so events chain into stories
 
 ---Records an event at the current year and returns its id. Data only: `Narrator` tells it when shown.
 ---@param kind string A `CivModel.Kind`
----@param fields { actors: integer[], place: integer|nil, outcome: string|nil, magnitude: number|nil, cause: integer|nil }
+---@param fields { actors: integer[], figures: integer[]|nil, place: integer|nil, outcome: string|nil, magnitude: number|nil, cause: integer|nil }
 ---@return integer id
 function CivModel:record(kind, fields)
     local id = #self.events + 1
+    local magnitude = fields.magnitude or 1
+    local figures = fields.figures or {}
     self.events[id] = {
-        id = id, year = self.year, kind = kind, actors = fields.actors, place = fields.place,
-        outcome = fields.outcome, magnitude = fields.magnitude or 1, cause = fields.cause,
+        id = id, year = self.year, kind = kind, actors = fields.actors, figures = figures, place = fields.place,
+        outcome = fields.outcome, magnitude = magnitude, cause = fields.cause,
     }
+    for _, figureId in ipairs(figures) do
+        local figure = self.figures[figureId]
+        figure.deeds[#figure.deeds + 1] = id
+        figure.fame = figure.fame + magnitude
+    end
     return id
+end
+
+---A new figure of the faction, an adult now, named in its culture (keeping `opts.family`'s name for an
+---heir). A ruler lives until the people process ends them; anyone else is given the year they'll die.
+---@param faction CivFaction
+---@param role string
+---@param opts { family: string|nil, parent: integer|nil }|nil
+---@return CivFigure
+function CivModel:newFigure(faction, role, opts)
+    opts = opts or {}
+    local rng = self.rng
+    local given, family = faction.culture:personName(rng, opts.family)
+    local traits, used = {}, {}
+    for _ = 1, rng:getInt(2, 3) do
+        local t = TRAITS[rng:getInt(1, #TRAITS)]
+        if not used[t] then used[t], traits[#traits + 1] = true, t end
+    end
+    local born = self.year - rng:getInt(25, 45)
+    local figure = {
+        id = #self.figures + 1, given = given, family = family, faction = faction.id, role = role,
+        traits = traits, born = born, died = nil, parent = opts.parent, deeds = {}, fame = 0,
+        -- A ruler (a founder, or a rebel who leads a breakaway) lives until the people process ends
+        -- them and names a successor; anyone else is given the year they will die.
+        diesAt = (role ~= "ruler" and role ~= "founder" and role ~= "rebel") and (born + rng:getInt(55, 90)) or nil,
+    }
+    self.figures[figure.id] = figure
+    return figure
+end
+
+---Whether the figure is alive now; one whose set year has come dies of age here.
+---@param figure CivFigure
+---@return boolean
+function CivModel:living(figure)
+    if figure.died then return false end
+    if figure.diesAt and figure.diesAt <= self.year then
+        figure.died, figure.fate = figure.diesAt, figure.fate or "died"
+        return false
+    end
+    return true
+end
+
+---Ends a figure's life now.
+---@param figure CivFigure
+---@param fate string
+function CivModel:retire(figure, fate)
+    if figure.died then return end
+    figure.died, figure.fate = self.year, fate
+end
+
+---A living figure of the role in the faction, or a new one: the same admiral fights a faction's wars
+---until they die.
+---@param faction CivFaction
+---@param role string
+---@return CivFigure
+function CivModel:figureFor(faction, role)
+    faction.byRole = faction.byRole or {}
+    local current = faction.byRole[role] and self.figures[faction.byRole[role]]
+    if current and self:living(current) then return current end
+    local figure = self:newFigure(faction, role)
+    faction.byRole[role] = figure.id
+    return figure
+end
+
+---@param figure CivFigure|nil
+---@param trait string
+---@return boolean
+function CivModel:hasTrait(figure, trait)
+    if not figure then return false end
+    for _, t in ipairs(figure.traits) do if t == trait then return true end end
+    return false
+end
+
+---A faction's aggression, as its ruler bends it: higher under an aggressive or cruel ruler, lower under
+---a cautious or just one.
+---@param faction CivFaction
+---@return number
+function CivModel:aggressionOf(faction)
+    local ruler = faction.ruler and self.figures[faction.ruler]
+    local a = faction.aggression
+    if self:hasTrait(ruler, "aggressive") then a = a + 0.25 end
+    if self:hasTrait(ruler, "cruel") then a = a + 0.15 end
+    if self:hasTrait(ruler, "cautious") then a = a - 0.25 end
+    if self:hasTrait(ruler, "just") then a = a - 0.1 end
+    return math.max(0, a)
 end
 
 ---A galaxy of `count` systems scattered on a disc, each linked to its `links` nearest, with `founders`
@@ -146,21 +264,25 @@ function CivModel:link(a, b)
     b.links[#b.links + 1] = a.id
 end
 
----A new faction, from `parent`'s era and research when it splits off one.
+---A new faction, from `parent`'s era, research and (drifting) naming culture when it splits off one,
+---with its founder as its first ruler.
 ---@param parent CivFaction|nil
 ---@return CivFaction
 function CivModel:found(parent)
     local id = self.nextFactionId
     self.nextFactionId = id + 1
+    local culture = NameCulture(self.rng, parent and parent.culture)
     local faction = {
-        id = id, name = "Faction " .. id, treasury = 0, fleet = 0,
+        id = id, culture = culture, name = culture:factionName(self.rng), treasury = 0, fleet = 0,
         research = parent and parent.research * 0.5 or 0, era = parent and parent.era or 1,
         aggression = self.rng:getUniform(), alive = true, brokeYears = 0, founded = self.year,
         wars = 0,
     }
     self.factions[id] = faction
+    local founder = self:newFigure(faction, parent and "rebel" or "founder")
+    faction.ruler = founder.id
     if not parent then
-        faction.foundingEvent = self:record(CivModel.Kind.Founding, { actors = { id }, magnitude = 1 })
+        faction.foundingEvent = self:record(CivModel.Kind.Founding, { actors = { id }, figures = { founder.id }, magnitude = 1 })
     end
     return faction
 end
@@ -171,6 +293,7 @@ end
 ---@param stations number
 function CivModel:settle(system, faction, stations)
     system.owner = faction.id
+    system.name = system.name or faction.culture:placeName(self.rng)
     system.stations = math.max(system.stations, stations)
     system.pop = math.max(system.pop, stations * self.rates.popPerStation * system.habitability * 0.5)
 end
