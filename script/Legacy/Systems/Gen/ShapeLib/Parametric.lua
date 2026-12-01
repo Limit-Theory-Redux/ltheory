@@ -23,7 +23,7 @@ end
 -- 3-prong:        a = 3
 -- 4-prong:        a = 4 etc..
 -- 4-prong default
--- divides each result by a to guaruntee that
+-- divides each result by a to guarantee that
 -- the resulting shape has a max radius of (about) a
 function Parametric.Hypocycloid(a)
     local a = a or 5

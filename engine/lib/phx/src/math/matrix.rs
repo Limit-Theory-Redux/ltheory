@@ -83,7 +83,7 @@ impl Matrix {
     }
 
     pub fn look_up(pos: &Vec3, look: &Vec3, up: &Vec3) -> Self {
-        // The equvalent function in glam would be:
+        // The equivalent function in glam would be:
         // Matrix::look_to_rh(*pos, *look, *up).inverse()
         //
         // but as inversing a matrix is expensive, compute the "look to" camera matrix directly.

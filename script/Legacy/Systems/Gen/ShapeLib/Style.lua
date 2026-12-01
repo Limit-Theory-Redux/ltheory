@@ -145,7 +145,7 @@ function Style:randomWarp()
     end
 end
 
--- @LINDESY TODO: make this more intelligenty informed by more properties
+-- @LINDESY TODO: make this more intelligently informed by more properties
 function Style:randomShape()
     local type = self.rng:getInt(1, 6)
 
@@ -178,7 +178,7 @@ function Style:randomShape()
     end
 end
 
--- @LINDESY TODO: make this more intelligenty informed by more properties
+-- @LINDESY TODO: make this more intelligently informed by more properties
 function Style:randomParametricSafe()
     local type = self.rng:getInt(1, 3)
 
