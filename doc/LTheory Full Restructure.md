@@ -201,6 +201,6 @@
 6. Namespace.Load("UI") - Loads in all of the UI elements
 7. Namespace.LoadInline("Systems") - Loads all of the Systems that have not be Loaded yet.
 8. Namespace.LoadInline("GameObjects") - Loads all of the GameObjects.
-9. Set Initial JIT Varaibles
+9. Set Initial JIT Variables
 10. Run the App defined by "local app"
 11. After App is done running turn off GlobalRestrict.

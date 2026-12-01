@@ -12,9 +12,6 @@ license = "MIT/Apache-2.0"
 unsafe_code = "deny"
 
 [workspace.dependencies]
-# workspace bin crates
-ltr = { path = "engine/bin/ltr" }
-
 # workspace lib crates
 internal = { path = "engine/lib/internal" }
 phx = { path = "engine/lib/phx" }

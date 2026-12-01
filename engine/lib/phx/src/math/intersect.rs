@@ -30,7 +30,7 @@ pub const SPHERE_INTERSECTION_EPSILON: f32 = 2.0f32 * PLANE_THICKNESS_EPSILON;
  *    In order to make a cut, an edge must cross from 'in front' of the plane
  *    to 'behind' the plane. The thinner the plane is, the easier it is to
  *    satisfy this condition and we end up making a lot more cuts, which leads
- *    to more triangles, which leads to more memory usage. At last checl (r631)
+ *    to more triangles, which leads to more memory usage. At last check (r631)
  *    Dropping from 1e-4 to 1e-5 raised the overall memory usage by 25% while
  *    only gaining 0.1 us.
  */
@@ -59,7 +59,7 @@ impl Intersect {
         let pv1 = v[1] - *p;
         let pv2 = v[2] - *p;
 
-        /* NOTE: Any scale factor on plane.n will fall out of the calcuations for A and B. */
+        /* NOTE: Any scale factor on plane.n will fall out of the calculations for A and B. */
         let plane = tri.to_plane_fast();
 
         let area_abc = Vec3::dot(plane.n, plane.n);

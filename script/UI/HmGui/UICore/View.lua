@@ -46,7 +46,7 @@ function View:new(args)
         end
 
         self.windowCount = self.windowCount + 1
-        -- assing window count as id
+        -- assign window count as id
         window.id = self.windowCount
         self.contents[window.id] = window
     end

@@ -22,7 +22,7 @@ function Ship.ShipFighter(seed, hull, res)
         Profiler.End()
         return result
     else
-        assert("Ship type non-existant. Defaulting to Standard.")
+        assert("Ship type non-existent. Defaulting to Standard.")
         Profiler.Begin('Gen.ShipFighter.StandardDefault')
         local result = ShipFighter.Standard(rng, hull)
         Profiler.End()

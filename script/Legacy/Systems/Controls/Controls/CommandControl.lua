@@ -446,7 +446,7 @@ function CommandControl:drawUnitRect(rect, ndc, color, radius)
 end
 
 function CommandControl:onDraw(focus, active)
-    -- HACK : not valid to draw until an update has occured
+    -- HACK : not valid to draw until an update has occurred
     if #self.unitRects ~= #self.units.tracked then return end
 
     local player = self.player

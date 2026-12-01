@@ -276,7 +276,7 @@ function List:getNext(cur)
     return self[next]
 end
 
--- Return the element immediately preceeding the given one or nil
+-- Return the element immediately preceding the given one or nil
 function List:getPrev(cur)
     if #self == 0 then return nil end
 

@@ -13,9 +13,9 @@ local meta = {
 ---@class UIComponentScrollArea: UIComponent
 ---@field visible boolean
 ---@field scrollDirection ScrollDirection|nil
----@field showHScroolbar boolean|true
----@field showVScroolbar boolean|true
----@field scroolbarFading boolean|true
+---@field showHScrollbar boolean|true
+---@field showVScrollbar boolean|true
+---@field scrollbarFading boolean|true
 ---@field scrollScale number|20
 ---@field scrollbarVisibilityStableTimeMs number|400
 ---@field scrollbarVisibilityFadeTimeMs number|200

@@ -1,4 +1,5 @@
 #![allow(clippy::missing_safety_doc)] // This file will be removed after refactoring
+#![allow(unsafe_code)] // Thin wrappers over libc's allocator.
 
 #[inline]
 pub unsafe extern "C" fn mem_alloc(size: usize) -> *mut libc::c_void {
