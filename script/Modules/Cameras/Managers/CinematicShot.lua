@@ -131,7 +131,7 @@ function CinematicShot:pose(t, dt)
     elseif self.kind == "flyby" then
         -- The lens zooms with the distance, so the subject keeps a size in the
         -- frame from far off until it sweeps past
-        return self.eye, look, self:lensFor(len(sub(s.center, self.eye)), r, 2.4, 18, 62), UP
+        return self.eye, look, self:lensFor(len(sub(s.center, self.eye)), r, 2.4, 8, 62), UP
     elseif self.kind == "chase" then
         -- The camera's frame follows the subject's with a lag, so turns swing it out
         local cfg = Config.render.cinematic.chase
