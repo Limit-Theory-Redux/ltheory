@@ -8,6 +8,7 @@ local CameraComponent    = require("Modules.Cameras.Components.CameraDataCompone
 local RigidBodyComponent = require("Modules.Physics.Components.RigidBodyComponent")
 local Cache              = require("Render.Cache")
 local Pipelines          = require("Render.Pipelines")
+local ffi                = require("ffi")
 
 -- Pipeline states of the fullscreen passes (post-processing, lighting,
 -- present). The vertex shader (`fullscreen_ndc`, `fullscreen_ray`) maps the
@@ -21,6 +22,10 @@ local CAPTURE_DETERMINISTIC = os.getenv('LTHEORY_CAPTURE') ~= nil
 local CAPTURE_READBACK_FRAMES = 3
 ---@type PipelineState
 local FullscreenAdditive = { vertex = VertexLayout.Fullscreen, blend = BlendMode.Additive }
+-- The star's shadow casters: depth-tested, both faces (thin hull parts and
+-- open meshes must block the light too).
+---@type PipelineState
+local ShadowCasterState = { blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true, depthWrite = true }
 
 -- Descriptors of the scene passes are cached per texture set. The buffers are
 -- swapped between passes (buffer0/buffer1/buffer2), so a few distinct sets
@@ -34,6 +39,19 @@ local MAX_TEXTURE_DIMENSION = 8192
 
 -- Scratch for `buildPassLists`: out-param of RigidBody:getPos (double precision),
 -- reused across entities and frames to avoid per-entity allocation.
+local scratchPos = Position()
+-- The transform of a body `SceneList:addBody` leaves out, for its shadow alone.
+local scratchCaster = { world = Matrix.Identity(), cx = 0, cy = 0, cz = 0, scale = 1 }
+
+--- Camera-relative centre, scale and matrix of a body, in `scratchCaster`.
+local function casterTransform(rb, rbc, eye)
+    local t = scratchCaster
+    rb:getPos(scratchPos)
+    t.cx, t.cy, t.cz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
+    t.scale = rbc:getScale()
+    rb:getToWorldMatrixInto(eye, t.world)
+    return t
+end
 
 -- What the speed effects (`motionFx`) do to the post filters, per 1.0 of
 -- extra: the filters' own looks are subtle constants (radial blur ~24 px at
@@ -66,6 +84,8 @@ function RenderCoreSystem:registerVars()
         volumetricFog   = Config.render.spaceLight.fog.enable and os.getenv('LTHEORY_NO_FOG') == nil,
         ambientOcclusion = Config.render.spaceLight.ambientOcclusion.enable and os.getenv('LTHEORY_NO_AO') == nil,
         godRays         = Config.render.spaceLight.godRays.enable and os.getenv('LTHEORY_NO_GODRAYS') == nil,
+        nebulaClouds    = Config.render.spaceLight.nebulaClouds.enable and os.getenv('LTHEORY_NO_CLOUDS') == nil,
+        starShadows     = Config.render.spaceLight.shadows.enable and os.getenv('LTHEORY_NO_SHADOWS') == nil,
         frustumCulling  = Config.render.general.frustumCulling,
     }
 
@@ -76,6 +96,12 @@ function RenderCoreSystem:registerVars()
     -- table can have stale entries past the current frame's count).
     self.scene         = SceneList.Create()
     self.passRenderFns = { n = 0 }
+    -- The meshes that cast the star's shadow this frame (`buildPassLists`),
+    -- entries reused like `passRenderFns`: { world = float[16] (camera-relative
+    -- to-world matrix), meshes, cx, cy, cz, radius }.
+    self.shadowCasters = { n = 0 }
+    -- The frame `starShadows` rendered in, for the directional light (nil: none this frame)
+    self.shadowFrame   = nil
     self.cullStats = { submitted = 0, visible = 0, culled = 0 }
 
     self.postSettings    = {
@@ -304,7 +330,8 @@ function RenderCoreSystem:render(data)
     CameraManager:updateProjectionMatrix(self.resX, self.resY)
     CameraManager:beginDraw()
     -- The haze's strength the shaders read (Settings > Graphics > Space Haze)
-    Renderer:setSpaceHaze(GameState.render.spaceHaze or Config.render.spaceLight.haze)
+    local haze = tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
+    Renderer:setSpaceHaze(Math.Clamp(haze, 0, 2))
 
     -- Refresh the generic ECS light snapshot once per frame. All render passes
     -- (including reusable diagnostics) consume this same snapshot.
@@ -611,6 +638,8 @@ function RenderCoreSystem:buildPassLists()
 
     local eye = CameraManager:getEye()
     local forward = CameraManager:getViewRot():getForward()
+    local collectCasters = self.settings.deferredLighting and self.settings.starShadows
+    self.shadowCasters.n = 0
 
     for entity, rend in Registry:view(RenderComp) do
         if not rend:isVisible() then goto next_entity end
@@ -646,6 +675,10 @@ function RenderCoreSystem:buildPassLists()
             if rb then
                 -- Its centre, scale and matrix in one call; nothing for a body behind the eye.
                 t = scene:addBody(rb, eye, forward, boundOf(rend:getMeshes()))
+                if collectCasters then
+                    -- A body behind the eye still shadows what is in front of it.
+                    self:addShadowCaster(t or casterTransform(rb, rbc, eye), rend:getMeshes())
+                end
                 if not t then goto next_entity end
             else
                 t = scene:addTransform()
@@ -664,6 +697,50 @@ function RenderCoreSystem:buildPassLists()
         end
         ::next_entity::
     end
+end
+
+-- How far each mesh reaches from its body's origin (mesh units), cached: the
+-- bound of a mesh doesn't change once it is built.
+local meshReach = setmetatable({}, { __mode = 'k' })
+local scratchCenter = Vec3f()
+
+---@param mesh Mesh
+---@return number
+local function reachOf(mesh)
+    local r = meshReach[mesh]
+    if not r then
+        mesh:getCenter(scratchCenter)
+        r = mesh:getRadius() + scratchCenter:length()
+        meshReach[mesh] = r
+    end
+    return r
+end
+
+--- Remember an entity's meshes as a caster of the star's shadow, unless it is
+--- too big for the shadow map (planets, moons: their shadows are the analytic
+--- occluders of the directional light).
+---@param t ffi.cdata* the entity's SceneTransform, filled
+---@param meshes table the RenderComponent's { mesh, material } list
+function RenderCoreSystem:addShadowCaster(t, meshes)
+    local reach = 0
+    for mi = 1, #meshes do
+        reach = math.max(reach, reachOf(meshes[mi].mesh))
+    end
+    local radius = reach * t.scale
+    if radius > Config.render.spaceLight.shadows.casterMaxRadius then return end
+
+    local casters = self.shadowCasters
+    local n = casters.n + 1
+    casters.n = n
+    local c = casters[n]
+    if not c then
+        c = { world = ffi.new('float[16]') }
+        casters[n] = c
+    end
+    ffi.copy(c.world, t.world.m, 64)
+    c.meshes = meshes
+    c.cx, c.cy, c.cz = t.cx, t.cy, t.cz
+    c.radius = radius
 end
 
 -- Post-processing helpers
@@ -762,6 +839,28 @@ local function packOccluders(p, occluders, withAlbedo)
     p.occluderCount = n
 end
 
+--- The star's shadow into the directional light's Params (`frame`: what
+--- `starShadows` rendered; nil leaves the light unshadowed).
+---@param p ffi.cdata*
+---@param frame table|nil
+local function packShadow(p, frame)
+    if not frame then
+        p.shadowInfo.x = 0
+        return
+    end
+    local cfg = Config.render.spaceLight.shadows
+    p.shadowR.x, p.shadowR.y, p.shadowR.z = frame.rx, frame.ry, frame.rz
+    p.shadowU.x, p.shadowU.y, p.shadowU.z = frame.ux, frame.uy, frame.uz
+    p.shadowF.x, p.shadowF.y, p.shadowF.z = frame.fx, frame.fy, frame.fz
+    for k = 1, 2 do
+        local cas, b = frame.cascades[k], (k - 1) * 4
+        p.shadowCascades[b], p.shadowCascades[b + 1] = cas.x, cas.y
+        p.shadowCascades[b + 2], p.shadowCascades[b + 3] = cas.half, cas.texel
+    end
+    p.shadowInfo.x, p.shadowInfo.y = 1, frame.size
+    p.shadowInfo.z, p.shadowInfo.w = cfg.normalOffset, cfg.depthBias
+end
+
 --- One post-processing filter pass: the current level of `buffer0` through
 --- `filter/<fragName>` into the same level of `buffer1`, then the two swap.
 --- `fill(p)` writes the filter's group-2 `Params` block (nil for a filter
@@ -837,6 +936,13 @@ function RenderCoreSystem:setDirectionalLights(lights)
     self.directionalLights = lights
 end
 
+--- The local nebula and dust clouds' blobs nearest the eye, for the fog pass
+--- (NebulaCloudSystem:blobsNear); nil or empty for none.
+---@param blobs NebulaRenderBlob[]|nil
+function RenderCoreSystem:setNebulaBlobs(blobs)
+    self.nebulaBlobs = blobs
+end
+
 --- Enable or disable the deferred lighting pass for the active scene
 ---@param enabled boolean
 function RenderCoreSystem:setDeferredLightingEnabled(enabled)
@@ -874,6 +980,9 @@ function RenderCoreSystem:deferredLighting()
     -- until the god rays)
     local ao = self.buffers[Enums.BufferName.dsBuffer1]
     self:ambientOcclusion(ao, normalMat, depth)
+    -- The star's shadow of the ships, rocks and stations
+    self:starShadows()
+    local shadowView = self:shadowView() -- before the lighting pass opens (a stand-in is cleared in a pass of its own)
     local aoView = ao:mipView(0)
 
     -- 1. Global lighting (environment from irMap/envMap)
@@ -889,14 +998,17 @@ function RenderCoreSystem:deferredLighting()
     if directional and #directional > 0 then
         local dirShader = Cache.Shader('fullscreen_ray', 'light/directional')
         pass:setPipeline(Pipelines.get(dirShader, FullscreenAdditive))
-        pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp, aoView, Samplers.LinearClamp)
+        pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp, aoView, Samplers.LinearClamp,
+            shadowView, Samplers.LinearClamp)
         local DirParams = dirShader:blockType('Params')
-        for _, light in ipairs(directional) do
+        for i, light in ipairs(directional) do
             local p = pass:alloc(DirParams)
             p.lightDir.x, p.lightDir.y, p.lightDir.z = light.dir.x, light.dir.y, light.dir.z
             p.lightColor.x, p.lightColor.y, p.lightColor.z = light.color.x, light.color.y, light.color.z
             -- The bodies that shade the light and light what is near them
             packOccluders(p, light.occluders, true)
+            -- The shadow map is of the first light (the star)
+            packShadow(p, i == 1 and self.shadowFrame or nil)
             pass:drawFullscreen()
         end
     end
@@ -945,6 +1057,117 @@ function RenderCoreSystem:deferredLighting()
         self.buffers[Enums.BufferName.buffer1], self.buffers[Enums.BufferName.buffer0]
 end
 
+--- The view the directional light reads the star's shadow from: the atlas,
+--- or a 1x1 stand-in before there is one (the light ignores it then).
+---@return TexView
+function RenderCoreSystem:shadowView()
+    if self.shadowMap then return self.shadowMap:view() end
+    if not self.noShadowMap then
+        self.noShadowMap = Tex2D.Create(1, 1, TexFormat.R32F)
+        self.noShadowMap:clear(1e30, 0, 0, 0)
+    end
+    return self.noShadowMap:view()
+end
+
+--- The star's shadow map: the casters `buildPassLists` collected, seen along
+--- the star's light (orthographic), into an atlas of two cascades centred on
+--- the eye (light/shadow_depth: the distance along the light). Sets
+--- `shadowFrame` (the light-space frame and cascades) for the directional
+--- light, or nil when nothing casts.
+function RenderCoreSystem:starShadows()
+    self.shadowFrame = nil
+    local light = self.directionalLights and self.directionalLights[1]
+    local casters = self.shadowCasters
+    if not (self.settings.starShadows and light and casters.n > 0) then return end
+
+    local cfg = Config.render.spaceLight.shadows
+    local size = cfg.size
+    if self.shadowMapSize ~= size then
+        self.shadowMap = Tex2D.Create(2 * size, size, TexFormat.R32F)
+        self.shadowDepth = Tex2D.Create(2 * size, size, TexFormat.Depth32F)
+        local desc = RenderPassDesc.Create('Lighting.shadows')
+        desc:color(0, self.shadowMap:view(), LoadOp.Clear, 1e30, 0, 0, 0) -- nothing in the way
+        desc:depth(self.shadowDepth:view(), LoadOp.Clear, 1.0)
+        self.shadowPassDesc = desc
+        self.shadowMapSize = size
+    end
+
+    -- The light's frame: F along the light (toward the scene), R and U across it
+    local fx, fy, fz = light.dir.x, light.dir.y, light.dir.z
+    local fl = math.sqrt(fx * fx + fy * fy + fz * fz)
+    fx, fy, fz = fx / fl, fy / fl, fz / fl
+    local ux, uy, uz = 0, 1, 0
+    if math.abs(fy) > 0.9 then ux, uy, uz = 1, 0, 0 end
+    local rx, ry, rz = fy * uz - fz * uy, fz * ux - fx * uz, fx * uy - fy * ux
+    local rl = math.sqrt(rx * rx + ry * ry + rz * rz)
+    rx, ry, rz = rx / rl, ry / rl, rz / rl
+    ux, uy, uz = ry * fz - rz * fy, rz * fx - rx * fz, rx * fy - ry * fx
+
+    -- Each cascade centred on the eye, snapped to its texels in absolute
+    -- coordinates (double precision) so the shadows don't crawl as the camera moves
+    local eye = CameraManager:getEye()
+    local eR = eye.x * rx + eye.y * ry + eye.z * rz
+    local eU = eye.x * ux + eye.y * uy + eye.z * uz
+    local frame = self.shadowFrameData
+    if not frame then
+        frame = { cascades = { {}, {} } }
+        self.shadowFrameData = frame
+    end
+    frame.rx, frame.ry, frame.rz = rx, ry, rz
+    frame.ux, frame.uy, frame.uz = ux, uy, uz
+    frame.fx, frame.fy, frame.fz = fx, fy, fz
+    frame.size = size
+    for k = 1, 2 do
+        local cas = frame.cascades[k]
+        local half = cfg.cascades[k]
+        local texel = 2 * half / size
+        cas.half, cas.texel = half, texel
+        cas.x = math.floor(eR / texel) * texel - eR
+        cas.y = math.floor(eU / texel) * texel - eU
+    end
+
+    local shader = Cache.Shader('shadow', 'light/shadow_depth')
+    local DrawBlock = shader:blockType('DrawBlock')
+    -- Upload the meshes first: an upload between `alloc` and the draw would flush the block early
+    for i = 1, casters.n do
+        local meshes = casters[i].meshes
+        for mi = 1, #meshes do meshes[mi].mesh:resourceId(Renderer) end
+    end
+
+    local range = cfg.depthRange
+    local pass = Renderer:beginPass(self.shadowPassDesc)
+    pass:setPipeline(Pipelines.get(shader, ShadowCasterState))
+    for k = 1, 2 do
+        local cas = frame.cascades[k]
+        pass:setViewport((k - 1) * size, 0, size, size)
+        for i = 1, casters.n do
+            local c = casters[i]
+            local reach = cas.half + c.radius
+            local lx = c.cx * rx + c.cy * ry + c.cz * rz - cas.x
+            local ly = c.cx * ux + c.cy * uy + c.cz * uz - cas.y
+            -- In the cascade, and more than a texel across
+            if math.abs(lx) <= reach and math.abs(ly) <= reach and c.radius > cas.texel then
+                local meshes = c.meshes
+                for mi = 1, #meshes do
+                    local meshmat = meshes[mi]
+                    if meshmat.material.blend == BlendMode.Disabled then
+                        local d = pass:alloc(DrawBlock)
+                        ffi.copy(d.mWorld, c.world, 64)
+                        local u = d.drawUser
+                        u[0], u[1], u[2], u[3] = rx, ry, rz, cas.x
+                        u[4], u[5], u[6], u[7] = ux, uy, uz, cas.y
+                        u[8], u[9], u[10], u[11] = fx, fy, fz, range
+                        u[12] = cas.half
+                        pass:drawMesh(meshmat.mesh)
+                    end
+                end
+            end
+        end
+    end
+    pass:finish()
+    self.shadowFrame = frame
+end
+
 --- Screen-space ambient occlusion into `target` (r: the share of the sky each
 --- point sees) for the ambient and planetshine light; all ones when it is off.
 ---@param target Tex2D
@@ -962,6 +1185,7 @@ function RenderCoreSystem:ambientOcclusion(target, normalMat, depth)
     local ao = Config.render.spaceLight.ambientOcclusion
     local p = allocParams(pass, shader, 'ssao')
     p.radius, p.strength, p.maxDistance, p.bias = ao.radius, ao.strength, ao.maxDistance, ao.bias
+    p.radiusPerDistance = ao.radiusPerDistance
     pass:drawFullscreen()
     pass:finish()
 end
@@ -1004,6 +1228,21 @@ function RenderCoreSystem:volumetricFog(target, depth, eye)
     end
 
     packOccluders(p, light and light.occluders)
+
+    -- The local clouds' blobs (arrays are float lanes, 4 per vec4)
+    local clouds = Config.render.spaceLight.nebulaClouds
+    local blobs = self.settings.nebulaClouds and self.nebulaBlobs or nil
+    local nb = blobs and math.min(#blobs, 16) or 0
+    for i = 1, nb do
+        local b, k = blobs[i], (i - 1) * 4
+        p.blobPos[k], p.blobPos[k + 1], p.blobPos[k + 2], p.blobPos[k + 3] = b.x, b.y, b.z, b.density
+        p.blobRadii[k], p.blobRadii[k + 1], p.blobRadii[k + 2] = b.radii.x, b.radii.y, b.radii.z
+        p.blobColor[k], p.blobColor[k + 1], p.blobColor[k + 2] = b.color.x, b.color.y, b.color.z
+    end
+    p.blobCount = nb
+    p.blobSteps = clouds.steps
+    p.blobScatter, p.blobAmbient = clouds.scatter, clouds.ambient
+    p.blobSelfShadow, p.blobWisp = clouds.selfShadow, clouds.wispiness
 
     pass:drawFullscreen()
     pass:finish()

@@ -5,8 +5,8 @@
 -- res/shader/include/space_fog.glsl, which the materials drawn after the
 -- composite (rings, atmospheres) share.
 --
--- For a run, LTHEORY_NO_FOG=1, LTHEORY_NO_AO=1 and LTHEORY_NO_GODRAYS=1 turn
--- each off without touching these (A/B captures).
+-- For a run, LTHEORY_NO_FOG=1, LTHEORY_NO_AO=1, LTHEORY_NO_GODRAYS=1 and
+-- LTHEORY_NO_CLOUDS=1 turn each off without touching these (A/B captures).
 Config.render.spaceLight = {
     -- Strength of the space haze, the default of Settings > Graphics > Space
     -- Haze: 1 is the medium as space_fog.glsl describes it, 0 none, 2 denser
@@ -21,10 +21,33 @@ Config.render.spaceLight = {
     -- Screen-space ambient occlusion of the ambient light and planetshine
     ambientOcclusion = {
         enable      = true,
-        radius      = 3.0,  -- world units round a point that occlude its sky
+        radius      = 3.0,  -- world units round a point that occlude its sky, at most
+        radiusPerDistance = 0.08, -- and at most this share of its distance from the eye (ships are a hundredth of a unit)
         strength    = 0.9,  -- how dark full occlusion makes the ambient light (0..1)
         maxDistance = 1500, -- from the eye; beyond, the radius is under a pixel
         bias        = 0.05, -- world units behind a surface a tap may lie and still count as open
+    },
+    -- Local nebula and dust clouds (NebulaCloudSystem, marched by the fog pass)
+    nebulaClouds = {
+        enable       = true,
+        maxBlobs     = 16,   -- the nearest blobs the fog pass marches (the shader's array size)
+        steps        = 6,    -- samples through each blob a ray crosses (the main cost)
+        scatter      = 1.0,  -- how much of the star's light the dust scatters toward the eye
+        ambient      = 0.6,  -- how much of the nebula's light it scatters
+        selfShadow   = 0.8,  -- how dark the dust's far side from the star gets
+        wispiness    = 0.8,  -- how much the noise breaks the blobs into wisps (0..1)
+        maxDistance  = 2.0e5, -- beyond this from the eye a cloud is not drawn
+    },
+    -- The star's shadow map: ships, rocks and stations shadowing each other
+    -- (planets and moons shadow by the directional light's analytic occluders)
+    shadows = {
+        enable          = true,
+        size            = 2048,          -- texels per side of each cascade
+        cascades        = { 0.12, 3.0 }, -- half extent of the near and far cascade round the eye (world units)
+        depthRange      = 40,            -- how far along the light casters are kept (world units, either side)
+        casterMaxRadius = 5,             -- bigger bodies don't cast into the map
+        normalOffset    = 1.5,           -- a receiver is pushed off its surface by this many texels
+        depthBias       = 1.5,           -- and tested with this much slack (texels)
     },
     -- Light shafts from the star past whatever stands in front of it
     godRays = {

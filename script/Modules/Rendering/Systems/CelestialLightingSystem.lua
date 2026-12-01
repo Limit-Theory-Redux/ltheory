@@ -4,6 +4,7 @@ local CameraManager     = require("Modules.Cameras.Managers.CameraManager")
 local RenderCoreSystem  = require("Modules.Rendering.Systems.RenderCoreSystem")
 local Registry          = require("Core.ECS.Registry")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
+local NebulaCloudSystem   = require("Modules.CelestialObjects.Systems.NebulaCloudSystem")
 
 --- The bodies whose shadows the star's light carries, and that light what is
 --- near them with its reflection: planets and moons.
@@ -68,8 +69,17 @@ function CelestialLightingSystem:update(starEntity)
     -- the camera's star direction: the same star as the deferred light.
     CameraManager:setStarDir(Vec3f(toStar.x / dist, toStar.y / dist, toStar.z / dist))
 
+    -- Its colour for the shaders that light themselves with it (the haze's glow
+    -- on rings and atmospheres): the same light as the deferred one.
+    local light = color * 1.5
+    Renderer:setStarLight(light)
+
+    -- The local nebula and dust clouds nearest the eye, for the fog pass
+    local clouds = Config.render.spaceLight.nebulaClouds
+    RenderCoreSystem:setNebulaBlobs(NebulaCloudSystem:blobsNear(eye, clouds.maxBlobs, clouds.maxDistance))
+
     RenderCoreSystem:setDirectionalLights({
-        { dir = dir, color = color * 1.5, occluders = self:occluders(eye),
+        { dir = dir, color = light, occluders = self:occluders(eye),
           distance = dist, radius = starTransform:getScale() }
     })
 end
