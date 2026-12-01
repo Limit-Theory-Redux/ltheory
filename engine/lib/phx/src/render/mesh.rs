@@ -487,6 +487,17 @@ impl Mesh {
         self.shared.as_ref().index.len() as i32
     }
 
+    /// The index at `index` (0-based; 0 past the end). Lets Lua read the index data without a
+    /// callback (`LockIndexData`), which LuaJIT can't always run safely from compiled code.
+    pub fn get_index(&self, index: i32) -> i32 {
+        self.shared
+            .as_ref()
+            .index
+            .get(index as usize)
+            .copied()
+            .unwrap_or(0)
+    }
+
     #[bind(name = "LockIndexData")]
     pub fn lock_index_data_mut(&mut self, f: impl FnOnce(&mut [i32])) {
         f(self.shared.as_mut().index.as_mut_slice());
