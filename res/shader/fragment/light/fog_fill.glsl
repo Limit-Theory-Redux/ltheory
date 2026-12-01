@@ -85,8 +85,8 @@ layout(std140) uniform Params {
     vec4 shadowR;
     vec4 shadowU;
     vec4 shadowF;
-    vec4 shadowCascades[2]; // x, y: centre along R, U; z: half extent; w: world units per texel
-    vec4 shadowInfo;        // x: on (> 0), y: texels per cascade side, w: depth bias (texels)
+    vec4 shadowCascades[3]; // x, y: centre along R, U; z: half extent; w: world units per texel
+    vec4 shadowInfo;        // x: cascades (0: off), y: texels per cascade side, w: depth bias (texels)
     // The previous frame: its view-projection (rows, camera-relative to its eye) and
     // xyz the eye's move since (world units); w how much of its froxels to keep (0: none)
     vec4 prevViewProj[4];
@@ -140,7 +140,9 @@ float bodyShadow(vec3 p) {
 float casterShadow(vec3 p) {
   if (shadowInfo.x <= 0.0) return 1.0;
   float size = shadowInfo.y;
-  for (int c = 0; c < 2; c++) {
+  int count = int(shadowInfo.x);
+  for (int c = 0; c < 3; c++) {
+    if (c >= count) break;
     vec4 cas = shadowCascades[c];
     vec3 ls = shadowLightSpace(p, shadowR.xyz, shadowU.xyz, shadowF.xyz);
     vec2 xy = (ls.xy - cas.xy) / cas.z;
@@ -157,7 +159,7 @@ float casterShadow(vec3 p) {
       lit[k] = ls.z - bias <= texelFetch(texShadow, t, 0).x ? 1.0 : 0.0;
     }
     float vis = mix(mix(lit.x, lit.y, f.x), mix(lit.z, lit.w, f.x), f.y);
-    if (c == 1) vis = mix(vis, 1.0, smoothstep(0.85, 0.97, edge));
+    if (c == count - 1) vis = mix(vis, 1.0, smoothstep(0.85, 0.97, edge));
     return vis;
   }
   return 1.0;
