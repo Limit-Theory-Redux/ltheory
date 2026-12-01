@@ -29,7 +29,7 @@ end
 ---Systems take their owner's colour, blended between frames so territories grow and shrink smoothly;
 ---capitals are ringed and war fronts drawn red; the year, the leading faction's era, the largest
 ---factions and a ticker of the notable events go round the map. `skip` jumps to the present, which it
----holds for `holdSeconds` before it is `done`.
+---holds for `holdSeconds` before it is `done` (a second `skip` ends it at once).
 ---@class HistoryTimelapse
 local HistoryTimelapse = Class("HistoryTimelapse", function(self, graph, model, frames, annals, options)
     options = options or {}
@@ -47,8 +47,9 @@ function HistoryTimelapse:update(dt)
     if self.elapsed >= self.seconds + self.holdSeconds then self.done = true end
 end
 
----Jumps to the present.
+---Jumps to the present; at the present, ends.
 function HistoryTimelapse:skip()
+    if self.elapsed >= self.seconds then self.done = true end
     self.elapsed = math.max(self.elapsed, self.seconds)
 end
 
@@ -175,7 +176,7 @@ function HistoryTimelapse:draw(x, y, w, h)
         if ly > y + h - 40 then break end
     end
     if self.elapsed < self.seconds then
-        DrawEx.TextAdditive(FONT, "click or press any key to skip", 13, x + w - 260, y + h - 26, 250, 20, 0.5, 0.55, 0.65, 1, 1, 0.5)
+        DrawEx.TextAdditive(FONT, "click or press Space to skip", 13, x + w - 260, y + h - 26, 250, 20, 0.5, 0.55, 0.65, 1, 1, 0.5)
     end
 end
 
