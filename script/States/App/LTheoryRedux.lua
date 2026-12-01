@@ -498,7 +498,7 @@ function LimitTheoryRedux:buildScene()
         -- The universe's history first, which seeds the planned economy from its present.
         local years = self.scenario.historyYears or GameState.gen.historyYears or 0
         if years > 0 and density > 0 then
-            require("Modules.History").Genesis:seed(self.seed, years, GameState.gen.historySystems or 200)
+            require("Modules.History").Genesis:seed(self.seed, years, GameState.gen.historySystems or 200, self.galaxy)
         end
         if not SpawnerSystem:populate(self.planets, density) then self:spawnStations() end
     end

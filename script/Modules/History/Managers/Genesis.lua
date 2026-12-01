@@ -17,15 +17,21 @@ end)
 ---Runs the history and seeds the system's layout. False when the system has no planned economy.
 ---@param seed integer
 ---@param years integer
----@param systems integer
+---@param systems integer The galaxy's size, when there is no `galaxy`
+---@param galaxy GalaxyGraph|nil The game's galaxy (`Shared/Galaxy`): the history runs on it
 ---@return boolean seeded
-function Genesis:seed(seed, years, systems)
+function Genesis:seed(seed, years, systems, galaxy)
     local layoutCmp
     for _, cmp in Registry:view(SpawningComponents.EconomyLayout) do layoutCmp = cmp break end
     if not layoutCmp or years <= 0 then return false end
     local clock = TimeStamp.Now()
     local model = History.standard({ seed = seed })
-    model:generate(systems, math.max(1, math.floor(systems / 12)))
+    if galaxy then
+        systems = #galaxy.systems
+        model:fromGalaxy(galaxy, math.max(1, math.floor(systems / 12)))
+    else
+        model:generate(systems, math.max(1, math.floor(systems / 12)))
+    end
     model:run(years, 1)
     local layout, taken = History.Seeder.seed(model, layoutCmp:getLayout(), 1)
     layoutCmp:setLayout(layout)
