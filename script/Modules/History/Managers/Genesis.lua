@@ -10,7 +10,7 @@ local History = require("Shared.History")
 ---The chronicle and what the system took from the history are kept (`last`) for the game to show.
 ---@class Genesis
 local Genesis = Class("Genesis", function(self)
-    ---@type { years: integer, seconds: number, chronicle: { year: integer, text: string }[], taken: table|nil }|nil
+    ---@type { years: integer, seconds: number, events: CivEvent[], model: CivModel, taken: table|nil }|nil
     self.last = nil
 end)
 
@@ -30,7 +30,7 @@ function Genesis:seed(seed, years, systems)
     local layout, taken = History.Seeder.seed(model, layoutCmp:getLayout(), 1)
     layoutCmp:setLayout(layout)
     local seconds = clock:getElapsed()
-    self.last = { years = years, seconds = seconds, chronicle = model.chronicle, taken = taken }
+    self.last = { years = years, seconds = seconds, events = model.events, model = model, taken = taken }
     if taken then
         Log.Info("Genesis: %d years of %d systems in %.2f s; the system is %s's (era %d, %d systems, %d wars now), %.1f times the planned stations",
             years, systems, seconds, taken.faction.name, taken.faction.era, taken.factionSystems, taken.faction.wars, taken.scale)

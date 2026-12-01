@@ -26,6 +26,8 @@ local CivRates = require("Shared.History.CivRates")
 ---@field brokeYears integer Years in a row the treasury could not pay its upkeep
 ---@field founded integer The year it was founded
 ---@field wars integer The wars it is in now
+---@field lastWar integer|nil The event of the last war it went into
+---@field foundingEvent integer|nil The event that founded it (a founding or a schism)
 
 ---A galaxy's civilizations over centuries, coarsely (doc/script/history.md): star systems with their
 ---population, stations and credits, factions with their treasury, fleet, research and era, and the
@@ -47,8 +49,8 @@ local CivModel = Class("CivModel", function(self, options)
     self.relations = {}
     ---@type table<number, true> The `pairKey`s of the pairs at war
     self.activeWars = {}
-    ---@type { year: integer, text: string }[]
-    self.chronicle = {}
+    ---@type CivEvent[] What happened, in order: the history's record, which `Narrator` tells
+    self.events = {}
     self.processes = {}
     self.nextFactionId = 1
 end)
@@ -58,11 +60,35 @@ function CivModel:register(process)
     self.processes[#self.processes + 1] = process
 end
 
----Logs a line of the chronicle at the current year.
----@param text string
-function CivModel:note(text, ...)
-    if select("#", ...) > 0 then text = string.format(text, ...) end
-    self.chronicle[#self.chronicle + 1] = { year = self.year, text = text }
+---The kinds of event a history records (`CivEvent.kind`).
+CivModel.Kind = {
+    Founding = "founding", Colony = "colony", FirstContact = "firstContact",
+    WarDeclared = "warDeclared", WarEnded = "warEnded", Treaty = "treaty", Conquest = "conquest",
+    Schism = "schism", Collapse = "collapse", Extinction = "extinction",
+    Discovery = "discovery", Plague = "plague",
+}
+
+---@class CivEvent
+---@field id integer Its index in `events`
+---@field year number
+---@field kind string A `CivModel.Kind`
+---@field actors integer[] Faction ids (later also figures), the main actor first
+---@field place integer|nil The system it happened in
+---@field outcome string|nil What came of it, by kind (a war's end: "treaty" or "gone")
+---@field magnitude number How much it changed: systems, people or ships at stake, on a common scale
+---@field cause integer|nil The event that led to it, so events chain into stories
+
+---Records an event at the current year and returns its id. Data only: `Narrator` tells it when shown.
+---@param kind string A `CivModel.Kind`
+---@param fields { actors: integer[], place: integer|nil, outcome: string|nil, magnitude: number|nil, cause: integer|nil }
+---@return integer id
+function CivModel:record(kind, fields)
+    local id = #self.events + 1
+    self.events[id] = {
+        id = id, year = self.year, kind = kind, actors = fields.actors, place = fields.place,
+        outcome = fields.outcome, magnitude = fields.magnitude or 1, cause = fields.cause,
+    }
+    return id
 end
 
 ---A galaxy of `count` systems scattered on a disc, each linked to its `links` nearest, with `founders`
@@ -133,6 +159,9 @@ function CivModel:found(parent)
         wars = 0,
     }
     self.factions[id] = faction
+    if not parent then
+        faction.foundingEvent = self:record(CivModel.Kind.Founding, { actors = { id }, magnitude = 1 })
+    end
     return faction
 end
 
@@ -180,7 +209,8 @@ end
 function CivModel:relation(a, b)
     local r = self.relations[CivModel.pairKey(a, b)]
     if not r then
-        r = { tension = 0, war = false, weariness = 0, treaty = -1e9 }
+        r = { tension = 0, war = false, weariness = 0, treaty = -1e9, warEvent = nil, contact = nil,
+            lastEvent = nil }
         self.relations[CivModel.pairKey(a, b)] = r
     end
     return r

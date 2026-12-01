@@ -72,6 +72,7 @@ function CivInvestmentProcess:step(model, years)
                     if not n.owner then
                         faction.treasury = faction.treasury - rates.stationCost
                         model:settle(n, faction, 1)
+                        model:record(model.Kind.Colony, { actors = { faction.id }, place = n.id, magnitude = 1 })
                         goto settled
                     end
                 end

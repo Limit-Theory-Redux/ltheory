@@ -41,9 +41,15 @@ function CivDiplomacyProcess:step(model, years)
         local a, b = model.pairOf(key)
         local fa, fb = model.factions[a], model.factions[b]
         local r = model:relation(fa.id, fb.id)
+        if not r.contact and count > 0 then
+            r.contact = model:record(model.Kind.FirstContact, { actors = { fa.id, fb.id }, magnitude = 1 })
+            r.lastEvent = r.contact
+        end
         if r.war and not (fa.alive and fb.alive) then
             -- A side is gone: the war ends with it.
             r.war = false
+            r.lastEvent = model:record(model.Kind.WarEnded, { actors = { fa.alive and fa.id or fb.id, fa.alive and fb.id or fa.id },
+                outcome = "gone", magnitude = 2, cause = r.warEvent })
             fa.wars, fb.wars = math.max(0, fa.wars - 1), math.max(0, fb.wars - 1)
             model.activeWars[key] = nil
         elseif not r.war then
@@ -53,7 +59,13 @@ function CivDiplomacyProcess:step(model, years)
                 r.war, r.weariness = true, 0
                 fa.wars, fb.wars = fa.wars + 1, fb.wars + 1
                 model.activeWars[key] = true
-                model:note("%s and %s go to war", fa.name, fb.name)
+                -- The aggressor first; the war follows from whatever last passed between them.
+                local first, second = fa, fb
+                if fb.aggression > fa.aggression then first, second = fb, fa end
+                r.warEvent = model:record(model.Kind.WarDeclared, { actors = { first.id, second.id },
+                    magnitude = 2 + count, cause = r.lastEvent })
+                r.lastEvent = r.warEvent
+                fa.lastWar, fb.lastWar = r.warEvent, r.warEvent
             end
         else
             local sa, sb = fa.fleet, fb.fleet
@@ -61,16 +73,17 @@ function CivDiplomacyProcess:step(model, years)
             fb.fleet = math.max(0, sb - sa * rates.battleLoss * years)
             local front = fronts[key] or {}
             if sa > sb * rates.conquestRatio and front[fb.id] then
-                self:conquer(model, front[fb.id], fa, fb)
+                self:conquer(model, front[fb.id], fa, fb, r.warEvent)
             elseif sb > sa * rates.conquestRatio and front[fa.id] then
-                self:conquer(model, front[fa.id], fb, fa)
+                self:conquer(model, front[fa.id], fb, fa, r.warEvent)
             end
             r.weariness = r.weariness + rates.wearinessPerYear * years
             if r.weariness >= rates.peaceAt then
                 r.war, r.tension, r.treaty = false, 0, model.year
                 fa.wars, fb.wars = fa.wars - 1, fb.wars - 1
                 model.activeWars[key] = nil
-                model:note("%s and %s make peace", fa.name, fb.name)
+                r.lastEvent = model:record(model.Kind.Treaty, { actors = { fa.id, fb.id }, outcome = "peace",
+                    magnitude = 2, cause = r.warEvent })
             end
         end
     end
@@ -80,14 +93,14 @@ end
 ---@param system CivSystem
 ---@param winner CivFaction
 ---@param loser CivFaction
-function CivDiplomacyProcess:conquer(model, system, winner, loser)
+---@param war integer|nil The war's event
+function CivDiplomacyProcess:conquer(model, system, winner, loser, war)
+    model:record(model.Kind.Conquest, { actors = { winner.id, loser.id }, place = system.id,
+        outcome = system.capital and "capital" or "system", magnitude = 1 + system.stations / 5, cause = war })
     system.owner = winner.id
     system.stations = system.stations * 0.8
     system.pop = system.pop * 0.85
-    if system.capital then
-        system.capital = false
-        model:note("%s takes %s's capital, system %d", winner.name, loser.name, system.id)
-    end
+    system.capital = false
 end
 
 return CivDiplomacyProcess
