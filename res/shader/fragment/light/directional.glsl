@@ -89,8 +89,10 @@ float starShadow(vec3 p, vec3 N, vec3 L) {
     vec2 xy = (ls.xy - cas.xy) / cas.z;           // -1..1 in the cascade
     float edge = max(abs(xy.x), abs(xy.y));
     if (edge >= 0.97) continue;
-    // Texel coordinates in the atlas: cascade c is the c-th square, y down
-    vec2 tc = vec2(xy.x * 0.5 + 0.5, 0.5 - xy.y * 0.5) * size - 0.5;
+    // Texel coordinates in the atlas: cascade c is the c-th square. The shadow
+    // pass's clip-space +y lands on the atlas's last row (texelFetch counts rows
+    // from the bottom, as GL does), so rows run with xy.y
+    vec2 tc = vec2(xy.x * 0.5 + 0.5, 0.5 + xy.y * 0.5) * size - 0.5;
     vec2 base = floor(tc);
     vec2 f = tc - base;
     float bias = shadowInfo.w * texel * (1.0 + 2.0 * slope);
