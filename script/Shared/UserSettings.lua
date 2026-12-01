@@ -96,6 +96,8 @@ local defaults = {
         hudScale           = Config.ui.general.hudScale,
         cursorStyle        = Config.ui.general.cursorStyle,
         hudStyle           = Config.ui.general.hudStyle,
+        hudShipPanel       = Config.ui.general.hudShipPanel,
+        hudPopupTime       = Config.ui.general.hudPopupTime,
     },
 }
 
@@ -247,6 +249,9 @@ local groups = {
         { "ui", "drawHud" }, { "ui", "showIndicatorNames" },
         { "ui", "hudScale" }, { "ui", "cursorStyle" }, { "ui", "hudStyle" },
     },
+    hud = {
+        { "ui", "hudShipPanel" }, { "ui", "hudPopupTime" },
+    },
     graphics = {
         -- not resX/resY: they are the window's current size (see applyResolution)
         { "render", "fullscreen" }, { "render", "fullscreenExclusive" }, { "render", "vsync" },
@@ -317,7 +322,7 @@ function UserSettings.restore(snapshot)
 end
 
 ---Put one Settings tab's values back to their defaults and apply them.
----@param group "interface"|"graphics"|"audio"
+---@param group "interface"|"hud"|"graphics"|"audio"
 function UserSettings.reset(group)
     for _, entry in ipairs(groups[group] or {}) do
         local category, key = entry[1], entry[2]
