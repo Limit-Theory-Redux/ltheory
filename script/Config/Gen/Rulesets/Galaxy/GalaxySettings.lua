@@ -85,8 +85,9 @@ function GalaxySettings.apply(ruleset, settings)
         g.clusters.size = { type = Rule.Range, min = clustering.size[1], max = clustering.size[2] }
         scaleWeights(g.shape, { [Enums.Gen.GalaxyShapes.Clustered] = clustering.clustered })
     end
-    if settings.wildLinks == false and g.links then
-        g.links.wild = { type = Rule.Fixed, value = 0 }
+    if settings.wildLinks ~= nil and g.links then
+        g.links.wild = settings.wildLinks and (g.links.wildOn or { type = Rule.Range, min = 0.3, max = 1.0 })
+            or { type = Rule.Fixed, value = 0 }
     end
     if settings.dimensions then
         g.dimensions = { type = Rule.Fixed, value = settings.dimensions }

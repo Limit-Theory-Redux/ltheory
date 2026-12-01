@@ -7,7 +7,7 @@
 -- numeric `type`, `Enums.Gen.Rule`), evaluated once when the field is built:
 --
 --   { kind = "Disc",     weight, scale (exponential scale length), height (3D half-thickness) }
---   { kind = "Core",     weight, radius (Gaussian sigma) }
+--   { kind = "Core",     weight, radius (Gaussian sigma), height (its sigma in height; round if unset) }
 --   { kind = "Arms",     weight, count, twist (radians over the radius), width (0..0.5 of the gap
 --                        between arms), scale, height, offset (radians) }
 --   { kind = "Bar",      weight, length, width, angle (radians), height }
@@ -72,7 +72,7 @@ local GalaxyField = Class("GalaxyField", function(self, def, rng, options)
         elseif kind == "Disc" then
             native:addTerm(DensityTermKind.Disc, w, term.scale or 0.45, term.height or planeHeight, 0, 0, 0, 0)
         elseif kind == "Core" then
-            native:addTerm(DensityTermKind.Core, w, term.radius or 0.15, 0, 0, 0, 0, 0)
+            native:addTerm(DensityTermKind.Core, w, term.radius or 0.15, term.height or 0, 0, 0, 0, 0)
         elseif kind == "Arms" then
             native:addTerm(DensityTermKind.Arms, w, floor(term.count or 2), term.twist or 5, term.width or 0.15,
                 term.scale or 0.5, term.height or planeHeight, term.offset or rng:getUniform() * 2 * pi)

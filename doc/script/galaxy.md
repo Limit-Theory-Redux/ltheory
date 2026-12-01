@@ -57,8 +57,8 @@ The Galaxy scenario plays in one: the game generates it and starts in its start 
 A galaxy is flat (`dimensions` 2: every system on the plane) or has height (3). In 3D systems are
 placed in a volume, the triangulation is of tetrahedra, so links run up and down as well, and every
 distance (links, clusters, wild links) is in 3D. How thick the galaxy is follows its shape: spirals,
-barred spirals and rings are discs about a sixth as thick as wide, an elliptical galaxy is a
-spheroid, clustered and irregular galaxies are lumpy volumes with clusters off the plane. Planar
+barred spirals and rings are thin discs (about a sixteenth as thick as wide) with a flattened bulge,
+an elliptical galaxy is a spheroid, clustered and irregular galaxies are thicker, lumpy discs. Planar
 terms (disc, arms, bar, ring) fall off with height over part of the thickness; cores and clusters
 are round.
 
@@ -89,7 +89,7 @@ The placement and the links follow Cornflakes's process from the team's design d
 3. **Clusters.** The spanning tree is split, largest group first, at the tree link that best
    separates (long against its neighbouring tree links: a gap) and best halves, until there are
    `count / size` groups, none smaller than `minSize`. Then the rare wild links (between systems far
-   apart, in different clusters), then the cluster graph: which clusters links join, with those links.
+   apart, in different clusters; off unless New Game's Wild links turns them on), then the cluster graph: which clusters links join, with those links.
 4. **Fields.** Habitability, danger and resource richness by kind, sampled at each system from fields
    over the galaxy, each scaled so its richest system has 1.
 5. **Systems.** Each system's ruleset and seed, and the start system.

@@ -83,7 +83,11 @@ impl Term {
         let w = self.weight;
         match self.kind {
             DensityTermKind::Disc => w * (-r / p[0]).exp() * rim(r) * height_falloff(z, p[1]),
-            DensityTermKind::Core => w * (-0.5 * (r * r + z * z) / (p[0] * p[0])).exp(),
+            DensityTermKind::Core => {
+                // Round, or flattened to a bulge `p[1]` high.
+                let h = if p[1] > 0.0 { p[1] } else { p[0] };
+                w * (-0.5 * (r * r / (p[0] * p[0]) + z * z / (h * h))).exp()
+            }
             DensityTermKind::Arms => {
                 let (count, twist, width, scale, height, offset) =
                     (p[0], p[1], p[2], p[3], p[4], p[5]);
@@ -161,7 +165,7 @@ impl DensityField {
 
     /// Adds a shape term. Its parameters, by kind:
     /// - Disc: `a` scale length, `b` half-thickness (3D)
-    /// - Core: `a` Gaussian sigma
+    /// - Core: `a` Gaussian sigma, `b` its sigma in height (3D; 0: round)
     /// - Arms: `a` count, `b` twist (radians over the radius), `c` width (share of the gap between
     ///   arms), `d` scale length, `e` half-thickness, `f` offset angle
     /// - Bar: `a` half-length, `b` half-width, `c` angle, `d` half-thickness

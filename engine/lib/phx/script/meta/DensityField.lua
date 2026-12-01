@@ -11,7 +11,7 @@ function DensityField.Create(dims) end
 
 -- Adds a shape term. Its parameters, by kind:
 -- - Disc: `a` scale length, `b` half-thickness (3D)
--- - Core: `a` Gaussian sigma
+-- - Core: `a` Gaussian sigma, `b` its sigma in height (3D; 0: round)
 -- - Arms: `a` count, `b` twist (radians over the radius), `c` width (share of the gap between
 -- arms), `d` scale length, `e` half-thickness, `f` offset angle
 -- - Bar: `a` half-length, `b` half-width, `c` angle, `d` half-thickness

@@ -16,22 +16,23 @@ local Ruleset = {
         count = { type = Rule.Count, min = 80, max = 120 },
         -- 2: a plane; 3: a disc with height.
         dimensions = { type = Rule.Fixed, value = 2 },
-        -- In 3D, the half-thickness over the radius, by shape: spirals and rings stay discs with
-        -- height, an elliptical galaxy is a spheroid, clustered and irregular ones are lumpy volumes.
+        -- In 3D, the half-thickness over the radius, by shape: spirals and rings are thin discs (about
+        -- a sixteenth as thick as wide) with a flattened bulge, an elliptical galaxy is a spheroid,
+        -- clustered and irregular ones are thicker, lumpy discs.
         thickness = {
             type = Rule.Range,
             condition = {
                 type = Condition.GalaxyShape,
                 types = {
-                    [Shapes.Spiral]       = { from = 0.14, to = 0.2 },
-                    [Shapes.BarredSpiral] = { from = 0.14, to = 0.2 },
-                    [Shapes.Ring]         = { from = 0.12, to = 0.18 },
-                    [Shapes.Elliptical]   = { from = 0.55, to = 0.75 },
-                    [Shapes.Clustered]    = { from = 0.35, to = 0.5 },
-                    [Shapes.Irregular]    = { from = 0.3, to = 0.45 },
+                    [Shapes.Spiral]       = { from = 0.05, to = 0.08 },
+                    [Shapes.BarredSpiral] = { from = 0.05, to = 0.08 },
+                    [Shapes.Ring]         = { from = 0.04, to = 0.06 },
+                    [Shapes.Elliptical]   = { from = 0.5, to = 0.7 },
+                    [Shapes.Clustered]    = { from = 0.18, to = 0.28 },
+                    [Shapes.Irregular]    = { from = 0.12, to = 0.2 },
                 },
             },
-            default = 0.18,
+            default = 0.08,
         },
         -- About this many light years between neighbours; the radius follows from it and the count.
         spacing = { type = Rule.Range, min = 5, max = 7 },
@@ -50,14 +51,14 @@ local Ruleset = {
         -- planar terms without one spread over part of the thickness.
         shapes = {
             [Shapes.Spiral] = {
-                { kind = "Core",  weight = 1.2, radius = 0.12 },
+                { kind = "Core",  weight = 1.2, radius = 0.12, height = 0.06 },
                 { kind = "Disc",  weight = 0.3, scale = 0.5 },
                 { kind = "Arms",  weight = 1.4, count = { type = Rule.Count, min = 2, max = 4 },
                     twist = { type = Rule.Range, min = 4, max = 7 }, width = 0.16, scale = 0.55 },
                 { kind = "Noise", weight = 0.5, frequency = 3, octaves = 3 },
             },
             [Shapes.BarredSpiral] = {
-                { kind = "Core",  weight = 0.9, radius = 0.1 },
+                { kind = "Core",  weight = 0.9, radius = 0.1, height = 0.05 },
                 { kind = "Bar",   weight = 1.1, length = { type = Rule.Range, min = 0.25, max = 0.35 }, width = 0.06,
                     angle = { type = Rule.Range, min = 0, max = 3.14 } },
                 { kind = "Disc",  weight = 0.25, scale = 0.5 },
@@ -71,20 +72,20 @@ local Ruleset = {
                 { kind = "Noise", weight = 0.6, frequency = 2.5, octaves = 3 },
             },
             [Shapes.Ring] = {
-                { kind = "Core",  weight = 0.8, radius = 0.1 },
+                { kind = "Core",  weight = 0.8, radius = 0.1, height = 0.05 },
                 { kind = "Ring",  weight = 1.2, radius = { type = Rule.Range, min = 0.55, max = 0.75 }, width = 0.12 },
                 { kind = "Disc",  weight = 0.15, scale = 0.6 },
                 { kind = "Noise", weight = 0.6, frequency = 3, octaves = 3 },
             },
             [Shapes.Clustered] = {
                 { kind = "Clusters", weight = 1.5, count = { type = Rule.Count, min = 5, max = 9 }, sigma = 0.1, spread = 0.8,
-                    height = 0.4 },
+                    height = 0.2 },
                 { kind = "Disc",     weight = 0.25, scale = 0.6 },
                 { kind = "Noise",    weight = 0.4, frequency = 3, octaves = 3 },
             },
             [Shapes.Irregular] = {
-                { kind = "Disc",     weight = 0.5, scale = 0.6, height = 0.25 },
-                { kind = "Clusters", weight = 0.6, count = 4, sigma = 0.2, spread = 0.7, height = 0.35 },
+                { kind = "Disc",     weight = 0.5, scale = 0.6, height = 0.1 },
+                { kind = "Clusters", weight = 0.6, count = 4, sigma = 0.2, spread = 0.7, height = 0.15 },
                 { kind = "Noise",    weight = 0.9, frequency = 2, octaves = 4 },
             },
         },
@@ -110,8 +111,10 @@ local Ruleset = {
             keepDeadEnds = { type = Rule.Fixed, value = true },
             -- The order the remaining possible links are walked: "longest" or "shortest" first.
             order = { type = Rule.Fixed, value = "longest" },
-            -- Wild links per 100 systems, between systems wildMinLength..wildMaxLength median links apart.
-            wild = { type = Rule.Range, min = 0.3, max = 1.0 },
+            -- Wild links per 100 systems, between systems wildMinLength..wildMaxLength median links apart:
+            -- none unless New Game's Wild links turns them on (at `wildOn`'s rate).
+            wild = { type = Rule.Fixed, value = 0 },
+            wildOn = { type = Rule.Range, min = 0.3, max = 1.0 },
             wildMinLength = 4,
             wildMaxLength = 14,
         },

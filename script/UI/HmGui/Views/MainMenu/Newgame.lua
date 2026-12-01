@@ -120,7 +120,7 @@ local function getSeedView()
             editable = not usingTestSeed(),
             multiline = false,
             style = {
-                font = { size = 24, family = "Unageo" },
+                font = { size = 15, family = "Unageo" },
                 brush = usingTestSeed() and MenuStyle.color.disabled or MenuStyle.color.fieldText,
                 selectionBrush = MenuStyle.color.selection,
                 cursorBrush = MenuStyle.color.text,
@@ -274,9 +274,9 @@ NewgameView:addContent(UIComponent.MenuScreen {
                     text = "Starts with this test seed. Pick None to use your own.",
                     visible = usingTestSeed
                 },
-                UIComponent.MenuLabel { x = 100, y = 480, h = 40, text = "Economy" },
+                UIComponent.MenuLabel { x = 100, y = 400, h = 40, text = "Economy" },
                 UIComponent.MenuDropdown {
-                    x = 305, y = 480, w = FIELD_W,
+                    x = 305, y = 400, w = FIELD_W,
                     toolTip = "How much of the star system's economy spawns: its factions' stations,\ntraders, miners, security and pirates. Off spawns none.",
                     selections = (function()
                         local names = {}
@@ -292,36 +292,36 @@ NewgameView:addContent(UIComponent.MenuScreen {
                     setIndex = function(index) GameState.gen.economyDensity = Config.gen.economyDensities[index].value end
                 },
                 -- The deep simulation of crews (Config.game.people), each part on its own.
-                UIComponent.MenuLabel { x = 100, y = 550, h = 40, text = "Crew Needs" },
+                UIComponent.MenuLabel { x = 100, y = 520, h = 40, text = "Crew Needs" },
                 UIComponent.MenuCheckbox {
-                    x = 305, y = 550,
+                    x = 305, y = 520,
                     toolTip = "Crews eat rations, and stations keep a larder of them for visiting crews.",
                     get = function() return Config.game.people.provisions end,
                     set = function(on) Config.game.people.provisions = on end
                 },
-                UIComponent.MenuLabel { x = 360, y = 550, h = 40, size = 22, font = "regular", text = "Provisions" },
+                UIComponent.MenuLabel { x = 360, y = 520, h = 40, size = 22, font = "regular", text = "Provisions" },
                 UIComponent.MenuCheckbox {
-                    x = 540, y = 550,
+                    x = 540, y = 520,
                     toolTip = "What happens to people moves their morale and opinions of others, and they remember it.",
                     get = function() return Config.game.people.morale end,
                     set = function(on) Config.game.people.morale = on end
                 },
-                UIComponent.MenuLabel { x = 595, y = 550, h = 40, size = 22, font = "regular", text = "Morale" },
+                UIComponent.MenuLabel { x = 595, y = 520, h = 40, size = 22, font = "regular", text = "Morale" },
                 UIComponent.MenuCheckbox {
-                    x = 740, y = 550,
+                    x = 740, y = 520,
                     toolTip = "Crews are paid a share of what their ship earns, and spend it at settlements.",
                     get = function() return Config.game.people.wages end,
                     set = function(on) Config.game.people.wages = on end
                 },
-                UIComponent.MenuLabel { x = 795, y = 550, h = 40, size = 22, font = "regular", text = "Wages" },
+                UIComponent.MenuLabel { x = 795, y = 520, h = 40, size = 22, font = "regular", text = "Wages" },
                 UIComponent.MenuLabel {
-                    x = 305, y = 596, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                    x = 305, y = 566, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                     text = "Deep crew simulation, each part on its own (all off by default)."
                 },
                 -- The galaxy of a galaxy scenario (`GalaxySettings`).
-                UIComponent.MenuLabel { x = 100, y = 670, h = 40, text = "Galaxy" },
+                UIComponent.MenuLabel { x = 100, y = 630, h = 40, text = "Galaxy" },
                 UIComponent.MenuDropdown {
-                    x = 305, y = 670, w = FIELD_W,
+                    x = 305, y = 630, w = FIELD_W,
                     toolTip = "How many star systems the galaxy has (galaxy scenarios).",
                     enabled = galaxyScenario,
                     selections = settingNames(GalaxySettings.sizes, function(e)
@@ -331,7 +331,7 @@ NewgameView:addContent(UIComponent.MenuScreen {
                     setIndex = function(index) GameState.gen.galaxy.size = GalaxySettings.sizes[index].name end
                 },
                 UIComponent.MenuDropdown {
-                    x = 665, y = 670, w = 150,
+                    x = 665, y = 630, w = 150,
                     toolTip = "Flat (2D), or with height: systems above and below the plane, linked in 3D.",
                     enabled = galaxyScenario,
                     selections = { "2D", "3D" },
@@ -339,7 +339,7 @@ NewgameView:addContent(UIComponent.MenuScreen {
                     setIndex = function(index) GameState.gen.galaxy.dimensions = index == 2 and 3 or 2 end
                 },
                 UIComponent.MenuDropdown {
-                    x = 305, y = 726, w = FIELD_W,
+                    x = 305, y = 686, w = FIELD_W,
                     toolTip = "How many jump links the star systems have, and how many dead ends.",
                     enabled = galaxyScenario,
                     selections = settingNames(GalaxySettings.connections, function(e) return e.name .. " links" end),
@@ -347,14 +347,14 @@ NewgameView:addContent(UIComponent.MenuScreen {
                     setIndex = function(index) GameState.gen.galaxy.connection = GalaxySettings.connections[index].name end
                 },
                 UIComponent.MenuCheckbox {
-                    x = 665, y = 726,
+                    x = 665, y = 686,
                     toolTip = "Rare long links between distant parts of the galaxy.",
                     get = function() return GameState.gen.galaxy.wildLinks end,
                     set = function(on) GameState.gen.galaxy.wildLinks = on end
                 },
-                UIComponent.MenuLabel { x = 720, y = 726, h = 40, size = 22, font = "regular", text = "Wild links" },
+                UIComponent.MenuLabel { x = 720, y = 686, h = 40, size = 22, font = "regular", text = "Wild links" },
                 UIComponent.MenuDropdown {
-                    x = 305, y = 782, w = FIELD_W,
+                    x = 305, y = 742, w = FIELD_W,
                     toolTip = "How the galaxy groups into clusters: Low makes few large ones, High many small ones.",
                     enabled = galaxyScenario,
                     selections = settingNames(GalaxySettings.clusterings, function(e) return e.name .. " clustering" end),
@@ -362,13 +362,16 @@ NewgameView:addContent(UIComponent.MenuScreen {
                     setIndex = function(index) GameState.gen.galaxy.clustering = GalaxySettings.clusterings[index].name end
                 },
                 UIComponent.MenuLabel {
-                    x = 305, y = 828, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                    x = 305, y = 788, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                     text = "For the Galaxy scenario.",
                     visible = function() return not galaxyScenario() end
                 },
+                -- The slider draws its own label above its bar: the row's label sits in the label column
+                -- instead, and the bar in the control column.
+                UIComponent.MenuLabel { x = 100, y = 460, h = 40, text = "Nebula" },
                 UIComponent.MenuSlider {
-                    x = 100, y = 410, label = "Nebula Brightness",
-                    toolTip = "1 = low brightness, 10 = high brightness.",
+                    x = 305, y = 424, label = "",
+                    toolTip = "How bright the background nebula is: 1 low, 10 high.",
                     min = 1, max = 10, increment = 1,
                     format = function(v) return string.format("%d", math.floor(v + 0.5)) end,
                     get = function() return GameState.gen.nebulaBrightnessScale end,

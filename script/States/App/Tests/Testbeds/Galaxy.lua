@@ -17,7 +17,7 @@
 --   LTHEORY_GALAXY_COUNT       an exact number of systems instead
 --   LTHEORY_GALAXY_CONNECTION  Sparse, Normal or Dense
 --   LTHEORY_GALAXY_CLUSTERING  Low, Normal or High
---   LTHEORY_GALAXY_WILD        0 for no wild links
+--   LTHEORY_GALAXY_WILD        1 for wild links (off by default)
 --   LTHEORY_GALAXY_DIMS        2 or 3
 --   LTHEORY_GALAXY_SHAPE       force a shape (Enums.Gen.GalaxyShapes)
 --   LTHEORY_GALAXY_VIEW        map, topo, clusters or side (edge-on, to see a 3D galaxy's height)
@@ -91,7 +91,7 @@ function GalaxyTest:onInit()
         count = tonumber(os.getenv('LTHEORY_GALAXY_COUNT')),
         connection = os.getenv('LTHEORY_GALAXY_CONNECTION') or "Normal",
         clustering = os.getenv('LTHEORY_GALAXY_CLUSTERING') or "Normal",
-        wildLinks = os.getenv('LTHEORY_GALAXY_WILD') ~= "0",
+        wildLinks = os.getenv('LTHEORY_GALAXY_WILD') == "1",
         dimensions = tonumber(os.getenv('LTHEORY_GALAXY_DIMS')),
     }
     self.shape = os.getenv('LTHEORY_GALAXY_SHAPE')
