@@ -45,8 +45,10 @@ Config.render.spaceLight = {
     shadows = {
         enable          = true,
         size            = 2048,          -- texels per side of each cascade
-        cascades        = { 0.12, 3.0 }, -- half extent of the near and far cascade round the eye (world units)
-        depthRange      = 40,            -- how far along the light casters are kept (world units, either side)
+        -- Half extent of each cascade round the eye (world units, at most 3):
+        -- ships, stations, and the rocks of asteroid fields (1-50 km)
+        cascades        = { 0.12, 3.0, 40.0 },
+        depthRange      = 150,           -- how far along the light casters are kept (world units, either side)
         casterMaxRadius = 5,             -- bigger bodies don't cast into the map
         normalOffset    = 1.5,           -- a receiver is pushed off its surface by this many texels
         depthBias       = 1.5,           -- and tested with this much slack (texels)
