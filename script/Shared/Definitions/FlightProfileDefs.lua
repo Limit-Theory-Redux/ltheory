@@ -75,6 +75,7 @@ local function heavier(id, name, mass, maxSpeedReal, turn)
         torqueYaw     = torque,
         torqueRoll    = torque * SOLO_ROLL_RATIO,
         maxSpeed      = ScaleConfig:toGameUnits(maxSpeedReal, "starSystem"),
+        approachGapRadii = SOLO_APPROACH_GAP_RADII,
     }
 end
 
