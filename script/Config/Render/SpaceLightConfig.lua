@@ -43,11 +43,18 @@ Config.render.spaceLight = {
     shadows = {
         enable          = true,
         size            = 2048,          -- texels per side of each cascade
-        cascades        = { 0.12, 3.0 }, -- half extent of the near and far cascade round the eye (world units)
-        depthRange      = 40,            -- how far along the light casters are kept (world units, either side)
+        -- Half extent of each cascade round the eye (world units, at most 3):
+        -- ships, stations, and the rocks of asteroid fields (1-50 km)
+        cascades        = { 0.12, 3.0, 40.0 },
+        depthRange      = 150,           -- how far along the light casters are kept (world units, either side)
         casterMaxRadius = 5,             -- bigger bodies don't cast into the map
         normalOffset    = 1.5,           -- a receiver is pushed off its surface by this many texels
         depthBias       = 1.5,           -- and tested with this much slack (texels)
+        -- The dust of asteroid fields (rings, belts), lit past the map's
+        -- casters: the rocks carve shafts into it, visible from any side
+        -- (the haze is far too thin at this scale). 0 turns it off.
+        shaftDust       = 0.006,         -- its optical depth per world unit where a field is densest
+        shaftSteps      = 24,            -- samples along each ray through it
     },
     -- Light shafts from the star past whatever stands in front of it
     godRays = {

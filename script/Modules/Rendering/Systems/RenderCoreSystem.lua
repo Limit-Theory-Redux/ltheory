@@ -864,6 +864,13 @@ function RenderCoreSystem:setNebulaBlobs(blobs)
     self.nebulaBlobs = blobs
 end
 
+--- The asteroid fields round the eye (AsteroidFieldSystem:dustFieldsNear, at
+--- most 2): the fog pass marches their dust through the star's shadow map.
+---@param fields AsteroidDustField[]|nil
+function RenderCoreSystem:setDustFields(fields)
+    self.dustFields = fields
+end
+
 --- Enable or disable the deferred lighting pass for the active scene
 ---@param enabled boolean
 function RenderCoreSystem:setDeferredLightingEnabled(enabled)
@@ -956,7 +963,7 @@ function RenderCoreSystem:deferredLighting()
     -- 4. Volumetric fog at the downsampled resolution (dsBuffer0 is free until bloom)
     local fog = self.buffers[Enums.BufferName.dsBuffer0]
     if self.settings.volumetricFog then
-        self:volumetricFog(fog, depth, eye)
+        self:volumetricFog(fog, depth, eye, shadowView)
     else
         self:clearTarget('Lighting.fog', fog, 0, 0, 0, 1) -- nothing scattered, everything seen through
     end
@@ -1145,11 +1152,12 @@ end
 ---@param target Tex2D
 ---@param depth any the linear depth view
 ---@param eye Position
-function RenderCoreSystem:volumetricFog(target, depth, eye)
+---@param shadowView TexView the star's shadow map (`shadowView`), for the dust's shafts near the eye
+function RenderCoreSystem:volumetricFog(target, depth, eye, shadowView)
     local pass = Renderer:beginPass(self:colorPassDesc('Lighting.fog', target, 0, false))
     local shader = Cache.Shader('fullscreen_ray', 'light/volfog')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
-    pass:setInputs(depth, Samplers.LinearClamp) -- texDepth
+    pass:setInputs(depth, Samplers.LinearClamp, shadowView, Samplers.LinearClamp) -- texDepth, texShadow
     local fog = Config.render.spaceLight.fog
     local p = allocParams(pass, shader, 'volfog')
 
@@ -1192,6 +1200,19 @@ function RenderCoreSystem:volumetricFog(target, depth, eye)
     p.blobSteps = clouds.steps
     p.blobScatter, p.blobAmbient = clouds.scatter, clouds.ambient
     p.blobSelfShadow, p.blobWisp = clouds.selfShadow, clouds.wispiness
+
+    -- Dust near the eye, shafted by the star's shadow map
+    local shadows = Config.render.spaceLight.shadows
+    packShadow(p, self.shadowFrame)
+    local fields = self.dustFields
+    local nf = fields and math.min(#fields, 2) or 0
+    for i = 1, nf do
+        local f, k = fields[i], (i - 1) * 4
+        p.dustOrigin[k], p.dustOrigin[k + 1], p.dustOrigin[k + 2], p.dustOrigin[k + 3] = f.x, f.y, f.z, f.radius
+        p.dustAxis[k], p.dustAxis[k + 1], p.dustAxis[k + 2], p.dustAxis[k + 3] = f.nx, f.ny, f.nz, f.halfWidth
+    end
+    p.dustFieldCount = nf
+    p.shaftDust, p.shaftSteps = shadows.shaftDust, shadows.shaftSteps
 
     pass:drawFullscreen()
     pass:finish()

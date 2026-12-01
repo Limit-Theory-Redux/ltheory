@@ -377,8 +377,54 @@ function AsteroidFieldSystem:getSpawnedIndices(beltEntity)
     return result
 end
 
+---@class AsteroidDustField
+---@field x number the field's origin relative to the point
+---@field y number
+---@field z number
+---@field nx number the normal of its plane
+---@field ny number
+---@field nz number
+---@field radius number its band's mid radius
+---@field halfWidth number half its band's width
+
+--- The asteroid fields (rings, belts) whose band comes within `reach` of a
+--- point, nearest plane first, at most `maxCount`: the dust the rocks'
+--- shafts show in (RenderCoreSystem:setDustFields). Their layout follows
+--- AsteroidBeltDataComponent:densityAt.
+---@param pos Position
+---@param maxCount integer
+---@param reach number world units
+---@return AsteroidDustField[]
+function AsteroidFieldSystem:dustFieldsNear(pos, maxCount, reach)
+    local fields = {}
+    for beltEntity in Registry:view(CelestialComponents.AsteroidBeltData) do
+        local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
+        local w = beltCmp:getWidth()
+        if w > 0 then
+            local ox, oy, oz = getRenderOrigin(beltEntity)
+            local x, y, z = pos.x - ox, pos.y - oy, pos.z - oz
+            local incl = beltCmp:getInclination()
+            local nx, ny, nz = 0, math.cos(incl), math.sin(incl)
+            local h = y * ny + z * nz
+            local px, py, pz = x, y - h * ny, z - h * nz
+            local r = math.sqrt(px * px + py * py + pz * pz)
+            local R = beltCmp:getOrbitRadius()
+            if math.abs(h) < 4 * 0.08 * w + reach and math.abs(r - R) < 0.5 * w + reach then
+                fields[#fields + 1] = {
+                    x = -x, y = -y, z = -z, nx = nx, ny = ny, nz = nz,
+                    radius = R, halfWidth = 0.5 * w, plane = math.abs(h),
+                }
+            end
+        end
+    end
+    table.sort(fields, function(a, b) return a.plane < b.plane end)
+    for i = #fields, maxCount + 1, -1 do fields[i] = nil end
+    return fields
+end
+
 --- Clean up all spawned entities (on regenerate, etc.)
 ---@param physicsWorld Physics
+
 function AsteroidFieldSystem:cleanup(physicsWorld)
     for beltEntity, spawned in pairs(spawnedAsteroids) do
         for idx, entity in pairs(spawned) do

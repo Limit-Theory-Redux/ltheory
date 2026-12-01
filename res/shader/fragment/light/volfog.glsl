@@ -2,6 +2,7 @@
 #include gamma
 #include math
 #include space_fog
+#include star_shadow
 
 /* -- Volumetric space fog ---------------------------------------------------------
    The raymarched part of the space fog (include/space_fog.glsl), per pixel at the
@@ -19,6 +20,16 @@
      `maxDistance`, so the shafts show against it.
 
    18 steps spread quadratically (finer near the eye), jittered per pixel.
+
+   Near rings and belts a second march, through the star's shadow map, gathers
+   the light scattered by the fields' dust (the haze is far too thin at this
+   scale to show anything): laid out like the rocks (a triangle across the
+   band, a gaussian across its plane; AsteroidBeltDataComponent:densityAt),
+   `shaftDust` per world unit where densest. The shadow map
+   (light/shadow_depth) decides what of it is lit: the rocks, ships and
+   stations carve shafts into it, seen from any side. It scatters with a
+   milder forward lobe than the haze, so looking toward the star doesn't
+   drown the view.
 ----------------------------------------------------------------------------- */
 
 in vec3 worldOrigin;
@@ -44,10 +55,23 @@ layout(std140) uniform Params {
     float blobAmbient;    // share of the nebula's light it scatters
     float blobSelfShadow; // how dark its far side from the star gets
     float blobWisp;       // how much the noise breaks it into wisps (0..1)
+    // The star's shadow map (RenderCoreSystem:starShadows; see star_shadow.glsl)
+    vec4 shadowR;            // xyz: light-space axis across the light
+    vec4 shadowU;            // xyz: the other one
+    vec4 shadowF;            // xyz: along the light, toward the scene
+    vec4 shadowCascades[3];  // x, y: centre along R, U; z: half extent; w: world units per texel
+    vec4 shadowInfo;         // x: cascades (0: off), y: texels per cascade side, w: depth bias (texels)
+    float shaftDust;         // optical depth per world unit of the fields' dust where densest
+    int shaftSteps;          // samples of the march through it
+    int dustFieldCount;      // rings and belts round the eye (AsteroidFieldSystem:dustFieldsNear)
+    vec4 dustOrigin[2];      // camera-relative origin, w: the band's mid radius
+    vec4 dustAxis[2];        // the plane's normal, w: half the band's width
 };
 
 #group 3
 uniform sampler2D texDepth;
+uniform sampler2D texShadow;    // light/shadow_depth: the casters' depth along the light
+
 
 // One integer hash of the cell's combined key.
 float latticeValue(ivec3 c, uint salt) {
@@ -209,6 +233,65 @@ vec4 marchBlobs(vec3 V, float limit, float jitter, vec3 sunLight, vec3 ambient) 
     return vec4(scat, T);
 }
 
+// Whether the star's light reaches p past the casters of the shadow map (one
+// tap of the finest cascade holding p: the march's jitter blurs it), and how
+// far p is from the map's rim (the last cascade's edge: 1).
+float shaftLight(vec3 p, out float rim) {
+    float size = shadowInfo.y;
+    int count = int(shadowInfo.x);
+    vec3 ls = shadowLightSpace(p, shadowR.xyz, shadowU.xyz, shadowF.xyz);
+    vec4 last = shadowCascades[count - 1];
+    vec2 xl = (ls.xy - last.xy) / last.z;
+    rim = max(abs(xl.x), abs(xl.y));
+    for (int c = 0; c < 3; c++) {
+        if (c >= count) break;
+        vec2 xy = (ls.xy - shadowCascades[c].xy) / shadowCascades[c].z;
+        if (max(abs(xy.x), abs(xy.y)) >= 0.97) continue;
+        ivec2 t = ivec2(clamp(vec2(xy.x * 0.5 + 0.5, 0.5 - xy.y * 0.5) * size, vec2(0.0), vec2(size - 1.0)));
+        t.x += c * int(size);
+        float d = texelFetch(texShadow, t, 0).x;
+        return ls.z - shadowInfo.w * shadowCascades[c].w <= d ? 1.0 : 0.0;
+    }
+    return 1.0;
+}
+
+// How dense the fields' dust is at p, 0..1 (the densest field's).
+float fieldDust(vec3 p) {
+    float best = 0.0;
+    for (int i = 0; i < 2; i++) {
+        if (i >= dustFieldCount) break;
+        vec3 q = p - dustOrigin[i].xyz;
+        vec3 n = dustAxis[i].xyz;
+        float h = dot(q, n);
+        float r = length(q - n * h);
+        float halfW = dustAxis[i].w;
+        float across = 1.0 - abs(r - dustOrigin[i].w) / halfW;
+        if (across <= 0.0) continue;
+        float sigma = 0.16 * halfW;
+        best = max(best, across * exp(-0.5 * (h * h) / (sigma * sigma)));
+    }
+    return best;
+}
+
+// The march through the fields' dust, within the shadow map: the optical
+// depth along V up to dist that sees the star.
+float marchShafts(vec3 V, float dist, float jitter, int mask) {
+    float reach = min(dist, 1.2 * shadowCascades[int(shadowInfo.x) - 1].z);
+    float dt = reach / float(shaftSteps);
+    float lit = 0.0;
+    for (int i = 0; i < 64; i++) {
+        if (i >= shaftSteps) break;
+        vec3 p = V * ((float(i) + jitter) * dt);
+        float dens = fieldDust(p);
+        if (dens <= 0.0) continue;
+        float rim;
+        float vis = shaftLight(p, rim);
+        if (mask != 0) vis *= sunVisibility(p, mask);
+        lit += dens * mix(vis, 1.0, smoothstep(0.55, 0.95, rim));
+    }
+    return shaftDust * lit * dt;
+}
+
 void main() {
     vec3 V = normalize(worldDir);
     // One full-res depth, not a filtered one: at a silhouette a blend of the
@@ -239,6 +322,14 @@ void main() {
         scat += T * a * vis;
         T *= 1.0 - a;
     }
+    // The asteroid field's dust, lit past the shadow map's casters
+    vec3 dust = vec3(0.0);
+    if (shadowInfo.x > 0.0 && shaftDust > 0.0 && dustFieldCount > 0) {
+        const float g = 0.3;  // Henyey-Greenstein, normalised to 1 on average
+        float phase = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * dot(V, lightDir), 1.5);
+        vec3 sunLight = lightColor * nebulaLightTint(lightDir, spaceLightTint);
+        dust = sunLight * phase * marchShafts(V, dist, jitter, mask);
+    }
     // The local clouds in front of what this pixel sees (the backdrop: all of them)
     vec4 clouds = vec4(0.0, 0.0, 0.0, 1.0);
     if (blobCount > 0) {
@@ -247,6 +338,6 @@ void main() {
     }
     // Clouds and haze together: the clouds' light, and the haze's glow behind
     // them dimmed by them; the transmittance of both (the backdrop: the clouds').
-    outColor = vec4(clouds.rgb + clouds.a * glowLight * scat,
+    outColor = vec4(clouds.rgb + clouds.a * (glowLight * scat + dust),
                     clouds.a * (backdrop ? 1.0 : max(T, 1.0 - spaceFogMax)));
 }
