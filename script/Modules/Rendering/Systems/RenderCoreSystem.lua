@@ -281,7 +281,8 @@ function RenderCoreSystem:render(data)
     CameraManager:updateProjectionMatrix(self.resX, self.resY)
     CameraManager:beginDraw()
     -- The haze's strength the shaders read (Settings > Graphics > Space Haze)
-    Renderer:setSpaceHaze(GameState.render.spaceHaze or Config.render.spaceLight.haze)
+    local haze = tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
+    Renderer:setSpaceHaze(Math.Clamp(haze, 0, 2))
 
     -- Refresh the generic ECS light snapshot once per frame. All render passes
     -- (including reusable diagnostics) consume this same snapshot.
@@ -881,6 +882,7 @@ function RenderCoreSystem:ambientOcclusion(target, normalMat, depth)
     local ao = Config.render.spaceLight.ambientOcclusion
     local p = allocParams(pass, shader, 'ssao')
     p.radius, p.strength, p.maxDistance, p.bias = ao.radius, ao.strength, ao.maxDistance, ao.bias
+    p.radiusPerDistance = ao.radiusPerDistance
     pass:drawFullscreen()
     pass:finish()
 end

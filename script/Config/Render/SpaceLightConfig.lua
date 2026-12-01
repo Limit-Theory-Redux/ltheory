@@ -21,7 +21,8 @@ Config.render.spaceLight = {
     -- Screen-space ambient occlusion of the ambient light and planetshine
     ambientOcclusion = {
         enable      = true,
-        radius      = 3.0,  -- world units round a point that occlude its sky
+        radius      = 3.0,  -- world units round a point that occlude its sky, at most
+        radiusPerDistance = 0.08, -- and at most this share of its distance from the eye (ships are a hundredth of a unit)
         strength    = 0.9,  -- how dark full occlusion makes the ambient light (0..1)
         maxDistance = 1500, -- from the eye; beyond, the radius is under a pixel
         bias        = 0.05, -- world units behind a surface a tap may lie and still count as open

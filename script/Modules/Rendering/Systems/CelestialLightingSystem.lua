@@ -68,8 +68,13 @@ function CelestialLightingSystem:update(starEntity)
     -- the camera's star direction: the same star as the deferred light.
     CameraManager:setStarDir(Vec3f(toStar.x / dist, toStar.y / dist, toStar.z / dist))
 
+    -- Its colour for the shaders that light themselves with it (the haze's glow
+    -- on rings and atmospheres): the same light as the deferred one.
+    local light = color * 1.5
+    Renderer:setStarLight(light)
+
     RenderCoreSystem:setDirectionalLights({
-        { dir = dir, color = color * 1.5, occluders = self:occluders(eye),
+        { dir = dir, color = light, occluders = self:occluders(eye),
           distance = dist, radius = starTransform:getScale() }
     })
 end

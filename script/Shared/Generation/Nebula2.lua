@@ -7,7 +7,7 @@ local function generateNebulaLightTransport(rng, res, starDir)
     local buffSrc = TexCube.Create(res, TexFormat.RGBA16F, { mips = true })
     -- The brightness setting, relative to its default (the IFS nebula takes it
     -- as an absolute scale of its background density).
-    local brightness = GameState.gen.nebulaBrightnessScale / Config.gen.nebulaBrightnessScale
+    local brightness = GameState.gen.nebulaBrightnessScale / math.max(Config.gen.nebulaBrightnessScale, 1e-6)
     buffSrc:clear(0.05 * brightness, 0.05 * brightness, 0.05 * brightness, 0)
 
     local emit   = Cache.Shader('fullscreen_ndc', 'gen/nebula_emit')
