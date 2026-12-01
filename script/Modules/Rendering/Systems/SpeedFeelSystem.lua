@@ -584,6 +584,9 @@ function SpeedFeelSystem:updateDust(dc, d, travel, v, carried, headU, headV, src
         layer.widthPx = lc.widthPx * widthScale
     end
 
+    -- Under the drive the specks stream past in its colours, as the ship's sheath does.
+    self.dust.travelTint = travel
+
     local bubble = self.dust.bubble
     bubble.radius = tc.bubbleRadius * ringR
     bubble.curl = math.rad(tc.curl)

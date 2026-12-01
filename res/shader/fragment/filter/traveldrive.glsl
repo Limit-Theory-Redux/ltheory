@@ -1,9 +1,10 @@
 #include filter
 #include math
 
-// Travel drive overlay: star streaks radiating from a point in front of the
-// ship, clear of the circle (the ring) round it, added on top of the picture
-// (RenderCoreSystem:travelDrive). The ring itself is not drawn.
+// Travel drive overlay over the picture (RenderCoreSystem:travelDrive): the
+// picture shimmers round the ship while the drive spools up, the edges darken
+// a little at speed, and the drive blinks as it drops out. The streams of
+// light rushing past are the space dust's (effect/dust_streak), in the world.
 #group 2
 layout(std140) uniform Params {
     float intensity;    // 0-1: overall effect strength (ramps up/down)
@@ -39,32 +40,7 @@ void main() {
   vec2 suv = uv + vec2(bend.x / aspect, bend.y);
   vec3 scene = texture(src, suv).xyz;
 
-  // --- Star streaks (speed lines) when active ---
-  float streaks = 0.0;
-  if (driveSpeed > 2.0) {
-    // Radial lines emanating from center (motion blur effect)
-    float angle = atan(dirA.y, dirA.x);
-    float speedFactor = min(1.0, (driveSpeed - 2.0) / 50.0);
-
-    // Multiple streak frequencies for variety
-    float streak1 = pow(abs(sin(angle * 20.0 + time * 2.0)), 40.0);
-    float streak2 = pow(abs(sin(angle * 35.0 - time * 1.5)), 50.0);
-    float streak3 = pow(abs(sin(angle * 12.0 + time * 3.0)), 30.0);
-
-    // Streaks radiate outward, clear of the ship (none within ringRadius), stronger at edges
-    float radialFade = smoothstep(ringRadius, ringRadius + 0.25, dist) * smoothstep(0.8, 0.4, dist);
-    streaks = (streak1 * 0.5 + streak2 * 0.3 + streak3 * 0.2) * radialFade * speedFactor * intensity;
-  }
-
-  vec3 streakColor = vec3(0.7, 0.85, 1.0);  // near-white streaks
-  vec3 finalColor = streakColor * streaks;
-
-  // The streaks are in the world, ahead of the ship: whatever is closer (the
-  // ship, a rock) hides them. 0 = nothing drawn there (cleared), so far away.
-  float sceneDistance = texture(depthBuffer, uv).r;
-  if (sceneDistance > 0.0) {
-    finalColor *= smoothstep(0.97 * ringDistance, ringDistance, sceneDistance);
-  }
+  vec3 finalColor = vec3(0.0);
 
   // Vignette darkening at edges when at high speed (tunnel vision)
   float tunnelFactor = clamp((driveSpeed - 10.0) / 80.0, 0.0, 1.0);
@@ -73,6 +49,13 @@ void main() {
 
   // Blink (leaving travel mode)
   finalColor += vec3(0.8, 0.9, 1.0) * flash * (0.35 + 0.65 * exp(-3.0 * dist));
+
+  // It lies in front of the ship: whatever is closer (the ship, a rock) is
+  // left as it is. 0 = nothing drawn there (cleared), so far away.
+  float sceneDistance = texture(depthBuffer, uv).r;
+  if (sceneDistance > 0.0) {
+    finalColor *= smoothstep(0.97 * ringDistance, ringDistance, sceneDistance);
+  }
 
   outColor = vec4(scene + finalColor, 1.0);
 }
