@@ -38,6 +38,17 @@ Config.render.spaceLight = {
         wispiness    = 0.8,  -- how much the noise breaks the blobs into wisps (0..1)
         maxDistance  = 2.0e5, -- beyond this from the eye a cloud is not drawn
     },
+    -- The star's shadow map: ships, rocks and stations shadowing each other
+    -- (planets and moons shadow by the directional light's analytic occluders)
+    shadows = {
+        enable          = true,
+        size            = 2048,          -- texels per side of each cascade
+        cascades        = { 0.12, 3.0 }, -- half extent of the near and far cascade round the eye (world units)
+        depthRange      = 40,            -- how far along the light casters are kept (world units, either side)
+        casterMaxRadius = 5,             -- bigger bodies don't cast into the map
+        normalOffset    = 1.5,           -- a receiver is pushed off its surface by this many texels
+        depthBias       = 1.5,           -- and tested with this much slack (texels)
+    },
     -- Light shafts from the star past whatever stands in front of it
     godRays = {
         enable    = true,
