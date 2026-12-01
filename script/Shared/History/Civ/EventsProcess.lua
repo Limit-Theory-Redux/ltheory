@@ -7,6 +7,8 @@
 ---@class CivEventsProcess
 local CivEventsProcess = Class("CivEventsProcess", function(self)
     self.name = "events"
+    -- A system that broke away doesn't again for this long.
+    self.secessionMemory = 200
 end)
 
 ---@param model CivModel
@@ -40,11 +42,16 @@ function CivEventsProcess:step(model, years)
                 -- The system farthest from its capital breaks away, with its neighbours of the same faction.
                 local capital = systems[1]
                 for _, s in ipairs(systems) do if s.capital then capital = s break end end
+                -- The farthest system that hasn't broken away in `secessionMemory` years (one that has is
+                -- slow to try again), measured in three dimensions.
                 local far, farD = nil, -1
                 for _, s in ipairs(systems) do
-                    local d = (s.x - capital.x) ^ 2 + (s.y - capital.y) ^ 2
-                    if d > farD then far, farD = s, d end
+                    local d = (s.x - capital.x) ^ 2 + (s.y - capital.y) ^ 2 + ((s.z or 0) - (capital.z or 0)) ^ 2
+                    local recent = s.secededAt and model.year - s.secededAt < self.secessionMemory
+                    if d > farD and not s.capital and not recent then far, farD = s, d end
                 end
+                if not far then goto nextFaction end
+                far.secededAt = model.year
                 local rebel = model:found(faction)
                 far.owner, far.capital = rebel.id, true
                 local taken = 1
@@ -63,6 +70,7 @@ function CivEventsProcess:step(model, years)
                 relation.lastEvent = rebel.foundingEvent
             end
         end
+        ::nextFaction::
     end
     if rng:getUniform() < rates.plagueChance * #model.systems * years then
         local s = model.systems[rng:getInt(1, #model.systems)]

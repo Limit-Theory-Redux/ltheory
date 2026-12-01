@@ -8,12 +8,14 @@ local History = {
     NameCulture = require("Shared.History.NameCulture"),
     Seeder = require("Shared.History.Seeder"),
     Narrator = require("Shared.History.Narrator"),
+    Annals = require("Shared.History.Annals"),
     Processes = {
         Economy = require("Shared.History.Civ.EconomyProcess"),
         Investment = require("Shared.History.Civ.InvestmentProcess"),
         Diplomacy = require("Shared.History.Civ.DiplomacyProcess"),
         Events = require("Shared.History.Civ.EventsProcess"),
         People = require("Shared.History.Civ.PeopleProcess"),
+        Stats = require("Shared.History.Civ.StatsProcess"),
     },
 }
 
@@ -27,6 +29,7 @@ function History.standard(options)
     model:register(History.Processes.Diplomacy())
     model:register(History.Processes.Events())
     model:register(History.Processes.People())
+    model:register(History.Processes.Stats())
     return model
 end
 
