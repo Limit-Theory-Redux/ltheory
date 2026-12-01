@@ -2,12 +2,23 @@ local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local NameComponent = require("Modules.Core.Components.NameComponent")
+local Physics = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Presence = require("Modules.Presence")
 local Salvage = require("Modules.Salvage.Components")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local DebrisFieldSystem = require("Modules.Salvage.Systems.DebrisFieldSystem")
+local Items = require("Shared.Registries.Items")
+
+-- A lost ship's parts that may come through its loss, salvaged from its wreck with its cargo (the
+-- shipyards build hulls from them): the chance each one does, for a hull left whole and one that
+-- broke up.
+local PARTS = {
+    { item = "ShipComputer", whole = 0.5, broken = 0.15 },
+    { item = "ShipSensor", whole = 0.5, broken = 0.15 },
+    { item = "ShipEngine,Thruster", whole = 0.3, broken = 0.05 },
+}
 
 -- Design: doc/script/presence.md
 
@@ -75,12 +86,22 @@ end
 function WreckSystem:wreck(spec)
     local kind = ShipKinds[spec.kind] or {}
     local name = "Wreck of " .. spec.name
+    -- Its cargo, and the parts that came through.
+    local cargo = {}
+    for itemId, quantity in pairs(spec.cargo or {}) do cargo[itemId] = quantity end
+    local rng = RNG.Create(spec.seed or 0)
+    for _, part in ipairs(PARTS) do
+        local item = Items.Equipment[part.item]
+        if item and rng:getUniform() < (spec.field and part.broken or part.whole) then
+            cargo[item.id] = (cargo[item.id] or 0) + 1
+        end
+    end
     local wreck = Entity.Create("Wreck",
         NameComponent(name),
         Salvage.Wreck({ kind = spec.kind, seed = spec.seed, generation = spec.generation, hull = spec.hull,
             burnUntil = spec.burnUntil, field = spec.field,
             name = name, scrap = kind.scrap,
-            cargo = spec.cargo, integrity = kind.wreckIntegrity }),
+            cargo = cargo, integrity = kind.wreckIntegrity }),
         Presence.Components.VirtualBody(spec.position, spec.velocity, spec.rotation, self.drag),
         Presence.Components.Presence("wreck", "virtual"))
     if spec.field then DebrisFieldSystem:adopt(spec.field, wreck) end
@@ -201,6 +222,50 @@ function WreckSystem:update()
     end
     self.wrecks = kept
     self.profiler:stop()
+end
+
+---The salvage laser, while the salvager and the wreck's hulk (or its field's largest piece) are both
+---seen: from the ship's nose onto the side that faces it (the mining laser's look; it does no damage).
+---`job` keeps the laser's entities between calls (an NPC's salvage job, the player's salvage); `on`
+---false takes it down.
+---@param ship Entity
+---@param job table
+---@param wreck Entity|nil
+---@param on boolean
+function WreckSystem:salvageLaser(ship, job, wreck, on)
+    local hulk = on and wreck and self.hulks[wreck.id]
+    local hulkEntity = hulk and hulk.root
+    local hulkBody = hulkEntity and Registry:hasEntity(hulkEntity) and hulkEntity:get(Physics.RigidBody)
+    local shipBody = ship:get(Physics.RigidBody)
+    hulkBody, shipBody = hulkBody and hulkBody:getRigidBody(), shipBody and shipBody:getRigidBody()
+    if not (hulkBody and shipBody) then
+        if job.beam and Registry:hasEntity(job.beam) then Registry:destroyEntity(job.beam) end
+        if job.emitter and Registry:hasEntity(job.emitter) then Registry:destroyEntity(job.emitter) end
+        job.beam, job.emitter = nil, nil
+        return
+    end
+    local p, c = shipBody:getPos(), hulkBody:getPos()
+    local forward = shipBody:getRot():getForward()
+    local r = shipBody:getBoundingRadius()
+    local nose = Position(p.x + forward.x * r, p.y + forward.y * r, p.z + forward.z * r)
+    local dx, dy, dz = p.x - c.x, p.y - c.y, p.z - c.z
+    local d = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-9)
+    local hr = hulkBody:getBoundingRadius() * 0.6
+    local hit = Position(c.x + dx / d * hr, c.y + dy / d * hr, c.z + dz / d * hr)
+    if not job.emitter or not Registry:hasEntity(job.emitter) then
+        job.emitter = Entity.Create("SalvageLaserEmitter", Physics.Transform())
+    end
+    job.emitter:get(Physics.Transform):setPos(nose)
+    if not job.beam or not Registry:hasEntity(job.beam) then
+        local MiningLaser = require("Shared.Definitions.MiningLaserDefs")
+        job.beam = require("Modules.Constructs.Entities").Beam(hulkEntity, {}, {
+            source = job.emitter, target = hulkEntity, effect = MiningLaser.effect,
+            visual = MiningLaser.effect.visual, targetPoint = hit,
+        })
+    end
+    local beam = job.beam:get(require("Modules.Constructs.Components").Beam)
+    beam.targetPoint, beam.baseTargetPoint = hit, hit
+    job.beam:get(Physics.Transform):setPos(hit)
 end
 
 return WreckSystem()
