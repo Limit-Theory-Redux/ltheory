@@ -15,7 +15,8 @@ local StormComponent = require("Modules.Weather.Components.StormComponent")
 ---system's stations, rage for a while and die down, and the sky stays clear of them for a time
 ---before the next forms elsewhere. A storm is a sphere zone with a path cost, so navigation plans
 ---round it, and a `Storm` component; its lightning is a point light that jumps to each strike and
----flashes. Each frame the storms are also handed to the renderer (`RenderCoreSystem.fogVolumes`).
+---flashes. Each frame the storms are also handed to the renderer (`RenderCoreSystem.fogVolumes`)
+---and the interference at the eye to the post filters.
 ---
 ---The queries answer for a point or a straight leg, each a loop over the handful of storms:
 ---`severityAt`, `driveCapAt` and `deflectionAt` (a travel drive inside one), `slowdownAlong` (how much
@@ -71,6 +72,14 @@ function WeatherSystem:onPreRender()
         RenderCoreSystem.fogVolumeFlash[1], RenderCoreSystem.fogVolumeFlash[2], RenderCoreSystem.fogVolumeFlash[3] = l[1], l[2], l[3]
     end
     for i = #volumes, n + 1, -1 do volumes[i] = nil end
+    -- Sensors and the HUD at the eye.
+    local fx = RenderCoreSystem.motionFx
+    if self.enabled and n > 0 then
+        local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
+        fx.interference, fx.interferenceFlash = self:interferenceAt(eye)
+    else
+        fx.interference, fx.interferenceFlash = 0, 0
+    end
     if n > 4 then
         local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
         local function d2(v) return (v.x - eye.x) ^ 2 + (v.y - eye.y) ^ 2 + (v.z - eye.z) ^ 2 end

@@ -139,6 +139,8 @@ function RenderCoreSystem:registerVars()
         travelShock = 0,   -- the arrival's shockwave over the picture (0..1, 0 = none)
         travelShockRadius = 0, -- its front, share of the screen height from the ring
         ringDistance = 1e30, -- game units from the camera to the ring: what's closer hides it
+        interference = 0,  -- sensor interference over the picture and the HUD (0..1, WeatherSystem)
+        interferenceFlash = 0, -- a lightning flash washing over it (0..1)
     }
 
     -- A photo's or a cinematic shot's look, on top of the post settings
@@ -471,6 +473,10 @@ function RenderCoreSystem:render(data)
 
     Profiler.Begin('Render.Post.TravelDrive')
     self:travelDrive()
+    Profiler.End()
+
+    Profiler.Begin('Render.Post.Interference')
+    self:interference()
     Profiler.End()
 
     Profiler.Begin('Render.Post.Dither')
@@ -1470,6 +1476,20 @@ function RenderCoreSystem:travelDrive()
         p.shock = fx.travelShock
         p.shockRadius = fx.travelShockRadius
     end, self.buffers[Enums.BufferName.zBufferL]:mipView(0))
+end
+
+--- Sensor interference (filter/interference.glsl): torn rows, split colours, static and the
+--- lightning's flash over the finished picture, the HUD with it. Runs only while
+--- `motionFx.interference` or its flash is above 0.
+function RenderCoreSystem:interference()
+    local fx = self.motionFx
+    if fx.interference <= 0 and fx.interferenceFlash <= 0 then return end
+    self:applyFilter('interference', function(p)
+        p.strength = math.min(1, fx.interference)
+        p.flash = fx.interferenceFlash
+        p.time = Engine:getTime() % 1000
+        p.aspect = self.resX / self.resY
+    end)
 end
 
 --- Auto-exposure measurement (render API v2, S8). Resolves the readback that
