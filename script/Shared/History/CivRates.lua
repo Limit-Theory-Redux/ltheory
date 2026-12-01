@@ -46,6 +46,10 @@ local CivRates = {
     reserveYears = 0.5,
     -- A treasury holds at most this many years of its tax; the rest flows back into its systems.
     treasuryYears = 10,
+    -- A seeded faction starts with at most this many days of its system's tax (a live treasury spends as
+    -- it earns: the measured one starts at 60k and holds tens of thousands), scaled by how full the
+    -- history left its coffers.
+    seedTreasuryDays = 2,
     -- Research a year from a share of tax, and the research the first era takes (each era takes twice
     -- the last, and makes this much more than the last per station).
     researchShare = 0.05,

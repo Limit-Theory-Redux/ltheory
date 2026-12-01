@@ -154,6 +154,8 @@ GameState.gen = {
     uniqueShips           = Config.gen.uniqueShips,
     nebulaBrightnessScale = Config.gen.nebulaBrightnessScale,
     economyDensity        = Config.gen.economyDensity,
+    historyYears          = Config.gen.historyYears,
+    historySystems        = Config.gen.historySystems,
     galaxy                = DeepClone(Config.gen.galaxy)
 }
 

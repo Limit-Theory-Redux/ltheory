@@ -1,6 +1,7 @@
 -- Chronicle testbed: runs the coarse history model (`Shared/History`) for each galaxy size given, for
 -- the years given, in the game's own Lua (as generation would), logs the real time each takes and a
--- summary (factions, wars, eras, the largest factions, the chronicle's last lines), and quits.
+-- summary (factions, events by kind, the largest factions) and the checks every history must pass
+-- (valid references, causes before what they cause, nothing after a faction's end), and quits.
 --
 --   LTHEORY_MUTE=1 LTHEORY_CHRONICLE_SIZES=3,100,1000 LTHEORY_CHRONICLE_YEARS=2000 ./bin/ltr Testbeds/Chronicle
 --
@@ -58,19 +59,54 @@ function ChronicleTest:runGalaxy(count)
         if s.owner then ownedSystems = ownedSystems + 1 end
     end
     for _, f in ipairs(alive) do ships = ships + f.fleet end
-    local counts = { war = 0, peace = 0, secede = 0, collapse = 0, era = 0 }
-    for _, entry in ipairs(model.chronicle) do
-        if entry.text:find("go to war") then counts.war = counts.war + 1
-        elseif entry.text:find("make peace") then counts.peace = counts.peace + 1
-        elseif entry.text:find("secedes") then counts.secede = counts.secede + 1
-        elseif entry.text:find("collapses") then counts.collapse = counts.collapse + 1
-        elseif entry.text:find("enters era") then counts.era = counts.era + 1 end
+    -- Events by kind, and the checks a history must pass: every reference valid, causes earlier
+    -- than what they cause, every war ended or still on, no deeds of a gone faction after its end.
+    local byKind, problems = {}, {}
+    local function problem(text, ...) problems[#problems + 1] = string.format(text, ...) end
+    local ended, open = {}, {}
+    for _, e in ipairs(model.events) do
+        byKind[e.kind] = (byKind[e.kind] or 0) + 1
+        for _, id in ipairs(e.actors) do
+            if not model.factions[id] then problem("event %d names faction %s", e.id, tostring(id)) end
+            if ended[id] and e.kind ~= model.Kind.WarEnded then problem("event %d (%s) after faction %d ended", e.id, e.kind, id) end
+        end
+        if e.place and not model.systems[e.place] then problem("event %d names system %s", e.id, tostring(e.place)) end
+        for _, figureId in ipairs(e.figures or {}) do
+            local f = model.figures[figureId]
+            if not f then problem("event %d names figure %s", e.id, tostring(figureId))
+            elseif f.born > e.year or (f.died and e.year > f.died) then
+                problem("event %d (%s, year %d) has %s %s, %d-%s", e.id, e.kind, e.year, f.given, f.family, f.born, tostring(f.died))
+            end
+        end
+        if e.cause and not (model.events[e.cause] and model.events[e.cause].year <= e.year and e.cause < e.id) then
+            problem("event %d has cause %s", e.id, tostring(e.cause))
+        end
+        if e.kind == model.Kind.Extinction or e.kind == model.Kind.Collapse then ended[e.actors[1]] = true end
+        if e.kind == model.Kind.WarDeclared then open[e.id] = true end
+        if (e.kind == model.Kind.Treaty or e.kind == model.Kind.WarEnded) and e.cause then open[e.cause] = nil end
     end
+    local stillOn = 0
+    for _ in pairs(open) do stillOn = stillOn + 1 end
+    local kinds = {}
+    for kind, n in pairs(byKind) do kinds[#kinds + 1] = kind .. " " .. n end
+    table.sort(kinds)
     Log.Info("Chronicle: %d systems, %d years: %.2f s real", count, YEARS, seconds)
     Log.Info("Chronicle:   %d factions alive of %d founded, %d systems owned, %.0f stations, %.0f M people, %.0f ships",
         #alive, model.nextFactionId - 1, ownedSystems, stations, people, ships)
-    Log.Info("Chronicle:   %d wars, %d treaties, %d secessions, %d collapses, %d eras reached, %d chronicle lines",
-        counts.war, counts.peace, counts.secede, counts.collapse, counts.era, #model.chronicle)
+    Log.Info("Chronicle:   %d events: %s; %d wars still on", #model.events, table.concat(kinds, ", "), stillOn)
+    -- The people: how many, and the longest dynasty (a ruler's heirs of the same family in a row).
+    local longest, longestName = 0, ""
+    for _, f in ipairs(model.figures) do
+        if f.role == "ruler" or f.role == "founder" or f.role == "rebel" then
+            local length, g = 1, f
+            while g.parent and model.figures[g.parent] and model.figures[g.parent].family == f.family do
+                length, g = length + 1, model.figures[g.parent]
+            end
+            if length > longest then longest, longestName = length, f.family end
+        end
+    end
+    Log.Info("Chronicle:   %d figures; the longest dynasty: %d rulers of the %s family", #model.figures, longest, longestName)
+    Log.Info("Chronicle:   checks: %d problems%s", #problems, #problems > 0 and (" (first: " .. problems[1] .. ")") or "")
     table.sort(alive, function(a, b) return #(owned[a.id] or {}) > #(owned[b.id] or {}) end)
     for i = 1, math.min(3, #alive) do
         local f = alive[i]
@@ -90,7 +126,7 @@ function ChronicleTest:onInit()
     local path = os.getenv('LTHEORY_CHRONICLE_LOG')
     local file = path and model and io.open(path, "w")
     if file then
-        for _, entry in ipairs(model.chronicle) do file:write(string.format("%5d  %s\n", entry.year, entry.text)) end
+        for _, event in ipairs(model.events) do file:write(History.Narrator.line(model, event), "\n") end
         file:close()
     end
     self.done = true
