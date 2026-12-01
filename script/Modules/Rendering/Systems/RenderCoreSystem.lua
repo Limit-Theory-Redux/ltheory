@@ -22,6 +22,9 @@ local CAPTURE_DETERMINISTIC = os.getenv('LTHEORY_CAPTURE') ~= nil
 local CAPTURE_READBACK_FRAMES = 3
 ---@type PipelineState
 local FullscreenAdditive = { vertex = VertexLayout.Fullscreen, blend = BlendMode.Additive }
+-- The space fog's froxel atlases: a slice per tile, this many tiles across and down
+-- (res/shader/include/fog_grid.glsl: fogGridTilesX, fogGridTilesY)
+local FOG_TILES_X, FOG_TILES_Y = 8, 8
 -- The star's shadow casters: depth-tested, both faces (thin hull parts and
 -- open meshes must block the light too).
 ---@type PipelineState
@@ -167,7 +170,7 @@ function RenderCoreSystem:registerVars()
     self.shotFrame       = false
     self.shotScale       = 1
 
-    -- Dense cloud volumes over the scene (light/storms: the ion storms), set every frame by
+    -- Dense cloud volumes in the space fog (light/fog_fill: the ion storms), set every frame by
     -- whoever has them (WeatherSystem); at most 4 are drawn. Each: { x, y, z (world), radius,
     -- depth (optical depth across the middle), seed, flash (0..1), sx, sy, sz (world: the flash's
     -- centre), reach }. `fogVolumeTint` is their own glow, `fogVolumeFlash` the flashes' colour.
@@ -353,6 +356,9 @@ function RenderCoreSystem:render(data)
     -- Collect what the scene passes draw once (each pass submits its bucket).
     self:buildPassLists()
 
+    -- No fog until the deferred lighting fills the froxel grid (include/fog)
+    Renderer:setFogGrid(self:noFogGrid())
+
     -- Opaque Pass
     Profiler.Begin('Render.Opaque')
     self.currentPass = Enums.RenderingPasses.Opaque
@@ -389,13 +395,6 @@ function RenderCoreSystem:render(data)
         pass:finish()
     end
     Profiler.End() -- Render.Alpha
-
-    -- Ion storms over everything drawn so far: they hide what lies behind them
-    if self.settings.deferredLighting and #self.fogVolumes > 0 then
-        Profiler.Begin('Render.Storms')
-        self:storms()
-        Profiler.End() -- Render.Storms
-    end
 
     -- Light shafts from the star, over everything drawn so far (before bloom)
     if self.settings.deferredLighting and self.settings.godRays then
@@ -960,7 +959,7 @@ function RenderCoreSystem:setDirectionalLights(lights)
     self.directionalLights = lights
 end
 
---- The local nebula and dust clouds' blobs nearest the eye, for the fog pass
+--- The local nebula and dust clouds' blobs nearest the eye, for the space fog's grid
 --- (NebulaCloudSystem:blobsNear); nil or empty for none.
 ---@param blobs NebulaRenderBlob[]|nil
 function RenderCoreSystem:setNebulaBlobs(blobs)
@@ -1056,12 +1055,13 @@ function RenderCoreSystem:deferredLighting()
     end
     pass:finish()
 
-    -- 4. Volumetric fog at the downsampled resolution (dsBuffer0 is free until bloom)
-    local fog = self.buffers[Enums.BufferName.dsBuffer0]
+    -- 4. The space fog's froxel grid: every pass from here on reads it (include/fog)
+    local sky
     if self.settings.volumetricFog then
-        self:volumetricFog(fog, depth, eye)
+        sky = self:fogGrid(eye)
     else
-        self:clearTarget('Lighting.fog', fog, 0, 0, 0, 1) -- nothing scattered, everything seen through
+        sky = self:noFogGrid()
+        self.fogPrev = nil -- the grid's history is stale when the fog comes back
     end
 
     -- 5. Composite: albedo * lighting, through the fog -> buffer1 (reuse as temp)
@@ -1072,7 +1072,7 @@ function RenderCoreSystem:deferredLighting()
         buffer0:mipView(0), Samplers.LinearClamp, -- texAlbedo
         depth, Samplers.LinearClamp,              -- texDepth
         buffer2:mipView(0), Samplers.LinearClamp, -- texLighting
-        fog:mipView(0), Samplers.LinearClamp)     -- texFog
+        sky:mipView(0), Samplers.LinearClamp)     -- texSky
     pass:drawFullscreen()
     pass:finish()
 
@@ -1214,21 +1214,86 @@ function RenderCoreSystem:ambientOcclusion(target, normalMat, depth)
     pass:finish()
 end
 
---- The space fog: a raymarched participating medium lit by the star (with the
---- planets' shadows) and the nebula, into `target` (rgb scattered light, a
---- transmittance) for the composite.
----@param target Tex2D
----@param depth any the linear depth view
----@param eye Position
-function RenderCoreSystem:volumetricFog(target, depth, eye)
-    local pass = Renderer:beginPass(self:colorPassDesc('Lighting.fog', target, 0, false))
-    local shader = Cache.Shader('fullscreen_ray', 'light/volfog')
-    pass:setPipeline(Pipelines.get(shader, FullscreenState))
-    pass:setInputs(depth, Samplers.LinearClamp) -- texDepth
-    local fog = Config.render.spaceLight.fog
-    local p = allocParams(pass, shader, 'volfog')
+--- A 1x1 grid that holds no fog (nothing scattered, everything seen through), bound while the
+--- fog is off or not yet filled this frame; it also stands in for the backdrop's (`fogGrid`).
+---@return Tex2D
+function RenderCoreSystem:noFogGrid()
+    if not self.noFog then
+        self.noFog = Tex2D.Create(1, 1, TexFormat.RGBA16F)
+        self.noFog:clear(0, 0, 0, 1)
+    end
+    return self.noFog
+end
 
-    local light = self.directionalLights and self.directionalLights[1]
+--- The froxel atlases (include/fog_grid: a slice per tile), made for the grid's size across the
+--- screen; remade when the supersampled resolution's aspect changes it.
+---@return table
+function RenderCoreSystem:fogAtlases()
+    local cfg = Config.render.spaceLight.fog
+    local gx = cfg.grid
+    local gy = math.max(1, math.floor(gx * self.ssResY / self.ssResX + 0.5))
+    local atlases = self.fogAtlas
+    if atlases and atlases.x == gx and atlases.y == gy then return atlases end
+    local w, h = gx * FOG_TILES_X, gy * FOG_TILES_Y
+    local function make(fmt) return Tex2D.Create(w, h, fmt) end
+    -- The media twice: each frame's fill blends with the frame before (`fogGrid`)
+    atlases = { x = gx, y = gy, frame = 0,
+        media = { make(TexFormat.RGBA16F), make(TexFormat.RGBA16F) },
+        haze = { make(TexFormat.RGBA16F), make(TexFormat.RGBA16F) },
+        segment = make(TexFormat.RGBA16F), segmentHaze = make(TexFormat.RGBA16F),
+        fog = make(TexFormat.RGBA16F), sky = make(TexFormat.RG16F) }
+    atlases.fillDesc = {}
+    for i = 1, 2 do
+        local fill = RenderPassDesc.Create('Fog.fill')
+        fill:color(0, atlases.media[i]:mipView(0), LoadOp.Clear, 0, 0, 0, 0)
+        fill:color(1, atlases.haze[i]:mipView(0), LoadOp.Clear, 0, 1, 0, 0)
+        atlases.fillDesc[i] = fill
+    end
+    local segment = RenderPassDesc.Create('Fog.segment')
+    segment:color(0, atlases.segment:mipView(0), LoadOp.Clear, 0, 0, 0, 1)
+    segment:color(1, atlases.segmentHaze:mipView(0), LoadOp.Clear, 0, 0, 1, 0)
+    atlases.segmentDesc = segment
+    local integrate = RenderPassDesc.Create('Fog.integrate')
+    integrate:color(0, atlases.fog:mipView(0), LoadOp.Clear, 0, 0, 0, 1)
+    integrate:color(1, atlases.sky:mipView(0), LoadOp.Clear, 0, 1, 0, 0)
+    atlases.integrateDesc = integrate
+    -- No history yet
+    self.fogPrev = nil
+    self.fogAtlas = atlases
+    return atlases
+end
+
+--- The previous frame's camera into light/fog_fill's Params (its view-projection's rows, the eye's
+--- move since, how much of the history to keep), and this frame's kept for the next. The history
+--- is dropped when the eye jumps (`historyCut`); where a turn moves froxels off the previous
+--- frame's grid, light/fog_fill finds no history for them.
+---@param p ffi.cdata*
+---@param eye Position
+function RenderCoreSystem:packFogHistory(p, eye)
+    local viewProj = CameraManager:getProjectionMatrix():product(CameraManager:getViewMatrix())
+    local prev = self.fogPrev
+    local keep = 0
+    if prev then
+        local dx, dy, dz = eye.x - prev.eye.x, eye.y - prev.eye.y, eye.z - prev.eye.z
+        p.eyeMove.x, p.eyeMove.y, p.eyeMove.z = dx, dy, dz
+        if dx * dx + dy * dy + dz * dz < Config.render.spaceLight.fog.historyCut ^ 2 then
+            keep = Config.render.spaceLight.fog.history
+        end
+        for r = 0, 3 do
+            local row, b = prev.rows[r + 1], r * 4
+            p.prevViewProj[b], p.prevViewProj[b + 1], p.prevViewProj[b + 2], p.prevViewProj[b + 3] = row.x, row.y, row.z, row.w
+        end
+    end
+    p.eyeMove.w = keep
+    prev = prev or { rows = { Vec4f(), Vec4f(), Vec4f(), Vec4f() } }
+    for r = 0, 3 do viewProj:getRow(r, prev.rows[r + 1]) end
+    prev.eye = Position(eye.x, eye.y, eye.z)
+    self.fogPrev = prev
+end
+
+--- The light toward the star of the fog passes' Params (the first directional light's, else
+--- the star's direction).
+local function packLight(p, light)
     if light then
         p.lightDir.x, p.lightDir.y, p.lightDir.z = -light.dir.x, -light.dir.y, -light.dir.z
         p.lightColor.x, p.lightColor.y, p.lightColor.z = light.color.x, light.color.y, light.color.z
@@ -1237,7 +1302,39 @@ function RenderCoreSystem:volumetricFog(target, depth, eye)
         p.lightDir.x, p.lightDir.y, p.lightDir.z = s.x, s.y, s.z
         p.lightColor.x, p.lightColor.y, p.lightColor.z = 1.5, 1.4, 1.2
     end
-    p.wispContrast, p.maxDistance = fog.wispContrast, fog.maxDistance
+end
+
+--- The space fog as a froxel grid (include/fog_grid): light/fog_fill puts the media in each
+--- froxel (the global haze with its nebula wisps, the local clouds' blobs, the ion storms in
+--- `fogVolumes`), lit by the star past the planets and the star's shadow map and by the nebula;
+--- light/fog_segment and light/fog_integrate accumulate them from the eye. The result is bound for every later pass
+--- (`Renderer:setFogGrid`): the composite and every translucent shader look up the fog at their
+--- own depth. Returns the backdrop's atlas (light/fog_integrate's outSky) for the composite.
+---@param eye Position
+---@return Tex2D
+function RenderCoreSystem:fogGrid(eye)
+    local atlases = self:fogAtlases()
+    local fog = Config.render.spaceLight.fog
+    local light = self.directionalLights and self.directionalLights[1]
+
+    -- 1. The media per froxel, blended with the previous frame's (the other atlas of the pair)
+    atlases.frame = atlases.frame + 1
+    local cur, prev = atlases.frame % 2 + 1, (atlases.frame + 1) % 2 + 1
+    local shadow = self:shadowView()
+    local pass = Renderer:beginPass(atlases.fillDesc[cur])
+    local shader = Cache.Shader('fullscreen_ray', 'light/fog_fill')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(
+        shadow, Samplers.LinearClamp,                         -- texShadow
+        atlases.media[prev]:mipView(0), Samplers.LinearClamp, -- historyMedia
+        atlases.haze[prev]:mipView(0), Samplers.LinearClamp)  -- historyHaze
+    local p = allocParams(pass, shader, 'fog_fill')
+    packLight(p, light)
+    -- Where in its slice each froxel is sampled this frame (golden-ratio steps)
+    p.grid.x, p.grid.y, p.grid.z = atlases.x, atlases.y, (atlases.frame * 0.6180339887) % 1.0
+    self:packFogHistory(p, eye)
+    p.wispContrast = fog.wispContrast
+    p.time = Engine:getTime() % 1000
 
     -- The noise lattice round the eye, in double precision: per octave the integer
     -- cell the eye is in and the eye's place inside it (arrays are float lanes).
@@ -1252,6 +1349,8 @@ function RenderCoreSystem:volumetricFog(target, depth, eye)
     end
 
     packOccluders(p, light and light.occluders)
+    -- The star's shadow map is of the first light (the star)
+    packShadow(p, self.shadowFrame)
 
     -- The local clouds' blobs (arrays are float lanes, 4 per vec4)
     local clouds = Config.render.spaceLight.nebulaClouds
@@ -1264,36 +1363,10 @@ function RenderCoreSystem:volumetricFog(target, depth, eye)
         p.blobColor[k], p.blobColor[k + 1], p.blobColor[k + 2] = b.color.x, b.color.y, b.color.z
     end
     p.blobCount = nb
-    p.blobSteps = clouds.steps
     p.blobScatter, p.blobAmbient = clouds.scatter, clouds.ambient
     p.blobSelfShadow, p.blobWisp = clouds.selfShadow, clouds.wispiness
 
-    pass:drawFullscreen()
-    pass:finish()
-end
-
---- The cloud volumes (`fogVolumes`: the ion storms) over the picture: marched at the downsampled
---- resolution into dsBuffer0 (free from the composite until bloom), then the scene in buffer0 seen
---- through them into buffer1, and the two swap.
-function RenderCoreSystem:storms()
-    local eye = CameraManager:getEye()
-    local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
-    local target = self.buffers[Enums.BufferName.dsBuffer0]
-
-    local pass = Renderer:beginPass(self:colorPassDesc('Storms.march', target, 0, false))
-    local shader = Cache.Shader('fullscreen_ray', 'light/storms')
-    pass:setPipeline(Pipelines.get(shader, FullscreenState))
-    pass:setInputs(depth, Samplers.LinearClamp) -- texDepth
-    local p = allocParams(pass, shader, 'storms')
-    local light = self.directionalLights and self.directionalLights[1]
-    if light then
-        p.lightDir.x, p.lightDir.y, p.lightDir.z = -light.dir.x, -light.dir.y, -light.dir.z
-        p.lightColor.x, p.lightColor.y, p.lightColor.z = light.color.x, light.color.y, light.color.z
-    else
-        local sd = CameraManager:getStarDir()
-        p.lightDir.x, p.lightDir.y, p.lightDir.z = sd.x, sd.y, sd.z
-        p.lightColor.x, p.lightColor.y, p.lightColor.z = 1.5, 1.4, 1.2
-    end
+    -- The ion storms (camera-relative)
     local volumes = self.fogVolumes
     local n = math.min(#volumes, 4)
     for i = 1, n do
@@ -1304,24 +1377,40 @@ function RenderCoreSystem:storms()
         p.stormStrike[b + 3] = v.reach
     end
     p.stormCount = n
-    p.time = Engine:getTime() % 1000
+    p.stormSun = fog.stormSun
     local t, f = self.fogVolumeTint, self.fogVolumeFlash
     p.stormTint.x, p.stormTint.y, p.stormTint.z = t[1], t[2], t[3]
     p.lightningColor.x, p.lightningColor.y, p.lightningColor.z = f[1], f[2], f[3]
     pass:drawFullscreen()
     pass:finish()
 
-    local scene = self.buffers[Enums.BufferName.buffer0]
-    local out = self.buffers[Enums.BufferName.buffer1]
-    pass = Renderer:beginPass(self:colorPassDesc('Storms.apply', out, 0, false))
-    pass:setPipeline(Pipelines.get(Cache.Shader('fullscreen_ray', 'light/storm_apply'), FullscreenState))
+    -- 2. Accumulated within each group of slices (a row of tiles)...
+    pass = Renderer:beginPass(atlases.segmentDesc)
+    shader = Cache.Shader('fullscreen_ray', 'light/fog_segment')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
     pass:setInputs(
-        scene:mipView(0), Samplers.LinearClamp,  -- texScene
-        depth, Samplers.LinearClamp,             -- texDepth
-        target:mipView(0), Samplers.LinearClamp) -- texStorm
+        atlases.media[cur]:mipView(0), Samplers.Point, -- texMedia
+        atlases.haze[cur]:mipView(0), Samplers.Point)  -- texHaze
+    p = allocParams(pass, shader, 'fog_segment')
+    p.grid.x, p.grid.y = atlases.x, atlases.y
     pass:drawFullscreen()
     pass:finish()
-    self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] = out, scene
+
+    -- 3. ...then from the eye, the haze lit per view ray
+    pass = Renderer:beginPass(atlases.integrateDesc)
+    shader = Cache.Shader('fullscreen_ray', 'light/fog_integrate')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(
+        atlases.segment:mipView(0), Samplers.Point,     -- texSegment
+        atlases.segmentHaze:mipView(0), Samplers.Point) -- texSegmentHaze
+    p = allocParams(pass, shader, 'fog_integrate')
+    packLight(p, light)
+    p.grid.x, p.grid.y = atlases.x, atlases.y
+    pass:drawFullscreen()
+    pass:finish()
+
+    Renderer:setFogGrid(atlases.fog)
+    return atlases.sky
 end
 
 --- Screen-space god rays: the light round the star that nothing blocks,

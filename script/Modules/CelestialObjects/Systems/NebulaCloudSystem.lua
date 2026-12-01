@@ -8,7 +8,7 @@ local CelestialEntities   = require("Modules.CelestialObjects.Entities")
 --- generates them round the planets of a star system from its seed, keeps a
 --- sensor trigger round each in the physics world (which bodies are near or
 --- inside one), answers the clouds' density at a point, and gives the renderer
---- the blobs nearest the eye each frame for the volumetric fog pass.
+--- the blobs nearest the eye each frame for the space fog's froxel grid.
 ---@class NebulaCloudSystem
 local NebulaCloudSystem = {
     clouds   = {}, -- [cloud entity id] = { entity, trigger, planetId, world }
@@ -180,7 +180,7 @@ function NebulaCloudSystem:isInside(rb)
 end
 
 --- The blobs of the clouds nearest the eye, camera-relative, at most `max`,
---- nearest first (the fog pass composites them in this order): the additive
+--- nearest first (the fog keeps the nearest when there are too many): the additive
 --- blobs nearest by the distance to their surface, then the carving blobs of
 --- the clouds those belong to (so a cloud keeps its lanes and holes), within
 --- `max` together.

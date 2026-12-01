@@ -9,18 +9,17 @@
    stays sharp and untouched. Near things stay crisp; at a planet's distance the
    haze takes a good part of it.
 
-   The opaque scene goes through the raymarched version (light/volfog.glsl: the
-   medium varies with nebula wisps in world space, and the sun's glow in it is
-   shadowed by planets); what is drawn after the composite (planetary rings,
-   atmospheres) uses the analytic one here, with the same medium.
+   The medium is lit and laid on everything in one place: the froxel grid
+   (light/fog_fill and light/fog_integrate fill it, include/fog reads it at a
+   fragment's depth). This file holds the haze's constants and colours they share.
 
    Usage: #include space_fog (needs `envMap` and `irMap`: fragment).
      spaceHaze                  the haze's strength (the setting; 1 = default)
      spaceFogDensity            extinction of the medium per world unit
+     spaceFogMax                the most of a thing the haze can hide
      spaceBackdropHaze(V)       the veil over the backdrop looking along V
      spaceFogColor(V)           the haze colour in front of something along V (eye to point)
-     spaceFog(color, V, dist)   something `dist` world units away, fogged
-     spaceFogGlow(V, dist)      the star's light the medium scatters toward the eye over `dist`
+     spaceFogGlowLight(V, L, c) the star's light the medium scatters toward the eye, per unit of it
 ----------------------------------------------------------------------------- */
 
 #include gamma
@@ -85,9 +84,9 @@ vec3 nebulaLightTint(vec3 toStar, float strength) {
   return mix(vec3(1.0), hue, strength);
 }
 
-// The depth a quarter-res fog texel centred at `uvc` is computed for: one
+// The depth a quarter-res texel centred at `uvc` is computed for: one
 // full-res depth pixel (fogDepthPixel of the depth texture's size), read the
-// same way by the fog pass and the composite. (The samplers are read in the
+// same way by the pass that makes it (light/ssao) and the ones that upsample it. (The samplers are read in the
 // shaders themselves: the engine's sampler rewrite runs before macros expand,
 // and naga takes no sampler parameters.)
 ivec2 fogDepthPixel(vec2 uvc, ivec2 size) {
@@ -95,16 +94,12 @@ ivec2 fogDepthPixel(vec2 uvc, ivec2 size) {
 }
 float fogDepthOf(float d) { return d <= 0.0 ? farPlane : min(d, farPlane); }
 
-float spaceFogAmount(float dist) {
-  return min(1.0 - exp(-spaceFogDensity * dist), spaceFogMax);
-}
-
 // The star's light the medium scatters toward the eye, per unit of the medium
 // it crosses, looking along V with the star toward L: Henyey-Greenstein,
 // forward (g 0.6: about 10x looking toward the star, 1x at 60 degrees, 0.4x
 // sideways, 0.16x away), plus a quarter isotropic (the haze is sunlit from
-// every angle), tinted by the nebula round the star. light/volfog gathers it
-// along each ray; spaceFogGlow below takes it over a uniform medium.
+// every angle), tinted by the nebula round the star. light/fog_integrate
+// gathers it along each view ray.
 const float spaceFogGlowStrength = 0.08;
 
 vec3 spaceFogGlowLight(vec3 V, vec3 L, vec3 lightColor) {
@@ -115,22 +110,6 @@ vec3 spaceFogGlowLight(vec3 V, vec3 L, vec3 lightColor) {
   float lum = dot(neb, vec3(0.2126, 0.7152, 0.0722));
   vec3 tint = lum > 1e-5 ? mix(vec3(1.0), min(neb / lum, vec3(3.0)), 0.95) : vec3(1.0);
   return lightColor * tint * (spaceFogGlowStrength * lobe);
-}
-
-// The glow the volumetric pass adds to everything it fogs, over `dist` of a
-// uniform medium (without the nebula wisps or the planets' shadows): for what
-// is drawn after the composite over a backdrop that already has it (rings), so
-// it is not darker than the haze round it. The star's light colour comes from
-// the view block (Renderer:setStarLight, set by CelestialLightingSystem): the
-// same light as the fog pass's.
-#define spaceStarLight (ubo_starLight.xyz)
-
-vec3 spaceFogGlow(vec3 V, float dist) {
-  return spaceFogGlowLight(V, normalize(starDir), spaceStarLight) * (1.0 - exp(-spaceFogDensity * dist));
-}
-
-vec3 spaceFog(vec3 color, vec3 V, float dist) {
-  return mix(color, spaceFogColor(V), spaceFogAmount(dist));
 }
 
 #endif

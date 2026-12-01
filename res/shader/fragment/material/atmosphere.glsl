@@ -5,6 +5,7 @@
 #include scattering2
 #include draw_block
 #include space_fog
+#include fog
 
 #define origin (mWorld[3].xyz)    // camera-relative position of the planet
 #define rPlanet (drawScale.x)     // the body's scale
@@ -27,14 +28,10 @@ void main() {
   vec3 N = normalize(normal);
   vec3 V = normalize(pos - eye);
   vec4 atmo = atmosphereDefault(V, eye - origin, rPlanet, rAtmo);
-  float depth = length(pos - eye);
-  float a = exp(-max(0.0, depth / (1.0e6) - 1.0) / 0.01);
-  a = 1.0;
-  vec4 c = a * vec4(atmo.xyz, atmo.w);
-  // Drawn after the composite fogs the planet: into the same haze, with the
-  // star's glow in it that the sky round the planet has too (without it the
-  // limb is a dark outline against the glowing haze).
-  c.xyz = spaceFog(c.xyz, V, depth) + spaceFogGlow(V, depth);
+  vec4 c = atmo;
+  // Drawn after the composite fogs the planet: through the same fog at its
+  // own depth (the haze with the star's glow in it, the clouds, the storms).
+  c.xyz = applyFog(c.xyz, pos);
   outColor = c;
   FRAGMENT_CORRECT_DEPTH;
 }
