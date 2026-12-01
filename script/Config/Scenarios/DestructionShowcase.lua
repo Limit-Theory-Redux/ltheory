@@ -25,7 +25,9 @@ local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local Helpers = require("Config.Scenarios.Helpers")
 local PhysicsComponents = require("Modules.Physics.Components")
 
-local KINDS = { "Fighter", "Hauler", "Frigate", "Bomber", "Miner" }
+local KINDS = { "Fighter", "Hauler", "Frigate", "Bomber", "Miner", "Station" }
+-- The station: a foundry this many metres across (its radius), at this health.
+local STATION_KIND, STATION_RADIUS_M, STATION_HEALTH = "Foundry", 1500, 20000
 local DISTANCE = 0.06 -- from the player's ship (game units, 1 = 10 km)
 local HIT_S = tonumber(os.getenv("LTHEORY_DESTRUCTION_HIT_S")) or 1.2
 -- The share of its hull each hit takes.
@@ -117,10 +119,30 @@ local function spawn(game)
     local data = game.scenarioData
     clear(game)
     local kindName = KINDS[data.kind]
-    local kind = ShipKinds[kindName]
-    local hull = kind.hull or Enums.ShipHulls.Solo
     local style = HullStyles.forFactionType(Enums.FactionType[data.style])
     data.serial = data.serial + 1
+    data.untilHit = HIT_S
+    data.dead = false
+    data.wreckAt, data.salvaging = nil, false
+    if kindName == "Station" then
+        -- A station: it dies as the largest hulls do and burns out (no wreck: it stays).
+        local radius = require("Config.Gen.UniverseScaleConfig"):toGameUnits(STATION_RADIUS_M, "starSystem")
+        data.handle = game.constructManager:createStation({ seed = data.seed + data.serial * 101,
+            config = { position = data.anchor, scale = radius, isKinematic = true,
+                generation = HullStyles.stationGenerationOf(style, STATION_KIND) } })
+        local body = data.handle.rigidBody
+        body:setScale(body:getScale() * radius / body:getBoundingRadius())
+        game:addSceneConstruct(data.handle, "Station")
+        local health = data.handle.root:get(CoreComponents.Health)
+        health:setMaxHealth(STATION_HEALTH)
+        health:setCurrentHealth(STATION_HEALTH)
+        data.sizeClass, data.station = "capital", true
+        focus(game, data.handle.root, Helpers.radius(data.handle.root))
+        return
+    end
+    data.station = false
+    local kind = ShipKinds[kindName]
+    local hull = kind.hull or Enums.ShipHulls.Solo
     data.design = { seed = data.seed + data.serial * 101, hull = hull, generation = HullStyles.generationOf(style, kindName) }
     data.handle = game.constructManager:createShip({
         seed = data.design.seed,
@@ -139,9 +161,6 @@ local function spawn(game)
     health:setMaxHealth(kind.hullHealth or 600)
     health:setCurrentHealth(kind.hullHealth or 600)
     data.sizeClass = kind.sizeClass or "small"
-    data.untilHit = HIT_S
-    data.dead = false
-    data.wreckAt, data.salvaging = nil, false
     focus(game, data.handle.root, Helpers.radius(data.handle.root))
 end
 
@@ -158,7 +177,7 @@ local function hit(game, share)
         data.dead = true
         DestructionSystem:begin(ship, data.sizeClass)
         local dying = ship:get(Salvage.Dying)
-        if dying and data.breaks ~= nil then dying.breaksUp = data.breaks end
+        if dying and data.breaks ~= nil and not data.station then dying.breaksUp = data.breaks end
     end
 end
 
@@ -207,7 +226,7 @@ return {
         local data = game.scenarioData
         if dt <= 0 then return end
         local ship = data.handle and data.handle.root
-        if data.dead and ship and not DestructionSystem:isDying(ship) then leaveWreck(game) end
+        if data.dead and ship and not data.station and not DestructionSystem:isDying(ship) then leaveWreck(game) end
         if SALVAGE and data.wreckAt and not data.salvaging and Engine:getTime() - data.wreckAt > SALVAGE_AFTER_S then
             salvage(game)
         end
