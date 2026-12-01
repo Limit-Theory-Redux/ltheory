@@ -274,10 +274,13 @@ local function ensureDenseStorage(self, componentType)
     return storage
 end
 
+---Adds `component` to `entity`. An entity holds one component per type:
+---adding a type it already has replaces the old component for `get`,
+---`view` and every other lookup.
 ---@generic T
 ---@param entity Entity
 ---@param component T
----@return T|nil
+---@return T|nil component, or nil when the entity doesn't exist
 function Registry:add(entity, component)
     local entityId = entity.id
     local archetype = component:getArchetype()
@@ -291,7 +294,12 @@ function Registry:add(entity, component)
     local dense = storage.dense
     local entityMap = storage.entityMap
 
-    if not sparse[entityId] then
+    -- `view` iterates `dense` while `get` reads `sparse`: a replacement takes
+    -- over the old component's dense slot so both return the same object.
+    local index = entityMap[entityId]
+    if index then
+        dense[index] = component
+    else
         table.insert(dense, component)
         entityMap[entityId] = #dense
     end
