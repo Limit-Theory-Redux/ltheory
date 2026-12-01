@@ -3,6 +3,8 @@ local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFi
 local AsteroidMeshPool  = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local CoreComponents = require("Modules.Core.Components")
 local Pipelines = require("Render.Pipelines")
+local AsteroidOre = require("Modules.CelestialObjects.Systems.AsteroidOre")
+local AsteroidSpinSystem = require("Modules.CelestialObjects.Systems.AsteroidSpinSystem")
 
 --- AsteroidBeltRenderer — performant batch renderer for asteroid belts/rings.
 --- Chunked instancing (article-derived): asteroids are partitioned into
@@ -64,7 +66,7 @@ function AsteroidBeltRenderer.setRenderDistSq(distSq)
 end
 
 --- Generate asteroid transforms for a belt
----@param params table { orbitRadius, width, count, inclination, seed, minScale, maxScale }
+---@param params table { orbitRadius, width, count, inclination, seed, minScale, maxScale, sizePower }
 ---@return table asteroids Array of { px, py, pz, rotSeed, scale }
 function AsteroidBeltRenderer.generateBeltAsteroids(params)
     local rng = RNG.Create(params.seed or 12345)
@@ -100,7 +102,9 @@ function AsteroidBeltRenderer.generateBeltAsteroids(params)
         local py = vertOffset * cosIncl - flatZ * sinIncl
         local pz = vertOffset * sinIncl + flatZ * cosIncl
 
-        local scale = minScale + (maxScale - minScale) * rng:getUniform() * rng:getUniform()
+        -- Skewed small: u^power (two uniforms multiplied by default, as before)
+        local u = params.sizePower and rng:getUniform() ^ params.sizePower or rng:getUniform() * rng:getUniform()
+        local scale = minScale + (maxScale - minScale) * u
         local rotSeed = rng:get31()
 
         table.insert(asteroids, {
@@ -476,28 +480,31 @@ local function buildField(asteroidData, list)
         fIndices, total, fCentroids, CHUNK_COUNT * 3)
 end
 
---- The static instance texture of `list` (indices into asteroidData): 4 RGBA32F
---- texels per rock as in createRenderFn, texel 0's w the rock's tint jitter.
+--- The static instance texture of `list` (indices into asteroidData): 5 RGBA32F
+--- texels per rock (W = 4095, a multiple of 5, so a rock never straddles a row):
+---   0..2  rotScale columns at spin time 0; w: tint jitter, ore look (AsteroidOre,
+---         index + 1; 0 none), richness
+---   3     position xyz, scale
+---   4     spin axis xyz (the body's axes), rate (rad/s; AsteroidSpinSystem)
 ---@return Tex2D
 local function buildStaticTex(asteroidData, list)
     local n = #list
-    local W = 4096
-    local H = math.max(1, math.ceil(n * 4 / W))
+    local W = 4095
+    local H = math.max(1, math.ceil(n * 5 / W))
     local bytes = ffi.new('uint8_t[?]', W * H * 16)
     local f = ffi.cast('float*', bytes)
     for k = 1, n do
         local a = asteroidData[list[k]]
-        local rng = RNG.Create(a.rotSeed)
-        local ax, ay, az = rng:getUniform() - 0.5, rng:getUniform() - 0.5, rng:getUniform() - 0.5
-        local len = math.sqrt(ax * ax + ay * ay + az * az)
-        if len > 0.001 then ax, ay, az = ax / len, ay / len, az / len end
-        local rot = Quat.FromAxisAngle(Vec3f(ax, ay, az), rng:getUniform() * math.pi * 2)
+        local rot, rng = AsteroidSpinSystem.baseRotation(a.rotSeed)
         local m = Matrix.FromPosRotScale(Vec3f(0, 0, 0), rot, a.scale)
-        local b = (k - 1) * 16
+        local sx, sy, sz, rate = AsteroidSpinSystem.spinOf(a.rotSeed, a.scale)
+        local look = a.ore and AsteroidOre.lookOf(a.ore)
+        local b = (k - 1) * 20
         f[b + 0], f[b + 1], f[b + 2], f[b + 3] = m.m[0], m.m[1], m.m[2], rng:getUniform() * 2 - 1
-        f[b + 4], f[b + 5], f[b + 6], f[b + 7] = m.m[4], m.m[5], m.m[6], 0
-        f[b + 8], f[b + 9], f[b + 10], f[b + 11] = m.m[8], m.m[9], m.m[10], 0
+        f[b + 4], f[b + 5], f[b + 6], f[b + 7] = m.m[4], m.m[5], m.m[6], look and look.index + 1 or 0
+        f[b + 8], f[b + 9], f[b + 10], f[b + 11] = m.m[8], m.m[9], m.m[10], a.richness or 0
         f[b + 12], f[b + 13], f[b + 14], f[b + 15] = a.px, a.py, a.pz, a.scale
+        f[b + 16], f[b + 17], f[b + 18], f[b + 19] = sx, sy, sz, rate
     end
     local tex = Tex2D.Create(W, H, TexFormat.RGBA32F, { usage = bit.bor(TexUsage.Data, TexUsage.CopyDst) })
     tex:setDataBytes(Bytes.FromData(bytes, W * H * 16), PixelFormat.RGBA, DataFormat.Float)
@@ -526,7 +533,7 @@ function AsteroidBeltRenderer.createVariantRenderFn(asteroidData, set)
     local lists, localOf = {}, {}
     for i = 1, nAst do
         local a = asteroidData[i]
-        local v = set:pick(a.rotSeed, a.scale)
+        local v = set:pick(a.rotSeed, a.scale, a.ore)
         local l = lists[v.index]
         if not l then l = {}; lists[v.index] = l end
         l[#l + 1] = i
@@ -539,7 +546,18 @@ function AsteroidBeltRenderer.createVariantRenderFn(asteroidData, set)
         local v = set.variants[vi]
         local shader = v.spec and procShader or legacyShader
         local matGroup = BindGroupDesc.Create(shader, 1)
-        matGroup:texture('texDiffuse', rockTex:view(), Samplers.LinearMipRepeatAniso)
+        -- A procedural shader that failed to compile (the error shader has no
+        -- samplers) falls back to the legacy one, as a failed mesh does
+        if not pcall(matGroup.texture, matGroup, 'texDiffuse', rockTex:view(), Samplers.LinearMipRepeatAniso) then
+            Log.Warn("AsteroidBeltRenderer: procedural asteroid shader unusable, drawing with the legacy one")
+            shader = legacyShader
+            matGroup = BindGroupDesc.Create(shader, 1)
+            matGroup:texture('texDiffuse', rockTex:view(), Samplers.LinearMipRepeatAniso)
+        end
+        if shader == procShader then
+            local veinTex = (v.veins and v.veins.tex) or AsteroidOre.noVeins()
+            matGroup:texture('texVeins', veinTex:view(), Samplers.LinearClamp)
+        end
         local instGroup = BindGroupDesc.Create(shader, 2)
         local staticTex = buildStaticTex(asteroidData, list)
         instGroup:texture('instanceDataTex', staticTex:view(), Samplers.Point)
@@ -632,6 +650,7 @@ function AsteroidBeltRenderer.createVariantRenderFn(asteroidData, set)
 
         local pass = nil
         local workers = beltWorkers()
+        local spinClock = AsteroidSpinSystem.clock()
         for _, g in ipairs(groups) do
             local field = g.field
             libphx.InstanceField_SetWorkers(field, workers)
@@ -648,7 +667,16 @@ function AsteroidBeltRenderer.createVariantRenderFn(asteroidData, set)
                 params.originRelEye.x = entPosX - eyeX
                 params.originRelEye.y = entPosY - eyeY
                 params.originRelEye.z = entPosZ - eyeZ
-                if g.variant.spec then AsteroidProcMesh.writeSurface(params, g.variant.spec) end
+                if g.shader == procShader then
+                    AsteroidProcMesh.writeSurface(params, g.variant.spec)
+                    params.spinClock.x = spinClock
+                    local x = g.variant.veins and g.variant.veins.xform
+                    if x then
+                        params.veinXform.x, params.veinXform.y, params.veinXform.z, params.veinXform.w = x[1], x[2], x[3], x[4]
+                    else
+                        params.veinXform.w = 0
+                    end
+                end
                 for k = 0, libphx.InstanceField_GetLodOrderLen(field) - 1 do
                     local lod = libphx.InstanceField_GetLodOrder(field, k)
                     if libphx.InstanceField_GetCount(field, lod) > 0 then

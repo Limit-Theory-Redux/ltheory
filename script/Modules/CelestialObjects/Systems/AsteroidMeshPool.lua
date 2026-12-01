@@ -147,36 +147,108 @@ local function legacySet(self)
     return AsteroidVariantSet("legacy", variants)
 end
 
---- Generate the procedural variants (Config.gen.asteroids.pool per size class).
---- A variant whose generation fails is replaced by a legacy mesh.
-local function proceduralSet(self)
+-- Procedural meshes by key, built when a field first needs them (false: failed)
+local procMeshes = {}
+
+local function nameHash(str)
+    local h = 7
+    for i = 1, #str do h = (h * 131 + str:byte(i)) % 2147483629 end
+    return h
+end
+
+--- A procedural mesh, shared by every field that draws it: the `i`th rock of
+--- `archetype` in `sizeClass`, with chips and strata at `detail`. Built (or loaded
+--- from the disk cache) on first use; nil when generation failed.
+---@return table|nil { lodMesh, spec }
+function AsteroidMeshPool:procMesh(sizeClass, archetype, i, detail)
+    local key = string.format("%s:%s:%d:%.2f", sizeClass, archetype, i, detail)
+    local entry = procMeshes[key]
+    if entry ~= nil then return entry or nil end
+    local AsteroidProcMesh = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
+    local seed = Config.gen.asteroids.pool.seed + nameHash(sizeClass .. archetype) % 100003 + i * 7919
+    local ok, spec = pcall(AsteroidProcMesh.roll, seed, { sizeClass = sizeClass, archetype = archetype, detail = detail })
+    local lodMesh, stats
+    if ok then ok, lodMesh, stats = pcall(AsteroidProcMesh.generate, spec, LOD_RANGES, PROC_CACHE_DIR) end
+    if ok and lodMesh then
+        local vok, veins = pcall(require("Modules.CelestialObjects.Systems.AsteroidOre").veinsFor, spec, stats.xform)
+        if not vok then Log.Warn("AsteroidMeshPool: veins of %s failed (%s)", key, tostring(veins)) end
+        entry = { lodMesh = lodMesh, spec = spec, veins = vok and veins or nil }
+        if not stats.cached then
+            Log.Info("AsteroidMeshPool: generated %s in %.0f ms", key, stats.ms)
+        end
+    else
+        Log.Warn("AsteroidMeshPool: procedural %s failed (%s)", key, tostring(ok and "no mesh" or lodMesh or spec))
+        entry = false
+    end
+    procMeshes[key] = entry
+    return entry or nil
+end
+
+--- A field profile (Config.gen.asteroidProfiles) with Default's values where it has none.
+---@param profile table|string|nil
+---@return table
+function AsteroidMeshPool.profile(profile)
+    local profiles = Config.gen.asteroidProfiles
+    if rawtype(profile) == "string" then profile = profiles[profile] end
+    local base = profiles.Default
+    if not profile or profile == base then return base end
+    local out = {}
+    for k, v in pairs(base) do out[k] = v end
+    for k, v in pairs(profile) do out[k] = v end
+    return out
+end
+
+--- The variants a field of `profile` draws from: its palette, per size class so
+--- many meshes of the types its profile weights, each with a composition its
+--- materials weight and a surface of its own (the meshes are shared between
+--- fields; the surfaces are the field's). A mesh that failed is replaced by a
+--- legacy one.
+---@param profile table|string|nil
+---@param seed integer
+---@return AsteroidVariantSet
+function AsteroidMeshPool:beltSet(profile, seed)
     local AsteroidProcMesh = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
     local c = Config.gen.asteroids
-    local variants, totalMs, failed, cached = {}, 0, 0, 0
+    profile = AsteroidMeshPool.profile(profile)
+    local rng = RNG.Create(seed)
+    local variants = {}
     local t0 = TimeStamp.Now()
-    for ci, cls in ipairs(AsteroidProcMesh.SIZE_CLASSES) do
-        for i = 1, c.pool[cls] or 0 do
-            local seed = c.pool.seed + ci * 100003 + i * 7919
-            local ok, spec = pcall(AsteroidProcMesh.roll, seed, { sizeClass = cls })
-            local lodMesh, stats
-            if ok then
-                ok, lodMesh, stats = pcall(AsteroidProcMesh.generate, spec, LOD_RANGES, PROC_CACHE_DIR)
+    for _, cls in ipairs(AsteroidProcMesh.SIZE_CLASSES) do
+        local weights = profile.archetypes[cls] or c.archetypeWeights[cls]
+        for _ = 1, (profile.palette and profile.palette[cls]) or 6 do
+            local archetype = AsteroidProcMesh.pickWeighted(rng, AsteroidProcMesh.ARCHETYPES, weights)
+            local i = rng:getInt(1, c.pool.perArchetype)
+            local entry = self:procMesh(cls, archetype, i, (profile.detail or c.detail)[cls] or 1)
+            -- Its composition: the profile's materials times the type's own leaning
+            local own = c.compositionWeights[archetype] or {}
+            local mix, total = {}, 0
+            for _, comp in ipairs(AsteroidProcMesh.COMPOSITIONS) do
+                mix[comp] = (profile.materials[comp] or 0) * ((own[comp] or 0) + 0.25)
+                total = total + mix[comp]
             end
-            if ok and lodMesh then
-                variants[#variants + 1] = { lodMesh = lodMesh, spec = spec, sizeClass = cls }
-                totalMs = totalMs + stats.ms
-                if stats.cached then cached = cached + 1 end
+            if total <= 0 then mix = profile.materials end
+            local composition = AsteroidProcMesh.pickWeighted(rng, AsteroidProcMesh.COMPOSITIONS, mix)
+            if entry then
+                variants[#variants + 1] = {
+                    lodMesh = entry.lodMesh,
+                    veins = entry.veins,
+                    sizeClass = cls,
+                    spec = {
+                        archetype = archetype, composition = composition, sizeClass = cls, shape = entry.spec.shape,
+                        surface = AsteroidProcMesh.rollSurface(rng:get31(), composition, profile.albedo),
+                    },
+                }
             else
-                failed = failed + 1
-                Log.Warn("AsteroidMeshPool: procedural variant %s/%d failed (%s), using a legacy mesh",
-                    cls, i, tostring(ok and "no mesh" or lodMesh or spec))
-                variants[#variants + 1] = { lodMesh = self:getFromSeed(seed), sizeClass = cls }
+                variants[#variants + 1] = { lodMesh = self:getFromSeed(seed + #variants), sizeClass = cls }
             end
         end
     end
-    Log.Info("AsteroidMeshPool: %d procedural variants in %.0f ms (%d from the disk cache, %d fell back to legacy)",
-        #variants, t0:getElapsedMs(), cached, failed)
+    Log.Info("AsteroidMeshPool: field palette %s: %d variants in %.0f ms", profile.name or "?", #variants, t0:getElapsedMs())
     return AsteroidVariantSet("procedural", variants)
+end
+
+local function proceduralSet(self)
+    return self:beltSet(Config.gen.asteroidProfiles.Default, Config.gen.asteroids.pool.seed)
 end
 
 --- The variants a use draws from (built once per style and shared).

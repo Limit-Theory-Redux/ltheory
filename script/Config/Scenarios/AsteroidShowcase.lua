@@ -9,7 +9,9 @@
 -- Scripted views (captures): LTHEORY_ASTEROID_VIEW=grid|close|belt,
 -- LTHEORY_ASTEROID_FOCUS=<row>,<col> (1-based, row 1 is legacy) for close,
 -- LTHEORY_ASTEROID_SEED=<n> the first column's seed, LTHEORY_ASTEROID_LABELS=0 hides labels,
--- LTHEORY_ASTEROID_ORBIT=<yaw>,<pitch> (radians) the orbit camera's angles.
+-- LTHEORY_ASTEROID_ORBIT=<yaw>,<pitch> (radians) the orbit camera's angles,
+-- LTHEORY_ASTEROID_PROFILE=<name> the belt's field profile (Config.gen.asteroidProfiles),
+-- LTHEORY_ASTEROID_GRID=0 leaves the grid out (a belt alone).
 
 local Registry = require("Core.ECS.Registry")
 local PhysicsComponents = require("Modules.Physics.Components")
@@ -20,6 +22,7 @@ local Materials = require("Shared.Registries.Materials")
 local AsteroidProcMesh = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
 local AsteroidMeshPool = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
+local AsteroidSpinSystem = require("Modules.CelestialObjects.Systems.AsteroidSpinSystem")
 local GenerateLegacyMesh = require("Core.ECS.Mesh.CelestialObjects.AsteroidMesh")
 local Helpers = require("Config.Scenarios.Helpers")
 local Rulesets = require("Config.Gen.Rulesets")
@@ -67,6 +70,11 @@ local function addRock(game, pos, rot, lodMesh, material, label, info)
     rb:setRot(rot)
     rb:setScale(RADIUS)
     entity:add(PhysicsComponents.RigidBody()):setRigidBody(rb)
+    -- Turning on an axis of its own (AsteroidSpinSystem); LTHEORY_ASTEROID_SPIN=0 holds it still
+    if os.getenv("LTHEORY_ASTEROID_SPIN") ~= "0" then
+        local x, y, z, rate = AsteroidSpinSystem.spinOf(info.seed or 1, 2.0)
+        entity:add(CelestialComponents.Spin(rot, Vec3f(x, y, z), rate))
+    end
     game:addSceneEntity(entity, { label = data.labels and label or nil, addBody = true })
     data.entities[#data.entities + 1] = entity
     info.entity = entity
@@ -147,12 +155,14 @@ local function buildBelt(game)
     local beltEntity = CelestialEntities.AsteroidBelt(data.seed + 99)
     -- The belt's ring passes through the grid's centre
     beltEntity:get(PhysicsComponents.Transform):setPos(Position(center.x - orbitRadius, center.y, center.z))
+    -- LTHEORY_ASTEROID_PROFILE names a field profile (Config.gen.asteroidProfiles)
+    local profile = AsteroidMeshPool.profile(os.getenv("LTHEORY_ASTEROID_PROFILE"))
     local style = AsteroidMeshPool.styleFor("belt")
-    local meshes = style == "procedural" and AsteroidMeshPool:variantSet("belt")
+    local meshes = style == "procedural" and AsteroidMeshPool:beltSet(profile, data.seed)
         or AsteroidMeshPool:getFromSeed(data.seed)
     local asteroids = AsteroidBeltRenderer.generateBeltAsteroids({
         orbitRadius = orbitRadius, width = width, count = 6000, inclination = 0,
-        seed = data.seed, minScale = 0.03, maxScale = 1.2,
+        seed = data.seed, minScale = 0.03, maxScale = 1.2, sizePower = profile.sizes.power,
     })
     -- Keep the grid itself clear
     for _, a in ipairs(asteroids) do
@@ -161,6 +171,8 @@ local function buildBelt(game)
             a.py = a.py + (a.py >= 0 and 1 or -1) * data.gridSize
         end
     end
+    -- Ore along it, from the profile's mix or the default one
+    require("Modules.CelestialObjects.Systems.AsteroidOre").assignBelt(asteroids, nil, data.seed, profile.ore)
     beltEntity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, meshes))
     local renderCmp = beltEntity:get(RenderComp)
     if not renderCmp then
@@ -172,7 +184,7 @@ local function buildBelt(game)
     game:addSceneEntity(beltEntity)
     data.entities[#data.entities + 1] = beltEntity
     data.belt = beltEntity
-    Log.Info("AsteroidShowcase: belt of %d rocks (%s)", #asteroids, style)
+    Log.Info("AsteroidShowcase: belt of %d rocks (%s, profile %s)", #asteroids, style, profile.name or "?")
 end
 
 local function applyOrbit(game)
@@ -206,7 +218,11 @@ end
 local function build(game)
     local data = game.scenarioData
     clear(game)
-    buildGrid(game)
+    if os.getenv("LTHEORY_ASTEROID_GRID") == "0" then
+        data.gridSize = 6
+    else
+        buildGrid(game)
+    end
     local view = os.getenv("LTHEORY_ASTEROID_VIEW") or "grid"
     if view == "belt" or data.showBelt then
         data.showBelt = true

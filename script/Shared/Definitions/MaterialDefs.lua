@@ -42,9 +42,11 @@ MaterialType {
         surfA = Vec4f(1.0, 0.0, 0.5, 0.0),
         surfB = Vec4f(0.62, 0.52, 0.40, 0.9),
         surfC = Vec4f(0.70, 0.60, 0.47, 0.0),
+        veinXform = Vec4f(0, 0, 0, 0),
     },
     textures = {
         texDiffuse = { tex = Cache.Texture('rock') },
+        texVeins   = { sampler = Samplers.LinearClamp }, -- AsteroidOre.writeMaterial sets it
     },
 }
 

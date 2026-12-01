@@ -29,6 +29,8 @@ local Rendering               = require("Modules.Rendering.Components")
 local Materials               = require("Shared.Registries.Materials")
 local AsteroidProcMesh        = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
 local AsteroidMeshPool        = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
+local AsteroidOre             = require("Modules.CelestialObjects.Systems.AsteroidOre")
+local Items                   = require("Shared.Registries.Items")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
 local OrbitCameraController   = require("Modules.Cameras.Managers.CameraControllers.OrbitCameraController")
@@ -90,14 +92,19 @@ function AsteroidGalleryTestbed:buildRocks()
                 if ok then
                     totalMs, count = totalMs + stats.ms, count + 1
                     rock.lodMesh, rock.spec = lodMesh, spec
-                    rock.material = function()
+                    -- Its ore, by its composition, in its veins
+                    local ore, richness = AsteroidOre.forComposition(seed, spec.composition)
+                    local veins = AsteroidOre.veinsFor(spec, stats.xform)
+                    rock.material = function(oreOverride)
                         local m = Materials.AsteroidProc:instance()
                         AsteroidProcMesh.writeSurface(m:params(), spec)
+                        AsteroidOre.writeMaterial(m, oreOverride or ore, richness, veins)
                         m:commit()
                         return m
                     end
                     rock.name = string.format("%s %s-type %s", kind, spec.composition, spec.sizeClass)
-                    rock.info = AsteroidProcMesh.describe(spec)
+                    rock.info = string.format("%s; %s, richness %.2f, %d vein roots", AsteroidProcMesh.describe(spec),
+                        Items:getDefinition(ore).name, richness, veins and #veins.spots or 0)
                 else
                     Log.Warn("AsteroidGallery: [%d,%d] generation failed (%s), legacy shown", r, col, tostring(lodMesh))
                     rock.lodMesh = AsteroidMeshPool:getFromSeed(seed)
@@ -123,14 +130,14 @@ function AsteroidGalleryTestbed:clearScene()
     self.shown = {}
 end
 
-function AsteroidGalleryTestbed:place(rock, pos, rot)
+function AsteroidGalleryTestbed:place(rock, pos, rot, ore)
     local entity = CelestialEntities.Asteroid(rock.seed)
     local t = entity:get(PhysicsComponents.Transform)
     t:setPos(pos)
     t:setRot(rot)
     t:setScale(RADIUS)
     entity:remove(RenderComp)
-    entity:add(RenderComp({ { mesh = rock.lodMesh:get(0), material = rock.material() } }))
+    entity:add(RenderComp({ { mesh = rock.lodMesh:get(0), material = rock.material(ore) } }))
     -- The renderer places a mesh by its rigid body: a kinematic sphere
     local rb = RigidBody.CreateSphere()
     rb:setKinematic(true)
@@ -166,6 +173,44 @@ function AsteroidGalleryTestbed:showTurntable(index)
     end
     self.camera:setAngles(0, 0)
     self.camera:setDistances({ distance = SPACING * 2.55, minDistance = RADIUS, maxDistance = 100, zoomRatio = 0.15 })
+end
+
+-- Every ore on one rock: the six ores (Config.gen.asteroids.ore.looks), 3 x 2, the same side up
+local ORE_NAMES = { "SilicateOre", "IronOre", "CopperOre", "AluminumOre", "BerylliumOre", "ThoriumOre" }
+
+function AsteroidGalleryTestbed:showOres(index)
+    self:clearScene()
+    self.view, self.current = "ores", index
+    local rock = self.rocks[index]
+    for i, name in ipairs(ORE_NAMES) do
+        local c, r = (i - 1) % 3, math.floor((i - 1) / 3)
+        self:place(rock, Position((c - 1) * SPACING, (0.5 - r) * SPACING, 0), GRID_TURN, Items.RawMaterials[name].id)
+    end
+    self.camera:setAngles(0, 0)
+    self.camera:setDistances({ distance = SPACING * 2.55, minDistance = RADIUS, maxDistance = 100, zoomRatio = 0.15 })
+end
+
+-- A field profile's palette (LTHEORY_ASTEROID_PROFILE, Default when unset): every
+-- variant a belt of that profile draws, each with an ore by its composition
+function AsteroidGalleryTestbed:showPalette()
+    self:clearScene()
+    self.view, self.current = "palette", nil
+    local name = os.getenv("LTHEORY_ASTEROID_PROFILE") or "Default"
+    local set = AsteroidMeshPool:beltSet(name, self.seed)
+    self.paletteName = name
+    local n = #set.variants
+    local cols = math.ceil(math.sqrt(n * 1.6))
+    local rows = math.ceil(n / cols)
+    for i, v in ipairs(set.variants) do
+        local c, r = (i - 1) % cols, math.floor((i - 1) / cols)
+        local ore, richness
+        if v.spec then ore, richness = AsteroidOre.forComposition(self.seed + i, v.spec.composition) end
+        local rock = { seed = self.seed + i, lodMesh = v.lodMesh,
+            material = function() return set:material(v, ore, richness) end }
+        self:place(rock, Position((c - (cols - 1) / 2) * SPACING, ((rows - 1) / 2 - r) * SPACING, 0), GRID_TURN)
+    end
+    self.camera:setAngles(0, 0)
+    self.camera:setDistances({ distance = SPACING * math.max(rows, cols * 0.6) * 1.15, minDistance = RADIUS, maxDistance = 100, zoomRatio = 0.15 })
 end
 
 function AsteroidGalleryTestbed:showClose(index)
@@ -253,6 +298,8 @@ function AsteroidGalleryTestbed:onInit()
     local row, col = envPair("LTHEORY_ASTEROID_ROCK")
     local index = row and col and ((row - 1) * COLUMNS + col) or 1
     if view == "turntable" then self:showTurntable(index)
+    elseif view == "ores" then self:showOres(index)
+    elseif view == "palette" then self:showPalette()
     elseif view == "close" then self:showClose(index)
     else self:showGrid() end
 end
@@ -290,11 +337,14 @@ function AsteroidGalleryTestbed:onRender(data)
     CelestialLightingSystem:update(self.star)
     RenderCoreSystem:render(data)
     local lines
-    if self.current then
+    if self.view == "palette" then
+        lines = { string.format("Field profile %s: its palette (small rocks first, then medium, large), each with an ore", self.paletteName) }
+    elseif self.current then
         local rock = self.rocks[self.current]
         lines = { string.format("Asteroid gallery: row %d, column %d, seed %d", rock.row, rock.col, rock.seed), rock.name }
         if rock.info then lines[#lines + 1] = rock.info end
         if self.view == "turntable" then lines[#lines + 1] = "six sides: turned 0, 120, 240 degrees; top; underside; on its side" end
+        if self.view == "ores" then lines[#lines + 1] = "ores: silicate, iron, copper (top); aluminium, beryllium, thorium (bottom)" end
     else
         lines = { "Asteroid gallery (rows from the top):" }
         for row, kind in ipairs(self.rows) do lines[#lines + 1] = string.format("%d  %s", row, kind) end

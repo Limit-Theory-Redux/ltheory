@@ -640,6 +640,11 @@ function UniverseManager:_generateAsteroidBelt(rng, cfg, context)
         beltOrbitRadius, beltOffset, beltPos.x, beltPos.y, beltPos.z)
     belt:add(CoreComponents.Type(composition.type))
     belt:add(CelestialComponents.Composition(composition))
+    -- What its rocks are made of (Config.gen.asteroidProfiles, by name or the table), when the ruleset picks one
+    local beltProfile = cfg.asteroidBelts.aspects.profile
+        and RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.profile, context, "asteroidBelts.aspects.profile")
+    if rawtype(beltProfile) == "string" then beltProfile = Config.gen.asteroidProfiles[beltProfile] end
+    if rawtype(beltProfile) == "table" then belt:add(CelestialComponents.AsteroidProfile(beltProfile)) end
     belt:add(CelestialComponents.Density(density))
     local beltWidthGame = math.min(self.scaleConfig:auToGameUnits(widthAU, "starSystem"), beltOffset * 0.2)
     belt:add(SpatialComponents.Width(beltWidthGame))
@@ -693,6 +698,10 @@ function UniverseManager:_generateAsteroidRing(rng, cfg, context)
     ring:get(PhysicsComponents.Transform):setPos(parentPos)
     ring:add(CoreComponents.Type(composition.type))
     ring:add(CelestialComponents.Composition(composition))
+    local ringProfile = cfg.asteroidRings.aspects.profile
+        and RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.profile, context, "asteroidRings.aspects.profile")
+    if rawtype(ringProfile) == "string" then ringProfile = Config.gen.asteroidProfiles[ringProfile] end
+    if rawtype(ringProfile) == "table" then ring:add(CelestialComponents.AsteroidProfile(ringProfile)) end
     ring:add(CelestialComponents.Density(density))
     local ringWidthGame = math.min(self.scaleConfig:auToGameUnits(widthAU, "planet"), ringRadius * 0.5)
     ring:add(SpatialComponents.Width(ringWidthGame))

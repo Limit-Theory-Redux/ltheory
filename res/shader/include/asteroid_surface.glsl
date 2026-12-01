@@ -82,7 +82,7 @@ void asteroidSurface(vec3 p, float detail, float ao, vec4 surfA, vec4 surfB, vec
   float comp = surfA.x;
 
   // Rock: the tint, mottled at large scale, carrying the texture's detail
-  float mottle = asFbm(sp * 1.6, 4);
+  float mottle = asFbm(sp * 1.6, 3);
   float bands = asNoise(vec3(sp.x * 0.6, sp.y * 4.5, sp.z * 0.6)); // faint strata
   vec3 rock = surfB.rgb * surfB.w * (0.75 + 0.5 * mottle) * (0.9 + 0.2 * bands);
   vec3 c = rock * detail;
@@ -126,6 +126,47 @@ void asteroidSurface(vec3 p, float detail, float ao, vec4 surfA, vec4 surfB, vec
   }
 
   albedo = c;
+}
+
+/* -- Ore -----------------------------------------------------------------------
+   Ore in the rock's veins (AsteroidProcMesh.veins: branching lightning across
+   the rock as sheets, baked into a volume): `vein` is that volume at the point,
+   x the signed distance across the nearest vein in its own half-thicknesses (the
+   vein where |x| < 1), y its order (0 a trunk, 1 the finest branch). Trunks
+   always carry ore, finer branches the richer the rock. Three soft layers blend
+   it into the host rock: the vein (its edge wandering a little), an alteration
+   halo fading away from it, and grains of ore scattered close by. The ore's
+   colour never fully replaces the rock, whose texture shows through it.
+     oreA  rgb the ore's colour, w richness (0 none)
+     oreB  x metallic, y extra brightness, w crystals */
+float asVeinCarry(float order, float rich) {
+  return 1.0 - smoothstep(rich * 1.1 - 0.2, rich * 1.1 + 0.05, order);
+}
+
+void asOre(vec3 sp, vec2 vein, vec4 oreA, vec4 oreB, float detail, float near,
+           inout vec3 c, inout float rough, inout float material) {
+  if (oreA.w <= 0.0) return;
+  float rich = oreA.w;
+  float carry = asVeinCarry(vein.y, rich);
+  if (carry <= 0.0) return;
+  // Thicknesses from the vein's middle; its edge wanders, so it reads as rock
+  float d = abs(vein.x) + 0.6 * (asFbm(sp * 11.0, 2) - 0.5) * (0.4 + 0.6 * near);
+  float body = (1.0 - smoothstep(0.7, 1.3, d)) * carry;
+  float halo = (1.0 - smoothstep(1.0, 5.0 + 5.0 * rich, d)) * carry;
+  // Grains: scattered by the veins, denser in richer rock
+  float grain = 0.0;
+  if (near > 0.0) {
+    float p = mix(0.97, 0.84 - 0.06 * rich, halo);
+    grain = smoothstep(p, p + 0.03, asNoise(sp * 64.0)) * halo * near;
+  }
+  vec3 tex = vec3(mix(1.0, detail, 0.6));
+  vec3 oreCol = oreA.rgb * tex * (1.0 + 0.2 * oreB.y);
+  if (oreB.w > 0.5) oreCol *= 1.0 + 0.35 * grain;
+  // Alteration: the rock round the vein takes on a dull trace of the ore
+  c = mix(c, mix(c, oreA.rgb * 0.45 * tex, 0.6), 0.4 * halo);
+  float m = clamp(0.75 * body + 0.5 * grain, 0.0, 0.75);
+  c = mix(c, oreCol, m);
+  if (m > 0.35) rough = oreB.x > 0.5 ? 0.6 : 0.75;
 }
 
 #endif

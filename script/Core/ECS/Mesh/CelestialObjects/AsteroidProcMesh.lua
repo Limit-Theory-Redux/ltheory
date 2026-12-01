@@ -40,6 +40,9 @@ local function pickWeighted(rng, order, weights)
     return order[1]
 end
 
+--- The key of `order` picked by `weights` (order fixes the result for a seed).
+AsteroidProcMesh.pickWeighted = function(rng, order, weights) return pickWeighted(rng, order, weights) end
+
 local function randDir(rng)
     local x, y, z = rng:getGaussian(), rng:getGaussian(), rng:getGaussian()
     local l = math.sqrt(x * x + y * y + z * z)
@@ -390,8 +393,36 @@ function shapes.metallic(rng, s, big)
     s.chipCount = { math.floor(range(rng, 6, 14)), 0.04, 0.14, { 0.04, 0.1 } }
 end
 
+--- The surface of a rock of `composition` (colours, regolith, veins, ice), rolled
+--- from `seed`; `albedo` scales its brightness (a field profile's).
+---@param seed integer
+---@param composition string "C"|"S"|"M"|"D"
+---@param albedo number|nil
+---@return table surface
+function AsteroidProcMesh.rollSurface(seed, composition, albedo)
+    local comp = cfg().compositions[composition]
+    local srng = RNG.Create(seed * 131 + 17)
+    local j = comp.jitter
+    local function tint(t)
+        local k = 1 + range(srng, -j, j) * 2
+        return { t[1] * k * (1 + range(srng, -j, j)), t[2] * k * (1 + range(srng, -j, j)), t[3] * k * (1 + range(srng, -j, j)) }
+    end
+    return {
+        compId = comp.id,
+        seed = srng:getUniformRange(0, 100),
+        regolith = range(srng, comp.regolithAmount[1], comp.regolithAmount[2]),
+        veins = range(srng, comp.veins[1], comp.veins[2]),
+        rock = tint(comp.rock),
+        albedo = range(srng, comp.albedo[1], comp.albedo[2]) * (albedo or 1),
+        regolithTint = tint(comp.regolith),
+        ice = range(srng, comp.ice[1], comp.ice[2]),
+    }
+end
+
 --- Roll a procedural asteroid. `opts`: sizeClass ("small"|"medium"|"large", rolled
---- from the seed when absent), archetype and composition (forced instead of rolled).
+--- from the seed when absent), archetype and composition (forced instead of rolled),
+--- detail (x its chips and strata; Config.gen.asteroids.detail of its size class
+--- when absent), albedo (x its surface's brightness).
 ---@param seed integer
 ---@param opts table|nil
 ---@return table spec
@@ -418,6 +449,14 @@ function AsteroidProcMesh.roll(seed, opts)
     }
     shapes[archetype](shapeRng, s, big)
     while #s.lobes > MAX_LOBES do table.remove(s.lobes) end
+
+    -- Detail by size: chips and strata thin out on small rocks (they read as noise there)
+    local detail = opts.detail or (c.detail and c.detail[sizeClass]) or 1
+    if s.chipCount then
+        s.chipCount = { math.floor(s.chipCount[1] * detail + 0.5), s.chipCount[2], s.chipCount[3], s.chipCount[4] }
+    end
+    if s.strata and shapeRng:getUniform() > detail then s.strata = nil end
+    s.detail = detail
 
     -- Rubble: smaller lumps stuck on the surface
     for _ = 1, math.min(MAX_RUBBLE, s.rubbleCount or 0) do
@@ -508,24 +547,7 @@ function AsteroidProcMesh.roll(seed, opts)
     -- Larger bodies: finer, gentler bumps (more octaves); small ones keep coarse relief
     s.bumpOctaves = 4 + math.floor(2 * big + 0.5)
 
-    -- Surface
-    local comp = c.compositions[composition]
-    local srng = RNG.Create(seed * 131 + 17)
-    local j = comp.jitter
-    local function tint(t)
-        local k = 1 + range(srng, -j, j) * 2
-        return { t[1] * k * (1 + range(srng, -j, j)), t[2] * k * (1 + range(srng, -j, j)), t[3] * k * (1 + range(srng, -j, j)) }
-    end
-    local surface = {
-        compId = comp.id,
-        seed = srng:getUniformRange(0, 100),
-        regolith = range(srng, comp.regolithAmount[1], comp.regolithAmount[2]),
-        veins = range(srng, comp.veins[1], comp.veins[2]),
-        rock = tint(comp.rock),
-        albedo = range(srng, comp.albedo[1], comp.albedo[2]),
-        regolithTint = tint(comp.regolith),
-        ice = range(srng, comp.ice[1], comp.ice[2]),
-    }
+    local surface = AsteroidProcMesh.rollSurface(seed, composition, opts.albedo)
 
     return {
         seed = seed,
@@ -534,6 +556,128 @@ function AsteroidProcMesh.roll(seed, opts)
         composition = composition,
         shape = s,
         surface = surface,
+    }
+end
+
+-- Veins ------------------------------------------------------------------------
+
+local MAX_VEIN_SEGS = 128
+
+--- Normalised (x, y, z).
+local function norm(x, y, z)
+    local l = math.sqrt(x * x + y * y + z * z)
+    if l < 1e-9 then return 0, 1, 0 end
+    return x / l, y / l, z / l
+end
+
+--- The ore veins of a rock: branching lightning across its surface, as sheets.
+--- Each root starts on the surface and runs along it (its path held at the root's
+--- distance from the centre); the path is a polyline from midpoint displacement
+--- (each midpoint pushed sideways by a share of its span), thins along its
+--- length and forks now and then into thinner, shorter branches turned off its
+--- course, a few generations deep. Each segment is a sheet swept from inside the
+--- rock to beyond it (radially), so wherever the real surface lies the sheet
+--- crosses it, along a line that follows the path. Rock units, like the shape.
+---@param spec table from roll()
+---@return table { segs = { { ax, ay, az, ra, bx, by, bz, rb, ex, ey, ez, h, order } }, roots = { { x, y, z } } }
+function AsteroidProcMesh.veins(spec)
+    local c = cfg().veins
+    local s = spec.shape
+    local rng = RNG.Create(spec.seed * 19 + 3)
+    local segs, roots = {}, {}
+    local maxGen = c.generations
+
+    -- p held at distance `rad` from the centre
+    local function atRadius(p, rad)
+        local x, y, z = norm(p[1], p[2], p[3])
+        return { x * rad, y * rad, z * rad }
+    end
+
+    -- Each root's tree gets its share of the segments, so one tree can't take them all
+    local budget = 0
+
+    local function grow(start, dx, dy, dz, len, r0, gen, rad)
+        -- The path: along the surface, midpoint displacement (one step less per generation)
+        local endP = atRadius({ start[1] + dx * len, start[2] + dy * len, start[3] + dz * len }, rad)
+        local pts = { start, endP }
+        for _ = 1, math.max(1, c.subdivisions - gen) do
+            local out = { pts[1] }
+            for k = 1, #pts - 1 do
+                local p, q = pts[k], pts[k + 1]
+                local span = math.sqrt((q[1] - p[1]) ^ 2 + (q[2] - p[2]) ^ 2 + (q[3] - p[3]) ^ 2)
+                local ox, oy, oz = randDir(rng)
+                local push = span * c.jag * (rng:getUniform() - 0.5) * 2
+                out[#out + 1] = atRadius({ (p[1] + q[1]) * 0.5 + ox * push, (p[2] + q[2]) * 0.5 + oy * push,
+                    (p[3] + q[3]) * 0.5 + oz * push }, rad)
+                out[#out + 1] = q
+            end
+            pts = out
+        end
+        local n = #pts
+        for k = 1, n - 1 do
+            if #segs >= budget then return end
+            local t0, t1 = (k - 1) / (n - 1), k / (n - 1)
+            local ra = r0 * (1 - c.taper * t0)
+            local rb = r0 * (1 - c.taper * t1)
+            local p, q = pts[k], pts[k + 1]
+            -- The sweep: radial at the segment, made square to it
+            local ax, ay, az = norm(q[1] - p[1], q[2] - p[2], q[3] - p[3])
+            local rx, ry, rz = norm(p[1] + q[1], p[2] + q[2], p[3] + q[3])
+            local dot = rx * ax + ry * ay + rz * az
+            local ex, ey, ez = norm(rx - ax * dot, ry - ay * dot, rz - az * dot)
+            segs[#segs + 1] = { p[1], p[2], p[3], ra, q[1], q[2], q[3], rb, ex, ey, ez, rad * c.sweep, gen / maxGen }
+            -- Fork: a thinner, shorter branch turned off the course
+            if gen < maxGen and k > 1 and rng:getUniform() < c.forkChance * (1 - 0.25 * gen) then
+                local tx, ty, tz = randDir(rng)
+                local turn = range(rng, 0.5, 1.1)
+                local bx, by, bz = norm(ax + tx * turn, ay + ty * turn, az + tz * turn)
+                grow(q, bx, by, bz, len * (1 - t1) * range(rng, 0.5, 0.9) + len * 0.15, rb * c.branchThin, gen + 1, rad)
+            end
+        end
+    end
+
+    local nRoots = math.floor(range(rng, c.roots[1], c.roots[2] + 0.99))
+    for i = 1, nRoots do
+        budget = math.floor(MAX_VEIN_SEGS * i / nRoots)
+        local x, y, z = surfacePoint(rng, s.lobes, 0.98)
+        x, y, z = underPlanes(s.planes, x, y, z)
+        roots[#roots + 1] = { x, y, z }
+        local rad = math.sqrt(x * x + y * y + z * z)
+        -- Along the surface: a direction square to the outward one
+        local ox, oy, oz = norm(x, y, z)
+        local tx, ty, tz = randDir(rng)
+        local d = tx * ox + ty * oy + tz * oz
+        local dx, dy, dz = norm(tx - ox * d, ty - oy * d, tz - oz * d)
+        grow({ x, y, z }, dx, dy, dz, rad * range(rng, c.length[1], c.length[2]), range(rng, c.radius[1], c.radius[2]), 0, rad)
+    end
+    return { segs = segs, roots = roots }
+end
+
+--- Bake a rock's veins into a volume (RG16F, Config.gen.asteroids.veins.resolution^3)
+--- over the same space as its density: R the distance to a vein's wall (rock units,
+--- negative inside), G its order.
+---@param spec table
+---@param veins table from veins()
+---@param size integer|nil the grid (Config.gen.asteroids.veins.resolution)
+---@return Tex3D
+function AsteroidProcMesh.bakeVeins(spec, veins, size)
+    local shader = Cache.Shader('fullscreen_ndc', 'sdf/asteroid_veins')
+    local T = shader:blockType('Params')
+    local p = T()
+    local n = math.min(MAX_VEIN_SEGS, #veins.segs)
+    p.frame.x, p.frame.y = spec.shape.fit, n
+    for i = 1, n do
+        local g = veins.segs[i]
+        local b = (i - 1) * 12
+        for k = 0, 11 do p.segs[b + k] = g[k + 1] end
+        p.orders[i - 1] = g[13]
+    end
+    return TexGen.Volume {
+        label  = 'AsteroidProcMesh.veins',
+        shader = shader,
+        size   = size or cfg().veins.resolution,
+        format = TexFormat.RG16F,
+        params = p,
     }
 end
 
@@ -635,7 +779,8 @@ function AsteroidProcMesh.fingerprint(spec)
         end
     end
     walk(spec.shape)
-    mix(c.resolution); mix(c.lodFactor); mix(c.radius); mix(c.cacheVersion)
+    for _, r in ipairs(c.lodResolutions) do mix(r) end
+    mix(c.radius); mix(c.cacheVersion)
     return string.format("%08x", h)
 end
 
@@ -643,11 +788,33 @@ local function cachePath(dir, fp, lod)
     return string.format("%s/%s_lod%d.mesh", dir, fp, lod)
 end
 
+-- The mesh's placement in its volume (centre and scale), next to the cached meshes:
+-- the veins' volume is read through it
+local function xformPath(dir, fp)
+    return string.format("%s/%s.xform", dir, fp)
+end
+
+local function saveXform(dir, fp, x)
+    local f = io.open(xformPath(dir, fp), "w")
+    if f then f:write(string.format("%.9g %.9g %.9g %.9g\n", x[1], x[2], x[3], x[4])); f:close() end
+end
+
+local function loadXform(dir, fp)
+    local f = io.open(xformPath(dir, fp), "r")
+    if not f then return nil end
+    local line = f:read("*l")
+    f:close()
+    local a, b, c, d = (line or ""):match("(%S+)%s+(%S+)%s+(%S+)%s+(%S+)")
+    if not d then return nil end
+    return { tonumber(a), tonumber(b), tonumber(c), tonumber(d) }
+end
+
 --- The spec's meshes from the disk cache, or nil when any LOD is missing.
 local function loadCached(dir, fp, lodRanges)
     for i = 1, #lodRanges do
         if not File.Exists(cachePath(dir, fp, i - 1)) then return nil end
     end
+    if not File.Exists(xformPath(dir, fp)) then return nil end
     local lodMesh = LodMesh.Create()
     for i = 1, #lodRanges do
         lodMesh:add(Mesh.Load(cachePath(dir, fp, i - 1)), lodRanges[i][1], lodRanges[i][2])
@@ -662,7 +829,7 @@ end
 ---@param spec table from roll()
 ---@param lodRanges table|nil { {min, max}, ... } raw distances (AsteroidMeshPool's by default)
 ---@param cacheDir string|nil
----@return LodMesh, table stats { ms, verts, cached }
+---@return LodMesh, table stats { ms, verts, cached, xform = { cx, cy, cz, scale } }
 function AsteroidProcMesh.generate(spec, lodRanges, cacheDir)
     local t0 = TimeStamp.Now()
     local c = cfg()
@@ -673,17 +840,17 @@ function AsteroidProcMesh.generate(spec, lodRanges, cacheDir)
     if fp then
         local cached = loadCached(cacheDir, fp, lodRanges)
         if cached then
-            return cached, { ms = t0:getElapsedMs(), verts = 0, cached = true }
+            return cached, { ms = t0:getElapsedMs(), verts = 0, cached = true, xform = loadXform(cacheDir, fp) }
         end
     end
 
     profiler:start()
     local lodMesh = LodMesh.Create()
-    local res = c.resolution
+    local resolutions = c.lodResolutions
     local center, scale
     local verts = 0
     for i = 1, #lodRanges do
-        local r = math.max(6, math.floor(res))
+        local r = math.max(6, math.floor(resolutions[math.min(i, #resolutions)]))
         local volume = AsteroidProcMesh.density(spec, r)
         local field = SDF.FromTex3D(volume)
         field:computeNormals()
@@ -706,10 +873,11 @@ function AsteroidProcMesh.generate(spec, lodRanges, cacheDir)
             mesh:save(cachePath(cacheDir, fp, i - 1))
         end
         lodMesh:add(mesh, lodRanges[i][1], lodRanges[i][2])
-        res = res / c.lodFactor
     end
     profiler:stop()
-    return lodMesh, { ms = t0:getElapsedMs(), verts = verts, cached = false }
+    local xform = { center.x, center.y, center.z, scale }
+    if fp then saveXform(cacheDir, fp, xform) end
+    return lodMesh, { ms = t0:getElapsedMs(), verts = verts, cached = false, xform = xform }
 end
 
 --- Write the spec's surface into a params block with `surfA`, `surfB`, `surfC`
