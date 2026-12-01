@@ -12,9 +12,12 @@
 --   LTHEORY_ECONOMY_HOURS  simulated hours to run, then quit with a summary (default: until closed)
 --   LTHEORY_ECONOMY_LOG    a CSV file for every sample (`time,kind,name,key,value`) and the summary
 --   LTHEORY_ECONOMY_SAMPLE simulated seconds between samples (default 60)
+--   LTHEORY_ECONOMY_DESTROY a station's hull destroyed at a simulated time, as "<name>@<seconds>"
+--                          (e.g. "Foundry 1@3600"), to see the economy go on without it
 -- Design: doc/script/economy-sim.md
 
 local Registry          = require('Core.ECS.Registry')
+local Entity            = require('Core.ECS.Entity')
 local DrawEx            = require('UI.DrawEx')
 local PhysicsComponents = require('Modules.Physics.Components')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
@@ -22,6 +25,7 @@ local Economy           = require('Modules.Economy.Components')
 local Factions          = require('Modules.Factions.Components')
 local FactionManager    = require('Modules.Factions.Managers.FactionManager')
 local PeopleManager     = require('Modules.People.Managers.PeopleManager')
+local DockingSystem     = require('Modules.Docking.Systems.DockingSystem')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local SpawnerSystem     = require('Modules.Spawning.Systems.SpawnerSystem')
 local EconomySampler    = require('Modules.Economy.Managers.EconomySampler')
@@ -37,6 +41,9 @@ local FRAME_TARGET_S = 0.15
 local MAX_STEPS = 2000
 local HOURS = tonumber(os.getenv('LTHEORY_ECONOMY_HOURS'))
 local FONT = 'Unageo-Medium'
+-- The map's ship trails: a point every this many simulated seconds, and this many points.
+local TRAIL_EVERY_S = 60
+local TRAIL_POINTS = 20
 
 -- Ship colours by what the agent does.
 local STATE_COLORS = {
@@ -87,11 +94,77 @@ function EconomySim:onPreSim(data)
     self.sampler:update(now)
     if self.sampler.samples ~= samples then
         Log.Info("EconomySim: %.0f s simulated, x%.1f real time, %d steps a frame", now, self.speed, self.simStepsPerFrame)
+        self:reportStuck(now)
     end
+    self:destroyDue(now)
     if HOURS and now >= HOURS * 3600 and not self.finished then
         self.finished = true
         self.sampler:finish()
         self:quit()
+    end
+end
+
+local DESTROY_NAME, DESTROY_AT = (os.getenv('LTHEORY_ECONOMY_DESTROY') or ""):match("^(.-)@(%d+)$")
+
+---Destroys the station `LTHEORY_ECONOMY_DESTROY` names, once, at its time: its hull's health to none.
+---@param now number
+function EconomySim:destroyDue(now)
+    if not DESTROY_NAME or self.destroyed or now < tonumber(DESTROY_AT) then return end
+    self.destroyed = true
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        if station.name == DESTROY_NAME then
+            local health = station.entity:get(require('Modules.Core.Components').Health)
+            if health then health:setCurrentHealth(0) end
+            Log.Info("EconomySim: destroyed %s at %.0f s", station.name, now)
+            return
+        end
+    end
+    Log.Warn("EconomySim: no station %s to destroy", DESTROY_NAME)
+end
+
+-- An agent that keeps one state this long is reported as stuck (no state of a working ship lasts it).
+local STUCK_S = 1800
+
+---Logs every agent that has kept its state for `STUCK_S`, with what holds it: its job and the ports of
+---the station it goes to (who holds them), its docking (phase, glide progress and duration, its
+---approach order's status) and whether its ship is in the scene.
+---@param now number
+function EconomySim:reportStuck(now)
+    local DockingComponents = require('Modules.Docking.Components')
+    local Nav = require('Modules.Navigation')
+    for commander, agent in Registry:view(Economy.EconomyAgent) do
+        local ship = PeopleManager:postOf(commander)
+        local since = agent.stateSince or 0
+        if ship and now - since >= STUCK_S and agent.state ~= Enums.EconomyAgentState.Fighting then
+            local docking = ship:get(DockingComponents.Docking)
+            local rb = ship:get(PhysicsComponents.RigidBody)
+            local order = docking and docking.order
+            local job = agent.job
+            local target = job and ((job.stage == "sell" or job.stage == "park" or job.stage == "fight")
+                and job.destination or job.source)
+            local station = target and Registry:hasEntity(Entity(target)) and Entity(target)
+            local ports = "-"
+            if station and station:get(DockingComponents.DockingPorts) then
+                local free, total = DockingSystem:countPorts(station)
+                local holders = {}
+                for _, port in ipairs(station:get(DockingComponents.DockingPorts):getPorts()) do
+                    local holder = port.occupant and Entity(port.occupant)
+                    local holderAgent = holder and Registry:hasEntity(holder) and PeopleManager:commandOf(holder, Economy.EconomyAgent)
+                    holders[#holders + 1] = string.format("%s:%s", tostring(port.occupant),
+                        holderAgent and (stateName(holderAgent.state) .. "/" .. tostring(holderAgent.job and holderAgent.job.kind)) or "-")
+                end
+                ports = string.format("%d/%d free [%s]", free, total, table.concat(holders, " "))
+            end
+            Log.Warn("EconomySim: stuck %.0f s: %s in %s (%s) | job %s/%s at %s ports %s | waitUntil %.0f resume %s | docking %s progress %s duration %s order %s | body %s dormant %s",
+                now - since, tostring(ship), stateName(agent.state), tostring(agent.activity),
+                tostring(job and job.kind), tostring(job and job.stage), tostring(station), ports,
+                agent.waitUntil or -1, tostring(agent.resume),
+                docking and tostring(docking:getPhase()) or "-", docking and tostring(docking.progress) or "-",
+                docking and tostring(docking.duration) or "-",
+                order and tostring(Nav.status(order)) or "-",
+                tostring(rb and rb:getRigidBody() ~= nil),
+                tostring(ship:get(require('Modules.Presence').Components.Dormant) ~= nil))
+        end
     end
 end
 
@@ -177,18 +250,47 @@ function EconomySim:drawMap(x, y, sx, sy)
         local px, py = screen(p)
         DrawEx.Ring(px, py, 10, Color(0.3, 0.5, 0.8, 1), false)
     end
+    -- The ships docked at each station, counted by its name: a docked ship sits under its station.
+    local docked = {}
+    local DockingComponents = require('Modules.Docking.Components')
     for _, entry in ipairs(ships) do
-        local agent = PeopleManager:commandOf(entry.ship.entity, Economy.EconomyAgent)
-        local color = agent and STATE_COLORS[stateName(agent:getState())] or STATE_COLORS.Idle
-        local px, py = screen(entry.p)
-        DrawEx.SimpleRect(px - 1.5, py - 1.5, 3, 3, color)
+        local docking = entry.ship.entity:get(DockingComponents.Docking)
+        if docking and docking:getPhase() == Enums.DockingPhase.Docked then
+            docked[docking:getStation()] = (docked[docking:getStation()] or 0) + 1
+        end
     end
     for _, entry in ipairs(stations) do
         local px, py = screen(entry.p)
         local faction = FactionManager:factionOf(entry.station.entity)
         local color = faction and faction:get(Factions.Faction):getColor() or Color(0.8, 0.8, 0.8, 1)
         DrawEx.SimpleRect(px - 5, py - 5, 10, 10, color)
-        DrawEx.TextAdditive(FONT, entry.station.name, 11, px + 8, py - 7, 160, 14, 0.85, 0.85, 0.85, 1, 0.0, 0.5)
+        local count = docked[entry.station.entity.id]
+        local label = count and string.format("%s  (%d docked)", entry.station.name, count) or entry.station.name
+        DrawEx.TextAdditive(FONT, label, 11, px + 8, py - 7, 220, 14, 0.85, 0.85, 0.85, 1, 0.0, 0.5)
+    end
+    -- Ships over the stations, each with a short trail of where it was (a point every
+    -- `TRAIL_EVERY_S` simulated seconds, `TRAIL_POINTS` of them), so that movement shows.
+    local now = MarketplaceSystem:now()
+    self.trails = self.trails or {}
+    local record = now >= (self.nextTrailAt or 0)
+    if record then self.nextTrailAt = now + TRAIL_EVERY_S end
+    for _, entry in ipairs(ships) do
+        local agent = PeopleManager:commandOf(entry.ship.entity, Economy.EconomyAgent)
+        local color = agent and STATE_COLORS[stateName(agent:getState())] or STATE_COLORS.Idle
+        local trail = self.trails[entry.ship.entity.id] or {}
+        self.trails[entry.ship.entity.id] = trail
+        if record then
+            trail[#trail + 1] = entry.p
+            if #trail > TRAIL_POINTS then table.remove(trail, 1) end
+        end
+        local faded = Color(color.r, color.g, color.b, 0.35)
+        for i = 2, #trail do
+            local ax, ay = screen(trail[i - 1])
+            local bx, by = screen(trail[i])
+            DrawEx.SimpleLine(ax, ay, bx, by, faded, 1)
+        end
+        local px, py = screen(entry.p)
+        DrawEx.SimpleRect(px - 3, py - 3, 6, 6, color)
     end
 end
 
