@@ -172,8 +172,9 @@ function DestructionSystem:begin(hull, sizeClass)
         seed = self.serial * 7919 + rng:getInt(0, 7918),
     })
     dying.secondaries = rng:getInt(stage.secondaries[1], stage.secondaries[2])
-    Log.Debug("[Destruction] a hull dies: %s, %d secondaries over %.1f s, %s", dying.sizeClass, dying.secondaries,
-        dying.blastAt - now, dying.breaksUp and "breaks up" or "stays whole")
+    Log.Debug("[Destruction] a hull dies: %s (%.0f m), %d secondaries over %.1f s, %s", dying.sizeClass,
+        body and body:getBoundingRadius() / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem") or 0,
+        dying.secondaries, dying.blastAt - now, dying.breaksUp and "breaks up" or "stays whole")
     hull:add(dying)
     self.dying[hull.id] = hull
     -- It looks wrecked at once: the worst of its damage, flaring.
@@ -278,7 +279,7 @@ function DestructionSystem:blast(hull, dying, body)
     })
     local wave = Entity.Create("GasShell",
         Physics.Transform(),
-        Salvage.GasShell({ radius = radius * (stage.wave + gasRadii(hull)), life = stage.waveS, brightness = 1.4,
+        Salvage.GasShell({ radius = radius * (stage.wave + gasRadii(hull)), life = stage.waveS, brightness = 0.8,
             seed = rng:getUniformRange(0, 100), velocity = velocity }),
         Rendering.Render(renderWave))
     wave:get(Physics.Transform):setPos(Position(p.x, p.y, p.z))

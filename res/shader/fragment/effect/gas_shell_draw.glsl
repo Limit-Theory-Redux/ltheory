@@ -30,17 +30,19 @@ void main() {
   if (r > 1.0 || radius <= 0.0) discard;
   float angle = atan(uv.y, uv.x);
   // The shell's thickness grows as it spreads; noise frays the rim into streaks along the radius.
-  float thick = radius * mix(0.05, 0.16, age);
+  float thick = radius * mix(0.18, 0.4, age);
   float streak = smoothRing(angle, 23.0, seed) * 0.6 + smoothRing(angle, 71.0, seed + 3.1) * 0.4;
   float shellR = radius * (1.0 - 0.04 * streak);
   // Through a shell of radius R and thickness t at a distance r from its centre: the path length,
   // most where the eye grazes it (the rim).
   float outer = shellR, inner = max(shellR - thick, 0.0);
   float path = sqrt(max(outer * outer - r * r, 0.0)) - sqrt(max(inner * inner - r * r, 0.0));
-  float density = path / max(thick, 1e-4) * 0.35;
-  density *= 0.55 + 0.45 * streak;
-  // Soft edge out past the rim.
-  density += exp(-abs(r - shellR) / max(thick * 0.6, 1e-4)) * 0.25 * streak;
+  float density = path / max(thick, 1e-4) * 0.22;
+  // Clumpy, not a clean ring: the gas is torn into tongues round the rim and thins between them.
+  density *= 0.3 + 0.7 * streak * streak;
+  // Feathered out past the rim (no hard edge).
+  density += exp(-abs(r - shellR) / max(thick * 0.8, 1e-4)) * 0.12 * streak;
+  density *= 1.0 - smoothstep(0.85, 1.0, r);
   vec3 hot = vec3(1.0, 0.8, 0.55), cool = vec3(0.35, 0.45, 0.7);
   vec3 c = mix(hot, cool, smoothstep(0.1, 0.7, age)) * density * bright;
   outColor = vec4(c, 1.0);
