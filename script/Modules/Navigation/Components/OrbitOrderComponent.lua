@@ -1,6 +1,5 @@
 local Component         = require("Core.ECS.Component")
 local PhysicsComponents = require("Modules.Physics.Components")
-local NavConfig         = require("Config.Navigation.NavConfig")
 local NavTarget         = require("Shared.Helpers.NavTarget")
 
 ---@param v { x: number, y: number, z: number }
@@ -15,16 +14,16 @@ end
 ---@class OrbitOrderComponent: Component
 ---@overload fun(self: OrbitOrderComponent, target: Entity, altitude: number|nil, normal: Position|Vec3d|nil): OrbitOrderComponent subclass internal
 ---@overload fun(target: Entity, altitude: number|nil, normal: Position|Vec3d|nil): OrbitOrderComponent subclass external
---- What an Orbit order circles: an entity, at `altitude` target radii from its centre, anticlockwise
---- about a normal. The normal is the one the order names, or, when it names none, the plane the ship
---- is in when it reaches the circle, which the order system records here.
+--- What an Orbit order circles: an entity, at `altitude` target radii from its centre (nil: the
+--- radii of the ship that flies it for the target's kind), anticlockwise about a normal. The normal is
+--- the one the order names, or, when it names none, the plane the ship is in when it reaches the circle,
+--- which the order system records here.
 local OrbitOrderComponent = Subclass("OrbitOrderComponent", Component, function(self, target, altitude, normal)
     self:setComponentName("OrbitOrder")
     local entityId = NavTarget.Split(target, "OrbitOrder")
     assert(entityId, "OrbitOrder: the target is an entity, not a point")
     assert(target:get(PhysicsComponents.RigidBody), "OrbitOrder: the target has no rigid body")
-    altitude = altitude or NavConfig.standOffRadii
-    assert(rawtype(altitude) == "number" and altitude > 1,
+    assert(altitude == nil or (rawtype(altitude) == "number" and altitude > 1),
         "OrbitOrder: the altitude is a number of target radii from its centre, more than 1")
     self._targetEntityId = entityId
     self._altitude = altitude
@@ -35,7 +34,7 @@ end)
 ---@return EntityId
 function OrbitOrderComponent:getTargetEntityId() return self._targetEntityId end
 
----@return number Target radii from the target's centre
+---@return number|nil Target radii from the target's centre; nil when the order names none
 function OrbitOrderComponent:getAltitude() return self._altitude end
 
 ---@return { x: number, y: number, z: number }|nil The unit normal the order names; nil to take the ship's plane

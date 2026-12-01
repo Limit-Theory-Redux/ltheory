@@ -7,13 +7,16 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local NavConfig = {
     -- m: a ship has arrived at a point (a position target, a patrol point) within this distance of it.
     pointArrivalM = 100,
-    -- The distance from a planet's, a moon's or an asteroid's centre at which a ship stops, in target radii.
-    standOffRadii = 1.5,
-    -- m: the distance from the hull at which a ship stops at a target of no kind (a ship), when nothing
-    -- says otherwise.
+    -- In target radii, when neither the order nor the ship's profile says otherwise: the distance from
+    -- a planet's, a moon's or an asteroid's centre at which a ship stops, and how far ahead of a
+    -- station's nose its approach point is.
+    approachRadii = { planet = 1.5, moon = 1.5, asteroid = 1.5, station = 1.5 },
+    -- Target radii from the centre: the circle of an orbit with no altitude about a target of none of
+    -- those kinds.
+    genericOrbitRadii = 1.5,
+    -- m: the distance between the hulls at which a ship stops at a target of no kind (a ship), when
+    -- nothing says otherwise.
     genericGapM = 1000,
-    -- m: a stand-off given in target radii is at least this far from the target's centre.
-    minStandOffM = 500000,
     -- How much longer a planned path is than the straight line, for estimates, which plan nothing.
     -- Taken from the planned paths of sparse systems; a crowded system detours more.
     estimateDetourFactor = 1.02,
@@ -44,8 +47,8 @@ local NavConfig = {
     -- later than that; `clearanceRadii`, in ship radii, is the largest distance kept from an obstacle's
     -- surface; `aimFactor`, 1 or more, is the multiple of that clearance a new course passes at.
     avoidance = { horizonS = 10, clearanceRadii = 2, aimFactor = 1.05 },
-    -- 0 to 1: a ship has arrived when it is within this share of the gap between the target's hull and
-    -- its stand-off distance from the stand-off point.
+    -- 0 to 1: a ship has arrived when it is within this share of the gap between the hulls at its
+    -- stand-off distance from the stand-off point.
     arrivalShare = 0.5,
     -- s: the travel drive is used only on a leg that a ship covers in at least this long at its top speed
     -- without the drive. It is also a follower's join range.
@@ -59,12 +62,6 @@ local NavConfig = {
 ---@return gameunit
 function NavConfig.pointArrival()
     return ScaleConfig:toGameUnits(NavConfig.pointArrivalM, "starSystem")
-end
-
----The least distance from a target's centre at which a stand-off given in radii stops a ship.
----@return gameunit
-function NavConfig.minStandOff()
-    return ScaleConfig:toGameUnits(NavConfig.minStandOffM, "starSystem")
 end
 
 ---How much closer to its goal a ship must come to count as making progress.

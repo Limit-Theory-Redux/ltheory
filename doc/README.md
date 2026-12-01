@@ -21,5 +21,6 @@
    - [Navigation glossary](script/nav/glossary.md)
    - [System maps](script/system-map.md)
    - [HmGui](../script/UI/HmGui/README.md)
+   - [Sensors](script/sensors.md)
 1. [Full structure](LTheory%20Full%20Restructure.md)
 1. [Control keys](GameControlKeys.txt)

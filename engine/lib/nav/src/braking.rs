@@ -4,7 +4,7 @@
 //! `doc/engine/nav.md`.
 
 use crate::agent::Profile;
-use crate::controller::VELOCITY_GAIN;
+use crate::controller::Gain;
 
 /// The share of the forward thrust that braking is planned on. The velocity loop lags the wanted
 /// velocity, so planning on the full thrust would leave no room to catch up and the agent would
@@ -97,20 +97,20 @@ pub(crate) fn stopping_distance(profile: &Profile, speed: f64) -> f64 {
     thrust / (drag * drag) * excess(drag * speed / thrust)
 }
 
-/// The gain, per second, of the wanted speed on the distance close to the stop. It is the
-/// critically damped gain of a position loop around the velocity loop, never below the drag
+/// The gain of the wanted speed on the distance close to the stop. It is the critically damped
+/// gain of a position loop around a velocity loop of gain `velocity_gain`, never below the drag
 /// rate, which keeps the wanted speed at least what drag alone stops.
-fn tail_gain(profile: &Profile) -> f64 {
+fn tail_gain(profile: &Profile, velocity_gain: Gain) -> Gain {
     let drag = profile.linear_drag;
-    ((VELOCITY_GAIN + drag) / CRITICAL_DAMPING_RATIO).max(drag)
+    ((velocity_gain + drag) / CRITICAL_DAMPING_RATIO).max(drag)
 }
 
 /// The speed from which the agent can brake to rest within `distance`, in length units per
 /// second; 0 for a distance of 0 or less. It is the inverse of [`stopping_distance`], limited near
 /// the stop to `tail_gain · distance`: the braking curve's slope is unbounded at the stop, and
-/// a velocity loop of finite gain can't follow it. Never below the speed drag alone stops from
-/// within `distance` (`distance · k`).
-pub(crate) fn stopping_speed(profile: &Profile, distance: f64) -> f64 {
+/// a velocity loop of finite gain (`velocity_gain`) can't follow it. Never below the speed drag
+/// alone stops from within `distance` (`distance · k`).
+pub(crate) fn stopping_speed(profile: &Profile, distance: f64, velocity_gain: Gain) -> f64 {
     let drag = profile.linear_drag;
     let thrust = braking_acceleration(profile);
     if distance <= 0.0 {
@@ -124,14 +124,25 @@ pub(crate) fn stopping_speed(profile: &Profile, distance: f64) -> f64 {
     } else {
         thrust / drag * inverse_excess(distance * drag * drag / thrust)
     };
-    curve.min(tail_gain(profile) * distance)
+    curve.min(tail_gain(profile, velocity_gain) * distance)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::controller::VELOCITY_GAIN;
 
     const PROFILE: Profile = Profile::TEST;
+
+    /// `super::tail_gain` around the velocity loop of a short step, shadowing the glob import.
+    fn tail_gain(profile: &Profile) -> Gain {
+        super::tail_gain(profile, VELOCITY_GAIN)
+    }
+
+    /// `super::stopping_speed` for the velocity loop of a short step, shadowing the glob import.
+    fn stopping_speed(profile: &Profile, distance: f64) -> f64 {
+        super::stopping_speed(profile, distance, VELOCITY_GAIN)
+    }
 
     fn braking(profile: &Profile) -> f64 {
         braking_acceleration(profile)
@@ -244,6 +255,21 @@ mod tests {
         assert!(
             tail_cases > 10 && curve_cases > 10,
             "{tail_cases}, {curve_cases}"
+        );
+    }
+
+    #[test]
+    fn a_weaker_velocity_loop_closes_on_the_stop_more_slowly() {
+        let weak = 0.7 * VELOCITY_GAIN;
+        let near = 1.0e-3;
+        let speed = super::stopping_speed(&PROFILE, near, weak);
+        assert!(speed < stopping_speed(&PROFILE, near));
+        assert!((speed - super::tail_gain(&PROFILE, weak) * near).abs() < 1.0e-12);
+        // Far from the stop the braking curve binds, whatever the loop.
+        let far = 1.0e4;
+        assert_eq!(
+            super::stopping_speed(&PROFILE, far, weak),
+            stopping_speed(&PROFILE, far)
         );
     }
 
