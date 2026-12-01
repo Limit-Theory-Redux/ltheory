@@ -30,7 +30,7 @@ layout(std140) uniform ViewBlock {
     mat4 ubo_mProjUI;
     mat4 ubo_mWorldViewUI;
     vec4 ubo_viewport;     // x, y, w, h in pixels
-    vec4 ubo_time;         // reserved
+    vec4 ubo_starLight;    // xyz = the star's light colour (Renderer:setStarLight)
 };
 
 // Convenience accessors (maintain compatibility with existing code)

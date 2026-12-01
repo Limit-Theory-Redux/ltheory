@@ -120,9 +120,10 @@ vec3 spaceFogGlowLight(vec3 V, vec3 L, vec3 lightColor) {
 // The glow the volumetric pass adds to everything it fogs, over `dist` of a
 // uniform medium (without the nebula wisps or the planets' shadows): for what
 // is drawn after the composite over a backdrop that already has it (rings), so
-// it is not darker than the haze round it. The star's colour is the default
-// one (CelestialLightingSystem's): materials have no uniform for it.
-const vec3 spaceStarLight = vec3(1.5, 1.425, 1.2);
+// it is not darker than the haze round it. The star's light colour comes from
+// the view block (Renderer:setStarLight, set by CelestialLightingSystem): the
+// same light as the fog pass's.
+#define spaceStarLight (ubo_starLight.xyz)
 
 vec3 spaceFogGlow(vec3 V, float dist) {
   return spaceFogGlowLight(V, normalize(starDir), spaceStarLight) * (1.0 - exp(-spaceFogDensity * dist));

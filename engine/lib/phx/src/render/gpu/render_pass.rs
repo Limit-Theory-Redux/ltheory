@@ -657,6 +657,13 @@ impl Renderer {
         self.rebuild_open_view();
     }
 
+    /// Set the star's light colour the shaders read (`ubo_starLight`) for the
+    /// passes that begin from now on and the open pass.
+    pub fn set_star_light_intern(&mut self, color: Vec3) {
+        self.data.camera.star_light = color;
+        self.rebuild_open_view();
+    }
+
     /// The open pass's view block from the current camera state (the UI
     /// transform kept), emitted again.
     fn rebuild_open_view(&mut self) {
