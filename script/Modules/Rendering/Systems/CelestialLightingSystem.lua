@@ -74,7 +74,7 @@ function CelestialLightingSystem:update(starEntity)
     local light = color * 1.5
     Renderer:setStarLight(light)
 
-    -- The local nebula and dust clouds nearest the eye, for the fog pass
+    -- The local nebula and dust clouds nearest the eye, for the space fog's grid
     local clouds = Config.render.spaceLight.nebulaClouds
     RenderCoreSystem:setNebulaBlobs(NebulaCloudSystem:blobsNear(eye, clouds.maxBlobs, clouds.maxDistance))
 

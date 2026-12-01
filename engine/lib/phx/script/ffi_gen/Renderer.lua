@@ -61,6 +61,7 @@ function Loader.defineType()
             void            Renderer_SetSpaceHaze           (Renderer*, float strength);
             void            Renderer_SetStarLight           (Renderer*, Vec3f const* color);
             void            Renderer_SetEnvironment         (Renderer*, TexCube const* envMap, TexCube const* irMap);
+            void            Renderer_SetFogGrid             (Renderer*, Tex2D const* grid);
             BindGroup*      Renderer_CreateBindGroup        (Renderer*, BindGroupDesc const* desc);
         ]]
     end
@@ -131,6 +132,7 @@ function Loader.defineType()
                 setSpaceHaze           = libphx.Renderer_SetSpaceHaze,
                 setStarLight           = libphx.Renderer_SetStarLight,
                 setEnvironment         = libphx.Renderer_SetEnvironment,
+                setFogGrid             = libphx.Renderer_SetFogGrid,
                 createBindGroup        = function(self, desc)
                     local _instance = libphx.Renderer_CreateBindGroup(self, desc)
                     return Core.ManagedObject(_instance, libphx.BindGroup_Free)

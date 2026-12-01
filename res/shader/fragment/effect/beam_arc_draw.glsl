@@ -1,4 +1,5 @@
 #include fragment
+#include fog
 #include math
 #include noise
 #include draw_block
@@ -62,6 +63,6 @@ void main() {
   float flicker = 0.75 + 0.25 * noise(strike * 1.37);
   float ends = smoothstep(0.0, 0.01, travel) * (1.0 - smoothstep(0.99, 1.0, travel));
   vec3 c = hot(color, 0.9) * (bolt * 2.6 + forks * 1.4) + color * glow * 0.45;
-  outColor = vec4(c * alpha * flicker * ends, 1.0);
+  outColor = vec4(applyFogLight(c * alpha * flicker * ends, pos), 1.0);
   FRAGMENT_CORRECT_DEPTH;
 }

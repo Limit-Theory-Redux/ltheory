@@ -170,6 +170,30 @@ None of these belong in per-frame rendering except the automatic frame pacing.
 - **A render pass:** a `RenderPassDesc` with its attachments and load ops,
   `beginPass`, pipeline, inputs, draws, `finish` (see `RenderCoreSystem`).
 
+## The space fog
+
+The haze, the local nebula clouds and the ion storms are one participating
+medium, held in a froxel grid: froxels across the screen, slices along the
+view rays (`res/shader/include/fog_grid.glsl`). Each frame, after the lighting
+pass, `RenderCoreSystem:fogGrid` fills it (`light/fog_fill`: the media and the
+star's light at each froxel, with the planets' shadows and the star's shadow
+map) and accumulates it from the eye (`light/fog_integrate`), then binds the
+result for every later pass with `Renderer:setFogGrid` (group 0, after
+`envMap` and `irMap`).
+
+A shader never deals with the media itself. It looks up the fog at its own
+fragment (`#include fog` after `fragment`), one lookup at its distance:
+
+| Drawn with | Call |
+|---|---|
+| Opaque, deferred | nothing: the lighting composite fogs it |
+| `BlendMode.Alpha` (atmospheres, rings) | `c = applyFog(c, pos)` |
+| `BlendMode.Additive` (plumes, beams, shields) | `c = applyFogLight(c, pos)` |
+| `BlendMode.PreMultAlpha` (fire, smoke) | `outColor = applyFogPremult(outColor, pos)` |
+
+`pos` is the vertex shaders' camera-relative world position. With the fog off,
+a 1x1 grid that holds no fog is bound, so the calls cost one fetch.
+
 ## Debugging
 
 - `LTHEORY_WGPU_FATAL=1` makes the first wgpu validation error panic (the

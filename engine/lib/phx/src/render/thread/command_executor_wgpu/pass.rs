@@ -550,12 +550,23 @@ impl WgpuCommandExecutor {
             PassCmd::SetView { block, .. } => {
                 pass.groups[0].set_ring(pass.slot as u8, block.buffer, block.offset);
             }
-            PassCmd::SetEnvironment { env_map, ir_map } => {
+            PassCmd::SetEnvironment {
+                env_map,
+                ir_map,
+                fog_grid,
+            } => {
                 let sampler = Samplers::LinearMipClamp.id();
                 for (index, id) in [(0usize, env_map), (1, ir_map)] {
                     let value = id.map(|id| (TexView::full(id, ViewDim::Cube, [1, 1]), sampler));
                     pass.groups[0].set_texture(index, value);
                 }
+                let grid = fog_grid.map(|id| {
+                    (
+                        TexView::full(id, ViewDim::D2, [1, 1]),
+                        Samplers::LinearClamp.id(),
+                    )
+                });
+                pass.groups[0].set_texture(2, grid);
             }
             PassCmd::SetDraw { at, .. } => {
                 pass.groups[2].set_ring(pass.slot as u8, at.buffer, at.offset);

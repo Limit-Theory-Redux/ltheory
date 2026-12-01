@@ -1,4 +1,5 @@
 #include fragment
+#include fog
 #include math
 #include noise
 #include draw_block
@@ -330,6 +331,6 @@ void main() {
   // of the scene behind it hides (the march stops at 5% transmittance, so
   // that counts as opaque).
   float coverage = clamp((1.0 - trans) / 0.95, 0.0, 1.0);
-  outColor = vec4(outc, coverage);
+  outColor = applyFogPremult(vec4(outc, coverage), pos);
   FRAGMENT_CORRECT_DEPTH;
 }
