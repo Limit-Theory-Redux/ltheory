@@ -18,7 +18,7 @@ function Test:onInit()
     self.titleFont = Cache.Font('Unageo-Medium', 16)
 
     local max = FlightProfileRegistry:get(Enums.FlightProfile.Solo).maxSpeed
-    local zoneTop = Config.game.travelDrive.maxSpeedByZone.planet
+    local zoneTop = Config.game.travelDrive.maxSpeedByZone[Enums.GravityWellZone.Planet]
     self.cells = {
         { title = 'Stopped', speed = 0 },
         { title = 'Slow: a quarter of max', speed = 0.25 * max },

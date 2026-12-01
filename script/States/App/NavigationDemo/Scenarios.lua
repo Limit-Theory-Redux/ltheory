@@ -5,7 +5,7 @@
 
 local Nav                 = require("Modules.Navigation")
 local PhysicsComponents   = require("Modules.Physics.Components")
-local CelestialComponents = require("Modules.CelestialObjects.Components")
+local ConstructComponents = require("Modules.Constructs.Components")
 local EntityPosition      = require("Shared.Helpers.EntityPosition")
 local ApproachSpecs       = require("Shared.Helpers.ApproachSpecs")
 local PlanFlight          = require("Shared.Helpers.PlanFlight")
@@ -50,9 +50,6 @@ local FIELD_POINT_SEED = 7
 -- The patrol round the cluster: corners of a square this many times its extent.
 local PERIMETER_ANGLES_DEG = { 45, 135, 225, 315 }
 local PERIMETER_FACTOR = 2.0
-
--- A ship sent to a rock stops this far from its hull.
-local ROCK_GAP_M = 1000
 
 -- The ships orbit this body in order of slot; each starts this many of its radii from it.
 local ORBIT_START_RADII = 2.5
@@ -152,11 +149,7 @@ local bodies = {
     end,
     order = function(ctx, ship)
         local targets = bodyTargets(ctx)
-        local target = targets[(ship.slot + ship.step - 2) % #targets + 1]
-        -- The default stand-off of a rock is far outside the cluster: the ship goes to its hull.
-        local approach = target:get(CelestialComponents.Asteroid)
-            and { kind = Enums.ApproachKind.StandOff, gapM = ROCK_GAP_M } or nil
-        return Nav.Orders.MoveTo { target = target, approach = approach }
+        return Nav.Orders.MoveTo { target = targets[(ship.slot + ship.step - 2) % #targets + 1] }
     end,
 }
 
@@ -169,10 +162,12 @@ local bodies = {
 local function leaderOutOfReach(ctx, ship)
     local leader = ctx.leaderOf(ship)
     if leader == ship then return true end
-    local spec = ApproachSpecs.For(leader.entity, nil)
-    local radius = PlanFlight.targetRadius(leader.entity)
-    local reach = PlanFlight.standOff(radius, spec:getGap(), spec:getRadii())
-        + PlanFlight.arrivalRadius(radius, spec:getGap(), spec:getRadii())
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship.entity)
+    local spec = ApproachSpecs.For(leader.entity, nil, profile)
+    local radius, shipRadius = PlanFlight.radiusOf(leader.entity), PlanFlight.radiusOf(ship.entity)
+    local gap, radii = spec:getGap(), spec:getRadii()
+    local reach = PlanFlight.standOff(radius, shipRadius, profile, gap, radii)
+        + PlanFlight.arrivalRadius(radius, shipRadius, profile, gap, radii)
     return EntityPosition.Get(ship.entity):distance(EntityPosition.Get(leader.entity)) > reach
 end
 

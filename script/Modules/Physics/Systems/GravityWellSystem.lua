@@ -8,8 +8,6 @@ local OrbitalSystem       = require("Modules.CelestialObjects.Systems.OrbitalSys
 local TravelDriveMath     = require("Shared.Helpers.TravelDriveMath")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 
-local OPEN_SPACE = PhysicsComponents.GravityWell.OPEN_SPACE
-
 -- A planet's well reaches at least this far past its outermost moon's orbit radius.
 local MOON_ORBIT_WELL_FACTOR = 1.5
 -- m: largest body move in one update that is motion; a larger one is a jump (a rebuilt or rebased
@@ -27,9 +25,10 @@ end)
 -- The kinds of body that have a well. `nameFromEntity` takes the body's name from its entity name
 -- (the text before the id) instead of `bodyName`.
 local WELL_BODIES = {
-    { marker = CelestialComponents.Star,   zoneType = "star",   bodyName = "Star" },
-    { marker = CelestialComponents.Planet, zoneType = "planet", bodyName = "Planet", nameFromEntity = true },
-    { marker = CelestialComponents.Moon,   zoneType = "moon",   bodyName = "Moon" },
+    { marker = CelestialComponents.Star,   zoneType = Enums.GravityWellZone.Star,   bodyName = "Star" },
+    { marker = CelestialComponents.Planet, zoneType = Enums.GravityWellZone.Planet, bodyName = "Planet",
+        nameFromEntity = true },
+    { marker = CelestialComponents.Moon,   zoneType = Enums.GravityWellZone.Moon,   bodyName = "Moon" },
 }
 
 --- The id of an entity's parent, nil without one.
@@ -81,7 +80,7 @@ function GravityWellSystem:collectZones()
             local outermostMoonOrbit = moonOrbits[body.id] or 0
 
             -- For planets: the well must cover the outermost moon orbit
-            if kind.zoneType == "planet" and outermostMoonOrbit > 0 then
+            if kind.zoneType == Enums.GravityWellZone.Planet and outermostMoonOrbit > 0 then
                 local moonBasedRadius = outermostMoonOrbit * MOON_ORBIT_WELL_FACTOR
                 zoneRadius = zoneRadius and math.max(zoneRadius, moonBasedRadius) or moonBasedRadius
             end
@@ -235,7 +234,8 @@ function GravityWellSystem:_updateShip(shipEntity, well, rb, dt, substeps)
 
     if well:getZoneType() ~= prevType then
         if zone then
-            Log.Info("%s entered %s gravity well (%s)", tostring(shipEntity), zone.parentName, zone.zoneType)
+            Log.Info("%s entered %s gravity well (%s)", tostring(shipEntity), zone.parentName,
+                Enums.GravityWellZoneNames[zone.zoneType]:lower())
         else
             Log.Info("%s entered open space", tostring(shipEntity))
         end
@@ -268,13 +268,14 @@ end
 ---@return number maxSpeed
 function GravityWellSystem:getMaxDriveSpeedAt(position)
     local cfg = Config.game.travelDrive.maxSpeedByZone
-    local maxSpeed = cfg[OPEN_SPACE]
+    local openCap = cfg[Enums.GravityWellZone.OpenSpace]
+    local maxSpeed = openCap
 
     for _, zone in ipairs(self.zones) do
         local bodyPos = bodyPosition(zone)
         if bodyPos then
             maxSpeed = math.min(maxSpeed, TravelDriveMath.zoneCap(
-                cfg[OPEN_SPACE], cfg[zone.zoneType] or cfg[OPEN_SPACE], zone.radius, position:distance(bodyPos)))
+                openCap, cfg[zone.zoneType], zone.radius, position:distance(bodyPos)))
         end
     end
 

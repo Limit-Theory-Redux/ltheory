@@ -133,13 +133,13 @@ function RouteOverlayRenderSystem:draw(overlay, toScreen, ctx)
 
     local firstLeg = drawLegs(overlay, toScreen, ctx, shipX, shipY)
 
-    -- Distance and ETA left to the goal, as the order reports them, at the first leg's midpoint
+    -- The distance from the ship to the target and the order's ETA, at the first leg's midpoint
     local progress = overlay.progress
-    if firstLeg and progress then
+    if firstLeg and progress and overlay.targetPos then
         local timeStr = overlay.planning and "PLANNING"
             or ("ETA " .. UniverseScaleConfig:formatDuration(progress.eta))
         DrawEx.TextAlpha('Unageo-Medium',
-            UniverseScaleConfig:formatDistance(progress.distanceLeft) .. " | " .. timeStr, 10,
+            UniverseScaleConfig:formatDistance(overlay.shipPos:distance(overlay.targetPos)) .. " | " .. timeStr, 10,
             (firstLeg[1] + firstLeg[3]) * 0.5 - 60, (firstLeg[2] + firstLeg[4]) * 0.5 - 14, 200, 12,
             1.0, 1.0, 1.0, 0.8, 0.5, 0.5)
     end
