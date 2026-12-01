@@ -1104,7 +1104,7 @@ end
 -- round the centre where the cursor doesn't turn the ship.
 local AIM_COLOR = Color(0.51, 0.92, 1.00, 0.9)
 local AIM_LINE_COLOR = Color(0.51, 0.92, 1.00, 0.25)
-local AIM_DEAD_ZONE_COLOR = Color(0.51, 0.92, 1.00, 0.15)
+local AIM_DEAD_ZONE_COLOR = Color(0.51, 0.92, 1.00, 0.2)
 local AIM_SIZE = 16
 
 --- Draws the chase flight's aim marker, when the player steers by the cursor.
