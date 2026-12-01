@@ -88,32 +88,23 @@ local Ruleset = {
                 { kind = "Noise",    weight = 0.9, frequency = 2, octaves = 4 },
             },
         },
-        -- Placement: sparse places get spacings up to this many times the densest place's, so that
-        -- arms, gaps and the thin rim show (a bright core would otherwise even out the rest).
-        maxSpread = 8,
+        -- Placement: uniform Poisson-disc candidates (this many per system), thinned by void and
+        -- cluster (an energy of Gaussians `sigma` candidate spacings wide) until `count` remain, more
+        -- where the density is high (`densityWeight` 1; 0 spreads them evenly).
+        placement = {
+            candidates = { type = Rule.Fixed, value = 5 },
+            sigma = { type = Rule.Fixed, value = 1.9 },
+            densityWeight = { type = Rule.Fixed, value = 1 },
+        },
         -- Below this density (of the densest system's), a system lies in the Halo region.
         haloDensity = 0.12,
         links = {
-            -- Links a system wants; more where the galaxy is dense.
-            degree = {
-                type = Rule.Weighted,
-                values = { { value = 2, weight = 0.45 }, { value = 3, weight = 0.45 }, { value = 4, weight = 0.1 } },
-                condition = {
-                    type = Condition.Density,
-                    ranges = {
-                        { min = 0,    max = 0.25, weights = { [2] = 0.65, [3] = 0.3, [4] = 0.05 } },
-                        { min = 0.25, max = 0.6,  weights = { [2] = 0.45, [3] = 0.45, [4] = 0.1 } },
-                        { min = 0.6,  max = 1,    weights = { [2] = 0.25, [3] = 0.5, [4] = 0.25 } },
-                    },
-                },
-            },
-            -- The chance a leaf of the spanning tree stays a dead end.
-            deadEnd = { type = Rule.Chance, value = 0.35 },
-            -- No link longer than this many median spanning-tree links (wild links aside).
-            maxLength = { type = Rule.Fixed, value = 2.6 },
-            -- Links on the triangulation's outer boundary longer than this many median spanning-tree
-            -- links are left out (the rim's long slivers).
-            boundaryLength = { type = Rule.Fixed, value = 1.3 },
+            -- Links a system wants, drawn per system.
+            degree = { type = Rule.Count, min = 2, max = 3 },
+            -- No link between two systems that both lie on the convex hull (long rim slivers).
+            skipHull = { type = Rule.Fixed, value = true },
+            -- The spanning tree's leaves take no more links: dead ends on purpose.
+            keepDeadEnds = { type = Rule.Fixed, value = true },
             -- The order the remaining possible links are walked: "longest" or "shortest" first.
             order = { type = Rule.Fixed, value = "longest" },
             -- Wild links per 100 systems, between systems wildMinLength..wildMaxLength median links apart.

@@ -9,13 +9,15 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 -- Generates a galaxy (`GalaxyGraph`) from a galaxy ruleset (one with a `galaxy` section, see
 -- `Config/Gen/Rulesets/Galaxy`) and a seed, in stages that each draw from their own seed:
 --
---   placement  `count` systems by blue noise against the density field of the drawn `shape`
+--   placement  `count` systems by blue noise against the density field of the drawn `shape`:
+--              Poisson-disc candidates thinned by void and cluster (`placement` rules)
 --   links      Delaunay, spanning tree, links up to each system's wanted count (`GalaxyLinks`)
 --   clusters   the spanning tree split into groups (`GalaxyClusters`), then wild links, then the
 --              cluster graph
 --   fields     habitability, danger and resources by kind, sampled at each system
 --   systems    each system's ruleset, drawn by `systems.ruleset` with what is known of the system in
 --              the context (density, galacticRadius, region, habitability, danger, cluster size)
+--   names      cluster and system names, a naming culture per cluster
 --
 -- Deterministic from the seed. Plain Lua (no entities), so it can run on a worker.
 -- Design: doc/script/galaxy.md
@@ -50,7 +52,7 @@ function GalaxyGenerator.generate(ruleset, seed)
     local master = RNG.Create(seed)
     -- One seed per stage, drawn up front: a stage drawing more or less leaves the others as they were.
     local seeds = {}
-    for _, stage in ipairs({ "layout", "placement", "links", "clusters", "wild", "fields", "systems" }) do
+    for _, stage in ipairs({ "layout", "placement", "links", "clusters", "wild", "fields", "systems", "names" }) do
         seeds[stage] = master:get31()
     end
     local context = GenerationContext()
@@ -94,9 +96,13 @@ function GalaxyGenerator.generate(ruleset, seed)
     if count == 1 then
         xs, ys, zs, ds = { 0 }, { 0 }, { 0 }, { 1 }
     else
-        xs, ys, zs, ds = BlueNoise.sample({
-            count = count, field = density, radius = 1, height = thickness, rng = rng,
-            oversample = g.oversample, maxSpread = g.maxSpread,
+        local placement = g.placement or {}
+        xs, ys, zs, ds, stats.candidates = BlueNoise.sample({
+            -- Placed a way beyond the thickness, so the field's falloff shapes the edge, not the cut.
+            count = count, field = density, radius = 1, height = thickness * 1.6, rng = rng,
+            candidates = ruleValue(rng, placement.candidates, context, "galaxy.placement.candidates", 5),
+            sigma = ruleValue(rng, placement.sigma, context, "galaxy.placement.sigma", 1.9),
+            densityWeight = ruleValue(rng, placement.densityWeight, context, "galaxy.placement.densityWeight", 1),
         })
     end
     local peak = 0
@@ -143,10 +149,38 @@ function GalaxyGenerator.generate(ruleset, seed)
         s.seed = rng:get31()
     end
     graph.start = GalaxyGenerator.pickStart(graph, systemRules, rng, context)
+    GalaxyGenerator.name(graph, RNG.Create(seeds.names))
     stats.systemsS = since(t)
 
     stats.totalS = since(total)
     return graph
+end
+
+---Names the clusters and systems: each cluster's people name things their own way, drifted from the
+---galaxy's (`NameCulture`), so a cluster's systems sound alike. Names are unique in the galaxy.
+---@param graph GalaxyGraph
+---@param rng RNG
+function GalaxyGenerator.name(graph, rng)
+    local NameCulture = require("Shared.History.NameCulture")
+    local galaxy = NameCulture(rng)
+    local used = {}
+    local function fresh(culture)
+        for _ = 1, 20 do
+            local name = culture:placeName(rng)
+            if not used[name] then
+                used[name] = true
+                return name
+            end
+        end
+        local name = culture:placeName(rng) .. " " .. (#graph.systems + #graph.clusters)
+        used[name] = true
+        return name
+    end
+    for _, c in ipairs(graph.clusters) do
+        local culture = NameCulture(rng, galaxy)
+        c.name = fresh(culture)
+        for _, id in ipairs(c.systems) do graph.systems[id].name = fresh(culture) end
+    end
 end
 
 ---Puts what is known of a system into the context, for rules that depend on it.

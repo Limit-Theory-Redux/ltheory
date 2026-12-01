@@ -274,49 +274,6 @@ NewgameView:addContent(UIComponent.MenuScreen {
                     text = "Starts with this test seed. Pick None to use your own.",
                     visible = usingTestSeed
                 },
-                -- The galaxy of a galaxy scenario (`GalaxySettings`).
-                UIComponent.MenuLabel { x = 100, y = 405, h = 40, text = "Galaxy" },
-                UIComponent.MenuDropdown {
-                    x = 305, y = 405, w = 220,
-                    toolTip = "How many star systems the galaxy has (galaxy scenarios).",
-                    enabled = galaxyScenario,
-                    selections = settingNames(GalaxySettings.sizes, function(e)
-                        return e.min == e.max and e.name or string.format("%s %d-%d", e.name, e.min, e.max)
-                    end),
-                    getIndex = function() return settingIndex(GalaxySettings.sizes, "size") end,
-                    setIndex = function(index) GameState.gen.galaxy.size = GalaxySettings.sizes[index].name end
-                },
-                UIComponent.MenuDropdown {
-                    x = 540, y = 405, w = 200,
-                    toolTip = "How many jump links the star systems have, and how many dead ends.",
-                    enabled = galaxyScenario,
-                    selections = settingNames(GalaxySettings.connections, function(e) return e.name .. " links" end),
-                    getIndex = function() return settingIndex(GalaxySettings.connections, "connection") end,
-                    setIndex = function(index) GameState.gen.galaxy.connection = GalaxySettings.connections[index].name end
-                },
-                UIComponent.MenuDropdown {
-                    x = 755, y = 405, w = 220,
-                    toolTip = "How the galaxy groups into clusters: Low makes few large ones, High many small ones.",
-                    enabled = galaxyScenario,
-                    selections = settingNames(GalaxySettings.clusterings, function(e) return e.name .. " clustering" end),
-                    getIndex = function() return settingIndex(GalaxySettings.clusterings, "clustering") end,
-                    setIndex = function(index) GameState.gen.galaxy.clustering = GalaxySettings.clusterings[index].name end
-                },
-                UIComponent.MenuCheckbox {
-                    x = 995, y = 405,
-                    toolTip = "Rare long links between distant parts of the galaxy.",
-                    get = function() return GameState.gen.galaxy.wildLinks end,
-                    set = function(on) GameState.gen.galaxy.wildLinks = on end
-                },
-                UIComponent.MenuLabel { x = 1050, y = 405, h = 40, size = 22, font = "regular", text = "Wild links" },
-                UIComponent.MenuDropdown {
-                    x = 1220, y = 405, w = 120,
-                    toolTip = "Flat (2D), or with height: systems above and below the plane, linked in 3D.",
-                    enabled = galaxyScenario,
-                    selections = { "2D", "3D" },
-                    getIndex = function() return GameState.gen.galaxy.dimensions == 3 and 2 or 1 end,
-                    setIndex = function(index) GameState.gen.galaxy.dimensions = index == 2 and 3 or 2 end
-                },
                 UIComponent.MenuLabel { x = 100, y = 480, h = 40, text = "Economy" },
                 UIComponent.MenuDropdown {
                     x = 305, y = 480, w = FIELD_W,
@@ -360,6 +317,54 @@ NewgameView:addContent(UIComponent.MenuScreen {
                 UIComponent.MenuLabel {
                     x = 305, y = 596, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                     text = "Deep crew simulation, each part on its own (all off by default)."
+                },
+                -- The galaxy of a galaxy scenario (`GalaxySettings`).
+                UIComponent.MenuLabel { x = 100, y = 670, h = 40, text = "Galaxy" },
+                UIComponent.MenuDropdown {
+                    x = 305, y = 670, w = FIELD_W,
+                    toolTip = "How many star systems the galaxy has (galaxy scenarios).",
+                    enabled = galaxyScenario,
+                    selections = settingNames(GalaxySettings.sizes, function(e)
+                        return e.min == e.max and e.name or string.format("%s (%d-%d)", e.name, e.min, e.max)
+                    end),
+                    getIndex = function() return settingIndex(GalaxySettings.sizes, "size") end,
+                    setIndex = function(index) GameState.gen.galaxy.size = GalaxySettings.sizes[index].name end
+                },
+                UIComponent.MenuDropdown {
+                    x = 665, y = 670, w = 150,
+                    toolTip = "Flat (2D), or with height: systems above and below the plane, linked in 3D.",
+                    enabled = galaxyScenario,
+                    selections = { "2D", "3D" },
+                    getIndex = function() return GameState.gen.galaxy.dimensions == 3 and 2 or 1 end,
+                    setIndex = function(index) GameState.gen.galaxy.dimensions = index == 2 and 3 or 2 end
+                },
+                UIComponent.MenuDropdown {
+                    x = 305, y = 726, w = FIELD_W,
+                    toolTip = "How many jump links the star systems have, and how many dead ends.",
+                    enabled = galaxyScenario,
+                    selections = settingNames(GalaxySettings.connections, function(e) return e.name .. " links" end),
+                    getIndex = function() return settingIndex(GalaxySettings.connections, "connection") end,
+                    setIndex = function(index) GameState.gen.galaxy.connection = GalaxySettings.connections[index].name end
+                },
+                UIComponent.MenuCheckbox {
+                    x = 665, y = 726,
+                    toolTip = "Rare long links between distant parts of the galaxy.",
+                    get = function() return GameState.gen.galaxy.wildLinks end,
+                    set = function(on) GameState.gen.galaxy.wildLinks = on end
+                },
+                UIComponent.MenuLabel { x = 720, y = 726, h = 40, size = 22, font = "regular", text = "Wild links" },
+                UIComponent.MenuDropdown {
+                    x = 305, y = 782, w = FIELD_W,
+                    toolTip = "How the galaxy groups into clusters: Low makes few large ones, High many small ones.",
+                    enabled = galaxyScenario,
+                    selections = settingNames(GalaxySettings.clusterings, function(e) return e.name .. " clustering" end),
+                    getIndex = function() return settingIndex(GalaxySettings.clusterings, "clustering") end,
+                    setIndex = function(index) GameState.gen.galaxy.clustering = GalaxySettings.clusterings[index].name end
+                },
+                UIComponent.MenuLabel {
+                    x = 305, y = 828, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                    text = "For the Galaxy scenario.",
+                    visible = function() return not galaxyScenario() end
                 },
                 UIComponent.MenuSlider {
                     x = 100, y = 410, label = "Nebula Brightness",

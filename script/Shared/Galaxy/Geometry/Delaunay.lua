@@ -11,6 +11,7 @@ local Delaunay = {}
 ---@field b integer[] Second point (a < b)
 ---@field boundary boolean[] On the outer boundary
 ---@field count integer
+---@field hull boolean[] Per point: on the convex hull
 
 local function array(values)
     local n = #values
@@ -20,7 +21,8 @@ local function array(values)
 end
 
 local function edges(t)
-    local result = { a = {}, b = {}, boundary = {}, count = t:edgeCount() }
+    local result = { a = {}, b = {}, boundary = {}, count = t:edgeCount(), hull = {} }
+    for i = 1, t:pointCount() do result.hull[i] = t:isHull(i - 1) end
     for i = 1, result.count do
         result.a[i] = t:edgeA(i - 1) + 1
         result.b[i] = t:edgeB(i - 1) + 1

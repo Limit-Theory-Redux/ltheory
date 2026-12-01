@@ -2,23 +2,30 @@ local Delaunay = require("Shared.Galaxy.Geometry.Delaunay")
 local SpanningTree = require("Shared.Galaxy.Geometry.SpanningTree")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 
--- The links between a galaxy's systems, from its ruleset's `galaxy.links` rules:
+-- The links between a galaxy's systems, from its ruleset's `galaxy.links` rules (Cornflakes's process):
 --
--- 1. The Delaunay triangulation of the systems is the set of possible links: no possible link crosses
---    another (in 2D) or passes closer to a third system than its ends.
--- 2. Its minimum spanning tree links everything, by the shortest links that do.
--- 3. Each system wants a number of links (`degree`, drawn per system). The remaining possible links
---    are walked in `order` (longest first by default) and one is added when either end has fewer than
---    it wants. Links longer than `maxLength` times the median tree link are skipped, and those on the
---    outer boundary longer than `boundaryLength` times it (long slivers along the rim); a leaf of the
---    tree stays a dead end with the chance `deadEnd`.
+-- 1. The Delaunay triangulation of the systems is the set of possible links (in 2D no link crosses
+--    another; in 3D, from the tetrahedra).
+-- 2. Its minimum spanning tree (Kruskal, by length) links everything.
+-- 3. Each system draws how many links it wants (`degree`, 2..3 by default). The remaining possible
+--    links are walked in `order` (longest first by default) and one is added when either end has
+--    fewer than it wants, unless both ends lie on the convex hull (`skipHull`) or either end has a
+--    single link (`keepDeadEnds`: the tree's leaves stay dead ends). Links longer than `maxLength`
+--    median tree links are skipped, when set.
 -- 4. Wild links (`wild`, a count per 100 systems) join systems far apart, rare shortcuts. They are
 --    added after the clusters, so that they can join different ones (`GalaxyLinks.addWild`).
 
 local GalaxyLinks = {}
 
----Builds the tree and extra links into `graph` (systems with positions in galaxy units in `ux`, `uy`,
----`uz`).
+---A rule's value; `default` when the ruleset leaves the rule out.
+local function ruleValue(rng, rule, context, label, default)
+    if rule == nil then return default end
+    local v = RuleEvaluator.evaluate(rng, rule, context, label)
+    if v == nil then return default end
+    return v
+end
+
+---Builds the tree and extra links into `graph` (its systems placed), and marks each system's `hull`.
 ---@param graph GalaxyGraph
 ---@param rules table The ruleset's `galaxy.links`
 ---@param rng RNG
@@ -26,6 +33,7 @@ local GalaxyLinks = {}
 function GalaxyLinks.build(graph, rules, rng, context)
     local systems = graph.systems
     local n = #systems
+    for _, s in ipairs(systems) do s.hull = n <= 3 end
     if n < 2 then return end
     local xs, ys, zs = {}, {}, {}
     for i, s in ipairs(systems) do xs[i], ys[i], zs[i] = s.x, s.y, s.z end
@@ -33,8 +41,9 @@ function GalaxyLinks.build(graph, rules, rng, context)
     -- 1. Possible links.
     local edges
     if n <= 3 then
-        edges = { a = {}, b = {}, boundary = {}, count = 0 }
+        edges = { a = {}, b = {}, boundary = {}, count = 0, hull = {} }
         for a = 1, n do
+            edges.hull[a] = true
             for b = a + 1, n do
                 local i = edges.count + 1
                 edges.a[i], edges.b[i], edges.boundary[i], edges.count = a, b, false, i
@@ -45,12 +54,13 @@ function GalaxyLinks.build(graph, rules, rng, context)
     else
         edges = Delaunay.triangulate2(xs, ys)
     end
-    local ea, eb, boundary = edges.a, edges.b, edges.boundary
+    for i, s in ipairs(systems) do s.hull = edges.hull[i] == true end
+    local ea, eb = edges.a, edges.b
     local length = {}
     for i = 1, edges.count do
         length[i] = graph:distance(ea[i], eb[i])
     end
-    graph.stats.candidates = edges.count
+    graph.stats.possibleLinks = edges.count
 
     -- 2. The spanning tree. Should the triangulation miss some system (points in a degenerate
     -- position), the nearest neighbours join it in.
@@ -71,28 +81,21 @@ function GalaxyLinks.build(graph, rules, rng, context)
     local median = treeLengths[math.max(1, math.floor(#treeLengths / 2))] or 1
     graph.medianLink = median
 
-    -- 3. How many links each system wants; tree leaves that stay dead ends want just theirs.
+    -- 3. How many links each system wants, then the rest walked in order.
     local wanted = {}
     for i, s in ipairs(systems) do
         context:set("density", s.density)
         context:set("galacticRadius", s.galacticRadius)
         context:set("region", s.region)
-        wanted[i] = RuleEvaluator.evaluate(rng, rules.degree, context, "galaxy.links.degree") or 2
-        if #s.links == 1 and RuleEvaluator.evaluate(rng, rules.deadEnd, context, "galaxy.links.deadEnd") then
-            wanted[i] = 1
-            s.deadEnd = true
-        end
+        wanted[i] = ruleValue(rng, rules.degree, context, "galaxy.links.degree", 2)
     end
-
-    local maxLength = (RuleEvaluator.evaluate(rng, rules.maxLength, context, "galaxy.links.maxLength") or 3) * median
-    local boundaryLength = (RuleEvaluator.evaluate(rng, rules.boundaryLength, context, "galaxy.links.boundaryLength")
-        or math.huge) * median
-    local order = RuleEvaluator.evaluate(rng, rules.order, context, "galaxy.links.order") or "longest"
+    local skipHull = ruleValue(rng, rules.skipHull, context, "galaxy.links.skipHull", true)
+    local keepDeadEnds = ruleValue(rng, rules.keepDeadEnds, context, "galaxy.links.keepDeadEnds", true)
+    local maxLength = ruleValue(rng, rules.maxLength, context, "galaxy.links.maxLength", math.huge) * median
+    local order = ruleValue(rng, rules.order, context, "galaxy.links.order", "longest")
     local rest = {}
     for i = 1, edges.count do
-        if not inTree[i] and length[i] <= maxLength and not (boundary[i] and length[i] > boundaryLength) then
-            rest[#rest + 1] = i
-        end
+        if not inTree[i] and length[i] <= maxLength then rest[#rest + 1] = i end
     end
     if order == "shortest" then
         table.sort(rest, function(i, j) return length[i] < length[j] or (length[i] == length[j] and i < j) end)
@@ -102,15 +105,14 @@ function GalaxyLinks.build(graph, rules, rng, context)
     for _, i in ipairs(rest) do
         local a, b = ea[i], eb[i]
         local sa, sb = systems[a], systems[b]
-        -- A dead end takes no more links; else either end short of what it wants takes one, as long as
-        -- the other has no more than it wants (so it ends at most one above).
-        if not sa.deadEnd and not sb.deadEnd then
-            local da, db = #sa.links, #sb.links
-            if (da < wanted[a] and db <= wanted[b]) or (db < wanted[b] and da <= wanted[a]) then
-                graph:addLink(a, b, "extra")
-            end
+        local da, db = #sa.links, #sb.links
+        if (da < wanted[a] or db < wanted[b])
+            and not (skipHull and sa.hull and sb.hull)
+            and not (keepDeadEnds and (da == 1 or db == 1)) then
+            graph:addLink(a, b, "extra")
         end
     end
+    for _, s in ipairs(systems) do s.deadEnd = #s.links == 1 end
 end
 
 ---Adds each system's `k` nearest other systems as possible links (brute force; only for repairing a
@@ -149,7 +151,7 @@ function GalaxyLinks.addWild(graph, rules, rng, context)
     local systems = graph.systems
     local n = #systems
     if n < 8 or not rules.wild then return end
-    local per100 = RuleEvaluator.evaluate(rng, rules.wild, context, "galaxy.links.wild") or 0
+    local per100 = ruleValue(rng, rules.wild, context, "galaxy.links.wild", 0)
     local count = math.floor(per100 * n / 100 + rng:getUniform())
     local median = graph.medianLink or 1
     local minLength = (rules.wildMinLength or 4) * median

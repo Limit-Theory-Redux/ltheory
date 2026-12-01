@@ -26,7 +26,8 @@ a scenario overrides any part of it the way it overrides a system ruleset:
 | `thickness` | in 3D, the half-thickness over the radius (by shape: `GalaxyShape` condition) |
 | `spacing` | light years between neighbours, about; the radius follows from it |
 | `shape`, `shapes` | the drawn shape and, per shape, the terms of its density field |
-| `links.*` | links each system wants, dead ends, longest link, boundary links, walk order, wild links |
+| `placement.*` | candidates per system, the thinning's sigma, how much the density counts |
+| `links.*` | links each system wants, the hull rule, dead ends, walk order, longest link, wild links |
 | `clusters.*` | systems per cluster, the smallest cluster, how much gaps count against even splits |
 | `fields.*` | habitability, danger and resources by kind (terms of a field each) |
 | `systems.ruleset` | each system's ruleset, by what is known of the system |
@@ -63,19 +64,24 @@ are round.
 `GalaxyGenerator.generate(ruleset, seed)` runs in stages, each from its own seed drawn up front (a
 stage that draws more leaves the others as they were):
 
-1. **Placement.** Exactly `count` systems by blue noise against the density field of the shape: candidates
-   drawn by rejection against the density, then dart throwing with a spacing that shrinks where the
-   density is high (`scale * density^(-1/dims)`); a search over the scale finds the widest spacing
-   that keeps `count`. Every system keeps a minimum distance from its neighbours and the systems
-   follow the density. A seed-offset tiled blue-noise texture (projective blue noise) can replace the
-   candidates and the dart throwing later without changing the interface.
-2. **Links.** The Delaunay triangulation (Bowyer-Watson, 2D or 3D) is the set of possible links: no
-   link crosses another in 2D, none passes closer to a third system than its ends. Its minimum
-   spanning tree (Kruskal) links everything. Each system draws how many links it wants (2-3 mostly,
-   more where the galaxy is dense); the remaining possible links are walked longest first and one is
-   added when either end has fewer than it wants (and the other no more). Links longer than
-   `maxLength` median tree links are skipped, and boundary links longer than `boundaryLength` (the
-   rim's slivers); a leaf of the tree stays a dead end with the chance `deadEnd`.
+The placement and the links follow Cornflakes's process from the team's design discussion.
+
+1. **Placement.** Exactly `count` systems against the density field of the shape. Uniform
+   Poisson-disc samples (Bridson) cover the galaxy, `placement.candidates` (5) per system wanted; then
+   void-and-cluster thinning removes them one at a time until `count` remain. Each candidate's energy
+   is the sum over the remaining ones of `exp(-d^2 / (2 sigma^2))`, sigma `placement.sigma` (1.9)
+   candidate spacings; the one whose energy most exceeds its target goes, and its share comes off its
+   neighbours' energies. The target is the energy `count` systems spread evenly would have, scaled by
+   the density there over the mean (by `placement.densityWeight`: 0 even, 1 following the density),
+   so dense places keep more systems. Every system keeps the candidates' minimum distance (blue
+   noise). A seed-offset tiled blue-noise texture (projective blue noise) can replace the candidates
+   later without changing the interface.
+2. **Links.** The Delaunay triangulation (Bowyer-Watson, 2D or 3D) is the set of possible links. Its
+   minimum spanning tree (Kruskal, by length) links everything. Each system draws how many links it
+   wants (`links.degree`, 2..3); the remaining possible links are walked longest first and one is
+   added when either end has fewer than it wants, except when both ends lie on the convex hull
+   (`links.skipHull`) or either end has a single link (`links.keepDeadEnds`: the tree's leaves stay
+   dead ends). `links.maxLength` (median tree links) can cap them.
 3. **Clusters.** The spanning tree is split, largest group first, at the tree link that best
    separates (long against its neighbouring tree links: a gap) and best halves, until there are
    `count / size` groups, none smaller than `minSize`. Then the rare wild links (between systems far
@@ -83,6 +89,12 @@ stage that draws more leaves the others as they were):
 4. **Fields.** Habitability, danger and resource richness by kind, sampled at each system from fields
    over the galaxy, each scaled so its richest system has 1.
 5. **Systems.** Each system's ruleset and seed, and the start system.
+6. **Names.** Each cluster's people name things their own way, drifted from the galaxy's
+   (`NameCulture`), so a cluster's systems sound alike; names are unique.
+
+Each stage draws from its own seed. Nothing that draws depends on table order (LuaJIT's string
+hashing differs between runs), so a seed gives the same galaxy in every run; the testbed logs the
+save's hash to check it.
 
 A field (`GalaxyField`) is a sum of terms: shape primitives (`Disc`, `Core`, `Arms`, `Bar`, `Ring`,
 `Clusters` as a Gaussian mixture, `Radial` ramps, `Density` (the galaxy's own), `Constant`) and
@@ -94,11 +106,11 @@ lies names its region (Core, Bar, Arms, Disc, Ring, Clusters; Halo where the den
 
 `GalaxyGraph` holds:
 
-- `systems[id]`: `x, y, z` (light years), `links` (neighbour ids), `cluster`, `density`,
-  `galacticRadius`, `region`, `habitability`, `danger`, `resources[kind]`, `ruleset`, `seed`,
-  `deadEnd`;
+- `systems[id]` (ids 1..N): `name`, `x, y, z` (light years), `links` (neighbour ids), `cluster`,
+  `density`, `galacticRadius`, `region`, `habitability`, `danger`, `resources[kind]`, `ruleset`,
+  `seed`, `deadEnd` (a single link), `hull` (on the convex hull);
 - `links[i]`: `a < b`, `length`, `kind` (`tree`, `extra`, `wild`);
-- `clusters[id]`: centre, `systems`, `links` (neighbouring clusters);
+- `clusters[id]`: `name`, centre, `systems`, `links` (neighbouring clusters);
 - `clusterLinks[i]`: `a < b`, `length`, `links` (the system links joining them): the top level for
   hierarchical pathfinding (`clusterPath`) and the AI;
 - `start`, `radius`, `dims`, `shape`, `seed`, `ruleset`.
@@ -109,8 +121,16 @@ change an old save. Lengths, clusters and the cluster graph are rebuilt from the
 links. `version` marks the saved format.
 
 The history model runs on it: `CivModel:fromGalaxy(graph, founders)` takes its systems, links and
-habitability, and spreads the founders' capitals over clusters. `GalaxyLayout` lays a galaxy out
-topologically (links about equal, systems apart) for maps.
+habitability, and spreads the founders' capitals over clusters. These fields are agreed with the
+history model and its loading-screen map and stay stable.
+
+## Maps
+
+`UI/GalaxyMap` draws a galaxy into a box (Imm), for every galaxy map: real positions from above
+(the default; a 3D galaxy turned and tilted), edge-on (`side`), the topological layout
+(`GalaxyLayout`: links about equal, systems apart) and the cluster graph. Systems take their colour
+from a function (by cluster by default; `GalaxyMap.topologyColor`: orange a dead end on the hull,
+green a dead end, red on the hull, blue inside), so the history timelapse colours them by owner.
 
 ## Cost
 
@@ -122,7 +142,6 @@ times each stage. On an M1 Air: 1,000 systems in about 50 ms flat and 95 ms in 3
 
 ## The testbed
 
-`Testbeds/Galaxy` draws a galaxy: the map (3D galaxies turned and tilted, nearer systems larger), a
-side view (edge-on, to see a 3D galaxy's height, stretchable), the topological layout, the cluster
-graph; systems coloured by cluster or by a field, at three sizes. Its keys and environment are in
+`Testbeds/Galaxy` draws a galaxy with the galaxy map, in every view, coloured by cluster, topology
+or a field, systems at three sizes, with the galaxy's numbers. Its keys and environment are in
 its header.

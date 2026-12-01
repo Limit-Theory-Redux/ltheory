@@ -49,8 +49,8 @@ end
 local GalaxyField = Class("GalaxyField", function(self, def, rng, options)
     options = options or {}
     self.dims = options.dims == 3 and 3 or 2
-    -- Planar terms without a height of their own spread over this share of the galaxy's thickness.
-    local planeHeight = (options.thickness or 0.12) * 0.6
+    -- Planar terms without a height of their own fall off over half the galaxy's thickness.
+    local planeHeight = (options.thickness or 0.12) * 0.5
     self.terms = {}
     local native = DensityField.Create(self.dims)
     self.native = native

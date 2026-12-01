@@ -14,11 +14,11 @@ GalaxySettings.sizes = {
     { name = "Huge",   min = 200, max = 1000 },
 }
 
--- Links: how the weights of a system's wanted link counts change, and the chance a leaf stays a dead end.
+-- Links: the range a system's wanted links are drawn from, and whether the tree's leaves stay dead ends.
 GalaxySettings.connections = {
-    { name = "Sparse", factors = { [2] = 1.8, [3] = 0.7, [4] = 0.3 }, deadEnd = 0.5 },
-    { name = "Normal", factors = { [2] = 1, [3] = 1, [4] = 1 },       deadEnd = 0.35 },
-    { name = "Dense",  factors = { [2] = 0.5, [3] = 1.2, [4] = 2.5 }, deadEnd = 0.15 },
+    { name = "Sparse", degree = { 2, 2 }, keepDeadEnds = true },
+    { name = "Normal", degree = { 2, 3 }, keepDeadEnds = true },
+    { name = "Dense",  degree = { 3, 4 }, keepDeadEnds = false },
 }
 
 -- Clustering: systems per cluster, and how much more often a clustered shape is drawn.
@@ -71,8 +71,8 @@ function GalaxySettings.apply(ruleset, settings)
     local connection = settings.connection and byName(GalaxySettings.connections, settings.connection)
     if connection then
         g.links = g.links or {}
-        scaleWeights(g.links.degree, connection.factors)
-        g.links.deadEnd = { type = Rule.Chance, value = connection.deadEnd }
+        g.links.degree = { type = Rule.Count, min = connection.degree[1], max = connection.degree[2] }
+        g.links.keepDeadEnds = { type = Rule.Fixed, value = connection.keepDeadEnds }
     end
     local clustering = settings.clustering and byName(GalaxySettings.clusterings, settings.clustering)
     if clustering then
