@@ -3,6 +3,7 @@ use glam::DVec3;
 use crate::agent::{AgentId, Body, Goal, Profile};
 use crate::behaviour::{TINY_SQ, Wanted};
 use crate::braking::{stopping_distance, stopping_speed};
+use crate::controller::Gain;
 use crate::obstacle::{Obstacle, ObstacleKey};
 
 /// How far ahead and how widely an agent avoids obstacles.
@@ -391,6 +392,7 @@ struct Pending {
 ///
 /// `peers` names the agents among `obstacles` that avoid this agent back, which it takes half of
 /// the avoidance against, and the obstacle its behaviour tracks, which it leaves out.
+/// `velocity_gain` is that of the velocity loop that follows the course.
 ///
 /// `spheres` is scratch space for the per-obstacle data of this call, reused between calls so
 /// that no call allocates. Spheres no course within the agent's top speed (or its wanted or
@@ -408,6 +410,7 @@ pub(crate) fn avoid(
     tuning: &AvoidanceTuning,
     goal: Option<Goal>,
     peers: Peers,
+    velocity_gain: Gain,
     commitment: &mut Option<Commitment>,
     spheres: &mut Vec<Sphere>,
 ) -> Wanted {
@@ -430,7 +433,7 @@ pub(crate) fn avoid(
         ..probe
     };
     let Some((index, first)) = scene.first_threat(wanted.velocity) else {
-        return limit_closing_speeds(&scene, wanted, wanted);
+        return limit_closing_speeds(&scene, wanted, wanted, velocity_gain);
     };
     let first_key = scene.spheres[index].key;
     let kept_side = commitment
@@ -459,7 +462,7 @@ pub(crate) fn avoid(
     if first.is_inside() {
         return course;
     }
-    limit_closing_speeds(&scene, wanted, course)
+    limit_closing_speeds(&scene, wanted, course, velocity_gain)
 }
 
 /// The side an agent passes a sphere on, remembered between steps.
@@ -490,7 +493,12 @@ fn detour_side(threat: &Threat, course: Wanted) -> Option<DVec3> {
 
 /// `course` with its closing speed limited on every sphere that `wanted`, `course` or the body's
 /// velocity leads into.
-fn limit_closing_speeds(scene: &Scene, wanted: Wanted, course: Wanted) -> Wanted {
+fn limit_closing_speeds(
+    scene: &Scene,
+    wanted: Wanted,
+    course: Wanted,
+    velocity_gain: Gain,
+) -> Wanted {
     let margin = scene.braking_margin();
     let horizon_s = scene.tuning.horizon_s;
     scene.spheres.iter().fold(course, |course, sphere| {
@@ -500,7 +508,7 @@ fn limit_closing_speeds(scene: &Scene, wanted: Wanted, course: Wanted) -> Wanted
         let is_threat = leads_in(course.velocity)
             || (sphere.reachable && (leads_in(wanted.velocity) || leads_in(scene.body.velocity)));
         if is_threat {
-            limit_closing_speed(course, sphere, scene.profile, margin)
+            limit_closing_speed(course, sphere, scene.profile, margin, velocity_gain)
         } else {
             course
         }
@@ -515,6 +523,7 @@ fn limit_closing_speed(
     sphere: &Sphere,
     profile: &Profile,
     braking_margin: f64,
+    velocity_gain: Gain,
 ) -> Wanted {
     let distance = sphere.distance;
     if distance * distance < TINY_SQ {
@@ -523,7 +532,7 @@ fn limit_closing_speed(
     let to_centre = -sphere.offset / distance;
     // Against an agent that brakes too, only the sphere's share of the room is this agent's.
     let room = (distance - sphere.hull - braking_margin).max(0.0) * sphere.share;
-    let limit = stopping_speed(profile, room);
+    let limit = stopping_speed(profile, room, velocity_gain);
     let closing = (course.velocity - sphere.velocity).dot(to_centre);
     if closing <= limit {
         return course;

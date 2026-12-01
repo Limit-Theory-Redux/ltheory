@@ -119,10 +119,11 @@ function GravityWellTest:checkZones()
     local noWell = self:spawnShip(IN_MOON_X, false)
     self:updateWells()
 
-    self:check(inMoon.well:getZoneType() == "moon", "the innermost well wins", inMoon.well:getZoneType())
-    self:check(inPlanet.well:getZoneType() == "planet", "a ship in a planet's well only is in the planet's",
+    local Zone = Enums.GravityWellZone
+    self:check(inMoon.well:getZoneType() == Zone.Moon, "the innermost well wins", inMoon.well:getZoneType())
+    self:check(inPlanet.well:getZoneType() == Zone.Planet, "a ship in a planet's well only is in the planet's",
         inPlanet.well:getZoneType())
-    self:check(inOpen.well:getZoneType() == "openSpace", "a ship in no well is in open space")
+    self:check(inOpen.well:getZoneType() == Zone.OpenSpace, "a ship in no well is in open space")
     self:check(inOpen.well:getZoneName() == "Open Space", "open space has its own name")
     self:check(inMoon.well:getZoneName():find("(moon)", 1, true) ~= nil, "the zone name has the zone type",
         inMoon.well:getZoneName())
@@ -130,26 +131,35 @@ function GravityWellTest:checkZones()
 
     inMoon.rb:setPos(Position(OPEN_X, 0, 0))
     self:updateWells()
-    self:check(inMoon.well:getZoneType() == "openSpace", "a ship that left a well is in open space")
+    self:check(inMoon.well:getZoneType() == Zone.OpenSpace, "a ship that left a well is in open space")
     inMoon.rb:setPos(Position(IN_MOON_X, 0, 0))
     self:updateWells()
-    self:check(inMoon.well:getZoneType() == "moon", "a ship that came back is in the well again")
+    self:check(inMoon.well:getZoneType() == Zone.Moon, "a ship that came back is in the well again")
 
     self.ships = { inMoon = inMoon, inPlanet = inPlanet, inOpen = inOpen, noWell = noWell }
 end
 
+function GravityWellTest:checkZoneTables()
+    for key, zone in pairs(Enums.GravityWellZone) do
+        self:check(Enums.GravityWellZoneNames[zone] ~= nil, "every zone has a name", key)
+        self:check(Config.game.travelDrive.maxSpeedByZone[zone] ~= nil, "every zone has a drive cap", key)
+    end
+end
+
 function GravityWellTest:checkDriveCaps()
     local cfg = Config.game.travelDrive.maxSpeedByZone
+    local Zone = Enums.GravityWellZone
     local function capAt(x) return GravityWellSystem:getMaxDriveSpeedAt(Position(x, 0, 0)) end
 
-    self:check(near(capAt(OPEN_X), cfg.openSpace), "far from every body the cap is the open-space cap")
-    self:check(near(capAt(MOON_X), cfg.moon), "at a moon the cap is the moon's minimum")
-    self:check(near(capAt(STAR_X), cfg.star), "at a star the cap is the star's minimum")
+    self:check(near(capAt(OPEN_X), cfg[Zone.OpenSpace]), "far from every body the cap is the open-space cap")
+    self:check(near(capAt(MOON_X), cfg[Zone.Moon]), "at a moon the cap is the moon's minimum")
+    self:check(near(capAt(STAR_X), cfg[Zone.Star]), "at a star the cap is the star's minimum")
 
     -- Between the planet and the moon both bodies reduce the cap; the lower one applies.
     local x = 1015
     local planetT = (x - PLANET_X) / (PLANET_ZONE * 2)
-    local expected = cfg.planet + (cfg.openSpace - cfg.planet) * planetT * planetT
+    local planetCap, openCap = cfg[Zone.Planet], cfg[Zone.OpenSpace]
+    local expected = planetCap + (openCap - planetCap) * planetT * planetT
     self:check(near(capAt(x), expected), "where influences overlap the lowest cap applies",
         capAt(x) .. " vs " .. expected)
 end
@@ -172,11 +182,13 @@ function GravityWellTest:checkDrivesUseOwnCaps()
 
     -- The moon's influence reaches twice its zone radius; the cap rises with the square of the distance.
     local moonT = math.abs(IN_MOON_X - MOON_X) / (MOON_ZONE * 2)
-    local moonCap = cfg.moon + (cfg.openSpace - cfg.moon) * moonT * moonT
-    self:check(moonCap < cfg.planet and moonCap < cfg.openSpace, "the test ship's cap is set by the moon")
+    local Zone = Enums.GravityWellZone
+    local openCap = cfg[Zone.OpenSpace]
+    local moonCap = cfg[Zone.Moon] + (openCap - cfg[Zone.Moon]) * moonT * moonT
+    self:check(moonCap < cfg[Zone.Planet] and moonCap < openCap, "the test ship's cap is set by the moon")
 
     local reached = self:stepUntil(function()
-        return near(inMoon.drive:getCurrentMult(), moonCap) and near(inOpen.drive:getCurrentMult(), cfg.openSpace)
+        return near(inMoon.drive:getCurrentMult(), moonCap) and near(inOpen.drive:getCurrentMult(), openCap)
     end)
     self:check(reached, "two ships in different zones each reach their own cap",
         inMoon.drive:getCurrentMult() .. " and " .. inOpen.drive:getCurrentMult())
@@ -232,14 +244,15 @@ function GravityWellTest:checkCarry()
     entering.rb:setPos(Position(MOON_X, 0, 0))
     local bridgedX = entering.rb:getPos().x
     for _ = 1, CARRY_STEPS do self:step() end
-    self:check(entering.well:getZoneType() == "moon", "the ship is in the moon's well", entering.well:getZoneType())
+    self:check(entering.well:getZoneType() == Enums.GravityWellZone.Moon, "the ship is in the moon's well",
+        entering.well:getZoneType())
     self:check(near(entering.rb:getPos().x, bridgedX), "a ship that switches to a still body's well stays with it",
         tostring(entering.rb:getPos().x - bridgedX))
 
     -- A ship that leaves a well is not carried any more.
     atRest.rb:setPos(Position(OPEN_X, 0, 0))
     for _ = 1, CARRY_STEPS do self:step() end
-    self:check(atRest.well:getZoneType() == "openSpace", "the ship is in open space")
+    self:check(atRest.well:getZoneType() == Enums.GravityWellZone.OpenSpace, "the ship is in open space")
     self:check(atRest.rb:getSpeed() <= VELOCITY_TOLERANCE, "a ship in open space is not carried",
         tostring(atRest.rb:getSpeed()))
 
@@ -258,6 +271,7 @@ function GravityWellTest:onInit()
     self.passed, self.failed = 0, 0
 
     self.world = Physics.Create()
+    self:checkZoneTables()
     self:buildScene()
     self:checkZones()
     self:checkDriveCaps()

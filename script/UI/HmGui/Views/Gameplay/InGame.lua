@@ -27,6 +27,9 @@ InGame.hudShown = false
 -- Set by LimitTheoryRedux: the running scenario's text (Scenario.overlayLines).
 ---@type (fun(): string[]|nil)|nil
 InGame.overlayLines = nil
+-- Set by LimitTheoryRedux: the running scenario's own HUD components (Scenario.hud).
+---@type UIComponent[]|nil
+InGame.scenarioHud = nil
 
 local NO_LINES = {}
 local NO_AUTOPILOT = { title = "", distance = "", eta = "", next = "", hint = "" }
@@ -174,16 +177,18 @@ local function updateAutopilot(ship, dt)
     }
     if AutoPilotSystem:isPlanning(ship) then
         reading.eta = "planning…"
-    elseif progress and progress.distanceLeft then
-        reading.distance = "·  " .. UniverseScaleConfig:formatDistance(progress.distanceLeft)
-        if progress.eta and progress.eta > 0 then
-            reading.eta = "·  ETA " .. UniverseScaleConfig:formatDuration(progress.eta)
-        end
+    elseif progress and progress.eta and progress.eta > 0 then
+        reading.eta = "·  ETA " .. UniverseScaleConfig:formatDuration(progress.eta)
+    end
+    local shipPos = ship:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    -- To the target's centre (or the target point), not to the stop short of it.
+    local targetPos = AutoPilotSystem:getTargetPosition(ship)
+    if targetPos then
+        reading.distance = "·  " .. UniverseScaleConfig:formatDistance(shipPos:distance(targetPos))
     end
     -- The next waypoint, when the plan has corners left: how far it is and how many are to go.
     local corners = AutoPilotSystem:getRoute(ship, route)
     if corners and #corners >= 2 then
-        local shipPos = ship:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
         reading.next = string.format("·  next %s  ·  %d to go",
             UniverseScaleConfig:formatDistance(shipPos:distance(corners[1])), #corners - 1)
     end
@@ -194,8 +199,6 @@ end
 -- Zone and travel-drive cap, top left (below where System / Location will go
 -- once systems and bodies have names).
 
-local ZONE_NAMES = { planet = "Planet", moon = "Moon", star = "Star", openSpace = "Open space" }
-
 --- 2005 -> "2,005"
 local function thousands(n)
     local s = tostring(math.floor(n + 0.5))
@@ -205,10 +208,10 @@ end
 
 local function updateZone(ship)
     local well = ship:get(PhysicsComponents.GravityWell)
-    local zoneType = well and well:getZoneType() or PhysicsComponents.GravityWell.OPEN_SPACE
+    local zoneType = well and well:getZoneType() or Enums.GravityWellZone.OpenSpace
     local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
     hud.zoneText = string.format("Zone: %s  ·  Travel cap ×%s",
-        ZONE_NAMES[zoneType] or zoneType, thousands(GravityWellSystem:getMaxDriveSpeedAt(rb:getPos())))
+        Enums.GravityWellZoneNames[zoneType], thousands(GravityWellSystem:getMaxDriveSpeedAt(rb:getPos())))
 end
 
 ------------------------------------------------------------------------------
@@ -274,6 +277,11 @@ end
 function InGame:setOverlayLines(overlayLines)
     self.overlayLines = overlayLines
     hud.overlayLines = NO_LINES
+end
+
+---@param components UIComponent[]|nil the scenario's own HUD components; nil = none
+function InGame:setScenarioHud(components)
+    self.scenarioHud = components
 end
 
 function InGame:onInput() end
@@ -622,7 +630,23 @@ local marketPanel = UIComponent.Container {
     },
 }
 
+-- The running scenario's own HUD (Scenario.hud), drawn after the speed tape:
+-- each of its components draws while it is visible.
+local scenarioHud = {
+    state = UICore.ComponentState {
+        visible = function() return hudVisible() and InGame.scenarioHud ~= nil end,
+    },
+}
+function scenarioHud:render()
+    for _, component in ipairs(InGame.scenarioHud) do
+        if not (component.state.visible and not component.state.visible()) then
+            component:render()
+        end
+    end
+end
+
 InGame:addContent(speedTape)
+InGame:addContent(scenarioHud)
 InGame:addContent(dockLine)
 InGame:addContent(marketPanel)
 InGame:addContent(travelBlock)

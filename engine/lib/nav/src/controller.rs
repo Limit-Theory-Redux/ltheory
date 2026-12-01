@@ -3,8 +3,12 @@ use glam::DVec3;
 use crate::agent::{AXIS_COUNT, Axis, Body, DragRate, Frame, Profile};
 use crate::behaviour::{TINY_SQ, Wanted};
 
-/// Wanted acceleration per unit of velocity error, per second: the velocity loop's gain.
-pub(crate) const VELOCITY_GAIN: f64 = 10.0;
+/// A loop's response per unit of error, per second.
+pub(crate) type Gain = f64;
+
+/// Wanted acceleration per unit of velocity error: the velocity loop's gain in a step short enough
+/// for it (see `StepGains`).
+pub(crate) const VELOCITY_GAIN: Gain = 10.0;
 /// The heading error, in radians, at which the turn asks for its full angular acceleration.
 const TURN_SATURATION_ANGLE: f64 = 0.5;
 /// Upper bound of the turn loop's natural frequency, in radians per second. It keeps the loop
@@ -20,6 +24,31 @@ const ROLL_RATE_SPAN: f64 = 1.0;
 /// the loop stable however strong the roll gear is.
 const MAX_ROLL_DAMPING: f64 = 10.0;
 
+/// The loop gains of one step. The control axes are held for the whole step, so a loop with a gain
+/// above the step's rate (1 / its length) runs past what it steers to, and far enough above it the
+/// error grows from step to step. No gain here is above that rate.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct StepGains {
+    /// Gain of the velocity loop.
+    pub velocity: Gain,
+    /// Upper bound of the turn loop's natural frequency, in radians per second.
+    turn_frequency: f64,
+    /// Upper bound of the gains on a turn rate.
+    turn_rate: Gain,
+}
+
+impl StepGains {
+    /// The gains for a step of `dt` seconds, `dt ≥ 0`. A step of no length limits nothing.
+    pub(crate) fn for_step(dt: f64) -> Self {
+        let step_rate = if dt > 0.0 { dt.recip() } else { f64::INFINITY };
+        Self {
+            velocity: VELOCITY_GAIN.min(step_rate),
+            turn_frequency: MAX_TURN_FREQUENCY.min(step_rate),
+            turn_rate: step_rate,
+        }
+    }
+}
+
 fn clamp_axis(value: f64) -> f64 {
     value.clamp(-1.0, 1.0)
 }
@@ -31,8 +60,8 @@ fn fraction_of(value: f64, limit: f64) -> f64 {
 
 /// The acceleration that brings the agent to the wanted velocity: a proportional term on the
 /// velocity error, plus the acceleration that holds the wanted velocity against linear drag.
-fn wanted_acceleration(body: &Body, profile: &Profile, wanted: &Wanted) -> DVec3 {
-    VELOCITY_GAIN * (wanted.velocity - body.velocity) + profile.linear_drag * wanted.velocity
+fn wanted_acceleration(body: &Body, profile: &Profile, wanted: &Wanted, gain: Gain) -> DVec3 {
+    gain * (wanted.velocity - body.velocity) + profile.linear_drag * wanted.velocity
 }
 
 /// Thrust inputs (forward, right, up) that give `acceleration`. When an axis can't give its share,
@@ -87,26 +116,43 @@ fn heading_error(frame: &Frame, course: DVec3) -> DVec3 {
 /// The input of one turning axis: a PD law on the heading error and the measured turn rate, in
 /// units of the axis's angular acceleration limit. The stiffness gives the full limit at
 /// `TURN_SATURATION_ANGLE`; the damping makes the loop critically damped with the angular drag
-/// counted, and is 0 when the drag alone damps it more.
-fn turn_input(error: f64, rate: f64, limit: f64, angular_drag: DragRate) -> f64 {
+/// counted, and is 0 when the drag alone damps it more. Both stay within the step's gains.
+fn turn_input(error: f64, rate: f64, limit: f64, angular_drag: DragRate, gains: StepGains) -> f64 {
     if limit <= 0.0 {
         return 0.0;
     }
-    let stiffness = (limit / TURN_SATURATION_ANGLE).min(MAX_TURN_FREQUENCY * MAX_TURN_FREQUENCY);
-    let damping = (2.0 * TURN_DAMPING_RATIO * stiffness.sqrt() - angular_drag).max(0.0);
+    let stiffness =
+        (limit / TURN_SATURATION_ANGLE).min(gains.turn_frequency * gains.turn_frequency);
+    let damping = (2.0 * TURN_DAMPING_RATIO * stiffness.sqrt() - angular_drag)
+        .max(0.0)
+        .min(gains.turn_rate);
     clamp_axis((stiffness * error - damping * rate) / limit)
+}
+
+/// The roll input that stops a roll at `rate` radians per second: full at `ROLL_RATE_SPAN`, or at
+/// the larger rate that keeps the damping within `MAX_ROLL_DAMPING` and the gain within the step's.
+fn roll_input(rate: f64, limit: f64, gains: StepGains) -> f64 {
+    if limit <= 0.0 {
+        return 0.0;
+    }
+    let span = ROLL_RATE_SPAN
+        .max(limit / MAX_ROLL_DAMPING)
+        .max(limit / gains.turn_rate);
+    clamp_axis(-rate / span)
 }
 
 /// The control axes that bring the agent's velocity to the wanted one and turn its nose to the
 /// aim direction, within the profile's limits. `facing` is the unit direction the nose is to hold
 /// when the agent isn't accelerating toward its course, or always with `nose_on_course` (see
-/// `aim_direction`); with no course the agent gets no thrust, but still turns to `facing`.
+/// `aim_direction`); with no course the agent gets no thrust, but still turns to `facing`. `gains`
+/// are those of the step the axes are held for.
 pub(crate) fn control(
     body: &Body,
     profile: &Profile,
     wanted: &Wanted,
     facing: Option<DVec3>,
     nose_on_course: bool,
+    gains: StepGains,
 ) -> [f64; AXIS_COUNT] {
     let mut axes = [0.0; AXIS_COUNT];
     let has_course = wanted.direction.length_squared() >= TINY_SQ;
@@ -114,7 +160,7 @@ pub(crate) fn control(
         return axes;
     }
     let frame = &body.frame;
-    let acceleration = wanted_acceleration(body, profile, wanted);
+    let acceleration = wanted_acceleration(body, profile, wanted, gains.velocity);
 
     if has_course {
         let [forward, right, up] = thrust_inputs(frame, profile, acceleration);
@@ -135,18 +181,16 @@ pub(crate) fn control(
         rate.dot(frame.right),
         profile.turn_pitch,
         profile.angular_drag,
+        gains,
     );
     axes[Axis::Yaw as usize] = turn_input(
         -error.dot(frame.up),
         -rate.dot(frame.up),
         profile.turn_yaw,
         profile.angular_drag,
+        gains,
     );
-    if profile.turn_roll > 0.0 {
-        let damping = (profile.turn_roll / ROLL_RATE_SPAN).min(MAX_ROLL_DAMPING);
-        axes[Axis::Roll as usize] =
-            clamp_axis(-rate.dot(frame.forward) * damping / profile.turn_roll);
-    }
+    axes[Axis::Roll as usize] = roll_input(rate.dot(frame.forward), profile.turn_roll, gains);
     axes
 }
 
@@ -156,10 +200,15 @@ mod tests {
 
     const PROFILE: Profile = Profile::TEST;
 
-    /// `super::control` without a facing: the nose follows the course. It shadows the glob import
-    /// so that the tests of that case read as before.
+    /// A step short enough for every loop's own gain.
+    fn short_step() -> StepGains {
+        StepGains::for_step(0.0)
+    }
+
+    /// `super::control` without a facing, in a short step: the nose follows the course. It shadows
+    /// the glob import so that the tests of that case read plainly.
     fn control(body: &Body, profile: &Profile, wanted: &Wanted) -> [f64; AXIS_COUNT] {
-        super::control(body, profile, wanted, None, false)
+        super::control(body, profile, wanted, None, false, short_step())
     }
 
     fn level_body(velocity: DVec3) -> Body {
@@ -384,10 +433,9 @@ mod tests {
     /// and the given facing: the sign says which of the two the nose turns to.
     fn yaw_toward_facing(speed: f64, facing: Option<DVec3>) -> f64 {
         let wanted = wanted_toward(DVec3::X, speed);
-        axis(
-            &super::control(&level_body(DVec3::ZERO), &PROFILE, &wanted, facing, false),
-            Axis::Yaw,
-        )
+        let body = level_body(DVec3::ZERO);
+        let axes = super::control(&body, &PROFILE, &wanted, facing, false, short_step());
+        axis(&axes, Axis::Yaw)
     }
 
     #[test]
@@ -419,12 +467,12 @@ mod tests {
         // cancels the slide points ahead and to the left.
         let sliding = level_body(DVec3::new(100.0, 0.0, 0.0));
         let wanted = wanted_toward(DVec3::NEG_Z, 50.0);
-        let swinging = super::control(&sliding, &PROFILE, &wanted, None, false);
+        let swinging = super::control(&sliding, &PROFILE, &wanted, None, false, short_step());
         assert!(
             axis(&swinging, Axis::Yaw) < 0.0,
             "by default the nose swings onto the acceleration"
         );
-        let on_course = super::control(&sliding, &PROFILE, &wanted, None, true);
+        let on_course = super::control(&sliding, &PROFILE, &wanted, None, true, short_step());
         assert_eq!(
             axis(&on_course, Axis::Yaw),
             0.0,
@@ -439,7 +487,8 @@ mod tests {
     #[test]
     fn a_facing_turns_the_nose_of_an_agent_without_a_course_and_gives_it_no_thrust() {
         let drifting = level_body(DVec3::new(0.0, 0.0, -5.0));
-        let axes = super::control(&drifting, &PROFILE, &Wanted::NONE, Some(DVec3::X), false);
+        let facing = Some(DVec3::X);
+        let axes = super::control(&drifting, &PROFILE, &Wanted::NONE, facing, false, short_step());
         assert_eq!(axis(&axes, Axis::Yaw), 1.0);
         assert_eq!(axis(&axes, Axis::ThrustForward), 0.0);
         assert_eq!(axis(&axes, Axis::ThrustRight), 0.0);
@@ -447,6 +496,64 @@ mod tests {
             control(&drifting, &PROFILE, &Wanted::NONE),
             [0.0; AXIS_COUNT]
         );
+    }
+
+    #[test]
+    fn a_step_within_a_loops_rate_leaves_its_gain() {
+        for dt in [0.0, 1.0 / 144.0, 0.05, 1.0 / VELOCITY_GAIN] {
+            let gains = StepGains::for_step(dt);
+            assert_eq!(gains.velocity, VELOCITY_GAIN, "{dt}");
+            assert_eq!(gains.turn_frequency, MAX_TURN_FREQUENCY, "{dt}");
+        }
+    }
+
+    #[test]
+    fn no_gain_of_a_long_step_is_above_its_rate() {
+        let dt = 0.25;
+        let gains = StepGains::for_step(dt);
+        assert_eq!(gains.velocity, 4.0);
+        assert_eq!(gains.turn_frequency, 4.0);
+        assert_eq!(gains.turn_rate, 4.0);
+    }
+
+    #[test]
+    fn a_long_step_asks_for_no_more_than_one_step_needs_to_reach_the_wanted_velocity() {
+        let dt = 0.25;
+        let speed = 5.0;
+        let body = level_body(DVec3::ZERO);
+        let wanted = wanted_toward(DVec3::NEG_Z, speed);
+        let axes = super::control(&body, &PROFILE, &wanted, None, false, StepGains::for_step(dt));
+        let accel = (speed / dt) + PROFILE.linear_drag * speed;
+        let expected = accel / PROFILE.accel_forward;
+        assert!((axis(&axes, Axis::ThrustForward) - expected).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_long_step_damps_a_turn_and_a_roll_less() {
+        // A drag low enough that the turn loop adds damping of its own.
+        let loose = Profile {
+            angular_drag: 0.0,
+            ..PROFILE
+        };
+        let long = StepGains::for_step(0.5);
+        let turning = Body {
+            angular_velocity: DVec3::new(0.0, -0.5, -0.5),
+            ..level_body(DVec3::ZERO)
+        };
+        let wanted = wanted_toward(DVec3::NEG_Z, 50.0);
+        let short = control(&turning, &loose, &wanted);
+        let held = super::control(&turning, &loose, &wanted, None, false, long);
+        for which in [Axis::Yaw, Axis::Roll] {
+            let (short, held) = (axis(&short, which), axis(&held, which));
+            assert!(
+                held.abs() < short.abs(),
+                "{which:?}: {held} against {short}"
+            );
+            assert!(held * short > 0.0, "{which:?}: still against the rate");
+        }
+        // One step of the held input takes off no more than the whole roll rate.
+        let taken_off = axis(&held, Axis::Roll).abs() * loose.turn_roll * 0.5;
+        assert!(taken_off <= 0.5 + 1e-12, "{taken_off}");
     }
 
     #[test]

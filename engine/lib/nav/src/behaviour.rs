@@ -2,6 +2,7 @@ use glam::DVec3;
 
 use crate::agent::{AT_REST_RADII_PER_S, Body, Goal, Profile, Speed};
 use crate::braking::{stopping_distance, stopping_speed};
+use crate::controller::Gain;
 
 /// Below this squared length (length units squared), a vector is too short to take a direction from.
 pub(crate) const TINY_SQ: f64 = 1e-24;
@@ -142,8 +143,8 @@ fn wanted_of(velocity: DVec3, fallback: DVec3) -> Wanted {
 
 /// Fly straight at the goal and stop on it. The wanted speed is the one the agent can brake from
 /// within the distance (`braking::stopping_speed`), capped at the profile's top speed.
-pub(crate) fn arrive(body: &Body, profile: &Profile, goal: &Goal) -> Wanted {
-    arrive_at(body, profile, goal.target, goal.velocity)
+pub(crate) fn arrive(body: &Body, profile: &Profile, goal: &Goal, velocity_gain: Gain) -> Wanted {
+    arrive_at(body, profile, goal.target, goal.velocity, velocity_gain)
 }
 
 /// Fly at a point that moves at `point_velocity` and stop on it, matching its velocity. The wanted
@@ -156,8 +157,16 @@ pub(crate) fn arrive_at(
     profile: &Profile,
     point: DVec3,
     point_velocity: DVec3,
+    velocity_gain: Gain,
 ) -> Wanted {
-    arrive_closing_at_most(body, profile, point, point_velocity, f64::INFINITY)
+    arrive_closing_at_most(
+        body,
+        profile,
+        point,
+        point_velocity,
+        f64::INFINITY,
+        velocity_gain,
+    )
 }
 
 /// `arrive_at`, closing on the point no faster than `max_closing` (length units per second, over
@@ -168,6 +177,7 @@ fn arrive_closing_at_most(
     point: DVec3,
     point_velocity: DVec3,
     max_closing: f64,
+    velocity_gain: Gain,
 ) -> Wanted {
     let to_point = point - body.position;
     let distance_sq = to_point.length_squared();
@@ -178,7 +188,7 @@ fn arrive_closing_at_most(
     let direction = to_point / distance;
     let top = profile.max_speed();
     let point_speed_sq = point_velocity.length_squared();
-    let stopping = stopping_speed(profile, distance);
+    let stopping = stopping_speed(profile, distance, velocity_gain);
     let closing = if point_speed_sq < TINY_SQ {
         top.min(stopping)
     } else if point_speed_sq > top * top {
@@ -226,17 +236,30 @@ fn predicted_slot(leader: &Body, offset: &FrameOffset, t: f64) -> (DVec3, DVec3)
 /// braking from `pass_speed` covers, so it reaches `pass_speed` where Arrive's would reach rest.
 /// Never below `pass_speed`: near the end the curve's tail cap (a loop of finite gain can't
 /// follow its slope at rest) would otherwise put it under.
-fn seek_speed(profile: &Profile, distance: f64, pass_speed: Speed, top: Speed) -> Speed {
+fn seek_speed(
+    profile: &Profile,
+    distance: f64,
+    pass_speed: Speed,
+    top: Speed,
+    velocity_gain: Gain,
+) -> Speed {
     if pass_speed >= top {
         return top;
     }
-    let braking = stopping_speed(profile, distance + stopping_distance(profile, pass_speed));
+    let from = distance + stopping_distance(profile, pass_speed);
+    let braking = stopping_speed(profile, from, velocity_gain);
     braking.max(pass_speed).min(top)
 }
 
 /// Fly through the goal at top speed, slowing to `pass_speed` on entering its arrival radius,
 /// which is where the point counts as passed.
-fn seek(body: &Body, profile: &Profile, goal: &Goal, pass_speed: Speed) -> Wanted {
+fn seek(
+    body: &Body,
+    profile: &Profile,
+    goal: &Goal,
+    pass_speed: Speed,
+    velocity_gain: Gain,
+) -> Wanted {
     let top = profile.max_speed();
     let to_target = goal.target - body.position;
     if !top.is_finite() || to_target.length_squared() < TINY_SQ {
@@ -245,8 +268,9 @@ fn seek(body: &Body, profile: &Profile, goal: &Goal, pass_speed: Speed) -> Wante
     let distance = to_target.length();
     let direction = to_target / distance;
     let to_pass = (distance - goal.effective_arrival_radius(body.radius)).max(0.0);
+    let speed = seek_speed(profile, to_pass, pass_speed, top, velocity_gain);
     Wanted {
-        velocity: direction * seek_speed(profile, to_pass, pass_speed, top),
+        velocity: direction * speed,
         direction,
     }
 }
@@ -367,23 +391,33 @@ fn orbit(
     )
 }
 
-/// What `behaviour` wants of the agent now, and the point it wants the agent at.
-pub(crate) fn steer(behaviour: &Behaviour, body: &Body, profile: &Profile) -> (Wanted, Goal) {
+/// What `behaviour` wants of the agent now, and the point it wants the agent at. A wanted speed
+/// near a stop is one the velocity loop of gain `velocity_gain` can follow.
+pub(crate) fn steer(
+    behaviour: &Behaviour,
+    body: &Body,
+    profile: &Profile,
+    velocity_gain: Gain,
+) -> (Wanted, Goal) {
+    // A goal and the course that stops on it, for the behaviours that meet a moving point.
+    let meet = |goal: Goal| {
+        let wanted = arrive(body, profile, &goal, velocity_gain);
+        (wanted, goal)
+    };
     match *behaviour {
-        Behaviour::Seek { goal, pass_speed } => (seek(body, profile, &goal, pass_speed), goal),
-        Behaviour::Arrive(goal) => (arrive(body, profile, &goal), goal),
+        Behaviour::Seek { goal, pass_speed } => {
+            (seek(body, profile, &goal, pass_speed, velocity_gain), goal)
+        }
+        Behaviour::Arrive(goal) => meet(goal),
         Behaviour::Pursue {
             target,
             stand_off,
             arrival_radius,
-        } => {
-            let goal = Goal {
-                target: stand_off_point(body, &target, stand_off),
-                velocity: target.velocity,
-                arrival_radius,
-            };
-            (arrive_at(body, profile, goal.target, target.velocity), goal)
-        }
+        } => meet(Goal {
+            target: stand_off_point(body, &target, stand_off),
+            velocity: target.velocity,
+            arrival_radius,
+        }),
         Behaviour::Follow {
             leader,
             offset,
@@ -412,6 +446,7 @@ pub(crate) fn steer(behaviour: &Behaviour, body: &Body, profile: &Profile) -> (W
                     slot_ahead,
                     velocity_ahead,
                     max_closing,
+                    velocity_gain,
                 ),
                 goal,
             )

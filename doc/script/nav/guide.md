@@ -59,7 +59,7 @@ local order = Nav.order(ship, Nav.Orders.MoveTo { target = station })
 mine[order.id] = order
 ```
 
-The target is an entity or a `Position`. An entity is approached by its kind's default (a stand-off for a planet, a point ahead of a station); `approach` names another:
+The target is an entity or a `Position`. An entity is approached by its kind's default (a stand-off for a planet, a point ahead of a station), at the radii of the ship's flight profile where it has its own; `approach` names another, such as a gap in metres between the hulls:
 
 ```lua
 local approach = ApproachSpec.Of { kind = Enums.ApproachKind.StandOff, gapM = 100000 }
@@ -223,7 +223,7 @@ A *scenario* is a group of ships that fly one order or behaviour. It gives the p
 | Scenario | Ships | Shows |
 |---|---|---|
 | Far crossing | 3 | `MoveTo` a point across the system, with the travel drive, round the star |
-| Bodies | 3 | `MoveTo` a moon, the station, a planet and a rock of the cluster (stopping 1 km from its hull, as `approach = { kind = StandOff, gapM = 1000 }`), in turn |
+| Bodies | 3 | `MoveTo` a moon, the station, a planet and a rock of the cluster, in turn, each by its default [approach](navigation.md#approach-specs) |
 | Chase | 4 | `MoveTo` a moving ship, in open space; the leader patrols |
 | Chase through the rocks | 3 | the same through a rock cluster |
 | Patrol | 3 | `Patrol` a loop round the cluster, in both directions |

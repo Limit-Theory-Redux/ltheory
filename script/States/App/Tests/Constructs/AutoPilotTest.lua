@@ -256,7 +256,8 @@ local function playerFlyer(ship, world)
             order = ap:getOrder()
         end,
         stopAt = function()
-            local goal = OrderGoals.moveTo(flownTo)
+            local goal = OrderGoals.moveTo(flownTo, nil, PlanFlight.radiusOf(ship.entity),
+                ConstructComponents.FlightProfile.ProfileOf(ship.entity))
             return goal.safeRange, goal.arrivalRadius
         end,
         sensingOff = function()
