@@ -7,33 +7,31 @@ local NavConfig    = require("Config.Navigation.NavConfig")
 
 local Kind = Enums.ApproachKind
 
--- A station is approached at a point this many of its radii in front of its nose.
-local STATION_APPROACH_RADII = 1.5
-
 ApproachSpec {
     id    = Enums.ApproachSpec.PlanetStandOff,
     name  = "PlanetStandOff",
     kind  = Kind.StandOff,
-    radii = NavConfig.standOffRadii,
+    radii = NavConfig.approachRadii.planet,
 }
 
 ApproachSpec {
     id    = Enums.ApproachSpec.MoonStandOff,
     name  = "MoonStandOff",
     kind  = Kind.StandOff,
-    radii = NavConfig.standOffRadii,
+    radii = NavConfig.approachRadii.moon,
 }
 
 ApproachSpec {
     id    = Enums.ApproachSpec.AsteroidStandOff,
     name  = "AsteroidStandOff",
     kind  = Kind.StandOff,
-    radii = NavConfig.standOffRadii,
+    radii = NavConfig.approachRadii.asteroid,
 }
 
+-- A station is approached at a point in front of its nose.
 ApproachSpec {
     id          = Enums.ApproachSpec.StationApproach,
     name        = "StationApproach",
     kind        = Kind.Point,
-    offsetRadii = { right = 0, up = 0, forward = STATION_APPROACH_RADII },
+    offsetRadii = { right = 0, up = 0, forward = NavConfig.approachRadii.station },
 }

@@ -62,9 +62,11 @@ end
 ---The goal of an approach to an entity: a stand-off from its centre, or a point fixed to its body.
 ---@param target Entity
 ---@param approach ApproachSpec
+---@param shipRadius gameunit The ship's that flies there; 0 for no hull
+---@param profile FlightProfile The ship's
 ---@return OrderGoal
-function OrderGoals.approach(target, approach)
-    local radius = PlanFlight.targetRadius(target)
+function OrderGoals.approach(target, approach, shipRadius, profile)
+    local radius = PlanFlight.radiusOf(target)
     local targetPos = EntityPosition.Get(target)
     if approach:isPoint() then
         local body = OrderGoals.bodyOf(target)
@@ -72,17 +74,20 @@ function OrderGoals.approach(target, approach)
         return OrderGoals.make(approach:pointOf(targetPos, radius, rotation), 0, NavConfig.pointArrival(), target)
     end
     local gap, radii = approach:getGap(), approach:getRadii()
-    return OrderGoals.make(targetPos, PlanFlight.standOff(radius, gap, radii),
-        PlanFlight.arrivalRadius(radius, gap, radii), target)
+    return OrderGoals.make(targetPos, PlanFlight.standOff(radius, shipRadius, profile, gap, radii),
+        PlanFlight.arrivalRadius(radius, shipRadius, profile, gap, radii), target)
 end
 
 ---The goal of a MoveTo to a target.
 ---@param target NavTarget An entity, or a point
----@param approach ApproachSpecId|ApproachSpecConstructor|ApproachSpec|nil For an entity only; its kind's own when nil
+---@param approach ApproachSpecId|ApproachSpecConstructor|ApproachSpec|nil For an entity only; the profile's or its kind's own when nil
+---@param shipRadius gameunit As in `approach`, like `profile`
+---@param profile FlightProfile
 ---@return OrderGoal
-function OrderGoals.moveTo(target, approach)
+function OrderGoals.moveTo(target, approach, shipRadius, profile)
     if rawtype(target) == "table" and target.isValid ~= nil then
-        return OrderGoals.approach(target, ApproachSpecs.For(target, approach ~= nil and ApproachSpec.Of(approach) or nil))
+        local named = approach ~= nil and ApproachSpec.Of(approach) or nil
+        return OrderGoals.approach(target, ApproachSpecs.For(target, named, profile), shipRadius, profile)
     end
     return OrderGoals.point(Position(target.x, target.y, target.z))
 end

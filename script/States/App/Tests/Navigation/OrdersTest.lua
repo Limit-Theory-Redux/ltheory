@@ -2,6 +2,7 @@
 --   * MoveTo to a point past a planet (a plan with corners, the drive, progress and route), to a body,
 --     and to a point in a moving body's frame;
 --   * the approach specs (stand-off, point, refused) and the facing goal;
+--   * arriving and holding when each step is long;
 --   * the queue, priorities, and control ownership (a claim, a piloted ship);
 --   * Patrol with and without a loop, Hold, Orbit (a named plane, the ship's plane, a planet in a moving
 --     well) and Follow (in and out of the join range, a leader that leaves it);
@@ -41,6 +42,13 @@ local Components = Nav.Components
 
 -- LTHEORY_ORDERS_STEP: the step in seconds, to fly the cases at a game frame rate (one order update a frame).
 local STEP = tonumber(os.getenv("LTHEORY_ORDERS_STEP")) or 1 / 60
+-- The step of a slow or time-accelerated frame, long against the control loops' response.
+local LONG_STEP = 1 / 4
+-- Simulated seconds a ship stays at rest on a point, without a break, to count as settled there.
+local RESTED_S = 10
+-- The speed under which a ship is at rest on a point, in game units per second: one long step moves
+-- it a small part of the arrival radius, which a ship stepping to and fro across the point doesn't.
+local AT_REST = 0.005
 -- Bounds that turn a flight or a wait that never ends into a failure.
 local MAX_FLIGHT_S = 240
 local PLAN_WAIT_S  = 30
@@ -119,26 +127,29 @@ end
 
 ---One step of the simulation, in the order a frame runs it.
 ---@param well table|nil The moving well of the scene
-function OrdersTest:step(well)
-    Nav.update(STEP)
-    TravelDriveSystem:update(STEP)
+---@param dt number|nil The step's length in seconds, `STEP` if nil
+function OrdersTest:step(well, dt)
+    dt = dt or STEP
+    Nav.update(dt)
+    TravelDriveSystem:update(dt)
     if well then
-        OrbitalSystem:update(well.orbiters, STEP, well.followers)
-        GravityWellSystem:update(STEP, self.world:getSolverSubsteps())
+        OrbitalSystem:update(well.orbiters, dt, well.followers)
+        GravityWellSystem:update(dt, self.world:getSolverSubsteps())
     end
     ShipFlightSystem:update()
-    self.world:update(STEP)
+    self.world:update(dt)
 end
 
 ---Steps until `done()` holds, for at most `seconds` of simulated time.
 ---@param done fun(): boolean
 ---@param seconds number
 ---@param well table|nil
+---@param dt number|nil The length of each step in seconds, `STEP` if nil
 ---@return boolean reached
-function OrdersTest:flyUntil(done, seconds, well)
-    for _ = 1, math.floor(seconds / STEP) do
+function OrdersTest:flyUntil(done, seconds, well, dt)
+    for _ = 1, math.floor(seconds / (dt or STEP)) do
         if done() then return true end
-        self:step(well)
+        self:step(well, dt)
     end
     return done()
 end
@@ -306,11 +317,12 @@ function OrdersTest:caseMoveToBody()
     self:check(reached, name .. "the order is done")
     local dist = ship.rb:getPos():distance(bodyPos)
     local hull = ship.rb:getBoundingRadius()
-    local arrival = PlanFlight.arrivalRadius(BODY_RADIUS, gap)
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship.entity)
+    local stop = PlanFlight.standOff(BODY_RADIUS, hull, profile, gap)
+    local arrival = PlanFlight.arrivalRadius(BODY_RADIUS, hull, profile, gap)
     self:check(dist >= BODY_RADIUS + hull, name .. "the ship is outside the body's hull", string.format("%.3f", dist))
-    self:check(math.abs(dist - PlanFlight.standOff(BODY_RADIUS, gap)) <= arrival * ARRIVED_SLACK,
-        name .. "the ship stops at the stand-off", string.format("%.3f of %.3f", dist,
-            PlanFlight.standOff(BODY_RADIUS, gap)))
+    self:check(math.abs(dist - stop) <= arrival * ARRIVED_SLACK,
+        name .. "the ship stops at the stand-off", string.format("%.3f of %.3f", dist, stop))
     self:finish({ order }, { ship, body })
 end
 
@@ -319,7 +331,7 @@ end
 ---@param markers Component[]|nil Added to the body, to make it a kind of target
 ---@return number dist
 ---@return gameunit arrival The arrival radius of the stand-off
----@return ApproachSpec spec The spec the order flew by
+---@return gameunit hull The ship's radius
 function OrdersTest:standOffTo(approach, markers)
     local ship = self:ship(Position(0, 0, 0))
     local body = FlightScene.spawnBody(self.world, Position(LEG * FAR_BODY_LEGS, 0, 0), FAR_BODY_RADIUS)
@@ -331,38 +343,81 @@ function OrdersTest:standOffTo(approach, markers)
     self:check(reached, "an approach to a body: the order is done",
         string.format("status %s, %.1f from the body", tostring(Nav.status(order)), dist))
     if not reached then Nav.cancel(order); self:step() end
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship.entity)
+    local hull = ship.rb:getBoundingRadius()
+    local spec = ApproachSpecs.For(body.entity, approach and ApproachSpec.Of(approach) or nil, profile)
+    local arrival = PlanFlight.arrivalRadius(FAR_BODY_RADIUS, hull, profile, spec:getGap(), spec:getRadii())
     self:finish({ order }, { ship, body })
-    local spec = ApproachSpecs.For(body.entity, approach and ApproachSpec.Of(approach) or nil)
-    return dist, PlanFlight.arrivalRadius(FAR_BODY_RADIUS, spec:getGap(), spec:getRadii()), spec
+    return dist, arrival, hull
 end
 
 ---Stand-off approaches: the default of a target with no kind, a named spec and an inline one, and wider
 ---radii that stop the ship farther out.
 function OrdersTest:caseApproachStandOff()
     local name = "a stand-off approach: "
-    local default = ApproachSpecs.For(Registry:createEntity(), nil)
+    local default = ApproachSpecs.For(Registry:createEntity(), nil,
+        FlightProfileRegistry:get(Enums.FlightProfile.Solo))
     self:check(not default:isPoint() and default:getRadii() == nil
             and default:getGap() == ScaleConfig:toGameUnits(NavConfig.genericGapM, "starSystem"),
         name .. "a target of no kind gets a stand-off of a gap from its hull")
 
-    local dist, arrival = self:standOffTo(nil)
-    local want = PlanFlight.standOff(FAR_BODY_RADIUS, default:getGap(), nil)
+    local dist, arrival, hull = self:standOffTo(nil)
+    local want = FAR_BODY_RADIUS + hull + default:getGap()
     self:check(math.abs(dist - want) <= arrival * ARRIVED_SLACK, name .. "without an approach, the default stand-off",
         string.format("%.1f of %.1f", dist, want))
 
     local defaultStop = dist
     dist, arrival = self:standOffTo(Enums.ApproachSpec.PlanetStandOff)
-    want = PlanFlight.standOff(FAR_BODY_RADIUS, nil, NavConfig.standOffRadii)
+    want = FAR_BODY_RADIUS * NavConfig.approachRadii.planet
     self:check(math.abs(dist - want) <= arrival * ARRIVED_SLACK, name .. "a named spec stops at its stand-off",
         string.format("%.1f of %.1f", dist, want))
 
     local wide = { kind = Enums.ApproachKind.StandOff, radii = WIDE_RADII }
     dist, arrival = self:standOffTo(wide)
-    want = PlanFlight.standOff(FAR_BODY_RADIUS, nil, WIDE_RADII)
+    want = FAR_BODY_RADIUS * WIDE_RADII
     self:check(math.abs(dist - want) <= arrival * ARRIVED_SLACK, name .. "an inline spec stops at its stand-off",
         string.format("%.1f of %.1f", dist, want))
     self:check(dist > defaultStop, name .. "wider radii stop the ship farther out",
         string.format("%.1f against %.1f", dist, defaultStop))
+end
+
+---With long steps, a MoveTo to a point is done and a Hold after it brings the ship to rest: it
+---doesn't swing back and forth about its point.
+function OrdersTest:caseMoveToLongSteps()
+    local name = "a point at long steps: "
+    local ship = self:ship(Position(0, 0, 0))
+    local point = Position(LEG, 0, 0)
+    local order = Nav.order(ship.entity, Nav.Orders.MoveTo { target = point })
+    Nav.update(0)
+    self:awaitPlan(order)
+    local closest = math.huge
+    local reached = self:flyUntil(function()
+        closest = math.min(closest, ship.rb:getPos():distance(point))
+        return Nav.status(order) == Status.Done
+    end, MAX_FLIGHT_S, nil, LONG_STEP)
+    self:check(reached, name .. "the order is done",
+        string.format("closest %.4f, now %.4f at speed %.4f", closest, ship.rb:getPos():distance(point),
+            ship.rb:getSpeed()))
+    self:check(within(ship, point, NavConfig.pointArrival() * ARRIVED_SLACK), name .. "the ship is at the point",
+        string.format("%.4f from it", ship.rb:getPos():distance(point)))
+
+    -- An order ends on the first step that finds the ship in range, which a ship swinging about its
+    -- point passes too. A Hold doesn't end, so it shows whether the ship comes to rest.
+    local at = ship.rb:getPos()
+    local hold = Nav.order(ship.entity, Nav.Orders.Hold())
+    local restSteps, farthest = 0, 0
+    local rested = self:flyUntil(function()
+        local atRest = ship.rb:getSpeed() < AT_REST and within(ship, at, NavConfig.pointArrival())
+        restSteps = atRest and restSteps + 1 or 0
+        farthest = math.max(farthest, ship.rb:getPos():distance(at))
+        return restSteps * LONG_STEP >= RESTED_S
+    end, MAX_FLIGHT_S, nil, LONG_STEP)
+    self:check(rested, name .. "a hold brings the ship to rest on its point",
+        string.format("farthest %.4f, now %.4f at speed %.4f", farthest, ship.rb:getPos():distance(at),
+            ship.rb:getSpeed()))
+    Nav.cancel(hold)
+    self:step()
+    self:finish({ order, hold }, { ship })
 end
 
 ---A station's default approach is a point, and the ship stops at it.
@@ -373,7 +428,7 @@ function OrdersTest:caseApproachPoint()
     local station = FlightScene.spawnBody(self.world, at, STATION_RADIUS)
     station.entity:add(ConstructComponents.SpaceStation())
     self.world:update(STEP)
-    local spec = ApproachSpecs.For(station.entity, nil)
+    local spec = ApproachSpecs.For(station.entity, nil, ConstructComponents.FlightProfile.ProfileOf(ship.entity))
     self:check(spec:isPoint(), name .. "a station has a point approach by default")
     local point = spec:pointOf(at, STATION_RADIUS, station.rb:getRot())
 
@@ -1235,7 +1290,7 @@ function OrdersTest:caseOrbit(named)
     local normal = Vec3d(0.3, 0.2, 0.9)
     local order = Nav.order(ship.entity, Nav.Orders.Orbit {
         target = body.entity, altitude = ORBIT_ALTITUDE, normal = named and normal or nil })
-    local radius = PlanFlight.standOff(FAR_BODY_RADIUS, nil, ORBIT_ALTITUDE)
+    local radius = FAR_BODY_RADIUS * ORBIT_ALTITUDE
     self:flyOrbit(name, order, ship, function() return centre end, radius)
     if named then
         local chosen = order:get(Components.OrbitOrder):getChosenNormal()
@@ -1257,7 +1312,7 @@ function OrdersTest:caseOrbitInWell()
     self.world:update(STEP)
     local order = Nav.order(ship.entity, Nav.Orders.Orbit {
         target = planet.planetBody.entity, normal = Vec3d(0, 1, 0) })
-    local radius = PlanFlight.standOff(WELL_PLANET_RADIUS, nil, NavConfig.standOffRadii)
+    local radius = WELL_PLANET_RADIUS * NavConfig.approachRadii.planet
     local start = planet.planetBody.rb:getPos()
     self:flyOrbit(name, order, ship, function() return planet.planetBody.rb:getPos() end, radius, nil, planet)
     self:check(planet.planetBody.rb:getPos():distance(start) > WELL_MOVED * radius, name .. "the planet has moved",
@@ -1504,6 +1559,7 @@ function OrdersTest:onInit()
     self:caseApproachStandOff()
     self:caseApproachPoint()
     self:caseApproachPointRound()
+    self:caseMoveToLongSteps()
     self:caseApproachRefused()
     self:caseFacingHold()
     self:caseFacingMoveTo()

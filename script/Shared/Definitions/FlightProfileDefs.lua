@@ -29,6 +29,9 @@ local SOLO_RIGHT_RATIO = 0.25
 local SOLO_UP_RATIO    = 0.25
 -- Roll torque relative to pitch and yaw.
 local SOLO_ROLL_RATIO  = 0.3
+-- Ship radii between the hulls, at least, at a stop given in target radii. Above the two radii within
+-- which a ship counts as arrived, so an arrived ship is still clear of the target.
+local SOLO_APPROACH_GAP_RADII = 3
 
 local soloThrust = forwardThrust(SOLO_MASS, SOLO_LINEAR_DRAG, SOLO_MAX_SPEED)
 
@@ -45,4 +48,5 @@ FlightProfile {
     torqueYaw     = SOLO_TORQUE,
     torqueRoll    = SOLO_TORQUE * SOLO_ROLL_RATIO,
     maxSpeed      = ScaleConfig:toGameUnits(SOLO_MAX_SPEED, "starSystem"),
+    approachGapRadii = SOLO_APPROACH_GAP_RADII,
 }
