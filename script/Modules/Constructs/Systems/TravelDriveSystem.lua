@@ -4,15 +4,21 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 local JumpEvents          = require("Shared.Helpers.JumpEvents")
 local WeatherSystem       = require("Modules.Weather.Systems.WeatherSystem")
+local TravelDriveMath     = require("Shared.Helpers.TravelDriveMath")
 
--- A decelerating drive goes idle once its multiplier falls to this.
-local IDLE_MULT = 1.1
+-- A drive switched off above this multiplier drops the ship out with a snap; below it (the
+-- autopilot's release at the end of its braking) it goes idle at once.
+local SNAP_OUT_MULT = 4
 
 --- Travel Drive System — provides high-speed interplanetary travel.
 --- Operates on every ship with a TravelDriveComponent; the drive is requested through
 --- the ship's ControlInputComponent and the system reads no input device.
 ---
 --- States: Idle -> Charging -> Active -> Decelerating -> Idle
+--- The drive snaps in and out. Engaged, its multiplier climbs geometrically to the cap (a whip to
+--- full speed in `1 / rampUpSpeed` seconds); a lower cap (a zone, the autopilot's braking law) it
+--- approaches exponentially. Switched off from above `SNAP_OUT_MULT`, it brakes the ship to its
+--- normal top speed in `snapOutS`, hardest first.
 --- Each change that matters to the eye is reported to `JumpEvents`: the spool-up (idle -> charging),
 --- the jump out (charging -> active), the arrival (active -> decelerating) and a cancelled charge.
 ---@class TravelDriveSystem
@@ -36,6 +42,8 @@ local function consumeRequest(drive, input)
         end
     elseif state == "active" or state == "charging" then
         drive:setState("decelerating")
+        drive:setActiveTime(0)
+        drive:setDropMult(drive:getCurrentMult())
         return state == "active" and JumpEvents.Arrive or JumpEvents.Abort
     end
     return nil
@@ -56,14 +64,39 @@ local function targetMult(input, rb)
     return target
 end
 
+--- Brakes the ship so its speed along `dir` (its velocity less what its gravity well carries) is at
+--- most `speed` at the end of this step: the force that gets there, net of what the ship's drag
+--- takes off. A ship already slower is left alone. The drop out brakes the ship with it.
+---@param rb RigidBody
+---@param profile FlightProfile
+---@param well GravityWellComponent|nil
+---@param dir Vec3f Unit
+---@param speed number
+---@param dt number
+local function brakeTo(rb, profile, well, dir, speed, dt)
+    local v = rb:getVelocity()
+    local vx, vy, vz = v.x, v.y, v.z
+    if well then
+        local cx, cy, cz = well:getCarriedVelocity()
+        vx, vy, vz = vx - cx, vy - cy, vz - cz
+    end
+    local along = vx * dir.x + vy * dir.y + vz * dir.z
+    -- What the drag alone leaves of it after the step.
+    local coasting = along / (1 + profile.linearDrag * dt)
+    if coasting <= speed then return end
+    local accel = (speed - along) / dt + profile.linearDrag * speed
+    rb:applyForce(dir:scale(rb:getMass() * accel))
+end
+
 --- Advance one ship's drive.
 ---@param dt number
 ---@param drive TravelDriveComponent
 ---@param input ControlInputComponent|nil
 ---@param rb RigidBody
 ---@param profile FlightProfile
+---@param well GravityWellComponent|nil
 ---@return JumpEventKind|nil moment the moment the drive passed this step, if any
-local function updateDrive(dt, drive, input, rb, profile)
+local function updateDrive(dt, drive, input, rb, profile, well)
     local cfg = Config.game.travelDrive
 
     local moment = input and consumeRequest(drive, input) or nil
@@ -92,7 +125,7 @@ local function updateDrive(dt, drive, input, rb, profile)
             -- Exponential approach, exact for any step length.
             currentMult = math.max(target, Math.EMA(currentMult, target, dt, 1.0 / cfg.rampDownSpeed))
         else
-            currentMult = math.min(target, currentMult + (target - 1) * cfg.rampUpSpeed * dt)
+            currentMult = TravelDriveMath.rise(currentMult, target, cfg.rampUpSpeed, dt)
         end
 
         -- Apply forward thrust, and a storm's push off the line
@@ -103,11 +136,18 @@ local function updateDrive(dt, drive, input, rb, profile)
         if px then rb:applyForce(Vec3f(px * force, py * force, pz * force)) end
 
     elseif state == "decelerating" then
-        local openCap = cfg.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
-        currentMult = math.max(1.0, currentMult - (openCap - 1) * cfg.rampDownSpeed * dt)
-        if currentMult <= IDLE_MULT then
+        -- The drop out: from the speed it had to the ship's own top speed, braking hardest first.
+        local t = drive:getActiveTime() + dt
+        drive:setActiveTime(t)
+        local from = drive:getDropMult()
+        local mult = TravelDriveMath.snapOutSpeed(from, 1, t, cfg.snapOutS)
+        if t >= cfg.snapOutS or from <= SNAP_OUT_MULT then
             drive:setState("idle")
             currentMult = 1.0
+        else
+            local fwd = rb:getRot():getForward()
+            brakeTo(rb, profile, well, fwd, profile.maxSpeed * mult, dt)
+            currentMult = mult
         end
     end
 
@@ -124,7 +164,8 @@ function TravelDriveSystem:update(dt)
         local rb = rbCmp and rbCmp:getRigidBody()
         if rb and shipEntity:get(ConstructComponents.ControlInput) then
             local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
-            local moment = updateDrive(dt, drive, shipEntity:get(ConstructComponents.ControlInput), rb, profile)
+            local moment = updateDrive(dt, drive, shipEntity:get(ConstructComponents.ControlInput), rb, profile,
+                shipEntity:get(PhysicsComponents.GravityWell))
             if moment then
                 JumpEvents:report(moment, shipEntity, rb:getPos(), rb:getRot():getForward())
             end
