@@ -31,6 +31,24 @@ MaterialType {
 }
 
 ---@class Materials
+---@field AsteroidProc MaterialType
+-- A procedural asteroid (AsteroidProcMesh): surfA..C per variant, written by
+-- AsteroidProcMesh.writeSurface (the defaults are a plain S-type rock).
+MaterialType {
+    name     = "AsteroidProc",
+    shader   = { "wvp", "material/asteroid_proc" },
+    state    = { blend = BlendMode.Disabled },
+    defaults = {
+        surfA = Vec4f(1.0, 0.0, 0.5, 0.0),
+        surfB = Vec4f(0.62, 0.52, 0.40, 0.9),
+        surfC = Vec4f(0.70, 0.60, 0.47, 0.0),
+    },
+    textures = {
+        texDiffuse = { tex = Cache.Texture('rock') },
+    },
+}
+
+---@class Materials
 ---@field Metal MaterialType
 MaterialType {
     name     = "Metal",

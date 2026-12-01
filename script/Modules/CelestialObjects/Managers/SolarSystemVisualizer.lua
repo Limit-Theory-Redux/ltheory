@@ -336,8 +336,10 @@ function SolarSystemVisualizer:_materializeAsteroidBelt(entity, physicsWorld)
     local circumference = 2 * math.pi * orbitRadius
     local count = math.min(20000, math.max(2000, math.floor(circumference * density * 0.01)))
 
-    -- Get shared asteroid mesh from pool (no per-belt generation)
-    local lodMesh = AsteroidMeshPool:getFromSeed(seed)
+    -- Shared asteroid meshes from the pool (no per-belt generation): the
+    -- procedural variants, or the one legacy mesh this seed picks
+    local lodMesh = AsteroidMeshPool.styleFor("belt") == "procedural"
+        and AsteroidMeshPool:variantSet("belt") or AsteroidMeshPool:getFromSeed(seed)
 
     -- Generate asteroid positions
     local asteroids = AsteroidBeltRenderer.generateBeltAsteroids({
@@ -457,7 +459,8 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     local beltEntity = CelestialEntities.AsteroidBelt(seed + 99)
     local beltTransform = beltEntity:get(PhysicsComponents.Transform)
     if beltTransform then beltTransform:setPos(transform:getPos()) end
-    local lodMesh = AsteroidMeshPool:getFromSeed(seed)
+    local lodMesh = AsteroidMeshPool.styleFor("ring") == "procedural"
+        and AsteroidMeshPool:variantSet("ring") or AsteroidMeshPool:getFromSeed(seed)
     local beltCount = math.min(2000, math.max(200, math.floor(density * 2000)))
     local asteroids = AsteroidBeltRenderer.generateBeltAsteroids({
         orbitRadius = orbitRadius,

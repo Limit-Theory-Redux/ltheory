@@ -1,13 +1,20 @@
 --- AsteroidMeshPool — shared pool of asteroid LodMeshes.
---- Loads pre-generated meshes from res/mesh/asteroid/.
---- If not found on disk, generates and saves them for next time.
+--- Legacy: loads pre-generated meshes from res/mesh/asteroid/; if not found on
+--- disk, generates and saves them for next time (`get`, `getFromSeed`).
+--- Procedural: variants rolled by AsteroidProcMesh, grouped by size class,
+--- generated once per run (`variantSet`).
+--- Config.gen.asteroids.style (and styleByUse) picks which a use draws from.
 ---@class AsteroidMeshPool
 local AsteroidMeshPool = {}
+
+local AsteroidVariantSet = require("Modules.CelestialObjects.Systems.AsteroidVariantSet")
 
 local pool = {}
 local poolSize = 0
 
 local MESH_DIR = "res/mesh/asteroid"
+-- Procedural meshes saved by earlier runs (not in git; keyed by the spec's fingerprint)
+local PROC_CACHE_DIR = "res/mesh/asteroid_proc"
 local LOD_COUNT = 8
 
 --- LOD distance ranges (RAW units) — single source of truth shared by the
@@ -118,6 +125,83 @@ end
 function AsteroidMeshPool:clear()
     pool = {}
     poolSize = 0
+    self.sets = nil
+end
+
+--- The generator a use draws from: Config.gen.asteroids.styleByUse[use], else
+--- Config.gen.asteroids.style. LTHEORY_ASTEROIDS=legacy|procedural overrides both.
+---@param use string|nil "belt" | "ring" | "field" | "ore"
+---@return string "procedural"|"legacy"
+function AsteroidMeshPool.styleFor(use)
+    local env = os.getenv("LTHEORY_ASTEROIDS")
+    if env == "legacy" or env == "procedural" then return env end
+    local c = Config.gen.asteroids
+    if not c then return "legacy" end
+    return (use and c.styleByUse[use]) or c.style or "legacy"
+end
+
+local function legacySet(self)
+    if poolSize == 0 then self:init() end
+    local variants = {}
+    for i = 1, poolSize do variants[i] = { lodMesh = pool[i] } end
+    return AsteroidVariantSet("legacy", variants)
+end
+
+--- Generate the procedural variants (Config.gen.asteroids.pool per size class).
+--- A variant whose generation fails is replaced by a legacy mesh.
+local function proceduralSet(self)
+    local AsteroidProcMesh = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
+    local c = Config.gen.asteroids
+    local variants, totalMs, failed, cached = {}, 0, 0, 0
+    local t0 = TimeStamp.Now()
+    for ci, cls in ipairs(AsteroidProcMesh.SIZE_CLASSES) do
+        for i = 1, c.pool[cls] or 0 do
+            local seed = c.pool.seed + ci * 100003 + i * 7919
+            local ok, spec = pcall(AsteroidProcMesh.roll, seed, { sizeClass = cls })
+            local lodMesh, stats
+            if ok then
+                ok, lodMesh, stats = pcall(AsteroidProcMesh.generate, spec, LOD_RANGES, PROC_CACHE_DIR)
+            end
+            if ok and lodMesh then
+                variants[#variants + 1] = { lodMesh = lodMesh, spec = spec, sizeClass = cls }
+                totalMs = totalMs + stats.ms
+                if stats.cached then cached = cached + 1 end
+            else
+                failed = failed + 1
+                Log.Warn("AsteroidMeshPool: procedural variant %s/%d failed (%s), using a legacy mesh",
+                    cls, i, tostring(ok and "no mesh" or lodMesh or spec))
+                variants[#variants + 1] = { lodMesh = self:getFromSeed(seed), sizeClass = cls }
+            end
+        end
+    end
+    Log.Info("AsteroidMeshPool: %d procedural variants in %.0f ms (%d from the disk cache, %d fell back to legacy)",
+        #variants, t0:getElapsedMs(), cached, failed)
+    return AsteroidVariantSet("procedural", variants)
+end
+
+--- The variants a use draws from (built once per style and shared).
+---@param use string|nil see styleFor
+---@param style string|nil forces a style
+---@return AsteroidVariantSet
+function AsteroidMeshPool:variantSet(use, style)
+    style = style or AsteroidMeshPool.styleFor(use)
+    self.sets = self.sets or {}
+    local set = self.sets[style]
+    if not set then
+        if style == "procedural" then
+            local ok, res = pcall(proceduralSet, self)
+            if ok then
+                set = res
+            else
+                Log.Warn("AsteroidMeshPool: procedural pool failed (%s), using legacy", tostring(res))
+                set = legacySet(self)
+            end
+        else
+            set = legacySet(self)
+        end
+        self.sets[style] = set
+    end
+    return set
 end
 
 return AsteroidMeshPool

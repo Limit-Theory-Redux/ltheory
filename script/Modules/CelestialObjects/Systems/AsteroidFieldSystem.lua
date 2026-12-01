@@ -274,10 +274,20 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
             -- mesh, so it is removed first: a component added over another would leave the old
             -- one in the registry's dense storage.
             entity:remove(RenderComp)
-            local lodMesh = beltCmp:getLodMesh() or AsteroidMeshPool:getFromSeed(a.rotSeed)
-            local mesh = lodMesh and lodMesh:get(0)
+            -- A belt drawn from a variant set shows the variant the set picks for
+            -- this rock (the same one its instanced draw showed)
+            local meshes = beltCmp:getLodMesh() or AsteroidMeshPool:getFromSeed(a.rotSeed)
+            local mesh, material
+            if rawtype(meshes) == "table" and meshes.pick then
+                local variant = meshes:pick(a.rotSeed, a.scale)
+                mesh = variant.lodMesh:get(0)
+                material = meshes:material(variant)
+            else
+                mesh = meshes and meshes:get(0)
+                material = Materials.Asteroid:instance()
+            end
             if mesh then
-                entity:add(RenderComp({ { mesh = mesh, material = Materials.Asteroid:instance() } }))
+                entity:add(RenderComp({ { mesh = mesh, material = material } }))
             end
 
             -- Sphere collider
