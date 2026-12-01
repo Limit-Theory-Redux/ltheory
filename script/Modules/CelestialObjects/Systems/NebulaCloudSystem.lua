@@ -11,7 +11,7 @@ local CelestialEntities   = require("Modules.CelestialObjects.Entities")
 --- the blobs nearest the eye each frame for the volumetric fog pass.
 ---@class NebulaCloudSystem
 local NebulaCloudSystem = {
-    clouds   = {}, -- [cloud entity id] = { entity = Entity, trigger = Trigger, planetId = EntityId }
+    clouds   = {}, -- [cloud entity id] = { entity, trigger, planetId, world }
     blobList = {}, -- reused per frame: the blobs handed to the renderer
 }
 
@@ -34,9 +34,11 @@ local function lerp(range, t) return range[1] + (range[2] - range[1]) * t end
 ---@param physicsWorld Physics
 function NebulaCloudSystem:populate(physicsWorld)
     local cfg = Config.gen.nebulaClouds
-    -- Clouds of a system torn down since (the registry cleared) are gone
+    -- Clouds of a scene torn down since are gone: the registry reuses ids, so a
+    -- record counts only while its entity is still a cloud and it belongs to
+    -- this physics world (a new scene brings a new one).
     for id, c in pairs(self.clouds) do
-        if not c.entity:isValid() then self.clouds[id] = nil end
+        if c.world ~= physicsWorld or not self:_isCloud(c.entity) then self.clouds[id] = nil end
     end
     for planet in Registry:view(CelestialComponents.Planet) do
         local transform = planet:get(PhysicsComponents.Transform)
@@ -51,6 +53,12 @@ function NebulaCloudSystem:populate(physicsWorld)
             end
         end
     end
+end
+
+---@param entity Entity
+---@return boolean
+function NebulaCloudSystem:_isCloud(entity)
+    return entity:isValid() and entity:get(CelestialComponents.NebulaCloud) ~= nil
 end
 
 ---@param planet Entity
@@ -120,7 +128,7 @@ function NebulaCloudSystem:_makeCloud(planet, transform, rng, physicsWorld)
     local trigger = Trigger.CreateSphere(cloud:get(CelestialComponents.NebulaCloud):getBoundingRadius())
     trigger:setPos(pos)
     if physicsWorld then physicsWorld:addTrigger(trigger) end
-    self.clouds[cloud.id] = { entity = cloud, trigger = trigger, planetId = planet.id }
+    self.clouds[cloud.id] = { entity = cloud, trigger = trigger, planetId = planet.id, world = physicsWorld }
     return cloud
 end
 
@@ -128,8 +136,8 @@ end
 ---@param physicsWorld Physics|nil
 function NebulaCloudSystem:clear(physicsWorld)
     for _, c in pairs(self.clouds) do
-        if physicsWorld then physicsWorld:removeTrigger(c.trigger) end
-        if c.entity:isValid() then Registry:destroyEntity(c.entity) end
+        if physicsWorld and c.world == physicsWorld then physicsWorld:removeTrigger(c.trigger) end
+        if self:_isCloud(c.entity) then Registry:destroyEntity(c.entity) end
     end
     self.clouds = {}
 end
@@ -157,6 +165,7 @@ end
 function NebulaCloudSystem:isInside(rb)
     for _, entry in pairs(self.clouds) do
         local trigger, cloud = entry.trigger, entry.entity
+        if not self:_isCloud(cloud) then goto continue end
         for i = 0, trigger:getContentsCount() - 1 do
             if trigger:getContents(i) == rb then
                 local c = cloud:get(PhysicsComponents.Transform):getPos()
@@ -165,27 +174,37 @@ function NebulaCloudSystem:isInside(rb)
                 if cloud:get(CelestialComponents.NebulaCloud):densityAt(rel) > 0.05 then return true end
             end
         end
+        ::continue::
     end
     return false
 end
 
---- The blobs of the clouds nearest the eye, camera-relative, at most `max`
---- (the nearest by distance to their surface), for the volumetric fog pass.
+--- The blobs of the clouds nearest the eye, camera-relative, at most `max`,
+--- nearest first (the fog pass composites them in this order): the additive
+--- blobs nearest by the distance to their surface, then the carving blobs of
+--- the clouds those belong to (so a cloud keeps its lanes and holes), within
+--- `max` together.
 ---@param eye Position
 ---@param max integer
 ---@param maxDistance number
 ---@return NebulaRenderBlob[]
 function NebulaCloudSystem:blobsNear(eye, max, maxDistance)
-    local list, n = self.blobList, 0
+    local adds, carves = self.addList or {}, self.carveList or {}
+    self.addList, self.carveList = adds, carves
+    local na, nc = 0, 0
     for cloud in Registry:view(CelestialComponents.NebulaCloud) do
         local transform = cloud:get(PhysicsComponents.Transform)
         local cmp = cloud:get(CelestialComponents.NebulaCloud)
         local rel = transform:getPos():relativeTo(eye)
         if rel:length() - cmp:getBoundingRadius() < maxDistance then
             for _, b in ipairs(cmp:getBlobs()) do
-                n = n + 1
-                local o = list[n] or {}
-                list[n] = o
+                local o
+                if b.density > 0 then
+                    na = na + 1; o = adds[na] or {}; adds[na] = o
+                else
+                    nc = nc + 1; o = carves[nc] or {}; carves[nc] = o
+                end
+                o.cloud = cloud.id
                 o.x, o.y, o.z = rel.x + b.offset.x, rel.y + b.offset.y, rel.z + b.offset.z
                 o.radii, o.color = b.radii, b.color
                 o.density = cmp:getDensity() * b.density
@@ -193,11 +212,31 @@ function NebulaCloudSystem:blobsNear(eye, max, maxDistance)
             end
         end
     end
-    for i = #list, n + 1, -1 do list[i] = nil end
-    if n > max then
-        table.sort(list, function(a, b) return a.dist < b.dist end)
-        for i = n, max + 1, -1 do list[i] = nil end
+    for i = #adds, na + 1, -1 do adds[i] = nil end
+    for i = #carves, nc + 1, -1 do carves[i] = nil end
+    local byDist = function(p, q) return p.dist < q.dist end
+    table.sort(adds, byDist)
+    table.sort(carves, byDist)
+
+    -- Additive blobs first, leaving room for the carving blobs of their clouds
+    local list = self.blobList
+    for i = #list, 1, -1 do list[i] = nil end
+    local picked = {}
+    local addBudget = math.max(max - math.min(nc, math.floor(max / 4)), 1)
+    for i = 1, math.min(na, addBudget) do
+        list[#list + 1] = adds[i]
+        picked[adds[i].cloud] = true
     end
+    for i = 1, nc do
+        if #list >= max then break end
+        if picked[carves[i].cloud] then list[#list + 1] = carves[i] end
+    end
+    -- Room left (few carving blobs): the next additive ones
+    for i = addBudget + 1, na do
+        if #list >= max then break end
+        list[#list + 1] = adds[i]
+    end
+    table.sort(list, byDist)
     return list
 end
 
