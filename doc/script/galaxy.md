@@ -144,8 +144,8 @@ green a dead end, red on the hull, blue inside), so the history timelapse colour
 The rules, links, clusters, fields and the graph are Lua; field sampling, placement and the
 triangulation are in the engine, because the game layer's Lua runs interpreted on some platforms
 (LuaJIT's JIT is off on Apple Silicon). The testbed's bench (`LTHEORY_GALAXY_BENCH=25,100,1000`)
-times each stage. On an M1 Air: 1,000 systems in about 100 ms flat and 180 ms in 3D; 100 systems in
-8 ms and 12 ms. The text save of 1,000 systems is about 465 kB.
+times each stage. On an M1 Air: 1,000 systems in about 80 ms flat and 130 ms in 3D; 100 systems in
+under 10 ms. The text save of 1,000 systems is about 465 kB.
 
 ## The testbed
 
