@@ -50,6 +50,9 @@ local TEMPLATES = {
             factionName(m, e.actors[2]), factionName(m, e.actors[2]))
     end,
     treaty = function(m, e)
+        if e.outcome == "terms" then
+            return string.format("%s dictates terms to %s", factionName(m, e.actors[1]), factionName(m, e.actors[2]))
+        end
         return string.format("%s and %s sign a treaty", factionName(m, e.actors[1]), factionName(m, e.actors[2]))
     end,
     conquest = function(m, e)
@@ -61,7 +64,10 @@ local TEMPLATES = {
         return string.format("%s leads %s away from %s at %s", figureName(m, e.figures[1]), factionName(m, e.actors[1]),
             factionName(m, e.actors[2]), systemName(m, e.place))
     end,
-    collapse = function(m, e) return string.format("%s collapses", factionName(m, e.actors[1])) end,
+    collapse = function(m, e)
+        if e.outcome == "capital" then return string.format("with its capital lost, %s falls apart", factionName(m, e.actors[1])) end
+        return string.format("%s collapses", factionName(m, e.actors[1]))
+    end,
     extinction = function(m, e) return string.format("%s is no more", factionName(m, e.actors[1])) end,
     discovery = function(m, e)
         return string.format("%s's discoveries bring %s into its %s", figureName(m, e.figures[1]), factionName(m, e.actors[1]),

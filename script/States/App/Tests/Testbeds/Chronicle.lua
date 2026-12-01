@@ -22,6 +22,10 @@ local Galaxy      = require('Shared.Galaxy')
 local ChronicleTest = Subclass("ChronicleTestbed", Application)
 
 local YEARS = tonumber(os.getenv('LTHEORY_CHRONICLE_YEARS')) or 2000
+-- An export of one galaxy's history as JSON, for the presentation's maps, timelapse and charts.
+local EXPORT = os.getenv('LTHEORY_CHRONICLE_EXPORT')
+local EXPORT_SIZE = tonumber(os.getenv('LTHEORY_CHRONICLE_EXPORT_SIZE')) or 100
+local EXPORT_EVERY = tonumber(os.getenv('LTHEORY_CHRONICLE_EXPORT_EVERY')) or 2
 local SEED = tonumber(os.getenv('LTHEORY_CHRONICLE_SEED')) or 1
 
 ---Founders for a galaxy of `count` systems: one in the smallest, then one for every dozen or so.
@@ -50,7 +54,18 @@ function ChronicleTest:runGalaxy(count)
     else
         model:generate(count, foundersFor(count))
     end
-    model:run(YEARS, 1)
+    -- Exported galaxies run in strides, a snapshot after each (the export's frames); the time is the
+    -- history's either way (the snapshots are only a few array copies).
+    local frames
+    if EXPORT and count == EXPORT_SIZE then
+        frames = { self:snapshot(model) }
+        while model.year < YEARS do
+            model:run(math.min(EXPORT_EVERY, YEARS - model.year), 1)
+            frames[#frames + 1] = self:snapshot(model)
+        end
+    else
+        model:run(YEARS, 1)
+    end
     local seconds = clock:getElapsed()
     local alive, owned = model:territory()
     local stations, people, ships, ownedSystems = 0, 0, 0, 0
@@ -128,12 +143,108 @@ function ChronicleTest:runGalaxy(count)
     Log.Info("Chronicle:   checks with the annals: %d problems", #problems)
     table.sort(alive, function(a, b) return #(owned[a.id] or {}) > #(owned[b.id] or {}) end)
     self.lastAnnals, self.lastTop = annals, alive[1]
+    if frames then self:export(model, annals, frames, seconds) end
     for i = 1, math.min(3, #alive) do
         local f = alive[i]
         Log.Info("Chronicle:   %s: %d systems, era %d, treasury %.0f M, %.0f ships, founded in year %d",
             f.name, #(owned[f.id] or {}), f.era, f.treasury / 1e6, f.fleet, f.founded)
     end
     return model
+end
+
+---Who owns each system, its capital flag, people and stations, now.
+---@param model CivModel
+function ChronicleTest:snapshot(model)
+    local owners, capitals, pop, stations = {}, {}, {}, {}
+    for i, s in ipairs(model.systems) do
+        owners[i], capitals[i] = s.owner or 0, s.capital and 1 or 0
+        pop[i], stations[i] = math.floor(s.pop * 100 + 0.5) / 100, math.floor(s.stations * 10 + 0.5) / 10
+    end
+    local treasuries, fleets = {}, {}
+    for _, f in ipairs(model.factions) do
+        if f.alive then treasuries[tostring(f.id)], fleets[tostring(f.id)] = math.floor(f.treasury / 1e6), math.floor(f.fleet) end
+    end
+    return { year = model.year, owners = owners, capitals = capitals, pop = pop, stations = stations,
+        treasury = treasuries, fleet = fleets }
+end
+
+-- A small JSON writer: tables with only integer keys 1..n are arrays, others objects.
+local function json(value, out)
+    local t = type(value)
+    if t == "table" then
+        if #value > 0 or next(value) == nil then
+            out[#out + 1] = "["
+            for i, v in ipairs(value) do
+                if i > 1 then out[#out + 1] = "," end
+                json(v, out)
+            end
+            out[#out + 1] = "]"
+        else
+            local keys = {}
+            for k in pairs(value) do keys[#keys + 1] = tostring(k) end
+            table.sort(keys)
+            out[#out + 1] = "{"
+            for i, k in ipairs(keys) do
+                if i > 1 then out[#out + 1] = "," end
+                out[#out + 1] = string.format("%q:", k)
+                json(value[k] ~= nil and value[k] or value[tonumber(k)], out)
+            end
+            out[#out + 1] = "}"
+        end
+    elseif t == "string" then
+        out[#out + 1] = '"' .. value:gsub('\\', '\\\\'):gsub('"', '\\"'):gsub("\n", "\\n") .. '"'
+    elseif t == "number" then
+        out[#out + 1] = (value ~= value or value == math.huge or value == -math.huge) and "0" or string.format("%.6g", value)
+    elseif t == "boolean" then
+        out[#out + 1] = value and "true" or "false"
+    else
+        out[#out + 1] = "null"
+    end
+end
+
+---Writes the galaxy's history as JSON to `LTHEORY_CHRONICLE_EXPORT`: the systems and links, the factions,
+---the frames, every event (told plainly and by its first actor), the eras and the figures.
+function ChronicleTest:export(model, annals, frames, seconds)
+    local systems = {}
+    for i, s in ipairs(model.systems) do
+        systems[i] = { id = s.id, x = s.x, y = s.y, name = s.name or ("System " .. s.id), links = s.links,
+            habitability = s.habitability }
+    end
+    local factions = {}
+    for i, f in ipairs(model.factions) do
+        factions[i] = { id = f.id, name = f.name, voice = f.culture.voice, founded = f.founded, alive = f.alive,
+            era = f.era, census = f.census or {} }
+    end
+    local events = {}
+    for i, e in ipairs(model.events) do
+        events[i] = { id = e.id, year = e.year, kind = e.kind, actors = e.actors, figures = e.figures,
+            place = e.place or 0, outcome = e.outcome or "", magnitude = e.magnitude, cause = e.cause or 0,
+            notable = annals.notable[e.id] and true or false, score = annals.scores[e.id] or 0,
+            line = History.Narrator.line(model, e), told = History.Narrator.line(model, e, e.actors[1]) }
+    end
+    local eras = {}
+    for id, list in pairs(annals.eras) do
+        local out = {}
+        for i, era in ipairs(list) do
+            out[i] = { name = era.name, kind = era.kind, from = era.from, to = era.to, notable = era.notable, minor = era.minor }
+        end
+        eras[tostring(id)] = out
+    end
+    local figures = {}
+    for i, f in ipairs(model.figures) do
+        figures[i] = { id = f.id, name = f.given .. " " .. f.family, role = f.role, faction = f.faction, born = f.born,
+            died = f.died or -1, traits = f.traits, fate = f.fate or "", fame = f.fame, parent = f.parent or 0,
+            deeds = f.deeds }
+    end
+    local out = {}
+    json({ seed = SEED, years = YEARS, seconds = seconds, systems = systems, factions = factions, frames = frames,
+        events = events, eras = eras, figures = figures }, out)
+    local file = io.open(EXPORT, "w")
+    if file then
+        file:write(table.concat(out))
+        file:close()
+        Log.Info("Chronicle: exported %d systems, %d frames, %d events to %s", #systems, #frames, #events, EXPORT)
+    end
 end
 
 function ChronicleTest:onInit()
