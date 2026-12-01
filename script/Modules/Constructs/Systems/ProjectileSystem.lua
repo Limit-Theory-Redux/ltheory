@@ -299,7 +299,8 @@ function ProjectileSystem:update(state, dt)
         -- frame): the closest segment-sphere intersection along this step wins. Guided projectiles
         -- keep their proximity bonus against their own target; unguided shots hit whatever they
         -- actually touch. The projectile's own source entity is excluded. A plain closest-approach
-        -- test rules out the contacts the step passes clear of before the exact intersection.
+        -- test rules out the contacts the step passes clear of before the exact intersection. The
+        -- ship that fired it is passed by too: its mounts sit inside its own bounds.
         local contacts = self.contacts or self:refreshContacts()
         local bestHit, bestHitEntity, bestHitT = nil, nil, math.huge
         local sx, sy, sz = startPosition.x, startPosition.y, startPosition.z
@@ -309,7 +310,7 @@ function ProjectileSystem:update(state, dt)
         for i = 1, #contacts do
             local contact = contacts[i]
             local entity = contact.entity
-            if entity ~= component.source then
+            if entity ~= component.source and entity ~= component.sourceShip then
                 local radius = contact.radius
                 if proximity and component.targetEntity == entity then radius = math.max(radius, proximity) end
                 if radius > 0 then
