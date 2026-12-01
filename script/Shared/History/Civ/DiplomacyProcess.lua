@@ -1,0 +1,93 @@
+-- Design: doc/script/history.md
+
+---The civilization model's diplomacy and wars (`CivModel`): tension between two factions grows with
+---the borders they share and their aggression, and decays; past `warAt` they go to war (unless a treaty
+---still holds). At war, each year their fleets wear each other down (each loses `battleLoss` of the
+---other's ships), a border system falls to a side `conquestRatio` times stronger, and weariness grows
+---until a treaty ends it, for a few decades.
+---@class CivDiplomacyProcess
+local CivDiplomacyProcess = Class("CivDiplomacyProcess", function(self)
+    self.name = "diplomacy"
+    self.treatyYears = 30
+end)
+
+---@param model CivModel
+---@param years number
+function CivDiplomacyProcess:step(model, years)
+    local rates = model.rates
+    -- Shared borders, by pair of factions, and one border system of each side to fight over.
+    local borders, fronts = {}, {}
+    for _, s in ipairs(model.systems) do
+        if s.owner then
+            for _, id in ipairs(s.links) do
+                local o = model.systems[id]
+                if o.owner and o.owner ~= s.owner then
+                    local a, b = s.owner, o.owner
+                    if a > b then a, b = b, a end
+                    local key = a .. ":" .. b
+                    borders[key] = (borders[key] or 0) + 1
+                    fronts[key] = fronts[key] or {}
+                    fronts[key][s.owner] = s
+                end
+            end
+        end
+    end
+    -- The pairs to look at: those that share a border, and those at war whether they still do or not.
+    local pairs_ = {}
+    for key in pairs(borders) do pairs_[key] = true end
+    for key in pairs(model.activeWars) do pairs_[key] = true end
+    for key in pairs(pairs_) do
+        local count = borders[key] or 0
+        local a, b = key:match("^(%d+):(%d+)$")
+        local fa, fb = model.factions[tonumber(a)], model.factions[tonumber(b)]
+        local r = model:relation(fa.id, fb.id)
+        if r.war and not (fa.alive and fb.alive) then
+            -- A side is gone: the war ends with it.
+            r.war = false
+            fa.wars, fb.wars = math.max(0, fa.wars - 1), math.max(0, fb.wars - 1)
+            model.activeWars[key] = nil
+        elseif not r.war then
+            r.tension = r.tension * rates.tensionDecay ^ years
+                + count * rates.tensionPerBorder * (fa.aggression + fb.aggression) * years
+            if r.tension >= rates.warAt and model.year - r.treaty > self.treatyYears then
+                r.war, r.weariness = true, 0
+                fa.wars, fb.wars = fa.wars + 1, fb.wars + 1
+                model.activeWars[key] = true
+                model:note("%s and %s go to war", fa.name, fb.name)
+            end
+        else
+            local sa, sb = fa.fleet, fb.fleet
+            fa.fleet = math.max(0, sa - sb * rates.battleLoss * years)
+            fb.fleet = math.max(0, sb - sa * rates.battleLoss * years)
+            local front = fronts[key] or {}
+            if sa > sb * rates.conquestRatio and front[fb.id] then
+                self:conquer(model, front[fb.id], fa, fb)
+            elseif sb > sa * rates.conquestRatio and front[fa.id] then
+                self:conquer(model, front[fa.id], fb, fa)
+            end
+            r.weariness = r.weariness + rates.wearinessPerYear * years
+            if r.weariness >= rates.peaceAt then
+                r.war, r.tension, r.treaty = false, 0, model.year
+                fa.wars, fb.wars = fa.wars - 1, fb.wars - 1
+                model.activeWars[key] = nil
+                model:note("%s and %s make peace", fa.name, fb.name)
+            end
+        end
+    end
+end
+
+---@param model CivModel
+---@param system CivSystem
+---@param winner CivFaction
+---@param loser CivFaction
+function CivDiplomacyProcess:conquer(model, system, winner, loser)
+    system.owner = winner.id
+    system.stations = system.stations * 0.8
+    system.pop = system.pop * 0.85
+    if system.capital then
+        system.capital = false
+        model:note("%s takes %s's capital, system %d", winner.name, loser.name, system.id)
+    end
+end
+
+return CivDiplomacyProcess

@@ -120,6 +120,40 @@ take about a thousand spells, some sixteen hours; with decade steps once the sys
 under two. Spells of systems that don't trade with each other can run one after another in one
 process, and a universe's history is many such runs.
 
+## The civilization model
+
+A history at generation has a budget: at most five minutes on an M1 Air for thousands of years. The
+live economy, even with spells and long steps, is far too slow for that. So a history runs a coarse
+model of its own, `Shared/History` (`CivModel`). It is plain data, with no entities or engine calls,
+so it runs on any Lua state, a worker included. It is deterministic from its seed.
+
+- **Systems:** their links, owner, population, stations (production capacity, up to a limit set by
+  habitability), credits and habitability.
+- **Factions:** treasury, fleet, research, era, aggression, and the wars they are in.
+- **Relations:** tension, war, weariness and the last treaty, for each pair of factions.
+
+Its processes (`Shared/History/Civ`) step it a year at a time, each about one thing:
+
+| Process | What it does |
+|---|---|
+| `Economy` | Stations earn their net and pay tax, scaled by era, manning and war; people grow toward what the stations support. |
+| `Investment` | A faction keeps the fleet its stations call for and replaces attrition. Past a reserve, it builds stations where there is room, settles unowned neighbours, and lets a treasury past ten years of tax flow back into its systems. |
+| `Diplomacy` | Tension builds along shared borders. Wars wear down fleets and take border systems; weariness ends a war in a treaty. |
+| `Events` | Eras reached by research, secession of far systems, the collapse of a broke faction, plague. |
+
+Every turning point goes into the model's chronicle. Its rates (`CivRates`) are calibrated from the
+detailed economy's 24-hour runs; each rate keeps the measurement it comes from.
+`Testbeds/Chronicle` runs it and reports the time. 2,000 years take, in the game's Lua:
+
+| Systems | Time |
+|---|---|
+| 3 | 0.01 s |
+| 100 | 0.29 s |
+| 1,000 | 3.75 s |
+
+The spell-and-jump historian (`Modules/History`) remains the tool that checks the model's short-term
+rates against the live game.
+
 ## Steps to build
 
 1. A headless historian app: the virtual tier with a coarse step and no drawing, at the fastest

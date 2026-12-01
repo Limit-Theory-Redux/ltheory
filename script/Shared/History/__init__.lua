@@ -1,0 +1,28 @@
+-- The coarse history of a galaxy's civilizations (doc/script/history.md): the model, its rates and
+-- its processes, plain data that runs anywhere a Lua state does.
+local CivModel = require("Shared.History.CivModel")
+
+local History = {
+    CivModel = CivModel,
+    CivRates = require("Shared.History.CivRates"),
+    Processes = {
+        Economy = require("Shared.History.Civ.EconomyProcess"),
+        Investment = require("Shared.History.Civ.InvestmentProcess"),
+        Diplomacy = require("Shared.History.Civ.DiplomacyProcess"),
+        Events = require("Shared.History.Civ.EventsProcess"),
+    },
+}
+
+---A model with the standard processes, in order: the economy, spending, diplomacy and wars, events.
+---@param options table|nil As `CivModel`'s
+---@return CivModel
+function History.standard(options)
+    local model = CivModel(options)
+    model:register(History.Processes.Economy())
+    model:register(History.Processes.Investment())
+    model:register(History.Processes.Diplomacy())
+    model:register(History.Processes.Events())
+    return model
+end
+
+return History
