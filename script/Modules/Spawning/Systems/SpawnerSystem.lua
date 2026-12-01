@@ -78,6 +78,9 @@ function SpawnerSystem:registerVars()
     self.rng = RNG.FromTime()
     -- A station's radius, in metres, unless its spawn names another.
     self.stationRadiusM = 3000
+    -- A station's hull strength: a frigate's is 10000 and a fighter's 600, so the stray shots of the
+    -- fights round it chip at a station but only a siege destroys it.
+    self.stationHullHealth = 250000
     self.fleetIntervalS = 30
     self.shipCost = 4000
     -- The unfilled work, in credits, that makes a faction buy a ship for it, and the most ships of a
@@ -319,7 +322,7 @@ function SpawnerSystem:factionEntryOf(leader)
 end
 
 ---A station of an economic kind, with its production, market, credits and stock.
----@param spec { kind: string, position: Position, name: string|nil, seed: integer|nil, radiusM: number|nil, owner: Entity|nil }
+---@param spec { kind: string, position: Position, name: string|nil, seed: integer|nil, radiusM: number|nil, owner: Entity|nil, hullHealth: number|nil }
 ---@return Entity station
 function SpawnerSystem:spawnStation(spec)
     assert(self.world, "SpawnerSystem:spawnStation: no scene attached")
@@ -336,6 +339,11 @@ function SpawnerSystem:spawnStation(spec)
     -- The generator scales a mesh of its own size: the body is rescaled to the radius asked for.
     local body = handle.rigidBody
     body:setScale(body:getScale() * radius / body:getBoundingRadius())
+    local health = handle.root:get(CoreComponents.Health)
+    if health then
+        health:setMaxHealth(spec.hullHealth or self.stationHullHealth)
+        health:setCurrentHealth(spec.hullHealth or self.stationHullHealth)
+    end
     local name = spec.name or self:nextName(definition.name)
     EconomySetup.equipStation(handle.root, definition, name)
     if spec.owner then
