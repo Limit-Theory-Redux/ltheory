@@ -1,8 +1,9 @@
 #include filter
 #include math
 
-// Travel drive overlay: a pulsing ring in front of the ship and star streaks
-// from it, added on top of the picture (RenderCoreSystem:travelDrive).
+// Travel drive overlay: star streaks radiating from a point in front of the
+// ship, clear of the circle (the ring) round it, added on top of the picture
+// (RenderCoreSystem:travelDrive). The ring itself is not drawn.
 #group 2
 layout(std140) uniform Params {
     float intensity;    // 0-1: overall effect strength (ramps up/down)
@@ -38,15 +39,6 @@ void main() {
   vec2 suv = uv + vec2(bend.x / aspect, bend.y);
   vec3 scene = texture(src, suv).xyz;
 
-  // --- Energy bubble / shield effect ---
-  // Ring that pulses outward from ship
-  float pulsedRadius = ringRadius * (1.0 + 0.13 * sin(time * 3.0));
-  float ring = exp(-pow((dist - pulsedRadius) * 30.0, 2.0));
-  ring *= intensity;
-
-  // Inner glow (stronger when charging)
-  float innerGlow = exp(-dist * 8.0) * intensity * 0.3;
-
   // --- Star streaks (speed lines) when active ---
   float streaks = 0.0;
   if (driveSpeed > 2.0) {
@@ -59,36 +51,16 @@ void main() {
     float streak2 = pow(abs(sin(angle * 35.0 - time * 1.5)), 50.0);
     float streak3 = pow(abs(sin(angle * 12.0 + time * 3.0)), 30.0);
 
-    // Streaks radiate outward from the ring (none inside it), stronger at edges
-    float radialFade = smoothstep(pulsedRadius, pulsedRadius + 0.25, dist) * smoothstep(0.8, 0.4, dist);
+    // Streaks radiate outward, clear of the ship (none within ringRadius), stronger at edges
+    float radialFade = smoothstep(ringRadius, ringRadius + 0.25, dist) * smoothstep(0.8, 0.4, dist);
     streaks = (streak1 * 0.5 + streak2 * 0.3 + streak3 * 0.2) * radialFade * speedFactor * intensity;
   }
 
-  // --- Color ---
-  // Destiny-inspired: blue-white energy with slight purple tinge
-  vec3 chargeColor = vec3(0.3, 0.5, 1.0);   // blue during charge
-  vec3 activeColor = vec3(0.6, 0.8, 1.0);   // brighter blue-white when active
   vec3 streakColor = vec3(0.7, 0.85, 1.0);  // near-white streaks
+  vec3 finalColor = streakColor * streaks;
 
-  float speedT = min(1.0, driveSpeed / 50.0);
-  vec3 bubbleColor = mix(chargeColor, activeColor, speedT);
-
-  // Slight colour split on the ring
-  vec3 ringColorShifted = vec3(
-    ring * 1.1,
-    ring * 0.95,
-    ring * 1.2
-  );
-
-  // Edge distortion shimmer
-  float shimmer = sin(dist * 60.0 - time * 8.0) * 0.5 + 0.5;
-  shimmer = shimmer * shimmer * ring * 0.3;
-
-  vec3 finalColor = bubbleColor * (ringColorShifted + innerGlow + shimmer)
-                  + streakColor * streaks;
-
-  // The ring is in the world, in front of the ship: whatever is closer (the
-  // ship, a rock) hides it. 0 = nothing drawn there (cleared), so far away.
+  // The streaks are in the world, ahead of the ship: whatever is closer (the
+  // ship, a rock) hides them. 0 = nothing drawn there (cleared), so far away.
   float sceneDistance = texture(depthBuffer, uv).r;
   if (sceneDistance > 0.0) {
     finalColor *= smoothstep(0.97 * ringDistance, ringDistance, sceneDistance);

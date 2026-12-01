@@ -57,13 +57,14 @@ Config.render.speedFeel = {
         boost  = 0.25,
         travel = 0.45,
     },
-    -- The travel drive overlay (filter/traveldrive.glsl): ring + star streaks
+    -- The travel drive overlay (filter/traveldrive.glsl): star streaks radiating from a point in
+    -- front of the ship, clear of a circle round it (the "ring", which is not drawn)
     travelDrive = {
         gain  = 0.7,
         ahead = 4,   -- the ring sits this many ship radii in front of the nose
         size  = 1.2, -- and is this many ship radii wide (its radius)
         minRadius = 0.07, -- never smaller on screen (share of its height): a
-                          -- chase camera far behind still shows a ring
+                          -- chase camera far behind still keeps the streaks off the ship
     },
     -- Leaving travel mode: "expand" = the ring and the bubble grow and fade,
     -- with a blink as the drive drops; "collapse" = they shrink to a point,

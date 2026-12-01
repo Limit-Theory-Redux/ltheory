@@ -61,7 +61,7 @@ arrival is far from everyone and pushes nothing.
 
 ### Seen from the cockpit: `SpeedFeelSystem`
 
-On top of the travel overlay (ring, streaks, the exit's blink: `Config.render.speedFeel`), the
+On top of the travel overlay (streaks, the exit's blink: `Config.render.speedFeel`), the
 picture bends (`travelBend`): a heat shimmer round the ship while the drive spools up, pulled in
 toward it as the charge fills.
 
