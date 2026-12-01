@@ -100,6 +100,7 @@ local FRIGATE_DECKS = {
 ---@field type integer An `Enums.PlumeType`
 ---@field length number|nil The plume's length against the standard (default 1)
 ---@field width number|nil Its width against the standard (default 1)
+---@field color number[]|nil Its colour {r, g, b} (default: its hull material's engine colour)
 
 ---@type table<string, HullStyle>
 -- A style's `material`: its hull's `Materials.ShipHull` params (res/shader/fragment/material/shiphull.glsl),
@@ -186,9 +187,9 @@ local HullStyles = {
     Ancient = {
         name = "Ancient",
         -- Fusion torches on its big hulls, ion drives on its small craft.
-        plumes = { default = { type = Enums.PlumeType.Fusion, length = 1.5, width = 0.8 },
-            Fighter = { type = Enums.PlumeType.Ion, length = 1.4, width = 0.7 },
-            Bomber = { type = Enums.PlumeType.Ion, length = 1.3, width = 0.8 },
+        plumes = { default = { type = Enums.PlumeType.Fusion, length = 1.6, width = 0.9, color = { 1.0, 0.7, 0.35 } },
+            Fighter = { type = Enums.PlumeType.Ion, length = 1.6, width = 0.8, color = { 0.3, 0.75, 1.0 } },
+            Bomber = { type = Enums.PlumeType.Ion, length = 1.5, width = 0.9, color = { 0.3, 0.75, 1.0 } },
             Drone = { type = Enums.PlumeType.Ion, length = 1.6, width = 0.7 } },
         -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
         stations = { id = "station", params = { form = "ancient", parts = { greebles = 60, plates = 40 } } },
@@ -228,8 +229,8 @@ local HullStyles = {
     Alien = {
         name = "Alien",
         -- Grown drives that push plasma out in pulses.
-        plumes = { default = { type = Enums.PlumeType.Bio, length = 1.1, width = 1.1 },
-            Fighter = { type = Enums.PlumeType.Bio, length = 0.8, width = 1.0 } },
+        plumes = { default = { type = Enums.PlumeType.Bio, length = 1.3, width = 1.2 },
+            Fighter = { type = Enums.PlumeType.Bio, length = 1.1, width = 1.1 } },
         -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
         stations = { id = "station", params = { form = "organic", parts = { greebles = 60, plates = 40 } } },
         -- A dark violet skin in small irregular scales, green bioluminescent pores and drives.
@@ -264,8 +265,8 @@ local HullStyles = {
     Crystalline = {
         name = "Crystalline",
         -- Ion drives; its warships fire pulse drives.
-        plumes = { default = { type = Enums.PlumeType.Ion, length = 1.6, width = 0.65 },
-            Frigate = { type = Enums.PlumeType.Pulse, length = 1.3, width = 0.9 } },
+        plumes = { default = { type = Enums.PlumeType.Ion, length = 1.8, width = 0.75, color = { 0.45, 0.9, 1.0 } },
+            Frigate = { type = Enums.PlumeType.Pulse, length = 1.5, width = 1.0, color = { 0.85, 0.35, 1.0 } } },
         -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
         stations = { id = "station", params = { form = "crystalline", parts = { greebles = 60, plates = 40 } } },
         -- Pale silver in long, fine-seamed plates, cyan lines and lights, cyan drives.

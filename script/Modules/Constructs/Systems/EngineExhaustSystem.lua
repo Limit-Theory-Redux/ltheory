@@ -22,8 +22,8 @@ local EngineExhaustSystem = Class("EngineExhaustSystem", function(self)
 end)
 
 -- A plume's length in nozzle radii, idle and at full thrust; its half width in nozzle radii.
-local LENGTH_IDLE, LENGTH_FULL = 4, 25
-local HALF_WIDTH = 1.4
+local LENGTH_IDLE, LENGTH_FULL = 5, 36
+local HALF_WIDTH = 2.0
 -- Plumes whose nozzle covers less than this share of the distance to the eye are skipped.
 local MIN_ANGULAR_SIZE = 0.0004
 -- Colour for a hull without an engine colour (a legacy hull's material).
@@ -84,7 +84,9 @@ local function render(_, blendMode)
             local renderCmp = ship:get(Rendering.Render)
             local meshes = renderCmp and renderCmp:getMeshes()
             local material = meshes and meshes[1] and meshes[1].material
-            if material and material.type and material.type.name == "ShipHull" then
+            if plume.color then
+                color = plume.color
+            elseif material and material.type and material.type.name == "ShipHull" then
                 local e = material:params().engine
                 color = { e.x, e.y, e.z }
             end
