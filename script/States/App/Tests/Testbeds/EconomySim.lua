@@ -12,6 +12,8 @@
 --   LTHEORY_ECONOMY_HOURS  simulated hours to run, then quit with a summary (default: until closed)
 --   LTHEORY_ECONOMY_LOG    a CSV file for every sample (`time,kind,name,key,value`) and the summary
 --   LTHEORY_ECONOMY_SAMPLE simulated seconds between samples (default 60)
+--   LTHEORY_ECONOMY_DESTROY a station's hull destroyed at a simulated time, as "<name>@<seconds>"
+--                          (e.g. "Foundry 1@3600"), to see the economy go on without it
 -- Design: doc/script/economy-sim.md
 
 local Registry          = require('Core.ECS.Registry')
@@ -94,11 +96,30 @@ function EconomySim:onPreSim(data)
         Log.Info("EconomySim: %.0f s simulated, x%.1f real time, %d steps a frame", now, self.speed, self.simStepsPerFrame)
         self:reportStuck(now)
     end
+    self:destroyDue(now)
     if HOURS and now >= HOURS * 3600 and not self.finished then
         self.finished = true
         self.sampler:finish()
         self:quit()
     end
+end
+
+local DESTROY_NAME, DESTROY_AT = (os.getenv('LTHEORY_ECONOMY_DESTROY') or ""):match("^(.-)@(%d+)$")
+
+---Destroys the station `LTHEORY_ECONOMY_DESTROY` names, once, at its time: its hull's health to none.
+---@param now number
+function EconomySim:destroyDue(now)
+    if not DESTROY_NAME or self.destroyed or now < tonumber(DESTROY_AT) then return end
+    self.destroyed = true
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        if station.name == DESTROY_NAME then
+            local health = station.entity:get(require('Modules.Core.Components').Health)
+            if health then health:setCurrentHealth(0) end
+            Log.Info("EconomySim: destroyed %s at %.0f s", station.name, now)
+            return
+        end
+    end
+    Log.Warn("EconomySim: no station %s to destroy", DESTROY_NAME)
 end
 
 -- An agent that keeps one state this long is reported as stuck (no state of a working ship lasts it).
