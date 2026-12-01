@@ -60,10 +60,10 @@ Config.render.cinematic = {
     },
     repeatPenalty = 0.35, -- multiplies the interest of a subject filmed in the last few shots
     -- Shot framing, in subject radii unless said otherwise
-    orbit   = { distance = { 3.5, 6 }, speed = 0.12, height = { -0.3, 0.5 } },
-    flyby   = { lead = 8, offset = 2.5, pass = 0.9 },
+    orbit   = { distance = { 2.6, 4 }, speed = 0.12, height = { -0.3, 0.5 } },
+    flyby   = { lead = 8, maxLead = 40, offset = 2.5, pass = 0.5 },
     chase   = { distance = 4.5, height = 1.0, lag = 0.35 },
-    tracking = { distance = { 12, 25 } },
+    tracking = { distance = { 10, 18 } },
     -- Planets and stations are framed from farther
     sceneryDistance = { 2.4, 4 },
     -- Smallest radius a subject is framed by, metres (a fighter is tiny)

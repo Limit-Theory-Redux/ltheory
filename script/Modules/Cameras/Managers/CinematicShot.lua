@@ -82,8 +82,9 @@ function CinematicShot:setup()
         local speed = len(v)
         local dir = norm(v, s.forward)
         local lateral = norm(cross(dir, UP), { x = 1, y = 0, z = 0 })
-        -- Far enough ahead that it takes a good part of the shot to get there
-        local ahead = math.max(f.lead * r, speed * self.duration * f.pass)
+        -- Where it will be about halfway through the shot, so it passes the
+        -- camera mid-shot; within reach of the lens however fast it flies
+        local ahead = math.min(math.max(f.lead * r, speed * self.duration * f.pass), f.maxLead * r)
         local point = add(s.center, scale(dir, ahead))
         point = add(point, scale(lateral, side * f.offset * r))
         point = add(point, scale(UP, (self.rng:getUniform() - 0.3) * f.offset * r))
@@ -98,9 +99,14 @@ function CinematicShot:setup()
         local h = (self.rng:getUniform() - 0.3) * 0.6
         local offset = norm({ x = math.cos(a), y = h, z = math.sin(a) })
         self.eye = add(s.center, scale(offset, d))
-        -- A long lens: the subject keeps its size on screen
-        self.fov = math.max(8, math.min(40, math.deg(2 * math.atan(2.2 * r / d))))
     end
+end
+
+--- The field of view in which `radius` at `distance` spans 1 / `share` of the frame's half-height, within `lo`..`hi` degrees.
+---@private
+function CinematicShot:lensFor(distance, radius, share, lo, hi)
+    local fov = math.deg(2 * math.atan(share * radius / math.max(distance, 1e-9)))
+    return math.max(lo, math.min(hi, fov))
 end
 
 --- The camera `t` seconds into the shot.
@@ -123,7 +129,9 @@ function CinematicShot:pose(t, dt)
         local dir = norm({ x = math.cos(a), y = h, z = math.sin(a) })
         return add(look, scale(dir, self.distance)), look, self.fov, UP
     elseif self.kind == "flyby" then
-        return self.eye, look, self.fov, UP
+        -- The lens zooms with the distance, so the subject keeps a size in the
+        -- frame from far off until it sweeps past
+        return self.eye, look, self:lensFor(len(sub(s.center, self.eye)), r, 2.4, 18, 62), UP
     elseif self.kind == "chase" then
         -- The camera's frame follows the subject's with a lag, so turns swing it out
         local cfg = Config.render.cinematic.chase
@@ -136,8 +144,8 @@ function CinematicShot:pose(t, dt)
         -- Toward the fight's other ship when there is one, so both are in frame
         if s.focus then target = add(scale(target, 0.5), scale(s.focus, 0.5)) end
         return eye, target, self.fov, self.lagUp
-    else -- tracking
-        return self.eye, look, self.fov, UP
+    else -- tracking: a long lens that keeps the subject's size as it moves
+        return self.eye, look, self:lensFor(len(sub(s.center, self.eye)), r, 1.6, 5, 40), UP
     end
 end
 

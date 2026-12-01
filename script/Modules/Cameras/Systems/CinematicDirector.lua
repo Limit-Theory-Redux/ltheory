@@ -217,10 +217,16 @@ function CinematicDirector:subjectState(subject)
     if subject.other then
         local o = self:bodyState(subject.other)
         if o then
-            local gap = V.len(V.sub(o.center, s.center))
-            -- Frame both when they are close; a far opponent only steers the look
-            s.focus = V.add(s.center, V.scale(V.sub(o.center, s.center), 0.5))
-            if gap < s.radius * 12 then s.radius = math.max(s.radius, gap * 0.6) end
+            -- The subject fills the frame; the other party (the ship it fights, the
+            -- station it docks at) only draws the look a little toward it, so it shows
+            -- in the frame's depth behind the subject. A close one is framed with it.
+            local toOther = V.sub(o.center, s.center)
+            local gap = V.len(toOther)
+            local close = gap < (s.radius + o.radius) * 3
+            -- Never further off the subject than half its radius: the lens frames it tightly
+            local pull = close and 0.5 or math.min(0.2, 0.5 * s.radius / math.max(gap, 1e-9))
+            s.focus = V.add(s.center, V.scale(toOther, pull))
+            if close then s.radius = math.max(s.radius, gap * 0.5 + o.radius) end
         end
     end
     return s
@@ -358,9 +364,12 @@ function CinematicDirector:pickShot()
 
     state.subjectRef = subject
     local shot = CinematicShot(kind, state, duration, self.rng)
-    -- Ease from the current camera when the new framing is near it, else cut
+    -- Ease from the current camera when the new shot films the same subject
+    -- from near the same place; a new subject is a cut (a pan between two
+    -- would cross empty space)
     local eye = shot:pose(0, 0)
-    if self.eye and V.len(V.sub(eye, self.eye)) < cfg.cutDistance * self:unitScale() then
+    local same = self.shotSubject and self.shotSubject.entity == subject.entity
+    if same and self.eye and V.len(V.sub(eye, self.eye)) < cfg.cutDistance * self:unitScale() then
         self.blendFrom = { eye = self.eye, look = self.look, up = self.up, fov = self.fov }
         self.blendTime = cfg.blendTime
     else
