@@ -21,13 +21,13 @@ in vec4 vSurfC;
 in vec4 vVeinXform;
 
 // The ores' looks by AsteroidOre look index (Config.gen.asteroids.ore.looks, same
-// order): the ore mineral's colour, the stain's colour and strength, the vein's
-// fill, and whether the specks are metal
-const vec3 ORE_SPECK[7] = vec3[7](vec3(0.50, 0.48, 0.44), vec3(0.17, 0.16, 0.16), vec3(0.45, 0.25, 0.15),
-                                  vec3(0.42, 0.32, 0.24), vec3(0.30, 0.45, 0.36), vec3(0.42, 0.30, 0.12),
-                                  vec3(0.66, 0.72, 0.78));
-const vec4 ORE_STAIN[7] = vec4[7](vec4(0.40, 0.38, 0.34, 0.0), vec4(0.36, 0.17, 0.07, 0.7), vec4(0.14, 0.32, 0.22, 0.6),
-                                  vec4(0.34, 0.24, 0.17, 0.4), vec4(0.30, 0.36, 0.30, 0.15), vec4(0.35, 0.30, 0.15, 0.3),
+// order): the ore mineral's colour (a vein's bulk), the stain's colour and
+// strength, the gangue through the veins, and whether the ore is metal
+const vec3 ORE_SPECK[7] = vec3[7](vec3(0.66, 0.64, 0.58), vec3(0.50, 0.47, 0.46), vec3(0.56, 0.40, 0.18),
+                                  vec3(0.60, 0.44, 0.30), vec3(0.28, 0.55, 0.48), vec3(0.07, 0.06, 0.05),
+                                  vec3(0.70, 0.76, 0.82));
+const vec4 ORE_STAIN[7] = vec4[7](vec4(0.40, 0.38, 0.34, 0.0), vec4(0.50, 0.22, 0.08, 0.9), vec4(0.15, 0.42, 0.28, 0.8),
+                                  vec4(0.48, 0.32, 0.20, 0.6), vec4(0.30, 0.40, 0.32, 0.2), vec4(0.55, 0.46, 0.16, 0.6),
                                   vec4(0.50, 0.55, 0.60, 0.0));
 const vec3 ORE_FILL[7] = vec3[7](vec3(0.62, 0.60, 0.56), vec3(0.55, 0.52, 0.47), vec3(0.60, 0.58, 0.53),
                                  vec3(0.55, 0.50, 0.45), vec3(0.60, 0.60, 0.56), vec3(0.58, 0.55, 0.50),

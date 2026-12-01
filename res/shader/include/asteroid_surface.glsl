@@ -129,9 +129,11 @@ void asteroidSurface(vec3 p, float detail, float ao, vec4 surfA, vec4 surfB, vec
 }
 
 /* -- Ore -----------------------------------------------------------------------
-   Veins as they show in real rock: fractures filled with mineral (gangue: quartz,
-   calcite), the ore as specks in the fill, and an oxidation stain spreading round
-   the vein (rust round iron, malachite round copper). `vein` is the rock's vein
+   Ore veins as they show in real rock: fractures filled with the ore mineral
+   (hematite, chalcopyrite, bauxite, beryl...) with pale gangue (quartz, calcite)
+   through it, the more gangue the poorer the rock; metallic ores with a sheen;
+   and an oxidation stain spreading round the vein (rust round iron, malachite
+   round copper). `vein` is the rock's vein
    volume (AsteroidProcMesh.bakeVeins) at the point: x the signed distance across
    the nearest vein in its half-thicknesses (the vein where |x| < 1), y the
    distance to it in rock units, z how sharply the surface cuts it (0 where the
@@ -166,19 +168,23 @@ void asOre(vec3 sp, vec3 vein, vec4 oreA, vec4 oreB, vec4 oreC, vec4 oreD, float
   if (oreA.w <= 0.0) return;
   float rich = oreA.w;
   // The stain: broad and mottled, fading out from the vein over a good stretch of rock
-  float reach = 0.03 + 0.07 * rich;
+  float reach = 0.04 + 0.1 * rich;
   float stain = (1.0 - smoothstep(0.0, reach, vein.y)) * (0.35 + 0.65 * asFbm(sp * 6.5, 3)) * oreB.y;
-  c = mix(c, oreC.rgb * mix(1.0, detail, 0.7) * 0.8, 0.55 * stain);
-  // The vein: its fill carrying the rock's texture, the ore in specks through it
-  float body = (1.0 - smoothstep(0.75, 1.15, asVeinDist(sp, vein, near))) * vein.z;
+  c = mix(c, oreC.rgb * mix(1.0, detail, 0.7), min(1.0, stain));
+  // The vein: the ore mineral, pale gangue through it in streaks and blebs (more of
+  // it in poorer rock), both carrying the rock's texture
+  // Richer rock, fuller veins
+  float width = 0.8 + 0.8 * rich;
+  float body = (1.0 - smoothstep(0.75 * width, 1.15 * width, asVeinDist(sp, vein, near))) * vein.z;
   if (body <= 0.0) return;
-  vec3 fill = oreD.rgb * mix(1.0, detail, 0.4);
-  float speckAt = 0.86 - 0.22 * rich;
-  float speck = smoothstep(speckAt, speckAt + 0.04, asNoise(sp * 85.0)) * near;
-  vec3 veinCol = mix(fill, oreA.rgb * mix(1.0, detail, 0.5), 0.85 * speck);
-  c = mix(c, veinCol, 0.85 * body);
+  vec3 gangue = oreD.rgb * mix(1.0, detail, 0.4);
+  vec3 ore = oreA.rgb * mix(1.0, detail, 0.5);
+  float blebs = asFbm(sp * 40.0, 2) + 0.15 * (asNoise(sp * 110.0) - 0.5) * near;
+  float oreShare = smoothstep(0.75 - 0.55 * rich, 0.95 - 0.55 * rich, blebs + 0.25);
+  c = mix(c, mix(gangue, ore, oreShare), 0.9 * body);
   rough = mix(rough, 0.7, body);
-  if (oreB.x > 0.5 && body * speck > 0.5) { material = Material_Metal; rough = 0.35; }
+  // Metal ores shine where the ore is (rough enough not to mirror the sky)
+  if (oreB.x > 0.5 && body * oreShare > 0.5) { material = Material_Metal; rough = 0.5; }
 }
 
 #endif

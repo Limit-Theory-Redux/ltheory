@@ -112,29 +112,32 @@ Config.gen.asteroids = {
         -- Deposit sites per rock (poor .. rich) and their angular reach (radians)
         deposits = { 2, 7 },
         reach = { 0.35, 0.75 },
-        -- How each ore shows (as in real rock): the vein's fill (gangue: quartz, calcite), the ore
-        -- mineral as specks in it (metallic ones glint), the oxidation stain round it (rust, malachite)
-        -- and how strong, and the rock compositions it is found in
+        -- How each ore shows (as in real rock): its veins filled with the ore mineral (speck), with
+        -- pale gangue (quartz, calcite) through them, the more of it the poorer the rock; metallic ores
+        -- with a sheen; the oxidation stain round the veins (rust, malachite) and how strong; and the
+        -- rock compositions the ore is found in
         looks = {
-            -- index: the belt shader's tables (asteroid_proc_instanced ORE_*), in this order
-            SilicateOre  = { index = 0, gangue = { 0.62, 0.60, 0.56 }, speck = { 0.50, 0.48, 0.44 },
+            -- index: the belt shader's tables (asteroid_proc_instanced ORE_*), in this order.
+            -- speck: the ore mineral, the bulk of a rich rock's veins (specular hematite, chalcopyrite,
+            -- bauxite, beryl, thorianite); kept apart from the rock in brightness, not only in hue
+            SilicateOre  = { index = 0, gangue = { 0.62, 0.60, 0.56 }, speck = { 0.66, 0.64, 0.58 },
                              stain = { 0.40, 0.38, 0.34 }, stainAmount = 0.0, in_ = { "C", "S", "D" } },
-            IronOre      = { index = 1, gangue = { 0.55, 0.52, 0.47 }, speck = { 0.17, 0.16, 0.16 }, metal = true,
-                             stain = { 0.36, 0.17, 0.07 }, stainAmount = 0.7, in_ = { "M", "S" } },
-            CopperOre    = { index = 2, gangue = { 0.60, 0.58, 0.53 }, speck = { 0.45, 0.25, 0.15 }, metal = true,
-                             stain = { 0.14, 0.32, 0.22 }, stainAmount = 0.6, in_ = { "M", "S" } },
-            AluminumOre  = { index = 3, gangue = { 0.55, 0.50, 0.45 }, speck = { 0.42, 0.32, 0.24 },
-                             stain = { 0.34, 0.24, 0.17 }, stainAmount = 0.4, in_ = { "S", "C" } },
-            BerylliumOre = { index = 4, gangue = { 0.60, 0.60, 0.56 }, speck = { 0.30, 0.45, 0.36 },
-                             stain = { 0.30, 0.36, 0.30 }, stainAmount = 0.15, in_ = { "C", "D" } },
-            ThoriumOre   = { index = 5, gangue = { 0.58, 0.55, 0.50 }, speck = { 0.42, 0.30, 0.12 },
-                             stain = { 0.35, 0.30, 0.15 }, stainAmount = 0.3, in_ = { "D", "M" } },
+            IronOre      = { index = 1, gangue = { 0.55, 0.52, 0.47 }, speck = { 0.50, 0.47, 0.46 }, metal = true,
+                             stain = { 0.50, 0.22, 0.08 }, stainAmount = 0.9, in_ = { "M", "S" } },
+            CopperOre    = { index = 2, gangue = { 0.60, 0.58, 0.53 }, speck = { 0.56, 0.40, 0.18 }, metal = true,
+                             stain = { 0.15, 0.42, 0.28 }, stainAmount = 0.8, in_ = { "M", "S" } },
+            AluminumOre  = { index = 3, gangue = { 0.55, 0.50, 0.45 }, speck = { 0.60, 0.44, 0.30 },
+                             stain = { 0.48, 0.32, 0.20 }, stainAmount = 0.6, in_ = { "S", "C" } },
+            BerylliumOre = { index = 4, gangue = { 0.60, 0.60, 0.56 }, speck = { 0.28, 0.55, 0.48 },
+                             stain = { 0.30, 0.40, 0.32 }, stainAmount = 0.2, in_ = { "C", "D" } },
+            ThoriumOre   = { index = 5, gangue = { 0.58, 0.55, 0.50 }, speck = { 0.07, 0.06, 0.05 },
+                             stain = { 0.55, 0.46, 0.16 }, stainAmount = 0.6, in_ = { "D", "M" } },
             -- Volatiles in icy belts: frost along the cracks
-            WaterIce     = { index = 6, gangue = { 0.62, 0.68, 0.74 }, speck = { 0.66, 0.72, 0.78 },
+            WaterIce     = { index = 6, gangue = { 0.62, 0.68, 0.74 }, speck = { 0.70, 0.76, 0.82 },
                              stain = { 0.5, 0.55, 0.6 }, stainAmount = 0.0, in_ = { "D", "C" } },
-            Hydrogen     = { index = 6, gangue = { 0.62, 0.68, 0.74 }, speck = { 0.66, 0.72, 0.78 },
+            Hydrogen     = { index = 6, gangue = { 0.62, 0.68, 0.74 }, speck = { 0.70, 0.76, 0.82 },
                              stain = { 0.5, 0.55, 0.6 }, stainAmount = 0.0, in_ = { "D", "C" } },
-            Helium       = { index = 6, gangue = { 0.62, 0.68, 0.74 }, speck = { 0.66, 0.72, 0.78 },
+            Helium       = { index = 6, gangue = { 0.62, 0.68, 0.74 }, speck = { 0.70, 0.76, 0.82 },
                              stain = { 0.5, 0.55, 0.6 }, stainAmount = 0.0, in_ = { "D", "C" } },
         },
         -- Rocks of a belt that become entities near the player can be mined (Item,
