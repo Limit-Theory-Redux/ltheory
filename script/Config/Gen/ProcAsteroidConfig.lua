@@ -78,23 +78,22 @@ Config.gen.asteroids = {
               regolithAmount = { 0.3, 0.6 }, veins = { 0.0, 0.0 }, ice = { 0.35, 0.7 }, jitter = 0.05 },
     },
 
-    -- Ore veins (AsteroidProcMesh.veins): branching lightning across each rock as sheets, baked
-    -- per mesh into a volume the surface reads where it cuts them. Rock units (radius ~1).
+    -- Veins (AsteroidProcMesh.veins): fractures filled with mineral, as real veins are: sets of
+    -- roughly parallel cracks at their own angles, crossing; sheets through the rock, baked per
+    -- mesh into a volume the surface reads where it cuts them. Rock units (radius ~1).
     veins = {
-        resolution = 64,           -- the volume's grid (RG16F)
-        roots = { 3, 6 },          -- veins per rock
-        subdivisions = 3,          -- midpoint displacement steps (2^n segments per path)
-        jag = 0.35,                -- sideways push of a midpoint, x its span
-        taper = 0.7,               -- a root's thickness at its end, 1 - taper of its start
-        branchTaper = 0.95,        -- a branch's: down to hair-thin tips
-        pulse = { 0.45, 1.5, 0.5 }, -- thickness along a path: a random walk between min and max, step
-        gapChance = 0.12,          -- per segment: the vein dies out for a segment or two
-        forkChance = 0.45,         -- per segment, falling with each generation
-        branchThin = 0.65,         -- a branch's thickness x its parent's there
-        generations = 3,
-        radius = { 0.012, 0.024 }, -- a root's half-thickness
-        length = { 1.5, 2.8 },     -- a root's path, x its distance from the centre
-        sweep = 0.5,               -- the sheets' half-height, x their distance from the centre
+        resolution = 64,               -- the volume's grid (RG16F)
+        sets = { 2, 3 },               -- crack sets per rock
+        perSet = { 3, 7 },             -- veins per set
+        spread = 0.18,                 -- how far a vein turns off its set's orientation
+        faceClearance = 0.7,           -- a crack's plane keeps > ~45 degrees off the rock's broad faces
+        length = { 0.6, 1.6 },         -- a vein's length, x the rock's reach
+        segments = 8,
+        thickness = { 0.002, 0.008 },  -- half-thickness: mostly hairlines, a few thicker (power law)
+        pulse = { 0.5, 1.3, 0.4 },     -- thickness along a vein: a random walk between min and max, step
+        waviness = 0.03,               -- sideways wander per segment, x the vein's length / segments
+        stepChance = 0.15,             -- per segment: the vein steps aside (en echelon)
+        step = 0.02,                   -- how far, x the rock's reach
     },
     -- Ore (AsteroidOre): which ore a rock carries, its deposits, how ore spreads along a belt.
     ore = {
@@ -113,19 +112,30 @@ Config.gen.asteroids = {
         -- Deposit sites per rock (poor .. rich) and their angular reach (radians)
         deposits = { 2, 7 },
         reach = { 0.35, 0.75 },
-        -- How each ore shows in its veins: linear colour, metallic shine, a little extra
-        -- brightness (thorium), crystal glints, and the rock compositions it is found in
+        -- How each ore shows (as in real rock): the vein's fill (gangue: quartz, calcite), the ore
+        -- mineral as specks in it (metallic ones glint), the oxidation stain round it (rust, malachite)
+        -- and how strong, and the rock compositions it is found in
         looks = {
-            SilicateOre  = { index = 0, color = { 0.55, 0.53, 0.48 }, crystal = true, in_ = { "C", "S", "D" } },
-            IronOre      = { index = 1, color = { 0.45, 0.20, 0.09 }, metal = true, in_ = { "M", "S" } },
-            CopperOre    = { index = 2, color = { 0.16, 0.36, 0.26 }, metal = true, in_ = { "M", "S" } },
-            AluminumOre  = { index = 3, color = { 0.55, 0.56, 0.58 }, metal = true, in_ = { "S", "C" } },
-            BerylliumOre = { index = 4, color = { 0.22, 0.42, 0.30 }, crystal = true, in_ = { "C", "D" } },
-            ThoriumOre   = { index = 5, color = { 0.45, 0.38, 0.16 }, glow = 0.4, crystal = true, in_ = { "D", "M" } },
+            -- index: the belt shader's tables (asteroid_proc_instanced ORE_*), in this order
+            SilicateOre  = { index = 0, gangue = { 0.62, 0.60, 0.56 }, speck = { 0.50, 0.48, 0.44 },
+                             stain = { 0.40, 0.38, 0.34 }, stainAmount = 0.0, in_ = { "C", "S", "D" } },
+            IronOre      = { index = 1, gangue = { 0.55, 0.52, 0.47 }, speck = { 0.17, 0.16, 0.16 }, metal = true,
+                             stain = { 0.36, 0.17, 0.07 }, stainAmount = 0.7, in_ = { "M", "S" } },
+            CopperOre    = { index = 2, gangue = { 0.60, 0.58, 0.53 }, speck = { 0.45, 0.25, 0.15 }, metal = true,
+                             stain = { 0.14, 0.32, 0.22 }, stainAmount = 0.6, in_ = { "M", "S" } },
+            AluminumOre  = { index = 3, gangue = { 0.55, 0.50, 0.45 }, speck = { 0.42, 0.32, 0.24 },
+                             stain = { 0.34, 0.24, 0.17 }, stainAmount = 0.4, in_ = { "S", "C" } },
+            BerylliumOre = { index = 4, gangue = { 0.60, 0.60, 0.56 }, speck = { 0.30, 0.45, 0.36 },
+                             stain = { 0.30, 0.36, 0.30 }, stainAmount = 0.15, in_ = { "C", "D" } },
+            ThoriumOre   = { index = 5, gangue = { 0.58, 0.55, 0.50 }, speck = { 0.42, 0.30, 0.12 },
+                             stain = { 0.35, 0.30, 0.15 }, stainAmount = 0.3, in_ = { "D", "M" } },
             -- Volatiles in icy belts: frost along the cracks
-            WaterIce     = { index = 6, color = { 0.60, 0.66, 0.72 }, crystal = true, in_ = { "D", "C" } },
-            Hydrogen     = { index = 6, color = { 0.60, 0.66, 0.72 }, crystal = true, in_ = { "D", "C" } },
-            Helium       = { index = 6, color = { 0.60, 0.66, 0.72 }, crystal = true, in_ = { "D", "C" } },
+            WaterIce     = { index = 6, gangue = { 0.62, 0.68, 0.74 }, speck = { 0.66, 0.72, 0.78 },
+                             stain = { 0.5, 0.55, 0.6 }, stainAmount = 0.0, in_ = { "D", "C" } },
+            Hydrogen     = { index = 6, gangue = { 0.62, 0.68, 0.74 }, speck = { 0.66, 0.72, 0.78 },
+                             stain = { 0.5, 0.55, 0.6 }, stainAmount = 0.0, in_ = { "D", "C" } },
+            Helium       = { index = 6, gangue = { 0.62, 0.68, 0.74 }, speck = { 0.66, 0.72, 0.78 },
+                             stain = { 0.5, 0.55, 0.6 }, stainAmount = 0.0, in_ = { "D", "C" } },
         },
         -- Rocks of a belt that become entities near the player can be mined (Item,
         -- Quantity and Yield from their ore). Off: only ore fields are mineable.

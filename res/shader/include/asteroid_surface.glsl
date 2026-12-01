@@ -129,61 +129,56 @@ void asteroidSurface(vec3 p, float detail, float ao, vec4 surfA, vec4 surfB, vec
 }
 
 /* -- Ore -----------------------------------------------------------------------
-   Ore in the rock's veins (AsteroidProcMesh.veins: branching lightning across
-   the rock as sheets, baked into a volume): `vein` is that volume at the point,
-   x the signed distance across the nearest vein in its own half-thicknesses (the
-   vein where |x| < 1), y its order (0 a trunk, 1 the finest branch). Trunks
-   always carry ore, finer branches the richer the rock. Three soft layers blend
-   it into the host rock: the vein (its edge wandering a little), an alteration
-   halo fading away from it, and grains of ore scattered close by. The ore's
-   colour never fully replaces the rock, whose texture shows through it.
-     oreA  rgb the ore's colour, w richness (0 none)
-     oreB  x metallic, y extra brightness, w crystals */
-float asVeinCarry(float order, float rich) {
-  return 1.0 - smoothstep(rich * 1.1 - 0.2, rich * 1.1 + 0.05, order);
+   Veins as they show in real rock: fractures filled with mineral (gangue: quartz,
+   calcite), the ore as specks in the fill, and an oxidation stain spreading round
+   the vein (rust round iron, malachite round copper). `vein` is the rock's vein
+   volume (AsteroidProcMesh.bakeVeins) at the point: x the signed distance across
+   the nearest vein in its half-thicknesses (the vein where |x| < 1), y the
+   distance to it in rock units, z how sharply the surface cuts it (0 where the
+   sheet lies along the surface: there it would smear into maze-like bands).
+     oreA  rgb the ore mineral's colour, w richness (0 none)
+     oreB  x metallic (its specks glint), y the stain's strength
+     oreC  rgb the stain's colour
+     oreD  rgb the vein's fill (gangue) */
+// A vein's edge wobbles a little; less where the surface cuts it at a slant (z), or
+// the wobble would meander across the wide band its edge spans there
+float asVeinDist(vec3 sp, vec3 vein, float near) {
+  float pinch = 0.75 + 0.5 * asNoise(sp * 5.3 + 9.0);
+  return abs(vein.x) / pinch + 0.12 * (asFbm(sp * 17.0, 2) - 0.5) * near * vein.z;
 }
 
-/* Thicknesses from a vein's middle, pinching and swelling along it a little more
-   than the baked walk does, its edge wandering. */
-float asVeinDist(vec3 sp, vec2 vein, float near) {
-  float pinch = 0.65 + 0.7 * asNoise(sp * 4.3 + 9.0);
-  return abs(vein.x) / pinch + 0.6 * (asFbm(sp * 11.0, 2) - 0.5) * (0.4 + 0.6 * near);
-}
-
-/* How far a vein stands proud of the rock (object units; negative: recessed):
-   metal ores weather out harder than the rock round them, the others sink in. */
-float asVeinRelief(vec3 sp, vec2 vein, vec4 oreA, vec4 oreB, float near) {
+/* How far a vein stands proud of the rock (object units): the fill weathers out
+   harder than the rock round it. */
+float asVeinRelief(vec3 sp, vec3 vein, vec4 oreA, float near) {
   if (oreA.w <= 0.0) return 0.0;
-  float carry = asVeinCarry(vein.y, oreA.w);
-  float body = 1.0 - smoothstep(0.6, 1.6, asVeinDist(sp, vein, near));
-  return body * carry * (oreB.x > 0.5 ? 0.006 : -0.004);
+  return (1.0 - smoothstep(0.6, 1.4, asVeinDist(sp, vein, near))) * vein.z * 0.0025;
 }
 
-void asOre(vec3 sp, vec2 vein, vec4 oreA, vec4 oreB, float detail, float near,
+/* How sharply the surface cuts a vein: how fast its across-distance changes
+   along the surface (thicknesses per object unit). Call in uniform control flow. */
+float asVeinCut(float across, vec3 objPos) {
+  float g = fwidth(across) / max(length(fwidth(objPos)), 1e-6);
+  return smoothstep(25.0, 80.0, g);
+}
+
+void asOre(vec3 sp, vec3 vein, vec4 oreA, vec4 oreB, vec4 oreC, vec4 oreD, float detail, float near,
            inout vec3 c, inout float rough, inout float material) {
   if (oreA.w <= 0.0) return;
   float rich = oreA.w;
-  float carry = asVeinCarry(vein.y, rich);
-  if (carry <= 0.0) return;
-  float d = asVeinDist(sp, vein, near);
-  float body = (1.0 - smoothstep(0.7, 1.3, d)) * carry;
-  float halo = (1.0 - smoothstep(1.0, 5.0 + 5.0 * rich, d)) * carry;
-  // Grains: scattered by the veins, denser in richer rock
-  float grain = 0.0;
-  if (near > 0.0) {
-    float p = mix(0.97, 0.84 - 0.06 * rich, halo);
-    grain = smoothstep(p, p + 0.03, asNoise(sp * 64.0)) * halo * near;
-  }
-  vec3 tex = vec3(mix(1.0, detail, 0.6));
-  // Muted: halfway to its own grey, and taking on some of the rock's colour
-  vec3 muted = mix(oreA.rgb, vec3(lum(oreA.rgb)), 0.35);
-  vec3 oreCol = mix(muted * tex * (1.0 + 0.2 * oreB.y), c * 1.6, 0.18);
-  if (oreB.w > 0.5) oreCol *= 1.0 + 0.35 * grain;
-  // Alteration: the rock round the vein takes on a dull trace of the ore
-  c = mix(c, mix(c, muted * 0.45 * tex, 0.5), 0.3 * halo);
-  float m = clamp(0.7 * body + 0.45 * grain, 0.0, 0.7);
-  c = mix(c, oreCol, m);
-  if (m > 0.35) rough = oreB.x > 0.5 ? 0.6 : 0.75;
+  // The stain: broad and mottled, fading out from the vein over a good stretch of rock
+  float reach = 0.03 + 0.07 * rich;
+  float stain = (1.0 - smoothstep(0.0, reach, vein.y)) * (0.35 + 0.65 * asFbm(sp * 6.5, 3)) * oreB.y;
+  c = mix(c, oreC.rgb * mix(1.0, detail, 0.7) * 0.8, 0.55 * stain);
+  // The vein: its fill carrying the rock's texture, the ore in specks through it
+  float body = (1.0 - smoothstep(0.75, 1.15, asVeinDist(sp, vein, near))) * vein.z;
+  if (body <= 0.0) return;
+  vec3 fill = oreD.rgb * mix(1.0, detail, 0.4);
+  float speckAt = 0.86 - 0.22 * rich;
+  float speck = smoothstep(speckAt, speckAt + 0.04, asNoise(sp * 85.0)) * near;
+  vec3 veinCol = mix(fill, oreA.rgb * mix(1.0, detail, 0.5), 0.85 * speck);
+  c = mix(c, veinCol, 0.85 * body);
+  rough = mix(rough, 0.7, body);
+  if (oreB.x > 0.5 && body * speck > 0.5) { material = Material_Metal; rough = 0.35; }
 }
 
 #endif

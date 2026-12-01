@@ -20,14 +20,19 @@ in vec4 vSurfB;
 in vec4 vSurfC;
 in vec4 vVeinXform;
 
-// The ores' looks by AsteroidOre look index (Config.gen.asteroids.ore.looks):
-// colour, then metallic, glow, crystals
-const vec3 ORE_COLOR[7] = vec3[7](vec3(0.55, 0.53, 0.48), vec3(0.45, 0.20, 0.09), vec3(0.16, 0.36, 0.26),
-                                  vec3(0.55, 0.56, 0.58), vec3(0.22, 0.42, 0.30), vec3(0.45, 0.38, 0.16),
-                                  vec3(0.60, 0.66, 0.72));
-const vec3 ORE_KIND[7] = vec3[7](vec3(0.0, 0.0, 1.0), vec3(1.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0),
-                                 vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.4, 1.0),
-                                 vec3(0.0, 0.0, 1.0));
+// The ores' looks by AsteroidOre look index (Config.gen.asteroids.ore.looks, same
+// order): the ore mineral's colour, the stain's colour and strength, the vein's
+// fill, and whether the specks are metal
+const vec3 ORE_SPECK[7] = vec3[7](vec3(0.50, 0.48, 0.44), vec3(0.17, 0.16, 0.16), vec3(0.45, 0.25, 0.15),
+                                  vec3(0.42, 0.32, 0.24), vec3(0.30, 0.45, 0.36), vec3(0.42, 0.30, 0.12),
+                                  vec3(0.66, 0.72, 0.78));
+const vec4 ORE_STAIN[7] = vec4[7](vec4(0.40, 0.38, 0.34, 0.0), vec4(0.36, 0.17, 0.07, 0.7), vec4(0.14, 0.32, 0.22, 0.6),
+                                  vec4(0.34, 0.24, 0.17, 0.4), vec4(0.30, 0.36, 0.30, 0.15), vec4(0.35, 0.30, 0.15, 0.3),
+                                  vec4(0.50, 0.55, 0.60, 0.0));
+const vec3 ORE_FILL[7] = vec3[7](vec3(0.62, 0.60, 0.56), vec3(0.55, 0.52, 0.47), vec3(0.60, 0.58, 0.53),
+                                 vec3(0.55, 0.50, 0.45), vec3(0.60, 0.60, 0.56), vec3(0.58, 0.55, 0.50),
+                                 vec3(0.62, 0.68, 0.74));
+const float ORE_METAL[7] = float[7](0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0);
 
 void main() {
   vec3 N = normalize(normal);
@@ -78,24 +83,28 @@ void main() {
   int oreIdx = int(vertOre.x + 0.5) - 1;
   bool hasOre = oreIdx >= 0 && oreIdx < 7 && vVeinXform.w > 0.0;
   vec3 sp = vertPos.xyz + vec3(sA.y, sA.y * 1.7, sA.y * 0.6);
-  vec2 vein = vec2(1e3, 1.0);
+  vec3 vein = vec3(1e3, 1.0, 0.0);
   vec4 oreA = vec4(0.0);
   vec4 oreB = vec4(0.0);
+  vec4 oreC = vec4(0.0);
+  vec4 oreD = vec4(0.0);
   if (hasOre) {
-    vein = textureLod(texVeins, 0.5 * (vertPos.xyz / vVeinXform.w + vVeinXform.xyz) + 0.5, 0.0).xy;
-    vec3 k = ORE_KIND[oreIdx];
-    oreA = vec4(ORE_COLOR[oreIdx], vertOre.y);
-    oreB = vec4(k.x, k.y, 0.0, k.z);
+    vein.xy = textureLod(texVeins, 0.5 * (vertPos.xyz / vVeinXform.w + vVeinXform.xyz) + 0.5, 0.0).xy;
+    oreA = vec4(ORE_SPECK[oreIdx], vertOre.y);
+    oreB = vec4(ORE_METAL[oreIdx], ORE_STAIN[oreIdx].w, 0.0, 0.0);
+    oreC = vec4(ORE_STAIN[oreIdx].rgb, 0.0);
+    oreD = vec4(ORE_FILL[oreIdx], 0.0);
   }
 
+  vein.z = asVeinCut(vein.x, vertPos.xyz); // uniform control flow (derivatives)
   float relief = 0.0;
-  if (near > 0.0) relief = vertScale * near * (asRelief(vertPos.xyz + sA.y) + asVeinRelief(sp, vein, oreA, oreB, near));
+  if (near > 0.0) relief = vertScale * near * (asRelief(vertPos.xyz + sA.y) + asVeinRelief(sp, vein, oreA, near));
   N = asBump(N, pos, relief); // derivatives in uniform control flow
 
   vec3 albedo;
   float rough, mat;
   asteroidSurface(vertPos.xyz, detail, ao, sA, sB, vSurfC, albedo, rough, mat);
-  if (hasOre) asOre(sp, vein, oreA, oreB, detail, near, albedo, rough, mat);
+  if (hasOre) asOre(sp, vein, oreA, oreB, oreC, oreD, detail, near, albedo, rough, mat);
   albedo *= ao;
 
   FRAGMENT_CORRECT_DEPTH;
