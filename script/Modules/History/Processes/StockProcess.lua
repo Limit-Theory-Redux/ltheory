@@ -1,0 +1,84 @@
+local Registry = require("Core.ECS.Registry")
+local Economy = require("Modules.Economy.Components")
+local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+
+-- Design: doc/script/history.md
+
+---History's goods (`HistoryProcess`): every station's stock of every item, its rate over a spell
+---(averaged with the spells before by `smoothing`: what its lines make and use, and what ships bring
+---and take), and over a step each stock moved by its rate, between none and `capFactor` times the
+---most the station has held of it in any spell (its lines stop when their outputs pile up, and a
+---station buys an input only up to its target). Without it a step would move credits for sales whose
+---goods never moved, and a shipyard would build no hulls over a step for the fleets to buy.
+---@class StockProcess: HistoryProcess
+local StockProcess = Class("StockProcess", function(self)
+    self.name = "stock"
+    self.smoothing = 0.5
+    self.capFactor = 1.25
+    ---@type table<string, number> "station:item" -> units a second
+    self.rates = {}
+    ---@type table<string, number> "station:item" -> the most held in any spell
+    self.most = {}
+end)
+
+---@param state table
+function StockProcess:restrict(state)
+    local stock = {}
+    for _, station in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getStations()) do
+        local entity = station.entity
+        local inventory = Registry:hasEntity(entity) and entity:get(Economy.Inventory)
+        if inventory then
+            for itemId in pairs(inventory:getInventory()) do
+                local key = entity.id .. ":" .. itemId
+                local count = InventoryManager:count(inventory, itemId)
+                stock[key] = { station = entity.id, item = itemId, count = count }
+                self.most[key] = math.max(self.most[key] or 0, count)
+            end
+        end
+    end
+    state.stock = stock
+end
+
+---@param before table
+---@param after table
+---@param seconds number
+function StockProcess:measure(before, after, seconds)
+    if seconds <= 0 then return end
+    for key, entry in pairs(after.stock) do
+        local start = before.stock[key]
+        local rate = (entry.count - (start and start.count or 0)) / seconds
+        local prior = self.rates[key]
+        self.rates[key] = prior and (prior * self.smoothing + rate * (1 - self.smoothing)) or rate
+    end
+end
+
+---@param state table
+---@param seconds number
+function StockProcess:project(state, seconds)
+    for key, entry in pairs(state.stock) do
+        local cap = (self.most[key] or entry.count) * self.capFactor
+        local moved = entry.count + (self.rates[key] or 0) * seconds
+        entry.target = math.floor(math.max(0, math.min(math.max(cap, entry.count), moved)))
+    end
+end
+
+---@param state table
+function StockProcess:lift(state)
+    for _, entry in pairs(state.stock) do
+        local station = entry.target and Registry:getEntityById(entry.station)
+        local inventory = station and station:get(Economy.Inventory)
+        if inventory then
+            local now = InventoryManager:count(inventory, entry.item)
+            local delta = entry.target - entry.count
+            -- The stock moves by the step's change from what the spell left (what has changed since,
+            -- in this frame, stays).
+            if delta > 0 then
+                InventoryManager:add(inventory, entry.item, delta)
+            elseif delta < 0 then
+                InventoryManager:remove(inventory, entry.item, math.min(now, -delta))
+            end
+        end
+    end
+end
+
+return StockProcess

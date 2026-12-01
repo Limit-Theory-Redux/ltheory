@@ -4,6 +4,8 @@ return {
     Processes = {
         Credits = require("Modules.History.Processes.CreditsProcess"),
         Ore = require("Modules.History.Processes.OreProcess"),
+        Stock = require("Modules.History.Processes.StockProcess"),
+        Fleet = require("Modules.History.Processes.FleetProcess"),
         ShipWear = require("Modules.History.Processes.ShipWearProcess"),
     },
 }

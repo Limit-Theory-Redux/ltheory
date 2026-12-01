@@ -56,21 +56,33 @@ The state history projects and the processes change, per system:
 
 ## Processes
 
-Everything history does between spells is a **process**: a class registered with the history
-system, each one about one thing, so new kinds of change are added without touching the rest. A
-process has three parts, any of them empty:
+Everything history does between spells is a **process** (`Modules/History/Processes`): a class
+registered with the `Historian`, each one about one thing, so new kinds of change are added without
+touching the rest. A process has these parts, any of them empty:
 
-- `rates(state, spell)`: how its quantities change per second, measured from the spell just run
-  (stock flows, credits earned and spent, ships bought and lost). The projection integrates them.
-- `events(state, from, to, rng)`: what happens at moments rather than as flows (a person born or
-  dying, a colony founded, a faction collapsing, a station built), drawn with the system's seeded
-  RNG, each logged to the system's history.
-- `lift(state, world)` and `restrict(world, state)`: how its quantities are written to the entities
-  and read back.
+- `restrict(state)`: read its quantities from the entities into the state.
+- `measure(before, after, seconds)`: take its rates from the spell just run (stock flows, credits
+  earned and spent), averaged with the spells before.
+- `safeStep(state)`: the longest step its quantities stay valid over (a station's credits or a
+  rock's ore running out), so the historian shortens the step and a crisis is met by a spell.
+- `project(state, seconds)`: step its quantities forward over the step, within their bounds.
+- `events(state, from, to, historian)`: what happens at moments rather than as flows (a ship worn
+  out, later a person born or a colony founded), drawn with the historian's seeded RNG and logged.
+- `lift(state)`: write the new quantities into the entities. Processes lift in the order they are
+  registered, so one that acts on what others lifted is registered after them.
 
-The first processes are the economy's (stocks, credits, prices, fleets, ore regrowth), measured from
-spells. People, factions, colonies and assets come later as processes of their own; a process that
-has no fast part (aging, say) needs no spell at all.
+The economy's processes:
+
+| Process | Quantities | Notes |
+|---|---|---|
+| `Credits` | every account's balance (a station's with what its bids hold) | a step is bounded by a faction's credits (treasury and stations) running out; a station keeps at least a share of its balance over a step, since its cash swings within hours |
+| `Ore` | every rock's ore | bounded by its most; a step by a rock being mined out |
+| `Stock` | every station's stock of every item | bounded by a share over the most the station has held; without it credits would move for goods that never moved, and no hulls would be built over a step |
+| `ShipWear` | ships | a ship wears out over a step with the chance its life gives |
+| `Fleet` | the factions' fleets | registered last: the factions buy, by the spawner's own rule (`SpawnerSystem:buyShips`), the ships the step would have bought, from the credits and hulls the others lifted |
+
+People, factions, colonies and assets come later as processes of their own; a process that has no
+fast part (aging, say) needs no spell at all.
 
 ## The historian
 
