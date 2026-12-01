@@ -18,7 +18,6 @@ local DamageEvents = require("Shared.Helpers.DamageEvents")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local Helpers = require("Config.Scenarios.Helpers")
-local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PhysicsComponents = require("Modules.Physics.Components")
 
 local KINDS = { "Fighter", "Hauler", "Frigate", "Bomber", "Miner" }
@@ -29,7 +28,7 @@ local HIT_SHARE = 0.11
 -- The camera: round from the star's side by this much (radians, LTHEORY_DESTRUCTION_YAW), this many
 -- hull radii out (the final blast fits in view).
 local YAW = tonumber(os.getenv("LTHEORY_DESTRUCTION_YAW")) or 0.5
-local CAMERA_RADII = 7
+local CAMERA_RADII = 4
 
 local function kindIndex(name)
     for i, kind in ipairs(KINDS) do
@@ -77,8 +76,13 @@ local function spawn(game)
     local distances = game:orbitDistances(Helpers.radius(data.handle.root))
     distances.distance = Helpers.radius(data.handle.root) * CAMERA_RADII
     game:setOrbitFocus(data.handle.root, distances)
-    local sun = CameraManager:getStarDir()
-    if sun then game.player:setOrbitAngles(math.atan2(sun.x, sun.z) + YAW, 0.3) end
+    -- From the lit side: the hulls are lit from the star itself (`CelestialLightingSystem`), not the
+    -- skybox's star direction `setOrbitFocus` turns by.
+    if game.starEntity then
+        local s = game.starEntity:get(PhysicsComponents.Transform):getPos()
+        local a = data.anchor
+        game.player:setOrbitAngles(math.atan2(s.x - a.x, s.z - a.z) + YAW, 0.3)
+    end
 end
 
 ---Hits the ship for `share` of its hull (as weapons report hits); at nothing left, it dies.
