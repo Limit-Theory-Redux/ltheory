@@ -15,6 +15,8 @@
 --                           follows a drone instead.
 --   LTHEORY_ARSENAL_CYCLE   seconds the camera stays on each ship shown before it moves on to the
 --                           next, from the first (default: it stays on the focus)
+--   LTHEORY_ARSENAL_TARGET_HULL  the weapons' targets' hull strength (default: too strong to lose), lower
+--                           to watch them die
 --   LTHEORY_ARSENAL_CAMERA  the camera's distance, in metres (default 900)
 --   LTHEORY_ARSENAL_PITCH   the camera's pitch, in radians (default 0.25)
 --   LTHEORY_ARSENAL_YAW     the camera's yaw, in radians (default 0.6)
@@ -44,6 +46,7 @@ local CAMERA_M = tonumber(os.getenv('LTHEORY_ARSENAL_CAMERA')) or 900
 local CYCLE_S = tonumber(os.getenv('LTHEORY_ARSENAL_CYCLE'))
 local YAW_STEP = tonumber(os.getenv('LTHEORY_ARSENAL_YAW_STEP')) or 0
 local SLOWMO = tonumber(os.getenv('LTHEORY_ARSENAL_SLOWMO')) or 1
+local TARGET_HULL = tonumber(os.getenv('LTHEORY_ARSENAL_TARGET_HULL'))
 local WARMUP_S = tonumber(os.getenv('LTHEORY_ARSENAL_WARMUP')) or 0
 
 ---The simulation's speed now: full while warming up, then the slow motion's.
@@ -146,6 +149,13 @@ function ArsenalTestbed:showWeapons()
     for i = 1, 2 do
         local target = self:spawnStill(boss, "Frigate", Position((i - 1.5) * 0.08, 0, 0))
         if target:get(Drones.Components.DroneBay) then target:remove(Drones.Components.DroneBay) end
+        local health = TARGET_HULL and target:get(CoreComponents.Health)
+        if health then
+            health:setMaxHealth(TARGET_HULL)
+            health:setCurrentHealth(TARGET_HULL)
+            local defense = target:get(ConstructComponents.Defense)
+            if defense then defense:setCurrentShield(0) end
+        end
         self.targets[#self.targets + 1] = target
     end
 end

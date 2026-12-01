@@ -93,7 +93,7 @@ void main() {
     // A rippling wake: bands that run back along it.
     float ripple = 0.5 + 0.5 * sin(along / across * 2.2 - time * 30.0);
     float body = exp(-pow2(x * 1.4)) * pow(1.0 - t, 2.0);
-    c = color * body * (0.25 + 0.75 * ripple) * 0.9;
+    c = color * body * (0.25 + 0.75 * ripple) * 0.4;
   } else if (isStyle(STYLE_SMOKE)) {
     // Exhaust that glows where it is new and turns to dim, billowing smoke as it ages.
     // Noise in cells along the whole trail (continuous from piece to piece), billowing as it ages.
