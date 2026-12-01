@@ -40,6 +40,19 @@ function RenderComponent:getRenderFn()
     return self.renderFn
 end
 
+--- How a render-function entity casts the star's shadow (meshes cast by
+--- themselves): `shadowFn(entity, pass, cascade)` draws into the open shadow
+--- pass (RenderCoreSystem:starShadows).
+---@param shadowFn function|nil
+function RenderComponent:setShadowFn(shadowFn)
+    self.shadowFn = shadowFn
+end
+
+---@return function|nil
+function RenderComponent:getShadowFn()
+    return self.shadowFn
+end
+
 ---Sets Visibility of Mesh
 ---@param isVisible boolean
 function RenderComponent:setVisible(isVisible)

@@ -355,7 +355,7 @@ function SolarSystemVisualizer:_materializeAsteroidBelt(entity, physicsWorld)
         count, orbitRadius, width)
 
     -- Store asteroid data + mesh as a component for other systems (spawning, map, labels)
-    entity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh))
+    entity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh, math.rad(inclination)))
 
     -- Create render component with custom batch render function
     local renderCmp = entity:get(RenderComp)
@@ -363,7 +363,9 @@ function SolarSystemVisualizer:_materializeAsteroidBelt(entity, physicsWorld)
         renderCmp = RenderComp()
         entity:add(renderCmp)
     end
-    renderCmp:setRenderFn(AsteroidBeltRenderer.createRenderFn(asteroids, lodMesh))
+    local renderFn, shadowFn = AsteroidBeltRenderer.createRenderFn(asteroids, lodMesh)
+    renderCmp:setRenderFn(renderFn)
+    renderCmp:setShadowFn(shadowFn)
     renderCmp:setVisible(true)
 end
 
@@ -470,13 +472,15 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
         minScale = 0.1,  -- ~1km rock
         maxScale = 5.0,  -- ~50km rock
     })
-    beltEntity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh))
+    beltEntity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh, tiltRad))
     local beltRenderCmp = beltEntity:get(RenderComp)
     if not beltRenderCmp then
         beltRenderCmp = RenderComp()
         beltEntity:add(beltRenderCmp)
     end
-    beltRenderCmp:setRenderFn(AsteroidBeltRenderer.createRenderFn(asteroids, lodMesh))
+    local renderFn, shadowFn = AsteroidBeltRenderer.createRenderFn(asteroids, lodMesh)
+    beltRenderCmp:setRenderFn(renderFn)
+    beltRenderCmp:setShadowFn(shadowFn)
     beltRenderCmp:setVisible(true)
     Registry:attachEntity(entity, beltEntity)
 

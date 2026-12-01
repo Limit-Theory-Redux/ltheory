@@ -115,6 +115,11 @@ function AsteroidBeltRenderer.generateBeltAsteroids(params)
     return asteroids
 end
 
+-- The star's shadow casters (RenderCoreSystem:starShadows): the rocks drawn
+-- with the cascade's orthographic projection, writing their depth along the light.
+---@type PipelineState
+local ShadowCasterState = { blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true, depthWrite = true }
+
 --- Create a render function for a belt entity.
 --- Partition asteroids into angular chunks at generation time; per frame
 --- cull chunks by centroid, collect survivors into LOD-keyed index
@@ -122,6 +127,7 @@ end
 ---@param asteroidData table
 ---@param lodMesh LodMesh
 ---@return function renderFn
+---@return function shadowFn draws the rocks the last render culled into a star shadow cascade
 function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh)
     local inst_shader = Cache.Shader('wvp_instanced_tex', 'material/asteroid_instanced')
     local asteroid_tex = Cache.Texture('rock')
@@ -204,6 +210,13 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh)
     local instanceGroup = BindGroupDesc.Create(inst_shader, 2)
     instanceGroup:texture('instanceDataTex', staticTex:view(), Samplers.Point)
     local instanceBindGroup = Renderer:createBindGroup(instanceGroup)
+
+    -- The same rocks into the star's shadow map (RenderCoreSystem:starShadows)
+    local shadowShader = Cache.Shader('shadow_instanced', 'light/shadow_depth')
+    local ShadowParams = shadowShader:blockType('ShadowInstanceParams')
+    local shadowGroup = BindGroupDesc.Create(shadowShader, 2)
+    shadowGroup:texture('instanceDataTex', staticTex:view(), Samplers.Point)
+    local shadowBindGroup = Renderer:createBindGroup(shadowGroup)
 
     -- Render distance proportional to belt spread (capped), or the
     -- benchmark override when set (camera orbits far outside the belt)
@@ -319,7 +332,116 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh)
 
     local PhysicsComponents = require("Modules.Physics.Components")
 
-    return function(entity, blendMode)
+    -- The star's shadow casters are picked apart from the view (a rock off
+    -- screen still throws its shaft across it): the rocks inside the shadow
+    -- map's outermost cascade. To find them without walking the whole field,
+    -- the rocks are bucketed by angle round the field's axis (y, as
+    -- generateBeltAsteroids measures it) at generation: `shadowBucketStart[b]`
+    -- .. `shadowBucketStart[b + 1] - 1` index `shadowBucketRocks` (0-based).
+    local SHADOW_BUCKETS = 720
+    local shadowBucketStart = ffi.new('int32_t[?]', SHADOW_BUCKETS + 1)
+    local shadowBucketRocks = ffi.new('uint32_t[?]', math.max(1, nAst))
+    do
+        local bucketOf = ffi.new('int32_t[?]', math.max(1, nAst))
+        local counts = ffi.new('int32_t[?]', SHADOW_BUCKETS)
+        for i = 1, nAst do
+            local a = asteroidData[i]
+            local b = math.floor((math.atan2(a.pz, a.px) + math.pi) / (2 * math.pi) * SHADOW_BUCKETS) % SHADOW_BUCKETS
+            bucketOf[i - 1] = b
+            counts[b] = counts[b] + 1
+        end
+        local at = 0
+        for b = 0, SHADOW_BUCKETS - 1 do
+            shadowBucketStart[b] = at
+            at = at + counts[b]
+            counts[b] = 0
+        end
+        shadowBucketStart[SHADOW_BUCKETS] = at
+        for i = 0, nAst - 1 do
+            local b = bucketOf[i]
+            shadowBucketRocks[shadowBucketStart[b] + counts[b]] = i
+            counts[b] = counts[b] + 1
+        end
+    end
+    -- How far a rock reaches past its centre per unit of its scale (the rock meshes' bound)
+    local rockReach = lodMeshes[1]:getRadius()
+    -- The shadow mesh: a coarse level is enough for a silhouette
+    local shadowMesh = lodMeshes[math.min(3, #lodMeshes)]
+    -- The rocks in the current frame's outermost cascade (0-based indices),
+    -- and per cascade the ones in it
+    local shadowCandidates = ffi.new('uint32_t[?]', math.max(1, nAst))
+    local shadowCandidateCount, shadowSerial = 0, nil
+    local shadowDraw = ffi.new('uint32_t[?]', math.max(1, nAst))
+    local shadowOriginX, shadowOriginY, shadowOriginZ = 0, 0, 0
+
+    --- The field's origin, camera-relative: rings and belts follow the body
+    --- they orbit (see the render function).
+    local function originRelEye(entity, eye)
+        local originEntity = entity
+        local parentCmp = entity:get(CoreComponents.Parent)
+        if parentCmp then
+            local parent = parentCmp:getParent()
+            if parent and parent:get(PhysicsComponents.Transform) then originEntity = parent end
+        end
+        local transform = originEntity:get(PhysicsComponents.Transform)
+        if not transform then return -eye.x, -eye.y, -eye.z end
+        local p = transform:getPos()
+        return p.x - eye.x, p.y - eye.y, p.z - eye.z
+    end
+
+    --- The rocks that can cast into the outermost cascade of `cascade`'s frame:
+    --- those within its square across the light and `range` along it, from the
+    --- angular buckets round the eye. Not the ones spawned as entities (they
+    --- cast as scene meshes).
+    local function collectShadowCandidates(entity, cascade, outer)
+        local eye = CameraManager:getEye()
+        local ox, oy, oz = originRelEye(entity, eye)
+        shadowOriginX, shadowOriginY, shadowOriginZ = ox, oy, oz
+        local rx, ry, rz = cascade.rx, cascade.ry, cascade.rz
+        local ux, uy, uz = cascade.ux, cascade.uy, cascade.uz
+        local fx, fy, fz = cascade.fx, cascade.fy, cascade.fz
+        local half, cx, cy, range = outer.half, outer.x, outer.y, cascade.range
+
+        -- The eye in the field's frame, and the buckets a sphere round the
+        -- whole shadow box covers
+        local ex, ez = -ox, -oz
+        local reach = math.sqrt(2 * half * half + range * range)
+        local re = math.sqrt(ex * ex + ez * ez)
+        local b0, b1
+        if re <= reach then
+            b0, b1 = 0, SHADOW_BUCKETS - 1
+        else
+            local theta = math.atan2(ez, ex)
+            local span = math.asin(reach / re)
+            b0 = math.floor((theta - span + math.pi) / (2 * math.pi) * SHADOW_BUCKETS)
+            b1 = math.floor((theta + span + math.pi) / (2 * math.pi) * SHADOW_BUCKETS)
+        end
+
+        local spawned = {}
+        for _, idx in ipairs(AsteroidFieldSystem:getSpawnedIndices(entity)) do spawned[idx - 1] = true end
+
+        local n = 0
+        local pos = fPos
+        for bb = b0, b1 do
+            local b = bb % SHADOW_BUCKETS
+            for k = shadowBucketStart[b], shadowBucketStart[b + 1] - 1 do
+                local i = shadowBucketRocks[k]
+                local x, y, z = pos[i * 3] + ox, pos[i * 3 + 1] + oy, pos[i * 3 + 2] + oz
+                local r = fScales[i] * rockReach
+                local lr = x * rx + y * ry + z * rz - cx
+                local lu = x * ux + y * uy + z * uz - cy
+                local lf = x * fx + y * fy + z * fz
+                if math.abs(lr) <= half + r and math.abs(lu) <= half + r and math.abs(lf) <= range + r
+                    and not spawned[i] then
+                    shadowCandidates[n] = i
+                    n = n + 1
+                end
+            end
+        end
+        shadowCandidateCount = n
+    end
+
+    local function renderFn(entity, blendMode)
         if blendMode ~= BlendMode.Disabled then return end
         if not lodMesh then return end
 
@@ -421,6 +543,54 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh)
             end
         end
     end
+
+    --- The rocks in one cascade of the star's shadow map, in view or not:
+    --- `pass` is the open shadow pass with the cascade's viewport set,
+    --- `cascade` the cascade and `frame` all of them (RenderCoreSystem:starShadows).
+    ---@param pass RenderPass
+    ---@param cascade StarShadowCascade
+    ---@param frame table { cascades: StarShadowCascade[], count: integer, serial: integer }
+    local function shadowFn(entity, pass, cascade, frame)
+        if not shadowMesh then return end
+        -- Once per frame: the rocks in the outermost cascade
+        if shadowSerial ~= frame.serial then
+            shadowSerial = frame.serial
+            collectShadowCandidates(entity, cascade, frame.cascades[frame.count])
+        end
+        -- Those in this cascade, more than a texel across
+        local rx, ry, rz = cascade.rx, cascade.ry, cascade.rz
+        local ux, uy, uz = cascade.ux, cascade.uy, cascade.uz
+        local half, cx, cy, texel = cascade.half, cascade.x, cascade.y, cascade.texel
+        local ox, oy, oz = shadowOriginX, shadowOriginY, shadowOriginZ
+        local n = 0
+        for k = 0, shadowCandidateCount - 1 do
+            local i = shadowCandidates[k]
+            local r = fScales[i] * rockReach
+            if r > texel then
+                local x, y, z = fPos[i * 3] + ox, fPos[i * 3 + 1] + oy, fPos[i * 3 + 2] + oz
+                if math.abs(x * rx + y * ry + z * rz - cx) <= half + r
+                    and math.abs(x * ux + y * uy + z * uz - cy) <= half + r then
+                    shadowDraw[n] = i
+                    n = n + 1
+                end
+            end
+        end
+        if n == 0 then return end
+
+        -- Upload first: an upload between `alloc` and the draw would flush the block early
+        shadowMesh:resourceId(Renderer)
+        pass:setPipeline(Pipelines.get(shadowShader, ShadowCasterState))
+        pass:setBindGroup(2, shadowBindGroup)
+        local p = pass:alloc(ShadowParams)
+        p.originRelEye.x, p.originRelEye.y, p.originRelEye.z = ox, oy, oz
+        p.shadowR.x, p.shadowR.y, p.shadowR.z, p.shadowR.w = rx, ry, rz, cx
+        p.shadowU.x, p.shadowU.y, p.shadowU.z, p.shadowU.w = ux, uy, uz, cy
+        p.shadowF.x, p.shadowF.y, p.shadowF.z, p.shadowF.w = cascade.fx, cascade.fy, cascade.fz, cascade.range
+        p.shadowExtent.x = half
+        pass:drawInstancedIndices(shadowMesh, shadowDraw, n)
+    end
+
+    return renderFn, shadowFn
 end
 
 return AsteroidBeltRenderer

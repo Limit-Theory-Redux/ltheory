@@ -88,6 +88,9 @@ function RenderCoreSystem:registerVars()
     -- entries reused like `passRenderFns`: { world = float[16] (camera-relative
     -- to-world matrix), meshes, cx, cy, cz, radius }.
     self.shadowCasters = { n = 0 }
+    -- Render-function entities that cast the star's shadow too (belts, rings):
+    -- `shadowFns[i] = { fn, entity }`, the RenderComponent's shadowFn
+    self.shadowFns     = { n = 0 }
     -- The frame `starShadows` rendered in, for the directional light (nil: none this frame)
     self.shadowFrame   = nil
     self.cullStats = { submitted = 0, visible = 0, culled = 0 }
@@ -545,6 +548,7 @@ function RenderCoreSystem:buildPassLists()
     local eye = CameraManager:getEye()
     local collectCasters = self.settings.deferredLighting and self.settings.starShadows
     self.shadowCasters.n = 0
+    self.shadowFns.n = 0
 
     for entity in Registry:view(RenderComp) do
         local rend = entity:get(RenderComp)
@@ -560,6 +564,18 @@ function RenderCoreSystem:buildPassLists()
             end
             fnEntry.fn = rend:getRenderFn()
             fnEntry.entity = entity
+            local shadowFn = collectCasters and rend:getShadowFn()
+            if shadowFn then
+                local fns = self.shadowFns
+                local k = fns.n + 1
+                fns.n = k
+                local e = fns[k]
+                if not e then
+                    e = {}
+                    fns[k] = e
+                end
+                e.fn, e.entity = shadowFn, entity
+            end
         elseif rend:getMeshes() then
             -- All meshes of an entity (hull/turrets/thrusters) share the same
             -- rigid-body transform: one transform, written straight into the
@@ -757,12 +773,12 @@ local function packShadow(p, frame)
     p.shadowR.x, p.shadowR.y, p.shadowR.z = frame.rx, frame.ry, frame.rz
     p.shadowU.x, p.shadowU.y, p.shadowU.z = frame.ux, frame.uy, frame.uz
     p.shadowF.x, p.shadowF.y, p.shadowF.z = frame.fx, frame.fy, frame.fz
-    for k = 1, 2 do
+    for k = 1, frame.count do
         local cas, b = frame.cascades[k], (k - 1) * 4
         p.shadowCascades[b], p.shadowCascades[b + 1] = cas.x, cas.y
         p.shadowCascades[b + 2], p.shadowCascades[b + 3] = cas.half, cas.texel
     end
-    p.shadowInfo.x, p.shadowInfo.y = 1, frame.size
+    p.shadowInfo.x, p.shadowInfo.y = frame.count, frame.size
     p.shadowInfo.z, p.shadowInfo.w = cfg.normalOffset, cfg.depthBias
 end
 
@@ -974,8 +990,24 @@ function RenderCoreSystem:shadowView()
     return self.noShadowMap:view()
 end
 
+---@class StarShadowCascade
+---@field x number centre along R (camera-relative, world units)
+---@field y number centre along U
+---@field half number half extent (world units)
+---@field texel number world units per texel
+---@field range number depth range along F (+-, world units)
+---@field rx number the axis across the light
+---@field ry number the axis across the light
+---@field rz number the axis across the light
+---@field ux number the other one
+---@field uy number the other one
+---@field uz number the other one
+---@field fx number along the light, toward the scene
+---@field fy number along the light, toward the scene
+---@field fz number along the light, toward the scene
+
 --- The star's shadow map: the casters `buildPassLists` collected, seen along
---- the star's light (orthographic), into an atlas of two cascades centred on
+--- the star's light (orthographic), into an atlas of up to three cascades centred on
 --- the eye (light/shadow_depth: the distance along the light). Sets
 --- `shadowFrame` (the light-space frame and cascades) for the directional
 --- light, or nil when nothing casts.
@@ -983,18 +1015,20 @@ function RenderCoreSystem:starShadows()
     self.shadowFrame = nil
     local light = self.directionalLights and self.directionalLights[1]
     local casters = self.shadowCasters
-    if not (self.settings.starShadows and light and casters.n > 0) then return end
+    local shadowFns = self.shadowFns
+    if not (self.settings.starShadows and light and (casters.n > 0 or shadowFns.n > 0)) then return end
 
     local cfg = Config.render.spaceLight.shadows
     local size = cfg.size
-    if self.shadowMapSize ~= size then
-        self.shadowMap = Tex2D.Create(2 * size, size, TexFormat.R32F)
-        self.shadowDepth = Tex2D.Create(2 * size, size, TexFormat.Depth32F)
+    local count = math.min(#cfg.cascades, 3) -- the shaders' array size
+    if self.shadowMapSize ~= size or self.shadowMapCount ~= count then
+        self.shadowMap = Tex2D.Create(count * size, size, TexFormat.R32F)
+        self.shadowDepth = Tex2D.Create(count * size, size, TexFormat.Depth32F)
         local desc = RenderPassDesc.Create('Lighting.shadows')
         desc:color(0, self.shadowMap:view(), LoadOp.Clear, 1e30, 0, 0, 0) -- nothing in the way
         desc:depth(self.shadowDepth:view(), LoadOp.Clear, 1.0)
         self.shadowPassDesc = desc
-        self.shadowMapSize = size
+        self.shadowMapSize, self.shadowMapCount = size, count
     end
 
     -- The light's frame: F along the light (toward the scene), R and U across it
@@ -1015,18 +1049,22 @@ function RenderCoreSystem:starShadows()
     local eU = eye.x * ux + eye.y * uy + eye.z * uz
     local frame = self.shadowFrameData
     if not frame then
-        frame = { cascades = { {}, {} } }
+        frame = { cascades = { {}, {}, {} } }
         self.shadowFrameData = frame
     end
     frame.rx, frame.ry, frame.rz = rx, ry, rz
     frame.ux, frame.uy, frame.uz = ux, uy, uz
     frame.fx, frame.fy, frame.fz = fx, fy, fz
-    frame.size = size
-    for k = 1, 2 do
+    frame.size, frame.count = size, count
+    frame.serial = (frame.serial or 0) + 1
+    for k = 1, count do
         local cas = frame.cascades[k]
         local half = cfg.cascades[k]
         local texel = 2 * half / size
-        cas.half, cas.texel = half, texel
+        cas.half, cas.texel, cas.range = half, texel, cfg.depthRange
+        cas.rx, cas.ry, cas.rz = rx, ry, rz
+        cas.ux, cas.uy, cas.uz = ux, uy, uz
+        cas.fx, cas.fy, cas.fz = fx, fy, fz
         cas.x = math.floor(eR / texel) * texel - eR
         cas.y = math.floor(eU / texel) * texel - eU
     end
@@ -1041,10 +1079,11 @@ function RenderCoreSystem:starShadows()
 
     local range = cfg.depthRange
     local pass = Renderer:beginPass(self.shadowPassDesc)
-    pass:setPipeline(Pipelines.get(shader, ShadowCasterState))
-    for k = 1, 2 do
+    local pipeline = Pipelines.get(shader, ShadowCasterState)
+    for k = 1, count do
         local cas = frame.cascades[k]
         pass:setViewport((k - 1) * size, 0, size, size)
+        pass:setPipeline(pipeline)
         for i = 1, casters.n do
             local c = casters[i]
             local reach = cas.half + c.radius
@@ -1067,6 +1106,11 @@ function RenderCoreSystem:starShadows()
                     end
                 end
             end
+        end
+        -- Belts and rings: their rocks in this cascade, in view or not
+        for i = 1, shadowFns.n do
+            local e = shadowFns[i]
+            e.fn(e.entity, pass, cas, frame)
         end
     end
     pass:finish()
