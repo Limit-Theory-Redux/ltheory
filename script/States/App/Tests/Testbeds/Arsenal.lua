@@ -19,6 +19,10 @@
 --   LTHEORY_ARSENAL_PITCH   the camera's pitch, in radians (default 0.25)
 --   LTHEORY_ARSENAL_YAW     the camera's yaw, in radians (default 0.6)
 --   LTHEORY_ARSENAL_YAW_STEP  with a cycle, the yaw added at each step (default 0)
+--   LTHEORY_ARSENAL_SLOWMO  the simulation's speed against real time (default 1; 0.05 lets a shot be
+--                           watched across the frame); the cycle keeps real time
+--   LTHEORY_ARSENAL_WARMUP  seconds the range runs at full speed first (the weapons find their targets),
+--                           before the slow motion and the cycle start (default 0)
 -- Camera: right mouse turns, the wheel zooms; Left/Right look at another ship.
 
 local Registry              = require("Core.ECS.Registry")
@@ -39,6 +43,13 @@ local FOCUS = os.getenv('LTHEORY_ARSENAL_FOCUS') or "1"
 local CAMERA_M = tonumber(os.getenv('LTHEORY_ARSENAL_CAMERA')) or 900
 local CYCLE_S = tonumber(os.getenv('LTHEORY_ARSENAL_CYCLE'))
 local YAW_STEP = tonumber(os.getenv('LTHEORY_ARSENAL_YAW_STEP')) or 0
+local SLOWMO = tonumber(os.getenv('LTHEORY_ARSENAL_SLOWMO')) or 1
+local WARMUP_S = tonumber(os.getenv('LTHEORY_ARSENAL_WARMUP')) or 0
+
+---The simulation's speed now: full while warming up, then the slow motion's.
+function ArsenalTestbed:speed()
+    return (self.realTime or 0) < WARMUP_S and 1 or SLOWMO
+end
 local PITCH = tonumber(os.getenv('LTHEORY_ARSENAL_PITCH')) or 0.25
 local YAW = tonumber(os.getenv('LTHEORY_ARSENAL_YAW')) or 0.6
 local Type = Enums.Weapon.Type
@@ -200,9 +211,13 @@ function ArsenalTestbed:onSim(data)
             health:setCurrentHealth(1e6)
         end
     end
-    BattleTestbed.onSim(self, data)
-    if CYCLE_S and #self.shown > 0 then
-        local step = math.floor(self.simTime / CYCLE_S)
+    -- The battle's step reads only the frame's time: slowed down, the whole simulation slows.
+    local dt = data:deltaTime()
+    self.realTime = (self.realTime or 0) + dt
+    local speed = self:speed()
+    BattleTestbed.onSim(self, speed == 1 and data or { deltaTime = function() return dt * speed end })
+    if CYCLE_S and #self.shown > 0 and self.realTime >= WARMUP_S then
+        local step = math.floor((self.realTime - WARMUP_S) / CYCLE_S)
         local index = step % #self.shown + 1
         if index ~= self.cycled then
             self.camera.yaw = YAW + step * YAW_STEP
@@ -211,6 +226,14 @@ function ArsenalTestbed:onSim(data)
             if Registry:hasEntity(self.followed) then self.camera:setTarget(self.followed) end
         end
     end
+end
+
+---The shots in flight and the explosions step after the simulation: slowed down with it.
+function ArsenalTestbed:onPostSim(data)
+    local speed = self:speed()
+    if speed == 1 then return BattleTestbed.onPostSim(self, data) end
+    local dt = data:deltaTime()
+    BattleTestbed.onPostSim(self, { deltaTime = function() return dt * speed end })
 end
 
 function ArsenalTestbed:upkeep() end
