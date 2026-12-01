@@ -14,6 +14,8 @@ return {
     TidalLock = require("Modules.CelestialObjects.Components.TidalLockComponent"),
     Thickness = require("Modules.CelestialObjects.Components.ThicknessComponent"),
     AsteroidBeltData = require("Modules.CelestialObjects.Components.AsteroidBeltDataComponent"),
+    AsteroidProfile = require("Modules.CelestialObjects.Components.AsteroidProfileComponent"),
+    Spin = require("Modules.CelestialObjects.Components.SpinComponent"),
     NebulaCloud = require("Modules.CelestialObjects.Components.NebulaCloudComponent"),
 
     -- Kind markers: no data, one per kind of entity that systems view.

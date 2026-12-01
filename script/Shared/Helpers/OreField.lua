@@ -42,8 +42,21 @@ function OreField.createRock(world, seed, position, radius, item, quantity, regr
     transform:setScale(radius)
     -- The constructor's render component holds no mesh; it is removed before the one with a mesh is added.
     entity:remove(RenderComp)
-    local mesh = AsteroidMeshPool:getFromSeed(seed):get(0)
-    entity:add(RenderComp({ { mesh = mesh, material = Materials.Asteroid:instance() } }))
+    -- A procedural rock that looks like its ore (veins where it is mined), or the legacy mesh
+    local mesh, material, spots
+    if AsteroidMeshPool.styleFor("ore") == "procedural" then
+        local set = AsteroidMeshPool:variantSet("ore")
+        local variant = set:pick(seed, nil, item.id)
+        local richness = 0.4 + 0.6 * RNG.Create(seed + 11):getUniform()
+        mesh = variant.lodMesh:get(0)
+        material = set:material(variant, item.id, richness)
+        -- Mined where its veins break the surface
+        spots = variant.veins and variant.veins.spots
+    else
+        mesh = AsteroidMeshPool:getFromSeed(seed):get(0)
+        material = Materials.Asteroid:instance()
+    end
+    entity:add(RenderComp({ { mesh = mesh, material = material } }))
 
     -- The hull of the drawn mesh, so that rays (a mining laser) and contacts meet the surface seen.
     local rb = RigidBody.CreateConvexHullFromMesh(mesh)
@@ -52,7 +65,7 @@ function OreField.createRock(world, seed, position, radius, item, quantity, regr
     rb:setScale(radius)
     entity:add(PhysicsComponents.RigidBody()):setRigidBody(rb)
     world:addRigidBody(rb)
-    EconomySetup.equipAsteroid(entity, item, quantity, regrowPerSecond, seed)
+    EconomySetup.equipAsteroid(entity, item, quantity, regrowPerSecond, seed, spots)
     return entity
 end
 

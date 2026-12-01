@@ -1,0 +1,195 @@
+-- (Loaded after GenConfig.lua, which creates Config.gen: config files load by name.)
+-- Asteroid meshes (AsteroidMeshPool). Two generators share the pool's API:
+--   legacy      the original one: one fractal-cell density, the same look for every
+--               seed (Core.ECS.Mesh.CelestialObjects.AsteroidMesh), cached in res/mesh/asteroid
+--   procedural  archetypes rolled from the seed (rubble piles, contact binaries,
+--               elongated, cratered, shards, metallic) with compositions that colour
+--               them (Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh)
+-- `style` picks the generator everywhere; `styleByUse` overrides it per use. A
+-- procedural variant that fails to generate falls back to a legacy mesh.
+Config.gen.asteroids = {
+    style = "procedural",
+    -- Per use: belt (star-system belts), ring (planetary rings), field (rocks that
+    -- become entities near the player), ore (mining scenarios and testbeds)
+    styleByUse = {},
+
+    -- The procedural meshes, shared by every belt and ring: up to `perArchetype` rocks
+    -- of each type per size class, built when a field's palette first needs one
+    -- (field profiles below pick the palettes).
+    pool = {
+        seed = 4242,
+        perArchetype = 3,
+    },
+    -- Size classes by an instance's scale (game units, the rock's radius):
+    -- small below `small`, large from `large`, medium between
+    sizeClass = { small = 0.8, large = 2.5 },
+
+    -- Voxel grid per LOD (AsteroidMeshPool's LOD ranges, nearest first): the nearest
+    -- fine enough for chips and caves up close, the rest the legacy meshes' grids
+    -- (96 / 1.5^n), so a belt of mostly distant rocks draws no more vertices than before
+    lodResolutions = { 144, 64, 43, 28, 19, 13, 8, 6 },
+    -- Every procedural mesh is scaled to this bounding radius, so an instance's
+    -- scale is its radius (as the sphere colliders assume)
+    radius = 1.0,
+    -- Self-rotation (AsteroidSpinSystem): a rock's period in minutes by size class (log-uniform
+    -- between the two); the axis is random, so rocks tumble
+    -- between the two); the axis is random, so rocks tumble. Every period divides `cycleSeconds`,
+    -- so the GPU's float clock (time mod the cycle) and the physics' agree for ever.
+    spin = { periodMinutes = { small = { 1.5, 8 }, medium = { 4, 25 }, large = { 12, 90 } }, cycleSeconds = 86400 },
+    -- Chips and strata per size class (x the archetype's own): at small sizes they read as noise
+    detail = { small = 0.35, medium = 1.0, large = 1.0 },
+    -- Bump to regenerate the procedural disk cache after a generator change
+    cacheVersion = 2,
+
+    -- Archetype weights per size class. Broken blocks (chunk, the original game's look)
+    -- lead at every size, crags (ridged masses with caves) grow with size; large bodies
+    -- also lean cratered, small ones to shards and slabs.
+    archetypeWeights = {
+        small  = { crag = 1.0, chunk = 6.0, slab = 2.0, shard = 3.0, elongated = 1.5, rubble = 1.0, binary = 0.5, metallic = 1.0, cratered = 0.3 },
+        medium = { crag = 3.0, chunk = 5.0, slab = 1.5, shard = 1.5, elongated = 1.5, rubble = 1.5, binary = 1.0, metallic = 1.0, cratered = 1.0 },
+        large  = { crag = 4.0, chunk = 3.0, slab = 0.5, shard = 0.5, elongated = 1.0, rubble = 1.0, binary = 1.0, metallic = 0.5, cratered = 2.5 },
+    },
+
+    -- Composition weights per archetype: C carbonaceous (dark), S silicate (tan),
+    -- M metallic (veined, reflective), D icy (dark red crust, ice patches)
+    compositionWeights = {
+        chunk     = { C = 4, S = 4, M = 1, D = 1 },
+        slab      = { C = 3, S = 4, M = 1 },
+        crag      = { C = 4, S = 3, D = 1 },
+        rubble    = { C = 5, S = 2, D = 2 },
+        binary    = { S = 3, C = 3, D = 1 },
+        elongated = { S = 4, C = 2, M = 1 },
+        cratered  = { C = 4, S = 3, D = 1 },
+        shard     = { S = 3, M = 2, C = 1 },
+        metallic  = { M = 1 },
+    },
+
+    -- Surface per composition, near real asteroid albedos (C ~0.05-0.1, S ~0.15-0.25, M ~0.2)
+    -- so rocks read dark against the sky. rock/regolith: linear tints (each variant jitters them by
+    -- `jitter`); albedo scales the rock; regolith/veins/ice: amount ranges.
+    compositions = {
+        C = { id = 0, rock = { 0.11, 0.105, 0.10 }, regolith = { 0.13, 0.12, 0.11 }, albedo = { 0.70, 0.88 },
+              regolithAmount = { 0.5, 0.9 }, veins = { 0.0, 0.0 }, ice = { 0.0, 0.0 }, jitter = 0.04 },
+        S = { id = 1, rock = { 0.24, 0.20, 0.16 }, regolith = { 0.27, 0.23, 0.18 }, albedo = { 0.75, 0.88 },
+              regolithAmount = { 0.3, 0.7 }, veins = { 0.0, 0.15 }, ice = { 0.0, 0.0 }, jitter = 0.06 },
+        M = { id = 2, rock = { 0.20, 0.20, 0.21 }, regolith = { 0.18, 0.17, 0.16 }, albedo = { 0.75, 0.88 },
+              regolithAmount = { 0.1, 0.4 }, veins = { 0.45, 0.85 }, ice = { 0.0, 0.0 }, jitter = 0.03 },
+        D = { id = 3, rock = { 0.12, 0.085, 0.07 }, regolith = { 0.14, 0.10, 0.08 }, albedo = { 0.70, 0.88 },
+              regolithAmount = { 0.3, 0.6 }, veins = { 0.0, 0.0 }, ice = { 0.35, 0.7 }, jitter = 0.05 },
+    },
+
+    -- Ore veins (AsteroidProcMesh.veins): branching lightning across each rock as sheets, baked
+    -- per mesh into a volume the surface reads where it cuts them. Rock units (radius ~1).
+    veins = {
+        resolution = 64,           -- the volume's grid (RG16F)
+        roots = { 3, 6 },          -- veins per rock
+        subdivisions = 3,          -- midpoint displacement steps (2^n segments per path)
+        jag = 0.35,                -- sideways push of a midpoint, x its span
+        taper = 0.7,               -- a path's radius at its end, 1 - taper of its start
+        forkChance = 0.45,         -- per segment, falling with each generation
+        branchThin = 0.65,         -- a branch's thickness x its parent's there
+        generations = 3,
+        radius = { 0.012, 0.024 }, -- a root's half-thickness
+        length = { 1.5, 2.8 },     -- a root's path, x its distance from the centre
+        sweep = 0.5,               -- the sheets' half-height, x their distance from the centre
+    },
+    -- Ore (AsteroidOre): which ore a rock carries, its deposits, how ore spreads along a belt.
+    ore = {
+        -- A rock outside a belt: ore by its composition ({ item name, weight })
+        byComposition = {
+            C = { { "SilicateOre", 5 }, { "AluminumOre", 2 }, { "BerylliumOre", 1 } },
+            S = { { "SilicateOre", 4 }, { "IronOre", 3 }, { "AluminumOre", 2 }, { "CopperOre", 1 } },
+            M = { { "IronOre", 6 }, { "CopperOre", 3 }, { "ThoriumOre", 0.5 } },
+            D = { { "SilicateOre", 3 }, { "BerylliumOre", 2 }, { "ThoriumOre", 1 } },
+        },
+        -- A belt whose composition names no ores
+        defaultMix = { { "SilicateOre", 5 }, { "IronOre", 4 }, { "AluminumOre", 1 } },
+        -- Regions along a belt: how many swells per turn, and the share an ore keeps between them
+        regions = 3,
+        regionFloor = 0.15,
+        -- Deposit sites per rock (poor .. rich) and their angular reach (radians)
+        deposits = { 2, 7 },
+        reach = { 0.35, 0.75 },
+        -- How each ore shows in its veins: linear colour, metallic shine, a little extra
+        -- brightness (thorium), crystal glints, and the rock compositions it is found in
+        looks = {
+            SilicateOre  = { index = 0, color = { 0.55, 0.53, 0.48 }, crystal = true, in_ = { "C", "S", "D" } },
+            IronOre      = { index = 1, color = { 0.45, 0.20, 0.09 }, metal = true, in_ = { "M", "S" } },
+            CopperOre    = { index = 2, color = { 0.16, 0.36, 0.26 }, metal = true, in_ = { "M", "S" } },
+            AluminumOre  = { index = 3, color = { 0.55, 0.56, 0.58 }, metal = true, in_ = { "S", "C" } },
+            BerylliumOre = { index = 4, color = { 0.22, 0.42, 0.30 }, crystal = true, in_ = { "C", "D" } },
+            ThoriumOre   = { index = 5, color = { 0.45, 0.38, 0.16 }, glow = 0.4, crystal = true, in_ = { "D", "M" } },
+            -- Volatiles in icy belts: frost along the cracks
+            WaterIce     = { index = 6, color = { 0.60, 0.66, 0.72 }, crystal = true, in_ = { "D", "C" } },
+            Hydrogen     = { index = 6, color = { 0.60, 0.66, 0.72 }, crystal = true, in_ = { "D", "C" } },
+            Helium       = { index = 6, color = { 0.60, 0.66, 0.72 }, crystal = true, in_ = { "D", "C" } },
+        },
+        -- Rocks of a belt that become entities near the player can be mined (Item,
+        -- Quantity and Yield from their ore). Off: only ore fields are mineable.
+        mineableBelts = false,
+    },
+}
+
+-- Asteroid field profiles: what a belt or ring is made of. Plain tables, so a
+-- ruleset's `asteroidBelts.aspects.profile` / `asteroidRings.aspects.profile`
+-- rule can pick one by name (Fixed, or Weighted between several, whose weights
+-- conditions may override by name); without one a field uses Default. Every
+-- field is optional and falls back to Default's.
+--   archetypes  type weights per size class
+--   materials   weights of the compositions (C/S/M/D), times each type's own
+--   albedo      x every surface's brightness
+--   sizes       rock radius (game units): min, max, and power (larger skews small)
+--   detail      chips and strata per size class
+--   ore         ore along the field: regions per turn, the share an ore keeps
+--               between its regions, richness range; `mix` ({ item name, weight })
+--               replaces the field's composition
+--   palette     mesh variants per size class the field draws from
+Config.gen.asteroidProfiles = {
+    Default = {
+        name = "Default",
+        archetypes = Config.gen.asteroids.archetypeWeights,
+        materials = { C = 1, S = 1, M = 1, D = 1 },
+        albedo = 1.0,
+        sizes = { min = 0.1, max = 5.0 }, -- no power: the product of two uniforms (skews small)
+        detail = Config.gen.asteroids.detail,
+        ore = { regions = 3, regionFloor = 0.15, richness = { 0.4, 1.2 } },
+        palette = { small = 8, medium = 8, large = 6 },
+    },
+    -- A metal-rich belt: dense metallic and stony fragments, iron and copper
+    MetalRich = {
+        name = "MetalRich",
+        archetypes = {
+            small  = { chunk = 4, shard = 4, metallic = 3, slab = 1 },
+            medium = { chunk = 4, metallic = 4, shard = 2, crag = 1 },
+            large  = { metallic = 4, chunk = 3, crag = 2 },
+        },
+        materials = { C = 0.2, S = 1, M = 3, D = 0 },
+        albedo = 1.05,
+        ore = { regions = 4, regionFloor = 0.1, richness = { 0.6, 1.4 },
+                mix = { { "IronOre", 5 }, { "CopperOre", 3 }, { "ThoriumOre", 0.5 } } },
+    },
+    -- An icy ring: dark primitive rubble and crags, frost, volatiles
+    Icy = {
+        name = "Icy",
+        archetypes = {
+            small  = { rubble = 4, chunk = 3, slab = 2 },
+            medium = { rubble = 3, crag = 3, chunk = 2, binary = 1 },
+            large  = { crag = 4, rubble = 2, cratered = 2 },
+        },
+        materials = { C = 1, S = 0.2, M = 0, D = 4 },
+        albedo = 0.9,
+        ore = { regions = 2, regionFloor = 0.2, richness = { 0.3, 1.0 },
+                mix = { { "SilicateOre", 2 }, { "BerylliumOre", 1 } } },
+    },
+    -- A rubble belt: loose aggregates and crags, few clean faces
+    Rubble = {
+        name = "Rubble",
+        archetypes = {
+            small  = { rubble = 5, chunk = 2 },
+            medium = { rubble = 4, crag = 3, binary = 1 },
+            large  = { crag = 4, rubble = 3, cratered = 1 },
+        },
+        materials = { C = 3, S = 1, M = 0.3, D = 1 },
+        sizes = { min = 0.05, max = 3.0, power = 2.5 },
+    },
+}

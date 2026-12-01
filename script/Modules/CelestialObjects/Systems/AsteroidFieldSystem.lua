@@ -7,6 +7,10 @@ local RenderComp          = require("Modules.Rendering.Components").Render
 local Materials           = require("Shared.Registries.Materials")
 local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
+local AsteroidOre         = require("Modules.CelestialObjects.Systems.AsteroidOre")
+local AsteroidSpinSystem  = require("Modules.CelestialObjects.Systems.AsteroidSpinSystem")
+local Items               = require("Shared.Registries.Items")
+local EconomySetup        = require("Modules.Economy.Managers.EconomySetup")
 
 --- AsteroidFieldSystem — spawns/despawns asteroid entities based on player distance.
 --- Nearby asteroids become real entities (physics, selectable, mineable).
@@ -274,21 +278,47 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
             -- mesh, so it is removed first: a component added over another would leave the old
             -- one in the registry's dense storage.
             entity:remove(RenderComp)
-            local lodMesh = beltCmp:getLodMesh() or AsteroidMeshPool:getFromSeed(a.rotSeed)
-            local mesh = lodMesh and lodMesh:get(0)
+            -- A belt drawn from a variant set shows the variant the set picks for
+            -- this rock (the same one its instanced draw showed)
+            local meshes = beltCmp:getLodMesh() or AsteroidMeshPool:getFromSeed(a.rotSeed)
+            local mesh, material, spots
+            -- The rotation its instanced draw showed: procedural belts spin (this system
+            -- keeps turning it, from the same clock), legacy ones only keep their start
+            local spin
+            local rotation = AsteroidSpinSystem.baseRotation(a.rotSeed)
+            if rawtype(meshes) == "table" and meshes.pick then
+                spin = entity:add(AsteroidSpinSystem.spinFor(a.rotSeed, a.scale, true))
+                rotation = spin:rotationAt(AsteroidSpinSystem.clock())
+                local variant = meshes:pick(a.rotSeed, a.scale, a.ore)
+                mesh = variant.lodMesh:get(0)
+                material = meshes:material(variant, a.ore, a.richness)
+                spots = variant.veins and variant.veins.spots
+            else
+                mesh = meshes and meshes:get(0)
+                material = Materials.Asteroid:instance()
+            end
             if mesh then
-                entity:add(RenderComp({ { mesh = mesh, material = Materials.Asteroid:instance() } }))
+                entity:add(RenderComp({ { mesh = mesh, material = material } }))
             end
 
             -- Sphere collider
             local rb = RigidBody.CreateSphere()
             rb:setKinematic(true)
             rb:setPos(Position(worldX, worldY, worldZ))
+            rb:setRot(rotation)
             rb:setScale(a.scale)
             local rbCmp = entity:add(PhysicsComponents.RigidBody())
             rbCmp:setRigidBody(rb)
             if physicsWorld then
                 physicsWorld:addRigidBody(rb)
+            end
+
+            -- Mineable when configured: its ore, as much as its size and richness hold,
+            -- worked at its deposit sites
+            if a.ore and Config.gen.asteroids.ore.mineableBelts then
+                local quantity = math.max(10, math.floor(200 * a.scale * (0.3 + a.richness)))
+                EconomySetup.equipAsteroid(entity, Items:getDefinition(a.ore), quantity, 0, a.rotSeed,
+                    spots)
             end
 
             -- Attach to belt entity so map/label systems find it
@@ -321,6 +351,7 @@ function AsteroidFieldSystem:updatePositions()
         if not beltCmp then goto next_pos end
         local asteroids = beltCmp:getAsteroidData()
         local bx, by, bz = getRenderOrigin(beltEntity)
+        local clock = AsteroidSpinSystem.clock()
         for idx, entity in pairs(spawned) do
             local a = asteroids[idx]
             if a then
@@ -330,8 +361,10 @@ function AsteroidFieldSystem:updatePositions()
                 local rbCmp = entity:get(PhysicsComponents.RigidBody)
                 local rb = rbCmp and rbCmp:getRigidBody()
                 if rb then
-                    -- A kinematic target, so physics sees the asteroid's velocity as the belt moves.
-                    rb:setKinematicTarget(worldPos, rb:getRot())
+                    -- A kinematic target, so physics sees the asteroid's velocity as the belt
+                    -- moves and as it spins (the rotation its instanced draw had, turning on)
+                    local spin = entity:get(CelestialComponents.Spin)
+                    rb:setKinematicTarget(worldPos, spin and spin:rotationAt(clock) or rb:getRot())
                 end
             end
         end
