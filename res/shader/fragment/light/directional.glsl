@@ -19,8 +19,8 @@ layout(std140) uniform Params {
     vec4 shadowR;            // xyz: light-space axis across the light
     vec4 shadowU;            // xyz: the other one
     vec4 shadowF;            // xyz: along the light, toward the scene
-    vec4 shadowCascades[2];  // x, y: centre along R, U; z: half extent; w: world units per texel
-    vec4 shadowInfo;         // x: on (> 0), y: texels per cascade side, z: normal offset, w: depth bias (texels)
+    vec4 shadowCascades[3];  // x, y: centre along R, U; z: half extent; w: world units per texel
+    vec4 shadowInfo;         // x: cascades (0: off), y: texels per cascade side, z: normal offset, w: depth bias (texels)
 };
 
 // How much of the light reaches p past the occluding spheres (planets, moons):
@@ -80,7 +80,9 @@ uniform sampler2D texShadow;    // light/shadow_depth: the casters' depth along 
 float starShadow(vec3 p, vec3 N, vec3 L) {
   if (shadowInfo.x <= 0.0) return 1.0;
   float size = shadowInfo.y;
-  for (int c = 0; c < 2; c++) {
+  int count = int(shadowInfo.x);
+  for (int c = 0; c < 3; c++) {
+    if (c >= count) break;
     vec4 cas = shadowCascades[c];
     float texel = cas.w;
     float slope = 1.0 - abs(dot(N, L));
@@ -109,7 +111,7 @@ float starShadow(vec3 p, vec3 N, vec3 L) {
     }
     float vis = lit / wsum;
     // Fade out toward the far cascade's rim, where the map ends
-    if (c == 1) vis = mix(vis, 1.0, smoothstep(0.85, 0.97, edge));
+    if (c == count - 1) vis = mix(vis, 1.0, smoothstep(0.85, 0.97, edge));
     return vis;
   }
   return 1.0;
