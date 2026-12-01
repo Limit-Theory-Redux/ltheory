@@ -467,7 +467,7 @@ end
 ---@param dt number
 local function aimGoal(world, head, dt)
     local spec = head.order:get(head.handler.spec)
-    head.goal = head.handler.goal(spec)
+    head.goal = head.handler.goal(spec, head.ship)
     if not head.goal then
         endOrder(world, head.order, head.ship, Status.Failed, Failure.TargetLost)
         return
