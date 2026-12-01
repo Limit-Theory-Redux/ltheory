@@ -477,7 +477,6 @@ local dockedScreens = UIComponent.RawInput {
     end,
 }
 
-
 -- The running scenario's own HUD (Scenario.hud), drawn after the speed tape:
 -- each of its components draws while it is visible.
 local scenarioHud = {
@@ -492,7 +491,6 @@ function scenarioHud:render()
         end
     end
 end
-
 
 InGame:addContent(speedTape)
 InGame:addContent(scenarioHud)

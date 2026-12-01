@@ -159,7 +159,14 @@ pub(crate) fn arrive_at(
     point_velocity: DVec3,
     velocity_gain: Gain,
 ) -> Wanted {
-    arrive_closing_at_most(body, profile, point, point_velocity, velocity_gain, f64::INFINITY)
+    arrive_closing_at_most(
+        body,
+        profile,
+        point,
+        point_velocity,
+        f64::INFINITY,
+        velocity_gain,
+    )
 }
 
 /// `arrive_at`, closing on the point no faster than `max_closing` (length units per second, over
@@ -169,8 +176,8 @@ fn arrive_closing_at_most(
     profile: &Profile,
     point: DVec3,
     point_velocity: DVec3,
-    velocity_gain: Gain,
     max_closing: f64,
+    velocity_gain: Gain,
 ) -> Wanted {
     let to_point = point - body.position;
     let distance_sq = to_point.length_squared();
@@ -438,8 +445,8 @@ pub(crate) fn steer(
                     profile,
                     slot_ahead,
                     velocity_ahead,
-                    velocity_gain,
                     max_closing,
+                    velocity_gain,
                 ),
                 goal,
             )
