@@ -9,6 +9,7 @@ local JobPlanner = require("Shared.Economy.JobPlanner")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local FlightProfile = require("Modules.Constructs.Components.FlightProfileComponent")
+local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
@@ -43,11 +44,12 @@ local function factionId(entity)
     return faction and faction.id or 0
 end
 
----Where a ship stops at the entity and how big it is.
+---Where a ship stops at the entity and how big it is. The board is the same for every captain, so
+---the stop is a freighter's (the economy's hauler) without a hull of its own.
 ---@param entity Entity
 ---@return table fields X, Y, Z, Safe, Arrival, Radius
 local function placeOf(entity)
-    local goal = OrderGoals.moveTo(entity)
+    local goal = OrderGoals.moveTo(entity, nil, 0, FlightProfileRegistry:get(Enums.FlightProfile.Freighter))
     local rbCmp = entity:get(PhysicsComponents.RigidBody)
     local body = rbCmp and rbCmp:getRigidBody()
     return {
