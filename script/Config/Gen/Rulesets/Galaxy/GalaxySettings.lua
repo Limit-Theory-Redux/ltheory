@@ -14,11 +14,12 @@ GalaxySettings.sizes = {
     { name = "Huge",   min = 200, max = 1000 },
 }
 
--- Links: how many links a system wants (weights by count), and whether the tree's leaves stay dead ends.
+-- Links: how many links a system wants (weights by count), and the chance a leaf of the tree stays a
+-- dead end.
 GalaxySettings.connections = {
-    { name = "Sparse", degree = { [2] = 0.75, [3] = 0.25 }, keepDeadEnds = true },
-    { name = "Normal", degree = { [2] = 0.5, [3] = 0.5 },   keepDeadEnds = true },
-    { name = "Dense",  degree = { [3] = 0.5, [4] = 0.5 },   keepDeadEnds = false },
+    { name = "Sparse", degree = { [2] = 0.75, [3] = 0.25 }, keepDeadEnds = 0.75 },
+    { name = "Normal", degree = { [2] = 0.5, [3] = 0.5 },   keepDeadEnds = 0.5 },
+    { name = "Dense",  degree = { [3] = 0.5, [4] = 0.5 },   keepDeadEnds = 0 },
 }
 
 -- Clustering: systems per cluster, and how much more often a clustered shape is drawn.

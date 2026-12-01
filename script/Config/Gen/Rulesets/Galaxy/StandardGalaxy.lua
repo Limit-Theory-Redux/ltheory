@@ -93,7 +93,7 @@ local Ruleset = {
         -- cluster (an energy of Gaussians `sigma` candidate spacings wide) until `count` remain, more
         -- where the density is high (`densityWeight` 1; 0 spreads them evenly).
         placement = {
-            candidates = { type = Rule.Fixed, value = 5 },
+            candidates = { type = Rule.Fixed, value = 8 },
             sigma = { type = Rule.Fixed, value = 1.9 },
             densityWeight = { type = Rule.Fixed, value = 1 },
             -- Candidates where the density is below this share of the mean are dropped first: the
@@ -107,8 +107,9 @@ local Ruleset = {
             degree = { type = Rule.Count, min = 2, max = 3 },
             -- No link between two systems that both lie on the convex hull (long rim slivers).
             skipHull = { type = Rule.Fixed, value = true },
-            -- The spanning tree's leaves take no more links: dead ends on purpose.
-            keepDeadEnds = { type = Rule.Fixed, value = true },
+            -- The chance a leaf of the spanning tree stays a dead end on purpose (takes no more links);
+            -- the others take links like any system.
+            keepDeadEnds = { type = Rule.Fixed, value = 0.5 },
             -- No extra link longer than this many median spanning-tree links: in a thin 3D disc the
             -- tetrahedralisation has slivers joining systems far apart, which the hull rule does not catch.
             maxLength = { type = Rule.Fixed, value = 3 },

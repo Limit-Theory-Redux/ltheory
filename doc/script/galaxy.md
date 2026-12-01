@@ -73,7 +73,7 @@ stage that draws more leaves the others as they were):
 The placement and the links follow Cornflakes's process from the team's design discussion.
 
 1. **Placement.** Exactly `count` systems against the density field of the shape. Uniform
-   Poisson-disc samples (Bridson) cover the galaxy, `placement.candidates` (5) per system wanted; then
+   Poisson-disc samples (Bridson) cover the galaxy, `placement.candidates` (8) per system wanted; then
    void-and-cluster thinning removes them one at a time until `count` remain. Each candidate's energy
    is the sum over the remaining ones of `exp(-d^2 / (2 sigma^2))`, sigma `placement.sigma` (1.9)
    candidate spacings; the one whose energy most exceeds its target goes, and its share comes off its
@@ -87,8 +87,9 @@ The placement and the links follow Cornflakes's process from the team's design d
    minimum spanning tree (Kruskal, by length) links everything. Each system draws how many links it
    wants (`links.degree`, 2..3); the remaining possible links are walked longest first and one is
    added when either end has fewer than it wants, except when both ends lie on the convex hull
-   (`links.skipHull`) or either end has a single link (`links.keepDeadEnds`: the tree's leaves stay
-   dead ends). `links.maxLength` (median tree links) can cap them.
+   (`links.skipHull`) or either end is a leaf of the tree kept as a dead end (each leaf with the
+   chance `links.keepDeadEnds`, a half by default: about 12% of systems). `links.maxLength` (median
+   tree links) caps them.
 3. **Clusters.** The spanning tree is split, largest group first, at the tree link that best
    separates (long against its neighbouring tree links: a gap) and best halves, until there are
    `count / size` groups, none smaller than `minSize`. Then the rare wild links (between systems far
@@ -144,8 +145,8 @@ green a dead end, red on the hull, blue inside), so the history timelapse colour
 The rules, links, clusters, fields and the graph are Lua; field sampling, placement and the
 triangulation are in the engine, because the game layer's Lua runs interpreted on some platforms
 (LuaJIT's JIT is off on Apple Silicon). The testbed's bench (`LTHEORY_GALAXY_BENCH=25,100,1000`)
-times each stage. On an M1 Air: 1,000 systems in about 80 ms flat and 130 ms in 3D; 100 systems in
-under 10 ms. The text save of 1,000 systems is about 465 kB.
+times each stage. On an M1 Air: 1,000 systems in about 120 ms flat and 230 ms in 3D; 100 systems in
+11 ms and 16 ms. The text save of 1,000 systems is about 465 kB.
 
 ## The testbed
 
