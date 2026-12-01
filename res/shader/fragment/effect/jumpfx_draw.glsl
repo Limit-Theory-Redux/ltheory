@@ -41,7 +41,7 @@ vec3 charge(vec2 p) {
   float ringR = mix(0.9, 0.2, k);
   float ring = exp(-pow((r - ringR) * 45.0, 2.0)) * (0.2 + 0.6 * k);
   // Energy drawn in along spokes: dashes running inward, faster as it fills.
-  float spokes = pow(abs(sin(a * 11.0 + seed * 7.0)), 60.0) + 0.7 * pow(abs(sin(a * 7.0 - seed * 3.0)), 80.0);
+  float spokes = 0.6 * pow(abs(sin(a * 11.0 + seed * 7.0)), 60.0) + 0.4 * pow(abs(sin(a * 7.0 - seed * 3.0)), 80.0);
   float f = fract(r * 2.5 + time * mix(0.6, 2.5, k));
   float dashes = smoothstep(0.2, 0.9, f) * smoothstep(1.0, 0.92, f);
   float inflow = spokes * dashes * smoothstep(0.95, 0.5, r) * smoothstep(0.08, 0.3, r) * k;
@@ -63,10 +63,11 @@ vec3 flash(vec2 p) {
 
 vec3 streak(vec2 p) {
   float along = p.y * 0.5 + 0.5; // 0 at the far end, 1 at the ship
-  float width = mix(0.04, 0.7, pow(along, 3.0));
+  float width = mix(0.35, 0.8, pow(along, 3.0));
   float across = exp(-(p.x * p.x) / (width * width * 0.25));
   float core = exp(-(p.x * p.x) / (width * width * 0.02));
-  float body = pow(along, 2.5);
+  // Bright at the ship, a long tail still there far behind it, gone at its very end.
+  float body = mix(0.25, 1.0, pow(along, 2.0)) * smoothstep(0.0, 0.15, along);
   // Fine filaments running down the length.
   float fil = 0.7 + 0.3 * sin(along * 60.0 - time * 50.0);
   float fade = 1.0 - progress;

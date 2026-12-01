@@ -14,15 +14,17 @@ Config.render.travelFx = {
         strength = 1.0,
         flare    = 4.0,  -- the engine flare's half width
     },
-    -- The jump out: a flash and a ring punched across the way it goes
+    -- The jump out: a flash, a ring punched across the way it goes and the wake it leaves along it
     depart = {
         flashSize = 6.0, flashLife = 0.6,
         punchRadius = 4, punchLife = 0.45,
+        wakeLength = 300, wakeWidth = 1.0, wakeLife = 1.2,
     },
     -- Under way: a warp streak trailing the ship, as long as it flies in `streakTimeS` (at most
     -- `maxLength`), brighter the faster the drive runs
     travel = {
         streakTimeS = 0.08, maxLength = 400, width = 1.2,
+        minWidth = 0.0015, -- a streak is never thinner than this share of its distance (it stays a line)
         fullMult = 500, -- the drive multiplier at which the streak is at full strength
     },
     -- The arrival: a flash, a streak shrinking in behind the ship and the shockwave

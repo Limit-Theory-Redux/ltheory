@@ -9,10 +9,12 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
 
 ---The travel drive seen from outside, for every ship (Config.render.travelFx): while a drive spools
----up its ship gathers a glow and its engines flare; the jump out is a flash and a ring punched across
----its way; under way a warp streak trails it, as long as its speed; the arrival is a flash, the
----streak collapsing in behind it and a shockwave ring across the way it came. It listens to
----`JumpEvents`, so a virtual ship's jumps show too (as points of light, far away as they are).
+---up its ship gathers a glow and its engines flare; the jump out is a flash, a ring punched across
+---its way and the wake it shot away along, left hanging; under way a warp streak trails it, as long
+---as its speed; the arrival is a flash, the streak collapsing in behind it and a shockwave ring
+---across the way it came. It listens to `JumpEvents`, so a virtual ship's jumps show too (as points
+---of light, far away as they are). An effect of the ship the eye is right by fades out: the player's
+---view has its own overlay there.
 ---
 ---Cheap at any number of ships: nothing is done per ship but for those spooling up or under way
 ---(kept in sets from the events, never found by a walk of all ships), the moments become
@@ -107,6 +109,10 @@ function JumpEffectSystem:onJump(kind, ship, pos, dir, virtual)
         local c = cfg.depart
         self:spawn(Shape.Flash, pos, dx, dy, dz, c.flashSize * r, 0, c.flashLife, cfg.color)
         self:spawn(Shape.Shock, pos, dx, dy, dz, c.punchRadius * r, 0, c.punchLife, cfg.color)
+        -- The wake: the line it shot away along, left hanging where it was, brightest far out.
+        local half = 0.5 * c.wakeLength * r
+        local at = Position(pos.x + dx * half, pos.y + dy * half, pos.z + dz * half)
+        self:spawn(Shape.Streak, at, dx, dy, dz, c.wakeWidth * r, half, c.wakeLife, cfg.color)
         if not virtual then self.travelling[ship.id] = ship end
     elseif kind == JumpEvents.Arrive then
         local c = cfg.arrive
@@ -150,6 +156,19 @@ function JumpEffectSystem:onPreRender(e)
 end
 
 local fxMesh, fxShader, DrawBlock
+
+-- An effect of a ship the eye is right by (the player's own, in third person) fades out from `far`
+-- to `near` of its size from the eye: from there the player's view has its own overlay
+-- (SpeedFeelSystem), and the quad would fill the screen.
+local NEAR, FAR = 1.0, 2.5
+
+---@return number 0..1
+local function nearFade(distance, size)
+    local t = (distance / math.max(size, 1e-9) - NEAR) / (FAR - NEAR)
+    if t <= 0 then return 0 end
+    if t >= 1 then return 1 end
+    return t * t * (3 - 2 * t)
+end
 
 ---One quad: `shape` at camera-relative (x, y, z), its z axis along (ax, ay, az).
 local function draw(pass, shape, x, y, z, ax, ay, az, sizeX, sizeY, progress, strength, color, seed, now)
@@ -201,11 +220,14 @@ function JumpEffectSystem:render(blendMode)
                 local fwd = body:getRot():getForward()
                 local c = cfg.charge
                 local size = math.max(c.size * r, distance * minAngle)
-                draw(pass, Shape.Charge, x, y, z, fwd.x, fwd.y, fwd.z, size, size, k, c.strength, cfg.color, id % 97, now)
-                -- The engines flaring, behind the ship.
-                local bx, by, bz = x - fwd.x * r, y - fwd.y * r, z - fwd.z * r
-                local flare = math.max(c.flare * r, distance * minAngle)
-                draw(pass, Shape.Flare, bx, by, bz, fwd.x, fwd.y, fwd.z, flare, flare, k, c.strength, cfg.color, id % 89, now)
+                local fade = nearFade(distance, size)
+                if fade > 0 then
+                    draw(pass, Shape.Charge, x, y, z, fwd.x, fwd.y, fwd.z, size, size, k, c.strength * fade, cfg.color, id % 97, now)
+                    -- The engines flaring, behind the ship.
+                    local bx, by, bz = x - fwd.x * r, y - fwd.y * r, z - fwd.z * r
+                    local flare = math.max(c.flare * r, distance * minAngle)
+                    draw(pass, Shape.Flare, bx, by, bz, fwd.x, fwd.y, fwd.z, flare, flare, k, c.strength * fade, cfg.color, id % 89, now)
+                end
             end
         end
     end
@@ -229,10 +251,13 @@ function JumpEffectSystem:render(blendMode)
                 local ax, ay, az = v.x / speed, v.y / speed, v.z / speed
                 local x, y, z = p.x - ax * half - eye.x, p.y - ay * half - eye.y, p.z - az * half - eye.z
                 local distance = math.sqrt(x * x + y * y + z * z)
-                if distance < maxDistance + half and half / math.max(distance, 1e-9) > minAngle then
-                    local strength = 0.35 + 0.65 * math.min(1, drive:getCurrentMult() / tc.fullMult)
-                    draw(pass, Shape.Streak, x, y, z, ax, ay, az, math.max(tc.width * r, distance * minAngle * 0.5), half,
-                        0, strength, cfg.color, id % 83, now)
+                -- The ship's own distance: a streak trailing the eye's own ship is the overlay's.
+                local sx, sy, sz = p.x - eye.x, p.y - eye.y, p.z - eye.z
+                local fade = nearFade(math.sqrt(sx * sx + sy * sy + sz * sz), 6 * r)
+                if fade > 0 and distance < maxDistance + half and half / math.max(distance, 1e-9) > minAngle then
+                    local strength = (0.5 + 0.5 * math.min(1, drive:getCurrentMult() / tc.fullMult)) * fade
+                    local width = math.max(tc.width * r, distance * tc.minWidth)
+                    draw(pass, Shape.Streak, x, y, z, ax, ay, az, width, half, 0, strength, cfg.color, id % 83, now)
                 end
             end
         end
@@ -263,12 +288,15 @@ function JumpEffectSystem:render(blendMode)
         local x, y, z = e.x - eye.x, e.y - eye.y, e.z - eye.z
         if e.shape == Shape.Streak then
             -- Far away a streak is a line: as wide as a point of light, as long as it is.
-            draw(pass, e.shape, x, y, z, e.dx, e.dy, e.dz, math.max(e.size, floor), e.length, progress, 1, e.color, e.seed, now)
+            local width = math.max(e.size, distance * cfg.travel.minWidth)
+            draw(pass, e.shape, x, y, z, e.dx, e.dy, e.dz, width, e.length, progress, 1, e.color, e.seed, now)
         else
             local size = math.max(e.size, floor)
-            -- A shockwave too small to see would be a dot: the flash stands for it.
-            if e.shape ~= Shape.Shock or e.size > floor then
-                draw(pass, e.shape, x, y, z, e.dx, e.dy, e.dz, size, size, progress, 1, e.color, e.seed, now)
+            -- A shockwave too small to see would be a dot: the flash stands for it. A flash the eye
+            -- is inside of would white the screen out.
+            local fade = e.shape == Shape.Flash and nearFade(distance, size) or 1
+            if (e.shape ~= Shape.Shock or e.size > floor) and fade > 0 then
+                draw(pass, e.shape, x, y, z, e.dx, e.dy, e.dz, size, size, progress, fade, e.color, e.seed, now)
             end
         end
     end
