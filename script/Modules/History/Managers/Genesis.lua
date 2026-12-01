@@ -33,7 +33,8 @@ function Genesis:seed(seed, years, systems, galaxy)
         model:generate(systems, math.max(1, math.floor(systems / 12)))
     end
     model:run(years, 1)
-    local layout, taken = History.Seeder.seed(model, layoutCmp:getLayout(), 1)
+    -- In a galaxy, the game's star system is the galaxy's start: the history's system of that id.
+    local layout, taken = History.Seeder.seed(model, layoutCmp:getLayout(), 1, galaxy and galaxy.start)
     layoutCmp:setLayout(layout)
     local seconds = clock:getElapsed()
     self.last = { years = years, seconds = seconds, events = model.events, model = model, taken = taken }

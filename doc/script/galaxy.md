@@ -35,7 +35,10 @@ a scenario overrides any part of it the way it overrides a system ruleset:
 
 New conditions let rules depend on where a system lies (`Enums.Gen.Condition`): `Density`,
 `GalacticRadius`, `Habitability`, `Danger`, `ClusterSize`, `SystemCount` (by `ranges`), `Region`
-and `GalaxyShape` (by `types`), also inside `Combined`. A condition's match gives what the rule type gives for it:
+and `GalaxyShape` (by `types`), and `Context` (a range on any context value named by `key`, such as
+`resourceMetals`), also inside `Combined`. Where none matches, or the context lacks the value (a
+system generated outside a galaxy), the rule gives its `default`, else draws as if it had no
+condition. A condition's match gives what the rule type gives for it:
 Weighted its `weights`, Fixed its `value`, Chance its `chance`, Range and Count their `from`/`to`.
 
 Each system then gets its own system ruleset by `systems.ruleset` (the standard galaxy crowds binaries

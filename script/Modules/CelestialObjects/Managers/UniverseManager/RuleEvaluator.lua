@@ -41,15 +41,27 @@ local typeKeys = {
     [Enums.Gen.Condition.GalaxyShape] = "shape",
 }
 
----@param key string
+---What a rule gives as if it had no condition: its `default` if it has one, else a draw by its type
+---(Weighted by its own weights). The galaxy conditions fall back to it when nothing matches or the
+---context lacks their value (a star system generated outside a galaxy), so that a condition only
+---steers a rule where it applies.
+---@param rng RNG
+---@param rule Rule
+---@return any
+local function unconditioned(rng, rule)
+    if rule.default ~= nil then return rule.default end
+    return fromEntry(rng, rule, {})
+end
+
+---@param key string|nil nil: the condition's own `key`
 local function rangeHandler(key)
     return function(rng, rule, context)
-        local v = context:get(key)
-        if v == nil then return nil end
+        local v = context:get(key or rule.condition.key)
+        if v == nil then return unconditioned(rng, rule) end
         for _, range in ipairs(rule.condition.ranges) do
             if v >= range.min and v <= range.max then return fromEntry(rng, rule, range) end
         end
-        return nil
+        return unconditioned(rng, rule)
     end
 end
 
@@ -58,7 +70,7 @@ local function typeHandler(key)
     return function(rng, rule, context)
         local v = context:get(key)
         local entry = v ~= nil and rule.condition.types[v]
-        if not entry then return nil end
+        if not entry then return unconditioned(rng, rule) end
         return fromEntry(rng, rule, entry)
     end
 end
@@ -284,8 +296,8 @@ local conditionHandlers = {
                         allConditionsMet = false
                         break
                     end
-                elseif rangeKeys[cond.type] then
-                    value = context:get(rangeKeys[cond.type])
+                elseif rangeKeys[cond.type] or cond.type == Enums.Gen.Condition.Context then
+                    value = context:get(rangeKeys[cond.type] or cond.key)
                     if not value or value < cond.min or value > cond.max then
                         allConditionsMet = false
                         break
@@ -307,7 +319,8 @@ local conditionHandlers = {
                 if result ~= nil then return result end
             end
         end
-        Log.Warn("No matching Combined condition found, falling back to default weights")
+        -- Common where a condition steers a rule only somewhere (a galaxy's rich systems, say).
+        Log.Debug("No matching Combined condition found, falling back to default weights")
         if rule.type == Enums.Gen.Rule.Weighted then
             return RuleEvaluator.evaluateWeighted(rng, rule.values, nil)
         elseif rule.type == Enums.Gen.Rule.Fixed then
@@ -317,6 +330,7 @@ local conditionHandlers = {
     end
 }
 for condition, key in pairs(rangeKeys) do conditionHandlers[condition] = rangeHandler(key) end
+conditionHandlers[Enums.Gen.Condition.Context] = rangeHandler(nil)
 for condition, key in pairs(typeKeys) do conditionHandlers[condition] = typeHandler(key) end
 
 ---@param rng RNG

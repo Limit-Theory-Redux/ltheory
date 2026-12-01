@@ -16,7 +16,8 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 -- Colours come from `options.color(system)` (r, g, b): by default each cluster's own, neighbouring
 -- clusters apart. `GalaxyMap.topologyColor` colours by place in the link graph (Cornflakes's debug
 -- colours). Links are coloured by kind, those between clusters brighter, unless
--- `options.linkColor(link)` says otherwise.
+-- `options.linkColor(link)` says otherwise. After a draw, `screenOf(id)` gives where a system went, for
+-- drawing overlays on the map.
 
 ---@class GalaxyMapOptions
 ---@field view string|nil "map" (default), "side", "topo" or "clusters"
@@ -28,6 +29,9 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 ---@field stretch number|nil The side view's height scale (default 1)
 ---@field highlight integer|nil A system to ring (default the galaxy's start; false for none)
 ---@field labels boolean|nil Cluster names in the cluster view
+---@field size (fun(system: GalaxySystem): number)|nil A scale for each system's size (1: as drawn)
+---@field marker (fun(system: GalaxySystem): string|nil)|nil "capital" (a dot inside a ring) or "ring"
+---@field label (fun(system: GalaxySystem): string|nil)|nil A name to write next to the system
 
 ---@class GalaxyMap
 ---@field graph GalaxyGraph
@@ -38,7 +42,16 @@ local GalaxyMap = Class("GalaxyMap", function(self, graph)
     -- Reused for every draw call: Imm copies the colour.
     self.ink = Color(1, 1, 1, 1)
     self.glow = Color(1, 1, 1, 0.35)
+    -- Where each system was drawn, by id (the last draw).
+    self.screenX, self.screenY = {}, {}
 end)
+
+---Where the last draw put a system (in the cluster view: its cluster's node), or nil before a draw.
+---@param id integer
+---@return number|nil x, number|nil y
+function GalaxyMap:screenOf(id)
+    return self.screenX[id], self.screenY[id]
+end
 
 -- Distinct cluster colours.
 GalaxyMap.PALETTE = {
@@ -211,21 +224,29 @@ function GalaxyMap:draw(x0, y0, w, h, options)
     local dot = DOT_SIZE[options.points or "normal"]
     local highlight = options.highlight
     if highlight == nil then highlight = graph.start end
+    local screenX, screenY = self.screenX, self.screenY
     for i, s in ipairs(graph.systems) do
         local x, y, near = project(xs[i], ys[i], zs and zs[i])
+        screenX[i], screenY[i] = x, y
         local r, g, b
         if options.color then r, g, b = options.color(s) else r, g, b = self:clusterColor(s) end
-        local size = big * (0.7 + 0.6 * s.density) * (1 + 0.9 * near)
+        local scale = options.size and options.size(s) or 1
+        local size = big * (0.7 + 0.6 * s.density) * (1 + 0.9 * near) * scale
         if dot then
-            Imm.Rect(x - 0.5 * dot, y - 0.5 * dot, dot, dot, paint(ink, r, g, b, 1))
+            local d = dot * scale
+            Imm.Rect(x - 0.5 * d, y - 0.5 * d, d, d, paint(ink, r, g, b, 1))
         else
             DrawEx.PointGlow(x, y, size * 4, paint(glow, r, g, b, 0.35))
             DrawEx.Circle(x, y, size, paint(ink, r, g, b, 1))
         end
-        if i == highlight then
+        local marker = options.marker and options.marker(s)
+        if i == highlight or marker then
             local ring = math.max(size, 3)
             Imm.Shape(Shape.Ring, x - ring * 3, y - ring * 3, ring * 6, ring * 6, paint(ink, r, g, b, 1), ring * 2.4)
+            if marker == "capital" then DrawEx.Circle(x, y, ring * 0.8, paint(ink, 1, 1, 1, 1)) end
         end
+        local label = options.label and options.label(s)
+        if label then self.font:draw(label, x + math.max(size, 3) + 3, y - 3, paint(ink, 0.92, 0.94, 1, 0.9)) end
     end
 end
 
@@ -247,6 +268,7 @@ function GalaxyMap:drawClusters(x0, y0, w, h, options)
     end
     for _, c in ipairs(graph.clusters) do
         local x, y = project(layout.x[c.id], layout.y[c.id])
+        for _, id in ipairs(c.systems) do self.screenX[id], self.screenY[id] = x, y end
         local col = GalaxyMap.PALETTE[self.clusterColors[c.id] or 1]
         local r = 4 + 1.6 * math.sqrt(#c.systems)
         DrawEx.PointGlow(x, y, r * 3, paint(glow, col[1], col[2], col[3], 0.35))
