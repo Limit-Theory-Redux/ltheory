@@ -592,6 +592,8 @@ end
 function SpawnerSystem:loseStation(station)
     local entity = station.entity
     Log.Debug("[Spawner] station %s was destroyed", station.name)
+    -- Its death plays out on its hull (it burns out), whatever destroyed it; once only.
+    DestructionSystem:begin(entity)
     local DockingComponents = require("Modules.Docking.Components")
     -- Collected first: releasing a docking removes the component the view walks.
     local docked = {}
