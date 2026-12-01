@@ -25,6 +25,7 @@ local CoreComponents      = require("Modules.Core.Components")
 local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
 local WreckSystem         = require("Modules.Salvage.Systems.WreckSystem")
 local Salvage             = require("Modules.Salvage.Components")
+local Drones              = require("Modules.Drones")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
 local _                   = require("Modules.People.Systems")
 
@@ -78,6 +79,8 @@ function SpawnerSystem:registerVars()
     self.rng = RNG.FromTime()
     -- A station's radius, in metres, unless its spawn names another.
     self.stationRadiusM = 3000
+    -- The drone bay a faction's station carries (`DroneBayComponent` spec); nil for none.
+    self.stationDrones = { kind = "Strike", capacity = 3, rangeM = 25000 }
     self.fleetIntervalS = 30
     self.shipCost = 4000
     -- The unfilled work, in credits, that makes a faction buy a ship for it, and the most ships of a
@@ -341,6 +344,8 @@ function SpawnerSystem:spawnStation(spec)
     if spec.owner then
         handle.root:add(Economy.Ownership(spec.owner.id))
         FactionManager:enlist(handle.root)
+        -- A faction's station defends itself with drones (`DroneSystem`; near the camera only).
+        if self.stationDrones then handle.root:add(Drones.Components.DroneBay(self.stationDrones)) end
         local entry = self:factionEntryOf(spec.owner)
         if entry then entry.stations[#entry.stations + 1] = handle.root end
     end
@@ -462,6 +467,8 @@ function SpawnerSystem:spawnAgent(spec)
     if targetable and kind.sizeClass then targetable:setSizeClass(kind.sizeClass) end
     -- A kind with its own way of fighting (a bomber) has its tactics from the start.
     if kind.doctrine then ship:add(Factions.CombatTactics(kind.doctrine)) end
+    -- A carrier's drones, launched at hostiles near it (`DroneSystem`).
+    if kind.droneBay then ship:add(Drones.Components.DroneBay(kind.droneBay)) end
     local health = kind.hullHealth and ship:get(CoreComponents.Health)
     if health then
         health:setMaxHealth(kind.hullHealth)

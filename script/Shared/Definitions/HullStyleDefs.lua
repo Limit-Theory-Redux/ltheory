@@ -19,6 +19,11 @@ local BOMBER_LAUNCHERS = {
     { pairId = Weapon.MountPairId.ForeOuter, zone = Weapon.MountZone.Fore, mountSizeClass = Weapon.MountSizeClass.M,
         mountRole = Weapon.MountRole.Missile },
 }
+-- A drone's guns: a pair of small mounts on its shoulders.
+local DRONE_GUNS = {
+    { pairId = Weapon.MountPairId.ForeOuter, zone = Weapon.MountZone.Fore, mountSizeClass = Weapon.MountSizeClass.SM,
+        mountRole = Weapon.MountRole.Line, xFactor = 0.45 },
+}
 -- What each kind carries on its hull (`HullParts`): engines, a canopy or a bridge, a fin, greebles.
 local PARTS = {
     Fighter = { engines = 2, cockpit = true, greebles = 16, plates = 12 },
@@ -109,7 +114,8 @@ local HullStyles = {
         -- Chemical rockets; its small craft burn hot afterburners.
         plumes = { default = { type = Enums.PlumeType.Chemical },
             Fighter = { type = Enums.PlumeType.Afterburner, length = 0.7, width = 1.2 },
-            Bomber = { type = Enums.PlumeType.Afterburner, length = 0.8, width = 1.25 } },
+            Bomber = { type = Enums.PlumeType.Afterburner, length = 0.8, width = 1.25 },
+            Drone = { type = Enums.PlumeType.Afterburner, length = 0.9, width = 1.1 } },
         -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
         stations = { id = "station", params = { form = "industrial", parts = { greebles = 60, plates = 40 } } },
         -- Grey-blue plating with orange hazard stripes, warm cabin lights, blue-white drives.
@@ -117,6 +123,9 @@ local HullStyles = {
             panel = { 5, 0.25, 0.35, 0 }, windows = { 1.8, 0.45, 2, 1 }, glowColor = { 1.0, 0.75, 0.45, 1.1 },
             engine = { 0.45, 0.7, 1.0, 3.5 }, features = { 1, 1, 0, 0.35 }, pattern = { 0, 0.25, 0, 0 } },
         kinds = {
+            -- A boxy work drone: a square section, stubby blades.
+            Drone = { id = "drone", params = { sides = 4, phase = math.pi / 4, length = { 2.6, 3.0 }, radius = { 0.62, 0.7 },
+                bulge = 0.15, hardpoints = DRONE_GUNS, fins = { span = { 0.5, 0.7 }, chord = 0.8, sweep = 0.2 } } },
             Fighter = { id = "hard-surface", params = { parts = PARTS.Fighter, hardpoints = FIGHTER_GUNS,
                 length = { 9, 11 }, width = { 0.9, 1.05 }, height = { 0.55, 0.7 }, bevel = 0.45, steps = 2,
                 -- Jet-fighter designs among them: canards, twin canted fins, cheek intakes, a spine.
@@ -179,13 +188,17 @@ local HullStyles = {
         -- Fusion torches on its big hulls, ion drives on its small craft.
         plumes = { default = { type = Enums.PlumeType.Fusion, length = 1.5, width = 0.8 },
             Fighter = { type = Enums.PlumeType.Ion, length = 1.4, width = 0.7 },
-            Bomber = { type = Enums.PlumeType.Ion, length = 1.3, width = 0.8 } },
+            Bomber = { type = Enums.PlumeType.Ion, length = 1.3, width = 0.8 },
+            Drone = { type = Enums.PlumeType.Ion, length = 1.6, width = 0.7 } },
         -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
         stations = { id = "station", params = { form = "ancient", parts = { greebles = 60, plates = 40 } } },
         material = { hullColor = { 0.33, 0.34, 0.35, 0.85 }, accentColor = { 0.5, 0.2, 0.1, 0.5 },
             panel = { 3.5, 0.18, 0.35, 0 }, windows = { 2.0, 0.2, 1, 1 }, glowColor = { 0.6, 0.8, 1.0, 0.9 },
             engine = { 0.5, 0.75, 1.0, 3.5 }, features = { 1, 1, 0.3, 0.4 }, pattern = { 0, 0.35, 0, 0 } },
         kinds = {
+            -- A smooth octagonal seed with swept blades.
+            Drone = { id = "drone", params = { sides = 8, length = { 3.0, 3.4 }, radius = { 0.55, 0.62 }, bulge = 0.45,
+                smoothAngle = 30, hardpoints = DRONE_GUNS, fins = { span = { 0.8, 1.0 }, chord = 0.7, sweep = 0.6, dihedral = -0.15 } } },
             Fighter = { id = "ancient", params = { parts = { cockpit = true }, engines = { 2, 1 }, hardpoints = FIGHTER_GUNS,
                 length = { 8, 9 }, width = { 1.8, 2.2 }, height = { 0.7, 0.85 }, segments = { 2, 3.99 }, decks = 0.3,
                 pods = 0, prow = { length = { 0.18, 0.24 } },
@@ -224,6 +237,9 @@ local HullStyles = {
             panel = { 2.5, 0.06, 0.7, 0 }, windows = { 3.0, 0.3, 3, 2 }, glowColor = { 0.35, 1.0, 0.55, 1.1 },
             engine = { 0.3, 1.0, 0.5, 3.5 }, features = { 1, 1, 0, 0 }, pattern = { 1, 0, 0, 0 } },
         kinds = {
+            -- A swollen pod, no blades.
+            Drone = { id = "drone", params = { sides = 7, aspect = 0.8, length = { 2.4, 2.8 }, radius = { 0.7, 0.8 }, bulge = 0.7,
+                smoothAngle = 40, hardpoints = DRONE_GUNS, nozzle = 0.5 } },
             Fighter = { id = "organic", params = { options = ALIEN_OPTIONS, hardpoints = FIGHTER_GUNS, length = { 8, 10 }, girth = { 0.8, 1.0 },
                 blades = { span = { 2.6, 3.6 }, curve = { 0.6, 1.2 } }, tendrils = { pairs = { 1, 1.99 } },
                 variants = {
@@ -257,6 +273,9 @@ local HullStyles = {
             panel = { 8, 0.15, 0.2, 0 }, windows = { 1.6, 0.5, 1, 1 }, glowColor = { 0.4, 0.9, 1.0, 1.1 },
             engine = { 0.35, 0.85, 1.0, 3.5 }, features = { 1, 1, 0, 0.15 }, pattern = { 1, 0, 0, 0 } },
         kinds = {
+            -- A three-sided spike with long swept blades.
+            Drone = { id = "drone", params = { sides = 3, phase = math.pi / 2, length = { 3.4, 3.9 }, radius = { 0.5, 0.58 },
+                bulge = 0.1, hardpoints = DRONE_GUNS, fins = { span = { 1.0, 1.3 }, chord = 0.9, sweep = 1.0, dihedral = 0.2 } } },
             Fighter = { id = "hard-surface", params = { options = CRYSTAL_OPTIONS, parts = PARTS.Fighter, hardpoints = FIGHTER_GUNS,
                 sides = 6, bevel = 1, smoothAngle = 12, length = { 10, 12 }, width = { 0.75, 0.9 }, height = { 0.45, 0.6 },
                 nose = { 0.35, 0.45 }, tail = { 0.1, 0.16 }, steps = 3, nacelles = false,

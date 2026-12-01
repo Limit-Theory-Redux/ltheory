@@ -65,13 +65,14 @@ local ArmamentRecipes = {}
 
 -- Each hull style's weapons (`HullStyleDefs`; a hull without a style takes `Industrial`'s), so a
 -- civilization fights with its own: a fighter's guns rolled per ship from `fighter` (shares sum to
--- 1), a bomber's launchers, a frigate's point defence, heavy and line mounts.
+-- 1), a bomber's launchers, a drone's small guns, a frigate's point defence, heavy and line mounts.
 local DOCTRINES = {
     -- Working weapons: lasers, kinetic slugs and shells, rockets.
     Industrial = {
         fighter = { { weapon = BURST_LASER, share = 0.35 }, { weapon = RAILGUN_M, share = 0.25 },
             { weapon = AUTOCANNON, share = 0.25 }, { weapon = FAST_BOLT, share = 0.15 } },
         bomber = ROCKET_M,
+        drone = AUTOCANNON,
         frigate = { pointDefense = AUTOCANNON, heavy = FAST_PLASMA, line = BURST_LASER },
     },
     -- An old empire's energy weapons: lasers, bolts, ion cannon, particle beams and torpedoes.
@@ -79,6 +80,7 @@ local DOCTRINES = {
         fighter = { { weapon = BURST_LASER, share = 0.4 }, { weapon = FAST_BOLT, share = 0.3 },
             { weapon = ION_CANNON, share = 0.3 } },
         bomber = SWARM,
+        drone = FAST_BOLT,
         frigate = { pointDefense = FAST_BOLT, heavy = PARTICLE_BEAM, line = BURST_LASER },
     },
     -- Grown ships: ion orbs, lightning and disruptor waves.
@@ -86,6 +88,7 @@ local DOCTRINES = {
         fighter = { { weapon = ION_CANNON, share = 0.4 }, { weapon = ARC_PROJECTOR, share = 0.3 },
             { weapon = FAST_BOLT, share = 0.3 } },
         bomber = SWARM,
+        drone = ARC_PROJECTOR,
         frigate = { pointDefense = ARC_PROJECTOR, heavy = DISRUPTOR, line = ION_CANNON },
     },
     -- Raiders: whatever hits hardest, kinetic first.
@@ -93,6 +96,7 @@ local DOCTRINES = {
         fighter = { { weapon = FAST_BOLT, share = 0.3 }, { weapon = RAILGUN_M, share = 0.3 },
             { weapon = AUTOCANNON, share = 0.2 }, { weapon = ION_CANNON, share = 0.2 } },
         bomber = ROCKET_M,
+        drone = FLAK,
         frigate = { pointDefense = FLAK, heavy = TORPEDO_L, line = RAILGUN_M },
     },
 }
@@ -104,6 +108,15 @@ function ArmamentRecipes.armFightersWith(weaponId)
     for _, doctrine in pairs(DOCTRINES) do
         doctrine.ownFighter = doctrine.ownFighter or doctrine.fighter
         doctrine.fighter = weaponId and { { weapon = { weaponId = weaponId }, share = 1 } } or doctrine.ownFighter
+    end
+end
+
+---Fits every style's frigates' heavy mounts with one weapon from now on (as `armFightersWith`).
+---@param weaponId integer|nil
+function ArmamentRecipes.armHeaviesWith(weaponId)
+    for _, doctrine in pairs(DOCTRINES) do
+        doctrine.ownHeavy = doctrine.ownHeavy or doctrine.frigate.heavy
+        doctrine.frigate.heavy = weaponId and { weaponId = weaponId } or doctrine.ownHeavy
     end
 end
 
@@ -294,6 +307,41 @@ function ArmamentRecipes.Frigate(seed, config)
             policies = {
                 [Weapon.FireMode.Volley] = { id = Weapon.CapacityPolicy.Burst },
                 [Weapon.FireMode.Sequence] = { id = Weapon.CapacityPolicy.Sustain },
+            },
+        },
+    }
+end
+
+---A drone's pair of small guns (its style's doctrine) on its shoulder sockets (`DroneHull`), and the
+---banks they fire from: small ones, so a drone fights in bursts.
+function ArmamentRecipes.Drone(seed, config)
+    local gun = doctrineOf(config).drone
+    local entry = entryOf(gun)
+    return {
+        seed = seed,
+        ship = { shipType = Enums.ShipType.Fighter, config = config },
+        mountDiscovery = {
+            options = { minNormalDot = 0.2, requireStructuralSockets = true, mirrorTolerance = 0.003, socketTolerance = 0.003 },
+        },
+        proceduralWeapons = proceduralOf({ gun }),
+        loadoutPolicy = {
+            mirrorPairs = true,
+            rules = { { when = { mountRole = MountRole.Line }, entry = entry } },
+        },
+        defaultWeapon = entry,
+        requireLoadoutForAllMounts = false,
+        capacitors = {
+            banks = {
+                {
+                    id = "laser", groupId = Weapon.CapacitorGroup.Laser,
+                    supportedSizeClasses = { MountSizeClass.SM },
+                    maxCharge = 12.0, chargeRate = 8.0,
+                },
+                {
+                    id = "plasma", groupId = Weapon.CapacitorGroup.Plasma,
+                    supportedSizeClasses = { MountSizeClass.SM },
+                    maxCharge = 16.0, chargeRate = 8.0,
+                },
             },
         },
     }
