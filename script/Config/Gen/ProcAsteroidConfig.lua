@@ -85,15 +85,15 @@ Config.gen.asteroids = {
         resolution = 64,               -- the volume's grid (RG16F)
         sets = { 2, 3 },               -- crack sets per rock
         perSet = { 3, 7 },             -- veins per set
-        spread = 0.18,                 -- how far a vein turns off its set's orientation
+        spread = 0.35,                 -- how far a vein turns off its set's orientation
         faceClearance = 0.7,           -- a crack's plane keeps > ~45 degrees off the rock's broad faces
         length = { 0.6, 1.6 },         -- a vein's length, x the rock's reach
-        segments = 8,
+        segments = 14,
         thickness = { 0.002, 0.008 },  -- half-thickness: mostly hairlines, a few thicker (power law)
         pulse = { 0.5, 1.3, 0.4 },     -- thickness along a vein: a random walk between min and max, step
-        waviness = 0.03,               -- sideways wander per segment, x the vein's length / segments
-        stepChance = 0.15,             -- per segment: the vein steps aside (en echelon)
-        step = 0.02,                   -- how far, x the rock's reach
+        bend = 0.05,                   -- smooth bending across the crack, x the vein's length
+        stepChance = 0.06,             -- per segment: the vein steps aside (en echelon), eased in
+        step = 0.012,                  -- how far, x the rock's reach
     },
     -- Ore (AsteroidOre): which ore a rock carries, its deposits, how ore spreads along a belt.
     ore = {

@@ -156,6 +156,14 @@ float asVeinRelief(vec3 sp, vec3 vein, vec4 oreA, float near) {
   return (1.0 - smoothstep(0.6, 1.4, asVeinDist(sp, vein, near))) * vein.z * 0.0025;
 }
 
+/* Where to read the vein volume: the point nudged by noise, so veins meander at
+   a scale finer than their baked paths (object units, the rock's radius ~1). */
+vec3 asVeinWarp(vec3 p) {
+  vec3 w1 = vec3(asNoise(p * 3.1 + 5.0), asNoise(p * 3.1 + 17.0), asNoise(p * 3.1 + 29.0)) - 0.5;
+  vec3 w2 = vec3(asNoise(p * 9.7 + 41.0), asNoise(p * 9.7 + 53.0), asNoise(p * 9.7 + 67.0)) - 0.5;
+  return p + 0.03 * w1 + 0.008 * w2;
+}
+
 /* How sharply the surface cuts a vein: how fast its across-distance changes
    along the surface (thicknesses per object unit). Call in uniform control flow. */
 float asVeinCut(float across, vec3 objPos) {

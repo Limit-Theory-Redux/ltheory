@@ -651,15 +651,19 @@ function AsteroidProcMesh.veins(spec)
                 local t = k / n
                 widths[k] = thick * w * math.min(1, math.sin(math.pi * t) * 2.5 + 0.05)
             end
-            -- The path: along u, wandering a little across the crack, stepping aside now and then
-            local shift, wob = 0, 0
+            -- The path: along u, bending smoothly across the crack (two sines of random phase)
+            -- and now and then stepping aside, the step eased in over a couple of segments
+            local b1, b2 = range(rng, -1, 1) * c.bend * len, range(rng, -1, 1) * c.bend * 0.4 * len
+            local f1, f2 = range(rng, 0.6, 1.4) * math.pi, range(rng, 1.8, 3.2) * math.pi
+            local ph1, ph2 = rng:getUniform() * 6.28, rng:getUniform() * 6.28
+            local shift, target = 0, 0
             local pts = {}
             for k = 0, n do
                 local t = k / n - 0.5
-                wob = wob + (rng:getUniform() - 0.5) * c.waviness * len / n
-                if k > 0 and rng:getUniform() < c.stepChance then shift = shift + range(rng, -1, 1) * c.step * reach end
+                if k > 0 and rng:getUniform() < c.stepChance then target = target + range(rng, -1, 1) * c.step * reach end
+                shift = shift + (target - shift) * 0.5
                 local along = t * len
-                local across = wob + shift
+                local across = b1 * math.sin(f1 * t + ph1) + b2 * math.sin(f2 * t + ph2) + shift
                 pts[k] = { cx + ux * along + nx * across, cy + uy * along + ny * across, cz + uz * along + nz * across }
             end
             for k = 0, n - 1 do

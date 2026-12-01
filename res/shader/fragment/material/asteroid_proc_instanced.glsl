@@ -89,7 +89,7 @@ void main() {
   vec4 oreC = vec4(0.0);
   vec4 oreD = vec4(0.0);
   if (hasOre) {
-    vein.xy = textureLod(texVeins, 0.5 * (vertPos.xyz / vVeinXform.w + vVeinXform.xyz) + 0.5, 0.0).xy;
+    vein.xy = textureLod(texVeins, 0.5 * (asVeinWarp(vertPos.xyz) / vVeinXform.w + vVeinXform.xyz) + 0.5, 0.0).xy;
     oreA = vec4(ORE_SPECK[oreIdx], vertOre.y);
     oreB = vec4(ORE_METAL[oreIdx], ORE_STAIN[oreIdx].w, 0.0, 0.0);
     oreC = vec4(ORE_STAIN[oreIdx].rgb, 0.0);

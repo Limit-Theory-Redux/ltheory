@@ -69,7 +69,7 @@ void main() {
   // The rock's veins (AsteroidProcMesh.bakeVeins), read through the mesh's placement
   vec3 sp = vertPos.xyz + vec3(surfA.y, surfA.y * 1.7, surfA.y * 0.6);
   vec3 vein = vec3(1e3, 1.0, 0.0);
-  if (veinXform.w > 0.0) vein.xy = texture(texVeins, 0.5 * (vertPos.xyz / veinXform.w + veinXform.xyz) + 0.5).xy;
+  if (veinXform.w > 0.0) vein.xy = texture(texVeins, 0.5 * (asVeinWarp(vertPos.xyz) / veinXform.w + veinXform.xyz) + 0.5).xy;
   vein.z = asVeinCut(vein.x, vertPos.xyz);
 
   float relief = 0.0;
