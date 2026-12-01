@@ -2,4 +2,6 @@
 
 Enums.FlightProfile = {
     Solo = 1,
+    Freighter = 2,
+    Warship = 3,
 }

@@ -56,6 +56,7 @@ function Loader.defineType()
             void             RigidBody_SetUserId                         (RigidBody*, uint64 id);
             float            RigidBody_GetMass                           (RigidBody const*);
             void             RigidBody_SetMass                           (RigidBody*, float mass);
+            void             RigidBody_SetMassAxisAligned                (RigidBody*, float mass);
             void             RigidBody_GetPos                            (RigidBody const*, Position* out);
             void             RigidBody_GetPosLocal                       (RigidBody const*, Position* out);
             void             RigidBody_SetPos                            (RigidBody*, Position const* pos);
@@ -149,6 +150,7 @@ function Loader.defineType()
                 setUserId                   = libphx.RigidBody_SetUserId,
                 getMass                     = libphx.RigidBody_GetMass,
                 setMass                     = libphx.RigidBody_SetMass,
+                setMassAxisAligned          = libphx.RigidBody_SetMassAxisAligned,
                 getPos                      = libphx.RigidBody_GetPos,
                 getPosLocal                 = libphx.RigidBody_GetPosLocal,
                 setPos                      = libphx.RigidBody_SetPos,

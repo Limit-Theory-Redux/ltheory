@@ -63,8 +63,9 @@ function FreeCameraController:onInput(dt)
         local delta = Input:mouse():delta()
         if delta:length() > 0.001 then
             local sensitivity = self.mouseSensitivity * UserSettings.mouseSensitivityFactor()
-            local yawDelta   = delta.x * invertX * sensitivity * dt
-            local pitchDelta = delta.y * invertY * sensitivity * dt
+            -- The delta is the frame's whole motion: it turns the view as far, however long the frame.
+            local yawDelta   = delta.x * invertX * sensitivity
+            local pitchDelta = delta.y * invertY * sensitivity
             self:rotate(yawDelta, pitchDelta, 0)
         end
     else

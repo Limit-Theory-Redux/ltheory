@@ -68,6 +68,7 @@ local ids = {
     "StandardSolarSystem",
     "BinaryStarSystem",
     "TrinaryStarSystem",
+    "Economy",
     "WeaponTestbed",
     "ExplosionShowcase",
     "SensorTestbed",

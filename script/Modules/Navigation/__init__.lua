@@ -15,6 +15,7 @@ local NavEstimateClient   = require("Shared.Helpers.NavEstimateClient")
 local NearbyBodies        = require("Shared.Helpers.NearbyBodies")
 local PlanFlight          = require("Shared.Helpers.PlanFlight")
 local NavConfig           = require("Config.Navigation.NavConfig")
+local NavSpeedCaps        = require("Shared.Helpers.NavSpeedCaps")
 
 local Kind = Enums.NavOrderKind
 
@@ -41,6 +42,36 @@ function Nav.attach(physics)
     nav:setAvoidanceTuning(avoidance.horizonS, avoidance.clearanceRadii, avoidance.aimFactor)
     worldEntity = Entity.Create("NavWorldEntity", component)
     system = system or Systems.NavOrder()
+    NavSpeedCaps.reset()
+end
+
+---Holds the ship's orders to `speed` (game units per second) at most, whatever its flight profile
+---allows, until it is set again; nil lifts it. A formation's leader keeps its wing's pace by it.
+---@param ship Entity
+---@param speed number|nil
+function Nav.setMaxSpeed(ship, speed)
+    if speed then
+        local component = ship:get(Components.MaxSpeed)
+        if component then component:setSpeed(speed) else ship:add(Components.MaxSpeed(speed)) end
+    elseif ship:get(Components.MaxSpeed) then
+        ship:remove(Components.MaxSpeed)
+    end
+    local agent = ship:get(Components.NavAgent)
+    if agent and worldEntity then
+        NavSpeedCaps.limit(worldEntity:get(Components.NavWorld):getNav(), agent:getSlot(), speed)
+    end
+end
+
+---Makes a ship's nose hold its course at all times (`true`), as an aircraft flies, so it carves its
+---turns instead of sliding through them with its nose on the acceleration; `false` gives the
+---default back. For a ship that has a navigation agent; it lasts as long as the agent.
+---@param ship Entity
+---@param on boolean
+function Nav.setNoseOnCourse(ship, on)
+    local agent = ship:get(Components.NavAgent)
+    if agent and worldEntity then
+        worldEntity:get(Components.NavWorld):getNav():setNoseOnCourse(agent:getSlot(), on)
+    end
 end
 
 ---Cancels the orders that have not ended and destroys the navigation world. Call it before the
@@ -89,6 +120,16 @@ end
 ---@return table
 function Nav.Orders.Follow(spec)
     return { kind = Kind.Follow, target = spec.target, offset = spec.offset, facing = spec.facing,
+        priority = spec.priority }
+end
+
+---Flies through a point at top speed, braking only as far as `passSpeed` (game units a second; no
+---braking when nil), with no plan: for maneuvers, whose point moves (`Nav.retarget`). Never ends:
+---cancel it.
+---@param spec { target: Position, passSpeed: number|nil, facing: NavFacing|nil, priority: NavOrderPriorityId|nil }
+---@return table
+function Nav.Orders.Seek(spec)
+    return { kind = Kind.Seek, target = spec.target, passSpeed = spec.passSpeed, facing = spec.facing,
         priority = spec.priority }
 end
 
@@ -201,19 +242,30 @@ function Nav.update(dt)
     system:update(dt)
 end
 
+---Ends the order done, for a mover other than the navigation world that flew it (a virtual ship's).
+---@param order Entity
+function Nav.complete(order)
+    if system then system:complete(order) end
+end
+
 ---Asks for the order to end as cancelled; the system ends it at its next update.
 ---@param order Entity
 function Nav.cancel(order)
     order:get(Components.OrderStatus):requestCancel()
 end
 
----Changes the target of a MoveTo order; the ship's path is planned again.
+---Changes the target of a MoveTo order (the ship's path is planned again) or the point of a Seek.
 ---@param order Entity
 ---@param target NavTarget
 ---@param frame Entity|nil As the MoveTo spec's `frame`: a point target only
 function Nav.retarget(order, target, frame)
+    local seek = order:get(Components.SeekOrder)
+    if seek then
+        seek:setPoint(target)
+        return
+    end
     local moveTo = order:get(Components.MoveToOrder)
-    assert(moveTo, "Nav.retarget: not a MoveTo order")
+    assert(moveTo, "Nav.retarget: not a MoveTo or Seek order")
     moveTo:setTarget(target, frame)
 end
 

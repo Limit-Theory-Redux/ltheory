@@ -1,0 +1,85 @@
+local Registry = require("Core.ECS.Registry")
+local CoreEntities = require("Modules.Core.Entities")
+local Economy = require("Modules.Economy.Components")
+local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+
+-- Design: doc/script/player.md
+
+---The human player in the economy: a player entity with an account (`Config.game.player`), who owns
+---the ship they fly, its hold their cargo. Projects, contracts and markets take the player as any
+---other owner: a project the player sets is owned by the player entity, and what their ship earns is
+---paid into the player's account through the ship's ownership. The player is independent (no
+---faction), so only marauders are hostile to them.
+---@class PlayerManager
+local PlayerManager = Class("PlayerManager", function(self)
+    ---@type Entity|nil
+    self.player = nil
+    ---@type Entity|nil
+    self.ship = nil
+end)
+
+---Makes the player for a new game and gives them the ship: the ship is owned by the player, and its
+---hold is `holdCapacity`. A player made before is destroyed first.
+---@param ship Entity The ship the player flies
+---@param spec { name: string|nil, credits: number|nil, holdCapacity: number|nil }|nil `Config.game.player` by default
+---@return Entity player
+function PlayerManager:begin(ship, spec)
+    self:clear()
+    local config = Config.game.player
+    spec = spec or {}
+    local player = CoreEntities.Player(spec.name or config.name, true)
+    player:get(Economy.PlayerBankAccount):setAccountBalance(spec.credits or config.startCredits)
+    self.player = player
+    self:setShip(ship, spec.holdCapacity)
+    return player
+end
+
+---Gives the player a ship (a new one after a swap): the player owns it, and it has a hold.
+---@param ship Entity
+---@param holdCapacity number|nil
+function PlayerManager:setShip(ship, holdCapacity)
+    self.ship = ship
+    if not self.player or not ship then return end
+    local ownership = ship:get(Economy.Ownership)
+    if ownership then ownership:setOwner(self.player.id) else ship:add(Economy.Ownership(self.player.id)) end
+    local inventory = ship:get(Economy.Inventory) or ship:add(Economy.Inventory())
+    inventory:setCapacity(holdCapacity or Config.game.player.holdCapacity)
+end
+
+---Forgets the player (the game ended); the player entity is destroyed.
+function PlayerManager:clear()
+    if self.player and Registry:hasEntity(self.player) then Registry:destroyEntity(self.player) end
+    self.player, self.ship = nil, nil
+end
+
+---@return Entity|nil
+function PlayerManager:getPlayer()
+    return self.player and Registry:hasEntity(self.player) and self.player or nil
+end
+
+---@return Entity|nil
+function PlayerManager:getShip()
+    return self.ship and Registry:hasEntity(self.ship) and self.ship or nil
+end
+
+---@return number
+function PlayerManager:credits()
+    return AccountManager:balanceOf(self:getPlayer())
+end
+
+---What the ship carries: `{ itemId = count }`, and the hold's room by mass.
+---@return table<integer, integer> cargo, number usedMass, number capacity
+function PlayerManager:cargo()
+    local ship = self:getShip()
+    local inventory = ship and ship:get(Economy.Inventory)
+    if not inventory then return {}, 0, 0 end
+    local cargo = {}
+    for itemId in pairs(inventory:getInventory()) do
+        local count = InventoryManager:count(inventory, itemId)
+        if count > 0 then cargo[itemId] = count end
+    end
+    return cargo, InventoryManager:getMass(inventory), inventory:getCapacity()
+end
+
+return PlayerManager()

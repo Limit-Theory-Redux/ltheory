@@ -207,6 +207,32 @@ end
 
 ---@param state table
 ---@param dt number
+---Gathers the live Targetable contacts shots can hit this frame: each one's position, radius and
+---health, read once for all of a frame's projectiles, before their shots are stepped (the contacts'
+---positions don't change meanwhile).
+---@return table[] contacts
+function ProjectileSystem:refreshContacts()
+    local Registry = require("Core.ECS.Registry")
+    local CoreComponents = require("Modules.Core.Components")
+    local ConstructComponents = require("Modules.Constructs.Components")
+    local contacts = {}
+    for entity, targetable in Registry:iterEntities(ConstructComponents.Targetable) do
+        if targetable:isEnabled() then
+            local rbComponent = entity:get(PhysicsComponents.RigidBody)
+            local body = rbComponent and rbComponent:getRigidBody()
+            if body then
+                local position = body:getPos()
+                contacts[#contacts + 1] = {
+                    entity = entity, position = position, x = position.x, y = position.y, z = position.z,
+                    radius = rbComponent:getRadius() or 0, health = entity:get(CoreComponents.Health),
+                }
+            end
+        end
+    end
+    self.contacts = contacts
+    return contacts
+end
+
 function ProjectileSystem:update(state, dt)
     local targetDestroyed = false
     for index = #state.projectiles, 1, -1 do
@@ -265,46 +291,37 @@ function ProjectileSystem:update(state, dt)
             effect.life = math.max(0, component.remainingLifetime)
         end
 
-        -- Hit detection sweeps ALL live Targetable entities in the ECS
-        -- registry (multi-contact): the closest segment-sphere intersection
-        -- along this step wins. Guided projectiles keep their proximity
-        -- bonus against their own target; unguided shots hit whatever they
-        -- actually touch. The projectile's own source entity is excluded.
-        local Registry = require("Core.ECS.Registry")
-        local CoreComponents = require("Modules.Core.Components")
-        local ConstructComponents = require("Modules.Constructs.Components")
+        -- Hit detection sweeps every live Targetable contact (`refreshContacts`, gathered once a
+        -- frame): the closest segment-sphere intersection along this step wins. Guided projectiles
+        -- keep their proximity bonus against their own target; unguided shots hit whatever they
+        -- actually touch. The projectile's own source entity is excluded. A plain closest-approach
+        -- test rules out the contacts the step passes clear of before the exact intersection. The
+        -- ship that fired it is passed by too: its mounts sit inside its own bounds.
+        local contacts = self.contacts or self:refreshContacts()
         local bestHit, bestHitEntity, bestHitT = nil, nil, math.huge
-        for entity, targetable in
-            Registry:iterEntities(ConstructComponents.Targetable)
-        do
-            if entity ~= component.source
-                and targetable:isEnabled()
-            then
-                local health = entity:get(CoreComponents.Health)
-                if not health or not health:isDestroyed() then
-                    local rbComponent = entity:get(PhysicsComponents.RigidBody)
-                    local contactRadius = rbComponent and rbComponent:getRadius() or 0
-                    local guidance = component.guidance
-                    if guidance and guidance.proximityRadius
-                        and component.targetEntity == entity
+        local sx, sy, sz = startPosition.x, startPosition.y, startPosition.z
+        local length2 = stepDx * stepDx + stepDy * stepDy + stepDz * stepDz
+        local guidance = component.guidance
+        local proximity = guidance and guidance.proximityRadius
+        for i = 1, #contacts do
+            local contact = contacts[i]
+            local entity = contact.entity
+            if entity ~= component.source and entity ~= component.sourceShip then
+                local radius = contact.radius
+                if proximity and component.targetEntity == entity then radius = math.max(radius, proximity) end
+                if radius > 0 then
+                    local cx, cy, cz = contact.x - sx, contact.y - sy, contact.z - sz
+                    local t = length2 > 0 and (cx * stepDx + cy * stepDy + cz * stepDz) / length2 or 0
+                    if t < 0 then t = 0 elseif t > 1 then t = 1 end
+                    local qx, qy, qz = stepDx * t - cx, stepDy * t - cy, stepDz * t - cz
+                    if qx * qx + qy * qy + qz * qz <= radius * radius
+                        and (not contact.health or not contact.health:isDestroyed())
                     then
-                        contactRadius = math.max(
-                            contactRadius, guidance.proximityRadius)
-                    end
-                    if contactRadius > 0 then
-                        local contactBody = rbComponent
-                            and rbComponent:getRigidBody()
-                        if contactBody then
-                            local hit = self:segmentSphereHit(
-                                startPosition,
-                                endPosition,
-                                contactBody:getPos(),
-                                contactRadius)
-                            if hit and (hit.t or 1) < bestHitT then
-                                bestHit = hit
-                                bestHitEntity = entity
-                                bestHitT = hit.t or 1
-                            end
+                        local hit = self:segmentSphereHit(startPosition, endPosition, contact.position, radius)
+                        if hit and (hit.t or 1) < bestHitT then
+                            bestHit = hit
+                            bestHitEntity = entity
+                            bestHitT = hit.t or 1
                         end
                     end
                 end
@@ -312,6 +329,10 @@ function ProjectileSystem:update(state, dt)
         end
         if bestHit then
             local hitPosition = bestHit.position
+            -- A shield up stops the shot at its bubble.
+            local onShield = bestHitEntity and require("Modules.Constructs.Systems.ShieldSystem")
+                :surface(bestHitEntity.id, startPosition, hitPosition)
+            if onShield then hitPosition = onShield end
             body:setPos(Position(hitPosition.x, hitPosition.y, hitPosition.z))
             component.previousPosition = Position(
                 hitPosition.x,
@@ -343,7 +364,7 @@ function ProjectileSystem:update(state, dt)
                 -- Impact effect: shield shimmer vs hull strike,
                 -- data-driven from the projectile visual.impact def.
                 self:spawnImpactEffect(state, component.visual, hitPosition,
-                    defense and absorbed > 0)
+                    defense and absorbed > 0, bestHitEntity and bestHitEntity.id)
                 state.lastImpact = {
                     shotSerial = projectile.shotSerial,
                     mountId = projectile.mountId,
@@ -408,7 +429,8 @@ end
 ---@param effectDef table Projectile/beam effect definition (visual.impact)
 ---@param position Position|Vec3f Hit position
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
-function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp)
+---@param targetId integer|nil The entity hit (its impact lights are budgeted)
+function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, targetId)
     local impact = visual and visual.impact
     self.impactDiagCount = (self.impactDiagCount or 0) + 1
     if self.impactDiagCount <= 5 then
@@ -422,8 +444,16 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp)
     if not impact then
         return
     end
+    -- A shield hit lights the target's shield bubble (and holds off its recharge).
+    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position) end
     local preset = (shieldUp and impact.shield) or impact.hull
     if not preset then
+        return
+    end
+    -- A target lights a few impacts at once, the more lit the dimmer (`ImpactLightBudget`).
+    local intensity = require("Shared.Helpers.ImpactLightBudget").claim(targetId, preset.intensity,
+        preset.duration, Engine:getTime())
+    if not intensity then
         return
     end
     local ImpactEffectEntity =
@@ -432,7 +462,7 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp)
     local entity = ImpactEffectEntity(self.impactSerial, {
         position = Position(position.x, position.y, position.z),
         color = preset.color,
-        intensity = preset.intensity,
+        intensity = intensity,
         radius = preset.radius,
         duration = preset.duration,
     })
@@ -455,6 +485,7 @@ function ProjectileSystem:applyDamage(projectile, health, amount)
         return true
     end
     health:setCurrentHealth(health:getCurrentHealth() - damage)
+    require("Shared.Helpers.DamageEvents"):report(health:getEntityId(), projectile:getSource(), damage)
     return true
 end
 

@@ -10,6 +10,8 @@ local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 local ConstructComponents = require("Modules.Constructs.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
+local DockedScreen        = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
 
 -- NOTE: in-game input (pause, map, camera, autopilot) is owned by
 -- LimitTheoryRedux:onInput and the PlayerController; the In_Game view only
@@ -37,10 +39,26 @@ local hud = {
     zoneText = "",
     overlayLines = NO_LINES,
     cameraText = "", cameraAlpha = 0,
+    dockText = "", -- the dock prompt, or the docking's phase
+    docked = false, -- docked: the docked station screens replace the flight HUD
 }
+
+-- The keys the docking line names (the Dock and Undock bindings' keyboard keys).
+local DOCK_KEY, UNDOCK_KEY = "F", "J"
+
+local function updateDocking()
+    hud.dockText = PlayerDockingSystem:status(DOCK_KEY, UNDOCK_KEY)
+    hud.docked = PlayerDockingSystem:isDocked()
+    DockedScreen.update(hud.docked and PlayerDockingSystem:station() or nil)
+end
 
 local function hudVisible()
     return InGame.hudShown and InGame.player ~= nil
+end
+
+--- The flight HUD: shown with the HUD, except while docked, where the docked screens fill the window.
+local function flightHudVisible()
+    return hudVisible() and not hud.docked
 end
 
 ------------------------------------------------------------------------------
@@ -51,8 +69,16 @@ end
 local BOOST_SPEED_FACTOR = 1 + ShipFlightSystem.BOOST_GAIN
 
 -- Sized like the rest of the HUD: to the window height, times the UI Scale setting.
+-- It reads the player's ship, so it shows only while the camera is on that ship: flying it, or the
+-- orbit camera following it (not a station or another ship the orbit camera was pointed at).
+local function speedTapeVisible()
+    if not flightHudVisible() then return false end
+    local player = InGame.player
+    return player:isPiloting() or player:getOrbitTarget() == player:getShip()
+end
+
 local speedTape = UIComponent.SpeedTape {
-    visible = hudVisible,
+    visible = speedTapeVisible,
     scale = function() return Window:height() / 1080 * GameState.ui.hudScale end,
 }
 
@@ -218,6 +244,22 @@ function InGame:setHudShown(shown)
     self.hudShown = shown
 end
 
+-- The overlay text's place on screen, roughly: from the window's top-left corner, as wide as its
+-- longest line (in average glyph widths) and as tall as its lines under the zone line.
+local OVERLAY_TOP_PX, OVERLAY_LINE_PX, OVERLAY_GLYPH_PX, OVERLAY_LEFT_PX = 60, 24, 8.5, 40
+
+---Where the scenario's overlay text covers the screen, for what draws over the HUD to keep clear of
+---(world labels); nil while none shows.
+---@return { x: number, y: number, w: number, h: number }|nil
+function InGame:overlayRect()
+    local lines = hud.overlayLines
+    if not lines or #lines == 0 then return nil end
+    local longest = 0
+    for _, line in ipairs(lines) do longest = math.max(longest, #line) end
+    return { x = 0, y = 0, w = OVERLAY_LEFT_PX + longest * OVERLAY_GLYPH_PX,
+        h = OVERLAY_TOP_PX + #lines * OVERLAY_LINE_PX }
+end
+
 ---@param overlayLines (fun(): string[]|nil)|nil the scenario's text, a list of lines; nil = none
 function InGame:setOverlayLines(overlayLines)
     self.overlayLines = overlayLines
@@ -250,6 +292,7 @@ function InGame:onUpdate()
     updateZone(ship)
     hud.overlayLines = self.overlayLines and self.overlayLines() or NO_LINES
     updateCamera(player, dt)
+    updateDocking()
 end
 
 function InGame:onViewOpen(isPageOpen)
@@ -307,7 +350,7 @@ local autopilotRow = UIComponent.Container {
 -- Centre, slightly above: autopilot status over the travel drive text. The
 -- autopilot line keeps a fixed height, so the drive text never moves.
 local travelBlock = UIComponent.Container {
-    visible = hudVisible,
+    visible = flightHudVisible,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
     layoutType = GuiLayoutType.Vertical,
     childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
@@ -328,7 +371,7 @@ local travelBlock = UIComponent.Container {
 }
 
 local zoneLine = UIComponent.Container {
-    visible = hudVisible,
+    visible = flightHudVisible,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
     layoutType = GuiLayoutType.Vertical,
     childrenAlign = { AlignHorizontal.Left, AlignVertical.Top },
@@ -364,7 +407,7 @@ for i = 1, MAX_OVERLAY_LINES do
 end
 
 local scenarioText = UIComponent.Container {
-    visible = function() return hudVisible() and #hud.overlayLines > 0 end,
+    visible = function() return flightHudVisible() and #hud.overlayLines > 0 end,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
     layoutType = GuiLayoutType.Vertical,
     childrenAlign = { AlignHorizontal.Left, AlignVertical.Top },
@@ -374,7 +417,7 @@ local scenarioText = UIComponent.Container {
 }
 
 local cameraLabel = UIComponent.Container {
-    visible = function() return hudVisible() and hud.cameraText ~= "" end,
+    visible = function() return flightHudVisible() and hud.cameraText ~= "" end,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
     childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
     scale = hudScale,
@@ -408,6 +451,32 @@ local pausedText = UIComponent.Container {
     },
 }
 
+-- The docking line, low in the middle: the dock prompt near a station, or the docking's phase.
+local dockLine = UIComponent.Container {
+    visible = function() return flightHudVisible() and hud.dockText ~= "" end,
+    align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
+    layoutType = GuiLayoutType.Vertical,
+    childrenAlign = { AlignHorizontal.Center, AlignVertical.Bottom },
+    scale = hudScale,
+    padding = { 0, 150 },
+    contents = {
+        UIComponent.Text {
+            text = function() return hud.dockText end,
+            font = "Unageo-Medium",
+            size = 24,
+            color = AUTOPILOT_COLOR,
+            outline = true,
+        },
+    },
+}
+
+-- The docked station screens, over the whole window while docked (Views/Gameplay/Docked).
+local dockedScreens = UIComponent.RawInput {
+    fn = function()
+        if hudVisible() and hud.docked then DockedScreen.draw() end
+    end,
+}
+
 -- The running scenario's own HUD (Scenario.hud), drawn after the speed tape:
 -- each of its components draws while it is visible.
 local scenarioHud = {
@@ -425,10 +494,12 @@ end
 
 InGame:addContent(speedTape)
 InGame:addContent(scenarioHud)
+InGame:addContent(dockLine)
 InGame:addContent(travelBlock)
 InGame:addContent(zoneLine)
 InGame:addContent(scenarioText)
 InGame:addContent(cameraLabel)
+InGame:addContent(dockedScreens)
 InGame:addContent(pausedText)
 
 return InGame

@@ -101,13 +101,14 @@ local function updateDrive(dt, drive, input, rb, profile)
     drive:setCurrentMult(currentMult)
 end
 
---- Advance the drive of every ship that has one.
+--- Advance the drive of every ship that has one and controls (a virtual ship, which has none, keeps
+--- its drive for the estimates of its legs but isn't flown by it).
 ---@param dt number Delta time
 function TravelDriveSystem:update(dt)
     for shipEntity, drive in Registry:iterEntities(ConstructComponents.TravelDrive) do
         local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
         local rb = rbCmp and rbCmp:getRigidBody()
-        if rb then
+        if rb and shipEntity:get(ConstructComponents.ControlInput) then
             local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
             updateDrive(dt, drive, shipEntity:get(ConstructComponents.ControlInput), rb, profile)
         end
