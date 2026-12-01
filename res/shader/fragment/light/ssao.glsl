@@ -28,6 +28,7 @@ layout(std140) uniform Params {
     float strength;    // 0 none .. 1 full
     float maxDistance; // beyond this from the eye, no occlusion (it would be sub-pixel)
     float bias;        // world units: a tap this close behind the surface still counts as open
+    float radiusPerDistance; // the radius is at most this share of the point's distance
 };
 
 #group 3
@@ -47,6 +48,11 @@ void main() {
     }
     vec3 V = normalize(worldDir);
     vec3 p = V * depth;
+    // The neighbourhood scales with the distance (and so with what fills the
+    // screen): a ship a hundredth of a unit across, close by, samples round
+    // its own hull, not three units of the rock behind it.
+    float r = min(radius, depth * radiusPerDistance);
+    float biasHere = min(bias, 0.02 * r);
     vec3 N = decodeNormal(nm.xy);
     if (dot(N, V) > 0.0) N = -N;   // a normal seen from behind (thin parts)
 
@@ -65,10 +71,10 @@ void main() {
     for (int i = 0; i < TAPS; i++) {
         float fi = (float(i) + 0.5) / float(TAPS);
         // cosine-weighted hemisphere: a golden-angle spiral on the disc, lifted
-        float r = sqrt(fi);
+        float rd = sqrt(fi);
         float a = float(i) * 2.39996323;
-        vec3 dir = T * (r * cos(a)) + B * (r * sin(a)) + N * sqrt(max(0.0, 1.0 - fi));
-        float s = radius * mix(0.15, 1.0, fract(fi + j) * fract(fi + j));
+        vec3 dir = T * (rd * cos(a)) + B * (rd * sin(a)) + N * sqrt(max(0.0, 1.0 - fi));
+        float s = r * mix(0.15, 1.0, fract(fi + j) * fract(fi + j));
         vec3 q = p + dir * s;
 
         vec3 vq = viewRot * q;
@@ -79,12 +85,12 @@ void main() {
         if (dScene <= 0.0) continue;
         float dTap = length(q);
         float behind = dTap - dScene;            // > 0: the tap is inside something
-        if (behind > bias) {
-            occ += smoothstep(0.0, 1.0, radius / max(behind, 1e-4));  // far behind: an unrelated occluder
+        if (behind > biasHere) {
+            occ += smoothstep(0.0, 1.0, r / max(behind, 1e-4));  // far behind: an unrelated occluder
         }
     }
     float ao = 1.0 - strength * occ / float(TAPS);
-    // Fade out toward maxDistance, where a radius is a fraction of a pixel
+    // Fade out toward maxDistance, where the radius is a fraction of a pixel
     ao = mix(ao, 1.0, smoothstep(0.6 * maxDistance, maxDistance, depth));
     outColor = vec4(ao, ao, ao, 1.0);
 }
