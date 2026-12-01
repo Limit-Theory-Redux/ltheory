@@ -4,8 +4,8 @@
 -- by the order's plan first.
 --   ship 1: the order names the plane, which is the xz plane;
 --   ship 2: the order names none, so the plane is the one the ship is in when it gets to the circle.
--- The circle's radius is the order's stand-off, hundreds of kilometres, so a ship is judged after it
--- has turned a part of a turn: a whole one takes many minutes.
+-- The circle's radius is the order's altitude in radii of the body, hundreds of kilometres, so a ship is
+-- judged after it has turned a part of a turn: a whole one takes many minutes.
 local NavigationSandbox = require("States.App.Tests.NavigationSandbox")
 
 local ORBIT_RADIUS_M = 600000

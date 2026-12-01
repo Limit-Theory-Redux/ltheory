@@ -3,7 +3,7 @@ use glam::DVec3;
 use crate::agent::{AT_REST_RADII_PER_S, AXIS_COUNT, Agent, AgentId, Body, Goal, Profile, Speed};
 use crate::avoidance::{AvoidanceTuning, Peer, Peers, Sphere, avoid};
 use crate::behaviour::{Behaviour, Wanted, facing_toward, rest_facing, steer};
-use crate::controller::control;
+use crate::controller::{StepGains, control};
 use crate::obstacle::{Obstacle, ObstacleKey};
 
 /// The navigation state of one simulated space: its agents, the obstacles around them, and the
@@ -64,6 +64,8 @@ struct StepScene<'a> {
     spheres: &'a mut Vec<Sphere>,
     peers: &'a [Peer],
     tuning: &'a AvoidanceTuning,
+    /// The loop gains of the step.
+    gains: StepGains,
 }
 
 impl StepScene<'_> {
@@ -100,6 +102,7 @@ impl StepScene<'_> {
                 tracked: agent.tracked,
                 all: self.peers,
             },
+            self.gains.velocity,
             &mut agent.commitment,
             self.spheres,
         );
@@ -336,6 +339,9 @@ impl World {
     /// after `dt` seconds have passed since the last step. The agents whose avoidance period has
     /// run out avoid the obstacles; see [`set_avoidance_period`](World::set_avoidance_period).
     ///
+    /// The axes are meant to be held for as long as the step just passed: the control loops'
+    /// gains are lowered for a long one, so that holding the axes doesn't overshoot.
+    ///
     /// # Panics
     /// If `dt` is negative or not finite.
     pub fn step(&mut self, dt: f64) {
@@ -384,6 +390,7 @@ impl World {
             spheres: &mut self.spheres,
             peers: &self.peers,
             tuning: &self.tuning,
+            gains: StepGains::for_step(dt),
         };
         let slots = self.axes.iter_mut().zip(&mut self.arrived);
         // The place of the agent being steered among the live ones: its sphere's place in the
@@ -408,7 +415,8 @@ impl World {
             let frame = agent.frame_velocity;
             let body = agent.body.seen_from(frame);
             let behaviour = behaviour.seen_from(frame);
-            let (toward_goal, goal) = steer(&behaviour, &body, &agent.profile);
+            let (toward_goal, goal) =
+                steer(&behaviour, &body, &agent.profile, shared.gains.velocity);
             let wanted = if agent.is_due(self.clock) {
                 let wanted = shared.avoid(agent, index, (own, last), (&body, toward_goal, goal));
                 agent.held = (wanted != toward_goal).then_some(wanted);
@@ -423,7 +431,14 @@ impl World {
                 .facing
                 .and_then(|point| facing_toward(&body, point))
                 .or_else(|| rest_facing(&behaviour, &body, &goal));
-            *axes = control(&body, &agent.profile, &wanted, facing, agent.nose_on_course);
+            *axes = control(
+                &body,
+                &agent.profile,
+                &wanted,
+                facing,
+                agent.nose_on_course,
+                shared.gains,
+            );
             *arrived = has_reached(
                 &body,
                 goal,

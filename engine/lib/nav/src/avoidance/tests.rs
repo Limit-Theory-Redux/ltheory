@@ -1,5 +1,11 @@
 use super::*;
 use crate::agent::{Frame, MIN_ARRIVAL_RADII};
+use crate::controller::VELOCITY_GAIN;
+
+/// The braking limit of the velocity loop of a short step, shadowing the glob import.
+fn stopping_speed(profile: &Profile, distance: f64) -> f64 {
+    crate::braking::stopping_speed(profile, distance, VELOCITY_GAIN)
+}
 
 const RADIUS: f64 = 1.0;
 const MAX_SPEED: f64 = 100.0;
@@ -63,6 +69,7 @@ fn avoid_default(body: &Body, wanted: Wanted, obstacles: &[Obstacle]) -> Wanted 
         &AvoidanceTuning::default(),
         None,
         Peers::alone(),
+        VELOCITY_GAIN,
         &mut None,
         &mut Vec::new(),
     )
@@ -169,6 +176,7 @@ fn a_detour_stays_under_the_speed_cap() {
         &AvoidanceTuning::default(),
         None,
         Peers::alone(),
+        VELOCITY_GAIN,
         &mut None,
         &mut Vec::new(),
     );
@@ -361,6 +369,7 @@ fn avoid_with_drag(body: &Body, wanted: Wanted, obstacles: &[Obstacle]) -> Wante
         &AvoidanceTuning::default(),
         None,
         Peers::alone(),
+        VELOCITY_GAIN,
         &mut None,
         &mut Vec::new(),
     )
@@ -663,6 +672,7 @@ fn avoid_remembering(
         &AvoidanceTuning::default(),
         None,
         Peers::alone(),
+        VELOCITY_GAIN,
         commitment,
         &mut Vec::new(),
     )
@@ -977,6 +987,7 @@ fn avoid_among(
             tracked,
             all: &[own, other],
         },
+        VELOCITY_GAIN,
         &mut None,
         &mut Vec::new(),
     )
