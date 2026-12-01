@@ -27,6 +27,11 @@ local FreeCameraController = Subclass("FreeCameraController", CameraController, 
 
     self.mouseCaptured = false
 
+    -- `config.wallClock`: move on wall-clock time, not the frame's delta time,
+    -- which is 0 while the sim is paused (photo mode flies a paused scene)
+    self.wallClock = config.wallClock == true
+    self.lastTime = nil
+
     local rot = self:getRotation()
     local euler = rot:toEuler()
     self.yaw = euler.y
@@ -36,6 +41,11 @@ end)
 
 ---@param dt number
 function FreeCameraController:onInput(dt)
+    if self.wallClock then
+        local now = Engine:getTime()
+        dt = self.lastTime and math.min(now - self.lastTime, 0.1) or 0
+        self.lastTime = now
+    end
     if not self.enabled or not Window:isFocused() then return end
 
     -- Update action bindings
@@ -148,6 +158,27 @@ function FreeCameraController:move(direction, speed, dt)
 
     pos = pos + Position(self.velocity.x * dt, self.velocity.y * dt, self.velocity.z * dt)
     self:setPosition(pos)
+end
+
+--- Places the camera at `pos` turned as `rot`, at rest.
+---@param pos Position
+---@param rot Quat
+function FreeCameraController:place(pos, rot)
+    self:setPosition(pos)
+    self:setRotation(rot)
+    local euler = rot:toEuler()
+    self.yaw, self.pitch, self.roll = euler.y, euler.x, euler.z
+    self.velocity = Vec3f(0, 0, 0)
+    self.lastTime = nil
+end
+
+--- Levels the roll, keeping the heading: the camera's up turns back toward the world's up.
+function FreeCameraController:level()
+    local forward = self:getRotation():getForward()
+    if math.abs(forward.y) > 0.999 then return end
+    self:setRotation(Quat.FromLook(forward, Vec3f(0, 1, 0)))
+    local euler = self:getRotation():toEuler()
+    self.yaw, self.pitch, self.roll = euler.y, euler.x, euler.z
 end
 
 function FreeCameraController:setAngles(yaw, pitch, roll)

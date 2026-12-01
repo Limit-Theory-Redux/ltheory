@@ -12,6 +12,7 @@ local Primitive           = require("Shared.Generation.Meshes.Primitive")
 local GenUtil             = require("Core.ECS.Mesh.Util.GenUtil")
 local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
+local NebulaCloudSystem   = require("Modules.CelestialObjects.Systems.NebulaCloudSystem")
 local SpatialComponents   = require("Modules.Spatial.Components")
 
 ---@class SolarSystemVisualizer
@@ -47,6 +48,9 @@ function SolarSystemVisualizer:materialize(physicsWorld)
             end
         end
     end
+
+    -- Local nebula and dust clouds round the planets (by their seeds)
+    NebulaCloudSystem:populate(physicsWorld)
 
     self:_hideEmptyRenders()
 end
@@ -404,10 +408,10 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     local outerRadius = orbitRadius + width * 0.5
     local mesh = Primitive.Ring(innerRadius, outerRadius, 128)
 
-    -- rMin, rMax and the seed are this ring's parameters; the rest (ringHeight,
-    -- rotationSpeed, twistFactor, debug off) are the PlanetRing defaults.
+    -- rMin, rMax, the planet's radius and the seed are this ring's parameters;
+    -- the rest (rotationSpeed, debug off) are the PlanetRing defaults.
     local matRing = Materials.PlanetRing:instance()
-    PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed)
+    PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, planetScale)
 
     local renderCmp = entity:get(RenderComp)
     if not renderCmp then
@@ -433,6 +437,15 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     rbCmp:setRigidBody(rb)
     if physicsWorld then
         physicsWorld:addRigidBody(rb)
+    end
+
+    -- The planet lies in the band's shadow: its surface material gets the ring
+    -- (the band's normal is +y turned about +x by the tilt).
+    local planetRender = parentEntity and parentEntity:get(RenderComp)
+    local planetMat = planetRender and planetRender:getMeshes() and planetRender:getMeshes()[1]
+    if planetMat and planetMat.material then
+        PlanetMaterials.planetRing(planetMat.material, Vec3f(0, math.cos(tiltRad), math.sin(tiltRad)),
+            innerRadius, outerRadius, seed)
     end
 
     -- ROCKS: the ring band is populated by the asteroid BELT system

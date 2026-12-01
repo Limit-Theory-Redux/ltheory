@@ -445,8 +445,13 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
         targetEntity = targetEntity,
         bodyMesh = nil,
     })
+    -- Each shot's own phase for its look's noise (`ProjectileRenderSystem`).
+    local shot = entity:get(ConstructComponents.Projectile)
+    shot.seed = (shotSerial * 0.618034) % 1 * 97
     -- The ship that fired it: its own hull is never hit (the mount sits inside its bounds).
-    entity:get(ConstructComponents.Projectile).sourceShip = self.ship
+    shot.sourceShip = self.ship
+    -- How hard it hits shields and hulls, against its damage (an ion bolt strips shields).
+    shot.shieldMultiplier, shot.hullMultiplier = projectile.shieldMultiplier, projectile.hullMultiplier
     table.insert(self.projectiles, {
         entity = entity,
         body = entity:get(PhysicsComponents.RigidBody):getRigidBody(),

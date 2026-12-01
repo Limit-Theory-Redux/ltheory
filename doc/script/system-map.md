@@ -6,7 +6,7 @@
 
 `RouteOverlayRenderSystem:draw(overlay, toScreen, ctx)` takes an overlay table (`shipPos`, `targetPos`, `route`, `flown`, `progress`, `planning`) and draws:
 
-- the target, the next waypoint, and the distance and ETA;
+- the target, the next waypoint, and at the first leg the distance from the ship to the target (`overlay.targetPos`) with the ETA;
 - the legs the ship has left to fly (`overlay.route`, from `Nav.route`), in white;
 - the legs it has already passed (`overlay.flown`, from `Nav.routeFlown`), in a dimmer blue-grey, ending at the ship.
 
