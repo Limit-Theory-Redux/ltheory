@@ -8,7 +8,7 @@ Config.gen.nebulaClouds = {
     blobs           = { 7, 11 },     -- additive blobs per cloud
     carves          = { 2, 4 },      -- carving blobs per cloud (lanes and holes)
     flatten         = { 0.35, 0.8 }, -- a blob's shortest radius against its longest
-    density         = 6.0,           -- x the space haze's density at a blob's centre
+    density         = 2.5,           -- x the space haze's density at a blob's centre (translucent, not a wall)
     -- The dust's tints: cool emission, warm dust, pale gas (each cloud picks one,
     -- then varies it per blob); mixed with the nebula's hue when lit
     tints = {

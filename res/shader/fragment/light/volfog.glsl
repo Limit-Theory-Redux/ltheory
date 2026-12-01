@@ -196,7 +196,10 @@ vec4 marchBlobs(vec3 V, float limit, float jitter, vec3 sunLight, vec3 ambient) 
             float a = 1.0 - exp(-spaceFogDensity * dens * dt);
             // dust toward the star, through this blob (its mean profile is a half)
             vec2 toSun = blobInterval(i, p, lightDir);
-            float tSun = exp(-blobSelfShadow * spaceFogDensity * w * 0.5 * max(toSun.y, 0.0));
+            // Light scattered many times inside the dust reaches deeper than the
+            // direct beam: a third of it falls off four times slower.
+            float tau = blobSelfShadow * spaceFogDensity * w * 0.5 * max(toSun.y, 0.0);
+            float tSun = mix(exp(-tau), exp(-0.25 * tau), 0.35);
             float vis = occluderCount > 0 ? sunVisibility(p, allOccluders) : 1.0;
             vec3 light = sunLight * (blobScatter * phase * tSun * vis) + ambient * blobAmbient;
             scat += T * a * light * blobColor[i].rgb;
