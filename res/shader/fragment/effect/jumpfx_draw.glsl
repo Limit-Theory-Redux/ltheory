@@ -11,8 +11,6 @@
 //   1 flash    the jump out or the arrival: a white-hot core with spikes
 //   2 streak   the warp streak: brightest at the ship's end (uv.y = 1),
 //              thinning down its length
-//   3 shock    the arrival's shockwave: a ring that runs outward and fades,
-//              torn by noise, with a faint fill behind its front
 //   4 flare    the engines lighting for the jump: a wide horizontal flare
 //
 //   drawUser[0]: rgb colour, w shape
@@ -76,20 +74,6 @@ vec3 streak(vec2 p) {
   return hot(c, core * body * fade * 0.7);
 }
 
-vec3 shock(vec2 p) {
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float front = sqrt(progress);
-  // Torn along its length by smooth noise round the ring (cos/sin: no seam).
-  float tear = smoothNoise(vec2(cos(a), sin(a)) * 3.0 + seed * 7.0 + progress * 1.5);
-  float thick = mix(0.015, 0.07, progress) * (0.5 + tear);
-  float ring = exp(-pow((r - front) / thick, 2.0));
-  float fill = smoothstep(front, 0.0, r) * 0.15 * (1.0 - front);
-  float fade = pow(1.0 - progress, 1.5);
-  vec3 c = tint * (ring * 2.5 + fill) * fade;
-  return hot(c, ring * fade * 0.4);
-}
-
 vec3 flare(vec2 p) {
   float k = progress;
   float wide = exp(-abs(p.y) * 40.0) * exp(-abs(p.x) * 1.5);
@@ -105,7 +89,6 @@ void main() {
   if (shape < 0.5) c = charge(p);
   else if (shape < 1.5) c = flash(p);
   else if (shape < 2.5) c = streak(p);
-  else if (shape < 3.5) c = shock(p);
   else c = flare(p);
   // Nothing at the quad's edge.
   float edge = shape > 1.5 && shape < 2.5 ? 1.0 : smoothstep(1.0, 0.9, length(p));
