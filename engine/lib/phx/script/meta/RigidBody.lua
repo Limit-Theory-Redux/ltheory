@@ -129,6 +129,11 @@ function RigidBody:getVelocity(result) end
 ---@param result Vec3f [out]
 function RigidBody:getVelocityA(result) end
 
+-- The moments of inertia of this object's own collider about its principal axes: its local
+-- x, y and z axes once its mass is set axis-aligned.
+---@param result Vec3f [out]
+function RigidBody:getInertiaLocal(result) end
+
 -- When disabled, the object will pass through others without colliding.
 -- Physics queries still return it.
 ---@param collidable boolean
