@@ -34,7 +34,7 @@ Config.render.spaceLight = {
         steps        = 6,    -- samples through each blob a ray crosses (the main cost)
         scatter      = 1.0,  -- how much of the star's light the dust scatters toward the eye
         ambient      = 0.6,  -- how much of the nebula's light it scatters
-        selfShadow   = 1.5,  -- how dark the dust's far side from the star gets
+        selfShadow   = 0.8,  -- how dark the dust's far side from the star gets
         wispiness    = 0.8,  -- how much the noise breaks the blobs into wisps (0..1)
         maxDistance  = 2.0e5, -- beyond this from the eye a cloud is not drawn
     },
