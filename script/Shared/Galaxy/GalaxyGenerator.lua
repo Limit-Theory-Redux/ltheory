@@ -103,6 +103,7 @@ function GalaxyGenerator.generate(ruleset, seed)
             candidates = ruleValue(rng, placement.candidates, context, "galaxy.placement.candidates", 5),
             sigma = ruleValue(rng, placement.sigma, context, "galaxy.placement.sigma", 1.9),
             densityWeight = ruleValue(rng, placement.densityWeight, context, "galaxy.placement.densityWeight", 1),
+            cutoff = ruleValue(rng, placement.cutoff, context, "galaxy.placement.cutoff", 0.05),
         })
     end
     local peak = 0

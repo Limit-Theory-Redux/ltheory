@@ -76,8 +76,9 @@ The placement and the links follow Cornflakes's process from the team's design d
    candidate spacings; the one whose energy most exceeds its target goes, and its share comes off its
    neighbours' energies. The target is the energy `count` systems spread evenly would have, scaled by
    the density there over the mean (by `placement.densityWeight`: 0 even, 1 following the density),
-   so dense places keep more systems. Every system keeps the candidates' minimum distance (blue
-   noise). A seed-offset tiled blue-noise texture (projective blue noise) can replace the candidates
+   so dense places keep more systems. Candidates where the density is below `placement.cutoff`
+   (5%) of the mean are dropped first, since thinning alone leaves a sparse floor of systems where
+   the density is nearly zero. Every system keeps the candidates' minimum distance (blue noise). A seed-offset tiled blue-noise texture (projective blue noise) can replace the candidates
    later without changing the interface.
 2. **Links.** The Delaunay triangulation (Bowyer-Watson, 2D or 3D) is the set of possible links. Its
    minimum spanning tree (Kruskal, by length) links everything. Each system draws how many links it

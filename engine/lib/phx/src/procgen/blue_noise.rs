@@ -9,6 +9,10 @@
 //!    spread evenly, scaled by the density there over the mean (by `density_weight`: 0 spreads them
 //!    evenly, 1 follows the density), so dense places keep more points.
 //!
+//! Candidates where the density is below `cutoff` of the mean are dropped first: places the density
+//! leaves (near) empty are not part of the galaxy, and thinning alone would leave a sparse floor of
+//! points there.
+//!
 //! The result keeps the candidates' minimum spacing everywhere and follows the density.
 
 use super::DensityField;
@@ -139,7 +143,8 @@ impl BluePoints {
     /// and, in 3D, `height` of the plane, by void-and-cluster thinning of Poisson-disc candidates
     /// against `field`. `candidates_per_point` (default 5 when 0), `sigma_factor` (the energy's
     /// Gaussian width in candidate spacings, default 1.9 when 0) and `density_weight` (0 even, 1
-    /// following the density) tune it. Deterministic from `seed`.
+    /// following the density) tune it; candidates below `cutoff` times the mean density are dropped
+    /// first. Deterministic from `seed`.
     pub fn sample(
         field: &DensityField,
         count: u32,
@@ -148,6 +153,7 @@ impl BluePoints {
         candidates_per_point: f64,
         sigma_factor: f64,
         density_weight: f64,
+        cutoff: f64,
         seed: u64,
     ) -> BluePoints {
         let dims = field.dims();
@@ -186,14 +192,24 @@ impl BluePoints {
             spacing *= 0.7;
             cand = poisson_disc(&mut rng, dims, radius, height, spacing);
         }
+        // Dropped where the density is (nearly) zero, while enough remain.
+        let mut dens: Vec<f64> = cand
+            .iter()
+            .map(|p| field.sample(p[0], p[1], p[2], 0.0))
+            .collect();
+        let floor = cutoff.max(0.0) * dens.iter().sum::<f64>() / dens.len().max(1) as f64;
+        if dens.iter().filter(|&&d| d >= floor).count() > count {
+            let mut i = 0;
+            cand.retain(|_| {
+                i += 1;
+                dens[i - 1] >= floor
+            });
+            dens.retain(|&d| d >= floor);
+        }
         let n = cand.len();
         out.candidates = n as u32;
 
         // 2. Void-and-cluster thinning.
-        let dens: Vec<f64> = cand
-            .iter()
-            .map(|p| field.sample(p[0], p[1], p[2], 0.0))
-            .collect();
         let peak = dens.iter().cloned().fold(0.0, f64::max).max(1e-12);
         let mean = (dens.iter().sum::<f64>() / n as f64).max(1e-12);
         let sigma = sigma_factor * spacing;
@@ -309,8 +325,8 @@ mod tests {
         for dims in [2, 3] {
             let f = field(dims);
             for count in [1, 25, 300, 1000] {
-                let a = BluePoints::sample(&f, count, 1.0, 0.2, 0.0, 0.0, 1.0, 3);
-                let b = BluePoints::sample(&f, count, 1.0, 0.2, 0.0, 0.0, 1.0, 3);
+                let a = BluePoints::sample(&f, count, 1.0, 0.2, 0.0, 0.0, 1.0, 0.05, 3);
+                let b = BluePoints::sample(&f, count, 1.0, 0.2, 0.0, 0.0, 1.0, 0.05, 3);
                 assert_eq!(a.count(), count, "dims {dims} count {count}");
                 assert!(a.candidate_count() > count);
                 assert_eq!(a.x, b.x);
@@ -332,7 +348,7 @@ mod tests {
     fn follows_the_density() {
         // More points near the dense core than the same area at the rim.
         let f = field(2);
-        let p = BluePoints::sample(&f, 600, 1.0, 0.0, 0.0, 0.0, 1.0, 11);
+        let p = BluePoints::sample(&f, 600, 1.0, 0.0, 0.0, 0.0, 1.0, 0.05, 11);
         let near = (0..p.count())
             .filter(|&i| p.x(i).hypot(p.y(i)) < 0.3)
             .count();
@@ -345,7 +361,7 @@ mod tests {
         // The ring 0.7..0.76 has about the area of the disc of radius 0.3.
         assert!(near > 2 * far.max(1), "near {near} far {far}");
         // With no density weight, about even.
-        let even = BluePoints::sample(&f, 600, 1.0, 0.0, 0.0, 0.0, 0.0, 11);
+        let even = BluePoints::sample(&f, 600, 1.0, 0.0, 0.0, 0.0, 0.0, 0.05, 11);
         let near_even = (0..even.count())
             .filter(|&i| even.x(i).hypot(even.y(i)) < 0.3)
             .count();

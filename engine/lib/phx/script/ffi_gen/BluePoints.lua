@@ -18,7 +18,7 @@ function Loader.defineType()
     do -- C Definitions
         ffi.cdef [[
             void        BluePoints_Free           (BluePoints*);
-            BluePoints* BluePoints_Sample         (DensityField const* field, uint32 count, double radius, double height, double candidatesPerPoint, double sigmaFactor, double densityWeight, uint64 seed);
+            BluePoints* BluePoints_Sample         (DensityField const* field, uint32 count, double radius, double height, double candidatesPerPoint, double sigmaFactor, double densityWeight, double cutoff, uint64 seed);
             uint32      BluePoints_Count          (BluePoints const*);
             uint32      BluePoints_CandidateCount (BluePoints const*);
             double      BluePoints_X              (BluePoints const*, uint32 i);
@@ -30,8 +30,8 @@ function Loader.defineType()
 
     do -- Global Symbol Table
         BluePoints = {
-            Sample         = function(field, count, radius, height, candidatesPerPoint, sigmaFactor, densityWeight, seed)
-                local _instance = libphx.BluePoints_Sample(field, count, radius, height, candidatesPerPoint, sigmaFactor, densityWeight, seed)
+            Sample         = function(field, count, radius, height, candidatesPerPoint, sigmaFactor, densityWeight, cutoff, seed)
+                local _instance = libphx.BluePoints_Sample(field, count, radius, height, candidatesPerPoint, sigmaFactor, densityWeight, cutoff, seed)
                 return Core.ManagedObject(_instance, libphx.BluePoints_Free)
             end,
         }

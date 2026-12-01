@@ -13,6 +13,7 @@ local BlueNoise = {}
 ---@field candidates number|nil Candidates per point wanted (default 5)
 ---@field sigma number|nil The thinning's Gaussian width in candidate spacings (default 1.9)
 ---@field densityWeight number|nil 0 spreads the points evenly, 1 follows the density (default 1)
+---@field cutoff number|nil Candidates below this share of the mean density are dropped (default 0.05)
 
 ---@param o BlueNoiseOptions
 ---@return number[] xs
@@ -22,7 +23,7 @@ local BlueNoise = {}
 ---@return integer candidates
 function BlueNoise.sample(o)
     local points = BluePoints.Sample(o.field.native, o.count, o.radius or 1, o.height or 0, o.candidates or 0,
-        o.sigma or 0, o.densityWeight or 1, o.rng:get31())
+        o.sigma or 0, o.densityWeight or 1, o.cutoff or 0.05, o.rng:get31())
     local xs, ys, zs, ds = {}, {}, {}, {}
     for i = 1, points:count() do
         xs[i], ys[i], zs[i], ds[i] = points:x(i - 1), points:y(i - 1), points:z(i - 1), points:density(i - 1)

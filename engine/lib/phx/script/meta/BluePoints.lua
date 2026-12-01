@@ -8,7 +8,8 @@ BluePoints = {}
 -- and, in 3D, `height` of the plane, by void-and-cluster thinning of Poisson-disc candidates
 -- against `field`. `candidates_per_point` (default 5 when 0), `sigma_factor` (the energy's
 -- Gaussian width in candidate spacings, default 1.9 when 0) and `density_weight` (0 even, 1
--- following the density) tune it. Deterministic from `seed`.
+-- following the density) tune it; candidates below `cutoff` times the mean density are dropped
+-- first. Deterministic from `seed`.
 ---@param field DensityField
 ---@param count integer
 ---@param radius number
@@ -16,9 +17,10 @@ BluePoints = {}
 ---@param candidatesPerPoint number
 ---@param sigmaFactor number
 ---@param densityWeight number
+---@param cutoff number
 ---@param seed integer
 ---@return BluePoints
-function BluePoints.Sample(field, count, radius, height, candidatesPerPoint, sigmaFactor, densityWeight, seed) end
+function BluePoints.Sample(field, count, radius, height, candidatesPerPoint, sigmaFactor, densityWeight, cutoff, seed) end
 
 -- Points placed.
 ---@return integer

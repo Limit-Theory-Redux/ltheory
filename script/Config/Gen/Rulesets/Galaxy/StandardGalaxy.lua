@@ -95,6 +95,9 @@ local Ruleset = {
             candidates = { type = Rule.Fixed, value = 5 },
             sigma = { type = Rule.Fixed, value = 1.9 },
             densityWeight = { type = Rule.Fixed, value = 1 },
+            -- Candidates where the density is below this share of the mean are dropped first: the
+            -- places the density leaves empty are not part of the galaxy.
+            cutoff = { type = Rule.Fixed, value = 0.05 },
         },
         -- Below this density (of the densest system's), a system lies in the Halo region.
         haloDensity = 0.12,
