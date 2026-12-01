@@ -15,7 +15,7 @@
 -- numpad 5 the grid, numpad 0 close-up / turntable.
 -- Environment: LTHEORY_ASTEROID_SEED=<n> the first column's seed (1 by default),
 -- LTHEORY_ASTEROID_COLUMNS=<n> seeds per row (6), LTHEORY_ASTEROID_VIEW=grid|turntable|close|ores|palette,
--- LTHEORY_ASTEROID_ORE=<item> another ore on the close-up.
+-- LTHEORY_ASTEROID_ORE=<item> another ore on the close-up, LTHEORY_ASTEROID_CAM=<yaw,pitch> its camera angle.
 
 local Application             = require("States.Application")
 local Registry                = require("Core.ECS.Registry")
@@ -222,7 +222,9 @@ function AsteroidGalleryTestbed:showClose(index)
     local ore = oreName and Items.RawMaterials[oreName] and Items.RawMaterials[oreName].id
     self:place(self.rocks[index], Position(0, 0, 0), GRID_TURN, ore)
     -- A little above and to the side: the key light grazes the near face
-    self.camera:setAngles(-0.35, 0.15)
+    -- (LTHEORY_ASTEROID_CAM=<yaw,pitch> another angle, radians)
+    local yaw, pitch = (os.getenv("LTHEORY_ASTEROID_CAM") or ""):match("([-%d%.]+)%D+([-%d%.]+)")
+    self.camera:setAngles(tonumber(yaw) or -0.35, tonumber(pitch) or 0.15)
     self.camera:setDistances({ distance = RADIUS * 2.4, minDistance = RADIUS * 1.05, maxDistance = 100, zoomRatio = 0.15 })
 end
 
@@ -264,8 +266,10 @@ function AsteroidGalleryTestbed:onInit()
     CameraManager:setActiveCamera(CAMERA_NAME)
     self.camera:enable()
 
-    -- Fill (cool, low left) and rim (warm, behind) lights, so the shadow sides show their shape
-    -- (LTHEORY_ASTEROID_FILL=<fill,rim> their intensities, 0 turns them off)
+    -- Fill (cool, low left) and rim (warm, behind) lights, so the shadow sides show their shape,
+    -- and two soft neutral bounces (low right, and from below) at a third of the fill, so no
+    -- face turned from all of them goes black (LTHEORY_ASTEROID_FILL=<fill,rim> their
+    -- intensities, the bounces following the fill; 0 turns them off)
     local span = SPACING * math.max(COLUMNS, #self.rows)
     local fill, rim = 2.5, 3.0
     local f = os.getenv("LTHEORY_ASTEROID_FILL")
@@ -273,6 +277,8 @@ function AsteroidGalleryTestbed:onInit()
     for _, light in ipairs({
         { Position(-span, -span * 0.3, span * 0.8), Color(0.55, 0.7, 1.0, 1.0), span * 3, fill },
         { Position(span * 0.2, span * 0.6, -span * 1.2), Color(1.0, 0.8, 0.6, 1.0), span * 3, rim },
+        { Position(span, -span * 0.4, span * 0.5), Color(0.9, 0.88, 0.85, 1.0), span * 3, fill / 3 },
+        { Position(-span * 0.2, -span * 1.2, -span * 0.4), Color(0.9, 0.88, 0.85, 1.0), span * 3, fill / 3 },
     }) do
         local entity = Registry:createEntity()
         Registry:add(entity, PhysicsComponents.Transform())
