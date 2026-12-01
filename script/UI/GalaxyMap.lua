@@ -33,28 +33,9 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 ---@field marker (fun(system: GalaxySystem): string|nil)|nil "capital" (a dot inside a ring) or "ring"
 ---@field label (fun(system: GalaxySystem): string|nil)|nil A name to write next to the system
 
----@class GalaxyMap
----@field graph GalaxyGraph
-local GalaxyMap = Class("GalaxyMap", function(self, graph)
-    self.graph = graph
-    self.clusterColors = GalaxyMap.colorClusters(graph)
-    self.font = Cache.Font('Unageo-Medium', 13)
-    -- Reused for every draw call: Imm copies the colour.
-    self.ink = Color(1, 1, 1, 1)
-    self.glow = Color(1, 1, 1, 0.35)
-    -- Where each system was drawn, by id (the last draw).
-    self.screenX, self.screenY = {}, {}
-end)
-
----Where the last draw put a system (in the cluster view: its cluster's node), or nil before a draw.
----@param id integer
----@return number|nil x, number|nil y
-function GalaxyMap:screenOf(id)
-    return self.screenX[id], self.screenY[id]
-end
 
 -- Distinct cluster colours.
-GalaxyMap.PALETTE = {
+local PALETTE = {
     { 0.95, 0.45, 0.35 }, { 0.35, 0.75, 0.95 }, { 0.55, 0.90, 0.40 }, { 0.95, 0.80, 0.30 },
     { 0.75, 0.50, 0.95 }, { 0.30, 0.90, 0.80 }, { 0.95, 0.55, 0.80 }, { 0.70, 0.70, 0.95 },
     { 0.95, 0.65, 0.20 }, { 0.50, 0.95, 0.65 }, { 0.40, 0.55, 0.95 }, { 0.85, 0.95, 0.45 },
@@ -73,9 +54,9 @@ local DOT_SIZE = { small = 3, tiny = 2 }
 ---A palette entry per cluster, none the same as a neighbouring cluster's (where the palette allows).
 ---@param graph GalaxyGraph
 ---@return table<integer, integer>
-function GalaxyMap.colorClusters(graph)
+local function colorClusters(graph)
     local colors = {}
-    local count = #GalaxyMap.PALETTE
+    local count = #PALETTE
     for _, c in ipairs(graph.clusters) do
         local used = {}
         for _, o in ipairs(c.links) do
@@ -94,11 +75,34 @@ function GalaxyMap.colorClusters(graph)
     return colors
 end
 
+---@class GalaxyMap
+---@field graph GalaxyGraph
+local GalaxyMap = Class("GalaxyMap", function(self, graph)
+    self.graph = graph
+    self.clusterColors = colorClusters(graph)
+    self.font = Cache.Font('Unageo-Medium', 13)
+    -- Reused for every draw call: Imm copies the colour.
+    self.ink = Color(1, 1, 1, 1)
+    self.glow = Color(1, 1, 1, 0.35)
+    -- Where each system was drawn, by id (the last draw).
+    self.screenX, self.screenY = {}, {}
+end)
+
+GalaxyMap.PALETTE = PALETTE
+GalaxyMap.colorClusters = colorClusters
+
+---Where the last draw put a system (in the cluster view: its cluster's node), or nil before a draw.
+---@param id integer
+---@return number|nil x, number|nil y
+function GalaxyMap:screenOf(id)
+    return self.screenX[id], self.screenY[id]
+end
+
 ---The system's cluster's colour.
 ---@param s GalaxySystem
 ---@return number r, number g, number b
 function GalaxyMap:clusterColor(s)
-    local c = GalaxyMap.PALETTE[self.clusterColors[s.cluster] or 1]
+    local c = PALETTE[self.clusterColors[s.cluster] or 1]
     return c[1], c[2], c[3]
 end
 
@@ -269,7 +273,7 @@ function GalaxyMap:drawClusters(x0, y0, w, h, options)
     for _, c in ipairs(graph.clusters) do
         local x, y = project(layout.x[c.id], layout.y[c.id])
         for _, id in ipairs(c.systems) do self.screenX[id], self.screenY[id] = x, y end
-        local col = GalaxyMap.PALETTE[self.clusterColors[c.id] or 1]
+        local col = PALETTE[self.clusterColors[c.id] or 1]
         local r = 4 + 1.6 * math.sqrt(#c.systems)
         DrawEx.PointGlow(x, y, r * 3, paint(glow, col[1], col[2], col[3], 0.35))
         DrawEx.Circle(x, y, r, paint(ink, col[1], col[2], col[3], 1))
