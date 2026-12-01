@@ -33,6 +33,8 @@ local Historian = Class("Historian", function(self, options)
     self.onLog = options.onLog
     self.phase = "settle"
     self.phaseStart = nil
+    -- Real time, for the log: where a history spends it.
+    self.realStart = TimeStamp.Now()
     self.before = nil
     self.steps = 0
 end)
@@ -68,6 +70,7 @@ function Historian:update()
         self.before = self:restrict()
         self.phase, self.phaseStart = "spell", now
     elseif now - self.phaseStart >= self.spellS then
+        self:note("spell done (real %.1f s since the start)", self.realStart:getElapsed())
         self:advance(self.before, self:restrict())
         self.phase, self.phaseStart = "settle", MarketplaceSystem:now()
     end
@@ -77,6 +80,7 @@ end
 ---@param before table
 ---@param after table
 function Historian:advance(before, after)
+    local advanceStart = TimeStamp.Now()
     local seconds = after.time - before.time
     for _, process in ipairs(self.processes) do
         if process.measure then process:measure(before, after, seconds) end
@@ -99,7 +103,8 @@ function Historian:advance(before, after)
     end
     MarketplaceSystem.time = MarketplaceSystem.time + step
     self.steps = self.steps + 1
-    self:note("step %d: %.1f days ahead", self.steps, step / 86400)
+    self:note("step %d: %.1f days ahead (real %.1f s since the start, %.2f s in this advance)", self.steps,
+        step / 86400, self.realStart:getElapsed(), advanceStart:getElapsed())
 end
 
 return Historian

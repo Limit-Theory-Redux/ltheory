@@ -20,6 +20,9 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local CreditsProcess = Class("CreditsProcess", function(self)
     self.name = "credits"
     self.smoothing = 0.5
+    -- A faction's credits swing with lumpy spending (project budgets, bounties), so its treasury's
+    -- rate and its total's (which bounds a step) are averaged over more spells.
+    self.factionSmoothing = 0.8
     self.safeShare = 0.5
     self.watchFrom = 5000
     self.stationFloor = 0.25
@@ -69,13 +72,15 @@ end
 ---@param before table<integer, number>
 ---@param after table<integer, number>
 ---@param seconds number
-function CreditsProcess:fold(rates, before, after, seconds)
+---@param smoothing number|nil The share of the rate before that stays (`smoothing` when nil)
+function CreditsProcess:fold(rates, before, after, seconds, smoothing)
+    smoothing = smoothing or self.smoothing
     for id, value in pairs(after) do
         local start = before[id]
         if start then
             local rate = (value - start) / seconds
             local prior = rates[id]
-            rates[id] = prior and (prior * self.smoothing + rate * (1 - self.smoothing)) or rate
+            rates[id] = prior and (prior * smoothing + rate * (1 - smoothing)) or rate
         end
     end
 end
@@ -101,8 +106,14 @@ function CreditsProcess:measure(before, after, seconds)
     end
     local beforeCredits, beforeFactions = net(before)
     local afterCredits, afterFactions = net(after)
-    self:fold(self.rates, beforeCredits, afterCredits, seconds)
-    self:fold(self.factionRates, beforeFactions, afterFactions, seconds)
+    -- A treasury's rate is averaged like its faction's; the other accounts' as they come.
+    local treasuries, others = {}, {}
+    for id, value in pairs(afterCredits) do
+        if after.factions[id] then treasuries[id] = value else others[id] = value end
+    end
+    self:fold(self.rates, beforeCredits, others, seconds)
+    self:fold(self.rates, beforeCredits, treasuries, seconds, self.factionSmoothing)
+    self:fold(self.factionRates, beforeFactions, afterFactions, seconds, self.factionSmoothing)
 end
 
 ---@param state table
