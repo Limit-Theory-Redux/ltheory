@@ -264,8 +264,10 @@ function AsteroidGalleryTestbed:onInit()
     CameraManager:setActiveCamera(CAMERA_NAME)
     self.camera:enable()
 
-    -- Fill (cool, low left) and rim (warm, behind) lights, so the shadow sides show their shape
-    -- (LTHEORY_ASTEROID_FILL=<fill,rim> their intensities, 0 turns them off)
+    -- Fill (cool, low left) and rim (warm, behind) lights, so the shadow sides show their shape,
+    -- and two soft neutral bounces (low right, and from below) at a third of the fill, so no
+    -- face turned from all of them goes black (LTHEORY_ASTEROID_FILL=<fill,rim> their
+    -- intensities, the bounces following the fill; 0 turns them off)
     local span = SPACING * math.max(COLUMNS, #self.rows)
     local fill, rim = 2.5, 3.0
     local f = os.getenv("LTHEORY_ASTEROID_FILL")
@@ -273,6 +275,8 @@ function AsteroidGalleryTestbed:onInit()
     for _, light in ipairs({
         { Position(-span, -span * 0.3, span * 0.8), Color(0.55, 0.7, 1.0, 1.0), span * 3, fill },
         { Position(span * 0.2, span * 0.6, -span * 1.2), Color(1.0, 0.8, 0.6, 1.0), span * 3, rim },
+        { Position(span, -span * 0.4, span * 0.5), Color(0.9, 0.88, 0.85, 1.0), span * 3, fill / 3 },
+        { Position(-span * 0.2, -span * 1.2, -span * 0.4), Color(0.9, 0.88, 0.85, 1.0), span * 3, fill / 3 },
     }) do
         local entity = Registry:createEntity()
         Registry:add(entity, PhysicsComponents.Transform())
