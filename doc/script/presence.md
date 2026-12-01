@@ -26,27 +26,77 @@ The two drives:
 | `virtual` | The virtual body moves on; the construct (kinematic) is placed on it | Wrecks |
 | `physical` | The construct flies; its body is copied into the virtual one, so it dematerializes where it is | Ships (planned) |
 
+## Damage and death
+
+A hull that is hit (`DamageEvents`) gets a `HullDamageComponent` (`HullDamageSystem`): its share of
+health lost and when it was last hit. The hull material draws it (`shiphull.glsl`, `drawUser[1]`):
+scorch patches spread as the damage grows; past a third of it, breaches open in the worst of them,
+dark holes with rims glowing hot that flare at each hit; past 45%, 70% and 88% a breach vents
+atmosphere and sparks (`FireSystem` plumes in their vent style). Only hit hulls are tracked, vents
+only near the camera and at most `maxVents` in all; a repaired hull closes them and looks whole again.
+
+When its health runs out, whoever sees it die (`WeaponCombatSystem`) starts its death
+(`DestructionSystem`), in stages by its size class:
+
+1. **Last seconds** (half a second for a fighter, up to four for a capital ship or station):
+   secondary explosions at points round its hull, each flaring its breaches; fires break out.
+2. **Final blast**: a brief white flash whose light reaches three times the fireball's (the hulls
+   round it light up), a shell of the hull's gas flung out (`gas_shell_draw.glsl`: no shockwave in
+   vacuum, but the hull's air, fuel and vaporised metal, thick and hot for a moment), three to four
+   hull radii out, more for a hold of gas, and gone within a second; the fireball, a spray of
+   shrapnel (`DebrisSystem`) and a kick to the camera if it is close.
+3. **How it ends**: it breaks into a debris field (more often for small craft), or its hull stays,
+   burnt out, burning a while or dark. A station burns out; it does not break up.
+
+The spawner takes a dead ship out of the scene only once its death is over (`isDying`).
+
+## Debris fields
+
+A hull that breaks up is cut into pieces of its own mesh (`HullCutter`: cells round seed points
+spread over the hull, each triangle to its nearest; each piece closed with a fan over its torn edge,
+tagged as a cut face the hull material draws as the hull's insides, glowing along the break). The
+pieces are made once per hull design, count and seed, and shared.
+
+The pieces fly out from where they were on the hull, slowing as they spread, and tumble on; they
+are burnt from the break, so their embers and cut faces cool from glowing to dark. A piece's place
+is a function of the time since the break (`DebrisFieldSystem:place`), so nothing is simulated while
+a field is out of view and it is built again exactly where it would be. The field's middle follows
+its wreck's virtual body.
+
+Bounded for a crowded system: at most `maxChunks` pieces are built at once (a field built past that
+gets its largest pieces), taken-down pieces wait in a pool for the next field of the same design
+(`maxPooled`), fields come and go with their wreck's presence (out of view past
+`dematerializeRange`), and a system keeps at most `WreckSystem.maxWrecks` wrecks (the oldest go).
+
 ## Wrecks
 
-A ship whose hull is destroyed is taken out of the scene by the spawner a moment later (its death
-explosion is taken from its body first): its jobs end, its weapons and construct go, its crew lose
-their post (`CrewSystem`: `ShipLost`, then free for another). It leaves a wreck (`Modules/Salvage`):
-a `WreckComponent` with the kind and hull design it was, the scrap its hull yields (`ShipKindDefs`
-`scrap`), the cargo it carried and its integrity (`wreckIntegrity`). Its virtual body drifts on
-from the ship's last motion, slowed by `WreckSystem.drag`.
+A ship whose hull is destroyed is taken out of the scene by the spawner once its death is over: its
+jobs end, its weapons and construct go, its crew lose their post (`CrewSystem`: `ShipLost`, then
+free for another). It leaves a wreck (`Modules/Salvage`): a `WreckComponent` with the kind and hull
+design it was (or the debris field it broke into), the scrap its hull yields (`ShipKindDefs`
+`scrap`), the cargo it carried with the ship parts that came through (a computer, sensor or
+thruster, more often from a hull left whole) and its integrity (`wreckIntegrity`). Its virtual body
+drifts on from the ship's last motion, slowed by `WreckSystem.drag`.
 
 Seen, a wreck is materialized as a hulk: the ship's hull without weapons or crew, kinematic, out of
-the weapons' targeting. Shots that hit it wear the wreck's integrity, which stays with the wreck
-when the hulk is taken down. A wreck is gone when it breaks up (no integrity left) or is salvaged
-empty.
+the weapons' targeting; or, if it broke up, as its debris field. Shots that hit a hulk wear the
+wreck's integrity, which stays with the wreck when the hulk is taken down. A wreck is gone when it
+breaks up (no integrity left) or is salvaged empty.
 
 ## Salvage
 
 A salvage job on the job board for ships with a mining laser (the salvage tool): fly to where a
-wreck drifts, cut its scrap into the hold, sell it to a station that recycles it (a foundry's Scrap
-Smelter turns scrap into iron). Salvage works on the wreck's data, so it runs the same whether the
-wreck is a hulk or not (`doc/script/economy.md`, Salvage). A wreck salvaged empty is gone. Still to
-come: the laser's beam on a seen hulk while it is salvaged, and the cargo left in a wreck.
+wreck drifts, cut what it holds into the hold, sell it to a station that bids for it: scrap to a
+station that recycles it (a foundry's Scrap Smelter turns scrap into iron), cargo and parts to
+whoever buys them (a shipyard's drydock builds hulls from computers, sensors and thrusters). Each
+item left in a wreck is an offer of its own (`JobBoardSystem`). Salvage works on the wreck's data,
+so it runs the same whether the wreck is in view or not (`doc/script/economy.md`, Salvage); in view,
+the salvager's laser plays on the hulk or the field's largest piece, and a debris field loses its
+smallest pieces as its salvage goes. A wreck salvaged empty is gone.
+
+The player salvages too (`PlayerSalvageSystem`): by a wreck in view (within `reachM` past both
+hulls) the HUD shows what it holds; holding the salvage key (V) cuts into it, the most valuable item
+first and the scrap last, into the hold while there is room, to sell at a station's market.
 
 ## Planned: virtual ships
 
