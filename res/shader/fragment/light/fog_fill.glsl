@@ -146,7 +146,9 @@ float casterShadow(vec3 p) {
     vec2 xy = (ls.xy - cas.xy) / cas.z;
     float edge = max(abs(xy.x), abs(xy.y));
     if (edge >= 0.97) continue;
-    vec2 tc = vec2(xy.x * 0.5 + 0.5, 0.5 - xy.y * 0.5) * size - 0.5;
+    // Rows run with xy.y: the shadow pass writes clip-space +y to the atlas's
+    // last row (texelFetch counts rows from the bottom), see directional.glsl
+    vec2 tc = vec2(xy.x * 0.5 + 0.5, 0.5 + xy.y * 0.5) * size - 0.5;
     vec2 base = floor(tc);
     vec2 f = tc - base;
     float bias = shadowInfo.w * cas.w;
