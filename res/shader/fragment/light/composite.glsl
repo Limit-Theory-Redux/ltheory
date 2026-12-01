@@ -55,14 +55,13 @@ void main() {
     }
   }
   fog /= max(wsum, 1e-8);
-  if (depth > 0.0 && depth < 0.5 * farPlane) {
-    c = mix(spaceFogColor(normalize(worldDir)), c, fog.a);
-  } else {
-    if (depth > 0.0) c = mix(c, spaceBackdropHaze(normalize(worldDir)), spaceSkyHaze);
-    // The backdrop is seen through the local clouds (fog.a is theirs there)
-    c *= fog.a;
-  }
-  c += fog.rgb;
+  // The backdrop gets the sky's veil of haze first (the fog's a is only the
+  // local clouds' there). Then everything is seen through the medium:
+  // dimmed by it, plus what it adds (light/volfog folds the haze's colour,
+  // its glow and the clouds' light into fog.rgb).
+  bool surface = depth > 0.0 && depth < 0.5 * farPlane;
+  if (!surface && depth > 0.0) c = mix(c, spaceBackdropHaze(normalize(worldDir)), spaceSkyHaze);
+  c = c * fog.a + fog.rgb;
 
   // A mild saturation grade: the scene in the nebula's colour, deeper.
   float lumC = dot(c, vec3(0.2126, 0.7152, 0.0722));

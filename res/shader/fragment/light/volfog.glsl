@@ -11,19 +11,26 @@
    - the medium: spaceFogDensity, thicker and thinner with nebula wisps (three
      octaves of 3D value noise in world space, so they stay put as the camera
      flies through; the lattice offsets come from the CPU in double precision).
-   - out.a: the transmittance from the eye to the surface. The composite fades
-     the surface by it toward the haze's colour (spaceFogColor).
-   - out.rgb: sunlight scattered by the medium toward the eye (forward phase
-     function: bright toward the star, dim away from it), tinted by the nebula,
-     shadowed by planets and moons (light shafts). The
-     backdrop keeps transmittance 1 (it is the nebula), but gets the glow over
-     `maxDistance`, so the shafts show against it.
+   - out.a: the transmittance from the eye to the surface, haze and local
+     clouds together. The composite takes the surface as `c * a + rgb`.
+   - out.rgb: what the medium adds in front of the surface: sunlight scattered
+     by the haze toward the eye (forward phase function: bright toward the
+     star, dim away from it), tinted by the nebula, shadowed by planets and
+     moons (light shafts); the haze's own colour (spaceFogColor) where it hides
+     the surface; and the local clouds' light. The backdrop keeps the haze's
+     transmittance 1 (it is the nebula), but gets the glow over `maxDistance`,
+     so the shafts show against it.
+   - outClouds: the local clouds alone (rgb their light, a their
+     transmittance), for what is drawn after the composite and fogs itself
+     with the haze (planets' atmospheres): it goes through them too.
 
    18 steps spread quadratically (finer near the eye), jittered per pixel.
 ----------------------------------------------------------------------------- */
 
 in vec3 worldOrigin;
 in vec3 worldDir;
+
+layout(location = 1) out vec4 outClouds;
 
 #group 2
 layout(std140) uniform Params {
@@ -223,8 +230,11 @@ void main() {
         vec3 sunLight = lightColor * nebulaLightTint(lightDir, spaceLightTint);
         clouds = marchBlobs(V, backdrop ? 1e30 : depth, jitter, sunLight, spaceFogColor(V));
     }
-    // Clouds and haze together: the clouds' light, and the haze's glow behind
-    // them dimmed by them; the transmittance of both (the backdrop: the clouds').
-    outColor = vec4(clouds.rgb + clouds.a * glowLight * scat,
-                    clouds.a * (backdrop ? 1.0 : max(T, 1.0 - spaceFogMax)));
+    // Clouds in front of the haze: the haze fades the surface toward its
+    // colour and adds its glow, the clouds dim all of that and add their
+    // light. Folded into one `c * a + rgb` for the composite.
+    float hazeT = backdrop ? 1.0 : max(T, 1.0 - spaceFogMax);
+    vec3 haze = glowLight * scat + (1.0 - hazeT) * spaceFogColor(V);
+    outColor = vec4(clouds.rgb + clouds.a * haze, clouds.a * hazeT);
+    outClouds = clouds;
 }
