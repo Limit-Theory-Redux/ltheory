@@ -18,6 +18,8 @@
 --                                  with what the shot needs (a cloud, a ring)
 --   LTHEORY_FOG_DIST=<k>           the camera's distance, in the planet's radii (haze, rings)
 --   LTHEORY_FOG_YAW=<deg>          turn the view round the planet by this much
+--   LTHEORY_FOG_SPIN=<deg>         keep turning it by this much per frame from frame 120 (the
+--                                  camera moving: frame N matches a still shot at YAW + (N-120) SPIN)
 --
 -- The frame time and the GPU time of the frame are logged every 120 frames (`[FogScenes] gpu`),
 -- averaged, with the fog's passes (Apple GPUs time passes that overlap, so only the frame's
@@ -42,6 +44,10 @@ local SHOT = os.getenv('LTHEORY_FOG_SHOT') or 'haze'
 local PLANET = tonumber(os.getenv('LTHEORY_FOG_PLANET'))
 local DIST = tonumber(os.getenv('LTHEORY_FOG_DIST'))
 local YAW = math.rad(tonumber(os.getenv('LTHEORY_FOG_YAW')) or 0)
+local SPIN = math.rad(tonumber(os.getenv('LTHEORY_FOG_SPIN')) or 0)
+local SPIN_FROM = 120
+-- The orbit angles a planet shot set (for the spin)
+local orbit = nil
 -- Frames over which the GPU times are averaged and logged.
 local GPU_LOG_FRAMES = 120
 
@@ -67,7 +73,8 @@ local function view(game, target, dx, dy, dz, dist)
     game:setOrbitFocus(target, distances)
     local c, s = math.cos(YAW), math.sin(YAW)
     dx, dz = c * dx + s * dz, -s * dx + c * dz
-    game.player:setOrbitAngles(math.atan2(dx, dz), math.asin(math.max(-1, math.min(1, dy))))
+    orbit = { yaw = math.atan2(dx, dz), pitch = math.asin(math.max(-1, math.min(1, dy))) }
+    game.player:setOrbitAngles(orbit.yaw, orbit.pitch)
 end
 
 ---The first cloud of the chosen planet (or of any planet), with its planet.
@@ -253,6 +260,9 @@ scenario.update = function(game, dt)
         data.placed = (SHOTS[SHOT] or hazeShot)(game)
     end
     sampleGpu(data)
+    if SPIN ~= 0 and orbit and data.frames > SPIN_FROM then
+        game.player:setOrbitAngles(orbit.yaw + (data.frames - SPIN_FROM) * SPIN, orbit.pitch)
+    end
     local u, v = (os.getenv('LTHEORY_FOG_PROBE') or ''):match('^([%d.]+),([%d.]+)$')
     if u and data.frames == 150 then probe(tonumber(u), tonumber(v)) end
 end
