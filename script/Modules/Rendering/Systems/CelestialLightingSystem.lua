@@ -5,6 +5,7 @@ local RenderCoreSystem  = require("Modules.Rendering.Systems.RenderCoreSystem")
 local Registry          = require("Core.ECS.Registry")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local NebulaCloudSystem   = require("Modules.CelestialObjects.Systems.NebulaCloudSystem")
+local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 
 --- The bodies whose shadows the star's light carries, and that light what is
 --- near them with its reflection: planets and moons.
@@ -77,6 +78,9 @@ function CelestialLightingSystem:update(starEntity)
     -- The local nebula and dust clouds nearest the eye, for the fog pass
     local clouds = Config.render.spaceLight.nebulaClouds
     RenderCoreSystem:setNebulaBlobs(NebulaCloudSystem:blobsNear(eye, clouds.maxBlobs, clouds.maxDistance))
+    -- The rings and belts round the eye: the dust the rocks' shafts show in
+    local shadows = Config.render.spaceLight.shadows
+    RenderCoreSystem:setDustFields(AsteroidFieldSystem:dustFieldsNear(eye, 2, shadows.cascades[#shadows.cascades]))
 
     RenderCoreSystem:setDirectionalLights({
         { dir = dir, color = light, occluders = self:occluders(eye),
