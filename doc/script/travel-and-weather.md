@@ -61,9 +61,12 @@ arrival is far from everyone and pushes nothing.
 
 ### Seen from the cockpit: `SpeedFeelSystem`
 
-On top of the travel overlay (ring, streaks, the exit's blink: `Config.render.speedFeel`), the
-picture bends (`travelBend`): a heat shimmer round the ship while the drive spools up, pulled in
-toward it as the charge fills.
+The space dust rushing past the eye (`Config.render.speedFeel.dust`) streams past in the drive's
+colours as the drive takes over, each speck its own colour of the sheath's palette
+(`include/travel_palette.glsl`) with a hot head, and a dense layer of fine motes joins it at travel
+speed: a wind tunnel round the ship, pushed aside around it. Over the picture
+(`filter/traveldrive.glsl`) it shimmers round the ship while the drive spools up, pulled in toward
+it as the charge fills (`travelBend`), and blinks as the drive drops out.
 
 ## Space weather: ion storms
 
