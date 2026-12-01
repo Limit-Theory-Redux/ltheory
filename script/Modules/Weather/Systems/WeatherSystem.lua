@@ -15,7 +15,7 @@ local StormComponent = require("Modules.Weather.Components.StormComponent")
 ---system's stations, rage for a while and die down, and the sky stays clear of them for a time
 ---before the next forms elsewhere. A storm is a sphere zone with a path cost, so navigation plans
 ---round it, and a `Storm` component; its lightning is a point light that jumps to each strike and
----flashes.
+---flashes. Each frame the storms are also handed to the renderer (`RenderCoreSystem.fogVolumes`).
 ---
 ---The queries answer for a point or a straight leg, each a loop over the handful of storms:
 ---`severityAt`, `driveCapAt` and `deflectionAt` (a travel drive inside one), `slowdownAlong` (how much
@@ -42,6 +42,40 @@ end
 
 function WeatherSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
+    EventBus:subscribe(Event.PreRender, self, self.onPreRender)
+end
+
+---Hands the storms to the space fog (RenderCoreSystem.fogVolumes), nearest the eye first.
+function WeatherSystem:onPreRender()
+    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
+    local volumes = RenderCoreSystem.fogVolumes
+    local n = 0
+    if self.enabled then
+        local cfg = Config.game.weather
+        for _, s in ipairs(self.storms) do
+            local storm = s.storm
+            if storm.strength > 0 and Registry:hasEntity(s.entity) then
+                n = n + 1
+                local v = volumes[n] or {}
+                volumes[n] = v
+                v.x, v.y, v.z, v.radius = s.x, s.y, s.z, storm.radius
+                v.depth = cfg.density * storm.strength * math.sqrt(storm.severity)
+                v.seed = storm.seed % 64
+                v.flash = self:flashOf(storm)
+                local k = storm.strike
+                v.sx, v.sy, v.sz, v.reach = s.x + k.x, s.y + k.y, s.z + k.z, storm.radius * 0.4
+            end
+        end
+        local t, l = cfg.tint, cfg.lightning
+        RenderCoreSystem.fogVolumeTint[1], RenderCoreSystem.fogVolumeTint[2], RenderCoreSystem.fogVolumeTint[3] = t[1], t[2], t[3]
+        RenderCoreSystem.fogVolumeFlash[1], RenderCoreSystem.fogVolumeFlash[2], RenderCoreSystem.fogVolumeFlash[3] = l[1], l[2], l[3]
+    end
+    for i = #volumes, n + 1, -1 do volumes[i] = nil end
+    if n > 4 then
+        local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
+        local function d2(v) return (v.x - eye.x) ^ 2 + (v.y - eye.y) ^ 2 + (v.z - eye.z) ^ 2 end
+        table.sort(volumes, function(a, b) return d2(a) < d2(b) end)
+    end
 end
 
 ---The stations and where they are.

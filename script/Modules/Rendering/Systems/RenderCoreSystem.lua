@@ -165,6 +165,14 @@ function RenderCoreSystem:registerVars()
     self.shotFrame       = false
     self.shotScale       = 1
 
+    -- Dense cloud volumes over the scene (light/storms: the ion storms), set every frame by
+    -- whoever has them (WeatherSystem); at most 4 are drawn. Each: { x, y, z (world), radius,
+    -- depth (optical depth across the middle), seed, flash (0..1), sx, sy, sz (world: the flash's
+    -- centre), reach }. `fogVolumeTint` is their own glow, `fogVolumeFlash` the flashes' colour.
+    self.fogVolumes      = {}
+    self.fogVolumeTint   = { 0, 0, 0 }
+    self.fogVolumeFlash  = { 1, 1, 1 }
+
     self.autoExposure    = {
         current = 1.0, -- current adapted exposure
         target  = 1.0, -- what we're adapting toward this frame
@@ -379,6 +387,13 @@ function RenderCoreSystem:render(data)
         pass:finish()
     end
     Profiler.End() -- Render.Alpha
+
+    -- Ion storms over everything drawn so far: they hide what lies behind them
+    if self.settings.deferredLighting and #self.fogVolumes > 0 then
+        Profiler.Begin('Render.Storms')
+        self:storms()
+        Profiler.End() -- Render.Storms
+    end
 
     -- Light shafts from the star, over everything drawn so far (before bloom)
     if self.settings.deferredLighting and self.settings.godRays then
@@ -1249,6 +1264,58 @@ function RenderCoreSystem:volumetricFog(target, depth, eye)
 
     pass:drawFullscreen()
     pass:finish()
+end
+
+--- The cloud volumes (`fogVolumes`: the ion storms) over the picture: marched at the downsampled
+--- resolution into dsBuffer0 (free from the composite until bloom), then the scene in buffer0 seen
+--- through them into buffer1, and the two swap.
+function RenderCoreSystem:storms()
+    local eye = CameraManager:getEye()
+    local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
+    local target = self.buffers[Enums.BufferName.dsBuffer0]
+
+    local pass = Renderer:beginPass(self:colorPassDesc('Storms.march', target, 0, false))
+    local shader = Cache.Shader('fullscreen_ray', 'light/storms')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(depth, Samplers.LinearClamp) -- texDepth
+    local p = allocParams(pass, shader, 'storms')
+    local light = self.directionalLights and self.directionalLights[1]
+    if light then
+        p.lightDir.x, p.lightDir.y, p.lightDir.z = -light.dir.x, -light.dir.y, -light.dir.z
+        p.lightColor.x, p.lightColor.y, p.lightColor.z = light.color.x, light.color.y, light.color.z
+    else
+        local sd = CameraManager:getStarDir()
+        p.lightDir.x, p.lightDir.y, p.lightDir.z = sd.x, sd.y, sd.z
+        p.lightColor.x, p.lightColor.y, p.lightColor.z = 1.5, 1.4, 1.2
+    end
+    local volumes = self.fogVolumes
+    local n = math.min(#volumes, 4)
+    for i = 1, n do
+        local v, b = volumes[i], (i - 1) * 4
+        p.storms[b], p.storms[b + 1], p.storms[b + 2], p.storms[b + 3] = v.x - eye.x, v.y - eye.y, v.z - eye.z, v.radius
+        p.stormLook[b], p.stormLook[b + 1], p.stormLook[b + 2] = v.depth, v.seed, v.flash
+        p.stormStrike[b], p.stormStrike[b + 1], p.stormStrike[b + 2] = v.sx - eye.x, v.sy - eye.y, v.sz - eye.z
+        p.stormStrike[b + 3] = v.reach
+    end
+    p.stormCount = n
+    p.time = Engine:getTime() % 1000
+    local t, f = self.fogVolumeTint, self.fogVolumeFlash
+    p.stormTint.x, p.stormTint.y, p.stormTint.z = t[1], t[2], t[3]
+    p.lightningColor.x, p.lightningColor.y, p.lightningColor.z = f[1], f[2], f[3]
+    pass:drawFullscreen()
+    pass:finish()
+
+    local scene = self.buffers[Enums.BufferName.buffer0]
+    local out = self.buffers[Enums.BufferName.buffer1]
+    pass = Renderer:beginPass(self:colorPassDesc('Storms.apply', out, 0, false))
+    pass:setPipeline(Pipelines.get(Cache.Shader('fullscreen_ray', 'light/storm_apply'), FullscreenState))
+    pass:setInputs(
+        scene:mipView(0), Samplers.LinearClamp,  -- texScene
+        depth, Samplers.LinearClamp,             -- texDepth
+        target:mipView(0), Samplers.LinearClamp) -- texStorm
+    pass:drawFullscreen()
+    pass:finish()
+    self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] = out, scene
 end
 
 --- Screen-space god rays: the light round the star that nothing blocks,
