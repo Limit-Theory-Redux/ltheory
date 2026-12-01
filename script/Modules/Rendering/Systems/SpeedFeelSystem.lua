@@ -265,7 +265,7 @@ function SpeedFeelSystem:readShip(ship)
     -- ignores it otherwise)
     d.boosting = d.state == "idle" and clamp01(ShipActions.Boost:get()) or 0
     local travelling = d.state == "active" or d.state == "decelerating"
-    local cap = Config.game.travelDrive.maxSpeedByZone.openSpace
+    local cap = Config.game.travelDrive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
     d.travel = travelling and clamp01(math.log(math.max(1, d.multiplier)) / math.log(cap)) or 0
     return true
 end

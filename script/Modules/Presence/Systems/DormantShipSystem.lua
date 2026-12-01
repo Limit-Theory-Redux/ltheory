@@ -306,7 +306,7 @@ function DormantShipSystem:move(ship, dormant, dt)
         return
     end
     dormant.anchorId, dormant.offset = nil, nil
-    local goal = require("Shared.Helpers.OrderHandlers")[Enums.NavOrderKind.MoveTo].goal(spec)
+    local goal = require("Shared.Helpers.OrderHandlers")[Enums.NavOrderKind.MoveTo].goal(spec, ship)
     if not goal then return end
     local p, t = body:getPos(), goal.targetPos
     local dx, dy, dz = t.x - p.x, t.y - p.y, t.z - p.z
