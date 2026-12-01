@@ -417,6 +417,8 @@ void main() {
         vec2 a0 = fogGridAtlasUV(at, k, cells), a1 = fogGridAtlasUV(at, k1, cells);
         vec4 hm = mix(textureLod(historyMedia, a0, 0.0), textureLod(historyMedia, a1, 0.0), f);
         vec4 hh = mix(textureLod(historyHaze, a0, 0.0), textureLod(historyHaze, a1, 0.0), f);
+        // A history that isn't a number (NaN fails x == x) is dropped: blended in, it would stay forever.
+        if (!all(equal(hm, hm)) || !all(equal(hh, hh))) { hm = media; hh = haze; }
         media = mix(media, hm, eyeMove.w);
         haze = mix(haze, hh, eyeMove.w);
       }
