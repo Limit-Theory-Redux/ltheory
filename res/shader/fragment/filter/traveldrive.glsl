@@ -13,19 +13,42 @@ layout(std140) uniform Params {
     float ringRadius;   // share of the screen height
     float flash;        // a blink: white light over the screen, brightest at the ring
     float ringDistance; // game units from the camera to the ring
+    float charge;       // 0-1: the drive spooling up, the picture shimmers round the ring
+    float shock;        // 0-1: the arrival's shockwave, fading as it runs out (0 = none)
+    float shockRadius;  // its front, in screen heights from the ring
 };
 #group 3
 uniform sampler2D depthBuffer;  // distance from the camera (slot 1; `src` is slot 0)
 
 void main() {
-  vec3 scene = texture(src, uv).xyz;
-
   vec2 center = ringCenter;
   vec2 dir = uv - center;
 
   // In screen heights, so the ring is round on any screen shape
   vec2 dirA = vec2(dir.x * aspect, dir.y);
   float dist = length(dirA);
+  vec2 outward = dist > 1e-5 ? dirA / dist : vec2(0.0);
+
+  // The picture bends: a heat shimmer round the ship while the drive spools up,
+  // pulled in toward it as the charge fills, and the arrival's shockwave, a ring
+  // of refraction running outward.
+  vec2 bend = vec2(0.0);
+  if (charge > 0.0) {
+    float haze = sin(dist * 90.0 - time * 14.0) * sin(atan(dirA.y, dirA.x) * 7.0 + time * 3.0);
+    float zone = exp(-dist * 4.0) * smoothstep(0.02, 0.08, dist);
+    bend += outward * (0.004 * haze - 0.012 * charge) * zone * charge;
+  }
+  if (shock > 0.0) {
+    float x = (dist - shockRadius) / 0.03;
+    bend += outward * 0.025 * shock * x * exp(-x * x);
+  }
+  vec2 suv = uv + vec2(bend.x / aspect, bend.y);
+  vec3 scene = texture(src, suv).xyz;
+  // The shockwave's front catches the light.
+  if (shock > 0.0) {
+    float x = (dist - shockRadius) / 0.02;
+    scene += vec3(0.5, 0.7, 1.0) * 0.25 * shock * exp(-x * x);
+  }
 
   // --- Energy bubble / shield effect ---
   // Ring that pulses outward from ship

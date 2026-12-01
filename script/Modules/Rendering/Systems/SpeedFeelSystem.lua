@@ -45,6 +45,7 @@ function SpeedFeelSystem:resetState()
     self.lastBoosting = 0
     self.lastDriveState = "idle"
     self.exitT = nil       -- seconds since the travel drive dropped out (its exit effect), nil when none
+    self.shockT = nil      -- seconds since the drive dropped out (the shockwave over the picture), nil when none
     self.exitOverlay = 0   -- the overlay's strength when it dropped out
     -- What drives the cues, for the scenario's text
     self.drive = { speed = 0, maxSpeed = 1, flight = 0, boost = 0, boosting = 0, charge = 0,
@@ -189,6 +190,7 @@ function SpeedFeelSystem:clearOutputs()
     local fx = RenderCoreSystem.motionFx
     fx.aberration, fx.vignette, fx.radialBlur, fx.travelDrive = 0, 0, 0, 0
     fx.travelFlash, fx.blurClearRadius = 0, 0
+    fx.travelCharge, fx.travelShock, fx.travelShockRadius = 0, 0, 0
 end
 
 local MIN_LENGTH = 1e-9           -- a speed or depth at or below this has no direction to show
@@ -462,6 +464,31 @@ function SpeedFeelSystem:updateOverlay(c, on, intensity, fp, exitFade, flash, ri
 end
 
 ---@private
+---The picture bending: the shimmer while the drive spools up, the shockwave after it drops out.
+---@param c table Config.render.speedFeel.travelBend
+---@param dropped boolean the drive dropped out this frame
+---@param dt number seconds since the last frame (0 while paused)
+function SpeedFeelSystem:updateBend(c, on, intensity, dropped, dt)
+    local fx = RenderCoreSystem.motionFx
+    if dropped then self.shockT = 0 end
+    local t = self.shockT
+    if t and t > c.shockTime then t, self.shockT = nil, nil end
+    if not on then
+        fx.travelCharge, fx.travelShock, fx.travelShockRadius = 0, 0, 0
+        return
+    end
+    fx.travelCharge = intensity * c.charge * self.drive.charge
+    if t then
+        local k = t / c.shockTime
+        fx.travelShock = intensity * c.shock * (1 - k) ^ 1.5
+        fx.travelShockRadius = c.shockReach * (1 - (1 - k) ^ 2)
+        self.shockT = t + dt
+    else
+        fx.travelShock, fx.travelShockRadius = 0, 0
+    end
+end
+
+---@private
 ---@param e EventData
 function SpeedFeelSystem:onPreRender(e)
     local game = self.game
@@ -516,6 +543,7 @@ function SpeedFeelSystem:onPreRender(e)
 
     self:updateOverlay(cfg.travelDrive, cues.travelDrive, intensity, fp, exitFade, flash,
         ringU, ringV, ringR)
+    self:updateBend(cfg.travelBend, cues.travelDrive, intensity, dropped, unpausedDt)
 
     if self.dust then
         self:updateDust(cfg.dust, d, travelShown, v, carried, headU, headV, srcU, srcV, ringU, ringV,
