@@ -15,6 +15,12 @@ layout(std140) uniform MaterialParams {
   float atmoScale;  // atmosphere radius / planet radius
 };
 
+// The local nebula and dust clouds in front of each pixel (light/volfog's
+// second output: rgb their light, a their transmittance), at a quarter of the
+// resolution; bound by RenderCoreSystem for the alpha pass.
+#group 3
+uniform sampler2D texClouds;
+
 void main() {
   // One layer of the shell: its outside seen from outside, its inside from
   // within. The shell is drawn without culling, and its far side, behind the
@@ -35,6 +41,9 @@ void main() {
   // star's glow in it that the sky round the planet has too (without it the
   // limb is a dark outline against the glowing haze).
   c.xyz = spaceFog(c.xyz, V, depth) + spaceFogGlow(V, depth);
+  // And through the local clouds in front of it, like the planet behind it
+  vec4 clouds = texture(texClouds, gl_FragCoord.xy / ubo_viewport.zw);
+  c.xyz = c.xyz * clouds.a + clouds.rgb;
   outColor = c;
   FRAGMENT_CORRECT_DEPTH;
 }

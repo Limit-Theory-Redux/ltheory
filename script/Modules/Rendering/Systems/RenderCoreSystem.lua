@@ -306,6 +306,9 @@ function RenderCoreSystem:render(data)
         Profiler.Begin('Render.Lighting.Deferred')
         self:deferredLighting()
         Profiler.End() -- Render.Lighting.Deferred
+    else
+        -- No fog pass: the atmospheres see through no clouds
+        self:clearTarget('Lighting.clouds', self.buffers[Enums.BufferName.dsBuffer1], 0, 0, 0, 1)
     end
 
     -- Additive Pass
@@ -323,6 +326,9 @@ function RenderCoreSystem:render(data)
     self.currentPass = Enums.RenderingPasses.Alpha
     do
         local pass = self:beginScenePass(self.currentPass)
+        -- The local clouds in front of each pixel (light/volfog), for the
+        -- atmospheres, which fog themselves after the composite
+        pass:setInputs(self.buffers[Enums.BufferName.dsBuffer1]:mipView(0), Samplers.LinearClamp)
         self:renderInOrder(pass, BlendMode.Alpha)
         pass:finish()
     end
@@ -882,12 +888,17 @@ function RenderCoreSystem:deferredLighting()
     end
     pass:finish()
 
-    -- 4. Volumetric fog at the downsampled resolution (dsBuffer0 is free until bloom)
+    -- 4. Volumetric fog at the downsampled resolution (dsBuffer0 is free until
+    -- bloom); the local clouds alone into dsBuffer1 (the ambient occlusion is
+    -- read by now; the god rays take it after the alpha pass), for the
+    -- atmospheres drawn after the composite
     local fog = self.buffers[Enums.BufferName.dsBuffer0]
+    local clouds = self.buffers[Enums.BufferName.dsBuffer1]
     if self.settings.volumetricFog then
-        self:volumetricFog(fog, depth, eye)
+        self:volumetricFog(fog, clouds, depth, eye)
     else
         self:clearTarget('Lighting.fog', fog, 0, 0, 0, 1) -- nothing scattered, everything seen through
+        self:clearTarget('Lighting.clouds', clouds, 0, 0, 0, 1)
     end
 
     -- 5. Composite: albedo * lighting, through the fog -> buffer1 (reuse as temp)
@@ -933,10 +944,19 @@ end
 --- planets' shadows) and the nebula, into `target` (rgb scattered light, a
 --- transmittance) for the composite.
 ---@param target Tex2D
+---@param clouds Tex2D the local clouds alone (rgb their light, a their transmittance)
 ---@param depth any the linear depth view
 ---@param eye Position
-function RenderCoreSystem:volumetricFog(target, depth, eye)
-    local pass = Renderer:beginPass(self:colorPassDesc('Lighting.fog', target, 0, false))
+function RenderCoreSystem:volumetricFog(target, clouds, depth, eye)
+    -- Two targets: the fog, and the local clouds alone (cached per texture pair)
+    local desc = self.fogPassDesc
+    if not desc or self.fogPassTargets[1] ~= target or self.fogPassTargets[2] ~= clouds then
+        desc = RenderPassDesc.Create('Lighting.fog')
+        desc:color(0, target:mipView(0), LoadOp.Load, 0, 0, 0, 0)
+        desc:color(1, clouds:mipView(0), LoadOp.Load, 0, 0, 0, 0)
+        self.fogPassDesc, self.fogPassTargets = desc, { target, clouds }
+    end
+    local pass = Renderer:beginPass(desc)
     local shader = Cache.Shader('fullscreen_ray', 'light/volfog')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     pass:setInputs(depth, Samplers.LinearClamp) -- texDepth
