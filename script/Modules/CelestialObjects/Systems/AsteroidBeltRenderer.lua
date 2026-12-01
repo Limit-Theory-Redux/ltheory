@@ -19,12 +19,14 @@ local ffi = require('ffi')
 
 --- Maximum render distance (squared)
 local MAX_RENDER_DIST_SQ = 4e12
---- Maximum drawn asteroids per frame per belt/ring. Generous: the ring
---- alone has 1000 rocks and the belt 20000; the per-asteroid work is a
---- single 4-byte index write, so the real limiter is the GPU vertex
---- budget, not this counter. The benchmark lowers it via setMaxDrawnPerFrame
---- to hold frame time constant across scenes.
-local MAX_DRAWN_PER_FRAME = 5000
+--- Maximum drawn asteroids per frame per belt/ring: Config.render.belt.maxDrawnPerFrame.
+--- The per-asteroid work is a single 4-byte index write, so the real limiter
+--- is the GPU vertex budget, not this counter. The benchmark overrides it via
+--- setMaxDrawnPerFrame to hold frame time constant across scenes.
+local maxDrawnOverride = nil
+local function maxDrawnPerFrame()
+    return maxDrawnOverride or Config.render.belt.maxDrawnPerFrame
+end
 --- Render-distance override (benchmark: camera orbits far outside the belt).
 --- nil = derive from belt spread (game default).
 local benchRenderDistSq = nil
@@ -54,7 +56,7 @@ end
 --- Allow benchmarks/tests to raise the per-frame draw cap (module-local).
 ---@param n number
 function AsteroidBeltRenderer.setMaxDrawnPerFrame(n)
-    MAX_DRAWN_PER_FRAME = n or 200
+    maxDrawnOverride = n
 end
 
 --- Allow benchmarks/tests to override the render-distance cutoff.
@@ -381,7 +383,7 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh)
         libphx.InstanceField_SetWorkers(field, beltWorkers())
         libphx.InstanceField_SetSpawned(field, spawnedBuf, nSpawned)
         libphx.InstanceField_Cull(field, eyeX, eyeY, eyeZ, fwdX, fwdY, fwdZ,
-            entPosX, entPosY, entPosZ, pxPerUnitSq, renderDistSq, MAX_DRAWN_PER_FRAME)
+            entPosX, entPosY, entPosZ, pxPerUnitSq, renderDistSq, maxDrawnPerFrame())
 
         -- Groups keep the order in which a LOD first produced instances.
         for k = 0, libphx.InstanceField_GetLodOrderLen(field) - 1 do
