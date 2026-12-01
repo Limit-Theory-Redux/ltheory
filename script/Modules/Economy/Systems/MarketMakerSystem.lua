@@ -20,6 +20,11 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---An output's ask never goes below what its inputs cost at the station's own market (`costOf`, times
 ---`costFloorFactor`): a station short of its inputs pays dear for them and passes that on, instead of
 ---selling at a loss.
+---An input's bid never goes above what the cycle it feeds is worth (`bidCeilings`): its income and
+---its outputs at the station's reference prices, times `bidCeilingFactor`, shared over its inputs at
+---their bids. Short of an input, a station bids it up only as far as running the line still pays: a
+---colony, whose cycles earn a set income, would otherwise pay more for its steel than its cycles earn
+---and run itself broke, and the chain would lose the buyer at its end.
 ---@class MarketMakerSystem
 local MarketMakerSystem = Class("MarketMakerSystem", function(self)
     self:registerVars()
@@ -55,6 +60,8 @@ function MarketMakerSystem:registerVars()
     self.supplyGiveUpS = 1800
     -- An output's ask is at least this multiple of what its inputs cost the station.
     self.costFloorFactor = 1.0
+    -- A line's inputs are bid for at most this share of what its cycle is worth (income and outputs).
+    self.bidCeilingFactor = 0.85
 end
 
 function MarketMakerSystem:registerEvents()
@@ -121,6 +128,37 @@ function MarketMakerSystem:costOf(marketplace, production, itemId)
     return cheapest
 end
 
+---The highest price each input may be bid at (`bidCeilingFactor`): for every line that buys it,
+---its bid scaled down so the line's inputs at their bids cost no more than the line's cycle is worth
+---(its income and its outputs at their reference prices); the most any of its lines allows.
+---@param marketplace MarketplaceComponent
+---@param production ProductionComponent
+---@param needed table<integer, boolean> The inputs the station buys now
+---@param bids table<integer, number> Input item id -> its bid price before the ceiling
+---@return table<integer, number> ceilings Input item id -> the most it is bid at
+function MarketMakerSystem:bidCeilings(marketplace, production, needed, bids)
+    local ceilings = {}
+    for _, line in ipairs(production:getLines()) do
+        local recipe = line.recipe
+        local worth, cost = recipe.income or 0, 0
+        for _, stack in ipairs(recipe.outputs) do
+            worth = worth + self:referencePrice(marketplace, stack.item.id) * stack.count
+        end
+        for _, stack in ipairs(recipe.inputs) do
+            cost = cost + (bids[stack.item.id] or self:referencePrice(marketplace, stack.item.id)) * stack.count
+        end
+        local scale = cost > 0 and math.min(1, worth * self.bidCeilingFactor / cost) or 1
+        for _, stack in ipairs(recipe.inputs) do
+            local itemId = stack.item.id
+            if needed[itemId] and bids[itemId] then
+                local most = math.max(1, math.floor(bids[itemId] * scale))
+                ceilings[itemId] = math.max(ceilings[itemId] or 0, most)
+            end
+        end
+    end
+    return ceilings
+end
+
 ---@param reference number
 ---@param fill number Stock over target
 ---@return integer
@@ -174,12 +212,22 @@ function MarketMakerSystem:repost(entity, maker)
             cost = cost + (self.larderRations - stock) * price
         end
     end
+    local targets, bids = {}, {}
     for itemId, perCycle in pairs(inputs) do
+        if needed[itemId] then
+            local target = math.max(perCycle * maker:getStockCycles(), math.ceil(inputRates[itemId] * maker:getResupplyS()))
+            local stock = InventoryManager:count(inventory, itemId)
+            targets[itemId] = target
+            bids[itemId] = self:bidPrice(self:referencePrice(marketplace, itemId), stock / target)
+        end
+    end
+    local ceilings = self:bidCeilings(marketplace, production, needed, bids)
+    for itemId in pairs(inputs) do
         if not needed[itemId] then goto next_input end
-        local target = math.max(perCycle * maker:getStockCycles(), math.ceil(inputRates[itemId] * maker:getResupplyS()))
+        local target = targets[itemId]
         local stock = InventoryManager:count(inventory, itemId)
         if stock < target then
-            local price = self:bidPrice(self:referencePrice(marketplace, itemId), stock / target)
+            local price = math.min(bids[itemId], ceilings[itemId] or bids[itemId])
             wanted[#wanted + 1] = { itemId = itemId, quantity = target - stock, price = price }
             cost = cost + (target - stock) * price
             local fill = stock / target

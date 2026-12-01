@@ -15,6 +15,7 @@
 -- Design: doc/script/economy-sim.md
 
 local Registry          = require('Core.ECS.Registry')
+local Entity            = require('Core.ECS.Entity')
 local DrawEx            = require('UI.DrawEx')
 local PhysicsComponents = require('Modules.Physics.Components')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
@@ -22,6 +23,7 @@ local Economy           = require('Modules.Economy.Components')
 local Factions          = require('Modules.Factions.Components')
 local FactionManager    = require('Modules.Factions.Managers.FactionManager')
 local PeopleManager     = require('Modules.People.Managers.PeopleManager')
+local DockingSystem     = require('Modules.Docking.Systems.DockingSystem')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local SpawnerSystem     = require('Modules.Spawning.Systems.SpawnerSystem')
 local EconomySampler    = require('Modules.Economy.Managers.EconomySampler')
@@ -93,11 +95,58 @@ function EconomySim:onPreSim(data)
     self.sampler:update(now)
     if self.sampler.samples ~= samples then
         Log.Info("EconomySim: %.0f s simulated, x%.1f real time, %d steps a frame", now, self.speed, self.simStepsPerFrame)
+        self:reportStuck(now)
     end
     if HOURS and now >= HOURS * 3600 and not self.finished then
         self.finished = true
         self.sampler:finish()
         self:quit()
+    end
+end
+
+-- An agent that keeps one state this long is reported as stuck (no state of a working ship lasts it).
+local STUCK_S = 1800
+
+---Logs every agent that has kept its state for `STUCK_S`, with what holds it: its job and the ports of
+---the station it goes to (who holds them), its docking (phase, glide progress and duration, its
+---approach order's status) and whether its ship is in the scene.
+---@param now number
+function EconomySim:reportStuck(now)
+    local DockingComponents = require('Modules.Docking.Components')
+    local Nav = require('Modules.Navigation')
+    for commander, agent in Registry:view(Economy.EconomyAgent) do
+        local ship = PeopleManager:postOf(commander)
+        local since = agent.stateSince or 0
+        if ship and now - since >= STUCK_S and agent.state ~= Enums.EconomyAgentState.Fighting then
+            local docking = ship:get(DockingComponents.Docking)
+            local rb = ship:get(PhysicsComponents.RigidBody)
+            local order = docking and docking.order
+            local job = agent.job
+            local target = job and ((job.stage == "sell" or job.stage == "park" or job.stage == "fight")
+                and job.destination or job.source)
+            local station = target and Registry:hasEntity(Entity(target)) and Entity(target)
+            local ports = "-"
+            if station and station:get(DockingComponents.DockingPorts) then
+                local free, total = DockingSystem:countPorts(station)
+                local holders = {}
+                for _, port in ipairs(station:get(DockingComponents.DockingPorts):getPorts()) do
+                    local holder = port.occupant and Entity(port.occupant)
+                    local holderAgent = holder and Registry:hasEntity(holder) and PeopleManager:commandOf(holder, Economy.EconomyAgent)
+                    holders[#holders + 1] = string.format("%s:%s", tostring(port.occupant),
+                        holderAgent and (stateName(holderAgent.state) .. "/" .. tostring(holderAgent.job and holderAgent.job.kind)) or "-")
+                end
+                ports = string.format("%d/%d free [%s]", free, total, table.concat(holders, " "))
+            end
+            Log.Warn("EconomySim: stuck %.0f s: %s in %s (%s) | job %s/%s at %s ports %s | waitUntil %.0f resume %s | docking %s progress %s duration %s order %s | body %s dormant %s",
+                now - since, tostring(ship), stateName(agent.state), tostring(agent.activity),
+                tostring(job and job.kind), tostring(job and job.stage), tostring(station), ports,
+                agent.waitUntil or -1, tostring(agent.resume),
+                docking and tostring(docking:getPhase()) or "-", docking and tostring(docking.progress) or "-",
+                docking and tostring(docking.duration) or "-",
+                order and tostring(Nav.status(order)) or "-",
+                tostring(rb and rb:getRigidBody() ~= nil),
+                tostring(ship:get(require('Modules.Presence').Components.Dormant) ~= nil))
+        end
     end
 end
 
