@@ -235,6 +235,8 @@ function PhotoModeSystem:act(name)
         fx.dof = not fx.dof
     elseif name == "FocusPick" then
         self:pickFocus()
+    elseif name == "FocusCenter" then
+        self:pickFocus(true)
     elseif name == "Grade" then
         self.gradeIndex = nextIndex(photo.grades, self.gradeIndex)
     elseif name == "Vignette" then
@@ -300,7 +302,7 @@ function PhotoModeSystem:orbitSubject(yaw, pitch, dolly)
     self.controller:place(pos, rot)
 end
 
---- The distance from `eye` to `entity`'s centre, less its radius (its near side).
+--- The distance from `eye` to `entity`'s centre.
 ---@private
 ---@param entity Entity
 ---@param eye Position
@@ -308,8 +310,8 @@ end
 function PhotoModeSystem:distanceTo(entity, eye)
     local center, radius = self:boundsOf(entity)
     if not center then return nil end
-    local d = center:distance(eye)
-    return math.max(d - radius * 0.5, radius * 0.25, 1e-6)
+    -- Its centre: a hull doesn't fill its bounding sphere
+    return math.max(center:distance(eye), 1e-6)
 end
 
 --- An entity's centre and radius: its body's, else its transform's (planets, moons, the star).
@@ -329,27 +331,35 @@ end
 --- Focuses on what is under the cursor (the screen's centre while the mouse
 --- looks): the nearest body the ray through it meets, by its bounding sphere,
 --- or infinity when it meets none.
-function PhotoModeSystem:pickFocus()
+---@param center boolean|nil through the view's centre, whatever the cursor (FocusCenter, scripted runs)
+function PhotoModeSystem:pickFocus(center)
     local fx = RenderCoreSystem:getPhotoFx()
-    local screen
-    if CursorManager:isVisible() then
-        local mp = Input:mouse():position()
-        screen = Vec2f(mp.x, mp.y)
+    local eye = self.controller:getPosition()
+    local dir
+    if center or not CursorManager:isVisible() then
+        -- The camera's own axis: right even before the frame's view matrix follows a move
+        dir = self.controller:getRotation():getForward()
     else
-        screen = Vec2f(Window:width() / 2, Window:height() / 2)
+        local mp = Input:mouse():position()
+        local ray = CameraManager:screenToRay(Vec2f(mp.x, mp.y))
+        if not ray then return end
+        dir = Vec3f(ray.dirx, ray.diry, ray.dirz)
     end
-    local ray = CameraManager:screenToRay(screen)
-    if not ray then return end
-    local eye = CameraManager:getEye()
-    local dir = Vec3f(ray.dirx, ray.diry, ray.dirz)
 
-    local best, bestName = math.huge, nil
-    local function test(entity, center, radius, name)
+    -- The nearest bounding sphere the ray meets picks the body. A ship's or a
+    -- station's sphere stands well clear of its hull, so the focus goes to the
+    -- depth of its centre along the ray; a planet's surface is its sphere.
+    local best, bestName, bestFocus = math.huge, nil, nil
+    local function test(entity, center, radius, name, onSurface)
         if entity == self.camera or radius <= 0 then return end
         local rel = center:relativeTo(eye)
         local oc = Vec3f(-rel.x, -rel.y, -rel.z)
         local t = CameraManager:raySphereIntersect(oc, dir, Vec3f(0, 0, 0), radius)
-        if t and t < best then best, bestName = t, name end
+        if t and t < best then
+            local depth = rel.x * dir.x + rel.y * dir.y + rel.z * dir.z
+            best, bestName = t, name
+            bestFocus = onSurface and t or math.max(t, depth)
+        end
     end
     for entity, rb in Registry:iterEntities(PhysicsComponents.RigidBody) do
         local body = rb:getRigidBody()
@@ -358,14 +368,14 @@ function PhotoModeSystem:pickFocus()
     for _, comp in ipairs({ CelestialComponents.Planet, CelestialComponents.Moon, CelestialComponents.Star }) do
         for entity in Registry:iterEntities(comp) do
             local t = entity:get(PhysicsComponents.Transform)
-            if t then test(entity, t:getPos(), t:getScale(), "body") end
+            if t then test(entity, t:getPos(), t:getScale(), "body", true) end
         end
     end
 
     fx.dof = true
-    if best < math.huge then
-        fx.focus = best
-        self.focusLabel = string.format("%s, %s", bestName, self:formatDistance(best))
+    if bestFocus then
+        fx.focus = bestFocus
+        self.focusLabel = string.format("%s, %s", bestName, self:formatDistance(bestFocus))
     else
         fx.focus = 1e12
         self.focusLabel = "infinity"
