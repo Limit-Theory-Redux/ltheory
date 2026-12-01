@@ -33,7 +33,7 @@ local HIT_SHARE = 0.11
 -- The camera: round from the star's side by this much (radians, LTHEORY_DESTRUCTION_YAW), this many
 -- hull radii out (the final blast fits in view).
 local YAW = tonumber(os.getenv("LTHEORY_DESTRUCTION_YAW")) or 0.5
-local CAMERA_RADII = 4
+local CAMERA_RADII = 6
 local SALVAGE = os.getenv("LTHEORY_DESTRUCTION_SALVAGE") == "1"
 -- Seconds after the break before the player's ship comes up to salvage (LTHEORY_DESTRUCTION_SALVAGE).
 local SALVAGE_AFTER_S = 3
@@ -55,23 +55,38 @@ local function clear(game)
     PlayerSalvageSystem.held = false
 end
 
+---The camera on `entity`, `CAMERA_RADII` times `radius` out, from the lit side: hulls are lit from
+---the star itself (`CelestialLightingSystem`), not the skybox's star direction `setOrbitFocus` turns by.
+local function focus(game, entity, radius)
+    local distances = game:orbitDistances(radius)
+    distances.distance = radius * CAMERA_RADII
+    game:setOrbitFocus(entity, distances)
+    if game.starEntity then
+        local s = game.starEntity:get(PhysicsComponents.Transform):getPos()
+        local a = game.scenarioData.anchor
+        game.player:setOrbitAngles(math.atan2(s.x - a.x, s.z - a.z) + YAW, 0.3)
+    end
+end
+
 ---Its death over: the ship goes, and leaves its wreck (as the spawner leaves a lost ship's), with a
 ---little cargo; the debris field it broke into is the wreck's.
 local function leaveWreck(game)
     local data = game.scenarioData
     local ship = data.handle.root
     local body = data.handle.rigidBody
+    local radius = Helpers.radius(ship)
     local p, v = body:getPos(), body:getVelocity()
     local field = DestructionSystem:takeField(ship)
-    data.wreck = WreckSystem:wreck({ kind = KINDS[data.kind], seed = data.seed + data.serial * 101,
-        name = KINDS[data.kind], position = Position(p.x, p.y, p.z), velocity = Vec3d(v.x, v.y, v.z),
+    -- Its own design, so a hull left whole is built again as it was (burnt).
+    data.wreck = WreckSystem:wreck({ kind = KINDS[data.kind], seed = data.design.seed, hull = data.design.hull,
+        generation = data.design.generation, name = KINDS[data.kind], position = Position(p.x, p.y, p.z), velocity = Vec3d(v.x, v.y, v.z),
         rotation = body:getRot(), field = field,
         cargo = { [Items.RefinedMaterials.Steel.id] = 12, [Items.Gases.Hydrogen.id] = 30 } })
     data.wreckAt = Engine:getTime()
-    -- The camera stays on the field's largest piece (the ship is gone).
-    local keel = field and DebrisFieldSystem:keelOf(field)
-    if keel then game.player:setOrbitTarget(keel) end
     game:removeSceneConstruct(data.handle)
+    -- The camera stays on what is left: the hulk, or the field's largest piece.
+    local hulk = WreckSystem.hulks[data.wreck.id]
+    if hulk and hulk.root then focus(game, hulk.root, radius) end
     data.handle = nil
 end
 
@@ -106,12 +121,13 @@ local function spawn(game)
     local hull = kind.hull or Enums.ShipHulls.Solo
     local style = HullStyles.forFactionType(Enums.FactionType[data.style])
     data.serial = data.serial + 1
+    data.design = { seed = data.seed + data.serial * 101, hull = hull, generation = HullStyles.generationOf(style, kindName) }
     data.handle = game.constructManager:createShip({
-        seed = data.seed + data.serial * 101,
+        seed = data.design.seed,
         shipType = Enums.ShipType.Fighter,
         config = {
             hull = hull,
-            generation = HullStyles.generationOf(style, kindName),
+            generation = data.design.generation,
             position = data.anchor,
             scale = Config.game.shipHulls.scale[hull],
             isKinematic = true,
@@ -126,16 +142,7 @@ local function spawn(game)
     data.untilHit = HIT_S
     data.dead = false
     data.wreckAt, data.salvaging = nil, false
-    local distances = game:orbitDistances(Helpers.radius(data.handle.root))
-    distances.distance = Helpers.radius(data.handle.root) * CAMERA_RADII
-    game:setOrbitFocus(data.handle.root, distances)
-    -- From the lit side: the hulls are lit from the star itself (`CelestialLightingSystem`), not the
-    -- skybox's star direction `setOrbitFocus` turns by.
-    if game.starEntity then
-        local s = game.starEntity:get(PhysicsComponents.Transform):getPos()
-        local a = data.anchor
-        game.player:setOrbitAngles(math.atan2(s.x - a.x, s.z - a.z) + YAW, 0.3)
-    end
+    focus(game, data.handle.root, Helpers.radius(data.handle.root))
 end
 
 ---Hits the ship for `share` of its hull (as weapons report hits); at nothing left, it dies.

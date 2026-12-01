@@ -107,6 +107,8 @@ function WreckSystem:wreck(spec)
     if spec.field then DebrisFieldSystem:adopt(spec.field, wreck) end
     self.wrecks[#self.wrecks + 1] = wreck
     while #self.wrecks > self.maxWrecks do self:remove(table.remove(self.wrecks, 1)) end
+    -- Left in view: its hulk (or field) is there at once, where the ship was.
+    Presence.System:materializeIfSeen(wreck)
     Log.Debug("[Wreck] %s left at (%.2f, %.2f, %.2f)", name, spec.position.x, spec.position.y, spec.position.z)
     return wreck
 end
