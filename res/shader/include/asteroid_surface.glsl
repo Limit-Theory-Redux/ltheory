@@ -143,14 +143,29 @@ float asVeinCarry(float order, float rich) {
   return 1.0 - smoothstep(rich * 1.1 - 0.2, rich * 1.1 + 0.05, order);
 }
 
+/* Thicknesses from a vein's middle, pinching and swelling along it a little more
+   than the baked walk does, its edge wandering. */
+float asVeinDist(vec3 sp, vec2 vein, float near) {
+  float pinch = 0.65 + 0.7 * asNoise(sp * 4.3 + 9.0);
+  return abs(vein.x) / pinch + 0.6 * (asFbm(sp * 11.0, 2) - 0.5) * (0.4 + 0.6 * near);
+}
+
+/* How far a vein stands proud of the rock (object units; negative: recessed):
+   metal ores weather out harder than the rock round them, the others sink in. */
+float asVeinRelief(vec3 sp, vec2 vein, vec4 oreA, vec4 oreB, float near) {
+  if (oreA.w <= 0.0) return 0.0;
+  float carry = asVeinCarry(vein.y, oreA.w);
+  float body = 1.0 - smoothstep(0.6, 1.6, asVeinDist(sp, vein, near));
+  return body * carry * (oreB.x > 0.5 ? 0.006 : -0.004);
+}
+
 void asOre(vec3 sp, vec2 vein, vec4 oreA, vec4 oreB, float detail, float near,
            inout vec3 c, inout float rough, inout float material) {
   if (oreA.w <= 0.0) return;
   float rich = oreA.w;
   float carry = asVeinCarry(vein.y, rich);
   if (carry <= 0.0) return;
-  // Thicknesses from the vein's middle; its edge wanders, so it reads as rock
-  float d = abs(vein.x) + 0.6 * (asFbm(sp * 11.0, 2) - 0.5) * (0.4 + 0.6 * near);
+  float d = asVeinDist(sp, vein, near);
   float body = (1.0 - smoothstep(0.7, 1.3, d)) * carry;
   float halo = (1.0 - smoothstep(1.0, 5.0 + 5.0 * rich, d)) * carry;
   // Grains: scattered by the veins, denser in richer rock
@@ -160,11 +175,13 @@ void asOre(vec3 sp, vec2 vein, vec4 oreA, vec4 oreB, float detail, float near,
     grain = smoothstep(p, p + 0.03, asNoise(sp * 64.0)) * halo * near;
   }
   vec3 tex = vec3(mix(1.0, detail, 0.6));
-  vec3 oreCol = oreA.rgb * tex * (1.0 + 0.2 * oreB.y);
+  // Muted: halfway to its own grey, and taking on some of the rock's colour
+  vec3 muted = mix(oreA.rgb, vec3(lum(oreA.rgb)), 0.35);
+  vec3 oreCol = mix(muted * tex * (1.0 + 0.2 * oreB.y), c * 1.6, 0.18);
   if (oreB.w > 0.5) oreCol *= 1.0 + 0.35 * grain;
   // Alteration: the rock round the vein takes on a dull trace of the ore
-  c = mix(c, mix(c, oreA.rgb * 0.45 * tex, 0.6), 0.4 * halo);
-  float m = clamp(0.75 * body + 0.5 * grain, 0.0, 0.75);
+  c = mix(c, mix(c, muted * 0.45 * tex, 0.5), 0.3 * halo);
+  float m = clamp(0.7 * body + 0.45 * grain, 0.0, 0.7);
   c = mix(c, oreCol, m);
   if (m > 0.35) rough = oreB.x > 0.5 ? 0.6 : 0.75;
 }

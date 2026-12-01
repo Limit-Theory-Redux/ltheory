@@ -64,16 +64,19 @@ void main() {
   float ao = uv.x;
 
   // Relief finer than the mesh: grit, crests and pits on every face
+  // The rock's veins (AsteroidProcMesh.bakeVeins), read through the mesh's placement
+  vec3 sp = vertPos.xyz + vec3(surfA.y, surfA.y * 1.7, surfA.y * 0.6);
+  vec2 vein = vec2(1e3, 1.0);
+  if (veinXform.w > 0.0) vein = texture(texVeins, 0.5 * (vertPos.xyz / veinXform.w + veinXform.xyz) + 0.5).xy;
+
   float relief = 0.0;
-  if (near > 0.0) relief = scale * near * asRelief(vertPos.xyz + surfA.y);
+  if (near > 0.0) relief = scale * near * (asRelief(vertPos.xyz + surfA.y) + asVeinRelief(sp, vein, oreA, oreB, near));
   N = asBump(N, pos, relief); // derivatives in uniform control flow
 
   vec3 albedo;
   float rough, mat;
   asteroidSurface(vertPos.xyz, detail, ao, surfA, surfB, surfC, albedo, rough, mat);
-  vec3 sp = vertPos.xyz + vec3(surfA.y, surfA.y * 1.7, surfA.y * 0.6);
   if (veinXform.w > 0.0) {
-    vec2 vein = texture(texVeins, 0.5 * (vertPos.xyz / veinXform.w + veinXform.xyz) + 0.5).xy;
     asOre(sp, vein, oreA, oreB, detail, near, albedo, rough, mat);
     // Debug (oreB.z, LTHEORY_ASTEROID_VEINDEBUG): red the closeness to a vein, green its order, blue in it
     if (oreB.z > 0.5) {

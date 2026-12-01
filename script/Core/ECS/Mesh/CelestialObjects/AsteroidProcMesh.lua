@@ -614,11 +614,26 @@ function AsteroidProcMesh.veins(spec)
             pts = out
         end
         local n = #pts
+        -- Thickness along the path: a random walk that swells and pinches, gaps
+        -- where the vein dies out for a stretch, branches thinning to hair-thin tips
+        local taper = gen > 0 and c.branchTaper or c.taper
+        local pulse = {}
+        local w = range(rng, 0.7, 1.2)
+        for k = 1, n do
+            w = math.max(c.pulse[1], math.min(c.pulse[2], w + (rng:getUniform() - 0.5) * c.pulse[3]))
+            pulse[k] = w
+        end
+        local gapLeft = 0
         for k = 1, n - 1 do
             if #segs >= budget then return end
             local t0, t1 = (k - 1) / (n - 1), k / (n - 1)
-            local ra = r0 * (1 - c.taper * t0)
-            local rb = r0 * (1 - c.taper * t1)
+            local ra = r0 * (1 - taper * t0) * pulse[k]
+            local rb = r0 * (1 - taper * t1) * pulse[k + 1]
+            if gapLeft <= 0 and k > 1 and rng:getUniform() < c.gapChance then gapLeft = rng:getInt(1, 2) end
+            if gapLeft > 0 then
+                gapLeft = gapLeft - 1
+                ra, rb = ra * 0.02, rb * 0.02
+            end
             local p, q = pts[k], pts[k + 1]
             -- The sweep: radial at the segment, made square to it
             local ax, ay, az = norm(q[1] - p[1], q[2] - p[2], q[3] - p[3])

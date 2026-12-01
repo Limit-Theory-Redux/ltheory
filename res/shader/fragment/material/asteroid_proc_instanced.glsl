@@ -74,21 +74,28 @@ void main() {
   sA.y += 37.0 * vertJitter;
 
   // Relief finer than the mesh: grit, crests and pits on every face
+  // Its ore and the variant's veins (AsteroidProcMesh.bakeVeins)
+  int oreIdx = int(vertOre.x + 0.5) - 1;
+  bool hasOre = oreIdx >= 0 && oreIdx < 7 && vVeinXform.w > 0.0;
+  vec3 sp = vertPos.xyz + vec3(sA.y, sA.y * 1.7, sA.y * 0.6);
+  vec2 vein = vec2(1e3, 1.0);
+  vec4 oreA = vec4(0.0);
+  vec4 oreB = vec4(0.0);
+  if (hasOre) {
+    vein = textureLod(texVeins, 0.5 * (vertPos.xyz / vVeinXform.w + vVeinXform.xyz) + 0.5, 0.0).xy;
+    vec3 k = ORE_KIND[oreIdx];
+    oreA = vec4(ORE_COLOR[oreIdx], vertOre.y);
+    oreB = vec4(k.x, k.y, 0.0, k.z);
+  }
+
   float relief = 0.0;
-  if (near > 0.0) relief = vertScale * near * asRelief(vertPos.xyz + sA.y);
+  if (near > 0.0) relief = vertScale * near * (asRelief(vertPos.xyz + sA.y) + asVeinRelief(sp, vein, oreA, oreB, near));
   N = asBump(N, pos, relief); // derivatives in uniform control flow
 
   vec3 albedo;
   float rough, mat;
   asteroidSurface(vertPos.xyz, detail, ao, sA, sB, vSurfC, albedo, rough, mat);
-  // Its ore, in patches (the deposit sites themselves show once it is an entity)
-  int oreIdx = int(vertOre.x + 0.5) - 1;
-  if (oreIdx >= 0 && oreIdx < 7 && vVeinXform.w > 0.0) {
-    vec3 sp = vertPos.xyz + vec3(sA.y, sA.y * 1.7, sA.y * 0.6);
-    vec2 vein = textureLod(texVeins, 0.5 * (vertPos.xyz / vVeinXform.w + vVeinXform.xyz) + 0.5, 0.0).xy;
-    vec3 k = ORE_KIND[oreIdx];
-    asOre(sp, vein, vec4(ORE_COLOR[oreIdx], vertOre.y), vec4(k.x, k.y, 0.0, k.z), detail, near, albedo, rough, mat);
-  }
+  if (hasOre) asOre(sp, vein, oreA, oreB, detail, near, albedo, rough, mat);
   albedo *= ao;
 
   FRAGMENT_CORRECT_DEPTH;
