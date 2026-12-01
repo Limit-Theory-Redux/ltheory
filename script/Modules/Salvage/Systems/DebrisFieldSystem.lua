@@ -34,6 +34,9 @@ local PIECES_MIN, PIECES_PER_M, PIECES_MAX = 6, 12, 22
 local SPREAD_MIN, SPREAD_MAX, SPREAD_DRAG = 0.5, 1.4, 0.3
 -- Tumble: a slow spin for good (rad/s), plus a kick that dies away over `KICK_S`.
 local SPIN_MIN, SPIN_MAX, KICK_MAX, KICK_S = 0.03, 0.35, 1.6, 4
+-- Fields farther than this from the camera (metres) move every `FAR_EVERY`th frame only.
+local FAR_M, FAR_EVERY = 6000, 4
+local farSq = (require("Config.Gen.UniverseScaleConfig"):toGameUnits(FAR_M, "starSystem")) ^ 2
 
 function DebrisFieldSystem:registerVars()
     self.profiler = QuickProfiler("DebrisFieldSystem", false, false)
@@ -273,6 +276,9 @@ end
 
 ---Places a field's built pieces where they have drifted to by now.
 ---@param data DebrisFieldComponent
+-- Scratch values `place` fills in for each piece (no allocation per piece and frame).
+local scratchPos, scratchRot = Position(0, 0, 0), Quat.Identity()
+
 function DebrisFieldSystem:place(data)
     local t = data:getAge()
     local mx, my, mz = middle(data)
@@ -280,21 +286,50 @@ function DebrisFieldSystem:place(data)
     local kicked = KICK_S * (1 - math.exp(-t / KICK_S))
     local rotation, scale = data.rotation, data.scale
     for i, chunk in ipairs(data.chunks) do
-        local rbc = chunk:get(Physics.RigidBody)
-        local rb = rbc and rbc:getRigidBody()
-        if rb then
-            local piece, motion = data.pieces[i], data.motions[i]
+        local motion = data.motions[i]
+        -- Where the piece was on the hull, turned as the hull was, and its body: worked out once.
+        if not motion.ox then
+            local piece = data.pieces[i]
             local o = rotation:mulV(Vec3f(piece.x * scale, piece.y * scale, piece.z * scale))
-            rb:setPos(Position(mx + o.x + motion.vx * out, my + o.y + motion.vy * out, mz + o.z + motion.vz * out))
-            local angle = motion.spin * t + motion.kick * kicked
-            rb:setRot(Quat.FromAxisAngle(Vec3f(motion.ax, motion.ay, motion.az), angle):mul(rotation))
+            motion.ox, motion.oy, motion.oz = o.x, o.y, o.z
+        end
+        local rb = motion.body
+        if not rb or motion.bodyOf ~= chunk then
+            local rbc = chunk:get(Physics.RigidBody)
+            rb = rbc and rbc:getRigidBody()
+            motion.body, motion.bodyOf = rb, chunk
+        end
+        if rb then
+            scratchPos.x = mx + motion.ox + motion.vx * out
+            scratchPos.y = my + motion.oy + motion.vy * out
+            scratchPos.z = mz + motion.oz + motion.vz * out
+            rb:setPos(scratchPos)
+            -- Its tumble about its axis, then the hull's turn.
+            local half = (motion.spin * t + motion.kick * kicked) * 0.5
+            local sh = math.sin(half)
+            scratchRot.x, scratchRot.y, scratchRot.z, scratchRot.w = motion.ax * sh, motion.ay * sh, motion.az * sh, math.cos(half)
+            scratchRot:iMul(rotation)
+            rb:setRot(scratchRot)
         end
     end
+end
+
+---@param data DebrisFieldComponent
+---@param eye Position|nil
+---@return boolean Whether the field is beyond `FAR_M` of the camera
+local function far(data, eye)
+    if not eye then return false end
+    local x, y, z = middle(data)
+    local dx, dy, dz = x - eye.x, y - eye.y, z - eye.z
+    return dx * dx + dy * dy + dz * dz > farSq
 end
 
 function DebrisFieldSystem:onPreRender(e)
     if #self.fields == 0 then return end
     self.profiler:start()
+    self.frame = (self.frame or 0) + 1
+    local frame = self.frame
+    local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
     -- Now and then, the built fields short of pieces (trimmed for nearer ones) get them back,
     -- nearest first, as the camera moves.
     self.untilTopUp = (self.untilTopUp or 0) - (e and e:deltaTime() or 0)
@@ -308,7 +343,11 @@ function DebrisFieldSystem:onPreRender(e)
         if data and not data.wreckId and data:getAge() > self.unclaimedS then
             self:remove(field)
         elseif data then
-            if data:isBuilt() then self:place(data) end
+            -- Far from the camera, a field moves every `FAR_EVERY`th frame (in turn): its pieces
+            -- drift slowly, and are small on screen.
+            if data:isBuilt() and (far(data, eye) == false or (frame + #kept) % FAR_EVERY == 0) then
+                self:place(data)
+            end
             kept[#kept + 1] = field
         end
     end

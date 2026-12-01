@@ -7,9 +7,10 @@ local DebrisComponent = require("Modules.Constructs.Components.DebrisComponent")
 local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
----Breaks a lost ship up: a handful of jagged pieces of its hull (more for a larger ship) fly off with
----its motion plus a burst, tumbling, in its own hull material burnt out, and after a while shrink
----away. Pieces are drawn bodies outside physics: they hit nothing, and this system moves them.
+---Shrapnel from a lost ship's blast: a handful of small jagged shards (more for a larger ship) fly
+---off with its motion plus a fast burst, tumbling, in its own hull material burnt out, and after a
+---few seconds shrink away (the hull's own pieces stay, `DebrisFieldSystem`). Shards are drawn
+---bodies outside physics: they hit nothing, and this system moves them.
 ---@class DebrisSystem
 ---@overload fun(self: DebrisSystem): DebrisSystem class internal
 ---@overload fun(): DebrisSystem class external
@@ -21,12 +22,12 @@ end)
 -- Distinct piece shapes, made once and shared.
 local SHAPES = 6
 -- Pieces a ship of bounding radius r breaks into: `PIECES_MIN` and one more per `PIECES_PER_M` of radius.
-local PIECES_MIN, PIECES_PER_M, PIECES_MAX = 4, 40, 12
+local PIECES_MIN, PIECES_PER_M, PIECES_MAX = 3, 60, 8
 -- The burst's speed, metres a second, and a piece's size in bounding radii of its ship.
-local BURST_MIN_MS, BURST_MAX_MS = 40, 220
-local SIZE_MIN, SIZE_MAX = 0.08, 0.22
+local BURST_MIN_MS, BURST_MAX_MS = 80, 300
+local SIZE_MIN, SIZE_MAX = 0.05, 0.14
 -- Seconds a piece lasts (it shrinks away in its last second).
-local LIFE_MIN, LIFE_MAX = 12, 18
+local LIFE_MIN, LIFE_MAX = 5, 9
 
 function DebrisSystem:registerVars()
     self.rng = RNG.Create(4243)
@@ -102,6 +103,9 @@ function DebrisSystem:breakUp(body, material)
     Log.Debug("[Debris] a ship broke into %d pieces (%d drifting)", count, #self.pieces)
 end
 
+-- Scratch values the shards' moves fill in (no allocation per shard and frame).
+local scratchPos, scratchRot = Position(0, 0, 0), Quat.Identity()
+
 ---@param data EventData
 function DebrisSystem:onPreSim(data)
     local dt = data:deltaTime()
@@ -117,8 +121,14 @@ function DebrisSystem:onPreSim(data)
                 Registry:destroyEntity(piece)
             else
                 local p, v = rb:getPos(), debris.velocity
-                rb:setPos(Position(p.x + v.x * dt, p.y + v.y * dt, p.z + v.z * dt))
-                rb:setRot(Quat.FromAxisAngle(debris.spinAxis, debris.spinRate * dt):mul(rb:getRot()))
+                scratchPos.x, scratchPos.y, scratchPos.z = p.x + v.x * dt, p.y + v.y * dt, p.z + v.z * dt
+                rb:setPos(scratchPos)
+                -- Its spin since the last step, then its turn so far.
+                local half = debris.spinRate * dt * 0.5
+                local sh, axis = math.sin(half), debris.spinAxis
+                scratchRot.x, scratchRot.y, scratchRot.z, scratchRot.w = axis.x * sh, axis.y * sh, axis.z * sh, math.cos(half)
+                scratchRot:iMul(rb:getRot())
+                rb:setRot(scratchRot)
                 -- Shrinks away over its last second.
                 local left = debris.life - debris.age
                 if left < 1 then rb:setScale(math.max(debris.size * left, debris.size * 0.01)) end
