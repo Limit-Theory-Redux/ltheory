@@ -151,25 +151,39 @@ local interfaceTab = flatten {
         function(v) GameState.ui.showIndicatorNames = v end),
     UIComponent.MenuSlider {
         x = 790, y = 92, label = "Mouse Sensitivity",
-        toolTip = "How far the ship and the free and map cameras turn when you move the mouse.\n50% is the default.",
+        toolTip = "How far a mouse movement aims: the first-person view, steering under the travel drive,\nand the free and map cameras. 50% is the default.",
         min = 0.05, max = 1, increment = 0.05, format = percent,
         get = function() return GameState.input.mouseSensitivity end,
         set = function(v) GameState.input.mouseSensitivity = v end
     },
     UIComponent.MenuSlider {
-        x = 790, y = 192, label = "UI Scale",
+        x = 790, y = 192, label = "Steering Sensitivity",
+        toolTip = "How fast the ship turns, in every flight view: at 50% (the default) the cursor\nat the screen's edge turns a fighter 90° a second; 100% doubles every turn.",
+        min = 0.05, max = 1, increment = 0.05, format = percent,
+        get = function() return GameState.input.steeringSensitivity end,
+        set = function(v) GameState.input.steeringSensitivity = v end
+    },
+    UIComponent.MenuSlider {
+        x = 790, y = 292, label = "Steering Curve",
+        toolTip = "How gentle the steering is near the centre, for fine aiming.\n0% turns in proportion to the cursor's distance; higher keeps small\nmovements slow and still turns fully at the edge.",
+        min = 0, max = 1, increment = 0.05, format = percent,
+        get = function() return GameState.input.steeringCurve end,
+        set = function(v) GameState.input.steeringCurve = v end
+    },
+    UIComponent.MenuSlider {
+        x = 790, y = 392, label = "UI Scale",
         toolTip = "The size of the in-game HUD. At 100% it fits the window's height.\nThe menus fit themselves to the window.",
         min = 0.5, max = 1.5, increment = 0.05, format = percent,
         get = function() return GameState.ui.hudScale end,
         set = function(v) GameState.ui.hudScale = v end
     },
-    dropdownRow(886, 380, 260, "HUD Style", {
+    dropdownRow(886, 500, 260, "HUD Style", {
         toolTip = "Switches between HUD display styles.\nNOTE: not used by the current HUD yet.",
         selections = Enums.HudStyleNames,
         getIndex = function() return GameState.ui.hudStyle end,
         setIndex = function(i) GameState.ui.hudStyle = i end
     }),
-    dropdownRow(886, 442, 260, "Cursor Style", {
+    dropdownRow(886, 562, 260, "Cursor Style", {
         toolTip = "Switch between game pointers.\nNOTE: This function is not yet fully implemented.",
         selections = Enums.CursorStyleNames,
         getIndex = function() return GameState.ui.cursorStyle end,

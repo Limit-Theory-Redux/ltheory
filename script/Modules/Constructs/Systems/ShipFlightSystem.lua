@@ -66,6 +66,26 @@ local function actuate(shipEntity, input, rb)
     end
 end
 
+--- The pitch and yaw rates a full pitch or yaw axis settles the ship at: the torque against the
+--- angular drag at the hull's inertia (less while the travel drive is active). The steady rate grows
+--- in proportion to the axis.
+---@param shipEntity Entity
+---@return number pitchRate, number yawRate Degrees per second; 0, 0 without a rigid body
+function ShipFlightSystem:maxTurnRates(shipEntity)
+    local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if not rb then return 0, 0 end
+    local profile = FlightProfileComponent.ProfileOf(shipEntity)
+    local drive = shipEntity:get(ConstructComponents.TravelDrive)
+    local gain = (drive ~= nil and drive:isActive()) and DRIVE_STEER_GAIN or 1.0
+    local inertia = rb:getInertiaLocal()
+    local function rate(torque, axisInertia)
+        if axisInertia <= 0 then return 0 end
+        return math.deg(torque * gain / (axisInertia * profile.angularDrag))
+    end
+    return rate(profile.torquePitch, inertia.x), rate(profile.torqueYaw, inertia.y)
+end
+
 --- Actuate every ship that has a control input and a rigid body.
 function ShipFlightSystem:update()
     for shipEntity, input in Registry:iterEntities(ConstructComponents.ControlInput) do
