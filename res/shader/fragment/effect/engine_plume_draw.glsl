@@ -1,4 +1,5 @@
 #include fragment
+#include fog
 #include math
 #include noise
 #include draw_block
@@ -93,6 +94,6 @@ void main() {
   }
 
   c *= 0.25 + 0.75 * throttle;
-  outColor = vec4(c, 1.0);
+  outColor = vec4(applyFogLight(c, pos), 1.0);
   FRAGMENT_CORRECT_DEPTH;
 }

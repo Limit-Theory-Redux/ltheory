@@ -5,7 +5,6 @@
 //   0, 1, 4  a sprite facing the camera, drawUser[1].x its half size
 //   2        a streak along z, facing the camera round it: drawUser[1].x its
 //            half width, drawUser[1].y its half length
-//   3        a disc across z (the shockwave): drawUser[1].x its radius
 #include vertex_scene
 #include math
 
@@ -18,13 +17,7 @@ void main() {
   vec3 axis = safeNorm((mWorld * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
   vec3 toCam = safeNorm(eye - centre);
   vec3 wp;
-  if (shape > 2.5 && shape < 3.5) {
-    // The disc: in the plane across the axis.
-    vec3 a = abs(axis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-    vec3 r = safeNorm(cross(a, axis));
-    vec3 u = cross(axis, r);
-    wp = centre + size.x * (uv.x * r + uv.y * u);
-  } else if (shape > 1.5 && shape < 2.5) {
+  if (shape > 1.5 && shape < 2.5) {
     // The streak: long along the axis, as wide as it can be seen from here.
     vec3 r = cross(toCam, axis);
     float l = length(r);

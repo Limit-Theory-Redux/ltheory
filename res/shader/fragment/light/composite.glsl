@@ -2,6 +2,7 @@
 #include deferred
 #include gamma
 #include space_fog
+#include fog
 
 
 in vec3 worldOrigin;
@@ -11,7 +12,7 @@ in vec3 worldDir;
 uniform sampler2D texAlbedo;
 uniform sampler2D texDepth;
 uniform sampler2D texLighting;
-uniform sampler2D texFog;       // light/volfog: rgb scattered light, a transmittance
+uniform sampler2D texSky;       // light/fog_integrate's outSky: r the haze's share of the nebula's colour, g what else lets through
 
 const float ambientLightingScale = 1;
 
@@ -25,44 +26,25 @@ void main() {
   vec3 ambientColor = vec3(0.0025, 0.0025, 0.0025) * ambientLightingScale;
   vec3 ambientLighting = ambientColor * albedo;
 
-  // Through the space fog: a surface fades toward the blurred backdrop behind
-  // it by the fog's transmittance; the backdrop stays as it is. Both get the
-  // sun's glow in the medium.
-  // The fog is at a quarter resolution with a per-texel jitter: a joint
-  // bilateral upsample over the 4x4 fog texels round this pixel, each weighted
-  // by its distance (a soft tent, which also smooths the jitter) and by how
-  // close the depth it was computed for (fogDepthPixel) is to this pixel's, so
-  // a silhouette takes neither the fog of what lies behind it nor lends its
-  // own to the backdrop round it.
-  vec2 fsize = vec2(textureSize(texFog, 0));
-  ivec2 dsize = textureSize(texDepth, 0);
-  vec2 fp = uv * fsize - 0.5;
-  ivec2 f0 = ivec2(floor(fp));
-  vec2 ff = fp - vec2(f0);
-  float dc = depth <= 0.0 ? farPlane : min(depth, farPlane);
-  vec4 fog = vec4(0.0);
-  float wsum = 0.0;
-  for (int y = -1; y <= 2; y++) {
-    for (int x = -1; x <= 2; x++) {
-      ivec2 f = clamp(f0 + ivec2(x, y), ivec2(0), ivec2(fsize) - 1);
-      vec2 dxy = vec2(float(x), float(y)) - ff;
-      float ws = max(0.0, 1.0 - 0.5 * abs(dxy.x)) * max(0.0, 1.0 - 0.5 * abs(dxy.y));
-      float dt = fogDepthOf(texelFetch(texDepth, fogDepthPixel((vec2(f) + 0.5) / fsize, dsize), 0).x);
-      float wd = 1.0 / (1.0 + 64.0 * abs(dt - dc) / min(dt, dc));
-      float w = ws * wd + 1e-6 * ws;
-      fog += w * texelFetch(texFog, f, 0);
-      wsum += w;
-    }
-  }
-  fog /= max(wsum, 1e-8);
+  // Through the space fog (include/fog: the froxel grid at this pixel's depth).
   if (depth > 0.0 && depth < 0.5 * farPlane) {
-    c = mix(spaceFogColor(normalize(worldDir)), c, fog.a);
+    vec4 fog = fogAt(uv, depth);
+    c = c * fog.a + fog.rgb;
   } else {
-    if (depth > 0.0) c = mix(c, spaceBackdropHaze(normalize(worldDir)), spaceSkyHaze);
-    // The backdrop is seen through the local clouds (fog.a is theirs there)
-    c *= fog.a;
+    // The backdrop is the nebula itself: the haze softens it (spaceSkyHaze)
+    // instead of hiding it, and its nebula colour is taken back out; the
+    // clouds and storms in front of it hide it, and everything adds its light.
+    vec3 V = normalize(worldDir);
+    vec4 fog = fogAt(uv, fogGridFar);
+    ivec2 size = textureSize(texSky, 0);
+    vec2 sky = vec2(0.0, 1.0);
+    if (size.x >= fogGridTilesX) {
+      vec2 cells = vec2(size) / vec2(float(fogGridTilesX), float(fogGridTilesY));
+      sky = textureLod(texSky, fogGridAtlasUV(uv, fogGridSlices - 1, cells), 0.0).xy;
+    }
+    if (depth > 0.0) c = mix(c, spaceBackdropHaze(V), spaceSkyHaze);
+    c = c * sky.y + max(fog.rgb - spaceFogColor(V) * sky.x, vec3(0.0));
   }
-  c += fog.rgb;
 
   // A mild saturation grade: the scene in the nebula's colour, deeper.
   float lumC = dot(c, vec3(0.2126, 0.7152, 0.0722));

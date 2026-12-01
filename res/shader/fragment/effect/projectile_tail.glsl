@@ -1,4 +1,5 @@
 #include fragment
+#include fog
 #include math
 #include noise
 #include draw_block
@@ -121,6 +122,7 @@ void main() {
   // (Smoke pieces butt onto each other: only their sides fade.)
   float ends = isStyle(STYLE_SMOKE) ? saturate(1.2 - ax)
              : smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.92, 1.0, t)) * saturate(1.2 - ax);
-  outColor = vec4(c * alpha * ends, coverage * alpha * ends);
+  // Drawn additively and premultiplied (smoke): dimmed by the fog in front
+  outColor = vec4(applyFogLight(c * alpha * ends, pos), coverage * alpha * ends);
   FRAGMENT_CORRECT_DEPTH;
 }

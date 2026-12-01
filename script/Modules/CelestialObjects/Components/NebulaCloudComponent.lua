@@ -11,7 +11,7 @@ local Component = require("Core.ECS.Component")
 
 ---A local nebula or dust cloud: a handful of soft ellipsoids that add to the
 ---space haze's density, or carve it out, round the entity's position. The
----volumetric fog pass marches them (light/volfog); NebulaCloudSystem gives the
+---space fog's froxel grid holds them (light/fog_fill); NebulaCloudSystem gives the
 ---renderer the nearest ones and answers whether a point or a body is inside.
 ---@class NebulaCloudComponent: Component
 ---@overload fun(self: NebulaCloudComponent, blobs: NebulaBlob[], density: number): NebulaCloudComponent subclass internal
