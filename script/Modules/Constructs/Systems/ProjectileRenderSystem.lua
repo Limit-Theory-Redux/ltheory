@@ -33,13 +33,13 @@ local STYLE_SMOKE, STYLE_MUZZLE = 8, 9
 local SIZE_SCALE = 0.05
 -- Seconds of flight each style's streak covers behind its head.
 local STREAK_SECONDS = {
-    [Style.Bolt] = 0.035, [Style.Plasma] = 0.05, [Style.Slug] = 0.07, [Style.Tracer] = 0.03,
-    [Style.Ion] = 0.04, [Style.Wave] = 0.05, [Style.Missile] = 0, [Style.Torpedo] = 0,
+    [Style.Bolt] = 0.012, [Style.Plasma] = 0.018, [Style.Slug] = 0.035, [Style.Tracer] = 0.014,
+    [Style.Ion] = 0.014, [Style.Wave] = 0.016, [Style.Missile] = 0, [Style.Torpedo] = 0,
 }
 -- A motor's flame behind a missile, in head sizes.
 local FLAME_LENGTH = 7
 -- Least sizes on screen, as a share of the distance (about 3 px and 1 px at 1080p).
-local MIN_HEAD_ANGLE, MIN_TAIL_ANGLE = 0.0028, 0.0010
+local MIN_HEAD_ANGLE, MIN_TAIL_ANGLE = 0.0035, 0.0010
 -- Beyond this (game units, 100 km) nothing is drawn.
 local MAX_DISTANCE = 10
 -- Smoke trails: a point every this many game units of flight, kept this many seconds, at most this
@@ -48,6 +48,9 @@ local TRAIL_SPACING, TRAIL_LIFE, TRAIL_POINTS = 0.004, 2.2, 48
 local SMOKE_WIDTH, SMOKE_SPREAD = 0.45, 2.5
 -- The smoke's noise cell, in game units (the billows keep their size along the whole trail).
 local SMOKE_CELL = 0.0025
+
+-- LTHEORY_PROJECTILE_DEBUG=1 logs, once a second, the projectiles drawn and the nearest one.
+local DEBUG = os.getenv('LTHEORY_PROJECTILE_DEBUG') ~= nil
 
 local quadMesh, axisMesh, headShader, tailShader, HeadBlock, TailBlock
 
@@ -202,6 +205,22 @@ function ProjectileRenderSystem:render(blendMode)
             end
         end
 
+        if DEBUG then
+            self.debugFrames = (self.debugFrames or 0) + 1
+            if self.debugFrames % 60 == 0 then
+                local total, near = 0, 1e9
+                for entity in Registry:view(Constructs.Projectile) do
+                    total = total + 1
+                    local b = entity:get(Physics.RigidBody):getRigidBody()
+                    local p = b and b:getPos()
+                    if p then
+                        local d = math.sqrt((p.x - eye.x) ^ 2 + (p.y - eye.y) ^ 2 + (p.z - eye.z) ^ 2)
+                        near = math.min(near, d)
+                    end
+                end
+                Log.Info("ProjectileRenderSystem: %d projectiles, %d drawn with streaks, nearest %.0f m", total, n, near * 1e4)
+            end
+        end
         pass:setPipeline(Pipelines.get(tailShader, Pipelines.Additive))
         for i = 1, n do
             local s = streaks[i]

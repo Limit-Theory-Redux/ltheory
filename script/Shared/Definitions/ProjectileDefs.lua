@@ -233,7 +233,7 @@ ProjectileDefinition {
         bodyColor = Color(0.55, 1.2, 2.8, 1.0),
         lightColor = Color(0.5, 1.1, 2.6, 1.0),
         lightRadius = 0.0,
-        lightIntensity = 0.22,
+        lightIntensity = 0.08,
         dissipationDuration = 0.3,
         muzzleFlash = { color = Color(0.7, 1.4, 3.0, 1.0), length = 3, duration = 0.12 },
         firingLight = {
