@@ -9,6 +9,12 @@ reached through `Renderer`/`RenderCommand`. The engine's GLSL 330 sources are ad
 the form naga's GLSL frontend accepts (`render/thread/command_executor_wgpu/shader.rs`:
 version, `set`/`binding` layout, split texture/sampler declarations) and validated by naga.
 
+Varyings get their locations from that adaptation too: by their order in the vertex stage,
+matched by name in the fragment stage. It only recognizes a top-level `in`/`out` line that is
+one declaration ending in its semicolon (`flat out vec4 holoRim;`), so put a comment about a
+varying above it, not after it: a declaration it skips gets no location, and naga rejects the
+stage ("Entry point main at Vertex is invalid").
+
 ## Hot-Reload System
 
 Enables live editing of shader files during development. Shaders are automatically

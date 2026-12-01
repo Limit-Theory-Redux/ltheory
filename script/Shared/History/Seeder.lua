@@ -3,8 +3,8 @@ local CivRates = require("Shared.History.CivRates")
 -- Design: doc/script/history.md
 
 ---Turns a history's present (`CivModel`) into a star system's planned economy (`EconomyLayout`): the
----generated system takes the history's most developed system, and the layout's faction plans follow
----it. Each plan keeps its station kinds and places:
+---generated system takes the galaxy's start system when the history ran on the real galaxy (or, on a
+---stand-in galaxy, its most developed system), and the layout's faction plans follow it. Each plan keeps its station kinds and places:
 --- - its stations are scaled by the system's stations against the measured system's nine (a young
 ---   system has fewer, a developed one more, added round the same planets at further angles);
 --- - its ships are scaled by its faction's fleet a station, half again in fighters while it is at war;
@@ -72,9 +72,12 @@ end
 ---@param model CivModel A history that has run
 ---@param layout EconomyLayout The system's planned economy (not changed)
 ---@param index integer|nil Which developed system the generated one takes (1, the most developed)
+---@param systemId integer|nil The system the generated one is (a galaxy's start, `GalaxyGraph.start`, whose
+---ids the model shares): taken when its history left it owned, else the developed one `index` names
 ---@return EconomyLayout seeded, { system: CivSystem, faction: CivFaction, scale: number, fleetScale: number }|nil taken
-function Seeder.seed(model, layout, index)
-    local system = Seeder.developed(model)[index or 1]
+function Seeder.seed(model, layout, index, systemId)
+    local start = systemId and model.systems[systemId]
+    local system = (start and start.owner and start.stations > 0) and start or Seeder.developed(model)[index or 1]
     if not system then return copy(layout), nil end
     local faction = model.factions[system.owner]
     local seeded = copy(layout)
