@@ -52,6 +52,13 @@ Config.render.spaceLight = {
         casterMaxRadius = 5,             -- bigger bodies don't cast into the map
         normalOffset    = 1.5,           -- a receiver is pushed off its surface by this many texels
         depthBias       = 1.5,           -- and tested with this much slack (texels)
+        -- The dust of asteroid fields (rings, belts) round the eye, one of the
+        -- space fog's media (light/fog_fill), lit past the map's casters: the
+        -- rocks carve shafts into it, visible from any side (the haze is far
+        -- too thin at this scale). It thins out past the outermost cascade,
+        -- so a ring seen from afar keeps its look. 0 turns it off.
+        shaftDust       = 0.03,          -- its extinction per world unit where a field is densest
+        dustAmbient     = 0.05,          -- how much of the nebula's light it scatters (its shade's floor)
     },
     -- Light shafts from the star past whatever stands in front of it
     godRays = {

@@ -367,7 +367,7 @@ function SolarSystemVisualizer:_materializeAsteroidBelt(entity, physicsWorld)
         count, orbitRadius, width)
 
     -- Store asteroid data + mesh as a component for other systems (spawning, map, labels)
-    entity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh))
+    entity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh, math.rad(inclination)))
 
     -- Create render component with custom batch render function
     local renderCmp = entity:get(RenderComp)
@@ -491,7 +491,7 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     -- Ore along the ring, from its composition and profile
     local ringComp = entity:get(CelestialComponents.Composition)
     AsteroidOre.assignBelt(asteroids, ringComp and ringComp:getComposition(), seed, ringProfile.ore)
-    beltEntity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh))
+    beltEntity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh, tiltRad))
     local beltRenderCmp = beltEntity:get(RenderComp)
     if not beltRenderCmp then
         beltRenderCmp = RenderComp()
