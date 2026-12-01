@@ -9,9 +9,9 @@ local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager
 -- 2. Its minimum spanning tree (Kruskal, by length) links everything.
 -- 3. Each system draws how many links it wants (`degree`, 2..3 by default). The remaining possible
 --    links are walked in `order` (longest first by default) and one is added when either end has
---    fewer than it wants, unless both ends lie on the convex hull (`skipHull`) or either end has a
---    single link (`keepDeadEnds`: the tree's leaves stay dead ends). Links longer than `maxLength`
---    median tree links are skipped, when set.
+--    fewer than it wants, unless both ends lie on the convex hull (`skipHull`) or either end is a
+--    leaf of the tree kept as a dead end (each with the chance `keepDeadEnds`). Links longer than
+--    `maxLength` median tree links are skipped, when set.
 -- 4. Wild links (`wild`, a count per 100 systems) join systems far apart, rare shortcuts. They are
 --    added after the clusters, so that they can join different ones (`GalaxyLinks.addWild`).
 
@@ -90,7 +90,13 @@ function GalaxyLinks.build(graph, rules, rng, context)
         wanted[i] = ruleValue(rng, rules.degree, context, "galaxy.links.degree", 2)
     end
     local skipHull = ruleValue(rng, rules.skipHull, context, "galaxy.links.skipHull", true)
-    local keepDeadEnds = ruleValue(rng, rules.keepDeadEnds, context, "galaxy.links.keepDeadEnds", true)
+    -- The chance a leaf of the tree stays a dead end (true: every leaf, false: none).
+    local keepChance = ruleValue(rng, rules.keepDeadEnds, context, "galaxy.links.keepDeadEnds", 1)
+    if keepChance == true then keepChance = 1 elseif keepChance == false then keepChance = 0 end
+    local kept = {}
+    for i, s in ipairs(systems) do
+        if #s.links == 1 and rng:getUniform() < keepChance then kept[i] = true end
+    end
     local maxLength = ruleValue(rng, rules.maxLength, context, "galaxy.links.maxLength", math.huge) * median
     local order = ruleValue(rng, rules.order, context, "galaxy.links.order", "longest")
     local rest = {}
@@ -108,7 +114,7 @@ function GalaxyLinks.build(graph, rules, rng, context)
         local da, db = #sa.links, #sb.links
         if (da < wanted[a] or db < wanted[b])
             and not (skipHull and sa.hull and sb.hull)
-            and not (keepDeadEnds and (da == 1 or db == 1)) then
+            and not (kept[a] or kept[b]) then
             graph:addLink(a, b, "extra")
         end
     end

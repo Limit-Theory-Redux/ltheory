@@ -15,8 +15,34 @@
 //!
 //! The result keeps the candidates' minimum spacing everywhere and follows the density.
 
+use std::cmp::Ordering;
+use std::collections::BinaryHeap;
+
 use super::DensityField;
 use crate::math::Rng;
+
+/// A candidate's score in the thinning heap: the largest first, the lower index on a tie.
+struct Entry(f64, u32);
+
+impl PartialEq for Entry {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+
+impl Eq for Entry {}
+
+impl PartialOrd for Entry {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Entry {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.0.total_cmp(&other.0).then(other.1.cmp(&self.1))
+    }
+}
 
 /// Points placed by `BluePoints::sample`, with the density (over the candidates' peak) at each.
 #[derive(Clone, Default)]
@@ -245,19 +271,30 @@ impl BluePoints {
             .iter()
             .map(|&d| density_weight * even * d / mean)
             .collect();
+        // The candidate furthest above its target goes first. Removals only lower energies, so a
+        // heap entry's score is never below its candidate's current one: an entry popped with a
+        // higher score than its candidate's now goes back with the current one, and the first one
+        // popped that is current is the largest.
         let mut alive = vec![true; n];
-        let mut active: Vec<u32> = (0..n as u32).collect();
-        while active.len() > count {
-            let (slot, _) = active
-                .iter()
-                .enumerate()
-                .map(|(s, &i)| (s, energy[i as usize] - target[i as usize]))
-                .fold(
-                    (0, f64::NEG_INFINITY),
-                    |best, c| if c.1 > best.1 { c } else { best },
-                );
-            let gone = active.swap_remove(slot) as usize;
+        let mut heap: BinaryHeap<Entry> = (0..n)
+            .map(|i| Entry(energy[i] - target[i], i as u32))
+            .collect();
+        let mut remaining = n;
+        while remaining > count {
+            let Some(Entry(score, i)) = heap.pop() else {
+                break;
+            };
+            let gone = i as usize;
+            if !alive[gone] {
+                continue;
+            }
+            let now = energy[gone] - target[gone];
+            if now < score {
+                heap.push(Entry(now, i));
+                continue;
+            }
             alive[gone] = false;
+            remaining -= 1;
             let p = cand[gone];
             grid.around(p, 1, |j| {
                 let j = j as usize;
@@ -266,8 +303,8 @@ impl BluePoints {
                 }
             });
         }
-        // In candidate order, so the result does not depend on the removal order's ties.
-        active.sort_unstable();
+        // In candidate order.
+        let active: Vec<u32> = (0..n as u32).filter(|&i| alive[i as usize]).collect();
         for i in active {
             let p = cand[i as usize];
             out.x.push(p[0]);
