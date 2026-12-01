@@ -14,8 +14,9 @@ local HullCutter = require("Shared.Generation.Hulls.HullCutter")
 ---simulated while a field is out of view: its wreck's presence (`WreckSystem`) builds the pieces when
 ---it comes within range and takes them down when it leaves.
 ---
----Bounded for a crowded system: at most `maxChunks` pieces are built at once (a field built past that
----gets its largest pieces only), piece entities taken down wait in a pool for the next field of the
+---Bounded for a crowded system: at most `maxChunks` pieces are built at once (a field coming into
+---view past that takes pieces back from the built fields farther from the camera, down to their
+---largest piece; failing that it gets its largest pieces only), piece entities taken down wait in a pool for the next field of the
 ---same hull (`maxPooled`), and salvage takes a field's smallest pieces away first, as its scrap goes.
 ---Pieces are drawn bodies outside physics: they hit nothing. Moves them at PreRender.
 ---@class DebrisFieldSystem
@@ -39,6 +40,8 @@ function DebrisFieldSystem:registerVars()
     self.rng = RNG.Create(7741)
     self.maxChunks = 400
     self.maxPooled = 128
+    -- Seconds between top-ups of trimmed fields (`topUp`).
+    self.topUpS = 1.0
     -- A field no wreck takes over (a scene without wrecks: a testbed's target) goes after this long.
     self.unclaimedS = 600
     self.chunkCount = 0
@@ -132,13 +135,27 @@ end
 function DebrisFieldSystem:build(field)
     local data = Registry:hasEntity(field) and field:get(Salvage.DebrisField)
     if not data then return nil end
-    if data:isBuilt() then
-        local rbc = data.chunks[1]:get(Physics.RigidBody)
-        return rbc and rbc:getRigidBody()
+    if not data:isBuilt() then
+        self:fill(field, data)
+        self:place(data)
     end
-    local want = math.min(shownCount(data), math.max(1, self.maxChunks - self.chunkCount))
+    local rbc = data.chunks[1] and data.chunks[1]:get(Physics.RigidBody)
+    return rbc and rbc:getRigidBody()
+end
+
+---Builds the pieces a field is short of (the largest first), as many as the budget lets: taking
+---them back from fields farther from the camera when it is full; at least its largest piece.
+---@param field Entity
+---@param data DebrisFieldComponent
+function DebrisFieldSystem:fill(field, data)
+    local want = shownCount(data) - #data.chunks
+    if want <= 0 then return end
+    if self.chunkCount + want > self.maxChunks then self:makeRoom(field, self.chunkCount + want - self.maxChunks) end
+    local room = self.maxChunks - self.chunkCount
+    if #data.chunks == 0 then room = math.max(1, room) end
+    want = math.min(want, room)
     local burntSince = data.brokeAt
-    for i = 1, want do
+    for i = #data.chunks + 1, #data.chunks + want do
         local piece = data.pieces[i]
         local chunk = self:takeFromPool(piece.mesh)
         if chunk then
@@ -154,11 +171,40 @@ function DebrisFieldSystem:build(field)
         end
         chunk:get(Physics.RigidBody):getRigidBody():setScale(data.scale)
         data.chunks[i] = chunk
+        self.chunkCount = self.chunkCount + 1
     end
-    self.chunkCount = self.chunkCount + #data.chunks
-    self:place(data)
-    local rbc = data.chunks[1] and data.chunks[1]:get(Physics.RigidBody)
-    return rbc and rbc:getRigidBody()
+end
+
+---Frees up to `count` built pieces for a field coming into view: the farthest built fields from the
+---camera (farther than it) give up their smaller pieces, down to their largest, the farthest first.
+---@param field Entity The field that needs them
+---@param count integer
+function DebrisFieldSystem:makeRoom(field, count)
+    local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
+    if not eye then return end
+    local function distance(data)
+        local x, y, z = middle(data)
+        local dx, dy, dz = x - eye.x, y - eye.y, z - eye.z
+        return dx * dx + dy * dy + dz * dz
+    end
+    local own = distance(field:get(Salvage.DebrisField))
+    local farther = {}
+    for _, other in ipairs(self.fields) do
+        local data = other ~= field and Registry:hasEntity(other) and other:get(Salvage.DebrisField)
+        if data and #data.chunks > 1 then
+            local d = distance(data)
+            if d > own then farther[#farther + 1] = { data = data, d = d } end
+        end
+    end
+    table.sort(farther, function(a, b) return a.d > b.d end)
+    for _, entry in ipairs(farther) do
+        local chunks = entry.data.chunks
+        while #chunks > 1 and count > 0 do
+            self:release(table.remove(chunks))
+            self.chunkCount, count = self.chunkCount - 1, count - 1
+        end
+        if count <= 0 then return end
+    end
 end
 
 ---@param mesh Mesh
@@ -246,9 +292,16 @@ function DebrisFieldSystem:place(data)
     end
 end
 
-function DebrisFieldSystem:onPreRender()
+function DebrisFieldSystem:onPreRender(e)
     if #self.fields == 0 then return end
     self.profiler:start()
+    -- Now and then, the built fields short of pieces (trimmed for nearer ones) get them back,
+    -- nearest first, as the camera moves.
+    self.untilTopUp = (self.untilTopUp or 0) - (e and e:deltaTime() or 0)
+    if self.untilTopUp <= 0 then
+        self.untilTopUp = self.topUpS
+        self:topUp()
+    end
     local kept = {}
     for _, field in ipairs(self.fields) do
         local data = Registry:hasEntity(field) and field:get(Salvage.DebrisField)
@@ -261,6 +314,28 @@ function DebrisFieldSystem:onPreRender()
     end
     self.fields = kept
     self.profiler:stop()
+end
+
+---Gives the built fields short of pieces their pieces back, the nearest to the camera first, while
+---the budget lets (each may take them from fields farther out).
+function DebrisFieldSystem:topUp()
+    local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
+    if not eye then return end
+    local short = {}
+    for _, field in ipairs(self.fields) do
+        local data = Registry:hasEntity(field) and field:get(Salvage.DebrisField)
+        if data and data:isBuilt() and #data.chunks < shownCount(data) then
+            local x, y, z = middle(data)
+            local dx, dy, dz = x - eye.x, y - eye.y, z - eye.z
+            short[#short + 1] = { field = field, data = data, d = dx * dx + dy * dy + dz * dz }
+        end
+    end
+    table.sort(short, function(a, b) return a.d < b.d end)
+    for _, entry in ipairs(short) do
+        local before = #entry.data.chunks
+        self:fill(entry.field, entry.data)
+        if #entry.data.chunks > before then self:place(entry.data) end
+    end
 end
 
 ---@return integer built, integer pooled, integer fields
