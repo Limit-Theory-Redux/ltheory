@@ -49,6 +49,9 @@ function PlanetScene:onInit()
     --   LTHEORY_CAPTURE_RING=1                 give the planet a ring whatever the seed
     --   LTHEORY_CAPTURE_VIEW=<yaw>,<pitch>,<d> hold the orbit camera at yaw and pitch (degrees) and
     --                                          d planet radii from the planet, instead of orbiting
+    --   LTHEORY_CAPTURE_SUN=1                  measure that yaw from the side away from the star, so
+    --                                          0 puts the star behind the planet (god rays, rims)
+    self.yawFromSun = os.getenv('LTHEORY_CAPTURE') and os.getenv('LTHEORY_CAPTURE_SUN') == '1'
     self.forceRing = os.getenv('LTHEORY_CAPTURE') and os.getenv('LTHEORY_CAPTURE_RING') == '1'
     local yaw, pitch, dist = (os.getenv('LTHEORY_CAPTURE') and os.getenv('LTHEORY_CAPTURE_VIEW') or '')
         :match('^(%-?[%d.]+),(%-?[%d.]+),([%d.]+)$')
@@ -271,7 +274,10 @@ function PlanetScene:createPlanet(seed)
     self.targetOrbitRadius = radius * 4
     self.orbitRadius = self.targetOrbitRadius
     if self.fixedView then
-        self.orbitAngle, self.orbitPitch = self.fixedView.yaw, self.fixedView.pitch
+        local yaw = self.fixedView.yaw
+        local sun = self.yawFromSun and CameraManager:getStarDir()
+        if sun then yaw = yaw + math.atan2(-sun.x, -sun.z) end
+        self.orbitAngle, self.orbitPitch = yaw, self.fixedView.pitch
         self.targetOrbitRadius = radius * self.fixedView.dist
         self.orbitRadius = self.targetOrbitRadius
     end
