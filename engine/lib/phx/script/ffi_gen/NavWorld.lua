@@ -40,6 +40,7 @@ function Loader.defineType()
             void      NavWorld_SetAvoidanceTuning (NavWorld*, double horizonS, double clearanceRadii, double aimFactor);
             void      NavWorld_SetAvoidancePeriod (NavWorld*, uint32 id, double seconds);
             void      NavWorld_Refresh            (NavWorld*, uint32 id);
+            bool      NavWorld_HasBody            (NavWorld const*, uint32 id);
             double    NavWorld_SensingRange       (NavWorld const*, uint32 id);
             void      NavWorld_Step               (NavWorld*, double dt);
             void      NavWorld_CopyAxes           (NavWorld const*, double* out, uint64 out_size);
@@ -84,6 +85,7 @@ function Loader.defineType()
                 setAvoidanceTuning = libphx.NavWorld_SetAvoidanceTuning,
                 setAvoidancePeriod = libphx.NavWorld_SetAvoidancePeriod,
                 refresh            = libphx.NavWorld_Refresh,
+                hasBody            = libphx.NavWorld_HasBody,
                 sensingRange       = libphx.NavWorld_SensingRange,
                 step               = libphx.NavWorld_Step,
                 copyAxes           = libphx.NavWorld_CopyAxes,
