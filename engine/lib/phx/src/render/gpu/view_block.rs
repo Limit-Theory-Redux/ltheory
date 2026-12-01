@@ -95,7 +95,10 @@ impl ViewBlock {
             "ubo_viewport",
             std::mem::offset_of!(ViewBlock, viewport) as u32,
         ),
-        ("ubo_starLight", std::mem::offset_of!(ViewBlock, star_light) as u32),
+        (
+            "ubo_starLight",
+            std::mem::offset_of!(ViewBlock, star_light) as u32,
+        ),
     ];
 
     /// Build the block for a pass. `viewport` is `[x, y, w, h]`; `is_window`
@@ -118,7 +121,12 @@ impl ViewBlock {
             m_proj_ui: [0.0; 16],
             m_world_view_ui: Mat4::IDENTITY.to_cols_array(),
             viewport: [0.0; 4],
-            star_light: [camera.star_light.x, camera.star_light.y, camera.star_light.z, 0.0],
+            star_light: [
+                camera.star_light.x,
+                camera.star_light.y,
+                camera.star_light.z,
+                0.0,
+            ],
         };
         block.set_viewport(viewport, is_window);
         block
