@@ -208,9 +208,11 @@ function ProjectileRenderSystem:render(blendMode)
         if DEBUG then
             self.debugFrames = (self.debugFrames or 0) + 1
             if self.debugFrames % 60 == 0 then
-                local total, near = 0, 1e9
-                for entity in Registry:view(Constructs.Projectile) do
+                local total, near, guided, trails = 0, 1e9, 0, 0
+                for _ in pairs(self.trails) do trails = trails + 1 end
+                for entity, shot in Registry:view(Constructs.Projectile) do
                     total = total + 1
+                    if shot.guidance then guided = guided + 1 end
                     local b = entity:get(Physics.RigidBody):getRigidBody()
                     local p = b and b:getPos()
                     if p then
@@ -218,7 +220,8 @@ function ProjectileRenderSystem:render(blendMode)
                         near = math.min(near, d)
                     end
                 end
-                Log.Info("ProjectileRenderSystem: %d projectiles, %d drawn with streaks, nearest %.0f m", total, n, near * 1e4)
+                Log.Info("ProjectileRenderSystem: %d projectiles (%d guided, %d smoke trails), %d drawn with streaks, nearest %.0f m",
+                    total, guided, trails, n, near * 1e4)
             end
         end
         pass:setPipeline(Pipelines.get(tailShader, Pipelines.Additive))

@@ -15,7 +15,7 @@
 --                           follows a drone instead.
 --   LTHEORY_ARSENAL_CYCLE   seconds the camera stays on each ship shown before it moves on to the
 --                           next, from the first (default: it stays on the focus)
---   LTHEORY_ARSENAL_TARGET_HULL  the weapons' targets' hull strength (default: too strong to lose), lower
+--   LTHEORY_ARSENAL_TARGET_HULL  the targets' hull strength (weapons and drones) (default: too strong to lose), lower
 --                           to watch them die
 --   LTHEORY_ARSENAL_CAMERA  the camera's distance, in metres (default 900)
 --   LTHEORY_ARSENAL_PITCH   the camera's pitch, in radians (default 0.25)
@@ -198,6 +198,11 @@ function ArsenalTestbed:showDrones()
     self.shown[2] = self:spawnStill(guildLeader, "Frigate", Position(0.1, 0, -0.3))
     for i = 1, 4 do
         self.targets[i] = self:spawnStill(boss, "Fighter", Position((i - 2.5) * 0.05, 0.02 * (i % 2), 0))
+        local health = TARGET_HULL and self.targets[i]:get(CoreComponents.Health)
+        if health then
+            health:setMaxHealth(TARGET_HULL)
+            health:setCurrentHealth(TARGET_HULL)
+        end
     end
 end
 
