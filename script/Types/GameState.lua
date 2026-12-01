@@ -153,7 +153,8 @@ GameState.gen = {
     randomizePirateNPCs   = Config.gen.randomizePirateNPCs,
     uniqueShips           = Config.gen.uniqueShips,
     nebulaBrightnessScale = Config.gen.nebulaBrightnessScale,
-    economyDensity        = Config.gen.economyDensity
+    economyDensity        = Config.gen.economyDensity,
+    galaxy                = DeepClone(Config.gen.galaxy)
 }
 
 function GameState:SetState(state)

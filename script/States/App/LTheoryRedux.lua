@@ -482,7 +482,12 @@ function LimitTheoryRedux:buildScene()
             table.insert(self.labeledEntities, { entity = entity, label = label, visible = visible })
         end,
     })
-    self:generateUniverse(self.scenario.ruleset or Scenarios.default.ruleset)
+    if self.scenario.galaxy then
+        self:generateGalaxy(self.scenario.galaxy)
+    else
+        self.galaxy, self.galaxySystem = nil, nil
+        self:generateUniverse(self.scenario.ruleset or Scenarios.default.ruleset)
+    end
     self:spawnPlayerShip()
     -- The player owns the ship, with an account and a hold (doc/script/player.md).
     PlayerManager:begin(self.playerShip)
@@ -532,7 +537,24 @@ end
 ---@param ruleset Ruleset
 function LimitTheoryRedux:generateUniverse(ruleset)
     self.universe = UniverseManager:createUniverse(ruleset, self.seed)
+    self:materializeUniverse()
+end
 
+--- Generate a galaxy from `self.seed` and New Game's galaxy settings, and the universe of its start
+--- system (`UniverseManager:createGalaxy`, `createGalaxySystem`). The galaxy is plain data, kept as
+--- `self.galaxy` (what a save stores: `GalaxyGraph:serialize`).
+---@param ruleset Ruleset A galaxy ruleset
+function LimitTheoryRedux:generateGalaxy(ruleset)
+    -- The galaxy's seed: a plain number from the game's seed.
+    local galaxySeed = tonumber(self.seed % 2147483647ULL)
+    self.galaxy = UniverseManager:createGalaxy(ruleset, galaxySeed, GameState.gen.galaxy)
+    self.galaxySystem = self.galaxy.start
+    self.universe = UniverseManager:createGalaxySystem(self.galaxy, self.galaxySystem)
+    self:materializeUniverse()
+end
+
+--- Rebase, materialize and collect the generated universe.
+function LimitTheoryRedux:materializeUniverse()
     if not self.universe then
         Log.Error("Failed to generate universe!")
         return
