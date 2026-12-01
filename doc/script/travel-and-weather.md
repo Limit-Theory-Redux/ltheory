@@ -6,7 +6,10 @@ ion storms that slow and push ships, blind their sensors and change which routes
 ## The travel drive's moments
 
 The travel drive (`TravelDriveSystem`, `Config.game.travelDrive`) goes idle → charging → active →
-decelerating → idle. The changes that matter to the eye are reported to `JumpEvents`
+decelerating → idle. It snaps in: once charged, the ship whips up to the zone's cap in `1 / rampUpSpeed`
+seconds. Switched off at speed it snaps out, braking to its own top speed in `snapOutS`; the
+autopilot's braking law brings a ship onto its goal over a few seconds, slow enough to keep turning
+onto it, and releases the drive at the end; see [flight](flight.md). The changes that matter to the eye are reported to `JumpEvents`
 (`Shared/Helpers/JumpEvents.lua`), a list of listeners told at once:
 
 | Moment | When | Reported by |
@@ -25,10 +28,9 @@ Every ship, the player's too (`Config.render.travelFx`):
 
 - **spool-up**: a glow gathers round the ship, a ring tightens on it as the charge fills, energy runs
   in along spokes, and its engines flare behind it;
-- **jump out**: a white-hot flash with spikes and a ring punched across its way;
+- **jump out**: a white-hot flash with spikes and the wake it shoots away along;
 - **under way**: a warp streak trails the ship, as long as the way it flies in `streakTimeS`;
-- **arrival**: a flash, the streak collapsing in behind it and a shockwave ring across the way it
-  came.
+- **arrival**: a flash and the streak collapsing in behind it (its sheath disintegrates, below).
 
 Per-ship cost: none for ships that aren't jumping. The ships spooling up and under way are kept in
 sets from the events (never found by a walk of all ships); the moments are short-lived records in a
@@ -37,6 +39,17 @@ one quad each (`vertex/billboard/jumpfx_draw.glsl`, `fragment/effect/jumpfx_draw
 `maxDraws` a frame, nearest first. Far away an effect stays a point of light at least
 `minAngularSize` of its distance across, so a virtual ship's jumps across the system still show; one
 smaller than a tenth of that, or beyond `maxDistance`, is skipped first.
+
+### Under way: `TravelSheathSystem`
+
+A flown ship under its drive is wrapped in light streaming past its hull as in a wind tunnel
+(`Config.render.travelFx.sheath`): its own hull meshes drawn again a little outside themselves
+(`vertex/travel_sheath.glsl`), with lanes of coloured motes racing from nose to tail and a rippling
+film along its outline (`fragment/effect/travel_sheath.glsl`); the lanes keep at least a pixel's
+width, so they stay clean at any distance. The snap in bursts it on and drags it out behind the
+ship; at the drop out it disintegrates into grains of its colours that drift off the hull and go
+out one by one. Only the ships under way (from `JumpEvents`) are looked at, the nearest
+`maxSheaths` drawn, one draw per hull mesh.
 
 ### The arrival's shockwave: `JumpShockwaveSystem`
 
@@ -50,7 +63,7 @@ arrival is far from everyone and pushes nothing.
 
 On top of the travel overlay (ring, streaks, the exit's blink: `Config.render.speedFeel`), the
 picture bends (`travelBend`): a heat shimmer round the ship while the drive spools up, pulled in
-toward it as the charge fills, and on arrival a ring of refraction running out across the screen.
+toward it as the charge fills.
 
 ## Space weather: ion storms
 

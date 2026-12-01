@@ -9,10 +9,9 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
 
 ---The travel drive seen from outside, for every ship (Config.render.travelFx): while a drive spools
----up its ship gathers a glow and its engines flare; the jump out is a flash, a ring punched across
----its way and the wake it shot away along, left hanging; under way a warp streak trails it, as long
----as its speed; the arrival is a flash, the streak collapsing in behind it and a shockwave ring
----across the way it came. It listens to `JumpEvents`, so a virtual ship's jumps show too (as points
+---up its ship gathers a glow and its engines flare; the jump out is a flash and the wake it shot
+---away along, left hanging; under way a warp streak trails it, as long as its speed; the arrival is
+---a flash and the streak collapsing in behind it. It listens to `JumpEvents`, so a virtual ship's jumps show too (as points
 ---of light, far away as they are). An effect of the ship the eye is right by fades out: the player's
 ---view has its own overlay there.
 ---
@@ -30,7 +29,7 @@ local JumpEffectSystem = Class("JumpEffectSystem", function(self)
 end)
 
 -- The shader's shapes (effect/jumpfx_draw.glsl).
-local Shape = { Charge = 0, Flash = 1, Streak = 2, Shock = 3, Flare = 4 }
+local Shape = { Charge = 0, Flash = 1, Streak = 2, Flare = 4 }
 JumpEffectSystem.Shape = Shape
 
 function JumpEffectSystem:registerVars()
@@ -108,7 +107,6 @@ function JumpEffectSystem:onJump(kind, ship, pos, dir, virtual)
     if kind == JumpEvents.Depart then
         local c = cfg.depart
         self:spawn(Shape.Flash, pos, dx, dy, dz, c.flashSize * r, 0, c.flashLife, cfg.color)
-        self:spawn(Shape.Shock, pos, dx, dy, dz, c.punchRadius * r, 0, c.punchLife, cfg.color)
         -- The wake: the line it shot away along, left hanging where it was, brightest far out.
         local half = 0.5 * c.wakeLength * r
         local at = Position(pos.x + dx * half, pos.y + dy * half, pos.z + dz * half)
@@ -125,7 +123,6 @@ function JumpEffectSystem:onJump(kind, ship, pos, dir, virtual)
         local half = trail or 0.5 * c.streakLength * r
         local at = Position(pos.x - dx * half, pos.y - dy * half, pos.z - dz * half)
         self:spawn(Shape.Streak, at, dx, dy, dz, c.streakWidth * r, half, c.streakLife, cfg.arriveColor)
-        self:spawn(Shape.Shock, pos, dx, dy, dz, c.shockRadius * r, 0, c.shockLife, cfg.arriveColor)
     end
 end
 
@@ -292,10 +289,9 @@ function JumpEffectSystem:render(blendMode)
             draw(pass, e.shape, x, y, z, e.dx, e.dy, e.dz, width, e.length, progress, 1, e.color, e.seed, now)
         else
             local size = math.max(e.size, floor)
-            -- A shockwave too small to see would be a dot: the flash stands for it. A flash the eye
-            -- is inside of would white the screen out.
+            -- A flash the eye is inside of would white the screen out.
             local fade = e.shape == Shape.Flash and nearFade(distance, size) or 1
-            if (e.shape ~= Shape.Shock or e.size > floor) and fade > 0 then
+            if fade > 0 then
                 draw(pass, e.shape, x, y, z, e.dx, e.dy, e.dz, size, size, progress, fade, e.color, e.seed, now)
             end
         end
