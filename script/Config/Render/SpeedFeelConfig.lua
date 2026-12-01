@@ -75,14 +75,10 @@ Config.render.speedFeel = {
         blink     = 0.6,  -- the blink's brightness (0: none)
         blinkTime = 0.12, -- seconds for the blink to fade
     },
-    -- The travel drive's moments over the picture (filter/traveldrive.glsl): the picture shimmers
-    -- round the ship while the drive spools up, and on arrival a shockwave of refraction runs out
-    -- from it
+    -- The travel drive spooling up over the picture (filter/traveldrive.glsl): the picture
+    -- shimmers round the ship
     travelBend = {
         charge = 1.0,     -- the shimmer's strength at a full charge
-        shockTime = 0.9,  -- seconds the shockwave takes to run out
-        shockReach = 1.4, -- how far it runs, in screen heights
-        shock = 1.0,      -- its strength
     },
     -- First person: the camera is in the ship and the middle of the view is
     -- where you look; these multiply the travel overlay, the radial blur and

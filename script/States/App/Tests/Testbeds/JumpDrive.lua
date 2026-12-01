@@ -8,10 +8,13 @@
 --                             shockwave pushes away; the camera orbits one of them. How far each
 --                             is pushed is logged (`[JumpDrive] push`): away from the arrival, in
 --                             the arriving ship's radii, with the fastest it was moving away
---   LTHEORY_JUMP_SHOT=player  the player's own ship spools up and jumps out, in third person
+--   LTHEORY_JUMP_SHOT=player  the player's own ship spools up, jumps out and, `DROP_S` seconds
+--                             later, drops out again, in third person
 --   LTHEORY_JUMP_SHOT=storm   the player's ship waits outside the nearest ion storm, facing it
 --                             (LTHEORY_JUMP_STORM_AT: its distance from the storm's centre, in storm
 --                             radii, 2 by default; under 1 is inside), then flies into it
+--
+-- LTHEORY_JUMP_CLEAN=1 hides the HUD and this testbed's own line, for clips to share.
 --
 -- Each moment is logged with its frame, so screenshots can be taken at them:
 --   LTHEORY_CAPTURE=shot.png LTHEORY_CAPTURE_FRAME=420 LTHEORY_CAPTURE_EXTRA_FRAMES=200,330 \
@@ -30,8 +33,11 @@ local Game               = require('States.App.LTheoryRedux')
 local JumpDrive = Subclass("JumpDriveTestbed", Game)
 
 local SHOT = os.getenv('LTHEORY_JUMP_SHOT') or 'depart'
+local CLEAN = os.getenv('LTHEORY_JUMP_CLEAN') == '1'
 -- Seconds after the setup at which the shot's drive is started.
 local START_S = 2.0
+-- Seconds after its jump out at which the player shot's ship drops out of its drive.
+local DROP_S = 2.5
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -156,11 +162,16 @@ end
 scenario.update = function(game, dt)
     local data = game.scenarioData
     if not data.t then return end
+    if CLEAN then game.hudHidden = true end
     if data.stormShot and not data.placed then
         data.placed = placeByStorm(game)
     end
     local before = data.t
     data.t, data.frames = data.t + dt, data.frames + 1
+    local drop = START_S + Config.game.travelDrive.chargeRequired + DROP_S
+    if SHOT == 'player' and before < drop and data.t >= drop then
+        game.playerShip:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Disengage)
+    end
     if data.watch then watchPush(data, dt) end
     if before < START_S and data.t >= START_S then
         if data.jumper then
@@ -181,6 +192,7 @@ scenario.teardown = function(game)
 end
 
 scenario.overlayLines = function(game)
+    if CLEAN then return {} end
     local data = game.scenarioData
     return { string.format("Jump Drive Testbed: %s   t %.2f s   frame %d", SHOT, data.t or 0, data.frames or 0) }
 end
