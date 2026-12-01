@@ -1,6 +1,7 @@
--- The travel drive's effects in the world (JumpEffectSystem), for every ship: the player's, NPCs'
--- and virtual ships'. Sizes are in ship radii; times in seconds. The player's own view (the ring,
--- streaks and blink over the screen) is Config.render.speedFeel's.
+-- The travel drive's effects in the world (JumpEffectSystem) and the arrival's shockwave
+-- (JumpShockwaveSystem), for every ship: the player's, NPCs' and virtual ships'. Sizes are in ship
+-- radii; times in seconds. The player's own view (the ring, streaks and blink over the screen) is
+-- Config.render.speedFeel's.
 Config.render.travelFx = {
     -- The colour of the drive's light (linear, HDR)
     color      = { 0.45, 0.7, 1.0 },
@@ -40,4 +41,12 @@ Config.render.travelFx = {
     maxEffects  = 256,
     -- A ship with no body radius to go by is sized as this
     virtualRadius = 0.012,
+
+    -- The arrival's shockwave pushes ships near it away (JumpShockwaveSystem)
+    shockwave = {
+        radius   = 40,   -- ship radii of the arriving ship
+        speed    = 25,   -- arriving-ship radii a second given to a ship at its centre, falling to 0 at the edge
+        time     = 0.35, -- seconds the push is spread over
+        shake    = 0.6,  -- the player's camera jolt at its centre (trauma), falling off out to 3x the radius
+    },
 }

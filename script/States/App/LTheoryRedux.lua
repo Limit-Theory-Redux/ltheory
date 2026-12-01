@@ -77,6 +77,7 @@ local ShipActions              = require('Input.ActionBindings.ShipActions')
 local WeaponCombatSystem       = require('Modules.Constructs.Systems.WeaponCombatSystem')
 local ExplosionEffectSystem    = require('Modules.Constructs.Systems.ExplosionEffectSystem')
 local _                        = require('Modules.Constructs.Systems.JumpEffectSystem') -- the travel drive seen from outside
+local _                        = require('Modules.Constructs.Systems.JumpShockwaveSystem') -- arrivals push ships near them
 
 -- Skybox. This state also draws from the light-transport nebula, which the
 -- Legacy namespace load used to register.
