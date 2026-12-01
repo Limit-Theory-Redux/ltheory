@@ -82,5 +82,7 @@ premium pays them for the risk.
 ## Testing
 
 - `Testbeds/JumpDrive` (`LTHEORY_JUMP_SHOT=depart|arrive|player|storm`): the moments and the
-  storms on real drives in the default scenario, for screenshots.
+  storms on real drives in the default scenario, for screenshots. The `arrive` shot logs how far
+  the shockwave pushes the two bystanders (`[JumpDrive] push`): away from the arrival in the
+  arriving ship's radii, and the fastest they moved.
 - `Weather/WeatherTest`: the storms' queries, path cost and lightning.

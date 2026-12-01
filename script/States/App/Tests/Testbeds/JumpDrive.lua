@@ -5,7 +5,9 @@
 --   LTHEORY_JUMP_SHOT=depart  (default) a hauler spools up for its drive's charge time and jumps out;
 --                             the camera orbits a hauler beside it
 --   LTHEORY_JUMP_SHOT=arrive  a hauler drops out of its drive next to two others, which the
---                             shockwave pushes away; the camera orbits one of them
+--                             shockwave pushes away; the camera orbits one of them. How far each
+--                             is pushed is logged (`[JumpDrive] push`): away from the arrival, in
+--                             the arriving ship's radii, with the fastest it was moving away
 --   LTHEORY_JUMP_SHOT=player  the player's own ship spools up and jumps out, in third person
 --   LTHEORY_JUMP_SHOT=storm   the player's ship waits outside the nearest ion storm, facing it
 --                             (LTHEORY_JUMP_STORM_AT: its distance from the storm's centre, in storm
@@ -58,6 +60,17 @@ scenario.setup = function(game)
     data.t = 0
     data.unsubscribe = JumpEvents:subscribe(function(kind, ship, pos)
         Log.Info("[JumpDrive] %s %s at frame %d (t %.2f)", kind, tostring(ship.id), data.frames or 0, data.t)
+        if kind == JumpEvents.Arrive and ship == data.arriver then
+            data.watch = { at = Position(pos.x, pos.y, pos.z), t = data.t, ships = {}, logged = 0,
+                r = ship:get(PhysicsComponents.RigidBody):getRadius() }
+            for _, bystander in ipairs({ data.focus, data.bystander }) do
+                local p = bystander:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+                local dx, dy, dz = p.x - pos.x, p.y - pos.y, p.z - pos.z
+                local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+                data.watch.ships[#data.watch.ships + 1] = { entity = bystander, d0 = d, away = 0, lastAway = 0, peak = 0,
+                    ux = dx / d, uy = dy / d, uz = dz / d, x0 = p.x, y0 = p.y, z0 = p.z }
+            end
+        end
     end)
     data.frames = 0
     if SHOT == 'arrive' then
@@ -114,6 +127,32 @@ local function placeByStorm(game)
     return true
 end
 
+-- Seconds after the arrival at which the bystanders' push is logged.
+local PUSH_LOG_S = { 0.5, 1.0, 2.0, 4.0 }
+
+---Follows the bystanders after the arrival: how far each has moved away from it, and how fast.
+local function watchPush(data, dt)
+    local watch = data.watch
+    local since = data.t - watch.t
+    for _, w in ipairs(watch.ships) do
+        if Registry:hasEntity(w.entity) then
+            local p = w.entity:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+            local away = (p.x - w.x0) * w.ux + (p.y - w.y0) * w.uy + (p.z - w.z0) * w.uz
+            if dt > 0 then w.peak = math.max(w.peak, (away - w.lastAway) / dt) end
+            w.lastAway = away
+            w.away = away
+        end
+    end
+    local due = PUSH_LOG_S[watch.logged + 1]
+    if due and since >= due then
+        watch.logged = watch.logged + 1
+        for i, w in ipairs(watch.ships) do
+            Log.Info("[JumpDrive] push bystander %d at %.2f s: %.1f r from the arrival, moved %.2f r away, fastest %.2f r/s",
+                i, since, w.d0 / watch.r, w.away / watch.r, w.peak / watch.r)
+        end
+    end
+end
+
 scenario.update = function(game, dt)
     local data = game.scenarioData
     if not data.t then return end
@@ -122,6 +161,7 @@ scenario.update = function(game, dt)
     end
     local before = data.t
     data.t, data.frames = data.t + dt, data.frames + 1
+    if data.watch then watchPush(data, dt) end
     if before < START_S and data.t >= START_S then
         if data.jumper then
             data.jumper:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Engage)
