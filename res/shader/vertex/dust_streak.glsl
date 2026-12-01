@@ -23,7 +23,8 @@
 #define bubbleCurl (drawUser[5].x)   // radians the bubble turns points at its centre
 #define dustShift (drawUser[5].yz)   // NDC the whole dust moves on screen (third person)
 
-out float fade;
+// x how bright the speck is here, y its own 0..1 (the same at all its corners)
+out vec2 speck;
 
 const float NEAR_W = 1e-4;
 
@@ -66,7 +67,7 @@ void main() {
 
   // Behind the camera: nothing. A streak running behind it is cut short.
   if (c0.w < NEAR_W) {
-    fade = 0.0;
+    speck = vec2(0.0);
     gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
     return;
   }
@@ -102,8 +103,9 @@ void main() {
   float streakLength = length(streak);
   float axial = streakLength > 1e-9 ? abs(dot(rel, streak)) / (length(rel) * streakLength + 1e-9) : 0.0;
   float centre = 1.0 - 0.85 * smoothstep(0.9, 0.995, axial);
-  fade = opacity * brightness * faces * near * spread * centre;
+  float fade = opacity * brightness * faces * near * spread * centre;
 
+  speck = vec2(fade, fract(sin(dot(vertex_position, vec3(12.9898, 78.233, 37.719))) * 43758.5453));
   pos = rel;
   VS_END
 }

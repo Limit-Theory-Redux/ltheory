@@ -57,13 +57,14 @@ Config.render.speedFeel = {
         boost  = 0.25,
         travel = 0.45,
     },
-    -- The travel drive overlay (filter/traveldrive.glsl): ring + star streaks
+    -- The travel drive overlay (filter/traveldrive.glsl) and the dust's bubble: a point in front of
+    -- the ship and a circle round it (the "ring", which is not drawn) the dust streams round
     travelDrive = {
         gain  = 0.7,
         ahead = 4,   -- the ring sits this many ship radii in front of the nose
         size  = 1.2, -- and is this many ship radii wide (its radius)
         minRadius = 0.07, -- never smaller on screen (share of its height): a
-                          -- chase camera far behind still shows a ring
+                          -- chase camera far behind still keeps the dust off the ship
     },
     -- Leaving travel mode: "expand" = the ring and the bubble grow and fade,
     -- with a blink as the drive drops; "collapse" = they shrink to a point,
@@ -103,15 +104,18 @@ Config.render.speedFeel = {
             -- Far specks that join when the travel drive takes off (30 km)
             { cell = 3.0, count = 800, widthPx = 1.8, color = { 0.34, 0.36, 0.42 },
               maxSpeed = 25, fadeIn = { 3.5, 6 } },
+            -- Fine motes, a dense stream that only the travel drive shows (10 km)
+            { cell = 1.0, count = 3000, widthPx = 1.0, color = { 0.3, 0.32, 0.38 },
+              maxSpeed = 12, fadeIn = { 4, 8 } },
         },
-        -- Travel mode: long, bright streaks, pushed aside around the ship by
-        -- the drive (all grow with `travel`)
+        -- Travel mode: long, fine streaks in the drive's colours (include/travel_palette), pushed
+        -- aside around the ship by the drive (all grow with `travel`): a wind tunnel round it
         travel = {
             bubbleRadius = 1.3, -- around the drive's ring: x its radius on screen
             curl         = 40,  -- degrees the bubble turns the dust around the ship (0: straight out)
             streakCells  = 0.6, -- streak length, in cubes
             brightness   = 1.8, -- x the colour
-            width        = 1.25, -- x the width
+            width        = 0.8, -- x the width
         },
     },
 }
