@@ -34,6 +34,11 @@ pub struct Engine {
     /// Whether `changed_window` has already logged that a script's present
     /// mode request was overridden - logged once, not every frame.
     present_mode_override_logged: bool,
+    /// The cursor grab and visibility last applied to the OS window. In background mode
+    /// (`LTHEORY_BACKGROUND`) they can differ from what the script asked for: the cursor is only
+    /// grabbed, hidden or moved while the window has the focus.
+    applied_grab: CursorGrabMode,
+    applied_cursor_visible: bool,
     pub winit_window: WinitWindow,
 }
 
@@ -175,6 +180,8 @@ impl Engine {
             renderer,
             present_mode_override,
             present_mode_override_logged: false,
+            applied_grab: CursorGrabMode::None,
+            applied_cursor_visible: true,
         }
     }
 
@@ -340,8 +347,16 @@ impl Engine {
             let _ = self.winit_window.window().request_inner_size(physical_size);
         }
 
+        // A run in the background (a capture or test started by a tool) leaves the user's cursor
+        // alone while its window doesn't have the focus: no grab, no hiding, no moving it. What the
+        // script asked for applies once the user focuses the window.
+        let leave_cursor_alone = run_in_background() && !self.winit_window.window().has_focus();
+
         // === Handle cursor position ===
-        if self.window.physical_cursor_position() != self.cache.window.physical_cursor_position() {
+        if !leave_cursor_alone
+            && self.window.physical_cursor_position()
+                != self.cache.window.physical_cursor_position()
+        {
             if let Some(physical_position) = self.window.physical_cursor_position() {
                 let inner_size = self.winit_window.window().inner_size();
 
@@ -363,17 +378,25 @@ impl Engine {
                 .set_cursor(convert_cursor_icon(self.window.cursor.icon));
         }
 
-        if self.window.cursor.grab_mode != self.cache.window.cursor.grab_mode {
+        let grab = if leave_cursor_alone {
+            CursorGrabMode::None
+        } else {
+            self.window.cursor.grab_mode
+        };
+        if grab != self.applied_grab {
             if !self.winit_window.window().has_focus() && !run_in_background() {
                 self.winit_window.window().focus_window();
             }
-            attempt_grab(self.winit_window.window(), self.window.cursor.grab_mode);
+            attempt_grab(self.winit_window.window(), grab);
+            self.applied_grab = grab;
         }
 
-        if self.window.cursor.visible != self.cache.window.cursor.visible {
+        let cursor_visible = self.window.cursor.visible || leave_cursor_alone;
+        if cursor_visible != self.applied_cursor_visible {
             self.winit_window
                 .window()
-                .set_cursor_visible(self.window.cursor.visible);
+                .set_cursor_visible(cursor_visible);
+            self.applied_cursor_visible = cursor_visible;
         }
 
         if self.window.cursor.hit_test != self.cache.window.cursor.hit_test {
