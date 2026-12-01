@@ -21,6 +21,7 @@
 --- is worked out the first time it is drawn and kept with the mesh.
 local ffi = require("ffi")
 local Cache = require("Render.Cache")
+local MeshIndexData = require("Shared.Helpers.MeshIndexData")
 local Pipelines = require("Render.Pipelines")
 
 local Hologram = {}
@@ -78,25 +79,26 @@ local function analyse(meshes, edgeAngle)
     for _, mesh in ipairs(meshes) do
         local count = mesh:getVertexCount()
         local welded = ffi.new("int32_t[?]", math.max(1, count))
-        mesh:lockVertexData(function(v, n)
-            for i = 0, tonumber(n) - 1 do
-                local x, y, z = v[i].px, v[i].py, v[i].pz
-                local key = string.format("%d,%d,%d", math.floor(x * 1e4 + 0.5), math.floor(y * 1e4 + 0.5),
-                    math.floor(z * 1e4 + 0.5))
-                local id = weld[key]
-                if not id then
-                    points = points + 1
-                    id = points
-                    weld[key] = id
-                    px[id], py[id], pz[id] = x, y, z
-                    lo[1], lo[2], lo[3] = math.min(lo[1], x), math.min(lo[2], y), math.min(lo[3], z)
-                    hi[1], hi[2], hi[3] = math.max(hi[1], x), math.max(hi[2], y), math.max(hi[3], z)
-                end
-                welded[i] = id
+        -- Vertex by vertex and through MeshIndexData, not `lockVertexData`/`lockIndexData`: a Lua
+        -- callback run from C can crash LuaJIT when the call into C was made from compiled code.
+        for i = 0, count - 1 do
+            local v = mesh:getVertex(i)
+            local x, y, z = v.px, v.py, v.pz
+            local key = string.format("%d,%d,%d", math.floor(x * 1e4 + 0.5), math.floor(y * 1e4 + 0.5),
+                math.floor(z * 1e4 + 0.5))
+            local id = weld[key]
+            if not id then
+                points = points + 1
+                id = points
+                weld[key] = id
+                px[id], py[id], pz[id] = x, y, z
+                lo[1], lo[2], lo[3] = math.min(lo[1], x), math.min(lo[2], y), math.min(lo[3], z)
+                hi[1], hi[2], hi[3] = math.max(hi[1], x), math.max(hi[2], y), math.max(hi[3], z)
             end
-        end)
+            welded[i] = id
+        end
 
-        mesh:lockIndexData(function(index, n)
+        MeshIndexData.read(mesh, function(index, n)
             for t = 0, tonumber(n) - 3, 3 do
                 local a, b, c = welded[index[t]], welded[index[t + 1]], welded[index[t + 2]]
                 if a ~= b and b ~= c and a ~= c then
