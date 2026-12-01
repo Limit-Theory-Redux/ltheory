@@ -488,7 +488,14 @@ mod tests {
     fn a_facing_turns_the_nose_of_an_agent_without_a_course_and_gives_it_no_thrust() {
         let drifting = level_body(DVec3::new(0.0, 0.0, -5.0));
         let facing = Some(DVec3::X);
-        let axes = super::control(&drifting, &PROFILE, &Wanted::NONE, facing, false, short_step());
+        let axes = super::control(
+            &drifting,
+            &PROFILE,
+            &Wanted::NONE,
+            facing,
+            false,
+            short_step(),
+        );
         assert_eq!(axis(&axes, Axis::Yaw), 1.0);
         assert_eq!(axis(&axes, Axis::ThrustForward), 0.0);
         assert_eq!(axis(&axes, Axis::ThrustRight), 0.0);
@@ -522,7 +529,14 @@ mod tests {
         let speed = 5.0;
         let body = level_body(DVec3::ZERO);
         let wanted = wanted_toward(DVec3::NEG_Z, speed);
-        let axes = super::control(&body, &PROFILE, &wanted, None, false, StepGains::for_step(dt));
+        let axes = super::control(
+            &body,
+            &PROFILE,
+            &wanted,
+            None,
+            false,
+            StepGains::for_step(dt),
+        );
         let accel = (speed / dt) + PROFILE.linear_drag * speed;
         let expected = accel / PROFILE.accel_forward;
         assert!((axis(&axes, Axis::ThrustForward) - expected).abs() < 1e-12);
