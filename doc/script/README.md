@@ -13,3 +13,4 @@
 1. [System maps](system-map.md)
 1. [HmGui](../../script/UI/HmGui/README.md)
 1. [Sensors](sensors.md)
+1. [HUD holograms](hud-holograms.md)
