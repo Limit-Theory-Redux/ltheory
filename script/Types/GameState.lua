@@ -38,6 +38,7 @@ GameState.render = {
     superSampleRate     = Config.render.general.superSampleRate,
     vsync               = Config.render.general.vsync,
     brightness          = Config.render.general.brightness,
+    spaceHaze           = Config.render.spaceLight.haze,
     bloom               = Config.render.postFx.bloom.enable,
     smoothing           = Config.render.postFx.fxaa.enable,
     textureQuality      = Config.render.general.textureQuality,

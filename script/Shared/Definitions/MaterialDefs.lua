@@ -121,15 +121,15 @@ MaterialType {
 
 ---@class Materials
 ---@field PlanetRing MaterialType
--- Per instance: rMin, rMax and seed; enableDebug/debugMode for tests.
+-- Per instance: rMin, rMax, planetRadius, thickness and seed; enableDebug/debugMode for tests.
 MaterialType {
     name     = "PlanetRing",
     shader   = { "wvp", "material/planetring" },
     state    = { blend = BlendMode.Alpha },
     defaults = {
-        ringHeight    = 50,
-        rotationSpeed = 2.0,
-        twistFactor   = 0.25,
+        planetRadius  = 0,    -- no planet: no shadow on the ring, no planetshine
+        rotationSpeed = 0,    -- radians per second of the clumps at the inner edge (the belt's rocks stand still)
+        thickness     = 0,    -- no volume: the ring is flat at every distance
         enableDebug   = 0,
         debugMode     = 0,
     },

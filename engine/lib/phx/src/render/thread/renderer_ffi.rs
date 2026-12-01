@@ -291,6 +291,20 @@ impl Renderer {
         self.set_camera_intern(view, proj, *star_dir);
     }
 
+    /// Set the strength of the space haze (the fog, its glow and the veil over
+    /// the backdrop; `res/shader/include/space_fog.glsl`) of the passes that
+    /// begin from now on (and of the open pass): 1 is the shaders' own, 0 none.
+    pub fn set_space_haze(&mut self, strength: f32) {
+        self.set_space_haze_intern(strength.max(0.0));
+    }
+
+    /// Set the star's light colour the shaders read (the haze's glow on what
+    /// is drawn after the lighting composite: rings, atmospheres) for the
+    /// passes that begin from now on (and the open pass).
+    pub fn set_star_light(&mut self, color: &Vec3) {
+        self.set_star_light_intern(*color);
+    }
+
     /// Set the environment cube maps (`envMap` and `irMap` of group 0) of the
     /// passes that begin from now on (and of the open pass). Replaces
     /// the old per-shader `envMap`/`irMap` variables.

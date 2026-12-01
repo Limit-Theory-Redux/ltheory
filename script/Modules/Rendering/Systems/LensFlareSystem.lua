@@ -39,23 +39,11 @@ function LensFlareSystem:drawAt(worldPos, opts)
     local camTransform = camEntity:get(PhysicsComponents.Transform)
     if not camTransform then return end
     local camPos = camTransform:getPos()
-    local camRot = CameraManager:getViewRot()
 
-    -- Check if light is in front of camera
+    -- Project to screen (in front of the camera only)
     local rel = worldPos:relativeTo(camPos)
-    local camFwd = camRot:getForward()
-    local dot = rel.x * camFwd.x + rel.y * camFwd.y + rel.z * camFwd.z
-    if dot <= 0 then return end
-
-    -- Project to screen
-    local camRight = camRot:getRight()
-    local camUp = camRot:getUp()
-    local fovRad = math.rad(CameraManager:getFov())
-    local tanHalfFov = math.tan(fovRad / 2)
-    local aspect = Window:width() / Window:height()
-
-    local sx = (rel.x * camRight.x + rel.y * camRight.y + rel.z * camRight.z) / (dot * tanHalfFov * aspect)
-    local sy = (rel.x * camUp.x + rel.y * camUp.y + rel.z * camUp.z) / (dot * tanHalfFov)
+    local sx, sy, along = CameraManager:projectDirection(rel, Window:width() / Window:height())
+    if along <= 0 then return end
 
     -- Normalized screen position [0, 1]
     local screenU = (sx + 1) * 0.5

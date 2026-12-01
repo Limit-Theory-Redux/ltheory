@@ -23,3 +23,4 @@
 1. [Spawning](spawning.md)
 1. [Drones](drones.md)
 1. [HmGui](../../script/UI/HmGui/README.md)
+1. [Sensors](sensors.md)
