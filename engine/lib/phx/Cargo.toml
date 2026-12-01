@@ -40,7 +40,16 @@ glutin = "0.32"
 glutin-winit = "0.5"
 image = "0.25"
 indexmap = "2.14"
-kira = { version = "0.9", features = ["symphonia", "cpal", "serde"] }
+# Default features off: they include cpal-realtime-dbus, which needs libdbus on Linux.
+kira = { version = "0.12", default-features = false, features = [
+    "cpal",
+    "mp3",
+    "ogg",
+    "vorbis",
+    "flac",
+    "wav",
+    "pcm",
+] }
 libc = "0.2"
 memoffset = "0.9"
 mlua.workspace = true
@@ -50,7 +59,6 @@ swash = "0.2"
 rapier3d-f64 = { version = "0.22", features = ["simd-stable", "debug-render"] }
 num_cpus = "1.17"
 regex = "1.13"
-rodio = "0.20"
 serde = { version = "1.0", features = ["derive"] }
 serde_yaml = "0.9"
 thiserror = "2.0"
@@ -64,11 +72,6 @@ strum = "0.28"
 strum_macros = "0.28"
 tobj = "4.0"
 byteorder = "1.5"
-# NOTE: Cargo.lock pins gpu-allocator's `windows` dependency to 0.62 (the
-# version wgpu-hal uses). gpu-allocator accepts 0.53..=0.62, so a
-# `cargo update` touching the wgpu tree may re-resolve it to 0.54 (pulled in
-# by cpal) and break wgpu-hal's DX12 build with ID3D12Device type mismatches.
-# If that happens, re-point gpu-allocator's "windows" entry in Cargo.lock.
 wgpu = { version = "30", features = ["glsl", "vulkan", "dx12", "naga-ir"] }
 pollster = "0.4"
 # Belt cull worker pool (render/instance_field.rs); already in Cargo.lock via other deps.

@@ -101,13 +101,13 @@ Config.game = {
         rampUpSpeed     = 0.3,
         rampDownSpeed   = 1.5,
 
-        -- Max speed multiplier per zone type; `openSpace` is the drive's top multiplier
+        -- Max speed multiplier per gravity-well zone; the open-space one is the drive's top multiplier
         -- (adjusted for higher base thrust)
         maxSpeedByZone = {
-            moon      = 200,
-            planet    = 2000,
-            star      = 8000,
-            openSpace = 40000,
+            [Enums.GravityWellZone.Moon]      = 200,
+            [Enums.GravityWellZone.Planet]    = 2000,
+            [Enums.GravityWellZone.Star]      = 8000,
+            [Enums.GravityWellZone.OpenSpace] = 40000,
         },
     },
 

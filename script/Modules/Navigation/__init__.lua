@@ -76,7 +76,7 @@ end
 
 ---Circles an entity, anticlockwise about a normal, and never ends: cancel it. The ship flies the system
 ---plan to the circle first, then holds it as the entity moves.
----@param spec { target: Entity, altitude: number|nil, normal: Vec3d|nil, facing: NavFacing|nil, priority: NavOrderPriorityId|nil } `altitude`: target radii from its centre, more than 1 (`NavConfig.standOffRadii` when nil); `normal`: the circle's plane (the plane the ship is in when it reaches the circle when nil)
+---@param spec { target: Entity, altitude: number|nil, normal: Vec3d|nil, facing: NavFacing|nil, priority: NavOrderPriorityId|nil } `altitude`: target radii from its centre, more than 1 (when nil, the ship profile's or `NavConfig.approachRadii` for the target's kind, else `NavConfig.genericOrbitRadii`); the circle keeps the profile's `approachGapRadii` between the hulls; `normal`: the circle's plane (the plane the ship is in when it reaches the circle when nil)
 ---@return table
 function Nav.Orders.Orbit(spec)
     return { kind = Kind.Orbit, target = spec.target, altitude = spec.altitude, normal = spec.normal,
@@ -143,8 +143,9 @@ end
 ---Estimates the flight from `from` to `to` without moving anything or planning waypoints: whether
 ---the destination is reachable, and the time, the path's length and the risk (the cost zones'
 ---cost along the straight line, under the cost profile). It uses the positions of this moment,
----and, for an entity `to`, the stand-off of the entity's kind. Runs on the calling thread: score
----many destinations with `Nav.estimateMany`.
+---and, for an entity `to`, the stop a MoveTo with no named approach flies to under that flight
+---profile and the ship's hull (a point start has none). Runs on the calling thread: score many
+---destinations with `Nav.estimateMany`.
 ---@param from NavTarget The ship, or a point
 ---@param to NavTarget An entity or a point
 ---@param flightProfile FlightProfile|nil The ship's own when `from` is a ship
