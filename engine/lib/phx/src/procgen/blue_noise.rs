@@ -1,247 +1,263 @@
-//! Blue-noise placement of exactly `count` points against a density field, in 2D or 3D.
+//! Blue-noise placement of exactly `count` points against a density field, in 2D or 3D:
 //!
-//! Candidates are drawn by rejection against the density, so there are more where it is high; then
-//! dart throwing keeps a candidate unless an earlier kept one lies within the pair's spacing, a
-//! spacing that shrinks where the density is high (`scale * density^(-1/dims)`, clamped to
-//! `max_spread` times the narrowest). A search over the scale finds the widest spacing that keeps at
-//! least `count`, and the last kept beyond `count` are dropped. The result keeps a minimum distance
-//! everywhere and follows the density.
+//! 1. Candidates: uniform Poisson-disc samples (Bridson) over the domain, clearly more than `count`
+//!    (`candidates_per_point` times as many).
+//! 2. Void-and-cluster thinning: each candidate's energy is the sum over the other remaining ones of
+//!    `exp(-d^2 / (2 sigma^2))`, sigma `sigma_factor` candidate spacings. The candidate whose energy
+//!    most exceeds its density-scaled target is removed, and its share taken off its neighbours'
+//!    energies, until `count` remain. The target is the energy the remaining points would have,
+//!    spread evenly, scaled by the density there over the mean (by `density_weight`: 0 spreads them
+//!    evenly, 1 follows the density), so dense places keep more points.
 //!
-//! A seed-offset tiled blue-noise texture (projective blue noise) could replace the candidates and
-//! the dart throwing later; the interface (a density in, `count` points out) stays the same.
+//! The result keeps the candidates' minimum spacing everywhere and follows the density.
 
 use super::DensityField;
 use crate::math::Rng;
 
-/// Points placed by `BluePoints::sample`, with the density (over its peak) at each.
+/// Points placed by `BluePoints::sample`, with the density (over the candidates' peak) at each.
 #[derive(Clone, Default)]
 pub struct BluePoints {
     x: Vec<f64>,
     y: Vec<f64>,
     z: Vec<f64>,
     density: Vec<f64>,
+    candidates: u32,
 }
 
-struct Candidates {
-    x: Vec<f64>,
-    y: Vec<f64>,
-    z: Vec<f64>,
-    d: Vec<f64>,
-    /// Spacing at scale 1.
-    rel: Vec<f64>,
-}
-
-/// A uniform grid of cells over the candidates' box, as linked lists (`head` per cell, `next` per
-/// candidate), so that a throw allocates nothing per cell.
+/// A uniform grid of cells over the domain's box: candidate indices per cell.
 struct Grid {
     cell: f64,
     min: [f64; 3],
     size: [i64; 3],
-    head: Vec<u32>,
-    next: Vec<u32>,
+    cells: Vec<Vec<u32>>,
 }
 
-const NONE: u32 = u32::MAX;
-
 impl Grid {
-    fn new(cell: f64, radius: f64, height: f64, dims: u32, n: usize) -> Self {
-        let side = ((2.0 * radius / cell).ceil() as i64).max(1) + 1;
-        let depth = if dims == 3 {
-            ((2.0 * height / cell).ceil() as i64).max(1) + 1
-        } else {
-            1
-        };
-        let cells = (side * side * depth) as usize;
+    fn new(cell: f64, radius: f64, height: f64) -> Self {
+        let side = ((2.0 * radius / cell).ceil() as i64).max(1);
+        let depth = ((2.0 * height / cell).ceil() as i64).max(1);
         Self {
             cell,
             min: [-radius, -radius, -height],
             size: [side, side, depth],
-            head: vec![NONE; cells],
-            next: vec![NONE; n],
+            cells: vec![Vec::new(); (side * side * depth) as usize],
         }
     }
 
-    #[inline]
-    fn coords(&self, x: f64, y: f64, z: f64) -> [i64; 3] {
-        [
-            (((x - self.min[0]) / self.cell) as i64).clamp(0, self.size[0] - 1),
-            (((y - self.min[1]) / self.cell) as i64).clamp(0, self.size[1] - 1),
-            (((z - self.min[2]) / self.cell) as i64).clamp(0, self.size[2] - 1),
-        ]
+    fn coords(&self, p: [f64; 3]) -> [i64; 3] {
+        std::array::from_fn(|k| {
+            (((p[k] - self.min[k]) / self.cell) as i64).clamp(0, self.size[k] - 1)
+        })
     }
 
-    #[inline]
-    fn index(&self, c: [i64; 3]) -> usize {
-        ((c[2] * self.size[1] + c[1]) * self.size[0] + c[0]) as usize
+    fn insert(&mut self, i: u32, p: [f64; 3]) {
+        let c = self.coords(p);
+        let k = ((c[2] * self.size[1] + c[1]) * self.size[0] + c[0]) as usize;
+        self.cells[k].push(i);
     }
 
-    fn insert(&mut self, i: u32, c: [i64; 3]) {
-        let k = self.index(c);
-        self.next[i as usize] = self.head[k];
-        self.head[k] = i;
+    /// Calls `f` with every index in the cells within `reach` cells of `p`.
+    fn around(&self, p: [f64; 3], reach: i64, mut f: impl FnMut(u32)) {
+        let c = self.coords(p);
+        for z in (c[2] - reach).max(0)..=(c[2] + reach).min(self.size[2] - 1) {
+            for y in (c[1] - reach).max(0)..=(c[1] + reach).min(self.size[1] - 1) {
+                for x in (c[0] - reach).max(0)..=(c[0] + reach).min(self.size[0] - 1) {
+                    let k = ((z * self.size[1] + y) * self.size[0] + x) as usize;
+                    for &i in &self.cells[k] {
+                        f(i);
+                    }
+                }
+            }
+        }
     }
 }
 
-impl Candidates {
-    /// Dart throwing at `scale`: the kept candidates' indices, in the order kept.
-    fn throw(&self, scale: f64, spread: f64, radius: f64, height: f64, dims: u32) -> Vec<u32> {
-        let n = self.x.len();
-        // Cells as wide as the widest spacing: neighbours lie in the 3 (x 3 x 3) cells around.
-        let mut grid = Grid::new(scale * spread, radius, height, dims, n);
-        let reach_z = if dims == 3 { 1 } else { 0 };
-        let mut kept = Vec::new();
-        for i in 0..n {
-            let (x, y, z) = (self.x[i], self.y[i], self.z[i]);
-            let ri = self.rel[i] * scale;
-            let c = grid.coords(x, y, z);
-            let mut ok = true;
-            'search: for dz in -reach_z..=reach_z {
-                let cz = c[2] + dz;
-                if cz < 0 || cz >= grid.size[2] {
-                    continue;
-                }
-                for dy in -1..=1 {
-                    let cy = c[1] + dy;
-                    if cy < 0 || cy >= grid.size[1] {
-                        continue;
-                    }
-                    for dx in -1..=1 {
-                        let cx = c[0] + dx;
-                        if cx < 0 || cx >= grid.size[0] {
-                            continue;
-                        }
-                        let mut j = grid.head[grid.index([cx, cy, cz])];
-                        while j != NONE {
-                            let ju = j as usize;
-                            let s = 0.5 * (ri + self.rel[ju] * scale);
-                            let (ex, ey, ez) = (x - self.x[ju], y - self.y[ju], z - self.z[ju]);
-                            if ex * ex + ey * ey + ez * ez < s * s {
-                                ok = false;
-                                break 'search;
-                            }
-                            j = grid.next[ju];
-                        }
-                    }
-                }
+#[inline]
+fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
+    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
+}
+
+/// Uniform Poisson-disc samples at least `spacing` apart within `radius` of the axis and `height`
+/// of the plane (Bridson: grow from active samples, `TRIES` attempts each).
+fn poisson_disc(rng: &mut Rng, dims: u32, radius: f64, height: f64, spacing: f64) -> Vec<[f64; 3]> {
+    const TRIES: u32 = 30;
+    let inside = |p: [f64; 3]| p[0] * p[0] + p[1] * p[1] <= radius * radius && p[2].abs() <= height;
+    // Cells no wider than spacing / sqrt(dims): at most one sample a cell; neighbours within 2 cells.
+    let mut grid = Grid::new(spacing / (dims as f64).sqrt(), radius, height);
+    let mut points: Vec<[f64; 3]> = Vec::new();
+    let mut active: Vec<u32> = Vec::new();
+    let first = [0.0, 0.0, 0.0];
+    grid.insert(0, first);
+    points.push(first);
+    active.push(0);
+    while !active.is_empty() {
+        let slot = ((rng.get_uniform() * active.len() as f64) as usize).min(active.len() - 1);
+        let base = points[active[slot] as usize];
+        let mut placed = false;
+        for _ in 0..TRIES {
+            // A point between one and two spacings away, uniform in the shell's directions.
+            let r = spacing * (1.0 + rng.get_uniform());
+            let p = if dims == 3 {
+                let d = rng.get_dir3();
+                [
+                    base[0] + r * d.x as f64,
+                    base[1] + r * d.y as f64,
+                    base[2] + r * d.z as f64,
+                ]
+            } else {
+                let a = rng.get_angle();
+                [base[0] + r * a.cos(), base[1] + r * a.sin(), 0.0]
+            };
+            if !inside(p) {
+                continue;
             }
-            if ok {
-                kept.push(i as u32);
-                grid.insert(i as u32, c);
+            let mut free = true;
+            grid.around(p, 2, |j| {
+                if free && dist2(p, points[j as usize]) < spacing * spacing {
+                    free = false;
+                }
+            });
+            if free {
+                let i = points.len() as u32;
+                grid.insert(i, p);
+                points.push(p);
+                active.push(i);
+                placed = true;
+                break;
             }
         }
-        kept
+        if !placed {
+            active.swap_remove(slot);
+        }
     }
+    points
 }
 
 #[luajit_ffi_gen::luajit_ffi]
 impl BluePoints {
-    /// Exactly `count` points (fewer only if the density is 0 almost everywhere) within `radius` of
-    /// the axis and, in 3D, `height` of the plane, by blue noise against `field`. `oversample`
-    /// candidates are drawn per point wanted (default 6 when 0), and sparse places get spacings at
-    /// most `max_spread` times the densest's (default 3 when 0). Deterministic from `seed`.
+    /// Exactly `count` points (fewer only when the candidates are fewer) within `radius` of the axis
+    /// and, in 3D, `height` of the plane, by void-and-cluster thinning of Poisson-disc candidates
+    /// against `field`. `candidates_per_point` (default 5 when 0), `sigma_factor` (the energy's
+    /// Gaussian width in candidate spacings, default 1.9 when 0) and `density_weight` (0 even, 1
+    /// following the density) tune it. Deterministic from `seed`.
     pub fn sample(
         field: &DensityField,
         count: u32,
         radius: f64,
         height: f64,
-        oversample: f64,
-        max_spread: f64,
+        candidates_per_point: f64,
+        sigma_factor: f64,
+        density_weight: f64,
         seed: u64,
     ) -> BluePoints {
         let dims = field.dims();
         let count = count as usize;
         let height = if dims == 3 { height } else { 0.0 };
-        let oversample = if oversample > 0.0 { oversample } else { 6.0 };
-        let spread = if max_spread > 0.0 { max_spread } else { 3.0 };
-        let mut rng = Rng::new(seed);
+        let per_point = if candidates_per_point > 0.0 {
+            candidates_per_point
+        } else {
+            5.0
+        };
+        let sigma_factor = if sigma_factor > 0.0 {
+            sigma_factor
+        } else {
+            1.9
+        };
         let mut out = BluePoints::default();
         if count == 0 {
             return out;
         }
+        let mut rng = Rng::new(seed);
 
-        let draw = |rng: &mut Rng| {
-            let x = rng.get_uniform_range(-radius, radius);
-            let y = rng.get_uniform_range(-radius, radius);
-            let z = if dims == 3 {
-                rng.get_uniform_range(-height, height)
-            } else {
-                0.0
-            };
-            (x, y, z)
-        };
-
-        // The density's peak, from a scatter of probes (a little above, so rejection stays fair).
-        let mut peak: f64 = 0.0;
-        for _ in 0..4000 {
-            let (x, y, z) = draw(&mut rng);
-            if x * x + y * y <= radius * radius {
-                peak = peak.max(field.sample(x, y, z, 0.0));
-            }
-        }
-        if peak <= 0.0 {
-            peak = 1.0;
-        }
-        peak *= 1.15;
-
-        // Candidates by rejection against the density.
-        let wanted = ((count as f64 * oversample) as usize).max(count + 16);
-        let mut cand = Candidates {
-            x: Vec::with_capacity(wanted),
-            y: Vec::with_capacity(wanted),
-            z: Vec::with_capacity(wanted),
-            d: Vec::with_capacity(wanted),
-            rel: Vec::with_capacity(wanted),
-        };
-        let mut tries = 0usize;
-        while cand.x.len() < wanted && tries < wanted * 400 {
-            tries += 1;
-            let (x, y, z) = draw(&mut rng);
-            if x * x + y * y > radius * radius {
-                continue;
-            }
-            let d = field.sample(x, y, z, 0.0);
-            if d > 0.0 && rng.get_uniform() * peak < d {
-                let rel = d / peak;
-                cand.x.push(x);
-                cand.y.push(y);
-                cand.z.push(z);
-                cand.d.push(rel);
-                cand.rel.push(rel.powf(-1.0 / dims as f64).min(spread));
-            }
-        }
-
-        // The widest scale that keeps `count`: bisect on a log scale around the even spacing.
+        // 1. Candidates. A maximal Poisson-disc set packs about 0.7 samples per spacing^dims of
+        // volume; shrink the spacing until there are enough.
         let volume = if dims == 3 {
             std::f64::consts::PI * radius * radius * 2.0 * height
         } else {
             std::f64::consts::PI * radius * radius
         };
-        let even = (volume / count as f64).powf(1.0 / dims as f64);
-        let (mut lo, mut hi) = (even * 0.05, even * 1.5);
-        let mut best = cand.throw(hi, spread, radius, height, dims);
-        if best.len() < count {
-            best = Vec::new();
-            for _ in 0..14 {
-                let mid = (lo * hi).sqrt();
-                let kept = cand.throw(mid, spread, radius, height, dims);
-                if kept.len() >= count {
-                    lo = mid;
-                    best = kept;
-                } else {
-                    hi = mid;
-                }
+        let wanted = (count as f64 * per_point).max(count as f64 + 8.0);
+        let mut spacing = (0.7 * volume / wanted).powf(1.0 / dims as f64);
+        let mut cand = poisson_disc(&mut rng, dims, radius, height, spacing);
+        for _ in 0..4 {
+            if cand.len() > count {
+                break;
             }
-            if best.is_empty() {
-                best = cand.throw(lo, spread, radius, height, dims);
-            }
+            spacing *= 0.7;
+            cand = poisson_disc(&mut rng, dims, radius, height, spacing);
         }
+        let n = cand.len();
+        out.candidates = n as u32;
 
-        for &i in best.iter().take(count) {
-            let i = i as usize;
-            out.x.push(cand.x[i]);
-            out.y.push(cand.y[i]);
-            out.z.push(cand.z[i]);
-            out.density.push(cand.d[i]);
+        // 2. Void-and-cluster thinning.
+        let dens: Vec<f64> = cand
+            .iter()
+            .map(|p| field.sample(p[0], p[1], p[2], 0.0))
+            .collect();
+        let peak = dens.iter().cloned().fold(0.0, f64::max).max(1e-12);
+        let mean = (dens.iter().sum::<f64>() / n as f64).max(1e-12);
+        let sigma = sigma_factor * spacing;
+        let inv = 1.0 / (2.0 * sigma * sigma);
+        let cutoff = 3.0 * sigma;
+        let mut grid = Grid::new(cutoff, radius, height);
+        for (i, &p) in cand.iter().enumerate() {
+            grid.insert(i as u32, p);
+        }
+        let kernel = |a: [f64; 3], b: [f64; 3]| {
+            let d2 = dist2(a, b);
+            if d2 < cutoff * cutoff {
+                (-d2 * inv).exp()
+            } else {
+                0.0
+            }
+        };
+        let mut energy = vec![0.0; n];
+        for i in 0..n {
+            let p = cand[i];
+            let mut e = 0.0;
+            grid.around(p, 1, |j| {
+                if j as usize != i {
+                    e += kernel(p, cand[j as usize]);
+                }
+            });
+            energy[i] = e;
+        }
+        // The energy `count` points spread evenly would each have, and each candidate's target.
+        let even = count as f64 / volume
+            * (2.0 * std::f64::consts::PI * sigma * sigma).powf(dims as f64 / 2.0);
+        let target: Vec<f64> = dens
+            .iter()
+            .map(|&d| density_weight * even * d / mean)
+            .collect();
+        let mut alive = vec![true; n];
+        let mut active: Vec<u32> = (0..n as u32).collect();
+        while active.len() > count {
+            let (slot, _) = active
+                .iter()
+                .enumerate()
+                .map(|(s, &i)| (s, energy[i as usize] - target[i as usize]))
+                .fold(
+                    (0, f64::NEG_INFINITY),
+                    |best, c| if c.1 > best.1 { c } else { best },
+                );
+            let gone = active.swap_remove(slot) as usize;
+            alive[gone] = false;
+            let p = cand[gone];
+            grid.around(p, 1, |j| {
+                let j = j as usize;
+                if alive[j] {
+                    energy[j] -= kernel(p, cand[j]);
+                }
+            });
+        }
+        // In candidate order, so the result does not depend on the removal order's ties.
+        active.sort_unstable();
+        for i in active {
+            let p = cand[i as usize];
+            out.x.push(p[0]);
+            out.y.push(p[1]);
+            out.z.push(p[2]);
+            out.density.push(dens[i as usize] / peak);
         }
         out
     }
@@ -249,6 +265,11 @@ impl BluePoints {
     /// Points placed.
     pub fn count(&self) -> u32 {
         self.x.len() as u32
+    }
+
+    /// Candidates the points were thinned from.
+    pub fn candidate_count(&self) -> u32 {
+        self.candidates
     }
 
     /// The `i`th point's x (from 0).
@@ -264,7 +285,7 @@ impl BluePoints {
         self.z[i as usize]
     }
 
-    /// The density at the `i`th point, over the field's peak (about 0..1).
+    /// The density at the `i`th point, over the candidates' peak (0..1).
     pub fn density(&self, i: u32) -> f64 {
         self.density[i as usize]
     }
@@ -288,11 +309,12 @@ mod tests {
         for dims in [2, 3] {
             let f = field(dims);
             for count in [1, 25, 300, 1000] {
-                let a = BluePoints::sample(&f, count, 1.0, 0.12, 0.0, 0.0, 3);
-                let b = BluePoints::sample(&f, count, 1.0, 0.12, 0.0, 0.0, 3);
+                let a = BluePoints::sample(&f, count, 1.0, 0.2, 0.0, 0.0, 1.0, 3);
+                let b = BluePoints::sample(&f, count, 1.0, 0.2, 0.0, 0.0, 1.0, 3);
                 assert_eq!(a.count(), count, "dims {dims} count {count}");
+                assert!(a.candidate_count() > count);
                 assert_eq!(a.x, b.x);
-                // No two points on top of each other.
+                assert_eq!(a.z, b.z);
                 let n = a.count() as usize;
                 for i in 0..n.min(200) {
                     for j in (i + 1)..n {
@@ -304,5 +326,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn follows_the_density() {
+        // More points near the dense core than the same area at the rim.
+        let f = field(2);
+        let p = BluePoints::sample(&f, 600, 1.0, 0.0, 0.0, 0.0, 1.0, 11);
+        let near = (0..p.count())
+            .filter(|&i| p.x(i).hypot(p.y(i)) < 0.3)
+            .count();
+        let far = (0..p.count())
+            .filter(|&i| {
+                let r = p.x(i).hypot(p.y(i));
+                (0.7..0.76).contains(&r)
+            })
+            .count();
+        // The ring 0.7..0.76 has about the area of the disc of radius 0.3.
+        assert!(near > 2 * far.max(1), "near {near} far {far}");
+        // With no density weight, about even.
+        let even = BluePoints::sample(&f, 600, 1.0, 0.0, 0.0, 0.0, 0.0, 11);
+        let near_even = (0..even.count())
+            .filter(|&i| even.x(i).hypot(even.y(i)) < 0.3)
+            .count();
+        assert!(near_even < near, "even {near_even} weighted {near}");
     }
 }

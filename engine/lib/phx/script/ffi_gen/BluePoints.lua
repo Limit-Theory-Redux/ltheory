@@ -17,20 +17,21 @@ function Loader.defineType()
 
     do -- C Definitions
         ffi.cdef [[
-            void        BluePoints_Free    (BluePoints*);
-            BluePoints* BluePoints_Sample  (DensityField const* field, uint32 count, double radius, double height, double oversample, double maxSpread, uint64 seed);
-            uint32      BluePoints_Count   (BluePoints const*);
-            double      BluePoints_X       (BluePoints const*, uint32 i);
-            double      BluePoints_Y       (BluePoints const*, uint32 i);
-            double      BluePoints_Z       (BluePoints const*, uint32 i);
-            double      BluePoints_Density (BluePoints const*, uint32 i);
+            void        BluePoints_Free           (BluePoints*);
+            BluePoints* BluePoints_Sample         (DensityField const* field, uint32 count, double radius, double height, double candidatesPerPoint, double sigmaFactor, double densityWeight, uint64 seed);
+            uint32      BluePoints_Count          (BluePoints const*);
+            uint32      BluePoints_CandidateCount (BluePoints const*);
+            double      BluePoints_X              (BluePoints const*, uint32 i);
+            double      BluePoints_Y              (BluePoints const*, uint32 i);
+            double      BluePoints_Z              (BluePoints const*, uint32 i);
+            double      BluePoints_Density        (BluePoints const*, uint32 i);
         ]]
     end
 
     do -- Global Symbol Table
         BluePoints = {
-            Sample  = function(field, count, radius, height, oversample, maxSpread, seed)
-                local _instance = libphx.BluePoints_Sample(field, count, radius, height, oversample, maxSpread, seed)
+            Sample         = function(field, count, radius, height, candidatesPerPoint, sigmaFactor, densityWeight, seed)
+                local _instance = libphx.BluePoints_Sample(field, count, radius, height, candidatesPerPoint, sigmaFactor, densityWeight, seed)
                 return Core.ManagedObject(_instance, libphx.BluePoints_Free)
             end,
         }
@@ -43,11 +44,12 @@ function Loader.defineType()
         local t  = ffi.typeof('BluePoints')
         local mt = {
             __index = {
-                count   = libphx.BluePoints_Count,
-                x       = libphx.BluePoints_X,
-                y       = libphx.BluePoints_Y,
-                z       = libphx.BluePoints_Z,
-                density = libphx.BluePoints_Density,
+                count          = libphx.BluePoints_Count,
+                candidateCount = libphx.BluePoints_CandidateCount,
+                x              = libphx.BluePoints_X,
+                y              = libphx.BluePoints_Y,
+                z              = libphx.BluePoints_Z,
+                density        = libphx.BluePoints_Density,
             },
         }
 

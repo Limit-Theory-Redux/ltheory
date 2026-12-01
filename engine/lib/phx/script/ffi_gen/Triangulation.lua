@@ -24,6 +24,8 @@ function Loader.defineType()
             uint32         Triangulation_EdgeA      (Triangulation const*, uint32 i);
             uint32         Triangulation_EdgeB      (Triangulation const*, uint32 i);
             bool           Triangulation_IsBoundary (Triangulation const*, uint32 i);
+            uint32         Triangulation_PointCount (Triangulation const*);
+            bool           Triangulation_IsHull     (Triangulation const*, uint32 i);
         ]]
     end
 
@@ -51,6 +53,8 @@ function Loader.defineType()
                 edgeA      = libphx.Triangulation_EdgeA,
                 edgeB      = libphx.Triangulation_EdgeB,
                 isBoundary = libphx.Triangulation_IsBoundary,
+                pointCount = libphx.Triangulation_PointCount,
+                isHull     = libphx.Triangulation_IsHull,
             },
         }
 

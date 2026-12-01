@@ -4,7 +4,8 @@
 //! (no later point can fall in it), so each insertion only tests the open ones.
 //!
 //! The result is the triangulation's edges, each with whether it lies on the outer boundary (an edge
-//! of only one triangle in 2D, an edge of a face of only one tetrahedron in 3D).
+//! of only one triangle in 2D, an edge of a face of only one tetrahedron in 3D), and which points lie
+//! on the convex hull (exactly in 2D; in 3D the corners of the faces of only one tetrahedron).
 
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -38,6 +39,7 @@ pub struct Triangulation {
     a: Vec<u32>,
     b: Vec<u32>,
     boundary: Vec<bool>,
+    hull: Vec<bool>,
 }
 
 /// Points scaled into about -1..1 around their centre (well-conditioned circumspheres), and four
@@ -60,6 +62,46 @@ fn normalise(xs: &[f64], ys: &[f64], zs: Option<&[f64]>) -> Vec<[f64; 3]> {
             std::array::from_fn(|k| (p[k] - 0.5 * (lo[k] + hi[k])) / span)
         })
         .collect()
+}
+
+/// Which points lie on the convex hull of the plane's points (Andrew's monotone chain; points on a
+/// hull edge between two corners count too).
+fn hull2(p: &[[f64; 3]], n: usize) -> Vec<bool> {
+    let mut hull = vec![false; n];
+    if n <= 3 {
+        hull.iter_mut().for_each(|h| *h = true);
+        return hull;
+    }
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| {
+        p[a][0]
+            .total_cmp(&p[b][0])
+            .then(p[a][1].total_cmp(&p[b][1]))
+    });
+    let cross = |o: usize, a: usize, b: usize| {
+        (p[a][0] - p[o][0]) * (p[b][1] - p[o][1]) - (p[a][1] - p[o][1]) * (p[b][0] - p[o][0])
+    };
+    let mut chain: Vec<usize> = Vec::with_capacity(2 * n);
+    for pass in 0..2 {
+        let start = chain.len();
+        let iter: Box<dyn Iterator<Item = &usize>> = if pass == 0 {
+            Box::new(order.iter())
+        } else {
+            Box::new(order.iter().rev())
+        };
+        for &i in iter {
+            while chain.len() >= start + 2
+                && cross(chain[chain.len() - 2], chain[chain.len() - 1], i) < 0.0
+            {
+                chain.pop();
+            }
+            chain.push(i);
+        }
+    }
+    for i in chain {
+        hull[i] = true;
+    }
+    hull
 }
 
 /// Point indices sorted by x.
@@ -98,9 +140,12 @@ fn face_of(key: u64) -> [u32; 3] {
 }
 
 impl Triangulation {
-    fn from_keys(mut keys: Vec<u64>, boundary: &KeyMap<bool>) -> Self {
+    fn from_keys(mut keys: Vec<u64>, boundary: &KeyMap<bool>, hull: Vec<bool>) -> Self {
         keys.sort_unstable();
-        let mut t = Triangulation::default();
+        let mut t = Triangulation {
+            hull,
+            ..Default::default()
+        };
         for key in keys {
             t.a.push((key >> 32) as u32);
             t.b.push((key & 0xffff_ffff) as u32);
@@ -205,7 +250,7 @@ impl Triangulation {
             }
         }
         let boundary: KeyMap<bool> = triangles.iter().map(|(&k, &c)| (k, c == 1)).collect();
-        Self::from_keys(keys, &boundary)
+        Self::from_keys(keys, &boundary, hull2(&p, n))
     }
 
     pub fn triangulate3(xs: &[f64], ys: &[f64], zs: &[f64]) -> Self {
@@ -314,15 +359,19 @@ impl Triangulation {
                 }
             }
         }
+        let mut hull = vec![false; n];
         for (&key, &count) in &faces {
             if count == 1 {
                 let [u, v, w] = face_of(key);
                 for (s, t) in [(u, v), (u, w), (v, w)] {
                     seen.insert(edge_key(s, t), true);
                 }
+                for c in [u, v, w] {
+                    hull[c as usize] = true;
+                }
             }
         }
-        Self::from_keys(keys, &seen)
+        Self::from_keys(keys, &seen, hull)
     }
 }
 
@@ -354,6 +403,16 @@ impl Triangulation {
     /// Whether the edge lies on the triangulation's outer boundary.
     pub fn is_boundary(&self, i: u32) -> bool {
         self.boundary[i as usize]
+    }
+
+    /// Points triangulated.
+    pub fn point_count(&self) -> u32 {
+        self.hull.len() as u32
+    }
+
+    /// Whether the `i`th point (from 0) lies on the convex hull.
+    pub fn is_hull(&self, i: u32) -> bool {
+        self.hull.get(i as usize).copied().unwrap_or(false)
     }
 }
 
@@ -398,6 +457,16 @@ mod tests {
         let t = Triangulation::triangulate2(&xs, &ys);
         let h = t.boundary.iter().filter(|&&b| b).count();
         assert!(h >= 3);
+        // The hull's corners all lie on the boundary (which may also take in a few points just
+        // inside the hull, where it bends in).
+        let corners = t.hull.iter().filter(|&&c| c).count();
+        assert!(corners >= 3 && corners <= h);
+        for (i, &on) in t.hull.iter().enumerate() {
+            if on {
+                let i = i as u32;
+                assert!((0..t.a.len()).any(|e| t.boundary[e] && (t.a[e] == i || t.b[e] == i)));
+            }
+        }
         assert_eq!(t.a.len(), 3 * 500 - 3 - h);
         assert!(connected(&t, 500));
     }

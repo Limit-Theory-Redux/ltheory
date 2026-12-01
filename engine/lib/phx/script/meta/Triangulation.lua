@@ -38,3 +38,12 @@ function Triangulation:edgeB(i) end
 ---@param i integer
 ---@return boolean
 function Triangulation:isBoundary(i) end
+
+-- Points triangulated.
+---@return integer
+function Triangulation:pointCount() end
+
+-- Whether the `i`th point (from 0) lies on the convex hull.
+---@param i integer
+---@return boolean
+function Triangulation:isHull(i) end
