@@ -246,4 +246,6 @@ cargo run -p ltr -- SensorSetupsTest
 ```
 
 It exits 0 and logs `SensorSetupsTest: passed`. When a setup or the model
-changes on purpose, update its expectations at the top of the test.
+changes on purpose, update its expectations at the top of the test. It watches
+from the orbit camera, where the mouse doesn't steer the ship, so every setup
+is built facing the same way wherever the cursor is.
