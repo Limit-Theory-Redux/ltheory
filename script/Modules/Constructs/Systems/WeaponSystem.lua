@@ -1791,7 +1791,12 @@ function WeaponSystem:updateFromTracking(state)
                     control.shotSerial = control.shotSerial + 1
                     self:spawnFiringLight(state, mount, weapon, control.shotSerial)
                     mount.component.cooldown = weapon.cooldown
-                    state:spawnProjectile(mount, mount.component.fireSolution, weapon, control.shotSerial)
+                    -- A point-defense beam (an arc projector) strikes; the others fire shots.
+                    if weapon.effect.kind == Enums.Weapon.Effect.Beam then
+                        state:spawnBeam(mount, mount.component.fireSolution, weapon, control.shotSerial)
+                    else
+                        state:spawnProjectile(mount, mount.component.fireSolution, weapon, control.shotSerial)
+                    end
                     -- Exclude this mount from the shared battery plan so it cannot
                     -- be fired twice in one update.
                     fireable[mountId] = nil
