@@ -48,6 +48,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 ---@field shiftY number
 
 ---@class SpaceDustState
+---@field travelTint number 0..1: how far the specks have taken the travel drive's colours, set every frame
 ---@field layers SpaceDustLayer[]
 ---@field bubble SpaceDustBubble
 
@@ -123,7 +124,7 @@ local function render(state, blendMode)
             user[8], user[9], user[10] = layer.widthPx, layer.brightness, SEGMENTS
             user[12], user[13], user[14] = layer.color.r, layer.color.g, layer.color.b
             user[16], user[17], user[18], user[19] = bubble.x, bubble.y, bubble.radius, bubble.strength
-            user[20], user[21], user[22] = bubble.curl, bubble.shiftX, bubble.shiftY
+            user[20], user[21], user[22], user[23] = bubble.curl, bubble.shiftX, bubble.shiftY, state.travelTint
             pass:drawMesh(layer.mesh)
         end
     end
@@ -135,6 +136,7 @@ end
 ---@return SpaceDustState state what the driver sets every frame (see SpaceDustLayer)
 return function(seed, layers)
     local state = {
+        travelTint = 0, -- 0..1: how far the dust has taken the travel drive's colours
         layers = {},
         bubble = { x = 0, y = 0, radius = 0, strength = 0, curl = 0, shiftX = 0, shiftY = 0 },
     }

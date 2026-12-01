@@ -19,6 +19,8 @@ layout(std140) uniform MaterialParams {
   vec4 surfC;
   vec4 oreA;        // see asOre
   vec4 oreB;
+  vec4 oreC;
+  vec4 oreD;
   vec4 veinXform;   // the mesh in its vein volume: xyz centre, w scale (0: no veins)
 };
 uniform sampler2D texDiffuse;
@@ -64,20 +66,24 @@ void main() {
   float ao = uv.x;
 
   // Relief finer than the mesh: grit, crests and pits on every face
+  // The rock's veins (AsteroidProcMesh.bakeVeins), read through the mesh's placement
+  vec3 sp = vertPos.xyz + vec3(surfA.y, surfA.y * 1.7, surfA.y * 0.6);
+  vec3 vein = vec3(1e3, 1.0, 0.0);
+  if (veinXform.w > 0.0) vein.xy = texture(texVeins, 0.5 * (asVeinWarp(vertPos.xyz) / veinXform.w + veinXform.xyz) + 0.5).xy;
+  vein.z = asVeinCut(vein.x, vertPos.xyz);
+
   float relief = 0.0;
-  if (near > 0.0) relief = scale * near * asRelief(vertPos.xyz + surfA.y);
+  if (near > 0.0) relief = scale * near * (asRelief(vertPos.xyz + surfA.y) + asVeinRelief(sp, vein, oreA, near));
   N = asBump(N, pos, relief); // derivatives in uniform control flow
 
   vec3 albedo;
   float rough, mat;
   asteroidSurface(vertPos.xyz, detail, ao, surfA, surfB, surfC, albedo, rough, mat);
-  vec3 sp = vertPos.xyz + vec3(surfA.y, surfA.y * 1.7, surfA.y * 0.6);
   if (veinXform.w > 0.0) {
-    vec2 vein = texture(texVeins, 0.5 * (vertPos.xyz / veinXform.w + veinXform.xyz) + 0.5).xy;
-    asOre(sp, vein, oreA, oreB, detail, near, albedo, rough, mat);
-    // Debug (oreB.z, LTHEORY_ASTEROID_VEINDEBUG): red the closeness to a vein, green its order, blue in it
+    asOre(sp, vein, oreA, oreB, oreC, oreD, detail, near, albedo, rough, mat);
+    // Debug (oreB.z, LTHEORY_ASTEROID_VEINDEBUG): red the closeness to a vein, blue in it
     if (oreB.z > 0.5) {
-      albedo = vec3(clamp(1.0 - abs(vein.x) * 0.1, 0.0, 1.0), vein.y, 1.0 - step(1.0, abs(vein.x)));
+      albedo = vec3(clamp(1.0 - vein.y * 10.0, 0.0, 1.0), 0.0, 1.0 - step(1.0, abs(vein.x)));
       mat = Material_NoShade;
     }
   }

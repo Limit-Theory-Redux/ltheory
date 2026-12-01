@@ -570,92 +570,119 @@ local function norm(x, y, z)
     return x / l, y / l, z / l
 end
 
---- The ore veins of a rock: branching lightning across its surface, as sheets.
---- Each root starts on the surface and runs along it (its path held at the root's
---- distance from the centre); the path is a polyline from midpoint displacement
---- (each midpoint pushed sideways by a share of its span), thins along its
---- length and forks now and then into thinner, shorter branches turned off its
---- course, a few generations deep. Each segment is a sheet swept from inside the
---- rock to beyond it (radially), so wherever the real surface lies the sheet
---- crosses it, along a line that follows the path. Rock units, like the shape.
+--- The veins of a rock, as fractures filled with mineral (the way veins show in
+--- real rock): two or three sets of roughly parallel cracks, each set at its own
+--- angle, so the sets cross. A vein is a sheet through the rock along a gently
+--- wavy path, stepping aside now and then (en echelon), its thickness pinching
+--- and swelling and thinning out at its ends; mostly hairlines, a few thicker.
+--- The surface shows the veins where it cuts them. Rock units, like the shape.
 ---@param spec table from roll()
----@return table { segs = { { ax, ay, az, ra, bx, by, bz, rb, ex, ey, ez, h, order } }, roots = { { x, y, z } } }
+---@return table { segs = { { ax, ay, az, ra, bx, by, bz, rb, ex, ey, ez, h, set } }, roots = { { x, y, z } } }
 function AsteroidProcMesh.veins(spec)
     local c = cfg().veins
     local s = spec.shape
     local rng = RNG.Create(spec.seed * 19 + 3)
     local segs, roots = {}, {}
-    local maxGen = c.generations
-
-    -- p held at distance `rad` from the centre
-    local function atRadius(p, rad)
-        local x, y, z = norm(p[1], p[2], p[3])
-        return { x * rad, y * rad, z * rad }
+    -- How far the rock reaches: the sheets are swept right through it
+    local reach = 0.2
+    for _, l in ipairs(s.lobes) do
+        reach = math.max(reach, math.sqrt(l.c[1] ^ 2 + l.c[2] ^ 2 + l.c[3] ^ 2) + math.max(l.a[1], l.a[2], l.a[3]))
     end
 
-    -- Each root's tree gets its share of the segments, so one tree can't take them all
-    local budget = 0
+    -- The rock's broad faces (its cleavage planes, the thin axis of a flat lobe): a vein
+    -- lying along one would show as a smear across it, not a line, so veins keep off them
+    local faces = {}
+    for _, pl in ipairs(s.planes) do faces[#faces + 1] = { pl[1], pl[2], pl[3] } end
+    for _, l in ipairs(s.lobes) do
+        if math.min(l.a[1], l.a[2], l.a[3]) < 0.5 * math.max(l.a[1], l.a[2], l.a[3]) then
+            local x, y, z = rotate(l.q, 0, 0, 1)
+            faces[#faces + 1] = { x, y, z }
+        end
+    end
+    local function alongFace(nx, ny, nz)
+        for _, f in ipairs(faces) do
+            if math.abs(nx * f[1] + ny * f[2] + nz * f[3]) > c.faceClearance then return true end
+        end
+        return false
+    end
+    -- A direction not along any face (the best of a few tries)
+    local function crackNormal(bx, by, bz, spread)
+        local nx, ny, nz
+        for _ = 1, 12 do
+            local tx, ty, tz = randDir(rng)
+            if bx then
+                nx, ny, nz = norm(bx + tx * spread, by + ty * spread, bz + tz * spread)
+            else
+                nx, ny, nz = tx, ty, tz
+            end
+            if not alongFace(nx, ny, nz) then break end
+        end
+        return nx, ny, nz
+    end
 
-    local function grow(start, dx, dy, dz, len, r0, gen, rad)
-        -- The path: along the surface, midpoint displacement (one step less per generation)
-        local endP = atRadius({ start[1] + dx * len, start[2] + dy * len, start[3] + dz * len }, rad)
-        local pts = { start, endP }
-        for _ = 1, math.max(1, c.subdivisions - gen) do
-            local out = { pts[1] }
-            for k = 1, #pts - 1 do
+    local nSets = math.floor(range(rng, c.sets[1], c.sets[2] + 0.99))
+    local perSet = math.floor(MAX_VEIN_SEGS / nSets)
+    for set = 1, nSets do
+        -- The set: a crack orientation (its normal), each vein turned a little off it
+        local snx, sny, snz = crackNormal(nil, nil, nil, 0)
+        local budget = set * perSet
+        local nVeins = math.floor(range(rng, c.perSet[1], c.perSet[2] + 0.99))
+        for _ = 1, nVeins do
+            if #segs >= budget then break end
+            local nx, ny, nz = crackNormal(snx, sny, snz, c.spread)
+            -- The path's direction in the crack's plane, and the sweep across it
+            local ax, ay, az = randDir(rng)
+            local d = ax * nx + ay * ny + az * nz
+            local ux, uy, uz = norm(ax - nx * d, ay - ny * d, az - nz * d)
+            local ex, ey, ez = norm(ny * uz - nz * uy, nz * ux - nx * uz, nx * uy - ny * ux)
+            -- Where it passes: somewhere through the rock, offset along the set's normal
+            local off = range(rng, -0.8, 0.8) * reach
+            local cx = nx * off + ex * range(rng, -0.3, 0.3) * reach
+            local cy = ny * off + ey * range(rng, -0.3, 0.3) * reach
+            local cz = nz * off + ez * range(rng, -0.3, 0.3) * reach
+            local len = reach * range(rng, c.length[1], c.length[2])
+            local thick = c.thickness[1] * (c.thickness[2] / c.thickness[1]) ^ (rng:getUniform() ^ 2)
+            local n = c.segments
+            -- Thickness along the path: a random walk, thinning out at both ends
+            local w = range(rng, 0.7, 1.1)
+            local widths = {}
+            for k = 0, n do
+                w = math.max(c.pulse[1], math.min(c.pulse[2], w + (rng:getUniform() - 0.5) * c.pulse[3]))
+                local t = k / n
+                widths[k] = thick * w * math.min(1, math.sin(math.pi * t) * 2.5 + 0.05)
+            end
+            -- The path: along u, bending smoothly across the crack (two sines of random phase)
+            -- and now and then stepping aside, the step eased in over a couple of segments
+            local b1, b2 = range(rng, -1, 1) * c.bend * len, range(rng, -1, 1) * c.bend * 0.4 * len
+            local f1, f2 = range(rng, 0.6, 1.4) * math.pi, range(rng, 1.8, 3.2) * math.pi
+            local ph1, ph2 = rng:getUniform() * 6.28, rng:getUniform() * 6.28
+            local shift, target = 0, 0
+            local pts = {}
+            for k = 0, n do
+                local t = k / n - 0.5
+                if k > 0 and rng:getUniform() < c.stepChance then target = target + range(rng, -1, 1) * c.step * reach end
+                shift = shift + (target - shift) * 0.5
+                local along = t * len
+                local across = b1 * math.sin(f1 * t + ph1) + b2 * math.sin(f2 * t + ph2) + shift
+                pts[k] = { cx + ux * along + nx * across, cy + uy * along + ny * across, cz + uz * along + nz * across }
+            end
+            for k = 0, n - 1 do
+                if #segs >= budget then break end
                 local p, q = pts[k], pts[k + 1]
-                local span = math.sqrt((q[1] - p[1]) ^ 2 + (q[2] - p[2]) ^ 2 + (q[3] - p[3]) ^ 2)
-                local ox, oy, oz = randDir(rng)
-                local push = span * c.jag * (rng:getUniform() - 0.5) * 2
-                out[#out + 1] = atRadius({ (p[1] + q[1]) * 0.5 + ox * push, (p[2] + q[2]) * 0.5 + oy * push,
-                    (p[3] + q[3]) * 0.5 + oz * push }, rad)
-                out[#out + 1] = q
+                segs[#segs + 1] = { p[1], p[2], p[3], widths[k], q[1], q[2], q[3], widths[k + 1],
+                    ex, ey, ez, reach * 1.2, (set - 1) / math.max(1, nSets - 1) }
             end
-            pts = out
+            -- A mining spot where the vein meets the surface: its middle, pushed out to the hull
+            local mx, my, mz = norm(pts[math.floor(n / 2)][1], pts[math.floor(n / 2)][2], pts[math.floor(n / 2)][3])
+            roots[#roots + 1] = { mx, my, mz }
         end
-        local n = #pts
-        for k = 1, n - 1 do
-            if #segs >= budget then return end
-            local t0, t1 = (k - 1) / (n - 1), k / (n - 1)
-            local ra = r0 * (1 - c.taper * t0)
-            local rb = r0 * (1 - c.taper * t1)
-            local p, q = pts[k], pts[k + 1]
-            -- The sweep: radial at the segment, made square to it
-            local ax, ay, az = norm(q[1] - p[1], q[2] - p[2], q[3] - p[3])
-            local rx, ry, rz = norm(p[1] + q[1], p[2] + q[2], p[3] + q[3])
-            local dot = rx * ax + ry * ay + rz * az
-            local ex, ey, ez = norm(rx - ax * dot, ry - ay * dot, rz - az * dot)
-            segs[#segs + 1] = { p[1], p[2], p[3], ra, q[1], q[2], q[3], rb, ex, ey, ez, rad * c.sweep, gen / maxGen }
-            -- Fork: a thinner, shorter branch turned off the course
-            if gen < maxGen and k > 1 and rng:getUniform() < c.forkChance * (1 - 0.25 * gen) then
-                local tx, ty, tz = randDir(rng)
-                local turn = range(rng, 0.5, 1.1)
-                local bx, by, bz = norm(ax + tx * turn, ay + ty * turn, az + tz * turn)
-                grow(q, bx, by, bz, len * (1 - t1) * range(rng, 0.5, 0.9) + len * 0.15, rb * c.branchThin, gen + 1, rad)
-            end
-        end
-    end
-
-    local nRoots = math.floor(range(rng, c.roots[1], c.roots[2] + 0.99))
-    for i = 1, nRoots do
-        budget = math.floor(MAX_VEIN_SEGS * i / nRoots)
-        local x, y, z = surfacePoint(rng, s.lobes, 0.98)
-        x, y, z = underPlanes(s.planes, x, y, z)
-        roots[#roots + 1] = { x, y, z }
-        local rad = math.sqrt(x * x + y * y + z * z)
-        -- Along the surface: a direction square to the outward one
-        local ox, oy, oz = norm(x, y, z)
-        local tx, ty, tz = randDir(rng)
-        local d = tx * ox + ty * oy + tz * oz
-        local dx, dy, dz = norm(tx - ox * d, ty - oy * d, tz - oz * d)
-        grow({ x, y, z }, dx, dy, dz, rad * range(rng, c.length[1], c.length[2]), range(rng, c.radius[1], c.radius[2]), 0, rad)
     end
     return { segs = segs, roots = roots }
 end
 
 --- Bake a rock's veins into a volume (RG16F, Config.gen.asteroids.veins.resolution^3)
---- over the same space as its density: R the distance to a vein's wall (rock units,
---- negative inside), G its order.
+--- over the same space as its density: R the signed distance across the nearest vein
+--- in its half-thicknesses (the vein where |R| < 1), G the distance to it (rock units).
 ---@param spec table
 ---@param veins table from veins()
 ---@param size integer|nil the grid (Config.gen.asteroids.veins.resolution)
@@ -670,7 +697,6 @@ function AsteroidProcMesh.bakeVeins(spec, veins, size)
         local g = veins.segs[i]
         local b = (i - 1) * 12
         for k = 0, 11 do p.segs[b + k] = g[k + 1] end
-        p.orders[i - 1] = g[13]
     end
     return TexGen.Volume {
         label  = 'AsteroidProcMesh.veins',
