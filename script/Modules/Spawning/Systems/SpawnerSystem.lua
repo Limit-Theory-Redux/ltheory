@@ -535,6 +535,7 @@ end
 
 ---@param data EventData
 function SpawnerSystem:onPostSim(data)
+    self:loseStations()
     self:removeWrecks(data:deltaTime())
     self:startPending()
     self:upkeepFleets()
@@ -560,6 +561,74 @@ function SpawnerSystem:removeWrecks(dt)
         if alive then kept[#kept + 1] = ship else removed = true end
     end
     if removed then self.agents = kept end
+end
+
+---Takes the stations whose hull was destroyed (its health at none, or burnt out) out of the economy
+---(`loseStation`); their hulks stay in the scene.
+function SpawnerSystem:loseStations()
+    local kept, lost = {}, false
+    for _, station in ipairs(self.stations) do
+        local entity = station.entity
+        local alive = Registry:hasEntity(entity)
+        local health = alive and entity:get(CoreComponents.Health)
+        if alive and ((health and health:isDestroyed()) or entity:get(Salvage.Burnt)) then
+            self:loseStation(station)
+            lost = true
+        else
+            kept[#kept + 1] = station
+        end
+    end
+    if lost then self.stations = kept end
+end
+
+---Takes a destroyed station out of the economy: the ships docked or docking there are let go and its
+---ports go, every order on its market is cancelled (escrow back to who placed it), the jobs bound
+---for it end, its projects and those at it fail, its market, production and fence go, and it leaves
+---its faction's stations. Nothing trades, docks or plans with it after; its hull stays a hulk.
+---@param station table A station entry of the spawner's
+function SpawnerSystem:loseStation(station)
+    local entity = station.entity
+    Log.Debug("[Spawner] station %s was destroyed", station.name)
+    local DockingComponents = require("Modules.Docking.Components")
+    -- Collected first: releasing a docking removes the component the view walks.
+    local docked = {}
+    for ship, docking in Registry:view(DockingComponents.Docking) do
+        if docking:getStation() == entity.id then docked[#docked + 1] = ship end
+    end
+    for _, ship in ipairs(docked) do DockingSystem:release(ship) end
+    for _, agent in Registry:view(Economy.EconomyAgent) do
+        local job = agent.job
+        if job and (job.source == entity.id or job.destination == entity.id) then
+            EconomySystems.EconomyAgent:endJob(agent)
+        end
+    end
+    local marketplace = entity:get(Economy.Marketplace)
+    if marketplace then
+        local orders = {}
+        for _, set in ipairs({ marketplace:getBids(), marketplace:getAsks() }) do
+            for _, order in ipairs(set) do orders[#orders + 1] = order end
+        end
+        for _, order in ipairs(orders) do EconomySystems.Marketplace:cancelOrder(entity, order) end
+    end
+    local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
+    for _, project in ipairs(ProjectManager:all()) do
+        local data = ProjectManager:dataOf(project)
+        local target = data and data.target
+        if data and data:isOpen() and (data.ownerId == entity.id or (target and target.station == entity.id)) then
+            ProjectManager:finish(project, "failed")
+        end
+    end
+    for _, component in ipairs({ Economy.Marketplace, Economy.MarketMaker, Economy.Production, Economy.Fence,
+        DockingComponents.DockingPorts }) do
+        if entity:get(component) then entity:remove(component) end
+    end
+    for _, faction in ipairs(self.factions) do
+        local kept = {}
+        for _, own in ipairs(faction.stations) do
+            if own.id ~= entity.id then kept[#kept + 1] = own end
+        end
+        faction.stations = kept
+    end
 end
 
 ---Ends a ship's jobs and destroys it, leaving its wreck (with its cargo) drifting on as it moved.
