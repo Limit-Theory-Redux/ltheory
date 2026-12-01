@@ -51,7 +51,10 @@ void main() {
         float near = exp(-0.5 * glowPower * th2) + (th2 < disc2 ? 1.0 : 0.0);
         float d = texture(texDepth, qc).x;
         bool clear = d <= 0.0 || d >= 0.5 * farPlane || d > starDistance - 1.5 * starRadius;
-        if (clear && near > 1e-4) sum += w * near * min(texture(texScene, qc).xyz, vec3(sourceCap));
+        // A tap that isn't a number (NaN fails c == c) is skipped: every pixel's march runs toward
+        // the star, so one bad pixel near it would otherwise reach almost the whole screen.
+        vec3 c = min(texture(texScene, qc).xyz, vec3(sourceCap));
+        if (clear && near > 1e-4 && all(equal(c, c))) sum += w * near * c;
         wsum += w;
         w *= decay;
         q += delta;
