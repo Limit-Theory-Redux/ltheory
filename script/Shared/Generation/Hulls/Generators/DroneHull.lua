@@ -32,7 +32,9 @@ function DroneHull:generate(seed, params)
     local radius = roll(rng, params.radius, 0.6)
     local bulge = roll(rng, params.bulge, 0.3)
     local aspect = params.aspect or 1
-    local phase = params.phase or 0
+    -- Its section is mirrored left to right (its gun sockets come in mirrored pairs): an odd number
+    -- of sides puts a corner on top.
+    local phase = params.phase or (sides % 2 == 1 and math.pi / 2 or 0)
     local builder = HullBuilder()
 
     -- The body: a blunt nose, a swollen middle and a tail drawn in round the nozzle.

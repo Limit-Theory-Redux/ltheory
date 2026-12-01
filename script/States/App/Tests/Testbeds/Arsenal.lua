@@ -9,7 +9,9 @@
 --              with the small and medium ones, frigates with the heavy ones), firing at two shielded
 --              marauder frigates 5 km off
 --     plumes   a row of ships under full thrust, one of each drive (`PLUMES`)
---     drones   two carriers of different styles launching their drones at marauder fighters
+--     drones   two carriers of different styles launching their drones at fighters (the carriers'
+--              faction types LTHEORY_ARSENAL_CARRIERS, default Empire,TradingGuild; the fighters
+--              marauders', or a trading guild's when a carrier is the marauders')
 --   LTHEORY_ARSENAL_FOCUS   what the camera looks at: a shooter's or ship's number (1 first), or
 --                           "target" (the first target); default 1. LTHEORY_BATTLE_FOLLOW=Drone
 --                           follows a drone instead.
@@ -47,6 +49,14 @@ local CYCLE_S = tonumber(os.getenv('LTHEORY_ARSENAL_CYCLE'))
 local YAW_STEP = tonumber(os.getenv('LTHEORY_ARSENAL_YAW_STEP')) or 0
 local SLOWMO = tonumber(os.getenv('LTHEORY_ARSENAL_SLOWMO')) or 1
 local TARGET_HULL = tonumber(os.getenv('LTHEORY_ARSENAL_TARGET_HULL'))
+local CARRIERS = { Enums.FactionType.Empire, Enums.FactionType.TradingGuild }
+do
+    local i = 0
+    for name in (os.getenv('LTHEORY_ARSENAL_CARRIERS') or ""):gmatch("[^,]+") do
+        i = i + 1
+        CARRIERS[i] = assert(Enums.FactionType[name], "no faction type " .. name)
+    end
+end
 local WARMUP_S = tonumber(os.getenv('LTHEORY_ARSENAL_WARMUP')) or 0
 
 ---The simulation's speed now: full while warming up, then the slow motion's.
@@ -187,15 +197,21 @@ function ArsenalTestbed:showPlumes()
 end
 
 function ArsenalTestbed:showDrones()
-    local leader, boss = self:enemies(Enums.FactionType.Empire)
-    local _, guildLeader = SpawnerSystem:spawnFaction({ type = Enums.FactionType.TradingGuild, seed = 13, credits = 0 })
-    local guild = FactionManager:factionOf(guildLeader)
-    local raiders = FactionManager:factionOf(boss)
-    FactionManager:setBaseline(guild, raiders, -1)
-    FactionManager:setRelation(guild, raiders, -1)
+    -- The targets: marauders, unless a carrier is; then a trading guild's.
+    local targetType = Enums.FactionType.Marauders
+    for _, type in ipairs(CARRIERS) do
+        if type == Enums.FactionType.Marauders then targetType = Enums.FactionType.TradingGuild end
+    end
+    local _, boss = SpawnerSystem:spawnFaction({ type = targetType, seed = 12, credits = 0 })
+    local enemy = FactionManager:factionOf(boss)
     self.shown, self.targets = {}, {}
-    self.shown[1] = self:spawnStill(leader, "Frigate", Position(-0.1, 0, -0.3))
-    self.shown[2] = self:spawnStill(guildLeader, "Frigate", Position(0.1, 0, -0.3))
+    for i, type in ipairs(CARRIERS) do
+        local _, leader = SpawnerSystem:spawnFaction({ type = type, seed = 12 + i, credits = 0 })
+        local own = FactionManager:factionOf(leader)
+        FactionManager:setBaseline(own, enemy, -1)
+        FactionManager:setRelation(own, enemy, -1)
+        self.shown[i] = self:spawnStill(leader, "Frigate", Position((i - 1.5) * 0.2, 0, -0.3))
+    end
     for i = 1, 4 do
         self.targets[i] = self:spawnStill(boss, "Fighter", Position((i - 2.5) * 0.05, 0.02 * (i % 2), 0))
         local health = TARGET_HULL and self.targets[i]:get(CoreComponents.Health)
