@@ -490,6 +490,11 @@ function LimitTheoryRedux:buildScene()
     if self.scenario.stations ~= false then
         -- The system's planned economy, at the New Game density; plain stations when it has none.
         local density = self.scenario.economyDensity or GameState.gen.economyDensity or 0
+        -- The universe's history first, which seeds the planned economy from its present.
+        local years = self.scenario.historyYears or GameState.gen.historyYears or 0
+        if years > 0 and density > 0 then
+            require("Modules.History").Genesis:seed(self.seed, years, GameState.gen.historySystems or 200)
+        end
         if not SpawnerSystem:populate(self.planets, density) then self:spawnStations() end
     end
 end

@@ -43,9 +43,9 @@ local CivModel = Class("CivModel", function(self, options)
     self.systems = {}
     ---@type CivFaction[]
     self.factions = {}
-    ---@type table<string, { tension: number, war: boolean, weariness: number, treaty: integer }>
+    ---@type table<number, { tension: number, war: boolean, weariness: number, treaty: integer }> By `pairKey`
     self.relations = {}
-    ---@type table<string, true> The relations' keys of the pairs at war
+    ---@type table<number, true> The `pairKey`s of the pairs at war
     self.activeWars = {}
     ---@type { year: integer, text: string }[]
     self.chronicle = {}
@@ -153,16 +153,35 @@ function CivModel:maxStations(system)
     return self.rates.minStations + self.rates.extraStations * system.habitability
 end
 
+-- Faction ids stay under this; a pair's key is a number (string keys would iterate in an order that
+-- changes from run to run, as LuaJIT hashes strings with a random seed).
+local PAIR = 2 ^ 24
+
+---The key of a pair of factions, the same either way round.
+---@param a integer
+---@param b integer
+---@return number
+function CivModel.pairKey(a, b)
+    if a > b then a, b = b, a end
+    return a * PAIR + b
+end
+
+---The two faction ids of a pair's key, the lower first.
+---@param key number
+---@return integer a, integer b
+function CivModel.pairOf(key)
+    local a = math.floor(key / PAIR)
+    return a, key - a * PAIR
+end
+
 ---The relation between two factions (the same table either way round).
 ---@param a integer Faction id
 ---@param b integer
 function CivModel:relation(a, b)
-    if a > b then a, b = b, a end
-    local key = a .. ":" .. b
-    local r = self.relations[key]
+    local r = self.relations[CivModel.pairKey(a, b)]
     if not r then
         r = { tension = 0, war = false, weariness = 0, treaty = -1e9 }
-        self.relations[key] = r
+        self.relations[CivModel.pairKey(a, b)] = r
     end
     return r
 end

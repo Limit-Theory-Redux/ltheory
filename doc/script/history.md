@@ -154,6 +154,26 @@ detailed economy's 24-hour runs; each rate keeps the measurement it comes from.
 The spell-and-jump historian (`Modules/History`) remains the tool that checks the model's short-term
 rates against the live game.
 
+### Seeding a new universe
+
+A new game runs the history before the spawner populates the star system: `Genesis` runs
+`GenConfig.historyYears` (2,000 by default) over a galaxy of `historySystems` (200) from the game's
+seed. `Shared.History.Seeder` then turns the history's most developed system into the system's
+planned economy (`EconomyLayoutComponent`):
+
+- **Stations:** the layout's station kinds are scaled by that system's stations against the measured
+  nine. A young system has fewer stations; a developed one has more, placed round the same planets
+  at further angles.
+- **Ships:** scaled by its faction's fleet a station, with half again in fighters while it is at war.
+- **Credits:** its faction starts with up to two days of the system's tax, by how full the history
+  left its treasury. A history's treasury holds years of tax; a live one spends as it earns.
+
+The chronicle and what the system took from the history are kept (`Genesis.last`) for the game to
+show. The model is deterministic from the seed: faction pairs are keyed by number and walked in
+order, since LuaJIT hashes strings with a random seed. A seed always gives the same history.
+Scenarios set `historyYears = 0` to play the planned economy as it is; the economy and player
+testbeds do unless `LTHEORY_GENESIS_YEARS` asks for a history.
+
 ## Steps to build
 
 1. A headless historian app: the virtual tier with a coarse step and no drawing, at the fastest

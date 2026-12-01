@@ -5,6 +5,7 @@ local CivModel = require("Shared.History.CivModel")
 local History = {
     CivModel = CivModel,
     CivRates = require("Shared.History.CivRates"),
+    Seeder = require("Shared.History.Seeder"),
     Processes = {
         Economy = require("Shared.History.Civ.EconomyProcess"),
         Investment = require("Shared.History.Civ.InvestmentProcess"),

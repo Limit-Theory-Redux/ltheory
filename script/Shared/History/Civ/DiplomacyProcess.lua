@@ -22,9 +22,7 @@ function CivDiplomacyProcess:step(model, years)
             for _, id in ipairs(s.links) do
                 local o = model.systems[id]
                 if o.owner and o.owner ~= s.owner then
-                    local a, b = s.owner, o.owner
-                    if a > b then a, b = b, a end
-                    local key = a .. ":" .. b
+                    local key = model.pairKey(s.owner, o.owner)
                     borders[key] = (borders[key] or 0) + 1
                     fronts[key] = fronts[key] or {}
                     fronts[key][s.owner] = s
@@ -32,14 +30,16 @@ function CivDiplomacyProcess:step(model, years)
             end
         end
     end
-    -- The pairs to look at: those that share a border, and those at war whether they still do or not.
-    local pairs_ = {}
-    for key in pairs(borders) do pairs_[key] = true end
-    for key in pairs(model.activeWars) do pairs_[key] = true end
-    for key in pairs(pairs_) do
+    -- The pairs to look at: those that share a border, and those at war whether they still do or not,
+    -- in order (the model is deterministic from its seed).
+    local seen, keys = {}, {}
+    for key in pairs(borders) do if not seen[key] then seen[key] = true keys[#keys + 1] = key end end
+    for key in pairs(model.activeWars) do if not seen[key] then seen[key] = true keys[#keys + 1] = key end end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
         local count = borders[key] or 0
-        local a, b = key:match("^(%d+):(%d+)$")
-        local fa, fb = model.factions[tonumber(a)], model.factions[tonumber(b)]
+        local a, b = model.pairOf(key)
+        local fa, fb = model.factions[a], model.factions[b]
         local r = model:relation(fa.id, fb.id)
         if r.war and not (fa.alive and fb.alive) then
             -- A side is gone: the war ends with it.

@@ -16,6 +16,7 @@ local Component = require("Core.ECS.Component")
 ---@field haulers integer
 ---@field miners integer
 ---@field fighters integer
+---@field credits integer|nil Its leader's credits at the start (a history's seeding sets them)
 
 ---@class LayoutOreField: LayoutPlace
 ---@field count integer Rocks
@@ -41,6 +42,12 @@ end)
 ---@return EconomyLayout
 function EconomyLayoutComponent:getLayout()
     return self.layout
+end
+
+---Replaces the planned economy (a history's seeding does, before the spawner populates it).
+---@param layout EconomyLayout
+function EconomyLayoutComponent:setLayout(layout)
+    self.layout = layout
 end
 
 return EconomyLayoutComponent
