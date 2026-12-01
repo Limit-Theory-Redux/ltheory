@@ -45,6 +45,7 @@ local PULSE_HEARD_TIME = 4 -- seconds the HUD shows who heard a pulse
 ---@field pulseHeardWithin number how far the pulse is heard, metres
 ---@field objects SensorContact[] every object, contact or not
 ---@field target SensorTargetScan|nil
+---@field frame { forward: SensorVec, right: SensorVec, up: SensorVec } the ship's axes the picture is in (unit length)
 
 local function dot(a, b)
     return a.x * b.x + a.y * b.y + a.z * b.z
@@ -124,6 +125,11 @@ function SensorPicture.build(sensor, forward, right, up)
         pulseHeardWithin = SensorModel.heardWithin(dials.power),
         objects = objects,
         target = target,
+        frame = {
+            forward = { x = forward.x, y = forward.y, z = forward.z },
+            right = { x = right.x, y = right.y, z = right.z },
+            up = { x = up.x, y = up.y, z = up.z },
+        },
     }
 end
 

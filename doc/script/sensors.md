@@ -69,7 +69,11 @@ The setups are in `script/Config/Scenarios/SensorTestbedSetups.lua`: plain
 tables of objects, each with its sensor values and its place (distance and
 bearing from the ship, or on the line to the planet or the star). Objects
 smaller than a pixel or so at their distance get no mesh, only a signature,
-until the ship comes close enough to see them.
+until the ship comes close enough to see them. That mesh is a separate entity
+next to the signature's, so the target panel keeps showing such an object's
+wireframe rather than its hologram; objects close enough to have a mesh from
+the start (the Reference scene's freighter and station, the near rows of the
+hulls setup) show their hologram.
 
 ## The sensor HUD
 
@@ -97,12 +101,17 @@ say it: a target's name and distance, and what a full scan read.
   with its distance points to the target.
 - **The target panel**, at the bottom right: a hologram circle that fills in
   as the sensor learns more about the target. Static without a contact, a
-  yellow blob at T1, its icon at T2, a wireframe of it at T3 (a stand-in for
-  the hologram) with its power draw (bars), what it's doing (an icon) and its
-  shields (how strongly the ring glows), brighter at T4 with what the full
-  scan read beside it. A scan's progress runs round the rim, and its echo
-  fills a meter under the panel with a notch where it reads T3 and one for T4;
-  chevrons mean the echo is too weak to read more from here.
+  yellow blob at T1, its icon at T2, and from T3 its hologram (see
+  [HUD holograms](hud-holograms.md)) with its power draw (bars), what it's
+  doing (an icon) and its shields (the ring's lit arc), brighter at T4 with
+  what the full scan read beside it. A ship shows side on, nose up, until a
+  full scan (T4) reads how it lies; then it turns to show that relative to
+  your ship, and holds it while what the sensor knows ages. A station shows
+  from the front right, a little from above. Anything else, or an object
+  without a mesh yet, shows a wireframe of its kind instead. A scan's
+  progress runs round the rim, and its echo fills a meter under the panel
+  with a notch where it reads T3 and one for T4; chevrons mean the echo is
+  too weak to read more from here.
 
 How a contact looks:
 
