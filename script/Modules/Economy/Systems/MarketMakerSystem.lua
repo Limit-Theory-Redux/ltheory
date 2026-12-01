@@ -202,6 +202,11 @@ function MarketMakerSystem:repost(entity, maker)
     end
     local wanted, cost = {}, 0
     local fees, feeCost = {}, 0
+    -- A storm near the station makes the run to it a risk: it bids more for its inputs to draw the
+    -- haulers through (`WeatherSystem:premiumAt`).
+    local rbc = entity:get(require("Modules.Physics.Components").RigidBody)
+    local body = rbc and rbc:getRigidBody()
+    local premium = body and 1 + require("Modules.Weather.Systems.WeatherSystem"):premiumAt(body:getPos()) or 1
     -- Its larder: rations for the crews that dock, bought like an input.
     local rationsId = Items.Consumables.Rations.id
     if Config.game.people.provisions and not outputs[rationsId] then
@@ -227,7 +232,8 @@ function MarketMakerSystem:repost(entity, maker)
         local target = targets[itemId]
         local stock = InventoryManager:count(inventory, itemId)
         if stock < target then
-            local price = math.min(bids[itemId], ceilings[itemId] or bids[itemId])
+            -- The storm premium raises the bid; the ceiling still caps it at what the line's cycle is worth.
+            local price = math.min(math.floor(bids[itemId] * premium), ceilings[itemId] or math.huge)
             wanted[#wanted + 1] = { itemId = itemId, quantity = target - stock, price = price }
             cost = cost + (target - stock) * price
             local fill = stock / target
