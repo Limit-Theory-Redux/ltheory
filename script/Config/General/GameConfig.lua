@@ -1,6 +1,7 @@
 --! this can be split up better
 require("Shared.Definitions.FlightProfileDefs")
 require("Shared.Definitions.ZoneTagDefs")
+require("Shared.Definitions.MarketTagDefs")
 require("Shared.Definitions.CostProfileDefs")
 require("Shared.Definitions.ApproachSpecDefs")
 
@@ -110,6 +111,29 @@ Config.game = {
         },
     },
 
+    -- The deep simulation of NPC lives, each part switched on its own (all off by default):
+    people = {
+        -- Crews eat rations (`ProvisionsSystem`) and stations keep a larder of them for visiting crews
+        -- (`MarketMakerSystem`). Off: crews need no food and stations buy no rations for them.
+        provisions = false,
+        -- What happens to people moves their morale and their opinions of others, and they remember it
+        -- (`PeopleManager:experience`). Off: morale and opinions stay where they start, nothing is remembered.
+        morale = false,
+        -- Crews are paid a share of what their post earns, and spend their savings at the system's
+        -- settlements (`PeopleManager:reportEarnings`, `CrewSystem`). Off: the owner keeps the earnings.
+        wages = false,
+    },
+
+    -- The player in a game with an economy (`PlayerManager`): what they start with, and how close to a
+    -- station's hull they can ask to dock.
+    player = {
+        name = "Captain",
+        startCredits = 10000,
+        holdCapacity = 120,
+        -- Hull radii off a station's surface within which the dock key works.
+        dockRangeRadii = 6,
+    },
+
     autoPilot = {
         enableTravelDrive = true,   -- auto-engage travel drive during autopilot
         -- The planner keeps the ship this many hull radii from a body of each kind
@@ -141,7 +165,8 @@ Config.game = {
     freeCamera = {
         moveSpeed      = 1.0,
         fastMultiplier = 100.0,
-        mouseSensitivity = 0.003,
+        -- Radians a point of mouse motion turns the view (times the Mouse Sensitivity setting).
+        mouseSensitivity = 0.0015,
     },
 
     -- Texture quality (cube map resolution for planet/moon surfaces). The game sets

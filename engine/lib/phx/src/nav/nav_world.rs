@@ -481,7 +481,8 @@ impl NavWorld {
     /// behaviour gives, until it is set again or cleared ([`clear_facing`](NavWorld::clear_facing)).
     /// It is a point and not a body, so the caller sets it each step for a target that moves. The
     /// nose still follows the course while the agent speeds up toward it harder than its side
-    /// thrusters can, and a point within the agent's own radius gives no facing. A new behaviour
+    /// thrusters can (unless it flies nose on course: [`set_nose_on_course`](NavWorld::set_nose_on_course)),
+    /// and a point within the agent's own radius gives no facing. A new behaviour
     /// leaves the facing as it is.
     ///
     /// # Panics
@@ -498,6 +499,17 @@ impl NavWorld {
     pub fn clear_facing(&mut self, id: u32) {
         let agent = self.agent_mut(id).id;
         self.world.set_facing(agent, None);
+    }
+
+    /// Makes the agent's nose hold its course (or its facing) at all times, as an aircraft flies,
+    /// so it doesn't slide sideways through its turns; `false` (the default) lets the nose swing
+    /// onto the acceleration while the agent speeds up harder than its side thrusters can.
+    ///
+    /// # Panics
+    /// If `id` isn't an agent.
+    pub fn set_nose_on_course(&mut self, id: u32, on: bool) {
+        let agent = self.agent_mut(id).id;
+        self.world.set_nose_on_course(agent, on);
     }
 
     /// Sends the agent through `target` at top speed and does not stop it there. It slows so as to
@@ -663,6 +675,21 @@ impl NavWorld {
     pub fn refresh(&mut self, id: u32) {
         let agent = self.agent_mut(id).id;
         self.world.refresh(agent);
+    }
+
+    /// Whether the agent's body is still in the physics world. A body that was removed (or removed
+    /// and added again, under new handles) is not: the agent then has to be removed before the
+    /// next [`step`](NavWorld::step) or [`sensing_range`](NavWorld::sensing_range), which read it.
+    ///
+    /// # Panics
+    /// If `id` isn't an agent.
+    pub fn has_body(&self, id: u32) -> bool {
+        let agent = usize::try_from(id)
+            .ok()
+            .and_then(|index| self.agents.get(index))
+            .and_then(Option::as_ref)
+            .unwrap_or_else(|| panic!("NavWorld has no agent {id}"));
+        self.physics.as_ref().body_state(&agent.handles).is_some()
     }
 
     /// The distance (game units) from the agent's centre within which it senses bodies now, from

@@ -21,7 +21,7 @@ LaserProfileDefinition {
         kind = Enums.Weapon.Visual.Beam,
         bodyColor = Color(2.2, 0.04, 0.02, 1.0),
         lightColor = Color(4.0, 0.08, 0.04, 1.0),
-        beamWidth = 0.002,
+        beamWidth = 0.0005,
         lightRadius = 0.0,
         lightIntensity = 0.18,
         firingLight = {
@@ -48,7 +48,7 @@ LaserProfileDefinition {
         kind = Enums.Weapon.Visual.Beam,
         bodyColor = Color(0.03, 2.2, 0.04, 1.0),
         lightColor = Color(0.06, 4.2, 0.08, 1.0),
-        beamWidth = 0.001875,
+        beamWidth = 0.00046875,
         lightRadius = 0.0,
         lightIntensity = 0.19,
         firingLight = {
@@ -75,7 +75,7 @@ LaserProfileDefinition {
         kind = Enums.Weapon.Visual.Beam,
         bodyColor = Color(0.02, 0.20, 2.3, 1.0),
         lightColor = Color(0.04, 0.40, 4.4, 1.0),
-        beamWidth = 0.00175,
+        beamWidth = 0.0004375,
         lightRadius = 0.0,
         lightIntensity = 0.20,
         firingLight = {
@@ -102,7 +102,7 @@ LaserProfileDefinition {
         kind = Enums.Weapon.Visual.Beam,
         bodyColor = Color(0.45, 0.04, 2.5, 1.0),
         lightColor = Color(0.90, 0.08, 4.8, 1.0),
-        beamWidth = 0.001625,
+        beamWidth = 0.00040625,
         lightRadius = 0.0,
         lightIntensity = 0.21,
         firingLight = {

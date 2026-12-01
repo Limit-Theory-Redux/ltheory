@@ -1,0 +1,107 @@
+---The kinds of project (doc/script/projects.md): what is wanted, what the target holds, when it is
+---done, and the ways (methods) to reach it, cheapest usable first. Projects are data: a new kind is
+---an entry here, and its methods are planned by `ProjectMethods` under the same names.
+
+---@class ProjectKindDefinition
+---@field id string
+---@field target string[] The fields a project of the kind is given (station, item, quantity...)
+---@field done fun(target: table): table The condition that ends it done (`ProjectConditions`)
+---@field methods string[] The ways to reach it, by `ProjectMethods` name
+---@field ownMethods string[]|nil Those that risk the owner's own ships: a cautious owner tries them after the others
+---@field standing boolean|nil Never done by itself: it keeps its target (a fleet's size) until cancelled
+
+---@type table<string, ProjectKindDefinition>
+local Kinds = {
+    -- A station (or the owner's hold) holds `quantity` of `item`.
+    Supply = {
+        id = "Supply",
+        target = { "station", "item", "quantity" },
+        done = function(t) return { "StockAtLeast", station = t.station, item = t.item, n = t.quantity } end,
+        methods = { "Produce", "Mine", "Haul" },
+        ownMethods = { "Produce", "Mine" },
+    },
+    -- The owner's station (`station`) holds `quantity` of `item` it gets in: as Supply, and, for an
+    -- owner whose character allows it, by stealing the item off others' haulers (Steal).
+    Acquire = {
+        id = "Acquire",
+        target = { "station", "item", "quantity" },
+        done = function(t) return { "StockAtLeast", station = t.station, item = t.item, n = t.quantity } end,
+        methods = { "Produce", "Mine", "Steal", "Haul" },
+        ownMethods = { "Produce", "Mine", "Steal" },
+    },
+    -- A region (a point `x`, `y`, `z` and a `radius`) seen: someone has been there for the owner.
+    Explore = {
+        id = "Explore",
+        target = { "x", "y", "z", "radius" },
+        done = function(t) return { "Seen", target = t } end,
+        methods = { "Scout" },
+    },
+    -- A ship for `role`, bought for the owner (its method ends it done when the ship is built): a hull
+    -- ordered at a shipyard, or, when none is to be had soon, the shipyard's parts for one supplied.
+    BuildShip = {
+        id = "BuildShip",
+        target = { "role" },
+        done = function() return nil end,
+        methods = { "OrderAtShipyard", "SupplyParts" },
+    },
+    -- The owner keeps `count` ships of `role` (standing: it orders a ship whenever it is short).
+    Fleet = {
+        id = "Fleet",
+        target = { "role", "count" },
+        done = function() return nil end,
+        methods = { "BuildEach" },
+        standing = true,
+    },
+    -- An area (a station, or a danger hotspot by `spot`) calm: its danger below `level` for `calmS`.
+    Secure = {
+        id = "Secure",
+        target = { "station", "spot", "level", "calmS" },
+        done = function(t) return { "Calm", station = t.station, spot = t.spot, level = t.level, forS = t.calmS } end,
+        methods = { "OwnFighters", "HireSecurity" },
+        ownMethods = { "OwnFighters" },
+    },
+    -- A station kept guarded (standing: guards are hired while no Secure project covers it).
+    Guard = {
+        id = "Guard",
+        target = { "station" },
+        done = function() return nil end,
+        methods = { "HireGuards" },
+        standing = true,
+    },
+    -- A ship (`ward`) brought to its buyer: done once it is no longer on the leg an escort covers; a
+    -- ward with no captain's job (the player's ship) is escorted until `untilTime`.
+    Escort = {
+        id = "Escort",
+        target = { "ward", "untilTime" },
+        done = function(t)
+            if t.untilTime then return { "After", time = t.untilTime } end
+            return { "All", { "Exists", entity = t.ward }, { "Not", { "Escortable", entity = t.ward } } }
+        end,
+        methods = { "HireEscort" },
+    },
+    -- A ship (`entity`) destroyed: a bounty for whoever destroys it.
+    Destroy = {
+        id = "Destroy",
+        target = { "entity" },
+        done = function(t) return { "Gone", entity = t.entity } end,
+        methods = { "Bounty" },
+    },
+}
+
+---@class ProjectDefs
+local ProjectDefs = { kinds = Kinds }
+
+---Who may take a project's contracts.
+ProjectDefs.Takers = {
+    Own = "own",       -- the owner's ships only
+    Allied = "allied", -- the owner's faction and those not hostile that it is friendly with
+    Anyone = "anyone", -- any captain not hostile to the owner (the default)
+}
+
+---@param id string
+---@return ProjectKindDefinition|nil
+function ProjectDefs.get(id)
+    return Kinds[id]
+end
+
+return ProjectDefs

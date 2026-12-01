@@ -45,6 +45,13 @@ function DefenseComponent:setCurrentShield(value)
     self._currentShield = math.max(0, math.min(value, self._maxShield))
 end
 
+---Sets the shield's capacity, and fills it.
+---@param value number
+function DefenseComponent:setMaxShield(value)
+    self._maxShield = math.max(0, value)
+    self._currentShield = self._maxShield
+end
+
 function DefenseComponent:setArmor(value)
     self._armor = value
 end

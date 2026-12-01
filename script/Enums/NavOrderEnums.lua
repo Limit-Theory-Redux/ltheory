@@ -36,4 +36,5 @@ Enums.NavOrderKind = {
     Hold = 3,
     Orbit = 4,
     Follow = 5,
+    Seek = 6,
 }

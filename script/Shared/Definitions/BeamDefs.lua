@@ -25,13 +25,13 @@ BeamDefinition {
         hull = {
             color = Color(2.2, 0.4, 0.3, 1.0),
             intensity = 5.0,
-            radius = 0.18,
+            radius = 0.0045, -- game units (45 m): the hull round the hit, not the sky
             duration = 0.20,
         },
         shield = {
             color = Color(0.55, 1.4, 2.2, 1.0),
             intensity = 7.0,
-            radius = 0.32,
+            radius = 0.008,
             duration = 0.26,
         },
     },

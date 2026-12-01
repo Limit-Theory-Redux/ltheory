@@ -775,6 +775,28 @@ impl RigidBody {
         }
     }
 
+    /// Sets the mass with the inertia of a solid box the size of the collider's local bounding box,
+    /// its axes the body's own: a flying body turns about each of its axes on its own, as its
+    /// controller assumes. The inertia a hull's shape gives can have its principal axes off the
+    /// body's (a hull heavier on top: fins, towers), and a hard pitch or yaw then rolls it too.
+    pub fn set_mass_axis_aligned(&mut self, mass: f32) {
+        self.mass = mass;
+        if self.is_child() {
+            return;
+        }
+        let mut collider = self.collider.as_mut();
+        let aabb = collider.shape().compute_local_aabb();
+        let com = collider.shape().mass_properties(1.0).local_com;
+        let half = aabb.half_extents();
+        let m = mass as rp::Real;
+        let inertia = rp::Vector::new(
+            m * (half.y * half.y + half.z * half.z) / 3.0,
+            m * (half.x * half.x + half.z * half.z) / 3.0,
+            m * (half.x * half.x + half.y * half.y) / 3.0,
+        );
+        collider.set_mass_properties(rp::MassProperties::new(com, m, inertia));
+    }
+
     /// Children return the parent position.
     #[bind(name = "GetPos", out_param = true)]
     pub fn get_position(&self) -> Position {

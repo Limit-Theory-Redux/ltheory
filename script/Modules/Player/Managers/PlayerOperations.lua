@@ -1,0 +1,869 @@
+local Registry = require("Core.ECS.Registry")
+local Entity = require("Core.ECS.Entity")
+local Items = require("Shared.Registries.Items")
+local NameComponent = require("Modules.Core.Components.NameComponent")
+local Economy = require("Modules.Economy.Components")
+local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local ProjectDefs = require("Shared.Definitions.ProjectDefs")
+local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
+local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
+local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local PlayerContracts = require("Modules.Player.Managers.PlayerContracts")
+local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
+
+-- Design: doc/script/player.md
+
+---@param id integer|nil
+---@return Entity|nil
+local function alive(id)
+    if not id then return nil end
+    local entity = Entity(id)
+    return Registry:hasEntity(entity) and entity or nil
+end
+
+---@param id integer|nil
+---@return string
+local function nameOf(id)
+    local entity = alive(id)
+    local name = entity and entity:get(NameComponent)
+    return name and name:getName() or "?"
+end
+
+---@param itemId integer|nil
+---@return string
+local function itemName(itemId)
+    return require("Modules.Player.Managers.PlayerTrade"):itemName(itemId)
+end
+
+---@param entity Entity
+---@param itemId integer
+---@return integer
+local function held(entity, itemId)
+    local inventory = entity:get(Economy.Inventory)
+    return inventory and InventoryManager:count(inventory, itemId) or 0
+end
+
+---The player's operations: tasks (project specs the player keeps in a library), operations (named
+---chains of tasks, run once or in a loop from a step) and their runs. Running an operation makes each
+---step a project of the player's (`PlayerContracts:create`) with its own money in, held in escrow;
+---when a step's project is done the next step starts, after the last one the loop starts again from
+---its step, and a step that fails or is called off ends the run. The ships a step names are assigned
+---to its project while it runs, and freed when it ends. A run keeps copies of the tasks as
+---they were when it started, so the library can be edited while it runs. `update` follows the runs.
+---@class PlayerOperations
+local PlayerOperations = Class("PlayerOperations", function(self)
+    self:clear()
+end)
+
+---@class PlayerTask
+---@field id integer
+---@field kind string A `ProjectDefs` id
+---@field station integer|nil The station it is about (Supply, Secure, Guard)
+---@field item integer|nil The item (Supply)
+---@field amount integer How many more the station should hold (Supply), ships to keep (Fleet), or
+---minutes of escort (Escort)
+---@field role string|nil A ship kind (Build ship, Fleet)
+---@field entity integer|nil The ship (Destroy)
+---@field takers string Who may take its contracts (`ProjectDefs.Takers`)
+---@field budget integer Money in: what a run of it holds in escrow, out of the player's account
+---@field giveUpS number|nil It fails this long after it starts; nil never
+---@field ships integer[] The player's ships assigned to its project while it runs (`PlayerFleet:assign`)
+
+---@class PlayerOperation
+---@field id integer
+---@field code string Its short code, "OP-0001"
+---@field steps integer[] Its tasks' ids, in order
+---@field loop boolean After the last step, it starts again from `loopFrom`
+---@field loopFrom integer
+---@field run PlayerRun|nil The run going on
+
+---@class PlayerRun
+---@field id integer
+---@field operation PlayerOperation
+---@field name string The operation's name when the run started
+---@field steps PlayerTask[] Copies of the operation's tasks as they were when the run started
+---@field loop boolean
+---@field loopFrom integer
+---@field step integer The step running now
+---@field round integer How many times it has come round (1: the first time)
+---@field project Entity|nil The step's project
+---@field projects table<integer, integer> Each of its projects' step, by project id
+---@field status string "running", "done", "failed" or "stopped"
+---@field startedAt number Economy seconds
+---@field log { time: number, text: string }[] What happened, the oldest first
+
+-- The kinds a task can be, in the order they are offered (`unavailable`: why a kind can't run for the
+-- player in the code yet).
+PlayerOperations.Kinds = {
+    { id = "Supply", name = "Supply", group = "industry" },
+    { id = "BuildShip", name = "Build ship", group = "industry" },
+    { id = "Fleet", name = "Fleet", group = "industry" },
+    { id = "Secure", name = "Secure", group = "security" },
+    { id = "Guard", name = "Guard", group = "security" },
+    { id = "Escort", name = "Escort", group = "security" },
+    { id = "Destroy", name = "Destroy", group = "security" },
+}
+
+-- How the kinds' methods work, for the task editor.
+PlayerOperations.MethodText = {
+    Haul = "A haul contract on the job board: a fee a unit delivered to the station's bid, out of the money in, up to a fifth of the item's start price.",
+    OrderAtShipyard = "Buy a hull at a shipyard out of the money in.",
+    SupplyParts = "When no hull is to be had soon: supply the shipyard's parts for one.",
+    BuildEach = "One Build ship at a time while short of the count.",
+    HireSecurity = "A patrol contract while the station is threatened, paid by threat out of the money in.",
+    HireGuards = "Guards at the station, 50 a job, topped up from your account while no Secure project covers it.",
+    HireEscort = "An escort contract: escorts fly with your ship for the time asked, paid out of the money in.",
+    Bounty = "A bounty: the money in goes to whoever hit the target last before it was destroyed.",
+}
+
+-- Give-up choices: seconds (nil: never) and their names.
+PlayerOperations.GiveUp = {
+    { nil, "Never" }, { 1800, "After 30 min" }, { 7200, "After 2 h" }, { 86400, "After a day" },
+}
+
+-- What a Secure task asks for: calm below this threat for this long (as the factions' own).
+local SECURE_LEVEL, SECURE_CALM_S = 1, 30
+-- How many ended runs are kept for listings.
+local KEEP_RUNS = 20
+-- How many log lines a run keeps.
+local KEEP_LOG = 40
+
+---Forgets every task, operation and run (a new player).
+function PlayerOperations:clear()
+    ---@type PlayerTask[]
+    self.tasks = {}
+    ---@type PlayerOperation[]
+    self.operations = {}
+    ---@type PlayerRun[] The runs, the oldest first: those going on and the latest ended ones
+    self.runList = {}
+    self.nextId = 1
+    self.nextCode = 1
+    ---@type integer|nil The player the library is of
+    self.of = nil
+end
+
+---Keeps the library on the current player: a new player starts with an empty one.
+---@return Entity|nil player
+function PlayerOperations:player()
+    local player = PlayerManager:getPlayer()
+    local id = player and player.id or nil
+    if id ~= self.of then
+        self:clear()
+        self.of = id
+    end
+    return player
+end
+
+---@return integer
+function PlayerOperations:newId()
+    local id = self.nextId
+    self.nextId = id + 1
+    return id
+end
+
+---@param id string
+---@return table|nil
+function PlayerOperations:kindInfo(id)
+    for _, kind in ipairs(self.Kinds) do
+        if kind.id == id then return kind end
+    end
+    return nil
+end
+
+------------------------------------------------------------------------------
+-- What there is to choose from
+
+---The stations with a market, by name.
+---@return Entity[]
+function PlayerOperations:stations()
+    local list = {}
+    for station in Registry:view(Economy.Marketplace) do list[#list + 1] = station end
+    table.sort(list, function(a, b) return nameOf(a.id) < nameOf(b.id) end)
+    return list
+end
+
+---The items a station bids for (what deliveries to it can sell), by name.
+---@param stationId integer|nil
+---@return integer[]
+function PlayerOperations:itemsWanted(stationId)
+    local station = alive(stationId)
+    local market = station and station:get(Economy.Marketplace)
+    local seen, list = {}, {}
+    for _, order in ipairs(market and market:getBids() or {}) do
+        if Registry:hasEntity(order) then
+            local itemId = order:get(Economy.Item):getItem()
+            if not seen[itemId] then seen[itemId], list[#list + 1] = true, itemId end
+        end
+    end
+    table.sort(list, function(a, b) return itemName(a) < itemName(b) end)
+    return list
+end
+
+---The ships hostile to the player (marauders), by name: what a bounty can be put on.
+---@return Entity[]
+function PlayerOperations:hostileShips()
+    local list = {}
+    for _, agent in ipairs(require("Modules.Spawning.Systems.SpawnerSystem"):getAgents()) do
+        local ship = agent.entity
+        if Registry:hasEntity(ship) and FactionManager:isHostile(nil, FactionManager:factionOf(ship)) then
+            list[#list + 1] = ship
+        end
+    end
+    table.sort(list, function(a, b) return nameOf(a.id) < nameOf(b.id) end)
+    return list
+end
+
+---The ship kinds a Build ship or Fleet task can ask for, by name.
+---@return string[]
+function PlayerOperations:roles()
+    local list = {}
+    for id in pairs(ShipKinds) do list[#list + 1] = id end
+    table.sort(list)
+    return list
+end
+
+------------------------------------------------------------------------------
+-- Tasks
+
+---Makes a task of a kind, its target filled in with the first choices there are, and adds it to the
+---library.
+---@param kind string|nil Supply by default
+---@return PlayerTask
+function PlayerOperations:newTask(kind)
+    self:player()
+    local task = { id = self:newId(), kind = kind or "Supply", amount = 50, takers = ProjectDefs.Takers.Anyone,
+        budget = 1000, giveUpS = nil, ships = {} }
+    self:fillTarget(task)
+    self.tasks[#self.tasks + 1] = task
+    return task
+end
+
+---Gives a task the first choices its kind has for whatever of its target is missing.
+---@param task PlayerTask
+function PlayerOperations:fillTarget(task)
+    if task.kind == "Supply" or task.kind == "Secure" or task.kind == "Guard" then
+        if not alive(task.station) then
+            -- A station that wants something, for a Supply task.
+            for _, station in ipairs(self:stations()) do
+                if task.kind ~= "Supply" or #self:itemsWanted(station.id) > 0 then
+                    task.station = station.id
+                    break
+                end
+            end
+        end
+        if task.kind == "Supply" then
+            local wanted = self:itemsWanted(task.station)
+            local found = false
+            for _, itemId in ipairs(wanted) do found = found or itemId == task.item end
+            if not found then task.item = wanted[1] end
+        end
+    elseif task.kind == "Destroy" then
+        if not alive(task.entity) then
+            local ships = self:hostileShips()
+            task.entity = ships[1] and ships[1].id or nil
+        end
+    elseif task.kind == "BuildShip" or task.kind == "Fleet" then
+        task.role = task.role or "Fighter"
+        if task.kind == "Fleet" and task.amount < 1 then task.amount = 1 end
+    elseif task.kind == "Escort" then
+        task.amount = math.max(1, math.min(task.amount, 120))
+    end
+end
+
+---A task's name: what it is for, in a few words.
+---@param task PlayerTask
+---@return string
+function PlayerOperations:taskName(task)
+    local kind = task.kind
+    if kind == "Supply" then
+        return string.format("Supply %d %s to %s", task.amount, task.item and itemName(task.item) or "?", nameOf(task.station))
+    elseif kind == "Secure" then
+        return "Secure " .. nameOf(task.station)
+    elseif kind == "Guard" then
+        return "Guard " .. nameOf(task.station)
+    elseif kind == "Destroy" then
+        return "Bounty on " .. (task.entity and nameOf(task.entity) or "?")
+    elseif kind == "BuildShip" then
+        return "Buy a " .. (task.role or "ship")
+    elseif kind == "Fleet" then
+        return string.format("Keep %d %s", task.amount, task.role or "ships")
+    elseif kind == "Escort" then
+        return string.format("Escort your ship for %d min", task.amount)
+    end
+    return kind
+end
+
+---When a task is done, in words.
+---@param task PlayerTask
+---@return string
+function PlayerOperations:doneText(task)
+    local kind = task.kind
+    if kind == "Supply" then
+        return string.format("%s holds %d more %s than when the step started", nameOf(task.station), task.amount,
+            task.item and itemName(task.item) or "?")
+    elseif kind == "Secure" then
+        return string.format("%s stays calm for %d s", nameOf(task.station), SECURE_CALM_S)
+    elseif kind == "Destroy" then
+        return "The target is destroyed"
+    elseif kind == "Guard" or kind == "Fleet" then
+        return "Never by itself: it keeps going until stopped"
+    elseif kind == "BuildShip" then
+        return "The ship is built"
+    elseif kind == "Escort" then
+        return string.format("%d minutes after the step starts", task.amount)
+    end
+    return ""
+end
+
+---The project spec a task makes when a run starts it, its target worked out now (a Supply task's
+---quantity is the station's stock now and the amount more).
+---@param task PlayerTask
+---@return table
+function PlayerOperations:specOf(task)
+    local target
+    if task.kind == "Supply" then
+        local station = alive(task.station)
+        target = { station = task.station, item = task.item,
+            quantity = (station and task.item and held(station, task.item) or 0) + task.amount }
+    elseif task.kind == "Secure" then
+        target = { station = task.station, level = SECURE_LEVEL, calmS = SECURE_CALM_S }
+    elseif task.kind == "Guard" then
+        target = { station = task.station }
+    elseif task.kind == "Destroy" then
+        target = { entity = task.entity }
+    elseif task.kind == "BuildShip" then
+        target = { role = task.role }
+    elseif task.kind == "Fleet" then
+        target = { role = task.role, count = task.amount }
+    end
+    local now = MarketplaceSystem:now()
+    if task.kind == "Escort" then
+        local ship = PlayerManager:getShip()
+        target = { ward = ship and ship.id or nil, untilTime = now + task.amount * 60 }
+    end
+    return { kind = task.kind, target = target, budget = task.budget, takers = task.takers,
+        failIf = task.giveUpS and { "After", time = now + task.giveUpS } or nil }
+end
+
+-- A condition's fields that name an entity, and those kept for its own bookkeeping (not shown).
+local ENTITY_FIELDS = { station = true, entity = true, ward = true, owner = true }
+local HIDDEN_FIELDS = { calmSince = true }
+
+---A project condition in the project manager's terms, readable: its predicate and fields, entities
+---and items by name, numbers rounded (`ProjectConditions`).
+---@param condition table|nil
+---@return string
+function PlayerOperations:describeCondition(condition)
+    if not condition then return "(none: standing, or ended by its method)" end
+    local name = condition[1]
+    if name == "Not" then return "Not " .. self:describeCondition(condition[2]) end
+    if name == "All" or name == "Any" then
+        local parts = {}
+        for i = 2, #condition do parts[#parts + 1] = self:describeCondition(condition[i]) end
+        return table.concat(parts, name == "All" and " and " or " or ")
+    end
+    local parts = {}
+    for k, v in pairs(condition) do
+        if k ~= 1 and not HIDDEN_FIELDS[k] then
+            local text
+            if ENTITY_FIELDS[k] then
+                text = nameOf(v)
+            elseif k == "item" then
+                text = itemName(v)
+            elseif type(v) == "number" then
+                text = string.format("%d", math.floor(v + 0.5))
+            else
+                text = tostring(v)
+            end
+            parts[#parts + 1] = tostring(k) .. "=" .. text
+        end
+    end
+    table.sort(parts)
+    return tostring(name) .. "(" .. table.concat(parts, ", ") .. ")"
+end
+
+---The condition a task's project would be done by, as the project manager writes it.
+---@param task PlayerTask
+---@return string
+function PlayerOperations:conditionText(task)
+    local def = ProjectDefs.get(task.kind)
+    return self:describeCondition(def and def.done(self:specOf(task).target))
+end
+
+---Why a task can't start now, or nil when it can.
+---@param task PlayerTask
+---@return string|nil
+function PlayerOperations:problem(task)
+    local kind = self:kindInfo(task.kind)
+    if kind and kind.unavailable then return kind.unavailable end
+    if task.kind == "Supply" or task.kind == "Secure" or task.kind == "Guard" then
+        if not alive(task.station) then return "Choose a station." end
+    end
+    if task.kind == "Supply" then
+        if not task.item then return "The station buys nothing a delivery could sell to it." end
+        local wanted = false
+        for _, itemId in ipairs(self:itemsWanted(task.station)) do wanted = wanted or itemId == task.item end
+        if not wanted then return "The station doesn't buy it now: no one can deliver." end
+        if task.amount < 1 then return "Ask for at least one." end
+    end
+    if task.kind == "Destroy" and not alive(task.entity) then return "Choose a target that is still there." end
+    if task.budget <= 0 and task.kind ~= "Guard" then return "Put money in: its contract pays out of it." end
+    if task.budget > PlayerManager:credits() then return "You don't have that much money to put in." end
+    return nil
+end
+
+---The operations whose steps use a task.
+---@param task PlayerTask
+---@return PlayerOperation[]
+function PlayerOperations:usersOf(task)
+    local list = {}
+    for _, op in ipairs(self.operations) do
+        for _, id in ipairs(op.steps) do
+            if id == task.id then
+                list[#list + 1] = op
+                break
+            end
+        end
+    end
+    return list
+end
+
+---Whether a task is a step of an operation that is running.
+---@param task PlayerTask
+---@return boolean
+function PlayerOperations:taskActive(task)
+    for _, op in ipairs(self:usersOf(task)) do
+        if op.run then return true end
+    end
+    return false
+end
+
+---@param id integer
+---@return PlayerTask|nil
+function PlayerOperations:task(id)
+    for _, task in ipairs(self.tasks) do
+        if task.id == id then return task end
+    end
+    return nil
+end
+
+---A copy of a task's fields (its ships' list too).
+---@param task PlayerTask
+---@return PlayerTask
+function PlayerOperations:copyOf(task)
+    local copy = {}
+    for k, v in pairs(task) do copy[k] = v end
+    copy.ships = {}
+    for i, id in ipairs(task.ships or {}) do copy.ships[i] = id end
+    return copy
+end
+
+---Assigns a ship of the player's to a task's project while it runs, or takes it off.
+---@param task PlayerTask
+---@param ship Entity
+function PlayerOperations:toggleShip(task, ship)
+    task.ships = task.ships or {}
+    for i, id in ipairs(task.ships) do
+        if id == ship.id then
+            table.remove(task.ships, i)
+            return
+        end
+    end
+    task.ships[#task.ships + 1] = ship.id
+end
+
+---Whether a task names the ship.
+---@param task PlayerTask
+---@param ship Entity
+---@return boolean
+function PlayerOperations:hasShip(task, ship)
+    for _, id in ipairs(task.ships or {}) do
+        if id == ship.id then return true end
+    end
+    return false
+end
+
+---A copy of a task, added to the library.
+---@param task PlayerTask
+---@return PlayerTask
+function PlayerOperations:copyTask(task)
+    local copy = self:copyOf(task)
+    copy.id = self:newId()
+    self.tasks[#self.tasks + 1] = copy
+    return copy
+end
+
+---Takes a task out of the library, when no operation uses it.
+---@param task PlayerTask
+---@return boolean
+function PlayerOperations:deleteTask(task)
+    if #self:usersOf(task) > 0 then return false end
+    for i, t in ipairs(self.tasks) do
+        if t == task then
+            table.remove(self.tasks, i)
+            return true
+        end
+    end
+    return false
+end
+
+------------------------------------------------------------------------------
+-- Operations
+
+---Makes an operation (with a task to start from, when given) and adds it to the library.
+---@param task PlayerTask|nil
+---@return PlayerOperation
+function PlayerOperations:newOperation(task)
+    self:player()
+    local op = { id = self:newId(), code = string.format("OP-%04d", self.nextCode), steps = {}, loop = false, loopFrom = 1 }
+    self.nextCode = self.nextCode + 1
+    if task then op.steps[1] = task.id end
+    self.operations[#self.operations + 1] = op
+    return op
+end
+
+---An operation's name: its first step's, with how many more follow.
+---@param op PlayerOperation
+---@return string
+function PlayerOperations:operationName(op)
+    local first = op.steps[1] and self:task(op.steps[1])
+    if not first then return "Empty operation" end
+    local name = self:taskName(first)
+    if #op.steps > 1 then name = string.format("%s, then %d more", name, #op.steps - 1) end
+    return name
+end
+
+---A copy of an operation (not running), added to the library.
+---@param op PlayerOperation
+---@return PlayerOperation
+function PlayerOperations:copyOperation(op)
+    local copy = self:newOperation()
+    for i, id in ipairs(op.steps) do copy.steps[i] = id end
+    copy.loop, copy.loopFrom = op.loop, op.loopFrom
+    return copy
+end
+
+---Takes an operation out of the library, when it isn't running.
+---@param op PlayerOperation
+---@return boolean
+function PlayerOperations:deleteOperation(op)
+    if op.run then return false end
+    for i, o in ipairs(self.operations) do
+        if o == op then
+            table.remove(self.operations, i)
+            return true
+        end
+    end
+    return false
+end
+
+---Why an operation can't start now, or nil when it can.
+---@param op PlayerOperation
+---@return string|nil
+function PlayerOperations:operationProblem(op)
+    if op.run then return "It is running." end
+    if #op.steps == 0 then return "Add a step." end
+    local first = self:task(op.steps[1])
+    local problem = first and self:problem(first)
+    if problem then return "Step 1: " .. problem end
+    return nil
+end
+
+------------------------------------------------------------------------------
+-- Runs
+
+---@param run PlayerRun
+---@param text string
+local function note(run, text)
+    run.log[#run.log + 1] = { time = MarketplaceSystem:now(), text = text }
+    if #run.log > KEEP_LOG then table.remove(run.log, 1) end
+end
+
+---Starts the run's current step: its project, funded from the player's account. False (the run
+---failed) when the step can't start.
+---@param run PlayerRun
+---@return boolean
+function PlayerOperations:startStep(run)
+    local task = run.steps[run.step]
+    local problem = self:problem(task)
+    local project = not problem and PlayerContracts:create(self:specOf(task))
+    if not project then
+        note(run, string.format("Step %d can't start: %s", run.step, problem or "the project wasn't made"))
+        self:endRun(run, "failed")
+        return false
+    end
+    run.project = project
+    run.projects[project.id] = run.step
+    local data = ProjectManager:dataOf(project)
+    note(run, string.format("Step %d: %s, %d in escrow", run.step, self:taskName(task), data and data.escrow or 0))
+    local assigned = self:assignShips(run)
+    if assigned > 0 then note(run, string.format("%d of your ships assigned", assigned)) end
+    return true
+end
+
+---Assigns the ships the run's step names to its project (`PlayerFleet:assign`), those not yet: a ship
+---just bought has its captain a moment later, and a ship the player gave another project meanwhile
+---is left to it.
+---@param run PlayerRun
+---@return integer assigned How many were assigned now
+function PlayerOperations:assignShips(run)
+    local task, assigned = run.steps[run.step], 0
+    for _, id in ipairs(task and task.ships or {}) do
+        local ship = alive(id)
+        local now = ship and PlayerFleet:assignedTo(ship)
+        if ship and now == nil and PlayerFleet:assign(ship, run.project) then assigned = assigned + 1 end
+    end
+    return assigned
+end
+
+---Frees the ships the run's step assigned to its project.
+---@param run PlayerRun
+function PlayerOperations:freeShips(run)
+    local task = run.steps[run.step]
+    for _, id in ipairs(task and task.ships or {}) do
+        local ship = alive(id)
+        local now = ship and PlayerFleet:assignedTo(ship)
+        -- Not a ship the player has since given another open project.
+        if ship and run.project and (now == nil or now == run.project.id) then PlayerFleet:assign(ship, nil) end
+    end
+end
+
+---@param run PlayerRun
+---@param status string
+function PlayerOperations:endRun(run, status)
+    run.status = status
+    if run.operation.run == run then run.operation.run = nil end
+end
+
+---Starts an operation: a run with copies of its tasks, its first step's project made now. Nil when
+---it can't start (`operationProblem`).
+---@param op PlayerOperation
+---@return PlayerRun|nil
+function PlayerOperations:start(op)
+    if not self:player() or self:operationProblem(op) then return nil end
+    local steps = {}
+    for i, id in ipairs(op.steps) do
+        steps[i] = self:copyOf(self:task(id))
+    end
+    local run = { id = self:newId(), operation = op, name = self:operationName(op), steps = steps, loop = op.loop,
+        loopFrom = math.max(1, math.min(op.loopFrom, #steps)), step = 1, round = 1, projects = {}, status = "running",
+        startedAt = MarketplaceSystem:now(), log = {} }
+    op.run = run
+    self.runList[#self.runList + 1] = run
+    note(run, "Started")
+    self:startStep(run)
+    -- Keep the latest ended runs only.
+    while #self.runList > KEEP_RUNS do
+        local oldest = nil
+        for i, r in ipairs(self.runList) do
+            if r.status ~= "running" then oldest = i break end
+        end
+        if not oldest then break end
+        table.remove(self.runList, oldest)
+    end
+    return run
+end
+
+---Stops a run: its step's project is called off (its escrow comes back).
+---@param run PlayerRun
+function PlayerOperations:stop(run)
+    if run.status ~= "running" then return end
+    self:freeShips(run)
+    if run.project then PlayerContracts:cancel(run.project) end
+    note(run, "Stopped")
+    self:endRun(run, "stopped")
+end
+
+---The runs, the oldest first.
+---@return PlayerRun[]
+function PlayerOperations:runs()
+    self:player()
+    return self.runList
+end
+
+---The run a project of the player's belongs to, and its step there.
+---@param project Entity
+---@return PlayerRun|nil run, integer|nil step
+function PlayerOperations:runOf(project)
+    for _, run in ipairs(self.runList) do
+        local step = run.projects[project.id]
+        if step then return run, step end
+    end
+    return nil, nil
+end
+
+---Follows the runs: a step whose project is done starts the next one (or the loop's), a step that
+---failed or was called off ends its run.
+function PlayerOperations:update()
+    if not self:player() then return end
+    for _, run in ipairs(self.runList) do
+        local data = run.status == "running" and run.project and ProjectManager:dataOf(run.project)
+        if data and data:isOpen() then self:assignShips(run) end
+        if run.status == "running" and (not data or not data:isOpen()) then
+            local status = data and data.status or "cancelled"
+            local task = run.steps[run.step]
+            self:freeShips(run)
+            if status == "done" then
+                note(run, string.format("Done: %s (paid out %d)", self:taskName(task), data.spent))
+                if run.step < #run.steps then
+                    run.step = run.step + 1
+                    self:startStep(run)
+                elseif run.loop then
+                    run.step, run.round = run.loopFrom, run.round + 1
+                    note(run, string.format("Round %d, from step %d", run.round, run.step))
+                    self:startStep(run)
+                else
+                    note(run, "Finished")
+                    self:endRun(run, "done")
+                end
+            elseif status == "failed" then
+                note(run, string.format("Gave up: %s", self:taskName(task)))
+                self:endRun(run, "failed")
+            else
+                note(run, string.format("Called off: %s", self:taskName(task)))
+                self:endRun(run, "stopped")
+            end
+        end
+    end
+end
+
+------------------------------------------------------------------------------
+-- Projects, for listings
+
+---A project's name, from its kind and target, for any owner's project.
+---@param data ProjectComponent
+---@return string
+function PlayerOperations:projectName(data)
+    local t, kind = data.target, data.kind
+    if kind == "Supply" then
+        return string.format("Supply %s to %s", itemName(t.item), nameOf(t.station))
+    elseif kind == "Secure" then
+        if t.spot then return string.format("Secure hotspot %s", tostring(t.spot)) end
+        return "Secure " .. nameOf(t.station)
+    elseif kind == "Guard" then
+        return "Guard " .. nameOf(t.station)
+    elseif kind == "Destroy" then
+        return "Bounty on " .. nameOf(t.entity)
+    elseif kind == "BuildShip" then
+        return "Buy a " .. tostring(t.role)
+    elseif kind == "Fleet" then
+        return string.format("Keep %d %s", t.count or 0, tostring(t.role))
+    elseif kind == "Escort" then
+        return "Escort " .. nameOf(t.ward)
+    end
+    return kind
+end
+
+---Who a project is for: "You" for the player's, the owner's faction for a faction's leader, else the
+---owner's name.
+---@param data ProjectComponent
+---@return string
+function PlayerOperations:ownerName(data)
+    local player = PlayerManager:getPlayer()
+    if player and data.ownerId == player.id then return "You" end
+    local owner = alive(data.ownerId)
+    local faction = owner and FactionManager:factionOf(owner)
+    if faction and faction ~= owner then
+        local Factions = require("Modules.Factions.Components")
+        local f = faction:get(Factions.Faction)
+        if f then return f:getName() end
+    end
+    return nameOf(data.ownerId)
+end
+
+---How far a project is: a short text and, where it has one, a fraction done. A Supply step of the
+---player's counts what came in since it started; anyone else's, the station's stock against its
+---target.
+---@param data ProjectComponent
+---@param project Entity|nil
+---@return string text, number|nil fraction
+function PlayerOperations:progress(data, project)
+    local t = data.target
+    if data.kind == "Supply" then
+        local station = alive(t.station)
+        local have = station and held(station, t.item) or 0
+        local want = t.quantity or 0
+        local run, step = nil, nil
+        if project then run, step = self:runOf(project) end
+        local task = run and run.steps[step]
+        if task and task.kind == "Supply" then
+            local came = math.max(0, have - (want - task.amount))
+            return string.format("%d of %d in", math.min(came, task.amount), task.amount), math.min(1, came / task.amount)
+        end
+        return string.format("%d of %d", have, want), want > 0 and math.min(1, have / want) or nil
+    elseif data.kind == "Secure" then
+        local threats = require("Modules.Factions.Systems.ThreatSystem")
+        local danger
+        if t.spot then
+            local spot = threats:getHotspot(t.spot)
+            danger = spot and spot.danger or 0
+        else
+            local station = alive(t.station)
+            danger = station and threats:threatOf(station) or 0
+        end
+        local calm = data.condition and data.condition.calmSince
+        if danger < (t.level or 1) and calm then
+            local forS = t.calmS or 0
+            local fraction = forS > 0 and math.min(1, (MarketplaceSystem:now() - calm) / forS) or 1
+            return string.format("calm, danger %.1f", danger), fraction
+        end
+        return string.format("danger %.1f, calm below %s", danger, tostring(t.level or 1)), nil
+    elseif data.kind == "Destroy" then
+        return alive(t.entity) and "target still out there" or "target gone", nil
+    end
+    return data.note or "", nil
+end
+
+---Whether a project wants the player's eye: it failed, or it is open with nothing left to pay its
+---contract with, or still finding a way after a while.
+---@param data ProjectComponent
+---@return boolean
+function PlayerOperations:needsAttention(data)
+    if data.status == "failed" then return true end
+    if not data:isOpen() then return false end
+    local def = ProjectDefs.get(data.kind)
+    if data.contract and data.escrow <= 0 and not (def and def.standing) then return true end
+    return data.status == "planning" and MarketplaceSystem:now() - (data.createdAt or 0) > 10
+end
+
+---The contract a project has on the job board, in words, or nil.
+---@param data ProjectComponent
+---@return string|nil
+function PlayerOperations:contractText(data)
+    local c = data.contract
+    if not c then return nil end
+    if c.kind == "haul" then
+        return string.format("Haul: %d a unit for %s delivered to %s", c.fee or 0, itemName(c.item), nameOf(c.station))
+    elseif c.kind == "patrol" then
+        return string.format("Patrol at %s: %d a ship, %d slots", nameOf(c.station), c.payout or 0, c.slots or 0)
+    elseif c.kind == "sweep" then
+        return string.format("%s at hotspot %s: %d a ship", c.defense and "Defense" or "Sweep", tostring(c.spot), c.payout or 0)
+    elseif c.kind == "escort" then
+        return string.format("Escort %s: %d", nameOf(c.ward), c.payout or 0)
+    elseif c.kind == "bounty" then
+        return string.format("Bounty on %s: %d", nameOf(c.entity), c.payout or 0)
+    end
+    return c.kind
+end
+
+---What a Supply task's money in pays a unit, at most (the haul fee's cap), for the editor.
+---@param task PlayerTask
+---@return integer
+function PlayerOperations:haulFeeFor(task)
+    if not task.item or task.amount < 1 then return 0 end
+    local cap = MarketplaceSystem:getStartPrice(task.item) * ProjectMethods.feeShare
+    return math.floor(math.min(cap, task.budget / task.amount))
+end
+
+---Gives a new player an example to start from: a Supply task for a station that wants something,
+---and an operation with it (not running).
+function PlayerOperations:seed()
+    if not self:player() or #self.tasks > 0 or #self.operations > 0 then return end
+    local task = self:newTask("Supply")
+    if task.station and task.item then self:newOperation(task) end
+end
+
+return PlayerOperations()

@@ -1,0 +1,331 @@
+#include fragment
+#include deferred
+#include gamma
+#include texturing
+#include color
+#include math
+#include noise
+#include draw_block
+
+// A generated ship's hull, procedural over the metal texture (material type `ShipHull`):
+//   * plating: staggered plates of mixed sizes and shapes (some split, some joined into L and T shapes
+//     and strips) or hexagonal scales, each a little lighter or darker and set a little askew, grooved
+//     seams between them with grime along them: the hull reads as built from panels;
+//   * paint: the style's hull colour over the metal, accent pinstripes along the back and bands;
+//   * wear: rust or oxide (the accent colour) gathering at seams and running down in streaks, and fine
+//     scratches through the paint to the bare metal;
+//   * windows: rows of panes along the main body's sides, the cue that gives a ship its scale: runs
+//     of them lit (emissive: no shading), the others dark glass; or round glowing pores on a grown hull;
+//   * bridge: long window bands, deck over deck, on the faces of the parts tagged as a bridge;
+//   * canopy: dark, glossy glass on the parts tagged as a canopy;
+//   * engines: the nozzles' faces that look back glow (emissive);
+//   * burnt out (a wreck's hulk, per draw: drawUser[0].x 1, .y seconds since): sooted all over,
+//     charred black in patches gathering at the seams, embers in a few hot zones (seam fragments and
+//     cracks in the char) that flicker and cool over half a minute; windows dark, engines cold.
+// Sizes are in metres: the mesh is drawn at `scale` game units and a game unit is 10 km, so a detail
+// keeps its size on a small hull and a large one. Positions are the mesh's: radius about 1, nose at
+// -z, tail at +z. The first texture coordinate is the hull's occlusion (scaled by its albedo), as for
+// metal; the second tags parts (3 the main body, 1 bridge, 2 canopy, 4 inlay, 5 engine, 0 anything else).
+
+#define scale (drawScale.x)
+#define TAG_BRIDGE 1.0
+#define TAG_CANOPY 2.0
+#define TAG_BODY 3.0
+#define TAG_INLAY 4.0
+#define TAG_ENGINE 5.0
+
+#group 1
+layout(std140) uniform MaterialParams {
+  vec4 hullColor;    // rgb paint, w how much of it over the metal
+  vec4 accentColor;  // rgb, w marking width (m; 0 none)
+  vec4 panel;        // x plate size (m), y seam width (m), z tone variation, w seed
+  vec4 windows;      // x spacing (m), y how many runs are lit (0..1), z decks with windows, w 1 panes, 2 pores
+  vec4 glowColor;    // rgb, w intensity (windows)
+  vec4 engine;       // rgb glow, w intensity
+  vec4 features;     // x bridge window bands (0 off), y canopy glass (0 off), z weathering, w scratches (0..1)
+  vec4 pattern;      // x plating: 0 plates, 1 hexagons; y share of plate seams left out (joined plates);
+                     // z detail scale: plates, windows and decks drawn that many times larger (0 or 1: true size);
+                     // w window layout: 0 a ship's (decks across its sides), 1 a station's (decks stacked
+                     // along its axis, z, panes round every side)
+};
+uniform sampler2D texDiffuse;
+uniform sampler2D texNormal;
+uniform sampler2D texSpec;
+
+// The plating's 2D coordinates on a face: the two axes across its normal (`t`, `b` in mesh space).
+vec2 faceCoords(vec3 p, vec3 n, out vec3 t, out vec3 b) {
+  vec3 a = abs(n);
+  if (a.y >= a.x && a.y >= a.z) { t = vec3(1, 0, 0); b = vec3(0, 0, 1); return p.xz; }
+  if (a.x >= a.z) { t = vec3(0, 0, 1); b = vec3(0, 1, 0); return p.zy; }
+  t = vec3(1, 0, 0); b = vec3(0, 1, 0);
+  return p.xy;
+}
+
+// Value noise with a smooth fade (no grid creases), and four octaves of it.
+float hullNoise(vec3 x) {
+  vec3 f = floor(x), i = fract(x);
+  i = i * i * (3.0 - 2.0 * i);
+  return mix(mix(mix(noise(f), noise(f + vec3(1, 0, 0)), i.x),
+                 mix(noise(f + vec3(0, 1, 0)), noise(f + vec3(1, 1, 0)), i.x), i.y),
+             mix(mix(noise(f + vec3(0, 0, 1)), noise(f + vec3(1, 0, 1)), i.x),
+                 mix(noise(f + vec3(0, 1, 1)), noise(f + vec3(1, 1, 1)), i.x), i.y), i.z);
+}
+float hullFbm(vec3 p) {
+  float sum = 0.0, amp = 0.5;
+  for (int k = 0; k < 4; k++) { sum += amp * hullNoise(p); p = p * 2.03 + 17.0; amp *= 0.5; }
+  return sum / 0.9375;
+}
+
+void main() {
+  vec3 N = normalize(normal);
+  // The normal in the mesh's own space (the world normal is mWorldIT's; back through mWorld's
+  // transpose): faces, sides and the tail are told apart in the mesh's frame, as positions are.
+  vec3 Nm = normalize((transpose(mWorld) * vec4(N, 0.0)).xyz);
+  vec3 uvw = sqrt(scale / 16.0) * abs(vertPos.xyz);
+  vec3 diff = linear(texture(texDiffuse, triplanarCoords(uvw)).xyz);
+  float gloss = 1.0 - texture(texSpec, triplanarCoords(uvw)).x;
+  vec3 bare = diff; // the metal under the paint (scratches show it)
+  // Mesh units per metre (of detail: a station's details are drawn larger, true sizes being lost at its size).
+  float metre = max(pattern.z, 1.0) / max(scale * 1.0e4, 1e-3);
+  float tag = uv.y;
+
+  // Paint over the metal: the paint's colour, still showing the metal's wear (relative to the
+  // metal's brightness: the albedo is scaled up a lot below).
+  float wear = 1.4 * dot(diff, vec3(0.3, 0.6, 0.1));
+  // A station's metal texture is seen far coarser than a ship's: its blotches are evened out and
+  // the paint covers more of it.
+  float paint = hullColor.w;
+  if (pattern.w > 0.5) {
+    wear = mix(wear, 0.3, 0.6);
+    paint = max(paint, 0.92);
+  }
+  diff = mix(diff, hullColor.xyz * wear, paint);
+  // Paint is satin, not polished: broad flat sides would mirror the key light.
+  gloss = mix(gloss, max(gloss, 0.55), paint);
+
+  // Plating, in plate sizes on the face (`q` metres): `cell` names a plate, `edge` is how far the
+  // point is from its nearest seam, `groove` which way that seam lies.
+  vec3 T, B;
+  vec2 q = faceCoords(vertPos.xyz, Nm, T, B) / metre;
+  // A station's plates are broader still than its windows' scale: hull sections, not a mosaic.
+  vec2 fc = q / max(panel.x * (pattern.w > 0.5 ? 2.5 : 1.0), 1e-3);
+  vec2 cell, groove;
+  float edge;
+  if (pattern.x > 0.5) {
+    // Hexagons (pointy side up), in rows offset by half a hexagon.
+    vec2 r = vec2(1.0, 1.7320508);
+    vec2 a = mod(fc, r) - 0.5 * r;
+    vec2 b = mod(fc - 0.5 * r, r) - 0.5 * r;
+    vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+    cell = floor((fc - gv) * 2.0 + 0.5);
+    vec2 g = abs(gv);
+    edge = 0.5 - max(dot(g, vec2(0.5, 0.8660254)), g.x);
+    groove = normalize(gv + 1e-5);
+  } else {
+    // Plates in rows a little longer than tall, each row offset half a plate from the last (a
+    // running bond: every other row lines up). Some seams are left out (the plates
+    // either side are one: L and T shapes, strips), some plates are split in two either way.
+    fc.y *= 1.6;
+    float row = floor(fc.y);
+    vec2 f0 = vec2(fc.x + 0.5 * mod(row, 2.0), fc.y);
+    vec2 base = floor(f0);
+    vec2 f = fract(f0);
+    vec2 toSide = min(f, 1.0 - f) * vec2(1.0, 1.0 / 1.6);
+    // The seam beside: owned by the plate on its left; the seam below or above: by the plate below it.
+    float sideOwner = f.x < 0.5 ? base.x - 1.0 : base.x;
+    if (noise(vec2(sideOwner, row) * 1.37 + panel.w + 0.11) < pattern.y) toSide.x = 1.0;
+    float lowRow = f.y < 0.5 ? row - 1.0 : row;
+    float lowX = floor(fc.x + 0.5 * mod(lowRow, 2.0));
+    if (noise(vec2(lowX, lowRow) * 2.71 + panel.w + 0.37) < pattern.y) toSide.y = 1.0;
+    cell = base;
+    float split = noise(base + panel.w + 11.0);
+    if (split < 0.2) {
+      cell = vec2(base.x * 2.0 + floor(f.x * 2.0), base.y) + 1000.0;
+      toSide.x = min(toSide.x, abs(f.x - 0.5));
+    } else if (split < 0.32) {
+      cell = vec2(base.x, base.y * 2.0 + floor(f.y * 2.0)) + 2000.0;
+      toSide.y = min(toSide.y, abs(f.y - 0.5) / 1.6);
+    }
+    edge = min(toSide.x, toSide.y);
+    vec2 toEdge = f - 0.5;
+    groove = toSide.x < toSide.y ? vec2(sign(toEdge.x), 0.0) : vec2(0.0, sign(toEdge.y));
+  }
+  float seamWidth = panel.y / max(panel.x, 1e-3);
+  float seam = 1.0 - smoothstep(0.0, max(seamWidth, fwidth(edge)), edge);
+  float detail = 1.0 - smoothstep(0.08, 0.3, length(fwidth(fc)));
+  seam *= detail;
+  // Grime: darker along the seams, fading over a few seam widths.
+  float grime = (1.0 - smoothstep(0.0, seamWidth * 6.0, edge)) * detail;
+  // Relief: the seams are grooves (the normal turns into them) and each plate sits a little askew,
+  // so neighbouring plates catch the light differently. (Mesh-space normal: `T`, `B` are the face's
+  // plating axes, and the mesh normal is turned the same way, close enough for small tilts.)
+  {
+    vec2 askew = (vec2(noise(cell + panel.w + 3.1), noise(cell + panel.w + 7.7)) - 0.5) * 0.06;
+    vec2 tilt = (groove * seam * 0.6 + askew * (1.0 - seam)) * detail;
+    vec3 Tw = normalize((mWorld * vec4(T, 0.0)).xyz);
+    vec3 Bw = normalize((mWorld * vec4(B, 0.0)).xyz);
+    N = normalize(N + Tw * tilt.x + Bw * tilt.y);
+  }
+  // The metal's own relief (its normal map, projected three ways like its colour): fine dents and
+  // brushing, fading where it would be finer than a pixel.
+  {
+    vec3 bump = triplanarBumpmap(texture(texNormal, uvw.yz).xyz, texture(texNormal, uvw.zx).xyz,
+                                 texture(texNormal, uvw.xy).xyz);
+    vec3 bw = (mWorld * vec4(bump, 0.0)).xyz;
+    bw -= N * dot(bw, N);
+    float fine = 1.0 - smoothstep(0.2, 0.6, length(fwidth(uvw)) * 2048.0 / 64.0);
+    N = normalize(N + bw * 0.35 * fine);
+  }
+  float tone = 1.0 + panel.z * (pattern.w > 0.5 ? 0.5 : 1.0) * (noise(cell + panel.w) - 0.5);
+  diff *= tone * mix(1.0, 0.45, seam) * mix(1.0, 0.8, grime);
+  gloss = mix(gloss, 0.9, seam);
+
+  // Accent markings: a pair of pinstripes along the back, a band behind the nose and one before
+  // the tail (painted: shaded like the hull).
+  if (accentColor.w > 0.0 && (tag < 0.5 || abs(tag - TAG_BODY) < 0.5)) {
+    float ax = abs(vertPos.x) / metre;
+    float w = accentColor.w;
+    float pin = Nm.y > 0.35 ? step(1.5, ax) * step(ax, 1.5 + w) : 0.0;
+    float bandW = 2.0 * w * metre;
+    float band = step(-0.72, vertPos.z) * step(vertPos.z, -0.72 + bandW)
+               + step(0.56, vertPos.z) * step(vertPos.z, 0.56 + bandW);
+    float mark = min(pin + band, 1.0) * (1.0 - seam);
+    diff = mix(diff, accentColor.xyz * wear, mark * 0.9);
+  }
+
+  // Rust (the accent colour): broad patches broken up by finer noise, gathering at the seams and
+  // running down the sides in streaks; dark brown to orange, rough, with a stain round each patch.
+  if (features.z > 0.0) {
+    vec3 pm = vertPos.xyz / metre;
+    float n = hullFbm(pm / 9.0) * 0.65 + hullFbm(vec3(pm.x, pm.y * 0.15, pm.z) / 3.0) * 0.35;
+    n += grime * 0.22;
+    float t = 1.0 - 0.42 * features.z;
+    float rust = smoothstep(t, t + 0.06, n);
+    float stain = smoothstep(t - 0.1, t, n) * (1.0 - rust);
+    vec3 rustColor = mix(accentColor.xyz * 0.35, accentColor.xyz * 1.05, hullNoise(pm / 1.3)) * wear;
+    diff *= mix(1.0, 0.8, stain);
+    diff = mix(diff, rustColor, rust);
+    gloss = mix(gloss, 0.95, rust);
+  }
+
+  // Scratches: fine lines through the paint to the bare metal, a direction a plate, sparse; gone
+  // where they would be thinner than a pixel.
+  if (features.w > 0.0 && hullColor.w > 0.0) {
+    float angle = noise(cell + panel.w + 5.3) * 3.14159;
+    vec2 dir = vec2(cos(angle), sin(angle));
+    float across = dot(q, vec2(-dir.y, dir.x)) * 9.0;
+    float along = dot(q, dir) * 0.35;
+    float lines = hullNoise(vec3(across, along, cell.x * 3.7 + cell.y * 1.3));
+    float fade = 1.0 - smoothstep(0.3, 0.8, fwidth(across));
+    float scratch = smoothstep(0.93, 0.97, lines) * fade * features.w * (1.0 - seam);
+    diff = mix(diff, bare * 1.6, scratch);
+    gloss = mix(gloss, 0.2, scratch);
+  }
+
+  // Burnt out: soot, char, and embers in the char that cool.
+  bool burnt = drawUser[0].x > 0.5;
+  float ember = 0.0;
+  if (burnt) {
+    float age = drawUser[0].y;
+    vec3 pm = vertPos.xyz / metre;
+    float n = hullFbm(pm / 7.0);
+    float charred = smoothstep(0.38, 0.62, n + grime * 0.35);
+    float soot = 0.5 + 0.5 * hullNoise(pm / 2.0);
+    diff *= mix(0.4 * soot, 0.05, charred);
+    gloss = mix(gloss, 0.97, 0.6 + 0.4 * charred);
+    float cracks = smoothstep(0.9, 0.97, hullNoise(vec3(pm.x * 1.3, pm.y * 0.45, pm.z * 1.3)));
+    float heat = exp(-age / 25.0);
+    float flicker = 0.75 + 0.25 * sin(age * 7.0 + n * 23.0);
+    // Only a few hot zones smoulder, and a seam glows in fragments, not all along.
+    float hot = smoothstep(0.5, 0.64, hullFbm(pm / 18.0 + 5.0));
+    float fragments = smoothstep(0.45, 0.6, hullNoise(pm / 1.5));
+    ember = (seam * fragments + cracks) * charred * hot * heat * flicker * detail;
+  }
+
+  // Inlays: panels in the accent colour, worn like the paint.
+  if (abs(tag - TAG_INLAY) < 0.5) diff = accentColor.xyz * wear * tone;
+
+  // Canopy: dark tinted glass, smooth, with frame ribs across it.
+  if (features.y > 0.5 && abs(tag - TAG_CANOPY) < 0.5) {
+    float rib = step(fract(vertPos.z / (1.2 * metre)), 0.08);
+    diff = mix(vec3(0.015, 0.025, 0.035), diff * 0.5, rib);
+    gloss = mix(0.04, gloss, rib);
+  }
+
+  // Windows: rows of small panes along the main body's sides, lit in runs (a deck's stretch lit, the
+  // next dark); the unlit ones are dark glass.
+  bool lit = false;
+  bool station = pattern.w > 0.5;
+  if (windows.w > 0.5 && !burnt && abs(tag - TAG_BODY) < 0.5 && (station ? abs(Nm.z) < 0.5 : abs(Nm.x) > 0.6)) {
+    float cellSize = windows.x * metre;
+    vec2 wc;
+    float onDeck;
+    if (station) {
+      // Decks 3.5 m apart along the axis, every one windowed; panes round each side (by arc length).
+      float arc = atan(vertPos.y, vertPos.x) * length(vertPos.xy);
+      wc = vec2(arc / cellSize, vertPos.z / (3.5 * metre));
+      onDeck = 1.0;
+    } else {
+      // Decks 3.5 m apart, centred on the hull's middle; `windows.z` of them have windows.
+      wc = vec2(vertPos.z / cellSize, vertPos.y / (3.5 * metre) + 0.5 * mod(windows.z, 2.0));
+    }
+    vec2 wcell = floor(wc);
+    vec2 wf = fract(wc);
+    // Runs of 6 panes; some runs are blank (bulkheads, machinery).
+    float run = floor(wcell.x / 6.0);
+    float runSeed = noise(vec2(run, wcell.y) + panel.w * 1.7 + (station ? 0.0 : sign(vertPos.x)));
+    if (!station) onDeck = step(abs(wcell.y + 0.5 * (1.0 - mod(windows.z, 2.0))), 0.5 * windows.z - 0.25);
+    // `windows.w` 2: round pores (a grown hull's glowing vents) instead of panes.
+    float pane = windows.w > 1.5
+      ? step(length((wf - 0.5) * vec2(1.0, 1.6)), 0.22)
+      : step(0.25, wf.x) * step(wf.x, 0.75) * step(station ? 0.34 : 0.42, wf.y) * step(wf.y, station ? 0.66 : 0.58);
+    pane *= onDeck * step(0.3, runSeed);
+    if (pane * (1.0 - seam) > 0.5) {
+      // A station is seen from afar: more of its runs are lit, its strips taller and brighter (below).
+      lit = fract(runSeed * 7.13) < (station ? max(windows.y, 0.6) : windows.y);
+      diff = vec3(0.01, 0.015, 0.02);
+      gloss = 0.05;
+    }
+  }
+
+  vec3 c = diff;
+  c *= 3.0 * radians(360.0);
+  c *= uv.x;
+
+  float material = Material_Metal;
+  if (lit) {
+    c = glowColor.xyz * glowColor.w * (station ? 2.5 : 1.0);
+    material = Material_NoShade;
+  }
+
+  // Bridge: its glazed band (a part of its own) lit along its sides and front, split by thin mullions.
+  if (features.x > 0.5 && !burnt && abs(tag - TAG_BRIDGE) < 0.5 && abs(Nm.y) < 0.6) {
+    float across = abs(Nm.x) > abs(Nm.z) ? vertPos.z : vertPos.x;
+    float mullion = step(fract(across / (2.0 * metre)), 0.1);
+    if (mullion < 0.5) {
+      c = glowColor.xyz * glowColor.w * 0.6;
+      material = Material_NoShade;
+    }
+  }
+
+  // Engines: the nozzles' faces looking back glow (a station's lights: all their faces).
+  if (!burnt && abs(tag - TAG_ENGINE) < 0.5 && (station || Nm.z > 0.5)) {
+    c = engine.xyz * engine.w;
+    material = Material_NoShade;
+  }
+
+  // Embers: emissive where they glow.
+  if (ember > 0.12) {
+    c = vec3(1.0, 0.33, 0.07) * ember * 5.0;
+    material = Material_NoShade;
+  }
+
+  FRAGMENT_CORRECT_DEPTH;
+
+  setAlbedo(c);
+  setAlpha(1.0);
+  setDepth();
+  setNormal(N);
+  setRoughness(gloss);
+  setMaterial(material);
+}

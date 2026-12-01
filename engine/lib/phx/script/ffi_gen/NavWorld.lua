@@ -29,6 +29,7 @@ function Loader.defineType()
             void      NavWorld_SetFrameVelocity   (NavWorld*, uint32 id, Vec3d const* velocity);
             void      NavWorld_SetFacing          (NavWorld*, uint32 id, Position const* point);
             void      NavWorld_ClearFacing        (NavWorld*, uint32 id);
+            void      NavWorld_SetNoseOnCourse    (NavWorld*, uint32 id, bool on);
             void      NavWorld_SetSeek            (NavWorld*, uint32 id, Position const* target, double arrivalRadius, double passSpeed);
             void      NavWorld_SetSpeedCap        (NavWorld*, uint32 id, double cap);
             void      NavWorld_SetHold            (NavWorld*, uint32 id, double arrivalRadius);
@@ -39,6 +40,7 @@ function Loader.defineType()
             void      NavWorld_SetAvoidanceTuning (NavWorld*, double horizonS, double clearanceRadii, double aimFactor);
             void      NavWorld_SetAvoidancePeriod (NavWorld*, uint32 id, double seconds);
             void      NavWorld_Refresh            (NavWorld*, uint32 id);
+            bool      NavWorld_HasBody            (NavWorld const*, uint32 id);
             double    NavWorld_SensingRange       (NavWorld const*, uint32 id);
             void      NavWorld_Step               (NavWorld*, double dt);
             void      NavWorld_CopyAxes           (NavWorld const*, double* out, uint64 out_size);
@@ -72,6 +74,7 @@ function Loader.defineType()
                 setFrameVelocity   = libphx.NavWorld_SetFrameVelocity,
                 setFacing          = libphx.NavWorld_SetFacing,
                 clearFacing        = libphx.NavWorld_ClearFacing,
+                setNoseOnCourse    = libphx.NavWorld_SetNoseOnCourse,
                 setSeek            = libphx.NavWorld_SetSeek,
                 setSpeedCap        = libphx.NavWorld_SetSpeedCap,
                 setHold            = libphx.NavWorld_SetHold,
@@ -82,6 +85,7 @@ function Loader.defineType()
                 setAvoidanceTuning = libphx.NavWorld_SetAvoidanceTuning,
                 setAvoidancePeriod = libphx.NavWorld_SetAvoidancePeriod,
                 refresh            = libphx.NavWorld_Refresh,
+                hasBody            = libphx.NavWorld_HasBody,
                 sensingRange       = libphx.NavWorld_SensingRange,
                 step               = libphx.NavWorld_Step,
                 copyAxes           = libphx.NavWorld_CopyAxes,

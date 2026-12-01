@@ -43,7 +43,8 @@ ItemGroup {
         ItemDefinition { name = "Transparent Aluminum", mass = 5, energyDensity = 1.7, startEquilibriumPrice = 80 },
         ItemDefinition { name = "Glassiron", mass = 11, energyDensity = 1, startEquilibriumPrice = 90 },
         ItemDefinition { name = "Plastic", mass = 3, energyDensity = 1.9, startEquilibriumPrice = 45 },
-        ItemDefinition { name = "Thorium", mass = 9, energyDensity = 27, startEquilibriumPrice = 300 }
+        ItemDefinition { name = "Thorium", mass = 9, energyDensity = 27, startEquilibriumPrice = 300 },
+        ItemDefinition { name = "Silicon", mass = 2, energyDensity = 1.7, startEquilibriumPrice = 50 }
     }
 }
 
@@ -62,7 +63,8 @@ ItemGroup {
     items = {
         ItemDefinition { name = "Biomass", mass = 4, energyDensity = 4, startEquilibriumPrice = 60 },
         ItemDefinition { name = "Water Ice", mass = 5, energyDensity = 1, startEquilibriumPrice = 20 },
-        ItemDefinition { name = "Liquid Water", mass = 4, energyDensity = 1, startEquilibriumPrice = 25 }
+        ItemDefinition { name = "Liquid Water", mass = 4, energyDensity = 1, startEquilibriumPrice = 25 },
+        ItemDefinition { name = "Rations", mass = 1, energyDensity = 2, startEquilibriumPrice = 12 }
     }
 }
 
@@ -101,7 +103,8 @@ ItemGroup {
     items = {
         ItemDefinition { name = "Waste", mass = 1, energyDensity = 1, startEquilibriumPrice = 5 },
         ItemDefinition { name = "Radioactive Waste", mass = 10, energyDensity = 2.5, startEquilibriumPrice = 30 },
-        ItemDefinition { name = "Anode Sludge", mass = 9, energyDensity = 1, startEquilibriumPrice = 15 }
+        ItemDefinition { name = "Anode Sludge", mass = 9, energyDensity = 1, startEquilibriumPrice = 15 },
+        ItemDefinition { name = "Scrap", mass = 3, energyDensity = 1, startEquilibriumPrice = 15 }
     }
 }
 
