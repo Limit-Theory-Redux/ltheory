@@ -14,6 +14,7 @@
 ---in order each frame. The battery never destroys its ship: the ship is a
 ---ConstructManager handle owned by whoever built it.
 local Registry = require("Core.ECS.Registry")
+local Entity = require("Core.ECS.Entity")
 local PhysicsComponents = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
@@ -21,6 +22,11 @@ local ConstructEntities = require("Modules.Constructs.Entities")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local Pulse = require("Legacy.GameObjects.Entities.Effects.Pulse")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+
+-- Ships at least this big (bounding radius, metres) test their own hull in their batteries' line of
+-- sight; smaller ones leave it out and rely on their turrets' arcs.
+local SELF_OCCLUSION_MIN_RADIUS_M = 400
 
 -- Where surface target points wander and how far they may face away from the
 -- shooter (see WeaponSystem:sampleTargetPoint).
@@ -104,10 +110,18 @@ local WeaponBattery = Class("WeaponBattery", function(self, construction, option
     self.aiConfig = options.aiConfig
     self.aiTargetRotationInterval = options.aiTargetRotationInterval
     self.targetPointOptions = options.targetPoint or DEFAULT_TARGET_POINT
-    self.losObstacles = {
-        -- No fixed position: the hull test follows the ship's body.
-        { body = construction.shipBody, kind = "hull", radius = self.radius },
-    }
+    -- A large ship's own hull can stand between a battery and its target (a superstructure, a
+    -- turret on the far side), so its line of sight tests the hull. A small ship's can't, past what
+    -- its turrets' arcs already forbid: its line of sight leaves the ship out, one ray in the engine.
+    if self.radius >= ScaleConfig:toGameUnits(SELF_OCCLUSION_MIN_RADIUS_M, "starSystem") then
+        self.losObstacles = {
+            -- No fixed position: the hull test follows the ship's body.
+            { body = construction.shipBody, kind = "hull", radius = self.radius },
+        }
+    else
+        self.losObstacles = {}
+        self.losIgnoreBody = construction.shipBody
+    end
     self.projectiles = {}
     self.beams = {}
     self.lightEffects = {}
@@ -238,6 +252,9 @@ end
 function WeaponBattery:assignTargets()
     local candidates = self.targetCandidates
     local aiActive = self.control:isActive()
+    -- The commander's choice (a fighting job's target), which the mounts take while it is in reach.
+    local focusId = self.control:getFocusTarget()
+    self.focusTargetEntity = focusId and Entity(focusId) or nil
 
     if #candidates == 0 then
         self.mountTargetByMount = nil
@@ -428,6 +445,8 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
         targetEntity = targetEntity,
         bodyMesh = nil,
     })
+    -- The ship that fired it: its own hull is never hit (the mount sits inside its bounds).
+    entity:get(ConstructComponents.Projectile).sourceShip = self.ship
     table.insert(self.projectiles, {
         entity = entity,
         body = entity:get(PhysicsComponents.RigidBody):getRigidBody(),

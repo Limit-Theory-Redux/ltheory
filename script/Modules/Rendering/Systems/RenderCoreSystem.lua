@@ -34,7 +34,6 @@ local MAX_TEXTURE_DIMENSION = 8192
 
 -- Scratch for `buildPassLists`: out-param of RigidBody:getPos (double precision),
 -- reused across entities and frames to avoid per-entity allocation.
-local scratchPos = Position()
 
 -- What the speed effects (`motionFx`) do to the post filters, per 1.0 of
 -- extra: the filters' own looks are subtle constants (radial blur ~24 px at
@@ -502,7 +501,25 @@ function RenderCoreSystem:renderInOrder(pass, blendMode)
 
     -- Custom render fns are called in every pass (their blend mode isn't
     -- queryable); they set their own pipeline. Mesh entities are in the scene
-    -- list, so `submit` only touches the meshes that draw in this pass.
+    -- list, so `submit` only touches the meshes that draw in this pass. In the
+    -- alpha pass the fns come after the meshes: their volumes (explosions) cover
+    -- what they are in front of, which translucent meshes drawn after them (an
+    -- atmosphere, a ring) would paint over, as none of them writes depth.
+    local fnsLast = blendMode == BlendMode.Alpha
+    if not fnsLast then self:renderFns(blendMode) end
+
+    -- Frustum cull, sort by (pipeline, material, mesh) (alpha keeps insertion
+    -- order), per-draw callbacks of the survivors, then the draws.
+    Profiler.Begin('Render.Scene')
+    self.scene:submit(pass, blendMode, self.settings.frustumCulling)
+    Profiler.End()
+
+    if fnsLast then self:renderFns(blendMode) end
+end
+
+---Calls the custom render fns of the frame for one pass.
+---@param blendMode BlendMode
+function RenderCoreSystem:renderFns(blendMode)
     local fns = self.passRenderFns
     Profiler.Begin('Render.Fns')
     for fi = 1, fns.n do
@@ -510,18 +527,35 @@ function RenderCoreSystem:renderInOrder(pass, blendMode)
         fnEntry.fn(fnEntry.entity, blendMode)
     end
     Profiler.End()
+end
 
-    -- Frustum cull, sort by (pipeline, material, mesh) (alpha keeps insertion
-    -- order), per-draw callbacks of the survivors, then the draws.
-    Profiler.Begin('Render.Scene')
-    self.scene:submit(pass, blendMode, self.settings.frustumCulling)
-    Profiler.End()
+-- The bounding radius of an entity's meshes about its origin (what `SceneList` culls by: a
+-- mesh's radius plus its centre's distance from the origin), kept per meshes table.
+local meshBounds = setmetatable({}, { __mode = "k" })
+local scratchCenter = Vec3f()
+
+---@param meshes table The render component's `{ mesh, material }` list
+---@return number
+local function boundOf(meshes)
+    local bound = meshBounds[meshes]
+    if not bound then
+        bound = 0
+        for mi = 1, #meshes do
+            local mesh = meshes[mi].mesh
+            mesh:getCenter(scratchCenter)
+            local c = scratchCenter
+            bound = math.max(bound, math.sqrt(c.x * c.x + c.y * c.y + c.z * c.z) + mesh:getRadius())
+        end
+        meshBounds[meshes] = bound
+    end
+    return bound
 end
 
 --- Collect what the scene passes draw, once per frame (the passes run 3x and
 --- each submits its own bucket). One transform per mesh entity, written in
---- place by the rigid body, and one item per mesh. Culling, sorting and the
---- per-draw values happen in `SceneList:submit`.
+--- place by the rigid body, and one item per mesh. An entity wholly behind the
+--- eye is left out before its transform is made; the frustum culling, sorting
+--- and per-draw values happen in `SceneList:submit`.
 function RenderCoreSystem:buildPassLists()
     local scene = self.scene
     local passRenderFns = self.passRenderFns
@@ -530,9 +564,9 @@ function RenderCoreSystem:buildPassLists()
     passRenderFns.n = 0
 
     local eye = CameraManager:getEye()
+    local forward = CameraManager:getViewRot():getForward()
 
-    for entity in Registry:view(RenderComp) do
-        local rend = entity:get(RenderComp)
+    for entity, rend in Registry:view(RenderComp) do
         if not rend:isVisible() then goto next_entity end
 
         if rend:getRenderFn() then
@@ -560,15 +594,15 @@ function RenderCoreSystem:buildPassLists()
             -- multiplies by get_scale), so mesh-local extents are scaled by it
             -- to get world extents. No rigid body -> `scale = -1`, the "never
             -- cull" sentinel, and an identity transform.
-            local t = scene:addTransform()
             local rbc = entity:get(RigidBodyComponent)
-            if rbc then
-                local rb = rbc:getRigidBody()
-                rb:getPos(scratchPos)
-                t.cx, t.cy, t.cz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
-                t.scale = rbc:getScale()
-                rb:getToWorldMatrixInto(eye, t.world)
+            local rb = rbc and rbc:getRigidBody()
+            local t
+            if rb then
+                -- Its centre, scale and matrix in one call; nothing for a body behind the eye.
+                t = scene:addBody(rb, eye, forward, boundOf(rend:getMeshes()))
+                if not t then goto next_entity end
             else
+                t = scene:addTransform()
                 t.cx, t.cy, t.cz = 0, 0, 0
                 t.scale = -1
                 local m = t.world.m

@@ -39,6 +39,7 @@ function Loader.defineType()
             void    Mesh_GetBound          (Mesh*, Box3f* out);
             void    Mesh_GetCenter         (Mesh*, Vec3f* out);
             int     Mesh_GetIndexCount     (Mesh const*);
+            int     Mesh_GetIndex          (Mesh const*, int index);
             void    Mesh_LockIndexData     (Mesh*, void (*)(int*, uint64));
             float   Mesh_GetRadius         (Mesh*);
             uint64  Mesh_GetVersion        (Mesh const*);
@@ -126,6 +127,7 @@ function Loader.defineType()
                 getBound          = libphx.Mesh_GetBound,
                 getCenter         = libphx.Mesh_GetCenter,
                 getIndexCount     = libphx.Mesh_GetIndexCount,
+                getIndex          = libphx.Mesh_GetIndex,
                 lockIndexData     = libphx.Mesh_LockIndexData,
                 getRadius         = libphx.Mesh_GetRadius,
                 getVersion        = libphx.Mesh_GetVersion,

@@ -1,0 +1,289 @@
+local Items = require("Shared.Registries.Items")
+local Registry = require("Core.ECS.Registry")
+local QuickProfiler = require("Shared.Tools.QuickProfiler")
+local Economy = require("Modules.Economy.Components")
+local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+
+---Keeps a producing station's orders on its own market (`MarketMakerComponent`): every interval it
+---takes back its orders and posts a bid for each input of its recipes, up to its stock target, and
+---an ask for all it holds of each output. A price is the market's shifting equilibrium for the item
+---(which follows the trades made there), raised for an input the station is short of and an output
+---it has little of, and lowered for a glut. The stock targets are the station's consumption or
+---making of the item over `stockCycles` cycles; an input's target also covers its consumption over
+---`resupplyS` seconds, so a slow supply (ore that miners take minutes to bring) is bid for early.
+---An input whose stock has fallen below `freightBelow` of its target becomes a Supply project of the
+---station's (doc/script/projects.md): a haul contract paying a fee a unit delivered on top of the bid,
+---out of what the station sets aside, so a hauler is paid to bring it even where the price spread
+---alone would not pay the trip.
+---An output's ask never goes below what its inputs cost at the station's own market (`costOf`, times
+---`costFloorFactor`): a station short of its inputs pays dear for them and passes that on, instead of
+---selling at a loss.
+---An input's bid never goes above what the cycle it feeds is worth (`bidCeilings`): its income and
+---its outputs at the station's reference prices, times `bidCeilingFactor`, shared over its inputs at
+---their bids. Short of an input, a station bids it up only as far as running the line still pays: a
+---colony, whose cycles earn a set income, would otherwise pay more for its steel than its cycles earn
+---and run itself broke, and the chain would lose the buyer at its end.
+---@class MarketMakerSystem
+local MarketMakerSystem = Class("MarketMakerSystem", function(self)
+    self:registerVars()
+    self:registerEvents()
+end)
+
+function MarketMakerSystem:registerVars()
+    self.profiler = QuickProfiler("MarketMakerSystem", false, false)
+    self.rng = RNG.FromTime()
+    -- A bid's price over the reference: at an empty stock, and at the target.
+    self.bidEmptyFactor = 1.5
+    self.bidFullFactor = 0.8
+    -- An ask's price over the reference: at an empty stock, and at twice the target or more.
+    self.askEmptyFactor = 1.3
+    self.askGlutFactor = 0.75
+    -- The reference stays within these multiples of the item's start price.
+    self.minReferenceFactor = 0.25
+    self.maxReferenceFactor = 4
+    -- The share of its balance a station commits to its bids.
+    self.bidBudgetShare = 0.8
+    -- The rations a station keeps in its larder for the crews of the ships that dock (`ProvisionsSystem`
+    -- feeds them from it), when it doesn't make rations itself and crews eat
+    -- (`Config.game.people.provisions`).
+    self.larderRations = 30
+    -- Freight contracts: posted below this share of an input's target; the fee a unit is this share
+    -- of the bid at an empty stock (less as it fills); the station commits at most this share of its
+    -- balance to them.
+    self.freightBelow = 0.25
+    self.freightFeeShare = 0.25
+    self.freightBudgetShare = 0.05
+    -- Its Supply projects are done at this share of the input's target stock, and given up after this long.
+    self.supplyDoneShare = 0.5
+    self.supplyGiveUpS = 1800
+    -- An output's ask is at least this multiple of what its inputs cost the station.
+    self.costFloorFactor = 1.0
+    -- A line's inputs are bid for at most this share of what its cycle is worth (income and outputs).
+    self.bidCeilingFactor = 0.85
+end
+
+function MarketMakerSystem:registerEvents()
+    EventBus:subscribe(Event.PreSim, self, self.onPreSim)
+end
+
+---@param e EventData
+function MarketMakerSystem:onPreSim(e)
+    self:update()
+end
+
+function MarketMakerSystem:update()
+    local now = MarketplaceSystem:now()
+    self.profiler:start()
+    for entity, maker in Registry:iterEntities(Economy.MarketMaker) do
+        ---@cast maker MarketMakerComponent
+        local due = maker:getNextRepostAt()
+        if not due then
+            -- Spread the stations' reposts over the interval from the start.
+            maker:setNextRepostAt(now + self.rng:getUniformRange(0, maker:getInterval()))
+        elseif now >= due then
+            self:repost(entity, maker)
+            maker:setNextRepostAt(now + maker:getInterval() * self.rng:getUniformRange(0.8, 1.2))
+        end
+    end
+    self.profiler:stop()
+end
+
+---The price an item is reckoned at on a market.
+---@param marketplace MarketplaceComponent
+---@param itemId integer
+---@return number
+function MarketMakerSystem:referencePrice(marketplace, itemId)
+    local start = MarketplaceSystem:getStartPrice(itemId)
+    local reference = marketplace:getShiftingEquilibrium(itemId) or start
+    return math.max(start * self.minReferenceFactor, math.min(start * self.maxReferenceFactor, reference))
+end
+
+---What a unit of an output costs the station in inputs, at their prices on its own market (the
+---cheapest of its lines that make it); nil for an item none of its lines makes from inputs.
+---@param marketplace MarketplaceComponent
+---@param production ProductionComponent
+---@param itemId integer
+---@return number|nil
+function MarketMakerSystem:costOf(marketplace, production, itemId)
+    local cheapest = nil
+    for _, line in ipairs(production:getLines()) do
+        local recipe, made = line.recipe, 0
+        for _, stack in ipairs(recipe.outputs) do
+            if stack.item.id == itemId then made = made + stack.count end
+        end
+        if made > 0 and #recipe.inputs > 0 then
+            local cost = 0
+            for _, stack in ipairs(recipe.inputs) do
+                cost = cost + self:referencePrice(marketplace, stack.item.id) * stack.count
+            end
+            -- A line making several outputs charges each its share by count.
+            local units = 0
+            for _, stack in ipairs(recipe.outputs) do units = units + stack.count end
+            local perUnit = cost / units
+            if not cheapest or perUnit < cheapest then cheapest = perUnit end
+        end
+    end
+    return cheapest
+end
+
+---The highest price each input may be bid at (`bidCeilingFactor`): for every line that buys it,
+---its bid scaled down so the line's inputs at their bids cost no more than the line's cycle is worth
+---(its income and its outputs at their reference prices); the most any of its lines allows.
+---@param marketplace MarketplaceComponent
+---@param production ProductionComponent
+---@param needed table<integer, boolean> The inputs the station buys now
+---@param bids table<integer, number> Input item id -> its bid price before the ceiling
+---@return table<integer, number> ceilings Input item id -> the most it is bid at
+function MarketMakerSystem:bidCeilings(marketplace, production, needed, bids)
+    local ceilings = {}
+    for _, line in ipairs(production:getLines()) do
+        local recipe = line.recipe
+        local worth, cost = recipe.income or 0, 0
+        for _, stack in ipairs(recipe.outputs) do
+            worth = worth + self:referencePrice(marketplace, stack.item.id) * stack.count
+        end
+        for _, stack in ipairs(recipe.inputs) do
+            cost = cost + (bids[stack.item.id] or self:referencePrice(marketplace, stack.item.id)) * stack.count
+        end
+        local scale = cost > 0 and math.min(1, worth * self.bidCeilingFactor / cost) or 1
+        for _, stack in ipairs(recipe.inputs) do
+            local itemId = stack.item.id
+            if needed[itemId] and bids[itemId] then
+                local most = math.max(1, math.floor(bids[itemId] * scale))
+                ceilings[itemId] = math.max(ceilings[itemId] or 0, most)
+            end
+        end
+    end
+    return ceilings
+end
+
+---@param reference number
+---@param fill number Stock over target
+---@return integer
+function MarketMakerSystem:bidPrice(reference, fill)
+    local t = math.min(1, math.max(0, fill))
+    return math.max(1, math.floor(reference * (self.bidEmptyFactor + (self.bidFullFactor - self.bidEmptyFactor) * t)))
+end
+
+---@param reference number
+---@param fill number Stock over target
+---@return integer
+function MarketMakerSystem:askPrice(reference, fill)
+    local t = math.min(1, math.max(0, fill / 2))
+    return math.max(1, math.ceil(reference * (self.askEmptyFactor + (self.askGlutFactor - self.askEmptyFactor) * t)))
+end
+
+---Takes back the station's orders and posts its bids and asks again.
+---@param entity Entity
+---@param maker MarketMakerComponent
+function MarketMakerSystem:repost(entity, maker)
+    local marketplace = entity:get(Economy.Marketplace)
+    local production = entity:get(Economy.Production)
+    local inventory = entity:get(Economy.Inventory)
+    if not marketplace or not production or not inventory then return end
+
+    -- Taking the orders back first returns their escrow, so the stock and balance below are whole.
+    MarketplaceSystem:cancelOrdersOf(entity, entity)
+    local inputs, outputs = production:getFlows()
+    local inputRates = production:getRates()
+    local ttl = maker:getInterval() * 2
+
+    -- A line whose outputs sit unsold idles, and the station buys no more inputs for it until they
+    -- move (it would only tie its credits up in stock); its other lines (a colony's upkeep, which
+    -- makes nothing to sell) keep buying theirs.
+    local ProductionSystem = require("Modules.Economy.Systems.ProductionSystem")
+    local needed = {}
+    for _, line in ipairs(production:getLines()) do
+        if #line.recipe.outputs == 0 or not ProductionSystem:isStocked(entity, production, inventory, line.recipe) then
+            for _, stack in ipairs(line.recipe.inputs) do needed[stack.item.id] = true end
+        end
+    end
+    local wanted, cost = {}, 0
+    local fees, feeCost = {}, 0
+    -- Its larder: rations for the crews that dock, bought like an input.
+    local rationsId = Items.Consumables.Rations.id
+    if Config.game.people.provisions and not outputs[rationsId] then
+        local stock = InventoryManager:count(inventory, rationsId)
+        if stock < self.larderRations then
+            local price = self:bidPrice(self:referencePrice(marketplace, rationsId), stock / self.larderRations)
+            wanted[#wanted + 1] = { itemId = rationsId, quantity = self.larderRations - stock, price = price }
+            cost = cost + (self.larderRations - stock) * price
+        end
+    end
+    local targets, bids = {}, {}
+    for itemId, perCycle in pairs(inputs) do
+        if needed[itemId] then
+            local target = math.max(perCycle * maker:getStockCycles(), math.ceil(inputRates[itemId] * maker:getResupplyS()))
+            local stock = InventoryManager:count(inventory, itemId)
+            targets[itemId] = target
+            bids[itemId] = self:bidPrice(self:referencePrice(marketplace, itemId), stock / target)
+        end
+    end
+    local ceilings = self:bidCeilings(marketplace, production, needed, bids)
+    for itemId in pairs(inputs) do
+        if not needed[itemId] then goto next_input end
+        local target = targets[itemId]
+        local stock = InventoryManager:count(inventory, itemId)
+        if stock < target then
+            local price = math.min(bids[itemId], ceilings[itemId] or bids[itemId])
+            wanted[#wanted + 1] = { itemId = itemId, quantity = target - stock, price = price }
+            cost = cost + (target - stock) * price
+            local fill = stock / target
+            if fill < self.freightBelow then
+                local fee = math.floor(price * self.freightFeeShare * (1 - fill / self.freightBelow))
+                if fee > 0 then
+                    fees[itemId] = { fee = fee, wanted = target - stock, target = target }
+                    feeCost = feeCost + fee * (target - stock)
+                end
+            end
+        end
+        ::next_input::
+    end
+    -- A station that can't pay for every bid scales them all down alike.
+    local budget = AccountManager:balanceOf(entity) * self.bidBudgetShare
+    local scale = cost > budget and budget / cost or 1
+    for _, bid in ipairs(wanted) do
+        local quantity = math.floor(bid.quantity * scale)
+        if quantity > 0 then
+            MarketplaceSystem:postBid(entity, entity, bid.itemId, quantity, bid.price, ttl)
+        end
+    end
+    -- An input it runs short of is a Supply project (doc/script/projects.md): the station sets aside
+    -- what the delivery fees for it would cost (scaled down alike past `freightBudgetShare` of its
+    -- balance) and posts a haul contract for it, done once its stock is back to `supplyDoneShare` of
+    -- the target, given up after `supplyGiveUpS`. Its market fees stay at none.
+    local feeBudget = AccountManager:balanceOf(entity) * self.freightBudgetShare
+    local feeScale = feeCost > feeBudget and (feeCost > 0 and feeBudget / feeCost or 0) or 1
+    local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
+    local open = {}
+    for _, project in ipairs(ProjectManager:openOf(entity.id, "Supply")) do
+        open[ProjectManager:dataOf(project).target.item] = true
+    end
+    for itemId, need in pairs(fees) do
+        local budget = math.floor(need.fee * feeScale) * need.wanted
+        if not open[itemId] and budget > 0 then
+            ProjectManager:create({ kind = "Supply", ownerId = entity.id, budget = budget,
+                target = { station = entity.id, item = itemId, quantity = math.ceil(need.target * self.supplyDoneShare) },
+                failIf = { "After", time = MarketplaceSystem:now() + self.supplyGiveUpS } })
+        end
+    end
+    maker:setFreightFees({})
+
+    for itemId, perCycle in pairs(outputs) do
+        -- An item the station also consumes is kept for its own lines.
+        if not inputs[itemId] then
+            local stock = InventoryManager:count(inventory, itemId)
+            if stock > 0 then
+                local target = perCycle * maker:getStockCycles()
+                local price = self:askPrice(self:referencePrice(marketplace, itemId), stock / target)
+                local cost = self:costOf(marketplace, production, itemId)
+                if cost then price = math.max(price, math.ceil(cost * self.costFloorFactor)) end
+                MarketplaceSystem:postAsk(entity, entity, itemId, stock, price, ttl)
+            end
+        end
+    end
+end
+
+return MarketMakerSystem()

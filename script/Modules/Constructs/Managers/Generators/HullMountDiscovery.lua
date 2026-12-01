@@ -77,7 +77,10 @@ local function pointOnTriangle(point, triangle, tolerance)
     local ny = abz * acx - abx * acz
     local nz = abx * acy - aby * acx
     local normalLength = math.sqrt(nx * nx + ny * ny + nz * nz)
-    if normalLength <= 0.000001 then
+    -- Degenerate only relative to the triangle's own size: a generated hull is scaled to unit radius,
+    -- and its small faces (where rings bunch up) are far below any absolute area threshold.
+    local edgeScale = (abx * abx + aby * aby + abz * abz) * (acx * acx + acy * acy + acz * acz)
+    if normalLength <= 1e-9 * math.sqrt(edgeScale) then
         return false
     end
 
@@ -95,7 +98,7 @@ local function pointOnTriangle(point, triangle, tolerance)
     local d20 = apx * abx + apy * aby + apz * abz
     local d21 = apx * acx + apy * acy + apz * acz
     local denominator = d00 * d11 - d01 * d01
-    if math.abs(denominator) <= 0.000001 then
+    if math.abs(denominator) <= 1e-9 * d00 * d11 then
         return false
     end
 
@@ -212,7 +215,9 @@ local function collectSurfaceCandidates(mesh, desiredNormal, minNormalDot)
                 local ny = e1z * e2x - e1x * e2z
                 local nz = e1x * e2y - e1y * e2x
                 local normalLength = math.sqrt(nx * nx + ny * ny + nz * nz)
-                if normalLength > 0.000001 then
+                -- Not degenerate (relative to its own edges: small faces of a unit-sized hull count).
+                local edgeScale = math.sqrt((e1x * e1x + e1y * e1y + e1z * e1z) * (e2x * e2x + e2y * e2y + e2z * e2z))
+                if normalLength > 1e-9 * edgeScale and normalLength > 0 then
                     local dot = (nx * desiredNormal.x + ny * desiredNormal.y + nz * desiredNormal.z)
                         / (normalLength * desiredLength)
                     if dot >= minNormalDot then
@@ -453,12 +458,94 @@ local function deriveMountSpecs(structuralSockets)
     return mountSpecs
 end
 
+-- Discoveries made so far, by hull mesh (weak: a mesh no ship uses goes) and then by the seed, the
+-- specifications and the options. Ships of one design share a mesh, and discovery walks the mesh
+-- with many rays, so a faction's second fighter of a design gets its mounts at no cost.
+local discoveries = setmetatable({}, { __mode = "k" })
+
+local ffi = require("ffi")
+
+---A copy of a discovery's mounts that the caller may change (cdata values are copied too).
+---@param value any
+---@return any
+local function copyDeep(value)
+    if rawtype(value) == "table" then
+        local copy = {}
+        for key, inner in pairs(value) do copy[key] = copyDeep(inner) end
+        return setmetatable(copy, getmetatable(value))
+    elseif rawtype(value) == "cdata" then
+        return ffi.new(ffi.typeof(value), value)
+    end
+    return value
+end
+
+---@param mountSpecs table[]|nil
+---@param seed integer
+---@param options table
+---@return string
+---A string of what `value` holds, the same for equal content: tables by their sorted keys, numbers
+---to 6 digits, vectors and quaternions (cdata) by their components. A table's address would differ
+---for every ship, though ships of a design carry equal sockets.
+---@param value any
+---@return string
+local function signature(value)
+    local kind = type(value)
+    if kind == "number" then return string.format("%.6g", value) end
+    if kind == "table" then
+        local keys = {}
+        for key in pairs(value) do keys[#keys + 1] = key end
+        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        local parts = {}
+        for i, key in ipairs(keys) do parts[i] = tostring(key) .. "=" .. signature(value[key]) end
+        return "{" .. table.concat(parts, ",") .. "}"
+    end
+    if kind == "cdata" then
+        local ok, w = pcall(function() return value.w end)
+        local xyz = string.format("%.6g,%.6g,%.6g", value.x, value.y, value.z)
+        return "(" .. xyz .. (ok and w and string.format(",%.6g", w) or "") .. ")"
+    end
+    return tostring(value)
+end
+
+local function discoveryKey(mountSpecs, seed, options)
+    local parts = { tostring(seed) }
+    for _, spec in ipairs(mountSpecs or {}) do
+        parts[#parts + 1] = table.concat({ tostring(spec.mountId), tostring(spec.zone), tostring(spec.side),
+            tostring(spec.surfaceBand), tostring(spec.mountSizeClass), tostring(spec.mountRole), tostring(spec.pairId) }, ",")
+    end
+    for _, name in ipairs({ "maxAttempts", "minSpacing", "minNormalDot", "requireStructuralSockets", "enforceZoneSide",
+        "minimumFootprintRadius", "mirrorTolerance", "socketTolerance", "minimumForwardClearance" }) do
+        parts[#parts + 1] = tostring(options[name])
+    end
+    parts[#parts + 1] = signature(options.structuralSockets)
+    return table.concat(parts, "|")
+end
+
 ---@param mesh Mesh Generated hull mesh in local coordinates
 ---@param seed integer Deterministic discovery seed
 ---@param mountSpecs table[] Ordered mount descriptors: {mountId, zone, side, normal?, facing?}
 ---@param options table|nil {maxAttempts, minSpacing, minNormalDot, structuralSockets, requireStructuralSockets, enforceZoneSide}
----@return table[] mounts
+---@return table[] mounts A copy of the discovery for this mesh, seed, specifications and options, made
+---once (discovery is deterministic in them)
 function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
+    assert(mesh, "hull mount discovery requires a generated mesh")
+    local byKey = discoveries[mesh]
+    if not byKey then
+        byKey = {}
+        discoveries[mesh] = byKey
+    end
+    local key = discoveryKey(mountSpecs, seed, options or {})
+    if not byKey[key] then byKey[key] = self:discoverUncached(mesh, seed, mountSpecs, options) end
+    return copyDeep(byKey[key])
+end
+
+---`discover` without the cache.
+---@param mesh Mesh
+---@param seed integer
+---@param mountSpecs table[]
+---@param options table|nil
+---@return table[] mounts
+function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
     assert(mesh, "hull mount discovery requires a generated mesh")
     assert(seed ~= nil, "hull mount discovery requires a seed")
 

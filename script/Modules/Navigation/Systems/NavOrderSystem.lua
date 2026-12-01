@@ -15,6 +15,7 @@ local CostZones           = require("Shared.Helpers.CostZones")
 local NavZoneSystem       = require("Modules.Navigation.Systems.NavZoneSystem")
 local NavRateSystem       = require("Modules.Navigation.Systems.NavRateSystem")
 local Stagger             = require("Shared.Helpers.Stagger")
+local NavSpeedCaps        = require("Shared.Helpers.NavSpeedCaps")
 
 local Phase   = PlanFlight.Phase
 local Status  = Enums.NavOrderStatus
@@ -48,7 +49,7 @@ local FLIGHT_EVENTS = {
 ---@field order Entity
 ---@field ship Entity
 ---@field slot integer The ship's agent
----@field handler OrderHandler|nil Nil for a Hold
+---@field handler OrderHandler|nil Nil for a Hold or a Seek
 ---@field goal OrderGoal|nil
 ---@field facing FacingGoalComponent|nil What the nose is to face, when the order says
 ---@field zoneSignature integer `CostZones.signature` of this frame
@@ -69,6 +70,8 @@ end
 ---@return boolean
 local function flownByOrders(ship)
     return ControlOwnerSystem:ownerOf(ship) == Enums.ControlOwner.Orders
+        -- A ship without control input (a virtual ship, `DormantShipSystem`) is moved by its own mover.
+        and ship:get(ConstructComponents.ControlInput) ~= nil
 end
 
 ---Takes a ship's agent out of the world. The control input is not touched: whoever owns it now
@@ -79,6 +82,7 @@ local function detachAgent(world, ship)
     local agent = ship:get(Components.NavAgent)
     if not agent then return end
     world:getNav():removeAgent(agent:getSlot())
+    NavSpeedCaps.forget(agent:getSlot())
     world:unassign(agent:getSlot())
     ship:remove(Components.NavAgent)
     ship:remove(Components.NavRate)
@@ -102,6 +106,8 @@ local function attachAgent(world, ship, rb)
     world:reserve(nav:slotCount())
     world:assign(slot, ship.id)
     ship:add(Components.NavAgent(slot))
+    local maxSpeed = ship:get(Components.MaxSpeed)
+    if maxSpeed then NavSpeedCaps.limit(nav, slot, maxSpeed:getSpeed()) end
 end
 
 ---Drops the flight's plan and the refresh of it that is out; a reply still to come is thrown away.
@@ -115,6 +121,20 @@ local function dropPlans(flight)
     flight.legsBefore = 0
 end
 
+---Takes the behaviour a tracking order (Orbit, Follow) gave the ship's agent off it: the agent
+---outlasts the order, and a behaviour left on it would go on reading the order's target (a panic in
+---the world's step once that target's body has left).
+---@param world NavWorldComponent
+---@param ship Entity|nil
+---@param flight OrderFlightComponent
+local function dropTracking(world, ship, flight)
+    if not flight.tracking then return end
+    flight.tracking = false
+    local agent = ship and ship:get(Components.NavAgent)
+    local slot = agent and agent:getSlot()
+    if slot then world:getNav():clearBehaviour(slot) end
+end
+
 ---Ends an order: its status, its plan, its place in the ship's queue, the ship's agent if the queue
 ---is empty, and the event that announces it.
 ---@param world NavWorldComponent
@@ -126,7 +146,9 @@ local function endOrder(world, order, ship, status, failure)
     local orderStatus = order:get(Components.OrderStatus)
     orderStatus:setStatus(status)
     if failure then orderStatus:setFailure(failure) end
-    dropPlans(order:get(Components.OrderFlight))
+    local flight = order:get(Components.OrderFlight)
+    dropTracking(world, ship, flight)
+    dropPlans(flight)
 
     if ship then
         local queue = ship:get(Components.OrderQueue)
@@ -141,13 +163,22 @@ local function endOrder(world, order, ship, status, failure)
     EventBus:dispatch(Event[END_EVENTS[status]], order.id)
 end
 
----Removes the agents whose ship is gone, before the world steps: it panics if an agent's body has left.
+---Removes the agents whose ship is gone or out of the physics world (virtual), before the world steps:
+---it panics if an agent's body has left.
 ---@param world NavWorldComponent
 local function dropLostAgents(world)
+    local Dormant = require("Modules.Presence").Components.Dormant
     for slot, shipId in world:slots() do
-        if not Registry:getEntityById(shipId) then
+        local ship = Registry:getEntityById(shipId)
+        if not ship then
             world:getNav():removeAgent(slot)
+            NavSpeedCaps.forget(slot)
             world:unassign(slot)
+        elseif ship:get(Dormant) or not bodyOf(ship) or not world:getNav():hasBody(slot) then
+            -- A ship whose body has left the physics world (gone virtual, its order ended or not),
+            -- or left and came back as a new body, leaves the world too: the step reads every
+            -- agent's body. Its order attaches it again from the body it has now.
+            detachAgent(world, ship)
         end
     end
 end
@@ -174,13 +205,14 @@ end
 ---because the ship's controls belong to someone else: its plan is dropped and it will begin again
 ---from where the ship is. What the order itself holds (a Patrol's point, an Orbit's plane, its
 ---target and facing) stays.
+---@param world NavWorldComponent
 ---@param order Entity
 ---@param ship Entity
-local function suspendOrder(order, ship)
+local function suspendOrder(world, order, ship)
     local flight = order:get(Components.OrderFlight)
+    dropTracking(world, ship, flight)
     dropPlans(flight)
     flight.begun = false
-    flight.tracking = false
     order:get(Components.OrderStatus):setStatus(Status.Suspended)
     disengageDrive(ship)
     EventBus:dispatch(Event[TRANSITION_EVENTS.suspended], order.id)
@@ -195,7 +227,18 @@ local function resumeOrder(order)
     EventBus:dispatch(Event[TRANSITION_EVENTS.resumed], order.id)
 end
 
----Starts a head order that has not begun: the ship gets its agent, and a Hold its goal.
+---Gives the agent a Seek order's point, when the order moved it (or has just begun).
+---@param world NavWorldComponent
+---@param head OrderHead
+---@param seek SeekOrderComponent
+local function aimSeek(world, head, seek)
+    local flight = head.order:get(Components.OrderFlight)
+    if flight.seekRevision == seek:getRevision() then return end
+    flight.seekRevision = seek:getRevision()
+    world:getNav():setSeek(head.slot, seek:getPoint(), NavConfig.pointArrival(), seek:getPassSpeed())
+end
+
+---Starts a head order that has not begun: the ship gets its agent, and a Hold or a Seek its goal.
 ---@param world NavWorldComponent
 ---@param head OrderHead
 local function beginOrder(world, head)
@@ -213,7 +256,13 @@ local function beginOrder(world, head)
     -- Nor is a detour held from it.
     world:getNav():refresh(head.slot)
     if not head.handler then
-        world:getNav():setHold(head.slot, NavConfig.pointArrival())
+        local seek = head.order:get(Components.SeekOrder)
+        if seek then
+            flight.seekRevision = nil
+            aimSeek(world, head, seek)
+        else
+            world:getNav():setHold(head.slot, NavConfig.pointArrival())
+        end
         head.order:get(Components.OrderStatus):setStatus(Status.Active)
     end
 end
@@ -275,7 +324,7 @@ end
 local function startPlan(world, head, key, announce)
     local flight = head.order:get(Components.OrderFlight)
     -- An arc holds the agent to the corner's speed, which only the follower of that plan lifts.
-    if PlanFlight.onArc(flight.plan) then world:getNav():setSpeedCap(head.slot, math.huge) end
+    if PlanFlight.onArc(flight.plan) then NavSpeedCaps.cap(world:getNav(), head.slot, math.huge) end
     dropPlans(flight)
     flight.plan = beginPlan(head)
     -- The ship's course changes: the detour held for the old goal is not for this one.
@@ -631,11 +680,24 @@ local function collectHeads(world)
                 heads[#heads + 1] = { order = order, ship = ship, handler = OrderHandlers[navOrder:getKind()],
                     facing = order:get(Components.FacingGoal) }
             elseif ship and order:get(Components.OrderFlight).begun then
-                suspendOrder(order, ship)
+                suspendOrder(world, order, ship)
             end
         end
     end
     return heads
+end
+
+---Whether a tracking order's target (a Follow's leader, an Orbit's target) has its body in the
+---physics world: not gone, and not a virtual ship (`DormantShipSystem`), whose body is out of it.
+---@param order Entity
+---@return boolean
+local function trackedInScene(order)
+    local follow, orbit = order:get(Components.FollowOrder), order:get(Components.OrbitOrder)
+    local id = (follow and follow:getLeaderEntityId()) or (orbit and orbit:getTargetEntityId())
+    local target = id and Registry:getEntityById(id)
+    if not target then return false end
+    return target:get(require("Modules.Presence").Components.Dormant) == nil
+        and bodyOf(target) ~= nil
 end
 
 ---Steps the world and copies what it computed.
@@ -661,7 +723,16 @@ function NavOrderSystem:update(dt)
         beginOrder(world, head)
         NavAgentHelper.setFrameFromWell(world:getNav(), head.slot, head.ship)
         if head.facing then aimFacing(world, head) end
+        local seek = not head.handler and head.order:get(Components.SeekOrder)
+        if seek and not head.order:get(Components.OrderStatus):hasEnded() then aimSeek(world, head, seek) end
         if head.handler and not head.order:get(Components.OrderStatus):hasEnded() then aimGoal(world, head, dt) end
+    end
+    -- A tracked target whose body has left the physics world since (gone, or gone virtual) is let go:
+    -- the world would read it in its step. The order plans again, and tracks it again (bringing it
+    -- back into the scene) when it comes near.
+    for _, head in ipairs(heads) do
+        local flight = head.order:get(Components.OrderFlight)
+        if flight.tracking and not trackedInScene(head.order) then dropTracking(world, head.ship, flight) end
     end
     local changed = self.zones:update()
     self.rates:update(world, dt, heads, changed)
@@ -679,6 +750,17 @@ function NavOrderSystem:update(dt)
             end
         end
     end
+end
+
+---Ends an order done that something other than the world flew: a virtual ship's mover
+---(`DormantShipSystem`) when the ship has arrived.
+---@param order Entity
+function NavOrderSystem:complete(order)
+    local world = firstWorld()
+    local status = order:get(Components.OrderStatus)
+    if not world or status:hasEnded() then return end
+    local navOrder = order:get(Components.NavOrder)
+    endOrder(world, order, Registry:getEntityById(navOrder:getShipId()), Status.Done)
 end
 
 ---Cancels every order that has not ended; used when the world goes.

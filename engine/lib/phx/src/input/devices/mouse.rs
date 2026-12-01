@@ -100,15 +100,20 @@ impl MouseState {
     }
 
     pub fn update_position(&mut self, x: f32, y: f32) -> bool {
-        let prev_pos = self.position;
-
         self.position = Vec2::new(x, y);
 
-        self.axis_state
-            .update(MouseControl::DeltaX as _, x - prev_pos.x)
-            && self
-                .axis_state
-                .update(MouseControl::DeltaY as _, y - prev_pos.y)
+        // The delta axes are the raw motion's (`update_raw_delta`): cursor moves come with raw
+        // motion too, and counting both would count each move twice.
+        self.control_state.update()
+    }
+
+    /// Adds motion to the delta axes: a frame can have many motion events, and the axes hold their
+    /// sum (they are zeroed each frame, in `reset`).
+    fn add_delta(&mut self, dx: f32, dy: f32) -> bool {
+        let x = self.axis_state.value(MouseControl::DeltaX as _) + dx;
+        let y = self.axis_state.value(MouseControl::DeltaY as _) + dy;
+        self.axis_state.update(MouseControl::DeltaX as _, x)
+            && self.axis_state.update(MouseControl::DeltaY as _, y)
             && self.control_state.update()
     }
 
@@ -119,10 +124,7 @@ impl MouseState {
     }
 
     pub fn update_raw_delta(&mut self, dx: f32, dy: f32) -> bool {
-        // Directly set the axis values for delta without relying on absolute position.
-        self.axis_state.update(MouseControl::DeltaX as _, dx)
-            && self.axis_state.update(MouseControl::DeltaY as _, dy)
-            && self.control_state.update()
+        self.add_delta(dx, dy)
     }
 }
 

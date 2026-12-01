@@ -31,6 +31,12 @@ function CursorManager:confined()
     self:set(true, CursorGrabMode.Confined)
 end
 
+--- Convenience: hidden cursor kept in the window: its position still steers, and the HUD draws its
+--- own marker there (the chase camera's flight)
+function CursorManager:hiddenConfined()
+    self:set(false, CursorGrabMode.Confined)
+end
+
 --- Convenience: locked cursor (hidden, locked for FPS-style input)
 function CursorManager:locked()
     self:set(false, CursorGrabMode.Locked)

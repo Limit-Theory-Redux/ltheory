@@ -1,0 +1,142 @@
+# Docked station screens
+
+While the player's ship is docked, the docked station screens fill the window in place of the flight
+HUD. They follow the docked layouts' frame:
+
+- **The rail**, on the left: the station's name and owner, the player's credits (with the change since
+  docking), the screens by section (Ship, Occupation, Market) and the Undock button.
+- **The top strip**: an alert when the market runs short of an item, the market's prices with their
+  change over the latest trades, and short messages (an order placed, filled, expired or cancelled).
+- **The chosen screen**, in the rest.
+
+Built: every screen but the Scanner database, which the rail lists dimmed (picking it says it is
+not built yet). J (or F) still undocks, as in
+flight.
+
+## The commodity exchange
+
+The station's market by item group:
+
+- **Groups**: the item groups the station trades (or the ship carries something of), with how many
+  items in each. A dot marks a group with an item in short supply, in high demand or volatile.
+- **Items**: each item of the group with its latest trades as a small line, its best bid and ask, the
+  change over those trades, and the balance of demand and supply with the market's conditions (low
+  supply, high demand, volatile, high supply, low demand). Under the name: what the ship holds, and a
+  delivery contract's fee when a Supply project pays one for delivering the item here.
+- **The chosen item**: its last trade price, bid and ask, conditions, start price, and a chart of the
+  latest trades (price line, last and start price, traded quantities).
+- **Order book**: the market's asks (offers) and bids (requests) for the item, with each trader, the
+  station's own order marked "(station)" and the player's "You", and bars for the depth from the best
+  price. Clicking an offer sets the form to buy at its price; clicking a request, to sell at its price.
+- **Create order**: an order at a limit price, starting from the best price on the other side (Bid,
+  Mid and Ask set it to those, the steps move it by about 1%). What meets the limit trades at once,
+  each trade halfway between the two prices as the market settles; the rest waits in the book. The
+  form shows what fills now and what would rest, the total, the market tax, any contract fees and the
+  account after, and why less can trade than asked (the player's credits at the limit, the hold's
+  room, what the ship carries).
+- **My orders**: the player's orders, the newest first: what each has traded, its limit and where it
+  stands (placed, partly filled, filled, cancelled, expired), with a button to cancel an open one and
+  one to clear the ended ones. A message tells when a waiting order fills or expires.
+
+The figures come from `PlayerTrade` (see [the player in the economy](player.md)): `rows` for the
+table, `detail` for the chosen item, `estimate` for the form, `place`, `orders` and `cancel` for the
+orders, so the form's estimate and the order are worked out the same way.
+
+## Projects
+
+Two views under one tab strip: **Builder**, where the player builds and starts operations, and
+**Running**, where everything that runs is followed. The data and the runs are `PlayerOperations`'
+(see [the player in the economy](player.md#operations)); the projects are the project manager's own
+([projects](projects.md)).
+
+**Builder**, left to right:
+
+- **The library**: the player's operations (their steps, once or loop, ACTIVE while one runs) or
+  tasks (kind and target, ACTIVE while a running operation uses one), with New operation / New task.
+- **The operation**: its code and name, Start / Stop, Copy and Delete (not while it runs); Settings,
+  once or in a loop from a step; its steps in order, each with its kind, name and when it is done,
+  moved with the arrows, taken out with the cross, and added from the library or as a new task; and
+  its runs (when it started, its step and round, how it stands, its last log line), each opening on
+  Running.
+- **The task**: its kind (Escort is listed but marked: it doesn't run for the player in the code
+  yet), its target (station, item and how many more for Supply; station for Secure and Guard; a
+  hostile ship for a bounty; a role, and for Fleet how many, for Build ship and Fleet), when it is done in words and in the project
+  manager's terms, how (its kind's methods, tried in order), who may take its contracts (own ships,
+  allied, anyone), the money it puts in each run, and when it gives up.
+
+The operation's name is its first step's. Pickers open a list of choices under the field; numbers
+change with steps either side.
+
+**Running** lists the projects in a table: presets for the player's open projects (Mine), everyone's
+open ones, the player's that need attention (failed, out of money for their contract, or still
+finding a way), industry, security and the player's ended ones; kind chips to filter; grouping by
+operation, owner, kind or none; sorting by project, kind, status, held or spent (a header's second
+click turns it round, a third drops it); the wheel or the arrows to scroll; a project's sub-projects
+under it. Each line has its kind, its operation and step (the player's) or owner, its status, its
+progress (a Supply step of the player's counts what came in since it started), and what its escrow
+holds and has paid out. The drawer shows the chosen project: Stop, Add funds (500 into its escrow)
+and Open in builder for the player's, and a button to the step its run is on now; its money, its
+progress, its contract on the job board, when it is done and when it gives up; its breakdown; and its
+operation's log.
+
+## Cargo hold, Fleets, Contracts and Shipyard
+
+- **Cargo hold**: what the ship carries, how full the hold is by mass, and for each item this
+  station's bid, a delivery contract's fee here and what the lot would fetch; Sell... opens the item
+  on the commodity exchange (`PlayerManager:cargo`, the market's rows).
+- **Fleets**: the player's ships (`PlayerFleet:ships`): what each does, what it has earned and
+  carries, and its standing orders as toggles (any work, trade, mine, security, escort; mine only for
+  a ship with a laser, escort only for an armed one).
+- **Contracts**: the contracts the player's ship may take (`PlayerContracts:open`), best paying first,
+  with who posted each and how it pays the player.
+- **Shipyard**: the ships the station sells (`PlayerFleet:offers`): a card a kind with what it can
+  do, its price, whether a hull is in stock, and a buy button; with none in stock it points to a
+  Build ship project.
+
+- **Ship overview** and **Loadout**, read only (`PlayerShipInfo:summary`): the ship's hull, flight
+  profile, mass, top speed, travel drive, engines, hull, shield and hold; and each mount with its
+  place, size class, role and weapon (from the ship's weapon battery when it is armed).
+- **Factions** (`FactionManager`): each faction's kind, stations, ships, stance toward the player and
+  wars, and the relations of the station owner's faction, -1 to 1.
+- **Finances** (`PlayerFinancesSystem`): the balance over time, money in and out in the last hour,
+  the ledger by category with each one's share, and each ship's earnings.
+- **Global market** (`PlayerIntel:market`): each item's best bid and best ask in the system and
+  where, the spread and how many markets trade it; the item picked shows each market's prices.
+- **Data & intel** (`PlayerIntel:stations`, `:hotspots`): the markets by distance, with owner,
+  threat and items traded, and the danger hotspots, the most dangerous first.
+
+`Testbeds/DockedScreens` docks at the shipyard, buys two ships and some cargo, opens each built
+screen in turn and checks it draws and reads what it should (`LTHEORY_DOCKED_SHOTS=<dir>` saves a
+screenshot of each).
+
+## The code
+
+`script/UI/HmGui/Views/Gameplay/Docked/`:
+
+| File | What it holds |
+|---|---|
+| `DockedScreen.lua` | The frame: the rail, the top strip with its messages, and which screen shows. `update` follows the docking (a new visit per docking), `draw` draws it. |
+| `Commodities.lua` | The commodity exchange. |
+| `Projects.lua` | The Projects screen: the Builder / Running tabs, and how each view opens the other. |
+| `ProjectsBuilder.lua` | Builder: the library, the operation and the task editor. |
+| `ProjectsRunning.lua` | Running: the table and the drawer. |
+| `ProjectsLook.lua` | What the Projects views share: kind labels, status chips, the clock, fields, the picker and the stepper. |
+| `CargoHold.lua`, `Fleets.lua`, `Contracts.lua`, `Shipyard.lua` | The Cargo hold, Fleets, Contracts and Shipyard screens. |
+| `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, chips, buttons, the currency mark, money, line charts and balance bars. |
+
+The In_Game view (`Views/Gameplay/InGame.lua`) calls `DockedScreen.update` every frame and draws the
+screens while docked; it hides the flight HUD meanwhile. World labels and the aim marker, which draw
+after the GUI, are hidden too.
+
+The screens are raw HmGui, drawn every frame (immediate mode), since their lists change with the
+market. Sizes are design pixels of a 1920 x 1080 screen; the frame scales them to fit the window,
+enlarged by the UI Scale setting as far as the layout still fits. A clickable piece begins its
+container, asks `Style.hover()` whether the mouse was over it in the last frame, and acts when
+`Style.pressed()` says the left button went down this frame; `Style.button` does both.
+
+### Adding a screen
+
+Write a module with a `draw(ctx)` function that fills the content area, and give its rail entry that
+function in `SECTIONS` (`DockedScreen.lua`). `ctx` carries the station, its name, the market's rows
+(read a few times a second), `notify(text)` for a message and `refresh()` to read the market again
+at once. `DockedScreen.show(name)` opens a built screen by its rail name.
