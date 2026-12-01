@@ -217,6 +217,13 @@ function Renderer:setStarLight(color) end
 ---@param irMap TexCube
 function Renderer:setEnvironment(envMap, irMap) end
 
+-- Set the space fog's froxel grid (`fogGrid` of group 0,
+-- `res/shader/include/fog_grid.glsl`) of the passes that begin from now
+-- on (and of the open pass). Without one, shaders read the default white
+-- texture: no-fog frames bind a grid that holds no fog instead.
+---@param grid Tex2D
+function Renderer:setFogGrid(grid) end
+
 -- Create a bind group from `desc`; bind it in a pass with
 -- `pass:setBindGroup(group, bindGroup)`. It is released when the returned
 -- object is collected.
