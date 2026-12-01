@@ -80,6 +80,8 @@ Config.render.cinematic = {
     -- The look behind the main menu (attract mode): no bars over the menu
     attractLook = {
         letterbox = 0,
+        -- The subject low and to the right, clear of the title and the menu
+        frameOffset = { 0.38, -0.42 },
         grain     = 0.015,
         vignette  = 0.5,
         dof       = false,

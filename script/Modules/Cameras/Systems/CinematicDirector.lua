@@ -436,11 +436,25 @@ function CinematicDirector:update()
     self:place(eye, look, up, fov, state)
 end
 
---- The camera at `eye` looking at `look`, and the focus on the subject.
+--- The camera at `eye` looking at `look`, and the focus on the subject. The
+--- look's `frameOffset` ({ x, y }, shares of the half-frame, + right and up)
+--- puts the subject off the centre: the camera turns the other way.
 ---@private
 function CinematicDirector:place(eye, look, up, fov, state)
     local transform = self.camera:get(PhysicsComponents.Transform)
     transform:setPos(Position(eye.x, eye.y, eye.z))
+    local cfg = Config.render.cinematic
+    local offset = (self.attract and cfg.attractLook or cfg.look).frameOffset
+    if offset then
+        local toLook = V.sub(look, eye)
+        local d = V.len(toLook)
+        local fwd = V.norm(toLook)
+        local right = V.norm(V.cross(fwd, up), { x = 1, y = 0, z = 0 })
+        local camUp = V.cross(right, fwd)
+        local halfH = d * math.tan(math.rad(fov) * 0.5)
+        local halfW = halfH * Window:width() / math.max(Window:height(), 1)
+        look = V.add(look, V.add(V.scale(right, -offset[1] * halfW), V.scale(camUp, -offset[2] * halfH)))
+    end
     local dir = V.norm(V.sub(look, eye))
     transform:setRot(Quat.FromLook(Vec3f(dir.x, dir.y, dir.z), Vec3f(up.x, up.y, up.z)))
     CameraManager:setFovOverride(fov)
