@@ -445,6 +445,8 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
         targetEntity = targetEntity,
         bodyMesh = nil,
     })
+    -- The ship that fired it: its own hull is never hit (the mount sits inside its bounds).
+    entity:get(ConstructComponents.Projectile).sourceShip = self.ship
     table.insert(self.projectiles, {
         entity = entity,
         body = entity:get(PhysicsComponents.RigidBody):getRigidBody(),
