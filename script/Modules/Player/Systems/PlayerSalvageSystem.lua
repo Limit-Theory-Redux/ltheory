@@ -15,8 +15,8 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---Salvage for the player's ship. Every `scanS` it finds the wreck in reach: the nearest one in view
 ---(its hulk, or its debris field's largest piece) within `reachM` of the ship, past its hull. While
 ---the player holds the salvage key (`cut`) the ship's salvage laser cuts into it at `rate` units a
----second, the most valuable first (the parts and cargo that came through, by their start price, then
----the hull's scrap), into the hold while there is room; what it holds is then the player's to sell at
+---second, the most valuable first that the hold has room for (the parts and cargo that came through,
+---by their start price, then the hull's scrap); what it holds is then the player's to sell at
 ---a station's market. A salvaged-out wreck is gone (`WreckSystem`), and a debris field loses its
 ---pieces as it goes. `status` is what the HUD shows. Runs at PreSim.
 ---@class PlayerSalvageSystem
@@ -42,6 +42,8 @@ function PlayerSalvageSystem:registerVars()
     -- What it took last, and why it stopped, for the HUD.
     self.lastItem = nil
     self.problem = nil
+    -- Whether something other than the player holds the key down (a scenario showing salvage).
+    self.held = false
 end
 
 function PlayerSalvageSystem:registerEvents()
@@ -78,18 +80,28 @@ function PlayerSalvageSystem:scan(ship)
     return best
 end
 
----What to cut next from a wreck: its most valuable item left, the scrap last.
+---What to cut next from a wreck: its most valuable item left that the hold has room for, the scrap
+---last.
 ---@param data WreckComponent
----@return integer|nil itemId
-local function nextItem(data)
-    local best, bestPrice = nil, -1
+---@param inventory InventoryComponent
+---@return integer|nil itemId, boolean full Nil and true when something is left but none of it fits
+local function nextItem(data, inventory)
+    local best, bestPrice, left = nil, -1, false
     for itemId, quantity in pairs(data:getCargo()) do
         local item = quantity > 0 and Items:getDefinition(itemId)
         local price = item and item.startEquilibriumPrice or 0
-        if item and price > bestPrice then best, bestPrice = itemId, price end
+        if item then
+            left = true
+            if price > bestPrice and InventoryManager:getRoomFor(inventory, itemId) > 0 then best, bestPrice = itemId, price end
+        end
     end
-    if best then return best end
-    return data:getScrap() >= 1 and Items.Waste.Scrap.id or nil
+    if best then return best, false end
+    local scrapId = Items.Waste.Scrap.id
+    if data:getScrap() >= 1 then
+        if InventoryManager:getRoomFor(inventory, scrapId) > 0 then return scrapId, false end
+        left = true
+    end
+    return nil, left
 end
 
 ---@param e EventData
@@ -114,6 +126,7 @@ end
 ---Holds the laser on (`down` true) or off, as the salvage key is.
 ---@param down boolean
 function PlayerSalvageSystem:cut(down)
+    down = down or self.held
     if down and self.inReach then
         self.cutting = true
     elseif self.cutting then
@@ -133,15 +146,11 @@ function PlayerSalvageSystem:cutStep(ship, dt)
     local wreck = self.inReach
     local data = wreck and Registry:hasEntity(wreck) and wreck:get(Salvage.Wreck)
     local inventory = ship:get(Economy.Inventory)
-    local itemId = data and nextItem(data)
-    if not itemId or not inventory then
+    local itemId, full = nil, false
+    if data and inventory then itemId, full = nextItem(data, inventory) end
+    if not itemId then
         WreckSystem:salvageLaser(ship, self.laser, nil, false)
-        self.problem = data and "nothing left" or nil
-        return
-    end
-    if InventoryManager:getRoomFor(inventory, itemId) <= 0 then
-        WreckSystem:salvageLaser(ship, self.laser, nil, false)
-        self.problem = "hold full"
+        self.problem = data and (full and "hold full" or "nothing left") or nil
         return
     end
     self.problem = nil
