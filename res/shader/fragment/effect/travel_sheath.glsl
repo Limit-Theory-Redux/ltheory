@@ -2,6 +2,7 @@
 #include math
 #include noise
 #include draw_block
+#include travel_palette
 
 // The travel drive's sheath (vertex/travel_sheath): the hull wrapped in light streaming past it as
 // in a wind tunnel. Fine lanes run round the ship's axis, in two layers half a lane apart; down
@@ -35,16 +36,6 @@ vec2 hash2(vec2 p) {
   return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))) + seed) * 43758.5453);
 }
 
-// A lane's colour: blues and cyans most, violets and pinks, a few white, now and then a warm one.
-vec3 laneColor(float h) {
-  if (h < 0.28) return vec3(0.15, 0.4, 2.0);
-  if (h < 0.48) return vec3(0.1, 1.5, 1.7);
-  if (h < 0.64) return vec3(1.2, 0.3, 2.0);
-  if (h < 0.76) return vec3(1.8, 0.35, 1.1);
-  if (h < 0.90) return vec3(1.3, 1.4, 1.8);
-  return vec3(2.0, 1.0, 0.25);
-}
-
 // One layer of lanes at lane coordinate `a` (lanes round the axis) and `along` (ship radii, +
 // toward the nose); `aw` is how many lanes a pixel spans. Its light.
 vec3 layer(float a, float along, float aw, float salt) {
@@ -64,7 +55,7 @@ vec3 layer(float a, float along, float aw, float salt) {
   float halfWidth = max(0.025, 0.6 * aw);
   float line = (1.0 - smoothstep(halfWidth * 0.3, halfWidth, abs(across))) * min(1.0, 0.15 / halfWidth);
   float bright = 0.6 + 0.8 * hash1(lane + 0.29);
-  return laneColor(hash1(lane * 3.17)) * (body * 1.8 + head * 4.0) * present * line * bright;
+  return travelColor(hash1(lane * 3.17)) * (body * 1.8 + head * 4.0) * present * line * bright;
 }
 
 // The grains the sheath breaks into: one per cell over the hull, each going out at its own moment.
@@ -80,7 +71,7 @@ vec3 grains(float a, float along, float aw) {
   float held = step(0.45, h.y);
   float life = smoothstep(h.x, h.x - 0.2, dissolve * 1.2);
   float twinkle = 0.6 + 0.4 * sin(time * 40.0 + h.y * 30.0);
-  return laneColor(fract(h.y * 7.3)) * grain * held * life * twinkle * 1.8;
+  return travelColor(fract(h.y * 7.3)) * grain * held * life * twinkle * 1.8;
 }
 
 void main() {
