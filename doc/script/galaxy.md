@@ -50,7 +50,10 @@ so system rules can depend on it too.
 
 New Game's galaxy settings (size, connection, clustering, wild links, 2D or 3D) change the galaxy
 ruleset (`GalaxySettings.apply`): sizes Single (1), Small (10-25), Normal (80-120), Huge (200-1000).
-The Galaxy scenario plays in one: the game generates it and starts in its start system.
+The Galaxy scenario plays in one: the game generates it and starts in its start system. New Game
+then has a galaxy step (`NewgameGalaxy`): the settings next to a live 3D preview of the very galaxy
+the game will generate from the Universe Seed (`GalaxySettings.galaxySeed`), generated again as a
+setting changes; drag it to turn it.
 
 ## Three dimensions
 

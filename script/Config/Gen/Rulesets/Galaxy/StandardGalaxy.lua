@@ -109,6 +109,9 @@ local Ruleset = {
             skipHull = { type = Rule.Fixed, value = true },
             -- The spanning tree's leaves take no more links: dead ends on purpose.
             keepDeadEnds = { type = Rule.Fixed, value = true },
+            -- No extra link longer than this many median spanning-tree links: in a thin 3D disc the
+            -- tetrahedralisation has slivers joining systems far apart, which the hull rule does not catch.
+            maxLength = { type = Rule.Fixed, value = 3 },
             -- The order the remaining possible links are walked: "longest" or "shortest" first.
             order = { type = Rule.Fixed, value = "longest" },
             -- Wild links per 100 systems, between systems wildMinLength..wildMaxLength median links apart:

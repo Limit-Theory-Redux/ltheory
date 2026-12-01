@@ -35,6 +35,14 @@ local function byName(list, name)
     return nil
 end
 
+---The galaxy's seed from a game's seed (a number or a 64-bit seed): a plain number, the same for
+---the New Game preview and the game.
+---@param seed number|ffi.cdata*
+---@return integer
+function GalaxySettings.galaxySeed(seed)
+    return tonumber(seed % 2147483647ULL)
+end
+
 ---Scales a Weighted rule's weights (its values' and its condition's) by `factors` (by value).
 local function scaleWeights(rule, factors)
     if not rule or rule.type ~= Rule.Weighted then return end

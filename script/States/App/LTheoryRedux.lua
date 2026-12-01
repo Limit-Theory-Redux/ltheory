@@ -550,8 +550,8 @@ end
 --- `self.galaxy` (what a save stores: `GalaxyGraph:serialize`).
 ---@param ruleset Ruleset A galaxy ruleset
 function LimitTheoryRedux:generateGalaxy(ruleset)
-    -- The galaxy's seed: a plain number from the game's seed.
-    local galaxySeed = tonumber(self.seed % 2147483647ULL)
+    -- The galaxy's seed: a plain number from the game's seed (as New Game's preview has it).
+    local galaxySeed = require("Config.Gen.Rulesets.Galaxy.GalaxySettings").galaxySeed(self.seed)
     self.galaxy = UniverseManager:createGalaxy(ruleset, galaxySeed, GameState.gen.galaxy)
     self.galaxySystem = self.galaxy.start
     self.universe = UniverseManager:createGalaxySystem(self.galaxy, self.galaxySystem)
@@ -1002,6 +1002,8 @@ function LimitTheoryRedux:onRender(data)
         end
         self:immediateUI(function()
             Gui:draw()
+            -- A menu view's own drawing on top (New Game's galaxy preview).
+            if GameState.render.menuOverlay then GameState.render.menuOverlay() end
         end)
         return
     end

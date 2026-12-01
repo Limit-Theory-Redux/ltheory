@@ -8,7 +8,6 @@ local NewgameView = UICore.View {
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Scenarios = require("Config.Scenarios")
-local GalaxySettings = require("Config.Gen.Rulesets.Galaxy.GalaxySettings")
 ---@type RandomNumberGenerator
 local rng = RNG.FromTime()
 
@@ -165,21 +164,34 @@ end
 -- down or share) the seed of the game they start.
 function NewgameView:onInput() end
 function NewgameView:onUpdate(dt) end
-function NewgameView:onViewOpen(isPageOpen) rollSeed() end
+function NewgameView:onViewOpen(isPageOpen)
+    -- Back from the galaxy step keeps the seed the galaxy was previewed with.
+    if not NewgameView.keepSeed then rollSeed() end
+    NewgameView.keepSeed = false
+end
 function NewgameView:onViewClose(isPageClose) end
 
 local function switchToMainScreen()
     UIRouter:getCurrentPage():setView("Main")
 end
 
-local function startNewGame()
+---The seed the game starts with: the test seed, or the Universe Seed (a new random one if empty).
+local function currentSeed()
     local seed
     if usingTestSeed() then
         seed = testSeeds[testSeedIndex - 1][2]
     else
         seed = textToSeed(getOwnSeedText())
     end
-    seed = seed or rng:get64()
+    if not seed then
+        seed = rng:get64()
+        setOwnSeedText(seedToText(seed))
+    end
+    return seed
+end
+
+local function startNewGame()
+    local seed = currentSeed()
 
     -- Route through the app state's scene builder (UniverseManager +
     -- Rulesets + SolarSystemVisualizer) via the seam the state exposes
@@ -192,21 +204,6 @@ end
 ---Whether the scenario picked plays in a generated galaxy.
 local function galaxyScenario()
     return Scenarios[scenarioIndex].galaxy ~= nil
-end
-
----The names of a galaxy setting's choices, as `label` writes them.
-local function settingNames(list, label)
-    local names = {}
-    for i, entry in ipairs(list) do names[i] = label(entry) end
-    return names
-end
-
----The index of the galaxy setting's current choice.
-local function settingIndex(list, key)
-    for i, entry in ipairs(list) do
-        if entry.name == GameState.gen.galaxy[key] then return i end
-    end
-    return 1
 end
 
 local seedField = UIComponent.MenuRaw {
@@ -232,9 +229,19 @@ NewgameView:addContent(UIComponent.MenuScreen {
                 UIComponent.MenuMainNav { selected = 1 },
                 UIComponent.MenuButton { x = 17, y = 996, w = 140, h = 44, title = "Back", callback = switchToMainScreen },
                 UIComponent.MenuButton {
-                    x = 178, y = 996, w = 140, h = 44, title = "Start", style = "go",
-                    toolTip = "Starts the scenario with the universe seed (or the test seed).",
-                    callback = startNewGame
+                    x = 178, y = 996, w = 140, h = 44, style = "go",
+                    title = function() return galaxyScenario() and "Next" or "Start" end,
+                    toolTip = function()
+                        return galaxyScenario() and "The galaxy: its settings, with a preview."
+                            or "Starts the scenario with the universe seed (or the test seed)."
+                    end,
+                    callback = function()
+                        if galaxyScenario() then
+                            UIRouter:getCurrentPage():setView("NewgameGalaxy")
+                        else
+                            startNewGame()
+                        end
+                    end
                 },
             }
         },
@@ -318,54 +325,6 @@ NewgameView:addContent(UIComponent.MenuScreen {
                     x = 305, y = 566, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                     text = "Deep crew simulation, each part on its own (all off by default)."
                 },
-                -- The galaxy of a galaxy scenario (`GalaxySettings`).
-                UIComponent.MenuLabel { x = 100, y = 630, h = 40, text = "Galaxy" },
-                UIComponent.MenuDropdown {
-                    x = 305, y = 630, w = FIELD_W,
-                    toolTip = "How many star systems the galaxy has (galaxy scenarios).",
-                    enabled = galaxyScenario,
-                    selections = settingNames(GalaxySettings.sizes, function(e)
-                        return e.min == e.max and e.name or string.format("%s (%d-%d)", e.name, e.min, e.max)
-                    end),
-                    getIndex = function() return settingIndex(GalaxySettings.sizes, "size") end,
-                    setIndex = function(index) GameState.gen.galaxy.size = GalaxySettings.sizes[index].name end
-                },
-                UIComponent.MenuDropdown {
-                    x = 665, y = 630, w = 150,
-                    toolTip = "Flat (2D), or with height: systems above and below the plane, linked in 3D.",
-                    enabled = galaxyScenario,
-                    selections = { "2D", "3D" },
-                    getIndex = function() return GameState.gen.galaxy.dimensions == 3 and 2 or 1 end,
-                    setIndex = function(index) GameState.gen.galaxy.dimensions = index == 2 and 3 or 2 end
-                },
-                UIComponent.MenuDropdown {
-                    x = 305, y = 686, w = FIELD_W,
-                    toolTip = "How many jump links the star systems have, and how many dead ends.",
-                    enabled = galaxyScenario,
-                    selections = settingNames(GalaxySettings.connections, function(e) return e.name .. " links" end),
-                    getIndex = function() return settingIndex(GalaxySettings.connections, "connection") end,
-                    setIndex = function(index) GameState.gen.galaxy.connection = GalaxySettings.connections[index].name end
-                },
-                UIComponent.MenuCheckbox {
-                    x = 665, y = 686,
-                    toolTip = "Rare long links between distant parts of the galaxy.",
-                    get = function() return GameState.gen.galaxy.wildLinks end,
-                    set = function(on) GameState.gen.galaxy.wildLinks = on end
-                },
-                UIComponent.MenuLabel { x = 720, y = 686, h = 40, size = 22, font = "regular", text = "Wild links" },
-                UIComponent.MenuDropdown {
-                    x = 305, y = 742, w = FIELD_W,
-                    toolTip = "How the galaxy groups into clusters: Low makes few large ones, High many small ones.",
-                    enabled = galaxyScenario,
-                    selections = settingNames(GalaxySettings.clusterings, function(e) return e.name .. " clustering" end),
-                    getIndex = function() return settingIndex(GalaxySettings.clusterings, "clustering") end,
-                    setIndex = function(index) GameState.gen.galaxy.clustering = GalaxySettings.clusterings[index].name end
-                },
-                UIComponent.MenuLabel {
-                    x = 305, y = 788, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
-                    text = "For the Galaxy scenario.",
-                    visible = function() return not galaxyScenario() end
-                },
                 -- The slider draws its own label above its bar: the row's label sits in the label column
                 -- instead, and the bar in the control column.
                 UIComponent.MenuLabel { x = 100, y = 460, h = 40, text = "Nebula" },
@@ -381,5 +340,10 @@ NewgameView:addContent(UIComponent.MenuScreen {
         },
     }
 })
+
+-- For the galaxy step (`NewgameGalaxy`): the seed and scenario picked here, and starting the game.
+NewgameView.currentSeed = currentSeed
+NewgameView.currentScenario = function() return Scenarios[scenarioIndex] end
+NewgameView.start = startNewGame
 
 return NewgameView

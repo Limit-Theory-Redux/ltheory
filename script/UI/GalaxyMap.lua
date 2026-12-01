@@ -26,6 +26,9 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 ---@field points string|nil "normal" (round, with a glow), "small" or "tiny" (plain dots)
 ---@field yaw number|nil Radians
 ---@field tilt number|nil Radians from straight above (map view of a 3D galaxy)
+---@field tiltFlat boolean|nil Tilt a flat galaxy's map too (a 3D view of it)
+---@field fixedFit boolean|nil Fit the galaxy's whole extent, whatever the turn: the scale stays
+--- the same as it turns (else it fits what is seen)
 ---@field stretch number|nil The side view's height scale (default 1)
 ---@field highlight integer|nil A system to ring (default the galaxy's start; false for none)
 ---@field labels boolean|nil Cluster names in the cluster view
@@ -147,7 +150,7 @@ end
 
 ---A function from galaxy coordinates to screen x, y and nearness (-0.5 far .. 0.5 near), fitting
 ---the points into the box.
-function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch)
+function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch, fixedFit)
     local cy, sy = math.cos(yaw), math.sin(yaw)
     local ct, st = math.cos(tilt), math.sin(tilt)
     -- Turned about the axis by the yaw, then tilted: screen right, screen up, towards the viewer.
@@ -165,6 +168,20 @@ function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch)
     local spanX, spanY = math.max(maxX - minX, 1e-6), math.max(maxY - minY, 1e-6)
     local scale = math.min(w / spanX, h / spanY) * 0.92
     local cx, cyy = 0.5 * (minX + maxX), 0.5 * (minY + maxY)
+    if fixedFit and #xs > 0 then
+        -- Around the points' mean, as far as the farthest point, whichever way it turns.
+        local mx, my, mz = 0, 0, 0
+        for i = 1, #xs do mx, my, mz = mx + xs[i], my + ys[i], mz + (zs and zs[i] or 0) end
+        mx, my, mz = mx / #xs, my / #xs, mz / #xs
+        local reach = 1e-6
+        for i = 1, #xs do
+            local dz = ((zs and zs[i] or 0) - mz) * stretch
+            reach = math.max(reach, math.sqrt((xs[i] - mx) ^ 2 + (ys[i] - my) ^ 2 + dz * dz))
+        end
+        scale = math.min(w, h) / (2 * reach) * 0.95
+        cx, cyy = rot(mx, my, mz)
+        spanX, spanY = 2 * reach, 2 * reach
+    end
     local depthScale = 1 / math.max(spanX, spanY)
     return function(x, y, z)
         local u, v, d = rot(x, y, z)
@@ -200,10 +217,10 @@ function GalaxyMap:draw(x0, y0, w, h, options)
     local tilt, stretch = 0, 1
     if view == "side" then
         tilt, stretch = math.pi / 2, options.stretch or 1
-    elseif view == "map" and graph.dims == 3 then
+    elseif view == "map" and (graph.dims == 3 or options.tiltFlat) then
         tilt = options.tilt or math.rad(60)
     end
-    local project = self:projector(xs, ys, zs, x0, y0, w, h, tilt, options.yaw or 0, stretch)
+    local project = self:projector(xs, ys, zs, x0, y0, w, h, tilt, options.yaw or 0, stretch, options.fixedFit)
     local ink, glow = self.ink, self.glow
 
     -- Links first, under the systems.
