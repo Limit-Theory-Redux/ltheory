@@ -41,6 +41,9 @@ local FRAME_TARGET_S = 0.15
 local MAX_STEPS = 2000
 local HOURS = tonumber(os.getenv('LTHEORY_ECONOMY_HOURS'))
 local FONT = 'Unageo-Medium'
+-- The map's ship trails: a point every this many simulated seconds, and this many points.
+local TRAIL_EVERY_S = 60
+local TRAIL_POINTS = 20
 
 -- Ship colours by what the agent does.
 local STATE_COLORS = {
@@ -232,18 +235,47 @@ function EconomySim:drawMap(x, y, sx, sy)
         local px, py = screen(p)
         DrawEx.Ring(px, py, 10, Color(0.3, 0.5, 0.8, 1), false)
     end
+    -- The ships docked at each station, counted by its name: a docked ship sits under its station.
+    local docked = {}
+    local DockingComponents = require('Modules.Docking.Components')
     for _, entry in ipairs(ships) do
-        local agent = PeopleManager:commandOf(entry.ship.entity, Economy.EconomyAgent)
-        local color = agent and STATE_COLORS[stateName(agent:getState())] or STATE_COLORS.Idle
-        local px, py = screen(entry.p)
-        DrawEx.SimpleRect(px - 1.5, py - 1.5, 3, 3, color)
+        local docking = entry.ship.entity:get(DockingComponents.Docking)
+        if docking and docking:getPhase() == Enums.DockingPhase.Docked then
+            docked[docking:getStation()] = (docked[docking:getStation()] or 0) + 1
+        end
     end
     for _, entry in ipairs(stations) do
         local px, py = screen(entry.p)
         local faction = FactionManager:factionOf(entry.station.entity)
         local color = faction and faction:get(Factions.Faction):getColor() or Color(0.8, 0.8, 0.8, 1)
         DrawEx.SimpleRect(px - 5, py - 5, 10, 10, color)
-        DrawEx.TextAdditive(FONT, entry.station.name, 11, px + 8, py - 7, 160, 14, 0.85, 0.85, 0.85, 1, 0.0, 0.5)
+        local count = docked[entry.station.entity.id]
+        local label = count and string.format("%s  (%d docked)", entry.station.name, count) or entry.station.name
+        DrawEx.TextAdditive(FONT, label, 11, px + 8, py - 7, 220, 14, 0.85, 0.85, 0.85, 1, 0.0, 0.5)
+    end
+    -- Ships over the stations, each with a short trail of where it was (a point every
+    -- `TRAIL_EVERY_S` simulated seconds, `TRAIL_POINTS` of them), so that movement shows.
+    local now = MarketplaceSystem:now()
+    self.trails = self.trails or {}
+    local record = now >= (self.nextTrailAt or 0)
+    if record then self.nextTrailAt = now + TRAIL_EVERY_S end
+    for _, entry in ipairs(ships) do
+        local agent = PeopleManager:commandOf(entry.ship.entity, Economy.EconomyAgent)
+        local color = agent and STATE_COLORS[stateName(agent:getState())] or STATE_COLORS.Idle
+        local trail = self.trails[entry.ship.entity.id] or {}
+        self.trails[entry.ship.entity.id] = trail
+        if record then
+            trail[#trail + 1] = entry.p
+            if #trail > TRAIL_POINTS then table.remove(trail, 1) end
+        end
+        local faded = Color(color.r, color.g, color.b, 0.35)
+        for i = 2, #trail do
+            local ax, ay = screen(trail[i - 1])
+            local bx, by = screen(trail[i])
+            DrawEx.SimpleLine(ax, ay, bx, by, faded, 1)
+        end
+        local px, py = screen(entry.p)
+        DrawEx.SimpleRect(px - 3, py - 3, 6, 6, color)
     end
 end
 
