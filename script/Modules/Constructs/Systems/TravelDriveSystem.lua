@@ -3,6 +3,7 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 local JumpEvents          = require("Shared.Helpers.JumpEvents")
+local WeatherSystem       = require("Modules.Weather.Systems.WeatherSystem")
 
 -- A decelerating drive goes idle once its multiplier falls to this.
 local IDLE_MULT = 1.1
@@ -40,12 +41,14 @@ local function consumeRequest(drive, input)
     return nil
 end
 
---- The drive multiplier to approach while active: the zone cap at the ship's position, lowered by the ship's cap.
+--- The drive multiplier to approach while active: the zone cap at the ship's position, lowered by a
+--- storm there (`WeatherSystem`) and by the ship's cap.
 ---@param input ControlInputComponent|nil
 ---@param rb RigidBody
 ---@return number
 local function targetMult(input, rb)
-    local target = GravityWellSystem:getMaxDriveSpeedAt(rb:getPos())
+    local pos = rb:getPos()
+    local target = math.max(1.0, GravityWellSystem:getMaxDriveSpeedAt(pos) * WeatherSystem:driveCapAt(pos))
     local cap = input and input:getDriveSpeedCap()
     if cap then
         target = math.min(target, math.max(1.0, cap))
@@ -92,9 +95,12 @@ local function updateDrive(dt, drive, input, rb, profile)
             currentMult = math.min(target, currentMult + (target - 1) * cfg.rampUpSpeed * dt)
         end
 
-        -- Apply forward thrust
+        -- Apply forward thrust, and a storm's push off the line
         local fwd = rb:getRot():getForward()
-        rb:applyForce(fwd:scale(profile.thrustForward * currentMult))
+        local force = profile.thrustForward * currentMult
+        rb:applyForce(fwd:scale(force))
+        local px, py, pz = WeatherSystem:deflectionAt(rb:getPos(), fwd)
+        if px then rb:applyForce(Vec3f(px * force, py * force, pz * force)) end
 
     elseif state == "decelerating" then
         local openCap = cfg.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]

@@ -319,6 +319,8 @@ function DormantShipSystem:move(ship, dormant, dt)
         dormant.orderId = order.id
         local targetId = spec:getTargetEntityId()
         dormant.speed = self:legSpeed(ship, targetId and Registry:getEntityById(targetId) or t, math.max(left, 0))
+        -- Through a storm the leg takes longer, as a flown ship's drive would.
+        dormant.speed = dormant.speed / require("Modules.Weather.Systems.WeatherSystem"):slowdownAlong(p, t)
         -- A leg long enough for a flown ship to take its drive is a jump out and, at its end, an
         -- arrival: reported as a flown ship's drive would, without one.
         dormant.jumped = left / dormant.speed >= NavConfig.driveMinLegTimeS
