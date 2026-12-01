@@ -5,6 +5,7 @@
 1. [Modules](modules.md)
 1. [Ship flight control](flight.md)
 1. [Zones and gravity wells](zones.md)
+1. [Travel and weather](travel-and-weather.md)
 1. [Orbits](orbits.md)
 1. Navigation (`nav/`)
    - [Navigation sandbox](nav/navigation-sandbox.md)
