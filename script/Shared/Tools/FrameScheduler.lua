@@ -69,7 +69,7 @@ end
 ---Yields when the frame's budget is spent; called by a task between pieces of its work. Outside a
 ---task, or with budget left, it does nothing.
 function FrameScheduler:checkpoint()
-    if coroutine.running() and os.clock() >= self.deadline then coroutine.yield() end
+    if coroutine.running() and Engine:getTime() >= self.deadline then coroutine.yield() end
 end
 
 ---Resumes the tasks in turn until the budget is spent or every task has had a turn; called once a
@@ -77,12 +77,12 @@ end
 function FrameScheduler:run()
     local tasks = self.tasks
     if #tasks == 0 then return end
-    self.deadline = os.clock() + self.budgetMs / 1000
+    self.deadline = Engine:getTime() + self.budgetMs / 1000
     for _ = 1, #tasks do
-        if os.clock() >= self.deadline then break end
+        if Engine:getTime() >= self.deadline then break end
         if self.cursor > #tasks then self.cursor = 1 end
         local task = tasks[self.cursor]
-        local t = os.clock()
+        local t = Engine:getTime()
         local ok, value = coroutine.resume(task.co)
         SubscriberProfile:mark("scheduler: " .. task.name, t)
         if not ok then
