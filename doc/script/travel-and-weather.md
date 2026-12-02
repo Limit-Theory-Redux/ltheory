@@ -58,16 +58,32 @@ From the moment its drive spools up a flown ship is wrapped in glowing gas
 - at the drop out the gas slows down with the ship and comes to rest round it, loosening, tearing
   into wisps and thinning out (`outS`).
 
-The gas is a volume, marched per pixel at half the resolution after the scene is drawn and put
-over it with a depth-aware upsample (`RenderCoreSystem:travelVolumesPass`,
-`fragment/light/travel_volume.glsl`), for the nearest `volume.maxVolumes` ships (3: the pass binds a
-field for each). Only the pixels whose ray crosses a cylinder round a ship's gas are marched, in 8
-to 28 steps by how much of it the ray crosses, and a ray stops once the gas hides what lies behind
-it: about 9 ms a frame on an M1 Air at 2560x1440 with a ship filling much of the view, far less for
-ships further off. Each hull has a distance field (`Shared/Helpers/HullField.lua`): a coarse grid
+The gas is a volume, marched per pixel at a share of the resolution after the scene is drawn and
+put over it with a depth-aware upsample (`RenderCoreSystem:travelVolumesPass`,
+`fragment/light/travel_volume.glsl`). How it is drawn is a quality preset
+(`volume.quality`, `volume.qualities`: `low`, `medium`, `high`; `LTHEORY_GAS_QUALITY` overrides it
+for a run): the share of the resolution, the most steps a ray takes, a step's length, how far a step
+through empty space goes, whether each frame marches only half the pixels (a checkerboard, keeping
+the rest from the frame before), and how many ships have gas and how small on screen one may be.
+The cost stays down without changing the picture:
+
+- only the pixels whose ray crosses a cylinder round a ship's gas are marched, in steps of a share
+  of its hull radius, longer outside the gas's shape (never across a gap between its wisps), and a
+  ray stops once the gas hides what lies behind it;
+- the ships largest on screen come first; a small one takes fewer steps, and one smaller than
+  `minPixels` has none (its streak stands for it);
+- the noise is a 64^3 texture of lattice values (four fields in its channels), smooth noise in one
+  filtered read;
+- the hull fields share one 3D texture (`Shared/Helpers/HullFieldAtlas.lua`, 8 slots), whose one
+  read gives a field's distance and normal; it is sent to the GPU again only when a slot changes.
+
+On an M1 Air at 2560x1440 a ship filling much of the view costs about 5 ms a frame on `high` and
+3.5 ms on `low`; a fleet of a dozen ships in view costs no measurable time over none, as each is
+small on screen. Each hull has a distance field (`Shared/Helpers/HullField.lua`): a coarse grid
 round its meshes, baked from the meshes themselves, so any hull the generators build works. The
-bake starts as the drive spools up and runs a slice a frame (2 ms, `TravelSheathSystem:bake`), so it
-is ready well within the charge and never holds a frame up; it runs again when the meshes change. The field keeps the gas out of the hull, bends the flow of its wisps along the surface, and
+bake starts as the drive spools up and runs in slices (4 ms a frame across all the ships baking,
+`TravelSheathSystem:bake`), so it never holds a frame up; a big hull takes a few dozen frames, and
+it runs again when the meshes change. The field keeps the gas out of the hull, bends the flow of its wisps along the surface, and
 sets them swirling where the flow leaves the hull's edges and behind its stern. `volume.style` 2
 draws a bow shock instead (a streaked shell opening back from a point ahead of the nose).
 
@@ -128,8 +144,8 @@ premium pays them for the risk.
 
 ## Testing
 
-- `Testbeds/JumpDrive` (`LTHEORY_JUMP_SHOT=depart|arrive|leave|approach|player|storm`; see its
-  header for the camera, view and isolation switches): the moments and the
+- `Testbeds/JumpDrive` (`LTHEORY_JUMP_SHOT=depart|arrive|leave|approach|cruise|fleet|player|storm`;
+  see its header for the camera, view, hull, isolation and frame timing switches): the moments and the
   storms on real drives in the default scenario, for screenshots. The `arrive` shot logs how far
   the shockwave pushes the two bystanders (`[JumpDrive] push`): away from the arrival in the
   arriving ship's radii, and the fastest they moved.

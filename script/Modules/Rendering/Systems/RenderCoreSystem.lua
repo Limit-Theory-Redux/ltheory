@@ -172,17 +172,17 @@ function RenderCoreSystem:registerVars()
     -- centre), reach }. `fogVolumeTint` is their own glow, `fogVolumeFlash` the flashes' colour.
     self.fogVolumes      = {}
     -- The travel drive's glow round the ships under way (light/travel_volume), set every frame by
-    -- whoever has them (TravelSheathSystem); at most 3 are drawn (the pass binds a field each). Each: { x, y, z (world, the
+    -- whoever has them (TravelSheathSystem); at most 8 are drawn. Each: { x, y, z (world, the
     -- origin of the hull's mesh), scale (the mesh's), fx, fy, fz (forward), ux, uy, uz (up), seed,
     -- middle (the hull's middle along mesh z), centerX, centerY (across), length (its half length),
     -- radius (mesh units),
-    -- field (Tex3D, the hull's distance field, or nil), lo, hi (the field's corners, mesh space),
-    -- strength, stretch (half lengths), dissolve (0..1), ball (0..1: a ball round the ship rather than
-    -- the spear) }. `travelVolumeStyle`: 1 cloud, 2 cone.
-    -- `travelVolumeFields`: the fields' range (`low`, `span`, radii) and `none`, the field of a
-    -- slot without one.
+    -- lo, hi (its field's corners, mesh space), nx, ny, nz (the field's cells), slotX, slotY (where
+    -- its slot starts in Shared/Helpers/HullFieldAtlas), steps (the most its gas takes), strength,
+    -- stretch (half lengths), dissolve (0..1), ball (0..1: a cocoon round the ship rather than the
+    -- spear) }. `travelVolumeStyle`: 1 cloud, 2 cone. `travelVolumeFields`: the fields' range
+    -- (`low`, `span`, radii).
     self.travelVolumes   = {}
-    self.travelVolumeFields = { low = -1, span = 5, none = nil }
+    self.travelVolumeFields = { low = -1, span = 5 }
     self.travelVolumeStyle = 1
     self.fogVolumeTint   = { 0, 0, 0 }
     self.fogVolumeFlash  = { 1, 1, 1 }
@@ -1363,44 +1363,89 @@ function RenderCoreSystem:storms()
     self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] = out, scene
 end
 
---- The travel drive's glow round the ships under way (`travelVolumes`): marched at half the
---- resolution into its own target (`travelVolumeTarget`, made to the screen's size), then the scene
---- in buffer0 seen through it into buffer1 (the two swap) with the storms' depth-aware upsample, so
---- its wisps stay sharp against the hulls.
+-- The noise the travel drive's gas is shaped with (light/travel_volume.glsl): 64^3 random lattice
+-- values in four independent channels, tiling.
+local function travelNoise(self)
+    if self.travelNoiseTex then return self.travelNoiseTex end
+    local ffi = require("ffi")
+    local n = 64 * 64 * 64 * 4
+    local bytes = ffi.new("uint8_t[?]", n)
+    local x = 0x9e3779b9
+    for i = 0, n - 1 do
+        -- xorshift32
+        x = bit.bxor(x, bit.lshift(x, 13))
+        x = bit.bxor(x, bit.rshift(x, 17))
+        x = bit.bxor(x, bit.lshift(x, 5))
+        bytes[i] = bit.band(x, 255)
+    end
+    local tex = Tex3D.Create(64, 64, 64, TexFormat.RGBA8)
+    tex:setDataBytes(Bytes.FromData(bytes, n), PixelFormat.RGBA, DataFormat.U8)
+    self.travelNoiseTex = tex
+    return tex
+end
+
+--- The quality the travel drive's gas is drawn at (Config.render.travelFx.sheath.volume.qualities,
+--- by `quality` or LTHEORY_GAS_QUALITY).
+---@return table
+function RenderCoreSystem:travelVolumeQuality()
+    local volume = Config.render.travelFx.sheath.volume
+    return volume.qualities[os.getenv('LTHEORY_GAS_QUALITY') or volume.quality] or volume.qualities.high
+end
+
+--- The travel drive's glow round the ships under way (`travelVolumes`): marched at a share of the
+--- resolution (the quality's `resolution`) into its own target, then the scene in buffer0 seen
+--- through it into buffer1 (the two swap) with the storms' depth-aware upsample, so its wisps stay
+--- sharp against the hulls. With `temporal` the march alternates halves of a checkerboard between
+--- two targets, each keeping the other half from the frame before.
 function RenderCoreSystem:travelVolumesPass()
     local eye = CameraManager:getEye()
+    local q = self:travelVolumeQuality()
     local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
-    local w, h = math.max(1, math.floor(self.ssResX / 2)), math.max(1, math.floor(self.ssResY / 2))
-    local target = self.travelVolumeTarget
-    if not target or self.travelVolumeTargetW ~= w or self.travelVolumeTargetH ~= h then
-        target = Tex2D.Create(w, h, TexFormat.RGBA16F)
-        self.travelVolumeTarget, self.travelVolumeTargetW, self.travelVolumeTargetH = target, w, h
+    local w = math.max(1, math.floor(self.ssResX / q.resolution))
+    local h = math.max(1, math.floor(self.ssResY / q.resolution))
+    local targets = self.travelVolumeTargets
+    if not targets or targets.w ~= w or targets.h ~= h then
+        targets = { w = w, h = h, Tex2D.Create(w, h, TexFormat.RGBA16F), Tex2D.Create(w, h, TexFormat.RGBA16F),
+            current = 1, frame = 0 }
+        targets[1]:clear(0, 0, 0, 1)
+        targets[2]:clear(0, 0, 0, 1)
+        self.travelVolumeTargets = targets
     end
+    targets.frame = targets.frame + 1
+    -- With `temporal` the march writes the other target each frame and reads the last one; without,
+    -- it keeps to one, and the other (never read then) is bound in its place.
+    if q.temporal then targets.current = 3 - targets.current end
+    local target, prev = targets[targets.current], targets[3 - targets.current]
 
     local pass = Renderer:beginPass(self:colorPassDesc('TravelVolumes.march', target, 0, false))
     local shader = Cache.Shader('fullscreen_ray', 'light/travel_volume')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
-    local volumes = self.travelVolumes
-    local n = math.min(#volumes, 3)
-    local fields = self.travelVolumeFields
-    pass:setInputs(depth, Samplers.LinearClamp, -- texDepth
-        (volumes[1] and volumes[1].field or fields.none):view(), Samplers.LinearClamp,
-        (volumes[2] and volumes[2].field or fields.none):view(), Samplers.LinearClamp,
-        (volumes[3] and volumes[3].field or fields.none):view(), Samplers.LinearClamp)
+    local HullFieldAtlas = require("Shared.Helpers.HullFieldAtlas")
+    pass:setInputs(depth, Samplers.LinearClamp,              -- texDepth
+        HullFieldAtlas.upload():view(), Samplers.LinearClamp, -- fieldAtlas
+        travelNoise(self):view(), Samplers.LinearRepeat,      -- noiseTex
+        prev:mipView(0), Samplers.Point)                      -- prevVolume
     local p = allocParams(pass, shader, 'travelVolumes')
+    local volumes = self.travelVolumes
+    local n = math.min(#volumes, 8)
     for i = 1, n do
         local v, b = volumes[i], (i - 1) * 4
         p.hullPos[b], p.hullPos[b + 1], p.hullPos[b + 2], p.hullPos[b + 3] = v.x - eye.x, v.y - eye.y, v.z - eye.z, v.scale
         p.hullFwd[b], p.hullFwd[b + 1], p.hullFwd[b + 2], p.hullFwd[b + 3] = v.fx, v.fy, v.fz, v.seed
-        p.hullUp[b], p.hullUp[b + 1], p.hullUp[b + 2] = v.ux, v.uy, v.uz
-        p.hullSpan[b], p.hullSpan[b + 1], p.hullSpan[b + 2], p.hullSpan[b + 3] = v.middle, v.length, v.radius, v.field and 1 or 0
+        p.hullUp[b], p.hullUp[b + 1], p.hullUp[b + 2], p.hullUp[b + 3] = v.ux, v.uy, v.uz, v.steps
+        p.hullSpan[b], p.hullSpan[b + 1], p.hullSpan[b + 2], p.hullSpan[b + 3] = v.middle, v.length, v.radius, v.nz
         p.fieldLo[b], p.fieldLo[b + 1], p.fieldLo[b + 2], p.fieldLo[b + 3] = v.lo[1], v.lo[2], v.lo[3], v.centerX
         p.fieldHi[b], p.fieldHi[b + 1], p.fieldHi[b + 2], p.fieldHi[b + 3] = v.hi[1], v.hi[2], v.hi[3], v.centerY
+        p.fieldSlot[b], p.fieldSlot[b + 1], p.fieldSlot[b + 2], p.fieldSlot[b + 3] = v.slotX, v.slotY, v.nx, v.ny
         p.volumeLook[b], p.volumeLook[b + 1], p.volumeLook[b + 2], p.volumeLook[b + 3] = v.strength, v.stretch, v.dissolve, v.ball
     end
     p.volumeCount = n
     p.time = Engine:getTime() % 1000
     p.style = self.travelVolumeStyle
+    p.debug = os.getenv('LTHEORY_GAS_DEBUG') == '1' and 1 or 0
+    p.march.x, p.march.y, p.march.z = q.stepRadii, q.skip, q.temporal and (targets.frame % 2) or -1
+    p.atlasSize.x, p.atlasSize.y, p.atlasSize.z = HullFieldAtlas.size()
+    local fields = self.travelVolumeFields
     p.fieldRange.x, p.fieldRange.y = fields.low, fields.span
     pass:drawFullscreen()
     pass:finish()

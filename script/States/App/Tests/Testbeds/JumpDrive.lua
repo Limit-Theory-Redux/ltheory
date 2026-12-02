@@ -15,6 +15,8 @@
 --   LTHEORY_JUMP_SHOT=cruise  a ship of LTHEORY_JUMP_KIND (a `ShipKindDefs` name, Hauler by default;
 --                             LTHEORY_JUMP_HULL_SEED its hull's design seed) spools up, jumps out
 --                             and cruises, the camera riding beside it: other hulls and sizes
+--   LTHEORY_JUMP_SHOT=fleet   LTHEORY_JUMP_FLEET haulers (12 by default) in a block beside the player's
+--                             ship spool up together and jump out: many ships' gas at once
 --   LTHEORY_JUMP_SHOT=player  the player's own ship spools up, jumps out and, `DROP_S` seconds
 --                             later, drops out again, in third person
 --   LTHEORY_JUMP_SHOT=storm   the player's ship waits outside the nearest ion storm, facing it
@@ -25,9 +27,8 @@
 -- LTHEORY_JUMP_VIEW=first watches the player shot from the cockpit instead.
 -- LTHEORY_JUMP_ANGLE=<degrees> turns the side-on view of the player, leave and approach shots round
 -- the ship (+ toward its nose); LTHEORY_JUMP_DROP_S=<seconds> how long the player shot cruises.
--- LTHEORY_JUMP_TIMING=1 logs the mean frame time (`[JumpDrive] frames`) over the second before the
--- drive starts and over each second of the cruise after the jump (run without a capture, whose
--- step is fixed).
+-- LTHEORY_JUMP_TIMING=1 logs the mean frame time (`[JumpDrive] frames`) over each second (run
+-- without a capture, whose step is fixed): the drive starts at 2 s, charges for 3.
 -- LTHEORY_JUMP_ISOLATE=1 shows the ships' own glow alone, for tuning it: no speed effects over the
 -- view (warp, blur, dust) and no streams on the hull. With LTHEORY_NO_FOG, LTHEORY_NO_CLOUDS,
 -- LTHEORY_NO_GODRAYS, LTHEORY_NO_AO and LTHEORY_NO_WEATHER the scene is bare stars besides.
@@ -123,6 +124,12 @@ scenario.setup = function(game)
         data.observer = SHOT
     elseif SHOT == 'storm' then
         data.stormShot = true
+    elseif SHOT == 'fleet' then
+        local r = game.playerShip:get(PhysicsComponents.RigidBody):getRadius()
+        local distances = game:orbitDistances(r)
+        distances.distance = distances.distance * 7
+        game:setOrbitFocus(game.playerShip, distances)
+        data.observer = SHOT
     elseif SHOT == 'cruise' then
         -- The ship and the view are set once the star is known (`observerView`).
         data.observer = SHOT
@@ -212,7 +219,15 @@ local function observerView(game, data)
     local cz = side * ri.z * cs + f.z * sn + 0.15 * u.z
     local l = math.sqrt(cx * cx + cy * cy + cz * cz)
     data.orbitAngles = { math.atan2(cx / l, cz / l), math.asin(cy / l) }
-    if data.observer == 'cruise' then
+    if data.observer == 'fleet' then
+        data.fleet = {}
+        local count = tonumber(os.getenv('LTHEORY_JUMP_FLEET')) or 12
+        for i = 0, count - 1 do
+            local col, row = i % 4, math.floor(i / 4)
+            data.fleet[#data.fleet + 1] = spawnHauler(game, -6 * side - row * 5, (col - 1.5) * 4, 6 + col * 2,
+                "Fleet " .. (i + 1))
+        end
+    elseif data.observer == 'cruise' then
         local seed = tonumber(os.getenv('LTHEORY_JUMP_HULL_SEED'))
         data.jumper = spawnHauler(game, -6 * side, 0, 30, "Cruiser", os.getenv('LTHEORY_JUMP_KIND') or "Hauler", seed)
         local r = data.jumper:get(PhysicsComponents.RigidBody):getRadius()
@@ -296,7 +311,7 @@ scenario.update = function(game, dt)
         local second = math.floor(data.t)
         local window = data.timing
         if not window or window.second ~= second then
-            if window and window.frames > 0 and (window.second == START_S - 1 or window.second >= START_S + 4) then
+            if window and window.frames > 0 then
                 Log.Info("[JumpDrive] frames %d-%d s: %.2f ms (%d frames)", window.second, window.second + 1,
                     window.sum / window.frames * 1000, window.frames)
             end
@@ -314,6 +329,10 @@ scenario.update = function(game, dt)
     if before < START_S and data.t >= START_S then
         if data.approacher then
             data.approacher:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Engage)
+        elseif data.fleet then
+            for _, ship in ipairs(data.fleet) do
+                ship:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Engage)
+            end
         elseif data.jumper then
             data.jumper:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Engage)
         elseif data.arriver and Registry:hasEntity(data.arriver) then

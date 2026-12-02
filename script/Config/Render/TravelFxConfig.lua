@@ -61,13 +61,31 @@ Config.render.travelFx = {
         collapseS  = 0.25,
         maxSheaths = 12,
         maxDistance = 600,
-        -- The glowing gas round the nearest `maxVolumes` of them (light/travel_volume.glsl):
+        -- The glowing gas round them (light/travel_volume.glsl), the largest on screen first:
         -- `style` 1 a turbulent cloud, 2 a bow-shock cone, 0 none (LTHEORY_SHEATH_STYLE overrides
         -- it for a run); the hull's own streams are drawn at `lanes` of their strength beneath it
         volume = {
             style      = 1,
-            maxVolumes = 3,
             lanes      = 0.35,
+            -- How it is drawn, by `quality` (a graphics setting to be; LTHEORY_GAS_QUALITY overrides
+            -- it for a run):
+            --   resolution  1 / this of the screen's is marched, then upsampled by depth
+            --   maxSteps    the most steps a ray takes through one ship's gas
+            --   stepRadii   a step's length through the gas, in the hull's radius
+            --   skip        how many steps' length a step through empty space takes
+            --   temporal    each frame marches half the pixels (a checkerboard), the rest as before
+            --   maxVolumes  the most ships drawn with it (the nearest; at most `HullFieldAtlas.SLOTS`)
+            --   minPixels   a ship smaller than this on screen (its radius) has none (its streak
+            --               stands for it); a small one takes fewer steps
+            quality = "high",
+            qualities = {
+                low    = { resolution = 3, maxSteps = 14, stepRadii = 0.6, skip = 3.0, temporal = true,
+                           maxVolumes = 4, minPixels = 28 },
+                medium = { resolution = 2, maxSteps = 20, stepRadii = 0.5, skip = 2.5, temporal = true,
+                           maxVolumes = 6, minPixels = 18 },
+                high   = { resolution = 2, maxSteps = 28, stepRadii = 0.45, skip = 2.0, temporal = false,
+                           maxVolumes = 8, minPixels = 10 },
+            },
         },
     },
 
