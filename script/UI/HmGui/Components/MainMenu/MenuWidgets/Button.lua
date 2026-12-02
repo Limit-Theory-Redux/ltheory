@@ -3,11 +3,12 @@ local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local C = MenuStyle.color
 local value, makeToolTip, widget = Common.value, Common.makeToolTip, Common.widget
 
----A boxed button. `style` "go" is the green one (Start).
----@param args { x: number, y: number, w: number, h: number, title: string|function, size: number|nil, style: string|nil, uppercase: boolean|nil, enabled: function|nil, toolTip: string|function|nil, callback: function }
+---A boxed button. `style` "go" is the green one (Start). Nothing is drawn while `visible()` is false.
+---@param args { x: number, y: number, w: number, h: number, title: string|function, size: number|nil, style: string|nil, uppercase: boolean|nil, enabled: function|nil, visible: function|nil, toolTip: string|function|nil, callback: function }
 local function Button(args)
     local toolTip = makeToolTip(args.toolTip)
     return widget(function(self, ctx)
+        if args.visible and not args.visible() then return end
         local enabled = not args.enabled or args.enabled()
         MenuStyle.beginAt(ctx, args.x, args.y, args.w, args.h)
         local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
