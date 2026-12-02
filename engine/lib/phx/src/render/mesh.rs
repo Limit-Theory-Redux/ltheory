@@ -15,29 +15,38 @@ use crate::render::{Renderer, ResourceHandle, ResourceId, Shader, VertexFormat};
 use crate::rf::Rf;
 use crate::system::*;
 
-/// One fullscreen pass of the compute-style mesh baking shaders: `inputs` are
+/// Samples per texel of `fragment/compute/occlusion_sdf` (its `kSamples`).
+const OCCLUSION_SDF_SAMPLES: u64 = 1024;
+
+/// Shader steps (output texels times the work of each) one GPU submission of a
+/// mesh bake may hold. A bake of a big hull is billions of steps: in one
+/// submission the GPU can cut it off partway, and the texels it never reached
+/// keep whatever the memory held before.
+const BAKE_STEPS_PER_SUBMIT: u64 = 1 << 28;
+
+/// The compute-style mesh baking shaders, as fullscreen passes: `inputs` are
 /// sampled with nearest filtering (they hold data, not images), `params` fill
-/// the shader's `Params` block, the result is written to `output`.
+/// the shader's `Params` block, the result is written to `output`. Each texel
+/// costs about `steps_per_texel` shader steps, and the output is drawn in bands
+/// of rows that each go to the GPU, and finish, on their own (see
+/// `BAKE_STEPS_PER_SUBMIT`). The `ClipRect` stack of whatever UI is being drawn
+/// does not apply.
 fn compute_pass(
     r: &mut Renderer,
     shader: &Shader,
     output: &Tex2D,
     inputs: &[TexView],
     params: &[u8],
+    steps_per_texel: u64,
 ) {
+    let size = output.get_size();
+    let (width, height) = (size.x.max(1), size.y.max(1));
+    let rows_per_band = (BAKE_STEPS_PER_SUBMIT / (width as u64 * steps_per_texel.max(1)))
+        .clamp(1, height as u64) as i32;
+
     let mut pipeline = PipelineDesc::for_shader(shader);
     pipeline.vertex = VertexLayout::Fullscreen;
     let pipeline = r.get_pipeline(&pipeline);
-
-    let pass_desc =
-        RenderPassDesc::with_color("Mesh.compute", output.view(), LoadOp::DontCare, [0.0; 4]);
-    r.begin_pass_intern(&pass_desc);
-    r.pass_record("setPipeline", PassCmd::SetPipeline(pipeline));
-    for (slot, view) in inputs.iter().enumerate() {
-        r.data
-            .encoder
-            .set_input(slot, Some((*view, Samplers::Point.id())));
-    }
 
     let block_size = shader.block_size("Params") as usize;
     assert!(
@@ -45,14 +54,65 @@ fn compute_pass(
         "mesh compute shader: {} bytes of params for a {block_size}-byte `Params` block",
         params.len()
     );
-    let ptr = r.pass_alloc(block_size as u32);
-    #[allow(unsafe_code)]
-    // SAFETY: `pass_alloc` returns `block_size` writable bytes of ring staging.
-    unsafe {
-        std::ptr::copy_nonoverlapping(params.as_ptr(), ptr, params.len());
+
+    let clip = std::mem::take(&mut r.data.clip_rect);
+    let mut y = 0;
+    while y < height {
+        let rows = rows_per_band.min(height - y);
+        // The first band's pass finds a fresh texture (cleared on its first
+        // use); later ones keep the bands drawn before.
+        let pass_desc =
+            RenderPassDesc::with_color("Mesh.compute", output.view(), LoadOp::DontCare, [0.0; 4]);
+        r.begin_pass_intern(&pass_desc);
+        r.pass_set_scissor(Some([0, y, width, rows]));
+        r.pass_record("setPipeline", PassCmd::SetPipeline(pipeline));
+        for (slot, view) in inputs.iter().enumerate() {
+            r.data
+                .encoder
+                .set_input(slot, Some((*view, Samplers::Point.id())));
+        }
+        let ptr = r.pass_alloc(block_size as u32);
+        #[allow(unsafe_code)]
+        // SAFETY: `pass_alloc` returns `block_size` writable bytes of ring staging.
+        unsafe {
+            std::ptr::copy_nonoverlapping(params.as_ptr(), ptr, params.len());
+        }
+        r.pass_draw(PassCmd::DrawFullscreen);
+        r.end_pass_intern();
+        if rows < height {
+            r.wait_for_gpu();
+        }
+        y += rows;
     }
-    r.pass_draw(PassCmd::DrawFullscreen);
-    r.end_pass_intern();
+    r.data.clip_rect = clip;
+}
+
+/// Write a bake's result to the first texture coordinate of `vertices`. A bake
+/// gives values in [0, 1]; anything else (a texel the GPU did not draw) counts
+/// as unoccluded, so no stray bits reach the mesh, where Lua would read a NaN
+/// with a payload as a value of another type.
+fn store_bake(vertices: &mut [Vertex], result: &[f32], what: &str) {
+    let mut bad = 0usize;
+    for (vertex, &value) in vertices.iter_mut().zip(result) {
+        vertex.uv.x = if (0.0..=1.0).contains(&value) {
+            value
+        } else {
+            bad += 1;
+            1.0
+        };
+    }
+    let read = result.len().min(vertices.len());
+    let missing = vertices.len() - read;
+    for vertex in &mut vertices[read..] {
+        vertex.uv.x = 1.0;
+    }
+    if bad + missing > 0 {
+        tracing::warn!(
+            "Mesh {what}: {} of {} vertices got no valid value from the GPU and are left unoccluded",
+            bad + missing,
+            vertices.len()
+        );
+    }
 }
 
 #[derive(Clone)]
@@ -804,14 +864,13 @@ impl Mesh {
                 tex_vnormals.view(),
             ],
             &params,
+            surfels as u64,
         );
 
         r.data.ao_shader = Some(shader);
 
-        let result = tex_output.get_data(r, PixelFormat::Red, DataFormat::Float);
-        for (i, result_uv_value) in result.iter().enumerate().take(this.vertex.len()) {
-            this.vertex[i].uv.x = *result_uv_value;
-        }
+        let result: Vec<f32> = tex_output.get_data(r, PixelFormat::Red, DataFormat::Float);
+        store_bake(&mut this.vertex, &result, "ambient occlusion");
     }
 
     pub fn compute_occlusion(&mut self, r: &mut Renderer, sdf: &mut Tex3D, radius: f32) {
@@ -839,13 +898,50 @@ impl Mesh {
             &tex_output,
             &[tex_points.view(), sdf.view()],
             &radius.to_ne_bytes(),
+            OCCLUSION_SDF_SAMPLES,
         );
 
         r.data.occlusion_shader = Some(shader);
 
-        let result = tex_output.get_data(r, PixelFormat::Red, DataFormat::Float);
-        for (i, result_uv_value) in result.iter().enumerate().take(this.vertex.len()) {
-            this.vertex[i].uv.x = *result_uv_value;
+        let result: Vec<f32> = tex_output.get_data(r, PixelFormat::Red, DataFormat::Float);
+        store_bake(&mut this.vertex, &result, "occlusion");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn vertex() -> Vertex {
+        Vertex {
+            p: Vec3::ZERO,
+            n: Vec3::Z,
+            uv: Vec2::new(0.5, 0.25),
         }
+    }
+
+    #[test]
+    fn a_bake_keeps_valid_values_and_drops_stray_bits() {
+        let mut vertices = vec![vertex(); 6];
+        let result = [
+            0.0,
+            0.75,
+            1.0,
+            f32::from_bits(0xfffe_060f),
+            f32::INFINITY,
+            -0.5,
+        ];
+        store_bake(&mut vertices, &result, "test");
+        let uvx: Vec<f32> = vertices.iter().map(|v| v.uv.x).collect();
+        assert_eq!(uvx, [0.0, 0.75, 1.0, 1.0, 1.0, 1.0]);
+        assert!(vertices.iter().all(|v| v.uv.y == 0.25));
+    }
+
+    #[test]
+    fn a_short_bake_leaves_the_rest_unoccluded() {
+        let mut vertices = vec![vertex(); 3];
+        store_bake(&mut vertices, &[0.5], "test");
+        let uvx: Vec<f32> = vertices.iter().map(|v| v.uv.x).collect();
+        assert_eq!(uvx, [0.5, 1.0, 1.0]);
     }
 }
