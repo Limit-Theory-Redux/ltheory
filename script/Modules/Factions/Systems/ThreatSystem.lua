@@ -79,9 +79,9 @@ end
 ---@field y number
 ---@field z number Where, the danger-weighted middle of its incidents
 ---@field danger number
----@field faction Entity|nil The faction its incidents hurt, the last of them
----@field payer Entity|nil Who pays for its security: the owner of the ship hurt last (a faction's leader
----holds its treasury), else the faction
+---@field faction Entity|nil The faction its incidents hurt: the first's, kept while the hotspot lasts
+---@field payer Entity|nil Who pays for its security: the owner of the first ship hurt (a faction's
+---leader holds its treasury), else the faction; kept while it exists
 ---@field attackers table<integer, { x: number, y: number, z: number, at: number }> Attacker id -> where and when last seen
 ---@field incidents integer
 
@@ -109,12 +109,19 @@ function ThreatSystem:addDanger(at, amount, faction, attacker, victim)
     end
     spot.danger = spot.danger + amount
     spot.incidents = spot.incidents + 1
-    spot.faction = faction or spot.faction
-    local ownership = victim and victim:get(Economy.Ownership)
-    local owner = ownership and ownership:getOwner()
-    owner = owner and (rawtype(owner) == "number" and Entity(owner) or owner)
-    spot.payer = (owner and Registry:hasEntity(owner) and owner) or faction or spot.payer
-    local rbCmp = attacker and Registry:hasEntity(attacker) and attacker:get(PhysicsComponents.RigidBody)
+    -- The hotspot is the hurt faction's: a later incident there (its defenders' hits on a raider
+    -- are not incidents at all) doesn't hand its security to another.
+    if not spot.faction or not Registry:hasEntity(spot.faction) then spot.faction = faction end
+    if not spot.payer or not Registry:hasEntity(spot.payer) then
+        local ownership = victim and victim:get(Economy.Ownership)
+        local owner = ownership and ownership:getOwner()
+        owner = owner and (rawtype(owner) == "number" and Entity(owner) or owner)
+        spot.payer = (owner and Registry:hasEntity(owner) and owner) or faction
+    end
+    -- Only those hostile to the victim are the hotspot's attackers.
+    local rbCmp = attacker and Registry:hasEntity(attacker)
+        and FactionManager:isHostile(FactionManager:factionOf(attacker), faction)
+        and attacker:get(PhysicsComponents.RigidBody)
     local body = rbCmp and rbCmp:getRigidBody()
     if body then
         local p = body:getPos()
@@ -185,7 +192,8 @@ function ThreatSystem:onIncident(victim, amount, nearestOtherwise, attacker)
     local faction = FactionManager:factionOf(victim)
     local rbCmp = victim:get(PhysicsComponents.RigidBody)
     local body = rbCmp and rbCmp:getRigidBody()
-    if not faction or not body or amount <= 0 then return end
+    -- A raider being shot at is no danger to anyone: marauders get no hotspots, nor security.
+    if not faction or not body or amount <= 0 or FactionManager:isMarauders(faction) then return end
     local at = body:getPos()
     self:addDanger(at, amount, faction, attacker, victim)
     local felt, nearest, nearestDist = false, nil, math.huge
