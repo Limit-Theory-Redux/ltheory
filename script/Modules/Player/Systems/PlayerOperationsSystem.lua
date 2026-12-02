@@ -17,6 +17,7 @@ function PlayerOperationsSystem:onPreSim(e)
     self.untilCheck = self.untilCheck - e:deltaTime()
     if self.untilCheck > 0 then return end
     self.untilCheck = self.checkS
+    PlayerOperations:seed()
     PlayerOperations:update()
 end
 

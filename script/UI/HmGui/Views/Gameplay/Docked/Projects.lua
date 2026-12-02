@@ -1,11 +1,12 @@
--- The Projects screen of the docked station screens: two views under one tab strip, as the docked
--- layouts split them: Builder (building and starting operations) and Running (following everything
--- that runs). Each view can open the other on a project or an operation.
+-- The Projects screen of the docked station screens: three views under one tab strip: Builder
+-- (building and starting operations), Running (following everything that runs) and Funds (the
+-- projects' pools and money, BFett). Each view can open the others on a project or an operation.
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local Look = require("UI.HmGui.Views.Gameplay.Docked.ProjectsLook")
 local Builder = require("UI.HmGui.Views.Gameplay.Docked.ProjectsBuilder")
 local Running = require("UI.HmGui.Views.Gameplay.Docked.ProjectsRunning")
+local Funds = require("UI.HmGui.Views.Gameplay.Docked.ProjectsFunds")
 
 local C = Style.Color
 local F = Style.Font
@@ -24,9 +25,13 @@ local nav = {
         view = "builder"
         Builder.select(operationId, taskId)
     end,
+    openFunds = function(operationId)
+        view = "funds"
+        Funds.select(operationId)
+    end,
 }
 
-local TABS = { { "builder", "BUILDER" }, { "running", "RUNNING" } }
+local TABS = { { "builder", "BUILDER" }, { "running", "RUNNING" }, { "funds", "FUNDS" } }
 
 ---Shows one of the views: "builder" or "running".
 ---@param name string
@@ -64,7 +69,7 @@ function Projects.draw(ctx)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(12)
     drawTabs()
-    if view == "builder" then Builder.draw(ctx, nav) else Running.draw(ctx, nav) end
+    if view == "builder" then Builder.draw(ctx, nav) elseif view == "funds" then Funds.draw(ctx) else Running.draw(ctx, nav) end
     Gui:endContainer()
 end
 

@@ -5,9 +5,18 @@
 -- last before it went, scouting when the player gets to the region first; a patrol, sweep or escort
 -- is taken with Take (one at a time) and paid once served. Data: `PlayerContracts`
 -- (doc/script/player.md).
+--
+-- The other way round, the player can hire escorts for the ship they fly: an Escort project of the
+-- player's (`PlayerContracts:escortMe`), its contract on the board for anyone (or the player's own
+-- ships) for the minutes asked, paid out of the money put in.
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local PlayerContracts = require("Modules.Player.Managers.PlayerContracts")
+local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
+local ProjectDefs = require("Shared.Definitions.ProjectDefs")
+local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local Look = require("UI.HmGui.Views.Gameplay.Docked.ProjectsLook")
 
 local C = Style.Color
 local F = Style.Font
@@ -24,7 +33,7 @@ local KINDS = {
     scout = { "SCOUT", C.Cyan, "Be the first to reach the region." },
 }
 local COLUMNS = { { "Kind", 120 }, { "Contract", nil }, { "Posted by", 220 }, { "Pay", 170, AlignHorizontal.Right }, { "", 110 } }
-local MAX_ROWS = 16
+local MAX_ROWS = 14
 
 ---@param ctx DockedContext
 ---@param row PlayerContractRow
@@ -103,6 +112,65 @@ local function takenPanel(ctx)
     Style.endPanel()
 end
 
+-- The escort being set up: its minutes, the money put in and who may take it.
+local hire = { minutes = 10, budget = 500, takers = ProjectDefs.Takers.Anyone }
+
+---The player's open Escort project for the ship they fly, if any.
+---@return Entity|nil project, ProjectComponent|nil data
+local function myEscort()
+    local ship = PlayerManager:getShip()
+    if not ship then return nil, nil end
+    for _, project in ipairs(PlayerContracts:own()) do
+        local data = ProjectManager:dataOf(project)
+        if data and data.kind == "Escort" and data:isOpen() and data.target and data.target.ward == ship.id then return project, data end
+    end
+    return nil, nil
+end
+
+-- Hiring escorts for the ship the player flies.
+---@param ctx DockedContext
+local function escortPanel(ctx)
+    local project, data = myEscort()
+    Style.beginPanel(nil, 104)
+    Style.panelHead("Hire an escort", "for the ship you fly: a contract on the board, paid out of what you put in")
+    Gui:beginHorizontalContainer()
+    Gui:setPadding(20, 10)
+    Gui:setSpacing(18)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    if project and data then
+        local left = math.max(0, (data.target.untilTime or 0) - MarketplaceSystem:now())
+        Style.text(string.format("Escort hired: %d min left", math.ceil(left / 60)), 14, C.Ink, F.Medium)
+        Style.text(string.format("%s · held", data.status), 12, C.Ink3, F.Regular)
+        Style.money(data.escrow, 14, C.UpInk)
+        Style.text(string.format("paid out %d", math.floor(data.spent or 0)), 12, C.Ink3, F.Regular)
+        Style.fill()
+        if Style.button("CANCEL", 96, 28, Style.Button.Plain, 12) and PlayerContracts:cancel(project) then
+            ctx.notify("Escort called off: what it held came back")
+        end
+    else
+        Style.text("FOR", 11, C.Ink3, F.Medium)
+        local minutes = Look.stepper(hire.minutes, { 5 }, 5, 50)
+        if minutes then hire.minutes = math.min(minutes, 120) end
+        Style.text("min", 12, C.Ink2, F.Regular)
+        Style.text("PAY", 11, C.Ink3, F.Medium)
+        local budget = Look.stepper(hire.budget, { 100, 500 }, 100, 70)
+        if budget then hire.budget = budget end
+        local takers = Style.segmented({ { ProjectDefs.Takers.Anyone, "Anyone" }, { ProjectDefs.Takers.Own, "Own ships" } }, hire.takers, nil, 28)
+        if takers then hire.takers = takers end
+        Style.fill()
+        local canPay = PlayerManager:credits() >= hire.budget
+        if Style.button("HIRE", 96, 30, canPay and Style.Button.Primary or Style.Button.Off, 13) and canPay then
+            if PlayerContracts:escortMe(hire.minutes * 60, hire.budget, hire.takers) then
+                ctx.notify(string.format("Escort contract posted: %d min, %d held", hire.minutes, hire.budget))
+            else
+                ctx.notify("No escort could be posted")
+            end
+        end
+    end
+    Gui:endContainer()
+    Style.endPanel()
+end
+
 ---Draws the Contracts screen into the content area.
 ---@param ctx DockedContext
 function Contracts.draw(ctx)
@@ -120,6 +188,7 @@ function Contracts.draw(ctx)
     Gui:setSpacing(16)
     Style.text("CONTRACTS", 22, C.Ink, F.Semibold)
     takenPanel(ctx)
+    escortPanel(ctx)
     Style.beginPanel(nil, nil)
     local note = playable == #rows and string.format("%d", #rows) or string.format("%d, %d you can take now", #rows, playable)
     Style.panelHead("Open to you", note)
