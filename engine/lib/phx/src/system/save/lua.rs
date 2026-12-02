@@ -15,6 +15,8 @@
 //! local job = SaveFile.write(path, { ..., async = true }) -- compress and write off-thread
 //! local result = SaveFile.poll(job)               -- nil while it runs
 //! local save, err = SaveFile.read(path)           -- header, info, sections (decoded)
+//! local job = SaveFile.readAsync(path)            -- read and inflate off-thread; `poll` gives
+//!                                                 -- the save with each section still encoded
 //! local head, err = SaveFile.readHead(path)       -- header and info only
 //! ```
 //!
@@ -86,11 +88,39 @@ fn stats_table(lua: &Lua, stats: &WriteStats, encode_ms: f64) -> mlua::Result<Ta
     Ok(t)
 }
 
-type Job = JoinHandle<Result<WriteStats, SaveError>>;
+/// A file operation running on a background thread, polled from Lua (`SaveFile.poll`).
+enum Job {
+    /// A write, and the milliseconds its encoding took on the main thread.
+    Write(JoinHandle<Result<WriteStats, SaveError>>, f64),
+    /// A read (checksums and inflating included), and when it started.
+    Read(JoinHandle<Result<container::SaveData, SaveError>>, Instant),
+}
+
+impl Job {
+    fn is_finished(&self) -> bool {
+        match self {
+            Job::Write(h, _) => h.is_finished(),
+            Job::Read(h, _) => h.is_finished(),
+        }
+    }
+}
 
 struct Jobs {
     next: AtomicU64,
-    running: Mutex<HashMap<u64, (Job, f64)>>,
+    running: Mutex<HashMap<u64, Job>>,
+}
+
+fn start_job(job: Job) -> Value {
+    let id = jobs().next.fetch_add(1, Ordering::Relaxed);
+    jobs().running.lock().unwrap().insert(id, job);
+    Value::Number(id as f64)
+}
+
+fn failure(lua: &Lua, error: &str) -> mlua::Result<Table> {
+    let t = lua.create_table()?;
+    t.set("ok", false)?;
+    t.set("error", error)?;
+    Ok(t)
 }
 
 fn jobs() -> &'static Jobs {
@@ -138,13 +168,7 @@ fn write(lua: &Lua, (path, opts): (String, Table)) -> mlua::Result<Value> {
             .name("save-writer".into())
             .spawn(move || container::write_file(&path, seed, created, &info, &sections, level))
             .map_err(mlua::Error::external)?;
-        let id = jobs().next.fetch_add(1, Ordering::Relaxed);
-        jobs()
-            .running
-            .lock()
-            .unwrap()
-            .insert(id, (handle, encode_ms));
-        return Ok(Value::Number(id as f64));
+        return Ok(start_job(Job::Write(handle, encode_ms)));
     }
     match container::write_file(&path, seed, created, &info, &sections, level) {
         Ok(stats) => Ok(Value::Table(stats_table(lua, &stats, encode_ms)?)),
@@ -155,35 +179,49 @@ fn write(lua: &Lua, (path, opts): (String, Table)) -> mlua::Result<Value> {
     }
 }
 
-/// The result of an async write: nil while it runs, then a table with `ok` and either
-/// the stats or `error`. A finished job's result is returned once.
+/// The result of an async write or read: nil while it runs, then a table with `ok` and
+/// either the result (a write's stats; a read's save, as `read` with `lazy` gives it) or
+/// `error`. A finished job's result is returned once.
 fn poll(lua: &Lua, id: u64) -> mlua::Result<Value> {
-    let mut running = jobs().running.lock().unwrap();
-    let finished = running.get(&id).is_some_and(|(h, _)| h.is_finished());
-    if !finished {
-        return if running.contains_key(&id) {
-            Ok(Value::Nil)
-        } else {
-            Err(mlua::Error::runtime(format!("SaveFile.poll: no job {id}")))
-        };
-    }
-    let (handle, encode_ms) = running.remove(&id).unwrap();
-    let t = match handle.join() {
-        Ok(Ok(stats)) => stats_table(lua, &stats, encode_ms)?,
-        Ok(Err(err)) => {
-            let t = lua.create_table()?;
-            t.set("ok", false)?;
-            t.set("error", err.to_string())?;
-            t
-        }
-        Err(_) => {
-            let t = lua.create_table()?;
-            t.set("ok", false)?;
-            t.set("error", "the save writer panicked")?;
-            t
+    let job = {
+        let mut running = jobs().running.lock().unwrap();
+        match running.get(&id) {
+            None => return Err(mlua::Error::runtime(format!("SaveFile.poll: no job {id}"))),
+            Some(job) if !job.is_finished() => return Ok(Value::Nil),
+            Some(_) => running.remove(&id).unwrap(),
         }
     };
+    let t = match job {
+        Job::Write(handle, encode_ms) => match handle.join() {
+            Ok(Ok(stats)) => stats_table(lua, &stats, encode_ms)?,
+            Ok(Err(err)) => failure(lua, &err.to_string())?,
+            Err(_) => failure(lua, "the save writer panicked")?,
+        },
+        Job::Read(handle, started) => match handle.join() {
+            Ok(Ok(save)) => {
+                let read_ms = started.elapsed().as_secs_f64() * 1000.0;
+                let t = save_table(lua, save, true, read_ms)?;
+                t.set("ok", true)?;
+                t
+            }
+            Ok(Err(err)) => failure(lua, &err.to_string())?,
+            Err(_) => failure(lua, "the save reader panicked")?,
+        },
+    };
     Ok(Value::Table(t))
+}
+
+/// Reads a save on a background thread (the file, its checksums, inflating every
+/// section); returns a job for `poll`, whose result is the save as `read` with `lazy`
+/// gives it: each section's data as its encoded string, decoded with `decode` when it is
+/// needed, so a large save never decodes in one piece on the main thread.
+fn read_async(_: &Lua, path: String) -> mlua::Result<Value> {
+    let started = Instant::now();
+    let handle = std::thread::Builder::new()
+        .name("save-reader".into())
+        .spawn(move || container::read_file(&PathBuf::from(path)))
+        .map_err(mlua::Error::external)?;
+    Ok(start_job(Job::Read(handle, started)))
 }
 
 fn head_table(lua: &Lua, header: &container::Header, info: &[u8]) -> mlua::Result<Table> {
@@ -221,6 +259,18 @@ fn read(lua: &Lua, (path, opts): (String, Option<Table>)) -> mlua::Result<(Value
         Err(err) => return Ok((Value::Nil, Some(err.to_string()))),
     };
     let read_ms = start.elapsed().as_secs_f64() * 1000.0;
+    Ok((Value::Table(save_table(lua, save, lazy, read_ms)?), None))
+}
+
+/// A read save as Lua sees it: the header, the info, and each section's `id`, `version`,
+/// `rawBytes`, `storedBytes`, `required`, and either `data` (decoded; with `lazy`, the
+/// encoded string) or `error`.
+fn save_table(
+    lua: &Lua,
+    save: container::SaveData,
+    lazy: bool,
+    read_ms: f64,
+) -> mlua::Result<Table> {
     let start = Instant::now();
     let t = head_table(lua, &save.header, &save.info)?;
     let list = lua.create_table_with_capacity(save.sections.len(), 0)?;
@@ -249,7 +299,7 @@ fn read(lua: &Lua, (path, opts): (String, Option<Table>)) -> mlua::Result<(Value
     t.set("sections", list)?;
     t.set("readMs", read_ms)?;
     t.set("decodeMs", start.elapsed().as_secs_f64() * 1000.0)?;
-    Ok((Value::Table(t), None))
+    Ok(t)
 }
 
 /// Builds the `SaveFile` module table.
@@ -267,6 +317,7 @@ pub fn module(lua: &Lua) -> mlua::Result<Table> {
     m.set("write", lua.create_function(write)?)?;
     m.set("poll", lua.create_function(poll)?)?;
     m.set("read", lua.create_function(read)?)?;
+    m.set("readAsync", lua.create_function(read_async)?)?;
     m.set("readHead", lua.create_function(read_head)?)?;
     Ok(m)
 }
@@ -377,6 +428,14 @@ mod tests {
             local result
             for _ = 1, 2000 do result = SaveFile.poll(job); if result then break end; os.execute("sleep 0.01") end
             assert(result and result.ok, "async write")
+            local job = SaveFile.readAsync(path)
+            local read
+            for _ = 1, 2000 do read = SaveFile.poll(job); if read then break end; os.execute("sleep 0.01") end
+            assert(read and read.ok and read.sections[1].id == "rng" and type(read.sections[1].data) == "string")
+            assert(SaveFile.decode(read.sections[1].data).a == "x", "async read")
+            local bad = SaveFile.readAsync(DIR .. "/missing.ltrsave")
+            for _ = 1, 2000 do read = SaveFile.poll(bad); if read then break end; os.execute("sleep 0.01") end
+            assert(read and read.ok == false and read.error)
             local missing, err = SaveFile.read(DIR .. "/missing.ltrsave")
             assert(missing == nil and err)
             "#,
