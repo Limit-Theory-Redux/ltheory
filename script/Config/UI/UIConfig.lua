@@ -16,6 +16,7 @@ Config.ui.general = {
     showIndicatorNames               = true, -- name labels next to planets, stations and asteroids
     hudShipPanel                     = "popup", -- your ship's panel: "popup" (on a hit) or "on" (Settings > HUD)
     hudPopupTime                     = 5,    -- seconds a HUD popup stays after its news (Settings > HUD)
+    hudPreset                        = "limited", -- the HUD preset: "off", "limited" or "full" (Settings > HUD)
 
     rangeDistances = {3000.0, 6000.0, 10000.0}, -- maximum distances within which objects appear on tactical map
 

@@ -91,6 +91,7 @@ GameState.ui = {
     showIndicatorNames               = Config.ui.general.showIndicatorNames,
     hudShipPanel                     = Config.ui.general.hudShipPanel,
     hudPopupTime                     = Config.ui.general.hudPopupTime,
+    hudPreset                        = Config.ui.general.hudPreset,
 
     -- Trackers
     showTrackers                     = Config.ui.general.showTrackers,

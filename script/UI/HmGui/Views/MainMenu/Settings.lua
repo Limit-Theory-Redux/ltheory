@@ -11,6 +11,7 @@ local InitFiles = require("Legacy.Systems.Files.InitFiles")
 local UserSettings = require("Shared.UserSettings")
 local ControlsHelp = require("Input.ControlsHelp")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
+local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
 
 -- The tabs follow the start menu mockups: Interface, Graphics, Audio, Keybinding,
 -- in the menu style (UI/HmGui/Styles/MenuStyle.lua), with HUD (when each HUD
@@ -44,11 +45,13 @@ function SettingsView:onViewOpen(isPageOpen)
     confirmBack = false
 end
 
---- Leaving the Settings screen saves the settings to user.ini, so they are kept
---- however the game is closed afterwards (not only through the Exit button).
+--- Leaving the Settings screen saves the settings to user.ini (and the HUD
+--- profile to hud.toml), so they are kept however the game is closed
+--- afterwards (not only through the Exit button).
 function SettingsView:onViewClose(isPageClose)
     confirmBack = false
     InitFiles:writeUserInits()
+    HudProfile.save()
 end
 
 local settingsCategory = 1
@@ -200,8 +203,9 @@ local interfaceTab = flatten {
     resetButton("interface"),
 }
 
--- HUD: a table of the HUD's elements, each with when it shows. Popup: while
--- it has news, and the popup time after.
+-- HUD: the HUD preset (which elements show, and where: hud.toml), then a table
+-- of the HUD's elements, each with when it shows. Popup: while it has news, and
+-- the popup time after.
 local HUD_COLUMNS = { element = 101, shows = 760, showsW = 420, right = 1254 }
 
 ---A HUD element's row: its name, what it is (dim, under it), and its control.
@@ -218,29 +222,55 @@ end
 
 local shipPanelModes = { "popup", "on" }
 
+-- What each preset shows, under the preset's name
+local PRESET_ABOUT = {
+    off = "No HUD elements. V still hides and shows the rest of the HUD in a game.",
+    limited = "The default HUD.",
+    full = "Every HUD element.",
+}
+
+---The index of the picked HUD preset in `HudProfile.PRESET_IDS`.
+local function presetIndex()
+    for i, id in ipairs(HudProfile.PRESET_IDS) do
+        if id == GameState.ui.hudPreset then return i end
+    end
+    return 1
+end
+
+local presetNames = {}
+for i, id in ipairs(HudProfile.PRESET_IDS) do presetNames[i] = HudProfile.presetName(id) end
+
 local hudTab = flatten {
-    UIComponent.MenuLabel { x = HUD_COLUMNS.element, y = 80, size = 34, text = "ELEMENT", color = MenuStyle.color.text },
+    hudRow(80, "HUD preset", function() return PRESET_ABOUT[GameState.ui.hudPreset] or "" end,
+        UIComponent.MenuDropdown {
+            x = HUD_COLUMNS.shows, y = 80, w = HUD_COLUMNS.showsW,
+            toolTip = "Which HUD elements show, and where. Kept in hud.toml next to user.ini.",
+            selections = presetNames,
+            getIndex = presetIndex,
+            setIndex = function(i) GameState.ui.hudPreset = HudProfile.PRESET_IDS[i] end,
+        }),
+    UIComponent.MenuLabel { x = HUD_COLUMNS.element, y = 190, size = 34, text = "ELEMENT", color = MenuStyle.color.text },
     UIComponent.MenuLabel {
-        x = HUD_COLUMNS.shows, y = 80, w = HUD_COLUMNS.showsW, size = 34, align = "center", text = "SHOWS",
+        x = HUD_COLUMNS.shows, y = 190, w = HUD_COLUMNS.showsW, size = 34, align = "center", text = "SHOWS",
         color = MenuStyle.color.text
     },
     UIComponent.MenuRaw {
-        x = HUD_COLUMNS.element, y = 140, w = HUD_COLUMNS.right - HUD_COLUMNS.element, h = 4,
+        x = HUD_COLUMNS.element, y = 250, w = HUD_COLUMNS.right - HUD_COLUMNS.element, h = 4,
         fn = function(ctx)
             Gui:rect()
             Gui:setFixedSize(HUD_COLUMNS.right - HUD_COLUMNS.element, MenuStyle.line(1, ctx.s))
             Gui:setBackgroundColor(MenuStyle.color.rule)
         end
     },
-    hudRow(176, "Your ship", "Its hologram, shields and hull. News: a hit.", UIComponent.MenuSegmented {
-        x = HUD_COLUMNS.shows, y = 182, w = HUD_COLUMNS.showsW,
+    hudRow(286, "Your ship", "Its hologram, shields and hull. News: a hit.", UIComponent.MenuSegmented {
+        x = HUD_COLUMNS.shows, y = 292, w = HUD_COLUMNS.showsW,
         choices = { "Popup", "Always on" },
         toolTip = "Popup: shows when you're hit, for the popup time.\nAlways on: always shows.",
         getIndex = function() return GameState.ui.hudShipPanel == "on" and 2 or 1 end,
         setIndex = function(i) GameState.ui.hudShipPanel = shipPanelModes[i] end,
     }),
-    hudRow(286, "Popup time", "How long a popup stays after its news.", UIComponent.MenuSlider {
-        x = HUD_COLUMNS.shows, y = 256, label = "",
+    hudRow(396, "Popup time", "How long a popup stays after its news.", UIComponent.MenuSlider {
+        x = HUD_COLUMNS.shows, y = 366, label = "",
         toolTip = "How long a HUD element that pops up stays after its news.",
         min = 1, max = 15, increment = 1,
         format = function(v) return string.format("%d s", math.floor(v + 0.5)) end,
@@ -248,7 +278,7 @@ local hudTab = flatten {
         set = function(v) GameState.ui.hudPopupTime = v end
     }),
     UIComponent.MenuLabel {
-        x = HUD_COLUMNS.element, y = 420, size = 22, font = "regular", color = MenuStyle.color.dim,
+        x = HUD_COLUMNS.element, y = 530, size = 22, font = "regular", color = MenuStyle.color.dim,
         text = "More HUD elements, and a column per HUD mode, join this table as they're built."
     },
     resetButton("hud"),
@@ -528,6 +558,7 @@ end
 
 local function save()
     InitFiles:writeUserInits()
+    HudProfile.save()
     savedSettings = UserSettings.snapshot()
 end
 

@@ -6,6 +6,7 @@ local InGame = UICore.View {
 
 local HudFeeds            = require("Modules.UI.HudFeeds")
 local HudElement          = require("UI.HmGui.Components.Hud.HudElement")
+local HudProfile          = require("UI.HmGui.Components.Hud.HudProfile")
 local TextElements        = require("UI.HmGui.Components.Hud.Elements.TextElements")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local PlayerSalvageSystem = require("Modules.Player.Systems.PlayerSalvageSystem")
@@ -64,11 +65,12 @@ local function flightHudVisible()
 end
 
 ------------------------------------------------------------------------------
--- The HUD elements, each at its default place (HudElement.defaultPlace):
--- the speed tape round the reticle, your ship's panel at the bottom left, the
--- travel drive and the autopilot's line in the middle, the zone at the top
--- left and the camera label at the top. Settings > HUD says whether your
--- ship's panel is always on or pops up on a hit, and for how long.
+-- The HUD elements: the speed tape round the reticle, your ship's panel at the
+-- bottom left, the travel drive and the autopilot's line in the middle, the
+-- zone at the top left and the camera label at the top. Each shows while the
+-- HUD profile's mode lists it, at the place it gives (HudProfile; hud.toml).
+-- Settings > HUD picks the profile's preset, and says whether your ship's
+-- panel is always on or pops up on a hit, and for how long.
 
 local elements = {
     HudElement.create("speed-tape"),
@@ -95,9 +97,19 @@ local function speedTapeVisible()
     return view ~= nil and view.onShip
 end
 
--- A flight HUD element's component: shown with the flight HUD unless `visible` says otherwise.
+--- A view component for `element`: shown while the flight HUD is (or `visible`
+--- says) and its profile lists the element, at the profile's place.
 local function component(element, visible)
-    return HudElement.component(element, { scale = elementScale, visible = visible or flightHudVisible })
+    local id = element.manifest.id
+    local shown = visible or flightHudVisible
+    return HudElement.component(element, {
+        scale = elementScale,
+        visible = function() return shown() and HudProfile.item(id) ~= nil end,
+        place = function()
+            local item = HudProfile.item(id)
+            return item and HudProfile.placeOf(item)
+        end,
+    })
 end
 
 ------------------------------------------------------------------------------
