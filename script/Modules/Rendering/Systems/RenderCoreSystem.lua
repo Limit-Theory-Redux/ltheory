@@ -1561,7 +1561,7 @@ function RenderCoreSystem:travelVolumesPass()
         prev:mipView(0), Samplers.Point)                      -- prevVolume
     local p = allocParams(pass, shader, 'travelVolumes')
     local volumes = self.travelVolumes
-    local n = math.min(#volumes, 16)
+    local n = math.min(#volumes, 8)
     for i = 1, n do
         local v, b = volumes[i], (i - 1) * 4
         p.hullPos[b], p.hullPos[b + 1], p.hullPos[b + 2], p.hullPos[b + 3] = v.x - eye.x, v.y - eye.y, v.z - eye.z, v.scale

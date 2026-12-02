@@ -54,9 +54,15 @@ Config.render.travelFx = {
         outS       = 1.6,
         gatherFrom = 0.15,
         collapseS  = 0.25,
-        -- The drive traces (DriveTraceSystem) drawn as the gas left hanging where a ship jumped
-        -- or dropped out: fresh for `freshS`, then thinning out slowly over the trace's life.
-        traceFreshS = 10,
+        -- The drive paths (DriveTraceSystem), soft ribbons of gas along the lines ships flew
+        -- (effect/drive_path.glsl): `width` of the ship's radius across, spreading by `spread` of
+        -- it as they age, at `strength`; the structure of space they light up in cells of `cell`
+        -- (world units); drawn `window` of the ship's radii each way from their point nearest the
+        -- eye, within `maxDistance` radii, never thinner than `minWidth` of their distance.
+        paths = {
+            width = 1.2, spread = 3.0, strength = 0.12, cell = 0.03,
+            window = 1500, maxDistance = 4000, minWidth = 0.002,
+        },
         maxSheaths = 12,
         maxDistance = 600,
         -- The glowing gas round them (light/travel_volume.glsl), the largest on screen first:
@@ -76,19 +82,16 @@ Config.render.travelFx = {
             --   skip        how many steps' length a step through empty space takes
             --   temporal    each frame marches half the pixels (a checkerboard), the rest as before
             --   maxVolumes  the most ships drawn with it (the nearest; at most `HullFieldAtlas.SLOTS`)
-            --   maxTraces   the most drive traces' clouds drawn (where ships jumped or dropped out),
-            --   maxPaths    and paths (the lines they flew), the largest on screen; with the ships
-            --               at most 16 volumes
             --   minPixels   a ship or trace smaller than this on screen (its radius) has none; a
             --               small one takes fewer steps
             quality = "high",
             qualities = {
                 low    = { resolution = 3, maxSteps = 14, stepRadii = 0.6, skip = 3.0, temporal = true,
-                           maxVolumes = 4, maxTraces = 2, maxPaths = 2, minPixels = 28 },
+                           maxVolumes = 4, minPixels = 28 },
                 medium = { resolution = 2, maxSteps = 20, stepRadii = 0.5, skip = 2.5, temporal = true,
-                           maxVolumes = 6, maxTraces = 3, maxPaths = 3, minPixels = 18 },
+                           maxVolumes = 6, minPixels = 18 },
                 high   = { resolution = 2, maxSteps = 28, stepRadii = 0.45, skip = 2.0, temporal = false,
-                           maxVolumes = 8, maxTraces = 4, maxPaths = 4, minPixels = 10 },
+                           maxVolumes = 8, minPixels = 10 },
             },
         },
     },
