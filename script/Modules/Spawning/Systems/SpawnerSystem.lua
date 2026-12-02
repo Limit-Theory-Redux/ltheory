@@ -368,7 +368,11 @@ function SpawnerSystem:spawnAgent(spec)
     local targetable = ship:get(ConstructComponents.Targetable)
     if targetable and kind.sizeClass then targetable:setSizeClass(kind.sizeClass) end
     -- A kind with its own way of fighting (a bomber) has its tactics from the start.
-    if kind.doctrine then ship:add(Factions.CombatTactics(kind.doctrine)) end
+    if kind.doctrine then
+        -- Kept apart from the tactics, which end with each fight: the next fight's are by it too.
+        ship:add(Factions.Doctrine(kind.doctrine))
+        ship:add(Factions.CombatTactics(kind.doctrine))
+    end
     local health = kind.hullHealth and ship:get(CoreComponents.Health)
     if health then
         health:setMaxHealth(kind.hullHealth)
