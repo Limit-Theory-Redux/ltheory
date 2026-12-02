@@ -60,7 +60,27 @@ local TEMPLATES = {
         return string.format("%s takes %s%s from %s for %s", figureName(m, e.figures[1]), what, systemName(m, e.place),
             factionName(m, e.actors[2]), factionName(m, e.actors[1]))
     end,
+    foothold = function(m, e)
+        return string.format("%s founds a station in %s's %s", factionName(m, e.actors[1]), factionName(m, e.actors[2]),
+            systemName(m, e.place))
+    end,
+    raid = function(m, e)
+        return string.format("%s raids the stations of %s at %s", factionName(m, e.actors[1]), factionName(m, e.actors[2]),
+            systemName(m, e.place))
+    end,
+    seizure = function(m, e)
+        return string.format("%s seizes the stations of %s at %s for %s", figureName(m, e.figures[1]),
+            factionName(m, e.actors[2]), systemName(m, e.place), factionName(m, e.actors[1]))
+    end,
+    dominance = function(m, e)
+        return string.format("%s comes to rule %s in place of %s", factionName(m, e.actors[1]), systemName(m, e.place),
+            factionName(m, e.actors[2]))
+    end,
     schism = function(m, e)
+        if e.outcome == "branch" then
+            return string.format("%s's people at %s break away as %s", factionName(m, e.actors[2]), systemName(m, e.place),
+                factionName(m, e.actors[1]))
+        end
         return string.format("%s leads %s away from %s at %s", figureName(m, e.figures[1]), factionName(m, e.actors[1]),
             factionName(m, e.actors[2]), systemName(m, e.place))
     end,
@@ -103,6 +123,14 @@ local TOLD = {
     schism = {
         us = function(m, e) return string.format("%s frees %s from %s", figureName(m, e.figures[1]), systemName(m, e.place), factionName(m, e.actors[2])) end,
         them = function(m, e) return string.format("traitors under %s take %s from us", figureName(m, e.figures[1]), systemName(m, e.place)) end,
+    },
+    raid = {
+        us = function(m, e) return string.format("our ships raid %s at %s", factionName(m, e.actors[2]), systemName(m, e.place)) end,
+        them = function(m, e) return string.format("%s raids our stations at %s", factionName(m, e.actors[1]), systemName(m, e.place)) end,
+    },
+    seizure = {
+        us = function(m, e) return string.format("%s drives %s out of %s", figureName(m, e.figures[1]), factionName(m, e.actors[2]), systemName(m, e.place)) end,
+        them = function(m, e) return string.format("we are driven out of %s by %s", systemName(m, e.place), factionName(m, e.actors[1])) end,
     },
     treaty = {
         us = function(m, e) return string.format("peace is made with %s", factionName(m, e.actors[2])) end,
