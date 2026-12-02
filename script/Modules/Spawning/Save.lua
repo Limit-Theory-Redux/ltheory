@@ -11,9 +11,11 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
 local Items = require("Shared.Registries.Items")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SavedBody = require("Shared.Helpers.SavedBody")
+local SaveContent = require("Core.Save.SaveContent")
 
 -- What the spawner saves: its stations and ships as archetypes (their hulls rebuilt from seed and
 -- design on load, their saved components laid over them), its ore fields as specs (their rocks
@@ -69,17 +71,22 @@ SaveArchetypes.define("spawner.station", {
             name = entry and entry.name or nameOf(entity), body = SavedBody.capture(entity),
         }
     end,
-    build = function(recipe)
+    build = function(recipe, ctx)
         local s = spawner()
+        local kind = SaveContent.resolve("stationKind", recipe.kind)
+        if not StationEconomies[kind] then
+            ctx:missingContent("stationKind", tostring(recipe.kind))
+            return nil
+        end
         local style = HullStyles.forFactionType(recipe.factionType)
         local handle = s.constructs:createStation({
             seed = recipe.seed,
             config = { position = SavedBody.position(recipe.body),
                 scale = ScaleConfig:toGameUnits(s.stationRadiusM, "starSystem"), isKinematic = true,
-                generation = HullStyles.stationGenerationOf(style, recipe.kind) },
+                generation = HullStyles.stationGenerationOf(style, kind) },
         })
         SavedBody.apply(handle.root, recipe.body, true)
-        s.stations[#s.stations + 1] = { entity = handle.root, handle = handle, name = recipe.name, kind = recipe.kind }
+        s.stations[#s.stations + 1] = { entity = handle.root, handle = handle, name = recipe.name, kind = kind }
         s:announce(handle.root, recipe.name, "station")
         return handle.root
     end,
@@ -104,9 +111,14 @@ SaveArchetypes.define("spawner.ship", {
             body = body, dormant = dormant ~= nil,
         }
     end,
-    build = function(recipe)
+    build = function(recipe, ctx)
         local s = spawner()
-        local kind = assert(ShipKinds[recipe.kind], "no ship kind " .. tostring(recipe.kind))
+        local kindName = SaveContent.resolve("shipKind", recipe.kind)
+        local kind = ShipKinds[kindName]
+        if not kind then
+            ctx:missingContent("shipKind", tostring(recipe.kind))
+            return nil
+        end
         local hull = kind.hull or Enums.ShipHulls.Solo
         local generation = nil
         if not recipe.legacy then
@@ -125,7 +137,7 @@ SaveArchetypes.define("spawner.ship", {
             ship:add(PhysicsComponents.GravityWell(ConstructComponents.FlightProfile.ProfileOf(ship).linearDrag))
         end
         SavedBody.apply(ship, recipe.body)
-        s.agents[#s.agents + 1] = { entity = ship, handle = handle, name = recipe.name, kind = recipe.kind,
+        s.agents[#s.agents + 1] = { entity = ship, handle = handle, name = recipe.name, kind = kindName,
             battery = battery, seed = recipe.seed, generation = config.generation, hull = config.hull }
         s:announce(ship, recipe.name, "ship")
         return ship

@@ -40,6 +40,7 @@ SaveSchema.component(Factions.CombatTactics, {
 SaveGame.section {
     id = "factions.threat",
     version = 1,
+    optional = true,
     save = function(ctx)
         local Threat = require("Modules.Factions.Systems.ThreatSystem")
         return {

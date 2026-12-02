@@ -156,15 +156,21 @@ end
 ---by id ({ version, data }). The keyed entities must already be rebuilt and keyed (`SaveKeys`).
 ---@param ctx SaveContext
 ---@param registry Registry
+---A component section the game can't load (an unknown kind, a newer version, a gap in its
+---migrations) goes to `keep`, which may keep it to write back. An entity whose archetype is
+---unknown or fails to build is dropped once everything loaded (counted in the report): an entity
+---without the engine side its archetype makes would break the systems that run it.
 ---@param sections table<string, { version: integer, data: table }>
+---@param keep fun(id: string, section: table)|nil
 ---@return Entity[] entities By index
-function EntitySerializer.load(ctx, registry, sections)
+function EntitySerializer.load(ctx, registry, sections, keep)
     local head = sections[ENTITIES]
     if not head or rawtype(head.data) ~= "table" then
         ctx:skip(ENTITIES, "missing or unreadable: no entities loaded")
         return {}
     end
     local meta = head.data
+    ctx.entityCount = meta.count or 0
 
     -- The keyed entities: map their keys, check they are the ones the save was made with, and
     -- destroy what the save had destroyed.
@@ -198,6 +204,7 @@ function EntitySerializer.load(ctx, registry, sections)
     -- Entities, in index order: an archetype's build, else a bare entity.
     local entities = {}
     local built = {}
+    local drop = {}
     local archetypes = meta.archetypes or {}
     local recipes = meta.recipes or {}
     local versions = meta.archetypeVersions or {}
@@ -208,13 +215,15 @@ function EntitySerializer.load(ctx, registry, sections)
             local archetype = SaveArchetypes.byName[name]
             local recipe = recipes[i]
             if not archetype then
-                ctx:skip(SaveArchetypes.kind(name), "no such archetype: entity rebuilt from its components alone")
+                ctx:skip(SaveArchetypes.kind(name), "no such archetype: its entities are dropped")
+                drop[i] = true
             else
                 local kind = SaveArchetypes.kind(name)
                 local from = versions[name] or archetype.version
                 local ok, why = SaveMigrations.canMigrate(kind, from, archetype.version)
                 if not ok then
                     ctx:skip(kind, why)
+                    drop[i] = true
                 else
                     if from ~= archetype.version then
                         recipe = SaveMigrations.migrate(kind, from, archetype.version, recipe, ctx)
@@ -226,8 +235,8 @@ function EntitySerializer.load(ctx, registry, sections)
                         built[i] = { archetype = archetype, recipe = recipe }
                         SaveArchetypes.mark(entity, name)
                     else
-                        ctx:warn("archetype %s failed to build entity %d (%s): rebuilt from its components alone",
-                            name, i, tostring(result))
+                        ctx:warn("archetype %s failed to build entity %d (%s): dropped", name, i, tostring(result))
+                        drop[i] = true
                     end
                 end
             end
@@ -248,10 +257,12 @@ function EntitySerializer.load(ctx, registry, sections)
             local schema = SaveSchema.byId[kind]
             if not schema then
                 ctx:skip(id, "no component of this kind in this game")
+                if keep then keep(id, section) end
             else
                 local ok, why = SaveMigrations.canMigrate(kind, section.version, schema.version)
                 if not ok then
                     ctx:skip(id, why)
+                    if keep then keep(id, section) end
                 elseif rawtype(section.data) ~= "table" then
                     ctx:skip(id, "unreadable section")
                 else
@@ -269,6 +280,8 @@ function EntitySerializer.load(ctx, registry, sections)
     for _, k in ipairs(kinds) do
         local kindClock = os.clock()
         local schema, data = k.schema, k.section.data
+        -- Kept and written back by a game that could not read it: references inside are remapped.
+        local remap = ctx.remaps and ctx.remaps[k.id] or nil
         local refs, columns = data.refs or {}, data.columns or {}
         local fields = {}
         for field in pairs(columns) do fields[#fields + 1] = field end
@@ -287,7 +300,9 @@ function EntitySerializer.load(ctx, registry, sections)
                     local cmp = registry:get(entity, schema.class)
                     local fresh = cmp == nil
                     if fresh then cmp = schema.create() end
+                    ctx.remap = remap
                     local ok, err = pcall(SaveSchema.apply, schema, cmp, rec, ctx)
+                    ctx.remap = nil
                     if ok then
                         if fresh then registry:add(entity, cmp) end
                         if schema.afterLoad then loaded[#loaded + 1] = { schema = schema, cmp = cmp, entity = entity } end
@@ -304,8 +319,19 @@ function EntitySerializer.load(ctx, registry, sections)
     timings.components = os.clock() - clock
     clock = os.clock()
 
+    -- Entities their archetype could not rebuild: gone, and references to them with them.
+    for i in pairs(drop) do
+        if registry.entities[ctx.ids[i]] then registry:destroyEntity(entities[i]) end
+        ctx.ids[i] = nil
+        ctx.report.dropped = ctx.report.dropped + 1
+    end
+    if ctx.report.dropped > 0 then
+        ctx:warn("%d entities could not be rebuilt and were dropped", ctx.report.dropped)
+    end
+
     for _, l in ipairs(loaded) do
-        local ok, err = pcall(l.schema.afterLoad, l.cmp, l.entity, ctx)
+        local ok, err = true, nil
+        if registry.entities[l.entity.id] then ok, err = pcall(l.schema.afterLoad, l.cmp, l.entity, ctx) end
         if not ok then ctx:warn("%s afterLoad failed: %s", l.schema.id, tostring(err)) end
     end
     for i = 1, meta.count or 0 do

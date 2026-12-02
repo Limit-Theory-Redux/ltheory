@@ -140,19 +140,23 @@ local function itemKey(id)
     if not def then return nil end
     return (def.group or ""):gsub(" ", "") .. "." .. def.name
 end
-local function itemId(key)
+---The id an item's saved name has now (following `SaveContent` aliases); nil, reported in `ctx`'s
+---load report, for an item the game no longer has.
+local function itemId(key, ctx)
     Items = Items or require("Shared.Registries.Items")
     if rawtype(key) ~= "string" then return nil end
-    local group, name = key:match("^([^.]*)%.(.*)$")
+    local resolved = require("Core.Save.SaveContent").resolve("item", key)
+    local group, name = resolved:match("^([^.]*)%.(.*)$")
     local defs = group and rawget(Items, group)
     local def = defs and defs[name]
+    if not def and ctx then ctx:missingContent("item", key) end
     return def and def.id or nil
 end
 SaveTypes.itemKey, SaveTypes.itemId = itemKey, itemId
 
 named.item = {
     save = function(id) return itemKey(id) end,
-    load = function(key) return itemId(key) end,
+    load = function(key, ctx) return itemId(key, ctx) end,
 }
 
 local resolve
@@ -221,7 +225,7 @@ local function itemMapOf(inner)
             if rawtype(data) ~= "table" then return nil end
             local out = target(old)
             for key, v in pairs(data) do
-                local id = itemId(key)
+                local id = itemId(key, ctx)
                 if id then out[id] = inner.load(v, ctx) end
             end
             return out
@@ -321,7 +325,7 @@ function SaveTypes.plainWith(ids, items)
             if idKey[k] and rawtype(x) ~= "table" then
                 if saving then out[k] = ctx:refOf(x) else out[k] = ctx:idOf(x) end
             elseif itemKeySet[k] and rawtype(x) ~= "table" then
-                if saving then out[k] = itemKey(x) else out[k] = itemId(x) end
+                if saving then out[k] = itemKey(x) else out[k] = itemId(x, ctx) end
             else
                 out[k] = walk(x, ctx, saving)
             end

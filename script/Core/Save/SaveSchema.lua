@@ -40,6 +40,8 @@ local SaveTypes = require("Core.Save.SaveTypes")
 ---@field afterLoad fun(cmp: Component, entity: Entity, ctx: SaveContext)|nil After every entity and component is in place
 ---@field order integer Load order: lower first (default 0)
 ---@field incidental boolean Does not by itself make its entity saved (a name, a parent link)
+---@field required boolean A game that can't read this kind (an older one) refuses the save; else it
+---loads the save without it, and keeps it to write back (default false)
 
 ---@class SaveSchema
 local SaveSchema = {
@@ -88,6 +90,7 @@ function SaveSchema.component(cls, spec)
         afterLoad = spec.afterLoad,
         order = spec.order or 0,
         incidental = spec.incidental or false,
+        required = spec.required or false,
     }
     SaveSchema.byClass[cls] = schema
     SaveSchema.byId[id] = schema

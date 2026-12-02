@@ -18,6 +18,8 @@ local Registry = require("Core.ECS.Registry")
 ---@field warnings string[]
 ---@field dangling integer
 ---@field timings table<string, number> CPU seconds a load spent on each step
+---@field missingContent table<string, table<string, integer>> Content kind -> saved name -> times named
+---@field dropped integer Entities a load could not rebuild (their archetype failed), and dropped
 
 ---@class SaveContext
 ---@field mode "save"|"load"
@@ -37,7 +39,11 @@ local SaveContext = Class("SaveContext", function(self, mode)
     -- Lookups a save or load builds once and uses for every entity (an index of a system's list).
     self.cache = {}
     ---@type SaveReport
-    self.report = { skipped = {}, migrated = {}, droppedFields = {}, warnings = {}, dangling = 0, timings = {} }
+    self.report = { skipped = {}, migrated = {}, droppedFields = {}, warnings = {}, dangling = 0, timings = {},
+        missingContent = {}, dropped = 0 }
+    -- load: references as a section was written -> as they are now, for data kept from a save that
+    -- this game could not read and wrote back (`SaveOrphans`); set while that section loads.
+    self.remap = nil
 end)
 
 ---The reference a save writes for an entity id; nil (counted) when the entity is not in the save.
@@ -54,7 +60,16 @@ end
 ---@param ref integer|string|nil
 ---@return EntityId|nil
 function SaveContext:idOf(ref)
-    if rawtype(ref) == "number" then return self.ids[ref] end
+    if rawtype(ref) == "number" then
+        local remap = self.remap
+        if remap then
+            local now = remap[ref]
+            if now == false then return nil end
+            if now ~= nil then ref = now end
+            if rawtype(ref) == "string" then return self.byKey[ref] end
+        end
+        return self.ids[ref]
+    end
     if rawtype(ref) == "string" then return self.byKey[ref] end
     return nil
 end
@@ -105,6 +120,15 @@ function SaveContext:migrated(kind, from, to)
     m.count = m.count + 1
 end
 
+---Content a save names (an item, a recipe, a ship kind) that the game no longer has.
+---@param kind string
+---@param name string
+function SaveContext:missingContent(kind, name)
+    local m = self.report.missingContent[kind] or {}
+    self.report.missingContent[kind] = m
+    m[name] = (m[name] or 0) + 1
+end
+
 ---@param kind string
 ---@param field string
 function SaveContext:dropField(kind, field)
@@ -133,6 +157,15 @@ function SaveContext:reportLines()
         for f, n in pairs(self.report.droppedFields[kind]) do fields[#fields + 1] = format("%s (%d)", f, n) end
         table.sort(fields)
         lines[#lines + 1] = format("dropped fields of %s: %s", kind, table.concat(fields, ", "))
+    end
+    kinds = {}
+    for kind in pairs(self.report.missingContent) do kinds[#kinds + 1] = kind end
+    table.sort(kinds)
+    for _, kind in ipairs(kinds) do
+        local names = {}
+        for n, count in pairs(self.report.missingContent[kind]) do names[#names + 1] = format("%s (%d)", n, count) end
+        table.sort(names)
+        lines[#lines + 1] = format("no %s in this game: %s", kind, table.concat(names, ", "))
     end
     for _, w in ipairs(self.report.warnings) do lines[#lines + 1] = w end
     return lines

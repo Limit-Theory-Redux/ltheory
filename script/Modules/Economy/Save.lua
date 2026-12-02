@@ -3,6 +3,7 @@ local SaveGame = require("Core.Save.SaveGame")
 local SaveTypes = require("Core.Save.SaveTypes")
 local Economy = require("Modules.Economy.Components")
 local Recipes = require("Shared.Definitions.RecipeDefs")
+local SaveContent = require("Core.Save.SaveContent")
 
 -- What the Economy module saves: its components, and the economy's clock and books. Times in the
 -- components are on the economy's clock (`MarketplaceSystem.time`), which is saved with them.
@@ -125,14 +126,14 @@ SaveSchema.component(Economy.Production, {
         cmp.stockCapCycles = rec.stockCapCycles or cmp.stockCapCycles
         cmp.lines = {}
         for _, l in ipairs(rec.lines or {}) do
-            local recipe = Recipes[l.recipe]
+            local recipe = Recipes[SaveContent.resolve("recipe", l.recipe)]
             if recipe then
                 cmp:addRecipe(recipe)
                 local line = cmp.lines[#cmp.lines]
                 line.running, line.progress, line.cycles = l.running or false, l.progress or 0, l.cycles or 0
                 for state, seconds in pairs(l.time or {}) do line.time[state] = seconds end
             else
-                ctx:warn("Production: no recipe %s in this game", tostring(l.recipe))
+                ctx:missingContent("recipe", tostring(l.recipe))
             end
         end
     end,
@@ -182,6 +183,7 @@ SaveGame.section {
 SaveGame.section {
     id = "economy.accounts",
     version = 1,
+    optional = true,
     save = function(ctx)
         local Accounts = require("Modules.Economy.Managers.AccountManager")
         local idMap = SaveTypes.resolve({ idMap = "any" })

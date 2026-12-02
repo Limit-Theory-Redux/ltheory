@@ -1544,6 +1544,13 @@ function LimitTheoryRedux:loadGame(path)
         Log.Warn("Load: %s: %s", path, tostring(err))
         return false, err
     end
+    -- Whether this game can load it at all, before the running game is torn down for it: a save from
+    -- a newer game that needs what this one doesn't have is refused, and nothing is changed.
+    local problems = SaveGame.check(save)
+    if problems then
+        for _, p in ipairs(problems) do Log.Warn("Load: %s: %s", path, p) end
+        return false, "a newer game made it (" .. problems[1] .. (#problems > 1 and format(", and %d more", #problems - 1) or "") .. ")"
+    end
     local game, why = SaveGame.sectionData(save, "game")
     if not game then
         Log.Warn("Load: %s has no readable game section (%s)", path, tostring(why))
@@ -1570,8 +1577,11 @@ end
 ---@return boolean ok
 ---@return string|nil error
 function LimitTheoryRedux:requestLoad(path)
-    local head, err = require("SaveFile").readHead(path)
-    if not head then return false, err end
+    -- A save this game can't load is refused now, so the menu can say why.
+    local save, err = SaveGame.read(path)
+    if not save then return false, err end
+    local problems = SaveGame.check(save)
+    if problems then return false, "a newer game made it (" .. problems[1] .. ")" end
     self.pendingLoad = path
     return true
 end

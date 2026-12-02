@@ -44,7 +44,10 @@ for i = 1, ROWS do
         align = { AlignHorizontal.Center, AlignVertical.Center },
         callback = function()
             local save = saves[i]
-            if save and not save.error then LimitTheoryRedux:requestLoad(save.path) end
+            if save and not save.error then
+                local ok, err = LimitTheoryRedux:requestLoad(save.path)
+                if not ok then require("UI.HmGui.Views.Gameplay.InGame"):notice("Can't load it: " .. tostring(err)) end
+            end
         end,
     }
 end
