@@ -20,13 +20,6 @@ Config.render.travelFx = {
     depart = {
         wakeLength = 300, wakeWidth = 0.35, wakeLife = 0.5, wakeStrength = 0.35,
     },
-    -- Under way: a faint warp streak trailing the ship, as long as it flies in `streakTimeS` (at
-    -- most `maxLength`), brighter the faster the drive runs, up to `strength`
-    travel = {
-        streakTimeS = 0.08, maxLength = 400, width = 0.4, strength = 0.35,
-        minWidth = 0.0015, -- a streak is never thinner than this share of its distance (it stays a line)
-        fullMult = 500, -- the drive multiplier at which the streak is at full strength
-    },
     -- The arrival: a faint streak shrinking in behind the ship (its glow blooming and thinning out
     -- is the moment)
     arrive = {
@@ -36,6 +29,8 @@ Config.render.travelFx = {
     -- Far away: an effect is drawn at least this share of its distance across (it stays a point of
     -- light), and not at all beyond `maxDistance` (game units) or when it would be smaller still.
     minAngularSize = 0.004,
+    -- A streak is never thinner than this share of its distance (it stays a line).
+    minWidth       = 0.0015,
     maxDistance    = 2.0e6,
     -- The most effects drawn in a frame (nearest kept), and the most kept alive at once
     maxDraws    = 96,

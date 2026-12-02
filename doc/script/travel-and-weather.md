@@ -30,14 +30,13 @@ Every ship, the player's too (`Config.render.travelFx`):
   meanwhile, below); a glow round the ship with a ring tightening on it and energy running in
   along spokes is there too, but off (`charge.glow` 0);
 - **jump out**: the faint wake it shoots away along, left hanging;
-- **under way**: a faint, thin warp streak trails the ship (`travel.width`, `travel.strength`), as
-  long as the way it flies in `streakTimeS`;
-- **arrival**: the streak collapsing in behind it.
+- **under way**: nothing of its own; its glowing gas (below) is the look;
+- **arrival**: a faint streak collapsing in behind it.
 
 There are no flashes: the ship's own glowing gas (below) is the moment.
 
-Per-ship cost: none for ships that aren't jumping. The ships spooling up and under way are kept in
-sets from the events (never found by a walk of all ships); the moments are short-lived records in a
+Per-ship cost: none for ships that aren't jumping. The ships spooling up are kept in
+a set from the events (never found by a walk of all ships); the moments are short-lived records in a
 fixed pool (`maxEffects`, the oldest give way). One render entity draws them in the additive pass,
 one quad each (`vertex/billboard/jumpfx_draw.glsl`, `fragment/effect/jumpfx_draw.glsl`), at most
 `maxDraws` a frame, nearest first. Far away an effect stays a point of light at least
