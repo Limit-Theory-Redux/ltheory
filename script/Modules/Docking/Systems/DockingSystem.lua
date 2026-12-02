@@ -23,7 +23,8 @@ end)
 
 function DockingSystem:registerVars()
     self.profiler = QuickProfiler("DockingSystem", false, false)
-    -- How fast a ship glides in and out of a port, and the bounds of a glide's duration.
+    -- How fast a ship glides in and out of a port on average (the eased peak is 1.5 times it), and
+    -- the bounds of a glide's duration.
     self.glideSpeed = ScaleConfig:toGameUnits(250, "starSystem")
     self.minGlideS = 3
     self.maxGlideS = 60

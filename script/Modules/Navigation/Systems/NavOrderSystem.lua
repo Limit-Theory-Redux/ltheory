@@ -109,6 +109,7 @@ local function attachAgent(world, ship, rb)
     ship:add(Components.NavAgent(slot))
     local maxSpeed = ship:get(Components.MaxSpeed)
     if maxSpeed then NavSpeedCaps.limit(nav, slot, maxSpeed:getSpeed()) end
+    if ship:get(Components.NoseOnCourse) then nav:setNoseOnCourse(slot, true) end
     return true
 end
 
