@@ -30,9 +30,12 @@ and `equipAgent(ship, { role, capacity, credits | owner, name })`.
 
 `MarketplaceSystem` matches each market's orders every one to three seconds and settles the trades.
 
-- **Escrow.** `postAsk` takes the goods out of the issuer's inventory; `postBid` takes quantity times
-  price out of its account. An order that is cancelled (`cancelOrder`, `cancelOrdersOf`), expires or
-  whose issuer is gone gives back what is left.
+- **Escrow.** `postAsk` takes the goods out of the issuer's inventory, and the room they leave stays
+  reserved for them, so they fit when they come back; `postBid` takes quantity times price out of
+  the issuer's account, or its owner's (`AccountManager:payerOf`), and the order records which. An
+  order that is cancelled (`cancelOrder`, `cancelOrdersOf`), expires or whose issuer is gone gives
+  back what is left: the goods to the issuer, the credits to the account that paid them, which
+  outlives a destroyed ship.
 - **Matching.** Per item, the highest bids meet the lowest asks while the bid is at least the ask. A
   trade is at the middle of the two prices: the seller gets it, the buyer gets the goods and the
   difference to its bid back. Orders of one issuer don't trade with each other; contraband orders

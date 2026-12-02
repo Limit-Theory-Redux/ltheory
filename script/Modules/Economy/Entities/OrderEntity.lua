@@ -11,12 +11,14 @@ local Economy = require("Modules.Economy.Components")
 ---@param quantity number
 ---@param price number Per unit
 ---@param expiresAt number|nil Simulated seconds (`MarketplaceSystem:now()`); nil never expires
+---@param payer Entity|nil Whose account paid a bid's credits (`AccountManager:payerOf`): the refund goes there
 ---@return Entity
-return function(issuer, itemDefinition, quantity, price, expiresAt)
+return function(issuer, itemDefinition, quantity, price, expiresAt, payer)
     return Entity.Create(
         "OrderEntity",
         CoreComponents.Tag(),
         Economy.Ownership(issuer.id),
+        Economy.Payer(payer and payer.id),
         Economy.Item(itemDefinition.id),
         Economy.Quantity(quantity),
         Economy.Price(price),
