@@ -107,16 +107,23 @@ local function resolve(entityOrId)
     return entity
 end
 
+---The entity whose account an entity pays from: itself when it has an account, else its owner.
+---@param holder Entity|integer|nil
+---@return Entity|nil payer Nil when neither has an account
+function AccountManager:payerOf(holder)
+    local entity = resolve(holder)
+    if not entity then return nil end
+    if entity:get(Economy.PlayerBankAccount) then return entity end
+    local ownership = entity:get(Economy.Ownership)
+    local owner = ownership and resolve(ownership:getOwner())
+    return owner and owner:get(Economy.PlayerBankAccount) and owner or nil
+end
+
 ---@param holder Entity|integer|nil
 ---@return PlayerBankAccount|nil account
 function AccountManager:accountOf(holder)
-    local entity = resolve(holder)
-    if not entity then return nil end
-    local account = entity:get(Economy.PlayerBankAccount)
-    if account then return account end
-    local ownership = entity:get(Economy.Ownership)
-    local owner = ownership and resolve(ownership:getOwner())
-    return owner and owner:get(Economy.PlayerBankAccount) or nil
+    local payer = self:payerOf(holder)
+    return payer and payer:get(Economy.PlayerBankAccount) or nil
 end
 
 ---@param holder Entity|integer|nil

@@ -189,6 +189,9 @@ function TravelSheathSystem:fillVolumes()
                 -- The snap in's smear (ship radii), in the hull's half lengths.
                 stretch = math.max(0, stretch) * rbc:getRadius() / math.max(field.length * rbc:getScale(), 1e-9),
                 dissolve = dissolve,
+                -- Its size (0 small .. 1 big, on a log scale of its radius): wedge to bubble.
+                size = math.max(0, math.min(1, math.log(rbc:getRadius() / cfg.volume.sizeSmall)
+                    / math.log(cfg.volume.sizeLarge / cfg.volume.sizeSmall))),
             }
         end
     end
@@ -263,7 +266,8 @@ function TravelSheathSystem:renderPaths()
                 local ageA, ageB = math.min(1, t.ageA / lifeS), math.min(1, t.age / lifeS)
                 local ageBack = ageA + (ageB - ageA) * (k - back / l)
                 local ageOn = ageA + (ageB - ageA) * (k + on / l)
-                local wide = r * (cfg.width + cfg.spread * math.sqrt(math.max(ageBack, ageOn)))
+                -- Expanding at a steady speed: the widest it is, where it is oldest.
+                local wide = r * (cfg.width + cfg.spread * math.max(ageBack, ageOn))
                 local half = math.max(wide, d * cfg.minWidth)
                 local strength = cfg.strength * wide / half
                 -- Its ends: a few radii where the path itself ends, else the drawn stretch fades out.

@@ -804,16 +804,16 @@ fn a_follower_holds_its_slot_in_the_leaders_frame_without_touching_it() {
         if index == 0 {
             return arrive_at_point(leader_goal);
         }
-        Behaviour::Follow {
-            leader: ships[0].body(),
-            offset: FrameOffset {
+        Behaviour::follow(
+            ships[0].body(),
+            FrameOffset {
                 right: SLOT.x,
                 up: SLOT.y,
                 // The ship faces -z, so forward in its frame is -z in the world.
                 forward: -SLOT.z,
             },
-            arrival_radius: ARRIVAL_RADIUS,
-        }
+            ARRIVAL_RADIUS,
+        )
     });
     let mut nearest = f64::INFINITY;
     for (leader, follower) in samples[0].iter().zip(&samples[1]) {
@@ -842,11 +842,7 @@ fn a_follower_holds_its_slot_in_the_leaders_frame_without_touching_it() {
 /// The follow behaviour of a ship flying `slot` (right, up, forward in the leader's frame) from
 /// the leader `ships[0]`.
 fn follow_slot(ships: &[Ship], slot: FrameOffset) -> Behaviour {
-    Behaviour::Follow {
-        leader: ships[0].body(),
-        offset: slot,
-        arrival_radius: ARRIVAL_RADIUS,
-    }
+    Behaviour::follow(ships[0].body(), slot, ARRIVAL_RADIUS)
 }
 
 /// What a follower on station must do: face where the leader faces, within `HEADING_TOLERANCE_RAD`,
@@ -938,15 +934,15 @@ fn a_follower_keeps_its_slot_while_the_leader_is_still_flying() {
         if index == 0 {
             return arrive_at_point(leader_goal);
         }
-        Behaviour::Follow {
-            leader: ships[0].body(),
-            offset: FrameOffset {
+        Behaviour::follow(
+            ships[0].body(),
+            FrameOffset {
                 right: SLOT.x,
                 up: SLOT.y,
                 forward: -SLOT.z,
             },
-            arrival_radius: ARRIVAL_RADIUS,
-        }
+            ARRIVAL_RADIUS,
+        )
     });
     let mut worst: f64 = 0.0;
     for (leader, follower) in samples[0].iter().zip(&samples[1]) {
@@ -1118,15 +1114,15 @@ fn a_follower_closing_on_a_slot_just_behind_its_leader_reaches_it_without_touchi
             if index == 0 {
                 return arrive_at_point(DVec3::ZERO);
             }
-            Behaviour::Follow {
-                leader: ships[0].body(),
-                offset: FrameOffset {
+            Behaviour::follow(
+                ships[0].body(),
+                FrameOffset {
                     right: 0.0,
                     up: 0.0,
                     forward: -SLOT_BEHIND,
                 },
-                arrival_radius: ARRIVAL_RADIUS,
-            }
+                ARRIVAL_RADIUS,
+            )
         },
         |index| (index == 1).then_some(0),
     );
@@ -1194,15 +1190,15 @@ fn leader_with_follower_behind(slot_behind: f64, leg: f64) -> FollowRun {
             if index == 0 {
                 return arrive;
             }
-            Behaviour::Follow {
-                leader: ships[0].body(),
-                offset: FrameOffset {
+            Behaviour::follow(
+                ships[0].body(),
+                FrameOffset {
                     right: 0.0,
                     up: 0.0,
                     forward: -slot_behind,
                 },
-                arrival_radius: ARRIVAL,
-            }
+                ARRIVAL,
+            )
         },
         |index| (index == 1).then_some(0),
     );
