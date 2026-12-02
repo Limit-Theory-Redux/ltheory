@@ -25,5 +25,6 @@
    - [HmGui](../script/UI/HmGui/README.md)
    - [Sensors](script/sensors.md)
    - [HUD holograms](script/hud-holograms.md)
+   - [Light shafts through ring and belt dust](script/ring-dust-shafts.md)
 1. [Full structure](LTheory%20Full%20Restructure.md)
 1. [Control keys](GameControlKeys.txt)

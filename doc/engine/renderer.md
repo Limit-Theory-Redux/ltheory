@@ -194,6 +194,24 @@ fragment (`#include fog` after `fragment`), one lookup at its distance:
 `pos` is the vertex shaders' camera-relative world position. With the fog off,
 a 1x1 grid that holds no fog is bound, so the calls cost one fetch.
 
+The dust of the asteroid rings and belts round the eye is one more medium in
+the same grid ([Light shafts through ring and belt dust](../script/ring-dust-shafts.md)).
+`RenderCoreSystem:setDustFields` takes at most two fields each frame;
+`fogGrid` packs them into `fog_fill`'s `Params` (`dustOrigin`, `dustAxis`,
+`dustFieldCount`, `shaftDust`, `dustAmbient`, `dustReach`), next to the star's
+shadow map frame (`shadowCascades[3]`, `shadowInfo.x` the cascade count). The
+dust is lit by the froxel's star visibility, so the shadow map's casters carve
+shafts into it with no pass of their own.
+
+Things drawn by a render function (texture-fetch instanced belt and ring
+rocks) cast into the shadow map through the `RenderComponent`'s `shadowFn`:
+`starShadows` calls it once per cascade with the open shadow pass (its viewport
+already on the cascade's square), the cascade, and the frame. The function
+binds its own pipeline (`vertex/shadow_instanced` with `light/shadow_depth`)
+and draws with `pass:drawInstancedIndices`. Render functions run after the
+cascade's scene casters, and each cascade sets the scene casters' pipeline
+again before its own.
+
 ## Debugging
 
 - `LTHEORY_WGPU_FATAL=1` makes the first wgpu validation error panic (the
