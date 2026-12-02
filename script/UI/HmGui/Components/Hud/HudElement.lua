@@ -1,0 +1,181 @@
+-- HUD elements: the parts of the in-flight HUD (the speed tape, your ship's
+-- panel, the radar, ...), each placed on its own and drawing from the HUD feeds
+-- (`Modules.UI.HudFeeds`) alone.
+--
+-- An element is defined once, with a manifest and a constructor:
+--
+--   HudElement.define {
+--       id = "speed-tape", name = "Speed tape", kind = "speed",
+--       reads = { "flight" },     -- the feeds it draws from
+--       anchor = "ret",           -- what its place is measured from (ANCHORS)
+--       home = { 960, 540 },      -- where it sits by default, on a 1920 x 1080 screen
+--       text = true,              -- it has text, so it takes a text size
+--       options = {},             -- what it lets the player choose
+--       new = function(options) return element end,
+--   }
+--
+-- An element has `update(feeds, dt)`, called every frame with the feeds, and
+-- `render(view)`. Elements of a kind can stand in for each other. One that follows
+-- things in space (labels, markers) has the anchor "world" and no place of its own.
+--
+-- A place is an anchor and a point on the 1920 x 1080 reference, plus a size and
+-- a text size: { anchor = "bc", x = 960, y = 978, size = 1, text = 1 }. On a
+-- wider or narrower screen the point keeps its distance from its anchor. An
+-- element draws where it always has, moved by the difference between its place
+-- and its default place: `view.dx`, `view.dy` (window pixels, 0 at the default
+-- place). Size and text size are numbers it draws at (`view.size`,
+-- `view.textSize`), not a scaling of what it drew, so lines stay sharp and its
+-- text can keep its size while the element grows.
+
+local HudElement = {}
+
+-- Each anchor's point: fractions of the window, and the same point on the
+-- reference screen. "ret" is the reticle, in the middle of the screen.
+local ANCHORS = {
+    tl = { 0, 0 }, tc = { 0.5, 0 }, tr = { 1, 0 },
+    ml = { 0, 0.5 }, mc = { 0.5, 0.5 }, mr = { 1, 0.5 },
+    bl = { 0, 1 }, bc = { 0.5, 1 }, br = { 1, 1 },
+    ret = { 0.5, 0.5 },
+}
+HudElement.ANCHORS = ANCHORS
+local REF_W, REF_H = 1920, 1080
+
+---@class HudElementManifest
+---@field id string unique, lowercase with dashes
+---@field name string what the player reads
+---@field kind string what it shows; elements of a kind can stand in for each other
+---@field reads string[] the HUD feeds it draws from
+---@field anchor string a key of `HudElement.ANCHORS`, or "world" for an element that follows things in space
+---@field home number[]|nil its default point on the 1920 x 1080 reference (none for "world")
+---@field text boolean it has text of its own
+---@field options table what the player can choose, by name
+
+---@class HudPlace
+---@field anchor string
+---@field x number
+---@field y number
+---@field size number
+---@field text number
+
+---@class HudView
+---@field x number|nil its place's point in window pixels (nil for an element that follows things in space)
+---@field y number|nil
+---@field dx number window pixels from where it draws at its default place
+---@field dy number
+---@field size number its size, 1 by default
+---@field textSize number its text size, 1 by default
+---@field s number window pixels per reference pixel (window height / 1080 times the UI Scale)
+---@field W number window width
+---@field H number window height
+
+local registry, order = {}, {}
+
+--- Defines an element. Its manifest fields and `new(options)`, the constructor.
+---@param def table
+function HudElement.define(def)
+    assert(type(def.id) == "string" and not registry[def.id], "HudElement: missing or repeated id")
+    assert(type(def.new) == "function", "HudElement " .. def.id .. ": no constructor")
+    assert(def.anchor == "world" or (ANCHORS[def.anchor] and def.home),
+        "HudElement " .. def.id .. ": no anchor or home")
+    def.reads, def.options, def.text = def.reads or {}, def.options or {}, def.text == true
+    registry[def.id] = def
+    order[#order + 1] = def.id
+end
+
+--- The definition of element `id` (manifest and constructor), or nil.
+---@param id string
+---@return table|nil
+function HudElement.get(id) return registry[id] end
+
+--- Every defined element's id, in the order they were defined.
+---@return string[]
+function HudElement.ids()
+    local ids = {}
+    for i, id in ipairs(order) do ids[i] = id end
+    return ids
+end
+
+--- A new element `id`, its manifest as `element.manifest`.
+---@param id string
+---@param options table|nil
+function HudElement.create(id, options)
+    local def = assert(registry[id], "HudElement: no element " .. tostring(id))
+    local element = def.new(options or {})
+    element.manifest = def
+    return element
+end
+
+--- Where an element sits by default: its anchor and home, size and text size 1.
+---@param manifest HudElementManifest
+---@return HudPlace|nil nil for an element that follows things in space
+function HudElement.defaultPlace(manifest)
+    if manifest.anchor == "world" then return nil end
+    return { anchor = manifest.anchor, x = manifest.home[1], y = manifest.home[2], size = 1, text = 1 }
+end
+
+--- A place's point in window pixels, for `s` window pixels per reference pixel.
+---@param place HudPlace
+---@param s number
+---@param W number
+---@param H number
+---@return number x, number y
+function HudElement.resolve(place, s, W, H)
+    local a = ANCHORS[place.anchor]
+    return a[1] * W + (place.x - a[1] * REF_W) * s, a[2] * H + (place.y - a[2] * REF_H) * s
+end
+
+--- What an element at `place` draws with this frame (see `HudView`).
+---@param manifest HudElementManifest
+---@param place HudPlace|nil nil: its default place
+---@param s number
+---@return HudView
+function HudElement.view(manifest, place, s)
+    local W, H = Window:width(), Window:height()
+    local home = HudElement.defaultPlace(manifest)
+    place = place or home
+    local x, y, dx, dy = nil, nil, 0, 0
+    if place then
+        x, y = HudElement.resolve(place, s, W, H)
+        if place ~= home then
+            local x0, y0 = HudElement.resolve(home, s, W, H)
+            dx, dy = x - x0, y - y0
+        end
+    end
+    return { x = x, y = y, dx = dx, dy = dy, size = place and place.size or 1, textSize = place and place.text or 1,
+        s = s, W = W, H = H }
+end
+
+--- Calls `draw` inside a full-window layer moved by dx, dy: for an element laid
+--- out by containers, which can't take an offset themselves. At 0, 0 it calls
+--- `draw` as it is.
+---@param dx number
+---@param dy number
+---@param draw fun()
+function HudElement.shifted(dx, dy, draw)
+    if dx == 0 and dy == 0 then
+        draw()
+        return
+    end
+    Gui:beginStackContainer()
+    Gui:setClipping(false)
+    draw()
+    Gui:endContainer()
+    Gui:setPosition(dx, dy)
+    Gui:setPercentSize(100, 100)
+end
+
+--- A view component for `element`: it renders the element at its place.
+---@param element table from `HudElement.create`
+---@param args { place: (fun(): HudPlace|nil)|nil, scale: fun(): number, visible: (fun(): boolean)|nil }
+---@return table component with `state` and `render`, for `UIView:addContent`
+function HudElement.component(element, args)
+    local placeOf = args.place or function() return nil end
+    return {
+        state = UICore.ComponentState { visible = args.visible },
+        render = function()
+            element:render(HudElement.view(element.manifest, placeOf(), args.scale()))
+        end,
+    }
+end
+
+return HudElement

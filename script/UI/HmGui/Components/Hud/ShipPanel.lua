@@ -44,6 +44,7 @@ local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 ---@field scale number|(fun(): number)|nil sizes relative to 1080p; default window height / 1080
 ---@field mode (fun(): string)|nil "on" or "popup" (the default)
 ---@field popupTime (fun(): number)|nil seconds a popup stays after its news; default 5
+---@field offset (fun(): number, number)|nil window pixels it draws moved from the bottom left; default 0, 0
 
 local DEG = math.pi / 180
 
@@ -82,6 +83,7 @@ local function new(_, args)
     }
     local mode = args.mode or function() return "popup" end
     local popupTime = args.popupTime or function() return 5 end
+    local offset = args.offset or function() return 0, 0 end
 
     local holo = Hologram.Create()
     ---@type ShipPanelInput|nil
@@ -128,8 +130,9 @@ local function new(_, args)
 
         local s = self.state.scale()
         local W, H = Window:width(), Window:height()
-        local function X(x) return x * s end
-        local function Y(y) return H - 1080 * s + y * s end
+        local ox, oy = offset()
+        local function X(x) return ox + x * s end
+        local function Y(y) return oy + H - 1080 * s + y * s end
         local cx, cy, R = X(PANEL.x), Y(PANEL.y), PANEL.r * s
         local c = HologramStyle.color
 

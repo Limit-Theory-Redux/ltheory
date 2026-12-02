@@ -1,0 +1,91 @@
+--[[
+HudElementTest: checks HUD elements without drawing them.
+
+- Places: each anchor holds its distance on a 16:9 and a 21:9 window, and a
+  place's offset from its default place is the move in window pixels.
+- The built-in elements: each has a manifest (id, name, kind, the feeds it reads,
+  an anchor with a home, or "world") and makes an element with `update` and
+  `render`, which takes empty feeds.
+
+Logs "HudElementTest: N checks passed, M failed"; a failure ends with an error
+(exit code 1, `Core.Call`).
+]]
+
+local Application = require('States.Application')
+local HudElement = require('UI.HmGui.Components.Hud.HudElement')
+require('UI.HmGui.Components.Hud.Elements.FlightElements')
+require('UI.HmGui.Components.Hud.Elements.TextElements')
+require('UI.HmGui.Components.Hud.Elements.SensorElements')
+
+---@class HudElementTest: Application
+local HudElementTest = Subclass("HudElementTest", Application)
+
+local BUILT_IN = {
+    "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label",
+    "radar", "target-panel", "edge-glow", "contacts-in-view", "target-brackets", "edge-markers",
+}
+
+function HudElementTest:onInit()
+    local passed, failures = 0, {}
+    local function check(ok, what)
+        if ok then passed = passed + 1 else failures[#failures + 1] = what end
+    end
+    local function near(a, b) return math.abs(a - b) < 1e-9 end
+
+    -- places on a 16:9 window at the reference size, and on a 21:9 one with the same height
+    local function at(anchor, x, y, s, W, H)
+        return HudElement.resolve({ anchor = anchor, x = x, y = y, size = 1, text = 1 }, s, W, H)
+    end
+    for _, case in ipairs({
+        { "bc", 960, 978, 1, 1920, 1080, 960, 978 },
+        { "br", 1720, 858, 1, 1920, 1080, 1720, 858 },
+        { "tl", 40, 30, 1, 1920, 1080, 40, 30 },
+        { "bc", 960, 978, 1, 2520, 1080, 1260, 978 },   -- 21:9: the bottom centre moves with the middle
+        { "br", 1720, 858, 1, 2520, 1080, 2320, 858 },  -- and the bottom right with the corner
+        { "tl", 40, 30, 1, 2520, 1080, 40, 30 },
+        { "ret", 960, 540, 1, 2520, 1080, 1260, 540 },
+        { "mr", 1880, 540, 2, 3840, 2160, 3760, 1080 }, -- 4K: twice the distance from the right edge
+    }) do
+        local x, y = at(case[1], case[2], case[3], case[4], case[5], case[6])
+        check(near(x, case[7]) and near(y, case[8]),
+            string.format("%s place %d, %d on %dx%d: got %.2f, %.2f, expected %d, %d",
+                case[1], case[2], case[3], case[5], case[6], x, y, case[7], case[8]))
+    end
+
+    -- the move from the default place, in window pixels
+    local radar = HudElement.get("radar")
+    local home = HudElement.defaultPlace(radar)
+    check(home and home.anchor == "bc" and home.x == 960 and home.y == 978, "radar's default place")
+    local s = Window:height() / 1080
+    local view = HudElement.view(radar, nil, s)
+    check(view.dx == 0 and view.dy == 0 and view.size == 1 and view.textSize == 1, "default place: no move")
+    view = HudElement.view(radar, { anchor = "bc", x = 1060, y = 928, size = 1.5, text = 0.8 }, s)
+    check(near(view.dx, 100 * s) and near(view.dy, -50 * s), "moved 100 right and 50 up")
+    check(view.size == 1.5 and view.textSize == 0.8, "size and text size reach the view")
+    check(HudElement.defaultPlace(HudElement.get("edge-glow")) == nil, "a world element has no place")
+
+    -- the built-in elements
+    local defined = {}
+    for _, id in ipairs(HudElement.ids()) do defined[id] = true end
+    for _, id in ipairs(BUILT_IN) do
+        local def = HudElement.get(id)
+        check(defined[id] and def ~= nil, id .. " is defined")
+        if def then
+            check(type(def.name) == "string" and type(def.kind) == "string" and #def.reads > 0, id .. " manifest")
+            check(def.anchor == "world" or (HudElement.ANCHORS[def.anchor] ~= nil and #def.home == 2), id .. " place")
+            local element = HudElement.create(id, {})
+            check(element.manifest == def and type(element.update) == "function" and type(element.render) == "function",
+                id .. " element")
+            local ok, err = pcall(element.update, element, {}, 0.016)
+            check(ok, id .. " takes empty feeds: " .. tostring(err))
+        end
+    end
+
+    Log.Info('HudElementTest: %d checks passed, %d failed', passed, #failures)
+    if #failures > 0 then
+        error("HudElementTest: " .. #failures .. " failed\n" .. table.concat(failures, "\n"))
+    end
+    self:quit()
+end
+
+return HudElementTest
