@@ -24,9 +24,12 @@ local DemoTest = Subclass("EconomyDemoTest", EconomyDemo)
 
 -- A wait that never ends becomes a failure after this many seconds of simulated time.
 local MAX_WAIT_S = 1500
--- Simulated seconds per second of the clock.
+-- Simulated seconds per second of the clock, at most.
 local TIME_SCALE = 8
-DemoTest.maxStepS = TIME_SCALE / 20
+-- The simulated time a frame advances, at most: navigation and the agents act once a frame, so a
+-- longer step changes how ships fly. The run lowers its time scale while frames are slower than this
+-- needs (and raises it again after), so a slow machine makes the run slower, not different.
+DemoTest.maxStepS = TIME_SCALE / 60
 -- Credits may be off by this much in all, for the rounding of trade prices.
 local CREDIT_TOLERANCE = 0
 
@@ -88,6 +91,7 @@ end
 
 function DemoTest:onInit()
     self.passed, self.failed = 0, 0
+    self.timeScale = TIME_SCALE
     EventBus:setTimeScale(TIME_SCALE)
     EconomyDemo.onInit(self)
     self.docked, self.undocked = {}, {}
@@ -231,11 +235,24 @@ function DemoTest:onPreSim(data)
     end
 end
 
+---Fits the time scale to the frame rate, so a frame's step stays within `maxStepS` and the simulated
+---clock and the flight advance together, then steps the simulation.
+---@param data EventData
+function DemoTest:onSim(data)
+    local dt = data:deltaTime()
+    if dt > self.maxStepS * 1.05 then
+        self.timeScale = math.max(1, self.timeScale * self.maxStepS / dt)
+    elseif dt < self.maxStepS * 0.8 and self.timeScale < TIME_SCALE then
+        self.timeScale = math.min(TIME_SCALE, self.timeScale * 1.05)
+    end
+    EconomyDemo.onSim(self, data)
+end
+
 ---The app's input handling sets the clock to real time each frame: the run takes it back after.
 ---@param data EventData
 function DemoTest:onInput(data)
     EconomyDemo.onInput(self, data)
-    EventBus:setTimeScale(TIME_SCALE)
+    EventBus:setTimeScale(self.timeScale)
 end
 
 return DemoTest
