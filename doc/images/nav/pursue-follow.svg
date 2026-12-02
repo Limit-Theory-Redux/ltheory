@@ -39,6 +39,6 @@
   <line x1="680" y1="190" x2="680" y2="283" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="3 3" marker-end="url(#b)"/>
   <text x="688" y="248" fill="#2563eb">forward &lt; 0</text>
   <text x="640" y="182" fill="#2563eb">right</text>
-  <text x="420" y="340" fill="#6b7280">The slot is an offset in the leader's frame</text>
-  <text x="420" y="358" fill="#6b7280">(right, up, forward) and turns with the leader.</text>
+  <text x="420" y="340" fill="#6b7280">The slot is an offset in the leader's level frame</text>
+  <text x="420" y="358" fill="#6b7280">(right, up, forward): banking doesn't swing it.</text>
 </svg>

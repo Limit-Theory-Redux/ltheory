@@ -3,7 +3,9 @@
 --   * a trade run buys at one station and sells at another; ore that was mined is sold;
 --   * every station's market trades, and every station's production finishes cycles;
 --   * credits are kept: the stations' and people's balances, the credits held in open bids and in
---     the projects' escrow add up to the start's plus the income the colonies were paid.
+--     the projects' escrow add up to the start's plus the income the colonies were paid;
+--   * escrow comes back: a bid's credits to the owner that paid them when the ship is gone, and an
+--     ask's goods to a hold that was filled meanwhile.
 -- The run ends when the work has been seen, not after a time; a simulated-time limit turns a hang into
 -- a failure. Logs each failed check and ends with a failure exit code.
 
@@ -12,6 +14,9 @@ local EconomyDemo       = require("States.App.EconomyDemo")
 local Economy           = require("Modules.Economy.Components")
 local AccountManager    = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local InventoryManager  = require("Modules.Economy.Managers.InventoryManager")
+local Items             = require("Shared.Registries.Items")
+local Entity            = require("Core.ECS.Entity")
 local DockingSystem     = require("Modules.Docking.Systems.DockingSystem")
 local PeopleManager     = require("Modules.People.Managers.PeopleManager")
 local People            = require("Modules.People.Components")
@@ -155,6 +160,42 @@ function DemoTest:idleStation()
     return nil
 end
 
+---Escrow coming back, on a ship made for it that pays from its owner's account: a bid's credits when
+---the ship is destroyed, and an ask's goods when the ship has filled its hold since posting it.
+function DemoTest:escrowCases()
+    local market = self.scene.stations[1].entity
+    local item
+    for id = 1, Items:getItemCount() do
+        local definition = Items:getDefinition(id)
+        if definition and (definition.mass or 0) > 0 then item = definition break end
+    end
+    local owner = Entity.Create("EscrowTestOwner", Economy.PlayerBankAccount(1000))
+    local function newShip()
+        return Entity.Create("EscrowTestShip", Economy.Inventory(item.mass * 10), Economy.Ownership(owner.id))
+    end
+
+    local ship = newShip()
+    local bid = MarketplaceSystem:postBid(market, ship, item.id, 5, 1)
+    self:check(bid ~= nil and AccountManager:balanceOf(owner) == 995, "a ship's bid is paid from its owner")
+    Registry:destroyEntity(ship)
+    MarketplaceSystem:removeEndedOrders(market:get(Economy.Marketplace))
+    self:check(AccountManager:balanceOf(owner) == 1000, "a destroyed ship's bid refunds its owner",
+        string.format("owner's balance %d", AccountManager:balanceOf(owner)))
+
+    ship = newShip()
+    local inventory = ship:get(Economy.Inventory)
+    InventoryManager:add(inventory, item.id, 6)
+    local ask = MarketplaceSystem:postAsk(market, ship, item.id, 6, 1e6)
+    local filled = InventoryManager:getRoomFor(inventory, item.id)
+    InventoryManager:add(inventory, item.id, filled)
+    MarketplaceSystem:cancelOrder(market, ask)
+    self:check(ask ~= nil and filled == 4 and InventoryManager:count(inventory, item.id) == 10,
+        "an ask's goods come back to a hold filled since",
+        string.format("room while asked %d, held after %d", filled, InventoryManager:count(inventory, item.id)))
+    Registry:destroyEntity(ship)
+    Registry:destroyEntity(owner)
+end
+
 function DemoTest:runCases()
     self:waitUntil(function() return self.started end, "the ships become agents")
     -- The income paid before now (the long first frames run whole cycles) is in the start's credits.
@@ -173,6 +214,7 @@ function DemoTest:runCases()
         string.format("%.0f in the economy, %.0f expected", total, expected))
     local idle = self:idleStation()
     self:check(idle == nil, "every station trades and produces", idle)
+    self:escrowCases()
 
     for _, ship in ipairs(self.ships) do
         local agent = PeopleManager:commandOf(ship.entity, Economy.EconomyAgent)

@@ -35,6 +35,7 @@ function Loader.defineType()
             void      NavWorld_SetHold            (NavWorld*, uint32 id, double arrivalRadius);
             void      NavWorld_SetPursue          (NavWorld*, uint32 id, RigidBody const* target, double standOff, double arrivalRadius);
             void      NavWorld_SetFollow          (NavWorld*, uint32 id, RigidBody const* leader, double right, double up, double forward, double arrivalRadius);
+            Position  NavWorld_SlotPoint          (NavWorld const*, uint32 id, RigidBody const* leader, double right, double up, double forward);
             void      NavWorld_SetOrbit           (NavWorld*, uint32 id, RigidBody const* centre, double radius, Vec3d const* normal, double arrivalRadius);
             void      NavWorld_ClearBehaviour     (NavWorld*, uint32 id);
             void      NavWorld_SetAvoidanceTuning (NavWorld*, double horizonS, double clearanceRadii, double aimFactor);
@@ -79,6 +80,7 @@ function Loader.defineType()
                 setHold            = libphx.NavWorld_SetHold,
                 setPursue          = libphx.NavWorld_SetPursue,
                 setFollow          = libphx.NavWorld_SetFollow,
+                slotPoint          = libphx.NavWorld_SlotPoint,
                 setOrbit           = libphx.NavWorld_SetOrbit,
                 clearBehaviour     = libphx.NavWorld_ClearBehaviour,
                 setAvoidanceTuning = libphx.NavWorld_SetAvoidanceTuning,

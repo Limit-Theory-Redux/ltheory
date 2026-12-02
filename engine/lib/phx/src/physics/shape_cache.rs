@@ -4,6 +4,7 @@ use rapier3d_f64::prelude as rp;
 use rapier3d_f64::prelude::nalgebra as na;
 use tracing::warn;
 
+use crate::engine::catch_expected;
 use crate::physics::*;
 use crate::render::*;
 
@@ -47,34 +48,31 @@ impl ShapeCache {
     /// The convex decomposition of a mesh. The decomposition panics on some degenerate pieces (a
     /// flat or collapsed part of a generated hull); then the mesh's convex hull stands in, or a
     /// ball round its vertices if even that fails, so a bad mesh costs collision detail, not the
-    /// game. The engine's panic hook (which reports to Lua as fatal) is held off for the call:
-    /// physics shapes are built on the main thread.
+    /// game. Those panics are caught quietly (`catch_expected`): the engine's panic hook, which
+    /// reports to Lua as fatal, stays quiet for this thread only.
     fn convex_decomposition_or_hull(
         vertices: &[rp::Point<rp::Real>],
         indices: &[[u32; 3]],
     ) -> rp::SharedShape {
-        let hook = std::panic::take_hook();
-        std::panic::set_hook(Box::new(|_| {}));
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            rp::SharedShape::convex_decomposition(vertices, indices)
-        }));
-        std::panic::set_hook(hook);
-        match result {
-            Ok(shape) => shape,
-            Err(_) => {
-                warn!(
-                    "Convex decomposition failed on a mesh of {} vertices; using its convex hull",
-                    vertices.len()
-                );
-                rp::SharedShape::convex_hull(vertices).unwrap_or_else(|| {
-                    let radius = vertices
-                        .iter()
-                        .map(|p| p.coords.norm())
-                        .fold(0.0, rp::Real::max);
-                    rp::SharedShape::ball(radius.max(1e-6))
-                })
-            }
+        if let Ok(shape) =
+            catch_expected(|| rp::SharedShape::convex_decomposition(vertices, indices))
+        {
+            return shape;
         }
+        warn!(
+            "Convex decomposition failed on a mesh of {} vertices; using its convex hull",
+            vertices.len()
+        );
+        catch_expected(|| rp::SharedShape::convex_hull(vertices))
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| {
+                let radius = vertices
+                    .iter()
+                    .map(|p| p.coords.norm())
+                    .fold(0.0, rp::Real::max);
+                rp::SharedShape::ball(radius.max(1e-6))
+            })
     }
 
     pub fn get(&mut self, scale: f32, shape_type: &CollisionShapeType) -> rp::SharedShape {
