@@ -651,6 +651,8 @@ function LimitTheoryRedux:destroyScene(keepShip)
     end
     -- The spawner's stations and ships go while their bodies are still in the physics world.
     SpawnerSystem:clear()
+    -- What systems keep about the old world's stations and ships
+    require('Modules.Factions.Systems.ThreatSystem'):clear()
     -- Beams, projectiles and effect lights, before the ships they came from
     if self.weaponCombat then
         self.weaponCombat:clear()
