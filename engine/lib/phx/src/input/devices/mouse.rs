@@ -182,3 +182,22 @@ impl MouseState {
         self.in_window
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_delta_axes_sum_a_frames_motion_and_reset_to_zero() {
+        let mut mouse = MouseState::default();
+        mouse.update_raw_delta(3.0, -1.0);
+        mouse.update_raw_delta(2.0, 4.0);
+        // A cursor move comes with raw motion too, and adds nothing of its own.
+        mouse.update_position(100.0, 50.0);
+        assert_eq!(mouse.value(MouseControl::DeltaX), 5.0);
+        assert_eq!(mouse.value(MouseControl::DeltaY), 3.0);
+        mouse.reset();
+        assert_eq!(mouse.value(MouseControl::DeltaX), 0.0);
+        assert_eq!(mouse.value(MouseControl::DeltaY), 0.0);
+    }
+}

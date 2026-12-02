@@ -17,7 +17,7 @@ to a random point round the target every 5–10 s; no roles either.
 |---|---|---|---|
 | Strategy | fight or not, whom (target spread), retreat | every 2 s | `CombatAgentSystem` (captain) |
 | Tactics | the maneuver now (attack run, extend, evade, hold range...) | every 0.25–0.5 s, staggered | `CombatTacticsSystem` (new) |
-| Maneuver | where to fly and where to point the nose | when the maneuver changes or its point is spent | nav orders (MoveTo point + facing, Follow offset, Orbit, Hold), retargeted in place |
+| Maneuver | where to fly and where to point the nose | when the maneuver changes or its point is spent | a Seek order through a point, with a facing, its point moved in place (`Nav.retarget`); the nose on the course (`Nav.setNoseOnCourse`) and the doctrine's combat speed (`Nav.setMaxSpeed`) |
 | Guns | aim and fire, on the captain's target first | every frame | `WeaponCombatSystem` (as now) |
 
 The tactics layer never steers: it gives navigation a point and a facing, and changes them when the
@@ -28,17 +28,21 @@ extension is "fly to a point far out, nose ahead".
 ## Doctrines
 
 A doctrine is how a kind of ship fights: a behaviour tree (data, `CombatDoctrineDefs`) over a few
-maneuvers, with parameters. A ship's doctrine comes from its hull size and its weapons' roles
-(`MountRole`: line, heavy, missile, point defense, capital heavy), so equipment decides, as in the
-economy. A captain's traits will shift the parameters (aggression, caution) once People have them.
+maneuvers, with parameters. A ship's doctrine is its kind's own when it has one (a bomber's, kept as
+its `DoctrineComponent` from fight to fight), else it comes from its hull size: an armed small hull
+dogfights, a medium or larger one fights as a gunship, and an unarmed ship has none
+(`CombatTacticsSystem:doctrineOf`). A captain's traits shift the parameters (aggression, caution).
 
 | Doctrine | Ships | Fights by |
 |---|---|---|
-| Dogfighter | small hulls with line guns (fighters, interceptors) | attack runs through the target's path, overshoot and extend, turn back for the next run; jink when hit; break off when its hull is low |
-| Bomber | small/medium hulls with heavy or missile mounts | stand off, line up on a large target, run in straight to release range, fire, egress straight out past it, come round for another pass; avoids dogfights, ignores small craft |
-| Gunship | medium hulls with turrets | holds its guns' best range from the target, sideways to it (an Orbit at that range, facing so the turret arcs bear), keeps moving; never closes like a fighter |
-| Capital | large hulls | slow; holds long range, turns its broadside, stays with its escorts; point defense against small craft is the guns' job |
-| Evader | unarmed (haulers, miners) | flee: away from threats, to the nearest friendly station or patrol |
+| Dogfighter | armed small hulls | attack runs through a point past the target, overshoot and extend, turn back for the next run, the tactical maneuvers below; jink when hit; break off when its hull is low |
+| Wingman | a dogfighter flying in a lead's wing | covers its lead (goes for an enemy on the lead's tail), brackets the lead's target from the other side while the lead makes its run, else holds its slot beside and behind the lead |
+| Bomber | ship kinds with a bomber's doctrine | stand off, line up on a large target, run in straight to release range, egress straight out past it, come round for another pass; prefers large targets |
+| Gunship | armed medium and larger hulls | holds a range from the target (`holdM`, between `holdMinM` and `holdMaxM`) at a slow combat speed, turning in when too far and backing off when too near; never closes like a fighter |
+
+Planned: a Capital doctrine for large hulls (long range, broadside, staying with its escorts), an
+Evader doctrine for unarmed ships (fleeing to a friendly station or patrol), and choosing by the
+weapons' roles (`MountRole`) rather than the size alone.
 
 ## Tactical maneuvers
 

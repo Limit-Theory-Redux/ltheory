@@ -99,8 +99,9 @@ end
 ---@param world NavWorldComponent
 ---@param ship Entity
 ---@param rb RigidBody
+---@return boolean attached Whether the ship got a new agent (false: it had one)
 local function attachAgent(world, ship, rb)
-    if ship:get(Components.NavAgent) then return end
+    if ship:get(Components.NavAgent) then return false end
     local nav = world:getNav()
     local slot = NavAgentHelper.addShip(nav, ship, rb)
     world:reserve(nav:slotCount())
@@ -108,6 +109,8 @@ local function attachAgent(world, ship, rb)
     ship:add(Components.NavAgent(slot))
     local maxSpeed = ship:get(Components.MaxSpeed)
     if maxSpeed then NavSpeedCaps.limit(nav, slot, maxSpeed:getSpeed()) end
+    if ship:get(Components.NoseOnCourse) then nav:setNoseOnCourse(slot, true) end
+    return true
 end
 
 ---Drops the flight's plan and the refresh of it that is out; a reply still to come is thrown away.
@@ -243,14 +246,18 @@ end
 ---@param head OrderHead
 local function beginOrder(world, head)
     local flight = head.order:get(Components.OrderFlight)
-    attachAgent(world, head.ship, bodyOf(head.ship))
+    local attached = attachAgent(world, head.ship, bodyOf(head.ship))
     head.slot = head.ship:get(Components.NavAgent):getSlot()
-    if flight.begun then return end
-    flight.begun = true
-    flight.elapsed = 0
-    flight.watch = ProgressWatch.new(0)
-    flight.watchedLeg = nil
-    flight.advanced = false
+    -- An order that began keeps its state, but a new agent (the ship's body left the physics world
+    -- and came back) needs what a begin gives the agent again.
+    if flight.begun and not attached then return end
+    if not flight.begun then
+        flight.begun = true
+        flight.elapsed = 0
+        flight.watch = ProgressWatch.new(0)
+        flight.watchedLeg = nil
+        flight.advanced = false
+    end
     -- The agent outlasts an order, so a facing left by the order before is not this order's.
     world:getNav():clearFacing(head.slot)
     -- Nor is a detour held from it.
@@ -565,6 +572,9 @@ local function finishGoal(world, head)
     local order, ship, goal = head.order, head.ship, head.goal
     local flight = order:get(Components.OrderFlight)
     local plan = flight.plan
+    -- No plan: tracking ended this update (its target left the scene) and dropped it; the next
+    -- update plans again.
+    if not plan then return end
     local rb = bodyOf(ship)
     local arrived = world:getArrived()[head.slot]
     local dist = rb:getPos():distance(goal.targetPos)
@@ -673,6 +683,20 @@ local function collectHeads(world)
     for order, navOrder in Registry:view(Components.NavOrder) do
         if not order:get(Components.OrderStatus):hasEnded() then
             local ship = checkOrder(world, order, navOrder)
+            -- A virtual ship's head order is flown by its mover (`DormantShipSystem`), and goes on:
+            -- neither a head here nor suspended (its status stays). Its flight starts over, as a
+            -- suspended one does: the plan was made where the ship was, and it planned again from
+            -- where the mover has taken it when it is back in the scene.
+            if ship and ship:get(require("Modules.Presence").Components.Dormant)
+                and ship:get(Components.OrderQueue):head() == order.id then
+                local flight = order:get(Components.OrderFlight)
+                if flight.begun then
+                    dropTracking(world, ship, flight)
+                    dropPlans(flight)
+                    flight.begun = false
+                end
+                ship = nil
+            end
             -- A ship the player pilots or an AI has claimed flies no order: it leaves the world.
             if ship and not flownByOrders(ship) then detachAgent(world, ship) end
             if ship and flownByOrders(ship) and ship:get(Components.OrderQueue):head() == order.id then
@@ -760,6 +784,8 @@ function NavOrderSystem:complete(order)
     local status = order:get(Components.OrderStatus)
     if not world or status:hasEnded() then return end
     local navOrder = order:get(Components.NavOrder)
+    -- As a flown order arriving does: the flight's arrival event, then the end.
+    EventBus:dispatch(Event[FLIGHT_EVENTS.arrived], order.id)
     endOrder(world, order, Registry:getEntityById(navOrder:getShipId()), Status.Done)
 end
 
