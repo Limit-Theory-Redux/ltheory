@@ -32,21 +32,7 @@ end
 ---Copies `field`'s cells into slot `s`; the rest of the slot reads as far from any hull.
 local function write(s, field)
     local ox, oy = ((s - 1) % SLOTS_X) * SX, math.floor((s - 1) / SLOTS_X) * SY
-    local dst, src = atlas.cells, field.cells
-    for k = 0, SZ - 1 do
-        for j = 0, SY - 1 do
-            local row = ((k * H) + oy + j) * W + ox
-            for i = 0, SX - 1 do
-                local d = (row + i) * 4
-                if i < field.nx and j < field.ny and k < field.nz then
-                    local c = ((k * field.ny + j) * field.nx + i) * 4
-                    dst[d], dst[d + 1], dst[d + 2], dst[d + 3] = src[c], src[c + 1], src[c + 2], src[c + 3]
-                else
-                    dst[d], dst[d + 1], dst[d + 2], dst[d + 3] = 128, 128, 128, 255
-                end
-            end
-        end
-    end
+    field.native:writeSlot(atlas.cells, W * H * D * 4, W, H, ox, oy, SX, SY, SZ)
     atlas.dirty = true
 end
 
@@ -57,7 +43,7 @@ end
 
 ---The slot `field` is in this frame (1-based), putting it in one if it isn't; the cell at which its
 ---slot starts in the texture (x, y).
----@param field table From `HullField.build`
+---@param field table From `HullField.of`
 ---@return integer slot
 ---@return integer x
 ---@return integer y

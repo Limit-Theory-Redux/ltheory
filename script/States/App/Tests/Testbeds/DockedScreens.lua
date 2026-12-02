@@ -4,7 +4,8 @@
 -- hold, Fleets, Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global
 -- market, Data & intel), drawing each for a while, and
 -- checks that each draws (no Lua error ends the run) and shows what it should; an operation whose step
--- names the hauler assigns it while it runs, and the ledger books the ships bought. With LTHEORY_DOCKED_SHOTS=<dir> it saves a
+-- names the hauler assigns it while it runs, and the ledger books the ships bought; an Escort task fails
+-- when the ship is lost, and an emptied operations library isn't seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a
 -- screenshot of each screen there.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
@@ -166,6 +167,17 @@ function DockedScreensTest:onPreSim(data)
                 PlayerOperations:stop(self.run)
                 self:check(PlayerFleet:assignedTo(PlayerFleet:ships()[1].ship) == nil, "stopping the run frees the ship")
             end
+            -- An Escort task fails when the escorted ship is lost, as `escortMe` does.
+            local escort = PlayerOperations:specOf(PlayerOperations:newTask("Escort"))
+            local failIf = escort.failIf
+            self:check(failIf ~= nil and failIf[1] == "Gone" and failIf.entity == self.playerShip.id,
+                "an Escort task fails when the ship is lost")
+            -- The example is seeded once: a library the player empties stays empty.
+            self:check(PlayerOperations.seeded, "the library was seeded")
+            for i = #PlayerOperations.operations, 1, -1 do PlayerOperations:deleteOperation(PlayerOperations.operations[i]) end
+            for i = #PlayerOperations.tasks, 1, -1 do PlayerOperations:deleteTask(PlayerOperations.tasks[i]) end
+            PlayerOperations:seed()
+            self:check(#PlayerOperations.tasks == 0 and #PlayerOperations.operations == 0, "an emptied library stays empty")
             return self:finishTest()
         end
         self:check(DockedScreen.show(name), "the " .. name .. " screen opens")

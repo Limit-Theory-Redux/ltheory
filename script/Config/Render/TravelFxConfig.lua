@@ -20,13 +20,6 @@ Config.render.travelFx = {
     depart = {
         wakeLength = 300, wakeWidth = 0.35, wakeLife = 0.5, wakeStrength = 0.35,
     },
-    -- Under way: a faint warp streak trailing the ship, as long as it flies in `streakTimeS` (at
-    -- most `maxLength`), brighter the faster the drive runs, up to `strength`
-    travel = {
-        streakTimeS = 0.08, maxLength = 400, width = 0.4, strength = 0.35,
-        minWidth = 0.0015, -- a streak is never thinner than this share of its distance (it stays a line)
-        fullMult = 500, -- the drive multiplier at which the streak is at full strength
-    },
     -- The arrival: a faint streak shrinking in behind the ship (its glow blooming and thinning out
     -- is the moment)
     arrive = {
@@ -36,6 +29,8 @@ Config.render.travelFx = {
     -- Far away: an effect is drawn at least this share of its distance across (it stays a point of
     -- light), and not at all beyond `maxDistance` (game units) or when it would be smaller still.
     minAngularSize = 0.004,
+    -- A streak is never thinner than this share of its distance (it stays a line).
+    minWidth       = 0.0015,
     maxDistance    = 2.0e6,
     -- The most effects drawn in a frame (nearest kept), and the most kept alive at once
     maxDraws    = 96,
@@ -59,6 +54,9 @@ Config.render.travelFx = {
         outS       = 1.6,
         gatherFrom = 0.15,
         collapseS  = 0.25,
+        -- The drive traces (DriveTraceSystem) drawn as the gas left hanging where a ship jumped
+        -- or dropped out: fresh for `freshS`, then thinning out slowly over the trace's life.
+        traceFreshS = 10,
         maxSheaths = 12,
         maxDistance = 600,
         -- The glowing gas round them (light/travel_volume.glsl), the largest on screen first:
@@ -67,6 +65,9 @@ Config.render.travelFx = {
         volume = {
             style      = 1,
             lanes      = 0.35,
+            -- The residual behind the cloud: the gas the ship leaves behind, trailing off over
+            -- `length` of the hull's half lengths, at `density` of the cloud's (length 0: none)
+            residual   = { length = 4.0, density = 0.3 },
             -- How it is drawn, by `quality` (a graphics setting to be; LTHEORY_GAS_QUALITY overrides
             -- it for a run):
             --   resolution  1 / this of the screen's is marched, then upsampled by depth
@@ -75,16 +76,19 @@ Config.render.travelFx = {
             --   skip        how many steps' length a step through empty space takes
             --   temporal    each frame marches half the pixels (a checkerboard), the rest as before
             --   maxVolumes  the most ships drawn with it (the nearest; at most `HullFieldAtlas.SLOTS`)
-            --   minPixels   a ship smaller than this on screen (its radius) has none (its streak
-            --               stands for it); a small one takes fewer steps
+            --   maxTraces   the most drive traces' clouds drawn (where ships jumped or dropped out),
+            --   maxPaths    and paths (the lines they flew), the largest on screen; with the ships
+            --               at most 16 volumes
+            --   minPixels   a ship or trace smaller than this on screen (its radius) has none; a
+            --               small one takes fewer steps
             quality = "high",
             qualities = {
                 low    = { resolution = 3, maxSteps = 14, stepRadii = 0.6, skip = 3.0, temporal = true,
-                           maxVolumes = 4, minPixels = 28 },
+                           maxVolumes = 4, maxTraces = 2, maxPaths = 2, minPixels = 28 },
                 medium = { resolution = 2, maxSteps = 20, stepRadii = 0.5, skip = 2.5, temporal = true,
-                           maxVolumes = 6, minPixels = 18 },
+                           maxVolumes = 6, maxTraces = 3, maxPaths = 3, minPixels = 18 },
                 high   = { resolution = 2, maxSteps = 28, stepRadii = 0.45, skip = 2.0, temporal = false,
-                           maxVolumes = 8, minPixels = 10 },
+                           maxVolumes = 8, maxTraces = 4, maxPaths = 4, minPixels = 10 },
             },
         },
     },
