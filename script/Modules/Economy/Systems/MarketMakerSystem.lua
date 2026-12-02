@@ -269,7 +269,6 @@ function MarketMakerSystem:repost(entity, maker)
                 failIf = { "After", time = MarketplaceSystem:now() + self.supplyGiveUpS } })
         end
     end
-    maker:setFreightFees({})
 
     for itemId, perCycle in pairs(outputs) do
         -- An item the station also consumes is kept for its own lines.
