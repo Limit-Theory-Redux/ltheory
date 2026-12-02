@@ -606,8 +606,9 @@ function ProjectMethods.securityContracts()
     return found
 end
 
----Pays a ship the haul contract on units it just sold to a station's bid: the contract's fee a unit,
----out of its project's escrow, when the ship may take it. Returns what was paid and the fee a unit.
+---Pays a ship the haul contract on units it just sold to a station's bid: the fee a unit of the best
+---paying contract the ship may take, out of its project's escrow, on the units the project still
+---wanted (a project with a quantity: Supply, Acquire). Returns what was paid and the fee a unit.
 ---@param ship Entity
 ---@param stationId integer
 ---@param itemId integer
@@ -615,9 +616,19 @@ end
 ---@return number paid, integer unitFee
 function ProjectMethods.payHaul(ship, stationId, itemId, sold)
     if sold <= 0 then return 0, 0 end
-    local contract = ProjectMethods.contracts("haul")[stationId .. ":" .. itemId]
-    if not contract or not ProjectMethods.mayTake(contract.data, ship) then return 0, 0 end
-    return ProjectManager:pay(contract.project, ship, contract.fee * sold, "contract"), contract.fee
+    local contract = ProjectMethods.contracts("haul", ship)[stationId .. ":" .. itemId]
+    if not contract then return 0, 0 end
+    local units = sold
+    local t = contract.data.target
+    if t.quantity then
+        -- The sale is in the station's stock already: the units it wanted before the sale are paid.
+        local station = alive(t.station)
+        local inventory = station and station:get(Economy.Inventory)
+        local before = (inventory and InventoryManager:count(inventory, t.item) or 0) - sold
+        units = math.max(0, math.min(sold, t.quantity - before))
+    end
+    if units <= 0 then return 0, contract.fee end
+    return ProjectManager:pay(contract.project, ship, contract.fee * units, "contract"), contract.fee
 end
 
 ---A ship in an Explore project's region that may take its contract (an economic ship or the
@@ -635,8 +646,8 @@ function ProjectMethods.scoutIn(data)
         local dx, dy, dz = p.x - t.x, p.y - t.y, p.z - t.z
         return dx * dx + dy * dy + dz * dz <= t.radius * t.radius and ProjectMethods.mayTake(data, ship)
     end
-    local ok, PlayerManager = pcall(require, "Modules.Player.Managers.PlayerManager")
-    local player = ok and PlayerManager:getShip()
+    -- Required here, not at the top: the player's managers require this module.
+    local player = require("Modules.Player.Managers.PlayerManager"):getShip()
     if player and inRegion(player) then return player end
     for commander in Registry:view(Economy.EconomyAgent) do
         local ship = require("Modules.People.Managers.PeopleManager"):postOf(commander)
@@ -681,14 +692,16 @@ function ProjectMethods.stealWanted(raider)
     return nil
 end
 
----The open contracts of a kind, keyed `station:item`, each `{ project, data, fee }`.
+---The open contracts of a kind, keyed `station:item`, each `{ project, data, fee }`: the best paying
+---one of each key, of those `ship` may take when it is given.
 ---@param kind string
+---@param ship Entity|nil
 ---@return table<string, table>
-function ProjectMethods.contracts(kind)
+function ProjectMethods.contracts(kind, ship)
     local found = {}
     for project, data in Registry:view(ProjectComponent) do
         local c = data:isOpen() and data.contract
-        if c and c.kind == kind and c.fee > 0 then
+        if c and c.kind == kind and c.fee > 0 and (not ship or ProjectMethods.mayTake(data, ship)) then
             local key = c.station .. ":" .. c.item
             local best = found[key]
             if not best or c.fee > best.fee then found[key] = { project = project, data = data, fee = c.fee } end

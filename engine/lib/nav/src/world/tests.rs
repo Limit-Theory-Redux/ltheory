@@ -571,15 +571,15 @@ fn carried_world(seed: u64, carry: DVec3, with_obstacles: bool) -> World {
                 stand_off: 30.0,
                 arrival_radius,
             },
-            2 => Behaviour::Follow {
-                leader: target,
-                offset: FrameOffset {
+            2 => Behaviour::follow(
+                target,
+                FrameOffset {
                     right: 20.0,
                     up: 0.0,
                     forward: -40.0,
                 },
                 arrival_radius,
-            },
+            ),
             _ => Behaviour::Orbit {
                 centre: target,
                 radius: 150.0,
@@ -730,15 +730,15 @@ fn a_facing_point_replaces_the_behaviours_rest_facing() {
     };
     world.set_behaviour(
         id,
-        Some(Behaviour::Follow {
+        Some(Behaviour::follow(
             leader,
-            offset: FrameOffset {
+            FrameOffset {
                 right: 0.0,
                 up: 0.0,
                 forward: 0.0,
             },
-            arrival_radius: 5.0,
-        }),
+            5.0,
+        )),
     );
     world.step(TICK_S);
     assert!(

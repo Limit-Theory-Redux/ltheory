@@ -59,11 +59,14 @@ pub enum Behaviour {
     /// doesn't swing the slot). The follower flies predictively: it steers by where the
     /// slot and it will be `FOLLOW_LEAD_TIME_S` ahead, from the leader's velocity and turning,
     /// matching the slot's velocity then, and closes on it gently (`FOLLOW_CLOSING_TIME_S`), so it
-    /// turns with its leader instead of after.
+    /// turns with its leader instead of after. Make it with [`Behaviour::follow`]; whoever
+    /// refreshes `leader` carries `level_right` on with [`level_right`].
     Follow {
         leader: Body,
         offset: FrameOffset,
         arrival_radius: f64,
+        /// The level frame's right, carried from step to step so that it never flips.
+        level_right: DVec3,
     },
     /// Circle the centre at `radius` in the plane through it normal to `normal`, anticlockwise
     /// about `normal`, moving with the centre. `normal` must be non-zero: a zero normal leaves
@@ -77,6 +80,16 @@ pub enum Behaviour {
 }
 
 impl Behaviour {
+    /// Holds the slot `offset` in `leader`'s level frame (see [`Behaviour::Follow`]).
+    pub fn follow(leader: Body, offset: FrameOffset, arrival_radius: f64) -> Self {
+        Behaviour::Follow {
+            leader,
+            offset,
+            arrival_radius,
+            level_right: level_right(&leader, None),
+        }
+    }
+
     /// Stay where `body` is.
     pub fn hold(body: &Body, arrival_radius: f64) -> Self {
         Self::Arrive(Goal::fixed(body.position, arrival_radius))
@@ -104,10 +117,12 @@ impl Behaviour {
                 leader,
                 offset,
                 arrival_radius,
+                level_right,
             } => Self::Follow {
                 leader: leader.seen_from(frame_velocity),
                 offset,
                 arrival_radius,
+                level_right,
             },
             Self::Orbit {
                 centre,
@@ -222,9 +237,14 @@ pub const FOLLOW_LEAD_TIME_S: f64 = 0.5;
 
 /// The slot `t` seconds ahead and its velocity then: the leader carried on at its velocity, and the
 /// offset turned with the leader's level turning (to first order in `t`).
-fn predicted_slot(leader: &Body, offset: &FrameOffset, t: f64) -> (DVec3, DVec3) {
+fn predicted_slot(
+    leader: &Body,
+    offset: &FrameOffset,
+    level_right: DVec3,
+    t: f64,
+) -> (DVec3, DVec3) {
     let turning = level_turning(leader);
-    let arm = slot_point(leader, offset) - leader.position;
+    let arm = slot_point(leader, offset, level_right) - leader.position;
     let arm_ahead = arm + turning.cross(arm) * t;
     let position = leader.position + leader.velocity * t;
     let velocity = leader.velocity + turning.cross(arm_ahead);
@@ -282,17 +302,39 @@ fn stand_off_point(body: &Body, target: &Body, stand_off: f64) -> DVec3 {
     target.position + outward * (target.radius + body.radius + stand_off)
 }
 
-/// The leader's level frame: its forward, with up taken from the system's up (+y) rather than the
-/// leader's own, so a leader that banks or rolls doesn't swing its slots about its nose. A leader
-/// that points straight up or down keeps its own right.
-fn level_axes(leader: &Body) -> (DVec3, DVec3, DVec3) {
+/// Within this (squared sine of the angle) of straight up or down, a leader's level right is the
+/// one before, kept square to its nose: the horizontal there turns too fast with the nose to use.
+const NEAR_VERTICAL_SQ: f64 = 1e-4;
+
+/// The right of a leader's level frame: square to its nose and horizontal (the system's up is
+/// +y), so a leader that banks or rolls doesn't swing its slots about its nose. Of the two
+/// horizontals, the one on the side of `previous`, the right of the step before, so the frame
+/// never flips: not as the nose passes through straight up or down (a loop, a dive), nor as the
+/// leader rolls through a knife edge. Near vertical it is `previous` kept square to the nose.
+/// With no `previous` (the first step), the side of the leader's own right.
+pub fn level_right(leader: &Body, previous: Option<DVec3>) -> DVec3 {
     let forward = leader.frame.forward;
-    let right = forward.cross(DVec3::Y);
-    let right = if right.length_squared() < 1e-12 {
-        leader.frame.right
+    let reference = previous.unwrap_or(leader.frame.right);
+    let level = forward.cross(DVec3::Y);
+    if level.length_squared() < NEAR_VERTICAL_SQ {
+        let square = reference - forward * reference.dot(forward);
+        return unit_or(square, leader.frame.right);
+    }
+    let level = level.normalize();
+    if level.dot(reference) < 0.0 {
+        -level
     } else {
-        right.normalize()
-    };
+        level
+    }
+}
+
+/// The leader's level frame (right, up, forward) from its level right (`level_right`).
+fn level_axes(leader: &Body, level_right: DVec3) -> (DVec3, DVec3, DVec3) {
+    let forward = leader.frame.forward;
+    let right = unit_or(
+        level_right - forward * level_right.dot(forward),
+        leader.frame.right,
+    );
     (right, right.cross(forward), forward)
 }
 
@@ -302,9 +344,10 @@ fn level_turning(leader: &Body) -> DVec3 {
     leader.angular_velocity - forward * leader.angular_velocity.dot(forward)
 }
 
-/// The slot `offset` away from the leader along its level axes (`level_axes`).
-fn slot_point(leader: &Body, offset: &FrameOffset) -> DVec3 {
-    let (right, up, forward) = level_axes(leader);
+/// The slot `offset` away from the leader along its level axes, from its level right
+/// (`level_right`).
+pub fn slot_point(leader: &Body, offset: &FrameOffset, level_right: DVec3) -> DVec3 {
+    let (right, up, forward) = level_axes(leader, level_right);
     leader.position + right * offset.right + up * offset.up + forward * offset.forward
 }
 
@@ -422,9 +465,10 @@ pub(crate) fn steer(
             leader,
             offset,
             arrival_radius,
+            level_right,
         } => {
             // Now: the slot moves with the leader and swings with its turning.
-            let slot = slot_point(&leader, &offset);
+            let slot = slot_point(&leader, &offset, level_right);
             let velocity = leader.velocity + level_turning(&leader).cross(slot - leader.position);
             let goal = Goal {
                 target: slot,
@@ -433,7 +477,8 @@ pub(crate) fn steer(
             };
             // Ahead: the leader, the slot and the follower `FOLLOW_LEAD_TIME_S` on, so the follower
             // answers what the leader is doing, not what it did.
-            let (slot_ahead, velocity_ahead) = predicted_slot(&leader, &offset, FOLLOW_LEAD_TIME_S);
+            let (slot_ahead, velocity_ahead) =
+                predicted_slot(&leader, &offset, level_right, FOLLOW_LEAD_TIME_S);
             let body_ahead = Body {
                 position: body.position + body.velocity * FOLLOW_LEAD_TIME_S,
                 ..*body

@@ -205,8 +205,6 @@ function ProjectileSystem:beginDissipation(projectile)
     return true
 end
 
----@param state table
----@param dt number
 ---Gathers the live Targetable contacts shots can hit this frame: each one's position, radius and
 ---health, read once for all of a frame's projectiles, before their shots are stepped (the contacts'
 ---positions don't change meanwhile).
@@ -233,6 +231,8 @@ function ProjectileSystem:refreshContacts()
     return contacts
 end
 
+---@param state table
+---@param dt number
 function ProjectileSystem:update(state, dt)
     local targetDestroyed = false
     for index = #state.projectiles, 1, -1 do
@@ -363,6 +363,7 @@ function ProjectileSystem:update(state, dt)
                 if defense then
                     absorbed = math.min(defense:getCurrentShield(), totalDamage * shieldMultiplier)
                     defense:setCurrentShield(defense:getCurrentShield() - absorbed)
+                    if absorbed > 0 then require("Modules.Constructs.Systems.ShieldSystem"):absorbed(bestHitEntity.id) end
                 end
                 local remaining = (totalDamage - absorbed / shieldMultiplier) * (component.hullMultiplier or 1)
                 if remaining > 0 then
@@ -451,7 +452,7 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
     if not impact then
         return
     end
-    -- A shield hit lights the target's shield bubble (and holds off its recharge).
+    -- A shield hit lights the target's shield bubble.
     if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position) end
     local preset = (shieldUp and impact.shield) or impact.hull
     if not preset then
