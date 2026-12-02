@@ -2,7 +2,7 @@
 
 The HUD draws from **feeds**: plain tables that hold what the player's ship
 knows this frame. `script/Modules/UI/HudFeeds.lua` fills them from the ECS. A
-HUD element reads only the feeds, never the ECS. So an element can show the
+HUD element ([HUD elements](hud-elements.md)) reads only the feeds, never the ECS. So an element can show the
 data its own way, but never more of it than the feed holds, and it keeps
 working when the game systems behind it change.
 

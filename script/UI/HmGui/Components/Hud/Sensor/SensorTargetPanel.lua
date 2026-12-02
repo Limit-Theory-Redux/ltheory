@@ -70,14 +70,15 @@ end
 
 local SensorTargetPanel = {}
 
---- Draws the target panel for `ctx` (the sensor HUD's frame: picture, painter,
---- scale, window size and clock; `ctx.hud` keeps the hologram's state).
+--- Draws the target panel for `ctx`: the frame's picture, painter, scale, window
+--- size and clock, `ax`, `ay` (the window pixel that 1080p 0, 0 lands on; at its
+--- default place, the bottom right corner's) and `hud`, which keeps the hologram's state.
 function SensorTargetPanel.render(ctx)
     local P, picture, target, hud = ctx.painter, ctx.picture, ctx.target, ctx.hud
     local style, clock, W, H, s = ctx.style, ctx.clock, ctx.W, ctx.H, ctx.s
     local X, Y, line, rect, round, blob = P.X, P.Y, P.line, P.rect, P.round, P.blob
     local arc, text, textWidth, shape, mapIcon, icon = P.arc, P.text, P.textWidth, P.shape, P.mapIcon, P.icon
-    local function anchorBottomRight() P.anchor(W - 1920 * s, H - 1080 * s) end
+    local function anchorHere() P.anchor(ctx.ax, ctx.ay) end
 
     --- A tier's look for the echo meter's notches: T3 a filled triangle,
     --- T4 one with a bright core.
@@ -97,7 +98,7 @@ function SensorTargetPanel.render(ctx)
 
     ------------------------------------------------------------------
     -- The target panel
-    anchorBottomRight()
+    anchorHere()
     do
         local x, y, R = PANEL.x, PANEL.y, PANEL.r
         local contact = target and target.contact

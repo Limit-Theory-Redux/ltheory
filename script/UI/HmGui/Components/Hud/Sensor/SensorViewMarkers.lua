@@ -23,14 +23,16 @@ local EDGE = { glow = 210, marker = 34, arrow = 64, icon = 14 }
 
 local SensorViewMarkers = {}
 
---- Draws the contacts in the view, the target's brackets, the edge glow and the
---- edge markers for `ctx` (the sensor HUD's frame: picture, painter, scale,
---- window size and clock).
+--- Draws the layers `ctx.layers` names (`markers`: contacts in the view, `brackets`:
+--- the target's brackets, `glow`: the edge glow, `edges`: the edge markers and the
+--- arrow to the target) for `ctx`: the frame's picture, painter, scale, window size
+--- and clock. Placed in window pixels: they follow what they mark.
 function SensorViewMarkers.render(ctx)
     local P, picture, targetObject = ctx.painter, ctx.picture, ctx.targetObject
     local style, clock, W, H, s = ctx.style, ctx.clock, ctx.W, ctx.H, ctx.s
     local line, polyline, blob, text, mapIcon = P.line, P.polyline, P.blob, P.text, P.mapIcon
     local function anchorWindow() P.anchor(0, 0) end
+    local layers = ctx.layers
 
     ------------------------------------------------------------------
     -- Your view: each contact's icon where it is on the screen, the
@@ -107,48 +109,56 @@ function SensorViewMarkers.render(ctx)
                     local col = contactColor(o, shown)
                     local small = onScreen and size < MARKER_MAX_SIZE and o.kind ~= "planet" and o.kind ~= "star"
                     if onScreen and isTarget then
-                        -- brackets, its icon inside while it's small on screen, its
-                        -- distance under them and its name over them once it's identified
-                        local half, arm = math.max(BRACKET.half, size + 8), BRACKET.arm
-                        for _, sgn in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
-                            local sx, sy = sgn[1], sgn[2]
-                            polyline(style.pale, 0.85 * alpha, 1.4, {
-                                { px + sx * half, py + sy * (half - arm) },
-                                { px + sx * half, py + sy * half },
-                                { px + sx * (half - arm), py + sy * half },
-                            }, "neon")
+                        if layers.brackets then
+                            -- brackets, its icon inside while it's small on screen, its
+                            -- distance under them and its name over them once it's identified
+                            local half, arm = math.max(BRACKET.half, size + 8), BRACKET.arm
+                            for _, sgn in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
+                                local sx, sy = sgn[1], sgn[2]
+                                polyline(style.pale, 0.85 * alpha, 1.4, {
+                                    { px + sx * half, py + sy * (half - arm) },
+                                    { px + sx * half, py + sy * half },
+                                    { px + sx * (half - arm), py + sy * half },
+                                }, "neon")
+                            end
+                            if small then
+                                if shown <= 1 then
+                                    blob(style.unknown, 0.9 * alpha, px, py, MARKER_BLOB)
+                                else
+                                    mapIcon(iconName(o), px, py, MARKER_ICON, col, (shown >= 3 and 1 or 0.8) * alpha,
+                                        shown >= 3 and 1 or 0.5)
+                                end
+                            end
+                            if shown >= 3 and o.name then
+                                mapIcon(iconName(o), px - half + 5, py - half - 15, 11, col, 0.95 * alpha, 0.5)
+                                text(o.name, px - half + 15, py - half - 10, 12, style.pale, 0.95 * alpha, "left")
+                            end
+                            text(SensorText.distance(c.distance), px, py + half + 17, 11, style.pale, 0.8 * alpha, "center")
                         end
-                        if small then
+                    elseif small then
+                        if layers.markers then
                             if shown <= 1 then
-                                blob(style.unknown, 0.9 * alpha, px, py, MARKER_BLOB)
+                                blob(style.unknown, 0.9, px, py, MARKER_BLOB * 0.8)
                             else
-                                mapIcon(iconName(o), px, py, MARKER_ICON, col, (shown >= 3 and 1 or 0.8) * alpha,
-                                    shown >= 3 and 1 or 0.5)
+                                local stale = c.stale and 0.6 or 1
+                                mapIcon(iconName(o), px, py, MARKER_ICON, col, (shown >= 3 and 1 or 0.7) * stale,
+                                    (shown >= 3 and 0.8 or 0.35) * stale)
                             end
                         end
-                        if shown >= 3 and o.name then
-                            mapIcon(iconName(o), px - half + 5, py - half - 15, 11, col, 0.95 * alpha, 0.5)
-                            text(o.name, px - half + 15, py - half - 10, 12, style.pale, 0.95 * alpha, "left")
-                        end
-                        text(SensorText.distance(c.distance), px, py + half + 17, 11, style.pale, 0.8 * alpha, "center")
-                    elseif small then
-                        if shown <= 1 then
-                            blob(style.unknown, 0.9, px, py, MARKER_BLOB * 0.8)
-                        else
-                            local stale = c.stale and 0.6 or 1
-                            mapIcon(iconName(o), px, py, MARKER_ICON, col, (shown >= 3 and 1 or 0.7) * stale,
-                                (shown >= 3 and 0.8 or 0.35) * stale)
-                        end
                     elseif not onScreen then
-                        offScreen[#offScreen + 1] = { c = c, o = o, shown = shown, col = col, alpha = alpha,
-                            isTarget = isTarget, px = px, py = py, depth = depth, side = side, lift = lift }
-                        -- toward an unknown or hostile contact, the edge glows: yellow
-                        -- softly, red with a quicker pulse
-                        local hostile = shown >= 2 and o.standing == "hostile" and o.kind ~= "wreck"
-                        if not c.ghost and (shown <= 1 or hostile) then
-                            local ex, ey = edgePoint(px, py, depth, side, lift, 0)
-                            local pulse = hostile and 0.72 + 0.28 * math.sin(clock * 5) or 0.85 + 0.15 * math.sin(clock * 2.2)
-                            edgeGlow(ex, ey, col, 0.95 * pulse)
+                        if layers.edges then
+                            offScreen[#offScreen + 1] = { c = c, o = o, shown = shown, col = col, alpha = alpha,
+                                isTarget = isTarget, px = px, py = py, depth = depth, side = side, lift = lift }
+                        end
+                        if layers.glow then
+                            -- toward an unknown or hostile contact, the edge glows: yellow
+                            -- softly, red with a quicker pulse
+                            local hostile = shown >= 2 and o.standing == "hostile" and o.kind ~= "wreck"
+                            if not c.ghost and (shown <= 1 or hostile) then
+                                local ex, ey = edgePoint(px, py, depth, side, lift, 0)
+                                local pulse = hostile and 0.72 + 0.28 * math.sin(clock * 5) or 0.85 + 0.15 * math.sin(clock * 2.2)
+                                edgeGlow(ex, ey, col, 0.95 * pulse)
+                            end
                         end
                     end
                 end
