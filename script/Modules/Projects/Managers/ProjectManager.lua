@@ -17,7 +17,8 @@ end
 
 ---Makes projects, holds their budgets in escrow, pays out of them and ends them. A project's budget
 ---comes out of its owner's account (or its parent's escrow, for a sub-project) when it is made, is
----paid out to whoever does its work, and what is left goes back when it ends. Ending a project ends
+---paid out to whoever does its work, and what is left goes back when it ends: to the account that
+---paid it in (`payerId`), which outlives an owner that is a ship paying from its owner's. Ending a project ends
 ---its open sub-projects, tells its parent, and, when it is done, starts its `next`. Ledger category:
 ---`projects` for escrow moved in and out of an owner's account.
 ---@class ProjectManager
@@ -62,9 +63,11 @@ function ProjectManager:create(spec)
         local amount = math.min(spec.budget or 0, parent.escrow)
         parent.escrow, data.escrow = parent.escrow - amount, amount
     elseif (spec.budget or 0) > 0 then
-        local account = AccountManager:accountOf(owner)
+        local payer = AccountManager:payerOf(owner)
         local amount = math.floor(math.min(spec.budget, AccountManager:balanceOf(owner)))
-        if amount > 0 and AccountManager:withdraw(account, amount, "projects") then data.escrow = amount end
+        if payer and amount > 0 and AccountManager:withdraw(AccountManager:accountOf(payer), amount, "projects") then
+            data.escrow, data.payerId = amount, payer.id
+        end
     end
     Log.Debug("[Projects] %s opened for %s (budget %d)", spec.kind, tostring(owner), data.escrow)
     return project
@@ -87,7 +90,11 @@ function ProjectManager:pay(project, payee, amount, category)
     if not data or not Registry:hasEntity(payee) then return 0 end
     local paid = math.floor(math.min(amount, data.escrow))
     if paid <= 0 then return 0 end
-    AccountManager:deposit(AccountManager:accountOf(payee), paid, category)
+    if not AccountManager:deposit(AccountManager:accountOf(payee), paid, category) then
+        Log.Error("[Projects] %s's payee %s has no account; the escrow keeps the %d credits", data.kind,
+            tostring(payee), paid)
+        return 0
+    end
     data.escrow, data.spent = data.escrow - paid, data.spent + paid
     return paid
 end
@@ -101,9 +108,12 @@ function ProjectManager:fund(project, amount)
     local data = self:dataOf(project)
     local owner = data and alive(data.ownerId)
     if not owner then return 0 end
+    local payer = AccountManager:payerOf(owner)
     local moved = math.floor(math.min(amount, AccountManager:balanceOf(owner)))
-    if moved <= 0 or not AccountManager:withdraw(AccountManager:accountOf(owner), moved, "projects") then return 0 end
-    data.escrow = data.escrow + moved
+    if not payer or moved <= 0 or not AccountManager:withdraw(AccountManager:accountOf(payer), moved, "projects") then
+        return 0
+    end
+    data.escrow, data.payerId = data.escrow + moved, data.payerId or payer.id
     return moved
 end
 
@@ -137,8 +147,12 @@ function ProjectManager:finish(project, status)
         if parentData and not data.fundFromOwner then
             parentData.escrow = parentData.escrow + data.escrow
         else
-            local owner = alive(data.ownerId)
-            if owner then AccountManager:deposit(AccountManager:accountOf(owner), data.escrow, "projects") end
+            -- Back to the account that paid it in, which outlives an owner that was a ship.
+            local account = AccountManager:accountOf(data.payerId) or AccountManager:accountOf(data.ownerId)
+            if not AccountManager:deposit(account, data.escrow, "projects") then
+                Log.Error("[Projects] %s for %d ended with %d credits in escrow and no account to return them to",
+                    data.kind, data.ownerId, data.escrow)
+            end
         end
         data.escrow = 0
     end

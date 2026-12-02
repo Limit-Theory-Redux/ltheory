@@ -16,6 +16,7 @@ local Component = require("Core.ECS.Component")
 ---@field contract table|nil Its job-board contract while its method posts one: { kind, station, item, fee }
 ---@field fundFromOwner boolean|nil Its budget came from its owner's account, not its parent's escrow (and goes back there)
 ---@field escrow number Credits held for it
+---@field payerId integer|nil The entity whose account paid the escrow in (its owner, or the owner's owner); it gets back what is left
 ---@field spent number Credits paid out of the escrow
 ---@field takers string Who may take its contracts (`ProjectDefs.Takers`)
 ---@field nextSpec table|nil A project to start when it is done (a `ProjectManager:create` spec)
