@@ -1,0 +1,165 @@
+# Weapons and engine plumes
+
+How ships fight and how their drives look: the weapon definitions, the effects
+weapons draw (projectiles, beams, muzzle flashes, impacts), what each hull style
+fits, the engine plumes, and the Arsenal testbed to look at all of it.
+
+## Weapon definitions
+
+A weapon is a `WeaponDefinition` (`script/Shared/Types/WeaponDefinition.lua`)
+registered in `WeaponRegistry` by `script/Shared/Definitions/WeaponDefs.lua`
+(ids in `Enums.Weapon.Type`). It holds:
+
+| Field | What it is |
+| --- | --- |
+| `name`, `category` | Display name; turret or bay. |
+| `range` | Reach in game units (authored in metres, converted once with `ScaleConfig`). |
+| `damage` / `damagePerSecond` | A shot's damage, or a beam's per second. |
+| `cooldown`, `interShotGap` | Seconds between a mount's shots, and between the mounts of a volley. |
+| `capacitorCost`, `capacitorGroup` | What a shot draws, and from which bank (laser or plasma). |
+| `mountSizeClass`, `combatRole` | The smallest mount it fits (`sm` < `m` < `l` < `xl`) and its role (line, heavy, point defence, missile, capital heavy). |
+| `accuracy`, `tracking` | Spread and jitter; turret traverse rate and aim tolerance. |
+| `firePolicy`, `capacityPolicy` | Volley or sequence fire by hull size, and how a battery spends its capacitor. |
+| `ai` | Whether its battery fires by itself, and the range it picks targets in. |
+| `effect` | The `ProjectileDefinition` or `BeamDefinition` it fires. |
+| `laserProfileId`, `laserProfile` | For lasers: the wavelength profile that sets the beam's colour and damage. |
+
+Variants are rolled from a base weapon by `WeaponGenerator`
+(`script/Shared/Content/WeaponGenerator.lua`): burst lasers, fast bolts, fast
+plasma, rockets, guided missiles, torpedoes and long-charge lasers, each a
+deterministic identity in `ProceduralCatalog`.
+
+### Effects
+
+- **Projectiles** (`ProjectileDefs.lua`): speed, lifetime, scale, an optional
+  `guidance` (missiles), optional `shieldMultiplier`/`hullMultiplier` (an ion
+  bolt hits shields three times as hard and hulls at a third), and a `visual`:
+  its `style` (`Enums.Weapon.ProjectileStyle`), colours, head and tail sizes, a
+  `muzzleFlash`, a `firingLight` and its `impact` presets for hull and shield.
+- **Beams** (`BeamDefs.lua`): tick interval, sway, a `duration`, a `visual` with
+  its `style` (`Enums.Weapon.BeamStyle`) and width, and `impact` presets on the
+  beam itself. A laser's visual is its laser profile's presentation.
+
+| Kind | Effect | Look |
+| --- | --- | --- |
+| Lasers (red, green, blue, violet), XL long-charge laser | Beam | Coherent beam (`effect/beam_draw`) |
+| Particle beam | Beam | Hairline core, two helical strands, motes streaming to the target (`effect/beam_particle_draw`) |
+| Arc projector | Beam (point defence) | Forked lightning re-struck many times a second (`effect/beam_arc_draw`) |
+| Laser bolt, fast bolt | Projectile | Bolt: hot needle, short sharp streak |
+| Plasma, fast plasma | Projectile | Plasma: churning glob, fraying wake |
+| Railgun | Projectile | Slug: pin-point, long ionised trail with rings |
+| Flak, autocannon | Projectile | Tracer: flickering ember, thin streak |
+| Ion cannon | Projectile | Ion: crackling orb with arcs |
+| Disruptor | Projectile | Wave: spinning segmented ring, rippling wake |
+| Rockets, guided missiles, swarm missiles | Guided projectile | Missile: motor flare, flame, smoke trail |
+| Torpedoes | Guided projectile | Torpedo: missile look with a pulsing warhead |
+
+### Drawing
+
+- **Shots in flight**: `ProjectileRenderSystem`
+  (`script/Modules/Constructs/Systems/ProjectileRenderSystem.lua`) draws every
+  live `ProjectileComponent` from one render entity: a camera-facing head
+  (`effect/projectile_head.glsl`) and a streak along its flight
+  (`effect/projectile_tail.glsl`) covering a few hundredths of a second of it,
+  never longer than the shot has flown. Shots keep a few pixels on screen far
+  off and are not drawn beyond 100 km. Guided shots leave a smoke trail, kept
+  after the shot is gone and drawn premultiplied in the alpha pass so it can
+  darken. `LTHEORY_PROJECTILE_DEBUG=1` logs the shots in flight once a second.
+- **Muzzle flashes**: firing a projectile weapon adds a burst and a cone down
+  the line of fire (`ProjectileRenderSystem:addMuzzleFlash`), which follows its
+  mount for its short life; the firing light lights the hull.
+- **Beams**: `BeamEntity` picks its fragment shader by the visual's style and
+  passes the time, so the particle and arc looks move.
+- **Impacts**: `ImpactEffectEntity` plays a burst (`effect/impact_burst.glsl`) by
+  the preset's `kind`: energy (flash and ring), kinetic (sparks), shield (a soft
+  glow; the bubble shows the hit), ion (crawling arcs) or blast (fireball).
+- **Shields**: `ShieldSystem` lights the shield bubble round the hull where it
+  is hit, with a spreading ring and a hexagonal lattice that flares as the ring
+  passes (`effect/shield_draw.glsl`).
+- **Deaths**: the volumetric fireball (`ExplosionEffectEntity`,
+  `effect/explosion_volume_draw.glsl`) emits HDR light that rises steeply with
+  its heat; near or inside its sphere its quad fills the screen.
+
+A shot never hits the ship that fired it (`ProjectileComponent.sourceShip`):
+its mounts sit inside the ship's own bounds.
+
+## What each style fits
+
+`ArmamentRecipeDefs` builds a ship kind's armament (`ArmedShipBuilder` recipe):
+mounts from the hull's sockets, the weapons on them and the capacitor banks.
+Each hull style (`HullStyleDefs`) has a doctrine there: the guns its fighters
+roll (by shares, per ship), its bombers' launchers, its drones' guns and its
+frigates' point defence, heavy and line mounts.
+
+| Style | Fighters | Bombers | Drones | Frigates (PD / heavy / line) |
+| --- | --- | --- | --- | --- |
+| Industrial | burst laser, railgun, autocannon, fast bolt | rockets | autocannon | autocannon / fast plasma / burst laser |
+| Ancient | burst laser, fast bolt, ion cannon | swarm | fast bolt | fast bolt / particle beam / burst laser |
+| Alien | ion cannon, arc projector, fast bolt | swarm | arc projector | arc projector / disruptor / ion cannon |
+| Crystalline | fast bolt, railgun, autocannon, ion cannon | rockets | flak | flak / torpedo / railgun |
+
+A hull without a style fights as an industrial one.
+`ArmamentRecipes.armFightersWith` and `armHeaviesWith` fit every style's
+fighters or frigates' heavy mounts with one weapon, for testbeds.
+
+## Engine plumes
+
+`EngineExhaustSystem` (`script/Modules/Constructs/Systems/EngineExhaustSystem.lua`)
+draws a plume out of every nozzle of every ship with flight controls, from one
+render entity in the additive pass.
+
+- **Placement**: a hull generator marks its nozzles with
+  `HullBuilder:exhaust(x, y, z, radius)` (the flame going +z); the hull's
+  generator record keeps them (`exhausts`). A plume starts at its nozzle and
+  runs back along the ship's tail, as wide as the nozzle.
+- **Thrust**: a plume's length goes from 5 nozzle radii idle to 36 at full
+  forward thrust (`ControlInput` forward thrust), and its brightness from a
+  quarter to full. Burnt hulks and ships asleep show none; plumes too small on
+  screen are skipped before any other work.
+- **Type**: a hull style names its drives' plume in `plumes` (a kind's own over
+  the style's `default`): its type (`Enums.PlumeType`), a length and width
+  against the standard, and optionally a colour (else the hull material's engine
+  colour). `effect/engine_plume_draw.glsl` draws it, each ship in its own
+  flicker phase.
+
+| Type | Look | Fitted by |
+| --- | --- | --- |
+| Chemical | White-hot core in a soft envelope, shock diamonds | Industrial haulers, miners, frigates |
+| Afterburner | Short, wide, ragged flame turning orange | Industrial fighters, bombers, drones |
+| Ion | Long, thin, steady blue beam with motes | Ancient fighters, bombers, drones; Crystalline ships |
+| Fusion | Blinding narrow gold torch in a magnetic nozzle ring | Ancient haulers, miners, frigates |
+| Bio | Grown plasma pushed out in swelling pulses | Alien ships |
+| Pulse | Violet rings fired down a faint column | Crystalline frigates |
+
+## The Arsenal testbed
+
+`Testbeds/Arsenal` (`script/States/App/Tests/Testbeds/Arsenal.lua`) is a still
+range in the battle testbed's scene for looking at one thing at a time. Its
+ships hold still (kinematic) and cannot be lost unless asked, so a capture
+frames the same thing every run.
+
+```bash
+cargo run --release -- Testbeds/Arsenal
+```
+
+- `LTHEORY_ARSENAL_SHOW=weapons` (default): a line of trading guild shooters,
+  each with one weapon (fighters with the small and medium ones, a bomber,
+  frigates with the heavy ones), firing at two shielded marauder frigates 5 km
+  off.
+- `LTHEORY_ARSENAL_SHOW=plumes`: a row of ships under full thrust, one of each
+  drive.
+- `LTHEORY_ARSENAL_SHOW=drones`: carriers (`LTHEORY_ARSENAL_CARRIERS`, faction
+  type names) launching their drones at fighters.
+
+The camera: `LTHEORY_ARSENAL_FOCUS` (a ship's number or `target`),
+`LTHEORY_ARSENAL_CAMERA` (metres), `LTHEORY_ARSENAL_PITCH`, `LTHEORY_ARSENAL_YAW`;
+`LTHEORY_ARSENAL_CYCLE` moves it through the ships shown every so many seconds
+(`LTHEORY_ARSENAL_YAW_STEP` turns it each step); `LTHEORY_BATTLE_FOLLOW=Drone`
+follows a drone. The clock: `LTHEORY_ARSENAL_SLOWMO` slows the simulation (0
+freezes it with every shot in flight where it is) after
+`LTHEORY_ARSENAL_WARMUP` seconds at full speed. `LTHEORY_ARSENAL_TARGET_HULL`
+gives the targets a hull that can be lost, to watch ships die and a drone bay's
+whole cycle.
+
+`Testbeds/Battle` arms every fighter with one weapon with
+`LTHEORY_BATTLE_WEAPON` (an `Enums.Weapon.Type` name).
