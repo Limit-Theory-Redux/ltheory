@@ -110,7 +110,7 @@ and each time it is free `EconomyAgentSystem` chooses the best of them by profit
 | Trade | a hold | the margin between a station's ask and another's bid, plus its freight fee |
 | Mining | a mining laser | the bid for the ore at a station |
 | Patrol | weapons | what the threatened station pays (see [factions](factions.md)) |
-| Raid | weapons, a marauder faction | what the fence pays for the loot |
+| Raid | weapons, a marauder faction | what its faction's den pays for the loot, out of the fence's own account (see [factions](factions.md)) |
 
 ```mermaid
 stateDiagram-v2
