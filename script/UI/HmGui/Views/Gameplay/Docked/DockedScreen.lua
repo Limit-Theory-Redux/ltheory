@@ -14,6 +14,7 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
+local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
 local Commodities = require("UI.HmGui.Views.Gameplay.Docked.Commodities")
 local Projects = require("UI.HmGui.Views.Gameplay.Docked.Projects")
 local CargoHold = require("UI.HmGui.Views.Gameplay.Docked.CargoHold")
@@ -75,7 +76,10 @@ local visit = { stationId = nil, creditsAtDock = 0 }
 local ctx = {
     station = nil, stationName = "", rows = {},
     notify = function(text) DockedScreen.notify(text) end,
-    refresh = function() visit.refreshLeft = 0 end,
+    refresh = function()
+        visit.refreshLeft = 0
+        Cache.clear()
+    end,
 }
 local ownerName = ""
 ---@type { text: string, left: number, hover: boolean }|nil The message showing, with its seconds left
@@ -128,6 +132,7 @@ function DockedScreen.update(station)
     if not station then return end
     visit.creditsAtDock = PlayerManager:credits()
     visit.refreshLeft = 0
+    Cache.clear()
     message = nil
     ctx.station, ctx.stationName = station, nameOf(station)
     local faction = FactionManager:factionOf(station)
@@ -354,6 +359,7 @@ function DockedScreen.draw()
     local now = clock:getElapsed()
     local dt = lastTime and math.min(0.1, now - lastTime) or 0
     lastTime = now
+    Cache.tick(dt)
 
     if message and not message.hover then
         message.left = message.left - dt

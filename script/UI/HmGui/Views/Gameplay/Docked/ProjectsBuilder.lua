@@ -8,7 +8,8 @@
 --                  contracts, which of the player's ships it takes, the money in and when it gives up.
 --   Ships / Fleets the player's ships: what each works for (its project as a header, the project's
 --                  steps under it on Show tasks), Assign project, edit and remove.
--- The data and the runs are `PlayerOperations`'; the ships `PlayerFleet`'s.
+-- The data and the runs are `PlayerOperations`'; the ships `PlayerFleet`'s. Lists that walk the economy
+-- and the checks built on them are read through `DockedCache`, not every frame.
 
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
@@ -17,7 +18,20 @@ local PlayerOperations = require("Modules.Player.Managers.PlayerOperations")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 local ProjectDefs = require("Shared.Definitions.ProjectDefs")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
+local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
 local Look = require("UI.HmGui.Views.Gameplay.Docked.ProjectsLook")
+
+-- Slow reads, through the cache (see `DockedCache`).
+local function stations() return Cache.get("stations", PlayerOperations.stations, PlayerOperations) end
+local function itemsWanted(stationId)
+    return Cache.get("wanted:" .. tostring(stationId), PlayerOperations.itemsWanted, PlayerOperations, stationId)
+end
+local function hostileShips() return Cache.get("hostile", PlayerOperations.hostileShips, PlayerOperations) end
+local function fleetShips() return Cache.get("fleet", PlayerFleet.ships, PlayerFleet) end
+local function taskProblem(task) return Cache.get("problem:" .. task.id, PlayerOperations.problem, PlayerOperations, task) end
+local function operationProblem(op)
+    return Cache.get("opProblem:" .. op.id, PlayerOperations.operationProblem, PlayerOperations, op)
+end
 
 local C = Style.Color
 local F = Style.Font
@@ -292,7 +306,7 @@ local function drawChainHead(ctx, nav, op)
             ctx.notify(string.format("%s stopped: its step's money in came back", op.code))
         end
     elseif not op.draft then
-        local problem = PlayerOperations:operationProblem(op)
+        local problem = operationProblem(op)
         if Style.button("Start", 60, 28, problem and Style.Button.Off or Style.Button.Primary, 12) and not problem then
             local run = PlayerOperations:start(op)
             ctx.notify(run and run.status == "running" and string.format("%s started: task 1 is running", op.code)
@@ -300,7 +314,7 @@ local function drawChainHead(ctx, nav, op)
         end
     end
     Gui:endContainer()
-    local problem = not op.run and not op.draft and PlayerOperations:operationProblem(op)
+    local problem = not op.run and not op.draft and operationProblem(op)
     if problem then
         Gui:beginStackContainer()
         Gui:setPadding(18, 0)
@@ -504,7 +518,7 @@ end
 local function drawShipsColumn(ctx, nav)
     Style.beginPanel(SHIPS_W, nil)
     Style.panelHead("Ships / Fleets", "your ships")
-    local rows = PlayerFleet:ships()
+    local rows = fleetShips()
     Gui:beginHorizontalContainer()
     Gui:setPadding(16, 10)
     local filter = Style.segmented({ { "all", "All" }, { "on", "Assigned" }, { "off", "Unassigned" } }, state.shipFilter or "all", nil, 26)
@@ -642,9 +656,9 @@ local function drawTarget(task)
     if kind == "Supply" or kind == "Secure" or kind == "Guard" then
         Look.field("Station", function()
             local choices = {}
-            for _, station in ipairs(PlayerOperations:stations()) do
+            for _, station in ipairs(stations()) do
                 local why = nil
-                if kind == "Supply" and #PlayerOperations:itemsWanted(station.id) == 0 then why = "buys nothing now" end
+                if kind == "Supply" and #itemsWanted(station.id) == 0 then why = "buys nothing now" end
                 local name = station:get(NameComponent)
                 choices[#choices + 1] = { station.id, name and name:getName() or "?", why }
             end
@@ -660,7 +674,7 @@ local function drawTarget(task)
     if kind == "Supply" then
         Look.field("Item", function()
             local choices = {}
-            for _, itemId in ipairs(PlayerOperations:itemsWanted(task.station)) do
+            for _, itemId in ipairs(itemsWanted(task.station)) do
                 choices[#choices + 1] = { itemId, PlayerTrade:itemName(itemId) }
             end
             local current = task.item and PlayerTrade:itemName(task.item) or "Choose an item"
@@ -675,7 +689,7 @@ local function drawTarget(task)
     elseif kind == "Destroy" then
         Look.field("Target", function()
             local choices = {}
-            for _, ship in ipairs(PlayerOperations:hostileShips()) do
+            for _, ship in ipairs(hostileShips()) do
                 local name = ship:get(NameComponent)
                 choices[#choices + 1] = { ship.id, name and name:getName() or "?" }
             end
@@ -711,7 +725,7 @@ end
 ---@param task PlayerTask
 local function drawShips(task)
     Look.field("Your ships", function()
-        local ships = PlayerFleet:ships()
+        local ships = fleetShips()
         if #ships == 0 then
             Style.text("none beside the one you fly", 12, C.Ink3, F.Regular)
             return
@@ -890,7 +904,7 @@ local function drawTaskEditor(ctx)
         local picked = Style.segmented(options, task.giveUpS or false, nil, 28)
         if picked ~= nil then task.giveUpS = picked or nil end
     end)
-    local problem = PlayerOperations:problem(task)
+    local problem = taskProblem(task)
     if problem then Style.wrapped(problem, 12, C.Warn, F.Regular, 420) end
     Gui:endContainer()
     Style.fill()

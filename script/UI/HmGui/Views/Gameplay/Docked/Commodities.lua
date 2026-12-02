@@ -13,6 +13,7 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
+local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
 
 local C = Style.Color
 local F = Style.Font
@@ -902,7 +903,8 @@ function Commodities.draw(ctx)
     Gui:setSpacing(16)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
     if row then
-        local detail = PlayerTrade:detail(ctx.station, row.itemId)
+        local detail = Cache.get("detail:" .. ctx.station.id .. ":" .. row.itemId, PlayerTrade.detail, PlayerTrade,
+            ctx.station, row.itemId)
         drawDetail(row, detail)
         Gui:beginHorizontalContainer()
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)

@@ -157,6 +157,7 @@ screenshot of each).
 | `ProjectsRunning.lua` | Running: the table and the drawer. |
 | `ProjectsLook.lua` | What the Projects views share: kind labels, status chips, the clock, fields, the picker and the stepper. |
 | `CargoHold.lua`, `Fleets.lua`, `Contracts.lua`, `Shipyard.lua` | The Cargo hold, Fleets, Contracts and Shipyard screens. |
+| `DockedCache.lua` | Slow reads (lists that walk the economy, and checks built on them) kept for a quarter second, and emptied the frame after a click. |
 | `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, chips, buttons, the currency mark, money, line charts and balance bars. |
 
 The In_Game view (`Views/Gameplay/InGame.lua`) calls `DockedScreen.update` every frame and draws the
@@ -168,6 +169,11 @@ market. Sizes are design pixels of a 1920 x 1080 screen; the frame scales them t
 enlarged by the UI Scale setting as far as the layout still fits. A clickable piece begins its
 container, asks `Style.hover()` whether the mouse was over it in the last frame, and acts when
 `Style.pressed()` says the left button went down this frame; `Style.button` does both.
+
+Drawing reads, it doesn't change state. A read that walks the economy (stations and their bids,
+every agent, every project) goes through `DockedCache.get(key, compute, ...)`: the value is kept for
+0.25 s, as the market's rows are, and the cache empties the frame after any click, so a change the
+player makes shows at once. The key names everything the value depends on (`"wanted:" .. stationId`).
 
 ### Adding a screen
 
