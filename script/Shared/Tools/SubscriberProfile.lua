@@ -22,25 +22,25 @@ local sections = {}
 ---@param tunnelId integer
 ---@param tunnel function
 function SubscriberProfile:call(tunnelId, tunnel, ...)
-    local start = os.clock()
+    local start = Engine:getTime()
     tunnel(...)
-    spent[tunnelId] = (spent[tunnelId] or 0) + (os.clock() - start)
+    spent[tunnelId] = (spent[tunnelId] or 0) + (Engine:getTime() - start)
 end
 
----Adds the time since `t0` (an `os.clock()`) to the named section; nothing while disabled. A caller
----times a part of its work: `local t = os.clock() ... SubscriberProfile:mark("physics", t)`.
+---Adds the wall time since `t0` (an `Engine:getTime()`) to the named section; nothing while disabled. A caller
+---times a part of its work: `local t = Engine:getTime() ... SubscriberProfile:mark("physics", t)`.
 ---@param name string
 ---@param t0 number
 function SubscriberProfile:mark(name, t0)
     if not self.enabled then return end
-    sections[name] = (sections[name] or 0) + (os.clock() - t0)
+    sections[name] = (sections[name] or 0) + (Engine:getTime() - t0)
 end
 
 ---Counts a frame, and logs the report when it is due.
 function SubscriberProfile:frame()
     if not self.enabled then return end
     frames = frames + 1
-    local now = os.clock()
+    local now = Engine:getTime()
     since = since or now
     if now - since < REPORT_S then return end
     -- Event ids to names, for the report.
@@ -60,7 +60,7 @@ function SubscriberProfile:frame()
         total = total + seconds
     end
     table.sort(list, function(a, b) return a.ms > b.ms end)
-    Log.Info("SubscriberProfile: %.2f ms a frame in subscribers over %d frames (CPU)", total * 1000 / frames, frames)
+    Log.Info("SubscriberProfile: %.2f ms a frame in subscribers over %d frames (wall time)", total * 1000 / frames, frames)
     for i = 1, math.min(TOP, #list) do
         Log.Info("SubscriberProfile: %7.3f ms  %s", list[i].ms, list[i].name)
     end
