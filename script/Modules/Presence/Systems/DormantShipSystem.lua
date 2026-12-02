@@ -300,7 +300,7 @@ function DormantShipSystem:legSpeed(ship, target, length)
     local ok, estimate = pcall(Nav.estimate, ship, target)
     if not ok and not self.estimateFailed then
         self.estimateFailed = true
-        Log.Error("[DormantShips] a virtual leg's estimate failed (legs fly at minSpeed): %s", tostring(estimate))
+        Log.Warn("[DormantShips] a virtual leg's estimate failed (legs fly at minSpeed): %s", tostring(estimate))
     end
     local time = ok and estimate and estimate.reachable and estimate.time
     if time and time > 0 then return length / time end
