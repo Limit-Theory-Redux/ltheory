@@ -682,11 +682,19 @@ impl RigidBody {
     pub fn set_velocity(&mut self, linear: &Vec3, angular: &Vec3) {
         let mut rb = self.rigid_body.as_mut();
         rb.set_linvel(
-            rp::Vector::new(linear.x as rp::Real, linear.y as rp::Real, linear.z as rp::Real),
+            rp::Vector::new(
+                linear.x as rp::Real,
+                linear.y as rp::Real,
+                linear.z as rp::Real,
+            ),
             true,
         );
         rb.set_angvel(
-            rp::Vector::new(angular.x as rp::Real, angular.y as rp::Real, angular.z as rp::Real),
+            rp::Vector::new(
+                angular.x as rp::Real,
+                angular.y as rp::Real,
+                angular.z as rp::Real,
+            ),
             true,
         );
     }
