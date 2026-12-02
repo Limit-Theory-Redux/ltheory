@@ -183,7 +183,7 @@ function JobSnapshot.build(ships, board, claims, params)
         if Registry:hasEntity(offer.station) then
             local data = offer.contract.data
             push(patrols, L.Patrol, { Station = offer.station.id, Payout = offer.payout, Duration = offer.duration,
-                Slots = offer.slots, Takers = ProjectMethods.TakerCodes[data.takers] or 0, Owner = data.ownerId,
+                Slots = offer.slots, Takers = ProjectMethods.TakerCodes[(data.contract and data.contract.takers) or data.takers] or 0, Owner = data.ownerId,
                 Faction = contractFaction(data.ownerId) })
         end
     end
@@ -202,7 +202,7 @@ function JobSnapshot.build(ships, board, claims, params)
             local data = offer.contract.data
             push(sweeps, L.Sweep, { Spot = ward.id, Faction = offer.faction and offer.faction.id or 0,
                 Payout = offer.payout, Duration = offer.duration, Slots = offer.slots, Defense = 2,
-                Takers = ProjectMethods.TakerCodes[data.takers] or 0, Owner = data.ownerId })
+                Takers = ProjectMethods.TakerCodes[(data.contract and data.contract.takers) or data.takers] or 0, Owner = data.ownerId })
         end
     end
     for _, offer in ipairs(board.getSweeps and board:getSweeps() or {}) do
@@ -214,7 +214,7 @@ function JobSnapshot.build(ships, board, claims, params)
             local data = offer.contract.data
             push(sweeps, L.Sweep, { Spot = spot.id, Faction = offer.faction.id, Payout = offer.payout,
                 Duration = offer.duration, Slots = offer.slots, Defense = offer.defense and 1 or 0,
-                Takers = ProjectMethods.TakerCodes[data.takers] or 0, Owner = data.ownerId })
+                Takers = ProjectMethods.TakerCodes[(data.contract and data.contract.takers) or data.takers] or 0, Owner = data.ownerId })
         end
     end
     s.sweeps = sweeps
