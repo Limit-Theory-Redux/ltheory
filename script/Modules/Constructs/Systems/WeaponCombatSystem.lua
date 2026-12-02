@@ -46,7 +46,7 @@ local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 -- is a real cost in a large battle).
 local PROFILING = SubscriberProfile.enabled
 local function clock()
-    return PROFILING and os.clock() or 0
+    return PROFILING and Engine:getTime() or 0
 end
 
 ---@class WeaponCombatSystem
@@ -397,8 +397,9 @@ function WeaponCombatSystem:update(dt)
         return
     end
     -- Each battery thinks (target, aim, fire) every `WEAPON_STRIDE` frames, the batteries taking
-    -- turns, with the time since its last turn: cooldowns and aim stay right, and the cost is spread.
-    -- Its turrets follow its ship every frame.
+    -- turns, with the time and the frames since its last turn: cooldowns keep the time they ran
+    -- over, and a Sequence may fire a turret for each frame of the turn (`WeaponSystem`), so the fire
+    -- rate is the weapons', and the cost is spread. Its turrets follow its ship every frame.
     self.weaponFrame = (self.weaponFrame or 0) + 1
     local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
     local seenRange = ScaleConfig:toGameUnits(TURRET_SEEN_M, "starSystem")
@@ -417,9 +418,11 @@ function WeaponCombatSystem:update(dt)
         if seen or turn then battery:syncTurretTransforms() end
         SubscriberProfile:mark("weapons: turret sync", t) t = clock()
         battery.weaponDt = (battery.weaponDt or 0) + dt
+        battery.weaponFrames = (battery.weaponFrames or 0) + 1
         if turn then
             local turnDt = battery.weaponDt
             battery.weaponDt = 0
+            battery.turnFrames, battery.weaponFrames = battery.weaponFrames, 0
             AIWeaponSystem:update(battery, turnDt)
             SubscriberProfile:mark("weapons: AI", t) t = clock()
             WeaponTrackingSystem:update(battery, turnDt)

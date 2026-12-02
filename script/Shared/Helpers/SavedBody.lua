@@ -46,9 +46,8 @@ function SavedBody.apply(entity, state, withScale)
     body:setPos(SavedBody.position(state))
     local r = state.rot
     if r then body:setRot(Quat.Create(r[1], r[2], r[3], r[4])) end
-    local v, w = state.vel, state.spin
-    if v then body:setVelocity(Vec3f(v[1], v[2], v[3])) end
-    if w then body:setVelocityA(Vec3f(w[1], w[2], w[3])) end
+    local v, w = state.vel or { 0, 0, 0 }, state.spin or { 0, 0, 0 }
+    body:setVelocity(Vec3f(v[1], v[2], v[3]), Vec3f(w[1], w[2], w[3]))
 end
 
 return SavedBody

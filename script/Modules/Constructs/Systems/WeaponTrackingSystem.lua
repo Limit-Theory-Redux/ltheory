@@ -360,25 +360,11 @@ function WeaponTrackingSystem:predictPosition(track, time, config)
         scale(dampedAcceleration, 0.5 * time)))
 end
 
-function WeaponTrackingSystem:predictTargetPoint(track, targetPointLocal, targetScale, time, config)
-    local predictedCenter = self:predictPosition(track, time, config or track.config)
-    local localOffset = scale(targetPointLocal, targetScale)
-    local currentOffset = track.rotation and track.rotation:mulV(localOffset) or localOffset
-    local angularVelocity = track.angularVelocity
-    local angularSpeed = length(angularVelocity)
-    local predictedOffset = currentOffset
-    if angularSpeed > ROOT_EPSILON then
-        local axis = scale(angularVelocity, 1 / angularSpeed)
-        local deltaRotation = Quat.FromAxisAngle(axis, angularSpeed * time)
-        predictedOffset = deltaRotation:mulV(currentOffset)
-    end
-    return offsetPosition(predictedCenter, predictedOffset)
-end
-
----`predictTargetPoint` as a function of time alone, for the intercept solver (which asks it dozens
----of times a mount a frame): what does not depend on the time is worked out once, and each call is
----plain arithmetic, making no vectors. Same model: the turn (or damped acceleration) of the track's
----centre, and the target point carried round by the track's spin.
+---Where the track's target point will be, as a function of time alone, for the intercept solver
+---(which asks it dozens of times a mount a frame): what does not depend on the time is worked out
+---once, and each call is plain arithmetic, making no vectors. The model: the turn (or damped
+---acceleration) of the track's centre (`predictPosition`), and the target point carried round by the
+---track's spin.
 ---@return fun(time: number): number, number, number
 local function predictorOf(track, targetPointLocal, targetScale, config)
     local p, v, a = track.position, track.velocity, track.acceleration

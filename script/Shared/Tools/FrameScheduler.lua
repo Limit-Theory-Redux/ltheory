@@ -71,7 +71,7 @@ end
 function FrameScheduler:checkpoint()
     -- `coroutine.running` gives the main coroutine too (with `true`), where yielding is an error.
     local co, main = coroutine.running()
-    if co and not main and os.clock() >= self.deadline then coroutine.yield() end
+    if co and not main and Engine:getTime() >= self.deadline then coroutine.yield() end
 end
 
 ---Yields until the next frame's turn; called by a task that waits for something (a file a
@@ -93,12 +93,12 @@ end
 function FrameScheduler:run()
     local tasks = self.tasks
     if #tasks == 0 then return end
-    self.deadline = os.clock() + self.budgetMs / 1000
+    self.deadline = Engine:getTime() + self.budgetMs / 1000
     for _ = 1, #tasks do
-        if os.clock() >= self.deadline then break end
+        if Engine:getTime() >= self.deadline then break end
         if self.cursor > #tasks then self.cursor = 1 end
         local task = tasks[self.cursor]
-        local t = os.clock()
+        local t = Engine:getTime()
         local ok, value = coroutine.resume(task.co)
         SubscriberProfile:mark("scheduler: " .. task.name, t)
         if not ok then
