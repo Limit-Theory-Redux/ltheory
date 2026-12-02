@@ -15,6 +15,8 @@
 --   LTHEORY_SAVE_SHIPS    more ships to spawn at the start, round the factions' stations (default 0;
 --                         1500 for a big game)
 --   LTHEORY_SAVE_FRAMES   frames to run before saving (default 600) and after loading (the same)
+--   LTHEORY_SAVE_FIXTURE  a name: also keep the save as res/test/save/<name>.ltrsave, a fixture every
+--                         later game must still load (`Save/SaveFixturesTest`)
 local Registry       = require('Core.ECS.Registry')
 local SaveFile       = require('SaveFile')
 local SaveGame       = require('Core.Save.SaveGame')
@@ -150,6 +152,16 @@ function GameSaveTest:onPostSim(data)
             agents, dormant, #SpawnerSystem:getStations())
         self.saved = encodeAll()
         self:check(self:saveGame(SLOT, { name = "GameSaveTest" }), "the game saves")
+        local fixture = os.getenv("LTHEORY_SAVE_FIXTURE")
+        if fixture then
+            local from = io.open(GameSave.path(SLOT), "rb")
+            local bytes = from:read("*a")
+            from:close()
+            local to = io.open("./res/test/save/" .. fixture .. SaveGame.EXTENSION, "wb")
+            to:write(bytes)
+            to:close()
+            Log.Info("GameSaveTest: kept the save as the fixture %s (%d bytes)", fixture, #bytes)
+        end
         -- Loaded at the start of the next frame, as the menus load (`requestLoad`).
         self:check(self:requestLoad(GameSave.path(SLOT)), "the save can be loaded")
         return
