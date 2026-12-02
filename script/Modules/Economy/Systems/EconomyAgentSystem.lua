@@ -459,9 +459,11 @@ function EconomyAgentSystem:wait(agent, now, seconds, resume)
     enter(agent, State.Waiting, resume and agent.activity or "looking for work")
 end
 
----Ends the job, whatever is left of it; the agent looks for the next.
+---Ends the job, whatever is left of it (a mining run ends with it); the agent looks for the next.
 ---@param agent EconomyAgentComponent
 function EconomyAgentSystem:endJob(agent)
+    local ship = Entity(agent:getEntityId())
+    if Registry:hasEntity(ship) then MiningSystem:finish(ship) end
     self:dropOrder(agent)
     -- A salvage laser left on (a job ended mid-run) comes down with it.
     local job = agent.job
@@ -705,6 +707,18 @@ function EconomyAgentSystem:escortable(ward, wardAgent)
     return phase == nil or phase == Enums.DockingPhase.Approaching
 end
 
+---Whether an escorted ship made it to its buyer: it is docking there or docked, or trading. A ward
+---that gave its leg up, or is still on the way when the escort's time runs out, didn't.
+---@param ward Entity
+---@return boolean
+function EconomyAgentSystem:wardArrived(ward)
+    local wardAgent = PeopleManager:commandOf(ward, Economy.EconomyAgent)
+    if not wardAgent then return false end
+    if wardAgent.state == State.Selling then return true end
+    local phase = DockingSystem:phaseOf(ward)
+    return wardAgent.state == State.DockingToSell and (phase == Phase.Entering or phase == Phase.Docked)
+end
+
 ---Ends the fighting job: the ship leaves `CombatAgentSystem`, and a patrol is paid by its station.
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
@@ -716,11 +730,16 @@ function EconomyAgentSystem:endFight(ship, agent)
         -- Security beyond the stations is paid by whom the hotspot hurt (a faction's treasury).
         station = alive(job.payerId)
     elseif job and job.kind == "escort" then
-        -- The escorted ship's owner pays, when the ship made it.
-        station = alive(job.wardId)
-        local wardAgent = station and PeopleManager:commandOf(station, Economy.EconomyAgent)
-        Log.Debug("[EconomyAgent] %s ends its escort of %s (ward state %s, docking %s)", tostring(ship),
-            tostring(station), tostring(wardAgent and wardAgent.state), tostring(station and DockingSystem:phaseOf(station)))
+        -- The escorted ship's owner pays when the ship made it to its buyer with the escort near:
+        -- within the defense radius, twice over for the ward's approach to the port.
+        local ward = alive(job.wardId)
+        local near = ward and EntityPosition.Get(ward):distance(EntityPosition.Get(ship)) <= 2 * self.defenseRadius
+        local arrived = ward and self:wardArrived(ward)
+        station = arrived and near and ward or nil
+        local wardAgent = ward and PeopleManager:commandOf(ward, Economy.EconomyAgent)
+        Log.Debug("[EconomyAgent] %s ends its escort of %s (ward state %s, docking %s; %s)", tostring(ship),
+            tostring(ward), tostring(wardAgent and wardAgent.state), tostring(ward and DockingSystem:phaseOf(ward)),
+            station and "paid" or (arrived and "too far to be paid" or "the ward didn't make it"))
     end
     if station then
         local paid = math.min(job.payout, AccountManager:balanceOf(station))

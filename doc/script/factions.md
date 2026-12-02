@@ -42,9 +42,14 @@ team that is no faction's is an enemy of every other team as before.
   - **Patrol**: round its station; a ship of a hostile faction within `guardRange` is followed close,
     and the weapons do the rest.
   - **Raid**: the nearest unarmed agent of a hostile faction out of port, a laden one first, is
-    followed; staying within `raidRange` for `raidS` takes `raidShare` of its cargo, fences part of
-    its value into the raider's account, raises the threat at the victim's stations and sends the
-    raider off for `pirateCooldownS`. A hostile patrol close by drives a raider off.
+    followed; staying within `raidRange` for `raidS` takes `raidShare` of its cargo into the raider's
+    hold, raises the threat at the victim's stations and sends the raider off for `pirateCooldownS`.
+    A hostile patrol close by drives a raider off. The raider sells the loot at its faction's
+    **den**, a black market by the marauders' gathering place (`SpawnerSystem`), as any trade: the
+    den's fence (`FenceComponent`, `FenceSystem`) bids for each item traded on the system's markets
+    at a share of its start price, out of part of its balance and up to a stock cap, and asks for
+    all it holds at a higher share. The fence pays from its own account, so a raid makes no
+    credits; a raider whose faction has no den keeps its loot.
 - The ships patrolling one station fly its route as a **wing** ([Formations](formations.md)): the
   ship whose captain is most senior (patrol experience counting double) leads and flies the route of
   16 points; later guards take the first slot behind a less senior one. An engagement is a Combat

@@ -30,9 +30,12 @@ and `equipAgent(ship, { role, capacity, credits | owner, name })`.
 
 `MarketplaceSystem` matches each market's orders every one to three seconds and settles the trades.
 
-- **Escrow.** `postAsk` takes the goods out of the issuer's inventory; `postBid` takes quantity times
-  price out of its account. An order that is cancelled (`cancelOrder`, `cancelOrdersOf`), expires or
-  whose issuer is gone gives back what is left.
+- **Escrow.** `postAsk` takes the goods out of the issuer's inventory, and the room they leave stays
+  reserved for them, so they fit when they come back; `postBid` takes quantity times price out of
+  the issuer's account, or its owner's (`AccountManager:payerOf`), and the order records which. An
+  order that is cancelled (`cancelOrder`, `cancelOrdersOf`), expires or whose issuer is gone gives
+  back what is left: the goods to the issuer, the credits to the account that paid them, which
+  outlives a destroyed ship.
 - **Matching.** Per item, the highest bids meet the lowest asks while the bid is at least the ask. A
   trade is at the middle of the two prices: the seller gets it, the buyer gets the goods and the
   difference to its bid back. Orders of one issuer don't trade with each other; contraband orders
@@ -110,7 +113,7 @@ and each time it is free `EconomyAgentSystem` chooses the best of them by profit
 | Trade | a hold | the margin between a station's ask and another's bid, plus its freight fee |
 | Mining | a mining laser | the bid for the ore at a station |
 | Patrol | weapons | what the threatened station pays (see [factions](factions.md)) |
-| Raid | weapons, a marauder faction | what the fence pays for the loot |
+| Raid | weapons, a marauder faction | what its faction's den pays for the loot, out of the fence's own account (see [factions](factions.md)) |
 
 ```mermaid
 stateDiagram-v2

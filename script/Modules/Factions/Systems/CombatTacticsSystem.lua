@@ -82,11 +82,14 @@ local function units(metres)
     return ScaleConfig:toGameUnits(metres, "starSystem")
 end
 
----The doctrine a ship fights by, from what it is and carries; nil for one that has none (it follows
----its target as before). Armed small hulls dogfight; medium and larger ones fight as gunships.
+---The doctrine a ship fights by: its own (`DoctrineComponent`, a bomber's), else from what it is and
+---carries; nil for one that has none (it follows its target as before). Armed small hulls dogfight;
+---medium and larger ones fight as gunships.
 ---@param ship Entity
 ---@return string|nil
 function CombatTacticsSystem:doctrineOf(ship)
+    local own = ship:get(Factions.Doctrine)
+    if own then return own:getDoctrine() end
     if not ship:get(ConstructComponents.WeaponControl) then return nil end
     local targetable = ship:get(ConstructComponents.Targetable)
     local size = targetable and targetable:getSizeClass() or "small"
@@ -306,7 +309,7 @@ function CombatTacticsSystem:pointOf(c, maneuver)
         -- Across the lead's line, on the wingman's side: up x the lead's line.
         local sx, sy, sz = -lz * c.tactics.side, 0, lx * c.tactics.side
         local sl = math.max(math.sqrt(sx * sx + sz * sz), 1e-9)
-        return Position(q.x + sx / sl * side + dir.x * pass, q.y + ly * 0, q.z + sz / sl * side + dir.z * pass), true
+        return Position(q.x + sx / sl * side + dir.x * pass, q.y + dir.y * pass, q.z + sz / sl * side + dir.z * pass), true
     elseif maneuver == "formUp" then
         -- The slot beside and behind the lead, where the lead will be in half a second.
         local lead, slot = c.lead, units(d.slotM)
