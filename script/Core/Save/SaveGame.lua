@@ -7,6 +7,7 @@ local EntitySerializer = require("Core.Save.EntitySerializer")
 local SaveKeys = require("Core.Save.SaveKeys")
 local SaveOrphans = require("Core.Save.SaveOrphans")
 local SaveSchema = require("Core.Save.SaveSchema")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 -- Saving and loading a game: collects the sections of a save (the ECS's, `EntitySerializer`, and
 -- each subsystem's own, `SaveGame.section`), writes them with the engine's `SaveFile` (binary
@@ -46,6 +47,12 @@ local SaveGame = {
     sections = {},
     ---@type table<string, fun(): RNG|nil>
     rngs = {},
+    ---@type SaveJob|nil The save under way, for what shows it
+    saving = nil,
+    ---@type SaveJob|nil The load under way, for what shows it
+    loading = nil,
+    ---@type string|nil Why the last load failed, for what shows it
+    loadError = nil,
 }
 
 SaveGame.EXTENSION = ".ltrsave"
@@ -137,12 +144,15 @@ local function sortedSections()
     return list
 end
 
----Every section of a save of the world as it is now, without writing it.
+---Every section of a save of the world as it is now, without writing it. Run as a task
+---(`FrameScheduler`), it spreads over frames; the world must hold still meanwhile (`startSave`).
+---@param onProgress fun(fraction: number, label: string)|nil
 ---@return { id: string, version: integer, data: any }[] sections
 ---@return SaveContext ctx
-function SaveGame.collect()
+function SaveGame.collect(onProgress)
     SaveGame.loadSchemas()
     local ctx = SaveContext("save")
+    ctx.onProgress = onProgress
     local sections = EntitySerializer.save(ctx, Registry)
     for _, s in ipairs(sections) do
         if s.id == EntitySerializer.ENTITIES then
@@ -153,6 +163,7 @@ function SaveGame.collect()
         end
     end
     for _, s in ipairs(sortedSections()) do
+        ctx:step(0.85, "Saving the galaxy and its history")
         local data = s.save(ctx)
         if data ~= nil then
             sections[#sections + 1] = { id = s.id, version = s.version, data = data, required = not s.optional }
@@ -176,8 +187,20 @@ end
 ---@field async boolean|nil Compress and write on a background thread; returns a job for `poll`
 ---@field level integer|nil Deflate level 0..9 (default 3)
 
----Saves the world to `path`. Returns the write's stats (fileBytes, rawBytes, encodeMs, compressMs,
----writeMs, collectMs, dangling), or with `async` a job id for `poll`.
+local function infoOf(opts, sections)
+    local info = {}
+    for k, v in pairs(opts.info or {}) do info[k] = v end
+    info.game = "Limit Theory Redux"
+    info.version = Config.gameVersion
+    info.build = Core.FFI.Engine.GetVersion()
+    info.sections = #sections
+    return info
+end
+
+---Saves the world to `path` at once, on this frame: the capture and the encoding on the main
+---thread (with `async`, compressing and writing in the background). Returns the write's stats
+---(fileBytes, rawBytes, encodeMs, compressMs, writeMs, collectMs, dangling), or with `async` a job
+---id for `poll`. A running game saves with `startSave`, which does not stop it.
 ---@param path string
 ---@param opts SaveOptions|nil
 ---@return table|integer
@@ -186,12 +209,7 @@ function SaveGame.save(path, opts)
     local clock = TimeStamp.Now()
     local sections, ctx = SaveGame.collect()
     local collectMs = clock:getElapsed() * 1000
-    local info = {}
-    for k, v in pairs(opts.info or {}) do info[k] = v end
-    info.game = "Limit Theory Redux"
-    info.version = Config.gameVersion
-    info.build = Core.FFI.Engine.GetVersion()
-    info.sections = #sections
+    local info = infoOf(opts, sections)
     local result = SaveFile.write(path, {
         seed = opts.seed and tostring(opts.seed) or nil,
         info = info,
@@ -204,6 +222,77 @@ function SaveGame.save(path, opts)
         result.dangling = ctx.report.dangling
     end
     return result
+end
+
+-- Milliseconds of each frame a save or a load may take while it runs (the world holds still
+-- meanwhile, so this is the frame's own time it takes, not the simulation's).
+SaveGame.FRAME_BUDGET_MS = 12
+
+---@class SaveJob A save or a load running over frames: what it does and how far it is.
+---@field kind "save"|"load"
+---@field name string
+---@field label string What it does now
+---@field fraction number 0..1
+---@field holding boolean The world holds still for it (`GameState:HoldSim`)
+---@field done boolean
+---@field ok boolean|nil Once done
+---@field error string|nil Once done, when it failed
+---@field result table|nil Once done: a save's write stats
+
+---Starts a save that does not stop the game: the world holds still while it is captured and
+---encoded, a few milliseconds of each frame (`FRAME_BUDGET_MS`) with the screen still drawn, then
+---runs on while a background thread compresses and writes the file. Returns the job, which the
+---game shows and polls (`done`).
+---@param path string
+---@param opts SaveOptions|nil
+---@return SaveJob
+function SaveGame.startSave(path, opts)
+    opts = opts or {}
+    local job = { kind = "save", name = opts.info and opts.info.name or path, label = "Saving", fraction = 0,
+        holding = true, done = false }
+    GameState:HoldSim("save")
+    local budget = FrameScheduler.budgetMs
+    FrameScheduler.budgetMs = math.max(budget, SaveGame.FRAME_BUDGET_MS)
+    local function release()
+        if job.holding then
+            job.holding = false
+            GameState:ReleaseSim("save")
+            FrameScheduler.budgetMs = budget
+        end
+    end
+    FrameScheduler:spawn("save", function()
+        local clock = TimeStamp.Now()
+        local ok, err = xpcall(function()
+            local sections, ctx = SaveGame.collect(function(fraction, label)
+                job.fraction, job.label = fraction * 0.9, label
+            end)
+            -- Encoded now, while the world still holds still: what is written is this moment's.
+            job.label = "Saving the world"
+            for i, section in ipairs(sections) do
+                section.bytes = SaveFile.encode(section.data)
+                section.data = nil
+                job.fraction = 0.9 + 0.1 * i / #sections
+                FrameScheduler:checkpoint()
+            end
+            local captureMs = clock:getElapsed() * 1000
+            release()
+            job.label, job.fraction = "Writing the save", 1
+            local write = SaveFile.write(path, { seed = opts.seed and tostring(opts.seed) or nil,
+                info = infoOf(opts, sections), sections = sections, async = true, level = opts.level })
+            local result
+            repeat
+                FrameScheduler:nextFrame()
+                result = SaveFile.poll(write)
+            until result
+            if not result.ok then error(result.error, 0) end
+            result.captureMs = captureMs
+            result.dangling = ctx.report.dangling
+            job.result = result
+        end, debug.traceback)
+        release()
+        job.done, job.ok, job.error = true, ok, not ok and tostring(err) or nil
+    end)
+    return job
 end
 
 ---An async save's result once it is written (nil while it runs).
@@ -222,6 +311,42 @@ end
 function SaveGame.read(path)
     local file, err = SaveFile.read(path)
     if not file then return nil, err end
+    return SaveGame.fromFile(path, file)
+end
+
+---Reads a save without stopping the game, as a task (`FrameScheduler`): the file is read, checked
+---and inflated on a background thread, and its sections decoded one at a time, within the frame's
+---budget. Outside a task it waits on the thread.
+---@param path string
+---@param onProgress fun(fraction: number)|nil
+---@return LoadedSave|nil
+---@return string|nil error
+function SaveGame.readAsync(path, onProgress)
+    local job = SaveFile.readAsync(path)
+    local file
+    repeat
+        FrameScheduler:nextFrame()
+        file = SaveFile.poll(job)
+    until file
+    if not file.ok then return nil, file.error end
+    local clock = TimeStamp.Now()
+    for i, s in ipairs(file.sections) do
+        if not s.error then
+            local ok, value = pcall(SaveFile.decode, s.data)
+            if ok then s.data = value else s.data, s.error = nil, "undecodable: " .. tostring(value) end
+        end
+        if onProgress then onProgress(i / #file.sections) end
+        FrameScheduler:checkpoint()
+    end
+    file.decodeMs = clock:getElapsed() * 1000
+    return SaveGame.fromFile(path, file)
+end
+
+---A save from what `SaveFile` read.
+---@param path string
+---@param file table
+---@return LoadedSave
+function SaveGame.fromFile(path, file)
     local save = {
         path = path, seed = file.seed, created = file.created, info = file.info or {}, sections = {}, broken = {},
         readMs = file.readMs, decodeMs = file.decodeMs,
@@ -301,15 +426,18 @@ end
 
 ---Recreates the save's entities and loads its sections into the regenerated world. Returns the
 ---load's context, whose report says what was skipped, migrated or dropped.
+---Run as a task (`FrameScheduler`), it spreads over frames; the world must hold still meanwhile.
 ---@param save LoadedSave
+---@param onProgress fun(fraction: number, label: string)|nil
 ---@return SaveContext
-function SaveGame.restore(save)
+function SaveGame.restore(save, onProgress)
     SaveGame.loadSchemas()
     local problems = SaveGame.check(save)
     if problems then
         error("Save: this game can't load " .. save.path .. ": " .. table.concat(problems, "; "), 0)
     end
     local ctx = SaveContext("load")
+    ctx.onProgress = onProgress
     for _, b in ipairs(save.broken) do ctx:skip(b.id, b.error) end
     local remaps = save.sections[REMAP]
     ctx.remaps = remaps and rawtype(remaps.data) == "table" and remaps.data or {}
@@ -352,6 +480,7 @@ function SaveGame.restore(save)
         for _, s in ipairs(list) do
             if pending[s.id] and ((before and s.order < 0) or (not before and s.order >= 0)) then
                 pending[s.id] = nil
+                ctx:step(before and 0.03 or 0.97, before and "Loading the history and the economy" or "Loading the rest")
                 ctx.remap = ctx.remaps[s.id]
                 local ok, err = pcall(s.load, ctx.sections[s.id], ctx)
                 ctx.remap = nil

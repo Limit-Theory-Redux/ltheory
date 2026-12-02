@@ -1,4 +1,5 @@
 local Registry = require("Core.ECS.Registry")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 -- The state of one save or one load: how entities map to the references a save writes, and the
 -- report of what a load skipped, migrated or dropped.
@@ -45,6 +46,18 @@ local SaveContext = Class("SaveContext", function(self, mode)
     -- this game could not read and wrote back (`SaveOrphans`); set while that section loads.
     self.remap = nil
 end)
+
+---A point where a save or a load spread over frames may pause (`FrameScheduler:checkpoint`), and say
+---how far it is: `fraction` 0..1 of the whole, and what it does (nil keeps the last of either).
+---Outside a task it only records the progress.
+---@param fraction number|nil
+---@param label string|nil
+function SaveContext:step(fraction, label)
+    if fraction then self.fraction = fraction end
+    if label then self.label = label end
+    if self.onProgress and (fraction or label) then self.onProgress(self.fraction or 0, self.label or "") end
+    FrameScheduler:checkpoint()
+end
 
 ---The reference a save writes for an entity id; nil (counted) when the entity is not in the save.
 ---@param id EntityId|nil

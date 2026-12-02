@@ -75,6 +75,7 @@ function EntitySerializer.save(ctx, registry)
     local archetypes, recipes, versions = {}, {}, {}
     local store = registry.components[ArchetypeComponent]
     for i, id in ipairs(saved) do
+        if i % 64 == 0 then ctx:step(nil, nil) end
         local cmp = store and store.sparse[id]
         local archetype = cmp and SaveArchetypes.byName[cmp.name]
         if cmp and not archetype then
@@ -104,6 +105,7 @@ function EntitySerializer.save(ctx, registry)
     end
     table.sort(schemas, function(a, b) return a.id < b.id end)
     for _, schema in ipairs(schemas) do
+        ctx:step(0.05 + 0.8 * (_ / #schemas), "Saving the world")
         local rows = {}
         for _, cmp in ipairs(registry.components[schema.class].dense) do
             local id = cmp:getEntityId()
@@ -124,6 +126,7 @@ function EntitySerializer.save(ctx, registry)
             end)
             local refs, columns = {}, {}
             for i, cmp in ipairs(rows) do
+                if i % 128 == 0 then ctx:step(nil, nil) end
                 local id = cmp:getEntityId()
                 refs[i] = refOf[cmp]
                 SaveSchema.field = nil
@@ -209,6 +212,7 @@ function EntitySerializer.load(ctx, registry, sections, keep)
     local recipes = meta.recipes or {}
     local versions = meta.archetypeVersions or {}
     for i = 1, meta.count or 0 do
+        ctx:step(0.05 + 0.65 * i / math.max(1, meta.count or 1), "Rebuilding ships and stations")
         local name = archetypes[i]
         local entity
         if name then
@@ -278,6 +282,7 @@ function EntitySerializer.load(ctx, registry, sections, keep)
 
     local loaded = {}
     for _, k in ipairs(kinds) do
+        ctx:step(0.7 + 0.2 * (_ / #kinds), "Loading cargo, crews and markets")
         local kindClock = os.clock()
         local schema, data = k.schema, k.section.data
         -- Kept and written back by a game that could not read it: references inside are remapped.
@@ -287,6 +292,7 @@ function EntitySerializer.load(ctx, registry, sections, keep)
         for field in pairs(columns) do fields[#fields + 1] = field end
         local migrate = k.section.version ~= schema.version
         for row = 1, data.count or #refs do
+            if row % 64 == 0 then ctx:step(nil, nil) end
             local id = ctx:idOf(refs[row])
             if id and registry.entities[id] then
                 local rec = {}
@@ -330,11 +336,13 @@ function EntitySerializer.load(ctx, registry, sections, keep)
     end
 
     for _, l in ipairs(loaded) do
+        ctx:step(nil, "Starting the ships and stations")
         local ok, err = true, nil
         if registry.entities[l.entity.id] then ok, err = pcall(l.schema.afterLoad, l.cmp, l.entity, ctx) end
         if not ok then ctx:warn("%s afterLoad failed: %s", l.schema.id, tostring(err)) end
     end
     for i = 1, meta.count or 0 do
+        if i % 16 == 0 then ctx:step(0.9 + 0.07 * i / math.max(1, meta.count or 1), "Starting the ships and stations") end
         local b = built[i]
         if b and b.archetype.finish then
             local ok, err = pcall(b.archetype.finish, entities[i], b.recipe, ctx)
