@@ -175,19 +175,6 @@ function NavWorld:setPursue(id, target, standOff, arrivalRadius) end
 ---@param arrivalRadius number
 function NavWorld:setFollow(id, leader, right, up, forward, arrivalRadius) end
 
--- Where the slot `right`, `up`, `forward` (game units) of `leader` is now: the point a
--- [`set_follow`](NavWorld::set_follow) agent holds, in the leader's level frame. When agent
--- `id` follows (any leader), the frame it carries is used, so the point is the one it flies
--- to; otherwise (any other `id`, such as `u32::MAX`) the frame starts from the leader's own
--- right. A leader outside this world's physics is read from its own position and rotation.
----@param id integer
----@param leader RigidBody
----@param right number
----@param up number
----@param forward number
----@return Position
-function NavWorld:slotPoint(id, leader, right, up, forward) end
-
 -- Circles `centre` at `radius` (game units) in the plane through it normal to `normal`,
 -- anticlockwise about `normal`, moving with the centre. `centre` is read from physics at each
 -- step, and the agent still avoids it, so an orbit that passes through it is bent.
