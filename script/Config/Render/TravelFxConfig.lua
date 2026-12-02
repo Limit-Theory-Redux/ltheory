@@ -45,10 +45,11 @@ Config.render.travelFx = {
 
     -- The sheath round a ship under way (TravelSheathSystem): its hull wrapped in light streaming
     -- past it. `inflate` is how far out of the hull it lies; the snap in drags it out behind the ship
-    -- by up to `stretchIn`. Its glowing gas gathers round the ship as a ball while the drive charges
-    -- (from `gatherFrom` of its strength), collapses into a spear in `collapseS` after the jump, and
-    -- at the drop out blooms back into the ball in `bloomS` and thins out by `outS`: its grains
-    -- drift `drift` off the hull and up to `stretchOut` on ahead of it (radii). Drawn for the
+    -- by up to `stretchIn`. Its glowing gas gathers round the ship as a cocoon while the drive
+    -- charges (from `gatherFrom` of its strength) and collapses into a spear in `collapseS` after
+    -- the jump; at the drop out the spear's gas slows down with the ship and breaks up round it,
+    -- gone by `outS`, and the hull's grains drift `drift` off it and up to `stretchOut` on ahead
+    -- (radii). Drawn for the
     -- nearest `maxSheaths` ships, up to `maxDistance` radii away.
     sheath = {
         inflate    = 0.05,
@@ -58,7 +59,6 @@ Config.render.travelFx = {
         outS       = 1.6,
         gatherFrom = 0.15,
         collapseS  = 0.25,
-        bloomS     = 0.2,
         maxSheaths = 12,
         maxDistance = 600,
         -- The glowing gas round the nearest `maxVolumes` of them (light/travel_volume.glsl):

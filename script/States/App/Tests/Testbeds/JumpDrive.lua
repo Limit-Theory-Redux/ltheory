@@ -12,6 +12,9 @@
 --                             hauler next to it spools up and jumps out, away from the camera
 --   LTHEORY_JUMP_SHOT=approach the same fixed view: a hauler far ahead comes in under its drive,
 --                             head on, and drops out of it just ahead of the player's ship
+--   LTHEORY_JUMP_SHOT=cruise  a ship of LTHEORY_JUMP_KIND (a `ShipKindDefs` name, Hauler by default;
+--                             LTHEORY_JUMP_HULL_SEED its hull's design seed) spools up, jumps out
+--                             and cruises, the camera riding beside it: other hulls and sizes
 --   LTHEORY_JUMP_SHOT=player  the player's own ship spools up, jumps out and, `DROP_S` seconds
 --                             later, drops out again, in third person
 --   LTHEORY_JUMP_SHOT=storm   the player's ship waits outside the nearest ion storm, facing it
@@ -22,6 +25,9 @@
 -- LTHEORY_JUMP_VIEW=first watches the player shot from the cockpit instead.
 -- LTHEORY_JUMP_ANGLE=<degrees> turns the side-on view of the player, leave and approach shots round
 -- the ship (+ toward its nose); LTHEORY_JUMP_DROP_S=<seconds> how long the player shot cruises.
+-- LTHEORY_JUMP_TIMING=1 logs the mean frame time (`[JumpDrive] frames`) over the second before the
+-- drive starts and over each second of the cruise after the jump (run without a capture, whose
+-- step is fixed).
 -- LTHEORY_JUMP_ISOLATE=1 shows the ships' own glow alone, for tuning it: no speed effects over the
 -- view (warp, blur, dust) and no streams on the hull. With LTHEORY_NO_FOG, LTHEORY_NO_CLOUDS,
 -- LTHEORY_NO_GODRAYS, LTHEORY_NO_AO and LTHEORY_NO_WEATHER the scene is bare stars besides.
@@ -47,6 +53,7 @@ local SHOT = os.getenv('LTHEORY_JUMP_SHOT') or 'depart'
 local CLEAN = os.getenv('LTHEORY_JUMP_CLEAN') == '1'
 local FIRST_PERSON = os.getenv('LTHEORY_JUMP_VIEW') == 'first'
 local ISOLATE = os.getenv('LTHEORY_JUMP_ISOLATE') == '1'
+local TIMING = os.getenv('LTHEORY_JUMP_TIMING') == '1'
 -- Seconds after the setup at which the shot's drive is started.
 local START_S = 2.0
 -- Seconds after its jump out at which the player shot's ship drops out of its drive.
@@ -62,8 +69,9 @@ for key, value in pairs(Scenarios.default) do scenario[key] = value end
 scenario.name = "Jump Drive Testbed"
 scenario.economyDensity = 1
 
----A hauler outside the economy, `ahead` and `side` player-ship radii from the player's ship.
-local function spawnHauler(game, side, up, ahead, name)
+---A ship outside the economy (a hauler, or `kind` of `seed`), `ahead` and `side` player-ship radii
+---from the player's ship, pointing the way it does.
+local function spawnHauler(game, side, up, ahead, name, kind, seed)
     local rbc = game.playerShip:get(PhysicsComponents.RigidBody)
     local body = rbc:getRigidBody()
     local p, rot = body:getPos(), body:getRot()
@@ -73,7 +81,7 @@ local function spawnHauler(game, side, up, ahead, name)
         p.x + (f.x * ahead + ri.x * side + u.x * up) * r,
         p.y + (f.y * ahead + ri.y * side + u.y * up) * r,
         p.z + (f.z * ahead + ri.z * side + u.z * up) * r)
-    local ship = SpawnerSystem:spawnAgent({ kind = "Hauler", position = at, name = name, economy = false })
+    local ship = SpawnerSystem:spawnAgent({ kind = kind or "Hauler", position = at, name = name, economy = false, seed = seed })
     ship:get(PhysicsComponents.RigidBody):getRigidBody():setRot(rot)
     return ship
 end
@@ -115,6 +123,9 @@ scenario.setup = function(game)
         data.observer = SHOT
     elseif SHOT == 'storm' then
         data.stormShot = true
+    elseif SHOT == 'cruise' then
+        -- The ship and the view are set once the star is known (`observerView`).
+        data.observer = SHOT
     elseif SHOT == 'player' then
         local distances = game:orbitDistances(game.playerShip:get(PhysicsComponents.RigidBody):getRadius())
         game:setOrbitFocus(game.playerShip, distances)
@@ -201,7 +212,13 @@ local function observerView(game, data)
     local cz = side * ri.z * cs + f.z * sn + 0.15 * u.z
     local l = math.sqrt(cx * cx + cy * cy + cz * cz)
     data.orbitAngles = { math.atan2(cx / l, cz / l), math.asin(cy / l) }
-    if data.observer == 'leave' then
+    if data.observer == 'cruise' then
+        local seed = tonumber(os.getenv('LTHEORY_JUMP_HULL_SEED'))
+        data.jumper = spawnHauler(game, -6 * side, 0, 30, "Cruiser", os.getenv('LTHEORY_JUMP_KIND') or "Hauler", seed)
+        local r = data.jumper:get(PhysicsComponents.RigidBody):getRadius()
+        game:setOrbitFocus(data.jumper, game:orbitDistances(r))
+        Log.Info("[JumpDrive] cruiser %s, radius %.4f", os.getenv('LTHEORY_JUMP_KIND') or "Hauler", r)
+    elseif data.observer == 'leave' then
         data.jumper = spawnHauler(game, -4 * side, 0, 3, "Jumper")
     elseif data.observer == 'approach' then
         data.approacher = spawnHauler(game, -4 * side, 0, APPROACH_FROM, "Approaching")
@@ -269,8 +286,25 @@ scenario.update = function(game, dt)
     if data.stormShot and not data.placed then
         data.placed = placeByStorm(game)
     end
+    -- A step is at most a tenth of a second: the first one, run without a capture's fixed step, holds
+    -- all of the loading.
+    dt = math.min(dt, 0.1)
     local before = data.t
     data.t, data.frames = data.t + dt, data.frames + 1
+    if TIMING then
+        -- Whole seconds from the setup: one before the drive starts, then the cruise's.
+        local second = math.floor(data.t)
+        local window = data.timing
+        if not window or window.second ~= second then
+            if window and window.frames > 0 and (window.second == START_S - 1 or window.second >= START_S + 4) then
+                Log.Info("[JumpDrive] frames %d-%d s: %.2f ms (%d frames)", window.second, window.second + 1,
+                    window.sum / window.frames * 1000, window.frames)
+            end
+            data.timing = { second = second, sum = 0, frames = 0 }
+            window = data.timing
+        end
+        window.sum, window.frames = window.sum + dt, window.frames + 1
+    end
     local drop = START_S + Config.game.travelDrive.chargeRequired + DROP_S
     if SHOT == 'player' and before < drop and data.t >= drop then
         game.playerShip:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Disengage)

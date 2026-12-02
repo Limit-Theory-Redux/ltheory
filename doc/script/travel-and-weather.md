@@ -48,21 +48,25 @@ smaller than a tenth of that, or beyond `maxDistance`, is skipped first.
 From the moment its drive spools up a flown ship is wrapped in glowing gas
 (`Config.render.travelFx.sheath`):
 
-- while the drive charges it gathers round the ship as a large, roiling ball, growing with the
-  charge;
-- at the jump the ball collapses (`collapseS`) into a spear: from a fine point ahead of the nose it
+- while the drive charges it gathers round the ship as a roiling cocoon, a few hull radii off it,
+  growing with the charge;
+- at the jump the cocoon collapses (`collapseS`) into a spear: from a fine point ahead of the nose it
   wraps the hull and billows out down the wake, its wisps streaming back round the hull as in a
   wind tunnel, in patches of the drive's colours (`include/travel_palette.glsl`) over a deep
   blue-violet;
-- at the drop out the spear blooms back into the ball (`bloomS`), which spreads, tears into wisps
-  and thins out (`outS`).
+- at the drop out the gas slows down with the ship and comes to rest round it, loosening, tearing
+  into wisps and thinning out (`outS`).
 
-The gas is a volume, marched per pixel at the full resolution after the scene is drawn and blended
-over it (`RenderCoreSystem:travelVolumesPass`, `fragment/light/travel_volume.glsl`), for the nearest
-`volume.maxVolumes` ships (3: the pass binds a field for each). Each hull has a distance field
-(`Shared/Helpers/HullField.lua`): a coarse grid round its meshes, baked once when it first needs one
-and again when its meshes change, from the meshes themselves, so any hull the generators build
-works. The field keeps the gas out of the hull, bends the flow of its wisps along the surface, and
+The gas is a volume, marched per pixel at half the resolution after the scene is drawn and put
+over it with a depth-aware upsample (`RenderCoreSystem:travelVolumesPass`,
+`fragment/light/travel_volume.glsl`), for the nearest `volume.maxVolumes` ships (3: the pass binds a
+field for each). Only the pixels whose ray crosses a cylinder round a ship's gas are marched, in 8
+to 28 steps by how much of it the ray crosses, and a ray stops once the gas hides what lies behind
+it: about 9 ms a frame on an M1 Air at 2560x1440 with a ship filling much of the view, far less for
+ships further off. Each hull has a distance field (`Shared/Helpers/HullField.lua`): a coarse grid
+round its meshes, baked from the meshes themselves, so any hull the generators build works. The
+bake starts as the drive spools up and runs a slice a frame (2 ms, `TravelSheathSystem:bake`), so it
+is ready well within the charge and never holds a frame up; it runs again when the meshes change. The field keeps the gas out of the hull, bends the flow of its wisps along the surface, and
 sets them swirling where the flow leaves the hull's edges and behind its stern. `volume.style` 2
 draws a bow shock instead (a streaked shell opening back from a point ahead of the nose).
 

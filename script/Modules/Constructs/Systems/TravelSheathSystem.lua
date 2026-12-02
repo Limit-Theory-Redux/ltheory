@@ -22,6 +22,9 @@ local ffi = require("ffi")
 ---@class TravelSheathSystem
 ---@overload fun(self: TravelSheathSystem): TravelSheathSystem class internal
 ---@overload fun(): TravelSheathSystem class external
+-- Defined below; the event handlers ask it for a hull's field.
+local fieldOf
+
 local TravelSheathSystem = Class("TravelSheathSystem", function(self)
     self:registerVars()
     self:registerEvents()
@@ -41,8 +44,9 @@ function TravelSheathSystem:registerEvents()
     JumpEvents:subscribe(function(kind, ship, _, _, virtual)
         if virtual then return end
         if kind == JumpEvents.Spool then
-            -- The gas gathers round it while its drive charges.
+            -- The gas gathers round it while its drive charges; its hull's field bakes meanwhile.
             self.sheaths[ship.id] = { ship = ship, age = 0, charging = true }
+            fieldOf(ship)
         elseif kind == JumpEvents.Abort then
             self.sheaths[ship.id] = nil
         elseif kind == JumpEvents.Depart then
@@ -73,6 +77,7 @@ function TravelSheathSystem:onPreRender(e)
         if s.out then s.out = s.out + dt end
         if not Registry:hasEntity(s.ship) or (s.out and s.out >= outS) then self.sheaths[id] = nil end
     end
+    self:bake()
     self:fillVolumes()
 end
 
@@ -80,7 +85,7 @@ end
 ---have drifted off the hull (radii), and how far its gas is a ball round the ship rather than the
 ---spear streaming back from its nose (0..1), at this moment of its life: while the drive charges
 ---the ball gathers, growing with the charge; at the jump it collapses into the spear; at the drop
----out the spear blooms back into the ball, which thins out and is gone.
+---out the spear's gas slows down with the ship and breaks up round it.
 ---@param s table
 ---@return number strength
 ---@return number stretch
@@ -97,10 +102,7 @@ local function envelope(s)
     if s.out then
         local u = math.min(1, s.out / cfg.outS)
         local eased = 1 - (1 - u) * (1 - u)
-        local bloom = math.min(1, s.out / cfg.bloomS)
-        local dissolve = math.max(0, math.min(1, (u - 0.3) / 0.7))
-        return 1, -cfg.stretchOut * eased, dissolve * dissolve * (3 - 2 * dissolve), cfg.drift * eased,
-            bloom * bloom * (3 - 2 * bloom)
+        return 1, -cfg.stretchOut * eased, u, cfg.drift * eased, 0
     end
     -- The snap in: the drive's climb (1 / rampUpSpeed), the sheath trailing out behind the ship.
     local snapIn = 1 / Config.game.travelDrive.rampUpSpeed
@@ -116,36 +118,58 @@ local function volumeStyle()
     return tonumber(os.getenv('LTHEORY_SHEATH_STYLE')) or Config.render.travelFx.sheath.volume.style
 end
 
--- The hulls' distance fields (Shared/Helpers/HullField), by their first mesh: { version, field, tex }.
--- Weak, so a hull that is gone takes its field with it.
+-- The hulls' distance fields (Shared/Helpers/HullField), by their first mesh: { version, field, tex },
+-- or { version, job, spent } while one is being baked. Weak, so a hull that is gone takes its field
+-- with it.
 local fields = setmetatable({}, { __mode = "k" })
+-- Seconds a frame may spend baking fields.
+local BAKE_BUDGET_S = 0.002
 
----The distance field of `ship`'s hull, baked the first time it is asked for (and again when its
----meshes change), or nil for a ship with no meshes.
+---The distance field of `ship`'s hull, or nil while it is being baked (a little each frame,
+---`TravelSheathSystem:bake`) and for a ship with no meshes. Asking starts the bake, and again when
+---the hull's meshes change.
 ---@param ship Entity
 ---@return table|nil
-local function fieldOf(ship)
-    local render = ship:get(Rendering.Render)
+fieldOf = function(ship)
+    local render = Registry:hasEntity(ship) and ship:get(Rendering.Render)
     local meshes = render and render:getMeshes()
     if not meshes or not meshes[1] then return nil end
-    local list, version = {}, 0
-    for i, mm in ipairs(meshes) do
-        list[i] = mm.mesh
-        version = version + mm.mesh:getVersion()
+    local version = 0
+    for _, mm in ipairs(meshes) do version = version + mm.mesh:getVersion() end
+    local key = meshes[1].mesh
+    local entry = fields[key]
+    if entry and entry.version == version then return entry.tex and entry or nil end
+    local list = {}
+    for i, mm in ipairs(meshes) do list[i] = mm.mesh end
+    fields[key] = { version = version, job = HullField.job(list), spent = 0 }
+    return nil
+end
+
+---Works on the fields being baked, for at most `BAKE_BUDGET_S` this frame.
+function TravelSheathSystem:bake()
+    local left = BAKE_BUDGET_S
+    for key, entry in pairs(fields) do
+        if entry.job then
+            if left <= 0 then return end
+            local started = os.clock()
+            local field = entry.job.step(left)
+            local spent = os.clock() - started
+            left, entry.spent = left - spent, entry.spent + spent
+            if field ~= nil then
+                entry.job = nil
+                if field then
+                    local tex = Tex3D.Create(field.nx, field.ny, field.nz, TexFormat.R8)
+                    tex:setDataBytes(field.bytes, PixelFormat.Red, DataFormat.U8)
+                    field.bytes = nil
+                    entry.field, entry.tex = field, tex
+                    Log.Debug("[TravelSheath] baked a hull field %dx%dx%d in %.1f ms of work", field.nx,
+                        field.ny, field.nz, entry.spent * 1000)
+                else
+                    fields[key] = nil
+                end
+            end
+        end
     end
-    local cached = fields[list[1]]
-    if cached and cached.version == version then return cached end
-    local started = os.clock()
-    local field = HullField.build(list)
-    if not field then return nil end
-    local tex = Tex3D.Create(field.nx, field.ny, field.nz, TexFormat.R8)
-    tex:setDataBytes(field.bytes, PixelFormat.Red, DataFormat.U8)
-    field.bytes = nil
-    cached = { version = version, field = field, tex = tex }
-    fields[list[1]] = cached
-    Log.Debug("[TravelSheath] baked a hull field %dx%dx%d in %.1f ms", field.nx, field.ny, field.nz,
-        (os.clock() - started) * 1000)
-    return cached
 end
 
 ---Hands the nearest sheaths' glowing gas to the renderer (`RenderCoreSystem.travelVolumes`).
