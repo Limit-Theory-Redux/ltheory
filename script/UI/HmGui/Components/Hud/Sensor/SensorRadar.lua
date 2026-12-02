@@ -107,15 +107,16 @@ local SensorRadar = {
     focus = focusRadar,
 }
 
---- Draws the radar, its rings and the focus button for `ctx` (the sensor HUD's
---- frame: picture, painter, scale, window size, clock and focus).
+--- Draws the radar, its rings and the focus button for `ctx`: the frame's picture,
+--- painter, scale, window size, clock and focus, and `ax`, `ay`, the window pixel
+--- that 1080p 0, 0 lands on (at its default place: the bottom centre's).
 function SensorRadar.render(ctx)
     local P, picture, target, targetObject = ctx.painter, ctx.picture, ctx.target, ctx.targetObject
     local style, clock, W, H, s = ctx.style, ctx.clock, ctx.W, ctx.H, ctx.s
     local fe, grow, shrink, focus = ctx.fe, ctx.grow, ctx.shrink, ctx.focus
     local line, polyline, triangle, round, blob = P.line, P.polyline, P.triangle, P.round, P.blob
     local arc, text, mapIcon, icon = P.arc, P.text, P.mapIcon, P.icon
-    local function anchorBottomCentre() P.anchor(W / 2 - 960 * s, H - 1080 * s) end
+    local function anchorHere() P.anchor(ctx.ax, ctx.ay) end
 
     --- A curve on the radar's plane, from angle `from` to `to` (radians,
     --- 0 ahead, growing clockwise): radiusAt(angle) in radar radii. Each
@@ -185,7 +186,7 @@ function SensorRadar.render(ctx)
 
     ------------------------------------------------------------------
     -- The radar
-    anchorBottomCentre()
+    anchorHere()
     radarFan(style.hud, 0.04, 1, 0, 2 * math.pi, SEGMENTS.disc)
     radarCurve(style.hud, 0.9, 1.4, function() return 1 end, SEGMENTS.rim, "neon")
     radarCurve(style.hud, 0.26, 1, function() return 0.5 end, SEGMENTS.tier)

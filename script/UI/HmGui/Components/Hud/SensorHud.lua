@@ -51,20 +51,17 @@
 --   -- on the focus key:
 --   hud:toggleFocus()
 --
--- Places and sizes are pixels on a 1920 x 1080 screen and scale with the
--- window height. The radar keeps its place relative to the bottom centre of
--- the screen, the target panel relative to the bottom right corner.
---
--- The parts live in `Hud/Sensor/`: the radar (SensorRadar), the target panel
--- (SensorTargetPanel, with its TargetHologram), the markers in the view
--- (SensorViewMarkers), the colours and icons they share (SensorHudStyle) and
--- the drawing they share (HudPainter).
+-- The sensor HUD is the sensor's HUD elements together, each at its default
+-- place (Hud/Elements/SensorElements): the edge glow, the contacts in the view,
+-- the target's brackets, the edge markers, the radar and the target panel, drawn
+-- in that order. Places and sizes are pixels on a 1920 x 1080 screen and scale
+-- with the window height: the radar keeps its place relative to the bottom
+-- centre of the screen, the target panel relative to the bottom right corner.
+-- What each part draws is in `Hud/Sensor/`.
 
-local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
-local HudPainter = require("UI.HmGui.Components.Hud.Sensor.HudPainter")
-local SensorRadar = require("UI.HmGui.Components.Hud.Sensor.SensorRadar")
-local SensorTargetPanel = require("UI.HmGui.Components.Hud.Sensor.SensorTargetPanel")
-local SensorViewMarkers = require("UI.HmGui.Components.Hud.Sensor.SensorViewMarkers")
+local HudElement = require("UI.HmGui.Components.Hud.HudElement")
+local SensorHudStyle = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
+require("UI.HmGui.Components.Hud.Elements.SensorElements") -- defines the sensor elements
 
 ---@class UIComponentSensorHud: UIComponent
 ---@field state UIComponentState
@@ -79,7 +76,8 @@ local SensorViewMarkers = require("UI.HmGui.Components.Hud.Sensor.SensorViewMark
 ---@field scale number|(fun(): number)|nil sizes relative to 1080p; default window height / 1080
 ---@field focusKey string|nil the focus key's name, shown on the button beside the radar; nil: no button
 
-local clamp = Style.clamp
+-- The sensor elements, in the order they draw
+local ELEMENTS = { "edge-glow", "contacts-in-view", "target-brackets", "edge-markers", "radar", "target-panel" }
 
 ---@param _ table
 ---@param args UIComponentSensorHudConstructor
@@ -93,57 +91,35 @@ local function new(_, args)
         scale = args.scale or function() return Window:height() / 1080 end,
     }
 
-
-    local painter = HudPainter.new()
-
-    ---@type SensorPictureData|nil
-    local picture
-    local clock = 0
-    -- the radar's focus: `at` runs from 0 (compact) to 1 (focused) toward `on`
-    local focus = { on = false, at = 0, key = args.focusKey }
+    local elements, radar = {}, nil
+    for i, id in ipairs(ELEMENTS) do
+        elements[i] = HudElement.create(id, id == "radar" and { focusKey = args.focusKey } or nil)
+        if id == "radar" then radar = elements[i] end
+    end
+    local feeds = {} -- the sensor feed as the elements read it
 
     function hud:update(newPicture, dt)
-        picture = newPicture
-        clock = clock + (dt or 0)
-        focus.at = clamp(focus.at + (focus.on and 1 or -1) * (dt or 0) / SensorRadar.FOCUS_TIME, 0, 1)
+        feeds.sensor = newPicture
+        for _, element in ipairs(elements) do element:update(feeds, dt) end
     end
 
-    function hud:setFocused(on) focus.on = on == true end
+    function hud:setFocused(on) radar:setFocused(on) end
 
-    function hud:toggleFocus() focus.on = not focus.on end
+    function hud:toggleFocus() radar:toggleFocus() end
 
-    function hud:isFocused() return focus.on end
-
-    -- This frame's picture, painter, sizes, clock and focus, as each part reads them.
-    local ctx = { hud = hud, painter = painter, focus = focus }
+    function hud:isFocused() return radar:isFocused() end
 
     function hud:render()
-        if not picture or not self.state.visible() then return end
-
+        if not feeds.sensor or not self.state.visible() then return end
         local s = self.state.scale()
-        painter.begin(s)
-        ctx.style, ctx.s, ctx.W, ctx.H = UIComponent.SensorHud.style, s, Window:width(), Window:height()
-        ctx.picture, ctx.clock = picture, clock
-        -- The radar's focus, eased (fe: 0 compact, 1 focused); marks round
-        -- its contacts grow with it, your ship and heat shrink in radii.
-        ctx.fe, ctx.grow, ctx.shrink = SensorRadar.focus(focus.at)
-        ctx.target = picture.target
-        ctx.targetObject = ctx.target and ctx.target.contact.object
-
-        -- A full-window layer; everything in it is placed in window pixels.
-        Gui:beginStackContainer()
-        Gui:setClipping(false)
-        SensorViewMarkers.render(ctx)
-        SensorRadar.render(ctx)
-        SensorTargetPanel.render(ctx)
-        Gui:endContainer()
-        Gui:setPosition(0, 0)
-        Gui:setPercentSize(100, 100)
+        for _, element in ipairs(elements) do
+            element:render(HudElement.view(element.manifest, nil, s))
+        end
     end
 
     return hud
 end
 
-UIComponent.SensorHud = setmetatable({ style = Style.STYLE }, { __call = new })
+UIComponent.SensorHud = setmetatable({ style = SensorHudStyle.STYLE }, { __call = new })
 
 return UIComponent.SensorHud
