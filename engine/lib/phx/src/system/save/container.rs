@@ -591,6 +591,7 @@ mod tests {
     fn a_newer_format_is_refused() {
         let mut header = Header::parse(&file()).unwrap();
         header.format_version = FORMAT_VERSION + 1;
+        header.min_reader = FORMAT_VERSION + 1;
         let bytes = header.to_bytes();
         assert!(matches!(
             Header::parse(&bytes),
