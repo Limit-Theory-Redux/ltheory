@@ -64,14 +64,39 @@ end
 
 ---Makes a ship's nose hold its course at all times (`true`), as an aircraft flies, so it carves its
 ---turns instead of sliding through them with its nose on the acceleration; `false` gives the
----default back. For a ship that has a navigation agent; it lasts as long as the agent.
+---default back. It stays with the ship (`NoseOnCourseComponent`), and every agent the ship gets for
+---its orders flies that way too.
 ---@param ship Entity
 ---@param on boolean
 function Nav.setNoseOnCourse(ship, on)
+    if on and not ship:get(Components.NoseOnCourse) then
+        ship:add(Components.NoseOnCourse())
+    elseif not on and ship:get(Components.NoseOnCourse) then
+        ship:remove(Components.NoseOnCourse)
+    end
     local agent = ship:get(Components.NavAgent)
     if agent and worldEntity then
         worldEntity:get(Components.NavWorld):getNav():setNoseOnCourse(agent:getSlot(), on)
     end
+end
+
+-- The agent slot that names no agent, for `Nav.slotPoint` of a ship without one.
+local NO_AGENT = 0xFFFFFFFF
+
+---Where a Follow order's slot is now: `offset` from the leader in its level frame (its nose, with
+---the system's up), as the navigation world holds the slot for the following ship. Nil when there is
+---no navigation world or the leader has no body in it.
+---@param leader Entity
+---@param offset { x: number, y: number, z: number } Game units: right, up, forward
+---@param follower Entity|nil The ship that follows: its agent's frame is the one it flies by
+---@return Position|nil
+function Nav.slotPoint(leader, offset, follower)
+    local rigidBody = leader:get(PhysicsComponents.RigidBody)
+    local body = rigidBody and rigidBody:getRigidBody()
+    if not worldEntity or not body then return nil end
+    local agent = follower and follower:get(Components.NavAgent)
+    return worldEntity:get(Components.NavWorld):getNav():slotPoint(agent and agent:getSlot() or NO_AGENT, body,
+        offset.x, offset.y, offset.z)
 end
 
 ---Cancels the orders that have not ended and destroys the navigation world. Call it before the
@@ -114,7 +139,7 @@ function Nav.Orders.Orbit(spec)
         facing = spec.facing, priority = spec.priority }
 end
 
----Keeps a slot at `offset` from a leader, in the leader's axes, matching its velocity, and never ends:
+---Keeps a slot at `offset` from a leader, in the leader's level frame (`Nav.slotPoint`), matching its velocity, and never ends:
 ---cancel it. The ship flies the system plan to the slot while it is far from it.
 ---@param spec { target: Entity, offset: Vec3d, facing: NavFacing|nil, priority: NavOrderPriorityId|nil } `offset`: metres, right, up, forward
 ---@return table

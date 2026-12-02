@@ -1036,8 +1036,8 @@ replaced it.
 (Nebula1/2 are ported to `TexGen`; the requirers in the states, the Legacy nebula object and `SystemBasic-unused` are
 updated). Nebula2 registered itself through the `Namespace.LoadInline('Legacy')` of LTheoryRedux, so that state
 requires it explicitly now. `Legacy.Systems.Gen.GenUtil` keeps `FindMountPoint` and forwards `ShaderToTexCube`; its
-`ShaderToTex3D` is gone (the unreferenced Legacy `Asteroid.lua` called it). `Primitive` and `MathUtil` stay in Legacy
-(pure Lua, no GL). `GenTex2D` starts again (it needed the `Gen` global; it requires `MathUtil` now, and its inline
+`ShaderToTex3D` is gone (the unreferenced Legacy `Asteroid.lua` called it). `Primitive`, `MathUtil` and the mesh
+`GenUtil` (pure Lua, no GL) have since moved to `script/Shared/Generation/Meshes/`. `GenTex2D` starts again (it needed the `Gen` global; it requires `MathUtil` now, and its inline
 shader repeated `#version`), but its `Draw.*` based output looks wrong (a black texture with one white quadrant);
 that is the immediate-draw path of S6 and was not triaged.
 
