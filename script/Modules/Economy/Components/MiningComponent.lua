@@ -57,4 +57,13 @@ function MiningComponent:getCharge()
     return self.charge or 0, self.recharging == true
 end
 
+---A run that goes with its ship takes its laser and emitter along.
+function MiningComponent:onDestroy()
+    local Registry = require("Core.ECS.Registry")
+    for _, entity in ipairs({ self.beam, self.emitter }) do
+        if entity and Registry:hasEntity(entity) then Registry:destroyEntity(entity) end
+    end
+    self.beam, self.emitter = nil, nil
+end
+
 return MiningComponent

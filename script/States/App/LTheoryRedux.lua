@@ -763,6 +763,8 @@ function LimitTheoryRedux:destroyScene(keepShip)
     self:setDockedView(false)
     -- The spawner's stations and ships go while their bodies are still in the physics world.
     SpawnerSystem:clear()
+    -- What systems keep about the old world's stations and ships
+    require('Modules.Factions.Systems.ThreatSystem'):clear()
     -- Beams, projectiles and effect lights, before the ships they came from
     if self.weaponCombat then
         self.weaponCombat:clear()
@@ -1356,27 +1358,27 @@ function LimitTheoryRedux:onSim(data)
     -- Static star system: skip orbital motion so bodies stay at their
     -- generated positions (deterministic scene while orbital mechanics
     -- are still being developed). Asteroid fields still follow parents.
-        local t = os.clock()
+        local t = Engine:getTime()
     if not self.staticStarSystem then
         OrbitalSystem:update(self.orbiters, dt, self.followers)
     end
-    SubscriberProfile:mark("orbits", t) t = os.clock()
+    SubscriberProfile:mark("orbits", t) t = Engine:getTime()
     AsteroidFieldSystem:updatePositions()
-    SubscriberProfile:mark("asteroid positions", t) t = os.clock()
+    SubscriberProfile:mark("asteroid positions", t) t = Engine:getTime()
     GravityWellSystem:update(dt, self.world:getSolverSubsteps())
-    SubscriberProfile:mark("gravity wells", t) t = os.clock()
+    SubscriberProfile:mark("gravity wells", t) t = Engine:getTime()
 
     TravelDriveSystem:update(dt)
-    SubscriberProfile:mark("travel drive", t) t = os.clock()
+    SubscriberProfile:mark("travel drive", t) t = Engine:getTime()
     ShipFlightSystem:update()
-    SubscriberProfile:mark("ship flight", t) t = os.clock()
+    SubscriberProfile:mark("ship flight", t) t = Engine:getTime()
     if self.scenario.update then self.scenario.update(self, dt) end
     -- Weapons: targets and turrets before the physics step, AI, aim and
     -- firing right after it (shots in flight: onPostSim)
     self.weaponCombat:preUpdate(dt)
-    SubscriberProfile:mark("weapons before", t) t = os.clock()
+    SubscriberProfile:mark("weapons before", t) t = Engine:getTime()
     self.world:update(dt)
-    SubscriberProfile:mark("physics", t) t = os.clock()
+    SubscriberProfile:mark("physics", t) t = Engine:getTime()
     self.weaponCombat:update(dt)
     SubscriberProfile:mark("weapons after", t)
     if self.scenario.postUpdate then self.scenario.postUpdate(self, dt) end

@@ -81,14 +81,18 @@ local ShipActions = {
 
     ---@type ActionBinding
     Dock = ActionBinding({
-        hidden = true, -- not used by the game yet
+        -- Not on the Controls screen, so it can't be rebound: the HUD's docking line names its key
+        -- (`InGame.lua`).
+        hidden = true,
         keyboard = { Control.Single(Button.KeyboardF) },
         gamepad = { Control.Single(Button.GamepadNorth) },
     }),
 
     ---@type ActionBinding
     Undock = ActionBinding({
-        hidden = true, -- not used by the game yet
+        -- Not on the Controls screen, so it can't be rebound: the HUD's docking line names its key
+        -- (`InGame.lua`).
+        hidden = true,
         keyboard = { Control.Single(Button.KeyboardJ) },
         gamepad = { Control.Single(Button.GamepadSouth) },
     }),
