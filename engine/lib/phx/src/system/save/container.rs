@@ -15,6 +15,12 @@
 //!
 //! A reader that only lists saves reads the header and the info block and stops; one
 //! that loads reads the table and then each section independently.
+//!
+//! Room to change: the header names the oldest reader that can read the file (a later
+//! format that only adds what older readers can pass over keeps the older readers), and
+//! each section names its own compression and value encoding, so either can change for
+//! new sections while old ones keep theirs. A section the writer marks required makes a
+//! reader that can't read it refuse the save; any other is skipped.
 
 use std::fs;
 use std::io::{Read, Write};
@@ -26,13 +32,23 @@ use flate2::write::DeflateEncoder;
 use rayon::prelude::*;
 
 pub const MAGIC: [u8; 8] = *b"LTRSAVE\x1a";
-/// The container's layout version (header, table, value codec). The data's own
-/// versions are per section and per component, inside the sections.
+/// The container's layout version this code writes and reads up to (header, table,
+/// section flags). The data's own versions are per section and per component, inside
+/// the sections; the value codec's is per section (`ENCODING_*`).
 pub const FORMAT_VERSION: u16 = 1;
 pub const HEADER_SIZE: usize = 64;
 
-/// Section flag: the stored bytes are raw deflate data.
+/// Section flags, bits 0..4: how the stored bytes are compressed.
+pub const COMPRESSION_MASK: u32 = 0x0f;
+pub const COMPRESSION_NONE: u32 = 0;
+/// Raw deflate.
 pub const FLAG_DEFLATE: u32 = 1;
+/// Bits 4..8: how the raw bytes encode their value. 0 is the tagged codec (`codec.rs`).
+pub const ENCODING_MASK: u32 = 0xf0;
+pub const ENCODING_SHIFT: u32 = 4;
+pub const ENCODING_CODEC: u32 = 0;
+/// Bit 8: a reader that can't read this section must not load the save.
+pub const FLAG_REQUIRED: u32 = 0x100;
 
 /// No section inflates to more than this, and no save to more than `MAX_RAW_TOTAL`:
 /// larger sizes are corruption (or a crafted file), refused before anything inflates.
@@ -59,11 +75,16 @@ pub enum SaveError {
     Malformed(&'static str),
     #[error("decompression failed: {0}")]
     Inflate(String),
+    #[error("{0} this game does not know (made by a newer game)")]
+    Unsupported(String),
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Header {
     pub format_version: u16,
+    /// The oldest format a reader may know and still read the file; 0 in files written
+    /// before the field existed, which means `format_version`.
+    pub min_reader: u16,
     pub flags: u32,
     pub seed: u64,
     pub created_unix_ms: i64,
@@ -88,6 +109,7 @@ impl Header {
         b[40..44].copy_from_slice(&self.section_count.to_le_bytes());
         b[44..48].copy_from_slice(&self.table_size.to_le_bytes());
         b[48..52].copy_from_slice(&self.table_crc.to_le_bytes());
+        b[52..54].copy_from_slice(&self.min_reader.to_le_bytes());
         let crc = crc32fast::hash(&b[0..60]);
         b[60..64].copy_from_slice(&crc.to_le_bytes());
         b
@@ -112,16 +134,21 @@ impl Header {
             return Err(SaveError::Checksum("header"));
         }
         let format_version = u16_at(8);
-        if format_version > FORMAT_VERSION {
-            return Err(SaveError::NewerFormat {
-                found: format_version,
-            });
+        let min_reader = u16_at(52);
+        let needed = if min_reader == 0 {
+            format_version
+        } else {
+            min_reader
+        };
+        if needed > FORMAT_VERSION {
+            return Err(SaveError::NewerFormat { found: needed });
         }
         if format_version == 0 || usize::from(u16_at(10)) != HEADER_SIZE {
             return Err(SaveError::Malformed("header"));
         }
         Ok(Header {
             format_version,
+            min_reader,
             flags: u32_at(12),
             seed: u64_at(16),
             created_unix_ms: u64_at(24) as i64,
@@ -141,6 +168,8 @@ pub struct SectionIn {
     pub version: u32,
     pub data: Vec<u8>,
     pub compress: bool,
+    /// A reader that can't read it must refuse the save (`FLAG_REQUIRED`).
+    pub required: bool,
 }
 
 /// A section's entry in the table.
@@ -154,6 +183,20 @@ pub struct SectionEntry {
     pub raw_size: u64,
     pub stored_crc: u32,
     pub raw_crc: u32,
+}
+
+impl SectionEntry {
+    pub fn compression(&self) -> u32 {
+        self.flags & COMPRESSION_MASK
+    }
+
+    pub fn encoding(&self) -> u32 {
+        (self.flags & ENCODING_MASK) >> ENCODING_SHIFT
+    }
+
+    pub fn required(&self) -> bool {
+        self.flags & FLAG_REQUIRED != 0
+    }
 }
 
 /// What a write produced.
@@ -203,10 +246,12 @@ pub fn build(
     let stored: Vec<(Vec<u8>, u32)> = sections
         .par_iter()
         .map(|s| {
+            let required = if s.required { FLAG_REQUIRED } else { 0 };
+            let encoding = ENCODING_CODEC << ENCODING_SHIFT;
             if s.compress {
-                (compress(&s.data, level), FLAG_DEFLATE)
+                (compress(&s.data, level), FLAG_DEFLATE | encoding | required)
             } else {
-                (s.data.clone(), 0)
+                (s.data.clone(), COMPRESSION_NONE | encoding | required)
             }
         })
         .collect();
@@ -235,6 +280,7 @@ pub fn build(
 
     let header = Header {
         format_version: FORMAT_VERSION,
+        min_reader: FORMAT_VERSION,
         flags: 0,
         seed,
         created_unix_ms,
@@ -339,7 +385,7 @@ fn read_section(file: &[u8], e: &SectionEntry) -> Result<Vec<u8>, SaveError> {
     if e.raw_size > MAX_RAW_SECTION {
         return Err(SaveError::Malformed("section size"));
     }
-    let raw = if e.flags & FLAG_DEFLATE != 0 {
+    let raw = if e.compression() == FLAG_DEFLATE {
         if e.raw_size > e.stored_size.saturating_mul(MAX_DEFLATE_RATIO).max(1024) {
             return Err(SaveError::Malformed("section size"));
         }
@@ -349,8 +395,13 @@ fn read_section(file: &[u8], e: &SectionEntry) -> Result<Vec<u8>, SaveError> {
             .read_to_end(&mut raw)
             .map_err(|err| SaveError::Inflate(err.to_string()))?;
         raw
-    } else {
+    } else if e.compression() == COMPRESSION_NONE {
         stored.to_vec()
+    } else {
+        return Err(SaveError::Unsupported(format!(
+            "compression {}",
+            e.compression()
+        )));
     };
     if raw.len() as u64 != e.raw_size {
         return Err(SaveError::Malformed("section size"));
@@ -434,6 +485,7 @@ mod tests {
                 version: 1,
                 data: b"hello hello hello hello".to_vec(),
                 compress: true,
+                required: true,
             },
             SectionIn {
                 id: "ecs.TransformComponent".into(),
@@ -442,12 +494,14 @@ mod tests {
                     .flat_map(|i| (i % 251).to_le_bytes())
                     .collect(),
                 compress: true,
+                required: false,
             },
             SectionIn {
                 id: "raw".into(),
                 version: 2,
                 data: vec![1, 2, 3],
                 compress: false,
+                required: false,
             },
         ]
     }
@@ -563,6 +617,97 @@ mod tests {
             save.sections[1].data,
             Err(SaveError::Malformed("section size"))
         ));
+    }
+
+    /// Rewrites a table entry's flags (section `i`) and fixes the table's CRC.
+    fn set_flags(f: &mut [u8], i: usize, flags: u32) {
+        let save = parse(f).unwrap();
+        let table_start = HEADER_SIZE + save.header.info_size as usize;
+        let mut at = table_start;
+        for s in &save.sections[..i] {
+            at += 2 + s.entry.id.len() + 40;
+        }
+        at += 2 + save.sections[i].entry.id.len() + 4;
+        f[at..at + 4].copy_from_slice(&flags.to_le_bytes());
+        let mut header = save.header.clone();
+        header.table_crc =
+            crc32fast::hash(&f[table_start..table_start + save.header.table_size as usize]);
+        f[..HEADER_SIZE].copy_from_slice(&header.to_bytes());
+    }
+
+    #[test]
+    fn sections_carry_their_compression_encoding_and_requirement() {
+        let save = parse(&file()).unwrap();
+        let e: Vec<_> = save.sections.iter().map(|s| &s.entry).collect();
+        assert_eq!(
+            (e[0].compression(), e[0].encoding(), e[0].required()),
+            (FLAG_DEFLATE, ENCODING_CODEC, true)
+        );
+        assert_eq!(
+            (e[2].compression(), e[2].required()),
+            (COMPRESSION_NONE, false)
+        );
+    }
+
+    #[test]
+    fn an_unknown_compression_fails_only_its_section() {
+        let mut f = file();
+        set_flags(&mut f, 1, 7);
+        let save = parse(&f).unwrap();
+        assert!(matches!(
+            save.sections[1].data,
+            Err(SaveError::Unsupported(_))
+        ));
+        assert!(save.sections[0].data.is_ok() && save.sections[2].data.is_ok());
+    }
+
+    #[test]
+    fn the_header_names_the_oldest_reader() {
+        let f = file();
+        let mut header = Header::parse(&f).unwrap();
+        assert_eq!(header.min_reader, FORMAT_VERSION);
+        // A later format that this reader may still read (it only adds what this one passes over).
+        header.format_version = FORMAT_VERSION + 1;
+        header.min_reader = FORMAT_VERSION;
+        assert!(Header::parse(&header.to_bytes()).is_ok());
+        // A later format this reader must not read.
+        header.min_reader = FORMAT_VERSION + 1;
+        assert!(matches!(
+            Header::parse(&header.to_bytes()),
+            Err(SaveError::NewerFormat { .. })
+        ));
+        // Files from before the field: 0 means the format version itself.
+        header.format_version = FORMAT_VERSION;
+        header.min_reader = 0;
+        assert!(Header::parse(&header.to_bytes()).is_ok());
+    }
+
+    /// Every save kept in the repository (`res/test/save`, one or more per format and schema
+    /// generation) still reads, and every section still decodes, with today's reader.
+    #[test]
+    fn every_fixture_save_still_reads() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../res/test/save");
+        let mut count = 0;
+        for entry in fs::read_dir(&dir).expect("res/test/save") {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|e| e.to_str()) != Some("ltrsave") {
+                continue;
+            }
+            count += 1;
+            let save = read_file(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            super::super::codec::decode(&save.info)
+                .unwrap_or_else(|e| panic!("{} info: {e}", path.display()));
+            for s in &save.sections {
+                let raw = s
+                    .data
+                    .as_ref()
+                    .unwrap_or_else(|e| panic!("{} {}: {e}", path.display(), s.entry.id));
+                assert_eq!(s.entry.encoding(), ENCODING_CODEC);
+                super::super::codec::decode(raw)
+                    .unwrap_or_else(|e| panic!("{} {}: {e}", path.display(), s.entry.id));
+            }
+        }
+        assert!(count >= 2, "no fixture saves found in {}", dir.display());
     }
 
     #[test]

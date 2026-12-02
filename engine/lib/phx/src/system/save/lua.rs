@@ -18,6 +18,9 @@
 //! local head, err = SaveFile.readHead(path)       -- header and info only
 //! ```
 //!
+//! A section entry may say `required = true`: a reader that can't read it must refuse
+//! the save. `read` gives each section's `required` back.
+//!
 //! Only plain data is saved: nil, booleans, numbers, strings and tables of them,
 //! without cycles. Map keys are numbers, strings or booleans. Anything else (a
 //! function, a cdata, a userdata, a cycle) fails the encode with the path to it.
@@ -113,6 +116,7 @@ fn write(lua: &Lua, (path, opts): (String, Table)) -> mlua::Result<Value> {
         let id: String = entry.get("id")?;
         let version: u32 = entry.get("version")?;
         let compress = entry.get::<Option<bool>>("compress")?.unwrap_or(true);
+        let required = entry.get::<Option<bool>>("required")?.unwrap_or(false);
         // `bytes`: data already encoded (`SaveFile.encode`), e.g. by a worker.
         let data = match entry.get::<Option<mlua::String>>("bytes")? {
             Some(bytes) => bytes.as_bytes().to_vec(),
@@ -123,6 +127,7 @@ fn write(lua: &Lua, (path, opts): (String, Table)) -> mlua::Result<Value> {
             version,
             data,
             compress,
+            required,
         });
     }
     let encode_ms = start.elapsed().as_secs_f64() * 1000.0;
@@ -184,6 +189,7 @@ fn poll(lua: &Lua, id: u64) -> mlua::Result<Value> {
 fn head_table(lua: &Lua, header: &container::Header, info: &[u8]) -> mlua::Result<Table> {
     let t = lua.create_table()?;
     t.set("formatVersion", header.format_version)?;
+    t.set("minReader", header.min_reader)?;
     t.set("seed", header.seed.to_string())?;
     t.set("created", header.created_unix_ms as f64)?;
     t.set("sectionCount", header.section_count)?;
@@ -224,7 +230,13 @@ fn read(lua: &Lua, (path, opts): (String, Option<Table>)) -> mlua::Result<(Value
         st.set("version", s.entry.version)?;
         st.set("rawBytes", s.entry.raw_size as f64)?;
         st.set("storedBytes", s.entry.stored_size as f64)?;
+        st.set("required", s.entry.required())?;
+        let encoding = s.entry.encoding();
         match s.data {
+            Ok(_) if encoding != container::ENCODING_CODEC => st.set(
+                "error",
+                format!("encoding {encoding} this game does not know (made by a newer game)"),
+            )?,
             Ok(bytes) if lazy => st.set("data", lua.create_string(&bytes)?)?,
             Ok(bytes) => match decode_lua(lua, &bytes) {
                 Ok(v) => st.set("data", v)?,
