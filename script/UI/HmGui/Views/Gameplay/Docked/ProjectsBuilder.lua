@@ -351,7 +351,16 @@ local function drawSlots(op)
             Look.kindLabel(task.kind, 10)
             Style.text(PlayerOperations:taskName(task), 13, C.Ink, F.Regular)
             Style.fill()
-            if op.loop and op.loopFrom == i and #op.steps > 0 then Style.text("↺", 14, C.Cyan, F.Medium) end
+            -- Where the chain comes round to, and a step whose next isn't the one below it.
+            local roundTo = op.loop and op.loopFrom == i
+            for k, f in pairs(op.flow or {}) do
+                if type(f.next) == "number" and f.next <= k and f.next == i then roundTo = true end
+            end
+            if roundTo then Style.text("↺", 14, C.Cyan, F.Medium) end
+            local own = PlayerOperations:flowOf(op, i)
+            if own then
+                Style.text(own.next == "stop" and "■" or string.format("→%d", own.next), 11, C.Warn, F.Number)
+            end
             Gui:endContainer()
             if hover and Style.pressed() then state.slot, state.taskId = i, task.id end
             if selected then
@@ -366,7 +375,7 @@ local function drawSlots(op)
     end
     Gui:endContainer()
     if move then
-        op.steps[move[1]], op.steps[move[2]] = op.steps[move[2]], op.steps[move[1]]
+        PlayerOperations:swapSteps(op, move[1], move[2])
         state.slot, state.ticked = move[2], {}
     end
 end
@@ -383,8 +392,7 @@ local function drawCombine(ctx, nav)
     local task = state.taskId and PlayerOperations:task(state.taskId)
     if Style.button("+ Add task", nil, 30, (op and task) and Style.Button.Plain or Style.Button.Off, 12) and op and task then
         -- After the chosen slot, or at the end.
-        local at = state.slot and math.min(state.slot + 1, #op.steps + 1) or #op.steps + 1
-        table.insert(op.steps, at, task.id)
+        local at = PlayerOperations:insertStep(op, task.id, state.slot and state.slot + 1 or nil)
         state.slot, state.ticked = at, {}
     end
     local ticks = 0
@@ -393,9 +401,7 @@ local function drawCombine(ctx, nav)
     if Style.button("− Remove task", nil, 30, canRemove and Style.Button.Plain or Style.Button.Off, 12) and canRemove then
         local remove = {}
         if ticks > 0 then for i in pairs(state.ticked) do remove[#remove + 1] = i end else remove[1] = state.slot end
-        table.sort(remove, function(a, b) return a > b end)
-        for _, i in ipairs(remove) do table.remove(op.steps, i) end
-        op.loopFrom = math.min(op.loopFrom, math.max(1, #op.steps))
+        PlayerOperations:removeSteps(op, remove)
         state.slot, state.ticked = nil, {}
     end
     local formable = op and #op.steps > 0
@@ -429,13 +435,21 @@ local function drawCombine(ctx, nav)
         Gui:setSpacing(10)
         Gui:setChildrenVerticalAlignment(AlignVertical.Center)
         Style.text("THEN", 11, C.Ink3, F.Medium)
-        local choices = { { 0, "Don't repeat" } }
-        for i = 1, #op.steps do choices[#choices + 1] = { i, string.format("Repeat from task %d", i) } end
-        local current = op.loop and string.format("Repeat from task %d", op.loopFrom) or "Don't repeat"
+        -- After the last task: stop, or come round from a task for ever or a set number of rounds.
+        local choices, current = { { "0:0", "Don't repeat" } }, "Don't repeat"
+        for i = 1, #op.steps do
+            for _, c in ipairs({ { 0, "" }, { 3, " (3 rounds)" }, { 5, " (5 rounds)" } }) do
+                local label = string.format("Repeat from task %d%s", i, c[2])
+                choices[#choices + 1] = { string.format("%d:%d", i, c[1]), label }
+                if op.loop and op.loopFrom == i and (op.loopCycles or 0) == c[1] then current = label end
+            end
+        end
         local picked = Look.picker("then", current, choices, COMBINE_W - 90)
         if picked then
-            op.loop = picked > 0
-            if picked > 0 then op.loopFrom = picked end
+            local from, cycles = picked:match("(%d+):(%d+)")
+            from, cycles = tonumber(from), tonumber(cycles)
+            op.loop = from > 0
+            if from > 0 then op.loopFrom, op.loopCycles = from, cycles > 0 and cycles or nil end
         end
         Gui:endContainer()
     end
@@ -770,6 +784,44 @@ local function drawTaskEditor(ctx)
         Style.wrapped(PlayerOperations:doneText(task), 13, C.Ink, F.Regular, CONTROL_W)
         Style.wrapped(PlayerOperations:conditionText(task), 11, C.Ink3, F.Number, CONTROL_W)
     end)
+    Look.field("Run", function()
+        -- BFett's IF: a step that runs only when its done condition doesn't hold yet as its turn comes.
+        local picked = Style.segmented({ { "always", "Always" }, { "notDone", "Only if not done yet" } },
+            task.runIf or "always", nil, 28)
+        if picked then task.runIf = picked ~= "always" and picked or nil end
+        if task.runIf then
+            local now = PlayerOperations:alreadyDone(task)
+            Style.wrapped(now and "Done as things stand: its turn would be skipped now." or
+                "Not done as things stand: it would run now.", 11, now and C.Warn or C.Ink3, F.Regular, CONTROL_W)
+        end
+    end)
+    -- A step's THEN and its loop, when the task is shown as a step of the chosen project.
+    if op and state.slot and op.steps[state.slot] == task.id then
+        local i, n = state.slot, #op.steps
+        local own = PlayerOperations:flowOf(op, i)
+        Look.field("Then", function()
+            local choices = { { "next", i < n and "Next task (below it)" or (op.loop and "The project's Then" or "Stop (last task)") } }
+            for k = 1, n do
+                if k ~= i + 1 then choices[#choices + 1] = { k, string.format("Execute task %d", k) } end
+            end
+            choices[#choices + 1] = { "stop", "Stop the project" }
+            local current = choices[1][2]
+            if own then current = own.next == "stop" and "Stop the project" or string.format("Execute task %d", own.next) end
+            local picked = Look.picker("stepThen", current, choices, CONTROL_W)
+            if picked then
+                if picked == "next" then PlayerOperations:setNext(op, i, nil)
+                else PlayerOperations:setNext(op, i, picked, own and own.cycles or nil) end
+            end
+        end)
+        if own and type(own.next) == "number" and own.next <= i then
+            Look.field("Loop", function()
+                local picked = Style.segmented({ { 0, "Forever" }, { 3, "3 times" }, { 5, "5 times" } }, own.cycles or 0, nil, 28)
+                if picked then own.cycles = picked > 0 and picked or nil end
+                Style.wrapped(own.cycles and string.format("Back to task %d until this task has run %d times, then on to the next task.", own.next, own.cycles)
+                    or string.format("Back to task %d every time: it keeps coming round.", own.next), 11, C.Ink3, F.Regular, CONTROL_W)
+            end)
+        end
+    end
     Look.field("How", function()
         local def = ProjectDefs.get(task.kind)
         for i, method in ipairs(def and def.methods or {}) do

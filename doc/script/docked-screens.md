@@ -69,13 +69,17 @@ Two views under one tab strip: **Builder**, where the player builds and starts o
   now), the task, and on the chosen slot the arrows that move it. + Add task puts the task chosen under
   Templates after the chosen slot; − Remove task takes out the ticked ones (or the chosen one); Form
   project turns a new chain (+ New project) into a project of the library, and on a formed project
-  makes a new one from its chain. Then: once, or again from a task. Start and Stop, and on a running
-  project where its run is.
+  makes a new one from its chain. Then: once, or again from a task, for ever or 3 or 5 rounds. A ↺
+  marks where the chain comes round to; →n or ■ marks a task with its own next. Start and Stop, and on
+  a running project where its run is.
 - **Task details**: its kind (Escort is listed but marked: it doesn't run for the player in the code
   yet), its target (station, item and how many more for Supply; station for Secure and Guard; a
   hostile ship for a bounty; a role, and for Fleet how many, for Build ship and Fleet), when it is
   done in words and in the project manager's terms, how (its kind's methods, tried in order), who may
-  take its contracts (own ships, allied, anyone), which of the player's ships it takes, the money it
+  take its contracts (own ships, allied, anyone), whether it runs always or only if not done yet (its
+  turn is skipped when its done condition already holds), and, shown as a step of the chosen project,
+  its Then (the next task, another task, or stop) and for a task going back its Loop (for ever, or until
+  it has run 3 or 5 times), which of the player's ships it takes, the money it
   puts in each run, and when it gives up.
 - **Ships / Fleets**: the player's ships (all, assigned, unassigned). A ship working for a project
   shows the project as a header, its steps under it on Show tasks (the one running now lit), and

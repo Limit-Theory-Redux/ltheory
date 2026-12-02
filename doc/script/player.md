@@ -139,6 +139,14 @@ first).
 - An **operation** (a project, on the screen) is a named chain of tasks, run once or in a loop from a
   step. A new chain starts as a draft (`newDraft`), which can't run until `form` makes it an operation
   of the library (`form` on a formed one makes a copy).
+- **The flow**: each step goes on with the one below it, unless it has its own next (`setNext`:
+  another step, or "stop"); after the last, the operation's loop comes round from `loopFrom`. A step
+  that goes back can do so a set number of times (`cycles`: the looping step then has run that many
+  times, and it goes on below; `loopCycles` for the loop after the last). Change steps with
+  `insertStep`, `removeSteps` and `swapSteps`, which keep each next pointing at the same step;
+  `nextStep(run, i)` is where a run goes after step `i`. A task with `runIf = "notDone"` is skipped
+  when its done condition already holds as its turn comes (`alreadyDone`, judged with
+  `ProjectConditions`), at most once round the chain.
 - **The player's ships on an operation**: `assignOperation(op, ship)` has every task of the operation
   name the ship (the running run's copies too, so it joins the step running now) and starts the
   operation when it isn't running; `unassignShip` takes it off again (it leaves the step's project; the

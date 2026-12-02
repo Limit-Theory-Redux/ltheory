@@ -8,6 +8,7 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local ProjectDefs = require("Shared.Definitions.ProjectDefs")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
+local ProjectConditions = require("Modules.Projects.Managers.ProjectConditions")
 local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
@@ -71,6 +72,7 @@ end)
 ---@field budget integer Money in: what a run of it holds in escrow, out of the player's account
 ---@field giveUpS number|nil It fails this long after it starts; nil never
 ---@field ships integer[] The player's ships assigned to its project while it runs (`PlayerFleet:assign`)
+---@field runIf string|nil "notDone": its step is skipped when its done condition already holds as its turn comes
 
 ---@class PlayerOperation
 ---@field id integer
@@ -78,8 +80,14 @@ end)
 ---@field steps integer[] Its tasks' ids, in order
 ---@field loop boolean After the last step, it starts again from `loopFrom`
 ---@field loopFrom integer
+---@field loopCycles integer|nil How many rounds the loop makes; nil or 0 for ever
+---@field flow table<integer, PlayerStepFlow> A step's own next, by step number (none: the one below it)
 ---@field run PlayerRun|nil The run going on
 ---@field draft boolean|nil A chain still being put together: it can't run until it is formed (`form`)
+
+---@class PlayerStepFlow
+---@field next integer|string The step to go on with (a number), or "stop"
+---@field cycles integer|nil For a step that goes back: how many times it does; nil or 0 for ever
 
 ---@class PlayerRun
 ---@field id integer
@@ -90,6 +98,9 @@ end)
 ---@field loopFrom integer
 ---@field step integer The step running now
 ---@field round integer How many times it has come round (1: the first time)
+---@field flow table<integer, PlayerStepFlow> The operation's step flow as it was when the run started
+---@field loopCycles integer|nil
+---@field backs table<integer, integer> How many times each step has gone back, for its cycles
 ---@field project Entity|nil The step's project
 ---@field projects table<integer, integer> Each of its projects' step, by project id
 ---@field status string "running", "done", "failed" or "stopped"
@@ -118,6 +129,11 @@ PlayerOperations.MethodText = {
     HireGuards = "Guards at the station, 50 a job, topped up from your account while no Secure project covers it.",
     HireEscort = "An escort contract: escorts fly with your ship for the time asked, paid out of the money in.",
     Bounty = "A bounty: the money in goes to whoever hit the target last before it was destroyed.",
+    OwnFighters = "Your own armed ships take the patrol while the station is threatened, paid out of the money in.",
+    Produce = "A station of yours makes it from its inputs (you have none yet).",
+    Mine = "Miners of yours mine it, where it is mined, and bring it in.",
+    Steal = "Raiders take it off others' haulers: only for owners whose character allows it.",
+    Scout = "A scout flies the region until it has been seen.",
 }
 
 -- Give-up choices: seconds (nil: never) and their names.
@@ -519,7 +535,7 @@ end
 ---@return PlayerOperation
 function PlayerOperations:newOperation(task)
     self:player()
-    local op = { id = self:newId(), code = string.format("OP-%04d", self.nextCode), steps = {}, loop = false, loopFrom = 1 }
+    local op = { id = self:newId(), code = string.format("OP-%04d", self.nextCode), steps = {}, loop = false, loopFrom = 1, flow = {} }
     self.nextCode = self.nextCode + 1
     if task then op.steps[1] = task.id end
     self.operations[#self.operations + 1] = op
@@ -543,7 +559,8 @@ end
 function PlayerOperations:copyOperation(op)
     local copy = self:newOperation()
     for i, id in ipairs(op.steps) do copy.steps[i] = id end
-    copy.loop, copy.loopFrom = op.loop, op.loopFrom
+    copy.loop, copy.loopFrom, copy.loopCycles = op.loop, op.loopFrom, op.loopCycles
+    for i, f in pairs(op.flow or {}) do copy.flow[i] = { next = f.next, cycles = f.cycles } end
     return copy
 end
 
@@ -572,6 +589,132 @@ function PlayerOperations:operationProblem(op)
     local problem = first and self:problem(first)
     if problem then return "Step 1: " .. problem end
     return nil
+end
+
+------------------------------------------------------------------------------
+-- An operation's steps and their flow (BFett: a THEN for each step, loops that come round a set number
+-- of times). Change steps through these, so each step's own next keeps pointing at the same step.
+
+---A step's own next: the step it goes on with ("stop" ends the run) and, going back, how many times.
+---Nil when it goes on with the one below it (after the last, the operation's loop).
+---@param op PlayerOperation|PlayerRun
+---@param i integer
+---@return PlayerStepFlow|nil
+function PlayerOperations:flowOf(op, i)
+    return op.flow and op.flow[i] or nil
+end
+
+---Sets a step's own next (nil: the one below it) and, for a step going back, its cycles.
+---@param op PlayerOperation
+---@param i integer
+---@param nextStep integer|string|nil
+---@param cycles integer|nil
+function PlayerOperations:setNext(op, i, nextStep, cycles)
+    op.flow = op.flow or {}
+    if nextStep == nil or nextStep == i + 1 then op.flow[i] = nil return end
+    op.flow[i] = { next = nextStep, cycles = (type(nextStep) == "number" and nextStep <= i) and cycles or nil }
+end
+
+---Renumbers the flow after steps moved: `map[old] = new` (nil: the step is gone).
+---@param op PlayerOperation
+---@param map table<integer, integer|nil>
+local function renumber(op, map)
+    local flow = {}
+    for i, f in pairs(op.flow or {}) do
+        local at = map[i]
+        if at then
+            local target = f.next
+            if type(target) == "number" then target = map[target] end
+            if target ~= nil then flow[at] = { next = target, cycles = f.cycles } end
+        end
+    end
+    op.flow = flow
+    if op.loopFrom and map[op.loopFrom] then op.loopFrom = map[op.loopFrom] end
+    op.loopFrom = math.max(1, math.min(op.loopFrom or 1, math.max(1, #op.steps)))
+end
+
+---Puts a task in as step `at` (at the end when nil).
+---@param op PlayerOperation
+---@param taskId integer
+---@param at integer|nil
+---@return integer at
+function PlayerOperations:insertStep(op, taskId, at)
+    local n = #op.steps
+    at = math.max(1, math.min(at or n + 1, n + 1))
+    local map = {}
+    for i = 1, n do map[i] = i >= at and i + 1 or i end
+    table.insert(op.steps, at, taskId)
+    renumber(op, map)
+    return at
+end
+
+---Takes steps out (their numbers, any order).
+---@param op PlayerOperation
+---@param numbers integer[]
+function PlayerOperations:removeSteps(op, numbers)
+    local gone = {}
+    for _, i in ipairs(numbers) do gone[i] = true end
+    local map, kept = {}, {}
+    for i, id in ipairs(op.steps) do
+        if not gone[i] then
+            kept[#kept + 1] = id
+            map[i] = #kept
+        end
+    end
+    op.steps = kept
+    renumber(op, map)
+end
+
+---Swaps two steps.
+---@param op PlayerOperation
+---@param a integer
+---@param b integer
+function PlayerOperations:swapSteps(op, a, b)
+    op.steps[a], op.steps[b] = op.steps[b], op.steps[a]
+    local map = {}
+    for i = 1, #op.steps do map[i] = i end
+    map[a], map[b] = b, a
+    renumber(op, map)
+end
+
+---Where a run goes after step `i` is done (or skipped): the step's own next, else the one below it,
+---else the loop. A step going back counts its cycles: when they are made, it goes on below instead.
+---Returns the step, or nil to end the run; and whether it came round (went back).
+---@param run PlayerRun
+---@param i integer
+---@return integer|nil, boolean
+function PlayerOperations:nextStep(run, i)
+    local n, f = #run.steps, run.flow and run.flow[i]
+    local target, cycles
+    if f then
+        target, cycles = f.next, f.cycles
+    elseif i < n then
+        target = i + 1
+    elseif run.loop then
+        target, cycles = run.loopFrom, run.loopCycles
+    else
+        target = "stop"
+    end
+    if target == "stop" or type(target) ~= "number" or target > n then return nil, false end
+    if target > i then return target, false end
+    run.backs[i] = (run.backs[i] or 0) + 1
+    if cycles and cycles > 0 and run.backs[i] >= cycles then
+        run.backs[i] = 0
+        if i < n then return i + 1, false end
+        return nil, false
+    end
+    return target, true
+end
+
+---Whether a task's step would be done as it stands: its kind's done condition, judged now.
+---@param task PlayerTask
+---@return boolean
+function PlayerOperations:alreadyDone(task)
+    if self:problem(task) then return false end
+    local def = ProjectDefs.get(task.kind)
+    local spec = self:specOf(task)
+    local condition = def and def.done and spec.target and def.done(spec.target)
+    return condition ~= nil and ProjectConditions.holds(condition)
 end
 
 ---Adds a line to a run's log.
@@ -675,6 +818,20 @@ end
 ---@param run PlayerRun
 ---@return boolean
 function PlayerOperations:startStep(run)
+    -- Steps that run only when not done yet, and are: skipped, at most once round the whole chain.
+    for _ = 1, #run.steps do
+        local task = run.steps[run.step]
+        if not (task and task.runIf == "notDone" and self:alreadyDone(task)) then break end
+        note(run, string.format("Step %d skipped: %s is done already", run.step, self:taskName(task)))
+        local nextStep, cameRound = self:nextStep(run, run.step)
+        if not nextStep then
+            note(run, "Finished")
+            self:endRun(run, "done")
+            return false
+        end
+        if cameRound then run.round = run.round + 1 end
+        run.step = nextStep
+    end
     local task = run.steps[run.step]
     local problem = self:problem(task)
     local project = not problem and PlayerContracts:create(self:specOf(task))
@@ -736,9 +893,11 @@ function PlayerOperations:start(op)
     for i, id in ipairs(op.steps) do
         steps[i] = self:copyOf(self:task(id))
     end
+    local flow = {}
+    for i, f in pairs(op.flow or {}) do flow[i] = { next = f.next, cycles = f.cycles } end
     local run = { id = self:newId(), operation = op, name = self:operationName(op), steps = steps, loop = op.loop,
-        loopFrom = math.max(1, math.min(op.loopFrom, #steps)), step = 1, round = 1, projects = {}, status = "running",
-        startedAt = MarketplaceSystem:now(), log = {} }
+        loopFrom = math.max(1, math.min(op.loopFrom, #steps)), loopCycles = op.loopCycles, flow = flow, backs = {},
+        step = 1, round = 1, projects = {}, status = "running", startedAt = MarketplaceSystem:now(), log = {} }
     op.run = run
     self.runList[#self.runList + 1] = run
     note(run, "Started")
@@ -796,16 +955,17 @@ function PlayerOperations:update()
             self:freeShips(run)
             if status == "done" then
                 note(run, string.format("Done: %s (paid out %d)", self:taskName(task), data.spent))
-                if run.step < #run.steps then
-                    run.step = run.step + 1
-                    self:startStep(run)
-                elseif run.loop then
-                    run.step, run.round = run.loopFrom, run.round + 1
-                    note(run, string.format("Round %d, from step %d", run.round, run.step))
-                    self:startStep(run)
-                else
+                local nextStep, cameRound = self:nextStep(run, run.step)
+                if not nextStep then
                     note(run, "Finished")
                     self:endRun(run, "done")
+                else
+                    if cameRound then
+                        run.round = run.round + 1
+                        note(run, string.format("Round %d, from step %d", run.round, nextStep))
+                    end
+                    run.step = nextStep
+                    self:startStep(run)
                 end
             elseif status == "failed" then
                 note(run, string.format("Gave up: %s", self:taskName(task)))
