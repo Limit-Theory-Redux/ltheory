@@ -45,19 +45,15 @@ Every frame `CelestialLightingSystem` asks `NebulaCloudSystem:blobsNear(eye, max
 1. The additive blobs nearest by the distance to their surface go in first.
 2. Then the carving blobs of the clouds those belong to. Up to a quarter of the slots are kept for carving blobs, so a cloud keeps its lanes and holes.
 3. Any slots left go to further additive blobs.
-4. The list ends sorted near to far, the order the fog pass composites them in.
+4. The list ends sorted near to far.
 
-**The march.** `light/volfog` marches the blobs per pixel, alongside the haze. Each additive blob the view ray crosses is sampled `steps` (6) times across its own interval, up to the surface's depth. At each sample:
-- **Density:** `(1 - r²)²` inside the ellipsoid, times what the carving blobs leave there.
-- **Wisps:** three octaves of value noise, at a quarter, a tenth and a twenty-fifth of the haze's finest cell. The finer two are warped by the coarse one, so the smooth shells break into filaments and knots. `wispiness` (0.8) sets how much.
-- **Starlight:** dimmed by the planets' shadows, and by the blob's own dust between the sample and the star (`selfShadow`, 0.8). That is what makes the far side dark. A third of the light falls off four times slower, standing in for light scattered many times inside the dust.
+**In the fog's grid.** The clouds are part of the space fog: `light/fog_fill` evaluates the blobs at every froxel of its grid, beside the haze and the ion storms ([the renderer guide](../engine/renderer.md#the-space-fog) has the passes). At each froxel:
+- **Density:** `(1 - r²)²` inside each additive blob's ellipsoid, times what the carving blobs leave there.
+- **Wisps:** three octaves of value noise, at a quarter, a tenth and a twenty-fifth of the haze's finest cell. The finer two are warped by the coarse one, so the smooth shells break into filaments and knots. `wispiness` (0.8) sets how much. An octave finer than a froxel across gives its mean; along the view rays, each frame samples another depth in the froxel and the grid keeps a blend of the frames, so the wisps average out there instead of flickering.
+- **Starlight:** dimmed by the planets' shadows, by the star's shadow map, and by the blob's own dust between the froxel and the star (`selfShadow`, 0.8). That is what makes the far side dark. A third of the light falls off four times slower, standing in for light scattered many times inside the dust.
 - **Scattering:** the starlight scatters with a forward lobe (Henyey-Greenstein g = 0.4, plus a constant floor), times `scatter`. The nebula's own light adds `ambient` (0.6).
 - **Colour:** times the blob's tint.
 
-The clouds' light and transmittance join the haze's into the one `c * a + rgb` the composite applies to each surface:
-1. The haze fades the surface toward its colour.
-2. The clouds in front dim that and add their light.
+The grid accumulates the froxels from the eye. A cloud's light is not veiled by the haze in front of it: a cloud stands out of the haze, because it *is* the haze, thickened. Its dust dims everything behind it, the haze's light included.
 
-So a coloured cloud doesn't pull the global haze toward its tint. A cloud stands out of the haze unveiled: it *is* the haze, thickened.
-
-**Through atmospheres.** A planet's atmosphere is drawn after the composite and puts the haze on itself, so it would show unveiled through a cloud in front of it. The fog pass therefore also writes the clouds alone to a second target. The atmosphere reads it at its pixel after its own haze, so a planet and its atmosphere sit in the cloud together. That target is at a quarter of the resolution on each axis, so the atmosphere's rim can show a faint step inside a cloud.
+**Through surfaces.** Everything takes the fog at its own depth: the lighting composite for the opaque scene, and each translucent shader for itself (`applyFog`). A planet and its atmosphere and ring therefore sit in a cloud together, and a cloud in front of them veils all three alike. The grid has 160 froxels across the screen, so a cloud's edge and its finest wisps are as sharp as a froxel.
