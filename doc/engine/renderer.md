@@ -183,6 +183,34 @@ None of these belong in per-frame rendering except the automatic frame pacing.
 - **A render pass:** a `RenderPassDesc` with its attachments and load ops,
   `beginPass`, pipeline, inputs, draws, `finish` (see `RenderCoreSystem`).
 
+## Space lighting passes
+
+`RenderCoreSystem:deferredLighting` lights the G-buffer in this order. What each effect looks like is in [Space lighting](../script/space-lighting.md).
+
+| Pass | Shader | Target | What it does |
+|---|---|---|---|
+| `Lighting.ao` | `light/ssao` | `dsBuffer1` (¼ resolution per axis) | The share of the sky each point sees, for the ambient light |
+| `Lighting` | `light/global` | `buffer2` (cleared) | The nebula's ambient light, times the AO upsampled by depth (`include/ssao_upsample`) |
+| `Lighting` | `light/directional` | `buffer2`, added | The star: occluder spheres' shadows and planetshine |
+| `Lighting` | `light/point` | `buffer2`, added | Stations, engines, weapons |
+| `Lighting.fog` | `light/volfog` | `dsBuffer0` (¼ resolution per axis) | rgb: the light the haze scatters toward the eye; a: the transmittance to the surface |
+| `Lighting.composite` | `light/composite` | `buffer1` | Albedo × lighting, then through the fog: a bilateral upsample over the 4×4 fog texels round each pixel, weighted by depth |
+
+After the alpha pass come the god rays, still before bloom:
+
+| Pass | Shader | Target | What it does |
+|---|---|---|---|
+| `GodRays.march` | `light/godray_march` | `dsBuffer1` | The unblocked light round the star, marched toward it on screen |
+| `GodRays.apply` | `light/godray_apply` | `buffer0`, added | The rays upsampled, faded off screen, never NaN or infinity |
+
+The god rays are skipped on the CPU unless the star is in front of the camera and within half a screen of the view (`CameraManager:projectDirection`).
+
+The view block carries what every shader needs for this lighting:
+- `starDir`, with the haze's strength in its `w` (`Renderer:setSpaceHaze`);
+- the star's light colour (`Renderer:setStarLight`).
+
+Materials drawn after the composite (rings, atmospheres) read the haze from these through `include/space_fog.glsl`, so they need no extra bindings. `dsBuffer0` and `dsBuffer1` are only free between these passes and bloom, which uses them next.
+
 ## Debugging
 
 - `LTHEORY_WGPU_FATAL=1` makes the first wgpu validation error panic (the

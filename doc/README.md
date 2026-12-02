@@ -25,5 +25,6 @@
    - [Sensors](script/sensors.md)
    - [HUD holograms](script/hud-holograms.md)
    - [Local nebula and dust clouds](script/nebula-clouds.md)
+   - [Space lighting: rings, haze, god rays and ambient light](script/space-lighting.md)
 1. [Full structure](LTheory%20Full%20Restructure.md)
 1. [Control keys](GameControlKeys.txt)
