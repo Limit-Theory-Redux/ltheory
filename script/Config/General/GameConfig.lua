@@ -100,7 +100,7 @@ Config.game = {
         chargeRequired  = 3.0,     -- seconds holding T to activate
         -- The jump out: the multiplier climbs geometrically from 1 to its cap in 1 / rampUpSpeed
         -- seconds (a snap: slow off the line, then a whip to full speed)
-        rampUpSpeed     = 1 / 0.6,
+        rampUpSpeed     = 1 / 0.35,
         -- The multiplier falls toward a lower cap with this rate (1/s): the autopilot's braking onto a
         -- goal, slow enough for the ship to keep turning onto it
         rampDownSpeed   = 1.5,
