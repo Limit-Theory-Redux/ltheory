@@ -122,7 +122,7 @@ Docs: [navigation guide](guide.md), [navigation orders](navigation.md), [system 
 
 **Flown route** (`Nav.routeFlown`) — the path the ship has flown under the order's current plan. [Queue and status](navigation.md#queue-and-status).
 
-**Follow** — an order and a behaviour that hold a slot in the leader's axes and match its velocity. [Orbit and Follow](navigation.md#orbit-and-follow), [Behaviours](../../engine/nav.md#behaviours).
+**Follow** — an order and a behaviour that hold a slot in the leader's level frame and match its velocity. [Orbit and Follow](navigation.md#orbit-and-follow), [Behaviours](../../engine/nav.md#behaviours).
 
 **Frame** (an order's) — the entity whose body a MoveTo's point rides on, with the point's offset kept in world axes. [Kinds of order](navigation.md#kinds-of-order).
 
@@ -280,7 +280,7 @@ Docs: [navigation guide](guide.md), [navigation orders](navigation.md), [system 
 
 **Side memory** — the side on which an agent passed the first sphere at the last step; it is kept while the candidate on it is clear. [Obstacle avoidance](../../engine/nav.md#obstacle-avoidance).
 
-**Slot** (Follow) — the offset in the leader's axes (right, up, forward) a follower holds. [Orbit and Follow](navigation.md#orbit-and-follow).
+**Slot** (Follow) — the offset (right, up, forward) a follower holds in the leader's level frame: its nose, with the system's up (+y), so the leader's banking and rolling don't swing it. The frame carries over from step to step and never flips, as the leader loops or dives through vertical too; the navigation world owns it (`NavWorld:slotPoint`, `Nav.slotPoint`). [Orbit and Follow](navigation.md#orbit-and-follow).
 
 **Slot** (engine) — an agent's id; `removeAgent` frees it and the next agent takes the lowest free one. [Engine wrapper](../../engine/nav.md#engine-wrapper-navworld).
 
