@@ -493,13 +493,18 @@ documented in `doc/script/savegame.md` and `ai/savegame.md` there). The strategi
 any other module does:
 
 - Every saved thing is a **kind**: a stable string id with an integer schema version, starting at 1
-  and bumped when its stored shape changes. A component's kind id is its class name; a section's is
-  dotted (`ai.model.civ`, `ai.signals.combat.shipLost`).
+  and bumped when its stored shape changes. A component's kind id is its class name (stored in the
+  section `ecs.c.<ComponentId>`); a section's is dotted (`ai.model.civ`, `ai.signals.combat.shipLost`).
 - Kinds are declared next to the code that owns them, in `script/Modules/<Module>/Save.lua`:
   `SaveSchema.component(Cls, { version, fields, ... })` for a saved component,
   `SaveSchema.transient(Cls, { reason })` for one that is rebuilt (every component class is one or the
-  other), `SaveGame.section { id, version, order, save, load }` for whole subsystems (`order < 0` loads
-  before the entities), and `SaveGame.rng(name, getter)` for a random generator's state.
+  other), `SaveGame.section { id, version, order, save, load, optional }` for whole subsystems
+  (`order < 0` loads before the entities), and `SaveGame.rng(name, getter)` for a random generator's
+  state. A section is required unless `optional = true`: a build that can't read a required section
+  refuses the whole save, with a message, before the running game is torn down. Every strategic
+  section is optional (7.3 says what happens without it), and no strategic component is `required`.
+- Saved data is plain Lua: nil, booleans, numbers, strings and tables without cycles; no functions or
+  cdata (raw bytes go in a string).
 - Entity references are stored only through the scheme's field types (`entity`, `entityId`, lists,
   id maps) or `ctx:refOf` / `ctx:idOf`, and item ids through `item` / `itemMap`, so both are remapped
   on load.
@@ -510,7 +515,9 @@ any other module does:
   chained from the saved version up to the current one. `ctx` reaches other kinds' loaded data (to move
   a field between kinds) and the load report (`ctx:report(...)`).
 - Unknown kinds, versions newer than the running code, and kinds with no migration path are skipped
-  and listed in the load report, never a crash.
+  and listed in the load report, never a crash. Optional sections and component kinds the build
+  doesn't know are kept and written back on the next save, their entity references remapped, so a
+  newer kind survives a trip through an older build.
 - The container (header, sections, a CRC32 per section, deflate) has its own format version, apart
   from the kinds' versions.
 
@@ -574,8 +581,8 @@ These sit on top of the save scheme's per-kind versions:
 
 - **Backward** (old save, new game): always loads, by migrations and defaults.
 - **Forward** (new save, old game): what the old game can read loads; newer kinds are skipped and
-  reported, not misread. Skipped kinds are not carried along: saving again in the old game writes only
-  what it knows, and the load report says what was dropped.
+  reported, not misread, and kept: saving again in the old game writes them back unchanged, so the
+  newer game finds them again.
 - **The fingerprint** (`ai.registry`) says exactly which strategic entries changed since the save.
 - **Fixture saves.** Every release that changes a strategic kind keeps a small saved game in
   `script/States/App/Tests/Fixtures/Strategy/`, and a test loads each into the current game (section
