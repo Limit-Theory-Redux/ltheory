@@ -9,7 +9,6 @@ local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
-local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
@@ -52,8 +51,6 @@ function CombatAgentSystem:registerVars()
     -- The share of each cargo a raid takes, and how far a raid turns the victim's faction.
     self.raidShare = 0.3
     self.raidPenalty = 0.2
-    -- The share of the loot's start price a raider's fence pays.
-    self.fenceShare = 0.5
     -- After a raid, or when security drives it off, a pirate leaves victims alone this long.
     self.pirateCooldownS = 60
     -- Followers keep this far behind their target, in metres.
@@ -401,7 +398,7 @@ function CombatAgentSystem:raid(ship, agent, now)
     if now - agent.closeSince < self.raidS then return end
 
     local hold, cargo = ship:get(Economy.Inventory), victim:get(Economy.Inventory)
-    local taken = 0
+    local taken, loot = 0, {}
     if hold and cargo then
         for itemId in pairs(cargo:getInventory()) do
             local quantity = math.floor(InventoryManager:count(cargo, itemId) * self.raidShare)
@@ -409,8 +406,7 @@ function CombatAgentSystem:raid(ship, agent, now)
             if quantity > 0 and InventoryManager:remove(cargo, itemId, quantity) then
                 InventoryManager:add(hold, itemId, quantity)
                 taken = taken + quantity
-                agent.lastLoot = agent.lastLoot or {}
-                agent.lastLoot[itemId] = (agent.lastLoot[itemId] or 0) + quantity
+                loot[itemId] = (loot[itemId] or 0) + quantity
             end
         end
     end
@@ -418,27 +414,12 @@ function CombatAgentSystem:raid(ship, agent, now)
     local victimFaction, own = FactionManager:factionOf(victim), FactionManager:factionOf(ship)
     if victimFaction and own then FactionManager:adjust(victimFaction, own, -self.raidPenalty) end
     require("Modules.Factions.Systems.ThreatSystem"):reportRaid(victim, ship)
-    -- Loot an owner's Steal contract wants goes to its station, for the contract's fee. A raider
-    -- whose faction keeps a den (`FenceSystem`) carries the rest there to sell; else it is fenced at
-    -- once for a share of its start price.
+    -- Loot an owner's Steal contract wants goes to its station, for the contract's fee. The rest stays
+    -- in the raider's hold: it sells it at its faction's den (`FenceSystem`), whose fence pays from its
+    -- own account. A raider with no den has nowhere to sell it, and keeps it; no credits are made for
+    -- it (the recipes' income is the economy's only source of them).
     local Projects = require("Modules.Projects.Managers.ProjectMethods")
-    for itemId, quantity in pairs(agent.lastLoot or {}) do
-        local handed = Projects.payStolen(ship, itemId, quantity)
-        if handed > 0 then agent.lastLoot[itemId] = quantity - handed end
-    end
-    local fenced = 0
-    local den = require("Modules.Economy.Systems.FenceSystem"):fenceOf(own)
-    for itemId, quantity in pairs(not den and agent.lastLoot or {}) do
-        fenced = fenced + quantity * MarketplaceSystem:getStartPrice(itemId) * self.fenceShare
-        InventoryManager:remove(hold, itemId, quantity)
-    end
-    agent.lastLoot = nil
-    if fenced > 0 then
-        AccountManager:deposit(AccountManager:accountOf(ship), math.floor(fenced), "loot")
-        local economic = PeopleManager:commandOf(ship, Economy.EconomyAgent)
-        if economic then economic:addEarnings("raid", math.floor(fenced)) end
-        PeopleManager:reportEarnings(ship, "raid", math.floor(fenced))
-    end
+    for itemId, quantity in pairs(loot) do Projects.payStolen(ship, itemId, quantity) end
     Log.Debug("[CombatAgent] %s raided %s for %d units", tostring(ship), tostring(victim), taken)
     agent.cooldownUntil, agent.target, agent.closeSince = now + self.pirateCooldownS, nil, nil
     self:dropOrder(agent)

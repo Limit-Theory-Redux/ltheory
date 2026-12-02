@@ -95,8 +95,11 @@ end
 function ShieldSystem:registerVars()
     ---@type table<integer, table[]> Entity id -> its recent hits {dir (mesh axes), at}
     self.hits = {}
-    ---@type table<integer, number> Entity id -> when its shield last took a hit
+    ---@type table<integer, number> Entity id -> when its shield last absorbed damage (`time`)
     self.lastHitAt = {}
+    -- Simulated seconds, advanced at PreSim: the recharge delay runs with the game's time, so it
+    -- stretches with time acceleration as the recharge does, and stops while the game is paused.
+    self.time = 0
     system = self
 end
 
@@ -105,13 +108,20 @@ function ShieldSystem:registerEvents()
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
 end
 
----A shot struck a ship's shield at `position`: its recharge waits, and its bubble shows the hit.
+---A ship's shield absorbed damage: its recharge waits `RECHARGE_DELAY_S` of simulated time. Called
+---where the damage is applied, whatever the shot looks like.
+---@param targetId integer|nil
+function ShieldSystem:absorbed(targetId)
+    if targetId then self.lastHitAt[targetId] = self.time end
+end
+
+---A shot struck a ship's shield at `position`: its bubble shows the hit (the recharge is held off by
+---`absorbed`, where the damage is applied).
 ---@param targetId integer|nil
 ---@param position Position|Vec3f|nil World
 function ShieldSystem:hit(targetId, position)
     if not targetId then return end
     local now = Engine:getTime()
-    self.lastHitAt[targetId] = now
     local ship = Registry:getEntityById(targetId)
     local rbc = ship and ship:get(Physics.RigidBody)
     local body = rbc and rbc:getRigidBody()
@@ -172,13 +182,18 @@ end
 function ShieldSystem:onPreSim(data)
     local dt = data:deltaTime()
     if dt <= 0 then return end
-    local now = Engine:getTime()
+    self.time = self.time + dt
     for entity, defense in Registry:iterEntities(Constructs.Defense) do
         if defense:getMaxShield() > 0 and defense:getCurrentShield() < defense:getMaxShield()
-            and now - (self.lastHitAt[entity.id] or -math.huge) >= RECHARGE_DELAY_S then
+            and self.time - (self.lastHitAt[entity.id] or -math.huge) >= RECHARGE_DELAY_S then
             defense:update(dt)
         end
     end
+    -- A delay that has run out is forgotten, so ships that are gone leave nothing behind.
+    for id, at in pairs(self.lastHitAt) do
+        if self.time - at >= RECHARGE_DELAY_S then self.lastHitAt[id] = nil end
+    end
+    local now = Engine:getTime()
     for id, hits in pairs(self.hits) do
         if now - hits[#hits].at >= HIT_S then self.hits[id] = nil end
     end

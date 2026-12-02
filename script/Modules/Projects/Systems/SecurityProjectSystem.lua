@@ -160,7 +160,12 @@ function SecurityProjectSystem:check()
         end
     end
 
+    -- Every open Destroy project's target is followed, whoever opened it (the player's too), so its
+    -- bounty finds who hit it last.
     local bountied = covered("Destroy", "entity")
+    for id in pairs(bountied) do
+        if self.lastHit[id] == nil then self.lastHit[id] = false end
+    end
     for _, spot in ipairs(threats:getHotspots()) do
         local payer = spot.payer
         if payer and Registry:hasEntity(payer) and spot.faction and Registry:hasEntity(spot.faction) then
