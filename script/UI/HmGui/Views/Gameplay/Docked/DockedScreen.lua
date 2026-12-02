@@ -14,6 +14,7 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
+local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
 local Commodities = require("UI.HmGui.Views.Gameplay.Docked.Commodities")
 local Projects = require("UI.HmGui.Views.Gameplay.Docked.Projects")
 local CargoHold = require("UI.HmGui.Views.Gameplay.Docked.CargoHold")
@@ -39,10 +40,13 @@ local MIN_W, MIN_H = 1820, 1000
 local RAIL_W = 236
 local TOP_H = 44
 
--- Seconds between reads of the market, and how long a message shows.
+-- Seconds between reads of the market, and how long a message shows (not counting while the mouse is
+-- on it); the news feed keeps the latest messages to read back.
 local REFRESH_S = 0.25
-local MESSAGE_S = 4.0
+local MESSAGE_S = 9.0
 local MESSAGE_FADE_S = 0.6
+local NEWS_KEPT = 50
+local NEWS_W = 460
 
 -- The rail's screens by section; `draw` marks a built one.
 local SECTIONS = {
@@ -50,13 +54,15 @@ local SECTIONS = {
         { name = "Cargo hold", draw = CargoHold.draw }, { name = "Loadout", draw = Loadout.draw },
         { name = "Ship overview", draw = ShipOverview.draw }, { name = "Scanner database" },
     } },
+    -- Contracts are the jobs the player does, so they sit with the occupation; Finances is money
+    -- moving, so it sits with the market (BFett's tester).
     { title = "Occupation", items = {
         { name = "Fleets", draw = Fleets.draw }, { name = "Projects", draw = Projects.draw },
-        { name = "Factions", draw = FactionsScreen.draw }, { name = "Finances", draw = Finances.draw },
+        { name = "Contracts", draw = Contracts.draw }, { name = "Factions", draw = FactionsScreen.draw },
     } },
     { title = "Market", items = {
         { name = "Commodities", draw = Commodities.draw },
-        { name = "Global market", draw = GlobalMarket.draw }, { name = "Contracts", draw = Contracts.draw },
+        { name = "Global market", draw = GlobalMarket.draw }, { name = "Finances", draw = Finances.draw },
         { name = "Data & intel", draw = DataIntel.draw },
         { name = "Shipyard", draw = Shipyard.draw },
     } },
@@ -70,11 +76,18 @@ local visit = { stationId = nil, creditsAtDock = 0 }
 local ctx = {
     station = nil, stationName = "", rows = {},
     notify = function(text) DockedScreen.notify(text) end,
-    refresh = function() visit.refreshLeft = 0 end,
+    refresh = function()
+        visit.refreshLeft = 0
+        Cache.clear()
+    end,
 }
 local ownerName = ""
----@type { text: string, left: number }|nil The message showing, with its seconds left
+---@type { text: string, left: number, hover: boolean }|nil The message showing, with its seconds left
 local message = nil
+---@type { text: string, at: number }[] The latest messages, the newest first, with when they came (clock seconds)
+local news = {}
+local unread = 0
+local newsOpen = false
 local clock, lastTime
 
 ---@param entity Entity|nil
@@ -102,7 +115,10 @@ end
 ---Shows a short message in the top strip for a few seconds.
 ---@param text string
 function DockedScreen.notify(text)
-    message = { text = text, left = MESSAGE_S }
+    message = { text = text, left = MESSAGE_S, hover = false }
+    table.insert(news, 1, { text = text, at = clock and clock:getElapsed() or 0 })
+    if #news > NEWS_KEPT then news[#news] = nil end
+    if not newsOpen then unread = unread + 1 end
 end
 
 ---Follows the docking: a new visit starts when the ship docks at a station (its trades list starts
@@ -116,6 +132,7 @@ function DockedScreen.update(station)
     if not station then return end
     visit.creditsAtDock = PlayerManager:credits()
     visit.refreshLeft = 0
+    Cache.clear()
     message = nil
     ctx.station, ctx.stationName = station, nameOf(station)
     local faction = FactionManager:factionOf(station)
@@ -165,6 +182,9 @@ local function drawRail()
     if math.abs(delta) >= 1 then
         Style.text(Style.signed(delta), 12, delta > 0 and C.UpInk or C.DownInk, F.Number)
     end
+    -- What the projects' pools set aside of it.
+    local aside = require("Modules.Player.Managers.PlayerOperations"):setAside()
+    if aside >= 1 then Style.text(string.format("%s in pools", Style.thousands(math.floor(aside))), 11, C.Ink3, F.Regular) end
     Gui:endContainer()
     Gui:endContainer()
     Style.rect(nil, 1, C.Line2)
@@ -255,10 +275,12 @@ local function drawTopStrip()
         Gui:endContainer()
     end
     Style.fill()
-    -- The latest message, fading out at the end of its time; it covers nothing there.
+    -- The latest message, fading out at the end of its time (it waits while the mouse is on it, and
+    -- the cross closes it); it covers nothing there.
     if message then
         local alpha = math.min(1, message.left / MESSAGE_FADE_S)
         Gui:beginHorizontalContainer()
+        message.hover = Style.hover()
         Gui:setPadding(12, 5)
         Gui:setSpacing(8)
         Gui:setChildrenVerticalAlignment(AlignVertical.Center)
@@ -267,11 +289,66 @@ local function drawTopStrip()
         Gui:setBorderColor(Color(C.Holo.r, C.Holo.g, C.Holo.b, 0.6 * alpha))
         Style.icon(Style.Icon.Check, 11, Color(C.Cyan.r, C.Cyan.g, C.Cyan.b, alpha))
         Style.text(message.text, 13, Color(C.Ink.r, C.Ink.g, C.Ink.b, alpha), F.Medium)
+        if Style.button("×", 22, 20, Style.Button.Plain, 13) then message = nil end
         Gui:endContainer()
     end
-    Style.text("J  UNDOCK", 11, C.Ink3, F.Medium)
+    -- The news feed: every message of this session, to read back.
+    local look = newsOpen and Style.Button.Selected or Style.Button.Plain
+    if Style.button(unread > 0 and string.format("NEWS  %d", unread) or "NEWS", 74, 26, look, 12) then
+        newsOpen = not newsOpen
+        unread = 0
+    end
+    -- The key hint, when no message needs the room.
+    if not message then Style.text("J  UNDOCK", 11, C.Ink3, F.Medium) end
     Gui:endContainer()
     Style.rule()
+end
+
+---How long ago a news item came, in words.
+---@param seconds number
+---@return string
+local function ago(seconds)
+    if seconds < 60 then return "just now" end
+    if seconds < 3600 then return string.format("%d min ago", math.floor(seconds / 60)) end
+    return string.format("%d h ago", math.floor(seconds / 3600))
+end
+
+---The news feed, open over the top right of the screen: the latest messages, the newest first.
+local function drawNews()
+    Gui:beginVerticalContainer()
+    Gui:setFixedWidth(NEWS_W)
+    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)
+    Gui:setBackgroundColor(C.PanelHi)
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(C.Line2)
+    Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
+    Gui:beginHorizontalContainer()
+    Gui:setPadding(14, 10)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    Style.text("NEWS FEED", 13, C.Ink, F.Medium)
+    Style.fill()
+    if #news > 0 and Style.button("Clear", 56, 24, Style.Button.Plain, 12) then news = {} end
+    if Style.button("×", 26, 24, Style.Button.Plain, 13) then newsOpen = false end
+    Gui:endContainer()
+    Style.rule()
+    if #news == 0 then
+        Gui:beginStackContainer()
+        Gui:setPadding(14, 14)
+        Style.text("Nothing yet: orders, contracts and projects report here.", 12, C.Ink3, F.Regular)
+        Gui:endContainer()
+    end
+    local now = clock and clock:getElapsed() or 0
+    for i = 1, math.min(#news, 14) do
+        local item = news[i]
+        Gui:beginHorizontalContainer()
+        Gui:setPadding(14, 7)
+        Gui:setSpacing(12)
+        Style.cell(ago(now - item.at), 78, 11, C.Ink3, F.Number)
+        Style.wrapped(item.text, 13, C.Ink, F.Regular, NEWS_W - 130)
+        Gui:endContainer()
+        Style.rule(C.Line3)
+    end
+    Gui:endContainer()
 end
 
 ------------------------------------------------------------------------------
@@ -282,8 +359,9 @@ function DockedScreen.draw()
     local now = clock:getElapsed()
     local dt = lastTime and math.min(0.1, now - lastTime) or 0
     lastTime = now
+    Cache.tick(dt)
 
-    if message then
+    if message and not message.hover then
         message.left = message.left - dt
         if message.left <= 0 then message = nil end
     end
@@ -315,6 +393,7 @@ function DockedScreen.draw()
             if item.name == screen and item.draw then item.draw(ctx) end
         end
     end
+    if newsOpen then drawNews() end
     Gui:endContainer()
     Gui:endContainer()
     Gui:endContainer()
