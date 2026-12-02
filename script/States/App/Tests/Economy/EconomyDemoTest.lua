@@ -2,8 +2,8 @@
 --   * every ship docks at a station (a ship without a job docks to wait), and ships leave their ports;
 --   * a trade run buys at one station and sells at another; ore that was mined is sold;
 --   * every station's market trades, and every station's production finishes cycles;
---   * credits are kept: the stations' and ships' balances and the credits held in open bids add up
---     to the start's plus the income the colonies were paid.
+--   * credits are kept: the stations' and people's balances, the credits held in open bids and in
+--     the projects' escrow add up to the start's plus the income the colonies were paid.
 -- The run ends when the work has been seen, not after a time; a simulated-time limit turns a hang into
 -- a failure. Logs each failed check and ends with a failure exit code.
 
@@ -68,6 +68,10 @@ function DemoTest:totalCredits()
                 total = total + bid:get(Economy.Quantity):getQuantity() * bid:get(Economy.Price):getPrice()
             end
         end
+    end
+    -- What projects hold in escrow (an ended project's is back in an account, at 0).
+    for _, project in Registry:view(require("Modules.Projects.Components.ProjectComponent")) do
+        total = total + project.escrow
     end
     return total
 end
