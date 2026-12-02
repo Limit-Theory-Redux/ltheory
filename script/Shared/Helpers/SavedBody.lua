@@ -6,12 +6,6 @@ local PhysicsComponents = require("Modules.Physics.Components")
 
 local SavedBody = {}
 
--- A rotation goes into the body as floats and is normalized there, so it comes back a float's last
--- digit off: saved to a millionth (far below anything seen), it reads back as it was saved.
-local function quantized(x)
-    return math.floor(x * 1e6 + 0.5) / 1e6 + 0
-end
-
 ---@param entity Entity
 ---@return table|nil
 function SavedBody.capture(entity)
@@ -25,7 +19,7 @@ function SavedBody.capture(entity)
     -- `+ 0` turns a -0 into 0, which a rebuilt body gives back: a save then writes the same bytes.
     return {
         pos = { p.x + 0, p.y + 0, p.z + 0 },
-        rot = { quantized(q.x), quantized(q.y), quantized(q.z), quantized(q.w) },
+        rot = { q.x + 0, q.y + 0, q.z + 0, q.w + 0 },
         vel = { v.x + 0, v.y + 0, v.z + 0 },
         spin = { w.x + 0, w.y + 0, w.z + 0 },
         scale = body:getScale() + 0,
