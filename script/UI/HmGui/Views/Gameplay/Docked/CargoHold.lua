@@ -14,7 +14,7 @@ local F = Style.Font
 local CargoHold = {}
 
 local COLUMNS = { { "Item", nil }, { "Units", 100, AlignHorizontal.Right }, { "Mass", 100, AlignHorizontal.Right },
-    { "Bid here", 130, AlignHorizontal.Right }, { "Contract", 110, AlignHorizontal.Right }, { "Worth here", 150, AlignHorizontal.Right },
+    { "You paid", 120, AlignHorizontal.Right }, { "Bid here", 130, AlignHorizontal.Right }, { "Contract", 110, AlignHorizontal.Right }, { "Worth here", 150, AlignHorizontal.Right },
     { "", 120 } }
 
 ---Draws the Cargo hold screen into the content area.
@@ -62,6 +62,11 @@ function CargoHold.draw(ctx)
             Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
             Style.cell(tostring(item.count), 100, 14, C.Ink, F.Number, AlignHorizontal.Right)
             Style.cell(string.format("%.0f", item.mass), 100, 14, C.Ink2, F.Number, AlignHorizontal.Right)
+            -- What the player paid a unit on average (PlayerTrade:averagePaid), green when the bid here is higher.
+            local paid = PlayerTrade:averagePaid(item.itemId)
+            local paidColor = C.Ink3
+            if paid and row and row.bid then paidColor = row.bid >= paid and C.UpInk or C.DownInk end
+            Style.cell(paid and Style.thousands(paid) or "-", 120, 14, paidColor, F.Number, AlignHorizontal.Right)
             Style.cell(row and row.bid and tostring(row.bid) or "-", 130, 14, row and row.bid and C.Ink or C.Ink3, F.Number, AlignHorizontal.Right)
             Style.cell(row and row.fee > 0 and ("+" .. row.fee) or "", 110, 14, C.UpInk, F.Number, AlignHorizontal.Right)
             Gui:beginStackContainer()
