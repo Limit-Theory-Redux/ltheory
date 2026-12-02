@@ -33,6 +33,9 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field capital boolean Its owner's capital
 ---@field z number|nil Height, in a galaxy with height (`fromGalaxy`)
 ---@field cluster integer|nil The galaxy's cluster it lies in (`fromGalaxy`)
+---@field danger number 0..1, how hostile it is to settle (the galaxy's; 0 on a stand-in disc)
+---@field region string|nil The galaxy's part it lies in (`fromGalaxy`)
+---@field resources table<string, number>|nil Richness by kind, 0..1 (`fromGalaxy`)
 
 ---@class CivFaction
 ---@field id integer
@@ -50,6 +53,8 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field wars integer The wars it is in now
 ---@field lastWar integer|nil The event of the last war it went into
 ---@field foundingEvent integer|nil The event that founded it (a founding or a schism)
+---@field cradle integer|nil The system it rose in: a founder's first capital, a breakaway's own system
+---@field origin string[] What its cradle made it (`CivModel.Origin`): traits that bend what it does
 
 ---A galaxy's civilizations over centuries, coarsely (doc/script/history.md): star systems with their
 ---population, stations and credits, factions with their treasury, fleet, research and era, and the
@@ -79,6 +84,14 @@ local CivModel = Class("CivModel", function(self, options)
     self.nextFactionId = 1
     -- The most factions present in a system at once.
     self.maxHolders = options.maxHolders or 4
+    -- How hard a new system is to settle: 1 as calibrated, more leaves more of the galaxy
+    -- uncivilized, less civilizes more (`CivInvestmentProcess:settleNeighbour`).
+    self.settleDifficulty = options.settleDifficulty or 1
+    ---@type CivRemnant[] What the history left behind, for the live game to place later
+    self.remnants = {}
+    -- Remnants by a key of kind, system, faction and cause, to add to one (lookups only), and by system.
+    self.remnantIndex = {}
+    self.remnantsAt = {}
     -- With `profile`, the CPU seconds each process took, by name.
     ---@type table<string, number>|nil
     self.timings = options.profile and {} or nil
@@ -228,8 +241,8 @@ function CivModel:hasTrait(figure, trait)
     return false
 end
 
----A faction's aggression, as its ruler bends it: higher under an aggressive or cruel ruler, lower under
----a cautious or just one.
+---A faction's aggression, as its ruler and its cradle bend it: higher under an aggressive or cruel ruler
+---or from a dangerous cradle, lower under a cautious or just one or from a rich cradle.
 ---@param faction CivFaction
 ---@return number
 function CivModel:aggressionOf(faction)
@@ -239,6 +252,8 @@ function CivModel:aggressionOf(faction)
     if self:hasTrait(ruler, "cruel") then a = a + 0.15 end
     if self:hasTrait(ruler, "cautious") then a = a - 0.25 end
     if self:hasTrait(ruler, "just") then a = a - 0.1 end
+    if self:fromOrigin(faction, CivModel.Origin.Martial) then a = a + 0.15 end
+    if self:fromOrigin(faction, CivModel.Origin.Garden) then a = a - 0.1 end
     return math.max(0, a)
 end
 
@@ -256,7 +271,7 @@ function CivModel:generate(count, founders, links)
         self.systems[id] = {
             id = id, x = math.cos(angle) * r, y = math.sin(angle) * r, links = {}, owner = nil, holdings = {},
             freeStations = 0, freePop = 0, contested = false, stations = 0, pop = 0, credits = 0,
-            habitability = 0.3 + 0.7 * rng:getUniform(), capital = false,
+            habitability = 0.3 + 0.7 * rng:getUniform(), capital = false, danger = 0,
         }
     end
     -- Each system's nearest neighbours, both ways. A grid of cells keeps it near linear in `count`.
@@ -287,6 +302,7 @@ function CivModel:generate(count, founders, links)
         local faction = self:found(nil)
         self:settle(s, faction, 6)
         s.capital = true
+        self:setCradle(faction, s)
     end
 end
 
@@ -306,7 +322,7 @@ function CivModel:fromGalaxy(graph, founders, minHabitability)
             id = id, name = g.name, x = g.x, y = g.y, z = g.z, links = {}, owner = nil, holdings = {},
             freeStations = 0, freePop = 0, contested = false, stations = 0, pop = 0, credits = 0,
             habitability = minHabitability + (1 - minHabitability) * g.habitability, capital = false,
-            cluster = g.cluster,
+            cluster = g.cluster, danger = g.danger or 0, region = g.region, resources = g.resources,
         }
     end
     for _, l in ipairs(graph.links) do self:link(self.systems[l.a], self.systems[l.b]) end
@@ -336,7 +352,27 @@ function CivModel:fromGalaxy(graph, founders, minHabitability)
         local faction = self:found(nil)
         self:settle(pick, faction, 6)
         pick.capital = true
+        self:setCradle(faction, pick)
     end
+end
+
+---The distance between two systems, against the galaxy's mean link: 1 for a usual neighbour.
+---@param a CivSystem
+---@param b CivSystem
+---@return number
+function CivModel:reach(a, b)
+    if not self.meanLink then
+        local total, n = 0, 0
+        for _, s in ipairs(self.systems) do
+            for _, id in ipairs(s.links) do
+                local o = self.systems[id]
+                total, n = total + math.sqrt((s.x - o.x) ^ 2 + (s.y - o.y) ^ 2 + ((s.z or 0) - (o.z or 0)) ^ 2), n + 1
+            end
+        end
+        self.meanLink = n > 0 and total / n or 1
+    end
+    local d = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + ((a.z or 0) - (b.z or 0)) ^ 2)
+    return d / math.max(self.meanLink, 1e-6)
 end
 
 ---@param a CivSystem
@@ -381,6 +417,12 @@ function CivModel:settle(system, faction, stations)
     if not h then return end
     h.stations = h.stations + math.max(stations, system.freeStations)
     h.pop = math.max(h.pop, stations * self.rates.popPerStation * system.habitability * 0.5) + system.freePop
+    if system.freeStations > 0 then
+        -- Its ruins are lived in again.
+        for _, r in ipairs(self.remnantsAt[system.id] or {}) do
+            if r.kind == CivModel.Remnant.Ruins and not r.resettled then r.resettled = self.year end
+        end
+    end
     system.freeStations, system.freePop = 0, 0
     system.name = system.name or faction.culture:placeName(self.rng)
     if not system.owner then
@@ -457,12 +499,15 @@ function CivModel:shift(system, from, toFaction, share, kept)
     return stations
 end
 
----Takes the faction out of the system: its stations and people stay, held by no one.
+---Takes the faction out of the system: its stations and people stay, held by no one, as ruins
+---(`remnant`) when there is a station's worth.
 ---@param system CivSystem
 ---@param factionId integer
-function CivModel:release(system, factionId)
+---@param cause integer|nil The event that made it leave
+function CivModel:release(system, factionId, cause)
     for i, h in ipairs(system.holdings) do
         if h.faction == factionId then
+            if h.stations >= 0.5 then self:remnant(CivModel.Remnant.Ruins, system, factionId, h.stations, cause) end
             system.freeStations = system.freeStations + h.stations
             system.freePop = system.freePop + h.pop
             table.remove(system.holdings, i)
@@ -474,14 +519,96 @@ function CivModel:release(system, factionId)
     self:tally(system)
 end
 
----A faction falls: out of every system it was in, its stations left to whoever comes next.
+---A faction falls: out of every system it was in, its stations left as ruins to whoever comes next.
 ---@param faction CivFaction
-function CivModel:dissolve(faction)
+---@param cause integer|nil The event of its fall
+function CivModel:dissolve(faction, cause)
     faction.alive = false
+    faction.fell = self.year
     self:changed()
     for _, s in ipairs(self.systems) do
-        if s.owner == faction.id or self:holding(s, faction.id) then self:release(s, faction.id) end
+        if s.owner == faction.id or self:holding(s, faction.id) then self:release(s, faction.id, cause) end
     end
+end
+
+-- Origins and remnants ------------------------------------------------------------------------------
+
+---What a faction's cradle can make it, and how each bends what it does:
+--- - hardy (a harsh cradle, habitability under 0.45): settles harsh systems more easily;
+--- - garden (a rich cradle, 0.8 or more): content, less aggressive;
+--- - martial (a dangerous cradle, danger 0.5 or more): more aggressive;
+--- - insular (a cradle with two links or fewer): founds fewer footholds abroad;
+--- - prospector (a cradle rich in rare resources or metals, 0.75 or 0.9 and more): puts more of its tax
+---   into research.
+CivModel.Origin = { Hardy = "hardy", Garden = "garden", Martial = "martial", Insular = "insular", Prospector = "prospector" }
+
+---Records the system a faction rose in and the traits it took from it (`Origin`).
+---@param faction CivFaction
+---@param system CivSystem
+function CivModel:setCradle(faction, system)
+    faction.cradle = system.id
+    local origin = {}
+    if system.habitability < 0.45 then origin[#origin + 1] = CivModel.Origin.Hardy end
+    if system.habitability >= 0.8 then origin[#origin + 1] = CivModel.Origin.Garden end
+    if (system.danger or 0) >= 0.5 then origin[#origin + 1] = CivModel.Origin.Martial end
+    if #system.links <= 2 then origin[#origin + 1] = CivModel.Origin.Insular end
+    local res = system.resources
+    if res and ((res.Rare or 0) >= 0.75 or (res.Metals or 0) >= 0.9) then origin[#origin + 1] = CivModel.Origin.Prospector end
+    faction.origin = origin
+end
+
+---Whether the faction's cradle gave it the trait.
+---@param faction CivFaction
+---@param trait string A `CivModel.Origin`
+---@return boolean
+function CivModel:fromOrigin(faction, trait)
+    for _, t in ipairs(faction.origin or {}) do if t == trait then return true end end
+    return false
+end
+
+---The kinds of remnant a history leaves (`CivRemnant.kind`).
+CivModel.Remnant = {
+    -- Stations a faction left behind: driven out, fallen or gone; lived in again once resettled.
+    Ruins = "ruins",
+    -- Stations wrecked in a war (raids, and what a takeover destroys).
+    Wreckage = "wreckage",
+    -- Ships lost in a system's battles of a war: a battlefield.
+    Battlefield = "battlefield",
+}
+
+---@class CivRemnant
+---@field id integer
+---@field kind string A `CivModel.Remnant`
+---@field system integer
+---@field faction integer Whose stations or ships they were (a battlefield: one side)
+---@field other integer|nil The enemy (a battlefield's other side, a wreck's destroyer)
+---@field year number When it began
+---@field last number When it last grew
+---@field amount number Stations (ruins, wreckage) or ships (a battlefield)
+---@field cause integer|nil The event that left it (a war, a collapse)
+---@field resettled number|nil Ruins: the year someone settled among them
+
+---Adds to what the history leaves in the system: one remnant per kind, system, faction and cause, which
+---grows as more is left (a war's raids on a system make one wreck field). Data only, for later.
+---@param kind string A `CivModel.Remnant`
+---@param system CivSystem
+---@param faction integer
+---@param amount number
+---@param cause integer|nil
+---@param other integer|nil
+function CivModel:remnant(kind, system, faction, amount, cause, other)
+    local key = kind .. ":" .. system.id .. ":" .. faction .. ":" .. (cause or 0)
+    local r = self.remnantIndex[key]
+    if r and not r.resettled then
+        r.amount, r.last = r.amount + amount, self.year
+        return
+    end
+    r = { id = #self.remnants + 1, kind = kind, system = system.id, faction = faction, other = other, year = self.year,
+        last = self.year, amount = amount, cause = cause }
+    self.remnants[r.id] = r
+    self.remnantIndex[key] = r
+    self.remnantsAt[system.id] = self.remnantsAt[system.id] or {}
+    table.insert(self.remnantsAt[system.id], r)
 end
 
 -- Holdings this small are gone: a fraction of a station with no ships.

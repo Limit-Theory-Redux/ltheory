@@ -25,14 +25,15 @@ end)
 ---@param systems integer The galaxy's size, when there is no `galaxy`
 ---@param galaxy GalaxyGraph|nil The game's galaxy (`Shared/Galaxy`): the history runs on it
 ---@param record number|nil Years between the frames kept for a timelapse; nil keeps none
+---@param settleDifficulty number|nil How hard new systems are to settle (`CivModel.settleDifficulty`, 1 by default)
 ---@return boolean seeded
-function Genesis:seed(seed, years, systems, galaxy, record)
+function Genesis:seed(seed, years, systems, galaxy, record, settleDifficulty)
     self.last = nil
     local layoutCmp
     for _, cmp in Registry:view(SpawningComponents.EconomyLayout) do layoutCmp = cmp break end
     if not layoutCmp or years <= 0 then return false end
     local clock = TimeStamp.Now()
-    local model = History.standard({ seed = seed })
+    local model = History.standard({ seed = seed, settleDifficulty = settleDifficulty })
     if galaxy then
         systems = #galaxy.systems
         model:fromGalaxy(galaxy, math.max(1, math.floor(systems / 12)))

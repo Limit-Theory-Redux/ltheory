@@ -9,7 +9,9 @@
 ---taken or wrecked is written to the chronicle when a war first wrecks a whole station in a system (a
 ---raid), or when a faction is
 ---driven out of a system it didn't control with a station or more there (a seizure); a system changing hands is the control
----process's conquest. Losses wear on the war: they add to its weariness.
+---process's conquest. Losses wear on the war: they add to its weariness. What a war leaves in a system
+---is kept as remnants (`CivModel:remnant`): the ships lost as its battlefield, the stations destroyed as
+---wreckage.
 ---@class CivConflictProcess
 local CivConflictProcess = Class("CivConflictProcess", function(self)
     self.name = "conflict"
@@ -71,16 +73,23 @@ function CivConflictProcess:battle(model, s, a, b, years)
     local lb = math.min(b.fleet, sa * rates.battleLoss * years)
     a.fleet, b.fleet = a.fleet - la, b.fleet - lb
     fa.fleet, fb.fleet = math.max(0, fa.fleet - la), math.max(0, fb.fleet - lb)
+    local r = model:relation(a.faction, b.faction)
+    -- The ships lost make the war's battlefield in the system.
+    if la + lb > 0 then
+        local first, second = a.faction, b.faction
+        if first > second then first, second = second, first end
+        model:remnant(model.Remnant.Battlefield, s, first, la + lb, r.warEvent, second)
+    end
     -- The stronger side presses its edge on the weaker's stations.
     local strong, weak, ratio = a, b, sa / sb
     if sb > sa then strong, weak, ratio = b, a, sb / sa end
     if weak.stations <= 0 or ratio <= 1 then return end
-    local r = model:relation(a.faction, b.faction)
     local before = weak.stations
     if ratio > rates.conquestRatio then
         local take = math.max(self.minTake, math.min(self.maxTake, (ratio - rates.conquestRatio) / 2)) * years
         if weak.stations - weak.stations * take < self.drivenOut then take = 1 end
-        model:shift(s, weak, strong.faction, math.min(1, take), self.kept)
+        local moved = model:shift(s, weak, strong.faction, math.min(1, take), self.kept)
+        model:remnant(model.Remnant.Wreckage, s, weak.faction, moved * (1 - self.kept), r.warEvent, strong.faction)
         if take >= 1 and before >= 1 and s.owner ~= weak.faction then
             local winner = model.factions[strong.faction]
             local admiral = model:figureFor(winner, "admiral")
@@ -90,6 +99,7 @@ function CivConflictProcess:battle(model, s, a, b, years)
     else
         local wrecked = weak.stations * self.raidShare * years
         weak.stations = weak.stations - wrecked
+        model:remnant(model.Remnant.Wreckage, s, weak.faction, wrecked, r.warEvent, strong.faction)
         weak.pop = weak.pop * (1 - self.raidShare * 0.5 * years)
         -- The chronicle tells of the first station a war wrecks in a system.
         if math.floor(before) > math.floor(weak.stations) and weak.raided ~= r.warEvent then

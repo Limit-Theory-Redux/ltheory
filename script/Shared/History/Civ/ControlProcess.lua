@@ -79,10 +79,10 @@ function CivControlProcess:capitalLost(model, loser, cause, byForce)
     end
     local count = 0
     for _, s in ipairs(model.systems) do if s.owner == loser.id then count = count + 1 end end
-    model:dissolve(loser)
     local ruler = model.figures[loser.ruler]
-    model:record(model.Kind.Collapse, { actors = { loser.id }, figures = ruler and not ruler.died and { ruler.id } or {},
+    local collapse = model:record(model.Kind.Collapse, { actors = { loser.id }, figures = ruler and not ruler.died and { ruler.id } or {},
         outcome = "capital", magnitude = 1 + count, cause = cause })
+    model:dissolve(loser, collapse)
     if ruler then model:retire(ruler, "fell with " .. loser.name) end
 end
 

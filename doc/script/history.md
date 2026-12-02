@@ -140,7 +140,7 @@ work at the galaxy's scale, the next three at the systems':
 | Process | What it does |
 |---|---|
 | `Economy` | Each holding's stations earn their net and pay their faction's tax, scaled by era, manning and war (an enemy in the system or next door); its people grow toward what its stations support. |
-| `Investment` | A faction keeps the fleet its stations call for and replaces attrition. Past a reserve, it builds stations where its people are and there is room, settles unowned neighbours, and founds footholds in neighbours' systems. A treasury past ten years of tax flows back into its systems. |
+| `Investment` | A faction keeps the fleet its stations call for and replaces attrition. Past a reserve, it builds stations where its people are and there is room, settles unowned neighbours within its reach, and founds footholds in neighbours' systems. A treasury past ten years of tax flows back into its systems. |
 | `Diplomacy` | Tension builds along shared borders: links between two factions' systems, and more for each system both hold stations in. Past a threshold they go to war; weariness ends a war in a treaty, sooner for a side that has lost half of what it went to war with. |
 | `Deployment` | Fleets: at peace, spread over a faction's holdings by stations. At war, most go to the front: its own systems an enemy fleet came into, then the least defended enemy systems next to its own. |
 | `Conflict` | Battles, system by system, wherever two factions at war are both present: each loses ships to the other's strength there. The side well ahead takes a share of the other's stations and people there each year; a side merely ahead raids. |
@@ -179,23 +179,71 @@ the chronicle:
 Only the first of each kind that tells something is recorded: a war's first wrecked station in a
 system, a seizure of a whole station or more. The chronicle stays readable that way.
 
-`Testbeds/Chronicle` runs the model and reports the time, and the CPU time of each process. It checks
-the holdings: only living factions, at most four a system, no faction twice, and each owner holding
-stations where it rules. 2,000 years take, in the game's Lua:
+`Testbeds/Chronicle` runs the model and reports the time, and the CPU time of each process. It also
+reports the civilized share, the remnants and the origins. It checks the holdings (only living
+factions, at most four a system, no faction twice, each owner holding stations where it rules), every
+faction's cradle, and the remnants' references. `LTHEORY_CHRONICLE_DIFFICULTY` sets the settling
+difficulty. 2,000 years take, in the game's Lua:
 
 | Systems | Time | Shared systems at the end | Contested |
 |---|---|---|---|
-| 200 (disc) | 1.6 s | 44 | 13 |
-| 200 (`StandardGalaxy`) | 1.2 s | 20 | 9 |
-| 1,000 (disc) | 8.5 s | 196 | 106 |
+| 200 (disc) | 1.3 s | 41 | 26 |
+| 200 (`StandardGalaxy`) | 0.9 s | 15 | 11 |
+| 1,000 (disc) | 8.2 s | 217 | 98 |
 
-A new game's galaxy has 80 to 120 systems: its history takes 0.4 to 0.8 s. About one start system in
-six holds several factions.
+A new game's galaxy has 80 to 120 systems: its history takes 0.4 to 0.7 s. About one start system in
+four holds several factions (7 of the first 30 seeds; seed 2's two are at war).
 `LTHEORY_CHRONICLE_STARTS=1-30` surveys new games: for each seed, the galaxy and history a new game
 makes, and what its start system is seeded with.
 
 The spell-and-jump historian (`Modules/History`) remains the tool that checks the model's short-term
 rates against the live game.
+
+### Civilized and uncivilized space
+
+How far civilization spreads follows from a rule, not a quota. A system's hardness to settle is
+(1 - habitability) × (1 + danger) × its distance from the settler's system, measured against the
+galaxy's mean link. Ruins are half as hard. A faction settles the easiest unowned neighbour of its
+systems whose hardness, times the settling difficulty, is within reach (0.75), and pays more for a
+harder one. Systems beyond every faction's reach stay uncivilized.
+
+The settling difficulty is `GenConfig.historySettleDifficulty` (1 by default); a scenario's
+`historySettleDifficulty` overrides it. On a 200-system `StandardGalaxy`, after 2,000 years:
+
+| Difficulty | 0.5 | 1 | 1.5 | 2 |
+|---|---|---|---|---|
+| Civilized systems | 91% | 77% | 67% | 37% |
+
+The history is deterministic from the seed: two runs give the same chronicle, line for line.
+
+### Cradles and origins
+
+Every faction records its cradle (`CivFaction.cradle`), the system it rose in: a founder's first
+capital, or the system a breakaway broke away in. It also records the traits that cradle gave it
+(`CivFaction.origin`, `CivModel.Origin`), which bend what it does:
+
+| Origin | From a cradle that is | Effect |
+|---|---|---|
+| hardy | harsh (habitability under 0.45) | Settles at 0.7 of the difficulty. |
+| garden | rich (0.8 or more) | Aggression -0.1. |
+| martial | dangerous (danger 0.5 or more) | Aggression +0.15. |
+| insular | poorly linked (two links or fewer) | Half the footholds abroad. |
+| prospector | rich in rare resources (0.75) or metals (0.9) | 1.3 times the research. |
+
+### Remnants
+
+The model keeps what its history leaves behind (`CivModel.remnants`, `CivRemnant`), as data only; the
+live game places none of it yet:
+
+- **ruins:** stations a faction left in a system, because it was driven out, fell or collapsed, with
+  the event that caused it. Ruins are marked `resettled` once someone settles among them.
+- **wreckage:** stations destroyed in a war, by raids or in a takeover, per system, faction and war.
+- **battlefield:** ships lost in a system's battles of a war, with both sides.
+
+A remnant grows while its cause goes on: one war's raids on one system make one wreck field.
+
+What comes next, the model as the factions' strategic layer in the live game and what the history
+leaves to discover, is designed in [`ai/history.md`](../../ai/history.md).
 
 ### Seeding a new universe
 

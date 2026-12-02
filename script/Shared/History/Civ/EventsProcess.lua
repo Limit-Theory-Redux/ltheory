@@ -5,7 +5,9 @@
 ---neighbours; a faction's local branch, its stations in a system it doesn't control and cut off from
 ---its own (no system next door where it holds any), breaks away as a faction of its own; a faction
 ---broke for `collapseYears` collapses and its stations fall to no one; plague strikes a system now
----and then; a faction with no stations left is gone. Each is written to the chronicle.
+---and then; a faction with no stations left is gone. Each is written to the chronicle. A breakaway's
+---cradle is the system it broke away in (`CivModel:setCradle`); a fallen faction's stations are left
+---as ruins.
 ---@class CivEventsProcess
 local CivEventsProcess = Class("CivEventsProcess", function(self)
     self.name = "events"
@@ -41,10 +43,10 @@ function CivEventsProcess:step(model, years)
                     outcome = "era " .. faction.era, magnitude = 1 + faction.era / 4 })
             end
             if faction.brokeYears >= rates.collapseYears then
-                model:dissolve(faction)
                 local ruler = model.figures[faction.ruler]
-                model:record(model.Kind.Collapse, { actors = { faction.id }, figures = ruler and not ruler.died and { ruler.id } or {},
+                local collapse = model:record(model.Kind.Collapse, { actors = { faction.id }, figures = ruler and not ruler.died and { ruler.id } or {},
                     magnitude = 1 + #systems })
+                model:dissolve(faction, collapse)
                 if ruler then model:retire(ruler, "fell with " .. faction.name) end
             elseif #systems >= 6 and rng:getUniform() < rates.secessionChance * #systems * years then
                 self:secede(model, faction, systems)
@@ -113,6 +115,7 @@ function CivEventsProcess:secede(model, faction, systems)
     end
     model:changed()
     far.capital = true
+    model:setCradle(rebel, far)
     rebel.foundingEvent = model:record(model.Kind.Schism, { actors = { rebel.id, faction.id }, place = far.id,
         figures = { rebel.ruler, faction.ruler }, magnitude = 1 + #taken, cause = faction.lastWar })
     model:relation(faction.id, rebel.id).lastEvent = rebel.foundingEvent
@@ -140,6 +143,7 @@ function CivEventsProcess:branchAway(model, faction, held, years)
                 local cause = s.owner and model:relation(faction.id, s.owner).lastEvent or nil
                 local rebel = splitOff(model, faction, h.stations / total, 0.6)
                 h.faction = rebel.id
+                model:setCradle(rebel, s)
                 model:changed()
                 model:tally(s)
                 rebel.foundingEvent = model:record(model.Kind.Schism, { actors = { rebel.id, faction.id }, place = s.id,

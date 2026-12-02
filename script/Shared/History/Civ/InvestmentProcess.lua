@@ -8,6 +8,12 @@
 ---system it builds up to `minorityShare` of the owner's stations: a minority grows, but a system
 ---changes hands by force (`ConflictProcess`), not by building. A faction that can't pay its fleet for
 ---`collapseYears` in a row loses its ships and, past that, falls apart (the events process).
+---
+---How far civilization spreads is a rule, not a quota: a system's hardness to settle grows with how
+---poor it is (1 - habitability), how dangerous, and how far it lies (its link against the galaxy's mean
+---link). A faction settles the easiest unowned neighbour whose hardness, times the model's
+---`settleDifficulty`, stays within `settleReach`, at a cost that grows with it; ruins are half as hard.
+---What lies beyond stays uncivilized. A hardy faction (from a harsh cradle) finds settling easier.
 ---@class CivInvestmentProcess
 local CivInvestmentProcess = Class("CivInvestmentProcess", function(self)
     self.name = "investment"
@@ -16,6 +22,12 @@ local CivInvestmentProcess = Class("CivInvestmentProcess", function(self)
     -- tension it adds between them.
     self.footholdChance = 0.04
     self.footholdTension = 0.15
+    -- The hardest system a faction settles, at a `settleDifficulty` of 1; a hardy faction's difficulty.
+    self.settleReach = 0.75
+    self.hardyDifficulty = 0.7
+    -- An insular faction's footholds, and a prospector's research, against another's.
+    self.insularFootholds = 0.5
+    self.prospectorResearch = 1.3
 end)
 
 ---@param model CivModel
@@ -47,7 +59,8 @@ function CivInvestmentProcess:step(model, years)
             faction.fleet = math.max(0, math.min(wanted, faction.fleet - lost + afford))
             faction.brokeYears = faction.brokeYears + years
         end
-        faction.research = faction.research + tax * rates.researchShare * years
+        local research = rates.researchShare * (model:fromOrigin(faction, model.Origin.Prospector) and self.prospectorResearch or 1)
+        faction.research = faction.research + tax * research * years
         -- Stations: once the reserve is kept, the rest builds stations where people are most, in systems
         -- with room for more; at most a station a system a year, and in another's system no more than
         -- `minorityShare` of the owner's.
@@ -89,32 +102,54 @@ function CivInvestmentProcess:step(model, years)
         -- in a neighbour's system.
         if faction.treasury > rates.stationCost then
             if model.rng:getUniform() < rates.colonizeChance * years then self:settleNeighbour(model, faction, held) end
-            if faction.treasury > rates.stationCost * 2 and model.rng:getUniform() < self.footholdChance * years then
+            local footholds = self.footholdChance * (model:fromOrigin(faction, model.Origin.Insular) and self.insularFootholds or 1)
+            if faction.treasury > rates.stationCost * 2 and model.rng:getUniform() < footholds * years then
                 self:foothold(model, faction, held)
             end
         end
     end
 end
 
----Settles the first unowned system next to one the faction holds stations in.
+---How hard a system is to settle from a neighbour: poorer, more dangerous and farther is harder;
+---ruins are half as hard.
+---@param model CivModel
+---@param from CivSystem
+---@param system CivSystem
+---@return number
+function CivInvestmentProcess:hardness(model, from, system)
+    local h = (1 - system.habitability) * (1 + (system.danger or 0)) * model:reach(from, system)
+    if system.freeStations > 0 then h = h * 0.5 end
+    return h
+end
+
+---Settles the easiest unowned system next to one the faction holds stations in, if it is within reach
+---(`settleReach` over the model's and the faction's difficulty), at a cost that grows with its hardness.
 ---@param model CivModel
 ---@param faction CivFaction
 ---@param held { [1]: CivSystem, [2]: CivHolding }[]
 function CivInvestmentProcess:settleNeighbour(model, faction, held)
     local rates = model.rates
+    local difficulty = model.settleDifficulty * (model:fromOrigin(faction, model.Origin.Hardy) and self.hardyDifficulty or 1)
+    local best, bestHard
     for _, entry in ipairs(held) do
         if entry[2].stations > 0 then
             for _, id in ipairs(entry[1].links) do
                 local n = model.systems[id]
                 if not n.owner and #n.holdings == 0 then
-                    faction.treasury = faction.treasury - rates.stationCost
-                    model:settle(n, faction, 1)
-                    model:record(model.Kind.Colony, { actors = { faction.id }, place = n.id, magnitude = 1 })
-                    return
+                    local hard = self:hardness(model, entry[1], n) * difficulty
+                    if hard <= self.settleReach and (not best or hard < bestHard or (hard == bestHard and n.id < best.id)) then
+                        best, bestHard = n, hard
+                    end
                 end
             end
         end
     end
+    if not best then return end
+    local cost = rates.stationCost * (1 + bestHard)
+    if faction.treasury < cost then return end
+    faction.treasury = faction.treasury - cost
+    model:settle(best, faction, 1)
+    model:record(model.Kind.Colony, { actors = { faction.id }, place = best.id, magnitude = 1 })
 end
 
 ---Founds a station in the most habitable system next to the faction's that another faction controls,
