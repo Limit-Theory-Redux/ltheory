@@ -90,6 +90,15 @@ Two views under one tab strip: **Builder**, where the player builds and starts o
 A project's name is its first step's. Pickers open a list of choices under the field; numbers
 change with steps either side.
 
+**Funds** is the projects' money: what is set aside in pools and the free credits, the net profit of
+what runs and what came back to the player; each running project's pool (put in, sent by other
+projects, earned by its ships, spent by its steps, the net, paid back to the player, the latest
+round, what it holds), projects waiting with money sent to them, and the latest ended runs. On the
+right, the chosen project's money: the funds put in at its start, what it keeps, its income rules (a
+share of each round's net profit to the player or another project), and a transfer between the
+player and the pools. The rail shows how much of the credits is in pools. Combine shows a project's
+money in a line, with a button to it here.
+
 **Running** lists the projects in a table: presets for the player's open projects (Mine), everyone's
 open ones, the player's that need attention (failed, out of money for their contract, or still
 finding a way), industry, security and the player's ended ones; kind chips to filter; grouping by

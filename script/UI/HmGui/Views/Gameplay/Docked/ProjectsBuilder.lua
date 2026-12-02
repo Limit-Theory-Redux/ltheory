@@ -276,10 +276,15 @@ local function drawChainHead(ctx, nav, op)
         Style.text("Not a project yet: Form project", 14, C.Ink2, F.Regular)
     else
         Style.text("PROJECT " .. op.code, 11, C.Ink3, F.Semibold)
-        Style.text(PlayerOperations:operationName(op), 15, C.Ink, F.Regular)
+        Style.wrapped(PlayerOperations:operationName(op), 15, C.Ink, F.Regular, COMBINE_W - 40)
     end
     Gui:endContainer()
-    Style.fill()
+    Gui:endContainer()
+    -- Its state and Start / Stop, on a row of their own (a long name takes the row above).
+    Gui:beginHorizontalContainer()
+    Gui:setPaddingEx(18, 0, 18, 10)
+    Gui:setSpacing(8)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     if op.run then
         Style.chip("ACTIVE", C.Cyan, nil, nil, 10)
         if Style.button("Stop", 56, 28, Style.Button.Plain, 12) then
@@ -453,6 +458,24 @@ local function drawCombine(ctx, nav)
         end
         Gui:endContainer()
     end
+    if not op.draft then
+        -- Its money, in a line; set on Funds.
+        local econ = PlayerOperations:econOf(op)
+        Gui:beginHorizontalContainer()
+        Gui:setPadding(18, 6)
+        Gui:setSpacing(8)
+        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+        Style.text("MONEY", 11, C.Ink3, F.Medium)
+        local pool = op.run and op.run.pool
+        Style.text(string.format("funds %s · keeps %s · %d rule%s%s", Style.thousands(econ.funds), Style.thousands(econ.float),
+            #econ.rules, #econ.rules == 1 and "" or "s", pool and string.format(" · pool %s", Style.thousands(math.floor(pool.balance))) or ""),
+            12, C.Ink2, F.Regular)
+        Gui:endContainer()
+        Gui:beginHorizontalContainer()
+        Gui:setPaddingEx(18, 0, 18, 4)
+        if Style.button("Money on Funds", nil, 24, Style.Button.Plain, 11) then nav.openFunds(op.id) end
+        Gui:endContainer()
+    end
     if op.run then
         local run = op.run
         Gui:beginHorizontalContainer()
@@ -532,14 +555,19 @@ local function drawShipsColumn(ctx, nav)
                 Gui:setBackgroundColor(C.HoloDim)
                 Gui:setChildrenVerticalAlignment(AlignVertical.Center)
                 Gui:beginVerticalContainer()
-                Gui:setSpacing(2)
-                Style.text(run.name, 13, C.Ink, F.Medium)
+                Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+                Gui:setSpacing(4)
+                Style.wrapped(run.name, 13, C.Ink, F.Medium, SHIPS_W - 60)
+                Gui:beginHorizontalContainer()
+                Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+                Gui:setChildrenVerticalAlignment(AlignVertical.Center)
                 Style.text(string.format("task %d of %d%s", run.step, #run.steps, run.loop and " · repeats" or ""), 11, C.Ink3, F.Regular)
-                Gui:endContainer()
                 Style.fill()
                 if Style.button(open and "Hide tasks" or "Show tasks", nil, 24, Style.Button.Plain, 11) then
                     state.openShips[ship.id] = not open or nil
                 end
+                Gui:endContainer()
+                Gui:endContainer()
                 Gui:endContainer()
                 if open then
                     Gui:beginVerticalContainer()

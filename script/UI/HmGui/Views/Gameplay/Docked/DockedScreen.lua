@@ -177,6 +177,9 @@ local function drawRail()
     if math.abs(delta) >= 1 then
         Style.text(Style.signed(delta), 12, delta > 0 and C.UpInk or C.DownInk, F.Number)
     end
+    -- What the projects' pools set aside of it.
+    local aside = require("Modules.Player.Managers.PlayerOperations"):setAside()
+    if aside >= 1 then Style.text(string.format("%s in pools", Style.thousands(math.floor(aside))), 11, C.Ink3, F.Regular) end
     Gui:endContainer()
     Gui:endContainer()
     Style.rect(nil, 1, C.Line2)

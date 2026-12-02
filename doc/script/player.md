@@ -158,6 +158,24 @@ first).
   off ends the run (`stop` calls it off, its escrow back). A run keeps copies of the tasks as they were
   when it started, so the library can change while it runs, and a log of what happened.
 
+### Money
+
+Each run has a **pool** (BFett, on the economy mock): money set aside out of the player's account for
+it. It opens with the operation's funds (`econOf(op).funds`, as far as the free credits go) and the
+operation's reserve (what other operations sent it while it wasn't running). A step's escrow is drawn
+from the pool first; what the step didn't spend comes back to it, what it spent is the run's cost.
+What the run's ships earn while working on its step (their captains' booked earnings) is its income.
+Each round, and at the end, the round's net profit (income less costs) is shared out by the
+operation's income rules (`rules`: a share to "me" or to another operation), above the float it keeps
+(`float`), so a share never eats into the project itself; money for an operation that isn't running
+waits in its reserve. When the run ends (done, failed or stopped), what is left is the player's again.
+`transfer(from, to, amount)` moves a lump sum between the player's free credits and the pools (or an
+operation's reserve), no more than the source holds.
+
+A pool is an earmark: the credits stay in the player's account (escrow refunds and the ships'
+earnings go there as before), so no money is made or lost; `setAside()` is what the pools and reserves
+hold, `freeCredits()` the rest.
+
 `PlayerOperationsSystem` follows the runs every second (at PreSim, so not while paused). It also names
 and measures any owner's project for listings (`projectName`, `ownerName`, `progress`,
 `needsAttention`, `contractText`, `describeCondition`). A new player starts with an empty library; the

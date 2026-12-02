@@ -83,7 +83,24 @@ end)
 ---@field loopCycles integer|nil How many rounds the loop makes; nil or 0 for ever
 ---@field flow table<integer, PlayerStepFlow> A step's own next, by step number (none: the one below it)
 ---@field run PlayerRun|nil The run going on
+---@field econ PlayerEcon|nil Its money: funds put in at the start, the float kept, income rules, money waiting
 ---@field draft boolean|nil A chain still being put together: it can't run until it is formed (`form`)
+
+---@class PlayerEcon
+---@field funds integer Set aside from the player's account into the pool when a run starts
+---@field float integer What the pool keeps before a round's net profit is shared out
+---@field rules { to: string|integer, pct: integer }[] Shares of a round's net profit: "me" or an operation's id
+---@field reserve integer Money other operations sent while it wasn't running: its next run's pool starts with it
+
+---@class PlayerPool
+---@field balance number Set aside for the run now
+---@field put number Put in from the player's account
+---@field got number Sent by other operations (and transfers in)
+---@field earned number What the run's ships earned while working on its steps
+---@field costs number What its steps paid out of their escrow
+---@field paid number Given back to the player (income rules, transfers out to the player)
+---@field routed number Sent on to other operations and transfers out
+---@field lastNet number|nil The latest round's net profit
 
 ---@class PlayerStepFlow
 ---@field next integer|string The step to go on with (a number), or "stop"
@@ -101,6 +118,7 @@ end)
 ---@field flow table<integer, PlayerStepFlow> The operation's step flow as it was when the run started
 ---@field loopCycles integer|nil
 ---@field backs table<integer, integer> How many times each step has gone back, for its cycles
+---@field pool PlayerPool Its money, set aside out of the player's account (an earmark: the credits stay there)
 ---@field project Entity|nil The step's project
 ---@field projects table<integer, integer> Each of its projects' step, by project id
 ---@field status string "running", "done", "failed" or "stopped"
@@ -825,11 +843,15 @@ function PlayerOperations:startStep(run)
         note(run, string.format("Step %d skipped: %s is done already", run.step, self:taskName(task)))
         local nextStep, cameRound = self:nextStep(run, run.step)
         if not nextStep then
+            self:closeRound(run)
             note(run, "Finished")
             self:endRun(run, "done")
             return false
         end
-        if cameRound then run.round = run.round + 1 end
+        if cameRound then
+            self:closeRound(run)
+            run.round = run.round + 1
+        end
         run.step = nextStep
     end
     local task = run.steps[run.step]
@@ -843,6 +865,7 @@ function PlayerOperations:startStep(run)
     run.project = project
     run.projects[project.id] = run.step
     local data = ProjectManager:dataOf(project)
+    self:drawEscrow(run, project, data)
     note(run, string.format("Step %d: %s, %d in escrow", run.step, self:taskName(task), data and data.escrow or 0))
     local assigned = self:assignShips(run)
     if assigned > 0 then note(run, string.format("%d of your ships assigned", assigned)) end
@@ -879,6 +902,11 @@ end
 ---@param run PlayerRun
 ---@param status string
 function PlayerOperations:endRun(run, status)
+    local pool = run.pool
+    if pool and pool.balance > 0 then
+        note(run, string.format("Its pool, %d, is yours again", math.floor(pool.balance)))
+        pool.paid, pool.balance = pool.paid + pool.balance, 0
+    end
     run.status = status
     if run.operation.run == run then run.operation.run = nil end
 end
@@ -898,9 +926,10 @@ function PlayerOperations:start(op)
     local run = { id = self:newId(), operation = op, name = self:operationName(op), steps = steps, loop = op.loop,
         loopFrom = math.max(1, math.min(op.loopFrom, #steps)), loopCycles = op.loopCycles, flow = flow, backs = {},
         step = 1, round = 1, projects = {}, status = "running", startedAt = MarketplaceSystem:now(), log = {} }
+    self:openPool(op, run)
     op.run = run
     self.runList[#self.runList + 1] = run
-    note(run, "Started")
+    note(run, string.format("Started; its pool holds %d", math.floor(run.pool.balance)))
     self:startStep(run)
     -- Keep the latest ended runs only.
     while #self.runList > KEEP_RUNS do
@@ -948,19 +977,26 @@ function PlayerOperations:update()
     if not self:player() then return end
     for _, run in ipairs(self.runList) do
         local data = run.status == "running" and run.project and ProjectManager:dataOf(run.project)
-        if data and data:isOpen() then self:assignShips(run) end
+        if data and data:isOpen() then
+            self:assignShips(run)
+            self:collectIncome(run)
+        end
         if run.status == "running" and (not data or not data:isOpen()) then
             local status = data and data.status or "cancelled"
             local task = run.steps[run.step]
+            self:collectIncome(run)
             self:freeShips(run)
+            if data then self:settleEscrow(run, run.project, data) end
             if status == "done" then
                 note(run, string.format("Done: %s (paid out %d)", self:taskName(task), data.spent))
                 local nextStep, cameRound = self:nextStep(run, run.step)
                 if not nextStep then
+                    self:closeRound(run)
                     note(run, "Finished")
                     self:endRun(run, "done")
                 else
                     if cameRound then
+                        self:closeRound(run)
                         run.round = run.round + 1
                         note(run, string.format("Round %d, from step %d", run.round, nextStep))
                     end
@@ -1112,6 +1148,182 @@ function PlayerOperations:seed()
     if not self:player() or #self.tasks > 0 or #self.operations > 0 then return end
     local task = self:newTask("Supply")
     if task.station and task.item then self:newOperation(task) end
+end
+
+------------------------------------------------------------------------------
+-- Money (BFett, on the economy mock): each run has a pool, set aside out of the player's account when
+-- it starts (the operation's funds, and what other operations sent it meanwhile). A step's escrow is
+-- drawn from the pool first; what the step didn't spend comes back to it. What the run's ships earn
+-- while they work on its steps counts as its income. Each round (and at the end) its net profit, income
+-- less costs, is shared out by the operation's income rules, above the float it keeps: to the player,
+-- or into another operation's pool (or its reserve, when it isn't running). When the run ends, what is
+-- left is the player's again.
+--
+-- A pool is an earmark: the credits stay in the player's account, as do escrow refunds and the ships'
+-- earnings, so no money is made or lost; the pools say what is set aside for what.
+
+---An operation's money settings (made the first time they are asked for).
+---@param op PlayerOperation
+---@return PlayerEcon
+function PlayerOperations:econOf(op)
+    op.econ = op.econ or { funds = 0, float = 0, rules = {}, reserve = 0 }
+    return op.econ
+end
+
+---What the pools of running operations and the operations' reserves set aside, all told.
+---@return number
+function PlayerOperations:setAside()
+    local total = 0
+    for _, run in ipairs(self.runList) do
+        if run.status == "running" and run.pool then total = total + run.pool.balance end
+    end
+    for _, op in ipairs(self.operations) do total = total + (op.econ and op.econ.reserve or 0) end
+    return total
+end
+
+---The player's credits not set aside in a pool or a reserve.
+---@return number
+function PlayerOperations:freeCredits()
+    return math.max(0, PlayerManager:credits() - self:setAside())
+end
+
+---Opens a run's pool: the operation's funds (as far as the free credits go) and its reserve.
+---@param op PlayerOperation
+---@param run PlayerRun
+function PlayerOperations:openPool(op, run)
+    local econ = self:econOf(op)
+    local put = math.max(0, math.min(econ.funds or 0, math.floor(self:freeCredits())))
+    run.pool = { balance = put + econ.reserve, put = put, got = econ.reserve, earned = 0, costs = 0, paid = 0, routed = 0,
+        roundIn = 0, roundCost = 0, lastNet = nil, drawn = {}, seen = {} }
+    econ.reserve = 0
+end
+
+---A step's escrow comes out of the player's account; as far as the pool holds, it is the pool's money.
+---@param run PlayerRun
+---@param project Entity
+---@param data ProjectComponent|nil
+function PlayerOperations:drawEscrow(run, project, data)
+    local pool = run.pool
+    if not pool or not data then return end
+    local drawn = math.min(pool.balance, data.escrow or 0)
+    pool.balance, pool.drawn[project.id] = pool.balance - drawn, drawn
+end
+
+---A step ended: what it spent is the run's cost; what the pool put in and wasn't spent comes back to it.
+---@param run PlayerRun
+---@param project Entity
+---@param data ProjectComponent
+function PlayerOperations:settleEscrow(run, project, data)
+    local pool = run.pool
+    if not pool or pool.drawn[project.id] == nil then return end
+    local drawn, spent = pool.drawn[project.id], data.spent or 0
+    pool.drawn[project.id] = nil
+    pool.balance = pool.balance + math.max(0, drawn - spent)
+    pool.costs, pool.roundCost = pool.costs + spent, pool.roundCost + spent
+end
+
+---Counts what the run's ships earned since last looked at, while working on its step, as its income.
+---@param run PlayerRun
+function PlayerOperations:collectIncome(run)
+    local pool, task = run.pool, run.steps[run.step]
+    if not pool or not task or not run.project then return end
+    local named = {}
+    for _, id in ipairs(task.ships or {}) do named[id] = true end
+    for _, row in ipairs(PlayerFleet:ships()) do
+        local id = row.ship.id
+        if named[id] and row.projectId == run.project.id then
+            local seen = pool.seen[id]
+            if seen and row.earned > seen then
+                local income = row.earned - seen
+                pool.balance, pool.earned, pool.roundIn = pool.balance + income, pool.earned + income, pool.roundIn + income
+            end
+            pool.seen[id] = row.earned
+        else
+            pool.seen[id] = nil
+        end
+    end
+end
+
+---Moves `amount` from a pool to where a rule or a transfer sends it: "me" (the player), a running
+---operation's pool, or an operation's reserve.
+---@param self PlayerOperations
+---@param amount number
+---@param to string|PlayerOperation
+local function send(self, amount, to)
+    if to == "me" then return end
+    if to.run and to.run.status == "running" and to.run.pool then
+        to.run.pool.balance, to.run.pool.got = to.run.pool.balance + amount, to.run.pool.got + amount
+    else
+        local econ = self:econOf(to)
+        econ.reserve = econ.reserve + amount
+    end
+end
+
+---@param self PlayerOperations
+---@param id string|integer
+---@return PlayerOperation|nil
+local function operationById(self, id)
+    for _, op in ipairs(self.operations) do
+        if op.id == id then return op end
+    end
+    return nil
+end
+
+---Closes a round: its net profit (income less costs) shared out by the income rules, above the float.
+---@param run PlayerRun
+function PlayerOperations:closeRound(run)
+    local pool, econ = run.pool, self:econOf(run.operation)
+    if not pool then return end
+    local net = math.floor(pool.roundIn - pool.roundCost)
+    pool.lastNet, pool.roundIn, pool.roundCost = net, 0, 0
+    if net <= 0 or #econ.rules == 0 then return end
+    local pot = math.max(0, math.min(net, math.floor(pool.balance - (econ.float or 0))))
+    local sent = {}
+    for _, rule in ipairs(econ.rules) do
+        local amount = math.floor(pot * math.min(rule.pct, 100) / 100)
+        local to = rule.to == "me" and "me" or operationById(self, rule.to)
+        if amount > 0 and amount <= pool.balance and to then
+            pool.balance = pool.balance - amount
+            if to == "me" then
+                pool.paid = pool.paid + amount
+                sent[#sent + 1] = string.format("%d to you", amount)
+            else
+                pool.routed = pool.routed + amount
+                send(self, amount, to)
+                sent[#sent + 1] = string.format("%d to %s", amount, to.code)
+            end
+        end
+    end
+    if #sent > 0 then note(run, string.format("Round %d: net profit %d; %s", run.round, net, table.concat(sent, ", "))) end
+end
+
+---Moves money set aside: from the player's free credits ("me") or a running operation's pool, to the
+---player, a running operation's pool, or an operation that isn't running (its reserve). Returns what
+---moved: no more than the source holds.
+---@param from string|PlayerOperation "me" or an operation (its run's pool)
+---@param to string|PlayerOperation "me" or an operation
+---@param amount number
+---@return number moved
+function PlayerOperations:transfer(from, to, amount)
+    if from == to then return 0 end
+    local fromPool = from ~= "me" and from.run and from.run.status == "running" and from.run.pool or nil
+    if from ~= "me" and not fromPool then return 0 end
+    local available = fromPool and fromPool.balance or self:freeCredits()
+    amount = math.floor(math.max(0, math.min(amount, available)))
+    if amount <= 0 then return 0 end
+    if fromPool then
+        fromPool.balance = fromPool.balance - amount
+        if to == "me" then fromPool.paid = fromPool.paid + amount else fromPool.routed = fromPool.routed + amount end
+        note(from.run, string.format("%d moved to %s", amount, to == "me" and "you" or to.code))
+    end
+    if to ~= "me" then
+        if from == "me" and to.run and to.run.status == "running" and to.run.pool then
+            to.run.pool.balance, to.run.pool.put = to.run.pool.balance + amount, to.run.pool.put + amount
+        else
+            send(self, amount, to)
+        end
+    end
+    return amount
 end
 
 return PlayerOperations()
