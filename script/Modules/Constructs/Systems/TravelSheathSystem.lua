@@ -8,6 +8,7 @@ local Pipelines = require("Render.Pipelines")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
 local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local HullField = require("Shared.Helpers.HullField")
+local HullFieldAtlas = require("Shared.Helpers.HullFieldAtlas")
 local ffi = require("ffi")
 
 ---The sheath of a ship under its travel drive (Config.render.travelFx.sheath): its own hull drawn
@@ -118,12 +119,12 @@ local function volumeStyle()
     return tonumber(os.getenv('LTHEORY_SHEATH_STYLE')) or Config.render.travelFx.sheath.volume.style
 end
 
--- The hulls' distance fields (Shared/Helpers/HullField), by their first mesh: { version, field, tex },
--- or { version, job, spent } while one is being baked. Weak, so a hull that is gone takes its field
+-- The hulls' distance fields (Shared/Helpers/HullField), by their first mesh: { version, field }, or
+-- { version, job, spent } while one is being baked. Weak, so a hull that is gone takes its field
 -- with it.
 local fields = setmetatable({}, { __mode = "k" })
 -- Seconds a frame may spend baking fields.
-local BAKE_BUDGET_S = 0.002
+local BAKE_BUDGET_S = 0.004
 
 ---The distance field of `ship`'s hull, or nil while it is being baked (a little each frame,
 ---`TravelSheathSystem:bake`) and for a ship with no meshes. Asking starts the bake, and again when
@@ -138,7 +139,7 @@ fieldOf = function(ship)
     for _, mm in ipairs(meshes) do version = version + mm.mesh:getVersion() end
     local key = meshes[1].mesh
     local entry = fields[key]
-    if entry and entry.version == version then return entry.tex and entry or nil end
+    if entry and entry.version == version then return entry.field and entry or nil end
     local list = {}
     for i, mm in ipairs(meshes) do list[i] = mm.mesh end
     fields[key] = { version = version, job = HullField.job(list), spent = 0 }
@@ -153,17 +154,15 @@ function TravelSheathSystem:bake()
             if left <= 0 then return end
             local started = os.clock()
             local field = entry.job.step(left)
+            entry.frames = (entry.frames or 0) + 1
             local spent = os.clock() - started
             left, entry.spent = left - spent, entry.spent + spent
             if field ~= nil then
                 entry.job = nil
                 if field then
-                    local tex = Tex3D.Create(field.nx, field.ny, field.nz, TexFormat.R8)
-                    tex:setDataBytes(field.bytes, PixelFormat.Red, DataFormat.U8)
-                    field.bytes = nil
-                    entry.field, entry.tex = field, tex
-                    Log.Debug("[TravelSheath] baked a hull field %dx%dx%d in %.1f ms of work", field.nx,
-                        field.ny, field.nz, entry.spent * 1000)
+                    entry.field = field
+                    Log.Debug("[TravelSheath] baked a hull field %dx%dx%d in %.1f ms of work, %d frames",
+                        field.nx, field.ny, field.nz, entry.spent * 1000, entry.frames or 0)
                 else
                     fields[key] = nil
                 end
@@ -172,21 +171,23 @@ function TravelSheathSystem:bake()
     end
 end
 
----Hands the nearest sheaths' glowing gas to the renderer (`RenderCoreSystem.travelVolumes`).
+---Hands the sheaths' glowing gas to the renderer (`RenderCoreSystem.travelVolumes`): the ships
+---largest on screen first, up to the quality's `maxVolumes`, none smaller than its `minPixels`
+---(their streak stands for them there), each with as many steps as its size on screen needs.
 function TravelSheathSystem:fillVolumes()
     local volumes = RenderCoreSystem.travelVolumes
     for i = #volumes, 1, -1 do volumes[i] = nil end
     local style = volumeStyle()
     RenderCoreSystem.travelVolumeStyle = style
-    local slots = RenderCoreSystem.travelVolumeFields
-    if not slots.none then
-        slots.none = Tex3D.Create(2, 2, 2, TexFormat.R8)
-        slots.low, slots.span = HullField.LOW, HullField.SPAN
-    end
+    RenderCoreSystem.travelVolumeFields.low = HullField.LOW
+    RenderCoreSystem.travelVolumeFields.span = HullField.SPAN
     if style <= 0 or not next(self.sheaths) then return end
     local cfg = Config.render.travelFx.sheath
+    local q = RenderCoreSystem:travelVolumeQuality()
     local eye = CameraManager:getEye()
-    local order, distances = {}, {}
+    -- Pixels on screen a unit at a unit's distance spans (the view's height).
+    local perUnit = 0.5 * RenderCoreSystem.resY / math.tan(math.rad(CameraManager:getFov()) * 0.5)
+    local order, pixels = {}, {}
     for id, s in pairs(self.sheaths) do
         local rbc = s.ship:get(Physics.RigidBody)
         local body = rbc and rbc:getRigidBody()
@@ -194,18 +195,24 @@ function TravelSheathSystem:fillVolumes()
         if body and r > 0 then
             local p = body:getPos()
             local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
-            local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-            if d < cfg.maxDistance * r then
-                order[#order + 1], distances[id] = id, d
+            local d = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), r)
+            local px = r / d * perUnit
+            if d < cfg.maxDistance * r and px >= q.minPixels then
+                order[#order + 1], pixels[id] = id, px
             end
         end
     end
-    table.sort(order, function(a, b) return distances[a] < distances[b] end)
-    for i = 1, math.min(#order, cfg.volume.maxVolumes) do
+    table.sort(order, function(a, b) return pixels[a] > pixels[b] end)
+    HullFieldAtlas.beginFrame()
+    local most = math.min(q.maxVolumes, HullFieldAtlas.SLOTS)
+    for i = 1, #order do
+        if #volumes >= most then break end
         local id = order[i]
         local s = self.sheaths[id]
         local baked = fieldOf(s.ship)
-        if baked then
+        local slot, slotX, slotY
+        if baked then slot, slotX, slotY = HullFieldAtlas.place(baked.field) end
+        if slot then
             local rbc = s.ship:get(Physics.RigidBody)
             local body = rbc:getRigidBody()
             local pos, rot = body:getPos(), body:getRot()
@@ -218,7 +225,10 @@ function TravelSheathSystem:fillVolumes()
                 seed = (id % 97) * 0.731,
                 middle = field.middle, length = field.length, radius = field.radius,
                 centerX = field.centerX, centerY = field.centerY,
-                field = baked.tex, lo = field.lo, hi = field.hi,
+                lo = field.lo, hi = field.hi, nx = field.nx, ny = field.ny, nz = field.nz,
+                slotX = slotX, slotY = slotY,
+                -- A ship small on screen needs fewer steps: one for every 6 pixels of its radius.
+                steps = math.max(6, math.min(q.maxSteps, math.floor(pixels[id] / 6))),
                 strength = strength, ball = ball,
                 -- The snap in's smear (ship radii), in the hull's half lengths.
                 stretch = math.max(0, stretch) * rbc:getRadius() / math.max(field.length * rbc:getScale(), 1e-9),
