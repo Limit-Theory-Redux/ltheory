@@ -484,9 +484,14 @@ and swaps the registries at the tick boundary.
 
 ## 7. Versioning, migration and saved games
 
-There is no save system yet (`LTheoryRedux` keeps session state "until we have a save state";
-`GalaxyGraph:serialize` is versioned and is the pattern). This section is the contract the strategic
-state follows, whatever the save system becomes.
+The strategic state must survive future game updates without breaking: later releases add, change
+and remove signals, effects and model rules, and saved games and running campaigns keep working
+through chained migrations.
+
+The binary savegame system is being built in its own session ("Binary savegame save/load on the
+ECS"). The strategic state is one **section** of its saves, with that system's versioning and
+migration scheme; the two are being agreed so there is one scheme. This section is the strategic
+layer's part of it. The API names will follow the save system's once agreed (marked *to be agreed*).
 
 ### 7.1 What is saved
 
@@ -551,6 +556,31 @@ strategy = {
 - **Fixture saves.** Every format and model version that ships keeps a small saved game in
   `script/States/App/Tests/Fixtures/Strategy/`, and a test loads each into the current game (section
   10).
+
+### 7.5 Across releases
+
+What keeps a campaign working through game updates:
+
+- **Every release is a migration point.** A release that changes the strategic format, the model or
+  a signal's, rule's, decision's or effect's version ships the migrations for it, and its fixture
+  save. A fixture is never deleted, so a save from the first release loads in the latest, through
+  every migration in turn.
+- **Removal is gradual.** An entry to be removed is first marked `deprecated` (still loaded and
+  working, a warning in the inspector) for at least one release, then retired to a tombstone. A
+  retired signal's saved windows become orphans; a retired effect's open directives are cancelled
+  with their escrow returned (7.3).
+- **Meaning changes are new ids.** Changing what a signal measures or what an effect does is a new id
+  with `renamedFrom` and a migration that converts the old data where it can, or starts it empty
+  where it can't. Rules that read the old id follow the alias.
+- **Running campaigns.** A game loaded after an update runs its migrations once, at load; the next
+  save is written in the current format. The model's state carries over; only what the update
+  changed is converted, defaulted or orphaned, each logged with its reason in a load report the
+  player can read.
+- **Tuning survives.** A save's own overrides (6.4) are kept by id; an override of a retired entry
+  is dropped with a note, one of a renamed entry follows the alias.
+- **A release check.** A test fails when an entry's definition changed without a version bump (the
+  registry fingerprint compared with the last release's) or a version bump has no migration and no
+  fixture.
 
 ---
 
@@ -641,7 +671,7 @@ history PRs stay one stack. Each phase ends with its tests passing and is useful
 |---|---|---|---|
 | 1 | `feat/strategy-signals` | `Modules/Strategy` skeleton; `SignalRegistry` with schema validation; `emit`, counters, gauges, the sampler and its budget; the fold and snapshot; the first sources (ledger, trades, damage, losses, stations, fleets); the inspector's signals page | windows fill in EconomyGame within budget at 2k ships |
 | 2 | `feat/strategy-mind` | `StrategyMapping` (identities); the model resident in the `StrategicMind` worker with the inline fallback; the tick; restrict rules (expressions, modes, authority); the journal; the inspector's model page | live losses and trades move the model's holdings, treasury and tension in a testbed; replay reproduces a run |
-| 3 | `feat/strategy-save` | the strategic section's format, versions, migrations, renames, tombstones, orphans; fixture saves; round-trip tests. Follows the save system when it lands; until then, tested by its own round trip | every rule in section 7.3 has a passing test |
+| 3 | `feat/strategy-save` | the strategic section in the binary savegame system (its section and migration API): format, versions, migrations, renames, tombstones, orphans, deprecation; fixture saves; the release check of 7.5. Stacked on the savegame system's branch once it lands | every rule in 7.3 and 7.5 has a passing test, and the fixture of each version loads |
 | 4 | `feat/strategy-agenda` | the agenda process; decision records with reasons; `DecisionRegistry` and its proposers for the first kinds | decisions about live systems are recorded, with reasons, and not applied by the model |
 | 5 | `feat/strategy-directives` | `DirectiveSystem`, `EffectRegistry`, the project, relations and posture effectors; `FactionPostureComponent` read by the job planner and combat agents; outcome signals; hand-back when a system goes off-screen | the integration tests of section 10 pass |
 | 6 | `feat/strategy-player` | the player's signals, standing and deeds in the chronicle | the player's raids and aid change standing and appear in the chronicle |
@@ -663,6 +693,7 @@ keep long games, since it fixes the saved format.
    once they own stations?
 4. **Modding scope:** may mods replace core rules and effectors outright, or only add and tune (the
    plan)?
-5. **Save system:** who owns it, and when? Phase 3 depends on it.
+5. **Save system:** the binary savegame session owns it; phase 3 builds on its section and migration
+   API once that is agreed and lands.
 6. **Directive limits:** how hard may a faction's strategy push the live game in a tick (projects
    and treasury share)?
