@@ -20,18 +20,28 @@ local MARGIN_SIDE, MARGIN_FRONT, MARGIN_BACK = 1.6, 1.2, 2.4
 -- The distances the bytes hold, in the hull's radius: from `LOW` (deep inside) to `LOW + SPAN`.
 HullField.LOW, HullField.SPAN = -1.0, 5.0
 
----Builds the field of `meshes` (all in one mesh space).
+---Builds the field of `meshes` (all in one mesh space). `pause`, if given, is called every so often
+---along the way (a job's chance to give the frame back: `HullField.job`).
 ---@param meshes Mesh[]
+---@param pause fun()|nil
 ---@return { bytes: Bytes, nx: integer, ny: integer, nz: integer, lo: number[], hi: number[], radius: number, middle: number, length: number, centerX: number, centerY: number }|nil field nil for meshes with nothing in them; `middle` and `length` are the hull's middle along z and its half length, `centerX`, `centerY` its middle across
-function HullField.build(meshes)
-    -- The hull's box.
+function HullField.build(meshes, pause)
+    pause = pause or function() end
+    -- Each mesh's vertex positions, read once (3 floats each), and the hull's box.
     local lx, ly, lz, hx, hy, hz = math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
-    for _, mesh in ipairs(meshes) do
-        for i = 0, mesh:getVertexCount() - 1 do
+    local positions = {}
+    for m, mesh in ipairs(meshes) do
+        local count = mesh:getVertexCount()
+        local xyz = ffi.new("float[?]", math.max(3, count * 3))
+        for i = 0, count - 1 do
+            if i % 2048 == 0 then pause() end
             local v = mesh:getVertex(i)
-            lx, ly, lz = math.min(lx, v.px), math.min(ly, v.py), math.min(lz, v.pz)
-            hx, hy, hz = math.max(hx, v.px), math.max(hy, v.py), math.max(hz, v.pz)
+            local x, y, z = v.px, v.py, v.pz
+            xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2] = x, y, z
+            lx, ly, lz = math.min(lx, x), math.min(ly, y), math.min(lz, z)
+            hx, hy, hz = math.max(hx, x), math.max(hy, y), math.max(hz, z)
         end
+        positions[m] = xyz
     end
     if lx > hx then return nil end
     local radius = math.max(hx - lx, hy - ly) * 0.5
@@ -58,13 +68,15 @@ function HullField.build(meshes)
         if i >= 0 and i < nx and j >= 0 and j < ny and k >= 0 and k < nz then state[at(i, j, k)] = 1 end
     end
     local step = 0.5 * math.min(cell, cz)
-    for _, mesh in ipairs(meshes) do
+    for m, mesh in ipairs(meshes) do
+        local xyz = positions[m]
         MeshIndexData.read(mesh, function(indices, count)
             for t = 0, count - 3, 3 do
-                local a, b, c = mesh:getVertex(indices[t]), mesh:getVertex(indices[t + 1]), mesh:getVertex(indices[t + 2])
-                local ax, ay, az = a.px, a.py, a.pz
-                local ux, uy, uz = b.px - ax, b.py - ay, b.pz - az
-                local vx, vy, vz = c.px - ax, c.py - ay, c.pz - az
+                if t % 192 == 0 then pause() end
+                local a, b, c = indices[t] * 3, indices[t + 1] * 3, indices[t + 2] * 3
+                local ax, ay, az = xyz[a], xyz[a + 1], xyz[a + 2]
+                local ux, uy, uz = xyz[b] - ax, xyz[b + 1] - ay, xyz[b + 2] - az
+                local vx, vy, vz = xyz[c] - ax, xyz[c + 1] - ay, xyz[c + 2] - az
                 local long = math.max(math.sqrt(ux * ux + uy * uy + uz * uz), math.sqrt(vx * vx + vy * vy + vz * vz))
                 local m = math.max(1, math.ceil(long / step))
                 for p = 0, m do
@@ -92,6 +104,7 @@ function HullField.build(meshes)
     for i = 0, nx - 1 do for k = 0, nz - 1 do seed(i, 0, k); seed(i, ny - 1, k) end end
     for j = 0, ny - 1 do for k = 0, nz - 1 do seed(0, j, k); seed(nx - 1, j, k) end end
     while head < tail do
+        if head % 4096 == 0 then pause() end
         local id = queue[head]
         head = head + 1
         local i = id % nx
@@ -119,6 +132,7 @@ function HullField.build(meshes)
         local k0, k1, ks = 0, nz - 1, 1
         if not forward then k0, k1, ks = nz - 1, 0, -1 end
         for k = k0, k1, ks do
+            pause()
             for j = (forward and 0 or ny - 1), (forward and ny - 1 or 0), ks do
                 for i = (forward and 0 or nx - 1), (forward and nx - 1 or 0), ks do
                     local id = at(i, j, k)
@@ -151,6 +165,28 @@ function HullField.build(meshes)
     end
     return { bytes = bytes, nx = nx, ny = ny, nz = nz, lo = { lx, ly, lz }, hi = { hx, hy, hz }, radius = radius,
         middle = middle, length = length, centerX = centerX, centerY = centerY }
+end
+
+---A field built a little at a time: `step(seconds)` works on it for about that long and returns
+---the field (or false for meshes with nothing in them) once it is done, nil until then.
+---@param meshes Mesh[]
+---@return { step: fun(seconds: number): table|false|nil }
+function HullField.job(meshes)
+    local deadline = 0
+    local co = coroutine.create(function()
+        return HullField.build(meshes, function()
+            if os.clock() >= deadline then coroutine.yield() end
+        end) or false
+    end)
+    return {
+        step = function(seconds)
+            deadline = os.clock() + seconds
+            local ok, result = coroutine.resume(co)
+            if not ok then error(result) end
+            if coroutine.status(co) == "dead" then return result end
+            return nil
+        end,
+    }
 end
 
 return HullField

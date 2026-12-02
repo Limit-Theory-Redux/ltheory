@@ -15,8 +15,6 @@ local ffi                = require("ffi")
 -- built-in unit quad to the viewport, so no state besides blending matters.
 ---@type PipelineState
 local FullscreenState = { vertex = VertexLayout.Fullscreen }
--- A full-screen pass blended over what is there, premultiplied (light/travel_volume).
-local TravelVolumeState = { vertex = VertexLayout.Fullscreen, blend = BlendMode.PreMultAlpha }
 
 -- Captures run on a fixed time step and must not depend on GPU timing (see
 -- `updateAutoExposureTarget`); the latency is the frames in flight.
@@ -1365,17 +1363,23 @@ function RenderCoreSystem:storms()
     self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] = out, scene
 end
 
---- The travel drive's glow round the ships under way (`travelVolumes`): marched per pixel at the
---- full resolution and blended straight over the scene in buffer0 (premultiplied: the glow's light
---- added, what lies behind it dimmed), so its wisps stay sharp.
+--- The travel drive's glow round the ships under way (`travelVolumes`): marched at half the
+--- resolution into its own target (`travelVolumeTarget`, made to the screen's size), then the scene
+--- in buffer0 seen through it into buffer1 (the two swap) with the storms' depth-aware upsample, so
+--- its wisps stay sharp against the hulls.
 function RenderCoreSystem:travelVolumesPass()
     local eye = CameraManager:getEye()
     local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
-    local target = self.buffers[Enums.BufferName.buffer0]
+    local w, h = math.max(1, math.floor(self.ssResX / 2)), math.max(1, math.floor(self.ssResY / 2))
+    local target = self.travelVolumeTarget
+    if not target or self.travelVolumeTargetW ~= w or self.travelVolumeTargetH ~= h then
+        target = Tex2D.Create(w, h, TexFormat.RGBA16F)
+        self.travelVolumeTarget, self.travelVolumeTargetW, self.travelVolumeTargetH = target, w, h
+    end
 
-    local pass = Renderer:beginPass(self:colorPassDesc('TravelVolumes', target, 0, false))
+    local pass = Renderer:beginPass(self:colorPassDesc('TravelVolumes.march', target, 0, false))
     local shader = Cache.Shader('fullscreen_ray', 'light/travel_volume')
-    pass:setPipeline(Pipelines.get(shader, TravelVolumeState))
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
     local volumes = self.travelVolumes
     local n = math.min(#volumes, 3)
     local fields = self.travelVolumeFields
@@ -1400,6 +1404,18 @@ function RenderCoreSystem:travelVolumesPass()
     p.fieldRange.x, p.fieldRange.y = fields.low, fields.span
     pass:drawFullscreen()
     pass:finish()
+
+    local scene = self.buffers[Enums.BufferName.buffer0]
+    local out = self.buffers[Enums.BufferName.buffer1]
+    pass = Renderer:beginPass(self:colorPassDesc('TravelVolumes.apply', out, 0, false))
+    pass:setPipeline(Pipelines.get(Cache.Shader('fullscreen_ray', 'light/storm_apply'), FullscreenState))
+    pass:setInputs(
+        scene:mipView(0), Samplers.LinearClamp,  -- texScene
+        depth, Samplers.LinearClamp,             -- texDepth
+        target:mipView(0), Samplers.LinearClamp) -- texStorm
+    pass:drawFullscreen()
+    pass:finish()
+    self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] = out, scene
 end
 
 --- Screen-space god rays: the light round the star that nothing blocks,
