@@ -64,10 +64,16 @@ end
 
 ---Makes a ship's nose hold its course at all times (`true`), as an aircraft flies, so it carves its
 ---turns instead of sliding through them with its nose on the acceleration; `false` gives the
----default back. For a ship that has a navigation agent; it lasts as long as the agent.
+---default back. It stays with the ship (`NoseOnCourseComponent`), and every agent the ship gets for
+---its orders flies that way too.
 ---@param ship Entity
 ---@param on boolean
 function Nav.setNoseOnCourse(ship, on)
+    if on and not ship:get(Components.NoseOnCourse) then
+        ship:add(Components.NoseOnCourse())
+    elseif not on and ship:get(Components.NoseOnCourse) then
+        ship:remove(Components.NoseOnCourse)
+    end
     local agent = ship:get(Components.NavAgent)
     if agent and worldEntity then
         worldEntity:get(Components.NavWorld):getNav():setNoseOnCourse(agent:getSlot(), on)
