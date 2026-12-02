@@ -53,6 +53,12 @@ The format and the rules for adding components, fields and migrations are in
    Saves from every generation are kept as fixtures and loaded by every test run
    ([`doc/script/savegame.md`](../doc/script/savegame.md#upgrade-rules)).
 
+8. **Neither a save nor a load stops the frames.** The world holds still (`GameState:HoldSim`) while
+   a save captures it and while a load builds it, and the work runs as `FrameScheduler` tasks in
+   slices of each frame; reading, inflating, compressing and writing run on Rust threads. Lua
+   workers don't fit: their Lua states can't reach the registry. The loading screen shows the
+   save's galaxy and the load's progress; the HUD shows a save until it is written.
+
 ## 2. Rust and Lua
 
 | Rust (`engine/lib/phx/src/system/save/`) | Lua (`script/Core/Save/`, `Modules/*/Save.lua`) |
@@ -83,6 +89,12 @@ Measured on an M1 Air (release build, JIT off), while other game runs shared the
 | `Save/SaveRoundTripTest`, 2,000 synthetic ships | 8,302 | collect 69 ms, encode 10 ms; compress 5 ms, write 9 ms | 0.33 MB (0.81 MB) | 91 ms: read and decode 8 ms, restore 83 ms |
 | `Save/GameSaveTest`, Galaxy scenario, seed 7 | 432 | 25 ms in all | 0.10 MB | 49 ms |
 | `Save/GameSaveTest`, 1,500 more ships | 6,055 (1,532 ships) | collect 235 ms, encode 46 ms; compress 12 ms, write 8 ms | 0.41 MB | 2.3 to 3.1 s: hull rebuilds 2.1 to 2.9 s, sleeping again 0.2 s, components 0.16 s, decode 29 ms |
+
+Through the frame loop (`Save/GameSaveTest`, asynchronous save and load): a save's longest frame
+is 48 ms for the Galaxy game and 204 ms with 1,500 more ships, the rest of the capture spread over
+frames and the write in the background. A load's longest frame is under a second, down from the
+whole load in one frame; it is one moon's surface generation (about 1 s each, about 45 bodies, 35 to
+45 s in all), which New Game pays too and which belongs to the generators, not the save.
 
 A load at scale is spent rebuilding hulls (ship mesh, convex decomposition and turrets, from the
 generators' caches): about what spawning those ships cost when the game began. The rest of the
