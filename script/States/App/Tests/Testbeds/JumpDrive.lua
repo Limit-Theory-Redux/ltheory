@@ -8,6 +8,10 @@
 --                             shockwave pushes away; the camera orbits one of them. How far each
 --                             is pushed is logged (`[JumpDrive] push`): away from the arrival, in
 --                             the arriving ship's radii, with the fastest it was moving away
+--   LTHEORY_JUMP_SHOT=leave   seen from beside the player's parked ship (the camera fixed on it), a
+--                             hauler next to it spools up and jumps out, away from the camera
+--   LTHEORY_JUMP_SHOT=approach the same fixed view: a hauler far ahead comes in under its drive,
+--                             head on, and drops out of it just ahead of the player's ship
 --   LTHEORY_JUMP_SHOT=player  the player's own ship spools up, jumps out and, `DROP_S` seconds
 --                             later, drops out again, in third person
 --   LTHEORY_JUMP_SHOT=storm   the player's ship waits outside the nearest ion storm, facing it
@@ -16,6 +20,11 @@
 --
 -- LTHEORY_JUMP_CLEAN=1 hides the HUD and this testbed's own line, for clips to share.
 -- LTHEORY_JUMP_VIEW=first watches the player shot from the cockpit instead.
+-- LTHEORY_JUMP_ANGLE=<degrees> turns the side-on view of the player, leave and approach shots round
+-- the ship (+ toward its nose); LTHEORY_JUMP_DROP_S=<seconds> how long the player shot cruises.
+-- LTHEORY_JUMP_ISOLATE=1 shows the ships' own glow alone, for tuning it: no speed effects over the
+-- view (warp, blur, dust) and no streams on the hull. With LTHEORY_NO_FOG, LTHEORY_NO_CLOUDS,
+-- LTHEORY_NO_GODRAYS, LTHEORY_NO_AO and LTHEORY_NO_WEATHER the scene is bare stars besides.
 --
 -- Each moment is logged with its frame, so screenshots can be taken at them:
 --   LTHEORY_CAPTURE=shot.png LTHEORY_CAPTURE_FRAME=420 LTHEORY_CAPTURE_EXTRA_FRAMES=200,330 \
@@ -28,6 +37,7 @@ local Scenarios          = require('Config.Scenarios')
 local SpawnerSystem      = require('Modules.Spawning.Systems.SpawnerSystem')
 local JumpEvents         = require('Shared.Helpers.JumpEvents')
 local WeatherSystem      = require('Modules.Weather.Systems.WeatherSystem')
+local CameraManager      = require('Modules.Cameras.Managers.CameraManager')
 local Game               = require('States.App.LTheoryRedux')
 
 ---@class JumpDriveTestbed: LimitTheoryRedux
@@ -36,10 +46,16 @@ local JumpDrive = Subclass("JumpDriveTestbed", Game)
 local SHOT = os.getenv('LTHEORY_JUMP_SHOT') or 'depart'
 local CLEAN = os.getenv('LTHEORY_JUMP_CLEAN') == '1'
 local FIRST_PERSON = os.getenv('LTHEORY_JUMP_VIEW') == 'first'
+local ISOLATE = os.getenv('LTHEORY_JUMP_ISOLATE') == '1'
 -- Seconds after the setup at which the shot's drive is started.
 local START_S = 2.0
 -- Seconds after its jump out at which the player shot's ship drops out of its drive.
-local DROP_S = 2.5
+local DROP_S = tonumber(os.getenv('LTHEORY_JUMP_DROP_S')) or 2.5
+-- Degrees the side-on view is turned toward the ship's nose.
+local ANGLE = math.rad(tonumber(os.getenv('LTHEORY_JUMP_ANGLE')) or 0)
+-- The approach shot: where the hauler starts and where it is to stop (player-ship radii ahead of
+-- the player's ship), and the seconds it takes to come in at full speed.
+local APPROACH_FROM, APPROACH_TO, APPROACH_S = 3000, 6, 2.4
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -89,11 +105,21 @@ scenario.setup = function(game)
         local distances = game:orbitDistances(data.arriver:get(PhysicsComponents.RigidBody):getRadius())
         distances.distance = distances.distance * 16
         game:setOrbitFocus(data.arriver, distances)
+    elseif SHOT == 'leave' or SHOT == 'approach' then
+        -- The camera stays on the player's ship, which stays where it is.
+        local r = game.playerShip:get(PhysicsComponents.RigidBody):getRadius()
+        local distances = game:orbitDistances(r)
+        distances.distance = distances.distance * 4
+        game:setOrbitFocus(game.playerShip, distances)
+        -- The camera's side is chosen once the star is known (`observerView`); the haulers wait there.
+        data.observer = SHOT
     elseif SHOT == 'storm' then
         data.stormShot = true
     elseif SHOT == 'player' then
         local distances = game:orbitDistances(game.playerShip:get(PhysicsComponents.RigidBody):getRadius())
         game:setOrbitFocus(game.playerShip, distances)
+        -- From its side, the star behind the camera (`observerView`).
+        data.observer = SHOT
         data.jumper = game.playerShip
     else
         -- The camera stays with a bystander while the jumper beside it spools up and goes.
@@ -161,10 +187,82 @@ local function watchPush(data, dt)
     end
 end
 
+---The observer shots' view, once the star's direction is known: square to the side of the way the
+---ships fly, on the star's side (the star behind the camera) and a little above, so the ships cross
+---the view; the hauler on the far side of the player's ship from it, a little ahead.
+local function observerView(game, data)
+    local rot = game.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():getRot()
+    local f, ri, u = rot:getForward(), rot:getRight(), rot:getUp()
+    local star = CameraManager:getStarDir()
+    local side = (star.x * ri.x + star.y * ri.y + star.z * ri.z) >= 0 and 1 or -1
+    local cs, sn = math.cos(ANGLE), math.sin(ANGLE)
+    local cx = side * ri.x * cs + f.x * sn + 0.15 * u.x
+    local cy = side * ri.y * cs + f.y * sn + 0.15 * u.y
+    local cz = side * ri.z * cs + f.z * sn + 0.15 * u.z
+    local l = math.sqrt(cx * cx + cy * cy + cz * cz)
+    data.orbitAngles = { math.atan2(cx / l, cz / l), math.asin(cy / l) }
+    if data.observer == 'leave' then
+        data.jumper = spawnHauler(game, -4 * side, 0, 3, "Jumper")
+    elseif data.observer == 'approach' then
+        data.approacher = spawnHauler(game, -4 * side, 0, APPROACH_FROM, "Approaching")
+        data.approacher:get(PhysicsComponents.RigidBody):getRigidBody()
+            :setRot(Quat.FromLook(Vec3f(-f.x, -f.y, -f.z), Vec3f(u.x, u.y, u.z)))
+    end
+    data.observer = nil
+end
+
+---The approach shot's hauler under its drive: held to the speed that brings it in in `APPROACH_S`,
+---and switched off where its drop out ends just ahead of the player's ship.
+local function flyApproach(game, data)
+    local ship = data.approacher
+    local drive = ship:get(ConstructComponents.TravelDrive)
+    local input = ship:get(ConstructComponents.ControlInput)
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
+    local rbc = game.playerShip:get(PhysicsComponents.RigidBody)
+    local r = rbc:getRadius()
+    local span = (APPROACH_FROM - APPROACH_TO) * r
+    input:setDriveSpeedCap(span / APPROACH_S / profile.maxSpeed)
+    if drive:getState() ~= "active" then
+        if drive:getState() == "idle" and data.dropped and not data.settledLogged and data.t > data.dropped + 1 then
+            data.settledLogged = true
+            local p = ship:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+            local q = rbc:getRigidBody():getPos()
+            local f = rbc:getRigidBody():getRot():getForward()
+            Log.Info("[JumpDrive] approach settled %.1f radii ahead of the player's ship",
+                ((p.x - q.x) * f.x + (p.y - q.y) * f.y + (p.z - q.z) * f.z) / r)
+        end
+        return
+    end
+    -- How far it still has to go, along the player's forward (it flies back along it).
+    local f = rbc:getRigidBody():getRot():getForward()
+    local body = ship:get(PhysicsComponents.RigidBody):getRigidBody()
+    local p, q = body:getPos(), rbc:getRigidBody():getPos()
+    local ahead = ((p.x - q.x) * f.x + (p.y - q.y) * f.y + (p.z - q.z) * f.z) - APPROACH_TO * r
+    local v = body:getSpeed()
+    -- The drop out covers about a quarter of its speed times its length beyond its own top speed;
+    -- its brakes lag the curve a little, hence the margin.
+    local cfg = Config.game.travelDrive
+    if ahead <= 1.62 * v * cfg.snapOutS / 4 + v / 60 then
+        input:setDriveRequest(Enums.TravelDriveRequest.Disengage)
+        data.dropped = data.t
+        Log.Info("[JumpDrive] approach drops out %.1f radii short, at %.0f radii a second", ahead / r, v / r)
+    end
+end
+
 scenario.update = function(game, dt)
     local data = game.scenarioData
     if not data.t then return end
     if CLEAN then game.hudHidden = true end
+    if ISOLATE then
+        local SpeedFeelSystem = require('Modules.Rendering.Systems.SpeedFeelSystem')
+        if SpeedFeelSystem.game then SpeedFeelSystem:disable() end
+        -- This run only: the hull's streams off beneath the glow.
+        Config.render.travelFx.sheath.volume.lanes = 0
+    end
+    -- The star's direction is set once the scene is lit; until then it is straight up.
+    local star = CameraManager:getStarDir()
+    if data.observer and data.frames >= 10 and math.abs(star.y) < 0.999 then observerView(game, data) end
+    if data.orbitAngles then game.player:setOrbitAngles(data.orbitAngles[1], data.orbitAngles[2]) end
     if FIRST_PERSON and SHOT == 'player' and game.player:getMode() ~= Enums.CameraMode.FirstPerson then
         game.player:setMode(Enums.CameraMode.FirstPerson)
     end
@@ -178,8 +276,11 @@ scenario.update = function(game, dt)
         game.playerShip:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Disengage)
     end
     if data.watch then watchPush(data, dt) end
+    if data.approacher and Registry:hasEntity(data.approacher) then flyApproach(game, data) end
     if before < START_S and data.t >= START_S then
-        if data.jumper then
+        if data.approacher then
+            data.approacher:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Engage)
+        elseif data.jumper then
             data.jumper:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Engage)
         elseif data.arriver and Registry:hasEntity(data.arriver) then
             -- As if it had been under way: active, and told to drop out (the drive reports the arrival).
