@@ -159,14 +159,16 @@ function RTSCameraController:onInput(dt)
 
         local delta = Input:mouse():delta()
         if delta:length() > 0.001 then
-            -- Apply mouse sensitivity for yaw (horizontal rotation), scaled by the
-            -- Mouse Sensitivity setting
-            local sensitivity = self.mouseSensitivity * UserSettings.mouseSensitivityFactor()
-            self.yaw = self.yaw - delta.x * sensitivity * dt
+            -- The delta is the frame's whole motion (as for the other cameras): it turns the view as
+            -- far, however long the frame, so it isn't scaled by `dt`. The sensitivity is per pixel,
+            -- the turn the old per-frame scaling gave at 60 frames a second, scaled by the Mouse
+            -- Sensitivity setting.
+            local sensitivity = self.mouseSensitivity * UserSettings.mouseSensitivityFactor() / 60
+            self.yaw = self.yaw - delta.x * sensitivity
 
             -- Apply pitch adjustment (vertical camera angle)
             local pitchSensitivity = sensitivity * 0.5
-            local pitchDelta = delta.y * pitchSensitivity * dt
+            local pitchDelta = delta.y * pitchSensitivity
 
             -- Adjust pitch with clamping relative to base pitch
             local basePitch = self.basePitch or self.pitch -- Store base if not set
@@ -236,7 +238,8 @@ function RTSCameraController:onInput(dt)
     if middleMousePanning then
         local delta = Input:mouse():delta()
         if delta:length() > 0.001 then
-            -- Convert screen space delta to world space panning
+            -- Convert screen space delta to world space panning: the frame's whole motion, so the view
+            -- moves with the cursor, however long the frame
             local panSensitivity = 0.5
             inputX = inputX - delta.x * panSensitivity
             inputZ = inputZ + delta.y * panSensitivity

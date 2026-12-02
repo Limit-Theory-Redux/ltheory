@@ -101,6 +101,14 @@ local function marketplaceOf(market)
 end
 
 ---@param order Entity
+---@return PlayerBankAccount|nil account The account that paid the order's credits, or else its issuer's
+local function payerAccountOf(order)
+    local payer = order:get(Economy.Payer)
+    local account = payer and AccountManager:accountOf(payer:getPayer())
+    return account or AccountManager:accountOf(order:get(Economy.Ownership):getOwner())
+end
+
+---@param order Entity
 ---@return Entity|nil holder The order's issuer, when it still exists
 local function holderOf(order)
     local holder = Entity(order:get(Economy.Ownership):getOwner())
@@ -117,7 +125,8 @@ end
 -- Orders -----------------------------------------------------------------------------------------
 
 ---Posts a bid: the issuer buys up to `quantity` units at `price` or less. Its credits are held until
----the bid fills, is cancelled or expires.
+---the bid fills, is cancelled or expires, and go back to the account that paid them, which outlives
+---a ship that pays from its owner's.
 ---@param market Entity|MarketplaceComponent
 ---@param holder Entity The issuer: an entity with an inventory and an account (its own or its owner's)
 ---@param itemId integer
@@ -129,9 +138,10 @@ function MarketplaceSystem:postBid(market, holder, itemId, quantity, price, ttl)
     local marketplace = marketplaceOf(market)
     quantity, price = math.floor(quantity), math.max(self.minPrice, math.floor(price))
     if not marketplace or quantity <= 0 or not inventoryOf(holder) then return nil end
-    if not AccountManager:withdraw(AccountManager:accountOf(holder), quantity * price) then return nil end
+    local payer = AccountManager:payerOf(holder)
+    if not payer or not AccountManager:withdraw(AccountManager:accountOf(payer), quantity * price) then return nil end
 
-    local order = EconomyEntities.Order(holder, Items:getDefinition(itemId), quantity, price, ttl and self.time + ttl)
+    local order = EconomyEntities.Order(holder, Items:getDefinition(itemId), quantity, price, ttl and self.time + ttl, payer)
     order:get(CoreComponents.Tag):addTag("BidOrder")
     order:get(Economy.OrderStatus):setStatus(Enums.OrderStatus.Open)
     marketplace:addBid(order)
@@ -139,7 +149,8 @@ function MarketplaceSystem:postBid(market, holder, itemId, quantity, price, ttl)
 end
 
 ---Posts an ask: the issuer sells up to `quantity` units at `price` or more. The goods leave its
----inventory until the ask fills, is cancelled or expires.
+---inventory until the ask fills, is cancelled or expires; the room they leave stays theirs
+---(`InventoryManager:reserve`), so they fit when they come back.
 ---@param market Entity|MarketplaceComponent
 ---@param holder Entity The issuer: an entity with an inventory
 ---@param itemId integer
@@ -157,6 +168,7 @@ function MarketplaceSystem:postAsk(market, holder, itemId, quantity, price, ttl)
     local order = EconomyEntities.Order(holder, Items:getDefinition(itemId), quantity, price, ttl and self.time + ttl)
     order:get(CoreComponents.Tag):addTag("AskOrder")
     order:get(Economy.OrderStatus):setStatus(Enums.OrderStatus.Open)
+    InventoryManager:reserve(inventoryOf(holder), order, itemId, quantity)
     marketplace:addAsk(order)
     return order
 end
@@ -170,13 +182,16 @@ function MarketplaceSystem:closeOrder(marketplace, order, status)
     local itemId = order:get(Economy.Item):getItem()
     local remaining = order:get(Economy.Quantity):getQuantity()
     if marketplace:removeBid(order) then
-        if holder and remaining > 0 then
-            AccountManager:deposit(AccountManager:accountOf(holder), remaining * order:get(Economy.Price):getPrice())
+        local refund = remaining * order:get(Economy.Price):getPrice()
+        if refund > 0 and not AccountManager:deposit(payerAccountOf(order), refund) then
+            Log.Warn("[MarketplaceSystem] the %d credits of %s's bid have no account to go back to",
+                refund, tostring(holder))
         end
     elseif marketplace:removeAsk(order) then
         local inventory = inventoryOf(holder)
+        if inventory then InventoryManager:reserve(inventory, order, itemId, 0) end
+        -- The goods fit: their room was kept (only a smaller hold since would refuse them).
         if inventory and remaining > 0 and not InventoryManager:add(inventory, itemId, remaining) then
-            -- The issuer has filled the room the goods left since; they are lost.
             Log.Warn("[MarketplaceSystem] %s has no room for %d returned %s", tostring(holder), remaining,
                 Items:getDefinition(itemId).name)
         end
@@ -427,10 +442,16 @@ end
 ---@param price integer
 function MarketplaceSystem:settle(marketplace, bid, ask, buyer, seller, buyerInventory, itemType, quantity, price)
     InventoryManager:add(buyerInventory, itemType, quantity)
-    AccountManager:deposit(AccountManager:accountOf(seller), price * quantity, "sales")
-    AccountManager:deposit(AccountManager:accountOf(buyer), (bid:get(Economy.Price):getPrice() - price) * quantity)
+    -- Credits always have an account to go to: the trade needs both issuers, and their accounts.
+    if not AccountManager:deposit(AccountManager:accountOf(seller), price * quantity, "sales") then
+        Log.Warn("[MarketplaceSystem] %s sold %d units with no account to be paid in", tostring(seller), quantity)
+    end
+    local change = (bid:get(Economy.Price):getPrice() - price) * quantity
+    if change > 0 and not AccountManager:deposit(payerAccountOf(bid), change) then
+        Log.Warn("[MarketplaceSystem] %s's change of %d credits has no account to go back to", tostring(buyer), change)
+    end
     -- What the buyer paid, out of its bid's escrow: a purchase in the ledger.
-    AccountManager:book(AccountManager:accountOf(buyer), "purchases", -price * quantity)
+    AccountManager:book(payerAccountOf(bid), "purchases", -price * quantity)
     self:levyTax(marketplace, buyer, price * quantity)
     self:levyTax(marketplace, seller, price * quantity)
 
@@ -438,6 +459,10 @@ function MarketplaceSystem:settle(marketplace, bid, ask, buyer, seller, buyerInv
         local quantityComponent = order:get(Economy.Quantity)
         quantityComponent:setQuantity(quantityComponent:getQuantity() - quantity)
         order:get(Economy.OrderStatus):setStatus(Enums.OrderStatus.PartiallyFilled)
+    end
+    local sellerInventory = inventoryOf(seller)
+    if sellerInventory then
+        InventoryManager:reserve(sellerInventory, ask, itemType, ask:get(Economy.Quantity):getQuantity())
     end
 
     self:recordTrade(marketplace, itemType, price, quantity)

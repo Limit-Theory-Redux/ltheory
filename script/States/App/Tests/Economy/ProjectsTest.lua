@@ -154,14 +154,17 @@ function ProjectsTest:onInit()
     self:check(secureData.status == "done", "a Secure project is done once its station is calm")
     Manager:finish(guard, "cancelled")
 
-    -- Destroy: the bounty goes to whoever hit the target last.
+    -- Destroy: the bounty goes to whoever hit the target last. The project is made as the player's
+    -- are (not by the security system), and the hit is reported as the weapons report it.
     local SecuritySystem = Projects.SecuritySystem
     local target = Entity.Create("Target", Economy.Inventory(1))
     local before = balance(payee)
     local bounty = Manager:create({ kind = "Destroy", ownerId = owner.id, budget = 300, target = { entity = target.id } })
     System:check()
     self:check(Manager:dataOf(bounty).method == "Bounty", "a Destroy project posts a bounty")
-    SecuritySystem.lastHit[target.id] = payee.id
+    SecuritySystem:check()
+    require("Shared.Helpers.DamageEvents"):report(target.id, payee, 10)
+    self:check(SecuritySystem:lastHitOn(target.id) == payee.id, "a Destroy project's target is followed, whoever made it")
     require("Core.ECS.Registry"):destroyEntity(target)
     System:check()
     self:check(Manager:dataOf(bounty).status == "done" and balance(payee) == before + 300,
