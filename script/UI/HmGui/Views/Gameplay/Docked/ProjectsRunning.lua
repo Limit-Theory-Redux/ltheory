@@ -15,6 +15,7 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerContracts = require("Modules.Player.Managers.PlayerContracts")
 local PlayerOperations = require("Modules.Player.Managers.PlayerOperations")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
+local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
 local Look = require("UI.HmGui.Views.Gameplay.Docked.ProjectsLook")
 
 local C = Style.Color
@@ -131,7 +132,7 @@ local SORT = {
 
 ---The table's lines: group heads, projects, and the sub-projects of the expanded ones.
 ---@return table[] lines `{ head = name, count }` or `{ project, data, depth }`; and how many projects
-local function lines()
+local function readLines()
     local groups, order = {}, {}
     local total = 0
     for _, project in ipairs(ProjectManager:all()) do
@@ -305,11 +306,14 @@ local function drawTable(out, total)
     Gui:setPadding(16, 10)
     Gui:setSpacing(4)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-    local attention = 0
-    for _, project in ipairs(ProjectManager:all()) do
-        local data = ProjectManager:dataOf(project)
-        if data and isMine(data) and PlayerOperations:needsAttention(data) then attention = attention + 1 end
-    end
+    local attention = Cache.get("attention", function()
+        local count = 0
+        for _, project in ipairs(ProjectManager:all()) do
+            local data = ProjectManager:dataOf(project)
+            if data and isMine(data) and PlayerOperations:needsAttention(data) then count = count + 1 end
+        end
+        return count
+    end)
     for _, preset in ipairs(PRESETS) do
         local title = preset.name
         if preset.id == "attention" and attention > 0 then title = string.format("%s  %d", title, attention) end
@@ -576,7 +580,7 @@ function Running.draw(ctx, nav)
     end
     state.groupBy = state.groupBy or ((state.preset == "mine" or state.preset == "attention" or state.preset == "ended")
         and "operation" or "owner")
-    local out, total = lines()
+    local out, total = Cache.get("runningLines", readLines)
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(16)

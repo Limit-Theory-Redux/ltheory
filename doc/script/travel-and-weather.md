@@ -30,14 +30,13 @@ Every ship, the player's too (`Config.render.travelFx`):
   meanwhile, below); a glow round the ship with a ring tightening on it and energy running in
   along spokes is there too, but off (`charge.glow` 0);
 - **jump out**: the faint wake it shoots away along, left hanging;
-- **under way**: a faint, thin warp streak trails the ship (`travel.width`, `travel.strength`), as
-  long as the way it flies in `streakTimeS`;
-- **arrival**: the streak collapsing in behind it.
+- **under way**: nothing of its own; its glowing gas (below) is the look;
+- **arrival**: a faint streak collapsing in behind it.
 
 There are no flashes: the ship's own glowing gas (below) is the moment.
 
-Per-ship cost: none for ships that aren't jumping. The ships spooling up and under way are kept in
-sets from the events (never found by a walk of all ships); the moments are short-lived records in a
+Per-ship cost: none for ships that aren't jumping. The ships spooling up are kept in
+a set from the events (never found by a walk of all ships); the moments are short-lived records in a
 fixed pool (`maxEffects`, the oldest give way). One render entity draws them in the additive pass,
 one quad each (`vertex/billboard/jumpfx_draw.glsl`, `fragment/effect/jumpfx_draw.glsl`), at most
 `maxDraws` a frame, nearest first. Far away an effect stays a point of light at least
@@ -54,7 +53,9 @@ From the moment its drive spools up a flown ship is wrapped in glowing gas
 - at the jump the cocoon collapses (`collapseS`) into a spear: from a fine point ahead of the nose it
   wraps the hull and billows out down the wake, its wisps streaming back round the hull as in a
   wind tunnel, in patches of the drive's colours (`include/travel_palette.glsl`) over a deep
-  blue-violet;
+  blue-violet; behind the hull it is no rigid shape: its axis wanders and its edge billows, the
+  billows streaming back with the gas, and past the spear's end a sparse wake of its densest wisps
+  trails off (`volume.residual`);
 - at the drop out the gas slows down with the ship and comes to rest round it, loosening, tearing
   into wisps and thinning out (`outS`).
 
@@ -80,10 +81,10 @@ The cost stays down without changing the picture:
 On an M1 Air at 2560x1440 a ship filling much of the view costs about 5 ms a frame on `high` and
 3.5 ms on `low`; a fleet of a dozen ships in view costs no measurable time over none, as each is
 small on screen. Each hull has a distance field (`Shared/Helpers/HullField.lua`): a coarse grid
-round its meshes, baked from the meshes themselves, so any hull the generators build works. The
-bake starts as the drive spools up and runs in slices (4 ms a frame across all the ships baking,
-`TravelSheathSystem:bake`), so it never holds a frame up; a big hull takes a few dozen frames, and
-it runs again when the meshes change. The field keeps the gas out of the hull, bends the flow of its wisps along the surface, and
+round its mesh, baked from the mesh itself, so any hull the generators build works. The engine bakes
+it (`render/hull_field.rs`, under a millisecond to about one for a ship's hull) when the ship
+generator makes the hull, once for a design, whose ships all share it; a hull whose mesh changed is
+baked again the next time its gas is drawn. The field keeps the gas out of the hull, bends the flow of its wisps along the surface, and
 sets them swirling where the flow leaves the hull's edges and behind its stern. `volume.style` 2
 draws a bow shock instead (a streaked shell opening back from a point ahead of the nose).
 
@@ -92,6 +93,23 @@ Beneath the gas the hull's own meshes are drawn again a little outside themselve
 motes racing nose to tail, at `volume.lanes` of their strength once the gas is a spear; at the drop
 out they break into grains that drift off the hull and go out one by one. Only the ships with their
 drive on (from `JumpEvents`) are looked at, the nearest `maxSheaths` drawn, one draw per hull mesh.
+
+### The traces a drive leaves: `DriveTraceSystem`
+
+Where a ship jumps out or drops out, and along the line it flies between, its drive leaves a trace
+in space that lasts minutes (`Config.game.travelDrive.traces`: `lifeS`, at most `max`, the oldest
+giving way). The traces are plain records, not entities, aged at PreSim: a point for each jump out
+and drop out, and a path from where the drive engaged to where it dropped out, its far end following
+the ship while it is under way. A virtual ship's jumps leave them too. `DriveTraceSystem:near(pos,
+range)` finds the ones near a point, a path by its nearest point, with how long ago each was left:
+intel that drives were used there.
+
+The gas pass draws the ones in view (`maxTraces` points and `maxPaths` paths a frame, by the
+quality, the largest on screen first, beside the ships' gas, 16 volumes in all): a point as the
+ship's cocoon left hanging with no hull in it, fresh for `traceFreshS`, then spreading and thinning
+out; a path as a faint thread of gas along the line, wandering a little and spreading as it ages,
+each stretch as old as the ship's passing there. A path is placed at its point nearest the eye and
+only a stretch round that is marched.
 
 ### The arrival's shockwave: `JumpShockwaveSystem`
 
