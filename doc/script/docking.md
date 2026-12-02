@@ -23,6 +23,9 @@ it, glides in, stays with the station while docked, and glides out again.
 - **Use.** `DockingSystem:requestDock(ship, station)` (false when no port is free),
   `undock(ship)`, `phaseOf(ship)`, `isDocked(ship)`, `release(ship)`, `countPorts(station)`.
 - **Timing.** The system runs at `PreSim`, before the frame's physics step. A glide takes its path's
-  length at `glideSpeed`, within `minGlideS` and `maxGlideS`. A held or gliding ship's
-  kinematic target leads the station by its velocity over the step, so it keeps its place on a
-  moving station.
+  length at `glideSpeed`, within `minGlideS` and `maxGlideS`, eased in and out: `glideSpeed` is the
+  glide's average speed, and its peak is 1.5 times that (more when `maxGlideS` cuts a long path
+  short). A held or gliding ship's kinematic target leads the station by its velocity over the
+  step, so it keeps its place on a moving station.
+- **Collisions.** A held or gliding ship is kinematic and out of collisions, so docking traffic
+  passes through other ships; neither physics nor navigation sees it as an obstacle.
