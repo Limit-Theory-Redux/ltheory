@@ -57,22 +57,33 @@ Two views under one tab strip: **Builder**, where the player builds and starts o
 (see [the player in the economy](player.md#operations)); the projects are the project manager's own
 ([projects](projects.md)).
 
-**Builder**, left to right:
+**Builder**, left to right, in BFett's layout:
 
-- **The library**: the player's operations (their steps, once or loop, ACTIVE while one runs) or
-  tasks (kind and target, ACTIVE while a running operation uses one), with New operation / New task.
-- **The operation**: its code and name, Start / Stop, Copy and Delete (not while it runs); Settings,
-  once or in a loop from a step; its steps in order, each with its kind, name and when it is done,
-  moved with the arrows, taken out with the cross, and added from the library or as a new task; and
-  its runs (when it started, its step and round, how it stands, its last log line), each opening on
-  Running.
-- **The task**: its kind (Escort is listed but marked: it doesn't run for the player in the code
+- **Templates**: the player's library, tabbed: Tasks and Projects (operations). Show narrows it to
+  those in use or not, Sort puts those in use first, last or A to Z. ACTIVE marks one in use (a task
+  that is a step of a running project, a running project) and stays while it is: the builder is a
+  book of what is on or off, and the live movement is on Running. Each row keeps its size whether the
+  mark shows or not. The tab's tools: + Create task, Copy, Delete (not while a project uses the task),
+  or + New project, Copy, Delete (not while it runs).
+- **Combine**: the chosen chain, slots 1 to 8 and more: a tick box, the number (lit where its run is
+  now), the task, and on the chosen slot the arrows that move it. + Add task puts the task chosen under
+  Templates after the chosen slot; − Remove task takes out the ticked ones (or the chosen one); Form
+  project turns a new chain (+ New project) into a project of the library, and on a formed project
+  makes a new one from its chain. Then: once, or again from a task. Start and Stop, and on a running
+  project where its run is.
+- **Task details**: its kind (Escort is listed but marked: it doesn't run for the player in the code
   yet), its target (station, item and how many more for Supply; station for Secure and Guard; a
-  hostile ship for a bounty; a role, and for Fleet how many, for Build ship and Fleet), when it is done in words and in the project
-  manager's terms, how (its kind's methods, tried in order), who may take its contracts (own ships,
-  allied, anyone), the money it puts in each run, and when it gives up.
+  hostile ship for a bounty; a role, and for Fleet how many, for Build ship and Fleet), when it is
+  done in words and in the project manager's terms, how (its kind's methods, tried in order), who may
+  take its contracts (own ships, allied, anyone), which of the player's ships it takes, the money it
+  puts in each run, and when it gives up.
+- **Ships / Fleets**: the player's ships (all, assigned, unassigned). A ship working for a project
+  shows the project as a header, its steps under it on Show tasks (the one running now lit), and
+  Edit (the project in Combine), See it running and Remove (a second click confirms: the ship leaves
+  the project, which goes on). An idle ship has Assign project: every task of the chosen project takes
+  the ship, and the project starts if it isn't running (`PlayerOperations:assignOperation`).
 
-The operation's name is its first step's. Pickers open a list of choices under the field; numbers
+A project's name is its first step's. Pickers open a list of choices under the field; numbers
 change with steps either side.
 
 **Running** lists the projects in a table: presets for the player's open projects (Mine), everyone's

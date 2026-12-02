@@ -1,10 +1,14 @@
--- The Projects builder of the docked station screens: the player's library of operations and tasks,
--- the chosen operation (its steps in order, run once or in a loop, its runs) and the chosen task's
--- editor (its kind and target, when it is done, how, who may work on it, which of the player's ships
--- it takes, the money it puts in and when it gives up). Building and starting happen here; what runs is followed on Running.
---
--- Laid out like the docked layouts' Projects builder: the library on the left, the operation in the
--- middle, the task on the right. The data and the runs are `PlayerOperations`'.
+-- The Projects builder of the docked station screens, in BFett's layout, left to right:
+--   Templates      the player's library, tabbed: Tasks and Projects (operations). ACTIVE marks one in
+--                  use (a step of an operation that runs; an operation that runs) and stays while it
+--                  is: the builder is a book of what is on or off, the live movement is on Running.
+--   Combine        the chosen chain of tasks (slots 1 to 8 and more), its Then, + Add task, − Remove
+--                  task and Form project, which turns the chain into a project of the library.
+--   Task details   the chosen task: its kind and target, when it is done, how, who may take its
+--                  contracts, which of the player's ships it takes, the money in and when it gives up.
+--   Ships / Fleets the player's ships: what each works for (its project as a header, the project's
+--                  steps under it on Show tasks), Assign project, edit and remove.
+-- The data and the runs are `PlayerOperations`'; the ships `PlayerFleet`'s.
 
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
@@ -20,21 +24,39 @@ local F = Style.Font
 
 local Builder = {}
 
--- What the player chose: the library's list, the operation and the task shown, and whether the
--- list of tasks to add as a step is open.
-local state = { library = "operations", opId = nil, taskId = nil, adding = false }
+-- What the player chose: the Templates tab, its Show and Sort, the operation in Combine (its chosen
+-- slot and ticked slots), the task shown, the ships whose tasks are open, and a remove waiting for
+-- its second click.
+local state = {
+    tab = "tasks", show = "all", sort = "library", opId = nil, slot = nil, ticked = {}, taskId = nil,
+    openShips = {}, confirm = nil,
+}
 
--- How many library entries and runs the lists show.
-local LIBRARY_ROWS = 14
-local RUN_ROWS = 5
+-- How many template rows show, the slots Combine shows at least, and the panels' widths.
+local TEMPLATE_ROWS = 13
+local MIN_SLOTS = 8
+local TEMPLATES_W = 310
+local COMBINE_W = 370
+local SHIPS_W = 350
+local GAP = 14
+-- Task details takes the rest of the content area (1920 design pixels less the rail and padding): a
+-- fixed width, as a stretching panel would take room the Ships column after it needs.
+local DETAILS_W = 1920 - 236 - 40 - TEMPLATES_W - COMBINE_W - SHIPS_W - 3 * GAP - 8
 -- The task editor's control column, beside its labels.
-local CONTROL_W = 340
+local CONTROL_W = 330
 
 ---Shows an operation (and one of its tasks) in the builder.
 ---@param opId integer|nil
 ---@param taskId integer|nil
 function Builder.select(opId, taskId)
-    state.opId, state.taskId, state.adding = opId, taskId, false
+    state.opId, state.taskId, state.slot, state.ticked = opId, taskId, nil, {}
+    if opId then
+        local op = nil
+        for _, o in ipairs(PlayerOperations.operations) do if o.id == opId then op = o end end
+        for i, id in ipairs(op and op.steps or {}) do
+            if id == taskId then state.slot = i end
+        end
+    end
     Look.closePickers()
 end
 
@@ -43,9 +65,13 @@ local function chosenOperation()
     for _, op in ipairs(PlayerOperations.operations) do
         if op.id == state.opId then return op end
     end
-    local first = PlayerOperations.operations[1]
-    state.opId = first and first.id or nil
-    return first
+    for _, op in ipairs(PlayerOperations.operations) do
+        if not op.draft then
+            state.opId = op.id
+            return op
+        end
+    end
+    return nil
 end
 
 ---@param op PlayerOperation|nil
@@ -67,140 +93,213 @@ local function taskWhere(task)
 end
 
 ------------------------------------------------------------------------------
--- The library
+-- Templates
 
----@param nav table
-local function drawLibrary(nav)
-    Style.beginPanel(300, nil)
+-- Whether a template is in use: a task that is a step of a running operation, an operation running.
+local function taskInUse(task) return PlayerOperations:taskActive(task) end
+local function opInUse(op) return op.run ~= nil end
+
+---The templates of the chosen tab, filtered by Show and ordered by Sort.
+---@return table[] list, fun(entry: table): boolean inUse, fun(entry: table): string name
+local function templates()
+    local list, inUse, name = {}, taskInUse, function(t) return PlayerOperations:taskName(t) end
+    if state.tab == "ops" then
+        inUse, name = opInUse, function(o) return PlayerOperations:operationName(o) end
+        for _, op in ipairs(PlayerOperations.operations) do
+            if not op.draft then list[#list + 1] = op end
+        end
+    else
+        for _, task in ipairs(PlayerOperations.tasks) do list[#list + 1] = task end
+    end
+    local shown = {}
+    for i, entry in ipairs(list) do
+        local on = inUse(entry)
+        if state.show == "all" or (state.show == "on") == on then shown[#shown + 1] = { entry = entry, at = i, on = on } end
+    end
+    table.sort(shown, function(a, b)
+        if state.sort == "on" and a.on ~= b.on then return a.on end
+        if state.sort == "off" and a.on ~= b.on then return b.on end
+        if state.sort == "az" then
+            local na, nb = name(a.entry), name(b.entry)
+            if na ~= nb then return na < nb end
+        end
+        return a.at < b.at
+    end)
+    local result = {}
+    for i, s in ipairs(shown) do result[i] = s.entry end
+    return result, inUse, name
+end
+
+local SORTS = { { "library", "Library order" }, { "on", "In use first" }, { "off", "Not in use first" }, { "az", "A to Z" } }
+
+---@param ctx DockedContext
+local function drawTemplates(ctx)
+    Style.beginPanel(TEMPLATES_W, nil)
+    Style.panelHead("Templates", nil)
     Gui:beginVerticalContainer()
-    Gui:setPadding(16, 12)
+    Gui:setPadding(16, 10)
     Gui:setSpacing(8)
     Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
-    local pick = Style.segmented({ { "operations", "Operations" }, { "tasks", "Tasks" } }, state.library, 134, 30)
-    if pick then state.library = pick end
-    local count = state.library == "operations" and #PlayerOperations.operations or #PlayerOperations.tasks
-    Style.text(string.format("%d %s", count, state.library), 11, C.Ink3, F.Regular)
+    local tab = Style.segmented({ { "tasks", "Tasks" }, { "ops", "Projects" } }, state.tab, 139, 32)
+    if tab then
+        state.tab = tab
+        Look.closePickers()
+    end
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(6)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    local show = Style.segmented({ { "all", "All" }, { "on", "In use" }, { "off", "Not in use" } }, state.show, nil, 26)
+    if show then state.show = show end
+    Gui:endContainer()
+    local sortName = SORTS[1][2]
+    for _, s in ipairs(SORTS) do if s[1] == state.sort then sortName = s[2] end end
+    local sort = Look.picker("templateSort", "Sort: " .. sortName, SORTS, TEMPLATES_W - 32)
+    if sort then state.sort = sort end
+    -- The tab's tools.
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(6)
+    if state.tab == "tasks" then
+        if Style.button("+ Create task", nil, 28, Style.Button.Selected, 12) then
+            state.taskId = PlayerOperations:newTask("Supply").id
+        end
+        local task = state.taskId and PlayerOperations:task(state.taskId)
+        if Style.button("Copy", nil, 28, task and Style.Button.Plain or Style.Button.Off, 12) and task then
+            state.taskId = PlayerOperations:copyTask(task).id
+        end
+        local used = task and #PlayerOperations:usersOf(task) > 0
+        if Style.button("Delete", nil, 28, (task and not used) and Style.Button.Plain or Style.Button.Off, 12) and task and not used then
+            PlayerOperations:deleteTask(task)
+            state.taskId = nil
+            ctx.notify("Task deleted")
+        end
+    else
+        if Style.button("+ New project", nil, 28, Style.Button.Selected, 12) then
+            local draft = PlayerOperations:newDraft()
+            Builder.select(draft.id, nil)
+            state.tab = "tasks"
+            ctx.notify("A new chain: add tasks in Combine, then Form project")
+        end
+        local op = chosenOperation()
+        local real = op and not op.draft
+        if Style.button("Copy", nil, 28, real and Style.Button.Plain or Style.Button.Off, 12) and real then
+            local copy = PlayerOperations:copyOperation(op)
+            Builder.select(copy.id, copy.steps[1])
+        end
+        if Style.button("Delete", nil, 28, (real and not op.run) and Style.Button.Plain or Style.Button.Off, 12)
+            and real and not op.run then
+            PlayerOperations:deleteOperation(op)
+            Builder.select(nil, nil)
+            ctx.notify("Project deleted")
+        end
+    end
+    Gui:endContainer()
     Gui:endContainer()
     Style.rule(C.Line)
 
-    local function row(selected, title, add, active)
+    local list, inUse, name = templates()
+    for i, entry in ipairs(list) do
+        if i > TEMPLATE_ROWS then break end
+        local selected = state.tab == "ops" and entry.id == state.opId or state.tab == "tasks" and entry.id == state.taskId
         Gui:beginHorizontalContainer()
-        Gui:setFixedHeight(48)
+        Gui:setFixedHeight(46)
         Gui:setPadding(16, 0)
         Gui:setChildrenVerticalAlignment(AlignVertical.Center)
         local hover = Style.hover()
         Gui:setBackgroundColor(selected and C.HoloDim or (hover and C.PanelHi or C.Clear))
+        -- The chosen row's bar, in every row (clear when not chosen) so the text never shifts.
+        Style.rect(3, nil, selected and C.Holo or C.Clear)
+        Style.gap(8, 0)
         Gui:beginVerticalContainer()
-        Gui:setFixedWidth(196)
+        Gui:setFixedWidth(TEMPLATES_W - 32 - 76 - 11)
         Gui:setSpacing(3)
-        Style.text(title, 13, selected and C.Cyan or C.Ink, F.Medium)
-        add()
+        Style.text(name(entry), 13, selected and C.Cyan or C.Ink, F.Medium)
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(6)
+        if state.tab == "ops" then
+            Style.text(string.format("%s · %d task%s · %s", entry.code, #entry.steps, #entry.steps == 1 and "" or "s",
+                entry.loop and "repeats" or "once"), 11, C.Ink3, F.Regular)
+        else
+            Look.kindLabel(entry.kind, 10)
+            local where = taskWhere(entry)
+            if where ~= "" then Style.text("· " .. where, 11, C.Ink3, F.Regular) end
+        end
         Gui:endContainer()
-        Style.fill()
-        if active then Style.chip("ACTIVE", C.Cyan, nil, nil, 10) end
+        Gui:endContainer()
+        -- ACTIVE in a column of its own, so a row keeps its size whether it shows or not.
+        Gui:beginStackContainer()
+        Gui:setFixedWidth(76)
+        if inUse(entry) then
+            Style.chip("ACTIVE", C.Cyan, nil, nil, 10)
+            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        end
+        Gui:endContainer()
         Gui:endContainer()
         Style.rule()
-        return hover and Style.pressed()
-    end
-
-    if state.library == "operations" then
-        for i, op in ipairs(PlayerOperations.operations) do
-            if i > LIBRARY_ROWS then break end
-            local clicked = row(op.id == state.opId, PlayerOperations:operationName(op), function()
-                Style.text(string.format("%s · %d step%s · %s", op.code, #op.steps, #op.steps == 1 and "" or "s",
-                    op.loop and "loop" or "once"), 11, C.Ink3, F.Regular)
-            end, op.run ~= nil)
-            if clicked then Builder.select(op.id, op.steps[1]) end
-        end
-    else
-        for i, task in ipairs(PlayerOperations.tasks) do
-            if i > LIBRARY_ROWS then break end
-            local clicked = row(task.id == state.taskId, PlayerOperations:taskName(task), function()
-                Gui:beginHorizontalContainer()
-                Gui:setSpacing(6)
-                Look.kindLabel(task.kind, 10)
-                local where = taskWhere(task)
-                if where ~= "" then Style.text("· " .. where, 11, C.Ink3, F.Regular) end
-                Gui:endContainer()
-            end, PlayerOperations:taskActive(task))
-            if clicked then state.taskId = task.id end
+        if hover and Style.pressed() then
+            if state.tab == "ops" then Builder.select(entry.id, entry.steps[1]) else state.taskId = entry.id end
         end
     end
-    if count > LIBRARY_ROWS then
+    if #list > TEMPLATE_ROWS then
         Gui:beginStackContainer()
         Gui:setFixedHeight(30)
         Gui:setPadding(16, 0)
-        Style.text(string.format("and %d more", count - LIBRARY_ROWS), 11, C.Ink3, F.Regular)
+        Style.text(string.format("and %d more", #list - TEMPLATE_ROWS), 11, C.Ink3, F.Regular)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:endContainer()
+    elseif #list == 0 then
+        Gui:beginStackContainer()
+        Gui:setFixedHeight(40)
+        Gui:setPadding(16, 0)
+        Style.text("Nothing here.", 12, C.Ink3, F.Regular)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:endContainer()
     end
     Style.fill()
-    Gui:beginStackContainer()
-    Gui:setPadding(16, 14)
-    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
-    if state.library == "operations" then
-        if Style.button("+ New operation", nil, 34, Style.Button.Plain, 13) then
-            local op = PlayerOperations:newOperation()
-            Builder.select(op.id, nil)
-        end
-    else
-        if Style.button("+ New task", nil, 34, Style.Button.Plain, 13) then
-            state.taskId = PlayerOperations:newTask("Supply").id
-        end
-    end
-    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
-    Gui:endContainer()
     Style.endPanel()
 end
 
 ------------------------------------------------------------------------------
--- The operation
+-- Combine
 
 ---@param ctx DockedContext
 ---@param nav table
 ---@param op PlayerOperation
-local function drawOperationHead(ctx, nav, op)
+local function drawChainHead(ctx, nav, op)
     Gui:beginHorizontalContainer()
-    Gui:setPadding(20, 14)
+    Gui:setPadding(18, 10)
     Gui:setSpacing(8)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Gui:beginVerticalContainer()
-    Gui:setSpacing(4)
-    Style.text("OPERATION " .. op.code, 11, C.Ink3, F.Semibold)
-    Style.text(PlayerOperations:operationName(op), 18, C.Ink, F.Regular)
+    Gui:setSpacing(3)
+    if op.draft then
+        Style.text("NEW CHAIN", 11, C.Warn, F.Semibold)
+        Style.text("Not a project yet: Form project", 14, C.Ink2, F.Regular)
+    else
+        Style.text("PROJECT " .. op.code, 11, C.Ink3, F.Semibold)
+        Style.text(PlayerOperations:operationName(op), 15, C.Ink, F.Regular)
+    end
     Gui:endContainer()
     Style.fill()
     if op.run then
-        Style.chip("RUNNING", C.Cyan, nil, nil, 11)
-        if Style.button("Stop", 70, 30, Style.Button.Plain, 13) then
+        Style.chip("ACTIVE", C.Cyan, nil, nil, 10)
+        if Style.button("Stop", 56, 28, Style.Button.Plain, 12) then
             PlayerOperations:stop(op.run)
             ctx.notify(string.format("%s stopped: its step's money in came back", op.code))
         end
-    else
+    elseif not op.draft then
         local problem = PlayerOperations:operationProblem(op)
-        if Style.button("Start", 80, 30, problem and Style.Button.Off or Style.Button.Primary, 13) and not problem then
+        if Style.button("Start", 60, 28, problem and Style.Button.Off or Style.Button.Primary, 12) and not problem then
             local run = PlayerOperations:start(op)
-            if run and run.status == "running" then
-                ctx.notify(string.format("%s started: step 1 is running", op.code))
-            else
-                ctx.notify(string.format("%s couldn't start: see its runs", op.code))
-            end
+            ctx.notify(run and run.status == "running" and string.format("%s started: task 1 is running", op.code)
+                or string.format("%s couldn't start: see its runs on Running", op.code))
         end
     end
-    if Style.button("Copy", 64, 30, Style.Button.Plain, 13) then
-        local copy = PlayerOperations:copyOperation(op)
-        Builder.select(copy.id, copy.steps[1])
-    end
-    if Style.button("Delete", 70, 30, op.run and Style.Button.Off or Style.Button.Plain, 13) and not op.run then
-        PlayerOperations:deleteOperation(op)
-        Builder.select(nil, nil)
-    end
     Gui:endContainer()
-    local problem = not op.run and PlayerOperations:operationProblem(op)
+    local problem = not op.run and not op.draft and PlayerOperations:operationProblem(op)
     if problem then
         Gui:beginStackContainer()
-        Gui:setPadding(20, 0)
-        Gui:setFixedHeight(22)
+        Gui:setPadding(18, 0)
+        Gui:setFixedHeight(20)
         Style.text(problem, 12, C.Warn, F.Regular)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
         Gui:endContainer()
@@ -208,202 +307,287 @@ local function drawOperationHead(ctx, nav, op)
     Style.rule(C.Line)
 end
 
----@param nav table
+---The chain's slots: a tick, the number (lit where the run is now), the task and, on the chosen slot,
+---the arrows that move it.
 ---@param op PlayerOperation
-local function drawSettings(nav, op)
-    Look.section("Settings")
-    Gui:beginHorizontalContainer()
-    Gui:setPadding(20, 10)
-    Gui:setSpacing(10)
-    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-    local loop = Style.segmented({ { false, "Once" }, { true, "Loop" } }, op.loop, 64, 28)
-    if loop ~= nil then op.loop = loop end
-    if op.loop then
-        Style.text("from step", 13, C.Ink2, F.Regular)
-        local from = Look.stepper(op.loopFrom, { 1 }, 1, 40)
-        if from then op.loopFrom = math.min(math.max(1, #op.steps), from) end
-    end
-    Style.text("· each step's next is the one below it", 12, C.Ink3, F.Regular)
-    Gui:endContainer()
-    if op.run then
-        local run = op.run
-        Gui:beginHorizontalContainer()
-        Gui:setPadding(20, 4)
-        Gui:setSpacing(10)
-        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-        Style.text(string.format("Running: step %d of %d, round %d, since %s. The run keeps the steps as they were when it started.",
-            run.step, #run.steps, run.round, Look.clock(run.startedAt)), 12, C.Ink2, F.Regular)
-        Style.fill()
-        if run.project and Style.button("See it running", nil, 26, Style.Button.Plain, 12) then
-            nav.openRunning(run.project)
-        end
-        Gui:endContainer()
-    end
-end
-
----@param op PlayerOperation
-local function drawSteps(op)
-    Look.section("Steps", function() Style.text(tostring(#op.steps), 11, C.Ink3, F.Number) end)
-    if #op.steps == 0 then
-        Gui:beginStackContainer()
-        Gui:setFixedHeight(44)
-        Gui:setPadding(20, 0)
-        Style.text("No steps yet: add a task from the library, or a new one.", 13, C.Ink3, F.Regular)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:endContainer()
-    end
+local function drawSlots(op)
+    local count = math.max(MIN_SLOTS, #op.steps + 1)
     local move = nil
-    for i, id in ipairs(op.steps) do
-        local task = PlayerOperations:task(id)
+    Gui:beginVerticalContainer()
+    Gui:setPadding(12, 8)
+    Gui:setSpacing(4)
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
+    for i = 1, count do
+        local task = op.steps[i] and PlayerOperations:task(op.steps[i])
+        local now = op.run and op.run.step == i
+        local selected = task and state.slot == i
+        Gui:beginHorizontalContainer()
+        Gui:setFixedHeight(task and 34 or 26)
+        Gui:setSpacing(8)
+        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
         if task then
-            local selected = task.id == state.taskId
-            local running = op.run and op.run.step == i
-            Gui:beginHorizontalContainer()
-            Gui:setFixedHeight(52)
-            Gui:setPadding(20, 0)
-            Gui:setSpacing(12)
-            Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-            local hover = Style.hover()
-            Gui:setBackgroundColor(selected and C.HoloDim or (hover and C.PanelHi or C.Clear))
-            Style.icon(Style.Icon.Bars, 11, C.Ink3)
-            Style.cell(tostring(i), 16, 13, running and C.Cyan or C.Ink3, F.Number)
-            Gui:beginVerticalContainer()
-            Gui:setSpacing(3)
-            Gui:beginHorizontalContainer()
-            Gui:setSpacing(8)
-            Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-            Look.kindLabel(task.kind)
-            Style.text(PlayerOperations:taskName(task), 14, C.Ink, F.Medium)
-            if running then Style.chip("NOW", C.Cyan, nil, nil, 10) end
-            Gui:endContainer()
-            Style.text(PlayerOperations:doneText(task), 11, C.Ink3, F.Regular)
-            Gui:endContainer()
-            Style.fill()
-            if Style.iconButton(Style.Icon.ArrowUp, 26, i > 1 and Style.Button.Plain or Style.Button.Off) and i > 1 then
-                move = { i, i - 1 }
-            end
-            if Style.iconButton(Style.Icon.ArrowDown, 26, i < #op.steps and Style.Button.Plain or Style.Button.Off)
-                and i < #op.steps then
-                move = { i, i + 1 }
-            end
-            if Style.iconButton(Style.Icon.XMark, 26, Style.Button.Plain) then move = { i } end
-            Gui:endContainer()
-            Style.rule()
-            if hover and Style.pressed() then state.taskId = task.id end
-        end
-    end
-    if move then
-        if move[2] then
-            op.steps[move[1]], op.steps[move[2]] = op.steps[move[2]], op.steps[move[1]]
+            -- A tick box: ticked tasks are what − Remove task takes out.
+            local ticked = state.ticked[i]
+            local clicked
+            if ticked then clicked = Style.iconButton(Style.Icon.Check, 18, Style.Button.Selected)
+            else clicked = Style.button("", 18, 18, Style.Button.Plain, 10) end
+            if clicked then state.ticked[i] = not ticked or nil end
         else
-            table.remove(op.steps, move[1])
+            Style.gap(18, 0)
         end
-        op.loopFrom = math.min(op.loopFrom, math.max(1, #op.steps))
-    end
-
-    -- Adding a step: a task from the library, or a new one.
-    Gui:beginHorizontalContainer()
-    Gui:setPadding(20, 10)
-    Gui:setSpacing(8)
-    if Style.button("Add step", 110, 30, state.adding and Style.Button.Selected or Style.Button.Plain, 13) then
-        state.adding = not state.adding
-    end
-    if Style.button("+ New task", 110, 30, Style.Button.Plain, 13) then
-        local task = PlayerOperations:newTask("Supply")
-        op.steps[#op.steps + 1] = task.id
-        state.taskId, state.adding = task.id, false
-    end
-    Gui:endContainer()
-    if state.adding then
-        Gui:beginVerticalContainer()
-        Gui:setPaddingEx(20, 0, 20, 10)
-        Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
-        Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
-        for i, task in ipairs(PlayerOperations.tasks) do
-            if i > 8 then break end
+        Style.cell(tostring(i), 18, 13, now and C.Cyan or C.Ink3, now and F.Semibold or F.Number, AlignHorizontal.Right)
+        if task then
             Gui:beginHorizontalContainer()
-            Gui:setFixedHeight(28)
-            Gui:setPadding(10, 0)
+            Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+            Gui:setPadding(8, 0)
             Gui:setSpacing(8)
             Gui:setChildrenVerticalAlignment(AlignVertical.Center)
             local hover = Style.hover()
-            Gui:setBackgroundColor(hover and C.HoloDim or C.PanelHi)
+            Gui:setBackgroundColor(selected and C.HoloDim or (hover and C.Raise or C.Clear))
+            Gui:setBorderWidth(1)
+            Gui:setBorderColor(selected and C.Holo or C.Line)
+            if now then Style.rect(3, nil, C.Cyan) end
             Look.kindLabel(task.kind, 10)
             Style.text(PlayerOperations:taskName(task), 13, C.Ink, F.Regular)
+            Style.fill()
+            if op.loop and op.loopFrom == i and #op.steps > 0 then Style.text("↺", 14, C.Cyan, F.Medium) end
             Gui:endContainer()
-            if hover and Style.pressed() then
-                op.steps[#op.steps + 1] = task.id
-                state.taskId, state.adding = task.id, false
+            if hover and Style.pressed() then state.slot, state.taskId = i, task.id end
+            if selected then
+                if Style.iconButton(Style.Icon.ArrowUp, 24, i > 1 and Style.Button.Plain or Style.Button.Off) and i > 1 then move = { i, i - 1 } end
+                if Style.iconButton(Style.Icon.ArrowDown, 24, i < #op.steps and Style.Button.Plain or Style.Button.Off)
+                    and i < #op.steps then move = { i, i + 1 } end
             end
+        else
+            Style.text("—", 12, C.Ink3, F.Regular)
         end
         Gui:endContainer()
     end
-end
-
----@param nav table
----@param op PlayerOperation
-local function drawRuns(nav, op)
-    Look.section("Runs")
-    local runs = {}
-    for _, run in ipairs(PlayerOperations:runs()) do
-        if run.operation == op then table.insert(runs, 1, run) end
-    end
-    if #runs == 0 then
-        Gui:beginStackContainer()
-        Gui:setPadding(20, 10)
-        Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
-        Style.wrapped("Not run yet. Start runs step 1 now, under your name: each step is a project of yours, its money in held in escrow out of your account, and a step that's done starts the next.",
-            12, C.Ink3, F.Regular, 640)
-        Gui:endContainer()
-        return
-    end
-    Style.columnHeads({ { "Started", 90 }, { "Step", 70 }, { "Round", 70 }, { "Status", 110 }, { "Last", nil } }, 20)
-    for i, run in ipairs(runs) do
-        if i > RUN_ROWS then break end
-        Gui:beginHorizontalContainer()
-        Gui:setFixedHeight(30)
-        Gui:setPadding(20, 0)
-        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-        local hover = Style.hover()
-        Gui:setBackgroundColor(hover and C.PanelHi or C.Clear)
-        Style.cell(Look.clock(run.startedAt), 90, 12, C.Ink2, F.Number)
-        Style.cell(string.format("%d/%d", run.step, #run.steps), 70, 12, C.Ink, F.Number)
-        Style.cell(tostring(run.round), 70, 12, C.Ink, F.Number)
-        Gui:beginStackContainer()
-        Gui:setFixedWidth(110)
-        Look.statusDot(run.status)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:endContainer()
-        local last = run.log[#run.log]
-        Style.text(last and last.text or "", 12, C.Ink2, F.Regular)
-        Gui:endContainer()
-        if hover and Style.pressed() and run.project then nav.openRunning(run.project) end
+    Gui:endContainer()
+    if move then
+        op.steps[move[1]], op.steps[move[2]] = op.steps[move[2]], op.steps[move[1]]
+        state.slot, state.ticked = move[2], {}
     end
 end
 
 ---@param ctx DockedContext
 ---@param nav table
-local function drawOperation(ctx, nav)
+local function drawCombine(ctx, nav)
     local op = chosenOperation()
-    Style.beginPanel(nil, nil)
-    if not op then
-        Gui:beginVerticalContainer()
-        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-        Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
-        Gui:setSpacing(12)
-        Style.text("No operations yet.", 14, C.Ink3, F.Regular)
-        if Style.button("+ New operation", 160, 34, Style.Button.Plain, 13) then
-            Builder.select(PlayerOperations:newOperation().id, nil)
+    Style.beginPanel(COMBINE_W, nil)
+    Style.panelHead("Combine", "tasks and projects")
+    Gui:beginHorizontalContainer()
+    Gui:setPadding(16, 10)
+    Gui:setSpacing(6)
+    local task = state.taskId and PlayerOperations:task(state.taskId)
+    if Style.button("+ Add task", nil, 30, (op and task) and Style.Button.Plain or Style.Button.Off, 12) and op and task then
+        -- After the chosen slot, or at the end.
+        local at = state.slot and math.min(state.slot + 1, #op.steps + 1) or #op.steps + 1
+        table.insert(op.steps, at, task.id)
+        state.slot, state.ticked = at, {}
+    end
+    local ticks = 0
+    for _ in pairs(state.ticked) do ticks = ticks + 1 end
+    local canRemove = op and (ticks > 0 or state.slot and op.steps[state.slot])
+    if Style.button("− Remove task", nil, 30, canRemove and Style.Button.Plain or Style.Button.Off, 12) and canRemove then
+        local remove = {}
+        if ticks > 0 then for i in pairs(state.ticked) do remove[#remove + 1] = i end else remove[1] = state.slot end
+        table.sort(remove, function(a, b) return a > b end)
+        for _, i in ipairs(remove) do table.remove(op.steps, i) end
+        op.loopFrom = math.min(op.loopFrom, math.max(1, #op.steps))
+        state.slot, state.ticked = nil, {}
+    end
+    local formable = op and #op.steps > 0
+    if Style.button(op and not op.draft and "Form new project" or "Form project", nil, 30,
+        formable and Style.Button.Primary or Style.Button.Off, 12) and formable then
+        local formed = PlayerOperations:form(op)
+        if formed then
+            Builder.select(formed.id, formed.steps[1])
+            state.tab = "ops"
+            ctx.notify(string.format("Project %s formed: assign it to a ship under Ships / Fleets, or Start it", formed.code))
         end
+    end
+    Gui:endContainer()
+    Style.rule()
+    if not op then
+        Gui:beginStackContainer()
+        Gui:setPadding(18, 18)
+        Style.wrapped("No project chosen. Pick one under Templates › Projects, or start a new chain with + New project.",
+            13, C.Ink3, F.Regular, COMBINE_W - 40)
         Gui:endContainer()
+        Style.fill()
         Style.endPanel()
         return
     end
-    drawOperationHead(ctx, nav, op)
-    drawSettings(nav, op)
-    drawSteps(op)
-    drawRuns(nav, op)
+    drawChainHead(ctx, nav, op)
+    drawSlots(op)
+    -- Then: once, or again from a task.
+    if #op.steps > 0 then
+        Gui:beginHorizontalContainer()
+        Gui:setPadding(18, 6)
+        Gui:setSpacing(10)
+        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+        Style.text("THEN", 11, C.Ink3, F.Medium)
+        local choices = { { 0, "Don't repeat" } }
+        for i = 1, #op.steps do choices[#choices + 1] = { i, string.format("Repeat from task %d", i) } end
+        local current = op.loop and string.format("Repeat from task %d", op.loopFrom) or "Don't repeat"
+        local picked = Look.picker("then", current, choices, COMBINE_W - 90)
+        if picked then
+            op.loop = picked > 0
+            if picked > 0 then op.loopFrom = picked end
+        end
+        Gui:endContainer()
+    end
+    if op.run then
+        local run = op.run
+        Gui:beginHorizontalContainer()
+        Gui:setPadding(18, 6)
+        Gui:setSpacing(8)
+        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+        Style.text(string.format("Running: task %d of %d, round %d", run.step, #run.steps, run.round), 12, C.Ink2, F.Regular)
+        Style.fill()
+        if run.project and Style.button("See it running", nil, 26, Style.Button.Plain, 12) then nav.openRunning(run.project) end
+        Gui:endContainer()
+    end
+    Gui:beginStackContainer()
+    Gui:setPadding(18, 8)
+    Style.wrapped("Pick a task under Templates and press + Add task; tick tasks to remove several. A lit number is the task running now. Each task's next is the one below it. A running project keeps the tasks as they were when it started.",
+        11, C.Ink3, F.Regular, COMBINE_W - 36)
+    Gui:endContainer()
     Style.fill()
+    Style.endPanel()
+end
+
+------------------------------------------------------------------------------
+-- Ships / Fleets
+
+---@param ctx DockedContext
+---@param nav table
+local function drawShipsColumn(ctx, nav)
+    Style.beginPanel(SHIPS_W, nil)
+    Style.panelHead("Ships / Fleets", "your ships")
+    local rows = PlayerFleet:ships()
+    Gui:beginHorizontalContainer()
+    Gui:setPadding(16, 10)
+    local filter = Style.segmented({ { "all", "All" }, { "on", "Assigned" }, { "off", "Unassigned" } }, state.shipFilter or "all", nil, 26)
+    if filter then state.shipFilter = filter end
+    Gui:endContainer()
+    Style.rule()
+    local op = chosenOperation()
+    local canAssign = op and not op.draft and #op.steps > 0
+    if #rows == 0 then
+        Gui:beginStackContainer()
+        Gui:setPadding(16, 16)
+        Style.wrapped("No ships besides the one you fly. Buy one at a Shipyard, then assign projects to it here.",
+            13, C.Ink3, F.Regular, SHIPS_W - 32)
+        Gui:endContainer()
+    end
+    Gui:beginVerticalContainer()
+    Gui:setPadding(10, 8)
+    Gui:setSpacing(8)
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
+    for _, row in ipairs(rows) do
+        local ship = row.ship
+        local run = PlayerOperations:runOfShip(ship)
+        local busy = run ~= nil or row.projectId ~= nil
+        local filter = state.shipFilter or "all"
+        if filter == "all" or (filter == "on") == busy then
+            Gui:beginVerticalContainer()
+            Gui:setPadding(10, 8)
+            Gui:setSpacing(6)
+            Gui:setBackgroundColor(run and Color(0.27, 0.64, 0.41, 0.07) or C.Clear)
+            Gui:setBorderWidth(1)
+            Gui:setBorderColor(run and Color(0.27, 0.64, 0.41, 0.6) or C.Line)
+            Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
+            Gui:beginHorizontalContainer()
+            Gui:setSpacing(8)
+            Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+            Style.text(row.name, 14, C.Ink, F.Medium)
+            Style.text(row.kind, 11, C.Ink3, F.Regular)
+            Style.fill()
+            Style.chip(busy and "ACTIVE" or "IDLE", busy and C.UpInk or C.Warn, nil, nil, 10)
+            Gui:endContainer()
+            if run then
+                -- The project as a header; its tasks fold under it.
+                local open = state.openShips[ship.id]
+                Gui:beginHorizontalContainer()
+                Gui:setPadding(8, 5)
+                Gui:setSpacing(8)
+                Gui:setBackgroundColor(C.HoloDim)
+                Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+                Gui:beginVerticalContainer()
+                Gui:setSpacing(2)
+                Style.text(run.name, 13, C.Ink, F.Medium)
+                Style.text(string.format("task %d of %d%s", run.step, #run.steps, run.loop and " · repeats" or ""), 11, C.Ink3, F.Regular)
+                Gui:endContainer()
+                Style.fill()
+                if Style.button(open and "Hide tasks" or "Show tasks", nil, 24, Style.Button.Plain, 11) then
+                    state.openShips[ship.id] = not open or nil
+                end
+                Gui:endContainer()
+                if open then
+                    Gui:beginVerticalContainer()
+                    Gui:setPaddingEx(14, 0, 0, 0)
+                    Gui:setSpacing(3)
+                    for i, task in ipairs(run.steps) do
+                        local now = i == run.step
+                        Gui:beginHorizontalContainer()
+                        Gui:setSpacing(8)
+                        Style.cell(tostring(i), 16, 11, now and C.Cyan or C.Ink3, F.Number, AlignHorizontal.Right)
+                        Style.text(PlayerOperations:taskName(task), 12, now and C.Cyan or C.Ink2, now and F.Medium or F.Regular)
+                        Gui:endContainer()
+                    end
+                    Gui:endContainer()
+                end
+                Gui:beginHorizontalContainer()
+                Gui:setSpacing(6)
+                if Style.button("Edit", nil, 24, Style.Button.Plain, 11) then
+                    Builder.select(run.operation.id, run.operation.steps[run.step])
+                    state.tab = "ops"
+                end
+                if run.project and Style.button("See it running", nil, 24, Style.Button.Plain, 11) then nav.openRunning(run.project) end
+                Style.fill()
+                -- Removing takes a second click: the warning is the button itself.
+                local sure = state.confirm == ship.id
+                if Style.button(sure and "Sure? It stops working on it" or "Remove", nil, 24, sure and Style.Button.Selected or Style.Button.Plain, 11) then
+                    if sure then
+                        PlayerOperations:unassignShip(run.operation, ship)
+                        state.confirm = nil
+                        ctx.notify(string.format("%s left %s; the project goes on without it", row.name, run.operation.code))
+                    else
+                        state.confirm = ship.id
+                    end
+                end
+                Gui:endContainer()
+            elseif row.projectId then
+                Style.text("Works for a project's contracts", 12, C.Ink2, F.Regular)
+            else
+                Gui:beginHorizontalContainer()
+                Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+                Style.text(string.format("Idle · %s", row.activity), 12, C.Ink3, F.Regular)
+                Style.fill()
+                if Style.button("Assign project", nil, 26, canAssign and Style.Button.Plain or Style.Button.Off, 11) and canAssign then
+                    local started = PlayerOperations:assignOperation(op, ship)
+                    if started then
+                        ctx.notify(string.format("%s assigned to %s", row.name, op.code))
+                    else
+                        ctx.notify(string.format("%s couldn't start: %s", op.code, PlayerOperations:operationProblem(op) or "see Running"))
+                    end
+                end
+                Gui:endContainer()
+            end
+            Gui:endContainer()
+        end
+    end
+    Gui:endContainer()
+    Style.fill()
+    Gui:beginStackContainer()
+    Gui:setPadding(16, 10)
+    Style.wrapped(canAssign and string.format("Assign project gives the ship %s: each of its tasks takes it, and the project starts if it isn't running.", op.code)
+        or "Pick a formed project to assign it to a ship.", 11, C.Ink3, F.Regular, SHIPS_W - 32)
+    Gui:endContainer()
     Style.endPanel()
 end
 
@@ -515,7 +699,8 @@ local TAKERS = {
 local function drawTaskEditor(ctx)
     local op = chosenOperation()
     local task = chosenTask(op)
-    Style.beginPanel(490, nil)
+    Style.beginPanel(DETAILS_W, nil)
+    Style.panelHead("Task details", nil)
     if not task then
         Gui:beginStackContainer()
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
@@ -534,6 +719,9 @@ local function drawTaskEditor(ctx)
     Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(10)
+    if op and state.slot and op.steps[state.slot] == task.id then
+        Style.text(string.format("TASK %d OF %s", state.slot, op.code), 11, C.Ink3, F.Semibold)
+    end
     Look.kindLabel(task.kind)
     if info and info.unavailable then
         Style.text("NOT FOR YOU YET", 11, C.Warn, F.Semibold)
@@ -627,22 +815,6 @@ local function drawTaskEditor(ctx)
     Gui:endContainer()
     Style.fill()
 
-    Style.rule(C.Line)
-    Gui:beginHorizontalContainer()
-    Gui:setPadding(20, 12)
-    Gui:setSpacing(8)
-    if Style.button("Copy task", 100, 30, Style.Button.Plain, 13) then
-        state.taskId = PlayerOperations:copyTask(task).id
-    end
-    Style.fill()
-    local used = #users > 0
-    if Style.button(used and "In use" or "Delete task", 110, 30, used and Style.Button.Off or Style.Button.Plain, 13)
-        and not used then
-        PlayerOperations:deleteTask(task)
-        state.taskId = nil
-        ctx.notify("Task deleted")
-    end
-    Gui:endContainer()
     Style.endPanel()
 end
 
@@ -656,10 +828,11 @@ function Builder.draw(ctx, nav)
     PlayerOperations:seed()
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-    Gui:setSpacing(16)
-    drawLibrary(nav)
-    drawOperation(ctx, nav)
+    Gui:setSpacing(GAP)
+    drawTemplates(ctx)
+    drawCombine(ctx, nav)
     drawTaskEditor(ctx)
+    drawShipsColumn(ctx, nav)
     Gui:endContainer()
 end
 

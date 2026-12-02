@@ -290,7 +290,8 @@ local function drawTopStrip()
         newsOpen = not newsOpen
         unread = 0
     end
-    Style.text("J  UNDOCK", 11, C.Ink3, F.Medium)
+    -- The key hint, when no message needs the room.
+    if not message then Style.text("J  UNDOCK", 11, C.Ink3, F.Medium) end
     Gui:endContainer()
     Style.rule()
 end

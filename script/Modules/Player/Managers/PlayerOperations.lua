@@ -79,6 +79,7 @@ end)
 ---@field loop boolean After the last step, it starts again from `loopFrom`
 ---@field loopFrom integer
 ---@field run PlayerRun|nil The run going on
+---@field draft boolean|nil A chain still being put together: it can't run until it is formed (`form`)
 
 ---@class PlayerRun
 ---@field id integer
@@ -565,6 +566,7 @@ end
 ---@return string|nil
 function PlayerOperations:operationProblem(op)
     if op.run then return "It is running." end
+    if op.draft then return "Form the project first." end
     if #op.steps == 0 then return "Add a step." end
     local first = self:task(op.steps[1])
     local problem = first and self:problem(first)
@@ -572,15 +574,101 @@ function PlayerOperations:operationProblem(op)
     return nil
 end
 
-------------------------------------------------------------------------------
--- Runs
-
+---Adds a line to a run's log.
 ---@param run PlayerRun
 ---@param text string
 local function note(run, text)
     run.log[#run.log + 1] = { time = MarketplaceSystem:now(), text = text }
     if #run.log > KEEP_LOG then table.remove(run.log, 1) end
 end
+
+---Starts a new chain to put together in the builder: an operation that is a draft until `form`.
+---@return PlayerOperation
+function PlayerOperations:newDraft()
+    local op = self:newOperation()
+    op.draft = true
+    return op
+end
+
+---Forms a project from a chain: a draft becomes an operation of the library; a formed operation
+---gives a copy of itself. Returns the formed one, or nil for a chain without steps.
+---@param op PlayerOperation
+---@return PlayerOperation|nil
+function PlayerOperations:form(op)
+    if #op.steps == 0 then return nil end
+    if op.draft then
+        op.draft = nil
+        return op
+    end
+    return self:copyOperation(op)
+end
+
+---The player's ships an operation's steps name, by id, in the order first named.
+---@param op PlayerOperation
+---@return integer[]
+function PlayerOperations:shipsOf(op)
+    local seen, list = {}, {}
+    for _, id in ipairs(op.steps) do
+        local task = self:task(id)
+        for _, shipId in ipairs(task and task.ships or {}) do
+            if not seen[shipId] then seen[shipId], list[#list + 1] = true, shipId end
+        end
+    end
+    return list
+end
+
+---The run one of the player's ships works for now (through the project it is assigned to), or nil.
+---@param ship Entity
+---@return PlayerRun|nil
+function PlayerOperations:runOfShip(ship)
+    local projectId = PlayerFleet:assignedTo(ship)
+    if not projectId then return nil end
+    for _, run in ipairs(self.runList) do
+        if run.status == "running" and run.projects[projectId] then return run end
+    end
+    return nil
+end
+
+---Assigns one of the player's ships to an operation: every step names it (the running run's copies
+---too, so it joins the step running now), and the operation starts when it isn't running. Returns the
+---run, or nil when it can't start (`operationProblem`).
+---@param op PlayerOperation
+---@param ship Entity
+---@return PlayerRun|nil
+function PlayerOperations:assignOperation(op, ship)
+    local function name(task)
+        if task and not self:hasShip(task, ship) then self:toggleShip(task, ship) end
+    end
+    for _, id in ipairs(op.steps) do name(self:task(id)) end
+    if op.run then
+        for _, task in ipairs(op.run.steps) do name(task) end
+        self:assignShips(op.run)
+        note(op.run, "A ship of yours joined")
+        return op.run
+    end
+    return self:start(op)
+end
+
+---Takes one of the player's ships off an operation: no step names it any more (nor the running run's
+---copies), and it leaves the step's project it works for. The run goes on.
+---@param op PlayerOperation
+---@param ship Entity
+function PlayerOperations:unassignShip(op, ship)
+    local function drop(task)
+        if task and self:hasShip(task, ship) then self:toggleShip(task, ship) end
+    end
+    for _, id in ipairs(op.steps) do drop(self:task(id)) end
+    local run = op.run
+    if run then
+        for _, task in ipairs(run.steps) do drop(task) end
+        if run.project and PlayerFleet:assignedTo(ship) == run.project.id then PlayerFleet:assign(ship, nil) end
+        note(run, "A ship of yours left")
+    end
+end
+
+------------------------------------------------------------------------------
+-- Runs
+
 
 ---Starts the run's current step: its project, funded from the player's account. False (the run
 ---failed) when the step can't start.

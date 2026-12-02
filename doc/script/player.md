@@ -136,7 +136,14 @@ first).
   for the player too: the ships come beside the shipyard, crewed by the player's employees, into the
   player's fleet. Escort doesn't (its contracts cover NPC haulers' laden legs; the fleet's escort
   orders guard the player's ship); `problem(task)` says why a task can't start.
-- An **operation** is a named chain of tasks, run once or in a loop from a step.
+- An **operation** (a project, on the screen) is a named chain of tasks, run once or in a loop from a
+  step. A new chain starts as a draft (`newDraft`), which can't run until `form` makes it an operation
+  of the library (`form` on a formed one makes a copy).
+- **The player's ships on an operation**: `assignOperation(op, ship)` has every task of the operation
+  name the ship (the running run's copies too, so it joins the step running now) and starts the
+  operation when it isn't running; `unassignShip` takes it off again (it leaves the step's project; the
+  run goes on). `shipsOf(op)` lists the ships its tasks name, `runOfShip(ship)` the run a ship works
+  for now.
 - A **run** starts an operation: each step becomes a project of the player's (`PlayerContracts:create`)
   with its money in held in escrow out of the player's account. When the step's project is done the
   next step starts; after the last, a loop starts again from its step; a step that fails or is called
