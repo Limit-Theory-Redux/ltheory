@@ -1,5 +1,6 @@
 ---A hull's distance field: a coarse 3D grid round a ship's meshes, each cell the signed distance from
----it to the hull (negative inside), in the hull's radius. The light round a ship under its travel
+---it to the hull (negative inside), in the hull's radius, and the hull's outward normal there (the
+---field's gradient). The light round a ship under its travel
 ---drive (light/travel_volume.glsl) reads it to hug the hull and flow round it.
 ---
 ---Built in three passes over the grid, never point against triangle: the hull's surface is marked
@@ -12,9 +13,11 @@ local MeshIndexData = require("Shared.Helpers.MeshIndexData")
 
 local HullField = {}
 
--- Cells across the hull's width; along its length the grid keeps the cells square.
-local CELLS_ACROSS = 20
-local MAX_CELLS_ALONG = 72
+-- Cells across the hull's width; along its length the grid keeps the cells square, up to a limit.
+local CELLS_ACROSS = 16
+local MAX_CELLS_ALONG = 56
+-- The most cells a field has along each axis (the size of a slot of `HullFieldAtlas`).
+HullField.MAX_CELLS = { CELLS_ACROSS, CELLS_ACROSS, MAX_CELLS_ALONG }
 -- Margin round the hull's box, in its radius: beside it, ahead of the nose (-z) and behind (+z).
 local MARGIN_SIDE, MARGIN_FRONT, MARGIN_BACK = 1.6, 1.2, 2.4
 -- The distances the bytes hold, in the hull's radius: from `LOW` (deep inside) to `LOW + SPAN`.
@@ -24,7 +27,7 @@ HullField.LOW, HullField.SPAN = -1.0, 5.0
 ---along the way (a job's chance to give the frame back: `HullField.job`).
 ---@param meshes Mesh[]
 ---@param pause fun()|nil
----@return { bytes: Bytes, nx: integer, ny: integer, nz: integer, lo: number[], hi: number[], radius: number, middle: number, length: number, centerX: number, centerY: number }|nil field nil for meshes with nothing in them; `middle` and `length` are the hull's middle along z and its half length, `centerX`, `centerY` its middle across
+---@return { cells: ffi.cdata*, nx: integer, ny: integer, nz: integer, lo: number[], hi: number[], radius: number, middle: number, length: number, centerX: number, centerY: number }|nil field nil for meshes with nothing in them; `cells` are 4 bytes a cell, x fastest: its normal (rgb, each 0..255 for -1..1) and its distance (a, `LOW` .. `LOW + SPAN` radii); `middle` and `length` are the hull's middle along z and its half length, `centerX`, `centerY` its middle across
 function HullField.build(meshes, pause)
     pause = pause or function() end
     -- Each mesh's vertex positions, read once (3 floats each), and the hull's box.
@@ -67,7 +70,7 @@ function HullField.build(meshes, pause)
         local k = math.floor((z - lz) / cz)
         if i >= 0 and i < nx and j >= 0 and j < ny and k >= 0 and k < nz then state[at(i, j, k)] = 1 end
     end
-    local step = 0.5 * math.min(cell, cz)
+    local step = 0.7 * math.min(cell, cz)
     for m, mesh in ipairs(meshes) do
         local xyz = positions[m]
         MeshIndexData.read(mesh, function(indices, count)
@@ -118,36 +121,42 @@ function HullField.build(meshes, pause)
         if k < nz - 1 then seed(i, j, k + 1) end
     end
 
-    -- 3: the distance from the surface, two chamfer sweeps over the 26 neighbours.
+    -- 3: the distance from the surface, two chamfer sweeps over the 26 neighbours: forward, each cell
+    -- from the 13 before it (lower z, then lower y, then lower x); back, from the 13 after it.
     local dist = ffi.new("float[?]", n)
     for id = 0, n - 1 do dist[id] = state[id] == 1 and 0 or 1e9 end
-    local offsets = {}
+    local odi, odj, odk = ffi.new("int8_t[13]"), ffi.new("int8_t[13]"), ffi.new("int8_t[13]")
+    local ooff, ow = ffi.new("int32_t[13]"), ffi.new("float[13]")
+    local m = 0
     for dk = -1, 1 do for dj = -1, 1 do for di = -1, 1 do
-        if di ~= 0 or dj ~= 0 or dk ~= 0 then
-            offsets[#offsets + 1] = { di, dj, dk, math.sqrt((di * cell) ^ 2 + (dj * cell) ^ 2 + (dk * cz) ^ 2),
-                dk < 0 or (dk == 0 and (dj < 0 or (dj == 0 and di < 0))) }
+        if dk < 0 or (dk == 0 and (dj < 0 or (dj == 0 and di < 0))) then
+            odi[m], odj[m], odk[m] = di, dj, dk
+            ooff[m] = di + nx * (dj + ny * dk)
+            ow[m] = math.sqrt((di * cell) ^ 2 + (dj * cell) ^ 2 + (dk * cz) ^ 2)
+            m = m + 1
         end
     end end end
     local function sweep(forward)
-        local k0, k1, ks = 0, nz - 1, 1
-        if not forward then k0, k1, ks = nz - 1, 0, -1 end
-        for k = k0, k1, ks do
+        local sign = forward and 1 or -1
+        local k0, k1 = 0, nz - 1
+        local j0, j1 = 0, ny - 1
+        local i0, i1 = 0, nx - 1
+        if not forward then k0, k1, j0, j1, i0, i1 = k1, k0, j1, j0, i1, i0 end
+        for k = k0, k1, sign do
             pause()
-            for j = (forward and 0 or ny - 1), (forward and ny - 1 or 0), ks do
-                for i = (forward and 0 or nx - 1), (forward and nx - 1 or 0), ks do
-                    local id = at(i, j, k)
+            for j = j0, j1, sign do
+                local id = at(i0, j, k)
+                for i = i0, i1, sign do
                     local best = dist[id]
-                    for _, o in ipairs(offsets) do
-                        -- Forward the neighbours already swept (behind), back the others.
-                        if o[5] == forward then
-                            local ii, jj, kk = i + o[1], j + o[2], k + o[3]
-                            if ii >= 0 and ii < nx and jj >= 0 and jj < ny and kk >= 0 and kk < nz then
-                                local d = dist[at(ii, jj, kk)] + o[4]
-                                if d < best then best = d end
-                            end
+                    for o = 0, 12 do
+                        local ii, jj, kk = i + sign * odi[o], j + sign * odj[o], k + sign * odk[o]
+                        if ii >= 0 and ii < nx and jj >= 0 and jj < ny and kk >= 0 and kk < nz then
+                            local d = dist[id + sign * ooff[o]] + ow[o]
+                            if d < best then best = d end
                         end
                     end
                     dist[id] = best
+                    id = id + sign
                 end
             end
         end
@@ -155,15 +164,35 @@ function HullField.build(meshes, pause)
     sweep(true)
     sweep(false)
 
-    -- Signed, in the hull's radius, into bytes.
-    local bytes = Bytes.Create(n)
-    local low, span = HullField.LOW, HullField.SPAN
+    -- Signed, in the hull's radius; the inside is what the flood never reached.
     for id = 0, n - 1 do
         local d = dist[id] / radius
-        if state[id] == 0 then d = -d end -- inside (the flood never reached it)
-        bytes:writeU8(math.max(0, math.min(255, math.floor((d - low) / span * 255 + 0.5))))
+        dist[id] = state[id] == 0 and -d or d
     end
-    return { bytes = bytes, nx = nx, ny = ny, nz = nz, lo = { lx, ly, lz }, hi = { hx, hy, hz }, radius = radius,
+    -- Into cells: the normal (the gradient, by central differences, a cell's size apart) and the
+    -- distance.
+    local cells = ffi.new("uint8_t[?]", n * 4)
+    local low, span = HullField.LOW, HullField.SPAN
+    local function byte(v) return math.max(0, math.min(255, math.floor(v * 255 + 0.5))) end
+    for k = 0, nz - 1 do
+        pause()
+        for j = 0, ny - 1 do
+            for i = 0, nx - 1 do
+                local id = at(i, j, k)
+                local gx = (dist[at(math.min(i + 1, nx - 1), j, k)] - dist[at(math.max(i - 1, 0), j, k)]) / cell
+                local gy = (dist[at(i, math.min(j + 1, ny - 1), k)] - dist[at(i, math.max(j - 1, 0), k)]) / cell
+                local gz = (dist[at(i, j, math.min(k + 1, nz - 1))] - dist[at(i, j, math.max(k - 1, 0))]) / cz
+                local l = math.sqrt(gx * gx + gy * gy + gz * gz)
+                if l > 1e-9 then gx, gy, gz = gx / l, gy / l, gz / l end
+                local c = id * 4
+                cells[c], cells[c + 1], cells[c + 2] = byte(gx * 0.5 + 0.5), byte(gy * 0.5 + 0.5), byte(gz * 0.5 + 0.5)
+                cells[c + 3] = byte((dist[id] - low) / span)
+            end
+        end
+    end
+    -- The grid's far corner: whole cells from its near one.
+    return { cells = cells, nx = nx, ny = ny, nz = nz, lo = { lx, ly, lz }, hi = { lx + nx * cell, ly + ny * cell, hz },
+        radius = radius,
         middle = middle, length = length, centerX = centerX, centerY = centerY }
 end
 
