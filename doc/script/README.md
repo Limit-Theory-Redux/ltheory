@@ -29,3 +29,6 @@
 1. [Sensors](sensors.md)
 1. [HUD holograms](hud-holograms.md)
 1. [Light shafts through ring and belt dust](ring-dust-shafts.md)
+1. [The star's shadow map](star-shadows.md)
+1. [Local nebula and dust clouds](nebula-clouds.md)
+1. [Space lighting: rings, haze, god rays and ambient light](space-lighting.md)
