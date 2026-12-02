@@ -91,7 +91,7 @@ function ProjectManager:pay(project, payee, amount, category)
     local paid = math.floor(math.min(amount, data.escrow))
     if paid <= 0 then return 0 end
     if not AccountManager:deposit(AccountManager:accountOf(payee), paid, category) then
-        Log.Error("[Projects] %s's payee %s has no account; the escrow keeps the %d credits", data.kind,
+        Log.Warn("[Projects] %s's payee %s has no account; the escrow keeps the %d credits", data.kind,
             tostring(payee), paid)
         return 0
     end
@@ -147,10 +147,12 @@ function ProjectManager:finish(project, status)
         if parentData and not data.fundFromOwner then
             parentData.escrow = parentData.escrow + data.escrow
         else
-            -- Back to the account that paid it in, which outlives an owner that was a ship.
+            -- Back to the account that paid it in, which outlives an owner that was a ship. With none
+            -- left (a station's project, the station gone, as when the scene is torn down), the
+            -- credits go with it.
             local account = AccountManager:accountOf(data.payerId) or AccountManager:accountOf(data.ownerId)
             if not AccountManager:deposit(account, data.escrow, "projects") then
-                Log.Error("[Projects] %s for %d ended with %d credits in escrow and no account to return them to",
+                Log.Debug("[Projects] %s for %d ended with %d credits in escrow and no account to return them to",
                     data.kind, data.ownerId, data.escrow)
             end
         end
