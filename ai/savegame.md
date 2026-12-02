@@ -42,6 +42,17 @@ The format and the rules for adding components, fields and migrations are in
    their kind, standing orders, trips and earnings are kept. This avoids serializing the navigation
    world and the order entities, which would tie saves to the planner's internals.
 
+7. **Every save loads in every later game; a newer save fails cleanly in an older one.** Migrations
+   chain one version at a time and are never edited once released. Each section and component kind
+   is required or optional: an older game refuses a save whose required parts it can't read, before
+   tearing down the running game and with the reasons (`SaveGame.check`), and loads the rest of
+   one whose optional parts it can't read, keeping those parts and writing them back with their
+   entity references remapped (`SaveOrphans`, `save.remap`), so the newer game finds them intact.
+   Content is saved by name, with aliases for renames and reports for what is gone; the header
+   names the oldest reader, and each section its compression and encoding, so the format can change.
+   Saves from every generation are kept as fixtures and loaded by every test run
+   ([`doc/script/savegame.md`](../doc/script/savegame.md#upgrade-rules)).
+
 ## 2. Rust and Lua
 
 | Rust (`engine/lib/phx/src/system/save/`) | Lua (`script/Core/Save/`, `Modules/*/Save.lua`) |

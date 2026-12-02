@@ -34,7 +34,9 @@ Saving (`SaveGame.save(path, options)`):
 
 Loading is two steps, because the world is regenerated, not read:
 
-1. `SaveGame.read(path)` reads and checks the file. The game reads its `game` and `galaxy` sections,
+1. `SaveGame.read(path)` reads and checks the file, and `SaveGame.check(save)` says whether this game
+   can load it at all (see the upgrade rules); a save it can't load is refused before the running
+   game is touched. The game reads its `game` and `galaxy` sections,
    begins a world (`SaveGame.begin`), generates it from the seed exactly as a new game does, and
    keys what it generated (`SaveGame.markGenerated`).
 2. `SaveGame.restore(save)` migrates every section to the running code's versions, loads the
@@ -160,17 +162,101 @@ SaveArchetypes.mark(entity, "spawner.station")          -- where the entity is m
 
 Recipes are versioned and migrated like components (kind id `archetype.<name>`).
 
-## What happens to what a save does not know
+## Upgrade rules
 
-- A section or component kind the game no longer has: skipped and reported.
-- A kind saved by a newer schema version than the game's: skipped and reported (a newer game's save
-  loads as far as this game understands it).
-- A kind whose migrations have a gap: skipped and reported.
-- A section whose checksum fails or that doesn't decode: skipped and reported; the rest loads.
-- A file whose header, info block or section table is broken, that is truncated before its table,
-  or that a newer container format wrote: not loaded, with the reason.
-- A keyed entity the rebuilt world doesn't have (the generator changed): references to it are lost,
-  reported; names that differ are reported too.
+Saves outlive the game that made them. These rules hold for every change, and the tests below hold
+the game to them.
+
+### The promises
+
+1. **A save from any earlier release loads in any later one.** Data only ever moves forward through
+   migrations, one version at a time (v1 → v2 → … → current), each a small registered step; never a
+   rewrite that replaces the old shape in one go, and never an edit to a released step.
+2. **A save a game can't fully read is refused cleanly, or loaded without what it can't read, never
+   loaded wrongly.** Every section and component kind is either *required* (a game that can't read it
+   refuses the whole save, before the running game is torn down, and says why) or *optional* (a game
+   that can't read it loads the rest, keeps it, and writes it back on its next save). Nothing a game
+   does not understand is ever loaded as if it did, and a save is never written over in place: a
+   save is written to `<path>.tmp` and renamed when complete.
+3. **Content names are forever.** Items, recipes, ship kinds and station kinds are saved by name; a
+   renamed one gets an alias, a removed one is reported where a save names it, a name is never
+   reused for different content.
+4. **The format can change.** The header says which reader versions can read the file, and every
+   section says how it is compressed and how its value is encoded, so either can change for new
+   saves while old saves keep loading.
+
+### What a game does with a save it doesn't fully know
+
+| In the save | Required | Optional |
+|---|---|---|
+| A section or component kind this game doesn't have | refused | skipped, kept, written back |
+| A kind saved by a newer schema version | refused | skipped, kept, written back (unless this game writes that kind itself: its own data replaces it) |
+| A kind whose migrations have a gap | refused | skipped, kept, written back |
+| A section that is damaged (checksum, decode), or compressed or encoded in a way this game doesn't know | refused | skipped (a damaged one is not kept) |
+| An archetype this game doesn't have, or a ship or station kind gone since | — | the entity is dropped, reported |
+| An item, recipe or kind name gone since | — | the data naming it is dropped, reported |
+| A container this reader is too old for (the header's oldest reader is newer than it) | the file is refused, with the reason | |
+| A mod the save was made with and that is not here | — | its kinds (optional) are kept, reported |
+
+Kept data is written back with its entity references moved to the entities' new numbers (the
+`save.remap` section), so the newer game that wrote it finds it pointing at the same entities.
+
+Which to choose:
+
+- **Required** is the default for a section (`SaveGame.section`): a subsystem's state that the game
+  can't do without (the game section, the galaxy, the history, the spawner's books, clocks).
+  Declare `optional = true` for state the game is right without (books, statistics, caches worth
+  keeping, a mod's state).
+- **Optional** is the default for a component kind (`SaveSchema.component`): an entity without it is
+  still a consistent entity. Declare `required = true` for a component the entity is wrong without.
+- A mod's kinds are always optional, and their ids start with `mod.<mod id>.`.
+
+### Changing what a kind stores
+
+- **Add a field:** declare it with its default. No version bump.
+- **Remove a field:** delete it from the schema. No version bump; old values are dropped, reported.
+- **Rename, retype, split, merge, move a field, or change what it means:** bump the kind's version
+  and register a migration from the old version (`SaveMigrations.register(kind, from, fn)`). A
+  migration may read other sections through `ctx:section(id)`.
+- **Rename a kind** (a component class or a section): `SaveMigrations.rename(old, new)`; versions
+  carry on.
+- **Remove a kind:** delete its declaration. Its data in old saves is skipped and reported. Never
+  reuse its id.
+- **Make an optional kind required, or the other way:** a new version of the kind, with a migration
+  (even an identity one), so that older games see the change for what it is.
+
+### Changing content
+
+- **Rename an item, recipe, ship kind or station kind:** add `SaveContent.alias(kind, old, new)`
+  next to its definition, and keep it forever.
+- **Remove one:** nothing to do; saves that name it report it and drop what needed it. Never give
+  the name to something else.
+- **Add a mod:** `SaveContent.registerMod(id, version)`; the save's content manifest (the optional
+  `content` section) records it, and a load reports mods and content added or gone since.
+
+### Changing the format
+
+- **The value encoding or the compression:** add a new encoding or compression id (section flags,
+  bits 0..8), write new saves with it, and keep reading the old ids forever. A reader that meets an
+  id it doesn't know treats the section as unreadable (refused if required).
+- **The container (header, table):** bump `FORMAT_VERSION`. If readers of the previous version can
+  still read the new files (the change only adds what they pass over), keep the header's oldest
+  reader at the previous version; otherwise set it to the new one, and older games refuse the files
+  with "made by a newer game".
+
+### Fixtures: every old save stays tested
+
+`res/test/save/` keeps saves made by earlier generations of the save system and its schemas. They
+are never rewritten or deleted:
+
+- `cargo test` reads every fixture with today's reader: the container, every checksum, every
+  section's value (`every_fixture_save_still_reads`).
+- `Save/SaveFixturesTest` loads every game fixture (`game-*.ltrsave`) through the game's own load
+  path and plays it on; `Save/SaveMigrationTest` loads the schema fixture (`migration-v1`).
+
+Add a fixture whenever a release changes what saves hold (a new kind version, a new format): a game
+save with `LTHEORY_SAVE_FIXTURE=game-<name> ltr Save/GameSaveTest`, and a line in
+`res/test/save/README.md` saying what made it.
 
 ## Format
 
@@ -198,7 +284,8 @@ Header:
 | 40 | 4 | section count |
 | 44 | 4 | table size |
 | 48 | 4 | table CRC-32 |
-| 52 | 8 | reserved (0) |
+| 52 | 2 | the oldest container format version that can read the file (0 in files from before the field: the format version itself) |
+| 54 | 6 | reserved (0) |
 | 60 | 4 | header CRC-32 of bytes 0..60 |
 
 The info block holds what a list of saves shows: `game`, `version` (the scripts' game version),
@@ -212,7 +299,7 @@ A section table entry:
 | 2 | id length n |
 | n | id (UTF-8): `game`, `galaxy`, `history`, `rng`, `ecs.entities`, `ecs.c.<kind>`, ... |
 | 4 | the section's schema version |
-| 4 | flags: bit 0, the stored bytes are raw deflate |
+| 4 | flags: bits 0..4, compression (0 none, 1 raw deflate); bits 4..8, value encoding (0 the tagged codec below); bit 8, required (a reader that can't read the section must refuse the save) |
 | 8 | offset of the stored bytes from the start of the file |
 | 8 | stored size |
 | 8 | raw size (after inflating) |
@@ -243,9 +330,11 @@ The ECS sections:
   field = { value, ... } } }`: row i is the component of the entity `refs[i]`, its fields in the
   columns. A reference is an index (a saved entity) or a key (a keyed entity).
 
-A change to the container or the codec bumps the container format version (`FORMAT_VERSION` in
-`container.rs`); a newer one is refused. The data's shapes are versioned per section and per
-component kind, as above.
+- `save.remap`: for each section kept from a save this game could not read, the references inside
+  it as first written → references now (an index, a key, or false for an entity gone).
+- `content`: the content and mods the save was made with (item, recipe, ship and station kind names).
+
+See the upgrade rules above for how each of these changes.
 
 ## Tests
 
@@ -256,7 +345,11 @@ component kind, as above.
   saved, loaded into a fresh registry and saved again: every section the same bytes; references,
   archetypes, keyed overlays, destroyed keyed entities and generators checked; damaged files.
 - `Save/SaveMigrationTest`: the fixture `res/test/save/migration-v1.ltrsave`, made under older
-  schemas, loaded into today's (`LTHEORY_SAVE_WRITE_FIXTURE=1` writes it again).
+  schemas, loaded into today's.
+- `Save/SaveCompatibilityTest`: a save that needs what this game lacks is refused before anything
+  changes; a newer game's optional data is kept, written back and found again pointing at the same
+  entities; renamed and removed content.
+- `Save/SaveFixturesTest`: every game fixture in `res/test/save/` loaded through the game and run.
 - `Save/GameSaveTest`: the real game (the Galaxy scenario with its history and economy) saved and
   loaded through its own path; every section the same after the load (the same bytes, but for
   rigid bodies' rotations, which the physics engine normalizes and may give back a float's last digit
