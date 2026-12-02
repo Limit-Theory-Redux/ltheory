@@ -4,9 +4,13 @@ While the player's ship is docked, the docked station screens fill the window in
 HUD. They follow the docked layouts' frame:
 
 - **The rail**, on the left: the station's name and owner, the player's credits (with the change since
-  docking), the screens by section (Ship, Occupation, Market) and the Undock button.
+  docking), the screens by section (Ship; Occupation with Contracts, the jobs the player does; Market
+  with Finances, the money moving) and the Undock button.
 - **The top strip**: an alert when the market runs short of an item, the market's prices with their
   change over the latest trades, and short messages (an order placed, filled, expired or cancelled).
+  A message shows for 9 seconds, waits while the mouse is on it and closes with its cross; **News**
+  opens the feed of the session's messages, the newest first, with how long ago each came (the button
+  counts the unread ones).
 - **The chosen screen**, in the rest.
 
 Built: every screen but the Scanner database, which the rail lists dimmed (picking it says it is
@@ -31,12 +35,16 @@ The station's market by item group:
 - **Create order**: an order at a limit price, starting from the best price on the other side (Bid,
   Mid and Ask set it to those, the steps move it by about 1%). What meets the limit trades at once,
   each trade halfway between the two prices as the market settles; the rest waits in the book. The
-  form shows what fills now and what would rest, the total, the market tax, any contract fees and the
+  form shows what fills now and what would rest, how long the rest waits (Cancel after: 1 hour, 6
+  hours, a day, or until it fills or is cancelled), the total, the market tax, any contract fees and the
   account after, and why less can trade than asked (the player's credits at the limit, the hold's
   room, what the ship carries).
 - **My orders**: the player's orders, the newest first: what each has traded, its limit and where it
-  stands (placed, partly filled, filled, cancelled, expired), with a button to cancel an open one and
-  one to clear the ended ones. A message tells when a waiting order fills or expires.
+  stands (placed, partly filled, filled, cancelled, expired), when an open one ends, with a button to
+  cancel an open one and one to clear the ended ones. A message tells when a waiting order fills or expires.
+
+The chosen item also says what the player paid for what the ship carries (on average) and how the
+station's bid compares; the Cargo hold screen has the same in its "You paid" column.
 
 The figures come from `PlayerTrade` (see [the player in the economy](player.md)): `rows` for the
 table, `detail` for the chosen item, `estimate` for the form, `place`, `orders` and `cancel` for the

@@ -46,11 +46,12 @@ and recent trades) and shows one item in full (`detail`: its order book and trad
 at once at the best prices (`buy`/`sell`, through `MarketplaceSystem:buyNow`/`sellNow`), and places
 orders at a limit price:
 
-- `place(station, item, side, quantity, limit)` posts a bid out of the player's credits or an ask of
+- `place(station, item, side, quantity, limit, ttl)` posts a bid out of the player's credits or an ask of
   the ship's goods (`MarketplaceSystem:postBid`/`postAsk`). What meets the limit trades at once, at
   the middle of the two prices as every trade does; the rest waits in the market's book for
-  `PlayerTrade.orderTtl` economy seconds, holding its credits or goods, and fills as other traders meet
-  it. Goods it buys go into the ship's hold, wherever the ship is by then.
+  `ttl` economy seconds (`PlayerTrade.orderTtl` when left out, `false` until it fills or is cancelled;
+  the order form offers `PlayerTrade.orderTtls`), holding its credits or goods, and fills as other
+  traders meet it. Goods it buys go into the ship's hold, wherever the ship is by then.
 - `estimate` works out what an order would come to now: what trades at once and what would wait,
   the market tax (`MarketplaceSystem:taxPercentFor`; the player has no faction, so it is twice the
   market's), contract fees, and what keeps the quantity down (credits, the hold's room, what the ship
@@ -58,6 +59,9 @@ orders at a limit price:
 - `orders()` lists the player's orders with what each has traded and where it stands (open, partly
   filled, filled, cancelled, expired); `cancel` calls one off, giving back what is left of it, and
   `clearEnded` forgets the ended ones. A new player starts with none.
+- `averagePaid(item)` is what the player paid a unit, on average, for what the ship carries of an
+  item: every trade the market settles (`MarketplaceSystem:onSettle`) with the player's ship as buyer
+  adds to it, as seller takes its share off.
 
 A sale into a bid that a Supply project's haul contract covers earns the contract's fee a unit on top,
 out of the project's escrow (`ProjectMethods.payHaul`), as an AI hauler's sale does; for an order, on

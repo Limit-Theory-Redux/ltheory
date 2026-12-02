@@ -11,6 +11,7 @@ local Items = require("Shared.Registries.Items")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
+local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 
 local C = Style.Color
@@ -19,7 +20,7 @@ local F = Style.Font
 local Commodities = {}
 
 -- What the player chose, kept while the game runs. `limit` nil: start from the best price.
-local chosen = { group = nil, itemId = nil, side = "buy", quantity = 10, limit = nil }
+local chosen = { group = nil, itemId = nil, side = "buy", quantity = 10, limit = nil, ttl = PlayerTrade.orderTtl }
 -- What each of the player's orders had traded when last seen, by order id, to tell of new fills.
 ---@type table<integer, integer>
 local seenFilled = {}
@@ -330,6 +331,12 @@ local function drawMyOrders(ctx, orders)
             local name = record.station:get(NameComponent)
             Style.text(string.format("at %s", name and name:getName() or "another station"), 11, C.Ink3, F.Regular)
         end
+        if isOpen(record) and record.expiresAt then
+            -- Economy seconds left before what is left of it comes back.
+            local left = math.max(0, record.expiresAt - MarketplaceSystem.time)
+            local text = left >= 3600 and string.format("ends in %d h", math.ceil(left / 3600)) or string.format("ends in %d min", math.ceil(left / 60))
+            Style.text(text, 11, C.Ink3, F.Regular)
+        end
         Gui:endContainer()
         -- What has traded, as a bar and a count.
         Gui:beginHorizontalContainer()
@@ -538,6 +545,16 @@ local function drawDetail(row, detail)
     for _, mark in ipairs(marks) do Style.chip(mark.name, mark.color, C.WarnDim, mark.icon) end
     if #marks == 0 then Style.text("Steady market", 12, C.Ink3, F.Regular) end
     Style.fill()
+    -- What the player paid for what the ship carries, against the bid now.
+    local paid = PlayerTrade:averagePaid(row.itemId)
+    if paid then
+        Style.text(string.format("You paid %s avg", Style.thousands(paid)), 12, C.Ink2, F.Regular)
+        if row.bid then
+            local ratio = (row.bid - paid) / paid
+            Style.text(string.format("bid %s%s", ratio >= 0 and "+" or "-", Style.percent(ratio)), 12, ratio >= 0 and C.UpInk or C.DownInk, F.Number)
+        end
+        Style.gap(10, 0)
+    end
     Style.text(string.format("Start price %s", Style.thousands(detail.startPrice)), 12, C.Ink3, F.Regular)
     Gui:endContainer()
     Style.rule()
@@ -765,6 +782,13 @@ local function drawOrderForm(ctx, row)
             if Style.button(preset[1], 40, 30, look, 12) and price then chosen.limit = price end
         end
     end)
+    formControls("Cancel after", function()
+        -- How long what doesn't fill at once waits in the book (BFett's tester: orders that time out).
+        local options = {}
+        for _, option in ipairs(PlayerTrade.orderTtls) do options[#options + 1] = { option[1], option[2] } end
+        local picked = Style.segmented(options, chosen.ttl, nil, 30)
+        if picked ~= nil then chosen.ttl = picked end
+    end)
     Style.rule()
 
     -- What it comes to.
@@ -804,7 +828,7 @@ local function drawOrderForm(ctx, row)
     local title = string.format("%s %s", buying and "BUY" or "SELL", q > 0 and Style.thousands(q) or "")
     if Style.button(title, nil, 46, q > 0 and Style.Button.Primary or Style.Button.Off, 15) and q > 0 then
         local before = PlayerManager:credits()
-        local record = PlayerTrade:place(ctx.station, row.itemId, chosen.side, q, limit)
+        local record = PlayerTrade:place(ctx.station, row.itemId, chosen.side, q, limit, chosen.ttl)
         if record then
             seenFilled[record.id] = record.filled
             local verb = buying and "Bought" or "Sold"
