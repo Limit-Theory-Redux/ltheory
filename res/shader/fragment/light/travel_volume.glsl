@@ -4,8 +4,8 @@
 #include travel_palette
 
 /* -- The travel drive's glow round a ship under way ------------------------------
-   Up to sixteen volumes (TravelSheathSystem): ships, each wrapped in glowing
-   gas, and the traces drives leave, marched per pixel at a share of the resolution after everything is
+   Up to eight ships (TravelSheathSystem), each wrapped in a volume of glowing
+   gas, marched per pixel at a share of the resolution after everything is
    drawn; light/travel_apply puts it over the picture (a depth-aware upsample,
    so it stays sharp against the hulls). A ship's hull, drawn before, hides the
    glow behind it. The cost is kept down without changing the picture: only the
@@ -32,9 +32,6 @@
 
    Behind the cloud a residual (`march.w` long) trails off: the gas the ship
    leaves behind, a sparse wake of its densest wisps widening and thinning out.
-   A volume can also have no hull (`hullSpan.w` 0): the cocoon left hanging
-   where a ship jumped or dropped out, dissolving; or be a drive's path
-   (`hullSpan.w` -1): the faint thread of gas left along the line it flew.
    Through both, fine bright streaks race back along the ship. The cloud can
    also be a cocoon round the whole hull (`ball`): while the drive charges it
    gathers so, and at the jump it collapses into the spear. As the drive drops
@@ -59,14 +56,14 @@ layout(std140) uniform Params {
     vec4 march;          // x a step (hull radii), y a step through empty space (steps), z the checkerboard half marched this frame (-1: all), w the residual's length (half lengths)
     vec4 atlasSize;      // xyz the hull field atlas's size (cells)
     vec4 fieldRange;     // x the lowest distance a field holds (radii), y its span; z the residual's density
-    vec4 hullPos[16];     // camera-relative origin of the hull's mesh, w the mesh's scale
-    vec4 hullFwd[16];     // its forward, w a seed
-    vec4 hullUp[16];      // its up, w the most steps its gas takes
-    vec4 hullSpan[16];    // x the hull's middle along z, y its half length, z its radius (mesh units), w its field's cells along z
-    vec4 fieldLo[16];     // the field's corner, mesh space; w the hull's middle along x
-    vec4 fieldHi[16];     // its far corner; w the hull's middle along y
-    vec4 fieldSlot[16];   // xy where its slot starts in the atlas (cells), zw its cells along x and y
-    vec4 volumeLook[16];  // x strength (0..1), y stretch (half lengths, the snap in), z dissolve (0..1), w ball (0..1)
+    vec4 hullPos[8];     // camera-relative origin of the hull's mesh, w the mesh's scale
+    vec4 hullFwd[8];     // its forward, w a seed
+    vec4 hullUp[8];      // its up, w the most steps its gas takes
+    vec4 hullSpan[8];    // x the hull's middle along z, y its half length, z its radius (mesh units), w its field's cells along z
+    vec4 fieldLo[8];     // the field's corner, mesh space; w the hull's middle along x
+    vec4 fieldHi[8];     // its far corner; w the hull's middle along y
+    vec4 fieldSlot[8];   // xy where its slot starts in the atlas (cells), zw its cells along x and y
+    vec4 volumeLook[8];  // x strength (0..1), y stretch (half lengths, the snap in), z dissolve (0..1), w ball (0..1)
 };
 
 #group 3
@@ -94,8 +91,6 @@ float fbm2(vec3 q, float seed) {
 vec4 hullNormal(int k, vec3 lp) {
   vec3 lo = fieldLo[k].xyz, hi = fieldHi[k].xyz;
   float far = fieldRange.x + fieldRange.y;
-  // A volume with no hull (the cloud left behind where a ship jumped out) has no field.
-  if (hullSpan[k].w < 0.5) return vec4(0.0, 0.0, 0.0, far);
   vec3 cells = vec3(fieldSlot[k].zw, hullSpan[k].w);
   vec3 c = (lp - lo) / (hi - lo) * cells;
   if (any(lessThan(c, vec3(0.0))) || any(greaterThan(c, cells))) return vec4(0.0, 0.0, 0.0, far);
@@ -202,30 +197,6 @@ vec2 cloud(int k, vec3 lp, float u, float x, float y, float rho, float stretch, 
   return vec2(d * (1.0 - dissolve), hot);
 }
 
-// A drive's path (a volume with `hullSpan.w` -1): the faint thread of gas a ship leaves along the
-// line it flew, from where its drive engaged (u -1) to where it is or dropped out (u +1), each end
-// as old as `ageA`, `ageB` say (0 fresh .. 1 gone): wandering a little, spreading and thinning out
-// as it ages, its wisps drawn out along it.
-vec2 trail(int k, float u, float x, float y, float ageA, float ageB, float seed) {
-  if (abs(u) > 1.0) return vec2(-1.0, 0.0);
-  float Lr = hullSpan[k].y / hullSpan[k].z;
-  float age = mix(ageA, ageB, u * 0.5 + 0.5);
-  if (age >= 1.0) return vec2(-1.0, 0.0);
-  float along = u * Lr;
-  float w = 0.6 + 2.0 * sqrt(age);
-  vec2 off = (noise4(vec3(along * 0.015, seed * 2.3, 3.0 + time * 0.01)).rg - 0.5) * (1.0 + 3.0 * age);
-  vec2 q = vec2(x, y) - off;
-  float r2 = dot(q, q);
-  if (r2 > 4.0 * w * w) return vec2(-1.0, 0.0);
-  float core = exp(-2.0 * r2 / (w * w));
-  float n = 0.6 * noise4(vec3(q * 0.7, along * 0.04 + time * 0.03) + seed).r
-          + 0.4 * noise4(vec3(q * 1.6, along * 0.11) + seed * 1.7).g;
-  float wisps = smoothstep(0.38 + 0.2 * age, 0.78, n);
-  float ends = smoothstep(1.0, 0.985, abs(u));
-  float d = 0.12 * core * wisps * ends * (1.0 - age) * (1.0 - age);
-  return vec2(d, 0.15 * core * wisps * (1.0 - age));
-}
-
 vec2 cone(float u, float x, float y, float rho, float stretch, float dissolve, float seed) {
   float tip = 1.3;
   float s = tip - u;                  // half lengths behind the tip
@@ -283,7 +254,7 @@ void main() {
 
   vec3 light = vec3(0.0);
   float T = 1.0;
-  for (int k = 0; k < 16; k++) {
+  for (int k = 0; k < 8; k++) {
     if (k >= volumeCount) break;
     vec3 o = hullPos[k].xyz;
     float scale = hullPos[k].w;
@@ -294,9 +265,8 @@ void main() {
     float zc = hullSpan[k].x, Lm = hullSpan[k].y, Rm = hullSpan[k].z;
     float Lr = Lm / Rm;
     float strength = volumeLook[k].x;
-    bool isTrail = hullSpan[k].w < -0.5;
-    float stretch = isTrail ? 0.0 : min(volumeLook[k].y, 2.0);
-    float dissolve = isTrail ? 0.0 : volumeLook[k].z;
+    float stretch = min(volumeLook[k].y, 2.0);
+    float dissolve = volumeLook[k].z;
     // A cylinder round the gas along the hull's axis (world units): from the end of its wake to just
     // ahead of its nose, as wide as the gas gets; the ray is marched only where it crosses it.
     float spreadOut = 1.0 + 0.6 * dissolve;
@@ -306,14 +276,6 @@ void main() {
     vec3 middle = o + (Rt * fieldLo[k].w + U * fieldHi[k].w - F * zc) * scale;
     vec3 c0 = middle + F * (0.5 * (front - rear)) * scale;
     float halfLen = 0.5 * (front + rear) * scale;
-    if (isTrail) {
-      // A path can be far longer than the view reaches: its origin is its point nearest the eye,
-      // and only a stretch round that is marched (the rest is too thin to see; and its far middle
-      // would lose the cylinder's test to rounding).
-      c0 = o;
-      halfLen = min(Lm, 300.0 * Rm) * scale;
-      radius = 8.0 * Rm * scale;
-    }
     vec3 oc = -c0;
     float card = dot(F, V), caoc = dot(F, oc);
     float A = 1.0 - card * card;
@@ -355,8 +317,7 @@ void main() {
       float u = (zc - lp.z) / Lm;
       float x = (lp.x - fieldLo[k].w) / Rm, y = (lp.y - fieldHi[k].w) / Rm;
       float rho = length(vec2(x, y));
-      vec2 g = isTrail ? trail(k, u, x, y, volumeLook[k].y, volumeLook[k].z, seed)
-             : style < 1.5 ? cloud(k, lp, u, x, y, rho, stretch, dissolve, volumeLook[k].w, seed)
+      vec2 g = style < 1.5 ? cloud(k, lp, u, x, y, rho, stretch, dissolve, volumeLook[k].w, seed)
                            : cone(u, x, y, rho, stretch, dissolve, seed);
       // Outside the gas's shape (or inside the hull) the next step is longer; in a gap between
       // its wisps it is not, so no wisp is stepped over.
@@ -366,7 +327,7 @@ void main() {
       }
       t += dt;
       if (g.x <= 1e-4) continue;
-      float s = isTrail ? 0.0 : streaks(u, x, y, Lr, seed) * (1.0 - dissolve);
+      float s = streaks(u, x, y, Lr, seed) * (1.0 - dissolve);
       vec3 base = style < 1.5 ? gasColor(lp, Rm, seed) : mix(vec3(0.45, 0.65, 1.1), gasColor(lp, Rm, seed), 0.4);
       vec3 col = mix(base, vec3(1.0, 1.05, 1.2), clamp(g.y, 0.0, 1.0)) + vec3(1.2, 1.3, 1.5) * s * 1.5;
       float a = 1.0 - exp(-sigma * g.x * dt);
