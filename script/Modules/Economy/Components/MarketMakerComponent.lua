@@ -16,9 +16,6 @@ local MarketMakerComponent = Subclass("MarketMakerComponent", Component, functio
     self.resupplyS = resupplyS or 240
     self.interval = interval or 6
     self.nextRepostAt = nil
-    -- Freight contracts: item id -> the fee a unit the station pays on delivery, on top of its bid,
-    -- for an input it is short of (`MarketMakerSystem`).
-    self.freightFees = {}
 end)
 
 ---@return number cycles
@@ -46,14 +43,5 @@ function MarketMakerComponent:setNextRepostAt(time)
     self.nextRepostAt = time
 end
 
----@return table<integer, integer> fees Item id -> credits a unit delivered
-function MarketMakerComponent:getFreightFees()
-    return self.freightFees
-end
-
----@param fees table<integer, integer>
-function MarketMakerComponent:setFreightFees(fees)
-    self.freightFees = fees
-end
 
 return MarketMakerComponent
