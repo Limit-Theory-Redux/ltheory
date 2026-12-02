@@ -65,6 +65,10 @@ Config.render.speedFeel = {
         size  = 1.2, -- and is this many ship radii wide (its radius)
         minRadius = 0.07, -- never smaller on screen (share of its height): a
                           -- chase camera far behind still keeps the dust off the ship
+        -- How space bends round the way the ship flies (filter/traveldrive.glsl): 1 lens tunnel,
+        -- 2 vortex, 3 refraction, 4 squeeze, 0 none (LTHEORY_WARP_STYLE overrides it for a run)
+        warpStyle = 3,
+        warpFullMult = 150, -- the drive multiplier at which it bends fully
     },
     -- Leaving travel mode: "expand" = the ring and the bubble grow and fade,
     -- with a blink as the drive drops; "collapse" = they shrink to a point,
@@ -85,9 +89,14 @@ Config.render.speedFeel = {
     -- where you look; these multiply the travel overlay, the radial blur and
     -- the ring's size on screen (and with it the dust's bubble)
     firstPerson = {
-        travelDrive = 0.4,
-        radialBlur  = 0.6,
+        travelDrive = 1.0,
+        radialBlur  = 0.25,
         ring        = 0.8,
+        dust        = 0,   -- of the dust's stream under the drive (the view has its own look)
+        -- How the view looks under the drive (filter/traveldrive.glsl): 1 canopy flow and glass,
+        -- 2 glowing ribbons, 3 drifting motes, 4 colour shift, 0 none
+        -- (LTHEORY_WARP_FP_STYLE overrides it for a run)
+        warpStyle   = 1,
     },
     -- Space dust (SpaceDustEntity). Speeds in multiples of the ship's max
     -- speed; a layer with `fadeIn` fades in between those two speeds.
@@ -114,8 +123,10 @@ Config.render.speedFeel = {
             bubbleRadius = 1.3, -- around the drive's ring: x its radius on screen
             curl         = 40,  -- degrees the bubble turns the dust around the ship (0: straight out)
             streakCells  = 0.6, -- streak length, in cubes
-            brightness   = 1.8, -- x the colour
+            brightness   = 1.1, -- x the colour
             width        = 0.8, -- x the width
+            left         = 0,   -- of the stream left under the drive in third person (the
+                                -- warp and the ship's sheath show it); first person: firstPerson.dust
         },
     },
 }

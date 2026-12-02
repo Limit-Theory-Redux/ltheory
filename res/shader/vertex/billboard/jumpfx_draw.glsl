@@ -2,7 +2,7 @@
 // drawn by JumpEffectSystem). mWorld's translation is the effect's centre,
 // camera-relative; its z axis the way the ship flies. drawUser[0].w is the
 // shape, drawUser[1].xy its size:
-//   0, 1, 4  a sprite facing the camera, drawUser[1].x its half size
+//   0, 4     a sprite facing the camera, drawUser[1].x its half size
 //   2        a streak along z, facing the camera round it: drawUser[1].x its
 //            half width, drawUser[1].y its half length
 #include vertex_scene

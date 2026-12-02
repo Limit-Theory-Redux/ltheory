@@ -47,6 +47,7 @@ function SpeedFeelSystem:resetState()
     self.exitT = nil       -- seconds since the travel drive dropped out (its exit effect), nil when none
     self.exitOverlay = 0   -- the overlay's strength when it dropped out
     -- What drives the cues, for the scenario's text
+    self.dustUnderDrive = 1 -- of the dust's stream left under the drive in the current view
     self.drive = { speed = 0, maxSpeed = 1, flight = 0, boost = 0, boosting = 0, charge = 0,
         travel = 0, state = "idle", multiplier = 1 }
 end
@@ -526,6 +527,8 @@ function SpeedFeelSystem:onPreRender(e)
         ringU, ringV, ringR)
     self:updateBend(cfg.travelBend, cues.travelDrive, intensity)
 
+    fx.firstPerson = firstPerson
+    self.dustUnderDrive = fp and fp.dust or cfg.dust.travel.left
     if self.dust then
         self:updateDust(cfg.dust, d, travelShown, v, carried, headU, headV, srcU, srcV, ringU, ringV,
             ringR, unpausedDt)
@@ -562,7 +565,9 @@ function SpeedFeelSystem:updateDust(dc, d, travel, v, carried, headU, headV, src
     local dirX, dirY, dirZ = 0, 0, 0
     if speed > 1e-9 then dirX, dirY, dirZ = v.x / speed, v.y / speed, v.z / speed end
     local rel = speed / d.maxSpeed
+    -- Under the drive the view has its own look: `dustUnderDrive` of the dust is left
     local brightness = self:getIntensity() * (1 + (tc.brightness - 1) * travel)
+        * (1 + (self.dustUnderDrive - 1) * travel)
     local widthScale = (1 + (tc.width - 1) * travel) * self.dustWidth
 
     for i, layer in ipairs(self.dust.layers) do
