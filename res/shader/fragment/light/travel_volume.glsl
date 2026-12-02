@@ -64,6 +64,7 @@ layout(std140) uniform Params {
     vec4 fieldHi[8];     // its far corner; w the hull's middle along y
     vec4 fieldSlot[8];   // xy where its slot starts in the atlas (cells), zw its cells along x and y
     vec4 volumeLook[8];  // x strength (0..1), y stretch (half lengths, the snap in), z dissolve (0..1), w ball (0..1)
+    vec4 volumeShape[8]; // x the ship's size (0 a fighter's .. 1 a capital ship's)
 };
 
 #group 3
@@ -107,8 +108,13 @@ vec4 hullNormal(int k, vec3 lp) {
 // the hull, which its distance field bends along the surface (and the gas never fills the hull).
 vec2 cloud(int k, vec3 lp, float u, float x, float y, float rho, float stretch, float dissolve, float ball, float seed) {
   float R = hullSpan[k].z, Lr = hullSpan[k].y / R;
-  float tip = 1.18;
+  // Its size shapes it: a small ship's gas is a wedge, a sharp tip well ahead of the nose, a narrow
+  // skin and a long, thin, fast wake; a big ship's a bubble, a blunt round front, a fat skin, heavy
+  // billows and a wider, shorter, slower wake.
+  float size = volumeShape[k].x;
+  float tip = mix(1.26, 1.08, size);
   float tail = -1.8 - stretch;
+  float wakeLen = march.w * mix(1.3, 0.7, size);
   // The spear: a pointed skin, from a sharp tip just ahead of the nose widening slowly down the
   // hull's taper, as wide as the hull along it, billowing wider down the wake (radius in hull radii).
   // Behind the hull the gas is no rigid shape: its axis wanders sideways further down the wake, and
@@ -116,19 +122,20 @@ vec2 cloud(int k, vec3 lp, float u, float x, float y, float rho, float stretch, 
   float aft = smoothstep(0.2, -1.6, u);
   vec2 off = vec2(0.0);
   float billow = 0.0;
-  if (aft > 0.0 && ball < 1.0 && u > tail - march.w) {
+  if (aft > 0.0 && ball < 1.0 && u > tail - wakeLen) {
     float down = -u * Lr;
     off = (noise4(vec3(down * 0.07 - time * 0.9, seed * 3.1, 7.0 + time * 0.13)).rg - 0.5) * 2.2 * aft * aft;
     float a = atan(y - off.y, x - off.x);
-    billow = (noise4(vec3(cos(a) * 1.4, sin(a) * 1.4, down * 0.11 + time * 2.2) + seed * 2.0).r - 0.5)
-           * 2.0 * aft;
+    billow = (noise4(vec3(cos(a) * 1.4, sin(a) * 1.4, down * 0.11 + time * mix(2.6, 1.6, size)) + seed * 2.0).r - 0.5)
+           * mix(1.5, 2.6, size) * aft;
   }
   float rhoW = length(vec2(x, y) - off);
   float spear = 0.0;
   if (u <= tip && u >= tail) {
     float back = clamp((tip - u) / (tip - tail), 0.0, 1.0);
-    float front = clamp((tip - u) / 1.1, 0.0, 1.0);
-    float skin = 1.1 * pow(front, 0.75) * (1.0 - 0.25 * (1.0 - front)) + 1.6 * smoothstep(0.0, -1.8 - stretch, u);
+    float front = clamp((tip - u) / mix(1.3, 0.9, size), 0.0, 1.0);
+    float skin = mix(0.9, 1.3, size) * pow(front, mix(1.0, 0.45, size)) * (1.0 - 0.25 * (1.0 - front))
+               + mix(1.2, 2.0, size) * smoothstep(0.0, -1.8 - stretch, u);
     skin *= (1.0 + dissolve * 1.2) * (1.0 + 0.55 * billow);
     float width = (0.25 + 0.9 * back) * (1.0 + dissolve) * (1.0 + 0.3 * billow);
     float hug = (rhoW - skin) / width;
@@ -145,9 +152,9 @@ vec2 cloud(int k, vec3 lp, float u, float x, float y, float rho, float stretch, 
   // widening and thinning out over `march.w` half lengths.
   float residual = 0.0;
   float rEnd = tail + 1.2;
-  if (march.w > 0.0 && u < rEnd && u > rEnd - march.w) {
-    float s = (rEnd - u) / march.w;
-    float rw = (2.4 + 1.2 * s) * (1.0 + 0.5 * billow);
+  if (wakeLen > 0.0 && u < rEnd && u > rEnd - wakeLen) {
+    float s = (rEnd - u) / wakeLen;
+    float rw = (mix(1.9, 3.0, size) + mix(0.8, 1.6, size) * s) * (1.0 + 0.5 * billow);
     residual = fieldRange.z * exp(-2.0 * (rhoW * rhoW) / (rw * rw)) * pow(1.0 - s, 1.5)
              * smoothstep(rEnd, rEnd - 0.8, u);
   }
@@ -176,7 +183,7 @@ vec2 cloud(int k, vec3 lp, float u, float x, float y, float rho, float stretch, 
   // apart, each drifting with the flow from its own start, fading as the other takes over.
   const float PERIOD = 1.4;
   // As the drive drops out the gas slows down with the ship: its stream comes to rest.
-  float speed = (2.6 + 1.2 * near) * (1.0 - 0.9 * dissolve);
+  float speed = (2.6 + 1.2 * near) * mix(1.3, 0.75, size) * (1.0 - 0.9 * dissolve);
   float p0 = fract(time / PERIOD), p1 = fract(time / PERIOD + 0.5);
   vec3 sq = vec3(1.7, 1.7, 0.16 * Lr);
   vec3 q = vec3(x, y, -u) * sq;
@@ -271,7 +278,7 @@ void main() {
     // ahead of its nose, as wide as the gas gets; the ray is marched only where it crosses it.
     float spreadOut = 1.0 + 0.6 * dissolve;
     float front = (style < 1.5 ? max(1.35, (Lr + 1.5) / Lr) : 1.4) * Lm * spreadOut;
-    float rear = ((style < 1.5 ? 1.8 + max(march.w - 1.2, 0.0) : 3.2) + stretch) * Lm;
+    float rear = ((style < 1.5 ? 1.8 + max(march.w * 1.3 - 1.2, 0.0) : 3.2) + stretch) * Lm;
     float radius = (style < 1.5 ? (march.w > 0.0 ? 6.0 : 4.6) : 5.5) * Rm * spreadOut * scale;
     vec3 middle = o + (Rt * fieldLo[k].w + U * fieldHi[k].w - F * zc) * scale;
     vec3 c0 = middle + F * (0.5 * (front - rear)) * scale;

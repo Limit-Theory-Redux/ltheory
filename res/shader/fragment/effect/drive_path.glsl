@@ -9,10 +9,12 @@
    (DriveTraceSystem), drawn additively by TravelSheathSystem on the ribbon of
    vertex/billboard/drive_path.glsl: soft across, the structure of space there
    lit up along it (lattice noise anchored to the world, so a place always
-   shows the same filaments), slowly curling and twirling, churning while
-   fresh and calming as it ages, glowing in the drive's colours, brighter and
-   in the nebula's colour where it runs through a nebula cloud; as it ages it
-   spreads, erodes into ever sparser wisps and fades out.
+   shows the same filaments), glowing in the drive's colours, brighter and in
+   the nebula's colour where it runs through a nebula cloud. It behaves as gas
+   in vacuum would: nothing blows it about; it expands outward at a steady
+   speed (wider in proportion to its age), and the eddies the ship stirred up
+   keep turning, slowing as their gas spreads out (their spin kept as they
+   widen), while it erodes into ever sparser wisps and fades out.
 
    drawUser[0]: xy its reach back and on (vertex stage), z its half width,
                 w its strength
@@ -38,9 +40,9 @@ void main() {
   float s = uv.y * 0.5 + 0.5;
   float age = mix(ageBack, ageOn, s);
   if (age >= 1.0) discard;
-  // Narrower where it is fresh, spreading as it ages (uv.x spans the widest).
+  // Expanding at a steady speed: as wide as its age says (uv.x spans the widest).
   float maxAge = max(ageBack, ageOn);
-  float width = (1.0 + 2.5 * sqrt(age)) / (1.0 + 2.5 * sqrt(maxAge));
+  float width = (1.0 + 2.5 * age) / (1.0 + 2.5 * maxAge);
   float across = uv.x / width;
   float profile = exp(-3.0 * across * across);
   // Its ends: the path's own taper in, or the soft end of the stretch drawn.
@@ -55,10 +57,15 @@ void main() {
   float k1 = 1.0 - smoothstep(0.25, 0.6, px);
   float k2 = 1.0 - smoothstep(0.25, 0.6, px * 3.0);
   float k3 = 1.0 - smoothstep(0.25, 0.6, px * 9.0);
-  // The warp evolves: the wisps curl and twirl, faster while the gas is fresh.
-  vec3 tw = vec3(0.0, 0.0, time * mix(0.12, 0.03, age));
-  vec3 warp = vec3(valueNoise3(base, q * 0.5 + tw, 0x1b2du), valueNoise3(base, q * 0.5 + 31.0 - tw, 0x4e6fu),
-                   valueNoise3(base, q * 0.5 + 57.0 + tw.zxy, 0x83a1u)) - 0.5;
+  // The eddies: the warp turns round on itself, each place's wisps circling, never blown away;
+  // their spin falls with the square of how far their gas has spread.
+  vec3 warp = vec3(valueNoise3(base, q * 0.5, 0x1b2du), valueNoise3(base, q * 0.5 + 31.0, 0x4e6fu),
+                   valueNoise3(base, q * 0.5 + 57.0, 0x83a1u)) - 0.5;
+  float spin = 0.9 / ((1.0 + 2.5 * age) * (1.0 + 2.5 * age));
+  float turn = time * spin * (0.6 + 0.8 * valueNoise3(base, q * 0.25, 0x3f77u));
+  float c = cos(turn), sn = sin(turn);
+  warp.xy = mat2(c, -sn, sn, c) * warp.xy;
+  warp.yz = mat2(c, sn, -sn, c) * warp.yz;
   vec3 w = q + warp * 1.4;
   float n = 0.5 * mix(0.5, valueNoise3(base, w, 0x5a17u), k1)
           + 0.3 * mix(0.5, valueNoise3(base * 3, w * 3.0, 0x2e91u), k2)
