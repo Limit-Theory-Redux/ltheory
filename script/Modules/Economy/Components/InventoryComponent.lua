@@ -20,6 +20,8 @@ end)
 function InventoryComponent:init(capacity)
     self.items = {}
     self.capacity = capacity
+    -- Mass kept free for goods out on open asks, by order id (`InventoryManager:reserve`).
+    self.reserved = {}
     SetLengthMetamethod(self.items)
 end
 
@@ -30,6 +32,11 @@ end
 ---@return number|nil capacity
 function InventoryComponent:getCapacity()
     return self.capacity
+end
+
+---@return table<integer, number> reserved Mass kept free for goods out on open asks, by order id
+function InventoryComponent:getReserved()
+    return self.reserved
 end
 
 ---@param capacity number|nil

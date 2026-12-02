@@ -45,7 +45,7 @@ local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 -- is a real cost in a large battle).
 local PROFILING = SubscriberProfile.enabled
 local function clock()
-    return PROFILING and os.clock() or 0
+    return PROFILING and Engine:getTime() or 0
 end
 
 ---@class WeaponCombatSystem
