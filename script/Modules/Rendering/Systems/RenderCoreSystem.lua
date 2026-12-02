@@ -1434,7 +1434,7 @@ end
 
 --- The travel drive's glow round the ships under way (`travelVolumes`): marched at half the
 --- resolution into its own target (`travelVolumeTarget`, made to the screen's size), then the scene
---- in buffer0 seen through it into buffer1 (the two swap) with the storms' depth-aware upsample, so
+--- in buffer0 seen through it into buffer1 (the two swap) with a depth-aware upsample, so
 --- its wisps stay sharp against the hulls.
 function RenderCoreSystem:travelVolumesPass()
     local eye = CameraManager:getEye()
@@ -1477,11 +1477,11 @@ function RenderCoreSystem:travelVolumesPass()
     local scene = self.buffers[Enums.BufferName.buffer0]
     local out = self.buffers[Enums.BufferName.buffer1]
     pass = Renderer:beginPass(self:colorPassDesc('TravelVolumes.apply', out, 0, false))
-    pass:setPipeline(Pipelines.get(Cache.Shader('fullscreen_ray', 'light/storm_apply'), FullscreenState))
+    pass:setPipeline(Pipelines.get(Cache.Shader('fullscreen_ray', 'light/travel_apply'), FullscreenState))
     pass:setInputs(
-        scene:mipView(0), Samplers.LinearClamp,  -- texScene
-        depth, Samplers.LinearClamp,             -- texDepth
-        target:mipView(0), Samplers.LinearClamp) -- texStorm
+        scene:mipView(0), Samplers.LinearClamp,   -- texScene
+        depth, Samplers.LinearClamp,              -- texDepth
+        target:mipView(0), Samplers.LinearClamp)  -- texVolume
     pass:drawFullscreen()
     pass:finish()
     self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] = out, scene
