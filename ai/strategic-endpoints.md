@@ -660,7 +660,7 @@ The budget is in section 4.7. How it holds at 1–2k ships:
   - emit and fold: windows, caps, the "other" key;
   - expressions: each function, bounds, and a rule that fails to compile;
   - rules' modes (`set`, `nudge`, `add`) and authority;
-  - migrations: each chain, with fixtures; renames; tombstones; orphans written back.
+  - migrations: each chain, with fixtures; renames; tombstones; skipped kinds reported.
 - **Determinism:** the same snapshots give the same directives, worker and inline; replay of a
   journal reproduces its directives.
 - **Integration** (testbeds that end on their own, like the economy tests):
