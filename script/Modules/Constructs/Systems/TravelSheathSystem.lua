@@ -10,6 +10,7 @@ local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local HullField = require("Shared.Helpers.HullField")
 local DriveTraceSystem = require("Modules.Constructs.Systems.DriveTraceSystem")
 local HullFieldAtlas = require("Shared.Helpers.HullFieldAtlas")
+local Primitive = require("Shared.Generation.Meshes.Primitive")
 local ffi = require("ffi")
 
 ---The sheath of a ship under its travel drive (Config.render.travelFx.sheath): its own hull drawn
@@ -137,7 +138,7 @@ function TravelSheathSystem:fillVolumes()
     RenderCoreSystem.travelVolumeStyle = style
     RenderCoreSystem.travelVolumeFields.low = HullField.LOW
     RenderCoreSystem.travelVolumeFields.span = HullField.SPAN
-    if style <= 0 or (not next(self.sheaths) and not DriveTraceSystem.traces[1]) then return end
+    if style <= 0 or not next(self.sheaths) then return end
     local cfg = Config.render.travelFx.sheath
     local q = RenderCoreSystem:travelVolumeQuality()
     local eye = CameraManager:getEye()
@@ -191,101 +192,113 @@ function TravelSheathSystem:fillVolumes()
             }
         end
     end
-    -- Then the drive traces in the slots left over, the largest on screen first: the gas left
-    -- hanging where a ship jumped or dropped out, a cocoon with no hull, fresh for `traceFreshS`,
-    -- then spreading and thinning out over the trace's life.
-    -- The traces have their own share: `maxTraces` clouds and `maxPaths` paths (16 in all at most).
-    local clouds, paths = q.maxTraces, q.maxPaths
-    if #volumes >= 16 then return end
-    local traces, tpx = {}, {}
-    for _, t in ipairs(DriveTraceSystem.traces) do
-        if (t.mesh or t.bx) and t.radius > 0 then
-            local dx, dy, dz = t.x - eye.x, t.y - eye.y, t.z - eye.z
-            if t.bx then
-                -- A path: from its nearest point.
-                local ex, ey, ez = t.bx - t.x, t.by - t.y, t.bz - t.z
-                local l2 = ex * ex + ey * ey + ez * ez
-                local k = l2 > 0 and math.max(0, math.min(1, -(dx * ex + dy * ey + dz * ez) / l2)) or 0
-                dx, dy, dz = dx + ex * k, dy + ey * k, dz + ez * k
-            end
-            local d = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), t.radius)
-            local px = t.radius / d * perUnit
-            if d < cfg.maxDistance * t.radius and px >= q.minPixels then
-                traces[#traces + 1], tpx[t] = t, px
-            end
-        end
-    end
-    table.sort(traces, function(a, b) return tpx[a] > tpx[b] end)
-    local lifeS = Config.game.travelDrive.traces.lifeS
-    for _, c in ipairs(traces) do
-        if #volumes >= 16 then break end
-        if c.bx then
-            if paths > 0 then
-                paths = paths - 1
-                self:pathVolume(volumes, c, tpx[c], q, lifeS)
-            end
-        end
-        local field = clouds > 0 and c.mesh and HullField.of(c.mesh)
-        if field then
-            clouds = clouds - 1
-            local u = DriveTraceSystem:fade(c)
-            local fresh = math.min(1, c.age / cfg.traceFreshS)
-            local px = tpx[c]
-            volumes[#volumes + 1] = {
-                x = c.x, y = c.y, z = c.z, scale = c.scale,
-                fx = c.fx, fy = c.fy, fz = c.fz, ux = c.ux, uy = c.uy, uz = c.uz,
-                seed = (c.shipId % 97) * 0.731,
-                middle = field.middle, length = field.length, radius = field.radius,
-                centerX = field.centerX, centerY = field.centerY,
-                lo = field.lo, hi = field.hi, nx = 1, ny = 1, nz = 0, slotX = 0, slotY = 0,
-                steps = math.max(6, math.min(q.maxSteps, math.floor(px / 6))),
-                strength = 1 - u * u, ball = 1, stretch = 0,
-                dissolve = 0.2 + 0.4 * math.sqrt(fresh) + 0.4 * u,
-            }
-        end
-    end
-end
-
----Adds the drive path `c` (DriveTraceSystem) to `volumes`: the faint thread of gas along the line
----a ship flew, each end as old as it is.
----@param volumes table[]
----@param c DriveTrace
----@param px number Its width on screen
----@param q table The gas's quality
----@param lifeS number
-function TravelSheathSystem:pathVolume(volumes, c, px, q, lifeS)
-    local ex, ey, ez = c.bx - c.x, c.by - c.y, c.bz - c.z
-    local l = math.sqrt(ex * ex + ey * ey + ez * ez)
-    if l < 2 * c.radius then return end
-    local fx, fy, fz = ex / l, ey / l, ez / l
-    -- Any up square to it.
-    local ux, uy, uz = 0, 1, 0
-    if math.abs(fy) > 0.9 then ux, uy, uz = 1, 0, 0 end
-    local k = ux * fx + uy * fy + uz * fz
-    ux, uy, uz = ux - fx * k, uy - fy * k, uz - fz * k
-    local ul = math.sqrt(ux * ux + uy * uy + uz * uz)
-    -- Placed at its point nearest the eye (`k` along it), its middle that far down its axis.
-    local eye = CameraManager:getEye()
-    local k = math.max(0, math.min(1, ((eye.x - c.x) * ex + (eye.y - c.y) * ey + (eye.z - c.z) * ez) / (l * l)))
-    volumes[#volumes + 1] = {
-        x = c.x + ex * k, y = c.y + ey * k, z = c.z + ez * k, scale = 1,
-        fx = fx, fy = fy, fz = fz, ux = ux / ul, uy = uy / ul, uz = uz / ul,
-        seed = (c.shipId % 97) * 0.731,
-        middle = -(0.5 - k) * l, length = 0.5 * l, radius = c.radius, centerX = 0, centerY = 0,
-        lo = { 0, 0, 0 }, hi = { 1, 1, 1 }, nx = 1, ny = 1, nz = -1, slotX = 0, slotY = 0,
-        steps = math.max(6, math.min(q.maxSteps, math.floor(px / 6))),
-        strength = 1, ball = 0,
-        -- Its ends' ages (0 fresh .. 1 gone): the first's, the newest's.
-        stretch = math.min(1, c.ageA / lifeS), dissolve = math.min(1, c.age / lifeS),
-    }
 end
 
 local shader, DrawBlock
+local pathMesh, pathShader, PathBlock
+
+-- The nebula's density and colour at camera-relative (x, y, z): the local clouds' blobs near the
+-- eye (RenderCoreSystem.nebulaBlobs), soft ellipsoids, the carving ones taking theirs away.
+---@return number r, number g, number b, number density
+local function nebulaAt(x, y, z)
+    local blobs = RenderCoreSystem.nebulaBlobs
+    if not blobs or not blobs[1] then return 0, 0, 0, 0 end
+    local sum, r, g, b, keep = 0, 0, 0, 0, 1
+    for i = 1, #blobs do
+        local o = blobs[i]
+        local qx, qy, qz = (x - o.x) / o.radii.x, (y - o.y) / o.radii.y, (z - o.z) / o.radii.z
+        local r2 = qx * qx + qy * qy + qz * qz
+        if r2 < 1 then
+            local w = (1 - r2) * (1 - r2)
+            if o.density > 0 then
+                local d = w * o.density
+                sum, r, g, b = sum + d, r + o.color.x * d, g + o.color.y * d, b + o.color.z * d
+            else
+                keep = keep * (1 - math.min(1, -o.density) * w)
+            end
+        end
+    end
+    if sum <= 0 then return 0, 0, 0, 0 end
+    local amount = (1 - math.exp(-sum)) * keep
+    return r / sum * amount, g / sum * amount, b / sum * amount, amount
+end
+
+---Draws the drive paths near the eye (DriveTraceSystem) as soft ribbons in the additive pass: one
+---quad each, its stretch round its point nearest the eye (`paths.window` of the ship's radii each
+---way), at least `paths.minWidth` of its distance across so it never shimmers into a sub-pixel line.
+function TravelSheathSystem:renderPaths()
+    local traces = DriveTraceSystem.traces
+    if not traces[1] then return end
+    local cfg = Config.render.travelFx.sheath.paths
+    local lifeS = Config.game.travelDrive.traces.lifeS
+    local eye = CameraManager:getEye()
+    local pass
+    local cell = cfg.cell
+    local now = Engine:getTime() % 1000
+    -- The eye in space cells: its cell (wrapped well within a float's whole numbers) and its place in it.
+    local cx, cy, cz = math.floor(eye.x / cell), math.floor(eye.y / cell), math.floor(eye.z / cell)
+    local fx, fy, fz = eye.x / cell - cx, eye.y / cell - cy, eye.z / cell - cz
+    local wrap = 4194304
+    cx, cy, cz = cx % wrap, cy % wrap, cz % wrap
+    for _, t in ipairs(traces) do
+        local r = t.radius
+        if r > 0 then
+            local ex, ey, ez = t.bx - t.x, t.by - t.y, t.bz - t.z
+            local l = math.sqrt(ex * ex + ey * ey + ez * ez)
+            local k, dx, dy, dz = DriveTraceSystem.nearest(t, eye)
+            local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+            if l > 2 * r and d < cfg.maxDistance * r then
+                if not pass then
+                    if not pathMesh then
+                        pathMesh = Primitive.Billboard(-1, -1, 1, 1)
+                        pathShader = Cache.Shader("billboard/drive_path", "effect/drive_path")
+                        PathBlock = pathShader:blockType("DrawBlock")
+                    end
+                    pass = Renderer:currentPass()
+                    pass:setPipeline(Pipelines.get(pathShader, Pipelines.Additive))
+                end
+                local ax, ay, az = ex / l, ey / l, ez / l
+                local window = cfg.window * r
+                local back, on = math.min(k * l, window), math.min((1 - k) * l, window)
+                local ageA, ageB = math.min(1, t.ageA / lifeS), math.min(1, t.age / lifeS)
+                local ageBack = ageA + (ageB - ageA) * (k - back / l)
+                local ageOn = ageA + (ageB - ageA) * (k + on / l)
+                local wide = r * (cfg.width + cfg.spread * math.sqrt(math.max(ageBack, ageOn)))
+                local half = math.max(wide, d * cfg.minWidth)
+                local strength = cfg.strength * wide / half
+                -- Its ends: a few radii where the path itself ends, else the drawn stretch fades out.
+                local span = back + on
+                local taperBack = back < window and math.min(0.5, 4 * r / span) or 0.25
+                local taperOn = on < window and math.min(0.5, 4 * r / span) or 0.25
+                local d0 = pass:alloc(PathBlock)
+                local m = d0.mWorld
+                m[0], m[1], m[2], m[3] = 1, 0, 0, 0
+                m[4], m[5], m[6], m[7] = 0, 1, 0, 0
+                m[8], m[9], m[10], m[11] = ax, ay, az, 0
+                m[12], m[13], m[14], m[15] = dx, dy, dz, 1
+                local u = d0.drawUser
+                u[0], u[1], u[2], u[3] = back, on, half, strength
+                u[4], u[5], u[6], u[7] = ageBack, ageOn, taperBack, taperOn
+                u[8], u[9], u[10], u[11] = cx, cy, cz, cell
+                u[12], u[13], u[14], u[15] = fx, fy, fz, now
+                for j = 0, 2 do
+                    local along = -back + span * j * 0.5
+                    local nr, ng, nb, na = nebulaAt(dx + ax * along, dy + ay * along, dz + az * along)
+                    local o = 16 + j * 4
+                    u[o], u[o + 1], u[o + 2], u[o + 3] = nr, ng, nb, na
+                end
+                pass:drawMesh(pathMesh)
+            end
+        end
+    end
+end
 
 ---Draws the nearest sheaths, each over its hull's meshes.
 ---@param blendMode BlendMode
 function TravelSheathSystem:render(blendMode)
-    if blendMode ~= BlendMode.Additive or not next(self.sheaths) then return end
+    if blendMode ~= BlendMode.Additive then return end
+    self:renderPaths()
+    if not next(self.sheaths) then return end
     if not shader then
         shader = Cache.Shader("travel_sheath", "effect/travel_sheath")
         DrawBlock = shader:blockType("DrawBlock")

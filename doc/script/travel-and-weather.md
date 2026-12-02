@@ -96,20 +96,25 @@ drive on (from `JumpEvents`) are looked at, the nearest `maxSheaths` drawn, one 
 
 ### The traces a drive leaves: `DriveTraceSystem`
 
-Where a ship jumps out or drops out, and along the line it flies between, its drive leaves a trace
-in space that lasts minutes (`Config.game.travelDrive.traces`: `lifeS`, at most `max`, the oldest
-giving way). The traces are plain records, not entities, aged at PreSim: a point for each jump out
-and drop out, and a path from where the drive engaged to where it dropped out, its far end following
-the ship while it is under way. A virtual ship's jumps leave them too. `DriveTraceSystem:near(pos,
-range)` finds the ones near a point, a path by its nearest point, with how long ago each was left:
-intel that drives were used there.
+Along the line a ship flies under its drive, from where the drive engaged to where it dropped out,
+the space it cut through glows faintly for minutes (`Config.game.travelDrive.traces`: `lifeS`, at
+most `max`, the oldest giving way). A trace is a path: a plain record, not an entity, aged at
+PreSim, its far end following the ship while it is under way. A virtual ship's jumps leave them too.
+`DriveTraceSystem:near(pos, range)` finds the paths passing near a point, with how long ago each was
+left: intel that a ship passed there, its ends where it jumped and arrived.
 
-The gas pass draws the ones in view (`maxTraces` points and `maxPaths` paths a frame, by the
-quality, the largest on screen first, beside the ships' gas, 16 volumes in all): a point as the
-ship's cocoon left hanging with no hull in it, fresh for `traceFreshS`, then spreading and thinning
-out; a path as a faint thread of gas along the line, wandering a little and spreading as it ages,
-each stretch as old as the ship's passing there. A path is placed at its point nearest the eye and
-only a stretch round that is marched.
+`TravelSheathSystem` draws the paths near the eye (`sheath.paths`) in the additive pass, one quad
+each (`vertex/billboard/drive_path.glsl`, `fragment/effect/drive_path.glsl`): a soft ribbon facing
+the eye all along its length, placed at the path's point nearest the eye and reaching `window` of
+the ship's radii each way. On it the structure of space there glows: warped value noise whose
+lattice is anchored to the world (cells of `cell`, the eye's cell sent in double precision), so a
+place always shows the same filaments, broken into wisps and clumps, white-hot where thickest. The
+wisps curl and twirl slowly, churning while fresh and calming as they age; as a path ages it widens
+(`width`, `spread`), its wisps erode into ever sparser threads and it fades out. In the drive's
+colours in empty space, it brightens and takes the colour of a local nebula cloud
+(`NebulaCloudSystem`) it runs through, sampled at its ends and middle. Each noise scale gives way to
+its mean once its cells are smaller than a pixel, and a far ribbon stays `minWidth` of its distance
+across, so it never shimmers.
 
 ### The arrival's shockwave: `JumpShockwaveSystem`
 
