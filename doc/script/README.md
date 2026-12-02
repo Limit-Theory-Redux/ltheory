@@ -21,6 +21,7 @@
 1. [Economy model](economy-model.md)
 1. [The economy: legacy and now](economy-legacy.md)
 1. [Spawning](spawning.md)
+1. [Weapons and engine plumes](weapons.md)
 1. [Drones](drones.md)
 1. [HmGui](../../script/UI/HmGui/README.md)
 1. [Sensors](sensors.md)
