@@ -145,6 +145,19 @@ uniform sampler2D src;
   `TexUsage.Data` (`Tex2D.Create(w, h, TexFormat.RGBA32F, { usage = bit.bor(TexUsage.Data, TexUsage.CopyDst) })`):
   32-bit floats then keep full precision on adapters that cannot filter them.
 
+## Local clouds in the fog pass
+
+The volumetric fog pass (`light/volfog`, `RenderCoreSystem:volumetricFog`) also marches the local nebula clouds ([Local nebula and dust clouds](../script/nebula-clouds.md)). It renders to two targets at once, both at a quarter of the resolution on each axis. Its `RenderPassDesc` (`Lighting.fog`) is built once and kept for as long as both targets stay the same.
+
+| Attachment | Buffer | Holds |
+|---|---|---|
+| 0 | `dsBuffer0` | Haze and clouds together: rgb what they add in front of a surface, a its transmittance. The composite applies it as `c * a + rgb`. |
+| 1 | `dsBuffer1` | The clouds alone: rgb their light, a their transmittance |
+
+The blobs come from `RenderCoreSystem:setNebulaBlobs` each frame (camera-relative, near to far). They are packed into the pass's `Params` as `blobPos`, `blobRadii` and `blobColor`, with `blobCount`; std140 arrays are float lanes, 4 per `vec4`.
+
+The alpha pass binds attachment 1 as its group-3 input (`pass:setInputs`). `material/atmosphere` reads it as `texClouds` at its own pixel (`gl_FragCoord.xy / viewport`), after its own haze. When the fog or the deferred lighting is off, the targets are cleared to (0, 0, 0, 1), so nothing is added and everything shows through.
+
 ## Waiting
 
 | Call | Waits for |
@@ -156,6 +169,16 @@ uniform sampler2D src;
 | frame end | at most 3 frames in flight (`PacingFence`, from the GPU's completion) |
 
 None of these belong in per-frame rendering except the automatic frame pacing.
+
+## The star's shadow pass
+
+`RenderCoreSystem:starShadows` runs before the deferred lighting and renders the shadow casters `buildPassLists` collected into the star's shadow map. What casts, and how the map is read, is in [The star's shadow map](../script/star-shadows.md).
+
+- **Targets.** The atlas is an R32F colour target, one square of `size` texels per cascade side by side, with a Depth32F attachment, both cleared each frame. It is created again when `size` changes. Colour is cleared to 1e30 ("nothing in the way") and depth to 1.
+- **Pass.** One pass (`Lighting.shadows`) for all cascades. `pass:setViewport` selects each cascade's square.
+- **Shaders.** `vertex/shadow` with `light/shadow_depth`, pipeline state opaque with no face culling, depth test and write on.
+- **Per caster.** A `DrawBlock` from `pass:alloc` carries the caster's camera-relative world matrix and the cascade's light-space frame. Each mesh is drawn with `drawMesh`. The vertex shader projects orthographically onto the cascade and writes the distance along the light, which the fragment stores.
+- **The frame.** The light-space frame and the cascades (`shadowFrame`) are packed into `light/directional`'s `Params` (`shadowR`, `shadowU`, `shadowF`, `shadowCascades`, `shadowInfo`), and the atlas is bound as its `texShadow` input. With no casters, or the map off, `shadowFrame` is nil and the light binds a 1×1 stand-in (`shadowView`). That stand-in is created before any pass opens, because a resource write inside an open pass isn't allowed.
 
 ## Adding things
 
@@ -193,6 +216,34 @@ fragment (`#include fog` after `fragment`), one lookup at its distance:
 
 `pos` is the vertex shaders' camera-relative world position. With the fog off,
 a 1x1 grid that holds no fog is bound, so the calls cost one fetch.
+
+## Space lighting passes
+
+`RenderCoreSystem:deferredLighting` lights the G-buffer in this order. What each effect looks like is in [Space lighting](../script/space-lighting.md).
+
+| Pass | Shader | Target | What it does |
+|---|---|---|---|
+| `Lighting.ao` | `light/ssao` | `dsBuffer1` (¼ resolution per axis) | The share of the sky each point sees, for the ambient light |
+| `Lighting` | `light/global` | `buffer2` (cleared) | The nebula's ambient light, times the AO upsampled by depth (`include/ssao_upsample`) |
+| `Lighting` | `light/directional` | `buffer2`, added | The star: occluder spheres' shadows and planetshine |
+| `Lighting` | `light/point` | `buffer2`, added | Stations, engines, weapons |
+| `Fog.*` | `light/fog_fill`, `fog_segment`, `fog_integrate` | the froxel grid | The haze, nebula clouds and storms, lit and accumulated from the eye (see [The space fog](#the-space-fog)) |
+| `Lighting.composite` | `light/composite` | `buffer1` | Albedo × lighting, then through the fog grid at each pixel's depth |
+
+After the alpha pass come the god rays, still before bloom:
+
+| Pass | Shader | Target | What it does |
+|---|---|---|---|
+| `GodRays.march` | `light/godray_march` | `dsBuffer1` | The unblocked light round the star, marched toward it on screen |
+| `GodRays.apply` | `light/godray_apply` | `buffer0`, added | The rays upsampled, faded off screen, never NaN or infinity |
+
+The god rays are skipped on the CPU unless the star is in front of the camera and within half a screen of the view (`CameraManager:projectDirection`).
+
+The view block carries what every shader needs for this lighting:
+- `starDir`, with the haze's strength in its `w` (`Renderer:setSpaceHaze`);
+- the star's light colour (`Renderer:setStarLight`).
+
+Materials drawn after the composite (rings, atmospheres) fog themselves from the grid (`applyFog`, see [The space fog](#the-space-fog)). `dsBuffer0` and `dsBuffer1` are only free between these passes and bloom, which uses them next.
 
 ## Debugging
 
