@@ -145,6 +145,19 @@ uniform sampler2D src;
   `TexUsage.Data` (`Tex2D.Create(w, h, TexFormat.RGBA32F, { usage = bit.bor(TexUsage.Data, TexUsage.CopyDst) })`):
   32-bit floats then keep full precision on adapters that cannot filter them.
 
+## Local clouds in the fog pass
+
+The volumetric fog pass (`light/volfog`, `RenderCoreSystem:volumetricFog`) also marches the local nebula clouds ([Local nebula and dust clouds](../script/nebula-clouds.md)). It renders to two targets at once, both at a quarter of the resolution on each axis. Its `RenderPassDesc` (`Lighting.fog`) is built once and kept for as long as both targets stay the same.
+
+| Attachment | Buffer | Holds |
+|---|---|---|
+| 0 | `dsBuffer0` | Haze and clouds together: rgb what they add in front of a surface, a its transmittance. The composite applies it as `c * a + rgb`. |
+| 1 | `dsBuffer1` | The clouds alone: rgb their light, a their transmittance |
+
+The blobs come from `RenderCoreSystem:setNebulaBlobs` each frame (camera-relative, near to far). They are packed into the pass's `Params` as `blobPos`, `blobRadii` and `blobColor`, with `blobCount`; std140 arrays are float lanes, 4 per `vec4`.
+
+The alpha pass binds attachment 1 as its group-3 input (`pass:setInputs`). `material/atmosphere` reads it as `texClouds` at its own pixel (`gl_FragCoord.xy / viewport`), after its own haze. When the fog or the deferred lighting is off, the targets are cleared to (0, 0, 0, 1), so nothing is added and everything shows through.
+
 ## Waiting
 
 | Call | Waits for |

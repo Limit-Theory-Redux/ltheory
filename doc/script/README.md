@@ -24,3 +24,4 @@
 1. [HmGui](../../script/UI/HmGui/README.md)
 1. [Sensors](sensors.md)
 1. [HUD holograms](hud-holograms.md)
+1. [Local nebula and dust clouds](nebula-clouds.md)
