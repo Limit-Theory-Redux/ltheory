@@ -34,9 +34,14 @@ pub const HEADER_SIZE: usize = 64;
 /// Section flag: the stored bytes are raw deflate data.
 pub const FLAG_DEFLATE: u32 = 1;
 
-/// No section inflates to more than this: a raw size above it is corruption, and
-/// must not size an allocation.
+/// No section inflates to more than this, and no save to more than `MAX_RAW_TOTAL`:
+/// larger sizes are corruption (or a crafted file), refused before anything inflates.
 const MAX_RAW_SECTION: u64 = 1 << 31;
+const MAX_RAW_TOTAL: u64 = 1 << 32;
+/// Deflate inflates at most about 1032:1; a table entry claiming more is corrupt.
+const MAX_DEFLATE_RATIO: u64 = 1100;
+/// What a section's buffer reserves up front; it grows past this only as data comes.
+const MAX_RESERVE: u64 = 64 << 20;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SaveError {
@@ -335,7 +340,10 @@ fn read_section(file: &[u8], e: &SectionEntry) -> Result<Vec<u8>, SaveError> {
         return Err(SaveError::Malformed("section size"));
     }
     let raw = if e.flags & FLAG_DEFLATE != 0 {
-        let mut raw = Vec::with_capacity(e.raw_size as usize);
+        if e.raw_size > e.stored_size.saturating_mul(MAX_DEFLATE_RATIO).max(1024) {
+            return Err(SaveError::Malformed("section size"));
+        }
+        let mut raw = Vec::with_capacity(e.raw_size.min(MAX_RESERVE) as usize);
         DeflateDecoder::new(stored)
             .take(e.raw_size + 1)
             .read_to_end(&mut raw)
@@ -377,6 +385,12 @@ pub fn parse(file: &[u8]) -> Result<SaveData, SaveError> {
         return Err(SaveError::Checksum("section table"));
     }
     let entries = parse_table(table, header.section_count)?;
+    let total = entries
+        .iter()
+        .fold(0u64, |sum, e| sum.saturating_add(e.raw_size));
+    if total > MAX_RAW_TOTAL {
+        return Err(SaveError::Malformed("section sizes"));
+    }
     let sections = entries
         .into_par_iter()
         .map(|entry| {
@@ -548,6 +562,38 @@ mod tests {
         assert!(matches!(
             save.sections[1].data,
             Err(SaveError::Malformed("section size"))
+        ));
+    }
+
+    #[test]
+    fn claimed_sizes_are_bounded_before_inflating() {
+        let mut f = file();
+        let save = parse(&f).unwrap();
+        let table_start = HEADER_SIZE + save.header.info_size as usize;
+        // Section 0 ("meta", deflated): claim a raw size far beyond what its bytes can inflate to.
+        let raw_at = table_start + 2 + 4 + 4 + 4 + 8 + 8;
+        f[raw_at..raw_at + 8].copy_from_slice(&(1u64 << 30).to_le_bytes());
+        let mut header = save.header.clone();
+        header.table_crc =
+            crc32fast::hash(&f[table_start..table_start + save.header.table_size as usize]);
+        f[..HEADER_SIZE].copy_from_slice(&header.to_bytes());
+        let save = parse(&f).unwrap();
+        assert!(matches!(
+            save.sections[0].data,
+            Err(SaveError::Malformed("section size"))
+        ));
+        // Every section claiming the most a section may hold: more than a whole save may.
+        let mut f = file();
+        for (i, e) in parse(&f).unwrap().sections.iter().enumerate() {
+            let at = table_start + [0, 46, 46 + 64][i] + 2 + e.entry.id.len() + 4 + 4 + 8 + 8;
+            f[at..at + 8].copy_from_slice(&MAX_RAW_SECTION.to_le_bytes());
+        }
+        header.table_crc =
+            crc32fast::hash(&f[table_start..table_start + save.header.table_size as usize]);
+        f[..HEADER_SIZE].copy_from_slice(&header.to_bytes());
+        assert!(matches!(
+            parse(&f),
+            Err(SaveError::Malformed("section sizes"))
         ));
     }
 
