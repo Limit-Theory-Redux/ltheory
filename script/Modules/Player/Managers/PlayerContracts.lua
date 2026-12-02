@@ -147,11 +147,25 @@ end
 ---@param takers string|nil `ProjectDefs.Takers`; anyone by default
 ---@return Entity|nil project
 function PlayerContracts:escortMe(seconds, budget, takers)
+    local spec = self:escortSpec(seconds, budget, takers)
+    return spec and self:create(spec)
+end
+
+---The spec of an Escort project for the ship the player flies, as `escortMe` sets it: it fails when
+---the ship is gone, and (with `giveUpAt`) at that economy time.
+---@param seconds number
+---@param budget number
+---@param takers string|nil `ProjectDefs.Takers`; anyone by default
+---@param giveUpAt number|nil
+---@return table|nil spec Nil with no ship
+function PlayerContracts:escortSpec(seconds, budget, takers, giveUpAt)
     local ship = PlayerManager:getShip()
     if not ship then return nil end
     local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
-    return self:create({ kind = "Escort", budget = budget, takers = takers,
-        target = { ward = ship.id, untilTime = now + seconds }, failIf = { "Gone", entity = ship.id } })
+    local failIf = { "Gone", entity = ship.id }
+    if giveUpAt then failIf = { "Any", failIf, { "After", time = giveUpAt } } end
+    return { kind = "Escort", budget = budget, takers = takers,
+        target = { ward = ship.id, untilTime = now + seconds }, failIf = failIf }
 end
 
 ---The player's projects, open or ended (until forgotten).
