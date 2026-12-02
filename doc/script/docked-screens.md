@@ -120,7 +120,10 @@ operation's log.
   carries, and its standing orders as toggles (any work, trade, mine, security, escort; mine only for
   a ship with a laser, escort only for an armed one).
 - **Contracts**: the contracts the player's ship may take (`PlayerContracts:open`), best paying first,
-  with who posted each and how it pays the player.
+  with who posted each and how it pays the player. Above them, **Hire an escort** for the ship the
+  player flies (`PlayerContracts:escortMe`): for how many minutes, the money put in and who may take
+  it (anyone, or the player's own ships); while it is open, how long is left, what it holds and has
+  paid out, and Cancel (what it holds comes back).
 - **Shipyard**: the ships the station sells (`PlayerFleet:offers`): a card a kind with what it can
   do, its price, whether a hull is in stock, and a buy button; with none in stock it points to a
   Build ship project.
