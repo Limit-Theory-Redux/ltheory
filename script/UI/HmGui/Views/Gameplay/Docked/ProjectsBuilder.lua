@@ -905,7 +905,6 @@ end
 ---@param nav table `openRunning(project)`
 function Builder.draw(ctx, nav)
     if not PlayerManager:getPlayer() then return end
-    PlayerOperations:seed()
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(GAP)

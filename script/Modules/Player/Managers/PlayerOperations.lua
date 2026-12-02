@@ -178,6 +178,8 @@ function PlayerOperations:clear()
     self.nextCode = 1
     ---@type integer|nil The player the library is of
     self.of = nil
+    ---@type boolean Whether the example operation was offered to this player (`seed`)
+    self.seeded = false
 end
 
 ---Keeps the library on the current player: a new player starts with an empty one.
@@ -376,8 +378,11 @@ function PlayerOperations:specOf(task)
     end
     local now = MarketplaceSystem:now()
     if task.kind == "Escort" then
-        local ship = PlayerManager:getShip()
-        target = { ward = ship and ship.id or nil, untilTime = now + task.amount * 60 }
+        -- The same spec as `escortMe`: it fails when the ship is lost.
+        local spec = PlayerContracts:escortSpec(task.amount * 60, task.budget, task.takers,
+            task.giveUpS and now + task.giveUpS or nil)
+        if spec then return spec end
+        target = { untilTime = now + task.amount * 60 }
     end
     return { kind = task.kind, target = target, budget = task.budget, takers = task.takers,
         failIf = task.giveUpS and { "After", time = now + task.giveUpS } or nil }
@@ -976,6 +981,10 @@ end
 function PlayerOperations:update()
     if not self:player() then return end
     for _, run in ipairs(self.runList) do
+        -- A loop adds a project each round: forget those the project manager has forgotten.
+        for projectId in pairs(run.projects) do
+            if not alive(projectId) then run.projects[projectId] = nil end
+        end
         local data = run.status == "running" and run.project and ProjectManager:dataOf(run.project)
         if data and data:isOpen() then
             self:assignShips(run)
@@ -1142,10 +1151,20 @@ function PlayerOperations:haulFeeFor(task)
     return math.floor(math.min(cap, task.budget / task.amount))
 end
 
----Gives a new player an example to start from: a Supply task for a station that wants something,
----and an operation with it (not running).
+---Gives a new player an example to start from, once: a Supply task for a station that wants
+---something, and an operation with it (not running). It waits until some station bids for an item.
 function PlayerOperations:seed()
-    if not self:player() or #self.tasks > 0 or #self.operations > 0 then return end
+    if not self:player() or self.seeded then return end
+    local wanted = false
+    for _, station in ipairs(self:stations()) do
+        if #self:itemsWanted(station.id) > 0 then
+            wanted = true
+            break
+        end
+    end
+    if not wanted then return end
+    self.seeded = true
+    if #self.tasks > 0 or #self.operations > 0 then return end
     local task = self:newTask("Supply")
     if task.station and task.item then self:newOperation(task) end
 end

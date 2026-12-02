@@ -107,7 +107,8 @@ what it sells at once.
 - `create(spec)`: a project of a `ProjectDefs` kind owned by the player, with its budget out of the
   player's account and who may take its contracts (`own`, `allied` or `anyone`).
 - `own()` and `cancel(project)`: the player's projects, and calling one off (its escrow comes back).
-- `escortMe(seconds, budget, takers)`: an Escort project for the ship the player flies.
+- `escortMe(seconds, budget, takers)`: an Escort project for the ship the player flies; it fails when
+  the ship is lost. `escortSpec` builds its spec, which an operation's Escort task uses too.
 
 ## Finances
 
@@ -178,8 +179,9 @@ hold, `freeCredits()` the rest.
 
 `PlayerOperationsSystem` follows the runs every second (at PreSim, so not while paused). It also names
 and measures any owner's project for listings (`projectName`, `ownerName`, `progress`,
-`needsAttention`, `contractText`, `describeCondition`). A new player starts with an empty library; the
-Projects screen seeds it with a Supply task and an operation the first time it opens.
+`needsAttention`, `contractText`, `describeCondition`). A new player starts with an empty library;
+`PlayerOperationsSystem` seeds it once with a Supply task and an operation (`seed`), so a library the
+player empties stays empty. The screens only read and ask; they don't seed.
 
 ## Testing
 
