@@ -105,9 +105,10 @@ end
 function PlayerDockingSystem:dock()
     local ship, station = PlayerManager:getShip(), self.inReach
     if not ship or not station or not Registry:hasEntity(station) then return false end
-    if AutoPilotSystem:isActive(ship) then AutoPilotSystem:disengage(ship) end
-    -- The player is never shut out by ships that only wait in the ports.
+    -- The player is never shut out by ships that only wait in the ports. A refused request (no free
+    -- port) leaves the autopilot flying.
     if not DockingSystem:requestDock(ship, station, true) then return false end
+    if AutoPilotSystem:isActive(ship) then AutoPilotSystem:disengage(ship) end
     -- The docking's order flies the ship in: the player's input lets go of it.
     ControlOwnerSystem:setManual(ship, false)
     self.docking = true

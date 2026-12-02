@@ -11,6 +11,7 @@ local Component = require("Core.ECS.Component")
 ---@field duration number Seconds the glide takes
 ---@field from table|nil Where the glide starts: `{ right, up, forward }` in game units along the station's axes
 ---@field fromRot Quat|nil The ship's orientation, relative to the station's, where the glide starts
+---@field evictedFor integer|nil The ship it was sent out of its port for (`DockingSystem:evictFor`)
 ---@overload fun(self: DockingComponent, station: integer, port: integer): DockingComponent subclass internal
 ---@overload fun(station: integer, port: integer): DockingComponent subclass external
 local DockingComponent = Subclass("DockingComponent", Component, function(self, station, port)
