@@ -24,11 +24,49 @@ local PlayerTrade = Class("PlayerTrade", function(self)
     ---@type integer|nil The player entity the orders are of
     self.placedBy = nil
     self.nextOrderId = 1
+    ---@type table<integer, { quantity: integer, cost: number }> What the player paid for what the ship carries, by item
+    self.paid = {}
+    MarketplaceSystem:onSettle(function(buyer, seller, itemType, quantity, price) self:noteTrade(buyer, seller, itemType, quantity, price) end)
 end)
 
 -- How long an order of the player's waits in a market's book, in economy seconds; what is left of it
 -- then comes back (its credits or goods).
 PlayerTrade.orderTtl = 3600
+-- The lifetimes the order form offers, in economy seconds (false: until it fills or is cancelled).
+PlayerTrade.orderTtls = { { 3600, "1 h" }, { 6 * 3600, "6 h" }, { 24 * 3600, "1 day" }, { false, "Until filled" } }
+
+---Keeps what the player paid: a purchase by the player's ship adds its price to the item's cost, a
+---sale takes off its share of the average. Called after every settled trade (`MarketplaceSystem:onSettle`).
+---@param buyer Entity
+---@param seller Entity
+---@param itemType integer
+---@param quantity integer
+---@param price integer
+function PlayerTrade:noteTrade(buyer, seller, itemType, quantity, price)
+    local ship = PlayerManager:getShip()
+    if not ship then return end
+    if buyer == ship or buyer.id == ship.id then
+        local paid = self.paid[itemType] or { quantity = 0, cost = 0 }
+        paid.quantity, paid.cost = paid.quantity + quantity, paid.cost + price * quantity
+        self.paid[itemType] = paid
+    elseif seller == ship or seller.id == ship.id then
+        local paid = self.paid[itemType]
+        if not paid or paid.quantity <= 0 then return end
+        local share = math.min(1, quantity / paid.quantity)
+        paid.quantity, paid.cost = paid.quantity - math.min(quantity, paid.quantity), paid.cost * (1 - share)
+        if paid.quantity <= 0 then self.paid[itemType] = nil end
+    end
+end
+
+---What the player paid a unit, on average, for the item the ship carries (before tax), or nil when
+---the ship carries none it bought here or elsewhere since the game started.
+---@param itemId integer
+---@return number|nil price, integer quantity
+function PlayerTrade:averagePaid(itemId)
+    local paid = self.paid[itemId]
+    if not paid or paid.quantity <= 0 then return nil, 0 end
+    return paid.cost / paid.quantity, paid.quantity
+end
 
 ---@class PlayerTradeRow
 ---@field itemId integer
@@ -65,6 +103,7 @@ PlayerTrade.orderTtl = 3600
 ---@field order Entity The market's order, until it ends
 ---@field quantityLeft table The market order's quantity component: what is left of it, kept after it ends
 ---@field orderStatus table The market order's status component: how it ended, kept after it ends
+---@field expiresAt number|nil The economy time it expires at, nil when it waits until it fills
 
 ---@class PlayerTradeDetail
 ---@field itemId integer
@@ -362,23 +401,26 @@ end
 ---@param side "buy"|"sell"
 ---@param quantity integer
 ---@param limit integer
+---@param ttl number|false|nil Economy seconds it waits in the book; false until it fills or is cancelled; nil `orderTtl`
 ---@return PlayerOrder|nil order, number fee The order, and a haul contract's fees on what sold at once
-function PlayerTrade:place(station, itemId, side, quantity, limit)
+function PlayerTrade:place(station, itemId, side, quantity, limit, ttl)
     local ship = PlayerManager:getShip()
     local market = station and Registry:hasEntity(station) and station:get(Economy.Marketplace)
     if not ship or not market then return nil, 0 end
     local order
+    if ttl == nil then ttl = self.orderTtl end
+    local lifetime = ttl or nil
     if side == "buy" then
-        order = MarketplaceSystem:postBid(station, ship, itemId, quantity, limit, self.orderTtl)
+        order = MarketplaceSystem:postBid(station, ship, itemId, quantity, limit, lifetime)
     else
-        order = MarketplaceSystem:postAsk(station, ship, itemId, quantity, limit, self.orderTtl)
+        order = MarketplaceSystem:postAsk(station, ship, itemId, quantity, limit, lifetime)
     end
     if not order then return nil, 0 end
     self:orders() -- forgets the orders of an earlier player
     local record = {
         id = self.nextOrderId, side = side, station = station, itemId = itemId, name = itemName(itemId),
         quantity = order:get(Economy.Quantity):getQuantity(), limit = order:get(Economy.Price):getPrice(),
-        filled = 0, status = "open", order = order,
+        filled = 0, status = "open", order = order, expiresAt = lifetime and MarketplaceSystem.time + lifetime or nil,
         quantityLeft = order:get(Economy.Quantity), orderStatus = order:get(Economy.OrderStatus),
     }
     self.nextOrderId = self.nextOrderId + 1

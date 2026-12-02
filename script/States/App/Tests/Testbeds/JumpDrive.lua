@@ -16,7 +16,8 @@
 --                             LTHEORY_JUMP_HULL_SEED its hull's design seed) spools up, jumps out
 --                             and cruises, the camera riding beside it: other hulls and sizes
 --   LTHEORY_JUMP_SHOT=fleet   LTHEORY_JUMP_FLEET haulers (12 by default) in a block beside the player's
---                             ship spool up together and jump out: many ships' gas at once
+--                             ship spool up together and jump out: many ships' gas at once; with
+--                             LTHEORY_JUMP_RIDE=1 the camera rides with the fleet (on its middle ship)
 --   LTHEORY_JUMP_SHOT=player  the player's own ship spools up, jumps out and, `DROP_S` seconds
 --                             later, drops out again, in third person
 --   LTHEORY_JUMP_SHOT=storm   the player's ship waits outside the nearest ion storm, facing it
@@ -226,6 +227,12 @@ local function observerView(game, data)
             local col, row = i % 4, math.floor(i / 4)
             data.fleet[#data.fleet + 1] = spawnHauler(game, -6 * side - row * 5, (col - 1.5) * 4, 6 + col * 2,
                 "Fleet " .. (i + 1))
+        end
+        if os.getenv('LTHEORY_JUMP_RIDE') == '1' then
+            local middle = data.fleet[math.min(#data.fleet, 6)]
+            local distances = game:orbitDistances(middle:get(PhysicsComponents.RigidBody):getRadius())
+            distances.distance = distances.distance * 3
+            game:setOrbitFocus(middle, distances)
         end
     elseif data.observer == 'cruise' then
         local seed = tonumber(os.getenv('LTHEORY_JUMP_HULL_SEED'))

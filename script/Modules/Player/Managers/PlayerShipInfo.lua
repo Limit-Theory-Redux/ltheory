@@ -42,15 +42,12 @@ local PlayerShipInfo = Class("PlayerShipInfo", function(self) end)
 -- The hull types' names, by `Enums.ShipType`.
 local TYPES = { [Enums.ShipType.Fighter] = "Fighter", [Enums.ShipType.Basic] = "Basic", [Enums.ShipType.Capital] = "Capital" }
 
----The weapon battery of the ship (`WeaponCombatSystem`), or nil for an unarmed ship.
+---The weapon battery of the ship (`WeaponCombatSystem`, through `DormantShipSystem:batteryOf`), or
+---nil for an unarmed ship.
 ---@param ship Entity
 ---@return WeaponBattery|nil
 local function batteryOf(ship)
-    local combat = require("Modules.Presence").DormantShips.weaponCombat
-    for _, battery in ipairs(combat and combat:getBatteries() or {}) do
-        if battery.ship and battery.ship.id == ship.id then return battery end
-    end
-    return nil
+    return require("Modules.Presence").DormantShips:batteryOf(ship)
 end
 
 ---The mounts: the hull's sockets with what each carries.
@@ -64,8 +61,9 @@ local function mountsOf(ship, data)
         local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
         for _, turret in ipairs(battery.turrets or {}) do
             local component = turret.component
-            local ok, weapon = pcall(WeaponSystem.resolveWeapon, WeaponSystem, component)
-            if component and ok and weapon then weapons[component:getMountId()] = weapon.name end
+            if component then
+                weapons[component:getMountId()] = WeaponSystem:resolveWeapon(component).name
+            end
         end
     end
     local mounts = {}

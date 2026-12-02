@@ -59,11 +59,12 @@ and recent trades) and shows one item in full (`detail`: its order book and trad
 at once at the best prices (`buy`/`sell`, through `MarketplaceSystem:buyNow`/`sellNow`), and places
 orders at a limit price:
 
-- `place(station, item, side, quantity, limit)` posts a bid out of the player's credits or an ask of
+- `place(station, item, side, quantity, limit, ttl)` posts a bid out of the player's credits or an ask of
   the ship's goods (`MarketplaceSystem:postBid`/`postAsk`). What meets the limit trades at once, at
   the middle of the two prices as every trade does; the rest waits in the market's book for
-  `PlayerTrade.orderTtl` economy seconds, holding its credits or goods, and fills as other traders meet
-  it. Goods it buys go into the ship's hold, wherever the ship is by then.
+  `ttl` economy seconds (`PlayerTrade.orderTtl` when left out, `false` until it fills or is cancelled;
+  the order form offers `PlayerTrade.orderTtls`), holding its credits or goods, and fills as other
+  traders meet it. Goods it buys go into the ship's hold, wherever the ship is by then.
 - `estimate` works out what an order would come to now: what trades at once and what would wait,
   the market tax (`MarketplaceSystem:taxPercentFor`; the player has no faction, so it is twice the
   market's), contract fees, and what keeps the quantity down (credits, the hold's room, what the ship
@@ -71,6 +72,9 @@ orders at a limit price:
 - `orders()` lists the player's orders with what each has traded and where it stands (open, partly
   filled, filled, cancelled, expired); `cancel` calls one off, giving back what is left of it, and
   `clearEnded` forgets the ended ones. A new player starts with none.
+- `averagePaid(item)` is what the player paid a unit, on average, for what the ship carries of an
+  item: every trade the market settles (`MarketplaceSystem:onSettle`) with the player's ship as buyer
+  adds to it, as seller takes its share off.
 
 A sale into a bid that a Supply project's haul contract covers earns the contract's fee a unit on top,
 out of the project's escrow (`ProjectMethods.payHaul`), as an AI hauler's sale does; for an order, on
@@ -116,7 +120,8 @@ what it sells at once.
 - `create(spec)`: a project of a `ProjectDefs` kind owned by the player, with its budget out of the
   player's account and who may take its contracts (`own`, `allied` or `anyone`).
 - `own()` and `cancel(project)`: the player's projects, and calling one off (its escrow comes back).
-- `escortMe(seconds, budget, takers)`: an Escort project for the ship the player flies.
+- `escortMe(seconds, budget, takers)`: an Escort project for the ship the player flies; it fails when
+  the ship is lost. `escortSpec` builds its spec, which an operation's Escort task uses too.
 
 ## Finances
 
@@ -145,17 +150,51 @@ first).
   for the player too: the ships come beside the shipyard, crewed by the player's employees, into the
   player's fleet. Escort doesn't (its contracts cover NPC haulers' laden legs; the fleet's escort
   orders guard the player's ship); `problem(task)` says why a task can't start.
-- An **operation** is a named chain of tasks, run once or in a loop from a step.
+- An **operation** (a project, on the screen) is a named chain of tasks, run once or in a loop from a
+  step. A new chain starts as a draft (`newDraft`), which can't run until `form` makes it an operation
+  of the library (`form` on a formed one makes a copy).
+- **The flow**: each step goes on with the one below it, unless it has its own next (`setNext`:
+  another step, or "stop"); after the last, the operation's loop comes round from `loopFrom`. A step
+  that goes back can do so a set number of times (`cycles`: the looping step then has run that many
+  times, and it goes on below; `loopCycles` for the loop after the last). Change steps with
+  `insertStep`, `removeSteps` and `swapSteps`, which keep each next pointing at the same step;
+  `nextStep(run, i)` is where a run goes after step `i`. A task with `runIf = "notDone"` is skipped
+  when its done condition already holds as its turn comes (`alreadyDone`, judged with
+  `ProjectConditions`), at most once round the chain.
+- **The player's ships on an operation**: `assignOperation(op, ship)` has every task of the operation
+  name the ship (the running run's copies too, so it joins the step running now) and starts the
+  operation when it isn't running; `unassignShip` takes it off again (it leaves the step's project; the
+  run goes on). `shipsOf(op)` lists the ships its tasks name, `runOfShip(ship)` the run a ship works
+  for now.
 - A **run** starts an operation: each step becomes a project of the player's (`PlayerContracts:create`)
   with its money in held in escrow out of the player's account. When the step's project is done the
   next step starts; after the last, a loop starts again from its step; a step that fails or is called
   off ends the run (`stop` calls it off, its escrow back). A run keeps copies of the tasks as they were
   when it started, so the library can change while it runs, and a log of what happened.
 
+### Money
+
+Each run has a **pool** (BFett, on the economy mock): money set aside out of the player's account for
+it. It opens with the operation's funds (`econOf(op).funds`, as far as the free credits go) and the
+operation's reserve (what other operations sent it while it wasn't running). A step's escrow is drawn
+from the pool first; what the step didn't spend comes back to it, what it spent is the run's cost.
+What the run's ships earn while working on its step (their captains' booked earnings) is its income.
+Each round, and at the end, the round's net profit (income less costs) is shared out by the
+operation's income rules (`rules`: a share to "me" or to another operation), above the float it keeps
+(`float`), so a share never eats into the project itself; money for an operation that isn't running
+waits in its reserve. When the run ends (done, failed or stopped), what is left is the player's again.
+`transfer(from, to, amount)` moves a lump sum between the player's free credits and the pools (or an
+operation's reserve), no more than the source holds.
+
+A pool is an earmark: the credits stay in the player's account (escrow refunds and the ships'
+earnings go there as before), so no money is made or lost; `setAside()` is what the pools and reserves
+hold, `freeCredits()` the rest.
+
 `PlayerOperationsSystem` follows the runs every second (at PreSim, so not while paused). It also names
 and measures any owner's project for listings (`projectName`, `ownerName`, `progress`,
-`needsAttention`, `contractText`, `describeCondition`). A new player starts with an empty library; the
-Projects screen seeds it with a Supply task and an operation the first time it opens.
+`needsAttention`, `contractText`, `describeCondition`). A new player starts with an empty library;
+`PlayerOperationsSystem` seeds it once with a Supply task and an operation (`seed`), so a library the
+player empties stays empty. The screens only read and ask; they don't seed.
 
 ## Testing
 
