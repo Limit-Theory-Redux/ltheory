@@ -596,9 +596,16 @@ function SpawnerSystem:loseStation(station)
         if docking:getStation() == entity.id then docked[#docked + 1] = ship end
     end
     for _, ship in ipairs(docked) do DockingSystem:release(ship) end
-    for _, agent in Registry:view(Economy.EconomyAgent) do
+    local PeopleManager = require("Modules.People.Managers.PeopleManager")
+    for commander, agent in Registry:view(Economy.EconomyAgent) do
         local job = agent.job
         if job and (job.source == entity.id or job.destination == entity.id) then
+            -- A ship on a fighting job (a guard, a patrol) also leaves the combat agents, unpaid: else it
+            -- keeps flying the lost station's patrol, and its next fight reuses that combat agent.
+            local ship = PeopleManager:postOf(commander)
+            if ship and Registry:hasEntity(ship) then
+                require("Modules.Factions.Systems.CombatAgentSystem"):release(ship)
+            end
             EconomySystems.EconomyAgent:endJob(agent)
         end
     end
