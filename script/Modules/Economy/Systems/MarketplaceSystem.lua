@@ -36,6 +36,8 @@ function MarketplaceSystem:registerVars()
     self.profiler = QuickProfiler("MarketplaceSystem", false, false)
     self.rng = RNG.FromTime()
     self.time = 0
+    ---@type fun(buyer: Entity, seller: Entity, itemType: integer, quantity: integer, price: integer)[] Called after each settled trade (`onSettle`)
+    self.settleListeners = {}
     -- Seconds between two updates of a market, and the random extra that spreads markets over frames.
     self.updateRate = 1
     self.maxUpdateRateDeviation = 2
@@ -441,6 +443,13 @@ function MarketplaceSystem:settle(marketplace, bid, ask, buyer, seller, buyerInv
     end
 
     self:recordTrade(marketplace, itemType, price, quantity)
+    for _, listener in ipairs(self.settleListeners) do listener(buyer, seller, itemType, quantity, price) end
+end
+
+---Calls `listener(buyer, seller, itemType, quantity, price)` after every trade a market settles.
+---@param listener fun(buyer: Entity, seller: Entity, itemType: integer, quantity: integer, price: integer)
+function MarketplaceSystem:onSettle(listener)
+    self.settleListeners[#self.settleListeners + 1] = listener
 end
 
 ---The market tax on a trade of `value`: a trader that is not the market's station pays it the
