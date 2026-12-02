@@ -4,9 +4,13 @@ While the player's ship is docked, the docked station screens fill the window in
 HUD. They follow the docked layouts' frame:
 
 - **The rail**, on the left: the station's name and owner, the player's credits (with the change since
-  docking), the screens by section (Ship, Occupation, Market) and the Undock button.
+  docking), the screens by section (Ship; Occupation with Contracts, the jobs the player does; Market
+  with Finances, the money moving) and the Undock button.
 - **The top strip**: an alert when the market runs short of an item, the market's prices with their
   change over the latest trades, and short messages (an order placed, filled, expired or cancelled).
+  A message shows for 9 seconds, waits while the mouse is on it and closes with its cross; **News**
+  opens the feed of the session's messages, the newest first, with how long ago each came (the button
+  counts the unread ones).
 - **The chosen screen**, in the rest.
 
 Built: every screen but the Scanner database, which the rail lists dimmed (picking it says it is
@@ -31,12 +35,16 @@ The station's market by item group:
 - **Create order**: an order at a limit price, starting from the best price on the other side (Bid,
   Mid and Ask set it to those, the steps move it by about 1%). What meets the limit trades at once,
   each trade halfway between the two prices as the market settles; the rest waits in the book. The
-  form shows what fills now and what would rest, the total, the market tax, any contract fees and the
+  form shows what fills now and what would rest, how long the rest waits (Cancel after: 1 hour, 6
+  hours, a day, or until it fills or is cancelled), the total, the market tax, any contract fees and the
   account after, and why less can trade than asked (the player's credits at the limit, the hold's
   room, what the ship carries).
 - **My orders**: the player's orders, the newest first: what each has traded, its limit and where it
-  stands (placed, partly filled, filled, cancelled, expired), with a button to cancel an open one and
-  one to clear the ended ones. A message tells when a waiting order fills or expires.
+  stands (placed, partly filled, filled, cancelled, expired), when an open one ends, with a button to
+  cancel an open one and one to clear the ended ones. A message tells when a waiting order fills or expires.
+
+The chosen item also says what the player paid for what the ship carries (on average) and how the
+station's bid compares; the Cargo hold screen has the same in its "You paid" column.
 
 The figures come from `PlayerTrade` (see [the player in the economy](player.md)): `rows` for the
 table, `detail` for the chosen item, `estimate` for the form, `place`, `orders` and `cancel` for the
@@ -49,23 +57,47 @@ Two views under one tab strip: **Builder**, where the player builds and starts o
 (see [the player in the economy](player.md#operations)); the projects are the project manager's own
 ([projects](projects.md)).
 
-**Builder**, left to right:
+**Builder**, left to right, in BFett's layout:
 
-- **The library**: the player's operations (their steps, once or loop, ACTIVE while one runs) or
-  tasks (kind and target, ACTIVE while a running operation uses one), with New operation / New task.
-- **The operation**: its code and name, Start / Stop, Copy and Delete (not while it runs); Settings,
-  once or in a loop from a step; its steps in order, each with its kind, name and when it is done,
-  moved with the arrows, taken out with the cross, and added from the library or as a new task; and
-  its runs (when it started, its step and round, how it stands, its last log line), each opening on
-  Running.
-- **The task**: its kind (Escort is listed but marked: it doesn't run for the player in the code
+- **Templates**: the player's library, tabbed: Tasks and Projects (operations). Show narrows it to
+  those in use or not, Sort puts those in use first, last or A to Z. ACTIVE marks one in use (a task
+  that is a step of a running project, a running project) and stays while it is: the builder is a
+  book of what is on or off, and the live movement is on Running. Each row keeps its size whether the
+  mark shows or not. The tab's tools: + Create task, Copy, Delete (not while a project uses the task),
+  or + New project, Copy, Delete (not while it runs).
+- **Combine**: the chosen chain, slots 1 to 8 and more: a tick box, the number (lit where its run is
+  now), the task, and on the chosen slot the arrows that move it. + Add task puts the task chosen under
+  Templates after the chosen slot; − Remove task takes out the ticked ones (or the chosen one); Form
+  project turns a new chain (+ New project) into a project of the library, and on a formed project
+  makes a new one from its chain. Then: once, or again from a task, for ever or 3 or 5 rounds. A ↺
+  marks where the chain comes round to; →n or ■ marks a task with its own next. Start and Stop, and on
+  a running project where its run is.
+- **Task details**: its kind (Escort is listed but marked: it doesn't run for the player in the code
   yet), its target (station, item and how many more for Supply; station for Secure and Guard; a
-  hostile ship for a bounty; a role, and for Fleet how many, for Build ship and Fleet), when it is done in words and in the project
-  manager's terms, how (its kind's methods, tried in order), who may take its contracts (own ships,
-  allied, anyone), the money it puts in each run, and when it gives up.
+  hostile ship for a bounty; a role, and for Fleet how many, for Build ship and Fleet), when it is
+  done in words and in the project manager's terms, how (its kind's methods, tried in order), who may
+  take its contracts (own ships, allied, anyone), whether it runs always or only if not done yet (its
+  turn is skipped when its done condition already holds), and, shown as a step of the chosen project,
+  its Then (the next task, another task, or stop) and for a task going back its Loop (for ever, or until
+  it has run 3 or 5 times), which of the player's ships it takes, the money it
+  puts in each run, and when it gives up.
+- **Ships / Fleets**: the player's ships (all, assigned, unassigned). A ship working for a project
+  shows the project as a header, its steps under it on Show tasks (the one running now lit), and
+  Edit (the project in Combine), See it running and Remove (a second click confirms: the ship leaves
+  the project, which goes on). An idle ship has Assign project: every task of the chosen project takes
+  the ship, and the project starts if it isn't running (`PlayerOperations:assignOperation`).
 
-The operation's name is its first step's. Pickers open a list of choices under the field; numbers
+A project's name is its first step's. Pickers open a list of choices under the field; numbers
 change with steps either side.
+
+**Funds** is the projects' money: what is set aside in pools and the free credits, the net profit of
+what runs and what came back to the player; each running project's pool (put in, sent by other
+projects, earned by its ships, spent by its steps, the net, paid back to the player, the latest
+round, what it holds), projects waiting with money sent to them, and the latest ended runs. On the
+right, the chosen project's money: the funds put in at its start, what it keeps, its income rules (a
+share of each round's net profit to the player or another project), and a transfer between the
+player and the pools. The rail shows how much of the credits is in pools. Combine shows a project's
+money in a line, with a button to it here.
 
 **Running** lists the projects in a table: presets for the player's open projects (Mine), everyone's
 open ones, the player's that need attention (failed, out of money for their contract, or still
@@ -88,7 +120,10 @@ operation's log.
   carries, and its standing orders as toggles (any work, trade, mine, security, escort; mine only for
   a ship with a laser, escort only for an armed one).
 - **Contracts**: the contracts the player's ship may take (`PlayerContracts:open`), best paying first,
-  with who posted each and how it pays the player.
+  with who posted each and how it pays the player. Above them, **Hire an escort** for the ship the
+  player flies (`PlayerContracts:escortMe`): for how many minutes, the money put in and who may take
+  it (anyone, or the player's own ships); while it is open, how long is left, what it holds and has
+  paid out, and Cancel (what it holds comes back).
 - **Shipyard**: the ships the station sells (`PlayerFleet:offers`): a card a kind with what it can
   do, its price, whether a hull is in stock, and a buy button; with none in stock it points to a
   Build ship project.
@@ -122,6 +157,7 @@ screenshot of each).
 | `ProjectsRunning.lua` | Running: the table and the drawer. |
 | `ProjectsLook.lua` | What the Projects views share: kind labels, status chips, the clock, fields, the picker and the stepper. |
 | `CargoHold.lua`, `Fleets.lua`, `Contracts.lua`, `Shipyard.lua` | The Cargo hold, Fleets, Contracts and Shipyard screens. |
+| `DockedCache.lua` | Slow reads (lists that walk the economy, and checks built on them) kept for a quarter second, and emptied the frame after a click. |
 | `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, chips, buttons, the currency mark, money, line charts and balance bars. |
 
 The In_Game view (`Views/Gameplay/InGame.lua`) calls `DockedScreen.update` every frame and draws the
@@ -133,6 +169,11 @@ market. Sizes are design pixels of a 1920 x 1080 screen; the frame scales them t
 enlarged by the UI Scale setting as far as the layout still fits. A clickable piece begins its
 container, asks `Style.hover()` whether the mouse was over it in the last frame, and acts when
 `Style.pressed()` says the left button went down this frame; `Style.button` does both.
+
+Drawing reads, it doesn't change state. A read that walks the economy (stations and their bids,
+every agent, every project) goes through `DockedCache.get(key, compute, ...)`: the value is kept for
+0.25 s, as the market's rows are, and the cache empties the frame after any click, so a change the
+player makes shows at once. The key names everything the value depends on (`"wanted:" .. stationId`).
 
 ### Adding a screen
 
