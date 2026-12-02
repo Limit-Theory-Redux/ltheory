@@ -8,6 +8,7 @@ local Pipelines = require("Render.Pipelines")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
 local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local HullField = require("Shared.Helpers.HullField")
+local DriveTraceSystem = require("Modules.Constructs.Systems.DriveTraceSystem")
 local HullFieldAtlas = require("Shared.Helpers.HullFieldAtlas")
 local ffi = require("ffi")
 
@@ -65,6 +66,7 @@ function TravelSheathSystem:onPreRender(e)
         -- A new scene's registry starts without it, and without the ships under way.
         self.drawer = Entity.Create("TravelSheaths", Rendering.Render(function(_, blendMode) self:render(blendMode) end))
         self.sheaths = {}
+        DriveTraceSystem:clear()
     end
     if GameState.paused then return end
     local dt = e:deltaTime()
@@ -127,7 +129,7 @@ end
 
 ---Hands the sheaths' glowing gas to the renderer (`RenderCoreSystem.travelVolumes`): the ships
 ---largest on screen first, up to the quality's `maxVolumes`, none smaller than its `minPixels`
----(their streak stands for them there), each with as many steps as its size on screen needs.
+---(too small to see), each with as many steps as its size on screen needs; then the drive traces.
 function TravelSheathSystem:fillVolumes()
     local volumes = RenderCoreSystem.travelVolumes
     for i = #volumes, 1, -1 do volumes[i] = nil end
@@ -135,7 +137,7 @@ function TravelSheathSystem:fillVolumes()
     RenderCoreSystem.travelVolumeStyle = style
     RenderCoreSystem.travelVolumeFields.low = HullField.LOW
     RenderCoreSystem.travelVolumeFields.span = HullField.SPAN
-    if style <= 0 or not next(self.sheaths) then return end
+    if style <= 0 or (not next(self.sheaths) and not DriveTraceSystem.traces[1]) then return end
     local cfg = Config.render.travelFx.sheath
     local q = RenderCoreSystem:travelVolumeQuality()
     local eye = CameraManager:getEye()
@@ -189,6 +191,93 @@ function TravelSheathSystem:fillVolumes()
             }
         end
     end
+    -- Then the drive traces in the slots left over, the largest on screen first: the gas left
+    -- hanging where a ship jumped or dropped out, a cocoon with no hull, fresh for `traceFreshS`,
+    -- then spreading and thinning out over the trace's life.
+    -- The traces have their own share: `maxTraces` clouds and `maxPaths` paths (16 in all at most).
+    local clouds, paths = q.maxTraces, q.maxPaths
+    if #volumes >= 16 then return end
+    local traces, tpx = {}, {}
+    for _, t in ipairs(DriveTraceSystem.traces) do
+        if (t.mesh or t.bx) and t.radius > 0 then
+            local dx, dy, dz = t.x - eye.x, t.y - eye.y, t.z - eye.z
+            if t.bx then
+                -- A path: from its nearest point.
+                local ex, ey, ez = t.bx - t.x, t.by - t.y, t.bz - t.z
+                local l2 = ex * ex + ey * ey + ez * ez
+                local k = l2 > 0 and math.max(0, math.min(1, -(dx * ex + dy * ey + dz * ez) / l2)) or 0
+                dx, dy, dz = dx + ex * k, dy + ey * k, dz + ez * k
+            end
+            local d = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), t.radius)
+            local px = t.radius / d * perUnit
+            if d < cfg.maxDistance * t.radius and px >= q.minPixels then
+                traces[#traces + 1], tpx[t] = t, px
+            end
+        end
+    end
+    table.sort(traces, function(a, b) return tpx[a] > tpx[b] end)
+    local lifeS = Config.game.travelDrive.traces.lifeS
+    for _, c in ipairs(traces) do
+        if #volumes >= 16 then break end
+        if c.bx then
+            if paths > 0 then
+                paths = paths - 1
+                self:pathVolume(volumes, c, tpx[c], q, lifeS)
+            end
+        end
+        local field = clouds > 0 and c.mesh and HullField.of(c.mesh)
+        if field then
+            clouds = clouds - 1
+            local u = DriveTraceSystem:fade(c)
+            local fresh = math.min(1, c.age / cfg.traceFreshS)
+            local px = tpx[c]
+            volumes[#volumes + 1] = {
+                x = c.x, y = c.y, z = c.z, scale = c.scale,
+                fx = c.fx, fy = c.fy, fz = c.fz, ux = c.ux, uy = c.uy, uz = c.uz,
+                seed = (c.shipId % 97) * 0.731,
+                middle = field.middle, length = field.length, radius = field.radius,
+                centerX = field.centerX, centerY = field.centerY,
+                lo = field.lo, hi = field.hi, nx = 1, ny = 1, nz = 0, slotX = 0, slotY = 0,
+                steps = math.max(6, math.min(q.maxSteps, math.floor(px / 6))),
+                strength = 1 - u * u, ball = 1, stretch = 0,
+                dissolve = 0.2 + 0.4 * math.sqrt(fresh) + 0.4 * u,
+            }
+        end
+    end
+end
+
+---Adds the drive path `c` (DriveTraceSystem) to `volumes`: the faint thread of gas along the line
+---a ship flew, each end as old as it is.
+---@param volumes table[]
+---@param c DriveTrace
+---@param px number Its width on screen
+---@param q table The gas's quality
+---@param lifeS number
+function TravelSheathSystem:pathVolume(volumes, c, px, q, lifeS)
+    local ex, ey, ez = c.bx - c.x, c.by - c.y, c.bz - c.z
+    local l = math.sqrt(ex * ex + ey * ey + ez * ez)
+    if l < 2 * c.radius then return end
+    local fx, fy, fz = ex / l, ey / l, ez / l
+    -- Any up square to it.
+    local ux, uy, uz = 0, 1, 0
+    if math.abs(fy) > 0.9 then ux, uy, uz = 1, 0, 0 end
+    local k = ux * fx + uy * fy + uz * fz
+    ux, uy, uz = ux - fx * k, uy - fy * k, uz - fz * k
+    local ul = math.sqrt(ux * ux + uy * uy + uz * uz)
+    -- Placed at its point nearest the eye (`k` along it), its middle that far down its axis.
+    local eye = CameraManager:getEye()
+    local k = math.max(0, math.min(1, ((eye.x - c.x) * ex + (eye.y - c.y) * ey + (eye.z - c.z) * ez) / (l * l)))
+    volumes[#volumes + 1] = {
+        x = c.x + ex * k, y = c.y + ey * k, z = c.z + ez * k, scale = 1,
+        fx = fx, fy = fy, fz = fz, ux = ux / ul, uy = uy / ul, uz = uz / ul,
+        seed = (c.shipId % 97) * 0.731,
+        middle = -(0.5 - k) * l, length = 0.5 * l, radius = c.radius, centerX = 0, centerY = 0,
+        lo = { 0, 0, 0 }, hi = { 1, 1, 1 }, nx = 1, ny = 1, nz = -1, slotX = 0, slotY = 0,
+        steps = math.max(6, math.min(q.maxSteps, math.floor(px / 6))),
+        strength = 1, ball = 0,
+        -- Its ends' ages (0 fresh .. 1 gone): the first's, the newest's.
+        stretch = math.min(1, c.ageA / lifeS), dissolve = math.min(1, c.age / lifeS),
+    }
 end
 
 local shader, DrawBlock

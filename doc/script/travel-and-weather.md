@@ -53,7 +53,9 @@ From the moment its drive spools up a flown ship is wrapped in glowing gas
 - at the jump the cocoon collapses (`collapseS`) into a spear: from a fine point ahead of the nose it
   wraps the hull and billows out down the wake, its wisps streaming back round the hull as in a
   wind tunnel, in patches of the drive's colours (`include/travel_palette.glsl`) over a deep
-  blue-violet;
+  blue-violet; behind the hull it is no rigid shape: its axis wanders and its edge billows, the
+  billows streaming back with the gas, and past the spear's end a sparse wake of its densest wisps
+  trails off (`volume.residual`);
 - at the drop out the gas slows down with the ship and comes to rest round it, loosening, tearing
   into wisps and thinning out (`outS`).
 
@@ -91,6 +93,23 @@ Beneath the gas the hull's own meshes are drawn again a little outside themselve
 motes racing nose to tail, at `volume.lanes` of their strength once the gas is a spear; at the drop
 out they break into grains that drift off the hull and go out one by one. Only the ships with their
 drive on (from `JumpEvents`) are looked at, the nearest `maxSheaths` drawn, one draw per hull mesh.
+
+### The traces a drive leaves: `DriveTraceSystem`
+
+Where a ship jumps out or drops out, and along the line it flies between, its drive leaves a trace
+in space that lasts minutes (`Config.game.travelDrive.traces`: `lifeS`, at most `max`, the oldest
+giving way). The traces are plain records, not entities, aged at PreSim: a point for each jump out
+and drop out, and a path from where the drive engaged to where it dropped out, its far end following
+the ship while it is under way. A virtual ship's jumps leave them too. `DriveTraceSystem:near(pos,
+range)` finds the ones near a point, a path by its nearest point, with how long ago each was left:
+intel that drives were used there.
+
+The gas pass draws the ones in view (`maxTraces` points and `maxPaths` paths a frame, by the
+quality, the largest on screen first, beside the ships' gas, 16 volumes in all): a point as the
+ship's cocoon left hanging with no hull in it, fresh for `traceFreshS`, then spreading and thinning
+out; a path as a faint thread of gas along the line, wandering a little and spreading as it ages,
+each stretch as old as the ship's passing there. A path is placed at its point nearest the eye and
+only a stretch round that is marched.
 
 ### The arrival's shockwave: `JumpShockwaveSystem`
 

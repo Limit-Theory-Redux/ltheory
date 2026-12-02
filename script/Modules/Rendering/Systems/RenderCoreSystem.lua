@@ -1427,7 +1427,7 @@ function RenderCoreSystem:travelVolumesPass()
         prev:mipView(0), Samplers.Point)                      -- prevVolume
     local p = allocParams(pass, shader, 'travelVolumes')
     local volumes = self.travelVolumes
-    local n = math.min(#volumes, 8)
+    local n = math.min(#volumes, 16)
     for i = 1, n do
         local v, b = volumes[i], (i - 1) * 4
         p.hullPos[b], p.hullPos[b + 1], p.hullPos[b + 2], p.hullPos[b + 3] = v.x - eye.x, v.y - eye.y, v.z - eye.z, v.scale
@@ -1447,6 +1447,8 @@ function RenderCoreSystem:travelVolumesPass()
     p.atlasSize.x, p.atlasSize.y, p.atlasSize.z = HullFieldAtlas.size()
     local fields = self.travelVolumeFields
     p.fieldRange.x, p.fieldRange.y = fields.low, fields.span
+    local residual = Config.render.travelFx.sheath.volume.residual
+    p.march.w, p.fieldRange.z = residual.length, residual.density
     pass:drawFullscreen()
     pass:finish()
 

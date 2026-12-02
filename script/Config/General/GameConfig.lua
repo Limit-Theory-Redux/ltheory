@@ -98,6 +98,9 @@ Config.game = {
 
     travelDrive = {
         chargeRequired  = 3.0,     -- seconds holding T to activate
+        -- The traces a drive leaves where a ship jumps out or drops out (DriveTraceSystem): gone in
+        -- `lifeS`, at most `max` kept (the oldest give way)
+        traces          = { lifeS = 150, max = 256 },
         -- The jump out: the multiplier climbs geometrically from 1 to its cap in 1 / rampUpSpeed
         -- seconds (a snap: slow off the line, then a whip to full speed)
         rampUpSpeed     = 1 / 0.35,
