@@ -9,10 +9,11 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
 
 ---The travel drive seen from outside, for every ship (Config.render.travelFx): while a drive spools
----up its ship gathers a glow and its engines flare; the jump out is a flash and the wake it shot
----away along, left hanging; under way a warp streak trails it, as long as its speed; the arrival is
----a flash and the streak collapsing in behind it. It listens to `JumpEvents`, so a virtual ship's jumps show too (as points
----of light, far away as they are). An effect of the ship the eye is right by fades out: the player's
+---up its engines flare (and, at `charge.glow`, a glow gathers round it); the jump out leaves the
+---wake it shot away along hanging; under way a warp streak trails it, as long as its speed; the
+---arrival is the streak collapsing in behind it. (The ship's own glowing gas is TravelSheathSystem's.)
+---It listens to `JumpEvents`, so a virtual ship's jumps show too (as points of light, far away as
+---they are). An effect of the ship the eye is right by fades out: the player's
 ---view has its own overlay there.
 ---
 ---Cheap at any number of ships: nothing is done per ship but for those spooling up or under way
@@ -29,7 +30,7 @@ local JumpEffectSystem = Class("JumpEffectSystem", function(self)
 end)
 
 -- The shader's shapes (effect/jumpfx_draw.glsl).
-local Shape = { Charge = 0, Flash = 1, Streak = 2, Flare = 4 }
+local Shape = { Charge = 0, Streak = 2, Flare = 4 }
 JumpEffectSystem.Shape = Shape
 
 function JumpEffectSystem:registerVars()
@@ -86,6 +87,7 @@ function JumpEffectSystem:spawn(shape, pos, dx, dy, dz, size, length, life, colo
     e.dx, e.dy, e.dz = dx, dy, dz
     e.size, e.length, e.life, e.age = size, length or 0, life, 0
     e.color, e.seed = color, self.seed * 0.618
+    e.ship, e.strength = nil, 1
     return e
 end
 
@@ -106,23 +108,25 @@ function JumpEffectSystem:onJump(kind, ship, pos, dir, virtual)
     local dx, dy, dz = dir.x, dir.y, dir.z
     if kind == JumpEvents.Depart then
         local c = cfg.depart
-        self:spawn(Shape.Flash, pos, dx, dy, dz, c.flashSize * r, 0, c.flashLife, cfg.color)
         -- The wake: the line it shot away along, left hanging where it was, brightest far out.
         local half = 0.5 * c.wakeLength * r
         local at = Position(pos.x + dx * half, pos.y + dy * half, pos.z + dz * half)
-        self:spawn(Shape.Streak, at, dx, dy, dz, c.wakeWidth * r, half, c.wakeLife, cfg.color)
+        local wake = self:spawn(Shape.Streak, at, dx, dy, dz, c.wakeWidth * r, half, c.wakeLife, cfg.color)
+        wake.strength = c.wakeStrength
+        if not virtual then wake.ship = ship end
         if not virtual then self.travelling[ship.id] = ship end
     elseif kind == JumpEvents.Arrive then
         local c = cfg.arrive
         local trail = self.trails and self.trails[ship.id]
         self.travelling[ship.id] = nil
         if self.trails then self.trails[ship.id] = nil end
-        self:spawn(Shape.Flash, pos, dx, dy, dz, c.flashSize * r, 0, c.flashLife, cfg.arriveColor)
         -- The streak behind it, along the way it came, its bright end at the ship: as long as the
         -- trailing streak was, collapsing in.
         local half = trail or 0.5 * c.streakLength * r
         local at = Position(pos.x - dx * half, pos.y - dy * half, pos.z - dz * half)
-        self:spawn(Shape.Streak, at, dx, dy, dz, c.streakWidth * r, half, c.streakLife, cfg.arriveColor)
+        local streak = self:spawn(Shape.Streak, at, dx, dy, dz, c.streakWidth * r, half, c.streakLife, cfg.arriveColor)
+        streak.strength = c.streakStrength
+        if not virtual then streak.ship = ship end
     end
 end
 
@@ -165,6 +169,22 @@ local function nearFade(distance, size)
     if t <= 0 then return 0 end
     if t >= 1 then return 1 end
     return t * t * (3 - 2 * t)
+end
+
+-- The eye is inside a ship's hull within this many of its radii from its centre.
+local INSIDE_RADII = 1.5
+
+---Whether the eye is inside `ship` (looking out of its cockpit).
+---@param ship Entity|nil
+---@param eye Position
+---@return boolean
+local function insideShip(ship, eye)
+    local rbc = ship and Registry:hasEntity(ship) and ship:get(Physics.RigidBody)
+    if not rbc then return false end
+    local p = rbc:getRigidBody():getPos()
+    local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
+    local reach = INSIDE_RADII * rbc:getRadius()
+    return dx * dx + dy * dy + dz * dz < reach * reach
 end
 
 ---One quad: `shape` at camera-relative (x, y, z), its z axis along (ax, ay, az).
@@ -219,7 +239,9 @@ function JumpEffectSystem:render(blendMode)
                 local size = math.max(c.size * r, distance * minAngle)
                 local fade = nearFade(distance, size)
                 if fade > 0 then
-                    draw(pass, Shape.Charge, x, y, z, fwd.x, fwd.y, fwd.z, size, size, k, c.strength * fade, cfg.color, id % 97, now)
+                    if c.glow > 0 then
+                        draw(pass, Shape.Charge, x, y, z, fwd.x, fwd.y, fwd.z, size, size, k, c.glow * c.strength * fade, cfg.color, id % 97, now)
+                    end
                     -- The engines flaring, behind the ship.
                     local bx, by, bz = x - fwd.x * r, y - fwd.y * r, z - fwd.z * r
                     local flare = math.max(c.flare * r, distance * minAngle)
@@ -252,7 +274,7 @@ function JumpEffectSystem:render(blendMode)
                 local sx, sy, sz = p.x - eye.x, p.y - eye.y, p.z - eye.z
                 local fade = nearFade(math.sqrt(sx * sx + sy * sy + sz * sz), 6 * r)
                 if fade > 0 and distance < maxDistance + half and half / math.max(distance, 1e-9) > minAngle then
-                    local strength = (0.5 + 0.5 * math.min(1, drive:getCurrentMult() / tc.fullMult)) * fade
+                    local strength = tc.strength * (0.5 + 0.5 * math.min(1, drive:getCurrentMult() / tc.fullMult)) * fade
                     local width = math.max(tc.width * r, distance * tc.minWidth)
                     draw(pass, Shape.Streak, x, y, z, ax, ay, az, width, half, 0, strength, cfg.color, id % 83, now)
                 end
@@ -281,19 +303,13 @@ function JumpEffectSystem:render(blendMode)
         local e = visible[i]
         local distance = distances[e]
         local progress = e.age / e.life
-        local floor = distance * minAngle
         local x, y, z = e.x - eye.x, e.y - eye.y, e.z - eye.z
-        if e.shape == Shape.Streak then
-            -- Far away a streak is a line: as wide as a point of light, as long as it is.
+        -- The moments are streaks. Far away a streak is a line: as wide as a point of light, as long
+        -- as it is. A ship's own streak is not drawn from inside it (its cockpit): it would be a
+        -- line through the view.
+        if not insideShip(e.ship, eye) then
             local width = math.max(e.size, distance * cfg.travel.minWidth)
-            draw(pass, e.shape, x, y, z, e.dx, e.dy, e.dz, width, e.length, progress, 1, e.color, e.seed, now)
-        else
-            local size = math.max(e.size, floor)
-            -- A flash the eye is inside of would white the screen out.
-            local fade = e.shape == Shape.Flash and nearFade(distance, size) or 1
-            if fade > 0 then
-                draw(pass, e.shape, x, y, z, e.dx, e.dy, e.dz, size, size, progress, fade, e.color, e.seed, now)
-            end
+            draw(pass, e.shape, x, y, z, e.dx, e.dy, e.dz, width, e.length, progress, e.strength, e.color, e.seed, now)
         end
     end
     for i = 1, #visible do distances[visible[i]] = nil end

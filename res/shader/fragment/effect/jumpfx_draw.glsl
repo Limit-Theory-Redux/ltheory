@@ -8,7 +8,6 @@
 // of vertex/billboard/jumpfx_draw.glsl (uv -1..1 across each):
 //   0 charge   the drive spooling up: a gathering glow, a ring that tightens
 //              as the charge fills and sparks drawn in toward the ship
-//   1 flash    the jump out or the arrival: a white-hot core with spikes
 //   2 streak   the warp streak: brightest at the ship's end (uv.y = 1),
 //              thinning down its length
 //   4 flare    the engines lighting for the jump: a wide horizontal flare
@@ -48,18 +47,6 @@ vec3 charge(vec2 p) {
   return hot(c, glow * k * 0.6);
 }
 
-vec3 flash(vec2 p) {
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float life = 1.0 - progress;
-  float core = exp(-r * 14.0) * 8.0 + exp(-r * 4.0) * 1.5;
-  // Six spikes, slightly turned per flash.
-  float spikes = pow(abs(cos(3.0 * (a + seed))), 60.0) * exp(-r * 2.5) * 2.5;
-  float halo = exp(-pow((r - 0.55 * sqrt(progress)) * 10.0, 2.0)) * 0.6;
-  vec3 c = tint * (core + spikes + halo) * life * life;
-  return hot(c, core * 0.2 * life);
-}
-
 vec3 streak(vec2 p) {
   float along = p.y * 0.5 + 0.5; // 0 at the far end, 1 at the ship
   float width = mix(0.35, 0.8, pow(along, 3.0));
@@ -87,7 +74,6 @@ void main() {
   vec2 p = uv;
   vec3 c;
   if (shape < 0.5) c = charge(p);
-  else if (shape < 1.5) c = flash(p);
   else if (shape < 2.5) c = streak(p);
   else c = flare(p);
   // Nothing at the quad's edge.

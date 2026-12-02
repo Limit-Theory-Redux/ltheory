@@ -7,7 +7,8 @@
 // The travel drive's sheath (vertex/travel_sheath): the hull wrapped in light streaming past it as
 // in a wind tunnel. Fine lanes run round the ship's axis, in two layers half a lane apart; down
 // each one tiny motes race from the nose to the tail, every lane in its own colour and at its own
-// pace, each mote a hot point with a fading tail. The lanes are kept at least a pixel wide (their
+// pace, each mote a white-hot point with a fading tail in a shade of its own, tiny sparks
+// twinkling between the lanes. The lanes are kept at least a pixel wide (their
 // width follows the screen derivative), so they don't crawl or alias however far the ship is. A
 // thin film clings to the hull's outline, rippling back along it. As the drive drops out the sheath
 // disintegrates: it breaks into grains of its colours that sparkle and thin out to nothing.
@@ -29,7 +30,7 @@
 #define dissolve (drawUser[4].x)
 
 // Lanes round the axis, per layer.
-#define LANES 70.0
+#define LANES 110.0
 
 float hash1(float x) { return fract(sin(x * 127.1 + seed * 31.7) * 43758.5453); }
 vec2 hash2(vec2 p) {
@@ -49,13 +50,33 @@ vec3 layer(float a, float along, float aw, float salt) {
   // The head leads toward the tail (small k), a hot point; the tail trails back toward the nose.
   float tail = 0.25 + 0.4 * hash1(lane + 0.53);
   float body = k < tail ? pow(1.0 - k / tail, 3.0) : 0.0;
-  float head = exp(-k * 90.0) + exp(-(1.0 - k) * 400.0);
-  float present = step(0.35 + 0.3 * salt, hash1(lane * 1.93 + floor(s)));
+  float head = exp(-k * 140.0) + exp(-(1.0 - k) * 500.0);
+  // Each mote its own: some lanes' motes missing, each with a brightness and a shade of its own.
+  float mote = floor(s);
+  float present = step(0.35 + 0.3 * salt, hash1(lane * 1.93 + mote));
+  float own = hash1(lane * 0.71 + mote * 1.37);
   // A hairline: a twentieth of a lane, never under a pixel, one drawn wider dimmed to the same light.
-  float halfWidth = max(0.025, 0.6 * aw);
-  float line = (1.0 - smoothstep(halfWidth * 0.3, halfWidth, abs(across))) * min(1.0, 0.15 / halfWidth);
-  float bright = 0.6 + 0.8 * hash1(lane + 0.29);
-  return travelColor(hash1(lane * 3.17)) * (body * 1.8 + head * 4.0) * present * line * bright;
+  float halfWidth = max(0.02, 0.6 * aw);
+  float line = (1.0 - smoothstep(halfWidth * 0.3, halfWidth, abs(across))) * min(1.0, 0.12 / halfWidth);
+  float bright = (0.5 + 0.9 * hash1(lane + 0.29)) * (0.4 + 1.2 * own * own);
+  vec3 color = travelColor(fract(hash1(lane * 3.17) + 0.08 * (own - 0.5)));
+  // The head burns white-hot at its core.
+  vec3 light = color * (body * 1.8 + head * 3.0) + vec3(1.6) * head * head * 2.0;
+  return light * present * line * bright;
+}
+
+// Sparks: tiny points scattered over the sheath between the lanes, each racing back and
+// twinkling, a few pixels at most.
+vec3 sparks(float a, float along, float aw) {
+  vec2 p = vec2(a * 1.5, along * 14.0 + time * 60.0);
+  vec2 cell = floor(p);
+  vec2 h = hash2(cell + 7.0);
+  vec2 dp = (p - (cell + 0.15 + 0.7 * h)) * vec2(1.0, 0.35);
+  float size = max(0.05, 0.6 * aw);
+  float spark = exp(-dot(dp, dp) / (size * size)) * min(1.0, 0.05 / size);
+  float held = step(0.8, h.x);
+  float twinkle = 0.5 + 0.5 * sin(time * 50.0 + h.y * 40.0);
+  return mix(travelColor(h.y), vec3(1.6), 0.4) * spark * held * twinkle * 2.0;
 }
 
 // The grains the sheath breaks into: one per cell over the hull, each going out at its own moment.
@@ -85,7 +106,7 @@ void main() {
 
   vec3 c = vec3(0.0);
   if (dissolve < 1.0) {
-    vec3 lanes = layer(a, along, aw, 0.0) + layer(a + 0.5, along, aw, 1.0);
+    vec3 lanes = layer(a, along, aw, 0.0) + layer(a + 0.5, along, aw, 1.0) + sparks(a, along, aw);
     c += lanes * (1.0 - smoothstep(0.0, 0.35, dissolve));
   }
   if (dissolve > 0.0) c += grains(a, along, aw);

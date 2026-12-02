@@ -15,6 +15,8 @@ local ffi                = require("ffi")
 -- built-in unit quad to the viewport, so no state besides blending matters.
 ---@type PipelineState
 local FullscreenState = { vertex = VertexLayout.Fullscreen }
+-- A full-screen pass blended over what is there, premultiplied (light/travel_volume).
+local TravelVolumeState = { vertex = VertexLayout.Fullscreen, blend = BlendMode.PreMultAlpha }
 
 -- Captures run on a fixed time step and must not depend on GPU timing (see
 -- `updateAutoExposureTarget`); the latency is the frames in flight.
@@ -139,6 +141,7 @@ function RenderCoreSystem:registerVars()
         ringRadius  = 0.15, -- its radius, share of the screen height
         travelFlash = 0,   -- a blink over the overlay (leaving travel mode)
         travelCharge = 0,  -- the drive spooling up: the picture shimmers round the ring (0..1)
+        firstPerson = false, -- the view is from the cockpit (the drive's overlay has its own look there)
         ringDistance = 1e30, -- game units from the camera to the ring: what's closer hides it
         interference = 0,  -- sensor interference over the picture and the HUD (0..1, WeatherSystem)
         interferenceFlash = 0, -- a lightning flash washing over it (0..1)
@@ -173,6 +176,19 @@ function RenderCoreSystem:registerVars()
     -- depth (optical depth across the middle), seed, flash (0..1), sx, sy, sz (world: the flash's
     -- centre), reach }. `fogVolumeTint` is their own glow, `fogVolumeFlash` the flashes' colour.
     self.fogVolumes      = {}
+    -- The travel drive's glow round the ships under way (light/travel_volume), set every frame by
+    -- whoever has them (TravelSheathSystem); at most 3 are drawn (the pass binds a field each). Each: { x, y, z (world, the
+    -- origin of the hull's mesh), scale (the mesh's), fx, fy, fz (forward), ux, uy, uz (up), seed,
+    -- middle (the hull's middle along mesh z), centerX, centerY (across), length (its half length),
+    -- radius (mesh units),
+    -- field (Tex3D, the hull's distance field, or nil), lo, hi (the field's corners, mesh space),
+    -- strength, stretch (half lengths), dissolve (0..1), ball (0..1: a ball round the ship rather than
+    -- the spear) }. `travelVolumeStyle`: 1 cloud, 2 cone.
+    -- `travelVolumeFields`: the fields' range (`low`, `span`, radii) and `none`, the field of a
+    -- slot without one.
+    self.travelVolumes   = {}
+    self.travelVolumeFields = { low = -1, span = 5, none = nil }
+    self.travelVolumeStyle = 1
     self.fogVolumeTint   = { 0, 0, 0 }
     self.fogVolumeFlash  = { 1, 1, 1 }
 
@@ -393,6 +409,13 @@ function RenderCoreSystem:render(data)
         pass:finish()
     end
     Profiler.End() -- Render.Alpha
+
+    -- The travel drive's glow round the ships under way, over everything drawn so far
+    if self.settings.deferredLighting and #self.travelVolumes > 0 then
+        Profiler.Begin('Render.TravelVolumes')
+        self:travelVolumesPass()
+        Profiler.End() -- Render.TravelVolumes
+    end
 
     -- Light shafts from the star, over everything drawn so far (before bloom)
     if self.settings.deferredLighting and self.settings.godRays then
@@ -1411,6 +1434,43 @@ function RenderCoreSystem:fogGrid(eye)
     return atlases.sky
 end
 
+--- The travel drive's glow round the ships under way (`travelVolumes`): marched per pixel at the
+--- full resolution and blended straight over the scene in buffer0 (premultiplied: the glow's light
+--- added, what lies behind it dimmed), so its wisps stay sharp.
+function RenderCoreSystem:travelVolumesPass()
+    local eye = CameraManager:getEye()
+    local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
+    local target = self.buffers[Enums.BufferName.buffer0]
+
+    local pass = Renderer:beginPass(self:colorPassDesc('TravelVolumes', target, 0, false))
+    local shader = Cache.Shader('fullscreen_ray', 'light/travel_volume')
+    pass:setPipeline(Pipelines.get(shader, TravelVolumeState))
+    local volumes = self.travelVolumes
+    local n = math.min(#volumes, 3)
+    local fields = self.travelVolumeFields
+    pass:setInputs(depth, Samplers.LinearClamp, -- texDepth
+        (volumes[1] and volumes[1].field or fields.none):view(), Samplers.LinearClamp,
+        (volumes[2] and volumes[2].field or fields.none):view(), Samplers.LinearClamp,
+        (volumes[3] and volumes[3].field or fields.none):view(), Samplers.LinearClamp)
+    local p = allocParams(pass, shader, 'travelVolumes')
+    for i = 1, n do
+        local v, b = volumes[i], (i - 1) * 4
+        p.hullPos[b], p.hullPos[b + 1], p.hullPos[b + 2], p.hullPos[b + 3] = v.x - eye.x, v.y - eye.y, v.z - eye.z, v.scale
+        p.hullFwd[b], p.hullFwd[b + 1], p.hullFwd[b + 2], p.hullFwd[b + 3] = v.fx, v.fy, v.fz, v.seed
+        p.hullUp[b], p.hullUp[b + 1], p.hullUp[b + 2] = v.ux, v.uy, v.uz
+        p.hullSpan[b], p.hullSpan[b + 1], p.hullSpan[b + 2], p.hullSpan[b + 3] = v.middle, v.length, v.radius, v.field and 1 or 0
+        p.fieldLo[b], p.fieldLo[b + 1], p.fieldLo[b + 2], p.fieldLo[b + 3] = v.lo[1], v.lo[2], v.lo[3], v.centerX
+        p.fieldHi[b], p.fieldHi[b + 1], p.fieldHi[b + 2], p.fieldHi[b + 3] = v.hi[1], v.hi[2], v.hi[3], v.centerY
+        p.volumeLook[b], p.volumeLook[b + 1], p.volumeLook[b + 2], p.volumeLook[b + 3] = v.strength, v.stretch, v.dissolve, v.ball
+    end
+    p.volumeCount = n
+    p.time = Engine:getTime() % 1000
+    p.style = self.travelVolumeStyle
+    p.fieldRange.x, p.fieldRange.y = fields.low, fields.span
+    pass:drawFullscreen()
+    pass:finish()
+end
+
 --- Screen-space god rays: the light round the star that nothing blocks,
 --- marched toward the star on screen (dsBuffer1, free until bloom), added to
 --- the scene in buffer0.
@@ -1560,6 +1620,15 @@ function RenderCoreSystem:travelDrive()
         p.flash = fx.travelFlash
         p.ringDistance = fx.ringDistance
         p.charge = fx.travelCharge
+        local tc = Config.render.speedFeel.travelDrive
+        if fx.firstPerson then
+            p.style = 0
+            p.fpStyle = tonumber(os.getenv('LTHEORY_WARP_FP_STYLE')) or Config.render.speedFeel.firstPerson.warpStyle
+        else
+            p.style = tonumber(os.getenv('LTHEORY_WARP_STYLE')) or tc.warpStyle
+            p.fpStyle = 0
+        end
+        p.warp = fx.travelDrive * math.max(0, math.min(1, (fx.driveSpeed - 2) / tc.warpFullMult))
     end, self.buffers[Enums.BufferName.zBufferL]:mipView(0))
 end
 
