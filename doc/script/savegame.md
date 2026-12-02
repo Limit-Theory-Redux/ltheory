@@ -45,6 +45,34 @@ Loading is two steps, because the world is regenerated, not read:
    the components' `afterLoad` and the archetypes' `finish`, then loads the other sections. It
    returns a report of everything it skipped, migrated or dropped, which is logged.
 
+## Saving and loading without stopping the game
+
+Neither a save nor a load stops the frames. Each runs as a task of the game's `FrameScheduler`
+(`Shared/Tools/FrameScheduler`), a coroutine that does a slice of work each frame within a budget
+(`SaveGame.FRAME_BUDGET_MS`) and yields at its checkpoints (`ctx:step`, `FrameScheduler:checkpoint`)
+so the frame is drawn. What needs no Lua state runs on Rust threads.
+
+- **The world holds still** (`GameState:HoldSim`) while a save captures it and while a load builds
+  it: the frame's simulation stages (PreSim, Sim, PostSim) are not delivered, input and rendering
+  are. A capture spread over frames is then still one moment's world, and nothing simulates a
+  half-built one.
+- **Saving** (`SaveGame.startSave`, `LimitTheoryRedux:saveGame`): the capture (the components'
+  records, the sections) and the encoding of each section to bytes run in slices; then the world
+  runs on while a background thread compresses, checksums and writes the file (atomically). The HUD
+  says "Saving … please don't close the game" until it is written; quitting meanwhile waits for it.
+- **Loading** (`LimitTheoryRedux:loadGame`): a background thread reads, checks and inflates the file
+  (`SaveFile.readAsync`), its sections decode one at a time, and `SaveGame.check` decides whether it
+  loads, all while the running game goes on. Only then does the running game end, the loading
+  screen (`UI/HmGui/Pages/LoadingGame`) show, and the world build: the generation, the entities, the
+  components, in slices, with the progress and what it does on the screen. Behind it, the save's own
+  galaxy turns, coloured by who held each system at the end of its history.
+- **Lua workers** (`TaskQueue`) are not used: they run their own Lua states, which can't reach the
+  registry the capture reads and the restore writes, and their results would come back through
+  payload conversion.
+
+A step that has no checkpoints of its own (a generator) runs whole within one frame; give long
+loops a `FrameScheduler:checkpoint()` (a no-op outside a task).
+
 ## Rules: what to save
 
 - **Save what play changes; rebuild what can be derived.** Meshes, rigid bodies, render handles,
