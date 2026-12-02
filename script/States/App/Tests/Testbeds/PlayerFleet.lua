@@ -62,6 +62,13 @@ end
 
 ---@param ship Entity
 ---@return EconomyAgentComponent|nil
+-- The yard's hulls take it a while (and their parts) to build, and the factions' fleet projects buy
+-- what it holds: the test stocks a hull right before each purchase, in the same frame.
+local function stockHull(yard)
+    require("Modules.Economy.Managers.InventoryManager"):add(yard:get(Economy.Inventory),
+        require("Shared.Registries.Items").Constructs["ShipHull,Solo"].id, 1)
+end
+
 local function agentOf(ship)
     return PeopleManager:commandOf(ship, Economy.EconomyAgent)
 end
@@ -103,14 +110,8 @@ function PlayerFleetTest:onPreSim(data)
             self.offersChecked = true
             self:check(#offers == 3, "the shipyard sells haulers, miners and fighters")
         end
-        -- The yard's hulls take it a while (and their parts) to build: the test stocks the two it buys.
-        if not self.stocked then
-            self.stocked = true
-            require("Modules.Economy.Managers.InventoryManager"):add(self.yard:get(Economy.Inventory),
-                require("Shared.Registries.Items").Constructs["ShipHull,Solo"].id, 2)
-            return
-        end
         local before = PlayerManager:credits()
+        stockHull(self.yard)
         self.hauler = PlayerFleet:buy(self.yard, "Hauler")
         self:check(self.hauler ~= nil and PlayerManager:credits() < before, "a hauler is bought out of the player's credits")
         if not self.hauler then return self:finishTest() end
@@ -118,6 +119,7 @@ function PlayerFleetTest:onPreSim(data)
         self:check(owner ~= nil and owner:getOwner() == PlayerManager:getPlayer().id, "the bought ship is the player's")
         self:go("fighter")
     elseif step == "fighter" then
+        stockHull(self.yard)
         self.fighter = PlayerFleet:buy(self.yard, "Fighter")
         self:check(self.fighter ~= nil, "a fighter is bought")
         self:go("crewed")
