@@ -61,7 +61,7 @@ a text size:
   draws at, not a scaling of what it drew. So lines stay sharp, and text can keep
   its size while the element grows.
 
-The hosts below place every element at its default place.
+Where each element goes comes from its host (below).
 
 ## A host
 
@@ -78,8 +78,10 @@ view:addContent(HudElement.component(tape, {
 tape:update(HudFeeds, dt)
 ```
 
-The In_Game view hosts the flight elements this way. `UIComponent.SensorHud`
-hosts the sensor's elements at their default places, for the Sensor Testbed.
+The In_Game view hosts the flight elements this way, each at the place the
+[HUD profile](hud-profile.md) gives it, and only while the profile lists it.
+`UIComponent.SensorHud` hosts the sensor's elements at their default places,
+for the Sensor Testbed.
 
 ## Checks
 
