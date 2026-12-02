@@ -677,6 +677,20 @@ impl RigidBody {
         Vec3::from_na(self.rigid_body.as_ref().angvel())
     }
 
+    /// Sets the body's linear and angular velocity (world axes), waking it: a body that comes back
+    /// into the world moving as something else moved it (a ship that was virtual), or at rest.
+    pub fn set_velocity(&mut self, linear: &Vec3, angular: &Vec3) {
+        let mut rb = self.rigid_body.as_mut();
+        rb.set_linvel(
+            rp::Vector::new(linear.x as rp::Real, linear.y as rp::Real, linear.z as rp::Real),
+            true,
+        );
+        rb.set_angvel(
+            rp::Vector::new(angular.x as rp::Real, angular.y as rp::Real, angular.z as rp::Real),
+            true,
+        );
+    }
+
     /// When disabled, the object will pass through others without colliding.
     /// Physics queries still return it.
     pub fn set_collidable(&mut self, collidable: bool) {
