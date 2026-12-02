@@ -26,11 +26,14 @@ marked `virtual`, so the same listeners serve every ship.
 
 Every ship, the player's too (`Config.render.travelFx`):
 
-- **spool-up**: a glow gathers round the ship, a ring tightens on it as the charge fills, energy runs
-  in along spokes, and its engines flare behind it;
-- **jump out**: a white-hot flash with spikes and the wake it shoots away along;
-- **under way**: a warp streak trails the ship, as long as the way it flies in `streakTimeS`;
-- **arrival**: a flash and the streak collapsing in behind it (its sheath disintegrates, below).
+- **spool-up**: its engines flare behind it as the charge fills (a gathering glow round the ship, a
+  ring tightening on it and energy running in along spokes, at `charge.glow` of its strength: none
+  by default);
+- **jump out**: the faint wake it shoots away along, left hanging;
+- **under way**: a faint warp streak trails the ship, as long as the way it flies in `streakTimeS`;
+- **arrival**: the streak collapsing in behind it.
+
+There are no flashes: the ship's own glowing gas (below) is the moment.
 
 Per-ship cost: none for ships that aren't jumping. The ships spooling up and under way are kept in
 sets from the events (never found by a walk of all ships); the moments are short-lived records in a
@@ -40,16 +43,34 @@ one quad each (`vertex/billboard/jumpfx_draw.glsl`, `fragment/effect/jumpfx_draw
 `minAngularSize` of its distance across, so a virtual ship's jumps across the system still show; one
 smaller than a tenth of that, or beyond `maxDistance`, is skipped first.
 
-### Under way: `TravelSheathSystem`
+### The ship's glowing gas: `TravelSheathSystem`
 
-A flown ship under its drive is wrapped in light streaming past its hull as in a wind tunnel
-(`Config.render.travelFx.sheath`): its own hull meshes drawn again a little outside themselves
-(`vertex/travel_sheath.glsl`), with lanes of coloured motes racing from nose to tail and a rippling
-film along its outline (`fragment/effect/travel_sheath.glsl`); the lanes keep at least a pixel's
-width, so they stay clean at any distance. The snap in bursts it on and drags it out behind the
-ship; at the drop out it disintegrates into grains of its colours that drift off the hull and go
-out one by one. Only the ships under way (from `JumpEvents`) are looked at, the nearest
-`maxSheaths` drawn, one draw per hull mesh.
+From the moment its drive spools up a flown ship is wrapped in glowing gas
+(`Config.render.travelFx.sheath`):
+
+- while the drive charges it gathers round the ship as a large, roiling ball, growing with the
+  charge;
+- at the jump the ball collapses (`collapseS`) into a spear: from a fine point ahead of the nose it
+  wraps the hull and billows out down the wake, its wisps streaming back round the hull as in a
+  wind tunnel, in patches of the drive's colours (`include/travel_palette.glsl`) over a deep
+  blue-violet;
+- at the drop out the spear blooms back into the ball (`bloomS`), which spreads, tears into wisps
+  and thins out (`outS`).
+
+The gas is a volume, marched per pixel at the full resolution after the scene is drawn and blended
+over it (`RenderCoreSystem:travelVolumesPass`, `fragment/light/travel_volume.glsl`), for the nearest
+`volume.maxVolumes` ships (3: the pass binds a field for each). Each hull has a distance field
+(`Shared/Helpers/HullField.lua`): a coarse grid round its meshes, baked once when it first needs one
+and again when its meshes change, from the meshes themselves, so any hull the generators build
+works. The field keeps the gas out of the hull, bends the flow of its wisps along the surface, and
+sets them swirling where the flow leaves the hull's edges and behind its stern. `volume.style` 2
+draws a bow shock instead (a streaked shell opening back from a point ahead of the nose).
+
+Beneath the gas the hull's own meshes are drawn again a little outside themselves
+(`vertex/travel_sheath.glsl`, `fragment/effect/travel_sheath.glsl`) with fine lanes of coloured
+motes racing nose to tail, at `volume.lanes` of their strength once the gas is a spear; at the drop
+out they break into grains that drift off the hull and go out one by one. Only the ships with their
+drive on (from `JumpEvents`) are looked at, the nearest `maxSheaths` drawn, one draw per hull mesh.
 
 ### The arrival's shockwave: `JumpShockwaveSystem`
 
@@ -59,14 +80,19 @@ as any shove (they rock, their pilots steer back). The player's camera jolts whe
 One neighbour query per arrival (`Nav.neighbours`), so its cost is per jump. A virtual ship's
 arrival is far from everyone and pushes nothing.
 
-### Seen from the cockpit: `SpeedFeelSystem`
+### Seen from the cockpit and close behind: `SpeedFeelSystem`
 
-The space dust rushing past the eye (`Config.render.speedFeel.dust`) streams past in the drive's
-colours as the drive takes over, each speck its own colour of the sheath's palette
-(`include/travel_palette.glsl`) with a hot head, and a dense layer of fine motes joins it at travel
-speed: a wind tunnel round the ship, pushed aside around it. Over the picture
-(`filter/traveldrive.glsl`) it shimmers round the ship while the drive spools up, pulled in toward
-it as the charge fills (`travelBend`), and blinks as the drive drops out.
+Under the drive space bends round the way the ship flies, the stars still showing
+(`filter/traveldrive.glsl`, `Config.render.speedFeel`): from the cockpit
+(`firstPerson.warpStyle`) the sheath is seen from inside, coloured motes streaming out along the
+edges of the view (the middle clear) through gently rippling glass, faint ribbons of colour sliding
+past at the sides; behind the ship (`travelDrive.warpStyle`) the stars waver through refractive
+waves flowing outward along a tube. Other looks are there to compare (lens tunnel, vortex, squeeze;
+ribbons, motes, colour shift alone), and `LTHEORY_WARP_STYLE` / `LTHEORY_WARP_FP_STYLE` pick one for a
+run. The space dust rushing past the eye takes the drive's colours as it takes over
+(`dust.travel`), and is left out under the drive (`travel.left`, `firstPerson.dust`): the looks
+above stand for it. The picture also shimmers round the ship while the drive spools up
+(`travelBend`), and blinks as the drive drops out.
 
 ## Space weather: ion storms
 
@@ -97,7 +123,8 @@ premium pays them for the risk.
 
 ## Testing
 
-- `Testbeds/JumpDrive` (`LTHEORY_JUMP_SHOT=depart|arrive|player|storm`): the moments and the
+- `Testbeds/JumpDrive` (`LTHEORY_JUMP_SHOT=depart|arrive|leave|approach|player|storm`; see its
+  header for the camera, view and isolation switches): the moments and the
   storms on real drives in the default scenario, for screenshots. The `arrive` shot logs how far
   the shockwave pushes the two bystanders (`[JumpDrive] push`): away from the arrival in the
   arriving ship's radii, and the fastest they moved.
