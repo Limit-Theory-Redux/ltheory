@@ -26,11 +26,12 @@ marked `virtual`, so the same listeners serve every ship.
 
 Every ship, the player's too (`Config.render.travelFx`):
 
-- **spool-up**: its engines flare behind it as the charge fills (a gathering glow round the ship, a
-  ring tightening on it and energy running in along spokes, at `charge.glow` of its strength: none
-  by default);
+- **spool-up**: its engines glow faintly behind it as the charge fills (its gas gathers round it
+  meanwhile, below); a glow round the ship with a ring tightening on it and energy running in
+  along spokes is there too, but off (`charge.glow` 0);
 - **jump out**: the faint wake it shoots away along, left hanging;
-- **under way**: a faint warp streak trails the ship, as long as the way it flies in `streakTimeS`;
+- **under way**: a faint, thin warp streak trails the ship (`travel.width`, `travel.strength`), as
+  long as the way it flies in `streakTimeS`;
 - **arrival**: the streak collapsing in behind it.
 
 There are no flashes: the ship's own glowing gas (below) is the moment.
