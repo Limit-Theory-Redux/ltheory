@@ -28,6 +28,8 @@
 -- LTHEORY_JUMP_VIEW=first watches the player shot from the cockpit instead.
 -- LTHEORY_JUMP_ANGLE=<degrees> turns the side-on view of the player, leave and approach shots round
 -- the ship (+ toward its nose); LTHEORY_JUMP_DROP_S=<seconds> how long the player shot cruises.
+-- LTHEORY_TRACE_LIFE=<seconds> shortens the drive traces' life (DriveTraceSystem) for the run, and
+-- LTHEORY_TRACE_GAIN=<factor> brightens their paths, to watch their shape.
 -- LTHEORY_JUMP_TIMING=1 logs the mean frame time (`[JumpDrive] frames`) over each second (run
 -- without a capture, whose step is fixed): the drive starts at 2 s, charges for 3.
 -- LTHEORY_JUMP_ISOLATE=1 shows the ships' own glow alone, for tuning it: no speed effects over the
@@ -56,6 +58,15 @@ local CLEAN = os.getenv('LTHEORY_JUMP_CLEAN') == '1'
 local FIRST_PERSON = os.getenv('LTHEORY_JUMP_VIEW') == 'first'
 local ISOLATE = os.getenv('LTHEORY_JUMP_ISOLATE') == '1'
 local TIMING = os.getenv('LTHEORY_JUMP_TIMING') == '1'
+-- LTHEORY_TRACE_LIFE=<seconds>: how long the drive traces last this run (to watch a whole life).
+if os.getenv('LTHEORY_TRACE_LIFE') then
+    Config.game.travelDrive.traces.lifeS = tonumber(os.getenv('LTHEORY_TRACE_LIFE'))
+end
+-- LTHEORY_TRACE_GAIN=<factor>: the drive paths' strength times this, for looking at their shape.
+if os.getenv('LTHEORY_TRACE_GAIN') then
+    local paths = Config.render.travelFx.sheath.paths
+    paths.strength = paths.strength * tonumber(os.getenv('LTHEORY_TRACE_GAIN'))
+end
 -- Seconds after the setup at which the shot's drive is started.
 local START_S = 2.0
 -- Seconds after its jump out at which the player shot's ship drops out of its drive.

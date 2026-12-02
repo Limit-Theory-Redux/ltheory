@@ -134,6 +134,12 @@ function RigidBody:getVelocityA(result) end
 ---@param result Vec3f [out]
 function RigidBody:getInertiaLocal(result) end
 
+-- Sets the body's linear and angular velocity (world axes), waking it: a body that comes back
+-- into the world moving as something else moved it (a ship that was virtual), or at rest.
+---@param linear Vec3f
+---@param angular Vec3f
+function RigidBody:setVelocity(linear, angular) end
+
 -- When disabled, the object will pass through others without colliding.
 -- Physics queries still return it.
 ---@param collidable boolean

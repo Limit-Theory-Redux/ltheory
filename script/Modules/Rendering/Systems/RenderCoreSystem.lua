@@ -1507,6 +1507,7 @@ function RenderCoreSystem:travelVolumesPass()
         p.fieldHi[b], p.fieldHi[b + 1], p.fieldHi[b + 2], p.fieldHi[b + 3] = v.hi[1], v.hi[2], v.hi[3], v.centerY
         p.fieldSlot[b], p.fieldSlot[b + 1], p.fieldSlot[b + 2], p.fieldSlot[b + 3] = v.slotX, v.slotY, v.nx, v.ny
         p.volumeLook[b], p.volumeLook[b + 1], p.volumeLook[b + 2], p.volumeLook[b + 3] = v.strength, v.stretch, v.dissolve, v.ball
+        p.volumeShape[b] = v.size or 0.5
     end
     p.volumeCount = n
     p.time = Engine:getTime() % 1000

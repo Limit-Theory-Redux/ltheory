@@ -128,10 +128,8 @@ function JobBoardSystem:refresh()
                 asks[#asks + 1] = { station = station, itemId = itemId, price = quote.bestAsk, supply = quote.askQuantity }
             end
             if quote.bestBid then
-                local maker = station:get(Economy.MarketMaker)
-                local fee = maker and maker:getFreightFees()[itemId] or 0
                 bids[itemId] = bids[itemId] or {}
-                table.insert(bids[itemId], { station = station, itemId = itemId, price = quote.bestBid, demand = quote.demand, fee = fee })
+                table.insert(bids[itemId], { station = station, itemId = itemId, price = quote.bestBid, demand = quote.demand })
             end
         end
     end
@@ -141,18 +139,16 @@ function JobBoardSystem:refresh()
     local contracts = require("Modules.Projects.Managers.ProjectMethods").contracts("haul")
     for _, ask in ipairs(asks) do
         for _, bid in ipairs(bids[ask.itemId] or {}) do
-            -- The fee is for freight the market wouldn't move: only a route without a margin carries it.
-            local fee = bid.price > ask.price and 0 or bid.fee
             local contract = contracts[bid.station.id .. ":" .. ask.itemId]
             -- A contract kept to routes from one station (Produce: the owner's) pays on those only;
             -- one for mining runs (Mine) on none.
             local terms = contract and contract.data.contract
             if terms and ((terms.from and terms.from ~= ask.station.id) or terms.mine) then contract = nil end
             local contractFee = contract and contract.fee or 0
-            if bid.station.id ~= ask.station.id and bid.price + fee + contractFee > ask.price then
+            if bid.station.id ~= ask.station.id and bid.price + contractFee > ask.price then
                 trades[#trades + 1] = {
                     source = ask.station, destination = bid.station, itemId = ask.itemId,
-                    buyPrice = ask.price, sellPrice = bid.price, supply = ask.supply, demand = bid.demand, fee = fee,
+                    buyPrice = ask.price, sellPrice = bid.price, supply = ask.supply, demand = bid.demand,
                     contract = contract,
                 }
             end
@@ -310,7 +306,8 @@ function JobBoardSystem:unfilledValue(kind, claimed)
         for _, offer in ipairs(self.trades) do
             local key = offer.source.id .. ":" .. offer.itemId
             local open = math.min(offer.supply - claimed("ask:" .. key), offer.demand - claimed("bid:" .. offer.destination.id .. ":" .. offer.itemId))
-            local value = math.max(0, open) * (offer.sellPrice + offer.fee - offer.buyPrice)
+            local fee = offer.contract and offer.contract.fee or 0
+            local value = math.max(0, open) * (offer.sellPrice + fee - offer.buyPrice)
             seen[key] = math.max(seen[key] or 0, value)
         end
     elseif kind == "patrol" then

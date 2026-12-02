@@ -60,7 +60,7 @@ Config.render.travelFx = {
         -- (world units); drawn `window` of the ship's radii each way from their point nearest the
         -- eye, within `maxDistance` radii, never thinner than `minWidth` of their distance.
         paths = {
-            width = 1.2, spread = 3.0, strength = 0.12, cell = 0.03,
+            width = 1.2, spread = 3.0, strength = 0.3, cell = 0.03,
             window = 1500, maxDistance = 4000, minWidth = 0.002,
         },
         maxSheaths = 12,
@@ -74,6 +74,11 @@ Config.render.travelFx = {
             -- The residual behind the cloud: the gas the ship leaves behind, trailing off over
             -- `length` of the hull's half lengths, at `density` of the cloud's (length 0: none)
             residual   = { length = 4.0, density = 0.3 },
+            -- The ship's size shapes its gas, on a log scale of its radius (world units): at
+            -- `sizeSmall` and below a wedge with a long, thin, fast wake, at `sizeLarge` and above a
+            -- blunt bubble with heavy billows and a wider, slower wake
+            sizeSmall  = 0.005,
+            sizeLarge  = 0.04,
             -- How it is drawn, by `quality` (a graphics setting to be; LTHEORY_GAS_QUALITY overrides
             -- it for a run):
             --   resolution  1 / this of the screen's is marched, then upsampled by depth

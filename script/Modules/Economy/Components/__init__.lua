@@ -10,6 +10,7 @@ return {
     Item = require('Modules.Economy.Components.ItemComponent'),
     OrderStatus = require('Modules.Economy.Components.OrderStatusComponent'),
     Ownership = require('Modules.Economy.Components.OwnershipComponent'),
+    Payer = require('Modules.Economy.Components.PayerComponent'),
     PlayerBankAccount = require('Modules.Economy.Components.PlayerBankAccountComponent'),
     PlayerList = require('Modules.Economy.Components.PlayerListComponent'),
     Price = require('Modules.Economy.Components.PriceComponent'),
