@@ -56,6 +56,10 @@ From the moment its drive spools up a flown ship is wrapped in glowing gas
   blue-violet; behind the hull it is no rigid shape: its axis wanders and its edge billows, the
   billows streaming back with the gas, and past the spear's end a sparse wake of its densest wisps
   trails off (`volume.residual`);
+- its size shapes it, on a log scale of the ship's radius (`volume.sizeSmall` .. `sizeLarge`): a
+  small ship's gas is a wedge, a sharp tip well ahead of the nose, a narrow skin and a long, thin,
+  fast wake; a big ship's a bubble, a blunt round front, a fat skin, heavy billows and a wider,
+  shorter, slower wake; the flow round the hull still follows its mesh's own field;
 - at the drop out the gas slows down with the ship and comes to rest round it, loosening, tearing
   into wisps and thinning out (`outS`).
 
@@ -108,9 +112,12 @@ each (`vertex/billboard/drive_path.glsl`, `fragment/effect/drive_path.glsl`): a 
 the eye all along its length, placed at the path's point nearest the eye and reaching `window` of
 the ship's radii each way. On it the structure of space there glows: warped value noise whose
 lattice is anchored to the world (cells of `cell`, the eye's cell sent in double precision), so a
-place always shows the same filaments, broken into wisps and clumps, white-hot where thickest. The
-wisps curl and twirl slowly, churning while fresh and calming as they age; as a path ages it widens
-(`width`, `spread`), its wisps erode into ever sparser threads and it fades out. In the drive's
+place always shows the same filaments, broken into wisps and clumps, white-hot where thickest. It
+behaves as gas in vacuum: nothing blows it about; it expands outward from the path at a steady
+speed (`width`, widening by `spread` over its life), its filaments and clumps swelling with it; a
+few eddies the ship stirred up, scattered along it at places of their own, wind the gas into
+spirals, turning ever slower as their gas spreads, so each winds a little and settles; its wisps
+erode into ever sparser threads and it fades out. In the drive's
 colours in empty space, it brightens and takes the colour of a local nebula cloud
 (`NebulaCloudSystem`) it runs through, sampled at its ends and middle. Each noise scale gives way to
 its mean once its cells are smaller than a pixel, and a far ribbon stays `minWidth` of its distance
@@ -168,7 +175,8 @@ premium pays them for the risk.
 ## Testing
 
 - `Testbeds/JumpDrive` (`LTHEORY_JUMP_SHOT=depart|arrive|leave|approach|cruise|fleet|player|storm`;
-  see its header for the camera, view, hull, isolation and frame timing switches): the moments and the
+  see its header for the camera, view, hull, isolation, frame timing and drive trace switches
+  (`LTHEORY_TRACE_LIFE`, `LTHEORY_TRACE_GAIN`, to watch a trail's whole life)): the moments and the
   storms on real drives in the default scenario, for screenshots. The `arrive` shot logs how far
   the shockwave pushes the two bystanders (`[JumpDrive] push`): away from the arrival in the
   arriving ship's radii, and the fastest they moved.

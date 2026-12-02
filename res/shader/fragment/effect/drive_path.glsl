@@ -9,10 +9,13 @@
    (DriveTraceSystem), drawn additively by TravelSheathSystem on the ribbon of
    vertex/billboard/drive_path.glsl: soft across, the structure of space there
    lit up along it (lattice noise anchored to the world, so a place always
-   shows the same filaments), slowly curling and twirling, churning while
-   fresh and calming as it ages, glowing in the drive's colours, brighter and
-   in the nebula's colour where it runs through a nebula cloud; as it ages it
-   spreads, erodes into ever sparser wisps and fades out.
+   shows the same filaments), glowing in the drive's colours, brighter and in
+   the nebula's colour where it runs through a nebula cloud. It behaves as gas
+   in vacuum would: nothing blows it about; it expands outward from the path at
+   a steady speed (wider in proportion to its age, its filaments swelling), and
+   the eddies the ship stirred up, a few scattered along it, wind the gas into
+   spirals, turning ever slower as their gas spreads out, while it erodes into
+   ever sparser wisps and fades out.
 
    drawUser[0]: xy its reach back and on (vertex stage), z its half width,
                 w its strength
@@ -34,35 +37,77 @@
 #define eyeFrac (drawUser[3].xyz)
 #define time (drawUser[3].w)
 
+// How far, in all, the eddies turn over the gas's life (radians at their hearts).
+const float WIND = 12.0;
+// The size of the cells the eddies are scattered over (space cells), and how wide one is (of a cell).
+const float EDDY_CELL = 16.0;
+const float EDDY_RADIUS = 0.35;
+
+// `p` turned about the unit axis `a` by `t` radians.
+vec3 rotateAbout(vec3 p, vec3 a, float t) {
+  float c = cos(t), s = sin(t);
+  return p * c + cross(a, p) * s + a * dot(a, p) * (1.0 - c);
+}
+
+// How far the eddies near `q` (space cells, from the lattice cell `base`) have carried the gas there:
+// a few cells of `EDDY_CELL` hold an eddy each, at a place, about an axis and with a spin of its own,
+// turning the gas round it by `wind` at its heart and less further out, so it winds into a spiral.
+vec3 vortices(ivec3 base, vec3 q, float wind) {
+  vec3 fq = floor(q);
+  ivec3 bi = base + ivec3(fq);
+  ivec3 vc = ivec3(floor(vec3(bi) / EDDY_CELL));
+  vec3 local = (vec3(bi - vc * int(EDDY_CELL)) + (q - fq)) / EDDY_CELL;
+  ivec3 o0 = ivec3(step(vec3(0.5), local)) - 1;
+  vec3 moved = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    ivec3 o = o0 + ivec3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
+    ivec3 c = vc + o;
+    float h = latticeValue(c, 0x11d3u);
+    if (h > 0.55) continue;
+    vec3 centre = vec3(o) + 0.2 + 0.6 * vec3(latticeValue(c, 0x2a41u), latticeValue(c, 0x3b57u), latticeValue(c, 0x4c69u));
+    vec3 axis = normalize(vec3(latticeValue(c, 0x5d7bu), latticeValue(c, 0x6e8du), latticeValue(c, 0x7f9fu)) - 0.5 + 1e-3);
+    vec3 d = local - centre;
+    float spin = (h < 0.27 ? 1.0 : -1.0) * (0.6 + 1.4 * fract(h * 7.31));
+    float t = wind * spin * exp(-dot(d, d) / (EDDY_RADIUS * EDDY_RADIUS));
+    moved += rotateAbout(d, axis, -t) - d;
+  }
+  return moved * EDDY_CELL;
+}
+
 void main() {
   float s = uv.y * 0.5 + 0.5;
   float age = mix(ageBack, ageOn, s);
   if (age >= 1.0) discard;
-  // Narrower where it is fresh, spreading as it ages (uv.x spans the widest).
+  // Expanding at a steady speed: as wide as its age says (uv.x spans the widest).
   float maxAge = max(ageBack, ageOn);
-  float width = (1.0 + 2.5 * sqrt(age)) / (1.0 + 2.5 * sqrt(maxAge));
+  float width = (1.0 + 2.5 * age) / (1.0 + 2.5 * maxAge);
   float across = uv.x / width;
   float profile = exp(-3.0 * across * across);
   // Its ends: the path's own taper in, or the soft end of the stretch drawn.
   float ends = smoothstep(0.0, taperBack, s) * smoothstep(0.0, taperOn, 1.0 - s);
 
-  // The structure of space: value noise in three scales, the lattice anchored to the world, its
-  // domain warped so the gas curls into wisps, each scale giving way to its mean once its cells
-  // are smaller than a pixel (no grain far off).
-  vec3 q = eyeFrac + pos / cellSize;
+  // The structure of space: value noise in three scales, the lattice anchored to the world, each
+  // scale giving way to its mean once its cells are smaller than a pixel (no grain far off). The
+  // gas expands from the path's axis, so it is sampled that much nearer the axis: its filaments
+  // and clumps swell as it ages.
+  float expand = 1.0 + 2.5 * age;
+  vec3 fromAxis = uv.x * drawUser[0].z * normalize(normal);
+  vec3 q = eyeFrac + (pos - fromAxis * (1.0 - 1.0 / expand)) / cellSize;
   ivec3 base = ivec3(cellBase);
   float px = length(fwidth(q));
   float k1 = 1.0 - smoothstep(0.25, 0.6, px);
   float k2 = 1.0 - smoothstep(0.25, 0.6, px * 3.0);
   float k3 = 1.0 - smoothstep(0.25, 0.6, px * 9.0);
-  // The warp evolves: the wisps curl and twirl, faster while the gas is fresh.
-  vec3 tw = vec3(0.0, 0.0, time * mix(0.12, 0.03, age));
-  vec3 warp = vec3(valueNoise3(base, q * 0.5 + tw, 0x1b2du), valueNoise3(base, q * 0.5 + 31.0 - tw, 0x4e6fu),
-                   valueNoise3(base, q * 0.5 + 57.0 + tw.zxy, 0x83a1u)) - 0.5;
-  vec3 w = q + warp * 1.4;
-  float n = 0.5 * mix(0.5, valueNoise3(base, w, 0x5a17u), k1)
-          + 0.3 * mix(0.5, valueNoise3(base * 3, w * 3.0, 0x2e91u), k2)
-          + 0.2 * mix(0.5, valueNoise3(base * 9, w * 9.0, 0x91c3u), k3);
+  // The eddies the ship stirred up wind the gas into spirals: their spin falls with the square of
+  // how far the gas has spread, so each turns `wind` (its integral over the gas's life) and settles.
+  float wind = WIND * age / expand;
+  q += vortices(base, q, wind);
+  vec3 warp = vec3(valueNoise3(base, q * 0.5, 0x1b2du), valueNoise3(base, q * 0.5 + 31.0, 0x4e6fu),
+                   valueNoise3(base, q * 0.5 + 57.0, 0x83a1u)) - 0.5;
+  vec3 w = q + warp * 0.8;
+  float n = 0.55 * mix(0.5, valueNoise3(base, w, 0x5a17u), k1)
+          + 0.32 * mix(0.5, valueNoise3(base * 3, w * 3.0, 0x2e91u), k2)
+          + 0.13 * mix(0.5, valueNoise3(base * 9, w * 9.0, 0x91c3u), k3);
   // Wisps with gaps between them, gathered in clumps of brighter gas.
   // Eroding as it ages: ever fewer, thinner wisps.
   float wisps = smoothstep(0.42 + 0.18 * age, 0.72 + 0.08 * age, n);

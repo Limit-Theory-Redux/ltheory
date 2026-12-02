@@ -39,8 +39,15 @@ end
 ---@param ship Entity
 ---@param holdCapacity number|nil
 function PlayerManager:setShip(ship, holdCapacity)
+    local old = self.ship
     self.ship = ship
     if not self.player or not ship then return end
+    -- The player's ships under standing "escort" orders escort the ship the player flies now.
+    if old and old ~= ship then
+        for _, agent in Registry:view(Economy.EconomyAgent) do
+            if agent.escortWardId == old.id then agent.escortWardId = ship.id end
+        end
+    end
     local ownership = ship:get(Economy.Ownership)
     if ownership then ownership:setOwner(self.player.id) else ship:add(Economy.Ownership(self.player.id)) end
     local inventory = ship:get(Economy.Inventory) or ship:add(Economy.Inventory())
