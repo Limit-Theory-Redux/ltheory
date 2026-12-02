@@ -684,9 +684,17 @@ local function collectHeads(world)
         if not order:get(Components.OrderStatus):hasEnded() then
             local ship = checkOrder(world, order, navOrder)
             -- A virtual ship's head order is flown by its mover (`DormantShipSystem`), and goes on:
-            -- neither a head here nor suspended.
+            -- neither a head here nor suspended (its status stays). Its flight starts over, as a
+            -- suspended one does: the plan was made where the ship was, and it planned again from
+            -- where the mover has taken it when it is back in the scene.
             if ship and ship:get(require("Modules.Presence").Components.Dormant)
                 and ship:get(Components.OrderQueue):head() == order.id then
+                local flight = order:get(Components.OrderFlight)
+                if flight.begun then
+                    dropTracking(world, ship, flight)
+                    dropPlans(flight)
+                    flight.begun = false
+                end
                 ship = nil
             end
             -- A ship the player pilots or an AI has claimed flies no order: it leaves the world.

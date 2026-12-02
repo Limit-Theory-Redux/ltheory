@@ -303,7 +303,8 @@ function JobBoardSystem:unfilledValue(kind, claimed)
         for _, offer in ipairs(self.trades) do
             local key = offer.source.id .. ":" .. offer.itemId
             local open = math.min(offer.supply - claimed("ask:" .. key), offer.demand - claimed("bid:" .. offer.destination.id .. ":" .. offer.itemId))
-            local value = math.max(0, open) * (offer.sellPrice + offer.fee - offer.buyPrice)
+            local fee = offer.contract and offer.contract.fee or 0
+            local value = math.max(0, open) * (offer.sellPrice + fee - offer.buyPrice)
             seen[key] = math.max(seen[key] or 0, value)
         end
     elseif kind == "patrol" then
