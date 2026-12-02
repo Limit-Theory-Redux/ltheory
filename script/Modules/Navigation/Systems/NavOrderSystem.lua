@@ -106,6 +106,7 @@ local function attachAgent(world, ship, rb)
     ship:add(Components.NavAgent(slot))
     local maxSpeed = ship:get(Components.MaxSpeed)
     if maxSpeed then NavSpeedCaps.limit(nav, slot, maxSpeed:getSpeed()) end
+    if ship:get(Components.NoseOnCourse) then nav:setNoseOnCourse(slot, true) end
 end
 
 ---Drops the flight's plan and the refresh of it that is out; a reply still to come is thrown away.

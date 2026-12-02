@@ -332,6 +332,7 @@ function BeamSystem:update(state, dt)
             if defense then
                 absorbed = math.min(defense:getCurrentShield(), rawDamage)
                 defense:setCurrentShield(defense:getCurrentShield() - absorbed)
+                if absorbed > 0 then require("Modules.Constructs.Systems.ShieldSystem"):absorbed(target.id) end
             end
             local hullDamage = rawDamage - absorbed
             if hullDamage > 0 then
@@ -392,7 +393,7 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
     if not impact or not position then
         return
     end
-    -- A shield hit lights the target's shield bubble (and holds off its recharge).
+    -- A shield hit lights the target's shield bubble.
     if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position) end
     local preset = (shieldUp and impact.shield) or impact.hull
     if not preset then

@@ -48,7 +48,14 @@ struct Agent {
 fn refresh_target(behaviour: &mut Behaviour, body: Body, offset: DVec3) {
     match behaviour {
         Behaviour::Pursue { target, .. } => *target = body,
-        Behaviour::Follow { leader, .. } => *leader = body,
+        Behaviour::Follow {
+            leader,
+            level_right,
+            ..
+        } => {
+            *level_right = ::nav::level_right(&body, Some(*level_right));
+            *leader = body;
+        }
         Behaviour::Orbit { centre, .. } => *centre = body,
         Behaviour::Arrive(goal) => {
             *goal = Goal {
@@ -594,11 +601,57 @@ impl NavWorld {
         forward: f64,
         arrival_radius: f64,
     ) {
-        self.set_tracking(id, leader, true, DVec3::ZERO, |leader| Behaviour::Follow {
-            leader,
-            offset: FrameOffset { right, up, forward },
-            arrival_radius,
+        self.set_tracking(id, leader, true, DVec3::ZERO, |leader| {
+            Behaviour::follow(leader, FrameOffset { right, up, forward }, arrival_radius)
         });
+    }
+
+    /// Where the slot `right`, `up`, `forward` (game units) of `leader` is now: the point a
+    /// [`set_follow`](NavWorld::set_follow) agent holds, in the leader's level frame. When agent
+    /// `id` follows (any leader), the frame it carries is used, so the point is the one it flies
+    /// to; otherwise (any other `id`, such as `u32::MAX`) the frame starts from the leader's own
+    /// right. A leader outside this world's physics is read from its own position and rotation.
+    pub fn slot_point(
+        &self,
+        id: u32,
+        leader: &RigidBody,
+        right: f64,
+        up: f64,
+        forward: f64,
+    ) -> Position {
+        let state = leader
+            .handles_in(&self.physics)
+            .and_then(|handles| self.physics.as_ref().body_state(&handles));
+        let body = match state {
+            Some(state) => nav_body(&state),
+            None => {
+                let rotation = leader.get_rotation();
+                Body {
+                    position: leader.get_position().v,
+                    frame: Frame {
+                        forward: rotation.get_forward().as_dvec3(),
+                        right: rotation.get_right().as_dvec3(),
+                        up: rotation.get_up().as_dvec3(),
+                    },
+                    ..Body::AT_REST
+                }
+            }
+        };
+        let carried = usize::try_from(id)
+            .ok()
+            .and_then(|index| self.agents.get(index))
+            .and_then(Option::as_ref)
+            .and_then(|agent| agent.tracking.as_ref())
+            .and_then(|tracking| match tracking.behaviour {
+                Behaviour::Follow { level_right, .. } => Some(level_right),
+                _ => None,
+            });
+        let level_right = ::nav::level_right(&body, carried);
+        Position::from_dvec(::nav::slot_point(
+            &body,
+            &FrameOffset { right, up, forward },
+            level_right,
+        ))
     }
 
     /// Circles `centre` at `radius` (game units) in the plane through it normal to `normal`,

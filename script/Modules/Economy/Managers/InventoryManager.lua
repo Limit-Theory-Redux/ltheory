@@ -1,11 +1,13 @@
 local Registry = require("Core.ECS.Registry")
+local Entity = require("Core.ECS.Entity")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local Economy = require("Modules.Economy.Components")
 local Items = require("Shared.Registries.Items")
 local EconomyEntities = require("Modules.Economy.Entities")
 
 ---Changes inventories: counts, adds and removes quantities of an item, keeping one stack entity per
----item and the inventory's mass capacity.
+---item and the inventory's mass capacity. The goods of an open ask count against the capacity
+---(`reserve`), so they always fit when the ask comes back.
 ---@class InventoryManager
 ---@overload fun(self: InventoryManager): InventoryManager class internal
 ---@overload fun(): InventoryManager class external
@@ -48,12 +50,34 @@ function InventoryManager:getMass(inventory)
     return mass
 end
 
+---Mass kept free for the goods of the inventory's open asks, which come back when an ask closes
+---unfilled. A reservation ends with its order, however the order ends.
+---@param inventory InventoryComponent
+---@return number mass
+function InventoryManager:getReservedMass(inventory)
+    local reserved, mass = inventory:getReserved(), 0
+    for orderId, orderMass in pairs(reserved) do
+        if Registry:hasEntity(Entity(orderId)) then mass = mass + orderMass else reserved[orderId] = nil end
+    end
+    return mass
+end
+
+---Keeps room for `quantity` units of an item an order holds out of the inventory (an open ask), or
+---frees it with a quantity of 0.
+---@param inventory InventoryComponent
+---@param order Entity
+---@param itemId integer
+---@param quantity integer
+function InventoryManager:reserve(inventory, order, itemId, quantity)
+    inventory:getReserved()[order.id] = quantity > 0 and quantity * unitMass(itemId) or nil
+end
+
 ---@param inventory InventoryComponent
 ---@return number freeMass `math.huge` for an inventory without a capacity
 function InventoryManager:getFreeMass(inventory)
     local capacity = inventory:getCapacity()
     if not capacity then return math.huge end
-    return math.max(0, capacity - self:getMass(inventory))
+    return math.max(0, capacity - self:getMass(inventory) - self:getReservedMass(inventory))
 end
 
 ---How many units of an item fit in the inventory's free capacity.

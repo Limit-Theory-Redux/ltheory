@@ -41,6 +41,11 @@ function ThreatSystem:registerVars()
     self.lastHotspotId = 0
 end
 
+---Forgets every station's threat, for a new world.
+function ThreatSystem:clear()
+    self.threat = {}
+end
+
 function ThreatSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
     DamageEvents:subscribe(function(victim, attacker, amount)

@@ -459,9 +459,11 @@ function EconomyAgentSystem:wait(agent, now, seconds, resume)
     enter(agent, State.Waiting, resume and agent.activity or "looking for work")
 end
 
----Ends the job, whatever is left of it; the agent looks for the next.
+---Ends the job, whatever is left of it (a mining run ends with it); the agent looks for the next.
 ---@param agent EconomyAgentComponent
 function EconomyAgentSystem:endJob(agent)
+    local ship = Entity(agent:getEntityId())
+    if Registry:hasEntity(ship) then MiningSystem:finish(ship) end
     self:dropOrder(agent)
     -- A salvage laser left on (a job ended mid-run) comes down with it.
     local job = agent.job
