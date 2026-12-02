@@ -7,7 +7,8 @@
 --   * escrow comes back: a bid's credits to the owner that paid them when the ship is gone, and an
 --     ask's goods to a hold that was filled meanwhile.
 -- The run ends when the work has been seen, not after a time; a simulated-time limit turns a hang into
--- a failure. Logs each failed check and ends with a failure exit code.
+-- a failure, and a ship that flies one leg for STUCK_S ends the run early with its flight state logged.
+-- Logs each failed check and ends with a failure exit code.
 
 local Registry          = require("Core.ECS.Registry")
 local EconomyDemo       = require("States.App.EconomyDemo")
@@ -20,12 +21,21 @@ local Entity            = require("Core.ECS.Entity")
 local DockingSystem     = require("Modules.Docking.Systems.DockingSystem")
 local PeopleManager     = require("Modules.People.Managers.PeopleManager")
 local People            = require("Modules.People.Components")
+local Nav               = require("Modules.Navigation")
+local DormantShips      = require("Modules.Presence").DormantShips
+local PhysicsComponents = require("Modules.Physics.Components")
+local EntityPosition    = require("Shared.Helpers.EntityPosition")
 
 ---@class EconomyDemoTest: EconomyDemo
 local DemoTest = Subclass("EconomyDemoTest", EconomyDemo)
 
 -- A wait that never ends becomes a failure after this many seconds of simulated time.
 local MAX_WAIT_S = 1500
+-- A ship whose agent flies the same leg this many seconds of simulated time is stuck (a whole passing
+-- run takes less).
+local STUCK_S = 600
+-- Simulated seconds between the stuck checks.
+local STUCK_CHECK_S = 30
 -- Simulated seconds per second of the clock, at most.
 local TIME_SCALE = 8
 -- The simulated time a frame advances, at most: navigation and the agents act once a frame, so a
@@ -53,6 +63,13 @@ end
 function DemoTest:waitUntil(done, what, detail)
     local start = MarketplaceSystem:now()
     while not done() do
+        if self:checkStuck() then
+            Log.Info("EconomyDemoTest: %.0f s of simulated time, %d checks passed, %d failed (ended early)",
+                MarketplaceSystem:now(), self.passed, self.failed)
+            self:quit(Core.ExitCode.Failure)
+            coroutine.yield()
+            return false
+        end
         if MarketplaceSystem:now() - start > MAX_WAIT_S then
             self:check(false, what, "ran out of time" .. (detail and ("; " .. detail()) or ""))
             return false
@@ -102,6 +119,7 @@ function DemoTest:onInit()
     EventBus:setTimeScale(TIME_SCALE)
     EconomyDemo.onInit(self)
     self.docked, self.undocked = {}, {}
+    self.legs, self.nextStuckCheck, self.frames = {}, 0, 0
     self.cases = coroutine.create(function() self:runCases() end)
 end
 
@@ -139,6 +157,76 @@ function DemoTest:shipsMissing(set)
         end
     end
     return table.concat(parts, "; ")
+end
+
+---What a ship's flight is doing now: dormant, the order's status and flight, where it is and where it
+---goes.
+---@param ship table
+---@param agent EconomyAgentComponent
+---@return string
+function DemoTest:flightOf(ship, agent)
+    local entity = ship.entity
+    local pos = EntityPosition.Get(entity)
+    local rb = entity:get(PhysicsComponents.RigidBody)
+    local body = rb and rb:getRigidBody()
+    local v = body and body:getVelocity()
+    local speed = v and math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z) or -1
+    local parts = { string.format("dormant %s, control %s, at (%.0f, %.0f, %.0f), speed %.1f",
+        tostring(DormantShips:isDormant(entity)), tostring(Nav.controlOwner(entity)), pos.x, pos.y, pos.z, speed) }
+    local order = agent.order
+    if order and Registry:hasEntity(order) then
+        local flight = order:get(Nav.Components.OrderFlight)
+        parts[#parts + 1] = string.format("order %s (failure %s)", tostring(Nav.status(order)),
+            tostring(Nav.failure(order)))
+        if flight then
+            parts[#parts + 1] = string.format("begun %s, tracking %s, plan %s, pending %s, elapsed %.0f, adopted %d",
+                tostring(flight.begun), tostring(flight.tracking), flight.plan and "yes" or "no",
+                flight.pending and "yes" or "no", flight.elapsed or -1, flight.adopted or 0)
+        end
+        local moveTo = order:get(Nav.Components.MoveToOrder)
+        local targetId = moveTo and moveTo:getTargetEntityId()
+        local target = targetId and Entity(targetId)
+        local at = (target and Registry:hasEntity(target) and EntityPosition.Get(target)) or (moveTo and moveTo:getTargetPos())
+        if at then
+            local dx, dy, dz = at.x - pos.x, at.y - pos.y, at.z - pos.z
+            parts[#parts + 1] = string.format("target (%.0f, %.0f, %.0f), %.0f away, route %d points", at.x, at.y, at.z,
+                math.sqrt(dx * dx + dy * dy + dz * dz), #Nav.route(order))
+        end
+    else
+        parts[#parts + 1] = "no order"
+    end
+    return table.concat(parts, "; ")
+end
+
+---Notes how long each ship's agent has flown its leg, and ends the run when one has flown it for
+---STUCK_S: logs every such ship's flight first.
+---@return boolean stuck
+function DemoTest:checkStuck()
+    local now = MarketplaceSystem:now()
+    if now < self.nextStuckCheck then return false end
+    -- The mean simulated step since the last check: flight is checked at the steps the run takes.
+    local meanStep = self.frames > 0 and STUCK_CHECK_S / self.frames or 0
+    self.nextStuckCheck, self.frames = now + STUCK_CHECK_S, 0
+    local stuck = {}
+    for _, ship in ipairs(self.ships) do
+        local agent = PeopleManager:commandOf(ship.entity, Economy.EconomyAgent)
+        local activity = agent and agent:getActivity() or ""
+        local order = agent and agent.order
+        local id = ship.entity.id
+        local leg = self.legs[id]
+        if not leg or leg.activity ~= activity or leg.order ~= order then
+            self.legs[id] = { activity = activity, order = order, since = now }
+        elseif activity:find("^flying") and now - leg.since > STUCK_S then
+            stuck[#stuck + 1] = string.format("%s (%s for %.0f s; %s)", ship.name, activity, now - leg.since,
+                self:flightOf(ship, agent))
+        end
+    end
+    if #stuck == 0 then return false end
+    for _, line in ipairs(stuck) do Log.Warn("EconomyDemoTest: STUCK %s", line) end
+    Log.Warn("EconomyDemoTest: STUCK mean simulated step %.3f s (cap %.3f s), time scale %.2f", meanStep,
+        DemoTest.maxStepS, self.timeScale)
+    self:check(false, "no ship is stuck", string.format("%d stuck at %.0f s", #stuck, now))
+    return true
 end
 
 ---@return boolean
@@ -234,6 +322,7 @@ end
 ---@param data EventData
 function DemoTest:onPreSim(data)
     EconomyDemo.onPreSim(self, data)
+    self.frames = self.frames + 1
     self:noteDockings()
     local ok, err = coroutine.resume(self.cases)
     if not ok then
