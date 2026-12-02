@@ -493,10 +493,16 @@ documented in `doc/script/savegame.md` and `ai/savegame.md` there). The strategi
 any other module does:
 
 - Every saved thing is a **kind**: a stable string id with an integer schema version, starting at 1
-  and bumped when its stored shape changes.
-- Kinds are declared next to the code that owns them: `SaveSchema.define(kindId, { version, fields })`
-  for records (components, signal windows), `SaveGame.registerSection { id, version, save, load }` for
-  whole subsystems.
+  and bumped when its stored shape changes. A component's kind id is its class name; a section's is
+  dotted (`ai.model.civ`, `ai.signals.combat.shipLost`).
+- Kinds are declared next to the code that owns them, in `script/Modules/<Module>/Save.lua`:
+  `SaveSchema.component(Cls, { version, fields, ... })` for a saved component,
+  `SaveSchema.transient(Cls, { reason })` for one that is rebuilt (every component class is one or the
+  other), `SaveGame.section { id, version, order, save, load }` for whole subsystems (`order < 0` loads
+  before the entities), and `SaveGame.rng(name, getter)` for a random generator's state.
+- Entity references are stored only through the scheme's field types (`entity`, `entityId`, lists,
+  id maps) or `ctx:refOf` / `ctx:idOf`, and item ids through `item` / `itemMap`, so both are remapped
+  on load.
 - Records are self-describing (field names with values). Adding a field needs no migration (it gets
   its declared default); removing one needs none (the stored value is ignored and reported). A rename,
   a retype, a split or a change of meaning needs a migration.
@@ -513,18 +519,20 @@ any other module does:
 | Kind id | Shape | Stored | Rebuilt on load |
 |---|---|---|---|
 | `ai.model.civ` | section | the `CivModel`: systems, holdings, factions, figures, events, remnants, pair tensions, wars; its own format version | the per-system tallies (`tally`), the territory and influence caches |
-| `ai.process.<name>` | section, one per model process (`ai.process.Economy`, `ai.process.Agenda`) | each process's own state | anything a process derives each step |
-| `ai.signal.<signal id>` | record, one per signal (`ai.signal.combat.shipLost`) | its window: keys and folded values, its signal version | the interned key tables, the buffers' capacity |
-| `ecs.DirectiveComponent` | component | id, kind, kind version, faction, target, status, project entity (an `entity` field, remapped on load), issued and expiry ticks, reasons | – |
-| `ecs.StrategicIdentityComponent`, `ecs.FactionPostureComponent` | components | the model faction id; the posture weights | – |
-| `ai.mapping` | section | live ↔ model faction pairs, the next model faction id | the reverse maps |
-| `ai.rng` | section | the model stream's seed and tick | – |
+| `ai.model.<process>` | section, one per model process (`ai.model.economy`, `ai.model.agenda`) | each process's own state | anything a process derives each step |
+| `ai.signals.<signal id>` | section, one per signal (`ai.signals.combat.shipLost`), so each is skipped or migrated alone | its window: keys and folded values, its signal version | the interned key tables, the buffers' capacity |
+| `DirectiveComponent` | component (`SaveSchema.component`) | id, kind, kind version, faction, target, status, project (`entity` fields, remapped on load), issued and expiry ticks, reasons | – |
+| `StrategicIdentityComponent`, `FactionPostureComponent` | components | the model faction id; the posture weights | – |
+| `ai.mapping` | section | live ↔ model faction pairs (live factions through `ctx:refOf`), the next model faction id | the reverse maps |
+| `ai.model` (generator) | `SaveGame.rng` | the model stream's state | – |
 | `ai.overrides` | section | the save's tuning layer (6.4), by entry id and field | – |
 | `ai.registry` | section | the registry fingerprint, the mods and their versions, the tick and its time mapping | – |
 | `ai.journal` | section, optional | the last N ticks' snapshots and directives (8.2) | – |
 
 The signals' registry itself (definitions, rules, effects) is code and config, not saved: a save holds
-only state, and the running game's registry decides what it means.
+only state, and the running game's registry decides what it means. Live work in flight (jobs,
+navigation orders, claims) is not saved by any module: agents plan again on load. A directive is
+strategic state, so it is saved, and its effector looks at it again on load (7.3).
 
 ### 7.2 Rules for change
 
@@ -532,12 +540,14 @@ These sit on top of the save scheme's per-kind versions:
 
 - **Registry ids are forever.** A removed signal, rule, decision or effect leaves a **tombstone** in
   its registry: `{ id = ..., retired = "0.6", reason = "..." }`. Ids are never reused, so a save's
-  `ai.signal.<id>` never means two things.
-- **Renames** are a new id with `renamedFrom = "old.id"`, and a migration registered on the old kind
-  that moves its data to the new one (`ctx` reaches both). Mods' overrides follow the alias.
+  `ai.signals.<id>` never means two things.
+- **Renames** are a new id with `renamedFrom = "old.id"`. The save side is
+  `SaveMigrations.rename(old, new)`; a rename that also reshapes the data adds a migration step on the
+  new kind (`ctx` reaches other kinds' loaded data). Mods' overrides follow the alias.
 - **Additive changes** (a new field) need no version bump: the field's default fills old records.
 - **Breaking changes** bump the kind's version and register its step:
-  `SaveMigrations.register("ai.signal.combat.shipLost", 1, function(record, ctx) ... end)`.
+  `SaveMigrations.register("ai.signals.combat.shipLost", 1, function(data, ctx) ... end)`, returning
+  the migrated data, or `nil` to drop it (reported).
 - **The model** is several kinds (the model, each process), so a change in one process doesn't touch
   the rest.
 
@@ -564,7 +574,8 @@ These sit on top of the save scheme's per-kind versions:
 
 - **Backward** (old save, new game): always loads, by migrations and defaults.
 - **Forward** (new save, old game): what the old game can read loads; newer kinds are skipped and
-  reported, not misread.
+  reported, not misread. Skipped kinds are not carried along: saving again in the old game writes only
+  what it knows, and the load report says what was dropped.
 - **The fingerprint** (`ai.registry`) says exactly which strategic entries changed since the save.
 - **Fixture saves.** Every release that changes a strategic kind keeps a small saved game in
   `script/States/App/Tests/Fixtures/Strategy/`, and a test loads each into the current game (section
@@ -684,7 +695,7 @@ history PRs stay one stack. Each phase ends with its tests passing and is useful
 |---|---|---|---|
 | 1 | `feat/strategy-signals` | `Modules/Strategy` skeleton; `SignalRegistry` with schema validation; `emit`, counters, gauges, the sampler and its budget; the fold and snapshot; the first sources (ledger, trades, damage, losses, stations, fleets); the inspector's signals page | windows fill in EconomyGame within budget at 2k ships |
 | 2 | `feat/strategy-mind` | `StrategyMapping` (identities); the model resident in the `StrategicMind` worker with the inline fallback; the tick; restrict rules (expressions, modes, authority); the journal; the inspector's model page | live losses and trades move the model's holdings, treasury and tension in a testbed; replay reproduces a run |
-| 3 | `feat/strategy-save` | the strategic kinds of 7.1 in the binary savegame system (`SaveSchema.define`, `SaveGame.registerSection`, `SaveMigrations.register`, on `feat/savegame`): renames, tombstones, deprecation; fixture saves; the release check of 7.5. Stacked on `feat/savegame` | every rule in 7.3 and 7.5 has a passing test, and the fixture of each version loads |
+| 3 | `feat/strategy-save` | the strategic kinds of 7.1 in the binary savegame system (`SaveSchema.component`/`transient`, `SaveGame.section`, `SaveGame.rng`, `SaveMigrations.register`/`rename`, in `Modules/Strategy/Save.lua`, on `feat/savegame`): renames, tombstones, deprecation; fixture saves; the release check of 7.5. Stacked on `feat/savegame` | every rule in 7.3 and 7.5 has a passing test, and the fixture of each version loads |
 | 4 | `feat/strategy-agenda` | the agenda process; decision records with reasons; `DecisionRegistry` and its proposers for the first kinds | decisions about live systems are recorded, with reasons, and not applied by the model |
 | 5 | `feat/strategy-directives` | `DirectiveSystem`, `EffectRegistry`, the project, relations and posture effectors; `FactionPostureComponent` read by the job planner and combat agents; outcome signals; hand-back when a system goes off-screen | the integration tests of section 10 pass |
 | 6 | `feat/strategy-player` | the player's signals, standing and deeds in the chronicle | the player's raids and aid change standing and appear in the chronicle |
@@ -706,7 +717,5 @@ keep long games, since it fixes the saved format.
    once they own stations?
 4. **Modding scope:** may mods replace core rules and effectors outright, or only add and tune (the
    plan)?
-5. **Save system:** the binary savegame session owns it; phase 3 builds on its section and migration
-   API once that is agreed and lands.
-6. **Directive limits:** how hard may a faction's strategy push the live game in a tick (projects
+5. **Directive limits:** how hard may a faction's strategy push the live game in a tick (projects
    and treasury share)?
