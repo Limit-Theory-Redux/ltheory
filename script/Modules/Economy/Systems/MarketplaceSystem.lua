@@ -181,7 +181,7 @@ function MarketplaceSystem:closeOrder(marketplace, order, status)
     if marketplace:removeBid(order) then
         local refund = remaining * order:get(Economy.Price):getPrice()
         if refund > 0 and not AccountManager:deposit(payerAccountOf(order), refund) then
-            Log.Error("[MarketplaceSystem] the %d credits of %s's bid have no account to go back to",
+            Log.Warn("[MarketplaceSystem] the %d credits of %s's bid have no account to go back to",
                 refund, tostring(holder))
         end
     elseif marketplace:removeAsk(order) then
@@ -189,7 +189,7 @@ function MarketplaceSystem:closeOrder(marketplace, order, status)
         if inventory then InventoryManager:reserve(inventory, order, itemId, 0) end
         -- The goods fit: their room was kept (only a smaller hold since would refuse them).
         if inventory and remaining > 0 and not InventoryManager:add(inventory, itemId, remaining) then
-            Log.Error("[MarketplaceSystem] %s has no room for %d returned %s", tostring(holder), remaining,
+            Log.Warn("[MarketplaceSystem] %s has no room for %d returned %s", tostring(holder), remaining,
                 Items:getDefinition(itemId).name)
         end
     end
@@ -441,11 +441,11 @@ function MarketplaceSystem:settle(marketplace, bid, ask, buyer, seller, buyerInv
     InventoryManager:add(buyerInventory, itemType, quantity)
     -- Credits always have an account to go to: the trade needs both issuers, and their accounts.
     if not AccountManager:deposit(AccountManager:accountOf(seller), price * quantity) then
-        Log.Error("[MarketplaceSystem] %s sold %d units with no account to be paid in", tostring(seller), quantity)
+        Log.Warn("[MarketplaceSystem] %s sold %d units with no account to be paid in", tostring(seller), quantity)
     end
     local change = (bid:get(Economy.Price):getPrice() - price) * quantity
     if change > 0 and not AccountManager:deposit(payerAccountOf(bid), change) then
-        Log.Error("[MarketplaceSystem] %s's change of %d credits has no account to go back to", tostring(buyer), change)
+        Log.Warn("[MarketplaceSystem] %s's change of %d credits has no account to go back to", tostring(buyer), change)
     end
 
     for _, order in ipairs({ bid, ask }) do
