@@ -41,9 +41,10 @@ function ThreatSystem:registerVars()
     self.lastHotspotId = 0
 end
 
----Forgets every station's threat, for a new world.
+---Forgets every station's threat and the danger hotspots, for a new world.
 function ThreatSystem:clear()
     self.threat = {}
+    self.hotspots = {}
 end
 
 function ThreatSystem:registerEvents()
