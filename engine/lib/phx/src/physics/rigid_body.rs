@@ -677,6 +677,17 @@ impl RigidBody {
         Vec3::from_na(self.rigid_body.as_ref().angvel())
     }
 
+    /// Sets the linear velocity outright (restoring a saved body), waking it.
+    pub fn set_velocity(&mut self, velocity: &Vec3) {
+        self.rigid_body.as_mut().set_linvel(velocity.to_na(), true);
+    }
+
+    /// Sets the angular velocity outright (restoring a saved body), waking it.
+    #[bind(name = "SetVelocityA")]
+    pub fn set_angular_velocity(&mut self, velocity: &Vec3) {
+        self.rigid_body.as_mut().set_angvel(velocity.to_na(), true);
+    }
+
     /// When disabled, the object will pass through others without colliding.
     /// Physics queries still return it.
     pub fn set_collidable(&mut self, collidable: bool) {

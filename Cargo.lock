@@ -3077,6 +3077,7 @@ dependencies = [
  "byteorder",
  "chrono",
  "cli-table",
+ "crc32fast",
  "criterion",
  "crossbeam",
  "directories",

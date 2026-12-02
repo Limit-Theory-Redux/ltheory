@@ -129,6 +129,14 @@ function RigidBody:getVelocity(result) end
 ---@param result Vec3f [out]
 function RigidBody:getVelocityA(result) end
 
+-- Sets the linear velocity outright (restoring a saved body), waking it.
+---@param velocity Vec3f
+function RigidBody:setVelocity(velocity) end
+
+-- Sets the angular velocity outright (restoring a saved body), waking it.
+---@param velocity Vec3f
+function RigidBody:setVelocityA(velocity) end
+
 -- When disabled, the object will pass through others without colliding.
 -- Physics queries still return it.
 ---@param collidable boolean
