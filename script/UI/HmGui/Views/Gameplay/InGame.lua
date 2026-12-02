@@ -540,6 +540,33 @@ local noticeLabel = UIComponent.Container {
     },
 }
 
+-- While a save is under way (`SaveGame.saving`): what it does and how far it is. The world holds
+-- still while it is captured, then the game runs on while the file is written.
+local SaveGame = require("Core.Save.SaveGame")
+local savingLabel = UIComponent.Container {
+    visible = function() return hudVisible() and SaveGame.saving ~= nil and not SaveGame.saving.done end,
+    align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
+    childrenAlign = { AlignHorizontal.Right, AlignVertical.Top },
+    scale = hudScale,
+    padding = { 40, 30 },
+    contents = {
+        UIComponent.Text {
+            text = function()
+                local job = SaveGame.saving
+                if not job then return "" end
+                if job.holding then
+                    return format("Saving %d%%  -  please don't close the game", math.floor(job.fraction * 100 + 0.5))
+                end
+                return "Writing the save  -  please don't close the game"
+            end,
+            font = "Unageo-Medium",
+            size = 18,
+            color = Color(1.0, 0.86, 0.45, 1.0),
+            outline = true,
+        },
+    },
+}
+
 -- Centre of the screen while the game is paused with P. (The pause menu
 -- replaces this view, so it never shows there.)
 local pausedText = UIComponent.Container {
@@ -749,6 +776,7 @@ InGame:addContent(zoneLine)
 InGame:addContent(scenarioText)
 InGame:addContent(cameraLabel)
 InGame:addContent(noticeLabel)
+InGame:addContent(savingLabel)
 InGame:addContent(pausedText)
 
 return InGame

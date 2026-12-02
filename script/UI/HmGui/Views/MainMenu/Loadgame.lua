@@ -8,6 +8,7 @@ local LoadgameView = UICore.View {
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local GameSave = require("States.GameSave")
+local SaveGame = require("Core.Save.SaveGame")
 
 -- The saved games, newest first (`GameSave.list`): a click loads one. Read again each time the
 -- view opens.
@@ -21,6 +22,7 @@ function LoadgameView:onUpdate(dt) end
 function LoadgameView:onViewOpen(isPageOpen)
     saves = GameSave.list()
     status = ""
+    SaveGame.loadError = nil
 end
 function LoadgameView:onViewClose(isPageClose) end
 
@@ -52,8 +54,9 @@ local contents = {
     },
     UIComponent.MenuLabel {
         x = 0, y = 780, w = MODAL_W, h = 30, size = 18, font = "regular", align = "center", color = MenuStyle.color.dim,
-        text = function() return status end,
-        visible = function() return status ~= "" end,
+        -- Why a load could not start, or why the load failed once it read the save.
+        text = function() return status ~= "" and status or ("Couldn't load it: " .. tostring(SaveGame.loadError)) end,
+        visible = function() return status ~= "" or SaveGame.loadError ~= nil end,
     },
     UIComponent.MenuButton { x = 229, y = 836, w = 132, h = 44, size = 26, title = "Close", callback = switchToMainScreen },
 }

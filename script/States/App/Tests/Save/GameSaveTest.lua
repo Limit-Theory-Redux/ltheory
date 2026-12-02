@@ -144,14 +144,49 @@ function GameSaveTest:onPostSim(data)
     if not self.playerShip or self.historyTimelapse then return end
     self.frames = (self.frames or 0) + 1
     if self.frames == 2 and EXTRA_SHIPS > 0 and not self.loaded then self:spawnExtraShips() end
-    if not self.saved and self.frames >= FRAMES then
+    if not self.saveAsked and self.frames >= FRAMES then self.saveAsked = true end
+    if self.loaded then
+        self.framesAfter = self.framesAfter + 1
+        if self.framesAfter >= FRAMES then
+            Log.Info("GameSaveTest: the loaded game ran %d frames, %d ships, %d stations", self.framesAfter,
+                #SpawnerSystem:getAgents(), #SpawnerSystem:getStations())
+            Log.Info("GameSaveTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
+            self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+        end
+    end
+end
+
+-- The longest frame a save and a load cost while they run, in milliseconds: what the player sees
+-- of them. A save must never stop the game for long.
+local LONGEST_SAVE_FRAME_MS = 250
+
+---Saves and loads the way the menus do, through the frame loop (the input stage runs while the
+---simulation is held): the save is asked for here, so it holds the world from this frame on and
+---what is compared is what it captures.
+function GameSaveTest:onInput(data)
+    local now = Engine:getTime()
+    local frameMs = self.lastFrame and (now - self.lastFrame) * 1000 or 0
+    self.lastFrame = now
+    if self.phase == "saving" or self.phase == "loading" then
+        self.longest[self.phase] = math.max(self.longest[self.phase] or 0, frameMs)
+    end
+    Game.onInput(self, data)
+    if self.saveAsked and not self.phase then
         local agents, dormant = #SpawnerSystem:getAgents(), require("Modules.Presence").DormantShips:count()
         local entities = 0
         for _ in pairs(Registry.entities) do entities = entities + 1 end
         Log.Info("GameSaveTest: saving at frame %d: %d entities, %d ships (%d virtual), %d stations", self.frames, entities,
             agents, dormant, #SpawnerSystem:getStations())
         self.saved = encodeAll()
-        self:check(self:saveGame(SLOT, { name = "GameSaveTest" }), "the game saves")
+        self.longest = {}
+        self.phase = "saving"
+        self.saveClock = TimeStamp.Now()
+        self:check(self:saveGame(SLOT, { name = "GameSaveTest" }), "the game starts saving")
+    elseif self.phase == "saving" and not self.saveJob then
+        Log.Info("GameSaveTest: saved in %.0f ms of frames; the longest frame took %.0f ms", self.saveClock:getElapsed() * 1000,
+            self.longest.saving or 0)
+        self:check((self.longest.saving or 0) < LONGEST_SAVE_FRAME_MS, "no frame of the save took %d ms or more (%.0f)",
+            LONGEST_SAVE_FRAME_MS, self.longest.saving or 0)
         local fixture = os.getenv("LTHEORY_SAVE_FIXTURE")
         if fixture then
             local from = io.open(GameSave.path(SLOT), "rb")
@@ -162,17 +197,17 @@ function GameSaveTest:onPostSim(data)
             to:close()
             Log.Info("GameSaveTest: kept the save as the fixture %s (%d bytes)", fixture, #bytes)
         end
-        -- Loaded at the start of the next frame, as the menus load (`requestLoad`).
-        self:check(self:requestLoad(GameSave.path(SLOT)), "the save can be loaded")
-        return
-    end
-    if self.loaded then
-        self.framesAfter = self.framesAfter + 1
-        if self.framesAfter >= FRAMES then
-            Log.Info("GameSaveTest: the loaded game ran %d frames, %d ships, %d stations", self.framesAfter,
-                #SpawnerSystem:getAgents(), #SpawnerSystem:getStations())
+        self.phase = "loading"
+        self.loadClock = TimeStamp.Now()
+        self:check(self:requestLoad(GameSave.path(SLOT)), "the save starts loading")
+    elseif self.phase == "loading" and not self.loadJob then
+        Log.Info("GameSaveTest: loaded in %.0f ms of frames; the longest frame took %.0f ms", self.loadClock:getElapsed() * 1000,
+            self.longest.loading or 0)
+        self:check(self.loaded == true, "the save loaded: %s", tostring(self.loadError))
+        self.phase = "done"
+        if not self.loaded then
             Log.Info("GameSaveTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
-            self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+            self:quit(Core.ExitCode.Failure)
         end
     end
 end

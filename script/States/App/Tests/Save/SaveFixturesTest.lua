@@ -42,6 +42,7 @@ function SaveFixturesTest:next()
         return self:quit((self.failed or 0) == 0 and #self.list > 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
     end
     self.current, self.loaded, self.framesAfter = path, false, 0
+    self.loadError = nil
     local ok, err = self:requestLoad(path)
     self:check(ok, "%s is accepted: %s", path, tostring(err))
     if not ok then return self:next() end
@@ -65,6 +66,12 @@ function SaveFixturesTest:onInput(data)
         self:next()
     end
     Game.onInput(self, data)
+    -- A load that ended without its world (refused, failed): reported, and on to the next.
+    if self.current and not self.loaded and not self.loadJob and self.framesAfter == 0 then
+        self:check(false, "%s loads: %s", self.current, tostring(self.loadError))
+        self.current = nil
+        self:next()
+    end
 end
 
 function SaveFixturesTest:onPostSim(data)
