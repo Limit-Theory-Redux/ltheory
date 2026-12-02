@@ -34,6 +34,8 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 ---@field labels boolean|nil Cluster names in the cluster view
 ---@field size (fun(system: GalaxySystem): number)|nil A scale for each system's size (1: as drawn)
 ---@field marker (fun(system: GalaxySystem): string|nil)|nil "capital" (a dot inside a ring) or "ring"
+---@field ring (fun(system: GalaxySystem): number|nil, number, number, number)|nil r, g, b, a of a wide ring
+--- round the system, outside a marker's; nil for none
 ---@field label (fun(system: GalaxySystem): string|nil)|nil A name to write next to the system
 
 
@@ -259,6 +261,13 @@ function GalaxyMap:draw(x0, y0, w, h, options)
         else
             DrawEx.PointGlow(x, y, size * 4, paint(glow, r, g, b, 0.35))
             DrawEx.Circle(x, y, size, paint(ink, r, g, b, 1))
+        end
+        if options.ring then
+            local rr, rg, rb, ra = options.ring(s)
+            if rr then
+                local ring = math.max(size, 3) * 1.6
+                Imm.Shape(Shape.Ring, x - ring * 3, y - ring * 3, ring * 6, ring * 6, paint(ink, rr, rg, rb, ra or 1), ring * 2.4)
+            end
         end
         local marker = options.marker and options.marker(s)
         if i == highlight or marker then
