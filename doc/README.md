@@ -24,6 +24,7 @@
    - [Sensors](script/sensors.md)
    - [HUD feeds](script/hud-feeds.md)
    - [HUD elements](script/hud-elements.md)
+   - [HUD profile](script/hud-profile.md)
    - [HUD holograms](script/hud-holograms.md)
 1. [Full structure](LTheory%20Full%20Restructure.md)
 1. [Control keys](GameControlKeys.txt)
