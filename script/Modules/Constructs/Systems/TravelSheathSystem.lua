@@ -23,9 +23,6 @@ local ffi = require("ffi")
 ---@class TravelSheathSystem
 ---@overload fun(self: TravelSheathSystem): TravelSheathSystem class internal
 ---@overload fun(): TravelSheathSystem class external
--- Defined below; the event handlers ask it for a hull's field.
-local fieldOf
-
 local TravelSheathSystem = Class("TravelSheathSystem", function(self)
     self:registerVars()
     self:registerEvents()
@@ -45,9 +42,8 @@ function TravelSheathSystem:registerEvents()
     JumpEvents:subscribe(function(kind, ship, _, _, virtual)
         if virtual then return end
         if kind == JumpEvents.Spool then
-            -- The gas gathers round it while its drive charges; its hull's field bakes meanwhile.
+            -- The gas gathers round it while its drive charges.
             self.sheaths[ship.id] = { ship = ship, age = 0, charging = true }
-            fieldOf(ship)
         elseif kind == JumpEvents.Abort then
             self.sheaths[ship.id] = nil
         elseif kind == JumpEvents.Depart then
@@ -78,7 +74,6 @@ function TravelSheathSystem:onPreRender(e)
         if s.out then s.out = s.out + dt end
         if not Registry:hasEntity(s.ship) or (s.out and s.out >= outS) then self.sheaths[id] = nil end
     end
-    self:bake()
     self:fillVolumes()
 end
 
@@ -119,56 +114,15 @@ local function volumeStyle()
     return tonumber(os.getenv('LTHEORY_SHEATH_STYLE')) or Config.render.travelFx.sheath.volume.style
 end
 
--- The hulls' distance fields (Shared/Helpers/HullField), by their first mesh: { version, field }, or
--- { version, job, spent } while one is being baked. Weak, so a hull that is gone takes its field
--- with it.
-local fields = setmetatable({}, { __mode = "k" })
--- Seconds a frame may spend baking fields.
-local BAKE_BUDGET_S = 0.004
-
----The distance field of `ship`'s hull, or nil while it is being baked (a little each frame,
----`TravelSheathSystem:bake`) and for a ship with no meshes. Asking starts the bake, and again when
----the hull's meshes change.
+---The distance field of `ship`'s hull (its first mesh; Shared/Helpers/HullField), baked now if the
+---ship generator didn't already; nil for a ship with no meshes.
 ---@param ship Entity
 ---@return table|nil
-fieldOf = function(ship)
+local function fieldOf(ship)
     local render = Registry:hasEntity(ship) and ship:get(Rendering.Render)
     local meshes = render and render:getMeshes()
     if not meshes or not meshes[1] then return nil end
-    local version = 0
-    for _, mm in ipairs(meshes) do version = version + mm.mesh:getVersion() end
-    local key = meshes[1].mesh
-    local entry = fields[key]
-    if entry and entry.version == version then return entry.field and entry or nil end
-    local list = {}
-    for i, mm in ipairs(meshes) do list[i] = mm.mesh end
-    fields[key] = { version = version, job = HullField.job(list), spent = 0 }
-    return nil
-end
-
----Works on the fields being baked, for at most `BAKE_BUDGET_S` this frame.
-function TravelSheathSystem:bake()
-    local left = BAKE_BUDGET_S
-    for key, entry in pairs(fields) do
-        if entry.job then
-            if left <= 0 then return end
-            local started = os.clock()
-            local field = entry.job.step(left)
-            entry.frames = (entry.frames or 0) + 1
-            local spent = os.clock() - started
-            left, entry.spent = left - spent, entry.spent + spent
-            if field ~= nil then
-                entry.job = nil
-                if field then
-                    entry.field = field
-                    Log.Debug("[TravelSheath] baked a hull field %dx%dx%d in %.1f ms of work, %d frames",
-                        field.nx, field.ny, field.nz, entry.spent * 1000, entry.frames or 0)
-                else
-                    fields[key] = nil
-                end
-            end
-        end
-    end
+    return HullField.of(meshes[1].mesh)
 end
 
 ---Hands the sheaths' glowing gas to the renderer (`RenderCoreSystem.travelVolumes`): the ships
@@ -209,16 +163,15 @@ function TravelSheathSystem:fillVolumes()
         if #volumes >= most then break end
         local id = order[i]
         local s = self.sheaths[id]
-        local baked = fieldOf(s.ship)
+        local field = fieldOf(s.ship)
         local slot, slotX, slotY
-        if baked then slot, slotX, slotY = HullFieldAtlas.place(baked.field) end
+        if field then slot, slotX, slotY = HullFieldAtlas.place(field) end
         if slot then
             local rbc = s.ship:get(Physics.RigidBody)
             local body = rbc:getRigidBody()
             local pos, rot = body:getPos(), body:getRot()
             local f, u = rot:getForward(), rot:getUp()
             local strength, stretch, dissolve, _, ball = envelope(s)
-            local field = baked.field
             volumes[#volumes + 1] = {
                 x = pos.x, y = pos.y, z = pos.z, scale = rbc:getScale(),
                 fx = f.x, fy = f.y, fz = f.z, ux = u.x, uy = u.y, uz = u.z,

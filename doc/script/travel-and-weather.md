@@ -80,10 +80,10 @@ The cost stays down without changing the picture:
 On an M1 Air at 2560x1440 a ship filling much of the view costs about 5 ms a frame on `high` and
 3.5 ms on `low`; a fleet of a dozen ships in view costs no measurable time over none, as each is
 small on screen. Each hull has a distance field (`Shared/Helpers/HullField.lua`): a coarse grid
-round its meshes, baked from the meshes themselves, so any hull the generators build works. The
-bake starts as the drive spools up and runs in slices (4 ms a frame across all the ships baking,
-`TravelSheathSystem:bake`), so it never holds a frame up; a big hull takes a few dozen frames, and
-it runs again when the meshes change. The field keeps the gas out of the hull, bends the flow of its wisps along the surface, and
+round its mesh, baked from the mesh itself, so any hull the generators build works. The engine bakes
+it (`render/hull_field.rs`, under a millisecond to about one for a ship's hull) when the ship
+generator makes the hull, once for a design, whose ships all share it; a hull whose mesh changed is
+baked again the next time its gas is drawn. The field keeps the gas out of the hull, bends the flow of its wisps along the surface, and
 sets them swirling where the flow leaves the hull's edges and behind its stern. `volume.style` 2
 draws a bow shock instead (a streaked shell opening back from a point ahead of the nose).
 
