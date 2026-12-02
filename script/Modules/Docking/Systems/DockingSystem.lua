@@ -98,17 +98,26 @@ local function freePort(station, ports)
 end
 
 ---Sends a docked ship that `yieldRule` names out of the station's ports, for `ship`. A virtual ship
----leaves at once; one in the scene glides out, and its port is free when it has left.
+---leaves at once; one in the scene glides out, and its port is free when it has left. While a ship
+---is still leaving for `ship`, no other is sent out: one port is enough for one arrival.
 ---@param ship Entity The ship that needs a port
 ---@param station Entity
 ---@param ports DockingPortsComponent
 function DockingSystem:evictFor(ship, station, ports)
     if not self.yieldRule then return end
     for _, port in ipairs(ports:getPorts()) do
+        local holder = port.occupant and alive(port.occupant)
+        local docking = holder and holder:get(Docking.Docking)
+        if docking and docking:getPhase() == Enums.DockingPhase.Leaving and docking.evictedFor == ship.id then
+            return
+        end
+    end
+    for _, port in ipairs(ports:getPorts()) do
         local holder = port.occupant and port.occupant ~= ship.id and alive(port.occupant)
         local docking = holder and holder:get(Docking.Docking)
         if docking and docking:getPhase() == Enums.DockingPhase.Docked and self.yieldRule(holder) then
             Log.Debug("[Docking] %s leaves its port at %s for %s", tostring(holder), tostring(station), tostring(ship))
+            docking.evictedFor = ship.id
             self:undock(holder)
             return
         end
