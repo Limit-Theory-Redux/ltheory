@@ -6,8 +6,10 @@ local Recorder = require("Shared.History.Recorder")
 -- Design: doc/script/history.md
 
 ---A new universe's history, at generation: runs the coarse civilization model (`Shared/History`) for
----`years` over a galaxy of `systems` from the game's seed, and seeds the star system's planned economy
----(`EconomyLayoutComponent`) from its present (`Shared.History.Seeder`) before the spawner populates it.
+---`years` over the game's galaxy (or a stand-in of `systems` systems) from the game's seed, and seeds
+---the star system's planned economy (`EconomyLayoutComponent`) from its present
+---(`Shared.History.Seeder`) before the spawner populates it: the galaxy's start system's factions, with
+---their names and relations, become the system's.
 ---The chronicle and what the system took from the history are kept (`last`) for the game to show; with
 ---`record`, so are a frame every `record` years (`Shared.History.Recorder`) and the annals, for its
 ---timelapse.
@@ -51,8 +53,18 @@ function Genesis:seed(seed, years, systems, galaxy, record)
     self.last = { years = years, seconds = seconds, events = model.events, model = model, taken = taken,
         frames = frames, annals = annals }
     if taken then
-        Log.Info("Genesis: %d years of %d systems in %.2f s; the system is %s's (era %d, %d systems, %d wars now), %.1f times the planned stations",
-            years, systems, seconds, taken.faction.name, taken.faction.era, taken.factionSystems, taken.faction.wars, taken.scale)
+        Log.Info("Genesis: %d years of %d systems in %.2f s; the system is %s (history system %d)%s, %.1f times the planned stations; %d factions:",
+            years, systems, seconds, taken.system.name or "unnamed", taken.system.id, taken.settled and ", settled by its neighbours" or "",
+            taken.scale, #taken.factions)
+        for _, entry in ipairs(taken.factions) do
+            local f = entry.faction
+            Log.Info("Genesis:   %s (era %d, %d wars): %d stations, %d haulers, %d miners, %d fighters",
+                f.name, f.era, f.wars, entry.stations, entry.haulers, entry.miners, entry.fighters)
+        end
+        for _, r in ipairs(taken.relations) do
+            Log.Info("Genesis:   %s and %s: %s (%.2f)", taken.factions[r.a].faction.name, taken.factions[r.b].faction.name,
+                r.war and "at war" or "at peace", r.disposition)
+        end
     end
     return true
 end

@@ -720,8 +720,9 @@ local function scaled(count, density)
 end
 
 ---Builds the star system's planned economy (`EconomyLayoutComponent`, from its generation) into the
----scene: the factions, each with a leader that owns its stations and ships, the stations, the ore
----fields, and the ships, their numbers scaled by `density` (1 as planned, 0 none).
+---scene: the factions, each with a leader that owns its stations and ships, and their relations to
+---each other where the plan has them (a history's), the stations, the ore fields, and the ships, their
+---numbers scaled by `density` (1 as planned, 0 none).
 ---@param planets Entity[] The system's planets
 ---@param density number|nil
 ---@return boolean populated False without a layout, planets or density
@@ -734,21 +735,42 @@ function SpawnerSystem:populate(planets, density)
     local layout = layoutCmp:getLayout()
     planets = byOrbit(planets)
 
-    for _, plan in ipairs(layout.factions) do
+    local planned = {}
+    for i, plan in ipairs(layout.factions) do
         local rng = RNG.Create(plan.seed)
-        local _, leader = self:spawnFaction({ type = plan.type, seed = plan.seed, credits = plan.credits })
+        local faction, leader = self:spawnFaction({ type = plan.type, name = plan.name, seed = plan.seed, credits = plan.credits })
+        planned[i] = faction
         local stations = {}
         for _, place in ipairs(plan.stations) do
             stations[#stations + 1] = self:spawnStation({ kind = place.kind, position = positionOf(planets, place), owner = leader, seed = rng:get31() })
         end
+        -- A faction without stations gathers its ships at its place, round it.
+        local gather = #stations == 0 and plan.place and positionOf(planets, plan.place)
+        local spread = ScaleConfig:toGameUnits(8e3, "starSystem")
         local index = 0
         for _, ships in ipairs({ { "Hauler", plan.haulers }, { "Miner", plan.miners }, { "Fighter", plan.fighters } }) do
             for _ = 1, scaled(ships[2] or 0, density) do
                 index = index + 1
-                local station = stations[(index - 1) % #stations + 1]
-                self:spawnAgent({ kind = ships[1], position = self:besideStation(station, index), owner = leader,
-                    seed = self:designSeed(leader, ShipKinds[ships[1]], rng) })
+                local position
+                if #stations > 0 then
+                    position = self:besideStation(stations[(index - 1) % #stations + 1], index)
+                elseif gather then
+                    local angle = index * 2.39996
+                    position = Position(gather.x + math.cos(angle) * spread, gather.y, gather.z + math.sin(angle) * spread)
+                end
+                if position then
+                    self:spawnAgent({ kind = ships[1], position = position, owner = leader,
+                        seed = self:designSeed(leader, ShipKinds[ships[1]], rng) })
+                end
             end
+        end
+    end
+    -- Relations between the planned factions (a history's), both ways; the rest stay as made.
+    for _, r in ipairs(layout.relations or {}) do
+        local a, b = planned[r.a], planned[r.b]
+        if a and b then
+            FactionManager:setBaseline(a, b, r.baseline or r.disposition)
+            FactionManager:setRelation(a, b, r.disposition)
         end
     end
     for _, field in ipairs(layout.oreFields) do
