@@ -4,13 +4,7 @@ local InGame = UICore.View {
     noDarken = true -- in-game overlay: never dim the game view
 }
 
-local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
-local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem")
-local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
-local ConstructComponents = require("Modules.Constructs.Components")
-local CoreComponents      = require("Modules.Core.Components")
-local PhysicsComponents   = require("Modules.Physics.Components")
-local RenderComp          = require("Modules.Rendering.Components").Render
+local HudFeeds            = require("Modules.UI.HudFeeds")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local PlayerSalvageSystem = require("Modules.Player.Systems.PlayerSalvageSystem")
@@ -18,7 +12,8 @@ local DockedScreen        = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen
 
 -- NOTE: in-game input (pause, map, camera, autopilot) is owned by
 -- LimitTheoryRedux:onInput and the PlayerController; the In_Game view only
--- draws.
+-- draws. It draws from the HUD feeds alone: everything it shows of the game
+-- comes through HudFeeds, which refreshes them each frame.
 
 -- Set by LimitTheoryRedux: the player's controller (ship and camera mode), and
 -- whether the HUD is shown (hidden by the HUD toggle and in the 3D map).
@@ -67,11 +62,8 @@ local function flightHudVisible()
 end
 
 ------------------------------------------------------------------------------
--- Speed tape, curved around the reticle on its left (Components/Hud/SpeedTape).
-
--- ShipFlightSystem multiplies the thrust by 1 + BOOST_GAIN x boost; with linear drag the
--- top speed scales with the thrust, so full boost multiplies it by the same factor.
-local BOOST_SPEED_FACTOR = 1 + ShipFlightSystem.BOOST_GAIN
+-- Speed tape, curved around the reticle on its left (Components/Hud/SpeedTape),
+-- drawn from the flight feed.
 
 -- Sized like the rest of the HUD: to the window height, times the UI Scale setting.
 -- It reads the player's ship, so it shows only while the camera is on that ship: flying it, or the
@@ -89,8 +81,8 @@ local speedTape = UIComponent.SpeedTape {
 
 ------------------------------------------------------------------------------
 -- Your ship's panel at the bottom left (Components/Hud/ShipPanel): its
--- hologram, shield and hull. Settings > HUD says whether it is always on or
--- pops up on a hit, and for how long.
+-- hologram, shield and hull, from the ship feed. Settings > HUD says whether it
+-- is always on or pops up on a hit, and for how long.
 
 local shipPanel = UIComponent.ShipPanel {
     visible = hudVisible,
@@ -98,67 +90,6 @@ local shipPanel = UIComponent.ShipPanel {
     mode = function() return GameState.ui.hudShipPanel end,
     popupTime = function() return GameState.ui.hudPopupTime end,
 }
-
--- A RenderComp's mesh list ({ mesh, material } pairs) as the meshes alone.
-local meshesOf = setmetatable({}, { __mode = "k" })
--- The ship's rotation the frame before, to tell how fast it turns.
-local lastRot = {}
-
-local function updateShipPanel(ship, dt)
-    local rend = ship:get(RenderComp)
-    local list = rend and rend:getMeshes()
-    if not list or #list == 0 then
-        shipPanel:update(nil)
-        return
-    end
-    local meshes = meshesOf[list]
-    if not meshes then
-        meshes = {}
-        for i, entry in ipairs(list) do meshes[i] = entry.mesh end
-        meshesOf[list] = meshes
-    end
-
-    local health = ship:get(CoreComponents.Health)
-    local defense = ship:get(ConstructComponents.Defense)
-    local hull = health and health:getCurrentHealth() / math.max(1e-6, health:getMaxHealth()) or 1
-    local shield = defense and defense:getMaxShield() > 0
-        and defense:getCurrentShield() / defense:getMaxShield() or 0
-
-    -- How fast it turns, about its own axes: the rotation since the frame
-    -- before (conj(before) * now), as an angle per second.
-    local turn = { 0, 0, 0 }
-    local rbCmp = ship:get(PhysicsComponents.RigidBody)
-    local rb = rbCmp and rbCmp:getRigidBody()
-    if rb then
-        local q = rb:getRot()
-        local p = lastRot
-        if p.ship == ship and dt > 0 then
-            local w = p.w * q.w + p.x * q.x + p.y * q.y + p.z * q.z
-            local x = p.w * q.x - p.x * q.w - p.y * q.z + p.z * q.y
-            local y = p.w * q.y + p.x * q.z - p.y * q.w - p.z * q.x
-            local z = p.w * q.z - p.x * q.y + p.y * q.x - p.z * q.w
-            local sign = w < 0 and -2 or 2
-            turn[1], turn[2], turn[3] = sign * x / dt, sign * y / dt, sign * z / dt
-        end
-        p.ship, p.x, p.y, p.z, p.w = ship, q.x, q.y, q.z, q.w
-    end
-
-    shipPanel:update({ meshes = meshes, shield = shield, hull = hull, turn = turn }, dt)
-end
-
-local function updateSpeedTape(ship, dt)
-    local drive = ship:get(ConstructComponents.TravelDrive)
-    local state = drive and drive:getState()
-    local maxSpeed = ConstructComponents.FlightProfile.ProfileOf(ship).maxSpeed
-    local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
-    speedTape:update({
-        speed = ShipFlightSystem:getSpeed(ship),
-        maxSpeed = maxSpeed,
-        boostSpeed = maxSpeed * BOOST_SPEED_FACTOR,
-        travelSpeed = maxSpeed * GravityWellSystem:getMaxDriveSpeedAt(rb:getPos()),
-        travel = state == "active" or state == "decelerating",
-    }, dt)
-end
 
 ------------------------------------------------------------------------------
 -- Travel drive text: blinks while charging (faster as it nears 100%), steady
@@ -169,11 +100,11 @@ local DRIVE_FADE_TIME = 0.5 -- seconds
 
 local blinkPhase, driveFadeLeft = 0, 0
 
-local function updateDrive(ship, dt)
-    local drive = ship:get(ConstructComponents.TravelDrive)
-    local state = drive and drive:getState() or "idle"
+---@param nav HudNavigationFeed
+local function updateDrive(nav, dt)
+    local state = nav.driveState
     if state == "charging" then
-        local progress = math.min(1, drive:getChargeProgress())
+        local progress = nav.driveCharge
         blinkPhase = (blinkPhase + dt * (BLINK_HZ_START + (BLINK_HZ_FULL - BLINK_HZ_START) * progress)) % 1
         hud.driveText = string.format("TRAVEL DRIVE CHARGING  %d%%", math.floor(progress * 100))
         hud.driveAlpha = 0.35 + 0.65 * (0.5 + 0.5 * math.cos(blinkPhase * 2 * math.pi))
@@ -209,11 +140,11 @@ end
 -- that changes its length moves nothing else.
 local READOUT_PERIOD_S = 0.25
 
-local route = {} -- `AutoPilotSystem:getRoute`'s table, refilled at each reading
 local readoutLeft, readoutActive = 0, false
 
-local function updateAutopilot(ship, dt)
-    if not AutoPilotSystem:isActive(ship) then
+---@param nav HudNavigationFeed
+local function updateAutopilot(nav, dt)
+    if not nav.autopilot then
         hud.autopilot, readoutActive = NO_AUTOPILOT, false
         return
     end
@@ -221,27 +152,23 @@ local function updateAutopilot(ship, dt)
     if readoutActive and readoutLeft > 0 then return end
     readoutActive, readoutLeft = true, READOUT_PERIOD_S
 
-    local progress = AutoPilotSystem:getProgress(ship)
     local reading = {
-        title = "AUTOPILOT  ›  " .. targetName(AutoPilotSystem:getTargetName(ship)),
+        title = "AUTOPILOT  ›  " .. targetName(nav.autopilotTarget),
         distance = "", eta = "", next = "", hint = "N to cancel",
     }
-    if AutoPilotSystem:isPlanning(ship) then
+    if nav.autopilotPlanning then
         reading.eta = "planning…"
-    elseif progress and progress.eta and progress.eta > 0 then
-        reading.eta = "·  ETA " .. UniverseScaleConfig:formatDuration(progress.eta)
+    elseif nav.autopilotEta > 0 then
+        reading.eta = "·  ETA " .. UniverseScaleConfig:formatDuration(nav.autopilotEta)
     end
-    local shipPos = ship:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
     -- To the target's centre (or the target point), not to the stop short of it.
-    local targetPos = AutoPilotSystem:getTargetPosition(ship)
-    if targetPos then
-        reading.distance = "·  " .. UniverseScaleConfig:formatDistance(shipPos:distance(targetPos))
+    if nav.autopilotDistance then
+        reading.distance = "·  " .. UniverseScaleConfig:formatDistance(nav.autopilotDistance)
     end
     -- The next waypoint, when the plan has corners left: how far it is and how many are to go.
-    local corners = AutoPilotSystem:getRoute(ship, route)
-    if corners and #corners >= 2 then
+    if nav.autopilotNext then
         reading.next = string.format("·  next %s  ·  %d to go",
-            UniverseScaleConfig:formatDistance(shipPos:distance(corners[1])), #corners - 1)
+            UniverseScaleConfig:formatDistance(nav.autopilotNext), nav.autopilotToGo)
     end
     hud.autopilot = reading
 end
@@ -257,12 +184,10 @@ local function thousands(n)
     return (grouped:gsub("^,", ""))
 end
 
-local function updateZone(ship)
-    local well = ship:get(PhysicsComponents.GravityWell)
-    local zoneType = well and well:getZoneType() or Enums.GravityWellZone.OpenSpace
-    local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
+---@param nav HudNavigationFeed
+local function updateZone(nav)
     hud.zoneText = string.format("Zone: %s  ·  Travel cap ×%s",
-        Enums.GravityWellZoneNames[zoneType], thousands(GravityWellSystem:getMaxDriveSpeedAt(rb:getPos())))
+        Enums.GravityWellZoneNames[nav.zoneType], thousands(nav.travelCap))
 end
 
 ------------------------------------------------------------------------------
@@ -274,15 +199,16 @@ local SWITCH_MESSAGE_TIME, SWITCH_FADE_TIME = 2.0, 0.5 -- seconds
 
 local lastCameraMode, switchMessageLeft = nil, 0
 
-local function updateCamera(player, dt)
-    local mode = player:getMode()
+---@param view HudViewFeed
+local function updateCamera(view, dt)
+    local mode = view.cameraMode
     if lastCameraMode ~= nil and mode ~= lastCameraMode then
         switchMessageLeft = SWITCH_MESSAGE_TIME
     end
     lastCameraMode = mode
 
-    local name = CAMERA_NAMES[player:getModeName()] or player:getModeName()
-    if not player:isPiloting() then
+    local name = CAMERA_NAMES[view.cameraName] or view.cameraName
+    if not view.piloting then
         hud.cameraText = string.format("%s CAMERA  ·  ship not controlled  ·  C to switch", name:upper())
         hud.cameraAlpha = 1
     elseif switchMessageLeft > 0 then
@@ -297,9 +223,12 @@ end
 
 ------------------------------------------------------------------------------
 
+--- The player whose ship the HUD shows; nil = none. The HUD feeds follow the
+--- same player.
 ---@param player PlayerController|nil
 function InGame:setPlayer(player)
     self.player = player
+    HudFeeds:setPlayer(player)
     lastCameraMode, switchMessageLeft = nil, 0 -- no "camera switched" message for a new game
 end
 
@@ -357,17 +286,19 @@ function InGame:onUpdate()
     local dt = lastTime and math.min(0.1, now - lastTime) or 0
     lastTime = now
 
-    local player = self.player
-    local ship = player and player:getShip()
-    if not ship then return end
+    if not (self.player and HudFeeds.flight) then return end -- no ship
 
-    updateSpeedTape(ship, dt)
-    updateShipPanel(ship, dt)
-    updateDrive(ship, dt)
-    updateAutopilot(ship, dt)
-    updateZone(ship)
+    speedTape:update(HudFeeds.flight, dt)
+    if HudFeeds.ship then
+        shipPanel:update(HudFeeds.ship, dt)
+    else
+        shipPanel:update(nil) -- no time passes for the panel while it has nothing to show
+    end
+    updateDrive(HudFeeds.navigation, dt)
+    updateAutopilot(HudFeeds.navigation, dt)
+    updateZone(HudFeeds.navigation)
     hud.overlayLines = self.overlayLines and self.overlayLines() or NO_LINES
-    updateCamera(player, dt)
+    updateCamera(HudFeeds.view, dt)
     updateDocking()
     noticeLeft = math.max(0, noticeLeft - dt)
     hud.noticeAlpha = math.min(1, noticeLeft / NOTICE_FADE)

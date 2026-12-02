@@ -36,9 +36,9 @@ user.ini):
   after the last hit, fading in and out.
 - **Always on**.
 
-The In_Game view feeds the panel every frame from the player's ship: its
-meshes (`RenderComp`), its hull (`Core.Health`), its shield (`Defense`) and
-how fast it turns (from its rotation since the frame before):
+The In_Game view feeds the panel every frame from the `ship` feed (see
+[HUD feeds](hud-feeds.md)): the ship's meshes, its shield and hull, and how
+fast it turns (from its rotation since the frame before):
 
 ```lua
 local panel = UIComponent.ShipPanel {

@@ -30,8 +30,8 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SensorComponents = require("Modules.Sensors.Components")
 local SensorSystem = require("Modules.Sensors.Systems.SensorSystem")
 local SensorModel = require("Modules.Sensors.SensorModel")
-local SensorPicture = require("Modules.Sensors.SensorPicture")
 local SensorTuning = require("Modules.Sensors.SensorTuning")
+local HudFeeds = require("Modules.UI.HudFeeds")
 local Setups = require("Config.Scenarios.SensorTestbedSetups")
 
 -- A star is seen across its whole system: its signature is scaled so that at
@@ -463,8 +463,9 @@ return {
                 end
             end
         end
-        local body = game.playerShip:get(PhysicsComponents.RigidBody)
-        sensorHud:update(SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp()), dt)
+        -- the sensor feed follows the sensor update at once, so the HUD never lags it
+        HudFeeds:updateSensor(game.playerShip)
+        sensorHud:update(HudFeeds.sensor, dt)
         tuningPanel:update(data.tuning.shown
             and { sensor = sensor, hull = data.hull, selected = data.tuning.selected } or nil)
     end,

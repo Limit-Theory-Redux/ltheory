@@ -146,13 +146,15 @@ dashed ring) stays where it was last seen, fading for a ship, and the target
 panel shows the memory grey with scan lines. Objects it has classed don't
 merge into anonymous blobs.
 
-Feed it a `SensorPicture` every frame:
+Feed it the sensor feed (a `SensorPicture`, see [HUD feeds](hud-feeds.md))
+every frame, right after the sensor system has updated:
 
 ```lua
 local hud = UIComponent.SensorHud {}
 -- every frame
-local body = ship:get(PhysicsComponents.RigidBody)
-hud:update(SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp()), dt)
+SensorSystem:update(dt)
+HudFeeds:updateSensor(ship)
+hud:update(HudFeeds.sensor, dt)
 ```
 
 A scenario shows its own HUD components by listing them in its `hud` field

@@ -25,6 +25,7 @@
    - [Asteroids](script/asteroids.md)
    - [HmGui](../script/UI/HmGui/README.md)
    - [Sensors](script/sensors.md)
+   - [HUD feeds](script/hud-feeds.md)
    - [HUD holograms](script/hud-holograms.md)
    - [Light shafts through ring and belt dust](script/ring-dust-shafts.md)
    - [The star's shadow map](script/star-shadows.md)
