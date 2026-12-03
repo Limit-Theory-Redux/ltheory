@@ -34,6 +34,11 @@ Config.gen = {
     economyDensity                   = 1.0,
     economyDensities                 = { { name = "Off", value = 0 }, { name = "Light", value = 0.5 },
                                          { name = "Normal", value = 1.0 }, { name = "Busy", value = 2.0 } },
+    -- A new universe's history (doc/script/history.md): the years of civilizations it runs before the
+    -- game starts, over a galaxy of this many systems, and the star system's economy is seeded from its
+    -- present. 0 years plays the planned economy as it is.
+    historyYears                     = 2000,
+    historySystems                   = 200,
 
     uniqueShips                      = true,
     shipRes                          = 8,
