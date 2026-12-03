@@ -28,6 +28,15 @@ Config.gen.asteroids = {
     -- fine enough for chips and caves up close, the rest the legacy meshes' grids
     -- (96 / 1.5^n), so a belt of mostly distant rocks draws no more vertices than before
     lodResolutions = { 144, 64, 43, 28, 19, 13, 8, 6 },
+    -- The mesh each level of a belt's instanced rocks draws (InstanceField's levels: a radius on
+    -- screen of 32 px and up, then 16, 8, 4... at 720 lines): the LOD whose grid has a cell
+    -- every ~1.5 px across the rock at that size
+    beltLodMap = { 2, 4, 6, 7, 8, 8, 8, 8 },
+    -- Rocks spawned as entities near the player draw the coarsest LOD whose grid has a cell
+    -- every `lodPixelsPerCell` pixels across them on screen (AsteroidFieldSystem:updateLods); at
+    -- most `fieldFinestMax` at once draw the finest (the nearest first), the rest one coarser
+    lodPixelsPerCell = 1.5,
+    fieldFinestMax = 4,
     -- Every procedural mesh is scaled to this bounding radius, so an instance's
     -- scale is its radius (as the sphere colliders assume)
     radius = 1.0,

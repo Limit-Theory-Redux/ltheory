@@ -64,6 +64,11 @@ Config.render.spaceLight = {
         cascades        = { 0.12, 3.0, 40.0 },
         depthRange      = 150,           -- how far along the light casters are kept (world units, either side)
         casterMaxRadius = 5,             -- bigger bodies don't cast into the map
+        -- Casters with levels of detail (asteroids spawned as entities) draw, per cascade, the
+        -- coarsest whose grid cell is at most this many texels, and none where they cover
+        -- fewer texels than this
+        casterTexelsPerCell = 2,
+        casterMinTexels  = 4,
         normalOffset    = 1.5,           -- a receiver is pushed off its surface by this many texels
         depthBias       = 1.5,           -- and tested with this much slack (texels)
         -- The dust of asteroid fields (rings, belts) round the eye, one of the
