@@ -98,6 +98,7 @@ layout(std140) uniform Params {
     float shaftDust;        // extinction per world unit where densest
     float dustAmbient;      // share of the nebula's light it scatters
     float dustReach;        // the outermost cascade's half extent: the dust thins out past it
+    float dustPhaseMax;     // the most its forward lobe brightens it toward the star (x its mean)
     // The previous frame: its view-projection (rows, camera-relative to its eye) and
     // xyz the eye's move since (world units); w how much of its froxels to keep (0: none)
     vec4 prevViewProj[4];
@@ -356,7 +357,7 @@ void main() {
       // A milder forward lobe than the clouds' (Henyey-Greenstein, mean 1), so
       // looking toward the star doesn't flood the view
       const float g = 0.3;
-      float phase = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * dot(V, lightDir), 1.5);
+      float phase = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * dot(V, lightDir), 1.5), dustPhaseMax);
       vec3 sunLight = lightColor * nebulaLightTint(lightDir, spaceLightTint);
       light += dens * (sunLight * (phase * vis) + spaceFogColor(V) * dustAmbient);
       sigma += dens;
