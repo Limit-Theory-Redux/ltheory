@@ -28,6 +28,7 @@ Config.render.spaceLight = {
         cellScale    = 6000,                 -- world units per cell of the haze's noise (its finer octaves: halves of it)
         stormSun     = 0.35,                 -- how much of the star's light the storms' lumps catch
         history      = 0.85,                 -- how much of the previous frames each froxel keeps (smooths the slices)
+        detailHistory = 0.85,                -- how much of the previous frames the nebulae's and storms' detail keeps
         historyCut   = 2000,                 -- world units the eye moves in a frame that drop the history (a jump)
     },
     -- Screen-space ambient occlusion of the ambient light and planetshine
