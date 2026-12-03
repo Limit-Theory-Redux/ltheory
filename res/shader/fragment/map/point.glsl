@@ -22,10 +22,11 @@ void main() {
   float pulse = vMisc.y;
   float time = vMisc.z;
 
-  float core = 1.0 - smoothstep(0.7, 1.05, r);
-  float halo = exp(-r * r * 0.6) * 0.5 + exp(-r * 1.1) * 0.16;
-  float hot = (1.0 - smoothstep(0.0, 0.55, r)) * 0.55;
-  vec3 col = vColor.rgb * (core * 0.95 + halo) + vec3(hot * core);
+  float core = 1.0 - smoothstep(0.65, 1.0, r);
+  // The halo weakens where many systems crowd the screen (vMisc.w), so they never add up to white.
+  float halo = (exp(-r * r * 0.7) * 0.3 + exp(-r * 1.2) * 0.08) * vMisc.w;
+  float hot = (1.0 - smoothstep(0.0, 0.5, r)) * 0.22;
+  vec3 col = vColor.rgb * (core * 0.85 + halo) + vColor.rgb * hot * core + vec3(hot * core * 0.5);
 
   // Binary and trinary stars: companions round the core.
   if (marker > 1.5 && marker < 3.5) {
@@ -38,8 +39,8 @@ void main() {
   }
   // A capital: a diamond round the core.
   if (marker > 0.5 && marker < 1.5) {
-    float d = abs(q.x) + abs(q.y) - 2.0;
-    col += mix(vColor.rgb, vec3(1.0), 0.35) * band(d, 0.11) * 1.1;
+    float d = abs(q.x) + abs(q.y) - 1.8;
+    col += vColor.rgb * band(d, 0.07) * (0.45 + 0.4 * vMisc.w);
   }
   // Ruins: a broken ring.
   if (marker > 3.5 && marker < 4.5) {
@@ -50,8 +51,10 @@ void main() {
   // The style's ring: contested, at war, selected...
   if (vRing.a > 0.0) {
     float throb = 1.0 + pulse * 0.6 * sin(time * 5.0);
-    col += vRing.rgb * band(r - 2.7, 0.2) * vRing.a * throb;
-    col += vRing.rgb * exp(-pow(r - 2.7, 2.0) * 4.0) * 0.25 * vRing.a;
+    float ringA = vRing.a * (0.4 + 0.6 * vMisc.w) * throb;
+    col += vRing.rgb * band(r - 2.3, 0.1) * ringA * 0.8;
+    float dr = r - 2.3;
+    col += vRing.rgb * exp(-dr * dr * 6.0) * 0.12 * ringA;
   }
   outColor = vec4(col * vColor.a, 0.0);
 }

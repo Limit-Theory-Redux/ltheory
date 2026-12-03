@@ -14,11 +14,12 @@ layout(std140) uniform Params {
   mat4 mapProj;
   vec4 mapOrigin;   // xyz: the layer's origin relative to the eye; w: time, seconds
   vec4 mapScreen;   // x, y: viewport size in pixels; z, w: their inverses
-  vec4 mapCounts;   // x: instances of the first kind, y: of the second, z: texel of the second's first, w: unused
+  vec4 mapCounts;   // x: instances of the first kind, y: of the second, z: texel of the second's first, w: glow strength
   vec4 mapFade;     // x: blend from the old style to the new; y: layer alpha; z: a hidden instance (-1: none); w: how hidden
   vec4 mapScale;    // x: the camera's distance to its focus; y: the plane's height; z: haze radius; w: grid extent
   vec4 mapGrid;     // x: grid spacing; y: blend towards the next decade; z: grid alpha; w: stalk alpha
-  vec4 mapCenter;   // xyz: the grid's centre relative to the eye; w: highlight alpha
+  vec4 mapCenter;   // xyz: the grid's centre relative to the eye; w: a lit disc's radius (0: none)
+  vec4 mapShape;    // x: height scale (1: as they are, 0: flat on the plane); y: volume alpha; z: volume half thickness; w: unused
 };
 
 const int MAP_TEX_W = 1024;
@@ -33,6 +34,12 @@ vec4 mapClip(vec3 v) {
   vec4 c = mapProj * vec4(v, 1.0);
   c.z = 0.5 * c.w;
   return c;
+}
+
+/* A galaxy position with its height above the plane (`mapScale.y`) scaled by `mapShape.x`: the map
+   flattens into 2D and rises back into 3D. */
+vec3 mapShaped(vec3 p) {
+  return vec3(p.x, mapScale.y + (p.y - mapScale.y) * mapShape.x, p.z);
 }
 
 /* Brightness by distance: things farther than the focus dim, never below `floor`. */

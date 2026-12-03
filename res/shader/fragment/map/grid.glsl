@@ -38,5 +38,17 @@ void main() {
 
   float a = (fine * 0.55 + coarse * 0.9 + major + spoke * 0.22 + centre * 0.25) * depth * edge * mapGrid.z;
   vec3 col = vec3(0.29, 0.639, 1.0);
-  outColor = vec4(col * a * 0.24, 0.0);
+  vec3 lit = col * a * 0.24;
+  // A system's plane (mapCenter.w, its radius): a lit disc, brighter towards its rim, and the rim,
+  // so the plane the orbits lie in reads as a surface.
+  float R = mapCenter.w;
+  if (R > 0.0) {
+    float k = r / R;
+    float inside = 1.0 - smoothstep(0.97, 1.0, k);
+    float fw = fwidth(k) + 1e-6;
+    float rim = 1.0 - smoothstep(0.0, fw * 1.5, abs(k - 1.0));
+    lit *= 1.8;
+    lit += col * (inside * (0.02 + 0.05 * k * k) + rim * 0.3) * mapGrid.z * depth;
+  }
+  outColor = vec4(lit, 0.0);
 }

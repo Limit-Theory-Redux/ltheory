@@ -34,22 +34,22 @@ void main() {
     vec4 ends = texelFetch(styleNew, mapTexel(b), 0);
     int ia = int(ends.x) * 4;
     int ib = int(ends.y) * 4;
-    pa = texelFetch(styleNew, mapTexel(ia), 0).xyz;
-    pb = texelFetch(styleNew, mapTexel(ib), 0).xyz;
+    pa = mapShaped(texelFetch(styleNew, mapTexel(ia), 0).xyz);
+    pb = mapShaped(texelFetch(styleNew, mapTexel(ib), 0).xyz);
     vec4 own = styleAt(b + 1);
     vec4 endColor = styleAt((t < 0.5 ? ia : ib) + 1);
     color = vec4(mix(own.rgb, endColor.rgb, ends.w), own.a);
     style = styleAt(b + 2);
     // Links of the system the system layer stands in for dim with its point.
-    if (ends.x == mapFade.z || ends.y == mapFade.z) color.a *= 1.0 - 0.75 * mapFade.w;
+    if (ends.x == mapFade.z || ends.y == mapFade.z) color.a *= 1.0 - 0.92 * mapFade.w;
   } else {
     int s = (j - links) * 4;
-    pa = texelFetch(styleNew, mapTexel(s), 0).xyz;
+    pa = mapShaped(texelFetch(styleNew, mapTexel(s), 0).xyz);
     pb = vec3(pa.x, mapScale.y, pa.z);
     vec4 sc = styleAt(s + 1);
     color = vec4(mix(sc.rgb, vec3(0.45, 0.65, 0.9), 0.55), mapGrid.w * (t < 0.5 ? 1.0 : 0.35));
     style = vec4(1.0, 0.0, 0.0, 0.0);
-    if (abs(pa.y - mapScale.y) < 1e-6 || color.a <= 0.0) {
+    if (abs(pa.y - mapScale.y) < mapScale.x * 1e-3 || color.a <= 0.0) {
       gl_Position = MAP_CULLED;
       return;
     }

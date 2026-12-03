@@ -32,7 +32,7 @@ void main() {
   vec4 misc = mix(miscOld, miscNew, k);
   misc.z = k < 0.5 ? miscOld.z : miscNew.z;
 
-  vec3 v = (mapView * vec4(geo.xyz + mapOrigin.xyz, 1.0)).xyz;
+  vec3 v = (mapView * vec4(mapShaped(geo.xyz) + mapOrigin.xyz, 1.0)).xyz;
   float dist = -v.z;
   if (dist <= 0.0 || misc.x <= 0.0) {
     gl_Position = MAP_CULLED;
@@ -57,5 +57,5 @@ void main() {
   vQuad = corner * 4.0;
   vColor = vec4(color.rgb, color.a * alpha);
   vRing = ring;
-  vMisc = vec4(misc.z, misc.w, mapOrigin.w, px);
+  vMisc = vec4(misc.z, misc.w, mapOrigin.w, mapCounts.w);
 }

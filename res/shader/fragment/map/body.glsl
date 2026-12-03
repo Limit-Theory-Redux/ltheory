@@ -37,7 +37,7 @@ void main() {
     float a = atan(q.y, q.x);
     float rays = pow(abs(cos(a * 2.0 + time * 0.05)), 40.0) + pow(abs(cos(a * 2.0 + 0.785)), 60.0) * 0.6;
     rays *= exp(-r * 0.9) * smoothstep(0.9, 1.3, r) * 0.6;
-    col = mix(base, vec3(1.0), 0.55) * disc * 1.4 + base * (corona + rays);
+    col = mix(base, vec3(1.0), 0.45) * disc * 1.05 + base * (corona * 0.65 + rays * 0.7);
   } else if (kind < 2.5) {
     // Planet (1) or moon (2): a hologram sphere.
     vec3 L = normalize(vLight);
@@ -70,6 +70,9 @@ void main() {
     vec2 p = mat2(cos(a), -sin(a), sin(a), cos(a)) * q;
     float d = abs(p.x) + abs(p.y) - 1.0;
     col = base * (band(d, 0.09) * 1.2 + (1.0 - smoothstep(0.0, 0.35, r)) * 0.9 + exp(-r * r * 1.2) * 0.25);
+  } else if (kind > 6.5) {
+    // A footprint on the system's plane: a ring and a faint floor where a drop line lands.
+    col = base * (band(r - 1.0, 0.06) * 0.35 + (1.0 - smoothstep(0.0, 1.0, r)) * 0.04);
   } else {
     // Ship: a dart, nose up.
     vec2 p = q * vec2(1.0, -1.0);

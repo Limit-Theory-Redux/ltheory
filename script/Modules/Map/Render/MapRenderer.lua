@@ -23,6 +23,13 @@ local ORBIT_SEGMENTS = 160
 
 -- Pipeline states: light added to light, no depth; the field is opaque.
 local ADDITIVE = { blend = BlendMode.Additive }
+-- Territory claims: the nearest claim takes each texel (its depth is the distance to its system).
+local CLAIM = { blend = BlendMode.Disabled, depthTest = true, depthWrite = true, depthFunc = CompareFn.Less }
+local EDGES = { blend = BlendMode.Disabled, vertex = VertexLayout.Fullscreen }
+local VOLUME = { blend = BlendMode.Additive, vertex = VertexLayout.Fullscreen }
+-- The territory texture's side, texels.
+local TERRITORY_SIZE = 2048
+
 -- The field covers what is under it in the measure of its alpha (all of it in the hologram view).
 local FIELD = { blend = BlendMode.Alpha, vertex = VertexLayout.Fullscreen }
 
@@ -74,6 +81,11 @@ local MapRenderer = Class("MapRenderer", function(self)
         point = Cache.Shader("map/point", "map/point"),
         orbit = Cache.Shader("map/orbit", "map/line"),
         body = Cache.Shader("map/body", "map/body"),
+        stalk = Cache.Shader("map/stalk", "map/line"),
+        claim = Cache.Shader("map/claim", "map/claim"),
+        territory = Cache.Shader("map/grid", "map/territory"),
+        edges = Cache.Shader("fullscreen_ndc", "map/territory_edge"),
+        volume = Cache.Shader("fullscreen_ndc", "map/volume"),
     }
     self.ParamsType = self.shaders.point:blockType("Params")
     -- The frame's parameters: filled once a layer, copied into each draw's block.
@@ -83,6 +95,7 @@ local MapRenderer = Class("MapRenderer", function(self)
     self.orbitStrip = makeOrbitStrip(ORBIT_SEGMENTS)
     self.indices, self.indexCount = nil, 0
     self.galaxy = nil
+    self.territory = nil
     self.system = { tex = nil, height = 0, buffer = nil, capacity = 0, groups = nil }
 end)
 
@@ -134,6 +147,60 @@ function MapRenderer:setGalaxy(systems, links)
     return g.buffer, linkBase
 end
 
+---Makes the territory's textures for `systems` systems on a plane `extent` light years each way from
+---the galaxy's centre; returns the claims buffer (per system: x, z, radius, claims; r, g, b, a), which
+---`drawTerritory` renders. Call outside a pass.
+---@return ffi.cdata* buffer
+function MapRenderer:setTerritory(systems, extent)
+    local texels = systems * 2
+    local claimData, h = dataTexture(texels)
+    -- The claims (colour, how far inside), and from them the edges the floor and volumes read.
+    local claims = Tex2D.Create(TERRITORY_SIZE, TERRITORY_SIZE, TexFormat.RGBA8)
+    local depth = Tex2D.Create(TERRITORY_SIZE, TERRITORY_SIZE, TexFormat.Depth32F)
+    local edges = Tex2D.Create(TERRITORY_SIZE, TERRITORY_SIZE, TexFormat.RGBA8)
+    local claimPass = RenderPassDesc.Create("Map.claims")
+    claimPass:color(0, claims:view(), LoadOp.Clear, 0, 0, 0, 0)
+    claimPass:depth(depth:view(), LoadOp.Clear, 1.0)
+    local edgePass = RenderPassDesc.Create("Map.territory")
+    edgePass:color(0, edges:view(), LoadOp.Clear, 0, 0, 0, 0)
+    local floorGroup = BindGroupDesc.Create(self.shaders.territory, 2)
+    floorGroup:texture("territory", edges:view(), Samplers.LinearClamp)
+    local volumeGroup = BindGroupDesc.Create(self.shaders.volume, 2)
+    volumeGroup:texture("territory", edges:view(), Samplers.LinearClamp)
+    self.territory = {
+        systems = systems, extent = extent, claimData = claimData, floats = TEX_W * h * 4,
+        buffer = ffi.new("float[?]", TEX_W * h * 4), claims = claims, depth = depth, edges = edges,
+        claimPass = claimPass, edgePass = edgePass,
+        claimGroup = bindGroup(self.shaders.claim, { claimData = claimData }),
+        floorGroup = Renderer:createBindGroup(floorGroup), volumeGroup = Renderer:createBindGroup(volumeGroup),
+        drawn = false,
+    }
+    return self.territory.buffer
+end
+
+---Renders the claims buffer into the territory's textures, or with `shown` false hides the territory.
+---Call outside a pass.
+---@param shown boolean
+function MapRenderer:drawTerritory(shown)
+    local t = self.territory
+    if not t then return end
+    t.drawn = shown
+    if not shown then return end
+    t.claimData:setDataBytes(bytesOf(t.buffer, t.floats), PixelFormat.RGBA, DataFormat.Float)
+    local pass = Renderer:beginPass(t.claimPass)
+    pass:setPipeline(Pipelines.get(self.shaders.claim, CLAIM))
+    pass:setBindGroup(2, t.claimGroup)
+    local block = pass:alloc(self.ParamsType)
+    block.mapScale.w = t.extent
+    pass:drawInstancedIndices(self.quad, self:indicesFor(t.systems), t.systems)
+    pass:finish()
+    pass = Renderer:beginPass(t.edgePass)
+    pass:setPipeline(Pipelines.get(self.shaders.edges, EDGES))
+    pass:setInputs(t.claims:view(), Samplers.Point)
+    pass:drawFullscreen()
+    pass:finish()
+end
+
 ---Uploads the galaxy buffer as the new style; with `fade`, the old style blends into it over the
 ---following frames (`advance`). Call outside a pass.
 ---@param fade boolean|nil
@@ -173,6 +240,7 @@ function MapRenderer:systemBuffer(texels)
         s.groups = {
             body = bindGroup(self.shaders.body, { bodyData = s.tex }),
             orbit = bindGroup(self.shaders.orbit, { bodyData = s.tex }),
+            stalk = bindGroup(self.shaders.stalk, { bodyData = s.tex }),
         }
     end
     return s.buffer
@@ -199,6 +267,8 @@ function MapRenderer:beginFrame(frame)
     p.mapScale.x, p.mapScale.y, p.mapScale.z, p.mapScale.w = frame.focusDist, frame.planeY, frame.hazeRadius, 1
     p.mapGrid.x, p.mapGrid.y, p.mapGrid.z, p.mapGrid.w = frame.gridSpacing, frame.gridBlend, 0, frame.stalkAlpha
     p.mapFade.z, p.mapFade.w = -1, 0
+    p.mapCounts.w = frame.glow or 1
+    p.mapShape.x, p.mapShape.y, p.mapShape.z = frame.heightScale or 1, 0, 0
 end
 
 ---Draws with `shader` and its group, the shared parameters with the layer's origin, fade and counts.
@@ -224,7 +294,15 @@ end
 ---@field hazeRadius number
 ---@field gridSpacing number
 ---@field gridBlend number
----@field grids number[][] Each plane grid: its centre relative to the eye (x, y, z), extent, alpha
+---@field grids number[][] Each plane grid: its centre relative to the eye (x, y, z), extent, alpha and a
+--- lit disc's radius (0: none); the first is the galaxy's plane, which the territory floor lies on
+---@field territoryAlpha number|nil How strong the territory floor is (0: not drawn)
+---@field volumeAlpha number|nil How strong the territory volumes are (0: not drawn)
+---@field volumeThickness number|nil The volumes' half thickness, light years
+---@field heightScale number|nil Heights above the galaxy's plane (1: as they are, 0: flat)
+---@field realBodies integer|nil The bodies in the system texture that have drop lines (the first ones)
+---@field systemPlane number|nil The system's plane height relative to the eye
+---@field dropAlpha number|nil How strong the drop lines are
 ---@field stalkAlpha number
 ---@field galaxyAlpha number
 ---@field hazeAlpha number
@@ -237,6 +315,7 @@ end
 ---@field orbits integer Orbits in the system texture, after the bodies
 ---@field orbitBase integer The texel of the first orbit
 ---@field stalks boolean Draw the galaxy's stalks
+---@field glow number|nil How strong points' halos and the haze are (1: full), against many systems adding up
 
 local ORIGIN_ZERO = { 0, 0, 0 }
 local scratchCounts = { 0, 0, 0 }
@@ -257,10 +336,28 @@ function MapRenderer:draw(frame)
     local p = self.params
     for _, grid in ipairs(frame.grids) do
         if grid[5] > 0.001 then
-            p.mapCenter.x, p.mapCenter.y, p.mapCenter.z = grid[1], grid[2], grid[3]
+            p.mapCenter.x, p.mapCenter.y, p.mapCenter.z, p.mapCenter.w = grid[1], grid[2], grid[3], grid[6] or 0
             p.mapScale.w, p.mapGrid.z = grid[4], grid[5]
             self:submit(pass, s.grid, ADDITIVE, nil, ORIGIN_ZERO, 1, nil)
             pass:drawMesh(self.quad)
+        end
+    end
+    p.mapCenter.w = 0
+
+    -- The territory floor, on the galaxy's plane under its stars.
+    local t = self.territory
+    local floorGrid = frame.grids[1]
+    if t and t.drawn and (frame.territoryAlpha or 0) > 0.001 and floorGrid then
+        p.mapCenter.x, p.mapCenter.y, p.mapCenter.z = floorGrid[1], floorGrid[2], floorGrid[3]
+        p.mapScale.w, p.mapGrid.z = t.extent, frame.territoryAlpha
+        self:submit(pass, s.territory, ADDITIVE, t.floorGroup, ORIGIN_ZERO, 1, nil)
+        pass:drawMesh(self.quad)
+        -- And raised through the galaxy's slab, as volumes.
+        if (frame.volumeAlpha or 0) > 0.001 then
+            p.mapShape.y, p.mapShape.z = frame.volumeAlpha, frame.volumeThickness
+            self:submit(pass, s.volume, VOLUME, t.volumeGroup, ORIGIN_ZERO, 1, nil)
+            pass:drawFullscreen()
+            p.mapShape.y = 0
         end
     end
 
@@ -295,6 +392,13 @@ function MapRenderer:draw(frame)
         if frame.orbits > 0 then
             self:submit(pass, s.orbit, ADDITIVE, sys.groups.orbit, ORIGIN_ZERO, frame.systemAlpha, counts)
             pass:drawInstancedIndices(self.orbitStrip, self:indicesFor(frame.orbits), frame.orbits)
+        end
+        -- Drop lines from the bodies to the system's plane, under the bodies.
+        if frame.realBodies and frame.realBodies > 0 and (frame.dropAlpha or 0) > 0.001 then
+            p.mapScale.y, p.mapGrid.w = frame.systemPlane, frame.dropAlpha
+            self:submit(pass, s.stalk, ADDITIVE, sys.groups.stalk, ORIGIN_ZERO, frame.systemAlpha, counts)
+            pass:drawInstancedIndices(self.quad, self:indicesFor(frame.realBodies), frame.realBodies)
+            p.mapScale.y, p.mapGrid.w = frame.planeY, frame.stalkAlpha
         end
         if frame.bodies > 0 then
             self:submit(pass, s.body, ADDITIVE, sys.groups.body, ORIGIN_ZERO, frame.systemAlpha, counts)

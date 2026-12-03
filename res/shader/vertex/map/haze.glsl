@@ -24,7 +24,7 @@ void main() {
   vec4 color = mix(texelFetch(styleOld, mapTexel(b + 1), 0), texelFetch(styleNew, mapTexel(b + 1), 0), k);
   vec4 misc = mix(texelFetch(styleOld, mapTexel(b + 3), 0), texelFetch(styleNew, mapTexel(b + 3), 0), k);
   float haze = misc.y;
-  vec3 v = (mapView * vec4(geo.xyz + mapOrigin.xyz, 1.0)).xyz;
+  vec3 v = (mapView * vec4(mapShaped(geo.xyz) + mapOrigin.xyz, 1.0)).xyz;
   float dist = -v.z;
   float radius = mapScale.z * (0.55 + 0.45 * min(haze, 2.0));
   if (haze <= 0.001 || dist <= radius * 0.2) {
@@ -37,5 +37,5 @@ void main() {
   vQuad = corner;
   // Fades out as the eye comes into it, rather than filling the screen.
   float inside = smoothstep(radius * 0.2, radius * 1.2, dist);
-  vColor = vec4(color.rgb, min(haze, 1.5) * mapFade.y * mapDepthFade(dist, 0.25) * inside);
+  vColor = vec4(color.rgb, min(haze, 1.5) * mapFade.y * mapDepthFade(dist, 0.25) * inside * mapCounts.w);
 }

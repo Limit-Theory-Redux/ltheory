@@ -15,9 +15,9 @@ void main() {
   float over = max(-vLine.y, vLine.y - vMeta.x);
   d = over > 0.0 ? length(vec2(d, over)) : d;
   float hw = 0.5 * vStyle.x;
-  float core = 1.0 - smoothstep(hw - 0.5, hw + 0.8, d);
+  float core = (1.0 - smoothstep(hw - 0.5, hw + 0.8, d)) * 0.85;
   float sigma = max(2.0, hw * 2.2);
-  float glow = exp(-d * d / (2.0 * sigma * sigma)) * 0.4;
+  float glow = exp(-d * d / (2.0 * sigma * sigma)) * 0.2;
   float a = core + glow;
   if (vStyle.z > 0.0) {
     float phase = fract((vLine.y - vMeta.y * vStyle.y) / vStyle.z);

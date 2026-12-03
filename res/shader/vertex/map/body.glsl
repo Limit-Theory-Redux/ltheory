@@ -36,11 +36,13 @@ void main() {
   float projected = pr.w * mapProj[1][1] * 0.5 * mapScreen.y / dist;
   float px = max(projected, kind.y);
   // How far past the body the quad reaches: a star's corona, a planet's atmosphere, a glyph's glow.
-  float reach = kind.x < 0.5 ? 4.0 : (kind.x < 2.5 ? 1.6 : 2.6);
+  float reach = kind.x < 0.5 ? 4.0 : (kind.x < 2.5 ? 1.6 : (kind.x > 6.5 ? 1.3 : 2.6));
   float extent = px * reach;
   vec4 c = mapClip(v);
   vec2 corner = vertex_uv * 2.0 - 1.0;
-  c.xy += corner * extent * 2.0 * mapScreen.zw * c.w;
+  // A footprint lies on the plane: squashed as the plane is seen (light.w, 0 edge-on .. 1 from above).
+  vec2 stretch = kind.x > 6.5 ? vec2(1.0, max(light.w, 0.08)) : vec2(1.0);
+  c.xy += corner * stretch * extent * 2.0 * mapScreen.zw * c.w;
   gl_Position = c;
   vQuad = corner * reach;
   vColor = vec4(color.rgb, color.a * mapFade.y);
