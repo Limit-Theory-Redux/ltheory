@@ -17,6 +17,8 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field credits number What its stations hold
 ---@field habitability number 0..1, how many people its stations can support
 ---@field capital boolean
+---@field z number|nil Height, in a galaxy with height (`fromGalaxy`)
+---@field cluster integer|nil The galaxy's cluster it lies in (`fromGalaxy`)
 
 ---@class CivFaction
 ---@field id integer
@@ -253,6 +255,54 @@ function CivModel:generate(count, founders, links)
         local faction = self:found(nil)
         self:settle(s, faction, 6)
         s.capital = true
+    end
+end
+
+---The systems and links of a generated galaxy (`Shared/Galaxy`, `GalaxyGraph`), with `founders`
+---factions each holding one system (its capital) and the rest unowned, to be settled. A system's
+---habitability is the galaxy's (0..1) lifted to at least `minHabitability` (default 0.2), so that no
+---system is barren. Capitals go to habitable systems, each in a different cluster while there are
+---clusters left.
+---@param graph GalaxyGraph
+---@param founders integer
+---@param minHabitability number|nil
+function CivModel:fromGalaxy(graph, founders, minHabitability)
+    minHabitability = minHabitability or 0.2
+    local rng = self.rng
+    for id, g in ipairs(graph.systems) do
+        self.systems[id] = {
+            id = id, x = g.x, y = g.y, z = g.z, links = {}, owner = nil, stations = 0, pop = 0, credits = 0,
+            habitability = minHabitability + (1 - minHabitability) * g.habitability, capital = false,
+            cluster = g.cluster,
+        }
+    end
+    for _, l in ipairs(graph.links) do self:link(self.systems[l.a], self.systems[l.b]) end
+    local takenCluster = {}
+    for _ = 1, math.min(founders, #self.systems) do
+        -- A draw weighted by habitability, in a cluster no capital has yet if there is one.
+        local total, options = 0, {}
+        local spare = #graph.clusters > 0
+        for _, s in ipairs(self.systems) do
+            if not s.owner and not takenCluster[s.cluster] then spare = false end
+        end
+        for _, s in ipairs(self.systems) do
+            if not s.owner and (spare or not takenCluster[s.cluster]) then
+                local w = s.habitability ^ 2
+                options[#options + 1], total = s, total + w
+            end
+        end
+        local r, pick = rng:getUniform() * total, options[#options]
+        for _, s in ipairs(options) do
+            r = r - s.habitability ^ 2
+            if r <= 0 then
+                pick = s
+                break
+            end
+        end
+        takenCluster[pick.cluster] = true
+        local faction = self:found(nil)
+        self:settle(pick, faction, 6)
+        pick.capital = true
     end
 end
 

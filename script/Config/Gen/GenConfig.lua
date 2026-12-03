@@ -32,6 +32,10 @@ Config.gen = {
     -- The share of a star system's planned economy (its ruleset's economy section) a game spawns:
     -- 0 none, 1 as planned. The New Game screen offers the `economyDensities`.
     economyDensity                   = 1.0,
+    -- A galaxy scenario's galaxy, as New Game sets it (`Config/Gen/Rulesets/Galaxy/GalaxySettings`):
+    -- size (Single, Small, Normal, Huge), connection (Sparse, Normal, Dense), clustering (Low,
+    -- Normal, High), wild links, dimensions (2 or 3).
+    galaxy                           = { size = "Normal", connection = "Normal", clustering = "Normal", wildLinks = false, dimensions = 2 },
     economyDensities                 = { { name = "Off", value = 0 }, { name = "Light", value = 0.5 },
                                          { name = "Normal", value = 1.0 }, { name = "Busy", value = 2.0 } },
     -- A new universe's history (doc/script/history.md): the years of civilizations it runs before the

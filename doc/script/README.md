@@ -6,6 +6,7 @@
 1. [Ship flight control](flight.md)
 1. [Zones and gravity wells](zones.md)
 1. [Orbits](orbits.md)
+1. [Galaxy: star systems, links and clusters](galaxy.md)
 1. Navigation (`nav/`)
    - [Navigation sandbox](nav/navigation-sandbox.md)
    - [System planner](nav/system-planner.md)
