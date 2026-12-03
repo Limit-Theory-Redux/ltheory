@@ -146,6 +146,21 @@ against the same view without debris (about 42 ms there), phases of 170 frames:
 The phases scatter by about ±1.3 ms on that machine, so read these as rough. Outside a field the
 cost is the field lookup alone.
 
+Since then the mid-size tier and the clusters came in; the plain field measured again (Off at both
+ends, about 46 ms there): Low and Medium within the noise of Off, High +4.5 ms.
+
+**In a rubble pocket** (`LTHEORY_DEBRIS_SHOT=pocket`, seed 1, the ship at rest in the pocket with
+every rubble body in use; each phase against the Off phases either side of it, about 42 ms):
+
+| Quality | GPU time added | Rubble CPU (the system's frame) |
+|---|---|---|
+| Medium | +4.8 ms | 0.2 ms (0.3 ms flying through at 120 m/s) |
+| High | +8.9 ms (star shadows about 3 of it, motes about 1) | 0.3 ms |
+
+Flying fast (580 m/s) the rubble keeps no rocks or bodies and costs 0.06 ms; only its hits are
+found. A pocket's GPU cost is its two extra debris tiers drawn at full density, the rubble's rocks
+and, at High, the rocks in the star's shadow map.
+
 ## Testbed
 
 `Testbeds/AsteroidDebris` starts the default scenario (the player's ship next to a belt rock) with
