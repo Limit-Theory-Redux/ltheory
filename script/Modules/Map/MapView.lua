@@ -1393,8 +1393,11 @@ function MapView:drawGalaxyLabels(alpha)
     if sel then label(sel, true) end
     if hov and hov ~= sel then label(hov, true) end
     if self.here and self.here ~= sel and self.here ~= hov then label(self.here, true) end
+    -- Tried at most a few times the labels shown: past that the screen is full.
+    local tries = 0
     for _, i in ipairs(order) do
-        if shown >= MAX_GALAXY_LABELS then break end
+        if shown >= MAX_GALAXY_LABELS or tries >= MAX_GALAXY_LABELS * 5 then break end
+        tries = tries + 1
         if i ~= sel and i ~= hov and i ~= self.here then
             if label(i, false) then shown = shown + 1 end
         end

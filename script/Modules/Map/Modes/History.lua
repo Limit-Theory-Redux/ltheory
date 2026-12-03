@@ -46,9 +46,10 @@ return MapMode {
             local k = math.min(1, math.sqrt(total) / 4)
             out.r, out.g, out.b = c[1], c[2], c[3]
             out.a = 0.6 + 0.6 * k
-            out.size = 0.8 + 0.7 * k
-            out.haze = 0.3 + 0.8 * k
-            out.marker = MapMode.Marker.Ruins
+            out.size = 0.8 + 0.6 * k
+            out.haze = 0.15 + 0.4 * k
+            -- The broken ring: ruins, what is left of stations, the remnant to go and find.
+            if kind == "ruins" then out.marker = MapMode.Marker.Ruins end
         end
         if cradles(data)[id] then
             out.rr, out.rg, out.rb, out.ra = CRADLE[1], CRADLE[2], CRADLE[3], 0.5
