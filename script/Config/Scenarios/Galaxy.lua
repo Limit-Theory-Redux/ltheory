@@ -11,9 +11,29 @@ return {
         local graph, id = game.galaxy, game.galaxySystem
         if not graph or not id then return {} end
         local s = graph.systems[id]
-        return {
+        local lines = {
             string.format("Galaxy %s, %d systems in %d clusters. System %d (%s) in cluster %d, %s, %d links",
                 graph.shape, #graph.systems, #graph.clusters, id, s.ruleset, s.cluster, s.region, #s.links),
         }
+        -- Who its history left here, and their wars.
+        local last = require("Modules.History").Genesis.last
+        local taken = last and last.taken
+        if taken then
+            local held = {}
+            for _, entry in ipairs(taken.factions) do
+                held[#held + 1] = string.format("%s (%d station%s)", (entry.faction.name:gsub("^the ", "")), entry.stations,
+                    entry.stations == 1 and "" or "s")
+            end
+            local wars = {}
+            for _, r in ipairs(taken.relations) do
+                if r.war then
+                    wars[#wars + 1] = string.format("%s at war with %s", (taken.factions[r.a].faction.name:gsub("^the ", "")),
+                        (taken.factions[r.b].faction.name:gsub("^the ", "")))
+                end
+            end
+            lines[#lines + 1] = string.format("After %d years: %s%s", last.years, table.concat(held, ", "),
+                #wars > 0 and ("; " .. table.concat(wars, "; ")) or "")
+        end
+        return lines
     end,
 }

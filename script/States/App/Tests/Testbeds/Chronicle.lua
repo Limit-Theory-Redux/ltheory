@@ -1,7 +1,9 @@
 -- Chronicle testbed: runs the coarse history model (`Shared/History`) for each galaxy size given, for
 -- the years given, in the game's own Lua (as generation would), logs the real time each takes and a
--- summary (factions, events by kind, the largest factions) and the checks every history must pass
--- (valid references, causes before what they cause, nothing after a faction's end), and quits.
+-- summary (factions, events by kind, the largest factions, how many systems several factions share and
+-- how many are contested) and the checks every history must pass (valid references, causes before what
+-- they cause, nothing after a faction's end, holdings of living factions only, at most a few a system,
+-- each system controlled by a faction that holds stations there), and quits.
 --
 --   LTHEORY_MUTE=1 LTHEORY_CHRONICLE_SIZES=3,100,1000 LTHEORY_CHRONICLE_YEARS=2000 ./bin/ltr Testbeds/Chronicle
 --
@@ -12,6 +14,11 @@
 --   LTHEORY_CHRONICLE_LOG    a text file for the last galaxy's whole chronicle
 --   LTHEORY_CHRONICLE_GALAXY a galaxy ruleset (`Config.Gen.Rulesets.Galaxies`, e.g. StandardGalaxy):
 --                            run on a generated galaxy of each size instead of the model's own disc
+--   LTHEORY_CHRONICLE_DIFFICULTY how hard new systems are to settle (`CivModel.settleDifficulty`,
+--                            default GenConfig's `historySettleDifficulty`)
+--   LTHEORY_CHRONICLE_STARTS game seeds, comma separated or a range ("1-20"): instead of the above, for
+--                            each the galaxy and history a new game of that seed makes, and the
+--                            factions, stations, ships and relations its start system is seeded with
 -- Design: doc/script/history.md
 
 local Application = require('States.Application')
@@ -27,6 +34,7 @@ local EXPORT = os.getenv('LTHEORY_CHRONICLE_EXPORT')
 local EXPORT_SIZE = tonumber(os.getenv('LTHEORY_CHRONICLE_EXPORT_SIZE')) or 100
 local EXPORT_EVERY = tonumber(os.getenv('LTHEORY_CHRONICLE_EXPORT_EVERY')) or 2
 local SEED = tonumber(os.getenv('LTHEORY_CHRONICLE_SEED')) or 1
+local DIFFICULTY = tonumber(os.getenv('LTHEORY_CHRONICLE_DIFFICULTY')) or Config.gen.historySettleDifficulty
 
 ---Founders for a galaxy of `count` systems: one in the smallest, then one for every dozen or so.
 ---@param count integer
@@ -40,7 +48,7 @@ end
 ---@return CivModel model
 function ChronicleTest:runGalaxy(count)
     local clock = TimeStamp.Now()
-    local model = History.standard({ seed = SEED })
+    local model = History.standard({ seed = SEED, profile = true, settleDifficulty = DIFFICULTY })
     local galaxyRuleset = os.getenv('LTHEORY_CHRONICLE_GALAXY')
     if galaxyRuleset then
         local Rulesets = require('Config.Gen.Rulesets')
@@ -102,13 +110,68 @@ function ChronicleTest:runGalaxy(count)
     end
     local stillOn = 0
     for _ in pairs(open) do stillOn = stillOn + 1 end
+    -- The systems' holdings: of living factions, one each, at most `maxHolders`, the owner among them.
+    local shared, contested, holders = 0, 0, 0
+    for _, s in ipairs(model.systems) do
+        local seen = {}
+        if #s.holdings > model.maxHolders then problem("system %d has %d holdings", s.id, #s.holdings) end
+        for _, h in ipairs(s.holdings) do
+            if seen[h.faction] then problem("system %d holds faction %d twice", s.id, h.faction) end
+            seen[h.faction] = true
+            if not (model.factions[h.faction] and model.factions[h.faction].alive) then
+                problem("system %d holds dead faction %d", s.id, h.faction)
+            end
+            if h.stations < 0 or h.fleet < 0 or h.pop < 0 then problem("system %d has a negative holding", s.id) end
+        end
+        local own = s.owner and model:holding(s, s.owner)
+        if s.owner and not (own and own.stations > 0) then problem("system %d's owner %d holds no stations", s.id, s.owner) end
+        if s.capital and not s.owner then problem("system %d is a capital of no one", s.id) end
+        local withStations = 0
+        for _, h in ipairs(s.holdings) do if h.stations > 0 then withStations = withStations + 1 end end
+        if withStations > 1 then shared = shared + 1 end
+        if s.contested then contested = contested + 1 end
+        holders = holders + #s.holdings
+    end
     local kinds = {}
     for kind, n in pairs(byKind) do kinds[#kinds + 1] = kind .. " " .. n end
     table.sort(kinds)
     Log.Info("Chronicle: %d systems, %d years: %.2f s real", count, YEARS, seconds)
+    local timings = {}
+    for _, process in ipairs(model.processes) do
+        timings[#timings + 1] = string.format("%s %.2f", process.name, model.timings[process.name] or 0)
+    end
+    Log.Info("Chronicle:   CPU seconds by process: %s", table.concat(timings, ", "))
     Log.Info("Chronicle:   %d factions alive of %d founded, %d systems owned, %.0f stations, %.0f M people, %.0f ships",
         #alive, model.nextFactionId - 1, ownedSystems, stations, people, ships)
     Log.Info("Chronicle:   %d events: %s; %d wars still on", #model.events, table.concat(kinds, ", "), stillOn)
+    Log.Info("Chronicle:   holdings: %d systems shared by several factions' stations, %d contested, %.2f factions a settled system",
+        shared, contested, holders / math.max(1, ownedSystems))
+    Log.Info("Chronicle:   civilized: %d of %d systems (%.0f%%) at settling difficulty %.2f", ownedSystems, #model.systems,
+        100 * ownedSystems / math.max(1, #model.systems), model.settleDifficulty)
+    -- Remnants: by kind, how much, and valid references.
+    local remnants, amounts = {}, {}
+    for _, r in ipairs(model.remnants) do
+        remnants[r.kind], amounts[r.kind] = (remnants[r.kind] or 0) + 1, (amounts[r.kind] or 0) + r.amount
+        if not model.systems[r.system] then problem("remnant %d names system %s", r.id, tostring(r.system)) end
+        if not model.factions[r.faction] then problem("remnant %d names faction %s", r.id, tostring(r.faction)) end
+        if r.cause and not model.events[r.cause] then problem("remnant %d has cause %s", r.id, tostring(r.cause)) end
+    end
+    local remnantList = {}
+    for _, kind in ipairs({ "ruins", "wreckage", "battlefield" }) do
+        remnantList[#remnantList + 1] = string.format("%s %d (%.0f)", kind, remnants[kind] or 0, amounts[kind] or 0)
+    end
+    Log.Info("Chronicle:   remnants (count, stations or ships): %s", table.concat(remnantList, ", "))
+    -- Cradles: every faction has one, and the traits it took from it.
+    local traits = {}
+    for _, f in ipairs(model.factions) do
+        if not f.cradle then problem("faction %d has no cradle", f.id) end
+        for _, t in ipairs(f.origin or {}) do traits[t] = (traits[t] or 0) + 1 end
+    end
+    local traitList = {}
+    for _, t in ipairs({ "hardy", "garden", "martial", "insular", "prospector" }) do
+        traitList[#traitList + 1] = string.format("%s %d", t, traits[t] or 0)
+    end
+    Log.Info("Chronicle:   origins: %s", table.concat(traitList, ", "))
     -- The people: how many, and the longest dynasty (a ruler's heirs of the same family in a row).
     local longest, longestName = 0, ""
     for _, f in ipairs(model.figures) do
@@ -141,23 +204,32 @@ function ChronicleTest:runGalaxy(count)
     Log.Info("Chronicle:   annals in %.2f s: %d notable events of %d, %d eras (%s)", annalsSeconds, notable,
         #model.events, eraCount, table.concat(eraList, ", "))
     Log.Info("Chronicle:   checks with the annals: %d problems", #problems)
-    table.sort(alive, function(a, b) return #(owned[a.id] or {}) > #(owned[b.id] or {}) end)
+    alive = { table.unpack(alive) }
+    table.sort(alive, function(a, b)
+        local na, nb = #(owned[a.id] or {}), #(owned[b.id] or {})
+        if na ~= nb then return na > nb end
+        return a.id < b.id
+    end)
     self.lastAnnals, self.lastTop = annals, alive[1]
     if frames then self:export(model, annals, frames, seconds) end
     for i = 1, math.min(3, #alive) do
         local f = alive[i]
-        Log.Info("Chronicle:   %s: %d systems, era %d, treasury %.0f M, %.0f ships, founded in year %d",
-            f.name, #(owned[f.id] or {}), f.era, f.treasury / 1e6, f.fleet, f.founded)
+        local cradle = f.cradle and model.systems[f.cradle]
+        Log.Info("Chronicle:   %s: %d systems, era %d, treasury %.0f M, %.0f ships, founded in year %d at %s (%s)",
+            f.name, #(owned[f.id] or {}), f.era, f.treasury / 1e6, f.fleet, f.founded,
+            cradle and (cradle.name or ("system " .. cradle.id)) or "?", table.concat(f.origin or {}, ", "))
     end
     return model
 end
 
----Who owns each system, its capital flag, people and stations, now.
+---Who owns each system, its rival (0 for none) and whether it is contested, its capital flag, people
+---and stations, now.
 ---@param model CivModel
 function ChronicleTest:snapshot(model)
-    local owners, capitals, pop, stations = {}, {}, {}, {}
+    local owners, capitals, pop, stations, rivals, contested = {}, {}, {}, {}, {}, {}
     for i, s in ipairs(model.systems) do
         owners[i], capitals[i] = s.owner or 0, s.capital and 1 or 0
+        rivals[i], contested[i] = s.rival or 0, s.contested and 1 or 0
         pop[i], stations[i] = math.floor(s.pop * 100 + 0.5) / 100, math.floor(s.stations * 10 + 0.5) / 10
     end
     local treasuries, fleets = {}, {}
@@ -165,7 +237,7 @@ function ChronicleTest:snapshot(model)
         if f.alive then treasuries[tostring(f.id)], fleets[tostring(f.id)] = math.floor(f.treasury / 1e6), math.floor(f.fleet) end
     end
     return { year = model.year, owners = owners, capitals = capitals, pop = pop, stations = stations,
-        treasury = treasuries, fleet = fleets }
+        rivals = rivals, contested = contested, treasury = treasuries, fleet = fleets }
 end
 
 -- A small JSON writer: tables with only integer keys 1..n are arrays, others objects.
@@ -247,7 +319,60 @@ function ChronicleTest:export(model, annals, frames, seconds)
     end
 end
 
+---For each game seed, the galaxy New Game makes (its galaxy settings) and the history Genesis runs on it,
+---and what the start system is seeded with (`Shared.History.Seeder`, on the default economy's plan).
+---@param seeds integer[]
+function ChronicleTest:surveyStarts(seeds)
+    local Rulesets = require('Config.Gen.Rulesets')
+    local GalaxySettings = require('Config.Gen.Rulesets.Galaxy.GalaxySettings')
+    local EconomyPlanner = require('Modules.Spawning.Managers.EconomyPlanner')
+    local shared, wars = 0, 0
+    for _, seed in ipairs(seeds) do
+        local ruleset = GalaxySettings.apply(Rulesets.Galaxies.StandardGalaxy, Config.gen.galaxy)
+        local graph = Galaxy.Generator.generate(ruleset, GalaxySettings.galaxySeed(seed))
+        local clock = TimeStamp.Now()
+        local model = History.standard({ seed = seed, settleDifficulty = DIFFICULTY })
+        model:fromGalaxy(graph, foundersFor(#graph.systems))
+        model:run(YEARS, 1)
+        local seconds = clock:getElapsed()
+        local layout = EconomyPlanner.plan(nil, seed, 3)
+        local _, taken = History.Seeder.seed(model, layout, 1, graph.start)
+        if taken then
+            local names = {}
+            for _, entry in ipairs(taken.factions) do
+                names[#names + 1] = string.format("%s %d st %d+%d+%d ships", entry.faction.name, entry.stations,
+                    entry.haulers, entry.miners, entry.fighters)
+            end
+            local relations = {}
+            for _, r in ipairs(taken.relations) do
+                relations[#relations + 1] = string.format("%d-%d %s %.2f", r.a, r.b, r.war and "war" or "peace", r.disposition)
+                if r.war then wars = wars + 1 end
+            end
+            if #taken.factions > 1 then shared = shared + 1 end
+            Log.Info("Chronicle: seed %d: %s (%d of %d systems, history %.2f s)%s: %s%s", seed, taken.system.name or "?",
+                taken.system.id, #graph.systems, seconds, taken.settled and ", settled by neighbours" or "",
+                table.concat(names, "; "), #relations > 0 and (" | " .. table.concat(relations, ", ")) or "")
+        else
+            Log.Info("Chronicle: seed %d: nothing to seed", seed)
+        end
+    end
+    Log.Info("Chronicle: %d of %d start systems hold several factions; %d pairs at war", shared, #seeds, wars)
+end
+
 function ChronicleTest:onInit()
+    local starts = os.getenv('LTHEORY_CHRONICLE_STARTS')
+    if starts then
+        local seeds = {}
+        local from, to = starts:match("^(%d+)%-(%d+)$")
+        if from then
+            for seed = tonumber(from), tonumber(to) do seeds[#seeds + 1] = seed end
+        else
+            for seed in starts:gmatch("%d+") do seeds[#seeds + 1] = tonumber(seed) end
+        end
+        self:surveyStarts(seeds)
+        self.done = true
+        return
+    end
     local sizes = {}
     for size in (os.getenv('LTHEORY_CHRONICLE_SIZES') or "3,100,1000"):gmatch("%d+") do sizes[#sizes + 1] = tonumber(size) end
     local total = TimeStamp.Now()

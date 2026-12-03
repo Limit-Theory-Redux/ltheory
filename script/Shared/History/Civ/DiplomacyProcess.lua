@@ -1,21 +1,19 @@
 -- Design: doc/script/history.md
 
----The civilization model's diplomacy and wars (`CivModel`): tension between two factions grows with
----the borders they share and their aggression, and decays; past `warAt` they go to war (unless a treaty
----still holds). At war, each year their fleets wear each other down (each loses `battleLoss` of the
----other's ships), a border system falls to a side `conquestRatio` times stronger, and weariness grows
----until a treaty ends it, for a few decades.
+---The civilization model's diplomacy (`CivModel`): tension between two factions grows with the
+---borders they share (links between their systems, and more for each system both are in) and their
+---aggression, and decays; past `warAt` they go to war (unless a treaty still holds). The fighting is
+---the systems': fleets move to the fronts (`DeploymentProcess`) and battle where both are present
+---(`ConflictProcess`). Here, weariness grows each war year until a treaty ends it, for a few decades,
+---and a side that has lost `sueAt` of the systems or ships it went to war with sues for peace.
 ---@class CivDiplomacyProcess
 local CivDiplomacyProcess = Class("CivDiplomacyProcess", function(self)
     self.name = "diplomacy"
     self.treatyYears = 30
     -- A side that has lost this share of the systems or ships it went to war with sues for peace.
     self.sueAt = 0.5
-    -- A year's chance to take a border system: from the strength ratio over `conquestRatio`, within these.
-    self.minConquest = 0.1
-    self.maxConquest = 0.6
-    -- When its capital falls, a faction moves it to its best system, or collapses this often.
-    self.collapseOnCapital = 0.33
+    -- A system both are in counts as this many border links.
+    self.sharedBorder = 2
 end)
 
 ---@param model CivModel
@@ -27,8 +25,9 @@ function CivDiplomacyProcess:step(model, years)
     for _, s in ipairs(model.systems) do
         if s.owner then holdings[s.owner] = (holdings[s.owner] or 0) + 1 end
     end
-    -- Shared borders, by pair of factions, and one border system of each side to fight over.
-    local borders, fronts = {}, {}
+    -- Shared borders, by pair of factions: links between systems they control, and systems both hold
+    -- stations in.
+    local borders = {}
     for _, s in ipairs(model.systems) do
         if s.owner then
             for _, id in ipairs(s.links) do
@@ -36,8 +35,17 @@ function CivDiplomacyProcess:step(model, years)
                 if o.owner and o.owner ~= s.owner then
                     local key = model.pairKey(s.owner, o.owner)
                     borders[key] = (borders[key] or 0) + 1
-                    fronts[key] = fronts[key] or {}
-                    fronts[key][s.owner] = s
+                end
+            end
+        end
+        local list = s.holdings
+        for i = 1, #list - 1 do
+            if list[i].stations > 0 then
+                for j = i + 1, #list do
+                    if list[j].stations > 0 then
+                        local key = model.pairKey(list[i].faction, list[j].faction)
+                        borders[key] = (borders[key] or 0) + self.sharedBorder
+                    end
                 end
             end
         end
@@ -48,6 +56,16 @@ function CivDiplomacyProcess:step(model, years)
     for key in pairs(borders) do if not seen[key] then seen[key] = true keys[#keys + 1] = key end end
     for key in pairs(model.activeWars) do if not seen[key] then seen[key] = true keys[#keys + 1] = key end end
     table.sort(keys)
+    -- Each faction's aggression under its ruler, for this step.
+    local aggression = {}
+    local function aggressionOf(f)
+        local a = aggression[f.id]
+        if not a then
+            a = model:aggressionOf(f)
+            aggression[f.id] = a
+        end
+        return a
+    end
     for _, key in ipairs(keys) do
         local count = borders[key] or 0
         local a, b = model.pairOf(key)
@@ -71,7 +89,7 @@ function CivDiplomacyProcess:step(model, years)
             local ra, rb = model.figures[fa.ruler], model.figures[fb.ruler]
             local grudge = (ra and rb and (ra.rival == rb.id or rb.rival == ra.id)) and 0.3 or 0
             r.tension = r.tension * rates.tensionDecay ^ years
-                + (count * rates.tensionPerBorder * (model:aggressionOf(fa) + model:aggressionOf(fb)) + grudge) * years
+                + (count * rates.tensionPerBorder * (aggressionOf(fa) + aggressionOf(fb)) + grudge) * years
             if r.tension >= rates.warAt and model.year - r.treaty > self.treatyYears then
                 r.war, r.weariness = true, 0
                 -- What each side goes to war with, for what it loses.
@@ -81,7 +99,7 @@ function CivDiplomacyProcess:step(model, years)
                 model.activeWars[key] = true
                 -- The aggressor first; the war follows from whatever last passed between them.
                 local first, second = fa, fb
-                if model:aggressionOf(fb) > model:aggressionOf(fa) then first, second = fb, fa end
+                if aggressionOf(fb) > aggressionOf(fa) then first, second = fb, fa end
                 local ruler, foe = model.figures[first.ruler], model.figures[second.ruler]
                 if ruler and foe then ruler.rival, foe.rival = foe.id, ruler.id end
                 local admiral = model:figureFor(first, "admiral")
@@ -91,20 +109,6 @@ function CivDiplomacyProcess:step(model, years)
                 fa.lastWar, fb.lastWar = r.warEvent, r.warEvent
             end
         else
-            local sa, sb = fa.fleet, fb.fleet
-            fa.fleet = math.max(0, sa - sb * rates.battleLoss * years)
-            fb.fleet = math.max(0, sb - sa * rates.battleLoss * years)
-            -- A border system falls to a side well stronger, by a chance that grows with its strength.
-            local front = fronts[key] or {}
-            local function chance(strong, weak)
-                local ratio = strong / math.max(weak, 1e-6)
-                return math.max(self.minConquest, math.min(self.maxConquest, (ratio - rates.conquestRatio) / 2)) * years
-            end
-            if sa > sb * rates.conquestRatio and front[fb.id] and model.rng:getUniform() < chance(sa, sb) then
-                self:conquer(model, front[fb.id], fa, fb, r.warEvent)
-            elseif sb > sa * rates.conquestRatio and front[fa.id] and model.rng:getUniform() < chance(sb, sa) then
-                self:conquer(model, front[fa.id], fb, fa, r.warEvent)
-            end
             r.weariness = r.weariness + rates.wearinessPerYear * years
             -- A side that has lost half its systems or ships sues for peace on the other's terms.
             local function beaten(f)
@@ -125,42 +129,6 @@ function CivDiplomacyProcess:step(model, years)
             end
         end
         ::nextPair::
-    end
-end
-
----@param model CivModel
----@param system CivSystem
----@param winner CivFaction
----@param loser CivFaction
----@param war integer|nil The war's event
-function CivDiplomacyProcess:conquer(model, system, winner, loser, war)
-    local admiral = model:figureFor(winner, "admiral")
-    model:record(model.Kind.Conquest, { actors = { winner.id, loser.id }, figures = { admiral.id }, place = system.id,
-        outcome = system.capital and "capital" or "system", magnitude = 1 + system.stations / 5, cause = war })
-    local conquest = #model.events
-    local wasCapital = system.capital
-    system.owner = winner.id
-    system.stations = system.stations * 0.8
-    system.pop = system.pop * 0.85
-    system.capital = false
-    if not wasCapital then return end
-    -- The capital fallen: the loser moves it to its best system, or falls apart.
-    local best
-    for _, s in ipairs(model.systems) do
-        if s.owner == loser.id and (not best or s.stations > best.stations) then best = s end
-    end
-    if best and model.rng:getUniform() >= self.collapseOnCapital then
-        best.capital = true
-    elseif best then
-        local count = 0
-        for _, s in ipairs(model.systems) do
-            if s.owner == loser.id then s.owner, s.capital, count = nil, false, count + 1 end
-        end
-        loser.alive = false
-        local ruler = model.figures[loser.ruler]
-        model:record(model.Kind.Collapse, { actors = { loser.id }, figures = ruler and not ruler.died and { ruler.id } or {},
-            outcome = "capital", magnitude = 1 + count, cause = conquest })
-        if ruler then model:retire(ruler, "fell with " .. loser.name) end
     end
 end
 
