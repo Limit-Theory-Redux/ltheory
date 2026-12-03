@@ -10,6 +10,7 @@ local FrameScheduler = require("Shared.Tools.FrameScheduler")
 -- The frame stages a fixed step (`Application.fixedSimStepS`) applies to and runs again (made on first
 -- use: the engine's `FrameStage` is there by then).
 local SIM_STAGES = nil
+local RENDER_STAGES = nil
 
 ---An event of a simulation stage under a fixed step: what an `EventData` answers, with the step as
 ---its time.
@@ -123,6 +124,7 @@ function Application:eventLoop()
     local replay = step and {} or nil
     if not SIM_STAGES then
         SIM_STAGES = { [FrameStage.PreSim] = true, [FrameStage.Sim] = true, [FrameStage.PostSim] = true }
+        RENDER_STAGES = { [FrameStage.PreRender] = true, [FrameStage.Render] = true, [FrameStage.PostRender] = true }
     end
     -- A held simulation (`GameState:HoldSim`) skips its stages from the moment it is held; input
     -- and rendering run.
@@ -136,6 +138,12 @@ function Application:eventLoop()
         local stage = tunnel and eventData:frameStage()
         if tunnel and GameState.simHolds > 0 and SIM_STAGES[stage] then
             tunnel = nil
+        end
+        -- A held scene (`GameState:HoldScene`): its render stages reach the application alone, and
+        -- what runs whatever the scene.
+        if tunnel and GameState.sceneHolds > 0 and RENDER_STAGES[stage] then
+            local owner = EventTunnelOwners[tunnelId]
+            if owner ~= self and not (owner and owner.runsWithoutScene) then tunnel = nil end
         end
         if tunnel then
             if step and SIM_STAGES[stage] then

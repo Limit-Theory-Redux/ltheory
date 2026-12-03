@@ -1639,6 +1639,7 @@ function LimitTheoryRedux:loadGame(path)
         if job.holding then
             job.holding = false
             GameState:ReleaseSim("load")
+            GameState:ReleaseScene("load")
             FrameScheduler.budgetMs = job.budget
         end
         job.done, job.ok = true, ok and not job.error
@@ -1692,9 +1693,10 @@ function LimitTheoryRedux:runLoad(job, path)
     job.backdrop = UIPageLoadingGame.backdropOf(save)
 
     -- From here the running game ends: the loading screen shows and the world holds still while
-    -- the save's is built, a frame's budget at a time.
+    -- the save's is built, a frame's budget at a time; the scene's own systems wait for it too.
     job.started, job.holding, job.budget = true, true, FrameScheduler.budgetMs
     GameState:HoldSim("load")
+    GameState:HoldScene("load")
     FrameScheduler.budgetMs = math.max(job.budget, SaveGame.FRAME_BUDGET_MS)
     UIRouter:setCurrentPage("Loading_Game")
     job.label, job.fraction = "Ending the current game", 0.06
@@ -1735,6 +1737,7 @@ function LimitTheoryRedux:newGame(seed, scenario)
     self.loadJob = job
     SaveGame.loading = job
     GameState:HoldSim("load")
+    GameState:HoldScene("load")
     FrameScheduler.budgetMs = math.max(job.budget, SaveGame.FRAME_BUDGET_MS)
     UIRouter:setCurrentPage("Loading_Game")
     FrameScheduler:spawn("new game", function()
@@ -1756,6 +1759,7 @@ function LimitTheoryRedux:newGame(seed, scenario)
         SolarSystemVisualizer.onProgress = nil
         job.holding = false
         GameState:ReleaseSim("load")
+        GameState:ReleaseScene("load")
         FrameScheduler.budgetMs = job.budget
         job.done, job.ok = true, ok
         if not ok then
