@@ -2,10 +2,10 @@
 User settings: applying them, their choices and their defaults.
 
 The values live in GameState (user.ini keeps every plain value there, see
-InitFiles). Most are read where they are used (volumes, mouse sensitivity,
-invert, HUD switches); the ones here have to be pushed into the engine or into
-Config when they change: by the Settings screen, and once at startup after
-user.ini is read (`UserSettings.applyAll`).
+InitFiles). Most are read where they are used (volumes, mouse and steering
+sensitivity, invert, HUD switches); the ones here have to be pushed into the
+engine or into Config when they change: by the Settings screen, and once at
+startup after user.ini is read (`UserSettings.applyAll`).
 
 `UserSettings.reset(group)` puts one Settings tab's values back to their
 defaults (the Settings screen's "Reset to Default").
@@ -87,8 +87,11 @@ local defaults = {
         effectsVolume = Config.audio.general.effectsVolume,
     },
     input = {
-        invertPitch      = false,
-        mouseSensitivity = 0.5,
+        invertPitch         = false,
+        mouseSensitivity    = 0.5,
+        steeringSensitivity = Config.game.playerFlight.steeringSensitivity,
+        steeringCurve       = Config.game.playerFlight.steeringCurve,
+        rollSensitivity     = Config.game.playerFlight.rollSensitivity,
     },
     ui = {
         drawHud            = Config.ui.general.drawHud,
@@ -213,8 +216,10 @@ end
 
 -- INPUT
 
----The multiplier the Mouse Sensitivity setting puts on mouse look and mouse
----flight: 50% (the default) is 1x, 100% is 2x, 5% is 0.1x.
+---The multiplier the Mouse Sensitivity setting puts on mouse look and on the
+---mouse movement that aims the ship (first person, the travel drive): 50% (the
+---default) is 1x, 100% is 2x, 5% is 0.1x. How hard the ship turns for its aim
+---is the Steering settings' (Input/SteeringResponse.lua).
 ---@return number
 function UserSettings.mouseSensitivityFactor()
     return 2 * (GameState.input.mouseSensitivity or 0.5)
@@ -246,6 +251,7 @@ end
 local groups = {
     interface = {
         { "input", "invertPitch" }, { "input", "mouseSensitivity" },
+        { "input", "steeringSensitivity" }, { "input", "steeringCurve" }, { "input", "rollSensitivity" },
         { "ui", "drawHud" }, { "ui", "showIndicatorNames" },
         { "ui", "hudScale" }, { "ui", "cursorStyle" }, { "ui", "hudStyle" },
     },

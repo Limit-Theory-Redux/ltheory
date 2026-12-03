@@ -8,6 +8,7 @@ function onDef_RigidBody_t(t, mt)
     ---@field getRotLocal fun(self: RigidBody, out: Quat|nil): Quat
     ---@field getVelocity fun(self: RigidBody, out: Vec3f|nil): Vec3f
     ---@field getVelocityA fun(self: RigidBody, out: Vec3f|nil): Vec3f
+    ---@field getInertiaLocal fun(self: RigidBody, out: Vec3f|nil): Vec3f
 
     function mt.__index.getPos(self, out)
         local out = out or Position()
@@ -54,6 +55,12 @@ function onDef_RigidBody_t(t, mt)
     function mt.__index.getVelocityA(self, out)
         local out = out or Vec3f()
         libphx.RigidBody_GetVelocityA(self, out)
+        return out
+    end
+
+    function mt.__index.getInertiaLocal(self, out)
+        local out = out or Vec3f()
+        libphx.RigidBody_GetInertiaLocal(self, out)
         return out
     end
 

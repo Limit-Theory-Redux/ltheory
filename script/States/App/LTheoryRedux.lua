@@ -1105,9 +1105,11 @@ function LimitTheoryRedux:onRender(data)
 end
 
 -- The chase flight's aim marker: a ring with four ticks where the cursor steers (the system cursor
--- is hidden), and a faint line to it from the centre, as long as the turn it asks for.
+-- is hidden), a faint line to it from the centre, as long as the turn it asks for, and a fainter ring
+-- round the centre where the cursor doesn't turn the ship.
 local AIM_COLOR = Color(0.51, 0.92, 1.00, 0.9)
 local AIM_LINE_COLOR = Color(0.51, 0.92, 1.00, 0.25)
+local AIM_DEAD_ZONE_COLOR = Color(0.51, 0.92, 1.00, 0.2)
 local AIM_SIZE = 16
 
 --- Draws the chase flight's aim marker, when the player steers by the cursor.
@@ -1115,6 +1117,7 @@ function LimitTheoryRedux:drawAimMarker()
     local x, y = self.player:aimMarker()
     if not x then return end
     local cx, cy = Window:width() / 2, Window:height() / 2
+    DrawEx.Ring(cx, cy, self.player:aimDeadZoneRadius(), AIM_DEAD_ZONE_COLOR, false)
     if (x - cx) ^ 2 + (y - cy) ^ 2 > AIM_SIZE * AIM_SIZE then DrawEx.Line(cx, cy, x, y, AIM_LINE_COLOR, true) end
     DrawEx.Ring(x, y, AIM_SIZE, AIM_COLOR, false)
     DrawEx.Line(x - AIM_SIZE, y, x - 2, y, AIM_COLOR, true)
