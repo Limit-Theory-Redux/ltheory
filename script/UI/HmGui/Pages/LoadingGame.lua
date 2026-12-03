@@ -12,26 +12,31 @@ local DrawEx = require("UI.DrawEx")
 
 -- The screen while a save loads (`LimitTheoryRedux:loadGame`) or a new game is generated
 -- (`LimitTheoryRedux:newGame`). Behind it, the game's galaxy fills the screen as the galaxy testbed
--- draws it (each cluster in its own colour), turning slowly; drag it to turn and tilt it. After a
--- moment the view moves in on the star system the game starts in (a save's: where its player is),
--- which pulses and is named. In a save, each system its history left held is ringed in its
--- faction's colour (as the history's timelapse colours them). Over it, the save's name, where and how long it was played, and how far the load
--- is. The world is built over frames, so this screen keeps drawing, and the galaxy keeps turning,
--- the whole time.
+-- draws it (each cluster in its own colour, its haze and deep space behind), turning slowly; drag
+-- it to turn and tilt it. After a moment the view moves in on the star system the game starts in (a
+-- save's: where its player is), which pulses and is named. In a save, each link its history left one
+-- faction holding at both ends is drawn in that faction's colour (as the history's timelapse colours
+-- them): the factions' territories. Over it, the save's name (or New Game's scenario), where and how
+-- long it was played, and how far the load is. The world is built over frames, so this screen keeps
+-- drawing, and the galaxy keeps turning, the whole time.
 
 local SPACE = Color(0.018, 0.024, 0.042, 1.0)
--- How opaque a held system's faction ring is.
-local HELD_ALPHA = 0.6
 -- Radians a second the galaxy turns on its own, and radians a dragged pixel turns or tilts it.
 local TURN = 0.06
 local DRAG = 0.008
 -- The move in on the start system: seconds before it starts, seconds it takes, how far it zooms.
-local FOCUS_AFTER, FOCUS_SECONDS, FOCUS_ZOOM = 1.5, 5, 2.6
+local FOCUS_AFTER, FOCUS_SECONDS, FOCUS_ZOOM, FOCUS_AMOUNT = 1.5, 6, 1.6, 0.85
 -- Seconds between the start system's pulses, and how many are on the way out at once.
 local PULSE_EVERY, PULSES = 1.8, 3
 local MARK = Color(0.51, 0.92, 1.0, 1.0)
 local MARK_INK = Color(0.51, 0.92, 1.0, 1.0)
 local NAME_INK = Color(0.94, 0.96, 1.0, 1.0)
+-- How opaque a link inside a faction's territory is.
+local TERRITORY_ALPHA = 0.75
+local SHADOW = Color(0, 0, 0, 0)
+-- The shade under the page's text, from this far down the screen to its bottom.
+local SHADE_FROM, SHADE_STRIPS = 0.62, 32
+local SHADE = Color(0, 0, 0, 0)
 
 ---The load (or new game) under way, or nil.
 ---@return SaveJob|nil
@@ -87,11 +92,15 @@ local function drawStart(backdrop, t, scale)
     -- Rings going out from it, fading as they grow.
     for i = 0, PULSES - 1 do
         local phase = ((t / PULSE_EVERY) + i / PULSES) % 1
-        local r = (6 + 46 * phase) * scale
-        MARK.a = 0.9 * (1 - phase) ^ 1.5
+        local r = (5 + 40 * phase) * scale
+        MARK.a = (1 - phase) ^ 1.5
         local side = 2 * r + 40 * scale
-        Imm.Shape(Shape.Ring, x - side / 2, y - side / 2, side, side, MARK, r, 0, 0, 0)
+        Imm.Shape(Shape.RingGlow, x - side / 2, y - side / 2, side, side, MARK, r, 0, 0, 0)
     end
+    -- The system itself, a bright point in the pulses' middle.
+    MARK.a = 1
+    DrawEx.PointGlow(x, y, 14 * scale, MARK)
+    DrawEx.Circle(x, y, 2.5 * scale, NAME_INK)
     if not backdrop.name then return end
     -- A leader to its name, up and to the right.
     local fade = smooth((t - FOCUS_AFTER) / 1.2)
@@ -103,10 +112,15 @@ local function drawStart(backdrop, t, scale)
     backdrop.captionFont = backdrop.captionFont or Cache.Font("Unageo-Medium", math.floor(12 * scale + 0.5))
     backdrop.nameFont = backdrop.nameFont or Cache.Font("Unageo-Semibold", math.floor(22 * scale + 0.5))
     local tx = lx + 32 * scale
+    -- Each line over a soft shadow, to read over the links behind it.
+    local d = math.max(1, math.floor(1.5 * scale))
+    SHADOW.a = 0.85 * fade
     if backdrop.caption then
-        MARK_INK.a = 0.9 * fade
+        backdrop.captionFont:draw(backdrop.caption, tx + d, ly - 12 * scale + d, SHADOW)
+        MARK_INK.a = fade
         backdrop.captionFont:draw(backdrop.caption, tx, ly - 12 * scale, MARK_INK)
     end
+    backdrop.nameFont:draw(backdrop.name, tx + d, ly + 10 * scale + d, SHADOW)
     NAME_INK.a = fade
     backdrop.nameFont:draw(backdrop.name, tx, ly + 10 * scale, NAME_INK)
 end
@@ -142,25 +156,35 @@ function LoadingGame.drawBackdrop(w, h)
     local dotScale = math.max(1, h / 720)
     local t = now - backdrop.started
     local focus = smooth((t - FOCUS_AFTER) / FOCUS_SECONDS)
-    backdrop.map:draw(w * 0.03, h * 0.01, w * 0.94, h * 0.84, {
+    backdrop.map:draw(0, 0, w, h * 0.9, {
         yaw = backdrop.yaw,
         tilt = backdrop.tilt,
         tiltFlat = true,
         fixedFit = true,
         points = "small",
         size = function() return dotScale end,
+        glow = true,
+        haze = true,
+        backdrop = true,
         highlight = false,
         focus = backdrop.system,
-        focusAmount = focus,
+        focusAmount = FOCUS_AMOUNT * focus,
         zoom = 1 + (FOCUS_ZOOM - 1) * focus,
-        ring = next(owners) and function(s)
-            local owner = owners[s.id]
-            if not owner or owner == 0 then return nil, 0, 0, 0 end
+        linkColor = next(owners) and function(link)
+            local owner = owners[link.a]
+            if not owner or owner == 0 or owners[link.b] ~= owner then return nil end
             local r, g, b = factionColor(owner)
-            return r, g, b, HELD_ALPHA
+            return r, g, b, TERRITORY_ALPHA
         end or nil,
     })
     drawStart(backdrop, t, dotScale)
+    -- A shade under the page's text, so it reads over the galaxy.
+    local top = h * SHADE_FROM
+    local strip = (h - top) / SHADE_STRIPS
+    for i = 0, SHADE_STRIPS - 1 do
+        SHADE.a = 0.82 * smooth((i + 0.5) / SHADE_STRIPS)
+        DrawEx.SimpleRect(0, top + i * strip, w, strip + 1, SHADE)
+    end
 end
 
 function LoadingGame:onInput() end
