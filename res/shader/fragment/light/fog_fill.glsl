@@ -20,6 +20,10 @@
      skins glow in their own colour over dark cores, streaks of charge in the
      lightning's, a ragged edge, lit by the star on their sunward side and by
      their last strike
+   - the dust of the rings and belts round the eye (AsteroidFieldSystem:
+     dustFieldsNear), laid out like their rocks and lit past the star's
+     shadow map, so the rocks, ships and stations carve light shafts into it;
+     it thins out past the outermost cascade, so a far ring keeps its look
 
    Their shapes come from fogNoise, a tiling volume of noise baked once
    (fragment/gen/fog_noise), read with the hardware's trilinear filter and mips:
@@ -95,8 +99,16 @@ layout(std140) uniform Params {
     vec4 shadowR;
     vec4 shadowU;
     vec4 shadowF;
-    vec4 shadowCascades[2]; // x, y: centre along R, U; z: half extent; w: world units per texel
-    vec4 shadowInfo;        // x: on (> 0), y: texels per cascade side, w: depth bias (texels)
+    vec4 shadowCascades[3]; // x, y: centre along R, U; z: half extent; w: world units per texel
+    vec4 shadowInfo;        // x: cascades (0: off), y: texels per cascade side, w: depth bias (texels)
+    // The dust of the rings and belts round the eye (AsteroidFieldSystem:dustFieldsNear)
+    vec4 dustOrigin[2];     // camera-relative origin, w: the band's mid radius
+    vec4 dustAxis[2];       // the plane's normal, w: half the band's width
+    int dustFieldCount;
+    float shaftDust;        // extinction per world unit where densest
+    float dustAmbient;      // share of the nebula's light it scatters
+    float dustReach;        // the outermost cascade's half extent: the dust thins out past it
+    float dustPhaseMax;     // the most its forward lobe brightens it toward the star (x its mean)
     // The previous frame: its view-projection (rows, camera-relative to its eye) and
     // xyz the eye's move since (world units); w how much of its froxels to keep (0: none)
     vec4 prevViewProj[4];
@@ -127,7 +139,9 @@ float hazeMedium(vec3 p, float footprint) {
 float casterShadow(vec3 p) {
   if (shadowInfo.x <= 0.0) return 1.0;
   float size = shadowInfo.y;
-  for (int c = 0; c < 2; c++) {
+  int count = int(shadowInfo.x);
+  for (int c = 0; c < 3; c++) {
+    if (c >= count) break;
     vec4 cas = shadowCascades[c];
     vec3 ls = shadowLightSpace(p, shadowR.xyz, shadowU.xyz, shadowF.xyz);
     vec2 xy = (ls.xy - cas.xy) / cas.z;
@@ -146,10 +160,31 @@ float casterShadow(vec3 p) {
       lit[k] = ls.z - bias <= texelFetch(texShadow, t, 0).x ? 1.0 : 0.0;
     }
     float vis = mix(mix(lit.x, lit.y, f.x), mix(lit.z, lit.w, f.x), f.y);
-    if (c == 1) vis = mix(vis, 1.0, smoothstep(0.85, 0.97, edge));
+    if (c == count - 1) vis = mix(vis, 1.0, smoothstep(0.85, 0.97, edge));
     return vis;
   }
   return 1.0;
+}
+
+// --- The dust of rings and belts ---------------------------------------------------------
+// How dense the fields' dust is at p, 0..1 (the densest field's): laid out like
+// their rocks (AsteroidBeltDataComponent:densityAt), a triangle across the band's
+// width and a gaussian across its plane.
+float fieldDust(vec3 p) {
+  float best = 0.0;
+  for (int i = 0; i < 2; i++) {
+    if (i >= dustFieldCount) break;
+    vec3 q = p - dustOrigin[i].xyz;
+    vec3 n = dustAxis[i].xyz;
+    float h = dot(q, n);
+    float r = length(q - n * h);
+    float halfW = dustAxis[i].w;
+    float across = 1.0 - abs(r - dustOrigin[i].w) / halfW;
+    if (across <= 0.0) continue;
+    float sigma = 0.16 * halfW;
+    best = max(best, across * exp(-0.5 * (h * h) / (sigma * sigma)));
+  }
+  return best;
 }
 
 // The froxel along view ray V between t0 and t1 as the previous frame's grid
@@ -222,6 +257,21 @@ void main() {
     nebulaMedia(p, V, footprint, vis, nebLight, nebSigma);
     light += nebLight;
     sigma += nebSigma;
+  }
+
+  // The rings' and belts' dust round the eye: only within the shadow map's reach
+  // (past it a ring keeps its own look; the dust would turn it into a wall)
+  if (dustFieldCount > 0 && shaftDust > 0.0 && t < 1.5 * dustReach) {
+    float dens = shaftDust * fieldDust(p) * (1.0 - smoothstep(0.8 * dustReach, 1.5 * dustReach, t));
+    if (dens > 0.0) {
+      // A milder forward lobe than the clouds' (Henyey-Greenstein, mean 1), so
+      // looking toward the star doesn't flood the view
+      const float g = 0.3;
+      float phase = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * dot(V, lightDir), 1.5), dustPhaseMax);
+      vec3 sunLight = lightColor * nebulaLightTint(lightDir, spaceLightTint);
+      light += dens * (sunLight * (phase * vis) + spaceFogColor(V) * dustAmbient);
+      sigma += dens;
+    }
   }
 
   // The ion storms

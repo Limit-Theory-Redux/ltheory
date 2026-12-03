@@ -1,25 +1,47 @@
 local Component = require("Core.ECS.Component")
 
 ---@class AsteroidBeltDataComponent: Component
----@overload fun(asteroidData: table, orbitRadius: number, width: number): AsteroidBeltDataComponent
-local AsteroidBeltDataComponent = Subclass("AsteroidBeltDataComponent", Component, function(self, asteroidData, orbitRadius, width, lodMesh)
+---@overload fun(asteroidData: table, orbitRadius: number, width: number, lodMesh: LodMesh|nil, inclination: number|nil): AsteroidBeltDataComponent
+local AsteroidBeltDataComponent = Subclass("AsteroidBeltDataComponent", Component, function(self, asteroidData, orbitRadius, width, lodMesh, inclination)
     self:setComponentName("AsteroidBeltData")
 
     self._asteroidData = asteroidData or {}
     self._orbitRadius  = orbitRadius or 0
     self._width        = width or 0
     self._lodMesh      = lodMesh
+    -- The field's plane is turned about +x by this (radians), like
+    -- AsteroidBeltRenderer.generateBeltAsteroids lays the rocks out
+    self._inclination  = inclination or 0
 end)
 
 function AsteroidBeltDataComponent:getAsteroidData()  return self._asteroidData end
 function AsteroidBeltDataComponent:getOrbitRadius()    return self._orbitRadius end
 function AsteroidBeltDataComponent:getWidth()          return self._width end
 function AsteroidBeltDataComponent:getLodMesh()        return self._lodMesh end
+function AsteroidBeltDataComponent:getInclination()    return self._inclination end
 
 function AsteroidBeltDataComponent:setAsteroidData(v)  self._asteroidData = v end
 function AsteroidBeltDataComponent:setOrbitRadius(v)   self._orbitRadius = v end
 function AsteroidBeltDataComponent:setWidth(v)         self._width = v end
 function AsteroidBeltDataComponent:setLodMesh(v)       self._lodMesh = v end
+
+--- How dense the field's rocks (and dust) are at a point relative to its
+--- origin, 0..1: the rocks' layout of generateBeltAsteroids, a triangle across
+--- the band's width and a gaussian across its plane (sigma: 8% of the width).
+---@param x number @param y number @param z number relative to the field's origin
+---@return number
+function AsteroidBeltDataComponent:densityAt(x, y, z)
+    local w = self._width
+    if w <= 0 then return 0 end
+    local ci, si = math.cos(self._inclination), math.sin(self._inclination)
+    local h = y * ci + z * si                  -- across the plane (its normal is (0, cos, sin))
+    local px, py, pz = x, y - h * ci, z - h * si
+    local r = math.sqrt(px * px + py * py + pz * pz)
+    local across = 1 - math.abs(r - self._orbitRadius) / (0.5 * w)
+    if across <= 0 then return 0 end
+    local sigma = 0.08 * w
+    return across * math.exp(-0.5 * (h / sigma) ^ 2)
+end
 
 function AsteroidBeltDataComponent:getCount()
     return #self._asteroidData

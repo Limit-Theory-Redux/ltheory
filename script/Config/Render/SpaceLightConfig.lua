@@ -60,16 +60,33 @@ Config.render.spaceLight = {
     shadows = {
         enable          = true,
         size            = 2048,          -- texels per side of each cascade
-        cascades        = { 0.12, 3.0 }, -- half extent of the near and far cascade round the eye (world units)
-        depthRange      = 40,            -- how far along the light casters are kept (world units, either side)
+        -- Half extent of each cascade round the eye (world units, at most 3):
+        -- ships, stations, and the rocks of asteroid fields (1-50 km)
+        cascades        = { 0.12, 3.0, 40.0 },
+        depthRange      = 150,           -- how far along the light casters are kept (world units, either side)
         casterMaxRadius = 5,             -- bigger bodies don't cast into the map
         -- Casters with levels of detail (asteroids spawned as entities) draw, per cascade, the
         -- coarsest whose grid cell is at most this many texels, and none where they cover
         -- fewer texels than this
         casterTexelsPerCell = 2,
         casterMinTexels  = 4,
+        -- ...never finer than these LODs, however many texels they cover (a big rock in the
+        -- small cascade): rocks spawned as entities (a few, and a caster coarser than the
+        -- drawn rock shades parts of it, so they may use the finest), and the belts' many
+        -- instanced rocks (no finer than the mesh they always cast with)
+        casterFinestLod  = 1,
+        beltCasterFinestLod = 6,
+        beltCasterLods   = true,           -- false: every belt caster with that finest LOD (to compare)
         normalOffset    = 1.5,           -- a receiver is pushed off its surface by this many texels
         depthBias       = 1.5,           -- and tested with this much slack (texels)
+        -- The dust of asteroid fields (rings, belts) round the eye, one of the
+        -- space fog's media (light/fog_fill), lit past the map's casters: the
+        -- rocks carve shafts into it, visible from any side (the haze is far
+        -- too thin at this scale). It thins out past the outermost cascade,
+        -- so a ring seen from afar keeps its look. 0 turns it off.
+        shaftDust       = 0.015,         -- its extinction per world unit where a field is densest
+        dustAmbient     = 0.05,          -- how much of the nebula's light it scatters (its shade's floor)
+        dustPhaseMax    = 1.5,           -- the most its forward scattering brightens it toward the star (x its mean)
     },
     -- Light shafts from the star past whatever stands in front of it
     godRays = {

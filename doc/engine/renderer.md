@@ -268,6 +268,24 @@ pass descriptors, and makes them again when the screen's aspect changes them.
   out of the light in front of it; `Fog.detail` folds both into its output, so
   the composite reads one texture. Translucents take the grid alone.
 
+The dust of the asteroid rings and belts round the eye is one more medium in
+the same grid ([Light shafts through ring and belt dust](../script/ring-dust-shafts.md)).
+`RenderCoreSystem:setDustFields` takes at most two fields each frame;
+`fogGrid` packs them into `fog_fill`'s `Params` (`dustOrigin`, `dustAxis`,
+`dustFieldCount`, `shaftDust`, `dustAmbient`, `dustReach`, `dustPhaseMax`), next to the star's
+shadow map frame (`shadowCascades[3]`, `shadowInfo.x` the cascade count). The
+dust is lit by the froxel's star visibility, so the shadow map's casters carve
+shafts into it with no pass of their own.
+
+Things drawn by a render function (texture-fetch instanced belt and ring
+rocks) cast into the shadow map through the `RenderComponent`'s `shadowFn`:
+`starShadows` calls it once per cascade with the open shadow pass (its viewport
+already on the cascade's square), the cascade, and the frame. The function
+binds its own pipeline (`vertex/shadow_instanced` with `light/shadow_depth`)
+and draws with `pass:drawInstancedIndices`. Render functions run after the
+cascade's scene casters, and each cascade sets the scene casters' pipeline
+again before its own.
+
 ## Space lighting passes
 
 `RenderCoreSystem:deferredLighting` lights the G-buffer in this order. What each effect looks like is in [Space lighting](../script/space-lighting.md).
