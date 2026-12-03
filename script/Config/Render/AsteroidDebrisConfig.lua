@@ -7,25 +7,35 @@ Config.render.asteroidDebris = {
     qualities = {
         -- Slots per rock tier (at full density), its mesh LODs (near, far:
         -- AsteroidMeshPool LOD index, 1 = finest), the motes, how many of
-        -- the field's small rock shapes are drawn, and whether the rocks cast
-        -- into the star's shadow map
+        -- the field's small rock shapes are drawn, whether the rocks cast
+        -- into the star's shadow map, and the rubble's physics bodies (at
+        -- most) and rocks drawn (at most) round the player's ship
         Low = {
+            midRocks = { slots = 120,  lods = { 6, 7 } },
             boulders = { slots = 700,  lods = { 6, 7 } },
             rocks    = { slots = 900,  lods = { 7, 8 } },
             gravel   = { slots = 600,  lods = { 8, 8 } },
-            motes = 600, variants = 3,
+            pocketRocks  = { slots = 900,  lods = { 7, 8 } },
+            pocketGravel = { slots = 900,  lods = { 8, 8 } },
+            motes = 600, variants = 3, rubblePool = 12, rubbleRocks = 120,
         },
         Medium = {
+            midRocks = { slots = 200,  lods = { 5, 7 } },
             boulders = { slots = 1400, lods = { 5, 7 } },
             rocks    = { slots = 1800, lods = { 6, 8 } },
             gravel   = { slots = 1400, lods = { 8, 8 } },
-            motes = 1400, variants = 4,
+            pocketRocks  = { slots = 1800, lods = { 6, 8 } },
+            pocketGravel = { slots = 1800, lods = { 8, 8 } },
+            motes = 1400, variants = 4, rubblePool = 24, rubbleRocks = 240,
         },
         High = {
+            midRocks = { slots = 320,  lods = { 4, 6 } },
             boulders = { slots = 2600, lods = { 4, 6 } },
             rocks    = { slots = 3200, lods = { 5, 7 } },
             gravel   = { slots = 2600, lods = { 7, 8 } },
-            motes = 2600, variants = 6, shadows = true,
+            pocketRocks  = { slots = 3200, lods = { 5, 7 } },
+            pocketGravel = { slots = 3200, lods = { 7, 8 } },
+            motes = 2600, variants = 6, shadows = true, rubblePool = 48, rubbleRocks = 400,
         },
     },
 
@@ -36,12 +46,59 @@ Config.render.asteroidDebris = {
     -- (units) its finer mesh is drawn. A rock this far out should be a few
     -- pixels at most, or its fade shows.
     tiers = {
+        -- The rung between the field's own rocks (from 1 km) and the boulders:
+        -- few, far apart, seen far off
+        { name = "midRocks", cell = 8.0, buckets = 6, radius = { 0.02, 0.07 },     power = 2.0,
+          near = 0.6, density = 0.6 },
         { name = "boulders", cell = 2.0, buckets = 8, radius = { 0.003, 0.025 },   power = 2.2,
           near = 0.15, density = 0.8 },
         { name = "rocks",    cell = 0.5, buckets = 6, radius = { 0.0003, 0.003 },  power = 2.0,
           near = 0.03, density = 1.0 },
         { name = "gravel",   cell = 0.1, buckets = 4, radius = { 0.00005, 0.0005 }, power = 1.6,
           near = 0.008, density = 1.0 },
+        -- Only in rubble pockets (`pocket`): more rocks and gravel, as dense as
+        -- the pocket is there
+        { name = "pocketRocks",  cell = 0.25, buckets = 5, radius = { 0.0002, 0.0025 },  power = 2.2,
+          near = 0.02, density = 1.0, pocket = true },
+        { name = "pocketGravel", cell = 0.05, buckets = 4, radius = { 0.00004, 0.0004 }, power = 1.8,
+          near = 0.006, density = 1.0, pocket = true },
+    },
+
+    -- Rubble pockets (AsteroidPockets): `count` per field (by its seed), `radius`
+    -- (units) at most `maxShare` of the field's width, within `across` of its
+    -- band and `offPlane` sigmas of its plane; all of their density inside
+    -- `core` of their radius. The other tiers gain `boost` x a pocket's
+    -- density. Their dust is a blob of the space fog `hazeRadius` x a pocket
+    -- wide, `haze` x the space haze's density, for the `hazeBlobs` nearest.
+    pockets = {
+        count = { 6, 10 }, radius = { 0.4, 1.0 }, maxShare = 0.15, across = 0.7, offPlane = 0.5,
+        core = 0.35, boost = 1.5,
+        haze = 120, hazeRadius = 1.15, hazeBlobs = 3, hazeColor = { 0.85, 0.78, 0.68 },
+    },
+
+    -- Rubble: rocks round the player's ship in a pocket that it can push aside
+    -- and that hit its shield (AsteroidRubbleSystem). They lie on a lattice of
+    -- `cell` (units) cells, up to `perCell` each as dense as the pocket is
+    -- there, `radius` (units) skewed small by `power`. Seen within `seen`
+    -- (shrinking away over its last `fade`), bodies within `bodies`; past
+    -- `fastCells` cells a second the ship flies too fast for either and only
+    -- its hits are found. A body's mass is `massShare` of the ship's at the
+    -- largest radius (by volume below it), slowing by `drag`.
+    rubble = {
+        cell = 0.008, perCell = 2, radius = { 0.00015, 0.0012 }, power = 2.0,
+        seen = 0.035, fade = 0.3, bodies = 0.02, fastCells = 6,
+        massShare = 0.04, drag = { 0.15, 0.3 }, restitution = 0.3,
+        -- What a rock does to a ship that hits it, by their closing speed
+        -- (m/s): below `minSpeed` a nudge; above, damage = the rock's
+        -- kinetic energy (MJ, at `density` kg/m^3) x `damagePerMJ`, at most
+        -- `maxDamage`, to the shield first, then the hull; from
+        -- `shatterSpeed` the rock breaks up (gone, in sparks). The ship is a
+        -- sphere of `shipShare` of its bounding radius (a hull is long).
+        impact = {
+            minSpeed = 60, density = 2500, damagePerMJ = 0.0002, maxDamage = 40, shipShare = 0.6,
+            shatterSpeed = 400, cooldown = 0.5,
+            spark = { color = { 1.6, 1.2, 0.8 }, intensity = 4.0, radius = 0.004, duration = 0.35 },
+        },
     },
     fade = 0.3,
 
@@ -60,14 +117,14 @@ Config.render.asteroidDebris = {
     cluster = {
         lattice = { 2.0, 0.5 },
         weights = { 0.65, 0.35 },
-        floor = 0.3,
-        edge = { 0.40, 0.58 },
+        floor = 0.1,
+        edge = { 0.42, 0.56 },
     },
 
     -- Rubble round the big rocks near the camera (the belt rocks spawned as
     -- entities, nearest first): their density gains `strength`, falling off
     -- over `reach` x the rock's radius plus `beyond` (units) from its surface.
-    halo = { count = 16, strength = 1.2, reach = 0.6, beyond = 0.3, refresh = 0.25 },
+    halo = { count = 16, strength = 1.6, reach = 0.8, beyond = 0.4, refresh = 0.25 },
 
     -- The rocks keep clear of the player's ship: none within `clear` x its
     -- radius, all of them from twice that.

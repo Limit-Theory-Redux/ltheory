@@ -11,10 +11,14 @@
 --                                debris is near its densest but the belt's dust (the space fog's
 --                                medium, densest in the band's middle) is thin: 70% of the way
 --                                out to its rim, half a sigma off its plane; the star to one side
+--   LTHEORY_DEBRIS_SHOT=pocket   the ship moved into the nearest rubble pocket of a star-system
+--                                belt, LTHEORY_DEBRIS_POCKET_AT (default 0.5) of its radius
+--                                from its centre, facing it (_FLY flies it through)
 --   LTHEORY_DEBRIS_QUALITY=Off|Low|Medium|High   whatever the setting says
 --   LTHEORY_DEBRIS_YAW=<deg>     turn the view round its target by this much
 --   LTHEORY_DEBRIS_DIST=<k>      the camera's distance, in the target's radii
 --   LTHEORY_DEBRIS_FLY=<u/s>     the ship flies straight ahead at this speed (units a second)
+--   LTHEORY_DEBRIS_SHIELD=<n>    give the ship a shield this strong (the rubble's hits light it)
 --   LTHEORY_DEBRIS_AB=<frames>   from frame 300, switch the debris off and on every this many
 --                                frames (on at the quality above, default Medium) and log the
 --                                GPU time of each phase: the cost, with and without, in one run
@@ -27,6 +31,10 @@
 local PhysicsComponents   = require('Modules.Physics.Components')
 local AsteroidFieldSystem = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local AsteroidDebrisSystem = require('Modules.CelestialObjects.Systems.AsteroidDebrisSystem')
+local AsteroidRubbleSystem = require('Modules.CelestialObjects.Systems.AsteroidRubbleSystem')
+local AsteroidPockets     = require('Modules.CelestialObjects.Systems.AsteroidPockets')
+local CoreComponents      = require('Modules.Core.Components')
+local ConstructComponents = require('Modules.Constructs.Components')
 local CameraManager       = require('Modules.Cameras.Managers.CameraManager')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
 local Registry            = require('Core.ECS.Registry')
@@ -103,6 +111,36 @@ local function toCore(game)
     end
 end
 
+-- Move the ship into the nearest rubble pocket of a star-system belt, facing its centre
+local function toPocket(game)
+    local ship = game.playerShip
+    local body = ship:get(PhysicsComponents.RigidBody):getRigidBody()
+    local p = body:getPos()
+    local best, bestD, bestO = nil, math.huge, nil
+    for belt in Registry:view(CelestialComponents.AsteroidBelt) do
+        local ox, oy, oz = AsteroidFieldSystem.originOf(belt)
+        for _, pk in ipairs(AsteroidPockets.of(belt)) do
+            local d = math.sqrt((ox + pk.x - p.x) ^ 2 + (oy + pk.y - p.y) ^ 2 + (oz + pk.z - p.z) ^ 2)
+            if d < bestD then best, bestD, bestO = pk, d, { ox, oy, oz } end
+        end
+    end
+    if not best then
+        Log.Warn("[AsteroidDebris] pocket: no pocket in a star-system belt")
+        return
+    end
+    local at = tonumber(os.getenv('LTHEORY_DEBRIS_POCKET_AT')) or 0.5
+    local cx, cy, cz = bestO[1] + best.x, bestO[2] + best.y, bestO[3] + best.z
+    -- From the side the ship was on
+    local dx, dy, dz = p.x - cx, p.y - cy, p.z - cz
+    local l = math.max(1e-9, math.sqrt(dx * dx + dy * dy + dz * dz))
+    dx, dy, dz = dx / l, dy / l, dz / l
+    local r = best.radius * at
+    body:setPos(Position(cx + dx * r, cy + dy * r, cz + dz * r))
+    body:setRot(Quat.FromLook(Vec3f(-dx, -dy, -dz), Vec3f(0, 1, 0)))
+    body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+    Log.Info("[AsteroidDebris] pocket: radius %.2f, ship %.2f of it from its centre", best.radius, at)
+end
+
 local function place(game)
     local ship = game.playerShip
     local radius = ship:get(PhysicsComponents.RigidBody):getRadius()
@@ -121,6 +159,8 @@ local function place(game)
         return false
     elseif SHOT == 'sun' then
         view(game, ship, radius, -sun.x, -sun.y + 0.1, -sun.z, (DIST or 6) * radius)
+    elseif SHOT == 'pocket' then
+        view(game, ship, radius, sun.z * 0.8 + sun.x * 0.3, 0.2, -sun.x * 0.8 + sun.z * 0.3, (DIST or 6) * radius)
     elseif SHOT == 'core' then
         view(game, ship, radius, sun.z * 0.8 + sun.x * 0.3, 0.2, -sun.x * 0.8 + sun.z * 0.3, (DIST or 6) * radius)
     elseif SHOT == 'wide' then
@@ -164,6 +204,26 @@ scenario.update = function(game, dt)
     if not data.frames then return end
     data.frames = data.frames + 1
     if SHOT == 'core' and data.frames == 3 then toCore(game) end
+    if SHOT == 'pocket' and data.frames == 3 then toPocket(game) end
+    local shield = tonumber(os.getenv('LTHEORY_DEBRIS_SHIELD'))
+    if shield and data.frames == 4 then
+        local defense = game.playerShip:get(ConstructComponents.Defense)
+        if defense then
+            defense:setMaxShield(shield)
+            defense:setCurrentShield(shield)
+        else
+            Log.Warn("[AsteroidDebris] the ship has no Defense component for a shield")
+        end
+    end
+    if data.frames % 120 == 0 then
+        local rocks, bodies, hits, damage = AsteroidRubbleSystem:stats()
+        local ship = game.playerShip
+        local defense = ship:get(ConstructComponents.Defense)
+        local health = ship:get(CoreComponents.Health)
+        Log.Info("[AsteroidDebris] rubble: %d rocks, %d bodies, %d hits, %.1f damage; shield %s, hull %s",
+            rocks, bodies, hits, damage, defense and string.format("%.0f", defense:getCurrentShield()) or "-",
+            health and string.format("%.0f", health:getCurrentHealth()) or "-")
+    end
     -- LTHEORY_DEBRIS_DEBUGSEQ=a,b,...: debug mode a from frame 150, b from 300, ...
     local seq = os.getenv('LTHEORY_DEBRIS_DEBUGSEQ')
     if seq and data.frames % 150 == 0 then

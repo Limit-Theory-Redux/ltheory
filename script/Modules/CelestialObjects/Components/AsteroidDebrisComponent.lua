@@ -28,6 +28,7 @@ local Component = require("Core.ECS.Component")
 ---@class AsteroidDebrisVariant
 ---@field spec table its AsteroidProcMesh spec (surface)
 ---@field meshes Mesh[] per tier: { near, far }
+---@field lodMesh LodMesh its LODs
 
 ---The small rocks, gravel and motes round the camera in an asteroid field, as
 ---AsteroidDebrisSystem keeps them: what it draws this frame (the field round
@@ -44,6 +45,8 @@ local AsteroidDebrisComponent = Subclass("AsteroidDebrisComponent", Component, f
     self.paletteOf = nil    ---@type table|nil the variant set the shapes came from
     self.fields = {}        ---@type AsteroidDustField[] the fields round the camera (camera-relative), this frame
     self.halos = {}         ---@type AsteroidNearRock[] the big rocks near the camera
+    self.pockets = {}       ---@type AsteroidPocketNear[] the rubble pockets near the camera (camera-relative), this frame
+    self.pocketCount = 0
     self.haloCount = 0
     self.haloAge = math.huge -- seconds since the big rocks were picked
     self.motes = nil        ---@type Mesh|nil

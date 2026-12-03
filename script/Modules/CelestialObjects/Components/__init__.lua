@@ -16,6 +16,7 @@ return {
     AsteroidBeltData = require("Modules.CelestialObjects.Components.AsteroidBeltDataComponent"),
     AsteroidProfile = require("Modules.CelestialObjects.Components.AsteroidProfileComponent"),
     AsteroidDebris = require("Modules.CelestialObjects.Components.AsteroidDebrisComponent"),
+    AsteroidRubble = require("Modules.CelestialObjects.Components.AsteroidRubbleComponent"),
     Spin = require("Modules.CelestialObjects.Components.SpinComponent"),
     NebulaCloud = require("Modules.CelestialObjects.Components.NebulaCloudComponent"),
 

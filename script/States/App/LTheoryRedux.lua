@@ -543,6 +543,8 @@ function LimitTheoryRedux:setupScenario()
     require('Modules.Rendering.Systems.SpeedFeelSystem'):enable(self)
     -- Small rocks, gravel and dust round the camera in asteroid fields (Settings: Asteroid Detail)
     require('Modules.CelestialObjects.Systems.AsteroidDebrisSystem'):enable(self)
+    -- In rubble pockets, rocks round the player's ship it can push and hit
+    require('Modules.CelestialObjects.Systems.AsteroidRubbleSystem'):enable(self)
     if self.scenario.setup then
         self.scenario.setup(self)
     end
@@ -705,6 +707,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     PhotoModeSystem:reset()
     CinematicDirector:reset()
     require('Modules.Rendering.Systems.SpeedFeelSystem'):disable()
+    require('Modules.CelestialObjects.Systems.AsteroidRubbleSystem'):disable()
     require('Modules.CelestialObjects.Systems.AsteroidDebrisSystem'):disable()
     if self.scenario and self.scenario.teardown then
         self.scenario.teardown(self)

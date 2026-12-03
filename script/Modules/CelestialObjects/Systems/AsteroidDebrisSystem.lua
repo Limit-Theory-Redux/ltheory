@@ -9,6 +9,7 @@ local Rendering           = require("Modules.Rendering.Components")
 local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local AsteroidSpinSystem  = require("Modules.CelestialObjects.Systems.AsteroidSpinSystem")
+local AsteroidPockets     = require("Modules.CelestialObjects.Systems.AsteroidPockets")
 local UserSettings        = require("Shared.UserSettings")
 local Pipelines           = require("Render.Pipelines")
 
@@ -152,6 +153,15 @@ local function wrapOf(cell)
     return math.max(1, math.floor(most * NOISE_PERIOD + 0.5))
 end
 
+---The small rock shapes of the field round the camera, as this frame draws them
+---(each { spec, lodMesh, meshes }), or nil when none are drawn.
+---@return AsteroidDebrisVariant[]|nil
+function AsteroidDebrisSystem:shapes()
+    local debris = self.entity and self.entity:isValid() and self.entity:get(CelestialComponents.AsteroidDebris)
+    if not debris or not debris.quality or #debris.variants == 0 then return nil end
+    return debris.variants
+end
+
 ---Build the tiers and the motes for quality `name`.
 ---@private
 ---@param debris AsteroidDebrisComponent
@@ -173,7 +183,7 @@ function AsteroidDebrisSystem:build(debris, name)
         debris.tiers[#debris.tiers + 1] = {
             name = t.name, cell = t.cell, buckets = B, perBucket = perBucket, slots = slots,
             near = t.near, lods = tq.lods, baseDensity = t.density, density = t.density,
-            radius = t.radius, power = t.power,
+            radius = t.radius, power = t.power, pocket = t.pocket or false,
             wrap = wrapOf(t.cell),
             camFrac = { 0, 0, 0 }, camCell = { 0, 0, 0 },
             nearList = ffi.new('uint32_t[?]', slots), nearN = 0,
@@ -235,7 +245,7 @@ function AsteroidDebrisSystem:pickShapes(debris, beltEntity)
                 for ti, t in ipairs(debris.tiers) do
                     meshes[ti] = { meshAt(v.lodMesh, t.lods[1]), meshAt(v.lodMesh, t.lods[2]) }
                 end
-                debris.variants[#debris.variants + 1] = { spec = v.spec, meshes = meshes }
+                debris.variants[#debris.variants + 1] = { spec = v.spec, meshes = meshes, lodMesh = v.lodMesh }
             end
         end
     end
@@ -313,6 +323,9 @@ function AsteroidDebrisSystem:onPreRender(e)
     self:pickShapes(debris, debris.fields[1].entity)
     if #debris.variants == 0 then self.profiler:stop() return end
 
+    -- The rubble pockets near enough to matter to the biggest cube
+    debris.pocketCount = AsteroidPockets.near(ex, ey, ez, reach, 8, debris.pockets)
+
     -- The big rocks near the camera, picked a few times a second
     debris.haloAge = debris.haloAge + dt
     if debris.haloAge >= cfg.halo.refresh then
@@ -348,10 +361,19 @@ function AsteroidDebrisSystem:onPreRender(e)
         -- through in a blink is a new set of rocks every frame)
         local cellsPerSec = debris.speed / cell
         local speedFade = 1 - smoothstep(2, 8, cellsPerSec)
-        local env = 0
-        for _, f in ipairs(debris.fields) do env = math.max(env, bandWithin(f, 0.5 * cell)) end
+        local env, pocketEnv = 0, 0
+        for i = 1, debris.pocketCount do
+            local pk = debris.pockets[i]
+            if pk.dist < 0.5 * cell then pocketEnv = 1 end
+        end
+        if t.pocket then
+            env = pocketEnv
+        else
+            for _, f in ipairs(debris.fields) do env = math.max(env, bandWithin(f, 0.5 * cell)) end
+            env = env + haloOn + pocketEnv * cfg.pockets.boost
+        end
         t.density = t.baseDensity * speedFade
-        env = math.min(1, (env + haloOn) * speedFade)
+        env = math.min(1, env * speedFade)
         self:cullTier(t, ex, ey, ez, fx, fy, fz, cosA, sinA, env)
         if t.farN > 0 or t.nearN > 0 then debris.active = true end
     end
@@ -466,6 +488,14 @@ local function writeCommon(p, debris)
     end
     p.haloParams.x, p.haloParams.y, p.haloParams.z, p.haloParams.w = nh, cfg.halo.strength, cfg.halo.reach, nf
     p.fieldParams.x, p.fieldParams.y, p.fieldParams.z = cfg.bandFull, cfg.halo.beyond, debugMode
+    local np = debris.pocketCount
+    for i = 1, np do
+        local pk, k, v = debris.pockets[i], (i - 1) * 4, p.pockets
+        -- Camera-relative: `near` measured from the eye at PreRender
+        v[k], v[k + 1], v[k + 2], v[k + 3] = pk.x, pk.y, pk.z, pk.pocket.radius
+    end
+    p.pocketParams.x, p.pocketParams.y = 0, np
+    p.pocketParams.z, p.pocketParams.w = cfg.pockets.boost, cfg.pockets.core
     p.clusterB.x, p.clusterB.y, p.clusterB.z, p.clusterB.w = cl.floor, cl.edge[1], cl.edge[2], NOISE_PERIOD
     local c = debris.clear
     p.clearSphere.x, p.clearSphere.y, p.clearSphere.z, p.clearSphere.w = c[1], c[2], c[3], c[4]
@@ -533,6 +563,7 @@ function AsteroidDebrisSystem:drawShadows(debris, pass, cascade)
                     local p = pass:alloc(ParamsType)
                     writeCommon(p, debris)
                     writeCube(p, t.cell, t.camFrac, t.camCell, t.wrap, 7919 * ti)
+                    p.pocketParams.x = t.pocket and 1 or 0
                     p.tier.x, p.tier.y, p.tier.z, p.tier.w = t.cell, t.buckets, t.perBucket, t.slots
                     p.sizes.x, p.sizes.y, p.sizes.z, p.sizes.w = t.radius[1], t.radius[2], t.power, t.density
                     p.fadeParams.y, p.fadeParams.z, p.fadeParams.w = t.near, 0, vi
@@ -582,6 +613,7 @@ function AsteroidDebrisSystem:drawRocks(debris)
                         local p = pass:alloc(ParamsType)
                         writeCommon(p, debris)
                         writeCube(p, t.cell, t.camFrac, t.camCell, t.wrap, 7919 * ti)
+                        p.pocketParams.x = t.pocket and 1 or 0
                         p.tier.x, p.tier.y, p.tier.z, p.tier.w = t.cell, t.buckets, t.perBucket, t.slots
                         p.sizes.x, p.sizes.y, p.sizes.z, p.sizes.w = t.radius[1], t.radius[2], t.power, t.density
                         p.fadeParams.y = t.near

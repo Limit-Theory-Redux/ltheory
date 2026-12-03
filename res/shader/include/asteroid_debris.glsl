@@ -45,6 +45,8 @@ layout(std140) uniform DebrisParams {
   vec4 shadowExtent;  // x the cascade's half extent
   vec4 fieldParams;   // x the band's density from which a place has all of it, y the rubble's reach beyond a rock (units),
                       // z debug: 1 every slot is there, 2 the band alone, 3 the clusters alone, 4 the rubble alone
+  vec4 pocketParams;  // x 1: this tier is only in rubble pockets, y pockets, z the other tiers' boost in them, w core
+  vec4 pockets[8];      // rubble pockets (AsteroidPockets): xyz centre (camera-relative), w radius
 };
 
 #define dbCell (tier.x)
@@ -165,13 +167,33 @@ float dbHalos(vec3 p, out float outside) {
   return h * haloParams.y;
 }
 
+// How dense the rubble pockets are at camera-relative p (0..1): all of it in a
+// pocket's core, falling to nothing at its rim (AsteroidPockets.densityAt)
+float dbPockets(vec3 p) {
+  float d = 0.0;
+  int n = int(pocketParams.y);
+  for (int i = 0; i < 8; i++) {
+    if (i >= n) break;
+    float t = length(p - pockets[i].xyz) / pockets[i].w;
+    d = max(d, 1.0 - smoothstep(pocketParams.w, 1.0, t));
+  }
+  return d;
+}
+
 // How much of the field there is at the copy (k, u) at camera-relative p.
 // Below `least` it only matters that it is below: the clusters (the costly
 // part) are left out when even all of them would not reach it.
 float dbPresence(vec3 p, vec3 k, vec3 u, float least) {
   float outside;
   float halo = dbHalos(p, outside);
-  float band = dbBand(p);
+  float pocket = dbPockets(p);
+  if (pocketParams.x > 0.5) {
+    // A pocket tier: only in the pockets, in their clusters
+    float most = pocket * outside * sizes.w;
+    if (most <= least) return most;
+    return pocket * (0.5 + 0.7 * dbClusters(k, u)) * outside * sizes.w;
+  }
+  float band = dbBand(p) + pocketParams.z * pocket;
   if (fieldParams.z > 0.5) {
     if (fieldParams.z < 1.5) return 2.0;
     if (fieldParams.z < 2.5) return band;

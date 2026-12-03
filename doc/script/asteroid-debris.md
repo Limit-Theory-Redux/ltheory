@@ -59,6 +59,47 @@ clusters thin out into ever smaller rocks rather than ending at a line. The rock
 that) and thin out when the camera moves faster than a few of the layer's cubes a second (a cube
 flown through in a frame would be a new set of rocks every frame).
 
+## Rubble pockets
+
+Each belt and ring has a few rubble pockets (`AsteroidPockets`, `Config.render.asteroidDebris.pockets`):
+spheres of 4–10 km radius, 6–10 per field, rolled from the field's seed, within its band and near its
+plane. In a pocket:
+
+- **More debris.** Two more GPU tiers draw only there (`pocketRocks`, 2–25 m; `pocketGravel`,
+  0.4–4 m), as dense as the pocket is at a point (all of it in its core, falling to nothing at its
+  rim), in the same clusters; the other tiers gain 1.5 × the pocket's density.
+- **A haze of its own dust.** The nearest three pockets are blobs of the space fog
+  (`AsteroidPockets.hazeBlobs`, added to the local clouds' blobs in `CelestialLightingSystem`), lit
+  by the star like the clouds, so a pocket reads from afar as a dusty patch in the field.
+- **Rocks you can push and hit** (`AsteroidRubbleSystem`, below).
+
+## Rubble round the player's ship
+
+In a pocket, the rocks round the player's ship are things it can push aside and that hit it
+(`AsteroidRubbleSystem`, its state the `AsteroidRubble` component; `Config.render.asteroidDebris.rubble`).
+
+- **Where they are.** On a lattice in the field's frame (80 m cells): each cell holds up to three
+  rocks, as many as the pocket is dense there, each one's place, size (1.5–12 m), shape (the debris'
+  shapes), turn and spin hashed from its cell. They are the same rocks whenever the ship comes back.
+  Those within 350 m of the ship are drawn, instanced from a small data texture (5 texels a rock,
+  `vertex/wvp_asteroid_rubble`); they shrink away towards that rim, so none pops in.
+- **Bodies.** The nearest within 200 m get a physics body from a pool the quality caps (Low 12,
+  Medium 24, High 48): a sphere, its mass a small share of the ship's (by volume), with some drag.
+  The ship pushes them aside and they tumble away. A body is taken back from a rock that falls
+  behind, and the rock stays where it drifted to (the last 2048 such rocks are remembered).
+- **Hits.** Each step the ship's path is swept through the lattice, so hits count at any speed (at
+  travel speeds a body would be passed in one step), and the bodies' closing speeds are checked.
+  Above `impact.minSpeed` (60 m/s) the rock's kinetic energy (at 2500 kg/m³) is damage,
+  `damagePerMJ` per MJ up to `maxDamage`: to the shield first (its bubble lights, `ShieldSystem`),
+  then the hull (`DamageEvents`), with a spark burst (`ImpactEffectEntity`). From `shatterSpeed`
+  (400 m/s) the rock breaks up and is gone; slower, it is knocked along the ship's way. Below the
+  threshold a rock is only a nudge. A 5 m rock at 100 m/s does about 40 damage.
+- **Fast flight.** Past six lattice cells a second the rocks shrink away and their bodies are taken
+  back; only the hits along the path still count.
+- **Bounded.** Only the player's ship has rubble; AI ships fly through the drawn debris. The rocks
+  drawn and the bodies are capped by the quality, the lattice is walked only when the ship enters
+  another cell, and the bodies' transforms are the only per-frame upload.
+
 ## Cost
 
 All of it is drawn by the GPU from a list of slot indices: one instanced draw per layer, shape and
@@ -77,11 +118,11 @@ no more than the field lookup.
 Quality sets the slots per layer, the meshes' LODs, the motes, the number of shapes and whether the
 rocks cast shadows:
 
-| Quality | Boulders | Rocks | Gravel | Motes | Shapes | Casts |
-|---|---|---|---|---|---|---|
-| Low | 700 | 900 | 600 | 600 | 3 | no |
-| Medium | 1400 | 1800 | 1400 | 1400 | 4 | no |
-| High | 2600 | 3200 | 2600 | 2600 | 6 | yes |
+| Quality | Boulders | Rocks | Gravel | Pocket rocks / gravel | Motes | Shapes | Casts | Rubble bodies / rocks |
+|---|---|---|---|---|---|---|---|---|
+| Low | 700 | 900 | 600 | 900 / 900 | 600 | 3 | no | 12 / 120 |
+| Medium | 1400 | 1800 | 1400 | 1800 / 1800 | 1400 | 4 | no | 24 / 240 |
+| High | 2600 | 3200 | 2600 | 3200 / 3200 | 2600 | 6 | yes | 48 / 400 |
 
 **Measured** on an M1 Air at 1920×1080, in the default system's belt well inside its band
 (`Testbeds/AsteroidDebris`, `LTHEORY_DEBRIS_SHOT=core`), each quality's average GPU frame time
@@ -101,8 +142,11 @@ cost is the field lookup alone.
 `Testbeds/AsteroidDebris` starts the default scenario (the player's ship next to a belt rock) with
 the HUD hidden:
 
-- `LTHEORY_DEBRIS_SHOT=ship|sun|rock|wide`: the ship with the star to one side, the ship against the
-  star, the nearest big rock and its rubble, or far back into the field.
+- `LTHEORY_DEBRIS_SHOT=ship|sun|rock|wide|core|pocket`: the ship with the star to one side, the ship
+  against the star, the nearest big rock and its rubble, far back into the field, well inside the
+  belt's band (out of the thickest of its dust), or in the nearest rubble pocket
+  (`LTHEORY_DEBRIS_POCKET_AT`: how far from its centre, in its radii). The rubble's rocks, bodies,
+  hits and damage, and the ship's shield and hull, are logged every 120 frames.
 - `LTHEORY_DEBRIS_QUALITY=Off|Low|Medium|High` over the setting; `_YAW`, `_DIST` turn and move the
   view; `_FLY=<units/s>` flies the ship straight ahead.
 - `LTHEORY_DEBRIS_AB=<frames>`: from frame 300 the debris goes off and on in turns, and each phase's
