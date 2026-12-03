@@ -18,18 +18,20 @@ local Scenarios          = require("States.App.NavigationDemo.Scenarios")
 local Scene              = require("States.App.NavigationDemo.Scene")
 local SystemMap          = require("Modules.CelestialObjects.Systems.SystemMap")
 local SystemMap3D        = require("Modules.CelestialObjects.Systems.SystemMap3D")
+local SimPacing          = require("States.App.Tests.Support.SimPacing")
 
 ---@class NavigationDemoTest: NavigationDemo
 local DemoTest = Subclass("NavigationDemoTest", NavigationDemo)
 
 -- A wait that never ends becomes a failure after this many seconds of simulated time.
 local MAX_WAIT_S = 900
--- Simulated seconds per second of the clock: the flights take minutes of simulated time.
+-- Simulated seconds per second of the clock, at most: the flights take minutes of simulated time. The
+-- run's pacing lowers it while frames are slow (`SimPacing`), so a frame's step stays within `maxStepS`.
 local TIME_SCALE = 8
 -- The swaps come often, to see several in one run.
 DemoTest.swapPeriodS = 6
 DemoTest.swapJitterS = 2
-DemoTest.maxStepS = TIME_SCALE / 20
+DemoTest.maxStepS = TIME_SCALE / 60
 -- The run ends once this many swaps have happened and their ships have begun their new orders.
 local SWAPS_SEEN = 2
 -- The scenarios whose orders end, by name: each must finish one.
@@ -90,7 +92,8 @@ end
 
 function DemoTest:onInit()
     self.passed, self.failed = 0, 0
-    EventBus:setTimeScale(TIME_SCALE)
+    self.pacing = SimPacing(TIME_SCALE, DemoTest.maxStepS)
+    self.pacing:start()
     NavigationDemo.onInit(self)
     -- The swaps wait for their part of the run.
     self.nextSwapAt = math.huge
@@ -406,7 +409,14 @@ end
 ---@param data EventData
 function DemoTest:onInput(data)
     NavigationDemo.onInput(self, data)
-    EventBus:setTimeScale(TIME_SCALE)
+    self.pacing:apply()
+end
+
+---Fits the time scale to the frame rate, then steps the simulation.
+---@param data EventData
+function DemoTest:onSim(data)
+    self.pacing:fit(data:deltaTime())
+    NavigationDemo.onSim(self, data)
 end
 
 ---Every step is checked, so that a touch inside a frame's several steps is seen.
