@@ -541,6 +541,8 @@ function LimitTheoryRedux:setupScenario()
     self.scenarioData = {}
     -- The speed effects, as Settings has them (a scenario may try others)
     require('Modules.Rendering.Systems.SpeedFeelSystem'):enable(self)
+    -- Small rocks, gravel and dust round the camera in asteroid fields (Settings: Asteroid Detail)
+    require('Modules.CelestialObjects.Systems.AsteroidDebrisSystem'):enable(self)
     if self.scenario.setup then
         self.scenario.setup(self)
     end
@@ -703,6 +705,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     PhotoModeSystem:reset()
     CinematicDirector:reset()
     require('Modules.Rendering.Systems.SpeedFeelSystem'):disable()
+    require('Modules.CelestialObjects.Systems.AsteroidDebrisSystem'):disable()
     if self.scenario and self.scenario.teardown then
         self.scenario.teardown(self)
     end

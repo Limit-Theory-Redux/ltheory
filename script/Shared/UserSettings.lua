@@ -36,6 +36,16 @@ UserSettings.effectQualities = {
 }
 UserSettings.smallEffectBelowPx = 48
 
+---How much small debris an asteroid field shows round the camera, for the Asteroid Detail
+---setting (`GameState.render.asteroidDetail` is an index into this list): a quality of
+---Config.render.asteroidDebris.qualities, or none (AsteroidDebrisSystem).
+UserSettings.asteroidDetails = {
+    { name = "Off" },
+    { name = "Low",    quality = "Low" },
+    { name = "Medium", quality = "Medium" },
+    { name = "High",   quality = "High" },
+}
+
 ---The Display Mode setting's choices, as GameState.render.fullscreen and
 ---fullscreenExclusive.
 UserSettings.displayModes = {
@@ -71,6 +81,7 @@ local defaults = {
         smoothing           = Config.render.postFx.fxaa.enable,
         textureQuality      = Config.render.general.textureQuality,
         effectQuality       = Config.render.general.effectQuality,
+        asteroidDetail      = Config.render.general.asteroidDetail,
         speedFov            = Config.render.speedFeel.settings.fov,
         speedShake          = Config.render.speedFeel.settings.shake,
         speedBlur           = Config.render.speedFeel.settings.radialBlur,
@@ -263,7 +274,7 @@ local groups = {
         { "render", "superSampleRate" }, { "render", "fov" }, { "render", "brightness" },
         { "render", "spaceHaze" },
         { "render", "bloom" }, { "render", "smoothing" }, { "render", "textureQuality" },
-        { "render", "effectQuality" },
+        { "render", "effectQuality" }, { "render", "asteroidDetail" },
         { "render", "speedFov" }, { "render", "speedShake" }, { "render", "speedBlur" },
         { "render", "speedAberration" }, { "render", "speedVignette" },
         { "render", "speedTravelDrive" }, { "render", "speedDust" }, { "render", "speedIntensity" },
