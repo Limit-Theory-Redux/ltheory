@@ -23,6 +23,17 @@ Enums.Gen.Condition = {
     PlanetSize = 8,
     PlanetCount = 9,
     SystemMetallicity = 10,
+    -- Galaxy generation: what is known of a system where it lies in the galaxy (`GalaxyGenerator`)
+    Density = 11,        -- the galaxy's density there, 0..1
+    GalacticRadius = 12, -- distance from the galaxy's axis over its radius
+    Habitability = 13,   -- 0..1
+    Danger = 14,         -- 0..1
+    Region = 15,         -- the galaxy's part (`Enums.Gen.GalaxyRegions`), matched by `types`
+    ClusterSize = 16,    -- systems in its cluster
+    SystemCount = 17,    -- systems in the galaxy
+    GalaxyShape = 18,    -- the galaxy's drawn shape (`Enums.Gen.GalaxyShapes`), matched by `types`
+    Context = 19,        -- any number in the generation context, named by the condition's `key`
+                         -- (e.g. "resourceMetals" in a galaxy's system), matched by `ranges`
     Combined = 100
 }
 
@@ -33,6 +44,27 @@ Enums.Gen.StarSystem = {
         Unstable = "Unstable",
         Chaotic = "Chaotic"
     }
+}
+
+---@enum GenGalaxyShapes
+Enums.Gen.GalaxyShapes = {
+    Spiral = "Spiral",
+    BarredSpiral = "BarredSpiral",
+    Elliptical = "Elliptical",
+    Ring = "Ring",
+    Clustered = "Clustered",
+    Irregular = "Irregular",
+}
+
+---@enum GenGalaxyRegions
+Enums.Gen.GalaxyRegions = {
+    Core = "Core",
+    Bar = "Bar",
+    Arms = "Arms",
+    Disc = "Disc",
+    Ring = "Ring",
+    Clusters = "Clusters",
+    Halo = "Halo",
 }
 
 Enums.Gen.StarSystemTypes = {

@@ -10,10 +10,13 @@
 --   LTHEORY_CHRONICLE_YEARS  years of history (default 2000)
 --   LTHEORY_CHRONICLE_SEED   the model's seed (default 1)
 --   LTHEORY_CHRONICLE_LOG    a text file for the last galaxy's whole chronicle
+--   LTHEORY_CHRONICLE_GALAXY a galaxy ruleset (`Config.Gen.Rulesets.Galaxies`, e.g. StandardGalaxy):
+--                            run on a generated galaxy of each size instead of the model's own disc
 -- Design: doc/script/history.md
 
 local Application = require('States.Application')
 local History     = require('Shared.History')
+local Galaxy      = require('Shared.Galaxy')
 
 ---@class ChronicleTestbed: Application
 local ChronicleTest = Subclass("ChronicleTestbed", Application)
@@ -38,7 +41,19 @@ end
 function ChronicleTest:runGalaxy(count)
     local clock = TimeStamp.Now()
     local model = History.standard({ seed = SEED })
-    model:generate(count, foundersFor(count))
+    local galaxyRuleset = os.getenv('LTHEORY_CHRONICLE_GALAXY')
+    if galaxyRuleset then
+        local Rulesets = require('Config.Gen.Rulesets')
+        local GalaxySettings = require('Config.Gen.Rulesets.Galaxy.GalaxySettings')
+        local ruleset = GalaxySettings.apply(Rulesets.Galaxies[galaxyRuleset] or Rulesets.Galaxies.StandardGalaxy,
+            { count = count })
+        local graph = Galaxy.Generator.generate(ruleset, SEED)
+        Log.Info("Chronicle: galaxy %s (%s) of %d systems generated in %.2f s real", graph.ruleset, graph.shape,
+            #graph.systems, graph.stats.totalS)
+        model:fromGalaxy(graph, foundersFor(count))
+    else
+        model:generate(count, foundersFor(count))
+    end
     -- Exported galaxies run in strides, a snapshot after each (the export's frames); the time is the
     -- history's either way (the snapshots are only a few array copies).
     local frames

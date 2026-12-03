@@ -1,0 +1,256 @@
+local GalaxyGraph = require("Shared.Galaxy.GalaxyGraph")
+local GalaxyField = require("Shared.Galaxy.GalaxyField")
+local GalaxyLinks = require("Shared.Galaxy.GalaxyLinks")
+local GalaxyClusters = require("Shared.Galaxy.GalaxyClusters")
+local BlueNoise = require("Shared.Galaxy.Geometry.BlueNoise")
+local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
+local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
+
+-- Generates a galaxy (`GalaxyGraph`) from a galaxy ruleset (one with a `galaxy` section, see
+-- `Config/Gen/Rulesets/Galaxy`) and a seed, in stages that each draw from their own seed:
+--
+--   placement  `count` systems by blue noise against the density field of the drawn `shape`:
+--              Poisson-disc candidates thinned by void and cluster (`placement` rules)
+--   links      Delaunay, spanning tree, links up to each system's wanted count (`GalaxyLinks`)
+--   clusters   the spanning tree split into groups (`GalaxyClusters`), then wild links, then the
+--              cluster graph
+--   fields     habitability, danger and resources by kind, sampled at each system
+--   systems    each system's ruleset, drawn by `systems.ruleset` with what is known of the system in
+--              the context (density, galacticRadius, region, habitability, danger, cluster size)
+--   names      cluster and system names, a naming culture per cluster
+--
+-- Deterministic from the seed. Plain Lua (no entities), so it can run on a worker.
+-- Design: doc/script/galaxy.md
+
+local GalaxyGenerator = {}
+
+local function now()
+    if TimeStamp then return TimeStamp.Now() end
+    return os.clock()
+end
+
+local function since(t)
+    if TimeStamp then return t:getElapsed() end
+    return os.clock() - t
+end
+
+---Evaluates a galaxy rule; nil rules give `default`.
+local function ruleValue(rng, rule, context, label, default)
+    if rule == nil then return default end
+    local v = RuleEvaluator.evaluate(rng, rule, context, label)
+    if v == nil then return default end
+    return v
+end
+
+---@param ruleset Ruleset A ruleset with a `galaxy` section
+---@param seed integer
+---@return GalaxyGraph
+function GalaxyGenerator.generate(ruleset, seed)
+    local g = ruleset.galaxy
+    assert(g, "GalaxyGenerator: the ruleset has no galaxy section")
+    local total = now()
+    local master = RNG.Create(seed)
+    -- One seed per stage, drawn up front: a stage drawing more or less leaves the others as they were.
+    local seeds = {}
+    for _, stage in ipairs({ "layout", "placement", "links", "clusters", "wild", "fields", "systems", "names" }) do
+        seeds[stage] = master:get31()
+    end
+    local context = GenerationContext()
+
+    -- Layout: how many, flat or with height, what shape, how thick (by shape), how big.
+    local rng = RNG.Create(seeds.layout)
+    local count = math.max(1, math.floor(ruleValue(rng, g.count, context, "galaxy.count", 100)))
+    context:set("systemCount", count)
+    local dims = ruleValue(rng, g.dimensions, context, "galaxy.dimensions", 2) == 3 and 3 or 2
+    context:set("dimensions", dims)
+    local spacing = ruleValue(rng, g.spacing, context, "galaxy.spacing", 6)
+    local shape = ruleValue(rng, g.shape, context, "galaxy.shape", "Disc")
+    context:set("shape", shape)
+    local thickness = dims == 3 and ruleValue(rng, g.thickness, context, "galaxy.thickness", 0.15) or 0
+    -- The radius that gives about `spacing` light years between neighbours: the galaxy's area (its
+    -- volume in 3D) over the count, with room for the density's uneven spread.
+    local radius = ruleValue(rng, g.radius, context, "galaxy.radius", nil)
+    if not radius then
+        if dims == 3 then
+            radius = (count * spacing ^ 3 / (2 * math.pi * thickness)) ^ (1 / 3) * 1.2
+        else
+            radius = spacing * math.sqrt(count / math.pi) * 1.4
+        end
+    end
+    context:set("galaxyRadius", radius)
+
+    local graph = GalaxyGraph({ seed = seed, ruleset = ruleset.name, shape = shape, dims = dims, radius = radius,
+        thickness = thickness })
+    local stats = graph.stats
+
+    -- Placement.
+    local t = now()
+    rng = RNG.Create(seeds.placement)
+    local terms = g.shapes and g.shapes[shape]
+    if not terms then
+        Log.Warn("GalaxyGenerator: no shape '%s' in ruleset '%s'; using a plain disc", tostring(shape), ruleset.name)
+        terms = { { kind = "Disc", weight = 1 } }
+    end
+    local density = GalaxyField(terms, rng, { dims = dims, context = context, thickness = thickness })
+    local xs, ys, zs, ds
+    if count == 1 then
+        xs, ys, zs, ds = { 0 }, { 0 }, { 0 }, { 1 }
+    else
+        local placement = g.placement or {}
+        xs, ys, zs, ds, stats.candidates = BlueNoise.sample({
+            -- Placed a way beyond the thickness, so the field's falloff shapes the edge, not the cut.
+            count = count, field = density, radius = 1, height = thickness * 1.6, rng = rng,
+            candidates = ruleValue(rng, placement.candidates, context, "galaxy.placement.candidates", 5),
+            sigma = ruleValue(rng, placement.sigma, context, "galaxy.placement.sigma", 1.9),
+            densityWeight = ruleValue(rng, placement.densityWeight, context, "galaxy.placement.densityWeight", 1),
+            cutoff = ruleValue(rng, placement.cutoff, context, "galaxy.placement.cutoff", 0.05),
+        })
+    end
+    local peak = 0
+    for i = 1, #ds do peak = math.max(peak, ds[i]) end
+    for i = 1, #xs do
+        local r = math.sqrt(xs[i] ^ 2 + ys[i] ^ 2)
+        local d = peak > 0 and ds[i] / peak or 1
+        graph.systems[i] = {
+            id = i, x = xs[i] * radius, y = ys[i] * radius, z = zs[i] * radius, links = {}, cluster = 1,
+            density = d, galacticRadius = r,
+            region = (d < (g.haloDensity or 0.08)) and "Halo" or (density:region(xs[i], ys[i], zs[i]) or "Halo"),
+            habitability = 0, danger = 0, resources = {}, ruleset = "", seed = 0,
+        }
+    end
+    if #xs < count then
+        Log.Warn("GalaxyGenerator: placed %d of %d systems", #xs, count)
+    end
+    stats.placementS = since(t)
+
+    -- Links.
+    t = now()
+    GalaxyLinks.build(graph, g.links or {}, RNG.Create(seeds.links), context)
+    stats.linksS = since(t)
+
+    -- Clusters, wild links, the cluster graph.
+    t = now()
+    GalaxyClusters.build(graph, g.clusters or {}, RNG.Create(seeds.clusters), context)
+    GalaxyLinks.addWild(graph, g.links or {}, RNG.Create(seeds.wild), context)
+    GalaxyClusters.connect(graph)
+    stats.clustersS = since(t)
+
+    -- Fields.
+    t = now()
+    GalaxyGenerator.sampleFields(graph, g.fields or {}, RNG.Create(seeds.fields), context)
+    stats.fieldsS = since(t)
+
+    -- Each system's ruleset and seed, and where a game starts.
+    t = now()
+    rng = RNG.Create(seeds.systems)
+    local systemRules = g.systems or {}
+    for _, s in ipairs(graph.systems) do
+        GalaxyGenerator.describe(context, graph, s)
+        s.ruleset = ruleValue(rng, systemRules.ruleset, context, "galaxy.systems.ruleset", "StandardSolarSystem")
+        s.seed = rng:get31()
+    end
+    graph.start = GalaxyGenerator.pickStart(graph, systemRules, rng, context)
+    GalaxyGenerator.name(graph, RNG.Create(seeds.names))
+    stats.systemsS = since(t)
+
+    stats.totalS = since(total)
+    return graph
+end
+
+---Names the clusters and systems: each cluster's people name things their own way, drifted from the
+---galaxy's (`NameCulture`), so a cluster's systems sound alike. Names are unique in the galaxy.
+---@param graph GalaxyGraph
+---@param rng RNG
+function GalaxyGenerator.name(graph, rng)
+    local NameCulture = require("Shared.History.NameCulture")
+    local galaxy = NameCulture(rng)
+    local used = {}
+    local function fresh(culture)
+        for _ = 1, 20 do
+            local name = culture:placeName(rng)
+            if not used[name] then
+                used[name] = true
+                return name
+            end
+        end
+        local name = culture:placeName(rng) .. " " .. (#graph.systems + #graph.clusters)
+        used[name] = true
+        return name
+    end
+    for _, c in ipairs(graph.clusters) do
+        local culture = NameCulture(rng, galaxy)
+        c.name = fresh(culture)
+        for _, id in ipairs(c.systems) do graph.systems[id].name = fresh(culture) end
+    end
+end
+
+---Puts what is known of a system into the context, for rules that depend on it.
+---@param context GenerationContext
+---@param graph GalaxyGraph
+---@param s GalaxySystem
+function GalaxyGenerator.describe(context, graph, s)
+    context:set("density", s.density)
+    context:set("galacticRadius", s.galacticRadius)
+    context:set("region", s.region)
+    context:set("habitability", s.habitability)
+    context:set("danger", s.danger)
+    context:set("linkCount", #s.links)
+    local cluster = graph.clusters[s.cluster]
+    context:set("clusterSize", cluster and #cluster.systems or 1)
+    for kind, v in pairs(s.resources) do context:set("resource" .. kind, v) end
+end
+
+---Samples the ruleset's fields at every system: `habitability`, `danger` and each kind of
+---`resources`, each scaled so the system with the most has 1 (unless the field says `normalize =
+---false`).
+---@param graph GalaxyGraph
+---@param fields table The ruleset's `galaxy.fields`
+---@param rng RNG
+---@param context GenerationContext
+function GalaxyGenerator.sampleFields(graph, fields, rng, context)
+    local R = graph.radius
+    local function sampleInto(def, set)
+        if not def then return end
+        local field = GalaxyField(def.terms or def, rng,
+            { dims = graph.dims, context = context, thickness = graph.thickness })
+        local values, top = {}, 0
+        for i, s in ipairs(graph.systems) do
+            values[i] = field:sample(s.x / R, s.y / R, s.z / R, s.density)
+            if values[i] > top then top = values[i] end
+        end
+        local normalize = def.normalize ~= false and top > 0
+        for i, s in ipairs(graph.systems) do
+            local v = normalize and values[i] / top or values[i]
+            set(s, math.min(1, v))
+        end
+    end
+    sampleInto(fields.habitability, function(s, v) s.habitability = v end)
+    sampleInto(fields.danger, function(s, v) s.danger = v end)
+    -- Resource kinds in name order, so the draws don't depend on table order.
+    local kinds = {}
+    for kind in pairs(fields.resources or {}) do kinds[#kinds + 1] = kind end
+    table.sort(kinds)
+    for _, kind in ipairs(kinds) do
+        sampleInto(fields.resources[kind], function(s, v) s.resources[kind] = v end)
+    end
+end
+
+---The system a game starts in: the ruleset's `systems.start` rule may name one (a Custom rule gets
+---the graph as `context:get("graph")`); else the most habitable system with at least two links.
+---@return integer
+function GalaxyGenerator.pickStart(graph, systemRules, rng, context)
+    if systemRules.start then
+        context:set("graph", graph)
+        local id = RuleEvaluator.evaluate(rng, systemRules.start, context, "galaxy.systems.start")
+        context:set("graph", nil)
+        if type(id) == "number" and graph.systems[id] then return id end
+    end
+    local best, bestScore = 1, -1
+    for _, s in ipairs(graph.systems) do
+        local score = s.habitability * (1 - s.danger * 0.5) + (#s.links >= 2 and 1 or 0)
+        if score > bestScore then best, bestScore = s.id, score end
+    end
+    return best
+end
+
+return GalaxyGenerator
