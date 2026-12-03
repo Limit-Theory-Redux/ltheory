@@ -146,7 +146,7 @@ local function drawRing(ctx, seen)
     if seen.ghost then
         P.arc(style.pale, 0.6, 1.3, x, y, R, 0, 360, "line", { 5, 4 })
     elseif shield and not seen.stale then
-        TargetHologram.ring(P.X(x), P.Y(y), R * ctx.s, shield, ctx.s)
+        TargetHologram.ring(P.X(x), P.Y(y), R * ctx.s, shield, ctx.s, ctx.alpha)
     else
         P.arc(style.hud, 0.6, 1.1, x, y, R, 0, 360, "neon")
     end
@@ -195,7 +195,8 @@ local function drawFigure(ctx, seen, col)
         P.mapIcon(iconName(seen.o), x, y, PANEL_ICON, col, ghost and 0.5 or stale and 0.65 or 0.95,
             stale and 0.3 or 0.9)
     elseif not TargetHologram.draw(ctx.hud, seen.o, P.X(x), P.Y(y), R * ctx.s, ctx.s,
-            { ghost = ghost, stale = stale, read = seen.read, clock = clock, frame = ctx.picture.frame }) then
+            { ghost = ghost, stale = stale, read = seen.read, clock = clock, frame = ctx.picture.frame,
+                alpha = ctx.alpha }) then
         drawWireframe(ctx, seen, col)
     end
 end

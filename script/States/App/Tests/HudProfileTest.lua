@@ -3,13 +3,16 @@ HudProfileTest: checks the HUD profile (hud.toml), without drawing. TomlTest
 checks the TOML it's written in.
 
 - Presets: each makes a valid profile that survives writing and reading
-  unchanged; Limited holds the flight elements at their default places, Off none.
-- Checking a profile: unknown elements are left out, numbers kept in range, and
-  the wrong format, a newer or no version, or no modes refused.
+  unchanged and lists every element at its default place; Limited shows them
+  as the HUD modes mock's Roaming, Full always, Off never.
+- Checking a profile: unknown elements and repeats are left out, numbers kept
+  in range, a missing or unknown show and a missing element are as the preset
+  has them, and the wrong format, a newer or no version, or no modes refused.
 - The profile in use: hud.toml wins over user.ini's pick when it's read, a
-  later pick starts over, a missing file gets written, a broken one is
-  replaced by the picked preset with its text kept in a backup, and one that
-  isn't text is never replaced.
+  later pick starts over, a missing file gets written, a valid one isn't
+  rewritten, a broken one is replaced by the picked preset with its text kept
+  in a backup, and one that isn't text is never replaced; a changed show is
+  kept and saved, a reset drops it, and a snapshot puts the profile back.
   These use a scratch file next to user.ini (`hud_test.toml`), removed again.
 
 Logs "HudProfileTest: N checks passed, M failed"; a failure ends with an error
@@ -23,7 +26,21 @@ local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
 ---@class HudProfileTest: Application
 local HudProfileTest = Subclass("HudProfileTest", Application)
 
-local FLIGHT = { "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label" }
+local ELEMENTS = HudProfile.ELEMENTS
+-- Limited, as the HUD modes mock's Roaming
+local LIMITED = {
+    ["speed-tape"] = "popup", ["ship-panel"] = "popup", ["travel-info"] = "popup", ["zone-line"] = "popup",
+    ["camera-label"] = "always", radar = "popup", ["target-panel"] = "popup", ["edge-glow"] = "always",
+    ["contacts-in-view"] = "popup", ["target-brackets"] = "always", ["edge-markers"] = "hidden",
+}
+
+--- The item for element `id` in a profile's mode shown.
+local function itemOf(profile, id)
+    for _, item in ipairs(profile.modes[profile.mode].items) do
+        if item.element == id then return item end
+    end
+    return nil
+end
 
 function HudProfileTest:onInit()
     local passed, failures = 0, {}
@@ -38,32 +55,47 @@ function HudProfileTest:onInit()
         local read, why = HudProfile.decode(written)
         check(read ~= nil, id .. " preset reads back: " .. tostring(why))
         check(read and HudProfile.encode(read) == written, id .. " preset survives writing and reading unchanged")
-        check(read and read.preset == id, id .. " preset keeps its id")
+        check(read and read.preset == id and read.changed == false, id .. " preset keeps its id, unchanged")
+        check(#profile.modes[profile.mode].items == #ELEMENTS, id .. " preset lists every element")
     end
-    local limited = HudProfile.fromPreset("limited")
-    local items = limited.modes[limited.mode].items
-    check(#items == #FLIGHT, "Limited holds the flight elements")
-    for i, id in ipairs(FLIGHT) do
-        local place = HudElement.defaultPlace(HudElement.get(id))
-        local item = items[i]
-        check(item and item.element == id and item.anchor == place.anchor and item.x == place.x and item.y == place.y,
+    local limited, full, off = HudProfile.fromPreset("limited"), HudProfile.fromPreset("full"),
+        HudProfile.fromPreset("off")
+    for _, id in ipairs(ELEMENTS) do
+        local def = HudElement.get(id)
+        check(def ~= nil, id .. " is a HUD element")
+        local place = def and HudElement.defaultPlace(def)
+        local item = itemOf(limited, id)
+        check(item and (place == nil and item.anchor == nil
+                or place and item.anchor == place.anchor and item.x == place.x and item.y == place.y),
             "Limited: " .. id .. " at its default place")
+        check(item and item.show == LIMITED[id], "Limited: " .. id .. " shows " .. LIMITED[id])
+        check(itemOf(full, id).show == "always", "Full: " .. id .. " always shows")
+        check(itemOf(off, id).show == "hidden", "Off: " .. id .. " is hidden")
     end
-    local off = HudProfile.fromPreset("off")
-    check(#off.modes[off.mode].items == 0, "Off holds no elements")
     check(HudProfile.fromPreset("nonsense").preset == "limited", "an unknown preset means Limited")
 
     -- checking a profile
     local data = HudProfile.fromPreset("limited")
     local mode = data.modes[data.mode]
     mode.items[#mode.items + 1] = { element = "no-such-element", anchor = "tl", x = 0, y = 0 }
+    mode.items[#mode.items + 1] = { element = "zone-line", show = "always", anchor = "tl", x = 5, y = 5 }
     mode.items[1].size = 99
     mode.items[2].anchor = "nowhere"
+    mode.items[3].show = nil
+    mode.items[4].show = "sometimes"
+    table.remove(mode.items, 6) -- the radar
+    data.changed = true
     local checked = HudProfile.decode(HudProfile.encode(data))
     local cm = checked and checked.modes[checked.mode]
-    check(cm and #cm.items == #FLIGHT, "an unknown element is left out")
+    check(cm and #cm.items == #ELEMENTS, "an unknown element and a repeat are left out, a missing one added")
+    check(checked and itemOf(checked, "zone-line").x == 40, "a repeated element keeps its first item")
     check(cm and cm.items[1].size == 4, "size kept in range")
     check(cm and cm.items[2].anchor == "bl", "an unknown anchor falls back to the element's own")
+    check(checked and itemOf(checked, "travel-info").show == "popup", "no show: as the preset has it")
+    check(checked and itemOf(checked, "zone-line").show == "popup", "an unknown show: as the preset has it")
+    check(checked and itemOf(checked, "radar") and itemOf(checked, "radar").show == "popup",
+        "a missing element joins as the preset has it")
+    check(checked and checked.changed == true, "changed is kept")
     check(HudProfile.validate({ format = "other", version = 1, modes = {} }) == nil, "another format refused")
     check(HudProfile.validate({ format = "ltr-hud-profile", version = 99, modes = {} }) == nil,
         "a newer version refused")
@@ -91,13 +123,13 @@ function HudProfileTest:onInit()
     check(readText(scratch) == HudProfile.encode(HudProfile.current()), "no file: saving writes it")
 
     GameState.ui.hudPreset = "off"
-    check(HudProfile.current().preset == "off" and HudProfile.item("speed-tape") == nil, "a new pick starts over")
+    check(HudProfile.current().preset == "off" and HudProfile.show("speed-tape") == "hidden", "a new pick starts over")
     HudProfile.save()
     HudProfile.reload()
     check(HudProfile.current().preset == "off", "the new pick was saved")
 
     local moved = HudProfile.fromPreset("limited")
-    moved.modes[moved.mode].items[4].x = 400 -- the zone line
+    itemOf(moved, "zone-line").x = 400
     writeText(scratch, HudProfile.encode(moved))
     GameState.ui.hudPreset = "limited"
     HudProfile.reload()
@@ -112,6 +144,42 @@ function HudProfileTest:onInit()
     zone = HudProfile.item("zone-line")
     check(HudProfile.current().preset == "full" and zone and zone.x == 40, "a pick after that starts over")
 
+    -- an older, hand-edited hud.toml (a comment, no shows, fewer elements):
+    -- what it leaves out comes from its preset, and the file stays as it is
+    -- until the profile changes
+    local older = HudProfile.fromPreset("full")
+    local olderMode = older.modes[older.mode]
+    for i = #olderMode.items, 1, -1 do
+        if i > 5 then table.remove(olderMode.items, i) else olderMode.items[i].show = nil end
+    end
+    local olderText = "# my HUD\n" .. HudProfile.encode(older)
+    writeText(scratch, olderText)
+    HudProfile.reload()
+    check(HudProfile.show("radar") == "always" and HudProfile.show("speed-tape") == "always",
+        "an older hud.toml: shows and elements as its preset has them")
+    HudProfile.save()
+    check(readText(scratch) == olderText, "a valid hud.toml isn't rewritten until the profile changes")
+
+    -- a changed show: kept, saved, undone by a snapshot, dropped by a reset
+    GameState.ui.hudPreset = "limited"
+    HudProfile.save()
+    local before = HudProfile.snapshot()
+    HudProfile.setShow("speed-tape", "always")
+    HudProfile.setShow("radar", "sometimes") -- not a show: ignored
+    check(HudProfile.show("speed-tape") == "always" and HudProfile.current().changed, "a show changes the profile")
+    check(HudProfile.show("radar") == "popup", "an unknown show is ignored")
+    check(HudProfile.differsFrom(before), "a changed profile differs from its snapshot")
+    HudProfile.save()
+    HudProfile.reload()
+    check(HudProfile.show("speed-tape") == "always" and HudProfile.current().changed, "a changed show is saved")
+    HudProfile.restore(before)
+    check(HudProfile.show("speed-tape") == "popup" and not HudProfile.differsFrom(before), "a snapshot puts it back")
+    HudProfile.setShow("ship-panel", "hidden")
+    HudProfile.reset()
+    check(HudProfile.show("ship-panel") == "popup" and not HudProfile.current().changed, "a reset drops the changes")
+    check(HudProfile.opacity("ship-panel") == 1, "opacity 1 by default")
+
+    GameState.ui.hudPreset = "full"
     local brokenText = 'format = "ltr-hud-profile\nversion = 1\n'
     writeText(scratch, brokenText)
     HudProfile.reload()

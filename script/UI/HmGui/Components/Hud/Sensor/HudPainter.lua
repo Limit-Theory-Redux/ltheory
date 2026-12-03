@@ -2,15 +2,16 @@
 -- placed in window pixels through a scale (window pixels per 1080p pixel) and
 -- an anchor (the window pixel that 1080p 0, 0 lands on). A painter defines its
 -- stroke looks under names of its own, because their widths follow its scale.
+-- A frame's alpha fades everything drawn in it.
 --
 --   local p = HudPainter.new()
---   p.begin(scale)                 -- once a frame
+--   p.begin(scale, alpha)          -- once a frame; alpha 1 by default
 --   p.anchor(ax, ay)               -- before drawing from another anchor
 --   p.line(color, alpha, width, x0, y0, x1, y1)
 
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 
-local DEG, color, iconTexture = Style.DEG, Style.color, Style.iconTexture
+local DEG, paint, iconTexture = Style.DEG, Style.color, Style.iconTexture
 local ICON_FILL, GLOW_FILL, FONT, FONT_MIN = Style.ICON_FILL, Style.GLOW_FILL, Style.FONT, Style.FONT_MIN
 local SCALED_LOOK_PARAMS = { coreWidth = true, glowWidth = true, haloWidth = true }
 local NO_OUTLINE = Color(0, 0, 0, 0)
@@ -39,9 +40,11 @@ function HudPainter.new()
         end
     end
 
-    local s, ax, ay = 1, 0, 0
+    local s, ax, ay, fade = 1, 0, 0, 1
     local function X(x) return ax + x * s end
     local function Y(y) return ay + y * s end
+    --- Colour `c` (an RGB list) at `alpha`, times the frame's alpha.
+    local function color(c, alpha) return paint(c, (alpha or 1) * fade) end
 
     -- Shapes, at 1080p places.
     --- A stroke from one place to another, bent `bend` degrees on the
@@ -236,9 +239,10 @@ function HudPainter.new()
     end
 
     return {
-        --- Starts a frame at `scale` window pixels per 1080p pixel.
-        begin = function(scale)
-            s = scale
+        --- Starts a frame at `scale` window pixels per 1080p pixel, everything
+        --- in it at `alpha` (default 1).
+        begin = function(scale, alpha)
+            s, fade = scale, alpha or 1
             defineLooks(scale)
         end,
         --- 1080p places from here on start at window pixel x, y.

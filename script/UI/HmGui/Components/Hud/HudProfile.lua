@@ -1,40 +1,43 @@
 -- The HUD profile: which HUD elements show and where, kept in `hud.toml` next to
 -- user.ini so it can be read, shared and (later) edited. It holds the HUD's
--- modes; each mode lists its elements with their places (see HudElement). The
--- mode shown is `mode`; switching between modes comes later.
+-- modes; each mode lists its elements with their places (see HudElement) and
+-- when each shows. The mode shown is `mode`; switching between modes comes later.
 --
 --   format = "ltr-hud-profile"
 --   version = 1
 --   name = "Limited"
 --   preset = "limited"
+--   changed = false
 --   mode = "roaming"
 --   order = ["roaming"]
 --
 --   [modes.roaming]
 --   name = "Roaming"
 --   items = [
---     { element = "speed-tape", anchor = "ret", x = 960, y = 540, size = 1, text = 1, opacity = 1 },
+--     { element = "speed-tape", show = "popup", anchor = "ret", x = 960, y = 540, size = 1, text = 1, opacity = 1 },
 --     ...
 --   ]
 --
 -- An item's place is an anchor and a point on the 1920 x 1080 reference, with a
--- size and a text size; an element that follows things in space has no place,
--- only its opacity. Opacity is kept but not drawn yet: HmGui can't fade a
--- whole element's layer.
+-- size and a text size; an element that follows things in space has no place.
+-- Its show is "always", "popup" (while it has news, and the popup time after)
+-- or "hidden"; its opacity, how much it shows at most.
 --
 -- The profile comes from a preset (`PRESETS`), the one Settings > HUD picks
--- (`GameState.ui.hudPreset`, kept in user.ini). When the game reads hud.toml,
--- the file wins: its preset becomes the pick, so a lost or reset user.ini
--- doesn't throw it away. Picking another preset later starts the profile over
--- from it. A missing hud.toml means the picked preset; a broken one (not TOML,
--- another format, a newer version, no usable mode) is logged and replaced by
--- the picked preset, its text kept in hud_backup.toml. A file that can't be
--- read as text is never replaced. Elements the game doesn't know are left out
--- with a warning. Nothing in the file stops the game.
+-- (`GameState.ui.hudPreset`, kept in user.ini), changed or not (`changed`).
+-- When the game reads hud.toml, the file wins: its preset becomes the pick, so
+-- a lost or reset user.ini doesn't throw it away. Picking another preset later
+-- starts the profile over from it. A missing hud.toml means the picked preset;
+-- a broken one (not TOML, another format, a newer version, no usable mode) is
+-- logged and replaced by the picked preset, its text kept in hud_backup.toml.
+-- A file that can't be read as text is never replaced. Elements the game
+-- doesn't know are left out with a warning; the elements a mode doesn't list
+-- join it as its preset has them. Nothing in the file stops the game.
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 require("UI.HmGui.Components.Hud.Elements.FlightElements") -- the presets' elements
 require("UI.HmGui.Components.Hud.Elements.TextElements")
+require("UI.HmGui.Components.Hud.Elements.SensorElements")
 
 local HudProfile = {}
 
@@ -44,39 +47,58 @@ local FILE_NAME = "hud.toml"
 -- How hud.toml is laid out: these keys first, in this order (the rest sorted
 -- after them), and each mode's items one to a line.
 local FILE_LAYOUT = {
-    order = { "format", "version", "name", "preset", "mode", "order", "modes",
-        "element", "anchor", "x", "y", "size", "text", "opacity", "items" },
+    order = { "format", "version", "name", "preset", "changed", "mode", "order", "modes",
+        "element", "show", "anchor", "x", "y", "size", "text", "opacity", "items" },
     inline = { "items" },
 }
 
--- The flight HUD's elements, in the order they draw
-local FLIGHT_ELEMENTS = { "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label" }
+-- The HUD's elements, in the order Settings > HUD lists them: flying, then the sensor
+local ELEMENTS = { "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label",
+    "radar", "target-panel", "edge-glow", "contacts-in-view", "target-brackets", "edge-markers" }
+HudProfile.ELEMENTS = ELEMENTS
 
---- An item for element `id` at its default place.
-local function defaultItem(id)
-    local def = HudElement.get(id)
-    local place = def and HudElement.defaultPlace(def)
-    if not place then return { element = id, opacity = 1 } end
-    return { element = id, anchor = place.anchor, x = place.x, y = place.y, size = place.size, text = place.text,
-        opacity = 1 }
+local SHOWS = {}
+for _, show in ipairs(HudElement.SHOWS) do SHOWS[show] = true end
+
+local function every(show)
+    local shows = {}
+    for _, id in ipairs(ELEMENTS) do shows[id] = show end
+    return shows
 end
 
-local function oneMode(name, ids)
-    local items = {}
-    for i, id in ipairs(ids) do items[i] = defaultItem(id) end
-    return { roaming = { name = name, items = items } }
-end
-
--- The built-in presets: each makes a whole profile. Which elements pop up and
--- which always show, per mode, comes with per-element visibility; until then
--- Limited and Full hold the same elements.
+-- The built-in presets: each makes a whole profile, one mode with every
+-- element at its default place, shown as `shows` says. Limited keeps the
+-- screen clear while roaming: most elements pop up with their news; the
+-- camera label, the edge glow and the target's brackets always show; the
+-- edge markers are hidden.
 local PRESETS = {
-    off = { name = "Off", modes = function() return oneMode("Off", {}) end },
-    limited = { name = "Limited", modes = function() return oneMode("Roaming", FLIGHT_ELEMENTS) end },
-    full = { name = "Full", modes = function() return oneMode("Full", FLIGHT_ELEMENTS) end },
+    off = { name = "Off", mode = "Off", shows = every("hidden") },
+    limited = {
+        name = "Limited", mode = "Roaming",
+        shows = {
+            ["speed-tape"] = "popup", ["ship-panel"] = "popup", ["travel-info"] = "popup", ["zone-line"] = "popup",
+            ["camera-label"] = "always", radar = "popup", ["target-panel"] = "popup", ["edge-glow"] = "always",
+            ["contacts-in-view"] = "popup", ["target-brackets"] = "always", ["edge-markers"] = "hidden",
+        },
+    },
+    full = { name = "Full", mode = "Full", shows = every("always") },
 }
 HudProfile.PRESET_IDS = { "off", "limited", "full" }
 HudProfile.DEFAULT_PRESET = "limited"
+
+--- An item for element `id` at its default place, shown as `show`.
+local function defaultItem(id, show)
+    local def = HudElement.get(id)
+    local place = def and HudElement.defaultPlace(def)
+    if not place then return { element = id, show = show, opacity = 1 } end
+    return { element = id, show = show, anchor = place.anchor, x = place.x, y = place.y, size = place.size,
+        text = place.text, opacity = 1 }
+end
+
+--- How preset `id` shows element `element` ("always" for one it doesn't list).
+local function presetShow(id, element)
+    return PRESETS[id].shows[element] or "always"
+end
 
 --- The name a preset shows in Settings.
 ---@param id string
@@ -88,9 +110,11 @@ function HudProfile.presetName(id) return PRESETS[id] and PRESETS[id].name or id
 function HudProfile.fromPreset(id)
     if not PRESETS[id] then id = HudProfile.DEFAULT_PRESET end
     local preset = PRESETS[id]
+    local items = {}
+    for i, element in ipairs(ELEMENTS) do items[i] = defaultItem(element, presetShow(id, element)) end
     return {
-        format = FORMAT, version = VERSION, name = preset.name, preset = id,
-        mode = "roaming", order = { "roaming" }, modes = preset.modes(),
+        format = FORMAT, version = VERSION, name = preset.name, preset = id, changed = false,
+        mode = "roaming", order = { "roaming" }, modes = { roaming = { name = preset.mode, items = items } },
     }
 end
 
@@ -100,8 +124,9 @@ local function number(v, lo, hi, default)
 end
 
 --- `data` (a decoded hud.toml) checked and tidied as a profile, or nil and why.
---- Unknown elements and malformed items are left out with a warning; numbers are
---- kept within their ranges.
+--- Unknown elements, repeats and malformed items are left out with a warning;
+--- numbers are kept within their ranges; an item without a show, and an
+--- element a mode doesn't list, are as the profile's preset has them.
 ---@param data any
 ---@return table|nil profile
 ---@return string|nil problem
@@ -110,19 +135,25 @@ function HudProfile.validate(data)
     if type(data.version) ~= "number" then return nil, "no version" end
     if data.version > VERSION then return nil, "made by a newer game (version " .. data.version .. ")" end
     if type(data.modes) ~= "table" then return nil, "no modes" end
-    local profile = HudProfile.fromPreset(PRESETS[data.preset] and data.preset or HudProfile.DEFAULT_PRESET)
+    local preset = PRESETS[data.preset] and data.preset or HudProfile.DEFAULT_PRESET
+    local profile = HudProfile.fromPreset(preset)
     profile.name = type(data.name) == "string" and data.name:sub(1, 60) or profile.name
+    profile.changed = data.changed == true
     profile.modes, profile.order = {}, {}
     for id, mode in pairs(data.modes) do
         if type(id) == "string" and type(mode) == "table" and type(mode.items) == "table" then
-            local items = {}
+            local items, listed = {}, {}
             for _, item in ipairs(mode.items) do
                 local def = type(item) == "table" and HudElement.get(item.element)
                 if not def then
                     Log.Warn("hud.toml: mode %s: no HUD element %s; left out", id,
                         tostring(type(item) == "table" and item.element))
+                elseif listed[item.element] then
+                    Log.Warn("hud.toml: mode %s: HUD element %s listed again; left out", id, item.element)
                 else
-                    local clean = defaultItem(item.element)
+                    listed[item.element] = true
+                    local show = SHOWS[item.show] and item.show or presetShow(preset, item.element)
+                    local clean = defaultItem(item.element, show)
                     if clean.anchor then
                         clean.anchor = HudElement.ANCHORS[item.anchor] and item.anchor or clean.anchor
                         clean.x = number(item.x, -1920, 3840, clean.x)
@@ -133,6 +164,9 @@ function HudProfile.validate(data)
                     clean.opacity = number(item.opacity, 0, 1, 1)
                     items[#items + 1] = clean
                 end
+            end
+            for _, element in ipairs(ELEMENTS) do
+                if not listed[element] then items[#items + 1] = defaultItem(element, presetShow(preset, element)) end
             end
             profile.modes[id] = { name = type(mode.name) == "string" and mode.name:sub(1, 40) or id, items = items }
         end
@@ -212,6 +246,8 @@ local current, dirty, brokenText, unreadable = nil, false, nil, false
 
 --- The profile in use: hud.toml's, read once (its preset becomes the pick),
 --- else the picked preset's; a later pick of another preset starts it over.
+--- The file is written only when the profile changes, so a hand-edited one
+--- keeps its comments and layout until then.
 ---@return table
 function HudProfile.current()
     local picked = PRESETS[GameState.ui.hudPreset] and GameState.ui.hudPreset or HudProfile.DEFAULT_PRESET
@@ -255,6 +291,33 @@ function HudProfile.reload()
     current, dirty, brokenText, unreadable = nil, false, nil, false
 end
 
+--- Starts the profile in use over from the picked preset, dropping its changes.
+function HudProfile.reset()
+    HudProfile.current()
+    current, dirty = HudProfile.fromPreset(current.preset), true
+end
+
+--- The profile in use as text, to compare with (`differsFrom`) or go back to
+--- (`restore`) later.
+---@return string
+function HudProfile.snapshot()
+    return HudProfile.encode(HudProfile.current())
+end
+
+--- Whether the profile in use differs from `snapshot`.
+---@param snapshot string from `HudProfile.snapshot`
+---@return boolean
+function HudProfile.differsFrom(snapshot)
+    return HudProfile.snapshot() ~= snapshot
+end
+
+--- Puts the profile in use back as it was in `snapshot`.
+---@param snapshot string from `HudProfile.snapshot`
+function HudProfile.restore(snapshot)
+    local profile = HudProfile.decode(snapshot)
+    if profile then current, dirty = profile, true end
+end
+
 --- The item for element `id` in the mode shown, or nil when it isn't in it.
 ---@param id string
 ---@return table|nil
@@ -265,6 +328,35 @@ function HudProfile.item(id)
         if item.element == id then return item end
     end
     return nil
+end
+
+--- When element `id` shows in the mode shown: one of `HudElement.SHOWS`
+--- ("hidden" when the mode doesn't list it).
+---@param id string
+---@return string
+function HudProfile.show(id)
+    local item = HudProfile.item(id)
+    return item and item.show or "hidden"
+end
+
+--- How much element `id` shows at most in the mode shown, 0 to 1 (0 when the
+--- mode doesn't list it).
+---@param id string
+---@return number
+function HudProfile.opacity(id)
+    local item = HudProfile.item(id)
+    return item and item.opacity or 0
+end
+
+--- Sets when element `id` shows in the mode shown: the profile is changed from
+--- its preset, and hud.toml is written at the next save.
+---@param id string
+---@param show string one of `HudElement.SHOWS`
+function HudProfile.setShow(id, show)
+    local item = HudProfile.item(id)
+    if not (item and SHOWS[show]) or item.show == show then return end
+    item.show = show
+    current.changed, dirty = true, true
 end
 
 --- An item's place, as HudElement takes it (nil for an element without one).

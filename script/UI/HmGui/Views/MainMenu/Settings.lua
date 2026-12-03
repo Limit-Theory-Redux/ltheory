@@ -11,6 +11,7 @@ local InitFiles = require("Legacy.Systems.Files.InitFiles")
 local UserSettings = require("Shared.UserSettings")
 local ControlsHelp = require("Input.ControlsHelp")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
+local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
 
 -- The tabs follow the start menu mockups: Interface, Graphics, Audio, Keybinding,
@@ -31,17 +32,17 @@ local function getSuperSampleStep()
     return 1
 end
 
--- Settings apply as they change. `savedSettings` is how they were when the
--- screen opened or Save was last pressed: Back offers to save the changes or to
--- undo them (back to `savedSettings`) when they differ.
-local savedSettings
+-- Settings apply as they change. `savedSettings` (and `savedHud`, the HUD
+-- profile) is how they were when the screen opened or Save was last pressed:
+-- Back offers to save the changes or to undo them when they differ.
+local savedSettings, savedHud
 local confirmBack = false
 
 function SettingsView:onInput() end
 function SettingsView:onUpdate(dt) end
 
 function SettingsView:onViewOpen(isPageOpen)
-    savedSettings = UserSettings.snapshot()
+    savedSettings, savedHud = UserSettings.snapshot(), HudProfile.snapshot()
     confirmBack = false
 end
 
@@ -111,12 +112,17 @@ local function flatten(rows)
     return list
 end
 
-local function resetButton(group)
+---@param group string the `UserSettings.reset` group
+---@param also fun()|nil resets what the tab holds outside user.ini
+local function resetButton(group, also)
     return UIComponent.MenuButton {
         x = 56, y = 950, w = 272, h = 42, size = 25,
         title = "Reset to default",
         toolTip = "Puts the settings on this tab back to their defaults.",
-        callback = function() UserSettings.reset(group) end
+        callback = function()
+            UserSettings.reset(group)
+            if also then also() end
+        end
     }
 end
 
@@ -209,12 +215,13 @@ local interfaceTab = flatten {
     resetButton("interface"),
 }
 
--- HUD: the HUD preset (which elements show, and where: hud.toml), then a table
--- of the HUD's elements, each with when it shows. Popup: while it has news, and
--- the popup time after.
-local HUD_COLUMNS = { element = 101, shows = 760, showsW = 420, right = 1254 }
+-- HUD: the HUD preset (which elements show, where and when: hud.toml) and the
+-- popup time, then a table of the HUD's elements: each with its news (what
+-- pops it up) and when it shows in the HUD mode shown.
+local HUD_COLUMNS = { element = 101, news = 470, shows = 760, showsW = 420, right = 1254 }
+local HUD_ROWS = { top = 316, pitch = 52 } -- the elements' rows
 
----A HUD element's row: its name, what it is (dim, under it), and its control.
+---A setting's row: its name, what it is (dim, under it), and its control.
 local function hudRow(y, name, about, control)
     return {
         UIComponent.MenuLabel { x = HUD_COLUMNS.element, y = y, h = 40, text = name },
@@ -226,14 +233,18 @@ local function hudRow(y, name, about, control)
     }
 end
 
-local shipPanelModes = { "popup", "on" }
-
 -- What each preset shows, under the preset's name
 local PRESET_ABOUT = {
     off = "No HUD elements. V still hides and shows the rest of the HUD in a game.",
-    limited = "The default HUD.",
-    full = "Every HUD element.",
+    limited = "Little on screen; panels pop up with news.",
+    full = "Every HUD element, always.",
 }
+
+local function presetAbout()
+    local profile = HudProfile.current()
+    if profile.changed then return HudProfile.presetName(profile.preset) .. ", with your changes." end
+    return PRESET_ABOUT[profile.preset] or ""
+end
 
 ---The index of the picked HUD preset in `HudProfile.PRESET_IDS`.
 local function presetIndex()
@@ -246,39 +257,63 @@ end
 local presetNames = {}
 for i, id in ipairs(HudProfile.PRESET_IDS) do presetNames[i] = HudProfile.presetName(id) end
 
-local hudTab = flatten {
-    hudRow(80, "HUD preset", function() return PRESET_ABOUT[GameState.ui.hudPreset] or "" end,
+-- The HUD feeds' events, as an element's news column says them
+local NEWS_WORDS = {
+    hit = "a hit", speed = "speed", drive = "drive", zone = "a new zone", camera = "camera switch",
+    contact = "contact", tier = "tier", target = "target", scan = "scan", pulse = "pulse",
+}
+local SHOW_CHOICES = { "Always", "Popup", "Hidden" } -- as `HudElement.SHOWS`
+local SHOW_TIP = "Always: always shows.\nPopup: shows with its news, and the popup time after.\nHidden: never shows."
+
+local function newsText(def)
+    local words = {}
+    for i, name in ipairs(def.news) do words[i] = NEWS_WORDS[name] or name end
+    return #words > 0 and table.concat(words, ", ") or "none"
+end
+
+local function showIndex(id)
+    local show = HudProfile.show(id)
+    for i, s in ipairs(HudElement.SHOWS) do
+        if s == show then return i end
+    end
+    return 1
+end
+
+---Element `id`'s row, the `i`th: its name, its news (dim) and when it shows.
+local function elementRow(i, id)
+    local def = HudElement.get(id)
+    local y = HUD_ROWS.top + (i - 1) * HUD_ROWS.pitch
+    return {
+        UIComponent.MenuLabel {
+            x = HUD_COLUMNS.element, y = y, w = HUD_COLUMNS.news - HUD_COLUMNS.element - 20, h = 40, size = 24,
+            text = def.name
+        },
+        UIComponent.MenuLabel {
+            x = HUD_COLUMNS.news, y = y, w = HUD_COLUMNS.shows - HUD_COLUMNS.news - 20, h = 40, size = 20,
+            font = "regular", color = MenuStyle.color.dim, text = newsText(def)
+        },
+        UIComponent.MenuSegmented {
+            x = HUD_COLUMNS.shows, y = y, w = HUD_COLUMNS.showsW, h = 40, size = 21,
+            choices = SHOW_CHOICES,
+            toolTip = def.about .. "\n\n" .. SHOW_TIP,
+            getIndex = function() return showIndex(id) end,
+            setIndex = function(index) HudProfile.setShow(id, HudElement.SHOWS[index]) end,
+        },
+    }
+end
+
+local hudRows = {
+    hudRow(70, "HUD preset", presetAbout,
         UIComponent.MenuDropdown {
-            x = HUD_COLUMNS.shows, y = 80, w = HUD_COLUMNS.showsW,
-            toolTip = "Which HUD elements show, and where. Kept in hud.toml next to user.ini.",
+            x = HUD_COLUMNS.shows, y = 70, w = HUD_COLUMNS.showsW,
+            toolTip = "Which HUD elements show, where and when. Kept in hud.toml next to user.ini.\n"
+                .. "Picking a preset starts over from it.",
             selections = presetNames,
             getIndex = presetIndex,
             setIndex = function(i) GameState.ui.hudPreset = HudProfile.PRESET_IDS[i] end,
         }),
-    UIComponent.MenuLabel {
-        x = HUD_COLUMNS.element, y = 190, size = 34, text = "ELEMENT", color = MenuStyle.color.text
-    },
-    UIComponent.MenuLabel {
-        x = HUD_COLUMNS.shows, y = 190, w = HUD_COLUMNS.showsW, size = 34, align = "center", text = "SHOWS",
-        color = MenuStyle.color.text
-    },
-    UIComponent.MenuRaw {
-        x = HUD_COLUMNS.element, y = 250, w = HUD_COLUMNS.right - HUD_COLUMNS.element, h = 4,
-        fn = function(ctx)
-            Gui:rect()
-            Gui:setFixedSize(HUD_COLUMNS.right - HUD_COLUMNS.element, MenuStyle.line(1, ctx.s))
-            Gui:setBackgroundColor(MenuStyle.color.rule)
-        end
-    },
-    hudRow(286, "Your ship", "Its hologram, shields and hull. News: a hit.", UIComponent.MenuSegmented {
-        x = HUD_COLUMNS.shows, y = 292, w = HUD_COLUMNS.showsW,
-        choices = { "Popup", "Always on" },
-        toolTip = "Popup: shows when you're hit, for the popup time.\nAlways on: always shows.",
-        getIndex = function() return GameState.ui.hudShipPanel == "on" and 2 or 1 end,
-        setIndex = function(i) GameState.ui.hudShipPanel = shipPanelModes[i] end,
-    }),
-    hudRow(396, "Popup time", "How long a popup stays after its news.", UIComponent.MenuSlider {
-        x = HUD_COLUMNS.shows, y = 366, label = "",
+    hudRow(160, "Popup time", "How long a popup stays after its news.", UIComponent.MenuSlider {
+        x = HUD_COLUMNS.shows, y = 130, label = "",
         toolTip = "How long a HUD element that pops up stays after its news.",
         min = 1, max = 15, increment = 1,
         format = function(v) return string.format("%d s", math.floor(v + 0.5)) end,
@@ -286,11 +321,31 @@ local hudTab = flatten {
         set = function(v) GameState.ui.hudPopupTime = v end
     }),
     UIComponent.MenuLabel {
-        x = HUD_COLUMNS.element, y = 530, size = 22, font = "regular", color = MenuStyle.color.dim,
-        text = "More HUD elements, and a column per HUD mode, join this table as they're built."
+        x = HUD_COLUMNS.element, y = 240, size = 34, text = "ELEMENT", color = MenuStyle.color.text
     },
-    resetButton("hud"),
+    UIComponent.MenuLabel { x = HUD_COLUMNS.news, y = 240, size = 34, text = "NEWS", color = MenuStyle.color.text },
+    UIComponent.MenuLabel {
+        x = HUD_COLUMNS.shows, y = 240, w = HUD_COLUMNS.showsW, size = 34, align = "center", text = "SHOWS",
+        color = MenuStyle.color.text
+    },
+    UIComponent.MenuRaw {
+        x = HUD_COLUMNS.element, y = 296, w = HUD_COLUMNS.right - HUD_COLUMNS.element, h = 4,
+        fn = function(ctx)
+            Gui:rect()
+            Gui:setFixedSize(HUD_COLUMNS.right - HUD_COLUMNS.element, MenuStyle.line(1, ctx.s))
+            Gui:setBackgroundColor(MenuStyle.color.rule)
+        end
+    },
 }
+for i, id in ipairs(HudProfile.ELEMENTS) do hudRows[#hudRows + 1] = elementRow(i, id) end
+hudRows[#hudRows + 1] = UIComponent.MenuLabel {
+    x = HUD_COLUMNS.element, y = HUD_ROWS.top + #HudProfile.ELEMENTS * HUD_ROWS.pitch + 6, size = 20,
+    font = "regular", color = MenuStyle.color.dim,
+    text = "The sensor's elements show where your ship has a sensor."
+}
+hudRows[#hudRows + 1] = resetButton("hud", HudProfile.reset)
+
+local hudTab = flatten(hudRows)
 
 local graphicsTab = flatten {
     dropdownRow(272, 98, 320, "Display Mode", {
@@ -575,12 +630,12 @@ end
 local function save()
     InitFiles:writeUserInits()
     HudProfile.save()
-    savedSettings = UserSettings.snapshot()
+    savedSettings, savedHud = UserSettings.snapshot(), HudProfile.snapshot()
 end
 
 ---Back: straight to the main menu, or first ask about unsaved changes.
 local function back()
-    if savedSettings and UserSettings.differsFrom(savedSettings) then
+    if savedSettings and (UserSettings.differsFrom(savedSettings) or HudProfile.differsFrom(savedHud)) then
         confirmBack = true
     else
         switchToMainScreen()
@@ -642,6 +697,7 @@ local confirmModal = UIComponent.MenuOverlay {
                     toolTip = "Puts every setting back to how it was\nwhen you opened Settings or last saved.",
                     callback = function()
                         UserSettings.restore(savedSettings)
+                        HudProfile.restore(savedHud)
                         switchToMainScreen()
                     end
                 },

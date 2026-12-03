@@ -36,8 +36,8 @@ local function defineSensorElement(def)
         function element:render(view)
             if not picture then return end
             local s = view.s * view.size
-            painter.begin(s)
-            ctx.style, ctx.s, ctx.W, ctx.H = SensorHudStyle.STYLE, s, view.W, view.H
+            painter.begin(s, view.alpha)
+            ctx.style, ctx.s, ctx.W, ctx.H, ctx.alpha = SensorHudStyle.STYLE, s, view.W, view.H, view.alpha
             ctx.picture, ctx.clock = picture, self.clock
             ctx.target = picture.target
             ctx.targetObject = ctx.target and ctx.target.contact.object
@@ -60,8 +60,10 @@ end
 
 defineSensorElement {
     id = "radar", name = "Tilted radar", kind = "radar",
+    about = "What your sensor hears around you, on a tilted disc, bottom centre.",
     anchor = "bc", home = { 960, 978 },
     text = true,
+    news = { "contact", "tier", "scan", "pulse" }, -- and while it's focused: you asked for it
     -- `focusKey`: the focus key's name, shown on a button beside the rim; none: no button
     options = { focusKey = nil },
     setup = function(element, options)
@@ -74,6 +76,8 @@ defineSensorElement {
         function element:toggleFocus() focus.on = not focus.on end
         --- Whether the radar is focused (or on its way).
         function element:isFocused() return focus.on end
+        --- A focused radar has news: as a popup it shows while it's focused.
+        function element:hasNews() return focus.on end
     end,
     tick = function(element, dt)
         local focus = element.focus
@@ -90,18 +94,21 @@ defineSensorElement {
 
 defineSensorElement {
     id = "target-panel", name = "Target panel", kind = "target",
+    about = "What your sensor knows of your target, bottom right.",
     anchor = "br", home = { 1720, 858 },
     text = true,
+    news = { "target", "tier", "scan" },
     draw = function(ctx) SensorTargetPanel.render(ctx) end,
 }
 
 --- A layer of the markers in your view: they follow what they mark.
-local function defineViewLayer(id, name, kind, layer, text)
+local function defineViewLayer(id, name, kind, about, layer, text, news)
     local layers = { [layer] = true }
     defineSensorElement {
-        id = id, name = name, kind = kind,
+        id = id, name = name, kind = kind, about = about,
         anchor = "world",
         text = text,
+        news = news,
         draw = function(ctx)
             ctx.layers = layers
             SensorViewMarkers.render(ctx)
@@ -109,7 +116,15 @@ local function defineViewLayer(id, name, kind, layer, text)
     }
 end
 
-defineViewLayer("edge-glow", "Edge glow", "cues", "glow", false)
-defineViewLayer("contacts-in-view", "Contacts in view", "markers", "markers", false)
-defineViewLayer("target-brackets", "Target brackets", "brackets", "brackets", true)
-defineViewLayer("edge-markers", "Edge markers", "edges", "edges", true)
+defineViewLayer("edge-glow", "Edge glow", "cues",
+    "The screen's edge glowing toward unknown and hostile contacts off screen.",
+    "glow", false, { "contact" })
+defineViewLayer("contacts-in-view", "Contacts in view", "markers",
+    "Each contact's icon where it is in your view.",
+    "markers", false, { "contact", "tier", "scan" })
+defineViewLayer("target-brackets", "Target brackets", "brackets",
+    "Brackets round your target with its distance, or an arrow toward it off screen.",
+    "brackets", true, { "target", "tier" })
+defineViewLayer("edge-markers", "Edge markers", "edges",
+    "Chevrons toward classed contacts off screen.",
+    "edges", true, { "contact", "tier" })
