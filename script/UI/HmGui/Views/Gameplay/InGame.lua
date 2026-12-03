@@ -6,6 +6,7 @@ local InGame = UICore.View {
 
 local HudFeeds            = require("Modules.UI.HudFeeds")
 local HudElement          = require("UI.HmGui.Components.Hud.HudElement")
+local HudModeSwitcher     = require("UI.HmGui.Components.Hud.HudModeSwitcher")
 local HudProfile          = require("UI.HmGui.Components.Hud.HudProfile")
 local TextElements        = require("UI.HmGui.Components.Hud.Elements.TextElements")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
@@ -14,11 +15,12 @@ local DockedScreen        = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen
 require("UI.HmGui.Components.Hud.Elements.FlightElements") -- defines the speed tape and the ship panel
 
 -- NOTE: in-game input (pause, map, camera, autopilot) is owned by
--- LimitTheoryRedux:onInput and the PlayerController; the In_Game view only
--- draws. Its flight HUD is HUD elements (Components/Hud/HudElement), each
--- drawing from the HUD feeds alone, which HudFeeds refreshes each frame; the
--- docking line and the docked screens come from PlayerDockingSystem (the line
--- falls back to PlayerSalvageSystem's), notices from `InGame:notice`.
+-- LimitTheoryRedux:onInput and the PlayerController; the In_Game view reads
+-- only the HUD's own key, the quick switcher's. Its flight HUD is HUD elements
+-- (Components/Hud/HudElement), each drawing from the HUD feeds alone, which
+-- HudFeeds refreshes each frame; the docking line and the docked screens come
+-- from PlayerDockingSystem (the line falls back to PlayerSalvageSystem's),
+-- notices from `InGame:notice`.
 
 -- Set by LimitTheoryRedux: the player's controller (ship and camera mode), and
 -- whether the HUD is shown (hidden by the HUD toggle and in the 3D map).
@@ -109,6 +111,10 @@ local function component(element, visible)
     })
 end
 
+-- The quick switcher: hold H for a wheel of the HUD's modes, tap it for the
+-- mode before (HudModeSwitcher).
+local switcher = HudModeSwitcher.new { scale = elementScale, visible = flightHudVisible }
+
 ------------------------------------------------------------------------------
 
 --- The player whose ship the HUD shows; nil = none. The HUD feeds follow the
@@ -163,7 +169,15 @@ function InGame:setScenarioHud(components)
     self.scenarioHud = components
 end
 
-function InGame:onInput() end
+--- The quick switcher's key, while the flight HUD shows and the player flies
+--- (not in a map, not docked, not while the game blocks the player's input).
+function InGame:onInput()
+    if flightHudVisible() and HudFeeds.flight and not self.player.inputBlocked then
+        switcher:input()
+    else
+        switcher:cancel()
+    end
+end
 
 -- Views get no frame time from the UI router, so the HUD keeps its own clock.
 -- Popups follow the feeds' clock (`HudFeeds.time`), which their news is on.
@@ -194,6 +208,12 @@ end
 
 function InGame:onViewOpen(isPageOpen)
     GameState:SetState(Enums.GameStates.InGame)
+end
+
+--- Leaving the view (for the pause menu, say) forgets a held switcher key, so
+--- letting go of it elsewhere isn't a tap.
+function InGame:onViewClose(isPageClose)
+    switcher:cancel()
 end
 
 ------------------------------------------------------------------------------
@@ -349,5 +369,6 @@ InGame:addContent(dockedScreens)
 InGame:addContent(noticeLabel)
 InGame:addContent(savingLabel)
 InGame:addContent(pausedText)
+InGame:addContent(switcher)
 
 return InGame

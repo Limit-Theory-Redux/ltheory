@@ -41,3 +41,24 @@ The script reads paths, rectangles, circles, ellipses, polygons, lines and
 follow their fill rule, and a radial gradient fills a circle from its centre.
 Text, filters, masks and clip paths are left out. `svgshapes.py` is the SVG
 reader.
+
+## HUD mode icons
+
+`mode-icons.svg` holds the HUD modes' icons (roaming, travel, combat and
+more): white line icons, each a group whose id is its name, drawn on a
+48 x 48 grid marked by an invisible `<name>-box` rectangle.
+`make_mode_icons.py` renders them with the map icons' renderer. It fits the
+grid, not the drawing, to the texture, so every icon keeps its size and place
+on the grid:
+
+- `res/tex2d/mode-icon/<name>.png`: 128 x 128, the grid 120 pixels, centred;
+- `res/tex2d/mode-icon/<name>-glow.png`: 64 x 64, the grid 48 pixels, blurred.
+
+```sh
+python -I tools/ui-icons/make_mode_icons.py
+```
+
+To add an icon, draw it as a new group with its box, add its name to `NAMES`
+in the script and to `HudModeIcons.NAMES`
+(`script/UI/HmGui/Components/Hud/HudModeIcons.lua`), and regenerate.
+`HudModeIcons.draw` draws one, tinted, with its glow if asked.

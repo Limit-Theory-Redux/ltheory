@@ -37,6 +37,7 @@ end
 -- Back offers to save the changes or to undo them when they differ.
 local savedSettings, savedHud
 local confirmBack = false
+local hudModeShown = nil -- the HUD mode the HUD tab's table shows; nil: the mode in use
 
 function SettingsView:onInput() end
 function SettingsView:onUpdate(dt) end
@@ -44,6 +45,7 @@ function SettingsView:onUpdate(dt) end
 function SettingsView:onViewOpen(isPageOpen)
     savedSettings, savedHud = UserSettings.snapshot(), HudProfile.snapshot()
     confirmBack = false
+    hudModeShown = nil
 end
 
 --- Leaving the Settings screen saves the settings to user.ini (and the HUD
@@ -216,10 +218,17 @@ local interfaceTab = flatten {
 }
 
 -- HUD: the HUD preset (which elements show, where and when: hud.toml) and the
--- popup time, then a table of the HUD's elements: each with its news (what
--- pops it up) and when it shows in the HUD mode shown.
+-- popup time; the HUD's modes as tabs (pick one, put it on the quick
+-- switcher); then a table of the HUD's elements: each with its news (what pops
+-- it up) and when it shows in the mode picked.
 local HUD_COLUMNS = { element = 101, news = 470, shows = 760, showsW = 420, right = 1254 }
-local HUD_ROWS = { top = 316, pitch = 52 } -- the elements' rows
+local HUD_ROWS = { top = 454, pitch = 40, h = 34 } -- the elements' rows
+
+--- The mode the table shows: the one picked, while the profile has it, or the mode in use.
+local function hudMode()
+    if hudModeShown and HudProfile.mode(hudModeShown) then return hudModeShown end
+    return HudProfile.modeInUse()
+end
 
 ---A setting's row: its name, what it is (dim, under it), and its control.
 local function hudRow(y, name, about, control)
@@ -272,7 +281,7 @@ local function newsText(def)
 end
 
 local function showIndex(id)
-    local show = HudProfile.show(id)
+    local show = HudProfile.show(id, hudMode())
     for i, s in ipairs(HudElement.SHOWS) do
         if s == show then return i end
     end
@@ -285,27 +294,27 @@ local function elementRow(i, id)
     local y = HUD_ROWS.top + (i - 1) * HUD_ROWS.pitch
     return {
         UIComponent.MenuLabel {
-            x = HUD_COLUMNS.element, y = y, w = HUD_COLUMNS.news - HUD_COLUMNS.element - 20, h = 40, size = 24,
-            text = def.name
+            x = HUD_COLUMNS.element, y = y, w = HUD_COLUMNS.news - HUD_COLUMNS.element - 20, h = HUD_ROWS.h,
+            size = 23, text = def.name
         },
         UIComponent.MenuLabel {
-            x = HUD_COLUMNS.news, y = y, w = HUD_COLUMNS.shows - HUD_COLUMNS.news - 20, h = 40, size = 20,
+            x = HUD_COLUMNS.news, y = y, w = HUD_COLUMNS.shows - HUD_COLUMNS.news - 20, h = HUD_ROWS.h, size = 19,
             font = "regular", color = MenuStyle.color.dim, text = newsText(def)
         },
         UIComponent.MenuSegmented {
-            x = HUD_COLUMNS.shows, y = y, w = HUD_COLUMNS.showsW, h = 40, size = 21,
+            x = HUD_COLUMNS.shows, y = y, w = HUD_COLUMNS.showsW, h = HUD_ROWS.h, size = 19,
             choices = SHOW_CHOICES,
             toolTip = def.about .. "\n\n" .. SHOW_TIP,
             getIndex = function() return showIndex(id) end,
-            setIndex = function(index) HudProfile.setShow(id, HudElement.SHOWS[index]) end,
+            setIndex = function(index) HudProfile.setShow(id, HudElement.SHOWS[index], hudMode()) end,
         },
     }
 end
 
 local hudRows = {
-    hudRow(70, "HUD preset", presetAbout,
+    hudRow(50, "HUD preset", presetAbout,
         UIComponent.MenuDropdown {
-            x = HUD_COLUMNS.shows, y = 70, w = HUD_COLUMNS.showsW,
+            x = HUD_COLUMNS.shows, y = 50, w = HUD_COLUMNS.showsW,
             toolTip = "Which HUD elements show, where and when. Kept in hud.toml next to user.ini.\n"
                 .. "Picking a preset starts over from it.",
             selections = presetNames,
@@ -315,24 +324,44 @@ local hudRows = {
                 if id == GameState.ui.hudPreset then HudProfile.reset() else GameState.ui.hudPreset = id end
             end,
         }),
-    hudRow(160, "Popup time", "How long a popup stays after its news.", UIComponent.MenuSlider {
-        x = HUD_COLUMNS.shows, y = 130, label = "",
+    hudRow(136, "Popup time", "How long a popup stays after its news.", UIComponent.MenuSlider {
+        x = HUD_COLUMNS.shows, y = 106, label = "",
         toolTip = "How long a HUD element that pops up stays after its news.",
         min = 1, max = 15, increment = 1,
         format = function(v) return string.format("%d s", math.floor(v + 0.5)) end,
         get = function() return GameState.ui.hudPopupTime end,
         set = function(v) GameState.ui.hudPopupTime = v end
     }),
+    hudRow(222, "Modes",
+        "Pick one to set what it shows. Its ring puts it on the quick switcher (hold H in flight); "
+            .. "a line marks the mode in use.",
+        UIComponent.MenuModeTabs {
+            x = HUD_COLUMNS.element, y = 312, w = HUD_COLUMNS.right - HUD_COLUMNS.element, h = 54, tabW = 214,
+            gap = 20,
+            modes = HudProfile.modeIds,
+            mode = HudProfile.mode,
+            inUse = HudProfile.modeInUse,
+            picked = hudMode,
+            pick = function(id) hudModeShown = id end,
+            setOnSwitcher = HudProfile.setOnSwitcher,
+            toolTip = "Pick a mode to set what it shows below.\nThe line marks the mode in use; in flight, hold H "
+                .. "for the quick switcher, or tap it for the mode before.",
+            switcherTip = "On the quick switcher (hold H in flight). Click to put this mode on it or take it off.",
+        }),
     UIComponent.MenuLabel {
-        x = HUD_COLUMNS.element, y = 240, size = 34, text = "ELEMENT", color = MenuStyle.color.text
+        x = HUD_COLUMNS.element, y = 392, size = 30, text = "ELEMENT", color = MenuStyle.color.text
     },
-    UIComponent.MenuLabel { x = HUD_COLUMNS.news, y = 240, size = 34, text = "NEWS", color = MenuStyle.color.text },
+    UIComponent.MenuLabel { x = HUD_COLUMNS.news, y = 392, size = 30, text = "NEWS", color = MenuStyle.color.text },
     UIComponent.MenuLabel {
-        x = HUD_COLUMNS.shows, y = 240, w = HUD_COLUMNS.showsW, size = 34, align = "center", text = "SHOWS",
+        x = HUD_COLUMNS.shows, y = 392, w = HUD_COLUMNS.showsW, size = 30, align = "center",
+        text = function()
+            local mode = HudProfile.mode(hudMode())
+            return "IN " .. string.upper(mode and mode.name or "")
+        end,
         color = MenuStyle.color.text
     },
     UIComponent.MenuRaw {
-        x = HUD_COLUMNS.element, y = 296, w = HUD_COLUMNS.right - HUD_COLUMNS.element, h = 4,
+        x = HUD_COLUMNS.element, y = 440, w = HUD_COLUMNS.right - HUD_COLUMNS.element, h = 4,
         fn = function(ctx)
             Gui:rect()
             Gui:setFixedSize(HUD_COLUMNS.right - HUD_COLUMNS.element, MenuStyle.line(1, ctx.s))
@@ -342,7 +371,7 @@ local hudRows = {
 }
 for i, id in ipairs(HudProfile.ELEMENTS) do hudRows[#hudRows + 1] = elementRow(i, id) end
 hudRows[#hudRows + 1] = UIComponent.MenuLabel {
-    x = HUD_COLUMNS.element, y = HUD_ROWS.top + #HudProfile.ELEMENTS * HUD_ROWS.pitch + 6, size = 20,
+    x = HUD_COLUMNS.element, y = HUD_ROWS.top + #HudProfile.ELEMENTS * HUD_ROWS.pitch + 2, size = 19,
     font = "regular", color = MenuStyle.color.dim,
     text = "The sensor's elements show only in the Sensor Testbed."
 }

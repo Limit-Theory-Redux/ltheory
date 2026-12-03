@@ -286,7 +286,7 @@ function Application:onPreRender(data)
         self.timeScale = 1.0
     end
 
-    if Input:isDown(Bindings.TimeAccel) and not self:capturesText() then
+    if Bindings.timeAccelDown() and not self:capturesText() then
         self.timeScale = GameState.debug.timeAccelFactor
     end
 
