@@ -82,6 +82,8 @@ GameState.ui = {
     hudScale                         = Config.ui.general.hudScale,
 
     drawHud                          = Config.ui.general.drawHud,
+    -- The galaxy and system map (`Modules/Map`) covers the screen: the flight HUD stays hidden.
+    mapOpen                          = false,
     showIndicatorNames               = Config.ui.general.showIndicatorNames,
     hudShipPanel                     = Config.ui.general.hudShipPanel,
     hudPopupTime                     = Config.ui.general.hudPopupTime,

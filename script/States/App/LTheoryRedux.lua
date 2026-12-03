@@ -430,6 +430,7 @@ function LimitTheoryRedux:endGame()
     self.player = nil
     if self.gameMap then self.gameMap:destroy() end
     self.gameMap = nil
+    GameState.ui.mapOpen = false
     Nav.clearOrders()
     ProjectManager:clear()
     FormationSystem:clear()
@@ -555,6 +556,7 @@ function LimitTheoryRedux:finishStartGame()
     self.mapState = SystemMap:create()
     self.gameMap = nil -- made when first opened (`map`)
     self.mapMode = 0  -- 0=off, 1=2D, 2=the galaxy and system map
+    GameState.ui.mapOpen = false
 
     self:setupScenario()
     self:collectSceneSystems()
@@ -1328,6 +1330,7 @@ end
 function LimitTheoryRedux:setMapMode(mode)
     local was = self.mapMode
     self.mapMode = mode
+    GameState.ui.mapOpen = (mode == 2)
     self.mapState.enabled = (mode == 1)
     if was == 2 and mode ~= 2 then self:map():close() end
     if mode == 1 then
