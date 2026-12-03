@@ -4,16 +4,20 @@
 #include space_fog
 #include fog_grid
 
-/* -- The nebulae's detail, per pixel ----------------------------------------------
-   The froxel grid holds the nebulae as soft as a froxel. This pass marches the
-   nebulae along each pixel's ray (at the downsampled resolution, `steps` through
-   the span the blobs cover, up to the surface) twice over: with their noise at
-   the pixel's size and at the froxel's, under the same light. The difference is
-   the detail the grid can't hold: the filaments, the sharp rims, the dark lanes.
+/* -- The nebulae's and the storms' detail, per pixel -------------------------------
+   The froxel grid holds the nebulae and the ion storms as soft as a froxel.
+   This pass marches the nebulae along each pixel's ray (at the downsampled
+   resolution, `steps` through the span the blobs cover, up to the surface), and
+   each storm through its sphere alike, twice over: with their noise at the
+   pixel's size and at the froxel's, under the same light. The difference is the
+   detail the grid can't hold: the filaments, the sharp rims, the dark lanes, the
+   storms' wisps and lump edges.
    The lighting composite adds it to what the grid gives (light/composite).
    Whatever stands in the fog in front of the nebula (a storm) hides the detail
    as it hides the nebula: it is dimmed by how much less the grid lets through to
-   where the ray enters the nebula than the haze alone would.
+   where the ray enters the nebula than the haze alone would. A storm's detail is
+   dimmed by all the grid holds in front of it, the haze too (as the grid veils
+   the storm itself).
 
    It also hands the composite the backdrop's terms from the grid's sky atlas, so
    the composite needs one texture for both:
@@ -44,13 +48,18 @@ layout(std140) uniform Params {
     float blobAmbient;
     float blobSelfShadow;
     float blobWisp;
-    float pad1;
-    float pad2;
-    float pad3;
+    float time;           // seconds (wrapped): the storms' churn
+    int stormCount;       // ion storms
+    float stormSun;       // how much of the star's light the storms' lumps catch
     vec4 blobPos[16];     // camera-relative centre, w: signed density (< 0 carves)
     vec4 blobRadii[16];   // xyz radii, world units
     vec4 blobColor[16];   // the gas's glow shielded from the star (deep)
     vec4 blobGlow[16];    // its glow in the star's full light (hot)
+    vec4 storms[4];       // camera-relative centre, radius
+    vec4 stormLook[4];    // x optical depth across the middle, y seed, z the flash (0..1)
+    vec4 stormStrike[4];  // camera-relative point of the last strike, w the flash's reach
+    vec4 stormTint;       // rgb the storms' own glow
+    vec4 lightningColor;  // rgb
 };
 
 #group 3
@@ -59,6 +68,7 @@ uniform sampler2D texSky;     // light/fog_integrate's outSky
 uniform sampler3D fogNoise;   // fragment/gen/fog_noise
 
 #include nebula
+#include storm
 #include fog
 
 // Where the ray from the eye along V is inside the blobs: (enter, leave), enter >
@@ -80,6 +90,17 @@ vec2 blobSpan(vec3 V) {
   return span;
 }
 
+// Where the ray from the eye along V is inside storm k's sphere (as blobSpan)
+vec2 stormSpan(int k, vec3 V) {
+  vec3 c = storms[k].xyz;
+  float R = storms[k].w;
+  float b = dot(c, V);
+  float disc = b * b - dot(c, c) + R * R;
+  if (disc <= 0.0) return vec2(1e30, -1e30);
+  float s = sqrt(disc);
+  return vec2(b - s, b + s);
+}
+
 void main() {
   vec3 V = normalize(worldDir);
   ivec2 dsize = textureSize(texDepth, 0);
@@ -88,17 +109,17 @@ void main() {
 
   vec3 dS = vec3(0.0);
   float ratio = 1.0;
+  const int MAX_STEPS = 16;
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  // A pixel and a froxel, across, per unit of distance
+  float pixel = 2.0 / (float(dsize.y) * 0.25 * mProj[1][1]);
+  float froxel = 2.0 / (grid.y * mProj[1][1]);
   if (blobCount > 0 && steps > 0) {
     vec2 span = blobSpan(V);
     float t0 = max(span.x, 0.0);
     float t1 = backdrop ? span.y : min(span.y, depth);
     if (t1 > t0) {
-      const int MAX_STEPS = 16;
-      float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
       float dt = (t1 - t0) / float(steps);
-      // A pixel and a froxel, across, per unit of distance
-      float pixel = 2.0 / (float(textureSize(texDepth, 0).y) * 0.25 * mProj[1][1]);
-      float froxel = 2.0 / (grid.y * mProj[1][1]);
       vec3 Sf = vec3(0.0), Sc = vec3(0.0);
       float Tf = 1.0, Tc = 1.0;
       for (int k = 0; k < MAX_STEPS; k++) {
@@ -128,6 +149,43 @@ void main() {
       dS = (Sf - Sc) * front;
       ratio = mix(1.0, clamp(Tf / max(Tc, 1e-3), 0.0, 4.0), front);
     }
+  }
+
+  // The storms, each through its own sphere
+  for (int k = 0; k < 4; k++) {
+    if (k >= stormCount || steps <= 0) break;
+    vec2 span = stormSpan(k, V);
+    float t0 = max(span.x, 0.0);
+    float t1 = backdrop ? span.y : min(span.y, depth);
+    if (t1 <= t0) continue;
+    float R = storms[k].w;
+    float dt = (t1 - t0) / float(steps);
+    vec3 Sf = vec3(0.0), Sc = vec3(0.0);
+    float Tf = 1.0, Tc = 1.0;
+    for (int i = 0; i < MAX_STEPS; i++) {
+      if (i >= steps || max(Tf, Tc) < 0.01) break;
+      float t = t0 + (float(i) + jitter) * dt;
+      vec3 p = V * t;
+      // The same point twice: its cloud at the pixel's size and at the froxel's,
+      // under the same shade
+      vec3 q = (p - storms[k].xyz) / R;
+      float df = stormCloud(q, stormLook[k].y, t * pixel / R, true);
+      float dc = stormCloud(q, stormLook[k].y, t * froxel / R, true);
+      if (max(df, dc) <= 0.0) continue;
+      vec3 shade = stormShade(k, q, t * froxel / R, bodyShadow(p));
+      vec3 lf, lc;
+      float sf, sc;
+      stormLight(k, p, df, shade, lf, sf);
+      stormLight(k, p, dc, shade, lc, sc);
+      float af = exp(-sf * dt), ac = exp(-sc * dt);
+      Sf += Tf * lf * (sf > 1e-9 ? (1.0 - af) / sf : dt);
+      Sc += Tc * lc * (sc > 1e-9 ? (1.0 - ac) / sc : dt);
+      Tf *= af;
+      Tc *= ac;
+    }
+    float front = clamp(fogAt(uv, t0).a, 0.0, 1.0);
+    dS += (Sf - Sc) * front;
+    ratio *= mix(1.0, clamp(Tf / max(Tc, 1e-3), 0.0, 4.0), front);
   }
 
   if (backdrop) {

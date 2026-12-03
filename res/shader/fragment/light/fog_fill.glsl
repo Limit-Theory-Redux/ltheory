@@ -16,10 +16,10 @@
      bright rim facing the star, a deeper colour shielded from it); the dust
      runs through it in lanes, dims what lies behind and scatters a little of the
      star's light
-   - the ion storms (Modules/Weather): billowing lumps that glow in their own
-     colour, streaks of charge in the lightning's, a ragged edge, lit by the star
-     on their sunward side (two probes toward it: bright rims) and by their last
-     strike
+   - the ion storms (Modules/Weather, include/storm): billowing lumps whose
+     skins glow in their own colour over dark cores, streaks of charge in the
+     lightning's, a ragged edge, lit by the star on their sunward side and by
+     their last strike
    - the dust of the rings and belts round the eye (AsteroidFieldSystem:
      dustFieldsNear), laid out like their rocks and lit past the star's
      shadow map, so the rocks, ships and stations carve light shafts into it;
@@ -122,6 +122,7 @@ uniform sampler2D historyHaze;    // the previous frame's outHaze
 uniform sampler3D fogNoise;       // fragment/gen/fog_noise: r smooth, g ridged, b billows, a smooth
 
 #include nebula
+#include storm
 
 // --- The global haze -----------------------------------------------------------------
 // Its density relative to spaceFogDensity at camera-relative p (mean 1).
@@ -184,39 +185,6 @@ float fieldDust(vec3 p) {
     best = max(best, across * exp(-0.5 * (h * h) / (sigma * sigma)));
   }
   return best;
-}
-
-// --- Ion storms ------------------------------------------------------------------------
-// The cloud at q (the storm's own space: the unit sphere), 0..1: big lumps folded by finer
-// ones, churning, thinning out to the edge, torn into wisps at the finest scale. `fine` is the
-// froxel's size in the storm's radii: noise finer than it gives its mean. `wisps` false
-// leaves the wisps out (the probes toward the star: their shade is soft anyway).
-float stormCloud(vec3 q, float seed, float fine, bool wisps) {
-  float r2 = dot(q, q);
-  if (r2 >= 1.0) return 0.0;
-  vec3 drift = vec3(0.07, 0.03, -0.05) * time;
-  vec3 so = vec3(seed, seed * 0.73 + 17.0, seed * 1.37 + 31.0);
-  vec3 w = q * 2.0 + drift + seed;
-  vec4 warp = noiseAt(q * 3.1 + so, fine * 3.1);
-  w += 0.35 * vec3(warp.r, warp.a, warp.g);
-  // Cauliflower lumps: the smooth noise folded with the billows
-  vec4 lumps = noiseAt(w, fine * 2.0);
-  float n = 0.72 * mix(lumps.r, lumps.b, 0.55) + 0.28 * noiseAt(w * 2.7 - drift, fine * 5.4).a;
-  // A ragged silhouette: the large forms eat into the sphere's edge
-  float body = 1.0 - r2;
-  float edge = body - 0.35 * (warp.a - 0.5) - 0.25 * (lumps.a - 0.5);
-  float d = smoothstep(0.4, 0.62, n * (0.55 + 0.6 * body) + 0.22 * body) * smoothstep(0.0, 0.3, edge);
-  if (!wisps) return d * mix(1.0, 0.45, 0.6 * (1.0 - d));
-  // Wisps: the lumps' edges eaten away in streaks.
-  float wisp = smoothstep(0.2, 0.7, noiseAt(w * vec3(31.0, 11.0, 31.0) + drift * 5.0, fine * 62.0).r);
-  return d * mix(1.0, wisp, 0.6 * (1.0 - d));
-}
-
-// Charge through the storm, 0..1: filaments along the ridged noise's creases (ion
-// streaks), where the cloud glows in the lightning's colour.
-float stormCharge(vec3 q, float seed, float fine) {
-  vec4 n = noiseAt(q * 1.6 + seed + vec3(0.0, 0.02, 0.0) * time, fine * 1.6);
-  return smoothstep(0.62, 0.86, n.g) * smoothstep(0.35, 0.65, n.a);
 }
 
 // The froxel along view ray V between t0 and t1 as the previous frame's grid
@@ -307,44 +275,21 @@ void main() {
   }
 
   // The ion storms
-  vec3 stormLight = vec3(0.0);
+  vec3 stormSum = vec3(0.0);
   for (int k = 0; k < 4; k++) {
     if (k >= stormCount) break;
-    vec3 c = storms[k].xyz;
-    float R = storms[k].w;
-    vec3 q = (p - c) / R;
-    if (dot(q, q) >= 1.0) continue;
-    float seed = stormLook[k].y;
-    float fine = footprint / R;
-    float d = stormCloud(q, seed, fine, true);
-    if (d <= 0.0) continue;
-    float sigmaS = 0.7 * stormLook[k].x / (2.0 * R) * d; // stormLook.x: the depth across the middle (gaps open between the lumps)
-    float flash = stormLook[k].z;
-    vec3 sp = p - stormStrike[k].xyz;
-    float reach = stormStrike[k].w;
-    float lit = flash * exp(-dot(sp, sp) / (reach * reach));
-    // Two probes toward the star: the lump's own shade, and the lumps beyond it.
-    float sigmaR = stormLook[k].x / 2.0;
-    // (Their shade is soft: the finest noise gives its mean.)
-    float probeFine = max(fine, 0.07);
-    float nearD = stormCloud(q + lightDir * 0.06, seed, probeFine, false);
-    float farD = stormCloud(q + lightDir * 0.25, seed, probeFine, false);
-    float sun = exp(-sigmaR * (nearD * 0.06 + farD * 0.19)) * vis;
-    // Thick lumps glow and catch the star; the thin gas between them stays dark.
-    float charge = stormCharge(q, seed, fine);
-    vec3 own = mix(stormTint.rgb, lightningColor.rgb, 0.75 * charge);
-    // Like the nebulae: dim inside, bright where the star's light reaches its lumps (rims), and
-    // along the charged streaks
-    vec3 glow = own * (0.02 + 1.2 * d * d * d + 1.5 * charge * d) + lightColor * stormSun * (0.4 + 1.6 * sun * sun) * sun * d;
-    stormLight += sigmaS * (glow + lightningColor.rgb * (lit * 12.0 + flash * 0.5));
-    sigma += sigmaS;
+    vec3 l;
+    float s;
+    if (!stormMedia(k, p, footprint, vis, l, s)) continue;
+    stormSum += l;
+    sigma += s;
   }
 
   // The haze between the eye and here, and what of it still veils a surface
   float floorT = 1.0 - spaceFogMax;
   float hazeT = exp(-sigmaHaze * t);
   float fill = floorT > 0.0 ? smoothstep(floorT * 0.85, floorT * 1.15, hazeT) : 1.0;
-  vec4 media = vec4(light + stormLight * max(hazeT, floorT), sigma);
+  vec4 media = vec4(light + stormSum * max(hazeT, floorT), sigma);
   vec4 haze = vec4(sigmaHaze, sigmaHaze * vis, sigmaHaze * fill, 0.0);
 
   // Blended with the same place in the previous frame's grid
