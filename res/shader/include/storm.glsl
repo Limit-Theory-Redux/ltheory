@@ -10,8 +10,9 @@
    the star, an anvil on the tallest) in a sphere, filled with billowing lumps
    dense with crisp cauliflower skins, ragged at its edge. Like a cumulus it is lit from outside: its lumps' skins glow in its own colour and catch the
    star's light on the side facing the star, while their cores, buried under the
-   cloud around them, stay dark. Charged streaks run through it, and a strike
-   lights the cloud round it.
+   cloud around them, stay dark; its shaded bases are a deeper blue-violet, its
+   lit tops near white. Charged streaks run through it, lightning flickers
+   inside it now and then, and a strike lights the cloud round it.
 
    The includer declares, before including it (after include/nebula, for
    noiseAt): storms, stormLook, stormStrike, stormTint, lightningColor, stormSun,
@@ -151,11 +152,23 @@ void stormLight(int k, vec3 p, float d, vec3 shade, out vec3 light, out float si
   float sun = shade.x;
   float skin = shade.y * exp(-sigmaR * 0.18 * d);
   float charge = shade.z;
-  vec3 own = mix(stormTint.rgb, lightningColor.rgb, 0.75 * charge);
-  // The star's light on the lumps, tinted by the charged gas it lights
-  vec3 sunTint = mix(vec3(1.0), own / max(max(own.r, own.g), max(own.b, 1e-3)), 0.5);
+  // Its own colour: deeper and bluer where the star's light doesn't reach (the
+  // bases), the storm's tint where it does
+  vec3 tint = mix(stormTint.rgb * vec3(0.45, 0.5, 1.2), stormTint.rgb, sun);
+  vec3 own = mix(tint, lightningColor.rgb, 0.75 * charge);
+  // The star's light on the lumps, hardly tinted (white-lavender tops)
+  vec3 sunTint = mix(vec3(1.0), stormTint.rgb / max(max(stormTint.r, stormTint.g), max(stormTint.b, 1e-3)), 0.25);
   vec3 glow = own * (0.01 + 0.9 * d * skin + 1.2 * charge * d * (0.3 + 0.7 * skin))
-            + lightColor * sunTint * stormSun * (0.3 + 2.0 * sun) * sun * d;
+            + lightColor * sunTint * stormSun * (0.3 + 2.6 * sun) * sun * d;
+  // Now and then lightning flickers deep inside, lighting the cloud round it from
+  // within (a beat at a time, somewhere new each beat, dying away)
+  vec3 q = (p - storms[k].xyz) / storms[k].w;
+  float beat = time * 0.8 + stormHash(stormLook[k].y);
+  float n = floor(beat) + stormLook[k].y;
+  vec3 at = 0.9 * (vec3(stormHash(n * 1.7), stormHash(n * 2.9 + 1.0), stormHash(n * 4.3 + 2.0)) - 0.5);
+  vec3 dq = q - at;
+  float flicker = exp(-4.0 * fract(beat)) * step(0.5, stormHash(n * 5.1 + 3.0)) * exp(-dot(dq, dq) / 0.12);
+  glow += lightningColor.rgb * 5.0 * flicker * d;
   float flash = stormLook[k].z;
   vec3 sp = p - stormStrike[k].xyz;
   float reach = stormStrike[k].w;
