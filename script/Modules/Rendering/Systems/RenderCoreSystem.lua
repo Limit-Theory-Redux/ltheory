@@ -1082,8 +1082,8 @@ function RenderCoreSystem:deferredLighting()
     pass:finish()
 
     -- 4. The space fog's froxel grid: every pass from here on reads it (include/fog)
-    -- and the nebulae's detail with the backdrop's terms for the composite (dsBuffer0 is free
-    -- until bloom)
+    -- and the nebulae's and storms' detail with the backdrop's terms for the composite
+    -- (dsBuffer0 is free until bloom)
     local detail = self.buffers[Enums.BufferName.dsBuffer0]
     if self.settings.volumetricFog and self:fogNoise() then
         self:fogDetail(detail, depth, self:fogGrid(eye), eye)
