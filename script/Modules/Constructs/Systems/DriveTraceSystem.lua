@@ -104,6 +104,21 @@ function DriveTraceSystem:onPreSim(e)
     for i = #traces, kept + 1, -1 do traces[i] = nil end
 end
 
+---Where `trace`'s newest end is now: its ship's place while it is under way (it is only updated
+---before the simulation steps, and a frame under the drive is a long way), else where it was left.
+---@param trace DriveTrace
+---@return number x, number y, number z
+function DriveTraceSystem.head(trace)
+    local ship = trace.ship
+    local rbc = ship and Registry:hasEntity(ship) and ship:get(Physics.RigidBody)
+    local body = rbc and rbc:getRigidBody()
+    if body then
+        local p = body:getPos()
+        return p.x, p.y, p.z
+    end
+    return trace.bx, trace.by, trace.bz
+end
+
 ---The point of `trace` nearest `pos` (world), as a share of the way from its first end (0) to its
 ---newest (1), and the offset from `pos` to it.
 ---@param trace DriveTrace
@@ -111,7 +126,8 @@ end
 ---@return number k, number dx, number dy, number dz
 function DriveTraceSystem.nearest(trace, pos)
     local dx, dy, dz = trace.x - pos.x, trace.y - pos.y, trace.z - pos.z
-    local ex, ey, ez = trace.bx - trace.x, trace.by - trace.y, trace.bz - trace.z
+    local bx, by, bz = DriveTraceSystem.head(trace)
+    local ex, ey, ez = bx - trace.x, by - trace.y, bz - trace.z
     local l2 = ex * ex + ey * ey + ez * ez
     local k = l2 > 0 and math.max(0, math.min(1, -(dx * ex + dy * ey + dz * ez) / l2)) or 0
     return k, dx + ex * k, dy + ey * k, dz + ez * k
