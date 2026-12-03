@@ -1,0 +1,114 @@
+# The map
+
+The in-game map (M) is one instrument for the star system the player is in and the galaxy around it: a
+hologram over an empty, dark field, turned and zoomed like a model on a table. Zooming out from the
+system's orbits, the system shrinks into its star on the galaxy map; zooming into a star goes back
+down. Map modes recolour the same picture by what is known of the galaxy: who owns it, where its
+wealth and trade are, where it is dangerous.
+
+Code: `script/Modules/Map` (the instrument, its camera, its modes and its renderer), shaders
+`res/shader/{vertex,fragment}/map/*.glsl`.
+
+## What it improves on
+
+The original Limit Theory showed its systems as a glowing, layered hologram: light added to light,
+points with halos, lines of light between them. This map keeps that look and fixes what made such
+maps hard to use:
+
+- **One map, not two.** The system and the galaxy are the same camera at different distances, with
+  a continuous zoom between them (about seven decades). Nothing switches screens.
+- **Depth reads.** A 3D galaxy is hard to read from points alone. Every system stands on a faint
+  stalk down to the galactic plane, the plane has a grid that fades out with distance, far things are
+  dimmer than near ones, and points keep a minimum size so nothing vanishes.
+- **Labels never pile up.** Labels are placed by priority (selection, hover, the player's system,
+  capitals, the largest systems), each only where it doesn't overlap a label already placed.
+- **Modes are data.** A mode is a definition that colours systems and links; the renderer does not
+  know any mode. Switching modes cross-fades between the two colourings.
+
+## Scale
+
+The galaxy is measured in light years (`GalaxyGraph`), a star system in game units. The map draws
+the system the player is in at the galaxy position of its star, scaled so its outermost orbit is a
+fraction of the typical link length (`Map.systemScale`): an exaggerated scale, so the system and its
+neighbours fit in one view and the zoom between them stays short. Every layer is drawn relative to
+the camera's eye (positions are subtracted in Lua's doubles), so a moon beside its planet holds still
+at the deepest zoom while the galaxy is a thousand light years across.
+
+How much of each layer shows follows the camera's distance to its focus:
+
+| Distance | What shows |
+|---|---|
+| above ~40 system radii | the galaxy: systems, links, haze, the galactic grid |
+| ~8–40 system radii | the system's orbits fade in round its star; the galaxy stays |
+| below ~8 system radii | the system: orbits, bodies, stations, ships; the galaxy's point of this system is gone |
+
+## Drawing
+
+Everything is drawn into the UI pass, additively (light over a dark field), so draw order does not
+matter and no depth buffer is needed. There is one mesh, a unit quad, drawn instanced
+(`pass:drawInstancedIndices`): an instance's index picks its data from a data texture
+(`RGBA32F`, read with `texelFetch`).
+
+| Layer | Instances | Shader | Data |
+|---|---|---|---|
+| backdrop | one full-screen quad | `map/backdrop` | a vignetted deep field, faint scan lines |
+| grid | one plane quad | `map/grid` | rings and spokes round the grid's centre, decade spacing blended by zoom, faded by distance |
+| haze | per system | `map/haze` | a wide soft glow in the mode's colour: territory, wealth or danger as clouds |
+| links | per link | `map/line` | quads expanded in screen space between two systems, with a glow, flow dashes and pulses |
+| stalks | per system | `map/line` | from a system down to the plane, with a tick where it lands |
+| points | per system | `map/point` | a core, a halo and a ring (capital, contested, selected), sized in pixels, dimmed with distance |
+| orbits | per orbit | `map/orbit` | circles (inclined, round their parent) as screen-space lines |
+| bodies | per body | `map/body` | stars with a corona, planets as hologram spheres (lit side, rim, latitude lines), stations and ships as glyphs |
+
+The galaxy's texture holds, per system, its position and base size and the current mode's style
+(colour, ring, haze, size); per link, its two systems and its style. A mode switch rewrites the
+styles into the second of two textures and the shaders blend from the old to the new. The system's
+texture is rewritten every frame (bodies and ships move), at most a few thousand texels.
+
+Costs: one draw call per layer, a few KB uploaded per frame, no per-system work in Lua except the
+labels' projections (one pass over the systems a frame, for hover and labels). The galaxy's texture
+is built once when the map opens.
+
+## Modes
+
+A mode (`Modules/Map/Modes`) is a `MapMode` with a name, a key and up to four functions, any of them
+left out:
+
+```lua
+MapMode {
+    name = "Factions",
+    system = function(ctx, s, out) ... end,     -- a galaxy system's style
+    link = function(ctx, link, out) ... end,    -- a galaxy link's style
+    body = function(ctx, entry, out) ... end,   -- a body or ship of the player's system
+    legend = function(ctx) return { { r, g, b, "label" }, ... } end,
+}
+```
+
+`ctx` is the map's data (`MapData`): the galaxy, the history's model as it stood when the game began
+(owners, holdings, wars, remnants), and what is derived from them once, such as security and trade.
+A new mode is one more file in `Modules/Map/Modes`, listed in its `__init__`; nothing else changes.
+
+The modes:
+
+| Mode | Systems | Links | Bodies |
+|---|---|---|---|
+| Physical | by region, brightness by density, binary and trinary stars | by kind (tree, extra, wild) | true colours |
+| Factions | owner's colour, capitals ringed, contested ringed in the rival's colour, territory haze | borders between owners bright, war fronts red | stations and ships in their faction's colour |
+| Economy | wealth (stations, people, credits) as size and heat | trade lanes by a gravity model of the two ends' wealth over the link's length, flowing | stations by market, haulers and miners |
+| Security | safe green to lawless red, from danger, contest, war and the holder's fleet | war fronts pulsing | hostile ships red, friendly green |
+| Resources | the richest resource's colour, richness as size | dim | asteroid belts and fields by ore |
+| History | ruins, battlefields and fallen capitals the history left (`model.remnants`) | old war fronts | stations by age |
+
+## Controls
+
+| Input | What |
+|---|---|
+| M | open and close the map (the 2D system map stays on the cycle) |
+| scroll | zoom, towards the focus |
+| right drag | turn and tilt |
+| middle drag, WASD | pan |
+| left click | select; double click flies to it (into the system if it is the player's) |
+| 1–6, or the mode bar | map mode |
+| Tab | fly between the system and the galaxy |
+| Home | the whole galaxy |
+| Enter (autopilot) | fly the ship to the selected body |
