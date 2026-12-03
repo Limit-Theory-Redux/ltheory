@@ -117,7 +117,9 @@ function AsteroidDebrisSystem:currentQuality()
 end
 
 -- Shaders and their parameter block, made on first use
-local rockShader, moteShader, shadowShader, ParamsType, rockMatGroup
+local rockShader, moteShader, shadowShader, placeShader, ParamsType, PlaceType, rockMatGroup
+---@type PipelineState
+local PlaceState = { vertex = VertexLayout.Fullscreen }
 -- The star's shadow casters: depth along the light, both faces (RenderCoreSystem:starShadows)
 ---@type PipelineState
 local ShadowCasterState = { blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true, depthWrite = true }
@@ -127,7 +129,9 @@ local function ensureShaders()
     rockShader = Cache.Shader("wvp_asteroid_debris", "material/asteroid_debris")
     moteShader = Cache.Shader("asteroid_debris_mote", "effect/asteroid_debris_mote")
     shadowShader = Cache.Shader("shadow_asteroid_debris", "light/shadow_depth")
+    placeShader = Cache.Shader("fullscreen_ndc", "gen/asteroid_debris_place")
     ParamsType = rockShader:blockType("DebrisParams")
+    PlaceType = placeShader:blockType("DebrisParams")
     local rockTex = Cache.Texture('rock')
     rockTex:genMipmap()
     local g = BindGroupDesc.Create(rockShader, 1)
@@ -355,7 +359,7 @@ function AsteroidDebrisSystem:onPreRender(e)
     local halfDiag = math.atan(tanV * math.sqrt(1 + aspect * aspect))
     local cosA, sinA = math.cos(halfDiag), math.sin(halfDiag)
     local haloOn = debris.haloCount > 0 and cfg.halo.strength or 0
-    for _, t in ipairs(debris.tiers) do
+    for ti, t in ipairs(debris.tiers) do
         local cell = t.cell
         -- Fewer rocks the faster the camera goes past them (a cube flown
         -- through in a blink is a new set of rocks every frame)
@@ -376,6 +380,9 @@ function AsteroidDebrisSystem:onPreRender(e)
         env = math.min(1, env * speedFade)
         self:cullTier(t, ex, ey, ez, fx, fy, fz, cosA, sinA, env)
         if t.farN > 0 or t.nearN > 0 then debris.active = true end
+        -- Placed once this frame for the draws (and the shadows, which may want rocks
+        -- out of view)
+        if t.take > 0 and not self.skip.rocks then self:placeTier(debris, t, ti) end
     end
     -- The motes' cube
     local mc = cfg.motes.cell
@@ -516,6 +523,42 @@ local function writeCube(p, cell, frac, whole, wrap, seed)
     p.clusterA.z, p.clusterA.w = cl.weights[1], cl.weights[2]
 end
 
+---Place tier `t`'s rocks for this frame (gen/asteroid_debris_place): two pixels
+---per slot and a row per shape in its two placement textures, which its rock and
+---shadow draws fetch instead of placing each rock at every vertex. Before the
+---scene's passes (PreRender).
+---@private
+function AsteroidDebrisSystem:placeTier(debris, t, ti)
+    ensureShaders()
+    local w, h = 2 * t.slots, #debris.variants
+    if t.placeW ~= w or t.placeH ~= h then
+        local usage = bit.bor(TexUsage.Data, TexUsage.Attachment)
+        t.placeA = Tex2D.Create(w, h, TexFormat.RGBA32F, { usage = usage })
+        t.placeB = Tex2D.Create(w, h, TexFormat.RGBA32F, { usage = usage })
+        local desc = RenderPassDesc.Create('Debris.place')
+        desc:color(0, t.placeA:view(), LoadOp.Clear, 0, 0, 0, 0)
+        desc:color(1, t.placeB:view(), LoadOp.Clear, 0, 0, 0, 1)
+        t.placeDesc = desc
+        for _, which in ipairs({ { "rockGroup", rockShader }, { "shadowGroup", shadowShader } }) do
+            local g = BindGroupDesc.Create(which[2], 2)
+            g:texture('placeA', t.placeA:view(), Samplers.Point)
+            g:texture('placeB', t.placeB:view(), Samplers.Point)
+            t[which[1]] = Renderer:createBindGroup(g)
+        end
+        t.placeW, t.placeH = w, h
+    end
+    local pass = Renderer:beginPass(t.placeDesc)
+    pass:setPipeline(Pipelines.get(placeShader, PlaceState))
+    local p = pass:alloc(PlaceType)
+    writeCommon(p, debris)
+    writeCube(p, t.cell, t.camFrac, t.camCell, t.wrap, 7919 * ti)
+    p.pocketParams.x = t.pocket and 1 or 0
+    p.tier.x, p.tier.y, p.tier.z, p.tier.w = t.cell, t.buckets, t.perBucket, t.slots
+    p.sizes.x, p.sizes.y, p.sizes.z, p.sizes.w = t.radius[1], t.radius[2], t.power, t.density
+    pass:drawFullscreen()
+    pass:finish()
+end
+
 ---Shadow callback (RenderCoreSystem:starShadows): at the qualities that cast, into
 ---the cascades no wider than `shadowCascadeMax` (round the ship), each tier's rocks
 ---that are more than two texels of the cascade across, in its boxes that overlap
@@ -555,11 +598,12 @@ function AsteroidDebrisSystem:drawShadows(debris, pass, cascade)
                     end
                 end
             end
-            if n > 0 then
+            if n > 0 and t.shadowGroup then
                 for vi, v in ipairs(debris.variants) do
                     local mesh = v.meshes[ti][2]
                     mesh:resourceId(Renderer)
                     pass:setPipeline(Pipelines.get(shadowShader, ShadowCasterState))
+                    pass:setBindGroup(2, t.shadowGroup)
                     local p = pass:alloc(ParamsType)
                     writeCommon(p, debris)
                     writeCube(p, t.cell, t.camFrac, t.camCell, t.wrap, 7919 * ti)
@@ -599,7 +643,8 @@ function AsteroidDebrisSystem:drawRocks(debris)
     pass:setPipeline(Pipelines.get(rockShader, Pipelines.Opaque))
     pass:setBindGroup(1, rockMatGroup)
     for ti, t in ipairs(debris.tiers) do
-        if t.farN > 0 then
+        if t.farN > 0 and t.rockGroup then
+            pass:setBindGroup(2, t.rockGroup)
             local single = t.lods[1] == t.lods[2]
             for vi, v in ipairs(debris.variants) do
                 local meshes = v.meshes[ti]

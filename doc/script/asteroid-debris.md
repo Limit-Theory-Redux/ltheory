@@ -112,10 +112,11 @@ In a pocket, the rocks round the player's ship are things it can push aside and 
 ## Cost
 
 All of it is drawn by the GPU from a list of slot indices: one instanced draw per layer, shape and
-LOD (at most 3 × 6 × 2), plus the motes' one mesh. The vertex shader places each rock; a slot that is
-not there collapses to a point. Every vertex places its own rock, so the shader checks the cheap
-things first (past the rim, at the ship) and evaluates the cluster noise only where a rock could
-still be there.
+LOD, plus the motes' one mesh. Each layer's rocks are placed once a frame by a small fullscreen pass
+(`gen/asteroid_debris_place`: two pixels per slot, a row per shape, into two RGBA32F textures: centre
+and size, squash and tint, turn), which checks the cheap things first (past the rim, at the ship)
+and evaluates the cluster noise only where a rock could still be there; the rock and shadow vertex
+shaders only fetch it. A slot that is not there collapses to a point.
 
 Per frame the CPU finds the fields round the camera (`AsteroidFieldSystem:dustFieldsNear`) and, a
 few times a second, the big rocks nearest it; then it culls each layer's cube in boxes (`buckets`³
@@ -154,8 +155,10 @@ every rubble body in use; each phase against the Off phases either side of it, a
 
 | Quality | GPU time added | Rubble CPU (the system's frame) |
 |---|---|---|
-| Medium | +3.3 ms | 0.2 ms (0.3 ms flying through at 120 m/s) |
-| High | +6.0 to +6.4 ms (the debris tiers about 5 of it, star shadows about 0.6) | 0.3 ms |
+| Medium | +2.1 ms | 0.2 ms (0.3 ms flying through at 120 m/s) |
+| High | +4.0 to +4.8 ms | 0.3 ms |
+
+(Before the placement pass, when every vertex placed its own rock: Medium +3.3, High +6.0 to +6.4.)
 
 The plain field on the same build: Low +0.7 ms, Medium +1.3 ms, High +4.1 ms.
 

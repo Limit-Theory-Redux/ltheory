@@ -218,42 +218,24 @@ float dbFade(vec3 p, float r) {
   return f;
 }
 
-// -- One rock --------------------------------------------------------------
-vec3 dbTurn(vec3 v, vec3 axis, float c, float s) {
-  return v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
-}
-
-// A rock tier's slot as this draw places it, at one of its mesh's vertices:
-// the camera-relative point `wp` and normal `wn`, the rock's centre, its size `s` (0 when
-// it is not there) and tint `jitter` (-1..1). Its size is the tier's range,
-// skewed small, shrunk where the field thins out below the slot's rank, at
-// the cube's rim and near the player's ship. It turns about its own axis,
-// faster the smaller (rates quantised so a whole number of turns fits the
-// spin cycle and the clock's wrap never shows), after a fixed turn and a
-// squash of its own, so one mesh makes many rocks.
-void dbRockVertex(uint slot, vec3 vpos, vec3 vnorm, out vec3 wp, out vec3 wn, out vec3 centre, out float s,
-                  out float jitter) {
-  uint seed = uint(camCell.w) + uint(fadeParams.w) * 0x9e3779b9u;
+// -- One rock, placed once a frame -------------------------------------------
+// A rock tier's slot as gen/asteroid_debris_place writes it, once a frame (the
+// rock and shadow vertex shaders only fetch it): c0 its centre (camera-relative)
+// and size (0: not there), c1 its turn (a quaternion), c2 its squash and tint.
+void dbPlace(uint slot, uint variant, out vec4 c0, out vec4 c1, out vec4 c2) {
+  uint seed = uint(camCell.w) + variant * 0x9e3779b9u;
   vec3 u = dbSlotPlace(slot, seed);
   vec3 k;
   vec3 p = dbCopy(u, k);
-  centre = p;
   uvec3 key = uvec3(dbKey(k.x), dbKey(k.y), dbKey(k.z)) ^ uvec3(slot * 747796405u, seed, slot);
   vec3 h0 = dbRand3(key);
   vec3 h1 = dbRand3(key ^ uvec3(0x68e31da4u, 0xb5297a4du, 0x1b56c4e9u));
-
   float radius = mix(sizes.x, sizes.y, pow(h0.x, sizes.z));
   float rank = dbSlotRank(slot);
-  jitter = h1.y * 2.0 - 1.0;
-  // Past the rim or at the ship first (cheap), then how much field is here
-  s = radius * dbFade(p, radius);
+  float s = radius * dbFade(p, radius);
   if (s > 0.0) s *= smoothstep(rank - 0.1, rank + 0.15, dbPresence(p, k, u, rank - 0.1));
-  if (s <= 0.0) {
-    wp = p;
-    wn = vnorm;
-    return;
-  }
-
+  c0 = vec4(p, max(s, 0.0));
+  // Its turn: about its own axis by its spin, after a fixed turn of its own
   vec3 axis = normalize(h1 * 2.0 - 1.0 + vec3(1e-4));
   float sizeT = (radius - sizes.x) / max(sizes.y - sizes.x, 1e-9);
   float rate = mix(spinParams.y, spinParams.z, sqrt(sizeT)) * mix(0.6, 1.4, h0.y);
@@ -262,14 +244,22 @@ void dbRockVertex(uint slot, vec3 vpos, vec3 vnorm, out vec3 wp, out vec3 wn, ou
   float ang = rate * spinParams.x + 6.2831853 * h0.z;
   vec3 axis2 = normalize(vec3(h1.y - 0.5, h0.z - 0.5, h1.x - 0.5) + vec3(1e-4, 0.0, 0.0));
   float ang2 = 6.2831853 * h1.z;
+  vec4 qa = vec4(axis * sin(0.5 * ang), cos(0.5 * ang));
+  vec4 qb = vec4(axis2 * sin(0.5 * ang2), cos(0.5 * ang2));
+  // qa * qb: qb first
+  c1 = vec4(qa.w * qb.xyz + qb.w * qa.xyz + cross(qa.xyz, qb.xyz), qa.w * qb.w - dot(qa.xyz, qb.xyz));
   vec3 squash = mix(vec3(0.7), vec3(1.2), dbRand3(key ^ uvec3(0x2f6bu, 0x91a3u, 0x77d1u)));
+  c2 = vec4(squash, h1.y * 2.0 - 1.0);
+}
 
-  vec3 vp = vpos * squash;
-  vec3 vn = normalize(vnorm / squash);
-  float c2 = cos(ang2), s2 = sin(ang2), c1 = cos(ang), s1 = sin(ang);
-  vp = dbTurn(dbTurn(vp, axis2, c2, s2), axis, c1, s1);
-  wn = dbTurn(dbTurn(vn, axis2, c2, s2), axis, c1, s1);
-  wp = p + vp * s;
+vec3 dbRotate(vec4 q, vec3 v) {
+  return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
+}
+
+// A placed rock's vertex (dbPlace's c0, c1, c2): camera-relative point and normal
+void dbPlacedVertex(vec4 c0, vec4 c1, vec4 c2, vec3 vpos, vec3 vnorm, out vec3 wp, out vec3 wn) {
+  wp = c0.xyz + dbRotate(c1, vpos * c2.xyz) * c0.w;
+  wn = dbRotate(c1, normalize(vnorm / c2.xyz));
 }
 
 #endif
