@@ -1,8 +1,9 @@
 -- New Game's galaxy step (for a galaxy scenario): the galaxy's settings, and a live 3D preview of the
 -- galaxy the game will generate from the Universe Seed and these settings, regenerated as they change
 -- (it takes milliseconds). The preview looks like the galaxy testbed's map (`UI/GalaxyMap`): systems
--- as small dots in their cluster's colour, the links between them, the map filling its box, seen from
--- 60 degrees. Drag it to turn and tilt it; it turns slowly on its own.
+-- as small glowing dots in their cluster's colour, the links between them, the galaxy's haze, deep
+-- space behind, the map filling its box, seen from 60 degrees. Drag it to turn and tilt it; it turns
+-- slowly on its own.
 
 ---@type UIView
 local NewgameGalaxyView = UICore.View {
@@ -80,13 +81,13 @@ end
 local function drawPreview()
     if not preview.map then return end
     local x, y, w, h = box()
-    Imm.Rect(x, y, w, h, Color(0.01, 0.012, 0.02, 1))
-    Imm.Border(1, x, y, w, h, MenuStyle.color.fieldBorder)
-    preview.map:draw(x + 8, y + 8, w - 16, h - 16, {
+    preview.map:draw(x, y, w, h, {
+        backdrop = true, haze = true, glow = true,
         view = VIEWS[preview.view].view, color = COLORS[preview.color].fn,
         points = "small", yaw = preview.yaw, tilt = preview.tilt,
         tiltFlat = true, labels = true,
     })
+    Imm.Border(1, x, y, w, h, MenuStyle.color.fieldBorder)
 end
 
 ---The names of a galaxy setting's choices, as `label` writes them.
