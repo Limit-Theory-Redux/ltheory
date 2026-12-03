@@ -8,7 +8,8 @@
 
    A storm is a cluster of lobes (a broad base, shoulders, towers rising toward
    the star, an anvil on the tallest) in a sphere, filled with billowing lumps
-   dense with crisp cauliflower skins, ragged at its edge. Like a cumulus it is lit from outside: its lumps' skins glow in its own colour and catch the
+   dense with crisp cauliflower skins, ragged at its edge; its outer fringe thins
+   out, so what lies behind shows faintly through it. Like a cumulus it is lit from outside: its lumps' skins glow in its own colour and catch the
    star's light on the side facing the star, while their cores, buried under the
    cloud around them, stay dark; its shaded bases are a deeper blue-violet, its
    lit tops near white. Charged streaks run through it, lightning flickers
@@ -102,6 +103,8 @@ float stormCloud(vec3 q, float seed, float fine, bool wisps) {
   // A ragged silhouette: the large forms eat into the lobes' edges
   float edge = body - 0.35 * (warp.a - 0.5) - 0.25 * (lumps.a - 0.5);
   float d = smoothstep(0.46, 0.56, n * (0.55 + 0.6 * body) + 0.22 * body) * smoothstep(0.0, 0.3, edge);
+  // The outer fringe thins out (the stars and what lies behind show faintly through it)
+  d *= mix(0.2, 1.0, smoothstep(0.05, 0.55, body));
   if (!wisps) return d * mix(1.0, 0.45, 0.6 * (1.0 - d));
   // Cauliflower: small billows eat into the lumps' skins (hardly into their cores)
   float bumps = noiseAt(w * 9.0 + drift * 2.0, fine * 18.0).b;
