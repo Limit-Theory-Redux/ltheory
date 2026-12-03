@@ -1729,7 +1729,8 @@ end
 function LimitTheoryRedux:newGame(seed, scenario)
     if self:saveOrLoadRunning() then return false end
     scenario = scenario or Scenarios.default
-    local job = { kind = "new", title = "NEW GAME", name = scenario.name or "", label = "Generating the galaxy",
+    local job = { kind = "new", title = "NEW GAME", name = scenario.galaxy and "A new galaxy" or scenario.name or "",
+        label = "Generating the galaxy",
         fraction = 0, done = false, started = true, holding = true, budget = FrameScheduler.budgetMs }
     self.loadJob = job
     SaveGame.loading = job
@@ -1741,6 +1742,8 @@ function LimitTheoryRedux:newGame(seed, scenario)
         SolarSystemVisualizer.onProgress = function(done, total)
             if not job.backdrop and self.galaxy then
                 job.backdrop = UIPageLoadingGame.backdropOfGalaxy(self.galaxy, self.galaxySystem, nil, "YOU START IN")
+                job.subtitle = format("%d systems   ·   %d clusters   ·   seed %s", #self.galaxy.systems,
+                    #(self.galaxy.clusters or {}), GameSave.seedText(self.seed))
             end
             job.fraction = 0.05 + 0.85 * done / math.max(1, total)
             job.label = done < total and format("Generating the star system (%d of %d bodies)", math.floor(done), total)
