@@ -48,13 +48,25 @@ return MapMode {
     end,
     legend = function()
         local list = {}
-        for _, p in ipairs({ { 0.95, "Secure" }, { 0.55, "Guarded" }, { 0.25, "Unsafe" }, { 0.02, "Lawless" } }) do
+        for _, p in ipairs({ { 0.95, "Secure" }, { 0.55, "Guarded" }, { 0.35, "Unsafe" }, { 0.02, "Lawless" } }) do
             local r, g, b = MapMode.ramp(SAFE, p[1])
-            list[#list + 1] = { r, g, b, p[2] }
+            list[#list + 1] = { r, g, b, p[2], key = p[2] }
         end
-        list[#list + 1] = { WAR[1], WAR[2], WAR[3], "War front" }
+        list[#list + 1] = { WAR[1], WAR[2], WAR[3], "War front", key = "war" }
         list[#list + 1] = { STANCE.hostile[1], STANCE.hostile[2], STANCE.hostile[3], "Hostile ship" }
         return list
+    end,
+    matches = function(data, id, key)
+        local s = data.security[id] or 1
+        if key == "Secure" then return s >= 0.75 end
+        if key == "Guarded" then return s >= 0.5 and s < 0.75 end
+        if key == "Unsafe" then return s >= 0.25 and s < 0.5 end
+        if key == "Lawless" then return s < 0.25 end
+        if key == "war" then return data.atWar[id] == true end
+        return false
+    end,
+    bodyMatches = function(data, entry, key)
+        return key == "war" and entry.stance == "hostile"
     end,
     info = function(data, id)
         local c = data:civ(id)

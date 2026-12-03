@@ -62,11 +62,16 @@ return MapMode {
     end,
     legend = function()
         return {
-            { KIND.ruins[1], KIND.ruins[2], KIND.ruins[3], "Ruins" },
-            { KIND.wreckage[1], KIND.wreckage[2], KIND.wreckage[3], "Wreckage" },
-            { KIND.battlefield[1], KIND.battlefield[2], KIND.battlefield[3], "Battlefield" },
-            { CRADLE[1], CRADLE[2], CRADLE[3], "Cradle of a fallen faction" },
+            { KIND.ruins[1], KIND.ruins[2], KIND.ruins[3], "Ruins", key = "ruins" },
+            { KIND.wreckage[1], KIND.wreckage[2], KIND.wreckage[3], "Wreckage", key = "wreckage" },
+            { KIND.battlefield[1], KIND.battlefield[2], KIND.battlefield[3], "Battlefield", key = "battlefield" },
+            { CRADLE[1], CRADLE[2], CRADLE[3], "Cradle of a fallen faction", key = "cradle" },
         }
+    end,
+    matches = function(data, id, key)
+        if key == "cradle" then return cradles(data)[id] ~= nil end
+        local r = data.remnants[id]
+        return r ~= nil and (r[key] or 0) > 0
     end,
     info = function(data, id)
         local r = data.remnants[id]

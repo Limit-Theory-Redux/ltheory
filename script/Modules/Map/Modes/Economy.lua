@@ -7,8 +7,8 @@ local MapMode = require("Modules.Map.MapMode")
 local HEAT = {
     { 0.0, 0.16, 0.26, 0.34 },
     { 0.35, 0.2, 0.55, 0.62 },
-    { 0.7, 1.0, 0.78, 0.32 },
-    { 1.0, 1.0, 0.97, 0.85 },
+    { 0.7, 0.98, 0.72, 0.3 },
+    { 1.0, 1.0, 0.86, 0.52 },
 }
 local LANE = { 0.98, 0.698, 0.098 }
 -- The docked screens' Warn and Down.
@@ -20,9 +20,9 @@ return MapMode {
     system = function(data, id, out)
         local w = data.wealth[id] or 0
         out.r, out.g, out.b = MapMode.ramp(HEAT, w)
-        out.a = 0.45 + 0.8 * w
-        out.size = 0.7 + 1.0 * w
-        out.haze = w * w * 1.3
+        out.a = 0.4 + 0.6 * w
+        out.size = 0.7 + 0.7 * w
+        out.haze = w * w * 0.8
     end,
     link = function(data, index, out)
         local t = data.trade[index] or 0
@@ -55,9 +55,18 @@ return MapMode {
         local midR, midG, midB = MapMode.ramp(HEAT, 0.5)
         local richR, richG, richB = MapMode.ramp(HEAT, 0.95)
         return {
-            { poorR, poorG, poorB, "Poor" }, { midR, midG, midB, "Middling" }, { richR, richG, richB, "Rich" },
-            { LANE[1], LANE[2], LANE[3], "Trade lane" }, { CUT[1], CUT[2], CUT[3], "Cut by war" },
+            { poorR, poorG, poorB, "Poor", key = "poor" }, { midR, midG, midB, "Middling", key = "mid" },
+            { richR, richG, richB, "Rich", key = "rich" },
+            { LANE[1], LANE[2], LANE[3], "Trade lane" }, { CUT[1], CUT[2], CUT[3], "Cut by war", key = "cut" },
         }
+    end,
+    matches = function(data, id, key)
+        local w = data.wealth[id] or 0
+        if key == "poor" then return w < 0.33 end
+        if key == "mid" then return w >= 0.33 and w < 0.66 end
+        if key == "rich" then return w >= 0.66 end
+        if key == "cut" then return data.atWar[id] == true end
+        return false
     end,
     info = function(data, id)
         local c = data:civ(id)

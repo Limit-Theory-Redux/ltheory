@@ -72,6 +72,12 @@ local MapActions = {
     }),
 
     ---@type ActionBinding
+    Flat = ActionBinding({
+        label = "Map: 2D or 3D", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardT) },
+    }),
+
+    ---@type ActionBinding
     View = ActionBinding({
         label = "Map view: hologram, overlay, rendered", group = "Map",
         keyboard = { Control.Single(Button.KeyboardV) },

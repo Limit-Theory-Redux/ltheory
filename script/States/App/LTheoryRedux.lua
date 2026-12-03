@@ -1407,6 +1407,9 @@ function LimitTheoryRedux:onInput(data)
             self:closeSaves()
         elseif self.pauseMenuOpen then
             self:closePauseMenu()
+        elseif self.mapMode == 2 and self.gameMap and self.gameMap:capturesKeys() then
+            -- Escape leaves the map's search, not the map.
+            self.gameMap:endSearch(true)
         elseif self.mapMode > 0 then
             self:togglePause()
         else
@@ -1424,7 +1427,9 @@ function LimitTheoryRedux:onInput(data)
     if GeneralActions.QuickSave:isPressed() then self:quickSave() end
     if GeneralActions.QuickLoad:isPressed() then self:quickLoad() end
 
-    if GeneralActions.CycleMapMode:isPressed() then
+    -- While the map's search is typed into, the keys are its.
+    local typing = self.mapMode == 2 and self.gameMap ~= nil and self.gameMap:capturesKeys()
+    if GeneralActions.CycleMapMode:isPressed() and not typing then
         -- M: the galaxy and system map, then the 2D system map, then the flight view.
         self:setMapMode(({ [0] = 2, [2] = 1, [1] = 0 })[self.mapMode])
     end
@@ -1458,9 +1463,10 @@ function LimitTheoryRedux:onInput(data)
             end
         else
             local map = self:map()
+            local typing = map:capturesKeys()
             map:input(realDt)
 
-            if GeneralActions.AutoPilotToggle:isPressed() and self:isFlyableTarget(map:selectedEntry()) then
+            if not typing and GeneralActions.AutoPilotToggle:isPressed() and self:isFlyableTarget(map:selectedEntry()) then
                 AutoPilotSystem:engage(self.playerShip, map:selectedEntity())
                 self:setMapMode(0)
             end

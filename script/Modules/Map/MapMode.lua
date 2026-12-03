@@ -8,8 +8,16 @@
 --                            (px a second along it, negative backwards), dash (px), pulse, gradient
 --                            (0..1, how much it takes the colours of its ends)
 --   body(data, entry, out)   a body or ship of the player's system (`MapView` entry: kind, entity,
---                            faction colour, stance): r, g, b, a
---   legend(data)             what the colours mean: { { r, g, b, label }, ... }
+--                            faction colour and id, stance): r, g, b, a
+--   territory(data, id, out) whether the system claims the space round it (claims) and in what colour
+--                            (tr, tg, tb; black: no one's, which still keeps its space): the territory
+--                            floor and volumes
+--   legend(data)             what the colours mean: { { r, g, b, label, key = k, count = n }, ... };
+--                            an entry with a key filters the map by it (`matches`)
+--   matches(data, id, key)   whether a system belongs to a legend entry's key
+--   bodyMatches(data, entry, key)  the same for a body or ship of the player's system
+--   regions(data)            named areas drawn across their systems: { { key, label, ids }, ... }
+--   keyInfo(data, key)       the panel for a filtered key: { title, note, lines }
 --   info(data, id)           lines for a selected system's panel: { { label, value }, ... }
 
 ---@class MapModeDef
@@ -20,6 +28,11 @@
 ---@field body fun(data: MapData, entry: table, out: table)|nil
 ---@field legend fun(data: MapData): table[]|nil
 ---@field info fun(data: MapData, id: integer): table[]|nil
+---@field territory fun(data: MapData, id: integer, out: table)|nil
+---@field matches fun(data: MapData, id: integer, key: any): boolean|nil
+---@field bodyMatches fun(data: MapData, entry: table, key: any): boolean|nil
+---@field regions fun(data: MapData): table[]|nil
+---@field keyInfo fun(data: MapData, key: any): table|nil
 
 ---@class MapMode: MapModeDef
 local MapMode = Class("MapMode", function(self, def)

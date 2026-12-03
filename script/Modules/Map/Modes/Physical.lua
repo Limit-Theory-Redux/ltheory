@@ -45,13 +45,16 @@ return MapMode {
             if s.region and not seen[s.region] then
                 seen[s.region] = true
                 local c = REGION[s.region] or DEFAULT
-                list[#list + 1] = { c[1], c[2], c[3], s.region }
+                list[#list + 1] = { c[1], c[2], c[3], s.region, key = s.region }
             end
         end
         table.sort(list, function(a, b) return a[4] < b[4] end)
         list[#list + 1] = { LINKS.tree[1], LINKS.tree[2], LINKS.tree[3], "Link" }
         list[#list + 1] = { LINKS.wild[1], LINKS.wild[2], LINKS.wild[3], "Wild link" }
         return list
+    end,
+    matches = function(data, id, key)
+        return data.graph.systems[id].region == key
     end,
     info = function(data, id)
         local s = data.graph.systems[id]

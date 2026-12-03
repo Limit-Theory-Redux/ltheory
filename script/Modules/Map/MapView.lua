@@ -61,7 +61,11 @@ local SYSTEM_SCALE = 0.16
 local RESCAN_SECONDS = 1.0
 local DOUBLE_CLICK_SECONDS = 0.35
 local PICK_PX = 16
-local MAX_GALAXY_LABELS = 70
+local MAX_GALAXY_LABELS = 45
+-- Space kept round a label, pixels (design).
+local LABEL_PAD = 4
+-- The label grid's cell, pixels: placed labels are kept by the cells they cover.
+local LABEL_CELL = 96
 
 
 local function smoothstep(a, b, x)
@@ -98,6 +102,10 @@ local MapView = Class("MapView", function(self, options)
     self.modes = Modes
     self.mode = (options.model and options.galaxy) and 2 or 1
     self.view = 1
+    -- The legend's filter (a key of the mode's) and the search's text.
+    self.filter = { key = nil, query = "", searching = false }
+    -- 3D (1) or flat (0): heights above the plane, eased between.
+    self.flat, self.heightScale = false, 1
     self.isOpen = false
     self.time = 0
     self.entries = {}
@@ -107,7 +115,7 @@ local MapView = Class("MapView", function(self, options)
     self.lastClick = { time = -1, target = nil }
     self.ui = { buttons = {} }
     self.out = {}
-    self.labels = { placed = {}, count = 0 }
+    self.labels = { placed = {}, count = 0, grid = {}, frame = 0 }
     self.screen = { x = {}, y = {}, d = {} }
     self.stats = { frames = 0, cpu = 0 }
     self.statsEvery = tonumber(os.getenv("LTHEORY_MAP_STATS") or "")
@@ -251,7 +259,7 @@ function MapView:scanBodies()
     local entries, orbits = {}, {}
     local stars, planets = 0, 0
     local playerFaction = self.playerShip and FactionManager:factionOf(self.playerShip)
-    local historyColor = self:historyFactionColors()
+    local historyColor, historyId = self:historyFactionColors()
 
     local function add(e)
         if not e then return end
@@ -293,6 +301,7 @@ function MapView:scanBodies()
                 local fc = faction:get(Factions.Faction)
                 local name = fc and fc:getName()
                 local hc = name and historyColor[name]
+                e.factionId = name and historyId[name]
                 if hc then
                     e.factionColor = hc
                 elseif fc then
@@ -386,18 +395,19 @@ function MapView:scanBodies()
     end
 end
 
----The history's factions' colours by name, for the system's factions (made from them).
+---The history's factions' colours and ids by name, for the system's factions (made from them).
 function MapView:historyFactionColors()
-    local colors = {}
+    local colors, ids = {}, {}
     local model = self.data.model
-    if not model then return colors end
+    if not model then return colors, ids end
     for id, f in pairs(model.factions) do
         if f.name then
             local r, g, b = MapData.factionColor(id)
             colors[f.name] = { r, g, b }
+            ids[f.name] = id
         end
     end
-    return colors
+    return colors, ids
 end
 
 ---An entity's position from its rigid body or transform.
@@ -439,9 +449,26 @@ function MapView:writeStyles(fade)
     local buf, out = self.galaxyBuffer, self.out
     local base = 1.8 + 3.2 * math.sqrt(math.min(1, 150 / d.count))
     self.priority = self.priority or {}
+    -- What the filter (a legend entry) and the search keep in front; the rest steps back.
+    local match = self:matchSystems()
+    self.match = match
+    local claims = mode.territory and self:territoryBuffer()
     for i = 1, d.count do
         resetSystemStyle(out)
         if mode.system then mode.system(d, i, out) end
+        local keep = not match or match[i]
+        if not keep then
+            out.a, out.haze, out.ra, out.size = out.a * 0.22, out.haze * 0.1, out.ra * 0.25, out.size * 0.85
+            out.marker = out.marker == 1 and 0 or out.marker
+        end
+        if claims then
+            out.claims, out.tr, out.tg, out.tb = false, 0, 0, 0
+            mode.territory(d, i, out)
+            local f = (i - 1) * 8
+            local dim = keep and 1 or 0.3
+            claims[f], claims[f + 1], claims[f + 2], claims[f + 3] = d.px[i], d.pz[i], self.claimRadius, out.claims and 1 or 0
+            claims[f + 4], claims[f + 5], claims[f + 6], claims[f + 7] = out.tr * dim, out.tg * dim, out.tb * dim, 1
+        end
         local f = (i - 1) * 16
         buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = d.px[i], d.py[i], d.pz[i], base
         buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = out.r, out.g, out.b, out.a
@@ -461,6 +488,7 @@ function MapView:writeStyles(fade)
     for j, l in ipairs(d.graph.links) do
         resetLinkStyle(out)
         if mode.link then mode.link(d, j, out) end
+        if match and not match[l.a] and not match[l.b] then out.a = out.a * 0.2 end
         local dir = onRoute[l.a * 100003 + l.b]
         if dir then
             out.r, out.g, out.b, out.a = 0.75, 0.97, 1.0, 1.0
@@ -482,13 +510,85 @@ function MapView:writeStyles(fade)
     end)
     self.labelOrder = order
     self.mapRenderer:writeGalaxy(fade)
+    self.mapRenderer:drawTerritory(claims ~= nil)
+    self.regions = mode.regions and mode.regions(d) or nil
     self.stylesDirty = false
+end
+
+---The claim radius and the territory's buffer, made once (the territory's textures with it).
+function MapView:territoryBuffer()
+    if not self.claimBuffer then
+        local d = self.data
+        self.claimRadius = d.medianLink * 1.4
+        self.territoryExtent = d.radius * 1.35
+        self.claimBuffer = self.mapRenderer:setTerritory(d.count, self.territoryExtent)
+    end
+    return self.claimBuffer
+end
+
+---The territory volumes' half thickness: as far as the galaxy's systems reach from its plane, or a
+---slab a little thicker than a link for a flat galaxy.
+function MapView:slabThickness()
+    if self.slab then return self.slab end
+    local d = self.data
+    local reach = 0
+    for i = 1, d.count do reach = math.max(reach, math.abs(d.py[i] - (d.planeY or 0))) end
+    self.slab = math.max(reach * 1.15, (d.medianLink or 1) * 1.2)
+    return self.slab
+end
+
+---Flattens the map into 2D (seen from above) or raises it back into 3D.
+---@param flat boolean
+function MapView:setFlat(flat)
+    if flat == self.flat then return end
+    self.flat = flat
+    local cam = self.camera
+    if flat then
+        self.pitch3d = cam.pitchTarget
+        cam.pitchTarget = 1.45
+    else
+        cam.pitchTarget = self.pitch3d or 0.75
+    end
+end
+
+---Which systems the filter and the search keep in front, by id, or nil when nothing is filtered.
+---@return table<integer, boolean>|nil
+function MapView:matchSystems()
+    local d, mode = self.data, self.modes[self.mode]
+    local key, query = self.filter.key, self.filter.query
+    if key == nil and query == "" then return nil end
+    local match = {}
+    local q = query:lower()
+    for i = 1, d.count do
+        local ok = true
+        if key ~= nil then ok = mode.matches ~= nil and mode.matches(d, i, key) end
+        if ok and q ~= "" then
+            ok = d.names[i]:lower():find(q, 1, true) ~= nil
+            if not ok then
+                -- Or its owner's name.
+                local c = d:civ(i)
+                local owner = c and c.owner and d:factionName(c.owner)
+                ok = owner ~= nil and owner:lower():find(q, 1, true) ~= nil
+            end
+        end
+        match[i] = ok
+    end
+    return match
+end
+
+---Filters by a legend entry's key (nil: none); the same key again clears it.
+function MapView:setFilter(key)
+    if self.filter.key == key then key = nil end
+    self.filter.key = key
+    self.stylesDirty = self.stylesDirty or "fade"
 end
 
 ---Switches to mode `index`, fading from the last.
 function MapView:setMode(index)
     if index < 1 or index > #self.modes or index == self.mode then return end
     self.mode = index
+    -- A filter belongs to its mode's legend.
+    self.filter.key = nil
     if self.data.count > 0 then self.stylesDirty = "fade" end
 end
 
@@ -578,12 +678,96 @@ function MapView:overview()
     local d = self.data
     if d.count == 0 then return end
     self.follow = nil
-    self.camera:flyTo(0, d.planeY, 0, d.radius * 2.3, 1.6)
+    self.camera:flyTo(0, d.planeY, 0, d.radius * 1.7, 1.6)
 end
 
 -- Input ---------------------------------------------------------------------------------------
 
 local MODE_KEYS = { "Mode1", "Mode2", "Mode3", "Mode4", "Mode5", "Mode6" }
+
+-- Keys that type into the search, and what they type.
+local TYPED = { [Button.KeyboardSpace] = " ", [Button.KeyboardMinus] = "-" }
+for c in ("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):gmatch(".") do TYPED[Button["Keyboard" .. c]] = c:lower() end
+for n = 0, 9 do TYPED[Button["KeyboardKey" .. n]] = tostring(n) end
+
+---Starts typing into the search.
+function MapView:beginSearch()
+    self.filter.searching = true
+end
+
+---Stops typing; with `clear`, the search is emptied too.
+function MapView:endSearch(clear)
+    self.filter.searching = false
+    if clear and self.filter.query ~= "" then
+        self.filter.query = ""
+        self.stylesDirty = self.stylesDirty or "fade"
+    end
+end
+
+---Whether the map has the keyboard (the search is being typed into): Escape then ends the search.
+function MapView:capturesKeys()
+    return self.isOpen and self.filter.searching
+end
+
+---Reads the keys typed into the search: letters, digits, space and hyphen; Backspace deletes; Enter
+---picks the most prominent system that matches and flies to it.
+function MapView:typeSearch()
+    local f = self.filter
+    local changed = false
+    for button, ch in pairs(TYPED) do
+        if Input:isPressed(button) and #f.query < 24 then
+            f.query = f.query .. ch
+            changed = true
+        end
+    end
+    if Input:isPressed(Button.KeyboardBackspace) and #f.query > 0 then
+        f.query = f.query:sub(1, -2)
+        changed = true
+    end
+    if changed then self.stylesDirty = self.stylesDirty or "fade" end
+    if Input:isPressed(Button.KeyboardEnter) then
+        self:endSearch(false)
+        local d, q = self.data, f.query:lower()
+        if q ~= "" then
+            for _, i in ipairs(self.labelOrder or {}) do
+                if d.names[i]:lower():find(q, 1, true) then
+                    self:select({ system = i })
+                    self:flyTo({ system = i })
+                    break
+                end
+            end
+        end
+    end
+end
+
+---A click on empty space in a mode with territories: the faction whose space it is (the nearest system,
+---near enough to claim it) becomes the filter; on no one's space the filter clears. Whether it was
+---such a click.
+function MapView:clickTerritory(mx, my)
+    local mode, d = self.modes[self.mode], self.data
+    if not mode.territory or (self.sysAlpha or 1) > 0.5 or d.count == 0 then return false end
+    local sc, best, bestD = self.screen, nil, math.huge
+    for i = 1, d.count do
+        local x = sc.x[i]
+        if x then
+            local dd = (x - mx) ^ 2 + (sc.y[i] - my) ^ 2
+            if dd < bestD then best, bestD = i, dd end
+        end
+    end
+    if not best then return false end
+    local reach = self.camera:pixels(self.claimRadius or d.medianLink, sc.d[best])
+    local c = bestD <= reach * reach and d:civ(best)
+    if c and c.owner then
+        if self.filter.key ~= c.owner then self:setFilter(c.owner) end
+        self.selected = nil
+        return true
+    end
+    if self.filter.key ~= nil then
+        self:setFilter(self.filter.key)
+        return true
+    end
+    return false
+end
 
 ---Whether the cursor is over the map's own controls.
 function MapView:overControls(mx, my)
@@ -597,12 +781,22 @@ end
 ---@param dt number Real seconds
 function MapView:input(dt)
     if not self.isOpen then return end
-    for _, name in ipairs({ "Zoom", "MoveX", "MoveZ", "Drag", "Pan", "Select", "ToggleScale", "Overview", "Focus", "View", "PrevMode", "NextMode" }) do
+    for _, name in ipairs({ "Zoom", "MoveX", "MoveZ", "Drag", "Pan", "Select", "ToggleScale", "Overview", "Focus", "View", "PrevMode", "NextMode", "Flat" }) do
         MapActions[name]:update(dt)
     end
-    for i, name in ipairs(MODE_KEYS) do
-        MapActions[name]:update(dt)
-        if MapActions[name]:isPressed() then self:setMode(i) end
+    for _, name in ipairs(MODE_KEYS) do MapActions[name]:update(dt) end
+    -- While the search has the keys, they type; the mouse still works.
+    local keys = not self.filter.searching
+    if self.filter.searching then
+        self:typeSearch()
+    elseif Input:isPressed(Button.KeyboardSlash) then
+        self:beginSearch()
+        keys = false
+    end
+    if keys then
+        for i, name in ipairs(MODE_KEYS) do
+            if MapActions[name]:isPressed() then self:setMode(i) end
+        end
     end
     local cam = self.camera
     local scroll = MapActions.Zoom:get()
@@ -611,14 +805,14 @@ function MapView:input(dt)
         -- Zooming out of a followed body lets it go once the view is wider than its neighbourhood.
     end
     local mx, my = MapActions.MoveX:get(), MapActions.MoveZ:get()
-    if math.abs(mx) > 0.001 or math.abs(my) > 0.001 then
+    if keys and (math.abs(mx) > 0.001 or math.abs(my) > 0.001) then
         self.follow = nil
         cam:pan(mx * 0.9 * dt, my * 0.9 * dt)
     end
     local mp = Input:mouse():position()
     local px, py = mp.x, mp.y
     if MapActions.Drag:isDown() then
-        if self.dragging then cam:turn((px - self.lastX) * 0.006, (py - self.lastY) * 0.006) end
+        if self.dragging then cam:turn((px - self.lastX) * 0.006, self.flat and 0 or (py - self.lastY) * 0.006) end
         self.dragging = true
     elseif MapActions.Pan:isDown() then
         if self.dragging then
@@ -632,18 +826,25 @@ function MapView:input(dt)
     end
     self.lastX, self.lastY = px, py
 
-    if MapActions.ToggleScale:isPressed() then self:toggleScale() end
-    if MapActions.View:isPressed() then self:setView(self.view % #VIEWS + 1) end
-    if MapActions.PrevMode:isPressed() then self:setMode((self.mode - 2) % #self.modes + 1) end
-    if MapActions.NextMode:isPressed() then self:setMode(self.mode % #self.modes + 1) end
-    if MapActions.Overview:isPressed() then self:overview() end
-    if MapActions.Focus:isPressed() then self:flyTo(self.selected) end
+    if keys then
+        if MapActions.ToggleScale:isPressed() then self:toggleScale() end
+        if MapActions.View:isPressed() then self:setView(self.view % #VIEWS + 1) end
+        if MapActions.Flat:isPressed() then self:setFlat(not self.flat) end
+        if MapActions.PrevMode:isPressed() then self:setMode((self.mode - 2) % #self.modes + 1) end
+        if MapActions.NextMode:isPressed() then self:setMode(self.mode % #self.modes + 1) end
+        if MapActions.Overview:isPressed() then self:overview() end
+        if MapActions.Focus:isPressed() then self:flyTo(self.selected) end
+    end
 
     if MapActions.Select:isPressed() then
         local button = self:overControls(px, py)
         if button then
             button.action()
+        elseif not self.hovered and self:clickTerritory(px, py) then
+            -- A click on a territory's space filters by its faction (or clears it).
+            if self.filter.searching then self:endSearch(false) end
         else
+            if self.filter.searching then self:endSearch(false) end
             local target = self.hovered
             local now = self.time
             if target and sameTarget(target, self.lastClick.target) and now - self.lastClick.time < DOUBLE_CLICK_SECONDS then
@@ -664,54 +865,41 @@ function MapView:systemAlpha()
     return 1 - smoothstep(r * 7, r * 32, self.camera.dist)
 end
 
----Writes the system's bodies and orbits (relative to the eye) into the renderer's system texture.
+---Writes the system's bodies, their footprints on the system's plane and its orbits (relative to the
+---eye) into the renderer's system texture: the bodies first (with drop lines), then the footprints,
+---then the orbits. Returns the counts.
 function MapView:writeSystem(alpha)
     local entries, orbits = self.entries, self.orbits
     local r = self.mapRenderer
     local nBodies, nOrbits = #entries, #orbits
-    local orbitBase = nBodies * 4
+    local feet = 0
+    -- Footprints for bodies, stations and the player's ship; other ships have drop lines only.
+    for _, e in ipairs(entries) do
+        if e.kind ~= "star" and e.kind ~= "ship" then feet = feet + 1 end
+    end
+    local orbitBase = (nBodies + feet) * 4
     local buf = r:systemBuffer(orbitBase + nOrbits * 4)
     local cam = self.camera
     local ex, ey, ez = cam.eye[1], cam.eye[2], cam.eye[3]
     local k = self.sysScale
+    local hs = self.heightScale
     local mode = self.modes[self.mode]
     local data, out = self.data, self.out
     local worldA = self:worldAlpha()
-    local orbitStrength = 1 + (VIEWS[self.view].orbits - 1) * worldA
+    local view = VIEWS[self.view]
+    local orbitStrength = 1 + (view.orbits - 1) * worldA
+    local key = self.filter.key
     local sel = self.selected and self.selected.entry
     local hov = self.hovered and self.hovered.entry
     local origin = self.originPos
     local cx, cy, cz = self:systemCenter()
-    -- The map position of each body this frame (labels and picking read them).
-    for i, e in ipairs(entries) do
-        local p = posOf(e)
-        e.mx, e.my, e.mz = cx + (p.x - origin.x) * k, cy + (p.y - origin.y) * k, cz + (p.z - origin.z) * k
-        e.wx, e.wy, e.wz = p.x, p.y, p.z
-        local c = e.color
-        out.r, out.g, out.b, out.a = c[1], c[2], c[3], 1
-        if mode.body then mode.body(data, e, out) end
-        -- Moons and the ships beside a planet show once their neighbourhood is apart on screen.
-        -- Over the rendered scene the bodies are the scene's; stations and ships keep a glyph.
-        local view = VIEWS[self.view]
-        local glyph = e.kind == "station" or e.kind == "ship" or e.kind == "player"
-        local strength = glyph and view.glyphs or view.bodies
-        e.shown = out.a
-        out.a = out.a * (1 + (strength - 1) * worldA)
-        local f = (i - 1) * 16
-        buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = e.mx - ex, e.my - ey, e.mz - ez, e.radius * k
-        buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = out.r, out.g, out.b, out.a
-        local highlight = (sel and same(sel.entity, e.entity)) and 1 or ((hov and same(hov.entity, e.entity)) and 0.6 or 0)
-        buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = KIND[e.kind], MIN_PX[e.kind], (e.entity.id or i) % 97 / 97, highlight
-        -- Light from the system's star.
-        local lx, ly, lz = origin.x - p.x, origin.y - p.y, origin.z - p.z
-        local ll = math.sqrt(lx * lx + ly * ly + lz * lz)
-        if ll > 0 then lx, ly, lz = lx / ll, ly / ll, lz / ll else lx, ly, lz = 0, 1, 0 end
-        buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = lx, ly, lz, 0
-    end
+    -- How flat the plane looks from the eye: footprints are squashed by it.
+    local squash = math.abs(cam.by)
+    -- The orbits first: a moon's point fades with its orbit.
     local cpx = cam.h * 0.5 * cam.focal
     for j, o in ipairs(orbits) do
         local pp = o.parent and self:entryPos(o.parent) or origin
-        local ox, oy, oz = cx + (pp.x - origin.x) * k, cy + (pp.y - origin.y) * k, cz + (pp.z - origin.z) * k
+        local ox, oy, oz = cx + (pp.x - origin.x) * k, cy + (pp.y - origin.y) * k * hs, cz + (pp.z - origin.z) * k
         local radius = o.radius * k
         local dx, dy, dz = ox - ex, oy - ey, oz - ez
         local depth = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-12)
@@ -721,29 +909,58 @@ function MapView:writeSystem(alpha)
         local a = c[4] * smoothstep(5, 18, radiusPx)
         local width, dash = o.kind == "planet" and 1.3 or 0.9, 0
         if o.kind == "belt" then
-            width = Math.Clamp((o.width or 0) * k * cpx / depth, 2.5, 80)
-            dash, a = 5, a * 0.8
+            -- A belt or a planet's ring: a soft band, as wide as it is (within reason).
+            width = Math.Clamp((o.width or 0) * k * cpx / depth, 2.5, 28)
+            dash, a = 0, a * 0.45
         end
         if o.body and sel and same(sel.entity, o.body.entity) then a, width = math.min(1, a * 2), width + 0.8 end
-        if o.body and o.body.shown then a = a * math.min(1, o.body.shown + 0.2) end
+        if o.kind == "moon" and o.body then o.body.fade = smoothstep(5, 18, radiusPx) end
         local f = (orbitBase + (j - 1) * 4) * 4
         buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = dx, dy, dz, radius
-        buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = o.u[1], o.u[2], o.u[3], width
-        buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = o.v[1], o.v[2], o.v[3], dash
+        buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = o.u[1], o.u[2] * hs, o.u[3], width
+        buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = o.v[1], o.v[2] * hs, o.v[3], dash
         buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = c[1], c[2], c[3], a * orbitStrength
-        -- A moon's own point fades with its orbit.
-        if o.kind == "moon" and o.body then o.body.fade = smoothstep(5, 18, radiusPx) end
     end
-    -- Moon points: written above at full strength; fade them with their orbits.
+    local foot = nBodies
     for i, e in ipairs(entries) do
-        if e.kind == "moon" and e.fade then
-            local f = (i - 1) * 16
-            buf[f + 7] = buf[f + 7] * e.fade
-            e.shown = e.shown * e.fade
+        local p = posOf(e)
+        -- Heights above the system's plane scale with the map's 2D/3D blend.
+        e.mx, e.my, e.mz = cx + (p.x - origin.x) * k, cy + (p.y - origin.y) * k * hs, cz + (p.z - origin.z) * k
+        e.wx, e.wy, e.wz = p.x, p.y, p.z
+        local c = e.color
+        out.r, out.g, out.b, out.a = c[1], c[2], c[3], 1
+        if mode.body then mode.body(data, e, out) end
+        if key ~= nil and mode.bodyMatches and not mode.bodyMatches(data, e, key) and e.kind ~= "star" then
+            out.a = out.a * 0.25
+        end
+        if e.kind == "moon" and e.fade then out.a = out.a * e.fade end
+        e.shown = out.a
+        -- Over the rendered scene the bodies are the scene's; stations and ships keep a glyph.
+        local glyph = e.kind == "station" or e.kind == "ship" or e.kind == "player"
+        local strength = glyph and view.glyphs or view.bodies
+        local a = out.a * (1 + (strength - 1) * worldA)
+        local f = (i - 1) * 16
+        buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = e.mx - ex, e.my - ey, e.mz - ez, e.radius * k
+        buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = out.r, out.g, out.b, a
+        local highlight = (sel and same(sel.entity, e.entity)) and 1 or ((hov and same(hov.entity, e.entity)) and 0.6 or 0)
+        buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = KIND[e.kind], MIN_PX[e.kind], (e.entity.id or i) % 97 / 97, highlight
+        -- Light from the system's star.
+        local lx, ly, lz = origin.x - p.x, origin.y - p.y, origin.z - p.z
+        local ll = math.sqrt(lx * lx + ly * ly + lz * lz)
+        if ll > 0 then lx, ly, lz = lx / ll, ly / ll, lz / ll else lx, ly, lz = 0, 1, 0 end
+        buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = lx, ly, lz, 0
+        -- Its footprint on the plane, where its drop line lands.
+        if e.kind ~= "star" and e.kind ~= "ship" then
+            local g = foot * 16
+            buf[g], buf[g + 1], buf[g + 2], buf[g + 3] = e.mx - ex, cy - ey, e.mz - ez, 0
+            buf[g + 4], buf[g + 5], buf[g + 6], buf[g + 7] = out.r, out.g, out.b, out.a * 0.7 * hs
+            buf[g + 8], buf[g + 9], buf[g + 10], buf[g + 11] = 7, (MIN_PX[e.kind] or 3) * 1.1, 0, 0
+            buf[g + 12], buf[g + 13], buf[g + 14], buf[g + 15] = 0, 1, 0, squash
+            foot = foot + 1
         end
     end
     r:writeSystem(orbitBase + nOrbits * 4)
-    return nBodies, nOrbits, orbitBase
+    return nBodies + feet, nOrbits, orbitBase, nBodies
 end
 
 ---Where a world position (a `Position` of the player's system) is on the screen, or nil behind the eye.
@@ -789,14 +1006,18 @@ function MapView:prepare(dt)
             f[1], f[2], f[3] = x, y, z
         end
     end
+    -- Into 2D or back into 3D, over half a second.
+    local target = self.flat and 0 or 1
+    self.heightScale = self.heightScale + (target - self.heightScale) * math.min(1, dt * 7)
+    if math.abs(target - self.heightScale) < 0.002 then self.heightScale = target end
     local w, h = Window:width(), Window:height()
     -- The game's field of view, so the hologram lies on the rendered scene.
     self.camera.fovY = math.rad(CameraManager:getFov())
     self.camera:update(dt, w, h)
     self.sysAlpha = self:systemAlpha()
-    self.frameBodies, self.frameOrbits, self.frameOrbitBase = 0, 0, 0
+    self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = 0, 0, 0, 0
     if self.sysAlpha > 0.001 then
-        self.frameBodies, self.frameOrbits, self.frameOrbitBase = self:writeSystem(self.sysAlpha)
+        self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = self:writeSystem(self.sysAlpha)
     end
     self:projectGalaxy()
     self:pick()
@@ -806,8 +1027,9 @@ end
 ---Projects every galaxy system onto the screen (labels and picking read it).
 function MapView:projectGalaxy()
     local d, cam, sc = self.data, self.camera, self.screen
+    local plane, hs = d.planeY or 0, self.heightScale
     for i = 1, d.count do
-        local x, y, depth = cam:project(d.px[i], d.py[i], d.pz[i])
+        local x, y, depth = cam:project(d.px[i], plane + (d.py[i] - plane) * hs, d.pz[i])
         sc.x[i], sc.y[i], sc.d[i] = x, y, depth
     end
 end
@@ -868,17 +1090,25 @@ function MapView:draw(w, h)
     self.frame = frame
     frame.view, frame.proj, frame.w, frame.h, frame.time = cam.view, cam.proj, w, h, self.time
     frame.focusDist = cam.dist
-    frame.planeY = (d.planeY or 0) - ey
+    frame.planeY = d.planeY or 0
     frame.hazeRadius = (d.medianLink or 1) * 0.95
     frame.galaxyOrigin = frame.galaxyOrigin or {}
     frame.galaxyOrigin[1], frame.galaxyOrigin[2], frame.galaxyOrigin[3] = -ex, -ey, -ez
-    frame.galaxyAlpha = d.count > 0 and 1 or 0
+    -- Zoomed into the system, the galaxy round it steps back.
+    frame.galaxyAlpha = d.count > 0 and (1 - 0.55 * sysA) or 0
+    -- Many systems on screen add up: their glow and haze weaken with the galaxy's size.
+    frame.glow = Math.Clamp(math.sqrt(150 / math.max(d.count, 1)), 0.3, 1)
     frame.hiddenSystem = self.here
     frame.hiddenAlpha = smoothstep(0.15, 0.7, sysA)
     frame.systemAlpha = sysA
     frame.bodies, frame.orbits, frame.orbitBase = self.frameBodies or 0, self.frameOrbits or 0, self.frameOrbitBase or 0
+    frame.realBodies = self.frameRealBodies or 0
+    frame.heightScale = self.heightScale
+    local _, scy = self:systemCenter()
+    frame.systemPlane = scy - ey
+    frame.dropAlpha = 0.5 * self.heightScale * (1 + (VIEWS[self.view].grid - 1) * self:worldAlpha())
     frame.stalks = d.count > 0 and not d.flat
-    frame.stalkAlpha = 0.22 * (1 - sysA)
+    frame.stalkAlpha = 0.22 * (1 - sysA) * Math.Clamp(math.sqrt(150 / math.max(d.count, 1)) * 1.5, 0.35, 1)
     local view, worldA = VIEWS[self.view], self:worldAlpha()
     frame.backdropAlpha = 1 + (view.backdrop - 1) * worldA
     frame.gridSpacing, frame.gridBlend = gridSpacing(cam.dist)
@@ -891,6 +1121,14 @@ function MapView:draw(w, h)
     g1[1], g1[2], g1[3], g1[4], g1[5] = -ex, (d.planeY or 0) - ey, -ez, (d.radius or 1) * 1.35, (1 - sysA) * (d.count > 0 and 1 or 0)
     g2[1], g2[2], g2[3], g2[4], g2[5] = cx - ex, cy - ey, cz - ez, (self.sysRadius or 1) * 1.8,
         sysA * (1 + (view.grid - 1) * worldA)
+    -- The system's plane as a lit disc out to its outermost orbit.
+    g2[6] = (self.sysRadius or 1) * 1.04
+    g1[6] = 0
+    -- The territory floor and its volumes: in the galaxy view, the volumes as the map rises into 3D.
+    local territory = (1 - sysA) * (d.count > 0 and 1 or 0)
+    frame.territoryAlpha = territory
+    frame.volumeAlpha = territory * self.heightScale * 0.9
+    frame.volumeThickness = self:slabThickness()
     self.mapRenderer:draw(frame)
 
     self:drawOverlay(w, h)
@@ -927,24 +1165,63 @@ local function brackets(x, y, size, c, a, t)
     end
 end
 
+-- Text widths by face, size and text: labels repeat every frame.
+local widths = {}
+
 ---A text's width in pixels at a design size.
 local function widthOf(s, size, face)
-    return Cache.Font(face or F.Medium, math.floor(size * MapStyle.scale + 0.5)):getSize(s).z
+    local px = math.floor(size * MapStyle.scale + 0.5)
+    local key = (face or F.Medium) .. px
+    local byText = widths[key]
+    if not byText then
+        byText = {}
+        widths[key] = byText
+    end
+    local wv = byText[s]
+    if not wv then
+        wv = Cache.Font(face or F.Medium, px):getSize(s).z
+        byText[s] = wv
+    end
+    return wv
 end
 
----Whether a label's box overlaps one placed already; places it if not.
+---Whether a label's box (grown by LABEL_PAD) overlaps one placed already; places it if not. Placed
+---boxes are kept in a grid of cells, so a frame's labels cost about linear time.
 function MapView:place(x, y, w, h)
-    local placed = self.labels.placed
-    local n = self.labels.count
-    for i = 1, n do
-        local b = placed[i]
-        if x < b[1] + b[3] and x + w > b[1] and y < b[2] + b[4] and y + h > b[2] then return false end
+    local pad = LABEL_PAD * MapStyle.scale
+    x, y, w, h = x - pad, y - pad, w + 2 * pad, h + 2 * pad
+    local L = self.labels
+    local grid = L.grid
+    local c0, c1 = math.floor(x / LABEL_CELL), math.floor((x + w) / LABEL_CELL)
+    local r0, r1 = math.floor(y / LABEL_CELL), math.floor((y + h) / LABEL_CELL)
+    for cx = c0, c1 do
+        for cy = r0, r1 do
+            local cell = grid[cx * 4096 + cy]
+            if cell and cell.frame == L.frame then
+                for i = 1, cell.n do
+                    local b = cell[i]
+                    if x < b[1] + b[3] and x + w > b[1] and y < b[2] + b[4] and y + h > b[2] then return false end
+                end
+            end
+        end
     end
-    n = n + 1
-    local b = placed[n] or {}
+    L.count = L.count + 1
+    local b = L.placed[L.count] or {}
     b[1], b[2], b[3], b[4] = x, y, w, h
-    placed[n] = b
-    self.labels.count = n
+    L.placed[L.count] = b
+    for cx = c0, c1 do
+        for cy = r0, r1 do
+            local key = cx * 4096 + cy
+            local cell = grid[key]
+            if not cell then
+                cell = { n = 0 }
+                grid[key] = cell
+            end
+            if cell.frame ~= L.frame then cell.frame, cell.n = L.frame, 0 end
+            cell.n = cell.n + 1
+            cell[cell.n] = b
+        end
+    end
     return true
 end
 
@@ -952,17 +1229,22 @@ function MapView:drawOverlay(w, h)
     MapStyle.setWindow(w, h)
     local k = MapStyle.scale
     self.labels.count = 0
+    self.labels.frame = (self.labels.frame or 0) + 1
     self.ui.buttons = {}
     local sysA = self.sysAlpha or 1
     -- The fixed pieces first, so the labels keep out of them.
     self:drawModeBar(w, h)
     self:drawTitle(w, h)
     local panelW = math.floor(320 * k)
-    local panelH = self.selected and self:drawPanel(w - panelW - math.floor(24 * k), math.floor(96 * k), panelW, true) or 0
-    if panelH > 0 then self:place(w - panelW - 30 * k, 90 * k, panelW + 12 * k, panelH + 12 * k) end
-    local legendH = self:drawLegend(math.floor(20 * k), h - math.floor(44 * k), true)
-    if legendH > 0 then self:place(14 * k, h - 44 * k - legendH - 6 * k, 330 * k, legendH + 12 * k) end
+    local px, py = w - panelW - math.floor(24 * k), math.floor(96 * k)
+    local panelH = self:drawPanel(px, py, panelW, true)
+    if panelH > 0 then self:place(px - 6 * k, py - 6 * k, panelW + 12 * k, panelH + 12 * k) end
+    local lx, lb = math.floor(20 * k), h - math.floor(44 * k)
+    local legendH = self:drawLegend(lx, lb, true)
+    if legendH > 0 then self:place(lx - 6 * k, lb - legendH - 6 * k, 290 * k, legendH + 12 * k) end
 
+    -- The territories' names under everything else.
+    if sysA < 0.6 and self.regions then self:drawRegions(1 - sysA) end
     if sysA > 0.05 then self:drawBodyLabels(sysA) end
     if sysA < 0.8 and self.data.count > 0 then self:drawGalaxyLabels(1 - sysA) end
     -- The autopilot's route, over the system.
@@ -970,10 +1252,10 @@ function MapView:drawOverlay(w, h)
         RouteOverlayRenderSystem:draw(self.routeOverlay, MapView.worldToScreen, self)
     end
     self:drawReticles()
-    if panelH > 0 then self:drawPanel(w - panelW - math.floor(24 * k), math.floor(96 * k), panelW) end
-    if legendH > 0 then self:drawLegend(math.floor(20 * k), h - math.floor(44 * k)) end
+    if panelH > 0 then self:drawPanel(px, py, panelW) end
+    if legendH > 0 then self:drawLegend(lx, lb) end
     self:drawScale(w, h)
-    MapStyle.text("Scroll zoom    Right drag turn    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-6 or Q / E modes    V view",
+    MapStyle.text("Scroll zoom    Right drag turn    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-6 or Q / E modes    / search    T 2D / 3D    V view",
         12, 0, h - 26 * k, w, 18 * k, C.Ink3, 0.9, F.Regular, 0.5)
 end
 
@@ -1017,7 +1299,19 @@ function MapView:drawModeBar(w)
         self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = vw, h = bh, action = function() self:setView(i) end }
     end
     MapStyle.text("V  VIEW", 10, vx, y + bh + 4 * k, #VIEWS * vw, 16 * k, C.Ink3, 1, F.Number, 1)
-    self:place(vx - 4, 10, #VIEWS * vw + 8, bh + 30 * k)
+    -- 2D or 3D, left of the views.
+    local dw = math.floor(44 * k)
+    local dx0 = vx - math.floor(12 * k) - 2 * dw
+    for i, label in ipairs({ "2D", "3D" }) do
+        local x = dx0 + (i - 1) * dw
+        local active = (i == 1) == self.flat
+        local over = mp.x >= x and mp.x <= x + dw and mp.y >= y and mp.y <= y + bh
+        DrawEx.SimpleRect(x, y, dw, bh, MapStyle.color(C.Void, 0.75))
+        MapStyle.button(x, y, dw, bh, label, active and MapStyle.Button.Selected or MapStyle.Button.Plain, over, 12)
+        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = dw, h = bh, action = function() self:setFlat(i == 1) end }
+    end
+    MapStyle.text("T", 10, dx0, y + bh + 4 * k, 2 * dw, 16 * k, C.Ink3, 1, F.Number, 1)
+    self:place(dx0 - 4, 10, vx - dx0 + #VIEWS * vw + 8, bh + 30 * k)
     local mode = modes[self.mode]
     if mode.hint then MapStyle.text(mode.hint, 12, 0, y + bh + 6 * k, w, 18 * k, C.Ink3, 1, F.Regular, 0.5) end
     self:place(x0 - capW - gap - 4, 10, total + 2 * (capW + gap) + 8, bh + 36 * k)
@@ -1167,7 +1461,13 @@ function MapView:drawPanel(x, y, w, measure)
     local s = self.selected
     local lines, title, note = {}, "", ""
     local accent = C.Ink
-    if s.system then
+    local mode = self.modes[self.mode]
+    local keyed = (not s) and self.filter.key ~= nil and mode.keyInfo and mode.keyInfo(d, self.filter.key)
+    if not s and not keyed then return 0 end
+    if keyed then
+        title, note, lines = keyed.title or "", keyed.note or "", keyed.lines or {}
+        accent = C.Cyan
+    elseif s.system then
         local id = s.system
         title = d.names[id]
         local g = d.graph.systems[id]
@@ -1207,7 +1507,7 @@ function MapView:drawPanel(x, y, w, measure)
         end
     end
     local rowH = math.floor(22 * k)
-    local footer = (s.entry and s.entry.kind ~= "player") and 26 * k or 0
+    local footer = (s and s.entry and s.entry.kind ~= "player") and 26 * k or 0
     local hgt = 34 * k + 6 * k + #lines * rowH + 10 * k + footer
     if measure then return hgt end
     MapStyle.panel(x, y, w, hgt)
@@ -1230,26 +1530,110 @@ function MapView:drawPanel(x, y, w, measure)
     return hgt
 end
 
----The mode's legend, its bottom at `bottom`: drawn, or with `measure` only its height returned.
+---The legend's entries the search leaves (all without a search).
+function MapView:legendEntries()
+    local mode = self.modes[self.mode]
+    local list = (mode.legend and self.data.count > 0) and mode.legend(self.data) or {}
+    local q = self.filter.query:lower()
+    if q == "" then return list end
+    local kept = {}
+    for _, item in ipairs(list) do
+        if item[4]:lower():find(q, 1, true) then kept[#kept + 1] = item end
+    end
+    return kept
+end
+
+local LEGEND_ROWS = 14
+
+---The mode's legend, its bottom at `bottom`: a search field, and its entries as rows a click filters
+---the map by (again: clears it). Drawn, or with `measure` only its height returned.
 function MapView:drawLegend(x, bottom, measure)
     local mode, k = self.modes[self.mode], MapStyle.scale
-    local list = (mode.legend and self.data.count > 0) and mode.legend(self.data) or {}
-    if #list == 0 then return 0 end
-    local rowH = math.floor(19 * k)
-    local w = math.floor(260 * k)
-    local hgt = 34 * k + 8 * k + #list * rowH + 8 * k
+    if self.data.count == 0 or not mode.legend then return 0 end
+    local list = self:legendEntries()
+    local shown = math.min(#list, LEGEND_ROWS)
+    local rowH = math.floor(20 * k)
+    local w = math.floor(280 * k)
+    local searchH = math.floor(28 * k)
+    local more = #list > shown and rowH or 0
+    local hgt = 34 * k + 8 * k + searchH + 6 * k + math.max(shown, 1) * rowH + more + 8 * k
     if measure then return hgt end
     local y = bottom - hgt
-    MapStyle.panel(x, y, w, hgt, 0.85)
-    local ly = MapStyle.head(x, y, w - 14 * k, mode.name, "Legend")
-    for _, item in ipairs(list) do
+    MapStyle.panel(x, y, w, hgt, 0.88)
+    local ly = MapStyle.head(x, y, w - 14 * k, mode.name, self.filter.key ~= nil and "Filtered · click again to clear" or "Click to filter")
+    -- The search field.
+    local sx, sw = x + 12 * k, w - 24 * k
+    local f = self.filter
+    local mp = Input:mouse():position()
+    local over = mp.x >= sx and mp.x <= sx + sw and mp.y >= ly and mp.y <= ly + searchH
+    DrawEx.SimpleRect(sx, ly, sw, searchH, MapStyle.color(f.searching and C.HoloDim or C.Void, f.searching and 1 or 0.7))
+    DrawEx.SimpleBorder(1, sx, ly, sw, searchH, MapStyle.color(f.searching and C.Holo or (over and C.Line2 or C.Line)))
+    local caret = (f.searching and math.floor(self.time * 2) % 2 == 0) and "|" or ""
+    if f.query == "" and not f.searching then
+        MapStyle.text("Search systems and names    /", 12, sx + 10 * k, ly, sw, searchH, C.Ink3, 1, F.Regular)
+    else
+        MapStyle.text(f.query .. caret, 13, sx + 10 * k, ly, sw, searchH, C.Ink, 1, F.Medium)
+    end
+    self.ui.buttons[#self.ui.buttons + 1] = { x = sx, y = ly, w = sw, h = searchH, action = function() self:beginSearch() end }
+    ly = ly + searchH + 6 * k
+    for i = 1, shown do
+        local item = list[i]
         local c = { item[1], item[2], item[3], 1 }
-        DrawEx.PointGlow(x + 22 * k, ly + rowH * 0.5, 16 * k, MapStyle.color(c, 0.45))
-        DrawEx.SimpleRect(x + 16 * k, ly + rowH * 0.5 - 3 * k, 12 * k, 6 * k, MapStyle.color(c))
-        MapStyle.text(item[4], 12, x + 36 * k, ly, w - 44 * k, rowH, C.Ink2, 1, F.Regular)
+        local keyed = item.key ~= nil
+        local active = keyed and f.key == item.key
+        local rx, rw = x + 8 * k, w - 16 * k
+        local rowOver = keyed and mp.x >= rx and mp.x <= rx + rw and mp.y >= ly and mp.y <= ly + rowH
+        if active then
+            DrawEx.SimpleRect(rx, ly, rw, rowH, MapStyle.color(C.HoloDim))
+            DrawEx.SimpleBorder(1, rx, ly, rw, rowH, MapStyle.color(C.Holo, 0.8))
+        elseif rowOver then
+            DrawEx.SimpleRect(rx, ly, rw, rowH, MapStyle.color(C.Raise, 0.8))
+        end
+        local dim = (f.key ~= nil and not active) and 0.5 or 1
+        DrawEx.SimpleRect(x + 16 * k, ly + rowH * 0.5 - 3 * k, 12 * k, 6 * k, MapStyle.color(c, dim))
+        MapStyle.text(item[4], 12, x + 36 * k, ly, w - 90 * k, rowH, active and C.Cyan or C.Ink2, dim, F.Regular)
+        if item.count then
+            MapStyle.text(tostring(item.count), 12, x, ly, w - 16 * k, rowH, C.Ink3, dim, F.Number, 1)
+        end
+        if keyed then
+            local key = item.key
+            self.ui.buttons[#self.ui.buttons + 1] = { x = rx, y = ly, w = rw, h = rowH, action = function() self:setFilter(key) end }
+        end
         ly = ly + rowH
     end
+    if shown == 0 then MapStyle.text("Nothing matches", 12, x + 16 * k, ly, w, rowH, C.Ink3, 1, F.Regular) end
+    if more > 0 then
+        MapStyle.text(string.format("+%d more: search to narrow", #list - shown), 11, x + 16 * k, ly + (shown == 0 and rowH or 0), w, rowH, C.Ink3, 1, F.Regular)
+    end
     return hgt
+end
+
+---The territories' names across their space: large, faint capitals at the middle of each, those of
+---the filtered faction bright.
+function MapView:drawRegions(alpha)
+    local d, cam, k = self.data, self.camera, MapStyle.scale
+    local plane, hs = d.planeY or 0, self.heightScale
+    for _, r in ipairs(self.regions) do
+        local n = #r.ids
+        if n >= 3 then
+            local mx, my, mz = 0, 0, 0
+            for _, i in ipairs(r.ids) do
+                mx, my, mz = mx + d.px[i], my + plane + (d.py[i] - plane) * hs, mz + d.pz[i]
+            end
+            local x, y = cam:project(mx / n, my / n, mz / n)
+            if x then
+                local cr, cg, cb = d.factionColor(r.key)
+                local active = self.filter.key == r.key
+                local faded = self.filter.key ~= nil and not active
+                local size = Math.Clamp(11 + math.sqrt(n) * 2.2, 13, 26)
+                local text = r.label:upper():gsub(".", "%0 "):sub(1, -2)
+                local tw = widthOf(text, size, F.Semibold)
+                local a = alpha * (active and 0.95 or (faded and 0.12 or 0.42))
+                local c = { 0.6 + 0.4 * cr, 0.6 + 0.4 * cg, 0.6 + 0.4 * cb, 1 }
+                MapStyle.text(text, size, x - tw * 0.5, y - size * k, tw + 4, size * 2 * k, c, a, F.Semibold)
+            end
+        end
+    end
 end
 
 ---A scale bar at the bottom right: a round length near a ninth of the screen at the focus.
@@ -1298,7 +1682,7 @@ function MapView:script(actions)
             self:setMode(tonumber(value) or 1)
         elseif key == "galaxy" then
             local d = self.data
-            cam:set(0, d.planeY or 0, 0, (d.radius or 1) * 2.3)
+            cam:set(0, d.planeY or 0, 0, (d.radius or 1) * 1.7)
             self.follow = nil
         elseif key == "system" then
             local x, y, z = self:systemCenter()
@@ -1337,6 +1721,16 @@ function MapView:script(actions)
                     self:select({ system = far })
                 end
             end
+        elseif key == "flat" then
+            self:setFlat(value ~= "0")
+        elseif key == "filter" then
+            local mode = self.modes[self.mode]
+            local list = mode.legend and mode.legend(self.data) or {}
+            local n = tonumber(value) or 1
+            if list[n] and list[n].key ~= nil then self:setFilter(list[n].key) end
+        elseif key == "search" then
+            self.filter.query = value
+            self.stylesDirty = self.stylesDirty or "fade"
         elseif key == "view" then
             self:setView(tonumber(value) or 1)
         elseif key == "focus" then

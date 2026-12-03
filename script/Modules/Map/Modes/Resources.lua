@@ -47,8 +47,12 @@ return MapMode {
     end,
     legend = function()
         local list = {}
-        for _, k in ipairs(KINDS) do list[#list + 1] = { k[2], k[3], k[4], k[1] } end
+        for _, k in ipairs(KINDS) do list[#list + 1] = { k[2], k[3], k[4], k[1], key = k[1] } end
         return list
+    end,
+    matches = function(data, id, key)
+        local k = richest(data.graph.systems[id])
+        return k ~= nil and k[1] == key
     end,
     info = function(data, id)
         local s = data.graph.systems[id]
