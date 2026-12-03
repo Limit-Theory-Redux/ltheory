@@ -29,8 +29,8 @@ where a rock is a few pixels across), so each has a lit side, hard edges and a d
 meshes' baked occlusion darkens them only in part; about one rock in ten is a brighter fresh chip. They go through the deferred lighting like any
 opaque mesh: lit by the star, shaded by the star's shadow map (the big rocks' shadows fall on them),
 by SSAO and the planets' shadows, and seen through the space fog. At High they also cast into the
-shadow map's cascade round the ship (`shadowCascadeMax`): the rocks more than two texels of it
-across.
+shadow map's cascade round the ship (`shadowCascadeMax`): the mid-size rocks and boulders more
+than two texels of it across, with their coarse mesh (the smaller tiers are `noShadows`).
 
 The motes are the field's dust as specks: the colour of its regolith, lit by the star with a forward
 lobe (they glint looking toward the star), dark in the shade of the big rocks near the camera (a ray
@@ -131,7 +131,7 @@ rocks cast shadows:
 |---|---|---|---|---|---|---|---|---|---|
 | Low | 120 | 700 | 900 | 600 | 900 / 900 | 600 | 3 | no | 12 / 160 m |
 | Medium | 200 | 1400 | 1800 | 1400 | 1800 / 1800 | 1400 | 4 | no | 24 / 240 m |
-| High | 320 | 2600 | 3200 | 2600 | 1800 / 1800 | 2600 | 6 | larger tiers | 48 / 320 m |
+| High | 320 | 2600 | 2400 | 2000 | 1800 / 1800 | 2000 | 5 | larger tiers | 48 / 320 m |
 
 **Measured** on an M1 Air at 1920×1080, in the default system's belt well inside its band
 (`Testbeds/AsteroidDebris`, `LTHEORY_DEBRIS_SHOT=core`), each quality's average GPU frame time
@@ -154,8 +154,10 @@ every rubble body in use; each phase against the Off phases either side of it, a
 
 | Quality | GPU time added | Rubble CPU (the system's frame) |
 |---|---|---|
-| Medium | +4.8 ms | 0.2 ms (0.3 ms flying through at 120 m/s) |
-| High | +8.9 ms (star shadows about 3 of it, motes about 1) | 0.3 ms |
+| Medium | +3.3 ms | 0.2 ms (0.3 ms flying through at 120 m/s) |
+| High | +6.0 to +6.4 ms (the debris tiers about 5 of it, star shadows about 0.6) | 0.3 ms |
+
+The plain field on the same build: Low +0.7 ms, Medium +1.3 ms, High +4.1 ms.
 
 Flying fast (580 m/s) the rubble keeps no rocks or bodies and costs 0.06 ms; only its hits are
 found. A pocket's GPU cost is its two extra debris tiers drawn at full density, the rubble's rocks

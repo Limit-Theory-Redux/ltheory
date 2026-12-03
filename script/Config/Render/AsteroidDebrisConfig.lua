@@ -30,13 +30,13 @@ Config.render.asteroidDebris = {
             motes = 1400, variants = 4, rubblePool = 24, rubbleCells = 3,
         },
         High = {
-            midRocks = { slots = 320,  lods = { 4, 6 } },
-            boulders = { slots = 2600, lods = { 4, 6 } },
-            rocks    = { slots = 3200, lods = { 5, 7 } },
-            gravel   = { slots = 2600, lods = { 7, 8 } },
+            midRocks = { slots = 320,  lods = { 5, 7 } },
+            boulders = { slots = 2600, lods = { 5, 6 } },
+            rocks    = { slots = 2400, lods = { 6, 8 } },
+            gravel   = { slots = 2000, lods = { 8, 8 } },
             pocketRocks  = { slots = 1800, lods = { 6, 8 } },
             pocketGravel = { slots = 1800, lods = { 8, 8 } },
-            motes = 2600, variants = 6, shadows = true, rubblePool = 48, rubbleCells = 4,
+            motes = 2000, variants = 5, shadows = true, rubblePool = 48, rubbleCells = 4,
         },
     },
 
@@ -55,7 +55,7 @@ Config.render.asteroidDebris = {
         { name = "boulders", cell = 2.0, buckets = 8, radius = { 0.003, 0.025 },   power = 2.2,
           near = 0.15, density = 0.8 },
         { name = "rocks",    cell = 0.5, buckets = 6, radius = { 0.0003, 0.003 },  power = 2.0,
-          near = 0.03, density = 1.0 },
+          near = 0.03, density = 1.0, noShadows = true },
         { name = "gravel",   cell = 0.1, buckets = 4, radius = { 0.00005, 0.0005 }, power = 1.6,
           near = 0.008, density = 1.0, noShadows = true },
         -- Only in rubble pockets (`pocket`): more rocks and gravel, as dense as
