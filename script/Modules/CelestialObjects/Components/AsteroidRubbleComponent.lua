@@ -1,7 +1,7 @@
 local Component = require("Core.ECS.Component")
 
 ---@class AsteroidRubbleRock
----@field key string its lattice cell and number in it
+---@field key integer its lattice cell (relative to its pocket's) x 4 + its number in it
 ---@field fx number its centre relative to its field's origin (rest or where it drifted to)
 ---@field fy number
 ---@field fz number
@@ -32,16 +32,16 @@ local AsteroidRubbleComponent = Subclass("AsteroidRubbleComponent", Component, f
     self.field = nil       ---@type Entity|nil the belt or ring of the pocket
     self.pocket = nil      ---@type AsteroidPocket|nil the pocket the ship is in
     self.rocks = {}        ---@type AsteroidRubbleRock[] the rocks seen round the ship
-    self.live = {}         ---@type table<string, AsteroidRubbleRock> the same, by key
+    self.live = {}         ---@type table<integer, AsteroidRubbleRock> the same, by key
     self.dirty = false     -- the rocks seen changed: the data texture and draw lists are rebuilt
     self.cellX, self.cellY, self.cellZ = nil, nil, nil -- the ship's lattice cell at the last rebuild
     self.anchor = { 0, 0, 0 } -- field-relative point the drawn centres are relative to
     self.pool = {}         ---@type AsteroidRubbleBody[]
     self.poolCap = 0
     self.maxRocks = 0
-    self.drifted = {}      ---@type table<string, AsteroidRubbleRock> rocks a body moved, kept where they were left
+    self.drifted = {}      ---@type table<integer, AsteroidRubbleRock> rocks a body moved, kept where they were left
     self.driftedCount = 0
-    self.gone = {}         ---@type table<string, boolean> rocks broken up
+    self.gone = {}         ---@type table<integer, boolean> rocks broken up
     self.time = 0          -- simulated seconds
     self.visible = 1       -- 0..1: how much of the layer shows (it hides when the ship flies fast)
     self.dataTex = nil     ---@type Tex2D|nil

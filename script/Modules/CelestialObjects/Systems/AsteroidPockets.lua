@@ -23,17 +23,17 @@ local AsteroidPockets = {}
 ---@field radius number
 ---@field seed integer
 
--- Per field entity: its pockets (rolled once)
-local byField = setmetatable({}, { __mode = "k" })
+-- Per field (by entity id: a registry view hands out a new handle each time): its pockets, rolled once
+local byField = {}
 
 ---The pockets of the belt or ring `beltEntity` (rolled from its seed on first use).
 ---@param beltEntity Entity
 ---@return AsteroidPocket[]
 function AsteroidPockets.of(beltEntity)
-    local list = byField[beltEntity]
+    local list = byField[beltEntity.id]
     if list then return list end
     list = {}
-    byField[beltEntity] = list
+    byField[beltEntity.id] = list
     local cmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
     local cfg = Config.render.asteroidDebris.pockets
     if not cmp or cmp:getWidth() <= 0 or cfg.count[2] <= 0 then return list end

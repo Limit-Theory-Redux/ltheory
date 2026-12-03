@@ -216,13 +216,16 @@ scenario.update = function(game, dt)
         end
     end
     if data.frames % 120 == 0 then
-        local rocks, bodies, hits, damage = AsteroidRubbleSystem:stats()
+        local rocks, bodies, hits, damage, cpuMs = AsteroidRubbleSystem:stats()
         local ship = game.playerShip
         local defense = ship:get(ConstructComponents.Defense)
         local health = ship:get(CoreComponents.Health)
-        Log.Info("[AsteroidDebris] rubble: %d rocks, %d bodies, %d hits, %.1f damage; shield %s, hull %s",
-            rocks, bodies, hits, damage, defense and string.format("%.0f", defense:getCurrentShield()) or "-",
+        Log.Info("[AsteroidDebris] rubble: %d rocks, %d bodies, %d hits, %.1f damage, cpu %.3f ms a frame; shield %s, hull %s",
+            rocks, bodies, hits, damage, cpuMs / 120, defense and string.format("%.0f", defense:getCurrentShield()) or "-",
             health and string.format("%.0f", health:getCurrentHealth()) or "-")
+        if AsteroidRubbleSystem.partsText then
+            Log.Info("[AsteroidDebris] rubble cpu over 120 frames (ms): %s", AsteroidRubbleSystem.partsText)
+        end
     end
     -- LTHEORY_DEBRIS_DEBUGSEQ=a,b,...: debug mode a from frame 150, b from 300, ...
     local seq = os.getenv('LTHEORY_DEBRIS_DEBUGSEQ')

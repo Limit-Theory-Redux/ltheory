@@ -82,28 +82,31 @@ plane. In a pocket:
 In a pocket, the rocks round the player's ship are things it can push aside and that hit it
 (`AsteroidRubbleSystem`, its state the `AsteroidRubble` component; `Config.render.asteroidDebris.rubble`).
 
-- **Where they are.** On a lattice in the field's frame (80 m cells): each cell holds up to two
-  rocks, as many as the pocket is dense there, each one's place, size (1.5–12 m), shape (the debris'
+- **Where they are.** On a lattice in the field's frame (80 m cells): each cell holds up to one
+  rock, as many as the pocket is dense there, each one's place, size (1.5–12 m), shape (the debris'
   shapes), turn and spin hashed from its cell. They are the same rocks whenever the ship comes back.
-  Those within 350 m of the ship are drawn, instanced from a small data texture (5 texels a rock,
+  Those within the quality's reach of the ship are drawn (250, 300, 360 m: about its count of rocks
+  in a pocket's core), instanced from a small data texture (5 texels a rock,
   `vertex/wvp_asteroid_rubble`); they shrink away towards that rim, so none pops in.
-- **Bodies.** The nearest within 200 m get a physics body from a pool the quality caps (Low 12,
+- **Bodies.** The nearest within 150 m get a physics body from a pool the quality caps (Low 12,
   Medium 24, High 48): a sphere, its mass a small share of the ship's (by volume), with some drag.
-  The ship pushes them aside and they tumble away. A body is taken back from a rock that falls
+  The ship pushes them aside and they bounce away (restitution 0.7, little drag). A body is taken back from a rock that falls
   behind, and the rock stays where it drifted to (the last 2048 such rocks are remembered).
 - **Hits.** Each step the ship's path is swept through the lattice, so hits count at any speed (at
   travel speeds a body would be passed in one step), and the bodies' closing speeds are checked.
   Above `impact.minSpeed` (60 m/s) the rock's kinetic energy (at 2500 kg/m³) is damage,
-  `damagePerMJ` per MJ up to `maxDamage` (40): to the shield first (its bubble lights,
+  `damagePerMJ` per MJ up to `maxDamage` (25), once per rock every `cooldown` (4 s): to the shield first (its bubble lights,
   `ShieldSystem`), then the hull (`DamageEvents`), with a spark burst (`ImpactEffectEntity`). From
   `shatterSpeed` (400 m/s) the rock breaks up and is gone; slower, it is knocked along the ship's
-  way. Below the threshold a rock is only a nudge. A 5 m rock at 120 m/s does about 2 damage, a
-  12 m one about 27; the ship is a sphere of `shipShare` (0.6) of its bounding radius.
+  way. Below the threshold (80 m/s) a rock is only a nudge. A 5 m rock at 120 m/s does about 0.3
+  damage, a 12 m one about 4; at 600 m/s about 7 and 25. Flying through a pocket's core at 600 m/s
+  costs a ship about 30 a second; the ship is a sphere of `shipShare` (0.6) of its bounding radius.
 - **Fast flight.** Past six lattice cells a second the rocks shrink away and their bodies are taken
   back; only the hits along the path still count.
 - **Bounded.** Only the player's ship has rubble; AI ships fly through the drawn debris. The rocks
   drawn and the bodies are capped by the quality, the lattice is walked only when the ship enters
-  another cell, and the bodies' transforms are the only per-frame upload.
+  another cell (and then only the face of cells that came into reach), and the bodies' transforms
+  are the only per-frame upload.
 
 ## Cost
 

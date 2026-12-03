@@ -9,7 +9,8 @@ Config.render.asteroidDebris = {
         -- AsteroidMeshPool LOD index, 1 = finest), the motes, how many of
         -- the field's small rock shapes are drawn, whether the rocks cast
         -- into the star's shadow map, and the rubble's physics bodies (at
-        -- most) and rocks drawn (at most) round the player's ship
+        -- most), rocks drawn (at most) round the player's ship and how far
+        -- (units; a pocket's core holds about that many rocks within it)
         Low = {
             midRocks = { slots = 120,  lods = { 6, 7 } },
             boulders = { slots = 700,  lods = { 6, 7 } },
@@ -17,7 +18,7 @@ Config.render.asteroidDebris = {
             gravel   = { slots = 600,  lods = { 8, 8 } },
             pocketRocks  = { slots = 900,  lods = { 7, 8 } },
             pocketGravel = { slots = 900,  lods = { 8, 8 } },
-            motes = 600, variants = 3, rubblePool = 12, rubbleRocks = 120,
+            motes = 600, variants = 3, rubblePool = 12, rubbleRocks = 120, rubbleSeen = 0.025,
         },
         Medium = {
             midRocks = { slots = 200,  lods = { 5, 7 } },
@@ -26,16 +27,16 @@ Config.render.asteroidDebris = {
             gravel   = { slots = 1400, lods = { 8, 8 } },
             pocketRocks  = { slots = 1800, lods = { 6, 8 } },
             pocketGravel = { slots = 1800, lods = { 8, 8 } },
-            motes = 1400, variants = 4, rubblePool = 24, rubbleRocks = 240,
+            motes = 1400, variants = 4, rubblePool = 24, rubbleRocks = 240, rubbleSeen = 0.03,
         },
         High = {
             midRocks = { slots = 320,  lods = { 4, 6 } },
             boulders = { slots = 2600, lods = { 4, 6 } },
             rocks    = { slots = 3200, lods = { 5, 7 } },
             gravel   = { slots = 2600, lods = { 7, 8 } },
-            pocketRocks  = { slots = 3200, lods = { 5, 7 } },
-            pocketGravel = { slots = 3200, lods = { 7, 8 } },
-            motes = 2600, variants = 6, shadows = true, rubblePool = 48, rubbleRocks = 400,
+            pocketRocks  = { slots = 2400, lods = { 5, 7 } },
+            pocketGravel = { slots = 2400, lods = { 7, 8 } },
+            motes = 2600, variants = 6, shadows = true, rubblePool = 48, rubbleRocks = 400, rubbleSeen = 0.036,
         },
     },
 
@@ -43,7 +44,8 @@ Config.render.asteroidDebris = {
     -- camera, cut into `buckets`^3 boxes the CPU culls; a rock is seen out to
     -- half the cube and shrinks away over the last `fade` of that. `radius`
     -- is the rocks' range (radius^power skews them small); `near` is how far
-    -- (units) its finer mesh is drawn. A rock this far out should be a few
+    -- (units) its finer mesh is drawn; `noShadows` keeps it out of the star's
+    -- shadow map (too small and many to be worth it). A rock this far out should be a few
     -- pixels at most, or its fade shows.
     tiers = {
         -- The rung between the field's own rocks (from 1 km) and the boulders:
@@ -55,13 +57,13 @@ Config.render.asteroidDebris = {
         { name = "rocks",    cell = 0.5, buckets = 6, radius = { 0.0003, 0.003 },  power = 2.0,
           near = 0.03, density = 1.0 },
         { name = "gravel",   cell = 0.1, buckets = 4, radius = { 0.00005, 0.0005 }, power = 1.6,
-          near = 0.008, density = 1.0 },
+          near = 0.008, density = 1.0, noShadows = true },
         -- Only in rubble pockets (`pocket`): more rocks and gravel, as dense as
         -- the pocket is there
         { name = "pocketRocks",  cell = 0.25, buckets = 5, radius = { 0.0002, 0.0025 },  power = 2.2,
-          near = 0.02, density = 1.0, pocket = true },
+          near = 0.02, density = 1.0, pocket = true, noShadows = true },
         { name = "pocketGravel", cell = 0.05, buckets = 4, radius = { 0.00004, 0.0004 }, power = 1.8,
-          near = 0.006, density = 1.0, pocket = true },
+          near = 0.006, density = 1.0, pocket = true, noShadows = true },
     },
 
     -- Rubble pockets (AsteroidPockets): `count` per field (by its seed), `radius`
@@ -79,15 +81,16 @@ Config.render.asteroidDebris = {
     -- Rubble: rocks round the player's ship in a pocket that it can push aside
     -- and that hit its shield (AsteroidRubbleSystem). They lie on a lattice of
     -- `cell` (units) cells, up to `perCell` each as dense as the pocket is
-    -- there, `radius` (units) skewed small by `power`. Seen within `seen`
-    -- (shrinking away over its last `fade`), bodies within `bodies`; past
+    -- there, `radius` (units) skewed small by `power`. Seen within the
+    -- quality's `rubbleSeen` (shrinking away over its last `fade`), bodies
+    -- within `bodies`; past
     -- `fastCells` cells a second the ship flies too fast for either and only
     -- its hits are found. A body's mass is `massShare` of the ship's at the
     -- largest radius (by volume below it), slowing by `drag`.
     rubble = {
-        cell = 0.008, perCell = 2, radius = { 0.00015, 0.0012 }, power = 2.0,
-        seen = 0.035, fade = 0.3, bodies = 0.02, fastCells = 6,
-        massShare = 0.04, drag = { 0.15, 0.3 }, restitution = 0.3,
+        cell = 0.008, perCell = 1, radius = { 0.00015, 0.0012 }, power = 2.0,
+        fade = 0.3, bodies = 0.015, fastCells = 6,
+        massShare = 0.04, drag = { 0.01, 0.05 }, restitution = 0.7,
         -- What a rock does to a ship that hits it, by their closing speed
         -- (m/s): below `minSpeed` a nudge; above, damage = the rock's
         -- kinetic energy (MJ, at `density` kg/m^3) x `damagePerMJ`, at most
@@ -95,8 +98,8 @@ Config.render.asteroidDebris = {
         -- `shatterSpeed` the rock breaks up (gone, in sparks). The ship is a
         -- sphere of `shipShare` of its bounding radius (a hull is long).
         impact = {
-            minSpeed = 60, density = 2500, damagePerMJ = 0.0002, maxDamage = 40, shipShare = 0.6,
-            shatterSpeed = 400, cooldown = 0.5,
+            minSpeed = 80, density = 2500, damagePerMJ = 0.00003, maxDamage = 25, shipShare = 0.6,
+            shatterSpeed = 400, cooldown = 4,
             spark = { color = { 1.6, 1.2, 0.8 }, intensity = 4.0, radius = 0.004, duration = 0.35 },
         },
     },

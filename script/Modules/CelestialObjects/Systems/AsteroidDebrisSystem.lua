@@ -188,7 +188,7 @@ function AsteroidDebrisSystem:build(debris, name)
             camFrac = { 0, 0, 0 }, camCell = { 0, 0, 0 },
             nearList = ffi.new('uint32_t[?]', slots), nearN = 0,
             farList = ffi.new('uint32_t[?]', slots), farN = 0,
-            shadowList = q.shadows and ffi.new('uint32_t[?]', slots) or nil, take = 0,
+            shadowList = q.shadows and not t.noShadows and ffi.new('uint32_t[?]', slots) or nil, take = 0,
             visible = 0,
         }
     end

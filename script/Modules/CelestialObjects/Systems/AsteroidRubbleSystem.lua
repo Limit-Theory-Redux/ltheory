@@ -87,27 +87,59 @@ end
 
 -- A 32-bit hash of whole numbers (cell, rock, seed)
 local bxor, band, rshift, tobit = bit.bxor, bit.band, bit.rshift, bit.tobit
-local function hash(a, b, c, d, e)
-    local h = tobit(0x9e3779b9)
-    for _, v in ipairs({ a, b, c, d, e }) do
-        h = bxor(h, tobit(v))
-        h = tobit(h * 0x85ebca6b)
-        h = bxor(h, rshift(h, 13))
-        h = tobit(h * 0xc2b2ae35)
-        h = bxor(h, rshift(h, 16))
-    end
-    return h
+local function mix(h, v)
+    h = bxor(h, tobit(v))
+    h = tobit(h * 0x85ebca6b)
+    h = bxor(h, rshift(h, 13))
+    h = tobit(h * 0xc2b2ae35)
+    return bxor(h, rshift(h, 16))
 end
--- Uniform 0..1 from a hash and a lane
-local function unit(h, lane)
-    local x = hash(h, lane, 0, 0, 0)
-    return band(x, 0xffffff) / 16777216
+local function hash(a, b, c, d, e)
+    return mix(mix(mix(mix(mix(tobit(0x9e3779b9), a), b), c), d), e)
+end
+-- A cheap stream of uniforms from a hash (xorshift32), for a rock's own values
+local lshift = bit.lshift
+local function nextUnit(x)
+    x = bxor(x, lshift(x, 13))
+    x = bxor(x, rshift(x, 17))
+    x = bxor(x, lshift(x, 5))
+    return x, band(x, 0xffffff) / 16777216
 end
 
----The rocks of lattice cell (ix, iy, iz) of `pocket` (field-relative centres),
----appended to `out` if within `seen` of (sx, sy, sz) and not broken up.
+-- A cell's number relative to its pocket's centre cell (pockets are a few
+-- hundred cells across), and a rock's: cell * 4 + its number in the cell
+local function cellKey(pocket, ix, iy, iz)
+    local cell = Config.render.asteroidDebris.rubble.cell
+    local px, py, pz = math.floor(pocket.x / cell), math.floor(pocket.y / cell), math.floor(pocket.z / cell)
+    return ((ix - px + 512) * 1024 + (iy - py + 512)) * 1024 + (iz - pz + 512)
+end
+
+---A rock's record from its lattice values (the costly part: its turn and spin),
+---made when it is first seen.
+local function makeRock(key, hj, fx, fy, fz, r)
+    local cfg = Config.render.asteroidDebris.rubble
+    local rock = { key = key, fx = fx, fy = fy, fz = fz, radius = r, hitAt = -math.huge, variant = hj }
+    rock.rot = AsteroidSpinSystem.baseRotation(band(hj, 0x7fffffff))
+    local x, a, b, c, d, e = hj, 0, 0, 0, 0, 0
+    x, a = nextUnit(x); x, b = nextUnit(x); x, c = nextUnit(x); x, d = nextUnit(x); x, e = nextUnit(x)
+    local ax, ay, az = a * 2 - 1, b * 2 - 1, c * 2 - 1
+    local l = math.max(1e-6, math.sqrt(ax * ax + ay * ay + az * az))
+    rock.ax, rock.ay, rock.az = ax / l, ay / l, az / l
+    -- Small rocks turn faster; whole turns per spin cycle (the shader's clock wraps)
+    local spin = Config.render.asteroidDebris.spin
+    local period = spin[1] + (spin[2] - spin[1]) * ((r - cfg.radius[1]) / (cfg.radius[2] - cfg.radius[1])) ^ 0.5
+    local cycle = Config.gen.asteroids.spin.cycleSeconds
+    rock.rate = 2 * math.pi * math.max(1, math.floor(cycle / (period * (0.6 + 0.8 * d)) + 0.5)) / cycle
+    rock.jitter = e * 2 - 1
+    return rock
+end
+
+---The rocks of lattice cell (ix, iy, iz) of `pocket` (field-relative centres)
+---within `seen` of (sx, sy, sz), not broken up, as candidates in `c` (arrays:
+---key, fx, fy, fz, r, hj, d2, rock: its record if it has one). Where a body
+---left a rock, it is where it drifted to. No record is made here.
 ---@private
-function AsteroidRubbleSystem:cellRocks(rubble, pocket, ix, iy, iz, sx, sy, sz, seen, out)
+function AsteroidRubbleSystem:cellRocks(rubble, pocket, ix, iy, iz, sx, sy, sz, seen, c)
     local cfg = Config.render.asteroidDebris.rubble
     local cell = cfg.cell
     local cx, cy, cz = (ix + 0.5) * cell, (iy + 0.5) * cell, (iz + 0.5) * cell
@@ -115,79 +147,125 @@ function AsteroidRubbleSystem:cellRocks(rubble, pocket, ix, iy, iz, sx, sy, sz, 
     local dens = AsteroidPockets.densityAt(pocket, math.sqrt(dx * dx + dy * dy + dz * dz))
     if dens <= 0 then return end
     local h = hash(ix, iy, iz, pocket.seed, 1)
-    local count = math.floor(dens * cfg.perCell + unit(h, 0))
+    local count = math.floor(dens * cfg.perCell + band(h, 0xffffff) / 16777216)
+    if count <= 0 then return end
+    local base = cellKey(pocket, ix, iy, iz) * 4
+    local seenSq = seen * seen
     for j = 1, count do
-        local hj = hash(ix, iy, iz, pocket.seed, j + 1)
-        local key = ix .. "," .. iy .. "," .. iz .. "," .. j
+        local key = base + j
         if not rubble.gone[key] then
             local rock = rubble.live[key] or rubble.drifted[key]
-            if not rock then
-                local r = cfg.radius[1] + (cfg.radius[2] - cfg.radius[1]) * unit(hj, 4) ^ cfg.power
-                rock = {
-                    key = key,
-                    fx = (ix + unit(hj, 1)) * cell, fy = (iy + unit(hj, 2)) * cell, fz = (iz + unit(hj, 3)) * cell,
-                    radius = r, hitAt = -math.huge, seed = band(hj, 0x7fffffff),
-                }
-                local rot = AsteroidSpinSystem.baseRotation(rock.seed)
-                rock.rot = rot
-                local ax, ay, az = unit(hj, 5) * 2 - 1, unit(hj, 6) * 2 - 1, unit(hj, 7) * 2 - 1
-                local l = math.max(1e-6, math.sqrt(ax * ax + ay * ay + az * az))
-                rock.ax, rock.ay, rock.az = ax / l, ay / l, az / l
-                -- Small rocks turn faster; whole turns per spin cycle (the shader's clock wraps)
-                local spin = Config.render.asteroidDebris.spin
-                local period = spin[1] + (spin[2] - spin[1]) * ((r - cfg.radius[1]) / (cfg.radius[2] - cfg.radius[1])) ^ 0.5
-                local cycle = Config.gen.asteroids.spin.cycleSeconds
-                rock.rate = 2 * math.pi * math.max(1, math.floor(cycle / (period * (0.6 + 0.8 * unit(hj, 8))) + 0.5)) / cycle
-                rock.jitter = unit(hj, 9) * 2 - 1
-                rock.variant = hj
+            local fx, fy, fz, hj, r
+            if rock then
+                fx, fy, fz = rock.fx, rock.fy, rock.fz
+            else
+                hj = hash(ix, iy, iz, pocket.seed, j + 1)
+                local x, u1, u2, u3, u4 = hj, 0, 0, 0, 0
+                x, u1 = nextUnit(x); x, u2 = nextUnit(x); x, u3 = nextUnit(x); x, u4 = nextUnit(x)
+                fx, fy, fz = (ix + u1) * cell, (iy + u2) * cell, (iz + u3) * cell
+                r = cfg.radius[1] + (cfg.radius[2] - cfg.radius[1]) * u4 ^ cfg.power
             end
-            local ex, ey, ez = rock.fx - sx, rock.fy - sy, rock.fz - sz
+            local ex, ey, ez = fx - sx, fy - sy, fz - sz
             local d2 = ex * ex + ey * ey + ez * ez
-            if d2 < seen * seen then
-                rock.distSq = d2
-                out[#out + 1] = rock
+            if d2 < seenSq then
+                local n = c.n + 1
+                c.n = n
+                c.key[n], c.fx[n], c.fy[n], c.fz[n], c.r[n], c.hj[n], c.d2[n], c.rock[n] =
+                    key, fx, fy, fz, r, hj, d2, rock or false
             end
         end
     end
 end
 
----Rebuild the rocks seen round the ship (field-relative sx, sy, sz): the pocket's
----lattice cells within `seen`, nearest first, at most the quality's count; rocks
----that leave keep their bodies' drift in `drifted`.
+-- Candidate arrays, reused
+local function newCandidates()
+    return { n = 0, key = {}, fx = {}, fy = {}, fz = {}, r = {}, hj = {}, d2 = {}, rock = {}, order = {} }
+end
+local candidates = newCandidates()
+local sweepCandidates = newCandidates()
+
+-- Candidate i's record (made now if it has none)
+local function recordOf(c, i)
+    local rock = c.rock[i]
+    if not rock then
+        rock = makeRock(c.key[i], c.hj[i], c.fx[i], c.fy[i], c.fz[i], c.r[i])
+        c.rock[i] = rock
+    end
+    return rock
+end
+
+---Rebuild the rocks seen round the ship (field-relative sx, sy, sz, in lattice
+---cell cx, cy, cz): the pocket's lattice cells within `seen` (the quality's
+---radius, which holds about its count of rocks in a pocket's core), nearest
+---first, at most the quality's count; only those get records. Coming from the
+---next cell over (`from`), only the face of cells that came into reach is
+---walked, and the rocks that fell out of it are dropped. Rocks a body moves stay;
+---rocks that leave keep their bodies' drift in `drifted`.
 ---@private
-function AsteroidRubbleSystem:rebuild(rubble, sx, sy, sz)
+function AsteroidRubbleSystem:rebuild(rubble, sx, sy, sz, cx, cy, cz, from)
     local cfg = Config.render.asteroidDebris.rubble
-    local cell, seen = cfg.cell, cfg.seen
+    local cell, seen = cfg.cell, rubble.seen
     local pocket = rubble.pocket
-    local list = {}
-    if pocket then
-        local n = math.ceil(seen / cell)
-        local cx, cy, cz = math.floor(sx / cell), math.floor(sy / cell), math.floor(sz / cell)
-        for iz = cz - n, cz + n do
-            for iy = cy - n, cy + n do
+    if not pocket then
+        rubble.rocks, rubble.live = {}, {}
+        return
+    end
+    local c = candidates
+    c.n = 0
+    local n = math.ceil(seen / cell)
+    local reachSq = (seen + cell * 0.87) ^ 2
+    -- A cell is walked when it is within reach now and (incremental) was not before
+    local px, py, pz = from and from[1], from and from[2], from and from[3]
+    for iz = cz - n, cz + n do
+        local qz = ((iz + 0.5) * cell - sz) ^ 2
+        for iy = cy - n, cy + n do
+            local qyz = qz + ((iy + 0.5) * cell - sy) ^ 2
+            if qyz < reachSq then
                 for ix = cx - n, cx + n do
-                    self:cellRocks(rubble, pocket, ix, iy, iz, sx, sy, sz, seen, list)
+                    if qyz + ((ix + 0.5) * cell - sx) ^ 2 < reachSq
+                        and (not from or math.abs(ix - px) > n or math.abs(iy - py) > n or math.abs(iz - pz) > n) then
+                        self:cellRocks(rubble, pocket, ix, iy, iz, sx, sy, sz, seen, c)
+                    end
                 end
             end
         end
-        -- Rocks a body still moves stay (they may have drifted out of their cell)
-        for _, b in ipairs(rubble.pool) do
-            if b.rock and not b.rock.listed then
-                b.rock.listed = true
-                list[#list + 1] = b.rock
+    end
+    local list, listed, seenSq = {}, {}, seen * seen
+    -- Incremental: the rocks still within reach, and the bodies' rocks
+    if from then
+        for _, rock in ipairs(rubble.rocks) do
+            local ex, ey, ez = rock.fx - sx, rock.fy - sy, rock.fz - sz
+            local d2 = ex * ex + ey * ey + ez * ez
+            if rock.body or d2 < seenSq then
+                rock.distSq = d2
+                list[#list + 1] = rock
+                listed[rock] = true
             end
         end
-        table.sort(list, function(a, b) return (a.body and 0 or a.distSq) < (b.body and 0 or b.distSq) end)
+    end
+    for i = 1, c.n do
+        local rock = recordOf(c, i)
+        if not listed[rock] then
+            rock.distSq = c.d2[i]
+            list[#list + 1] = rock
+            listed[rock] = true
+        end
+    end
+    for _, b in ipairs(rubble.pool) do
+        if b.rock and not listed[b.rock] then list[#list + 1] = b.rock end
+    end
+    -- More than the quality's count (a pocket denser than its core): the nearest
+    if #list > rubble.maxRocks then
+        table.sort(list, function(p, q) return (p.body and -1 or p.distSq) < (q.body and -1 or q.distSq) end)
         for i = #list, rubble.maxRocks + 1, -1 do
             if not list[i].body then list[i] = nil end
         end
-        for _, rock in ipairs(list) do rock.listed = nil end
     end
     rubble.rocks = list
     local live = {}
     for _, rock in ipairs(list) do live[rock.key] = rock end
     rubble.live = live
-    rubble.anchor[1], rubble.anchor[2], rubble.anchor[3] = sx, sy, sz
+    if not from then rubble.anchor[1], rubble.anchor[2], rubble.anchor[3] = sx, sy, sz end
     rubble.dirty = true
 end
 
@@ -317,6 +395,14 @@ function AsteroidRubbleSystem:onPreSim(e)
     local dt = e:deltaTime()
     if not dt or dt <= 0 then return end
     self.profiler:start()
+    local t0 = TimeStamp.Now()
+    self:simStep(rubble, dt)
+    self.cpuMs = (self.cpuMs or 0) + t0:getElapsedMs()
+    self.profiler:stop()
+end
+
+---@private
+function AsteroidRubbleSystem:simStep(rubble, dt)
     rubble.time = rubble.time + dt
     local cfg = Config.render.asteroidDebris.rubble
 
@@ -325,6 +411,9 @@ function AsteroidRubbleSystem:onPreSim(e)
     local q = qName and Config.render.asteroidDebris.qualities[qName]
     local cap = q and q.rubblePool or 0
     rubble.maxRocks = q and q.rubbleRocks or 0
+    if q and q.rubbleSeen ~= rubble.seen then
+        rubble.seen, rubble.cellX = q.rubbleSeen, nil
+    end
 
     local ship = self.game.playerShip
     local rbc = ship and ship:isValid() and ship:get(PhysicsComponents.RigidBody)
@@ -332,25 +421,38 @@ function AsteroidRubbleSystem:onPreSim(e)
     if not shipBody or cap == 0 or not AsteroidDebrisSystem:shapes() then
         self:releaseAll(rubble, true)
         rubble.pocket, rubble.rocks, rubble.live, rubble.cellX = nil, {}, {}, nil
-        self.profiler:stop()
         return
     end
     local sp = shipBody:getPos()
 
     -- The pocket the ship is in (or near), and the field's frame
-    local n = AsteroidPockets.near(sp.x, sp.y, sp.z, cfg.seen, 1, nearScratch)
+    local n = AsteroidPockets.near(sp.x, sp.y, sp.z, rubble.seen, 1, nearScratch)
     local near = n > 0 and nearScratch[1] or nil
     if not near then
         if rubble.pocket then
             self:releaseAll(rubble, true)
             rubble.pocket, rubble.rocks, rubble.live, rubble.cellX = nil, {}, {}, nil
         end
-        self.profiler:stop()
         return
     end
     if near.pocket ~= rubble.pocket then
         self:releaseAll(rubble, true)
         rubble.pocket, rubble.field, rubble.cellX = near.pocket, near.field, nil
+        -- Each pocket remembers its own drifted and broken rocks (their keys are its own)
+        rubble.memory = rubble.memory or setmetatable({}, { __mode = "k" })
+        local m = rubble.memory[near.pocket]
+        if not m then
+            m = { drifted = {}, driftedCount = 0, driftOrder = {}, gone = {} }
+            rubble.memory[near.pocket] = m
+        end
+        if rubble.memoryOf then
+            local old = rubble.memoryOf
+            old.drifted, old.driftedCount, old.driftOrder, old.gone =
+                rubble.drifted, rubble.driftedCount, rubble.driftOrder, rubble.gone
+        end
+        rubble.drifted, rubble.driftedCount, rubble.driftOrder, rubble.gone = m.drifted, m.driftedCount, m.driftOrder, m.gone
+        rubble.memoryOf = m
+        rubble.live = {}
     end
     local ox, oy, oz = AsteroidFieldSystem.originOf(rubble.field)
     local sx, sy, sz = sp.x - ox, sp.y - oy, sp.z - oz
@@ -364,48 +466,77 @@ function AsteroidRubbleSystem:onPreSim(e)
     rubble.visible = 1 - t * t * (3 - 2 * t)
     local shipR = rbc:getRadius() * cfg.impact.shipShare
 
-    -- Hits along the ship's path this step, rocks at rest (bodies come below)
+    local tSweep = TimeStamp.Now()
+    -- Hits along the ship's path this step, rocks at rest (bodies come below):
+    -- the rocks seen when there are (they hold every rock near the ship), else
+    -- the lattice along the path (flying fast, none are kept)
     local dx, dy, dz = vel.x * dt, vel.y * dt, vel.z * dt
     local reach = shipR + cfg.radius[2]
-    local x0, x1 = math.floor((math.min(sx, sx + dx) - reach) / cell), math.floor((math.max(sx, sx + dx) + reach) / cell)
-    local y0, y1 = math.floor((math.min(sy, sy + dy) - reach) / cell), math.floor((math.max(sy, sy + dy) + reach) / cell)
-    local z0, z1 = math.floor((math.min(sz, sz + dz) - reach) / cell), math.floor((math.max(sz, sz + dz) + reach) / cell)
-    if (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) <= 512 then
-        local hitList = self.hitList or {}
-        self.hitList = hitList
-        for i = #hitList, 1, -1 do hitList[i] = nil end
-        for iz = z0, z1 do
-            for iy = y0, y1 do
-                for ix = x0, x1 do
-                    self:cellRocks(rubble, rubble.pocket, ix, iy, iz, sx, sy, sz, math.huge, hitList)
+    local speedMs = speed * 1e4
+    if speedMs >= cfg.impact.minSpeed then
+        local lenSq = dx * dx + dy * dy + dz * dz
+        local len = math.sqrt(lenSq)
+        -- One rock hit: damage, and it breaks up or is knocked out of the way
+        local function hitRock(rock)
+            local wx, wy, wz = ox + rock.fx, oy + rock.fy, oz + rock.fz
+            if self:impact(rubble, ship, rock, speedMs, wx, wy, wz) then
+                rubble.gone[rock.key] = true
+                rubble.cellX = nil -- rebuild without it
+            else
+                -- Knocked aside, out of the ship's way (across its path), tumbling faster
+                local t = lenSq > 0 and ((rock.fx - sx) * dx + (rock.fy - sy) * dy + (rock.fz - sz) * dz) / lenSq or 0
+                local qx, qy, qz = rock.fx - (sx + dx * t), rock.fy - (sy + dy * t), rock.fz - (sz + dz * t)
+                local ql = math.sqrt(qx * qx + qy * qy + qz * qz)
+                if ql < 1e-9 then qx, qy, qz, ql = dy - dz, dz - dx, dx - dy, math.max(1e-9, math.sqrt((dy - dz) ^ 2 + (dz - dx) ^ 2 + (dx - dy) ^ 2)) end
+                local clear = (shipR + rock.radius) * 1.3
+                rock.fx, rock.fy, rock.fz = sx + dx * t + qx / ql * clear, sy + dy * t + qy / ql * clear, sz + dz * t + qz / ql * clear
+                rock.rate = rock.rate * 3
+                if not rubble.drifted[rock.key] then
+                    rubble.drifted[rock.key] = rock
+                    rubble.driftedCount = rubble.driftedCount + 1
+                    rubble.driftOrder = rubble.driftOrder or {}
+                    rubble.driftOrder[#rubble.driftOrder + 1] = rock.key
                 end
+                rubble.dirty = true
             end
         end
-        local speedMs = speed * 1e4
-        for _, rock in ipairs(hitList) do
-            if not rock.body then
-                local r = shipR + rock.radius
-                if segDistSq(sx, sy, sz, dx, dy, dz, rock.fx, rock.fy, rock.fz) < r * r then
-                    local wx, wy, wz = ox + rock.fx, oy + rock.fy, oz + rock.fz
-                    if self:impact(rubble, ship, rock, speedMs, wx, wy, wz) then
-                        rubble.gone[rock.key] = true
-                        rubble.cellX = nil -- rebuild without it
-                    elseif speedMs >= cfg.impact.minSpeed and not rubble.drifted[rock.key] then
-                        -- Knocked off its place: it drifts along the ship's way
-                        rock.rate = rock.rate * 3
-                        local k = (shipR + rock.radius) / math.max(1e-9, speed * dt)
-                        rock.fx, rock.fy, rock.fz = rock.fx + dx * k, rock.fy + dy * k, rock.fz + dz * k
-                        rubble.drifted[rock.key] = rock
-                        rubble.driftedCount = rubble.driftedCount + 1
-                        rubble.driftOrder = rubble.driftOrder or {}
-                        rubble.driftOrder[#rubble.driftOrder + 1] = rock.key
-                        rubble.cellX = nil
+        if #rubble.rocks > 0 then
+            -- The rocks seen hold every rock near the ship
+            for _, rock in ipairs(rubble.rocks) do
+                if not rock.body then
+                    local r = shipR + rock.radius
+                    if segDistSq(sx, sy, sz, dx, dy, dz, rock.fx, rock.fy, rock.fz) < r * r then hitRock(rock) end
+                end
+            end
+        else
+            -- None kept (flying fast): the lattice along the path
+            local x0, x1 = math.floor((math.min(sx, sx + dx) - reach) / cell), math.floor((math.max(sx, sx + dx) + reach) / cell)
+            local y0, y1 = math.floor((math.min(sy, sy + dy) - reach) / cell), math.floor((math.max(sy, sy + dy) + reach) / cell)
+            local z0, z1 = math.floor((math.min(sz, sz + dz) - reach) / cell), math.floor((math.max(sz, sz + dz) + reach) / cell)
+            if (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) <= 512 then
+                local c = sweepCandidates
+                c.n = 0
+                local mx, my, mz = sx + dx * 0.5, sy + dy * 0.5, sz + dz * 0.5
+                local half = 0.5 * len + reach
+                for iz = z0, z1 do
+                    for iy = y0, y1 do
+                        for ix = x0, x1 do
+                            self:cellRocks(rubble, rubble.pocket, ix, iy, iz, mx, my, mz, half, c)
+                        end
+                    end
+                end
+                for i = 1, c.n do
+                    local r = shipR + (c.rock[i] and c.rock[i].radius or c.r[i])
+                    if segDistSq(sx, sy, sz, dx, dy, dz, c.fx[i], c.fy[i], c.fz[i]) < r * r then
+                        local rock = recordOf(c, i)
+                        if not rock.body then hitRock(rock) end
                     end
                 end
             end
         end
     end
-
+    self:part("sweep", tSweep)
+    local tBodies = TimeStamp.Now()
     -- Bodies' hits: closing on the ship faster than the threshold, touching this step
     for _, b in ipairs(rubble.pool) do
         local rock = b.rock
@@ -426,19 +557,35 @@ function AsteroidRubbleSystem:onPreSim(e)
         end
     end
 
+    self:part("bodyHits", tBodies)
+    local tRebuild = TimeStamp.Now()
     -- The rocks seen: rebuilt when the ship enters another lattice cell
     local cx, cy, cz = math.floor(sx / cell), math.floor(sy / cell), math.floor(sz / cell)
     if fast then
         self:releaseAll(rubble, true)
         rubble.rocks, rubble.live, rubble.cellX = {}, {}, nil
-        self.profiler:stop()
         return
     end
     if cx ~= rubble.cellX or cy ~= rubble.cellY or cz ~= rubble.cellZ then
+        -- From the next cell over: only what came into reach; else all of it
+        local from = nil
+        if rubble.cellX and math.abs(cx - rubble.cellX) <= 1 and math.abs(cy - rubble.cellY) <= 1
+            and math.abs(cz - rubble.cellZ) <= 1 and not rubble.fullRebuild then
+            from = { rubble.cellX, rubble.cellY, rubble.cellZ }
+        end
+        rubble.fullRebuild = false
         rubble.cellX, rubble.cellY, rubble.cellZ = cx, cy, cz
-        self:rebuild(rubble, sx, sy, sz)
+        local t0 = TimeStamp.Now()
+        self:rebuild(rubble, sx, sy, sz, cx, cy, cz, from)
+        local ms = t0:getElapsedMs()
+        self.rebuilds = self.rebuilds or { full = 0, step = 0, worst = 0 }
+        local r = self.rebuilds
+        if from then r.step = r.step + 1 else r.full = r.full + 1 end
+        r.worst = math.max(r.worst, ms)
     end
 
+    self:part("rebuild", tRebuild)
+    local tPool = TimeStamp.Now()
     -- Bodies: taken back from rocks that fell behind, given to the nearest without one
     local bodiesR = cfg.bodies
     local shipMass = shipBody:getMass()
@@ -467,7 +614,14 @@ function AsteroidRubbleSystem:onPreSim(e)
             end
         end
     end
-    self.profiler:stop()
+    self:part("pool", tPool)
+end
+
+---Adds the time since `t0` to part `name` of the measured CPU time (stats).
+---@private
+function AsteroidRubbleSystem:part(name, t0)
+    self.parts = self.parts or {}
+    self.parts[name] = (self.parts[name] or 0) + t0:getElapsedMs()
 end
 
 local shader, ParamsType, matGroup
@@ -486,11 +640,15 @@ end
 -- Write rock `i` (0-based) of the data texture: its turn x radius, its centre
 -- relative to the anchor, its spin
 local function writeRock(f, i, rock, ax, ay, az, rot, px, py, pz)
-    local m = Matrix.FromPosRotScale(Vec3f(0, 0, 0), rot, rock.radius)
+    -- The turn's columns (as Matrix.FromPosRotScale has them) x the radius
+    local x, y, z, w, s = rot.x, rot.y, rot.z, rot.w, rock.radius
     local b = i * 20
-    f[b + 0], f[b + 1], f[b + 2], f[b + 3] = m.m[0], m.m[1], m.m[2], rock.jitter
-    f[b + 4], f[b + 5], f[b + 6], f[b + 7] = m.m[4], m.m[5], m.m[6], 0
-    f[b + 8], f[b + 9], f[b + 10], f[b + 11] = m.m[8], m.m[9], m.m[10], 0
+    f[b + 0], f[b + 1], f[b + 2], f[b + 3] =
+        (1 - 2 * (y * y + z * z)) * s, 2 * (x * y + w * z) * s, 2 * (x * z - w * y) * s, rock.jitter
+    f[b + 4], f[b + 5], f[b + 6], f[b + 7] =
+        2 * (x * y - w * z) * s, (1 - 2 * (x * x + z * z)) * s, 2 * (y * z + w * x) * s, 0
+    f[b + 8], f[b + 9], f[b + 10], f[b + 11] =
+        2 * (x * z + w * y) * s, 2 * (y * z - w * x) * s, (1 - 2 * (x * x + y * y)) * s, 0
     f[b + 12], f[b + 13], f[b + 14], f[b + 15] = px - ax, py - ay, pz - az, rock.radius
     if rock.body then
         f[b + 16], f[b + 17], f[b + 18], f[b + 19] = 0, 1, 0, 0
@@ -502,6 +660,14 @@ end
 ---Each frame: the rocks' data texture (rocks a body moves rewritten every frame,
 ---the others when the set changes) and the per-shape draw lists.
 function AsteroidRubbleSystem:onPreRender()
+    local t0 = TimeStamp.Now()
+    self:frameUpdate()
+    self:part("frame", t0)
+    self.cpuMs = (self.cpuMs or 0) + t0:getElapsedMs()
+end
+
+---@private
+function AsteroidRubbleSystem:frameUpdate()
     local rubble = self:component()
     if not rubble then return end
     local rocks = rubble.rocks
@@ -600,7 +766,7 @@ function AsteroidRubbleSystem:draw(rubble)
             p.originRelEye.y = oy + rubble.anchor[2] - eye.y
             p.originRelEye.z = oz + rubble.anchor[3] - eye.z
             p.spinClock.x = AsteroidSpinSystem.clock()
-            p.fadeSphere.x, p.fadeSphere.y, p.fadeSphere.z, p.fadeSphere.w = sp.x - eye.x, sp.y - eye.y, sp.z - eye.z, cfg.seen
+            p.fadeSphere.x, p.fadeSphere.y, p.fadeSphere.z, p.fadeSphere.w = sp.x - eye.x, sp.y - eye.y, sp.z - eye.z, rubble.seen
             p.fadeParams.x, p.fadeParams.y = 1 - cfg.fade, rubble.visible
             AsteroidProcMesh.writeSurface(p, shape.spec)
             pass:drawInstancedIndices(mesh, rubble.lists[v], count)
@@ -608,14 +774,34 @@ function AsteroidRubbleSystem:draw(rubble)
     end
 end
 
----What the testbed logs: rocks seen, bodies in use, hits and damage so far.
----@return integer rocks, integer bodies, integer hits, number damage
+---What the testbed logs: rocks seen, bodies in use, hits and damage so far, and
+---the CPU time (ms) the system took since the last call.
+---@return integer rocks, integer bodies, integer hits, number damage, number cpuMs
 function AsteroidRubbleSystem:stats()
     local rubble = self:component()
-    if not rubble then return 0, 0, 0, 0 end
+    local ms = self.cpuMs or 0
+    self.cpuMs = 0
+    if self.parts then
+        local out = {}
+        for k, v in pairs(self.parts) do out[#out + 1] = string.format("%s %.2f", k, v) end
+        table.sort(out)
+        local r = self.rebuilds
+        if r then
+            out[#out + 1] = string.format("rebuilds %d full + %d step, worst %.1f", r.full, r.step, r.worst)
+            self.rebuilds = nil
+        end
+        local ship = self.game and self.game.playerShip
+        local rbc = ship and ship:isValid() and ship:get(PhysicsComponents.RigidBody)
+        if rbc and rbc:getRigidBody() then
+            out[#out + 1] = string.format("ship speed %.1f m/s", rbc:getRigidBody():getSpeed() * 1e4)
+        end
+        self.partsText = table.concat(out, ", ")
+        self.parts = {}
+    end
+    if not rubble then return 0, 0, 0, 0, ms end
     local used = 0
     for _, b in ipairs(rubble.pool) do if b.rock then used = used + 1 end end
-    return #rubble.rocks, used, rubble.hits, rubble.damage
+    return #rubble.rocks, used, rubble.hits, rubble.damage, ms
 end
 
 return AsteroidRubbleSystem()
