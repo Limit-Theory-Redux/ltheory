@@ -6,8 +6,9 @@
    for the passes that hold them: light/fog_fill (per froxel) and light/fog_detail
    (per pixel, for the detail the froxels can't hold).
 
-   A storm is a sphere of billowing lumps, dense with crisp cauliflower skins,
-   ragged at its edge. Like a cumulus it is lit from outside: its lumps' skins glow in its own colour and catch the
+   A storm is a cluster of lobes (a broad base, shoulders, towers rising toward
+   the star, an anvil on the tallest) in a sphere, filled with billowing lumps
+   dense with crisp cauliflower skins, ragged at its edge. Like a cumulus it is lit from outside: its lumps' skins glow in its own colour and catch the
    star's light on the side facing the star, while their cores, buried under the
    cloud around them, stay dark. Charged streaks run through it, and a strike
    lights the cloud round it.
@@ -26,13 +27,69 @@
                                        point twice (light/fog_detail)
 ----------------------------------------------------------------------------- */
 
-// The cloud at q (the storm's own space: the unit sphere), 0..1: big lumps folded by finer
-// ones, churning, thinning out to the edge, torn into wisps at the finest scale. `fine` is the
+// The storm's frame: up toward the star (its towers rise into the light), its
+// sides turned by its seed
+void stormFrame(float seed, out vec3 U, out vec3 S, out vec3 W) {
+  U = lightDir;
+  vec3 s0 = normalize(cross(U, abs(U.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+  vec3 w0 = cross(U, s0);
+  float a = seed * 2.399;
+  S = cos(a) * s0 + sin(a) * w0;
+  W = cross(U, S);
+}
+
+float stormHash(float n) {
+  return fract(sin(n) * 43758.5453);
+}
+
+// One lobe (an ellipsoid, centre c and radii r in the storm's frame) at l
+void stormLobe(vec3 l, vec3 c, vec3 r, inout float best, inout vec3 bestC) {
+  vec3 e = (l - c) / r;
+  float b = 1.0 - dot(e, e);
+  if (b > best) {
+    best = b;
+    bestC = c;
+  }
+}
+
+// The storm's body at q (its unit sphere), 1 at a lobe's centre, 0 at its skin,
+// below outside: a broad base, shoulders round it, a tall tower and a lower one
+// rising toward the star, an anvil spread on the tall one's top, each storm's
+// its own (its seed). `centre` the centre of the lobe q lies deepest in.
+float stormBody(vec3 q, float seed, out vec3 centre) {
+  vec3 U, S, W;
+  stormFrame(seed, U, S, W);
+  // x, z the sides, y up; the lobes laid out to fill the sphere
+  vec3 l = vec3(dot(q, S), dot(q, U), dot(q, W)) / 1.12;
+  float best = -1e9;
+  vec3 c = vec3(0.0);
+  stormLobe(l, vec3(0.0, -0.25, 0.0), vec3(0.78, 0.42, 0.78), best, c);
+  for (int i = 0; i < 3; i++) {
+    float h = stormHash(seed * 7.13 + float(i) * 3.7);
+    float a = 6.2832 * stormHash(seed * 3.1) + float(i) * 2.1 + h;
+    float r = 0.3 + 0.1 * h;
+    stormLobe(l, vec3(0.42 * cos(a), -0.05 + 0.15 * h, 0.42 * sin(a)), vec3(r), best, c);
+  }
+  float b = 6.2832 * stormHash(seed * 5.3 + 1.0);
+  vec2 tall = 0.15 * vec2(cos(b), sin(b));
+  stormLobe(l, vec3(tall.x, 0.32, tall.y), vec3(0.3, 0.5, 0.3), best, c);
+  stormLobe(l, vec3(-0.27 * cos(b + 0.8), 0.16, -0.27 * sin(b + 0.8)), vec3(0.28, 0.38, 0.28), best, c);
+  stormLobe(l, vec3(tall.x * 1.6, 0.72, tall.y * 1.6), vec3(0.36, 0.11, 0.36), best, c);
+  centre = (c.x * S + c.y * U + c.z * W) * 1.12;
+  return best;
+}
+
+// The cloud at q (the storm's own space: the unit sphere), 0..1: its body (stormBody) filled
+// with big lumps folded by finer ones, churning, thinning out to the edge, torn into wisps at
+// the finest scale. `fine` is the
 // froxel's size in the storm's radii: noise finer than it gives its mean. `wisps` false
 // leaves the wisps out (the probes toward the star: their shade is soft anyway).
 float stormCloud(vec3 q, float seed, float fine, bool wisps) {
-  float r2 = dot(q, q);
-  if (r2 >= 1.0) return 0.0;
+  if (dot(q, q) >= 1.0) return 0.0;
+  vec3 centre;
+  float body = stormBody(q, seed, centre);
+  // The large forms reach at most this far past a lobe's skin
+  if (body <= -0.3) return 0.0;
   vec3 drift = vec3(0.07, 0.03, -0.05) * time;
   vec3 so = vec3(seed, seed * 0.73 + 17.0, seed * 1.37 + 31.0);
   vec3 w = q * 2.0 + drift + seed;
@@ -41,8 +98,7 @@ float stormCloud(vec3 q, float seed, float fine, bool wisps) {
   // Cauliflower lumps: the smooth noise folded with the billows
   vec4 lumps = noiseAt(w, fine * 2.0);
   float n = 0.72 * mix(lumps.r, lumps.b, 0.55) + 0.28 * noiseAt(w * 2.7 - drift, fine * 5.4).a;
-  // A ragged silhouette: the large forms eat into the sphere's edge
-  float body = 1.0 - r2;
+  // A ragged silhouette: the large forms eat into the lobes' edges
   float edge = body - 0.35 * (warp.a - 0.5) - 0.25 * (lumps.a - 0.5);
   float d = smoothstep(0.46, 0.56, n * (0.55 + 0.6 * body) + 0.22 * body) * smoothstep(0.0, 0.3, edge);
   if (!wisps) return d * mix(1.0, 0.45, 0.6 * (1.0 - d));
@@ -75,8 +131,11 @@ vec3 stormShade(int k, vec3 q, float fine, float vis) {
   float nearD = stormCloud(q + lightDir * 0.06, seed, probeFine, false);
   float farD = stormCloud(q + lightDir * 0.25, seed, probeFine, false);
   float sun = exp(-1.6 * sigmaR * (nearD * 0.06 + farD * 0.19)) * vis;
-  // And one outward, toward the storm's edge
-  float outD = stormCloud(q + q * inversesqrt(max(dot(q, q), 0.04)) * 0.18, seed, probeFine, false);
+  // And one outward, from the centre of its lobe toward the lobe's edge
+  vec3 centre;
+  stormBody(q, seed, centre);
+  vec3 away = q - centre;
+  float outD = stormCloud(q + away * inversesqrt(max(dot(away, away), 1e-4)) * 0.18, seed, probeFine, false);
   float bare = exp(-sigmaR * 0.18 * outD);
   return vec3(sun, bare, stormCharge(q, seed, fine));
 }
