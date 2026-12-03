@@ -12,7 +12,8 @@
    pixel's size and at the froxel's, under the same light. The difference is the
    detail the grid can't hold: the filaments, the sharp rims, the dark lanes, the
    storms' wisps and lump edges.
-   The lighting composite adds it to what the grid gives (light/composite).
+   light/fog_detail_resolve averages it over the frames, and the lighting
+   composite adds it to what the grid gives (light/composite).
    Whatever stands in the fog in front of the nebula (a storm) hides the detail
    as it hides the nebula: it is dimmed by how much less the grid lets through to
    where the ray enters the nebula than the haze alone would. A storm's detail is
@@ -27,7 +28,11 @@
    outColor, the backdrop: rgb the same, less the nebula's colour the haze added
              (the backdrop is the nebula itself); a times what all but the haze
              let through
+   outDist:  r how far along the ray the detail lies (its light's mean), for
+             light/fog_detail_resolve to find it in the frame before
 ----------------------------------------------------------------------------- */
+
+layout(location = 1) out vec4 outDist;
 
 in vec3 worldOrigin;
 in vec3 worldDir;
@@ -38,7 +43,8 @@ layout(std140) uniform Params {
     int steps;            // samples through the nebulae's span (the fog quality's; 0: no detail)
     vec3 lightColor;
     int blobCount;
-    vec4 grid;            // xy froxels across the screen (the sky atlas's tiles)
+    vec4 grid;            // xy froxels across the screen (the sky atlas's tiles), z where along
+                          // each step this frame marches (0..1, with each pixel's own offset)
     vec4 nebulaOrigin;    // xyz the eye in the nebulae's large forms (cells), w world units per cell
     vec4 nebulaDetail;    // xyz the eye in their fine filaments (cells), w world units per cell
     vec4 nebulaLook;      // x the gas's glow, y its opacity, z the dust's opacity, w how much dust
@@ -110,7 +116,11 @@ void main() {
   vec3 dS = vec3(0.0);
   float ratio = 1.0;
   const int MAX_STEPS = 16;
-  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  // Each pixel's own offset along the steps (interleaved gradient noise), moved on
+  // each frame: light/fog_detail_resolve averages the frames
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + grid.z);
+  // Where the detail lies, weighted by the light it sends (for the resolve's reprojection)
+  float wSum = 0.0, wtSum = 0.0;
   // A pixel and a froxel, across, per unit of distance
   float pixel = 2.0 / (float(dsize.y) * 0.25 * mProj[1][1]);
   float froxel = 2.0 / (grid.y * mProj[1][1]);
@@ -140,6 +150,9 @@ void main() {
         float af = exp(-sf * dt), ac = exp(-sc * dt);
         Sf += Tf * lf * (sf > 1e-9 ? (1.0 - af) / sf : dt);
         Sc += Tc * lc * (sc > 1e-9 ? (1.0 - ac) / sc : dt);
+        float w = Tc * dot(lc, vec3(1.0)) * dt + 1e-30;
+        wSum += w;
+        wtSum += w * t;
         Tf *= af;
         Tc *= ac;
       }
@@ -180,6 +193,9 @@ void main() {
       float af = exp(-sf * dt), ac = exp(-sc * dt);
       Sf += Tf * lf * (sf > 1e-9 ? (1.0 - af) / sf : dt);
       Sc += Tc * lc * (sc > 1e-9 ? (1.0 - ac) / sc : dt);
+      float w = Tc * dot(lc, vec3(1.0)) * dt + 1e-30;
+      wSum += w;
+      wtSum += w * t;
       Tf *= af;
       Tc *= ac;
     }
@@ -197,4 +213,6 @@ void main() {
     ratio *= sky.y;
   }
   outColor = vec4(dS, ratio);
+  // No detail: where the surface is, or the backdrop (far enough to move only as the view turns)
+  outDist = vec4(wSum > 0.0 ? wtSum / wSum : (backdrop ? 1e7 : depth), 0.0, 0.0, 0.0);
 }
