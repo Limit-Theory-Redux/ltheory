@@ -1,6 +1,6 @@
 # HUD profile
 
-The HUD profile says which [HUD elements](hud-elements.md) show and where. It
+The HUD profile says which [HUD elements](hud-elements.md) show, when and where. It
 lives in `hud.json`, next to `user.ini` in the game's data folder, so the player
 can read it and share it.
 `script/UI/HmGui/Components/Hud/HudProfile.lua` reads and writes it.
@@ -13,6 +13,7 @@ can read it and share it.
   "version": 1,
   "name": "Limited",
   "preset": "limited",
+  "changed": false,
   "reference": [1920, 1080],
   "mode": "roaming",
   "order": ["roaming"],
@@ -20,7 +21,8 @@ can read it and share it.
     "roaming": {
       "name": "Roaming",
       "items": [
-        { "element": "speed-tape", "anchor": "ret", "x": 960, "y": 540, "size": 1, "text": 1, "opacity": 1 }
+        { "element": "speed-tape", "show": "popup",
+          "anchor": "ret", "x": 960, "y": 540, "size": 1, "text": 1, "opacity": 1 }
       ]
     }
   }
@@ -33,7 +35,12 @@ can read it and share it.
   id and its place (an anchor, a point on the 1920 x 1080 reference, a size and a
   text size; see [HUD elements](hud-elements.md)). An element that follows things
   in space has no place.
-- **Opacity** is kept but not drawn: HmGui can't fade a whole element's layer yet.
+- **When it shows:** an item's `show` is `"always"`, `"popup"` (while it has
+  news, and the popup time after) or `"hidden"`. See
+  [HUD elements](hud-elements.md) for how a popup fades.
+- **Opacity** is how much the element shows at most, from 0 to 1.
+- **Changed:** `changed` is true once the player has changed the profile from
+  its preset.
 - **The text:** keys are written in sorted order with two-space indents, so a
   file read and written again is the same text.
 - **The JSON codec:** `script/Shared/Json.lua` reads and writes it. It's plain
@@ -41,12 +48,27 @@ can read it and share it.
 
 ## Presets
 
-A profile starts from a preset. The built-in ones are Off (no elements),
-Limited (the default) and Full. Which elements pop up and which always show,
-per mode, is not in the profile yet, so Limited and Full hold the same elements.
+A profile starts from a preset. Each preset lists every element, at its
+default place:
 
-Settings > HUD picks the preset, kept in user.ini as `GameState.ui.hudPreset`.
-The tab's Reset goes back to Limited.
+| Preset | Shows |
+|---|---|
+| Off | every element hidden |
+| Limited (the default) | little on screen: the speed tape, your ship, the travel drive and autopilot line, the zone, the radar, the target panel and the contacts in view pop up; the camera label, the edge glow and the target brackets always show; the edge markers are hidden |
+| Full | every element, always |
+
+## Settings > HUD
+
+- **The preset:** the tab picks it, kept in user.ini as `GameState.ui.hudPreset`.
+- **The popup time:** how long a popup stays after its news
+  (`GameState.ui.hudPopupTime`, 5 s by default).
+- **The elements:** a row for each, with its news and a switch for when it
+  shows. A change marks the profile changed ("Limited, with your changes").
+- **Back and Reset:** Back's undo puts the profile back as it was when the tab
+  opened. Reset goes back to Limited and the default popup time, and drops the
+  changes.
+
+The sensor's elements show only where the player's ship has a sensor.
 
 ## Reading and writing
 
@@ -57,8 +79,11 @@ The tab's Reset goes back to Limited.
 - **A broken file** (not JSON, another format or version, no usable mode): a
   warning is logged and Limited is used. On the next save its text goes to
   `hud_backup.json` before the file is replaced.
-- **Elements the game doesn't know** are left out with a warning. Numbers are
-  kept within their ranges.
+- **Elements the game doesn't know** are left out with a warning, and so is a
+  second item for the same element. Numbers are kept within their ranges.
+- **What a file leaves out** comes from its preset: an item without a show (or
+  with one the game doesn't know), and the elements a mode doesn't list. Such a
+  file, from an older game, is written again, complete, at the next save.
 
 Nothing in the file stops the game.
 
@@ -67,19 +92,30 @@ local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
 
 local item = HudProfile.item("zone-line")   -- nil while the mode shown doesn't list it
 local place = item and HudProfile.placeOf(item)
-HudProfile.save()                             -- writes hud.json if it doesn't hold the profile in use
+local show = HudProfile.show("radar")       -- "always", "popup" or "hidden"
+HudProfile.setShow("radar", "always")       -- changes the profile
+HudProfile.save()                           -- writes hud.json if it doesn't hold the profile in use
 ```
 
-The In_Game view shows each flight element while the profile's mode lists it,
-at the profile's place.
+`HudProfile.snapshot()`, `differsFrom(snapshot)` and `restore(snapshot)` keep and
+put back the profile as it was. `HudProfile.reset()` starts it over from its
+preset.
+
+The In_Game view shows each flight element as the profile's mode says, at its
+place and opacity, and `UIComponent.SensorHud` the sensor's.
 
 ## Checks
 
 The `HudProfileTest` app checks:
 - the JSON codec;
-- that every preset survives writing and reading unchanged;
-- that checking a profile leaves out unknown elements and keeps numbers in range;
-- that the pick wins, a missing file gets written, and a broken one is replaced.
+- that every preset survives writing and reading unchanged, lists every
+  element at its default place, and shows each as the table above says;
+- that checking a profile leaves out unknown elements and repeats, keeps numbers
+  in range, and fills in what a file leaves out from its preset;
+- that the pick wins, a missing file gets written, an older one is written
+  again, and a broken one is replaced;
+- that a changed show is kept and saved, a snapshot puts the profile back, and a
+  reset drops the changes.
 
 Test apps have data folders of their own, so the test never touches the game's
 `hud.json`.
