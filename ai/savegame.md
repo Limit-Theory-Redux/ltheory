@@ -92,9 +92,10 @@ Measured on an M1 Air (release build, JIT off), while other game runs shared the
 
 Through the frame loop (`Save/GameSaveTest`, asynchronous save and load): a save's longest frame
 is 48 ms for the Galaxy game and 204 ms with 1,500 more ships, the rest of the capture spread over
-frames and the write in the background. A load's longest frame is under a second, down from the
-whole load in one frame; it is one moon's surface generation (about 1 s each, about 45 bodies, 35 to
-45 s in all), which New Game pays too and which belongs to the generators, not the save.
+frames and the write in the background. Most of a load is the star system's generation, about 0.6 s of GPU
+time per planet or moon surface (35 to 45 s in all), which New Game pays too. Run in a task (a load,
+New Game from the menu), each surface is generated a slice of each frame at a time (`TexGenJob`,
+`GenUtil.STEP_SECONDS`), so the loading screen keeps drawing.
 
 A load at scale is spent rebuilding hulls (ship mesh, convex decomposition and turrets, from the
 generators' caches): about what spawning those ships cost when the game began. The rest of the

@@ -146,7 +146,7 @@ end
 ---@diagnostic disable-next-line: duplicate-set-field
 function LimitTheoryRedux:onInit()
     -- Expose the scene builder to the main menu (New Game button)
-    GameState.startGame = function(seed, scenario) self:startGame(seed, scenario, { timelapse = true }) end
+    GameState.startGame = function(seed, scenario) self:newGame(seed, scenario) end
     -- The save sections of the game itself (seed, scenario, galaxy, the player's ship) read this state.
     GameSave.attach(self)
 
@@ -608,9 +608,12 @@ function LimitTheoryRedux:buildScene(timelapse, load)
     self.historyTimelapse = nil
     self.pendingDensity = nil
     if load then return end
+    -- New Game runs as a task (`newGame`): its frames are drawn between the steps of the start.
+    FrameScheduler:checkpoint()
     self:spawnPlayerShip()
     -- The player owns the ship, with an account and a hold (doc/script/player.md).
     PlayerManager:begin(self.playerShip)
+    FrameScheduler:checkpoint()
     if self.scenario.stations ~= false then
         -- The system's planned economy, at the New Game density; plain stations when it has none.
         local density = self.scenario.economyDensity or GameState.gen.economyDensity or 0
@@ -622,6 +625,7 @@ function LimitTheoryRedux:buildScene(timelapse, load)
             local Genesis = require("Modules.History").Genesis
             Genesis:seed(self.seed, years, gen.historySystems or 200, self.galaxy, every,
                 self.scenario.historySettleDifficulty or gen.historySettleDifficulty)
+            FrameScheduler:checkpoint()
             local last = Genesis.last
             if last and last.frames then
                 self.historyTimelapse = HistoryTimelapse(self.galaxy, last.model, last.frames, last.annals,
@@ -1635,6 +1639,7 @@ function LimitTheoryRedux:loadGame(path)
         if job.holding then
             job.holding = false
             GameState:ReleaseSim("load")
+            GameState:ReleaseScene("load")
             FrameScheduler.budgetMs = job.budget
         end
         job.done, job.ok = true, ok and not job.error
@@ -1688,9 +1693,10 @@ function LimitTheoryRedux:runLoad(job, path)
     job.backdrop = UIPageLoadingGame.backdropOf(save)
 
     -- From here the running game ends: the loading screen shows and the world holds still while
-    -- the save's is built, a frame's budget at a time.
+    -- the save's is built, a frame's budget at a time; the scene's own systems wait for it too.
     job.started, job.holding, job.budget = true, true, FrameScheduler.budgetMs
     GameState:HoldSim("load")
+    GameState:HoldScene("load")
     FrameScheduler.budgetMs = math.max(job.budget, SaveGame.FRAME_BUDGET_MS)
     UIRouter:setCurrentPage("Loading_Game")
     job.label, job.fraction = "Ending the current game", 0.06
@@ -1706,12 +1712,63 @@ function LimitTheoryRedux:runLoad(job, path)
     -- Generating the star system's bodies (their surfaces) takes most of a load.
     SolarSystemVisualizer.onProgress = function(done, total)
         job.fraction = 0.1 + 0.6 * done / math.max(1, total)
-        job.label = format("Generating the star system (%d of %d bodies)", done, total)
+        job.label = format("Generating the star system (%d of %d bodies)", math.floor(done), total)
     end
     local ok, err = pcall(self.startGame, self, GameSave.parseSeed(game.seed), scenario, { load = save,
         onProgress = function(fraction, label) job.fraction, job.label = 0.7 + 0.3 * fraction, label end })
     SolarSystemVisualizer.onProgress = nil
     if not ok then error(err, 0) end
+end
+
+--- New Game from the menu, without stopping the frames: a task (`FrameScheduler`) builds the new
+--- game's world a frame's budget at a time (each body's surface a slice at a time) behind the loading
+--- screen (`loadJob`), the new galaxy turning behind it once it is generated. The history's timelapse,
+--- when New Game's settings ask for one, plays after it. Returns at once; false when a save or a load
+--- is under way.
+---@param seed integer|nil
+---@param scenario table|nil
+---@return boolean ok
+function LimitTheoryRedux:newGame(seed, scenario)
+    if self:saveOrLoadRunning() then return false end
+    scenario = scenario or Scenarios.default
+    local job = { kind = "new", title = "NEW GAME", name = scenario.galaxy and "A new galaxy" or scenario.name or "",
+        label = "Generating the galaxy",
+        fraction = 0, done = false, started = true, holding = true, budget = FrameScheduler.budgetMs }
+    self.loadJob = job
+    SaveGame.loading = job
+    GameState:HoldSim("load")
+    GameState:HoldScene("load")
+    FrameScheduler.budgetMs = math.max(job.budget, SaveGame.FRAME_BUDGET_MS)
+    UIRouter:setCurrentPage("Loading_Game")
+    FrameScheduler:spawn("new game", function()
+        -- The galaxy is generated before the star system's bodies: it turns behind the rest.
+        SolarSystemVisualizer.onProgress = function(done, total)
+            if not job.backdrop and self.galaxy then
+                job.backdrop = UIPageLoadingGame.backdropOfGalaxy(self.galaxy, self.galaxySystem, nil, "YOU START IN")
+                job.subtitle = format("%d systems   ·   %d clusters   ·   seed %s", #self.galaxy.systems,
+                    #(self.galaxy.clusters or {}), GameSave.seedText(self.seed))
+            end
+            job.fraction = 0.05 + 0.85 * done / math.max(1, total)
+            job.label = done < total and format("Generating the star system (%d of %d bodies)", math.floor(done), total)
+                or "Placing the stations and ships"
+        end
+        local ok, err = xpcall(function()
+            FrameScheduler:nextFrame()
+            self:startGame(seed, scenario, { timelapse = true })
+        end, debug.traceback)
+        SolarSystemVisualizer.onProgress = nil
+        job.holding = false
+        GameState:ReleaseSim("load")
+        GameState:ReleaseScene("load")
+        FrameScheduler.budgetMs = job.budget
+        job.done, job.ok = true, ok
+        if not ok then
+            Log.Warn("New game failed: %s", tostring(err))
+            pcall(function() self:endGame() end)
+            self:initMainMenu()
+        end
+    end)
+    return true
 end
 
 --- A load started from a menu (`loadGame`): false and why when one can't start now. Whether the

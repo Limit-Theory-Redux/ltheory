@@ -16,6 +16,8 @@ function UIRouter:__init()
 end
 
 function UIRouter:registerEvents()
+    -- The pages (the loading screen's among them) are built while a scene is (`GameState:HoldScene`).
+    self.runsWithoutScene = true
     EventBus:subscribe(Event.Input, self, self.input)
     EventBus:subscribe(Event.Render, self, self.update)
 end
@@ -38,10 +40,11 @@ function UIRouter:update(dt)
     Gui:beginGui(GameState.render.resX, GameState.render.resY)
     Profiler.Begin('UIRouter.Update')
     if self.currentPage then
-        -- Dim the scene behind the page for readability, unless the active
-        -- view opts out (in-game HUD overlay, idle screensaver).
+        -- Dim the scene behind the page for readability, unless the page or
+        -- its active view opts out (in-game HUD overlay, idle screensaver,
+        -- the loading screen, which draws its own backdrop).
         local view = self.currentPage.currentView
-        if not (view and view.noDarken) then
+        if not (self.currentPage.noDarken or (view and view.noDarken)) then
             Darken:draw()
         end
         self.currentPage:update(dt) --! should get delta time from the event, but event bus does not support payloads currently
