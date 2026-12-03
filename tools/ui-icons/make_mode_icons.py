@@ -24,9 +24,9 @@ OUT = os.path.join(HERE, '..', '..', 'res', 'tex2d', 'mode-icon')
 ICON_SIZE, ICON_FILL = 128, 120
 GLOW_SIZE, GLOW_FILL, GLOW_BLUR = 64, 48, 3
 
-# The icons, in the order of the drawing; the HUD's list is HudModeIcons.NAMES
+# The icons, in the order of the drawing: the modes' (HudModeIcons.NAMES), then the quick switcher's Auto
 NAMES = ['roaming', 'travel', 'scanning', 'combat', 'docking', 'damaged', 'clean', 'full', 'off', 'star',
-         'mining', 'trade', 'eye', 'flag']
+         'mining', 'trade', 'eye', 'flag', 'auto']
 
 
 def render(shapes, box, size, fill):

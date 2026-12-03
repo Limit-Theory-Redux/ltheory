@@ -36,6 +36,7 @@
 --   target   a new target
 --   scan     the sensor scans
 --   pulse    the sensor sent a pulse
+--   mode     the HUD's mode changed (noted from outside, with `note`)
 -- A value seen for the first time (a new ship, the first refresh) is no event,
 -- except in the sensor's picture: what it hears, knows and targets is news
 -- the first time too (a first pulse age is not).
@@ -266,6 +267,13 @@ end
 function HudFeeds:since(name)
     local at = self.events[name]
     return at and self.time - at or math.huge
+end
+
+--- Notes event `name` now, for news the feeds don't see themselves: the HUD's
+--- mode changing (`mode`).
+---@param name string
+function HudFeeds:note(name)
+    happened(self, name)
 end
 
 --- Notes the events in the feeds just refreshed (flight, ship, navigation,

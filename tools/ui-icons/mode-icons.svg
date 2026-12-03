@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- HUD mode icons: line icons on a 48 x 48 grid, one group per icon (its id is the icon's name), each
-     with an invisible <name>-box rect that is its grid. make_mode_icons.py renders them into textures. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="784" height="48" viewBox="0 0 784 48">
+<!-- HUD mode icons, and the quick switcher's Auto: line icons on a 48 x 48 grid, one group per icon (its id
+     is the icon's name), each with an invisible <name>-box rect that is its grid. make_mode_icons.py renders
+     them into textures. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="48" viewBox="0 0 840 48">
   <g fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
     <g id="roaming">
       <rect id="roaming-box" x="0" y="0" width="48" height="48" stroke="none"/>
@@ -63,6 +64,10 @@
     <g id="flag" transform="translate(728 0)">
       <rect id="flag-box" x="0" y="0" width="48" height="48" stroke="none"/>
       <path d="M13 41V8M13 9h21l-5 7 5 7H13"/>
+    </g>
+    <g id="auto" transform="translate(784 0)">
+      <rect id="auto-box" x="0" y="0" width="48" height="48" stroke="none"/>
+      <path d="M37 16.5A15 15 0 1 0 39 27"/><path d="M38.5 9.5v7.5H31"/><path d="M18.5 31l5.5-13 5.5 13M20.6 26h6.8"/>
     </g>
   </g>
 </svg>
