@@ -3,6 +3,7 @@
 #include math
 #include draw_block
 #include space_fog
+#include fog
 
 /* -- Planetary ring --------------------------------------------------------------
    A flat annulus (Primitive.Ring, the ring plane is the object's xz plane with
@@ -30,8 +31,9 @@
        Its single scattering integrates to the flat model's, so the switch
        between the two is not visible (the hybrid of Kitten Space Agency's
        rings, which match a cheap far model to a raymarched near one).
-     * The space fog (include/space_fog.glsl) the composite puts on opaque
-       things, so the ring sits in the same haze as its planet.
+     * The space fog (include/fog.glsl) at the ring's own depth, as the
+       composite puts it on opaque things: the ring sits in the same fog as
+       its planet.
 ----------------------------------------------------------------------------- */
 
 #define time (drawUser[0].x)      // ring rotation time (per draw)
@@ -257,10 +259,8 @@ void main() {
     }
     float alpha = outAlpha * perspectiveFade;
 
-    // The same haze as the planet behind (the composite fogs opaque things),
-    // and the sun's glow in it, which the backdrop round the ring has too.
-    vec3 Vw = normalize(pos - eye);
-    color = spaceFog(color, Vw, viewDist) + spaceFogGlow(Vw, viewDist);
+    // The same fog as the planet behind (the composite fogs opaque things)
+    color = applyFog(color, pos);
 
     setAlbedo(color);
     setAlpha(clamp(alpha, 0.0, 1.0));

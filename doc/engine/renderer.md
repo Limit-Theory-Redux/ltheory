@@ -145,19 +145,6 @@ uniform sampler2D src;
   `TexUsage.Data` (`Tex2D.Create(w, h, TexFormat.RGBA32F, { usage = bit.bor(TexUsage.Data, TexUsage.CopyDst) })`):
   32-bit floats then keep full precision on adapters that cannot filter them.
 
-## Local clouds in the fog pass
-
-The volumetric fog pass (`light/volfog`, `RenderCoreSystem:volumetricFog`) also marches the local nebula clouds ([Local nebula and dust clouds](../script/nebula-clouds.md)). It renders to two targets at once, both at a quarter of the resolution on each axis. Its `RenderPassDesc` (`Lighting.fog`) is built once and kept for as long as both targets stay the same.
-
-| Attachment | Buffer | Holds |
-|---|---|---|
-| 0 | `dsBuffer0` | Haze and clouds together: rgb what they add in front of a surface, a its transmittance. The composite applies it as `c * a + rgb`. |
-| 1 | `dsBuffer1` | The clouds alone: rgb their light, a their transmittance |
-
-The blobs come from `RenderCoreSystem:setNebulaBlobs` each frame (camera-relative, near to far). They are packed into the pass's `Params` as `blobPos`, `blobRadii` and `blobColor`, with `blobCount`; std140 arrays are float lanes, 4 per `vec4`.
-
-The alpha pass binds attachment 1 as its group-3 input (`pass:setInputs`). `material/atmosphere` reads it as `texClouds` at its own pixel (`gl_FragCoord.xy / viewport`), after its own haze. When the fog or the deferred lighting is off, the targets are cleared to (0, 0, 0, 1), so nothing is added and everything shows through.
-
 ## Waiting
 
 | Call | Waits for |
@@ -193,6 +180,94 @@ None of these belong in per-frame rendering except the automatic frame pacing.
 - **A render pass:** a `RenderPassDesc` with its attachments and load ops,
   `beginPass`, pipeline, inputs, draws, `finish` (see `RenderCoreSystem`).
 
+## The space fog
+
+The haze, the local nebula clouds and the ion storms are one participating
+medium, held in a froxel grid: froxels across the screen, slices along the
+view rays (`res/shader/include/fog_grid.glsl`). Each frame, after the lighting
+pass, `RenderCoreSystem:fogGrid` fills it and accumulates it from the eye, then
+binds the result for every later pass with `Renderer:setFogGrid` (group 0,
+after `envMap` and `irMap`). How the media look is in
+[Space lighting](../script/space-lighting.md#the-space-haze) and
+[Local nebula and dust clouds](../script/nebula-clouds.md).
+
+A shader never deals with the media itself. It looks up the fog at its own
+fragment (`#include fog` after `fragment`), one lookup at its distance:
+
+| Drawn with | Call |
+|---|---|
+| Opaque, deferred | nothing: the lighting composite fogs it |
+| `BlendMode.Alpha` (atmospheres, rings) | `c = applyFog(c, pos)` |
+| `BlendMode.Additive` (plumes, beams, shields) | `c = applyFogLight(c, pos)` |
+| `BlendMode.PreMultAlpha` (fire, smoke) | `outColor = applyFogPremult(outColor, pos)` |
+
+`pos` is the vertex shaders' camera-relative world position. A 1x1 grid that
+holds no fog (`noFogGrid`) is bound at the start of each frame and whenever the
+fog is off, so the calls are always safe and cost one fetch then.
+
+**The grid.** The quality's `grid` froxels across the screen (`fog.qualities`:
+160 at high, the default, 128 at medium, 96 at low;
+`RenderCoreSystem:fogQuality`, or
+`LTHEORY_FOG_QUALITY` for a run), as many down as the
+screen's aspect gives, and 64 slices by distance from the eye, exponential (thin
+near the eye, thick far away) out to 2e5 units. Each atlas holds a slice per 2D
+tile, 8 tiles across and 8 down (`fogGridTilesX`, `fogGridTilesY`; Lua mirrors
+them as `FOG_TILES_X`, `FOG_TILES_Y`). `fogAtlases` makes the atlases and their
+pass descriptors, and makes them again when the screen's aspect changes them.
+
+| Pass | Shader | Targets | What it does |
+|---|---|---|---|
+| `Fog.noise` | `gen/fog_noise` | `fogNoise` (128³ RGBA8, a slice per pass) | Once per run, a FrameScheduler task over the first frames (8 slices a frame, behind the menu or a loading screen; the fog is off until it is done): a tiling noise volume (smooth, ridged, billowed and a second smooth fBm), then its mips |
+| `Fog.fill` | `light/fog_fill` | `media`, `haze` (RGBA16F, one of two pairs) | Per froxel: the clouds' and storms' light and everyone's extinction, the haze's own extinction and its share lit by the star and by the nebula |
+| `Fog.segment` | `light/fog_segment` | `segment`, `segmentHaze` | Accumulated within each row of tiles (8 slices) |
+| `Fog.integrate` | `light/fog_integrate` | `fog` (RGBA16F), `sky` (RG16F) | The rows chained from the eye; the haze lit per view ray. `fog` is what `setFogGrid` binds |
+| `Fog.detail` | `light/fog_detail` | `dsBuffer0` (¼ resolution per axis) | Per pixel, the nebulae's and storms' detail the grid can't hold (their gas marched at the pixel's size and at the froxel's, the difference), and the backdrop's terms from `sky`, with the distance it lies at (`dist`, R32F) |
+| `Fog.detailResolve` | `light/fog_detail_resolve` | the detail's history (RGBA16F, one of two, ¼ resolution) | The detail blended with the frames before (reprojected at its distance, kept within this frame's 3x3 neighbourhood): what the composite reads |
+
+- **Inputs.** `light/fog_fill`'s `Params` carry the star's light and direction,
+  where the eye sits in the noise volume at the haze's and the nebulae's scales
+  (`packNoiseOrigin`, in double precision on the CPU, so the noise stays put as
+  the camera flies), the
+  planets and moons (`packOccluders`), the star's shadow map (`packShadow`,
+  `texShadow` input), the clouds' blobs (`setNebulaBlobs`: camera-relative,
+  `blobPos`, `blobRadii`, `blobColor`, `blobGlow`, at most 16) and the storms
+  (`fogVolumes`: `storms`, `stormLook`, `stormStrike`, at most 4). std140 arrays
+  are float lanes, 4 per `vec4`. The noise volume is the fourth input
+  (`fogNoise`, `LinearMipRepeat`): it is read in its cells (it repeats every 8)
+  at the mip of the froxel's size, so noise finer than a froxel gives its mean.
+- **History.** The `media` and `haze` atlases come in two pairs that swap each
+  frame. The fill samples each froxel at a different depth in its slice every
+  frame (`grid.z`, golden-ratio steps) and blends it with the other pair: the
+  same point in space where the previous frame's grid had it (`packFogHistory`:
+  that frame's view-projection rows and the eye's move since). It keeps
+  `fog.history` (0.85) of it, drops the history when the eye jumps more than
+  `fog.historyCut`, and drops a history sample that isn't a number. At a
+  quality with `halfRate`, the even and the odd slices take turns (`grid.w`):
+  a slice left alone this frame keeps its reprojected history.
+- **Detail.** Froxels hold the nebulae and storms only as finely as a froxel.
+  `Fog.detail` marches them along each pixel's ray (the quality's `detail` steps
+  through the blobs' span, and through each storm's sphere, up to the surface)
+  with their noise at the pixel's size and at the froxel's, under the same light,
+  and keeps the difference: light to add and a transmittance ratio. What stands
+  in front of a nebula (a storm) hides it as it hides the nebula (the grid's
+  transmittance there against the haze's alone); a storm's detail takes the
+  grid's whole transmittance to where the ray enters it. The nebula and storm
+  functions are shared with the fill (`include/nebula.glsl`,
+  `include/storm.glsl`). Each pixel marches at its own offset along the steps
+  (interleaved gradient noise), moved on each frame by the golden ratio;
+  `Fog.detailResolve` blends each frame with the ones before (`fog.detailHistory`,
+  0.85, of the reprojected history, clamped to the min and max of this frame's
+  3x3 neighbourhood), so a still view converges to a smooth one within a few
+  frames and a turning one doesn't smear. The history is dropped with the
+  grid's (an eye jump, the fog switched off) and when the resolution changes.
+- **The composite.** A surface takes `c * a + rgb` from the grid at its depth,
+  then the detail (upsampled by depth, as joint bilateral over 4x4 texels). The
+  backdrop is the nebula itself, which the haze does not hide: it is veiled by
+  `spaceSkyHaze` instead, dimmed only by the clouds and storms (`sky.g`), and the
+  nebula's colour the haze added (`sky.r` times `spaceFogColor`) is taken back
+  out of the light in front of it; `Fog.detail` folds both into its output, so
+  the composite reads one texture. Translucents take the grid alone.
+
 ## Space lighting passes
 
 `RenderCoreSystem:deferredLighting` lights the G-buffer in this order. What each effect looks like is in [Space lighting](../script/space-lighting.md).
@@ -203,8 +278,8 @@ None of these belong in per-frame rendering except the automatic frame pacing.
 | `Lighting` | `light/global` | `buffer2` (cleared) | The nebula's ambient light, times the AO upsampled by depth (`include/ssao_upsample`) |
 | `Lighting` | `light/directional` | `buffer2`, added | The star: occluder spheres' shadows and planetshine |
 | `Lighting` | `light/point` | `buffer2`, added | Stations, engines, weapons |
-| `Lighting.fog` | `light/volfog` | `dsBuffer0` (¼ resolution per axis) | rgb: the light the haze scatters toward the eye; a: the transmittance to the surface |
-| `Lighting.composite` | `light/composite` | `buffer1` | Albedo × lighting, then through the fog: a bilateral upsample over the 4×4 fog texels round each pixel, weighted by depth |
+| `Fog.*` | `light/fog_fill`, `fog_segment`, `fog_integrate` | the froxel grid | The haze, nebula clouds and storms, lit and accumulated from the eye (see [The space fog](#the-space-fog)) |
+| `Lighting.composite` | `light/composite` | `buffer1` | Albedo × lighting, then through the fog grid at each pixel's depth |
 
 After the alpha pass come the god rays, still before bloom:
 
@@ -219,7 +294,7 @@ The view block carries what every shader needs for this lighting:
 - `starDir`, with the haze's strength in its `w` (`Renderer:setSpaceHaze`);
 - the star's light colour (`Renderer:setStarLight`).
 
-Materials drawn after the composite (rings, atmospheres) read the haze from these through `include/space_fog.glsl`, so they need no extra bindings. `dsBuffer0` and `dsBuffer1` are only free between these passes and bloom, which uses them next.
+Materials drawn after the composite (rings, atmospheres, effects) fog themselves from the grid (see [The space fog](#the-space-fog)). `dsBuffer1` holds the ambient occlusion until the lighting pass has read it, then the god rays; both downsampled buffers belong to bloom after that.
 
 ## Debugging
 

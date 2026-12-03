@@ -4,7 +4,6 @@
 #include texturing
 #include color
 #include math
-#include fog
 #include draw_block
 
 #define scale (drawScale.x)

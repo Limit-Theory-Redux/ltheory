@@ -1,4 +1,5 @@
 #include fragment
+#include fog
 #include math
 #include noise
 #include draw_block
@@ -72,6 +73,6 @@ void main() {
     }
   }
   vec3 c = color * glow + mix(color, vec3(1.0), 0.35) * edge * lattice;
-  outColor = vec4(c * strength * 0.6, 1.0);
+  outColor = vec4(applyFogLight(c * strength * 0.6, pos), 1.0);
   FRAGMENT_CORRECT_DEPTH;
 }

@@ -5,6 +5,7 @@
 // each speck takes its own colour of the drive's light (include/travel_palette)
 // and a hot head, so the dust streams past as the ship's sheath does.
 #include fragment
+#include fog
 #include math
 #include travel_palette
 
@@ -27,6 +28,6 @@ void main() {
     color = mix(color, own, travelTint);
     tailDim = mix(tailDim, mix(1.0, 0.3, uv.x), travelTint);
   }
-  outColor = vec4(color * (speck.x * across * ends * tailDim), 1.0);
+  outColor = vec4(applyFogLight(color * (speck.x * across * ends * tailDim), pos), 1.0);
   FRAGMENT_CORRECT_DEPTH;
 }

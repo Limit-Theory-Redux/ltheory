@@ -1,4 +1,5 @@
 #include fragment
+#include fog
 #include math
 #include noise
 #include draw_block
@@ -45,6 +46,6 @@ void main() {
   density *= 1.0 - smoothstep(0.85, 1.0, r);
   vec3 hot = vec3(1.0, 0.8, 0.55), cool = vec3(0.35, 0.45, 0.7);
   vec3 c = mix(hot, cool, smoothstep(0.1, 0.7, age)) * density * bright;
-  outColor = vec4(c, 1.0);
+  outColor = vec4(applyFogLight(c, pos), 1.0);
   FRAGMENT_CORRECT_DEPTH;
 }
