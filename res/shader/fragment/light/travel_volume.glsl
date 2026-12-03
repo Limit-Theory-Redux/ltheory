@@ -19,10 +19,11 @@
    or 1 only that half of the pixels (a checkerboard) is marched this frame;
    the others keep last frame's (`prevVolume`). `style` picks the volume's shape:
 
-     1 cloud   plasma round the hull from a fine point ahead of the nose,
-               billowing out down the wake, its wisps streaming back as round a
-               body in a wind tunnel: the hull's distance field (Shared/Helpers/
-               HullField) bends their flow along its surface and keeps the gas
+     1 cloud   plasma sheathing the hull, its shape the hull's own: the
+               hull's distance field (Shared/Helpers/HullField) sets how far
+               the gas lies off its surface, thin at the nose and thickening
+               down the hull into the wake, bends the flow of its wisps along
+               the surface as round a body in a wind tunnel and keeps the gas
                out of it, and they curl into swirls where the flow leaves its
                edges and behind the stern; patches of the drive's colours over
                a deep blue-violet, white where thick
@@ -64,7 +65,7 @@ layout(std140) uniform Params {
     vec4 fieldHi[8];     // its far corner; w the hull's middle along y
     vec4 fieldSlot[8];   // xy where its slot starts in the atlas (cells), zw its cells along x and y
     vec4 volumeLook[8];  // x strength (0..1), y stretch (half lengths, the snap in), z dissolve (0..1), w ball (0..1)
-    vec4 volumeShape[8]; // x the ship's size (0 a fighter's .. 1 a capital ship's)
+    vec4 volumeShape[8]; // x the ship's size (0 a fighter's .. 1 a capital ship's), y the gas's density (x the shape's)
 };
 
 #group 3
@@ -108,46 +109,50 @@ vec4 hullNormal(int k, vec3 lp) {
 // the hull, which its distance field bends along the surface (and the gas never fills the hull).
 vec2 cloud(int k, vec3 lp, float u, float x, float y, float rho, float stretch, float dissolve, float ball, float seed) {
   float R = hullSpan[k].z, Lr = hullSpan[k].y / R;
-  // Its size shapes it: a small ship's gas is a wedge, a sharp tip well ahead of the nose, a narrow
-  // skin and a long, thin, fast wake; a big ship's a bubble, a blunt round front, a fat skin, heavy
-  // billows and a wider, shorter, slower wake.
+  // Its size sets how full it is: a small ship's sheath is thin and its wake long, thin and fast; a
+  // big ship's fuller, with heavy billows and a wider, shorter, slower wake.
   float size = volumeShape[k].x;
-  float tip = mix(1.26, 1.08, size);
   float tail = -1.8 - stretch;
   float wakeLen = march.w * mix(1.3, 0.7, size);
-  // The spear: a pointed skin, from a sharp tip just ahead of the nose widening slowly down the
-  // hull's taper, as wide as the hull along it, billowing wider down the wake (radius in hull radii).
-  // Behind the hull the gas is no rigid shape: its axis wanders sideways further down the wake, and
-  // its edge billows in and out, the billows streaming back with the gas and changing as they go.
-  float aft = smoothstep(0.2, -1.6, u);
+  // The hull decides its shape: the gas is a sheath round the hull's own surface (its distance
+  // field), thin at the nose, so its tip is the nose's own shape, and thickening down the hull and
+  // past its stern into the wake.
+  vec4 nd = hullNormal(k, lp);
+  vec3 n = nd.xyz;
+  float sd = nd.w;
+  if (sd < -0.02) return vec2(-1.0, 0.0);
+  // Its edge is no rigid shape: it billows in and out all along, gently at the nose and more down
+  // the wake, the billows streaming back with the gas; behind the hull its axis wanders sideways.
+  float aft = smoothstep(1.1, -1.4, u);
   vec2 off = vec2(0.0);
   float billow = 0.0;
-  if (aft > 0.0 && ball < 1.0 && u > tail - wakeLen) {
+  if (ball < 1.0 && u > tail - wakeLen) {
     float down = -u * Lr;
-    off = (noise4(vec3(down * 0.07 - time * 0.9, seed * 3.1, 7.0 + time * 0.13)).rg - 0.5) * 2.2 * aft * aft;
+    off = (noise4(vec3(down * 0.07 - time * 0.9, seed * 3.1, 7.0 + time * 0.13)).rg - 0.5) * 2.2
+        * smoothstep(-0.8, -2.0, u);
     float a = atan(y - off.y, x - off.x);
     billow = (noise4(vec3(cos(a) * 1.4, sin(a) * 1.4, down * 0.11 + time * mix(2.6, 1.6, size)) + seed * 2.0).r - 0.5)
-           * mix(1.5, 2.6, size) * aft;
+           * mix(1.2, 2.0, size) * (0.25 + 0.75 * aft);
   }
   float rhoW = length(vec2(x, y) - off);
   float spear = 0.0;
-  if (u <= tip && u >= tail) {
-    float back = clamp((tip - u) / (tip - tail), 0.0, 1.0);
-    float front = clamp((tip - u) / mix(1.3, 0.9, size), 0.0, 1.0);
-    float skin = mix(0.9, 1.3, size) * pow(front, mix(1.0, 0.45, size)) * (1.0 - 0.25 * (1.0 - front))
-               + mix(1.2, 2.0, size) * smoothstep(0.0, -1.8 - stretch, u);
-    skin *= (1.0 + dissolve * 1.2) * (1.0 + 0.55 * billow);
-    float width = (0.25 + 0.9 * back) * (1.0 + dissolve) * (1.0 + 0.3 * billow);
-    float hug = (rhoW - skin) / width;
-    spear = exp(-max(hug, -1.5 * (1.0 - back)) * max(hug, 0.0) - 0.15 * max(-hug, 0.0))
-          * smoothstep(tail, tail + 1.2, u) * pow(1.0 - back, 0.8);
+  if (u >= tail) {
+    // How far down the hull and wake (0 the nose .. 1 the wake's usual end; the snap in only
+    // lengthens it).
+    float down = clamp((1.05 - u) / 2.85, 0.0, 1.0);
+    float thick = (mix(0.35, 0.5, size) + mix(1.4, 2.2, size) * down * down)
+                * (1.0 + 0.5 * billow) * (1.0 + 1.2 * dissolve);
+    // Lifting off the surface: none against the hull itself (it stays readable through the gas),
+    // densest a little off it.
+    float lift = max(sd, 0.0);
+    spear = (1.0 - exp(-lift / 0.12)) * exp(-lift / max(thick, 0.05)) * smoothstep(tail, tail + 1.2, u);
   }
   // The cocoon: round the whole hull, a little past its nose and tail and a few of its radii off it,
   // densest against it, spreading as it thins out.
   float spread = 1.0 + 0.5 * dissolve;
   float dc = length(vec3(x / (2.2 * spread), y / (2.2 * spread), u * Lr / ((Lr + 1.4) * spread)));
   // Thinner than the spear: a ray crosses more of it.
-  float round = ball > 0.0 ? 0.26 * smoothstep(1.0, 0.25, dc) : 0.0;
+  float round = ball > 0.0 ? 0.14 * smoothstep(1.2, 0.1, dc) : 0.0;
   // The residual: the gas the ship leaves behind, a sparse wake carrying on from the spear's end,
   // widening and thinning out over `march.w` half lengths.
   float residual = 0.0;
@@ -162,11 +167,7 @@ vec2 cloud(int k, vec3 lp, float u, float x, float y, float rho, float stretch, 
   if (shell < 0.02) return vec2(-1.0, 0.0);
 
   // The flow: straight back (+z), bent along the hull near it, a little pushed off where it meets
-  // the hull head on; none of it inside the hull.
-  vec4 nd = hullNormal(k, lp);
-  vec3 n = nd.xyz;
-  float sd = nd.w;
-  if (sd < -0.02) return vec2(-1.0, 0.0);
+  // the hull head on.
   vec3 v = vec3(0.0, 0.0, 1.0);
   float near = exp(-max(sd, 0.0) / 0.5);
   float into = dot(v, n);
@@ -194,13 +195,15 @@ vec2 cloud(int k, vec3 lp, float u, float x, float y, float rho, float stretch, 
   float clumps = noise4(vec3(x * 0.5, y * 0.5, -u * Lr * 0.08 + time * 1.2) + 31.0 + seed).a;
   // Sparser in the residual: only its densest wisps are left.
   float behind = smoothstep(rEnd, rEnd - 1.5, u);
+  // The clumps are far larger than a cocoon: on one they would dim it all at once (a flicker), so
+  // it keeps little of them.
   float wisps = smoothstep(0.3 + 0.4 * dissolve + 0.12 * behind, 0.72, nf + 0.2 * leave)
-              * smoothstep(0.32 + 0.1 * behind, 0.7, clumps);
+              * mix(smoothstep(0.32 + 0.1 * behind, 0.7, clumps), 1.0, 0.75 * ball);
   float d = 2.2 * shell * wisps * smoothstep(-0.02, 0.06, sd);
-  // The tip: a small hot point where the gas parts ahead of the nose (none on the ball).
-  float cap = exp(-pow((u - tip + 0.08) / 0.08, 2.0)) * exp(-rho * 5.0) * (1.0 - ball);
-  d += cap * 0.8;
-  float hot = (smoothstep(0.8, 1.4, d) + 0.3 * leave * wisps) * (1.0 - 0.7 * ball) + cap * 0.4;
+  // Hot where the gas meets the hull head on and parts round it (its nose, its leading edges).
+  float front = near * smoothstep(0.3, 0.9, -into) * (1.0 - ball);
+  d += front * 0.2 * wisps;
+  float hot = (smoothstep(0.9, 1.6, d) + 0.25 * leave * wisps) * (1.0 - 0.7 * ball) + front * 0.15;
   return vec2(d * (1.0 - dissolve), hot);
 }
 
@@ -334,6 +337,14 @@ void main() {
       }
       t += dt;
       if (g.x <= 1e-4) continue;
+      // Thinned to the gas's density, and fading out quadratically toward the bounds marched (the
+      // outer part of the cylinder's radius, the last stretch toward its ends), so it is never cut
+      // off where they end.
+      vec3 rel = V * (t - dt) - c0;
+      float ax = dot(rel, F) / halfLen;
+      float rr = length(rel - F * (ax * halfLen)) / radius;
+      float eR = clamp((rr - 0.55) / 0.45, 0.0, 1.0), eA = clamp((abs(ax) - 0.7) / 0.3, 0.0, 1.0);
+      g.x *= volumeShape[k].y * (1.0 - eR * eR) * (1.0 - eA * eA);
       float s = streaks(u, x, y, Lr, seed) * (1.0 - dissolve);
       vec3 base = style < 1.5 ? gasColor(lp, Rm, seed) : mix(vec3(0.45, 0.65, 1.1), gasColor(lp, Rm, seed), 0.4);
       vec3 col = mix(base, vec3(1.0, 1.05, 1.2), clamp(g.y, 0.0, 1.0)) + vec3(1.2, 1.3, 1.5) * s * 1.5;

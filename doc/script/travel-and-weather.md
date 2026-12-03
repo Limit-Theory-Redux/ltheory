@@ -48,18 +48,21 @@ smaller than a tenth of that, or beyond `maxDistance`, is skipped first.
 From the moment its drive spools up a flown ship is wrapped in glowing gas
 (`Config.render.travelFx.sheath`):
 
-- while the drive charges it gathers round the ship as a roiling cocoon, a few hull radii off it,
-  growing with the charge;
-- at the jump the cocoon collapses (`collapseS`) into a spear: from a fine point ahead of the nose it
-  wraps the hull and billows out down the wake, its wisps streaming back round the hull as in a
-  wind tunnel, in patches of the drive's colours (`include/travel_palette.glsl`) over a deep
-  blue-violet; behind the hull it is no rigid shape: its axis wanders and its edge billows, the
-  billows streaming back with the gas, and past the spear's end a sparse wake of its densest wisps
-  trails off (`volume.residual`);
-- its size shapes it, on a log scale of the ship's radius (`volume.sizeSmall` .. `sizeLarge`): a
-  small ship's gas is a wedge, a sharp tip well ahead of the nose, a narrow skin and a long, thin,
-  fast wake; a big ship's a bubble, a blunt round front, a fat skin, heavy billows and a wider,
-  shorter, slower wake; the flow round the hull still follows its mesh's own field;
+- while the drive charges it gathers round the ship as a soft, roiling cocoon, a few hull radii off
+  it, growing with the charge;
+- at the jump the cocoon collapses (`collapseS`) into a sheath whose shape is the hull's own: the
+  hull's distance field sets how far the gas lies off its surface, thin at the nose (so its tip is
+  the nose's shape) and thickening down the hull and past the stern into the wake; it lifts a
+  little off the surface, so the hull stays readable through it. Its wisps stream back round the
+  hull as in a wind tunnel, in patches of the drive's colours (`include/travel_palette.glsl`) over
+  a deep blue-violet; its edge billows all along, gently at the nose and more down the wake, behind
+  the hull its axis wanders, and past its end a sparse wake of its densest wisps trails off
+  (`volume.residual`);
+- its size sets how full it is, on a log scale of the ship's radius (`volume.sizeSmall` ..
+  `sizeLarge`): a small ship's sheath is thin and its wake long, thin and fast; a big ship's fuller,
+  with heavy billows and a wider, shorter, slower wake;
+- it is drawn at `volume.density` of its shape's thickness, and fades out quadratically toward the
+  bounds it is marched in, so it is never cut off where they end;
 - at the drop out the gas slows down with the ship and comes to rest round it, loosening, tearing
   into wisps and thinning out (`outS`).
 
@@ -76,7 +79,7 @@ The cost stays down without changing the picture:
   of its hull radius, longer outside the gas's shape (never across a gap between its wisps), and a
   ray stops once the gas hides what lies behind it;
 - the ships largest on screen come first; a small one takes fewer steps, and one smaller than
-  `minPixels` has none (its streak stands for it);
+  `minPixels` has none;
 - the noise is a 64^3 texture of lattice values (four fields in its channels), smooth noise in one
   filtered read;
 - the hull fields share one 3D texture (`Shared/Helpers/HullFieldAtlas.lua`, 8 slots), whose one
@@ -138,7 +141,9 @@ Under the drive space bends round the way the ship flies, the stars still showin
 (`firstPerson.warpStyle`) the sheath is seen from inside, coloured motes streaming out along the
 edges of the view (the middle clear) through gently rippling glass, faint ribbons of colour sliding
 past at the sides; behind the ship (`travelDrive.warpStyle`) the stars waver through refractive
-waves flowing outward along a tube. Other looks are there to compare (lens tunnel, vortex, squeeze;
+waves flowing outward along a tube, gently (`thirdPerson.warp` of the warp's strength), and only a
+hint of the radial blur is left (`thirdPerson.travelBlur`), so the ship and its gas stay sharp and
+the view never becomes a tunnel. Other looks are there to compare (lens tunnel, vortex, squeeze;
 ribbons, motes, colour shift alone), and `LTHEORY_WARP_STYLE` / `LTHEORY_WARP_FP_STYLE` pick one for a
 run. The space dust rushing past the eye takes the drive's colours as it takes over
 (`dust.travel`), and is left out under the drive (`travel.left`, `firstPerson.dust`): the looks

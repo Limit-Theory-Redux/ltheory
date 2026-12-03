@@ -192,6 +192,7 @@ function TravelSheathSystem:fillVolumes()
                 -- Its size (0 small .. 1 big, on a log scale of its radius): wedge to bubble.
                 size = math.max(0, math.min(1, math.log(rbc:getRadius() / cfg.volume.sizeSmall)
                     / math.log(cfg.volume.sizeLarge / cfg.volume.sizeSmall))),
+                density = cfg.volume.density,
             }
         end
     end
