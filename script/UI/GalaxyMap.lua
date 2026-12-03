@@ -1,4 +1,5 @@
 local DrawEx = require('UI.DrawEx')
+local Pipelines = require('Render.Pipelines')
 local GalaxyLayout = require('Shared.Galaxy.GalaxyLayout')
 local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 
@@ -47,6 +48,7 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 --- system instead (a faction's, say, for territory)
 ---@field glow boolean|nil A soft halo round each dot, brighter where the galaxy is dense
 ---@field tintLinks boolean|nil Links in their ends' colours, fainter, instead of white by kind
+---@field immediate boolean|nil Draw links and systems one by one even where meshes could (for comparing)
 ---@field backdrop boolean|nil Deep space behind the galaxy, filling the box: a dark gradient towards
 --- the edges, a few faint distant nebulae and a field of tiny stars (from the galaxy's seed) that
 --- shift a little as the galaxy turns
@@ -105,6 +107,8 @@ local GalaxyMap = Class("GalaxyMap", function(self, graph)
     -- Where each system was drawn, by id (the last draw), its size and colour there.
     self.screenX, self.screenY, self.sizes = {}, {}, {}
     self.colorR, self.colorG, self.colorB = {}, {}, {}
+    self.sizeScales = {}
+    self.linkR, self.linkG, self.linkB, self.linkA, self.linkW = {}, {}, {}, {}, {}
 end)
 
 GalaxyMap.PALETTE = PALETTE
@@ -167,7 +171,8 @@ end
 ---A function from galaxy coordinates to screen x, y and nearness (-0.5 far .. 0.5 near), fitting
 ---the points into the box.
 ---With `focus` ({x, y, z} of a point), the view's middle moves `focusAmount` of the way to it, and
----the scale grows by `zoom`. Returns the projection and its scale (pixels per galaxy unit).
+---the scale grows by `zoom`. Returns the projection, its scale (pixels per galaxy unit), and the same
+---projection as numbers for the meshes' shader.
 function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch, fixedFit, focus, focusAmount, zoom)
     local cy, sy = math.cos(yaw), math.sin(yaw)
     local ct, st = math.cos(tilt), math.sin(tilt)
@@ -207,10 +212,15 @@ function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch, fixed
         cx, cyy = cx + (fx - cx) * a, cyy + (fy - cyy) * a
     end
     scale = scale * (zoom or 1)
+    -- The same projection as numbers, for the meshes' shader (`vertex/galaxymap`).
+    local params = {
+        turned = tilt ~= 0, cosYaw = cy, sinYaw = sy, cosTilt = ct, sinTilt = st, stretch = stretch,
+        centreU = cx, centreV = cyy, scale = scale, depthScale = depthScale, x = x0 + w * 0.5, y = y0 + h * 0.5,
+    }
     return function(x, y, z)
         local u, v, d = rot(x, y, z)
         return x0 + w * 0.5 + (u - cx) * scale, y0 + h * 0.5 - (v - cyy) * scale, d * depthScale
-    end, scale
+    end, scale, params
 end
 
 -- The haze's tint by density: the thin rim's cool blue to the core's warm white.
@@ -257,7 +267,7 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
     end
     local f = options.focus
     local focus = f and xs[f] and { xs[f], ys[f], zs and zs[f] } or nil
-    local project, scale = self:projector(xs, ys, zs, x0, y0, w, h, tilt, options.yaw or 0, stretch,
+    local project, scale, params = self:projector(xs, ys, zs, x0, y0, w, h, tilt, options.yaw or 0, stretch,
         options.fixedFit, focus, options.focusAmount, options.zoom)
     local ink, glow = self.ink, self.glow
 
@@ -269,55 +279,71 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
     end
 
     -- The haze, under the links and systems.
-    if options.haze then self:drawHaze(xs, ys, zs, project, scale, options) end
+    local meshes = (view == "map" or view == "side") and not options.immediate
+    if options.haze then
+        if meshes then self:drawHazeMesh(params, options) else self:drawHaze(xs, ys, zs, project, scale, options) end
+    end
 
-    -- Links, under the systems: by kind, or tinted by their ends' colours.
-    for _, link in ipairs(graph.links) do
-        local la, lb = link.a, link.b
-        local ax, ay = project(xs[la], ys[la], zs and zs[la])
-        local bx, by = project(xs[lb], ys[lb], zs and zs[lb])
+    -- Each link's colour and width: by kind, or tinted by its ends' colours.
+    local lr, lg, lb, la, lw = self.linkR, self.linkG, self.linkB, self.linkA, self.linkW
+    for li, link in ipairs(graph.links) do
+        local ea, eb = link.a, link.b
         local r, g, b, a
         if options.linkColor then r, g, b, a = options.linkColor(link) end
         if not r and options.tintLinks and link.kind ~= "wild" then
-            r, g, b = 0.5 * (cr[la] + cr[lb]), 0.5 * (cg[la] + cg[lb]), 0.5 * (cb[la] + cb[lb])
+            r, g, b = 0.5 * (cr[ea] + cr[eb]), 0.5 * (cg[ea] + cg[eb]), 0.5 * (cb[ea] + cb[eb])
             a = link.kind == "tree" and 0.5 or 0.32
         end
         if not r then
             local c = LINK_COLORS[link.kind] or LINK_COLORS.extra
-            if link.kind ~= "wild" and not options.color and graph.systems[la].cluster ~= graph.systems[lb].cluster then
+            if link.kind ~= "wild" and not options.color and graph.systems[ea].cluster ~= graph.systems[eb].cluster then
                 c = LINK_COLORS.between
             end
             r, g, b, a = c[1], c[2], c[3], c[4]
         end
-        Imm.Line(ax, ay, bx, by, paint(ink, r, g, b, a), link.kind == "wild" and 1.5 or 1.2)
+        lr[li], lg[li], lb[li], la[li], lw[li] = r, g, b, a, link.kind == "wild" and 1.5 or 1.2
     end
 
-    -- The systems: where each goes and how big, then all the halos (additive) and then all the dots
-    -- (alpha), so that each pass draws in one batch.
+    -- Where each system goes and how big (also for `screenOf` and the markers).
     local big = n <= 30 and 6 or (n <= 150 and 4 or 2.6)
     local dot = DOT_SIZE[options.points or "normal"]
-    local screenX, screenY, sizes = self.screenX, self.screenY, self.sizes
+    local screenX, screenY, sizes, sizeScales = self.screenX, self.screenY, self.sizes, self.sizeScales
     for i, s in ipairs(graph.systems) do
         local x, y, near = project(xs[i], ys[i], zs and zs[i])
         screenX[i], screenY[i] = x, y
         local sizeScale = options.size and options.size(s) or 1
+        sizeScales[i] = sizeScale
         sizes[i] = dot and dot * sizeScale or big * (0.7 + 0.6 * s.density) * (1 + 0.9 * near) * sizeScale
     end
-    if not dot or options.glow then
-        for i, s in ipairs(graph.systems) do
-            if dot then
-                DrawEx.PointGlow(screenX[i], screenY[i], sizes[i] * 4.5, paint(glow, cr[i], cg[i], cb[i], 0.22 + 0.35 * s.density))
-            else
-                DrawEx.PointGlow(screenX[i], screenY[i], sizes[i] * 4, paint(glow, cr[i], cg[i], cb[i], 0.35))
+
+    -- Links, halos and dots: as meshes drawn with the projection's numbers where the positions are the
+    -- systems' own (map and side views), else one by one.
+    if meshes then
+        self:drawMeshes(params, options, dot, big)
+    else
+        for li, link in ipairs(graph.links) do
+            local ea, eb = link.a, link.b
+            local ax, ay = project(xs[ea], ys[ea], zs and zs[ea])
+            local bx, by = project(xs[eb], ys[eb], zs and zs[eb])
+            Imm.Line(ax, ay, bx, by, paint(ink, lr[li], lg[li], lb[li], la[li]), lw[li])
+        end
+        -- All the halos (additive) and then all the dots (alpha), so that each draws in one batch.
+        if not dot or options.glow then
+            for i, s in ipairs(graph.systems) do
+                if dot then
+                    DrawEx.PointGlow(screenX[i], screenY[i], sizes[i] * 4.5, paint(glow, cr[i], cg[i], cb[i], 0.22 + 0.35 * s.density))
+                else
+                    DrawEx.PointGlow(screenX[i], screenY[i], sizes[i] * 4, paint(glow, cr[i], cg[i], cb[i], 0.35))
+                end
             end
         end
-    end
-    for i = 1, n do
-        local d, x, y = sizes[i], screenX[i], screenY[i]
-        if dot then
-            Imm.Rect(x - 0.5 * d, y - 0.5 * d, d, d, paint(ink, cr[i], cg[i], cb[i], 1))
-        else
-            DrawEx.Circle(x, y, d, paint(ink, cr[i], cg[i], cb[i], 1))
+        for i = 1, n do
+            local d, x, y = sizes[i], screenX[i], screenY[i]
+            if dot then
+                Imm.Rect(x - 0.5 * d, y - 0.5 * d, d, d, paint(ink, cr[i], cg[i], cb[i], 1))
+            else
+                DrawEx.Circle(x, y, d, paint(ink, cr[i], cg[i], cb[i], 1))
+            end
         end
     end
 
@@ -344,20 +370,134 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
     end
 end
 
----The haze: systems gathered into cells about two links wide, each cell a wide faint light whose
----strength grows with the systems in it. The core is brightest, the arms glow faintly, the thin rim
----hardly. One light a cell, not a system: a few hundred lights for a thousand systems.
-function GalaxyMap:drawHaze(xs, ys, zs, project, scale, options)
+-- `ui/galaxymap_glow` draws a point glow's light on a quad this share of its size.
+local GLOW_SHRINK = 0.6
+
+-- The meshes' shaders and states (`vertex/galaxymap`).
+local MESH_STATES = {
+    lines = { blend = BlendMode.Alpha, topology = Topology.Lines },
+    dots = { blend = BlendMode.Alpha },
+    glow = { blend = BlendMode.Additive },
+}
+
+---Whether two arrays hold the same `n` values.
+local function same(a, b, n)
+    for i = 1, n do
+        if a[i] ~= b[i] then return false end
+    end
+    return true
+end
+
+---Copies `n` values of `a` into `b` (made if nil).
+local function copy(a, n, b)
+    b = b or {}
+    for i = 1, n do b[i] = a[i] end
+    return b
+end
+
+---The link and dot meshes, built again when a colour, alpha or size changed since the last draw.
+function GalaxyMap:buildMeshes()
     local graph = self.graph
-    local link = graph.medianLink > 0 and graph.medianLink or 1
-    local size = 2 * link
+    local n, nl = #graph.systems, #graph.links
+    local m = self.meshes
+    if m and same(m.cr, self.colorR, n) and same(m.cg, self.colorG, n) and same(m.cb, self.colorB, n)
+        and same(m.sizes, self.sizeScales, n) and same(m.lr, self.linkR, nl) and same(m.lg, self.linkG, nl)
+        and same(m.lb, self.linkB, nl) and same(m.la, self.linkA, nl) then
+        return m
+    end
+    m = m or {}
+    m.cr, m.cg, m.cb = copy(self.colorR, n, m.cr), copy(self.colorG, n, m.cg), copy(self.colorB, n, m.cb)
+    m.sizes = copy(self.sizeScales, n, m.sizes)
+    m.lr, m.lg, m.lb, m.la = copy(self.linkR, nl, m.lr), copy(self.linkG, nl, m.lg), copy(self.linkB, nl, m.lb),
+        copy(self.linkA, nl, m.la)
+    local lines = Mesh.Create()
+    for li, link in ipairs(graph.links) do
+        local a, b = graph.systems[link.a], graph.systems[link.b]
+        local r, g, bl, al = m.lr[li], m.lg[li], m.lb[li], m.la[li]
+        lines:addVertex(a.x, a.y, a.z, r, g, bl, al, 0)
+        lines:addVertex(b.x, b.y, b.z, r, g, bl, al, 0)
+        lines:addIndex(2 * li - 2)
+        lines:addIndex(2 * li - 1)
+    end
+    local dots = Mesh.Create()
+    for i, s in ipairs(graph.systems) do
+        -- The corner (0/1) packed with the density and the size scale (`vertex/galaxymap`).
+        local d = 2 * math.floor(s.density * 255 + 0.5)
+        local k = 2 * math.floor(math.min(m.sizes[i], 255) * 64 + 0.5)
+        local r, g, b = m.cr[i], m.cg[i], m.cb[i]
+        dots:addVertex(s.x, s.y, s.z, r, g, b, d, k)
+        dots:addVertex(s.x, s.y, s.z, r, g, b, d + 1, k)
+        dots:addVertex(s.x, s.y, s.z, r, g, b, d + 1, k + 1)
+        dots:addVertex(s.x, s.y, s.z, r, g, b, d, k + 1)
+        local v = 4 * (i - 1)
+        dots:addQuad(v, v + 1, v + 2, v + 3)
+    end
+    m.lines, m.dots = lines, dots
+    self.meshes = m
+    return m
+end
+
+---Fills the meshes' parameter block for one draw.
+local function meshParams(pass, shader, params, area, mode, alpha, dotSize, sized, alphaBase, alphaDensity, pad,
+    brightness)
+    local p = pass:alloc(shader:blockType('Params'))
+    p.rot.x, p.rot.y, p.rot.z, p.rot.w = params.cosYaw, params.sinYaw, params.cosTilt, params.sinTilt
+    p.fit.x, p.fit.y, p.fit.z, p.fit.w = params.centreU, params.centreV, params.scale, params.stretch
+    local size = Window:size()
+    p.box.x, p.box.y, p.box.z, p.box.w = params.x, params.y, size.x, size.y
+    p.area.x, p.area.y, p.area.z, p.area.w = area[1], area[2], pad or area[3], brightness or area[4]
+    p.mode.x, p.mode.y, p.mode.z, p.mode.w = mode, params.turned and 1 or 0, params.depthScale, alpha
+    p.dots.x, p.dots.y, p.dots.z, p.dots.w = dotSize or 0, sized and 1 or 0, alphaBase or 1, alphaDensity or 0
+end
+
+---Draws the links, halos and dots as meshes (built once, drawn with the projection's numbers).
+function GalaxyMap:drawMeshes(params, options, dot, big)
+    local m = self:buildMeshes()
+    local pass = Renderer:currentPass()
+    local area = { params.x, params.y, 0, 0 }
+    local flat = Cache.Shader('galaxymap', 'ui/galaxymap_flat')
+    pass:setPipeline(Pipelines.get(flat, MESH_STATES.lines))
+    meshParams(pass, flat, params, area, 0, 1)
+    pass:drawMesh(m.lines)
+    -- Halos, additive: the point glow's light of a quad 4.5 times a dot's size (4 a normal system's)
+    -- plus its padding, as `DrawEx.PointGlow` draws it, on a quad GLOW_SHRINK of that.
+    if not dot or options.glow then
+        local shader = Cache.Shader('galaxymap', 'ui/galaxymap_glow')
+        pass:setPipeline(Pipelines.get(shader, MESH_STATES.glow))
+        local pad = 32 * GLOW_SHRINK
+        if dot then
+            meshParams(pass, shader, params, area, 2, 1, dot * 2.25 * GLOW_SHRINK, false, 0.22, 0.35, pad)
+        else
+            -- Stronger than the point glow's 0.35: alone (not overlapping), the smaller quad loses more.
+            meshParams(pass, shader, params, area, 2, 1, big * 2 * GLOW_SHRINK, true, 0.8, 0, pad)
+        end
+        pass:drawMesh(m.dots)
+    end
+    local shader = Cache.Shader('galaxymap', 'ui/galaxymap_dot')
+    pass:setPipeline(Pipelines.get(shader, MESH_STATES.dots))
+    -- Dots: a small dot's disc as wide as the square it was; a normal system's as `ui/circle` (its
+    -- radius, twice as bright).
+    if dot then
+        meshParams(pass, shader, params, area, 1, 1, dot * 0.5 / 0.75, false, 1, 0, 0, 1)
+    else
+        meshParams(pass, shader, params, area, 1, 1, big / 0.75, true, 0.8, 0, 0, 2)
+    end
+    pass:drawMesh(m.dots)
+end
+
+---The haze's cells: systems gathered into cells about two links wide, each { x, y, z (the middle),
+---count, density, r, g, b (sums) }. One light a cell, not a system: a few hundred for a thousand
+---systems, the core strongest, the arms faint, the thin rim hardly.
+function GalaxyMap:hazeCells(xs, ys, zs, options)
+    local graph = self.graph
+    local size = 2 * (graph.medianLink > 0 and graph.medianLink or 1)
     local cells, list = {}, {}
     for i, s in ipairs(graph.systems) do
         local key = (math.floor(xs[i] / size) + 2048) * 4096 + (math.floor(ys[i] / size) + 2048)
         if zs then key = key * 64 + (math.floor(zs[i] / size) + 32) end
         local c = cells[key]
         if not c then
-            c = { 0, 0, 0, 0, 0, 0, 0, 0 } -- x, y, z, count, density, r, g, b
+            c = { 0, 0, 0, 0, 0, 0, 0, 0 }
             cells[key] = c
             list[#list + 1] = c
         end
@@ -367,46 +507,123 @@ function GalaxyMap:drawHaze(xs, ys, zs, project, scale, options)
             c[6], c[7], c[8] = c[6] + r, c[7] + g, c[8] + b
         end
     end
-    local reach = 3.2 * link * scale
+    return list
+end
+
+---A haze cell's light: its middle, colour, alpha and size scale.
+local function hazeLight(c, colored)
+    local k = c[4]
+    local r, g, b
+    if colored then
+        r, g, b = c[6] / k, c[7] / k, c[8] / k
+    else
+        local d = math.sqrt(c[5] / k)
+        r = HAZE_COOL[1] + (HAZE_WARM[1] - HAZE_COOL[1]) * d
+        g = HAZE_COOL[2] + (HAZE_WARM[2] - HAZE_COOL[2]) * d
+        b = HAZE_COOL[3] + (HAZE_WARM[3] - HAZE_COOL[3]) * d
+    end
+    return c[1] / k, c[2] / k, c[3] / k, r, g, b, math.min(0.45, 0.07 + 0.05 * k), 1 + 0.12 * math.sqrt(k)
+end
+
+---The haze one light at a time (where the positions are not the systems' own: the topological view).
+function GalaxyMap:drawHaze(xs, ys, zs, project, scale, options)
+    local reach = 3.2 * (self.graph.medianLink > 0 and self.graph.medianLink or 1) * scale
     local glow = self.glow
-    for _, c in ipairs(list) do
-        local k = c[4]
-        local x, y = project(c[1] / k, c[2] / k, c[3] / k)
-        local r, g, b
-        if options.hazeColor then
-            r, g, b = c[6] / k, c[7] / k, c[8] / k
-        else
-            local d = math.sqrt(c[5] / k)
-            r = HAZE_COOL[1] + (HAZE_WARM[1] - HAZE_COOL[1]) * d
-            g = HAZE_COOL[2] + (HAZE_WARM[2] - HAZE_COOL[2]) * d
-            b = HAZE_COOL[3] + (HAZE_WARM[3] - HAZE_COOL[3]) * d
-        end
-        DrawEx.PointGlow(x, y, reach * (1 + 0.12 * math.sqrt(k)), paint(glow, r, g, b, math.min(0.45, 0.07 + 0.05 * k)))
+    for _, c in ipairs(self:hazeCells(xs, ys, zs, options)) do
+        local cx, cy, cz, r, g, b, a, k = hazeLight(c, options.hazeColor ~= nil)
+        local x, y = project(cx, cy, cz)
+        DrawEx.PointGlow(x, y, reach * k, paint(glow, r, g, b, a))
     end
 end
 
--- The unit circle's points for the soft discs' polygons.
-local DISC_SIDES = 28
-local DISC_COS, DISC_SIN = {}, {}
-for i = 0, DISC_SIDES do
-    DISC_COS[i], DISC_SIN[i] = math.cos(i / DISC_SIDES * 2 * math.pi), math.sin(i / DISC_SIDES * 2 * math.pi)
+---The haze as one mesh of cell lights (built again when the haze's colours change).
+function GalaxyMap:drawHazeMesh(params, options)
+    local graph = self.graph
+    local colored = options.hazeColor ~= nil
+    local m = self.hazeMeshes
+    local tint
+    if colored then
+        tint = self.hazeTint or {}
+        for i, s in ipairs(graph.systems) do
+            local r, g, b = options.hazeColor(s)
+            tint[3 * i - 2], tint[3 * i - 1], tint[3 * i] = r, g, b
+        end
+        self.hazeTint = tint
+    end
+    local n3 = 3 * #graph.systems
+    if not m or m.colored ~= colored or (colored and not same(m.tint, tint, n3)) then
+        local xs, ys, zs = {}, {}, {}
+        for i, s in ipairs(graph.systems) do xs[i], ys[i], zs[i] = s.x, s.y, s.z end
+        local mesh = Mesh.Create()
+        for i, c in ipairs(self:hazeCells(xs, ys, zs, options)) do
+            local x, y, z, r, g, b, a, k = hazeLight(c, colored)
+            -- Alpha in the density's place, size scale in its own (`vertex/galaxymap`).
+            local d = 2 * math.floor(a * 255 + 0.5)
+            local q = 2 * math.floor(k * 64 + 0.5)
+            mesh:addVertex(x, y, z, r, g, b, d, q)
+            mesh:addVertex(x, y, z, r, g, b, d + 1, q)
+            mesh:addVertex(x, y, z, r, g, b, d + 1, q + 1)
+            mesh:addVertex(x, y, z, r, g, b, d, q + 1)
+            local v = 4 * (i - 1)
+            mesh:addQuad(v, v + 1, v + 2, v + 3)
+        end
+        m = { mesh = mesh, colored = colored, tint = colored and copy(tint, n3) or nil }
+        self.hazeMeshes = m
+    end
+    local pass = Renderer:currentPass()
+    local shader = Cache.Shader('galaxymap', 'ui/galaxymap_glow')
+    pass:setPipeline(Pipelines.get(shader, MESH_STATES.glow))
+    -- As `DrawEx.PointGlow(reach * k)`: half its size plus padding, on a GLOW_SHRINK quad.
+    local reach = 3.2 * (graph.medianLink > 0 and graph.medianLink or 1) * params.scale
+    meshParams(pass, shader, params, { 0, 0, 0, 0 }, 2, 1, 0.5 * reach * GLOW_SHRINK, false, 0, 1, 32 * GLOW_SHRINK)
+    pass:drawMesh(m.mesh)
 end
 
----A soft round light: stacked faint polygons, denser towards the middle. (The point glow shape keeps
----a bright core at any size, a star rather than a cloud, and the circle shape breaks up when large.)
-local function softDisc(color, x, y, radius, r, g, b, a, steps)
-    paint(color, r, g, b, a)
-    for k = steps, 1, -1 do
-        local rad = radius * k / steps
-        for i = 0, DISC_SIDES - 1 do
-            Imm.Tri(x, y, x + rad * DISC_COS[i], y + rad * DISC_SIN[i],
-                x + rad * DISC_COS[i + 1], y + rad * DISC_SIN[i + 1], color)
-        end
-    end
-end
+-- The clouds' ring fans: points round the circle, and the rings' radii and alphas (of the middle's),
+-- a smooth fall from the middle to nothing at the edge.
+local CLOUD_SIDES = 32
+local CLOUD_RINGS = { { 0.3, 0.7 }, { 0.6, 0.3 }, { 1.0, 0 } }
 
 -- Distant nebulae's tints: violet, teal, rose, deep blue.
 local NEBULA_TINTS = { { 0.45, 0.25, 0.7 }, { 0.15, 0.5, 0.55 }, { 0.6, 0.22, 0.38 }, { 0.2, 0.3, 0.75 } }
+
+-- The projection's numbers for meshes drawn in box units (the clouds): unused but the block's.
+local CLOUD_PARAMS = {
+    turned = false, cosYaw = 1, sinYaw = 0, cosTilt = 1, sinTilt = 0, stretch = 1,
+    centreU = 0, centreV = 0, scale = 1, depthScale = 0, x = 0, y = 0,
+}
+
+---A mesh of soft round clouds, each { u, v (middle, box units), radius (of the box's larger side),
+---colour, alpha in the middle }: ring fans whose alpha falls smoothly to nothing at the edge.
+function GalaxyMap:cloudMesh(clouds)
+    local mesh = Mesh.Create()
+    local base = 0
+    for _, c in ipairs(clouds) do
+        local u, v, radius, color, alpha = c[1], c[2], c[3], c[4], c[5]
+        mesh:addVertex(u, v, alpha, color[1], color[2], color[3], 0, 0)
+        for _, ring in ipairs(CLOUD_RINGS) do
+            for k = 0, CLOUD_SIDES - 1 do
+                local t = k / CLOUD_SIDES * 2 * math.pi
+                mesh:addVertex(u, v, alpha * ring[2], color[1], color[2], color[3],
+                    math.cos(t) * radius * ring[1], math.sin(t) * radius * ring[1])
+            end
+        end
+        -- The middle to the first ring, then each ring to the next.
+        for k = 0, CLOUD_SIDES - 1 do
+            local k2 = (k + 1) % CLOUD_SIDES
+            mesh:addTri(base, base + 1 + k, base + 1 + k2)
+        end
+        for r = 0, #CLOUD_RINGS - 2 do
+            local inner, outer = base + 1 + r * CLOUD_SIDES, base + 1 + (r + 1) * CLOUD_SIDES
+            for k = 0, CLOUD_SIDES - 1 do
+                local k2 = (k + 1) % CLOUD_SIDES
+                mesh:addQuad(inner + k, outer + k, outer + k2, inner + k2)
+            end
+        end
+        base = base + 1 + #CLOUD_RINGS * CLOUD_SIDES
+    end
+    return mesh
+end
 
 ---Deep space filling the box: its stars and nebulae are made once, from the galaxy's seed, in box
 ---units (0..1), and drawn each frame shifted a little with the turn.
@@ -425,19 +642,23 @@ function GalaxyMap:drawBackdrop(x0, y0, w, h, yaw)
         for i = 1, 3 do
             local t = NEBULA_TINTS[(first + i - 2) % #NEBULA_TINTS + 1]
             nebulae[i] = { 0.5 + rng:getUniformRange(-0.24, 0.24), 0.5 + rng:getUniformRange(-0.2, 0.2),
-                0.28 + 0.14 * rng:getUniform(), t, 0.02 + 0.008 * rng:getUniform() }
+                0.28 + 0.14 * rng:getUniform(), t, 0.14 + 0.06 * rng:getUniform() }
         end
         self.backdrop = { stars = stars, nebulae = nebulae }
     end
-    local ink, glow = self.ink, self.glow
+    local ink = self.ink
     Imm.Rect(x0, y0, w, h, paint(ink, 0.008, 0.01, 0.022, 1))
-    local size = math.max(w, h)
-    -- A dim blue light in the middle, darker towards the edges.
-    softDisc(glow, x0 + w * 0.5, y0 + h * 0.5, size * 0.55, 0.1, 0.13, 0.26, 0.04, 8)
-    for _, n in ipairs(self.backdrop.nebulae) do
-        local c = n[4]
-        softDisc(glow, x0 + n[1] * w, y0 + n[2] * h, n[3] * size, c[1], c[2], c[3], n[5], 8)
+    -- The clouds: a dim blue light in the middle (darker towards the edges) and the nebulae, one mesh.
+    if not self.backdrop.clouds then
+        local clouds = { { 0.5, 0.5, 0.55, { 0.1, 0.13, 0.26 }, 0.28 } }
+        for _, n in ipairs(self.backdrop.nebulae) do clouds[#clouds + 1] = n end
+        self.backdrop.clouds = self:cloudMesh(clouds)
     end
+    local pass = Renderer:currentPass()
+    local shader = Cache.Shader('galaxymap', 'ui/galaxymap_flat')
+    pass:setPipeline(Pipelines.get(shader, MESH_STATES.dots))
+    meshParams(pass, shader, CLOUD_PARAMS, { x0, y0, w, h }, 3, 1)
+    pass:drawMesh(self.backdrop.clouds)
     -- Far stars drift a little with the turn (their depth), each wrapping round the box.
     local shift = yaw / (2 * math.pi) * 0.08
     for _, st in ipairs(self.backdrop.stars) do
