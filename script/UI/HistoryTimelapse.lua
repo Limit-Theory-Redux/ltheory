@@ -194,8 +194,6 @@ function HistoryTimelapse:draw(x, y, w, h)
     end
 end
 
-HistoryTimelapse.factionColor = factionColor
-
 -- A faction's colour, as the timelapse draws it: what else shows the history's factions uses it too.
 HistoryTimelapse.factionColor = factionColor
 

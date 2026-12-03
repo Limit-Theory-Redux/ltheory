@@ -16,6 +16,8 @@ function UIRouter:__init()
 end
 
 function UIRouter:registerEvents()
+    -- The pages (the loading screen's among them) are built while a scene is (`GameState:HoldScene`).
+    self.runsWithoutScene = true
     EventBus:subscribe(Event.Input, self, self.input)
     EventBus:subscribe(Event.Render, self, self.update)
 end
