@@ -216,7 +216,13 @@ end
 ---@param h number
 ---@param options GalaxyMapOptions|nil
 function GalaxyMap:draw(x0, y0, w, h, options)
-    options = options or {}
+    -- Nothing spills out of the box (the haze, the backdrop's nebulae).
+    ClipRect.Push(x0, y0, w, h)
+    self:drawInBox(x0, y0, w, h, options or {})
+    ClipRect.Pop()
+end
+
+function GalaxyMap:drawInBox(x0, y0, w, h, options)
     local view = options.view or "map"
     if options.backdrop then self:drawBackdrop(x0, y0, w, h, options.yaw or 0) end
     if view == "clusters" then return self:drawClusters(x0, y0, w, h, options) end
@@ -315,6 +321,26 @@ function GalaxyMap:draw(x0, y0, w, h, options)
     end
 end
 
+-- The unit circle's points for the soft discs' polygons.
+local DISC_SIDES = 40
+local DISC_COS, DISC_SIN = {}, {}
+for i = 0, DISC_SIDES do
+    DISC_COS[i], DISC_SIN[i] = math.cos(i / DISC_SIDES * 2 * math.pi), math.sin(i / DISC_SIDES * 2 * math.pi)
+end
+
+---A soft round light: stacked faint polygons, denser towards the middle. (The point glow shape keeps
+---a bright core at any size, a star rather than a cloud, and the circle shape breaks up when large.)
+local function softDisc(color, x, y, radius, r, g, b, a, steps)
+    paint(color, r, g, b, a)
+    for k = steps, 1, -1 do
+        local rad = radius * k / steps
+        for i = 0, DISC_SIDES - 1 do
+            Imm.Tri(x, y, x + rad * DISC_COS[i], y + rad * DISC_SIN[i],
+                x + rad * DISC_COS[i + 1], y + rad * DISC_SIN[i + 1], color)
+        end
+    end
+end
+
 -- Distant nebulae's tints: violet, teal, rose, deep blue.
 local NEBULA_TINTS = { { 0.45, 0.25, 0.7 }, { 0.15, 0.5, 0.55 }, { 0.6, 0.22, 0.38 }, { 0.2, 0.3, 0.75 } }
 
@@ -332,8 +358,8 @@ function GalaxyMap:drawBackdrop(x0, y0, w, h, yaw)
         end
         for i = 1, 5 do
             local t = NEBULA_TINTS[(i - 1) % #NEBULA_TINTS + 1]
-            nebulae[i] = { rng:getUniform(), rng:getUniform(), 0.35 + 0.45 * rng:getUniform(), t,
-                0.09 + 0.07 * rng:getUniform() }
+            nebulae[i] = { rng:getUniform(), rng:getUniform(), 0.2 + 0.25 * rng:getUniform(), t,
+                0.006 + 0.006 * rng:getUniform() }
         end
         self.backdrop = { stars = stars, nebulae = nebulae }
     end
@@ -341,10 +367,10 @@ function GalaxyMap:drawBackdrop(x0, y0, w, h, yaw)
     Imm.Rect(x0, y0, w, h, paint(ink, 0.008, 0.01, 0.022, 1))
     local size = math.max(w, h)
     -- A dim blue light in the middle, darker towards the edges.
-    DrawEx.PointGlow(x0 + w * 0.5, y0 + h * 0.5, size * 0.9, paint(glow, 0.06, 0.08, 0.16, 0.9))
+    softDisc(glow, x0 + w * 0.5, y0 + h * 0.5, size * 0.55, 0.1, 0.13, 0.26, 0.03, 12)
     for _, n in ipairs(self.backdrop.nebulae) do
         local c = n[4]
-        DrawEx.PointGlow(x0 + n[1] * w, y0 + n[2] * h, n[3] * size, paint(glow, c[1], c[2], c[3], n[5]))
+        softDisc(glow, x0 + n[1] * w, y0 + n[2] * h, n[3] * size, c[1], c[2], c[3], n[5], 12)
     end
     -- Far stars drift a little with the turn (their depth), each wrapping round the box.
     local shift = yaw / (2 * math.pi) * 0.08
