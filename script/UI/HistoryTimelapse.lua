@@ -27,6 +27,7 @@ end
 ---The ownership timelapse of a history (doc/script/history.md): the frames a `HistoryRecorder` kept,
 ---played over `seconds` whatever the history's length, on a `GalaxyMap` of the galaxy it ran on.
 ---Systems take their owner's colour, blended between frames so territories grow and shrink smoothly;
+---a contested system (another faction holds nearly as much there) is ringed wide in its rival's colour;
 ---capitals are ringed and war fronts drawn red; the year, the leading faction's era, the largest
 ---factions and a ticker of the notable events go round the map. `skip` jumps to the present, which it
 ---holds for `holdSeconds` before it is `done` (a second `skip` ends it at once).
@@ -104,6 +105,13 @@ function HistoryTimelapse:draw(x, y, w, h)
         end,
         size = function(s) return 0.8 + math.min(frame.stations[s.id], 30) / 25 end,
         marker = function(s) return frame.capitals[s.id] and "capital" or nil end,
+        -- A contested system: ringed in its rival's colour.
+        ring = function(s)
+            local rival = frame.contested and frame.contested[s.id] and frame.rivals[s.id] or 0
+            if rival == 0 then return nil end
+            local r, g, bb = factionColor(rival)
+            return r, g, bb, 0.9
+        end,
         linkColor = function(link)
             local oa, ob = frame.owners[link.a], frame.owners[link.b]
             if oa ~= 0 and ob ~= 0 and oa ~= ob and atWar[model.pairKey(oa, ob)] then
@@ -111,6 +119,8 @@ function HistoryTimelapse:draw(x, y, w, h)
             end
         end,
     })
+    local contested = 0
+    for _, c in ipairs(frame.contested or {}) do if c then contested = contested + 1 end end
     -- The largest factions now, their names over their territory and in the legend.
     local holdings = {}
     for i, o in ipairs(frame.owners) do
@@ -155,8 +165,12 @@ function HistoryTimelapse:draw(x, y, w, h)
             lx + 22, ly, 360, 24, 0.9, 0.92, 0.96, 1, 0, 0.5)
         ly = ly + 24
     end
+    -- What a wide ring means, and how many systems have one now.
+    ly = ly + 8
+    Imm.Shape(Shape.Ring, lx, ly + 3, 18, 18, Color(0.95, 0.85, 0.5, 0.9), 7)
+    DrawEx.TextAdditive(FONT, string.format("Contested: %d systems", contested), 15, lx + 26, ly, 360, 24, 0.9, 0.92, 0.96, 1, 0, 0.5)
     -- The ticker.
-    ly = y + h * 0.62
+    ly = math.max(ly + 40, y + h * 0.62)
     DrawEx.TextAdditive(FONT, "Recently", 20, lx, ly, 400, 26, 0.92, 0.94, 1, 1, 0, 0.5)
     ly = ly + 32
     -- Lines wrapped by words to the panel (about 0.55 of the size a character).
