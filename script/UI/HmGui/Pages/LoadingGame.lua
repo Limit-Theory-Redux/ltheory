@@ -380,7 +380,12 @@ function LoadingGame.drawBackdrop(w, h)
 end
 
 function LoadingGame:onInput() end
-function LoadingGame:onUpdate(dt) end
+-- The frames the page was built in (it is built each frame it shows).
+LoadingGame.updates = 0
+
+function LoadingGame:onUpdate(dt)
+    LoadingGame.updates = LoadingGame.updates + 1
+end
 function LoadingGame:onPageOpen()
     GameState:SetState(Enums.GameStates.LoadingScreen)
 end
