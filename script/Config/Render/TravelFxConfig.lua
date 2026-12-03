@@ -60,7 +60,7 @@ Config.render.travelFx = {
         -- (world units); drawn `window` of the ship's radii each way from their point nearest the
         -- eye, within `maxDistance` radii, never thinner than `minWidth` of their distance.
         paths = {
-            width = 2.5, spread = 3.0, strength = 0.5, cell = 0.03,
+            width = 2.5, spread = 3.0, strength = 0.9, cell = 0.03,
             window = 1500, maxDistance = 4000, minWidth = 0.002,
         },
         maxSheaths = 12,

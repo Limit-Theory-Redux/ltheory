@@ -88,7 +88,9 @@ void main() {
   float maxAge = max(ageBack, ageOn);
   float width = (1.0 + 2.5 * age) / (1.0 + 2.5 * maxAge);
   float across = uv.x / width;
-  float profile = exp(-3.0 * across * across);
+  // Soft across, reaching nothing at the ribbon's sides (no edge where it ends).
+  float side = clamp(1.0 - uv.x * uv.x, 0.0, 1.0);
+  float profile = exp(-3.0 * across * across) * side * side;
   // Its ends: the path's own taper in, or the soft end of the stretch drawn.
   float ends = smoothstep(0.0, taperBack, s) * smoothstep(0.0, taperOn, 1.0 - s);
 

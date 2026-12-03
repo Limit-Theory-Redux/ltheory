@@ -271,10 +271,11 @@ function TravelSheathSystem:renderPaths()
                 local wide = r * (cfg.width + cfg.spread * math.max(ageBack, ageOn))
                 local half = math.max(wide, d * cfg.minWidth)
                 local strength = cfg.strength * wide / half
-                -- Its ends: a few radii where the path itself ends, else the drawn stretch fades out.
+                -- Its ends: fading in over a few of its widths where the path itself ends, else the
+                -- drawn stretch fades out.
                 local span = back + on
-                local taperBack = back < window and math.min(0.5, 4 * r / span) or 0.25
-                local taperOn = on < window and math.min(0.5, 4 * r / span) or 0.25
+                local taperBack = back < window and math.min(0.5, 6 * wide / span) or 0.25
+                local taperOn = on < window and math.min(0.5, 6 * wide / span) or 0.25
                 local d0 = pass:alloc(PathBlock)
                 local m = d0.mWorld
                 m[0], m[1], m[2], m[3] = 1, 0, 0, 0
