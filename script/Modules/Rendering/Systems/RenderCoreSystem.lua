@@ -726,7 +726,7 @@ function RenderCoreSystem:buildPassLists()
                 t = scene:addBody(rb, eye, forward, boundOf(rend:getMeshes()))
                 if collectCasters then
                     -- A body behind the eye still shadows what is in front of it.
-                    self:addShadowCaster(t or casterTransform(rb, rbc, eye), rend:getMeshes())
+                    self:addShadowCaster(t or casterTransform(rb, rbc, eye), rend:getMeshes(), rend:getShadowLods())
                 end
                 if not t then goto next_entity end
             else
@@ -770,7 +770,8 @@ end
 --- occluders of the directional light).
 ---@param t ffi.cdata* the entity's SceneTransform, filled
 ---@param meshes table the RenderComponent's { mesh, material } list
-function RenderCoreSystem:addShadowCaster(t, meshes)
+---@param lods Mesh[]|nil the same body by level of detail, finest first (RenderComponent:setShadowLods)
+function RenderCoreSystem:addShadowCaster(t, meshes, lods)
     local reach = 0
     for mi = 1, #meshes do
         reach = math.max(reach, reachOf(meshes[mi].mesh))
@@ -788,6 +789,7 @@ function RenderCoreSystem:addShadowCaster(t, meshes)
     end
     ffi.copy(c.world, t.world.m, 64)
     c.meshes = meshes
+    c.lods = lods
     c.cx, c.cy, c.cz = t.cx, t.cy, t.cz
     c.radius = radius
 end
@@ -1180,10 +1182,43 @@ function RenderCoreSystem:starShadows()
 
     local shader = Cache.Shader('shadow', 'light/shadow_depth')
     local DrawBlock = shader:blockType('DrawBlock')
+    -- A caster with LODs draws, per cascade, the coarsest mesh whose grid is still
+    -- finer than `casterTexelsPerCell` texels, and nothing in a cascade it covers
+    -- fewer than `casterMinTexels` texels of
+    local resolutions = Config.gen.asteroids.lodResolutions
+    local minTexels, perCell = cfg.casterMinTexels or 0, cfg.casterTexelsPerCell or 2
+    for i = 1, casters.n do
+        local c = casters[i]
+        c.cascadeMesh = c.cascadeMesh or {}
+        if c.lods then
+            for k = 1, 2 do
+                local across = 2 * c.radius / frame.cascades[k].texel
+                local pick = false
+                if across >= minTexels then
+                    local want = across / perCell
+                    pick = c.lods[1]
+                    for li = #c.lods, 1, -1 do
+                        if (resolutions[li] or 0) >= want then
+                            pick = c.lods[li]
+                            break
+                        end
+                    end
+                end
+                c.cascadeMesh[k] = pick
+            end
+        end
+    end
     -- Upload the meshes first: an upload between `alloc` and the draw would flush the block early
     for i = 1, casters.n do
-        local meshes = casters[i].meshes
-        for mi = 1, #meshes do meshes[mi].mesh:resourceId(Renderer) end
+        local c = casters[i]
+        if c.lods then
+            for k = 1, 2 do
+                if c.cascadeMesh[k] then c.cascadeMesh[k]:resourceId(Renderer) end
+            end
+        else
+            local meshes = c.meshes
+            for mi = 1, #meshes do meshes[mi].mesh:resourceId(Renderer) end
+        end
     end
 
     local range = cfg.depthRange
@@ -1198,7 +1233,19 @@ function RenderCoreSystem:starShadows()
             local lx = c.cx * rx + c.cy * ry + c.cz * rz - cas.x
             local ly = c.cx * ux + c.cy * uy + c.cz * uz - cas.y
             -- In the cascade, and more than a texel across
-            if math.abs(lx) <= reach and math.abs(ly) <= reach and c.radius > cas.texel then
+            if math.abs(lx) <= reach and math.abs(ly) <= reach and c.radius > cas.texel and c.lods then
+                local mesh = c.cascadeMesh[k]
+                if mesh then
+                    local d = pass:alloc(DrawBlock)
+                    ffi.copy(d.mWorld, c.world, 64)
+                    local u = d.drawUser
+                    u[0], u[1], u[2], u[3] = rx, ry, rz, cas.x
+                    u[4], u[5], u[6], u[7] = ux, uy, uz, cas.y
+                    u[8], u[9], u[10], u[11] = fx, fy, fz, range
+                    u[12] = cas.half
+                    pass:drawMesh(mesh)
+                end
+            elseif math.abs(lx) <= reach and math.abs(ly) <= reach and c.radius > cas.texel then
                 local meshes = c.meshes
                 for mi = 1, #meshes do
                     local meshmat = meshes[mi]

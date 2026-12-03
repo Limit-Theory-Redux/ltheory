@@ -567,6 +567,16 @@ function AsteroidBeltRenderer.createVariantRenderFn(asteroidData, set)
             local mid = (lodRanges[i][1] + lodRanges[i][2]) * 0.5
             lodMeshes[i] = v.lodMesh:get(mid * mid)
         end
+        -- InstanceField picks a level by the rock's size on screen (a radius of 32 px and up
+        -- for the first, halving each level); each level draws the mesh whose grid matches
+        -- that size (`beltLodMap`), not the same-numbered one: the procedural meshes' finest
+        -- grids are far finer than a rock that size needs
+        local map = Config.gen.asteroids.beltLodMap
+        if map and v.spec then
+            local byLod = lodMeshes
+            lodMeshes = {}
+            for i = 1, #byLod do lodMeshes[i] = byLod[math.min(map[i] or i, #byLod)] end
+        end
         libphx.InstanceField_SetLodCount(field, #lodMeshes)
         groups[#groups + 1] = {
             variant = v,
