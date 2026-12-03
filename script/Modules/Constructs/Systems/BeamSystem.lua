@@ -142,6 +142,10 @@ local function getDamageDuration(component, duration)
         nextTick = tickInterval
     end
 
+    if duration ~= duration or duration == math.huge or tickInterval < TICK_EPSILON then
+        Log.Warn("BeamSystem: no damage ticks for a duration of %s at a tick interval of %s", tostring(duration), tostring(tickInterval))
+        return 0
+    end
     local remaining = duration
     local damageDuration = 0
     while remaining > TICK_EPSILON do
@@ -186,13 +190,15 @@ end
 ---@param sourcePosition Vec3f
 ---@param targetPosition Vec3f
 ---@return boolean, string, Vec3f|nil
-function BeamSystem:validateHit(world, sourceBody, targetBody, sourcePosition, targetPosition)
+---@param ignoreBody RigidBody|nil A body the beam passes through (a small ship's own hull); the
+---source's own body when nil
+function BeamSystem:validateHit(world, sourceBody, targetBody, sourcePosition, targetPosition, ignoreBody)
     assert(world and sourceBody and targetBody and sourcePosition and targetPosition)
     local hit = RaycastHelper:castSegment(
         world,
         sourcePosition,
         targetPosition,
-        { ignoreBody = sourceBody })
+        { ignoreBody = ignoreBody or sourceBody })
     local hitBody = hit and hit.body
     if hitBody == nil or hitBody == NULL_RIGID_BODY then
         return false, "none", hit and hit.position
@@ -223,8 +229,13 @@ local function validateBeam(state, sourceBody, targetBody, sourcePosition, targe
         sourceBody,
         targetBody,
         sourcePosition,
-        targetPoint)
+        targetPoint,
+        state.losIgnoreBody)
 end
+
+-- How long a beam's hit check is taken as known (seconds of the beam's own time): a ray a step for
+-- every beam was a large share of a battle. The hit point is not kept: it follows the target.
+local VALIDATE_PERIOD_S = 0.1
 
 ---@param state table
 ---@param dt number
@@ -275,12 +286,33 @@ function BeamSystem:update(state, dt)
         -- Damage validation raycasts to the TRUE hull point; sway only
         -- offsets the visual endpoint so beams don't "miss" a target they
         -- are locked onto.
-        local hitValidated, hitReason, hitPosition = validateBeam(
-            state,
-            sourceBody,
-            targetBody,
-            sourcePosition,
-            baseTargetPoint or targetPoint)
+        local hitValidated, hitReason, hitPosition
+        local known = beam.validation
+        if known and known.target == targetBody and swayTime < known.untilTime then
+            hitValidated, hitReason = known.hitValidated, known.hitReason
+            hitPosition = hitValidated and (baseTargetPoint or targetPoint) or known.hitPosition
+        else
+            hitValidated, hitReason, hitPosition = validateBeam(
+                state,
+                sourceBody,
+                targetBody,
+                sourcePosition,
+                baseTargetPoint or targetPoint)
+            beam.validation = {
+                target = targetBody, untilTime = swayTime + VALIDATE_PERIOD_S,
+                hitValidated = hitValidated, hitReason = hitReason, hitPosition = hitPosition,
+            }
+        end
+        -- A shield up stops the beam at its bubble: the beam ends there, and strikes there.
+        if hitValidated and target then
+            local onShield = require("Modules.Constructs.Systems.ShieldSystem"):surface(target.id, sourcePosition,
+                hitPosition or baseTargetPoint or targetPoint)
+            if onShield then
+                hitPosition = onShield
+                component.targetPoint = onShield
+                beam.targetPoint = onShield
+            end
+        end
         component.hitValidated = hitValidated
         component.hitReason = hitReason
         beam.hitValidated = hitValidated
@@ -300,17 +332,26 @@ function BeamSystem:update(state, dt)
             if defense then
                 absorbed = math.min(defense:getCurrentShield(), rawDamage)
                 defense:setCurrentShield(defense:getCurrentShield() - absorbed)
+                if absorbed > 0 then require("Modules.Constructs.Systems.ShieldSystem"):absorbed(target.id) end
             end
             local hullDamage = rawDamage - absorbed
             if hullDamage > 0 then
                 targetHealth:setCurrentHealth(targetHealth:getCurrentHealth() - hullDamage)
+            end
+            -- Who hit whom (`DamageEvents`), once a damage tick: what the beam did since the last one.
+            beam.unreported = (beam.unreported or 0) + rawDamage
+            local tick = component.effect and component.effect.tickInterval or 0.25
+            beam.reportIn = (beam.reportIn or 0) - damageDuration
+            if beam.reportIn <= 0 or targetHealth:isDestroyed() then
+                require("Shared.Helpers.DamageEvents"):report(targetHealth:getEntityId(), component:getSource(), beam.unreported)
+                beam.unreported, beam.reportIn = 0, tick
             end
             -- Impact flash keyed by shield vs hull, from the beam def.
             local tickInterval = component.effect and component.effect.tickInterval
             if tickInterval and damageDuration >= tickInterval then
                 self:spawnImpactEffect(state, component.effect,
                     hitPosition or targetPoint or (targetBody and targetBody:getPos()),
-                    defense and absorbed > 0)
+                    defense and absorbed > 0, target and target.id)
             end
             state.lastBeamImpact = {
                 shotSerial = beam.shotSerial,
@@ -346,13 +387,22 @@ end
 ---@param effectDef table Beam effect definition (visual.impact)
 ---@param position Position|Vec3f|nil Hit position
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
-function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp)
+---@param targetId integer|nil The entity hit (its impact lights are budgeted)
+function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targetId)
     local impact = effectDef and effectDef.visual and effectDef.visual.impact
     if not impact or not position then
         return
     end
+    -- A shield hit lights the target's shield bubble.
+    if shieldUp then require("Modules.Constructs.Systems.ShieldSystem"):hit(targetId, position) end
     local preset = (shieldUp and impact.shield) or impact.hull
     if not preset then
+        return
+    end
+    -- A target lights a few impacts at once, the more lit the dimmer (`ImpactLightBudget`).
+    local intensity = require("Shared.Helpers.ImpactLightBudget").claim(targetId, preset.intensity,
+        preset.duration, Engine:getTime())
+    if not intensity then
         return
     end
     local ImpactEffectEntity =
@@ -361,7 +411,7 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp)
     local entity = ImpactEffectEntity(self.impactSerial, {
         position = Position(position.x, position.y, position.z),
         color = preset.color,
-        intensity = preset.intensity,
+        intensity = intensity,
         radius = preset.radius,
         duration = preset.duration,
     })
@@ -378,6 +428,8 @@ function BeamSystem:applyDamage(beam, health)
     end
 
     health:setCurrentHealth(health:getCurrentHealth() - beam.component.damagePerSecond)
+    require("Shared.Helpers.DamageEvents"):report(health:getEntityId(), beam.component:getSource(),
+        beam.component.damagePerSecond)
     return true
 end
 

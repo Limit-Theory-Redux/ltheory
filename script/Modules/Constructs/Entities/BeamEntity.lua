@@ -5,6 +5,7 @@ local Rendering = require("Modules.Rendering.Components")
 local Constructs = require("Modules.Constructs.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
+local Primitive = require("Shared.Generation.Meshes.Primitive")
 
 local ffi = require("ffi")
 
@@ -29,6 +30,9 @@ local function getPosition(entity)
     return transform and transform:getPos() or nil
 end
 
+-- A beam's least half width on screen, as a share of its distance (about a pixel at 1080p).
+local MIN_ANGULAR_WIDTH = 0.0005
+
 local function render(entity, blendMode)
     if blendMode ~= BlendMode.Additive then
         return
@@ -51,7 +55,7 @@ local function render(entity, blendMode)
     end
 
     if not beamMesh then
-        beamMesh = Gen.Primitive.Billboard(-1, 0, 1, 1)
+        beamMesh = Primitive.Billboard(-1, 0, 1, 1)
         beamShader = Cache.Shader("billboard/axis_draw", "effect/beam_draw")
         DrawBlock = beamShader:blockType("DrawBlock")
     end
@@ -77,7 +81,14 @@ local function render(entity, blendMode)
     ffi.copy(d.mWorld, matrix, 64)
     local user = d.drawUser
     user[0], user[1], user[2], user[3] = color.r, color.g, color.b, 1.0 -- color, alpha
-    user[4], user[5], user[6] = visual.beamWidth or 0.008, length, 0.0  -- size, seed
+    -- At least about a pixel wide where it passes nearest the eye (a few metres wide is sub-pixel
+    -- from a few kilometres off).
+    local along = math.max(0, math.min(length, -(startRelative.x * direction.x + startRelative.y * direction.y
+        + startRelative.z * direction.z)))
+    local nx, ny, nz = startRelative.x + direction.x * along, startRelative.y + direction.y * along,
+        startRelative.z + direction.z * along
+    local width = math.max(visual.beamWidth or 0.0005, math.sqrt(nx * nx + ny * ny + nz * nz) * MIN_ANGULAR_WIDTH)
+    user[4], user[5], user[6] = width, length, 0.0  -- size, seed
     pass:drawMesh(beamMesh)
 end
 

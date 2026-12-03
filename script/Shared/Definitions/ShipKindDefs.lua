@@ -1,0 +1,45 @@
+---The kinds of AI ship there are, by what they carry: the size of their hold, a mining laser,
+---weapons. A ship's equipment decides which jobs its AI can choose from (a hold: trade; a mining
+---laser: mining; weapons: security and raids); the AI chooses among them as it goes.
+---`SpawnerSystem:spawnAgent` builds one; `credits` is what an unowned one starts with. `crew` is the
+---roles aboard (`CrewRoleDefs`), the commanding one first: every ship is manned, and its commander
+---decides what it does. A lost ship leaves a wreck (`WreckSystem`) with its `scrap` and cargo.
+
+---@class ShipKindDefinition
+---@field name string
+---@field capacity number The hold's mass capacity
+---@field miningLaser boolean
+---@field armed boolean
+---@field credits number
+---@field crew string[] Role ids, one person each
+---@field scrap number What its wreck yields to salvage, in units of scrap
+---@field wreckIntegrity number The damage its wreck takes before it breaks up
+---@field armament string|nil Its `ArmamentRecipeDefs` entry, for an armed kind ("Fighter" by default)
+---@field hull integer|nil An `Enums.ShipHulls` size (Solo by default)
+---@field shield number|nil Its shield's capacity (none when nil): hits take it down before the hull
+---@field shieldRegen number|nil Shield it recharges a second, after a few seconds without a hit
+---@field flightProfile string|nil Its flight profile, a key of `Enums.FlightProfile` (Solo by default)
+---@field sizeClass string|nil Its `Enums.Target.SizeClass` as a target ("small" by default)
+---@field virtualDps number|nil Hull damage a second it deals in a fight away from the camera (`DormantShipSystem`), for an armed kind
+---@field hullHealth number|nil Its hull's strength (the hull generator's default when nil). Tuned for combat
+---at the doctrines' combat speeds: a fighter lasts about forty seconds in a dogfight.
+---@field doctrine string|nil How it fights (`CombatDoctrineDefs`), when not by its hull size
+
+---@type table<string, ShipKindDefinition>
+local ShipKinds = {
+    Hauler = { name = "Hauler", capacity = 600, miningLaser = false, armed = false, credits = 8000, crew = { "Captain", "Mate", "Hand" }, scrap = 60, wreckIntegrity = 300, hullHealth = 1500,
+        hull = Enums.ShipHulls.Small, flightProfile = "Freighter" },
+    Miner = { name = "Miner", capacity = 480, miningLaser = true, armed = false, credits = 500, crew = { "Captain", "Hand" }, scrap = 45, wreckIntegrity = 250, hullHealth = 1200,
+        hull = Enums.ShipHulls.Small, flightProfile = "Freighter" },
+    Fighter = { name = "Fighter", capacity = 120, miningLaser = false, armed = true, credits = 2000, crew = { "Captain" }, scrap = 25, wreckIntegrity = 150, hullHealth = 600, virtualDps = 30 },
+    Bomber = { name = "Bomber", capacity = 150, miningLaser = false, armed = true, credits = 3500,
+        crew = { "Captain", "Hand" }, scrap = 40, wreckIntegrity = 300,
+        armament = "Bomber", hull = Enums.ShipHulls.Small, sizeClass = "small", hullHealth = 1800, doctrine = "Bomber", virtualDps = 50,
+        shield = 500, shieldRegen = 25 },
+    Frigate = { name = "Frigate", capacity = 300, miningLaser = false, armed = true, credits = 12000,
+        crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 140, wreckIntegrity = 900,
+        armament = "Frigate", hull = Enums.ShipHulls.Medium, sizeClass = "medium", hullHealth = 10000, flightProfile = "Warship", virtualDps = 120,
+        shield = 3000, shieldRegen = 75 },
+}
+
+return ShipKinds

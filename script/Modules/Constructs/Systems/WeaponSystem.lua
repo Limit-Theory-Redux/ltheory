@@ -43,12 +43,23 @@ function WeaponSystem:resolveWeapon(turret)
     return weapon
 end
 
+local TWO_PI = 2 * math.pi
+local warnedAngle = false
+
+---The angle in [-pi, pi]. A non-finite angle (an aim at a degenerate point) is 0, and warned of once:
+---stepping it by whole turns would never end.
 local function wrapAngle(angle)
-    while angle > math.pi do
-        angle = angle - 2 * math.pi
+    if angle ~= angle or angle == math.huge or angle == -math.huge then
+        if not warnedAngle then
+            warnedAngle = true
+            Log.Warn("WeaponSystem: non-finite aim angle %s (taken as 0)\n%s", tostring(angle), debug.traceback())
+        end
+        return 0
     end
-    while angle < -math.pi do
-        angle = angle + 2 * math.pi
+    if angle > math.pi or angle < -math.pi then
+        angle = math.fmod(angle + math.pi, TWO_PI)
+        if angle < 0 then angle = angle + TWO_PI end
+        angle = angle - math.pi
     end
     return angle
 end
@@ -135,61 +146,141 @@ function WeaponSystem:buildTargetSurface(mesh)
     return surface
 end
 
----@param surface table[] target surface triangles
----@param seed integer deterministic mount seed
----@param time number smooth sample time
----@param options table|nil {motionAmplitude, motionFrequency}
----@return table {position, normal, triangleIndex, barycentric}
-function WeaponSystem:sampleTargetPoint(surface, seed, time, options)
-    assert(type(surface) == "table" and #surface > 0, "target surface needs triangles")
-    options = options or {}
-    time = time or 0
-    local candidates = surface
+-- A cached pick is kept while the shooter's view of the target turns by less than this (the cosine,
+-- about 25 degrees): a point on a face turned a little away still lies on the hull.
+local PICK_VIEW_COS = 0.9
+
+-- Draws of a triangle by area before a pick walks the surface for the ones facing the view.
+local PICK_DRAWS = 16
+
+---The surface's running sum of triangle areas, kept on it: a draw by area is a binary search.
+---@param surface table[]
+---@return number[] cumulative
+local function cumulativeAreas(surface)
+    local cumulative = surface.cumulative
+    if cumulative then return cumulative end
+    cumulative = {}
+    local sum = 0
+    for index, triangle in ipairs(surface) do
+        sum = sum + (triangle.area or 1)
+        cumulative[index] = sum
+    end
+    surface.cumulative = cumulative
+    return cumulative
+end
+
+---A triangle of the surface by area: the index of the first running sum at or above `pick`.
+---@param cumulative number[]
+---@param pick number
+---@return integer
+local function triangleAt(cumulative, pick)
+    local low, high = 1, #cumulative
+    while low < high do
+        local middle = math.floor((low + high) / 2)
+        if cumulative[middle] < pick then low = middle + 1 else high = middle end
+    end
+    return low
+end
+
+---Picks a triangle of the surface facing `viewDirection` (by area) and the random numbers that place
+---the point on it. A triangle is drawn by area and kept if it faces the view, up to `PICK_DRAWS`
+---draws (about half a hull faces a shooter, so a couple do); only a view that almost no triangle
+---faces walks the surface for the facing ones.
+---@param surface table[]
+---@param seed integer
+---@param viewDirection Vec3f|nil
+---@param minFacingDot number
+---@return table pick {selected, selectedIndex, first, second, phase}
+local function pickTargetTriangle(surface, seed, viewDirection, minFacingDot)
     local sampleRng = RNG.Create(seed or 0)
     assert(sampleRng, "target surface sampling could not create an RNG")
-    local viewDirection = options.viewDirection
-    if viewDirection then
-        local minFacingDot = options.minFacingDot or 0
-        local facingCandidates = {}
+    local cumulative = cumulativeAreas(surface)
+    local totalArea = cumulative[#cumulative]
+    assert(totalArea > 0, "target surface triangles must have positive area")
+
+    local selected, selectedIndex = nil, nil
+    for _ = 1, viewDirection and PICK_DRAWS or 1 do
+        local index = triangleAt(cumulative, sampleRng:getUniform() * totalArea)
+        local triangle = surface[index]
+        local facing = not viewDirection or triangle.normal.x * viewDirection.x
+            + triangle.normal.y * viewDirection.y + triangle.normal.z * viewDirection.z >= minFacingDot
+        if facing then
+            selected, selectedIndex = triangle, index
+            break
+        end
+    end
+
+    if not selected then
+        -- Few triangles face the view: walk for them (all of them when none does).
+        local candidates, facingArea = {}, 0
         for _, triangle in ipairs(surface) do
             local dot = triangle.normal.x * viewDirection.x
                 + triangle.normal.y * viewDirection.y
                 + triangle.normal.z * viewDirection.z
             if dot >= minFacingDot then
-                table.insert(facingCandidates, triangle)
+                candidates[#candidates + 1] = triangle
+                facingArea = facingArea + (triangle.area or 1)
             end
         end
-        if #facingCandidates > 0 then
-            candidates = facingCandidates
+        if #candidates == 0 then candidates, facingArea = surface, totalArea end
+        local pick = sampleRng:getUniform() * facingArea
+        selected, selectedIndex = candidates[#candidates], #candidates
+        local accumulated = 0
+        for index, triangle in ipairs(candidates) do
+            accumulated = accumulated + (triangle.area or 1)
+            if pick <= accumulated then
+                selected, selectedIndex = triangle, index
+                break
+            end
+        end
+    end
+    return {
+        selected = selected,
+        selectedIndex = selectedIndex,
+        first = sampleRng:getUniform(),
+        second = sampleRng:getUniform(),
+        phase = sampleRng:getUniform() * math.pi * 2,
+    }
+end
+
+---@param surface table[] target surface triangles
+---@param seed integer deterministic mount seed
+---@param time number smooth sample time
+---@param options table|nil {motionAmplitude, motionFrequency, minFacingDot, viewDirection}
+---@param cache table|nil the caller's own table for this mount: the triangle picked is kept in it
+---and used again while the surface, the seed and the view (within `PICK_VIEW_COS`) stay, so a
+---mount walks the target's triangles when its view of it turns, not every frame
+---@return table {position, normal, triangleIndex, barycentric}
+function WeaponSystem:sampleTargetPoint(surface, seed, time, options, cache)
+    assert(type(surface) == "table" and #surface > 0, "target surface needs triangles")
+    options = options or {}
+    time = time or 0
+    local viewDirection = options.viewDirection
+    local minFacingDot = options.minFacingDot or 0
+
+    local chosen = nil
+    if cache and cache.pick and cache.surface == surface and cache.seed == seed then
+        local view = cache.view
+        if (view == nil and viewDirection == nil) or (view and viewDirection
+                and view.x * viewDirection.x + view.y * viewDirection.y + view.z * viewDirection.z >= PICK_VIEW_COS) then
+            chosen = cache.pick
+        end
+    end
+    if not chosen then
+        chosen = pickTargetTriangle(surface, seed, viewDirection, minFacingDot)
+        if cache then
+            cache.pick, cache.surface, cache.seed = chosen, surface, seed
+            cache.view = viewDirection and Vec3f(viewDirection.x, viewDirection.y, viewDirection.z) or nil
         end
     end
 
-    local totalArea = 0
-    for _, triangle in ipairs(candidates) do
-        totalArea = totalArea + (triangle.area or 1)
-    end
-    assert(totalArea > 0, "target surface triangles must have positive area")
-    local pick = sampleRng:getUniform() * totalArea
-    local selected = candidates[#candidates]
-    local selectedIndex = #candidates
-    local accumulated = 0
-    for index, triangle in ipairs(candidates) do
-        accumulated = accumulated + (triangle.area or 1)
-        if pick <= accumulated then
-            selected = triangle
-            selectedIndex = index
-            break
-        end
-    end
-    local first = sampleRng:getUniform()
-    local second = sampleRng:getUniform()
-    local root = math.sqrt(first)
-    local w0 = 1 - root
-    local w1 = root * (1 - second)
-    local w2 = root * second
+    local selected, selectedIndex = chosen.selected, chosen.selectedIndex
+    local root = math.sqrt(chosen.first)
+    local w1 = root * (1 - chosen.second)
+    local w2 = root * chosen.second
     local amplitude = clamp(options.motionAmplitude or 0.05, 0, 0.25)
     local frequency = options.motionFrequency or 0.5
-    local phase = sampleRng:getUniform() * math.pi * 2
+    local phase = chosen.phase
     w1 = clamp(w1 + amplitude * math.sin(time * frequency * math.pi * 2 + phase), 0.02, 0.94)
     w2 = clamp(w2 + amplitude * math.cos(time * frequency * math.pi * 1.82 + phase * 1.37), 0.02, 0.94)
     if w1 + w2 > 0.96 then
@@ -197,7 +288,7 @@ function WeaponSystem:sampleTargetPoint(surface, seed, time, options)
         w1 = w1 * scale
         w2 = w2 * scale
     end
-    w0 = 1 - w1 - w2
+    local w0 = 1 - w1 - w2
     local position = Vec3f(
         selected.p0.x * w0 + selected.p1.x * w1 + selected.p2.x * w2,
         selected.p0.y * w0 + selected.p1.y * w1 + selected.p2.y * w2,
@@ -236,7 +327,37 @@ end
 ---@param targetPosition Vec3f
 ---@param obstacles table[]|nil
 ---@return boolean, string, Vec3f|nil
-function WeaponSystem:hasLineOfSight(world, sourceBody, targetBody, sourcePosition, targetPosition, obstacles)
+-- A hull hit nearer the mount than this share of the hull's radius is the mount sitting inside its
+-- own hull's collision shape, not the hull in the way.
+local START_INSIDE_SHARE = 0.02
+
+-- How long a mount's line of sight to its target is taken as known (seconds of the battery's time):
+-- a ray a frame for every mount was a large share of firing.
+local LINE_OF_SIGHT_PERIOD_S = 0.15
+
+---`hasLineOfSight` for a mount, kept on its turret component for `LINE_OF_SIGHT_PERIOD_S` while it
+---aims at the same target.
+---@param state table The battery
+---@param turret table The mount's turret component
+---@return boolean hasSight, string|nil reason, Position|nil hitPosition
+function WeaponSystem:cachedLineOfSight(state, turret, sourceBody, targetBody, sourcePosition, targetPosition)
+    local now = state.targetPointTime or 0
+    local cache = turret.lineOfSightCache
+    if cache and cache.target == targetBody and now < cache.untilTime then
+        return cache.hasSight, cache.reason, cache.hitPosition
+    end
+    local hasSight, reason, hitPosition = self:hasLineOfSight(state.world, sourceBody, targetBody, sourcePosition,
+        targetPosition, state.losObstacles, state.losIgnoreBody)
+    turret.lineOfSightCache = {
+        target = targetBody, untilTime = now + LINE_OF_SIGHT_PERIOD_S,
+        hasSight = hasSight, reason = reason, hitPosition = hitPosition,
+    }
+    return hasSight, reason, hitPosition
+end
+
+---@param ignoreBody RigidBody|nil A body the line passes through (the shooter's own ship, for a small
+---ship); the source's own body when nil
+function WeaponSystem:hasLineOfSight(world, sourceBody, targetBody, sourcePosition, targetPosition, obstacles, ignoreBody)
     assert(world and sourceBody and targetBody and sourcePosition and targetPosition)
 
     local dx = targetPosition.x - sourcePosition.x
@@ -258,7 +379,7 @@ function WeaponSystem:hasLineOfSight(world, sourceBody, targetBody, sourcePositi
         sourcePosition,
         targetPosition,
         {
-            ignoreBody = sourceBody,
+            ignoreBody = ignoreBody or sourceBody,
         })
     local hitBody = hit and hit.body
     if hitBody == nil or hitBody == NULL_RIGID_BODY then
@@ -283,6 +404,21 @@ function WeaponSystem:hasLineOfSight(world, sourceBody, targetBody, sourcePositi
                     or (obstacleBody.getPos and obstacleBody:getPos())
                 local radius = obstacle.radius
                     or (obstacleBody.getBoundingRadius and obstacleBody:getBoundingRadius())
+                -- A hit at the ray's very start: the mount sits inside its own hull's collision shape
+                -- (a convex decomposition bulges past the mesh), which blocks nothing it fires at;
+                -- the line goes on from the mount without its own hull.
+                if hit.position and radius then
+                    local hx, hy, hz = hit.position.x - sourcePosition.x, hit.position.y - sourcePosition.y,
+                        hit.position.z - sourcePosition.z
+                    if hx * hx + hy * hy + hz * hz <= (radius * START_INSIDE_SHARE) ^ 2 then
+                        local onward = RaycastHelper:castSegment(world, sourcePosition, targetPosition,
+                            { ignoredBodies = { sourceBody, obstacleBody } })
+                        if not onward or onward.body == targetBody then
+                            return true, "target", onward and onward.position or targetPosition
+                        end
+                        return false, "other", getRayHitPosition(onward, onward.body)
+                    end
+                end
                 if center and radius then
                     local sourceOffsetX = sourcePosition.x - center.x
                     local sourceOffsetY = sourcePosition.y - center.y
@@ -1175,12 +1311,45 @@ function WeaponSystem:gateFirePlan(mode, plan, weaponByMount, capacitor)
     }
 end
 
+---A turret's cooldown after `dt` more seconds. It may run below zero by up to `dt`: the part of the
+---step it was ready for counts toward the next shot (`rearm`), so a weapon that thinks every few
+---frames (`WeaponCombatSystem`) fires at its own rate, not at whole steps of the frame rate.
+---@param cooldown number|nil
+---@param dt number|nil
+---@return number
+local function coolDown(cooldown, dt)
+    dt = dt or 0
+    return math.max(-dt, (cooldown or 0) - dt)
+end
+
+---A turret that just fired starts its cooldown, less the time it was ready before the step ended.
+---@param turret table The mount's component
+---@param weapon table
+local function rearm(turret, weapon)
+    turret.cooldown = weapon.cooldown + math.min(0, turret.cooldown or 0)
+end
+
+---How many turrets a Sequence may fire in one update of `state`: one a frame of the update
+---(`state.turnFrames`, when its battery thinks every few frames), while the weapons' gap between
+---shots is under a frame; one otherwise.
+---@param state table
+---@param weaponByMount table<string, table>
+---@return integer
+local function sequenceShots(state, weaponByMount)
+    local frames = state.turnFrames or 1
+    if frames <= 1 then return 1 end
+    local gap = 0
+    for _, weapon in pairs(weaponByMount) do gap = math.max(gap, weapon.interShotGap or 0) end
+    return gap * frames <= (state.deltaTime or 0) and frames or 1
+end
+
 ---@param mode string
 ---@param mountIds string[]
 ---@param readyByMount table<string, boolean>
 ---@param sequenceIndex integer|nil
+---@param maxShots integer|nil How many ready turrets a Sequence fires, in order (1 when nil)
 ---@return table
-function WeaponSystem:planFire(mode, mountIds, readyByMount, sequenceIndex)
+function WeaponSystem:planFire(mode, mountIds, readyByMount, sequenceIndex, maxShots)
     local fireModes = Enums.Weapon.FireMode
     assert(mode == fireModes.Volley or mode == fireModes.Sequence, "unsupported weapon fire mode")
     assert(mountIds and readyByMount)
@@ -1212,7 +1381,7 @@ function WeaponSystem:planFire(mode, mountIds, readyByMount, sequenceIndex)
         if readyByMount[mountId] then
             table.insert(plan.shots, mountId)
             plan.nextIndex = (candidateIndex % #mountIds) + 1
-            break
+            if #plan.shots >= (maxShots or 1) then break end
         end
     end
 
@@ -1298,9 +1467,10 @@ function WeaponSystem:selectPriorityTarget(
                 local distance = math.sqrt(distanceSquared)
                 local weight = weights[candidate.sizeClass] or 1.0
                 -- Weight dominates; distance applies a soft falloff so a
-                -- high-priority large hull beats a close low-priority one.
-                local distanceFactor = range / math.max(distance, 0.0001)
-                local score = weight * (0.5 + 0.5 * math.min(distanceFactor, 2.0))
+                -- high-priority large hull beats a close low-priority one,
+                -- and among equals the nearer wins (a capped falloff made
+                -- every contact in half range tie, and the list's order chose).
+                local score = weight * (0.5 + 1 / (1 + distance / math.max(range, 0.0001)))
                 local isCurrent = currentEntity ~= nil
                     and candidate.entity == currentEntity
                 if not best
@@ -1540,7 +1710,7 @@ function WeaponSystem:updateFromTracking(state)
         assert(weapon, "unregistered weapon: " .. tostring(turret.weaponId))
         weaponByMount[mount.mountId] = weapon
         turret.burstGap = math.max(0, (turret.burstGap or 0) - (state.deltaTime or 0))
-        turret.cooldown = math.max(0, (turret.cooldown or 0) - (state.deltaTime or 0))
+        turret.cooldown = coolDown(turret.cooldown, state.deltaTime)
 
         local solution = tracking.solution
         local aimPosition = tracking.aimPosition or targetBody:getPos()
@@ -1555,17 +1725,19 @@ function WeaponSystem:updateFromTracking(state)
         local hasSight = false
         local sightReason = solution and "none" or "no_solution"
         local sightHitPosition
-        if solution then
+        if solution and inRange then
             -- LOS validates against THIS mount's engaged contact; role
             -- groups engaging different contacts don't block each other.
             local mountTargetBody = tracking.targetBody or targetBody
-            hasSight, sightReason, sightHitPosition = self:hasLineOfSight(
-                state.world,
+            hasSight, sightReason, sightHitPosition = self:cachedLineOfSight(
+                state,
+                turret,
                 mount.body,
                 mountTargetBody,
                 sourcePosition,
-                targetPoint,
-                state.losObstacles)
+                targetPoint)
+        elseif solution then
+            sightReason = "out_of_range"
         end
         if sightHitPosition and not state.sightHitPosition then
             state.sightHitPosition = sightHitPosition
@@ -1650,7 +1822,7 @@ function WeaponSystem:updateFromTracking(state)
                 if mount and mount.component.fireSolution then
                     control.shotSerial = control.shotSerial + 1
                     self:spawnFiringLight(state, mount, weapon, control.shotSerial)
-                    mount.component.cooldown = weapon.cooldown
+                    rearm(mount.component, weapon)
                     state:spawnProjectile(mount, mount.component.fireSolution, weapon, control.shotSerial)
                     -- Exclude this mount from the shared battery plan so it cannot
                     -- be fired twice in one update.
@@ -1665,7 +1837,8 @@ function WeaponSystem:updateFromTracking(state)
     end
 
     local order = control.mode == Enums.Weapon.FireMode.Sequence and control.sequence or state.mountIds
-    local plan = self:planFire(control.mode, order, fireable, control.sequenceIndex)
+    local plan = self:planFire(control.mode, order, fireable, control.sequenceIndex,
+        sequenceShots(state, weaponByMount))
     if not self:fundStateFirePlan(state, control.mode, plan, weaponByMount) then
         return
     end
@@ -1679,7 +1852,7 @@ function WeaponSystem:updateFromTracking(state)
         if mount and mount.component.fireSolution then
             control.shotSerial = control.shotSerial + 1
             self:spawnFiringLight(state, mount, weapon, control.shotSerial)
-            mount.component.cooldown = weapon.cooldown
+            rearm(mount.component, weapon)
             if weapon.effect.kind == Enums.Weapon.Effect.Beam then
                 state:spawnBeam(mount, mount.component.fireSolution, weapon, control.shotSerial)
             elseif weapon.effect.kind == Enums.Weapon.Effect.Projectile then
@@ -1820,7 +1993,7 @@ function WeaponSystem:update(state, dt)
         local body = mount.body
         local weapon = self:resolveWeapon(turret)
         weaponByMount[mount.mountId] = weapon
-        turret.cooldown = math.max(0, turret.cooldown - dt)
+        turret.cooldown = coolDown(turret.cooldown, dt)
 
         local sourcePosition = body:getPos()
         local sourceVelocity = body:getVelocity()
@@ -1846,11 +2019,14 @@ function WeaponSystem:update(state, dt)
                     toSourceY / toSourceLength,
                     toSourceZ / toSourceLength)
             end
+            state.firingPickByMount = state.firingPickByMount or {}
+            state.firingPickByMount[mount.mountId] = state.firingPickByMount[mount.mountId] or {}
             local targetPointSample = self:sampleTargetPoint(
                 state.targetSurface,
                 targetPointRng:get64(),
                 state.targetPointTime,
-                sampledOptions)
+                sampledOptions,
+                state.firingPickByMount[mount.mountId])
             targetPoint = self:targetPointToWorld(targetPointSample, targetBody)
             targetPointLocal = Vec3f(
                 targetPointSample.position.x,
@@ -1944,14 +2120,16 @@ function WeaponSystem:update(state, dt)
         local hasSight = false
         local sightReason = solution and "none" or "no_solution"
         local sightHitPosition = nil
-        if solution ~= nil then
-            hasSight, sightReason, sightHitPosition = self:hasLineOfSight(
-                state.world,
+        if solution ~= nil and inRange then
+            hasSight, sightReason, sightHitPosition = self:cachedLineOfSight(
+                state,
+                turret,
                 body,
                 targetBody,
                 sourcePosition,
-                targetPoint,
-                state.losObstacles)
+                targetPoint)
+        elseif solution ~= nil then
+            sightReason = "out_of_range"
         end
         if not sightReason then
             sightReason = solution and "none" or "no_solution"
@@ -2002,7 +2180,8 @@ function WeaponSystem:update(state, dt)
     end
 
     local order = control.mode == Enums.Weapon.FireMode.Sequence and control.sequence or state.mountIds
-    local plan = self:planFire(control.mode, order, readyByMount, control.sequenceIndex)
+    local plan = self:planFire(control.mode, order, readyByMount, control.sequenceIndex,
+        sequenceShots(state, weaponByMount))
     if not self:fundStateFirePlan(state, control.mode, plan, weaponByMount) then
         return
     end
@@ -2016,7 +2195,7 @@ function WeaponSystem:update(state, dt)
         if mount and mount.component.fireSolution then
             control.shotSerial = control.shotSerial + 1
             self:spawnFiringLight(state, mount, weapon, control.shotSerial)
-            mount.component.cooldown = weapon.cooldown
+            rearm(mount.component, weapon)
             if weapon.effect.kind == Enums.Weapon.Effect.Beam then
                 state:spawnBeam(mount, mount.component.fireSolution, weapon, control.shotSerial)
             elseif weapon.effect.kind == Enums.Weapon.Effect.Projectile then

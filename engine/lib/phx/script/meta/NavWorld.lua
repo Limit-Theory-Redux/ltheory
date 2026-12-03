@@ -97,7 +97,8 @@ function NavWorld:setFrameVelocity(id, velocity) end
 -- behaviour gives, until it is set again or cleared ([`clear_facing`](NavWorld::clear_facing)).
 -- It is a point and not a body, so the caller sets it each step for a target that moves. The
 -- nose still follows the course while the agent speeds up toward it harder than its side
--- thrusters can, and a point within the agent's own radius gives no facing. A new behaviour
+-- thrusters can (unless it flies nose on course: [`set_nose_on_course`](NavWorld::set_nose_on_course)),
+-- and a point within the agent's own radius gives no facing. A new behaviour
 -- leaves the facing as it is.
 --
 -- # Panics
@@ -112,6 +113,16 @@ function NavWorld:setFacing(id, point) end
 -- If `id` isn't an agent.
 ---@param id integer
 function NavWorld:clearFacing(id) end
+
+-- Makes the agent's nose hold its course (or its facing) at all times, as an aircraft flies,
+-- so it doesn't slide sideways through its turns; `false` (the default) lets the nose swing
+-- onto the acceleration while the agent speeds up harder than its side thrusters can.
+--
+-- # Panics
+-- If `id` isn't an agent.
+---@param id integer
+---@param on boolean
+function NavWorld:setNoseOnCourse(id, on) end
 
 -- Sends the agent through `target` at top speed and does not stop it there. It slows so as to
 -- pass `target` at `pass_speed` (game units per second, relative to the agent's frame), on
@@ -175,6 +186,19 @@ function NavWorld:setPursue(id, target, standOff, arrivalRadius) end
 ---@param arrivalRadius number
 function NavWorld:setFollow(id, leader, right, up, forward, arrivalRadius) end
 
+-- Where the slot `right`, `up`, `forward` (game units) of `leader` is now: the point a
+-- [`set_follow`](NavWorld::set_follow) agent holds, in the leader's level frame. When agent
+-- `id` follows (any leader), the frame it carries is used, so the point is the one it flies
+-- to; otherwise (any other `id`, such as `u32::MAX`) the frame starts from the leader's own
+-- right. A leader outside this world's physics is read from its own position and rotation.
+---@param id integer
+---@param leader RigidBody
+---@param right number
+---@param up number
+---@param forward number
+---@return Position
+function NavWorld:slotPoint(id, leader, right, up, forward) end
+
 -- Circles `centre` at `radius` (game units) in the plane through it normal to `normal`,
 -- anticlockwise about `normal`, moving with the centre. `centre` is read from physics at each
 -- step, and the agent still avoids it, so an orbit that passes through it is bent.
@@ -224,6 +248,16 @@ function NavWorld:setAvoidancePeriod(id, seconds) end
 -- If `id` isn't an agent.
 ---@param id integer
 function NavWorld:refresh(id) end
+
+-- Whether the agent's body is still in the physics world. A body that was removed (or removed
+-- and added again, under new handles) is not: the agent then has to be removed before the
+-- next [`step`](NavWorld::step) or [`sensing_range`](NavWorld::sensing_range), which read it.
+--
+-- # Panics
+-- If `id` isn't an agent.
+---@param id integer
+---@return boolean
+function NavWorld:hasBody(id) end
 
 -- The distance (game units) from the agent's centre within which it senses bodies now, from
 -- its velocity relative to its frame: the longer it takes to stop, the farther it looks. It

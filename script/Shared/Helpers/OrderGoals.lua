@@ -35,10 +35,13 @@ end
 ---@param frame Entity|nil
 ---@return OrderGoal
 function OrderGoals.make(targetPos, safeRange, arrivalRadius, frame)
+    -- A virtual ship (`DormantShipSystem`) has no body in the physics world to ride on: the goal is
+    -- where it is, and follows it as it moves (the goal's drift).
+    local virtual = frame and frame:get(require("Modules.Presence.Components").Dormant) ~= nil
     return {
         targetPos = targetPos,
         frameEntity = frame,
-        frameBody = frame and OrderGoals.bodyOf(frame) or nil,
+        frameBody = frame and not virtual and OrderGoals.bodyOf(frame) or nil,
         safeRange = safeRange,
         arrivalRadius = arrivalRadius,
     }

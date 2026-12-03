@@ -36,6 +36,8 @@ local ExplosionEffectComponent = Subclass("ExplosionEffectComponent", Component,
     self.lightColor = config.lightColor or Color(1.0, 0.55, 0.25, 1.0)
     self.lightIntensity = config.lightIntensity or 3.0
     self.lightRadius = config.lightRadius or 1.0
+    -- Game units a second: the fireball carries on with the ship that blew up (nil: it stays put).
+    self.velocity = config.velocity
 end)
 
 return ExplosionEffectComponent

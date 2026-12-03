@@ -43,6 +43,7 @@ function Loader.defineType()
             void             RigidBody_GetToLocalMatrixInto              (RigidBody const*, Position const* cameraPos, Matrix* out);
             void             RigidBody_GetVelocity                       (RigidBody const*, Vec3f* out);
             void             RigidBody_GetVelocityA                      (RigidBody const*, Vec3f* out);
+            void             RigidBody_SetVelocity                       (RigidBody*, Vec3f const* linear, Vec3f const* angular);
             void             RigidBody_SetCollidable                     (RigidBody*, bool collidable);
             void             RigidBody_SetCollisionGroup                 (RigidBody*, uint32 group);
             void             RigidBody_SetCollisionMask                  (RigidBody*, uint32 mask);
@@ -56,6 +57,7 @@ function Loader.defineType()
             void             RigidBody_SetUserId                         (RigidBody*, uint64 id);
             float            RigidBody_GetMass                           (RigidBody const*);
             void             RigidBody_SetMass                           (RigidBody*, float mass);
+            void             RigidBody_SetMassAxisAligned                (RigidBody*, float mass);
             void             RigidBody_GetPos                            (RigidBody const*, Position* out);
             void             RigidBody_GetPosLocal                       (RigidBody const*, Position* out);
             void             RigidBody_SetPos                            (RigidBody*, Position const* pos);
@@ -136,6 +138,7 @@ function Loader.defineType()
                 getToLocalMatrixInto        = libphx.RigidBody_GetToLocalMatrixInto,
                 getVelocity                 = libphx.RigidBody_GetVelocity,
                 getVelocityA                = libphx.RigidBody_GetVelocityA,
+                setVelocity                 = libphx.RigidBody_SetVelocity,
                 setCollidable               = libphx.RigidBody_SetCollidable,
                 setCollisionGroup           = libphx.RigidBody_SetCollisionGroup,
                 setCollisionMask            = libphx.RigidBody_SetCollisionMask,
@@ -149,6 +152,7 @@ function Loader.defineType()
                 setUserId                   = libphx.RigidBody_SetUserId,
                 getMass                     = libphx.RigidBody_GetMass,
                 setMass                     = libphx.RigidBody_SetMass,
+                setMassAxisAligned          = libphx.RigidBody_SetMassAxisAligned,
                 getPos                      = libphx.RigidBody_GetPos,
                 getPosLocal                 = libphx.RigidBody_GetPosLocal,
                 setPos                      = libphx.RigidBody_SetPos,

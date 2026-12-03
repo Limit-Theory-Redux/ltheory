@@ -340,15 +340,15 @@ fn a_follower_aims_at_its_slot_in_the_leaders_frame() {
         },
         ..body_at(DVec3::ZERO)
     };
-    let behaviour = Behaviour::Follow {
+    let behaviour = Behaviour::follow(
         leader,
-        offset: FrameOffset {
+        FrameOffset {
             right: 2.0,
             up: 3.0,
             forward: -5.0,
         },
-        arrival_radius: 1.0,
-    };
+        1.0,
+    );
     let (wanted, goal) = steer(&behaviour, &body_at(DVec3::new(0.0, 0.0, 100.0)), &PROFILE);
     assert!((goal.target - DVec3::new(5.0, 3.0, 2.0)).length() < 1e-9);
     assert!(wanted.velocity.length() <= 100.0 + 1e-9);
@@ -369,15 +369,15 @@ fn facing_at(behaviour: &Behaviour, position: DVec3) -> Option<DVec3> {
 }
 
 fn follow(leader: Body) -> Behaviour {
-    Behaviour::Follow {
+    Behaviour::follow(
         leader,
-        offset: FrameOffset {
+        FrameOffset {
             right: 0.0,
             up: 0.0,
             forward: 0.0,
         },
-        arrival_radius: 5.0,
-    }
+        5.0,
+    )
 }
 
 #[test]
@@ -388,10 +388,50 @@ fn a_follower_on_station_faces_where_its_leader_faces() {
     };
     let on_station = facing_at(&follow(leader), DVec3::new(0.0, 0.0, 3.0));
     assert_eq!(on_station, Some(DVec3::X));
+    let settling = facing_at(&follow(leader), DVec3::new(0.0, 0.0, 15.0));
+    assert_eq!(
+        settling,
+        Some(DVec3::X),
+        "near its slot a follower already flies parallel to its leader"
+    );
     let far = facing_at(&follow(leader), DVec3::new(0.0, 0.0, 30.0));
     assert_eq!(
         far, None,
-        "outside the arrival radius the nose follows the course"
+        "beyond FOLLOW_FACING_RADII arrival radii the nose follows the course"
+    );
+}
+
+#[test]
+fn a_turning_leaders_slot_moves_with_the_turn() {
+    // A leader at the origin turning about +y; the slot is 10 to its right (+x for a -z facing).
+    let leader = Body {
+        velocity: DVec3::new(0.0, 0.0, -4.0),
+        angular_velocity: DVec3::new(0.0, 0.5, 0.0),
+        ..body_at(DVec3::ZERO)
+    };
+    let behaviour = Behaviour::follow(
+        leader,
+        FrameOffset {
+            right: 10.0,
+            up: 0.0,
+            forward: 0.0,
+        },
+        1.0,
+    );
+    let (_, goal) = steer(&behaviour, &body_at(DVec3::new(10.0, 0.0, 0.0)), &PROFILE);
+    // (0, 0.5, 0) x (10, 0, 0) = (0, 0, -5): the outer slot moves 5 faster along the turn.
+    assert!((goal.velocity - DVec3::new(0.0, 0.0, -9.0)).length() < 1e-9);
+}
+
+#[test]
+fn a_follower_near_its_slot_closes_on_it_gently() {
+    let behaviour = follow(body_at(DVec3::ZERO));
+    let (wanted, _) = steer(&behaviour, &body_at(DVec3::new(0.0, 0.0, 2.0)), &PROFILE);
+    let speed = wanted.velocity.length();
+    assert!(speed > 0.0, "it still closes");
+    assert!(
+        speed <= 2.0 / FOLLOW_CLOSING_TIME_S + 1e-9,
+        "no faster than its distance over the closing time, got {speed}"
     );
 }
 
@@ -546,4 +586,94 @@ fn a_zero_normal_leaves_the_agent_with_the_centres_velocity() {
     };
     let (wanted, _) = orbit_wanted(DVec3::new(50.0, 0.0, 0.0), &centre, DVec3::ZERO);
     assert_eq!(wanted.velocity, centre.velocity);
+}
+
+#[test]
+fn a_banking_leader_does_not_swing_its_slots() {
+    // A leader flying -z, rolled a quarter turn about its nose, and rolling fast.
+    let leader = Body {
+        frame: Frame {
+            forward: DVec3::NEG_Z,
+            right: DVec3::NEG_Y,
+            up: DVec3::X,
+        },
+        angular_velocity: DVec3::new(0.0, 0.0, 3.0),
+        ..body_at(DVec3::ZERO)
+    };
+    let behaviour = Behaviour::follow(
+        leader,
+        FrameOffset {
+            right: 10.0,
+            up: 0.0,
+            forward: 0.0,
+        },
+        1.0,
+    );
+    let (_, goal) = steer(&behaviour, &body_at(DVec3::new(10.0, 0.0, 0.0)), &PROFILE);
+    // Level right of a -z nose is +x, whatever the roll; the roll moves nothing.
+    assert!((goal.target - DVec3::new(10.0, 0.0, 0.0)).length() < 1e-9);
+    assert!(goal.velocity.length() < 1e-9);
+}
+
+/// A leader at the origin whose nose is `pitch` radians up from -z, pitching about +x (a loop),
+/// with its own right kept at +x.
+fn looping_leader(pitch: f64) -> Body {
+    let forward = DVec3::new(0.0, pitch.sin(), -pitch.cos());
+    Body {
+        frame: Frame {
+            forward,
+            right: DVec3::X,
+            up: DVec3::X.cross(forward),
+        },
+        ..body_at(DVec3::ZERO)
+    }
+}
+
+#[test]
+fn a_looping_leaders_level_frame_never_flips() {
+    // Pitching through straight up and over the top, step by step: the level right stays +x,
+    // where the horizontal square to the nose turns over as it passes vertical.
+    let mut right = level_right(&looping_leader(0.0), None);
+    let offset = FrameOffset {
+        right: 10.0,
+        up: 0.0,
+        forward: 0.0,
+    };
+    let steps = 360;
+    for step in 1..=steps {
+        let leader = looping_leader(std::f64::consts::PI * f64::from(step) / f64::from(steps));
+        let next = level_right(&leader, Some(right));
+        assert!(
+            next.dot(right) > 0.99,
+            "the level right flipped at step {step}"
+        );
+        right = next;
+        let slot = slot_point(&leader, &offset, right);
+        assert!(
+            (slot - DVec3::new(10.0, 0.0, 0.0)).length() < 1e-6,
+            "the slot moved at step {step}"
+        );
+    }
+}
+
+#[test]
+fn a_leader_rolling_through_a_knife_edge_keeps_its_slots_level() {
+    // Rolling about a -z nose, step by step, a full turn: the level right stays +x throughout.
+    let mut right = level_right(&body_at(DVec3::ZERO), None);
+    for step in 1..=360 {
+        let roll = std::f64::consts::TAU * f64::from(step) / 360.0;
+        let leader = Body {
+            frame: Frame {
+                forward: DVec3::NEG_Z,
+                right: DVec3::new(roll.cos(), roll.sin(), 0.0),
+                up: DVec3::new(-roll.sin(), roll.cos(), 0.0),
+            },
+            ..body_at(DVec3::ZERO)
+        };
+        right = level_right(&leader, Some(right));
+        assert!(
+            (right - DVec3::X).length() < 1e-9,
+            "the level right moved at step {step}"
+        );
+    }
 }

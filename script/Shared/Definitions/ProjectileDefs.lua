@@ -20,7 +20,7 @@ local function energyHullImpact(color)
     return {
         color = color,
         intensity = 6.0,
-        radius = 0.22,
+        radius = 0.0055, -- game units (55 m)
         duration = 0.45,
     }
 end
@@ -29,7 +29,7 @@ local function kineticHullImpact(color)
     return {
         color = color,
         intensity = 8.0,
-        radius = 0.16,
+        radius = 0.004, -- game units (40 m)
         duration = 0.28,
     }
 end
@@ -39,7 +39,7 @@ local function shieldImpact()
         -- Cyan-white arc: reads as energy dispersing over a barrier.
         color = Color(0.55, 1.4, 2.2, 1.0),
         intensity = 9.0,
-        radius = 0.38,
+        radius = 0.009, -- game units (90 m)
         duration = 0.55,
     }
 end

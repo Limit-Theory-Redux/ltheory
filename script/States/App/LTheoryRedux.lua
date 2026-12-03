@@ -44,6 +44,7 @@ local CelestialLightingSystem  = require('Modules.Rendering.Systems.CelestialLig
 local LensFlareSystem          = require('Modules.Rendering.Systems.LensFlareSystem')
 local WorldLabelRenderSystem   = require('Modules.UI.Systems.WorldLabelRenderSystem')
 local RouteOverlayRenderSystem = require('Modules.UI.Systems.RouteOverlayRenderSystem')
+local DrawEx                   = require('UI.DrawEx')
 local ScreenProjection         = require('Shared.Helpers.ScreenProjection')
 local EntityPosition           = require('Shared.Helpers.EntityPosition')
 local AsteroidFieldSystem      = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
@@ -59,6 +60,15 @@ local SystemMap3D              = require('Modules.CelestialObjects.Systems.Syste
 local MemoryReporter           = require('Modules.Profiling.MemoryReporter')
 local ConstructManager         = require('Modules.Constructs.Managers.ConstructManager')
 local StationGenerator         = require('Modules.Constructs.Managers.Generators.StationGenerator')
+local SpawnerSystem            = require('Modules.Spawning.Systems.SpawnerSystem')
+local DockingSystem            = require('Modules.Docking.Systems.DockingSystem')
+local PlayerManager            = require('Modules.Player.Managers.PlayerManager')
+local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSystem')
+-- Runs the player's operations step by step (it subscribes when loaded).
+require('Modules.Player.Systems.PlayerOperationsSystem')
+local _                        = require('Modules.Player.Systems.PlayerContractSystem') -- the player's security contracts
+local _                        = require('Modules.Player.Systems.PlayerFinancesSystem') -- the player's book
+local ShipActions              = require('Input.ActionBindings.ShipActions')
 local WeaponCombatSystem       = require('Modules.Constructs.Systems.WeaponCombatSystem')
 local ExplosionEffectSystem    = require('Modules.Constructs.Systems.ExplosionEffectSystem')
 
@@ -69,6 +79,7 @@ require('Shared.Generation.Nebula2')
 
 -- How a game starts (New Game's Scenario list)
 local Scenarios = require('Config.Scenarios')
+local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 
 local rng = RNG.FromTime()
 
@@ -136,6 +147,15 @@ function LimitTheoryRedux:onInit()
     -- against. The tracks get the saved volumes in loadMusic below.
     MusicPlayer:init()
     InitFiles:readUserInits()
+    -- A test run (LTHEORY_MUTE, or LTHEORY_BACKGROUND, a run nobody watches) makes no sound, and
+    -- leaves the player's settings as it found them: it doesn't write user.ini when it ends.
+    if os.getenv("LTHEORY_MUTE") or os.getenv("LTHEORY_BACKGROUND") then
+        self.testRun = true
+        GameState.audio.soundEnabled = false
+        GameState.audio.masterVolume = 0
+        MusicPlayer.volume = MusicPlayer:getEffectiveVolume()
+        MusicPlayer:setGlobalVolume()
+    end
 
     Window:setSize(GameState.render.resX, GameState.render.resY)
     Window:setCenteredPosition()
@@ -316,6 +336,7 @@ function LimitTheoryRedux:closePauseMenu()
     if self.player then
         self.player:setMode(self.player:getMode())
     end
+    if self.dockedView then CursorManager:free() end
 end
 
 --- Show the Controls (help) screen; the game stays paused.
@@ -450,12 +471,28 @@ end
 function LimitTheoryRedux:buildScene()
     self.sceneEntities = {}
     self.sceneConstructs = {}
+    -- What the spawner makes (stations, ore fields, AI ships) is labelled like the scene's own things.
+    SpawnerSystem:attach(self.world, self.constructManager, {
+        weaponCombat = self.weaponCombat,
+        onSpawned = function(entity, label, kind)
+            if not label then return end
+            -- A ship docked at a station would cover the station's label with its own.
+            local visible = kind == "ship" and function()
+                local phase = DockingSystem:phaseOf(entity)
+                return phase ~= Enums.DockingPhase.Docked and phase ~= Enums.DockingPhase.Entering
+            end or nil
+            table.insert(self.labeledEntities, { entity = entity, label = label, visible = visible })
+        end,
+    })
     self:generateUniverse(self.scenario.ruleset or Scenarios.default.ruleset)
     self:spawnPlayerShip()
+    -- The player owns the ship, with an account and a hold (doc/script/player.md).
+    PlayerManager:begin(self.playerShip)
+    self.stations = {}
     if self.scenario.stations ~= false then
-        self:spawnStations()
-    else
-        self.stations = {}
+        -- The system's planned economy, at the New Game density; plain stations when it has none.
+        local density = self.scenario.economyDensity or GameState.gen.economyDensity or 0
+        if not SpawnerSystem:populate(self.planets, density) then self:spawnStations() end
     end
 end
 
@@ -633,6 +670,13 @@ function LimitTheoryRedux:destroyScene(keepShip)
         self.navAttached = false
         AutoPilotSystem:update()
     end
+    -- A player's ship in a port leaves it before the stations go.
+    if self.playerShip and DockingSystem:phaseOf(self.playerShip) then DockingSystem:release(self.playerShip) end
+    self:setDockedView(false)
+    -- The spawner's stations and ships go while their bodies are still in the physics world.
+    SpawnerSystem:clear()
+    -- What systems keep about the old world's stations and ships
+    require('Modules.Factions.Systems.ThreatSystem'):clear()
     -- Beams, projectiles and effect lights, before the ships they came from
     if self.weaponCombat then
         self.weaponCombat:clear()
@@ -671,6 +715,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
         end
         self.playerShipHandle = nil
         self.playerShip = nil
+        PlayerManager:clear()
     end
 
     self.planets = {}
@@ -689,12 +734,15 @@ function LimitTheoryRedux:collectEntities()
     self.beltEntities = {}
     self.starEntity = nil
 
+    -- Numbered in registry order, as the system map numbers them.
     for entity in Registry:view(CelestialComponents.Planet) do
         table.insert(self.planets, entity)
-        table.insert(self.labeledEntities, { entity = entity, label = tostring(entity) })
+        table.insert(self.labeledEntities, { entity = entity, label = "Planet " .. #self.planets })
     end
+    local moons = 0
     for entity in Registry:view(CelestialComponents.Moon) do
-        table.insert(self.labeledEntities, { entity = entity, label = tostring(entity) })
+        moons = moons + 1
+        table.insert(self.labeledEntities, { entity = entity, label = "Moon " .. moons })
     end
     for entity in Registry:view(CelestialComponents.Star) do
         self.starEntity = entity
@@ -793,10 +841,14 @@ function LimitTheoryRedux:defaultShipSpawn()
     return Position(0, 0, 0)
 end
 
---- Spawn the player's ship where the scenario says, or at the default spot.
+--- Spawn the player's ship where the scenario says, or at the default spot: a fighter in the
+--- independents' hull style (`HullStyleDefs`), as the ships the player buys are built (the player
+--- has no faction).
 function LimitTheoryRedux:spawnPlayerShip()
     local spawnPos = self.scenario.spawnShip and self.scenario.spawnShip(self) or self:defaultShipSpawn()
-    self:createPlayerShip(spawnPos, Enums.ShipType.Fighter, 1, self.rng:get31())
+    local HullStyles = require('Shared.Definitions.HullStyleDefs')
+    local generation = HullStyles.generationOf(HullStyles.forFactionType(nil), "Fighter")
+    self:createPlayerShip(spawnPos, Enums.ShipType.Fighter, 1, self.rng:get31(), generation)
 end
 
 --- Build a flyable ship for the player.
@@ -804,21 +856,26 @@ end
 ---@param shipType integer Enums.ShipType
 ---@param hullIdx integer index into Config.game.shipHulls (size)
 ---@param seed integer
-function LimitTheoryRedux:createPlayerShip(position, shipType, hullIdx, seed)
+---@param generation table|nil A styled hull's generation (`HullStyleDefs.generationOf`); nil for the
+---ship type's legacy hull
+function LimitTheoryRedux:createPlayerShip(position, shipType, hullIdx, seed, generation)
     local hullCfg = Config.game.shipHulls
+    -- A styled hull is sized as an NPC's of its kind (the Solo hull's scale).
+    local hull = generation and Enums.ShipHulls.Solo or hullIdx
 
     self.playerShipHandle = self.constructManager:createShip({
         seed = seed,
         shipType = shipType,
         config = {
             position = position,
-            scale = hullCfg.scale[hullIdx],
+            scale = hullCfg.scale[hull],
             isKinematic = false,
             -- The Legacy basic and capital generators size the hull by its
             -- index; the fighter's has its own size
-            hull = shipType ~= Enums.ShipType.Fighter and hullIdx or nil,
+            hull = (generation or shipType ~= Enums.ShipType.Fighter) and hull or nil,
             -- Mass, drag and thrust: Solo is the only flight profile so far
             flightProfile = Enums.FlightProfile.Solo,
+            generation = generation,
         },
     })
     self.playerShip = self.playerShipHandle.root
@@ -848,6 +905,7 @@ function LimitTheoryRedux:replacePlayerShip(shipType, hullIdx, seed)
     self.constructManager:destroy(self.playerShipHandle)
     self:createPlayerShip(Position(position.x, position.y, position.z), shipType, hullIdx, seed)
     self.player:setShip(self.playerShip)
+    PlayerManager:setShip(self.playerShip)
 end
 
 --- Spawn stations near planets.
@@ -949,14 +1007,17 @@ function LimitTheoryRedux:onRender(data)
             LensFlareSystem:draw(self.starEntity, self.labeledEntities)
             ExplosionEffectSystem:drawFlares()
             Gui:draw()
-            -- These draw after Gui:draw, so they'd sit on top of the pause menu
-            -- and the Controls screen: hide them while those are open.
-            local showHud = not self.hudHidden and not self.pauseMenuOpen
+            -- These draw after Gui:draw, so they'd sit on top of the pause menu,
+            -- the Controls screen and the docked screens: hide them while those are open.
+            local showHud = not self.hudHidden and not self.pauseMenuOpen and not self.dockedView
             -- Name labels next to planets, stations and the nearest asteroids:
             -- the Show HUD Indicator Names setting.
             local showLabels = showHud and GameState.ui.showIndicatorNames
+            -- Labels keep clear of the scenario's overlay text.
+            local overlay = UIViewInGame:overlayRect()
+            local reserved = overlay and { overlay } or nil
             if showLabels then
-                WorldLabelRenderSystem:draw(self.labeledEntities)
+                WorldLabelRenderSystem:draw(self.labeledEntities, nil, reserved)
             end
 
             local spawned = AsteroidFieldSystem:getSpawnedEntities()
@@ -975,7 +1036,7 @@ function LimitTheoryRedux:onRender(data)
                         label = spawned[i].label,
                     })
                 end
-                WorldLabelRenderSystem:draw(asteroidLabels, 20000)
+                WorldLabelRenderSystem:draw(asteroidLabels, 20000, reserved)
             end
 
             if self.mapMode == 1 then
@@ -986,8 +1047,28 @@ function LimitTheoryRedux:onRender(data)
                 RouteOverlayRenderSystem:drawNextMarker(
                     ScreenProjection.active(flightProjector), overlay.route[1], overlay.shipPos)
             end
+            if self.mapMode == 0 and showHud then self:drawAimMarker() end
         end)
     end
+end
+
+-- The chase flight's aim marker: a ring with four ticks where the cursor steers (the system cursor
+-- is hidden), and a faint line to it from the centre, as long as the turn it asks for.
+local AIM_COLOR = Color(0.51, 0.92, 1.00, 0.9)
+local AIM_LINE_COLOR = Color(0.51, 0.92, 1.00, 0.25)
+local AIM_SIZE = 16
+
+--- Draws the chase flight's aim marker, when the player steers by the cursor.
+function LimitTheoryRedux:drawAimMarker()
+    local x, y = self.player:aimMarker()
+    if not x then return end
+    local cx, cy = Window:width() / 2, Window:height() / 2
+    if (x - cx) ^ 2 + (y - cy) ^ 2 > AIM_SIZE * AIM_SIZE then DrawEx.Line(cx, cy, x, y, AIM_LINE_COLOR, true) end
+    DrawEx.Ring(x, y, AIM_SIZE, AIM_COLOR, false)
+    DrawEx.Line(x - AIM_SIZE, y, x - 2, y, AIM_COLOR, true)
+    DrawEx.Line(x, y - AIM_SIZE, x, y - 2, AIM_COLOR, true)
+    DrawEx.Line(x + AIM_SIZE, y, x + 2, y, AIM_COLOR, true)
+    DrawEx.Line(x, y + AIM_SIZE, x, y + 2, AIM_COLOR, true)
 end
 
 --- Whether a map's selection is somewhere the autopilot can go: anything but nothing or the player's own ship.
@@ -1098,7 +1179,11 @@ function LimitTheoryRedux:onInput(data)
         end
         return
     else
-        self.player:setInputBlocked(false)
+        -- Docked, the cursor is free for the station's market and the ship's keys rest.
+        self:setDockedView(PlayerDockingSystem:isDocked())
+        self.player:setInputBlocked(self.dockedView == true)
+        -- A camera mode applied while docked (a menu closed, say) doesn't hide the market's cursor.
+        if self.dockedView and not CursorManager:isVisible() then CursorManager:free() end
     end
 
     if GeneralActions.AutoPilotToggle:isPressed() then
@@ -1133,6 +1218,34 @@ function LimitTheoryRedux:onPreSim(data)
     MemoryReporter:update(dt)
 
     self.player:update(dt)
+    self:updateDocking()
+end
+
+--- The dock and undock keys (read after the controller has updated the ship's bindings): the dock
+--- key asks for a port at the station in reach, the undock key leaves it; the flight keys call off a
+--- docking still on its way in.
+function LimitTheoryRedux:updateDocking()
+    if self.pauseMenuOpen or self.mapMode > 0 then return end
+    if ShipActions.Dock:isPressed() then
+        if not PlayerDockingSystem:dock() and PlayerDockingSystem:isDocked() then PlayerDockingSystem:undock() end
+    elseif ShipActions.Undock:isPressed() then
+        PlayerDockingSystem:undock()
+    elseif self.player:takesTheControls() then
+        PlayerDockingSystem:cancelApproach()
+    end
+end
+
+--- Shows or hides the docked view: the cursor is freed for the station's market while docked, and
+--- the camera mode's cursor comes back on leaving.
+---@param docked boolean
+function LimitTheoryRedux:setDockedView(docked)
+    if (self.dockedView == true) == docked then return end
+    self.dockedView = docked
+    if docked then
+        CursorManager:free()
+    elseif self.player then
+        self.player:setMode(self.player:getMode())
+    end
 end
 
 --- Sim: this handler owns the order, since the bus has none inside a stage. Bodies move, then
@@ -1145,20 +1258,29 @@ function LimitTheoryRedux:onSim(data)
     -- Static star system: skip orbital motion so bodies stay at their
     -- generated positions (deterministic scene while orbital mechanics
     -- are still being developed). Asteroid fields still follow parents.
+        local t = Engine:getTime()
     if not self.staticStarSystem then
         OrbitalSystem:update(self.orbiters, dt, self.followers)
     end
+    SubscriberProfile:mark("orbits", t) t = Engine:getTime()
     AsteroidFieldSystem:updatePositions()
+    SubscriberProfile:mark("asteroid positions", t) t = Engine:getTime()
     GravityWellSystem:update(dt, self.world:getSolverSubsteps())
+    SubscriberProfile:mark("gravity wells", t) t = Engine:getTime()
 
     TravelDriveSystem:update(dt)
+    SubscriberProfile:mark("travel drive", t) t = Engine:getTime()
     ShipFlightSystem:update()
+    SubscriberProfile:mark("ship flight", t) t = Engine:getTime()
     if self.scenario.update then self.scenario.update(self, dt) end
     -- Weapons: targets and turrets before the physics step, AI, aim and
     -- firing right after it (shots in flight: onPostSim)
     self.weaponCombat:preUpdate(dt)
+    SubscriberProfile:mark("weapons before", t) t = Engine:getTime()
     self.world:update(dt)
+    SubscriberProfile:mark("physics", t) t = Engine:getTime()
     self.weaponCombat:update(dt)
+    SubscriberProfile:mark("weapons after", t)
     if self.scenario.postUpdate then self.scenario.postUpdate(self, dt) end
 end
 
@@ -1220,8 +1342,9 @@ end
 function LimitTheoryRedux:exit()
     -- Update Session vars ; temporary until we have a save state
     GameState.player.startupCamera = GameState.player.currentCamera
-    -- Write player-specific game variables to preserve them across gameplay sessions
-    InitFiles:writeUserInits()
+    -- Write player-specific game variables to preserve them across gameplay sessions (not a test
+    -- run's: it changed them for itself)
+    if not self.testRun then InitFiles:writeUserInits() end
 
     Engine:exit()
 end

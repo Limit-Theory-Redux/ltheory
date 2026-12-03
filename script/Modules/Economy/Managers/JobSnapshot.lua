@@ -1,0 +1,309 @@
+local Registry = require("Core.ECS.Registry")
+local Items = require("Shared.Registries.Items")
+local EntityPosition = require("Shared.Helpers.EntityPosition")
+local EstimateRequest = require("Shared.Helpers.EstimateRequest")
+local OrderGoals = require("Shared.Helpers.OrderGoals")
+local PlanFlight = require("Shared.Helpers.PlanFlight")
+local NavConfig = require("Config.Navigation.NavConfig")
+local JobPlanner = require("Shared.Economy.JobPlanner")
+local PhysicsComponents = require("Modules.Physics.Components")
+local ConstructComponents = require("Modules.Constructs.Components")
+local FlightProfile = require("Modules.Constructs.Components.FlightProfileComponent")
+local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
+local Economy = require("Modules.Economy.Components")
+local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local PeopleManager = require("Modules.People.Managers.PeopleManager")
+local People = require("Modules.People.Components")
+local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
+local contractFaction
+
+-- Design: doc/script/economy.md
+
+---Builds what NPC captains think from (`JobPlanner`): the job board's offers, the stations and rocks
+---they lead to, the claims of the agents, the factions' hostilities, the navigation scene, and each
+---thinking captain's ship. Flat arrays of numbers (`JobPlanner.Layout`), so the snapshot crosses to a
+---worker as a payload.
+---@class JobSnapshot
+local JobSnapshot = {}
+
+local L, Flag = JobPlanner.Layout, JobPlanner.Flag
+
+---Appends a record's fields, in the layout's order, to `flat`.
+---@param flat number[]
+---@param layout table
+---@param fields table<string, number>
+local function push(flat, layout, fields)
+    local base = #flat
+    for name, offset in pairs(layout) do
+        if name ~= "Stride" then flat[base + offset + 1] = fields[name] or 0 end
+    end
+end
+
+---The faction id of a project owner (0: none).
+---@param ownerId integer
+---@return integer
+contractFaction = function(ownerId)
+    local owner = Registry:getEntityById(ownerId)
+    local faction = owner and FactionManager:factionOf(owner)
+    return faction and faction.id or 0
+end
+
+---Who may take a contract the job board listed (`ProjectDefs.Takers`): its own setting, or its
+---project's. The project may have ended since the board was made, its contract gone with it.
+---@param contract { data: ProjectComponent }
+---@return string
+local function takersOf(contract)
+    local terms = contract.data.contract
+    return (terms and terms.takers) or contract.data.takers
+end
+
+---A ship's captain's caution trait (0..1; 0.5 without one).
+---@param ship Entity
+---@return number
+local function cautionOf(ship)
+    local captain = PeopleManager:commanderOf(ship)
+    local persona = captain and captain:get(People.Person)
+    return persona and persona:getTrait("caution") or 0.5
+end
+
+---The open project the agent's owner assigned it to (`EconomyAgentComponent.projectId`); 0 for none,
+---or once the project has ended.
+---@param agent EconomyAgentComponent
+---@return integer
+local function assignedProject(agent)
+    local project = agent.projectId and Registry:getEntityById(agent.projectId)
+    local data = project and project:get(require("Modules.Projects.Components.ProjectComponent"))
+    return data and data:isOpen() and project.id or 0
+end
+
+---@param entity Entity
+---@return integer 0 for none
+local function factionId(entity)
+    local faction = FactionManager:factionOf(entity)
+    return faction and faction.id or 0
+end
+
+---Where a ship stops at the entity and how big it is. The board is the same for every captain, so
+---the stop is a freighter's (the economy's hauler) without a hull of its own.
+---@param entity Entity
+---@return table fields X, Y, Z, Safe, Arrival, Radius
+local function placeOf(entity)
+    local goal = OrderGoals.moveTo(entity, nil, 0, FlightProfileRegistry:get(Enums.FlightProfile.Freighter))
+    local rbCmp = entity:get(PhysicsComponents.RigidBody)
+    local body = rbCmp and rbCmp:getRigidBody()
+    return {
+        Id = entity.id, X = goal.targetPos.x, Y = goal.targetPos.y, Z = goal.targetPos.z,
+        Safe = goal.safeRange or 0, Arrival = goal.arrivalRadius or 0, Radius = body and body:getBoundingRadius() or 0,
+    }
+end
+
+---The snapshot for the captains of `ships`.
+---@param ships { ship: Entity, agent: EconomyAgentComponent }[]
+---@param board JobBoardSystem
+---@param claims table<string, number> The agents' claims now
+---@param params table The planner's numbers (`now`, `dockOverheadS`, `minProfit`, `miningRate`...)
+---@return table snapshot
+function JobSnapshot.build(ships, board, claims, params)
+    local s = EstimateRequest.scene(nil)
+    s.params = params
+    params.detourFactor = NavConfig.estimateDetourFactor
+    s.claims = claims
+
+    -- The stations of the markets, and the rocks of the mining offers.
+    local stations, seenStation = {}, {}
+    local function addStation(entity)
+        if seenStation[entity.id] or not Registry:hasEntity(entity) then return end
+        seenStation[entity.id] = true
+        local place = placeOf(entity)
+        place.Faction = factionId(entity)
+        place.Ports = require("Modules.Docking.Systems.DockingSystem"):countPorts(entity)
+        place.Open = entity:get(Economy.Fence) and 1 or 0
+        push(stations, L.Station, place)
+    end
+    for entity in Registry:view(Economy.Marketplace) do
+        local rbCmp = entity:get(PhysicsComponents.RigidBody)
+        if rbCmp and rbCmp:getRigidBody() then addStation(entity) end
+    end
+    s.stations = stations
+
+    local items, masses = {}, {}
+    local function addItem(itemId)
+        if items[itemId] then return end
+        items[itemId] = true
+        local definition = Items:getDefinition(itemId)
+        push(masses, L.ItemMass, { Item = itemId, Mass = definition and definition.mass or 1 })
+    end
+
+    local bids = {}
+    for itemId, list in pairs(board.bids or {}) do
+        addItem(itemId)
+        for _, bid in ipairs(list) do
+            if Registry:hasEntity(bid.station) then
+                push(bids, L.Bid, { Station = bid.station.id, Item = itemId, Price = bid.price, Demand = bid.demand })
+            end
+        end
+    end
+    s.bids = bids
+
+    local trades = {}
+    for _, offer in ipairs(board:getTrades()) do
+        if Registry:hasEntity(offer.source) and Registry:hasEntity(offer.destination) then
+            addItem(offer.itemId)
+            local contract = offer.contract
+            local ownerFaction = contract and contractFaction(contract.data.ownerId) or 0
+            push(trades, L.Trade, { Source = offer.source.id, Destination = offer.destination.id, Item = offer.itemId,
+                Buy = offer.buyPrice, Sell = offer.sellPrice, Supply = offer.supply, Demand = offer.demand,
+                Fee = offer.fee or 0, ContractFee = contract and contract.fee or 0,
+                Takers = contract and ProjectMethods.TakerCodes[takersOf(contract)] or 0,
+                ContractOwner = contract and contract.data.ownerId or 0, ContractFaction = ownerFaction,
+                Project = contract and contract.project.id or 0 })
+        end
+    end
+    s.trades = trades
+
+    local mining, rocks, seenRock = {}, {}, {}
+    for _, offer in ipairs(board:getMining()) do
+        if Registry:hasEntity(offer.rock) and Registry:hasEntity(offer.station) then
+            addItem(offer.itemId)
+            if not seenRock[offer.rock.id] then
+                seenRock[offer.rock.id] = true
+                push(rocks, L.Rock, placeOf(offer.rock))
+            end
+            local contract = offer.contract
+            push(mining, L.Mining, { Rock = offer.rock.id, Station = offer.station.id, Item = offer.itemId,
+                Sell = offer.sellPrice, Left = offer.left, Demand = offer.demand, UseRate = offer.useRate or 0,
+                ContractFee = contract and contract.fee or 0,
+                Takers = contract and ProjectMethods.TakerCodes[takersOf(contract)] or 0,
+                ContractOwner = contract and contract.data.ownerId or 0,
+                ContractFaction = contract and contractFaction(contract.data.ownerId) or 0,
+                Project = contract and contract.project.id or 0 })
+        end
+    end
+    -- Wrecks with scrap: places among the rocks (where they drift now), and their salvage offers.
+    local salvage = {}
+    for _, offer in ipairs(board.getSalvage and board:getSalvage() or {}) do
+        local virtual = Registry:hasEntity(offer.wreck) and offer.wreck:get(require("Modules.Presence").Components.VirtualBody)
+        if virtual and Registry:hasEntity(offer.station) then
+            addItem(offer.itemId)
+            if not seenRock[offer.wreck.id] then
+                seenRock[offer.wreck.id] = true
+                local at = virtual:getPosition()
+                push(rocks, L.Rock, { Id = offer.wreck.id, X = at.x, Y = at.y, Z = at.z, Safe = 0,
+                    Arrival = NavConfig.pointArrival(), Radius = 0 })
+            end
+            push(salvage, L.Salvage, { Wreck = offer.wreck.id, Station = offer.station.id, Item = offer.itemId,
+                Sell = offer.sellPrice, Left = offer.left, Demand = offer.demand })
+        end
+    end
+    s.mining, s.rocks, s.salvage = mining, rocks, salvage
+
+    local patrols = {}
+    for _, offer in ipairs(board:getPatrols()) do
+        if Registry:hasEntity(offer.station) then
+            local data = offer.contract.data
+            push(patrols, L.Patrol, { Station = offer.station.id, Payout = offer.payout, Duration = offer.duration,
+                Slots = offer.slots, Takers = ProjectMethods.TakerCodes[takersOf(offer.contract)] or 0, Owner = data.ownerId,
+                Faction = contractFaction(data.ownerId), Project = offer.contract.project.id })
+        end
+    end
+    s.patrols = patrols
+
+    -- Security beyond the stations: each hotspot a place among the rocks, at its centre.
+    local sweeps = {}
+    -- An escort: the ship to escort a place among the rocks, where it flies now (Defense 2).
+    for _, offer in ipairs(board.getSweeps and board:getSweeps() or {}) do
+        local ward = offer.ward
+        if ward and Registry:hasEntity(ward) and not seenRock[ward.id] then
+            seenRock[ward.id] = true
+            local at = EntityPosition.Get(ward)
+            push(rocks, L.Rock, { Id = ward.id, X = at.x, Y = at.y, Z = at.z, Safe = 0,
+                Arrival = NavConfig.pointArrival(), Radius = 0 })
+            local data = offer.contract.data
+            push(sweeps, L.Sweep, { Spot = ward.id, Faction = offer.faction and offer.faction.id or 0,
+                Payout = offer.payout, Duration = offer.duration, Slots = offer.slots, Defense = 2,
+                Takers = ProjectMethods.TakerCodes[takersOf(offer.contract)] or 0, Owner = data.ownerId,
+                Project = offer.contract.project.id })
+        end
+    end
+    for _, offer in ipairs(board.getSweeps and board:getSweeps() or {}) do
+        local spot = offer.spot
+        if spot and Registry:hasEntity(offer.faction) and not seenRock[spot.id] then
+            seenRock[spot.id] = true
+            push(rocks, L.Rock, { Id = spot.id, X = spot.x, Y = spot.y, Z = spot.z, Safe = 0,
+                Arrival = NavConfig.pointArrival(), Radius = 0 })
+            local data = offer.contract.data
+            push(sweeps, L.Sweep, { Spot = spot.id, Faction = offer.faction.id, Payout = offer.payout,
+                Duration = offer.duration, Slots = offer.slots, Defense = offer.defense and 1 or 0,
+                Takers = ProjectMethods.TakerCodes[takersOf(offer.contract)] or 0, Owner = data.ownerId,
+                Project = offer.contract.project.id })
+        end
+    end
+    s.sweeps = sweeps
+
+    -- The danger hotspots, which captains weigh along their routes.
+    local danger = {}
+    local threats = require("Modules.Factions.Systems.ThreatSystem")
+    for _, spot in ipairs(threats:getHotspots()) do
+        push(danger, L.Danger, { X = spot.x, Y = spot.y, Z = spot.z, Danger = spot.danger })
+    end
+    s.danger, params.dangerRadius = danger, threats.hotspotRadius
+
+    -- The factions: hostile pairs, the marauders and their prey.
+    local hostile, marauders, victims = {}, {}, {}
+    local factions = FactionManager:all()
+    for i, a in ipairs(factions) do
+        for j = i + 1, #factions do
+            if FactionManager:isHostile(a, factions[j]) then push(hostile, L.Hostile, { A = a.id, B = factions[j].id }) end
+        end
+        if FactionManager:isMarauders(a) then
+            marauders[#marauders + 1] = a.id
+            push(victims, L.Victims, { Faction = a.id, Count = board:countRaidTargets(a) })
+        end
+    end
+    s.hostile, s.marauders, s.victims = hostile, marauders, victims
+
+    -- The thinking captains' ships.
+    local agents, cargo, badRocks = {}, {}, {}
+    local driveOn = Config.game.autoPilot.enableTravelDrive ~= false
+    for index, entry in ipairs(ships) do
+        local ship, agent = entry.ship, entry.agent
+        local pos = EntityPosition.Get(ship)
+        local profile = FlightProfile.ProfileOf(ship)
+        local inventory = ship:get(Economy.Inventory)
+        local free = InventoryManager:getFreeMass(inventory)
+        local capacity = inventory:getCapacity()
+        local own = FactionManager:factionOf(ship)
+        local flags = 0
+        if ship:get(Economy.MiningLaser) then flags = flags + Flag.Laser end
+        if ship:get(ConstructComponents.WeaponControl) then flags = flags + Flag.Armed end
+        if FactionManager:isMarauders(own) then flags = flags + Flag.Marauder end
+        if capacity == nil or capacity > 0 then flags = flags + Flag.Hold end
+        if require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) == nil then flags = flags + Flag.InSpace end
+        local driven = driveOn and ship:get(ConstructComponents.TravelDrive) ~= nil
+        push(agents, L.Agent, {
+            Id = ship.id, X = pos.x, Y = pos.y, Z = pos.z, MaxSpeed = profile.maxSpeed, Drag = profile.linearDrag,
+            OpenCap = driven and Config.game.travelDrive.maxSpeedByZone.openSpace or 0,
+            RampDown = driven and Config.game.travelDrive.rampDownSpeed or 0,
+            DriveMin = PlanFlight.driveMinLength(profile), FreeMass = free == math.huge and -1 or free,
+            Balance = AccountManager:balanceOf(ship), Faction = own and own.id or 0, Flags = flags,
+            Caution = cautionOf(ship), Owner = ProjectMethods.ownerIdOf(ship),
+            Orders = Economy.EconomyAgent.Orders[agent.orders or "any"] or 0, Project = assignedProject(agent),
+        })
+        for itemId in pairs(inventory:getInventory()) do
+            local count = InventoryManager:count(inventory, itemId)
+            if count > 0 then
+                addItem(itemId)
+                push(cargo, L.Cargo, { Agent = index, Item = itemId, Count = count })
+            end
+        end
+        for rockId, untilTime in pairs(agent.badRocks or {}) do
+            push(badRocks, L.BadRock, { Agent = index, Rock = rockId, Until = untilTime })
+        end
+    end
+    s.agents, s.cargo, s.badRocks, s.itemMasses = agents, cargo, badRocks, masses
+    return s
+end
+
+return JobSnapshot
