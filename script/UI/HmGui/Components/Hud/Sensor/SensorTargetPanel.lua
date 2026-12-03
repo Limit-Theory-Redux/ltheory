@@ -132,7 +132,7 @@ function SensorTargetPanel.render(ctx)
             if ghost then
                 arc(style.pale, 0.6, 1.3, x, y, R, 0, 360, "line", { 5, 4 })
             elseif shield and not stale then
-                TargetHologram.ring(X(x), Y(y), R * s, shield, s)
+                TargetHologram.ring(X(x), Y(y), R * s, shield, s, ctx.alpha)
             else
                 arc(style.hud, 0.6, 1.1, x, y, R, 0, 360, "neon")
             end
@@ -145,7 +145,7 @@ function SensorTargetPanel.render(ctx)
             elseif read < 3 then
                 mapIcon(iconName(o), x, y, PANEL_ICON, col, ghost and 0.5 or stale and 0.65 or 0.95, stale and 0.3 or 0.9)
             elseif not TargetHologram.draw(hud, o, picture.frame, X(x), Y(y), R * s, s,
-                    { ghost = ghost, stale = stale, read = read, clock = clock }) then
+                    { ghost = ghost, stale = stale, read = read, clock = clock, alpha = ctx.alpha }) then
                 -- no hologram (not a ship or a station, or no mesh yet): a
                 -- wireframe of what it is, in its colour, brighter at T4
                 local class = "class" .. math.max(1, SensorModel.shipClass(o))

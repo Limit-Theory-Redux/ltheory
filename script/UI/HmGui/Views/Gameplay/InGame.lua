@@ -40,17 +40,14 @@ end
 ------------------------------------------------------------------------------
 -- The HUD elements: the speed tape round the reticle, your ship's panel at the
 -- bottom left, the travel drive and the autopilot's line in the middle, the
--- zone at the top left and the camera label at the top. Each shows while the
--- HUD profile's mode lists it, at the place it gives (HudProfile; hud.json).
--- Settings > HUD picks the profile's preset, and says whether your ship's
--- panel is always on or pops up on a hit, and for how long.
+-- zone at the top left and the camera label at the top. Each shows as the HUD
+-- profile's mode says (always, as a popup or hidden; HudProfile, hud.json), at
+-- the place and opacity it gives. Settings > HUD picks the profile's preset,
+-- when each element shows, and the popup time.
 
 local elements = {
     HudElement.create("speed-tape"),
-    HudElement.create("ship-panel", {
-        mode = function() return GameState.ui.hudShipPanel end,
-        popupTime = function() return GameState.ui.hudPopupTime end,
-    }),
+    HudElement.create("ship-panel"),
     HudElement.create("travel-info"),
     HudElement.create("zone-line"),
     HudElement.create("camera-label"),
@@ -62,13 +59,14 @@ local function elementScale()
     return Window:height() / 1080 * GameState.ui.hudScale
 end
 
---- A view component for `element`: shown while the HUD is and its profile lists
---- the element, at the profile's place.
+--- A view component for `element`: shown while the HUD is, as much as the
+--- element shows, at the profile's place and opacity.
 local function component(element)
     local id = element.manifest.id
     return HudElement.component(element, {
         scale = elementScale,
-        visible = function() return hudVisible() and HudProfile.item(id) ~= nil end,
+        visible = hudVisible,
+        opacity = function() return HudProfile.opacity(id) end,
         place = function()
             local item = HudProfile.item(id)
             return item and HudProfile.placeOf(item)
@@ -106,17 +104,24 @@ end
 function InGame:onInput() end
 
 -- Views get no frame time from the UI router, so the HUD keeps its own clock.
-local clock, lastTime
+-- Popups follow the feeds' clock (`HudFeeds.time`), which their news is on.
+local clock, lastTime, lastFeedTime
 
 function InGame:onUpdate()
     clock = clock or TimeStamp.Now()
     local now = clock:getElapsed()
     local dt = lastTime and math.min(0.1, now - lastTime) or 0
     lastTime = now
+    local feedDt = lastFeedTime and math.max(0, math.min(0.1, HudFeeds.time - lastFeedTime)) or 0
+    lastFeedTime = HudFeeds.time
 
     if not (self.player and HudFeeds.flight) then return end -- no ship
 
-    for _, element in ipairs(elements) do element:update(HudFeeds, dt) end
+    local popupTime = GameState.ui.hudPopupTime
+    for _, element in ipairs(elements) do
+        element:update(HudFeeds, dt)
+        HudElement.presence(element, HudProfile.show(element.manifest.id), HudFeeds, popupTime, feedDt)
+    end
     overlayLines = self.overlayLines and self.overlayLines() or NO_LINES
 end
 

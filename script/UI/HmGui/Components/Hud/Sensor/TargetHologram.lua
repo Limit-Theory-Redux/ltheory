@@ -97,7 +97,7 @@ end
 ---@param hud table the component that keeps the hologram's state (`hud.targetHolo`)
 ---@param o SensorObject
 ---@param frame table|nil your ship's axes (`picture.frame`)
----@param look { ghost: boolean, stale: boolean, read: integer, clock: number }
+---@param look { ghost: boolean, stale: boolean, read: integer, clock: number, alpha: number|nil }
 function TargetHologram.draw(hud, o, frame, cx, cy, r, s, look)
     local view = o.kind == "station" and TargetHologram.views.station
         or (o.kind == "ship" or o.kind == "wreck") and TargetHologram.views.ship
@@ -135,14 +135,16 @@ function TargetHologram.draw(hud, o, frame, cx, cy, r, s, look)
     view.time, view.pixelScale = look.clock, s
     if not state.holo:draw(meshes, 2 * r, view) then return false end
     Gui:image(state.holo:texture())
+    if look.alpha and look.alpha < 1 then Gui:setImageColor(Color(1, 1, 1, look.alpha)) end
     Gui:setFixedSize(2 * r, 2 * r)
     Gui:setPosition(cx - r, cy - r)
     return true
 end
 
---- The shield ring round the target panel (HologramStyle's Field + Arc).
-function TargetHologram.ring(cx, cy, r, shield, s)
-    HologramStyle.shieldRing(cx, cy, r, shield, s)
+--- The shield ring round the target panel (HologramStyle's Field + Arc), at
+--- `alpha` (default 1).
+function TargetHologram.ring(cx, cy, r, shield, s, alpha)
+    HologramStyle.shieldRing(cx, cy, r, shield, s, alpha)
 end
 
 return TargetHologram

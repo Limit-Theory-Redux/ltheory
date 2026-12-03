@@ -5,14 +5,17 @@ local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 
 HudElement.define {
     id = "speed-tape", name = "Speed tape", kind = "speed",
+    about = "Your speed, on a tape round the reticle.",
     reads = { "flight" },
     anchor = "ret", home = { 960, 540 },
     text = true,
+    news = { "speed", "drive" },
     new = function()
         local view
         local tape = UIComponent.SpeedTape {
             scale = function() return view.s * view.size end,
             centre = function() return 0.5 * view.W + view.dx, 0.5 * view.H + view.dy end,
+            opacity = function() return view.alpha end,
         }
         local element = {}
         function element:update(feeds, dt)
@@ -28,17 +31,16 @@ HudElement.define {
 
 HudElement.define {
     id = "ship-panel", name = "Your ship", kind = "ship",
+    about = "Your ship's hologram, shields and hull, bottom left.",
     reads = { "ship" },
     anchor = "bl", home = { 200, 858 },
     text = true,
-    -- `mode` ("on" or "popup") and `popupTime` (seconds): functions, read every frame
-    options = { mode = "popup", popupTime = 5 },
-    new = function(options)
+    news = { "hit" },
+    new = function()
         local view
         local panel = UIComponent.ShipPanel {
             scale = function() return view.s * view.size end,
-            mode = options.mode,
-            popupTime = options.popupTime,
+            opacity = function() return view.alpha end,
             offset = function() return view.dx, view.dy end,
         }
         local element = {}

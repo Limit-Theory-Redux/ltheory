@@ -56,6 +56,39 @@ sensorHud:update(HudFeeds.sensor, dt)
 Each refresh builds new tables. Read them; don't change them, because other
 elements read the same tables.
 
+## Events
+
+Beside the feeds, each refresh notes **events**: what just happened. They tell
+a HUD element that pops up when it has news (see [HUD elements](hud-elements.md)).
+
+| Event | When |
+|---|---|
+| `hit` | the shield or the hull dropped |
+| `speed` | the speed moved by a step (`HudFeeds.SPEED_STEP` of the top speed), again with each step while it keeps changing |
+| `drive` | the travel drive charges, travels or slows down, or the autopilot flies; once more as either stops |
+| `zone` | the ship entered another gravity zone |
+| `camera` | the camera mode changed |
+| `contact` | the sensor hears something it didn't |
+| `tier` | the sensor knows something better (a tier from 2 up that it hadn't had) |
+| `target` | a new target |
+| `scan` | the sensor scans |
+| `pulse` | the sensor sent a pulse |
+
+- **The clock:** `HudFeeds.events` holds the time each event last happened,
+  on the feeds' clock `HudFeeds.time`. The clock counts simulated seconds, so it
+  stands still while the game is paused.
+- **How long ago:** `HudFeeds:since(name)` gives the seconds since an event, and
+  `math.huge` if it hasn't happened.
+- **An event that lasts** (a scan, the travel drive at work) happens again at
+  every refresh while it lasts.
+- **A first value is no event:** a new ship or the first refresh sets no
+  events. The sensor's picture is different: what it hears, knows and targets
+  is news the first time too.
+
+```lua
+if HudFeeds:since("hit") < 5 then --[[ hit in the last 5 s ]] end
+```
+
 ## Rules
 
 - Anything new for the HUD to show starts as a feed field, filled in

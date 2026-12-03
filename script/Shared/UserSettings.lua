@@ -83,7 +83,6 @@ local defaults = {
         hudScale           = Config.ui.general.hudScale,
         cursorStyle        = Config.ui.general.cursorStyle,
         hudStyle           = Config.ui.general.hudStyle,
-        hudShipPanel       = Config.ui.general.hudShipPanel,
         hudPopupTime       = Config.ui.general.hudPopupTime,
         hudPreset          = Config.ui.general.hudPreset,
     },
@@ -238,7 +237,7 @@ local groups = {
         { "ui", "hudScale" }, { "ui", "cursorStyle" }, { "ui", "hudStyle" },
     },
     hud = {
-        { "ui", "hudShipPanel" }, { "ui", "hudPopupTime" }, { "ui", "hudPreset" },
+        { "ui", "hudPopupTime" }, { "ui", "hudPreset" },
     },
     graphics = {
         -- not resX/resY: they are the window's current size (see applyResolution)
