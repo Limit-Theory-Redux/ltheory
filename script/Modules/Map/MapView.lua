@@ -513,6 +513,13 @@ function MapView:writeStyles(fade)
     self.mapRenderer:writeGalaxy(fade)
     self.mapRenderer:drawTerritory(claims ~= nil)
     self.regions = mode.regions and mode.regions(d) or nil
+    -- Each region's middle, once: its height above the plane scales with the 2D/3D blend when drawn.
+    for _, r in ipairs(self.regions or {}) do
+        local n, mx, my, mz = #r.ids, 0, 0, 0
+        for _, i in ipairs(r.ids) do mx, my, mz = mx + d.px[i], my + d.py[i], mz + d.pz[i] end
+        r.x, r.y, r.z = mx / math.max(n, 1), my / math.max(n, 1), mz / math.max(n, 1)
+        r.text = r.label:upper():gsub(".", "%0 "):sub(1, -2)
+    end
     self.stylesDirty = false
 end
 
@@ -1657,15 +1664,11 @@ function MapView:drawRegions(alpha)
     for _, r in ipairs(self.regions) do
         local n = #r.ids
         if n >= 3 then
-            local mx, my, mz = 0, 0, 0
-            for _, i in ipairs(r.ids) do
-                mx, my, mz = mx + d.px[i], my + plane + (d.py[i] - plane) * hs, mz + d.pz[i]
-            end
-            local x, y = cam:project(mx / n, my / n, mz / n)
+            local x, y = cam:project(r.x, plane + (r.y - plane) * hs, r.z)
             if x then
                 local active = self.filter.key == r.key
                 local faded = self.filter.key ~= nil and not active
-                local text = r.label:upper():gsub(".", "%0 "):sub(1, -2)
+                local text = r.text
                 local size = Math.Clamp(11 + math.sqrt(n) * 2.2, 13, 26)
                 local placed = false
                 for _ = 1, 2 do
