@@ -1,8 +1,8 @@
 -- New Game's galaxy step (for a galaxy scenario): the galaxy's settings, and a live 3D preview of the
 -- galaxy the game will generate from the Universe Seed and these settings, regenerated as they change
--- (it takes milliseconds). The preview looks like the galaxy testbed's map (`UI/GalaxyMap`): cluster
--- colours, small dots for large galaxies, the map filling its box. Drag it to turn and tilt it; it
--- turns slowly on its own.
+-- (it takes milliseconds). The preview looks like the galaxy testbed's map (`UI/GalaxyMap`): systems
+-- as small dots in their cluster's colour, the links between them, the map filling its box, seen from
+-- 60 degrees. Drag it to turn and tilt it; it turns slowly on its own.
 
 ---@type UIView
 local NewgameGalaxyView = UICore.View {
@@ -22,9 +22,6 @@ local FIELD_W = 340
 -- The panel and the preview box in it, design pixels (the box relative to the panel).
 local PANEL_X, PANEL_Y, PANEL_W, PANEL_H = 432, 52, 1508, 1018
 local BOX_X, BOX_Y, BOX_W, BOX_H = 450, 40, 1018, 890
-
--- Above this many systems the preview draws plain dots (as the testbed's small systems).
-local SMALL_DOTS = 150
 
 local VIEWS = { { name = "3D map", view = "map" }, { name = "Side", view = "side" },
     { name = "Topological", view = "topo" }, { name = "Clusters", view = "clusters" } }
@@ -85,10 +82,9 @@ local function drawPreview()
     local x, y, w, h = box()
     Imm.Rect(x, y, w, h, Color(0.01, 0.012, 0.02, 1))
     Imm.Border(1, x, y, w, h, MenuStyle.color.fieldBorder)
-    local n = #preview.graph.systems
     preview.map:draw(x + 8, y + 8, w - 16, h - 16, {
         view = VIEWS[preview.view].view, color = COLORS[preview.color].fn,
-        points = n > SMALL_DOTS and "small" or "normal", yaw = preview.yaw, tilt = preview.tilt,
+        points = "small", yaw = preview.yaw, tilt = preview.tilt,
         tiltFlat = true, labels = true,
     })
 end
