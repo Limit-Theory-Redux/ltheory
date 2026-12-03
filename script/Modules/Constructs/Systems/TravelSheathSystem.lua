@@ -248,7 +248,8 @@ function TravelSheathSystem:renderPaths()
     for _, t in ipairs(traces) do
         local r = t.radius
         if r > 0 then
-            local ex, ey, ez = t.bx - t.x, t.by - t.y, t.bz - t.z
+            local bx, by, bz = DriveTraceSystem.head(t)
+            local ex, ey, ez = bx - t.x, by - t.y, bz - t.z
             local l = math.sqrt(ex * ex + ey * ey + ez * ez)
             local k, dx, dy, dz = DriveTraceSystem.nearest(t, eye)
             local d = math.sqrt(dx * dx + dy * dy + dz * dz)

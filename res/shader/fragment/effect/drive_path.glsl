@@ -41,7 +41,7 @@
 const float WIDTH_ROOM = 1.5;
 
 // How much brighter a path is seen straight down its length (the gas looked through).
-const float ALONG_MAX = 5.0;
+const float ALONG_MAX = 2.5;
 
 // How far, in all, the eddies turn over the gas's life (radians at their hearts).
 const float WIND = 12.0;

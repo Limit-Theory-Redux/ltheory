@@ -75,6 +75,10 @@ through empty space goes, whether each frame marches only half the pixels (a che
 the rest from the frame before), and how many ships have gas and how small on screen one may be.
 The cost stays down without changing the picture:
 
+- the ships' gas shares one space: a ray first finds the stretch it crosses of each ship's cylinder,
+  then is marched once through them all, each step taking the gas of every cylinder it is in, so
+  where ships' gas overlaps it mixes as one, whatever their order; between the cylinders it jumps
+  ahead;
 - only the pixels whose ray crosses a cylinder round a ship's gas are marched, in steps of a share
   of its hull radius, longer outside the gas's shape (never across a gap between its wisps), and a
   ray stops once the gas hides what lies behind it;
@@ -110,7 +114,9 @@ PreSim, its far end following the ship while it is under way. A virtual ship's j
 `DriveTraceSystem:near(pos, range)` finds the paths passing near a point, with how long ago each was
 left: intel that a ship passed there, its ends where it jumped and arrived.
 
-`TravelSheathSystem` draws the paths near the eye (`sheath.paths`) in the additive pass, one quad
+`TravelSheathSystem` draws the paths near the eye (`sheath.paths`) at the end of the alpha pass
+(after see-through meshes such as a planet's rings, which would otherwise paint over them), added to
+the picture, one quad
 each (`vertex/billboard/drive_path.glsl`, `fragment/effect/drive_path.glsl`): a soft ribbon facing
 the eye all along its length, placed at the path's point nearest the eye and reaching `window` of
 the ship's radii each way. On it the structure of space there glows: warped value noise whose
@@ -124,7 +130,9 @@ erode into ever sparser threads and it fades out. In the drive's
 colours in empty space, it brightens and takes the colour of a local nebula cloud
 (`NebulaCloudSystem`) it runs through, sampled at its ends and middle. Each noise scale gives way to
 its mean once its cells are smaller than a pixel, and a far ribbon stays `minWidth` of its distance
-across, so it never shimmers.
+across, so it never shimmers. Its depth is worked out per pixel (the ribbon reaches from beside
+the eye far out along the path), its newest end is the ship's place as it is drawn (a frame under
+the drive is a long way), and seen along its length it glows more, as gas looked through.
 
 ### The arrival's shockwave: `JumpShockwaveSystem`
 
