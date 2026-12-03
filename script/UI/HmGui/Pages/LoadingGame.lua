@@ -3,6 +3,9 @@ local LoadingGame = UICore.Page {
     name = "Loading_Game"
 }
 
+-- Its backdrop is its own: nothing dims it.
+LoadingGame.noDarken = true
+
 ---@type ResponsiveSize
 local ResponsiveSize = require("Types.ResponsiveSize")
 local SaveGame = require("Core.Save.SaveGame")
@@ -102,7 +105,7 @@ function LoadingGame.backdropOf(save)
             if rawtype(f) == "table" and f.name then names[f.id or id] = (tostring(f.name):gsub("^the ", "")) end
         end
     end
-    local backdrop = LoadingGame.backdropOfGalaxy(graph, game.galaxySystem or graph.start, owners)
+    local backdrop = LoadingGame.backdropOfGalaxy(graph, game.galaxySystem or graph.start, owners, "YOU ARE HERE")
     backdrop.factionNames = names
     return backdrop
 end
@@ -295,9 +298,6 @@ local function drawStart(backdrop, t, scale)
     end
     NAME_TEXT.a = fade
     backdrop.nameFont:drawOutlined(backdrop.name, tx, ty + nameSize.y * 0.8, NAME_TEXT, OUTLINE, HALO)
-    -- Imm's text leaves a glyph's thin strokes part covered, so a light name reads grey: drawn again
-    -- over itself it reads in its colour.
-    backdrop.nameFont:draw(backdrop.name, tx, ty + nameSize.y * 0.8, NAME_TEXT)
 end
 
 ---The glass panel the page's text sits on (as the page lays it out: the bar 40% of the width, the
