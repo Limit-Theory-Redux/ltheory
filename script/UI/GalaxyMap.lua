@@ -114,6 +114,11 @@ GalaxyMap.colorClusters = colorClusters
 ---@param id integer
 ---@return number|nil x, number|nil y
 function GalaxyMap:screenOf(id)
+    if not self.screenAll and self.lastProject then
+        -- Not worked out for every system in the last draw: this one now.
+        local p = self.lastPositions
+        return self.lastProject(p.xs[id], p.ys[id], p.zs and p.zs[id])
+    end
     return self.screenX[id], self.screenY[id]
 end
 
@@ -177,7 +182,11 @@ function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch, fixed
         return u, v * ct + z * st, z * ct - v * st
     end
     local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
-    for i = 1, #xs do
+    -- The bounds of the points listed in `fitIds` when set (the convex hull's: a turn, tilt and stretch
+    -- are linear, so the hull's points hold the extremes), else of all.
+    local ids = self.fitIds
+    for k = 1, ids and #ids or #xs do
+        local i = ids and ids[k] or k
         local u, v = rot(xs[i], ys[i], zs and zs[i])
         minX, minY, maxX, maxY = math.min(minX, u), math.min(minY, v), math.max(maxX, u), math.max(maxY, v)
     end
@@ -238,13 +247,25 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
     if options.backdrop then self:drawBackdrop(x0, y0, w, h, options.yaw or 0) end
     if view == "clusters" then return self:drawClusters(x0, y0, w, h, options) end
     local graph = self.graph
-    local xs, ys, zs = {}, {}, nil
+    local n = #graph.systems
+    local xs, ys, zs
     if view == "topo" then
         local layout = self:topology()
         xs, ys = layout.x, layout.y
+        self.fitIds = nil
     else
-        zs = {}
-        for i, s in ipairs(graph.systems) do xs[i], ys[i], zs[i] = s.x, s.y, s.z end
+        -- The systems' own positions and the hull's systems, made once.
+        if not self.real then
+            local real = { xs = {}, ys = {}, zs = {} }
+            local hull = {}
+            for i, s in ipairs(graph.systems) do
+                real.xs[i], real.ys[i], real.zs[i] = s.x, s.y, s.z
+                if s.hull then hull[#hull + 1] = i end
+            end
+            self.real, self.hullIds = real, #hull >= 3 and hull or nil
+        end
+        xs, ys, zs = self.real.xs, self.real.ys, self.real.zs
+        self.fitIds = self.hullIds
     end
     local tilt, stretch = 0, 1
     if view == "side" then
@@ -254,13 +275,19 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
     end
     local project, scale, params = self:projector(xs, ys, zs, x0, y0, w, h, tilt, options.yaw or 0, stretch,
         options.fixedFit)
+    self.fitIds = nil
+    self.lastProject, self.lastPositions = project, { xs = xs, ys = ys, zs = zs }
     local ink, glow = self.ink, self.glow
 
-    -- Each system's colour, once: the links take their ends' colours when tinted.
-    local n = #graph.systems
+    -- Each system's colour: by the colour function every draw (it may change), else the clusters', once.
     local cr, cg, cb = self.colorR, self.colorG, self.colorB
-    for i, s in ipairs(graph.systems) do
-        if options.color then cr[i], cg[i], cb[i] = options.color(s) else cr[i], cg[i], cb[i] = self:clusterColor(s) end
+    local colorFn = options.color
+    local colorsNew = colorFn ~= nil or self.colorsFrom ~= "cluster"
+    if colorsNew then
+        for i, s in ipairs(graph.systems) do
+            if colorFn then cr[i], cg[i], cb[i] = colorFn(s) else cr[i], cg[i], cb[i] = self:clusterColor(s) end
+        end
+        self.colorsFrom = colorFn and "function" or "cluster"
     end
 
     -- The haze, under the links and systems.
@@ -269,42 +296,66 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
         if meshes then self:drawHazeMesh(params, options) else self:drawHaze(xs, ys, zs, project, scale, options) end
     end
 
-    -- Each link's colour and width: by kind, or tinted by its ends' colours.
+    -- Each link's colour and width: by kind, or tinted by its ends' colours. Worked out again when the
+    -- systems' colours or the link options may have changed.
     local lr, lg, lb, la, lw = self.linkR, self.linkG, self.linkB, self.linkA, self.linkW
-    for li, link in ipairs(graph.links) do
-        local ea, eb = link.a, link.b
-        local r, g, b, a
-        if options.linkColor then r, g, b, a = options.linkColor(link) end
-        if not r and options.tintLinks and link.kind ~= "wild" then
-            r, g, b = 0.5 * (cr[ea] + cr[eb]), 0.5 * (cg[ea] + cg[eb]), 0.5 * (cb[ea] + cb[eb])
-            a = link.kind == "tree" and 0.5 or 0.32
-        end
-        if not r then
-            local c = LINK_COLORS[link.kind] or LINK_COLORS.extra
-            if link.kind ~= "wild" and not options.color and graph.systems[ea].cluster ~= graph.systems[eb].cluster then
-                c = LINK_COLORS.between
+    local linksFrom = (options.tintLinks and "tint" or "kind") .. (colorFn and "+function" or "")
+    local linksNew = colorsNew or options.linkColor ~= nil or self.linksFrom ~= linksFrom
+    if linksNew then
+        for li, link in ipairs(graph.links) do
+            local ea, eb = link.a, link.b
+            local r, g, b, a
+            if options.linkColor then r, g, b, a = options.linkColor(link) end
+            if not r and options.tintLinks and link.kind ~= "wild" then
+                r, g, b = 0.5 * (cr[ea] + cr[eb]), 0.5 * (cg[ea] + cg[eb]), 0.5 * (cb[ea] + cb[eb])
+                a = link.kind == "tree" and 0.5 or 0.32
             end
-            r, g, b, a = c[1], c[2], c[3], c[4]
+            if not r then
+                local c = LINK_COLORS[link.kind] or LINK_COLORS.extra
+                if link.kind ~= "wild" and not colorFn and graph.systems[ea].cluster ~= graph.systems[eb].cluster then
+                    c = LINK_COLORS.between
+                end
+                r, g, b, a = c[1], c[2], c[3], c[4]
+            end
+            lr[li], lg[li], lb[li], la[li], lw[li] = r, g, b, a, link.kind == "wild" and 1.5 or 1.2
         end
-        lr[li], lg[li], lb[li], la[li], lw[li] = r, g, b, a, link.kind == "wild" and 1.5 or 1.2
+        self.linksFrom = options.linkColor and "function" or linksFrom
     end
 
-    -- Where each system goes and how big (also for `screenOf` and the markers).
+    -- Each system's size scale: by the size function every draw, else 1, once.
+    local sizeScales = self.sizeScales
+    local sizesNew = options.size ~= nil or self.sizesFrom ~= "one"
+    if sizesNew then
+        for i, s in ipairs(graph.systems) do sizeScales[i] = options.size and options.size(s) or 1 end
+        self.sizesFrom = options.size and "function" or "one"
+    end
+
+    -- Where each system goes and how big: for the markers, labels and `screenOf`, and to draw them one by
+    -- one. Drawn as meshes without markers or labels, only the highlighted system's (`screenOf` works the
+    -- others out when asked).
     local big = n <= 30 and 6 or (n <= 150 and 4 or 2.6)
     local dot = DOT_SIZE[options.points or "normal"]
-    local screenX, screenY, sizes, sizeScales = self.screenX, self.screenY, self.sizes, self.sizeScales
-    for i, s in ipairs(graph.systems) do
+    local screenX, screenY, sizes = self.screenX, self.screenY, self.sizes
+    local highlight = options.highlight
+    if highlight == nil then highlight = graph.start end
+    local all = not meshes or options.marker ~= nil or options.label ~= nil or options.ring ~= nil
+    local function place(i)
+        local s = graph.systems[i]
         local x, y, near = project(xs[i], ys[i], zs and zs[i])
         screenX[i], screenY[i] = x, y
-        local sizeScale = options.size and options.size(s) or 1
-        sizeScales[i] = sizeScale
-        sizes[i] = dot and dot * sizeScale or big * (0.7 + 0.6 * s.density) * (1 + 0.9 * near) * sizeScale
+        sizes[i] = dot and dot * sizeScales[i] or big * (0.7 + 0.6 * s.density) * (1 + 0.9 * near) * sizeScales[i]
     end
+    if all then
+        for i = 1, n do place(i) end
+    elseif highlight and graph.systems[highlight] then
+        place(highlight)
+    end
+    self.screenAll = all
 
     -- Links, halos and dots: as meshes drawn with the projection's numbers where the positions are the
     -- systems' own (map and side views), else one by one.
     if meshes then
-        self:drawMeshes(params, options, dot, big)
+        self:drawMeshes(params, options, dot, big, colorsNew or linksNew or sizesNew)
     else
         for li, link in ipairs(graph.links) do
             local ea, eb = link.a, link.b
@@ -332,10 +383,9 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
         end
     end
 
-    -- Markers and labels on top.
-    local highlight = options.highlight
-    if highlight == nil then highlight = graph.start end
+    -- Markers and labels on top (only the highlighted system without per-system markers or labels).
     for i, s in ipairs(graph.systems) do
+        if not all and i ~= highlight then goto continue end
         local x, y, size = screenX[i], screenY[i], sizes[i]
         if options.ring then
             local rr, rg, rb, ra = options.ring(s)
@@ -352,6 +402,7 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
         end
         local label = options.label and options.label(s)
         if label then self.font:draw(label, x + math.max(size, 3) + 3, y - 3, paint(ink, 0.92, 0.94, 1, 0.9)) end
+        ::continue::
     end
 end
 
@@ -381,10 +432,12 @@ local function copy(a, n, b)
 end
 
 ---The link and dot meshes, built again when a colour, alpha or size changed since the last draw.
-function GalaxyMap:buildMeshes()
+function GalaxyMap:buildMeshes(changed)
     local graph = self.graph
     local n, nl = #graph.systems, #graph.links
     local m = self.meshes
+    -- Nothing worked out again since the last build: the meshes stand.
+    if m and not changed then return m end
     if m and same(m.cr, self.colorR, n) and same(m.cg, self.colorG, n) and same(m.cb, self.colorB, n)
         and same(m.sizes, self.sizeScales, n) and same(m.lr, self.linkR, nl) and same(m.lg, self.linkG, nl)
         and same(m.lb, self.linkB, nl) and same(m.la, self.linkA, nl) then
@@ -436,8 +489,8 @@ local function meshParams(pass, shader, params, area, mode, alpha, dotSize, size
 end
 
 ---Draws the links, halos and dots as meshes (built once, drawn with the projection's numbers).
-function GalaxyMap:drawMeshes(params, options, dot, big)
-    local m = self:buildMeshes()
+function GalaxyMap:drawMeshes(params, options, dot, big, changed)
+    local m = self:buildMeshes(changed)
     local pass = Renderer:currentPass()
     local area = { params.x, params.y, 0, 0 }
     local flat = Cache.Shader('galaxymap', 'ui/galaxymap_flat')
