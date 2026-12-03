@@ -3,11 +3,12 @@
 -- planet's radii, so a cloud keeps its look whatever scale the system has.
 Config.gen.nebulaClouds = {
     chancePerPlanet = 0.6,           -- a planet has a cloud this often (by the system's seed)
-    distance        = { 2.5, 6.0 },  -- the cloud's centre from the planet's, in its radii
-    size            = { 2.5, 5.0 },  -- the cloud's radius, in the planet's radii
-    blobs           = { 7, 11 },     -- additive blobs per cloud
-    carves          = { 2, 4 },      -- carving blobs per cloud (lanes and holes)
-    flatten         = { 0.35, 0.8 }, -- a blob's shortest radius against its longest
+    distance        = { 10, 24 },    -- the cloud's centre from the planet's, in its radii
+    size            = { 12, 28 },    -- the cloud's radius, in the planet's radii: it dwarfs the planet
+    blobs           = { 9, 12 },     -- additive blobs per cloud
+    carves          = { 2, 3 },      -- carving blobs per cloud (lanes and holes)
+    flatten         = { 0.15, 0.55 },-- a blob's shorter radii against its longest: walls and sheets
+    pillars         = 0.3,           -- the share of blobs that are pillars (a tall column, thin across)
     density         = 2.5,           -- x the space haze's density at a blob's centre (translucent, not a wall)
     -- The gas's glow, as pairs: `deep` where the gas lies shielded from the star,
     -- `hot` where the star's light ionizes it hard (each cloud picks a pair, then

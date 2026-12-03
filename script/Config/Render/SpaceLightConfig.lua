@@ -19,7 +19,6 @@ Config.render.spaceLight = {
         -- `halfRate` each frame fills every other slice, the others keep the frame before's
         quality      = "high",
         qualities    = {
-            ultra  = { grid = 240, halfRate = false },
             high   = { grid = 160, halfRate = false },
             medium = { grid = 128, halfRate = true },
             low    = { grid = 96, halfRate = true },
@@ -51,7 +50,7 @@ Config.render.spaceLight = {
         ambient      = 0.4,  -- how much of the nebula's light it scatters
         selfShadow   = 0.8,  -- how deep the star's light reaches into a cloud (higher: shallower)
         wispiness    = 0.8,  -- how much the gas gathers into filaments and sheets (0..1)
-        cellScales   = { 1500, 400 }, -- world units per noise cell of the large forms and the filaments
+        cellScales   = { 5000, 1200 }, -- world units per noise cell of the large forms and the filaments
         maxDistance  = 2.0e5, -- beyond this from the eye a cloud is not drawn
     },
     -- The star's shadow map: ships, rocks and stations shadowing each other
