@@ -8,6 +8,7 @@ local CameraComponent    = require("Modules.Cameras.Components.CameraDataCompone
 local RigidBodyComponent = require("Modules.Physics.Components.RigidBodyComponent")
 local Cache              = require("Render.Cache")
 local Pipelines          = require("Render.Pipelines")
+local FrameScheduler     = require("Shared.Tools.FrameScheduler")
 local ffi                = require("ffi")
 
 -- Pipeline states of the fullscreen passes (post-processing, lighting,
@@ -25,6 +26,10 @@ local FullscreenAdditive = { vertex = VertexLayout.Fullscreen, blend = BlendMode
 -- The space fog's froxel atlases: a slice per tile, this many tiles across and down
 -- (res/shader/include/fog_grid.glsl: fogGridTilesX, fogGridTilesY)
 local FOG_TILES_X, FOG_TILES_Y = 8, 8
+-- The fog's noise volume: texels per side; it repeats every 8 of its cells (fragment/gen/fog_noise)
+local FOG_NOISE_SIZE, FOG_NOISE_CELLS = 128, 8
+-- Slices of it baked per frame (a few frames behind the menu or a loading screen)
+local FOG_NOISE_SLICES_PER_FRAME = 8
 -- The star's shadow casters: depth-tested, both faces (thin hull parts and
 -- open meshes must block the light too).
 ---@type PipelineState
@@ -370,6 +375,8 @@ function RenderCoreSystem:render(data)
 
     -- No fog until the deferred lighting fills the froxel grid (include/fog)
     Renderer:setFogGrid(self:noFogGrid())
+    -- Its noise volume is baked over the first frames (the menu, a loading screen)
+    if self.settings.volumetricFog then self:fogNoise() end
 
     -- Opaque Pass
     Profiler.Begin('Render.Opaque')
@@ -1076,7 +1083,7 @@ function RenderCoreSystem:deferredLighting()
 
     -- 4. The space fog's froxel grid: every pass from here on reads it (include/fog)
     local sky
-    if self.settings.volumetricFog then
+    if self.settings.volumetricFog and self:fogNoise() then
         sky = self:fogGrid(eye)
     else
         sky = self:noFogGrid()
@@ -1248,8 +1255,7 @@ end
 --- screen; remade when the supersampled resolution's aspect changes it.
 ---@return table
 function RenderCoreSystem:fogAtlases()
-    local cfg = Config.render.spaceLight.fog
-    local gx = cfg.grid
+    local gx = self:fogQuality().grid
     local gy = math.max(1, math.floor(gx * self.ssResY / self.ssResX + 0.5))
     local atlases = self.fogAtlas
     if atlases and atlases.x == gx and atlases.y == gy then return atlases end
@@ -1280,6 +1286,55 @@ function RenderCoreSystem:fogAtlases()
     self.fogPrev = nil
     self.fogAtlas = atlases
     return atlases
+end
+
+--- The fog's quality (Config.render.spaceLight.fog.qualities, by `quality` or LTHEORY_FOG_QUALITY).
+---@return table { grid, halfRate }
+function RenderCoreSystem:fogQuality()
+    local fog = Config.render.spaceLight.fog
+    return fog.qualities[os.getenv('LTHEORY_FOG_QUALITY') or fog.quality] or fog.qualities.high
+end
+
+--- The fog's tiling noise volume (fragment/gen/fog_noise: smooth, ridged, billowed and a second
+--- smooth fBm, with mips), or nil while it is being baked. The first call starts the bake: a
+--- FrameScheduler task that renders FOG_NOISE_SLICES_PER_FRAME slices a frame, so it costs no
+--- frame a hitch and is done behind the menu or the loading screen. The fog is off until then.
+---@return Tex3D|nil
+function RenderCoreSystem:fogNoise()
+    if self.fogNoiseTex then return self.fogNoiseTex end
+    if not self.fogNoiseTask then
+        self.fogNoiseTask = FrameScheduler:spawn("Fog noise bake", function() self:bakeFogNoise() end)
+    end
+    return nil
+end
+
+--- Renders the fog's noise volume a slice per pass, yielding to the next frame every
+--- FOG_NOISE_SLICES_PER_FRAME slices (run as a FrameScheduler task, see `fogNoise`).
+function RenderCoreSystem:bakeFogNoise()
+    local size = FOG_NOISE_SIZE
+    local tex = Tex3D.Create(size, size, size, TexFormat.RGBA8, { mips = true })
+    local shader = Cache.Shader('fullscreen_ndc', 'gen/fog_noise')
+    local pipeline = Pipelines.get(shader, FullscreenState)
+    for z = 0, size - 1 do
+        local desc = RenderPassDesc.Create('Fog.noise')
+        desc:color(0, tex:layerView(z), LoadOp.Clear, 0, 0, 0, 0)
+        local pass = Renderer:beginPass(desc)
+        pass:setPipeline(pipeline)
+        local p = allocParams(pass, shader, 'fog_noise')
+        p.slice, p.size = z, size
+        pass:drawFullscreen()
+        pass:finish()
+        if (z + 1) % FOG_NOISE_SLICES_PER_FRAME == 0 then coroutine.yield() end
+    end
+    tex:genMipmap()
+    self.fogNoiseTex = tex
+end
+
+--- Where the eye sits in the fog's noise volume tiled at `cell` world units per cell (in cells,
+--- 0..FOG_NOISE_CELLS), worked out in double precision, into the vec4 `o` (w: the cell).
+local function packNoiseOrigin(o, eye, cell)
+    local period = FOG_NOISE_CELLS
+    o.x, o.y, o.z, o.w = (eye.x / cell) % period, (eye.y / cell) % period, (eye.z / cell) % period, cell
 end
 
 --- The previous frame's camera into light/fog_fill's Params (its view-projection's rows, the eye's
@@ -1340,39 +1395,38 @@ function RenderCoreSystem:fogGrid(eye)
     atlases.frame = atlases.frame + 1
     local cur, prev = atlases.frame % 2 + 1, (atlases.frame + 1) % 2 + 1
     local shadow = self:shadowView()
+    local noise = self.fogNoiseTex
     local pass = Renderer:beginPass(atlases.fillDesc[cur])
     local shader = Cache.Shader('fullscreen_ray', 'light/fog_fill')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     pass:setInputs(
         shadow, Samplers.LinearClamp,                         -- texShadow
         atlases.media[prev]:mipView(0), Samplers.LinearClamp, -- historyMedia
-        atlases.haze[prev]:mipView(0), Samplers.LinearClamp)  -- historyHaze
+        atlases.haze[prev]:mipView(0), Samplers.LinearClamp,  -- historyHaze
+        noise:view(), Samplers.LinearMipRepeat)                -- fogNoise
     local p = allocParams(pass, shader, 'fog_fill')
     packLight(p, light)
     -- Where in its slice each froxel is sampled this frame (golden-ratio steps)
     p.grid.x, p.grid.y, p.grid.z = atlases.x, atlases.y, (atlases.frame * 0.6180339887) % 1.0
+    -- At half rate the even and the odd slices take turns
+    p.grid.w = self:fogQuality().halfRate and atlases.frame % 2 or -1
     self:packFogHistory(p, eye)
     p.wispContrast = fog.wispContrast
     p.time = Engine:getTime() % 1000
 
-    -- The noise lattice round the eye, in double precision: per octave the integer
-    -- cell the eye is in and the eye's place inside it (arrays are float lanes).
-    local scales = fog.cellScales
-    p.cellScale.x, p.cellScale.y, p.cellScale.z = scales[1], scales[2], scales[3]
-    for k = 1, 3 do
-        local s, b = scales[k], (k - 1) * 4
-        local cx, cy, cz = eye.x / s, eye.y / s, eye.z / s
-        local fx, fy, fz = math.floor(cx), math.floor(cy), math.floor(cz)
-        p.cellBase[b], p.cellBase[b + 1], p.cellBase[b + 2] = fx, fy, fz
-        p.eyeFrac[b], p.eyeFrac[b + 1], p.eyeFrac[b + 2] = cx - fx, cy - fy, cz - fz
-    end
+    -- Where the eye sits in the noise, for the haze and the nebulae's large and fine forms
+    local clouds = Config.render.spaceLight.nebulaClouds
+    packNoiseOrigin(p.hazeOrigin, eye, fog.cellScale)
+    packNoiseOrigin(p.nebulaOrigin, eye, clouds.cellScales[1])
+    packNoiseOrigin(p.nebulaDetail, eye, clouds.cellScales[2])
+    p.nebulaLook.x, p.nebulaLook.y = clouds.glow, clouds.gasOpacity
+    p.nebulaLook.z, p.nebulaLook.w = clouds.dustOpacity, clouds.dust
 
     packOccluders(p, light and light.occluders)
     -- The star's shadow map is of the first light (the star)
     packShadow(p, self.shadowFrame)
 
     -- The local clouds' blobs (arrays are float lanes, 4 per vec4)
-    local clouds = Config.render.spaceLight.nebulaClouds
     local blobs = self.settings.nebulaClouds and self.nebulaBlobs or nil
     local nb = blobs and math.min(#blobs, 16) or 0
     for i = 1, nb do
@@ -1380,6 +1434,8 @@ function RenderCoreSystem:fogGrid(eye)
         p.blobPos[k], p.blobPos[k + 1], p.blobPos[k + 2], p.blobPos[k + 3] = b.x, b.y, b.z, b.density
         p.blobRadii[k], p.blobRadii[k + 1], p.blobRadii[k + 2] = b.radii.x, b.radii.y, b.radii.z
         p.blobColor[k], p.blobColor[k + 1], p.blobColor[k + 2] = b.color.x, b.color.y, b.color.z
+        local glow = b.glow or b.color
+        p.blobGlow[k], p.blobGlow[k + 1], p.blobGlow[k + 2] = glow.x, glow.y, glow.z
     end
     p.blobCount = nb
     p.blobScatter, p.blobAmbient = clouds.scatter, clouds.ambient

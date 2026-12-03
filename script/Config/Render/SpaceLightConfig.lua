@@ -14,9 +14,18 @@ Config.render.spaceLight = {
     -- The space fog: the haze, the local clouds and the ion storms in one froxel grid
     fog = {
         enable       = true,
-        grid         = 160,                  -- froxels across the screen (down: as the screen's aspect)
+        -- How fine the fog's grid is, and how often it is filled (LTHEORY_FOG_QUALITY picks one
+        -- for a run): `grid` froxels across the screen (down: as the screen's aspect); with
+        -- `halfRate` each frame fills every other slice, the others keep the frame before's
+        quality      = "high",
+        qualities    = {
+            ultra  = { grid = 240, halfRate = false },
+            high   = { grid = 160, halfRate = false },
+            medium = { grid = 128, halfRate = true },
+            low    = { grid = 96, halfRate = true },
+        },
         wispContrast = 0.9,                  -- how much the nebula wisps thicken and thin the medium (0..1)
-        cellScales   = { 6000, 2700, 1200 }, -- world units per noise cell of its three octaves
+        cellScale    = 6000,                 -- world units per cell of the haze's noise (its finer octaves: halves of it)
         stormSun     = 0.18,                 -- how much of the star's light the storms' lumps catch
         history      = 0.85,                 -- how much of the previous frames each froxel keeps (smooths the slices)
         historyCut   = 2000,                 -- world units the eye moves in a frame that drop the history (a jump)
@@ -34,10 +43,15 @@ Config.render.spaceLight = {
     nebulaClouds = {
         enable       = true,
         maxBlobs     = 16,   -- the nearest blobs the fog takes (the shader's array size)
-        scatter      = 1.0,  -- how much of the star's light the dust scatters toward the eye
-        ambient      = 0.6,  -- how much of the nebula's light it scatters
-        selfShadow   = 0.8,  -- how dark the dust's far side from the star gets
-        wispiness    = 0.8,  -- how much the noise breaks the blobs into wisps (0..1)
+        glow         = 0.9,  -- how bright the gas glows (per unit of its density, in the star's full light)
+        gasOpacity   = 0.35, -- how much the gas dims what lies behind it (glowing gas is thin)
+        dust         = 0.5,  -- how much dust runs through the gas in lanes (0..1)
+        dustOpacity  = 1.4,  -- how much the dust dims what lies behind it
+        scatter      = 0.6,  -- how much of the star's light the dust scatters toward the eye
+        ambient      = 0.4,  -- how much of the nebula's light it scatters
+        selfShadow   = 0.8,  -- how deep the star's light reaches into a cloud (higher: shallower)
+        wispiness    = 0.8,  -- how much the gas gathers into filaments and sheets (0..1)
+        cellScales   = { 1500, 400 }, -- world units per noise cell of the large forms and the filaments
         maxDistance  = 2.0e5, -- beyond this from the eye a cloud is not drawn
     },
     -- The star's shadow map: ships, rocks and stations shadowing each other
