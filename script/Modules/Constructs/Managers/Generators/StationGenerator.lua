@@ -9,6 +9,7 @@ local Docking = require("Modules.Docking.Components")
 
 local Materials = require("Shared.Registries.Materials")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
+local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
 
 ---@class StationGenerator
 ---@overload fun(): StationGenerator
@@ -38,7 +39,7 @@ local function hullOf(seed, generation)
     mesh = result.mesh
     if not (result.generator and result.generator.normals) then mesh:computeNormals() end
     -- A station sprawls: occlusion over a third of its radius would darken its whole core.
-    mesh:computeAO((result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
+    GenUtil.ComputeAO(mesh, (result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
     FrameScheduler:checkpoint()
     local albedo = result.generator and result.generator.albedo
     if albedo and albedo ~= 1 then
