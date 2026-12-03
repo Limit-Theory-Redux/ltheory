@@ -15,7 +15,7 @@ Space         -- moves your ship up
 Tab           -- toggle System Map on/off
 Return        -- Activate the overlay panel for the currently focused panel icon
 G             -- disable target lock (HUD or System Map)
-H             -- HUD modes: hold for the quick switcher (move toward a mode and let go, or press its number), tap for the mode before
+H             -- HUD modes: hold for the quick switcher (move toward a mode and let go, or press its number; Auto gives the mode back to the HUD rules), tap for the mode before
 N             -- target the nearest ship that is targeting the player's ship
 T             -- enable target lock on when the reticle is over a targetable object in Flight Mode view
 V             -- toggle the HUD off and back on again

@@ -28,6 +28,7 @@
    - [HUD feeds](script/hud-feeds.md)
    - [HUD elements](script/hud-elements.md)
    - [HUD profile](script/hud-profile.md)
+   - [HUD rules](script/hud-rules.md)
    - [HUD holograms](script/hud-holograms.md)
    - [Light shafts through ring and belt dust](script/ring-dust-shafts.md)
    - [The star's shadow map](script/star-shadows.md)

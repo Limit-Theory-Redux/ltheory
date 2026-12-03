@@ -7,9 +7,16 @@
 -- the screen; with fewer than two modes on the switcher, holding the key shows
 -- the mode's name and no wheel.
 --
+-- Given the profile's rules (`rules`, a HudModeRules), picks go through them:
+-- a mode picked on the wheel, or by a tap, is a pick by hand. While the rules
+-- are on, the wheel's first slot is Auto, which hands the mode back to them;
+-- its mark shows while they pick the mode, and the mode they show has a dotted
+-- mark.
+--
 --   local switcher = HudModeSwitcher.new {
 --       scale = function() return Window:height() / 1080 * GameState.ui.hudScale end,
 --       visible = function() return hudShown end,
+--       rules = rules,
 --   }
 --   view:addContent(switcher)
 --   switcher:input()      -- every frame the player could switch; `cancel()` otherwise
@@ -28,6 +35,7 @@ HudModeSwitcher.HOLD = 0.2                -- seconds held before the wheel opens
 HudModeSwitcher.OUTER, HudModeSwitcher.INNER = 250, 118 -- the wheel's radii, 1080p pixels
 HudModeSwitcher.MIDDLE = 70               -- the pointer this close to the middle picks nothing
 HudModeSwitcher.NAME_TIME, HudModeSwitcher.NAME_FADE = 1.5, 0.6 -- the mode's name: shown, then fading
+HudModeSwitcher.AUTO = "auto"             -- the Auto slot's id (HudProfile keeps no mode of this id)
 
 local OUTER, INNER, MIDDLE = HudModeSwitcher.OUTER, HudModeSwitcher.INNER, HudModeSwitcher.MIDDLE
 local CX, CY = 960, 540   -- the reticle, where the wheel sits
@@ -45,6 +53,9 @@ local COLOR = {
     text = Color(1, 1, 1, 1), sub = Color(0.66, 0.83, 0.96, 1),
 }
 local NO_OUTLINE = Color(0, 0, 0, 0)
+local AUTO = HudModeSwitcher.AUTO
+local AUTO_SLOT = { name = "Auto", icon = HudModeIcons.AUTO }
+local SHOWN_DASH = { 5, 7 } -- the dotted mark of the mode the rules show
 
 --- The slot (1 to n, clockwise from the top) a pointer `dx`, `dy` (1080p
 --- pixels from the wheel's middle) is toward, or nil in the middle.
@@ -59,10 +70,12 @@ function HudModeSwitcher.slotAt(dx, dy, n)
 end
 
 --- A new switcher.
----@param args { scale: fun(): number, visible: (fun(): boolean)|nil, profile: table|nil }
---- `profile`: the HUD profile it switches (HudProfile by default; a test's own).
+---@param args { scale: fun(): number, visible: (fun(): boolean)|nil, profile: table|nil, rules: table|nil }
+--- `profile`: the HUD profile it switches (HudProfile by default; a test's own);
+--- `rules`: its rules (a HudModeRules for the same profile), or nil for none.
 function HudModeSwitcher.new(args)
     local profile = args.profile or require("UI.HmGui.Components.Hud.HudProfile")
+    local rules = args.rules
     local visible = args.visible or function() return true end
     local painter = HudPainter.new()
     local clock, lastTime
@@ -78,7 +91,30 @@ function HudModeSwitcher.new(args)
         namedAge = math.huge,
     }
 
-    --- Shows mode `id`'s name at the top of the screen.
+    --- The modes on the wheel: Auto first while the rules are on, then the
+    --- modes on the switcher.
+    local function wheelSlots()
+        local ids = profile.switcherModes()
+        if not (rules and rules:on()) then return ids end
+        local slots = { AUTO }
+        for i, id in ipairs(ids) do slots[i + 1] = id end
+        return slots
+    end
+
+    --- Slot `id`'s name and icon: a mode's, or Auto's.
+    local function slotOf(id)
+        if id == AUTO then return AUTO_SLOT end
+        return profile.mode(id)
+    end
+
+    --- The name of the mode the rules pick, or nil.
+    local function rulesPickName()
+        local mode = rules and rules:rulesPick() and profile.mode(rules:rulesPick())
+        return mode and mode.name
+    end
+
+    --- Shows mode `id`'s name at the top of the screen (for `AUTO`, Auto and
+    --- the rules' mode).
     function switcher:showName(id)
         self.named, self.namedAge = id, 0
     end
@@ -90,10 +126,20 @@ function HudModeSwitcher.new(args)
         return math.max(0, 1 - age / HudModeSwitcher.NAME_FADE)
     end
 
-    --- Puts mode `id` in use and closes the wheel.
+    --- Puts mode `id` in use and closes the wheel; `AUTO` hands the mode back
+    --- to the rules. With rules, a mode is picked by hand, and its name shows
+    --- even if it was in use (it holds now).
     function switcher:pick(id)
         self.open, self.hover = false, nil
-        if profile.setMode(id) then self:showName(id) end
+        if id == AUTO then
+            if rules then rules:resume() end
+            self:showName(AUTO)
+        elseif rules then
+            rules:pick(id)
+            self:showName(id)
+        elseif profile.setMode(id) then
+            self:showName(id)
+        end
     end
 
     --- Closes the wheel and forgets the key (the HUD went away while it was held).
@@ -110,7 +156,7 @@ function HudModeSwitcher.new(args)
             switcher.held, switcher.used = 0, false
         end
         if switcher.open or switcher.used or switcher.held < HudModeSwitcher.HOLD then return end
-        switcher.slots = profile.switcherModes()
+        switcher.slots = wheelSlots()
         if #switcher.slots >= 2 then
             switcher.open, switcher.px, switcher.py, switcher.hover = true, 0, 0, nil
         else
@@ -139,7 +185,9 @@ function HudModeSwitcher.new(args)
         if switcher.open then
             if switcher.hover then switcher:pick(switcher.slots[switcher.hover]) else switcher.open = false end
         elseif not switcher.used and switcher.held < HudModeSwitcher.HOLD then
-            if profile.back() then switcher:showName(profile.modeInUse()) end
+            local changed
+            if rules then changed = rules:back() else changed = profile.back() end
+            if changed then switcher:showName(profile.modeInUse()) end
         end
         switcher.held = nil
     end
@@ -223,16 +271,27 @@ function HudModeSwitcher.new(args)
         end
     end
 
-    --- Slot `i` of the wheel, mode `id`, `step` degrees wide: its band, its
-    --- edges, the mark when the mode is in use, its icon, name and number.
-    local function drawSlot(i, id, step, inUse)
-        local mode = profile.mode(id)
+    --- The mark outside the slot from `a0` degrees, `sweep` wide, of slot `id`:
+    --- bright on the mode in use, or on Auto while the rules pick the mode
+    --- (`auto`), then dotted on the mode they show.
+    local function slotMark(id, inUse, auto, a0, sweep)
+        if (id == AUTO and auto) or (id == inUse and not auto) then
+            painter.arc(COLOR.mark, 1, 4, CX, CY, OUTER + 10, a0 + 3, sweep - 6, "neon")
+        elseif id == inUse then
+            painter.arc(COLOR.mark, 0.8, 2.5, CX, CY, OUTER + 10, a0 + 3, sweep - 6, "line", SHOWN_DASH)
+        end
+    end
+
+    --- Slot `i` of the wheel, mode `id` (or Auto), `step` degrees wide: its
+    --- band, its edges, its mark, its icon, name and number.
+    local function drawSlot(i, id, step, inUse, auto)
+        local mode = slotOf(id)
         local hover = i == switcher.hover
         local c = (i - 1) * step
         local a0, sweep = c - step / 2 + GAP / 2, step - GAP
         band(hover and COLOR.fillHover or COLOR.fill, INNER, OUTER, a0, sweep)
         slotEdges(a0, sweep, hover)
-        if id == inUse then painter.arc(COLOR.mark, 1, 4, CX, CY, OUTER + 10, a0 + 3, sweep - 6, "neon") end
+        slotMark(id, inUse, auto, a0, sweep)
         local ix, iy = polar(c, 172)
         HudModeIcons.draw(mode.icon, X(ix), Y(iy - 8), 46 * s, hover and COLOR.iconHover or COLOR.icon,
             hover and COLOR.glow or nil)
@@ -248,11 +307,18 @@ function HudModeSwitcher.new(args)
     local function drawMiddle(n, inUse)
         painter.round("circle", { 0.03, 0.06, 0.12 }, 0.82, CX, CY, INNER - 16)
         painter.round("ring", COLOR.edge, 0.3, CX, CY, INNER - 16)
-        local hovered = switcher.hover and profile.mode(switcher.slots[switcher.hover])
+        local hoveredId = switcher.hover and switcher.slots[switcher.hover]
+        local hovered = hoveredId and slotOf(hoveredId)
         local shown = hovered or profile.mode(inUse)
         local name = Color(COLOR.text.r, COLOR.text.g, COLOR.text.b, hovered and 1 or 0.55)
         text(string.upper(shown and shown.name or ""), CX, CY - 4, 30, name)
-        text(hovered and "Let go to switch" or "Move toward a mode", CX, CY + 26, 15, COLOR.sub)
+        local hint = "Move toward a mode"
+        if hoveredId == AUTO then
+            hint = rulesPickName() and "The rules pick " .. rulesPickName() or "The rules pick the mode"
+        elseif hovered then
+            hint = "Let go to switch"
+        end
+        text(hint, CX, CY + 26, 15, COLOR.sub)
         text(string.format("or press 1-%d", math.min(n, #NUMBER_KEYS)), CX, CY + 45, 15,
             Color(COLOR.sub.r, COLOR.sub.g, COLOR.sub.b, 0.7))
     end
@@ -260,15 +326,17 @@ function HudModeSwitcher.new(args)
     local function drawWheel()
         local n, step = #switcher.slots, 360 / #switcher.slots
         local inUse = profile.modeInUse()
+        local auto = rules ~= nil and rules:inControl() -- Auto's mark, and a dotted one on the mode in use
         painter.round("circle", COLOR.dim, 0.35, CX, CY, OUTER + 50)
-        for i, id in ipairs(switcher.slots) do drawSlot(i, id, step, inUse) end
+        for i, id in ipairs(switcher.slots) do drawSlot(i, id, step, inUse, auto) end
         drawMiddle(n, inUse)
     end
 
     local function drawName(alpha)
-        local mode = profile.mode(switcher.named)
+        local mode = slotOf(switcher.named)
         if not mode then return end
         local label = string.upper(mode.name)
+        if switcher.named == AUTO and rulesPickName() then label = label .. ": " .. string.upper(rulesPickName()) end
         local size = 34
         local w = Cache.Font(FONT, math.max(9, math.floor(size * s + 0.5))):getSize2(label).x / s
         local icon, gap = 40, 14

@@ -3,8 +3,11 @@
 -- place, shown as the preset has it.
 --
 -- Limited has five modes: little on screen while roaming (most elements pop
--- up with their news), everything for a fight.
--- Off and Full have one mode each, every element hidden or always shown.
+-- up with their news), everything for a fight. Its rules switch them (see
+-- HudModeRules): Combat under fire, Travel while the travel drive works,
+-- Docking near a targeted station, otherwise Roaming; Scanning only by hand.
+-- Off and Full have one mode each, every element hidden or always shown, and
+-- no rules.
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 require("UI.HmGui.Components.Hud.Elements.FlightElements") -- the presets' elements
@@ -21,6 +24,14 @@ HudPresets.DEFAULT = "limited"
 
 local LETTERS = { a = "always", p = "popup", h = "hidden" }
 
+-- The conditions every preset starts with (see HudRules): the situations
+-- Limited's rules switch for.
+local CONDITIONS = {
+    { name = "under_fire", label = "under fire", expr = "since(hit) < 8s or locked_on or since(fire) < 8s" },
+    { name = "travelling", label = "travelling", expr = "drive.state in [charging, active, decelerating]" },
+    { name = "docking", label = "docking", expr = "target.kind == station and target.distance < 10km" },
+}
+
 --- The same letter for every element, one per mode.
 local function every(letter, modes)
     local shows = {}
@@ -28,8 +39,10 @@ local function every(letter, modes)
     return shows
 end
 
--- Each preset: its name, its modes (id, name, icon; see HudModeIcons) and,
--- per element, a letter per mode in that order: a always, p popup, h hidden.
+-- Each preset: its name, its modes (id, name, icon; see HudModeIcons), per
+-- element a letter per mode in that order (a always, p popup, h hidden), and
+-- its rules (when, mode) with the mode for when none holds (`otherwise`, else
+-- its first mode).
 local PRESETS = {
     off = { name = "Off", modes = { { id = "off", name = "Off", icon = "off" } }, shows = every("h", 1) },
     limited = {
@@ -46,6 +59,12 @@ local PRESETS = {
             ["camera-label"] = "aaaaa", radar = "phaap", ["target-panel"] = "phaaa", ["edge-glow"] = "aaaaa",
             ["contacts-in-view"] = "phaah", ["target-brackets"] = "ahaaa", ["edge-markers"] = "hhaah",
         },
+        rules = {
+            { when = "under_fire", mode = "combat" },
+            { when = "travelling", mode = "travel" },
+            { when = "docking", mode = "docking" },
+        },
+        otherwise = "roaming",
     },
     full = { name = "Full", modes = { { id = "full", name = "Full", icon = "full" } }, shows = every("a", 1) },
 }
@@ -101,7 +120,9 @@ function HudPresets.defaultItem(id, show)
 end
 
 --- A new profile from preset `id` (the default preset if there is no such one),
---- in the format `format` and version `version`; its first mode in use.
+--- in the format `format` and version `version`; its first mode in use, its
+--- rules switching modes (`auto`), and a mode picked by hand holding until the
+--- situation changes (`pickHolds`).
 ---@param id string
 ---@param format string
 ---@param version integer
@@ -118,9 +139,14 @@ function HudPresets.profile(id, format, version)
         modes[mode.id] = { name = mode.name, icon = mode.icon, switcher = true, items = items }
         order[m] = mode.id
     end
+    local conditions, rules = {}, {}
+    for i, c in ipairs(CONDITIONS) do conditions[i] = { name = c.name, label = c.label, expr = c.expr } end
+    for i, r in ipairs(preset.rules or {}) do rules[i] = { when = r.when, mode = r.mode, hold = 0 } end
     return {
         format = format, version = version, name = preset.name, preset = id, changed = false,
         mode = order[1], order = order, modes = modes,
+        conditions = conditions, rules = rules, otherwise = preset.otherwise or order[1], auto = true,
+        pickHolds = "situation",
     }
 end
 

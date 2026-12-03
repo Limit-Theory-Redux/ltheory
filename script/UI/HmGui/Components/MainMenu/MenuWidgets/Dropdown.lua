@@ -4,8 +4,9 @@ local C = MenuStyle.color
 local value, makeToolTip, widget = Common.value, Common.makeToolTip, Common.widget
 
 ---A dropdown: the choice in a field, a dark box with a white triangle at its
----right end, and the list below it when open.
----@param args { x: number, y: number, w: number, selections: string[]|function, getIndex: function, setIndex: function, enabled: function|nil, toolTip: string|function|nil }
+---right end, and the list below it when open: in columns of `maxRows` when
+---it has more choices than that. `size` is the text size (default 26).
+---@param args { x: number, y: number, w: number, selections: string[]|function, getIndex: function, setIndex: function, enabled: function|nil, size: number|nil, maxRows: integer|nil, toolTip: string|function|nil }
 local function Dropdown(args)
     local toolTip = makeToolTip(args.toolTip)
     local H, ROW_H = 40, 34
@@ -23,7 +24,7 @@ local function Dropdown(args)
         Gui:setBackgroundColor(hoverField and C.fieldHover or C.field)
         Gui:setBorderWidth(2)
         Gui:setBorderColor(C.fieldBorder)
-        Gui:text(selections[index] or "", MenuStyle.fontOf("light", 26), enabled and C.text or C.disabled)
+        Gui:text(selections[index] or "", MenuStyle.fontOf("light", args.size or 26), enabled and C.text or C.disabled)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setMarginEx(10, 0, 0, 0)
         Gui:setMaxWidth(w - 60) -- left of the arrow box; a longer name ends with "…"
@@ -49,11 +50,14 @@ local function Dropdown(args)
     end)
 
     ---The open list, on a layer of its own below the field; as wide as the
-    ---field, or wider when a choice's name needs it.
+    ---field, or wider when a choice's name needs it. A list longer than
+    ---`maxRows` shows in columns side by side, each at least as wide.
     dropdown.renderList = function(self, w, selections, index)
-        local listFont = MenuStyle.fontOf("light", 24)
+        local listFont = MenuStyle.fontOf("light", math.min(24, args.size or 24))
+        local perColumn = math.max(1, args.maxRows or #selections)
+        local columns = math.ceil(#selections / perColumn)
         Gui:beginLayerBelow()
-        Gui:beginVerticalContainer()
+        if columns > 1 then Gui:beginHorizontalContainer() else Gui:beginVerticalContainer() end
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
         Gui:setMinWidth(w)
         Gui:setPadding(0, 4)
@@ -62,6 +66,11 @@ local function Dropdown(args)
         Gui:setBorderColor(C.fieldBorder)
         local picked
         for i, name in ipairs(selections) do
+            if columns > 1 and (i - 1) % perColumn == 0 then
+                Gui:beginVerticalContainer()
+                Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
+                Gui:setMinWidth(w)
+            end
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
             Gui:setFixedHeight(ROW_H)
@@ -78,6 +87,7 @@ local function Dropdown(args)
             if hover and MenuStyle.clicked() then
                 picked = i
             end
+            if columns > 1 and (i % perColumn == 0 or i == #selections) then Gui:endContainer() end
         end
         Gui:endContainer()
         local hoverList = Gui:isMouseOver(FocusType.Mouse)

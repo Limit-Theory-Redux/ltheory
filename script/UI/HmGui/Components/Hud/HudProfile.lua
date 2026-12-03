@@ -3,7 +3,8 @@
 -- HUD's modes (Roaming, Travel, Combat...); each mode has a name, an icon (see
 -- HudModeIcons), whether it's on the quick switcher, and its elements with
 -- their places (see HudElement) and when each shows. `mode` is the mode in use,
--- kept in the file: `setMode` changes it and writes the file.
+-- kept in the file: `setMode` changes it and writes the file. Its rules switch
+-- the modes (see HudRules and HudModeRules).
 --
 --   format = "ltr-hud-profile"
 --   version = 1
@@ -12,6 +13,21 @@
 --   changed = false
 --   mode = "roaming"
 --   order = ["roaming", "travel", ...]
+--   auto = true
+--   pickHolds = "situation"
+--   otherwise = "roaming"
+--
+--   [[conditions]]
+--   name = "under_fire"
+--   label = "under fire"
+--   expr = "since(hit) < 8s"
+--   ...
+--
+--   [[rules]]
+--   when = "under_fire"
+--   mode = "combat"
+--   hold = 0
+--   ...
 --
 --   [modes.roaming]
 --   name = "Roaming"
@@ -28,6 +44,13 @@
 -- Its show is "always", "popup" (while it has news, and the popup time after)
 -- or "hidden"; its opacity, how much it shows at most.
 --
+-- The rules: `conditions` are named rules other rules can use, `rules` are
+-- tried in order, the first that holds (or held less than `hold` seconds ago)
+-- picking its mode, and `otherwise` when none does. `auto` turns them on and
+-- off; `pickHolds` says how long a mode picked by hand holds while they're on:
+-- "situation" (until the rules would pick another mode) or "auto" (until the
+-- player picks Auto). A file without conditions or rules gets its preset's.
+--
 -- The profile comes from a preset (HudPresets), the one Settings > HUD picks
 -- (`GameState.ui.hudPreset`, kept in user.ini), changed or not (`changed`).
 -- When the game reads hud.toml, the file wins: its preset becomes the pick, so
@@ -38,12 +61,15 @@
 -- A file that can't be read as text is never replaced. Elements the game
 -- doesn't know are left out with a warning; the elements a mode doesn't list
 -- join it as its preset has them. The file's modes are kept as they are: a
--- mode can be added by writing it into the file. Nothing in the file stops the
--- game.
+-- mode can be added by writing it into the file. A rule for a mode the file
+-- doesn't have is left out with a warning; a rule that doesn't read is kept,
+-- with a warning, and never holds until it's fixed. Nothing in the file stops
+-- the game.
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudModeIcons = require("UI.HmGui.Components.Hud.HudModeIcons")
 local HudPresets = require("UI.HmGui.Components.Hud.HudPresets")
+local HudRules = require("UI.HmGui.Components.Hud.HudRules")
 
 local HudProfile = {}
 
@@ -53,7 +79,8 @@ local FILE_NAME = "hud.toml"
 -- How hud.toml is laid out: these keys first, in this order (the rest sorted
 -- after them), and each mode's items one to a line.
 local FILE_LAYOUT = {
-    order = { "format", "version", "name", "preset", "changed", "mode", "order", "modes",
+    order = { "format", "version", "name", "label", "expr", "when", "preset", "changed", "mode",
+        "hold", "order", "auto", "pickHolds", "otherwise", "conditions", "rules", "modes",
         "icon", "switcher", "element", "show", "anchor", "x", "y", "size", "text", "opacity", "items" },
     inline = { "items" },
 }
@@ -117,11 +144,62 @@ local function checkItems(preset, id, list)
     return items
 end
 
+--- The conditions in `list` checked: named as rules can use (HudRules), once
+--- each, with a rule; the rest left out with a warning. A rule that doesn't
+--- read is kept, with a warning.
+local function checkConditions(list)
+    local conditions, named = {}, {}
+    for i, c in ipairs(list) do
+        local name = type(c) == "table" and c.name
+        local badName = type(name) == "string"
+            and (#name > HudRules.NAME_LENGTH or not name:match(HudRules.NAME_PATTERN))
+        local why = type(name) ~= "string" and "no name" or badName and "not a name rules can use"
+            or HudRules.nameTaken(name) or named[name] and "named twice" or type(c.expr) ~= "string" and "no rule"
+        if why then
+            Log.Warn("hud.toml: condition %s: %s; left out", type(name) == "string" and name or tostring(i), why)
+        else
+            named[name] = true
+            local label = type(c.label) == "string" and c.label:sub(1, 40) or name
+            conditions[#conditions + 1] = { name = name, label = label, expr = c.expr:sub(1, 400) }
+        end
+    end
+    for _, c in ipairs(conditions) do
+        local k = HudRules.compile(c.expr, conditions, c.name)
+        if not k.ok then
+            Log.Warn("hud.toml: condition %s: %s; it never holds until it's fixed", c.name, k.errors[1])
+        end
+    end
+    return conditions
+end
+
+--- The rules in `list` checked against the profile's modes and conditions: a
+--- rule without a rule or for a mode `modes` doesn't have is left out with a
+--- warning; one that doesn't read is kept, with a warning.
+local function checkRules(list, modes, conditions)
+    local rules = {}
+    for i, r in ipairs(list) do
+        if type(r) ~= "table" or type(r.when) ~= "string" then
+            Log.Warn("hud.toml: rule %d: no rule; left out", i)
+        elseif not modes[r.mode] then
+            Log.Warn("hud.toml: rule %d (%s): no mode %s; left out", i, r.when, tostring(r.mode))
+        else
+            local rule = { when = r.when:sub(1, 400), mode = r.mode, hold = number(r.hold, 0, 60, 0) }
+            local k = HudRules.compile(rule.when, conditions)
+            if not k.ok then
+                Log.Warn("hud.toml: rule %d (%s): %s; it never holds until it's fixed", i, rule.when, k.errors[1])
+            end
+            rules[#rules + 1] = rule
+        end
+    end
+    return rules
+end
+
 --- `data` (a decoded hud.toml) checked and tidied as a profile, or nil and why.
 --- Each mode keeps its items (see `checkItems`); a mode's missing name and
 --- icon (or an icon the game doesn't have) are as its preset has them, else its
 --- id and the default icon; a mode is on the quick switcher unless it says
---- `switcher = false`.
+--- `switcher = false`. The id "auto" is the quick switcher's Auto: a mode with
+--- it is left out with a warning.
 ---@param data any
 ---@return table|nil profile
 ---@return string|nil problem
@@ -136,7 +214,9 @@ function HudProfile.validate(data)
     profile.changed = data.changed == true
     profile.modes, profile.order = {}, {}
     for id, mode in pairs(data.modes) do
-        if type(id) == "string" and type(mode) == "table" and type(mode.items) == "table" then
+        if id == "auto" then
+            Log.Warn("hud.toml: mode auto: that's the quick switcher's Auto; left out")
+        elseif type(id) == "string" and type(mode) == "table" and type(mode.items) == "table" then
             local base = HudPresets.mode(preset, id)
             profile.modes[id] = {
                 name = type(mode.name) == "string" and mode.name:sub(1, 40) or base and base.name or id,
@@ -161,6 +241,13 @@ function HudProfile.validate(data)
     for _, id in ipairs(rest) do profile.order[#profile.order + 1] = id end
     if #profile.order == 0 then return nil, "no usable mode" end
     profile.mode = profile.modes[data.mode] and data.mode or profile.order[1]
+    if type(data.conditions) == "table" then profile.conditions = checkConditions(data.conditions) end
+    profile.rules = checkRules(type(data.rules) == "table" and data.rules or profile.rules, profile.modes,
+        profile.conditions)
+    profile.otherwise = profile.modes[data.otherwise] and data.otherwise
+        or profile.modes[profile.otherwise] and profile.otherwise or profile.order[1]
+    profile.auto = data.auto ~= false
+    profile.pickHolds = data.pickHolds == "auto" and "auto" or "situation"
     return profile
 end
 
@@ -221,6 +308,11 @@ end
 -- `unreadable` while hud.toml can't be read as text, so it's left alone;
 -- `previous`, the mode in use before the last switch (for `back`).
 local current, dirty, brokenText, unreadable, previous = nil, false, nil, false, nil
+
+--- Marks the profile in use as changed from its preset, to be written at the next save.
+local function changed()
+    current.changed, dirty = true, true
+end
 
 --- The profile in use: hud.toml's, read once (its preset becomes the pick),
 --- else the picked preset's; a later pick of another preset starts it over.
@@ -320,15 +412,18 @@ function HudProfile.modeInUse()
     return HudProfile.current().mode
 end
 
---- Puts mode `id` in use and writes hud.toml, which keeps it. Returns whether
---- the mode in use changed (not for an unknown mode or the one in use).
+--- Puts mode `id` in use and writes hud.toml, which keeps it; `unsaved` leaves
+--- the file to the next save (the rules' switches: they pick again when the
+--- game starts). Returns whether the mode in use changed (not for an unknown
+--- mode or the one in use).
 ---@param id string
+---@param unsaved boolean|nil
 ---@return boolean
-function HudProfile.setMode(id)
+function HudProfile.setMode(id, unsaved)
     local profile = HudProfile.current()
     if not profile.modes[id] or profile.mode == id then return false end
     previous, profile.mode, dirty = profile.mode, id, true
-    HudProfile.save()
+    if not unsaved then HudProfile.save() end
     return true
 end
 
@@ -364,7 +459,7 @@ function HudProfile.setOnSwitcher(id, on)
     local mode = HudProfile.current().modes[id]
     if not mode or mode.switcher == (on == true) then return end
     mode.switcher = on == true
-    current.changed, dirty = true, true
+    changed()
 end
 
 --- The item for element `id` in mode `modeId` (default: the mode in use), or
@@ -409,7 +504,87 @@ function HudProfile.setShow(id, show, modeId)
     local item = HudProfile.item(id, modeId)
     if not (item and SHOWS[show]) or item.show == show then return end
     item.show = show
-    current.changed, dirty = true, true
+    changed()
+end
+
+--- Whether the rules switch the modes (Settings > HUD's switch).
+---@return boolean
+function HudProfile.auto()
+    return HudProfile.current().auto
+end
+
+--- How long a mode picked by hand holds while the rules are on: "situation"
+--- (until they would pick another mode) or "auto" (until Auto is picked).
+---@return string
+function HudProfile.pickHolds()
+    return HudProfile.current().pickHolds
+end
+
+--- The rules ({ when, mode, hold }), in order (read-only; `setRules` replaces
+--- them, so a new list means the rules changed).
+---@return table[]
+function HudProfile.rules()
+    return HudProfile.current().rules
+end
+
+--- The conditions ({ name, label, expr }) the rules can use (read-only).
+---@return table[]
+function HudProfile.conditions()
+    return HudProfile.current().conditions
+end
+
+--- The mode the rules pick when none of them holds.
+---@return string
+function HudProfile.otherwise()
+    return HudProfile.current().otherwise
+end
+
+--- Turns the rules' switching on or off.
+---@param on boolean
+function HudProfile.setAuto(on)
+    if HudProfile.current().auto == (on == true) then return end
+    current.auto = on == true
+    changed()
+end
+
+--- Sets how long a mode picked by hand holds: "situation" or "auto".
+---@param holds string
+function HudProfile.setPickHolds(holds)
+    if holds ~= "situation" and holds ~= "auto" or HudProfile.current().pickHolds == holds then return end
+    current.pickHolds = holds
+    changed()
+end
+
+--- Sets the mode for when no rule holds (an unknown mode is ignored).
+---@param id string
+function HudProfile.setOtherwise(id)
+    local profile = HudProfile.current()
+    if not profile.modes[id] or profile.otherwise == id then return end
+    profile.otherwise = id
+    changed()
+end
+
+--- Replaces the rules with copies of `rules` ({ when, mode, hold }); rules for
+--- modes the profile doesn't have are left out.
+---@param rules table[]
+function HudProfile.setRules(rules)
+    local profile, list = HudProfile.current(), {}
+    for _, r in ipairs(rules) do
+        if profile.modes[r.mode] and type(r.when) == "string" then
+            list[#list + 1] = { when = r.when, mode = r.mode, hold = number(r.hold, 0, 60, 0) }
+        end
+    end
+    profile.rules = list
+    changed()
+end
+
+--- Replaces the conditions with copies of `conditions` ({ name, label, expr }).
+---@param conditions table[]
+function HudProfile.setConditions(conditions)
+    local list = {}
+    for i, c in ipairs(conditions) do list[i] = { name = c.name, label = c.label or c.name, expr = c.expr } end
+    HudProfile.current().conditions = list
+    changed()
 end
 
 --- An item's place, as HudElement takes it (nil for an element without one).
