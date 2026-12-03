@@ -10,6 +10,7 @@ local ShipEntity     = require('Modules.Constructs.Entities.SpaceshipEntity')
 local ShipComponents = require("Modules.Constructs.Components")
 local Physics        = require("Modules.Physics.Components")
 local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
+local GenUtil        = require("Core.ECS.Mesh.Util.GenUtil")
 -- Draws the engine plumes of the ships made here (their exhausts ride in the generator record).
 local _ = require("Modules.Constructs.Systems.EngineExhaustSystem")
 
@@ -72,7 +73,7 @@ local function hullOf(seed, shipType, config)
     if result.exhausts and result.generator then result.generator.exhausts = result.exhausts end
     -- A generator that set its normals (a faceted or auto-smoothed hull) keeps them.
     if not (result.generator and result.generator.normals) then mesh:computeNormals() end
-    mesh:computeAO(0.3 * mesh:getRadius())
+    GenUtil.ComputeAO(mesh, 0.3 * mesh:getRadius())
     -- The metal shader scales the hull's albedo by the occlusion (the first texture coordinate): a
     -- generator's `albedo` darkens its hull there.
     local albedo = result.generator and result.generator.albedo

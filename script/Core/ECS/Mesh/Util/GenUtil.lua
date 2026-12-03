@@ -146,6 +146,23 @@ function GenUtil.ShaderToTexCube(res, fmt, fragShader, args)
     return cube
 end
 
+---Bakes a mesh's ambient occlusion (`Mesh:computeAO`). Run in a task (`FrameScheduler`), it is baked
+---over frames, `STEP_SECONDS` of each, and the task waits for it: a big hull's bake takes the GPU
+---hundreds of milliseconds.
+---@param mesh Mesh
+---@param radius number
+function GenUtil.ComputeAO(mesh, radius)
+    local FrameScheduler = require("Shared.Tools.FrameScheduler")
+    if not FrameScheduler:inTask() then
+        mesh:computeAO(radius)
+        return
+    end
+    local job = mesh:aoJob(radius)
+    while not job:step(Renderer, GenUtil.STEP_SECONDS) do
+        FrameScheduler:nextFrame()
+    end
+end
+
 GenUtil.buildParams = buildParams
 
 return GenUtil

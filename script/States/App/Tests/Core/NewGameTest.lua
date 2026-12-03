@@ -21,9 +21,9 @@ local FRAMES = tonumber(os.getenv('LTHEORY_NEWGAME_FRAMES')) or 120
 local MENU_FRAMES = 10
 -- The longest a frame of the generation may take, in milliseconds. A load's frames stay under a
 -- quarter of a second (`Save/GameSaveTest`); a new game also builds the hulls a load takes from the
--- generators' caches, and a hull's steps (a station's ambient occlusion bake, its convex
--- decomposition, a ship's hull) are up to about 0.4 s each, half a second with the frame round them.
-local LONGEST_FRAME_MS = 750
+-- generators' caches, whose longest single steps (a station hull's generation, a ship's) take up to
+-- about 0.2 s; the bakes and the surfaces are spread over frames.
+local LONGEST_FRAME_MS = 500
 -- A frame this long is logged, with what the generation was doing.
 local LONG_FRAME_MS = 250
 
