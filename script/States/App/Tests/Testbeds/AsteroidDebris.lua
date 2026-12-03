@@ -18,6 +18,8 @@
 --   LTHEORY_DEBRIS_AB=<frames>   from frame 300, switch the debris off and on every this many
 --                                frames (on at the quality above, default Medium) and log the
 --                                GPU time of each phase: the cost, with and without, in one run
+--   LTHEORY_DEBRIS_PHASES=<q,q,...>  with _AB: these qualities in turn instead (e.g.
+--                                Off,High,High-shadows,High-motes,High-rocks: a part's cost)
 --
 -- The GPU time of the frame is logged every 120 frames (`[AsteroidDebris] gpu`):
 --   LTHEORY_CAPTURE=shot.png LTHEORY_CAPTURE_FRAME=400 ./bin/ltr Testbeds/AsteroidDebris
@@ -41,6 +43,11 @@ local DIST = tonumber(os.getenv('LTHEORY_DEBRIS_DIST'))
 local FLY = tonumber(os.getenv('LTHEORY_DEBRIS_FLY'))
 local AB = tonumber(os.getenv('LTHEORY_DEBRIS_AB'))
 local AB_FROM = 300
+local PHASES = nil
+if os.getenv('LTHEORY_DEBRIS_PHASES') then
+    PHASES = {}
+    for q in os.getenv('LTHEORY_DEBRIS_PHASES'):gmatch('[^,]+') do PHASES[#PHASES + 1] = q end
+end
 local GPU_LOG_FRAMES = 120
 
 local scenario = {}
@@ -174,12 +181,13 @@ scenario.update = function(game, dt)
     if AB and data.frames >= AB_FROM then
         -- Off and on in turns; the first 30 frames of each phase settle and are not counted
         local phase = math.floor((data.frames - AB_FROM) / AB)
-        local on = phase % 2 == 1
-        AsteroidDebrisSystem:setQualityOverride(on and (QUALITY or "Medium") or "Off")
+        local label = phase % 2 == 1 and (QUALITY or "Medium") or "Off"
+        if PHASES then label = PHASES[phase % #PHASES + 1] end
         local at = (data.frames - AB_FROM) % AB
+        if at == 0 then AsteroidDebrisSystem:setQualityOverride(label) end
         if at == 30 then data.gpu, data.cpu, data.n, data.last = 0, 0, 0, nil end
         if at > 30 then sampleGpu(data) end
-        if at == AB - 1 then logGpu(data, on and (QUALITY or "Medium") or "Off") end
+        if at == AB - 1 then logGpu(data, label) end
     else
         sampleGpu(data)
         if data.frames % GPU_LOG_FRAMES == 0 then logGpu(data, QUALITY or "setting") end

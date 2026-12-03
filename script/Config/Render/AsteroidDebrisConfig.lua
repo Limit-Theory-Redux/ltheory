@@ -10,21 +10,21 @@ Config.render.asteroidDebris = {
         -- the field's small rock shapes are drawn, and whether the rocks cast
         -- into the star's shadow map
         Low = {
-            boulders = { slots = 700,  lods = { 5, 7 } },
-            rocks    = { slots = 900,  lods = { 6, 8 } },
+            boulders = { slots = 700,  lods = { 6, 7 } },
+            rocks    = { slots = 900,  lods = { 7, 8 } },
             gravel   = { slots = 600,  lods = { 8, 8 } },
             motes = 600, variants = 3,
         },
         Medium = {
-            boulders = { slots = 1400, lods = { 4, 6 } },
-            rocks    = { slots = 1800, lods = { 5, 7 } },
-            gravel   = { slots = 1400, lods = { 7, 8 } },
+            boulders = { slots = 1400, lods = { 5, 7 } },
+            rocks    = { slots = 1800, lods = { 6, 8 } },
+            gravel   = { slots = 1400, lods = { 8, 8 } },
             motes = 1400, variants = 4,
         },
         High = {
-            boulders = { slots = 2600, lods = { 3, 6 } },
-            rocks    = { slots = 3200, lods = { 4, 7 } },
-            gravel   = { slots = 2600, lods = { 6, 8 } },
+            boulders = { slots = 2600, lods = { 4, 6 } },
+            rocks    = { slots = 3200, lods = { 5, 7 } },
+            gravel   = { slots = 2600, lods = { 7, 8 } },
             motes = 2600, variants = 6, shadows = true,
         },
     },
@@ -44,6 +44,10 @@ Config.render.asteroidDebris = {
           near = 0.008, density = 1.0 },
     },
     fade = 0.3,
+
+    -- The rocks cast into the star's shadow cascades no wider than this
+    -- (half extent, units): the one round the ship
+    shadowCascadeMax = 0.5,
 
     -- A field's band (AsteroidBeltDataComponent:densityAt) has all its
     -- density from this much of its peak: only its rims thin out

@@ -59,7 +59,7 @@ void main() {
   float rank = vertex_normal.x;
   float own = vertex_normal.y;
 
-  float presence = dbPresence(rel, k, u);
+  float presence = dbPresence(rel, k, u, rank);
   float there = smoothstep(rank, rank + 0.3, presence);
 
   vec4 c0 = mProj * (mView * vec4(rel, 1.0));

@@ -165,20 +165,22 @@ float dbHalos(vec3 p, out float outside) {
   return h * haloParams.y;
 }
 
-// How much of the field there is at the copy (k, u) at camera-relative p
-float dbPresence(vec3 p, vec3 k, vec3 u) {
+// How much of the field there is at the copy (k, u) at camera-relative p.
+// Below `least` it only matters that it is below: the clusters (the costly
+// part) are left out when even all of them would not reach it.
+float dbPresence(vec3 p, vec3 k, vec3 u, float least) {
   float outside;
   float halo = dbHalos(p, outside);
+  float band = dbBand(p);
   if (fieldParams.z > 0.5) {
     if (fieldParams.z < 1.5) return 2.0;
-    if (fieldParams.z < 2.5) return dbBand(p);
+    if (fieldParams.z < 2.5) return band;
     if (fieldParams.z < 3.5) return dbClusters(k, u);
-    if (fieldParams.z < 4.5) return halo * outside;
-    if (fieldParams.z < 5.5) return clusterB.x;
-    if (fieldParams.z < 6.5) return dbNoise(k, u, clusterA.x, clusterB.w, 17.0);
-    return smoothstep(clusterB.y, clusterB.z, 0.6);
+    return halo * outside;
   }
-  return (dbBand(p) * dbClusters(k, u) + halo) * outside * sizes.w;
+  float most = (band + halo) * outside * sizes.w;
+  if (most <= least) return most;
+  return (band * dbClusters(k, u) + halo) * outside * sizes.w;
 }
 
 // What a camera-relative point at distance d keeps of its size as it nears
@@ -220,8 +222,10 @@ void dbRockVertex(uint slot, vec3 vpos, vec3 vnorm, out vec3 wp, out vec3 wn, ou
 
   float radius = mix(sizes.x, sizes.y, pow(h0.x, sizes.z));
   float rank = dbSlotRank(slot);
-  s = radius * smoothstep(rank - 0.1, rank + 0.15, dbPresence(p, k, u)) * dbFade(p, radius);
   jitter = h1.y * 2.0 - 1.0;
+  // Past the rim or at the ship first (cheap), then how much field is here
+  s = radius * dbFade(p, radius);
+  if (s > 0.0) s *= smoothstep(rank - 0.1, rank + 0.15, dbPresence(p, k, u, rank - 0.1));
   if (s <= 0.0) {
     wp = p;
     wn = vnorm;

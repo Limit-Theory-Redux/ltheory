@@ -63,6 +63,7 @@ function AsteroidDebrisSystem:registerVars()
     self.game = nil
     self.subscription = nil
     self.qualityOverride = nil ---@type string|nil a quality name for a test, over the setting
+    self.skip = {}         -- for measuring: parts not drawn (`rocks`, `motes`, `shadows` = true)
 end
 
 ---Start drawing debris round the camera in `game` (its `playerShip` is kept clear).
@@ -89,9 +90,16 @@ function AsteroidDebrisSystem:disable()
 end
 
 ---Draw at quality `name` (a key of Config.render.asteroidDebris.qualities, or
----"Off") whatever the setting, or follow the setting again (nil).
+---"Off") whatever the setting, or follow the setting again (nil). For
+---measuring, parts can be left out: "High-shadows-motes" draws High without
+---its shadows and motes (`-rocks`, `-motes`, `-shadows`).
 ---@param name string|nil
 function AsteroidDebrisSystem:setQualityOverride(name)
+    self.skip = {}
+    if name then
+        for part in name:gmatch("%-(%a+)") do self.skip[part] = true end
+        name = name:match("^[^%-]+")
+    end
     self.qualityOverride = name
 end
 
@@ -230,6 +238,14 @@ function AsteroidDebrisSystem:pickShapes(debris, beltEntity)
                 debris.variants[#debris.variants + 1] = { spec = v.spec, meshes = meshes }
             end
         end
+    end
+    if LOG_EVERY and debris.variants[1] then
+        local parts = {}
+        for ti, t in ipairs(debris.tiers) do
+            local m = debris.variants[1].meshes[ti]
+            parts[#parts + 1] = string.format("%s %d/%d", t.name, m[1]:getVertexCount(), m[2]:getVertexCount())
+        end
+        Log.Info("[AsteroidDebris] %d shapes; vertices near/far: %s", #debris.variants, table.concat(parts, ", "))
     end
     -- The motes take the colour of the field's rock
     local r, g, b, n = 0, 0, 0, 0
@@ -470,18 +486,20 @@ local function writeCube(p, cell, frac, whole, wrap, seed)
     p.clusterA.z, p.clusterA.w = cl.weights[1], cl.weights[2]
 end
 
----Shadow callback (RenderCoreSystem:starShadows): at the qualities that cast, each
----tier's rocks that are more than two texels of `cascade` across, in its boxes
----that overlap the cascade (in view or not), with the coarser mesh.
+---Shadow callback (RenderCoreSystem:starShadows): at the qualities that cast, into
+---the cascades no wider than `shadowCascadeMax` (round the ship), each tier's rocks
+---that are more than two texels of the cascade across, in its boxes that overlap
+---it (in view or not), with the coarser mesh.
 ---@private
 ---@param debris AsteroidDebrisComponent
 ---@param pass RenderPass the open shadow pass
 ---@param cascade table
 function AsteroidDebrisSystem:drawShadows(debris, pass, cascade)
-    if not debris.active or not debris.quality then return end
+    if not debris.active or not debris.quality or self.skip.shadows then return end
     ensureShaders()
     local rx, ry, rz = cascade.rx, cascade.ry, cascade.rz
     local ux, uy, uz = cascade.ux, cascade.uy, cascade.uz
+    if cascade.half > Config.render.asteroidDebris.shadowCascadeMax then return end
     for ti, t in ipairs(debris.tiers) do
         local list = t.shadowList
         if list and t.take > 0 and t.ox and t.radius[2] > 2 * cascade.texel then
@@ -536,9 +554,9 @@ end
 function AsteroidDebrisSystem:render(debris, blendMode)
     if not debris.active or not debris.quality then return end
     if blendMode == BlendMode.Disabled then
-        self:drawRocks(debris)
+        if not self.skip.rocks then self:drawRocks(debris) end
     elseif blendMode == BlendMode.Additive then
-        self:drawMotes(debris)
+        if not self.skip.motes then self:drawMotes(debris) end
     end
 end
 
