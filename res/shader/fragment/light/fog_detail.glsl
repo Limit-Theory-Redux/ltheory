@@ -1,0 +1,142 @@
+#include fragment
+#include gamma
+#include math
+#include space_fog
+#include fog_grid
+
+/* -- The nebulae's detail, per pixel ----------------------------------------------
+   The froxel grid holds the nebulae as soft as a froxel. This pass marches the
+   nebulae along each pixel's ray (at the downsampled resolution, `steps` through
+   the span the blobs cover, up to the surface) twice over: with their noise at
+   the pixel's size and at the froxel's, under the same light. The difference is
+   the detail the grid can't hold: the filaments, the sharp rims, the dark lanes.
+   The lighting composite adds it to what the grid gives (light/composite).
+   Whatever stands in the fog in front of the nebula (a storm) hides the detail
+   as it hides the nebula: it is dimmed by how much less the grid lets through to
+   where the ray enters the nebula than the haze alone would.
+
+   It also hands the composite the backdrop's terms from the grid's sky atlas, so
+   the composite needs one texture for both:
+
+   outColor, a surface: rgb the light the detail adds (or takes away), a what the
+             detail lets through against the grid's nebulae (a ratio)
+   outColor, the backdrop: rgb the same, less the nebula's colour the haze added
+             (the backdrop is the nebula itself); a times what all but the haze
+             let through
+----------------------------------------------------------------------------- */
+
+in vec3 worldOrigin;
+in vec3 worldDir;
+
+#group 2
+layout(std140) uniform Params {
+    vec3 lightDir;        // toward the star
+    int steps;            // samples through the nebulae's span (the fog quality's; 0: no detail)
+    vec3 lightColor;
+    int blobCount;
+    vec4 grid;            // xy froxels across the screen (the sky atlas's tiles)
+    vec4 nebulaOrigin;    // xyz the eye in the nebulae's large forms (cells), w world units per cell
+    vec4 nebulaDetail;    // xyz the eye in their fine filaments (cells), w world units per cell
+    vec4 nebulaLook;      // x the gas's glow, y its opacity, z the dust's opacity, w how much dust
+    vec4 occluders[8];    // camera-relative centre, radius: the bodies that shadow the star
+    int occluderCount;
+    float blobScatter;
+    float blobAmbient;
+    float blobSelfShadow;
+    float blobWisp;
+    float pad1;
+    float pad2;
+    float pad3;
+    vec4 blobPos[16];     // camera-relative centre, w: signed density (< 0 carves)
+    vec4 blobRadii[16];   // xyz radii, world units
+    vec4 blobColor[16];   // the gas's glow shielded from the star (deep)
+    vec4 blobGlow[16];    // its glow in the star's full light (hot)
+};
+
+#group 3
+uniform sampler2D texDepth;   // linear depth
+uniform sampler2D texSky;     // light/fog_integrate's outSky
+uniform sampler3D fogNoise;   // fragment/gen/fog_noise
+
+#include nebula
+#include fog
+
+// Where the ray from the eye along V is inside the blobs: (enter, leave), enter >
+// leave where it misses them all.
+vec2 blobSpan(vec3 V) {
+  vec2 span = vec2(1e30, -1e30);
+  for (int i = 0; i < 16; i++) {
+    if (i >= blobCount) break;
+    if (blobPos[i].w <= 0.0) continue;
+    vec3 r = blobRadii[i].xyz;
+    vec3 oo = -blobPos[i].xyz / r;
+    vec3 dd = V / r;
+    float a = dot(dd, dd), b = dot(oo, dd), c = dot(oo, oo) - 1.0;
+    float disc = b * b - a * c;
+    if (disc <= 0.0) continue;
+    float s = sqrt(disc);
+    span = vec2(min(span.x, (-b - s) / a), max(span.y, (-b + s) / a));
+  }
+  return span;
+}
+
+void main() {
+  vec3 V = normalize(worldDir);
+  ivec2 dsize = textureSize(texDepth, 0);
+  float depth = texelFetch(texDepth, fogDepthPixel(uv, dsize), 0).x;
+  bool backdrop = depth <= 0.0 || depth >= 0.5 * farPlane;
+
+  vec3 dS = vec3(0.0);
+  float ratio = 1.0;
+  if (blobCount > 0 && steps > 0) {
+    vec2 span = blobSpan(V);
+    float t0 = max(span.x, 0.0);
+    float t1 = backdrop ? span.y : min(span.y, depth);
+    if (t1 > t0) {
+      const int MAX_STEPS = 16;
+      float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      float dt = (t1 - t0) / float(steps);
+      // A pixel and a froxel, across, per unit of distance
+      float pixel = 2.0 / (float(textureSize(texDepth, 0).y) * 0.25 * mProj[1][1]);
+      float froxel = 2.0 / (grid.y * mProj[1][1]);
+      vec3 Sf = vec3(0.0), Sc = vec3(0.0);
+      float Tf = 1.0, Tc = 1.0;
+      for (int k = 0; k < MAX_STEPS; k++) {
+        if (k >= steps) break;
+        float t = t0 + (float(k) + jitter) * dt;
+        vec3 p = V * t;
+        float env, tSun;
+        vec3 deep, hot;
+        if (!nebulaBlobs(p, env, tSun, deep, hot)) continue;
+        float vis = bodyShadow(p);
+        // The same point twice: its noise at the pixel's size and at the froxel's,
+        // under the same shade toward the star
+        float probe = nebulaGas(p + lightDir * nebulaDetail.w * 0.6, env, t * froxel).x;
+        vec3 lf, lc;
+        float sf, sc;
+        nebulaShade(V, nebulaGas(p, env, t * pixel), probe, tSun, vis, deep, hot, lf, sf);
+        nebulaShade(V, nebulaGas(p, env, t * froxel), probe, tSun, vis, deep, hot, lc, sc);
+        float af = exp(-sf * dt), ac = exp(-sc * dt);
+        Sf += Tf * lf * (sf > 1e-9 ? (1.0 - af) / sf : dt);
+        Sc += Tc * lc * (sc > 1e-9 ? (1.0 - ac) / sc : dt);
+        Tf *= af;
+        Tc *= ac;
+      }
+      // What stands in front of the nebula hides its detail
+      float hazeT = max(exp(-spaceFogDensity * t0), 1.0 - spaceFogMax);
+      float front = clamp(fogAt(uv, t0).a / hazeT, 0.0, 1.0);
+      dS = (Sf - Sc) * front;
+      ratio = mix(1.0, clamp(Tf / max(Tc, 1e-3), 0.0, 4.0), front);
+    }
+  }
+
+  if (backdrop) {
+    // The grid's last slice at this pixel: the haze's share of the nebula's colour,
+    // and what all but the haze let through
+    vec2 cells = grid.xy;
+    vec2 sky = textureLod(texSky, fogGridAtlasUV(uv, fogGridSlices - 1, cells), 0.0).xy;
+    dS -= spaceFogColor(V) * sky.x;
+    ratio *= sky.y;
+  }
+  outColor = vec4(dS, ratio);
+}

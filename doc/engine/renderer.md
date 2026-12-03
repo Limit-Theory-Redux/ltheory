@@ -205,7 +205,10 @@ fragment (`#include fog` after `fragment`), one lookup at its distance:
 holds no fog (`noFogGrid`) is bound at the start of each frame and whenever the
 fog is off, so the calls are always safe and cost one fetch then.
 
-**The grid.** `fog.grid` (160) froxels across the screen, as many down as the
+**The grid.** The quality's `grid` froxels across the screen (`fog.qualities`:
+160 at high, the default, 128 at medium, 96 at low;
+`RenderCoreSystem:fogQuality`, or
+`LTHEORY_FOG_QUALITY` for a run), as many down as the
 screen's aspect gives, and 64 slices by distance from the eye, exponential (thin
 near the eye, thick far away) out to 2e5 units. Each atlas holds a slice per 2D
 tile, 8 tiles across and 8 down (`fogGridTilesX`, `fogGridTilesY`; Lua mirrors
@@ -214,29 +217,46 @@ pass descriptors, and makes them again when the screen's aspect changes them.
 
 | Pass | Shader | Targets | What it does |
 |---|---|---|---|
+| `Fog.noise` | `gen/fog_noise` | `fogNoise` (128³ RGBA8, a slice per pass) | Once per run, a FrameScheduler task over the first frames (8 slices a frame, behind the menu or a loading screen; the fog is off until it is done): a tiling noise volume (smooth, ridged, billowed and a second smooth fBm), then its mips |
 | `Fog.fill` | `light/fog_fill` | `media`, `haze` (RGBA16F, one of two pairs) | Per froxel: the clouds' and storms' light and everyone's extinction, the haze's own extinction and its share lit by the star and by the nebula |
 | `Fog.segment` | `light/fog_segment` | `segment`, `segmentHaze` | Accumulated within each row of tiles (8 slices) |
-| `Fog.integrate` | `light/fog_integrate` | `fog` (RGBA16F), `sky` (RG16F) | The rows chained from the eye; the haze lit per view ray. `fog` is what `setFogGrid` binds; `sky` is the composite's |
+| `Fog.integrate` | `light/fog_integrate` | `fog` (RGBA16F), `sky` (RG16F) | The rows chained from the eye; the haze lit per view ray. `fog` is what `setFogGrid` binds |
+| `Fog.detail` | `light/fog_detail` | `dsBuffer0` (¼ resolution per axis) | Per pixel, the nebulae's detail the grid can't hold (their gas marched at the pixel's size and at the froxel's, the difference), and the backdrop's terms from `sky`, for the composite |
 
 - **Inputs.** `light/fog_fill`'s `Params` carry the star's light and direction,
-  the haze's noise lattice round the eye (in double precision on the CPU), the
+  where the eye sits in the noise volume at the haze's and the nebulae's scales
+  (`packNoiseOrigin`, in double precision on the CPU, so the noise stays put as
+  the camera flies), the
   planets and moons (`packOccluders`), the star's shadow map (`packShadow`,
   `texShadow` input), the clouds' blobs (`setNebulaBlobs`: camera-relative,
-  `blobPos`, `blobRadii`, `blobColor`, at most 16) and the storms
+  `blobPos`, `blobRadii`, `blobColor`, `blobGlow`, at most 16) and the storms
   (`fogVolumes`: `storms`, `stormLook`, `stormStrike`, at most 4). std140 arrays
-  are float lanes, 4 per `vec4`.
+  are float lanes, 4 per `vec4`. The noise volume is the fourth input
+  (`fogNoise`, `LinearMipRepeat`): it is read in its cells (it repeats every 8)
+  at the mip of the froxel's size, so noise finer than a froxel gives its mean.
 - **History.** The `media` and `haze` atlases come in two pairs that swap each
   frame. The fill samples each froxel at a different depth in its slice every
   frame (`grid.z`, golden-ratio steps) and blends it with the other pair: the
   same point in space where the previous frame's grid had it (`packFogHistory`:
   that frame's view-projection rows and the eye's move since). It keeps
   `fog.history` (0.85) of it, drops the history when the eye jumps more than
-  `fog.historyCut`, and drops a history sample that isn't a number.
-- **The composite.** A surface takes `c * a + rgb` from the grid at its depth.
-  The backdrop is the nebula itself, which the haze does not hide: it is veiled
-  by `spaceSkyHaze` instead, dimmed only by the clouds and storms (`sky.g`), and
-  the nebula's colour the haze added (`sky.r` times `spaceFogColor`) is taken
-  back out of the light in front of it.
+  `fog.historyCut`, and drops a history sample that isn't a number. At a
+  quality with `halfRate`, the even and the odd slices take turns (`grid.w`):
+  a slice left alone this frame keeps its reprojected history.
+- **Detail.** Froxels hold the nebulae only as finely as a froxel. `Fog.detail`
+  marches them along each pixel's ray (the quality's `detail` steps through the
+  blobs' span, up to the surface) with their noise at the pixel's size and at
+  the froxel's, under the same light, and keeps the difference: light to add and
+  a transmittance ratio. What stands in front of a nebula (a storm) hides it as
+  it hides the nebula (the grid's transmittance there against the haze's alone).
+  The nebula functions are shared with the fill (`include/nebula.glsl`).
+- **The composite.** A surface takes `c * a + rgb` from the grid at its depth,
+  then the detail (upsampled by depth, as joint bilateral over 4x4 texels). The
+  backdrop is the nebula itself, which the haze does not hide: it is veiled by
+  `spaceSkyHaze` instead, dimmed only by the clouds and storms (`sky.g`), and the
+  nebula's colour the haze added (`sky.r` times `spaceFogColor`) is taken back
+  out of the light in front of it; `Fog.detail` folds both into its output, so
+  the composite reads one texture. Translucents take the grid alone.
 
 The dust of the asteroid rings and belts round the eye is one more medium in
 the same grid ([Light shafts through ring and belt dust](../script/ring-dust-shafts.md)).
