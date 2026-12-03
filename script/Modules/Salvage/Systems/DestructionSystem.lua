@@ -1,0 +1,388 @@
+local Registry = require("Core.ECS.Registry")
+local Entity = require("Core.ECS.Entity")
+local QuickProfiler = require("Shared.Tools.QuickProfiler")
+local CoreComponents = require("Modules.Core.Components")
+local Physics = require("Modules.Physics.Components")
+local Rendering = require("Modules.Rendering.Components")
+local ConstructComponents = require("Modules.Constructs.Components")
+local Salvage = require("Modules.Salvage.Components")
+local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local Pipelines = require("Render.Pipelines")
+local Primitive = require("Shared.Generation.Meshes.Primitive")
+local ExplosionEffectEntity = require("Modules.Constructs.Entities.ExplosionEffectEntity")
+local PointLightEffectEntity = require("Modules.Constructs.Entities.PointLightEffectEntity")
+local DebrisSystem = require("Modules.Constructs.Systems.DebrisSystem")
+local DebrisFieldSystem = require("Modules.Salvage.Systems.DebrisFieldSystem")
+local FireSystem = require("Modules.Salvage.Systems.FireSystem")
+require("Modules.Salvage.Systems.HullDamageSystem")
+local Items = require("Shared.Registries.Items")
+local Economy = require("Modules.Economy.Components")
+local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+
+---How a hull dies, in stages. When its health runs out (`begin`, called by whoever sees it die) it
+---does not just vanish in one fireball:
+---  1. its last seconds (longer for a larger hull): secondary explosions go off at points round its
+---     hull, each lighting it and flaring its breaches, fires break out, and the hull glows as wrecked;
+---  2. the final blast: a flash that lights every hull nearby for a moment, a shell of the hull's gas
+---     flung out (larger for a hold of gas) and gone within a second, the fireball, a spray of
+---     shrapnel, and a kick to the camera if it is close;
+---  3. how it ends: it breaks into pieces of its own hull that tumble apart and cool (a debris field,
+---     `DebrisFieldSystem`, kept by its wreck), or its hull stays whole, burnt out (burning a while or
+---     dark; its wreck's hulk). A station burns out; it does not break up.
+---Whoever removes the hull waits while it is dying (`isDying`) and takes its field for its wreck
+---(`takeField`). Runs at PreRender (stages and gas shells).
+---@class DestructionSystem
+---@overload fun(self: DestructionSystem): DestructionSystem class internal
+---@overload fun(): DestructionSystem class external
+local DestructionSystem = Class("DestructionSystem", function(self)
+    self:registerVars()
+    self:registerEvents()
+end)
+
+-- By size class: seconds before the final blast, secondary explosions in that time, the share of
+-- hulls that break up, and the gas shell's reach (hull radii) and seconds. In vacuum there is no
+-- shockwave: what flies out is the hull's air, fuel and vaporised metal, a shell that is thick and
+-- hot for a moment and thins out of sight within a second.
+local STAGES = {
+    small   = { lastS = { 0.5, 0.9 }, secondaries = { 1, 2 }, breakShare = 0.6, wave = 3.0, waveS = 0.5 },
+    medium  = { lastS = { 1.1, 1.7 }, secondaries = { 3, 4 }, breakShare = 0.55, wave = 3.3, waveS = 0.6 },
+    large   = { lastS = { 1.8, 2.6 }, secondaries = { 5, 7 }, breakShare = 0.5, wave = 3.6, waveS = 0.7 },
+    capital = { lastS = { 2.8, 4.0 }, secondaries = { 8, 12 }, breakShare = 0.45, wave = 4.0, waveS = 0.8 },
+}
+-- Size classes in order, and the hull radius (metres) from which a hull counts as each.
+local RANK = { small = 1, medium = 2, large = 3, capital = 4 }
+local CLASS_FROM_M = { { "capital", 450 }, { "large", 180 }, { "medium", 80 } }
+
+---@param body RigidBody
+---@return string
+local function classBySize(body)
+    local metres = body:getBoundingRadius() / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem")
+    for _, entry in ipairs(CLASS_FROM_M) do
+        if metres >= entry[2] then return entry[1] end
+    end
+    return "small"
+end
+
+-- A death explosion's size, in bounding radii of the hull; a secondary's, in its hull's radius.
+local BLAST_RADII = 3.5
+local SECONDARY_MIN, SECONDARY_MAX = 0.35, 0.75
+-- The flash: its reach in the fireball's light reach, its strength in the fireball's, its seconds.
+local FLASH_REACH, FLASH_STRENGTH, FLASH_S = 3.0, 2.5, 0.35
+-- The gas a hold carried makes the shell larger: one more hull radius per `GAS_PER_RADIUS` units of
+-- gas aboard, at most `GAS_RADII_MAX` more.
+local GAS_PER_RADIUS, GAS_RADII_MAX = 150, 1.5
+-- The camera's kick from a blast this many of its sizes away or nearer (less farther out).
+local SHAKE_SIZES, SHAKE_MAX = 6, 0.8
+
+local waveMesh, waveShader, DrawBlock
+
+-- The gas items' ids (made on first use).
+local gasIds
+
+---@param hull Entity
+---@return number Hull radii the gas in its hold adds to its blast's gas shell
+local function gasRadii(hull)
+    local inventory = hull:get(Economy.Inventory)
+    if not inventory then return 0 end
+    if not gasIds then
+        gasIds = {}
+        for _, item in pairs(Items.Gases) do
+            if type(item) == "table" and item.id then gasIds[item.id] = true end
+        end
+    end
+    local units = 0
+    for itemId in pairs(inventory:getInventory()) do
+        if gasIds[itemId] then units = units + InventoryManager:count(inventory, itemId) end
+    end
+    return math.min(GAS_RADII_MAX, units / GAS_PER_RADIUS)
+end
+
+---Draws a gas shell in the additive pass: a camera-facing billboard the shell's size.
+local function renderWave(entity, blendMode)
+    if blendMode ~= BlendMode.Additive then return end
+    local wave = entity:get(Salvage.GasShell)
+    local transform = entity:get(Physics.Transform)
+    if not wave or not transform or wave.age >= wave.life then return end
+    if not waveMesh then
+        waveMesh = Primitive.Billboard(-1, -1, 1, 1)
+        waveShader = Cache.Shader("billboard/quad_draw", "effect/gas_shell_draw")
+        DrawBlock = waveShader:blockType("DrawBlock")
+    end
+    local pos, eye = transform:getPos(), CameraManager:getEye()
+    local life = wave.age / wave.life
+    -- Fast out, slowing: most of its reach in its first third.
+    local reach = 1 - math.exp(-4 * life)
+    local pass = Renderer:currentPass()
+    pass:setPipeline(Pipelines.get(waveShader, Pipelines.Additive))
+    local d = pass:alloc(DrawBlock)
+    local m = d.mWorld
+    m[0], m[5], m[10], m[15] = 1, 1, 1, 1
+    m[12], m[13], m[14] = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
+    local user = d.drawUser
+    -- The billboard a little larger than the shell (its frayed rim); the shell's radius in it.
+    user[0], user[1], user[2], user[3] = reach / 1.15, wave.brightness * (1 - life) ^ 2.5, wave.seed, life
+    user[4] = wave.radius * 1.15
+    pass:drawMesh(waveMesh)
+end
+
+function DestructionSystem:registerVars()
+    self.profiler = QuickProfiler("DestructionSystem", false, false)
+    self.rng = RNG.Create(3307)
+    self.serial = 0
+    ---@type table<integer, Entity> Entity id -> the dying hulls
+    self.dying = {}
+    ---@type table<integer, Entity> Entity id of a hull that broke up -> its debris field
+    self.fields = {}
+    ---@type Entity[]
+    self.waves = {}
+end
+
+function DestructionSystem:registerEvents()
+    EventBus:subscribe(Event.PreRender, self, self.onPreRender)
+end
+
+---@param hull Entity
+---@return RigidBody|nil
+local function bodyOf(hull)
+    local rbc = Registry:hasEntity(hull) and hull:get(Physics.RigidBody)
+    return rbc and rbc:getRigidBody()
+end
+
+---Starts a hull's death: its last seconds, then its final blast.
+---@param hull Entity
+---@param sizeClass string|nil Its death explosion's class (`Config.weapons.deathExplosion`)
+function DestructionSystem:begin(hull, sizeClass)
+    if not Registry:hasEntity(hull) or hull:get(Salvage.Dying) then return end
+    local station = hull:get(ConstructComponents.SpaceStation) ~= nil
+    -- At least the class its size makes it (a hull given none, or too small a one, dies by its size);
+    -- a station as the largest hulls do, whatever its targeting class says.
+    local body = bodyOf(hull)
+    local bySize = body and classBySize(body)
+    if bySize and RANK[bySize] > (RANK[sizeClass] or 0) then sizeClass = bySize end
+    if station then sizeClass = "capital" end
+    local stage = STAGES[sizeClass] or STAGES.small
+    local rng = self.rng
+    self.serial = self.serial + 1
+    local now = Engine:getTime()
+    local dying = Salvage.Dying({
+        sizeClass = STAGES[sizeClass] and sizeClass or "small",
+        startedAt = now,
+        blastAt = now + rng:getUniformRange(stage.lastS[1], stage.lastS[2]),
+        breaksUp = not station and rng:getUniform() < stage.breakShare,
+        seed = self.serial * 7919 + rng:getInt(0, 7918),
+    })
+    dying.secondaries = rng:getInt(stage.secondaries[1], stage.secondaries[2])
+    Log.Debug("[Destruction] a hull dies: %s (%.0f m), %d secondaries over %.1f s, %s", dying.sizeClass,
+        body and body:getBoundingRadius() / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem") or 0,
+        dying.secondaries, dying.blastAt - now, dying.breaksUp and "breaks up" or "stays whole")
+    hull:add(dying)
+    self.dying[hull.id] = hull
+    -- It looks wrecked at once: the worst of its damage, flaring.
+    local damage = hull:get(Salvage.HullDamage)
+    if damage then
+        damage.damage, damage.lastHitAt = 1, now
+    else
+        damage = Salvage.HullDamage(1, rng:getUniformRange(0, 100))
+        damage.damage, damage.lastHitAt = 1, now
+        hull:add(damage)
+    end
+end
+
+---@param hull Entity
+---@return boolean Whether it is in its last seconds (its final blast still to come)
+function DestructionSystem:isDying(hull)
+    local dying = Registry:hasEntity(hull) and hull:get(Salvage.Dying)
+    return dying ~= nil and not dying.blasted
+end
+
+---The debris field a hull broke into, for its wreck (it is given once).
+---@param hull Entity
+---@return Entity|nil
+function DestructionSystem:takeField(hull)
+    local field = self.fields[hull.id]
+    self.fields[hull.id] = nil
+    return field
+end
+
+---A point on the hull, in the world: on its box, at a random place.
+---@param body RigidBody
+---@param rng RNG
+---@return Position
+local function pointOn(body, rng)
+    local box = Box3f()
+    body:getBoundingBoxLocal(box)
+    local x = box.lowerx + (box.upperx - box.lowerx) * rng:getUniformRange(0.1, 0.9)
+    local y = box.lowery + (box.uppery - box.lowery) * rng:getUniformRange(0.2, 0.8)
+    local z = box.lowerz + (box.upperz - box.lowerz) * rng:getUniformRange(0.1, 0.9)
+    local o = body:getRot():mulV(Vec3f(x, y, z))
+    local p = body:getPos()
+    return Position(p.x + o.x, p.y + o.y, p.z + o.z)
+end
+
+---@param hull Entity
+---@param dying DyingComponent
+---@param body RigidBody
+---@param now number
+function DestructionSystem:secondary(hull, dying, body, now)
+    local rng = self.rng
+    local preset = Config.weapons.deathExplosion[dying.sizeClass]
+    local radius = body:getBoundingRadius()
+    local size = math.min(preset.size * 0.5, radius * rng:getUniformRange(SECONDARY_MIN, SECONDARY_MAX))
+    local v = body:getVelocity()
+    self.serial = self.serial + 1
+    ExplosionEffectEntity(self.serial * 7919, {
+        position = pointOn(body, rng),
+        size = size,
+        duration = rng:getUniformRange(0.8, 1.3),
+        lightIntensity = preset.lightIntensity * 0.25,
+        lightRadius = math.min(preset.lightRadius * 0.5, radius * 3),
+        velocity = { x = v.x, y = v.y, z = v.z },
+    })
+    local damage = hull:get(Salvage.HullDamage)
+    if damage then damage.lastHitAt = now end
+    -- Every other one sets something alight.
+    if rng:getUniform() < 0.5 then FireSystem:ignite(hull, dying.blastAt + 0.5, { count = 1, size = 0.7 }) end
+end
+
+---The final blast: flash, gas shell, fireball, shrapnel, and how the hull ends.
+---@param hull Entity
+---@param dying DyingComponent
+---@param body RigidBody
+function DestructionSystem:blast(hull, dying, body)
+    dying.blasted = true
+    local rng = RNG.Create(dying.seed)
+    local preset = Config.weapons.deathExplosion[dying.sizeClass]
+    local stage = STAGES[dying.sizeClass]
+    local p, v = body:getPos(), body:getVelocity()
+    local radius = body:getBoundingRadius()
+    local size = math.min(preset.size, radius * BLAST_RADII)
+    local share = size / preset.size
+    local lightRadius = math.min(preset.lightRadius, size * 1.5)
+    local velocity = { x = v.x, y = v.y, z = v.z }
+
+    ExplosionEffectEntity(dying.seed, {
+        position = Position(p.x, p.y, p.z),
+        size = size,
+        duration = preset.duration * (0.6 + 0.4 * share),
+        lightIntensity = preset.lightIntensity * math.max(0.1, share),
+        lightRadius = lightRadius,
+        velocity = velocity,
+    })
+    -- The flash: brief, far-reaching, white-hot: the hulls round it light up.
+    PointLightEffectEntity(dying.seed + 1, {
+        position = Position(p.x, p.y, p.z),
+        color = Color(1.0, 0.85, 0.65, 1.0),
+        radius = lightRadius * FLASH_REACH,
+        intensity = preset.lightIntensity * math.max(0.15, share) * FLASH_STRENGTH,
+        duration = FLASH_S,
+        fadeOutDuration = FLASH_S,
+    })
+    local wave = Entity.Create("GasShell",
+        Physics.Transform(),
+        Salvage.GasShell({ radius = radius * (stage.wave + gasRadii(hull)), life = stage.waveS, brightness = 0.8,
+            seed = rng:getUniformRange(0, 100), velocity = velocity }),
+        Rendering.Render(renderWave))
+    wave:get(Physics.Transform):setPos(Position(p.x, p.y, p.z))
+    self.waves[#self.waves + 1] = wave
+
+    -- The camera's kick, by how close the blast is for its size.
+    local eye = CameraManager:getEye()
+    if eye then
+        local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
+        local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+        local near = 1 - d / (size * SHAKE_SIZES)
+        if near > 0 then CameraManager:getShake():addTrauma(SHAKE_MAX * near) end
+    end
+
+    local render = hull:get(Rendering.Render)
+    local meshes = render and render:getMeshes()
+    local mesh, material = meshes and meshes[1] and meshes[1].mesh, meshes and meshes[1] and meshes[1].material
+    if dying.breaksUp and mesh and material then
+        DebrisSystem:breakUp(body, material)
+        self.fields[hull.id] = DebrisFieldSystem:breakUp(body, mesh, material, dying.seed)
+        self:hide(hull)
+    else
+        -- Its hull stays: burnt out, burning a while (longer the larger) or gone dark.
+        hull:add(Salvage.Burnt(Engine:getTime()))
+        if rng:getUniform() < 0.6 then
+            local seconds = (dying.sizeClass == "small" and 20 or 35) + rng:getUniformRange(0, 25)
+            hull:add(Salvage.Burning(Engine:getTime() + seconds))
+            FireSystem:ignite(hull, Engine:getTime() + seconds)
+        end
+    end
+    hull:remove(Salvage.HullDamage)
+end
+
+---Hides a hull that broke up, and what it carries (turrets): its pieces are drawn instead.
+---@param hull Entity
+function DestructionSystem:hide(hull)
+    local function hideTree(entity, depth)
+        if depth > 8 or not Registry:hasEntity(entity) then return end
+        local render = entity:get(Rendering.Render)
+        if render then render:setVisible(false) end
+        local children = entity:get(CoreComponents.Children)
+        if children then
+            for child in children:iterChildren() do hideTree(child, depth + 1) end
+        end
+    end
+    hideTree(hull, 0)
+    local targetable = hull:get(ConstructComponents.Targetable)
+    if targetable then targetable:setEnabled(false) end
+end
+
+function DestructionSystem:onPreRender(data)
+    local dt = data:deltaTime()
+    self.profiler:start()
+    local now = Engine:getTime()
+    local done = {}
+    for id, hull in pairs(self.dying) do
+        local dying = Registry:hasEntity(hull) and hull:get(Salvage.Dying)
+        local body = dying and bodyOf(hull)
+        if not body then
+            done[#done + 1] = id
+        elseif not dying.blasted then
+            if dying.secondaries > 0 and now >= dying.nextAt then
+                dying.secondaries = dying.secondaries - 1
+                self:secondary(hull, dying, body, now)
+                -- The next one soon, spread over what is left of its last seconds.
+                local left = math.max(0.05, dying.blastAt - now)
+                dying.nextAt = now + left / (dying.secondaries + 1) * self.rng:getUniformRange(0.6, 1.2)
+            end
+            if now >= dying.blastAt then
+                self:blast(hull, dying, body)
+                done[#done + 1] = id
+            end
+        end
+    end
+    for _, id in ipairs(done) do self.dying[id] = nil end
+
+    if #self.waves > 0 and dt > 0 then
+        local kept = {}
+        for _, wave in ipairs(self.waves) do
+            local shock = Registry:hasEntity(wave) and wave:get(Salvage.GasShell)
+            if shock then
+                shock.age = shock.age + dt
+                if shock.age >= shock.life then
+                    Registry:destroyEntity(wave)
+                else
+                    local transform = wave:get(Physics.Transform)
+                    local p, v = transform:getPos(), shock.velocity
+                    transform:setPos(Position(p.x + v.x * dt, p.y + v.y * dt, p.z + v.z * dt))
+                    kept[#kept + 1] = wave
+                end
+            end
+        end
+        self.waves = kept
+    end
+    self.profiler:stop()
+end
+
+---Forgets the dying hulls and removes the gas shells (a new scene).
+function DestructionSystem:clear()
+    for _, wave in ipairs(self.waves) do
+        if Registry:hasEntity(wave) then Registry:destroyEntity(wave) end
+    end
+    self.dying, self.fields, self.waves = {}, {}, {}
+end
+
+return DestructionSystem()

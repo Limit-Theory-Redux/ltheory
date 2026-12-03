@@ -68,6 +68,7 @@ local SpawnerSystem            = require('Modules.Spawning.Systems.SpawnerSystem
 local DockingSystem            = require('Modules.Docking.Systems.DockingSystem')
 local PlayerManager            = require('Modules.Player.Managers.PlayerManager')
 local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSystem')
+local PlayerSalvageSystem      = require('Modules.Player.Systems.PlayerSalvageSystem')
 -- Runs the player's operations step by step (it subscribes when loaded).
 require('Modules.Player.Systems.PlayerOperationsSystem')
 local _                        = require('Modules.Player.Systems.PlayerContractSystem') -- the player's security contracts
@@ -1355,10 +1356,14 @@ end
 
 --- The dock and undock keys (read after the controller has updated the ship's bindings): the dock
 --- key asks for a port at the station in reach, the undock key leaves it; the flight keys call off a
---- docking still on its way in.
+--- docking still on its way in. The salvage key, held, cuts into the wreck in reach.
 function LimitTheoryRedux:updateDocking()
-    if self.pauseMenuOpen or self.mapMode > 0 then return end
-    if PhotoModeSystem:isActive() or CinematicDirector:isActive() then return end
+    if self.pauseMenuOpen or self.mapMode > 0
+        or PhotoModeSystem:isActive() or CinematicDirector:isActive() then
+        PlayerSalvageSystem:cut(false)
+        return
+    end
+    PlayerSalvageSystem:cut(ShipActions.Salvage:isDown() and not PlayerDockingSystem:isDocked())
     if ShipActions.Dock:isPressed() then
         if not PlayerDockingSystem:dock() and PlayerDockingSystem:isDocked() then PlayerDockingSystem:undock() end
     elseif ShipActions.Undock:isPressed() then

@@ -353,7 +353,9 @@ function BattleTestbed:statusLines()
         wrecks = wrecks + 1
         if Presence.System:bodyOf(wreck) then hulks = hulks + 1 end
     end
-    lines[#lines + 1] = string.format("wrecks: %d, %d of them hulks in the scene", wrecks, hulks)
+    local built, pooled, fields = require("Modules.Salvage.Systems.DebrisFieldSystem"):stats()
+    lines[#lines + 1] = string.format("wrecks: %d, %d of them in the scene; debris: %d fields, %d pieces built, %d pooled",
+        wrecks, hulks, fields, built, pooled)
     local drones, engaging = 0, 0
     for _, drone in Registry:view(Drones.Components.Drone) do
         drones = drones + 1
