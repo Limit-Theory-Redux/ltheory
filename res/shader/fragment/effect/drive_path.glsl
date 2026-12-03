@@ -37,6 +37,9 @@
 #define eyeFrac (drawUser[3].xyz)
 #define time (drawUser[3].w)
 
+// How much brighter a path is seen straight down its length (the gas looked through).
+const float ALONG_MAX = 5.0;
+
 // How far, in all, the eddies turn over the gas's life (radians at their hearts).
 const float WIND = 12.0;
 // The size of the cells the eddies are scattered over (space cells), and how wide one is (of a cell).
@@ -75,6 +78,9 @@ vec3 vortices(ivec3 base, vec3 q, float wind) {
 }
 
 void main() {
+  // The ribbon reaches from beside the eye far out along the path: its depth is worked out here,
+  // per pixel, or the corners' depths drawn across it would cut it off.
+  FRAGMENT_CORRECT_DEPTH;
   float s = uv.y * 0.5 + 0.5;
   float age = mix(ageBack, ageOn, s);
   if (age >= 1.0) discard;
@@ -82,7 +88,9 @@ void main() {
   float maxAge = max(ageBack, ageOn);
   float width = (1.0 + 2.5 * age) / (1.0 + 2.5 * maxAge);
   float across = uv.x / width;
-  float profile = exp(-3.0 * across * across);
+  // Soft across, reaching nothing at the ribbon's sides (no edge where it ends).
+  float side = clamp(1.0 - uv.x * uv.x, 0.0, 1.0);
+  float profile = exp(-3.0 * across * across) * side * side;
   // Its ends: the path's own taper in, or the soft end of the stretch drawn.
   float ends = smoothstep(0.0, taperBack, s) * smoothstep(0.0, taperOn, 1.0 - s);
 
@@ -115,7 +123,7 @@ void main() {
   float gas = wisps * (0.35 + 0.65 * clumps);
   float core = smoothstep(0.72, 0.9, n) * clumps;
   // Its hue drifts slowly along it: broad patches blending into each other.
-  float h = clamp(valueNoise3(base, q * 0.2, 0x7c3bu) * 1.3 - 0.15, 0.0, 0.999) * 5.0;
+  float h = clamp(valueNoise3(base, q * 0.45, 0x7c3bu) * 1.3 - 0.15, 0.0, 0.999) * 5.0;
   float hi = floor(h);
   vec3 hue = mix(travelColor((hi + 0.5) / 6.0), travelColor((min(hi + 1.0, 5.0) + 0.5) / 6.0), smoothstep(0.0, 1.0, h - hi));
 
@@ -124,11 +132,18 @@ void main() {
   float neb = clamp(nb.w, 0.0, 1.0);
   vec3 nebCol = nb.w > 1e-4 ? nb.rgb / nb.w : vec3(0.0);
 
-  vec3 own = mix(vec3(0.22, 0.3, 1.0), hue * 0.7, 0.55);
+  // The drive's colours as its gas has them (light/travel_volume.glsl `gasColor`): patches of
+  // the palette over the deep blue-violet.
+  vec3 own = mix(vec3(0.22, 0.3, 1.0), hue * 0.8, 0.7);
   vec3 col = mix(own, nebCol * 1.5, 0.8 * neb);
   float fade = (1.0 - age) * (1.0 - age);
   // White-hot where it is thickest.
   col = mix(col, vec3(1.1, 1.1, 1.25), 0.45 * core);
-  float a = strength * profile * ends * fade * (0.08 + 0.92 * gas + 0.6 * core) * (1.0 + 2.0 * neb);
+  // Looking along it the eye sees through more of its gas, as down a tube: the flat ribbon, seen
+  // ever more edge on, glows that much more (up to `ALONG_MAX` times).
+  vec3 V = normalize(pos);
+  float across2 = 1.0 - pow(dot(V, normalize(vertNormal)), 2.0);
+  float through = clamp(inversesqrt(max(across2, 1e-4)), 1.0, ALONG_MAX);
+  float a = strength * through * profile * ends * fade * (0.08 + 0.92 * gas + 0.6 * core) * (1.0 + 2.0 * neb);
   outColor = vec4(col * a, 0.0);
 }
