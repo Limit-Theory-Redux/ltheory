@@ -74,7 +74,7 @@ local function updateDocking()
 end
 
 local function hudVisible()
-    return InGame.hudShown and InGame.player ~= nil
+    return InGame.hudShown and InGame.player ~= nil and not GameState.ui.mapOpen
 end
 
 ------------------------------------------------------------------------------
