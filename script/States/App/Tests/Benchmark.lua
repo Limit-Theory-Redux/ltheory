@@ -155,7 +155,10 @@ function Benchmark:onInit()
     local beltEntity = CelestialEntities.AsteroidBelt(12345)
     local beltTransform = beltEntity:get(PhysicsComponents.Transform)
     if beltTransform then beltTransform:setPos(Position(0, 0, 0)) end
-    local lodMesh = AsteroidMeshPool:getFromSeed(12345)
+    -- The legacy mesh, or the procedural variants (LTHEORY_ASTEROIDS=procedural
+    -- or Config.gen.asteroids) for comparing their frame times
+    local lodMesh = AsteroidMeshPool.styleFor("belt") == "procedural"
+        and AsteroidMeshPool:variantSet("belt") or AsteroidMeshPool:getFromSeed(12345)
 
     -- Ring geometry (stored by createPlanetRing): belt fills the ring band
     local beltInner = self.ringInnerRadius or 200

@@ -7,6 +7,10 @@ local RenderComp          = require("Modules.Rendering.Components").Render
 local Materials           = require("Shared.Registries.Materials")
 local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
+local AsteroidOre         = require("Modules.CelestialObjects.Systems.AsteroidOre")
+local AsteroidSpinSystem  = require("Modules.CelestialObjects.Systems.AsteroidSpinSystem")
+local Items               = require("Shared.Registries.Items")
+local EconomySetup        = require("Modules.Economy.Managers.EconomySetup")
 
 --- AsteroidFieldSystem — spawns/despawns asteroid entities based on player distance.
 --- Nearby asteroids become real entities (physics, selectable, mineable).
@@ -56,6 +60,24 @@ local function getRenderOrigin(beltEntity)
 end
 
 local spawnedAsteroids = {}  -- [beltEntity] = { [asteroidIndex] = entity }
+-- Spawned rocks' levels of detail: [entity id] = { lods = Mesh[], meshmat, scale, lod }
+local spawnedLods = {}
+
+
+-- A LodMesh's meshes by level of detail, made once (LodMesh:get makes a new mesh each call)
+local lodListOf = setmetatable({}, { __mode = "k" })
+local function lodsOf(lodMesh)
+    local lods = lodListOf[lodMesh]
+    if not lods then
+        lods = {}
+        for i, r in ipairs(AsteroidMeshPool.getLodRanges()) do
+            local mid = (r[1] + r[2]) * 0.5
+            lods[i] = lodMesh:get(mid * mid)
+        end
+        lodListOf[lodMesh] = lods
+    end
+    return lods
+end
 local timeSinceUpdate = 0
 local totalSpawned = 0       -- Global count across all belts/rings
 
@@ -156,6 +178,7 @@ local EVICT_GAP_SQ = 0.25
 ---@param entity Entity
 ---@param physicsWorld Physics|nil
 local function despawnAsteroid(entity, physicsWorld)
+    spawnedLods[entity.id] = nil
     local rbCmp = entity:get(PhysicsComponents.RigidBody)
     if rbCmp and rbCmp:getRigidBody() and physicsWorld then
         physicsWorld:removeRigidBody(rbCmp:getRigidBody())
@@ -274,21 +297,54 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
             -- mesh, so it is removed first: a component added over another would leave the old
             -- one in the registry's dense storage.
             entity:remove(RenderComp)
-            local lodMesh = beltCmp:getLodMesh() or AsteroidMeshPool:getFromSeed(a.rotSeed)
-            local mesh = lodMesh and lodMesh:get(0)
+            -- A belt drawn from a variant set shows the variant the set picks for
+            -- this rock (the same one its instanced draw showed)
+            local meshes = beltCmp:getLodMesh() or AsteroidMeshPool:getFromSeed(a.rotSeed)
+            local mesh, material, spots
+            -- The rotation its instanced draw showed: procedural belts spin (this system
+            -- keeps turning it, from the same clock), legacy ones only keep their start
+            local spin
+            local rotation = AsteroidSpinSystem.baseRotation(a.rotSeed)
+            -- Its meshes by level of detail; the one drawn follows its size on screen
+            -- (updateLods), starting coarse
+            local lods
+            if rawtype(meshes) == "table" and meshes.pick then
+                spin = entity:add(AsteroidSpinSystem.spinFor(a.rotSeed, a.scale, true))
+                rotation = spin:rotationAt(AsteroidSpinSystem.clock())
+                local variant = meshes:pick(a.rotSeed, a.scale, a.ore)
+                lods = lodsOf(variant.lodMesh)
+                material = meshes:material(variant, a.ore, a.richness)
+                spots = variant.veins and variant.veins.spots
+            else
+                lods = meshes and lodsOf(meshes)
+                material = Materials.Asteroid:instance()
+            end
+            mesh = lods and lods[#lods]
             if mesh then
-                entity:add(RenderComp({ { mesh = mesh, material = Materials.Asteroid:instance() } }))
+                local meshmat = { mesh = mesh, material = material }
+                local render = entity:add(RenderComp({ meshmat }))
+                render:setShadowLods(lods)
+                spawnedLods[entity.id] = { lods = lods, meshmat = meshmat, scale = a.scale, lod = #lods }
             end
 
             -- Sphere collider
             local rb = RigidBody.CreateSphere()
             rb:setKinematic(true)
             rb:setPos(Position(worldX, worldY, worldZ))
+            rb:setRot(rotation)
             rb:setScale(a.scale)
             local rbCmp = entity:add(PhysicsComponents.RigidBody())
             rbCmp:setRigidBody(rb)
             if physicsWorld then
                 physicsWorld:addRigidBody(rb)
+            end
+
+            -- Mineable when configured: its ore, as much as its size and richness hold,
+            -- worked at its deposit sites
+            if a.ore and Config.gen.asteroids.ore.mineableBelts then
+                local quantity = math.max(10, math.floor(200 * a.scale * (0.3 + a.richness)))
+                EconomySetup.equipAsteroid(entity, Items:getDefinition(a.ore), quantity, 0, a.rotSeed,
+                    spots)
             end
 
             -- Attach to belt entity so map/label systems find it
@@ -316,11 +372,13 @@ end
 --- Update all spawned asteroid positions every frame (follows parent movement)
 --- Also handles trimesh collider upgrade/downgrade based on distance
 function AsteroidFieldSystem:updatePositions()
+    self:updateLods()
     for beltEntity, spawned in pairs(spawnedAsteroids) do
         local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
         if not beltCmp then goto next_pos end
         local asteroids = beltCmp:getAsteroidData()
         local bx, by, bz = getRenderOrigin(beltEntity)
+        local clock = AsteroidSpinSystem.clock()
         for idx, entity in pairs(spawned) do
             local a = asteroids[idx]
             if a then
@@ -330,12 +388,71 @@ function AsteroidFieldSystem:updatePositions()
                 local rbCmp = entity:get(PhysicsComponents.RigidBody)
                 local rb = rbCmp and rbCmp:getRigidBody()
                 if rb then
-                    -- A kinematic target, so physics sees the asteroid's velocity as the belt moves.
-                    rb:setKinematicTarget(worldPos, rb:getRot())
+                    -- A kinematic target, so physics sees the asteroid's velocity as the belt
+                    -- moves and as it spins (the rotation its instanced draw had, turning on)
+                    local spin = entity:get(CelestialComponents.Spin)
+                    rb:setKinematicTarget(worldPos, spin and spin:rotationAt(clock) or rb:getRot())
                 end
             end
         end
         ::next_pos::
+    end
+end
+
+-- Reused by updateLods: the rocks that would draw the finest LOD, and their distances
+local finest, finestD2 = {}, {}
+
+--- Each spawned rock draws the coarsest LOD whose grid still has a cell every
+--- `lodPixelsPerCell` pixels across the rock on screen (at 720 lines, as the
+--- belt's rocks measure it), with at most `fieldFinestMax` at the finest at once,
+--- the nearest first.
+function AsteroidFieldSystem:updateLods()
+    local eye = CameraManager:getEye()
+    if not eye then return end
+    local fov = CameraManager:getFov() * 0.5 * (math.pi / 180)
+    local ppu = 720 / (2 * math.tan(fov))
+    local resolutions = Config.gen.asteroids.lodResolutions
+    local perCell = Config.gen.asteroids.lodPixelsPerCell or 1.5
+    local nFinest = 0
+    for beltEntity, spawned in pairs(spawnedAsteroids) do
+        local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
+        if beltCmp then
+            local asteroids = beltCmp:getAsteroidData()
+            local bx, by, bz = getRenderOrigin(beltEntity)
+            for idx, entity in pairs(spawned) do
+                local l, a = spawnedLods[entity.id], asteroids[idx]
+                if l and a then
+                    local dx, dy, dz = bx + a.px - eye.x, by + a.py - eye.y, bz + a.pz - eye.z
+                    local d2 = dx * dx + dy * dy + dz * dz
+                    -- Its width on screen (pixels), in grid cells of `perCell` pixels
+                    local cells = 2 * l.scale * ppu / math.sqrt(math.max(d2, 1e-12)) / perCell
+                    local li = #l.lods
+                    while li > 1 and (resolutions[li] or 0) < cells do li = li - 1 end
+                    if li == 1 then
+                        nFinest = nFinest + 1
+                        finest[nFinest], finestD2[nFinest] = l, d2
+                        li = 2
+                    end
+                    l.lod = li
+                end
+            end
+        end
+    end
+    -- The nearest few of those that would draw the finest do
+    local cap = Config.gen.asteroids.fieldFinestMax or 4
+    for k = 1, math.min(cap, nFinest) do
+        local best = k
+        for j = k + 1, nFinest do
+            if finestD2[j] < finestD2[best] then best = j end
+        end
+        finest[k], finest[best] = finest[best], finest[k]
+        finestD2[k], finestD2[best] = finestD2[best], finestD2[k]
+        finest[k].lod = 1
+    end
+    for i = 1, nFinest do finest[i] = nil end
+    for _, l in pairs(spawnedLods) do
+        local mesh = l.lods[l.lod]
+        if mesh and l.meshmat.mesh ~= mesh then l.meshmat.mesh = mesh end
     end
 end
 
@@ -380,6 +497,7 @@ end
 --- Clean up all spawned entities (on regenerate, etc.)
 ---@param physicsWorld Physics
 function AsteroidFieldSystem:cleanup(physicsWorld)
+    spawnedLods = {}
     for beltEntity, spawned in pairs(spawnedAsteroids) do
         for idx, entity in pairs(spawned) do
             local rbCmp = entity:get(PhysicsComponents.RigidBody)

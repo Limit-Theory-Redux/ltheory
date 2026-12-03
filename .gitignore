@@ -57,3 +57,6 @@ ehthumbs.db
 ehthumbs_vista.db
 *.stackdump
 [Dd]esktop.ini
+
+# Procedural asteroid meshes cached by the game (AsteroidMeshPool)
+/res/mesh/asteroid_proc/
