@@ -23,11 +23,11 @@ The cloud's density is `density` (2.5) times the space haze's density at a blob'
 **Which planets.** Each planet without a cloud gets one with probability `chancePerPlanet` (0.6). The roll comes from an RNG seeded by the planet's seed, so the same system always has the same clouds.
 
 **Sizes.** All sizes are in the planet's radii, so a cloud looks the same whatever the system's scale:
-- **Centre:** 2.5–6 radii from the planet's, in a random direction, with the height squashed to 30% so clouds stay near the planet's plane.
-- **Cloud radius:** 2.5–5 planet radii.
-- **Additive blobs:** 7–11, within 55% of the cloud's radius from its centre, each 35–70% of the cloud's size across its long axis.
-- **Carving blobs:** 2–4, within 45% of the cloud's radius, and smaller (20–45%).
-- **Shape:** each blob has one long axis and two shorter ones, at 35–80% of it.
+- **Centre:** 10–24 radii from the planet's, in a random direction, with the height squashed to 30% so clouds stay near the planet's plane.
+- **Cloud radius:** 12–28 planet radii: a nebula dwarfs the planet in front of it.
+- **Additive blobs:** 9–12, within 55% of the cloud's radius from its centre, each 35–70% of the cloud's size across its long axis.
+- **Carving blobs:** 2–3, within 45% of the cloud's radius, and smaller (20–45%).
+- **Shape:** each blob has one long axis and two shorter ones, at 15–55% of it: walls and sheets. A share of them (`pillars`, 0.3) are pillars instead: a column a little longer, 12–20% of it across.
 - **Colours:** each cloud picks one of the `palettes` (a deep and a hot glow: hydrogen-alpha's red-pink with oxygen's teal, the same leaning teal, or a warmer one with sulphur's orange, all muted) and varies it per blob.
 
 **Triggers.** Each cloud gets a sphere trigger (`Trigger.CreateSphere`) in the physics world, the size of its bounding radius. `NebulaCloudSystem:isInside(rb)` takes the bodies that trigger holds (Rapier's broad phase) and checks the cloud's density where the body is. `NebulaCloudSystem:densityAt(pos)` gives the density of all clouds at a point.
@@ -47,7 +47,7 @@ Every frame `CelestialLightingSystem` asks `NebulaCloudSystem:blobsNear(eye, max
 3. Any slots left go to further additive blobs.
 4. The list ends sorted near to far.
 
-**In the fog's grid.** The clouds are part of the space fog: `light/fog_fill` works them out at every froxel of its grid, beside the haze and the ion storms ([the renderer guide](../engine/renderer.md#the-space-fog) has the passes). Their forms come from the fog's noise volume at two scales (`cellScales`: 1500 and 400 units per cell); noise finer than a froxel gives its mean. At each froxel:
+**In the fog's grid.** The clouds are part of the space fog: `light/fog_fill` works them out at every froxel of its grid, beside the haze and the ion storms ([the renderer guide](../engine/renderer.md#the-space-fog) has the passes). Their forms come from the fog's noise volume at two scales (`cellScales`: 5000 and 1200 units per cell); noise finer than a froxel gives its mean. At each froxel:
 - **How much cloud:** `(1 - r²)²` inside each additive blob's ellipsoid, times what the carving blobs leave there. The large forms eat into it where it thins out, so a cloud's edge is ragged rather than round.
 - **Gas:** gathered along the creases of ridged noise, warped by the large forms, into filaments and sheets. `wispiness` (0.8) sets how much.
 - **Dust:** lanes where a second large field runs high, frayed by the fine one, with soft edges. `dust` (0.7) sets how much.

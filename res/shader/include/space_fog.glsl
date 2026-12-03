@@ -25,9 +25,9 @@
 #include gamma
 
 // At the haze's default strength (spaceHaze 1):
-const float spaceFogBaseDensity = 1.5e-3; // per world unit: 36 % at 300, 78 % at 1000, capped at spaceFogMax beyond
+const float spaceFogBaseDensity = 0.8e-3; // per world unit: 21 % at 300, 55 % at 1000, capped at spaceFogMax beyond
 const float spaceFogBaseMax     = 0.9;    // the most the haze takes: a far planet is mostly veiled, still a shape
-const float spaceBaseSkyHaze    = 0.6;    // how much haze lies over the backdrop (softens its wisps, fills its black)
+const float spaceBaseSkyHaze    = 0.3;    // how much haze lies over the backdrop (softens its wisps; its black stays dark)
 const float spaceHazeLod    = 5.0;     // the nebula map's mip the haze takes its colour from
 const float spaceLightTint  = 1.0;     // how far the star's light takes the nebula's hue
 
@@ -100,7 +100,7 @@ float fogDepthOf(float d) { return d <= 0.0 ? farPlane : min(d, farPlane); }
 // sideways, 0.16x away), plus a quarter isotropic (the haze is sunlit from
 // every angle), tinted by the nebula round the star. light/fog_integrate
 // gathers it along each view ray.
-const float spaceFogGlowStrength = 0.08;
+const float spaceFogGlowStrength = 0.05;
 
 vec3 spaceFogGlowLight(vec3 V, vec3 L, vec3 lightColor) {
   float c = dot(V, L);
