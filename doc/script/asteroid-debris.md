@@ -15,6 +15,7 @@ High.
 
 | Layer | Sizes | Seen out to | Drawn as |
 |---|---|---|---|
+| Mid-size rocks | 200–700 m | 40 km | the same, few and far apart: the rung up to the field's own rocks |
 | Boulders | 30–250 m | 10 km | opaque rocks, the field's small shapes, a finer mesh within 1.5 km |
 | Rocks | 3–30 m | 2.5 km | the same, a finer mesh within 300 m |
 | Gravel | 0.5–5 m | 500 m | the same, coarse meshes |
@@ -23,7 +24,9 @@ High.
 The rocks are the field's own: the small (then medium) variants of its palette
 (`AsteroidVariantSet`, see [Asteroids](asteroids.md)), with their surfaces, so a metal-rich belt's
 gravel is metal-rich and an icy ring's is icy. Each rock is squashed, turned and tinted on its own,
-so a handful of meshes make every rock different. They go through the deferred lighting like any
+so a handful of meshes make every rock different. They blend in their faces' own normals (most
+where a rock is a few pixels across), so each has a lit side, hard edges and a dark back; the coarse
+meshes' baked occlusion darkens them only in part; about one rock in ten is a brighter fresh chip. They go through the deferred lighting like any
 opaque mesh: lit by the star, shaded by the star's shadow map (the big rocks' shadows fall on them),
 by SSAO and the planets' shadows, and seen through the space fog. At High they also cast into the
 shadow map's cascade round the ship (`shadowCascadeMax`): the rocks more than two texels of it
@@ -49,10 +52,11 @@ How much of the field is at a rock decides whether it is there:
   it from 30% of the band's peak (`bandFull`), so only the band's rims thin out.
 - **Clusters**: two octaves of value noise on a world lattice (20 km and 5 km cells), from the exact
   cell numbers (so it does not shimmer far from the origin) and the same in every layer, so gravel
-  gathers where the boulders do. Between clusters a field keeps `floor` (30%) of its density.
+  gathers where the boulders do. Between clusters a field keeps `floor` (10%) of its density, so
+  there are sparse gaps.
 - **Rubble round the big rocks**: the 16 field rocks nearest the camera (the ones
-  `AsteroidFieldSystem` spawned as entities) add density falling off over 0.6 of their radius plus
-  3 km beyond their surface; nothing is inside them.
+  `AsteroidFieldSystem` spawned as entities) add density falling off over 0.8 of their radius plus
+  4 km beyond their surface; nothing is inside them.
 
 Each slot has a rank in its box; a rock grows from nothing as the density passes its rank, so
 clusters thin out into ever smaller rocks rather than ending at a line. The rocks also keep clear of the player's ship (none within 1.5 of its radius, all from twice
@@ -78,7 +82,7 @@ plane. In a pocket:
 In a pocket, the rocks round the player's ship are things it can push aside and that hit it
 (`AsteroidRubbleSystem`, its state the `AsteroidRubble` component; `Config.render.asteroidDebris.rubble`).
 
-- **Where they are.** On a lattice in the field's frame (80 m cells): each cell holds up to three
+- **Where they are.** On a lattice in the field's frame (80 m cells): each cell holds up to two
   rocks, as many as the pocket is dense there, each one's place, size (1.5–12 m), shape (the debris'
   shapes), turn and spin hashed from its cell. They are the same rocks whenever the ship comes back.
   Those within 350 m of the ship are drawn, instanced from a small data texture (5 texels a rock,
@@ -90,10 +94,11 @@ In a pocket, the rocks round the player's ship are things it can push aside and 
 - **Hits.** Each step the ship's path is swept through the lattice, so hits count at any speed (at
   travel speeds a body would be passed in one step), and the bodies' closing speeds are checked.
   Above `impact.minSpeed` (60 m/s) the rock's kinetic energy (at 2500 kg/m³) is damage,
-  `damagePerMJ` per MJ up to `maxDamage`: to the shield first (its bubble lights, `ShieldSystem`),
-  then the hull (`DamageEvents`), with a spark burst (`ImpactEffectEntity`). From `shatterSpeed`
-  (400 m/s) the rock breaks up and is gone; slower, it is knocked along the ship's way. Below the
-  threshold a rock is only a nudge. A 5 m rock at 100 m/s does about 40 damage.
+  `damagePerMJ` per MJ up to `maxDamage` (40): to the shield first (its bubble lights,
+  `ShieldSystem`), then the hull (`DamageEvents`), with a spark burst (`ImpactEffectEntity`). From
+  `shatterSpeed` (400 m/s) the rock breaks up and is gone; slower, it is knocked along the ship's
+  way. Below the threshold a rock is only a nudge. A 5 m rock at 120 m/s does about 2 damage, a
+  12 m one about 27; the ship is a sphere of `shipShare` (0.6) of its bounding radius.
 - **Fast flight.** Past six lattice cells a second the rocks shrink away and their bodies are taken
   back; only the hits along the path still count.
 - **Bounded.** Only the player's ship has rubble; AI ships fly through the drawn debris. The rocks
