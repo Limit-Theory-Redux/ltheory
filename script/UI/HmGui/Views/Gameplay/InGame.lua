@@ -6,6 +6,7 @@ local InGame = UICore.View {
 
 local HudFeeds     = require("Modules.UI.HudFeeds")
 local HudElement   = require("UI.HmGui.Components.Hud.HudElement")
+local HudModeRules = require("UI.HmGui.Components.Hud.HudModeRules")
 local HudModeSwitcher = require("UI.HmGui.Components.Hud.HudModeSwitcher")
 local HudProfile   = require("UI.HmGui.Components.Hud.HudProfile")
 local TextElements = require("UI.HmGui.Components.Hud.Elements.TextElements")
@@ -76,9 +77,11 @@ local function component(element)
     })
 end
 
--- The quick switcher: hold H for a wheel of the HUD's modes, tap it for the
--- mode before (HudModeSwitcher).
-local switcher = HudModeSwitcher.new { scale = elementScale, visible = hudVisible }
+-- The profile's rules, which switch the HUD's modes (HudModeRules), and the
+-- quick switcher: hold H for a wheel of the modes, tap it for the mode before
+-- (HudModeSwitcher). Picks on the switcher go through the rules.
+local rules = HudModeRules.new()
+local switcher = HudModeSwitcher.new { scale = elementScale, visible = hudVisible, rules = rules }
 
 ------------------------------------------------------------------------------
 
@@ -89,6 +92,7 @@ function InGame:setPlayer(player)
     self.player = player
     HudFeeds:setPlayer(player)
     cameraLabel:reset() -- no "camera switched" message for a new game
+    rules:reset()
 end
 
 ---@param shown boolean
@@ -131,6 +135,7 @@ function InGame:onUpdate()
 
     if not (self.player and HudFeeds.flight) then return end -- no ship
 
+    if rules:update(HudFeeds) then switcher:showName(HudProfile.modeInUse()) end
     local popupTime = GameState.ui.hudPopupTime
     for _, element in ipairs(elements) do
         element:update(HudFeeds, dt)
