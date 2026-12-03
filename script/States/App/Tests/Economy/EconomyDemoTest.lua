@@ -20,17 +20,16 @@ local Entity            = require("Core.ECS.Entity")
 local DockingSystem     = require("Modules.Docking.Systems.DockingSystem")
 local PeopleManager     = require("Modules.People.Managers.PeopleManager")
 local People            = require("Modules.People.Components")
+local SimPacing         = require("States.App.Tests.Support.SimPacing")
 
 ---@class EconomyDemoTest: EconomyDemo
 local DemoTest = Subclass("EconomyDemoTest", EconomyDemo)
 
 -- A wait that never ends becomes a failure after this many seconds of simulated time.
 local MAX_WAIT_S = 1500
--- Simulated seconds per second of the clock, at most.
+-- Simulated seconds per second of the clock, at most: the run's pacing lowers it while frames are slow
+-- (`SimPacing`), so a frame's step stays within `maxStepS`.
 local TIME_SCALE = 8
--- The simulated time a frame advances, at most: navigation and the agents act once a frame, so a
--- longer step changes how ships fly. The run lowers its time scale while frames are slower than this
--- needs (and raises it again after), so a slow machine makes the run slower, not different.
 DemoTest.maxStepS = TIME_SCALE / 60
 -- Credits may be off by this much in all, for the rounding of trade prices.
 local CREDIT_TOLERANCE = 0
@@ -94,8 +93,8 @@ end
 
 function DemoTest:onInit()
     self.passed, self.failed = 0, 0
-    self.timeScale = TIME_SCALE
-    EventBus:setTimeScale(TIME_SCALE)
+    self.pacing = SimPacing(TIME_SCALE, DemoTest.maxStepS)
+    self.pacing:start()
     EconomyDemo.onInit(self)
     self.docked, self.undocked = {}, {}
     self.cases = coroutine.create(function() self:runCases() end)
@@ -242,12 +241,7 @@ end
 ---clock and the flight advance together, then steps the simulation.
 ---@param data EventData
 function DemoTest:onSim(data)
-    local dt = data:deltaTime()
-    if dt > self.maxStepS * 1.05 then
-        self.timeScale = math.max(1, self.timeScale * self.maxStepS / dt)
-    elseif dt < self.maxStepS * 0.8 and self.timeScale < TIME_SCALE then
-        self.timeScale = math.min(TIME_SCALE, self.timeScale * 1.05)
-    end
+    self.pacing:fit(data:deltaTime())
     EconomyDemo.onSim(self, data)
 end
 
@@ -255,7 +249,7 @@ end
 ---@param data EventData
 function DemoTest:onInput(data)
     EconomyDemo.onInput(self, data)
-    EventBus:setTimeScale(self.timeScale)
+    self.pacing:apply()
 end
 
 return DemoTest
