@@ -155,11 +155,22 @@ end
 -- Where a label may go round its system: up-right, down-right, up-left, down-left.
 local CORNERS = { { dx = 1, dy = -1 }, { dx = 1, dy = 1 }, { dx = -1, dy = -1 }, { dx = -1, dy = 1 } }
 
+-- Seconds between two choices of the label's corner.
+local PLACE_EVERY = 0.5
+
 ---The corner round (x, y) where a `w` x `h` label `gap` away covers the fewest systems and links.
----The corner chosen stays until another covers clearly fewer, so the label doesn't jump as the
----galaxy turns.
+---Chosen again every `PLACE_EVERY` seconds; the corner chosen stays until another covers clearly
+---fewer, so the label doesn't jump as the galaxy turns.
 local function placeLabel(backdrop, x, y, w, h, gap)
+    local now = Engine:getTime()
+    if backdrop.labelCorner and now < (backdrop.labelPlacedAt or 0) + PLACE_EVERY then
+        return CORNERS[backdrop.labelCorner]
+    end
+    backdrop.labelPlacedAt = now
     local map = backdrop.map
+    -- Where each system is on the screen, once for the four corners.
+    local sx, sy = {}, {}
+    for id = 1, #map.graph.systems do sx[id], sy[id] = map:screenOf(id) end
     local best, bestScore, scores = nil, math.huge, {}
     for i, c in ipairs(CORNERS) do
         local x0 = c.dx < 0 and x - gap - w or x + gap
@@ -167,13 +178,11 @@ local function placeLabel(backdrop, x, y, w, h, gap)
         local x1, y1 = x0 + w, y0 + h
         local score = 0
         local function inside(px, py) return px >= x0 and px <= x1 and py >= y0 and py <= y1 end
-        for id = 1, #map.graph.systems do
-            local px, py = map:screenOf(id)
-            if px and inside(px, py) then score = score + 3 end
+        for id = 1, #sx do
+            if sx[id] and inside(sx[id], sy[id]) then score = score + 3 end
         end
         for _, link in ipairs(map.graph.links) do
-            local ax, ay = map:screenOf(link.a)
-            local bx, by = map:screenOf(link.b)
+            local ax, ay, bx, by = sx[link.a], sy[link.a], sx[link.b], sy[link.b]
             if ax and bx then
                 for k = 1, 3 do
                     local f = k / 4
