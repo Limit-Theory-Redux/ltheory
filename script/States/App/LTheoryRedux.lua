@@ -1740,7 +1740,7 @@ function LimitTheoryRedux:newGame(seed, scenario)
         -- The galaxy is generated before the star system's bodies: it turns behind the rest.
         SolarSystemVisualizer.onProgress = function(done, total)
             if not job.backdrop and self.galaxy then
-                job.backdrop = UIPageLoadingGame.backdropOfGalaxy(self.galaxy, self.galaxySystem)
+                job.backdrop = UIPageLoadingGame.backdropOfGalaxy(self.galaxy, self.galaxySystem, nil, "YOU START IN")
             end
             job.fraction = 0.05 + 0.85 * done / math.max(1, total)
             job.label = done < total and format("Generating the star system (%d of %d bodies)", math.floor(done), total)
