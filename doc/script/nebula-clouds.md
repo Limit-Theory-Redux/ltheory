@@ -1,6 +1,6 @@
 # Local nebula and dust clouds
 
-Soft clouds of gas and dust that hang beside some planets. They are thicker patches of the space haze: lit by the star, shaded on their far side, broken into wisps and lanes. A ship can fly into one.
+Emission nebulae that hang beside some planets: glowing gas gathered into filaments and sheets, brightest along the rims that face the star, with dark lanes of dust through it. A ship can fly into one.
 
 - **Generation settings:** `script/Config/Gen/NebulaCloudConfig.lua` (`Config.gen.nebulaClouds`).
 - **Look settings:** `Config.render.spaceLight.nebulaClouds` in `script/Config/Render/SpaceLightConfig.lua`.
@@ -12,7 +12,7 @@ A cloud is an entity with a `NebulaCloudComponent` (`CelestialEntities.NebulaClo
 - an offset from the cloud's centre;
 - radii, axis-aligned in world space;
 - a density relative to the cloud's. A negative density *carves* the other blobs, cutting lanes and holes;
-- a tint.
+- two colours: the gas's glow where it lies shielded from the star (`color`, deep) and where the star's light ionizes it hard (`glow`, hot).
 
 The cloud's density is `density` (2.5) times the space haze's density at a blob's centre. So a cloud is translucent, not a wall. The component also keeps a bounding radius round its additive blobs, used for culling and for the trigger.
 
@@ -28,7 +28,7 @@ The cloud's density is `density` (2.5) times the space haze's density at a blob'
 - **Additive blobs:** 7–11, within 55% of the cloud's radius from its centre, each 35–70% of the cloud's size across its long axis.
 - **Carving blobs:** 2–4, within 45% of the cloud's radius, and smaller (20–45%).
 - **Shape:** each blob has one long axis and two shorter ones, at 35–80% of it.
-- **Tint:** each cloud picks one of four (cool emission, warm dust, pale gas, magenta) and varies it per blob.
+- **Colours:** each cloud picks one of the `palettes` (a deep and a hot glow: hydrogen-alpha's red-pink with oxygen's teal, the same leaning teal, or a warmer one with sulphur's orange, all muted) and varies it per blob.
 
 **Triggers.** Each cloud gets a sphere trigger (`Trigger.CreateSphere`) in the physics world, the size of its bounding radius. `NebulaCloudSystem:isInside(rb)` takes the bodies that trigger holds (Rapier's broad phase) and checks the cloud's density where the body is. `NebulaCloudSystem:densityAt(pos)` gives the density of all clouds at a point.
 
@@ -47,13 +47,15 @@ Every frame `CelestialLightingSystem` asks `NebulaCloudSystem:blobsNear(eye, max
 3. Any slots left go to further additive blobs.
 4. The list ends sorted near to far.
 
-**In the fog's grid.** The clouds are part of the space fog: `light/fog_fill` evaluates the blobs at every froxel of its grid, beside the haze and the ion storms ([the renderer guide](../engine/renderer.md#the-space-fog) has the passes). At each froxel:
-- **Density:** `(1 - r²)²` inside each additive blob's ellipsoid, times what the carving blobs leave there.
-- **Wisps:** three octaves of value noise, at a quarter, a tenth and a twenty-fifth of the haze's finest cell. The finer two are warped by the coarse one, so the smooth shells break into filaments and knots. `wispiness` (0.8) sets how much. An octave finer than a froxel across gives its mean; along the view rays, each frame samples another depth in the froxel and the grid keeps a blend of the frames, so the wisps average out there instead of flickering.
-- **Starlight:** dimmed by the planets' shadows, by the star's shadow map, and by the blob's own dust between the froxel and the star (`selfShadow`, 0.8). That is what makes the far side dark. A third of the light falls off four times slower, standing in for light scattered many times inside the dust.
-- **Scattering:** the starlight scatters with a forward lobe (Henyey-Greenstein g = 0.4, plus a constant floor), times `scatter`. The nebula's own light adds `ambient` (0.6).
-- **Colour:** times the blob's tint.
+**In the fog's grid.** The clouds are part of the space fog: `light/fog_fill` works them out at every froxel of its grid, beside the haze and the ion storms ([the renderer guide](../engine/renderer.md#the-space-fog) has the passes). Their forms come from the fog's noise volume at two scales (`cellScales`: 1500 and 400 units per cell); noise finer than a froxel gives its mean. At each froxel:
+- **How much cloud:** `(1 - r²)²` inside each additive blob's ellipsoid, times what the carving blobs leave there. The large forms eat into it where it thins out, so a cloud's edge is ragged rather than round.
+- **Gas:** gathered along the creases of ridged noise, warped by the large forms, into filaments and sheets. `wispiness` (0.8) sets how much.
+- **Dust:** lanes where a second large field runs high, frayed by the fine one, with soft edges. `dust` (0.7) sets how much.
+- **The star's light:** dimmed by the planets' shadows, by the star's shadow map, and by the cloud between the froxel and the star (`selfShadow`, 0.8): the blobs' depth toward the star, and a short probe toward it through the gas's own forms. So the near side of each filament is lit and its lee is not, which makes crisp rims.
+- **Glow:** the gas glows by itself where the star's light ionizes it: dim where it is shielded, steeply brighter along the lit rims, and brightest where it is densest (with its density squared). Its colour runs from the deep glow to the hot one with the light it gets, in patches; `glow` (0.9) sets how bright.
+- **Dust light:** the dust scatters a little of the star's light, forward (Henyey-Greenstein g = 0.4, plus a constant floor, times `scatter`), and of the nebula's own (`ambient`), in a muted shade of the cloud's colour.
+- **Opacity:** glowing gas is thin (`gasOpacity`, 0.35); the dust dims what lies behind it far more (`dustOpacity`, 2.0).
 
-The grid accumulates the froxels from the eye. A cloud's light is not veiled by the haze in front of it: a cloud stands out of the haze, because it *is* the haze, thickened. Its dust dims everything behind it, the haze's light included.
+The grid accumulates the froxels from the eye. A cloud's light is not veiled by the haze in front of it: a cloud stands out of the haze. Its gas and dust dim everything behind it, the haze's light included.
 
-**Through surfaces.** Everything takes the fog at its own depth: the lighting composite for the opaque scene, and each translucent shader for itself (`applyFog`). A planet and its atmosphere and ring therefore sit in a cloud together, and a cloud in front of them veils all three alike. The grid has 160 froxels across the screen, so a cloud's edge and its finest wisps are as sharp as a froxel.
+**Through surfaces.** Everything takes the fog at its own depth: the lighting composite for the opaque scene, and each translucent shader for itself (`applyFog`). A planet and its atmosphere and ring therefore sit in a cloud together, and a cloud in front of them veils all three alike. A cloud's edge and its finest filaments are as sharp as a froxel of the grid (160 across the screen at high quality).
