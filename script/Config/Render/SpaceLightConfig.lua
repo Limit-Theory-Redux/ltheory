@@ -26,8 +26,9 @@ Config.render.spaceLight = {
         },
         wispContrast = 0.9,                  -- how much the nebula wisps thicken and thin the medium (0..1)
         cellScale    = 6000,                 -- world units per cell of the haze's noise (its finer octaves: halves of it)
-        stormSun     = 0.18,                 -- how much of the star's light the storms' lumps catch
+        stormSun     = 0.35,                 -- how much of the star's light the storms' lumps catch
         history      = 0.85,                 -- how much of the previous frames each froxel keeps (smooths the slices)
+        detailHistory = 0.85,                -- how much of the previous frames the nebulae's and storms' detail keeps
         historyCut   = 2000,                 -- world units the eye moves in a frame that drop the history (a jump)
     },
     -- Screen-space ambient occlusion of the ambient light and planetshine
@@ -64,6 +65,11 @@ Config.render.spaceLight = {
         cascades        = { 0.12, 3.0, 40.0 },
         depthRange      = 150,           -- how far along the light casters are kept (world units, either side)
         casterMaxRadius = 5,             -- bigger bodies don't cast into the map
+        -- Casters with levels of detail (asteroids spawned as entities) draw, per cascade, the
+        -- coarsest whose grid cell is at most this many texels, and none where they cover
+        -- fewer texels than this
+        casterTexelsPerCell = 2,
+        casterMinTexels  = 4,
         normalOffset    = 1.5,           -- a receiver is pushed off its surface by this many texels
         depthBias       = 1.5,           -- and tested with this much slack (texels)
         -- The dust of asteroid fields (rings, belts) round the eye, one of the
