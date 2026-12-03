@@ -85,6 +85,13 @@ Config.render.speedFeel = {
     travelBend = {
         charge = 1.0,     -- the shimmer's strength at a full charge
     },
+    -- Third person: under the drive only this much of the radial blur is left (the ship and its
+    -- gas stay sharp; the warp round them shows the speed), and space bends round the ship at
+    -- `warp` of the warp's strength (gently, not across the whole view)
+    thirdPerson = {
+        travelBlur = 0.15,
+        warp       = 0.3,
+    },
     -- First person: the camera is in the ship and the middle of the view is
     -- where you look; these multiply the travel overlay, the radial blur and
     -- the ring's size on screen (and with it the dust's bubble)
