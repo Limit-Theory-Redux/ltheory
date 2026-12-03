@@ -437,8 +437,11 @@ end
 function SpeedFeelSystem:updatePostFx(cfg, cues, intensity, fp)
     local fx = RenderCoreSystem.motionFx
     local d = self.drive
+    -- Under the drive in third person only a hint of the blur is left: the ship and its gas stay
+    -- sharp, and the view keeps the warp round them rather than a tunnel.
+    local travelBlur = cfg.radialBlur.travel * (fp and 1 or cfg.thirdPerson.travelBlur)
     fx.radialBlur = cues.radialBlur
-        and intensity * (cfg.radialBlur.boost * d.boost + cfg.radialBlur.travel * d.travel)
+        and intensity * (cfg.radialBlur.boost * d.boost + travelBlur * d.travel)
         * (fp and fp.radialBlur or 1) or 0
     fx.aberration = cues.aberration
         and intensity * (cfg.aberration.boosting * d.boosting + cfg.aberration.travel * d.travel) or 0

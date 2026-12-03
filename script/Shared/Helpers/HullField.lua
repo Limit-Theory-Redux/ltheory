@@ -16,7 +16,7 @@ local MAX_CELLS_ALONG = 56
 -- The most cells a field has along each axis (the size of a slot of `HullFieldAtlas`).
 HullField.MAX_CELLS = { CELLS_ACROSS, CELLS_ACROSS, MAX_CELLS_ALONG }
 -- Margin round the hull's box, in its radius: beside it, ahead of the nose (-z) and behind (+z).
-local MARGIN_SIDE, MARGIN_FRONT, MARGIN_BACK = 1.6, 1.2, 2.4
+local MARGIN_SIDE, MARGIN_FRONT, MARGIN_BACK = 1.6, 1.2, 4.5
 -- The distances a field holds, in the hull's radius: from `LOW` (deep inside) to `LOW + SPAN`.
 HullField.LOW, HullField.SPAN = -1.0, 5.0
 
