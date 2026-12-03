@@ -37,11 +37,12 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 ---@field ring (fun(system: GalaxySystem): number|nil, number, number, number)|nil r, g, b, a of a wide ring
 --- round the system, outside a marker's; nil for none
 ---@field label (fun(system: GalaxySystem): string|nil)|nil A name to write next to the system
----@field haze boolean|nil A soft glow of the galaxy behind its systems: a wide faint light round each
---- system that adds up where they crowd, cool at the thin rim and warm in the dense core
+---@field haze boolean|nil A soft glow of the galaxy behind its systems: wide faint lights over cells of
+--- nearby systems, stronger the more systems a cell holds, cool at the thin rim and warm in the core
 ---@field hazeColor (fun(system: GalaxySystem): number, number, number)|nil The haze's colour round a
 --- system instead (a faction's, say, for territory)
 ---@field glow boolean|nil A soft halo round each dot, brighter where the galaxy is dense
+---@field tintLinks boolean|nil Links in their ends' colours, fainter, instead of white by kind
 ---@field backdrop boolean|nil Deep space behind the galaxy, filling the box: a dark gradient towards
 --- the edges, a few faint distant nebulae and a field of tiny stars (from the galaxy's seed) that
 --- shift a little as the galaxy turns
@@ -97,8 +98,9 @@ local GalaxyMap = Class("GalaxyMap", function(self, graph)
     -- Reused for every draw call: Imm copies the colour.
     self.ink = Color(1, 1, 1, 1)
     self.glow = Color(1, 1, 1, 0.35)
-    -- Where each system was drawn, by id (the last draw).
-    self.screenX, self.screenY = {}, {}
+    -- Where each system was drawn, by id (the last draw), its size and colour there.
+    self.screenX, self.screenY, self.sizes = {}, {}, {}
+    self.colorR, self.colorG, self.colorB = {}, {}, {}
 end)
 
 GalaxyMap.PALETTE = PALETTE
@@ -245,34 +247,30 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
         options.fixedFit)
     local ink, glow = self.ink, self.glow
 
-    -- The haze, under the links and systems: wide faint lights that add up where systems crowd.
-    if options.haze then
-        local reach = 4 * (graph.medianLink > 0 and graph.medianLink or 1) * scale
-        for i, s in ipairs(graph.systems) do
-            local x, y = project(xs[i], ys[i], zs and zs[i])
-            local d = s.density
-            local r, g, b
-            if options.hazeColor then
-                r, g, b = options.hazeColor(s)
-            else
-                r = HAZE_COOL[1] + (HAZE_WARM[1] - HAZE_COOL[1]) * d
-                g = HAZE_COOL[2] + (HAZE_WARM[2] - HAZE_COOL[2]) * d
-                b = HAZE_COOL[3] + (HAZE_WARM[3] - HAZE_COOL[3]) * d
-            end
-            DrawEx.PointGlow(x, y, reach, paint(glow, r, g, b, 0.1 + 0.16 * d))
-        end
+    -- Each system's colour, once: the links take their ends' colours when tinted.
+    local n = #graph.systems
+    local cr, cg, cb = self.colorR, self.colorG, self.colorB
+    for i, s in ipairs(graph.systems) do
+        if options.color then cr[i], cg[i], cb[i] = options.color(s) else cr[i], cg[i], cb[i] = self:clusterColor(s) end
     end
 
-    -- Links first, under the systems.
+    -- The haze, under the links and systems.
+    if options.haze then self:drawHaze(xs, ys, zs, project, scale, options) end
+
+    -- Links, under the systems: by kind, or tinted by their ends' colours.
     for _, link in ipairs(graph.links) do
-        local ax, ay = project(xs[link.a], ys[link.a], zs and zs[link.a])
-        local bx, by = project(xs[link.b], ys[link.b], zs and zs[link.b])
+        local la, lb = link.a, link.b
+        local ax, ay = project(xs[la], ys[la], zs and zs[la])
+        local bx, by = project(xs[lb], ys[lb], zs and zs[lb])
         local r, g, b, a
         if options.linkColor then r, g, b, a = options.linkColor(link) end
+        if not r and options.tintLinks and link.kind ~= "wild" then
+            r, g, b = 0.5 * (cr[la] + cr[lb]), 0.5 * (cg[la] + cg[lb]), 0.5 * (cb[la] + cb[lb])
+            a = link.kind == "tree" and 0.5 or 0.32
+        end
         if not r then
             local c = LINK_COLORS[link.kind] or LINK_COLORS.extra
-            if link.kind ~= "wild" and not options.color
-                and graph.systems[link.a].cluster ~= graph.systems[link.b].cluster then
+            if link.kind ~= "wild" and not options.color and graph.systems[la].cluster ~= graph.systems[lb].cluster then
                 c = LINK_COLORS.between
             end
             r, g, b, a = c[1], c[2], c[3], c[4]
@@ -280,29 +278,40 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
         Imm.Line(ax, ay, bx, by, paint(ink, r, g, b, a), link.kind == "wild" and 1.5 or 1.2)
     end
 
-    local n = #graph.systems
+    -- The systems: where each goes and how big, then all the halos (additive) and then all the dots
+    -- (alpha), so that each pass draws in one batch.
     local big = n <= 30 and 6 or (n <= 150 and 4 or 2.6)
     local dot = DOT_SIZE[options.points or "normal"]
-    local highlight = options.highlight
-    if highlight == nil then highlight = graph.start end
-    local screenX, screenY = self.screenX, self.screenY
+    local screenX, screenY, sizes = self.screenX, self.screenY, self.sizes
     for i, s in ipairs(graph.systems) do
         local x, y, near = project(xs[i], ys[i], zs and zs[i])
         screenX[i], screenY[i] = x, y
-        local r, g, b
-        if options.color then r, g, b = options.color(s) else r, g, b = self:clusterColor(s) end
         local sizeScale = options.size and options.size(s) or 1
-        local size = big * (0.7 + 0.6 * s.density) * (1 + 0.9 * near) * sizeScale
-        if dot then
-            local d = dot * sizeScale
-            if options.glow then
-                DrawEx.PointGlow(x, y, d * 4.5, paint(glow, r, g, b, 0.22 + 0.35 * s.density))
+        sizes[i] = dot and dot * sizeScale or big * (0.7 + 0.6 * s.density) * (1 + 0.9 * near) * sizeScale
+    end
+    if not dot or options.glow then
+        for i, s in ipairs(graph.systems) do
+            if dot then
+                DrawEx.PointGlow(screenX[i], screenY[i], sizes[i] * 4.5, paint(glow, cr[i], cg[i], cb[i], 0.22 + 0.35 * s.density))
+            else
+                DrawEx.PointGlow(screenX[i], screenY[i], sizes[i] * 4, paint(glow, cr[i], cg[i], cb[i], 0.35))
             end
-            Imm.Rect(x - 0.5 * d, y - 0.5 * d, d, d, paint(ink, r, g, b, 1))
-        else
-            DrawEx.PointGlow(x, y, size * 4, paint(glow, r, g, b, 0.35))
-            DrawEx.Circle(x, y, size, paint(ink, r, g, b, 1))
         end
+    end
+    for i = 1, n do
+        local d, x, y = sizes[i], screenX[i], screenY[i]
+        if dot then
+            Imm.Rect(x - 0.5 * d, y - 0.5 * d, d, d, paint(ink, cr[i], cg[i], cb[i], 1))
+        else
+            DrawEx.Circle(x, y, d, paint(ink, cr[i], cg[i], cb[i], 1))
+        end
+    end
+
+    -- Markers and labels on top.
+    local highlight = options.highlight
+    if highlight == nil then highlight = graph.start end
+    for i, s in ipairs(graph.systems) do
+        local x, y, size = screenX[i], screenY[i], sizes[i]
         if options.ring then
             local rr, rg, rb, ra = options.ring(s)
             if rr then
@@ -313,7 +322,7 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
         local marker = options.marker and options.marker(s)
         if i == highlight or marker then
             local ring = math.max(size, 3)
-            Imm.Shape(Shape.Ring, x - ring * 3, y - ring * 3, ring * 6, ring * 6, paint(ink, r, g, b, 1), ring * 2.4)
+            Imm.Shape(Shape.Ring, x - ring * 3, y - ring * 3, ring * 6, ring * 6, paint(ink, cr[i], cg[i], cb[i], 1), ring * 2.4)
             if marker == "capital" then DrawEx.Circle(x, y, ring * 0.8, paint(ink, 1, 1, 1, 1)) end
         end
         local label = options.label and options.label(s)
@@ -321,8 +330,49 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
     end
 end
 
+---The haze: systems gathered into cells about two links wide, each cell a wide faint light whose
+---strength grows with the systems in it. The core is brightest, the arms glow faintly, the thin rim
+---hardly. One light a cell, not a system: a few hundred lights for a thousand systems.
+function GalaxyMap:drawHaze(xs, ys, zs, project, scale, options)
+    local graph = self.graph
+    local link = graph.medianLink > 0 and graph.medianLink or 1
+    local size = 2 * link
+    local cells, list = {}, {}
+    for i, s in ipairs(graph.systems) do
+        local key = (math.floor(xs[i] / size) + 2048) * 4096 + (math.floor(ys[i] / size) + 2048)
+        if zs then key = key * 64 + (math.floor(zs[i] / size) + 32) end
+        local c = cells[key]
+        if not c then
+            c = { 0, 0, 0, 0, 0, 0, 0, 0 } -- x, y, z, count, density, r, g, b
+            cells[key] = c
+            list[#list + 1] = c
+        end
+        c[1], c[2], c[3], c[4], c[5] = c[1] + xs[i], c[2] + ys[i], c[3] + (zs and zs[i] or 0), c[4] + 1, c[5] + s.density
+        if options.hazeColor then
+            local r, g, b = options.hazeColor(s)
+            c[6], c[7], c[8] = c[6] + r, c[7] + g, c[8] + b
+        end
+    end
+    local reach = 3.2 * link * scale
+    local glow = self.glow
+    for _, c in ipairs(list) do
+        local k = c[4]
+        local x, y = project(c[1] / k, c[2] / k, c[3] / k)
+        local r, g, b
+        if options.hazeColor then
+            r, g, b = c[6] / k, c[7] / k, c[8] / k
+        else
+            local d = math.sqrt(c[5] / k)
+            r = HAZE_COOL[1] + (HAZE_WARM[1] - HAZE_COOL[1]) * d
+            g = HAZE_COOL[2] + (HAZE_WARM[2] - HAZE_COOL[2]) * d
+            b = HAZE_COOL[3] + (HAZE_WARM[3] - HAZE_COOL[3]) * d
+        end
+        DrawEx.PointGlow(x, y, reach * (1 + 0.12 * math.sqrt(k)), paint(glow, r, g, b, math.min(0.45, 0.07 + 0.05 * k)))
+    end
+end
+
 -- The unit circle's points for the soft discs' polygons.
-local DISC_SIDES = 40
+local DISC_SIDES = 28
 local DISC_COS, DISC_SIN = {}, {}
 for i = 0, DISC_SIDES do
     DISC_COS[i], DISC_SIN[i] = math.cos(i / DISC_SIDES * 2 * math.pi), math.sin(i / DISC_SIDES * 2 * math.pi)
@@ -350,16 +400,18 @@ function GalaxyMap:drawBackdrop(x0, y0, w, h, yaw)
     if not self.backdrop then
         local rng = RNG.Create((self.graph.seed or 1) + 7919)
         local stars, nebulae = {}, {}
-        for i = 1, 420 do
+        for i = 1, 320 do
             -- Most faint, a few bright; a few bigger.
             local b = rng:getUniform() ^ 3
             stars[i] = { rng:getUniform(), rng:getUniform(), 0.15 + 0.85 * b, rng:getUniform() < 0.06 and 2 or 1,
                 0.6 + 0.4 * rng:getUniform() }
         end
-        for i = 1, 5 do
-            local t = NEBULA_TINTS[(i - 1) % #NEBULA_TINTS + 1]
-            nebulae[i] = { rng:getUniform(), rng:getUniform(), 0.2 + 0.25 * rng:getUniform(), t,
-                0.006 + 0.006 * rng:getUniform() }
+        -- Three broad clouds round the middle, behind the galaxy, each its own tint.
+        local first = rng:getInt(1, #NEBULA_TINTS)
+        for i = 1, 3 do
+            local t = NEBULA_TINTS[(first + i - 2) % #NEBULA_TINTS + 1]
+            nebulae[i] = { 0.5 + rng:getUniformRange(-0.24, 0.24), 0.5 + rng:getUniformRange(-0.2, 0.2),
+                0.28 + 0.14 * rng:getUniform(), t, 0.02 + 0.008 * rng:getUniform() }
         end
         self.backdrop = { stars = stars, nebulae = nebulae }
     end
@@ -367,10 +419,10 @@ function GalaxyMap:drawBackdrop(x0, y0, w, h, yaw)
     Imm.Rect(x0, y0, w, h, paint(ink, 0.008, 0.01, 0.022, 1))
     local size = math.max(w, h)
     -- A dim blue light in the middle, darker towards the edges.
-    softDisc(glow, x0 + w * 0.5, y0 + h * 0.5, size * 0.55, 0.1, 0.13, 0.26, 0.03, 12)
+    softDisc(glow, x0 + w * 0.5, y0 + h * 0.5, size * 0.55, 0.1, 0.13, 0.26, 0.04, 8)
     for _, n in ipairs(self.backdrop.nebulae) do
         local c = n[4]
-        softDisc(glow, x0 + n[1] * w, y0 + n[2] * h, n[3] * size, c[1], c[2], c[3], n[5], 12)
+        softDisc(glow, x0 + n[1] * w, y0 + n[2] * h, n[3] * size, c[1], c[2], c[3], n[5], 8)
     end
     -- Far stars drift a little with the turn (their depth), each wrapping round the box.
     local shift = yaw / (2 * math.pi) * 0.08
