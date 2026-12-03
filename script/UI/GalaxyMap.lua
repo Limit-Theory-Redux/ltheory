@@ -157,7 +157,7 @@ end
 ---A function from galaxy coordinates to screen x, y and nearness (-0.5 far .. 0.5 near), fitting
 ---the points into the box.
 ---With `focus` ({x, y, z} of a point), the view's middle moves `focusAmount` of the way to it, and
----the scale grows by `zoom`.
+---the scale grows by `zoom`. Returns the projection and its scale (pixels per galaxy unit).
 function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch, fixedFit, focus, focusAmount, zoom)
     local cy, sy = math.cos(yaw), math.sin(yaw)
     local ct, st = math.cos(tilt), math.sin(tilt)
@@ -200,7 +200,7 @@ function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch, fixed
     return function(x, y, z)
         local u, v, d = rot(x, y, z)
         return x0 + w * 0.5 + (u - cx) * scale, y0 + h * 0.5 - (v - cyy) * scale, d * depthScale
-    end
+    end, scale
 end
 
 ---Sets the reused colour to r, g, b, a.
