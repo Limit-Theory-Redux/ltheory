@@ -9,12 +9,14 @@ Config.gen.nebulaClouds = {
     carves          = { 2, 4 },      -- carving blobs per cloud (lanes and holes)
     flatten         = { 0.35, 0.8 }, -- a blob's shortest radius against its longest
     density         = 2.5,           -- x the space haze's density at a blob's centre (translucent, not a wall)
-    -- The dust's tints: cool emission, warm dust, pale gas (each cloud picks one,
-    -- then varies it per blob); mixed with the nebula's hue when lit
-    tints = {
-        { 0.55, 0.75, 1.00 },
-        { 1.00, 0.70, 0.45 },
-        { 0.85, 0.80, 0.75 },
-        { 0.95, 0.55, 0.85 },
+    -- The gas's glow, as pairs: `deep` where the gas lies shielded from the star,
+    -- `hot` where the star's light ionizes it hard (each cloud picks a pair, then
+    -- varies it per blob). Emission nebulae, kept muted: hydrogen-alpha's red-pink
+    -- with oxygen's teal (Eagle), the same leaning teal (Veil), and a warmer one
+    -- with sulphur's orange (Carina).
+    palettes = {
+        { deep = { 0.85, 0.36, 0.42 }, hot = { 0.46, 0.78, 0.80 } },
+        { deep = { 0.42, 0.62, 0.78 }, hot = { 0.85, 0.48, 0.52 } },
+        { deep = { 0.80, 0.46, 0.30 }, hot = { 0.55, 0.78, 0.76 } },
     },
 }
