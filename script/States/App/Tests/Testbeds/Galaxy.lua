@@ -8,7 +8,8 @@
 -- Keys: N new seed, S size, C connection, K clustering, W wild links, D 2D/3D, V view (map,
 -- topological, clusters, side), F colour (cluster, topology, density, habitability, danger,
 -- resources, ruleset, region), P system size (normal, small, tiny: links show better), left/right turn a 3D
--- galaxy, up/down tilt it, R turns it on its own, H stretches its height in the side view.
+-- galaxy, up/down tilt it, R turns it on its own, H stretches its height in the side view, G the
+-- galaxy's haze, glowing dots and deep space behind.
 --
 -- Environment (all optional):
 --   LTHEORY_GALAXY_SEED        the seed (default 1)
@@ -28,6 +29,7 @@
 --   LTHEORY_GALAXY_TILT        a 3D galaxy's tilt from straight above, degrees (default 60)
 --   LTHEORY_GALAXY_POINTS      normal, small or tiny: how large systems are drawn
 --   LTHEORY_GALAXY_STRETCH     the side view's height stretch (default 1: true scale)
+--   LTHEORY_GALAXY_PRETTY      1 for the galaxy's haze, glowing dots and deep space behind (G)
 --   LTHEORY_GALAXY_DENSITY     the placement's density weight (0 even, 1 following the density)
 --   LTHEORY_GALAXY_BENCH       sizes to time (e.g. "100,1000"), logged, then quits
 -- Design: doc/script/galaxy.md
@@ -102,6 +104,7 @@ function GalaxyTest:onInit()
     self.spin = false
     self.points = os.getenv('LTHEORY_GALAXY_POINTS') or "normal"
     self.stretch = tonumber(os.getenv('LTHEORY_GALAXY_STRETCH')) or 1
+    self.pretty = os.getenv('LTHEORY_GALAXY_PRETTY') == "1"
 
     local bench = os.getenv('LTHEORY_GALAXY_BENCH')
     if bench then
@@ -219,6 +222,7 @@ function GalaxyTest:onInput(data)
     if Input:isPressed(Button.KeyboardV) then self.view = cycle(VIEWS, self.view) end
     if Input:isPressed(Button.KeyboardP) then self.points = cycle(POINT_SIZES, self.points) end
     if Input:isPressed(Button.KeyboardH) then self.stretch = cycle(STRETCHES, self.stretch) end
+    if Input:isPressed(Button.KeyboardG) then self.pretty = not self.pretty end
     if Input:isPressed(Button.KeyboardF) then
         self.color = cycle(self:colorModes(), self.color)
     end
@@ -319,6 +323,21 @@ function GalaxyTest:drawStats(x, y)
     self.font:draw("arrows turn/tilt  R spin  H side view height", x, ky + 2 * lineH, dim)
 end
 
+---The map's draw time (the Lua side, issuing the draw calls), logged as a mean every 120 frames
+---after the first 30.
+---@param seconds number
+function GalaxyTest:timeDraw(seconds)
+    self.drawFrames = (self.drawFrames or 0) + 1
+    if self.drawFrames <= 30 then return end
+    self.drawSum = (self.drawSum or 0) + seconds
+    self.drawWorst = math.max(self.drawWorst or 0, seconds)
+    if (self.drawFrames - 30) % 120 == 0 then
+        Log.Info("Galaxy draw: %d systems, view %s, pretty %s: mean %.2f ms, worst %.2f ms (120 frames)",
+            #self.graph.systems, self.view, tostring(self.pretty), self.drawSum / 120 * 1000, self.drawWorst * 1000)
+        self.drawSum, self.drawWorst = 0, 0
+    end
+end
+
 function GalaxyTest:onRender(data)
     Application.onRender(self, data)
     if self.done or not self.graph then return end
@@ -327,10 +346,13 @@ function GalaxyTest:onRender(data)
         Imm.Rect(0, 0, W, H, Color(0.015, 0.018, 0.03, 1))
         local panel = 400
         local x0, y0, w, h = panel, 10, W - panel - 10, H - 20
+        local clock = TimeStamp.Now()
         self.map:draw(x0, y0, w, h, {
             view = self.view, color = self:colorFunction(), points = self.points,
             yaw = self.yaw, tilt = self.tilt, stretch = self.stretch,
+            haze = self.pretty, glow = self.pretty, backdrop = self.pretty, tintLinks = self.pretty,
         })
+        self:timeDraw(clock:getElapsed())
         self.titleFont:draw("Galaxy", 20, 30, Color(0.95, 0.96, 1, 1))
         self:drawStats(20, 40)
     end)
