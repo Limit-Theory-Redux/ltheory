@@ -14,7 +14,8 @@ local libphx = require('libphx').lib
 --
 -- Fields: `shader` (required), `size`, `format`, `params` (a `Params` struct),
 -- `inputs` (a list of `{ view, sampler }`, group-3 slots 0..3), `label`,
--- `mips` (cubes: generate the mip chain). `TexGen.CubeInto` fills an existing
+-- `mips` (cubes: generate the mip chain). `TexGen.CubeJob` generates a cube a step at a time
+-- (spread over frames). `TexGen.CubeInto` fills an existing
 -- cube: `TexGen.CubeInto(cube, { shader = ..., params = ..., inputs = ... })`.
 
 local function describe(opts)
@@ -38,6 +39,20 @@ function onDef_TexGen(t, mt)
         local desc = describe(opts)
         local _instance = libphx.TexGen_Cube(Renderer, desc, opts.size, opts.format, opts.mips and 0 or 1)
         local cube = Core.ManagedObject(_instance, libphx.TexCube_Free)
+        if opts.mips then cube:genMipmap() end
+        return cube
+    end
+
+    -- A cube generated a step at a time (`job:step(Renderer, seconds)` until it returns true), then
+    -- `TexGen.FinishCubeJob(job, opts)` for the cube (its mip chain made when `opts.mips`).
+    t.CubeJob = function(opts)
+        local desc = describe(opts)
+        local _instance = libphx.TexGen_CubeJob(Renderer, desc, opts.size, opts.format, opts.mips and 0 or 1)
+        return Core.ManagedObject(_instance, libphx.TexGenJob_Free)
+    end
+
+    t.FinishCubeJob = function(job, opts)
+        local cube = Core.ManagedObject(libphx.TexGenJob_Cube(job), libphx.TexCube_Free)
         if opts.mips then cube:genMipmap() end
         return cube
     end

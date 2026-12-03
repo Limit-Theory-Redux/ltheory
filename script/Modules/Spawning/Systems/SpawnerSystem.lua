@@ -12,6 +12,7 @@ local HullStyles          = require("Shared.Definitions.HullStyleDefs")
 local OreField            = require("Shared.Helpers.OreField")
 local SaveKeys            = require("Core.Save.SaveKeys")
 local SaveArchetypes      = require("Core.Save.SaveArchetypes")
+local FrameScheduler      = require("Shared.Tools.FrameScheduler")
 local Economy             = require("Modules.Economy.Components")
 local EconomySetup        = require("Modules.Economy.Managers.EconomySetup")
 local AccountManager      = require("Modules.Economy.Managers.AccountManager")
@@ -329,7 +330,8 @@ function SpawnerSystem:factionEntryOf(leader)
     return nil
 end
 
----A station of an economic kind, with its production, market, credits and stock.
+---A station of an economic kind, with its production, market, credits and stock. In a task (New
+---Game's), the frames are drawn between the steps of its build (`FrameScheduler:checkpoint`).
 ---@param spec { kind: string, position: Position, name: string|nil, seed: integer|nil, radiusM: number|nil, owner: Entity|nil, hullHealth: number|nil }
 ---@return Entity station
 function SpawnerSystem:spawnStation(spec)
@@ -345,8 +347,10 @@ function SpawnerSystem:spawnStation(spec)
             generation = HullStyles.stationGenerationOf(style, spec.kind) },
     })
     -- The generator scales a mesh of its own size: the body is rescaled to the radius asked for.
+    FrameScheduler:checkpoint()
     local body = handle.rigidBody
     body:setScale(body:getScale() * radius / body:getBoundingRadius())
+    FrameScheduler:checkpoint()
     local health = handle.root:get(CoreComponents.Health)
     if health then
         health:setMaxHealth(spec.hullHealth or self.stationHullHealth)
@@ -476,6 +480,7 @@ function SpawnerSystem:spawnAgent(spec)
     local kind = assert(ShipKinds[spec.kind], "SpawnerSystem: no ship kind " .. tostring(spec.kind))
     local name = spec.name or self:nextName(kind.name)
     local handle, battery, seed, hullConfig = self:buildHull(kind, spec, name)
+    FrameScheduler:checkpoint()
     local ship = handle.root
     if not ship:get(ConstructComponents.TravelDrive) then ship:add(ConstructComponents.TravelDrive()) end
     if not ship:get(ConstructComponents.ControlInput) then ship:add(ConstructComponents.ControlInput()) end
@@ -765,7 +770,8 @@ end
 ---Builds the star system's planned economy (`EconomyLayoutComponent`, from its generation) into the
 ---scene: the factions, each with a leader that owns its stations and ships, and their relations to
 ---each other where the plan has them (a history's), the stations, the ore fields, and the ships, their
----numbers scaled by `density` (1 as planned, 0 none).
+---numbers scaled by `density` (1 as planned, 0 none). Run in a task (New Game's), it lets the frames
+---be drawn between one station or ship and the next (`FrameScheduler:checkpoint`).
 ---@param planets Entity[] The system's planets
 ---@param density number|nil
 ---@return boolean populated False without a layout, planets or density
@@ -786,6 +792,7 @@ function SpawnerSystem:populate(planets, density)
         local stations = {}
         for _, place in ipairs(plan.stations) do
             stations[#stations + 1] = self:spawnStation({ kind = place.kind, position = positionOf(planets, place), owner = leader, seed = rng:get31() })
+            FrameScheduler:checkpoint()
         end
         -- A faction without stations gathers its ships at its place, round it.
         local gather = #stations == 0 and plan.place and positionOf(planets, plan.place)
@@ -804,6 +811,7 @@ function SpawnerSystem:populate(planets, density)
                 if position then
                     self:spawnAgent({ kind = ships[1], position = position, owner = leader,
                         seed = self:designSeed(leader, ShipKinds[ships[1]], rng) })
+                    FrameScheduler:checkpoint()
                 end
             end
         end
@@ -821,6 +829,7 @@ function SpawnerSystem:populate(planets, density)
             centre = positionOf(planets, field), halfExtent = 1.0, count = field.count,
             minRadius = 0.06, maxRadius = 0.1, gap = 0.25, quantity = 400, regrowPerSecond = 0.5, item = field.item,
         })
+        FrameScheduler:checkpoint()
     end
     if layout.marauders then
         local plan = layout.marauders
@@ -835,6 +844,7 @@ function SpawnerSystem:populate(planets, density)
             local angle = i * 2 * math.pi / plan.pirates
             self:spawnAgent({ kind = "Fighter", owner = boss,
                 position = Position(den.x + math.cos(angle) * spread, den.y, den.z + math.sin(angle) * spread) })
+            FrameScheduler:checkpoint()
         end
     end
     -- Independents start by the stations in turn.
@@ -844,6 +854,7 @@ function SpawnerSystem:populate(planets, density)
             index = index + 1
             local station = self.stations[(index - 1) % #self.stations + 1].entity
             self:spawnAgent({ kind = independent.kind, position = self:besideStation(station, 20 + index), seed = independent.seed })
+            FrameScheduler:checkpoint()
         end
     end
     return true
