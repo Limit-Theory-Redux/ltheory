@@ -137,6 +137,7 @@ Decision 4: the history should be found, not only read on a loading screen.
 6. Placing remnants in the start system: derelicts and wreck fields from its `remnants`.
 7. The model saved with the game, and the live-faction mapping kept.
 8. The strategic layer: restrict, a slow tick, lift as projects, the game-time RNG stream (section 3).
+   Planned in detail in [`strategic-endpoints.md`](strategic-endpoints.md).
 9. Remnants placed in every system as it is visited, and archives and research caches once research
    exists.
 10. A New Game setting for the settling difficulty, and how much of the galaxy the player knows at
