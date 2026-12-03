@@ -1406,9 +1406,31 @@ function RenderCoreSystem:packNebulae(p, eye)
     p.blobSelfShadow, p.blobWisp = clouds.selfShadow, clouds.wispiness
 end
 
---- The nebulae's detail at the downsampled resolution (light/fog_detail) into `target`: what the
---- froxel grid can't hold of them (their filaments, rims and lanes), with the backdrop's terms
---- from the grid's `sky` atlas, for the composite.
+--- The ion storms in `fogVolumes` into a fog pass's Params (light/fog_fill, light/fog_detail;
+--- include/storm): up to 4, camera-relative, with their look and the time they churn by.
+---@param p ffi.cdata*
+---@param eye Position
+function RenderCoreSystem:packStorms(p, eye)
+    local volumes = self.fogVolumes
+    local n = math.min(#volumes, 4)
+    for i = 1, n do
+        local v, b = volumes[i], (i - 1) * 4
+        p.storms[b], p.storms[b + 1], p.storms[b + 2], p.storms[b + 3] = v.x - eye.x, v.y - eye.y, v.z - eye.z, v.radius
+        p.stormLook[b], p.stormLook[b + 1], p.stormLook[b + 2] = v.depth, v.seed, v.flash
+        p.stormStrike[b], p.stormStrike[b + 1], p.stormStrike[b + 2] = v.sx - eye.x, v.sy - eye.y, v.sz - eye.z
+        p.stormStrike[b + 3] = v.reach
+    end
+    p.stormCount = n
+    p.stormSun = Config.render.spaceLight.fog.stormSun
+    local t, f = self.fogVolumeTint, self.fogVolumeFlash
+    p.stormTint.x, p.stormTint.y, p.stormTint.z = t[1], t[2], t[3]
+    p.lightningColor.x, p.lightningColor.y, p.lightningColor.z = f[1], f[2], f[3]
+    p.time = Engine:getTime() % 1000
+end
+
+--- The nebulae's and the storms' detail at the downsampled resolution (light/fog_detail) into
+--- `target`: what the froxel grid can't hold of them (their filaments, rims, lanes and wisps),
+--- with the backdrop's terms from the grid's `sky` atlas, for the composite.
 ---@param target Tex2D
 ---@param depth any the linear depth view
 ---@param sky Tex2D light/fog_integrate's outSky
@@ -1429,6 +1451,7 @@ function RenderCoreSystem:fogDetail(target, depth, sky, eye)
     p.grid.x, p.grid.y = atlases.x, atlases.y
     packOccluders(p, light and light.occluders)
     self:packNebulae(p, eye)
+    self:packStorms(p, eye)
     pass:drawFullscreen()
     pass:finish()
 end
@@ -1467,7 +1490,6 @@ function RenderCoreSystem:fogGrid(eye)
     p.grid.w = self:fogQuality().halfRate and atlases.frame % 2 or -1
     self:packFogHistory(p, eye)
     p.wispContrast = fog.wispContrast
-    p.time = Engine:getTime() % 1000
 
     -- Where the eye sits in the haze's noise
     packNoiseOrigin(p.hazeOrigin, eye, fog.cellScale)
@@ -1476,21 +1498,7 @@ function RenderCoreSystem:fogGrid(eye)
     packShadow(p, self.shadowFrame)
     self:packNebulae(p, eye)
 
-    -- The ion storms (camera-relative)
-    local volumes = self.fogVolumes
-    local n = math.min(#volumes, 4)
-    for i = 1, n do
-        local v, b = volumes[i], (i - 1) * 4
-        p.storms[b], p.storms[b + 1], p.storms[b + 2], p.storms[b + 3] = v.x - eye.x, v.y - eye.y, v.z - eye.z, v.radius
-        p.stormLook[b], p.stormLook[b + 1], p.stormLook[b + 2] = v.depth, v.seed, v.flash
-        p.stormStrike[b], p.stormStrike[b + 1], p.stormStrike[b + 2] = v.sx - eye.x, v.sy - eye.y, v.sz - eye.z
-        p.stormStrike[b + 3] = v.reach
-    end
-    p.stormCount = n
-    p.stormSun = fog.stormSun
-    local t, f = self.fogVolumeTint, self.fogVolumeFlash
-    p.stormTint.x, p.stormTint.y, p.stormTint.z = t[1], t[2], t[3]
-    p.lightningColor.x, p.lightningColor.y, p.lightningColor.z = f[1], f[2], f[3]
+    self:packStorms(p, eye)
     pass:drawFullscreen()
     pass:finish()
 
