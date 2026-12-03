@@ -14,8 +14,10 @@ flat out vec4 vStyle;
 flat out vec2 vMeta;
 
 /* The vertex of the quad at `t` (0 at a, 1 at b) on `side` (-1 or 1); false when the whole line is
-   behind the eye. `along0` offsets the pixels along (a dash pattern continued over segments). */
-bool mapLineVertex(vec3 va, vec3 vb, float t, float side, float width, float along0, out vec4 position) {
+   behind the eye. `along0` offsets the pixels along (a dash pattern continued over segments). With
+   `caps` 0 the quad stops at the ends: the segments of a closed curve meet there, and caps would add
+   their light again where they overlap. */
+bool mapLineVertex(vec3 va, vec3 vb, float t, float side, float width, float along0, float caps, out vec4 position) {
   float nearZ = -max(mapScale.x * 1e-4, 1e-9);
   if (va.z > nearZ && vb.z > nearZ) {
     position = MAP_CULLED;
@@ -33,9 +35,10 @@ bool mapLineVertex(vec3 va, vec3 vb, float t, float side, float width, float alo
   vec2 dir = len > 1e-4 ? d / len : vec2(1.0, 0.0);
   vec2 nrm = vec2(-dir.y, dir.x);
   float extent = 0.5 * width + max(3.0, width * 2.0);
-  vec2 p = mix(sa, sb, t) + nrm * side * extent + dir * (t * 2.0 - 1.0) * extent;
+  vec2 p = mix(sa, sb, t) + nrm * side * extent + dir * (t * 2.0 - 1.0) * extent * caps;
   position = vec4(p / half_, 0.5, 1.0);
-  vLine = vec2(side * extent, along0 + t * len + (t * 2.0 - 1.0) * extent);
-  vMeta = vec2(along0 + len, mapOrigin.w);
+  vLine = vec2(side * extent, along0 + t * len + (t * 2.0 - 1.0) * extent * caps);
+  // Without caps nothing lies past the ends: the length is never exceeded.
+  vMeta = vec2(caps > 0.0 ? along0 + len : 1e9, mapOrigin.w);
   return true;
 }

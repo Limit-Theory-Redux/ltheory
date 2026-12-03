@@ -61,7 +61,7 @@ void main() {
   vec3 va = (mapView * vec4(pa + mapOrigin.xyz, 1.0)).xyz;
   vec3 vb = (mapView * vec4(pb + mapOrigin.xyz, 1.0)).xyz;
   vec4 position;
-  mapLineVertex(va, vb, t, side, style.x, 0.0, position);
+  mapLineVertex(va, vb, t, side, style.x, 0.0, 1.0, position);
   gl_Position = position;
   float dist = -(t < 0.5 ? va.z : vb.z);
   vColor = vec4(color.rgb, color.a * mapFade.y * mapDepthFade(max(dist, 0.0), 0.25));

@@ -28,7 +28,7 @@ void main() {
   vec3 va = (mapView * vec4(pa, 1.0)).xyz;
   vec3 vb = (mapView * vec4(pb, 1.0)).xyz;
   vec4 position;
-  mapLineVertex(va, vb, vertex_uv.x, vertex_uv.y * 2.0 - 1.0, 1.0, 0.0, position);
+  mapLineVertex(va, vb, vertex_uv.x, vertex_uv.y * 2.0 - 1.0, 1.0, 0.0, 1.0, position);
   gl_Position = position;
   // A drop line longer than a few hundred pixels (its plane far off, deep in a zoom) fades out
   // along its length instead of crossing the screen.

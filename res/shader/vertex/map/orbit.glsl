@@ -33,7 +33,7 @@ void main() {
   float along0 = vertex_position.x * 6.2831853 * radiusPx;
   float t = vertex_uv.x;
   vec4 position;
-  mapLineVertex(va, vb, t, vertex_uv.y * 2.0 - 1.0, u.w, along0, position);
+  mapLineVertex(va, vb, t, vertex_uv.y * 2.0 - 1.0, u.w, along0, 0.0, position);
   gl_Position = position;
   vColor = vec4(color.rgb, color.a * mapFade.y);
   vStyle = vec4(u.w, 0.0, v.w, 0.0);

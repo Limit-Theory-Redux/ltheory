@@ -62,6 +62,8 @@ local RESCAN_SECONDS = 1.0
 local DOUBLE_CLICK_SECONDS = 0.35
 local PICK_PX = 16
 local MAX_GALAXY_LABELS = 45
+-- Territory names drawn at most: the largest territories'.
+local MAX_REGION_NAMES = 40
 -- Space kept round a label, pixels (design).
 local LABEL_PAD = 4
 -- The label grid's cell, pixels: placed labels are kept by the cells they cover.
@@ -1661,7 +1663,9 @@ function MapView:drawRegions(alpha)
         end)
         self.regionOrder = self.regions
     end
-    for _, r in ipairs(self.regions) do
+    -- The largest ones only: past them a name has no room anyway, and each costs a placement.
+    for idx, r in ipairs(self.regions) do
+        if idx > MAX_REGION_NAMES and self.filter.key ~= r.key then goto continue end
         local n = #r.ids
         if n >= 3 then
             local x, y = cam:project(r.x, plane + (r.y - plane) * hs, r.z)
@@ -1686,6 +1690,7 @@ function MapView:drawRegions(alpha)
                 end
             end
         end
+        ::continue::
     end
 end
 

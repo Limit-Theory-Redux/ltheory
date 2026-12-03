@@ -51,7 +51,7 @@ return MapMode {
             out.marker = MapMode.Marker.Ruins
         end
         if cradles(data)[id] then
-            out.rr, out.rg, out.rb, out.ra = CRADLE[1], CRADLE[2], CRADLE[3], 0.85
+            out.rr, out.rg, out.rb, out.ra = CRADLE[1], CRADLE[2], CRADLE[3], 0.5
         end
     end,
     link = function(_, _, out)
