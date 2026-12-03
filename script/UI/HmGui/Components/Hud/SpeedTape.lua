@@ -20,7 +20,7 @@
 -- Sizes are pixels at 1080p and scale with the window height, so the arc keeps
 -- its radius relative to the screen on any aspect ratio. `centre` and `scale`
 -- override where the reticle is and that scale (the test app shows several
--- tapes at once).
+-- tapes at once). `opacity` fades the whole tape (1 by default).
 --
 -- Colours and looks are in `UIComponent.SpeedTape.style` (below); change a
 -- value there and every tape follows from the next frame. One tape can have
@@ -49,6 +49,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---@field visible boolean|nil
 ---@field centre (fun(): number, number)|nil the reticle's screen position; default the window's centre
 ---@field scale number|(fun(): number)|nil sizes relative to 1080p; default window height / 1080
+---@field opacity (fun(): number)|nil how much the tape shows, 0 to 1; default 1
 ---@field style table|nil this tape's own colours and looks: only the values that differ from `UIComponent.SpeedTape.style`
 
 -- Geometry, in pixels at 1080p.
@@ -194,6 +195,7 @@ local function new(_, args)
         scale = args.scale or function() return Window:height() / 1080 end,
     }
     local centreOf = args.centre or function() return 0.5 * Window:width(), 0.5 * Window:height() end
+    local opacityOf = args.opacity or function() return 1 end
     tape.style = args.style
 
     tapeCount = tapeCount + 1
@@ -273,9 +275,11 @@ local function new(_, args)
     end
 
     function tape:render()
-        if not input or not self.state.visible() then
+        local opacity = opacityOf()
+        if not input or opacity <= 0 or not self.state.visible() then
             return
         end
+        local function faded(c, a) return Color(c.r, c.g, c.b, c.a * a * opacity) end
 
         local scale = self.state.scale()
         local style = currentStyle()
@@ -299,7 +303,7 @@ local function new(_, args)
         local function arc(color, width, from, to, look, inset)
             local radius = r - (inset or 0) * scale
             local start = angleAt(from)
-            Gui:arc(color, width * scale, start, angleAt(to) - start)
+            Gui:arc(faded(color, 1), width * scale, start, angleAt(to) - start)
             Gui:setFixedSize(2 * radius, 2 * radius)
             Gui:setPosition(cx - radius, cy - radius)
             Gui:setShapeFade(270, fadeVisible, fadeGone)
@@ -386,8 +390,8 @@ local function new(_, args)
             local a = math.rad(angleAt(at))
             local x = cx + r * math.sin(a) - LABEL_GAP * scale
             local y = cy - r * math.cos(a)
-            textAt(text, labelFont, labelSize, Color(color.r, color.g, color.b, color.a * alpha * fade),
-                x, y, LABEL_WIDTH * scale, LABEL_HEIGHT * scale)
+            textAt(text, labelFont, labelSize, faded(color, alpha * fade), x, y, LABEL_WIDTH * scale,
+                LABEL_HEIGHT * scale)
         end
         label("BOOST", 0.5 * (maxAt + boostAt), style.boost, style.boostLabelAlpha)
         label("TRAVEL MODE", 0.5 * (boostAt + topAt), style.travel, style.travelLabelAlpha)
@@ -398,8 +402,9 @@ local function new(_, args)
         local tagFont = Cache.Font(TAG_FONT, tagSize)
         local tint = mix(color, { 1, 1, 1 }, style.tag.textTint)
         textAt(UniverseScaleConfig:formatSpeed(input.speed) .. " " .. TAG_POINTER, tagFont, tagSize,
-            Color(tint[1], tint[2], tint[3], 1.0), cx - r - TAG_TIP_GAP * scale, cy,
-            tagFont:getSize2(TAG_WIDEST_TEXT).x, TAG_HEIGHT * scale, Color(color[1], color[2], color[3], glow))
+            Color(tint[1], tint[2], tint[3], opacity), cx - r - TAG_TIP_GAP * scale, cy,
+            tagFont:getSize2(TAG_WIDEST_TEXT).x, TAG_HEIGHT * scale,
+            Color(color[1], color[2], color[3], glow * opacity))
 
         -- All the neon first, then every core line on top of it (see STYLE).
         for _, piece in ipairs(pieces) do
