@@ -1,6 +1,8 @@
 -- New Game's galaxy step (for a galaxy scenario): the galaxy's settings, and a live 3D preview of the
 -- galaxy the game will generate from the Universe Seed and these settings, regenerated as they change
--- (it takes milliseconds). Drag the preview to turn it; it turns slowly on its own.
+-- (it takes milliseconds). The preview looks like the galaxy testbed's map (`UI/GalaxyMap`): cluster
+-- colours, small dots for large galaxies, the map filling its box. Drag it to turn and tilt it; it
+-- turns slowly on its own.
 
 ---@type UIView
 local NewgameGalaxyView = UICore.View {
@@ -19,7 +21,10 @@ local FIELD_W = 340
 
 -- The panel and the preview box in it, design pixels (the box relative to the panel).
 local PANEL_X, PANEL_Y, PANEL_W, PANEL_H = 432, 52, 1508, 1018
-local BOX_X, BOX_Y, BOX_W, BOX_H = 520, 80, 940, 800
+local BOX_X, BOX_Y, BOX_W, BOX_H = 450, 40, 1018, 890
+
+-- Above this many systems the preview draws plain dots (as the testbed's small systems).
+local SMALL_DOTS = 150
 
 local VIEWS = { { name = "3D map", view = "map" }, { name = "Side", view = "side" },
     { name = "Topological", view = "topo" }, { name = "Clusters", view = "clusters" } }
@@ -34,7 +39,7 @@ local preview = {
     view = 1,
     color = 1,
     yaw = 0.6,
-    tilt = math.rad(62),
+    tilt = math.rad(60),
     drag = nil,     -- the mouse's last position while dragging
 }
 
@@ -83,8 +88,8 @@ local function drawPreview()
     local n = #preview.graph.systems
     preview.map:draw(x + 8, y + 8, w - 16, h - 16, {
         view = VIEWS[preview.view].view, color = COLORS[preview.color].fn,
-        points = n > 400 and "small" or "normal", yaw = preview.yaw, tilt = preview.tilt,
-        tiltFlat = true, fixedFit = true, labels = true,
+        points = n > SMALL_DOTS and "small" or "normal", yaw = preview.yaw, tilt = preview.tilt,
+        tiltFlat = true, labels = true,
     })
 end
 
@@ -123,7 +128,8 @@ function NewgameGalaxyView:onUpdate(data)
     if mouse:isDown(MouseControl.Left) then
         if preview.drag then
             preview.yaw = preview.yaw + (p.x - preview.drag.x) * 0.008
-            preview.tilt = math.max(0, math.min(math.pi, preview.tilt + (p.y - preview.drag.y) * 0.008))
+            -- From straight above to edge-on, as the testbed's tilt.
+            preview.tilt = math.max(0, math.min(math.pi / 2, preview.tilt + (p.y - preview.drag.y) * 0.008))
             preview.drag = { x = p.x, y = p.y }
         elseif p.x >= x and p.x <= x + w and p.y >= y and p.y <= y + h then
             preview.drag = { x = p.x, y = p.y }
@@ -244,7 +250,7 @@ NewgameGalaxyView:addContent(UIComponent.MenuScreen {
                     text = "Drag the galaxy to turn it."
                 },
                 UIComponent.MenuLabel {
-                    x = BOX_X, y = BOX_Y + BOX_H + 16, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                    x = BOX_X, y = BOX_Y + BOX_H + 12, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                     text = summaryText
                 },
             }
