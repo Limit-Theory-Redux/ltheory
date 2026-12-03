@@ -50,6 +50,9 @@ local ScreenProjection         = require('Shared.Helpers.ScreenProjection')
 local EntityPosition           = require('Shared.Helpers.EntityPosition')
 local AsteroidFieldSystem      = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local GeneralActions           = require('Input.ActionBindings.GeneralActions')
+local PhotoActions             = require('Input.ActionBindings.PhotoActions')
+local PhotoModeSystem          = require('Modules.Cameras.Systems.PhotoModeSystem')
+local CinematicDirector        = require('Modules.Cameras.Systems.CinematicDirector')
 local CursorManager            = require('Input.CursorManager')
 local Rulesets                 = require('Config.Gen.Rulesets')
 local UniverseManager          = require('Modules.CelestialObjects.Managers.UniverseManager')
@@ -253,6 +256,14 @@ function LimitTheoryRedux:createMenuBackground()
     self.menuOrbitPitch = 0.25
     self.menuOrbitRadius = planetRadius * 4.0
     self:updateMenuCamera(0)
+
+    -- Attract mode: the cinematic camera films the menu's star system. Render
+    -- validation captures keep the fixed orbit (they must not depend on time),
+    -- unless LTHEORY_CINEMATIC asks for the director.
+    local capture = os.getenv('LTHEORY_CAPTURE') ~= nil
+    if Config.render.cinematic.attractMode and (not capture or os.getenv('LTHEORY_CINEMATIC')) then
+        CinematicDirector:start(true)
+    end
 end
 
 --- Advance the menu camera on its orbit around the menu planet.
@@ -282,6 +293,7 @@ end
 --- Tear down the menu background before the game builds its own scene.
 function LimitTheoryRedux:cleanupMenuBackground()
     if not self.menuWorld then return end
+    CinematicDirector:reset()
 
     if self.universe then
         -- Bodies must leave the physics world before their entities die.
@@ -681,6 +693,9 @@ end
 --- system and (unless kept) the player's ship.
 ---@param keepShip boolean|nil
 function LimitTheoryRedux:destroyScene(keepShip)
+    -- Their cameras go with the scene
+    PhotoModeSystem:reset()
+    CinematicDirector:reset()
     require('Modules.Rendering.Systems.SpeedFeelSystem'):disable()
     if self.scenario and self.scenario.teardown then
         self.scenario.teardown(self)
@@ -995,7 +1010,11 @@ function LimitTheoryRedux:onRender(data)
         -- Menu phase: the background star system renders through the modern
         -- core first; the HmGui pages draw on top via Gui:draw below.
         if self.menuWorld then
-            self:updateMenuCamera(data:deltaTime())
+            if CinematicDirector:isActive() then
+                CinematicDirector:update()
+            else
+                self:updateMenuCamera(data:deltaTime())
+            end
             CelestialLightingSystem:update(self.starEntity)
             RenderCoreSystem:render(data)
         end
@@ -1005,11 +1024,15 @@ function LimitTheoryRedux:onRender(data)
         return
     end
 
+    CinematicDirector:update()
     CelestialLightingSystem:update(self.starEntity)
     local overlay = self:updateAutopilotOverlay()
 
+    -- Photo mode and the cinematic camera film without the HUD
+    local filming = PhotoModeSystem:isActive() or CinematicDirector:isActive()
+
     -- The HUD text (In_Game view) hides with the HUD toggle and in the 3D map.
-    UIViewInGame:setHudShown(not self.hudHidden and self.mapMode ~= 2)
+    UIViewInGame:setHudShown(not self.hudHidden and self.mapMode ~= 2 and not filming)
 
     if self.mapMode == 2 then
         SystemMap3D:collectEntities(self.map3DState, self.playerShip)
@@ -1031,7 +1054,7 @@ function LimitTheoryRedux:onRender(data)
             Gui:draw()
             -- These draw after Gui:draw, so they'd sit on top of the pause menu,
             -- the Controls screen and the docked screens: hide them while those are open.
-            local showHud = not self.hudHidden and not self.pauseMenuOpen and not self.dockedView
+            local showHud = not self.hudHidden and not self.pauseMenuOpen and not self.dockedView and not filming
             -- Name labels next to planets, stations and the nearest asteroids:
             -- the Show HUD Indicator Names setting.
             local showLabels = showHud and GameState.ui.showIndicatorNames
@@ -1070,6 +1093,7 @@ function LimitTheoryRedux:onRender(data)
                     ScreenProjection.active(flightProjector), overlay.route[1], overlay.shipPos)
             end
             if self.mapMode == 0 and showHud then self:drawAimMarker() end
+            PhotoModeSystem:drawPanel()
         end)
     end
 end
@@ -1121,6 +1145,8 @@ function LimitTheoryRedux:onInput(data)
 
     if not self.playerShip then return end
     local dt = data:deltaTime()
+
+    if self:handleFilmingInput(realDt) then return end
 
     -- Escape toggles the pause menu (Return to Game / Controls / Settings /
     -- Back to Main Menu / Exit); from the Controls and Settings screens it
@@ -1232,6 +1258,87 @@ function LimitTheoryRedux:onInput(data)
     end
 end
 
+--- Photo mode (O) and the cinematic camera (I): their keys while one is on,
+--- in place of the flight's. Escape leaves either. In a map, or with a menu
+--- open, they don't start.
+---@param realDt number wall-clock seconds since the last frame
+---@return boolean consumed the frame's input went to photo mode or the cinematic camera
+function LimitTheoryRedux:handleFilmingInput(realDt)
+    PhotoActions.Toggle:update(realDt)
+    PhotoActions.Cinematic:update(realDt)
+    PhotoActions.NextShot:update(realDt)
+    self:runPhotoScript()
+
+    local free = not self.pauseMenuOpen and self.mapMode == 0
+    if PhotoActions.Toggle:isPressed() and (free or PhotoModeSystem:isActive()) then
+        if CinematicDirector:isActive() then CinematicDirector:stop() end
+        PhotoModeSystem:toggle(self.playerShip)
+        if not PhotoModeSystem:isActive() then self:resumeFlightCamera() end
+    elseif PhotoActions.Cinematic:isPressed() and (free or CinematicDirector:isActive()) then
+        if PhotoModeSystem:isActive() then PhotoModeSystem:exit() end
+        if CinematicDirector:isActive() then
+            CinematicDirector:stop()
+            self:resumeFlightCamera()
+        else
+            CinematicDirector:start()
+        end
+    end
+
+    local photo, cinematic = PhotoModeSystem:isActive(), CinematicDirector:isActive()
+    if not (photo or cinematic) then return false end
+
+    if Input:isPressed(ApplicationBindings.Escape) then
+        if photo then PhotoModeSystem:exit() else CinematicDirector:stop() end
+        self:resumeFlightCamera()
+        return true
+    end
+    -- The ship's keys rest (the player's camera controller is off: the active camera is the film's)
+    self.player:setInputBlocked(true)
+    if photo then
+        PhotoModeSystem:handleInput(realDt)
+    elseif PhotoActions.NextShot:isPressed() then
+        CinematicDirector:nextShot()
+    end
+    return true
+end
+
+--- Back to the player's camera mode, its controller and cursor, after filming.
+function LimitTheoryRedux:resumeFlightCamera()
+    self.player:setInputBlocked(false)
+    self.player:setMode(self.player:getMode())
+    if self.dockedView then CursorManager:free() end
+end
+
+--- Scripted photo runs (captures, checks): LTHEORY_PHOTO=<frame>[:<actions>]
+--- opens photo mode at that game frame, then does the comma-separated
+--- PhotoModeSystem actions one a frame; `~<n>` waits n frames
+--- (e.g. "60:Grade,Letterbox,~30,FocusPick").
+--- LTHEORY_CINEMATIC_GAME=<frame> starts the cinematic camera at that frame.
+function LimitTheoryRedux:runPhotoScript()
+    self.photoFrame = (self.photoFrame or 0) + 1
+    if self.photoScript == nil then
+        local spec = os.getenv('LTHEORY_PHOTO') or ''
+        local frame, actions = spec:match('^(%d+):?(.*)$')
+        self.photoScript = { frame = tonumber(frame), actions = {} }
+        for name in (actions or ''):gmatch('[^,]+') do table.insert(self.photoScript.actions, name) end
+        self.photoScript.cinematic = tonumber(os.getenv('LTHEORY_CINEMATIC_GAME') or '')
+    end
+    local script = self.photoScript
+    if script.cinematic and self.photoFrame == script.cinematic then CinematicDirector:start() end
+    if not script.frame or self.photoFrame < script.frame then return end
+    if self.photoFrame == script.frame then
+        PhotoModeSystem:enter(self.playerShip)
+    elseif (script.waitUntil or 0) <= self.photoFrame and #script.actions > 0 then
+        local action = table.remove(script.actions, 1)
+        local wait = tonumber(action:match('^~(%d+)$'))
+        if wait then
+            script.waitUntil = self.photoFrame + wait
+        else
+            PhotoModeSystem:act(action)
+        end
+    end
+end
+
 --- PreSim: bookkeeping, then the writers of the ships' control input.
 ---@param data EventData
 function LimitTheoryRedux:onPreSim(data)
@@ -1251,6 +1358,7 @@ end
 --- docking still on its way in.
 function LimitTheoryRedux:updateDocking()
     if self.pauseMenuOpen or self.mapMode > 0 then return end
+    if PhotoModeSystem:isActive() or CinematicDirector:isActive() then return end
     if ShipActions.Dock:isPressed() then
         if not PlayerDockingSystem:dock() and PlayerDockingSystem:isDocked() then PlayerDockingSystem:undock() end
     elseif ShipActions.Undock:isPressed() then
