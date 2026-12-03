@@ -19,6 +19,7 @@ Config.render.spaceLight = {
         -- `halfRate` each frame fills every other slice, the others keep the frame before's
         quality      = "high",
         qualities    = {
+            ultra  = { grid = 240, halfRate = false },
             high   = { grid = 160, halfRate = false },
             medium = { grid = 128, halfRate = true },
             low    = { grid = 96, halfRate = true },
@@ -44,8 +45,8 @@ Config.render.spaceLight = {
         maxBlobs     = 16,   -- the nearest blobs the fog takes (the shader's array size)
         glow         = 0.9,  -- how bright the gas glows (per unit of its density, in the star's full light)
         gasOpacity   = 0.35, -- how much the gas dims what lies behind it (glowing gas is thin)
-        dust         = 0.7,  -- how much dust runs through the gas in lanes (0..1)
-        dustOpacity  = 2.0,  -- how much the dust dims what lies behind it
+        dust         = 0.5,  -- how much dust runs through the gas in lanes (0..1)
+        dustOpacity  = 1.4,  -- how much the dust dims what lies behind it
         scatter      = 0.6,  -- how much of the star's light the dust scatters toward the eye
         ambient      = 0.4,  -- how much of the nebula's light it scatters
         selfShadow   = 0.8,  -- how deep the star's light reaches into a cloud (higher: shallower)

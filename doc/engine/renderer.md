@@ -206,7 +206,8 @@ holds no fog (`noFogGrid`) is bound at the start of each frame and whenever the
 fog is off, so the calls are always safe and cost one fetch then.
 
 **The grid.** The quality's `grid` froxels across the screen (`fog.qualities`:
-160 at high, 128 at medium, 96 at low; `RenderCoreSystem:fogQuality`, or
+240 at ultra, 160 at high, the default, 128 at medium, 96 at low;
+`RenderCoreSystem:fogQuality`, or
 `LTHEORY_FOG_QUALITY` for a run), as many down as the
 screen's aspect gives, and 64 slices by distance from the eye, exponential (thin
 near the eye, thick far away) out to 2e5 units. Each atlas holds a slice per 2D

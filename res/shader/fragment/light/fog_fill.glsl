@@ -208,11 +208,11 @@ vec3 nebulaGas(vec3 p, float env, float footprint) {
   vec4 big = noiseAt(nebulaOrigin.xyz + p / nebulaOrigin.w, footprint / nebulaOrigin.w);
   vec3 warp = vec3(big.a - 0.5, big.r - 0.5, big.a - big.r) * 1.5;
   vec4 fine = noiseAt(nebulaDetail.xyz + p / nebulaDetail.w + warp, footprint / nebulaDetail.w);
-  float ridge = smoothstep(0.3, 0.85, mix(big.g, fine.g, 0.6));
+  float ridge = smoothstep(0.35, 0.85, mix(big.g, fine.g, 0.65));
   // Ragged where the cloud thins out: the large forms eat into its edge
   float body = smoothstep(0.15, 0.75, env * (0.6 + 0.9 * big.r));
-  float gas = env * body * mix(1.0, 2.6 * ridge * ridge, blobWisp);
-  float dust = env * nebulaLook.w * smoothstep(0.42, 0.72, big.a + 0.35 * (fine.r - 0.5));
+  float gas = env * body * mix(1.0, 3.2 * ridge * ridge * ridge, blobWisp);
+  float dust = env * nebulaLook.w * smoothstep(0.53, 0.73, big.a + 0.35 * (fine.r - 0.5));
   return vec3(gas, dust, clamp(0.5 + 0.9 * (fine.a - 0.5) + 0.6 * (big.r - 0.5), 0.0, 1.0));
 }
 
@@ -342,8 +342,8 @@ void main() {
       // The gas glows by itself where the star's light ionizes it: mostly dim,
       // bright and hot along the rims facing the star, the bright parts where it
       // is densest (it glows with its density squared, per unit of it).
-      float ion = 0.07 + 1.9 * lit * lit * lit;
-      float heat = clamp(smoothstep(0.35, 0.95, lit) * (0.55 + 0.9 * here.z), 0.0, 1.0);
+      float ion = 0.25 + 1.4 * lit * lit;
+      float heat = clamp(smoothstep(0.15, 0.7, lit) * (0.3 + 1.2 * here.z), 0.0, 1.0);
       vec3 hue = mix(deep, hot, heat);
       hue = mix(vec3(dot(hue, vec3(0.2126, 0.7152, 0.0722))), hue, 0.75);
       vec3 glow = hue * (nebulaLook.x * ion * min(gas, 2.5));
