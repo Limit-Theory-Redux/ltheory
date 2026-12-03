@@ -9,7 +9,8 @@
    A storm is a cluster of lobes (a broad base, shoulders, towers rising toward
    the star, an anvil on the tallest) in a sphere, filled with billowing lumps
    dense with crisp cauliflower skins, ragged at its edge; its outer fringe thins
-   out, so what lies behind shows faintly through it. Like a cumulus it is lit from outside: its lumps' skins glow in its own colour and catch the
+   out, so what lies behind shows faintly through it. Seen from inside, its
+   cores open into pockets, thinner and brighter round darker walls. Like a cumulus it is lit from outside: its lumps' skins glow in its own colour and catch the
    star's light on the side facing the star, while their cores, buried under the
    cloud around them, stay dark; its shaded bases are a deeper blue-violet, its
    lit tops near white. Charged streaks run through it, lightning flickers
@@ -19,7 +20,8 @@
    noiseAt): storms, stormLook, stormStrike, stormTint, lightningColor, stormSun,
    lightDir, lightColor and time.
 
-     stormCloud(q, seed, fine, wisps)  the cloud at q in the storm's unit sphere
+     stormCloud(q, seed, fine, wisps, pockets)
+                                       the cloud at q in the storm's unit sphere
      stormCharge(q, seed, fine)        its charged streaks
      stormMedia(k, p, footprint, vis, light, sigma)
                                        storm k at camera-relative p: light sent
@@ -86,7 +88,7 @@ float stormBody(vec3 q, float seed, out vec3 centre) {
 // the finest scale. `fine` is the
 // froxel's size in the storm's radii: noise finer than it gives its mean. `wisps` false
 // leaves the wisps out (the probes toward the star: their shade is soft anyway).
-float stormCloud(vec3 q, float seed, float fine, bool wisps) {
+float stormCloud(vec3 q, float seed, float fine, bool wisps, float pockets) {
   if (dot(q, q) >= 1.0) return 0.0;
   vec3 centre;
   float body = stormBody(q, seed, centre);
@@ -106,6 +108,12 @@ float stormCloud(vec3 q, float seed, float fine, bool wisps) {
   // The outer fringe thins out (the stars and what lies behind show faintly through it)
   d *= mix(0.2, 1.0, smoothstep(0.05, 0.55, body));
   if (!wisps) return d * mix(1.0, 0.45, 0.6 * (1.0 - d));
+  // Pockets deep inside (thinner and so brighter, round denser darker walls), at
+  // the scale one sees across inside the storm, as much as `pockets` (0..1)
+  if (pockets > 0.0) {
+    float pocket = noiseAt(w * 3.5 - drift * 1.5 + 11.0, fine * 7.0).b;
+    d *= mix(1.0, mix(0.3, 1.0, smoothstep(0.3, 0.65, pocket)), pockets * smoothstep(0.5, 0.8, body));
+  }
   // Cauliflower: small billows eat into the lumps' skins (hardly into their cores)
   float bumps = noiseAt(w * 9.0 + drift * 2.0, fine * 18.0).b;
   d = clamp((d - 0.6 * (1.0 - bumps) * (1.0 - d)) / max(1.0 - 0.6 * (1.0 - bumps) * (1.0 - d), 0.1), 0.0, 1.0);
@@ -132,14 +140,14 @@ vec3 stormShade(int k, vec3 q, float fine, float vis) {
   // The probes are soft: the finest noise gives its mean
   float probeFine = max(fine, 0.07);
   // Two probes toward the star: the lump's own shade, and the lumps beyond it
-  float nearD = stormCloud(q + lightDir * 0.06, seed, probeFine, false);
-  float farD = stormCloud(q + lightDir * 0.25, seed, probeFine, false);
+  float nearD = stormCloud(q + lightDir * 0.06, seed, probeFine, false, 0.0);
+  float farD = stormCloud(q + lightDir * 0.25, seed, probeFine, false, 0.0);
   float sun = exp(-1.6 * sigmaR * (nearD * 0.06 + farD * 0.19)) * vis;
   // And one outward, from the centre of its lobe toward the lobe's edge
   vec3 centre;
   stormBody(q, seed, centre);
   vec3 away = q - centre;
-  float outD = stormCloud(q + away * inversesqrt(max(dot(away, away), 1e-4)) * 0.18, seed, probeFine, false);
+  float outD = stormCloud(q + away * inversesqrt(max(dot(away, away), 1e-4)) * 0.18, seed, probeFine, false, 0.0);
   float bare = exp(-sigmaR * 0.18 * outD);
   return vec3(sun, bare, stormCharge(q, seed, fine));
 }
@@ -179,6 +187,12 @@ void stormLight(int k, vec3 p, float d, vec3 shade, out vec3 light, out float si
   light = sigma * (glow + lightningColor.rgb * (lit * 12.0 + flash * 0.5));
 }
 
+// How much of storm k's inner pockets to show: only with the eye inside it (from
+// outside they would only mottle its skin)
+float stormPockets(int k) {
+  return 1.0 - smoothstep(0.8, 1.0, length(storms[k].xyz) / storms[k].w);
+}
+
 // Storm k at camera-relative p, for a footprint (world units) across, under the
 // star's light `vis`: the light it sends toward the eye and its extinction, both
 // per world unit. False where p is outside its cloud.
@@ -189,7 +203,7 @@ bool stormMedia(int k, vec3 p, float footprint, float vis, out vec3 light, out f
   vec3 q = (p - storms[k].xyz) / R;
   if (dot(q, q) >= 1.0) return false;
   float fine = footprint / R;
-  float d = stormCloud(q, stormLook[k].y, fine, true);
+  float d = stormCloud(q, stormLook[k].y, fine, true, stormPockets(k));
   if (d <= 0.0) return false;
   stormLight(k, p, d, stormShade(k, q, fine, vis), light, sigma);
   return true;
