@@ -41,7 +41,7 @@
 const float WIDTH_ROOM = 1.5;
 
 // How much brighter a path is seen straight down its length (the gas looked through).
-const float ALONG_MAX = 2.5;
+const float ALONG_MAX = 1.0;
 
 // How far, in all, the eddies turn over the gas's life (radians at their hearts).
 const float WIND = 12.0;
@@ -145,7 +145,7 @@ void main() {
   float edge = min(across * across, 1.0);
   float side = clamp(1.0 - uv.x * uv.x, 0.0, 1.0);
   float profile = exp(-2.2 * across * across) * side * side;
-  float wisps = smoothstep(0.45 + 0.18 * age + 0.22 * edge, 0.7 + 0.08 * age + 0.12 * edge, n);
+  float wisps = smoothstep(0.35 + 0.18 * age + 0.22 * edge, 0.85 + 0.08 * age + 0.12 * edge, n);
   float clumps = smoothstep(0.3, 0.75, smoothNoise(base, q * 0.3, 0x6d19u));
   float gas = wisps * (0.35 + 0.65 * clumps);
   float core = smoothstep(0.72, 0.9, n) * clumps;
@@ -165,12 +165,12 @@ void main() {
   vec3 col = mix(own, nebCol * 1.5, 0.8 * neb);
   float fade = (1.0 - age) * (1.0 - age);
   // White-hot where it is thickest.
-  col = mix(col, vec3(1.1, 1.1, 1.25), 0.45 * core);
+  col = mix(col, vec3(1.1, 1.1, 1.25), 0.2 * core);
   // Looking along it the eye sees through more of its gas, as down a tube: the flat ribbon, seen
   // ever more edge on, glows that much more (up to `ALONG_MAX` times).
   vec3 V = normalize(pos);
   float across2 = 1.0 - pow(dot(V, normalize(vertNormal)), 2.0);
   float through = clamp(inversesqrt(max(across2, 1e-4)), 1.0, ALONG_MAX);
-  float a = strength * through * profile * ends * fade * (0.08 + 0.92 * gas + 0.6 * core) * (1.0 + 2.0 * neb);
+  float a = strength * through * profile * ends * fade * (0.15 + 0.85 * gas + 0.2 * core) * (1.0 + 2.0 * neb);
   outColor = vec4(col * a, 0.0);
 }

@@ -1427,7 +1427,7 @@ function RenderCoreSystem:travelVolumesPass()
         prev:mipView(0), Samplers.Point)                      -- prevVolume
     local p = allocParams(pass, shader, 'travelVolumes')
     local volumes = self.travelVolumes
-    local n = math.min(#volumes, 8)
+    local n = math.min(#volumes, 12)
     for i = 1, n do
         local v, b = volumes[i], (i - 1) * 4
         p.hullPos[b], p.hullPos[b + 1], p.hullPos[b + 2], p.hullPos[b + 3] = v.x - eye.x, v.y - eye.y, v.z - eye.z, v.scale
@@ -1438,7 +1438,7 @@ function RenderCoreSystem:travelVolumesPass()
         p.fieldHi[b], p.fieldHi[b + 1], p.fieldHi[b + 2], p.fieldHi[b + 3] = v.hi[1], v.hi[2], v.hi[3], v.centerY
         p.fieldSlot[b], p.fieldSlot[b + 1], p.fieldSlot[b + 2], p.fieldSlot[b + 3] = v.slotX, v.slotY, v.nx, v.ny
         p.volumeLook[b], p.volumeLook[b + 1], p.volumeLook[b + 2], p.volumeLook[b + 3] = v.strength, v.stretch, v.dissolve, v.ball
-        p.volumeShape[b], p.volumeShape[b + 1] = v.size or 0.5, v.density or 1
+        p.volumeShape[b], p.volumeShape[b + 1], p.volumeShape[b + 2] = v.size or 0.5, v.density or 1, v.tubeRadius or 0
     end
     p.volumeCount = n
     p.time = Engine:getTime() % 1000
@@ -1450,6 +1450,12 @@ function RenderCoreSystem:travelVolumesPass()
     p.fieldRange.x, p.fieldRange.y = fields.low, fields.span
     local residual = Config.render.travelFx.sheath.volume.residual
     p.march.w, p.fieldRange.z = residual.length, residual.density
+    -- The structure of space the drive trails light up, anchored to the world: the eye's place in
+    -- its cells, wrapped to the noise texture's period (in double precision here, so it holds
+    -- anywhere in a system).
+    local cell = Config.render.travelFx.sheath.paths.cell
+    p.space.x, p.space.y, p.space.z = (eye.x / cell) % 64, (eye.y / cell) % 64, (eye.z / cell) % 64
+    p.space.w = 1 / cell
     pass:drawFullscreen()
     pass:finish()
 

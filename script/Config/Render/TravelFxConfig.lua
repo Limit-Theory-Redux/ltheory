@@ -60,8 +60,12 @@ Config.render.travelFx = {
         -- (world units); drawn `window` of the ship's radii each way from their point nearest the
         -- eye, within `maxDistance` radii, never thinner than `minWidth` of their distance.
         paths = {
-            width = 2.5, spread = 3.0, strength = 0.7, cell = 0.03,
+            width = 2.5, spread = 3.0, strength = 0.25, cell = 0.03,
             window = 1500, maxDistance = 4000, minWidth = 0.002,
+            -- Near the eye (within `near` of the ship's radii) a trail is gas in the volume pass
+            -- instead, its stretch `nearWindow` radii each way from its point nearest the eye,
+            -- marched in at most `nearSteps`, at `nearDensity`; the ribbon takes over toward `near`.
+            near = 400, nearWindow = 250, nearSteps = 12, nearDensity = 0.3,
         },
         maxSheaths = 12,
         maxDistance = 600,
@@ -89,16 +93,17 @@ Config.render.travelFx = {
             --   skip        how many steps' length a step through empty space takes
             --   temporal    each frame marches half the pixels (a checkerboard), the rest as before
             --   maxVolumes  the most ships drawn with it (the nearest; at most `HullFieldAtlas.SLOTS`)
+            --   maxTrails   the most drive trails near the eye drawn as gas (the rest as ribbons)
             --   minPixels   a ship or trace smaller than this on screen (its radius) has none; a
             --               small one takes fewer steps
             quality = "high",
             qualities = {
                 low    = { resolution = 3, maxSteps = 14, stepRadii = 0.6, skip = 3.0, temporal = true,
-                           maxVolumes = 4, minPixels = 28 },
+                           maxVolumes = 4, maxTrails = 0, minPixels = 28 },
                 medium = { resolution = 2, maxSteps = 20, stepRadii = 0.5, skip = 2.5, temporal = true,
-                           maxVolumes = 6, minPixels = 18 },
+                           maxVolumes = 6, maxTrails = 2, minPixels = 18 },
                 high   = { resolution = 2, maxSteps = 28, stepRadii = 0.45, skip = 2.0, temporal = false,
-                           maxVolumes = 8, minPixels = 10 },
+                           maxVolumes = 8, maxTrails = 4, minPixels = 10 },
             },
         },
     },

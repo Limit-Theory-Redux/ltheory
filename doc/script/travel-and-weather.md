@@ -114,7 +114,14 @@ PreSim, its far end following the ship while it is under way. A virtual ship's j
 `DriveTraceSystem:near(pos, range)` finds the paths passing near a point, with how long ago each was
 left: intel that a ship passed there, its ends where it jumped and arrived.
 
-`TravelSheathSystem` draws the paths near the eye (`sheath.paths`) at the end of the alpha pass
+The trails nearest the eye (within `paths.near` of their ship's radii, `maxTrails` of them by the
+quality: none on `low`) are gas in the volume pass, beside the ships' gas in its one space: each its
+stretch of `nearWindow` radii round its point nearest the eye, a soft tube round the line marched in
+at most `nearSteps`, the structure of space in it from the noise texture anchored to the world, so a
+ship's wake flows into its own trail and trails crossing mix; they hand over to the ribbons below
+toward `near`.
+
+`TravelSheathSystem` draws the other paths near the eye (`sheath.paths`) at the end of the alpha pass
 (after see-through meshes such as a planet's rings, which would otherwise paint over them), added to
 the picture, one quad
 each (`vertex/billboard/drive_path.glsl`, `fragment/effect/drive_path.glsl`): a soft ribbon facing
