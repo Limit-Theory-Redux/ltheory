@@ -7,7 +7,8 @@ can read it and share it.
 
 The profile holds the HUD's modes (Roaming, Travel, Combat...). Each mode says
 what shows in it; the player switches between them in flight with the
-[quick switcher](#the-quick-switcher).
+[quick switcher](#the-quick-switcher), and the profile's
+[rules](hud-rules.md) switch them by themselves.
 
 ## The file
 
@@ -41,7 +42,10 @@ what shows in it; the player switches between them in flight with the
   `HudModeIcons.NAMES` and the [UI icons README](../../tools/ui-icons/README.md));
   `switcher`, whether it's on the quick switcher; and its elements as items.
 - **The mode in use:** `mode`. The quick switcher changes it and writes the
-  file, so the game starts in the mode it was left in.
+  file, so the game starts in the mode it was left in. The rules' switches
+  don't write it.
+- **The rules:** `auto`, `pickHolds`, `otherwise`, `conditions` and `rules`
+  say when the HUD switches modes by itself; see [HUD rules](hud-rules.md).
 - **An item:** the element's id and its place (an anchor, a point on the
   1920 x 1080 reference, a size and a text size; see
   [HUD elements](hud-elements.md)). An element that follows things in space has
@@ -92,6 +96,9 @@ all on the quick switcher; the first mode is in use.
 
 ## Settings > HUD
 
+Under the preset and the popup time, the tab has two pages: Modes and
+elements (below), and Switching, for the [rules](hud-rules.md).
+
 - **The preset:** the tab picks it, kept in user.ini as `GameState.ui.hudPreset`.
 - **The popup time:** how long a popup stays after its news
   (`GameState.ui.hudPopupTime`, 5 s by default).
@@ -121,6 +128,8 @@ shows:
 - **The game doesn't pause.** The ship still steers while the wheel is open.
 - **The mode's name** pops up at the top of the screen when the mode changes,
   then fades.
+- **Auto:** while the [rules](hud-rules.md) are on, the wheel's first slot is
+  Auto, which hands the mode back to them.
 - **One mode:** with fewer than two modes on the switcher (Off, Full), holding
   H shows the mode's name and no wheel.
 - **Scale:** the wheel follows the UI Scale setting, as the HUD does.
@@ -135,7 +144,7 @@ movement and a number key for one frame; `input()` reads them from the devices.
 - **The pick wins.** `hud.json` is used while it came from the picked preset. A
   different pick starts the profile over from that preset.
 - **No file:** the picked preset is used. Leaving Settings, Save, or switching
-  modes writes the file.
+  modes by hand writes the file.
 - **A broken file** (not JSON, another format or version, no usable mode): a
   warning is logged and Limited is used. On the next save its text goes to
   `hud_backup.json` before the file is replaced.

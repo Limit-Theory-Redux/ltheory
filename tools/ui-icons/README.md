@@ -45,7 +45,8 @@ reader.
 ## HUD mode icons
 
 `mode-icons.svg` holds the HUD modes' icons (roaming, travel, combat and
-more): white line icons, each a group whose id is its name, drawn on a
+more) and the quick switcher's Auto (`auto`, not one a mode can have): white
+line icons, each a group whose id is its name, drawn on a
 48 x 48 grid marked by an invisible `<name>-box` rectangle.
 `make_mode_icons.py` renders them with the map icons' renderer. It fits the
 grid, not the drawing, to the texture, so every icon keeps its size and place
