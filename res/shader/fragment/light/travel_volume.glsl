@@ -6,7 +6,7 @@
 /* -- The travel drive's glow round a ship under way ------------------------------
    Up to eight ships (TravelSheathSystem), each wrapped in a volume of glowing
    gas, marched per pixel at a share of the resolution after everything is
-   drawn; light/storm_apply puts it over the picture (a depth-aware upsample,
+   drawn; light/drive_gas_apply puts it over the picture (a depth-aware upsample,
    so it stays sharp against the hulls). A ship's hull, drawn before, hides the
    glow behind it. The cost is kept down without changing the picture: only the
    pixels whose ray crosses a cylinder round a ship's gas are marched, in steps
