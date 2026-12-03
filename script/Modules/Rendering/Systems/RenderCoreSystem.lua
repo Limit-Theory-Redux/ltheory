@@ -1624,18 +1624,65 @@ end
 --- sharp against the hulls. With `temporal` the march alternates halves of a checkerboard between
 --- two targets, each keeping the other half from the frame before.
 function RenderCoreSystem:travelVolumesPass()
-    local eye = CameraManager:getEye()
     local q = self:travelVolumeQuality()
+    -- The drive trails near the eye (nz -1) are soft gas without fine detail: they are marched on
+    -- their own at a quarter of the ships' share of the resolution (`trailResolution` times
+    -- coarser), first, as they lie behind the ships that left them; then the ships' gas.
+    local trails, ships = self.travelTrailList or {}, self.travelShipList or {}
+    self.travelTrailList, self.travelShipList = trails, ships
+    for i = #trails, 1, -1 do trails[i] = nil end
+    for i = #ships, 1, -1 do ships[i] = nil end
+    for _, v in ipairs(self.travelVolumes) do
+        if v.nz == -1 then trails[#trails + 1] = v else ships[#ships + 1] = v end
+    end
+    -- Each marched into its own target (or nothing: a texel of clear space), then both put over the
+    -- picture in one pass (light/drive_gas_apply).
+    local none = self.travelNoGas
+    if not none then
+        none = Tex2D.Create(1, 1, TexFormat.RGBA16F)
+        none:clear(0, 0, 0, 1)
+        self.travelNoGas = none
+    end
+    local trailTarget = #trails > 0
+        and self:travelVolumesMarch(trails, q, q.resolution * (q.trailResolution or 2), 'trail', 'TravelTrails')
+        or none
+    local shipTarget = #ships > 0 and self:travelVolumesMarch(ships, q, q.resolution, 'ship', 'TravelVolumes') or none
+
     local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
-    local w = math.max(1, math.floor(self.ssResX / q.resolution))
-    local h = math.max(1, math.floor(self.ssResY / q.resolution))
-    local targets = self.travelVolumeTargets
+    local scene = self.buffers[Enums.BufferName.buffer0]
+    local out = self.buffers[Enums.BufferName.buffer1]
+    local pass = Renderer:beginPass(self:colorPassDesc('TravelVolumes.apply', out, 0, false))
+    pass:setPipeline(Pipelines.get(Cache.Shader('fullscreen_ray', 'light/drive_gas_apply'), FullscreenState))
+    pass:setInputs(
+        scene:mipView(0), Samplers.LinearClamp,       -- texScene
+        depth, Samplers.LinearClamp,                  -- texDepth
+        shipTarget:mipView(0), Samplers.LinearClamp,  -- texGas
+        trailTarget:mipView(0), Samplers.LinearClamp) -- texTrails
+    pass:drawFullscreen()
+    pass:finish()
+    self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] = out, scene
+end
+
+--- Marches `volumes` into their own target, `divisor` times coarser than the screen (its pair of
+--- targets kept under `key`); the target.
+---@param volumes table[]
+---@param q table The gas's quality
+---@param divisor number
+---@param key string
+---@param label string The passes' name
+function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label)
+    local eye = CameraManager:getEye()
+    local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
+    local w = math.max(1, math.floor(self.ssResX / divisor))
+    local h = math.max(1, math.floor(self.ssResY / divisor))
+    self.travelVolumeTargets = self.travelVolumeTargets or {}
+    local targets = self.travelVolumeTargets[key]
     if not targets or targets.w ~= w or targets.h ~= h then
         targets = { w = w, h = h, Tex2D.Create(w, h, TexFormat.RGBA16F), Tex2D.Create(w, h, TexFormat.RGBA16F),
             current = 1, frame = 0 }
         targets[1]:clear(0, 0, 0, 1)
         targets[2]:clear(0, 0, 0, 1)
-        self.travelVolumeTargets = targets
+        self.travelVolumeTargets[key] = targets
     end
     targets.frame = targets.frame + 1
     -- With `temporal` the march writes the other target each frame and reads the last one; without,
@@ -1643,7 +1690,7 @@ function RenderCoreSystem:travelVolumesPass()
     if q.temporal then targets.current = 3 - targets.current end
     local target, prev = targets[targets.current], targets[3 - targets.current]
 
-    local pass = Renderer:beginPass(self:colorPassDesc('TravelVolumes.march', target, 0, false))
+    local pass = Renderer:beginPass(self:colorPassDesc(label .. '.march', target, 0, false))
     local shader = Cache.Shader('fullscreen_ray', 'light/travel_volume')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     local HullFieldAtlas = require("Shared.Helpers.HullFieldAtlas")
@@ -1652,7 +1699,6 @@ function RenderCoreSystem:travelVolumesPass()
         travelNoise(self):view(), Samplers.LinearRepeat,      -- noiseTex
         prev:mipView(0), Samplers.Point)                      -- prevVolume
     local p = allocParams(pass, shader, 'travelVolumes')
-    local volumes = self.travelVolumes
     local n = math.min(#volumes, 12)
     for i = 1, n do
         local v, b = volumes[i], (i - 1) * 4
@@ -1685,17 +1731,7 @@ function RenderCoreSystem:travelVolumesPass()
     pass:drawFullscreen()
     pass:finish()
 
-    local scene = self.buffers[Enums.BufferName.buffer0]
-    local out = self.buffers[Enums.BufferName.buffer1]
-    pass = Renderer:beginPass(self:colorPassDesc('TravelVolumes.apply', out, 0, false))
-    pass:setPipeline(Pipelines.get(Cache.Shader('fullscreen_ray', 'light/travel_apply'), FullscreenState))
-    pass:setInputs(
-        scene:mipView(0), Samplers.LinearClamp,   -- texScene
-        depth, Samplers.LinearClamp,              -- texDepth
-        target:mipView(0), Samplers.LinearClamp)  -- texVolume
-    pass:drawFullscreen()
-    pass:finish()
-    self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] = out, scene
+    return target
 end
 
 --- Screen-space god rays: the light round the star that nothing blocks,
