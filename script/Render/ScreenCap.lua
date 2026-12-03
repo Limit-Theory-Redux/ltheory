@@ -1,9 +1,12 @@
 -- TODO : Don't be an ass, Josh.
-local dir = './screenshot/'
+-- In the player's data folder: the game's own folder may be read-only
+local function screenshotDir()
+    return (Config.paths and Config.paths.files or './') .. 'screenshots/'
+end
 
 local function getPath(n)
     local time = Time.GetLocal()
-    local path = dir
+    local path = screenshotDir()
     local ext = '.png'
     local month = time.month
     local day = time.dayOfMonth
@@ -18,6 +21,7 @@ end
 
 local function screenshot()
     local self = Tex2D.ScreenCapture()
+    local dir = screenshotDir()
     Directory.Create(dir)
     if not File.IsDir(dir) then
         Log.Error('Failed to create screenshot directory <%s>', dir)
