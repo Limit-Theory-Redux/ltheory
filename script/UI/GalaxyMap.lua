@@ -41,6 +41,14 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 --- the way from the galaxy's middle (0..1, default 1), and to zoom in on by `zoom` (default 1)
 ---@field focusAmount number|nil
 ---@field zoom number|nil
+---@field haze boolean|nil A soft glow of the galaxy behind its systems: a wide faint light round each
+--- system that adds up where they crowd, cool at the thin rim and warm in the dense core
+---@field hazeColor (fun(system: GalaxySystem): number, number, number)|nil The haze's colour round a
+--- system instead (a faction's, say, for territory)
+---@field glow boolean|nil A soft halo round each dot, brighter where the galaxy is dense
+---@field backdrop boolean|nil Deep space behind the galaxy, filling the box: a dark gradient towards
+--- the edges, a few faint distant nebulae and a field of tiny stars (from the galaxy's seed) that
+--- shift a little as the galaxy turns
 
 
 -- Distinct cluster colours.
@@ -203,6 +211,10 @@ function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch, fixed
     end, scale
 end
 
+-- The haze's tint by density: the thin rim's cool blue to the core's warm white.
+local HAZE_COOL = { 0.32, 0.42, 0.78 }
+local HAZE_WARM = { 1.0, 0.86, 0.62 }
+
 ---Sets the reused colour to r, g, b, a.
 local function paint(color, r, g, b, a)
     color.r, color.g, color.b, color.a = r, g, b, a
@@ -218,6 +230,7 @@ end
 function GalaxyMap:draw(x0, y0, w, h, options)
     options = options or {}
     local view = options.view or "map"
+    if options.backdrop then self:drawBackdrop(x0, y0, w, h, options.yaw or 0) end
     if view == "clusters" then return self:drawClusters(x0, y0, w, h, options) end
     local graph = self.graph
     local xs, ys, zs = {}, {}, nil
@@ -236,9 +249,27 @@ function GalaxyMap:draw(x0, y0, w, h, options)
     end
     local f = options.focus
     local focus = f and xs[f] and { xs[f], ys[f], zs and zs[f] } or nil
-    local project = self:projector(xs, ys, zs, x0, y0, w, h, tilt, options.yaw or 0, stretch, options.fixedFit,
-        focus, options.focusAmount, options.zoom)
+    local project, scale = self:projector(xs, ys, zs, x0, y0, w, h, tilt, options.yaw or 0, stretch,
+        options.fixedFit, focus, options.focusAmount, options.zoom)
     local ink, glow = self.ink, self.glow
+
+    -- The haze, under the links and systems: wide faint lights that add up where systems crowd.
+    if options.haze then
+        local reach = 4 * (graph.medianLink > 0 and graph.medianLink or 1) * scale
+        for i, s in ipairs(graph.systems) do
+            local x, y = project(xs[i], ys[i], zs and zs[i])
+            local d = s.density
+            local r, g, b
+            if options.hazeColor then
+                r, g, b = options.hazeColor(s)
+            else
+                r = HAZE_COOL[1] + (HAZE_WARM[1] - HAZE_COOL[1]) * d
+                g = HAZE_COOL[2] + (HAZE_WARM[2] - HAZE_COOL[2]) * d
+                b = HAZE_COOL[3] + (HAZE_WARM[3] - HAZE_COOL[3]) * d
+            end
+            DrawEx.PointGlow(x, y, reach, paint(glow, r, g, b, 0.1 + 0.16 * d))
+        end
+    end
 
     -- Links first, under the systems.
     for _, link in ipairs(graph.links) do
@@ -268,10 +299,13 @@ function GalaxyMap:draw(x0, y0, w, h, options)
         screenX[i], screenY[i] = x, y
         local r, g, b
         if options.color then r, g, b = options.color(s) else r, g, b = self:clusterColor(s) end
-        local scale = options.size and options.size(s) or 1
-        local size = big * (0.7 + 0.6 * s.density) * (1 + 0.9 * near) * scale
+        local sizeScale = options.size and options.size(s) or 1
+        local size = big * (0.7 + 0.6 * s.density) * (1 + 0.9 * near) * sizeScale
         if dot then
-            local d = dot * scale
+            local d = dot * sizeScale
+            if options.glow then
+                DrawEx.PointGlow(x, y, d * 4.5, paint(glow, r, g, b, 0.22 + 0.35 * s.density))
+            end
             Imm.Rect(x - 0.5 * d, y - 0.5 * d, d, d, paint(ink, r, g, b, 1))
         else
             DrawEx.PointGlow(x, y, size * 4, paint(glow, r, g, b, 0.35))
@@ -292,6 +326,47 @@ function GalaxyMap:draw(x0, y0, w, h, options)
         end
         local label = options.label and options.label(s)
         if label then self.font:draw(label, x + math.max(size, 3) + 3, y - 3, paint(ink, 0.92, 0.94, 1, 0.9)) end
+    end
+end
+
+-- Distant nebulae's tints: violet, teal, rose, deep blue.
+local NEBULA_TINTS = { { 0.45, 0.25, 0.7 }, { 0.15, 0.5, 0.55 }, { 0.6, 0.22, 0.38 }, { 0.2, 0.3, 0.75 } }
+
+---Deep space filling the box: its stars and nebulae are made once, from the galaxy's seed, in box
+---units (0..1), and drawn each frame shifted a little with the turn.
+function GalaxyMap:drawBackdrop(x0, y0, w, h, yaw)
+    if not self.backdrop then
+        local rng = RNG.Create((self.graph.seed or 1) + 7919)
+        local stars, nebulae = {}, {}
+        for i = 1, 420 do
+            -- Most faint, a few bright; a few bigger.
+            local b = rng:getUniform() ^ 3
+            stars[i] = { rng:getUniform(), rng:getUniform(), 0.15 + 0.85 * b, rng:getUniform() < 0.06 and 2 or 1,
+                0.6 + 0.4 * rng:getUniform() }
+        end
+        for i = 1, 5 do
+            local t = NEBULA_TINTS[(i - 1) % #NEBULA_TINTS + 1]
+            nebulae[i] = { rng:getUniform(), rng:getUniform(), 0.35 + 0.45 * rng:getUniform(), t,
+                0.09 + 0.07 * rng:getUniform() }
+        end
+        self.backdrop = { stars = stars, nebulae = nebulae }
+    end
+    local ink, glow = self.ink, self.glow
+    Imm.Rect(x0, y0, w, h, paint(ink, 0.008, 0.01, 0.022, 1))
+    local size = math.max(w, h)
+    -- A dim blue light in the middle, darker towards the edges.
+    DrawEx.PointGlow(x0 + w * 0.5, y0 + h * 0.5, size * 0.9, paint(glow, 0.06, 0.08, 0.16, 0.9))
+    for _, n in ipairs(self.backdrop.nebulae) do
+        local c = n[4]
+        DrawEx.PointGlow(x0 + n[1] * w, y0 + n[2] * h, n[3] * size, paint(glow, c[1], c[2], c[3], n[5]))
+    end
+    -- Far stars drift a little with the turn (their depth), each wrapping round the box.
+    local shift = yaw / (2 * math.pi) * 0.08
+    for _, st in ipairs(self.backdrop.stars) do
+        local u = (st[1] + shift * st[5]) % 1
+        local px, py = x0 + u * w, y0 + st[2] * h
+        local a = st[3]
+        Imm.Rect(px, py, st[4], st[4], paint(ink, 0.8 + 0.2 * st[5], 0.85, 1, a))
     end
 end
 
