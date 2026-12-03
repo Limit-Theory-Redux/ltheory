@@ -424,7 +424,9 @@ function MapView:toMap(p)
     local cx, cy, cz = self:systemCenter()
     local o = self.originPos
     local k = self.sysScale
-    return cx + (p.x - o.x) * k, cy + (p.y - o.y) * k, cz + (p.z - o.z) * k
+    -- Heights as the system layer draws them (flattened in 2D, unless over the rendered scene).
+    local hs = math.max(self.heightScale, self:worldAlpha())
+    return cx + (p.x - o.x) * k, cy + (p.y - o.y) * k * hs, cz + (p.z - o.z) * k
 end
 
 -- Styles --------------------------------------------------------------------------------------
@@ -574,6 +576,17 @@ function MapView:matchSystems()
         match[i] = ok
     end
     return match
+end
+
+---The panel of the filtered key (`MapMode.keyInfo`), made once a style write: it reads the whole galaxy.
+function MapView:keyInfo()
+    local key = self.filter.key
+    local cache = self.keyInfoCache
+    if not cache or cache.key ~= key or cache.mode ~= self.mode then
+        cache = { key = key, mode = self.mode, info = self.modes[self.mode].keyInfo(self.data, key) }
+        self.keyInfoCache = cache
+    end
+    return cache.info
 end
 
 ---Filters by a legend entry's key (nil: none); the same key again clears it.
@@ -882,7 +895,8 @@ function MapView:writeSystem(alpha)
     local cam = self.camera
     local ex, ey, ez = cam.eye[1], cam.eye[2], cam.eye[3]
     local k = self.sysScale
-    local hs = self.heightScale
+    -- Over the rendered scene the bodies keep their real heights: the scene cannot flatten.
+    local hs = math.max(self.heightScale, self:worldAlpha())
     local mode = self.modes[self.mode]
     local data, out = self.data, self.out
     local worldA = self:worldAlpha()
@@ -1462,7 +1476,7 @@ function MapView:drawPanel(x, y, w, measure)
     local lines, title, note = {}, "", ""
     local accent = C.Ink
     local mode = self.modes[self.mode]
-    local keyed = (not s) and self.filter.key ~= nil and mode.keyInfo and mode.keyInfo(d, self.filter.key)
+    local keyed = (not s) and self.filter.key ~= nil and mode.keyInfo and self:keyInfo()
     if not s and not keyed then return 0 end
     if keyed then
         title, note, lines = keyed.title or "", keyed.note or "", keyed.lines or {}
