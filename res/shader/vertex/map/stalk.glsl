@@ -30,7 +30,13 @@ void main() {
   vec4 position;
   mapLineVertex(va, vb, vertex_uv.x, vertex_uv.y * 2.0 - 1.0, 1.0, 0.0, position);
   gl_Position = position;
+  // A drop line longer than a few hundred pixels (its plane far off, deep in a zoom) fades out
+  // along its length instead of crossing the screen.
+  vec4 ca = mapProj * vec4(va, 1.0);
+  vec4 cb = mapProj * vec4(vb, 1.0);
+  float lenPx = (ca.w > 0.0 && cb.w > 0.0) ? length((ca.xy / ca.w - cb.xy / cb.w) * 0.5 * mapScreen.xy) : 1e4;
+  float reach = clamp(260.0 / max(lenPx, 1.0), 0.0, 1.0);
   // Brighter at the body, fading towards the plane.
-  vColor = vec4(mix(color.rgb, vec3(0.45, 0.7, 1.0), 0.6), min(color.a, 1.0) * mapFade.y * mapGrid.w * (vertex_uv.x < 0.5 ? 0.55 : 0.2));
+  vColor = vec4(mix(color.rgb, vec3(0.45, 0.7, 1.0), 0.6), min(color.a, 1.0) * mapFade.y * mapGrid.w * (vertex_uv.x < 0.5 ? 0.55 * (0.4 + 0.6 * reach) : 0.2 * reach));
   vStyle = vec4(0.8, 0.0, 0.0, 0.0);
 }

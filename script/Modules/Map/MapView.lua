@@ -1256,6 +1256,10 @@ function MapView:drawOverlay(w, h)
     local legendH = self:drawLegend(lx, lb, true)
     if legendH > 0 then self:place(lx - 6 * k, lb - legendH - 6 * k, 290 * k, legendH + 12 * k) end
 
+    -- The player's system's chip keeps its space.
+    if self.here and self.data.count > 0 and sysA < 0.6 and self.screen.x[self.here] then
+        self:place(self.screen.x[self.here] - 60 * k, self.screen.y[self.here] + 14 * k, 120 * k, 20 * k)
+    end
     -- The territories' names under everything else.
     if sysA < 0.6 and self.regions then self:drawRegions(1 - sysA) end
     if sysA > 0.05 then self:drawBodyLabels(sysA) end

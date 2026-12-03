@@ -16,7 +16,8 @@ void main() {
   d = over > 0.0 ? length(vec2(d, over)) : d;
   float hw = 0.5 * vStyle.x;
   float core = (1.0 - smoothstep(hw - 0.5, hw + 0.8, d)) * 0.85;
-  float sigma = max(2.0, hw * 2.2);
+  // The glow reaches a few pixels past a wide line (a belt), not as far again as it is wide.
+  float sigma = max(2.0, min(hw * 2.2, hw * 0.5 + 5.0));
   float glow = exp(-d * d / (2.0 * sigma * sigma)) * 0.2;
   float a = core + glow;
   if (vStyle.z > 0.0) {

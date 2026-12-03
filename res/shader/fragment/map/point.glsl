@@ -46,7 +46,7 @@ void main() {
   if (marker > 3.5 && marker < 4.5) {
     float a = atan(q.y, q.x);
     float gaps = step(0.0, sin(a * 4.0 + 0.6));
-    col += vec3(0.85, 0.75, 0.6) * band(r - 2.1, 0.1) * gaps;
+    col += vColor.rgb * band(r - 1.9, 0.06) * gaps * (0.3 + 0.3 * vMisc.w);
   }
   // The style's ring: contested, at war, selected...
   if (vRing.a > 0.0) {
