@@ -227,7 +227,8 @@ local function nebulaAt(x, y, z)
     return r / sum * amount, g / sum * amount, b / sum * amount, amount
 end
 
----Draws the drive paths near the eye (DriveTraceSystem) as soft ribbons in the additive pass: one
+---Draws the drive paths near the eye (DriveTraceSystem) as soft ribbons, added to the picture at the
+---end of the alpha pass: one
 ---quad each, its stretch round its point nearest the eye (`paths.window` of the ship's radii each
 ---way), at least `paths.minWidth` of its distance across so it never shimmers into a sub-pixel line.
 function TravelSheathSystem:renderPaths()
@@ -269,6 +270,8 @@ function TravelSheathSystem:renderPaths()
                 local ageOn = ageA + (ageB - ageA) * (k + on / l)
                 -- Expanding at a steady speed: the widest it is, where it is oldest.
                 local wide = r * (cfg.width + cfg.spread * math.max(ageBack, ageOn))
+                -- The ribbon has room for the gas's swells (effect/drive_path.glsl `WIDTH_ROOM`).
+                wide = wide * 1.5
                 local half = math.max(wide, d * cfg.minWidth)
                 local strength = cfg.strength * wide / half
                 -- Its ends: fading in over a few of its widths where the path itself ends, else the
@@ -302,8 +305,13 @@ end
 ---Draws the nearest sheaths, each over its hull's meshes.
 ---@param blendMode BlendMode
 function TravelSheathSystem:render(blendMode)
+    -- The drive paths come last in the alpha pass, after its see-through meshes (a planet's rings,
+    -- far behind them, would otherwise paint over them: neither writes depth).
+    if blendMode == BlendMode.Alpha then
+        self:renderPaths()
+        return
+    end
     if blendMode ~= BlendMode.Additive then return end
-    self:renderPaths()
     if not next(self.sheaths) then return end
     if not shader then
         shader = Cache.Shader("travel_sheath", "effect/travel_sheath")
