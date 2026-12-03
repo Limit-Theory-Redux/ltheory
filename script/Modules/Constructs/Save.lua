@@ -1,0 +1,51 @@
+local SaveSchema = require("Core.Save.SaveSchema")
+local Constructs = require("Modules.Constructs.Components")
+
+-- What the Constructs module saves. A ship's or station's hull (its mesh, body, render, turrets,
+-- weapons and flight profile) is rebuilt by its archetype (`SaveArchetypes`) from its seed and
+-- design; what play changes on it is saved here and laid over the rebuilt hull.
+-- Rules: doc/script/savegame.md
+
+SaveSchema.component(Constructs.Defense, {
+    version = 1,
+    fields = {
+        _maxHealth = "number", _currentHealth = "number", _maxShield = "number", _currentShield = "number",
+        _armor = "number", _shieldRegen = "number",
+    },
+})
+
+SaveSchema.component(Constructs.Engines, {
+    version = 1,
+    fields = { _currentFuel = "number" },
+    incidental = true,
+})
+
+-- A jump under way is not kept: the ship loads with its drive idle.
+SaveSchema.component(Constructs.TravelDrive, {
+    version = 1,
+    fields = {},
+    incidental = true,
+})
+
+SaveSchema.component(Constructs.Targetable, {
+    version = 1,
+    fields = { enabled = "boolean", team = "team", sizeClass = "string" },
+    incidental = true,
+})
+
+SaveSchema.component(Constructs.SpaceStation, { version = 1, fields = {}, incidental = true })
+
+-- Parts of a hull its archetype builds again: turrets are entities of their own (children of the
+-- ship), not saved.
+SaveSchema.transient(Constructs.Turret, { entity = true, reason = "a hull's turret, rebuilt with the hull" })
+
+-- What is in flight or burning: gone by the time a save loads.
+SaveSchema.transient(Constructs.Projectile, { entity = true, reason = "a shot in flight" })
+SaveSchema.transient(Constructs.Beam, { entity = true, reason = "a beam firing" })
+SaveSchema.transient(require("Modules.Constructs.Components.DebrisComponent"), { entity = true, reason = "debris drifting off" })
+SaveSchema.transient(require("Modules.Constructs.Components.ExplosionEffectComponent"), { entity = true, reason = "an explosion" })
+
+-- Built with the hull by its archetype, or set each frame by the controls.
+SaveSchema.transientAll(Constructs, { reason = "rebuilt with the hull, or set each frame" })
+
+return true

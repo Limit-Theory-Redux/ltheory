@@ -18,6 +18,8 @@ local PausedView = require("UI.HmGui.Views.Gameplay.Paused")
 Gameplay:addViewToPage(PausedView)
 local ControlsView = require("UI.HmGui.Views.Gameplay.Controls")
 Gameplay:addViewToPage(ControlsView)
+local SavesView = require("UI.HmGui.Views.Gameplay.Saves")
+Gameplay:addViewToPage(SavesView)
 local SystemMapView = require("UI.HmGui.Views.Gameplay.SystemMap")
 Gameplay:addViewToPage(SystemMapView)
 

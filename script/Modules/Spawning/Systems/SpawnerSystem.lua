@@ -10,6 +10,8 @@ local ShipKinds           = require("Shared.Definitions.ShipKindDefs")
 local ArmamentRecipes     = require("Shared.Definitions.ArmamentRecipeDefs")
 local HullStyles          = require("Shared.Definitions.HullStyleDefs")
 local OreField            = require("Shared.Helpers.OreField")
+local SaveKeys            = require("Core.Save.SaveKeys")
+local SaveArchetypes      = require("Core.Save.SaveArchetypes")
 local Economy             = require("Modules.Economy.Components")
 local EconomySetup        = require("Modules.Economy.Managers.EconomySetup")
 local AccountManager      = require("Modules.Economy.Managers.AccountManager")
@@ -115,6 +117,8 @@ function SpawnerSystem:reset()
     self.agents = {}
     ---@type Entity[]
     self.rocks = {}
+    -- The specs of its ore fields, in the order they were made (`spawnOreField`).
+    self.fields = {}
     ---@type SpawnedFaction[]
     self.factions = {}
     self.pending = {}
@@ -357,6 +361,8 @@ function SpawnerSystem:spawnStation(spec)
         if entry then entry.stations[#entry.stations + 1] = handle.root end
     end
     self.stations[#self.stations + 1] = { entity = handle.root, handle = handle, name = name, kind = spec.kind }
+    -- A save rebuilds it from its seed, kind and owner's style (`Modules/Spawning/Save.lua`).
+    SaveArchetypes.mark(handle.root, "spawner.station")
     self:announce(handle.root, name, "station")
     return handle.root
 end
@@ -366,12 +372,21 @@ end
 ---@return Entity[] rocks
 function SpawnerSystem:spawnOreField(spec)
     assert(self.world, "SpawnerSystem:spawnOreField: no scene attached")
-    local rocks = OreField.build(self.world, RNG.Create(spec.seed or self.rng:get31()), {
+    local seed = spec.seed or self.rng:get31()
+    local item = spec.item or Items.RawMaterials.IronOre
+    local rocks = OreField.build(self.world, RNG.Create(seed), {
         centre = spec.centre, halfExtent = spec.halfExtent, count = spec.count,
         minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap,
-        item = spec.item or Items.RawMaterials.IronOre, quantity = spec.quantity, regrowPerSecond = spec.regrowPerSecond,
+        item = item, quantity = spec.quantity, regrowPerSecond = spec.regrowPerSecond,
     })
-    for _, rock in ipairs(rocks) do
+    -- A field is made again from its spec when a save loads: its rocks get the same keys.
+    local field = #self.fields + 1
+    local c = spec.centre
+    self.fields[field] = { centre = { c.x, c.y, c.z }, halfExtent = spec.halfExtent, count = spec.count,
+        minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap, item = item.id, quantity = spec.quantity,
+        regrowPerSecond = spec.regrowPerSecond, seed = seed }
+    for i, rock in ipairs(rocks) do
+        SaveKeys.assign(rock, string.format("ore:%d:%d", field, i))
         self.rocks[#self.rocks + 1] = rock
         self:announce(rock, nil, "rock")
     end
@@ -402,6 +417,21 @@ function SpawnerSystem:buildHull(kind, spec, name)
     local style = HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
     config.generation = HullStyles.generationOf(style, kind.name)
     local seed = spec.seed or self:designSeed(spec.owner, kind)
+    local team = spec.owner and FactionManager:teamOf(spec.owner) or FactionManager.INDEPENDENT_TEAM
+    local handle, battery = self:constructHull(kind, config, seed, name, team)
+    return handle, battery, seed, config
+end
+
+---Builds a hull (`buildHull`) from its design: its kind, its config (size, flight profile, style), its
+---seed and its name, which picks its loadout. An armed kind's weapons fire for `team`. A styled hull
+---whose mounts don't build falls back to the legacy hull (`config.generation` is then nil).
+---@param kind ShipKindDefinition
+---@param config table
+---@param seed integer
+---@param name string
+---@param team string
+---@return table handle, WeaponBattery|nil battery
+function SpawnerSystem:constructHull(kind, config, seed, name, team)
     local weaponCombat = self.hooks.weaponCombat
     if kind.armed and weaponCombat then
         local function build()
@@ -423,13 +453,13 @@ function SpawnerSystem:buildHull(kind, spec, name)
         if ok and construction then
             local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
             local battery = weaponCombat:addBattery(WeaponBattery(construction, {
-                name = name, aiActive = true, team = spec.owner and FactionManager:teamOf(spec.owner) or FactionManager.INDEPENDENT_TEAM,
+                name = name, aiActive = true, team = team,
             }))
-            return construction.shipHandle, battery, seed, config
+            return construction.shipHandle, battery
         end
         Log.Warn("[Spawner] %s flies unarmed: %s", name, tostring(construction))
     end
-    return self.constructs:createShip({ seed = seed, shipType = Enums.ShipType.Fighter, config = config }), nil, seed, config
+    return self.constructs:createShip({ seed = seed, shipType = Enums.ShipType.Fighter, config = config }), nil
 end
 
 ---An AI ship of a kind (`ShipKindDefs`), manned by a crew of its kind's roles, which becomes an agent
@@ -491,6 +521,8 @@ function SpawnerSystem:spawnAgent(spec)
     end
     self.agents[#self.agents + 1] = { entity = ship, handle = handle, name = name, kind = spec.kind, battery = battery, seed = seed,
         generation = hullConfig.generation, hull = hullConfig.hull }
+    -- A save rebuilds its hull from its kind, seed, owner's style and name (`Modules/Spawning/Save.lua`).
+    SaveArchetypes.mark(ship, "spawner.ship")
     if spec.economy ~= false then
         self.pending[#self.pending + 1] = { entity = ship, kind = spec.kind, name = name, owner = owner }
     end

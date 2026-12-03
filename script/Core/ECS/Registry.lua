@@ -173,11 +173,12 @@ function Registry:destroyEntity(entity, mode)
             -- dense swap-remove
             local idx       = entityMap and entityMap[entityId]
             if idx then
-                local lastComp    = dense[#dense]
+                local last        = rawlen(dense)
+                local lastComp    = dense[last]
                 local lastId      = lastComp:getEntityId()
                 dense[idx]        = lastComp
                 entityMap[lastId] = idx
-                table.remove(dense)
+                dense[last]       = nil
                 entityMap[entityId] = nil
             end
             sparse[entityId] = nil
@@ -314,9 +315,12 @@ function Registry:add(entity, component)
     local dense = storage.dense
     local entityMap = storage.entityMap
 
+    -- `rawlen`: the dense array is a sequence, and its length metamethod (`SetLengthMetamethod`)
+    -- counts every key, which would make each add cost as much as the store is large.
     if not sparse[entityId] then
-        table.insert(dense, component)
-        entityMap[entityId] = #dense
+        local n = rawlen(dense) + 1
+        dense[n] = component
+        entityMap[entityId] = n
     end
 
     sparse[entityId] = component
@@ -341,11 +345,12 @@ function Registry:remove(entity, componentType)
     -- Remove from dense array (swap-remove)
     local index = entityMap[entityId]
     if index then
-        local lastComp = dense[#dense]
+        local last = rawlen(dense)
+        local lastComp = dense[last]
         local lastEntityId = lastComp:getEntityId()
         dense[index] = lastComp
         entityMap[lastEntityId] = index
-        table.remove(dense)
+        dense[last] = nil
         entityMap[entityId] = nil
     end
 
@@ -441,7 +446,7 @@ function Registry:view(componentType)
 
     local dense = storage.dense
     local i = 0
-    local n = #dense
+    local n = rawlen(dense)
 
     return function()
         i = i + 1
@@ -471,7 +476,7 @@ end
 function Registry:getComponentCount()
     local count = 0
     for _, store in pairs(self.components) do
-        count = count + #store.dense
+        count = count + rawlen(store.dense)
     end
     return count
 end

@@ -17,6 +17,17 @@ function RNG.FromTime() end
 
 function RNG:rewind() end
 
+-- The generator's whole state (its seed and position) as 48 hex digits, for a
+-- save: `set_state` continues the sequence exactly where it was.
+---@return string
+function RNG:getState() end
+
+-- Restores a state `get_state` returned. False, leaving the generator as it was,
+-- when `state` is not one.
+---@param state string
+---@return boolean
+function RNG:setState(state) end
+
 ---@param probability number
 ---@return boolean
 function RNG:chance(probability) end
