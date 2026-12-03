@@ -155,7 +155,6 @@ function MapView:open()
         self.camera:set(cx, cy, cz, self.sysRadius * 3.2)
         self.opened = true
     end
-    if self.playerShip and not self.selected then self:selectEntity(self.playerShip) end
 end
 
 function MapView:close()
@@ -1446,7 +1445,13 @@ function MapView:drawReticles()
             local pulse = 0.5 + 0.5 * math.sin(t * 3)
             local a = (1 - sysA) * (0.55 + 0.35 * pulse)
             DrawEx.Ring(x, y, (13 + 3 * pulse) * k, MapStyle.color(C.UpInk, a), true)
-            MapStyle.text("YOU ARE HERE", 10, x - 60 * k, y + 14 * k, 120 * k, 14 * k, C.UpInk, a, F.Semibold, 0.5)
+            -- On a dark chip, so it reads over whatever lies under it.
+            local label = "YOU ARE HERE"
+            local tw = widthOf(label, 11, F.Semibold) + 12 * k
+            local cx, cy = x - tw * 0.5, y + 16 * k
+            DrawEx.SimpleRect(cx, cy, tw, 17 * k, MapStyle.color(C.Void, 0.85 * (1 - sysA)))
+            DrawEx.SimpleBorder(1, cx, cy, tw, 17 * k, MapStyle.color(C.UpInk, 0.6 * (1 - sysA)))
+            MapStyle.text(label, 11, cx, cy, tw, 17 * k, C.UpInk, (1 - sysA) * 0.95, F.Semibold, 0.5)
         end
     end
     local function at(target)
@@ -1503,7 +1508,15 @@ function MapView:drawPanel(x, y, w, measure)
         title = e.label
         note = e.kind == "player" and "Your ship" or (e.kind:gsub("^%l", string.upper))
         accent = C.Cyan
-        lines[#lines + 1] = { "Radius", UniverseScaleConfig:formatDistance(e.radius or 0) }
+        if e.kind == "player" then
+            -- Your ship: what it is, where it is, whose it is.
+            local data = e.entity:get(ConstructsComponents.ShipData)
+            local class = data and (data:getClass() or data:getShipType())
+            if class then lines[#lines + 1] = { "Class", tostring(class) } end
+            if self.here and d.names[self.here] then lines[#lines + 1] = { "System", d.names[self.here] } end
+        else
+            lines[#lines + 1] = { "Radius", UniverseScaleConfig:formatDistance(e.radius or 0) }
+        end
         if self.playerShip and not same(e.entity, self.playerShip) and e.wx then
             local ship = self.playerShip:get(PhysicsComponents.RigidBody)
             ship = ship and ship:getRigidBody()
@@ -1627,6 +1640,16 @@ end
 function MapView:drawRegions(alpha)
     local d, cam, k = self.data, self.camera, MapStyle.scale
     local plane, hs = d.planeY or 0, self.heightScale
+    -- The largest territories name themselves first; a name that would cover another is made
+    -- smaller once, else left out.
+    local order = self.regionOrder
+    if order ~= self.regions then
+        table.sort(self.regions, function(a, b)
+            if #a.ids ~= #b.ids then return #a.ids > #b.ids end
+            return a.key < b.key
+        end)
+        self.regionOrder = self.regions
+    end
     for _, r in ipairs(self.regions) do
         local n = #r.ids
         if n >= 3 then
@@ -1636,15 +1659,24 @@ function MapView:drawRegions(alpha)
             end
             local x, y = cam:project(mx / n, my / n, mz / n)
             if x then
-                local cr, cg, cb = d.factionColor(r.key)
                 local active = self.filter.key == r.key
                 local faded = self.filter.key ~= nil and not active
-                local size = Math.Clamp(11 + math.sqrt(n) * 2.2, 13, 26)
                 local text = r.label:upper():gsub(".", "%0 "):sub(1, -2)
-                local tw = widthOf(text, size, F.Semibold)
-                local a = alpha * (active and 0.95 or (faded and 0.12 or 0.42))
-                local c = { 0.6 + 0.4 * cr, 0.6 + 0.4 * cg, 0.6 + 0.4 * cb, 1 }
-                MapStyle.text(text, size, x - tw * 0.5, y - size * k, tw + 4, size * 2 * k, c, a, F.Semibold)
+                local size = Math.Clamp(11 + math.sqrt(n) * 2.2, 13, 26)
+                local placed = false
+                for _ = 1, 2 do
+                    local tw = widthOf(text, size, F.Semibold)
+                    local th = (size + 6) * k
+                    if active or self:place(x - tw * 0.5, y - th * 0.5, tw, th) then
+                        local cr, cg, cb = d.factionColor(r.key)
+                        local a = alpha * (active and 0.95 or (faded and 0.12 or 0.42))
+                        local c = { 0.6 + 0.4 * cr, 0.6 + 0.4 * cg, 0.6 + 0.4 * cb, 1 }
+                        MapStyle.text(text, size, x - tw * 0.5, y - th * 0.5, tw + 4, th, c, a, F.Semibold)
+                        placed = true
+                        break
+                    end
+                    size = math.max(11, size * 0.72)
+                end
             end
         end
     end
