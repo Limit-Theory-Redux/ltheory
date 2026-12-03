@@ -25,6 +25,7 @@ local Nav               = require("Modules.Navigation")
 local DormantShips      = require("Modules.Presence").DormantShips
 local PhysicsComponents = require("Modules.Physics.Components")
 local EntityPosition    = require("Shared.Helpers.EntityPosition")
+local SimPacing         = require("States.App.Tests.Support.SimPacing")
 
 ---@class EconomyDemoTest: EconomyDemo
 local DemoTest = Subclass("EconomyDemoTest", EconomyDemo)
@@ -36,11 +37,9 @@ local MAX_WAIT_S = 1500
 local STUCK_S = 600
 -- Simulated seconds between the stuck checks.
 local STUCK_CHECK_S = 30
--- Simulated seconds per second of the clock, at most.
+-- Simulated seconds per second of the clock, at most: the run's pacing lowers it while frames are slow
+-- (`SimPacing`), so a frame's step stays within `maxStepS`.
 local TIME_SCALE = 8
--- The simulated time a frame advances, at most: navigation and the agents act once a frame, so a
--- longer step changes how ships fly. The run lowers its time scale while frames are slower than this
--- needs (and raises it again after), so a slow machine makes the run slower, not different.
 DemoTest.maxStepS = TIME_SCALE / 60
 -- Credits may be off by this much in all, for the rounding of trade prices.
 local CREDIT_TOLERANCE = 0
@@ -115,8 +114,8 @@ end
 
 function DemoTest:onInit()
     self.passed, self.failed = 0, 0
-    self.timeScale = TIME_SCALE
-    EventBus:setTimeScale(TIME_SCALE)
+    self.pacing = SimPacing(TIME_SCALE, DemoTest.maxStepS)
+    self.pacing:start()
     EconomyDemo.onInit(self)
     self.docked, self.undocked = {}, {}
     self.legs, self.nextStuckCheck, self.frames = {}, 0, 0
@@ -224,7 +223,7 @@ function DemoTest:checkStuck()
     if #stuck == 0 then return false end
     for _, line in ipairs(stuck) do Log.Warn("EconomyDemoTest: STUCK %s", line) end
     Log.Warn("EconomyDemoTest: STUCK mean simulated step %.3f s (cap %.3f s), time scale %.2f", meanStep,
-        DemoTest.maxStepS, self.timeScale)
+        DemoTest.maxStepS, self.pacing.scale)
     self:check(false, "no ship is stuck", string.format("%d stuck at %.0f s", #stuck, now))
     return true
 end
@@ -335,12 +334,7 @@ end
 ---clock and the flight advance together, then steps the simulation.
 ---@param data EventData
 function DemoTest:onSim(data)
-    local dt = data:deltaTime()
-    if dt > self.maxStepS * 1.05 then
-        self.timeScale = math.max(1, self.timeScale * self.maxStepS / dt)
-    elseif dt < self.maxStepS * 0.8 and self.timeScale < TIME_SCALE then
-        self.timeScale = math.min(TIME_SCALE, self.timeScale * 1.05)
-    end
+    self.pacing:fit(data:deltaTime())
     EconomyDemo.onSim(self, data)
 end
 
@@ -348,7 +342,7 @@ end
 ---@param data EventData
 function DemoTest:onInput(data)
     EconomyDemo.onInput(self, data)
-    EventBus:setTimeScale(self.timeScale)
+    self.pacing:apply()
 end
 
 return DemoTest
