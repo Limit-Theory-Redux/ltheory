@@ -266,7 +266,8 @@ function TravelSheathSystem:trailVolumes(volumes, q, eye)
                 steps = cfg.nearSteps,
                 strength = share, stretch = ageA, dissolve = ageB, ball = 0,
                 size = cfg.width, density = cfg.nearDensity,
-                tubeRadius = r * cfg.width * (1 + 2.5 * math.max(ageA, ageB)) * 1.4 * 2.2,
+                -- Bounds just round its gas: its widest swell, and the soft edge past it.
+                tubeRadius = r * cfg.width * (1 + 2.5 * math.max(ageA, ageB)) * 1.35 * 1.5,
             }
         end
     end
