@@ -220,7 +220,8 @@ pass descriptors, and makes them again when the screen's aspect changes them.
 | `Fog.noise` | `gen/fog_noise` | `fogNoise` (128³ RGBA8, a slice per pass) | Once per run, a FrameScheduler task over the first frames (8 slices a frame, behind the menu or a loading screen; the fog is off until it is done): a tiling noise volume (smooth, ridged, billowed and a second smooth fBm), then its mips |
 | `Fog.fill` | `light/fog_fill` | `media`, `haze` (RGBA16F, one of two pairs) | Per froxel: the clouds' and storms' light and everyone's extinction, the haze's own extinction and its share lit by the star and by the nebula |
 | `Fog.segment` | `light/fog_segment` | `segment`, `segmentHaze` | Accumulated within each row of tiles (8 slices) |
-| `Fog.integrate` | `light/fog_integrate` | `fog` (RGBA16F), `sky` (RG16F) | The rows chained from the eye; the haze lit per view ray. `fog` is what `setFogGrid` binds; `sky` is the composite's |
+| `Fog.integrate` | `light/fog_integrate` | `fog` (RGBA16F), `sky` (RG16F) | The rows chained from the eye; the haze lit per view ray. `fog` is what `setFogGrid` binds |
+| `Fog.detail` | `light/fog_detail` | `dsBuffer0` (¼ resolution per axis) | Per pixel, the nebulae's detail the grid can't hold (their gas marched at the pixel's size and at the froxel's, the difference), and the backdrop's terms from `sky`, for the composite |
 
 - **Inputs.** `light/fog_fill`'s `Params` carry the star's light and direction,
   where the eye sits in the noise volume at the haze's and the nebulae's scales
@@ -242,11 +243,20 @@ pass descriptors, and makes them again when the screen's aspect changes them.
   `fog.historyCut`, and drops a history sample that isn't a number. At a
   quality with `halfRate`, the even and the odd slices take turns (`grid.w`):
   a slice left alone this frame keeps its reprojected history.
-- **The composite.** A surface takes `c * a + rgb` from the grid at its depth.
-  The backdrop is the nebula itself, which the haze does not hide: it is veiled
-  by `spaceSkyHaze` instead, dimmed only by the clouds and storms (`sky.g`), and
-  the nebula's colour the haze added (`sky.r` times `spaceFogColor`) is taken
-  back out of the light in front of it.
+- **Detail.** Froxels hold the nebulae only as finely as a froxel. `Fog.detail`
+  marches them along each pixel's ray (the quality's `detail` steps through the
+  blobs' span, up to the surface) with their noise at the pixel's size and at
+  the froxel's, under the same light, and keeps the difference: light to add and
+  a transmittance ratio. What stands in front of a nebula (a storm) hides it as
+  it hides the nebula (the grid's transmittance there against the haze's alone).
+  The nebula functions are shared with the fill (`include/nebula.glsl`).
+- **The composite.** A surface takes `c * a + rgb` from the grid at its depth,
+  then the detail (upsampled by depth, as joint bilateral over 4x4 texels). The
+  backdrop is the nebula itself, which the haze does not hide: it is veiled by
+  `spaceSkyHaze` instead, dimmed only by the clouds and storms (`sky.g`), and the
+  nebula's colour the haze added (`sky.r` times `spaceFogColor`) is taken back
+  out of the light in front of it; `Fog.detail` folds both into its output, so
+  the composite reads one texture. Translucents take the grid alone.
 
 ## Space lighting passes
 

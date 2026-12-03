@@ -1082,11 +1082,13 @@ function RenderCoreSystem:deferredLighting()
     pass:finish()
 
     -- 4. The space fog's froxel grid: every pass from here on reads it (include/fog)
-    local sky
+    -- and the nebulae's detail with the backdrop's terms for the composite (dsBuffer0 is free
+    -- until bloom)
+    local detail = self.buffers[Enums.BufferName.dsBuffer0]
     if self.settings.volumetricFog and self:fogNoise() then
-        sky = self:fogGrid(eye)
+        self:fogDetail(detail, depth, self:fogGrid(eye), eye)
     else
-        sky = self:noFogGrid()
+        self:clearTarget('Fog.detail', detail, 0, 0, 0, 1) -- no detail, everything seen through
         self.fogPrev = nil -- the grid's history is stale when the fog comes back
     end
 
@@ -1098,7 +1100,7 @@ function RenderCoreSystem:deferredLighting()
         buffer0:mipView(0), Samplers.LinearClamp, -- texAlbedo
         depth, Samplers.LinearClamp,              -- texDepth
         buffer2:mipView(0), Samplers.LinearClamp, -- texLighting
-        sky:mipView(0), Samplers.LinearClamp)     -- texSky
+        detail:mipView(0), Samplers.LinearClamp)  -- texDetail
     pass:drawFullscreen()
     pass:finish()
 
@@ -1289,7 +1291,7 @@ function RenderCoreSystem:fogAtlases()
 end
 
 --- The fog's quality (Config.render.spaceLight.fog.qualities, by `quality` or LTHEORY_FOG_QUALITY).
----@return table { grid, halfRate }
+---@return table { grid, halfRate, detail }
 function RenderCoreSystem:fogQuality()
     local fog = Config.render.spaceLight.fog
     return fog.qualities[os.getenv('LTHEORY_FOG_QUALITY') or fog.quality] or fog.qualities.high
@@ -1378,6 +1380,59 @@ local function packLight(p, light)
     end
 end
 
+--- The local nebulae into a fog pass's Params (light/fog_fill, light/fog_detail; include/nebula):
+--- the blobs nearest the eye (arrays are float lanes, 4 per vec4), where the eye sits in their
+--- noise, and how they look.
+---@param p ffi.cdata*
+---@param eye Position
+function RenderCoreSystem:packNebulae(p, eye)
+    local clouds = Config.render.spaceLight.nebulaClouds
+    packNoiseOrigin(p.nebulaOrigin, eye, clouds.cellScales[1])
+    packNoiseOrigin(p.nebulaDetail, eye, clouds.cellScales[2])
+    p.nebulaLook.x, p.nebulaLook.y = clouds.glow, clouds.gasOpacity
+    p.nebulaLook.z, p.nebulaLook.w = clouds.dustOpacity, clouds.dust
+    local blobs = self.settings.nebulaClouds and self.nebulaBlobs or nil
+    local nb = blobs and math.min(#blobs, 16) or 0
+    for i = 1, nb do
+        local b, k = blobs[i], (i - 1) * 4
+        p.blobPos[k], p.blobPos[k + 1], p.blobPos[k + 2], p.blobPos[k + 3] = b.x, b.y, b.z, b.density
+        p.blobRadii[k], p.blobRadii[k + 1], p.blobRadii[k + 2] = b.radii.x, b.radii.y, b.radii.z
+        p.blobColor[k], p.blobColor[k + 1], p.blobColor[k + 2] = b.color.x, b.color.y, b.color.z
+        local glow = b.glow or b.color
+        p.blobGlow[k], p.blobGlow[k + 1], p.blobGlow[k + 2] = glow.x, glow.y, glow.z
+    end
+    p.blobCount = nb
+    p.blobScatter, p.blobAmbient = clouds.scatter, clouds.ambient
+    p.blobSelfShadow, p.blobWisp = clouds.selfShadow, clouds.wispiness
+end
+
+--- The nebulae's detail at the downsampled resolution (light/fog_detail) into `target`: what the
+--- froxel grid can't hold of them (their filaments, rims and lanes), with the backdrop's terms
+--- from the grid's `sky` atlas, for the composite.
+---@param target Tex2D
+---@param depth any the linear depth view
+---@param sky Tex2D light/fog_integrate's outSky
+---@param eye Position
+function RenderCoreSystem:fogDetail(target, depth, sky, eye)
+    local light = self.directionalLights and self.directionalLights[1]
+    local pass = Renderer:beginPass(self:colorPassDesc('Fog.detail', target, 0, false))
+    local shader = Cache.Shader('fullscreen_ray', 'light/fog_detail')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(
+        depth, Samplers.LinearClamp,                         -- texDepth
+        sky:mipView(0), Samplers.LinearClamp,                -- texSky
+        self.fogNoiseTex:view(), Samplers.LinearMipRepeat)   -- fogNoise
+    local p = allocParams(pass, shader, 'fog_detail')
+    packLight(p, light)
+    p.steps = self:fogQuality().detail or 0
+    local atlases = self.fogAtlas
+    p.grid.x, p.grid.y = atlases.x, atlases.y
+    packOccluders(p, light and light.occluders)
+    self:packNebulae(p, eye)
+    pass:drawFullscreen()
+    pass:finish()
+end
+
 --- The space fog as a froxel grid (include/fog_grid): light/fog_fill puts the media in each
 --- froxel (the global haze with its nebula wisps, the local clouds' blobs, the ion storms in
 --- `fogVolumes`), lit by the star past the planets and the star's shadow map and by the nebula;
@@ -1414,32 +1469,12 @@ function RenderCoreSystem:fogGrid(eye)
     p.wispContrast = fog.wispContrast
     p.time = Engine:getTime() % 1000
 
-    -- Where the eye sits in the noise, for the haze and the nebulae's large and fine forms
-    local clouds = Config.render.spaceLight.nebulaClouds
+    -- Where the eye sits in the haze's noise
     packNoiseOrigin(p.hazeOrigin, eye, fog.cellScale)
-    packNoiseOrigin(p.nebulaOrigin, eye, clouds.cellScales[1])
-    packNoiseOrigin(p.nebulaDetail, eye, clouds.cellScales[2])
-    p.nebulaLook.x, p.nebulaLook.y = clouds.glow, clouds.gasOpacity
-    p.nebulaLook.z, p.nebulaLook.w = clouds.dustOpacity, clouds.dust
-
     packOccluders(p, light and light.occluders)
     -- The star's shadow map is of the first light (the star)
     packShadow(p, self.shadowFrame)
-
-    -- The local clouds' blobs (arrays are float lanes, 4 per vec4)
-    local blobs = self.settings.nebulaClouds and self.nebulaBlobs or nil
-    local nb = blobs and math.min(#blobs, 16) or 0
-    for i = 1, nb do
-        local b, k = blobs[i], (i - 1) * 4
-        p.blobPos[k], p.blobPos[k + 1], p.blobPos[k + 2], p.blobPos[k + 3] = b.x, b.y, b.z, b.density
-        p.blobRadii[k], p.blobRadii[k + 1], p.blobRadii[k + 2] = b.radii.x, b.radii.y, b.radii.z
-        p.blobColor[k], p.blobColor[k + 1], p.blobColor[k + 2] = b.color.x, b.color.y, b.color.z
-        local glow = b.glow or b.color
-        p.blobGlow[k], p.blobGlow[k + 1], p.blobGlow[k + 2] = glow.x, glow.y, glow.z
-    end
-    p.blobCount = nb
-    p.blobScatter, p.blobAmbient = clouds.scatter, clouds.ambient
-    p.blobSelfShadow, p.blobWisp = clouds.selfShadow, clouds.wispiness
+    self:packNebulae(p, eye)
 
     -- The ion storms (camera-relative)
     local volumes = self.fogVolumes
