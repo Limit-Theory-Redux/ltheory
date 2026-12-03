@@ -56,7 +56,7 @@ local SolarSystemVisualizer    = require('Modules.CelestialObjects.Managers.Sola
 local CoordinateRebaser        = require('Modules.CelestialObjects.Managers.CoordinateRebaser')
 local OrbitalSystem            = require('Modules.CelestialObjects.Systems.OrbitalSystem')
 local SystemMap                = require('Modules.CelestialObjects.Systems.SystemMap')
-local SystemMap3D              = require('Modules.CelestialObjects.Systems.SystemMap3D')
+local MapView                  = require('Modules.Map.MapView')
 local Entity                   = require('Core.ECS.Entity')
 local ProjectManager           = require('Modules.Projects.Managers.ProjectManager')
 local FormationSystem          = require('Modules.Formations.Systems.FormationSystem')
@@ -428,8 +428,8 @@ function LimitTheoryRedux:endGame()
     -- navigation world left, the projects and formations of its factions, the plumes' drawer.
     if self.player then self.player:destroy() end
     self.player = nil
-    SystemMap3D:destroy(self.map3DState)
-    self.map3DState = nil
+    if self.gameMap then self.gameMap:destroy() end
+    self.gameMap = nil
     Nav.clearOrders()
     ProjectManager:clear()
     FormationSystem:clear()
@@ -553,9 +553,8 @@ function LimitTheoryRedux:finishStartGame()
 
     -- System maps
     self.mapState = SystemMap:create()
-    self.map3DState = SystemMap3D:create()
-    SystemMap3D:setSkybox(self.map3DState, self.skybox)
-    self.mapMode = 0  -- 0=off, 1=2D, 2=3D
+    self.gameMap = nil -- made when first opened (`map`)
+    self.mapMode = 0  -- 0=off, 1=2D, 2=the galaxy and system map
 
     self:setupScenario()
     self:collectSceneSystems()
@@ -685,10 +684,9 @@ function LimitTheoryRedux:collectSceneSystems()
     self.mapState._entityListBuilt = false
     self.mapState._dotCache = nil
     SystemMap:collectEntities(self.mapState, self.playerShip)
-    SystemMap3D:collectEntities(self.map3DState, self.playerShip)
-    -- Both maps open on the player's ship
+    -- The maps open on the player's ship
     SystemMap:selectShip(self.mapState)
-    SystemMap3D:selectShip(self.map3DState)
+    if self.gameMap then self.gameMap:scanBodies() end
 end
 
 --- Generate the universe through UniverseManager + SolarSystemVisualizer.
@@ -696,6 +694,20 @@ end
 function LimitTheoryRedux:generateUniverse(ruleset)
     self.universe = UniverseManager:createUniverse(ruleset, self.seed)
     self:materializeUniverse()
+end
+
+--- New Game's galaxy settings; under LTHEORY_CAPTURE, LTHEORY_GALAXY_COUNT (an exact number of systems) and
+--- LTHEORY_GALAXY_DIMS (2 or 3) override them, to measure a large galaxy.
+---@return table
+function LimitTheoryRedux:galaxySettings()
+    local settings = GameState.gen.galaxy
+    local count, dims = tonumber(os.getenv("LTHEORY_GALAXY_COUNT") or ""), tonumber(os.getenv("LTHEORY_GALAXY_DIMS") or "")
+    if not os.getenv("LTHEORY_CAPTURE") or not (count or dims) then return settings end
+    local copy = {}
+    for k, v in pairs(settings) do copy[k] = v end
+    copy.count = count or copy.count
+    copy.dimensions = dims or copy.dimensions
+    return copy
 end
 
 --- Generate a galaxy from `self.seed` and New Game's galaxy settings, and the universe of its start
@@ -713,7 +725,7 @@ function LimitTheoryRedux:generateGalaxy(ruleset, load)
     else
         -- The galaxy's seed: a plain number from the game's seed (as New Game's preview has it).
         local galaxySeed = require("Config.Gen.Rulesets.Galaxy.GalaxySettings").galaxySeed(self.seed)
-        self.galaxy = UniverseManager:createGalaxy(ruleset, galaxySeed, GameState.gen.galaxy)
+        self.galaxy = UniverseManager:createGalaxy(ruleset, galaxySeed, self:galaxySettings())
         self.galaxySystem = self.galaxy.start
     end
     local clock = TimeStamp.Now()
@@ -1145,7 +1157,7 @@ function LimitTheoryRedux:updateAutopilotOverlay()
     local targetPos = AutoPilotSystem:getTargetPosition(ship)
     if not targetPos then
         self.mapState.routeOverlay = nil
-        self.map3DState.routeOverlay = nil
+        if self.gameMap then self.gameMap.routeOverlay = nil end
         return nil
     end
     local overlay = autopilotOverlay
@@ -1156,7 +1168,7 @@ function LimitTheoryRedux:updateAutopilotOverlay()
     overlay.planning = AutoPilotSystem:isPlanning(ship)
     overlay.shipPos = EntityPosition.Get(ship)
     self.mapState.routeOverlay = overlay
-    self.map3DState.routeOverlay = overlay
+    if self.gameMap then self.gameMap.routeOverlay = overlay end
     return overlay
 end
 
@@ -1199,16 +1211,29 @@ function LimitTheoryRedux:onRender(data)
     UIViewInGame:setHudShown(not self.hudHidden and self.mapMode ~= 2)
 
     if self.mapMode == 2 then
-        SystemMap3D:collectEntities(self.map3DState, self.playerShip)
-        SystemMap3D:render(self.map3DState, data)
-
+        -- The map stands in for the world: the world is not drawn under it. Its own clock runs while
+        -- the game is paused.
+        local now = Engine:getTime()
+        local realDt = self.lastMapRender and math.min(now - self.lastMapRender, 0.1) or 0
+        self.lastMapRender = now
+        -- A capture steps the map's clock evenly, so its fades and flights land on the same frames.
+        if self.captureMode then realDt = 1 / 60 end
+        local map = self:map()
+        map:prepare(realDt)
+        -- Under the map, the system's scene through the map's camera, when its view shows it.
+        if map:worldAlpha() > 0 then
+            map:useWorldCamera(true)
+            RenderCoreSystem:render(data)
+        else
+            map:useWorldCamera(false)
+        end
         self:immediateUI(function()
-            -- The flare goes under the HUD and the pause menu
-            LensFlareSystem:draw(self.starEntity, self.labeledEntities)
+            map:draw(Window:width(), Window:height())
+            -- The pause menu over the map.
             Gui:draw()
-            SystemMap3D:renderOverlay(self.map3DState, 0, 0, Window:width(), Window:height())
         end)
     else
+        self.lastMapRender = nil
         RenderCoreSystem:render(data)
 
         self:immediateUI(function()
@@ -1280,11 +1305,67 @@ function LimitTheoryRedux:drawAimMarker()
     DrawEx.Line(x, y + AIM_SIZE, x, y + 2, AIM_COLOR, true)
 end
 
+--- The galaxy and system map of the game (`Modules/Map`), made on first use from the galaxy, its
+--- history and the player's system.
+---@return MapView
+function LimitTheoryRedux:map()
+    if not self.gameMap then
+        local last = require("Modules.History").Genesis.last
+        self.gameMap = MapView({
+            galaxy = self.galaxy, model = last and last.model, here = self.galaxySystem, playerShip = self.playerShip,
+        })
+        self.gameMap.routeOverlay = self.mapState and self.mapState.routeOverlay
+    end
+    return self.gameMap
+end
+
+--- Opens a map (1: the 2D system map, 2: the galaxy and system map) or, with 0, closes it.
+---@param mode integer
+function LimitTheoryRedux:setMapMode(mode)
+    local was = self.mapMode
+    self.mapMode = mode
+    self.mapState.enabled = (mode == 1)
+    if was == 2 and mode ~= 2 then self:map():close() end
+    if mode == 1 then
+        self.mapState._entityListBuilt = false
+        self.mapState._dotCache = nil
+        SystemMap:collectEntities(self.mapState, self.playerShip)
+        CursorManager:free()
+    elseif mode == 2 then
+        self:map():open()
+        CursorManager:free()
+    else
+        self.mapClosedFrame = true
+    end
+end
+
+--- Scripted map views for captures: LTHEORY_MAP="<frame>:<actions>;..." runs `MapView:script`'s actions
+--- at those frames of the game (counted from its first input), `open` and `close` opening and closing
+--- the map.
+function LimitTheoryRedux:runMapScript()
+    if self.mapScript == nil then
+        self.mapScript = false
+        local spec = os.getenv("LTHEORY_MAP")
+        if spec then
+            self.mapScript = {}
+            for frame, actions in spec:gmatch("(%d+):([^;]+)") do self.mapScript[tonumber(frame)] = actions end
+        end
+        self.mapScriptFrame = 0
+    end
+    if not self.mapScript then return end
+    self.mapScriptFrame = self.mapScriptFrame + 1
+    local actions = self.mapScript[self.mapScriptFrame]
+    if not actions then return end
+    Log.Info("LTHEORY_MAP frame %d: %s", self.mapScriptFrame, actions)
+    if actions:find("open") and self.mapMode ~= 2 then self:setMapMode(2) end
+    if self:map():script(actions) == "close" and self.mapMode ~= 0 then self:setMapMode(0) end
+end
+
 --- Whether a map's selection is somewhere the autopilot can go: anything but nothing or the player's own ship.
 ---@param entry table|nil A map's selected entry
 ---@return boolean
 function LimitTheoryRedux:isFlyableTarget(entry)
-    return entry ~= nil and entry.entity ~= self.playerShip
+    return entry ~= nil and entry.entity ~= nil and entry.entity.id ~= self.playerShip.id
 end
 
 ---@param data EventData
@@ -1344,23 +1425,10 @@ function LimitTheoryRedux:onInput(data)
     if GeneralActions.QuickLoad:isPressed() then self:quickLoad() end
 
     if GeneralActions.CycleMapMode:isPressed() then
-        self.mapMode = (self.mapMode + 1) % 3
-        self.mapState.enabled = (self.mapMode == 1)
-        self.map3DState.enabled = (self.mapMode == 2)
-
-        if self.mapMode == 1 then
-            self.mapState._entityListBuilt = false
-            self.mapState._dotCache = nil
-            SystemMap:collectEntities(self.mapState, self.playerShip)
-            CursorManager:free()
-        elseif self.mapMode == 2 then
-            SystemMap3D:collectEntities(self.map3DState, self.playerShip)
-            SystemMap3D:activate(self.map3DState)
-        else
-            SystemMap3D:deactivate(self.map3DState)
-            self.mapClosedFrame = true
-        end
+        -- M: the galaxy and system map, then the 2D system map, then the flight view.
+        self:setMapMode(({ [0] = 2, [2] = 1, [1] = 0 })[self.mapMode])
     end
+    self:runMapScript()
 
     if self.mapClosedFrame and self.mapMode == 0 then
         self.mapClosedFrame = false
@@ -1389,14 +1457,12 @@ function LimitTheoryRedux:onInput(data)
                 self.mapClosedFrame = true
             end
         else
-            SystemMap3D:updateInput(self.map3DState, realDt)
+            local map = self:map()
+            map:input(realDt)
 
-            if GeneralActions.AutoPilotToggle:isPressed() and self:isFlyableTarget(self.map3DState.selected) then
-                AutoPilotSystem:engage(self.playerShip, self.map3DState.selected.entity)
-                self.mapMode = 0
-                self.map3DState.enabled = false
-                SystemMap3D:deactivate(self.map3DState)
-                self.mapClosedFrame = true
+            if GeneralActions.AutoPilotToggle:isPressed() and self:isFlyableTarget(map:selectedEntry()) then
+                AutoPilotSystem:engage(self.playerShip, map:selectedEntity())
+                self:setMapMode(0)
             end
         end
         return
@@ -1436,7 +1502,6 @@ function LimitTheoryRedux:onPreSim(data)
     local dt = data:deltaTime()
 
     AsteroidFieldSystem:update(dt, self.beltEntities, self.world, self.playerShip)
-    SystemMap3D:updateTrails(self.map3DState, dt)
     MemoryReporter:update(dt)
 
     self.player:update(dt)
