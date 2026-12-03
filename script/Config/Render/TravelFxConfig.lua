@@ -65,7 +65,7 @@ Config.render.travelFx = {
             -- Near the eye (within `near` of the ship's radii) a trail is gas in the volume pass
             -- instead, its stretch `nearWindow` radii each way from its point nearest the eye,
             -- marched in at most `nearSteps`, at `nearDensity`; the ribbon takes over toward `near`.
-            near = 400, nearWindow = 250, nearSteps = 12, nearDensity = 0.3,
+            near = 400, nearWindow = 120, nearSteps = 6, nearDensity = 0.3,
         },
         maxSheaths = 12,
         maxDistance = 600,
@@ -94,6 +94,8 @@ Config.render.travelFx = {
             --   temporal    each frame marches half the pixels (a checkerboard), the rest as before
             --   maxVolumes  the most ships drawn with it (the nearest; at most `HullFieldAtlas.SLOTS`)
             --   maxTrails   the most drive trails near the eye drawn as gas (the rest as ribbons)
+            --   trailResolution  how many times coarser than the ships' gas they are marched (their
+            --               own pass: soft gas without fine detail)
             --   minPixels   a ship or trace smaller than this on screen (its radius) has none; a
             --               small one takes fewer steps
             quality = "high",
@@ -101,9 +103,9 @@ Config.render.travelFx = {
                 low    = { resolution = 3, maxSteps = 14, stepRadii = 0.6, skip = 3.0, temporal = true,
                            maxVolumes = 4, maxTrails = 0, minPixels = 28 },
                 medium = { resolution = 2, maxSteps = 20, stepRadii = 0.5, skip = 2.5, temporal = true,
-                           maxVolumes = 6, maxTrails = 2, minPixels = 18 },
+                           maxVolumes = 6, maxTrails = 1, trailResolution = 2, minPixels = 18 },
                 high   = { resolution = 2, maxSteps = 28, stepRadii = 0.45, skip = 2.0, temporal = false,
-                           maxVolumes = 8, maxTrails = 4, minPixels = 10 },
+                           maxVolumes = 8, maxTrails = 2, trailResolution = 2, minPixels = 10 },
             },
         },
     },
