@@ -216,7 +216,7 @@ pass descriptors, and makes them again when the screen's aspect changes them.
 
 | Pass | Shader | Targets | What it does |
 |---|---|---|---|
-| `Fog.noise` | `gen/fog_noise` | `fogNoise` (128³ RGBA8, a slice per pass) | Once, the first time the fog is drawn: a tiling noise volume (smooth, ridged, billowed and a second smooth fBm), then its mips |
+| `Fog.noise` | `gen/fog_noise` | `fogNoise` (128³ RGBA8, a slice per pass) | Once per run, a FrameScheduler task over the first frames (8 slices a frame, behind the menu or a loading screen; the fog is off until it is done): a tiling noise volume (smooth, ridged, billowed and a second smooth fBm), then its mips |
 | `Fog.fill` | `light/fog_fill` | `media`, `haze` (RGBA16F, one of two pairs) | Per froxel: the clouds' and storms' light and everyone's extinction, the haze's own extinction and its share lit by the star and by the nebula |
 | `Fog.segment` | `light/fog_segment` | `segment`, `segmentHaze` | Accumulated within each row of tiles (8 slices) |
 | `Fog.integrate` | `light/fog_integrate` | `fog` (RGBA16F), `sky` (RG16F) | The rows chained from the eye; the haze lit per view ray. `fog` is what `setFogGrid` binds; `sky` is the composite's |

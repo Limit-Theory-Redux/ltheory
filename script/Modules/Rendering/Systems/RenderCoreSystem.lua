@@ -8,6 +8,7 @@ local CameraComponent    = require("Modules.Cameras.Components.CameraDataCompone
 local RigidBodyComponent = require("Modules.Physics.Components.RigidBodyComponent")
 local Cache              = require("Render.Cache")
 local Pipelines          = require("Render.Pipelines")
+local FrameScheduler     = require("Shared.Tools.FrameScheduler")
 local ffi                = require("ffi")
 
 -- Pipeline states of the fullscreen passes (post-processing, lighting,
@@ -27,6 +28,8 @@ local FullscreenAdditive = { vertex = VertexLayout.Fullscreen, blend = BlendMode
 local FOG_TILES_X, FOG_TILES_Y = 8, 8
 -- The fog's noise volume: texels per side; it repeats every 8 of its cells (fragment/gen/fog_noise)
 local FOG_NOISE_SIZE, FOG_NOISE_CELLS = 128, 8
+-- Slices of it baked per frame (a few frames behind the menu or a loading screen)
+local FOG_NOISE_SLICES_PER_FRAME = 8
 -- The star's shadow casters: depth-tested, both faces (thin hull parts and
 -- open meshes must block the light too).
 ---@type PipelineState
@@ -372,6 +375,8 @@ function RenderCoreSystem:render(data)
 
     -- No fog until the deferred lighting fills the froxel grid (include/fog)
     Renderer:setFogGrid(self:noFogGrid())
+    -- Its noise volume is baked over the first frames (the menu, a loading screen)
+    if self.settings.volumetricFog then self:fogNoise() end
 
     -- Opaque Pass
     Profiler.Begin('Render.Opaque')
@@ -1078,7 +1083,7 @@ function RenderCoreSystem:deferredLighting()
 
     -- 4. The space fog's froxel grid: every pass from here on reads it (include/fog)
     local sky
-    if self.settings.volumetricFog then
+    if self.settings.volumetricFog and self:fogNoise() then
         sky = self:fogGrid(eye)
     else
         sky = self:noFogGrid()
@@ -1291,10 +1296,21 @@ function RenderCoreSystem:fogQuality()
 end
 
 --- The fog's tiling noise volume (fragment/gen/fog_noise: smooth, ridged, billowed and a second
---- smooth fBm, with mips), baked on the GPU the first time the fog is drawn, a slice per pass.
----@return Tex3D
+--- smooth fBm, with mips), or nil while it is being baked. The first call starts the bake: a
+--- FrameScheduler task that renders FOG_NOISE_SLICES_PER_FRAME slices a frame, so it costs no
+--- frame a hitch and is done behind the menu or the loading screen. The fog is off until then.
+---@return Tex3D|nil
 function RenderCoreSystem:fogNoise()
     if self.fogNoiseTex then return self.fogNoiseTex end
+    if not self.fogNoiseTask then
+        self.fogNoiseTask = FrameScheduler:spawn("Fog noise bake", function() self:bakeFogNoise() end)
+    end
+    return nil
+end
+
+--- Renders the fog's noise volume a slice per pass, yielding to the next frame every
+--- FOG_NOISE_SLICES_PER_FRAME slices (run as a FrameScheduler task, see `fogNoise`).
+function RenderCoreSystem:bakeFogNoise()
     local size = FOG_NOISE_SIZE
     local tex = Tex3D.Create(size, size, size, TexFormat.RGBA8, { mips = true })
     local shader = Cache.Shader('fullscreen_ndc', 'gen/fog_noise')
@@ -1308,10 +1324,10 @@ function RenderCoreSystem:fogNoise()
         p.slice, p.size = z, size
         pass:drawFullscreen()
         pass:finish()
+        if (z + 1) % FOG_NOISE_SLICES_PER_FRAME == 0 then coroutine.yield() end
     end
     tex:genMipmap()
     self.fogNoiseTex = tex
-    return tex
 end
 
 --- Where the eye sits in the fog's noise volume tiled at `cell` world units per cell (in cells,
@@ -1379,7 +1395,7 @@ function RenderCoreSystem:fogGrid(eye)
     atlases.frame = atlases.frame + 1
     local cur, prev = atlases.frame % 2 + 1, (atlases.frame + 1) % 2 + 1
     local shadow = self:shadowView()
-    local noise = self:fogNoise()
+    local noise = self.fogNoiseTex
     local pass = Renderer:beginPass(atlases.fillDesc[cur])
     local shader = Cache.Shader('fullscreen_ray', 'light/fog_fill')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
