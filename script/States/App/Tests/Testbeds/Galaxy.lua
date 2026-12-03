@@ -323,6 +323,21 @@ function GalaxyTest:drawStats(x, y)
     self.font:draw("arrows turn/tilt  R spin  H side view height", x, ky + 2 * lineH, dim)
 end
 
+---The map's draw time (the Lua side, issuing the draw calls), logged as a mean every 120 frames
+---after the first 30.
+---@param seconds number
+function GalaxyTest:timeDraw(seconds)
+    self.drawFrames = (self.drawFrames or 0) + 1
+    if self.drawFrames <= 30 then return end
+    self.drawSum = (self.drawSum or 0) + seconds
+    self.drawWorst = math.max(self.drawWorst or 0, seconds)
+    if (self.drawFrames - 30) % 120 == 0 then
+        Log.Info("Galaxy draw: %d systems, view %s, pretty %s: mean %.2f ms, worst %.2f ms (120 frames)",
+            #self.graph.systems, self.view, tostring(self.pretty), self.drawSum / 120 * 1000, self.drawWorst * 1000)
+        self.drawSum, self.drawWorst = 0, 0
+    end
+end
+
 function GalaxyTest:onRender(data)
     Application.onRender(self, data)
     if self.done or not self.graph then return end
@@ -331,11 +346,13 @@ function GalaxyTest:onRender(data)
         Imm.Rect(0, 0, W, H, Color(0.015, 0.018, 0.03, 1))
         local panel = 400
         local x0, y0, w, h = panel, 10, W - panel - 10, H - 20
+        local clock = TimeStamp.Now()
         self.map:draw(x0, y0, w, h, {
             view = self.view, color = self:colorFunction(), points = self.points,
             yaw = self.yaw, tilt = self.tilt, stretch = self.stretch,
-            haze = self.pretty, glow = self.pretty, backdrop = self.pretty,
+            haze = self.pretty, glow = self.pretty, backdrop = self.pretty, tintLinks = self.pretty,
         })
+        self:timeDraw(clock:getElapsed())
         self.titleFont:draw("Galaxy", 20, 30, Color(0.95, 0.96, 1, 1))
         self:drawStats(20, 40)
     end)
