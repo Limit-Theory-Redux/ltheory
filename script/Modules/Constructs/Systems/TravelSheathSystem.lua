@@ -77,6 +77,8 @@ function TravelSheathSystem:onPreRender(e)
         if s.out then s.out = s.out + dt end
         if not Registry:hasEntity(s.ship) or (s.out and s.out >= outS) then self.sheaths[id] = nil end
     end
+    -- No eye yet while a new game is still being built behind the loading screen.
+    if not CameraManager:getActiveCameraEntity() then return end
     self:fillVolumes()
 end
 
@@ -304,6 +306,7 @@ end
 ---quad each, its stretch round its point nearest the eye (`paths.window` of the ship's radii each
 ---way), at least `paths.minWidth` of its distance across so it never shimmers into a sub-pixel line.
 function TravelSheathSystem:renderPaths()
+    if not CameraManager:getActiveCameraEntity() then return end
     local traces = DriveTraceSystem.traces
     if not traces[1] then return end
     local cfg = Config.render.travelFx.sheath.paths
