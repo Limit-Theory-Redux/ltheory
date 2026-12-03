@@ -1710,6 +1710,7 @@ function LimitTheoryRedux:loadGame(path)
         if job.holding then
             job.holding = false
             GameState:ReleaseSim("load")
+            GameState:ReleaseScene("load")
             FrameScheduler.budgetMs = job.budget
         end
         job.done, job.ok = true, ok and not job.error
@@ -1763,9 +1764,10 @@ function LimitTheoryRedux:runLoad(job, path)
     job.backdrop = UIPageLoadingGame.backdropOf(save)
 
     -- From here the running game ends: the loading screen shows and the world holds still while
-    -- the save's is built, a frame's budget at a time.
+    -- the save's is built, a frame's budget at a time; the scene's own systems wait for it too.
     job.started, job.holding, job.budget = true, true, FrameScheduler.budgetMs
     GameState:HoldSim("load")
+    GameState:HoldScene("load")
     FrameScheduler.budgetMs = math.max(job.budget, SaveGame.FRAME_BUDGET_MS)
     UIRouter:setCurrentPage("Loading_Game")
     job.label, job.fraction = "Ending the current game", 0.06
@@ -1800,11 +1802,13 @@ end
 function LimitTheoryRedux:newGame(seed, scenario)
     if self:saveOrLoadRunning() then return false end
     scenario = scenario or Scenarios.default
-    local job = { kind = "new", title = "NEW GAME", name = scenario.name or "", label = "Generating the galaxy",
+    local job = { kind = "new", title = "NEW GAME", name = scenario.galaxy and "A new galaxy" or scenario.name or "",
+        label = "Generating the galaxy",
         fraction = 0, done = false, started = true, holding = true, budget = FrameScheduler.budgetMs }
     self.loadJob = job
     SaveGame.loading = job
     GameState:HoldSim("load")
+    GameState:HoldScene("load")
     FrameScheduler.budgetMs = math.max(job.budget, SaveGame.FRAME_BUDGET_MS)
     UIRouter:setCurrentPage("Loading_Game")
     FrameScheduler:spawn("new game", function()
@@ -1812,6 +1816,8 @@ function LimitTheoryRedux:newGame(seed, scenario)
         SolarSystemVisualizer.onProgress = function(done, total)
             if not job.backdrop and self.galaxy then
                 job.backdrop = UIPageLoadingGame.backdropOfGalaxy(self.galaxy, self.galaxySystem, nil, "YOU START IN")
+                job.subtitle = format("%d systems   ·   %d clusters   ·   seed %s", #self.galaxy.systems,
+                    #(self.galaxy.clusters or {}), GameSave.seedText(self.seed))
             end
             job.fraction = 0.05 + 0.85 * done / math.max(1, total)
             job.label = done < total and format("Generating the star system (%d of %d bodies)", math.floor(done), total)
@@ -1824,6 +1830,7 @@ function LimitTheoryRedux:newGame(seed, scenario)
         SolarSystemVisualizer.onProgress = nil
         job.holding = false
         GameState:ReleaseSim("load")
+        GameState:ReleaseScene("load")
         FrameScheduler.budgetMs = job.budget
         job.done, job.ok = true, ok
         if not ok then

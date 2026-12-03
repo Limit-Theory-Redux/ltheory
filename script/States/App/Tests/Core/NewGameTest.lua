@@ -10,6 +10,7 @@ local Scenarios = require('Config.Scenarios')
 local SaveGame  = require('Core.Save.SaveGame')
 local Game      = require('States.App.LTheoryRedux')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
+local LoadingGame = require('UI.HmGui.Pages.LoadingGame')
 
 ---@class NewGameTest: LimitTheoryRedux
 local NewGameTest = Subclass("NewGameTest", Game)
@@ -73,6 +74,7 @@ function NewGameTest:onInput(data)
         GameState.gen.historyTimelapse = false
         self.phase, self.longest, self.generationFrames, self.labels = "generating", 0, 0, 0
         self.clock = TimeStamp.Now()
+        self.pageUpdates = LoadingGame.updates
         GameState.startGame(SEED, scenario)
         self:check(self.loadJob ~= nil and self.loadJob.kind == "new", "New Game runs as a task")
         self:check(self.playerShip == nil, "New Game returns before the world is built")
@@ -87,6 +89,9 @@ function NewGameTest:onInput(data)
         self:check(self.generationFrames > 30, "the generation ran over frames (%d)", self.generationFrames)
         self:check(self.labels > 10, "the loading screen counted the bodies (%d labels)", self.labels)
         self:check(self.sawBackdrop == true, "the loading screen showed the new galaxy")
+        local built = LoadingGame.updates - self.pageUpdates
+        self:check(built > self.generationFrames * 0.9, "the loading screen was built every frame (%d of %d)",
+            built, self.generationFrames)
         self.phase, self.framesAfter = "playing", 0
         if not self.playerShip then self:finish() end
     elseif self.phase == "playing" then

@@ -56,6 +56,10 @@ so the frame is drawn. What needs no Lua state runs on Rust threads.
   it: the frame's simulation stages (PreSim, Sim, PostSim) are not delivered, input and rendering
   are. A capture spread over frames is then still one moment's world, and nothing simulates a
   half-built one.
+- **The scene holds still too** (`GameState:HoldScene`) while a load or a new game builds it: the
+  frame's render stages reach only the application (which draws the loading screen) and what runs
+  whatever the scene (a subscriber with `runsWithoutScene`, the music), so no scene system (cameras,
+  plumes, shields, fires) runs on a scene that has no camera or player yet.
 - **Saving** (`SaveGame.startSave`, `LimitTheoryRedux:saveGame`): the capture (the components'
   records, the sections) and the encoding of each section to bytes run in slices; then the world
   runs on while a background thread compresses, checksums and writes the file (atomically). The HUD

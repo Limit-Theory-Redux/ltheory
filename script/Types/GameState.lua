@@ -195,6 +195,24 @@ function GameState:HoldSim(reason)
     Log.Debug("GameState: simulation held (%s), %d holds", reason, self.simHolds)
 end
 
+-- Holds on the scene (`HoldScene`), while it is torn down and built again (a load, a new game): the
+-- frame's render stages reach only the application itself and what runs whatever the scene
+-- (`runsWithoutScene` set on the subscriber, the music, say), so no scene system runs on a scene
+-- without its camera or its player.
+GameState.sceneHolds = 0
+
+---@param reason string For the log
+function GameState:HoldScene(reason)
+    self.sceneHolds = self.sceneHolds + 1
+    Log.Debug("GameState: scene held (%s), %d holds", reason, self.sceneHolds)
+end
+
+---@param reason string For the log
+function GameState:ReleaseScene(reason)
+    self.sceneHolds = math.max(0, self.sceneHolds - 1)
+    Log.Debug("GameState: scene released (%s), %d holds", reason, self.sceneHolds)
+end
+
 ---@param reason string For the log
 function GameState:ReleaseSim(reason)
     self.simHolds = math.max(0, self.simHolds - 1)
