@@ -116,9 +116,10 @@ end
 
 ---A rock's record from its lattice values (the costly part: its turn and spin),
 ---made when it is first seen.
-local function makeRock(key, hj, fx, fy, fz, r)
+local function makeRock(key, hj, fx, fy, fz, r, ix, iy, iz)
     local cfg = Config.render.asteroidDebris.rubble
-    local rock = { key = key, fx = fx, fy = fy, fz = fz, radius = r, hitAt = -math.huge, variant = hj }
+    local rock = { key = key, fx = fx, fy = fy, fz = fz, radius = r, hitAt = -math.huge, variant = hj,
+        ix = ix, iy = iy, iz = iz }
     rock.rot = AsteroidSpinSystem.baseRotation(band(hj, 0x7fffffff))
     local x, a, b, c, d, e = hj, 0, 0, 0, 0, 0
     x, a = nextUnit(x); x, b = nextUnit(x); x, c = nextUnit(x); x, d = nextUnit(x); x, e = nextUnit(x)
@@ -172,6 +173,7 @@ function AsteroidRubbleSystem:cellRocks(rubble, pocket, ix, iy, iz, sx, sy, sz, 
                 c.n = n
                 c.key[n], c.fx[n], c.fy[n], c.fz[n], c.r[n], c.hj[n], c.d2[n], c.rock[n] =
                     key, fx, fy, fz, r, hj, d2, rock or false
+                c.ix[n], c.iy[n], c.iz[n] = ix, iy, iz
             end
         end
     end
@@ -179,7 +181,8 @@ end
 
 -- Candidate arrays, reused
 local function newCandidates()
-    return { n = 0, key = {}, fx = {}, fy = {}, fz = {}, r = {}, hj = {}, d2 = {}, rock = {}, order = {} }
+    return { n = 0, key = {}, fx = {}, fy = {}, fz = {}, r = {}, hj = {}, d2 = {}, rock = {}, order = {},
+        ix = {}, iy = {}, iz = {} }
 end
 local candidates = newCandidates()
 local sweepCandidates = newCandidates()
@@ -188,23 +191,21 @@ local sweepCandidates = newCandidates()
 local function recordOf(c, i)
     local rock = c.rock[i]
     if not rock then
-        rock = makeRock(c.key[i], c.hj[i], c.fx[i], c.fy[i], c.fz[i], c.r[i])
+        rock = makeRock(c.key[i], c.hj[i], c.fx[i], c.fy[i], c.fz[i], c.r[i], c.ix[i], c.iy[i], c.iz[i])
         c.rock[i] = rock
     end
     return rock
 end
 
----Rebuild the rocks seen round the ship (field-relative sx, sy, sz, in lattice
----cell cx, cy, cz): the pocket's lattice cells within `seen` (the quality's
----radius, which holds about its count of rocks in a pocket's core), nearest
----first, at most the quality's count; only those get records. Coming from the
----next cell over (`from`), only the face of cells that came into reach is
----walked, and the rocks that fell out of it are dropped. Rocks a body moves stay;
----rocks that leave keep their bodies' drift in `drifted`.
+---Rebuild the rocks round the ship (field-relative sx, sy, sz, in lattice cell
+---cx, cy, cz): every rock of the pocket's lattice cells within the quality's
+---`rubbleCells` of the ship's cell (a cube; they shrink away towards the sphere
+---inside it as they are drawn). Coming from the next cell over (`from`), only
+---the face of cells that came into the cube is walked, and the rocks of the
+---cells that left it are dropped; only new rocks get records. Rocks a body
+---moves stay; rocks that leave keep their bodies' drift in `drifted`.
 ---@private
 function AsteroidRubbleSystem:rebuild(rubble, sx, sy, sz, cx, cy, cz, from)
-    local cfg = Config.render.asteroidDebris.rubble
-    local cell, seen = cfg.cell, rubble.seen
     local pocket = rubble.pocket
     if not pocket then
         rubble.rocks, rubble.live = {}, {}
@@ -212,32 +213,21 @@ function AsteroidRubbleSystem:rebuild(rubble, sx, sy, sz, cx, cy, cz, from)
     end
     local c = candidates
     c.n = 0
-    local n = math.ceil(seen / cell)
-    local reachSq = (seen + cell * 0.87) ^ 2
-    -- A cell is walked when it is within reach now and (incremental) was not before
+    local n = rubble.cells
     local px, py, pz = from and from[1], from and from[2], from and from[3]
     for iz = cz - n, cz + n do
-        local qz = ((iz + 0.5) * cell - sz) ^ 2
         for iy = cy - n, cy + n do
-            local qyz = qz + ((iy + 0.5) * cell - sy) ^ 2
-            if qyz < reachSq then
-                for ix = cx - n, cx + n do
-                    if qyz + ((ix + 0.5) * cell - sx) ^ 2 < reachSq
-                        and (not from or math.abs(ix - px) > n or math.abs(iy - py) > n or math.abs(iz - pz) > n) then
-                        self:cellRocks(rubble, pocket, ix, iy, iz, sx, sy, sz, seen, c)
-                    end
+            for ix = cx - n, cx + n do
+                if not from or math.abs(ix - px) > n or math.abs(iy - py) > n or math.abs(iz - pz) > n then
+                    self:cellRocks(rubble, pocket, ix, iy, iz, sx, sy, sz, math.huge, c)
                 end
             end
         end
     end
-    local list, listed, seenSq = {}, {}, seen * seen
-    -- Incremental: the rocks still within reach, and the bodies' rocks
+    local list, listed = {}, {}
     if from then
         for _, rock in ipairs(rubble.rocks) do
-            local ex, ey, ez = rock.fx - sx, rock.fy - sy, rock.fz - sz
-            local d2 = ex * ex + ey * ey + ez * ez
-            if rock.body or d2 < seenSq then
-                rock.distSq = d2
+            if rock.body or (math.abs(rock.ix - cx) <= n and math.abs(rock.iy - cy) <= n and math.abs(rock.iz - cz) <= n) then
                 list[#list + 1] = rock
                 listed[rock] = true
             end
@@ -246,20 +236,12 @@ function AsteroidRubbleSystem:rebuild(rubble, sx, sy, sz, cx, cy, cz, from)
     for i = 1, c.n do
         local rock = recordOf(c, i)
         if not listed[rock] then
-            rock.distSq = c.d2[i]
             list[#list + 1] = rock
             listed[rock] = true
         end
     end
     for _, b in ipairs(rubble.pool) do
         if b.rock and not listed[b.rock] then list[#list + 1] = b.rock end
-    end
-    -- More than the quality's count (a pocket denser than its core): the nearest
-    if #list > rubble.maxRocks then
-        table.sort(list, function(p, q) return (p.body and -1 or p.distSq) < (q.body and -1 or q.distSq) end)
-        for i = #list, rubble.maxRocks + 1, -1 do
-            if not list[i].body then list[i] = nil end
-        end
     end
     rubble.rocks = list
     local live = {}
@@ -410,9 +392,9 @@ function AsteroidRubbleSystem:simStep(rubble, dt)
     local qName = AsteroidDebrisSystem:currentQuality()
     local q = qName and Config.render.asteroidDebris.qualities[qName]
     local cap = q and q.rubblePool or 0
-    rubble.maxRocks = q and q.rubbleRocks or 0
-    if q and q.rubbleSeen ~= rubble.seen then
-        rubble.seen, rubble.cellX = q.rubbleSeen, nil
+    if q and q.rubbleCells ~= rubble.cells then
+        rubble.cells, rubble.cellX = q.rubbleCells, nil
+        rubble.seen = q.rubbleCells * cfg.cell
     end
 
     local ship = self.game.playerShip

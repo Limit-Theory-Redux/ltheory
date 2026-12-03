@@ -9,8 +9,8 @@ Config.render.asteroidDebris = {
         -- AsteroidMeshPool LOD index, 1 = finest), the motes, how many of
         -- the field's small rock shapes are drawn, whether the rocks cast
         -- into the star's shadow map, and the rubble's physics bodies (at
-        -- most), rocks drawn (at most) round the player's ship and how far
-        -- (units; a pocket's core holds about that many rocks within it)
+        -- most) and how far round the player's ship its rocks are kept (a cube
+        -- of lattice cells this many each way; drawn in the sphere inside it)
         Low = {
             midRocks = { slots = 120,  lods = { 6, 7 } },
             boulders = { slots = 700,  lods = { 6, 7 } },
@@ -18,7 +18,7 @@ Config.render.asteroidDebris = {
             gravel   = { slots = 600,  lods = { 8, 8 } },
             pocketRocks  = { slots = 900,  lods = { 7, 8 } },
             pocketGravel = { slots = 900,  lods = { 8, 8 } },
-            motes = 600, variants = 3, rubblePool = 12, rubbleRocks = 120, rubbleSeen = 0.025,
+            motes = 600, variants = 3, rubblePool = 12, rubbleCells = 2,
         },
         Medium = {
             midRocks = { slots = 200,  lods = { 5, 7 } },
@@ -27,16 +27,16 @@ Config.render.asteroidDebris = {
             gravel   = { slots = 1400, lods = { 8, 8 } },
             pocketRocks  = { slots = 1800, lods = { 6, 8 } },
             pocketGravel = { slots = 1800, lods = { 8, 8 } },
-            motes = 1400, variants = 4, rubblePool = 24, rubbleRocks = 240, rubbleSeen = 0.03,
+            motes = 1400, variants = 4, rubblePool = 24, rubbleCells = 3,
         },
         High = {
             midRocks = { slots = 320,  lods = { 4, 6 } },
             boulders = { slots = 2600, lods = { 4, 6 } },
             rocks    = { slots = 3200, lods = { 5, 7 } },
             gravel   = { slots = 2600, lods = { 7, 8 } },
-            pocketRocks  = { slots = 2400, lods = { 5, 7 } },
-            pocketGravel = { slots = 2400, lods = { 7, 8 } },
-            motes = 2600, variants = 6, shadows = true, rubblePool = 48, rubbleRocks = 400, rubbleSeen = 0.036,
+            pocketRocks  = { slots = 1800, lods = { 6, 8 } },
+            pocketGravel = { slots = 1800, lods = { 8, 8 } },
+            motes = 2600, variants = 6, shadows = true, rubblePool = 48, rubbleCells = 4,
         },
     },
 
@@ -82,7 +82,7 @@ Config.render.asteroidDebris = {
     -- and that hit its shield (AsteroidRubbleSystem). They lie on a lattice of
     -- `cell` (units) cells, up to `perCell` each as dense as the pocket is
     -- there, `radius` (units) skewed small by `power`. Seen within the
-    -- quality's `rubbleSeen` (shrinking away over its last `fade`), bodies
+    -- quality's `rubbleCells` (shrinking away over its last `fade`), bodies
     -- within `bodies`; past
     -- `fastCells` cells a second the ship flies too fast for either and only
     -- its hits are found. A body's mass is `massShare` of the ship's at the

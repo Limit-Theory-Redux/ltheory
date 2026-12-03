@@ -85,8 +85,8 @@ In a pocket, the rocks round the player's ship are things it can push aside and 
 - **Where they are.** On a lattice in the field's frame (80 m cells): each cell holds up to one
   rock, as many as the pocket is dense there, each one's place, size (1.5–12 m), shape (the debris'
   shapes), turn and spin hashed from its cell. They are the same rocks whenever the ship comes back.
-  Those within the quality's reach of the ship are drawn (250, 300, 360 m: about its count of rocks
-  in a pocket's core), instanced from a small data texture (5 texels a rock,
+  The rocks of the cells within the quality's reach of the ship's cell are kept (2, 3 or 4 cells each
+  way) and drawn in the sphere inside that cube (160, 240, 320 m), instanced from a small data texture (5 texels a rock,
   `vertex/wvp_asteroid_rubble`); they shrink away towards that rim, so none pops in.
 - **Bodies.** The nearest within 150 m get a physics body from a pool the quality caps (Low 12,
   Medium 24, High 48): a sphere, its mass a small share of the ship's (by volume), with some drag.
@@ -99,14 +99,15 @@ In a pocket, the rocks round the player's ship are things it can push aside and 
   `ShieldSystem`), then the hull (`DamageEvents`), with a spark burst (`ImpactEffectEntity`). From
   `shatterSpeed` (400 m/s) the rock breaks up and is gone; slower, it is knocked along the ship's
   way. Below the threshold (80 m/s) a rock is only a nudge. A 5 m rock at 120 m/s does about 0.3
-  damage, a 12 m one about 4; at 600 m/s about 7 and 25. Flying through a pocket's core at 600 m/s
-  costs a ship about 30 a second; the ship is a sphere of `shipShare` (0.6) of its bounding radius.
+  damage, a 12 m one about 4; at 600 m/s about 7 and 25. Measured through a pocket's core: at
+  120 m/s, 9 hits and 8 damage in 12 s (the shield takes it); at 580 m/s, about 6 hits and 90
+  damage a second (slow down in rubble). The ship is a sphere of `shipShare` (0.6) of its bounding radius.
 - **Fast flight.** Past six lattice cells a second the rocks shrink away and their bodies are taken
   back; only the hits along the path still count.
 - **Bounded.** Only the player's ship has rubble; AI ships fly through the drawn debris. The rocks
   drawn and the bodies are capped by the quality, the lattice is walked only when the ship enters
-  another cell (and then only the face of cells that came into reach), and the bodies' transforms
-  are the only per-frame upload.
+  another cell (and then only the face of cells that came into the cube), and the bodies'
+  transforms are the only per-frame upload.
 
 ## Cost
 
@@ -126,11 +127,11 @@ no more than the field lookup.
 Quality sets the slots per layer, the meshes' LODs, the motes, the number of shapes and whether the
 rocks cast shadows:
 
-| Quality | Boulders | Rocks | Gravel | Pocket rocks / gravel | Motes | Shapes | Casts | Rubble bodies / rocks |
-|---|---|---|---|---|---|---|---|---|
-| Low | 700 | 900 | 600 | 900 / 900 | 600 | 3 | no | 12 / 120 |
-| Medium | 1400 | 1800 | 1400 | 1800 / 1800 | 1400 | 4 | no | 24 / 240 |
-| High | 2600 | 3200 | 2600 | 3200 / 3200 | 2600 | 6 | yes | 48 / 400 |
+| Quality | Mid-size | Boulders | Rocks | Gravel | Pocket rocks / gravel | Motes | Shapes | Casts | Rubble bodies / reach |
+|---|---|---|---|---|---|---|---|---|---|
+| Low | 120 | 700 | 900 | 600 | 900 / 900 | 600 | 3 | no | 12 / 160 m |
+| Medium | 200 | 1400 | 1800 | 1400 | 1800 / 1800 | 1400 | 4 | no | 24 / 240 m |
+| High | 320 | 2600 | 3200 | 2600 | 1800 / 1800 | 2600 | 6 | larger tiers | 48 / 320 m |
 
 **Measured** on an M1 Air at 1920×1080, in the default system's belt well inside its band
 (`Testbeds/AsteroidDebris`, `LTHEORY_DEBRIS_SHOT=core`), each quality's average GPU frame time

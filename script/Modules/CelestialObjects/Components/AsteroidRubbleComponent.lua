@@ -15,6 +15,9 @@ local Component = require("Core.ECS.Component")
 ---@field jitter number its tint (-1..1)
 ---@field body AsteroidRubbleBody|nil the physics body moving it, while it has one
 ---@field hitAt number when it last hit the ship (simulated seconds)
+---@field ix integer its lattice cell
+---@field iy integer
+---@field iz integer
 
 ---@class AsteroidRubbleBody
 ---@field body RigidBody
@@ -37,8 +40,8 @@ local AsteroidRubbleComponent = Subclass("AsteroidRubbleComponent", Component, f
     self.cellX, self.cellY, self.cellZ = nil, nil, nil -- the ship's lattice cell at the last rebuild
     self.anchor = { 0, 0, 0 } -- field-relative point the drawn centres are relative to
     self.pool = {}         ---@type AsteroidRubbleBody[]
-    self.poolCap = 0
-    self.maxRocks = 0
+    self.cells = nil       -- the cube of lattice cells kept round the ship (half its width, in cells)
+    self.seen = 0          -- the sphere the rocks are drawn in (units; inside that cube)
     self.drifted = {}      ---@type table<integer, AsteroidRubbleRock> rocks a body moved, kept where they were left
     self.driftedCount = 0
     self.gone = {}         ---@type table<integer, boolean> rocks broken up
