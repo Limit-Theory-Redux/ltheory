@@ -1312,12 +1312,45 @@ function WeaponSystem:gateFirePlan(mode, plan, weaponByMount, capacitor)
     }
 end
 
+---A turret's cooldown after `dt` more seconds. It may run below zero by up to `dt`: the part of the
+---step it was ready for counts toward the next shot (`rearm`), so a weapon that thinks every few
+---frames (`WeaponCombatSystem`) fires at its own rate, not at whole steps of the frame rate.
+---@param cooldown number|nil
+---@param dt number|nil
+---@return number
+local function coolDown(cooldown, dt)
+    dt = dt or 0
+    return math.max(-dt, (cooldown or 0) - dt)
+end
+
+---A turret that just fired starts its cooldown, less the time it was ready before the step ended.
+---@param turret table The mount's component
+---@param weapon table
+local function rearm(turret, weapon)
+    turret.cooldown = weapon.cooldown + math.min(0, turret.cooldown or 0)
+end
+
+---How many turrets a Sequence may fire in one update of `state`: one a frame of the update
+---(`state.turnFrames`, when its battery thinks every few frames), while the weapons' gap between
+---shots is under a frame; one otherwise.
+---@param state table
+---@param weaponByMount table<string, table>
+---@return integer
+local function sequenceShots(state, weaponByMount)
+    local frames = state.turnFrames or 1
+    if frames <= 1 then return 1 end
+    local gap = 0
+    for _, weapon in pairs(weaponByMount) do gap = math.max(gap, weapon.interShotGap or 0) end
+    return gap * frames <= (state.deltaTime or 0) and frames or 1
+end
+
 ---@param mode string
 ---@param mountIds string[]
 ---@param readyByMount table<string, boolean>
 ---@param sequenceIndex integer|nil
+---@param maxShots integer|nil How many ready turrets a Sequence fires, in order (1 when nil)
 ---@return table
-function WeaponSystem:planFire(mode, mountIds, readyByMount, sequenceIndex)
+function WeaponSystem:planFire(mode, mountIds, readyByMount, sequenceIndex, maxShots)
     local fireModes = Enums.Weapon.FireMode
     assert(mode == fireModes.Volley or mode == fireModes.Sequence, "unsupported weapon fire mode")
     assert(mountIds and readyByMount)
@@ -1349,7 +1382,7 @@ function WeaponSystem:planFire(mode, mountIds, readyByMount, sequenceIndex)
         if readyByMount[mountId] then
             table.insert(plan.shots, mountId)
             plan.nextIndex = (candidateIndex % #mountIds) + 1
-            break
+            if #plan.shots >= (maxShots or 1) then break end
         end
     end
 
@@ -1678,7 +1711,7 @@ function WeaponSystem:updateFromTracking(state)
         assert(weapon, "unregistered weapon: " .. tostring(turret.weaponId))
         weaponByMount[mount.mountId] = weapon
         turret.burstGap = math.max(0, (turret.burstGap or 0) - (state.deltaTime or 0))
-        turret.cooldown = math.max(0, (turret.cooldown or 0) - (state.deltaTime or 0))
+        turret.cooldown = coolDown(turret.cooldown, state.deltaTime)
 
         local solution = tracking.solution
         local aimPosition = tracking.aimPosition or targetBody:getPos()
@@ -1790,7 +1823,7 @@ function WeaponSystem:updateFromTracking(state)
                 if mount and mount.component.fireSolution then
                     control.shotSerial = control.shotSerial + 1
                     self:spawnFiringLight(state, mount, weapon, control.shotSerial)
-                    mount.component.cooldown = weapon.cooldown
+                    rearm(mount.component, weapon)
                     -- A point-defense beam (an arc projector) strikes; the others fire shots.
                     if weapon.effect.kind == Enums.Weapon.Effect.Beam then
                         state:spawnBeam(mount, mount.component.fireSolution, weapon, control.shotSerial)
@@ -1810,7 +1843,8 @@ function WeaponSystem:updateFromTracking(state)
     end
 
     local order = control.mode == Enums.Weapon.FireMode.Sequence and control.sequence or state.mountIds
-    local plan = self:planFire(control.mode, order, fireable, control.sequenceIndex)
+    local plan = self:planFire(control.mode, order, fireable, control.sequenceIndex,
+        sequenceShots(state, weaponByMount))
     if not self:fundStateFirePlan(state, control.mode, plan, weaponByMount) then
         return
     end
@@ -1824,7 +1858,7 @@ function WeaponSystem:updateFromTracking(state)
         if mount and mount.component.fireSolution then
             control.shotSerial = control.shotSerial + 1
             self:spawnFiringLight(state, mount, weapon, control.shotSerial)
-            mount.component.cooldown = weapon.cooldown
+            rearm(mount.component, weapon)
             if weapon.effect.kind == Enums.Weapon.Effect.Beam then
                 state:spawnBeam(mount, mount.component.fireSolution, weapon, control.shotSerial)
             elseif weapon.effect.kind == Enums.Weapon.Effect.Projectile then
@@ -1970,7 +2004,7 @@ function WeaponSystem:update(state, dt)
         local body = mount.body
         local weapon = self:resolveWeapon(turret)
         weaponByMount[mount.mountId] = weapon
-        turret.cooldown = math.max(0, turret.cooldown - dt)
+        turret.cooldown = coolDown(turret.cooldown, dt)
 
         local sourcePosition = body:getPos()
         local sourceVelocity = body:getVelocity()
@@ -2157,7 +2191,8 @@ function WeaponSystem:update(state, dt)
     end
 
     local order = control.mode == Enums.Weapon.FireMode.Sequence and control.sequence or state.mountIds
-    local plan = self:planFire(control.mode, order, readyByMount, control.sequenceIndex)
+    local plan = self:planFire(control.mode, order, readyByMount, control.sequenceIndex,
+        sequenceShots(state, weaponByMount))
     if not self:fundStateFirePlan(state, control.mode, plan, weaponByMount) then
         return
     end
@@ -2171,7 +2206,7 @@ function WeaponSystem:update(state, dt)
         if mount and mount.component.fireSolution then
             control.shotSerial = control.shotSerial + 1
             self:spawnFiringLight(state, mount, weapon, control.shotSerial)
-            mount.component.cooldown = weapon.cooldown
+            rearm(mount.component, weapon)
             if weapon.effect.kind == Enums.Weapon.Effect.Beam then
                 state:spawnBeam(mount, mount.component.fireSolution, weapon, control.shotSerial)
             elseif weapon.effect.kind == Enums.Weapon.Effect.Projectile then

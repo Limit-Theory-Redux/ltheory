@@ -7,7 +7,7 @@ use tracing::*;
 use winit::dpi::*;
 use winit::event_loop::*;
 
-use super::{EventBus, ExitCode, ExitRequest, MainLoop, TaskQueue};
+use super::{EventBus, ExitCode, ExitRequest, MainLoop, TaskQueue, panic_is_expected};
 use crate::input::*;
 use crate::logging::init_log;
 use crate::render::Renderer;
@@ -89,6 +89,10 @@ impl Engine {
         let lua = Rf::new(unsafe { Lua::unsafe_new() });
 
         std::panic::set_hook(Box::new(|panic_info| {
+            // A panic the engine catches and handles (`catch_expected`) is no error.
+            if panic_is_expected() {
+                return;
+            }
             error!(
                 "Panic occurred in engine code!\nMessage: {panic_info}\nBacktrace:\n{}",
                 std::backtrace::Backtrace::force_capture()
