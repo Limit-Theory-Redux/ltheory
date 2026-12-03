@@ -108,11 +108,7 @@ uniform sampler2D historyMedia;   // the previous frame's outColor (this pass's)
 uniform sampler2D historyHaze;    // the previous frame's outHaze
 uniform sampler3D fogNoise;       // fragment/gen/fog_noise: r smooth, g ridged, b billows, a smooth
 
-// The noise volume at x (in its cells: it repeats every 8), for a froxel
-// `footprint` cells across (its mip: finer noise gives its mean).
-vec4 noiseAt(vec3 x, float footprint) {
-  return textureLod(fogNoise, x * 0.125, log2(max(footprint * 16.0, 1.0)));
-}
+#include nebula
 
 // --- The global haze -----------------------------------------------------------------
 // Its density relative to spaceFogDensity at camera-relative p (mean 1).
@@ -124,22 +120,6 @@ float hazeMedium(vec3 p, float footprint) {
 }
 
 // --- The star's light at a point -------------------------------------------------------
-// Past the planets and moons (soft-edged, the penumbra widening with distance).
-float bodyShadow(vec3 p) {
-  float vis = 1.0;
-  for (int i = 0; i < 8; i++) {
-    if (i >= occluderCount) break;
-    vec3 oc = occluders[i].xyz - p;
-    float R = occluders[i].w;
-    float t = dot(oc, lightDir);
-    if (t <= 0.0) continue;
-    float d = length(oc - lightDir * t);
-    float pen = R * 0.02 + t * 0.012;
-    vis *= smoothstep(R - pen, R + pen, d);
-  }
-  return vis;
-}
-
 // Past the ships, rocks and stations: the star's shadow map at p (no surface, so
 // no normal offset; a bilinear blend of four depth tests).
 float casterShadow(vec3 p) {
@@ -168,52 +148,6 @@ float casterShadow(vec3 p) {
     return vis;
   }
   return 1.0;
-}
-
-// --- Local nebula and dust clouds ------------------------------------------------------
-// Soft ellipsoids: (1 - r^2)^2 inside, r the distance in the blob's radii.
-float blobProfile(int i, vec3 p) {
-  vec3 q = (p - blobPos[i].xyz) / blobRadii[i].xyz;
-  float r2 = dot(q, q);
-  return r2 < 1.0 ? (1.0 - r2) * (1.0 - r2) : 0.0;
-}
-
-// What the carving blobs leave of the density at p.
-float blobCarve(vec3 p) {
-  float keep = 1.0;
-  for (int j = 0; j < 16; j++) {
-    if (j >= blobCount) break;
-    if (blobPos[j].w < 0.0) keep *= 1.0 - min(1.0, -blobPos[j].w) * blobProfile(j, p);
-  }
-  return keep;
-}
-
-// How far from o toward d stays inside blob i (0 if o is outside it).
-float blobExit(int i, vec3 o, vec3 d) {
-  vec3 r = blobRadii[i].xyz;
-  vec3 oo = (o - blobPos[i].xyz) / r;
-  vec3 dd = d / r;
-  float a = dot(dd, dd), b = dot(oo, dd), c = dot(oo, oo) - 1.0;
-  float disc = b * b - a * c;
-  if (disc <= 0.0) return 0.0;
-  return max((-b + sqrt(disc)) / a, 0.0);
-}
-
-// The nebulae's gas at p, for `env` of cloud there (the blobs' profiles): its
-// large forms and the filaments warped by them. Returns x the gas (thickest
-// along the ridged noise's creases, eroded at the cloud's ragged edge), y the
-// dust (lanes where the second large field runs high, soft-edged, frayed by
-// the fine one), z a patchiness for the colour (0..1).
-vec3 nebulaGas(vec3 p, float env, float footprint) {
-  vec4 big = noiseAt(nebulaOrigin.xyz + p / nebulaOrigin.w, footprint / nebulaOrigin.w);
-  vec3 warp = vec3(big.a - 0.5, big.r - 0.5, big.a - big.r) * 1.5;
-  vec4 fine = noiseAt(nebulaDetail.xyz + p / nebulaDetail.w + warp, footprint / nebulaDetail.w);
-  float ridge = smoothstep(0.35, 0.85, mix(big.g, fine.g, 0.65));
-  // Ragged where the cloud thins out: the large forms eat into its edge
-  float body = smoothstep(0.15, 0.75, env * (0.6 + 0.9 * big.r));
-  float gas = env * body * mix(1.0, 3.2 * ridge * ridge * ridge, blobWisp);
-  float dust = env * nebulaLook.w * smoothstep(0.53, 0.73, big.a + 0.35 * (fine.r - 0.5));
-  return vec3(gas, dust, clamp(0.5 + 0.9 * (fine.a - 0.5) + 0.6 * (big.r - 0.5), 0.0, 1.0));
 }
 
 // --- Ion storms ------------------------------------------------------------------------
@@ -308,56 +242,11 @@ void main() {
 
   // The local nebulae
   if (blobCount > 0) {
-    // The blobs here: how much cloud (their profiles), its colours and how deep
-    // in it from the star (each blob's dust toward the star, its mean profile a half)
-    float env = 0.0, tau = 0.0;
-    vec3 deep = vec3(0.0), hot = vec3(0.0);
-    for (int i = 0; i < 16; i++) {
-      if (i >= blobCount) break;
-      float w = blobPos[i].w;
-      if (w <= 0.0) continue;
-      float e = w * blobProfile(i, p);
-      if (e <= 1e-4) continue;
-      env += e;
-      deep += e * blobColor[i].rgb;
-      hot += e * blobGlow[i].rgb;
-      tau += w * 0.5 * blobExit(i, p, lightDir);
-    }
-    if (env > 0.0) {
-      deep /= env;
-      hot /= env;
-      env *= blobCarve(p);
-      // Light scattered many times inside reaches deeper than the direct beam:
-      // a third of it falls off four times slower.
-      tau *= blobSelfShadow * spaceFogDensity;
-      float tSun = mix(exp(-tau), exp(-0.25 * tau), 0.35);
-
-      vec3 here = nebulaGas(p, env, footprint);
-      float gas = here.x, dust = here.y;
-      // The gas's own forms shade it too: a short probe toward the star finds
-      // whether this is the near side of a filament (crisp, lit) or its lee.
-      float probe = nebulaGas(p + lightDir * nebulaDetail.w * 0.6, env, footprint).x;
-      float lit = tSun * vis * exp(-1.6 * blobSelfShadow * max(probe - 0.35 * gas, 0.0));
-
-      // The gas glows by itself where the star's light ionizes it: mostly dim,
-      // bright and hot along the rims facing the star, the bright parts where it
-      // is densest (it glows with its density squared, per unit of it).
-      float ion = 0.25 + 1.4 * lit * lit;
-      float heat = clamp(smoothstep(0.15, 0.7, lit) * (0.3 + 1.2 * here.z), 0.0, 1.0);
-      vec3 hue = mix(deep, hot, heat);
-      hue = mix(vec3(dot(hue, vec3(0.2126, 0.7152, 0.0722))), hue, 0.75);
-      vec3 glow = hue * (nebulaLook.x * ion * min(gas, 2.5));
-      // The dust scatters a little of the star's light, forward, and the nebula's
-      float c = dot(V, lightDir);
-      const float g = 0.4;
-      float phase = 0.7 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5) + 0.3;
-      vec3 sunLight = lightColor * nebulaLightTint(lightDir, spaceLightTint);
-      vec3 dustTint = mix(vec3(dot(deep, vec3(0.3333))), deep, 0.3) * 0.6;
-      vec3 dustLight = (sunLight * (blobScatter * phase * lit) + spaceFogColor(V) * blobAmbient) * dustTint;
-
-      light += spaceFogDensity * (gas * glow + dust * dustLight);
-      sigma += spaceFogDensity * (gas * nebulaLook.y + dust * nebulaLook.z);
-    }
+    vec3 nebLight;
+    float nebSigma;
+    nebulaMedia(p, V, footprint, vis, nebLight, nebSigma);
+    light += nebLight;
+    sigma += nebSigma;
   }
 
   // The ion storms
