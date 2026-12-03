@@ -88,6 +88,10 @@ function NebulaCloudSystem:_makeCloud(planet, transform, rng, physicsWorld)
         local long = size * scale
         local f1 = lerp(cfg.flatten, rng:getUniform())
         local f2 = lerp(cfg.flatten, rng:getUniform())
+        -- A pillar: a column a little longer, thin across
+        if rng:getUniform() < (cfg.pillars or 0) then
+            long, f1, f2 = long * 1.3, 0.12 + 0.08 * rng:getUniform(), 0.12 + 0.08 * rng:getUniform()
+        end
         -- one long axis, two shorter, in a random order
         local r = { long, long * f1, long * f2 }
         local i = rng:getInt(1, 3)
