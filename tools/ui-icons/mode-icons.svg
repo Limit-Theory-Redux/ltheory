@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- HUD mode icons: line icons on a 48 x 48 grid, one group per icon (its id is the icon's name), each
+     with an invisible <name>-box rect that is its grid. make_mode_icons.py renders them into textures. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="784" height="48" viewBox="0 0 784 48">
+  <g fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <g id="roaming">
+      <rect id="roaming-box" x="0" y="0" width="48" height="48" stroke="none"/>
+      <circle cx="24" cy="24" r="15"/><path d="M24 11.5l4 12.5-4 12.5-4-12.5z"/>
+      <circle cx="24" cy="24" r="1.7" fill="#ffffff" stroke="none"/>
+    </g>
+    <g id="travel" transform="translate(56 0)">
+      <rect id="travel-box" x="0" y="0" width="48" height="48" stroke="none"/>
+      <path d="M14 20l10-8 10 8M14 28l10-8 10 8M14 36l10-8 10 8"/>
+    </g>
+    <g id="scanning" transform="translate(112 0)">
+      <rect id="scanning-box" x="0" y="0" width="48" height="48" stroke="none"/>
+      <circle cx="24" cy="24" r="15"/><circle cx="24" cy="24" r="8"/><path d="M24 24l10.6-10.6"/>
+      <circle cx="30.5" cy="29" r="2" fill="#ffffff" stroke="none"/>
+    </g>
+    <g id="combat" transform="translate(168 0)">
+      <rect id="combat-box" x="0" y="0" width="48" height="48" stroke="none"/>
+      <circle cx="24" cy="24" r="11"/><path d="M24 6v9M24 33v9M6 24h9M33 24h9"/>
+      <circle cx="24" cy="24" r="1.9" fill="#ffffff" stroke="none"/>
+    </g>
+    <g id="docking" transform="translate(224 0)">
+      <rect id="docking-box" x="0" y="0" width="48" height="48" stroke="none"/>
+      <path d="M15 10H9v28h6M33 10h6v28h-6"/><path d="M24 13v17M18 24.5l6 6 6-6"/>
+    </g>
+    <g id="damaged" transform="translate(280 0)">
+      <rect id="damaged-box" x="0" y="0" width="48" height="48" stroke="none"/>
+      <path d="M24 7l13 5v10c0 9.5-5.8 15.5-13 19-7.2-3.5-13-9.5-13-19V12z"/><path d="M26 13l-5 9 6 3-4 9"/>
+    </g>
+    <g id="clean" transform="translate(336 0)">
+      <rect id="clean-box" x="0" y="0" width="48" height="48" stroke="none"/>
+      <path d="M9 17V9h8M31 9h8v8M39 31v8h-8M17 39H9v-8"/>
+      <circle cx="24" cy="24" r="2.2" fill="#ffffff" stroke="none"/>
+    </g>
+    <g id="full" transform="translate(392 0)">
+      <rect id="full-box" x="0" y="0" width="48" height="48" stroke="none"/>
+      <rect x="8" y="11" width="32" height="26" rx="2"/><path d="M13 31h9M13 17.5h6M29 17.5h6"/>
+      <circle cx="31" cy="29" r="3.5"/>
+    </g>
+    <g id="off" transform="translate(448 0)">
+      <rect id="off-box" x="0" y="0" width="48" height="48" stroke="none"/>
+      <circle cx="24" cy="24" r="14"/><path d="M14 34L34 14"/>
+    </g>
+    <g id="star" transform="translate(504 0)">
+      <rect id="star-box" x="0" y="0" width="48" height="48" stroke="none"/>
+      <path d="M24 8l4.7 9.6 10.5 1.5-7.6 7.4 1.8 10.5L24 32l-9.4 5 1.8-10.5-7.6-7.4 10.5-1.5z"/>
+    </g>
+    <g id="mining" transform="translate(560 0)">
+      <rect id="mining-box" x="0" y="0" width="48" height="48" stroke="none"/>
+      <path d="M16 10h16l8 14-8 14H16L8 24z"/><path d="M20 17l6 7-3 7"/>
+    </g>
+    <g id="trade" transform="translate(616 0)">
+      <rect id="trade-box" x="0" y="0" width="48" height="48" stroke="none"/>
+      <path d="M11 18h24M29 12l6 6-6 6M37 30H13M19 24l-6 6 6 6"/>
+    </g>
+    <g id="eye" transform="translate(672 0)">
+      <rect id="eye-box" x="0" y="0" width="48" height="48" stroke="none"/>
+      <path d="M6 24c5-8 11-12 18-12s13 4 18 12c-5 8-11 12-18 12S11 32 6 24z"/><circle cx="24" cy="24" r="5"/>
+    </g>
+    <g id="flag" transform="translate(728 0)">
+      <rect id="flag-box" x="0" y="0" width="48" height="48" stroke="none"/>
+      <path d="M13 41V8M13 9h21l-5 7 5 7H13"/>
+    </g>
+  </g>
+</svg>

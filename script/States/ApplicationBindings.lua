@@ -8,7 +8,7 @@ local self = {
     ToggleFullscreen  = Button.KeyboardF11,
     Screenshot        = Button.KeyboardF12,
     NewBackground     = Button.KeyboardB,
-    TimeAccel         = Button.KeyboardH,
+    TimeAccel         = Button.KeyboardH,      -- with Ctrl (see timeAccelDown); H alone is the HUD modes key
     ToggleMetrics     = Button.KeyboardK,
     ToggleLights      = Button.KeyboardL,
     AutoNav           = Button.KeyboardM,      -- TODO: move to ShipBindings.lua
@@ -134,5 +134,12 @@ local self = {
         :delta(),
 
 }
+
+--- Whether time acceleration is held: Ctrl (either) with `TimeAccel`.
+---@return boolean
+function self.timeAccelDown()
+    return Input:isDown(self.TimeAccel)
+        and (Input:isDown(Button.KeyboardControlLeft) or Input:isDown(Button.KeyboardControlRight))
+end
 
 return self

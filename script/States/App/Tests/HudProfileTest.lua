@@ -5,8 +5,8 @@ without drawing.
 - JSON: values read back as they were written, a file written from what was read
   is the same text, and a mistake is named with its line.
 - Presets: each makes a valid profile that survives writing and reading
-  unchanged and lists every element at its default place; Limited shows them
-  as the HUD modes mock's Roaming, Full always, Off never.
+  unchanged and lists every element at its default place; Limited's first
+  mode, Roaming, shows them as its table says, Full always, Off never.
 - Checking a profile: unknown elements and repeats are left out, numbers kept
   in range, a missing or unknown show and a missing element are as the preset
   has them, and the wrong format, version or no modes refused.
@@ -29,7 +29,7 @@ local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
 local HudProfileTest = Subclass("HudProfileTest", Application)
 
 local ELEMENTS = HudProfile.ELEMENTS
--- Limited, as the HUD modes mock's Roaming
+-- Limited's first mode, Roaming
 local LIMITED = {
     ["speed-tape"] = "popup", ["ship-panel"] = "popup", ["travel-info"] = "popup", ["zone-line"] = "popup",
     ["camera-label"] = "always", radar = "popup", ["target-panel"] = "popup", ["edge-glow"] = "always",
