@@ -28,7 +28,9 @@ void main() {
   }
   vec2 corner = vertex_uv * 2.0 - 1.0;
   vec2 xz = p.xy + corner * p.z;
-  gl_Position = vec4(xz / mapScale.w, 0.5, 1.0);
+  // Texture passes put row 0 at the bottom (NDC y = -1), the way the floor and volumes read it
+  // (row 0 at the far side, z = +extent): so +z goes to -y.
+  gl_Position = vec4(xz.x / mapScale.w, -xz.y / mapScale.w, 0.5, 1.0);
   vQuad = corner;
   vColor = c;
 }

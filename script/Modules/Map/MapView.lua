@@ -927,7 +927,7 @@ function MapView:writeSystem(alpha)
             width = Math.Clamp((o.width or 0) * k * cpx / depth, 2.5, 28)
             dash, a = 0, a * 0.45
         end
-        if o.body and sel and same(sel.entity, o.body.entity) then a, width = math.min(1, a * 2), width + 0.8 end
+        if o.body and sel and same(sel.entity, o.body.entity) then a, width = math.min(0.75, a * 1.5), width + 0.5 end
         if o.kind == "moon" and o.body then o.body.fade = smoothstep(5, 18, radiusPx) end
         local f = (orbitBase + (j - 1) * 4) * 4
         buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = dx, dy, dz, radius
