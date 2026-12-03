@@ -39,7 +39,9 @@ void main() {
   vec4 fdmColor = mix(texLo, texHi, 0.45 * near);
   float texAvg = lum(linear(textureLod(texDiffuse, vec2(0.5), 16.0).xyz));
   float detail = clamp(lum(linear(fdmColor.xyz)) / max(texAvg, 1e-3), 0.0, 2.5);
-  float ao = uv.x;
+  // The coarse meshes' baked occlusion is coarse too: only part of it, so a
+  // small rock's faces keep their light
+  float ao = mix(1.0, uv.x, 0.55);
 
   // Each rock its own tint and its own stretch of the variant's pattern
   vec4 sA = vSurfA;
@@ -49,6 +51,14 @@ void main() {
   sB.rgb *= 1.0 + 0.16 * vertJitter * vec3(1.0, 0.8, 0.6);
   sB.w *= 1.0 + 0.12 * vertJitter;
 
+  // Crisp facets: the face's own normal blended in (most where the rock is a
+  // few pixels, where the smooth normals of a coarse mesh read as a soft blob),
+  // so each rock has a lit side, hard edges and a dark back
+  vec3 dpx = dFdx(pos), dpy = dFdy(pos);
+  vec3 F = normalize(cross(dpx, dpy));
+  if (dot(F, N) < 0.0) F = -F;
+  N = normalize(mix(N, F, mix(0.6, 0.3, near)));
+
   float relief = 0.0;
   if (near > 0.0) relief = vertScale * near * asRelief(vertPos.xyz + sA.y);
   N = asBump(N, pos, relief); // derivatives in uniform control flow
@@ -56,7 +66,11 @@ void main() {
   vec3 albedo;
   float rough, mat;
   asteroidSurface(vertPos.xyz, detail, ao, sA, sB, vSurfC, albedo, rough, mat);
-  albedo *= ao;
+  // About one rock in ten is a fresh chip: brighter, less dusty rock or ice that
+  // catches the light among the dark ones
+  float chip = step(0.9, fract(vertJitter * 53.17 + 0.31));
+  albedo *= ao * mix(1.0, 2.2, chip);
+  rough = mix(rough, 0.55, chip);
 
   FRAGMENT_CORRECT_DEPTH;
 
