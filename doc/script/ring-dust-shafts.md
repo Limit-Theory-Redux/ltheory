@@ -61,8 +61,8 @@ Each field is its origin relative to the eye, its plane's normal (the field's in
 
 `light/fog_fill` adds the dust to each froxel within reach as one more medium, next to the haze, the clouds and the storms.
 
-- **Density:** `shaftDust` (0.03 per world unit where the field is densest) times the profile above.
-- **Starlight:** scattered with a mild forward lobe (Henyey-Greenstein g = 0.3, averaging 1), so looking toward the star doesn't flood the view. It is shaded by the froxel's star visibility: the planets' shadows times the shadow map. That is where the shafts come from.
+- **Density:** `shaftDust` (0.015 per world unit where the field is densest) times the profile above.
+- **Starlight:** scattered with a mild forward lobe (Henyey-Greenstein g = 0.3, averaging 1), capped at `dustPhaseMax` (1.5) times its mean, so looking toward the star through the dust doesn't blind the view or wash the rocks' silhouettes out. It is shaded by the froxel's star visibility: the planets' shadows times the shadow map. That is where the shafts come from.
 - **Nebula light:** only `dustAmbient` (0.05) of it, so the dust in a rock's shade goes nearly dark.
 - **Reach:** the dust thins out from 0.8 to 1.5 times the outermost cascade's extent from the eye. Past the shadow map it would turn a ring seen from afar into a wall, and the ring's own material already shows it from there.
 

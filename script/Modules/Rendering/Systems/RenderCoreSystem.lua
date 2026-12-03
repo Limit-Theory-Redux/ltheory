@@ -1448,6 +1448,7 @@ function RenderCoreSystem:fogGrid(eye)
     end
     p.dustFieldCount = nf
     p.shaftDust, p.dustAmbient = shadows.shaftDust, shadows.dustAmbient
+    p.dustPhaseMax = shadows.dustPhaseMax or 1e3
     p.dustReach = shadows.cascades[#shadows.cascades]
 
     -- The ion storms (camera-relative)

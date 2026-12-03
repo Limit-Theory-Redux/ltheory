@@ -53,7 +53,9 @@ function JumpShockwaveSystem:onArrive(ship, pos)
         end
     end
 
-    -- The player feels it: a jolt by how near the eye is.
+    -- The player feels it: a jolt by how near the eye is (none while there is no eye yet: a new game
+    -- still being built behind the loading screen).
+    if not CameraManager:getActiveCameraEntity() then return end
     local eye = CameraManager:getEye()
     local ex, ey, ez = eye.x - pos.x, eye.y - pos.y, eye.z - pos.z
     local reach = 3 * radius

@@ -242,7 +242,7 @@ The dust of the asteroid rings and belts round the eye is one more medium in
 the same grid ([Light shafts through ring and belt dust](../script/ring-dust-shafts.md)).
 `RenderCoreSystem:setDustFields` takes at most two fields each frame;
 `fogGrid` packs them into `fog_fill`'s `Params` (`dustOrigin`, `dustAxis`,
-`dustFieldCount`, `shaftDust`, `dustAmbient`, `dustReach`), next to the star's
+`dustFieldCount`, `shaftDust`, `dustAmbient`, `dustReach`, `dustPhaseMax`), next to the star's
 shadow map frame (`shadowCascades[3]`, `shadowInfo.x` the cascade count). The
 dust is lit by the froxel's star visibility, so the shadow map's casters carve
 shafts into it with no pass of their own.

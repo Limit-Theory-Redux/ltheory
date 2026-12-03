@@ -57,8 +57,9 @@ Config.render.spaceLight = {
         -- rocks carve shafts into it, visible from any side (the haze is far
         -- too thin at this scale). It thins out past the outermost cascade,
         -- so a ring seen from afar keeps its look. 0 turns it off.
-        shaftDust       = 0.03,          -- its extinction per world unit where a field is densest
+        shaftDust       = 0.015,         -- its extinction per world unit where a field is densest
         dustAmbient     = 0.05,          -- how much of the nebula's light it scatters (its shade's floor)
+        dustPhaseMax    = 1.5,           -- the most its forward scattering brightens it toward the star (x its mean)
     },
     -- Light shafts from the star past whatever stands in front of it
     godRays = {
