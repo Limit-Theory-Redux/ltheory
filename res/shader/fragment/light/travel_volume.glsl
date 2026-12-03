@@ -6,7 +6,7 @@
 /* -- The travel drive's glow round a ship under way ------------------------------
    Up to eight ships (TravelSheathSystem), each wrapped in a volume of glowing
    gas, marched per pixel at a share of the resolution after everything is
-   drawn; light/travel_apply puts it over the picture (a depth-aware upsample,
+   drawn; light/drive_gas_apply puts it over the picture (a depth-aware upsample,
    so it stays sharp against the hulls). A ship's hull, drawn before, hides the
    glow behind it. The cost is kept down without changing the picture: only the
    pixels whose ray crosses a cylinder round a ship's gas are marched, in steps
@@ -411,6 +411,10 @@ void main() {
   vec4 cyl[12];
   float rad[12];
   float stepOf[12];
+  // The volumes this ray crosses, in the order it enters them: each step looks only at those it
+  // has entered, and stops at the first it has not.
+  int hit[12];
+  int hits = 0;
   float tStart = 1e30, tEnd = 0.0;
   int budget = 0;
   for (int k = 0; k < 12; k++) {
@@ -426,6 +430,14 @@ void main() {
     tStart = min(tStart, span[k].x);
     tEnd = max(tEnd, span[k].y);
     budget += int(most);
+    // In order of entry (an insertion: there are a few at most).
+    int j = hits;
+    while (j > 0 && span[hit[j - 1]].x > span[k].x) {
+      hit[j] = hit[j - 1];
+      j--;
+    }
+    hit[j] = k;
+    hits++;
   }
   vec3 light = vec3(0.0);
   float T = 1.0;
@@ -438,11 +450,13 @@ void main() {
       float dt = 1e30, next = 1e30, ext = 0.0;
       vec3 glow = vec3(0.0);
       bool inside = false, empty = true;
-      for (int k = 0; k < 12; k++) {
-        if (k >= volumeCount) break;
+      for (int j = 0; j < 12; j++) {
+        if (j >= hits) break;
+        int k = hit[j];
         if (t < span[k].x) {
-          next = min(next, span[k].x);
-          continue;
+          // Not entered yet, nor any after it.
+          next = span[k].x;
+          break;
         }
         if (t >= span[k].y) continue;
         inside = true;
