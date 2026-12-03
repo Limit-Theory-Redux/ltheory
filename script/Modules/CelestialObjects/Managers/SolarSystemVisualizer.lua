@@ -50,6 +50,8 @@ function SolarSystemVisualizer:materialize(physicsWorld)
     for k, kind in ipairs(MATERIALIZED_KINDS) do
         for _, entity in ipairs(lists[k]) do
             clock = TimeStamp.Now()
+            -- A body's surface, generated over frames in a task, moves the count on as it goes.
+            GenUtil.onStep = self.onProgress and function(part) self.onProgress(done + part, total) end or nil
             -- Entities that already carry a render fn (e.g. the belt that
             -- _materializeAsteroidRing emits) must not be materialized again: that would
             -- generate a SECOND, default-radius belt over the real one.
@@ -60,6 +62,7 @@ function SolarSystemVisualizer:materialize(physicsWorld)
                 self[kind.materialize](self, entity, physicsWorld)
             end
             Log.Debug("SolarSystemVisualizer: %s in %.0f ms", kind.materialize, clock:getElapsed() * 1000)
+            GenUtil.onStep = nil
             done = done + 1
             if self.onProgress then self.onProgress(done, total) end
             FrameScheduler:checkpoint()
@@ -280,7 +283,6 @@ function SolarSystemVisualizer:_materializeMoon(entity, physicsWorld)
         proceduralBlend   = moonOptions.proceduralBlend,
         brightRayStrength = moonOptions.brightRayStrength,
     })
-    texSurface:genMipmap()
 
     -- Add gen component for shader var lookups
     entity:add(CelestialComponents.Gen.Moon(moonOptions))

@@ -157,8 +157,10 @@ function GameSaveTest:onPostSim(data)
 end
 
 -- The longest frame a save and a load cost while they run, in milliseconds: what the player sees
--- of them. A save must never stop the game for long.
+-- of them. A save must never stop the game for long, nor a load its loading screen (each body's
+-- surface is generated a slice of a frame at a time).
 local LONGEST_SAVE_FRAME_MS = 250
+local LONGEST_LOAD_FRAME_MS = 250
 
 ---Saves and loads the way the menus do, through the frame loop (the input stage runs while the
 ---simulation is held): the save is asked for here, so it holds the world from this frame on and
@@ -204,6 +206,8 @@ function GameSaveTest:onInput(data)
         Log.Info("GameSaveTest: loaded in %.0f ms of frames; the longest frame took %.0f ms", self.loadClock:getElapsed() * 1000,
             self.longest.loading or 0)
         self:check(self.loaded == true, "the save loaded: %s", tostring(self.loadError))
+        self:check((self.longest.loading or 0) < LONGEST_LOAD_FRAME_MS, "no frame of the load took %d ms or more (%.0f)",
+            LONGEST_LOAD_FRAME_MS, self.longest.loading or 0)
         self.phase = "done"
         if not self.loaded then
             Log.Info("GameSaveTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)

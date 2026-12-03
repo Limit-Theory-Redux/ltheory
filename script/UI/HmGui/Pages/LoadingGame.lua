@@ -10,18 +10,22 @@ local GalaxyMap = require("UI.GalaxyMap")
 local GalaxyGraph = require("Shared.Galaxy.GalaxyGraph")
 local DrawEx = require("UI.DrawEx")
 
--- The screen while a save loads (`LimitTheoryRedux:loadGame`). Behind it, the save's own galaxy
--- turns slowly, each system in the colour of the faction its history left holding it (as the
--- history's timelapse colours them), the player's system ringed; over it, the save's name, where
--- and how long it was played, and how far the load is. The load builds the world over frames, so
--- this screen keeps drawing, and the galaxy keeps turning, the whole time.
+-- The screen while a save loads (`LimitTheoryRedux:loadGame`) or a new game is generated
+-- (`LimitTheoryRedux:newGame`). Behind it, the game's galaxy fills the screen as the galaxy testbed
+-- draws it (each cluster in its own colour), turning slowly; drag it to turn and tilt it. The
+-- player's system is ringed and, in a save, each system its history left held is ringed in its
+-- faction's colour (as the history's timelapse colours them). Over it, the save's name, where and how long it was played, and how far the load
+-- is. The world is built over frames, so this screen keeps drawing, and the galaxy keeps turning,
+-- the whole time.
 
 local SPACE = Color(0.018, 0.024, 0.042, 1.0)
-local UNHELD = { 0.42, 0.46, 0.56 }
--- Radians a second the galaxy turns.
-local TURN = 0.05
+-- How opaque a held system's faction ring is.
+local HELD_ALPHA = 0.6
+-- Radians a second the galaxy turns on its own, and radians a dragged pixel turns or tilts it.
+local TURN = 0.06
+local DRAG = 0.008
 
----The load under way, or nil.
+---The load (or new game) under way, or nil.
 ---@return SaveJob|nil
 local function job()
     return SaveGame.loading
@@ -41,7 +45,18 @@ function LoadingGame.backdropOf(save)
     local owners = {}
     local systems = history and history.model and history.model.systems
     for i, s in ipairs(rawtype(systems) == "table" and systems or {}) do owners[s.id or i] = s.owner end
-    return { map = GalaxyMap(graph), system = game.galaxySystem or graph.start, owners = owners, started = os.clock() }
+    return LoadingGame.backdropOfGalaxy(graph, game.galaxySystem or graph.start, owners)
+end
+
+---What the backdrop draws for a galaxy: the player's system ringed, each system in the colour of
+---the faction in `owners` (system id -> faction), the rest unheld.
+---@param graph GalaxyGraph
+---@param system integer|nil
+---@param owners table<integer, integer>|nil
+---@return table
+function LoadingGame.backdropOfGalaxy(graph, system, owners)
+    return { map = GalaxyMap(graph), system = system or graph.start, owners = owners or {}, yaw = 0.6,
+        tilt = math.rad(40), last = Engine:getTime() }
 end
 
 ---Draws the backdrop of the load under way (immediate mode, under the page's own widgets).
@@ -53,20 +68,40 @@ function LoadingGame.drawBackdrop(w, h)
     local backdrop = j and j.backdrop
     if not backdrop then return end
     local factionColor = require("UI.HistoryTimelapse").factionColor
-    local t = os.clock() - backdrop.started
+    local now = Engine:getTime()
+    local dt = math.min(now - backdrop.last, 0.1)
+    backdrop.last = now
+    -- Dragging turns and tilts it; else it turns on its own.
+    local mouse = Input:mouse()
+    local p = mouse:position()
+    if mouse:isDown(MouseControl.Left) then
+        local drag = backdrop.drag
+        if drag then
+            backdrop.yaw = backdrop.yaw + (p.x - drag.x) * DRAG
+            backdrop.tilt = math.max(0, math.min(math.pi / 2, backdrop.tilt + (p.y - drag.y) * DRAG))
+        end
+        backdrop.drag = { x = p.x, y = p.y }
+    else
+        backdrop.drag = nil
+        backdrop.yaw = backdrop.yaw + dt * TURN
+    end
     local owners = backdrop.owners
-    backdrop.map:draw(w * 0.08, h * 0.02, w * 0.84, h * 0.78, {
-        yaw = t * TURN,
-        tilt = math.rad(58),
+    -- The testbed's dots are sized for a window about 720 pixels high.
+    local dotScale = math.max(1, h / 720)
+    backdrop.map:draw(w * 0.03, h * 0.01, w * 0.94, h * 0.84, {
+        yaw = backdrop.yaw,
+        tilt = backdrop.tilt,
         tiltFlat = true,
         fixedFit = true,
+        points = "small",
+        size = function() return dotScale end,
         highlight = backdrop.system,
-        color = function(s)
+        ring = next(owners) and function(s)
             local owner = owners[s.id]
-            if owner and owner ~= 0 then return factionColor(owner) end
-            return UNHELD[1], UNHELD[2], UNHELD[3]
-        end,
-        linkColor = function() return 0.35, 0.45, 0.65, 0.18 end,
+            if not owner or owner == 0 then return nil, 0, 0, 0 end
+            local r, g, b = factionColor(owner)
+            return r, g, b, HELD_ALPHA
+        end or nil,
     })
 end
 
@@ -94,7 +129,10 @@ LoadingGame:addContent(UIComponent.Container {
     padding = { 0, 70 },
     contents = {
         UIComponent.Text {
-            text = "LOADING",
+            text = function()
+                local j = job()
+                return j and j.title or "LOADING"
+            end,
             font = "Unageo-Medium",
             size = 15,
             color = Color(0.51, 0.92, 1.0, 0.9),

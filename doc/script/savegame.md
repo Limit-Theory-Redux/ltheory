@@ -65,13 +65,21 @@ so the frame is drawn. What needs no Lua state runs on Rust threads.
   loads, all while the running game goes on. Only then does the running game end, the loading
   screen (`UI/HmGui/Pages/LoadingGame`) show, and the world build: the generation, the entities, the
   components, in slices, with the progress and what it does on the screen. Behind it, the save's own
-  galaxy turns, coloured by who held each system at the end of its history.
+  galaxy turns, drawn as New Game's preview draws it, each system its history left held ringed in
+  its faction's colour.
 - **Lua workers** (`TaskQueue`) are not used: they run their own Lua states, which can't reach the
   registry the capture reads and the restore writes, and their results would come back through
   payload conversion.
 
-A step that has no checkpoints of its own (a generator) runs whole within one frame; give long
-loops a `FrameScheduler:checkpoint()` (a no-op outside a task).
+- **The star system's bodies** (`SolarSystemVisualizer:materialize`), most of a load's time, are
+  generated a frame's slice at a time: in a task, `GenUtil.ShaderToTexCube` generates a body's
+  surface through a `TexGenJob` (`render/gpu/gen.rs`), `GenUtil.STEP_SECONDS` of GPU work a frame,
+  and the loading screen counts the bodies as they go. New Game from the menu
+  (`LimitTheoryRedux:newGame`) builds its world the same way, behind the same loading screen with
+  the new galaxy behind it.
+
+A step that has no checkpoints of its own runs whole within one frame; give long loops a
+`FrameScheduler:checkpoint()` (a no-op outside a task).
 
 ## Rules: what to save
 
