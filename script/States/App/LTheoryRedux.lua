@@ -57,6 +57,10 @@ local CoordinateRebaser        = require('Modules.CelestialObjects.Managers.Coor
 local OrbitalSystem            = require('Modules.CelestialObjects.Systems.OrbitalSystem')
 local SystemMap                = require('Modules.CelestialObjects.Systems.SystemMap')
 local SystemMap3D              = require('Modules.CelestialObjects.Systems.SystemMap3D')
+local Entity                   = require('Core.ECS.Entity')
+local ProjectManager           = require('Modules.Projects.Managers.ProjectManager')
+local FormationSystem          = require('Modules.Formations.Systems.FormationSystem')
+local EngineExhaustSystem      = require('Modules.Constructs.Systems.EngineExhaustSystem')
 local MemoryReporter           = require('Modules.Profiling.MemoryReporter')
 local ConstructManager         = require('Modules.Constructs.Managers.ConstructManager')
 local StationGenerator         = require('Modules.Constructs.Managers.Generators.StationGenerator')
@@ -316,6 +320,7 @@ function LimitTheoryRedux:cleanupMenuBackground()
         Registry:destroyEntity(self.skybox, Enums.Registry.EntityDestroyMode.DestroyChildren)
         self.skybox = nil
     end
+    CameraManager:destroyCamera("MenuCamera")
 
     self.universe = nil
     self.planets = {}
@@ -418,6 +423,42 @@ function LimitTheoryRedux:endGame()
     UIViewInGame:setOverlayLines(nil)
     UIViewInGame:setScenarioHud(nil)
     self.mapMode = 0
+
+    -- What the game's systems made outside the scene: its cameras, the map's, the orders the
+    -- navigation world left, the projects and formations of its factions, the plumes' drawer.
+    if self.player then self.player:destroy() end
+    self.player = nil
+    SystemMap3D:destroy(self.map3DState)
+    self.map3DState = nil
+    Nav.clearOrders()
+    ProjectManager:clear()
+    FormationSystem:clear()
+    EngineExhaustSystem:clear()
+    self:sweepGame()
+end
+
+--- Destroys whatever the game made that is still in the registry after its teardown: every
+--- entity made since it began (`gameSince`). Each one is a teardown that forgot it, named in the
+--- log so it can be given to its owner; `lastSweep` counts them (0 when the teardown was whole).
+function LimitTheoryRedux:sweepGame()
+    self.lastSweep = 0
+    if not self.gameSince then return end
+    local left = {}
+    for id in pairs(Registry.entities) do
+        if id > self.gameSince then left[#left + 1] = id end
+    end
+    table.sort(left)
+    local NameComponent = require("Modules.Core.Components.NameComponent")
+    for _, id in ipairs(left) do
+        local entity = Entity(id)
+        if Registry:hasEntity(entity) then
+            local name = entity:get(NameComponent)
+            Log.Warn("Teardown: %s (%d) outlived its game; destroyed", name and name:getName() or "an entity", id)
+            Registry:destroyEntity(entity, Enums.Registry.EntityDestroyMode.DestroyChildren)
+            self.lastSweep = self.lastSweep + 1
+        end
+    end
+    self.gameSince = nil
 end
 
 --- Start a game: the scenario's star system (ruleset-driven generation, then
@@ -431,6 +472,8 @@ end
 ---(`SaveGame.read`) to load into the scene instead of a new game's start; `onProgress(fraction, label)`
 ---hears how far its restore is
 function LimitTheoryRedux:startGame(seed, scenario, options)
+    -- Everything with a larger id is the game's: what its teardown must leave nothing of (`sweepGame`).
+    self.gameSince = tonumber(Guid.Create())
     setGameScale()
     GameState:SetState(Enums.GameStates.InGame)
 

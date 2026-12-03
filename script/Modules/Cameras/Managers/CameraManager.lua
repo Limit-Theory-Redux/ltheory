@@ -112,8 +112,15 @@ function CameraManager:registerCamera(name, entity)
         return false
     end
 
-    if self.cameras[name] then
+    -- A camera registered again under a name replaces the one before: its owner made a new one,
+    -- and the old entity would otherwise stay in the registry for good.
+    local old = self.cameras[name]
+    if old and old.id ~= entity.id then
         Log.Warn("CameraManager: Overwriting existing camera '" .. name .. "'")
+        if self.activeCamera == name then
+            self.activeCamera, self.activeCameraData, self.activeCameraTransform = nil, nil, nil
+        end
+        if Registry:hasEntity(old) then Registry:destroyEntity(old) end
     end
 
     self.cameras[name] = entity
@@ -141,6 +148,15 @@ function CameraManager:unregisterCamera(name)
     self.cameras[name] = nil
     Log.Info("CameraManager: Unregistered camera '" .. name .. "'")
     return true
+end
+
+---Unregisters a camera and destroys its entity: what its owner does when it is done with it.
+---@param name string
+function CameraManager:destroyCamera(name)
+    local camera = self.cameras[name]
+    if not camera then return end
+    self:unregisterCamera(name)
+    if Registry:hasEntity(camera) then Registry:destroyEntity(camera) end
 end
 
 ---Set the active camera by name

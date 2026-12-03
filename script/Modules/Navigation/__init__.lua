@@ -108,6 +108,15 @@ function Nav.detach()
     worldEntity = nil
 end
 
+---Destroys every order entity, once the world is detached and nothing holds its orders any more (a
+---game that ended): a detached world's orders stay, cancelled, for whoever gave them to see.
+function Nav.clearOrders()
+    assert(not worldEntity, "Nav.clearOrders: detach the navigation world first")
+    local orders = {}
+    for order in Registry:view(Components.NavOrder) do orders[#orders + 1] = order end
+    for _, order in ipairs(orders) do Registry:destroyEntity(order) end
+end
+
 ---What the nose is to face while an order runs, apart from where the ship flies. While an order has
 ---one, the ship flies without the travel drive.
 ---@class NavFacing

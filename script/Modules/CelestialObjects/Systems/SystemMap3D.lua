@@ -42,6 +42,13 @@ local trailParamsType
 ---@class SystemMap3D
 local SystemMap3D = {}
 
+---Ends a map made by `create`: its camera is unregistered and destroyed.
+---@param state table
+function SystemMap3D:destroy(state)
+    local own, registered = state and state.cameraEntity, CameraManager:getCamera("SystemMap3D")
+    if own and registered and registered.id == own.id then CameraManager:destroyCamera("SystemMap3D") end
+end
+
 function SystemMap3D:create(config)
     config = config or {}
 
