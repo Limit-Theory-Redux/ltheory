@@ -98,8 +98,18 @@ Config.game = {
 
     travelDrive = {
         chargeRequired  = 3.0,     -- seconds holding T to activate
-        rampUpSpeed     = 0.3,
+        -- The traces a drive leaves where a ship jumps out or drops out (DriveTraceSystem): gone in
+        -- `lifeS`, at most `max` kept (the oldest give way)
+        traces          = { lifeS = 150, max = 256 },
+        -- The jump out: the multiplier climbs geometrically from 1 to its cap in 1 / rampUpSpeed
+        -- seconds (a snap: slow off the line, then a whip to full speed)
+        rampUpSpeed     = 1 / 0.35,
+        -- The multiplier falls toward a lower cap with this rate (1/s): the autopilot's braking onto a
+        -- goal, slow enough for the ship to keep turning onto it
         rampDownSpeed   = 1.5,
+        -- A drive switched off away from a goal (the player's) drops the ship to its normal top speed
+        -- in this many seconds
+        snapOutS        = 0.35,
 
         -- Max speed multiplier per gravity-well zone; the open-space one is the drive's top multiplier
         -- (adjusted for higher base thrust)

@@ -135,7 +135,11 @@ function RenderCoreSystem:registerVars()
         ringY       = 0.5,
         ringRadius  = 0.15, -- its radius, share of the screen height
         travelFlash = 0,   -- a blink over the overlay (leaving travel mode)
+        travelCharge = 0,  -- the drive spooling up: the picture shimmers round the ring (0..1)
+        firstPerson = false, -- the view is from the cockpit (the drive's overlay has its own look there)
         ringDistance = 1e30, -- game units from the camera to the ring: what's closer hides it
+        interference = 0,  -- sensor interference over the picture and the HUD (0..1, WeatherSystem)
+        interferenceFlash = 0, -- a lightning flash washing over it (0..1)
     }
 
     -- A photo's or a cinematic shot's look, on top of the post settings
@@ -161,6 +165,27 @@ function RenderCoreSystem:registerVars()
     -- Whether the current frame is that shot's, and the scale it renders at
     self.shotFrame       = false
     self.shotScale       = 1
+
+    -- Dense cloud volumes over the scene (light/storms: the ion storms), set every frame by
+    -- whoever has them (WeatherSystem); at most 4 are drawn. Each: { x, y, z (world), radius,
+    -- depth (optical depth across the middle), seed, flash (0..1), sx, sy, sz (world: the flash's
+    -- centre), reach }. `fogVolumeTint` is their own glow, `fogVolumeFlash` the flashes' colour.
+    self.fogVolumes      = {}
+    -- The travel drive's glow round the ships under way (light/travel_volume), set every frame by
+    -- whoever has them (TravelSheathSystem); at most 8 are drawn. Each: { x, y, z (world, the
+    -- origin of the hull's mesh), scale (the mesh's), fx, fy, fz (forward), ux, uy, uz (up), seed,
+    -- middle (the hull's middle along mesh z), centerX, centerY (across), length (its half length),
+    -- radius (mesh units),
+    -- lo, hi (its field's corners, mesh space), nx, ny, nz (the field's cells), slotX, slotY (where
+    -- its slot starts in Shared/Helpers/HullFieldAtlas), steps (the most its gas takes), strength,
+    -- stretch (half lengths), dissolve (0..1), ball (0..1: a cocoon round the ship rather than the
+    -- spear) }. `travelVolumeStyle`: 1 cloud, 2 cone. `travelVolumeFields`: the fields' range
+    -- (`low`, `span`, radii).
+    self.travelVolumes   = {}
+    self.travelVolumeFields = { low = -1, span = 5 }
+    self.travelVolumeStyle = 1
+    self.fogVolumeTint   = { 0, 0, 0 }
+    self.fogVolumeFlash  = { 1, 1, 1 }
 
     self.autoExposure    = {
         current = 1.0, -- current adapted exposure
@@ -383,6 +408,20 @@ function RenderCoreSystem:render(data)
     end
     Profiler.End() -- Render.Alpha
 
+    -- Ion storms over everything drawn so far: they hide what lies behind them
+    if self.settings.deferredLighting and #self.fogVolumes > 0 then
+        Profiler.Begin('Render.Storms')
+        self:storms()
+        Profiler.End() -- Render.Storms
+    end
+
+    -- The travel drive's glow round the ships under way, over everything drawn so far
+    if self.settings.deferredLighting and #self.travelVolumes > 0 then
+        Profiler.Begin('Render.TravelVolumes')
+        self:travelVolumesPass()
+        Profiler.End() -- Render.TravelVolumes
+    end
+
     -- Light shafts from the star, over everything drawn so far (before bloom)
     if self.settings.deferredLighting and self.settings.godRays then
         Profiler.Begin('Render.GodRays')
@@ -459,6 +498,10 @@ function RenderCoreSystem:render(data)
 
     Profiler.Begin('Render.Post.TravelDrive')
     self:travelDrive()
+    Profiler.End()
+
+    Profiler.Begin('Render.Post.Interference')
+    self:interference()
     Profiler.End()
 
     Profiler.Begin('Render.Post.Dither')
@@ -1268,6 +1311,203 @@ function RenderCoreSystem:volumetricFog(target, clouds, depth, eye)
     pass:finish()
 end
 
+--- The cloud volumes (`fogVolumes`: the ion storms) over the picture: marched at the downsampled
+--- resolution into dsBuffer0 (free from the composite until bloom), then the scene in buffer0 seen
+--- through them into buffer1, and the two swap.
+function RenderCoreSystem:storms()
+    local eye = CameraManager:getEye()
+    local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
+    local target = self.buffers[Enums.BufferName.dsBuffer0]
+
+    local pass = Renderer:beginPass(self:colorPassDesc('Storms.march', target, 0, false))
+    local shader = Cache.Shader('fullscreen_ray', 'light/storms')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(depth, Samplers.LinearClamp) -- texDepth
+    local p = allocParams(pass, shader, 'storms')
+    local light = self.directionalLights and self.directionalLights[1]
+    if light then
+        p.lightDir.x, p.lightDir.y, p.lightDir.z = -light.dir.x, -light.dir.y, -light.dir.z
+        p.lightColor.x, p.lightColor.y, p.lightColor.z = light.color.x, light.color.y, light.color.z
+    else
+        local sd = CameraManager:getStarDir()
+        p.lightDir.x, p.lightDir.y, p.lightDir.z = sd.x, sd.y, sd.z
+        p.lightColor.x, p.lightColor.y, p.lightColor.z = 1.5, 1.4, 1.2
+    end
+    local volumes = self.fogVolumes
+    local n = math.min(#volumes, 4)
+    for i = 1, n do
+        local v, b = volumes[i], (i - 1) * 4
+        p.storms[b], p.storms[b + 1], p.storms[b + 2], p.storms[b + 3] = v.x - eye.x, v.y - eye.y, v.z - eye.z, v.radius
+        p.stormLook[b], p.stormLook[b + 1], p.stormLook[b + 2] = v.depth, v.seed, v.flash
+        p.stormStrike[b], p.stormStrike[b + 1], p.stormStrike[b + 2] = v.sx - eye.x, v.sy - eye.y, v.sz - eye.z
+        p.stormStrike[b + 3] = v.reach
+    end
+    p.stormCount = n
+    p.time = Engine:getTime() % 1000
+    local t, f = self.fogVolumeTint, self.fogVolumeFlash
+    p.stormTint.x, p.stormTint.y, p.stormTint.z = t[1], t[2], t[3]
+    p.lightningColor.x, p.lightningColor.y, p.lightningColor.z = f[1], f[2], f[3]
+    pass:drawFullscreen()
+    pass:finish()
+
+    local scene = self.buffers[Enums.BufferName.buffer0]
+    local out = self.buffers[Enums.BufferName.buffer1]
+    pass = Renderer:beginPass(self:colorPassDesc('Storms.apply', out, 0, false))
+    pass:setPipeline(Pipelines.get(Cache.Shader('fullscreen_ray', 'light/storm_apply'), FullscreenState))
+    pass:setInputs(
+        scene:mipView(0), Samplers.LinearClamp,  -- texScene
+        depth, Samplers.LinearClamp,             -- texDepth
+        target:mipView(0), Samplers.LinearClamp) -- texStorm
+    pass:drawFullscreen()
+    pass:finish()
+    self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] = out, scene
+end
+
+-- The noise the travel drive's gas is shaped with (light/travel_volume.glsl): 64^3 random lattice
+-- values in four independent channels, tiling.
+local function travelNoise(self)
+    if self.travelNoiseTex then return self.travelNoiseTex end
+    local ffi = require("ffi")
+    local n = 64 * 64 * 64 * 4
+    local bytes = ffi.new("uint8_t[?]", n)
+    local x = 0x9e3779b9
+    for i = 0, n - 1 do
+        -- xorshift32
+        x = bit.bxor(x, bit.lshift(x, 13))
+        x = bit.bxor(x, bit.rshift(x, 17))
+        x = bit.bxor(x, bit.lshift(x, 5))
+        bytes[i] = bit.band(x, 255)
+    end
+    local tex = Tex3D.Create(64, 64, 64, TexFormat.RGBA8)
+    tex:setDataBytes(Bytes.FromData(bytes, n), PixelFormat.RGBA, DataFormat.U8)
+    self.travelNoiseTex = tex
+    return tex
+end
+
+--- The quality the travel drive's gas is drawn at (Config.render.travelFx.sheath.volume.qualities,
+--- by `quality` or LTHEORY_GAS_QUALITY).
+---@return table
+function RenderCoreSystem:travelVolumeQuality()
+    local volume = Config.render.travelFx.sheath.volume
+    return volume.qualities[os.getenv('LTHEORY_GAS_QUALITY') or volume.quality] or volume.qualities.high
+end
+
+--- The travel drive's glow round the ships under way (`travelVolumes`): marched at a share of the
+--- resolution (the quality's `resolution`) into its own target, then the scene in buffer0 seen
+--- through it into buffer1 (the two swap) with the storms' depth-aware upsample, so its wisps stay
+--- sharp against the hulls. With `temporal` the march alternates halves of a checkerboard between
+--- two targets, each keeping the other half from the frame before.
+function RenderCoreSystem:travelVolumesPass()
+    local q = self:travelVolumeQuality()
+    -- The drive trails near the eye (nz -1) are soft gas without fine detail: they are marched on
+    -- their own at a quarter of the ships' share of the resolution (`trailResolution` times
+    -- coarser), first, as they lie behind the ships that left them; then the ships' gas.
+    local trails, ships = self.travelTrailList or {}, self.travelShipList or {}
+    self.travelTrailList, self.travelShipList = trails, ships
+    for i = #trails, 1, -1 do trails[i] = nil end
+    for i = #ships, 1, -1 do ships[i] = nil end
+    for _, v in ipairs(self.travelVolumes) do
+        if v.nz == -1 then trails[#trails + 1] = v else ships[#ships + 1] = v end
+    end
+    -- Each marched into its own target (or nothing: a texel of clear space), then both put over the
+    -- picture in one pass (light/drive_gas_apply).
+    local none = self.travelNoGas
+    if not none then
+        none = Tex2D.Create(1, 1, TexFormat.RGBA16F)
+        none:clear(0, 0, 0, 1)
+        self.travelNoGas = none
+    end
+    local trailTarget = #trails > 0
+        and self:travelVolumesMarch(trails, q, q.resolution * (q.trailResolution or 2), 'trail', 'TravelTrails')
+        or none
+    local shipTarget = #ships > 0 and self:travelVolumesMarch(ships, q, q.resolution, 'ship', 'TravelVolumes') or none
+
+    local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
+    local scene = self.buffers[Enums.BufferName.buffer0]
+    local out = self.buffers[Enums.BufferName.buffer1]
+    local pass = Renderer:beginPass(self:colorPassDesc('TravelVolumes.apply', out, 0, false))
+    pass:setPipeline(Pipelines.get(Cache.Shader('fullscreen_ray', 'light/drive_gas_apply'), FullscreenState))
+    pass:setInputs(
+        scene:mipView(0), Samplers.LinearClamp,       -- texScene
+        depth, Samplers.LinearClamp,                  -- texDepth
+        shipTarget:mipView(0), Samplers.LinearClamp,  -- texGas
+        trailTarget:mipView(0), Samplers.LinearClamp) -- texTrails
+    pass:drawFullscreen()
+    pass:finish()
+    self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] = out, scene
+end
+
+--- Marches `volumes` into their own target, `divisor` times coarser than the screen (its pair of
+--- targets kept under `key`); the target.
+---@param volumes table[]
+---@param q table The gas's quality
+---@param divisor number
+---@param key string
+---@param label string The passes' name
+function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label)
+    local eye = CameraManager:getEye()
+    local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
+    local w = math.max(1, math.floor(self.ssResX / divisor))
+    local h = math.max(1, math.floor(self.ssResY / divisor))
+    self.travelVolumeTargets = self.travelVolumeTargets or {}
+    local targets = self.travelVolumeTargets[key]
+    if not targets or targets.w ~= w or targets.h ~= h then
+        targets = { w = w, h = h, Tex2D.Create(w, h, TexFormat.RGBA16F), Tex2D.Create(w, h, TexFormat.RGBA16F),
+            current = 1, frame = 0 }
+        targets[1]:clear(0, 0, 0, 1)
+        targets[2]:clear(0, 0, 0, 1)
+        self.travelVolumeTargets[key] = targets
+    end
+    targets.frame = targets.frame + 1
+    -- With `temporal` the march writes the other target each frame and reads the last one; without,
+    -- it keeps to one, and the other (never read then) is bound in its place.
+    if q.temporal then targets.current = 3 - targets.current end
+    local target, prev = targets[targets.current], targets[3 - targets.current]
+
+    local pass = Renderer:beginPass(self:colorPassDesc(label .. '.march', target, 0, false))
+    local shader = Cache.Shader('fullscreen_ray', 'light/travel_volume')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    local HullFieldAtlas = require("Shared.Helpers.HullFieldAtlas")
+    pass:setInputs(depth, Samplers.LinearClamp,              -- texDepth
+        HullFieldAtlas.upload():view(), Samplers.LinearClamp, -- fieldAtlas
+        travelNoise(self):view(), Samplers.LinearRepeat,      -- noiseTex
+        prev:mipView(0), Samplers.Point)                      -- prevVolume
+    local p = allocParams(pass, shader, 'travelVolumes')
+    local n = math.min(#volumes, 12)
+    for i = 1, n do
+        local v, b = volumes[i], (i - 1) * 4
+        p.hullPos[b], p.hullPos[b + 1], p.hullPos[b + 2], p.hullPos[b + 3] = v.x - eye.x, v.y - eye.y, v.z - eye.z, v.scale
+        p.hullFwd[b], p.hullFwd[b + 1], p.hullFwd[b + 2], p.hullFwd[b + 3] = v.fx, v.fy, v.fz, v.seed
+        p.hullUp[b], p.hullUp[b + 1], p.hullUp[b + 2], p.hullUp[b + 3] = v.ux, v.uy, v.uz, v.steps
+        p.hullSpan[b], p.hullSpan[b + 1], p.hullSpan[b + 2], p.hullSpan[b + 3] = v.middle, v.length, v.radius, v.nz
+        p.fieldLo[b], p.fieldLo[b + 1], p.fieldLo[b + 2], p.fieldLo[b + 3] = v.lo[1], v.lo[2], v.lo[3], v.centerX
+        p.fieldHi[b], p.fieldHi[b + 1], p.fieldHi[b + 2], p.fieldHi[b + 3] = v.hi[1], v.hi[2], v.hi[3], v.centerY
+        p.fieldSlot[b], p.fieldSlot[b + 1], p.fieldSlot[b + 2], p.fieldSlot[b + 3] = v.slotX, v.slotY, v.nx, v.ny
+        p.volumeLook[b], p.volumeLook[b + 1], p.volumeLook[b + 2], p.volumeLook[b + 3] = v.strength, v.stretch, v.dissolve, v.ball
+        p.volumeShape[b], p.volumeShape[b + 1], p.volumeShape[b + 2] = v.size or 0.5, v.density or 1, v.tubeRadius or 0
+    end
+    p.volumeCount = n
+    p.time = Engine:getTime() % 1000
+    p.style = self.travelVolumeStyle
+    p.debug = os.getenv('LTHEORY_GAS_DEBUG') == '1' and 1 or 0
+    p.march.x, p.march.y, p.march.z = q.stepRadii, q.skip, q.temporal and (targets.frame % 2) or -1
+    p.atlasSize.x, p.atlasSize.y, p.atlasSize.z = HullFieldAtlas.size()
+    local fields = self.travelVolumeFields
+    p.fieldRange.x, p.fieldRange.y = fields.low, fields.span
+    local residual = Config.render.travelFx.sheath.volume.residual
+    p.march.w, p.fieldRange.z = residual.length, residual.density
+    -- The structure of space the drive trails light up, anchored to the world: the eye's place in
+    -- its cells, wrapped to the noise texture's period (in double precision here, so it holds
+    -- anywhere in a system).
+    local cell = Config.render.travelFx.sheath.paths.cell
+    p.space.x, p.space.y, p.space.z = (eye.x / cell) % 64, (eye.y / cell) % 64, (eye.z / cell) % 64
+    p.space.w = 1 / cell
+    pass:drawFullscreen()
+    pass:finish()
+
+    return target
+end
+
 --- Screen-space god rays: the light round the star that nothing blocks,
 --- marched toward the star on screen (dsBuffer1, free until bloom), added to
 --- the scene in buffer0.
@@ -1406,7 +1646,7 @@ end
 --- `motionFx.travelDrive` or its blink is above 0.
 function RenderCoreSystem:travelDrive()
     local fx = self.motionFx
-    if fx.travelDrive <= 0 and fx.travelFlash <= 0 then return end
+    if fx.travelDrive <= 0 and fx.travelFlash <= 0 and fx.travelCharge <= 0 then return end
     self:applyFilter('traveldrive', function(p)
         p.intensity = fx.travelDrive
         p.driveSpeed = fx.driveSpeed
@@ -1416,7 +1656,33 @@ function RenderCoreSystem:travelDrive()
         p.ringRadius = fx.ringRadius
         p.flash = fx.travelFlash
         p.ringDistance = fx.ringDistance
+        p.charge = fx.travelCharge
+        local tc = Config.render.speedFeel.travelDrive
+        if fx.firstPerson then
+            p.style = 0
+            p.fpStyle = tonumber(os.getenv('LTHEORY_WARP_FP_STYLE')) or Config.render.speedFeel.firstPerson.warpStyle
+        else
+            p.style = tonumber(os.getenv('LTHEORY_WARP_STYLE')) or tc.warpStyle
+            p.fpStyle = 0
+        end
+        -- In third person space bends gently round the ship, not across the whole view.
+        p.warp = fx.travelDrive * math.max(0, math.min(1, (fx.driveSpeed - 2) / tc.warpFullMult))
+            * (fx.firstPerson and 1 or Config.render.speedFeel.thirdPerson.warp)
     end, self.buffers[Enums.BufferName.zBufferL]:mipView(0))
+end
+
+--- Sensor interference (filter/interference.glsl): torn rows, split colours, static and the
+--- lightning's flash over the finished picture, the HUD with it. Runs only while
+--- `motionFx.interference` or its flash is above 0.
+function RenderCoreSystem:interference()
+    local fx = self.motionFx
+    if fx.interference <= 0 and fx.interferenceFlash <= 0 then return end
+    self:applyFilter('interference', function(p)
+        p.strength = math.min(1, fx.interference)
+        p.flash = fx.interferenceFlash
+        p.time = Engine:getTime() % 1000
+        p.aspect = self.resX / self.resY
+    end)
 end
 
 --- Auto-exposure measurement (render API v2, S8). Resolves the readback that

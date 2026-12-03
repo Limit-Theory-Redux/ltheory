@@ -7,6 +7,7 @@
 ---collision shape (cached by mesh) and its sockets.
 ---Design: doc/script/ship-generators.md
 local ShipEntity     = require('Modules.Constructs.Entities.SpaceshipEntity')
+local HullField      = require('Shared.Helpers.HullField')
 local ShipComponents = require("Modules.Constructs.Components")
 local Physics        = require("Modules.Physics.Components")
 local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
@@ -81,6 +82,9 @@ local function hullOf(seed, shipType, config)
     if albedo and albedo ~= 1 then
         HullMaterials.scaleAlbedo(mesh, albedo)
     end
+    -- Its distance field, for the travel drive's gas: baked once for the design, ready before a
+    -- ship of it ever spools up.
+    HullField.of(mesh)
     hullMeshes[key], hullResults[mesh] = mesh, result
     return mesh, result
 end
