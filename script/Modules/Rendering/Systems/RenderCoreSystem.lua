@@ -66,6 +66,7 @@ function RenderCoreSystem:registerVars()
         volumetricFog   = Config.render.spaceLight.fog.enable and os.getenv('LTHEORY_NO_FOG') == nil,
         ambientOcclusion = Config.render.spaceLight.ambientOcclusion.enable and os.getenv('LTHEORY_NO_AO') == nil,
         godRays         = Config.render.spaceLight.godRays.enable and os.getenv('LTHEORY_NO_GODRAYS') == nil,
+        nebulaClouds    = Config.render.spaceLight.nebulaClouds.enable and os.getenv('LTHEORY_NO_CLOUDS') == nil,
         frustumCulling  = Config.render.general.frustumCulling,
     }
 
@@ -305,6 +306,9 @@ function RenderCoreSystem:render(data)
         Profiler.Begin('Render.Lighting.Deferred')
         self:deferredLighting()
         Profiler.End() -- Render.Lighting.Deferred
+    else
+        -- No fog pass: the atmospheres see through no clouds
+        self:clearTarget('Lighting.clouds', self.buffers[Enums.BufferName.dsBuffer1], 0, 0, 0, 1)
     end
 
     -- Additive Pass
@@ -322,6 +326,9 @@ function RenderCoreSystem:render(data)
     self.currentPass = Enums.RenderingPasses.Alpha
     do
         local pass = self:beginScenePass(self.currentPass)
+        -- The local clouds in front of each pixel (light/volfog), for the
+        -- atmospheres, which fog themselves after the composite
+        pass:setInputs(self.buffers[Enums.BufferName.dsBuffer1]:mipView(0), Samplers.LinearClamp)
         self:renderInOrder(pass, BlendMode.Alpha)
         pass:finish()
     end
@@ -791,6 +798,13 @@ function RenderCoreSystem:setDirectionalLights(lights)
     self.directionalLights = lights
 end
 
+--- The local nebula and dust clouds' blobs nearest the eye, for the fog pass
+--- (NebulaCloudSystem:blobsNear); nil or empty for none.
+---@param blobs NebulaRenderBlob[]|nil
+function RenderCoreSystem:setNebulaBlobs(blobs)
+    self.nebulaBlobs = blobs
+end
+
 --- Enable or disable the deferred lighting pass for the active scene
 ---@param enabled boolean
 function RenderCoreSystem:setDeferredLightingEnabled(enabled)
@@ -874,12 +888,17 @@ function RenderCoreSystem:deferredLighting()
     end
     pass:finish()
 
-    -- 4. Volumetric fog at the downsampled resolution (dsBuffer0 is free until bloom)
+    -- 4. Volumetric fog at the downsampled resolution (dsBuffer0 is free until
+    -- bloom); the local clouds alone into dsBuffer1 (the ambient occlusion is
+    -- read by now; the god rays take it after the alpha pass), for the
+    -- atmospheres drawn after the composite
     local fog = self.buffers[Enums.BufferName.dsBuffer0]
+    local clouds = self.buffers[Enums.BufferName.dsBuffer1]
     if self.settings.volumetricFog then
-        self:volumetricFog(fog, depth, eye)
+        self:volumetricFog(fog, clouds, depth, eye)
     else
         self:clearTarget('Lighting.fog', fog, 0, 0, 0, 1) -- nothing scattered, everything seen through
+        self:clearTarget('Lighting.clouds', clouds, 0, 0, 0, 1)
     end
 
     -- 5. Composite: albedo * lighting, through the fog -> buffer1 (reuse as temp)
@@ -925,10 +944,19 @@ end
 --- planets' shadows) and the nebula, into `target` (rgb scattered light, a
 --- transmittance) for the composite.
 ---@param target Tex2D
+---@param clouds Tex2D the local clouds alone (rgb their light, a their transmittance)
 ---@param depth any the linear depth view
 ---@param eye Position
-function RenderCoreSystem:volumetricFog(target, depth, eye)
-    local pass = Renderer:beginPass(self:colorPassDesc('Lighting.fog', target, 0, false))
+function RenderCoreSystem:volumetricFog(target, clouds, depth, eye)
+    -- Two targets: the fog, and the local clouds alone (cached per texture pair)
+    local desc = self.fogPassDesc
+    if not desc or self.fogPassTargets[1] ~= target or self.fogPassTargets[2] ~= clouds then
+        desc = RenderPassDesc.Create('Lighting.fog')
+        desc:color(0, target:mipView(0), LoadOp.Load, 0, 0, 0, 0)
+        desc:color(1, clouds:mipView(0), LoadOp.Load, 0, 0, 0, 0)
+        self.fogPassDesc, self.fogPassTargets = desc, { target, clouds }
+    end
+    local pass = Renderer:beginPass(desc)
     local shader = Cache.Shader('fullscreen_ray', 'light/volfog')
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     pass:setInputs(depth, Samplers.LinearClamp) -- texDepth
@@ -959,6 +987,21 @@ function RenderCoreSystem:volumetricFog(target, depth, eye)
     end
 
     packOccluders(p, light and light.occluders)
+
+    -- The local clouds' blobs (arrays are float lanes, 4 per vec4)
+    local clouds = Config.render.spaceLight.nebulaClouds
+    local blobs = self.settings.nebulaClouds and self.nebulaBlobs or nil
+    local nb = blobs and math.min(#blobs, 16) or 0
+    for i = 1, nb do
+        local b, k = blobs[i], (i - 1) * 4
+        p.blobPos[k], p.blobPos[k + 1], p.blobPos[k + 2], p.blobPos[k + 3] = b.x, b.y, b.z, b.density
+        p.blobRadii[k], p.blobRadii[k + 1], p.blobRadii[k + 2] = b.radii.x, b.radii.y, b.radii.z
+        p.blobColor[k], p.blobColor[k + 1], p.blobColor[k + 2] = b.color.x, b.color.y, b.color.z
+    end
+    p.blobCount = nb
+    p.blobSteps = clouds.steps
+    p.blobScatter, p.blobAmbient = clouds.scatter, clouds.ambient
+    p.blobSelfShadow, p.blobWisp = clouds.selfShadow, clouds.wispiness
 
     pass:drawFullscreen()
     pass:finish()
