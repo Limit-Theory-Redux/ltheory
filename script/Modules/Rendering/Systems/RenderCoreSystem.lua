@@ -1234,6 +1234,7 @@ function RenderCoreSystem:starShadows()
     -- fewer than `casterMinTexels` texels of
     local resolutions = Config.gen.asteroids.lodResolutions
     local minTexels, perCell = cfg.casterMinTexels or 0, cfg.casterTexelsPerCell or 2
+    local finestLod = cfg.casterFinestLod or 1
     for i = 1, casters.n do
         local c = casters[i]
         c.cascadeMesh = c.cascadeMesh or {}
@@ -1243,8 +1244,9 @@ function RenderCoreSystem:starShadows()
                 local pick = false
                 if across >= minTexels then
                     local want = across / perCell
-                    pick = c.lods[1]
-                    for li = #c.lods, 1, -1 do
+                    local finest = math.min(#c.lods, finestLod)
+                    pick = c.lods[finest]
+                    for li = #c.lods, finest, -1 do
                         if (resolutions[li] or 0) >= want then
                             pick = c.lods[li]
                             break

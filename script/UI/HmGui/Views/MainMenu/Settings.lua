@@ -172,19 +172,26 @@ local interfaceTab = flatten {
         set = function(v) GameState.input.steeringCurve = v end
     },
     UIComponent.MenuSlider {
-        x = 790, y = 392, label = "UI Scale",
+        x = 790, y = 392, label = "Roll Sensitivity",
+        toolTip = "How fast Q and E (or the triggers) roll the ship: at 50% (the default) a full\nroll takes 5 seconds; 100% doubles the roll rate.",
+        min = 0.05, max = 1, increment = 0.05, format = percent,
+        get = function() return GameState.input.rollSensitivity end,
+        set = function(v) GameState.input.rollSensitivity = v end
+    },
+    UIComponent.MenuSlider {
+        x = 790, y = 492, label = "UI Scale",
         toolTip = "The size of the in-game HUD. At 100% it fits the window's height.\nThe menus fit themselves to the window.",
         min = 0.5, max = 1.5, increment = 0.05, format = percent,
         get = function() return GameState.ui.hudScale end,
         set = function(v) GameState.ui.hudScale = v end
     },
-    dropdownRow(886, 500, 260, "HUD Style", {
+    dropdownRow(886, 600, 260, "HUD Style", {
         toolTip = "Switches between HUD display styles.\nNOTE: not used by the current HUD yet.",
         selections = Enums.HudStyleNames,
         getIndex = function() return GameState.ui.hudStyle end,
         setIndex = function(i) GameState.ui.hudStyle = i end
     }),
-    dropdownRow(886, 562, 260, "Cursor Style", {
+    dropdownRow(886, 662, 260, "Cursor Style", {
         toolTip = "Switch between game pointers.\nNOTE: This function is not yet fully implemented.",
         selections = Enums.CursorStyleNames,
         getIndex = function() return GameState.ui.cursorStyle end,

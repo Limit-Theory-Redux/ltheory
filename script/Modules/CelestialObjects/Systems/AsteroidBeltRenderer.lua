@@ -168,6 +168,8 @@ local function newShadowCasters(asteroidData, rockReach)
     local self = {
         -- this cascade's rocks (0-based indices into asteroidData), from select
         draw = ffi.new('uint32_t[?]', math.max(1, nAst)),
+        -- and how many texels of it each is across
+        across = ffi.new('float[?]', math.max(1, nAst)),
         -- the field's origin relative to the eye, from the frame's select
         ox = 0, oy = 0, oz = 0,
     }
@@ -240,8 +242,9 @@ local function newShadowCasters(asteroidData, rockReach)
         candidateCount = n
     end
 
-    --- The rocks in `cascade` (one of `frame.cascades`), more than a texel
-    --- across, into self.draw; returns how many.
+    --- The rocks in `cascade` (one of `frame.cascades`) at least `casterMinTexels`
+    --- texels across, into self.draw, and how many texels across each is into
+    --- self.across; returns how many.
     ---@param cascade StarShadowCascade
     ---@param frame table { cascades: StarShadowCascade[], count: integer, serial: integer }
     function self:select(entity, cascade, frame)
@@ -253,16 +256,18 @@ local function newShadowCasters(asteroidData, rockReach)
         local ux, uy, uz = cascade.ux, cascade.uy, cascade.uz
         local half, cx, cy, texel = cascade.half, cascade.x, cascade.y, cascade.texel
         local ox, oy, oz = self.ox, self.oy, self.oz
-        local out = self.draw
+        local out, across = self.draw, self.across
+        local minR = 0.5 * (Config.render.spaceLight.shadows.casterMinTexels or 2) * texel
         local n = 0
         for k = 0, candidateCount - 1 do
             local i = candidates[k]
             local r = scales[i] * rockReach
-            if r > texel then
+            if r >= minR then
                 local x, y, z = pos[i * 3] + ox, pos[i * 3 + 1] + oy, pos[i * 3 + 2] + oz
                 if math.abs(x * rx + y * ry + z * rz - cx) <= half + r
                     and math.abs(x * ux + y * uy + z * uz - cy) <= half + r then
                     out[n] = i
+                    across[n] = 2 * r / texel
                     n = n + 1
                 end
             end
@@ -773,6 +778,7 @@ function AsteroidBeltRenderer.createVariantRenderFn(asteroidData, set)
         -- for the first, halving each level); each level draws the mesh whose grid matches
         -- that size (`beltLodMap`), not the same-numbered one: the procedural meshes' finest
         -- grids are far finer than a rock that size needs
+        local rawLods = lodMeshes
         local map = Config.gen.asteroids.beltLodMap
         if map and v.spec then
             local byLod = lodMeshes
@@ -789,6 +795,7 @@ function AsteroidBeltRenderer.createVariantRenderFn(asteroidData, set)
             staticTex = staticTex,
             field = field,
             lodMeshes = lodMeshes,
+            rawLods = rawLods,
             share = #list / math.max(1, nAst),
             spawnedBuf = ffi.new('uint32_t[?]', 64),
             spawnedCap = 64,
@@ -818,7 +825,9 @@ function AsteroidBeltRenderer.createVariantRenderFn(asteroidData, set)
     Log.Info("AsteroidBeltRenderer: %d rocks in %d variants (%s)", nAst, #groups, set.style)
 
     -- The same rocks into the star's shadow map (RenderCoreSystem:starShadows):
-    -- per variant its static texture, a coarse LOD and its own draw list
+    -- per variant its static texture and a draw list per LOD, each rock with the
+    -- coarsest LOD whose grid has a cell every `casterTexelsPerCell` texels across
+    -- it in the cascade
     local shadowShader = Cache.Shader('shadow_instanced', 'light/shadow_depth')
     local ShadowParams = shadowShader:blockType('ShadowInstanceParams')
     local rockReach = 0
@@ -826,31 +835,55 @@ function AsteroidBeltRenderer.createVariantRenderFn(asteroidData, set)
         local sg = BindGroupDesc.Create(shadowShader, 2)
         sg:texture('instanceDataTex', g.staticTex:view(), Samplers.Point)
         g.shadowBindGroup = Renderer:createBindGroup(sg)
-        g.shadowMesh = g.lodMeshes[math.min(3, #g.lodMeshes)]
-        g.shadowDraw = ffi.new('uint32_t[?]', math.max(1, math.floor(g.share * nAst + 0.5)))
-        g.shadowN = 0
+        g.shadowDraw, g.shadowN = {}, {}
+        g.shadowCap = math.max(1, math.floor(g.share * nAst + 0.5))
         rockReach = math.max(rockReach, g.lodMeshes[1]:getRadius())
     end
     local casters = newShadowCasters(asteroidData, rockReach)
 
     --- The rocks in one cascade of the star's shadow map, in view or not
     --- (see createRenderFn's shadowFn).
+    local resolutions = Config.gen.asteroids.lodResolutions
+    local perCell = Config.render.spaceLight.shadows.casterTexelsPerCell or 2
+    local shadowCfg = Config.render.spaceLight.shadows
+    local finestLod = shadowCfg.beltCasterFinestLod or 6
     local function shadowFn(entity, pass, cascade, frame)
         local n = casters:select(entity, cascade, frame)
         if n == 0 then return end
-        for _, g in ipairs(groups) do g.shadowN = 0 end
-        local draw = casters.draw
+        for _, g in ipairs(groups) do
+            for li in pairs(g.shadowN) do g.shadowN[li] = 0 end
+        end
+        local draw, across = casters.draw, casters.across
         for k = 0, n - 1 do
             local gi = draw[k] + 1
             local g = groupOf[variantOf[gi]]
-            g.shadowDraw[g.shadowN] = localOf[gi]
-            g.shadowN = g.shadowN + 1
+            -- The coarsest LOD whose grid still has a cell every `perCell` texels across it,
+            -- never finer than `beltCasterFinestLod` (a big rock in the small cascade would
+            -- otherwise want the finest mesh)
+            local lods = g.rawLods
+            local want = across[k] / perCell
+            local li = #lods
+            if shadowCfg.beltCasterLods == false then
+                li = finestLod
+            else
+                while li > finestLod and (resolutions[li] or 0) < want do li = li - 1 end
+            end
+            local list = g.shadowDraw[li]
+            if not list then
+                list = ffi.new('uint32_t[?]', g.shadowCap)
+                g.shadowDraw[li], g.shadowN[li] = list, 0
+            end
+            local m = g.shadowN[li]
+            list[m] = localOf[gi]
+            g.shadowN[li] = m + 1
         end
         local spinClock = AsteroidSpinSystem.clock()
         for _, g in ipairs(groups) do
-            if g.shadowN > 0 and g.shadowMesh then
-                drawShadowCasters(pass, shadowShader, g.shadowBindGroup, ShadowParams, 5, spinClock,
-                    casters, cascade, g.shadowMesh, g.shadowDraw, g.shadowN)
+            for li, m in pairs(g.shadowN) do
+                if m > 0 then
+                    drawShadowCasters(pass, shadowShader, g.shadowBindGroup, ShadowParams, 5, spinClock,
+                        casters, cascade, g.rawLods[li], g.shadowDraw[li], m)
+                end
             end
         end
     end

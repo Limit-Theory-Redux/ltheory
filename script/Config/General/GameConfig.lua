@@ -82,6 +82,14 @@ Config.game = {
         -- half-screen. No turn within this share of the half-height of the centre (on both axes,
         -- the same distance on screen).
         chaseDeadZone       = 0.04,
+        -- Roll (Q/E, the triggers): full roll input asks for `rollRate` (deg/s), times the Roll
+        -- Sensitivity setting (its default here, 0.5 is 1x). It builds up at `rollSlewRate` full
+        -- rolls per second and eases off at `slewReturnRate`, so a tap rolls the ship a little and
+        -- holding the key builds the roll up smoothly. No roll within `rollDeadZone` of centre.
+        rollRate            = 72,
+        rollSensitivity     = 0.5,
+        rollSlewRate        = 2.0,
+        rollDeadZone        = 0.05,
         -- First person, and the travel drive in every camera mode: mouse movement, as a share of
         -- the window times `aimSensitivity` (and the Mouse Sensitivity setting), moves an aim
         -- target within -1..1 that the ship turns by. It drifts back to centre at `aimDecay` per

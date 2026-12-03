@@ -200,6 +200,90 @@ function SteeringFeelTest:checkTurnRates()
     end
 end
 
+-- ROLL
+
+-- Long enough for a full roll at the roll rate, with the slew's lag.
+local ROLL_STEPS = 480
+-- The time a roll key is tapped for.
+local TAP_TIME   = 0.1
+
+---The ship's roll rate in degrees per second (positive when rolling right, as E does).
+local function rollRate(rb)
+    local spin, forward = rb:getVelocityA(), rb:getRot():getForward()
+    return math.deg(spin.x * forward.x + spin.y * forward.y + spin.z * forward.z)
+end
+
+---Fly a fresh fighter for `ROLL_STEPS` with the roll axis `axisAt(ship, step)` gives each step.
+---@return number[] rates deg/s per step, number[] angles degrees rolled by each step
+function SteeringFeelTest:flyRoll(axisAt)
+    local ship = self:spawnFighter()
+    local rates, angles, angle = {}, {}, 0
+    for i = 1, ROLL_STEPS do
+        ship.input:setRoll(axisAt(ship, i))
+        TravelDriveSystem:update(STEP)
+        ShipFlightSystem:update()
+        self.world:update(STEP)
+        rates[i] = rollRate(ship.rb)
+        angle = angle + math.abs(rates[i]) * STEP
+        angles[i] = angle
+    end
+    self.world:removeRigidBody(ship.rb)
+    Registry:destroyEntity(ship.entity)
+    return rates, angles
+end
+
+---The time a roll takes to turn the ship once round; nil if it doesn't within the flight.
+local function fullRollTime(angles)
+    for i, a in ipairs(angles) do
+        if a >= 360 then return i * STEP end
+    end
+    return nil
+end
+
+---Fly the roll a roll key held for `holdTime` seconds (all the flight when nil) asks for, as
+---PlayerController:writeAxes makes it: the roll target, slewed, as a share of the roll rate.
+function SteeringFeelTest:flyRollKey(holdTime)
+    local cfg, current = Config.game.playerFlight, 0
+    return self:flyRoll(function(ship, i)
+        local key = (not holdTime or i * STEP <= holdTime) and 1 or 0
+        current = SteeringResponse.slew(current, SteeringResponse.rollTarget(key), cfg.rollSlewRate,
+            cfg.slewReturnRate, STEP)
+        local _, _, maxRoll = ShipFlightSystem:maxTurnRates(ship.entity)
+        return Math.Clamp(current * cfg.rollRate / maxRoll, -1, 1)
+    end)
+end
+
+function SteeringFeelTest:checkRoll()
+    local cfg = Config.game.playerFlight
+    local probe = self:spawnFighter()
+    local _, _, predicted = ShipFlightSystem:maxTurnRates(probe.entity)
+    self.world:removeRigidBody(probe.rb)
+    Registry:destroyEntity(probe.entity)
+
+    -- The full roll axis, as a held roll key gave it before the roll was a rate.
+    local fullRates, fullAngles = self:flyRoll(function() return 1 end)
+    local fullRate = fullRates[#fullRates]
+    self:check(math.abs(fullRate - predicted) <= 0.03 * fullRate,
+        "maxTurnRates gives the rate a full roll axis flies", string.format("%.1f vs %.1f", predicted, fullRate))
+
+    local rates, angles = self:flyRollKey(nil)
+    local rate, rise = settle(rates)
+    local once = fullRollTime(angles)
+    local _, tapAngles = self:flyRollKey(TAP_TIME)
+    local tap = tapAngles[#tapAngles]
+    Log.Info("ConstructsSteeringFeelTest: roll key held: full axis %.1f deg/s, a full roll in %.2f s; " ..
+        "as a rate %.1f deg/s (90%% after %.2f s), a full roll in %s s; a %.1f s tap rolls %.1f deg",
+        fullRate, fullRollTime(fullAngles) or -1, rate, rise, once and string.format("%.2f", once) or "-",
+        TAP_TIME, tap)
+    self:check(math.abs(rate - cfg.rollRate) <= 0.03 * cfg.rollRate, "a held roll key rolls at the roll rate",
+        string.format("%.1f vs %.1f deg/s", rate, cfg.rollRate))
+    -- At the roll rate, give or take the slew's build-up.
+    self:check(once ~= nil and once >= 360 / cfg.rollRate and once <= 360 / cfg.rollRate + 1,
+        "a held roll key rolls the ship once round in the roll rate's time", tostring(once))
+    self:check(tap < 0.1 * 360, "a tap of a roll key rolls the ship a little", string.format("%.1f deg", tap))
+    self.fullRollRate, self.rollRate = fullRate, rate
+end
+
 function SteeringFeelTest:onInit()
     self.passed, self.failed = 0, 0
     self.nextX = 0
@@ -210,6 +294,7 @@ function SteeringFeelTest:onInit()
 
     self:checkShape()
     self:checkTurnRates()
+    self:checkRoll()
 
     Log.Info("ConstructsSteeringFeelTest: full axis %.1f deg/s, full steering %.1f deg/s; %d checks passed, %d failed",
         self.fullRate or 0, self.pilotRate or 0, self.passed, self.failed)

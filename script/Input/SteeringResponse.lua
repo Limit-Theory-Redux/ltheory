@@ -40,6 +40,21 @@ function SteeringResponse.sensitivityFactor()
     return 2 * (GameState.input.steeringSensitivity or Config.game.playerFlight.steeringSensitivity)
 end
 
+---The Roll Sensitivity setting as a multiplier: 50% (the default) is 1x, 100% is 2x.
+---@return number
+function SteeringResponse.rollSensitivityFactor()
+    return 2 * (GameState.input.rollSensitivity or Config.game.playerFlight.rollSensitivity)
+end
+
+---The roll a roll input asks for, as a share of the ship's full roll rate: linear past its dead zone
+---(a key gives all of it), times the Roll Sensitivity setting.
+---@param x number The roll input, -1..1
+---@return number
+function SteeringResponse.rollTarget(x)
+    local shaped = SteeringResponse.shape(Math.Clamp(x, -1, 1), Config.game.playerFlight.rollDeadZone, 0)
+    return shaped * SteeringResponse.rollSensitivityFactor()
+end
+
 ---The Steering Curve setting: 0 is linear, 1 the gentlest centre.
 ---@return number
 function SteeringResponse.curve()
