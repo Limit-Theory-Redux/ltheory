@@ -22,8 +22,10 @@ void main() {
   float along = uv.y < 0.0 ? uv.y * reachBack : uv.y * reachOn;
   vec3 wp = centre + halfWidth * uv.x * r + along * axis;
   pos = wp;
-  // Across it (the fragment stage measures the gas's spread from the path's axis with it).
+  // Across it (the fragment stage measures the gas's spread from the path's axis with it), and
+  // along it (how directly the eye looks down it).
   normal = r;
+  vertNormal = axis;
   gl_Position = mProj * (mView * vec4(wp, 1.0));
   VS_END
 }

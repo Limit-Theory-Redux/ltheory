@@ -1507,7 +1507,7 @@ function RenderCoreSystem:travelVolumesPass()
         p.fieldHi[b], p.fieldHi[b + 1], p.fieldHi[b + 2], p.fieldHi[b + 3] = v.hi[1], v.hi[2], v.hi[3], v.centerY
         p.fieldSlot[b], p.fieldSlot[b + 1], p.fieldSlot[b + 2], p.fieldSlot[b + 3] = v.slotX, v.slotY, v.nx, v.ny
         p.volumeLook[b], p.volumeLook[b + 1], p.volumeLook[b + 2], p.volumeLook[b + 3] = v.strength, v.stretch, v.dissolve, v.ball
-        p.volumeShape[b] = v.size or 0.5
+        p.volumeShape[b], p.volumeShape[b + 1] = v.size or 0.5, v.density or 1
     end
     p.volumeCount = n
     p.time = Engine:getTime() % 1000
@@ -1692,7 +1692,9 @@ function RenderCoreSystem:travelDrive()
             p.style = tonumber(os.getenv('LTHEORY_WARP_STYLE')) or tc.warpStyle
             p.fpStyle = 0
         end
+        -- In third person space bends gently round the ship, not across the whole view.
         p.warp = fx.travelDrive * math.max(0, math.min(1, (fx.driveSpeed - 2) / tc.warpFullMult))
+            * (fx.firstPerson and 1 or Config.render.speedFeel.thirdPerson.warp)
     end, self.buffers[Enums.BufferName.zBufferL]:mipView(0))
 end
 
