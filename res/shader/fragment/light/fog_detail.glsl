@@ -172,6 +172,7 @@ void main() {
     float t1 = backdrop ? span.y : min(span.y, depth);
     if (t1 <= t0) continue;
     float R = storms[k].w;
+    float pockets = stormPockets(k);
     float dt = (t1 - t0) / float(steps);
     vec3 Sf = vec3(0.0), Sc = vec3(0.0);
     float Tf = 1.0, Tc = 1.0;
@@ -182,8 +183,8 @@ void main() {
       // The same point twice: its cloud at the pixel's size and at the froxel's,
       // under the same shade
       vec3 q = (p - storms[k].xyz) / R;
-      float df = stormCloud(q, stormLook[k].y, t * pixel / R, true);
-      float dc = stormCloud(q, stormLook[k].y, t * froxel / R, true);
+      float df = stormCloud(q, stormLook[k].y, t * pixel / R, true, pockets);
+      float dc = stormCloud(q, stormLook[k].y, t * froxel / R, true, pockets);
       if (max(df, dc) <= 0.0) continue;
       vec3 shade = stormShade(k, q, t * froxel / R, bodyShadow(p));
       vec3 lf, lc;
