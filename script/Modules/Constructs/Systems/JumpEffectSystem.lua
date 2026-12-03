@@ -200,6 +200,7 @@ end
 function JumpEffectSystem:render(blendMode)
     if blendMode ~= BlendMode.Additive then return end
     if self.live == 0 and not next(self.charging) then return end
+    if not CameraManager:getActiveCameraEntity() then return end
     if not fxMesh then
         fxMesh = Primitive.Billboard(-1, -1, 1, 1)
         fxShader = Cache.Shader("billboard/jumpfx_draw", "effect/jumpfx_draw")
