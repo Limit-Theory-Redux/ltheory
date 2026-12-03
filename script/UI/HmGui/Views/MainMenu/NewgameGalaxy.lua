@@ -82,7 +82,7 @@ local function drawPreview()
     if not preview.map then return end
     local x, y, w, h = box()
     preview.map:draw(x, y, w, h, {
-        backdrop = true, haze = true, glow = true,
+        backdrop = true, haze = true, glow = true, tintLinks = true,
         view = VIEWS[preview.view].view, color = COLORS[preview.color].fn,
         points = "small", yaw = preview.yaw, tilt = preview.tilt,
         tiltFlat = true, labels = true,
