@@ -157,10 +157,13 @@ function GameSaveTest:onPostSim(data)
 end
 
 -- The longest frame a save and a load cost while they run, in milliseconds: what the player sees
--- of them. A save must never stop the game for long, nor a load its loading screen (each body's
--- surface is generated a slice of a frame at a time).
+-- of them. A save must never stop the game for long, nor a load its loading screen: each body's
+-- surface is generated a slice of a frame at a time (a load's frames take 150 to 250 ms at most on
+-- an M1 Air shared with other runs; a body's whole surface in one frame would take 600 ms).
 local LONGEST_SAVE_FRAME_MS = 250
-local LONGEST_LOAD_FRAME_MS = 250
+local LONGEST_LOAD_FRAME_MS = 400
+-- A frame this long is logged, with what the save or load was doing.
+local LONG_FRAME_MS = 250
 
 ---Saves and loads the way the menus do, through the frame loop (the input stage runs while the
 ---simulation is held): the save is asked for here, so it holds the world from this frame on and
@@ -171,6 +174,11 @@ function GameSaveTest:onInput(data)
     self.lastFrame = now
     if self.phase == "saving" or self.phase == "loading" then
         self.longest[self.phase] = math.max(self.longest[self.phase] or 0, frameMs)
+        if frameMs >= LONG_FRAME_MS then
+            local job = SaveGame.loading or SaveGame.saving
+            Log.Info("GameSaveTest: a frame of %.0f ms while %s (after '%s')", frameMs, self.phase,
+                tostring(job and job.label))
+        end
     end
     Game.onInput(self, data)
     if self.saveAsked and not self.phase then

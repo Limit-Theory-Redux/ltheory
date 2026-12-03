@@ -137,10 +137,11 @@ function LoadingGame.drawBackdrop(w, h)
     local now = Engine:getTime()
     local dt = math.min(now - backdrop.last, 0.1)
     backdrop.last = now
-    -- Dragging turns and tilts it; else it turns on its own.
+    -- Dragging turns and tilts it (a drag begun on this screen); else it turns on its own.
     local mouse = Input:mouse()
     local p = mouse:position()
-    if mouse:isDown(MouseControl.Left) then
+    if Input:isPressed(Button.MouseLeft) then backdrop.drag = { x = p.x, y = p.y } end
+    if backdrop.drag and mouse:isDown(MouseControl.Left) then
         local drag = backdrop.drag
         if drag then
             backdrop.yaw = backdrop.yaw + (p.x - drag.x) * DRAG
