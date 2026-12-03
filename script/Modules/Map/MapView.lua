@@ -140,6 +140,7 @@ end
 ---Opens the map on the player's system, framing it.
 function MapView:open()
     self.isOpen = true
+    self.labelsDirty = true
     self:renderer()
     self:scanBodies()
     if self.data.count > 0 and not self.styled then
@@ -383,6 +384,7 @@ function MapView:scanBodies()
     self.sysScale = self.sysRadius / reach
     Log.Debug("MapView: %d bodies, %d orbits, reach %.4g, system radius %.4g ly", #entries, #orbits, reach, self.sysRadius)
     self.entries, self.orbits = entries, orbits
+    self.labelsDirty = true
     self.originPos = origin and posOf(origin) or Position(0, 0, 0)
     self.rescanIn = RESCAN_SECONDS
     -- The selection and the follow move to the fresh entries of their entities.
@@ -514,6 +516,8 @@ function MapView:writeStyles(fade)
     self.labelOrder = order
     self.mapRenderer:writeGalaxy(fade)
     self.mapRenderer:drawTerritory(claims ~= nil)
+    self.labelsDirty = true
+    self.legendCache = nil
     self.regions = mode.regions and mode.regions(d) or nil
     -- Each region's middle, once: its height above the plane scales with the 2D/3D blend when drawn.
     for _, r in ipairs(self.regions or {}) do
@@ -651,6 +655,7 @@ end
 function MapView:select(target)
     local wasSystem = self.selected and self.selected.system
     self.selected = target
+    self.labelsDirty = true
     local nowSystem = target and target.system
     if (wasSystem or nowSystem) and wasSystem ~= nowSystem and self.data.count > 0 then
         self.stylesDirty = self.stylesDirty or "now"
@@ -1028,6 +1033,8 @@ function MapView:prepare(dt)
             f[1], f[2], f[3] = x, y, z
         end
     end
+    -- A scripted turn (`spin`, radians a second), to measure the map while it moves.
+    if self.spin then self.camera.yawTarget = self.camera.yawTarget + self.spin * dt end
     -- Into 2D or back into 3D, over half a second.
     local target = self.flat and 0 or 1
     self.heightScale = self.heightScale + (target - self.heightScale) * math.min(1, dt * 7)
@@ -1041,9 +1048,47 @@ function MapView:prepare(dt)
     if self.sysAlpha > 0.001 then
         self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = self:writeSystem(self.sysAlpha)
     end
-    self:projectGalaxy()
-    self:pick()
+    -- The labels' layout, the galaxy's projection and picking run only when they could change: the
+    -- view moved (then at most every third frame: text placement need not keep up with every frame,
+    -- the labels' anchors are projected live), the styles, selection or hover changed, or (with the
+    -- system's bodies moving) now and then.
+    local moved = self:viewChanged()
+    self.framesSinceLayout = (self.framesSinceLayout or 99) + 1
+    local layout = self.labelsDirty
+        or (moved and self.framesSinceLayout >= 3)
+        or (not moved and self.layoutStale)
+        or (self.sysAlpha > 0.05 and self.framesSinceLayout >= 15)
+    if moved then self.layoutStale = true end
+    if layout then
+        self:projectGalaxy()
+        self.framesSinceLayout, self.labelsDirty, self.layoutStale = 0, false, moved
+    end
+    self.layoutNow = layout
+    local mp = Input:mouse():position()
+    if layout or mp.x ~= self.pickX or mp.y ~= self.pickY then
+        self.pickX, self.pickY = mp.x, mp.y
+        local before = self.hovered
+        self:pick()
+        if not sameTarget(before, self.hovered) and (before or self.hovered) then self.labelsDirty = true end
+    end
     if clock then self.stats.cpu = self.stats.cpu + clock:getElapsed() end
+end
+
+---Whether the view differs from the last frame's: the eye, where it looks, the distance, the screen,
+---the 2D/3D blend and how much of the system shows.
+function MapView:viewChanged()
+    local cam, v = self.camera, self.viewSig or {}
+    self.viewSig = v
+    local now = { cam.eye[1], cam.eye[2], cam.eye[3], cam.bx, cam.by, cam.bz, cam.dist, cam.w, cam.h,
+        self.heightScale, self.sysAlpha }
+    local changed = #v == 0
+    local tol = cam.dist * 1e-6
+    for i = 1, #now do
+        local t = (i <= 3 or i == 7) and tol or 1e-6
+        if not v[i] or math.abs(now[i] - v[i]) > t then changed = true end
+        v[i] = now[i]
+    end
+    return changed
 end
 
 ---Projects every galaxy system onto the screen (labels and picking read it).
@@ -1210,6 +1255,8 @@ end
 ---Whether a label's box (grown by LABEL_PAD) overlaps one placed already; places it if not. Placed
 ---boxes are kept in a grid of cells, so a frame's labels cost about linear time.
 function MapView:place(x, y, w, h)
+    -- Between layouts the placed labels stand: nothing is placed again.
+    if not self.layingOut then return true end
     local pad = LABEL_PAD * MapStyle.scale
     x, y, w, h = x - pad, y - pad, w + 2 * pad, h + 2 * pad
     local L = self.labels
@@ -1247,11 +1294,55 @@ function MapView:place(x, y, w, h)
     return true
 end
 
+---Keeps a label the layout placed: drawn every frame (`drawLabels`) at its anchor as projected then,
+---with the same offset, so it moves with its point between layouts. `kind`: "system" (`ref` an id),
+---"body" (an entry) or "region".
+function MapView:addLabel(kind, ref, text, size, ax, ay, lx, ly, w, h, color, alpha, face)
+    local list = self.labelList
+    local n = #list + 1
+    local l = list[n] or {}
+    l.kind, l.ref, l.text, l.size, l.dx, l.dy, l.w, l.h = kind, ref, text, size, lx - ax, ly - ay, w, h
+    l.color, l.alpha, l.face = color, alpha, face
+    list[n] = l
+end
+
+---Where a galaxy system is on the screen now (projected this frame, not from the last layout).
+function MapView:systemScreen(i)
+    local d = self.data
+    local plane = d.planeY or 0
+    return self.camera:project(d.px[i], plane + (d.py[i] - plane) * self.heightScale, d.pz[i])
+end
+
+---Draws the labels of the last layout at their anchors' places this frame.
+function MapView:drawLabels()
+    local cam, plane, hs = self.camera, self.data.planeY or 0, self.heightScale
+    for _, l in ipairs(self.labelList) do
+        local x, y
+        if l.kind == "system" then
+            x, y = self:systemScreen(l.ref)
+        elseif l.kind == "body" then
+            local e = l.ref
+            if e.mx then x, y = cam:project(e.mx, e.my, e.mz) end
+        else
+            local r = l.ref
+            x, y = cam:project(r.x, plane + (r.y - plane) * hs, r.z)
+        end
+        if x then MapStyle.text(l.text, l.size, x + l.dx, y + l.dy, l.w, l.h, l.color, l.alpha, l.face) end
+    end
+end
+
 function MapView:drawOverlay(w, h)
     MapStyle.setWindow(w, h)
     local k = MapStyle.scale
-    self.labels.count = 0
-    self.labels.frame = (self.labels.frame or 0) + 1
+    -- Which labels show is laid out now and then (`prepare` decides); they are drawn every frame.
+    local layout = self.layoutNow or not self.labelList
+    self.layingOut = layout
+    if layout then
+        self.labels.count = 0
+        self.labels.frame = (self.labels.frame or 0) + 1
+        self.labelList = self.labelList or {}
+        for i = #self.labelList, 1, -1 do self.labelList[i] = nil end
+    end
     self.ui.buttons = {}
     local sysA = self.sysAlpha or 1
     -- The fixed pieces first, so the labels keep out of them.
@@ -1266,13 +1357,17 @@ function MapView:drawOverlay(w, h)
     if legendH > 0 then self:place(lx - 6 * k, lb - legendH - 6 * k, 290 * k, legendH + 12 * k) end
 
     -- The player's system's chip keeps its space.
-    if self.here and self.data.count > 0 and sysA < 0.6 and self.screen.x[self.here] then
+    if layout and self.here and self.data.count > 0 and sysA < 0.6 and self.screen.x[self.here] then
         self:place(self.screen.x[self.here] - 60 * k, self.screen.y[self.here] + 14 * k, 120 * k, 20 * k)
     end
     -- The territories' names under everything else.
-    if sysA < 0.6 and self.regions then self:drawRegions(1 - sysA) end
-    if sysA > 0.05 then self:drawBodyLabels(sysA) end
-    if sysA < 0.8 and self.data.count > 0 then self:drawGalaxyLabels(1 - sysA) end
+    if layout then
+        if sysA < 0.6 and self.regions then self:drawRegions(1 - sysA) end
+        if sysA > 0.05 then self:drawBodyLabels(sysA) end
+        if sysA < 0.8 and self.data.count > 0 then self:drawGalaxyLabels(1 - sysA) end
+    end
+    self.layingOut = false
+    self:drawLabels()
     -- The autopilot's route, over the system.
     if self.routeOverlay and sysA > 0.3 then
         RouteOverlayRenderSystem:draw(self.routeOverlay, MapView.worldToScreen, self)
@@ -1386,7 +1481,7 @@ function MapView:drawGalaxyLabels(alpha)
         local p = (self.priority[i] or 1)
         local a = alpha * depthA * (strong and 1 or Math.Clamp(0.5 + p * 0.3, 0.5, 0.95))
         local c = (i == sel) and C.Cyan or (strong and C.Ink or C.Ink2)
-        MapStyle.text(name, size, lx, ly, lw + 40, lh, c, a, face)
+        self:addLabel("system", i, name, size, x, y, lx, ly, lw + 40, lh, c, a, face)
         return true
     end
     -- The selection, the hovered, the player's system first, then by priority.
@@ -1443,7 +1538,7 @@ function MapView:drawBodyLabels(alpha)
                 if self:place(lx, ly, lw, lh) or rank == 0 then
                     local isSel = sel and same(e.entity, sel.entity)
                     local c = isSel and C.Cyan or (rank <= 2 and C.Ink or C.Ink2)
-                    MapStyle.text(e.label, size, lx, ly, lw + 40, lh, c, alpha * math.min(1, e.shown or 1), face)
+                    self:addLabel("body", e, e.label, size, x, y, lx, ly, lw + 40, lh, c, alpha * math.min(1, e.shown or 1), face)
                 end
             end
         end
@@ -1456,7 +1551,7 @@ function MapView:drawReticles()
     local sysA = self.sysAlpha or 1
     -- The player's system on the galaxy map: a slow pulse.
     if self.here and d.count > 0 and sysA < 0.6 then
-        local x, y = sc.x[self.here], sc.y[self.here]
+        local x, y = self:systemScreen(self.here)
         if x then
             local pulse = 0.5 + 0.5 * math.sin(t * 3)
             local a = (1 - sysA) * (0.55 + 0.35 * pulse)
@@ -1473,8 +1568,10 @@ function MapView:drawReticles()
     local function at(target)
         if not target then return nil end
         if target.system then
-            if sysA > 0.6 or not sc.x[target.system] then return nil end
-            return sc.x[target.system], sc.y[target.system], 11 * k
+            if sysA > 0.6 then return nil end
+            local x, y = self:systemScreen(target.system)
+            if not x then return nil end
+            return x, y, 11 * k
         end
         local e = target.entry
         if not e.mx or sysA < 0.3 then return nil end
@@ -1575,15 +1672,21 @@ end
 
 ---The legend's entries the search leaves (all without a search).
 function MapView:legendEntries()
+    -- Made once a style write and search: a mode's legend can list hundreds of factions.
+    local cache = self.legendCache
+    local q = self.filter.query:lower()
+    if cache and cache.mode == self.mode and cache.query == q then return cache.list end
     local mode = self.modes[self.mode]
     local list = (mode.legend and self.data.count > 0) and mode.legend(self.data) or {}
-    local q = self.filter.query:lower()
-    if q == "" then return list end
-    local kept = {}
-    for _, item in ipairs(list) do
-        if item[4]:lower():find(q, 1, true) then kept[#kept + 1] = item end
+    if q ~= "" then
+        local kept = {}
+        for _, item in ipairs(list) do
+            if item[4]:lower():find(q, 1, true) then kept[#kept + 1] = item end
+        end
+        list = kept
     end
-    return kept
+    self.legendCache = { mode = self.mode, query = q, list = list }
+    return list
 end
 
 local LEGEND_ROWS = 14
@@ -1685,7 +1788,7 @@ function MapView:drawRegions(alpha)
                         local cr, cg, cb = d.factionColor(r.key)
                         local a = alpha * (active and 0.95 or (faded and 0.12 or 0.42))
                         local c = { 0.6 + 0.4 * cr, 0.6 + 0.4 * cg, 0.6 + 0.4 * cb, 1 }
-                        MapStyle.text(text, size, x - tw * 0.5, y - th * 0.5, tw + 4, th, c, a, F.Semibold)
+                        self:addLabel("region", r, text, size, x, y, x - tw * 0.5, y - th * 0.5, tw + 4, th, c, a, F.Semibold)
                         placed = true
                         break
                     end
@@ -1782,6 +1885,8 @@ function MapView:script(actions)
                     self:select({ system = far })
                 end
             end
+        elseif key == "spin" then
+            self.spin = tonumber(value)
         elseif key == "flat" then
             self:setFlat(value ~= "0")
         elseif key == "filter" then
