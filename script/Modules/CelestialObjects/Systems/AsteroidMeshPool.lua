@@ -13,8 +13,13 @@ local pool = {}
 local poolSize = 0
 
 local MESH_DIR = "res/mesh/asteroid"
--- Procedural meshes saved by earlier runs (not in git; keyed by the spec's fingerprint)
-local PROC_CACHE_DIR = "res/mesh/asteroid_proc"
+-- Procedural meshes saved by earlier runs (keyed by the spec's fingerprint), in the
+-- player's data folder: the game's own folder may be read-only (an installed or
+-- packaged game). Nil when there is no data folder: then nothing is cached.
+local function procCacheDir()
+    local files = Config.paths and Config.paths.files
+    return files and (files .. "cache/asteroid_proc") or nil
+end
 local LOD_COUNT = 8
 
 --- LOD distance ranges (RAW units) — single source of truth shared by the
@@ -168,7 +173,7 @@ function AsteroidMeshPool:procMesh(sizeClass, archetype, i, detail)
     local seed = Config.gen.asteroids.pool.seed + nameHash(sizeClass .. archetype) % 100003 + i * 7919
     local ok, spec = pcall(AsteroidProcMesh.roll, seed, { sizeClass = sizeClass, archetype = archetype, detail = detail })
     local lodMesh, stats
-    if ok then ok, lodMesh, stats = pcall(AsteroidProcMesh.generate, spec, LOD_RANGES, PROC_CACHE_DIR) end
+    if ok then ok, lodMesh, stats = pcall(AsteroidProcMesh.generate, spec, LOD_RANGES, procCacheDir()) end
     if ok and lodMesh then
         local vok, veins = pcall(require("Modules.CelestialObjects.Systems.AsteroidOre").veinsFor, spec, stats.xform)
         if not vok then Log.Warn("AsteroidMeshPool: veins of %s failed (%s)", key, tostring(veins)) end

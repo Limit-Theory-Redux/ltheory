@@ -100,6 +100,12 @@ scenario.update = function(game, dt)
     data.frames = data.frames + 1
     if data.frames == 3 and os.getenv('LTHEORY_BENCH_CORE') == '1' then toCore(game) end
     if data.frames == 6 then place(game) end
+    -- LTHEORY_BENCH_CASTERS_AT=<frame>: from that frame the belt's shadow casters all use one
+    -- mesh, as before they picked theirs per cascade (to compare in one run)
+    local castersAt = tonumber(os.getenv('LTHEORY_BENCH_CASTERS_AT'))
+    if castersAt and data.frames == castersAt then
+        Config.render.spaceLight.shadows.beltCasterLods = false
+    end
     local rockAt = tonumber(os.getenv('LTHEORY_BENCH_ROCK'))
     if rockAt and data.frames == 300 then
         local p = game.playerShip:get(PhysicsComponents.Transform):getPos()
