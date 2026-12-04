@@ -74,11 +74,15 @@ function WorkerTest:onInit()
     assert(#payload.big == 100000 and payload.big[100000] == 50000 and payload.big[3] == 1.5, "big")
     assert(#payload.nested.inner == 3 and payload.nested.inner[3] == 9, "nested")
 
-    -- Top-level array, and mixed arrays are rejected instead of silently mis-typed
+    -- Top-level array, and lists of mixed values or of tables (payload arrays)
     expectedTaskId = TaskQueue:sendTask(workerId2, { 1, 2, 3 })
     taskId, payload = waitResult(workerId2, "top level array")
     assert(#payload == 3 and payload[3] == 3)
-    assert(TaskQueue:sendTask(workerId2, { 1, "two", 3 }) == nil, "mixed arrays must be rejected")
+    expectedTaskId = TaskQueue:sendTask(workerId2, { mixed = { 1, "two", true }, rows = { { a = 1 }, { a = 2 } } })
+    taskId, payload = waitResult(workerId2, "payload arrays")
+    assert(taskId == expectedTaskId, "payload arrays task")
+    assert(#payload.mixed == 3 and payload.mixed[2] == "two" and payload.mixed[3] == true, "mixed list")
+    assert(#payload.rows == 2 and payload.rows[2].a == 2, "list of tables")
 
     -- Error in the worker function: error result, worker keeps running
     expectedTaskId = TaskQueue:sendTask(workerId3, "error")

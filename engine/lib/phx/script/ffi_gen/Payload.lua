@@ -71,6 +71,8 @@ function Loader.defineType()
             uint64              Payload_ArrayLen           (Payload const*);
             Payload*            Payload_FromTable          (PayloadTable* value);
             PayloadTable const* Payload_GetTable           (Payload const*);
+            Payload*            Payload_FromArray          (PayloadArray* value);
+            PayloadArray const* Payload_GetArray           (Payload const*);
             PayloadType         Payload_GetType            (Payload const*);
         ]]
     end
@@ -182,6 +184,11 @@ function Loader.defineType()
                 local _instance = libphx.Payload_FromTable(value)
                 return Core.ManagedObject(_instance, libphx.Payload_Free)
             end,
+            FromArray          = function(value)
+                ffi.gc(value, nil)
+                local _instance = libphx.Payload_FromArray(value)
+                return Core.ManagedObject(_instance, libphx.Payload_Free)
+            end,
         }
 
         if onDef_Payload then onDef_Payload(Payload, mt) end
@@ -219,6 +226,7 @@ function Loader.defineType()
                 getStringArrayItem = libphx.Payload_GetStringArrayItem,
                 arrayLen           = libphx.Payload_ArrayLen,
                 getTable           = libphx.Payload_GetTable,
+                getArray           = libphx.Payload_GetArray,
                 getType            = libphx.Payload_GetType,
             },
         }

@@ -34,8 +34,8 @@ end
 
 -- Classifies a table.
 -- Returns the element kind ("boolean" | "number" | "string") and the length for a proper non-empty
--- sequence (keys are exactly 1..n, all elements of the same kind), "mixed" for a sequence with
--- mixed/unsupported element types and nil for anything else (empty or has other keys).
+-- sequence (keys are exactly 1..n, all elements of the same kind), "mixed" for a sequence of tables
+-- or of mixed element types and nil for anything else (empty or has other keys).
 ---@param value table
 ---@return string? kind
 ---@return integer? count
@@ -113,8 +113,16 @@ function PayloadConverter:valueToPayload(value, rustPayload)
                 return Payload.FromStringArray(array, count)
             end
             if kind == "mixed" then
-                Log.Warn("Unsupported payload: array with mixed or unsupported element types")
-                return nil
+                local array = PayloadArray.Create()
+                for i = 1, count do
+                    local item = self:valueToPayload(value[i], true)
+                    if item == nil then
+                        Log.Warn("Unsupported payload: array item " .. i .. " can't be sent")
+                        return nil
+                    end
+                    array:add(item)
+                end
+                return Payload.FromArray(array)
             end
             -- kind == nil: not a sequence (empty or has other keys): send as a table
             return Payload.FromTable(self:valueToPayloadTable(value))
@@ -179,6 +187,15 @@ function PayloadConverter:payloadToValue(payload)
     if payloadType == PayloadType.F64 then return payload:getF64() end
     if payloadType == PayloadType.String then return ffi.string(payload:getString()) end
     if payloadType == PayloadType.Table then return self:tablePayloadToValue(payload:getTable()) end
+    if payloadType == PayloadType.Array then
+        local array = payload:getArray()
+        local count = tonumber(array:len())
+        local result = newTable(count, 0)
+        for i = 0, count - 1 do
+            result[i + 1] = self:payloadToValue(array:get(i))
+        end
+        return result
+    end
 
     -- array types: bulk access through the raw element address, no per-element FFI calls or callbacks
     local arrayInfo = PayloadConverter.ArrayTypes[payloadType]

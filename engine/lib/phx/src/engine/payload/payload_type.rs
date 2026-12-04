@@ -31,4 +31,6 @@ pub enum PayloadType {
     StringArray,
 
     Table,
+    /// List of payloads of any types.
+    Array,
 }
