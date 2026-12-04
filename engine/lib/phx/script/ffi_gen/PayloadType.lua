@@ -49,6 +49,7 @@ function Loader.defineType()
             F64Array    = 23,
             StringArray = 24,
             Table       = 25,
+            Array       = 26,
 
             ToString    = libphx.PayloadType_ToString,
         }
