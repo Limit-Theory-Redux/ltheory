@@ -4,6 +4,7 @@
 ---@class File
 File = {}
 
+-- Whether there is a file at `path`. No file there is an answer, not a problem: it isn't logged.
 ---@param path string
 ---@return boolean
 function File.Exists(path) end
@@ -30,6 +31,13 @@ function File.ReadBytes(path) end
 ---@param path string
 ---@return string?
 function File.ReadCstr(path) end
+
+-- Writes `data` to the file at `path`, creating it or replacing what it held.
+-- Returns whether it could.
+---@param path string
+---@param data string
+---@return boolean
+function File.WriteCstr(path, data) end
 
 ---@param path string
 ---@return integer?

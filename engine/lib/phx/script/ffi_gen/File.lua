@@ -25,6 +25,7 @@ function Loader.defineType()
             bool          File_Close     (File const*);
             Bytes*        File_ReadBytes (cstr path);
             cstr          File_ReadCstr  (cstr path);
+            bool          File_WriteCstr (cstr path, cstr data);
             uint64 const* File_Size      (cstr path);
             uint64 const* File_Read      (File*, uint8* data, uint64 data_size);
             uint64 const* File_Write     (File*, uint8 const* data, uint64 data_size);
@@ -69,6 +70,7 @@ function Loader.defineType()
                 return Core.ManagedObject(_instance, libphx.Bytes_Free)
             end,
             ReadCstr  = libphx.File_ReadCstr,
+            WriteCstr = libphx.File_WriteCstr,
             Size      = libphx.File_Size,
         }
 

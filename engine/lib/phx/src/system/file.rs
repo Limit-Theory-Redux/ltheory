@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 
 use tracing::{error, warn};
 
@@ -30,9 +30,11 @@ macro_rules! write_type {
 
 #[luajit_ffi_gen::luajit_ffi]
 impl File {
+    /// Whether there is a file at `path`. No file there is an answer, not a problem: it isn't logged.
     pub fn exists(path: &str) -> bool {
         match fs::metadata(path) {
             Ok(metadata) => metadata.is_file(),
+            Err(err) if err.kind() == ErrorKind::NotFound => false,
             Err(err) => {
                 warn!("Cannot get '{path}' file metadata: {err}");
                 false
@@ -101,6 +103,18 @@ impl File {
             Err(err) => {
                 error!("Cannot read string from file '{path}': {err}");
                 None
+            }
+        }
+    }
+
+    /// Writes `data` to the file at `path`, creating it or replacing what it held.
+    /// Returns whether it could.
+    pub fn write_cstr(path: &str, data: &str) -> bool {
+        match fs::write(path, data) {
+            Ok(()) => true,
+            Err(err) => {
+                error!("Cannot write string to file '{path}': {err}");
+                false
             }
         }
     }
