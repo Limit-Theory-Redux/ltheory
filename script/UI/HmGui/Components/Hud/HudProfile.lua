@@ -60,8 +60,10 @@
 -- logged and replaced by the picked preset, its text kept in hud_backup.toml.
 -- A file that can't be read as text is never replaced. Elements the game
 -- doesn't know are left out with a warning; the elements a mode doesn't list
--- join it as its preset has them. The file's modes are kept as they are: a
--- mode can be added by writing it into the file. A rule for a mode the file
+-- join it as its preset has them. The file's modes are kept as they are, up to
+-- MAX_MODES of them, MAX_SWITCHER on the quick switcher. Settings > HUD adds,
+-- renames and deletes modes (`addMode`, `editMode`, `removeMode`); a mode can
+-- also be added by writing it into the file. A rule for a mode the file
 -- doesn't have is left out with a warning; a rule that doesn't read is kept,
 -- with a warning, and never holds until it's fixed. Nothing in the file stops
 -- the game.
@@ -89,6 +91,9 @@ local ELEMENTS = HudPresets.ELEMENTS
 HudProfile.ELEMENTS = ELEMENTS
 HudProfile.PRESET_IDS = HudPresets.IDS
 HudProfile.DEFAULT_PRESET = HudPresets.DEFAULT
+HudProfile.MAX_MODES = 16    -- the modes a profile holds at most
+HudProfile.MAX_SWITCHER = 8  -- the modes on the quick switcher at most: with Auto, number keys 1 to 9
+HudProfile.NAME_LENGTH = 40  -- a mode's name, in bytes at most
 
 local SHOWS = {}
 for _, show in ipairs(HudElement.SHOWS) do SHOWS[show] = true end
@@ -219,6 +224,29 @@ local function checkRules(list, modes, conditions)
     return rules
 end
 
+--- Keeps `profile`'s modes within the limits, with warnings: the modes past
+--- MAX_MODES (in their order) left out, and those past MAX_SWITCHER taken off
+--- the quick switcher.
+local function limitModes(profile)
+    for i = #profile.order, HudProfile.MAX_MODES + 1, -1 do
+        local id = table.remove(profile.order, i)
+        profile.modes[id] = nil
+        Log.Warn("hud.toml: mode %s: more than %d modes; left out", id, HudProfile.MAX_MODES)
+    end
+    local on = 0
+    for _, id in ipairs(profile.order) do
+        local mode = profile.modes[id]
+        if mode.switcher then
+            on = on + 1
+            if on > HudProfile.MAX_SWITCHER then
+                mode.switcher = false
+                Log.Warn("hud.toml: mode %s: more than %d modes on the quick switcher; taken off it", id,
+                    HudProfile.MAX_SWITCHER)
+            end
+        end
+    end
+end
+
 --- `data` (a decoded hud.toml) checked and tidied as a profile, or nil and why.
 --- Each mode keeps its items (see `checkItems`); a mode's missing name and
 --- icon (or an icon the game doesn't have) are as its preset has them, else its
@@ -244,7 +272,8 @@ function HudProfile.validate(data)
         elseif type(id) == "string" and type(mode) == "table" and type(mode.items) == "table" then
             local base = HudPresets.mode(preset, id)
             profile.modes[id] = {
-                name = type(mode.name) == "string" and mode.name:sub(1, 40) or base and base.name or id,
+                name = type(mode.name) == "string" and mode.name:sub(1, HudProfile.NAME_LENGTH)
+                    or base and base.name or id,
                 icon = HudModeIcons.has(mode.icon) and mode.icon or base and base.icon or HudModeIcons.DEFAULT,
                 switcher = mode.switcher ~= false,
                 items = checkItems(preset, id, mode.items),
@@ -265,6 +294,7 @@ function HudProfile.validate(data)
     table.sort(rest)
     for _, id in ipairs(rest) do profile.order[#profile.order + 1] = id end
     if #profile.order == 0 then return nil, "no usable mode" end
+    limitModes(profile)
     profile.mode = profile.modes[data.mode] and data.mode or profile.order[1]
     if type(data.conditions) == "table" then profile.conditions = checkConditions(data.conditions) end
     profile.rules = checkRules(type(data.rules) == "table" and data.rules or profile.rules, profile.modes,
@@ -486,15 +516,168 @@ function HudProfile.switcherModes()
     return ids
 end
 
---- Puts mode `id` on the quick switcher or takes it off: the profile is changed
---- from its preset, and hud.toml is written at the next save.
+--- Whether mode `id` can be on the quick switcher: it's on it, or fewer than
+--- MAX_SWITCHER modes are.
+---@param id string
+---@return boolean
+function HudProfile.canBeOnSwitcher(id)
+    local mode = HudProfile.current().modes[id]
+    return mode ~= nil and (mode.switcher or #HudProfile.switcherModes() < HudProfile.MAX_SWITCHER)
+end
+
+--- Puts mode `id` on the quick switcher (while `canBeOnSwitcher`) or takes it
+--- off: the profile is changed from its preset, and hud.toml is written at the
+--- next save.
 ---@param id string
 ---@param on boolean
 function HudProfile.setOnSwitcher(id, on)
     local mode = HudProfile.current().modes[id]
-    if not mode or mode.switcher == (on == true) then return end
+    if not mode or mode.switcher == (on == true) or on and not HudProfile.canBeOnSwitcher(id) then return end
     mode.switcher = on == true
     changed()
+end
+
+local function trim(text)
+    return (tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+--- What's wrong with `name` as the name of mode `id` (nil: a new mode), or nil
+--- when nothing is: it isn't empty, has at most NAME_LENGTH bytes once
+--- trimmed, and no other mode has it (whatever the case).
+---@param name string
+---@param id string|nil
+---@return string|nil
+function HudProfile.modeNameProblem(name, id)
+    name = trim(name)
+    if name == "" then return "Give the mode a name." end
+    if #name > HudProfile.NAME_LENGTH then
+        return "A name has at most " .. HudProfile.NAME_LENGTH .. " characters."
+    end
+    for other, mode in pairs(HudProfile.current().modes) do
+        if other ~= id and mode.name:lower() == name:lower() then
+            return "Another mode is called " .. mode.name .. "."
+        end
+    end
+    return nil
+end
+
+--- Whether another mode can be added: the profile has fewer than MAX_MODES.
+---@return boolean
+function HudProfile.canAddMode()
+    return #HudProfile.current().order < HudProfile.MAX_MODES
+end
+
+--- A new mode's id, made from its `name`: its ASCII letters and digits in
+--- lowercase, the rest as "_", at most 24 bytes, with a number added when
+--- another mode has it ("mining_2"). Never "auto" (the quick switcher's).
+local function newModeId(profile, name)
+    local base = name:lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", ""):sub(1, 24)
+    if base == "" then base = "mode" end
+    local id, n = base, 1
+    while profile.modes[id] or id == "auto" do
+        n = n + 1
+        id = base .. "_" .. n
+    end
+    return id
+end
+
+--- Adds a mode called `name` (trimmed) with icon `icon`, after the others, on
+--- the quick switcher when `switcher` (and it has room). Its elements show and
+--- sit as in mode `from`; with `from` "hidden" or "always", each element shows
+--- so, at its default place. Returns the new mode's id (made from its name, and
+--- kept when it's renamed), or nil and why not: too many modes, or the name's
+--- problem.
+---@param name string
+---@param icon string one of `HudModeIcons.NAMES` (else the default icon)
+---@param from string a mode's id, "hidden" or "always"
+---@param switcher boolean
+---@return string|nil id
+---@return string|nil problem
+function HudProfile.addMode(name, icon, from, switcher)
+    local profile = HudProfile.current()
+    if not HudProfile.canAddMode() then return nil, "A HUD has at most " .. HudProfile.MAX_MODES .. " modes." end
+    local problem = HudProfile.modeNameProblem(name)
+    if problem then return nil, problem end
+    local items, source = {}, profile.modes[from]
+    if source then
+        for i, item in ipairs(source.items) do
+            local copy = {}
+            for k, v in pairs(item) do copy[k] = v end
+            items[i] = copy
+        end
+    else
+        local show = from == "always" and "always" or "hidden"
+        for i, element in ipairs(ELEMENTS) do items[i] = HudPresets.defaultItem(element, show) end
+    end
+    name = trim(name)
+    local id = newModeId(profile, name)
+    profile.modes[id] = {
+        name = name,
+        icon = HudModeIcons.has(icon) and icon or HudModeIcons.DEFAULT,
+        switcher = switcher == true and #HudProfile.switcherModes() < HudProfile.MAX_SWITCHER,
+        items = items,
+    }
+    profile.order[#profile.order + 1] = id
+    changed()
+    return id, nil
+end
+
+--- Renames mode `id` (trimmed) and gives it icon `icon` (an unknown icon keeps
+--- its own). Its id stays, so the rules that show it keep working. Returns
+--- whether it could: not for an unknown mode or a name with a problem.
+---@param id string
+---@param name string
+---@param icon string
+---@return boolean
+function HudProfile.editMode(id, name, icon)
+    local mode = HudProfile.current().modes[id]
+    if not mode or HudProfile.modeNameProblem(name, id) then return false end
+    name, icon = trim(name), HudModeIcons.has(icon) and icon or mode.icon
+    if mode.name ~= name or mode.icon ~= icon then
+        mode.name, mode.icon = name, icon
+        changed()
+    end
+    return true
+end
+
+--- Why mode `id` can't be deleted, in words, or nil when it can: it's the only
+--- mode, a rule shows it, or (while the rules are on) Otherwise does.
+---@param id string
+---@return string|nil
+function HudProfile.whyKeepMode(id)
+    local profile = HudProfile.current()
+    if not profile.modes[id] then return "There is no such mode." end
+    if #profile.order <= 1 then return "It's the only mode." end
+    local rules = {}
+    for i, r in ipairs(profile.rules) do
+        if r.mode == id then rules[#rules + 1] = tostring(i) end
+    end
+    if #rules == 1 then return "Rule " .. rules[1] .. " shows it: change or remove that rule first." end
+    if #rules > 1 then return "Rules " .. table.concat(rules, ", ") .. " show it: change or remove them first." end
+    if profile.auto and profile.otherwise == id then return "Otherwise shows it: pick another mode there first." end
+    return nil
+end
+
+--- Deletes mode `id`, unless `whyKeepMode` says why not. When it was the mode
+--- for Otherwise (the rules off), that becomes the first mode; when it was in
+--- use, Otherwise's mode is put in use. Returns whether it did.
+---@param id string
+---@return boolean
+function HudProfile.removeMode(id)
+    if HudProfile.whyKeepMode(id) then return false end
+    local profile = HudProfile.current()
+    profile.modes[id] = nil
+    for i, other in ipairs(profile.order) do
+        if other == id then
+            table.remove(profile.order, i)
+            break
+        end
+    end
+    if profile.otherwise == id then profile.otherwise = profile.order[1] end
+    if profile.mode == id then profile.mode = profile.otherwise end
+    if previous == id then previous = nil end
+    changed()
+    return true
 end
 
 --- The item for element `id` in mode `modeId` (default: the mode in use), or

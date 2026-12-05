@@ -36,7 +36,10 @@ switcher = true
 items = []
 ```
 
-- **The modes:** `modes` holds the HUD's modes and `order` their order.
+- **The modes:** `modes` holds the HUD's modes and `order` their order: at
+  most 16 (`HudProfile.MAX_MODES`), at most 8 of them on the quick switcher
+  (`MAX_SWITCHER`; with Auto, the number keys 1 to 9). A file with more keeps
+  the first ones in `order`, and logs a warning for the rest.
 - **A mode:** its `name`; its `icon`, one of the HUD mode icons (see
   `HudModeIcons.NAMES` and the [UI icons README](../../tools/ui-icons/README.md));
   `switcher`, whether it's on the quick switcher; and its elements as items.
@@ -68,11 +71,27 @@ items = []
 
 ### Adding a mode
 
-A mode can be added by writing it into `hud.toml`: a new key in `modes` with a
-name, an icon and its items (an empty list is enough). Add its id to `order` to
-place it; a mode `order` doesn't list comes after the listed ones, by id. The
-elements it doesn't list show as in the preset's first mode. Set `changed =
-true` too, so the file reads as the player's own.
+Settings > HUD adds modes, renames them and deletes them (see below). In code:
+
+```lua
+local id = HudProfile.addMode("Mining", "mining", "scanning", true) -- "mining": a copy of Scanning, on the switcher
+HudProfile.editMode(id, "Asteroids", "trade")  -- the id stays, so rules that show it keep working
+HudProfile.whyKeepMode(id)                     -- nil, or why it can't be deleted
+HudProfile.removeMode(id)
+```
+
+A new mode's id is made from its name (lowercase, `_` for the rest, a number
+added when it's taken, never `auto`). Its elements start as in the mode it
+copies, or all `"hidden"` or all `"always"` at their default places. A name
+must be new to the profile (whatever the case) and at most 40 characters
+(`modeNameProblem`). A mode can't be deleted while a rule shows it, while the
+rules are on and Otherwise shows it, or when it's the only mode.
+
+A mode can also be added by writing it into `hud.toml`: a new key in `modes`
+with a name, an icon and its items (an empty list is enough). Add its id to
+`order` to place it; a mode `order` doesn't list comes after the listed ones,
+by id. The elements it doesn't list show as in the preset's first mode. Set
+`changed = true` too, so the file reads as the player's own.
 
 ## Presets
 
@@ -107,9 +126,22 @@ elements (below), and Switching, for the [rules](hud-rules.md).
 - **The preset:** the tab picks it, kept in user.ini as `GameState.ui.hudPreset`.
 - **The popup time:** how long a popup stays after its news
   (`GameState.ui.hudPopupTime`, 5 s by default).
-- **The modes:** a tab for each, with its icon and name; a line under the mode
-  in use. Picking a tab shows that mode in the table below ("IN COMBAT"). The
-  ring at a tab's right puts the mode on the quick switcher or takes it off.
+- **The modes:** a dropdown (`MenuWidgets/ModeDropdown.lua`) with each mode's
+  icon and name, "IN USE" for the mode the HUD is in, and in its list a ring
+  for each mode: solid blue on the quick switcher, dashed grey off it. Picking
+  a mode shows it in the table below ("IN COMBAT"). Beside it:
+  - **Edit** opens the mode's dialog (`Views/MainMenu/HudModeDialog.lua`): its
+    name, its icon, whether it's on the quick switcher, and Delete (dimmed,
+    with why, when the mode can't be deleted).
+  - **+ New mode** opens the same dialog for a new mode, which also picks what
+    it starts from: a copy of a mode (the one picked, at first), Nothing shown
+    or Everything shown. Create shows the new mode in the table. The button is
+    dimmed at 16 modes.
+  - **On the quick switcher** puts the picked mode on the wheel or takes it
+    off; dimmed while the wheel holds 8 others.
+
+  A player's mode is a mode like the others: the rules' "Then show" and
+  Otherwise list it, and on the switcher it joins the wheel.
 - **The elements:** a row for each, with its news and a switch for when it
   shows in the mode picked. A change marks the profile changed ("Limited, with
   your changes").
@@ -212,6 +244,16 @@ The `HudModesTest` app checks:
 - the quick switcher, frame by frame on a test profile: a tap goes back, a hold
   opens the wheel, letting go toward a mode or pressing its number picks it,
   the middle keeps the mode, and with one mode the name shows.
+
+The `HudCustomModesTest` app checks:
+- adding a mode: its id, its name's problems, its icon, what it starts from,
+  and the limits on modes and on the quick switcher;
+- that a renamed mode keeps its id and the rules that show it;
+- when a mode can't be deleted, and where Otherwise and the mode in use go
+  when it is;
+- that a player's mode is written to `hud.toml` and read back, that a file with
+  too many modes is cut to the limits, and that the wheel shows the mode;
+- Settings' mode dialog: Create, OK, a name's problem, Delete refused and done.
 
 The `TomlTest` app checks the TOML itself.
 

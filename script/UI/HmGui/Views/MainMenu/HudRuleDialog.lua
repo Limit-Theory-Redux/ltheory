@@ -546,7 +546,7 @@ local function modeIndex()
 end
 
 local modeDropdown = Dropdown {
-    x = FIELD_X, y = BOTTOM_Y, w = 312,
+    x = FIELD_X, y = BOTTOM_Y, w = 312, maxRows = 6,
     toolTip = "The mode the HUD switches to while this rule is the first that holds.",
     selections = function()
         local list = {}

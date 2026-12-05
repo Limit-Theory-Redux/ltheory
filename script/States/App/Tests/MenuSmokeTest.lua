@@ -1,8 +1,9 @@
 --[[
 Menu smoke test: boots the real game (LTheoryRedux) and opens every menu
 screen for a few frames: the main menu screens with each Settings tab (and the
-HUD tab's Switching page with its rule and condition dialogs), then a new game
-with its HUD, the pause menu, the Controls and Settings screens and the game over
+HUD tab's Switching page with its rule and condition dialogs, and its mode
+dialogs), then a new game with its HUD, the pause menu, the Controls and
+Settings screens and the game over
 screen (the player's ship at no health). It catches a screen that throws while
 it is built or drawn, like a setting that no longer exists.
 
@@ -34,6 +35,7 @@ still use Legacy objects and are not wired into the new game yet.
 local Game = require('States.App.LTheoryRedux')
 local UIPageMainMenu = require('UI.HmGui.Pages.MainMenu')
 local SettingsView = require('UI.HmGui.Views.MainMenu.Settings')
+local HudModeDialog = require('UI.HmGui.Views.MainMenu.HudModeDialog')
 local HudRuleDialog = require('UI.HmGui.Views.MainMenu.HudRuleDialog')
 local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
 local Scenarios = require('Config.Scenarios')
@@ -81,6 +83,10 @@ screen('Main menu > Settings > HUD (dialog closed)', function()
     HudRuleDialog.close()
     SettingsView:setHudPage(1)
 end)
+-- The first page's dialogs for a new mode and a mode.
+screen('Main menu > Settings > HUD > New mode', function() HudModeDialog.newMode(nil) end)
+screen('Main menu > Settings > HUD > Mode', function() HudModeDialog.editMode(HudProfile.modeIds()[1]) end)
+screen('Main menu > Settings > HUD (mode dialog closed)', function() HudModeDialog.close() end)
 
 -- Leaving Settings for Credits also saves the settings (into the test's folder).
 for _, view in ipairs({ 'Credits', 'Background' }) do

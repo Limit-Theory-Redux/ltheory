@@ -12,6 +12,7 @@ local UserSettings = require("Shared.UserSettings")
 local ControlsHelp = require("Input.ControlsHelp")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
+local HudModeDialog = require("UI.HmGui.Views.MainMenu.HudModeDialog")
 local HudRuleDialog = require("UI.HmGui.Views.MainMenu.HudRuleDialog")
 local SettingsHud = require("UI.HmGui.Views.MainMenu.SettingsHud")
 
@@ -48,6 +49,7 @@ function SettingsView:onViewOpen(isPageOpen)
     confirmBack = false
     SettingsHud.reset()
     HudRuleDialog.close()
+    HudModeDialog.close()
 end
 
 --- Leaving the Settings screen saves the settings to user.ini (and the HUD
@@ -613,6 +615,7 @@ SettingsView:addContent(UIComponent.MenuScreen {
         },
         confirmModal,
         HudRuleDialog.widget,
+        HudModeDialog.widget,
     }
 })
 

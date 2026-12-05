@@ -1,6 +1,7 @@
 -- Settings > HUD: the HUD preset (which elements show, where and when:
 -- hud.toml) and the popup time, then one of two pages. Modes and elements:
--- the HUD's modes as tabs (pick one, put it on the quick switcher) and a table
+-- a dropdown of the HUD's modes (pick one to see it), buttons to edit it or
+-- add a mode (HudModeDialog), whether it's on the quick switcher, and a table
 -- of its elements, each with its news (what pops it up) and when it shows in
 -- the mode picked. Switching: whether rules switch the modes by themselves,
 -- the rules and the conditions they share (edited in HudRuleDialog), the mode
@@ -11,6 +12,7 @@ local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
+local HudModeDialog = require("UI.HmGui.Views.MainMenu.HudModeDialog")
 local HudRuleDialog = require("UI.HmGui.Views.MainMenu.HudRuleDialog")
 local C = MenuStyle.color
 
@@ -40,6 +42,18 @@ end
 local function hudMode()
     if modeShown and HudProfile.mode(modeShown) then return modeShown end
     return HudProfile.modeInUse()
+end
+
+--- Shows mode `id` in the elements' table, as picking it in the dropdown does.
+---@param id string
+function SettingsHud.showMode(id)
+    modeShown = id
+end
+
+--- The mode the elements' table shows.
+---@return string
+function SettingsHud.shownMode()
+    return hudMode()
 end
 
 ---A setting's row: its name, what it is (dim, under it), and its control.
@@ -196,24 +210,44 @@ end
 
 -- PAGE 1: MODES AND ELEMENTS
 
+local MODE_ROW = { y = 330, dropdownW = 440, edit = 555, editW = 104, add = 671, addW = 190, switcher = 893 }
+
 local function modesPage(resetButton)
     local rows = topRows()
     rows[#rows + 1] = UIComponent.MenuLabel {
         x = COLUMNS.element, y = 286, h = 30, size = 20, font = "regular", color = C.dim,
-        text = "Pick a mode to set what it shows. Its ring puts it on the quick switcher (hold H in flight); "
-            .. "a line marks the mode in use."
+        text = "Pick a mode to set what it shows. Add your own: rules on the Switching page can pick it."
     }
-    rows[#rows + 1] = UIComponent.MenuModeTabs {
-        x = COLUMNS.element, y = 324, w = COLUMNS.right - COLUMNS.element, h = 54, tabW = 214, gap = 20,
-        modes = HudProfile.modeIds,
-        mode = HudProfile.mode,
-        inUse = HudProfile.modeInUse,
-        picked = hudMode,
-        pick = function(id) modeShown = id end,
-        setOnSwitcher = HudProfile.setOnSwitcher,
-        toolTip = "Pick a mode to set what it shows below.\nThe line marks the mode in use; in flight, hold H "
-            .. "for the quick switcher, or tap it for the mode before.",
-        switcherTip = "On the quick switcher (hold H in flight). Click to put this mode on it or take it off.",
+    rows[#rows + 1] = UIComponent.MenuButton {
+        x = MODE_ROW.edit, y = MODE_ROW.y, w = MODE_ROW.editW, h = 40, size = 21, title = "Edit",
+        toolTip = "Rename this mode, change its icon, or delete it.",
+        callback = function() HudModeDialog.editMode(hudMode()) end,
+    }
+    rows[#rows + 1] = UIComponent.MenuButton {
+        x = MODE_ROW.add, y = MODE_ROW.y, w = MODE_ROW.addW, h = 40, size = 21, title = "+ New mode",
+        enabled = HudProfile.canAddMode,
+        toolTip = function()
+            return HudProfile.canAddMode() and "Adds a mode of your own, starting as a copy of this one."
+                or "A HUD has at most " .. HudProfile.MAX_MODES .. " modes: delete one first."
+        end,
+        callback = function() HudModeDialog.newMode(hudMode(), SettingsHud.showMode) end,
+    }
+    rows[#rows + 1] = UIComponent.MenuCheckbox {
+        x = MODE_ROW.switcher, y = MODE_ROW.y,
+        toolTip = function()
+            return HudProfile.canBeOnSwitcher(hudMode()) and "On the quick switcher: hold H in flight for a "
+                .. "wheel of its modes, or tap H for the mode before."
+                or "The quick switcher holds " .. HudProfile.MAX_SWITCHER .. " modes: take one off it first."
+        end,
+        enabled = function() return HudProfile.canBeOnSwitcher(hudMode()) end,
+        get = function()
+            local mode = HudProfile.mode(hudMode())
+            return mode ~= nil and mode.switcher
+        end,
+        set = function(on) HudProfile.setOnSwitcher(hudMode(), on) end,
+    }
+    rows[#rows + 1] = UIComponent.MenuLabel {
+        x = MODE_ROW.switcher + 52, y = MODE_ROW.y, h = 40, size = 23, text = "On the quick switcher"
     }
     rows[#rows + 1] = header(COLUMNS.element, 392, "ELEMENT")
     rows[#rows + 1] = header(COLUMNS.news, 392, "NEWS")
@@ -231,6 +265,16 @@ local function modesPage(resetButton)
         color = C.dim, text = "The sensor's elements show only in the Sensor Testbed."
     }
     rows[#rows + 1] = resetButton
+    rows[#rows + 1] = UIComponent.MenuModeDropdown { -- last: its list opens over the table
+        x = COLUMNS.element, y = MODE_ROW.y, w = MODE_ROW.dropdownW,
+        modes = HudProfile.modeIds,
+        mode = HudProfile.mode,
+        inUse = HudProfile.modeInUse,
+        picked = hudMode,
+        pick = SettingsHud.showMode,
+        toolTip = "Pick a mode to set what it shows below. IN USE marks the mode the HUD is in.\n"
+            .. "A bright ring in the list: the mode is on the quick switcher.",
+    }
     return rows
 end
 
@@ -340,7 +384,7 @@ local function switchingPage(resetButton)
         color = C.label,
     }, function() return otherwiseY() + (math.min(44, rulePitch() - 6) - 40) / 2 end)
     rows[#rows + 1] = movable(UIComponent.MenuDropdown, {
-        x = 383, y = 0, w = 250,
+        x = 383, y = 0, w = 250, maxRows = 8,
         toolTip = function()
             return off() and "The mode the HUD is in, and starts the game in."
                 or "The mode the rules pick when none of them holds."
