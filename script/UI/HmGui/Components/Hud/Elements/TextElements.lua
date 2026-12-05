@@ -3,8 +3,11 @@
 -- top (see HudElement for what an element is).
 --
 -- Each is a screen-filling container (a UIComponent.Container fills its parent
--- by default) that places its text with alignment and padding; the padding
--- shrinks as the text size grows, so the text grows round its home. Each is
+-- by default) that places its text with alignment and padding. The padding puts
+-- the text's top (the zone line's top left) at its home point, where its
+-- default place falls on this window (`homeIn`), and the element is shifted
+-- from there to its place, so the text keeps its place on any window size and
+-- at any UI Scale and grows from its home. Each is
 -- sized by its text size alone (`sizedBy` "text"). Every text is
 -- outlined (a halo, plus a 1 px outline from 24 px), so it stays readable in
 -- front of a sun or a bright nebula. A text's alpha fades its halo and outline
@@ -18,6 +21,15 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 --- times the player's UI Scale setting (Settings > Interface, 100 % by default).
 local function textScale()
     return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
+end
+
+--- An element's home point in the units of a container drawn at `scale`: where
+--- its default place resolves on this window (see `HudElement.view`).
+---@param view HudView
+---@param scale number the container's scale
+---@return number x, number y
+local function homeIn(view, scale)
+    return (view.x - view.dx) / scale, (view.y - view.dy) / scale
 end
 
 --- `c` with its alpha times `alpha`.
@@ -148,8 +160,11 @@ HudElement.define {
             layoutType = GuiLayoutType.Vertical,
             childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
             scale = scale,
-            -- 30 % of the window height down to the drive text at text size 1 (padding is in HUD pixels)
-            padding = function() return { 0, Window:height() * 0.30 / scale() - (34 + 28) / view.textSize } end,
+            -- the autopilot line's top at the home point (padding is in the container's units)
+            padding = function()
+                local _, y = homeIn(view, scale())
+                return { 0, y }
+            end,
             contents = {
                 UIComponent.Container {
                     width = "fit",
@@ -211,7 +226,10 @@ HudElement.define {
             layoutType = GuiLayoutType.Vertical,
             childrenAlign = { AlignHorizontal.Left, AlignVertical.Top },
             scale = function() return textScale() * view.textSize end,
-            padding = function() return { 40 / view.textSize, 30 / view.textSize } end,
+            padding = function()
+                local x, y = homeIn(view, textScale() * view.textSize)
+                return { x, y }
+            end,
             contents = {
                 UIComponent.Text {
                     text = function() return zoneText end,
@@ -263,7 +281,10 @@ HudElement.define {
             align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
             childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
             scale = function() return textScale() * view.textSize end,
-            padding = function() return { 0, 30 / view.textSize } end,
+            padding = function()
+                local _, y = homeIn(view, textScale() * view.textSize)
+                return { 0, y }
+            end,
             contents = {
                 UIComponent.Text {
                     text = function() return cameraText end,

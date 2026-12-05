@@ -60,6 +60,10 @@ a text size:
   - `view.x` and `view.y` are the place's point in window pixels.
   - An element laid out by containers draws through `HudElement.shifted`, a
     full-window layer moved by the difference.
+  - What it draws at its default place has to sit at its home's point on this
+    window (`view.x - view.dx`, `view.y - view.dy`), on every window size and at
+    every UI Scale; otherwise its place drifts and the editor's frame misses
+    it. The lines of text pad their containers to that point.
 - **Size and text size** (`view.size`, `view.textSize`) are numbers the element
   draws at, not a scaling of what it drew. So lines stay sharp, and text can keep
   its size while the element grows.
