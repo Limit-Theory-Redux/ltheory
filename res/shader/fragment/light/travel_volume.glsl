@@ -421,7 +421,13 @@ void main() {
     span[k] = vec2(1.0, 0.0);
     stepOf[k] = 1e30;
     if (k >= volumeCount) continue;
-    span[k] = volumeSpan(k, V, dist, cyl[k], rad[k]);
+    // Out-parameters go through locals: naga 30 cannot cache a pointer to a
+    // dynamically indexed array element when it is passed to a call.
+    vec4 cylK;
+    float radK;
+    span[k] = volumeSpan(k, V, dist, cylK, radK);
+    cyl[k] = cylK;
+    rad[k] = radK;
     if (span[k].y <= span[k].x) continue;
     // Steps of `march.x` hull radii, at most the ship's budget; longer through empty space.
     float most = hullUp[k].w;

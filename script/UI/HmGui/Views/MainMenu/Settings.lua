@@ -370,6 +370,12 @@ local graphicsTab = flatten {
         "The travel drive's ring in front of the ship, its streaks,\nand the blink when you leave travel mode."),
     speedRow(614, "Space Dust", "speedDust",
         "Specks of dust streaking past, so you can see how fast you fly.\nIn travel mode the drive pushes them aside."),
+    dropdownRow(972, 780, 260, "Asteroid Detail", {
+        toolTip = "Small rocks, gravel and dust round you inside an asteroid field.\nLower draws fewer of them, more simply.",
+        selections = names(UserSettings.asteroidDetails),
+        getIndex = function() return GameState.render.asteroidDetail end,
+        setIndex = function(index) GameState.render.asteroidDetail = index end
+    }),
     UIComponent.MenuSlider {
         x = 700, y = 676, label = "Speed Effects Strength",
         toolTip = "Scales all the speed effects above together.\n100% is the default.",

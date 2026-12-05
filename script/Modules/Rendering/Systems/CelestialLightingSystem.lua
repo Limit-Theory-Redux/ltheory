@@ -77,7 +77,10 @@ function CelestialLightingSystem:update(starEntity)
 
     -- The local nebula and dust clouds nearest the eye, for the space fog's grid
     local clouds = Config.render.spaceLight.nebulaClouds
-    RenderCoreSystem:setNebulaBlobs(NebulaCloudSystem:blobsNear(eye, clouds.maxBlobs, clouds.maxDistance))
+    local blobs = NebulaCloudSystem:blobsNear(eye, clouds.maxBlobs, clouds.maxDistance)
+    -- The asteroid fields' rubble pockets, in a haze of their own dust
+    require("Modules.CelestialObjects.Systems.AsteroidPockets").hazeBlobs(eye, blobs, clouds.maxBlobs, clouds.maxDistance)
+    RenderCoreSystem:setNebulaBlobs(blobs)
     -- The rings and belts round the eye: the dust the rocks' shafts show in
     local shadows = Config.render.spaceLight.shadows
     RenderCoreSystem:setDustFields(AsteroidFieldSystem:dustFieldsNear(eye, 2, shadows.cascades[#shadows.cascades]))
