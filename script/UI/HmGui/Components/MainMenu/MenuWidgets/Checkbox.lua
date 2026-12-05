@@ -3,13 +3,15 @@ local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local C = MenuStyle.color
 local makeToolTip, widget = Common.makeToolTip, Common.widget
 
----A checkbox: a dark square with a blue square inside when on.
----@param args { x: number, y: number, get: function, set: function, toolTip: string|function|nil }
+---A checkbox: a dark square with a blue square inside when on. While
+---`enabled()` is false it's dimmed and clicks do nothing.
+---@param args { x: number, y: number, get: function, set: function, enabled: function|nil, toolTip: string|function|nil }
 local function Checkbox(args)
     local toolTip = makeToolTip(args.toolTip)
     return widget(function(self, ctx)
+        local enabled = not args.enabled or args.enabled()
         MenuStyle.beginAt(ctx, args.x, args.y, 40, 40)
-        local hover = Gui:isMouseOver(FocusType.Mouse)
+        local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
         Gui:setBackgroundColor(hover and C.boxHover or C.box)
         Gui:setBorderWidth(2)
         Gui:setBorderColor(C.fieldBorder)
@@ -17,7 +19,7 @@ local function Checkbox(args)
             Gui:rect()
             Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
             Gui:setFixedSize(22, 22)
-            Gui:setBackgroundColor(C.check)
+            Gui:setBackgroundColor(enabled and C.check or C.disabled)
         end
         Gui:endContainer()
         if toolTip then toolTip:render() end
