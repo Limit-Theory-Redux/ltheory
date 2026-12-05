@@ -3,7 +3,9 @@
 -- top (see HudElement for what an element is).
 --
 -- Each is a screen-filling container (a UIComponent.Container fills its parent
--- by default) that places its text with alignment and padding. Every text is
+-- by default) that places its text with alignment and padding; the padding
+-- shrinks as the text size grows, so the text grows round its home. Each is
+-- sized by its text size alone (`sizedBy` "text"). Every text is
 -- outlined (a halo, plus a 1 px outline from 24 px), so it stays readable in
 -- front of a sun or a bright nebula. A text's alpha fades its halo and outline
 -- too, so an element fades by its colours' alpha (`view.alpha`).
@@ -60,6 +62,7 @@ HudElement.define {
     about = "The travel drive's state, and the autopilot's target, distance and time to go.",
     reads = { "navigation" },
     anchor = "tc", home = { 960, 262 },
+    box = { -565, 2, 565, 92 }, sizedBy = "text", drawScale = textScale,
     text = true,
     news = { "drive" },
     new = function()
@@ -145,8 +148,8 @@ HudElement.define {
             layoutType = GuiLayoutType.Vertical,
             childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
             scale = scale,
-            -- 30 % of the window height down to the drive text (padding is in HUD pixels)
-            padding = function() return { 0, Window:height() * 0.30 / scale() - 34 - 28 } end,
+            -- 30 % of the window height down to the drive text at text size 1 (padding is in HUD pixels)
+            padding = function() return { 0, Window:height() * 0.30 / scale() - (34 + 28) / view.textSize } end,
             contents = {
                 UIComponent.Container {
                     width = "fit",
@@ -197,6 +200,7 @@ HudElement.define {
     about = "The gravity zone you're in and the travel drive's cap there, top left.",
     reads = { "navigation" },
     anchor = "tl", home = { 40, 30 },
+    box = { -6, -2, 282, 24 }, sizedBy = "text", drawScale = textScale,
     text = true,
     news = { "zone" },
     new = function()
@@ -207,7 +211,7 @@ HudElement.define {
             layoutType = GuiLayoutType.Vertical,
             childrenAlign = { AlignHorizontal.Left, AlignVertical.Top },
             scale = function() return textScale() * view.textSize end,
-            padding = { 40, 30 },
+            padding = function() return { 40 / view.textSize, 30 / view.textSize } end,
             contents = {
                 UIComponent.Text {
                     text = function() return zoneText end,
@@ -246,6 +250,7 @@ HudElement.define {
     about = "The camera's name after a switch, and in a camera that doesn't fly the ship.",
     reads = { "view" },
     anchor = "tc", home = { 960, 30 },
+    box = { -242, -2, 242, 28 }, sizedBy = "text", drawScale = textScale,
     text = true,
     news = { "camera" },
     new = function()
@@ -258,7 +263,7 @@ HudElement.define {
             align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
             childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
             scale = function() return textScale() * view.textSize end,
-            padding = { 0, 30 },
+            padding = function() return { 0, 30 / view.textSize } end,
             contents = {
                 UIComponent.Text {
                     text = function() return cameraText end,

@@ -147,6 +147,9 @@ elements (below), and Switching, for the [rules](hud-rules.md).
 - **The elements:** a row for each, with its news and a switch for when it
   shows in the mode picked. A change marks the profile changed ("Limited, with
   your changes").
+- **Edit HUD** (bottom right) opens the [HUD layout editor](hud-layout-editor.md)
+  on the mode picked: where its elements sit on the screen and how big they
+  draw. Its changes are kept like the table's.
 - **Back and Reset:** Back's undo puts the profile back as it was when the tab
   opened. Reset goes back to Limited and the default popup time, and drops the
   changes.
@@ -208,6 +211,8 @@ local place = item and HudProfile.placeOf(item)
 local show = HudProfile.show("radar")       -- "always", "popup" or "hidden"
 HudProfile.setShow("radar", "always")       -- changes the profile
 HudProfile.show("radar", "combat")          -- in another mode; setShow takes one too
+HudProfile.setPlace("radar", { x = 900, size = 1.2 }, "combat") -- some of a place, kept in range
+HudProfile.setOpacity("radar", 0.8, "combat")
 HudProfile.setMode("combat")                -- puts a mode in use and writes hud.toml
 HudProfile.back()                           -- the mode before
 HudProfile.save()                           -- writes hud.toml if it doesn't hold the profile in use

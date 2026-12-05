@@ -10,6 +10,7 @@
 --       reads = { "flight" },     -- the feeds it draws from
 --       anchor = "ret",           -- what its place is measured from (ANCHORS)
 --       home = { 960, 540 },      -- where it sits by default, on a 1920 x 1080 screen
+--       box = { -490, -214, -344, 206 }, -- where it draws round its home at size 1 (left, top, right, bottom)
 --       text = true,              -- it has text, so it takes a text size
 --       news = { "speed" },       -- the HUD feeds' events that give it news
 --       options = {},             -- what it lets the player choose
@@ -32,7 +33,11 @@
 -- and its default place: `view.dx`, `view.dy` (window pixels, 0 at the default
 -- place). Size and text size are numbers it draws at (`view.size`,
 -- `view.textSize`), not a scaling of what it drew, so lines stay sharp and its
--- text can keep its size while the element grows.
+-- text can keep its size while the element grows. It grows round its place's
+-- point: what it draws at its home stays there. A line of text (`sizedBy` "text")
+-- has no size of its own: its text size is how big it draws. Its `box` is
+-- where it draws at size 1, in reference pixels from its home, for what has to
+-- know (an editor's frames and clicks): `HudElement.boxOf`.
 
 local HudElement = {}
 
@@ -55,6 +60,9 @@ local REF_W, REF_H = 1920, 1080
 ---@field reads string[] the HUD feeds it draws from
 ---@field anchor string a key of `HudElement.ANCHORS`, or "world" for an element that follows things in space
 ---@field home number[]|nil its default point on the 1920 x 1080 reference (none for "world")
+---@field box number[]|nil where it draws at size 1: left, top, right and bottom, reference pixels from its home (none for "world")
+---@field sizedBy string "size" (it draws at its size, text and all) or "text" (a line of text, drawn at its text size)
+---@field drawScale (fun(s: number): number)|nil window pixels per reference pixel it draws at, for `s` window pixels per reference pixel (default `s`)
 ---@field text boolean it has text of its own
 ---@field news string[] the HUD feeds' events that give it news (see HudFeeds)
 ---@field options table what the player can choose, by name
@@ -100,6 +108,7 @@ function HudElement.define(def)
         "HudElement " .. def.id .. ": no anchor or home")
     def.reads, def.options, def.text = def.reads or {}, def.options or {}, def.text == true
     def.news, def.about = def.news or {}, def.about or def.name
+    def.sizedBy = def.sizedBy == "text" and "text" or "size"
     registry[def.id] = def
     order[#order + 1] = def.id
 end
@@ -186,6 +195,45 @@ end
 function HudElement.resolve(place, s, W, H)
     local a = ANCHORS[place.anchor]
     return a[1] * W + (place.x - a[1] * REF_W) * s, a[2] * H + (place.y - a[2] * REF_H) * s
+end
+
+--- The point on the 1920 x 1080 reference that a window point is, measured
+--- from `anchor`: the place point that resolves to it (`resolve` turned round).
+---@param anchor string a key of `ANCHORS`
+---@param x number window pixels
+---@param y number
+---@param s number window pixels per reference pixel
+---@param W number window width
+---@param H number window height
+---@return number x, number y
+function HudElement.unresolve(anchor, x, y, s, W, H)
+    local a = ANCHORS[anchor]
+    return (x - a[1] * W) / s + a[1] * REF_W, (y - a[2] * H) / s + a[2] * REF_H
+end
+
+--- How big an element at `place` draws: its size, or for a line of text its text size.
+---@param manifest HudElementManifest
+---@param place HudPlace
+---@return number
+function HudElement.sizeOf(manifest, place)
+    return manifest.sizedBy == "text" and place.text or place.size
+end
+
+--- Where an element at `place` draws, in window pixels: the left, top, right
+--- and bottom of its `box` round the place's point, grown by its size
+--- (`sizeOf`). Nil for an element without a box.
+---@param manifest HudElementManifest
+---@param place HudPlace|nil
+---@param s number window pixels per reference pixel
+---@param W number window width
+---@param H number window height
+---@return number|nil left, number top, number right, number bottom
+function HudElement.boxOf(manifest, place, s, W, H)
+    local box = manifest.box
+    if not (box and place) then return nil end
+    local x, y = HudElement.resolve(place, s, W, H)
+    local k = (manifest.drawScale and manifest.drawScale(s) or s) * HudElement.sizeOf(manifest, place)
+    return x + box[1] * k, y + box[2] * k, x + box[3] * k, y + box[4] * k
 end
 
 --- What an element at `place` draws with this frame (see `HudView`).

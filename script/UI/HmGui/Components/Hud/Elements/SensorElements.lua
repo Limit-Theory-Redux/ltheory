@@ -62,6 +62,7 @@ defineSensorElement {
     id = "radar", name = "Tilted radar", kind = "radar",
     about = "What your sensor hears around you, on a tilted disc, bottom centre.",
     anchor = "bc", home = { 960, 978 },
+    box = { -117, -48, 132, 72 },
     text = true,
     news = { "contact", "tier", "scan", "pulse" }, -- and while it's focused: you asked for it
     -- `focusKey`: the focus key's name, shown on a button beside the rim; none: no button
@@ -96,6 +97,7 @@ defineSensorElement {
     id = "target-panel", name = "Target panel", kind = "target",
     about = "What your sensor knows of your target, bottom right.",
     anchor = "br", home = { 1720, 858 },
+    box = { -140, -184, 140, 172 },
     text = true,
     news = { "target", "tier", "scan" },
     draw = function(ctx) SensorTargetPanel.render(ctx) end,

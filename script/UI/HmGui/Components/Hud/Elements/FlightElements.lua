@@ -8,6 +8,7 @@ HudElement.define {
     about = "Your speed, on a tape round the reticle.",
     reads = { "flight" },
     anchor = "ret", home = { 960, 540 },
+    box = { -490, -214, -344, 206 },
     text = true,
     news = { "speed", "drive" },
     new = function()
@@ -34,14 +35,18 @@ HudElement.define {
     about = "Your ship's hologram, shields and hull, bottom left.",
     reads = { "ship" },
     anchor = "bl", home = { 200, 858 },
+    box = { -138, -136, 140, 187 },
     text = true,
     news = { "hit" },
     new = function()
         local view
+        -- The panel draws from the window's bottom left corner at its scale;
+        -- moved so that it grows round its home instead.
+        local function grown() return view.s * (view.size - 1) end
         local panel = UIComponent.ShipPanel {
             scale = function() return view.s * view.size end,
             opacity = function() return view.alpha end,
-            offset = function() return view.dx, view.dy end,
+            offset = function() return view.dx - 200 * grown(), view.dy + (1080 - 858) * grown() end,
         }
         local element = {}
         function element:update(feeds, dt)

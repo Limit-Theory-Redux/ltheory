@@ -97,7 +97,7 @@ HudProfile.MAX_RULES = HudProfileCheck.MAX_RULES           -- what Settings' lis
 HudProfile.MAX_CONDITIONS = HudProfileCheck.MAX_CONDITIONS -- the same
 
 local SHOWS, RESERVED = HudProfileCheck.SHOWS, HudProfileCheck.RESERVED
-local number, cut = HudProfileCheck.number, HudProfileCheck.cut
+local number, cut, takePlace = HudProfileCheck.number, HudProfileCheck.cut, HudProfileCheck.takePlace
 local TEXT_LENGTH, LABEL_LENGTH = HudProfileCheck.TEXT_LENGTH, HudProfileCheck.LABEL_LENGTH
 
 --- The name a preset shows in Settings.
@@ -534,6 +534,38 @@ function HudProfile.setShow(id, show, modeId)
     local item = HudProfile.item(id, modeId)
     if not (item and SHOWS[show]) or item.show == show then return end
     item.show = show
+    changed()
+end
+
+--- Sets where element `id` sits in mode `modeId` (default: the mode in use):
+--- `place`'s anchor, point, size and text size, kept in range as hud.toml's
+--- are (what it lacks stays). An element without a place stays as it is.
+---@param id string
+---@param place table a `HudPlace`, or some of its fields
+---@param modeId string|nil
+function HudProfile.setPlace(id, place, modeId)
+    local item = HudProfile.item(id, modeId)
+    if not (item and item.anchor) then return end
+    local before = HudProfile.placeOf(item)
+    takePlace(item, place)
+    for key, value in pairs(before) do
+        if item[key] ~= value then
+            changed()
+            return
+        end
+    end
+end
+
+--- Sets how much element `id` shows at most in mode `modeId` (default: the
+--- mode in use), 0 to 1.
+---@param id string
+---@param opacity number
+---@param modeId string|nil
+function HudProfile.setOpacity(id, opacity, modeId)
+    local item = HudProfile.item(id, modeId)
+    local value = item and number(opacity, 0, 1, item.opacity)
+    if not item or value == item.opacity then return end
+    item.opacity = value
     changed()
 end
 

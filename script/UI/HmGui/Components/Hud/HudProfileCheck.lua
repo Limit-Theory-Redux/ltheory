@@ -43,6 +43,16 @@ local function number(v, lo, hi, default)
     return math.max(lo, math.min(hi, v))
 end
 
+--- Takes `src`'s place into `item` (an item with a place): its anchor, point,
+--- size and text size, each kept in range; what `src` lacks stays as it was.
+local function takePlace(item, src)
+    item.anchor = HudElement.ANCHORS[src.anchor] and src.anchor or item.anchor
+    item.x = number(src.x, -1920, 3840, item.x)
+    item.y = number(src.y, -1080, 2160, item.y)
+    item.size = number(src.size, 0.25, 4, item.size)
+    item.text = number(src.text, 0.25, 4, item.text)
+end
+
 --- Mode `id`'s items checked: unknown elements, repeats and malformed items
 --- left out with a warning, numbers kept in range, and a missing show or
 --- element as preset `preset` has it in that mode.
@@ -59,13 +69,7 @@ local function checkItems(preset, id, list)
             listed[item.element] = true
             local show = SHOWS[item.show] and item.show or HudPresets.show(preset, id, item.element)
             local clean = HudPresets.defaultItem(item.element, show)
-            if clean.anchor then
-                clean.anchor = HudElement.ANCHORS[item.anchor] and item.anchor or clean.anchor
-                clean.x = number(item.x, -1920, 3840, clean.x)
-                clean.y = number(item.y, -1080, 2160, clean.y)
-                clean.size = number(item.size, 0.25, 4, 1)
-                clean.text = number(item.text, 0.25, 4, 1)
-            end
+            if clean.anchor then takePlace(clean, item) end
             clean.opacity = number(item.opacity, 0, 1, 1)
             items[#items + 1] = clean
         end
@@ -228,5 +232,6 @@ end
 --- `v` kept within `lo` and `hi`; `default` when it isn't a number.
 HudProfileCheck.number = number
 HudProfileCheck.cut = cut
+HudProfileCheck.takePlace = takePlace
 
 return HudProfileCheck

@@ -1,9 +1,10 @@
 -- Settings > HUD: the HUD preset (which elements show, where and when:
 -- hud.toml) and the popup time, then one of two pages. Modes and elements:
 -- a dropdown of the HUD's modes (pick one to see it), buttons to edit it or
--- add a mode (HudModeDialog), whether it's on the quick switcher, and a table
--- of its elements, each with its news (what pops it up) and when it shows in
--- the mode picked. Switching: whether rules switch the modes by themselves,
+-- add a mode (HudModeDialog), whether it's on the quick switcher, a table of
+-- its elements, each with its news (what pops it up) and when it shows in the
+-- mode picked, and Edit HUD, which opens the HUD layout editor on that mode
+-- (HudLayoutEditor: where the elements sit and how big they are). Switching: whether rules switch the modes by themselves,
 -- the rules and the conditions they share (edited in HudRuleDialog), the mode
 -- for when no rule holds, and how long a mode picked by hand holds.
 -- Positions are design pixels inside the Settings panel.
@@ -14,6 +15,7 @@ local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
 local HudModeDialog = require("UI.HmGui.Views.MainMenu.HudModeDialog")
 local HudRuleDialog = require("UI.HmGui.Views.MainMenu.HudRuleDialog")
+local HudLayoutEditor = require("UI.HmGui.Views.MainMenu.HudLayoutEditor")
 local C = MenuStyle.color
 
 local SettingsHud = {}
@@ -265,6 +267,11 @@ local function modesPage(resetButton)
         color = C.dim, text = "The sensor's elements show only in the Sensor Testbed."
     }
     rows[#rows + 1] = resetButton
+    rows[#rows + 1] = UIComponent.MenuButton {
+        x = COLUMNS.right - 240, y = 950, w = 240, h = 42, size = 23, style = "blue", title = "Edit HUD",
+        toolTip = "Opens the HUD editor on this mode: move its elements and size them on the screen.",
+        callback = function() HudLayoutEditor.open(hudMode()) end,
+    }
     rows[#rows + 1] = UIComponent.MenuModeDropdown { -- last: its list opens over the table
         x = COLUMNS.element, y = MODE_ROW.y, w = MODE_ROW.dropdownW,
         modes = HudProfile.modeIds,

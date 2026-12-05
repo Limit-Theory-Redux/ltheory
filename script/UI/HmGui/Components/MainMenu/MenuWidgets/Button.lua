@@ -3,7 +3,8 @@ local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local C = MenuStyle.color
 local value, makeToolTip, widget = Common.value, Common.makeToolTip, Common.widget
 
----A boxed button. `style` "go" is the green one (Start). Nothing is drawn while `visible()` is false.
+---A boxed button. `style` "go" is the green one (Start), "blue" a blue one (a
+---screen of its own, such as the HUD editor). Nothing is drawn while `visible()` is false.
 ---@param args { x: number, y: number, w: number, h: number, title: string|function, size: number|nil, style: string|nil, uppercase: boolean|nil, enabled: function|nil, visible: function|nil, toolTip: string|function|nil, callback: function }
 local function Button(args)
     local toolTip = makeToolTip(args.toolTip)
@@ -16,6 +17,9 @@ local function Button(args)
         if go then
             Gui:setBackgroundColor(hover and C.goHover or C.go)
             Gui:setBorderColor(C.goBorder)
+        elseif args.style == "blue" then
+            Gui:setBackgroundColor(hover and C.fillHover or C.fill)
+            Gui:setBorderColor(C.check)
         else
             Gui:setBackgroundColor(hover and C.buttonHover or C.button)
             Gui:setBorderColor(C.buttonBorder)

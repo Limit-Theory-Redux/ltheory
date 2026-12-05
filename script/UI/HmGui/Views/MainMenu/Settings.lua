@@ -14,6 +14,7 @@ local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
 local HudModeDialog = require("UI.HmGui.Views.MainMenu.HudModeDialog")
 local HudRuleDialog = require("UI.HmGui.Views.MainMenu.HudRuleDialog")
+local HudLayoutEditor = require("UI.HmGui.Views.MainMenu.HudLayoutEditor")
 local SettingsHud = require("UI.HmGui.Views.MainMenu.SettingsHud")
 
 -- The tabs follow the start menu mockups: Interface, Graphics, Audio, Keybinding,
@@ -50,6 +51,7 @@ function SettingsView:onViewOpen(isPageOpen)
     SettingsHud.reset()
     HudRuleDialog.close()
     HudModeDialog.close()
+    HudLayoutEditor.close()
 end
 
 --- Leaving the Settings screen saves the settings to user.ini (and the HUD
@@ -57,6 +59,7 @@ end
 --- afterwards (not only through the Exit button).
 function SettingsView:onViewClose(isPageClose)
     confirmBack = false
+    HudLayoutEditor.close()
     InitFiles:writeUserInits()
     HudProfile.save()
 end
@@ -510,6 +513,7 @@ local function switchToMainScreen()
 end
 
 local function save()
+    HudLayoutEditor.close()
     InitFiles:writeUserInits()
     HudProfile.save()
     savedSettings, savedHud = UserSettings.snapshot(), HudProfile.snapshot()
@@ -618,5 +622,7 @@ SettingsView:addContent(UIComponent.MenuScreen {
         HudModeDialog.widget,
     }
 })
+-- Settings > HUD > Edit HUD: over the whole window while it's open
+SettingsView:addContent(HudLayoutEditor.widget)
 
 return SettingsView

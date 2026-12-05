@@ -1,9 +1,10 @@
 --[[
 Menu smoke test: boots the real game (LTheoryRedux) and opens every menu
 screen for a few frames: the main menu screens with each Settings tab (and the
-HUD tab's Switching page with its rule and condition dialogs, and its mode
-dialogs), then a new game with its HUD, the pause menu, the Controls and
-Settings screens and the game over
+HUD tab's Switching page with its rule and condition dialogs, its mode
+dialogs, and the HUD editor with an element picked, dragged and sized), then a
+new game with its HUD, the pause menu, the Controls and Settings screens and
+the game over
 screen (the player's ship at no health). It catches a screen that throws while
 it is built or drawn, like a setting that no longer exists.
 
@@ -37,6 +38,7 @@ local UIPageMainMenu = require('UI.HmGui.Pages.MainMenu')
 local SettingsView = require('UI.HmGui.Views.MainMenu.Settings')
 local HudModeDialog = require('UI.HmGui.Views.MainMenu.HudModeDialog')
 local HudRuleDialog = require('UI.HmGui.Views.MainMenu.HudRuleDialog')
+local HudLayoutEditor = require('UI.HmGui.Views.MainMenu.HudLayoutEditor')
 local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
 local Scenarios = require('Config.Scenarios')
 local CoreComponents = require('Modules.Core.Components')
@@ -87,6 +89,28 @@ end)
 screen('Main menu > Settings > HUD > New mode', function() HudModeDialog.newMode(nil) end)
 screen('Main menu > Settings > HUD > Mode', function() HudModeDialog.editMode(HudProfile.modeIds()[1]) end)
 screen('Main menu > Settings > HUD (mode dialog closed)', function() HudModeDialog.close() end)
+-- The HUD editor on the first mode: an element picked, then dragged with the
+-- panels faded, then sized from a corner, the panels hidden, and Cancel.
+screen('Main menu > Settings > HUD > Edit HUD', function()
+    HudLayoutEditor.open(HudProfile.modeIds()[1])
+    HudLayoutEditor.select('target-panel')
+end)
+screen('Main menu > Settings > HUD > Edit HUD > Move', function()
+    local l, t, r, b = HudLayoutEditor.layout():box('target-panel')
+    HudLayoutEditor.press((l + r) / 2, (t + b) / 2)
+    HudLayoutEditor.moveTo((l + r) / 2 - 300, (t + b) / 2 + 10)
+end)
+screen('Main menu > Settings > HUD > Edit HUD > Size', function()
+    HudLayoutEditor.release()
+    local corner = HudLayoutEditor.layout():corners('target-panel').tl
+    HudLayoutEditor.press(corner[1], corner[2])
+    HudLayoutEditor.moveTo(corner[1] - 40, corner[2] - 40)
+end)
+screen('Main menu > Settings > HUD > Edit HUD (panels hidden)', function()
+    HudLayoutEditor.release()
+    HudLayoutEditor.togglePanels()
+end)
+screen('Main menu > Settings > HUD (editor cancelled)', function() HudLayoutEditor.cancel() end)
 
 -- Leaving Settings for Credits also saves the settings (into the test's folder).
 for _, view in ipairs({ 'Credits', 'Background' }) do

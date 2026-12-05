@@ -24,6 +24,7 @@ HudElement.define {
     reads = { "flight" },          -- the feeds it draws from
     anchor = "ret",                -- what its place is measured from
     home = { 960, 540 },           -- where it sits by default, on a 1920 x 1080 screen
+    box = { -490, -214, -344, 206 }, -- where it draws round its home at size 1
     text = true,                   -- it has text, so it takes a text size
     news = { "speed", "drive" },   -- the HUD feeds' events that give it news
     options = {},                  -- what the player can choose
@@ -62,6 +63,21 @@ a text size:
 - **Size and text size** (`view.size`, `view.textSize`) are numbers the element
   draws at, not a scaling of what it drew. So lines stay sharp, and text can keep
   its size while the element grows.
+  - An element grows round its place's point: what it draws at its home stays
+    there.
+  - A line of text has no size of its own: its manifest says
+    `sizedBy = "text"`, and its text size is how big it draws. The others are
+    sized by their size (`sizedBy = "size"`, the default).
+  - `drawScale(s)`, when a manifest has it, gives the window pixels per
+    reference pixel the element draws at, for one that keeps to limits of its
+    own (the lines of text keep their text between 70 % and 130 %).
+- **Box**: where the element draws at its home at size 1, as left, top, right
+  and bottom in reference pixels from its home. `HudElement.boxOf(manifest,
+  place, s, W, H)` gives it in window pixels at a place, grown by its size. The
+  [HUD layout editor](hud-layout-editor.md) draws the frames and takes the
+  clicks from it. Measure a new element's box from a capture.
+- `HudElement.unresolve(anchor, x, y, s, W, H)` turns a window point back into a
+  place's point measured from `anchor`.
 
 Where each element goes comes from its host (below).
 
@@ -116,6 +132,9 @@ The In_Game view hosts the flight elements this way, and
 The `HudElementTest` app checks:
 - the place maths: anchors on 16:9 and 21:9, and moves from the default place;
 - that every built-in element has its manifest and takes empty feeds.
+
+The `HudLayoutEditorTest` app checks the boxes and `unresolve` (see the
+[HUD layout editor](hud-layout-editor.md)).
 
 The `HudPopupTest` app checks the HUD feeds' events, from feeds and sensor
 pictures it makes up, and how much an element shows for each show and news age.
