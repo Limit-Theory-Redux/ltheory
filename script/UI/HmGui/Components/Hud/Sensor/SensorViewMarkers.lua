@@ -17,9 +17,10 @@ local contactColor, iconName, ghostAlpha = Style.contactColor, Style.iconName, S
 -- (1080p pixels, radius); on screen means this far inside the window's edge
 local MARKER_ICON, MARKER_BLOB, MARKER_MAX_SIZE, ON_SCREEN_MARGIN = 18, 12, 24, 20
 local BRACKET = { half = 30, arm = 10 }
--- Off screen: the edge glow's length along the edge (each way), and how far
--- inside the edge the edge markers and the target arrow sit
-local EDGE = { glow = 210, marker = 34, arrow = 64, icon = 14 }
+-- Off screen: the edge glow's length along the edge (each way) and its
+-- strength toward an unknown and a hostile contact, and how far inside the
+-- edge the edge markers and the target arrow sit
+local EDGE = { glow = 160, unknown = 0.45, hostile = 0.7, marker = 34, arrow = 64, icon = 14 }
 
 local SensorViewMarkers = {}
 
@@ -67,22 +68,24 @@ function SensorViewMarkers.render(ctx)
             end
 
             --- The edge's glow toward x, y on it: a lit line along the
-            --- edge, brightest at x, y, with a halo into the screen.
+            --- edge, brightest at x, y and gone EDGE.glow away each way,
+            --- with a halo into the screen. It is one stroke faded along
+            --- its length: strokes laid end to end would add up their halos.
             local function edgeGlow(x, y, c, strength)
-                local vertical = math.abs(x - cx) > cx - 2
-                local steps = 9
-                for i = 1, steps do
-                    local u0, u1 = -1 + 2 * (i - 1) / steps, -1 + 2 * i / steps
-                    local um = (u0 + u1) / 2
-                    local a = strength * math.exp(-(um / 0.5) ^ 2)
-                    if vertical then
-                        local ex = x < cx and 1.5 or 2 * cx - 1.5
-                        line(c, a, 3, ex, clamp(y + u0 * EDGE.glow, 0, 2 * cy), ex, clamp(y + u1 * EDGE.glow, 0, 2 * cy), "cue")
-                    else
-                        local ey = y < cy and 1.5 or 2 * cy - 1.5
-                        line(c, a, 3, clamp(x + u0 * EDGE.glow, 0, 2 * cx), ey, clamp(x + u1 * EDGE.glow, 0, 2 * cx), ey, "cue")
-                    end
+                local x0, y0, x1, y1, centre
+                if math.abs(x - cx) > cx - 2 then -- on the left or right edge
+                    x0 = x < cx and 1.5 or 2 * cx - 1.5
+                    x1 = x0
+                    y0, y1 = clamp(y - EDGE.glow, 0, 2 * cy), clamp(y + EDGE.glow, 0, 2 * cy)
+                    centre = y - y0
+                else
+                    y0 = y < cy and 1.5 or 2 * cy - 1.5
+                    y1 = y0
+                    x0, x1 = clamp(x - EDGE.glow, 0, 2 * cx), clamp(x + EDGE.glow, 0, 2 * cx)
+                    centre = x - x0
                 end
+                line(c, strength, 3, x0, y0, x1, y1, "cue")
+                Gui:setStrokeFade(centre * s, 0, EDGE.glow * s) -- the stroke `line` just drew
             end
 
             local offScreen = {} -- drawn after the glows, over them
@@ -152,12 +155,12 @@ function SensorViewMarkers.render(ctx)
                         end
                         if layers.glow then
                             -- toward an unknown or hostile contact, the edge glows: yellow
-                            -- softly, red with a quicker pulse
+                            -- softly, red brighter and with a quicker pulse
                             local hostile = shown >= 2 and o.standing == "hostile" and o.kind ~= "wreck"
                             if not c.ghost and (shown <= 1 or hostile) then
                                 local ex, ey = edgePoint(px, py, depth, side, lift, 0)
                                 local pulse = hostile and 0.72 + 0.28 * math.sin(clock * 5) or 0.85 + 0.15 * math.sin(clock * 2.2)
-                                edgeGlow(ex, ey, col, 0.95 * pulse)
+                                edgeGlow(ex, ey, col, (hostile and EDGE.hostile or EDGE.unknown) * pulse)
                             end
                         end
                     end

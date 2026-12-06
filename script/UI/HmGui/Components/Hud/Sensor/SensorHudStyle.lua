@@ -34,13 +34,14 @@ local STYLE = {
     halo = Color(0, 0.02, 0.04, 0.6),
     -- neon: the rims, rings and the hologram's outline, with a soft glow;
     -- line: thin rings and outlines; cue: the edge glow, a lit line with a
-    -- wide halo into the screen. Neon and line are alpha blended: a curve is
+    -- short halo into the screen. All three are alpha blended: a curve is
     -- many strokes whose round ends overlap, and added light would make
-    -- bright beads there.
+    -- bright beads there; edge glows toward contacts close together would
+    -- add up to white.
     looks = {
         neon = { core = 0.9, coreWidth = 0.7, glow = 0.3, glowWidth = 3, shade = 1 },
         line = { core = 1, coreWidth = 0.6, glow = 0, shade = 1 },
-        cue = { core = 0.8, coreWidth = 1, glow = 0.8, glowWidth = 44, shade = 0.35 },
+        cue = { core = 0.7, coreWidth = 1, glow = 0.8, glowWidth = 20, shade = 1 },
     },
 }
 
