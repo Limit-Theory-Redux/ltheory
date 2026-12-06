@@ -277,7 +277,8 @@ fn travel_volume_compiles_to_spv() {
         shader_stage: stage,
         entry_point: "main".into(),
     };
-    let words = wgpu::naga::back::spv::write_vec(&module, &info, &options, Some(&pipeline)).unwrap();
+    let words =
+        wgpu::naga::back::spv::write_vec(&module, &info, &options, Some(&pipeline)).unwrap();
     assert!(!words.is_empty());
 }
 
