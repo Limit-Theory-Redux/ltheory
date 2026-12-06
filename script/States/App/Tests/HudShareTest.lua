@@ -1,0 +1,253 @@
+--[[
+HudShareTest: checks exporting and importing the HUD (HudShare and Settings >
+HUD's dialogs), without drawing.
+
+- Exporting: the file's name; all modes or some, with their elements' shows,
+  places, sizes, text sizes and opacity; the switching or not (rules only for
+  the modes that go, Otherwise only when its mode goes); saved in the HUD
+  folder and listed from it.
+- Reading: no text, not TOML, not a HUD; what the check leaves out kept as
+  notes.
+- Importing into the HUD: a mode replacing yours of the same name, added
+  ("Combat 2" when its name is taken) or skipped; the switching added (a
+  condition you have kept once, one with your name and another rule renamed,
+  in the rules too), replacing yours or skipped; more modes than a HUD holds
+  refused.
+- Replacing the whole HUD: its modes and name, the picked preset kept, your
+  switching kept when the file has none, the mode in use kept when it can be.
+- The Export and Import dialogs: names and picks, Save file, the files
+  listed, pasted text and a dropped file, the choices, Import.
+
+These use a scratch file next to user.ini (`hud_test.toml`) and files in the
+HUD folder, removed again. The clipboard isn't touched.
+
+Logs "HudShareTest: N checks passed, M failed"; a failure ends with an error
+(exit code 1, `Core.Call`).
+]]
+
+local Application = require('States.Application')
+local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
+local HudRules = require('UI.HmGui.Components.Hud.HudRules')
+local HudShare = require('UI.HmGui.Components.Hud.HudShare')
+local HudExportDialog = require('UI.HmGui.Views.MainMenu.HudExportDialog')
+local HudImportDialog = require('UI.HmGui.Views.MainMenu.HudImportDialog')
+
+---@class HudShareTest: Application
+local HudShareTest = Subclass("HudShareTest", Application)
+
+local function contains(list, value)
+    for _, v in ipairs(list) do
+        if v == value then return true end
+    end
+    return false
+end
+
+local function conditionNamed(name)
+    for _, c in ipairs(HudProfile.conditions()) do
+        if c.name == name then return c end
+    end
+    return nil
+end
+
+local function anyNote(notes, pattern)
+    for _, note in ipairs(notes) do
+        if note:find(pattern) then return true end
+    end
+    return false
+end
+
+function HudShareTest:onInit()
+    local passed, failures = 0, {}
+    local function check(ok, what)
+        if ok then passed = passed + 1 else failures[#failures + 1] = what end
+    end
+
+    local scratch = Config.paths.files .. "hud_test.toml"
+    local realPath, realPreset = HudProfile.path, GameState.ui.hudPreset
+    HudProfile.path = function() return scratch end
+    os.remove(scratch)
+    GameState.ui.hudPreset = "limited"
+    HudProfile.reload()
+    local made = {} -- files written in the HUD folder, removed at the end
+
+    -- exporting
+    check(HudShare.fileName("My HUD: v2/3") == "My HUD_ v2_3.toml" and HudShare.fileName("   ") == "HUD.toml",
+        "an export's file name keeps letters, digits, spaces, - and _")
+    HudProfile.setPlace("target-panel", { anchor = "br", x = 1678, y = 805, size = 1.3, text = 1.1 }, "combat")
+    HudProfile.setOpacity("target-panel", 0.8, "combat")
+    local all = HudShare.read(HudShare.exportText("Everything", HudProfile.modeIds(), true))
+    local panel
+    for _, item in ipairs(all and all.profile.modes.combat.items or {}) do
+        if item.element == "target-panel" then panel = item end
+    end
+    check(all and all.name == "Everything" and #all.profile.order == 5 and all.switching
+        and #all.profile.rules == 3 and #all.profile.conditions == 3, "an export of everything reads back whole")
+    check(panel and panel.anchor == "br" and panel.x == 1678 and panel.y == 805 and panel.size == 1.3
+        and panel.text == 1.1 and panel.opacity == 0.8, "each element keeps its place, size, text size and opacity")
+    local oneText = HudShare.exportText("Combat only", { "combat" }, false)
+    local one = HudShare.read(oneText)
+    check(one and #one.profile.order == 1 and one.profile.order[1] == "combat" and not one.switching
+        and not oneText:find("rules") and not oneText:find("conditions"), "some modes, without the switching")
+    local two = HudShare.read(HudShare.exportText("Two", { "travel", "combat" }, true))
+    check(two and #two.profile.rules == 2 and two.profile.order[1] == "travel" and two.switching,
+        "rules go only for the modes that go, in the profile's order")
+    check(not HudShare.exportText("Two", { "travel", "combat" }, true):find("otherwise"),
+        "Otherwise goes only when its mode does")
+    local path = HudShare.save("Share test", { "combat", "roaming" }, true)
+    made[#made + 1] = path
+    check(path == HudShare.folder() .. "Share test.toml" and File.Exists(path), "Save file writes to the HUD folder")
+    local listed
+    for _, file in ipairs(HudShare.files()) do
+        if file.name == "Share test" then listed = file end
+    end
+    check(listed and listed.path == path and listed.import and #listed.import.profile.order == 2,
+        "the HUD folder's files are listed, each read")
+
+    -- reading
+    local none, why = HudShare.read("   ")
+    check(none == nil and why == "There's no text to read.", "no text")
+    none, why = HudShare.read("modes = [")
+    check(none == nil and why:find("^It isn't TOML"), "not TOML")
+    none, why = HudShare.read('format = "something"\nversion = 1\n')
+    check(none == nil and why:find("^It isn't a HUD this game can read"), "not a HUD")
+    local odd = oneText:gsub('element = "speed%-tape"', 'element = "mod.digital-speed"')
+    local withNotes = HudShare.read(odd, "odd.toml", true)
+    check(withNotes and anyNote(withNotes.notes, "no HUD element mod.digital%-speed"),
+        "what the check leaves out is kept as notes")
+
+    -- importing into the HUD: a changed Combat and a new Dogfight
+    local before = HudProfile.snapshot()
+    HudProfile.setPlace("target-panel", { size = 1.5 }, "combat")
+    HudProfile.addMode("Dogfight", "star", "combat", true)
+    HudProfile.setConditions({
+        { name = "under_fire", label = "under fire", expr = "since(hit) < 3s" },
+        { name = "travelling", label = "travelling", expr = "drive.state in [charging, active, decelerating]" },
+    })
+    HudProfile.setRules({ { when = "under_fire and not travelling", mode = "dogfight", hold = 2 } })
+    local shared = HudShare.read(HudShare.exportText("Dogfight HUD", { "combat", "dogfight" }, true))
+    HudProfile.restore(before)
+    check(shared and #shared.profile.order == 2 and shared.switching, "the HUD to import reads")
+    local choices = HudShare.choices(shared)
+    check(choices.modes.combat == "replace" and choices.modes.dogfight == "add" and choices.switching == "add"
+        and not choices.whole, "at first a mode replaces yours of its name, a new one is added, rules are added")
+    check(HudShare.import(shared, choices), "importing into the HUD")
+    check(HudProfile.item("target-panel", "combat").size == 1.5 and HudProfile.mode("dogfight")
+        and HudProfile.mode("dogfight").name == "Dogfight" and #HudProfile.modeIds() == 6
+        and HudProfile.current().changed, "Combat replaced, Dogfight added")
+    check(conditionNamed("travelling") and conditionNamed("under_fire").expr:find("8s")
+        and conditionNamed("under_fire_2") and conditionNamed("under_fire_2").expr == "since(hit) < 3s"
+        and #HudProfile.conditions() == 4, "a condition you have is kept once; one with another rule is renamed")
+    local last = HudProfile.rules()[#HudProfile.rules()]
+    check(#HudProfile.rules() == 4 and last.when == "under_fire_2 and not travelling" and last.mode == "dogfight"
+        and last.hold == 2, "the rules are added after yours, using the renamed condition")
+    check(HudProfile.current().preset == "limited", "an import keeps the picked preset")
+
+    HudProfile.restore(before)
+    choices = HudShare.choices(shared)
+    choices.modes.combat, choices.modes.dogfight, choices.switching = "add", "skip", "replace"
+    check(HudShare.import(shared, choices), "importing with other choices")
+    local combat2 = HudProfile.mode("combat_2")
+    check(combat2 and combat2.name == "Combat 2" and HudProfile.item("target-panel", "combat").size == 1.3
+        and HudProfile.item("target-panel", "combat_2").size == 1.5, "a mode added beside yours of its name")
+    check(not HudProfile.mode("dogfight") and #HudProfile.rules() == 0 and #HudProfile.conditions() == 2,
+        "a skipped mode stays out, and its rules with it; the switching replaced")
+
+    HudProfile.restore(before)
+    choices = HudShare.choices(shared)
+    choices.switching = "skip"
+    HudShare.import(shared, choices)
+    check(#HudProfile.rules() == 3 and #HudProfile.conditions() == 3, "the switching skipped")
+
+    HudProfile.restore(before)
+    local extras = {}
+    for i = 1, 11 do extras[i] = HudProfile.addMode("Extra " .. i, "star", "roaming", false) end
+    local crowd = HudShare.read(HudShare.exportText("Crowd", HudProfile.modeIds(), false), "crowd", true)
+    HudProfile.restore(before)
+    local crowdChoices = HudShare.choices(crowd)
+    check(crowd and #crowd.profile.order == 16 and #crowd.notes == 0 and HudShare.problem(crowd, crowdChoices) == nil,
+        "16 modes fit, and an export without rules reads without notes")
+    crowdChoices.modes.combat = "add"
+    check(HudShare.problem(crowd, crowdChoices) == "A HUD has at most 16 modes: skip 1 more."
+        and not HudShare.import(crowd, crowdChoices) and #HudProfile.modeIds() == 5, "more modes than a HUD holds")
+    crowdChoices.modes[extras[1]] = "skip"
+    check(HudShare.problem(crowd, crowdChoices) == nil, "skipping one makes room")
+
+    -- replacing the whole HUD
+    crowdChoices.whole = true
+    HudProfile.setMode("combat", true)
+    check(HudShare.import(crowd, crowdChoices) and #HudProfile.modeIds() == 16 and HudProfile.current().name == "Crowd"
+        and HudProfile.current().preset == "limited", "the whole HUD replaced, with its name and the picked preset")
+    check(#HudProfile.conditions() == 3 and #HudProfile.rules() == 3 and HudProfile.modeInUse() == "combat",
+        "a file without switching keeps your switching; the mode in use stays when the file has it")
+    HudProfile.restore(before)
+    HudProfile.setMode("roaming", true)
+    local oneChoices = HudShare.choices(one)
+    oneChoices.whole = true
+    check(HudShare.import(one, oneChoices) and HudProfile.modeInUse() == "combat" and #HudProfile.rules() == 1,
+        "the mode in use goes when the file hasn't it; your rules stay for the modes it has")
+    HudProfile.restore(before)
+    HudProfile.setMode("combat", true)
+    local wholeChoices = HudShare.choices(shared)
+    wholeChoices.whole = true
+    HudShare.import(shared, wholeChoices)
+    check(#HudProfile.modeIds() == 2 and HudProfile.modeInUse() == "combat" and #HudProfile.rules() == 1
+        and HudProfile.rules()[1].when == "under_fire and not travelling", "the whole HUD with its switching")
+    HudProfile.restore(before)
+
+    -- renaming a condition in a rule
+    check(HudRules.rename('under_fire and not under_fire_x or "under_fire" == ship.under_fire', "under_fire", "uf2")
+        == 'uf2 and not under_fire_x or "under_fire" == ship.under_fire', "renaming a condition: whole names only")
+
+    -- the Export dialog
+    HudExportDialog.open()
+    check(HudExportDialog.isOpen() and #HudExportDialog.picked() == 5 and HudExportDialog.problem() == nil,
+        "Export opens with every mode picked")
+    HudExportDialog.setName("  ")
+    check(HudExportDialog.problem() == "Give the export a name." and HudExportDialog.save() == nil, "a name is needed")
+    HudExportDialog.setName("Dialog test")
+    for _, id in ipairs(HudProfile.modeIds()) do HudExportDialog.setPicked(id, false) end
+    check(HudExportDialog.problem() == "Pick at least one mode.", "a mode is needed")
+    HudExportDialog.setPicked("scanning", true)
+    HudExportDialog.setSwitching(false)
+    local saved = HudExportDialog.save()
+    made[#made + 1] = saved
+    local back = saved and HudShare.readFile(saved)
+    check(back and #back.profile.order == 1 and back.profile.order[1] == "scanning" and not back.switching
+        and HudExportDialog.text() == HudShare.exportText("Dialog test", { "scanning" }, false),
+        "Save file writes what the dialog picked")
+    HudExportDialog.close()
+
+    -- the Import dialog
+    HudImportDialog.open()
+    local names = {}
+    for i, entry in ipairs(HudImportDialog.entries()) do names[i] = entry.name end
+    check(contains(names, "Share test") and contains(names, "Dialog test") and HudImportDialog.picked() ~= nil,
+        "Import lists the HUD folder's files and picks one")
+    HudImportDialog.useText("not a hud")
+    local picked, problem = HudImportDialog.picked()
+    check(HudImportDialog.entries()[1].name == "Pasted text" and picked == nil and problem:find("TOML")
+        and HudImportDialog.problem() ~= nil, "pasted text that isn't a HUD")
+    HudImportDialog.useText(HudShare.exportText("Pasted", { "combat" }, false))
+    check(#HudImportDialog.entries() == #names + 1 and HudImportDialog.picked() ~= nil
+        and HudImportDialog.choices().modes.combat == "replace", "pasted text replaces the earlier paste")
+    HudImportDialog.useFile(saved)
+    check(HudImportDialog.entries()[1].name == "Dropped: Dialog test.toml"
+        and HudImportDialog.choices().modes.scanning == "replace", "a dropped file")
+    HudImportDialog.setMode("scanning", "add")
+    check(HudImportDialog.import() and not HudImportDialog.isOpen() and HudProfile.mode("scanning_2")
+        and HudProfile.mode("scanning_2").name == "Scanning 2", "Import makes the changes and closes")
+    HudProfile.restore(before)
+
+    for _, file in ipairs(made) do os.remove(file) end
+    os.remove(scratch)
+    HudProfile.path, GameState.ui.hudPreset = realPath, realPreset
+    HudProfile.reload()
+
+    Log.Info('HudShareTest: %d checks passed, %d failed', passed, #failures)
+    if #failures > 0 then
+        error("HudShareTest: " .. #failures .. " failed\n" .. table.concat(failures, "\n"))
+    end
+    self:quit()
+end
+
+return HudShareTest

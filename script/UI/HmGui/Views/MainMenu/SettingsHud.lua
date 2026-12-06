@@ -6,8 +6,9 @@
 -- mode picked, and Edit HUD, which opens the HUD layout editor on that mode
 -- (HudLayoutEditor: where the elements sit and how big they are). Switching:
 -- whether rules switch the modes by themselves, the rules and the conditions
--- they share (edited in HudRuleDialog), the mode
--- for when no rule holds, and how long a mode picked by hand holds.
+-- they share (edited in HudRuleDialog), the mode for when no rule holds, and
+-- how long a mode picked by hand holds. Both pages have Import and Export,
+-- which share the HUD as a file or text (HudImportDialog, HudExportDialog).
 -- Positions are design pixels inside the Settings panel.
 
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
@@ -17,6 +18,8 @@ local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
 local HudModeDialog = require("UI.HmGui.Views.MainMenu.HudModeDialog")
 local HudRuleDialog = require("UI.HmGui.Views.MainMenu.HudRuleDialog")
 local HudLayoutEditor = require("UI.HmGui.Views.MainMenu.HudLayoutEditor")
+local HudExportDialog = require("UI.HmGui.Views.MainMenu.HudExportDialog")
+local HudImportDialog = require("UI.HmGui.Views.MainMenu.HudImportDialog")
 local C = MenuStyle.color
 
 local SettingsHud = {}
@@ -177,6 +180,23 @@ local function elementRow(i, id)
     }
 end
 
+---Import and Export, beside Reset at the bottom of both pages.
+local function shareButtons()
+    return {
+        UIComponent.MenuButton {
+            x = 360, y = 950, w = 190, h = 42, size = 23, title = "Import",
+            toolTip = "Takes a HUD someone shared, or one you exported: all of it, or some of its modes and rules.",
+            callback = HudImportDialog.open,
+        },
+        UIComponent.MenuButton {
+            x = 566, y = 950, w = 190, h = 42, size = 23, title = "Export",
+            toolTip = "Shares this HUD, or some of its modes, as a file or as text:\n"
+                .. "where each element sits, its size, and when it shows.",
+            callback = HudExportDialog.open,
+        },
+    }
+end
+
 ---What both pages show at the top: the preset, the popup time and the page switch.
 local function topRows()
     return {
@@ -268,6 +288,7 @@ local function modesPage(resetButton)
         color = C.dim, text = "The sensor's elements show only in the Sensor Testbed."
     }
     rows[#rows + 1] = resetButton
+    rows[#rows + 1] = shareButtons()
     rows[#rows + 1] = UIComponent.MenuButton {
         x = COLUMNS.right - 240, y = 950, w = 240, h = 42, size = 23, style = "blue", title = "Edit HUD",
         toolTip = "Opens the HUD editor on this mode: move its elements and size them on the screen.",
@@ -448,6 +469,7 @@ local function switchingPage(resetButton)
         text = "Hold H in flight: Auto is the wheel's first slot and gives the mode back to the rules."
     }
     rows[#rows + 1] = resetButton
+    rows[#rows + 1] = shareButtons()
     return rows
 end
 

@@ -967,6 +967,17 @@ impl HmGui {
         false
     }
 
+    /// The text on the system clipboard: empty when it holds no text or there
+    /// is no clipboard (as on a headless machine).
+    pub fn clipboard_text(&mut self) -> String {
+        self.clipboard_get_text()
+    }
+
+    /// Puts `text` on the system clipboard. Logs a warning when it can't.
+    pub fn set_clipboard_text(&mut self, text: &str) {
+        self.clipboard_set_text(text.to_string());
+    }
+
     /// The widget is at least this wide (excluding margin and border); a
     /// container or text is wider when its content needs it.
     pub fn set_min_width(&self, width: f32) {

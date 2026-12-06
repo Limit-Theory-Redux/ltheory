@@ -682,6 +682,32 @@ function HudRules.nameTaken(name)
     return nil
 end
 
+--- Rule `text` with the name `old` (a condition's) renamed `new`: whole names
+--- only, as the rules read them, and not inside quotes.
+---@param text string
+---@param old string
+---@param new string
+---@return string
+function HudRules.rename(text, old, new)
+    local out, i = {}, 1
+    while i <= #text do
+        local c = text:sub(i, i)
+        if c == '"' then
+            local close = text:find('"', i + 1, true) or #text
+            out[#out + 1] = text:sub(i, close)
+            i = close + 1
+        elseif c:match("[%a_]") and not text:sub(i - 1, i - 1):match("[%w_%.]") then
+            local word = text:match("^[%a_][%w_%.]*", i)
+            out[#out + 1] = word == old and new or word
+            i = i + #word
+        else
+            out[#out + 1] = c
+            i = i + 1
+        end
+    end
+    return table.concat(out)
+end
+
 local CAMERAS = { FirstPerson = "first_person", Chase = "chase", Orbit = "orbit", Free = "free", RTS = "rts" }
 
 local function zoneName(zone)

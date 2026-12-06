@@ -29,6 +29,7 @@
    - [HUD elements](script/hud-elements.md)
    - [HUD profile](script/hud-profile.md)
    - [HUD layout editor](script/hud-layout-editor.md)
+   - [Sharing the HUD](script/hud-share.md)
    - [HUD rules](script/hud-rules.md)
    - [HUD holograms](script/hud-holograms.md)
    - [Light shafts through ring and belt dust](script/ring-dust-shafts.md)

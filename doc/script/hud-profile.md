@@ -150,6 +150,9 @@ elements (below), and Switching, for the [rules](hud-rules.md).
 - **Edit HUD** (bottom right) opens the [HUD layout editor](hud-layout-editor.md)
   on the mode picked: where its elements sit on the screen and how big they
   draw. Its changes are kept like the table's.
+- **Import and Export** share modes, with their layouts and rules, as a file or
+  as text; see [Sharing the HUD](hud-share.md). An import is kept like the
+  table's changes.
 - **Back and Reset:** Back's undo puts the profile back as it was when the tab
   opened. Reset goes back to Limited and the default popup time, and drops the
   changes.
@@ -224,6 +227,13 @@ HudProfile.save()                           -- writes hud.toml if it doesn't hol
 - **Snapshots:** `snapshot()`, `differsFrom(snapshot)` and `restore(snapshot)`
   keep and put back the profile as it was. `reset()` starts it over from its
   preset.
+- **Checking a profile from elsewhere:** `decode(text, check)` and
+  `validate(data, check)` check text or a table as `hud.toml` is checked. The
+  optional `check` names it in the warnings (`from`), collects them (`notes`)
+  and can keep them out of the log (`quiet`). `adopt(profile)` makes a checked
+  profile the one in use, marked changed, keeping the preset picked; the next
+  save writes it. `newModeId(profile, name)` gives a free id for a mode called
+  `name`.
 
 The In_Game view shows each flight element as the mode in use says, at its
 place and opacity, and `UIComponent.SensorHud` the sensor's.

@@ -114,18 +114,20 @@ end
 --- `data` (a decoded hud.toml) checked and tidied as a profile, or nil and why
 --- (see `HudProfileCheck.validate`).
 ---@param data any
+---@param check HudProfileCheckArgs|nil
 ---@return table|nil profile
 ---@return string|nil problem
-function HudProfile.validate(data)
-    return HudProfileCheck.validate(data)
+function HudProfile.validate(data, check)
+    return HudProfileCheck.validate(data, check)
 end
 
 --- The profile in `text` (hud.toml's), or nil and why.
 ---@param text string
-function HudProfile.decode(text)
+---@param check HudProfileCheckArgs|nil
+function HudProfile.decode(text, check)
     local data, problem = Toml.Decode(text)
     if data == nil then return nil, "not TOML: " .. tostring(problem) end
-    return HudProfile.validate(data)
+    return HudProfile.validate(data, check)
 end
 
 --- The profile as hud.toml's text, its modes in their order.
@@ -248,6 +250,17 @@ end
 ---@return boolean
 function HudProfile.differsFrom(snapshot)
     return HudProfile.snapshot() ~= snapshot
+end
+
+--- Makes `profile` (checked, as `validate` gives it) the profile in use, as an
+--- import does: it keeps the picked preset, is changed from it, and is written
+--- to hud.toml at the next save.
+---@param profile table
+function HudProfile.adopt(profile)
+    HudProfile.current()
+    profile.preset = current.preset
+    current = profile
+    changed()
 end
 
 --- Puts the profile in use back as it was in `snapshot`; `back` then forgets
@@ -382,10 +395,13 @@ function HudProfile.canAddMode()
     return #HudProfile.current().order < HudProfile.MAX_MODES
 end
 
---- A new mode's id, made from its `name`: its ASCII letters and digits in
---- lowercase, the rest as "_", at most 24 bytes, with a number added when
---- another mode has it ("mining_2"). Never one of the `RESERVED` ids.
-local function newModeId(profile, name)
+--- A new mode's id in `profile`, made from its `name`: its ASCII letters and
+--- digits in lowercase, the rest as "_", at most 24 bytes, with a number added
+--- when another mode has it ("mining_2"). Never one of the `RESERVED` ids.
+---@param profile table
+---@param name string
+---@return string
+function HudProfile.newModeId(profile, name)
     local base = name:lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", ""):sub(1, 24)
     if base == "" then base = "mode" end
     local id, n = base, 1
@@ -425,7 +441,7 @@ function HudProfile.addMode(name, icon, from, switcher)
         for i, element in ipairs(ELEMENTS) do items[i] = HudPresets.defaultItem(element, show) end
     end
     name = trim(name)
-    local id = newModeId(profile, name)
+    local id = HudProfile.newModeId(profile, name)
     profile.modes[id] = {
         name = name,
         icon = HudModeIcons.has(icon) and icon or HudModeIcons.DEFAULT,

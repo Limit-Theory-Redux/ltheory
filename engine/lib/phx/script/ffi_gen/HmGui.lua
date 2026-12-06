@@ -71,6 +71,8 @@ function Loader.defineType()
             void  HmGui_SetFocus                       (HmGui*, bool focused);
             bool  HmGui_HasFocus                       (HmGui const*);
             bool  HmGui_HasActiveInput                 (HmGui const*);
+            cstr  HmGui_ClipboardText                  (HmGui*);
+            void  HmGui_SetClipboardText               (HmGui*, cstr text);
             void  HmGui_SetMinWidth                    (HmGui const*, float width);
             void  HmGui_SetMinHeight                   (HmGui const*, float height);
             void  HmGui_SetMinSize                     (HmGui const*, float width, float height);
@@ -177,6 +179,8 @@ function Loader.defineType()
                 setFocus                       = libphx.HmGui_SetFocus,
                 hasFocus                       = libphx.HmGui_HasFocus,
                 hasActiveInput                 = libphx.HmGui_HasActiveInput,
+                clipboardText                  = libphx.HmGui_ClipboardText,
+                setClipboardText               = libphx.HmGui_SetClipboardText,
                 setMinWidth                    = libphx.HmGui_SetMinWidth,
                 setMinHeight                   = libphx.HmGui_SetMinHeight,
                 setMinSize                     = libphx.HmGui_SetMinSize,

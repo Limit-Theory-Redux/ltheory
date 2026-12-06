@@ -15,6 +15,8 @@ local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
 local HudModeDialog = require("UI.HmGui.Views.MainMenu.HudModeDialog")
 local HudRuleDialog = require("UI.HmGui.Views.MainMenu.HudRuleDialog")
 local HudLayoutEditor = require("UI.HmGui.Views.MainMenu.HudLayoutEditor")
+local HudExportDialog = require("UI.HmGui.Views.MainMenu.HudExportDialog")
+local HudImportDialog = require("UI.HmGui.Views.MainMenu.HudImportDialog")
 local SettingsHud = require("UI.HmGui.Views.MainMenu.SettingsHud")
 
 -- The tabs follow the start menu mockups: Interface, Graphics, Audio, Keybinding,
@@ -51,6 +53,8 @@ function SettingsView:onViewOpen(isPageOpen)
     SettingsHud.reset()
     HudRuleDialog.close()
     HudModeDialog.close()
+    HudExportDialog.close()
+    HudImportDialog.close()
     HudLayoutEditor.close()
 end
 
@@ -620,6 +624,8 @@ SettingsView:addContent(UIComponent.MenuScreen {
         confirmModal,
         HudRuleDialog.widget,
         HudModeDialog.widget,
+        HudExportDialog.widget,
+        HudImportDialog.widget,
     }
 })
 -- Settings > HUD > Edit HUD: over the whole window while it's open
