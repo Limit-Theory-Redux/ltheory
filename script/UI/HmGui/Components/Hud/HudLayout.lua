@@ -11,9 +11,14 @@
 -- Only elements with a place are edited (those that follow things in space
 -- have none). An element's box is where it draws (HudElement.boxOf), in
 -- window pixels on the screen given (`screen`, by default the window and the
--- HUD's scale). A move snaps to the screen's centre lines, its margin and the
--- edges and middles of the other elements' boxes; a size grows the element
--- round its home, in steps. While an element is "linked" (on at first while
+-- HUD's scale). Where an element sits is shown the way CSS places a box
+-- (`offsets`): across, the gap from the screen's left or right edge to the
+-- element's, or how far its point is off the middle line; down, the same from
+-- the top or bottom edge, or the middle line. Which ones follow from its anchor.
+-- A move snaps to the screen's centre lines, its margin and the edges and
+-- middles of the other elements' boxes; a size keeps the gaps to the anchored
+-- edges (an element anchored to a centre line grows round its point there), in
+-- steps. While an element is "linked" (on at first while
 -- its place is the same in every mode that lists it), a new place goes to
 -- every mode. Undo and Redo keep the HUD profile as it was before each change
 -- (HudProfile.snapshot).
@@ -194,6 +199,99 @@ function Layout:corner(id, x, y)
     return nil
 end
 
+--- How element `id` at `place` (default: its place in the mode) sits from its
+--- anchor, in reference pixels on this screen, as CSS places a box. Across:
+--- the gap from the screen's left edge to the element's left edge (side
+--- "left"), from its right edge to the screen's ("right"), or how far its
+--- point is right of the middle line ("centre"). Down: "top", "bottom" or
+--- "middle" (below the middle line) the same way. A gap is negative past the
+--- edge. On every screen size the numbers are the same for an element sized
+--- by its size.
+---@param id string
+---@param place HudPlace|nil
+---@return { side: string, value: number } across
+---@return { side: string, value: number } down
+function Layout:offsets(id, place)
+    place = place or self:place(id)
+    local s, W, H = self.screen()
+    local a = HudElement.ANCHORS[place.anchor]
+    local px, py = HudElement.resolve(place, s, W, H)
+    local l, t, r, b = self:box(id, place)
+    l, t, r, b = l or px, t or py, r or px, b or py
+    local across, down
+    if a[1] == 0 then
+        across = { side = "left", value = l / s }
+    elseif a[1] == 1 then
+        across = { side = "right", value = (W - r) / s }
+    else
+        across = { side = "centre", value = (px - W / 2) / s }
+    end
+    if a[2] == 0 then
+        down = { side = "top", value = t / s }
+    elseif a[2] == 1 then
+        down = { side = "bottom", value = (H - b) / s }
+    else
+        down = { side = "middle", value = (py - H / 2) / s }
+    end
+    return across, down
+end
+
+--- The point (reference pixels) that puts element `id`, at `place`'s anchor
+--- and size, `across` and `down` from its anchor (see `offsets`). Either may
+--- be nil: that axis keeps `place`'s point.
+local function pointAt(self, id, place, across, down)
+    local s, W, H = self.screen()
+    local px, py = HudElement.resolve(place, s, W, H)
+    local l, t, r, b = self:box(id, place)
+    l, t, r, b = l or px, t or py, r or px, b or py
+    local nx, ny = px, py
+    if across then
+        if across.side == "left" then
+            nx = px + across.value * s - l
+        elseif across.side == "right" then
+            nx = px + (W - across.value * s) - r
+        else
+            nx = W / 2 + across.value * s
+        end
+    end
+    if down then
+        if down.side == "top" then
+            ny = py + down.value * s - t
+        elseif down.side == "bottom" then
+            ny = py + (H - down.value * s) - b
+        else
+            ny = H / 2 + down.value * s
+        end
+    end
+    local x, y = HudElement.unresolve(place.anchor, nx, ny, s, W, H)
+    return across and x or place.x, down and y or place.y
+end
+
+--- What a size keeps still, in window pixels: on each axis the anchored edge
+--- of element `id`'s box, or its point for an anchor on a centre line.
+---@param id string
+---@param place HudPlace|nil
+---@return number x, number y
+function Layout:fixedPoint(id, place)
+    place = place or self:place(id)
+    local a = HudElement.ANCHORS[place.anchor]
+    local px, py = self:point(id, place)
+    local l, t, r, b = self:box(id, place)
+    l, t, r, b = l or px, t or py, r or px, b or py
+    local x = a[1] == 0 and l or a[1] == 1 and r or px
+    local y = a[2] == 0 and t or a[2] == 1 and b or py
+    return x, y
+end
+
+--- Offsets as the editor says them: "right 60  ·  bottom 50".
+---@param across { side: string, value: number }
+---@param down { side: string, value: number }
+---@return string
+function HudLayout.offsetText(across, down)
+    return string.format("%s %s  ·  %s %s", across.side, HudLayout.formatNumber(round(across.value, 0.01)),
+        down.side, HudLayout.formatNumber(round(down.value, 0.01)))
+end
+
 --- Whether element `id` draws by its size (false: a line of text, by its text size).
 ---@param id string
 ---@return boolean
@@ -302,14 +400,23 @@ function Layout:setOpacity(id, opacity, key)
 end
 
 --- Sets element `id`'s size or text size (`which`: "size" or "text"), within
---- the editor's limits, to whole percents (`key`: see `change`).
+--- the editor's limits, to whole percents (`key`: see `change`). Its gaps to
+--- the anchored edges stay as they are (see `offsets`).
 ---@param id string
 ---@param which string
 ---@param value number
 ---@param key string|nil
 function Layout:setSize(id, which, value, key)
     value = clamp(round(value, 0.01), HudLayout.MIN_SIZE, HudLayout.MAX_SIZE)
-    self:change(key, function() self:setPlace(id, { [which] = value }) end)
+    local place = self:place(id)
+    if not place then return end
+    local across, down = self:offsets(id, place)
+    local new = {}
+    for k, v in pairs(place) do new[k] = v end
+    new[which] = value
+    local x, y = pointAt(self, id, new, across.side ~= "centre" and across or nil,
+        down.side ~= "middle" and down or nil)
+    self:change(key, function() self:setPlace(id, { [which] = value, x = x, y = y }) end)
 end
 
 --- Moves element `id` by dx, dy reference pixels (the arrow keys).
@@ -329,6 +436,25 @@ end
 ---@param key string|nil
 function Layout:setPoint(id, x, y, key)
     self:change(key, function() self:setPlace(id, { x = x, y = y }) end)
+end
+
+--- Sets how far element `id` sits from its anchor on one axis (`axis`:
+--- "across" or "down"; see `offsets`), in reference pixels (`key`: see `change`).
+---@param id string
+---@param axis string
+---@param value number
+---@param key string|nil
+function Layout:setOffset(id, axis, value, key)
+    local place = self:place(id)
+    if not place then return end
+    local across, down = self:offsets(id, place)
+    if axis == "across" then
+        across.value = value
+        self:setPoint(id, (pointAt(self, id, place, across, nil)), nil, key)
+    else
+        down.value = value
+        self:setPoint(id, nil, select(2, pointAt(self, id, place, nil, down)), key)
+    end
 end
 
 --- Measures element `id`'s place from another anchor, keeping where it is on
@@ -415,17 +541,17 @@ local function snapMove(self, id, place, dx, dy)
 end
 
 --- The size a corner dragged to window point x, y gives: the corner moves
---- along the line from the element's home (or its middle, for a corner near
---- its home) and the size goes with it, in steps (`fine`: smaller ones).
+--- along the line from what the size keeps still (`fixedPoint`; the box's
+--- middle, for a corner near it) and the size goes with it, in steps (`fine`:
+--- smaller ones).
 local function sizeAt(self, drag, x, y, fine)
     local id, place = drag.id, drag.place
     local k0 = HudElement.sizeOf(HudElement.get(id), place)
     local c = self:corners(id, place)[drag.corner]
     local l, t, r, b = self:box(id, place)
-    local hx, hy = self:point(id, place)
-    local ox, oy = hx, hy
+    local ox, oy = self:fixedPoint(id, place)
     local diag = math.sqrt((r - l) ^ 2 + (b - t) ^ 2)
-    if math.sqrt((c[1] - hx) ^ 2 + (c[2] - hy) ^ 2) < 0.4 * diag then ox, oy = (l + r) / 2, (t + b) / 2 end
+    if math.sqrt((c[1] - ox) ^ 2 + (c[2] - oy) ^ 2) < 0.4 * diag then ox, oy = (l + r) / 2, (t + b) / 2 end
     local ux, uy = c[1] - ox, c[2] - oy
     local len = math.sqrt(ux * ux + uy * uy)
     if len < 1 then return k0 end
@@ -436,9 +562,9 @@ local function sizeAt(self, drag, x, y, fine)
 end
 
 --- Carries a drag on to window point x, y: moves the element there (snapping
---- unless `snap` is false; to whole reference pixels where it doesn't snap)
---- or sizes it. Returns what to show: `guides` (see `snapMove`) and `readout`,
---- a line of what it is now.
+--- unless `snap` is false; to whole reference pixels of its offsets where it
+--- doesn't snap) or sizes it. Returns what to show: `guides` (see `snapMove`)
+--- and `readout`, a line of what it is now.
 ---@param drag table from `beginDrag`
 ---@param x number
 ---@param y number
@@ -457,8 +583,13 @@ function Layout:dragTo(drag, x, y, snap)
     if snap then dx, dy, guides = snapMove(self, id, drag.place, dx, dy) end
     local snapped = {}
     for _, g in ipairs(guides) do snapped[g.axis] = true end
-    local nx = round(drag.place.x + dx / s, snapped.x and 0.01 or 1)
-    local ny = round(drag.place.y + dy / s, snapped.y and 0.01 or 1)
+    local moved = {}
+    for k, v in pairs(drag.place) do moved[k] = v end
+    moved.x, moved.y = drag.place.x + dx / s, drag.place.y + dy / s
+    local across, down = self:offsets(id, moved)
+    across.value, down.value = round(across.value, 1), round(down.value, 1)
+    local nx, ny = pointAt(self, id, moved, not snapped.x and across or nil, not snapped.y and down or nil)
+    nx, ny = round(nx, 0.01), round(ny, 0.01)
     local place = self:place(id)
     if place and (place.x ~= nx or place.y ~= ny) then self:setPoint(id, nx, ny, drag.key) end
     local said = {}
@@ -467,7 +598,7 @@ function Layout:dragTo(drag, x, y, snap)
             said[g.what], said[#said + 1] = true, g.other and "lined up with " .. g.what or "on " .. g.what
         end
     end
-    local readout = HudLayout.formatNumber(nx) .. ", " .. HudLayout.formatNumber(ny)
+    local readout = HudLayout.offsetText(self:offsets(id))
     if #said > 0 then readout = readout .. "  ·  " .. table.concat(said, ", ") end
     return { guides = guides, readout = readout }
 end

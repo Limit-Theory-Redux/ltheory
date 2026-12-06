@@ -1,7 +1,8 @@
 -- The HUD layout editor's panels (HudLayoutEditor): on the left, the editor's
 -- own (the mode being edited, Undo, Redo, Snap, the elements with a place
 -- and Cancel and Done), and on the right the inspector of the element picked
--- (when it shows, its place with its anchor, whether it's the same in every
+-- (when it shows; its place: its anchor and how far it sits from it, named by
+-- side as CSS does (Right, Bottom, Centre...); whether it's the same in every
 -- mode, its size, text size and opacity). Both fade to `FADED` while an
 -- element is dragged, so the HUD under them shows; everything here draws in
 -- its colours times that fade. Positions are design pixels (MenuStyle), the
@@ -310,14 +311,19 @@ local function anchorPicker(ctx, ed, place)
     end)
 end
 
-local xField, yField -- made once (MenuTextField), placed in the inspector
+local SIDE_WORDS = { left = "Left", right = "Right", centre = "Centre", top = "Top", bottom = "Bottom", middle = "Middle" }
+
+local acrossField, downField -- made once (MenuTextField), placed in the inspector
+local FIELD_X, FIELD_W = 70, 98 -- after the side's name, and wide
+
+local function round2(v) return math.floor(v * 100 + 0.5) / 100 end
 
 local function numberField(get, set)
     return UIComponent.MenuTextField {
-        x = 0, y = 0, w = 140, h = 34, size = 17, mono = true,
+        x = 0, y = 0, w = FIELD_W, h = 34, size = 17, mono = true,
         get = function()
             local v = get()
-            return v and HudLayout.formatNumber(v) or ""
+            return v and HudLayout.formatNumber(round2(v)) or ""
         end,
         set = function(text)
             local v = tonumber(text)
@@ -326,26 +332,39 @@ local function numberField(get, set)
     }
 end
 
----The point's fields, X and Y: typed in, or plain numbers while an element is dragged.
-local function pointFields(ctx, ed, place)
+---The place's offsets from its anchor (HudLayout `offsets`), each named by the
+---side it's measured from: typed in, or plain numbers while an element is dragged.
+local function offsetFields(ctx, ed, across, down)
     local fx = MINI_X + MINI_W + 16
-    label(ctx, fx, MINI_Y, 20, 34, "X", "regular", 16, SECTION)
-    label(ctx, fx, MINI_Y + 41, 20, 34, "Y", "regular", 16, SECTION)
+    label(ctx, fx, MINI_Y, FIELD_X, 34, SIDE_WORDS[across.side], "regular", 16, SECTION)
+    label(ctx, fx, MINI_Y + 41, FIELD_X, 34, SIDE_WORDS[down.side], "regular", 16, SECTION)
     if fade < 1 then
-        label(ctx, fx + 24, MINI_Y, 140, 34, HudLayout.formatNumber(place.x), "mono", 17, WHITE)
-        label(ctx, fx + 24, MINI_Y + 41, 140, 34, HudLayout.formatNumber(place.y), "mono", 17, WHITE)
+        label(ctx, fx + FIELD_X, MINI_Y, FIELD_W, 34, HudLayout.formatNumber(round2(across.value)), "mono", 17, WHITE)
+        label(ctx, fx + FIELD_X, MINI_Y + 41, FIELD_W, 34, HudLayout.formatNumber(round2(down.value)), "mono", 17, WHITE)
         return
     end
-    if not xField then
-        xField = numberField(function() return ed.place("x") end, function(v) ed.setPoint(v, nil) end)
-        yField = numberField(function() return ed.place("y") end, function(v) ed.setPoint(nil, v) end)
+    if not acrossField then
+        acrossField = numberField(function() return ed.offset("across") end, function(v) ed.setOffset("across", v) end)
+        downField = numberField(function() return ed.offset("down") end, function(v) ed.setOffset("down", v) end)
     end
-    MenuStyle.beginAt(ctx, fx + 24, MINI_Y, 140, 34)
-    xField:render(MenuStyle.inside(ctx))
+    MenuStyle.beginAt(ctx, fx + FIELD_X, MINI_Y, FIELD_W, 34)
+    acrossField:render(MenuStyle.inside(ctx))
     Gui:endContainer()
-    MenuStyle.beginAt(ctx, fx + 24, MINI_Y + 41, 140, 34)
-    yField:render(MenuStyle.inside(ctx))
+    MenuStyle.beginAt(ctx, fx + FIELD_X, MINI_Y + 41, FIELD_W, 34)
+    downField:render(MenuStyle.inside(ctx))
     Gui:endContainer()
+end
+
+---What the place's numbers mean, for the anchor they're measured from.
+local function offsetWords(anchor, across, down)
+    if across.side == "centre" and down.side == "middle" then
+        return "How far it is right of and below " .. ANCHOR_WORDS[anchor] .. ", in 1080p pixels on any screen."
+    elseif across.side == "centre" then
+        return SIDE_WORDS[down.side] .. ": the gap to the edge. Centre: + is right of the middle line. In 1080p pixels."
+    elseif down.side == "middle" then
+        return SIDE_WORDS[across.side] .. ": the gap to the edge. Middle: + is below the middle line. In 1080p pixels."
+    end
+    return "The gaps from " .. ANCHOR_WORDS[anchor] .. " to its edges, in 1080p pixels on any screen."
 end
 
 local SLIDE = { label = 70, track = 170, value = 60 }
@@ -419,9 +438,9 @@ local function inspector(ctx, ed, x)
 
         section(inner, 184, "PLACE")
         anchorPicker(inner, ed, place)
-        pointFields(inner, ed, place)
-        paragraph(inner, PAD, 292, w - 2 * PAD, 42, "Kept this far from " .. ANCHOR_WORDS[place.anchor]
-            .. " on wider or narrower screens. Click a dot to change it.", 14, SECTION)
+        local across, down = layout:offsets(id, place)
+        offsetFields(inner, ed, across, down)
+        paragraph(inner, PAD, 292, w - 2 * PAD, 42, offsetWords(place.anchor, across, down), 14, SECTION)
         local same = layout.linked[id]
         if box(inner, PAD, 340, 22, 22, C.box, C.boxHover, C.fieldBorder, true, function()
                     if same then

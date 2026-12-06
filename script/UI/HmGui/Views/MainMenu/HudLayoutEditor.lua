@@ -6,12 +6,13 @@
 --
 -- Each element has a faint frame (its box, HudElement.boxOf). Click one, or
 -- its row in the panel, to pick it: a dashed blue frame with corner handles
--- and its name. Drag it to move it (snapping, while Snap is on, to the
--- screen's centre lines, its margin and the other elements' edges, with a
--- yellow line for each; Shift: no snap); drag a corner to size it round its
--- home. Arrow keys move it a pixel (Shift: ten), Tab hides the panels, Ctrl+Z
--- and Ctrl+Y undo and redo, Escape lets go of it. The panels (HudLayoutPanels)
--- hold the rest, and fade while an element is dragged.
+-- and its name, and blue lines with the gaps from the screen's edges it's
+-- anchored to (HudLayout `offsets`). Drag it to move it (snapping, while Snap
+-- is on, to the screen's centre lines, its margin and the other elements'
+-- edges, with a yellow line for each; Shift: no snap); drag a corner to size
+-- it, keeping those gaps. Arrow keys move it a pixel (Shift: ten), Tab hides
+-- the panels, Ctrl+Z and Ctrl+Y undo and redo, Escape lets go of it. The
+-- panels (HudLayoutPanels) hold the rest, and fade while an element is dragged.
 --
 -- The changes go straight into the HUD profile, as Settings > HUD's table's
 -- do: Settings' Back offers to undo them, and leaving Settings or Save writes
@@ -134,14 +135,15 @@ ed.cancel = HudLayoutEditor.cancel
 ed.togglePanels = HudLayoutEditor.togglePanels
 function ed.undo() ed.layout:undo() end
 function ed.redo() ed.layout:redo() end
---- The picked element's place's `field`.
-function ed.place(field)
-    local place = ed.selected and ed.layout:place(ed.selected)
-    return place and place[field]
+--- How far the picked element sits from its anchor across or down (`axis`; HudLayout `offsets`).
+function ed.offset(axis)
+    if not (ed.selected and ed.layout:place(ed.selected)) then return nil end
+    local across, down = ed.layout:offsets(ed.selected)
+    return (axis == "across" and across or down).value
 end
---- Sets the picked element's point (typed in the inspector: one step per field).
-function ed.setPoint(x, y)
-    if ed.selected then ed.layout:setPoint(ed.selected, x, y, (x and "x:" or "y:") .. ed.selected) end
+--- Sets how far the picked element sits from its anchor (typed in the inspector: one step per field).
+function ed.setOffset(axis, value)
+    if ed.selected then ed.layout:setOffset(ed.selected, axis, value, axis .. ":" .. ed.selected) end
 end
 --- Sets the picked element's "size", "text" or "opacity" (a slider; `key`: one step per drag).
 function ed.setValue(which, value, key)
@@ -403,6 +405,69 @@ local function drawFrames(s)
     chip(l - 1, t < 34 * cs and b + 6 * cs or t - 28 * cs, name, font, CHIP, WHITE, 22 * cs)
 end
 
+--- Where a chip `size` long goes along a dimension line from `from` (the
+--- screen's edge or a centre line) to `to` (the element), on a screen `limit`
+--- long: in the middle when it fits, else past `from`, away from the element,
+--- or just inside the line at a screen edge.
+local function chipAlong(from, to, size, limit, gap)
+    if math.abs(to - from) >= size + 2 * gap then return (from + to - size) / 2 end
+    if from <= to then
+        return from - size - gap >= 0 and from - size - gap or from + gap
+    end
+    return from + gap + size <= limit and from + gap or from - size - gap
+end
+
+--- A dimension line from x0, y0 (the screen's edge or a centre line) to x1, y1
+--- (the element), level or upright, with ticks at its ends and its length in a
+--- chip beside it: `text`. W, H: the screen's size.
+local function dimension(x0, y0, x1, y1, text, cs, W, H)
+    local tick, gap = 6 * cs, 4 * cs
+    local font = chipFont(cs)
+    local h, w = 22 * cs, (#text * 8 + 16) * cs
+    line(Color(0, 0, 0, 0.5), 4, x0, y0, x1, y1)
+    line(BLUE, 2, x0, y0, x1, y1)
+    if y0 == y1 then
+        line(BLUE, 2, x0, y0 - tick, x0, y0 + tick)
+        line(BLUE, 2, x1, y1 - tick, x1, y1 + tick)
+        chip(chipAlong(x0, x1, w, W, gap), y0 - h - 6 * cs, text, font, CHIP, WHITE, h)
+    else
+        line(BLUE, 2, x0 - tick, y0, x0 + tick, y0)
+        line(BLUE, 2, x1 - tick, y1, x1 + tick, y1)
+        chip(x0 + 8 * cs, chipAlong(y0, y1, h, H, gap), text, font, CHIP, WHITE, h)
+    end
+end
+
+--- The picked element's gaps from the screen's edges it's anchored to, or its
+--- point's distance from a centre line, as dimension lines (not while it's
+--- dragged: the readout says them).
+local function drawOffsets(s)
+    local id, layout = ed.selected, ed.layout
+    if not id or (ed.drag and ed.drag.moved) or not layout:place(id) then return end
+    local l, t, r, b = layout:box(id)
+    if not l then return end
+    local _, W, H = layout.screen()
+    local px, py = layout:point(id)
+    local across, down = layout:offsets(id)
+    local cs = math.max(0.75, s)
+    local xm, ym = (l + r) / 2, (t + b) / 2
+    local function say(v) return HudLayout.formatNumber(math.floor(v + 0.5)) end
+    local function signed(v) return (v > 0 and "+" or "") .. say(v) end
+    if across.side == "left" then
+        dimension(0, ym, l, ym, say(across.value), cs, W, H)
+    elseif across.side == "right" then
+        dimension(W, ym, r, ym, say(across.value), cs, W, H)
+    elseif math.abs(across.value) >= 0.5 then
+        dimension(W / 2, ym, px, ym, signed(across.value), cs, W, H)
+    end
+    if down.side == "top" then
+        dimension(xm, 0, xm, t, say(down.value), cs, W, H)
+    elseif down.side == "bottom" then
+        dimension(xm, H, xm, b, say(down.value), cs, W, H)
+    elseif math.abs(down.value) >= 0.5 then
+        dimension(xm, H / 2, xm, py, signed(down.value), cs, W, H)
+    end
+end
+
 --- While dragging: the lines it snaps to, and what it is now.
 local function drawDrag(s)
     local shown = ed.shown
@@ -437,6 +502,7 @@ local function renderEditor()
 
     drawElements(s, dt)
     drawFrames(s)
+    drawOffsets(s)
     drawDrag(s)
 
     local ctx = MenuStyle.context()

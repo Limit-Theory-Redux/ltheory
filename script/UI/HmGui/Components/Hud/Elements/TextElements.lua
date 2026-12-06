@@ -23,6 +23,15 @@ local function textScale()
     return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
 end
 
+--- `textScale` on a screen of `s` window pixels per reference pixel (the
+--- manifests' `drawScale`): the same limits, on that screen's height.
+---@param s number
+---@return number
+local function textScaleAt(s)
+    local ui = GameState.ui.hudScale
+    return math.max(0.7, math.min(1.3, s / ui)) * ui
+end
+
 --- An element's home point in the units of a container drawn at `scale`: where
 --- its default place resolves on this window (see `HudElement.view`).
 ---@param view HudView
@@ -74,7 +83,7 @@ HudElement.define {
     about = "The travel drive's state, and the autopilot's target, distance and time to go.",
     reads = { "navigation" },
     anchor = "tc", home = { 960, 262 },
-    box = { -565, 2, 565, 92 }, sizedBy = "text", drawScale = textScale,
+    box = { -565, 2, 565, 92 }, sizedBy = "text", drawScale = textScaleAt,
     text = true,
     news = { "drive" },
     new = function()
@@ -215,7 +224,7 @@ HudElement.define {
     about = "The gravity zone you're in and the travel drive's cap there, top left.",
     reads = { "navigation" },
     anchor = "tl", home = { 40, 30 },
-    box = { -6, -2, 282, 24 }, sizedBy = "text", drawScale = textScale,
+    box = { -6, -2, 282, 24 }, sizedBy = "text", drawScale = textScaleAt,
     text = true,
     news = { "zone" },
     new = function()
@@ -268,7 +277,7 @@ HudElement.define {
     about = "The camera's name after a switch, and in a camera that doesn't fly the ship.",
     reads = { "view" },
     anchor = "tc", home = { 960, 30 },
-    box = { -242, -2, 242, 28 }, sizedBy = "text", drawScale = textScale,
+    box = { -242, -2, 242, 28 }, sizedBy = "text", drawScale = textScaleAt,
     text = true,
     news = { "camera" },
     new = function()

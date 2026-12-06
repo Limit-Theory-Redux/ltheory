@@ -6,12 +6,15 @@ the HUD profile.
 - Boxes and places: an element's box round its home, grown by its size (a
   line of text by its text size); a window point measured back from each
   anchor; `HudProfile.setPlace` and `setOpacity` kept in range, in one mode.
+- Offsets, as CSS places a box: the gaps to the anchored edges, or the point
+  off a centre line; the same on other screens; set by typing, past an edge.
 - Picking: the element under a point, the picked one first, its corners.
 - Moving: a drag moves the place by the mouse's move; it snaps to another
   element's edge, to the centre line and to the margin, and says so; Shift
   (no snap) doesn't. Arrow keys move a pixel; held, one step back.
-- Sizing: a corner sizes round the home, in steps, within the limits; a line
-  of text gets a text size.
+- Sizing: a corner sizes in steps, within the limits, keeping the gaps to the
+  anchored edges (round the point on a centre line); a line of text gets a
+  text size.
 - Every mode: a linked element moves in every mode, an unlinked one in its
   own; linking copies its place to the rest. A new anchor keeps the element
   where it is on a wide screen. Reset place.
@@ -87,8 +90,49 @@ function HudLayoutEditorTest:onInit()
     check(HudProfile.item("radar", "travel").opacity == 0.4, "setOpacity")
     HudProfile.reset()
 
-    -- picking
+    -- offsets
     local layout = HudLayout.new("combat", screen1080)
+    local function offsetsOf(lay, id)
+        local across, down = lay:offsets(id)
+        return across.side, across.value, down.side, down.value
+    end
+    local function offsetsAre(lay, id, aSide, aValue, dSide, dValue)
+        local as, av, ds, dv = offsetsOf(lay, id)
+        return as == aSide and near(av, aValue) and ds == dSide and near(dv, dValue)
+    end
+    check(offsetsAre(layout, "target-panel", "right", 60, "bottom", 50), "the target panel: right 60, bottom 50")
+    check(offsetsAre(layout, "ship-panel", "left", 62, "bottom", 35), "your ship: left 62, bottom 35")
+    check(offsetsAre(layout, "radar", "centre", 0, "bottom", 30), "the radar: centre 0, bottom 30")
+    check(offsetsAre(layout, "speed-tape", "centre", 0, "middle", 0), "the speed tape: round the reticle")
+    check(offsetsAre(layout, "zone-line", "left", 34, "top", 28), "the zone line: left 34, top 28")
+    local big4k = HudLayout.new("combat", function() return 2, 3840, 2160 end)
+    local wide21 = HudLayout.new("combat", screenWide)
+    check(offsetsAre(big4k, "target-panel", "right", 60, "bottom", 50)
+        and offsetsAre(wide21, "target-panel", "right", 60, "bottom", 50)
+        and offsetsAre(wide21, "radar", "centre", 0, "bottom", 30), "the same offsets at 4K and on a wide screen")
+    check(HudLayout.offsetText(layout:offsets("target-panel")) == "right 60  ·  bottom 50", "offsets in words")
+    layout:setOffset("target-panel", "across", 100)
+    l, t, r, b = layout:box("target-panel")
+    check(near(r, 1920 - 100) and offsetsAre(layout, "target-panel", "right", 100, "bottom", 50),
+        "typing a gap: the element's edge that far from the screen's")
+    layout:setOffset("target-panel", "down", -20)
+    l, t, r, b = layout:box("target-panel")
+    check(near(b, 1080 + 20), "a negative gap: past the edge")
+    layout:setOffset("radar", "across", 50)
+    check(layout:place("radar").x == 1010 and offsetsAre(layout, "radar", "centre", 50, "bottom", 30),
+        "an offset from the centre line moves its point")
+    layout:setSize("target-panel", "size", 1.5)
+    l, t, r, b = layout:box("target-panel")
+    check(near(r, 1820) and near(b, 1100) and near(layout:place("target-panel").size, 1.5),
+        "a size keeps the gaps to the anchored edges")
+    local rx = layout:point("radar")
+    layout:setSize("radar", "size", 1.5)
+    check(near(layout:point("radar"), rx) and offsetsAre(layout, "radar", "centre", 50, "bottom", 30),
+        "and round the point on a centre line")
+    layout:cancel()
+
+    -- picking
+    layout = HudLayout.new("combat", screen1080)
     check(#layout.ids == 7 and layout.ids[1] == "speed-tape" and layout.ids[7] == "target-panel",
         "the elements with a place, in the profile's order")
     for _, id in ipairs(layout.ids) do check(layout.linked[id], id .. " starts linked: the same in every mode") end
@@ -105,7 +149,7 @@ function HudLayoutEditorTest:onInit()
     local place = layout:place("radar")
     check(place.x == before.x + 100 and place.y == before.y - 50 and #shown.guides == 0,
         "a drag without snap moves by the mouse's move, to whole pixels")
-    check(shown.readout == string.format("%d, %d", place.x, place.y), "the readout: the point")
+    check(shown.readout == "centre 100  ·  bottom 80", "the readout: the offsets")
     check(HudLayout.formatNumber(952.5) == "952.5" and HudLayout.formatNumber(-3) == "-3"
         and HudLayout.formatNumber(1.25) == "1.25", "a point's numbers: whole, or to two decimals")
     layout:dragTo(drag, (l + r) / 2 + 120, (t + b) / 2 - 60, false)
@@ -149,13 +193,14 @@ function HudLayoutEditorTest:onInit()
         "nudges one after another: one step back")
 
     -- sizing
-    local hx, hy = layout:point("radar")
+    local hx, hy = layout:fixedPoint("radar")
     local corner = layout:corners("radar").br
     drag = layout:beginDrag("radar", corner[1], corner[2], "br")
     shown = layout:dragTo(drag, hx + (corner[1] - hx) * 1.31, hy + (corner[2] - hy) * 1.31, true)
     check(near(layout:place("radar").size, 1.3) and shown.readout == "size 130 %", "a corner sizes in steps of 5 %")
-    local nhx, nhy = layout:point("radar")
-    check(near(nhx, hx) and near(nhy, hy), "round its home")
+    local nbr = layout:corners("radar").br
+    check(offsetsAre(layout, "radar", "centre", 0, "bottom", 30) and near(nbr[1], hx + (corner[1] - hx) * 1.3),
+        "keeping its gaps, the corner with the mouse")
     layout:dragTo(drag, hx + (corner[1] - hx) * 1.31, hy + (corner[2] - hy) * 1.31, false)
     check(near(layout:place("radar").size, 1.31), "Shift: in steps of 1 %")
     layout:dragTo(drag, hx + (corner[1] - hx) * 5, hy + (corner[2] - hy) * 5, true)
@@ -165,7 +210,7 @@ function HudLayoutEditorTest:onInit()
     layout:undo()
     corner = layout:corners("camera-label").br
     drag = layout:beginDrag("camera-label", corner[1], corner[2], "br")
-    hx, hy = layout:point("camera-label")
+    hx, hy = layout:fixedPoint("camera-label")
     shown = layout:dragTo(drag, hx + (corner[1] - hx) * 1.5, hy + (corner[2] - hy) * 1.5, true)
     check(near(layout:place("camera-label").text, 1.5) and layout:place("camera-label").size == 1
         and shown.readout == "text 150 %", "a line of text: its corner sets the text size")
