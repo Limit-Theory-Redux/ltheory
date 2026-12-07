@@ -24,13 +24,7 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 
 local GalaxyGenerator = {}
 
----Evaluates a galaxy rule; nil rules give `default`.
-local function ruleValue(rng, rule, context, label, default)
-    if rule == nil then return default end
-    local v = RuleEvaluator.evaluate(rng, rule, context, label)
-    if v == nil then return default end
-    return v
-end
+local ruleValue = RuleEvaluator.evaluateOr
 
 ---Names the clusters and systems: each cluster's people name things their own way, drifted from the
 ---galaxy's (`NameCulture`), so a cluster's systems sound alike. Names are unique in the galaxy.

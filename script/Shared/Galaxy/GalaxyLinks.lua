@@ -2,7 +2,7 @@ local Delaunay = require("Shared.Galaxy.Geometry.Delaunay")
 local SpanningTree = require("Shared.Galaxy.Geometry.SpanningTree")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 
--- The links between a galaxy's systems, from its ruleset's `galaxy.links` rules (Cornflakes's process):
+-- The links between a galaxy's systems, from its ruleset's `galaxy.links` rules:
 --
 -- 1. The Delaunay triangulation of the systems is the set of possible links (in 2D no link crosses
 --    another; in 3D, from the tetrahedra).
@@ -17,13 +17,7 @@ local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager
 
 local GalaxyLinks = {}
 
----A rule's value; `default` when the ruleset leaves the rule out.
-local function ruleValue(rng, rule, context, label, default)
-    if rule == nil then return default end
-    local v = RuleEvaluator.evaluate(rng, rule, context, label)
-    if v == nil then return default end
-    return v
-end
+local ruleValue = RuleEvaluator.evaluateOr
 
 ---Adds each system's `k` nearest other systems as possible links (brute force; only for repairing a
 ---triangulation that missed points).
@@ -59,8 +53,10 @@ end
 function GalaxyLinks.build(graph, rules, rng, context)
     local systems = graph.systems
     local n = #systems
-    for _, s in ipairs(systems) do s.hull = n <= 3 end
-    if n < 2 then return end
+    if n < 2 then
+        for _, s in ipairs(systems) do s.hull = true end
+        return
+    end
     local xs, ys, zs = {}, {}, {}
     for i, s in ipairs(systems) do xs[i], ys[i], zs[i] = s.x, s.y, s.z end
 

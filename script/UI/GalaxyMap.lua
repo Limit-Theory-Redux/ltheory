@@ -4,8 +4,7 @@ local GalaxyLayout = require('Shared.Galaxy.GalaxyLayout')
 local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 
 -- A map of a galaxy (`Shared/Galaxy`, `GalaxyGraph`), drawn immediately (Imm, inside
--- `Application:immediateUI`) into a box on the screen. One renderer for every galaxy map: the
--- galaxy testbed, the loading screen's history timelapse, the game's maps.
+-- `Application:immediateUI`) into a box on the screen.
 --
 -- Views:
 --   map       the real positions from above; a 3D galaxy turned by `yaw` and tilted by `tilt` (0 is
@@ -15,10 +14,9 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 --   clusters  the cluster graph: a node per cluster (sized by its systems), links by how many
 --
 -- Colours come from `options.color(system)` (r, g, b): by default each cluster's own, neighbouring
--- clusters apart. `GalaxyMap.topologyColor` colours by place in the link graph (Cornflakes's debug
--- colours). Links are coloured by kind, those between clusters brighter, unless
--- `options.linkColor(link)` says otherwise. After a draw, `screenOf(id)` gives where a system went, for
--- drawing overlays on the map.
+-- clusters apart. `GalaxyMap.topologyColor` colours by place in the link graph (debug colours).
+-- Links are coloured by kind, those between clusters brighter, unless `options.linkColor(link)` says
+-- otherwise. After a draw, `screenOf(id)` gives where a system went, for drawing overlays on the map.
 
 ---@class GalaxyMapOptions
 ---@field view string|nil "map" (default), "side", "topo" or "clusters"

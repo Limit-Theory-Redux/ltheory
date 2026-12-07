@@ -2,8 +2,8 @@
 -- in its `galaxy` section (see `Shared/Galaxy/GalaxyGenerator` for how they are used, and
 -- doc/script/galaxy.md); every rule is an ordinary generation rule (`Enums.Gen.Rule`), and a field
 -- term's parameters may be rules too. Positions are in light years; shapes and fields are in galaxy
--- units (the radius is 1, z is height). New Game's galaxy settings change these rules
--- (`GalaxySettings.apply`); a scenario may use its own galaxy ruleset.
+-- units (the radius is 1, z is height). `GalaxySettings.apply` changes these rules by a galaxy's
+-- settings.
 
 local Rule, Condition = Enums.Gen.Rule, Enums.Gen.Condition
 local Shapes, Regions = Enums.Gen.GalaxyShapes, Enums.Gen.GalaxyRegions
@@ -114,7 +114,7 @@ local Ruleset = {
             -- tetrahedralisation has slivers joining systems far apart, which the hull rule does not catch.
             maxLength = { type = Rule.Fixed, value = 3 },
             -- Wild links per 100 systems, between systems wildMinLength..wildMaxLength median links apart:
-            -- none unless New Game's Wild links turns them on (at `wildOn`'s rate).
+            -- none unless the wild links setting turns them on (at `wildOn`'s rate).
             wild = { type = Rule.Fixed, value = 0 },
             wildOn = { type = Rule.Range, min = 0.3, max = 1.0 },
             wildMinLength = 4,

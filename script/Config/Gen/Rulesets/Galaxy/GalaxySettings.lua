@@ -37,7 +37,7 @@ local function byName(list, name)
 end
 
 ---The galaxy's seed from a game's seed (a number or a 64-bit seed): a plain number, the same for
----the New Game preview and the game.
+---the same game seed.
 ---@param seed number|ffi.cdata*
 ---@return integer
 function GalaxySettings.galaxySeed(seed)

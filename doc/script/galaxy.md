@@ -69,8 +69,6 @@ are round.
 `GalaxyGenerator.generate(ruleset, seed)` runs in stages, each from its own seed drawn up front (a
 stage that draws more leaves the others as they were):
 
-The placement and the links follow Cornflakes's process from the team's design discussion.
-
 1. **Placement.** Exactly `count` systems against the density field of the shape. Uniform
    Poisson-disc samples (Bridson) cover the galaxy, `placement.candidates` (8) per system wanted; then
    void-and-cluster thinning removes them one at a time until `count` remain. Each candidate's energy
