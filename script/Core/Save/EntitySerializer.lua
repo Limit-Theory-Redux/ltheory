@@ -26,6 +26,8 @@ local EntitySerializer = {}
 local ENTITIES = "ecs.entities"
 local PREFIX = "ecs.c."
 EntitySerializer.ENTITIES = ENTITIES
+-- The version of the entities section's own shape.
+EntitySerializer.VERSION = 1
 EntitySerializer.PREFIX = PREFIX
 
 local ArchetypeComponent = CoreComponents.Archetype
@@ -93,7 +95,7 @@ function EntitySerializer.save(ctx, registry)
     end
     table.sort(destroyed)
     local sections = {
-        { id = ENTITIES, version = 1, data = { count = #saved, archetypes = archetypes, recipes = recipes,
+        { id = ENTITIES, version = EntitySerializer.VERSION, data = { count = #saved, archetypes = archetypes, recipes = recipes,
             archetypeVersions = versions, keyed = { names = names, destroyed = destroyed } } },
     }
 

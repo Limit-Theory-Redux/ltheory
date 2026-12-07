@@ -221,7 +221,8 @@ the game to them.
 | A kind saved by a newer schema version | refused | skipped, reported |
 | A kind whose migrations have a gap | refused | skipped, reported |
 | A section that is damaged (checksum, decode), or compressed or encoded in a way this game doesn't know | refused | skipped, reported |
-| An archetype this game doesn't have, or a ship or station kind gone since | — | the entity is dropped, reported |
+| An archetype this game doesn't have, or at a version it can't migrate | the save is refused, with the reason | |
+| A ship or station kind gone since | — | the entity is dropped, reported |
 | An item, recipe or kind name gone since | — | the data naming it is dropped, reported |
 | A container this reader is too old for (the header's oldest reader is newer than it) | the file is refused, with the reason | |
 | A mod the save was made with and that is not here | — | its kinds (optional) are skipped, reported |

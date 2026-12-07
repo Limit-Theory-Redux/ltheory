@@ -14,6 +14,7 @@ local SaveGame = require("Core.Save.SaveGame")
 local SaveSchema = require("Core.Save.SaveSchema")
 local SaveTypes = require("Core.Save.SaveTypes")
 local SaveContent = require("Core.Save.SaveContent")
+local SaveArchetypes = require("Core.Save.SaveArchetypes")
 local SaveContext = require("Core.Save.SaveContext")
 local CoreComponents = require("Modules.Core.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
@@ -106,6 +107,28 @@ function SaveCompatibilityTest:refusesWhatItCantLoad(dir)
     self:check(problems ~= nil and problems[1]:find("newer", 1, true) ~= nil,
         "a required component kind from a newer schema refuses the save (%s)", tostring(problems and problems[1]))
     forget(Needed, "SaveTestNeeded")
+
+    -- An entity whose archetype is newer than this game's, or not in it.
+    fresh()
+    local function archetype(version)
+        SaveArchetypes.define("saveTestBuilt", {
+            version = version,
+            save = function() return {} end,
+            build = function() return Entity.Create("built") end,
+        })
+    end
+    archetype(5)
+    local built = Entity.Create("Built")
+    built:add(CoreComponents.Health(1))
+    SaveArchetypes.mark(built, "saveTestBuilt")
+    SaveGame.save(dir .. "archetype" .. SaveGame.EXTENSION, {})
+    for _, version in ipairs({ 2, false }) do
+        if version then archetype(version) else SaveArchetypes.byName.saveTestBuilt = nil end
+        problems = SaveGame.check(assert(SaveGame.read(dir .. "archetype" .. SaveGame.EXTENSION)))
+        self:check(problems ~= nil and problems[1]:find("archetype.saveTestBuilt", 1, true) ~= nil,
+            "an archetype %s refuses the save (%s)", version and "from a newer game" or "this game lacks",
+            tostring(problems and problems[1]))
+    end
 end
 
 function SaveCompatibilityTest:skipsWhatItDoesntKnow(dir)

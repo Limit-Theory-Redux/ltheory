@@ -5,6 +5,7 @@ local SaveContext = require("Core.Save.SaveContext")
 local SaveMigrations = require("Core.Save.SaveMigrations")
 local EntitySerializer = require("Core.Save.EntitySerializer")
 local SaveKeys = require("Core.Save.SaveKeys")
+local SaveArchetypes = require("Core.Save.SaveArchetypes")
 local SaveSchema = require("Core.Save.SaveSchema")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
@@ -362,6 +363,24 @@ function SaveGame.check(save)
     end
     for _, b in ipairs(save.broken) do
         if b.required then problems[#problems + 1] = format("%s can't be read: %s", b.id, b.error) end
+    end
+    -- The entities, and the archetypes that rebuild them: without one, every ship or station of it
+    -- would be dropped.
+    local head = save.sections[EntitySerializer.ENTITIES]
+    if head and head.version ~= EntitySerializer.VERSION then
+        problems[#problems + 1] = format("%s: version %d, this game has %d%s", EntitySerializer.ENTITIES,
+            head.version, EntitySerializer.VERSION, newer())
+    elseif head and rawtype(head.data) == "table" then
+        for name, from in pairs(head.data.archetypeVersions or {}) do
+            local archetype = SaveArchetypes.byName[name]
+            local kind = SaveArchetypes.kind(name)
+            if not archetype then
+                problems[#problems + 1] = format("%s is not in this game%s", kind, newer())
+            else
+                local ok, why = SaveMigrations.canMigrate(kind, from, archetype.version)
+                if not ok then problems[#problems + 1] = format("%s: %s%s", kind, why, newer()) end
+            end
+        end
     end
     for id, section in pairs(save.sections) do
         if section.required and id ~= EntitySerializer.ENTITIES then
