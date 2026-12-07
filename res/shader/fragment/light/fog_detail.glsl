@@ -164,20 +164,28 @@ void main() {
     }
   }
 
-  // The storms, each through its own sphere
+  // The storms, each through its own sphere. Past the grid's far end the grid
+  // holds none of a storm, so there the march is all of it, not a difference: a
+  // storm far off or larger than the grid still shows (at a quality without
+  // detail steps, that part alone is marched)
   for (int k = 0; k < 4; k++) {
-    if (k >= stormCount || steps <= 0) break;
+    if (k >= stormCount) break;
     vec2 span = stormSpan(k, V);
     float t0 = max(span.x, 0.0);
     float t1 = backdrop ? span.y : min(span.y, depth);
+    int n = steps;
+    if (n <= 0) {
+      t0 = max(t0, fogGridFar);
+      n = 4;
+    }
     if (t1 <= t0) continue;
     float R = storms[k].w;
     float pockets = stormPockets(k);
-    float dt = (t1 - t0) / float(steps);
+    float dt = (t1 - t0) / float(n);
     vec3 Sf = vec3(0.0), Sc = vec3(0.0);
     float Tf = 1.0, Tc = 1.0;
     for (int i = 0; i < MAX_STEPS; i++) {
-      if (i >= steps || max(Tf, Tc) < 0.01) break;
+      if (i >= n || max(Tf, Tc) < 0.01) break;
       float t = t0 + (float(i) + jitter) * dt;
       vec3 p = V * t;
       // The same point twice: its cloud at the pixel's size and at the froxel's,
@@ -191,10 +199,15 @@ void main() {
       float sf, sc;
       stormLight(k, p, df, shade, lf, sf);
       stormLight(k, p, dc, shade, lc, sc);
+      bool past = t > fogGridFar;
+      if (past) {
+        lc = vec3(0.0);
+        sc = 0.0;
+      }
       float af = exp(-sf * dt), ac = exp(-sc * dt);
       Sf += Tf * lf * (sf > 1e-9 ? (1.0 - af) / sf : dt);
       Sc += Tc * lc * (sc > 1e-9 ? (1.0 - ac) / sc : dt);
-      float w = Tc * dot(lc, vec3(1.0)) * dt + 1e-30;
+      float w = (past ? Tf * dot(lf, vec3(1.0)) : Tc * dot(lc, vec3(1.0))) * dt + 1e-30;
       wSum += w;
       wtSum += w * t;
       Tf *= af;

@@ -939,7 +939,6 @@ function EconomyAgentSystem:salvage(ship, agent, now, dt)
     local job = agent.job
     local wreck = alive(job.source)
     local data = wreck and wreck:get(require("Modules.Salvage.Components").Wreck)
-    local scrapId = Items.Waste.Scrap.id
     local inventory = ship:get(Economy.Inventory)
     local done = not data
     if data then
@@ -949,10 +948,10 @@ function EconomyAgentSystem:salvage(ship, agent, now, dt)
             job.cut = job.cut - whole
             local take = math.min(whole, InventoryManager:getRoomFor(inventory, job.itemId),
                 job.quantity - InventoryManager:count(inventory, job.itemId))
-            take = data:take(job.itemId, take, scrapId)
+            take = data:take(job.itemId, take)
             if take > 0 then InventoryManager:add(inventory, job.itemId, take) end
         end
-        done = InventoryManager:count(inventory, job.itemId) >= job.quantity or data:countOf(job.itemId, scrapId) < 1
+        done = InventoryManager:count(inventory, job.itemId) >= job.quantity or data:countOf(job.itemId) < 1
             or InventoryManager:getRoomFor(inventory, job.itemId) <= 0
     end
     require("Modules.Salvage.Systems.WreckSystem"):salvageLaser(ship, job, wreck, not done)

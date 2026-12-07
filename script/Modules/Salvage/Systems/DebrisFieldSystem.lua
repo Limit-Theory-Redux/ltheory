@@ -43,8 +43,11 @@ function DebrisFieldSystem:registerVars()
     self.rng = RNG.Create(7741)
     self.maxChunks = 400
     self.maxPooled = 128
-    -- Seconds between top-ups of trimmed fields (`topUp`).
+    -- Seconds between top-ups of trimmed fields (`topUp`), and until the next.
     self.topUpS = 1.0
+    self.untilTopUp = 0
+    -- Frames counted, for moving far fields in turn.
+    self.frame = 0
     -- A field no wreck takes over (a scene without wrecks: a testbed's target) goes after this long.
     self.unclaimedS = 600
     self.chunkCount = 0
@@ -274,18 +277,20 @@ function DebrisFieldSystem:keelOf(field)
     return data and data.chunks[1]
 end
 
----Places a field's built pieces where they have drifted to by now.
----@param data DebrisFieldComponent
 -- Scratch values `place` fills in for each piece (no allocation per piece and frame).
 local scratchPos, scratchRot = Position(0, 0, 0), Quat.Identity()
 
-function DebrisFieldSystem:place(data)
+---Places a field's built pieces where they have drifted to by now.
+---@param data DebrisFieldComponent
+---@param limit integer|nil Only its first `limit` pieces (nil: all)
+function DebrisFieldSystem:place(data, limit)
     local t = data:getAge()
     local mx, my, mz = middle(data)
     local out = (1 - math.exp(-SPREAD_DRAG * t)) / SPREAD_DRAG
     local kicked = KICK_S * (1 - math.exp(-t / KICK_S))
     local rotation, scale = data.rotation, data.scale
-    for i, chunk in ipairs(data.chunks) do
+    for i = 1, math.min(limit or #data.chunks, #data.chunks) do
+        local chunk = data.chunks[i]
         local motion = data.motions[i]
         -- Where the piece was on the hull, turned as the hull was, and its body: worked out once.
         if not motion.ox then
@@ -327,12 +332,12 @@ end
 function DebrisFieldSystem:onPreRender(e)
     if #self.fields == 0 then return end
     self.profiler:start()
-    self.frame = (self.frame or 0) + 1
+    self.frame = self.frame + 1
     local frame = self.frame
     local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
     -- Now and then, the built fields short of pieces (trimmed for nearer ones) get them back,
     -- nearest first, as the camera moves.
-    self.untilTopUp = (self.untilTopUp or 0) - (e and e:deltaTime() or 0)
+    self.untilTopUp = self.untilTopUp - (e and e:deltaTime() or 0)
     if self.untilTopUp <= 0 then
         self.untilTopUp = self.topUpS
         self:topUp()
@@ -344,9 +349,11 @@ function DebrisFieldSystem:onPreRender(e)
             self:remove(field)
         elseif data then
             -- Far from the camera, a field moves every `FAR_EVERY`th frame (in turn): its pieces
-            -- drift slowly, and are small on screen.
-            if data:isBuilt() and (far(data, eye) == false or (frame + #kept) % FAR_EVERY == 0) then
-                self:place(data)
+            -- drift slowly, and are small on screen. Its largest piece moves every frame: it is its
+            -- wreck's body, which presence puts back at the field's middle each step.
+            if data:isBuilt() then
+                local all = far(data, eye) == false or (frame + #kept) % FAR_EVERY == 0
+                self:place(data, not all and 1 or nil)
             end
             kept[#kept + 1] = field
         end

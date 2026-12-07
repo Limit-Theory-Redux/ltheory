@@ -3,6 +3,7 @@ local Entity = require("Core.ECS.Entity")
 local Physics = require("Modules.Physics.Components")
 local Rendering = require("Modules.Rendering.Components")
 local Constructs = require("Modules.Constructs.Components")
+local Presence = require("Modules.Presence.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
@@ -61,6 +62,19 @@ function TravelSheathSystem:registerEvents()
     end)
 end
 
+---Whether the sheath `s` still belongs to a drive that is on: its ship is there and not virtual, and,
+---unless it is dissolving after the arrival (`out`), its drive is not idle. A ship may stop without
+---telling (a ship that goes virtual keeps its drive, and wakes with it idle), so this is checked, not
+---only heard from `JumpEvents`.
+---@param s { ship: Entity, out: number|nil }
+---@return boolean
+function TravelSheathSystem:stillJumping(s)
+    if not Registry:hasEntity(s.ship) or s.ship:get(Presence.Dormant) then return false end
+    if s.out then return true end
+    local drive = s.ship:get(Constructs.TravelDrive)
+    return drive ~= nil and drive:getState() ~= "idle"
+end
+
 ---@param e EventData
 function TravelSheathSystem:onPreRender(e)
     if not (self.drawer and Registry:hasEntity(self.drawer)) then
@@ -75,7 +89,7 @@ function TravelSheathSystem:onPreRender(e)
     for id, s in pairs(self.sheaths) do
         s.age = s.age + dt
         if s.out then s.out = s.out + dt end
-        if not Registry:hasEntity(s.ship) or (s.out and s.out >= outS) then self.sheaths[id] = nil end
+        if (s.out and s.out >= outS) or not self:stillJumping(s) then self.sheaths[id] = nil end
     end
     -- No eye yet while a new game is still being built behind the loading screen.
     if not CameraManager:getActiveCameraEntity() then return end

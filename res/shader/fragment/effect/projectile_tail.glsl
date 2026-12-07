@@ -122,7 +122,9 @@ void main() {
   // (Smoke pieces butt onto each other: only their sides fade.)
   float ends = isStyle(STYLE_SMOKE) ? saturate(1.2 - ax)
              : smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.92, 1.0, t)) * saturate(1.2 - ax);
-  // Drawn additively and premultiplied (smoke): dimmed by the fog in front
-  outColor = vec4(applyFogLight(c * alpha * ends, pos), coverage * alpha * ends);
+  // Drawn additively, dimmed by the fog in front; the smoke premultiplied, hiding
+  // the fog's light behind it by its coverage and taking on the light in front
+  vec4 layer = vec4(c * alpha * ends, coverage * alpha * ends);
+  outColor = isStyle(STYLE_SMOKE) ? applyFogPremult(layer, pos) : vec4(applyFogLight(layer.rgb, pos), layer.a);
   FRAGMENT_CORRECT_DEPTH;
 }

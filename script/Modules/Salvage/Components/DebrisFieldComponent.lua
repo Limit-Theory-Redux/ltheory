@@ -1,4 +1,5 @@
 local Component = require("Core.ECS.Component")
+local SimClock = require("Shared.Helpers.SimClock")
 
 ---The pieces a hull broke into, drifting apart from where it broke (`DebrisFieldSystem`): what it was
 ---(its mesh cut into pieces, `HullCutter`, its material and scale), where and how it moved when it
@@ -13,7 +14,7 @@ local Component = require("Core.ECS.Component")
 ---@field rotation Quat The hull's when it broke
 ---@field origin Position Where it broke
 ---@field velocity Vec3d How it moved then
----@field brokeAt number `Engine:getTime()`
+---@field brokeAt number `SimClock`
 ---@field wreckId integer|nil Its wreck's entity id, once it has one
 ---@field shown number Share of the pieces still there (salvage takes the smallest first), 0..1
 ---@field chunks Entity[] The pieces built, while it is in view (the first the largest)
@@ -28,7 +29,7 @@ local DebrisFieldComponent = Subclass("DebrisFieldComponent", Component, functio
     self.rotation = spec.rotation
     self.origin = spec.origin
     self.velocity = spec.velocity
-    self.brokeAt = spec.brokeAt or Engine:getTime()
+    self.brokeAt = spec.brokeAt or SimClock:now()
     self.wreckId = nil
     self.shown = 1
     self.chunks = {}
@@ -36,7 +37,7 @@ end)
 
 ---@return number Seconds since it broke
 function DebrisFieldComponent:getAge()
-    return Engine:getTime() - self.brokeAt
+    return SimClock:now() - self.brokeAt
 end
 
 ---@return boolean Whether its pieces are built

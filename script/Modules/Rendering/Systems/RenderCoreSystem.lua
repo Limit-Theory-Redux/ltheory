@@ -68,6 +68,17 @@ end
 local MOTION_BLUR_REACH = 4           -- radial blur streak length, x the setting's
 local MOTION_ABERRATION_SPLIT = 0.016 -- red/blue split, share of the distance from the centre
 
+-- The filter/colorgrade shader's `mode` of each grade (Custom and any other: Neutral's)
+local COLOR_GRADE_IDS = {
+    [Enums.ColorGrades.Neutral]   = 0,
+    [Enums.ColorGrades.Cinematic] = 1,
+    [Enums.ColorGrades.Space]     = 2,
+    [Enums.ColorGrades.Warm]      = 3,
+    [Enums.ColorGrades.Cool]      = 4,
+    [Enums.ColorGrades.Vibrant]   = 5,
+    [Enums.ColorGrades.Bleach]    = 6,
+}
+
 ---@class RenderCoreSystem
 ---@overload fun(self): RenderCoreSystem
 ---@overload fun(): RenderCoreSystem
@@ -244,6 +255,11 @@ function RenderCoreSystem:getCullStats()
 end
 
 function RenderCoreSystem:initializeBuffers()
+    -- The pass descriptions made for the old buffers hold views of them: drop them with the buffers,
+    -- or every reallocation keeps its set alive.
+    for _, spec in pairs(self.passes or {}) do spec.descs = {} end
+    for _, buffer in pairs(self.buffers or {}) do self.passDescCache[buffer] = nil end
+
     local function create(x, y, fmt)
         local t = Tex2D.Create(x, y, fmt, { mips = true })
         -- A depth buffer has nothing to clear here (the opaque pass clears it).
@@ -579,7 +595,12 @@ function RenderCoreSystem:handleResize()
         self.ssResX, self.ssResY = ssx, ry * ssRate
         self.dsResX, self.dsResY = dsx, ry / self.settings.downSampleRate
         self:initializeBuffers()
+        -- A shot's set is up to three times the window on each axis: free it (and the window's set
+        -- it replaced) now rather than whenever the collector gets to it, or two shots in a row could
+        -- keep several sets in GPU memory at once.
+        if self.shotFrame or self.lastShotFrame then collectgarbage("collect") end
     end
+    self.lastShotFrame = self.shotFrame
 
     -- Post-processing samples explicit mip views (`downsampleForPost` picks the level)
     self.level = 0
@@ -2184,22 +2205,7 @@ function RenderCoreSystem:colorgrade()
     local mode = settings.mode
     if self.photoFx.active and self.photoFx.grade then mode = self.photoFx.grade end
 
-    local modeId = 0
-    if mode == Enums.ColorGrades.Neutral then
-        modeId = 0
-    elseif mode == Enums.ColorGrades.Cinematic then
-        modeId = 1
-    elseif mode == Enums.ColorGrades.Space then
-        modeId = 2
-    elseif mode == Enums.ColorGrades.Warm then
-        modeId = 3
-    elseif mode == Enums.ColorGrades.Cool then
-        modeId = 4
-    elseif mode == Enums.ColorGrades.Vibrant then
-        modeId = 5
-    elseif mode == Enums.ColorGrades.Bleach then
-        modeId = 6
-    end
+    local modeId = COLOR_GRADE_IDS[mode] or 0
 
     self:applyFilter('colorgrade', function(p)
         p.mode = modeId

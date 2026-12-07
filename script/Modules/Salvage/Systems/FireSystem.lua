@@ -6,6 +6,7 @@ local Salvage = require("Modules.Salvage.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
+local SimClock = require("Shared.Helpers.SimClock")
 
 ---Fires on burning hulls: a few plumes jetting out of breaches in a wreck's hulk, carried with it as
 ---it drifts and tumbles, flickering, lighting the hull orange, and dying down over their last
@@ -69,7 +70,7 @@ local function render(entity, blendMode)
     m[8], m[9], m[10], m[11] = dir.x, dir.y, dir.z, 0
     m[12], m[13], m[14], m[15] = pos.x + dir.x * half - eye.x, pos.y + dir.y * half - eye.y, pos.z + dir.z * half - eye.z, 1
     local user = d.drawUser
-    user[0], user[1], user[2], user[3] = Engine:getTime() % 1000, fire.strength, fire.seed, fire.style
+    user[0], user[1], user[2], user[3] = SimClock:now() % 1000, fire.strength, fire.seed, fire.style
     user[4], user[5] = fire.halfWidth, half
     pass:drawMesh(plumeMesh)
 end
@@ -87,13 +88,13 @@ end
 ---Sets a hull burning until `untilTime`: a few plumes out of breaches round it (`count` of them, by
 ---default one to three; `style` a `FireSystem.Style`, by default fire; `size` scales their length).
 ---@param hull Entity With a rigid body
----@param untilTime number `Engine:getTime()` when the fires go out
+---@param untilTime number `SimClock` when the fires go out
 ---@param opts { count: integer|nil, style: integer|nil, size: number|nil }|nil
 ---@return Entity[] fires The plumes lit
 function FireSystem:ignite(hull, untilTime, opts)
     local rbc = hull:get(Physics.RigidBody)
     local body = rbc and rbc:getRigidBody()
-    if not body or untilTime <= Engine:getTime() then return {} end
+    if not body or untilTime <= SimClock:now() then return {} end
     opts = opts or {}
     local style = opts.style or FireSystem.Style.Fire
     local light = STYLE_LIGHT[style]
@@ -139,7 +140,7 @@ end
 ---gone, or whose time is up, goes out.
 function FireSystem:onPreRender()
     if #self.fires == 0 then return end
-    local now = Engine:getTime()
+    local now = SimClock:now()
     local kept = {}
     for _, entity in ipairs(self.fires) do
         local fire = Registry:hasEntity(entity) and entity:get(Salvage.Fire)
