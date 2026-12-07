@@ -12,6 +12,7 @@ local HullField = require("Shared.Helpers.HullField")
 local DriveTraceSystem = require("Modules.Constructs.Systems.DriveTraceSystem")
 local HullFieldAtlas = require("Shared.Helpers.HullFieldAtlas")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
+local NebulaCloudComponent = require("Modules.CelestialObjects.Components.NebulaCloudComponent")
 local ffi = require("ffi")
 
 ---The sheath of a ship under its travel drive (Config.render.travelFx.sheath): its own hull drawn
@@ -155,8 +156,6 @@ end
 function TravelSheathSystem:fillVolumes()
     local volumes = RenderCoreSystem.travelVolumes
     for i = #volumes, 1, -1 do volumes[i] = nil end
-    RenderCoreSystem.travelVolumeFields.low = HullField.LOW
-    RenderCoreSystem.travelVolumeFields.span = HullField.SPAN
     if not next(self.sheaths) then
         -- No ship under way: only the trails near the eye.
         self:trailVolumes(volumes, RenderCoreSystem:travelVolumeQuality(), CameraManager:getEye())
@@ -290,7 +289,8 @@ local shader, DrawBlock
 local pathMesh, pathShader, PathBlock
 
 -- The nebula's density and colour at camera-relative (x, y, z): the local clouds' blobs near the
--- eye (RenderCoreSystem.nebulaBlobs), soft ellipsoids, the carving ones taking theirs away.
+-- eye (RenderCoreSystem.nebulaBlobs), each with its cloud's soft profile
+-- (NebulaCloudComponent.blobProfile), the carving ones taking theirs away.
 ---@return number r, number g, number b, number density
 local function nebulaAt(x, y, z)
     local blobs = RenderCoreSystem.nebulaBlobs
@@ -298,10 +298,8 @@ local function nebulaAt(x, y, z)
     local sum, r, g, b, keep = 0, 0, 0, 0, 1
     for i = 1, #blobs do
         local o = blobs[i]
-        local qx, qy, qz = (x - o.x) / o.radii.x, (y - o.y) / o.radii.y, (z - o.z) / o.radii.z
-        local r2 = qx * qx + qy * qy + qz * qz
-        if r2 < 1 then
-            local w = (1 - r2) * (1 - r2)
+        local w = NebulaCloudComponent.blobProfile(x - o.x, y - o.y, z - o.z, o.radii)
+        if w > 0 then
             if o.density > 0 then
                 local d = w * o.density
                 sum, r, g, b = sum + d, r + o.color.x * d, g + o.color.y * d, b + o.color.z * d

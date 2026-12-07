@@ -190,10 +190,8 @@ function RenderCoreSystem:registerVars()
     -- lo, hi (its field's corners, mesh space), nx, ny, nz (the field's cells), slotX, slotY (where
     -- its slot starts in Shared/Helpers/HullFieldAtlas), steps (the most its gas takes), strength,
     -- stretch (half lengths), dissolve (0..1), ball (0..1: a cocoon round the ship rather than the
-    -- spear) }. `travelVolumeFields`: the fields' range
-    -- (`low`, `span`, radii).
+    -- spear) }.
     self.travelVolumes   = {}
-    self.travelVolumeFields = { low = -1, span = 5 }
     self.fogVolumeTint   = { 0, 0, 0 }
     self.fogVolumeFlash  = { 1, 1, 1 }
 
@@ -1977,8 +1975,8 @@ function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label)
     p.time = Engine:getTime() % 1000
     p.march.x, p.march.y, p.march.z = q.stepRadii, q.skip, q.temporal and (targets.frame % 2) or -1
     p.atlasSize.x, p.atlasSize.y, p.atlasSize.z = HullFieldAtlas.size()
-    local fields = self.travelVolumeFields
-    p.fieldRange.x, p.fieldRange.y = fields.low, fields.span
+    local HullField = require("Shared.Helpers.HullField")
+    p.fieldRange.x, p.fieldRange.y = HullField.LOW, HullField.SPAN
     local residual = Config.render.travelFx.sheath.volume.residual
     p.march.w, p.fieldRange.z = residual.length, residual.density
     -- The structure of space the drive trails light up, anchored to the world: the eye's place in

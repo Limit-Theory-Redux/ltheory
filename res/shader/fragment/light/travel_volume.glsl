@@ -205,12 +205,7 @@ vec2 cloud(int k, vec3 lp, float u, float x, float y, float rho, float stretch, 
 // The gas's colour at mesh-space `lp`: patches of the drive's palette (include/travel_palette),
 // blended smoothly from one to the next and drifting back with the gas, over its deep blue-violet.
 vec3 gasColor(vec3 lp, float R, float seed) {
-  float h = noise4(lp / R * vec3(0.45, 0.45, 0.18) + vec3(0.0, 0.0, -time * 0.9) + seed * 5.0).b;
-  float x = clamp(h * 1.25 - 0.1, 0.0, 0.999) * 6.0;
-  float i = floor(x);
-  vec3 a = travelColor((i + 0.5) / 6.0), b = travelColor((min(i + 1.0, 5.0) + 0.5) / 6.0);
-  vec3 patch = mix(a, b, smoothstep(0.0, 1.0, fract(x))) * 0.8;
-  return mix(vec3(0.22, 0.3, 1.0), patch, 0.7);
+  return travelGasColor(noise4(lp / R * vec3(0.45, 0.45, 0.18) + vec3(0.0, 0.0, -time * 0.9) + seed * 5.0).b);
 }
 
 // The fine streaks racing back through the gas: long along the ship, a hair across.
@@ -314,9 +309,7 @@ float trailGas(int k, vec3 p, float rad, out vec3 col) {
   float wisps = smoothstep(0.38 + 0.15 * age + 0.2 * edge, 0.85, n);
   float ends = smoothstep(0.0, 6.0 * w, fromA) * smoothstep(0.0, 6.0 * w, L - fromA);
   float fade = (1.0 - age) * (1.0 - age);
-  float h = clamp(wv.b * 1.3 - 0.15, 0.0, 0.999) * 5.0, hi = floor(h);
-  vec3 hue = mix(travelColor((hi + 0.5) / 6.0), travelColor((min(hi + 1.0, 5.0) + 0.5) / 6.0), smoothstep(0.0, 1.0, h - hi));
-  col = mix(vec3(0.22, 0.3, 1.0), hue * 0.8, 0.7) * 0.6 * volumeLook[k].x;
+  col = travelGasColor(wv.b) * 0.6 * volumeLook[k].x;
   return volumeShape[k].y * profile * wisps * ends * fade / r0;
 }
 
