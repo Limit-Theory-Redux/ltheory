@@ -14,6 +14,8 @@ local ExplosionEffect     = require("Modules.Constructs.Components.ExplosionEffe
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 
 local V = CinematicShot.vec
+-- Seconds of film one frame moves at most
+local MAX_DT = 0.1
 -- Subjects remembered as filmed, for the repeat penalty
 local MEMORY = 4
 
@@ -64,7 +66,6 @@ function CinematicDirector:registerVars()
     self.blendTime = 0
     -- The camera as last placed
     self.eye, self.look, self.up, self.fov = nil, nil, nil, 50
-    self.lastTime = nil
     self.attract = false
 end
 
@@ -89,7 +90,6 @@ function CinematicDirector:start(attract)
     self.active = true
     self.shot = nil
     self.scanTimer = 0
-    self.lastTime = nil
     self:applyLook()
     Log.Info("CinematicDirector: on%s", self.attract and " (attract)" or "")
 end
@@ -369,13 +369,12 @@ function CinematicDirector:remember(entity)
 end
 
 --- Advances the film: scans, changes shots, and places the camera. Call once a
---- frame before the scene renders; it keeps wall-clock time (it films a paused
---- sim too).
-function CinematicDirector:update()
+--- frame before the scene renders.
+---@param realDt number wall-clock seconds since the last frame (it films a paused sim too)
+function CinematicDirector:update(realDt)
     if not self.active then return end
-    local now = Engine:getTime()
-    local dt = self.lastTime and math.min(now - self.lastTime, 0.1) or 0
-    self.lastTime = now
+    -- A long frame (a hitch) moves the shot no further than this
+    local dt = math.min(realDt, MAX_DT)
     local cfg = Config.render.cinematic
 
     self.scanTimer = self.scanTimer - dt

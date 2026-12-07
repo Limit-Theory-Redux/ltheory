@@ -12,7 +12,7 @@ Camera controllers live in `script/Modules/Cameras/Managers/CameraControllers/`.
 
 ## Photo mode
 
-`PhotoModeSystem` (`Modules/Cameras/Systems`) is the game's photo mode, on `O` (`PhotoActions`). It pauses the sim, hides the HUD and makes a camera of its own where the view is. That camera is a `FreeCameraController` with `wallClock` set, so it flies on wall-clock time while the sim's frame time is 0. It flies with the free camera's keys and rolls with Q and E. Its speed is a share of the distance to what the view was on, so a camera opened next to a fighter moves slowly and one opened on a planet moves fast. The wheel sets its own field of view through `CameraManager:setFovOverride`. `CameraManager:setSteady` keeps the speed shake off the view.
+`PhotoModeSystem` (`Modules/Cameras/Systems`) is the game's photo mode, on `O` (`PhotoActions`). It pauses the sim, hides the HUD and makes a camera of its own where the view is. Its `FreeCameraController` isn't the camera entity's controller: `PhotoModeSystem:handleInput` drives it with the game's wall-clock frame time, since the sim's is 0 while paused. The same `realDt` drives the cinematic director's `update`. It flies with the free camera's keys and rolls with Q and E. Its speed is a share of the distance to what the view was on, so a camera opened next to a fighter moves slowly and one opened on a planet moves fast. The wheel sets its own field of view through `CameraManager:setFovOverride`. `CameraManager:setSteady` keeps the speed shake off the view.
 
 The look goes through RenderCoreSystem's `photoFx` table, which the post chain reads on top of the player's settings and never saves:
 

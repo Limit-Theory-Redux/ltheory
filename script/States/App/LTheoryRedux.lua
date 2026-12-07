@@ -1009,7 +1009,7 @@ function LimitTheoryRedux:onRender(data)
         -- core first; the HmGui pages draw on top via Gui:draw below.
         if self.menuWorld then
             if CinematicDirector:isActive() then
-                CinematicDirector:update()
+                CinematicDirector:update(self.realDt or 0)
             else
                 self:updateMenuCamera(data:deltaTime())
             end
@@ -1022,7 +1022,7 @@ function LimitTheoryRedux:onRender(data)
         return
     end
 
-    CinematicDirector:update()
+    CinematicDirector:update(self.realDt or 0)
     CelestialLightingSystem:update(self.starEntity)
     local overlay = self:updateAutopilotOverlay()
 
@@ -1129,6 +1129,8 @@ function LimitTheoryRedux:onInput(data)
     local now = Engine:getTime()
     local realDt = self.lastInputTime and (now - self.lastInputTime) or 0
     self.lastInputTime = now
+    -- The render of the frame keeps it (the cinematic camera)
+    self.realDt = realDt
 
     if self:handleAppInput() then return end
 

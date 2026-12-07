@@ -1,7 +1,6 @@
 local Registry             = require("Core.ECS.Registry")
 local CameraManager        = require("Modules.Cameras.Managers.CameraManager")
 local FilmCamera           = require("Modules.Cameras.Managers.FilmCamera")
-local CameraDataComponent  = require("Modules.Cameras.Components.CameraDataComponent")
 local FreeCameraController = require("Modules.Cameras.Managers.CameraControllers.FreeCameraController")
 local RenderCoreSystem     = require("Modules.Rendering.Systems.RenderCoreSystem")
 local PhysicsComponents    = require("Modules.Physics.Components")
@@ -18,6 +17,7 @@ local GRAINS = { 0, 0.02, 0.045, 0.08 }
 local GRAIN_NAMES = { "Off", "Fine", "Medium", "Heavy" }
 
 local EXPOSURE_STEP = 2 ^ (1 / 3) -- a third of a stop
+local MAX_CAMERA_DT = 0.1         -- seconds of camera motion one frame moves at most
 local APERTURE_STEP = 1.25
 
 local PANEL_COLOR = Color(0.02, 0.03, 0.05, 0.72)
@@ -90,6 +90,7 @@ function PhotoModeSystem:enter(subject)
 
     self.fov = CameraManager:getFov()
     self.film:take()
+    self.controller:enable()
     CameraManager:setFovOverride(self.fov)
 
     self.wasPaused = GameState.paused
@@ -114,6 +115,7 @@ end
 function PhotoModeSystem:exit()
     if not self.active then return end
     self.active = false
+    self.controller:disable()
     self.film:release()
     if not self.wasPaused then GameState:Unpause() end
     Log.Info("PhotoModeSystem: off")
@@ -131,9 +133,9 @@ function PhotoModeSystem:ensureController()
         slowMultiplier   = cfg.slowMultiplier,
         rollSpeed        = cfg.rollSpeed,
         mouseSensitivity = cfg.mouseSensitivity,
-        wallClock        = true,
     })
-    entity:get(CameraDataComponent):setController(self.controller)
+    -- Not the camera's controller: CameraSystem would drive it with the sim's
+    -- frame time, 0 while paused; handleInput drives it with the wall clock's.
 end
 
 --- Forgets the camera (its entity goes with the scene): the next photo mode makes a new one.
@@ -168,10 +170,12 @@ local PRESS_ACTIONS = {
     "DepthOfField", "FocusPick", "Grade", "Vignette", "Grain", "Letterbox", "Reset", "HidePanel", "HiResShot",
 }
 
---- Photo mode's keys; the camera's own (CameraActions) run in its controller.
----@param realDt number wall-clock seconds since the last frame
+--- Photo mode's keys, and its camera's (CameraActions, in its controller).
+---@param realDt number wall-clock seconds since the last frame (the sim is paused)
 function PhotoModeSystem:handleInput(realDt)
     if not self.active then return end
+    -- A long frame (the hi-res shot's) must not throw the camera
+    self.controller:onInput(math.min(realDt, MAX_CAMERA_DT))
     for _, action in pairs(PhotoActions) do action:update(realDt) end
 
     -- The wheel changes the lens: narrower (in) or wider (out)
