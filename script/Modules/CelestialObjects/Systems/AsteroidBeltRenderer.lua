@@ -32,6 +32,8 @@ local MAX_DRAWN_PER_FRAME = 5000
 local benchRenderDistSq = nil
 --- Chunk count (angular sectors)
 local CHUNK_COUNT = 32
+--- Ore looks the belt shader's block holds (include/asteroid_instance AS_ORE_LOOKS)
+local ORE_LOOKS = 8
 
 --- Worker threads for the Rust belt cull: env LTHEORY_BELT_WORKERS wins
 --- (testing), else Config.render.belt.workers. 0 or 1 = single-threaded.
@@ -202,6 +204,10 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
     local PhysicsComponents = require("Modules.Physics.Components")
     local shader = Cache.Shader('wvp_instanced_asteroid', 'material/asteroid_proc_instanced')
     local params = shader:blockType('InstanceParams')
+    -- The ores' looks, the same in every draw: written once, copied into each block
+    local template = ffi.new(params)
+    AsteroidOre.writeLooks(template.oreLooks, ORE_LOOKS)
+    local blockSize = ffi.sizeof(params)
     local rockTex = Cache.Texture('rock')
     rockTex:genMipmap()
 
@@ -339,6 +345,7 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
                 pass:setBindGroup(1, g.matBindGroup)
                 pass:setBindGroup(2, g.instBindGroup)
                 local p = pass:alloc(params)
+                ffi.copy(p, template, blockSize)
                 p.originRelEye.x = entPosX - eyeX
                 p.originRelEye.y = entPosY - eyeY
                 p.originRelEye.z = entPosZ - eyeZ

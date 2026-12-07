@@ -188,4 +188,20 @@ function AsteroidOre.writeMaterial(mat, itemId, richness, veins)
     end
 end
 
+--- Every ore look (config `looks`) into `out`, three vec4 (12 floats) per look
+--- index, as include/asteroid_instance's `oreLooks` reads them: the ore mineral's
+--- colour and metal (1 or 0), the stain's colour and strength, the gangue.
+---@param out ffi.cdata* float*, room for `maxLooks` looks
+---@param maxLooks integer
+function AsteroidOre.writeLooks(out, maxLooks)
+    for name, look in pairs(cfg().looks) do
+        local i = look.index
+        assert(i < maxLooks, string.format("AsteroidOre: look %s index %d, the shader holds %d", name, i, maxLooks))
+        local b, sp, st, g = i * 12, look.speck, look.stain, look.gangue
+        out[b + 0], out[b + 1], out[b + 2], out[b + 3] = sp[1], sp[2], sp[3], look.metal and 1 or 0
+        out[b + 4], out[b + 5], out[b + 6], out[b + 7] = st[1], st[2], st[3], look.stainAmount or 0
+        out[b + 8], out[b + 9], out[b + 10], out[b + 11] = g[1], g[2], g[3], 0
+    end
+end
+
 return AsteroidOre

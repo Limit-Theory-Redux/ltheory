@@ -11,16 +11,8 @@
 
 #include vertex
 
-// Group 2: the per-draw block (`pass:alloc`) and the instance data texture.
-#group 2
-layout(std140) uniform InstanceParams {
-  vec3 originRelEye;
-  vec4 spinClock;   // x seconds into the spin cycle
-  vec4 surfA;
-  vec4 surfB;
-  vec4 surfC;
-  vec4 veinXform;   // the variant's mesh in its vein volume: xyz centre, w scale
-};
+// Group 2: the per-draw block (include/asteroid_instance) and the instance data texture.
+#include asteroid_instance
 uniform sampler2D instanceDataTex;
 
 layout(location = 10) in uint instanceIndex;

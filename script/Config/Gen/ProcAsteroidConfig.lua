@@ -116,7 +116,8 @@ Config.gen.asteroids = {
         -- with a sheen; the oxidation stain round the veins (rust, malachite) and how strong; and the
         -- rock compositions the ore is found in
         looks = {
-            -- index: the belt shader's tables (asteroid_proc_instanced ORE_*), in this order.
+            -- index: the slot in the belt shader's `oreLooks` (include/asteroid_instance, at most
+            -- AS_ORE_LOOKS); looks may share one.
             -- speck: the ore mineral, the bulk of a rich rock's veins (specular hematite, chalcopyrite,
             -- bauxite, beryl, thorianite); kept apart from the rock in brightness, not only in hue
             SilicateOre  = { index = 0, gangue = { 0.62, 0.60, 0.56 }, speck = { 0.66, 0.64, 0.58 },

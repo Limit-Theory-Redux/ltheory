@@ -5,7 +5,6 @@
 #include color
 #include math
 #include draw_block
-#include asteroid_surface
 
 #define scale (drawScale.x)
 
@@ -26,43 +25,16 @@ layout(std140) uniform MaterialParams {
 uniform sampler2D texDiffuse;
 uniform sampler3D texVeins;   // AsteroidProcMesh.bakeVeins
 
+#include asteroid_surface
+
 void main() {
   vec3 N = normalize(normal);
   float fdmLo, fdmHi, fdmT;
   getFDMParams(fdmLo, fdmHi, fdmT);
-  vec3 fdmPos = scale * vertPos.xyz;
   // How close the rock is: 1 while its fine detail spans pixels, 0 once a pixel
   // covers more of it than the detail is wide (then the costly layers are skipped)
   float near = 1.0 - smoothstep(0.004, 0.015, length(fwidth(vertPos.xyz)));
-  // Gradients taken here, in uniform control flow, for the sampling in the branches
-  vec3 gx = dFdx(fdmPos);
-  vec3 gy = dFdy(fdmPos);
-  vec3 pLo = fdmLo * fdmPos;
-  vec4 fdmColor;
-  if (near > 0.0) {
-    // Blended triplanar at both detail frequencies (see asTriWeights)
-    vec3 tw = asTriWeights(vertNormal);
-    vec3 pHi = fdmHi * fdmPos;
-    vec3 lx = gx * fdmLo, ly = gy * fdmLo, hx = gx * fdmHi, hy = gy * fdmHi;
-    vec4 texLo = textureGrad(texDiffuse, pLo.yz, lx.yz, ly.yz) * tw.x
-               + textureGrad(texDiffuse, pLo.zx, lx.zx, ly.zx) * tw.y
-               + textureGrad(texDiffuse, pLo.xy, lx.xy, ly.xy) * tw.z;
-    vec4 texHi = textureGrad(texDiffuse, pHi.yz, hx.yz, hy.yz) * tw.x
-               + textureGrad(texDiffuse, pHi.zx, hx.zx, hy.zx) * tw.y
-               + textureGrad(texDiffuse, pHi.xy, hx.xy, hy.xy) * tw.z;
-    fdmColor = mix(texLo, texHi, fdmT);
-  } else {
-    // Far: one projection (the normal's dominant axis), the low frequency
-    vec3 an = abs(vertNormal);
-    vec3 lx = gx * fdmLo, ly = gy * fdmLo;
-    if (an.x >= an.y && an.x >= an.z) fdmColor = textureGrad(texDiffuse, pLo.yz, lx.yz, ly.yz);
-    else if (an.y >= an.z) fdmColor = textureGrad(texDiffuse, pLo.zx, lx.zx, ly.zx);
-    else fdmColor = textureGrad(texDiffuse, pLo.xy, lx.xy, ly.xy);
-  }
-  // The texture's luminance around 1 (the rock texture averages ~0.4 linear)
-  // The texture's detail around 1: its luminance over its own average (the last mip)
-  float texAvg = lum(linear(textureLod(texDiffuse, vec2(0.5), 16.0).xyz));
-  float detail = clamp(lum(linear(fdmColor.xyz)) / max(texAvg, 1e-3), 0.0, 2.5);
+  float detail = asDetail(scale * vertPos.xyz, vertNormal, near, fdmLo, fdmHi, fdmT);
   float ao = uv.x;
 
   // Relief finer than the mesh: grit, crests and pits on every face
