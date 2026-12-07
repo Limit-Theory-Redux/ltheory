@@ -1297,10 +1297,14 @@ function LimitTheoryRedux:onInput(data)
     GeneralActions.AutoPilotToggle:update(dt)
     GeneralActions.Regenerate:update(dt)
     GeneralActions.ReloadShaders:update(dt)
-    GeneralActions.QuickSave:update(dt)
-    GeneralActions.QuickLoad:update(dt)
-    if GeneralActions.QuickSave:isPressed() then self:quickSave() end
-    if GeneralActions.QuickLoad:isPressed() then self:quickLoad() end
+    -- Only where a game can be saved: a testbed scenario binds these keys to its own actions (the
+    -- Weapon Testbed's AI toggle and trigger).
+    if not (self.scenario and self.scenario.setup) then
+        GeneralActions.QuickSave:update(dt)
+        GeneralActions.QuickLoad:update(dt)
+        if GeneralActions.QuickSave:isPressed() then self:quickSave() end
+        if GeneralActions.QuickLoad:isPressed() then self:quickLoad() end
+    end
 
     if GeneralActions.CycleMapMode:isPressed() then
         self.mapMode = (self.mapMode + 1) % 3
