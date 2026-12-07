@@ -702,20 +702,6 @@ function LimitTheoryRedux:generateUniverse(ruleset)
     self:materializeUniverse()
 end
 
---- New Game's galaxy settings; under LTHEORY_CAPTURE, LTHEORY_GALAXY_COUNT (an exact number of systems) and
---- LTHEORY_GALAXY_DIMS (2 or 3) override them, to measure a large galaxy.
----@return table
-function LimitTheoryRedux:galaxySettings()
-    local settings = GameState.gen.galaxy
-    local count, dims = tonumber(os.getenv("LTHEORY_GALAXY_COUNT") or ""), tonumber(os.getenv("LTHEORY_GALAXY_DIMS") or "")
-    if not os.getenv("LTHEORY_CAPTURE") or not (count or dims) then return settings end
-    local copy = {}
-    for k, v in pairs(settings) do copy[k] = v end
-    copy.count = count or copy.count
-    copy.dimensions = dims or copy.dimensions
-    return copy
-end
-
 --- Generate a galaxy from `self.seed` and New Game's galaxy settings, and the universe of its start
 --- system (`UniverseManager:createGalaxy`, `createGalaxySystem`). The galaxy is plain data, kept as
 --- `self.galaxy` (what a save stores: `GalaxyGraph:toData`, `States/GameSave`).
@@ -731,7 +717,9 @@ function LimitTheoryRedux:generateGalaxy(ruleset, load)
     else
         -- The galaxy's seed: a plain number from the game's seed (as New Game's preview has it).
         local galaxySeed = require("Config.Gen.Rulesets.Galaxy.GalaxySettings").galaxySeed(self.seed)
-        self.galaxy = UniverseManager:createGalaxy(ruleset, galaxySeed, self:galaxySettings())
+        -- New Game's galaxy settings, unless the scenario brings its own.
+        local settings = self.scenario and self.scenario.galaxySettings or GameState.gen.galaxy
+        self.galaxy = UniverseManager:createGalaxy(ruleset, galaxySeed, settings)
         self.galaxySystem = self.galaxy.start
     end
     local clock = TimeStamp.Now()
@@ -1222,8 +1210,6 @@ function LimitTheoryRedux:onRender(data)
         local now = Engine:getTime()
         local realDt = self.lastMapRender and math.min(now - self.lastMapRender, 0.1) or 0
         self.lastMapRender = now
-        -- A capture steps the map's clock evenly, so its fades and flights land on the same frames.
-        if self.captureMode then realDt = 1 / 60 end
         local map = self:map()
         map:prepare(realDt)
         -- Under the map, the system's scene through the map's camera, when its view shows it.
@@ -1346,28 +1332,6 @@ function LimitTheoryRedux:setMapMode(mode)
     end
 end
 
---- Scripted map views for captures: LTHEORY_MAP="<frame>:<actions>;..." runs `MapView:script`'s actions
---- at those frames of the game (counted from its first input), `open` and `close` opening and closing
---- the map.
-function LimitTheoryRedux:runMapScript()
-    if self.mapScript == nil then
-        self.mapScript = false
-        local spec = os.getenv("LTHEORY_MAP")
-        if spec then
-            self.mapScript = {}
-            for frame, actions in spec:gmatch("(%d+):([^;]+)") do self.mapScript[tonumber(frame)] = actions end
-        end
-        self.mapScriptFrame = 0
-    end
-    if not self.mapScript then return end
-    self.mapScriptFrame = self.mapScriptFrame + 1
-    local actions = self.mapScript[self.mapScriptFrame]
-    if not actions then return end
-    Log.Info("LTHEORY_MAP frame %d: %s", self.mapScriptFrame, actions)
-    if actions:find("open") and self.mapMode ~= 2 then self:setMapMode(2) end
-    if self:map():script(actions) == "close" and self.mapMode ~= 0 then self:setMapMode(0) end
-end
-
 --- Whether a map's selection is somewhere the autopilot can go: anything but nothing or the player's own ship.
 ---@param entry table|nil A map's selected entry
 ---@return boolean
@@ -1440,7 +1404,6 @@ function LimitTheoryRedux:onInput(data)
         -- M: the galaxy and system map, then the 2D system map, then the flight view.
         self:setMapMode(({ [0] = 2, [2] = 1, [1] = 0 })[self.mapMode])
     end
-    self:runMapScript()
 
     if self.mapClosedFrame and self.mapMode == 0 then
         self.mapClosedFrame = false

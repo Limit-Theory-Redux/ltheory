@@ -119,8 +119,6 @@ local MapView = Class("MapView", function(self, options)
     self.out = {}
     self.labels = { placed = {}, count = 0, grid = {}, frame = 0 }
     self.screen = { x = {}, y = {}, d = {} }
-    self.stats = { frames = 0, cpu = 0 }
-    self.statsEvery = tonumber(os.getenv("LTHEORY_MAP_STATS") or "")
 end)
 
 ---The renderer, made when the map first opens (its shaders compile then).
@@ -716,6 +714,14 @@ local TYPED = { [Button.KeyboardSpace] = " ", [Button.KeyboardMinus] = "-" }
 for c in ("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):gmatch(".") do TYPED[Button["Keyboard" .. c]] = c:lower() end
 for n = 0, 9 do TYPED[Button["KeyboardKey" .. n]] = tostring(n) end
 
+---Sets the search's text: the map keeps in front what matches it.
+---@param query string
+function MapView:setSearch(query)
+    if query == self.filter.query then return end
+    self.filter.query = query
+    self.stylesDirty = self.stylesDirty or "fade"
+end
+
 ---Starts typing into the search.
 function MapView:beginSearch()
     self.filter.searching = true
@@ -1013,7 +1019,6 @@ end
 ---@param dt number Real seconds
 function MapView:prepare(dt)
     if not self.isOpen then return end
-    local clock = self.statsEvery and TimeStamp.Now()
     self.time = self.time + dt
     local r = self:renderer()
     self.rescanIn = (self.rescanIn or 0) - dt
@@ -1033,8 +1038,6 @@ function MapView:prepare(dt)
             f[1], f[2], f[3] = x, y, z
         end
     end
-    -- A scripted turn (`spin`, radians a second), to measure the map while it moves.
-    if self.spin then self.camera.yawTarget = self.camera.yawTarget + self.spin * dt end
     -- Into 2D or back into 3D, over half a second.
     local target = self.flat and 0 or 1
     self.heightScale = self.heightScale + (target - self.heightScale) * math.min(1, dt * 7)
@@ -1071,7 +1074,6 @@ function MapView:prepare(dt)
         self:pick()
         if not sameTarget(before, self.hovered) and (before or self.hovered) then self.labelsDirty = true end
     end
-    if clock then self.stats.cpu = self.stats.cpu + clock:getElapsed() end
 end
 
 ---Whether the view differs from the last frame's: the eye, where it looks, the distance, the screen,
@@ -1149,7 +1151,6 @@ end
 ---@param h number
 function MapView:draw(w, h)
     if not self.isOpen or not self.mapRenderer then return end
-    local clock = self.statsEvery and TimeStamp.Now()
     local cam, d = self.camera, self.data
     local ex, ey, ez = cam.eye[1], cam.eye[2], cam.eye[3]
     local sysA = self.sysAlpha or 1
@@ -1199,17 +1200,6 @@ function MapView:draw(w, h)
     self.mapRenderer:draw(frame)
 
     self:drawOverlay(w, h)
-    if clock then
-        self.stats.cpu = self.stats.cpu + clock:getElapsed()
-        self.stats.frames = self.stats.frames + 1
-        if self.stats.frames >= self.statsEvery then
-            Log.Info("MAP_STATS systems=%d links=%d bodies=%d orbits=%d map_cpu_ms=%.3f render_thread_ms=%.2f gpu_ms=%.2f",
-                d.count, d.graph and #d.graph.links or 0, frame.bodies, frame.orbits,
-                self.stats.cpu * 1000 / self.stats.frames, tonumber(Renderer:statsFrameTimeUs()) / 1000,
-                Renderer:statsGpuAvailable() and tonumber(Renderer:statsGpuTotalUs()) / 1000 or -1)
-            self.stats.frames, self.stats.cpu = 0, 0
-        end
-    end
 end
 
 -- Overlay: labels, the reticles, the mode bar, the legend, the panel ---------------------------
@@ -1826,84 +1816,6 @@ function MapView:drawScale(w, h)
     DrawEx.SimpleLine(x0, y - 5 * k, x0, y + 5 * k, c, 1.5)
     DrawEx.SimpleLine(x1, y - 5 * k, x1, y + 5 * k, c, 1.5)
     MapStyle.text(label, 13, x0, y - 22 * k, length, 16 * k, C.Ink2, 1, F.Number, 0.5)
-end
-
--- Scripted views, for captures --------------------------------------------------------------
-
----Runs a scripted view step (`LTHEORY_MAP`): `actions` separated by commas, each `open`, `close`,
----`mode=<n>`, `galaxy`, `system`, `fly=galaxy|system`, `yaw=<deg>`, `pitch=<deg>`, `dist=<ly>`,
----`zoom=<steps>`, `select=here|<id>|planet|station`, `focus` (fly to the selection).
----@param actions string
----@return string|nil What to do with the map's state: "open" or "close"
-function MapView:script(actions)
-    local result = nil
-    for act in actions:gmatch("[^,]+") do
-        local key, value = act:match("^%s*([%w_]+)=?(.-)%s*$")
-        local cam = self.camera
-        if key == "open" or key == "close" then
-            result = key
-        elseif key == "mode" then
-            self:setMode(tonumber(value) or 1)
-        elseif key == "galaxy" then
-            local d = self.data
-            cam:set(0, d.planeY or 0, 0, (d.radius or 1) * 1.7)
-            self.follow = nil
-        elseif key == "system" then
-            local x, y, z = self:systemCenter()
-            cam:set(x, y, z, (self.sysRadius or 1) * 3.2)
-            self.follow = nil
-        elseif key == "fly" then
-            if value == "galaxy" then self:overview() else self:flyTo({ system = self.here }) end
-        elseif key == "yaw" then
-            cam.yaw, cam.yawTarget = math.rad(tonumber(value) or 0), math.rad(tonumber(value) or 0)
-        elseif key == "pitch" then
-            cam.pitch, cam.pitchTarget = math.rad(tonumber(value) or 45), math.rad(tonumber(value) or 45)
-        elseif key == "dist" then
-            local v = tonumber(value) or 1
-            cam.dist, cam.distTarget = v, v
-        elseif key == "zoom" then
-            local v = tonumber(value) or 0
-            cam.dist = cam.dist * math.exp(-0.25 * v)
-            cam.distTarget = cam.dist
-        elseif key == "select" then
-            if value == "here" then
-                self:select({ system = self.here })
-            elseif value == "planet" or value == "station" then
-                for _, e in ipairs(self.entries) do
-                    if e.kind == value then self:select({ entry = e }); break end
-                end
-            else
-                local id = tonumber(value)
-                if id then
-                    self:select({ system = id })
-                elseif self.data.count > 0 then
-                    -- The farthest reachable system, a long route.
-                    local far, most = nil, -1
-                    for sid, hops in pairs(self.data.hops) do
-                        if hops > most or (hops == most and sid < far) then far, most = sid, hops end
-                    end
-                    self:select({ system = far })
-                end
-            end
-        elseif key == "spin" then
-            self.spin = tonumber(value)
-        elseif key == "flat" then
-            self:setFlat(value ~= "0")
-        elseif key == "filter" then
-            local mode = self.modes[self.mode]
-            local list = mode.legend and mode.legend(self.data) or {}
-            local n = tonumber(value) or 1
-            if list[n] and list[n].key ~= nil then self:setFilter(list[n].key) end
-        elseif key == "search" then
-            self.filter.query = value
-            self.stylesDirty = self.stylesDirty or "fade"
-        elseif key == "view" then
-            self:setView(tonumber(value) or 1)
-        elseif key == "focus" then
-            self:flyTo(self.selected)
-        end
-    end
-    return result
 end
 
 return MapView

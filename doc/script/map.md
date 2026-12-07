@@ -155,3 +155,11 @@ The modes:
 | Tab | fly between the system and the galaxy |
 | Home | the whole galaxy |
 | Enter (autopilot) | fly the ship to the selected body |
+
+## Testing
+
+`Map/MapCaptureTest` (a test app of the game) starts the Galaxy scenario, opens the map and runs a
+script of views over the frames (`LTHEORY_MAP`), with the map's clock stepped evenly, so captures
+show the same views every run. It also logs the map's CPU time (`LTHEORY_MAP_STATS`) and takes the
+galaxy's size from the environment (`LTHEORY_GALAXY_COUNT`, `LTHEORY_GALAXY_DIMS`). Its header lists
+the script's actions.
