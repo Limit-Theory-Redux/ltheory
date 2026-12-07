@@ -52,13 +52,31 @@ local function arrowAt(x, y, size, color)
     end
 end
 
+---@class MenuRuleListArgs
+---@field x number
+---@field y number
+---@field w number
+---@field h number|function|nil a row's height (44)
+---@field pitch fun(): number from one row to the next
+---@field rules fun(): table[] the rules ({ when, mode, hold })
+---@field conditions fun(): table[] the conditions the rules read
+---@field mode fun(id: string): table|nil mode `id`: its name and icon
+---@field dim fun(): boolean
+---@field edit fun(i: integer)
+---@field move fun(i: integer, by: integer)
+---@field remove fun(i: integer)
+---@field editTip string|nil
+---@field upTip string|nil
+---@field downTip string|nil
+---@field removeTip string|nil
+
 ---The list of HUD mode rules in Settings: a row per rule, from the top, each
 ---with its number, "When" and the rule in words (see HudRuleRows.phrase), an
 ---arrow to the mode it shows, and buttons to edit it, move it up or down and
 ---remove it. A rule that doesn't read shows as its text, in red. Rows are
 ---`h` high (a number or a function) and `pitch()` apart; while `dim()` they
 ---are faded (and still work).
----@param args { x: number, y: number, w: number, h: number|function|nil, pitch: fun(): number, rules: fun(): table[], conditions: fun(): table[], mode: fun(id: string): table|nil, dim: fun(): boolean, edit: fun(i: integer), move: fun(i: integer, by: integer), remove: fun(i: integer), editTip: string|nil, upTip: string|nil, downTip: string|nil, removeTip: string|nil }
+---@param args MenuRuleListArgs
 local function RuleList(args)
     local tips = {
         edit = makeToolTip(args.editTip), up = makeToolTip(args.upTip),
@@ -87,44 +105,57 @@ local function RuleList(args)
         return layouts[text]
     end
 
+    -- The rule's mode at the right, before the buttons at `buttonsX`: its
+    -- icon and name, and the arrow to it. Returns where the arrow starts.
+    local function drawMode(ctx, rule, dim, h, buttonsX)
+        local mode = args.mode(rule.mode)
+        local name = mode and mode.name or rule.mode
+        local nameW = math.min(170, widthOf(name, "regular", SIZE, ctx.s))
+        local nameX = buttonsX - 14 - nameW
+        textAt(name, fontFor("regular", SIZE), faded(C.text, dim), nameX, nameW + 4, h)
+        HudModeIcons.draw(mode and mode.icon or "", nameX - 17, h / 2, 24, faded(C.text, dim))
+        local arrowX = nameX - 34 - 18
+        arrowAt(arrowX, h / 2, 14, faded(C.dim, dim))
+        return arrowX
+    end
+
+    -- The rule in words (its `layout`), cut at `right`.
+    local function drawWords(layout, dim, h, right)
+        local x = 40
+        for _, p in ipairs(layout.pieces) do
+            if x >= right then break end
+            local color = p.code and (layout.ok and C.text or BAD) or (p.strong and C.text or C.dim)
+            textAt(p.text, p.font, faded(color, dim), x, right - x, h)
+            x = x + p.w
+        end
+    end
+
+    -- Rule `i`'s buttons, `size` square from `buttonsX`: edit, up, down and
+    -- remove. Returns whether each was clicked.
+    local function drawButtons(ctx, i, count, h, size, buttonsX)
+        local by = (h - size) / 2
+        local function button(k, glyph, enabled)
+            return glyphButton(MenuStyle.inside(ctx), buttonsX + (k - 1) * (size + BUTTON_GAP), by, size,
+                glyph, enabled, tips[glyph])
+        end
+        return button(1, "edit", true), button(2, "up", i > 1), button(3, "down", i < count),
+            button(4, "remove", true)
+    end
+
     return widget(function(self, ctx)
         local rules, conditions = args.rules(), args.conditions()
         local pitch, dim, h = args.pitch(), args.dim(), value(args.h) or 44
         local size = math.min(BUTTON, h - 8)
         local buttonsX = args.w - EDGE - 4 * size - 3 * BUTTON_GAP
         for i, rule in ipairs(rules) do
-            local y = args.y + (i - 1) * pitch
-            MenuStyle.beginAt(ctx, args.x, y, args.w, h)
+            MenuStyle.beginAt(ctx, args.x, args.y + (i - 1) * pitch, args.w, h)
             Gui:setBackgroundColor(C.cell)
             Gui:setBorderWidth(1)
             Gui:setBorderColor(C.bandRule)
             textAt(tostring(i), fontFor("light", NUMBER_SIZE), faded(C.dim, dim), 14, 30, h)
-            -- the mode, at the right before the buttons
-            local mode = args.mode(rule.mode)
-            local name = mode and mode.name or rule.mode
-            local nameW = math.min(170, widthOf(name, "regular", SIZE, ctx.s))
-            local nameX = buttonsX - 14 - nameW
-            textAt(name, fontFor("regular", SIZE), faded(C.text, dim), nameX, nameW + 4, h)
-            HudModeIcons.draw(mode and mode.icon or "", nameX - 17, h / 2, 24, faded(C.text, dim))
-            local arrowX = nameX - 34 - 18
-            arrowAt(arrowX, h / 2, 14, faded(C.dim, dim))
-            -- the rule in words, cut where the arrow starts
-            local layout = layoutOf(rule.when or "", conditions, ctx.s)
-            local x, right = 40, arrowX - 10
-            for _, p in ipairs(layout.pieces) do
-                if x >= right then break end
-                local color = p.code and (layout.ok and C.text or BAD) or (p.strong and C.text or C.dim)
-                textAt(p.text, p.font, faded(color, dim), x, right - x, h)
-                x = x + p.w
-            end
-            -- the buttons
-            local by = (h - size) / 2
-            local function button(k, glyph, enabled)
-                return glyphButton(MenuStyle.inside(ctx), buttonsX + (k - 1) * (size + BUTTON_GAP), by, size,
-                    glyph, enabled, tips[glyph])
-            end
-            local edit, up, down, remove = button(1, "edit", true), button(2, "up", i > 1),
-                button(3, "down", i < #rules), button(4, "remove", true)
+            local arrowX = drawMode(ctx, rule, dim, h, buttonsX)
+            drawWords(layoutOf(rule.when or "", conditions, ctx.s), dim, h, arrowX - 10)
+            local edit, up, down, remove = drawButtons(ctx, i, #rules, h, size, buttonsX)
             Gui:endContainer()
             if edit then args.edit(i) end
             if up then args.move(i, -1) end

@@ -144,6 +144,21 @@ local function checkItems(preset, id, list)
     return items
 end
 
+--- Why condition `c` can't be kept, or nil: it has no name, a name rules
+--- can't use (HudRules) or one `named` already, or no rule.
+local function conditionProblem(c, named)
+    local name = type(c) == "table" and c.name
+    if type(name) ~= "string" then return "no name" end
+    if #name > HudRules.NAME_LENGTH or not name:match(HudRules.NAME_PATTERN) then
+        return "not a name rules can use"
+    end
+    local taken = HudRules.nameTaken(name)
+    if taken then return taken end
+    if named[name] then return "named twice" end
+    if type(c.expr) ~= "string" then return "no rule" end
+    return nil
+end
+
 --- The conditions in `list` checked: named as rules can use (HudRules), once
 --- each, with a rule; the rest left out with a warning. A rule that doesn't
 --- read is kept, with a warning.
@@ -151,10 +166,7 @@ local function checkConditions(list)
     local conditions, named = {}, {}
     for i, c in ipairs(list) do
         local name = type(c) == "table" and c.name
-        local badName = type(name) == "string"
-            and (#name > HudRules.NAME_LENGTH or not name:match(HudRules.NAME_PATTERN))
-        local why = type(name) ~= "string" and "no name" or badName and "not a name rules can use"
-            or HudRules.nameTaken(name) or named[name] and "named twice" or type(c.expr) ~= "string" and "no rule"
+        local why = conditionProblem(c, named)
         if why then
             Log.Warn("hud.toml: condition %s: %s; left out", type(name) == "string" and name or tostring(i), why)
         else

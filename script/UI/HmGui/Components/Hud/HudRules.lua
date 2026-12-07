@@ -411,25 +411,27 @@ local function check(ast, ctx, self)
         end
     end
 
+    --- A comparison of state `path` with `other`: that must be one of its
+    --- values, and the comparison == or !=.
+    local function compareState(n, path, other)
+        local values = VAR[path].values
+        if (other.t == "name" or other.t == "word") and not VAR[other.v] then
+            if not contains(values, other.v) then
+                local s = suggest(other.v, values)
+                if s then add(errors, "\"%s\" isn't a value of %s. Did you mean %s?", other.v, path, s)
+                else add(errors, "\"%s\" isn't a value of %s (%s)", other.v, path, table.concat(values, ", ")) end
+            end
+        else
+            add(errors, "%s is a state: compare it with one of %s", path, table.concat(values, ", "))
+        end
+        if n.op ~= "==" and n.op ~= "!=" then add(errors, "%s can only be == or != a state", path) end
+    end
+
     local function compare(n)
         local ka, ia = walk(n.a)
         local kb, ib = walk(n.b)
-        if ka == "enum" or kb == "enum" then
-            local path = ka == "enum" and ia or ib
-            local other = ka == "enum" and n.b or n.a
-            local values = VAR[path].values
-            if (other.t == "name" or other.t == "word") and not VAR[other.v] then
-                if not contains(values, other.v) then
-                    local s = suggest(other.v, values)
-                    if s then add(errors, "\"%s\" isn't a value of %s. Did you mean %s?", other.v, path, s)
-                    else add(errors, "\"%s\" isn't a value of %s (%s)", other.v, path, table.concat(values, ", ")) end
-                end
-            else
-                add(errors, "%s is a state: compare it with one of %s", path, table.concat(values, ", "))
-            end
-            if n.op ~= "==" and n.op ~= "!=" then add(errors, "%s can only be == or != a state", path) end
-            return
-        end
+        if ka == "enum" then return compareState(n, ia, n.b) end
+        if kb == "enum" then return compareState(n, ib, n.a) end
         if ka == "unknown" then unknown(ia) end
         if kb == "unknown" then unknown(ib) end
         if ka == "unknown" or kb == "unknown" then return end
@@ -460,6 +462,44 @@ local function check(ast, ctx, self)
         end
     end
 
+    --- A name's kind: a variable's type (and its path), "bool" for a
+    --- condition, else "unknown" (and the word).
+    local function nameKind(n)
+        local var = VAR[n.v]
+        if var then
+            if var.later then
+                add(warnings, "%s isn't in the game yet (it needs %s): for now it has no value", n.v, var.needs)
+            end
+            return var.type, n.v
+        end
+        if not ctx.byName[n.v] then return "unknown", n.v end
+        if self and n.v == self then
+            add(errors, "%s uses itself", self)
+        elseif self and reaches(ctx, n.v, self, {}) then
+            add(errors, "%s leads back to %s", n.v, self)
+        end
+        return "bool"
+    end
+
+    --- A call's kind, "num": since(event), with an error for anything else
+    --- and a warning for an event nothing sends yet.
+    local function callKind(n)
+        local a = n.args[1]
+        if n.name ~= "since" then
+            add(errors, "There's no %s(); rules know since(event)", n.name)
+        elseif #n.args ~= 1 or a.t ~= "name" then
+            add(errors, "since() needs one event, like since(hit)")
+        elseif not EVENT[a.v] then
+            local s = suggest(a.v, EVENT_IDS)
+            if s then add(errors, "\"%s\" isn't an event. Did you mean since(%s)?", a.v, s)
+            else add(errors, "\"%s\" isn't an event", a.v) end
+        elseif EVENT[a.v].later then
+            add(warnings, "since(%s): nothing in the game sends it yet (%s), so for now it never happened", a.v,
+                EVENT[a.v].text)
+        end
+        return "num"
+    end
+
     --- A node's kind: "num", "bool", "str", "enum" (and its path) or
     --- "unknown" (and the word).
     walk = function(n)
@@ -467,40 +507,8 @@ local function check(ast, ctx, self)
         if t == "num" then return "num" end
         if t == "bool" then return "bool" end
         if t == "word" then return "str" end
-        if t == "name" then
-            local var = VAR[n.v]
-            if var then
-                if var.later then
-                    add(warnings, "%s isn't in the game yet (it needs %s): for now it has no value", n.v, var.needs)
-                end
-                return var.type, n.v
-            end
-            if ctx.byName[n.v] then
-                if self and n.v == self then
-                    add(errors, "%s uses itself", self)
-                elseif self and reaches(ctx, n.v, self, {}) then
-                    add(errors, "%s leads back to %s", n.v, self)
-                end
-                return "bool"
-            end
-            return "unknown", n.v
-        end
-        if t == "call" then
-            local a = n.args[1]
-            if n.name ~= "since" then
-                add(errors, "There's no %s(); rules know since(event)", n.name)
-            elseif #n.args ~= 1 or a.t ~= "name" then
-                add(errors, "since() needs one event, like since(hit)")
-            elseif not EVENT[a.v] then
-                local s = suggest(a.v, EVENT_IDS)
-                if s then add(errors, "\"%s\" isn't an event. Did you mean since(%s)?", a.v, s)
-                else add(errors, "\"%s\" isn't an event", a.v) end
-            elseif EVENT[a.v].later then
-                add(warnings, "since(%s): nothing in the game sends it yet (%s), so for now it never happened", a.v,
-                    EVENT[a.v].text)
-            end
-            return "num"
-        end
+        if t == "name" then return nameKind(n) end
+        if t == "call" then return callKind(n) end
         if t == "not" then
             needBool(n.a)
         elseif t == "and" or t == "or" then
@@ -544,17 +552,45 @@ local function compile(ctx, text, self)
     return result
 end
 
-local function evaluate(ctx, n, state, depth)
+local evaluate
+
+--- A name's value: a variable's (nil: it has none), a condition's answer
+--- (false past MAX_DEPTH conditions deep), else the word: a state's value.
+local function nameValue(ctx, n, state, depth)
+    if VAR[n.v] then return state.values[n.v] end
+    local cond = ctx.byName[n.v]
+    if not cond then return n.v end
+    if depth >= MAX_DEPTH then return false end
+    local k = compile(ctx, cond.expr, cond.name)
+    return k.ok and evaluate(ctx, k.ast, state, depth + 1) == true
+end
+
+--- Comparison `op` of values `a` and `b`: false when either has none, and
+--- for < <= > >= unless both are numbers.
+local function compareValues(op, a, b)
+    if a == nil or b == nil then return false end
+    if op == "==" then return a == b end
+    if op == "!=" then return a ~= b end
+    if type(a) ~= "number" or type(b) ~= "number" then return false end
+    if op == "<" then return a < b end
+    if op == "<=" then return a <= b end
+    if op == ">" then return a > b end
+    return a >= b
+end
+
+--- Whether `x in [...]` holds: x is one of the list's values.
+local function oneOf(ctx, n, state, depth)
+    local a = evaluate(ctx, n.a, state, depth)
+    for _, item in ipairs(n.list) do
+        if item.v == a then return true end
+    end
+    return false
+end
+
+evaluate = function(ctx, n, state, depth)
     local t = n.t
     if t == "num" or t == "bool" or t == "word" then return n.v end
-    if t == "name" then
-        if VAR[n.v] then return state.values[n.v] end
-        local cond = ctx.byName[n.v]
-        if not cond then return n.v end -- a state's value
-        if depth >= MAX_DEPTH then return false end
-        local k = compile(ctx, cond.expr, cond.name)
-        return k.ok and evaluate(ctx, k.ast, state, depth + 1) == true
-    end
+    if t == "name" then return nameValue(ctx, n, state, depth) end
     if t == "call" then
         local at = state.events[n.args[1].v]
         return at and state.time - at or math.huge
@@ -567,23 +603,9 @@ local function evaluate(ctx, n, state, depth)
         return evaluate(ctx, n.a, state, depth) == true or evaluate(ctx, n.b, state, depth) == true
     end
     if t == "cmp" then
-        local a, b = evaluate(ctx, n.a, state, depth), evaluate(ctx, n.b, state, depth)
-        if a == nil or b == nil then return false end
-        local op = n.op
-        if op == "==" then return a == b end
-        if op == "!=" then return a ~= b end
-        if type(a) ~= "number" or type(b) ~= "number" then return false end
-        if op == "<" then return a < b end
-        if op == "<=" then return a <= b end
-        if op == ">" then return a > b end
-        return a >= b
+        return compareValues(n.op, evaluate(ctx, n.a, state, depth), evaluate(ctx, n.b, state, depth))
     end
-    if t == "in" then
-        local a = evaluate(ctx, n.a, state, depth)
-        for _, item in ipairs(n.list) do
-            if item.v == a then return true end
-        end
-    end
+    if t == "in" then return oneOf(ctx, n, state, depth) end
     return false
 end
 
@@ -657,36 +679,46 @@ local function zoneName(zone)
     return "open_space"
 end
 
---- What rules read, from the HUD feeds (see HudFeeds): `values` by variable
---- path (nil: no value), and the feeds' clock and events. Fills `into` when
---- given, to keep using one table.
----@param feeds HudFeeds
----@param into table|nil
----@return { values: table<string, any>, time: number, events: table<string, number> }
-function HudRules.state(feeds, into)
-    local state = into or { values = {} }
-    local v = state.values
-    state.time, state.events = feeds.time, feeds.events
-    local ship, flight, nav, view, sensor = feeds.ship, feeds.flight, feeds.navigation, feeds.view, feeds.sensor
-
+--- Your hull and shield, your speed and the camera mode.
+local function shipValues(v, ship, flight, view)
     v["ship.hull"] = ship and ship.hull or nil
     v["ship.shield"] = ship and ship.shield or nil
     v["speed"] = flight and flight.speed / UniverseScaleConfig.globalScale or nil
     v["camera"] = view and (CAMERAS[view.cameraName] or tostring(view.cameraName):lower()) or nil
+end
+
+--- The travel drive, the autopilot and the gravity zone.
+local function navigationValues(v, nav)
     v["drive.state"] = nav and nav.driveState or nil
     v["drive.charge"] = nav and nav.driveCharge or nil
     v["autopilot.on"] = nav ~= nil and nav.autopilot
     v["autopilot.eta"] = nav and nav.autopilot and nav.autopilotEta > 0 and nav.autopilotEta or nil
     v["zone"] = nav and zoneName(nav.zoneType) or nil
+end
 
+--- What target contact `c` is, or its standing (`key`), once it's classed
+--- (tier 2): `default` if it doesn't say, unknown before, none without one.
+local function classed(c, tier, key, default)
+    if not c then return "none" end
+    if tier < 2 then return "unknown" end
+    return c.object[key] or default
+end
+
+--- The sensor's target: whether there is one, what the sensor knows of it,
+--- what it is, its standing and its distance.
+local function targetValues(v, sensor)
     local c = sensor and sensor.target and sensor.target.contact
     local tier = c and math.max(c.reading.tier, c.known) or 0
     v["target.exists"] = c ~= nil
     v["target.tier"] = tier
-    v["target.kind"] = not c and "none" or tier >= 2 and c.object.kind or "unknown"
-    v["target.standing"] = not c and "none" or tier >= 2 and (c.object.standing or "neutral") or "unknown"
+    v["target.kind"] = classed(c, tier, "kind", "unknown")
+    v["target.standing"] = classed(c, tier, "standing", "neutral")
     v["target.distance"] = c and c.distance or nil
+end
 
+--- The contacts the sensor hears, the hostile ones among them and the
+--- nearest of those; whether it scans, and how far others hear your ship.
+local function contactValues(v, sensor)
     local heard, hostile, nearest = 0, 0, nil
     for _, contact in ipairs(sensor and sensor.objects or NO_CONDITIONS) do
         if not contact.ghost and contact.reading.tier >= 1 then
@@ -700,6 +732,22 @@ function HudRules.state(feeds, into)
     v["contacts.heard"], v["contacts.hostile"], v["contacts.nearest_hostile"] = heard, hostile, nearest
     v["scanning"] = sensor ~= nil and sensor.scanning
     v["heard_within"] = sensor and sensor.heardWithin or nil
+end
+
+--- What rules read, from the HUD feeds (see HudFeeds): `values` by variable
+--- path (nil: no value), and the feeds' clock and events. Fills `into` when
+--- given, to keep using one table.
+---@param feeds HudFeeds
+---@param into table|nil
+---@return { values: table<string, any>, time: number, events: table<string, number> }
+function HudRules.state(feeds, into)
+    local state = into or { values = {} }
+    local v = state.values
+    state.time, state.events = feeds.time, feeds.events
+    shipValues(v, feeds.ship, feeds.flight, feeds.view)
+    navigationValues(v, feeds.navigation)
+    targetValues(v, feeds.sensor)
+    contactValues(v, feeds.sensor)
     return state
 end
 

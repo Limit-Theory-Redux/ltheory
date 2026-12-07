@@ -78,26 +78,45 @@ local function chain(ast)
     return join or "and", leaves
 end
 
---- A test as a row, or nil when it isn't a simple one.
-local function rowOf(n, isCondition)
+--- A condition or a yes-or-no variable, or `not` one, as a row; else nil.
+local function nameRow(n, isCondition)
     local negated = n.t == "not" and n.a.t == "name"
     local name = n.t == "name" and n or negated and n.a
-    if name and (isCondition[name.v] or (VAR[name.v] and VAR[name.v].type == "bool")) then
-        return { s = (isCondition[name.v] and "c:" or "v:") .. name.v, op = negated and "not" or "is" }
-    end
-    if n.t ~= "cmp" then return nil end
+    if not name then return nil end
+    local v = name.v
+    if not (isCondition[v] or (VAR[v] and VAR[v].type == "bool")) then return nil end
+    return { s = (isCondition[v] and "c:" or "v:") .. v, op = negated and "not" or "is" }
+end
+
+--- A state == or != one of its values as a row; else nil.
+local function stateRow(n)
+    local b = n.b
+    if not ((b.t == "name" or b.t == "word") and (n.op == "==" or n.op == "!=")) then return nil end
+    return { s = "v:" .. n.a.v, op = n.op == "==" and "is" or "not", val = b.v }
+end
+
+--- A number variable `var` (or since(event)) compared with a number as a
+--- row; else nil.
+local function numberRow(n, var)
     local a, b = n.a, n.b
-    local var = a.t == "name" and VAR[a.v]
-    if var and var.type == "enum" and (b.t == "name" or b.t == "word") and (n.op == "==" or n.op == "!=") then
-        return { s = "v:" .. a.v, op = n.op == "==" and "is" or "not", val = b.v }
-    end
-    if var and var.type == "num" and b.t == "num" then
+    if b.t ~= "num" then return nil end
+    if var and var.type == "num" then
         return { s = "v:" .. a.v, op = n.op, val = HudRuleRows.formatNumber(b.v, var.unit) }
     end
-    if a.t == "call" and a.name == "since" and a.args[1] and a.args[1].t == "name" and b.t == "num" then
-        return { s = "e:" .. a.args[1].v, op = n.op, val = HudRuleRows.formatNumber(b.v, "s") }
+    local event = a.t == "call" and a.name == "since" and a.args[1]
+    if event and event.t == "name" then
+        return { s = "e:" .. event.v, op = n.op, val = HudRuleRows.formatNumber(b.v, "s") }
     end
     return nil
+end
+
+--- A test as a row, or nil when it isn't a simple one.
+local function rowOf(n, isCondition)
+    local row = nameRow(n, isCondition)
+    if row or n.t ~= "cmp" then return row end
+    local var = n.a.t == "name" and VAR[n.a.v]
+    if var and var.type == "enum" then return stateRow(n) end
+    return numberRow(n, var)
 end
 
 --- Rule `text` as rows: `{ join = "and"|"or", rows = {...} }`, or nil when it
@@ -148,6 +167,43 @@ local function words(path)
     return (path:gsub("^ship%.", ""):gsub("[%._]", " "))
 end
 
+--- A since(event) row in words, through `add(text, strong)`: "hit in the
+--- last 8s", "no hit for 8s", or else "seconds since hit is 8s".
+local function eventWords(add, name, row)
+    if row.op == "<" or row.op == "<=" then
+        add(name, true)
+        add(" in the last ")
+        add(row.val, true)
+    elseif row.op == ">" or row.op == ">=" then
+        add("no ")
+        add(name, true)
+        add(" for ")
+        add(row.val, true)
+    else
+        add("seconds since " .. name, false)
+        add(" " .. OP_WORDS[row.op] .. " ")
+        add(row.val, true)
+    end
+end
+
+--- A row in words, through `add(text, strong)`; `labels` has the
+--- conditions' labels by name.
+local function rowWords(add, row, labels)
+    local kind, name = row.s:sub(1, 1), row.s:sub(3)
+    if kind == "e" then return eventWords(add, name, row) end
+    local var = VAR[name]
+    if kind == "c" or var.type == "bool" then
+        if row.op == "not" then add("not ") end
+        add(kind == "c" and labels[name] or words(name), true)
+        return
+    end
+    local opWords = OP_WORDS[row.op]
+    if var.type == "enum" then opWords = row.op == "not" and "is not" or "is" end
+    add(words(name), true)
+    add(" " .. opWords .. " ")
+    add(row.val, true)
+end
+
 --- Rule `text` in words, for the rules list: a list of pieces `{ text, strong }`
 --- (strong: a name or a value). A rule that isn't a chain of simple tests is
 --- its own text, as one piece with `code` set.
@@ -163,26 +219,7 @@ function HudRuleRows.phrase(text, conditions)
     local function add(str, strong) pieces[#pieces + 1] = { text = str, strong = strong == true } end
     for i, row in ipairs(chained.rows) do
         if i > 1 then add(" " .. chained.join .. " ") end
-        local kind, name = row.s:sub(1, 1), row.s:sub(3)
-        local var = VAR[name]
-        if kind == "c" or (kind == "v" and var.type == "bool") then
-            if row.op == "not" then add("not ") end
-            add(kind == "c" and labels[name] or words(name), true)
-        elseif kind == "e" and (row.op == "<" or row.op == "<=") then
-            add(name, true)
-            add(" in the last ")
-            add(row.val, true)
-        elseif kind == "e" and (row.op == ">" or row.op == ">=") then
-            add("no ")
-            add(name, true)
-            add(" for ")
-            add(row.val, true)
-        else
-            add(kind == "e" and "seconds since " .. name or words(name), kind ~= "e")
-            local isState = kind ~= "e" and var and var.type == "enum"
-            add(" " .. (isState and (row.op == "not" and "is not" or "is") or OP_WORDS[row.op]) .. " ")
-            add(row.val, true)
-        end
+        rowWords(add, row, labels)
     end
     return pieces
 end

@@ -7,11 +7,21 @@ local value, makeToolTip, widget, glyphButton = Common.value, Common.makeToolTip
 local BUTTON, EDGE = 31, 7
 local BAD = Color(0.96, 0.45, 0.40, 1.00) -- a condition that doesn't read
 
+---@class MenuConditionListArgs
+---@field x number
+---@field y number
+---@field w number
+---@field h number|function|nil a row's height (60)
+---@field pitch fun(): number from one row to the next
+---@field conditions fun(): table[] the conditions ({ name, label, expr })
+---@field edit fun(i: integer)
+---@field editTip string|nil
+
 ---The list of conditions in Settings: a row per condition, each with its
 ---label, below it `name = rule` in a fixed-width font (red when the rule
 ---doesn't read), and a button to edit it. Rows are `h` high (a number or a
 ---function; below 50 they show only the label) and `pitch()` apart.
----@param args { x: number, y: number, w: number, h: number|function|nil, pitch: fun(): number, conditions: fun(): table[], edit: fun(i: integer), editTip: string|nil }
+---@param args MenuConditionListArgs
 local function ConditionList(args)
     local editTip = makeToolTip(args.editTip)
     return widget(function(self, ctx)

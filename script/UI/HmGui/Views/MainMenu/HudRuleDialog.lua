@@ -178,31 +178,43 @@ local function conditionDot(expr)
     return (later and not game) and LATER or GOOD
 end
 
----The list at the right: group heads and entries ({ name, about, insert, dot, tip }).
-local function listEntries()
-    local list = {}
+---The other conditions, under their head when there are any.
+local function addConditions(list)
     local others = otherConditions()
     if #others > 0 then list[#list + 1] = { head = "YOUR CONDITIONS" } end
     for _, c in ipairs(others) do
         list[#list + 1] = { name = c.name, about = c.expr or "", insert = c.name, dot = conditionDot(c.expr or ""),
             tip = (c.label or c.name) .. ": " .. (c.expr or "") }
     end
+end
+
+---Variable `v`'s tip: its text, its values or unit, and what it still needs.
+local function variableTip(v)
+    local tip = v.text
+    if v.values then tip = tip .. "\nOne of: " .. table.concat(v.values, ", ") .. "." end
+    if v.unit and v.unit ~= "" then tip = tip .. "\nCompare it with a number in " .. v.unit .. "." end
+    if v.later then tip = tip .. "\nNot in the game yet: it needs " .. v.needs .. "." end
+    return tip
+end
+
+---The variables, under their groups' heads.
+local function addVariables(list)
     local group
     for _, v in ipairs(HudRules.VARS) do
         if v.group ~= group then
             group = v.group
             list[#list + 1] = { head = string.upper(group) }
         end
-        local tip = v.text
-        if v.values then tip = tip .. "\nOne of: " .. table.concat(v.values, ", ") .. "." end
-        if v.unit and v.unit ~= "" then tip = tip .. "\nCompare it with a number in " .. v.unit .. "." end
-        if v.later then tip = tip .. "\nNot in the game yet: it needs " .. v.needs .. "." end
         list[#list + 1] = {
-            name = v.path, insert = v.path, tip = tip,
+            name = v.path, insert = v.path, tip = variableTip(v),
             about = v.values and table.concat(v.values, " | ") or v.text:gsub("%.$", ""),
             dot = v.later and LATER or (v.group == "Sensor" and SENSOR or GOOD),
         }
     end
+end
+
+---The events, as since(event), under their head.
+local function addEvents(list)
     list[#list + 1] = { head = "SECONDS SINCE" }
     for _, e in ipairs(HudRules.EVENTS) do
         local call = "since(" .. e.id .. ")"
@@ -213,6 +225,14 @@ local function listEntries()
             dot = e.later and LATER or (e.sensor and SENSOR or GOOD),
         }
     end
+end
+
+---The list at the right: group heads and entries ({ name, about, insert, dot, tip }).
+local function listEntries()
+    local list = {}
+    addConditions(list)
+    addVariables(list)
+    addEvents(list)
     return list
 end
 
@@ -586,10 +606,19 @@ local okButton = Button {
 
 -- DRAWING
 
-local function label(ctx, x, y, text, size, color, h, font)
+-- How `label` sets text: its size, its color (by name in MenuStyle.color,
+-- "label" without one), its line's height (40) and its font ("light").
+local HEADING = { size = 26, color = "text" }
+local FIELD_NAME = { size = 26 }
+local NOTE = { size = 19, color = "dim", font = "regular" }
+local LINE_NOTE = { size = 19, color = "dim", h = 30, font = "regular" }
+local LEGEND = { size = 17, color = "dim", h = 30, font = "regular" }
+
+---Text at x, y, in one of the styles above.
+local function label(ctx, x, y, text, style)
     MenuStyle.beginAt(ctx, x, y)
-    Gui:setFixedHeight(h or 40)
-    Gui:text(text, MenuStyle.fontOf(font or "light", size), color or C.label)
+    Gui:setFixedHeight(style.h or 40)
+    Gui:text(text, MenuStyle.fontOf(style.font or "light", style.size), C[style.color or "label"])
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:endContainer()
 end
@@ -678,7 +707,7 @@ end
 local function renderContents(ctx)
     local rule = d.kind == "rule"
     local n = d.chain and #d.chain.rows or 0
-    label(ctx, LEFT, 100, rule and "When" or "Holds when", 26, C.text)
+    label(ctx, LEFT, 100, rule and "When" or "Holds when", HEADING)
     local textHeadY
     if d.chain then
         renderRows(ctx)
@@ -693,13 +722,13 @@ local function renderContents(ctx)
         Gui:endContainer()
         textHeadY = ROW_Y + 60
     end
-    label(ctx, LEFT, textHeadY, "As text", 26, C.text)
-    label(ctx, LEFT + 102, textHeadY, "edit either: they follow each other", 19, C.dim, 40, "regular")
+    label(ctx, LEFT, textHeadY, "As text", HEADING)
+    label(ctx, LEFT + 102, textHeadY, "edit either: they follow each other", NOTE)
     renderAt(textField, textArgs, textHeadY + 40, ctx)
     verdict(ctx, textHeadY + 98)
     if rule then
-        label(ctx, LEFT, BOTTOM_Y, "Then show", 26)
-        label(ctx, LEFT, BOTTOM_Y + 58, "Hold it after", 26)
+        label(ctx, LEFT, BOTTOM_Y, "Then show", FIELD_NAME)
+        label(ctx, LEFT, BOTTOM_Y + 58, "Hold it after", FIELD_NAME)
         holdSlider:render(ctx)
         MenuStyle.beginAt(ctx, LEFT, BOTTOM_Y + 116, TEXT_W, 60)
         Gui:text("Hold keeps the mode a while after the rule stops holding, so the HUD doesn't flicker "
@@ -711,16 +740,15 @@ local function renderContents(ctx)
         Gui:endContainer()
         modeDropdown:render(ctx) -- last: its list opens over what's below it
     else
-        label(ctx, LEFT, BOTTOM_Y, "Name", 26)
-        label(ctx, LEFT, BOTTOM_Y + 58, "Shown as", 26)
+        label(ctx, LEFT, BOTTOM_Y, "Name", FIELD_NAME)
+        label(ctx, LEFT, BOTTOM_Y + 58, "Shown as", FIELD_NAME)
         nameField:render(ctx)
         labelField:render(ctx)
-        label(ctx, LEFT, BOTTOM_Y + 116, "Rules use the name; the rules list shows the label.", 19, C.dim, 30,
-            "regular")
+        label(ctx, LEFT, BOTTOM_Y + 116, "Rules use the name; the rules list shows the label.", LINE_NOTE)
     end
     -- what rules can read
-    label(ctx, LIST.x, 100, "What rules can read", 26, C.text)
-    label(ctx, LIST.x + 262, 100, "click to add", 19, C.dim, 40, "regular")
+    label(ctx, LIST.x, 100, "What rules can read", HEADING)
+    label(ctx, LIST.x + 262, 100, "click to add", NOTE)
     local legend = { { GOOD, "in the game" }, { SENSOR, "with a sensor" }, { LATER, "not yet" } }
     for i, entry in ipairs(legend) do
         local x = LIST.x + (i - 1) * 150
@@ -728,7 +756,7 @@ local function renderContents(ctx)
         Gui:circle(entry[1], false)
         Gui:setFixedSize(9, 9)
         Gui:endContainer()
-        label(ctx, x + 16, 140, entry[2], 17, C.dim, 30, "regular")
+        label(ctx, x + 16, 140, entry[2], LEGEND)
     end
     MenuStyle.beginAt(ctx, LIST.x, LIST.y, LIST.w, LIST.h)
     Gui:setBorderWidth(1)

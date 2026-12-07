@@ -3,28 +3,37 @@ local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local C = MenuStyle.color
 local value, makeToolTip, widget = Common.value, Common.makeToolTip, Common.widget
 
+---@class MenuDropdownArgs
+---@field x number
+---@field y number
+---@field w number
+---@field selections string[]|function the choices, or a function that gives them
+---@field getIndex function the index of the choice
+---@field setIndex function picks the choice at an index
+---@field enabled function|nil whether it can be used (always, without it)
+---@field size number|nil the text size (26)
+---@field maxRows integer|nil the open list's rows per column (one column, without it)
+---@field toolTip string|function|nil
+
 ---A dropdown: the choice in a field, a dark box with a white triangle at its
 ---right end, and the list below it when open: in columns of `maxRows` when
----it has more choices than that. `size` is the text size (default 26).
----@param args { x: number, y: number, w: number, selections: string[]|function, getIndex: function, setIndex: function, enabled: function|nil, size: number|nil, maxRows: integer|nil, toolTip: string|function|nil }
+---it has more choices than that.
+---@param args MenuDropdownArgs
 local function Dropdown(args)
     local toolTip = makeToolTip(args.toolTip)
     local H, ROW_H = 40, 34
     local open = false
 
-    local dropdown
-    dropdown = widget(function(self, ctx)
-        local enabled = not args.enabled or args.enabled()
-        local selections = value(args.selections) or {}
-        local index = args.getIndex()
+    -- The field: `text`, the choice, and the arrow box at its right. Returns
+    -- whether the mouse is over it while it can be used.
+    local function drawField(ctx, enabled, text)
         local w = args.w
-
         MenuStyle.beginAt(ctx, args.x, args.y, w, H)
         local hoverField = enabled and Gui:isMouseOver(FocusType.Mouse)
         Gui:setBackgroundColor(hoverField and C.fieldHover or C.field)
         Gui:setBorderWidth(2)
         Gui:setBorderColor(C.fieldBorder)
-        Gui:text(selections[index] or "", MenuStyle.fontOf("light", args.size or 26), enabled and C.text or C.disabled)
+        Gui:text(text, MenuStyle.fontOf("light", args.size or 26), enabled and C.text or C.disabled)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setMarginEx(10, 0, 0, 0)
         Gui:setMaxWidth(w - 60) -- left of the arrow box; a longer name ends with "…"
@@ -37,6 +46,45 @@ local function Dropdown(args)
         Gui:setFixedSize(22, 17)
         Gui:setMarginEx(0, 0, 8, 0)
         Gui:endContainer()
+        return hoverField
+    end
+
+    -- Opens the list's frame on its layer: a row of `columns` columns, or one.
+    local function beginList(w, columns)
+        Gui:beginLayerBelow()
+        if columns > 1 then Gui:beginHorizontalContainer() else Gui:beginVerticalContainer() end
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
+        Gui:setMinWidth(w)
+        Gui:setPadding(0, 4)
+        Gui:setBackgroundColor(C.field)
+        Gui:setBorderWidth(2)
+        Gui:setBorderColor(C.fieldBorder)
+    end
+
+    -- Row `i` of the list, choice `name`; returns whether it was clicked.
+    local function listRow(i, name, index, font)
+        Gui:beginStackContainer()
+        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+        Gui:setFixedHeight(ROW_H)
+        local hover = Gui:isMouseOver(FocusType.Mouse)
+        if hover then
+            Gui:setBackgroundColor(C.listHover)
+        elseif i == index then
+            Gui:setBackgroundColor(C.listSelected)
+        end
+        Gui:text(name, font, hover and C.textHover or C.text)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setMarginEx(10, 0, 20, 0)
+        Gui:endContainer()
+        return hover and MenuStyle.clicked()
+    end
+
+    local dropdown
+    dropdown = widget(function(self, ctx)
+        local enabled = not args.enabled or args.enabled()
+        local selections = value(args.selections) or {}
+        local index = args.getIndex()
+        local hoverField = drawField(ctx, enabled, selections[index] or "")
         if toolTip and not open then toolTip:render() end
 
         if hoverField and MenuStyle.clicked() then
@@ -45,7 +93,7 @@ local function Dropdown(args)
         elseif not enabled then
             open = false
         elseif open then
-            self:renderList(w, selections, index)
+            self:renderList(args.w, selections, index)
         end
     end)
 
@@ -56,14 +104,7 @@ local function Dropdown(args)
         local listFont = MenuStyle.fontOf("light", math.min(24, args.size or 24))
         local perColumn = math.max(1, args.maxRows or #selections)
         local columns = math.ceil(#selections / perColumn)
-        Gui:beginLayerBelow()
-        if columns > 1 then Gui:beginHorizontalContainer() else Gui:beginVerticalContainer() end
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
-        Gui:setMinWidth(w)
-        Gui:setPadding(0, 4)
-        Gui:setBackgroundColor(C.field)
-        Gui:setBorderWidth(2)
-        Gui:setBorderColor(C.fieldBorder)
+        beginList(w, columns)
         local picked
         for i, name in ipairs(selections) do
             if columns > 1 and (i - 1) % perColumn == 0 then
@@ -71,22 +112,7 @@ local function Dropdown(args)
                 Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
                 Gui:setMinWidth(w)
             end
-            Gui:beginStackContainer()
-            Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
-            Gui:setFixedHeight(ROW_H)
-            local hover = Gui:isMouseOver(FocusType.Mouse)
-            if hover then
-                Gui:setBackgroundColor(C.listHover)
-            elseif i == index then
-                Gui:setBackgroundColor(C.listSelected)
-            end
-            Gui:text(name, listFont, hover and C.textHover or C.text)
-            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:setMarginEx(10, 0, 20, 0)
-            Gui:endContainer()
-            if hover and MenuStyle.clicked() then
-                picked = i
-            end
+            if listRow(i, name, index, listFont) then picked = i end
             if columns > 1 and (i % perColumn == 0 or i == #selections) then Gui:endContainer() end
         end
         Gui:endContainer()

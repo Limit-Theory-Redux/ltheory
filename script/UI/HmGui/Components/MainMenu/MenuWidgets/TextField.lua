@@ -4,11 +4,23 @@ local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local C = MenuStyle.color
 local makeToolTip, widget = Common.makeToolTip, Common.widget
 
+---@class MenuTextFieldArgs
+---@field x number
+---@field y number
+---@field w number
+---@field h number|nil its height (40)
+---@field size number|nil the text size (22)
+---@field mono boolean|nil
+---@field lines integer|nil
+---@field get fun(): string
+---@field set fun(text: string)
+---@field toolTip string|function|nil
+
 ---A text field the player types in, in a dark box: it shows `get()` while it
 ---isn't being typed in (so it follows changes made elsewhere), and typing
 ---calls `set(text)`. `mono` sets it in a fixed-width font, for rules;
 ---`lines` above 1 wraps the text over that many lines.
----@param args { x: number, y: number, w: number, h: number|nil, size: number|nil, mono: boolean|nil, lines: integer|nil, get: fun(): string, set: fun(text: string), toolTip: string|function|nil }
+---@param args MenuTextFieldArgs
 local function TextField(args)
     local toolTip = makeToolTip(args.toolTip)
     local h, size = args.h or 40, args.size or 22
