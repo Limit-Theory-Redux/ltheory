@@ -191,20 +191,18 @@ the GPU's float clock (time modulo the cycle) and the physics' agree indefinitel
 
 ## Testbeds
 
-- **`Testbeds/AsteroidGallery`**: the procedural rocks next to the legacy row, studio-lit (the star
-  as key behind and above the camera, cool fill, warm rim, two soft bounces), as the ship generators
-  testbed is. Views (`LTHEORY_ASTEROID_VIEW`):
-  - `grid`: a row per archetype under the legacy row, a column per seed (small, small, medium,
-    medium, large, large).
+- **`Testbeds/AsteroidGallery`**: the procedural rocks, studio-lit (the star as key behind and
+  above the camera, cool fill, warm rim, two soft bounces), as the ship generators testbed is. Views
+  (`LTHEORY_ASTEROID_VIEW`):
+  - `grid`: a row per archetype, a column per seed (small, small, medium, medium, large, large).
   - `turntable`: one rock from six sides.
   - `close`: one rock filling the frame.
   - `ores`: one rock in each of the six ores (silicate, iron, copper, aluminium, beryllium, thorium).
   - `palette`: a field profile's palette (`LTHEORY_ASTEROID_PROFILE`).
+  - `belt`: the grid inside a small belt of that profile, drawn by the belt renderer (numpad Enter
+    turns it on and off).
 
   Other variables: `LTHEORY_ASTEROID_ROCK=<row>,<col>`, `_SEED`, `_COLUMNS`, `_ORE=<item>`,
   `_CAM=<yaw,pitch>`, `_KEY=<x,y,z>` (key light direction), `_FILL=<fill,rim>` (0 turns them off),
   `_SKY` (nebula brightness), `_VEINDEBUG=1` (red: near a vein, blue: inside one) and
   `_TOUR=<dir>` (saves a turntable and a close-up of every rock, then quits).
-- **`Testbeds/Asteroids`**: the Asteroid Showcase scenario (`Config/Scenarios/AsteroidShowcase.lua`)
-  in the game itself: a spinning grid by archetype next to the legacy rocks (`LTHEORY_ASTEROID_SPIN=0`
-  holds them still), and a belt on demand in the profile `LTHEORY_ASTEROID_PROFILE` names.
