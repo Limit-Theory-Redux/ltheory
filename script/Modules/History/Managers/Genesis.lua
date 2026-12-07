@@ -27,7 +27,7 @@ function Genesis:seed(seed, years, systems)
     local model = History.standard({ seed = seed })
     model:generate(systems, math.max(1, math.floor(systems / 12)))
     model:run(years, 1)
-    local layout, taken = History.Seeder.seed(model, layoutCmp:getLayout(), 1)
+    local layout, taken = History.Seeder.seed(model, layoutCmp:getLayout())
     layoutCmp:setLayout(layout)
     local seconds = clock:getElapsed()
     self.last = { years = years, seconds = seconds, events = model.events, model = model, taken = taken }
