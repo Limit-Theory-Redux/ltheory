@@ -1,5 +1,4 @@
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local Items = require("Shared.Registries.Items")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local Economy = require("Modules.Economy.Components")
@@ -18,17 +17,9 @@ local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 -- Design: doc/script/player.md
 
 ---@param id integer|nil
----@return Entity|nil
-local function alive(id)
-    if not id then return nil end
-    local entity = Entity(id)
-    return Registry:hasEntity(entity) and entity or nil
-end
-
----@param id integer|nil
 ---@return string
 local function nameOf(id)
-    local entity = alive(id)
+    local entity = Registry:alive(id)
     local name = entity and entity:get(NameComponent)
     return name and name:getName() or "?"
 end
@@ -226,7 +217,7 @@ end
 ---@param stationId integer|nil
 ---@return integer[]
 function PlayerOperations:itemsWanted(stationId)
-    local station = alive(stationId)
+    local station = Registry:alive(stationId)
     local market = station and station:get(Economy.Marketplace)
     local seen, list = {}, {}
     for _, order in ipairs(market and market:getBids() or {}) do
@@ -282,7 +273,7 @@ end
 ---@param task PlayerTask
 function PlayerOperations:fillTarget(task)
     if task.kind == "Supply" or task.kind == "Secure" or task.kind == "Guard" then
-        if not alive(task.station) then
+        if not Registry:alive(task.station) then
             -- A station that wants something, for a Supply task.
             for _, station in ipairs(self:stations()) do
                 if task.kind ~= "Supply" or #self:itemsWanted(station.id) > 0 then
@@ -298,7 +289,7 @@ function PlayerOperations:fillTarget(task)
             if not found then task.item = wanted[1] end
         end
     elseif task.kind == "Destroy" then
-        if not alive(task.entity) then
+        if not Registry:alive(task.entity) then
             local ships = self:hostileShips()
             task.entity = ships[1] and ships[1].id or nil
         end
@@ -362,7 +353,7 @@ end
 function PlayerOperations:specOf(task)
     local target
     if task.kind == "Supply" then
-        local station = alive(task.station)
+        local station = Registry:alive(task.station)
         target = { station = task.station, item = task.item,
             quantity = (station and task.item and held(station, task.item) or 0) + task.amount }
     elseif task.kind == "Secure" then
@@ -440,7 +431,7 @@ function PlayerOperations:problem(task)
     local kind = self:kindInfo(task.kind)
     if kind and kind.unavailable then return kind.unavailable end
     if task.kind == "Supply" or task.kind == "Secure" or task.kind == "Guard" then
-        if not alive(task.station) then return "Choose a station." end
+        if not Registry:alive(task.station) then return "Choose a station." end
     end
     if task.kind == "Supply" then
         if not task.item then return "The station buys nothing a delivery could sell to it." end
@@ -449,7 +440,7 @@ function PlayerOperations:problem(task)
         if not wanted then return "The station doesn't buy it now: no one can deliver." end
         if task.amount < 1 then return "Ask for at least one." end
     end
-    if task.kind == "Destroy" and not alive(task.entity) then return "Choose a target that is still there." end
+    if task.kind == "Destroy" and not Registry:alive(task.entity) then return "Choose a target that is still there." end
     if task.budget <= 0 and task.kind ~= "Guard" then return "Put money in: its contract pays out of it." end
     if task.budget > PlayerManager:credits() then return "You don't have that much money to put in." end
     return nil
@@ -885,7 +876,7 @@ end
 function PlayerOperations:assignShips(run)
     local task, assigned = run.steps[run.step], 0
     for _, id in ipairs(task and task.ships or {}) do
-        local ship = alive(id)
+        local ship = Registry:alive(id)
         local now = ship and PlayerFleet:assignedTo(ship)
         if ship and now == nil and PlayerFleet:assign(ship, run.project) then assigned = assigned + 1 end
     end
@@ -897,7 +888,7 @@ end
 function PlayerOperations:freeShips(run)
     local task = run.steps[run.step]
     for _, id in ipairs(task and task.ships or {}) do
-        local ship = alive(id)
+        local ship = Registry:alive(id)
         local now = ship and PlayerFleet:assignedTo(ship)
         -- Not a ship the player has since given another open project.
         if ship and run.project and (now == nil or now == run.project.id) then PlayerFleet:assign(ship, nil) end
@@ -983,7 +974,7 @@ function PlayerOperations:update()
     for _, run in ipairs(self.runList) do
         -- A loop adds a project each round: forget those the project manager has forgotten.
         for projectId in pairs(run.projects) do
-            if not alive(projectId) then run.projects[projectId] = nil end
+            if not Registry:alive(projectId) then run.projects[projectId] = nil end
         end
         local data = run.status == "running" and run.project and ProjectManager:dataOf(run.project)
         if data and data:isOpen() then
@@ -1057,7 +1048,7 @@ end
 function PlayerOperations:ownerName(data)
     local player = PlayerManager:getPlayer()
     if player and data.ownerId == player.id then return "You" end
-    local owner = alive(data.ownerId)
+    local owner = Registry:alive(data.ownerId)
     local faction = owner and FactionManager:factionOf(owner)
     if faction and faction ~= owner then
         local Factions = require("Modules.Factions.Components")
@@ -1076,7 +1067,7 @@ end
 function PlayerOperations:progress(data, project)
     local t = data.target
     if data.kind == "Supply" then
-        local station = alive(t.station)
+        local station = Registry:alive(t.station)
         local have = station and held(station, t.item) or 0
         local want = t.quantity or 0
         local run, step = nil, nil
@@ -1094,7 +1085,7 @@ function PlayerOperations:progress(data, project)
             local spot = threats:getHotspot(t.spot)
             danger = spot and spot.danger or 0
         else
-            local station = alive(t.station)
+            local station = Registry:alive(t.station)
             danger = station and threats:threatOf(station) or 0
         end
         local calm = data.condition and data.condition.calmSince
@@ -1105,7 +1096,7 @@ function PlayerOperations:progress(data, project)
         end
         return string.format("danger %.1f, calm below %s", danger, tostring(t.level or 1)), nil
     elseif data.kind == "Destroy" then
-        return alive(t.entity) and "target still out there" or "target gone", nil
+        return Registry:alive(t.entity) and "target still out there" or "target gone", nil
     end
     return data.note or "", nil
 end

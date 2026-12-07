@@ -1,18 +1,9 @@
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 
 -- Design: doc/script/projects.md
-
----@param id integer|nil
----@return Entity|nil
-local function alive(id)
-    if not id then return nil end
-    local entity = Entity(id)
-    return Registry:hasEntity(entity) and entity or nil
-end
 
 ---@param entity Entity
 ---@param itemId integer
@@ -29,11 +20,11 @@ local ProjectConditions = {}
 
 local Predicates = {
     StockAtLeast = function(c)
-        local station = alive(c.station)
+        local station = Registry:alive(c.station)
         return station ~= nil and held(station, c.item) >= c.n
     end,
-    Exists = function(c) return alive(c.entity) ~= nil end,
-    Gone = function(c) return alive(c.entity) == nil end,
+    Exists = function(c) return Registry:alive(c.entity) ~= nil end,
+    Gone = function(c) return Registry:alive(c.entity) == nil end,
     After = function(c) return MarketplaceSystem:now() >= c.time end,
     -- A station's threat, or a hotspot's danger (a hotspot gone: none), below `level` for `forS`
     -- seconds on end. It keeps when the calm began on the condition itself.
@@ -44,7 +35,7 @@ local Predicates = {
             local spot = threats:getHotspot(c.spot)
             danger = spot and spot.danger or 0
         else
-            local station = alive(c.station)
+            local station = Registry:alive(c.station)
             danger = station and threats:threatOf(station) or 0
         end
         if danger >= (c.level or 1) then
@@ -61,7 +52,7 @@ local Predicates = {
     Recovered = function(c) return c.target ~= nil and (c.target.recovered or 0) >= (c.target.quantity or 0) end,
     -- A ship on, or about to start, the leg an escort covers (`EconomyAgentSystem:escortable`).
     Escortable = function(c)
-        local ship = alive(c.entity)
+        local ship = Registry:alive(c.entity)
         return ship ~= nil and require("Modules.Economy.Systems.EconomyAgentSystem"):escortable(ship)
     end,
 }

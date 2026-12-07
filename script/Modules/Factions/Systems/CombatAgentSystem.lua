@@ -1,5 +1,4 @@
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Nav = require("Modules.Navigation")
@@ -73,14 +72,6 @@ end
 ---@param e EventData
 function CombatAgentSystem:onPreSim(e)
     self:update()
-end
-
----@param id integer|nil
----@return Entity|nil
-local function alive(id)
-    if not id then return nil end
-    local entity = Entity(id)
-    return Registry:hasEntity(entity) and entity or nil
 end
 
 ---@param entity Entity
@@ -202,12 +193,12 @@ function CombatAgentSystem:joinWing(ship, agent)
     end
     local members = wing:get(require("Modules.Formations.Components").Formation):getMembers()
     local size, mine, slot = sizeRank(ship), seniority(ship), #members + 1
-    local leader = alive(members[1])
+    local leader = Registry:alive(members[1])
     if leader and sizeRank(leader) < size then
         slot = 1
     else
         for i = 2, #members do
-            local other = alive(members[i])
+            local other = Registry:alive(members[i])
             if other then
                 local otherSize = sizeRank(other)
                 if otherSize < size or (otherSize == size and seniority(other) < mine) then slot = i break end
@@ -286,12 +277,12 @@ end
 function CombatAgentSystem:decide(ship, agent, now)
     local pos = positionOf(ship)
     local own = FactionManager:factionOf(ship)
-    local target = alive(agent.target)
+    local target = Registry:alive(agent.target)
 
     -- Keep a target while it lives and stays within reach; else look for one. An escort reckons
     -- from its ward.
     local Task = Enums.CombatTask
-    local ward = agent.task == Task.Escort and alive(agent.ward)
+    local ward = agent.task == Task.Escort and Registry:alive(agent.ward)
     local wardPos = ward and positionOf(ward)
     local range = agent.task == Task.Raid and self.huntRange or self.guardRange
     local targetPos = target and positionOf(target)
@@ -410,7 +401,7 @@ end
 ---@param agent CombatAgentComponent
 ---@param now number
 function CombatAgentSystem:raid(ship, agent, now)
-    local victim = alive(agent.target)
+    local victim = Registry:alive(agent.target)
     local pos, victimPos = positionOf(ship), victim and positionOf(victim)
     if not victimPos or distance(pos, victimPos) > self.raidRange then
         agent.closeSince = nil
