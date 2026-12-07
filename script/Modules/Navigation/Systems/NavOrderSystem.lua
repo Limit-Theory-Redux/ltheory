@@ -170,14 +170,14 @@ end
 ---it panics if an agent's body has left.
 ---@param world NavWorldComponent
 local function dropLostAgents(world)
-    local Dormant = require("Modules.Presence").Components.Dormant
+    local DormantShips = require("Modules.Presence").DormantShips
     for slot, shipId in world:slots() do
         local ship = Registry:getEntityById(shipId)
         if not ship then
             world:getNav():removeAgent(slot)
             NavSpeedCaps.forget(slot)
             world:unassign(slot)
-        elseif ship:get(Dormant) or not bodyOf(ship) or not world:getNav():hasBody(slot) then
+        elseif DormantShips:isDormant(ship) or not bodyOf(ship) or not world:getNav():hasBody(slot) then
             -- A ship whose body has left the physics world (gone virtual, its order ended or not),
             -- or left and came back as a new body, leaves the world too: the step reads every
             -- agent's body. Its order attaches it again from the body it has now.
@@ -689,7 +689,7 @@ local function collectHeads(world)
             -- neither a head here nor suspended (its status stays). Its flight starts over, as a
             -- suspended one does: the plan was made where the ship was, and it planned again from
             -- where the mover has taken it when it is back in the scene.
-            if ship and ship:get(require("Modules.Presence").Components.Dormant)
+            if ship and require("Modules.Presence").DormantShips:isDormant(ship)
                 and ship:get(Components.OrderQueue):head() == order.id then
                 local flight = order:get(Components.OrderFlight)
                 if flight.begun then
@@ -722,7 +722,7 @@ local function trackedInScene(order)
     local id = (follow and follow:getLeaderEntityId()) or (orbit and orbit:getTargetEntityId())
     local target = id and Registry:getEntityById(id)
     if not target then return false end
-    return target:get(require("Modules.Presence").Components.Dormant) == nil
+    return not require("Modules.Presence").DormantShips:isDormant(target)
         and bodyOf(target) ~= nil
 end
 

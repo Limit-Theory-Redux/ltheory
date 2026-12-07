@@ -232,7 +232,7 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range)
     local prefers = doctrine and doctrine.prefers
     local best, bestScore = nil, math.huge
     -- A virtual ship (`DormantShipSystem`) fights virtual ships too; one in the scene only those in it.
-    local virtual = ship:get(require("Modules.Presence.Components").Dormant) ~= nil
+    local virtual = require("Modules.Presence").DormantShips:isDormant(ship)
     for other, otherTarget in Registry:view(ConstructComponents.Targetable) do
         local pos = other ~= ship and (otherTarget:isEnabled() or virtual) and positionOf(other)
         if pos then
@@ -302,7 +302,7 @@ function CombatAgentSystem:decide(ship, agent, now)
                 or nearest(pos, self.huntRange, function(other) return prey(other, false) end, true)
             -- Prey that is virtual far from the camera (`DormantShipSystem`) comes back into the scene
             -- to be hunted by a raider in the scene; a virtual raider holds it up as data.
-            local virtual = ship:get(require("Modules.Presence.Components").Dormant) ~= nil
+            local virtual = require("Modules.Presence").DormantShips:isDormant(ship)
             if target and not virtual then require("Modules.Presence").DormantShips:wake(target) end
         end
     else

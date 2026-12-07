@@ -56,7 +56,7 @@ end
 ---@param ship Entity
 ---@return boolean
 local function virtual(ship)
-    return ship:get(require("Modules.Presence.Components").Dormant) ~= nil
+    return require("Modules.Presence").DormantShips:isDormant(ship)
 end
 
 ---@param entity Entity

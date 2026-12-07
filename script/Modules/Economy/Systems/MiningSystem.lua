@@ -352,7 +352,7 @@ function MiningSystem:updateRun(ship, mining, dt)
 
     -- A virtual ship (`DormantShipSystem`, out of the scene) takes ore at the rate runs take it, with
     -- no circle or laser; it glides onto its circle from where it is when it comes back.
-    if ship:get(require("Modules.Presence.Components").Dormant) then
+    if require("Modules.Presence").DormantShips:isDormant(ship) then
         mining.virtual = true
         self:laserOff(mining)
         mining.from, mining.settle = shipBody:getPos(), 0
