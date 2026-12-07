@@ -24,13 +24,15 @@ end
 ---@param model CivModel
 ---@param years number
 ---@param every number
+---@param snapshot (fun(model: CivModel): table)|nil A frame of the caller's own instead of `Recorder.snapshot`
 ---@return table[] frames
-function Recorder.run(model, years, every)
-    local frames = { Recorder.snapshot(model) }
+function Recorder.run(model, years, every, snapshot)
+    snapshot = snapshot or Recorder.snapshot
+    local frames = { snapshot(model) }
     local target = model.year + years
     while model.year < target do
         model:run(math.min(every, target - model.year), 1)
-        frames[#frames + 1] = Recorder.snapshot(model)
+        frames[#frames + 1] = snapshot(model)
     end
     return frames
 end

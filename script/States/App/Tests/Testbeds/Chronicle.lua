@@ -28,44 +28,27 @@ local EXPORT_SIZE = tonumber(os.getenv('LTHEORY_CHRONICLE_EXPORT_SIZE')) or 100
 local EXPORT_EVERY = tonumber(os.getenv('LTHEORY_CHRONICLE_EXPORT_EVERY')) or 2
 local SEED = tonumber(os.getenv('LTHEORY_CHRONICLE_SEED')) or 1
 
----Founders for a galaxy of `count` systems: one in the smallest, then one for every dozen or so.
----@param count integer
----@return integer
-local function foundersFor(count)
-    return math.max(1, math.floor(count / 12))
-end
-
 ---Runs one galaxy's history and logs it.
 ---@param count integer
 ---@return CivModel model
 function ChronicleTest:runGalaxy(count)
     local clock = TimeStamp.Now()
-    local model = History.standard({ seed = SEED })
+    local graph
     local galaxyRuleset = os.getenv('LTHEORY_CHRONICLE_GALAXY')
     if galaxyRuleset then
         local Rulesets = require('Config.Gen.Rulesets')
         local GalaxySettings = require('Config.Gen.Rulesets.Galaxy.GalaxySettings')
         local ruleset = GalaxySettings.apply(Rulesets.Galaxies[galaxyRuleset] or Rulesets.Galaxies.StandardGalaxy,
             { count = count })
-        local graph = Galaxy.Generator.generate(ruleset, SEED)
+        graph = Galaxy.Generator.generate(ruleset, SEED)
         Log.Info("Chronicle: galaxy %s (%s) of %d systems generated in %.2f s real", graph.ruleset, graph.shape,
             #graph.systems, graph.stats.totalS)
-        model:fromGalaxy(graph, foundersFor(count))
-    else
-        model:generate(count, foundersFor(count))
     end
-    -- Exported galaxies run in strides, a snapshot after each (the export's frames); the time is the
-    -- history's either way (the snapshots are only a few array copies).
-    local frames
-    if EXPORT and count == EXPORT_SIZE then
-        frames = { self:snapshot(model) }
-        while model.year < YEARS do
-            model:run(math.min(EXPORT_EVERY, YEARS - model.year), 1)
-            frames[#frames + 1] = self:snapshot(model)
-        end
-    else
-        model:run(YEARS, 1)
-    end
+    -- Exported galaxies keep a frame of their own every few years; the time is the history's either
+    -- way (the snapshots are only a few array copies). The annals are timed apart, below.
+    local export = EXPORT and count == EXPORT_SIZE
+    local model, frames = History.runOnGalaxy(graph, SEED, YEARS, { systems = count, annals = false,
+        record = export and EXPORT_EVERY or nil, snapshot = export and function(m) return self:snapshot(m) end or nil })
     local seconds = clock:getElapsed()
     local alive, owned = model:territory()
     local stations, people, ships, ownedSystems = 0, 0, 0, 0
