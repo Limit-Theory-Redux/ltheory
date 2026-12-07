@@ -32,6 +32,8 @@ pub struct Worker<IN, OUT> {
     next_task_id: TaskId,
     tasks_in_work: usize,
 
+    /// Declared before the channels, so it drops first: dropping an instance joins its thread,
+    /// which can still drain its queue and send results while both channels are alive.
     instances: Vec<WorkerInstance>,
 
     in_sender: Sender<WorkerInData<IN>>,
@@ -40,7 +42,8 @@ pub struct Worker<IN, OUT> {
 
 impl<IN: Send + 'static, OUT: Send + 'static> Worker<IN, OUT> {
     /// Creates custom worker.
-    /// Runs function in a separate thread of each instance.
+    /// Runs function in a separate thread of each instance. The function must return once it
+    /// receives [`WorkerInData::Stop`]: stopping and dropping the worker wait for it to.
     pub fn new<F>(name: &str, instances_count: usize, f: F) -> Self
     where
         F: Fn(Receiver<WorkerInData<IN>>, Sender<WorkerOutData<OUT>>) -> Result<(), TaskQueueError>,
