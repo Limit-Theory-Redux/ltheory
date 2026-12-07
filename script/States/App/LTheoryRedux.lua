@@ -545,16 +545,12 @@ function LimitTheoryRedux:populateScene()
     if density and not SpawnerSystem:populate(self.planets, density) then self:spawnStations() end
 end
 
-local TIMELAPSE_SKIP = { Button.MouseLeft, Button.KeyboardSpace, Button.KeyboardEnter, Button.KeyboardEscape }
-
 --- The history's timelapse while it plays as New Game's loading view: a click or a key skips to the
 --- present, and the start goes on once it is done.
 ---@param dt number Real seconds
 function LimitTheoryRedux:updateHistoryTimelapse(dt)
     local timelapse = self.historyTimelapse
-    for _, button in ipairs(TIMELAPSE_SKIP) do
-        if Input:isPressed(button) then timelapse:skip() break end
-    end
+    timelapse:handleInput()
     -- The first frame's time includes the history itself.
     timelapse:update(math.min(dt, 0.1))
     if not timelapse.done then return end

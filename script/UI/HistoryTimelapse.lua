@@ -53,6 +53,19 @@ function HistoryTimelapse:skip()
     self.elapsed = math.max(self.elapsed, self.seconds)
 end
 
+-- What skips it: a click, Space, Enter or Escape.
+local SKIP = { Button.MouseLeft, Button.KeyboardSpace, Button.KeyboardEnter, Button.KeyboardEscape }
+
+---Skips (`skip`) when a skip button (a click, Space, Enter or Escape) was pressed this frame.
+function HistoryTimelapse:handleInput()
+    for _, button in ipairs(SKIP) do
+        if Input:isPressed(button) then
+            self:skip()
+            return
+        end
+    end
+end
+
 ---The frame now and the next, and how far between them.
 function HistoryTimelapse:position()
     local t = math.min(1, self.elapsed / self.seconds) * (#self.frames - 1)

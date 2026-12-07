@@ -47,9 +47,7 @@ end
 function TimelapseTest:onInput(data)
     self:handleAppInput()
     if not self.timelapse then return end
-    for _, button in ipairs({ Button.MouseLeft, Button.KeyboardSpace, Button.KeyboardEnter, Button.KeyboardEscape }) do
-        if Input:isPressed(button) then self.timelapse:skip() end
-    end
+    self.timelapse:handleInput()
 end
 
 function TimelapseTest:onPreRender(data)
