@@ -113,8 +113,6 @@ local Ruleset = {
             -- No extra link longer than this many median spanning-tree links: in a thin 3D disc the
             -- tetrahedralisation has slivers joining systems far apart, which the hull rule does not catch.
             maxLength = { type = Rule.Fixed, value = 3 },
-            -- The order the remaining possible links are walked: "longest" or "shortest" first.
-            order = { type = Rule.Fixed, value = "longest" },
             -- Wild links per 100 systems, between systems wildMinLength..wildMaxLength median links apart:
             -- none unless New Game's Wild links turns them on (at `wildOn`'s rate).
             wild = { type = Rule.Fixed, value = 0 },
@@ -215,8 +213,6 @@ local Ruleset = {
                     },
                 },
             },
-            -- The starting system: unset, the most habitable one with at least two links.
-            start = nil,
         },
     },
 }

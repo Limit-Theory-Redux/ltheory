@@ -27,11 +27,10 @@ a scenario overrides any part of it the way it overrides a system ruleset:
 | `spacing` | light years between neighbours, about; the radius follows from it |
 | `shape`, `shapes` | the drawn shape and, per shape, the terms of its density field |
 | `placement.*` | candidates per system, the thinning's sigma, how much the density counts |
-| `links.*` | links each system wants, the hull rule, dead ends, walk order, longest link, wild links |
+| `links.*` | links each system wants, the hull rule, dead ends, longest link, wild links |
 | `clusters.*` | systems per cluster, the smallest cluster, how much gaps count against even splits |
 | `fields.*` | habitability, danger and resources by kind (terms of a field each) |
 | `systems.ruleset` | each system's ruleset, by what is known of the system |
-| `systems.start` | where a game starts (default: the most habitable system with two links) |
 
 New conditions let rules depend on where a system lies (`Enums.Gen.Condition`): `Density`,
 `GalacticRadius`, `Habitability`, `Danger`, `ClusterSize`, `SystemCount` (by `ranges`), `Region`
@@ -96,7 +95,8 @@ The placement and the links follow Cornflakes's process from the team's design d
    apart, in different clusters; off unless New Game's Wild links turns them on), then the cluster graph: which clusters links join, with those links.
 4. **Fields.** Habitability, danger and resource richness by kind, sampled at each system from fields
    over the galaxy, each scaled so its richest system has 1.
-5. **Systems.** Each system's ruleset and seed, and the start system.
+5. **Systems.** Each system's ruleset and seed, and the start system (the most habitable one with
+   at least two links).
 6. **Names.** Each cluster's people name things their own way, drifted from the galaxy's
    (`NameCulture`), so a cluster's systems sound alike; names are unique.
 

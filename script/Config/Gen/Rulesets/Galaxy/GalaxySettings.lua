@@ -44,22 +44,11 @@ function GalaxySettings.galaxySeed(seed)
     return tonumber(seed % 2147483647ULL)
 end
 
----Scales a Weighted rule's weights (its values' and its condition's) by `factors` (by value).
+---Scales a Weighted rule's weights by `factors` (by value).
 local function scaleWeights(rule, factors)
     if not rule or rule.type ~= Rule.Weighted then return end
     for _, v in ipairs(rule.values or {}) do
         v.weight = v.weight * (factors[v.value] or 1)
-    end
-    local condition = rule.condition
-    for _, entry in ipairs(condition and condition.ranges or {}) do
-        if entry.weights then
-            for k, w in pairs(entry.weights) do entry.weights[k] = w * (factors[k] or 1) end
-        end
-    end
-    for _, entry in pairs(condition and condition.types or {}) do
-        if entry.weights then
-            for k, w in pairs(entry.weights) do entry.weights[k] = w * (factors[k] or 1) end
-        end
     end
 end
 
