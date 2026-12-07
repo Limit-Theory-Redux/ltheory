@@ -362,7 +362,6 @@ function CinematicDirector:pickShot()
     if kind == "flyby" and V.len(state.velocity) * cfg.shotMin < state.radius * 4 then kind = "orbit" end
     local duration = self.rng:getUniformRange(cfg.shotMin, cfg.shotMax)
 
-    state.subjectRef = subject
     local shot = CinematicShot(kind, state, duration, self.rng)
     -- Ease from the current camera when the new shot films the same subject
     -- from near the same place; a new subject is a cut (a pan between two
@@ -460,12 +459,6 @@ function CinematicDirector:place(eye, look, up, fov, state)
     CameraManager:setFovOverride(fov)
     local fx = RenderCoreSystem:getPhotoFx()
     fx.focus = math.max(V.len(V.sub(state.center, eye)) - state.radius * 0.3, 1e-6)
-end
-
---- What the camera films now, for a caption: the subject's kind, or nil.
----@return string|nil
-function CinematicDirector:getShotKind()
-    return self.shot and self.shotSubject and self.shotSubject.kind or nil
 end
 
 return CinematicDirector()
