@@ -26,8 +26,6 @@ local TIME_SCALE = 4
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
 scenario.economyDensity = 1
--- The planned economy as it is, unless a history is asked for (LTHEORY_GENESIS_YEARS).
-scenario.historyYears = tonumber(os.getenv('LTHEORY_GENESIS_YEARS')) or 0
 PlayerSecurity.autostartScenario = scenario
 PlayerSecurity.autostartSeed = 1
 

@@ -36,44 +36,28 @@ local EXPORT_EVERY = tonumber(os.getenv('LTHEORY_CHRONICLE_EXPORT_EVERY')) or 2
 local SEED = tonumber(os.getenv('LTHEORY_CHRONICLE_SEED')) or 1
 local DIFFICULTY = tonumber(os.getenv('LTHEORY_CHRONICLE_DIFFICULTY')) or Config.gen.historySettleDifficulty
 
----Founders for a galaxy of `count` systems: one in the smallest, then one for every dozen or so.
----@param count integer
----@return integer
-local function foundersFor(count)
-    return math.max(1, math.floor(count / 12))
-end
-
 ---Runs one galaxy's history and logs it.
 ---@param count integer
 ---@return CivModel model
 function ChronicleTest:runGalaxy(count)
     local clock = TimeStamp.Now()
-    local model = History.standard({ seed = SEED, profile = true, settleDifficulty = DIFFICULTY })
+    local graph
     local galaxyRuleset = os.getenv('LTHEORY_CHRONICLE_GALAXY')
     if galaxyRuleset then
         local Rulesets = require('Config.Gen.Rulesets')
         local GalaxySettings = require('Config.Gen.Rulesets.Galaxy.GalaxySettings')
         local ruleset = GalaxySettings.apply(Rulesets.Galaxies[galaxyRuleset] or Rulesets.Galaxies.StandardGalaxy,
             { count = count })
-        local graph = Galaxy.Generator.generate(ruleset, SEED)
+        graph = Galaxy.Generator.generate(ruleset, SEED)
         Log.Info("Chronicle: galaxy %s (%s) of %d systems generated in %.2f s real", graph.ruleset, graph.shape,
             #graph.systems, graph.stats.totalS)
-        model:fromGalaxy(graph, foundersFor(count))
-    else
-        model:generate(count, foundersFor(count))
     end
-    -- Exported galaxies run in strides, a snapshot after each (the export's frames); the time is the
-    -- history's either way (the snapshots are only a few array copies).
-    local frames
-    if EXPORT and count == EXPORT_SIZE then
-        frames = { self:snapshot(model) }
-        while model.year < YEARS do
-            model:run(math.min(EXPORT_EVERY, YEARS - model.year), 1)
-            frames[#frames + 1] = self:snapshot(model)
-        end
-    else
-        model:run(YEARS, 1)
-    end
+    -- Exported galaxies keep a frame of their own every few years; the time is the history's either
+    -- way (the snapshots are only a few array copies). The annals are timed apart, below.
+    local export = EXPORT and count == EXPORT_SIZE
+    local model, frames = History.runOnGalaxy(graph, SEED, YEARS, { systems = count, annals = false,
+        record = export and EXPORT_EVERY or nil, snapshot = export and function(m) return self:snapshot(m) end or nil,
+        model = { profile = true, settleDifficulty = DIFFICULTY } })
     local seconds = clock:getElapsed()
     local alive, owned = model:territory()
     local stations, people, ships, ownedSystems = 0, 0, 0, 0
@@ -189,6 +173,7 @@ function ChronicleTest:runGalaxy(count)
     local annalsClock = TimeStamp.Now()
     local annals = History.Annals(model):compile()
     local annalsSeconds = annalsClock:getElapsed()
+    local problemsBefore = #problems
     local notable, eraCount, eraKinds = 0, 0, {}
     for _ in pairs(annals.notable) do notable = notable + 1 end
     for _, eras in pairs(annals.eras) do
@@ -198,12 +183,27 @@ function ChronicleTest:runGalaxy(count)
             if era.from > era.to then problem("an era of %s runs backwards", era.name) end
         end
     end
+    for _, e in ipairs(model.events) do
+        for _, factionId in ipairs(e.actors) do
+            local filed = false
+            local eras = annals.eras[factionId] or {}
+            for _, era in ipairs(eras) do
+                if e.year >= era.from and e.year <= era.to then filed = true break end
+            end
+            if not filed and #eras > 0 and e.year > eras[#eras].to then
+                filed = true
+                if e.kind ~= model.Kind.WarEnded then problem("event %d (%s) after faction %d's last era", e.id, e.kind, factionId) end
+            end
+            if not filed then problem("event %d (%s, year %d) is under no era of faction %d", e.id, e.kind, e.year, factionId) end
+        end
+    end
     local eraList = {}
     for kind, n in pairs(eraKinds) do eraList[#eraList + 1] = kind .. " " .. n end
     table.sort(eraList)
     Log.Info("Chronicle:   annals in %.2f s: %d notable events of %d, %d eras (%s)", annalsSeconds, notable,
         #model.events, eraCount, table.concat(eraList, ", "))
-    Log.Info("Chronicle:   checks with the annals: %d problems", #problems)
+    Log.Info("Chronicle:   checks with the annals: %d problems%s", #problems,
+        #problems > problemsBefore and (" (first: " .. problems[problemsBefore + 1] .. ")") or "")
     alive = { table.unpack(alive) }
     table.sort(alive, function(a, b)
         local na, nb = #(owned[a.id] or {}), #(owned[b.id] or {})
@@ -331,12 +331,10 @@ function ChronicleTest:surveyStarts(seeds)
         local ruleset = GalaxySettings.apply(Rulesets.Galaxies.StandardGalaxy, Config.gen.galaxy)
         local graph = Galaxy.Generator.generate(ruleset, GalaxySettings.galaxySeed(seed))
         local clock = TimeStamp.Now()
-        local model = History.standard({ seed = seed, settleDifficulty = DIFFICULTY })
-        model:fromGalaxy(graph, foundersFor(#graph.systems))
-        model:run(YEARS, 1)
+        local model = History.runOnGalaxy(graph, seed, YEARS, { model = { settleDifficulty = DIFFICULTY } })
         local seconds = clock:getElapsed()
         local layout = EconomyPlanner.plan(nil, seed, 3)
-        local _, taken = History.Seeder.seed(model, layout, 1, graph.start)
+        local _, taken = History.Seeder.seed(model, layout, graph.start)
         if taken then
             local names = {}
             for _, entry in ipairs(taken.factions) do

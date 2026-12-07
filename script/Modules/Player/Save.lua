@@ -13,6 +13,14 @@ SaveSchema.component(Player.Contract, {
         spotId = "number", wardId = "entityId", payout = "number", duration = "number", onPost = "number",
         expiresAt = "number",
     },
+    -- The job board slot the contract holds, claimed again: its key names the entities by id, which
+    -- a load changes (`PlayerContracts:accept`).
+    afterLoad = function(cmp)
+        local target = cmp.kind == "patrol" and cmp.stationId or cmp.spotId or cmp.wardId
+        if not target then return end
+        cmp.key = (cmp.kind == "patrol" and "patrol:" or "sweep:") .. target
+        require("Modules.Economy.Systems.EconomyAgentSystem"):setExternalClaim("player", cmp.key, 1)
+    end,
 })
 
 SaveGame.section {

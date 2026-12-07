@@ -150,14 +150,12 @@ SaveMigrations.register("DefenseComponent", 1, function(rec, ctx)
     rec._currentShield, rec.shield = rec.shield, nil -- v1 -> v2: `shield` renamed
     return rec
 end)
-SaveMigrations.rename("OldKindId", "NewKindId")       -- a component class or section renamed
 ```
 
 - A migration reads the data of version `from` and returns that of `from + 1` (nil drops it). A load
   runs every step from the saved version to the current one; a component record is migrated one
   record at a time, a section as a whole.
-- `ctx:section(id)` gives another section's data (migrated first) for a migration that moves data
-  between kinds; `ctx:warn(...)` adds to the load's report.
+- `ctx:warn(...)` adds to the load's report.
 - Never edit a migration once released: saves made with it in place exist.
 - Add the old shape to a fixture (`res/test/save/`) and a check to `Save/SaveMigrationTest` when the
   migration is not trivial.
@@ -203,7 +201,7 @@ the game to them.
 2. **A save a game can't fully read is refused cleanly, or loaded without what it can't read, never
    loaded wrongly.** Every section and component kind is either *required* (a game that can't read it
    refuses the whole save, before the running game is torn down, and says why) or *optional* (a game
-   that can't read it loads the rest, keeps it, and writes it back on its next save). Nothing a game
+   that can't read it skips it, reports it and loads the rest). Nothing a game
    does not understand is ever loaded as if it did, and a save is never written over in place: a
    save is written to `<path>.tmp` and renamed when complete.
 3. **Content names are forever.** Items, recipes, ship kinds and station kinds are saved by name; a
@@ -217,17 +215,18 @@ the game to them.
 
 | In the save | Required | Optional |
 |---|---|---|
-| A section or component kind this game doesn't have | refused | skipped, kept, written back |
-| A kind saved by a newer schema version | refused | skipped, kept, written back (unless this game writes that kind itself: its own data replaces it) |
-| A kind whose migrations have a gap | refused | skipped, kept, written back |
-| A section that is damaged (checksum, decode), or compressed or encoded in a way this game doesn't know | refused | skipped (a damaged one is not kept) |
-| An archetype this game doesn't have, or a ship or station kind gone since | — | the entity is dropped, reported |
+| A section or component kind this game doesn't have | refused | skipped, reported |
+| A kind saved by a newer schema version | refused | skipped, reported |
+| A kind whose migrations have a gap | refused | skipped, reported |
+| A section that is damaged (checksum, decode), or compressed or encoded in a way this game doesn't know | refused | skipped, reported |
+| An archetype this game doesn't have, or at a version it can't migrate | the save is refused, with the reason | |
+| A ship or station kind gone since | — | the entity is dropped, reported |
 | An item, recipe or kind name gone since | — | the data naming it is dropped, reported |
 | A container this reader is too old for (the header's oldest reader is newer than it) | the file is refused, with the reason | |
-| A mod the save was made with and that is not here | — | its kinds (optional) are kept, reported |
+| A mod the save was made with and that is not here | — | its kinds (optional) are skipped, reported |
 
-Kept data is written back with its entity references moved to the entities' new numbers (the
-`save.remap` section), so the newer game that wrote it finds it pointing at the same entities.
+What a game skips is not written back by its next save: until there is a released game whose saves
+a newer one must hand back intact, a save holds only what the game that wrote it knows.
 
 Which to choose:
 
@@ -244,10 +243,10 @@ Which to choose:
 - **Add a field:** declare it with its default. No version bump.
 - **Remove a field:** delete it from the schema. No version bump; old values are dropped, reported.
 - **Rename, retype, split, merge, move a field, or change what it means:** bump the kind's version
-  and register a migration from the old version (`SaveMigrations.register(kind, from, fn)`). A
-  migration may read other sections through `ctx:section(id)`.
-- **Rename a kind** (a component class or a section): `SaveMigrations.rename(old, new)`; versions
-  carry on.
+  and register a migration from the old version (`SaveMigrations.register(kind, from, fn)`).
+- **Rename a kind** (a component class or a section): there is no support for it yet. Keep its id (a
+  component schema's `id` field keeps it when the class is renamed). A migration between kinds, or
+  one that reads another section, is added when the first real one needs it.
 - **Remove a kind:** delete its declaration. Its data in old saves is skipped and reported. Never
   reuse its id.
 - **Make an optional kind required, or the other way:** a new version of the kind, with a migration
@@ -358,8 +357,6 @@ The ECS sections:
   field = { value, ... } } }`: row i is the component of the entity `refs[i]`, its fields in the
   columns. A reference is an index (a saved entity) or a key (a keyed entity).
 
-- `save.remap`: for each section kept from a save this game could not read, the references inside
-  it as first written → references now (an index, a key, or false for an entity gone).
 - `content`: the content and mods the save was made with (item, recipe, ship and station kind names).
 
 See the upgrade rules above for how each of these changes.
@@ -375,8 +372,8 @@ See the upgrade rules above for how each of these changes.
 - `Save/SaveMigrationTest`: the fixture `res/test/save/migration-v1.ltrsave`, made under older
   schemas, loaded into today's.
 - `Save/SaveCompatibilityTest`: a save that needs what this game lacks is refused before anything
-  changes; a newer game's optional data is kept, written back and found again pointing at the same
-  entities; renamed and removed content.
+  changes; a newer game's optional data is skipped and reported, and this game's next save leaves it
+  out; renamed and removed content.
 - `Save/SaveFixturesTest`: every game fixture in `res/test/save/` loaded through the game and run.
 - `Save/GameSaveTest`: the real game (the Galaxy scenario with its history and economy) saved and
   loaded through its own path; every section the same after the load (the same bytes, but for
