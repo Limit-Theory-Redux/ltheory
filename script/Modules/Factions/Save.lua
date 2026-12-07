@@ -7,6 +7,7 @@ local Factions = require("Modules.Factions.Components")
 
 SaveSchema.component(Factions.Faction, {
     version = 1,
+    required = true,
     fields = { name = "string", factionType = "number", color = "color", team = "team" },
 })
 

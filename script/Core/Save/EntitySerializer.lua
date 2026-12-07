@@ -106,8 +106,8 @@ function EntitySerializer.save(ctx, registry)
         if s and rawlen(s.dense) > 0 then schemas[#schemas + 1] = schema end
     end
     table.sort(schemas, function(a, b) return a.id < b.id end)
-    for _, schema in ipairs(schemas) do
-        ctx:step(0.05 + 0.8 * (_ / #schemas), "Saving the world")
+    for n, schema in ipairs(schemas) do
+        ctx:step(0.05 + 0.8 * (n / #schemas), "Saving the world")
         local rows = {}
         for _, cmp in ipairs(registry.components[schema.class].dense) do
             local id = cmp:getEntityId()
@@ -161,8 +161,8 @@ end
 ---by id ({ version, data }). The keyed entities must already be rebuilt and keyed (`SaveKeys`).
 ---A component section the game can't load (an unknown kind, a newer version, a gap in its
 ---migrations) is skipped and reported. An entity whose archetype is unknown or fails to build is
----dropped once everything loaded (counted in the report): an entity without the engine side its
----archetype makes would break the systems that run it.
+---dropped (counted in the report) before any component loads: an entity without the engine side
+---its archetype makes would break the systems that run it, and a reference to it loads as nil.
 ---@param ctx SaveContext
 ---@param registry Registry
 ---@param sections table<string, { version: integer, data: table }>
@@ -174,7 +174,17 @@ function EntitySerializer.load(ctx, registry, sections)
         return {}
     end
     local meta = head.data
-    ctx.entityCount = meta.count or 0
+    -- A saved entity has an archetype or a component row, so the save's own lists bound how many
+    -- there can be, whatever its count claims.
+    local bound = 0
+    for _ in pairs(meta.archetypes or {}) do bound = bound + 1 end
+    for id, section in pairs(sections) do
+        if id:sub(1, #PREFIX) == PREFIX and rawtype(section.data) == "table" and rawtype(section.data.refs) == "table" then
+            bound = bound + #section.data.refs
+        end
+    end
+    local count = rawtype(meta.count) == "number" and math.min(math.floor(meta.count), bound) or 0
+    ctx.entityCount = count
 
     -- The keyed entities: map their keys, check they are the ones the save was made with, and
     -- destroy what the save had destroyed.
@@ -212,8 +222,8 @@ function EntitySerializer.load(ctx, registry, sections)
     local archetypes = meta.archetypes or {}
     local recipes = meta.recipes or {}
     local versions = meta.archetypeVersions or {}
-    for i = 1, meta.count or 0 do
-        ctx:step(0.05 + 0.65 * i / math.max(1, meta.count or 1), "Rebuilding ships and stations")
+    for i = 1, count do
+        ctx:step(0.05 + 0.65 * i / math.max(1, count), "Rebuilding ships and stations")
         local name = archetypes[i]
         local entity
         if name then
@@ -246,9 +256,18 @@ function EntitySerializer.load(ctx, registry, sections)
                 end
             end
         end
-        entity = entity or registry:createEntity()
-        entities[i] = entity
-        ctx.ids[i] = entity.id
+        if drop[i] then
+            -- Nothing is made for it, so no reference to it resolves: what names it loads as if
+            -- it were destroyed.
+            ctx.report.dropped = ctx.report.dropped + 1
+        else
+            entity = entity or registry:createEntity()
+            entities[i] = entity
+            ctx.ids[i] = entity.id
+        end
+    end
+    if ctx.report.dropped > 0 then
+        ctx:warn("%d entities could not be rebuilt and were dropped", ctx.report.dropped)
     end
 
     timings.entities = os.clock() - clock
@@ -279,15 +298,15 @@ function EntitySerializer.load(ctx, registry, sections)
     end)
 
     local loaded = {}
-    for _, k in ipairs(kinds) do
-        ctx:step(0.7 + 0.2 * (_ / #kinds), "Loading cargo, crews and markets")
+    for n, k in ipairs(kinds) do
+        ctx:step(0.7 + 0.2 * (n / #kinds), "Loading cargo, crews and markets")
         local kindClock = os.clock()
         local schema, data = k.schema, k.section.data
         local refs, columns = data.refs or {}, data.columns or {}
         local fields = {}
         for field in pairs(columns) do fields[#fields + 1] = field end
         local migrate = k.section.version ~= schema.version
-        for row = 1, data.count or #refs do
+        for row = 1, math.min(data.count or #refs, #refs) do
             if row % 64 == 0 then ctx:step(nil, nil) end
             local id = ctx:idOf(refs[row])
             if id and registry.entities[id] then
@@ -319,24 +338,14 @@ function EntitySerializer.load(ctx, registry, sections)
     timings.components = os.clock() - clock
     clock = os.clock()
 
-    -- Entities their archetype could not rebuild: gone, and references to them with them.
-    for i in pairs(drop) do
-        if registry.entities[ctx.ids[i]] then registry:destroyEntity(entities[i]) end
-        ctx.ids[i] = nil
-        ctx.report.dropped = ctx.report.dropped + 1
-    end
-    if ctx.report.dropped > 0 then
-        ctx:warn("%d entities could not be rebuilt and were dropped", ctx.report.dropped)
-    end
-
     for _, l in ipairs(loaded) do
         ctx:step(nil, "Starting the ships and stations")
         local ok, err = true, nil
         if registry.entities[l.entity.id] then ok, err = pcall(l.schema.afterLoad, l.cmp, l.entity, ctx) end
         if not ok then ctx:warn("%s afterLoad failed: %s", l.schema.id, tostring(err)) end
     end
-    for i = 1, meta.count or 0 do
-        if i % 16 == 0 then ctx:step(0.9 + 0.07 * i / math.max(1, meta.count or 1), "Starting the ships and stations") end
+    for i = 1, count do
+        if i % 16 == 0 then ctx:step(0.9 + 0.07 * i / math.max(1, count), "Starting the ships and stations") end
         local b = built[i]
         if b and b.archetype.finish then
             local ok, err = pcall(b.archetype.finish, entities[i], b.recipe, ctx)

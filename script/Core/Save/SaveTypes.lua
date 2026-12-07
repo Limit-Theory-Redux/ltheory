@@ -176,8 +176,13 @@ local function listOf(inner)
     return {
         save = function(list, ctx)
             if list == nil then return nil end
+            -- An element that does not save (a reference to an entity the save lacks) leaves no
+            -- hole: the codec would write the list as a map and the load would stop at the hole.
             local out = {}
-            for i = 1, #list do out[i] = inner.save(list[i], ctx) end
+            for i = 1, #list do
+                local v = inner.save(list[i], ctx)
+                if v ~= nil then out[#out + 1] = v end
+            end
             return out
         end,
         load = function(data, ctx, old)

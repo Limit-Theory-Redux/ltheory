@@ -62,6 +62,7 @@ SaveSchema.component(Economy.MarketMaker, {
 -- after the items (`order`), whose item ids it files them under.
 SaveSchema.component(Economy.Inventory, {
     version = 1,
+    required = true,
     order = 1,
     save = function(cmp, ctx)
         local stacks = {}
@@ -89,6 +90,7 @@ SaveSchema.component(Economy.Inventory, {
 -- The balance; the transaction list is not kept.
 SaveSchema.component(Economy.PlayerBankAccount, {
     version = 1,
+    required = true,
     create = function() return Economy.PlayerBankAccount(0) end,
     save = function(cmp) return { balance = cmp.account.balance } end,
     load = function(cmp, rec) cmp.account.balance = rec.balance or 0 end,

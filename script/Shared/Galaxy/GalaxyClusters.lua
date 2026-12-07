@@ -11,6 +11,8 @@ local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager
 
 local GalaxyClusters = {}
 
+local ruleValue = RuleEvaluator.evaluateOr
+
 ---@param graph GalaxyGraph
 ---@param rules table The ruleset's `galaxy.clusters`
 ---@param rng RNG
@@ -18,11 +20,10 @@ local GalaxyClusters = {}
 function GalaxyClusters.build(graph, rules, rng, context)
     local systems = graph.systems
     local n = #systems
-    local size = RuleEvaluator.evaluate(rng, rules.size, context, "galaxy.clusters.size") or 12
+    local size = ruleValue(rng, rules.size, context, "galaxy.clusters.size", 12)
     local want = math.max(1, math.floor(n / size + 0.5))
-    local minSize = math.max(1, math.floor((RuleEvaluator.evaluate(rng, rules.minSize, context,
-        "galaxy.clusters.minSize") or 0.4) * size))
-    local gapWeight = RuleEvaluator.evaluate(rng, rules.gapWeight, context, "galaxy.clusters.gapWeight") or 2
+    local minSize = math.max(1, math.floor(ruleValue(rng, rules.minSize, context, "galaxy.clusters.minSize", 0.4) * size))
+    local gapWeight = ruleValue(rng, rules.gapWeight, context, "galaxy.clusters.gapWeight", 2)
 
     -- The tree's adjacency: per system, { other, link index }.
     local tree = {}
