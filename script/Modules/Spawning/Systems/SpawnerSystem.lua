@@ -913,6 +913,8 @@ end
 
 -- The kind of ship each kind of work calls for.
 local KIND_FOR_WORK = { trade = "Hauler", mining = "Miner", patrol = "Fighter" }
+-- The work whose unfilled value buys ships: fighters come from the defense Fleet project instead.
+local DEMAND_WORK = { "trade", "mining" }
 
 ---Takes a Solo hull from a shipyard that has one built (its asks for hulls on its own market taken
 ---back): the faction's leader pays the shipyard its asking price and the hull is used up, so lost
@@ -1100,7 +1102,7 @@ function SpawnerSystem:keepFleetProject(leader, role, count)
 end
 
 ---Buys ships for the factions the spawner made, where there is work for them: the most valuable
----unfilled work of the job board (trade, mining, security) at a value of at least `fleetDemand`, a
+---unfilled work of the job board (trade, mining) at a value of at least `fleetDemand`, a
 ---ship of the kind it calls for, while the faction has fewer than `maxFleetPerKind` of that kind and
 ---it can pay: a hull from a shipyard at its asking price when the system has one (`buyHull`), else
 ---`shipCost`. Marauders buy a fighter only out of loot to spare (twice its cost), while there is twice
@@ -1119,7 +1121,7 @@ function SpawnerSystem:upkeepFleets()
     local agentSystem, board = EconomySystems.EconomyAgent, EconomySystems.JobBoard
     local claimed = function(key) return agentSystem:claimed(key) end
     local demand = {}
-    for work in pairs(KIND_FOR_WORK) do demand[work] = board:unfilledValue(work, claimed) end
+    for _, work in ipairs(DEMAND_WORK) do demand[work] = board:unfilledValue(work, claimed) end
 
     local yards = self:hasShipyard()
     for _, entry in ipairs(self.factions) do
