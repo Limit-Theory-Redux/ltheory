@@ -18,6 +18,7 @@ local SaveContext = require("Core.Save.SaveContext")
 local CoreComponents = require("Modules.Core.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local Items = require("Shared.Registries.Items")
+local GameSave = require("States.GameSave")
 require("Shared.Definitions.ItemDefs")
 
 ---@class SaveCompatibilityTest: Application
@@ -138,6 +139,16 @@ function SaveCompatibilityTest:skipsWhatItDoesntKnow(dir)
         "this game's next save doesn't write it back")
 end
 
+function SaveCompatibilityTest:keepsSeedsExact()
+    for _, seed in ipairs({ 7, 100000000000000, 1234567890123456, 2 ^ 53 - 1 }) do
+        local text = GameSave.seedText(seed)
+        self:check(text:match("^%d+$") ~= nil and GameSave.parseSeed(text) == seed,
+            "a number seed is written whole (%s)", text)
+    end
+    local big = GameSave.parseSeed("18446744073709551557")
+    self:check(GameSave.seedText(big) == "18446744073709551557", "a 64-bit seed is written whole")
+end
+
 function SaveCompatibilityTest:followsContentNames()
     local ctx = SaveContext("load")
     SaveContent.alias("item", "Ores.OldIronOre", "RawMaterials.IronOre")
@@ -157,6 +168,7 @@ function SaveCompatibilityTest:onInit()
     self:refusesWhatItCantLoad(dir)
     self:skipsWhatItDoesntKnow(dir)
     self:followsContentNames()
+    self:keepsSeedsExact()
     Log.Info("SaveCompatibilityTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
