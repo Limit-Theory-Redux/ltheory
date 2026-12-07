@@ -4,8 +4,9 @@
 -- add a mode (HudModeDialog), whether it's on the quick switcher, a table of
 -- its elements, each with its news (what pops it up) and when it shows in the
 -- mode picked, and Edit HUD, which opens the HUD layout editor on that mode
--- (HudLayoutEditor: where the elements sit and how big they are). Switching: whether rules switch the modes by themselves,
--- the rules and the conditions they share (edited in HudRuleDialog), the mode
+-- (HudLayoutEditor: where the elements sit and how big they are). Switching:
+-- whether rules switch the modes by themselves, the rules and the conditions
+-- they share (edited in HudRuleDialog), the mode
 -- for when no rule holds, and how long a mode picked by hand holds.
 -- Positions are design pixels inside the Settings panel.
 

@@ -528,8 +528,12 @@ local function snapMove(self, id, place, dx, dy)
     local gx, sx = best({ l, (l + r) / 2, r }, targets.x)
     local gy, sy = best({ t, (t + b) / 2, b }, targets.y)
     local guides = {}
-    if gx then guides[#guides + 1] = { axis = "x", at = gx[1], from = gx[2], to = gx[3], what = gx[4], other = gx[5] } end
-    if gy then guides[#guides + 1] = { axis = "y", at = gy[1], from = gy[2], to = gy[3], what = gy[4], other = gy[5] } end
+    if gx then
+        guides[#guides + 1] = { axis = "x", at = gx[1], from = gx[2], to = gx[3], what = gx[4], other = gx[5] }
+    end
+    if gy then
+        guides[#guides + 1] = { axis = "y", at = gy[1], from = gy[2], to = gy[3], what = gy[4], other = gy[5] }
+    end
     -- an element's guide runs over both boxes, with the move
     for _, g in ipairs(guides) do
         if g.other then

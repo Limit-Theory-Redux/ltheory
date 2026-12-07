@@ -173,13 +173,8 @@ local ARROWS = {
     { Button.KeyboardUp, 0, -1 }, { Button.KeyboardDown, 0, 1 },
 }
 
---- The keys: Tab, Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z), Escape, and the arrows
---- (held, they repeat). None while a field is being typed in.
-local function keys(dt)
-    if Gui:hasActiveInput() then
-        held = nil
-        return
-    end
+--- Tab, Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z) and Escape.
+local function commandKeys()
     if Input:isPressed(Button.KeyboardTab) then HudLayoutEditor.togglePanels() end
     if controlDown() and Input:isPressed(Button.KeyboardZ) then
         if shiftDown() then ed.layout:redo() else ed.layout:undo() end
@@ -187,29 +182,43 @@ local function keys(dt)
         ed.layout:redo()
     end
     if Input:isPressed(Button.KeyboardEscape) then ed.selected = nil end
-    local id = ed.selected
-    if not id or ed.drag then
-        held = nil
-        return
-    end
-    local step = shiftDown() and 10 or 1
+end
+
+--- The arrows nudge element `id` `step` pixels; one held repeats after
+--- REPEAT_AFTER seconds, then every REPEAT_EVERY.
+local function arrowKeys(id, step, dt)
     for _, arrow in ipairs(ARROWS) do
         if Input:isPressed(arrow[1]) then
             held = { key = arrow[1], dx = arrow[2], dy = arrow[3], left = REPEAT_AFTER }
             ed.layout:nudge(id, arrow[2] * step, arrow[3] * step)
         end
     end
-    if held then
-        if not Input:isDown(held.key) then
-            held = nil
-        else
-            held.left = held.left - dt
-            if held.left <= 0 then
-                held.left = REPEAT_EVERY
-                ed.layout:nudge(id, held.dx * step, held.dy * step)
-            end
-        end
+    if not held then return end
+    if not Input:isDown(held.key) then
+        held = nil
+        return
     end
+    held.left = held.left - dt
+    if held.left <= 0 then
+        held.left = REPEAT_EVERY
+        ed.layout:nudge(id, held.dx * step, held.dy * step)
+    end
+end
+
+--- The keys: Tab, Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z), Escape, and the arrows
+--- (held, they repeat). None while a field is being typed in.
+local function keys(dt)
+    if Gui:hasActiveInput() then
+        held = nil
+        return
+    end
+    commandKeys()
+    local id = ed.selected
+    if not id or ed.drag then
+        held = nil
+        return
+    end
+    arrowKeys(id, shiftDown() and 10 or 1, dt)
 end
 
 --- What's under window point x, y: the picked element's corner, or an element.
@@ -367,27 +376,25 @@ local function drawElements(s, dt)
     end
 end
 
---- The frames: faint round each element, solid round the one under the
---- mouse, grey and dashed round those hidden in the mode (with a chip); the
---- one picked dashed blue, with its corners and its name.
-local function drawFrames(s)
-    local layout, cs = ed.layout, math.max(0.75, s)
-    local font = chipFont(cs)
-    for _, id in ipairs(layout.ids) do
-        local l, t, r, b = layout:box(id)
-        if l and id ~= ed.selected then
-            if layout:show(id) == "hidden" then
-                frame(GREY, 1, l, t, r, b, { 5, 4 })
-                chip(l, t < 34 * cs and b + 4 or t - 26 * cs, "HIDDEN HERE", font, GREY_CHIP, GREY_TEXT, 22 * cs, nil, true)
-            elseif id == ed.hover then
-                frame(HOVER, 1, l, t, r, b)
-            else
-                frame(FAINT, 1, l, t, r, b, { 5, 4 })
-            end
-        end
+--- The frame round element `id` (not the one picked): grey and dashed, with
+--- a chip, when it's hidden in the mode; solid under the mouse; else faint.
+local function drawFrame(layout, id, font, cs)
+    local l, t, r, b = layout:box(id)
+    if not l then return end
+    if layout:show(id) == "hidden" then
+        frame(GREY, 1, l, t, r, b, { 5, 4 })
+        local y = t < 34 * cs and b + 4 or t - 26 * cs
+        chip(l, y, "HIDDEN HERE", font, GREY_CHIP, GREY_TEXT, 22 * cs, nil, true)
+    elseif id == ed.hover then
+        frame(HOVER, 1, l, t, r, b)
+    else
+        frame(FAINT, 1, l, t, r, b, { 5, 4 })
     end
-    local id = ed.selected
-    if not id then return end
+end
+
+--- The picked element's frame: dashed blue, with its corners (the one dragged
+--- or under the mouse bigger, in yellow) and its name.
+local function drawPicked(layout, id, font, cs)
     local l, t, r, b = layout:box(id)
     if not l then return end
     frame(Color(0, 0, 0, 0.5), 4, l, t, r, b)
@@ -403,6 +410,18 @@ local function drawFrames(s)
     end
     local name = string.upper(HudElement.get(id).name)
     chip(l - 1, t < 34 * cs and b + 6 * cs or t - 28 * cs, name, font, CHIP, WHITE, 22 * cs)
+end
+
+--- The frames: faint round each element, solid round the one under the
+--- mouse, grey and dashed round those hidden in the mode (with a chip); the
+--- one picked dashed blue, with its corners and its name.
+local function drawFrames(s)
+    local layout, cs = ed.layout, math.max(0.75, s)
+    local font = chipFont(cs)
+    for _, id in ipairs(layout.ids) do
+        if id ~= ed.selected then drawFrame(layout, id, font, cs) end
+    end
+    if ed.selected then drawPicked(layout, ed.selected, font, cs) end
 end
 
 --- Where a chip `size` long goes along a dimension line from `from` (the
@@ -473,7 +492,11 @@ local function drawDrag(s)
     local shown = ed.shown
     if not shown then return end
     for _, g in ipairs(shown.guides) do
-        if g.axis == "x" then line(YELLOW, 2, g.at, g.from, g.at, g.to) else line(YELLOW, 2, g.from, g.at, g.to, g.at) end
+        if g.axis == "x" then
+            line(YELLOW, 2, g.at, g.from, g.at, g.to)
+        else
+            line(YELLOW, 2, g.from, g.at, g.to, g.at)
+        end
     end
     local l, t, _, b = ed.layout:box(ed.drag.id)
     if not l then return end

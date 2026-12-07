@@ -60,9 +60,9 @@ local REF_W, REF_H = 1920, 1080
 ---@field reads string[] the HUD feeds it draws from
 ---@field anchor string a key of `HudElement.ANCHORS`, or "world" for an element that follows things in space
 ---@field home number[]|nil its default point on the 1920 x 1080 reference (none for "world")
----@field box number[]|nil where it draws at size 1: left, top, right and bottom, reference pixels from its home (none for "world")
+---@field box number[]|nil where it draws at size 1: left, top, right, bottom from its home (none for "world")
 ---@field sizedBy string "size" (it draws at its size, text and all) or "text" (a line of text, drawn at its text size)
----@field drawScale (fun(s: number): number)|nil window pixels per reference pixel it draws at, for `s` window pixels per reference pixel (default `s`)
+---@field drawScale (fun(s: number): number)|nil window pixels per reference pixel it draws at, given `s` (default `s`)
 ---@field text boolean it has text of its own
 ---@field news string[] the HUD feeds' events that give it news (see HudFeeds)
 ---@field options table what the player can choose, by name

@@ -237,27 +237,39 @@ local function legend(ctx, y)
     end
 end
 
+---The mode being edited, its icon and name, and where it was picked.
+local function modeLine(ctx, layout, w)
+    local mode = HudProfile.mode(layout.mode)
+    MenuStyle.beginAt(ctx, PAD, 64, 40, 40)
+    HudModeIcons.draw(mode and mode.icon or HudModeIcons.DEFAULT, 20, 20, 28, F(WHITE))
+    Gui:endContainer()
+    label(ctx, PAD + 46, 64, 170, 40, mode and mode.name or "", "light", 23, WHITE)
+    label(ctx, w - PAD - 130, 64, 130, 40, "from Settings › HUD", "regular", 14, SECTION, AlignHorizontal.Right)
+end
+
+---The Snap toggle, blue while it's on; a click turns it on or off.
+local function snapToggle(ctx, ed)
+    local on = ed.snap
+    local function draw()
+        MenuStyle.beginAt(ctx, 4, 0, 32, 36)
+        GLYPHS.grid(on and WHITE or C.text, 32)
+        Gui:endContainer()
+        label(ctx, 38, 0, 60, 36, "Snap", "regular", 18, on and WHITE or C.text)
+    end
+    if box(ctx, PAD + 92, 116, 104, 36, on and C.fill or C.button, on and C.fillHover or C.buttonHover,
+            on and C.fill or C.buttonBorder, true, draw, tips.snap) then
+        ed.snap = not ed.snap
+    end
+end
+
 local function editorPanel(ctx, ed)
     local layout, w = ed.layout, HudLayoutPanels.WIDTH
     panel(ctx, HudLayoutPanels.EDGE, TOP, LEFT_H, "HUD EDITOR", "medium", 18, function(inner)
         if glyphButton(inner, w - PAD - 36, 8, 36, "panels", true, false, tips.hide) then ed.togglePanels() end
-        local mode = HudProfile.mode(layout.mode)
-        MenuStyle.beginAt(inner, PAD, 64, 40, 40)
-        HudModeIcons.draw(mode and mode.icon or HudModeIcons.DEFAULT, 20, 20, 28, F(WHITE))
-        Gui:endContainer()
-        label(inner, PAD + 46, 64, 170, 40, mode and mode.name or "", "light", 23, WHITE)
-        label(inner, w - PAD - 130, 64, 130, 40, "from Settings › HUD", "regular", 14, SECTION, AlignHorizontal.Right)
+        modeLine(inner, layout, w)
         if glyphButton(inner, PAD, 116, 36, "undo", layout:canUndo(), false, tips.undo) then ed.undo() end
         if glyphButton(inner, PAD + 42, 116, 36, "redo", layout:canRedo(), false, tips.redo) then ed.redo() end
-        if box(inner, PAD + 92, 116, 104, 36, ed.snap and C.fill or C.button, ed.snap and C.fillHover or C.buttonHover,
-                ed.snap and C.fill or C.buttonBorder, true, function()
-                    MenuStyle.beginAt(inner, 4, 0, 32, 36)
-                    GLYPHS.grid(ed.snap and WHITE or C.text, 32)
-                    Gui:endContainer()
-                    label(inner, 38, 0, 60, 36, "Snap", "regular", 18, ed.snap and WHITE or C.text)
-                end, tips.snap) then
-            ed.snap = not ed.snap
-        end
+        snapToggle(inner, ed)
         section(inner, 166, "ON THE SCREEN")
         elementRows(inner, ed)
         legend(inner, ROW_TOP + #layout.ids * ROW_PITCH + 10)
@@ -311,7 +323,9 @@ local function anchorPicker(ctx, ed, place)
     end)
 end
 
-local SIDE_WORDS = { left = "Left", right = "Right", centre = "Centre", top = "Top", bottom = "Bottom", middle = "Middle" }
+local SIDE_WORDS = {
+    left = "Left", right = "Right", centre = "Centre", top = "Top", bottom = "Bottom", middle = "Middle",
+}
 
 local acrossField, downField -- made once (MenuTextField), placed in the inspector
 local FIELD_X, FIELD_W = 70, 98 -- after the side's name, and wide
@@ -339,8 +353,10 @@ local function offsetFields(ctx, ed, across, down)
     label(ctx, fx, MINI_Y, FIELD_X, 34, SIDE_WORDS[across.side], "regular", 16, SECTION)
     label(ctx, fx, MINI_Y + 41, FIELD_X, 34, SIDE_WORDS[down.side], "regular", 16, SECTION)
     if fade < 1 then
-        label(ctx, fx + FIELD_X, MINI_Y, FIELD_W, 34, HudLayout.formatNumber(round2(across.value)), "mono", 17, WHITE)
-        label(ctx, fx + FIELD_X, MINI_Y + 41, FIELD_W, 34, HudLayout.formatNumber(round2(down.value)), "mono", 17, WHITE)
+        local acrossText = HudLayout.formatNumber(round2(across.value))
+        label(ctx, fx + FIELD_X, MINI_Y, FIELD_W, 34, acrossText, "mono", 17, WHITE)
+        local downText = HudLayout.formatNumber(round2(down.value))
+        label(ctx, fx + FIELD_X, MINI_Y + 41, FIELD_W, 34, downText, "mono", 17, WHITE)
         return
     end
     if not acrossField then
@@ -371,6 +387,30 @@ local SLIDE = { label = 70, track = 170, value = 60 }
 local sliding = nil -- the slider being dragged: { which, key }
 local slides = 0
 
+---The slider's track in the container begun: filled to `frac` while
+---`enabled`, with its thumb there.
+local function sliderTrack(ctx, frac, hover, enabled)
+    MenuStyle.beginAt(MenuStyle.inside(ctx), 0, 10, SLIDE.track, 6)
+    Gui:setBackgroundColor(F(C.track))
+    Gui:endContainer()
+    if enabled then
+        fill(MenuStyle.inside(ctx), 0, 10, frac * SLIDE.track, 6, (hover or sliding) and C.fillHover or C.fill)
+    end
+    fill(MenuStyle.inside(ctx), frac * SLIDE.track - 3, 4, 6, 18, enabled and C.thumb or OFF)
+end
+
+---While slider `which` is dragged, its value (`lo` to `hi`) follows `mouse`
+---along its track, which starts at `pos`; letting go ends the drag.
+local function dragSlider(ctx, ed, which, lo, hi, pos, mouse)
+    if not (sliding and sliding.which == which) then return end
+    if not mouse:isDown(MouseControl.Left) then
+        sliding = nil
+        return
+    end
+    local t = (mouse:position().x - pos.x) / (SLIDE.track * ctx.s)
+    ed.setValue(which, lo + math.max(0, math.min(1, t)) * (hi - lo), sliding.key)
+end
+
 ---A slider for `which` ("size", "text" or "opacity") at y: its name, its track
 ---(drag on it), its value in percent. Dimmed and still while not `enabled`.
 local function slider(ctx, ed, y, which, name, value, lo, hi, enabled, toolTip)
@@ -385,22 +425,10 @@ local function slider(ctx, ed, y, which, name, value, lo, hi, enabled, toolTip)
         slides = slides + 1
         sliding = { which = which, key = "slide:" .. slides }
     end
-    local frac = math.max(0, math.min(1, (value - lo) / (hi - lo)))
-    MenuStyle.beginAt(MenuStyle.inside(ctx), 0, 10, SLIDE.track, 6)
-    Gui:setBackgroundColor(F(C.track))
-    Gui:endContainer()
-    if enabled then fill(MenuStyle.inside(ctx), 0, 10, frac * SLIDE.track, 6, (hover or sliding) and C.fillHover or C.fill) end
-    fill(MenuStyle.inside(ctx), frac * SLIDE.track - 3, 4, 6, 18, enabled and C.thumb or OFF)
+    sliderTrack(ctx, math.max(0, math.min(1, (value - lo) / (hi - lo))), hover, enabled)
     Gui:endContainer()
     if toolTip and fade == 1 then toolTip:render() end
-    if sliding and sliding.which == which then
-        if not mouse:isDown(MouseControl.Left) then
-            sliding = nil
-        else
-            local t = (mouse:position().x - pos.x) / (SLIDE.track * ctx.s)
-            ed.setValue(which, lo + math.max(0, math.min(1, t)) * (hi - lo), sliding.key)
-        end
-    end
+    dragSlider(ctx, ed, which, lo, hi, pos, mouse)
     label(ctx, tx + SLIDE.track + 6, y, SLIDE.value, 26, string.format("%d%%", math.floor(value * 100 + 0.5)),
         "mono", 15, enabled and WHITE or OFF, AlignHorizontal.Right)
 end
@@ -413,6 +441,50 @@ local sizeTips = {
     opacity = Common.makeToolTip("How much the element shows at most in this mode."),
 }
 
+---The three ways element `id` can show, side by side, the one it shows in
+---blue; a click on another shows it that way.
+local function showChoices(ctx, layout, id, w)
+    local cell = (w - 2 * PAD) / 3
+    for i, show in ipairs(HudElement.SHOWS) do
+        local on = layout:show(id) == show
+        local function draw()
+            local cx, inner = cell / 2 - 30, MenuStyle.inside(ctx)
+            showShape(inner, cx, 18, 11, show, on and WHITE or show == "hidden" and OFF or SHAPE)
+            label(MenuStyle.inside(ctx), cx + 10, 0, 70, 36, SHOW_WORDS[show], "regular", 16, on and WHITE or C.text)
+        end
+        if box(ctx, PAD + (i - 1) * cell, 136, cell - 1, 36, on and C.fill or C.button,
+                on and C.fillHover or C.buttonHover, on and C.fill or C.buttonBorder, true, draw, nil) and not on then
+            layout:setShow(id, show)
+        end
+    end
+end
+
+---The checkbox for whether element `id` sits in the same place in every mode.
+local function sameToggle(ctx, layout, id, w)
+    local same = layout.linked[id]
+    local function draw()
+        if not same then return end
+        MenuStyle.beginAt(MenuStyle.inside(ctx), 5, 5, 12, 12)
+        Gui:setBackgroundColor(F(C.check))
+        Gui:endContainer()
+    end
+    if box(ctx, PAD, 340, 22, 22, C.box, C.boxHover, C.fieldBorder, true, draw, tips.same) then
+        layout:setLinked(id, not same)
+    end
+    label(ctx, PAD + 32, 336, w - 2 * PAD - 32, 30, "Same place in every mode", "regular", 17, C.text)
+end
+
+---The size, text size and opacity sliders: Size for an element sized as a
+---whole, Text for a line of text.
+local function sizeSliders(ctx, ed, id, place, item)
+    local bySize = HudLayout.sizedBySize(id)
+    slider(ctx, ed, 402, "size", "Size", place.size, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE, bySize,
+        bySize and sizeTips.size or sizeTips.sizeOff)
+    slider(ctx, ed, 436, "text", "Text", place.text, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE, not bySize,
+        bySize and sizeTips.textOff or sizeTips.text)
+    slider(ctx, ed, 470, "opacity", "Opacity", item.opacity, 0.1, 1, true, sizeTips.opacity)
+end
+
 local function inspector(ctx, ed, x)
     local layout, id, w = ed.layout, ed.selected, HudLayoutPanels.WIDTH
     local def, place, item = HudElement.get(id), layout:place(id), layout:item(id)
@@ -422,44 +494,17 @@ local function inspector(ctx, ed, x)
         paragraph(inner, PAD, 62, w - 2 * PAD, 44, def.about, 16, SECTION)
 
         section(inner, 112, "SHOWS")
-        local cell = (w - 2 * PAD) / 3
-        for i, show in ipairs(HudElement.SHOWS) do
-            local on = layout:show(id) == show
-            if box(inner, PAD + (i - 1) * cell, 136, cell - 1, 36, on and C.fill or C.button,
-                    on and C.fillHover or C.buttonHover, on and C.fill or C.buttonBorder, true, function()
-                        local cx = cell / 2 - 30
-                        showShape(MenuStyle.inside(inner), cx, 18, 11, show, on and WHITE or show == "hidden" and OFF or SHAPE)
-                        label(MenuStyle.inside(inner), cx + 10, 0, 70, 36, SHOW_WORDS[show], "regular", 16,
-                            on and WHITE or C.text)
-                    end, nil) and not on then
-                layout:setShow(id, show)
-            end
-        end
+        showChoices(inner, layout, id, w)
 
         section(inner, 184, "PLACE")
         anchorPicker(inner, ed, place)
         local across, down = layout:offsets(id, place)
         offsetFields(inner, ed, across, down)
         paragraph(inner, PAD, 292, w - 2 * PAD, 42, offsetWords(place.anchor, across, down), 14, SECTION)
-        local same = layout.linked[id]
-        if box(inner, PAD, 340, 22, 22, C.box, C.boxHover, C.fieldBorder, true, function()
-                    if same then
-                        MenuStyle.beginAt(MenuStyle.inside(inner), 5, 5, 12, 12)
-                        Gui:setBackgroundColor(F(C.check))
-                        Gui:endContainer()
-                    end
-                end, tips.same) then
-            layout:setLinked(id, not same)
-        end
-        label(inner, PAD + 32, 336, w - 2 * PAD - 32, 30, "Same place in every mode", "regular", 17, C.text)
+        sameToggle(inner, layout, id, w)
 
         section(inner, 376, "SIZE")
-        local bySize = HudLayout.sizedBySize(id)
-        slider(inner, ed, 402, "size", "Size", place.size, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE, bySize,
-            bySize and sizeTips.size or sizeTips.sizeOff)
-        slider(inner, ed, 436, "text", "Text", place.text, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE, not bySize,
-            bySize and sizeTips.textOff or sizeTips.text)
-        slider(inner, ed, 470, "opacity", "Opacity", item.opacity, 0.1, 1, true, sizeTips.opacity)
+        sizeSliders(inner, ed, id, place, item)
 
         if button(inner, PAD, 512, 160, 36, "RESET PLACE", nil, true, tips.reset) then layout:resetPlace(id) end
     end)

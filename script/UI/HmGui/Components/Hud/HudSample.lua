@@ -44,7 +44,8 @@ local function scene()
         { kind = "ship", label = "Fighter", pos = at(2600, 128, 10), radius = 8, mw = 8, activity = "thrust",
             hot = 0.4, standing = "hostile" },
         { kind = "asteroid", label = "Asteroid", pos = at(4800, 72, -12), radius = 400 },
-        { kind = "ship", label = "Freighter", pos = at(32000, -150, 3), radius = 20, mw = 50, activity = "idle", hot = 0 },
+        { kind = "ship", label = "Freighter", pos = at(32000, -150, 3), radius = 20, mw = 50, activity = "idle",
+            hot = 0 },
     }, target
 end
 
