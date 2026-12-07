@@ -41,12 +41,12 @@ function GalaxyLinks.build(graph, rules, rng, context)
     -- 1. Possible links.
     local edges
     if n <= 3 then
-        edges = { a = {}, b = {}, boundary = {}, count = 0, hull = {} }
+        edges = { a = {}, b = {}, count = 0, hull = {} }
         for a = 1, n do
             edges.hull[a] = true
             for b = a + 1, n do
                 local i = edges.count + 1
-                edges.a[i], edges.b[i], edges.boundary[i], edges.count = a, b, false, i
+                edges.a[i], edges.b[i], edges.count = a, b, i
             end
         end
     elseif graph.dims == 3 then
@@ -140,7 +140,7 @@ function GalaxyLinks.addNearest(graph, edges, length, k)
             if not have[key] then
                 have[key] = true
                 local i = edges.count + 1
-                edges.a[i], edges.b[i], edges.boundary[i], edges.count = u, v, false, i
+                edges.a[i], edges.b[i], edges.count = u, v, i
                 length[i] = near[j][2]
             end
         end
