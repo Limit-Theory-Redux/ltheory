@@ -440,8 +440,14 @@ mod tests {
         let corners = t.hull.iter().filter(|&&c| c).count();
         assert!(corners >= 3);
         let edges = t.a.len();
-        assert!(edges <= 3 * 500 - 3 - corners, "edges {edges}, hull {corners}");
-        assert!(edges + 10 >= 3 * 500 - 3 - corners, "edges {edges}, hull {corners}");
+        assert!(
+            edges <= 3 * 500 - 3 - corners,
+            "edges {edges}, hull {corners}"
+        );
+        assert!(
+            edges + 10 >= 3 * 500 - 3 - corners,
+            "edges {edges}, hull {corners}"
+        );
         assert!(connected(&t, 500));
     }
 
