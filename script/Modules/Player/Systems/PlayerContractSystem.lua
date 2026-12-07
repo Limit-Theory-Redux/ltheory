@@ -82,7 +82,9 @@ function PlayerContractSystem:follow(ship, contract, dt)
     local now = MarketplaceSystem:now()
     local post, reach = self:postOf(contract)
     if not post or now >= contract.expiresAt then return self:drop(ship, contract, "lapsed") end
-    local near = bodyOf(ship):getPos():distance(post) <= reach
+    -- A ship with no body in the world (as it is torn down) is not on its post.
+    local body = bodyOf(ship)
+    local near = body ~= nil and body:getPos():distance(post) <= reach
     if near then contract.onPost = contract.onPost + dt end
     local served
     if contract.kind == "escort" then
