@@ -72,16 +72,18 @@ function WeatherSystem:onPreRender()
         RenderCoreSystem.fogVolumeFlash[1], RenderCoreSystem.fogVolumeFlash[2], RenderCoreSystem.fogVolumeFlash[3] = l[1], l[2], l[3]
     end
     for i = #volumes, n + 1, -1 do volumes[i] = nil end
-    -- Sensors and the HUD at the eye.
+    -- Sensors and the HUD at the eye. No camera (a start still behind its loading view): no eye.
     local fx = RenderCoreSystem.motionFx
-    if self.enabled and n > 0 then
-        local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
+    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+    local hasEye = CameraManager:getActiveCameraEntity() ~= nil
+    if self.enabled and n > 0 and hasEye then
+        local eye = CameraManager:getEye()
         fx.interference, fx.interferenceFlash = self:interferenceAt(eye)
     else
         fx.interference, fx.interferenceFlash = 0, 0
     end
-    if n > 4 then
-        local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
+    if n > 4 and hasEye then
+        local eye = CameraManager:getEye()
         local function d2(v) return (v.x - eye.x) ^ 2 + (v.y - eye.y) ^ 2 + (v.z - eye.z) ^ 2 end
         table.sort(volumes, function(a, b) return d2(a) < d2(b) end)
     end
