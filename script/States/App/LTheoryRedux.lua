@@ -416,6 +416,8 @@ function LimitTheoryRedux:endGame()
 
     self.scenario = nil
     self.rebuildInFrames = nil
+    -- A player's contract holds its job board slot: not in the next game.
+    require("Modules.Economy.Systems.EconomyAgentSystem"):setExternalClaim("player", nil)
     UIViewInGame:setPlayer(nil)
     UIViewInGame:setOverlayLines(nil)
     UIViewInGame:setScenarioHud(nil)

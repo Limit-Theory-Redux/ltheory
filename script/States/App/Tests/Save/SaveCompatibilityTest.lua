@@ -162,6 +162,25 @@ function SaveCompatibilityTest:skipsWhatItDoesntKnow(dir)
         "this game's next save doesn't write it back")
 end
 
+function SaveCompatibilityTest:claimsContractsAgain(dir)
+    local EconomyAgents = require("Modules.Economy.Systems.EconomyAgentSystem")
+    local Contract = require("Modules.Player.Components").Contract
+    fresh()
+    local ship = Entity.Create("Contractor")
+    local station = Entity.Create("Patrolled")
+    station:add(CoreComponents.Health(1))
+    ship:add(Contract({ kind = "patrol", stationId = station.id, key = "patrol:" .. station.id }))
+    SaveGame.save(dir .. "contract" .. SaveGame.EXTENSION, {})
+    EconomyAgents:setExternalClaim("player", nil)
+    fresh()
+    SaveGame.restore(assert(SaveGame.read(dir .. "contract" .. SaveGame.EXTENSION)))
+    local loaded = named("Patrolled")
+    local claim = EconomyAgents.externalClaims and EconomyAgents.externalClaims.player
+    self:check(loaded ~= nil and claim ~= nil and claim.key == "patrol:" .. loaded.id,
+        "a loaded contract claims its slot again, by the station's new id (%s)", tostring(claim and claim.key))
+    EconomyAgents:setExternalClaim("player", nil)
+end
+
 function SaveCompatibilityTest:keepsSeedsExact()
     for _, seed in ipairs({ 7, 100000000000000, 1234567890123456, 2 ^ 53 - 1 }) do
         local text = GameSave.seedText(seed)
@@ -192,6 +211,7 @@ function SaveCompatibilityTest:onInit()
     self:skipsWhatItDoesntKnow(dir)
     self:followsContentNames()
     self:keepsSeedsExact()
+    self:claimsContractsAgain(dir)
     Log.Info("SaveCompatibilityTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
