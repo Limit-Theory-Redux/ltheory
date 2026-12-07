@@ -11,18 +11,18 @@ local Economy = require("Modules.Economy.Components")
 ---
 ---Moves can name a category ("income", "sales", "purchases", "patrol", "ships", "wages", "loot"...):
 ---the ledger then adds the amount, with its sign, to the account's owner and the category, so where
----credits come from and go can be read (`takeLedger`), and the books kept for some owners
----(`keepBook`) add it up. Moves into and out of escrow name none.
+---credits come from and go can be read (`takeLedger`; kept only once something takes it), and the
+---books kept for some owners (`keepBook`) add it up. Moves into and out of escrow name none.
 local AccountManager = Class("AccountManager", function(self)
-    ---@type table<integer, table<string, number>> Entity id -> category -> credits since the last take
-    self.ledger = {}
+    ---@type table<integer, table<string, number>>|nil Entity id -> category -> credits since the last
+    ---take; nil until the first take, so a game nobody reads it in keeps none
+    self.ledger = nil
     ---@type table<integer, table<string, number>> Entity id -> category -> credits since `keepBook`, for
     ---the owners whose books are kept (the player's)
     self.books = {}
-    -- What an owner earns (sales and income), credits a second, averaged over about `earningsS`.
+    -- What an owner earns (sales and income), credits a second, averaged over about `earningsS`; kept
+    -- on the owner's account (`PlayerBankAccount:getEarning`), so it goes with the account.
     self.earningsS = 1800
-    ---@type table<integer, { rate: number, at: number }>
-    self.earnings = {}
 end)
 
 -- The categories that are earnings: what a station makes by its work.
@@ -40,10 +40,10 @@ end
 ---@return number credits A second
 function AccountManager:earningRate(holder)
     local account = self:accountOf(holder)
-    local id = account and account:getEntityId()
-    local entry = id and self.earnings[id]
-    if not entry then return 0 end
-    return entry.rate * math.exp(-(now() - entry.at) / self.earningsS)
+    if not account then return 0 end
+    local rate, at = account:getEarning()
+    if not at then return 0 end
+    return rate * math.exp(-(now() - at) / self.earningsS)
 end
 
 ---Adds a categorised move to the ledger.
@@ -54,20 +54,20 @@ function AccountManager:book(account, category, amount)
     if not category or not account or amount == 0 then return end
     local id = account:getEntityId()
     if not id then return end
-    local row = self.ledger[id]
-    if not row then
-        row = {}
-        self.ledger[id] = row
+    if self.ledger then
+        local row = self.ledger[id]
+        if not row then
+            row = {}
+            self.ledger[id] = row
+        end
+        row[category] = (row[category] or 0) + amount
     end
-    row[category] = (row[category] or 0) + amount
     local kept = self.books[id]
     if kept then kept[category] = (kept[category] or 0) + amount end
     if EARNINGS[category] and amount > 0 then
         local t = now()
-        local entry = self.earnings[id] or { rate = 0, at = t }
-        entry.rate = entry.rate * math.exp(-(t - entry.at) / self.earningsS) + amount / self.earningsS
-        entry.at = t
-        self.earnings[id] = entry
+        local rate, at = account:getEarning()
+        account:setEarning(rate * math.exp(-(t - (at or t)) / self.earningsS) + amount / self.earningsS, t)
     end
 end
 
@@ -90,10 +90,10 @@ function AccountManager:dropBook(ownerId)
     self.books[ownerId] = nil
 end
 
----The ledger since the last take, which starts a new one.
+---The ledger since the last take, which starts a new one (the first take starts the ledger).
 ---@return table<integer, table<string, number>>
 function AccountManager:takeLedger()
-    local ledger = self.ledger
+    local ledger = self.ledger or {}
     self.ledger = {}
     return ledger
 end
