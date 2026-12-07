@@ -161,7 +161,7 @@ function CivDiplomacyProcess:conquer(model, system, winner, loser, war)
         for _, s in ipairs(model.systems) do
             if s.owner == loser.id then s.owner, s.capital, count = nil, false, count + 1 end
         end
-        loser.alive = false
+        model:fall(loser)
         local ruler = model.figures[loser.ruler]
         model:record(model.Kind.Collapse, { actors = { loser.id }, figures = ruler and not ruler.died and { ruler.id } or {},
             outcome = "capital", magnitude = 1 + count, cause = conquest })
