@@ -7,14 +7,12 @@ local AsteroidOre = require("Modules.CelestialObjects.Systems.AsteroidOre")
 --- scale. The belt's instanced draw and the entity a rock becomes near the
 --- player pick through the same `pick`, so they show the same rock.
 ---
---- Procedural sets (AsteroidProcMesh) group their variants by size class and
---- pick within the class of the rock's scale; legacy sets pick by seed alone.
+--- Variants (AsteroidProcMesh) are grouped by size class; a rock picks within
+--- the class of its scale.
 ---@class AsteroidVariantSet
----@field style string "procedural"|"legacy"
----@field variants table[] { lodMesh, material, spec|nil, sizeClass|nil }
----@overload fun(style: string, variants: table[]): AsteroidVariantSet
-local AsteroidVariantSet = Class("AsteroidVariantSet", function(self, style, variants)
-    self.style = style
+---@field variants table[] { lodMesh, spec, veins|nil, sizeClass }
+---@overload fun(variants: table[]): AsteroidVariantSet
+local AsteroidVariantSet = Class("AsteroidVariantSet", function(self, variants)
     self.variants = variants
     self.byClass = { small = {}, medium = {}, large = {} }
     for i, v in ipairs(variants) do
@@ -43,16 +41,16 @@ end
 ---@return table variant
 function AsteroidVariantSet:pick(seed, scale, ore)
     local list = self.variants
-    if scale and self.style == "procedural" then
+    if scale then
         local cls = self.byClass[AsteroidVariantSet.sizeClassOf(scale)]
         if cls and #cls > 0 then list = cls end
     end
-    if ore and self.style == "procedural" then
+    if ore then
         local comps = AsteroidOre.compositionsFor(ore)
         if comps then
             local fit = {}
             for _, v in ipairs(list) do
-                if v.spec and comps[v.spec.composition] then fit[#fit + 1] = v end
+                if comps[v.spec.composition] then fit[#fit + 1] = v end
             end
             if #fit > 0 then list = fit end
         end
@@ -71,9 +69,6 @@ end
 ---@param richness number|nil
 ---@return Material
 function AsteroidVariantSet:material(variant, ore, richness)
-    if not variant.spec then
-        return Materials.Asteroid:instance()
-    end
     local mat = Materials.AsteroidProc:instance()
     require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh").writeSurface(mat:params(), variant.spec)
     AsteroidOre.writeMaterial(mat, ore, richness, variant.veins)

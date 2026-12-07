@@ -68,6 +68,17 @@ end
 local MOTION_BLUR_REACH = 4           -- radial blur streak length, x the setting's
 local MOTION_ABERRATION_SPLIT = 0.016 -- red/blue split, share of the distance from the centre
 
+-- The filter/colorgrade shader's `mode` of each grade (Custom and any other: Neutral's)
+local COLOR_GRADE_IDS = {
+    [Enums.ColorGrades.Neutral]   = 0,
+    [Enums.ColorGrades.Cinematic] = 1,
+    [Enums.ColorGrades.Space]     = 2,
+    [Enums.ColorGrades.Warm]      = 3,
+    [Enums.ColorGrades.Cool]      = 4,
+    [Enums.ColorGrades.Vibrant]   = 5,
+    [Enums.ColorGrades.Bleach]    = 6,
+}
+
 ---@class RenderCoreSystem
 ---@overload fun(self): RenderCoreSystem
 ---@overload fun(): RenderCoreSystem
@@ -244,6 +255,11 @@ function RenderCoreSystem:getCullStats()
 end
 
 function RenderCoreSystem:initializeBuffers()
+    -- The pass descriptions made for the old buffers hold views of them: drop them with the buffers,
+    -- or every reallocation keeps its set alive.
+    for _, spec in pairs(self.passes or {}) do spec.descs = {} end
+    for _, buffer in pairs(self.buffers or {}) do self.passDescCache[buffer] = nil end
+
     local function create(x, y, fmt)
         local t = Tex2D.Create(x, y, fmt, { mips = true })
         -- A depth buffer has nothing to clear here (the opaque pass clears it).
@@ -579,7 +595,12 @@ function RenderCoreSystem:handleResize()
         self.ssResX, self.ssResY = ssx, ry * ssRate
         self.dsResX, self.dsResY = dsx, ry / self.settings.downSampleRate
         self:initializeBuffers()
+        -- A shot's set is up to three times the window on each axis: free it (and the window's set
+        -- it replaced) now rather than whenever the collector gets to it, or two shots in a row could
+        -- keep several sets in GPU memory at once.
+        if self.shotFrame or self.lastShotFrame then collectgarbage("collect") end
     end
+    self.lastShotFrame = self.shotFrame
 
     -- Post-processing samples explicit mip views (`downsampleForPost` picks the level)
     self.level = 0
@@ -1186,26 +1207,15 @@ function RenderCoreSystem:starShadows()
     -- A caster with LODs draws, per cascade, the coarsest mesh whose grid is still
     -- finer than `casterTexelsPerCell` texels, and nothing in a cascade it covers
     -- fewer than `casterMinTexels` texels of
-    local resolutions = Config.gen.asteroids.lodResolutions
     local minTexels, perCell = cfg.casterMinTexels or 0, cfg.casterTexelsPerCell or 2
+    local lodFor = require("Modules.CelestialObjects.Systems.AsteroidMeshPool").lodFor
     for i = 1, casters.n do
         local c = casters[i]
         c.cascadeMesh = c.cascadeMesh or {}
         if c.lods then
             for k = 1, 2 do
                 local across = 2 * c.radius / frame.cascades[k].texel
-                local pick = false
-                if across >= minTexels then
-                    local want = across / perCell
-                    pick = c.lods[1]
-                    for li = #c.lods, 1, -1 do
-                        if (resolutions[li] or 0) >= want then
-                            pick = c.lods[li]
-                            break
-                        end
-                    end
-                end
-                c.cascadeMesh[k] = pick
+                c.cascadeMesh[k] = across >= minTexels and c.lods[lodFor(across / perCell, #c.lods)]
             end
         end
     end
@@ -1223,42 +1233,40 @@ function RenderCoreSystem:starShadows()
     end
 
     local range = cfg.depthRange
+    -- The cascade's frame, the same in every caster's block: filled once per
+    -- cascade, copied into each draw's block with the caster's transform
+    local block, blockSize = ffi.new(DrawBlock), ffi.sizeof(DrawBlock)
+    local function draw(pass, world, mesh)
+        local d = pass:alloc(DrawBlock)
+        ffi.copy(d, block, blockSize)
+        ffi.copy(d.mWorld, world, 64)
+        pass:drawMesh(mesh)
+    end
     local pass = Renderer:beginPass(self.shadowPassDesc)
     pass:setPipeline(Pipelines.get(shader, ShadowCasterState))
     for k = 1, 2 do
         local cas = frame.cascades[k]
         pass:setViewport((k - 1) * size, 0, size, size)
+        local u = block.drawUser
+        u[0], u[1], u[2], u[3] = rx, ry, rz, cas.x
+        u[4], u[5], u[6], u[7] = ux, uy, uz, cas.y
+        u[8], u[9], u[10], u[11] = fx, fy, fz, range
+        u[12] = cas.half
         for i = 1, casters.n do
             local c = casters[i]
             local reach = cas.half + c.radius
             local lx = c.cx * rx + c.cy * ry + c.cz * rz - cas.x
             local ly = c.cx * ux + c.cy * uy + c.cz * uz - cas.y
             -- In the cascade, and more than a texel across
-            if math.abs(lx) <= reach and math.abs(ly) <= reach and c.radius > cas.texel and c.lods then
-                local mesh = c.cascadeMesh[k]
-                if mesh then
-                    local d = pass:alloc(DrawBlock)
-                    ffi.copy(d.mWorld, c.world, 64)
-                    local u = d.drawUser
-                    u[0], u[1], u[2], u[3] = rx, ry, rz, cas.x
-                    u[4], u[5], u[6], u[7] = ux, uy, uz, cas.y
-                    u[8], u[9], u[10], u[11] = fx, fy, fz, range
-                    u[12] = cas.half
-                    pass:drawMesh(mesh)
-                end
-            elseif math.abs(lx) <= reach and math.abs(ly) <= reach and c.radius > cas.texel then
-                local meshes = c.meshes
-                for mi = 1, #meshes do
-                    local meshmat = meshes[mi]
-                    if meshmat.material.blend == BlendMode.Disabled then
-                        local d = pass:alloc(DrawBlock)
-                        ffi.copy(d.mWorld, c.world, 64)
-                        local u = d.drawUser
-                        u[0], u[1], u[2], u[3] = rx, ry, rz, cas.x
-                        u[4], u[5], u[6], u[7] = ux, uy, uz, cas.y
-                        u[8], u[9], u[10], u[11] = fx, fy, fz, range
-                        u[12] = cas.half
-                        pass:drawMesh(meshmat.mesh)
+            if math.abs(lx) <= reach and math.abs(ly) <= reach and c.radius > cas.texel then
+                if c.lods then
+                    local mesh = c.cascadeMesh[k]
+                    if mesh then draw(pass, c.world, mesh) end
+                else
+                    local meshes = c.meshes
+                    for mi = 1, #meshes do
+                        local meshmat = meshes[mi]
+                        if meshmat.material.blend == BlendMode.Disabled then draw(pass, c.world, meshmat.mesh) end
                     end
                 end
             end
@@ -2197,22 +2205,7 @@ function RenderCoreSystem:colorgrade()
     local mode = settings.mode
     if self.photoFx.active and self.photoFx.grade then mode = self.photoFx.grade end
 
-    local modeId = 0
-    if mode == Enums.ColorGrades.Neutral then
-        modeId = 0
-    elseif mode == Enums.ColorGrades.Cinematic then
-        modeId = 1
-    elseif mode == Enums.ColorGrades.Space then
-        modeId = 2
-    elseif mode == Enums.ColorGrades.Warm then
-        modeId = 3
-    elseif mode == Enums.ColorGrades.Cool then
-        modeId = 4
-    elseif mode == Enums.ColorGrades.Vibrant then
-        modeId = 5
-    elseif mode == Enums.ColorGrades.Bleach then
-        modeId = 6
-    end
+    local modeId = COLOR_GRADE_IDS[mode] or 0
 
     self:applyFilter('colorgrade', function(p)
         p.mode = modeId

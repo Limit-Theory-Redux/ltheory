@@ -159,6 +159,24 @@ function MarketMakerSystem:bidCeilings(marketplace, production, needed, bids)
     return ceilings
 end
 
+---What each input is bid at: its bid raised by `premium` (a storm near the station makes the run to
+---it a risk), then clipped to what its lines' cycles can pay (`bidCeilings`, worked out from the
+---raised bids, so the premium shows wherever a line can afford it).
+---@param marketplace MarketplaceComponent
+---@param production ProductionComponent
+---@param needed table<integer, boolean>
+---@param bids table<integer, number> Input item id -> its bid price before premium and ceiling
+---@param premium number 1 for none
+---@return table<integer, number> prices
+function MarketMakerSystem:inputPrices(marketplace, production, needed, bids, premium)
+    local raised = {}
+    for itemId, bid in pairs(bids) do raised[itemId] = math.floor(bid * premium) end
+    local ceilings = self:bidCeilings(marketplace, production, needed, raised)
+    local prices = {}
+    for itemId, bid in pairs(raised) do prices[itemId] = math.min(bid, ceilings[itemId] or math.huge) end
+    return prices
+end
+
 ---@param reference number
 ---@param fill number Stock over target
 ---@return integer
@@ -226,14 +244,13 @@ function MarketMakerSystem:repost(entity, maker)
             bids[itemId] = self:bidPrice(self:referencePrice(marketplace, itemId), stock / target)
         end
     end
-    local ceilings = self:bidCeilings(marketplace, production, needed, bids)
+    local prices = self:inputPrices(marketplace, production, needed, bids, premium)
     for itemId in pairs(inputs) do
         if not needed[itemId] then goto next_input end
         local target = targets[itemId]
         local stock = InventoryManager:count(inventory, itemId)
         if stock < target then
-            -- The storm premium raises the bid; the ceiling still caps it at what the line's cycle is worth.
-            local price = math.min(math.floor(bids[itemId] * premium), ceilings[itemId] or math.huge)
+            local price = prices[itemId]
             wanted[#wanted + 1] = { itemId = itemId, quantity = target - stock, price = price }
             cost = cost + (target - stock) * price
             local fill = stock / target

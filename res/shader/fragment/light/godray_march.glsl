@@ -53,8 +53,9 @@ void main() {
         bool clear = d <= 0.0 || d >= 0.5 * farPlane || d > starDistance - 1.5 * starRadius;
         // A tap that isn't a number (NaN fails c == c) is skipped: every pixel's march runs toward
         // the star, so one bad pixel near it would otherwise reach almost the whole screen.
-        vec3 c = min(texture(texScene, qc).xyz, vec3(sourceCap));
-        if (clear && near > 1e-4 && all(equal(c, c))) sum += w * near * c;
+        vec3 raw = texture(texScene, qc).xyz;
+        vec3 c = clamp(raw, vec3(0.0), vec3(sourceCap));
+        if (clear && near > 1e-4 && all(equal(raw, raw))) sum += w * near * c;
         wsum += w;
         w *= decay;
         q += delta;

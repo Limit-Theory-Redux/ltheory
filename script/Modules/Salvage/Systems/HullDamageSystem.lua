@@ -6,6 +6,7 @@ local Physics = require("Modules.Physics.Components")
 local Rendering = require("Modules.Rendering.Components")
 local Salvage = require("Modules.Salvage.Components")
 local FireSystem = require("Modules.Salvage.Systems.FireSystem")
+local SimClock = require("Shared.Helpers.SimClock")
 
 ---Shows the damage a hull has taken. A hull that is hit (`DamageEvents`) gets a `HullDamageComponent`:
 ---its share of health lost and when it was last hit, which the hull material draws as scorch, then
@@ -60,11 +61,11 @@ function HullDamageSystem:onHit(hull)
     if not health or not body or not hull:get(Rendering.Render) or hull:get(Salvage.Burnt) then return end
     local data = hull:get(Salvage.HullDamage)
     if not data then
-        data = Salvage.HullDamage(health:getMaxHealth(), self.rng:getUniformRange(0, 100))
+        data = Salvage.HullDamage(self.rng:getUniformRange(0, 100))
         hull:add(data)
         self.damaged[hull.id] = hull
     end
-    data.lastHitAt = Engine:getTime()
+    data.lastHitAt = SimClock:now()
     self:refresh(hull, data, health, body)
 end
 
@@ -77,7 +78,6 @@ function HullDamageSystem:refresh(hull, data, health, body)
     local max = health:getMaxHealth()
     local current = health:getCurrentHealth()
     data.damage = max > 0 and math.max(0, math.min(1, 1 - current / max)) or 0
-    data.lastHealth = current
 
     local want = 0
     for _, at in ipairs(VENT_AT) do
@@ -89,17 +89,17 @@ function HullDamageSystem:refresh(hull, data, health, body)
     local open = {}
     for _, vent in ipairs(data.vents) do
         local fire = Registry:hasEntity(vent) and vent:get(Salvage.Fire)
-        if fire and Engine:getTime() < fire.untilTime then
+        if fire and SimClock:now() < fire.untilTime then
             if #open < want then
                 open[#open + 1] = vent
             else
-                fire.untilTime = Engine:getTime() -- `FireSystem` takes it down
+                fire.untilTime = SimClock:now() -- `FireSystem` takes it down
             end
         end
     end
     self.ventCount = self.ventCount - (#data.vents - #open)
     while #open < want and self.ventCount < self.maxVents do
-        local vent = FireSystem:ignite(hull, Engine:getTime() + VENT_S + self.rng:getUniformRange(0, 10),
+        local vent = FireSystem:ignite(hull, SimClock:now() + VENT_S + self.rng:getUniformRange(0, 10),
             { count = 1, style = FireSystem.Style.Vent, size = 0.6 })[1]
         if not vent then break end
         open[#open + 1] = vent
