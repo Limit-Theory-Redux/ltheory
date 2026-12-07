@@ -100,6 +100,49 @@ function HudModeSwitcher.new(args)
         self.open, self.hover, self.held = false, nil, nil
     end
 
+    -- The key is down: count how long it has been, and once held HOLD seconds,
+    -- open the wheel (or, with fewer than two modes on it, show the mode's name).
+    local function hold(dt)
+        if switcher.held then
+            switcher.held = switcher.held + dt
+        else
+            switcher.held, switcher.used = 0, false
+        end
+        if switcher.open or switcher.used or switcher.held < HudModeSwitcher.HOLD then return end
+        switcher.slots = profile.switcherModes()
+        if #switcher.slots >= 2 then
+            switcher.open, switcher.px, switcher.py, switcher.hover = true, 0, 0, nil
+        else
+            switcher:showName(profile.modeInUse())
+            switcher.used = true
+        end
+    end
+
+    -- The wheel is open: move the pointer (kept on the wheel) and pick the slot
+    -- of a number key pressed.
+    local function steer(dx, dy, number)
+        local px, py = switcher.px + dx, switcher.py + dy
+        local r = math.sqrt(px * px + py * py)
+        if r > OUTER then px, py = px * OUTER / r, py * OUTER / r end
+        switcher.px, switcher.py = px, py
+        switcher.hover = HudModeSwitcher.slotAt(px, py, #switcher.slots)
+        if number and switcher.slots[number] then
+            switcher:pick(switcher.slots[number])
+            switcher.used = true
+        end
+    end
+
+    -- The key is let go: pick the slot the pointer is toward (none in the
+    -- middle), or after a tap, go back to the mode before.
+    local function letGo()
+        if switcher.open then
+            if switcher.hover then switcher:pick(switcher.slots[switcher.hover]) else switcher.open = false end
+        elseif not switcher.used and switcher.held < HudModeSwitcher.HOLD then
+            if profile.back() then switcher:showName(profile.modeInUse()) end
+        end
+        switcher.held = nil
+    end
+
     --- One frame: `dt` real seconds, `down` whether the key is held, `dx`, `dy`
     --- how far the mouse moved (1080p pixels), `number` a number key pressed
     --- this frame (1 to 9) or nil.
@@ -111,33 +154,10 @@ function HudModeSwitcher.new(args)
     function switcher:update(dt, down, dx, dy, number)
         self.namedAge = self.namedAge + dt
         if down then
-            if self.held then self.held = self.held + dt else self.held, self.used = 0, false end
-            if not self.open and not self.used and self.held >= HudModeSwitcher.HOLD then
-                self.slots = profile.switcherModes()
-                if #self.slots >= 2 then
-                    self.open, self.px, self.py, self.hover = true, 0, 0, nil
-                else
-                    self:showName(profile.modeInUse())
-                    self.used = true
-                end
-            end
-            if self.open then
-                self.px, self.py = self.px + dx, self.py + dy
-                local r = math.sqrt(self.px * self.px + self.py * self.py)
-                if r > OUTER then self.px, self.py = self.px * OUTER / r, self.py * OUTER / r end
-                self.hover = HudModeSwitcher.slotAt(self.px, self.py, #self.slots)
-                if number and self.slots[number] then
-                    self:pick(self.slots[number])
-                    self.used = true
-                end
-            end
-        elseif self.held then -- let go
-            if self.open then
-                if self.hover then self:pick(self.slots[self.hover]) else self.open = false end
-            elseif not self.used and self.held < HudModeSwitcher.HOLD then
-                if profile.back() then self:showName(profile.modeInUse()) end
-            end
-            self.held = nil
+            hold(dt)
+            if self.open then steer(dx, dy, number) end
+        elseif self.held then
+            letGo()
         end
     end
 
@@ -189,36 +209,43 @@ function HudModeSwitcher.new(args)
 
     local function polar(a, r) return CX + math.sin(math.rad(a)) * r, CY - math.cos(math.rad(a)) * r end
 
-    local function drawWheel()
-        local n, step = #switcher.slots, 360 / #switcher.slots
-        local inUse = profile.modeInUse()
-        painter.round("circle", COLOR.dim, 0.35, CX, CY, OUTER + 50)
-        for i, id in ipairs(switcher.slots) do
-            local mode = profile.mode(id)
-            local hover = i == switcher.hover
-            local c = (i - 1) * step
-            local a0, sweep = c - step / 2 + GAP / 2, step - GAP
-            band(hover and COLOR.fillHover or COLOR.fill, INNER, OUTER, a0, sweep)
-            local edge, width, look = COLOR.edge, 1.5, "line"
-            local alpha = 0.38
-            if hover then edge, width, look, alpha = COLOR.edgeHover, 2.5, "neon", 1 end
-            painter.arc(edge, alpha, width, CX, CY, OUTER, a0, sweep, look)
-            painter.arc(edge, alpha, width, CX, CY, INNER, a0, sweep, look)
-            for _, a in ipairs({ a0, a0 + sweep }) do
-                local x0, y0 = polar(a, INNER)
-                local x1, y1 = polar(a, OUTER)
-                painter.line(edge, alpha, width, x0, y0, x1, y1, look)
-            end
-            if id == inUse then painter.arc(COLOR.mark, 1, 4, CX, CY, OUTER + 10, a0 + 3, sweep - 6, "neon") end
-            local ix, iy = polar(c, 172)
-            HudModeIcons.draw(mode.icon, X(ix), Y(iy - 8), 46 * s, hover and COLOR.iconHover or COLOR.icon,
-                hover and COLOR.glow or nil)
-            text(string.upper(mode.name), ix, iy + 31, 15, hover and COLOR.nameHover or COLOR.name)
-            if i <= #NUMBER_KEYS then
-                local nx, ny = polar(c, OUTER - 15)
-                text(tostring(i), nx, ny, 13, COLOR.number)
-            end
+    --- The edges of the slot from `a0` degrees, `sweep` wide: bright while the
+    --- pointer is toward it.
+    local function slotEdges(a0, sweep, hover)
+        local edge, width, look, alpha = COLOR.edge, 1.5, "line", 0.38
+        if hover then edge, width, look, alpha = COLOR.edgeHover, 2.5, "neon", 1 end
+        painter.arc(edge, alpha, width, CX, CY, OUTER, a0, sweep, look)
+        painter.arc(edge, alpha, width, CX, CY, INNER, a0, sweep, look)
+        for _, a in ipairs({ a0, a0 + sweep }) do
+            local x0, y0 = polar(a, INNER)
+            local x1, y1 = polar(a, OUTER)
+            painter.line(edge, alpha, width, x0, y0, x1, y1, look)
         end
+    end
+
+    --- Slot `i` of the wheel, mode `id`, `step` degrees wide: its band, its
+    --- edges, the mark when the mode is in use, its icon, name and number.
+    local function drawSlot(i, id, step, inUse)
+        local mode = profile.mode(id)
+        local hover = i == switcher.hover
+        local c = (i - 1) * step
+        local a0, sweep = c - step / 2 + GAP / 2, step - GAP
+        band(hover and COLOR.fillHover or COLOR.fill, INNER, OUTER, a0, sweep)
+        slotEdges(a0, sweep, hover)
+        if id == inUse then painter.arc(COLOR.mark, 1, 4, CX, CY, OUTER + 10, a0 + 3, sweep - 6, "neon") end
+        local ix, iy = polar(c, 172)
+        HudModeIcons.draw(mode.icon, X(ix), Y(iy - 8), 46 * s, hover and COLOR.iconHover or COLOR.icon,
+            hover and COLOR.glow or nil)
+        text(string.upper(mode.name), ix, iy + 31, 15, hover and COLOR.nameHover or COLOR.name)
+        if i <= #NUMBER_KEYS then
+            local nx, ny = polar(c, OUTER - 15)
+            text(tostring(i), nx, ny, 13, COLOR.number)
+        end
+    end
+
+    --- The wheel's middle: the name of the mode the pointer is toward (or of
+    --- the mode in use) and what to do.
+    local function drawMiddle(n, inUse)
         painter.round("circle", { 0.03, 0.06, 0.12 }, 0.82, CX, CY, INNER - 16)
         painter.round("ring", COLOR.edge, 0.3, CX, CY, INNER - 16)
         local hovered = switcher.hover and profile.mode(switcher.slots[switcher.hover])
@@ -228,6 +255,14 @@ function HudModeSwitcher.new(args)
         text(hovered and "Let go to switch" or "Move toward a mode", CX, CY + 26, 15, COLOR.sub)
         text(string.format("or press 1-%d", math.min(n, #NUMBER_KEYS)), CX, CY + 45, 15,
             Color(COLOR.sub.r, COLOR.sub.g, COLOR.sub.b, 0.7))
+    end
+
+    local function drawWheel()
+        local n, step = #switcher.slots, 360 / #switcher.slots
+        local inUse = profile.modeInUse()
+        painter.round("circle", COLOR.dim, 0.35, CX, CY, OUTER + 50)
+        for i, id in ipairs(switcher.slots) do drawSlot(i, id, step, inUse) end
+        drawMiddle(n, inUse)
     end
 
     local function drawName(alpha)
