@@ -523,6 +523,8 @@ function LimitTheoryRedux:buildScene(timelapse)
     PlayerManager:begin(self.playerShip)
     self.stations = {}
     self.historyTimelapse = nil
+    -- A scene without a history of its own must not show the last game's (`Genesis.last`).
+    require("Modules.History").Genesis.last = nil
     local density = self:economyDensity()
     if density then
         -- The universe's history first, which seeds the planned economy from its present: New Game's
