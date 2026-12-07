@@ -519,16 +519,25 @@ function CivModel:release(system, factionId, cause)
     self:tally(system)
 end
 
----A faction falls: out of every system it was in, its stations left as ruins to whoever comes next.
+---A faction falls, recorded as `kind` (a collapse, or its end) with `fields`' outcome, magnitude and
+---cause: its ruler, if living, falls with it, and it leaves every system it was in, its stations left
+---as ruins (caused by its fall) to whoever comes next.
 ---@param faction CivFaction
----@param cause integer|nil The event of its fall
-function CivModel:dissolve(faction, cause)
+---@param kind string `CivModel.Kind.Collapse` or `Extinction`
+---@param fields { outcome: string|nil, magnitude: number|nil, cause: integer|nil }
+---@return integer event Its fall
+function CivModel:collapse(faction, kind, fields)
+    local ruler = self.figures[faction.ruler]
+    local event = self:record(kind, { actors = { faction.id }, figures = ruler and not ruler.died and { ruler.id } or {},
+        outcome = fields.outcome, magnitude = fields.magnitude, cause = fields.cause })
     faction.alive = false
     faction.fell = self.year
     self:changed()
     for _, s in ipairs(self.systems) do
-        if s.owner == faction.id or self:holding(s, faction.id) then self:release(s, faction.id, cause) end
+        if s.owner == faction.id or self:holding(s, faction.id) then self:release(s, faction.id, event) end
     end
+    if ruler then self:retire(ruler, "fell with " .. faction.name) end
+    return event
 end
 
 -- Origins and remnants ------------------------------------------------------------------------------
