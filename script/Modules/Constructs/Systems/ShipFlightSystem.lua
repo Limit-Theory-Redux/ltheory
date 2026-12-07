@@ -90,7 +90,7 @@ function ShipFlightSystem:maxTurnRates(shipEntity)
     local gain = torqueGain(shipEntity)
     local inertia = rb:getInertiaLocal()
     local function rate(torque, axisInertia)
-        if axisInertia <= 0 then return 0 end
+        if axisInertia <= 0 or profile.angularDrag <= 0 then return 0 end
         return math.deg(torque * gain / (axisInertia * profile.angularDrag))
     end
     return rate(profile.torquePitch, inertia.x), rate(profile.torqueYaw, inertia.y),

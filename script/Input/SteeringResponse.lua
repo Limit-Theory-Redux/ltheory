@@ -20,6 +20,14 @@ The defaults and the limits are in `Config.game.playerFlight`; the settings in
 
 local SteeringResponse = {}
 
+---A sensitivity setting's gain (50% is 1x), within the Settings sliders' range: a hand-edited 0 in
+---user.ini would otherwise stop the ship turning, with nothing to say why.
+---@param setting number|nil
+---@return number
+local function gain(setting)
+    return 2 * Math.Clamp(setting or 0.5, 0.05, 1)
+end
+
 ---The response curve, with the dead zone taken out: 0 up to `deadZone`, rising from 0 at its edge
 ---to 1 at full deflection.
 ---@param x number The input axis, -1..1
@@ -40,7 +48,7 @@ end
 ---@return number
 function SteeringResponse.rollTarget(x)
     local shaped = SteeringResponse.shape(Math.Clamp(x, -1, 1), Config.game.playerFlight.rollDeadZone, 0)
-    return shaped * 2 * GameState.input.rollSensitivity
+    return shaped * gain(GameState.input.rollSensitivity)
 end
 
 ---The steering an input asks for, as a share of the ship's full turn rate: the dead zone, the
@@ -51,7 +59,7 @@ end
 ---@return number
 function SteeringResponse.target(x, deadZone)
     local shaped = SteeringResponse.shape(Math.Clamp(x, -1, 1), deadZone, GameState.input.steeringCurve)
-    return shaped * 2 * GameState.input.steeringSensitivity
+    return shaped * gain(GameState.input.steeringSensitivity)
 end
 
 ---Move the steering `current` toward `target` by at most `rate * dt`, or by `returnRate * dt` while
