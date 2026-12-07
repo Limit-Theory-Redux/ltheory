@@ -60,6 +60,17 @@ end
 local MOTION_BLUR_REACH = 4           -- radial blur streak length, x the setting's
 local MOTION_ABERRATION_SPLIT = 0.016 -- red/blue split, share of the distance from the centre
 
+-- The filter/colorgrade shader's `mode` of each grade (Custom and any other: Neutral's)
+local COLOR_GRADE_IDS = {
+    [Enums.ColorGrades.Neutral]   = 0,
+    [Enums.ColorGrades.Cinematic] = 1,
+    [Enums.ColorGrades.Space]     = 2,
+    [Enums.ColorGrades.Warm]      = 3,
+    [Enums.ColorGrades.Cool]      = 4,
+    [Enums.ColorGrades.Vibrant]   = 5,
+    [Enums.ColorGrades.Bleach]    = 6,
+}
+
 ---@class RenderCoreSystem
 ---@overload fun(self): RenderCoreSystem
 ---@overload fun(): RenderCoreSystem
@@ -1655,22 +1666,7 @@ function RenderCoreSystem:colorgrade()
     local mode = settings.mode
     if self.photoFx.active and self.photoFx.grade then mode = self.photoFx.grade end
 
-    local modeId = 0
-    if mode == Enums.ColorGrades.Neutral then
-        modeId = 0
-    elseif mode == Enums.ColorGrades.Cinematic then
-        modeId = 1
-    elseif mode == Enums.ColorGrades.Space then
-        modeId = 2
-    elseif mode == Enums.ColorGrades.Warm then
-        modeId = 3
-    elseif mode == Enums.ColorGrades.Cool then
-        modeId = 4
-    elseif mode == Enums.ColorGrades.Vibrant then
-        modeId = 5
-    elseif mode == Enums.ColorGrades.Bleach then
-        modeId = 6
-    end
+    local modeId = COLOR_GRADE_IDS[mode] or 0
 
     self:applyFilter('colorgrade', function(p)
         p.mode = modeId
