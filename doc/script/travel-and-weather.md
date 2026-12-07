@@ -89,9 +89,7 @@ The cost stays down without changing the picture:
 - the hull fields share one 3D texture (`Shared/Helpers/HullFieldAtlas.lua`, 8 slots), whose one
   read gives a field's distance and normal; it is sent to the GPU again only when a slot changes.
 
-On an M1 Air at 2560x1440 a ship filling much of the view costs about 5 ms a frame on `high` and
-3.5 ms on `low`; a fleet of a dozen ships in view costs no measurable time over none, as each is
-small on screen. Each hull has a distance field (`Shared/Helpers/HullField.lua`): a coarse grid
+Each hull has a distance field (`Shared/Helpers/HullField.lua`): a coarse grid
 round its mesh, baked from the mesh itself, so any hull the generators build works. The engine bakes
 it (`render/hull_field.rs`, under a millisecond to about one for a ship's hull) when the ship
 generator makes the hull, once for a design, whose ships all share it; a hull whose mesh changed is
@@ -121,10 +119,8 @@ upsample), the trails in it sharing one space so trails crossing mix: each its s
 `nearSteps`, the structure of space in it from the noise texture anchored to the world; they hand
 over to the ribbons below toward `near`. The trails and the ships' gas are put over the picture in
 one pass (`fragment/light/drive_gas_apply.glsl`): the trails, soft, with a tent of four filtered
-reads, the ships' gas with the depth-aware upsample. On an M1 Air, riding with a fleet of seven down
-their trails (the worst case), two trail volumes cost about 1.5 ms a frame of GPU time (measured by
-turning them on and off every 4 s in one run, `LTHEORY_TRACE_TOGGLE`), four about 3 ms; `high` has
-two, `medium` one, `low` none.
+reads, the ships' gas with the depth-aware upsample. `high` has two trail volumes, `medium` one,
+`low` none.
 
 `TravelSheathSystem` draws the other paths near the eye (`sheath.paths`) at the end of the alpha pass
 (after see-through meshes such as a planet's rings, which would otherwise paint over them), added to
@@ -197,8 +193,7 @@ premium pays them for the risk.
 ## Testing
 
 - `Testbeds/JumpDrive` (`LTHEORY_JUMP_SHOT=depart|arrive|leave|approach|cruise|fleet|player|storm`;
-  see its header for the camera, view, hull, isolation, frame timing and drive trace switches
-  (`LTHEORY_TRACE_LIFE`, `LTHEORY_TRACE_GAIN`, to watch a trail's whole life)): the moments and the
+  see its header for the camera, view and hull switches): the moments and the
   storms on real drives in the default scenario, for screenshots. The `arrive` shot logs how far
   the shockwave pushes the two bystanders (`[JumpDrive] push`): away from the arrival in the
   arriving ship's radii, and the fastest they moved.
