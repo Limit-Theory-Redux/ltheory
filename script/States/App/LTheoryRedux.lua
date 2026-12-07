@@ -432,6 +432,8 @@ function LimitTheoryRedux:endGame()
     self.player = nil
     if self.gameMap then self.gameMap:destroy() end
     self.gameMap = nil
+    -- The game's history goes with it: another game without one must not show it.
+    require("Modules.History").Genesis.last = nil
     Nav.clearOrders()
     ProjectManager:clear()
     FormationSystem:clear()
@@ -1298,17 +1300,31 @@ function LimitTheoryRedux:drawAimMarker()
 end
 
 --- The galaxy and system map of the game (`Modules/Map`), made on first use from the galaxy, its
---- history and the player's system.
+--- history and the player's system and ship, and made again when any of them is another than it was
+--- made from (a rebuilt scene, a load, another ship).
 ---@return MapView
 function LimitTheoryRedux:map()
-    if not self.gameMap then
-        local last = require("Modules.History").Genesis.last
-        self.gameMap = MapView({
-            galaxy = self.galaxy, model = last and last.model, here = self.galaxySystem, playerShip = self.playerShip,
-        })
-        self.gameMap.routeOverlay = self.mapState and self.mapState.routeOverlay
+    local last = require("Modules.History").Genesis.last
+    local model = last and last.model
+    local shipId = self.playerShip and self.playerShip.id
+    local map = self.gameMap
+    if map and (map.data.graph ~= self.galaxy or map.data.model ~= model or map.here ~= self.galaxySystem
+            or (map.playerShip and map.playerShip.id) ~= shipId) then
+        map:close()
+        map:destroy()
+        map = nil
+        self.gameMap = nil
     end
-    return self.gameMap
+    if not map then
+        map = MapView({
+            galaxy = self.galaxy, model = model, here = self.galaxySystem, playerShip = self.playerShip,
+        })
+        map.routeOverlay = self.mapState and self.mapState.routeOverlay
+        self.gameMap = map
+        -- Remade while it shows: it opens again.
+        if self.mapMode == 2 then map:open() end
+    end
+    return map
 end
 
 --- Opens a map (1: the 2D system map, 2: the galaxy and system map) or, with 0, closes it.
@@ -1317,7 +1333,7 @@ function LimitTheoryRedux:setMapMode(mode)
     local was = self.mapMode
     self.mapMode = mode
     self.mapState.enabled = (mode == 1)
-    if was == 2 and mode ~= 2 then self:map():close() end
+    if was == 2 and mode ~= 2 and self.gameMap then self.gameMap:close() end
     if mode == 1 then
         self.mapState._entityListBuilt = false
         self.mapState._dotCache = nil
