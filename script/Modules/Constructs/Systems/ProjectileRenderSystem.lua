@@ -396,6 +396,14 @@ function ProjectileRenderSystem:registerEvents()
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
 end
 
+---Destroys the render entity that draws the projectiles, and forgets their trails and flashes: the game ended (the next draw
+---makes it again).
+function ProjectileRenderSystem:clear()
+    if self.drawer and Registry:hasEntity(self.drawer) then Registry:destroyEntity(self.drawer) end
+    self.drawer = nil
+    self.trails, self.flashes = {}, {}
+end
+
 ---Keeps the render entity that draws the projectiles (a new scene's registry starts without it).
 function ProjectileRenderSystem:onPreRender()
     if self.drawer and Registry:hasEntity(self.drawer) then return end
