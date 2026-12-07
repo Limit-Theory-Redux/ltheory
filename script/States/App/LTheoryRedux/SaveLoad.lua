@@ -106,6 +106,12 @@ return function(LimitTheoryRedux)
                     self:initMainMenu()
                 end
             end
+            if job.ok and self.lastLoad then
+                local notes = #self.lastLoad:reportLines()
+                if notes > 0 then
+                    UIViewInGame:notice(format("Loaded with %d notes: part of the save was skipped or changed (see the log)", notes))
+                end
+            end
             if job.error then
                 self.loadError = job.error:match("^[^\n]*")
                 SaveGame.loadError = self.loadError
