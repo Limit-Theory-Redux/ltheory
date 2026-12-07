@@ -172,6 +172,22 @@ function ComponentStateTest:declarations()
     self:check(fails({ fields = { { key = "size", min = 2, max = 1 } } }), "a min above its max is an error")
     self:check(fails({ fields = { { name = "Size" } } }), "a field without a key is an error")
     self:check(not pcall(UICore.ComponentState, { id = 5 }), "an id that isn't a string is an error")
+    self:listChoices()
+end
+
+function ComponentStateTest:listChoices()
+    local state = UICore.ComponentState {
+        declaration = { fields = { {
+            key = "align", type = "choice",
+            choices = { { value = { "left", "top" }, name = "Top left" }, { "right", "top" } },
+        } } },
+        align = { "left", "top" },
+    }
+    self:check(ComponentState.set(state, "align", { "right", "top" }), "a list choice is matched by its items")
+    self:check(ComponentState.check(state, "align", ComponentState.overrides(state).align),
+        "the copy an override keeps is still one of the choices")
+    self:check(ComponentState.set(state, "align", { "left", "top" }), "and so is a named list choice")
+    self:check(not ComponentState.set(state, "align", { "left" }), "a list it doesn't name is refused")
 end
 
 -- A small menu built from the default components, as a view.
@@ -197,7 +213,8 @@ function ComponentStateTest:views()
     self:check(title and title.state.text() == "Settings", "a view finds a component inside a container by id")
     self:check(view:findComponent("panel") and view:findComponent("ok"), "and the container and button")
     self:check(view:findComponent("dynamic") == nil, "a dynamic component is skipped")
-    self:check(next(view:getOverrides()) == nil, "a new view has no overrides")
+    local none, repeated = view:getOverrides()
+    self:check(next(none) == nil and #repeated == 0, "a new view has no overrides and no repeated ids")
 
     ComponentState.set(title.state, "text", "Options")
     ComponentState.set(title.state, "size", 30)
@@ -225,6 +242,14 @@ function ComponentStateTest:views()
     twice:addContent(UIComponent.Text { id = "same", text = "b" })
     problems = twice:applyOverrides({})
     self:check(#problems == 1 and problems[1]:find("same"), "an id used twice is reported")
+    local _, saved = twice:getOverrides()
+    self:check(#saved == 1 and saved[1]:find("same"), "and getOverrides reports it before anything is saved")
+
+    local windows = UICore.View { name = "ComponentStateTestWindows" }
+    windows:addContent(UIComponent.Text { id = "first", text = "a" })
+    windows:addWindowToView(UIComponent.Text { id = "window", text = "b" })
+    self:check(windows:findComponent("first") and windows:findComponent("window"),
+        "a window added after a component leaves that component in the view")
 end
 
 function ComponentStateTest:onInit()

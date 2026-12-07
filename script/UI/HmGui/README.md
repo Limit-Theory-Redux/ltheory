@@ -279,7 +279,7 @@ Gauge.DECLARATION = {
 }
 ```
 
-The types are `boolean`, `number` (`min`, `max`, `step`), `string`, `choice` (`choices`), `color`, and `numbers`: a list of numbers such as a padding `{ x, y }` (`count`, `min`, `max`). Without a `type`, a field takes the type of its value. A declared field the component was never given (its value is nil) can still be set, so give such a field a type. A declaration can hold keys of its own for whatever reads it.
+The types are `boolean`, `number` (`min`, `max`, `step`), `string`, `choice` (`choices`: values, or `{ value = ..., name = ... }`; a list such as `{ 4, 4 }` matches by its items), `color`, and `numbers`: a list of numbers such as a padding `{ x, y }` (`count`, `min`, `max`). Without a `type`, a field takes the type of its value. A declared field the component was never given (its value is nil) can still be set, so give such a field a type. A declaration can hold keys of its own for whatever reads it.
 
 `ComponentState.fields(state)` lists the declared fields, as a player's editor shows them. `ComponentState.fields(state, true)` adds every other field by key, its type inferred from its value, for developers and modders. Fields holding functions are listed as live and never called.
 
@@ -288,8 +288,8 @@ A view finds its components by id, its own and those inside them (a `contents` f
 
 ```lua
 local title = MainView:findComponent("title")
-local kept = MainView:getOverrides()             -- { title = { size = 30 } }
+local kept, repeated = MainView:getOverrides()   -- { title = { size = 30 } }, {}
 local problems = MainView:applyOverrides(kept)   -- {}: what it could not set, as sentences
 ```
 
-`applyOverrides` makes `kept` the overrides of the components with an id: each loses those it had before. A page does the same for its own contents. Dynamic components (functions in `contents`) are made while rendering, so they have nothing to find or keep.
+`getOverrides` also returns, as sentences, the ids more than one component has: only the first of those is kept, so check it before saving. `applyOverrides` makes `kept` the overrides of the components with an id: each loses those it had before. A page does the same for its own contents. Dynamic components (functions in `contents`) are made while rendering, so they have nothing to find or keep.
