@@ -64,6 +64,8 @@ local SpawnerSystem            = require('Modules.Spawning.Systems.SpawnerSystem
 local DockingSystem            = require('Modules.Docking.Systems.DockingSystem')
 local PlayerManager            = require('Modules.Player.Managers.PlayerManager')
 local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSystem')
+-- Runs the player's operations step by step (it subscribes when loaded).
+require('Modules.Player.Systems.PlayerOperationsSystem')
 local _                        = require('Modules.Player.Systems.PlayerContractSystem') -- the player's security contracts
 local _                        = require('Modules.Player.Systems.PlayerFinancesSystem') -- the player's book
 local ShipActions              = require('Input.ActionBindings.ShipActions')
@@ -1010,9 +1012,9 @@ function LimitTheoryRedux:onRender(data)
             LensFlareSystem:draw(self.starEntity, self.labeledEntities)
             ExplosionEffectSystem:drawFlares()
             Gui:draw()
-            -- These draw after Gui:draw, so they'd sit on top of the pause menu
-            -- and the Controls screen: hide them while those are open.
-            local showHud = not self.hudHidden and not self.pauseMenuOpen
+            -- These draw after Gui:draw, so they'd sit on top of the pause menu,
+            -- the Controls screen and the docked screens: hide them while those are open.
+            local showHud = not self.hudHidden and not self.pauseMenuOpen and not self.dockedView
             -- Name labels next to planets, stations and the nearest asteroids:
             -- the Show HUD Indicator Names setting.
             local showLabels = showHud and GameState.ui.showIndicatorNames
