@@ -12,7 +12,8 @@
 --   LTHEORY_FOG_SHOT=rings         a ringed planet across its ring, through the haze
 --   LTHEORY_FOG_SHOT=storm-out     the player's ship outside the nearest ion storm, facing it
 --   LTHEORY_FOG_SHOT=storm-in      the player's ship inside it (LTHEORY_JUMP_STORM_AT sets either
---                                  distance, in storm radii)
+--                                  distance, in storm radii; LTHEORY_FOG_STORM_RADIUS=<units> resizes
+--                                  the storm, e.g. past the fog grid's far end as in a large system)
 --
 --   LTHEORY_FOG_PLANET=<n>         the planet (1 first) of the planet shots; default: the first one
 --                                  with what the shot needs (a cloud, a ring)
@@ -164,6 +165,8 @@ local function stormShot(game)
         if d < bestD then best, bestD = s, d end
     end
     if not best then return false end
+    -- A storm's size as a large system's would have it (a storm past the fog grid's far end)
+    best.storm.radius = tonumber(os.getenv('LTHEORY_FOG_STORM_RADIUS')) or best.storm.radius
     local at = tonumber(os.getenv('LTHEORY_JUMP_STORM_AT')) or (SHOT == 'storm-in' and 0.45 or 2)
     local planet = game.planets and game.planets[1]
     local from = planet and posOf(planet) or p

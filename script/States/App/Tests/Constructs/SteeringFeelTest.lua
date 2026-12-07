@@ -72,7 +72,7 @@ function SteeringFeelTest:checkShape()
     local double = SteeringResponse.target(0.5, dz)
     GameState.input.steeringSensitivity = saved
     self:check(math.abs(half - 0.5) < TOLERANCE, "Steering Sensitivity 25% halves the turn", tostring(half))
-    self:check(math.abs(double - 2 * shape(0.5, dz, SteeringResponse.curve())) < TOLERANCE,
+    self:check(math.abs(double - 2 * shape(0.5, dz, GameState.input.steeringCurve)) < TOLERANCE,
         "Steering Sensitivity 100% doubles the turn", tostring(double))
 
     local rate, back = cfg.slewRate, cfg.slewReturnRate

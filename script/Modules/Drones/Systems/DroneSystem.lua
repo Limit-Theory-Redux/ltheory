@@ -1,6 +1,7 @@
 local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
 local Nav = require("Modules.Navigation")
+local ApproachSpec = require("Shared.Types.ApproachSpec")
 local CoreComponents = require("Modules.Core.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local PhysicsComponents = require("Modules.Physics.Components")
@@ -47,6 +48,9 @@ function DroneSystem:registerVars()
     self.wreckS = 1.0
     -- A returning drone this near the carrier's hull (metres) is aboard.
     self.dockM = 600
+    -- A returning drone flies to this far off the carrier's hull (metres), well inside `dockM`: an
+    -- order's own approach to a ship or station stops outside it.
+    self.returnGapM = 200
     -- A drone this far past its bay's range from the carrier (metres) breaks off.
     self.leashM = 15000
     self.now = 0
@@ -304,8 +308,10 @@ function DroneSystem:dropOrder(component)
 end
 
 ---Gives the drone an order for `key` (its state and target), unless it flies one for it already.
+---An order that has ended (a leg flown to its stop) is given again: its target may have moved on.
 function DroneSystem:fly(drone, component, key, spec)
-    if component.orderFor == key and component.order and Registry:hasEntity(component.order) then return end
+    if component.orderFor == key and component.order and Registry:hasEntity(component.order)
+        and not component.order:get(Nav.Components.OrderStatus):hasEnded() then return end
     self:dropOrder(component)
     component.order = Nav.order(drone, spec)
     component.orderFor = key
@@ -408,7 +414,10 @@ function DroneSystem:updateDrone(drone, component)
             self:removeDrone(drone, component, true)
             return
         end
-        self:fly(drone, component, "return", Nav.Orders.MoveTo { target = carrier, priority = Nav.Priority.Combat })
+        self:fly(drone, component, "return", Nav.Orders.MoveTo {
+            target = carrier, approach = ApproachSpec.Of { kind = Enums.ApproachKind.StandOff, gapM = self.returnGapM },
+            priority = Nav.Priority.Combat,
+        })
     end
 end
 

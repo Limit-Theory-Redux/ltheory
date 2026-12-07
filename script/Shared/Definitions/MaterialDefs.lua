@@ -3,6 +3,7 @@
 local MaterialType = require("Shared.Types.MaterialType")
 
 local CelestialComponents = require("Modules.CelestialObjects.Components")
+local SimClock = require("Shared.Helpers.SimClock")
 
 -- Every material is a `MaterialType`: the shader, the fixed-function state
 -- (the blend mode picks the scene bucket; cull and depth default to those of
@@ -97,7 +98,7 @@ MaterialType {
         local Salvage = require("Modules.Salvage.Components")
         local burnt = entity:get(Salvage.Burnt)
         if burnt then
-            user[0].x, user[0].y = 1, Engine:getTime() - burnt:getSince()
+            user[0].x, user[0].y = 1, SimClock:now() - burnt:getSince()
         else
             user[0].x, user[0].y = 0, 0
         end
