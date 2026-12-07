@@ -12,9 +12,8 @@ local NameCulture = require("Shared.History.NameCulture")
 ---   the factions of the nearest held systems, each with a foothold.
 --- - **Stations:** the layout's station kinds (its chain, in the order the planner dealt them) are scaled
 ---   by the system's held stations against the measured system's nine (at most `MAX_SCALE`), and dealt
----   to the factions by
----   their holdings: each station to the faction furthest below its share, so the largest holds the
----   chain's core.
+---   to the factions by their holdings: each station to the faction furthest below its share, so the
+---   largest holds the chain's core.
 --- - **Ships:** haulers and miners by its live stations at the layout's rate a station, as far as its
 ---   fleet there fills its stations' needs; fighters likewise, and its ships past those needs (a war
 ---   fleet) as more fighters. A faction present with ships only gathers them at a place of its own.
