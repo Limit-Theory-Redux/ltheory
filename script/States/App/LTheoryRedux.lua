@@ -205,12 +205,9 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
         local capture = os.getenv('LTHEORY_CAPTURE')
         local seed = capture and tonumber(os.getenv('LTHEORY_CAPTURE_SEED'))
         -- LTR_AUTOSTART is New Game without the menu, the history's timelapse included; a test state's
-        -- start and a capture go straight into the game, unless LTHEORY_CAPTURE_TIMELAPSE=<seconds>
-        -- asks a capture for the timelapse, played over that many seconds.
-        local captureTimelapse = capture and tonumber(os.getenv('LTHEORY_CAPTURE_TIMELAPSE'))
-        if captureTimelapse then GameState.gen.historyTimelapseSeconds = captureTimelapse end
+        -- start and a capture go straight into the game (Testbeds/HistoryTimelapse captures it).
         self:startGame(seed or self.autostartSeed or rng:get64(), autostart,
-            { timelapse = not self.autostartScenario and (not capture or captureTimelapse ~= nil) })
+            { timelapse = not self.autostartScenario and not capture })
     else
         -- Menu phase: spawn a star system behind the menu (the legacy
         -- GameView background path is gone; the modern pipeline renders it).

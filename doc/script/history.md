@@ -189,8 +189,8 @@ ends it.
 plays the timelapse while the game is paused and its handlers wait. The stations, the player's
 controller, the maps and the scenario (`finishStartGame`) follow when it is done. It plays only for
 a galaxy scenario started from New Game or `LTR_AUTOSTART`, with `historyTimelapse` on; test
-states and captures start straight away, unless `LTHEORY_CAPTURE_TIMELAPSE=<seconds>` asks a
-capture for it. `Testbeds/HistoryTimelapse` plays it on its own.
+states and captures start straight away. `Testbeds/HistoryTimelapse` plays it on its own, and
+captures it.
 
 ## Steps to build
 
