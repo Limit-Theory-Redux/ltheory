@@ -22,7 +22,7 @@ The look goes through RenderCoreSystem's `photoFx` table, which the post chain r
 - **Vignette** (X), **film grain** (N) and **letterbox** (L, 1.85 or 2.39 : 1). The grain and the bars are the `filter/film` pass at the end of the chain.
 - **Hi-res screenshot** (Enter): `RenderCoreSystem:requestHiResShot` renders the next frame at `Config.render.photo.shotScale` times the window's size, lowered to fit the 8192 px texture limit, without supersampling. It saves buffer0, the finished image without the HUD or the panel, to `screenshot/photo <date>.png`. That frame reallocates the scene buffers for its size and back afterwards.
 
-`LTHEORY_PHOTO=<frame>[:<actions>]` opens photo mode at a game frame and then does the named actions (`PhotoModeSystem:act`), one per frame, for scripted captures.
+For scripted captures, the `Cameras/PhotoCaptureTest` app runs the game with a script on top. `LTHEORY_PHOTO=<frame>[:<actions>]` opens photo mode at a game frame and then does the named actions one per frame: `PhotoModeSystem:act` names, plus the test's own `FocusCenter`, `ZoomIn`/`ZoomOut`, `Orbit:<yaw>;<pitch>;<dolly>` and `~<n>` to wait. The test's header lists them.
 
 ## Cinematic camera
 
@@ -46,4 +46,4 @@ A `CinematicShot` is one of four kinds:
 
 Shot maths runs in doubles, not `Vec3f`, so the camera doesn't jitter about a ship far from the origin. A new shot eases in from the last one over `blendTime` when its framing is near, and cuts otherwise. The look (`cinematic.look`) adds letterbox bars, grain, a vignette and depth of field focused on the subject.
 
-The director also runs behind the main menu (`cinematic.attractMode`) with `attractLook`, which has no bars over the menu. Render validation captures keep the menu's fixed orbit unless `LTHEORY_CINEMATIC` is set. The Battle testbed films its battle on `I`, or from the start with `LTHEORY_CINEMATIC=1`.
+The director also runs behind the main menu (`cinematic.attractMode`) with `attractLook`, which has no bars over the menu. Render validation captures keep the menu's fixed orbit. `Cameras/PhotoCaptureTest` films the attract mode under a capture too with `LTHEORY_CINEMATIC=1`, and starts the cinematic camera in a game with `LTHEORY_CINEMATIC_GAME=<frame>`. The Battle testbed films its battle on `I`, or from the start with `LTHEORY_CINEMATIC=1`.

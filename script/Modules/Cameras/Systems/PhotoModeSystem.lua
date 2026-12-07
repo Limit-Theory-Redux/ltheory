@@ -112,7 +112,6 @@ function PhotoModeSystem:enter(subject)
     fx.maxBlur = Config.render.photo.dof.maxBlur
     self:applyLook()
     self.focusLabel = subject and "subject" or nil
-    self.subject = subject
 
     self.active = true
     self.panelShown = true
@@ -216,8 +215,7 @@ function PhotoModeSystem:zoom(notches)
 end
 
 --- Does what one press of a photo mode key does: `name` is a PhotoActions
---- name, or ExposureUp/Down, ApertureUp/Down for the paired keys. Scripted
---- runs (LTHEORY_PHOTO) call it with the same names.
+--- name, or ExposureUp/Down, ApertureUp/Down for the paired keys.
 ---@param name string
 function PhotoModeSystem:act(name)
     if not self.active then return end
@@ -235,8 +233,6 @@ function PhotoModeSystem:act(name)
         fx.dof = not fx.dof
     elseif name == "FocusPick" then
         self:pickFocus()
-    elseif name == "FocusCenter" then
-        self:pickFocus(true)
     elseif name == "Grade" then
         self.gradeIndex = nextIndex(photo.grades, self.gradeIndex)
     elseif name == "Vignette" then
@@ -253,53 +249,10 @@ function PhotoModeSystem:act(name)
         self.panelShown = not self.panelShown
     elseif name == "HiResShot" then
         if not RenderCoreSystem:isHiResShotPending() then self:takeHiResShot() end
-    elseif name == "ZoomIn" or name == "ZoomOut" then
-        self:zoom(name == "ZoomIn" and 4 or -4)
-    elseif name:match("^Orbit:") then
-        local yaw, pitch, dolly = name:match("^Orbit:([%-%d%.]+);?([%-%d%.]*);?([%d%.]*)$")
-        self:orbitSubject(tonumber(yaw) or 0, tonumber(pitch) or 0, tonumber(dolly) or 1)
     else
         Log.Warn("PhotoModeSystem: no action '%s'", name)
     end
     self:applyLook()
-end
-
---- Swings the camera round the subject photo mode opened on: `yaw` degrees
---- about the world's up, `pitch` degrees up or down, and `dolly` times as far
---- from it; then looks at it. For scripted runs (`act("Orbit:<yaw>;<pitch>;<dolly>")`).
----@param yaw number
----@param pitch number
----@param dolly number
-function PhotoModeSystem:orbitSubject(yaw, pitch, dolly)
-    if not (self.subject and Registry:hasEntity(self.subject)) then return end
-    local center = self:boundsOf(self.subject)
-    if not center then return end
-    local eye = self.controller:getPosition()
-    local v = { x = eye.x - center.x, y = eye.y - center.y, z = eye.z - center.z }
-    -- Rodrigues: `v` turned by `angle` about the unit `axis`
-    local function turn(a, axis, angle)
-        local c, s = math.cos(angle), math.sin(angle)
-        local d = a.x * axis.x + a.y * axis.y + a.z * axis.z
-        local cx = axis.y * a.z - axis.z * a.y
-        local cy = axis.z * a.x - axis.x * a.z
-        local cz = axis.x * a.y - axis.y * a.x
-        return {
-            x = a.x * c + cx * s + axis.x * d * (1 - c),
-            y = a.y * c + cy * s + axis.y * d * (1 - c),
-            z = a.z * c + cz * s + axis.z * d * (1 - c),
-        }
-    end
-    v = turn(v, { x = 0, y = 1, z = 0 }, math.rad(yaw))
-    -- Pitch about the horizontal axis across the line of sight
-    local rx, rz = -v.z, v.x
-    local rl = math.sqrt(rx * rx + rz * rz)
-    if rl > 1e-12 and pitch ~= 0 then v = turn(v, { x = rx / rl, y = 0, z = rz / rl }, math.rad(pitch)) end
-    v = { x = v.x * dolly, y = v.y * dolly, z = v.z * dolly }
-    local len = math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-    if len < 1e-12 then return end
-    local pos = Position(center.x + v.x, center.y + v.y, center.z + v.z)
-    local rot = Quat.FromLook(Vec3f(-v.x / len, -v.y / len, -v.z / len), Vec3f(0, 1, 0))
-    self.controller:place(pos, rot)
 end
 
 --- The distance from `eye` to `entity`'s centre.
@@ -328,23 +281,25 @@ function PhotoModeSystem:boundsOf(entity)
     return nil, 0
 end
 
---- Focuses on what is under the cursor (the screen's centre while the mouse
---- looks): the nearest body the ray through it meets, by its bounding sphere,
---- or infinity when it meets none.
----@param center boolean|nil through the view's centre, whatever the cursor (FocusCenter, scripted runs)
-function PhotoModeSystem:pickFocus(center)
-    local fx = RenderCoreSystem:getPhotoFx()
+--- Focuses on what is under the cursor (the screen's centre while the mouse looks).
+function PhotoModeSystem:pickFocus()
     local eye = self.controller:getPosition()
-    local dir
-    if center or not CursorManager:isVisible() then
+    if not CursorManager:isVisible() then
         -- The camera's own axis: right even before the frame's view matrix follows a move
-        dir = self.controller:getRotation():getForward()
-    else
-        local mp = Input:mouse():position()
-        local ray = CameraManager:screenToRay(Vec2f(mp.x, mp.y))
-        if not ray then return end
-        dir = Vec3f(ray.dirx, ray.diry, ray.dirz)
+        self:focusAlong(eye, self.controller:getRotation():getForward())
+        return
     end
+    local mp = Input:mouse():position()
+    local ray = CameraManager:screenToRay(Vec2f(mp.x, mp.y))
+    if ray then self:focusAlong(eye, Vec3f(ray.dirx, ray.diry, ray.dirz)) end
+end
+
+--- Focuses on the nearest body the ray from `eye` along `dir` meets, by its
+--- bounding sphere, or at infinity when it meets none.
+---@param eye Position
+---@param dir Vec3f unit
+function PhotoModeSystem:focusAlong(eye, dir)
+    local fx = RenderCoreSystem:getPhotoFx()
 
     -- The nearest bounding sphere the ray meets picks the body. A ship's or a
     -- station's sphere stands well clear of its hull, so the focus goes to the
