@@ -84,12 +84,6 @@ GalaxyGraph.VERSION = VERSION
 -- What is saved: the graph's own fields, the systems', the links', the clusters'.
 local SAVED = { "version", "seed", "ruleset", "shape", "dims", "radius", "thickness", "start", "medianLink" }
 
----@param id integer
----@return GalaxySystem
-function GalaxyGraph:system(id)
-    return self.systems[id]
-end
-
 ---Distance between two systems, light years.
 ---@param a integer
 ---@param b integer
@@ -110,15 +104,6 @@ end
 ---@return boolean
 function GalaxyGraph:linked(a, b)
     return self.linkIndex[pairKey(a, b)] ~= nil
-end
-
----The link between two systems, if any.
----@param a integer
----@param b integer
----@return GalaxyLink|nil
-function GalaxyGraph:linkBetween(a, b)
-    local i = self.linkIndex[pairKey(a, b)]
-    return i and self.links[i]
 end
 
 ---Links two systems (once).
@@ -157,18 +142,21 @@ function GalaxyGraph:hopsFrom(from)
     return hops
 end
 
----The clusters on a shortest path (fewest cluster hops) between two clusters, both ends included;
----nil when none joins them. The top level of hierarchical pathfinding.
----@param from integer Cluster id
+---The ids on a shortest path (fewest hops) from `from` to `to`, both included, or nil when none joins
+---them: between systems, or between clusters (`nodes` the graph's `clusters`: the top level of
+---hierarchical pathfinding).
+---@param from integer
 ---@param to integer
+---@param nodes (GalaxySystem|GalaxyCluster)[]|nil What the ids are of, each with its `links` (default `systems`)
 ---@return integer[]|nil
-function GalaxyGraph:clusterPath(from, to)
+function GalaxyGraph:path(from, to, nodes)
+    nodes = nodes or self.systems
     local prev, queue, head = { [from] = 0 }, { from }, 1
     while head <= #queue do
         local c = queue[head]
         head = head + 1
         if c == to then break end
-        for _, o in ipairs(self.clusters[c].links) do
+        for _, o in ipairs(nodes[c].links) do
             if prev[o] == nil then
                 prev[o] = c
                 queue[#queue + 1] = o
@@ -273,69 +261,6 @@ function GalaxyGraph.fromData(data)
     end
     require("Shared.Galaxy.GalaxyClusters").connect(graph)
     return graph
-end
-
----Writes a value as Lua source.
-local function write(out, v)
-    local t = type(v)
-    if t == "number" then
-        if v == math.floor(v) and math.abs(v) < 2 ^ 53 then
-            out[#out + 1] = string.format("%d", v)
-        else
-            out[#out + 1] = string.format("%.17g", v)
-        end
-    elseif t == "string" then
-        out[#out + 1] = string.format("%q", v)
-    elseif t == "boolean" then
-        out[#out + 1] = tostring(v)
-    elseif t == "table" then
-        out[#out + 1] = "{"
-        local n = #v
-        for i = 1, n do
-            write(out, v[i])
-            out[#out + 1] = ","
-        end
-        local keys = {}
-        for k in pairs(v) do
-            if not (type(k) == "number" and k >= 1 and k <= n and k == math.floor(k)) then keys[#keys + 1] = k end
-        end
-        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
-        for _, k in ipairs(keys) do
-            if type(k) == "string" and k:match("^[%a_][%w_]*$") then
-                out[#out + 1] = k
-            else
-                out[#out + 1] = "["
-                write(out, k)
-                out[#out + 1] = "]"
-            end
-            out[#out + 1] = "="
-            write(out, v[k])
-            out[#out + 1] = ","
-        end
-        out[#out + 1] = "}"
-    else
-        out[#out + 1] = "nil"
-    end
-end
-
----The graph as text (Lua source of `toData`'s tables), for a save file.
----@return string
-function GalaxyGraph:serialize()
-    local out = { "return " }
-    write(out, self:toData())
-    return table.concat(out)
-end
-
----A graph from `serialize`'s text.
----@param text string
----@return GalaxyGraph|nil
-function GalaxyGraph.deserialize(text)
-    local chunk, err = load(text, "galaxy", "t", {})
-    if not chunk then
-        Log.Error("GalaxyGraph: cannot read a saved galaxy: %s", tostring(err))
-        return nil
-    end
-    return GalaxyGraph.fromData(chunk())
 end
 
 return GalaxyGraph

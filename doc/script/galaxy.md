@@ -120,12 +120,11 @@ lies names its region (Core, Bar, Arms, Disc, Ring, Clusters; Halo where the den
 - `links[i]`: `a < b`, `length`, `kind` (`tree`, `extra`, `wild`);
 - `clusters[id]`: `name`, centre, `systems`, `links` (neighbouring clusters);
 - `clusterLinks[i]`: `a < b`, `length`, `links` (the system links joining them): the top level for
-  hierarchical pathfinding (`clusterPath`) and the AI;
+  hierarchical pathfinding (`path` over `clusters`) and the AI;
 - `start`, `radius`, `dims`, `shape`, `seed`, `ruleset`.
 
 It is deterministic from the seed, but a game keeps what was generated: `toData`/`fromData` (plain
-tables) and `serialize`/`deserialize` (text) save and load it whole, so a newer generator does not
-change an old save. Lengths, clusters and the cluster graph are rebuilt from the saved systems and
+tables) save and load it whole, so a newer generator does not change an old save. Lengths, clusters and the cluster graph are rebuilt from the saved systems and
 links. `version` marks the saved format.
 
 The history model runs on it: `CivModel:fromGalaxy(graph, founders)` takes its systems, links and
@@ -146,7 +145,7 @@ The rules, links, clusters, fields and the graph are Lua; field sampling, placem
 triangulation are in the engine, because the game layer's Lua runs interpreted on some platforms
 (LuaJIT's JIT is off on Apple Silicon). The testbed's bench (`LTHEORY_GALAXY_BENCH=25,100,1000`)
 times each stage. On an M1 Air: 1,000 systems in about 120 ms flat and 230 ms in 3D; 100 systems in
-11 ms and 16 ms. The text save of 1,000 systems is about 465 kB.
+11 ms and 16 ms. The save of 1,000 systems, written as Lua source, is about 465 kB.
 
 ## The testbed
 

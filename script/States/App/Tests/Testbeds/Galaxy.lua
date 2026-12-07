@@ -129,17 +129,64 @@ function GalaxyTest:ruleset()
     return ruleset
 end
 
+---A value as Lua source, table keys sorted: the same data gives the same text.
+---@param v any
+---@param out string[]|nil
+---@return string
+local function writeText(v, out)
+    local top = out == nil
+    out = out or {}
+    local t = type(v)
+    if t == "number" then
+        out[#out + 1] = (v == math.floor(v) and math.abs(v) < 2 ^ 53) and string.format("%d", v) or string.format("%.17g", v)
+    elseif t == "string" then
+        out[#out + 1] = string.format("%q", v)
+    elseif t == "boolean" then
+        out[#out + 1] = tostring(v)
+    elseif t == "table" then
+        out[#out + 1] = "{"
+        local n = #v
+        for i = 1, n do
+            writeText(v[i], out)
+            out[#out + 1] = ","
+        end
+        local keys = {}
+        for k in pairs(v) do
+            if not (type(k) == "number" and k >= 1 and k <= n and k == math.floor(k)) then keys[#keys + 1] = k end
+        end
+        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        for _, k in ipairs(keys) do
+            if type(k) == "string" and k:match("^[%a_][%w_]*$") then
+                out[#out + 1] = k
+            else
+                out[#out + 1] = "["
+                writeText(k, out)
+                out[#out + 1] = "]"
+            end
+            out[#out + 1] = "="
+            writeText(v[k], out)
+            out[#out + 1] = ","
+        end
+        out[#out + 1] = "}"
+    else
+        out[#out + 1] = "nil"
+    end
+    return top and table.concat(out) or ""
+end
+
 function GalaxyTest:generate()
     local clock = TimeStamp.Now()
     self.graph = Galaxy.Generator.generate(self:ruleset(), self.seed)
     self.generateS = clock:getElapsed()
     -- Round trip through the saved form, as a game would load it.
     clock = TimeStamp.Now()
-    local text = self.graph:serialize()
-    local loaded = Galaxy.Graph.deserialize(text)
+    local data = self.graph:toData()
+    local loaded = Galaxy.Graph.fromData(data)
     self.saveS = clock:getElapsed()
+    -- As a save's text: Lua source of the data.
+    local text = "return " .. writeText(data)
     self.saveBytes = #text
-    self.saveOk = loaded ~= nil and loaded:serialize() == text
+    self.saveOk = "return " .. writeText(loaded:toData()) == text
     -- The save's hash: the same seed and settings give the same one in every run.
     self.saveHash = string.format("%08x", Hash.FNVStr32(text))
     self.summary = self.graph:summary()
