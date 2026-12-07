@@ -32,11 +32,6 @@ local SaveContext = Class("SaveContext", function(self, mode)
     -- load: index -> entity id; key -> entity id
     self.ids = {}
     self.byKey = {}
-    -- load: every section's data by id, after its migrations (`section`)
-    self.sections = {}
-    ---@type fun(id: string): any|nil Reads a section on demand (`section`)
-    self.readSection = nil
-    self.reading = {}
     -- Lookups a save or load builds once and uses for every entity (an index of a system's list).
     self.cache = {}
     ---@type SaveReport
@@ -81,18 +76,6 @@ end
 function SaveContext:entityOf(ref)
     local id = self:idOf(ref)
     return id and Registry:getEntityById(id) or nil
-end
-
----Another section's data, as loaded (after its migrations; as saved when no code owns it any more):
----for a migration that moves data between kinds. Nil when the save has no such section.
----@param id string
----@return any
-function SaveContext:section(id)
-    if self.sections[id] == nil and self.readSection and not self.reading[id] then
-        self.reading[id] = true
-        self.sections[id] = self.readSection(id)
-    end
-    return self.sections[id]
 end
 
 ---@param kind string

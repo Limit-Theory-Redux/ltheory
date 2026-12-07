@@ -386,11 +386,11 @@ function SaveGame.check(save)
         if section.required and id ~= EntitySerializer.ENTITIES then
             local kind, current
             if id:sub(1, #EntitySerializer.PREFIX) == EntitySerializer.PREFIX then
-                kind = SaveMigrations.current(id:sub(#EntitySerializer.PREFIX + 1))
+                kind = id:sub(#EntitySerializer.PREFIX + 1)
                 local schema = SaveSchema.byId[kind]
                 current = schema and schema.version
             else
-                kind = SaveMigrations.current(id)
+                kind = id
                 local owner = SaveGame.sections[kind]
                 current = owner and owner.version
             end
@@ -446,15 +446,7 @@ function SaveGame.restore(save, onProgress)
     ctx.onProgress = onProgress
     for _, b in ipairs(save.broken) do ctx:skip(b.id, b.error) end
 
-    -- Every section's data, migrated, before anything loads. A migration may read another
-    -- section (`ctx:section`), which is then migrated first.
-    local failed = {}
-    ctx.readSection = function(id)
-        local data, why = SaveGame.sectionData(save, id, ctx)
-        if why == "unknown section" then return save.sections[id].data end
-        if why then failed[id] = why end
-        return data
-    end
+    -- Every section's data, migrated, before anything loads.
     local ids = {}
     for id in pairs(save.sections) do
         if id ~= EntitySerializer.ENTITIES and id:sub(1, #EntitySerializer.PREFIX) ~= EntitySerializer.PREFIX then
@@ -464,23 +456,23 @@ function SaveGame.restore(save, onProgress)
     table.sort(ids)
     local pending = {}
     for _, id in ipairs(ids) do
-        ctx:section(id)
-        if not SaveGame.sections[id] then
-            ctx:skip(id, "unknown section")
-        elseif failed[id] then
-            ctx:skip(id, failed[id])
+        local data, why = SaveGame.sectionData(save, id, ctx)
+        if why then
+            ctx:skip(id, why)
         else
-            pending[id] = true
+            -- (A migration that returned nil dropped it: nothing to load.)
+            pending[id] = data
         end
     end
 
     local list = sortedSections()
     local function loadSections(before)
         for _, s in ipairs(list) do
-            if pending[s.id] and ((before and s.order < 0) or (not before and s.order >= 0)) then
+            local data = pending[s.id]
+            if data ~= nil and ((before and s.order < 0) or (not before and s.order >= 0)) then
                 pending[s.id] = nil
                 ctx:step(before and 0.03 or 0.97, before and "Loading the history and the economy" or "Loading the rest")
-                local ok, err = pcall(s.load, ctx.sections[s.id], ctx)
+                local ok, err = pcall(s.load, data, ctx)
                 if not ok then ctx:warn("section %s did not load: %s", s.id, tostring(err)) end
             end
         end

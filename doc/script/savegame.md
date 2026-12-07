@@ -150,14 +150,12 @@ SaveMigrations.register("DefenseComponent", 1, function(rec, ctx)
     rec._currentShield, rec.shield = rec.shield, nil -- v1 -> v2: `shield` renamed
     return rec
 end)
-SaveMigrations.rename("OldKindId", "NewKindId")       -- a component class or section renamed
 ```
 
 - A migration reads the data of version `from` and returns that of `from + 1` (nil drops it). A load
   runs every step from the saved version to the current one; a component record is migrated one
   record at a time, a section as a whole.
-- `ctx:section(id)` gives another section's data (migrated first) for a migration that moves data
-  between kinds; `ctx:warn(...)` adds to the load's report.
+- `ctx:warn(...)` adds to the load's report.
 - Never edit a migration once released: saves made with it in place exist.
 - Add the old shape to a fixture (`res/test/save/`) and a check to `Save/SaveMigrationTest` when the
   migration is not trivial.
@@ -245,10 +243,10 @@ Which to choose:
 - **Add a field:** declare it with its default. No version bump.
 - **Remove a field:** delete it from the schema. No version bump; old values are dropped, reported.
 - **Rename, retype, split, merge, move a field, or change what it means:** bump the kind's version
-  and register a migration from the old version (`SaveMigrations.register(kind, from, fn)`). A
-  migration may read other sections through `ctx:section(id)`.
-- **Rename a kind** (a component class or a section): `SaveMigrations.rename(old, new)`; versions
-  carry on.
+  and register a migration from the old version (`SaveMigrations.register(kind, from, fn)`).
+- **Rename a kind** (a component class or a section): there is no support for it yet. Keep its id (a
+  component schema's `id` field keeps it when the class is renamed). A migration between kinds, or
+  one that reads another section, is added when the first real one needs it.
 - **Remove a kind:** delete its declaration. Its data in old saves is skipped and reported. Never
   reuse its id.
 - **Make an optional kind required, or the other way:** a new version of the kind, with a migration

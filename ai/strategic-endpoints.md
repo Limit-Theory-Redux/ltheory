@@ -548,9 +548,9 @@ These sit on top of the save scheme's per-kind versions:
 - **Registry ids are forever.** A removed signal, rule, decision or effect leaves a **tombstone** in
   its registry: `{ id = ..., retired = "0.6", reason = "..." }`. Ids are never reused, so a save's
   `ai.signals.<id>` never means two things.
-- **Renames** are a new id with `renamedFrom = "old.id"`. The save side is
-  `SaveMigrations.rename(old, new)`; a rename that also reshapes the data adds a migration step on the
-  new kind (`ctx` reaches other kinds' loaded data). Mods' overrides follow the alias.
+- **Renames** are a new id with `renamedFrom = "old.id"`. The save system has no kind renames yet:
+  the first one adds them (and, if it reshapes data, a way for a migration to read the old kind).
+  Mods' overrides follow the alias.
 - **Additive changes** (a new field) need no version bump: the field's default fills old records.
 - **Breaking changes** bump the kind's version and register its step:
   `SaveMigrations.register("ai.signals.combat.shipLost", 1, function(data, ctx) ... end)`, returning

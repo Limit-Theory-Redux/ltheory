@@ -258,12 +258,11 @@ function EntitySerializer.load(ctx, registry, sections)
     for id, section in pairs(sections) do
         if id:sub(1, #PREFIX) == PREFIX then
             local saved = id:sub(#PREFIX + 1)
-            local kind = SaveMigrations.current(saved)
-            local schema = SaveSchema.byId[kind]
+            local schema = SaveSchema.byId[saved]
             if not schema then
                 ctx:skip(id, "no component of this kind in this game")
             else
-                local ok, why = SaveMigrations.canMigrate(kind, section.version, schema.version)
+                local ok, why = SaveMigrations.canMigrate(saved, section.version, schema.version)
                 if not ok then
                     ctx:skip(id, why)
                 elseif rawtype(section.data) ~= "table" then
