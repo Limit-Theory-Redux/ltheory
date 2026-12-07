@@ -2,6 +2,7 @@ local Entity    = require("Core.ECS.Entity")
 local Rendering = require("Modules.Rendering.Components")
 local Pipelines = require("Render.Pipelines")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local StreakStrips = require("Shared.Helpers.StreakStrips")
 
 ---Space dust: specks of dust around the camera that streak along its motion,
 ---so flying past them shows speed (stars and nebula are too far away to move).
@@ -64,31 +65,6 @@ local function ensureShader()
     end
 end
 
--- One strip per speck: SEGMENTS + 1 pairs of corners, all at the speck's
--- place in the unit cube; uv.x is how far back along the streak (0 = where it
--- is now, 1 = the far end) and uv.y the side (-1, 1).
----@param count integer
----@param seed integer
----@return Mesh
-local function buildMesh(count, seed)
-    local rng = RNG.Create(seed)
-    local mesh = Mesh.Create()
-    local perSpeck = 2 * (SEGMENTS + 1)
-    for i = 0, count - 1 do
-        local x, y, z = rng:getUniform(), rng:getUniform(), rng:getUniform()
-        for k = 0, SEGMENTS do
-            local t = k / SEGMENTS
-            mesh:addVertex(x, y, z, 0, 0, 0, t, -1)
-            mesh:addVertex(x, y, z, 0, 0, 0, t, 1)
-        end
-        local base = i * perSpeck
-        for k = 0, SEGMENTS - 1 do
-            local i0 = base + 2 * k
-            mesh:addQuad(i0, i0 + 2, i0 + 3, i0 + 1)
-        end
-    end
-    return mesh
-end
 
 -- The fractional part, done in Lua's doubles: the camera can be far from the
 -- origin, and only the position within one cube matters to the shader.
@@ -150,7 +126,7 @@ return function(seed, layers)
             brightness = 1,
             streakX = 0, streakY = 0, streakZ = 0,
             offsetX = 0, offsetY = 0, offsetZ = 0,
-            mesh = buildMesh(cfg.count, seed + i * 7919),
+            mesh = StreakStrips.build(cfg.count, SEGMENTS, seed + i * 7919),
         }
     end
 

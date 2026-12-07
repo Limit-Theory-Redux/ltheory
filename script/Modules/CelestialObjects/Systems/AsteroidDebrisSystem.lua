@@ -12,6 +12,7 @@ local AsteroidSpinSystem  = require("Modules.CelestialObjects.Systems.AsteroidSp
 local AsteroidPockets     = require("Modules.CelestialObjects.Systems.AsteroidPockets")
 local UserSettings        = require("Shared.UserSettings")
 local Pipelines           = require("Render.Pipelines")
+local StreakStrips        = require("Shared.Helpers.StreakStrips")
 
 ---Asteroid debris: the small rocks, gravel and motes round the camera inside an
 ---asteroid belt or ring, so a field reads as a field at ship scale and not as
@@ -203,26 +204,10 @@ function AsteroidDebrisSystem:build(debris, name)
         }
     end
 
-    -- The motes: one strip per mote, all its corners at its place in the cube;
-    -- its rank and its own 0..1 ride in the normal
-    local rng = RNG.Create(4021)
-    local mesh = Mesh.Create()
-    local per = 2 * (MOTE_SEGMENTS + 1)
-    for i = 0, q.motes - 1 do
-        local x, y, z = rng:getUniform(), rng:getUniform(), rng:getUniform()
-        local rank, own = (i + 0.5) / q.motes, rng:getUniform()
-        for k = 0, MOTE_SEGMENTS do
-            local t = k / MOTE_SEGMENTS
-            mesh:addVertex(x, y, z, rank, own, 0, t, -1)
-            mesh:addVertex(x, y, z, rank, own, 0, t, 1)
-        end
-        local base = i * per
-        for k = 0, MOTE_SEGMENTS - 1 do
-            local i0 = base + 2 * k
-            mesh:addQuad(i0, i0 + 2, i0 + 3, i0 + 1)
-        end
-    end
-    debris.motes = mesh
+    -- The motes (StreakStrips): its rank and its own 0..1 ride in the normal
+    debris.motes = StreakStrips.build(q.motes, MOTE_SEGMENTS, 4021, function(i, rng)
+        return (i + 0.5) / q.motes, rng:getUniform(), 0
+    end)
     debris.moteWrap = wrapOf(cfg.motes.cell)
 end
 

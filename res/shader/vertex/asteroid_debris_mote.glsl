@@ -12,6 +12,7 @@
 #include vertex_base
 #include math
 #include asteroid_debris
+#include streak
 
 #define streak (moteA.xyz)
 #define widthPx1080 (moteA.w)
@@ -69,24 +70,15 @@ void main() {
     gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
     return;
   }
-  float tMax = c1.w < NEAR_W ? (c0.w - NEAR_W) / (c0.w - c1.w) : 1.0;
+  float tMax = streakCut(c0, c1, NEAR_W);
 
   // This corner's point on screen, and a neighbour on the streak for its direction
-  float t = vertex_uv.x * tMax;
-  float dt = tMax / segments;
-  float tn = vertex_uv.x < 0.999 ? t + dt : t - dt;
+  float t, tn;
+  streakAt(vertex_uv.x, tMax, segments, t, tn);
   vec4 ct = mix(c0, c1, t);
-  vec2 p = ct.xy / ct.w * halfVp;
   vec4 cn = mix(c0, c1, tn);
-  vec2 pn = cn.xy / cn.w * halfVp;
-  vec2 toHead = tn > t ? p - pn : pn - p;
-  float segLength = length(toHead);
-  vec2 along = segLength > 1e-3 ? toHead / segLength : vec2(1.0, 0.0);
-  vec2 side = vec2(-along.y, along.x);
   float w = widthPx * mix(0.7, 1.4, own);
-  p += side * w * vertex_uv.y;
-  if (vertex_uv.x < 0.001) p += along * w;
-  if (vertex_uv.x > 0.999) p -= along * w;
+  vec2 p = streakCorner(ct.xy / ct.w * halfVp, cn.xy / cn.w * halfVp, t, tn, vertex_uv, w);
   gl_Position = vec4(p / halfVp * ct.w, ct.z, ct.w);
 
   // Star light scattered toward the eye, and a little of the sky's
