@@ -1,6 +1,5 @@
 -- Ship generators testbed: every hull generator (`HullGenerators`), the legacy ones included, side by
--- side to compare: a row per generator, five designs in each (other seeds; the flame generators run
--- through their presets, the industrial one through its prism sides). The camera orbits the gallery;
+-- side to compare: a row per generator, five designs in each (other seeds). The camera orbits the gallery;
 -- the corner text names the rows from the top.
 --
 -- Launch: ./bin/ltr.exe Testbeds/ShipGenerators
@@ -28,7 +27,6 @@ local CelestialLightingSystem = require("Modules.Rendering.Systems.CelestialLigh
 local RenderCoreSystem        = require("Modules.Rendering.Systems.RenderCoreSystem")
 local ConstructManager        = require("Modules.Constructs.Managers.ConstructManager")
 local HullGenerators          = require("Modules.Constructs.Managers.Generators.HullGenerators")
-local FlameProfile            = require("Shared.Generation.Hulls.FlameProfile")
 local HullStyles              = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds               = require("Shared.Definitions.ShipKindDefs")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
@@ -76,19 +74,11 @@ local SHOT = os.getenv("LTHEORY_GALLERY_SHOT")
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
 
----The params of a generator's design in a column: a preset or prism sides that differ along the row.
+---The params of a generator's design in a column: a hard-surface design differs along the row.
 ---@param id string
 ---@param column integer
 ---@return table|nil
 local function paramsFor(id, column)
-    local preset = FlameProfile.presetNames[(column - 1) % #FlameProfile.presetNames + 1]
-    if id == "flame-revolve" or id == "flame-extrude" then return { preset = preset } end
-    if id == "industrial" then
-        local sides = ({ 3, 4, 6, 8, 0 })[column]
-        return { preset = preset, prismSides = sides, chamferSteps = column % 2 == 0 and 6 or 0,
-            cylinder = column >= 4, wingSpan = 2.5, wingSweepDeg = (column - 1) * 12 }
-    end
-    if id == "fractal-extrude" then return {} end
     if id == "hard-surface" then
         -- Fighter-like: swept wings, a pair of nacelles, a canopy and some plating.
         return {

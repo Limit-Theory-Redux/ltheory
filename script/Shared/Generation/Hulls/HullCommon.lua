@@ -1,23 +1,11 @@
--- What the hull generators share: picking a preset from the seed when the params name none, a
--- generator record for the ship data, and mount sockets from descriptors.
+-- What the hull generators share: a generator record for the ship data, and mount sockets from
+-- descriptors.
 -- Design: doc/script/ship-generators.md
-
-local FlameProfile = require("Shared.Generation.Hulls.FlameProfile")
 
 ---@class HullCommon
 ---@overload fun(self: HullCommon): HullCommon class internal
 ---@overload fun(): HullCommon class external
 local HullCommon = Class("HullCommon", function() end)
-
----The params' flame preset, or one drawn from the seed's RNG.
----@param rng RNG
----@param params table
----@return string
-function HullCommon:preset(rng, params)
-    if params.preset then return params.preset end
-    local names = FlameProfile.presetNames
-    return names[math.floor(rng:getUniform() * #names) + 1]
-end
 
 ---@param id string
 ---@param seed integer
