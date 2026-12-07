@@ -30,11 +30,7 @@ function CivEventsProcess:step(model, years)
         for _, entry in ipairs(held) do stations = stations + entry[2].stations end
         local systems = owned[faction.id] or {}
         if stations <= 0 then
-            model:dissolve(faction)
-            local ruler = model.figures[faction.ruler]
-            model:record(model.Kind.Extinction, { actors = { faction.id }, figures = ruler and not ruler.died and { ruler.id } or {},
-                magnitude = 2, cause = faction.lastWar })
-            if ruler then model:retire(ruler, "fell with " .. faction.name) end
+            model:collapse(faction, model.Kind.Extinction, { magnitude = 2, cause = faction.lastWar })
         else
             if faction.research >= rates.eraResearch * 2 ^ (faction.era - 1) then
                 faction.era = faction.era + 1
@@ -43,11 +39,7 @@ function CivEventsProcess:step(model, years)
                     outcome = "era " .. faction.era, magnitude = 1 + faction.era / 4 })
             end
             if faction.brokeYears >= rates.collapseYears then
-                local ruler = model.figures[faction.ruler]
-                local collapse = model:record(model.Kind.Collapse, { actors = { faction.id }, figures = ruler and not ruler.died and { ruler.id } or {},
-                    magnitude = 1 + #systems })
-                model:dissolve(faction, collapse)
-                if ruler then model:retire(ruler, "fell with " .. faction.name) end
+                model:collapse(faction, model.Kind.Collapse, { magnitude = 1 + #systems })
             elseif #systems >= 6 and rng:getUniform() < rates.secessionChance * #systems * years then
                 self:secede(model, faction, systems)
             else

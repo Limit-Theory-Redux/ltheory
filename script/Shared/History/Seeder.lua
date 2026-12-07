@@ -1,4 +1,5 @@
 local CivRates = require("Shared.History.CivRates")
+local NameCulture = require("Shared.History.NameCulture")
 
 -- Design: doc/script/history.md
 
@@ -253,7 +254,7 @@ function Seeder.seed(model, layout, index, systemId)
     local baseSeed = plans[1].seed
     for i, p in ipairs(present) do
         local f = p.faction
-        local plan = { type = Seeder.kindOf(f), name = (f.name:gsub("^the ", "")), history = f.id,
+        local plan = { type = Seeder.kindOf(f), name = NameCulture.shortName(f.name), history = f.id,
             seed = (baseSeed + f.id * 7919) % 2147483647, stations = {} }
         for j = 1, total do
             if owners[j] == i then plan.stations[#plan.stations + 1] = stations[j] end

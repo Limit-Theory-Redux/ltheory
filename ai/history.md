@@ -9,7 +9,7 @@ behind it and the steps still to come.
 
 ## 1. Design decisions
 
-The user's answers to the history module's open questions (2026-12-02), recorded as decisions.
+The user's answers to the history module's open questions, recorded as decisions.
 
 1. **Seen up front vs discovered.** The player or the configuration decides how much is known. There
    should be a rule-based balance of civilized and uncivilized space, controlled by how hard it is to
@@ -26,38 +26,11 @@ The user's answers to the history module's open questions (2026-12-02), recorded
 
 ## 2. Where it stands
 
-The model (`Shared/History`, `CivModel`) is plain data, deterministic from its seed, and runs 2,000
-years over a 200-system galaxy in about a second in the game's Lua. That is well inside the budget of
-five minutes on an M1 Air for thousands of years.
-
-### 2.1 Two scales, connected both ways
-
-A star system keeps **holdings**: each faction present (at most four) with its stations, its people
-and the ships it keeps there. The owner, the rival and whether a system is contested follow from the
-holdings.
-
-- **Galaxy into systems:** a war sends fleets into the shared border systems, which become contested.
-  Battles are fought where both sides are present. A takeover shifts a share of the loser's stations
-  each year; it is not a flip of one owner. A system changes hands once the attacker holds more
-  stations than the owner.
-- **Systems into galaxy:** a station founded in a neighbour's system strains relations, and shared
-  systems count as borders. Wrecked stations add to a war's weariness. A cut-off local branch can
-  break away as a faction of its own. Every system event is in the chronicle.
-
-### 2.2 Decisions 1, 2 and 4, as far as this PR takes them
-
-- **Civilized space by rule:** a system's hardness to settle grows with how poor, how dangerous and how
-  far it is. `GenConfig.historySettleDifficulty` (or a scenario's) scales it. At the default, about
-  three quarters of a standard galaxy is civilized after 2,000 years; at 2, about a third.
-- **Reproducible start:** a seed gives the same history, the same chronicle line for line, and the
-  same seeded start system.
-- **Cradles:** each faction records the system it rose in, and the traits its cradle gave it (hardy,
-  garden, martial, insular, prospector). The traits bend how it settles, fights, spreads and
-  researches.
-- **Remnants, recorded only:** ruins of stations left behind, wreckage of stations destroyed in wars,
-  and battlefields where ships were lost, each with its cause and the factions involved.
-- **Seeding:** a new game's start system takes the factions present there in the history, with their
-  names, stations, ships and relations, wars included.
+How the model works now is in [`doc/script/history.md`](../doc/script/history.md): the
+civilization model and its two scales (galaxy and systems, connected through each system's
+holdings), the settling rule behind civilized and uncivilized space, cradles and origin traits, the
+remnants it records, how a new game's start system is seeded, and the timelapse. Decisions 1, 2 and
+4 are as far along as that doc says; decision 3 is the plan below.
 
 ---
 
@@ -122,16 +95,17 @@ Decision 4: the history should be found, not only read on a loading screen.
 
 ## 5. Steps, in order
 
-1. ✅ The coarse civilization model, its chronicle and annals (#469).
-2. ✅ The galaxy generator, and the history run on the game's galaxy (#478).
-3. ✅ The timelapse on the loading screen (#486).
-4. ✅ **This PR (#490):**
-   - several factions per system, with both scales connected;
-   - the seeded start system with its factions and relations;
-   - contested systems in the timelapse;
-   - the settling difficulty setting;
-   - cradles and origin traits;
-   - remnants recorded.
+Done, as described in [`doc/script/history.md`](../doc/script/history.md):
+
+1. ✅ The coarse civilization model, its chronicle and annals.
+2. ✅ The history run on the game's galaxy.
+3. ✅ The timelapse on the loading screen.
+4. ✅ Several factions per system with both scales connected, the seeded start system's factions and
+   relations, contested systems in the timelapse, the settling difficulty, cradles and origin
+   traits, and remnants recorded.
+
+Next:
+
 5. In-game explanations of a faction's origin: a Narrator line from its cradle and traits, in the
    faction's info.
 6. Placing remnants in the start system: derelicts and wreck fields from its `remnants`.

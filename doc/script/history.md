@@ -207,8 +207,7 @@ galaxy's mean link. Ruins are half as hard. A faction settles the easiest unowne
 systems whose hardness, times the settling difficulty, is within reach (0.75), and pays more for a
 harder one. Systems beyond every faction's reach stay uncivilized.
 
-The settling difficulty is `GenConfig.historySettleDifficulty` (1 by default); a scenario's
-`historySettleDifficulty` overrides it. On a 200-system `StandardGalaxy`, after 2,000 years:
+The settling difficulty is `GenConfig.historySettleDifficulty` (1 by default). On a 200-system `StandardGalaxy`, after 2,000 years:
 
 | Difficulty | 0.5 | 1 | 1.5 | 2 |
 |---|---|---|---|---|
@@ -293,8 +292,8 @@ second one ends it.
 plays the timelapse while the game is paused and its handlers wait. The stations, the player's
 controller, the maps and the scenario (`finishStartGame`) follow when it is done. It plays only for
 a galaxy scenario started from New Game or `LTR_AUTOSTART`, with `historyTimelapse` on; test
-states and captures start straight away, unless `LTHEORY_CAPTURE_TIMELAPSE=<seconds>` asks a
-capture for it. `Testbeds/HistoryTimelapse` plays it on its own.
+states and captures start straight away. `Testbeds/HistoryTimelapse` plays it on its own, and
+captures it.
 
 ## Steps to build
 

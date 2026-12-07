@@ -207,12 +207,9 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
         local capture = os.getenv('LTHEORY_CAPTURE')
         local seed = capture and tonumber(os.getenv('LTHEORY_CAPTURE_SEED'))
         -- LTR_AUTOSTART is New Game without the menu, the history's timelapse included; a test state's
-        -- start and a capture go straight into the game, unless LTHEORY_CAPTURE_TIMELAPSE=<seconds>
-        -- asks a capture for the timelapse, played over that many seconds.
-        local captureTimelapse = capture and tonumber(os.getenv('LTHEORY_CAPTURE_TIMELAPSE'))
-        if captureTimelapse then GameState.gen.historyTimelapseSeconds = captureTimelapse end
+        -- start and a capture go straight into the game (Testbeds/HistoryTimelapse captures it).
         self:startGame(seed or self.autostartSeed or rng:get64(), autostart,
-            { timelapse = not self.autostartScenario and (not capture or captureTimelapse ~= nil) })
+            { timelapse = not self.autostartScenario and not capture })
     else
         -- Menu phase: spawn a star system behind the menu (the legacy
         -- GameView background path is gone; the modern pipeline renders it).
@@ -522,45 +519,46 @@ function LimitTheoryRedux:buildScene(timelapse)
     PlayerManager:begin(self.playerShip)
     self.stations = {}
     self.historyTimelapse = nil
-    self.pendingDensity = nil
-    if self.scenario.stations ~= false then
-        -- The system's planned economy, at the New Game density; plain stations when it has none.
-        local density = self.scenario.economyDensity or GameState.gen.economyDensity or 0
+    local density = self:economyDensity()
+    if density then
         -- The universe's history first, which seeds the planned economy from its present.
         local years = self.scenario.historyYears or GameState.gen.historyYears or 0
         if years > 0 and density > 0 then
             local gen = GameState.gen
             local every = timelapse and self.galaxy and gen.historyTimelapse and gen.historyTimelapseEvery or nil
             local Genesis = require("Modules.History").Genesis
-            Genesis:seed(self.seed, years, gen.historySystems or 200, self.galaxy, every,
-                self.scenario.historySettleDifficulty or gen.historySettleDifficulty)
+            Genesis:seed({ seed = self.seed, years = years, galaxy = self.galaxy, systems = gen.historySystems,
+                record = every, settleDifficulty = gen.historySettleDifficulty })
             local last = Genesis.last
             if last and last.frames then
                 self.historyTimelapse = HistoryTimelapse(self.galaxy, last.model, last.frames, last.annals,
                     { seconds = gen.historyTimelapseSeconds })
             end
         end
-        self.pendingDensity = density
     end
 end
 
---- The stations of the scene `buildScene` built: the system's planned economy, seeded by its history.
-function LimitTheoryRedux:populateScene()
-    local density = self.pendingDensity
-    self.pendingDensity = nil
-    if density and not SpawnerSystem:populate(self.planets, density) then self:spawnStations() end
+--- The share of the system's planned economy the game spawns: the scenario's, else New Game's; nil
+--- for a scenario without stations.
+---@return number|nil
+function LimitTheoryRedux:economyDensity()
+    if self.scenario.stations == false then return nil end
+    return self.scenario.economyDensity or GameState.gen.economyDensity or 0
 end
 
-local TIMELAPSE_SKIP = { Button.MouseLeft, Button.KeyboardSpace, Button.KeyboardEnter, Button.KeyboardEscape }
+--- The stations of the scene `buildScene` built: the system's planned economy at its density
+--- (`economyDensity`), seeded by its history; plain stations when it has none.
+function LimitTheoryRedux:populateScene()
+    local density = self:economyDensity()
+    if density and not SpawnerSystem:populate(self.planets, density) then self:spawnStations() end
+end
 
 --- The history's timelapse while it plays as New Game's loading view: a click or a key skips to the
 --- present, and the start goes on once it is done.
 ---@param dt number Real seconds
 function LimitTheoryRedux:updateHistoryTimelapse(dt)
     local timelapse = self.historyTimelapse
-    for _, button in ipairs(TIMELAPSE_SKIP) do
-        if Input:isPressed(button) then timelapse:skip() break end
-    end
+    timelapse:handleInput()
     -- The first frame's time includes the history itself.
     timelapse:update(math.min(dt, 0.1))
     if not timelapse.done then return end
