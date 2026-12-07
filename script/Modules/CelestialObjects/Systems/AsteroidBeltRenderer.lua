@@ -1,7 +1,6 @@
 local CameraManager     = require("Modules.Cameras.Managers.CameraManager")
 local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 local AsteroidMeshPool  = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
-local CoreComponents = require("Modules.Core.Components")
 local Pipelines = require("Render.Pipelines")
 local AsteroidOre = require("Modules.CelestialObjects.Systems.AsteroidOre")
 local AsteroidSpinSystem = require("Modules.CelestialObjects.Systems.AsteroidSpinSystem")
@@ -175,21 +174,11 @@ local function newShadowCasters(asteroidData, rockReach)
     }
     local candidates = ffi.new('uint32_t[?]', math.max(1, nAst))
     local candidateCount, serial = 0, nil
-    local PhysicsComponents = require("Modules.Physics.Components")
 
-    --- The field's origin, camera-relative: rings and belts follow the body
-    --- they orbit (see the render functions).
+    --- The field's origin (AsteroidFieldSystem.originOf), camera-relative.
     local function originRelEye(entity, eye)
-        local originEntity = entity
-        local parentCmp = entity:get(CoreComponents.Parent)
-        if parentCmp then
-            local parent = parentCmp:getParent()
-            if parent and parent:get(PhysicsComponents.Transform) then originEntity = parent end
-        end
-        local transform = originEntity:get(PhysicsComponents.Transform)
-        if not transform then return -eye.x, -eye.y, -eye.z end
-        local p = transform:getPos()
-        return p.x - eye.x, p.y - eye.y, p.z - eye.z
+        local x, y, z = AsteroidFieldSystem.originOf(entity)
+        return x - eye.x, y - eye.y, z - eye.z
     end
 
     --- The rocks that can cast into `outer` (the outermost cascade): within
@@ -511,7 +500,6 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh)
     libphx.InstanceField_SetLodCount(field, #lodMeshes)
     local seenLod = {}
 
-    local PhysicsComponents = require("Modules.Physics.Components")
 
     -- The star's shadow casters (see newShadowCasters); a coarse level is
     -- enough for a silhouette
@@ -539,26 +527,8 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh)
         local REF_H = 720
         local pxPerUnitSq = (REF_H / (2 * math.tan(fovRad))) ^ 2
 
-        -- Origin = entity world position. Rings/belts attach to a parent
-        -- body (planet) that ORBITS, so the render origin must track the
-        -- parent's CURRENT transform every frame - the entity's own
-        -- transform was set once at generation and goes stale as the
-        -- parent moves (a static origin visibly detaches the ring from a
-        -- moving planet). Standalone belts (no parent) use their own.
-        local entPosX, entPosY, entPosZ = 0, 0, 0
-        local originEntity = entity
-        local parentCmp = entity:get(CoreComponents.Parent)
-        if parentCmp then
-            local p = parentCmp:getParent()
-            if p and p:get(PhysicsComponents.Transform) then
-                originEntity = p
-            end
-        end
-        local transform = originEntity:get(PhysicsComponents.Transform)
-        if transform then
-            local p = transform:getPos()
-            entPosX, entPosY, entPosZ = p.x, p.y, p.z
-        end
+        -- Origin: the body a ring orbits, where it is this frame (AsteroidFieldSystem.originOf)
+        local entPosX, entPosY, entPosZ = AsteroidFieldSystem.originOf(entity)
 
         -- Spawned asteroids are real entities, not drawn here (0-based
         -- indices into the field). O(spawned) per frame.
@@ -729,7 +699,6 @@ end
 function AsteroidBeltRenderer.createVariantRenderFn(asteroidData, set)
     local AsteroidProcMesh = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
     local libphx = require('libphx').lib
-    local PhysicsComponents = require("Modules.Physics.Components")
     local procShader = Cache.Shader('wvp_instanced_asteroid', 'material/asteroid_proc_instanced')
     local legacyShader = Cache.Shader('wvp_instanced_tex', 'material/asteroid_instanced')
     local rockTex = Cache.Texture('rock')
@@ -893,18 +862,7 @@ function AsteroidBeltRenderer.createVariantRenderFn(asteroidData, set)
         local pxPerUnitSq = (720 / (2 * math.tan(fovRad))) ^ 2
 
         -- Render origin: the parent body's current position when there is one
-        local entPosX, entPosY, entPosZ = 0, 0, 0
-        local originEntity = entity
-        local parentCmp = entity:get(CoreComponents.Parent)
-        if parentCmp then
-            local p = parentCmp:getParent()
-            if p and p:get(PhysicsComponents.Transform) then originEntity = p end
-        end
-        local transform = originEntity:get(PhysicsComponents.Transform)
-        if transform then
-            local p = transform:getPos()
-            entPosX, entPosY, entPosZ = p.x, p.y, p.z
-        end
+        local entPosX, entPosY, entPosZ = AsteroidFieldSystem.originOf(entity)
 
         -- Spawned rocks, sorted into their variant's field (local indices)
         for _, g in ipairs(groups) do g.spawnedN = 0 end

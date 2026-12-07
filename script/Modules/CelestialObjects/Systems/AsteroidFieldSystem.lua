@@ -33,16 +33,15 @@ function AsteroidFieldSystem.setSpawnCaps(total, perUpdate)
     MAX_SPAWN_PER_UPDATE = perUpdate or 5
 end
 
---- Resolve the RENDER ORIGIN of a belt/ring entity: rings attach to a
---- parent body (planet) that ORBITS, so their own transform goes stale as
---- the parent moves. The world position of the belt's asteroids is
---- (origin + baked offset), with origin = the PARENT's current transform
---- when one exists, else the entity's own transform. This must match the
---- renderer's origin resolution or spawned entities would sit at a
---- different place than the drawn rocks.
+--- The point the rocks of a belt or ring are placed from: a rock is at
+--- (origin + its baked offset). Rings attach to a parent body (a planet) that
+--- orbits, so their own transform goes stale as it moves: the origin is the
+--- parent's current position when there is one, else the field's own. The
+--- belt's draw, its shadow casters and the rocks spawned as entities all place
+--- from it, so they meet.
 ---@param beltEntity Entity
 ---@return number, number, number origin x, y, z
-local function getRenderOrigin(beltEntity)
+function AsteroidFieldSystem.originOf(beltEntity)
     local originEntity = beltEntity
     local parentCmp = beltEntity:get(CoreComponents.Parent)
     if parentCmp then
@@ -226,8 +225,8 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
         end
 
         -- Belt/ring render origin: rings are offset from their parent
-        -- planet, whose position changes as it orbits (see getRenderOrigin)
-        local beltPosX, beltPosY, beltPosZ = getRenderOrigin(beltEntity)
+        -- planet, whose position changes as it orbits (see originOf)
+        local beltPosX, beltPosY, beltPosZ = AsteroidFieldSystem.originOf(beltEntity)
         local spawned = spawnedAsteroids[beltEntity]
 
         -- Despawn distant, update positions for rings
@@ -377,7 +376,7 @@ function AsteroidFieldSystem:updatePositions()
         local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
         if not beltCmp then goto next_pos end
         local asteroids = beltCmp:getAsteroidData()
-        local bx, by, bz = getRenderOrigin(beltEntity)
+        local bx, by, bz = AsteroidFieldSystem.originOf(beltEntity)
         local clock = AsteroidSpinSystem.clock()
         for idx, entity in pairs(spawned) do
             local a = asteroids[idx]
@@ -418,7 +417,7 @@ function AsteroidFieldSystem:updateLods()
         local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
         if beltCmp then
             local asteroids = beltCmp:getAsteroidData()
-            local bx, by, bz = getRenderOrigin(beltEntity)
+            local bx, by, bz = AsteroidFieldSystem.originOf(beltEntity)
             for idx, entity in pairs(spawned) do
                 local l, a = spawnedLods[entity.id], asteroids[idx]
                 if l and a then
@@ -462,7 +461,7 @@ function AsteroidFieldSystem:getSpawnedEntities()
         local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
         if beltCmp then
             local asteroids = beltCmp:getAsteroidData()
-            local bx, by, bz = getRenderOrigin(beltEntity)
+            local bx, by, bz = AsteroidFieldSystem.originOf(beltEntity)
             for idx, entity in pairs(spawned) do
                 local a = asteroids[idx]
                 if a then
@@ -518,7 +517,7 @@ function AsteroidFieldSystem:dustFieldsNear(pos, maxCount, reach)
         local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
         local w = beltCmp:getWidth()
         if w > 0 then
-            local ox, oy, oz = getRenderOrigin(beltEntity)
+            local ox, oy, oz = AsteroidFieldSystem.originOf(beltEntity)
             local x, y, z = pos.x - ox, pos.y - oy, pos.z - oz
             local incl = beltCmp:getInclination()
             local nx, ny, nz = 0, math.cos(incl), math.sin(incl)
