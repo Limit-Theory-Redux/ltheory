@@ -210,6 +210,10 @@ impl BluePoints {
         };
         let wanted = (count as f64 * per_point).max(count as f64 + 8.0);
         let mut spacing = (0.7 * volume / wanted).powf(1.0 / dims as f64);
+        // No volume (a flat or negative height) leaves no room to separate points.
+        if !(spacing > 0.0) || !spacing.is_finite() {
+            return out;
+        }
         let mut cand = poisson_disc(&mut rng, dims, radius, height, spacing);
         for _ in 0..4 {
             if cand.len() > count {
@@ -378,6 +382,15 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_volume_without_height_places_nothing() {
+        let f = field(3);
+        for height in [0.0, -0.1] {
+            let p = BluePoints::sample(&f, 100, 1.0, height, 0.0, 0.0, 1.0, 0.05, 3);
+            assert_eq!(p.count(), 0, "height {height}");
         }
     }
 

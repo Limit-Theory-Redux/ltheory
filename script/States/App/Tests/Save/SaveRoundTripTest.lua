@@ -30,6 +30,7 @@ local Crewed = Subclass("SaveTestCrewedComponent", Component, function(self)
     self.standing = {}
     self.cargo = {}
     self.home = nil
+    self.friends = {}
 end)
 
 -- What an archetype builds and the save does not hold.
@@ -47,6 +48,7 @@ SaveSchema.component(Crewed, {
         standing = { idMap = "number" },
         cargo = "any",
         home = "entityId",
+        friends = { list = "entityId" },
     },
 })
 SaveSchema.transient(Hull, { reason = "built by the test archetype" })
@@ -130,6 +132,8 @@ function SaveRoundTripTest:buildWorld(rng)
         end
         crewed.captain = crewed.crew[1]
         crewed.home = bodies[1 + s % GENERATED] -- some of these were destroyed: dangling
+        -- The middle one was destroyed: dangling, and the list closes over it.
+        crewed.friends = { bodies[2], bodies[5], bodies[3] }
         for f = 1, #factions, 3 do crewed.standing[factions[f].id] = rng:getUniformRange(-1, 1) end
         for k = 1, 4 do crewed.cargo[k] = { item = "ore" .. k, quantity = rng:getInt(1, 100), quality = rng:getUniform() } end
         ship:add(crewed)
@@ -205,16 +209,23 @@ function SaveRoundTripTest:onInit()
     end
     self:check(same, "every one of the %d sections saves to the same bytes after the round trip", sections)
 
-    local hulls, finished, references = 0, 0, true
+    local hulls, finished, references, listsClosed = 0, 0, true, true
     for entity, hull in Registry:view(Hull) do
         hulls = hulls + 1
         if hull.finished and hull.builtFrom == entity:get(CoreComponents.Seed):getSeed() then finished = finished + 1 end
         local crewed = entity:get(Crewed)
         local parentOk = crewed and crewed.captain and crewed.captain:get(CoreComponents.Parent):getParent() == entity
         if not (parentOk and #crewed.crew == 3 and crewed.crew[1] == crewed.captain) then references = false end
+        if crewed then
+            local friends = crewed.friends
+            if not (#friends == 2 and friends[1] == SaveKeys.idOf("g2") and friends[2] == SaveKeys.idOf("g3")) then
+                listsClosed = false
+            end
+        end
     end
     self:check(hulls == shipCount() and finished == hulls, "the archetype rebuilt and finished every ship (%d of %d)", finished, shipCount())
     self:check(references, "captains, crews and parents point at the loaded entities")
+    self:check(listsClosed, "a list of references loses only the one that dangled, not what follows it")
     local bodies = generatedIds()
     self:check(not Registry:hasEntity(Entity(bodies[5])) and Registry:hasEntity(Entity(bodies[6])),
         "generated bodies the save had destroyed are destroyed again")

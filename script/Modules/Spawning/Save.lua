@@ -229,7 +229,7 @@ SaveGame.section {
         end
         return {
             factions = factions, people = refs(ctx, s.people), designs = designs, pending = pending,
-            counts = s.counts, lost = s.lost, nextFleetAt = s.nextFleetAt,
+            counts = s.counts, nextFleetAt = s.nextFleetAt,
         }
     end,
     load = function(data, ctx)
@@ -257,7 +257,6 @@ SaveGame.section {
             end
         end
         s.counts = data.counts or {}
-        s.lost = data.lost or {}
         s.nextFleetAt = data.nextFleetAt
     end,
 }

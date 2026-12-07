@@ -3,8 +3,7 @@ local RuleEvaluator = {}
 
 ---What a rule gives for the range (or type entry) its condition matched: Weighted draws with the
 ---entry's `weights`, Fixed gives its `value`, Chance draws against its `chance`, Range draws between
----its `from` and `to` (a type entry's) or `min` and `max` (a Combined criterion's), else the rule's
----`min` and `max`; Count draws a whole number the same way.
+---its `from` and `to` (else the rule's `min` and `max`); Count draws a whole number the same way.
 ---@param rng RNG
 ---@param rule Rule
 ---@param entry table
@@ -17,9 +16,9 @@ local function fromEntry(rng, rule, entry)
     elseif rule.type == Enums.Gen.Rule.Chance then
         return rng:getUniformRange(0, 1) < (entry.chance or rule.value or 0.5)
     elseif rule.type == Enums.Gen.Rule.Range then
-        return rng:getUniformRange(entry.from or entry.min or rule.min or 0, entry.to or entry.max or rule.max or 1)
+        return rng:getUniformRange(entry.from or rule.min or 0, entry.to or rule.max or 1)
     elseif rule.type == Enums.Gen.Rule.Count then
-        return rng:getInt(entry.from or entry.min or rule.min or 0, entry.to or entry.max or rule.max or 0)
+        return rng:getInt(entry.from or rule.min or 0, entry.to or rule.max or 0)
     end
     return nil
 end
@@ -56,11 +55,15 @@ end
 
 ---@param key string|nil nil: the condition's own `key`
 local function rangeHandler(key)
-    return function(rng, rule, context)
+    return function(rng, rule, context, ruleLabel)
+        if not rule.condition.ranges then
+            Log.Error("Rule '%s': its condition has no `ranges`", tostring(ruleLabel))
+            return unconditioned(rng, rule)
+        end
         local v = context:get(key or rule.condition.key)
         if v == nil then return unconditioned(rng, rule) end
         for _, range in ipairs(rule.condition.ranges) do
-            if v >= range.min and v <= range.max then return fromEntry(rng, rule, range) end
+            if v >= (range.min or -math.huge) and v <= (range.max or math.huge) then return fromEntry(rng, rule, range) end
         end
         return unconditioned(rng, rule)
     end
@@ -68,7 +71,11 @@ end
 
 ---@param key string
 local function typeHandler(key)
-    return function(rng, rule, context)
+    return function(rng, rule, context, ruleLabel)
+        if not rule.condition.types then
+            Log.Error("Rule '%s': its condition has no `types`", tostring(ruleLabel))
+            return unconditioned(rng, rule)
+        end
         local v = context:get(key)
         local entry = v ~= nil and rule.condition.types[v]
         if not entry then return unconditioned(rng, rule) end
@@ -76,7 +83,7 @@ local function typeHandler(key)
     end
 end
 
----@type table<integer, fun(rng: RNG, rule: Rule, context: GenerationContext): any>
+---@type table<integer, fun(rng: RNG, rule: Rule, context: GenerationContext, ruleLabel: string|nil): any>
 local conditionHandlers = {
     [Enums.Gen.Condition.OrbitRadius] = function(rng, rule, context)
         local orbitRadius = context:get("orbitRadius")
@@ -299,7 +306,7 @@ local conditionHandlers = {
                     end
                 elseif rangeKeys[cond.type] or cond.type == Enums.Gen.Condition.Context then
                     value = context:get(rangeKeys[cond.type] or cond.key)
-                    if not value or value < cond.min or value > cond.max then
+                    if not value or value < (cond.min or -math.huge) or value > (cond.max or math.huge) then
                         allConditionsMet = false
                         break
                     end
@@ -316,7 +323,11 @@ local conditionHandlers = {
                 end
             end
             if allConditionsMet then
-                local result = fromEntry(rng, rule, criterion)
+                -- A criterion's `min` and `max` are the range a Range or Count rule draws from.
+                local result = fromEntry(rng, rule, {
+                    weights = criterion.weights, value = criterion.value, chance = criterion.chance,
+                    from = criterion.from or criterion.min, to = criterion.to or criterion.max,
+                })
                 if result ~= nil then return result end
             end
         end
@@ -349,7 +360,7 @@ function RuleEvaluator.evaluate(rng, rule, context, ruleLabel)
     if rule.condition then
         local handler = conditionHandlers[rule.condition.type]
         if handler then
-            local result = handler(rng, rule, context)
+            local result = handler(rng, rule, context, ruleLabel)
             if result ~= nil then return result end
             Log.Debug("Condition %s not met for rule type: %s", tostring(rule.condition.type), tostring(rule.type))
             return rule.default or (rule.type == Enums.Gen.Rule.Weighted and rule.values[1].value) or rule.value or 0
@@ -418,6 +429,10 @@ end
 ---@param overrideWeights table<integer, number>|nil
 ---@return any
 function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
+    -- A negative weight counts as none.
+    local function weightOf(v, key)
+        return math.max(0, overrideWeights and overrideWeights[key] or v.weight)
+    end
     if not values or #values == 0 then
         Log.Error("Weighted rule has no values")
         return nil
@@ -426,7 +441,7 @@ function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
     local totalWeight = 0
     for _, v in ipairs(values) do
         local key = type(v.value) == "table" and v.value.type or v.value
-        totalWeight = totalWeight + (overrideWeights and overrideWeights[key] or v.weight)
+        totalWeight = totalWeight + weightOf(v, key)
     end
     if totalWeight == 0 then
         Log.Error("Weighted rule has zero total weight")
@@ -436,7 +451,7 @@ function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
     local current = 0
     for _, v in ipairs(values) do
         local key = type(v.value) == "table" and v.value.type or v.value
-        current = current + (overrideWeights and overrideWeights[key] or v.weight)
+        current = current + weightOf(v, key)
         if r <= current then
             return v.value
         end

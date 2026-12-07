@@ -363,6 +363,10 @@ See the upgrade rules above for how each of these changes.
 
 ## Tests
 
+The `cargo test` entries run with the engine's tests (and so in CI). The `Save/*` entries are game
+states that need a window: nothing automated runs them, so run them (`ltr Save/<name>`) after
+changing a schema, a migration, an archetype or the serializer.
+
 - `cargo test -p phx --lib save`: the codec, the container (round trip, a damaged section fails
   alone, truncation at every length, header damage, a lying size), and the Lua module (round trip,
   determinism, large tables, errors with paths, async writes).
