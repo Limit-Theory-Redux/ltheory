@@ -87,7 +87,8 @@ In a pocket, the rocks round the player's ship are things it can push aside and 
   shapes), turn and spin hashed from its cell. They are the same rocks whenever the ship comes back.
   The rocks of the cells within the quality's reach of the ship's cell are kept (2, 3 or 4 cells each
   way) and drawn in the sphere inside that cube (160, 240, 320 m), instanced from a small data texture (5 texels a rock,
-  `vertex/wvp_asteroid_rubble`); they shrink away towards that rim, so none pops in.
+  `vertex/wvp_asteroid_rubble`); they shrink away towards that rim, so none pops in. The debris tiers of their size (`rocks`, `pocketRocks`, `rubbleSized`) leave that
+  sphere to them, so every rock of that size near the ship is one it can hit.
 - **Bodies.** The nearest within 150 m get a physics body from a pool the quality caps (Low 12,
   Medium 24, High 48): a sphere, its mass a small share of the ship's (by volume), with some drag.
   The ship pushes them aside and they bounce away (restitution 0.7, little drag). A body is taken back from a rock that falls

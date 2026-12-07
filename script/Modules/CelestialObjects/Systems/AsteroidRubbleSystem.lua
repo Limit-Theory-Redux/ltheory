@@ -447,10 +447,12 @@ function AsteroidRubbleSystem:simStep(rubble, dt)
         -- Too fast for the lattice: no rocks kept, only the hits count
         self:releaseAll(rubble, true)
         rubble.rocks, rubble.live, rubble.cellX = {}, {}, nil
+        AsteroidDebrisSystem:setRubbleSphere(0)
         return
     end
     self:followCells(rubble, s)
     self:assignBodies(rubble, s, cap)
+    AsteroidDebrisSystem:setRubbleSphere(#rubble.rocks > 0 and rubble.seen or 0)
 end
 
 ---The quality's caps (Off: no rubble): the cube of cells kept round the ship,
@@ -472,6 +474,7 @@ end
 function AsteroidRubbleSystem:clear(rubble)
     self:releaseAll(rubble, true)
     rubble.pocket, rubble.rocks, rubble.live, rubble.cellX = nil, {}, {}, nil
+    AsteroidDebrisSystem:setRubbleSphere(0)
 end
 
 ---The ship came near another pocket: its own memory of drifted and broken rocks

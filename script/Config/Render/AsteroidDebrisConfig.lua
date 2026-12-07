@@ -55,13 +55,15 @@ Config.render.asteroidDebris = {
         { name = "boulders", cell = 2.0, buckets = 8, radius = { 0.003, 0.025 },   power = 2.2,
           near = 0.15, density = 0.8 },
         { name = "rocks",    cell = 0.5, buckets = 6, radius = { 0.0003, 0.003 },  power = 2.0,
-          near = 0.03, density = 1.0, noShadows = true },
+          near = 0.03, density = 1.0, noShadows = true, rubbleSized = true },
         { name = "gravel",   cell = 0.1, buckets = 4, radius = { 0.00005, 0.0005 }, power = 1.6,
           near = 0.008, density = 1.0, noShadows = true },
         -- Only in rubble pockets (`pocket`): more rocks and gravel, as dense as
-        -- the pocket is there
+        -- the pocket is there. Tiers of the rubble's size (`rubbleSized`) leave
+        -- the sphere the rubble is drawn in to it (its rocks are the ones the
+        -- ship can hit): none within half its radius, all from its rim.
         { name = "pocketRocks",  cell = 0.25, buckets = 5, radius = { 0.0002, 0.0025 },  power = 2.2,
-          near = 0.02, density = 1.0, pocket = true, noShadows = true },
+          near = 0.02, density = 1.0, pocket = true, noShadows = true, rubbleSized = true },
         { name = "pocketGravel", cell = 0.05, buckets = 4, radius = { 0.00004, 0.0004 }, power = 1.8,
           near = 0.006, density = 1.0, pocket = true, noShadows = true },
     },

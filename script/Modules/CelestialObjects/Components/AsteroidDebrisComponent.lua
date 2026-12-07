@@ -58,6 +58,7 @@ local AsteroidDebrisComponent = Subclass("AsteroidDebrisComponent", Component, f
     self.lastEye = { 0, 0, 0, false } -- the camera last frame (x, y, z, whether set)
     self.speed = 0          -- the camera's speed (units/s), smoothed
     self.clear = { 0, 0, 0, 0 } -- the player's ship (camera-relative) and its clear radius
+    self.rubbleRadius = 0   -- the sphere round the ship the rubble draws its rocks in (units; 0: none)
     self.active = false     -- whether anything is drawn this frame
 end)
 

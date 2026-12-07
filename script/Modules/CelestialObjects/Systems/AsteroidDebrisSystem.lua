@@ -103,6 +103,15 @@ function AsteroidDebrisSystem:setQualityOverride(name, skip)
     self.qualityOverride = name
 end
 
+---The sphere round the player's ship that the rubble (AsteroidRubbleSystem)
+---draws its rocks in, `radius` units (0: none): the tiers of its size leave it
+---to the rubble.
+---@param radius number
+function AsteroidDebrisSystem:setRubbleSphere(radius)
+    local debris = self.entity and self.entity:isValid() and self.entity:get(CelestialComponents.AsteroidDebris)
+    if debris then debris.rubbleRadius = radius end
+end
+
 ---Measure the CPU time each frame takes (QuickProfiler), for `report`.
 ---@param on boolean
 function AsteroidDebrisSystem:measure(on)
@@ -194,7 +203,7 @@ function AsteroidDebrisSystem:build(debris, name)
         debris.tiers[#debris.tiers + 1] = {
             name = t.name, cell = t.cell, buckets = B, perBucket = perBucket, slots = slots,
             near = t.near, lods = tq.lods, baseDensity = t.density, density = t.density,
-            radius = t.radius, power = t.power, pocket = t.pocket or false,
+            radius = t.radius, power = t.power, pocket = t.pocket or false, rubbleSized = t.rubbleSized or false,
             wrap = wrapOf(t.cell),
             camFrac = { 0, 0, 0 }, camCell = { 0, 0, 0 },
             nearList = ffi.new('uint32_t[?]', slots), nearN = 0,
@@ -519,6 +528,10 @@ local function writeTier(p, debris, t, ti)
     p.pocketParams.x = t.pocket and 1 or 0
     p.tier.x, p.tier.y, p.tier.z, p.tier.w = t.cell, t.buckets, t.perBucket, t.slots
     p.sizes.x, p.sizes.y, p.sizes.z, p.sizes.w = t.radius[1], t.radius[2], t.power, t.density
+    -- The rubble's sphere is its own (setRubbleSphere)
+    if t.rubbleSized and debris.rubbleRadius > 0 then
+        p.clearSphere.w = math.max(p.clearSphere.w, 0.5 * debris.rubbleRadius)
+    end
 end
 
 ---Place tier `t`'s rocks for this frame (gen/asteroid_debris_place): two pixels
