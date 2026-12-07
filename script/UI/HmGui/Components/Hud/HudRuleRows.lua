@@ -179,7 +179,7 @@ function HudRuleRows.phrase(text, conditions)
             add(row.val, true)
         else
             add(kind == "e" and "seconds since " .. name or words(name), kind ~= "e")
-            local isState = var and var.type == "enum"
+            local isState = kind ~= "e" and var and var.type == "enum"
             add(" " .. (isState and (row.op == "not" and "is not" or "is") or OP_WORDS[row.op]) .. " ")
             add(row.val, true)
         end
