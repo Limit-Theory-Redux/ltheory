@@ -107,6 +107,9 @@ function WreckSystem:wreck(spec)
     while #self.wrecks > self.maxWrecks do self:remove(table.remove(self.wrecks, 1)) end
     -- Left in view: its hulk (or field) is there at once, where the ship was.
     Presence.System:materializeIfSeen(wreck)
+    -- Not in view: a field built when its hull broke up is taken down again (presence only takes
+    -- down what it built), and built anew when its wreck is seen.
+    if spec.field and not Presence.System:bodyOf(wreck) then DebrisFieldSystem:takeDown(spec.field) end
     Log.Debug("[Wreck] %s left at (%.2f, %.2f, %.2f)", name, spec.position.x, spec.position.y, spec.position.z)
     return wreck
 end
