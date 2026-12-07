@@ -517,10 +517,8 @@ function LimitTheoryRedux:buildScene(timelapse)
     PlayerManager:begin(self.playerShip)
     self.stations = {}
     self.historyTimelapse = nil
-    self.pendingDensity = nil
-    if self.scenario.stations ~= false then
-        -- The system's planned economy, at the New Game density; plain stations when it has none.
-        local density = self.scenario.economyDensity or GameState.gen.economyDensity or 0
+    local density = self:economyDensity()
+    if density then
         -- The universe's history first, which seeds the planned economy from its present.
         local years = self.scenario.historyYears or GameState.gen.historyYears or 0
         if years > 0 and density > 0 then
@@ -534,14 +532,21 @@ function LimitTheoryRedux:buildScene(timelapse)
                     { seconds = gen.historyTimelapseSeconds })
             end
         end
-        self.pendingDensity = density
     end
 end
 
---- The stations of the scene `buildScene` built: the system's planned economy, seeded by its history.
+--- The share of the system's planned economy the game spawns: the scenario's, else New Game's; nil
+--- for a scenario without stations.
+---@return number|nil
+function LimitTheoryRedux:economyDensity()
+    if self.scenario.stations == false then return nil end
+    return self.scenario.economyDensity or GameState.gen.economyDensity or 0
+end
+
+--- The stations of the scene `buildScene` built: the system's planned economy at its density
+--- (`economyDensity`), seeded by its history; plain stations when it has none.
 function LimitTheoryRedux:populateScene()
-    local density = self.pendingDensity
-    self.pendingDensity = nil
+    local density = self:economyDensity()
     if density and not SpawnerSystem:populate(self.planets, density) then self:spawnStations() end
 end
 
