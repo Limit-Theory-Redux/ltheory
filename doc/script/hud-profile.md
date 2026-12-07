@@ -114,8 +114,8 @@ The sensor's elements show only where the player's ship has a sensor.
 
 ## The quick switcher
 
-`script/UI/HmGui/Components/Hud/HudModeSwitcher.lua`, in flight while the HUD
-shows:
+`script/UI/HmGui/Components/Hud/HudModeSwitcher.lua`, in flight while the
+flight HUD shows (not while docked, where the docked screens replace it):
 
 - **Hold H** (the HUD modes key: the action binding `GeneralActions.HudModes`,
   listed on the Controls screen and in Settings > Keybinding): a wheel of the
