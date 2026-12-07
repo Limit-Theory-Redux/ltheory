@@ -301,7 +301,7 @@ end
 ---member gets their role's share, paid by the post's owner when it can (while `Config.game.people.wages`
 ---is on). A self-employed member (an owner-captain) keeps what the post earns in their own account already.
 ---@param post Entity
----@param activity string "trade", "mining", "patrol"...
+---@param activity string "trade", "mining", "patrol", "bounty"...
 ---@param credits number
 function PeopleManager:reportEarnings(post, activity, credits)
     local ownerAccount = AccountManager:accountOf(post)

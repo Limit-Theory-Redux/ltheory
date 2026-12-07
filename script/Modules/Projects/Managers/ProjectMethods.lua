@@ -428,7 +428,7 @@ local Methods = {
                 local agent = PeopleManager:commandOf(killer, Economy.EconomyAgent)
                 if agent then
                     agent:addEarnings("bounty", paid)
-                    PeopleManager:reportEarnings(killer, "patrol", paid)
+                    PeopleManager:reportEarnings(killer, "bounty", paid)
                 end
                 data.note = string.format("bounty paid to %s", tostring(killer))
                 Log.Debug("[Projects] bounty of %d paid to %s", paid, tostring(killer))
