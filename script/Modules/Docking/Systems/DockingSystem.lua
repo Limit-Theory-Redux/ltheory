@@ -257,15 +257,7 @@ end
 function DockingSystem:dropOrder(docking)
     local order = docking.order
     docking.order = nil
-    if not order or not Registry:hasEntity(order) then return end
-    if order:get(Nav.Components.OrderStatus):hasEnded() then
-        Nav.release(order)
-    else
-        -- The navigation system ends it at its next update; it is released then.
-        Nav.cancel(order)
-        self.cancelled = self.cancelled or {}
-        self.cancelled[#self.cancelled + 1] = order
-    end
+    Nav.cancelAndRelease(order)
 end
 
 ---@param ship Entity
@@ -455,24 +447,12 @@ end
 ---@param dt number Seconds
 function DockingSystem:update(dt)
     self.profiler:start()
-    self:releaseCancelled()
     local dockings = {}
     for ship, docking in Registry:view(Docking.Docking) do dockings[#dockings + 1] = { ship, docking } end
     for _, entry in ipairs(dockings) do
         self:updateDocking(entry[1], entry[2], dt)
     end
     self.profiler:stop()
-end
-
-function DockingSystem:releaseCancelled()
-    if not self.cancelled then return end
-    local waiting = {}
-    for _, order in ipairs(self.cancelled) do
-        if Registry:hasEntity(order) then
-            if order:get(Nav.Components.OrderStatus):hasEnded() then Nav.release(order) else waiting[#waiting + 1] = order end
-        end
-    end
-    self.cancelled = #waiting > 0 and waiting or nil
 end
 
 ---@param t number 0 to 1

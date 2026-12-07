@@ -61,8 +61,6 @@ function CombatAgentSystem:registerVars()
     self.crowding = 0.6
     ---@type table<integer, integer> Target entity id -> the agents engaging it
     self.engagers = {}
-    ---@type Entity[]
-    self.cancelled = {}
 end
 
 function CombatAgentSystem:registerEvents()
@@ -93,7 +91,6 @@ end
 function CombatAgentSystem:update()
     self.profiler:start()
     local now = MarketplaceSystem:now()
-    self:releaseCancelled()
     local agents = {}
     local engagers = {}
     for ship, agent in Registry:view(Factions.CombatAgent) do
@@ -114,27 +111,11 @@ function CombatAgentSystem:update()
     self.profiler:stop()
 end
 
-function CombatAgentSystem:releaseCancelled()
-    local waiting = {}
-    for _, order in ipairs(self.cancelled) do
-        if Registry:hasEntity(order) then
-            if order:get(Nav.Components.OrderStatus):hasEnded() then Nav.release(order) else waiting[#waiting + 1] = order end
-        end
-    end
-    self.cancelled = waiting
-end
-
 ---@param agent CombatAgentComponent
 function CombatAgentSystem:dropOrder(agent)
     local order = agent.order
     agent.order, agent.orderKind = nil, nil
-    if not order or not Registry:hasEntity(order) then return end
-    if order:get(Nav.Components.OrderStatus):hasEnded() then
-        Nav.release(order)
-    else
-        Nav.cancel(order)
-        self.cancelled[#self.cancelled + 1] = order
-    end
+    Nav.cancelAndRelease(order)
 end
 
 ---Ends the ship's fighting job: its order is dropped and its `CombatAgentComponent` removed.

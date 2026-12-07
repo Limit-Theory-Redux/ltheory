@@ -665,6 +665,8 @@ local NavOrderSystem = Class("NavOrderSystem", function(self)
     end
     self.zones = NavZoneSystem()
     self.rates = NavRateSystem()
+    ---@type Entity[] Orders cancelled by their issuers (`cancelAndRelease`), destroyed once they have ended
+    self.releasing = {}
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
 end)
 
@@ -741,6 +743,7 @@ function NavOrderSystem:update(dt)
     dropLostAgents(world)
 
     local heads = collectHeads(world)
+    self:releaseEnded()
     local zoneSignature = CostZones.signature()
     for _, head in ipairs(heads) do
         head.zoneSignature = zoneSignature
@@ -797,6 +800,33 @@ function NavOrderSystem:cancelAll(world)
             endOrder(world, order, Registry:getEntityById(navOrder:getShipId()), Status.Cancelled)
         end
     end
+    self:releaseEnded()
+end
+
+---Ends an order its issuer no longer wants and destroys it: at once when it has ended, else once
+---this system has ended it (cancelled, at its next update). The issuer forgets the order.
+---@param order Entity|nil
+function NavOrderSystem:cancelAndRelease(order)
+    if not order or not Registry:hasEntity(order) then return end
+    local status = order:get(Components.OrderStatus)
+    if status:hasEnded() then
+        Registry:destroyEntity(order)
+        return
+    end
+    status:requestCancel()
+    self.releasing[#self.releasing + 1] = order
+end
+
+---Destroys the orders given up by their issuers (`cancelAndRelease`) that have ended.
+function NavOrderSystem:releaseEnded()
+    if #self.releasing == 0 then return end
+    local waiting = {}
+    for _, order in ipairs(self.releasing) do
+        if Registry:hasEntity(order) then
+            if order:get(Components.OrderStatus):hasEnded() then Registry:destroyEntity(order) else waiting[#waiting + 1] = order end
+        end
+    end
+    self.releasing = waiting
 end
 
 return NavOrderSystem

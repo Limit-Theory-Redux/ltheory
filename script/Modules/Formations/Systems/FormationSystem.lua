@@ -31,8 +31,6 @@ function FormationSystem:registerVars()
     self.profiler = QuickProfiler("FormationSystem", false, false)
     self.intervalS = 0.25
     self.untilNext = 0
-    ---@type Entity[] Orders cancelled, released once they have ended
-    self.cancelled = {}
 end
 
 function FormationSystem:registerEvents()
@@ -101,12 +99,11 @@ function FormationSystem:disband(formation)
     Registry:destroyEntity(formation)
 end
 
----Destroys every formation, and forgets the orders it was to cancel: the game ended.
+---Destroys every formation: the game ended.
 function FormationSystem:clear()
     local all = {}
     for formation in Registry:view(Formations.Formation) do all[#all + 1] = formation end
     for _, formation in ipairs(all) do Registry:destroyEntity(formation) end
-    self.cancelled = {}
 end
 
 ---@param ship Entity
@@ -136,7 +133,6 @@ end
 
 ---@param e EventData
 function FormationSystem:onPreSim(e)
-    self:releaseCancelled()
     self.untilNext = self.untilNext - e:deltaTime()
     if self.untilNext > 0 then return end
     self.untilNext = self.intervalS
@@ -231,30 +227,13 @@ function FormationSystem:assignSlots(component, leader)
     end
 end
 
----Ends a member's Follow, releasing it once it has ended.
+---Ends a member's Follow (`Nav.cancelAndRelease`).
 ---@param member FormationMemberComponent|nil
 function FormationSystem:dropOrder(member)
     local order = member and member.order
     if not member then return end
     member.order, member.offset, member.leaderId = nil, nil, nil
-    if not order or not Registry:hasEntity(order) then return end
-    if self:hasEnded(order) then
-        Nav.release(order)
-    else
-        Nav.cancel(order)
-        self.cancelled[#self.cancelled + 1] = order
-    end
-end
-
-function FormationSystem:releaseCancelled()
-    if #self.cancelled == 0 then return end
-    local waiting = {}
-    for _, order in ipairs(self.cancelled) do
-        if Registry:hasEntity(order) then
-            if self:hasEnded(order) then Nav.release(order) else waiting[#waiting + 1] = order end
-        end
-    end
-    self.cancelled = waiting
+    Nav.cancelAndRelease(order)
 end
 
 return FormationSystem()

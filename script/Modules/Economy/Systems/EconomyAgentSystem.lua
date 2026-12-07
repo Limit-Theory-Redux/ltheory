@@ -118,8 +118,6 @@ function EconomyAgentSystem:registerVars()
     self.sweepRadius = ScaleConfig:toGameUnits(50e3, "starSystem")
     -- An escort ends when its ward docks, or after this long.
     self.escortMaxS = 600
-    ---@type Entity[] Navigation orders cancelled and not yet ended, released once they have
-    self.cancelled = {}
     ---@type table<integer, { ship: Entity, agent: EconomyAgentComponent }> Captains waiting for a thought, by ship id
     self.awaiting = {}
     self.nextThinkAt = 0
@@ -141,7 +139,6 @@ end
 ---@param dt number Seconds
 function EconomyAgentSystem:update(dt)
     self.profiler:start()
-    self:releaseCancelled()
     -- The agents are people who command a ship; the ship is what they decide for. The two lists are
     -- kept from frame to frame (no table per agent each frame).
     local ships, agents, n = self.stepShips, self.stepAgents, 0
@@ -244,28 +241,12 @@ end
 
 -- Orders -----------------------------------------------------------------------------------------
 
-function EconomyAgentSystem:releaseCancelled()
-    local waiting = {}
-    for _, order in ipairs(self.cancelled) do
-        if Registry:hasEntity(order) then
-            if order:get(Nav.Components.OrderStatus):hasEnded() then Nav.release(order) else waiting[#waiting + 1] = order end
-        end
-    end
-    self.cancelled = waiting
-end
-
----Ends the agent's navigation order: released when it has ended, cancelled (and released later) when not.
+---Ends the agent's navigation order (`Nav.cancelAndRelease`).
 ---@param agent EconomyAgentComponent
 function EconomyAgentSystem:dropOrder(agent)
     local order = agent.order
     agent.order = nil
-    if not order or not Registry:hasEntity(order) then return end
-    if order:get(Nav.Components.OrderStatus):hasEnded() then
-        Nav.release(order)
-    else
-        Nav.cancel(order)
-        self.cancelled[#self.cancelled + 1] = order
-    end
+    Nav.cancelAndRelease(order)
 end
 
 -- Estimates --------------------------------------------------------------------------------------

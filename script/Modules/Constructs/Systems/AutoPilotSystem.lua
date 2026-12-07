@@ -98,13 +98,6 @@ function settle(shipEntity, ap)
         if Nav.status(order) == Status.Done then Log.Info("AutoPilot: arrived at destination") end
         AutoPilotSystem:handBack(shipEntity, ap)
     end
-    local ending = ap:getEnding()
-    for i = #ending, 1, -1 do
-        if ending[i]:get(Nav.Components.OrderStatus):hasEnded() then
-            Nav.release(ending[i])
-            table.remove(ending, i)
-        end
-    end
 end
 
 --- Settle the autopilot of every ship, once per frame.
@@ -120,7 +113,9 @@ end
 ---@param shipEntity Entity
 ---@param ap AutoPilotComponent
 function AutoPilotSystem:handBack(shipEntity, ap)
+    local order = ap:getOrder()
     ap:endEngagement()
+    Nav.cancelAndRelease(order)
     ControlOwnerSystem:setManual(shipEntity, true)
 end
 

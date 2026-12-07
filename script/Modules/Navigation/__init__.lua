@@ -289,6 +289,13 @@ function Nav.cancel(order)
     order:get(Components.OrderStatus):requestCancel()
 end
 
+---Gives up an order: cancelled when it hasn't ended, and destroyed once it has (at once, or at the
+---order system's next update). The issuer forgets it; it needs no `Nav.release`.
+---@param order Entity|nil
+function Nav.cancelAndRelease(order)
+    if system then system:cancelAndRelease(order) end
+end
+
 ---Changes the target of a MoveTo order (the ship's path is planned again) or the point of a Seek.
 ---@param order Entity
 ---@param target NavTarget

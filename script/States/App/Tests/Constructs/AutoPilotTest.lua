@@ -285,12 +285,13 @@ local function playerFlyer(ship, world)
         arrived = function() return endedAs == Status.Done end,
         handedBack = function()
             return ControlOwnerSystem:ownerOf(ship.entity) == Enums.ControlOwner.Manual
-                and not AutoPilotSystem:isActive(ship.entity) and #ap:getEnding() == 0 and not order:isValid()
+                and not AutoPilotSystem:isActive(ship.entity) and not order:isValid()
         end,
         planning = function() return AutoPilotSystem:isPlanning(ship.entity) end,
         update = function(dt)
             Nav.update(dt)
-            if not endedAs and order:get(Nav.Components.OrderStatus):hasEnded() then endedAs = Nav.status(order) end
+            -- The autopilot releases its order once it has ended, so it is read while it is there.
+            if not endedAs and order:isValid() and order:get(Nav.Components.OrderStatus):hasEnded() then endedAs = Nav.status(order) end
             AutoPilotSystem:update()
         end,
         plan = function()
