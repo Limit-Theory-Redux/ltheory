@@ -1,0 +1,232 @@
+-- Checks a decoded hud.toml as a HUD profile and tidies it (HudProfile
+-- describes the file): what can't be used is left out with a warning, numbers
+-- are kept in range, and what's missing is as the profile's preset has it.
+
+local HudElement = require("UI.HmGui.Components.Hud.HudElement")
+local HudModeIcons = require("UI.HmGui.Components.Hud.HudModeIcons")
+local HudPresets = require("UI.HmGui.Components.Hud.HudPresets")
+local HudRules = require("UI.HmGui.Components.Hud.HudRules")
+
+local HudProfileCheck = {}
+
+local FORMAT, VERSION = "ltr-hud-profile", 1
+HudProfileCheck.FORMAT, HudProfileCheck.VERSION = FORMAT, VERSION
+HudProfileCheck.MAX_MODES = 16    -- the modes a profile holds at most
+HudProfileCheck.MAX_SWITCHER = 8  -- the modes on the quick switcher at most: with Auto, number keys 1 to 9
+HudProfileCheck.NAME_LENGTH = 40  -- a mode's name, in bytes at most
+--- At most this many rules and conditions: what Settings' lists have room for.
+HudProfileCheck.MAX_RULES, HudProfileCheck.MAX_CONDITIONS = 7, 8
+--- A rule's text and a condition's label, in bytes at most (as HudRules has them).
+HudProfileCheck.TEXT_LENGTH, HudProfileCheck.LABEL_LENGTH = HudRules.TEXT_LENGTH, HudRules.NAME_LENGTH
+local TEXT_LENGTH, LABEL_LENGTH = HudProfileCheck.TEXT_LENGTH, HudProfileCheck.LABEL_LENGTH
+
+-- Mode ids that mean something else: the quick switcher's Auto, and what
+-- `HudProfile.addMode` starts a new mode from besides another mode
+local RESERVED = { auto = "the quick switcher's Auto", hidden = "a new mode's start", always = "a new mode's start" }
+HudProfileCheck.RESERVED = RESERVED
+
+local ELEMENTS = HudPresets.ELEMENTS
+
+-- The shows an item can have, as a set.
+local SHOWS = {}
+for _, show in ipairs(HudElement.SHOWS) do SHOWS[show] = true end
+HudProfileCheck.SHOWS = SHOWS
+
+--- `text` cut to at most `n` bytes, without splitting a character.
+local function cut(text, n)
+    if not text:sub(n + 1, n + 1):match("[\128-\191]") then return text:sub(1, n) end
+    return (text:sub(1, n):gsub("[\192-\255][\128-\191]*$", ""))
+end
+
+local function number(v, lo, hi, default)
+    if type(v) ~= "number" or v ~= v then return default end
+    return math.max(lo, math.min(hi, v))
+end
+
+--- Mode `id`'s items checked: unknown elements, repeats and malformed items
+--- left out with a warning, numbers kept in range, and a missing show or
+--- element as preset `preset` has it in that mode.
+local function checkItems(preset, id, list)
+    local items, listed = {}, {}
+    for _, item in ipairs(list) do
+        local def = type(item) == "table" and HudElement.get(item.element)
+        if not def then
+            local name = type(item) == "table" and item.element
+            Log.Warn("hud.toml: mode %s: no HUD element %s; left out", id, tostring(name))
+        elseif listed[item.element] then
+            Log.Warn("hud.toml: mode %s: HUD element %s listed again; left out", id, item.element)
+        else
+            listed[item.element] = true
+            local show = SHOWS[item.show] and item.show or HudPresets.show(preset, id, item.element)
+            local clean = HudPresets.defaultItem(item.element, show)
+            if clean.anchor then
+                clean.anchor = HudElement.ANCHORS[item.anchor] and item.anchor or clean.anchor
+                clean.x = number(item.x, -1920, 3840, clean.x)
+                clean.y = number(item.y, -1080, 2160, clean.y)
+                clean.size = number(item.size, 0.25, 4, 1)
+                clean.text = number(item.text, 0.25, 4, 1)
+            end
+            clean.opacity = number(item.opacity, 0, 1, 1)
+            items[#items + 1] = clean
+        end
+    end
+    for _, element in ipairs(ELEMENTS) do
+        if not listed[element] then
+            items[#items + 1] = HudPresets.defaultItem(element, HudPresets.show(preset, id, element))
+        end
+    end
+    return items
+end
+
+--- Why condition `c` can't be kept, or nil: it has no name, a name rules
+--- can't use (HudRules) or one `named` already, or no rule.
+local function conditionProblem(c, named)
+    local name = type(c) == "table" and c.name
+    if type(name) ~= "string" then return "no name" end
+    if #name > HudRules.NAME_LENGTH or not name:match(HudRules.NAME_PATTERN) then
+        return "not a name rules can use"
+    end
+    local taken = HudRules.nameTaken(name)
+    if taken then return taken end
+    if named[name] then return "named twice" end
+    if type(c.expr) ~= "string" then return "no rule" end
+    return nil
+end
+
+--- The conditions in `list` checked: named as rules can use (HudRules), once
+--- each, with a rule, up to `MAX_CONDITIONS`; the rest left out with a
+--- warning. A rule that doesn't read is kept, with a warning.
+local function checkConditions(list)
+    local conditions, named = {}, {}
+    for i, c in ipairs(list) do
+        local name = type(c) == "table" and c.name
+        local why = conditionProblem(c, named) or #conditions >= HudProfileCheck.MAX_CONDITIONS
+            and "more than " .. HudProfileCheck.MAX_CONDITIONS .. " conditions"
+        if why then
+            Log.Warn("hud.toml: condition %s: %s; left out", type(name) == "string" and name or tostring(i), why)
+        else
+            named[name] = true
+            local label = type(c.label) == "string" and cut(c.label, LABEL_LENGTH) or name
+            conditions[#conditions + 1] = { name = name, label = label, expr = c.expr:sub(1, TEXT_LENGTH) }
+        end
+    end
+    for _, c in ipairs(conditions) do
+        local k = HudRules.compile(c.expr, conditions, c.name)
+        if not k.ok then
+            Log.Warn("hud.toml: condition %s: %s; it never holds until it's fixed", c.name, k.errors[1])
+        end
+    end
+    return conditions
+end
+
+--- The rules in `list` checked against the profile's modes and conditions: a
+--- rule without a rule, for a mode `modes` doesn't have, or past `MAX_RULES`
+--- is left out with a warning; one that doesn't read is kept, with a warning.
+local function checkRules(list, modes, conditions)
+    local rules = {}
+    for i, r in ipairs(list) do
+        if type(r) ~= "table" or type(r.when) ~= "string" then
+            Log.Warn("hud.toml: rule %d: no rule; left out", i)
+        elseif not modes[r.mode] then
+            Log.Warn("hud.toml: rule %d (%s): no mode %s; left out", i, r.when, tostring(r.mode))
+        elseif #rules >= HudProfileCheck.MAX_RULES then
+            Log.Warn("hud.toml: rule %d (%s): more than %d rules; left out", i, r.when, HudProfileCheck.MAX_RULES)
+        else
+            local rule = { when = r.when:sub(1, TEXT_LENGTH), mode = r.mode, hold = number(r.hold, 0, 60, 0) }
+            local k = HudRules.compile(rule.when, conditions)
+            if not k.ok then
+                Log.Warn("hud.toml: rule %d (%s): %s; it never holds until it's fixed", i, rule.when, k.errors[1])
+            end
+            rules[#rules + 1] = rule
+        end
+    end
+    return rules
+end
+
+--- Keeps `profile`'s modes within the limits, with warnings: the modes past
+--- MAX_MODES (in their order) left out, and those past MAX_SWITCHER taken off
+--- the quick switcher.
+local function limitModes(profile)
+    for i = #profile.order, HudProfileCheck.MAX_MODES + 1, -1 do
+        local id = table.remove(profile.order, i)
+        profile.modes[id] = nil
+        Log.Warn("hud.toml: mode %s: more than %d modes; left out", id, HudProfileCheck.MAX_MODES)
+    end
+    local on = 0
+    for _, id in ipairs(profile.order) do
+        local mode = profile.modes[id]
+        if mode.switcher then
+            on = on + 1
+            if on > HudProfileCheck.MAX_SWITCHER then
+                mode.switcher = false
+                Log.Warn("hud.toml: mode %s: more than %d modes on the quick switcher; taken off it", id,
+                    HudProfileCheck.MAX_SWITCHER)
+            end
+        end
+    end
+end
+
+--- `data` (a decoded hud.toml) checked and tidied as a profile, or nil and why.
+--- Each mode keeps its items (see `checkItems`); a mode's missing name and
+--- icon (or an icon the game doesn't have) are as its preset has them, else its
+--- id and the default icon; a mode is on the quick switcher unless it says
+--- `switcher = false`. The ids "auto", "hidden" and "always" mean something
+--- else (`RESERVED`): a mode with one is left out with a warning.
+---@param data any
+---@return table|nil profile
+---@return string|nil problem
+function HudProfileCheck.validate(data)
+    if type(data) ~= "table" or data.format ~= FORMAT then return nil, "not a HUD profile (format)" end
+    if type(data.version) ~= "number" then return nil, "no version" end
+    if data.version > VERSION then return nil, "made by a newer game (version " .. data.version .. ")" end
+    if type(data.modes) ~= "table" then return nil, "no modes" end
+    local preset = HudPresets.has(data.preset) and data.preset or HudPresets.DEFAULT
+    local profile = HudPresets.profile(preset, FORMAT, VERSION)
+    profile.name = type(data.name) == "string" and data.name:sub(1, 60) or profile.name
+    profile.changed = data.changed == true
+    profile.modes, profile.order = {}, {}
+    for id, mode in pairs(data.modes) do
+        if RESERVED[id] then
+            Log.Warn("hud.toml: mode %s: that's %s; left out", id, RESERVED[id])
+        elseif type(id) == "string" and type(mode) == "table" and type(mode.items) == "table" then
+            local base = HudPresets.mode(preset, id)
+            profile.modes[id] = {
+                name = type(mode.name) == "string" and cut(mode.name, HudProfileCheck.NAME_LENGTH)
+                    or base and base.name or id,
+                icon = HudModeIcons.has(mode.icon) and mode.icon or base and base.icon or HudModeIcons.DEFAULT,
+                switcher = mode.switcher ~= false,
+                items = checkItems(preset, id, mode.items),
+            }
+        end
+    end
+    local listed = {} -- the modes `order` lists: in its order, once each; the rest after, by id
+    for _, id in ipairs(type(data.order) == "table" and data.order or {}) do
+        if profile.modes[id] and not listed[id] then
+            listed[id] = true
+            profile.order[#profile.order + 1] = id
+        end
+    end
+    local rest = {}
+    for id in pairs(profile.modes) do
+        if not listed[id] then rest[#rest + 1] = id end
+    end
+    table.sort(rest)
+    for _, id in ipairs(rest) do profile.order[#profile.order + 1] = id end
+    if #profile.order == 0 then return nil, "no usable mode" end
+    limitModes(profile)
+    profile.mode = profile.modes[data.mode] and data.mode or profile.order[1]
+    if type(data.conditions) == "table" then profile.conditions = checkConditions(data.conditions) end
+    profile.rules = checkRules(type(data.rules) == "table" and data.rules or profile.rules, profile.modes,
+        profile.conditions)
+    profile.otherwise = profile.modes[data.otherwise] and data.otherwise
+        or profile.modes[profile.otherwise] and profile.otherwise or profile.order[1]
+    profile.auto = data.auto ~= false
+    profile.pickHolds = data.pickHolds == "auto" and "auto" or "situation"
+    return profile
+end
+
+--- `v` kept within `lo` and `hi`; `default` when it isn't a number.
+HudProfileCheck.number = number
+HudProfileCheck.cut = cut
+
+return HudProfileCheck
