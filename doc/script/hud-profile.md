@@ -3,7 +3,8 @@
 The HUD profile says which [HUD elements](hud-elements.md) show, when and where. It
 lives in `hud.toml`, next to `user.ini` in the game's data folder, so the player
 can read it and share it.
-`script/UI/HmGui/Components/Hud/HudProfile.lua` reads and writes it.
+`script/UI/HmGui/Components/Hud/HudProfile.lua` reads and writes it, and
+`HudProfileCheck.lua` beside it checks and tidies what it reads.
 
 The profile holds the HUD's modes (Roaming, Travel, Combat...). Each mode says
 what shows in it; the player switches between them in flight with the
