@@ -264,12 +264,15 @@ local function mouseAim(dt, flightCtrl)
     local delta = Input:mouse():delta()
     -- The Mouse Sensitivity setting scales how far a movement aims.
     local sensitivity = cfg.aimSensitivity * UserSettings.mouseSensitivityFactor()
-    local yaw = Math.Clamp(flightCtrl:getTargetYaw() + delta.x / Window:width() * sensitivity, -1, 1)
-    local pitch = Math.Clamp(flightCtrl:getTargetPitch() - delta.y / Window:height() * sensitivity, -1, 1)
-
-    local decay = math.exp(-cfg.aimDecay * dt)
-    flightCtrl:setTargetYaw(yaw * decay)
-    flightCtrl:setTargetPitch(pitch * decay)
+    -- The aim decays toward centre at `aimDecay` while the frame's movement adds to it through the
+    -- frame: the exact step of that, so a steady movement holds the same aim at any frame rate.
+    local k = cfg.aimDecay
+    local decay = math.exp(-k * dt)
+    local spread = k * dt > 1e-9 and (1 - decay) / (k * dt) or 1
+    local yaw = Math.Clamp(flightCtrl:getTargetYaw() * decay + delta.x / Window:width() * sensitivity * spread, -1, 1)
+    local pitch = Math.Clamp(flightCtrl:getTargetPitch() * decay - delta.y / Window:height() * sensitivity * spread, -1, 1)
+    flightCtrl:setTargetYaw(yaw)
+    flightCtrl:setTargetPitch(pitch)
     return yaw, pitch
 end
 
