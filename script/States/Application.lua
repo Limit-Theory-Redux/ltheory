@@ -450,7 +450,10 @@ function Application:captureTick()
     local half = math.floor(self.captureFrame / 2)
     if self.frameCount == half then
         self.captureStart = TimeStamp.Now()
-        self.captureAcc = { lastFrame = -1, recv = {}, present = {}, busy = {}, commands = {}, draws = {}, mainWait = {}, gpu = {}, gpuFrame = -1 }
+        self.captureAcc = {
+            lastFrame = -1, recv = {}, present = {}, busy = {}, commands = {}, draws = {}, mainWait = {}, gpu = {},
+            gpuFrame = -1,
+        }
     elseif self.frameCount > half and self.captureAcc then
         -- Per-frame render-thread stats (of the previous completed frame), averaged below
         local acc = self.captureAcc
@@ -507,7 +510,9 @@ function Application:captureTick()
         gpuTop = ffi.string(Renderer:statsGpuSummary(3))
         if gpuTop == '' then gpuTop = 'none' end
     end
-    Log.Info('CAPTURE frame=%d fps=%.1f frametime_ms=%.2f render_thread_ms=%.2f render_recv_wait_ms=%.2f render_idle_pct=%.1f render_exec_ms=%.2f render_present_ms=%.2f main_wait_ms=%.2f commands_per_frame=%d draw_calls=%.0f vertices=%d bound=%s gpu_ms=%.2f gpu_top=%s path=%s',
+    Log.Info('CAPTURE frame=%d fps=%.1f frametime_ms=%.2f render_thread_ms=%.2f render_recv_wait_ms=%.2f'
+        .. ' render_idle_pct=%.1f render_exec_ms=%.2f render_present_ms=%.2f main_wait_ms=%.2f'
+        .. ' commands_per_frame=%d draw_calls=%.0f vertices=%d bound=%s gpu_ms=%.2f gpu_top=%s path=%s',
         self.frameCount, fps, ft, tonumber(Renderer:statsFrameTimeUs()) / 1000,
         recvMs, idlePct, execMs, presentMs, mainWaitMs, median(acc.commands), median(acc.draws),
         tonumber(Renderer:statsVertices()), idlePct >= 15 and 'producer' or 'consumer', gpuMs, gpuTop, self.capturePath)
@@ -532,7 +537,8 @@ function Application:captureSave(path)
     local ok, rcs = pcall(require, 'Modules.Rendering.Systems.RenderCoreSystem')
     local cs = ok and rcs.getCullStats and rcs:getCullStats()
     if cs then
-        Log.Info('CAPTURE_CULL frame=%d submitted=%d culled=%d visible=%d window=%dx%d physical=%dx%d scale=%.2f path=%s',
+        Log.Info('CAPTURE_CULL frame=%d submitted=%d culled=%d visible=%d'
+            .. ' window=%dx%d physical=%dx%d scale=%.2f path=%s',
             self.frameCount, cs.submitted or -1, cs.culled or -1, cs.visible or -1, Window:width(), Window:height(),
             Window:physicalWidth(), Window:physicalHeight(), Window:scaleFactor(), path)
     end
