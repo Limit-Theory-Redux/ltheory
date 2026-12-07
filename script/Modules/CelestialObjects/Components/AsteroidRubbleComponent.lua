@@ -44,6 +44,7 @@ local AsteroidRubbleComponent = Subclass("AsteroidRubbleComponent", Component, f
     self.seen = 0          -- the sphere the rocks are drawn in (units; inside that cube)
     self.drifted = {}      ---@type table<integer, AsteroidRubbleRock> rocks a body moved, kept where they were left
     self.driftedCount = 0
+    self.driftOrder = {}   ---@type integer[] the drifted rocks' keys, oldest first
     self.gone = {}         ---@type table<integer, boolean> rocks broken up
     self.time = 0          -- simulated seconds
     self.visible = 1       -- 0..1: how much of the layer shows (it hides when the ship flies fast)

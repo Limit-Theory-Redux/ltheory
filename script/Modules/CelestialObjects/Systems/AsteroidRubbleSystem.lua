@@ -289,6 +289,24 @@ function AsteroidRubbleSystem:attach(rubble, b, rock, ox, oy, oz, shipMass)
     b.rock, rock.body = rock, b
 end
 
+-- Remember that `rock` drifted from its place in the lattice (it is drawn where
+-- it lies now); past MAX_DRIFTED the oldest are forgotten and go back to where
+-- they lay
+local function rememberDrift(rubble, rock)
+    if not rubble.drifted[rock.key] then
+        rubble.driftedCount = rubble.driftedCount + 1
+        rubble.driftOrder[#rubble.driftOrder + 1] = rock.key
+    end
+    rubble.drifted[rock.key] = rock
+    while rubble.driftedCount > MAX_DRIFTED do
+        local old = table.remove(rubble.driftOrder, 1)
+        if rubble.drifted[old] then
+            rubble.drifted[old] = nil
+            rubble.driftedCount = rubble.driftedCount - 1
+        end
+    end
+end
+
 ---@private
 function AsteroidRubbleSystem:detach(rubble, b, ox, oy, oz, keep)
     local rock = b.rock
@@ -300,20 +318,7 @@ function AsteroidRubbleSystem:detach(rubble, b, ox, oy, oz, keep)
         rock.fx, rock.fy, rock.fz = p.x - ox, p.y - oy, p.z - oz
         rock.rot = body:getRot()
         rock.rate = 0
-        if not rubble.drifted[rock.key] then
-            rubble.driftedCount = rubble.driftedCount + 1
-            rubble.driftOrder = rubble.driftOrder or {}
-            rubble.driftOrder[#rubble.driftOrder + 1] = rock.key
-        end
-        rubble.drifted[rock.key] = rock
-        -- The oldest are forgotten: they go back to where they lay
-        while rubble.driftedCount > MAX_DRIFTED do
-            local old = table.remove(rubble.driftOrder, 1)
-            if rubble.drifted[old] then
-                rubble.drifted[old] = nil
-                rubble.driftedCount = rubble.driftedCount - 1
-            end
-        end
+        rememberDrift(rubble, rock)
     end
     if world then world:removeRigidBody(body) end
     rock.body, b.rock = nil, nil
@@ -484,12 +489,7 @@ function AsteroidRubbleSystem:simStep(rubble, dt)
                 local clear = (shipR + rock.radius) * 1.3
                 rock.fx, rock.fy, rock.fz = sx + dx * t + qx / ql * clear, sy + dy * t + qy / ql * clear, sz + dz * t + qz / ql * clear
                 rock.rate = rock.rate * 3
-                if not rubble.drifted[rock.key] then
-                    rubble.drifted[rock.key] = rock
-                    rubble.driftedCount = rubble.driftedCount + 1
-                    rubble.driftOrder = rubble.driftOrder or {}
-                    rubble.driftOrder[#rubble.driftOrder + 1] = rock.key
-                end
+                rememberDrift(rubble, rock)
                 rubble.dirty = true
             end
         end
