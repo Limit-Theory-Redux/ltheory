@@ -247,28 +247,66 @@ local function fromList(ctx)
     end
 end
 
----A row of Take: a thumbnail (or none), an icon, a name and a note, and its choices.
-local function takeRow(ctx, y, items, icon, name, note, values, chosen, enabled, set)
-    local textX = FIELD_X
-    if items then
-        Draw.layout(ctx, FIELD_X, y + 4, THUMB_W, items)
+---@class HudTakeRow
+---@field items table[]|nil the mode's items, for its thumbnail (nil: none)
+---@field icon string|nil the mode's icon (nil: none)
+---@field name string
+---@field note string
+---@field values string[] its choices
+---@field chosen string the one chosen
+---@field enabled boolean
+---@field set fun(value: string) takes a choice
+
+---A row of Take at height `y`: a thumbnail (or none), an icon, a name and a note, and its choices.
+---@param row HudTakeRow
+local function takeRow(ctx, y, row)
+    local textX, ink = FIELD_X, row.enabled and C.text or C.dim
+    if row.items then
+        Draw.layout(ctx, FIELD_X, y + 4, THUMB_W, row.items)
         textX = FIELD_X + THUMB_W + 12
     end
-    if icon then
+    if row.icon then
         MenuStyle.beginAt(ctx, textX, y + 2, 24, 30)
-        HudModeIcons.draw(icon, 12, 15, 20, enabled and C.text or C.dim)
+        HudModeIcons.draw(row.icon, 12, 15, 20, ink)
         Gui:endContainer()
         textX = textX + 30
     end
-    Draw.label(ctx, textX, y + 2, name, 21, enabled and C.text or C.dim, 30, "regular")
-    Draw.label(ctx, textX, y + 28, note, 16, C.dim, 24, "regular")
+    Draw.label(ctx, textX, y + 2, row.name, 21, ink, 30, "regular")
+    Draw.label(ctx, textX, y + 28, row.note, 16, C.dim, 24, "regular")
     local words, index = {}, 1
-    for i, value in ipairs(values) do
+    for i, value in ipairs(row.values) do
         words[i] = WORDS[value]
-        if value == chosen then index = i end
+        if value == row.chosen then index = i end
     end
-    local clicked = Draw.segmented(ctx, W - LEFT - 44 - SEG_W, y + 11, SEG_W, 36, words, index, enabled)
-    if clicked then set(values[clicked]) end
+    local clicked = Draw.segmented(ctx, W - LEFT - 44 - SEG_W, y + 11, SEG_W, 36, words, index, row.enabled)
+    if clicked then row.set(row.values[clicked]) end
+end
+
+---Take's row `r` (one of `takeRows`) at height `y`: the switching, or a mode.
+local function takeRowOf(ctx, r, y, whole)
+    local import = d.import
+    if r.switching then
+        local note = Draw.count(#import.profile.rules, "rule") .. ", "
+            .. Draw.count(#import.profile.conditions, "condition")
+        takeRow(ctx, y, { name = "Switching", note = note, values = SWITCHING_CHOICES,
+            chosen = d.choices.switching, enabled = not whole, set = HudImportDialog.setSwitching })
+        return
+    end
+    local mode, own = import.profile.modes[r.id], HudShare.yours(import, r.id)
+    takeRow(ctx, y, {
+        items = mode.items, icon = mode.icon, name = mode.name, note = own and "you have one" or "new",
+        values = own and MODE_CHOICES or NEW_CHOICES, chosen = d.choices.modes[r.id], enabled = not whole,
+        set = function(choice) HudImportDialog.setMode(r.id, choice) end,
+    })
+end
+
+---Take's first line: Add to your HUD or Replace your HUD, and what that takes.
+local function takeWhole(ctx, whole)
+    local clicked = Draw.segmented(ctx, FIELD_X, TAKE_Y, 420, 40, { "Add to your HUD", "Replace your HUD" },
+        whole and 2 or 1, true)
+    if clicked then HudImportDialog.setWhole(clicked == 2) end
+    local about = whole and "Your modes and rules become its own." or d.import.name .. ": " .. summary(d.import)
+    Draw.label(ctx, FIELD_X + 436, TAKE_Y, about, 18, C.dim, 40, "regular")
 end
 
 ---Take: Add to your HUD or Replace your HUD, then a row for each mode and the switching.
@@ -280,28 +318,12 @@ local function take(ctx)
         return
     end
     local whole = d.choices.whole
-    local clicked = Draw.segmented(ctx, FIELD_X, TAKE_Y, 420, 40, { "Add to your HUD", "Replace your HUD" },
-        whole and 2 or 1, true)
-    if clicked then HudImportDialog.setWhole(clicked == 2) end
-    local about = whole and "Your modes and rules become its own." or d.import.name .. ": " .. summary(d.import)
-    Draw.label(ctx, FIELD_X + 436, TAKE_Y, about, 18, C.dim, 40, "regular")
+    takeWhole(ctx, whole)
     local rows = takeRows()
     for row = 1, VISIBLE_ROWS do
         local r = rows[d.rowOffset + row]
         if not r then break end
-        local y = ROWS_TOP + (row - 1) * ROW_H
-        if r.switching then
-            local import = d.import
-            local note = Draw.count(#import.profile.rules, "rule") .. ", "
-                .. Draw.count(#import.profile.conditions, "condition")
-            takeRow(ctx, y, nil, nil, "Switching", note, SWITCHING_CHOICES, d.choices.switching, not whole,
-                HudImportDialog.setSwitching)
-        else
-            local mode, own = d.import.profile.modes[r.id], HudShare.yours(d.import, r.id)
-            takeRow(ctx, y, mode.items, mode.icon, mode.name, own and "you have one" or "new",
-                own and MODE_CHOICES or NEW_CHOICES, d.choices.modes[r.id], not whole,
-                function(choice) HudImportDialog.setMode(r.id, choice) end)
-        end
+        takeRowOf(ctx, r, ROWS_TOP + (row - 1) * ROW_H, whole)
     end
     if #rows > VISIBLE_ROWS then
         d.rowOffset = Draw.scroll(ctx, W - LEFT - 30, ROWS_TOP + 8, d.rowOffset, VISIBLE_ROWS, #rows)
