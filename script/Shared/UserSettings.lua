@@ -233,7 +233,8 @@ end
 ---is the Steering settings' (Input/SteeringResponse.lua).
 ---@return number
 function UserSettings.mouseSensitivityFactor()
-    return 2 * (GameState.input.mouseSensitivity or 0.5)
+    -- Within the slider's range: a hand-edited 0 in user.ini would stop mouse aiming.
+    return 2 * Math.Clamp(GameState.input.mouseSensitivity or 0.5, 0.05, 1)
 end
 
 -- ALL
