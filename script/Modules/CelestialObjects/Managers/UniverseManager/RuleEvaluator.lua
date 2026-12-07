@@ -3,7 +3,8 @@ local RuleEvaluator = {}
 
 ---What a rule gives for the range (or type entry) its condition matched: Weighted draws with the
 ---entry's `weights`, Fixed gives its `value`, Chance draws against its `chance`, Range draws between
----its `from` and `to` (else the rule's `min` and `max`), Count draws a whole number the same way.
+---its `from` and `to` (a type entry's) or `min` and `max` (a Combined criterion's), else the rule's
+---`min` and `max`; Count draws a whole number the same way.
 ---@param rng RNG
 ---@param rule Rule
 ---@param entry table
@@ -16,9 +17,9 @@ local function fromEntry(rng, rule, entry)
     elseif rule.type == Enums.Gen.Rule.Chance then
         return rng:getUniformRange(0, 1) < (entry.chance or rule.value or 0.5)
     elseif rule.type == Enums.Gen.Rule.Range then
-        return rng:getUniformRange(entry.from or rule.min or 0, entry.to or rule.max or 1)
+        return rng:getUniformRange(entry.from or entry.min or rule.min or 0, entry.to or entry.max or rule.max or 1)
     elseif rule.type == Enums.Gen.Rule.Count then
-        return rng:getInt(entry.from or rule.min or 0, entry.to or rule.max or 0)
+        return rng:getInt(entry.from or entry.min or rule.min or 0, entry.to or entry.max or rule.max or 0)
     end
     return nil
 end
