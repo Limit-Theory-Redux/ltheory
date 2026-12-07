@@ -65,9 +65,9 @@ require("UI.HmGui.Components.Hud.Elements.SensorElements") -- defines the sensor
 
 ---@class UIComponentSensorHud: UIComponent
 ---@field state UIComponentState
----@field update fun(self: UIComponentSensorHud, picture: SensorPictureData|nil, dt: number|nil) takes this frame's picture; nil hides the HUD
+---@field update fun(self: UIComponentSensorHud, picture: SensorPictureData|nil, dt: number|nil) a nil picture hides it
 ---@field render fun(self: UIComponentSensorHud) renders the markers, the radar and the target panel
----@field setFocused fun(self: UIComponentSensorHud, focused: boolean) the radar focused (big, near top-down, icons) or compact
+---@field setFocused fun(self: UIComponentSensorHud, focused: boolean) radar focused (big, top-down, icons) or compact
 ---@field toggleFocus fun(self: UIComponentSensorHud) focuses the radar, or puts it back
 ---@field isFocused fun(self: UIComponentSensorHud): boolean whether the radar is focused (or on its way)
 

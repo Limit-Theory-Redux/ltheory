@@ -31,11 +31,11 @@ local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 ---@field meshes Mesh[] the ship's meshes (its RenderComp's, in its own frame)
 ---@field shield number the shield, 0 to 1 (0 when it has none)
 ---@field hull number the hull, 0 to 1
----@field turn number[]|nil how fast it turns, radians per second about its own axes: { right (pitch), up (yaw), back (roll) }
+---@field turn number[]|nil turn rate (rad/s) about its axes: { right (pitch), up (yaw), back (roll) }
 
 ---@class UIComponentShipPanel: UIComponent
 ---@field state UIComponentState
----@field update fun(self: UIComponentShipPanel, input: ShipPanelInput|nil, dt: number|nil) takes this frame's values; nil hides it
+---@field update fun(self: UIComponentShipPanel, input: ShipPanelInput|nil, dt: number|nil) a nil input hides it
 ---@field render fun(self: UIComponentShipPanel)
 ---@field isShown fun(self: UIComponentShipPanel): boolean whether it shows now (or is fading)
 
@@ -50,7 +50,8 @@ local DEG = math.pi / 180
 
 local PANEL = { x = 200, y = 858, r = 128 }     -- the HUD vision's panel, from the bottom left
 local READOUT = { gap = 25, dx = 54, label = 11, value = 23 }
-local LEAN = { max = 14 * DEG, fullTurn = 1.2, ease = 3 } -- the most it leans, at this turn rate (rad/s), and how quickly
+-- the most it leans, at this turn rate (rad/s), and how quickly
+local LEAN = { max = 14 * DEG, fullTurn = 1.2, ease = 3 }
 local HULL_EASE = 7                             -- the hologram's hull follows the real one this quickly
 local HIT = { flash = 0.3, burst = 0.7 }        -- a hit's flash: seconds, and how much of it disturbs the picture
 local FADE = { show = 0.25, hide = 0.6 }        -- seconds to fade in and out
@@ -129,7 +130,7 @@ local function new(_, args)
         if not input or alpha <= 0 or not self.state.visible() then return end
 
         local s = self.state.scale()
-        local W, H = Window:width(), Window:height()
+        local H = Window:height()
         local ox, oy = offset()
         local function X(x) return ox + x * s end
         local function Y(y) return oy + H - 1080 * s + y * s end
