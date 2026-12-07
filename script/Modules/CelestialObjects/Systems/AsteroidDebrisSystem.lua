@@ -511,6 +511,16 @@ local function writeCube(p, cell, frac, whole, wrap, seed)
     p.clusterA.z, p.clusterA.w = cl.weights[1], cl.weights[2]
 end
 
+-- The whole block of rock tier `t` (the `ti`th): the common values, its cube and
+-- its slots, sizes and density (the placement, the rocks and their shadows)
+local function writeTier(p, debris, t, ti)
+    writeCommon(p, debris)
+    writeCube(p, t.cell, t.camFrac, t.camCell, t.wrap, 7919 * ti)
+    p.pocketParams.x = t.pocket and 1 or 0
+    p.tier.x, p.tier.y, p.tier.z, p.tier.w = t.cell, t.buckets, t.perBucket, t.slots
+    p.sizes.x, p.sizes.y, p.sizes.z, p.sizes.w = t.radius[1], t.radius[2], t.power, t.density
+end
+
 ---Place tier `t`'s rocks for this frame (gen/asteroid_debris_place): two pixels
 ---per slot and a row per shape in its two placement textures, which its rock and
 ---shadow draws fetch instead of placing each rock at every vertex. Before the
@@ -538,11 +548,7 @@ function AsteroidDebrisSystem:placeTier(debris, t, ti)
     local pass = Renderer:beginPass(t.placeDesc)
     pass:setPipeline(Pipelines.get(debugMode > 0 and placeDebugShader or placeShader, PlaceState))
     local p = pass:alloc(PlaceType)
-    writeCommon(p, debris)
-    writeCube(p, t.cell, t.camFrac, t.camCell, t.wrap, 7919 * ti)
-    p.pocketParams.x = t.pocket and 1 or 0
-    p.tier.x, p.tier.y, p.tier.z, p.tier.w = t.cell, t.buckets, t.perBucket, t.slots
-    p.sizes.x, p.sizes.y, p.sizes.z, p.sizes.w = t.radius[1], t.radius[2], t.power, t.density
+    writeTier(p, debris, t, ti)
     pass:drawFullscreen()
     pass:finish()
 end
@@ -593,11 +599,7 @@ function AsteroidDebrisSystem:drawShadows(debris, pass, cascade)
                     pass:setPipeline(Pipelines.get(shadowShader, ShadowCasterState))
                     pass:setBindGroup(2, t.shadowGroup)
                     local p = pass:alloc(ParamsType)
-                    writeCommon(p, debris)
-                    writeCube(p, t.cell, t.camFrac, t.camCell, t.wrap, 7919 * ti)
-                    p.pocketParams.x = t.pocket and 1 or 0
-                    p.tier.x, p.tier.y, p.tier.z, p.tier.w = t.cell, t.buckets, t.perBucket, t.slots
-                    p.sizes.x, p.sizes.y, p.sizes.z, p.sizes.w = t.radius[1], t.radius[2], t.power, t.density
+                    writeTier(p, debris, t, ti)
                     p.fadeParams.y, p.fadeParams.z, p.fadeParams.w = t.near, 0, vi
                     p.shadowR.x, p.shadowR.y, p.shadowR.z, p.shadowR.w = rx, ry, rz, cascade.x
                     p.shadowU.x, p.shadowU.y, p.shadowU.z, p.shadowU.w = ux, uy, uz, cascade.y
@@ -644,11 +646,7 @@ function AsteroidDebrisSystem:drawRocks(debris)
                         -- Upload first: an upload between `alloc` and the draw would flush the block early
                         mesh:resourceId(Renderer)
                         local p = pass:alloc(ParamsType)
-                        writeCommon(p, debris)
-                        writeCube(p, t.cell, t.camFrac, t.camCell, t.wrap, 7919 * ti)
-                        p.pocketParams.x = t.pocket and 1 or 0
-                        p.tier.x, p.tier.y, p.tier.z, p.tier.w = t.cell, t.buckets, t.perBucket, t.slots
-                        p.sizes.x, p.sizes.y, p.sizes.z, p.sizes.w = t.radius[1], t.radius[2], t.power, t.density
+                        writeTier(p, debris, t, ti)
                         p.fadeParams.y = t.near
                         p.fadeParams.z = single and 0 or band
                         p.fadeParams.w = vi
