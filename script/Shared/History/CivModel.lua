@@ -29,6 +29,7 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field alive boolean
 ---@field brokeYears integer Years in a row the treasury could not pay its upkeep
 ---@field founded integer The year it was founded
+---@field ended integer|nil The year it fell, once it has
 ---@field culture NameCulture How its people name things
 ---@field ruler integer|nil Its ruler's figure id
 ---@field wars integer The wars it is in now
@@ -285,6 +286,12 @@ function CivModel:found(parent)
         faction.foundingEvent = self:record(CivModel.Kind.Founding, { actors = { id }, figures = { founder.id }, magnitude = 1 })
     end
     return faction
+end
+
+---Ends the faction: it is no longer alive, and `ended` keeps the year.
+---@param faction CivFaction
+function CivModel:fall(faction)
+    faction.alive, faction.ended = false, self.year
 end
 
 ---Gives the system to the faction with `stations` stations and the people they support.
