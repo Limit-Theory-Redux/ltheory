@@ -26,6 +26,7 @@ local meta = {
 ---@field render fun(self: UIComponentRadioGroup) renders the radio group
 
 ---@class UIComponentRadioGroupConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean
 ---@field lastIndex number|nil
 ---@field selectedIndex number|1
@@ -65,6 +66,7 @@ function RadioGroup:new(args)
         selectionChanged = false
     }
     newRadioGroup.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         lastIndex = args.lastIndex,
         selectedIndex = args.selectedIndex or 1,

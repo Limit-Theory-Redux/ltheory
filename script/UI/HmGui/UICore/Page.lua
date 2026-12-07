@@ -1,3 +1,5 @@
+local ComponentTree = require('UI.HmGui.UICore.ComponentTree')
+
 local Page = {}
 Page.__index = Page
 
@@ -17,6 +19,9 @@ local meta = {
 ---@field getCurrentView fun(self: UIPage)
 ---@field getAvailableViews fun(self: UIPage)
 ---@field addContent fun(self, component: UIComponent)
+---@field findComponent fun(self: UIPage, id: string): UIComponent|nil the component with this id, among the page's own components and theirs (not its views')
+---@field getOverrides fun(self: UIPage): table<string, table> the overrides of the page's own components with an id, by id (see ComponentTree)
+---@field applyOverrides fun(self: UIPage, kept: table<string, table>): string[] makes `kept` their overrides; returns what it could not do
 ---@field input fun(self: UIPage)
 ---@field update fun(self: UIPage, dt: integer)
 ---@field onInput fun(self: UIPage)
@@ -50,6 +55,18 @@ function Page:new(args)
         end
 
         table.insert(self.contents, component)
+    end
+
+    newPage.findComponent = function(self, id)
+        return ComponentTree.find(self.contents, id)
+    end
+
+    newPage.getOverrides = function(self)
+        return ComponentTree.overrides(self.contents)
+    end
+
+    newPage.applyOverrides = function(self, kept)
+        return ComponentTree.apply(self.contents, kept)
     end
 
     newPage.addViewToPage = function(self, view)

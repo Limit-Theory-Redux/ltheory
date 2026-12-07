@@ -22,6 +22,7 @@ local meta = {
 ---@class UILayoutGrid: UILayout
 
 ---@class UILayoutGridConstructor: UILayout
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean
 ---@field align table<AlignHorizontal, AlignVertical>
 ---@field childrenAlign table<AlignHorizontal, AlignVertical>|nil where cells that don't fill the grid sit in it (like `UIComponent.Container`'s `childrenAlign`)
@@ -165,6 +166,7 @@ function Grid:new(args)
 
     local newGridLayout = {}
     newGridLayout.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         childrenAlign = args.childrenAlign,

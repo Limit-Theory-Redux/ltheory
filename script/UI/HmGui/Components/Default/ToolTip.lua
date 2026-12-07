@@ -25,6 +25,7 @@ local FLIPPED_GAP = 4
 ---@field render fun(self: UIComponentToolTip) renders the text
 
 ---@class UIComponentToolTipConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean
 ---@field text string
 ---@field font string
@@ -51,6 +52,7 @@ function ToolTip:new(args)
 
     local newToolTip = {}
     newToolTip.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         text = args.text or nil,
         font = args.font or "Exo2Bold",

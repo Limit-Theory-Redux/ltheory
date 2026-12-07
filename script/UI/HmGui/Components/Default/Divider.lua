@@ -11,6 +11,7 @@ local meta = {
 ---@field render fun(self: UIComponentDivider) renders the divider
 
 ---@class UIComponentDividerConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean|nil
 ---@field layoutType GuiLayoutType|nil Horizontal (a horizontal line, the default) or Vertical (a vertical line)
 ---@field thickness number|nil thickness of the line in pixels (default 1)
@@ -30,6 +31,7 @@ function Divider:new(args)
 
     local newDivider = {}
     newDivider.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         layoutType = args.layoutType or GuiLayoutType.Horizontal,
         thickness = args.thickness or 1,

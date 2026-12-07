@@ -51,6 +51,7 @@ end
 ---@field render fun(self: UIComponentText) renders the text
 
 ---@class UIComponentTextConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean
 ---@field font string
 ---@field size number
@@ -77,6 +78,7 @@ function Text:new(args)
 
     local newText = {}
     newText.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         font = args.font or "Unageo-Medium",
         size = args.size or 14,

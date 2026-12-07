@@ -24,6 +24,7 @@ local meta = {
 ---@field showContainer boolean
 
 ---@class UIComponentTextViewConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean
 ---@field text string|table<table<string, UIComponentTextViewStyle>|string>
 ---@field editable boolean
@@ -251,6 +252,7 @@ function TextView:new(args)
 
     local newTextView = {}
     newTextView.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         textData = buildTextData(args),
         editable = args.editable or false,
