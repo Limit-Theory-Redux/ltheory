@@ -249,7 +249,9 @@ local hudTab = flatten {
             getIndex = presetIndex,
             setIndex = function(i) GameState.ui.hudPreset = HudProfile.PRESET_IDS[i] end,
         }),
-    UIComponent.MenuLabel { x = HUD_COLUMNS.element, y = 190, size = 34, text = "ELEMENT", color = MenuStyle.color.text },
+    UIComponent.MenuLabel {
+        x = HUD_COLUMNS.element, y = 190, size = 34, text = "ELEMENT", color = MenuStyle.color.text
+    },
     UIComponent.MenuLabel {
         x = HUD_COLUMNS.shows, y = 190, w = HUD_COLUMNS.showsW, size = 34, align = "center", text = "SHOWS",
         color = MenuStyle.color.text
