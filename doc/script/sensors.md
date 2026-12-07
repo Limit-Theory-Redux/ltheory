@@ -31,7 +31,9 @@ cargo run -p ltr -- Testbeds/Sensor
 or pick **Sensor Testbed** under New Game. The player's ship carries a sensor
 and a signature of its own (its power draw, louder and hotter while it scans),
 and takes its hull's size: 8 m for the fighter, 30 m for the frigate, 150 m
-for the capital ship.
+for the capital ship. Its inertia is set with its mass when the ship is built,
+and resizing leaves it as it is, so it turns at every size as in the normal
+game.
 Around it is one setup at a time, each showing one thing; B builds the next
 one around the ship, R the same one again. The star system's star, planet and
 moon have signatures, and belt rocks that come close get one too. The sensor
@@ -246,4 +248,6 @@ cargo run -p ltr -- SensorSetupsTest
 ```
 
 It exits 0 and logs `SensorSetupsTest: passed`. When a setup or the model
-changes on purpose, update its expectations at the top of the test.
+changes on purpose, update its expectations at the top of the test. It watches
+from the orbit camera, where the mouse doesn't steer the ship, so every setup
+is built facing the same way wherever the cursor is.
