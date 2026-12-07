@@ -29,6 +29,7 @@ local meta = {
 ---@field showContainer boolean
 
 ---@class UIComponentContainerConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean|nil
 ---@field align table<AlignHorizontal, AlignVertical>
 ---@field childrenAlign table<AlignHorizontal, AlignVertical>
@@ -82,6 +83,7 @@ function Container:new(args)
 
     local newContainer = {}
     newContainer.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         childrenAlign = args.childrenAlign or { AlignHorizontal.Default, AlignVertical.Default },

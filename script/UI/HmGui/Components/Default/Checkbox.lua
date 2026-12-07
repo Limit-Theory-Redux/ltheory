@@ -20,6 +20,7 @@ local meta = {
 ---@field render fun(self: UIComponentCheckbox) renders the checkbox
 
 ---@class UIComponentCheckboxConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field checked boolean
 ---@field visible boolean
 ---@field title string
@@ -55,6 +56,7 @@ function Checkbox:new(args)
 
     local newCheckbox = {}
     newCheckbox.state = UICore.ComponentState {
+        id = args.id,
         checked = args.checked or false,
         visible = args.visible,
         title = args.title,

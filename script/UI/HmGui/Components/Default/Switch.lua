@@ -23,6 +23,7 @@ local meta = {
 ---@field render fun(self: UIComponentSwitch) renders the button
 
 ---@class UIComponentSwitchConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean
 ---@field title string
 ---@field width number
@@ -58,6 +59,7 @@ function Switch:new(args)
 
     local newSwitch = {}
     newSwitch.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         title = args.title,
         width = args.width or 40,

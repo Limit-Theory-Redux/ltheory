@@ -18,6 +18,7 @@ local meta = {
 ---@field render fun(self: UIComponentProgressBar) renders the button
 
 ---@class UIComponentProgressBarConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean
 ---@field title string
 ---@field width number
@@ -54,6 +55,7 @@ function ProgressBar:new(args)
 
     local newProgressBar = {}
     newProgressBar.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         title = args.title,
         width = args.width,

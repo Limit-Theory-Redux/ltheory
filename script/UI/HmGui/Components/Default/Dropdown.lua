@@ -25,6 +25,7 @@ local meta = {
 ---@field render fun(self: UIComponentDropdown) renders the dropdown
 
 ---@class UIComponentDropdownConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field lastIndex number|nil
 ---@field selectedIndex number|nil
 ---@field selections table
@@ -64,6 +65,7 @@ function Dropdown:new(args)
         dropdownIcon = Tex2D.Load("./res/ui/dropdown.png"),
     }
     newDropdown.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         lastIndex = args.lastIndex,
         selectedIndex = args.selectedIndex or 1,

@@ -43,6 +43,7 @@
 ---@field gone number not drawn beyond this many degrees of `centre`
 
 ---@class UIComponentShapeConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean|nil
 ---@field size number|{ [1]: number, [2]: number } widget size in pixels: a square, or { width, height }
 ---@field color Color|nil default white
@@ -106,6 +107,7 @@ local function newShape(args, draw)
 
     local shape = {}
     shape.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         size = args.size or 20,
         color = args.color or Color(1, 1, 1, 1),

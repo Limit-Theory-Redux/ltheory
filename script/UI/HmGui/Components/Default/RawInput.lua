@@ -13,6 +13,7 @@ local meta = {
 ---@field render function renders the spacer
 
 ---@class UIRawInputConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field widthInLayout number
 ---@field heightInLayout number
 ---@field fn function
@@ -27,6 +28,7 @@ function RawInput:new(args)
 
     local newRawInput = {}
     newRawInput.state = UICore.ComponentState {
+        id = args.id,
         widthInLayout = args.widthInLayout,
         heightInLayout = args.heightInLayout
     }

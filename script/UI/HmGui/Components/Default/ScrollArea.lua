@@ -38,6 +38,7 @@ local meta = {
 ---@field showContainer boolean
 
 ---@class UIComponentScrollAreaConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean|nil
 ---@field scrollDirection ScrollDirection|nil
 ---@field showHScrollbar boolean
@@ -81,6 +82,7 @@ function ScrollArea:new(args)
     }
 
     newScrollArea.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         scrollDirection = args.scrollDirection or Enums.UI.ScrollDirection.Both,
         showHScrollbar = args.showHScrollbar or true,

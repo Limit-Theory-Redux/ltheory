@@ -21,6 +21,7 @@ local meta = {
 ---@field render fun(self: UIComponentButton) renders the button
 
 ---@class UIComponentMainMenuButtonConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean
 ---@field title string
 ---@field width number
@@ -49,6 +50,7 @@ function Button:new(args)
 
     local newButton = {}
     newButton.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         title = args.title,
         width = args.width,
