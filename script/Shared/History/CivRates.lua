@@ -1,8 +1,6 @@
--- The coarse history model's rates (`CivModel`), a year at a time, in credits and ships. They are
--- calibrated against the detailed economy, not guessed: 24-hour `Testbeds/EconomySim` runs of the
--- standard star system (nine stations, one faction and the marauders), seed 1, with the
--- economy stack's fixes (doc/script/history.md, "Calibration"). The measured daily values are kept
--- next to each rate, so that a recalibration changes the measurement and the rate follows.
+-- The coarse history model's rates (`CivModel`), a year at a time, in credits and ships, measured from
+-- 24-hour `Testbeds/EconomySim` runs (doc/script/history.md, "Calibration"). Each rate keeps the daily
+-- measurement it comes from.
 
 local DAY_PER_YEAR = 365
 
