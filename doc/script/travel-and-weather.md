@@ -27,8 +27,7 @@ marked `virtual`, so the same listeners serve every ship.
 Every ship, the player's too (`Config.render.travelFx`):
 
 - **spool-up**: its engines glow faintly behind it as the charge fills (its gas gathers round it
-  meanwhile, below); a glow round the ship with a ring tightening on it and energy running in
-  along spokes is there too, but off (`charge.glow` 0);
+  meanwhile, below);
 - **jump out**: the faint wake it shoots away along, left hanging;
 - **under way**: nothing of its own; its glowing gas (below) is the look;
 - **arrival**: a faint streak collapsing in behind it.

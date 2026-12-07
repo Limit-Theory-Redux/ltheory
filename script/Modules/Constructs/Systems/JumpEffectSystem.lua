@@ -9,7 +9,7 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
 
 ---The travel drive seen from outside, for every ship (Config.render.travelFx): while a drive spools
----up its engines flare (and, at `charge.glow`, a glow gathers round it); the jump out leaves the
+---up its engines flare; the jump out leaves the
 ---wake it shot away along hanging; the arrival is a streak collapsing in behind it. (The ship's own glowing gas is TravelSheathSystem's.)
 ---It listens to `JumpEvents`, so a virtual ship's jumps show too (as points of light, far away as
 ---they are). An effect of the ship the eye is right by fades out: the player's
@@ -31,7 +31,7 @@ local JumpEffectSystem = Class("JumpEffectSystem", function(self)
 end)
 
 -- The shader's shapes (effect/jumpfx_draw.glsl).
-local Shape = { Charge = 0, Streak = 2, Flare = 4 }
+local Shape = { Streak = 2, Flare = 4 }
 JumpEffectSystem.Shape = Shape
 
 function JumpEffectSystem:registerVars()
@@ -242,9 +242,6 @@ function JumpEffectSystem:render(blendMode)
                 local size = math.max(c.size * r, distance * minAngle)
                 local fade = nearFade(distance, size)
                 if fade > 0 then
-                    if c.glow > 0 then
-                        draw(pass, Shape.Charge, x, y, z, fwd.x, fwd.y, fwd.z, size, size, k, c.glow * c.strength * fade, cfg.color, id % 97, now)
-                    end
                     -- The engines flaring, behind the ship.
                     local bx, by, bz = x - fwd.x * r, y - fwd.y * r, z - fwd.z * r
                     local flare = math.max(c.flare * r, distance * minAngle)

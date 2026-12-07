@@ -8,12 +8,10 @@ Config.render.travelFx = {
     -- ... and of its arrival
     arriveColor = { 0.7, 0.85, 1.0 },
 
-    -- The spool-up: its engines flaring, and a gathering glow round the ship (`glow` of the
-    -- strength; 0 leaves the engines alone to show it)
+    -- The spool-up: its engines flaring
     charge = {
-        size     = 3.0,  -- the glow's half size
+        size     = 3.0,  -- how near the eye it fades out (half of it, radii)
         strength = 0.35,
-        glow     = 0,
         flare    = 1.2,  -- the engine flare's half width
     },
     -- The jump out: the faint wake it leaves along the way it goes
