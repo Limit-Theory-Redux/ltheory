@@ -1,7 +1,6 @@
 local Registry = require("Core.ECS.Registry")
 local SpawningComponents = require("Modules.Spawning.Components")
 local History = require("Shared.History")
-local Recorder = require("Shared.History.Recorder")
 
 -- Design: doc/script/history.md
 
@@ -33,20 +32,9 @@ function Genesis:seed(seed, years, systems, galaxy, record, settleDifficulty)
     for _, cmp in Registry:view(SpawningComponents.EconomyLayout) do layoutCmp = cmp break end
     if not layoutCmp or years <= 0 then return false end
     local clock = TimeStamp.Now()
-    local model = History.standard({ seed = seed, settleDifficulty = settleDifficulty })
-    if galaxy then
-        systems = #galaxy.systems
-        model:fromGalaxy(galaxy, math.max(1, math.floor(systems / 12)))
-    else
-        model:generate(systems, math.max(1, math.floor(systems / 12)))
-    end
-    local frames, annals
-    if record then
-        frames = Recorder.run(model, years, record)
-        annals = History.Annals(model):compile()
-    else
-        model:run(years, 1)
-    end
+    local model, frames, annals = History.runOnGalaxy(galaxy, seed, years, { systems = systems, record = record,
+        model = { settleDifficulty = settleDifficulty } })
+    systems = #model.systems
     -- In a galaxy, the game's star system is the galaxy's start: the history's system of that id.
     local layout, taken = History.Seeder.seed(model, layoutCmp:getLayout(), 1, galaxy and galaxy.start)
     layoutCmp:setLayout(layout)
