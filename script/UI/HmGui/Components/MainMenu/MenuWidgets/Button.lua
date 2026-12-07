@@ -10,9 +10,23 @@ local STYLES = {
 }
 local PLAIN = { fill = "button", hover = "buttonHover", border = "buttonBorder" }
 
+---@class MenuButtonArgs
+---@field x number
+---@field y number
+---@field w number
+---@field h number
+---@field title string|function
+---@field size number|nil
+---@field style string|nil "go" or "blue"; else the plain one
+---@field uppercase boolean|nil
+---@field enabled function|nil
+---@field visible function|nil
+---@field toolTip string|function|nil
+---@field callback function
+
 ---A boxed button. `style` "go" is the green one (Start), "blue" a blue one (a
 ---screen of its own, such as the HUD editor). Nothing is drawn while `visible()` is false.
----@param args { x: number, y: number, w: number, h: number, title: string|function, size: number|nil, style: string|nil, uppercase: boolean|nil, enabled: function|nil, visible: function|nil, toolTip: string|function|nil, callback: function }
+---@param args MenuButtonArgs
 local function Button(args)
     local toolTip = makeToolTip(args.toolTip)
     return widget(function(self, ctx)
