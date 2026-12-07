@@ -16,9 +16,9 @@ local meta = {
 ---@field windowCount integer
 ---@field addWindowToView fun(self: UIView, window: UIComponentWindow)
 ---@field addContent fun(self, component: UIComponent)
----@field findComponent fun(self: UIView, id: string): UIComponent|nil the component with this id, among the view's components and theirs
----@field getOverrides fun(self: UIView): table<string, table> the overrides of the view's components with an id, by id (see ComponentTree)
----@field applyOverrides fun(self: UIView, kept: table<string, table>): string[] makes `kept` their overrides; returns what it could not do
+---@field findComponent fun(self: UIView, id: string): UIComponent|nil by id, in its components and theirs
+---@field getOverrides fun(self: UIView): table<string, table> its components' overrides by id (ComponentTree)
+---@field applyOverrides fun(self: UIView, kept: table<string, table>): string[] applies `kept`; returns misses
 ---@field input fun(self: UIView)
 ---@field update fun(self: UIView, dt: integer)
 ---@field close fun(self: UIView)

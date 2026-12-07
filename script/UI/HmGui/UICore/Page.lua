@@ -19,9 +19,9 @@ local meta = {
 ---@field getCurrentView fun(self: UIPage)
 ---@field getAvailableViews fun(self: UIPage)
 ---@field addContent fun(self, component: UIComponent)
----@field findComponent fun(self: UIPage, id: string): UIComponent|nil the component with this id, among the page's own components and theirs (not its views')
----@field getOverrides fun(self: UIPage): table<string, table> the overrides of the page's own components with an id, by id (see ComponentTree)
----@field applyOverrides fun(self: UIPage, kept: table<string, table>): string[] makes `kept` their overrides; returns what it could not do
+---@field findComponent fun(self: UIPage, id: string): UIComponent|nil by id, in its own components (not its views')
+---@field getOverrides fun(self: UIPage): table<string, table> its own components' overrides by id (ComponentTree)
+---@field applyOverrides fun(self: UIPage, kept: table<string, table>): string[] applies `kept`; returns misses
 ---@field input fun(self: UIPage)
 ---@field update fun(self: UIPage, dt: integer)
 ---@field onInput fun(self: UIPage)
