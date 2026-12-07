@@ -5,13 +5,12 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 local CelestialEntities   = require("Modules.CelestialObjects.Entities")
 
 --- NebulaCloudSystem — local nebula and dust clouds (NebulaCloudComponent):
---- generates them round the planets of a star system from its seed, keeps a
---- sensor trigger round each in the physics world (which bodies are near or
---- inside one), answers the clouds' density at a point, and gives the renderer
---- the blobs nearest the eye each frame for the volumetric fog pass.
+--- generates them round the planets of a star system from its seed, answers the
+--- clouds' density at a point, and gives the renderer the blobs nearest the eye
+--- each frame for the volumetric fog pass.
 ---@class NebulaCloudSystem
 local NebulaCloudSystem = {
-    clouds   = {}, -- [cloud entity id] = { entity, trigger, planetId, world }
+    clouds   = {}, -- [cloud entity id] = { entity, planetId, world }
     blobList = {}, -- reused per frame: the blobs handed to the renderer
 }
 
@@ -30,8 +29,8 @@ local function lerp(range, t) return range[1] + (range[2] - range[1]) * t end
 
 --- Generate the clouds of every planet in the registry that has none yet (the
 --- star system's planets after SolarSystemVisualizer materialized them), each
---- by its planet's seed, and add their triggers to the physics world.
----@param physicsWorld Physics
+--- by its planet's seed.
+---@param physicsWorld Physics the scene's (a new scene brings a new one)
 function NebulaCloudSystem:populate(physicsWorld)
     local cfg = Config.gen.nebulaClouds
     -- Clouds of a scene torn down since are gone: the registry reuses ids, so a
@@ -76,7 +75,7 @@ end
 ---@param planet Entity
 ---@param transform TransformComponent
 ---@param rng RNG
----@param physicsWorld Physics
+---@param physicsWorld Physics the scene's
 function NebulaCloudSystem:_makeCloud(planet, transform, rng, physicsWorld)
     local cfg = Config.gen.nebulaClouds
     local R = transform:getScale()
@@ -129,21 +128,8 @@ function NebulaCloudSystem:_makeCloud(planet, transform, rng, physicsWorld)
     -- (the universe is destroyed with its children), so no cloud outlives its scene
     Registry:attachEntity(planet, cloud)
 
-    local trigger = Trigger.CreateSphere(cloud:get(CelestialComponents.NebulaCloud):getBoundingRadius())
-    trigger:setPos(pos)
-    if physicsWorld then physicsWorld:addTrigger(trigger) end
-    self.clouds[cloud.id] = { entity = cloud, trigger = trigger, planetId = planet.id, world = physicsWorld }
+    self.clouds[cloud.id] = { entity = cloud, planetId = planet.id, world = physicsWorld }
     return cloud
-end
-
---- Forget the clouds (with their triggers) when the star system is torn down.
----@param physicsWorld Physics|nil
-function NebulaCloudSystem:clear(physicsWorld)
-    for _, c in pairs(self.clouds) do
-        if physicsWorld and c.world == physicsWorld then physicsWorld:removeTrigger(c.trigger) end
-        if self:_isCloud(c.entity) then Registry:destroyEntity(c.entity) end
-    end
-    self.clouds = {}
 end
 
 --- The density of all clouds at a point, relative to the space haze's (0 outside every cloud).
@@ -160,27 +146,6 @@ function NebulaCloudSystem:densityAt(pos)
         end
     end
     return total
-end
-
---- Whether a body is inside a cloud: among the bodies the clouds' triggers hold
---- (Rapier's broad phase), the cloud's density where the body is.
----@param rb RigidBody
----@return boolean
-function NebulaCloudSystem:isInside(rb)
-    for _, entry in pairs(self.clouds) do
-        local trigger, cloud = entry.trigger, entry.entity
-        if not self:_isCloud(cloud) then goto continue end
-        for i = 0, trigger:getContentsCount() - 1 do
-            if trigger:getContents(i) == rb then
-                local c = cloud:get(PhysicsComponents.Transform):getPos()
-                local p = rb:getPos()
-                local rel = Vec3f(p.x - c.x, p.y - c.y, p.z - c.z)
-                if cloud:get(CelestialComponents.NebulaCloud):densityAt(rel) > 0.05 then return true end
-            end
-        end
-        ::continue::
-    end
-    return false
 end
 
 --- The blobs of the clouds nearest the eye, camera-relative, at most `max`,
