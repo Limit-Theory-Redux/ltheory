@@ -178,7 +178,8 @@ the GPU's float clock (time modulo the cycle) and the physics' agree indefinitel
 
 - **Meshes.** The procedural meshes are shared by every belt and ring: up to `pool.perArchetype` (3)
   per archetype and size class, built when a field's palette first needs one. A generated mesh is
-  saved to `res/mesh/asteroid_proc/` (not in git), keyed by the spec's fingerprint, with an `.xform`
+  saved to `cache/asteroid_proc/` in the player's data folder (`Config.paths.files`; the game's own
+  folder may be read-only), keyed by the spec's fingerprint, with an `.xform`
   sidecar (its placement in the vein volume). Later runs load it. Bump `cacheVersion` after changing
   the generator, so stale meshes are made again. The first use of a profile generates its ~22 meshes
   (~0.3 s each). The vein volumes are baked when a variant is first used, not cached.
