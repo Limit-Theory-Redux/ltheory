@@ -58,6 +58,7 @@ end
 ---@return table|nil
 function SaveMigrations.migrate(kind, from, to, data, ctx)
     local steps = SaveMigrations.steps[kind]
+    assert(from >= to or steps, format("SaveMigrations: %s has no migrations (check canMigrate first)", kind))
     for v = from, to - 1 do
         if data == nil then return nil end
         data = steps[v](data, ctx)
