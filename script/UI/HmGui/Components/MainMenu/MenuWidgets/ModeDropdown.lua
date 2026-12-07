@@ -8,6 +8,17 @@ local IN_USE = Color(0.62, 0.83, 1.00, 1.00) -- "IN USE"
 local SWITCHER_OFF = Color(0.40, 0.42, 0.46, 0.80) -- the ring of a mode off the quick switcher
 local H, ROW_H, ICON, ARROW_W, RING_W, TAG_W = 40, 36, 26, 38, 40, 78
 
+---@class MenuModeDropdownArgs
+---@field x number
+---@field y number
+---@field w number
+---@field modes fun(): string[] the modes' ids, in order
+---@field mode fun(id: string): table|nil mode `id`: its name, icon and whether it's on the switcher
+---@field inUse fun(): string the mode in use
+---@field picked fun(): string the mode picked
+---@field pick fun(id: string)
+---@field toolTip string|function|nil
+
 ---A mode's icon, its name and, when `inUse`, "IN USE" at the right, in the
 ---stack container begun (`w` by `h`), keeping `right` free at its right.
 local function modeLine(mode, w, h, right, inUse, color, size)
@@ -35,7 +46,7 @@ end
 ---every mode in its order, each with its icon, name, "IN USE" and a ring at
 ---its right: solid blue for a mode on the quick switcher, dashed grey for one
 ---off it. Picking a mode calls `pick(id)`.
----@param args { x: number, y: number, w: number, modes: fun(): string[], mode: fun(id: string): table|nil, inUse: fun(): string, picked: fun(): string, pick: fun(id: string), toolTip: string|function|nil }
+---@param args MenuModeDropdownArgs
 local function ModeDropdown(args)
     local toolTip = makeToolTip(args.toolTip)
     local open = false

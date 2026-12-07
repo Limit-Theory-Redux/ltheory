@@ -3,9 +3,17 @@ local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local C = MenuStyle.color
 local makeToolTip, widget = Common.makeToolTip, Common.widget
 
+---@class MenuCheckboxArgs
+---@field x number
+---@field y number
+---@field get function whether it's on
+---@field set function turns it on or off
+---@field enabled function|nil whether it can be used (always, without it)
+---@field toolTip string|function|nil
+
 ---A checkbox: a dark square with a blue square inside when on. While
 ---`enabled()` is false it's dimmed and clicks do nothing.
----@param args { x: number, y: number, get: function, set: function, enabled: function|nil, toolTip: string|function|nil }
+---@param args MenuCheckboxArgs
 local function Checkbox(args)
     local toolTip = makeToolTip(args.toolTip)
     return widget(function(self, ctx)
