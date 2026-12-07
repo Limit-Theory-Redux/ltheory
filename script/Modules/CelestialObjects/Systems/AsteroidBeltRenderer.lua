@@ -118,10 +118,6 @@ function AsteroidBeltRenderer.generateBeltAsteroids(params)
     return asteroids
 end
 
--- The star's shadow casters (RenderCoreSystem:starShadows): the rocks drawn
--- with the cascade's orthographic projection, writing their depth along the light.
----@type PipelineState
-local ShadowCasterState = { blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true, depthWrite = true }
 
 --- A field's star shadow casters, picked apart from the view (a rock off
 --- screen still throws its shaft across it): once per frame the rocks inside
@@ -274,7 +270,7 @@ end
 local function drawShadowCasters(pass, shader, bindGroup, paramsType, stride, spinClock, casters, cascade, mesh, indices, n)
     -- Upload first: an upload between `alloc` and the draw would flush the block early
     mesh:resourceId(Renderer)
-    pass:setPipeline(Pipelines.get(shader, ShadowCasterState))
+    pass:setPipeline(Pipelines.get(shader, Pipelines.ShadowCaster))
     pass:setBindGroup(2, bindGroup)
     local p = pass:alloc(paramsType)
     p.originRelEye.x, p.originRelEye.y, p.originRelEye.z = casters.ox, casters.oy, casters.oz

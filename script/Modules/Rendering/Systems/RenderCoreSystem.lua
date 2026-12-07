@@ -30,10 +30,6 @@ local FOG_TILES_X, FOG_TILES_Y = 8, 8
 local FOG_NOISE_SIZE, FOG_NOISE_CELLS = 128, 8
 -- Slices of it baked per frame (a few frames behind the menu or a loading screen)
 local FOG_NOISE_SLICES_PER_FRAME = 8
--- The star's shadow casters: depth-tested, both faces (thin hull parts and
--- open meshes must block the light too).
----@type PipelineState
-local ShadowCasterState = { blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true, depthWrite = true }
 
 -- Descriptors of the scene passes are cached per texture set. The buffers are
 -- swapped between passes (buffer0/buffer1/buffer2), so a few distinct sets
@@ -1272,7 +1268,7 @@ function RenderCoreSystem:starShadows()
 
     local range = cfg.depthRange
     local pass = Renderer:beginPass(self.shadowPassDesc)
-    local pipeline = Pipelines.get(shader, ShadowCasterState)
+    local pipeline = Pipelines.get(shader, Pipelines.ShadowCaster)
     for k = 1, count do
         local cas = frame.cascades[k]
         pass:setViewport((k - 1) * size, 0, size, size)
