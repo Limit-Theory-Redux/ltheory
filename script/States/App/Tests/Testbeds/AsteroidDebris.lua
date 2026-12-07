@@ -112,11 +112,8 @@ local function toCore(game)
         local cmp = belt:get(CelestialComponents.AsteroidBeltData)
         local ox, oy, oz = AsteroidFieldSystem.originOf(belt)
         local x, y, z = p.x - ox, p.y - oy, p.z - oz
-        local incl = cmp:getInclination()
-        local nx, ny, nz = 0, math.cos(incl), math.sin(incl)
-        local h = x * nx + y * ny + z * nz
+        local h, r, nx, ny, nz = AsteroidFieldSystem.bandFrame(cmp, x, y, z)
         local px, py, pz = x - h * nx, y - h * ny, z - h * nz
-        local r = math.sqrt(px * px + py * py + pz * pz)
         local R, w = cmp:getOrbitRadius(), cmp:getWidth()
         local k = (R + 0.35 * w * (r >= R and 1 or -1)) / math.max(r, 1e-6)
         local off = 0.5 * 0.08 * w

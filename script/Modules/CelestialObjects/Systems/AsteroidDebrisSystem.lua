@@ -256,16 +256,8 @@ end
 -- The most of a field's band within `reach` of a point (as dbBand has it):
 -- what a tier near the point may need at most
 local function bandWithin(f, reach)
-    local hw = f.halfWidth
-    local x, y, z = -f.x, -f.y, -f.z -- the point relative to the field's origin
-    local h = x * f.nx + y * f.ny + z * f.nz
-    local px, py, pz = x - h * f.nx, y - h * f.ny, z - h * f.nz
-    local r = math.sqrt(px * px + py * py + pz * pz)
-    local across = 1 - math.max(0, math.abs(r - f.radius) - reach) / hw
-    if across <= 0 then return 0 end
-    local sigma = 0.16 * hw
-    local off = math.max(0, math.abs(h) - reach) / sigma
-    return smoothstep(0, Config.render.asteroidDebris.bandFull, across * math.exp(-0.5 * off * off))
+    local d = AsteroidFieldSystem.bandDensity(f.plane, f.r, f.radius, f.halfWidth, reach)
+    return smoothstep(0, Config.render.asteroidDebris.bandFull, d)
 end
 
 ---Each frame: the quality, the field round the camera, the big rocks near it,

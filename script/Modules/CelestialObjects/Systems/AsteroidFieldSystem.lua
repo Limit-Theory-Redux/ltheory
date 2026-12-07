@@ -504,6 +504,7 @@ end
 ---@field radius number its band's mid radius
 ---@field halfWidth number half its band's width
 ---@field plane number how far the point is from its plane
+---@field r number its distance from the field's axis, in the plane
 ---@field entity Entity the belt or ring
 
 --- The asteroid fields (rings, belts) whose band comes within `reach` of a
@@ -522,16 +523,12 @@ function AsteroidFieldSystem:dustFieldsNear(pos, maxCount, reach)
         if w > 0 then
             local ox, oy, oz = getRenderOrigin(beltEntity)
             local x, y, z = pos.x - ox, pos.y - oy, pos.z - oz
-            local incl = beltCmp:getInclination()
-            local nx, ny, nz = 0, math.cos(incl), math.sin(incl)
-            local h = y * ny + z * nz
-            local px, py, pz = x, y - h * ny, z - h * nz
-            local r = math.sqrt(px * px + py * py + pz * pz)
+            local h, r, nx, ny, nz = AsteroidFieldSystem.bandFrame(beltCmp, x, y, z)
             local R = beltCmp:getOrbitRadius()
             if math.abs(h) < 4 * 0.08 * w + reach and math.abs(r - R) < 0.5 * w + reach then
                 fields[#fields + 1] = {
                     x = -x, y = -y, z = -z, nx = nx, ny = ny, nz = nz,
-                    radius = R, halfWidth = 0.5 * w, plane = math.abs(h), entity = beltEntity,
+                    radius = R, halfWidth = 0.5 * w, plane = math.abs(h), r = r, entity = beltEntity,
                 }
             end
         end
@@ -582,6 +579,38 @@ function AsteroidFieldSystem:nearestRocks(x, y, z, maxCount, out)
         end
     end
     return n
+end
+
+--- A point relative to a field's origin in its band's frame: how far off the
+--- field's plane it is (signed), its distance from the field's axis within the
+--- plane, and the plane's normal (its rocks lie turned about +x by the field's
+--- inclination).
+---@param beltCmp AsteroidBeltDataComponent
+---@param x number @param y number @param z number
+---@return number h, number r, number nx, number ny, number nz
+function AsteroidFieldSystem.bandFrame(beltCmp, x, y, z)
+    local incl = beltCmp:getInclination()
+    local nx, ny, nz = 0, math.cos(incl), math.sin(incl)
+    local h = x * nx + y * ny + z * nz
+    local px, py, pz = x - h * nx, y - h * ny, z - h * nz
+    return h, math.sqrt(px * px + py * py + pz * pz), nx, ny, nz
+end
+
+--- How dense a field's band is (0..1) at `h` off its plane and `r` from its axis
+--- (bandFrame), laid out as its rocks are: a triangle across the band's width and
+--- a gaussian across its plane, with a sigma of 8% of the width (include/field_band
+--- in the shaders). With `reach`, the most anywhere within that of the point.
+---@param h number @param r number
+---@param radius number the band's mid radius
+---@param halfWidth number
+---@param reach number|nil
+---@return number
+function AsteroidFieldSystem.bandDensity(h, r, radius, halfWidth, reach)
+    reach = reach or 0
+    local across = 1 - math.max(0, math.abs(r - radius) - reach) / halfWidth
+    if across <= 0 then return 0 end
+    local off = math.max(0, math.abs(h) - reach) / (0.16 * halfWidth)
+    return across * math.exp(-0.5 * off * off)
 end
 
 --- The point the rocks of a belt or ring are placed from (see getRenderOrigin).

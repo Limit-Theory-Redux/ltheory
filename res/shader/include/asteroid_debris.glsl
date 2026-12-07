@@ -1,6 +1,8 @@
 #ifndef include_asteroid_debris
 #define include_asteroid_debris
 
+#include field_band
+
 /* -- Asteroid debris round the camera ---------------------------------------------
    The block every debris draw reads (AsteroidDebrisSystem writes it with
    `pass:alloc`) and where a slot's rock or mote is, and how much of it there is.
@@ -140,14 +142,7 @@ float dbBand(vec3 p) {
   float d = 0.0;
   for (int i = 0; i < 2; i++) {
     if (float(i) >= haloParams.w) break;
-    vec3 x = p - fieldOrigin[i].xyz;
-    vec3 n = fieldAxis[i].xyz;
-    float h = dot(x, n);
-    float r = length(x - h * n);
-    float hw = fieldAxis[i].w;
-    float across = 1.0 - abs(r - fieldOrigin[i].w) / hw;
-    float sigma = 0.16 * hw;
-    d = max(d, max(across, 0.0) * exp(-0.5 * (h * h) / (sigma * sigma)));
+    d = max(d, fieldBand(p - fieldOrigin[i].xyz, fieldAxis[i].xyz, fieldOrigin[i].w, fieldAxis[i].w));
   }
   return smoothstep(0.0, fieldParams.x, d);
 }
