@@ -169,6 +169,10 @@ end
 local PRESS_ACTIONS = {
     "DepthOfField", "FocusPick", "Grade", "Vignette", "Grain", "Letterbox", "Reset", "HidePanel", "HiResShot",
 }
+-- Photo mode's own bindings: the game updates the ones that open and leave it
+-- (Toggle, Cinematic, NextShot) before photo mode reads its keys
+local OWN_ACTIONS = { "Fov", "Exposure", "Aperture" }
+for _, name in ipairs(PRESS_ACTIONS) do OWN_ACTIONS[#OWN_ACTIONS + 1] = name end
 
 --- Photo mode's keys, and its camera's (CameraActions, in its controller).
 ---@param realDt number wall-clock seconds since the last frame (the sim is paused)
@@ -176,7 +180,7 @@ function PhotoModeSystem:handleInput(realDt)
     if not self.active then return end
     -- A long frame (the hi-res shot's) must not throw the camera
     self.controller:onInput(math.min(realDt, MAX_CAMERA_DT))
-    for _, action in pairs(PhotoActions) do action:update(realDt) end
+    for _, name in ipairs(OWN_ACTIONS) do PhotoActions[name]:update(realDt) end
 
     -- The wheel changes the lens: narrower (in) or wider (out)
     local wheel = PhotoActions.Fov:get()
