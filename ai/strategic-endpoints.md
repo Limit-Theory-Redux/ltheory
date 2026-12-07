@@ -254,6 +254,10 @@ The strategic tick (`StrategyTickSystem`) is simulated time, not frames:
   `tickS × modelYearsPerSecond` years (config; default one model year per eight hours of game time,
   so a long session moves history by a few years, not centuries). Rates the model uses per year are
   scaled by the same factor when a rule converts a live amount into a model quantity.
+- **Whole years.** The ticks add up their model years, and the model steps only once a whole year is
+  due, a year at a time; the rest carries to the next tick. Its processes assume steps of a year or
+  more: investment builds a station only with a whole free one, and the census falls on every 25th
+  year.
 - **Fold.** Each signal's window advances; values older than `window` ticks drop out. The snapshot is
   flat arrays: per signal, the keys' indices and the folded values. It is a `Payload`, built with
   `FrameScheduler` checkpoints so a large one spreads over frames before it is sent.
@@ -357,7 +361,7 @@ The first rules, as the history plan names them:
 
 ### 5.3 Step: the model decides
 
-The model's processes run as today. One process is new: the **agenda**.
+The model's processes run as today, in whole-year steps (5.1). One process is new: the **agenda**.
 
 - Today a process acts at once inside the model ("faction 3 settles system 41"). In the live era, a
   decision about a **live** system becomes a **decision record** instead: `{ id, kind, faction,
@@ -452,7 +456,7 @@ any other module does:
 
 - Every saved thing is a **kind**: a stable string id with an integer schema version, starting at 1
   and bumped when its stored shape changes. A component's kind id is its class name (stored in the
-  section `ecs.c.<ComponentId>`); a section's is dotted (`ai.model.civ`, `ai.signals.combat.shipLost`).
+  section `ecs.c.<ComponentId>`); a section's is dotted (`ai.model.agenda`, `ai.signals.combat.shipLost`).
 - Kinds are declared next to the code that owns them, in `script/Modules/<Module>/Save.lua`:
   `SaveSchema.component(Cls, { version, fields, ... })` for a saved component,
   `SaveSchema.transient(Cls, { reason })` for one that is rebuilt (every component class is one or the
@@ -483,7 +487,7 @@ any other module does:
 
 | Kind id | Shape | Stored | Rebuilt on load |
 |---|---|---|---|
-| `ai.model.civ` | section | the `CivModel`: systems, holdings, factions, figures, events, remnants, pair tensions, wars; its own format version | the per-system tallies (`tally`), the territory and influence caches |
+| `history` (the save system's) | section, required | the `CivModel` (systems, holdings, factions, figures, events, remnants, pair tensions, wars), as the save system already stores it; the strategic layer adds its fields there, under that section's version, not in a copy of its own | the faction cultures (`NameCulture` instances), the remnant indexes (`remnantIndex`, `remnantsAt`), the per-system tallies (`tally`), the territory and influence caches |
 | `ai.model.<process>` | section, one per model process (`ai.model.economy`, `ai.model.agenda`) | each process's own state | anything a process derives each step |
 | `ai.signals.<signal id>` | section, one per signal (`ai.signals.combat.shipLost`), so each is skipped or migrated alone | its window: keys and folded values, its signal version | the interned key tables, the buffers' capacity |
 | `DirectiveComponent` | component (`SaveSchema.component`) | id, kind, kind version, faction, target, status, project (`entity` fields, remapped on load), issued and expiry ticks, reasons | – |
@@ -519,9 +523,10 @@ These sit on top of the save scheme's per-kind versions:
 
 1. The save system reads its container and runs each kind's migrations, oldest first. A kind it
    can't read (unknown, too new, no migration path) is skipped and reported.
-2. **`ai.model.civ` skipped** (too new, or no path): the strategic layer starts fresh from the
-   galaxy and the seed's history, and the load report says so. Nothing crashes, and the live game is
-   unaffected.
+2. **The model can't be read** (its `history` section too new, or no migration path): the section
+   is required, so the save system refuses the whole save before the running game is touched; the
+   strategic layer never starts on a half-read model. A process's own section (`ai.model.<process>`)
+   is optional: one skipped starts that process fresh, and the load report says so.
 3. **A signal the save has but the game doesn't** (retired): its kind is
    skipped and reported, and no rule reads it.
 4. **A signal the game has but the save doesn't:** an empty window; rules reading it see their

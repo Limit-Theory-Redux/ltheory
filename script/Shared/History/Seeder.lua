@@ -11,7 +11,8 @@ local NameCulture = require("Shared.History.NameCulture")
 ---   of the live kind its polity reads as, the largest first. A system no faction holds is settled by
 ---   the factions of the nearest held systems, each with a foothold.
 --- - **Stations:** the layout's station kinds (its chain, in the order the planner dealt them) are scaled
----   by the system's held stations against the measured system's nine, and dealt to the factions by
+---   by the system's held stations against the measured system's nine (at most `MAX_SCALE`), and dealt
+---   to the factions by
 ---   their holdings: each station to the faction furthest below its share, so the largest holds the
 ---   chain's core.
 --- - **Ships:** haulers and miners by its live stations at the layout's rate a station, as far as its
@@ -27,6 +28,9 @@ local Seeder = {}
 
 -- The stations of the measured system (`CivRates`), which the layouts are planned for.
 local PLANNED_STATIONS = 9
+-- The most the history scales the planned economy by. The live economy is measured at the planned
+-- size; a long history's most developed system would triple it, at a size nothing has measured.
+local MAX_SCALE = 1.5
 -- The fewest live stations a seeded system has.
 local MIN_STATIONS = 3
 -- The most fighters a faction starts with: this many a ship of its others, and at least this many.
@@ -217,7 +221,7 @@ function Seeder.seed(model, layout, systemId)
     local held = 0
     for _, p in ipairs(present) do held = held + p.stations end
     held = math.max(held, 1e-6)
-    local scale = held / PLANNED_STATIONS
+    local scale = math.min(held / PLANNED_STATIONS, MAX_SCALE)
     local total = math.max(MIN_STATIONS, math.floor(planned * scale + 0.5))
     local stations = scaledStations(chainOf(plans), total)
     -- Live ships a history ship: live stations a history station, at the layout's ships a station,
