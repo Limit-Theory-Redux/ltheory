@@ -155,35 +155,41 @@ local interfaceTab = flatten {
         function(v) GameState.ui.showIndicatorNames = v end),
     UIComponent.MenuSlider {
         x = 790, y = 92, label = "Mouse Sensitivity",
-        toolTip = "How far a mouse movement aims: the first-person view, steering under the travel drive,\nand the free and map cameras. 50% is the default.",
+        toolTip = "How far a mouse movement aims: the first-person view, steering under the travel drive,\n"
+            .. "and the free and map cameras. 50% is the default.",
         min = 0.05, max = 1, increment = 0.05, format = percent,
         get = function() return GameState.input.mouseSensitivity end,
         set = function(v) GameState.input.mouseSensitivity = v end
     },
     UIComponent.MenuSlider {
         x = 790, y = 192, label = "Steering Sensitivity",
-        toolTip = "How fast the ship turns, in every flight view: at 50% (the default) the cursor\nat the screen's edge turns a fighter 90° a second; 100% doubles every turn.",
+        toolTip = "How fast the ship turns, in every flight view: at 50% (the default) the cursor\n"
+            .. "at the screen's edge turns a fighter 90° a second; 100% doubles every turn.",
         min = 0.05, max = 1, increment = 0.05, format = percent,
         get = function() return GameState.input.steeringSensitivity end,
         set = function(v) GameState.input.steeringSensitivity = v end
     },
     UIComponent.MenuSlider {
         x = 790, y = 292, label = "Steering Curve",
-        toolTip = "How gentle the steering is near the centre, for fine aiming.\n0% turns in proportion to the cursor's distance; higher keeps small\nmovements slow and still turns fully at the edge.",
+        toolTip = "How gentle the steering is near the centre, for fine aiming.\n"
+            .. "0% turns in proportion to the cursor's distance; higher keeps small\n"
+            .. "movements slow and still turns fully at the edge.",
         min = 0, max = 1, increment = 0.05, format = percent,
         get = function() return GameState.input.steeringCurve end,
         set = function(v) GameState.input.steeringCurve = v end
     },
     UIComponent.MenuSlider {
         x = 790, y = 392, label = "Roll Sensitivity",
-        toolTip = "How fast Q and E (or the triggers) roll the ship: at 50% (the default) a full\nroll takes 5 seconds; 100% doubles the roll rate.",
+        toolTip = "How fast Q and E (or the triggers) roll the ship: at 50% (the default) a full\n"
+            .. "roll takes 5 seconds; 100% doubles the roll rate.",
         min = 0.05, max = 1, increment = 0.05, format = percent,
         get = function() return GameState.input.rollSensitivity end,
         set = function(v) GameState.input.rollSensitivity = v end
     },
     UIComponent.MenuSlider {
         x = 790, y = 492, label = "UI Scale",
-        toolTip = "The size of the in-game HUD. At 100% it fits the window's height.\nThe menus fit themselves to the window.",
+        toolTip = "The size of the in-game HUD. At 100% it fits the window's height.\n"
+            .. "The menus fit themselves to the window.",
         min = 0.5, max = 1.5, increment = 0.05, format = percent,
         get = function() return GameState.ui.hudScale end,
         set = function(v) GameState.ui.hudScale = v end
@@ -338,13 +344,15 @@ local graphicsTab = flatten {
     },
     UIComponent.MenuSlider {
         x = 160, y = 436, label = "Space Haze",
-        toolTip = "How thick the haze between you and distant things is:\nhow far planets, stations and ships sink into the nebula's colour.\n100% is the default.",
+        toolTip = "How thick the haze between you and distant things is:\n"
+            .. "how far planets, stations and ships sink into the nebula's colour.\n100% is the default.",
         min = 0, max = 2, increment = 0.05, format = percent,
         get = function() return GameState.render.spaceHaze end,
         set = function(v) GameState.render.spaceHaze = v end
     },
     checkRow(272, 562, "Vertical Sync",
-        "Waits for the screen's refresh before showing a frame:\nno tearing, but the frame rate is capped to the refresh rate.",
+        "Waits for the screen's refresh before showing a frame:\n"
+            .. "no tearing, but the frame rate is capped to the refresh rate.",
         function() return GameState.render.vsync end,
         function(v)
             GameState.render.vsync = v
@@ -381,7 +389,8 @@ local graphicsTab = flatten {
     }),
     dropdownRow(972, 160, 260, "Supersampling", {
         toolTip =
-        "Renders the scene at 2x or 4x the screen resolution, for smoother edges.\nCosts frame rate. 4x only fits screens up to 2048 pixels wide; larger screens use 2x.",
+        "Renders the scene at 2x or 4x the screen resolution, for smoother edges.\n"
+            .. "Costs frame rate. 4x only fits screens up to 2048 pixels wide; larger screens use 2x.",
         selections = superSampleNames,
         getIndex = getSuperSampleStep,
         setIndex = function(step) GameState.render.superSampleRate = superSampleRates[step] end
@@ -391,7 +400,8 @@ local graphicsTab = flatten {
     speedRow(290, "Field of View", "speedFov",
         "The view widens as you speed up, with a short push when boost\nstarts and when the travel drive engages."),
     speedRow(344, "Camera Shake", "speedShake",
-        "A rumble while boosting, charging the travel drive and in travel mode,\nand a jolt when boost starts and when the travel drive engages or drops."),
+        "A rumble while boosting, charging the travel drive and in travel mode,\n"
+            .. "and a jolt when boost starts and when the travel drive engages or drops."),
     speedRow(398, "Motion Blur", "speedBlur",
         "Blur streaking out from your ship when boosting and in travel mode."),
     speedRow(452, "Chromatic Aberration", "speedAberration",
@@ -403,7 +413,8 @@ local graphicsTab = flatten {
     speedRow(614, "Space Dust", "speedDust",
         "Specks of dust streaking past, so you can see how fast you fly.\nIn travel mode the drive pushes them aside."),
     dropdownRow(972, 780, 260, "Asteroid Detail", {
-        toolTip = "Small rocks, gravel and dust round you inside an asteroid field.\nLower draws fewer of them, more simply.",
+        toolTip = "Small rocks, gravel and dust round you inside an asteroid field.\n"
+            .. "Lower draws fewer of them, more simply.",
         selections = names(UserSettings.asteroidDetails),
         getIndex = function() return GameState.render.asteroidDetail end,
         setIndex = function(index) GameState.render.asteroidDetail = index end
@@ -526,9 +537,12 @@ local keybindingScroll = UIComponent.ScrollArea {
 }
 
 local keybindingTab = {
-    UIComponent.MenuLabel { x = 101, y = 80, w = 318, size = 34, align = "center", text = "FUNCTION", color = MenuStyle.color.text },
-    UIComponent.MenuLabel { x = 421, y = 80, w = 396, size = 34, align = "center", text = "KEYBOARD & MOUSE", color = MenuStyle.color.text },
-    UIComponent.MenuLabel { x = 819, y = 80, w = 372, size = 34, align = "center", text = "GAMEPAD", color = MenuStyle.color.text },
+    UIComponent.MenuLabel { x = 101, y = 80, w = 318, size = 34, align = "center",
+        text = "FUNCTION", color = MenuStyle.color.text },
+    UIComponent.MenuLabel { x = 421, y = 80, w = 396, size = 34, align = "center",
+        text = "KEYBOARD & MOUSE", color = MenuStyle.color.text },
+    UIComponent.MenuLabel { x = 819, y = 80, w = 372, size = 34, align = "center",
+        text = "GAMEPAD", color = MenuStyle.color.text },
     UIComponent.MenuRaw {
         x = 101, y = 150, w = KEY_TABLE_W, h = KEY_TABLE_H,
         fn = function(ctx)
@@ -607,10 +621,13 @@ local confirmModal = UIComponent.MenuOverlay {
             x = CONFIRM_X, y = CONFIRM_Y, w = CONFIRM_W, h = CONFIRM_H, band = 90,
             contents = {
                 UIComponent.MenuClose { x = CONFIRM_W - 48, y = 6, callback = function() confirmBack = false end },
-                UIComponent.MenuLabel { x = 0, y = 22, w = CONFIRM_W, h = 48, size = 34, align = "center", text = "UNSAVED CHANGES", color = MenuStyle.color.text },
-                UIComponent.MenuLabel { x = 0, y = 118, w = CONFIRM_W, h = 34, size = 25, align = "center", text = "Some settings changed since you last saved." },
+                UIComponent.MenuLabel { x = 0, y = 22, w = CONFIRM_W, h = 48, size = 34, align = "center",
+                    text = "UNSAVED CHANGES", color = MenuStyle.color.text },
+                UIComponent.MenuLabel { x = 0, y = 118, w = CONFIRM_W, h = 34, size = 25, align = "center",
+                    text = "Some settings changed since you last saved." },
                 UIComponent.MenuLabel {
-                    x = 0, y = 152, w = CONFIRM_W, h = 30, size = 20, font = "regular", align = "center", color = MenuStyle.color.dim,
+                    x = 0, y = 152, w = CONFIRM_W, h = 30, size = 20,
+                    font = "regular", align = "center", color = MenuStyle.color.dim,
                     text = "Save them, or undo them and go back."
                 },
                 UIComponent.MenuButton {
@@ -642,8 +659,10 @@ SettingsView:addContent(UIComponent.MenuScreen {
     contents = {
         UIComponent.MenuSidebar {
             contents = {
-                UIComponent.MenuLabel { x = 0, y = 140, w = MenuStyle.SIDEBAR_WIDTH, h = 70, size = 54, align = "center", text = "SETTINGS", color = MenuStyle.color.text },
-                UIComponent.MenuNav { y = 288, items = navItems, align = "left", itemHeight = 55, size = 28, selected = function() return settingsCategory end },
+                UIComponent.MenuLabel { x = 0, y = 140, w = MenuStyle.SIDEBAR_WIDTH, h = 70, size = 54,
+                    align = "center", text = "SETTINGS", color = MenuStyle.color.text },
+                UIComponent.MenuNav { y = 288, items = navItems, align = "left", itemHeight = 55, size = 28,
+                    selected = function() return settingsCategory end },
                 UIComponent.MenuButton { x = 30, y = 1006, w = 112, h = 36, title = "Back", callback = back },
                 UIComponent.MenuButton {
                     x = 191, y = 1006, w = 112, h = 36, title = "Save",
