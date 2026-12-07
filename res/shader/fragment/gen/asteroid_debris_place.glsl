@@ -12,10 +12,5 @@
 layout(location = 1) out vec4 outTurn;
 
 void main() {
-  ivec2 at = ivec2(gl_FragCoord.xy);
-  vec4 c0, c1, c2;
-  dbPlace(uint(at.x / 2), uint(at.y) + 1u, c0, c1, c2);
-  bool odd = (at.x & 1) == 1;
-  outColor = odd ? c2 : c0;
-  outTurn = c1;
+  dbPlaceTexel(ivec2(gl_FragCoord.xy), outColor, outTurn);
 }

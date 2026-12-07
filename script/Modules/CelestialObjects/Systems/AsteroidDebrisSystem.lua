@@ -38,13 +38,13 @@ local AsteroidDebrisSystem = Class("AsteroidDebrisSystem", function(self)
 end)
 
 local MOTE_SEGMENTS = 6
--- LTHEORY_DEBRIS_LOG=<frames>: log the field and each tier's cull this often
-local LOG_EVERY = tonumber(os.getenv('LTHEORY_DEBRIS_LOG'))
--- LTHEORY_DEBRIS_DEBUG=<n>: 1 every slot is there wherever the field is, 2 only the band
--- decides, 3 only the clusters, 4 only the rubble round the big rocks (include/asteroid_debris)
-local debugMode = tonumber(os.getenv('LTHEORY_DEBRIS_DEBUG')) or 0
+-- What decides where the rocks are (setDebugMode; 0 normal)
+local debugMode = 0
 
----Debug: what decides where the rocks are (see LTHEORY_DEBRIS_DEBUG; 0 normal).
+---Debug view of what decides where the rocks are, drawn with the placement's
+---debug shader: 1 every slot is there wherever the field is, 2 only the band
+---decides, 3 only the clusters, 4 only the rubble round the big rocks
+---(include/asteroid_debris DB_DEBUG); 0 the normal placement.
 ---@param mode integer
 function AsteroidDebrisSystem.setDebugMode(mode)
     debugMode = mode
@@ -59,7 +59,8 @@ local NOISE_PERIOD = 1024
 
 ---@private
 function AsteroidDebrisSystem:registerVars()
-    self.profiler = QuickProfiler("AsteroidDebrisSystem", false, false)
+    self.profiler = QuickProfiler("AsteroidDebrisSystem", false, false, true)
+    self.cpuMs = 0         -- measured CPU time (ms) since the last report, while measuring
     self.entity = nil      ---@type Entity|nil
     self.game = nil
     self.subscription = nil
@@ -92,16 +93,20 @@ end
 
 ---Draw at quality `name` (a key of Config.render.asteroidDebris.qualities, or
 ---"Off") whatever the setting, or follow the setting again (nil). For
----measuring, parts can be left out: "High-shadows-motes" draws High without
----its shadows and motes (`-rocks`, `-motes`, `-shadows`).
+---measuring, parts can be left out: `skip` = { rocks = true, motes = true,
+---shadows = true }, any of them.
 ---@param name string|nil
-function AsteroidDebrisSystem:setQualityOverride(name)
-    self.skip = {}
-    if name then
-        for part in name:gmatch("%-(%a+)") do self.skip[part] = true end
-        name = name:match("^[^%-]+")
-    end
+---@param skip table|nil
+function AsteroidDebrisSystem:setQualityOverride(name, skip)
+    self.skip = skip or {}
     self.qualityOverride = name
+end
+
+---Measure the CPU time each frame takes (QuickProfiler), for `report`.
+---@param on boolean
+function AsteroidDebrisSystem:measure(on)
+    self.profiler = QuickProfiler("AsteroidDebrisSystem", on, false, true)
+    self.cpuMs = 0
 end
 
 ---The quality in effect: its name, or nil when off.
@@ -117,7 +122,7 @@ function AsteroidDebrisSystem:currentQuality()
 end
 
 -- Shaders and their parameter block, made on first use
-local rockShader, moteShader, shadowShader, placeShader, ParamsType, PlaceType, rockMatGroup
+local rockShader, moteShader, shadowShader, placeShader, placeDebugShader, ParamsType, PlaceType, rockMatGroup
 ---@type PipelineState
 local PlaceState = { vertex = VertexLayout.Fullscreen }
 -- The star's shadow casters: depth along the light, both faces (RenderCoreSystem:starShadows)
@@ -130,6 +135,7 @@ local function ensureShaders()
     moteShader = Cache.Shader("asteroid_debris_mote", "effect/asteroid_debris_mote")
     shadowShader = Cache.Shader("shadow_asteroid_debris", "light/shadow_depth")
     placeShader = Cache.Shader("fullscreen_ndc", "gen/asteroid_debris_place")
+    placeDebugShader = Cache.Shader("fullscreen_ndc", "gen/asteroid_debris_place_debug")
     ParamsType = rockShader:blockType("DebrisParams")
     PlaceType = placeShader:blockType("DebrisParams")
     local rockTex = Cache.Texture('rock')
@@ -253,14 +259,6 @@ function AsteroidDebrisSystem:pickShapes(debris, beltEntity)
             end
         end
     end
-    if LOG_EVERY and debris.variants[1] then
-        local parts = {}
-        for ti, t in ipairs(debris.tiers) do
-            local m = debris.variants[1].meshes[ti]
-            parts[#parts + 1] = string.format("%s %d/%d", t.name, m[1]:getVertexCount(), m[2]:getVertexCount())
-        end
-        Log.Info("[AsteroidDebris] %d shapes; vertices near/far: %s", #debris.variants, table.concat(parts, ", "))
-    end
     -- The motes take the colour of the field's rock
     local r, g, b, n = 0, 0, 0, 0
     for _, v in ipairs(debris.variants) do
@@ -291,12 +289,11 @@ end
 function AsteroidDebrisSystem:onPreRender(e)
     if not (self.game and self.entity and self.entity:isValid()) then return end
     self.profiler:start()
-    local t0 = LOG_EVERY and TimeStamp.Now()
     local debris = self.entity:get(CelestialComponents.AsteroidDebris)
     debris.active = false
     local name = self:currentQuality()
     if name ~= debris.quality then self:build(debris, name) end
-    if not name then self.profiler:stop() return end
+    if not name then self:stopProfiler() return end
     local cfg = Config.render.asteroidDebris
     local dt = math.max(1e-4, e:deltaTime())
 
@@ -323,9 +320,9 @@ function AsteroidDebrisSystem:onPreRender(e)
     local reach = 0
     for _, t in ipairs(debris.tiers) do reach = math.max(reach, 0.5 * t.cell) end
     debris.fields = AsteroidFieldSystem:dustFieldsNear(eye, 2, reach)
-    if #debris.fields == 0 then self.profiler:stop() return end
+    if #debris.fields == 0 then self:stopProfiler() return end
     self:pickShapes(debris, debris.fields[1].entity)
-    if #debris.variants == 0 then self.profiler:stop() return end
+    if #debris.variants == 0 then self:stopProfiler() return end
 
     -- The rubble pockets near enough to matter to the biggest cube
     debris.pocketCount = AsteroidPockets.near(ex, ey, ez, reach, 8, debris.pockets)
@@ -393,22 +390,36 @@ function AsteroidDebrisSystem:onPreRender(e)
         debris.moteCell[i] = whole % debris.moteWrap
     end
     debris.active = true
-    if LOG_EVERY then
-        self.logMs = (self.logMs or 0) + t0:getElapsedMs()
-        self.logFrames = (self.logFrames or 0) + 1
-        if self.logFrames % LOG_EVERY == 0 then
-            local parts = {}
-            for _, t in ipairs(debris.tiers) do
-                parts[#parts + 1] = string.format("%s take %d near %d far %d", t.name, t.take, t.nearN, t.farN)
-            end
-            local f = debris.fields[1]
-            Log.Info("[AsteroidDebris] cpu %.3f ms a frame; band (shaped) %.3f (plane %.2f, hw %.1f), halos %d, speed %.4f | %s",
-                self.logMs / LOG_EVERY, bandWithin(f, 0), f.plane, f.halfWidth, debris.haloCount, debris.speed,
-                table.concat(parts, ", "))
-            self.logMs = 0
-        end
+    self:stopProfiler()
+end
+
+---@private
+function AsteroidDebrisSystem:stopProfiler()
+    local ms = self.profiler:stop()
+    if ms then self.cpuMs = self.cpuMs + ms end
+end
+
+---What the testbed logs: the shapes' vertices, the field round the camera and
+---each tier's cull this frame, and the CPU time measured since the last report
+---(`measure`) over `frames` frames.
+---@param frames integer
+---@return string|nil
+function AsteroidDebrisSystem:report(frames)
+    local debris = self.entity and self.entity:isValid() and self.entity:get(CelestialComponents.AsteroidDebris)
+    if not (debris and debris.active and debris.variants[1]) then return nil end
+    local verts, parts = {}, {}
+    for ti, t in ipairs(debris.tiers) do
+        local m = debris.variants[1].meshes[ti]
+        verts[#verts + 1] = string.format("%s %d/%d", t.name, m[1]:getVertexCount(), m[2]:getVertexCount())
+        parts[#parts + 1] = string.format("%s take %d near %d far %d", t.name, t.take, t.nearN, t.farN)
     end
-    self.profiler:stop()
+    local f = debris.fields[1]
+    local ms = self.cpuMs
+    self.cpuMs = 0
+    return string.format("cpu %.3f ms a frame; band (shaped) %.3f (plane %.2f, hw %.1f), halos %d, speed %.4f | %s"
+        .. " | %d shapes, vertices near/far: %s",
+        ms / math.max(1, frames), f and bandWithin(f, 0) or 0, f and f.plane or 0, f and f.halfWidth or 0,
+        debris.haloCount, debris.speed, table.concat(parts, ", "), #debris.variants, table.concat(verts, ", "))
 end
 
 ---Split a tier's boxes into the near and far draw lists: boxes outside the
@@ -548,7 +559,7 @@ function AsteroidDebrisSystem:placeTier(debris, t, ti)
         t.placeW, t.placeH = w, h
     end
     local pass = Renderer:beginPass(t.placeDesc)
-    pass:setPipeline(Pipelines.get(placeShader, PlaceState))
+    pass:setPipeline(Pipelines.get(debugMode > 0 and placeDebugShader or placeShader, PlaceState))
     local p = pass:alloc(PlaceType)
     writeCommon(p, debris)
     writeCube(p, t.cell, t.camFrac, t.camCell, t.wrap, 7919 * ti)

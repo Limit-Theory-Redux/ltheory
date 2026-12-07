@@ -24,6 +24,10 @@
 --                                GPU time of each phase: the cost, with and without, in one run
 --   LTHEORY_DEBRIS_PHASES=<q,q,...>  with _AB: these qualities in turn instead (e.g.
 --                                Off,High,High-shadows,High-motes,High-rocks: a part's cost)
+--   LTHEORY_DEBRIS_LOG=<frames>  log the debris' CPU time, the field and each tier's cull this often
+--   LTHEORY_DEBRIS_DEBUG=<n>     what decides where the rocks are (AsteroidDebrisSystem.setDebugMode):
+--                                1 every slot, 2 the band, 3 the clusters, 4 the rubble round big rocks
+--   LTHEORY_DEBRIS_DEBUGSEQ=a,b,...  debug mode a from frame 150, b from 300, ...
 --
 -- The GPU time of the frame is logged every 120 frames (`[AsteroidDebris] gpu`):
 --   LTHEORY_CAPTURE=shot.png LTHEORY_CAPTURE_FRAME=400 ./bin/ltr Testbeds/AsteroidDebris
@@ -57,6 +61,17 @@ if os.getenv('LTHEORY_DEBRIS_PHASES') then
     for q in os.getenv('LTHEORY_DEBRIS_PHASES'):gmatch('[^,]+') do PHASES[#PHASES + 1] = q end
 end
 local GPU_LOG_FRAMES = 120
+local LOG_EVERY = tonumber(os.getenv('LTHEORY_DEBRIS_LOG'))
+
+-- A quality with parts left out, "High-shadows-motes": its name and the parts to skip
+local function setQuality(label)
+    local skip = {}
+    if label then
+        for part in label:gmatch("%-(%a+)") do skip[part] = true end
+        label = label:match("^[^%-]+")
+    end
+    AsteroidDebrisSystem:setQualityOverride(label, skip)
+end
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -177,11 +192,17 @@ scenario.setup = function(game)
     local data = game.scenarioData
     data.frames, data.gpu, data.cpu, data.n = 0, 0, 0, 0
     game.hudHidden = true
-    AsteroidDebrisSystem:setQualityOverride(QUALITY)
+    setQuality(QUALITY)
+    AsteroidDebrisSystem.setDebugMode(tonumber(os.getenv('LTHEORY_DEBRIS_DEBUG')) or 0)
+    AsteroidDebrisSystem:measure(true)
+    AsteroidRubbleSystem:measure(true)
 end
 
 scenario.teardown = function(game)
     AsteroidDebrisSystem:setQualityOverride(nil)
+    AsteroidDebrisSystem.setDebugMode(0)
+    AsteroidDebrisSystem:measure(false)
+    AsteroidRubbleSystem:measure(false)
 end
 
 local function sampleGpu(data)
@@ -223,11 +244,11 @@ scenario.update = function(game, dt)
         Log.Info("[AsteroidDebris] rubble: %d rocks, %d bodies, %d hits, %.1f damage, cpu %.3f ms a frame; shield %s, hull %s",
             rocks, bodies, hits, damage, cpuMs / 120, defense and string.format("%.0f", defense:getCurrentShield()) or "-",
             health and string.format("%.0f", health:getCurrentHealth()) or "-")
-        if AsteroidRubbleSystem.partsText then
-            Log.Info("[AsteroidDebris] rubble cpu over 120 frames (ms): %s", AsteroidRubbleSystem.partsText)
-        end
     end
-    -- LTHEORY_DEBRIS_DEBUGSEQ=a,b,...: debug mode a from frame 150, b from 300, ...
+    if LOG_EVERY and data.frames % LOG_EVERY == 0 then
+        local report = AsteroidDebrisSystem:report(LOG_EVERY)
+        if report then Log.Info("[AsteroidDebris] %s", report) end
+    end
     local seq = os.getenv('LTHEORY_DEBRIS_DEBUGSEQ')
     if seq and data.frames % 150 == 0 then
         local modes = {}
@@ -247,7 +268,7 @@ scenario.update = function(game, dt)
         local label = phase % 2 == 1 and (QUALITY or "Medium") or "Off"
         if PHASES then label = PHASES[phase % #PHASES + 1] end
         local at = (data.frames - AB_FROM) % AB
-        if at == 0 then AsteroidDebrisSystem:setQualityOverride(label) end
+        if at == 0 then setQuality(label) end
         if at == 30 then data.gpu, data.cpu, data.n, data.last = 0, 0, 0, nil end
         if at > 30 then sampleGpu(data) end
         if at == AB - 1 then logGpu(data, label) end

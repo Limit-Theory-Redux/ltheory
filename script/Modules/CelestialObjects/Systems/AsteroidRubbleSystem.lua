@@ -46,7 +46,8 @@ local nearScratch = {}
 
 ---@private
 function AsteroidRubbleSystem:registerVars()
-    self.profiler = QuickProfiler("AsteroidRubbleSystem", false, false)
+    self.profiler = QuickProfiler("AsteroidRubbleSystem", false, false, true)
+    self.cpuMs = 0 -- measured CPU time (ms) since the last `stats`, while measuring
     self.entity = nil ---@type Entity|nil
     self.game = nil
     self.subscribed = false
@@ -78,6 +79,19 @@ function AsteroidRubbleSystem:disable()
     if self.entity and self.entity:isValid() then Registry:destroyEntity(self.entity) end
     self.entity = nil
     self.game = nil
+end
+
+---Measure the CPU time the system takes (QuickProfiler), for `stats`.
+---@param on boolean
+function AsteroidRubbleSystem:measure(on)
+    self.profiler = QuickProfiler("AsteroidRubbleSystem", on, false, true)
+    self.cpuMs = 0
+end
+
+---@private
+function AsteroidRubbleSystem:stopProfiler()
+    local ms = self.profiler:stop()
+    if ms then self.cpuMs = self.cpuMs + ms end
 end
 
 ---@return AsteroidRubbleComponent|nil
@@ -377,10 +391,8 @@ function AsteroidRubbleSystem:onPreSim(e)
     local dt = e:deltaTime()
     if not dt or dt <= 0 then return end
     self.profiler:start()
-    local t0 = TimeStamp.Now()
     self:simStep(rubble, dt)
-    self.cpuMs = (self.cpuMs or 0) + t0:getElapsedMs()
-    self.profiler:stop()
+    self:stopProfiler()
 end
 
 ---@private
@@ -448,7 +460,6 @@ function AsteroidRubbleSystem:simStep(rubble, dt)
     rubble.visible = 1 - t * t * (3 - 2 * t)
     local shipR = rbc:getRadius() * cfg.impact.shipShare
 
-    local tSweep = TimeStamp.Now()
     -- Hits along the ship's path this step, rocks at rest (bodies come below):
     -- the rocks seen when there are (they hold every rock near the ship), else
     -- the lattice along the path (flying fast, none are kept)
@@ -517,8 +528,6 @@ function AsteroidRubbleSystem:simStep(rubble, dt)
             end
         end
     end
-    self:part("sweep", tSweep)
-    local tBodies = TimeStamp.Now()
     -- Bodies' hits: closing on the ship faster than the threshold, touching this step
     for _, b in ipairs(rubble.pool) do
         local rock = b.rock
@@ -539,8 +548,6 @@ function AsteroidRubbleSystem:simStep(rubble, dt)
         end
     end
 
-    self:part("bodyHits", tBodies)
-    local tRebuild = TimeStamp.Now()
     -- The rocks seen: rebuilt when the ship enters another lattice cell
     local cx, cy, cz = math.floor(sx / cell), math.floor(sy / cell), math.floor(sz / cell)
     if fast then
@@ -557,17 +564,9 @@ function AsteroidRubbleSystem:simStep(rubble, dt)
         end
         rubble.fullRebuild = false
         rubble.cellX, rubble.cellY, rubble.cellZ = cx, cy, cz
-        local t0 = TimeStamp.Now()
         self:rebuild(rubble, sx, sy, sz, cx, cy, cz, from)
-        local ms = t0:getElapsedMs()
-        self.rebuilds = self.rebuilds or { full = 0, step = 0, worst = 0 }
-        local r = self.rebuilds
-        if from then r.step = r.step + 1 else r.full = r.full + 1 end
-        r.worst = math.max(r.worst, ms)
     end
 
-    self:part("rebuild", tRebuild)
-    local tPool = TimeStamp.Now()
     -- Bodies: taken back from rocks that fell behind, given to the nearest without one
     local bodiesR = cfg.bodies
     local shipMass = shipBody:getMass()
@@ -596,14 +595,6 @@ function AsteroidRubbleSystem:simStep(rubble, dt)
             end
         end
     end
-    self:part("pool", tPool)
-end
-
----Adds the time since `t0` to part `name` of the measured CPU time (stats).
----@private
-function AsteroidRubbleSystem:part(name, t0)
-    self.parts = self.parts or {}
-    self.parts[name] = (self.parts[name] or 0) + t0:getElapsedMs()
 end
 
 local shader, ParamsType, matGroup
@@ -642,10 +633,9 @@ end
 ---Each frame: the rocks' data texture (rocks a body moves rewritten every frame,
 ---the others when the set changes) and the per-shape draw lists.
 function AsteroidRubbleSystem:onPreRender()
-    local t0 = TimeStamp.Now()
+    self.profiler:start()
     self:frameUpdate()
-    self:part("frame", t0)
-    self.cpuMs = (self.cpuMs or 0) + t0:getElapsedMs()
+    self:stopProfiler()
 end
 
 ---@private
@@ -655,9 +645,8 @@ function AsteroidRubbleSystem:frameUpdate()
     local rocks = rubble.rocks
     local n = #rocks
     if n == 0 or rubble.visible <= 0 or not rubble.field then return end
-    self.profiler:start()
     local shapes = AsteroidDebrisSystem:shapes()
-    if not shapes then self.profiler:stop() return end
+    if not shapes then return end
     local W = 4095
     ensureShader()
     if n > rubble.dataCap then
@@ -707,7 +696,6 @@ function AsteroidRubbleSystem:frameUpdate()
     if upload then
         rubble.dataTex:setDataBytes(Bytes.FromData(rubble.bytes, W * rubble.dataH * 16), PixelFormat.RGBA, DataFormat.Float)
     end
-    self.profiler:stop()
 end
 
 ---Draw the rocks (opaque pass), one instanced draw per shape.
@@ -757,29 +745,12 @@ function AsteroidRubbleSystem:draw(rubble)
 end
 
 ---What the testbed logs: rocks seen, bodies in use, hits and damage so far, and
----the CPU time (ms) the system took since the last call.
+---the CPU time (ms) measured since the last call (`measure`).
 ---@return integer rocks, integer bodies, integer hits, number damage, number cpuMs
 function AsteroidRubbleSystem:stats()
     local rubble = self:component()
-    local ms = self.cpuMs or 0
+    local ms = self.cpuMs
     self.cpuMs = 0
-    if self.parts then
-        local out = {}
-        for k, v in pairs(self.parts) do out[#out + 1] = string.format("%s %.2f", k, v) end
-        table.sort(out)
-        local r = self.rebuilds
-        if r then
-            out[#out + 1] = string.format("rebuilds %d full + %d step, worst %.1f", r.full, r.step, r.worst)
-            self.rebuilds = nil
-        end
-        local ship = self.game and self.game.playerShip
-        local rbc = ship and ship:isValid() and ship:get(PhysicsComponents.RigidBody)
-        if rbc and rbc:getRigidBody() then
-            out[#out + 1] = string.format("ship speed %.1f m/s", rbc:getRigidBody():getSpeed() * 1e4)
-        end
-        self.partsText = table.concat(out, ", ")
-        self.parts = {}
-    end
     if not rubble then return 0, 0, 0, 0, ms end
     local used = 0
     for _, b in ipairs(rubble.pool) do if b.rock then used = used + 1 end end

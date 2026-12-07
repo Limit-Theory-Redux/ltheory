@@ -44,7 +44,7 @@ layout(std140) uniform DebrisParams {
   vec4 shadowF;       // xyz along the light, w the depth range (+-)
   vec4 shadowExtent;  // x the cascade's half extent
   vec4 fieldParams;   // x the band's density from which a place has all of it, y the rubble's reach beyond a rock (units),
-                      // z debug: 1 every slot is there, 2 the band alone, 3 the clusters alone, 4 the rubble alone
+                      // z debug (DB_DEBUG only): 1 every slot is there, 2 the band alone, 3 the clusters alone, 4 the rubble alone
   vec4 pocketParams;  // x 1: this tier is only in rubble pockets, y pockets, z the other tiers' boost in them, w core
   vec4 pockets[8];      // rubble pockets (AsteroidPockets): xyz centre (camera-relative), w radius
 };
@@ -194,12 +194,15 @@ float dbPresence(vec3 p, vec3 k, vec3 u, float least) {
     return pocket * (0.5 + 0.7 * dbClusters(k, u)) * outside * sizes.w;
   }
   float band = dbBand(p) + pocketParams.z * pocket;
+#ifdef DB_DEBUG
+  // The placement's debug shader (gen/asteroid_debris_place_debug): one part alone
   if (fieldParams.z > 0.5) {
     if (fieldParams.z < 1.5) return 2.0;
     if (fieldParams.z < 2.5) return band;
     if (fieldParams.z < 3.5) return dbClusters(k, u);
     return halo * outside;
   }
+#endif
   float most = (band + halo) * outside * sizes.w;
   if (most <= least) return most;
   return (band * dbClusters(k, u) + halo) * outside * sizes.w;
@@ -254,6 +257,16 @@ void dbPlace(uint slot, uint variant, out vec4 c0, out vec4 c1, out vec4 c2) {
 
 vec3 dbRotate(vec4 q, vec3 v) {
   return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
+}
+
+// The placement pass's texel `at` (gen/asteroid_debris_place): two pixels per
+// slot (x), one row per shape (y); target 0 the centre and size (even pixel) or
+// the squash and tint (odd pixel), target 1 the turn
+void dbPlaceTexel(ivec2 at, out vec4 color, out vec4 turn) {
+  vec4 c0, c1, c2;
+  dbPlace(uint(at.x / 2), uint(at.y) + 1u, c0, c1, c2);
+  color = (at.x & 1) == 1 ? c2 : c0;
+  turn = c1;
 }
 
 // A placed rock's vertex (dbPlace's c0, c1, c2): camera-relative point and normal
