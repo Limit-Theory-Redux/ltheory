@@ -506,8 +506,8 @@ end
 
 --- The asteroid fields (rings, belts) whose band comes within `reach` of a
 --- point, nearest plane first, at most `maxCount`: the dust the rocks'
---- shafts show in (RenderCoreSystem:setDustFields). Their layout follows
---- AsteroidBeltDataComponent:densityAt.
+--- shafts show in (RenderCoreSystem:setDustFields), laid out as light/fog_fill's
+--- `fieldDust` reads them.
 ---@param pos Position
 ---@param maxCount integer
 ---@param reach number world units

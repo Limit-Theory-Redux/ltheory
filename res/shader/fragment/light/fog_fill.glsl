@@ -168,7 +168,7 @@ float casterShadow(vec3 p) {
 
 // --- The dust of rings and belts ---------------------------------------------------------
 // How dense the fields' dust is at p, 0..1 (the densest field's): laid out like
-// their rocks (AsteroidBeltDataComponent:densityAt), a triangle across the band's
+// their rocks (AsteroidBeltRenderer.generateBeltAsteroids), a triangle across the band's
 // width and a gaussian across its plane.
 float fieldDust(vec3 p) {
   float best = 0.0;

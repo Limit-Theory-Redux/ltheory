@@ -25,24 +25,6 @@ function AsteroidBeltDataComponent:setOrbitRadius(v)   self._orbitRadius = v end
 function AsteroidBeltDataComponent:setWidth(v)         self._width = v end
 function AsteroidBeltDataComponent:setLodMesh(v)       self._lodMesh = v end
 
---- How dense the field's rocks (and dust) are at a point relative to its
---- origin, 0..1: the rocks' layout of generateBeltAsteroids, a triangle across
---- the band's width and a gaussian across its plane (sigma: 8% of the width).
----@param x number @param y number @param z number relative to the field's origin
----@return number
-function AsteroidBeltDataComponent:densityAt(x, y, z)
-    local w = self._width
-    if w <= 0 then return 0 end
-    local ci, si = math.cos(self._inclination), math.sin(self._inclination)
-    local h = y * ci + z * si                  -- across the plane (its normal is (0, cos, sin))
-    local px, py, pz = x, y - h * ci, z - h * si
-    local r = math.sqrt(px * px + py * py + pz * pz)
-    local across = 1 - math.abs(r - self._orbitRadius) / (0.5 * w)
-    if across <= 0 then return 0 end
-    local sigma = 0.08 * w
-    return across * math.exp(-0.5 * (h / sigma) ^ 2)
-end
-
 function AsteroidBeltDataComponent:getCount()
     return #self._asteroidData
 end
