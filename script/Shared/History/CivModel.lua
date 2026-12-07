@@ -331,7 +331,7 @@ function CivModel:fromGalaxy(graph, founders, minHabitability)
     for _ = 1, math.min(founders, #self.systems) do
         -- A draw weighted by habitability, in a cluster no capital has yet if there is one.
         local total, options = 0, {}
-        local spare = #graph.clusters > 0
+        local spare = true
         for _, s in ipairs(self.systems) do
             if not s.owner and not takenCluster[s.cluster] then spare = false end
         end
