@@ -1,9 +1,10 @@
 --- AsteroidMeshPool — shared pool of asteroid LodMeshes.
---- Legacy: loads pre-generated meshes from res/mesh/asteroid/; if not found on
---- disk, generates and saves them for next time (`get`, `getFromSeed`).
---- Procedural: variants rolled by AsteroidProcMesh, grouped by size class,
---- generated once per run (`variantSet`).
---- Config.gen.asteroids.style (and styleByUse) picks which a use draws from.
+--- Belts, rings, ore fields and the rocks that become entities draw procedural
+--- variants rolled by AsteroidProcMesh, grouped by size class and built once per
+--- run (`beltSet`, `variantSet`).
+--- A few scenes that need one plain rock mesh (physics and sensor testbeds,
+--- mining debris, the navigation demo) use the older single-density meshes,
+--- loaded from res/mesh/asteroid/ or generated and saved there (`get`, `getFromSeed`).
 ---@class AsteroidMeshPool
 local AsteroidMeshPool = {}
 
@@ -45,6 +46,33 @@ function AsteroidMeshPool.getLodRanges()
     return LOD_RANGES
 end
 
+--- The mesh of `lodMesh` at level `lod` (1 the finest). LodMesh:get takes a
+--- squared distance, is inclusive at both ends of a range (neighbours share
+--- them) and makes a new mesh each call: this asks at the range's midpoint;
+--- keep the result.
+---@param lodMesh LodMesh
+---@param lod integer
+---@return Mesh
+function AsteroidMeshPool.meshAt(lodMesh, lod)
+    local r = LOD_RANGES[lod]
+    local mid = (r[1] + r[2]) * 0.5
+    return lodMesh:get(mid * mid)
+end
+
+--- The coarsest of a procedural mesh's first `count` levels whose grid
+--- (Config.gen.asteroids.lodResolutions) has at least `cells` cells across the
+--- rock; the finest when none has.
+---@param cells number
+---@param count integer
+---@return integer lod 1 the finest
+function AsteroidMeshPool.lodFor(cells, count)
+    local resolutions = Config.gen.asteroids.lodResolutions
+    for lod = count, 2, -1 do
+        if (resolutions[lod] or 0) >= cells then return lod end
+    end
+    return 1
+end
+
 --- Initialize the pool with N asteroid mesh variants
 ---@param count number Number of variants (default 8)
 ---@param baseSeed number Base seed for generation (default 42)
@@ -84,12 +112,8 @@ function AsteroidMeshPool:init(count, baseSeed)
             pool[i] = GenerateAsteroidMesh(seed, LOD_RANGES)
 
             -- Save each LOD level to disk for next time
-            -- Query by the MIDPOINT of each RAW distance range, squared
-            -- (get() takes squared distance; add() squares the range ends).
             for lod = 0, LOD_COUNT - 1 do
-                local r = LOD_RANGES[lod + 1]
-                local mid = (r[1] + r[2]) * 0.5
-                local mesh = pool[i]:get(mid * mid)
+                local mesh = AsteroidMeshPool.meshAt(pool[i], lod + 1)
                 if mesh then
                     local path = string.format("%s/asteroid_%02d_lod%d.mesh", MESH_DIR, i, lod)
                     mesh:save(path)
@@ -130,26 +154,7 @@ end
 function AsteroidMeshPool:clear()
     pool = {}
     poolSize = 0
-    self.sets = nil
-end
-
---- The generator a use draws from: Config.gen.asteroids.styleByUse[use], else
---- Config.gen.asteroids.style. LTHEORY_ASTEROIDS=legacy|procedural overrides both.
----@param use string|nil "belt" | "ring" | "field" | "ore"
----@return string "procedural"|"legacy"
-function AsteroidMeshPool.styleFor(use)
-    local env = os.getenv("LTHEORY_ASTEROIDS")
-    if env == "legacy" or env == "procedural" then return env end
-    local c = Config.gen.asteroids
-    if not c then return "legacy" end
-    return (use and c.styleByUse[use]) or c.style or "legacy"
-end
-
-local function legacySet(self)
-    if poolSize == 0 then self:init() end
-    local variants = {}
-    for i = 1, poolSize do variants[i] = { lodMesh = pool[i] } end
-    return AsteroidVariantSet("legacy", variants)
+    self.set = nil
 end
 
 -- Procedural meshes by key, built when a field first needs them (false: failed)
@@ -189,7 +194,11 @@ function AsteroidMeshPool:procMesh(sizeClass, archetype, i, detail)
     return entry or nil
 end
 
---- A field profile (Config.gen.asteroidProfiles) with Default's values where it has none.
+-- Field profiles with Default's values filled in, by the profile (and by themselves)
+local resolvedProfiles = setmetatable({}, { __mode = "k" })
+
+--- A field profile (Config.gen.asteroidProfiles) with Default's values where it
+--- has none: resolved once, and returned as it is when passed again.
 ---@param profile table|string|nil
 ---@return table
 function AsteroidMeshPool.profile(profile)
@@ -197,17 +206,19 @@ function AsteroidMeshPool.profile(profile)
     if rawtype(profile) == "string" then profile = profiles[profile] end
     local base = profiles.Default
     if not profile or profile == base then return base end
-    local out = {}
+    local out = resolvedProfiles[profile]
+    if out then return out end
+    out = {}
     for k, v in pairs(base) do out[k] = v end
     for k, v in pairs(profile) do out[k] = v end
+    resolvedProfiles[profile], resolvedProfiles[out] = out, out
     return out
 end
 
 --- The variants a field of `profile` draws from: its palette, per size class so
 --- many meshes of the types its profile weights, each with a composition its
 --- materials weight and a surface of its own (the meshes are shared between
---- fields; the surfaces are the field's). A mesh that failed is replaced by a
---- legacy one.
+--- fields; the surfaces are the field's). A mesh that failed is left out.
 ---@param profile table|string|nil
 ---@param seed integer
 ---@return AsteroidVariantSet
@@ -243,42 +254,22 @@ function AsteroidMeshPool:beltSet(profile, seed)
                         surface = AsteroidProcMesh.rollSurface(rng:get31(), composition, profile.albedo),
                     },
                 }
-            else
-                variants[#variants + 1] = { lodMesh = self:getFromSeed(seed + #variants), sizeClass = cls }
             end
         end
     end
+    assert(#variants > 0, "AsteroidMeshPool: no procedural asteroid mesh could be built")
     Log.Info("AsteroidMeshPool: field palette %s: %d variants in %.0f ms", profile.name or "?", #variants, t0:getElapsedMs())
-    return AsteroidVariantSet("procedural", variants)
+    return AsteroidVariantSet(variants)
 end
 
-local function proceduralSet(self)
-    return self:beltSet(Config.gen.asteroidProfiles.Default, Config.gen.asteroids.pool.seed)
-end
-
---- The variants a use draws from (built once per style and shared).
----@param use string|nil see styleFor
----@param style string|nil forces a style
+--- The Default profile's variants, for rocks that belong to no field (ore
+--- fields, benchmarks); built once and shared.
 ---@return AsteroidVariantSet
-function AsteroidMeshPool:variantSet(use, style)
-    style = style or AsteroidMeshPool.styleFor(use)
-    self.sets = self.sets or {}
-    local set = self.sets[style]
-    if not set then
-        if style == "procedural" then
-            local ok, res = pcall(proceduralSet, self)
-            if ok then
-                set = res
-            else
-                Log.Warn("AsteroidMeshPool: procedural pool failed (%s), using legacy", tostring(res))
-                set = legacySet(self)
-            end
-        else
-            set = legacySet(self)
-        end
-        self.sets[style] = set
+function AsteroidMeshPool:variantSet()
+    if not self.set then
+        self.set = self:beltSet(Config.gen.asteroidProfiles.Default, Config.gen.asteroids.pool.seed)
     end
-    return set
+    return self.set
 end
 
 return AsteroidMeshPool

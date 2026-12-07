@@ -78,7 +78,6 @@ local ids = {
     "StationShowcase",
     "MoonShowcase",
     "PlanetShowcase",
-    "AsteroidShowcase",
     "PhysicsTest",
     "CameraTest",
 }

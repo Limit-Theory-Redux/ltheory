@@ -4,7 +4,6 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local CelestialEntities   = require("Modules.CelestialObjects.Entities")
 local RenderComp          = require("Modules.Rendering.Components").Render
-local Materials           = require("Shared.Registries.Materials")
 local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local AsteroidOre         = require("Modules.CelestialObjects.Systems.AsteroidOre")
@@ -69,10 +68,7 @@ local function lodsOf(lodMesh)
     local lods = lodListOf[lodMesh]
     if not lods then
         lods = {}
-        for i, r in ipairs(AsteroidMeshPool.getLodRanges()) do
-            local mid = (r[1] + r[2]) * 0.5
-            lods[i] = lodMesh:get(mid * mid)
-        end
+        for i = 1, #AsteroidMeshPool.getLodRanges() do lods[i] = AsteroidMeshPool.meshAt(lodMesh, i) end
         lodListOf[lodMesh] = lods
     end
     return lods
@@ -296,29 +292,18 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
             -- mesh, so it is removed first: a component added over another would leave the old
             -- one in the registry's dense storage.
             entity:remove(RenderComp)
-            -- A belt drawn from a variant set shows the variant the set picks for
-            -- this rock (the same one its instanced draw showed)
-            local meshes = beltCmp:getLodMesh() or AsteroidMeshPool:getFromSeed(a.rotSeed)
-            local mesh, material, spots
-            -- The rotation its instanced draw showed: procedural belts spin (this system
-            -- keeps turning it, from the same clock), legacy ones only keep their start
-            local spin
-            local rotation = AsteroidSpinSystem.baseRotation(a.rotSeed)
+            -- The variant the belt's set picks for this rock (the one its instanced draw
+            -- showed), turning from the rotation it showed there, on the same clock
+            local set = beltCmp:getLodMesh()
+            local spin = entity:add(AsteroidSpinSystem.spinFor(a.rotSeed, a.scale, true))
+            local rotation = spin:rotationAt(AsteroidSpinSystem.clock())
+            local variant = set:pick(a.rotSeed, a.scale, a.ore)
+            local material = set:material(variant, a.ore, a.richness)
+            local spots = variant.veins and variant.veins.spots
             -- Its meshes by level of detail; the one drawn follows its size on screen
             -- (updateLods), starting coarse
-            local lods
-            if rawtype(meshes) == "table" and meshes.pick then
-                spin = entity:add(AsteroidSpinSystem.spinFor(a.rotSeed, a.scale, true))
-                rotation = spin:rotationAt(AsteroidSpinSystem.clock())
-                local variant = meshes:pick(a.rotSeed, a.scale, a.ore)
-                lods = lodsOf(variant.lodMesh)
-                material = meshes:material(variant, a.ore, a.richness)
-                spots = variant.veins and variant.veins.spots
-            else
-                lods = meshes and lodsOf(meshes)
-                material = Materials.Asteroid:instance()
-            end
-            mesh = lods and lods[#lods]
+            local lods = lodsOf(variant.lodMesh)
+            local mesh = lods[#lods]
             if mesh then
                 local meshmat = { mesh = mesh, material = material }
                 local render = entity:add(RenderComp({ meshmat }))
@@ -410,7 +395,6 @@ function AsteroidFieldSystem:updateLods()
     if not eye then return end
     local fov = CameraManager:getFov() * 0.5 * (math.pi / 180)
     local ppu = 720 / (2 * math.tan(fov))
-    local resolutions = Config.gen.asteroids.lodResolutions
     local perCell = Config.gen.asteroids.lodPixelsPerCell or 1.5
     local nFinest = 0
     for beltEntity, spawned in pairs(spawnedAsteroids) do
@@ -425,8 +409,7 @@ function AsteroidFieldSystem:updateLods()
                     local d2 = dx * dx + dy * dy + dz * dz
                     -- Its width on screen (pixels), in grid cells of `perCell` pixels
                     local cells = 2 * l.scale * ppu / math.sqrt(math.max(d2, 1e-12)) / perCell
-                    local li = #l.lods
-                    while li > 1 and (resolutions[li] or 0) < cells do li = li - 1 end
+                    local li = AsteroidMeshPool.lodFor(cells, #l.lods)
                     if li == 1 then
                         nFinest = nFinest + 1
                         finest[nFinest], finestD2[nFinest] = l, d2

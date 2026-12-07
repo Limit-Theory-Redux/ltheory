@@ -1,20 +1,23 @@
--- Asteroid gallery: the procedural asteroids (AsteroidProcMesh) next to the legacy ones, lit like a
--- studio (the star behind and above the camera as the key, point lights as fill and rim), as the
--- ship generators testbed does. Three views:
---   grid       a row per archetype (rubble, binary, elongated, cratered, shard, metallic) under the
---              legacy row, a column per seed (the procedural columns run small, small, medium,
---              medium, large, large); every rock at the same size
+-- Asteroid gallery: the procedural asteroids (AsteroidProcMesh), lit like a studio (the star
+-- behind and above the camera as the key, point lights as fill and rim), as the ship generators
+-- testbed does. Views:
+--   grid       a row per archetype (rubble, binary, elongated, cratered, shard, metallic), a column
+--              per seed (small, small, medium, medium, large, large); every rock at the same size
 --   turntable  one rock six times, turned to six sides (LTHEORY_ASTEROID_ROCK=<row>,<col>)
 --   close      one rock filling the frame (LTHEORY_ASTEROID_ROCK and LTHEORY_ASTEROID_VIEW=close)
+--   ores       one rock in each of the six ores
+--   palette    a field profile's palette (LTHEORY_ASTEROID_PROFILE, Default when unset)
+--   belt       the grid inside a small belt of that profile, drawn by the belt renderer as a
+--              star system's belt is
 -- LTHEORY_ASTEROID_TOUR=<dir> saves a turntable and a close-up of every rock of the grid into <dir>
 -- (<row>-<col>_<name>_turntable.png / _close.png) and quits.
 --
 -- Launch: ./bin/ltr.exe Testbeds/AsteroidGallery
 --         (or: cargo run -- Testbeds/AsteroidGallery)
 -- Camera: right mouse turns, the wheel zooms. Keys: numpad 6 4 next / previous rock (turntable),
--- numpad 5 the grid, numpad 0 close-up / turntable.
+-- numpad 5 the grid, numpad 0 close-up / turntable, numpad Enter the belt on / off.
 -- Environment: LTHEORY_ASTEROID_SEED=<n> the first column's seed (1 by default),
--- LTHEORY_ASTEROID_COLUMNS=<n> seeds per row (6), LTHEORY_ASTEROID_VIEW=grid|turntable|close|ores|palette,
+-- LTHEORY_ASTEROID_COLUMNS=<n> seeds per row (6), LTHEORY_ASTEROID_VIEW=grid|turntable|close|ores|palette|belt,
 -- LTHEORY_ASTEROID_ORE=<item> another ore on the close-up, LTHEORY_ASTEROID_CAM=<yaw,pitch> its camera angle.
 
 local Application             = require("States.Application")
@@ -23,6 +26,8 @@ local DrawEx                  = require("UI.DrawEx")
 local PhysicsComponents       = require("Modules.Physics.Components")
 local CelestialEntities       = require("Modules.CelestialObjects.Entities")
 local SolarSystemVisualizer   = require("Modules.CelestialObjects.Managers.SolarSystemVisualizer")
+local CelestialComponents     = require("Modules.CelestialObjects.Components")
+local AsteroidBeltRenderer    = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
 local CelestialLightingSystem = require("Modules.Rendering.Systems.CelestialLightingSystem")
 local RenderCoreSystem        = require("Modules.Rendering.Systems.RenderCoreSystem")
 local RenderComp              = require("Modules.Rendering.Components").Render
@@ -74,44 +79,37 @@ end
 
 -- Every rock of the grid: its mesh, its material and its name (generated once, up front)
 function AsteroidGalleryTestbed:buildRocks()
-    AsteroidMeshPool:init(8, 42)
-    self.rows = { "legacy" }
+    self.rows = {}
     for _, a in ipairs(AsteroidProcMesh.ARCHETYPES) do self.rows[#self.rows + 1] = a end
     self.rocks = {}
     local totalMs, count = 0, 0
     for r, kind in ipairs(self.rows) do
         for col = 1, COLUMNS do
-            local seed = self.seed + col * 7919 + r * 104729
+            -- (r + 1: the seeds the rocks had under the legacy row the grid once had on top)
+            local seed = self.seed + col * 7919 + (r + 1) * 104729
             local rock = { row = r, col = col, seed = seed }
-            if kind == "legacy" then
-                rock.lodMesh = AsteroidMeshPool:get(col)
-                rock.material = function() return Materials.Asteroid:instance() end
-                rock.name = string.format("legacy #%d", col)
-            else
-                local spec = AsteroidProcMesh.roll(seed, { archetype = kind, sizeClass = COLUMN_CLASS[(col - 1) % #COLUMN_CLASS + 1] })
-                local ok, lodMesh, stats = pcall(AsteroidProcMesh.generate, spec)
-                if ok then
-                    totalMs, count = totalMs + stats.ms, count + 1
-                    rock.lodMesh, rock.spec = lodMesh, spec
-                    -- Its ore, by its composition, in its veins
-                    local ore, richness = AsteroidOre.forComposition(seed, spec.composition)
-                    local veins = AsteroidOre.veinsFor(spec, stats.xform)
-                    rock.material = function(oreOverride)
-                        local m = Materials.AsteroidProc:instance()
-                        AsteroidProcMesh.writeSurface(m:params(), spec)
-                        AsteroidOre.writeMaterial(m, oreOverride or ore, richness, veins)
-                        m:commit()
-                        return m
-                    end
-                    rock.name = string.format("%s %s-type %s", kind, spec.composition, spec.sizeClass)
-                    rock.info = string.format("%s; %s, richness %.2f, %d vein roots", AsteroidProcMesh.describe(spec),
-                        Items:getDefinition(ore).name, richness, veins and #veins.spots or 0)
-                else
-                    Log.Warn("AsteroidGallery: [%d,%d] generation failed (%s), legacy shown", r, col, tostring(lodMesh))
-                    rock.lodMesh = AsteroidMeshPool:getFromSeed(seed)
-                    rock.material = function() return Materials.Asteroid:instance() end
-                    rock.name = kind .. " (failed: legacy)"
+            local spec = AsteroidProcMesh.roll(seed, { archetype = kind, sizeClass = COLUMN_CLASS[(col - 1) % #COLUMN_CLASS + 1] })
+            local ok, lodMesh, stats = pcall(AsteroidProcMesh.generate, spec)
+            if ok then
+                totalMs, count = totalMs + stats.ms, count + 1
+                rock.lodMesh, rock.spec = lodMesh, spec
+                -- Its ore, by its composition, in its veins
+                local ore, richness = AsteroidOre.forComposition(seed, spec.composition)
+                local veins = AsteroidOre.veinsFor(spec, stats.xform)
+                rock.material = function(oreOverride)
+                    local m = Materials.AsteroidProc:instance()
+                    AsteroidProcMesh.writeSurface(m:params(), spec)
+                    AsteroidOre.writeMaterial(m, oreOverride or ore, richness, veins)
+                    m:commit()
+                    return m
                 end
+                rock.name = string.format("%s %s-type %s", kind, spec.composition, spec.sizeClass)
+                rock.info = string.format("%s; %s, richness %.2f, %d vein roots", AsteroidProcMesh.describe(spec),
+                    Items:getDefinition(ore).name, richness, veins and #veins.spots or 0)
+            else
+                -- Left empty in the grid
+                Log.Warn("AsteroidGallery: [%d,%d] generation failed (%s)", r, col, tostring(lodMesh))
+                rock.name = kind .. " (failed)"
             end
             self.rocks[#self.rocks + 1] = rock
         end
@@ -132,6 +130,7 @@ function AsteroidGalleryTestbed:clearScene()
 end
 
 function AsteroidGalleryTestbed:place(rock, pos, rot, ore)
+    if not rock.lodMesh then return end
     local entity = CelestialEntities.Asteroid(rock.seed)
     local t = entity:get(PhysicsComponents.Transform)
     t:setPos(pos)
@@ -204,14 +203,49 @@ function AsteroidGalleryTestbed:showPalette()
     local rows = math.ceil(n / cols)
     for i, v in ipairs(set.variants) do
         local c, r = (i - 1) % cols, math.floor((i - 1) / cols)
-        local ore, richness
-        if v.spec then ore, richness = AsteroidOre.forComposition(self.seed + i, v.spec.composition) end
+        local ore, richness = AsteroidOre.forComposition(self.seed + i, v.spec.composition)
         local rock = { seed = self.seed + i, lodMesh = v.lodMesh,
             material = function() return set:material(v, ore, richness) end }
         self:place(rock, Position((c - (cols - 1) / 2) * SPACING, ((rows - 1) / 2 - r) * SPACING, 0), GRID_TURN)
     end
     self.camera:setAngles(0, 0)
     self.camera:setDistances({ distance = SPACING * math.max(rows, cols * 0.6) * 1.15, minDistance = RADIUS, maxDistance = 100, zoomRatio = 0.15 })
+end
+
+-- A belt through the grid's plane, round its middle, in the field profile LTHEORY_ASTEROID_PROFILE
+-- names: the profile's palette drawn by the belt renderer, as a star system's belt is
+local BELT_RADIUS, BELT_WIDTH = 60.0, 14.0
+
+function AsteroidGalleryTestbed:showBelt(on)
+    if self.belt then
+        if self.belt:isValid() then Registry:destroyEntity(self.belt) end
+        self.belt = nil
+    end
+    if not on then return end
+    local profile = AsteroidMeshPool.profile(os.getenv("LTHEORY_ASTEROID_PROFILE"))
+    local set = AsteroidMeshPool:beltSet(profile, self.seed)
+    local asteroids = AsteroidBeltRenderer.generateBeltAsteroids({
+        orbitRadius = BELT_RADIUS, width = BELT_WIDTH, count = 6000, inclination = 0,
+        seed = self.seed, minScale = 0.03, maxScale = 1.2, sizePower = profile.sizes.power,
+    })
+    -- The grid itself kept clear: rocks near it moved above or below it
+    local clear = SPACING * math.max(COLUMNS, #self.rows)
+    for _, a in ipairs(asteroids) do
+        local dx, dz = a.px - BELT_RADIUS, a.pz
+        if dx * dx + dz * dz < (clear * 0.7) ^ 2 and math.abs(a.py) < clear then
+            a.py = a.py + (a.py >= 0 and 1 or -1) * clear
+        end
+    end
+    AsteroidOre.assignBelt(asteroids, nil, self.seed, profile.ore)
+    local belt = CelestialEntities.AsteroidBelt(self.seed + 99)
+    -- Its ring passes through the grid's centre, running toward and away from the camera
+    belt:get(PhysicsComponents.Transform):setPos(Position(-BELT_RADIUS, 0, 0))
+    belt:add(CelestialComponents.AsteroidBeltData(asteroids, BELT_RADIUS, BELT_WIDTH, set))
+    local render = belt:get(RenderComp)
+    if not render then render = belt:add(RenderComp()) end
+    render:setRenderFn(AsteroidBeltRenderer.createRenderFn(asteroids, set))
+    render:setVisible(true)
+    self.belt = belt
 end
 
 function AsteroidGalleryTestbed:showClose(index)
@@ -311,7 +345,10 @@ function AsteroidGalleryTestbed:onInit()
     elseif view == "ores" then self:showOres(index)
     elseif view == "palette" then self:showPalette()
     elseif view == "close" then self:showClose(index)
-    else self:showGrid() end
+    else
+        self:showGrid()
+        self:showBelt(view == "belt")
+    end
 end
 
 function AsteroidGalleryTestbed:nextTourStep()
@@ -337,6 +374,8 @@ function AsteroidGalleryTestbed:onInput(data)
         self:showTurntable(((self.current or 1) - 2) % n + 1)
     elseif Input:isPressed(Button.KeyboardNumpad5) then
         self:showGrid()
+    elseif Input:isPressed(Button.KeyboardNumpadEnter) then
+        self:showBelt(not self.belt)
     elseif Input:isPressed(Button.KeyboardNumpad0) and self.current then
         if self.view == "close" then self:showTurntable(self.current) else self:showClose(self.current) end
     end
@@ -358,7 +397,7 @@ function AsteroidGalleryTestbed:onRender(data)
     else
         lines = { "Asteroid gallery (rows from the top):" }
         for row, kind in ipairs(self.rows) do lines[#lines + 1] = string.format("%d  %s", row, kind) end
-        lines[#lines + 1] = "columns: small, small, medium, medium, large, large (procedural rows)"
+        lines[#lines + 1] = "columns: small, small, medium, medium, large, large"
     end
     self:immediateUI(function()
         for i, line in ipairs(lines) do
