@@ -43,8 +43,11 @@ function DebrisFieldSystem:registerVars()
     self.rng = RNG.Create(7741)
     self.maxChunks = 400
     self.maxPooled = 128
-    -- Seconds between top-ups of trimmed fields (`topUp`).
+    -- Seconds between top-ups of trimmed fields (`topUp`), and until the next.
     self.topUpS = 1.0
+    self.untilTopUp = 0
+    -- Frames counted, for moving far fields in turn.
+    self.frame = 0
     -- A field no wreck takes over (a scene without wrecks: a testbed's target) goes after this long.
     self.unclaimedS = 600
     self.chunkCount = 0
@@ -274,11 +277,11 @@ function DebrisFieldSystem:keelOf(field)
     return data and data.chunks[1]
 end
 
----Places a field's built pieces where they have drifted to by now.
----@param data DebrisFieldComponent
 -- Scratch values `place` fills in for each piece (no allocation per piece and frame).
 local scratchPos, scratchRot = Position(0, 0, 0), Quat.Identity()
 
+---Places a field's built pieces where they have drifted to by now.
+---@param data DebrisFieldComponent
 function DebrisFieldSystem:place(data)
     local t = data:getAge()
     local mx, my, mz = middle(data)
@@ -327,12 +330,12 @@ end
 function DebrisFieldSystem:onPreRender(e)
     if #self.fields == 0 then return end
     self.profiler:start()
-    self.frame = (self.frame or 0) + 1
+    self.frame = self.frame + 1
     local frame = self.frame
     local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
     -- Now and then, the built fields short of pieces (trimmed for nearer ones) get them back,
     -- nearest first, as the camera moves.
-    self.untilTopUp = (self.untilTopUp or 0) - (e and e:deltaTime() or 0)
+    self.untilTopUp = self.untilTopUp - (e and e:deltaTime() or 0)
     if self.untilTopUp <= 0 then
         self.untilTopUp = self.topUpS
         self:topUp()
