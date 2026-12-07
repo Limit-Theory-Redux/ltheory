@@ -37,8 +37,7 @@ local MapData = Class("MapData", function(self, graph, model, here)
         self.planeY = self.planeY + (s.z or 0)
     end
     self.planeY = self.count > 0 and self.planeY / self.count or 0
-    self.medianLink = graph.medianLink and graph.medianLink > 0 and graph.medianLink or self:estimateLink()
-    self.radius = graph.radius and graph.radius > 0 and graph.radius or self:extent()
+    self.medianLink, self.radius = graph.medianLink, graph.radius
     self.flat = (graph.dims or 2) < 3
     for i, s in ipairs(graph.systems) do self.names[i] = self:nameOf(i, s) end
     self.hops = here and graph:hopsFrom(here) or {}
@@ -46,22 +45,6 @@ local MapData = Class("MapData", function(self, graph, model, here)
     self:deriveSecurity()
     self:deriveRemnants()
 end)
-
----The galaxy's link length about (when the graph does not say it).
-function MapData:estimateLink()
-    local total, n = 0, 0
-    for _, l in ipairs(self.graph.links) do
-        total, n = total + (l.length or self.graph:distance(l.a, l.b)), n + 1
-    end
-    return n > 0 and total / n or 1
-end
-
----The galaxy's radius about (when the graph does not say it).
-function MapData:extent()
-    local r = 0
-    for i = 1, self.count do r = math.max(r, math.sqrt(self.px[i] ^ 2 + self.pz[i] ^ 2)) end
-    return math.max(r, 1)
-end
 
 ---A system's name: the history's, the galaxy's, else its cluster's with a number.
 function MapData:nameOf(i, s)
