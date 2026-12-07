@@ -258,10 +258,8 @@ function LimitTheoryRedux:createMenuBackground()
     self:updateMenuCamera(0)
 
     -- Attract mode: the cinematic camera films the menu's star system. Render
-    -- validation captures keep the fixed orbit (they must not depend on time),
-    -- unless LTHEORY_CINEMATIC asks for the director.
-    local capture = os.getenv('LTHEORY_CAPTURE') ~= nil
-    if Config.render.cinematic.attractMode and (not capture or os.getenv('LTHEORY_CINEMATIC')) then
+    -- validation captures keep the fixed orbit: they must not depend on time.
+    if Config.render.cinematic.attractMode and not os.getenv('LTHEORY_CAPTURE') then
         CinematicDirector:start(true)
     end
 end
@@ -1011,7 +1009,7 @@ function LimitTheoryRedux:onRender(data)
         -- core first; the HmGui pages draw on top via Gui:draw below.
         if self.menuWorld then
             if CinematicDirector:isActive() then
-                CinematicDirector:update()
+                CinematicDirector:update(self.realDt or 0)
             else
                 self:updateMenuCamera(data:deltaTime())
             end
@@ -1024,7 +1022,7 @@ function LimitTheoryRedux:onRender(data)
         return
     end
 
-    CinematicDirector:update()
+    CinematicDirector:update(self.realDt or 0)
     CelestialLightingSystem:update(self.starEntity)
     local overlay = self:updateAutopilotOverlay()
 
@@ -1131,6 +1129,8 @@ function LimitTheoryRedux:onInput(data)
     local now = Engine:getTime()
     local realDt = self.lastInputTime and (now - self.lastInputTime) or 0
     self.lastInputTime = now
+    -- The render of the frame keeps it (the cinematic camera)
+    self.realDt = realDt
 
     if self:handleAppInput() then return end
 
@@ -1267,7 +1267,6 @@ function LimitTheoryRedux:handleFilmingInput(realDt)
     PhotoActions.Toggle:update(realDt)
     PhotoActions.Cinematic:update(realDt)
     PhotoActions.NextShot:update(realDt)
-    self:runPhotoScript()
 
     local free = not self.pauseMenuOpen and self.mapMode == 0
     if PhotoActions.Toggle:isPressed() and (free or PhotoModeSystem:isActive()) then
@@ -1307,36 +1306,6 @@ function LimitTheoryRedux:resumeFlightCamera()
     self.player:setInputBlocked(false)
     self.player:setMode(self.player:getMode())
     if self.dockedView then CursorManager:free() end
-end
-
---- Scripted photo runs (captures, checks): LTHEORY_PHOTO=<frame>[:<actions>]
---- opens photo mode at that game frame, then does the comma-separated
---- PhotoModeSystem actions one a frame; `~<n>` waits n frames
---- (e.g. "60:Grade,Letterbox,~30,FocusPick").
---- LTHEORY_CINEMATIC_GAME=<frame> starts the cinematic camera at that frame.
-function LimitTheoryRedux:runPhotoScript()
-    self.photoFrame = (self.photoFrame or 0) + 1
-    if self.photoScript == nil then
-        local spec = os.getenv('LTHEORY_PHOTO') or ''
-        local frame, actions = spec:match('^(%d+):?(.*)$')
-        self.photoScript = { frame = tonumber(frame), actions = {} }
-        for name in (actions or ''):gmatch('[^,]+') do table.insert(self.photoScript.actions, name) end
-        self.photoScript.cinematic = tonumber(os.getenv('LTHEORY_CINEMATIC_GAME') or '')
-    end
-    local script = self.photoScript
-    if script.cinematic and self.photoFrame == script.cinematic then CinematicDirector:start() end
-    if not script.frame or self.photoFrame < script.frame then return end
-    if self.photoFrame == script.frame then
-        PhotoModeSystem:enter(self.playerShip)
-    elseif (script.waitUntil or 0) <= self.photoFrame and #script.actions > 0 then
-        local action = table.remove(script.actions, 1)
-        local wait = tonumber(action:match('^~(%d+)$'))
-        if wait then
-            script.waitUntil = self.photoFrame + wait
-        else
-            PhotoModeSystem:act(action)
-        end
-    end
 end
 
 --- PreSim: bookkeeping, then the writers of the ships' control input.

@@ -159,7 +159,7 @@ function BattleTestbed:createScene()
     self.world = Physics.Create()
     self.world:setLengthUnit(tuning.lengthUnit)
     self.world:setContactNaturalFrequency(tuning.contactNaturalFrequency)
-    self.skybox = Skybox.Create(SEED)
+    self.skybox = Skybox.Create(SEED, true) -- the star below lights the scene
 
     local star = CelestialEntities.Star(SEED)
     local transform = star:get(PhysicsComponents.Transform)
@@ -412,7 +412,7 @@ end
 
 ---@param data EventData
 function BattleTestbed:onRender(data)
-    CinematicDirector:update()
+    CinematicDirector:update(data:deltaTime())
     CelestialLightingSystem:update(self.star)
     RenderCoreSystem:render(data)
     if CinematicDirector:isActive() then return end

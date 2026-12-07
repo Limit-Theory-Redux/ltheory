@@ -74,11 +74,6 @@ function CameraManager:setSteady(steady)
     self.steady = steady
 end
 
----@return number|nil degrees the field of view override, nil when there is none
-function CameraManager:getFovOverride()
-    return self.fovOverride
-end
-
 ---@param degrees number added to the field of view setting (0: none)
 function CameraManager:setFovOffset(degrees)
     self.fovOffset = degrees

@@ -1,6 +1,6 @@
 local Registry            = require("Core.ECS.Registry")
 local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
-local CameraEntity        = require("Modules.Cameras.Entities").Camera
+local FilmCamera          = require("Modules.Cameras.Managers.FilmCamera")
 local CinematicShot       = require("Modules.Cameras.Managers.CinematicShot")
 local RenderCoreSystem    = require("Modules.Rendering.Systems.RenderCoreSystem")
 local PhysicsComponents   = require("Modules.Physics.Components")
@@ -14,7 +14,8 @@ local ExplosionEffect     = require("Modules.Constructs.Components.ExplosionEffe
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 
 local V = CinematicShot.vec
-local CAMERA_NAME = "CinematicCamera"
+-- Seconds of film one frame moves at most
+local MAX_DT = 0.1
 -- Subjects remembered as filmed, for the repeat penalty
 local MEMORY = 4
 
@@ -50,9 +51,7 @@ end)
 ---@private
 function CinematicDirector:registerVars()
     self.active = false
-    ---@type Entity|nil
-    self.camera = nil
-    self.previousCamera = nil
+    self.film = FilmCamera("CinematicCamera")
     ---@type CinematicShot|nil
     self.shot = nil
     self.shotTime = 0
@@ -67,7 +66,6 @@ function CinematicDirector:registerVars()
     self.blendTime = 0
     -- The camera as last placed
     self.eye, self.look, self.up, self.fov = nil, nil, nil, 50
-    self.lastTime = nil
     self.attract = false
 end
 
@@ -81,7 +79,6 @@ end
 function CinematicDirector:start(attract)
     if self.active then return end
     self.attract = attract == true
-    self.previousCamera = CameraManager:getActiveCameraName()
     local eye = CameraManager:getEye()
     local fwd = CameraManager:getForward()
     self.eye = { x = eye.x, y = eye.y, z = eye.z }
@@ -89,13 +86,10 @@ function CinematicDirector:start(attract)
     self.up = { x = 0, y = 1, z = 0 }
     self.fov = CameraManager:getFov()
 
-    self:ensureCamera()
-    CameraManager:setActiveCamera(CAMERA_NAME)
-    CameraManager:setSteady(true)
+    self.film:take()
     self.active = true
     self.shot = nil
     self.scanTimer = 0
-    self.lastTime = nil
     self:applyLook()
     Log.Info("CinematicDirector: on%s", self.attract and " (attract)" or "")
 end
@@ -105,32 +99,15 @@ function CinematicDirector:stop()
     if not self.active then return end
     self.active = false
     self.shot = nil
-    local fx = RenderCoreSystem:getPhotoFx()
-    fx.active, fx.dof = false, false
-    CameraManager:setFovOverride(nil)
-    CameraManager:setSteady(false)
-    if self.previousCamera and CameraManager:hasCamera(self.previousCamera) then
-        CameraManager:setActiveCamera(self.previousCamera)
-    end
+    self.film:release()
     Log.Info("CinematicDirector: off")
 end
 
 --- Forgets the camera (its entity goes with the scene).
 function CinematicDirector:reset()
     if self.active then self:stop() end
-    if self.camera then
-        if CameraManager:hasCamera(CAMERA_NAME) then CameraManager:unregisterCamera(CAMERA_NAME) end
-        if Registry:hasEntity(self.camera) then Registry:destroyEntity(self.camera) end
-    end
-    self.camera = nil
+    self.film:reset()
     self.recent = {}
-end
-
----@private
-function CinematicDirector:ensureCamera()
-    if self.camera and Registry:hasEntity(self.camera) then return end
-    self.camera = CameraEntity()
-    CameraManager:registerCamera(CAMERA_NAME, self.camera)
 end
 
 ---@private
@@ -362,7 +339,6 @@ function CinematicDirector:pickShot()
     if kind == "flyby" and V.len(state.velocity) * cfg.shotMin < state.radius * 4 then kind = "orbit" end
     local duration = self.rng:getUniformRange(cfg.shotMin, cfg.shotMax)
 
-    state.subjectRef = subject
     local shot = CinematicShot(kind, state, duration, self.rng)
     -- Ease from the current camera when the new shot films the same subject
     -- from near the same place; a new subject is a cut (a pan between two
@@ -385,21 +361,19 @@ end
 ---@private
 ---@param entity Entity
 function CinematicDirector:remember(entity)
-    local id = entity.id
-    for k, n in pairs(self.recent) do
-        if n <= 1 then self.recent[k] = nil else self.recent[k] = n - 1 end
+    for id, ago in pairs(self.recent) do
+        self.recent[id] = ago < MEMORY and ago + 1 or nil
     end
-    self.recent[id] = MEMORY
+    self.recent[entity.id] = 1
 end
 
 --- Advances the film: scans, changes shots, and places the camera. Call once a
---- frame before the scene renders; it keeps wall-clock time (it films a paused
---- sim too).
-function CinematicDirector:update()
+--- frame before the scene renders.
+---@param realDt number wall-clock seconds since the last frame (it films a paused sim too)
+function CinematicDirector:update(realDt)
     if not self.active then return end
-    local now = Engine:getTime()
-    local dt = self.lastTime and math.min(now - self.lastTime, 0.1) or 0
-    self.lastTime = now
+    -- A long frame (a hitch) moves the shot no further than this
+    local dt = math.min(realDt, MAX_DT)
     local cfg = Config.render.cinematic
 
     self.scanTimer = self.scanTimer - dt
@@ -441,7 +415,7 @@ end
 --- puts the subject off the centre: the camera turns the other way.
 ---@private
 function CinematicDirector:place(eye, look, up, fov, state)
-    local transform = self.camera:get(PhysicsComponents.Transform)
+    local transform = self.film.entity:get(PhysicsComponents.Transform)
     transform:setPos(Position(eye.x, eye.y, eye.z))
     local cfg = Config.render.cinematic
     local offset = (self.attract and cfg.attractLook or cfg.look).frameOffset
@@ -460,12 +434,6 @@ function CinematicDirector:place(eye, look, up, fov, state)
     CameraManager:setFovOverride(fov)
     local fx = RenderCoreSystem:getPhotoFx()
     fx.focus = math.max(V.len(V.sub(state.center, eye)) - state.radius * 0.3, 1e-6)
-end
-
---- What the camera films now, for a caption: the subject's kind, or nil.
----@return string|nil
-function CinematicDirector:getShotKind()
-    return self.shot and self.shotSubject and self.shotSubject.kind or nil
 end
 
 return CinematicDirector()
