@@ -1,6 +1,6 @@
 local Registry            = require("Core.ECS.Registry")
 local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
-local CameraEntity        = require("Modules.Cameras.Entities").Camera
+local FilmCamera          = require("Modules.Cameras.Managers.FilmCamera")
 local CinematicShot       = require("Modules.Cameras.Managers.CinematicShot")
 local RenderCoreSystem    = require("Modules.Rendering.Systems.RenderCoreSystem")
 local PhysicsComponents   = require("Modules.Physics.Components")
@@ -14,7 +14,6 @@ local ExplosionEffect     = require("Modules.Constructs.Components.ExplosionEffe
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 
 local V = CinematicShot.vec
-local CAMERA_NAME = "CinematicCamera"
 -- Subjects remembered as filmed, for the repeat penalty
 local MEMORY = 4
 
@@ -50,9 +49,7 @@ end)
 ---@private
 function CinematicDirector:registerVars()
     self.active = false
-    ---@type Entity|nil
-    self.camera = nil
-    self.previousCamera = nil
+    self.film = FilmCamera("CinematicCamera")
     ---@type CinematicShot|nil
     self.shot = nil
     self.shotTime = 0
@@ -81,7 +78,6 @@ end
 function CinematicDirector:start(attract)
     if self.active then return end
     self.attract = attract == true
-    self.previousCamera = CameraManager:getActiveCameraName()
     local eye = CameraManager:getEye()
     local fwd = CameraManager:getForward()
     self.eye = { x = eye.x, y = eye.y, z = eye.z }
@@ -89,9 +85,7 @@ function CinematicDirector:start(attract)
     self.up = { x = 0, y = 1, z = 0 }
     self.fov = CameraManager:getFov()
 
-    self:ensureCamera()
-    CameraManager:setActiveCamera(CAMERA_NAME)
-    CameraManager:setSteady(true)
+    self.film:take()
     self.active = true
     self.shot = nil
     self.scanTimer = 0
@@ -105,32 +99,15 @@ function CinematicDirector:stop()
     if not self.active then return end
     self.active = false
     self.shot = nil
-    local fx = RenderCoreSystem:getPhotoFx()
-    fx.active, fx.dof = false, false
-    CameraManager:setFovOverride(nil)
-    CameraManager:setSteady(false)
-    if self.previousCamera and CameraManager:hasCamera(self.previousCamera) then
-        CameraManager:setActiveCamera(self.previousCamera)
-    end
+    self.film:release()
     Log.Info("CinematicDirector: off")
 end
 
 --- Forgets the camera (its entity goes with the scene).
 function CinematicDirector:reset()
     if self.active then self:stop() end
-    if self.camera then
-        if CameraManager:hasCamera(CAMERA_NAME) then CameraManager:unregisterCamera(CAMERA_NAME) end
-        if Registry:hasEntity(self.camera) then Registry:destroyEntity(self.camera) end
-    end
-    self.camera = nil
+    self.film:reset()
     self.recent = {}
-end
-
----@private
-function CinematicDirector:ensureCamera()
-    if self.camera and Registry:hasEntity(self.camera) then return end
-    self.camera = CameraEntity()
-    CameraManager:registerCamera(CAMERA_NAME, self.camera)
 end
 
 ---@private
@@ -440,7 +417,7 @@ end
 --- puts the subject off the centre: the camera turns the other way.
 ---@private
 function CinematicDirector:place(eye, look, up, fov, state)
-    local transform = self.camera:get(PhysicsComponents.Transform)
+    local transform = self.film.entity:get(PhysicsComponents.Transform)
     transform:setPos(Position(eye.x, eye.y, eye.z))
     local cfg = Config.render.cinematic
     local offset = (self.attract and cfg.attractLook or cfg.look).frameOffset

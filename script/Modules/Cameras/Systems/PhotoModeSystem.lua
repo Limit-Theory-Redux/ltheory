@@ -1,6 +1,6 @@
 local Registry             = require("Core.ECS.Registry")
 local CameraManager        = require("Modules.Cameras.Managers.CameraManager")
-local CameraEntity         = require("Modules.Cameras.Entities").Camera
+local FilmCamera           = require("Modules.Cameras.Managers.FilmCamera")
 local CameraDataComponent  = require("Modules.Cameras.Components.CameraDataComponent")
 local FreeCameraController = require("Modules.Cameras.Managers.CameraControllers.FreeCameraController")
 local RenderCoreSystem     = require("Modules.Rendering.Systems.RenderCoreSystem")
@@ -9,8 +9,6 @@ local CelestialComponents  = require("Modules.CelestialObjects.Components")
 local PhotoActions         = require("Input.ActionBindings.PhotoActions")
 local CursorManager        = require("Input.CursorManager")
 local ScaleConfig          = require("Config.Gen.UniverseScaleConfig")
-
-local CAMERA_NAME = "PhotoCamera"
 
 -- Vignette strengths to cycle through (nil = the Graphics setting's)
 local VIGNETTES = { false, 0.0, 0.45, 0.8 }
@@ -47,12 +45,9 @@ end)
 ---@private
 function PhotoModeSystem:registerVars()
     self.active = false
-    ---@type Entity|nil
-    self.camera = nil
-    ---@type FreeCameraController|nil
+    self.film = FilmCamera("PhotoCamera")
+    ---@type FreeCameraController|nil the film camera's, made with its entity
     self.controller = nil
-    ---@type string|nil the camera that was active before photo mode
-    self.previousCamera = nil
     self.wasPaused = false
     self.panelShown = true
     self.fov = Config.render.camera.fov
@@ -83,9 +78,7 @@ function PhotoModeSystem:enter(subject)
     if self.active then return end
     local eye = CameraManager:getEye()
     local rot = CameraManager:getViewRot()
-    self.previousCamera = CameraManager:getActiveCameraName()
-
-    self:ensureCamera()
+    self:ensureController()
     self.controller:place(eye, rot)
 
     -- The subject sets the first focus and how fast the camera flies: a ship
@@ -95,10 +88,9 @@ function PhotoModeSystem:enter(subject)
     local scale = focus or 1
     self.controller.moveSpeed = math.max(scale * cfg.speedPerDistance, 1e-4)
 
-    CameraManager:setActiveCamera(CAMERA_NAME)
     self.fov = CameraManager:getFov()
+    self.film:take()
     CameraManager:setFovOverride(self.fov)
-    CameraManager:setSteady(true)
 
     self.wasPaused = GameState.paused
     GameState:Pause()
@@ -122,24 +114,18 @@ end
 function PhotoModeSystem:exit()
     if not self.active then return end
     self.active = false
-    local fx = RenderCoreSystem:getPhotoFx()
-    fx.active = false
-    fx.dof = false
-    CameraManager:setFovOverride(nil)
-    CameraManager:setSteady(false)
-    if self.previousCamera and CameraManager:hasCamera(self.previousCamera) then
-        CameraManager:setActiveCamera(self.previousCamera)
-    end
+    self.film:release()
     if not self.wasPaused then GameState:Unpause() end
     Log.Info("PhotoModeSystem: off")
 end
 
+--- The free-fly controller of the film camera, made with a new camera entity.
 ---@private
-function PhotoModeSystem:ensureCamera()
-    if self.camera and Registry:hasEntity(self.camera) then return end
+function PhotoModeSystem:ensureController()
+    local entity = self.film:ensure()
+    if self.controller and self.controller.entity == entity then return end
     local cfg = Config.render.photo.camera
-    self.camera = CameraEntity()
-    self.controller = FreeCameraController(self.camera, {
+    self.controller = FreeCameraController(entity, {
         moveSpeed        = 1,
         fastMultiplier   = cfg.fastMultiplier,
         slowMultiplier   = cfg.slowMultiplier,
@@ -147,18 +133,14 @@ function PhotoModeSystem:ensureCamera()
         mouseSensitivity = cfg.mouseSensitivity,
         wallClock        = true,
     })
-    self.camera:get(CameraDataComponent):setController(self.controller)
-    CameraManager:registerCamera(CAMERA_NAME, self.camera)
+    entity:get(CameraDataComponent):setController(self.controller)
 end
 
 --- Forgets the camera (its entity goes with the scene): the next photo mode makes a new one.
 function PhotoModeSystem:reset()
     if self.active then self:exit() end
-    if self.camera then
-        if CameraManager:hasCamera(CAMERA_NAME) then CameraManager:unregisterCamera(CAMERA_NAME) end
-        if Registry:hasEntity(self.camera) then Registry:destroyEntity(self.camera) end
-    end
-    self.camera, self.controller = nil, nil
+    self.film:reset()
+    self.controller = nil
 end
 
 --- The look's cycling settings onto `photoFx`.
@@ -306,7 +288,7 @@ function PhotoModeSystem:focusAlong(eye, dir)
     -- depth of its centre along the ray; a planet's surface is its sphere.
     local best, bestName, bestFocus = math.huge, nil, nil
     local function test(entity, center, radius, name, onSurface)
-        if entity == self.camera or radius <= 0 then return end
+        if entity == self.film.entity or radius <= 0 then return end
         local rel = center:relativeTo(eye)
         local oc = Vec3f(-rel.x, -rel.y, -rel.z)
         local t = CameraManager:raySphereIntersect(oc, dir, Vec3f(0, 0, 0), radius)
