@@ -413,8 +413,9 @@ local finest, finestD2 = {}, {}
 --- belt's rocks measure it), with at most `fieldFinestMax` at the finest at once,
 --- the nearest first.
 function AsteroidFieldSystem:updateLods()
+    -- No camera (a headless test, a start not yet past its loading): no screen to measure on.
+    if not CameraManager:getActiveCameraEntity() then return end
     local eye = CameraManager:getEye()
-    if not eye then return end
     local fov = CameraManager:getFov() * 0.5 * (math.pi / 180)
     local ppu = 720 / (2 * math.tan(fov))
     local perCell = Config.gen.asteroids.lodPixelsPerCell or 1.5
