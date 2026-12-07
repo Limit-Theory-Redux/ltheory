@@ -282,13 +282,15 @@ local scratchPos, scratchRot = Position(0, 0, 0), Quat.Identity()
 
 ---Places a field's built pieces where they have drifted to by now.
 ---@param data DebrisFieldComponent
-function DebrisFieldSystem:place(data)
+---@param limit integer|nil Only its first `limit` pieces (nil: all)
+function DebrisFieldSystem:place(data, limit)
     local t = data:getAge()
     local mx, my, mz = middle(data)
     local out = (1 - math.exp(-SPREAD_DRAG * t)) / SPREAD_DRAG
     local kicked = KICK_S * (1 - math.exp(-t / KICK_S))
     local rotation, scale = data.rotation, data.scale
-    for i, chunk in ipairs(data.chunks) do
+    for i = 1, math.min(limit or #data.chunks, #data.chunks) do
+        local chunk = data.chunks[i]
         local motion = data.motions[i]
         -- Where the piece was on the hull, turned as the hull was, and its body: worked out once.
         if not motion.ox then
@@ -347,9 +349,11 @@ function DebrisFieldSystem:onPreRender(e)
             self:remove(field)
         elseif data then
             -- Far from the camera, a field moves every `FAR_EVERY`th frame (in turn): its pieces
-            -- drift slowly, and are small on screen.
-            if data:isBuilt() and (far(data, eye) == false or (frame + #kept) % FAR_EVERY == 0) then
-                self:place(data)
+            -- drift slowly, and are small on screen. Its largest piece moves every frame: it is its
+            -- wreck's body, which presence puts back at the field's middle each step.
+            if data:isBuilt() then
+                local all = far(data, eye) == false or (frame + #kept) % FAR_EVERY == 0
+                self:place(data, not all and 1 or nil)
             end
             kept[#kept + 1] = field
         end
