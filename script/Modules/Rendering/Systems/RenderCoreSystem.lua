@@ -1975,7 +1975,6 @@ function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label)
     end
     p.volumeCount = n
     p.time = Engine:getTime() % 1000
-    p.debug = os.getenv('LTHEORY_GAS_DEBUG') == '1' and 1 or 0
     p.march.x, p.march.y, p.march.z = q.stepRadii, q.skip, q.temporal and (targets.frame % 2) or -1
     p.atlasSize.x, p.atlasSize.y, p.atlasSize.z = HullFieldAtlas.size()
     local fields = self.travelVolumeFields

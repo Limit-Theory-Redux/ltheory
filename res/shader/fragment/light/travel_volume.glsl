@@ -48,7 +48,6 @@ in vec3 worldDir;
 layout(std140) uniform Params {
     float time;          // seconds (wrapped)
     int volumeCount;
-    float debug;         // 1: show the hull fields (red inside a hull, green near one) instead
     vec4 march;          // x a step (hull radii), y a step through empty space (steps), z the checkerboard half marched this frame (-1: all), w the residual's length (half lengths)
     vec4 atlasSize;      // xyz the hull field atlas's size (cells)
     vec4 fieldRange;     // x the lowest distance a field holds (radii), y its span; z the residual's density
@@ -337,11 +336,6 @@ float volumeGas(int k, vec3 p, vec4 cyl, float rad, out vec3 col) {
   vec3 d = p - o;
   // Mesh space: x right, y up, z toward the tail.
   vec3 lp = vec3(dot(d, Rt), dot(d, U), -dot(d, F)) / scale;
-  if (debug > 0.5) {
-    float sdd = hullNormal(k, lp).w;
-    col = sdd < 0.0 ? vec3(0.4, 0.0, 0.0) : sdd < 0.3 ? vec3(0.0, 0.08, 0.0) : vec3(0.0);
-    return sdd < 0.3 ? 1.0 / (Rm * scale) : 0.0;
-  }
   float u = (zc - lp.z) / Lm;
   float x = (lp.x - fieldLo[k].w) / Rm, y = (lp.y - fieldHi[k].w) / Rm;
   float rho = length(vec2(x, y));

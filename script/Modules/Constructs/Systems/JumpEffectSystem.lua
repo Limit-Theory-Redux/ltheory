@@ -32,7 +32,6 @@ end)
 
 -- The shader's shapes (effect/jumpfx_draw.glsl).
 local Shape = { Streak = 2, Flare = 4 }
-JumpEffectSystem.Shape = Shape
 
 function JumpEffectSystem:registerVars()
     ---@type table<integer, Entity> Ship id -> ship, the ships whose drive is spooling up

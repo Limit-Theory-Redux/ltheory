@@ -16,7 +16,7 @@
 //   drawUser[0]: xyz the ship's centre (camera-relative), w its radius
 //   drawUser[1]: xyz the ship's forward, w inflate (the vertex stage's)
 //   drawUser[2]: xyz the ship's right, w stretch (the vertex stage's)
-//   drawUser[3]: x strength (0..1), y seconds (wrapped), z seed, w flash (0..1, the snaps' burst)
+//   drawUser[3]: x strength (0..1), y seconds (wrapped), z seed
 //   drawUser[4]: x how far it has disintegrated (0 whole .. 1 gone)
 
 #define center (drawUser[0].xyz)
@@ -26,7 +26,6 @@
 #define strength (drawUser[3].x)
 #define time (drawUser[3].y)
 #define seed (drawUser[3].z)
-#define flash (drawUser[3].w)
 #define dissolve (drawUser[4].x)
 
 // Lanes round the axis, per layer.
@@ -118,6 +117,6 @@ void main() {
   float ripple = 0.35 + 0.65 * smoothNoise(vec3(along * 2.5 + time * 6.0, ang * 2.0, seed));
   c += vec3(0.3, 0.55, 1.4) * rim * ripple * 0.25 * (1.0 - dissolve);
 
-  c *= strength * (1.0 + 3.0 * flash);
+  c *= strength;
   outColor = vec4(c, 1.0);
 }
