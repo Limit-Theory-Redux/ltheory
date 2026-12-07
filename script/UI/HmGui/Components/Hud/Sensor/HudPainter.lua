@@ -26,18 +26,18 @@ function HudPainter.new()
     local lookNames, definedScale = {}, nil
     local style = Style.STYLE
 
-local function defineLooks(scale)
-    if definedScale == scale then return end
-    definedScale = scale
-    for key, values in pairs(style.looks) do
-        local scaled = {}
-        for param, value in pairs(values) do
-            scaled[param] = SCALED_LOOK_PARAMS[param] and value * scale or value
+    local function defineLooks(scale)
+        if definedScale == scale then return end
+        definedScale = scale
+        for key, values in pairs(style.looks) do
+            local scaled = {}
+            for param, value in pairs(values) do
+                scaled[param] = SCALED_LOOK_PARAMS[param] and value * scale or value
+            end
+            lookNames[key] = lookPrefix .. key
+            UICore.Look.define(lookNames[key], scaled)
         end
-        lookNames[key] = lookPrefix .. key
-        UICore.Look.define(lookNames[key], scaled)
     end
-end
 
     local s, ax, ay = 1, 0, 0
     local function X(x) return ax + x * s end
@@ -63,7 +63,11 @@ end
         Gui:setFixedSize(w, h)
         Gui:setPosition(left, top)
         Gui:setStrokeLook(lookNames[look or "line"])
-        if dash then Gui:setStrokeDash(dash[1] * s, dash[2] * s, (dash[3] or 0) * s) else Gui:setStrokeRoundCaps(true) end
+        if dash then
+            Gui:setStrokeDash(dash[1] * s, dash[2] * s, (dash[3] or 0) * s)
+        else
+            Gui:setStrokeRoundCaps(true)
+        end
     end
 
     local function polyline(c, alpha, width, points, look, dash)
@@ -129,9 +133,9 @@ end
         Gui:setPosition(left, Y(y) - size * 1.15 * s)
         local halo = style.halo -- fainter text, fainter halo
         Gui:textOutlined(str, font(size), color(c, alpha), NO_OUTLINE, Color(halo.r, halo.g, halo.b, halo.a * alpha))
-        Gui:setAlignment(
-            align == "right" and AlignHorizontal.Right or align == "center" and AlignHorizontal.Center or AlignHorizontal.Left,
-            AlignVertical.Center)
+        local horizontal = align == "right" and AlignHorizontal.Right
+            or align == "center" and AlignHorizontal.Center or AlignHorizontal.Left
+        Gui:setAlignment(horizontal, AlignVertical.Center)
         Gui:endContainer()
     end
 
@@ -167,45 +171,68 @@ end
         image(iconTexture(name), size / ICON_FILL, alpha)
     end
 
-    --- Small icons in a box of size `z` round x, y.
-    local function icon(kind, x, y, z, c, alpha)
-        local w = 1.4
-        if kind == "bolt" then
-            polyline(c, alpha, w, { { x + 0.15 * z, y - z }, { x - 0.45 * z, y + 0.1 * z }, { x, y + 0.1 * z }, { x - 0.15 * z, y + z }, { x + 0.45 * z, y - 0.1 * z }, { x, y - 0.1 * z }, { x + 0.15 * z, y - z } })
-        elseif kind == "crate" then
+    --- Small icons in a box of size `z` round x, y, by name; their strokes
+    --- `w` wide.
+    local ICONS = {
+        bolt = function(x, y, z, c, alpha, w)
+            polyline(c, alpha, w, {
+                { x + 0.15 * z, y - z }, { x - 0.45 * z, y + 0.1 * z }, { x, y + 0.1 * z }, { x - 0.15 * z, y + z },
+                { x + 0.45 * z, y - 0.1 * z }, { x, y - 0.1 * z }, { x + 0.15 * z, y - z },
+            })
+        end,
+        crate = function(x, y, z, c, alpha, w)
             shape({ { -0.8, -0.6 }, { 0.8, -0.6 }, { 0.8, 0.7 }, { -0.8, 0.7 } }, x, y, z, c, alpha, w)
             line(c, alpha, w, x - 0.8 * z, y - 0.15 * z, x + 0.8 * z, y - 0.15 * z)
             line(c, alpha, w, x, y - 0.6 * z, x, y + 0.7 * z)
-        elseif kind == "page" then
+        end,
+        page = function(x, y, z, c, alpha, w)
             shape({ { -0.6, -0.85 }, { 0.6, -0.85 }, { 0.6, 0.85 }, { -0.6, 0.85 } }, x, y, z, c, alpha, w)
-            for _, v in ipairs({ -0.4, 0, 0.4 }) do line(c, alpha, w, x - 0.35 * z, y + v * z, x + 0.35 * z, y + v * z) end
-        elseif kind == "grid" then
+            for _, v in ipairs({ -0.4, 0, 0.4 }) do
+                line(c, alpha, w, x - 0.35 * z, y + v * z, x + 0.35 * z, y + v * z)
+            end
+        end,
+        grid = function(x, y, z, c, alpha, w)
             shape({ { -0.8, -0.8 }, { 0.8, -0.8 }, { 0.8, 0.8 }, { -0.8, 0.8 } }, x, y, z, c, alpha, w)
             for _, v in ipairs({ -0.27, 0.27 }) do
                 line(c, alpha, w, x + v * z, y - 0.8 * z, x + v * z, y + 0.8 * z)
                 line(c, alpha, w, x - 0.8 * z, y + v * z, x + 0.8 * z, y + v * z)
             end
-        elseif kind == "aim" then
+        end,
+        aim = function(x, y, z, c, alpha, w)
             round("ring", c, alpha, x, y, 0.6 * z)
             for _, d in ipairs({ { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } }) do
                 line(c, alpha, w, x + d[1] * 0.3 * z, y + d[2] * 0.3 * z, x + d[1] * z, y + d[2] * z)
             end
-        elseif kind == "bars" then
-            for i, hgt in ipairs({ 0.5, 1, 0.75 }) do rect(c, alpha, x + (i - 2) * 0.55 * z - 0.18 * z, y + 0.8 * z - hgt * 1.6 * z, 0.36 * z, hgt * 1.6 * z) end
-        elseif kind == "flame" then
+        end,
+        bars = function(x, y, z, c, alpha)
+            for i, hgt in ipairs({ 0.5, 1, 0.75 }) do
+                rect(c, alpha, x + (i - 2) * 0.55 * z - 0.18 * z, y + 0.8 * z - hgt * 1.6 * z, 0.36 * z, hgt * 1.6 * z)
+            end
+        end,
+        flame = function(x, y, z, c, alpha, w)
             line(c, alpha, w, x, y - z, x, y + z, "line", 140)
             line(c, alpha, w, x, y + z, x, y - z, "line", 140)
-        elseif kind == "eyeOff" then
+        end,
+        eyeOff = function(x, y, z, c, alpha, w)
             line(c, alpha, w, x - z, y, x + z, y, "line", 80)
             line(c, alpha, w, x + z, y, x - z, y, "line", 80)
             line(c, alpha, w, x - 0.8 * z, y + 0.8 * z, x + 0.8 * z, y - 0.8 * z)
-        elseif kind == "ping" then
+        end,
+        ping = function(x, y, z, c, alpha, w)
             arc(c, alpha, w, x, y + z, 0.45 * z, -48, 96)
             arc(c, alpha, w, x, y + z, 0.85 * z, -48, 96)
-        elseif kind == "chevrons" then
+        end,
+        chevrons = function(x, y, z, c, alpha, w)
             polyline(c, alpha, w, { { x - 0.7 * z, y - 0.05 * z }, { x, y - 0.7 * z }, { x + 0.7 * z, y - 0.05 * z } })
             polyline(c, alpha, w, { { x - 0.7 * z, y + 0.6 * z }, { x, y - 0.05 * z }, { x + 0.7 * z, y + 0.6 * z } })
-        end
+        end,
+    }
+
+    --- A small icon (ICONS) in a box of size `z` round x, y; none for an
+    --- unknown name.
+    local function icon(kind, x, y, z, c, alpha)
+        local draw = ICONS[kind]
+        if draw then draw(x, y, z, c, alpha, 1.4) end
     end
 
     return {

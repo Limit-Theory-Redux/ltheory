@@ -17,175 +17,214 @@ local contactColor, iconName, ghostAlpha = Style.contactColor, Style.iconName, S
 -- (1080p pixels, radius); on screen means this far inside the window's edge
 local MARKER_ICON, MARKER_BLOB, MARKER_MAX_SIZE, ON_SCREEN_MARGIN = 18, 12, 24, 20
 local BRACKET = { half = 30, arm = 10 }
+local CORNERS = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
 -- Off screen: the edge glow's length along the edge (each way) and its
 -- strength toward an unknown and a hostile contact, and how far inside the
 -- edge the edge markers and the target arrow sit
 local EDGE = { glow = 160, unknown = 0.45, hostile = 0.7, marker = 34, arrow = 64, icon = 14 }
+
+--- The active camera, for placing things on the screen: where it is, its
+--- axes, the tangent of half its view, the world's scale, the screen's middle
+--- (window pixels / s) and `s`; nil without one.
+local function cameraView(ctx)
+    local cam = CameraManager:getActiveCameraEntity()
+    local camTransform = cam and cam:get(PhysicsComponents.Transform)
+    if not camTransform then return nil end
+    local rot = CameraManager:getViewRot()
+    return {
+        pos = camTransform:getPos(), fwd = rot:getForward(), rgt = rot:getRight(), upv = rot:getUp(),
+        tanHalf = math.tan(math.rad(CameraManager:getFov()) / 2), G = UniverseScaleConfig.globalScale,
+        cx = ctx.W / 2 / ctx.s, cy = ctx.H / 2 / ctx.s, s = ctx.s,
+    }
+end
+
+--- Whether a contact gets a mark: sensed (a lost one only as the target's
+--- ghost); planets and stars only as the target.
+local function marked(c, isTarget)
+    local sensed = c.world and (c.reading.tier >= 1 or c.ghost) and (isTarget or not c.ghost)
+    return sensed and (isTarget or (c.object.kind ~= "planet" and c.object.kind ~= "star"))
+end
+
+--- Where a contact is from the camera: `depth` ahead, `side` right and
+--- `lift` up (world units); ahead of it, its place on the screen `px`, `py`
+--- and its radius there `size`, and whether it's `onScreen`.
+local function project(view, c)
+    local dx, dy, dz = c.world.x - view.pos.x, c.world.y - view.pos.y, c.world.z - view.pos.z
+    local fwd, rgt, upv, cx, cy = view.fwd, view.rgt, view.upv, view.cx, view.cy
+    local m = {
+        depth = dx * fwd.x + dy * fwd.y + dz * fwd.z,
+        side = dx * rgt.x + dy * rgt.y + dz * rgt.z,
+        lift = dx * upv.x + dy * upv.y + dz * upv.z,
+    }
+    if m.depth > 0 then
+        local k = m.depth * view.tanHalf
+        m.px = cx + m.side / k * cy -- the same scale both ways: square pixels
+        m.py = cy - m.lift / k * cy
+        m.size = (c.object.radius or 0) * view.G / k * cy
+    end
+    m.onScreen = m.px and m.px > ON_SCREEN_MARGIN and m.px < 2 * cx - ON_SCREEN_MARGIN
+        and m.py > ON_SCREEN_MARGIN and m.py < 2 * cy - ON_SCREEN_MARGIN
+    return m
+end
+
+--- A contact's mark: where it is (project) and how it shows: `shown` (the
+--- most it was known), its colour, its alpha (a ghost's fades) and whether
+--- it's `small` enough on the screen for an icon.
+local function markOf(view, c, isTarget)
+    local o, m = c.object, project(view, c)
+    m.c, m.o, m.isTarget = c, o, isTarget
+    m.alpha = c.ghost and ghostAlpha(c) or 1
+    m.shown = math.max(c.reading.tier, c.known)
+    m.col = contactColor(o, m.shown)
+    m.small = m.onScreen and m.size < MARKER_MAX_SIZE and o.kind ~= "planet" and o.kind ~= "star"
+    return m
+end
+
+--- Toward a place on the screen from its middle: out to its projection, or
+--- (behind you) the side it is on; straight down when it's dead behind. The
+--- point `inset` inside the window's edge in that direction, and the direction.
+local function edgePoint(view, m, inset)
+    local cx, cy = view.cx, view.cy
+    local ux, uy
+    if m.depth > 0 then ux, uy = m.px - cx, m.py - cy else ux, uy = m.side, -m.lift end
+    local len = math.sqrt(ux * ux + uy * uy)
+    if len < 1e-9 then ux, uy, len = 0, 1, 1 end
+    ux, uy = ux / len, uy / len
+    local t = math.min((cx - inset) / math.max(1e-9, math.abs(ux)), (cy - inset) / math.max(1e-9, math.abs(uy)))
+    return cx + ux * t, cy + uy * t, ux, uy
+end
+
+--- The edge's glow toward x, y on it: a lit line along the edge, brightest
+--- at x, y and gone EDGE.glow away each way, with a halo into the screen. It
+--- is one stroke faded along its length: strokes laid end to end would add
+--- up their halos.
+local function edgeGlow(ctx, view, x, y, c, strength)
+    local cx, cy = view.cx, view.cy
+    local x0, y0, x1, y1, centre
+    if math.abs(x - cx) > cx - 2 then -- on the left or right edge
+        x0 = x < cx and 1.5 or 2 * cx - 1.5
+        x1 = x0
+        y0, y1 = clamp(y - EDGE.glow, 0, 2 * cy), clamp(y + EDGE.glow, 0, 2 * cy)
+        centre = y - y0
+    else
+        y0 = y < cy and 1.5 or 2 * cy - 1.5
+        y1 = y0
+        x0, x1 = clamp(x - EDGE.glow, 0, 2 * cx), clamp(x + EDGE.glow, 0, 2 * cx)
+        centre = x - x0
+    end
+    ctx.painter.line(c, strength, 3, x0, y0, x1, y1, "cue")
+    Gui:setStrokeFade(centre * view.s, 0, EDGE.glow * view.s) -- the stroke `line` just drew
+end
+
+--- The target on the screen: brackets, its icon inside while it's small on
+--- the screen, its distance under them and its name over them once it's
+--- identified.
+local function drawBrackets(ctx, m)
+    local P, style, o, alpha, shown = ctx.painter, ctx.style, m.o, m.alpha, m.shown
+    local px, py = m.px, m.py
+    local half, arm = math.max(BRACKET.half, m.size + 8), BRACKET.arm
+    for _, sgn in ipairs(CORNERS) do
+        local sx, sy = sgn[1], sgn[2]
+        P.polyline(style.pale, 0.85 * alpha, 1.4, {
+            { px + sx * half, py + sy * (half - arm) },
+            { px + sx * half, py + sy * half },
+            { px + sx * (half - arm), py + sy * half },
+        }, "neon")
+    end
+    if m.small and shown <= 1 then
+        P.blob(style.unknown, 0.9 * alpha, px, py, MARKER_BLOB)
+    elseif m.small then
+        P.mapIcon(iconName(o), px, py, MARKER_ICON, m.col, (shown >= 3 and 1 or 0.8) * alpha, shown >= 3 and 1 or 0.5)
+    end
+    if shown >= 3 and o.name then
+        P.mapIcon(iconName(o), px - half + 5, py - half - 15, 11, m.col, 0.95 * alpha, 0.5)
+        P.text(o.name, px - half + 15, py - half - 10, 12, style.pale, 0.95 * alpha, "left")
+    end
+    P.text(SensorText.distance(m.c.distance), px, py + half + 17, 11, style.pale, 0.8 * alpha, "center")
+end
+
+--- A contact small on the screen: a yellow blob until it's classed, then
+--- its icon, brighter once identified and fainter while what's known is old.
+local function drawMarker(ctx, m)
+    local P, shown = ctx.painter, m.shown
+    if shown <= 1 then
+        P.blob(ctx.style.unknown, 0.9, m.px, m.py, MARKER_BLOB * 0.8)
+        return
+    end
+    local stale = m.c.stale and 0.6 or 1
+    P.mapIcon(iconName(m.o), m.px, m.py, MARKER_ICON, m.col, (shown >= 3 and 1 or 0.7) * stale,
+        (shown >= 3 and 0.8 or 0.35) * stale)
+end
+
+--- Toward an unknown or hostile contact off the screen, the edge glows:
+--- yellow softly, red brighter and with a quicker pulse.
+local function glowToward(ctx, view, m)
+    local hostile = m.shown >= 2 and m.o.standing == "hostile" and m.o.kind ~= "wreck"
+    if m.c.ghost or not (m.shown <= 1 or hostile) then return end
+    local ex, ey = edgePoint(view, m, 0)
+    local clock = ctx.clock
+    local pulse = hostile and 0.72 + 0.28 * math.sin(clock * 5) or 0.85 + 0.15 * math.sin(clock * 2.2)
+    edgeGlow(ctx, view, ex, ey, m.col, (hostile and EDGE.hostile or EDGE.unknown) * pulse)
+end
+
+--- The target off the screen: a white arrow at the edge, its distance beside it.
+local function drawTargetArrow(ctx, view, m)
+    local P, style = ctx.painter, ctx.style
+    local x, y, ux, uy = edgePoint(view, m, EDGE.arrow)
+    P.polyline(style.white, 0.95 * m.alpha, 1.5, {
+        { x + ux * 14, y + uy * 14 }, { x - ux * 6 - uy * 10, y - uy * 6 + ux * 10 },
+        { x - ux * 6 + uy * 10, y - uy * 6 - ux * 10 }, { x + ux * 14, y + uy * 14 },
+    }, "neon")
+    P.text(SensorText.distance(m.c.distance), x - ux * 32, y - uy * 32 + 4, 11, style.pale, 0.85 * m.alpha, "center")
+end
+
+--- A classed contact off the screen: a chevron at the edge pointing out,
+--- its icon behind it.
+local function drawChevron(ctx, view, m)
+    local P = ctx.painter
+    local x, y, ux, uy = edgePoint(view, m, EDGE.marker)
+    local tx, ty, k = x + ux * 10, y + uy * 10, 7
+    P.polyline(m.col, 0.9, 1.4, {
+        { tx - ux * k - uy * k, ty - uy * k + ux * k }, { tx, ty }, { tx - ux * k + uy * k, ty - uy * k - ux * k },
+    }, "neon")
+    P.mapIcon(iconName(m.o), x - ux * 12, y - uy * 12, EDGE.icon, m.col, m.c.stale and 0.55 or 0.9, 0.4)
+end
+
+--- Draws what the layers ask for at one contact's mark; edge marks go on
+--- `offScreen`, to be drawn after (over) the glows.
+local function markContact(ctx, view, m, offScreen)
+    local layers = ctx.layers
+    if m.onScreen and m.isTarget then
+        if layers.brackets then drawBrackets(ctx, m) end
+    elseif m.small then
+        if layers.markers then drawMarker(ctx, m) end
+    elseif not m.onScreen then
+        if layers.edges then offScreen[#offScreen + 1] = m end
+        if layers.glow then glowToward(ctx, view, m) end
+    end
+end
 
 local SensorViewMarkers = {}
 
 --- Draws the layers `ctx.layers` names (`markers`: contacts in the view, `brackets`:
 --- the target's brackets, `glow`: the edge glow, `edges`: the edge markers and the
 --- arrow to the target) for `ctx`: the frame's picture, painter, scale, window size
---- and clock. Placed in window pixels: they follow what they mark.
+--- and clock. Placed in window pixels: they follow what they mark. Planets and
+--- stars get none, unless one is the target.
 function SensorViewMarkers.render(ctx)
-    local P, picture, targetObject = ctx.painter, ctx.picture, ctx.targetObject
-    local style, clock, W, H, s = ctx.style, ctx.clock, ctx.W, ctx.H, ctx.s
-    local line, polyline, blob, text, mapIcon = P.line, P.polyline, P.blob, P.text, P.mapIcon
-    local function anchorWindow() P.anchor(0, 0) end
-    local layers = ctx.layers
-
-    ------------------------------------------------------------------
-    -- Your view: each contact's icon where it is on the screen, the
-    -- target in brackets. Off screen: the edge glows toward unknown and
-    -- hostile contacts, a chevron with its icon points to each classed
-    -- one, a white arrow to the target. Planets and stars need none.
-    do
-        local cam = CameraManager:getActiveCameraEntity()
-        local camTransform = cam and cam:get(PhysicsComponents.Transform)
-        if camTransform then
-            anchorWindow() -- places below are window pixels / s
-            local camPos = camTransform:getPos()
-            local rot = CameraManager:getViewRot()
-            local fwd, rgt, upv = rot:getForward(), rot:getRight(), rot:getUp()
-            local tanHalf = math.tan(math.rad(CameraManager:getFov()) / 2)
-            local G = UniverseScaleConfig.globalScale
-            local cx, cy = W / 2 / s, H / 2 / s
-
-            --- Toward a place on the screen from its middle: out to its
-            --- projection, or (behind you) the side it is on; straight
-            --- down when it's dead behind. The point `inset` inside the
-            --- window's edge in that direction, and the direction.
-            local function edgePoint(px, py, depth, side, lift, inset)
-                local ux, uy
-                if depth > 0 then ux, uy = px - cx, py - cy else ux, uy = side, -lift end
-                local len = math.sqrt(ux * ux + uy * uy)
-                if len < 1e-9 then ux, uy, len = 0, 1, 1 end
-                ux, uy = ux / len, uy / len
-                local t = math.min((cx - inset) / math.max(1e-9, math.abs(ux)),
-                    (cy - inset) / math.max(1e-9, math.abs(uy)))
-                return cx + ux * t, cy + uy * t, ux, uy
-            end
-
-            --- The edge's glow toward x, y on it: a lit line along the
-            --- edge, brightest at x, y and gone EDGE.glow away each way,
-            --- with a halo into the screen. It is one stroke faded along
-            --- its length: strokes laid end to end would add up their halos.
-            local function edgeGlow(x, y, c, strength)
-                local x0, y0, x1, y1, centre
-                if math.abs(x - cx) > cx - 2 then -- on the left or right edge
-                    x0 = x < cx and 1.5 or 2 * cx - 1.5
-                    x1 = x0
-                    y0, y1 = clamp(y - EDGE.glow, 0, 2 * cy), clamp(y + EDGE.glow, 0, 2 * cy)
-                    centre = y - y0
-                else
-                    y0 = y < cy and 1.5 or 2 * cy - 1.5
-                    y1 = y0
-                    x0, x1 = clamp(x - EDGE.glow, 0, 2 * cx), clamp(x + EDGE.glow, 0, 2 * cx)
-                    centre = x - x0
-                end
-                line(c, strength, 3, x0, y0, x1, y1, "cue")
-                Gui:setStrokeFade(centre * s, 0, EDGE.glow * s) -- the stroke `line` just drew
-            end
-
-            local offScreen = {} -- drawn after the glows, over them
-            for _, c in ipairs(picture.objects) do
-                local o, r = c.object, c.reading
-                local isTarget = o == targetObject
-                -- sensed (a lost one only as the target's ghost); planets and stars only as the target
-                local sensed = c.world and (r.tier >= 1 or c.ghost) and (isTarget or not c.ghost)
-                if sensed and (isTarget or (o.kind ~= "planet" and o.kind ~= "star")) then
-                    local dx, dy, dz = c.world.x - camPos.x, c.world.y - camPos.y, c.world.z - camPos.z
-                    local depth = dx * fwd.x + dy * fwd.y + dz * fwd.z
-                    local side = dx * rgt.x + dy * rgt.y + dz * rgt.z
-                    local lift = dx * upv.x + dy * upv.y + dz * upv.z
-                    local px, py, size
-                    if depth > 0 then
-                        px = cx + side / (depth * tanHalf) * cy -- the same scale both ways: square pixels
-                        py = cy - lift / (depth * tanHalf) * cy
-                        size = (o.radius or 0) * G / (depth * tanHalf) * cy
-                    end
-                    local onScreen = px and px > ON_SCREEN_MARGIN and px < 2 * cx - ON_SCREEN_MARGIN
-                        and py > ON_SCREEN_MARGIN and py < 2 * cy - ON_SCREEN_MARGIN
-                    local alpha = c.ghost and ghostAlpha(c) or 1
-                    local shown = math.max(r.tier, c.known)
-                    local col = contactColor(o, shown)
-                    local small = onScreen and size < MARKER_MAX_SIZE and o.kind ~= "planet" and o.kind ~= "star"
-                    if onScreen and isTarget then
-                        if layers.brackets then
-                            -- brackets, its icon inside while it's small on screen, its
-                            -- distance under them and its name over them once it's identified
-                            local half, arm = math.max(BRACKET.half, size + 8), BRACKET.arm
-                            for _, sgn in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
-                                local sx, sy = sgn[1], sgn[2]
-                                polyline(style.pale, 0.85 * alpha, 1.4, {
-                                    { px + sx * half, py + sy * (half - arm) },
-                                    { px + sx * half, py + sy * half },
-                                    { px + sx * (half - arm), py + sy * half },
-                                }, "neon")
-                            end
-                            if small then
-                                if shown <= 1 then
-                                    blob(style.unknown, 0.9 * alpha, px, py, MARKER_BLOB)
-                                else
-                                    mapIcon(iconName(o), px, py, MARKER_ICON, col, (shown >= 3 and 1 or 0.8) * alpha,
-                                        shown >= 3 and 1 or 0.5)
-                                end
-                            end
-                            if shown >= 3 and o.name then
-                                mapIcon(iconName(o), px - half + 5, py - half - 15, 11, col, 0.95 * alpha, 0.5)
-                                text(o.name, px - half + 15, py - half - 10, 12, style.pale, 0.95 * alpha, "left")
-                            end
-                            text(SensorText.distance(c.distance), px, py + half + 17, 11, style.pale, 0.8 * alpha, "center")
-                        end
-                    elseif small then
-                        if layers.markers then
-                            if shown <= 1 then
-                                blob(style.unknown, 0.9, px, py, MARKER_BLOB * 0.8)
-                            else
-                                local stale = c.stale and 0.6 or 1
-                                mapIcon(iconName(o), px, py, MARKER_ICON, col, (shown >= 3 and 1 or 0.7) * stale,
-                                    (shown >= 3 and 0.8 or 0.35) * stale)
-                            end
-                        end
-                    elseif not onScreen then
-                        if layers.edges then
-                            offScreen[#offScreen + 1] = { c = c, o = o, shown = shown, col = col, alpha = alpha,
-                                isTarget = isTarget, px = px, py = py, depth = depth, side = side, lift = lift }
-                        end
-                        if layers.glow then
-                            -- toward an unknown or hostile contact, the edge glows: yellow
-                            -- softly, red brighter and with a quicker pulse
-                            local hostile = shown >= 2 and o.standing == "hostile" and o.kind ~= "wreck"
-                            if not c.ghost and (shown <= 1 or hostile) then
-                                local ex, ey = edgePoint(px, py, depth, side, lift, 0)
-                                local pulse = hostile and 0.72 + 0.28 * math.sin(clock * 5) or 0.85 + 0.15 * math.sin(clock * 2.2)
-                                edgeGlow(ex, ey, col, (hostile and EDGE.hostile or EDGE.unknown) * pulse)
-                            end
-                        end
-                    end
-                end
-            end
-
-            for _, e in ipairs(offScreen) do
-                if e.isTarget then
-                    -- the target: a white arrow at the edge, its distance beside it
-                    local x, y, ux, uy = edgePoint(e.px, e.py, e.depth, e.side, e.lift, EDGE.arrow)
-                    polyline(style.white, 0.95 * e.alpha, 1.5, {
-                        { x + ux * 14, y + uy * 14 }, { x - ux * 6 - uy * 10, y - uy * 6 + ux * 10 },
-                        { x - ux * 6 + uy * 10, y - uy * 6 - ux * 10 }, { x + ux * 14, y + uy * 14 },
-                    }, "neon")
-                    text(SensorText.distance(e.c.distance), x - ux * 32, y - uy * 32 + 4, 11, style.pale, 0.85 * e.alpha, "center")
-                elseif e.shown >= 2 and not e.c.ghost then
-                    -- a classed contact: a chevron pointing out, its icon behind it
-                    local x, y, ux, uy = edgePoint(e.px, e.py, e.depth, e.side, e.lift, EDGE.marker)
-                    local tx, ty, k = x + ux * 10, y + uy * 10, 7
-                    polyline(e.col, 0.9, 1.4, {
-                        { tx - ux * k - uy * k, ty - uy * k + ux * k }, { tx, ty }, { tx - ux * k + uy * k, ty - uy * k - ux * k },
-                    }, "neon")
-                    mapIcon(iconName(e.o), x - ux * 12, y - uy * 12, EDGE.icon, e.col, e.c.stale and 0.55 or 0.9, 0.4)
-                end
-            end
+    local view = cameraView(ctx)
+    if not view then return end
+    ctx.painter.anchor(0, 0) -- places below are window pixels / s
+    local offScreen = {}
+    for _, c in ipairs(ctx.picture.objects) do
+        local isTarget = c.object == ctx.targetObject
+        if marked(c, isTarget) then markContact(ctx, view, markOf(view, c, isTarget), offScreen) end
+    end
+    for _, m in ipairs(offScreen) do
+        if m.isTarget then
+            drawTargetArrow(ctx, view, m)
+        elseif m.shown >= 2 and not m.c.ghost then
+            drawChevron(ctx, view, m)
         end
     end
 end

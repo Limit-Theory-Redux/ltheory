@@ -8,7 +8,7 @@ local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 -- ship side on, nose up, until a full scan (T4) reads how it lies, when it
 -- turns to show that relative to your ship; a station from the front right,
 -- a little from above. Its colour is its hull's (HologramStyle); a wreck's and
--- a memory's are grey. One table, so the panel's drawing stays clear of LuaJIT's upvalue limit.
+-- a memory's are grey.
 local TargetHologram = {
     views = {
         ship = { view = "side", faceGain = 0.45, edgeGain = 0.7, edgeAngle = 40 },
@@ -89,49 +89,76 @@ function TargetHologram.partway(m, t)
     }
 end
 
---- Draws the target `o`'s hologram over the panel centred on cx, cy with
---- radius r (window pixels; `s` window pixels per HUD pixel). `hud` keeps the
---- hologram and how far it has turned. Returns false when there is nothing
---- to draw (not a ship or a station, or no mesh yet): the panel then shows a
---- stand-in.
----@param hud table the component that keeps the hologram's state (`hud.targetHolo`)
----@param o SensorObject
----@param frame table|nil your ship's axes (`picture.frame`)
----@param look { ghost: boolean, stale: boolean, read: integer, clock: number }
-function TargetHologram.draw(hud, o, frame, cx, cy, r, s, look)
-    local view = o.kind == "station" and TargetHologram.views.station
-        or (o.kind == "ship" or o.kind == "wreck") and TargetHologram.views.ship
-    local meshes = view and TargetHologram.meshesOf(o)
-    if not meshes then return false end
+--- The view a target's hologram takes: a station's or a ship's (a wreck's
+--- too); nil for anything else.
+local function viewOf(o)
+    if o.kind == "station" then return TargetHologram.views.station end
+    if o.kind == "ship" or o.kind == "wreck" then return TargetHologram.views.ship end
+    return nil
+end
 
+--- The hologram's state on `hud` for target `o`: a new one (keeping the
+--- Hologram) when the target changed. Returns it and the seconds since it
+--- last drew.
+local function stateOf(hud, o, clock)
     local state = hud.targetHolo
     if not state or state.object ~= o then
-        state = { object = o, holo = state and state.holo or Hologram.Create(), turned = 0, at = look.clock,
+        state = { object = o, holo = state and state.holo or Hologram.Create(), turned = 0, at = clock,
             hitAt = -math.huge }
         hud.targetHolo = state
     end
-    local dt = math.max(0, look.clock - state.at)
-    state.at = look.clock
+    local dt = math.max(0, clock - state.at)
+    state.at = clock
+    return state, dt
+end
 
+--- The target's hull now (0 to 1, full without a Health); a drop since the
+--- last frame is a hit.
+local function noteHull(state, o, clock)
     local health = o.entity:get(CoreComponents.Health)
     local hull = health and health:getCurrentHealth() / math.max(1e-6, health:getMaxHealth()) or 1
-    if state.hull and hull < state.hull - 1e-4 then state.hitAt = look.clock end
+    if state.hull and hull < state.hull - 1e-4 then state.hitAt = clock end
     state.hull = hull
+    return hull
+end
 
-    -- side on until a full scan reads how it lies, then turning to show it;
-    -- while what it knows is old, as it lay when last seen
-    if view == TargetHologram.views.ship then
-        if look.read >= 4 and not look.stale then state.attitude = TargetHologram.attitudeOf(o, frame) end
-        local want, step = look.read >= 4 and state.attitude and 1 or 0, dt * TargetHologram.turnRate
-        state.turned = want > state.turned and math.min(want, state.turned + step) or math.max(want, state.turned - step)
-        local eased = state.turned * state.turned * (3 - 2 * state.turned)
-        view.rotation = TargetHologram.partway(state.attitude, eased)
-    end
+--- A ship side on until a full scan reads how it lies, then turning to show
+--- it; while what it knows is old, as it lay when last seen.
+local function turnShip(view, state, o, look, dt)
+    if look.read >= 4 and not look.stale then state.attitude = TargetHologram.attitudeOf(o, look.frame) end
+    local want, step = look.read >= 4 and state.attitude and 1 or 0, dt * TargetHologram.turnRate
+    state.turned = want > state.turned and math.min(want, state.turned + step) or math.max(want, state.turned - step)
+    local eased = state.turned * state.turned * (3 - 2 * state.turned)
+    view.rotation = TargetHologram.partway(state.attitude, eased)
+end
+
+--- The hologram's colours (its hull's; grey for a wreck or a memory), a
+--- hit's flash, and its brightness: dimmer while what's known is old.
+local function dress(view, state, o, look, hull)
     local band = (look.ghost or o.kind == "wreck") and HologramStyle.bands.grey or HologramStyle.band(hull)
     local hit = math.max(0, 1 - (look.clock - state.hitAt) / TargetHologram.flash) ^ 2 * 0.8
     view.rim, view.fill = band.rim, band.fill
     view.flash, view.burst = hit, hit * 0.7
     view.brightness = look.ghost and 0.5 or look.stale and 0.7 or look.read >= 4 and 1 or 0.9
+end
+
+--- Draws the target `o`'s hologram over the panel centred on cx, cy with
+--- radius r (window pixels; `s` window pixels per HUD pixel). `hud` keeps the
+--- hologram and how far it has turned. Returns false when there is nothing
+--- to draw (not a ship or a station, or no mesh yet): the panel then shows a
+--- stand-in. `look.frame` holds your ship's axes (`picture.frame`).
+---@param hud table the component that keeps the hologram's state (`hud.targetHolo`)
+---@param o SensorObject
+---@param look { ghost: boolean, stale: boolean, read: integer, clock: number, frame: table|nil }
+function TargetHologram.draw(hud, o, cx, cy, r, s, look)
+    local view = viewOf(o)
+    local meshes = view and TargetHologram.meshesOf(o)
+    if not meshes then return false end
+
+    local state, dt = stateOf(hud, o, look.clock)
+    local hull = noteHull(state, o, look.clock)
+    if view == TargetHologram.views.ship then turnShip(view, state, o, look, dt) end
+    dress(view, state, o, look, hull)
     view.time, view.pixelScale = look.clock, s
     if not state.holo:draw(meshes, 2 * r, view) then return false end
     Gui:image(state.holo:texture())
