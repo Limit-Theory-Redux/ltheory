@@ -44,10 +44,10 @@ end)
 -- shockwave: what flies out is the hull's air, fuel and vaporised metal, a shell that is thick and
 -- hot for a moment and thins out of sight within a second.
 local STAGES = {
-    small   = { lastS = { 0.5, 0.9 }, secondaries = { 1, 2 }, breakShare = 0.6, wave = 3.0, waveS = 0.5 },
-    medium  = { lastS = { 1.1, 1.7 }, secondaries = { 3, 4 }, breakShare = 0.55, wave = 3.3, waveS = 0.6 },
-    large   = { lastS = { 1.8, 2.6 }, secondaries = { 5, 7 }, breakShare = 0.5, wave = 3.6, waveS = 0.7 },
-    capital = { lastS = { 2.8, 4.0 }, secondaries = { 8, 12 }, breakShare = 0.45, wave = 4.0, waveS = 0.8 },
+    small   = { lastS = { 0.5, 0.9 }, secondaries = { 1, 2 }, breakShare = 0.6, shell = 3.0, shellS = 0.5 },
+    medium  = { lastS = { 1.1, 1.7 }, secondaries = { 3, 4 }, breakShare = 0.55, shell = 3.3, shellS = 0.6 },
+    large   = { lastS = { 1.8, 2.6 }, secondaries = { 5, 7 }, breakShare = 0.5, shell = 3.6, shellS = 0.7 },
+    capital = { lastS = { 2.8, 4.0 }, secondaries = { 8, 12 }, breakShare = 0.45, shell = 4.0, shellS = 0.8 },
 }
 -- Size classes in order, and the hull radius (metres) from which a hull counts as each.
 local RANK = { small = 1, medium = 2, large = 3, capital = 4 }
@@ -74,7 +74,7 @@ local GAS_PER_RADIUS, GAS_RADII_MAX = 150, 1.5
 -- The camera's kick from a blast this many of its sizes away or nearer (less farther out).
 local SHAKE_SIZES, SHAKE_MAX = 6, 0.8
 
-local waveMesh, waveShader, DrawBlock
+local shellMesh, shellShader, DrawBlock
 
 -- The gas items' ids (made on first use).
 local gasIds
@@ -98,31 +98,31 @@ local function gasRadii(hull)
 end
 
 ---Draws a gas shell in the additive pass: a camera-facing billboard the shell's size.
-local function renderWave(entity, blendMode)
+local function renderShell(entity, blendMode)
     if blendMode ~= BlendMode.Additive then return end
-    local wave = entity:get(Salvage.GasShell)
+    local gas = entity:get(Salvage.GasShell)
     local transform = entity:get(Physics.Transform)
-    if not wave or not transform or wave.age >= wave.life then return end
-    if not waveMesh then
-        waveMesh = Primitive.Billboard(-1, -1, 1, 1)
-        waveShader = Cache.Shader("billboard/quad_draw", "effect/gas_shell_draw")
-        DrawBlock = waveShader:blockType("DrawBlock")
+    if not gas or not transform or gas.age >= gas.life then return end
+    if not shellMesh then
+        shellMesh = Primitive.Billboard(-1, -1, 1, 1)
+        shellShader = Cache.Shader("billboard/quad_draw", "effect/gas_shell_draw")
+        DrawBlock = shellShader:blockType("DrawBlock")
     end
     local pos, eye = transform:getPos(), CameraManager:getEye()
-    local life = wave.age / wave.life
+    local life = gas.age / gas.life
     -- Fast out, slowing: most of its reach in its first third.
     local reach = 1 - math.exp(-4 * life)
     local pass = Renderer:currentPass()
-    pass:setPipeline(Pipelines.get(waveShader, Pipelines.Additive))
+    pass:setPipeline(Pipelines.get(shellShader, Pipelines.Additive))
     local d = pass:alloc(DrawBlock)
     local m = d.mWorld
     m[0], m[5], m[10], m[15] = 1, 1, 1, 1
     m[12], m[13], m[14] = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
     local user = d.drawUser
     -- The billboard a little larger than the shell (its frayed rim); the shell's radius in it.
-    user[0], user[1], user[2], user[3] = reach / 1.15, wave.brightness * (1 - life) ^ 2.5, wave.seed, life
-    user[4] = wave.radius * 1.15
-    pass:drawMesh(waveMesh)
+    user[0], user[1], user[2], user[3] = reach / 1.15, gas.brightness * (1 - life) ^ 2.5, gas.seed, life
+    user[4] = gas.radius * 1.15
+    pass:drawMesh(shellMesh)
 end
 
 function DestructionSystem:registerVars()
@@ -134,7 +134,7 @@ function DestructionSystem:registerVars()
     ---@type table<integer, Entity> Entity id of a hull that broke up -> its debris field
     self.fields = {}
     ---@type Entity[]
-    self.waves = {}
+    self.shells = {}
 end
 
 function DestructionSystem:registerEvents()
@@ -277,13 +277,13 @@ function DestructionSystem:blast(hull, dying, body)
         duration = FLASH_S,
         fadeOutDuration = FLASH_S,
     })
-    local wave = Entity.Create("GasShell",
+    local shell = Entity.Create("GasShell",
         Physics.Transform(),
-        Salvage.GasShell({ radius = radius * (stage.wave + gasRadii(hull)), life = stage.waveS, brightness = 0.8,
+        Salvage.GasShell({ radius = radius * (stage.shell + gasRadii(hull)), life = stage.shellS, brightness = 0.8,
             seed = rng:getUniformRange(0, 100), velocity = velocity }),
-        Rendering.Render(renderWave))
-    wave:get(Physics.Transform):setPos(Position(p.x, p.y, p.z))
-    self.waves[#self.waves + 1] = wave
+        Rendering.Render(renderShell))
+    shell:get(Physics.Transform):setPos(Position(p.x, p.y, p.z))
+    self.shells[#self.shells + 1] = shell
 
     -- The camera's kick, by how close the blast is for its size.
     local eye = CameraManager:getEye()
@@ -356,23 +356,23 @@ function DestructionSystem:onPreRender(data)
     end
     for _, id in ipairs(done) do self.dying[id] = nil end
 
-    if #self.waves > 0 and dt > 0 then
+    if #self.shells > 0 and dt > 0 then
         local kept = {}
-        for _, wave in ipairs(self.waves) do
-            local shock = Registry:hasEntity(wave) and wave:get(Salvage.GasShell)
-            if shock then
-                shock.age = shock.age + dt
-                if shock.age >= shock.life then
-                    Registry:destroyEntity(wave)
+        for _, shell in ipairs(self.shells) do
+            local gas = Registry:hasEntity(shell) and shell:get(Salvage.GasShell)
+            if gas then
+                gas.age = gas.age + dt
+                if gas.age >= gas.life then
+                    Registry:destroyEntity(shell)
                 else
-                    local transform = wave:get(Physics.Transform)
-                    local p, v = transform:getPos(), shock.velocity
+                    local transform = shell:get(Physics.Transform)
+                    local p, v = transform:getPos(), gas.velocity
                     transform:setPos(Position(p.x + v.x * dt, p.y + v.y * dt, p.z + v.z * dt))
-                    kept[#kept + 1] = wave
+                    kept[#kept + 1] = shell
                 end
             end
         end
-        self.waves = kept
+        self.shells = kept
     end
     self.profiler:stop()
 end
@@ -381,10 +381,10 @@ end
 ---fields and the hulls' damage looks (a new scene). The one place they are cleared: the scene's wrecks
 ---clear it (`WreckSystem:clear`).
 function DestructionSystem:clear()
-    for _, wave in ipairs(self.waves) do
-        if Registry:hasEntity(wave) then Registry:destroyEntity(wave) end
+    for _, shell in ipairs(self.shells) do
+        if Registry:hasEntity(shell) then Registry:destroyEntity(shell) end
     end
-    self.dying, self.fields, self.waves = {}, {}, {}
+    self.dying, self.fields, self.shells = {}, {}, {}
     DebrisFieldSystem:clear()
     HullDamageSystem:clear()
 end
