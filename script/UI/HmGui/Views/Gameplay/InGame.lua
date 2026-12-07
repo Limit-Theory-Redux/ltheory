@@ -12,8 +12,9 @@ local DockedScreen        = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen
 
 -- NOTE: in-game input (pause, map, camera, autopilot) is owned by
 -- LimitTheoryRedux:onInput and the PlayerController; the In_Game view only
--- draws. It draws from the HUD feeds alone: everything it shows of the game
--- comes through HudFeeds, which refreshes them each frame.
+-- draws. The flight HUD draws from the HUD feeds alone, which HudFeeds
+-- refreshes each frame; the docking line and the docked screens come from
+-- PlayerDockingSystem.
 
 -- Set by LimitTheoryRedux: the player's controller (ship and camera mode), and
 -- whether the HUD is shown (hidden by the HUD toggle and in the 3D map).
@@ -66,12 +67,12 @@ end
 -- drawn from the flight feed.
 
 -- Sized like the rest of the HUD: to the window height, times the UI Scale setting.
--- It reads the player's ship, so it shows only while the camera is on that ship: flying it, or the
--- orbit camera following it (not a station or another ship the orbit camera was pointed at).
+-- It reads the player's ship, so it shows only while the camera is on that ship (the view feed's
+-- onShip): not a station or another ship the orbit camera was pointed at.
 local function speedTapeVisible()
     if not flightHudVisible() then return false end
-    local player = InGame.player
-    return player:isPiloting() or player:getOrbitTarget() == player:getShip()
+    local view = HudFeeds.view
+    return view ~= nil and view.onShip
 end
 
 local speedTape = UIComponent.SpeedTape {

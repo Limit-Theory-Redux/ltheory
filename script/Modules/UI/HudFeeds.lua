@@ -7,7 +7,7 @@
 --   flight      speed and the ranges of the speed tape
 --   ship        hull, shield, the meshes for the hologram, the turn rate
 --   navigation  travel drive, gravity zone, autopilot and its route
---   view        camera mode, whether the player flies the ship
+--   view        camera mode, whether the player flies the ship, whether the camera is on it
 --   sensor      the sensor picture
 -- A feed is nil while there is nothing to show (no ship; no meshes; no sensor).
 --
@@ -59,6 +59,7 @@ local SensorPicture       = require("Modules.Sensors.SensorPicture")
 ---@field cameraMode integer the camera mode
 ---@field cameraName string its name: "FirstPerson", "Chase", "Orbit", "Free" or "RTS"
 ---@field piloting boolean the player flies the ship (not a camera flying free)
+---@field onShip boolean the camera is on the ship: flying it, or the orbit camera following it
 
 ---@class HudFeeds
 ---@field flight HudFlightFeed|nil
@@ -196,6 +197,7 @@ local function viewOf(player)
         cameraMode = player:getMode(),
         cameraName = player:getModeName(),
         piloting = player:isPiloting(),
+        onShip = player:isPiloting() or player:getOrbitTarget() == player:getShip(),
     }
 end
 
