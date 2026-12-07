@@ -259,7 +259,7 @@ pub fn build(
 
     let table_size: usize = sections
         .iter()
-        .map(|s| 2 + s.id.len() + 4 + 4 + 8 * 3 + 4 * 2)
+        .map(|s| 2 + s.id.len().min(u16::MAX as usize) + 4 + 4 + 8 * 3 + 4 * 2)
         .sum();
     let mut offset = (HEADER_SIZE + info.len() + table_size) as u64;
     let mut table = Vec::with_capacity(table_size);
@@ -467,6 +467,10 @@ pub fn read_head(path: &Path) -> Result<(Header, Vec<u8>), SaveError> {
     file.read_exact(&mut head)
         .map_err(|_| SaveError::Truncated("header"))?;
     let header = Header::parse(&head)?;
+    // The size is the file's claim: allocate for it only when the file is that long.
+    if (header.info_size as u64).saturating_add(HEADER_SIZE as u64) > file.metadata()?.len() {
+        return Err(SaveError::Truncated("info block"));
+    }
     let mut info = vec![0u8; header.info_size as usize];
     file.read_exact(&mut info)
         .map_err(|_| SaveError::Truncated("info block"))?;
@@ -754,6 +758,21 @@ mod tests {
         assert!(!path.with_extension("ltrsave.tmp").exists());
         let save = read_file(&path).unwrap();
         assert_eq!(save.sections.len(), 3);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_head_claiming_more_info_than_the_file_has_is_refused() {
+        let dir = std::env::temp_dir().join(format!("ltr-save-head-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("lying.ltrsave");
+        let mut header = Header::parse(&file()).unwrap();
+        header.info_size = u32::MAX;
+        fs::write(&path, header.to_bytes()).unwrap();
+        assert!(matches!(
+            read_head(&path),
+            Err(SaveError::Truncated("info block"))
+        ));
         fs::remove_dir_all(dir).unwrap();
     }
 }
