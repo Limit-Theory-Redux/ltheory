@@ -139,7 +139,7 @@ end
 ---@diagnostic disable-next-line: duplicate-set-field
 function LimitTheoryRedux:onInit()
     -- Expose the scene builder to the main menu (New Game button)
-    GameState.startGame = function(seed, scenario) self:startGame(seed, scenario, { timelapse = true }) end
+    GameState.startGame = function(seed, scenario) self:startGame(seed, scenario, { newGame = true, timelapse = true }) end
 
     -- Presentation: borderless fullscreen with VSync off, unless user.ini says
     -- otherwise (exclusive mode forces a mode switch that lowers frame rates).
@@ -207,9 +207,11 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
         local capture = os.getenv('LTHEORY_CAPTURE')
         local seed = capture and tonumber(os.getenv('LTHEORY_CAPTURE_SEED'))
         -- LTR_AUTOSTART is New Game without the menu, the history's timelapse included; a test state's
-        -- start and a capture go straight into the game (Testbeds/HistoryTimelapse captures it).
+        -- start is not New Game, and a capture goes straight into the game (Testbeds/HistoryTimelapse
+        -- captures the timelapse).
+        local newGame = not self.autostartScenario
         self:startGame(seed or self.autostartSeed or rng:get64(), autostart,
-            { timelapse = not self.autostartScenario and not capture })
+            { newGame = newGame, timelapse = newGame and not capture })
     else
         -- Menu phase: spawn a star system behind the menu (the legacy
         -- GameView background path is gone; the modern pipeline renders it).
@@ -400,7 +402,8 @@ end
 --- rest of the start (`finishStartGame`) waits until it is done or skipped.
 ---@param seed integer|nil nil = a random seed
 ---@param scenario Scenario|nil nil = the default scenario
----@param options { timelapse: boolean|nil }|nil
+---@param options { newGame: boolean|nil, timelapse: boolean|nil }|nil `newGame`: a New Game, which runs
+---the universe's history (`GenConfig.historyYears`) unless the scenario sets its own `historyYears`
 function LimitTheoryRedux:startGame(seed, scenario, options)
     setGameScale()
     GameState:SetState(Enums.GameStates.InGame)
@@ -414,6 +417,7 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
 
     self.cfg = SceneConfig
     self.scenario = scenario or Scenarios.default
+    self.newGame = options and options.newGame or false
     -- Bodies stay at their generated positions unless the scenario has
     -- orbits (see onSim)
     self.staticStarSystem = not self.scenario.orbits
@@ -521,8 +525,9 @@ function LimitTheoryRedux:buildScene(timelapse)
     self.historyTimelapse = nil
     local density = self:economyDensity()
     if density then
-        -- The universe's history first, which seeds the planned economy from its present.
-        local years = self.scenario.historyYears or GameState.gen.historyYears or 0
+        -- The universe's history first, which seeds the planned economy from its present: New Game's
+        -- length unless the scenario sets one; none for a test's own start.
+        local years = self.scenario.historyYears or (self.newGame and GameState.gen.historyYears) or 0
         if years > 0 and density > 0 then
             local gen = GameState.gen
             local every = timelapse and self.galaxy and gen.historyTimelapse and gen.historyTimelapseEvery or nil
@@ -610,7 +615,7 @@ end
 
 --- Generate a galaxy from `self.seed` and New Game's galaxy settings, and the universe of its start
 --- system (`UniverseManager:createGalaxy`, `createGalaxySystem`). The galaxy is plain data, kept as
---- `self.galaxy` (what a save stores: `GalaxyGraph:serialize`).
+--- `self.galaxy` (what a save stores: `GalaxyGraph:toData`).
 ---@param ruleset Ruleset A galaxy ruleset
 function LimitTheoryRedux:generateGalaxy(ruleset)
     -- The galaxy's seed: a plain number from the game's seed (as New Game's preview has it).

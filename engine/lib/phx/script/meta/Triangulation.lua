@@ -34,11 +34,6 @@ function Triangulation:edgeA(i) end
 ---@return integer
 function Triangulation:edgeB(i) end
 
--- Whether the edge lies on the triangulation's outer boundary.
----@param i integer
----@return boolean
-function Triangulation:isBoundary(i) end
-
 -- Points triangulated.
 ---@return integer
 function Triangulation:pointCount() end

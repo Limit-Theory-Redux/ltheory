@@ -40,7 +40,7 @@ function Genesis:seed(opts)
         model = { settleDifficulty = opts.settleDifficulty } })
     local systems = #model.systems
     -- In a galaxy, the game's star system is the galaxy's start: the history's system of that id.
-    local layout, taken = History.Seeder.seed(model, layoutCmp:getLayout(), 1, galaxy and galaxy.start)
+    local layout, taken = History.Seeder.seed(model, layoutCmp:getLayout(), galaxy and galaxy.start)
     layoutCmp:setLayout(layout)
     local seconds = clock:getElapsed()
     self.last = { years = years, seconds = seconds, events = model.events, model = model, taken = taken,

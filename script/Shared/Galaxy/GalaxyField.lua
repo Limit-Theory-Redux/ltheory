@@ -126,6 +126,5 @@ function GalaxyField:region(x, y, z)
     return term and (term.region or term.kind)
 end
 
-GalaxyField.resolve = resolve
 
 return GalaxyField
