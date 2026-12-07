@@ -42,7 +42,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---@class UIComponentSpeedTape: UIComponent
 ---@field state UIComponentState
 ---@field style table|nil this tape's own colours and looks, on top of `UIComponent.SpeedTape.style`
----@field update fun(self: UIComponentSpeedTape, input: SpeedTapeInput, dt: number|nil) takes this frame's values; dt nil = no blending
+---@field update fun(self: UIComponentSpeedTape, input: SpeedTapeInput, dt: number|nil) a nil dt: no blending
 ---@field render fun(self: UIComponentSpeedTape) renders the tape
 
 ---@class UIComponentSpeedTapeConstructor
@@ -50,7 +50,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---@field centre (fun(): number, number)|nil the reticle's screen position; default the window's centre
 ---@field scale number|(fun(): number)|nil sizes relative to 1080p; default window height / 1080
 ---@field opacity (fun(): number)|nil how much the tape shows, 0 to 1; default 1
----@field style table|nil this tape's own colours and looks: only the values that differ from `UIComponent.SpeedTape.style`
+---@field style table|nil its own colours and looks: the values that differ from `UIComponent.SpeedTape.style`
 
 -- Geometry, in pixels at 1080p.
 local RADIUS = 408           -- the arc around the reticle (0.38 x the screen height)
@@ -96,7 +96,8 @@ local STYLE = {
     -- The scale ("HUD blue").
     normal = Color(26 / 255, 153 / 255, 1.0, 1.0),  -- 0 to max speed, and the ticks at its quarters
     boost = Color(51 / 255, 230 / 255, 1.0, 1.0),   -- max to boost (dashed), and "BOOST"
-    travel = Color(190 / 255, 225 / 255, 1.0, 1.0), -- boost to the travel-mode top (dotted), its cap tick, "TRAVEL MODE"
+    -- boost to the travel-mode top (dotted), its cap tick, "TRAVEL MODE"
+    travel = Color(190 / 255, 225 / 255, 1.0, 1.0),
     cap = Color(1.0, 1.0, 1.0, 1.0),                -- the cap ticks at 0, max and boost
     -- The core line of the travel part and its cap tick, instead of
     -- `looks.tapeCore.boost`: 1 keeps their pale colour, which brightened
@@ -232,6 +233,35 @@ local function new(_, args)
     local input
     local color, glow, logTravelTop -- blended
 
+    --- The input with its parts in order and each at least a little long.
+    ---@param newInput SpeedTapeInput
+    local function ordered(newInput)
+        local maxSpeed = newInput.maxSpeed
+        local boostSpeed = math.max(newInput.boostSpeed or 0, maxSpeed * 1.01)
+        local travelSpeed = math.max(newInput.travelSpeed or 0, boostSpeed * 1.01)
+        return {
+            speed = math.max(0, newInput.speed or 0),
+            maxSpeed = maxSpeed,
+            boostSpeed = boostSpeed,
+            travelSpeed = travelSpeed,
+            travel = newInput.travel == true,
+        }
+    end
+
+    --- Eases the tag's colour and glow and the travel part's top towards the input's;
+    --- jumps there without `dt` or on the first frame.
+    ---@param dt number|nil
+    local function blendTowardsInput(dt)
+        local targetColor, targetGlow = stateOf(input, currentStyle().tag)
+        local blend = (dt and color) and (1 - math.exp(-dt / COLOR_BLEND_TIME)) or 1
+        color = mix(color or targetColor, targetColor, blend)
+        glow = (glow or targetGlow) + (targetGlow - (glow or targetGlow)) * blend
+
+        local blendTop = (dt and logTravelTop) and (1 - math.exp(-dt / TRAVEL_TOP_BLEND_TIME)) or 1
+        local targetTop = math.log(input.travelSpeed)
+        logTravelTop = (logTravelTop or targetTop) + (targetTop - (logTravelTop or targetTop)) * blendTop
+    end
+
     ---@param newInput SpeedTapeInput
     ---@param dt number|nil
     function tape:update(newInput, dt)
@@ -239,26 +269,8 @@ local function new(_, args)
             input = nil
             return
         end
-        -- Keep the parts in order and at least a little long.
-        local maxSpeed = newInput.maxSpeed
-        local boostSpeed = math.max(newInput.boostSpeed or 0, maxSpeed * 1.01)
-        local travelSpeed = math.max(newInput.travelSpeed or 0, boostSpeed * 1.01)
-        input = {
-            speed = math.max(0, newInput.speed or 0),
-            maxSpeed = maxSpeed,
-            boostSpeed = boostSpeed,
-            travelSpeed = travelSpeed,
-            travel = newInput.travel == true,
-        }
-
-        local targetColor, targetGlow = stateOf(input, currentStyle().tag)
-        local blend = (dt and color) and (1 - math.exp(-dt / COLOR_BLEND_TIME)) or 1
-        color = mix(color or targetColor, targetColor, blend)
-        glow = (glow or targetGlow) + (targetGlow - (glow or targetGlow)) * blend
-
-        local blendTop = (dt and logTravelTop) and (1 - math.exp(-dt / TRAVEL_TOP_BLEND_TIME)) or 1
-        local targetTop = math.log(travelSpeed)
-        logTravelTop = (logTravelTop or targetTop) + (targetTop - (logTravelTop or targetTop)) * blendTop
+        input = ordered(newInput)
+        blendTowardsInput(dt)
     end
 
     --- Where speed `v` sits on the scale, in pixels along the arc from 0.
@@ -300,10 +312,10 @@ local function new(_, args)
 
         --- An arc on the tape's circle, from `from` to `to` (pixels along);
         --- `inset` pixels inside it if given.
-        local function arc(color, width, from, to, look, inset)
+        local function arc(lineColor, width, from, to, look, inset)
             local radius = r - (inset or 0) * scale
             local start = angleAt(from)
-            Gui:arc(faded(color, 1), width * scale, start, angleAt(to) - start)
+            Gui:arc(faded(lineColor, 1), width * scale, start, angleAt(to) - start)
             Gui:setFixedSize(2 * radius, 2 * radius)
             Gui:setPosition(cx - radius, cy - radius)
             Gui:setShapeFade(270, fadeVisible, fadeGone)
@@ -327,12 +339,13 @@ local function new(_, args)
         --- A tick across the line. Near the tag it gives way: it fades to
         --- its inner half (the two cross-fade, so the inner half keeps its
         --- brightness), and nothing crosses the tag outside the line.
-        local function tick(at, size, color, travel)
+        local function tick(at, size, tickColor, travel)
             local away = (math.abs(at - here) - TICK_CLEAR.hidden) / (TICK_CLEAR.shown - TICK_CLEAR.hidden)
             away = math.max(0, math.min(1, away))
             local function add(alpha, width, inset)
                 if alpha <= 0 then return end
-                pieces[#pieces + 1] = { color = Color(color.r, color.g, color.b, color.a * alpha), width = width,
+                local c = tickColor
+                pieces[#pieces + 1] = { color = Color(c.r, c.g, c.b, c.a * alpha), width = width,
                     inset = inset, from = at - 0.5 * size.width, to = at + 0.5 * size.width,
                     corner = 0.5 * size.width, travel = travel }
             end
@@ -365,15 +378,15 @@ local function new(_, args)
         -- The texts come first and the scale over them: the texts' dark
         -- halos never cover the line or a tick passing the tag.
 
-        --- A text right-aligned in a box of `width` x `height` whose right
-        --- edge is at `right`, centred on `y`; outlined, so it reads on
-        --- any background, and glowing in `glowColor` if given.
-        local function textAt(text, font, fontSize, color, right, y, width, height, glowColor)
+        --- A text right-aligned in `box` (`w` x `h`, its right edge at `right`,
+        --- centred on `y`), in `look` (`font`, `size`, `color`); outlined, so
+        --- it reads on any background, and glowing in `look.glow` if given.
+        local function textAt(text, look, box)
             Gui:beginStackContainer()
             Gui:setClipping(false) -- halo and glow reach past the box
-            Gui:setFixedSize(width, height)
-            Gui:setPosition(right - width, y - 0.5 * height)
-            UIComponent.Text.addOutlined(text, font, fontSize, color, glowColor)
+            Gui:setFixedSize(box.w, box.h)
+            Gui:setPosition(box.right - box.w, box.y - 0.5 * box.h)
+            UIComponent.Text.addOutlined(text, look.font, look.size, look.color, look.glow)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
             Gui:endContainer()
         end
@@ -382,7 +395,7 @@ local function new(_, args)
         -- stepping aside near the tag, which is outside the arc too.
         local labelSize = math.max(LABEL_FONT_MIN, math.floor(LABEL_FONT_SIZE * scale + 0.5))
         local labelFont = Cache.Font(LABEL_FONT, labelSize)
-        local function label(text, at, color, alpha)
+        local function label(text, at, labelColor, alpha)
             local distance = math.abs(at - here)
             local clear = (distance - LABEL_CLEAR.hidden) / (LABEL_CLEAR.shown - LABEL_CLEAR.hidden)
             local fade = fadeAt(distance, FADE_VISIBLE, FADE_GONE) * math.max(0, math.min(1, clear))
@@ -390,8 +403,8 @@ local function new(_, args)
             local a = math.rad(angleAt(at))
             local x = cx + r * math.sin(a) - LABEL_GAP * scale
             local y = cy - r * math.cos(a)
-            textAt(text, labelFont, labelSize, faded(color, alpha * fade), x, y, LABEL_WIDTH * scale,
-                LABEL_HEIGHT * scale)
+            textAt(text, { font = labelFont, size = labelSize, color = faded(labelColor, alpha * fade) },
+                { right = x, y = y, w = LABEL_WIDTH * scale, h = LABEL_HEIGHT * scale })
         end
         label("BOOST", 0.5 * (maxAt + boostAt), style.boost, style.boostLabelAlpha)
         label("TRAVEL MODE", 0.5 * (boostAt + topAt), style.travel, style.travelLabelAlpha)
@@ -401,10 +414,11 @@ local function new(_, args)
         local tagSize = math.max(LABEL_FONT_MIN, math.floor(TAG_FONT_SIZE * scale + 0.5))
         local tagFont = Cache.Font(TAG_FONT, tagSize)
         local tint = mix(color, { 1, 1, 1 }, style.tag.textTint)
-        textAt(UniverseScaleConfig:formatSpeed(input.speed) .. " " .. TAG_POINTER, tagFont, tagSize,
-            Color(tint[1], tint[2], tint[3], opacity), cx - r - TAG_TIP_GAP * scale, cy,
-            tagFont:getSize2(TAG_WIDEST_TEXT).x, TAG_HEIGHT * scale,
-            Color(color[1], color[2], color[3], glow * opacity))
+        textAt(UniverseScaleConfig:formatSpeed(input.speed) .. " " .. TAG_POINTER,
+            { font = tagFont, size = tagSize, color = Color(tint[1], tint[2], tint[3], opacity),
+                glow = Color(color[1], color[2], color[3], glow * opacity) },
+            { right = cx - r - TAG_TIP_GAP * scale, y = cy, w = tagFont:getSize2(TAG_WIDEST_TEXT).x,
+                h = TAG_HEIGHT * scale })
 
         -- All the neon first, then every core line on top of it (see STYLE).
         for _, piece in ipairs(pieces) do
