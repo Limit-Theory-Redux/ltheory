@@ -21,8 +21,6 @@
 local SaveMigrations = {
     ---@type table<string, table<integer, fun(data: table, ctx: SaveContext): table|nil>>
     steps = {},
-    ---@type table<string, string>
-    renamed = {},
 }
 
 ---@param kind string A component's kind id or a section's id
@@ -33,26 +31,6 @@ function SaveMigrations.register(kind, from, fn)
     SaveMigrations.steps[kind] = steps
     assert(not steps[from], format("SaveMigrations: %s already has a migration from version %d", kind, from))
     steps[from] = fn
-end
-
----Data saved under kind `old` loads as kind `new` (a renamed component class or section). The
----versions continue: `new`'s migrations read what `old` saved.
----@param old string
----@param new string
-function SaveMigrations.rename(old, new)
-    SaveMigrations.renamed[old] = new
-end
-
----The kind id data saved as `kind` loads as.
----@param kind string
----@return string
-function SaveMigrations.current(kind)
-    local seen = {}
-    while SaveMigrations.renamed[kind] and not seen[kind] do
-        seen[kind] = true
-        kind = SaveMigrations.renamed[kind]
-    end
-    return kind
 end
 
 ---Whether data of `kind` at version `from` can become version `to`, and why not.

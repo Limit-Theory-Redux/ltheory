@@ -3,9 +3,7 @@
 --     required component kind saved by a newer schema) is refused by `SaveGame.check` before
 --     anything changes, with the reasons; `restore` refuses it too;
 --   * a newer game's optional data (a section and a component kind this game doesn't know) is
---     skipped, kept, and written back by this game's next save, with its entity references moved to
---     the entities' new numbers, so the newer game finds it as it was, pointing at the same
---     entities;
+--     skipped and reported, the rest loads, and this game's next save leaves it out;
 --   * content renamed since a save loads through its alias, and content gone is reported.
 -- "A newer game" here is this test declaring kinds, saving, and forgetting them again.
 local Application = require("States.Application")
@@ -16,10 +14,12 @@ local SaveGame = require("Core.Save.SaveGame")
 local SaveSchema = require("Core.Save.SaveSchema")
 local SaveTypes = require("Core.Save.SaveTypes")
 local SaveContent = require("Core.Save.SaveContent")
+local SaveArchetypes = require("Core.Save.SaveArchetypes")
 local SaveContext = require("Core.Save.SaveContext")
 local CoreComponents = require("Modules.Core.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local Items = require("Shared.Registries.Items")
+local GameSave = require("States.GameSave")
 require("Shared.Definitions.ItemDefs")
 
 ---@class SaveCompatibilityTest: Application
@@ -107,26 +107,45 @@ function SaveCompatibilityTest:refusesWhatItCantLoad(dir)
     self:check(problems ~= nil and problems[1]:find("newer", 1, true) ~= nil,
         "a required component kind from a newer schema refuses the save (%s)", tostring(problems and problems[1]))
     forget(Needed, "SaveTestNeeded")
+
+    -- An entity whose archetype is newer than this game's, or not in it.
+    fresh()
+    local function archetype(version)
+        SaveArchetypes.define("saveTestBuilt", {
+            version = version,
+            save = function() return {} end,
+            build = function() return Entity.Create("built") end,
+        })
+    end
+    archetype(5)
+    local built = Entity.Create("Built")
+    built:add(CoreComponents.Health(1))
+    SaveArchetypes.mark(built, "saveTestBuilt")
+    SaveGame.save(dir .. "archetype" .. SaveGame.EXTENSION, {})
+    for _, version in ipairs({ 2, false }) do
+        if version then archetype(version) else SaveArchetypes.byName.saveTestBuilt = nil end
+        problems = SaveGame.check(assert(SaveGame.read(dir .. "archetype" .. SaveGame.EXTENSION)))
+        self:check(problems ~= nil and problems[1]:find("archetype.saveTestBuilt", 1, true) ~= nil,
+            "an archetype %s refuses the save (%s)", version and "from a newer game" or "this game lacks",
+            tostring(problems and problems[1]))
+    end
 end
 
-function SaveCompatibilityTest:keepsWhatItDoesntKnow(dir)
-    -- The newer game: C, A, B in this order (indices 1, 2, 3); A's future component names B, and
-    -- so does the future section.
+function SaveCompatibilityTest:skipsWhatItDoesntKnow(dir)
+    -- The newer game: an entity with a future component, and a future section.
     fresh()
     declareFuture()
-    local c = Entity.Create("C")
-    c:add(CoreComponents.Health(1))
     local a = Entity.Create("A")
     a:add(CoreComponents.Health(1))
     local b = Entity.Create("B")
     b:add(CoreComponents.Health(1))
     local f = Future()
-    f.friend, f.note = b, "kept"
+    f.friend, f.note = b, "skipped"
     a:add(f)
     future.friend = b
     SaveGame.save(dir .. "newer" .. SaveGame.EXTENSION, {})
 
-    -- This game, which has neither: it loads the save, loses C, and saves (A and B are now 1 and 2).
+    -- This game, which has neither: it loads the rest, and its own save leaves them out.
     forget(Future, "SaveTestFutureKind", "test.future")
     future = {}
     fresh()
@@ -136,22 +155,40 @@ function SaveCompatibilityTest:keepsWhatItDoesntKnow(dir)
     local skipped = {}
     for _, s in ipairs(ctx.report.skipped) do skipped[s.kind] = true end
     self:check(skipped["test.future"] and skipped["ecs.c.SaveTestFutureKind"], "it is skipped and reported")
-    Registry:destroyEntity(named("C"))
+    self:check(named("A") ~= nil and named("B") ~= nil, "the rest loads")
     SaveGame.save(dir .. "older" .. SaveGame.EXTENSION, {})
     local resaved = assert(SaveGame.read(dir .. "older" .. SaveGame.EXTENSION))
-    self:check(resaved.sections["test.future"] ~= nil and resaved.sections["ecs.c.SaveTestFutureKind"] ~= nil
-        and resaved.sections["save.remap"] ~= nil, "this game's save writes it back, with a remap")
+    self:check(resaved.sections["test.future"] == nil and resaved.sections["ecs.c.SaveTestFutureKind"] == nil,
+        "this game's next save doesn't write it back")
+end
 
-    -- The newer game again, on the older game's save: its data points at the same entities.
-    declareFuture()
+function SaveCompatibilityTest:claimsContractsAgain(dir)
+    local EconomyAgents = require("Modules.Economy.Systems.EconomyAgentSystem")
+    local Contract = require("Modules.Player.Components").Contract
     fresh()
-    ctx = SaveGame.restore(assert(SaveGame.read(dir .. "older" .. SaveGame.EXTENSION)))
-    local a2, b2 = named("A"), named("B")
-    local f2 = a2 and a2:get(Future)
-    self:check(f2 ~= nil and f2.note == "kept" and f2.friend ~= nil and b2 ~= nil and f2.friend == b2,
-        "the kept component is back on A, still naming B")
-    self:check(future.loadedFriend ~= nil and b2 ~= nil and future.loadedFriend == b2, "the kept section still names B")
-    forget(Future, "SaveTestFutureKind", "test.future")
+    local ship = Entity.Create("Contractor")
+    local station = Entity.Create("Patrolled")
+    station:add(CoreComponents.Health(1))
+    ship:add(Contract({ kind = "patrol", stationId = station.id, key = "patrol:" .. station.id }))
+    SaveGame.save(dir .. "contract" .. SaveGame.EXTENSION, {})
+    EconomyAgents:setExternalClaim("player", nil)
+    fresh()
+    SaveGame.restore(assert(SaveGame.read(dir .. "contract" .. SaveGame.EXTENSION)))
+    local loaded = named("Patrolled")
+    local claim = EconomyAgents.externalClaims and EconomyAgents.externalClaims.player
+    self:check(loaded ~= nil and claim ~= nil and claim.key == "patrol:" .. loaded.id,
+        "a loaded contract claims its slot again, by the station's new id (%s)", tostring(claim and claim.key))
+    EconomyAgents:setExternalClaim("player", nil)
+end
+
+function SaveCompatibilityTest:keepsSeedsExact()
+    for _, seed in ipairs({ 7, 100000000000000, 1234567890123456, 2 ^ 53 - 1 }) do
+        local text = GameSave.seedText(seed)
+        self:check(text:match("^%d+$") ~= nil and GameSave.parseSeed(text) == seed,
+            "a number seed is written whole (%s)", text)
+    end
+    local big = GameSave.parseSeed("18446744073709551557")
+    self:check(GameSave.seedText(big) == "18446744073709551557", "a 64-bit seed is written whole")
 end
 
 function SaveCompatibilityTest:followsContentNames()
@@ -171,8 +208,10 @@ function SaveCompatibilityTest:onInit()
     SaveGame.loadSchemas()
     local dir = Config.paths.files .. "saves/test/compat/"
     self:refusesWhatItCantLoad(dir)
-    self:keepsWhatItDoesntKnow(dir)
+    self:skipsWhatItDoesntKnow(dir)
     self:followsContentNames()
+    self:keepsSeedsExact()
+    self:claimsContractsAgain(dir)
     Log.Info("SaveCompatibilityTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end

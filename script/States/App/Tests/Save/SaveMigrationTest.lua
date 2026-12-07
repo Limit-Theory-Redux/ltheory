@@ -3,8 +3,7 @@
 --   * a component two schema versions behind is migrated step by step (a renamed field, a
 --     retyped field), a field added since takes its default, a field removed since is dropped
 --     and reported;
---   * a section one version behind is migrated, reading another section on the way;
---   * a renamed component kind loads under its new name;
+--   * a section one version behind is migrated;
 --   * a component kind and a section this build does not have are skipped and reported;
 --   * a kind saved by a newer schema version, and one with a gap in its migrations, are skipped
 --     and reported, and nothing crashes.
@@ -29,9 +28,6 @@ local ShipLog = Subclass("SaveTestShipLogComponent", Component, function(self)
     self:setComponentName("SaveTestShipLog")
     self.fuel = 100
 end)
-local Renamed = Subclass("SaveTestRenamedComponent", Component, function(self)
-    self:setComponentName("SaveTestRenamed")
-end)
 local Future = Subclass("SaveTestFutureComponent", Component, function(self)
     self:setComponentName("SaveTestFuture")
 end)
@@ -48,13 +44,11 @@ if writing then
     -- The schemas as the older build had them.
     SaveSchema.component(ShipLog, { id = "SaveTestShipLog", version = 1,
         fields = { pilot = "string", distance = "string", notes = "any" } })
-    SaveSchema.component(Renamed, { id = "SaveTestOldName", version = 1, fields = { value = "number" } })
     SaveSchema.component(Future, { id = "SaveTestFuture", version = 9, fields = { value = "number" } })
     SaveSchema.component(Gap, { id = "SaveTestGap", version = 1, fields = { value = "number" } })
     SaveSchema.component(Removed, { id = "SaveTestRemoved", version = 1, fields = { value = "number" } })
     SaveGame.section { id = "test.settings", version = 1, save = function() return settings end, load = function() end }
     SaveGame.section { id = "test.obsolete", version = 1, save = function() return { x = 1 } end, load = function() end }
-    SaveGame.section { id = "test.units", version = 1, save = function() return { scale = 1000 } end, load = function() end }
 else
     -- Today's schemas.
     -- v1 -> v2: `pilot` was renamed `captain`; `notes` was removed (no migration: it is dropped).
@@ -69,20 +63,16 @@ else
         rec.distance = (tonumber(rec.distance) or 0) * 1000
         return rec
     end)
-    SaveSchema.component(Renamed, { id = "SaveTestNewName", version = 1, fields = { value = "number" } })
-    SaveMigrations.rename("SaveTestOldName", "SaveTestNewName")
     SaveSchema.component(Future, { id = "SaveTestFuture", version = 2, fields = { value = "number" } })
     SaveSchema.component(Gap, { id = "SaveTestGap", version = 3, fields = { value = "number" } })
     SaveMigrations.register("SaveTestGap", 2, function(rec) return rec end)
-    -- v1 -> v2: `speed` became `speedMS`, in the units another section gives.
+    -- v1 -> v2: `speed` (km/s) became `speedMS` (m/s).
     SaveGame.section { id = "test.settings", version = 2, save = function() return settings end,
         load = function(data) settings = data end }
     SaveMigrations.register("test.settings", 1, function(data, ctx)
-        local units = ctx:section("test.units") or { scale = 1 }
-        data.speedMS, data.speed = data.speed * units.scale, nil
+        data.speedMS, data.speed = data.speed * 1000, nil
         return data
     end)
-    SaveGame.section { id = "test.units", version = 1, save = function() return nil end, load = function() end }
 end
 
 function SaveMigrationTest:check(ok, what, ...)
@@ -99,9 +89,6 @@ function SaveMigrationTest:writeFixture()
     local log = ShipLog()
     log.pilot, log.distance, log.notes = "Ada Vance", "12.5", { "left port", "met pirates" }
     ship:add(log)
-    local r = Renamed()
-    r.value = 7
-    ship:add(r)
     local f = Future()
     f.value = 1
     ship:add(f)
@@ -143,9 +130,8 @@ function SaveMigrationTest:onInit()
     local migrated = ctx.report.migrated.SaveTestShipLog
     self:check(migrated ~= nil and migrated.from == 1 and migrated.to == 3, "the component migration is reported")
 
-    self:check(ship and ship:get(Renamed) ~= nil and ship:get(Renamed).value == 7, "a renamed kind loads under its new name")
     self:check(settings.speedMS == 250 and settings.speed == nil and settings.label == "fast",
-        "the section is migrated with another section's data")
+        "the section is migrated")
 
     local skipped = {}
     for _, s in ipairs(ctx.report.skipped) do skipped[s.kind] = s.why end

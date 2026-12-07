@@ -26,10 +26,12 @@ function GameSave.attach(game)
     GameSave.game = game
 end
 
----A seed as text: a 64-bit seed is a uint64 cdata, which no Lua number holds exactly.
+---A seed as text, every digit of it: a 64-bit seed is a uint64 cdata, which no Lua number holds
+---exactly; a number is written whole (`tostring` would round one of 15 digits or more).
 ---@param seed number|ffi.cdata*
 ---@return string
 function GameSave.seedText(seed)
+    if rawtype(seed) == "number" then return string.format("%.0f", seed) end
     local s = tostring(seed)
     return (s:gsub("U?LL$", ""))
 end

@@ -17,7 +17,6 @@
 
 local Application = require('States.Application')
 local History = require('Shared.History')
-local Recorder = require('Shared.History.Recorder')
 local Galaxy = require('Shared.Galaxy')
 local HistoryTimelapse = require('UI.HistoryTimelapse')
 
@@ -39,10 +38,7 @@ function TimelapseTest:onInit()
     self.graph = Galaxy.Generator.generate(ruleset, SEED)
     local galaxySeconds = clock:getElapsed()
     clock = TimeStamp.Now()
-    local model = History.standard({ seed = SEED })
-    model:fromGalaxy(self.graph, math.max(1, math.floor(#self.graph.systems / 12)))
-    local frames = Recorder.run(model, YEARS, EVERY)
-    local annals = History.Annals(model):compile()
+    local model, frames, annals = History.runOnGalaxy(self.graph, SEED, YEARS, { record = EVERY })
     Log.Info("HistoryTimelapse: galaxy of %d systems in %.2f s; %d years of history, %d frames, %d events in %.2f s",
         #self.graph.systems, galaxySeconds, YEARS, #frames, #model.events, clock:getElapsed())
     self.timelapse = HistoryTimelapse(self.graph, model, frames, annals, { seconds = SECONDS })
@@ -51,9 +47,7 @@ end
 function TimelapseTest:onInput(data)
     self:handleAppInput()
     if not self.timelapse then return end
-    for _, button in ipairs({ Button.MouseLeft, Button.KeyboardSpace, Button.KeyboardEnter, Button.KeyboardEscape }) do
-        if Input:isPressed(button) then self.timelapse:skip() end
-    end
+    self.timelapse:handleInput()
 end
 
 function TimelapseTest:onPreRender(data)

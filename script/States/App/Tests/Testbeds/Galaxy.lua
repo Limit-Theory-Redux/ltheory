@@ -30,7 +30,6 @@
 --   LTHEORY_GALAXY_POINTS      normal, small or tiny: how large systems are drawn
 --   LTHEORY_GALAXY_STRETCH     the side view's height stretch (default 1: true scale)
 --   LTHEORY_GALAXY_PRETTY      1 for the galaxy's haze, glowing dots and deep space behind (G)
---   LTHEORY_GALAXY_IMMEDIATE   1 to draw links and systems one by one instead of as meshes (to compare)
 --   LTHEORY_GALAXY_DENSITY     the placement's density weight (0 even, 1 following the density)
 --   LTHEORY_GALAXY_BENCH       sizes to time (e.g. "100,1000"), logged, then quits
 -- Design: doc/script/galaxy.md
@@ -106,7 +105,6 @@ function GalaxyTest:onInit()
     self.points = os.getenv('LTHEORY_GALAXY_POINTS') or "normal"
     self.stretch = tonumber(os.getenv('LTHEORY_GALAXY_STRETCH')) or 1
     self.pretty = os.getenv('LTHEORY_GALAXY_PRETTY') == "1"
-    self.immediate = os.getenv('LTHEORY_GALAXY_IMMEDIATE') == "1"
 
     local bench = os.getenv('LTHEORY_GALAXY_BENCH')
     if bench then
@@ -131,17 +129,64 @@ function GalaxyTest:ruleset()
     return ruleset
 end
 
+---A value as Lua source, table keys sorted: the same data gives the same text.
+---@param v any
+---@param out string[]|nil
+---@return string
+local function writeText(v, out)
+    local top = out == nil
+    out = out or {}
+    local t = type(v)
+    if t == "number" then
+        out[#out + 1] = (v == math.floor(v) and math.abs(v) < 2 ^ 53) and string.format("%d", v) or string.format("%.17g", v)
+    elseif t == "string" then
+        out[#out + 1] = string.format("%q", v)
+    elseif t == "boolean" then
+        out[#out + 1] = tostring(v)
+    elseif t == "table" then
+        out[#out + 1] = "{"
+        local n = #v
+        for i = 1, n do
+            writeText(v[i], out)
+            out[#out + 1] = ","
+        end
+        local keys = {}
+        for k in pairs(v) do
+            if not (type(k) == "number" and k >= 1 and k <= n and k == math.floor(k)) then keys[#keys + 1] = k end
+        end
+        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        for _, k in ipairs(keys) do
+            if type(k) == "string" and k:match("^[%a_][%w_]*$") then
+                out[#out + 1] = k
+            else
+                out[#out + 1] = "["
+                writeText(k, out)
+                out[#out + 1] = "]"
+            end
+            out[#out + 1] = "="
+            writeText(v[k], out)
+            out[#out + 1] = ","
+        end
+        out[#out + 1] = "}"
+    else
+        out[#out + 1] = "nil"
+    end
+    return top and table.concat(out) or ""
+end
+
 function GalaxyTest:generate()
     local clock = TimeStamp.Now()
     self.graph = Galaxy.Generator.generate(self:ruleset(), self.seed)
     self.generateS = clock:getElapsed()
     -- Round trip through the saved form, as a game would load it.
     clock = TimeStamp.Now()
-    local text = self.graph:serialize()
-    local loaded = Galaxy.Graph.deserialize(text)
+    local data = self.graph:toData()
+    local loaded = Galaxy.Graph.fromData(data)
     self.saveS = clock:getElapsed()
+    -- As a save's text: Lua source of the data.
+    local text = "return " .. writeText(data)
     self.saveBytes = #text
-    self.saveOk = loaded ~= nil and loaded:serialize() == text
+    self.saveOk = "return " .. writeText(loaded:toData()) == text
     -- The save's hash: the same seed and settings give the same one in every run.
     self.saveHash = string.format("%08x", Hash.FNVStr32(text))
     self.summary = self.graph:summary()
@@ -334,8 +379,8 @@ function GalaxyTest:timeDraw(seconds)
     self.drawSum = (self.drawSum or 0) + seconds
     self.drawWorst = math.max(self.drawWorst or 0, seconds)
     if (self.drawFrames - 30) % 120 == 0 then
-        Log.Info("Galaxy draw: %d systems, view %s, pretty %s, %s: mean %.2f ms, worst %.2f ms (120 frames)",
-            #self.graph.systems, self.view, tostring(self.pretty), self.immediate and "immediate" or "meshes",
+        Log.Info("Galaxy draw: %d systems, view %s, pretty %s: mean %.2f ms, worst %.2f ms (120 frames)",
+            #self.graph.systems, self.view, tostring(self.pretty),
             self.drawSum / 120 * 1000, self.drawWorst * 1000)
         self.drawSum, self.drawWorst = 0, 0
     end
@@ -354,7 +399,6 @@ function GalaxyTest:onRender(data)
             view = self.view, color = self:colorFunction(), points = self.points,
             yaw = self.yaw, tilt = self.tilt, stretch = self.stretch,
             haze = self.pretty, glow = self.pretty, backdrop = self.pretty, tintLinks = self.pretty,
-            immediate = self.immediate,
         })
         self:timeDraw(clock:getElapsed())
         self.titleFont:draw("Galaxy", 20, 30, Color(0.95, 0.96, 1, 1))
