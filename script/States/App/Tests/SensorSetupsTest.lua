@@ -9,6 +9,10 @@ merge into one blob. On top of that it fires a pulse and runs a scan in
 heard", listening and scanning. After the last setup, Regenerate must start
 the first one again.
 
+Nobody flies the ship meanwhile: the test watches from the orbit camera, where
+the mouse and keys don't pilot, so every setup is built facing the same way
+wherever the cursor is.
+
 Run it from the repository root after a build:
 
     cargo run -p ltr -- SensorSetupsTest
@@ -253,6 +257,9 @@ local current, waited = 1, 0
 local gameOnInit = Game.onInit
 function Game:onInit()
     gameOnInit(self)
+    -- The chase camera steers by the cursor's place on screen; from the orbit
+    -- camera nothing pilots, so the ship keeps the heading it starts with
+    self.player:setMode(Enums.CameraMode.Orbit)
     -- The scenario sets the scan from the X key every frame; hold it here
     local scenarioInput = self.scenario.onInput
     self.scenario.onInput = function(game, dt)
