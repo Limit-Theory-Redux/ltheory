@@ -104,20 +104,24 @@ function Annals:findEras()
             end
             eras[#eras].to = census[i].year
         end
+        -- The census stops before the end; the last era runs on to it, or to now while the faction lives.
+        eras[#eras].to = faction.fell or model.year
         self.eras[id] = eras
     end
     -- Events under the eras of the factions they concern: notable ones listed, minor ones counted.
+    -- What is told of a faction after its end (its wars ending) goes under its last era.
     for _, e in ipairs(model.events) do
         for _, factionId in ipairs(e.actors) do
-            for _, era in ipairs(self.eras[factionId] or {}) do
-                if e.year >= era.from and e.year <= era.to then
-                    if self.notable[e.id] then
-                        era.notable[#era.notable + 1] = e.id
-                    else
-                        era.minor[e.kind] = (era.minor[e.kind] or 0) + 1
-                    end
-                    break
-                end
+            local eras = self.eras[factionId] or {}
+            local filed = nil
+            for _, era in ipairs(eras) do
+                if e.year >= era.from and e.year <= era.to then filed = era break end
+            end
+            if not filed and #eras > 0 and e.year > eras[#eras].to then filed = eras[#eras] end
+            if filed and self.notable[e.id] then
+                filed.notable[#filed.notable + 1] = e.id
+            elseif filed then
+                filed.minor[e.kind] = (filed.minor[e.kind] or 0) + 1
             end
         end
     end

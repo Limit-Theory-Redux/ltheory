@@ -1,7 +1,6 @@
 local Registry = require("Core.ECS.Registry")
 local SpawningComponents = require("Modules.Spawning.Components")
 local History = require("Shared.History")
-local Recorder = require("Shared.History.Recorder")
 
 -- Design: doc/script/history.md
 
@@ -19,36 +18,29 @@ local Genesis = Class("Genesis", function(self)
     self.last = nil
 end)
 
+---@class GenesisOptions
+---@field seed integer The game's seed
+---@field years integer
+---@field galaxy GalaxyGraph|nil The game's galaxy (`Shared/Galaxy`): the history runs on it
+---@field systems integer|nil The stand-in galaxy's size, when there is no `galaxy` (200)
+---@field record number|nil Years between the frames kept for a timelapse; nil keeps none
+---@field settleDifficulty number|nil How hard new systems are to settle (`CivModel.settleDifficulty`, 1 by default)
+
 ---Runs the history and seeds the system's layout. False when the system has no planned economy.
----@param seed integer
----@param years integer
----@param systems integer The galaxy's size, when there is no `galaxy`
----@param galaxy GalaxyGraph|nil The game's galaxy (`Shared/Galaxy`): the history runs on it
----@param record number|nil Years between the frames kept for a timelapse; nil keeps none
----@param settleDifficulty number|nil How hard new systems are to settle (`CivModel.settleDifficulty`, 1 by default)
+---@param opts GenesisOptions
 ---@return boolean seeded
-function Genesis:seed(seed, years, systems, galaxy, record, settleDifficulty)
+function Genesis:seed(opts)
+    local seed, years, galaxy = opts.seed, opts.years, opts.galaxy
     self.last = nil
     local layoutCmp
     for _, cmp in Registry:view(SpawningComponents.EconomyLayout) do layoutCmp = cmp break end
     if not layoutCmp or years <= 0 then return false end
     local clock = TimeStamp.Now()
-    local model = History.standard({ seed = seed, settleDifficulty = settleDifficulty })
-    if galaxy then
-        systems = #galaxy.systems
-        model:fromGalaxy(galaxy, math.max(1, math.floor(systems / 12)))
-    else
-        model:generate(systems, math.max(1, math.floor(systems / 12)))
-    end
-    local frames, annals
-    if record then
-        frames = Recorder.run(model, years, record)
-        annals = History.Annals(model):compile()
-    else
-        model:run(years, 1)
-    end
+    local model, frames, annals = History.runOnGalaxy(galaxy, seed, years, { systems = opts.systems, record = opts.record,
+        model = { settleDifficulty = opts.settleDifficulty } })
+    local systems = #model.systems
     -- In a galaxy, the game's star system is the galaxy's start: the history's system of that id.
-    local layout, taken = History.Seeder.seed(model, layoutCmp:getLayout(), 1, galaxy and galaxy.start)
+    local layout, taken = History.Seeder.seed(model, layoutCmp:getLayout(), galaxy and galaxy.start)
     layoutCmp:setLayout(layout)
     local seconds = clock:getElapsed()
     self.last = { years = years, seconds = seconds, events = model.events, model = model, taken = taken,

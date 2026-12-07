@@ -60,8 +60,9 @@ pub enum CodecError {
     Unsupported { what: String, path: String },
 }
 
-/// A decoded value, for Rust-side tools and tests. Lua values are encoded and decoded
-/// directly (`lua.rs`) without going through this type.
+/// A decoded value, for the tests. Lua values are encoded and decoded directly
+/// (`lua.rs`) without going through this type.
+#[cfg(test)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Nil,
@@ -74,6 +75,7 @@ pub enum Value {
     Map(Vec<(Value, Value)>),
 }
 
+#[cfg(test)]
 impl Value {
     pub fn str(s: &str) -> Value {
         Value::Str(s.as_bytes().to_vec())
@@ -207,6 +209,7 @@ impl Writer {
         self.put_varint(len as u64);
     }
 
+    #[cfg(test)]
     pub fn put_value(&mut self, v: &Value) {
         match v {
             Value::Nil => self.put_nil(),
@@ -232,6 +235,7 @@ impl Writer {
 }
 
 /// Encodes one value (a whole section's data).
+#[cfg(test)]
 pub fn encode(v: &Value) -> Vec<u8> {
     let mut w = Writer::new();
     w.put_value(v);
@@ -350,6 +354,7 @@ impl<'a> Reader<'a> {
         })
     }
 
+    #[cfg(test)]
     pub fn value(&mut self, depth: usize) -> Result<Value, CodecError> {
         if depth > MAX_DEPTH {
             return Err(CodecError::TooDeep(self.pos));
@@ -389,6 +394,7 @@ impl<'a> Reader<'a> {
 }
 
 /// Decodes one value that must span all of `data`.
+#[cfg(test)]
 pub fn decode(data: &[u8]) -> Result<Value, CodecError> {
     let mut r = Reader::new(data);
     let v = r.value(0)?;

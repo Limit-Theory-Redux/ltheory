@@ -3,9 +3,8 @@
 //! go in sorted along x, and a simplex whose circumsphere ends left of the current point is finished
 //! (no later point can fall in it), so each insertion only tests the open ones.
 //!
-//! The result is the triangulation's edges, each with whether it lies on the outer boundary (an edge
-//! of only one triangle in 2D, an edge of a face of only one tetrahedron in 3D), and which points lie
-//! on the convex hull (exactly in 2D; in 3D the corners of the faces of only one tetrahedron).
+//! The result is the triangulation's edges and which points lie on the convex hull (exactly in 2D; in
+//! 3D the corners of the faces of only one tetrahedron).
 
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -38,7 +37,6 @@ type KeyMap<V> = HashMap<u64, V, BuildHasherDefault<KeyHasher>>;
 pub struct Triangulation {
     a: Vec<u32>,
     b: Vec<u32>,
-    boundary: Vec<bool>,
     hull: Vec<bool>,
 }
 
@@ -140,19 +138,13 @@ fn face_of(key: u64) -> [u32; 3] {
 }
 
 impl Triangulation {
-    fn from_keys(mut keys: Vec<u64>, boundary: &KeyMap<bool>, hull: Vec<bool>) -> Self {
+    fn from_keys(mut keys: Vec<u64>, hull: Vec<bool>) -> Self {
         keys.sort_unstable();
-        let mut t = Triangulation {
+        Triangulation {
+            a: keys.iter().map(|&key| (key >> 32) as u32).collect(),
+            b: keys.iter().map(|&key| (key & 0xffff_ffff) as u32).collect(),
             hull,
-            ..Default::default()
-        };
-        for key in keys {
-            t.a.push((key >> 32) as u32);
-            t.b.push((key & 0xffff_ffff) as u32);
-            t.boundary
-                .push(boundary.get(&key).copied().unwrap_or(false));
         }
-        t
     }
 
     pub fn triangulate2(xs: &[f64], ys: &[f64]) -> Self {
@@ -235,22 +227,19 @@ impl Triangulation {
         }
         done.extend(open.iter().map(|s| s.v));
 
-        let mut triangles: KeyMap<u32> = KeyMap::default();
+        let mut seen: KeyMap<()> = KeyMap::default();
         let mut keys = Vec::new();
         for v in done {
             if v.iter().all(|&i| (i as usize) < n) {
                 for (u, w) in [(v[0], v[1]), (v[1], v[2]), (v[2], v[0])] {
                     let key = edge_key(u, w);
-                    let count = triangles.entry(key).or_insert(0);
-                    if *count == 0 {
+                    if seen.insert(key, ()).is_none() {
                         keys.push(key);
                     }
-                    *count += 1;
                 }
             }
         }
-        let boundary: KeyMap<bool> = triangles.iter().map(|(&k, &c)| (k, c == 1)).collect();
-        Self::from_keys(keys, &boundary, hull2(&p, n))
+        Self::from_keys(keys, hull2(&p, n))
     }
 
     pub fn triangulate3(xs: &[f64], ys: &[f64], zs: &[f64]) -> Self {
@@ -343,14 +332,14 @@ impl Triangulation {
         done.extend(open.iter().map(|s| s.v));
 
         let mut faces: KeyMap<u32> = KeyMap::default();
-        let mut seen: KeyMap<bool> = KeyMap::default();
+        let mut seen: KeyMap<()> = KeyMap::default();
         let mut keys = Vec::new();
         for v in done {
             if v.iter().all(|&i| (i as usize) < n) {
                 let [a, b, c, d] = v;
                 for (u, w) in [(a, b), (a, c), (a, d), (b, c), (b, d), (c, d)] {
                     let key = edge_key(u, w);
-                    if seen.insert(key, false).is_none() {
+                    if seen.insert(key, ()).is_none() {
                         keys.push(key);
                     }
                 }
@@ -362,16 +351,12 @@ impl Triangulation {
         let mut hull = vec![false; n];
         for (&key, &count) in &faces {
             if count == 1 {
-                let [u, v, w] = face_of(key);
-                for (s, t) in [(u, v), (u, w), (v, w)] {
-                    seen.insert(edge_key(s, t), true);
-                }
-                for c in [u, v, w] {
+                for c in face_of(key) {
                     hull[c as usize] = true;
                 }
             }
         }
-        Self::from_keys(keys, &seen, hull)
+        Self::from_keys(keys, hull)
     }
 }
 
@@ -398,11 +383,6 @@ impl Triangulation {
 
     pub fn edge_b(&self, i: u32) -> u32 {
         self.b[i as usize]
-    }
-
-    /// Whether the edge lies on the triangulation's outer boundary.
-    pub fn is_boundary(&self, i: u32) -> bool {
-        self.boundary[i as usize]
     }
 
     /// Points triangulated.
@@ -452,22 +432,16 @@ mod tests {
 
     #[test]
     fn planar_edge_count() {
-        // A triangulation of n points with h on the hull has 3n - 3 - h edges, h of them boundary.
+        // A triangulation of n points whose outer boundary has h points has 3n - 3 - h edges. Its
+        // boundary takes in the hull's corners and may take in a few points just inside the hull,
+        // where it bends in.
         let (xs, ys, _) = points(500, 5);
         let t = Triangulation::triangulate2(&xs, &ys);
-        let h = t.boundary.iter().filter(|&&b| b).count();
-        assert!(h >= 3);
-        // The hull's corners all lie on the boundary (which may also take in a few points just
-        // inside the hull, where it bends in).
         let corners = t.hull.iter().filter(|&&c| c).count();
-        assert!(corners >= 3 && corners <= h);
-        for (i, &on) in t.hull.iter().enumerate() {
-            if on {
-                let i = i as u32;
-                assert!((0..t.a.len()).any(|e| t.boundary[e] && (t.a[e] == i || t.b[e] == i)));
-            }
-        }
-        assert_eq!(t.a.len(), 3 * 500 - 3 - h);
+        assert!(corners >= 3);
+        let edges = t.a.len();
+        assert!(edges <= 3 * 500 - 3 - corners, "edges {edges}, hull {corners}");
+        assert!(edges + 10 >= 3 * 500 - 3 - corners, "edges {edges}, hull {corners}");
         assert!(connected(&t, 500));
     }
 
@@ -487,6 +461,6 @@ mod tests {
         // About 7 edges per point in a 3D Delaunay triangulation of uniform points.
         let per = t.a.len() as f64 / 1000.0;
         assert!((5.0..9.0).contains(&per), "edges per point {per}");
-        assert!(t.boundary.iter().any(|&b| b));
+        assert!(t.hull.iter().any(|&h| h));
     }
 }

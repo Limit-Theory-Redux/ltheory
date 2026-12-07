@@ -9,6 +9,7 @@ local History = {
     Seeder = require("Shared.History.Seeder"),
     Narrator = require("Shared.History.Narrator"),
     Annals = require("Shared.History.Annals"),
+    Recorder = require("Shared.History.Recorder"),
     Processes = {
         Economy = require("Shared.History.Civ.EconomyProcess"),
         Investment = require("Shared.History.Civ.InvestmentProcess"),
@@ -39,6 +40,45 @@ function History.standard(options)
     model:register(History.Processes.People())
     model:register(History.Processes.Stats())
     return model
+end
+
+---The factions a galaxy of `count` systems starts with: one for every dozen systems, at least one.
+---@param count integer
+---@return integer
+function History.foundersFor(count)
+    return math.max(1, math.floor(count / 12))
+end
+
+---A history of `years` on a galaxy (`Shared/Galaxy`), or without one on a stand-in disc of
+---`opts.systems` systems (200), with the standard processes and `foundersFor` founders, from `seed`.
+--- - `record`: keep a frame every so many years (`Recorder.run`, with `snapshot` instead of its own),
+---   and compile the annals (unless `annals` is false);
+--- - `annals`: compile the annals even without frames;
+--- - `model`: more of `CivModel`'s options.
+---@param graph GalaxyGraph|nil
+---@param seed integer
+---@param years number
+---@param opts { systems: integer|nil, record: number|nil, snapshot: (fun(model: CivModel): table)|nil, annals: boolean|nil, model: table|nil }|nil
+---@return CivModel model, table[]|nil frames, Annals|nil annals
+function History.runOnGalaxy(graph, seed, years, opts)
+    opts = opts or {}
+    local options = { seed = seed }
+    for k, v in pairs(opts.model or {}) do options[k] = v end
+    local model = History.standard(options)
+    if graph then
+        model:fromGalaxy(graph, History.foundersFor(#graph.systems))
+    else
+        local count = opts.systems or 200
+        model:generate(count, History.foundersFor(count))
+    end
+    local frames, annals
+    if opts.record then
+        frames = History.Recorder.run(model, years, opts.record, opts.snapshot)
+    else
+        model:run(years, 1)
+    end
+    if opts.annals or (opts.annals == nil and opts.record) then annals = History.Annals(model):compile() end
+    return model, frames, annals
 end
 
 return History

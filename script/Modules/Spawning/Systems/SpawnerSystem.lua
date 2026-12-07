@@ -111,10 +111,6 @@ function SpawnerSystem:reset()
     ---@type SpawnedStation[]
     self.stations = {}
     ---@type SpawnedShip[]
-    -- Ships lost by kind, and hulls each shipyard has sold to the factions, over the whole run: a
-    -- history (doc/script/history.md) measures their rates from them.
-    self.lost = {}
-    self.hullsSold = {}
     self.agents = {}
     ---@type Entity[]
     self.rocks = {}
@@ -689,7 +685,6 @@ function SpawnerSystem:removeShip(ship)
     local entity = ship.entity
     require("Modules.Presence").DormantShips:wake(entity)
     Log.Debug("[Spawner] %s was destroyed", ship.name)
-    self.lost[ship.kind] = (self.lost[ship.kind] or 0) + 1
     require("Modules.People.Systems.CrewSystem"):creditKill(entity)
     local body = entity:get(PhysicsComponents.RigidBody):getRigidBody()
     local p, v = body:getPos(), body:getVelocity()
@@ -884,7 +879,6 @@ function SpawnerSystem:buyHull(leader)
                 local price = Marketplace:getSuggestedAskPrice(yard, hullId)
                 if AccountManager:transfer(AccountManager:accountOf(leader), AccountManager:accountOf(yard), price, "ships") then
                     InventoryManager:remove(inventory, hullId, 1)
-                    self.hullsSold[yard.id] = (self.hullsSold[yard.id] or 0) + 1
                     return price
                 end
                 return nil
@@ -1011,16 +1005,28 @@ function SpawnerSystem:upkeepFleets()
     if now < self.nextFleetAt then return end
     self.nextFleetAt = now + self.fleetIntervalS
 
+    local agentSystem, board = EconomySystems.EconomyAgent, EconomySystems.JobBoard
+    local claimed = function(key) return agentSystem:claimed(key) end
+    local demand = {}
+    for work in pairs(KIND_FOR_WORK) do demand[work] = board:unfilledValue(work, claimed) end
+
+    local yards = self:hasShipyard()
     for _, entry in ipairs(self.factions) do
-        local marauders = entry.entity:get(Factions.Faction):getType() == Enums.FactionType.Marauders
-        if not marauders then
-            local fleet = self:fleetOf(entry)
-            if (fleet.Fighter or 0) > 0 then
-                -- The fleet's upkeep for the interval, as far as the treasury holds it.
-                local upkeep = math.min((fleet.Fighter or 0) * self.fighterUpkeepPerHour * self.fleetIntervalS / 3600,
-                    AccountManager:balanceOf(entry.leader))
-                if upkeep >= 1 then AccountManager:withdraw(AccountManager:accountOf(entry.leader), math.floor(upkeep), "defense") end
+        local fleet = {}
+        for _, ship in ipairs(self.agents) do
+            if Registry:hasEntity(ship.entity) and FactionManager:factionOf(ship.entity) == entry.entity then
+                fleet[ship.kind] = (fleet[ship.kind] or 0) + 1
             end
+        end
+        local marauders = entry.entity:get(Factions.Faction):getType() == Enums.FactionType.Marauders
+        local work = nil
+        if not marauders and (fleet.Fighter or 0) > 0 then
+            -- The fleet's upkeep for the interval, as far as the treasury holds it.
+            local upkeep = math.min((fleet.Fighter or 0) * self.fighterUpkeepPerHour * self.fleetIntervalS / 3600,
+                AccountManager:balanceOf(entry.leader))
+            if upkeep >= 1 then AccountManager:withdraw(AccountManager:accountOf(entry.leader), math.floor(upkeep), "defense") end
+        end
+        if not marauders then
             -- Its defense fleet is a standing Fleet project (doc/script/projects.md), kept at what its
             -- defense budget pays for; the project orders the fighters.
             local unarmed = 0
@@ -1029,43 +1035,6 @@ function SpawnerSystem:upkeepFleets()
             end
             self:keepFleetProject(entry.leader, "Fighter", self:defenseFleetOf(entry.leader, unarmed))
         end
-    end
-    self:buyShips()
-end
-
----The ships of each kind a faction runs now (not those destroyed).
----@param entry table A faction entry of the spawner's
----@return table<string, integer> fleet Ship kind -> count
-function SpawnerSystem:fleetOf(entry)
-    local fleet = {}
-    for _, ship in ipairs(self.agents) do
-        local health = Registry:hasEntity(ship.entity) and ship.entity:get(CoreComponents.Health)
-        -- A ship destroyed and not yet removed is no longer in the fleet.
-        if health and not health:isDestroyed() and FactionManager:factionOf(ship.entity) == entry.entity then
-            fleet[ship.kind] = (fleet[ship.kind] or 0) + 1
-        end
-    end
-    return fleet
-end
-
----Each faction buys at most one ship, by the rules of `upkeepFleets`: the kind the most valuable
----unfilled work of the job board calls for (marauders: a raider out of loot to spare, while prey
----outnumbers them), while it runs fewer than `maxFleetPerKind` of that kind and can pay. Called by
----`upkeepFleets` every `fleetIntervalS`, and by a history (doc/script/history.md) for the purchases
----of a step it skips.
----@return integer bought The ships bought
-function SpawnerSystem:buyShips()
-    local agentSystem, board = EconomySystems.EconomyAgent, EconomySystems.JobBoard
-    local claimed = function(key) return agentSystem:claimed(key) end
-    local demand = {}
-    for work in pairs(KIND_FOR_WORK) do demand[work] = board:unfilledValue(work, claimed) end
-
-    local yards = self:hasShipyard()
-    local bought = 0
-    for _, entry in ipairs(self.factions) do
-        local fleet = self:fleetOf(entry)
-        local marauders = entry.entity:get(Factions.Faction):getType() == Enums.FactionType.Marauders
-        local work = nil
         if marauders then
             -- Marauders buy a raider only out of loot to spare, while there is prey for more of them.
             local prey = board:countRaidTargets(entry.entity)
@@ -1103,10 +1072,8 @@ function SpawnerSystem:buyShips()
             local ship = self:spawnAgent({ kind = kind, position = origin, owner = entry.leader })
             Log.Debug("[Spawner] %s bought %s for %d", tostring(entry.entity), tostring(ship), paid)
             if work and demand[work] then demand[work] = demand[work] - self.fleetDemand end
-            bought = bought + 1
         end
     end
-    return bought
 end
 
 return SpawnerSystem()
