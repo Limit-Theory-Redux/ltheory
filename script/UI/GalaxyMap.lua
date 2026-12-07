@@ -324,7 +324,7 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
     local screenX, screenY, sizes = self.screenX, self.screenY, self.sizes
     local highlight = options.highlight
     if highlight == nil then highlight = graph.start end
-    local all = not meshes or options.marker ~= nil or options.label ~= nil or options.ring ~= nil
+    local all = options.marker ~= nil or options.label ~= nil or options.ring ~= nil
     local function place(i)
         local s = graph.systems[i]
         local x, y, near = project(xs[i], ys[i], zs and zs[i])

@@ -568,6 +568,9 @@ function LimitTheoryRedux:buildScene(timelapse, load)
     SaveGame.markGenerated()
     self.stations = {}
     self.historyTimelapse = nil
+    -- A scene without a history of its own must not show the last game's (`Genesis.last`); a load's
+    -- comes back with its save.
+    require("Modules.History").Genesis.last = nil
     if load then return end
     self:spawnPlayerShip()
     -- The player owns the ship, with an account and a hold (doc/script/player.md).
