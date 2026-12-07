@@ -863,11 +863,7 @@ function AsteroidBeltRenderer.createVariantRenderFn(asteroidData, set)
             local lods = g.rawLods
             local want = across[k] / perCell
             local li = #lods
-            if shadowCfg.beltCasterLods == false then
-                li = finestLod
-            else
-                while li > finestLod and (resolutions[li] or 0) < want do li = li - 1 end
-            end
+            while li > finestLod and (resolutions[li] or 0) < want do li = li - 1 end
             local list = g.shadowDraw[li]
             if not list then
                 list = ffi.new('uint32_t[?]', g.shadowCap)
