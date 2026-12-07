@@ -165,7 +165,9 @@ function ComponentState:new(args)
         return
     end
 
-    local inner = { raw = {}, overrides = {}, getters = {}, declared = {}, id = args.id, declaration = args.declaration }
+    local inner = {
+        raw = {}, overrides = {}, getters = {}, declared = {}, id = args.id, declaration = args.declaration,
+    }
     if inner.id ~= nil and (type(inner.id) ~= "string" or inner.id == "") then
         error("ComponentState: an id is a string that isn't empty, not " .. tostring(inner.id), 3)
     end

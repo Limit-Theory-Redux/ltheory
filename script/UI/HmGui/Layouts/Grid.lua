@@ -25,15 +25,15 @@ local meta = {
 ---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean
 ---@field align table<AlignHorizontal, AlignVertical>
----@field childrenAlign table<AlignHorizontal, AlignVertical>|nil where cells that don't fill the grid sit in it (like `UIComponent.Container`'s `childrenAlign`)
----@field cellAlign table<AlignHorizontal, AlignVertical>|nil when set, every child keeps its own size and sits in its cell at this alignment
+---@field childrenAlign table<AlignHorizontal, AlignVertical>|nil where cells that don't fill the grid sit in it
+---@field cellAlign table<AlignHorizontal, AlignVertical>|nil if set, children keep their size, aligned in their cell
 ---@field padding table<number, number> `{ x, y }` or `{ left, top, right, bottom }`
 ---@field margin table<number, number> `{ x, y }` or `{ left, top, right, bottom }`
 ---@field spacing number|nil pixels between cells
 ---@field fixedWidth number|nil width of the grid in pixels (default: from `align` and the contents)
 ---@field fixedHeight number|nil height of the grid in pixels (default: from `align` and the contents)
 ---@field layoutType GuiLayoutType Horizontal (cells side by side, the default) or Vertical (cells top to bottom)
----@field cells UILayoutGridCell|table<UILayoutGridCell>|nil the cells' sizes along the layout direction: one for every cell, or a list with one per child (see below)
+---@field cells UILayoutGridCell|table<UILayoutGridCell>|nil cell sizes along the layout: one for all or one per child
 ---@field contents table<UIComponent>
 ---@field widthInLayout number
 ---@field heightInLayout number
@@ -185,7 +185,8 @@ function Grid:new(args)
             background = args.color and args.color.background
         },
         showGrid = args.showGrid or function() return GameState.debug.metricsEnabled end,
-        showGridColor = Color((math.random() + math.random(50, 99)) / 100, (math.random() + math.random(50, 99)) / 100, (math.random() + math.random(50, 99)) / 100, .4)
+        showGridColor = Color((math.random() + math.random(50, 99)) / 100,
+            (math.random() + math.random(50, 99)) / 100, (math.random() + math.random(50, 99)) / 100, .4)
     }
 
     ---Renders one child in a cell of its own and sizes the cell.

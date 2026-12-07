@@ -82,8 +82,10 @@ function ComponentStateTest:overrides()
     pair[1] = 99
     self:check(ok and state.padding()[1] == 8 and state.padding()[2] == 6, "a list override is kept as a copy")
     self:check(not ComponentState.set(state, "tint", 1), "a colour field refuses a number")
-    self:check(ComponentState.set(state, "tint", Color(1, 0, 0, 1)) and state.tint().g == 0, "a colour field takes a colour")
-    self:check(not ComponentState.set(state, "style", { background = Color(1, 1, 1, 1) }), "a table field can't be edited")
+    self:check(ComponentState.set(state, "tint", Color(1, 0, 0, 1)) and state.tint().g == 0,
+        "a colour field takes a colour")
+    self:check(not ComponentState.set(state, "style", { background = Color(1, 1, 1, 1) }),
+        "a table field can't be edited")
     self:check(not ComponentState.set(state, "missing", 1), "a field that doesn't exist can't be set")
     self:check(ComponentState.set(state, "visible", false) and state.visible() == false, "visible can be overridden")
 
@@ -103,7 +105,10 @@ local DECLARATION = {
     name = "Gauge",
     fields = {
         { key = "size", name = "Size", type = "number", min = 0.5, max = 2 },
-        { key = "show", name = "Show", type = "choice", choices = { "always", { value = "popup", name = "As a popup" } } },
+        {
+            key = "show", name = "Show", type = "choice",
+            choices = { "always", { value = "popup", name = "As a popup" } },
+        },
         { key = "spacing", name = "Spacing", type = "number", min = 0 },
         { key = "label", name = "Label" },
         { key = "value", name = "Value", type = "number" },
@@ -153,7 +158,8 @@ function ComponentStateTest:declarations()
     local all = ComponentState.fields(state, true)
     keys = {}
     for i, field in ipairs(all) do keys[i] = field.key .. ":" .. field.type end
-    self:check(table.concat(keys, ",") == "size:number,show:choice,spacing:number,label:string,value:number,color:color,visible:boolean",
+    self:check(table.concat(keys, ",")
+        == "size:number,show:choice,spacing:number,label:string,value:number,color:color,visible:boolean",
         "with all, the other fields follow by key with inferred types: " .. table.concat(keys, ","))
     self:check(reads == 0, "listing fields calls no getter")
 
@@ -204,12 +210,14 @@ function ComponentStateTest:views()
     local copy = menu()
     local problems = copy:applyOverrides(kept)
     self:check(#problems == 0, "applyOverrides sets them on a new copy: " .. table.concat(problems, "; "))
-    self:check(copy:findComponent("title").state.text() == "Options" and copy:findComponent("panel").state.padding()[1] == 4,
+    self:check(copy:findComponent("title").state.text() == "Options"
+        and copy:findComponent("panel").state.padding()[1] == 4,
         "the copy reads the kept values")
 
     problems = copy:applyOverrides({ title = { size = "huge" }, gone = { size = 1 } })
     self:check(#problems == 2, "applyOverrides reports a bad value and a missing id: " .. table.concat(problems, "; "))
-    self:check(copy:findComponent("title").state.text() == "Settings" and copy:findComponent("panel").state.padding()[1] == 10,
+    self:check(copy:findComponent("title").state.text() == "Settings"
+        and copy:findComponent("panel").state.padding()[1] == 10,
         "and drops the overrides it had before")
 
     local twice = UICore.View { name = "ComponentStateTestTwice" }

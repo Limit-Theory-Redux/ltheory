@@ -27,8 +27,8 @@ local meta = {
 ---@field size ResponsiveSize -- if size is defined it will overwrite width, height
 ---@field padding { paddingX: number, paddingY: number }|nil
 ---@field margin { marginX: number, marginY: number }|nil
----@field align { h: AlignHorizontal, v: AlignVertical }|{ h: AlignHorizontal.Default, v: AlignVertical.Default} where the slider sits in its parent
----@field textAlign { h: AlignHorizontal, v: AlignVertical }|{ h: AlignHorizontal.Left, v: AlignVertical.Center} the title's alignment
+---@field align { h: AlignHorizontal, v: AlignVertical } where it sits in its parent (default: Default)
+---@field textAlign { h: AlignHorizontal, v: AlignVertical } the title's alignment (default: Left, Center)
 ---@field color UIComponentSliderColors
 ---@field font UIComponentFont
 ---@field toolTip UIComponentToolTip
@@ -84,7 +84,9 @@ function Slider:new(args)
         increment = args.increment or 0,
         showValueAsPercentage = args.showValueAsPercentage or false, -- if value is representing 0-100 by 0-1
         sound = args.sound,
-        callback = args.callback or function() Log.Warn("undefined slider callback function: " .. tostring(args.title)) end
+        callback = args.callback or function()
+            Log.Warn("undefined slider callback function: " .. tostring(args.title))
+        end
     }
 
     newSlider.render = function(self)
@@ -214,8 +216,6 @@ function Slider:new(args)
         local sliderValueText
 
         if not self.state.showValueAsPercentage() then
-            local decimalPlaces = 0
-
             local function countDecimalPlaces(number)
                 local str = tostring(number)
                 local _, decimalPart = math.modf(number)
@@ -225,14 +225,15 @@ function Slider:new(args)
                 return #str - str:find("%.")
             end
 
-            decimalPlaces = countDecimalPlaces(increment)
+            local decimalPlaces = countDecimalPlaces(increment)
             sliderValueText = string.format("%." .. decimalPlaces .. "f", outerValue)
         else
             sliderValueText = string.format("%.0f", outerValue * 100) -- display as percentage
         end
 
         Gui:text(sliderValueText,
-            Cache.Font(self.state.font().name, floor((self.state.size().y or self.state.height()) / 1.1)), -- calculate interior text size from slider bar height
+            -- the text's size follows the bar's height
+            Cache.Font(self.state.font().name, floor((self.state.size().y or self.state.height()) / 1.1)),
             self.state.color().text)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
 
