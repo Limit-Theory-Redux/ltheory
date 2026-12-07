@@ -2,6 +2,7 @@
 -- the ruleset the galaxy chose for it, with what the galaxy knows of the system (density, resources,
 -- habitability, danger) in its generation.
 local Rulesets = require("Config.Gen.Rulesets")
+local NameCulture = require("Shared.History.NameCulture")
 
 return {
     name = "Galaxy",
@@ -21,14 +22,14 @@ return {
         if taken then
             local held = {}
             for _, entry in ipairs(taken.factions) do
-                held[#held + 1] = string.format("%s (%d station%s)", (entry.faction.name:gsub("^the ", "")), entry.stations,
+                held[#held + 1] = string.format("%s (%d station%s)", NameCulture.shortName(entry.faction.name), entry.stations,
                     entry.stations == 1 and "" or "s")
             end
             local wars = {}
             for _, r in ipairs(taken.relations) do
                 if r.war then
-                    wars[#wars + 1] = string.format("%s at war with %s", (taken.factions[r.a].faction.name:gsub("^the ", "")),
-                        (taken.factions[r.b].faction.name:gsub("^the ", "")))
+                    wars[#wars + 1] = string.format("%s at war with %s", NameCulture.shortName(taken.factions[r.a].faction.name),
+                        NameCulture.shortName(taken.factions[r.b].faction.name))
                 end
             end
             lines[#lines + 1] = string.format("After %d years: %s%s", last.years, table.concat(held, ", "),

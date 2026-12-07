@@ -1,6 +1,6 @@
 -- Delaunay triangulation of points in 2D (triangles) and 3D (tetrahedra) by the engine
--- (`Triangulation`, engine/lib/phx/src/procgen/delaunay.rs): its edges, each with whether it lies on
--- the outer boundary.
+-- (`Triangulation`, engine/lib/phx/src/procgen/delaunay.rs): its edges, and which points lie on the
+-- convex hull.
 
 local ffi = require("ffi")
 
@@ -9,7 +9,6 @@ local Delaunay = {}
 ---@class DelaunayEdges
 ---@field a integer[] First point of each edge (1-based point indices)
 ---@field b integer[] Second point (a < b)
----@field boundary boolean[] On the outer boundary
 ---@field count integer
 ---@field hull boolean[] Per point: on the convex hull
 
@@ -21,12 +20,11 @@ local function array(values)
 end
 
 local function edges(t)
-    local result = { a = {}, b = {}, boundary = {}, count = t:edgeCount(), hull = {} }
+    local result = { a = {}, b = {}, count = t:edgeCount(), hull = {} }
     for i = 1, t:pointCount() do result.hull[i] = t:isHull(i - 1) end
     for i = 1, result.count do
         result.a[i] = t:edgeA(i - 1) + 1
         result.b[i] = t:edgeB(i - 1) + 1
-        result.boundary[i] = t:isBoundary(i - 1)
     end
     return result
 end

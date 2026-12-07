@@ -88,14 +88,11 @@ end
 --- Generate a galaxy (where its systems are, their links and clusters, each system's ruleset) from a
 --- galaxy ruleset, a ruleset with a `galaxy` section (`Config.Gen.Rulesets.Galaxies`). Plain data: a
 --- game keeps it (and saves it) and builds the systems it needs with `createGalaxySystem`.
----@param ruleset string|Ruleset A galaxy ruleset, or the name of one in `Config.Gen.Rulesets.Galaxies`
+---@param ruleset Ruleset A galaxy ruleset
 ---@param seed number
 ---@param settings table|nil New Game's galaxy settings (`GalaxySettings.apply`)
 ---@return GalaxyGraph
 function UniverseManager:createGalaxy(ruleset, seed, settings)
-    if type(ruleset) == "string" then
-        ruleset = require("Config.Gen.Rulesets").Galaxies[ruleset] or error("Galaxy ruleset not found: " .. ruleset)
-    end
     if settings then
         ruleset = require("Config.Gen.Rulesets.Galaxy.GalaxySettings").apply(ruleset, settings)
     end
