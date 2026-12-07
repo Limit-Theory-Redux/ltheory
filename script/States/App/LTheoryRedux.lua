@@ -527,8 +527,8 @@ function LimitTheoryRedux:buildScene(timelapse)
             local gen = GameState.gen
             local every = timelapse and self.galaxy and gen.historyTimelapse and gen.historyTimelapseEvery or nil
             local Genesis = require("Modules.History").Genesis
-            Genesis:seed(self.seed, years, gen.historySystems or 200, self.galaxy, every,
-                self.scenario.historySettleDifficulty or gen.historySettleDifficulty)
+            Genesis:seed({ seed = self.seed, years = years, galaxy = self.galaxy, systems = gen.historySystems,
+                record = every, settleDifficulty = gen.historySettleDifficulty })
             local last = Genesis.last
             if last and last.frames then
                 self.historyTimelapse = HistoryTimelapse(self.galaxy, last.model, last.frames, last.annals,
