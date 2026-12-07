@@ -6,6 +6,7 @@ local Salvage = require("Modules.Salvage.Components")
 local DebrisComponent = require("Modules.Constructs.Components.DebrisComponent")
 local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local SimClock = require("Shared.Helpers.SimClock")
 
 ---Shrapnel from a lost ship's blast: a handful of small jagged shards (more for a larger ship) fly
 ---off with its motion plus a fast burst, tumbling, in its own hull material burnt out, and after a
@@ -79,7 +80,7 @@ function DebrisSystem:breakUp(body, material)
     local radius = body.getBoundingRadius and body:getBoundingRadius() or 0.005
     local metre = ScaleConfig:toGameUnits(1, "starSystem")
     local count = math.min(PIECES_MAX, PIECES_MIN + math.floor(radius / metre / PIECES_PER_M))
-    local now = Engine:getTime()
+    local now = SimClock:now()
     for _ = 1, count do
         local dir = rng:getDir3()
         local burst = rng:getUniformRange(BURST_MIN_MS, BURST_MAX_MS) * metre

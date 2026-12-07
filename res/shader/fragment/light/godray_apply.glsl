@@ -9,7 +9,7 @@
 
 #group 2
 layout(std140) uniform Params {
-    vec3 tint;        // the star's light colour times the rays' strength
+    vec3 tint;        // the rays' strength (their colour is the scene's own round the star)
     float pad;
 };
 

@@ -42,8 +42,6 @@ function PlayerSalvageSystem:registerVars()
     -- What it took last, and why it stopped, for the HUD.
     self.lastItem = nil
     self.problem = nil
-    -- Whether something other than the player holds the key down (a scenario showing salvage).
-    self.held = false
 end
 
 function PlayerSalvageSystem:registerEvents()
@@ -126,7 +124,6 @@ end
 ---Holds the laser on (`down` true) or off, as the salvage key is.
 ---@param down boolean
 function PlayerSalvageSystem:cut(down)
-    down = down or self.held
     if down and self.inReach then
         self.cutting = true
     elseif self.cutting then
@@ -159,7 +156,7 @@ function PlayerSalvageSystem:cutStep(ship, dt)
     local whole = math.floor(self.carry)
     if whole > 0 then
         self.carry = self.carry - whole
-        local take = data:take(itemId, math.min(whole, InventoryManager:getRoomFor(inventory, itemId)), Items.Waste.Scrap.id)
+        local take = data:take(itemId, math.min(whole, InventoryManager:getRoomFor(inventory, itemId)))
         if take > 0 then
             InventoryManager:add(inventory, itemId, take)
             self.lastItem = itemId

@@ -13,6 +13,8 @@
 
 // Group 2: the per-draw block (include/asteroid_instance) and the instance data texture.
 #include asteroid_instance
+// An include's group does not carry over to the includer
+#group 2
 uniform sampler2D instanceDataTex;
 
 layout(location = 10) in uint instanceIndex;

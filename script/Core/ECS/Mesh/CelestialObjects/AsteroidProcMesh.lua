@@ -810,6 +810,16 @@ function AsteroidProcMesh.fingerprint(spec)
     return string.format("%08x", h)
 end
 
+--- Create a directory and every missing parent. Handles both POSIX paths and
+--- Windows paths (drive letters, and mixed '/' and '\\' separators).
+local function makeDirs(path)
+    path = path:gsub("[/\\]+$", "")
+    if path == "" or File.IsDir(path) then return true end
+    local parent = path:match("^(.*)[/\\][^/\\]+$")
+    if parent and parent ~= path and not makeDirs(parent) then return false end
+    return Directory.Create(path)
+end
+
 local function cachePath(dir, fp, lod)
     return string.format("%s/%s_lod%d.mesh", dir, fp, lod)
 end
@@ -871,17 +881,9 @@ function AsteroidProcMesh.generate(spec, lodRanges, cacheDir)
     end
 
     -- A folder that cannot be made (read-only, no space) only turns the cache off
-    if fp then
-        -- Directory.Create makes one level: make each parent first
-        local path = cacheDir:match("^/") and "" or "."
-        for part in cacheDir:gmatch("[^/]+") do
-            path = path .. "/" .. part
-            if not File.IsDir(path) then Directory.Create(path) end
-        end
-        if not File.IsDir(cacheDir) then
-            Log.Warn("AsteroidProcMesh: cannot write the mesh cache at %s; not caching", cacheDir)
-            fp = nil
-        end
+    if fp and (not makeDirs(cacheDir) or not File.IsDir(cacheDir)) then
+        Log.Warn("AsteroidProcMesh: cannot write the mesh cache at %s; not caching", cacheDir)
+        fp = nil
     end
 
     profiler:start()
