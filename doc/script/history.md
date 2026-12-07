@@ -56,5 +56,6 @@ planned economy (`EconomyLayoutComponent`):
 The chronicle and what the system took from the history are kept (`Genesis.last`) for the game to
 show. The model is deterministic from the seed: faction pairs are keyed by number and walked in
 order, since LuaJIT hashes strings with a random seed. A seed always gives the same history.
-Scenarios set `historyYears = 0` to play the planned economy as it is; the economy and player
-testbeds do unless `LTHEORY_GENESIS_YEARS` asks for a history.
+Only New Game (from the menu or `LTR_AUTOSTART`) runs the history by default; a scenario may set its
+own `historyYears` (0 plays the planned economy as it is). Test states start without one, and the
+economy testbeds run one when `LTHEORY_GENESIS_YEARS` asks.
