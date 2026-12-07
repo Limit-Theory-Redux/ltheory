@@ -745,12 +745,14 @@ end
 ---@param years number
 ---@param stepYears number|nil
 function CivModel:run(years, stepYears)
+    -- `onStep(model)`, when set, runs after each step: a caller spreading a long history over frames
+    -- yields there.
     stepYears = stepYears or 1
     local target = self.year + years
     while self.year < target do
         local step = math.min(stepYears, target - self.year)
         -- Each process sees what the ones before it changed this step (owners, fleets, treasuries),
-        -- so `territory()` is asked again by each rather than kept for the step.
+        -- so `territory()` is kept only until something changes owners (`changed`), never for a step.
         local timings = self.timings
         if timings then
             for _, process in ipairs(self.processes) do
@@ -762,6 +764,7 @@ function CivModel:run(years, stepYears)
             for _, process in ipairs(self.processes) do process:step(self, step) end
         end
         self.year = self.year + step
+        if self.onStep then self.onStep(self) end
     end
 end
 
