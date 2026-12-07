@@ -229,8 +229,7 @@ SaveGame.section {
         end
         return {
             factions = factions, people = refs(ctx, s.people), designs = designs, pending = pending,
-            counts = s.counts, lost = s.lost, hullsSold = SaveTypes.resolve({ idMap = "number" }).save(s.hullsSold, ctx),
-            nextFleetAt = s.nextFleetAt,
+            counts = s.counts, lost = s.lost, nextFleetAt = s.nextFleetAt,
         }
     end,
     load = function(data, ctx)
@@ -259,7 +258,6 @@ SaveGame.section {
         end
         s.counts = data.counts or {}
         s.lost = data.lost or {}
-        s.hullsSold = SaveTypes.resolve({ idMap = "number" }).load(data.hullsSold or {}, ctx) or {}
         s.nextFleetAt = data.nextFleetAt
     end,
 }
