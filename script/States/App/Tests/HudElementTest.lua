@@ -88,10 +88,11 @@ function HudElementTest:onInit()
             for i, field in ipairs(ComponentState.fields(element.state)) do keys[i] = field.key end
             local expected = def.anchor == "world" and "show,opacity"
                 or "show,anchor,x,y," .. (def.sizedBy == "text" and "text" or "size") .. ",opacity"
-            check(table.concat(keys, ",") == expected, id .. " declares " .. expected .. ", not " .. table.concat(keys, ","))
-            local place, home = HudElement.placeOf(element), HudElement.defaultPlace(def)
+            check(table.concat(keys, ",") == expected,
+                id .. " declares " .. expected .. ", not " .. table.concat(keys, ","))
+            local place, start = HudElement.placeOf(element), HudElement.defaultPlace(def)
             check(element.state.show() == "always" and element.state.opacity() == 1
-                and (home == nil and place == nil or place.x == home.x and place.y == home.y and place.size == 1),
+                and (start == nil and place == nil or place.x == start.x and place.y == start.y and place.size == 1),
                 id .. " starts at its default place, shown always")
             local ok, err = pcall(element.update, element, {}, 0.016)
             check(ok, id .. " takes empty feeds: " .. tostring(err))
@@ -120,7 +121,8 @@ function HudElementTest:onInit()
         "an edit to the mode reaches its elements")
     tape.shown = 1
     local seen = HudElement.viewOf(tape, s)
-    check(near(seen.dx, 40 * s) and seen.size == 1.5 and seen.alpha == 1, "the view an element draws with reads its fields")
+    check(near(seen.dx, 40 * s) and seen.size == 1.5 and seen.alpha == 1,
+        "the view an element draws with reads its fields")
 
     local combat = HudProfile.item("speed-tape", "combat")
     HudProfile.keep(list, "combat")
@@ -131,10 +133,10 @@ function HudElementTest:onInit()
         "a mode without an element hides it")
 
     HudProfile.keep(list, "roaming")
-    local view = UICore.View { name = "HudElementTestView" }
-    for _, element in ipairs(list) do view:addContent(element) end
-    local kept = view:getOverrides()
-    check(kept["speed-tape"] and kept["speed-tape"].x == 1000 and view:findComponent("radar") == dish,
+    local host = UICore.View { name = "HudElementTestView" }
+    for _, element in ipairs(list) do host:addContent(element) end
+    local kept = host:getOverrides()
+    check(kept["speed-tape"] and kept["speed-tape"].x == 1000 and host:findComponent("radar") == dish,
         "a view finds its elements and their fields by element id")
 
     HudProfile.path, GameState.ui.hudPreset = realPath, realPreset
