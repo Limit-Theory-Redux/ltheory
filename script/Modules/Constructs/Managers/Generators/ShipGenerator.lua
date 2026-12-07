@@ -6,6 +6,7 @@
 ---made once per design (generator, seed, params, hull size): ships of one design share the mesh, its
 ---collision shape (cached by mesh) and its sockets.
 ---Design: doc/script/ship-generators.md
+
 local ShipEntity     = require('Modules.Constructs.Entities.SpaceshipEntity')
 local ShipComponents = require("Modules.Constructs.Components")
 local Physics        = require("Modules.Physics.Components")
@@ -60,7 +61,7 @@ end
 ---@param seed integer
 ---@param shipType ShipType
 ---@param config table
----@return Mesh mesh, table result {mesh, sockets, generator}
+---@return Mesh mesh, table result {sockets, generator}
 local function hullOf(seed, shipType, config)
     local id, params = generationOf(shipType, config)
     local key = table.concat({ id, tostring(seed), tostring(config.hull), tostring(config.res), signature(config.generation) }, "|")
@@ -79,6 +80,8 @@ local function hullOf(seed, shipType, config)
     if albedo and albedo ~= 1 then
         HullMaterials.scaleAlbedo(mesh, albedo)
     end
+    -- The record must not refer to its key: LuaJIT would then never free the mesh.
+    result.mesh = nil
     hullMeshes[key], hullResults[mesh] = mesh, result
     return mesh, result
 end
