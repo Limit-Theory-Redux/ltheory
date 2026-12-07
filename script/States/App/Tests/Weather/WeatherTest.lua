@@ -86,6 +86,43 @@ function WeatherTest:checkLightning(s)
     self:check(WeatherSystem:flashOf(storm) == 0, "the flash is over after its time")
 end
 
+---A station near a storm pays the premium on its inputs wherever the line it feeds can afford it.
+function WeatherTest:checkBidPremium()
+    local MarketMakerSystem = require("Modules.Economy.Systems.MarketMakerSystem")
+    local referencePrice = MarketMakerSystem.referencePrice
+    local outputWorth = 1000
+    MarketMakerSystem.referencePrice = function() return outputWorth end
+    local production = { getLines = function() return { { recipe = {
+        inputs = { { item = { id = 1 }, count = 1 } }, outputs = { { item = { id = 2 }, count = 1 } } } } } end }
+    local needed, bids = { [1] = true }, { [1] = 100 }
+    local calm = MarketMakerSystem:inputPrices(nil, production, needed, bids, 1)[1]
+    local stormy = MarketMakerSystem:inputPrices(nil, production, needed, bids, 1.25)[1]
+    self:check(calm == 100 and stormy == 125, "a storm raises a bid the line can afford")
+    outputWorth = 50
+    local poor = MarketMakerSystem:inputPrices(nil, production, needed, bids, 1.25)[1]
+    self:check(poor <= 50, "the premium never bids past what the line's cycle is worth")
+    MarketMakerSystem.referencePrice = referencePrice
+end
+
+---A virtual ship's leg is a jump when a flown ship would take its drive on it.
+function WeatherTest:checkVirtualJumps()
+    local DormantShipSystem = require("Modules.Presence.Systems.DormantShipSystem")
+    local Constructs = require("Modules.Constructs.Components")
+    local PlanFlight = require("Shared.Helpers.PlanFlight")
+    local profile = { maxSpeed = 2 }
+    local profileComponent = { getProfile = function() return profile end }
+    local function shipWith(drive)
+        return { get = function(_, kind)
+            if kind == Constructs.TravelDrive then return drive end
+            if kind == Constructs.FlightProfile then return profileComponent end
+        end }
+    end
+    local shortest = PlanFlight.driveMinLength(profile)
+    self:check(DormantShipSystem:legJumps(shipWith({}), shortest * 1.01), "a leg past the drive's shortest jumps")
+    self:check(not DormantShipSystem:legJumps(shipWith({}), shortest * 0.99), "a shorter leg does not")
+    self:check(not DormantShipSystem:legJumps(shipWith(nil), shortest * 10), "a ship with no drive never jumps")
+end
+
 function WeatherTest:onInit()
     self.passed, self.failed = 0, 0
     WeatherSystem.rng = RNG.Create(7)
@@ -97,6 +134,8 @@ function WeatherTest:onInit()
     self:checkDeflection()
     self:checkLegs()
     self:checkReach()
+    self:checkBidPremium()
+    self:checkVirtualJumps()
     self:checkZone(entity)
     self:checkLightning(s)
     WeatherSystem:clear()
