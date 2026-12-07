@@ -106,7 +106,7 @@ function AsteroidBeltRenderer.generateBeltAsteroids(params)
             scale = scale,
         })
         -- A ring has up to 100k rocks: built in a task (New Game, a load), it spreads over frames.
-        if i % 4096 == 0 then FrameScheduler:checkpoint() end
+        if i % 1024 == 0 then FrameScheduler:checkpoint() end
     end
 
     return asteroids
@@ -387,7 +387,7 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
         if not l then l = {}; lists[v.index] = l end
         l[#l + 1] = i
         localOf[i] = #l - 1
-        if i % 4096 == 0 then FrameScheduler:checkpoint() end
+        if i % 1024 == 0 then FrameScheduler:checkpoint() end
     end
 
     local nLods = #AsteroidMeshPool.getLodRanges()
