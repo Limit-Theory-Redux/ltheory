@@ -172,4 +172,19 @@ function AccountManager:transfer(from, to, amount, category)
     return true
 end
 
+---Pays up to `amount` (whole credits) from the payer's account to the payee's: as much as the payer
+---holds. Nothing moves between an account and itself.
+---@param payer Entity|integer|nil
+---@param payee Entity|integer|nil
+---@param amount number
+---@param category string|nil For the ledger, on both sides
+---@return number paid
+function AccountManager:payUpTo(payer, payee, amount, category)
+    local from, to = self:accountOf(payer), self:accountOf(payee)
+    if not from or not to or from == to then return 0 end
+    local paid = math.floor(math.min(amount, self:balanceOf(payer)))
+    if paid <= 0 or not self:transfer(from, to, paid, category) then return 0 end
+    return paid
+end
+
 return AccountManager()

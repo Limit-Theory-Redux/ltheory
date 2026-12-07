@@ -15,7 +15,6 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
-local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local DockingComponents = require("Modules.Docking.Components")
@@ -837,18 +836,9 @@ function EconomyAgentSystem:endFight(ship, agent)
             earned and "paid" or (arrived and "too far to be paid" or "the ward didn't make it"))
     end
     local paid = 0
-    local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
-    local project = job and alive(job.projectId)
-    local projectData = project and ProjectManager:dataOf(project)
-    if not earned then
-        paid = 0
-    elseif projectData and projectData:isOpen() then
-        paid = ProjectManager:pay(project, ship, job.payout, "patrol")
-    elseif payer then
-        paid = math.min(job.payout, AccountManager:balanceOf(payer))
-        if paid <= 0 or not AccountManager:transfer(AccountManager:accountOf(payer), AccountManager:accountOf(ship), paid, "patrol") then
-            paid = 0
-        end
+    if earned and job then
+        local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
+        paid = ProjectManager:payContract(alive(job.projectId), ship, job.payout, "patrol", payer)
     end
     if paid > 0 then
         agent:addEarnings("patrol", paid)

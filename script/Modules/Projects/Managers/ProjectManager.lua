@@ -99,6 +99,20 @@ function ProjectManager:pay(project, payee, amount, category)
     return paid
 end
 
+---Pays a contract's `amount`: out of the project's escrow while the project is open (`pay`), else
+---out of `payer`'s account, as far as it holds (`AccountManager:payUpTo`).
+---@param project Entity|nil
+---@param payee Entity
+---@param amount number
+---@param category string|nil
+---@param payer Entity|nil Who pays when the project can't
+---@return number paid
+function ProjectManager:payContract(project, payee, amount, category, payer)
+    local data = project and self:dataOf(project)
+    if data and data:isOpen() then return self:pay(project, payee, amount, category) end
+    return payer and AccountManager:payUpTo(payer, payee, amount, category) or 0
+end
+
 ---Moves up to `amount` more from the owner's account into a project's escrow (a standing project
 ---topping itself up). Returns what was moved.
 ---@param project Entity
