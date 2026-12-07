@@ -1,4 +1,5 @@
 local Component = require("Core.ECS.Component")
+local SimClock = require("Shared.Helpers.SimClock")
 
 ---What is left of a lost ship: the kind and hull design it was (to build its hulk again), or the
 ---debris field it broke into, its name, what it yields to salvage (scrap from its hull and the cargo
@@ -25,7 +26,7 @@ local WreckComponent = Subclass("WreckComponent", Component, function(self, spec
     self.seed = spec.seed
     self.generation = spec.generation
     self.hull = spec.hull
-    -- When its hull's fires go out (`Engine:getTime()`), nil for none.
+    -- When its hull's fires go out (`SimClock`), nil for none.
     self.burnUntil = spec.burnUntil
     self.name = spec.name
     self.scrap = spec.scrap or 0
@@ -35,8 +36,8 @@ local WreckComponent = Subclass("WreckComponent", Component, function(self, spec
     -- What its hold had of an item before salvage first took some (for the share left).
     self.cargoHad = {}
     self.maxIntegrity = spec.integrity or 100
-    -- When it was lost (`Engine:getTime()`), for how far its fires have cooled.
-    self.lostAt = spec.lostAt or Engine:getTime()
+    -- When it was lost (`SimClock`), for how far its fires have cooled.
+    self.lostAt = spec.lostAt or SimClock:now()
     self.integrity = self.maxIntegrity
 end)
 
@@ -50,12 +51,12 @@ function WreckComponent:getSeed()
     return self.seed
 end
 
----@return number|nil When its hull's fires go out (`Engine:getTime()`), nil for none
+---@return number|nil When its hull's fires go out (`SimClock`), nil for none
 function WreckComponent:getBurnUntil()
     return self.burnUntil
 end
 
----@return number Seconds (`Engine:getTime()`) when it was lost
+---@return number Seconds (`SimClock`) when it was lost
 function WreckComponent:getLostAt()
     return self.lostAt
 end

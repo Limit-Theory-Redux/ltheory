@@ -18,6 +18,7 @@ local HullDamageSystem = require("Modules.Salvage.Systems.HullDamageSystem")
 local Items = require("Shared.Registries.Items")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local SimClock = require("Shared.Helpers.SimClock")
 
 ---How a hull dies, in stages. When its health runs out (`begin`, called by whoever sees it die) it
 ---does not just vanish in one fireball:
@@ -164,7 +165,7 @@ function DestructionSystem:begin(hull, sizeClass)
     local stage = STAGES[sizeClass]
     local rng = self.rng
     self.serial = self.serial + 1
-    local now = Engine:getTime()
+    local now = SimClock:now()
     local dying = Salvage.Dying({
         sizeClass = sizeClass,
         startedAt = now,
@@ -302,11 +303,11 @@ function DestructionSystem:blast(hull, dying, body)
         self:hide(hull)
     else
         -- Its hull stays: burnt out, burning a while (longer the larger) or gone dark.
-        hull:add(Salvage.Burnt(Engine:getTime()))
+        hull:add(Salvage.Burnt(SimClock:now()))
         if rng:getUniform() < 0.6 then
             local seconds = (dying.sizeClass == "small" and 20 or 35) + rng:getUniformRange(0, 25)
-            hull:add(Salvage.Burning(Engine:getTime() + seconds))
-            FireSystem:ignite(hull, Engine:getTime() + seconds)
+            hull:add(Salvage.Burning(SimClock:now() + seconds))
+            FireSystem:ignite(hull, SimClock:now() + seconds)
         end
     end
     hull:remove(Salvage.HullDamage)
@@ -332,7 +333,7 @@ end
 function DestructionSystem:onPreRender(data)
     local dt = data:deltaTime()
     self.profiler:start()
-    local now = Engine:getTime()
+    local now = SimClock:now()
     local done = {}
     for id, hull in pairs(self.dying) do
         local dying = Registry:hasEntity(hull) and hull:get(Salvage.Dying)
