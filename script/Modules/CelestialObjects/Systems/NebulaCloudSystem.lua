@@ -5,9 +5,8 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 local CelestialEntities   = require("Modules.CelestialObjects.Entities")
 
 --- NebulaCloudSystem — local nebula and dust clouds (NebulaCloudComponent):
---- generates them round the planets of a star system from its seed, answers the
---- clouds' density at a point, and gives the renderer the blobs nearest the eye
---- each frame for the volumetric fog pass.
+--- generates them round the planets of a star system from its seed and gives the
+--- renderer the blobs nearest the eye each frame for the volumetric fog pass.
 ---@class NebulaCloudSystem
 local NebulaCloudSystem = {
     clouds   = {}, -- [cloud entity id] = { entity, planetId, world }
@@ -130,22 +129,6 @@ function NebulaCloudSystem:_makeCloud(planet, transform, rng, physicsWorld)
 
     self.clouds[cloud.id] = { entity = cloud, planetId = planet.id, world = physicsWorld }
     return cloud
-end
-
---- The density of all clouds at a point, relative to the space haze's (0 outside every cloud).
----@param pos Position
----@return number
-function NebulaCloudSystem:densityAt(pos)
-    local total = 0
-    for cloud in Registry:view(CelestialComponents.NebulaCloud) do
-        local c = cloud:get(PhysicsComponents.Transform):getPos()
-        local cmp = cloud:get(CelestialComponents.NebulaCloud)
-        local rel = Vec3f(pos.x - c.x, pos.y - c.y, pos.z - c.z)
-        if rel:length() < cmp:getBoundingRadius() then
-            total = total + cmp:densityAt(rel)
-        end
-    end
-    return total
 end
 
 --- The blobs of the clouds nearest the eye, camera-relative, at most `max`,
