@@ -5,7 +5,6 @@ local SaveContext = require("Core.Save.SaveContext")
 local SaveMigrations = require("Core.Save.SaveMigrations")
 local EntitySerializer = require("Core.Save.EntitySerializer")
 local SaveKeys = require("Core.Save.SaveKeys")
-local SaveOrphans = require("Core.Save.SaveOrphans")
 local SaveSchema = require("Core.Save.SaveSchema")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
@@ -56,8 +55,6 @@ local SaveGame = {
 }
 
 SaveGame.EXTENSION = ".ltrsave"
--- The section of reference remaps for kept sections (`SaveOrphans`).
-local REMAP = "save.remap"
 
 ---Registers a section: a subsystem's state that is not in components.
 ---@param spec { id: string, version: integer, order: number|nil, optional: boolean|nil, save: function, load: function }
@@ -110,7 +107,6 @@ SaveGame.section {
 ---Forgets the keys of the last one (`SaveKeys.reset`).
 function SaveGame.begin()
     SaveKeys.reset()
-    SaveOrphans.clear()
 end
 
 ---Keys the world generated since `begin` (`SaveKeys.markGenerated`): call it right after the
@@ -169,15 +165,6 @@ function SaveGame.collect(onProgress)
             sections[#sections + 1] = { id = s.id, version = s.version, data = data, required = not s.optional }
         end
     end
-    -- What a load kept without understanding it, written back with its references' remap.
-    local written = {}
-    for _, s in ipairs(sections) do written[s.id] = true end
-    local kept, remap = SaveOrphans.collect(ctx, written)
-    for _, s in ipairs(kept) do
-        s.required = false
-        sections[#sections + 1] = s
-    end
-    if remap then sections[#sections + 1] = { id = REMAP, version = 1, data = remap, required = false } end
     return sections, ctx
 end
 
@@ -383,7 +370,7 @@ function SaveGame.check(save)
                 kind = SaveMigrations.current(id:sub(#EntitySerializer.PREFIX + 1))
                 local schema = SaveSchema.byId[kind]
                 current = schema and schema.version
-            elseif id ~= REMAP then
+            else
                 kind = SaveMigrations.current(id)
                 local owner = SaveGame.sections[kind]
                 current = owner and owner.version
@@ -439,11 +426,6 @@ function SaveGame.restore(save, onProgress)
     local ctx = SaveContext("load")
     ctx.onProgress = onProgress
     for _, b in ipairs(save.broken) do ctx:skip(b.id, b.error) end
-    local remaps = save.sections[REMAP]
-    ctx.remaps = remaps and rawtype(remaps.data) == "table" and remaps.data or {}
-    local function keep(id, section)
-        if not section.required then SaveOrphans.keep(id, section, ctx, ctx.remaps[id]) end
-    end
 
     -- Every section's data, migrated, before anything loads. A migration may read another
     -- section (`ctx:section`), which is then migrated first.
@@ -456,7 +438,7 @@ function SaveGame.restore(save, onProgress)
     end
     local ids = {}
     for id in pairs(save.sections) do
-        if id ~= EntitySerializer.ENTITIES and id ~= REMAP and id:sub(1, #EntitySerializer.PREFIX) ~= EntitySerializer.PREFIX then
+        if id ~= EntitySerializer.ENTITIES and id:sub(1, #EntitySerializer.PREFIX) ~= EntitySerializer.PREFIX then
             ids[#ids + 1] = id
         end
     end
@@ -466,10 +448,8 @@ function SaveGame.restore(save, onProgress)
         ctx:section(id)
         if not SaveGame.sections[id] then
             ctx:skip(id, "unknown section")
-            keep(id, save.sections[id])
         elseif failed[id] then
             ctx:skip(id, failed[id])
-            keep(id, save.sections[id])
         else
             pending[id] = true
         end
@@ -481,9 +461,7 @@ function SaveGame.restore(save, onProgress)
             if pending[s.id] and ((before and s.order < 0) or (not before and s.order >= 0)) then
                 pending[s.id] = nil
                 ctx:step(before and 0.03 or 0.97, before and "Loading the history and the economy" or "Loading the rest")
-                ctx.remap = ctx.remaps[s.id]
                 local ok, err = pcall(s.load, ctx.sections[s.id], ctx)
-                ctx.remap = nil
                 if not ok then ctx:warn("section %s did not load: %s", s.id, tostring(err)) end
             end
         end
@@ -491,7 +469,7 @@ function SaveGame.restore(save, onProgress)
     local clock = os.clock()
     loadSections(true)
     ctx.report.timings.sectionsBefore = os.clock() - clock
-    EntitySerializer.load(ctx, Registry, save.sections, keep)
+    EntitySerializer.load(ctx, Registry, save.sections)
     clock = os.clock()
     loadSections(false)
     ctx.report.timings.sectionsAfter = os.clock() - clock

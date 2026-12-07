@@ -3,9 +3,7 @@
 --     required component kind saved by a newer schema) is refused by `SaveGame.check` before
 --     anything changes, with the reasons; `restore` refuses it too;
 --   * a newer game's optional data (a section and a component kind this game doesn't know) is
---     skipped, kept, and written back by this game's next save, with its entity references moved to
---     the entities' new numbers, so the newer game finds it as it was, pointing at the same
---     entities;
+--     skipped and reported, the rest loads, and this game's next save leaves it out;
 --   * content renamed since a save loads through its alias, and content gone is reported.
 -- "A newer game" here is this test declaring kinds, saving, and forgetting them again.
 local Application = require("States.Application")
@@ -109,24 +107,21 @@ function SaveCompatibilityTest:refusesWhatItCantLoad(dir)
     forget(Needed, "SaveTestNeeded")
 end
 
-function SaveCompatibilityTest:keepsWhatItDoesntKnow(dir)
-    -- The newer game: C, A, B in this order (indices 1, 2, 3); A's future component names B, and
-    -- so does the future section.
+function SaveCompatibilityTest:skipsWhatItDoesntKnow(dir)
+    -- The newer game: an entity with a future component, and a future section.
     fresh()
     declareFuture()
-    local c = Entity.Create("C")
-    c:add(CoreComponents.Health(1))
     local a = Entity.Create("A")
     a:add(CoreComponents.Health(1))
     local b = Entity.Create("B")
     b:add(CoreComponents.Health(1))
     local f = Future()
-    f.friend, f.note = b, "kept"
+    f.friend, f.note = b, "skipped"
     a:add(f)
     future.friend = b
     SaveGame.save(dir .. "newer" .. SaveGame.EXTENSION, {})
 
-    -- This game, which has neither: it loads the save, loses C, and saves (A and B are now 1 and 2).
+    -- This game, which has neither: it loads the rest, and its own save leaves them out.
     forget(Future, "SaveTestFutureKind", "test.future")
     future = {}
     fresh()
@@ -136,22 +131,11 @@ function SaveCompatibilityTest:keepsWhatItDoesntKnow(dir)
     local skipped = {}
     for _, s in ipairs(ctx.report.skipped) do skipped[s.kind] = true end
     self:check(skipped["test.future"] and skipped["ecs.c.SaveTestFutureKind"], "it is skipped and reported")
-    Registry:destroyEntity(named("C"))
+    self:check(named("A") ~= nil and named("B") ~= nil, "the rest loads")
     SaveGame.save(dir .. "older" .. SaveGame.EXTENSION, {})
     local resaved = assert(SaveGame.read(dir .. "older" .. SaveGame.EXTENSION))
-    self:check(resaved.sections["test.future"] ~= nil and resaved.sections["ecs.c.SaveTestFutureKind"] ~= nil
-        and resaved.sections["save.remap"] ~= nil, "this game's save writes it back, with a remap")
-
-    -- The newer game again, on the older game's save: its data points at the same entities.
-    declareFuture()
-    fresh()
-    ctx = SaveGame.restore(assert(SaveGame.read(dir .. "older" .. SaveGame.EXTENSION)))
-    local a2, b2 = named("A"), named("B")
-    local f2 = a2 and a2:get(Future)
-    self:check(f2 ~= nil and f2.note == "kept" and f2.friend ~= nil and b2 ~= nil and f2.friend == b2,
-        "the kept component is back on A, still naming B")
-    self:check(future.loadedFriend ~= nil and b2 ~= nil and future.loadedFriend == b2, "the kept section still names B")
-    forget(Future, "SaveTestFutureKind", "test.future")
+    self:check(resaved.sections["test.future"] == nil and resaved.sections["ecs.c.SaveTestFutureKind"] == nil,
+        "this game's next save doesn't write it back")
 end
 
 function SaveCompatibilityTest:followsContentNames()
@@ -171,7 +155,7 @@ function SaveCompatibilityTest:onInit()
     SaveGame.loadSchemas()
     local dir = Config.paths.files .. "saves/test/compat/"
     self:refusesWhatItCantLoad(dir)
-    self:keepsWhatItDoesntKnow(dir)
+    self:skipsWhatItDoesntKnow(dir)
     self:followsContentNames()
     Log.Info("SaveCompatibilityTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

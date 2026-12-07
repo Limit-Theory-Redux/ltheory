@@ -157,16 +157,15 @@ end
 
 ---Recreates the saved entities and their components. `sections` holds every section of the save
 ---by id ({ version, data }). The keyed entities must already be rebuilt and keyed (`SaveKeys`).
+---A component section the game can't load (an unknown kind, a newer version, a gap in its
+---migrations) is skipped and reported. An entity whose archetype is unknown or fails to build is
+---dropped once everything loaded (counted in the report): an entity without the engine side its
+---archetype makes would break the systems that run it.
 ---@param ctx SaveContext
 ---@param registry Registry
----A component section the game can't load (an unknown kind, a newer version, a gap in its
----migrations) goes to `keep`, which may keep it to write back. An entity whose archetype is
----unknown or fails to build is dropped once everything loaded (counted in the report): an entity
----without the engine side its archetype makes would break the systems that run it.
 ---@param sections table<string, { version: integer, data: table }>
----@param keep fun(id: string, section: table)|nil
 ---@return Entity[] entities By index
-function EntitySerializer.load(ctx, registry, sections, keep)
+function EntitySerializer.load(ctx, registry, sections)
     local head = sections[ENTITIES]
     if not head or rawtype(head.data) ~= "table" then
         ctx:skip(ENTITIES, "missing or unreadable: no entities loaded")
@@ -261,12 +260,10 @@ function EntitySerializer.load(ctx, registry, sections, keep)
             local schema = SaveSchema.byId[kind]
             if not schema then
                 ctx:skip(id, "no component of this kind in this game")
-                if keep then keep(id, section) end
             else
                 local ok, why = SaveMigrations.canMigrate(kind, section.version, schema.version)
                 if not ok then
                     ctx:skip(id, why)
-                    if keep then keep(id, section) end
                 elseif rawtype(section.data) ~= "table" then
                     ctx:skip(id, "unreadable section")
                 else
@@ -285,8 +282,6 @@ function EntitySerializer.load(ctx, registry, sections, keep)
         ctx:step(0.7 + 0.2 * (_ / #kinds), "Loading cargo, crews and markets")
         local kindClock = os.clock()
         local schema, data = k.schema, k.section.data
-        -- Kept and written back by a game that could not read it: references inside are remapped.
-        local remap = ctx.remaps and ctx.remaps[k.id] or nil
         local refs, columns = data.refs or {}, data.columns or {}
         local fields = {}
         for field in pairs(columns) do fields[#fields + 1] = field end
@@ -306,9 +301,7 @@ function EntitySerializer.load(ctx, registry, sections, keep)
                     local cmp = registry:get(entity, schema.class)
                     local fresh = cmp == nil
                     if fresh then cmp = schema.create() end
-                    ctx.remap = remap
                     local ok, err = pcall(SaveSchema.apply, schema, cmp, rec, ctx)
-                    ctx.remap = nil
                     if ok then
                         if fresh then registry:add(entity, cmp) end
                         if schema.afterLoad then loaded[#loaded + 1] = { schema = schema, cmp = cmp, entity = entity } end

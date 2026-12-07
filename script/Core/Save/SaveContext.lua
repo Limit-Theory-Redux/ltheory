@@ -42,9 +42,6 @@ local SaveContext = Class("SaveContext", function(self, mode)
     ---@type SaveReport
     self.report = { skipped = {}, migrated = {}, droppedFields = {}, warnings = {}, dangling = 0, timings = {},
         missingContent = {}, dropped = 0 }
-    -- load: references as a section was written -> as they are now, for data kept from a save that
-    -- this game could not read and wrote back (`SaveOrphans`); set while that section loads.
-    self.remap = nil
 end)
 
 ---A point where a save or a load spread over frames may pause (`FrameScheduler:checkpoint`), and say
@@ -73,16 +70,7 @@ end
 ---@param ref integer|string|nil
 ---@return EntityId|nil
 function SaveContext:idOf(ref)
-    if rawtype(ref) == "number" then
-        local remap = self.remap
-        if remap then
-            local now = remap[ref]
-            if now == false then return nil end
-            if now ~= nil then ref = now end
-            if rawtype(ref) == "string" then return self.byKey[ref] end
-        end
-        return self.ids[ref]
-    end
+    if rawtype(ref) == "number" then return self.ids[ref] end
     if rawtype(ref) == "string" then return self.byKey[ref] end
     return nil
 end
