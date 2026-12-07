@@ -160,18 +160,19 @@ function DestructionSystem:begin(hull, sizeClass)
     local bySize = body and classBySize(body)
     if bySize and RANK[bySize] > (RANK[sizeClass] or 0) then sizeClass = bySize end
     if station then sizeClass = "capital" end
-    local stage = STAGES[sizeClass] or STAGES.small
+    if not STAGES[sizeClass] then sizeClass = "small" end
+    local stage = STAGES[sizeClass]
     local rng = self.rng
     self.serial = self.serial + 1
     local now = Engine:getTime()
     local dying = Salvage.Dying({
-        sizeClass = STAGES[sizeClass] and sizeClass or "small",
+        sizeClass = sizeClass,
         startedAt = now,
         blastAt = now + rng:getUniformRange(stage.lastS[1], stage.lastS[2]),
+        secondaries = rng:getInt(stage.secondaries[1], stage.secondaries[2]),
         breaksUp = not station and rng:getUniform() < stage.breakShare,
         seed = self.serial * 7919 + rng:getInt(0, 7918),
     })
-    dying.secondaries = rng:getInt(stage.secondaries[1], stage.secondaries[2])
     Log.Debug("[Destruction] a hull dies: %s (%.0f m), %d secondaries over %.1f s, %s", dying.sizeClass,
         body and body:getBoundingRadius() / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem") or 0,
         dying.secondaries, dying.blastAt - now, dying.breaksUp and "breaks up" or "stays whole")
@@ -179,13 +180,11 @@ function DestructionSystem:begin(hull, sizeClass)
     self.dying[hull.id] = hull
     -- It looks wrecked at once: the worst of its damage, flaring.
     local damage = hull:get(Salvage.HullDamage)
-    if damage then
-        damage.damage, damage.lastHitAt = 1, now
-    else
+    if not damage then
         damage = Salvage.HullDamage(rng:getUniformRange(0, 100))
-        damage.damage, damage.lastHitAt = 1, now
         hull:add(damage)
     end
+    damage.damage, damage.lastHitAt = 1, now
 end
 
 ---@param hull Entity

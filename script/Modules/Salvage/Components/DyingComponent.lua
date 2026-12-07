@@ -7,6 +7,7 @@ local Component = require("Core.ECS.Component")
 ---@field startedAt number `Engine:getTime()`
 ---@field blastAt number When the final blast comes
 ---@field nextAt number When the next secondary explosion goes off
+---@field secondaries integer Secondary explosions still to go off
 ---@field breaksUp boolean Whether it breaks into a debris field at the blast (else its hull stays, burnt)
 ---@field seed integer
 ---@field blasted boolean Whether the final blast has come
@@ -18,6 +19,7 @@ local DyingComponent = Subclass("DyingComponent", Component, function(self, spec
     self.startedAt = spec.startedAt or Engine:getTime()
     self.blastAt = spec.blastAt
     self.nextAt = self.startedAt
+    self.secondaries = spec.secondaries or 0
     self.breaksUp = spec.breaksUp
     self.seed = spec.seed
     self.blasted = false
