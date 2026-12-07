@@ -54,6 +54,8 @@ local CYCLE_S = tonumber(os.getenv('LTHEORY_ARSENAL_CYCLE'))
 local YAW_STEP = tonumber(os.getenv('LTHEORY_ARSENAL_YAW_STEP')) or 0
 local SLOWMO = tonumber(os.getenv('LTHEORY_ARSENAL_SLOWMO')) or 1
 local TARGET_HULL = tonumber(os.getenv('LTHEORY_ARSENAL_TARGET_HULL'))
+-- LTHEORY_ARSENAL_STATION=1: the drone show's first carrier is a station (3 km across) instead of a frigate.
+local STATION = os.getenv('LTHEORY_ARSENAL_STATION') ~= nil
 local CARRIERS = { Enums.FactionType.Empire, Enums.FactionType.TradingGuild }
 do
     local i = 0
@@ -281,7 +283,11 @@ function ArsenalTestbed:showDrones()
         local own = FactionManager:factionOf(leader)
         FactionManager:setBaseline(own, enemy, -1)
         FactionManager:setRelation(own, enemy, -1)
-        self.shown[i] = self:spawnStill(leader, "Frigate", Position((i - 1.5) * 0.2, 0, -0.3))
+        if STATION and i == 1 then
+            self.shown[i] = SpawnerSystem:spawnStation({ kind = "Outpost", owner = leader, position = Position(-0.9, 0, -0.3) })
+        else
+            self.shown[i] = self:spawnStill(leader, "Frigate", Position((i - 1.5) * 0.2, 0, -0.3))
+        end
     end
     for i = 1, 4 do
         self.targets[i] = self:spawnStill(boss, "Fighter", Position((i - 2.5) * 0.05, 0.02 * (i % 2), 0))
@@ -422,11 +428,21 @@ function ArsenalTestbed:ships()
 end
 
 function ArsenalTestbed:statusLines()
-    local drones = 0
-    for _ in Registry:view(Drones.Components.Drone) do drones = drones + 1 end
+    local drones, returning, nearest, farthest = 0, 0, math.huge, 0
+    for drone, component in Registry:view(Drones.Components.Drone) do
+        drones = drones + 1
+        local carrier = require("Core.ECS.Entity")(component.carrierId)
+        local rbc = component.state == "return" and Registry:hasEntity(carrier) and carrier:get(PhysicsComponents.RigidBody)
+        if rbc then
+            local a, b = drone:get(PhysicsComponents.RigidBody):getRigidBody():getPos(), rbc:getRigidBody():getPos()
+            local gap = (math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2) - rbc:getRadius()) * 1e4
+            returning, nearest, farthest = returning + 1, math.min(nearest, gap), math.max(farthest, gap)
+        end
+    end
+    local back = returning > 0 and string.format(" (%d returning, %.0f..%.0f m past the carrier's radius)", returning, nearest, farthest) or ""
     return {
-        string.format("showing %s | %.0f s simulated | hits %d, damage %.0f | drones out %d", SHOW,
-            self.simTime, self.hits, self.damage, drones),
+        string.format("showing %s | %.0f s simulated | hits %d, damage %.0f | drones out %d%s", SHOW,
+            self.simTime, self.hits, self.damage, drones, back),
     }
 end
 
