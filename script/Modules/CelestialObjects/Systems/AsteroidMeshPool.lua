@@ -9,6 +9,7 @@
 local AsteroidMeshPool = {}
 
 local AsteroidVariantSet = require("Modules.CelestialObjects.Systems.AsteroidVariantSet")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 local pool = {}
 local poolSize = 0
@@ -255,6 +256,8 @@ function AsteroidMeshPool:beltSet(profile, seed)
                     },
                 }
             end
+            -- Each mesh loads from the cache or is generated: in a task, one at a time between frames.
+            FrameScheduler:checkpoint()
         end
     end
     assert(#variants > 0, "AsteroidMeshPool: no procedural asteroid mesh could be built")
