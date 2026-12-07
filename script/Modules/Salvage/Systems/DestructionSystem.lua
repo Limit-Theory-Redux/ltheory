@@ -182,7 +182,7 @@ function DestructionSystem:begin(hull, sizeClass)
     if damage then
         damage.damage, damage.lastHitAt = 1, now
     else
-        damage = Salvage.HullDamage(1, rng:getUniformRange(0, 100))
+        damage = Salvage.HullDamage(rng:getUniformRange(0, 100))
         damage.damage, damage.lastHitAt = 1, now
         hull:add(damage)
     end

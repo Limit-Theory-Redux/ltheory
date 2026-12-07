@@ -60,7 +60,7 @@ function HullDamageSystem:onHit(hull)
     if not health or not body or not hull:get(Rendering.Render) or hull:get(Salvage.Burnt) then return end
     local data = hull:get(Salvage.HullDamage)
     if not data then
-        data = Salvage.HullDamage(health:getMaxHealth(), self.rng:getUniformRange(0, 100))
+        data = Salvage.HullDamage(self.rng:getUniformRange(0, 100))
         hull:add(data)
         self.damaged[hull.id] = hull
     end
@@ -77,7 +77,6 @@ function HullDamageSystem:refresh(hull, data, health, body)
     local max = health:getMaxHealth()
     local current = health:getCurrentHealth()
     data.damage = max > 0 and math.max(0, math.min(1, 1 - current / max)) or 0
-    data.lastHealth = current
 
     local want = 0
     for _, at in ipairs(VENT_AT) do
