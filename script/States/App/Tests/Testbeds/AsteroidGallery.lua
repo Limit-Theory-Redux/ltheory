@@ -85,7 +85,8 @@ function AsteroidGalleryTestbed:buildRocks()
     local totalMs, count = 0, 0
     for r, kind in ipairs(self.rows) do
         for col = 1, COLUMNS do
-            local seed = self.seed + col * 7919 + r * 104729
+            -- (r + 1: the seeds the rocks had under the legacy row the grid once had on top)
+            local seed = self.seed + col * 7919 + (r + 1) * 104729
             local rock = { row = r, col = col, seed = seed }
             local spec = AsteroidProcMesh.roll(seed, { archetype = kind, sizeClass = COLUMN_CLASS[(col - 1) % #COLUMN_CLASS + 1] })
             local ok, lodMesh, stats = pcall(AsteroidProcMesh.generate, spec)
