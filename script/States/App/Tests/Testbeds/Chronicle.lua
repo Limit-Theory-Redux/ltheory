@@ -318,7 +318,7 @@ function ChronicleTest:surveyStarts(seeds)
         local model = History.runOnGalaxy(graph, seed, YEARS, { model = { settleDifficulty = DIFFICULTY } })
         local seconds = clock:getElapsed()
         local layout = EconomyPlanner.plan(nil, seed, 3)
-        local _, taken = History.Seeder.seed(model, layout, 1, graph.start)
+        local _, taken = History.Seeder.seed(model, layout, graph.start)
         if taken then
             local names = {}
             for _, entry in ipairs(taken.factions) do
