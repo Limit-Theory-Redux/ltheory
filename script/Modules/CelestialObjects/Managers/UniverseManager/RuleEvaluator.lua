@@ -56,10 +56,14 @@ end
 ---@param key string|nil nil: the condition's own `key`
 local function rangeHandler(key)
     return function(rng, rule, context, ruleLabel)
+        if not rule.condition.ranges then
+            Log.Error("Rule '%s': its condition has no `ranges`", tostring(ruleLabel))
+            return unconditioned(rng, rule)
+        end
         local v = context:get(key or rule.condition.key)
         if v == nil then return unconditioned(rng, rule) end
         for _, range in ipairs(rule.condition.ranges) do
-            if v >= range.min and v <= range.max then return fromEntry(rng, rule, range) end
+            if v >= (range.min or -math.huge) and v <= (range.max or math.huge) then return fromEntry(rng, rule, range) end
         end
         return unconditioned(rng, rule)
     end
@@ -68,6 +72,10 @@ end
 ---@param key string
 local function typeHandler(key)
     return function(rng, rule, context, ruleLabel)
+        if not rule.condition.types then
+            Log.Error("Rule '%s': its condition has no `types`", tostring(ruleLabel))
+            return unconditioned(rng, rule)
+        end
         local v = context:get(key)
         local entry = v ~= nil and rule.condition.types[v]
         if not entry then return unconditioned(rng, rule) end
@@ -298,7 +306,7 @@ local conditionHandlers = {
                     end
                 elseif rangeKeys[cond.type] or cond.type == Enums.Gen.Condition.Context then
                     value = context:get(rangeKeys[cond.type] or cond.key)
-                    if not value or value < cond.min or value > cond.max then
+                    if not value or value < (cond.min or -math.huge) or value > (cond.max or math.huge) then
                         allConditionsMet = false
                         break
                     end
@@ -421,6 +429,10 @@ end
 ---@param overrideWeights table<integer, number>|nil
 ---@return any
 function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
+    -- A negative weight counts as none.
+    local function weightOf(v, key)
+        return math.max(0, overrideWeights and overrideWeights[key] or v.weight)
+    end
     if not values or #values == 0 then
         Log.Error("Weighted rule has no values")
         return nil
@@ -429,7 +441,7 @@ function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
     local totalWeight = 0
     for _, v in ipairs(values) do
         local key = type(v.value) == "table" and v.value.type or v.value
-        totalWeight = totalWeight + (overrideWeights and overrideWeights[key] or v.weight)
+        totalWeight = totalWeight + weightOf(v, key)
     end
     if totalWeight == 0 then
         Log.Error("Weighted rule has zero total weight")
@@ -439,7 +451,7 @@ function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
     local current = 0
     for _, v in ipairs(values) do
         local key = type(v.value) == "table" and v.value.type or v.value
-        current = current + (overrideWeights and overrideWeights[key] or v.weight)
+        current = current + weightOf(v, key)
         if r <= current then
             return v.value
         end
