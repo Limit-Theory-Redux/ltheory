@@ -222,7 +222,7 @@ function CivModel:generate(count, founders, links)
     for id = 1, count do
         local angle, r = rng:getUniform() * 2 * math.pi, math.sqrt(rng:getUniform()) * radius
         self.systems[id] = {
-            id = id, x = math.cos(angle) * r, y = math.sin(angle) * r, links = {}, owner = nil,
+            id = id, x = math.cos(angle) * r, y = math.sin(angle) * r, z = 0, links = {}, owner = nil,
             stations = 0, pop = 0, credits = 0, habitability = 0.3 + 0.7 * rng:getUniform(), capital = false,
         }
     end
@@ -354,6 +354,8 @@ function CivModel:run(years, stepYears)
     local target = self.year + years
     while self.year < target do
         local step = math.min(stepYears, target - self.year)
+        -- Each process sees what the ones before it changed this step (owners, fleets, treasuries),
+        -- so `territory()` is asked again by each rather than kept for the step.
         for _, process in ipairs(self.processes) do process:step(self, step) end
         self.year = self.year + step
     end
