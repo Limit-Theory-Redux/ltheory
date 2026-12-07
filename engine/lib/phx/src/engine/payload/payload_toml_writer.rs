@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
-use super::{Payload, PayloadTable};
+use super::{Payload, PayloadArray, PayloadTable};
 
 /// Where keys go: `rank`, the keys written first, by place; `inline`, the keys
 /// whose arrays of tables are written one inline table to a line.
@@ -87,29 +87,12 @@ fn write_section(
         }
     }
     for (key, value) in &entries {
-        let name = if path.is_empty() {
-            key_text(key)
-        } else {
-            format!("{path}.{}", key_text(key))
-        };
         match value {
             Payload::Table(sub) if is_section(value) => {
-                // A table of tables needs no header of its own.
-                if has_own_values(sub, layout) {
-                    lines.push(String::new());
-                    lines.push(format!("[{name}]"));
-                }
-                write_section(sub, &name, layout, lines)?;
+                write_subsection(sub, &section_name(path, key), layout, lines)?;
             }
             Payload::Array(items) if !layout.inline.contains(key) && is_table_array(value) => {
-                for item in items.iter() {
-                    let Payload::Table(item) = item else {
-                        unreachable!("is_table_array checked the items");
-                    };
-                    lines.push(String::new());
-                    lines.push(format!("[[{name}]]"));
-                    write_section(item, &name, layout, lines)?;
-                }
+                write_table_array(items, &section_name(path, key), layout, lines)?;
             }
             _ => {}
         }
@@ -117,62 +100,143 @@ fn write_section(
     Ok(())
 }
 
+/// The name of `key`'s section under the section at `path` (the top: "").
+fn section_name(path: &str, key: &str) -> String {
+    if path.is_empty() {
+        key_text(key)
+    } else {
+        format!("{path}.{}", key_text(key))
+    }
+}
+
+/// Writes the table `sub` as the `[name]` section, with no header when it
+/// holds only tables.
+fn write_subsection(
+    sub: &PayloadTable,
+    name: &str,
+    layout: &Layout,
+    lines: &mut Vec<String>,
+) -> Result<(), String> {
+    if has_own_values(sub, layout) {
+        lines.push(String::new());
+        lines.push(format!("[{name}]"));
+    }
+    write_section(sub, name, layout, lines)
+}
+
+/// Writes an array of tables as `[[name]]` sections, one per table.
+fn write_table_array(
+    items: &PayloadArray,
+    name: &str,
+    layout: &Layout,
+    lines: &mut Vec<String>,
+) -> Result<(), String> {
+    for item in items.iter() {
+        let Payload::Table(item) = item else {
+            unreachable!("is_table_array checked the items");
+        };
+        lines.push(String::new());
+        lines.push(format!("[[{name}]]"));
+        write_section(item, name, layout, lines)?;
+    }
+    Ok(())
+}
+
 /// `value` on one line; or, for an array under a key the layout lists as
-/// inline (`one_per_line`), one item to a line.
+/// inline (`one_per_line`), one item to a line. An empty table is written as
+/// an empty array.
 fn value_text(value: &Payload, layout: &Layout, one_per_line: bool) -> Result<String, String> {
-    let items: Vec<String> = match value {
-        Payload::Lua(_) => return Err("a Lua payload can't be written".into()),
-        Payload::Bool(v) => return Ok(v.to_string()),
-        Payload::I8(v) => return Ok(v.to_string()),
-        Payload::U8(v) => return Ok(v.to_string()),
-        Payload::I16(v) => return Ok(v.to_string()),
-        Payload::U16(v) => return Ok(v.to_string()),
-        Payload::I32(v) => return Ok(v.to_string()),
-        Payload::U32(v) => return Ok(v.to_string()),
-        Payload::I64(v) => return Ok(v.to_string()),
-        Payload::U64(v) => return Ok(v.to_string()),
-        Payload::F32(v) => return Ok(number_text(*v as f64)),
-        Payload::F64(v) => return Ok(number_text(*v)),
-        Payload::String(v) => return Ok(string_text(v)),
-        Payload::Table(table) if !table.is_empty() => {
-            let mut parts = Vec::with_capacity(table.len());
-            for (key, item) in sorted(table, layout) {
-                parts.push(format!(
-                    "{} = {}",
-                    key_text(key),
-                    value_text(item, layout, false)?
-                ));
-            }
-            return Ok(format!("{{ {} }}", parts.join(", ")));
-        }
-        Payload::Table(_) => Vec::new(),
-        Payload::BoolArray(v) => v.iter().map(bool::to_string).collect(),
-        Payload::I8Array(v) => v.iter().map(i8::to_string).collect(),
-        Payload::U8Array(v) => v.iter().map(u8::to_string).collect(),
-        Payload::I16Array(v) => v.iter().map(i16::to_string).collect(),
-        Payload::U16Array(v) => v.iter().map(u16::to_string).collect(),
-        Payload::I32Array(v) => v.iter().map(i32::to_string).collect(),
-        Payload::U32Array(v) => v.iter().map(u32::to_string).collect(),
-        Payload::I64Array(v) => v.iter().map(i64::to_string).collect(),
-        Payload::U64Array(v) => v.iter().map(u64::to_string).collect(),
+    if let Payload::Lua(_) = value {
+        return Err("a Lua payload can't be written".into());
+    }
+    if let Some(text) = scalar_text(value) {
+        return Ok(text);
+    }
+    let items = match value {
+        Payload::Table(table) if !table.is_empty() => return inline_table_text(table, layout),
+        Payload::Array(items) => items
+            .iter()
+            .map(|item| value_text(item, layout, false))
+            .collect::<Result<_, _>>()?,
+        _ => typed_array_items(value),
+    };
+    Ok(array_text(&items, one_per_line))
+}
+
+/// A bool, an integer, a number or a string as written; None for anything else.
+fn scalar_text(value: &Payload) -> Option<String> {
+    let text = match value {
+        Payload::Bool(v) => v.to_string(),
+        Payload::F32(v) => number_text(*v as f64),
+        Payload::F64(v) => number_text(*v),
+        Payload::String(v) => string_text(v),
+        _ => return integer(value).map(|v| v.to_string()),
+    };
+    Some(text)
+}
+
+/// An integer payload's value; None for anything else.
+fn integer(value: &Payload) -> Option<i128> {
+    let v = match *value {
+        Payload::I8(v) => v.into(),
+        Payload::U8(v) => v.into(),
+        Payload::I16(v) => v.into(),
+        Payload::U16(v) => v.into(),
+        Payload::I32(v) => v.into(),
+        Payload::U32(v) => v.into(),
+        Payload::I64(v) => v.into(),
+        Payload::U64(v) => v.into(),
+        _ => return None,
+    };
+    Some(v)
+}
+
+/// A filled table as an inline table, `{ key = value, ... }`, in key order.
+fn inline_table_text(table: &PayloadTable, layout: &Layout) -> Result<String, String> {
+    let parts = sorted(table, layout)
+        .into_iter()
+        .map(|(key, item)| {
+            Ok(format!(
+                "{} = {}",
+                key_text(key),
+                value_text(item, layout, false)?
+            ))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(format!("{{ {} }}", parts.join(", ")))
+}
+
+/// The items of an array of one type as written; none for anything else.
+fn typed_array_items(value: &Payload) -> Vec<String> {
+    fn texts<T: ToString>(values: &[T]) -> Vec<String> {
+        values.iter().map(T::to_string).collect()
+    }
+    match value {
+        Payload::BoolArray(v) => texts(v),
+        Payload::I8Array(v) => texts(v),
+        Payload::U8Array(v) => texts(v),
+        Payload::I16Array(v) => texts(v),
+        Payload::U16Array(v) => texts(v),
+        Payload::I32Array(v) => texts(v),
+        Payload::U32Array(v) => texts(v),
+        Payload::I64Array(v) => texts(v),
+        Payload::U64Array(v) => texts(v),
         Payload::F32Array(v) => v.iter().map(|n| number_text(*n as f64)).collect(),
         Payload::F64Array(v) => v.iter().map(|n| number_text(*n)).collect(),
         Payload::StringArray(v) => v.iter().map(|s| string_text(s)).collect(),
-        Payload::Array(v) => {
-            let mut parts = Vec::with_capacity(v.len());
-            for item in v.iter() {
-                parts.push(value_text(item, layout, false)?);
-            }
-            parts
-        }
-    };
-    Ok(if items.is_empty() {
+        _ => Vec::new(),
+    }
+}
+
+/// Array items as written: `[a, b]`, or one to a line.
+fn array_text(items: &[String], one_per_line: bool) -> String {
+    if items.is_empty() {
         "[]".into()
     } else if one_per_line {
         format!("[\n  {},\n]", items.join(",\n  "))
     } else {
         format!("[{}]", items.join(", "))
-    })
+    }
 }
 
 /// A key as written: bare when it's only ASCII letters, digits, `_` and `-`.
@@ -253,7 +317,7 @@ fn significant_digits(v: f64, digits: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{PayloadArray, Toml};
+    use super::super::Toml;
     use super::*;
 
     #[test]
