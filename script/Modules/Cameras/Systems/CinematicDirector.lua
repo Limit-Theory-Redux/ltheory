@@ -361,11 +361,10 @@ end
 ---@private
 ---@param entity Entity
 function CinematicDirector:remember(entity)
-    local id = entity.id
-    for k, n in pairs(self.recent) do
-        if n <= 1 then self.recent[k] = nil else self.recent[k] = n - 1 end
+    for id, ago in pairs(self.recent) do
+        self.recent[id] = ago < MEMORY and ago + 1 or nil
     end
-    self.recent[id] = MEMORY
+    self.recent[entity.id] = 1
 end
 
 --- Advances the film: scans, changes shots, and places the camera. Call once a
