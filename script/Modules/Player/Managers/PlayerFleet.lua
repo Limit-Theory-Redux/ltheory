@@ -16,9 +16,8 @@ local ConstructComponents = require("Modules.Constructs.Components")
 ---@class PlayerFleet
 local PlayerFleet = Class("PlayerFleet", function(self) end)
 
--- The kinds a shipyard sells the player, and the orders in the order a button cycles them.
+-- The kinds a shipyard sells the player.
 PlayerFleet.Kinds = { "Hauler", "Miner", "Fighter" }
-PlayerFleet.OrderCycle = { "any", "trade", "mine", "security", "escort" }
 
 ---@return table Spawner (`SpawnerSystem`)
 local function spawner()
@@ -133,21 +132,6 @@ function PlayerFleet:assignedTo(ship)
     local project = agent and agent.projectId and Registry:getEntityById(agent.projectId)
     local data = project and project:get(require("Modules.Projects.Components.ProjectComponent"))
     return data and data:isOpen() and project.id or nil
-end
-
----Gives the ship the next standing orders in `OrderCycle`.
----@param ship Entity
----@return string|nil orders
-function PlayerFleet:cycleOrders(ship)
-    local agent = agentOf(ship)
-    if not agent then return nil end
-    local index = 1
-    for i, orders in ipairs(PlayerFleet.OrderCycle) do
-        if orders == agent.orders then index = i end
-    end
-    local nextOrders = PlayerFleet.OrderCycle[index % #PlayerFleet.OrderCycle + 1]
-    self:setOrders(ship, nextOrders)
-    return nextOrders
 end
 
 return PlayerFleet()

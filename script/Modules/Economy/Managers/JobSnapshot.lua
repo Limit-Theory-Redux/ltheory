@@ -155,7 +155,7 @@ function JobSnapshot.build(ships, board, claims, params)
             local ownerFaction = contract and contractFaction(contract.data.ownerId) or 0
             push(trades, L.Trade, { Source = offer.source.id, Destination = offer.destination.id, Item = offer.itemId,
                 Buy = offer.buyPrice, Sell = offer.sellPrice, Supply = offer.supply, Demand = offer.demand,
-                Fee = offer.fee or 0, ContractFee = contract and contract.fee or 0,
+                ContractFee = contract and contract.fee or 0,
                 Takers = contract and ProjectMethods.TakerCodes[takersOf(contract)] or 0,
                 ContractOwner = contract and contract.data.ownerId or 0, ContractFaction = ownerFaction,
                 Project = contract and contract.project.id or 0 })

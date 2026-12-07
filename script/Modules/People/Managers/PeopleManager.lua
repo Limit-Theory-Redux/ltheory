@@ -155,13 +155,6 @@ function PeopleManager:postOf(person)
     return assignment and alive(assignment:getPost()) or nil
 end
 
----@param person Entity
----@return string|nil role
-function PeopleManager:roleOf(person)
-    local assignment = alive(person) and person:get(People.Assignment)
-    return assignment and assignment:getRole() or nil
-end
-
 ---Puts a person on a post in a role. A commanding role takes command when the post has no commander.
 ---@param person Entity
 ---@param post Entity

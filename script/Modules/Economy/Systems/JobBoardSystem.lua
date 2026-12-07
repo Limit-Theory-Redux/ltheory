@@ -15,9 +15,7 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---@field sellPrice integer The destination's best bid
 ---@field supply integer What the source asks at that price
 ---@field demand integer What the destination bids for in all
----@field fee integer What the destination pays a unit delivered on top, under a freight contract, on a route
 ---@field contract table|nil A Supply project's haul contract on the route's destination and item: { project, data, fee }
----the spread alone doesn't pay (0: none)
 
 ---@class MiningOffer
 ---@field rock Entity
@@ -53,7 +51,6 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---@field itemId integer
 ---@field price integer
 ---@field demand integer
----@field fee integer The station's freight fee a unit delivered (0: none)
 
 ---The work a star system offers, gathered every `refreshS` seconds instead of by every agent on every
 ---decision: trade routes (an item asked for at one station for less than another bids, with the fee

@@ -87,17 +87,4 @@ function FenceSystem:repost(entity, fence)
     end
 end
 
----The fence a faction keeps (its own station with a `FenceComponent`), or nil.
----@param faction Entity|nil
----@return Entity|nil
-function FenceSystem:fenceOf(faction)
-    if not faction then return nil end
-    local FactionManager = require("Modules.Factions.Managers.FactionManager")
-    for entity in Registry:view(Economy.Fence) do
-        local owner = FactionManager:factionOf(entity)
-        if owner and owner.id == faction.id then return entity end
-    end
-    return nil
-end
-
 return FenceSystem()

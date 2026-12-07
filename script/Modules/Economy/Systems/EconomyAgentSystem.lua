@@ -897,7 +897,7 @@ function EconomyAgentSystem:sell(ship, agent)
         PeopleManager:reportEarnings(ship, activity, earned + fee)
         if sold > 0 then
             agent.trips = agent.trips + 1
-            Log.Debug("[EconomyAgent] %s sold %d %s at %s for %d (freight fee %d)", tostring(ship), sold,
+            Log.Debug("[EconomyAgent] %s sold %d %s at %s for %d (contract fee %d)", tostring(ship), sold,
                 itemName(job.itemId), nameOf(job.destination), earned, fee)
         end
     end
