@@ -72,7 +72,11 @@ function CivEventsProcess:step(model, years)
         end
         ::nextFaction::
     end
-    if rng:getUniform() < rates.plagueChance * #model.systems * years then
+    -- Each system's chance a year, added up: the whole part strikes, the rest is a draw.
+    local expected = rates.plagueChance * #model.systems * years
+    local strikes = math.floor(expected)
+    if rng:getUniform() < expected - strikes then strikes = strikes + 1 end
+    for _ = 1, strikes do
         local s = model.systems[rng:getInt(1, #model.systems)]
         if s.pop > 0 then
             local toll = s.pop * rates.plagueToll
