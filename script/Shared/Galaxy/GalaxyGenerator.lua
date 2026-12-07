@@ -26,6 +26,12 @@ local GalaxyGenerator = {}
 
 local ruleValue = RuleEvaluator.evaluateOr
 
+-- The thinnest a 3D galaxy is, as a share of its radius.
+local MIN_THICKNESS = 0.02
+
+-- The share of `count` that can go unplaced before it is an error rather than a warning.
+local PLACED_TOLERANCE = 0.9
+
 ---Names the clusters and systems: each cluster's people name things their own way, drifted from the
 ---galaxy's (`NameCulture`), so a cluster's systems sound alike. Names are unique in the galaxy.
 ---@param graph GalaxyGraph
@@ -124,7 +130,9 @@ function GalaxyGenerator.generate(ruleset, seed)
     local spacing = ruleValue(rng, g.spacing, context, "galaxy.spacing", 6)
     local shape = ruleValue(rng, g.shape, context, "galaxy.shape", "Disc")
     context:set("shape", shape)
-    local thickness = dims == 3 and ruleValue(rng, g.thickness, context, "galaxy.thickness", 0.15) or 0
+    -- Not below `MIN_THICKNESS`: a flatter slab holds too few separated points to place `count`.
+    local thickness = dims == 3
+        and math.max(MIN_THICKNESS, ruleValue(rng, g.thickness, context, "galaxy.thickness", 0.15)) or 0
     -- The radius that gives about `spacing` light years between neighbours: the galaxy's area (its
     -- volume in 3D) over the count, with room for the density's uneven spread.
     local radius = ruleValue(rng, g.radius, context, "galaxy.radius", nil)
@@ -177,7 +185,8 @@ function GalaxyGenerator.generate(ruleset, seed)
         }
     end
     if #xs < count then
-        Log.Warn("GalaxyGenerator: placed %d of %d systems", #xs, count)
+        local log = #xs < count * PLACED_TOLERANCE and Log.Error or Log.Warn
+        log("GalaxyGenerator: placed %d of %d systems", #xs, count)
     end
     stats.placementS = t:getElapsed()
 
