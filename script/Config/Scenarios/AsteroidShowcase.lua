@@ -157,9 +157,7 @@ local function buildBelt(game)
     beltEntity:get(PhysicsComponents.Transform):setPos(Position(center.x - orbitRadius, center.y, center.z))
     -- LTHEORY_ASTEROID_PROFILE names a field profile (Config.gen.asteroidProfiles)
     local profile = AsteroidMeshPool.profile(os.getenv("LTHEORY_ASTEROID_PROFILE"))
-    local style = AsteroidMeshPool.styleFor("belt")
-    local meshes = style == "procedural" and AsteroidMeshPool:beltSet(profile, data.seed)
-        or AsteroidMeshPool:getFromSeed(data.seed)
+    local meshes = AsteroidMeshPool:beltSet(profile, data.seed)
     local asteroids = AsteroidBeltRenderer.generateBeltAsteroids({
         orbitRadius = orbitRadius, width = width, count = 6000, inclination = 0,
         seed = data.seed, minScale = 0.03, maxScale = 1.2, sizePower = profile.sizes.power,

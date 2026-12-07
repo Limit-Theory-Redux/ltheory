@@ -1,18 +1,8 @@
 -- (Loaded after GenConfig.lua, which creates Config.gen: config files load by name.)
--- Asteroid meshes (AsteroidMeshPool). Two generators share the pool's API:
---   legacy      the original one: one fractal-cell density, the same look for every
---               seed (Core.ECS.Mesh.CelestialObjects.AsteroidMesh), cached in res/mesh/asteroid
---   procedural  archetypes rolled from the seed (rubble piles, contact binaries,
---               elongated, cratered, shards, metallic) with compositions that colour
---               them (Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh)
--- `style` picks the generator everywhere; `styleByUse` overrides it per use. A
--- procedural variant that fails to generate falls back to a legacy mesh.
+-- Procedural asteroid meshes (AsteroidMeshPool, Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh):
+-- archetypes rolled from the seed (rubble piles, contact binaries, elongated, cratered,
+-- shards, metallic) with compositions that colour them.
 Config.gen.asteroids = {
-    style = "procedural",
-    -- Per use: belt (star-system belts), ring (planetary rings), field (rocks that
-    -- become entities near the player), ore (mining scenarios and testbeds)
-    styleByUse = {},
-
     -- The procedural meshes, shared by every belt and ring: up to `perArchetype` rocks
     -- of each type per size class, built when a field's palette first needs one
     -- (field profiles below pick the palettes).

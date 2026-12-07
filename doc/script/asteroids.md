@@ -1,30 +1,22 @@
 # Asteroids
 
 How asteroid meshes are made, coloured, given ore and turned: procedural rocks rolled from a seed,
-the legacy asteroid kept beside them as reference and fallback, and field profiles that let a
-ruleset decide what a belt or ring is made of.
+and field profiles that let a ruleset decide what a belt or ring is made of.
 
 The config is `script/Config/Gen/ProcAsteroidConfig.lua` (`Config.gen.asteroids` and
 `Config.gen.asteroidProfiles`); every number below is a default there.
 
-## Two generators, one pool
+## One pool
 
-`AsteroidMeshPool` hands out asteroid meshes to every use, from one of two generators:
+`AsteroidMeshPool` hands out the rocks of every belt, ring and ore field, and of the rocks that
+become entities near the player: procedural meshes from `Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh`,
+whose shape family, composition, surface and ore veins are rolled from the seed. A field draws from
+its profile's palette (`beltSet`); rocks that belong to no field draw from the Default profile's
+(`variantSet`). A variant that fails to generate is left out of the palette.
 
-| Style | Generator | Look |
-|---|---|---|
-| `legacy` | `Core.ECS.Mesh.CelestialObjects.AsteroidMesh` | One fractal-cell density, the same look for every seed; meshes cached in `res/mesh/asteroid` (in git) |
-| `procedural` | `Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh` | Shape family, composition, surface and ore veins rolled from the seed |
-
-`Config.gen.asteroids.style` picks the generator; `styleByUse` overrides it per use: `belt`
-(star-system belts), `ring` (planetary rings), `field` (rocks that become entities near the player)
-and `ore` (mining scenarios and testbeds). `LTHEORY_ASTEROIDS=legacy|procedural` overrides both for a
-run (`AsteroidMeshPool.styleFor`).
-
-The legacy asteroid stays the reference: the gallery draws it as its first row, and it is the
-fallback wherever the procedural path cannot be used. A procedural variant that fails to generate is
-replaced by a legacy mesh, and a belt whose procedural shader cannot be bound draws its rocks with the
-legacy instanced shader (`AsteroidBeltRenderer`, logged as a warning).
+A few scenes that need one plain rock (the physics and sensor testbeds, mining debris, the
+navigation demo) still use the older single-density meshes (`Core.ECS.Mesh.CelestialObjects.AsteroidMesh`,
+cached in `res/mesh/asteroid`), through `AsteroidMeshPool:get` and `getFromSeed`.
 
 ## Shape families
 

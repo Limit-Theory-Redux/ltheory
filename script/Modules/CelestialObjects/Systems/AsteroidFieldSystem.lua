@@ -4,7 +4,6 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local CelestialEntities   = require("Modules.CelestialObjects.Entities")
 local RenderComp          = require("Modules.Rendering.Components").Render
-local Materials           = require("Shared.Registries.Materials")
 local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local AsteroidOre         = require("Modules.CelestialObjects.Systems.AsteroidOre")
@@ -297,29 +296,18 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
             -- mesh, so it is removed first: a component added over another would leave the old
             -- one in the registry's dense storage.
             entity:remove(RenderComp)
-            -- A belt drawn from a variant set shows the variant the set picks for
-            -- this rock (the same one its instanced draw showed)
-            local meshes = beltCmp:getLodMesh() or AsteroidMeshPool:getFromSeed(a.rotSeed)
-            local mesh, material, spots
-            -- The rotation its instanced draw showed: procedural belts spin (this system
-            -- keeps turning it, from the same clock), legacy ones only keep their start
-            local spin
-            local rotation = AsteroidSpinSystem.baseRotation(a.rotSeed)
+            -- The variant the belt's set picks for this rock (the one its instanced draw
+            -- showed), turning from the rotation it showed there, on the same clock
+            local set = beltCmp:getLodMesh()
+            local spin = entity:add(AsteroidSpinSystem.spinFor(a.rotSeed, a.scale, true))
+            local rotation = spin:rotationAt(AsteroidSpinSystem.clock())
+            local variant = set:pick(a.rotSeed, a.scale, a.ore)
+            local material = set:material(variant, a.ore, a.richness)
+            local spots = variant.veins and variant.veins.spots
             -- Its meshes by level of detail; the one drawn follows its size on screen
             -- (updateLods), starting coarse
-            local lods
-            if rawtype(meshes) == "table" and meshes.pick then
-                spin = entity:add(AsteroidSpinSystem.spinFor(a.rotSeed, a.scale, true))
-                rotation = spin:rotationAt(AsteroidSpinSystem.clock())
-                local variant = meshes:pick(a.rotSeed, a.scale, a.ore)
-                lods = lodsOf(variant.lodMesh)
-                material = meshes:material(variant, a.ore, a.richness)
-                spots = variant.veins and variant.veins.spots
-            else
-                lods = meshes and lodsOf(meshes)
-                material = Materials.Asteroid:instance()
-            end
-            mesh = lods and lods[#lods]
+            local lods = lodsOf(variant.lodMesh)
+            local mesh = lods[#lods]
             if mesh then
                 local meshmat = { mesh = mesh, material = material }
                 local render = entity:add(RenderComp({ meshmat }))

@@ -613,7 +613,7 @@ function AsteroidBeltRenderer.createVariantRenderFn(asteroidData, set)
         renderDistSq = math.min(MAX_RENDER_DIST_SQ, (maxOrbitR * 3) ^ 2)
     end
 
-    Log.Info("AsteroidBeltRenderer: %d rocks in %d variants (%s)", nAst, #groups, set.style)
+    Log.Info("AsteroidBeltRenderer: %d rocks in %d variants", nAst, #groups)
 
     return function(entity, blendMode)
         if blendMode ~= BlendMode.Disabled then return end
