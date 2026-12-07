@@ -138,12 +138,6 @@ local function envelope(s)
     return 1, stretch, 0, 0, ball * ball
 end
 
----The volume style of this run (Config.render.travelFx.sheath.volume.style, or LTHEORY_SHEATH_STYLE).
----@return integer
-local function volumeStyle()
-    return tonumber(os.getenv('LTHEORY_SHEATH_STYLE')) or Config.render.travelFx.sheath.volume.style
-end
-
 ---The distance field of `ship`'s hull (its first mesh; Shared/Helpers/HullField), baked now if the
 ---ship generator didn't already; nil for a ship with no meshes.
 ---@param ship Entity
@@ -161,14 +155,8 @@ end
 function TravelSheathSystem:fillVolumes()
     local volumes = RenderCoreSystem.travelVolumes
     for i = #volumes, 1, -1 do volumes[i] = nil end
-    local style = volumeStyle()
-    RenderCoreSystem.travelVolumeStyle = style
     RenderCoreSystem.travelVolumeFields.low = HullField.LOW
     RenderCoreSystem.travelVolumeFields.span = HullField.SPAN
-    if style <= 0 then
-        if self.trailVolume then for t in pairs(self.trailVolume) do self.trailVolume[t] = nil end end
-        return
-    end
     if not next(self.sheaths) then
         -- No ship under way: only the trails near the eye.
         self:trailVolumes(volumes, RenderCoreSystem:travelVolumeQuality(), CameraManager:getEye())
@@ -246,7 +234,7 @@ function TravelSheathSystem:trailVolumes(volumes, q, eye)
     self.trailVolume = weight
     for t in pairs(weight) do weight[t] = nil end
     local most = q.maxTrails or 0
-    if most <= 0 or volumeStyle() <= 0 then return end
+    if most <= 0 then return end
     local cfg = Config.render.travelFx.sheath.paths
     local lifeS = Config.game.travelDrive.traces.lifeS
     local near, dists = {}, {}
@@ -450,7 +438,7 @@ function TravelSheathSystem:render(blendMode)
     pass:setPipeline(Pipelines.get(shader, Pipelines.Additive))
     local now = Engine:getTime() % 1000
     -- Beneath the glowing gas, the hull's own streams are fainter.
-    local lanes = volumeStyle() > 0 and cfg.volume.lanes or 1
+    local lanes = cfg.volume.lanes
     local world = self.world
     for i = 1, n do
         local id = order[i]

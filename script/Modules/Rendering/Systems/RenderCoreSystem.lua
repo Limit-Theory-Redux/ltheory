@@ -190,11 +190,10 @@ function RenderCoreSystem:registerVars()
     -- lo, hi (its field's corners, mesh space), nx, ny, nz (the field's cells), slotX, slotY (where
     -- its slot starts in Shared/Helpers/HullFieldAtlas), steps (the most its gas takes), strength,
     -- stretch (half lengths), dissolve (0..1), ball (0..1: a cocoon round the ship rather than the
-    -- spear) }. `travelVolumeStyle`: 1 cloud, 2 cone. `travelVolumeFields`: the fields' range
+    -- spear) }. `travelVolumeFields`: the fields' range
     -- (`low`, `span`, radii).
     self.travelVolumes   = {}
     self.travelVolumeFields = { low = -1, span = 5 }
-    self.travelVolumeStyle = 1
     self.fogVolumeTint   = { 0, 0, 0 }
     self.fogVolumeFlash  = { 1, 1, 1 }
 
@@ -1976,7 +1975,6 @@ function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label)
     end
     p.volumeCount = n
     p.time = Engine:getTime() % 1000
-    p.style = self.travelVolumeStyle
     p.debug = os.getenv('LTHEORY_GAS_DEBUG') == '1' and 1 or 0
     p.march.x, p.march.y, p.march.z = q.stepRadii, q.skip, q.temporal and (targets.frame % 2) or -1
     p.atlasSize.x, p.atlasSize.y, p.atlasSize.z = HullFieldAtlas.size()

@@ -97,8 +97,7 @@ round its mesh, baked from the mesh itself, so any hull the generators build wor
 it (`render/hull_field.rs`, under a millisecond to about one for a ship's hull) when the ship
 generator makes the hull, once for a design, whose ships all share it; a hull whose mesh changed is
 baked again the next time its gas is drawn. The field keeps the gas out of the hull, bends the flow of its wisps along the surface, and
-sets them swirling where the flow leaves the hull's edges and behind its stern. `volume.style` 2
-draws a bow shock instead (a streaked shell opening back from a point ahead of the nose).
+sets them swirling where the flow leaves the hull's edges and behind its stern.
 
 Beneath the gas the hull's own meshes are drawn again a little outside themselves
 (`vertex/travel_sheath.glsl`, `fragment/effect/travel_sheath.glsl`) with fine lanes of coloured

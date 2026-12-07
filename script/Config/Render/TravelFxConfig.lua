@@ -69,11 +69,9 @@ Config.render.travelFx = {
         },
         maxSheaths = 12,
         maxDistance = 600,
-        -- The glowing gas round them (light/travel_volume.glsl), the largest on screen first:
-        -- `style` 1 a turbulent cloud, 2 a bow-shock cone, 0 none (LTHEORY_SHEATH_STYLE overrides
-        -- it for a run); the hull's own streams are drawn at `lanes` of their strength beneath it
+        -- The glowing gas round them (light/travel_volume.glsl), the largest on screen first; the
+        -- hull's own streams are drawn at `lanes` of their strength beneath it
         volume = {
-            style      = 1,
             lanes      = 0.35,
             -- The residual behind the cloud: the gas the ship leaves behind, trailing off over
             -- `length` of the hull's half lengths, at `density` of the cloud's (length 0: none)
