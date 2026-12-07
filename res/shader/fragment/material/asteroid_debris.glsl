@@ -3,7 +3,6 @@
 #include gamma
 #include color
 #include math
-#include asteroid_surface
 
 // The small rocks round the camera in an asteroid field (vertex/wvp_asteroid_debris):
 // the field's variant surface (include/asteroid_surface) without the ore, the rock
@@ -11,6 +10,9 @@
 // boulder, not a stretch of a texture sized for kilometres), tinted per rock.
 #group 1
 uniform sampler2D texDiffuse;
+
+// After texDiffuse: the surface code reads it
+#include asteroid_surface
 
 in float vertScale;
 in float vertJitter;
