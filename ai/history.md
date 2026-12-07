@@ -36,39 +36,11 @@ remnants it records, how a new game's start system is seeded, and the timelapse.
 
 ## 3. Plan: history as the factions' strategic layer
 
-Decisions 2 and 3: the model keeps running in the live game, as each faction's strategic mind. The
-live economy and combat are its tactics.
-
-**Shape.** The same projective scheme as the spell historian (`doc/script/history.md`, "Processes"):
-
-1. **Restrict:** on a slow tick (a game day, say), read the live state into the model's slow
-   quantities.
-   - Each faction's credits, stations and fleets in the systems that are live.
-   - Its losses since the last tick.
-   - The player's actions and standing: contracts done for or against it, ships destroyed,
-     stations supplied or raided.
-2. **Step:** advance the model by the tick, with every process as now. Offscreen systems stay at the
-   aggregate tier: the model's holdings are their state, and nothing in them is simulated in detail.
-3. **Lift:** turn the model's decisions into live projects (`doc/script/projects.md`) for the factions
-   present:
-   - expansion (`Investment` settling or founding a foothold) → a colony or station project;
-   - war and peace (`Diplomacy`) → relation changes, Fleet and Secure projects at the fronts;
-   - fleet funding (`Investment`'s fleet) → standing Fleet projects;
-   - treaties → baselines.
-
-   A project that fails in the live game feeds back at the next restrict.
-
-**Variation.** The start is the seed's alone. After it, the model draws from a second RNG stream
-seeded from the game seed and game time, so a save replays the same way. Live input (the player's
-acts, live battles' outcomes) changes what it decides, so two games from one seed drift apart through
-what happens in them.
-
-**What it needs first:**
-- A mapping from live factions to model factions. Seeding records it as `LayoutFaction.history`.
-- The model saved with the game.
-- A restrict for each slow quantity, with its bounds.
-- A lift for each decision kind.
-- Rates checked against the live economy at the live tick's step, as the historian checks them now.
+Decisions 2 and 3: the model keeps running in the live game as each faction's strategic mind, with
+the live economy and combat as its tactics. Live state is restricted into the model on a slow tick,
+the model steps, and its decisions are lifted back as live projects; after the seeded start, live
+input and a game-time RNG stream make each game vary. The plan is
+[`strategic-endpoints.md`](strategic-endpoints.md).
 
 ---
 
@@ -110,8 +82,7 @@ Next:
    faction's info.
 6. Placing remnants in the start system: derelicts and wreck fields from its `remnants`.
 7. The model saved with the game, and the live-faction mapping kept.
-8. The strategic layer: restrict, a slow tick, lift as projects, the game-time RNG stream (section 3).
-   Planned in detail in [`strategic-endpoints.md`](strategic-endpoints.md).
+8. The strategic layer (section 3, [`strategic-endpoints.md`](strategic-endpoints.md)).
 9. Remnants placed in every system as it is visited, and archives and research caches once research
    exists.
 10. A New Game setting for the settling difficulty, and how much of the galaxy the player knows at
