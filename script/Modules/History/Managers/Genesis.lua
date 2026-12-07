@@ -1,6 +1,7 @@
 local Registry = require("Core.ECS.Registry")
 local SpawningComponents = require("Modules.Spawning.Components")
 local History = require("Shared.History")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 -- Design: doc/script/history.md
 
@@ -36,8 +37,10 @@ function Genesis:seed(opts)
     for _, cmp in Registry:view(SpawningComponents.EconomyLayout) do layoutCmp = cmp break end
     if not layoutCmp or years <= 0 then return false end
     local clock = TimeStamp.Now()
+    -- In a task (New Game behind its loading screen), a year at a time between frames: a large
+    -- galaxy's history takes seconds.
     local model, frames, annals = History.runOnGalaxy(galaxy, seed, years, { systems = opts.systems, record = opts.record,
-        model = { settleDifficulty = opts.settleDifficulty } })
+        model = { settleDifficulty = opts.settleDifficulty }, onStep = function() FrameScheduler:checkpoint() end })
     local systems = #model.systems
     -- In a galaxy, the game's star system is the galaxy's start: the history's system of that id.
     local layout, taken = History.Seeder.seed(model, layoutCmp:getLayout(), galaxy and galaxy.start)

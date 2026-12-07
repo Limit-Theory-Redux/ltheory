@@ -745,6 +745,8 @@ end
 ---@param years number
 ---@param stepYears number|nil
 function CivModel:run(years, stepYears)
+    -- `onStep(model)`, when set, runs after each step: a caller spreading a long history over frames
+    -- yields there.
     stepYears = stepYears or 1
     local target = self.year + years
     while self.year < target do
@@ -762,6 +764,7 @@ function CivModel:run(years, stepYears)
             for _, process in ipairs(self.processes) do process:step(self, step) end
         end
         self.year = self.year + step
+        if self.onStep then self.onStep(self) end
     end
 end
 
