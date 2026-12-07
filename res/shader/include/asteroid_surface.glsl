@@ -7,8 +7,8 @@
      surfA  x composition (0 C, 1 S, 2 M, 3 D), y seed, z regolith amount, w veins
      surfB  rgb rock tint, w albedo
      surfC  rgb regolith tint, w ice amount
-   `detail` is the rock texture's luminance at the fragment (sampled by the caller
-   with frequency-domain mixing), `ao` the mesh's baked occlusion (1 open, 0 deep).
+   `detail` is the rock texture's luminance at the fragment (asDetail), `ao` the
+   mesh's baked occlusion (1 open, 0 deep).
    Regolith gathers in hollows and smooths the texture; fresh rock shows on
    convex edges; veins are thin ridged-noise seams of metal; ice lies in patches
    and in shadowed hollows.
@@ -22,6 +22,41 @@
 vec3 asTriWeights(vec3 n) {
   vec3 w = pow(abs(normalize(n)), vec3(4.0));
   return w / max(w.x + w.y + w.z, 1e-5);
+}
+
+/* The rock texture's detail at point `p` (object space, in the units the texture
+   repeats in), around 1: its luminance over its own average (the last mip). Two
+   frequencies `lo` and `hi` mixed by `t` (frequency-domain mixing, fdm), blended
+   triplanar while `near` > 0; once a pixel covers more of the rock than its fine
+   detail is wide (`near` 0), one projection (the normal's dominant axis) at the
+   low frequency. `n` is the object-space normal. Reads `texDiffuse`: the shader
+   declares it before including this file. Call in uniform control flow (it takes
+   the gradients for the sampling in its branches). */
+float asDetail(vec3 p, vec3 n, float near, float lo, float hi, float t) {
+  vec3 gx = dFdx(p);
+  vec3 gy = dFdy(p);
+  vec3 pLo = lo * p;
+  vec3 lx = gx * lo, ly = gy * lo;
+  vec4 c;
+  if (near > 0.0) {
+    vec3 tw = asTriWeights(n);
+    vec3 pHi = hi * p;
+    vec3 hx = gx * hi, hy = gy * hi;
+    vec4 texLo = textureGrad(texDiffuse, pLo.yz, lx.yz, ly.yz) * tw.x
+               + textureGrad(texDiffuse, pLo.zx, lx.zx, ly.zx) * tw.y
+               + textureGrad(texDiffuse, pLo.xy, lx.xy, ly.xy) * tw.z;
+    vec4 texHi = textureGrad(texDiffuse, pHi.yz, hx.yz, hy.yz) * tw.x
+               + textureGrad(texDiffuse, pHi.zx, hx.zx, hy.zx) * tw.y
+               + textureGrad(texDiffuse, pHi.xy, hx.xy, hy.xy) * tw.z;
+    c = mix(texLo, texHi, t);
+  } else {
+    vec3 an = abs(n);
+    if (an.x >= an.y && an.x >= an.z) c = textureGrad(texDiffuse, pLo.yz, lx.yz, ly.yz);
+    else if (an.y >= an.z) c = textureGrad(texDiffuse, pLo.zx, lx.zx, ly.zx);
+    else c = textureGrad(texDiffuse, pLo.xy, lx.xy, ly.xy);
+  }
+  float texAvg = lum(linear(textureLod(texDiffuse, vec2(0.5), 16.0).xyz));
+  return clamp(lum(linear(c.xyz)) / max(texAvg, 1e-3), 0.0, 2.5);
 }
 
 float asHash(vec3 p3) {

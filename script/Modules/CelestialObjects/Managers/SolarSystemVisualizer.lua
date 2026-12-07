@@ -33,9 +33,6 @@ local MATERIALIZED_KINDS = {
 --- entities that currently have no visual data.
 ---@param physicsWorld Physics The physics world to add rigid bodies to
 function SolarSystemVisualizer:materialize(physicsWorld)
-    -- Pre-load asteroid mesh pool (loads from cache or generates once)
-    AsteroidMeshPool:init(8, 42)
-
     for _, kind in ipairs(MATERIALIZED_KINDS) do
         for entity in Registry:view(kind.marker) do
             -- Entities that already carry a render fn (e.g. the belt that
@@ -342,10 +339,8 @@ function SolarSystemVisualizer:_materializeAsteroidBelt(entity, physicsWorld)
     local profileCmp = entity:get(CelestialComponents.AsteroidProfile)
     local profile = AsteroidMeshPool.profile(profileCmp and profileCmp:getProfile())
 
-    -- Shared asteroid meshes from the pool (no per-belt generation): the
-    -- profile's procedural palette, or the one legacy mesh this seed picks
-    local lodMesh = AsteroidMeshPool.styleFor("belt") == "procedural"
-        and AsteroidMeshPool:beltSet(profile, seed) or AsteroidMeshPool:getFromSeed(seed)
+    -- The profile's palette, from meshes shared with every other field
+    local lodMesh = AsteroidMeshPool:beltSet(profile, seed)
 
     -- Generate asteroid positions (sizes from the profile: 0.1 ~1km .. 5 ~50km)
     local asteroids = AsteroidBeltRenderer.generateBeltAsteroids({
@@ -474,8 +469,7 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     if beltTransform then beltTransform:setPos(transform:getPos()) end
     local ringProfileCmp = entity:get(CelestialComponents.AsteroidProfile)
     local ringProfile = AsteroidMeshPool.profile(ringProfileCmp and ringProfileCmp:getProfile())
-    local lodMesh = AsteroidMeshPool.styleFor("ring") == "procedural"
-        and AsteroidMeshPool:beltSet(ringProfile, seed) or AsteroidMeshPool:getFromSeed(seed)
+    local lodMesh = AsteroidMeshPool:beltSet(ringProfile, seed)
     local beltCfg = Config.render.belt
     local beltCount = Math.Clamp(math.floor(density * beltCfg.ringMax), beltCfg.ringMin, beltCfg.ringMax)
     local asteroids = AsteroidBeltRenderer.generateBeltAsteroids({

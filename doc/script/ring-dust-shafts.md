@@ -55,7 +55,7 @@ That shader reads both layouts: 4 texels per rock (the single-mesh renderer) or 
 
 Each frame, `AsteroidFieldSystem:dustFieldsNear(eye, 2, reach)` lists the fields whose band comes within the outermost cascade of the eye, nearest plane first, at most two. `CelestialLightingSystem` hands them to `RenderCoreSystem:setDustFields`.
 
-Each field is its origin relative to the eye, its plane's normal (the field's inclination), its band's mid radius and its half width. The dust is laid out like the rocks (`AsteroidBeltDataComponent:densityAt`):
+Each field is its origin relative to the eye, its plane's normal (the field's inclination), its band's mid radius and its half width. The dust is laid out like the rocks (`AsteroidBeltRenderer.generateBeltAsteroids`), in `fog_fill`'s `fieldDust`:
 - a triangle across the band's width;
 - a gaussian across its plane, with a sigma of 8% of the width.
 

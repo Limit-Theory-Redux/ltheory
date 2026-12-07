@@ -1,30 +1,22 @@
 # Asteroids
 
 How asteroid meshes are made, coloured, given ore and turned: procedural rocks rolled from a seed,
-the legacy asteroid kept beside them as reference and fallback, and field profiles that let a
-ruleset decide what a belt or ring is made of.
+and field profiles that let a ruleset decide what a belt or ring is made of.
 
 The config is `script/Config/Gen/ProcAsteroidConfig.lua` (`Config.gen.asteroids` and
 `Config.gen.asteroidProfiles`); every number below is a default there.
 
-## Two generators, one pool
+## One pool
 
-`AsteroidMeshPool` hands out asteroid meshes to every use, from one of two generators:
+`AsteroidMeshPool` hands out the rocks of every belt, ring and ore field, and of the rocks that
+become entities near the player: procedural meshes from `Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh`,
+whose shape family, composition, surface and ore veins are rolled from the seed. A field draws from
+its profile's palette (`beltSet`); rocks that belong to no field draw from the Default profile's
+(`variantSet`). A variant that fails to generate is left out of the palette.
 
-| Style | Generator | Look |
-|---|---|---|
-| `legacy` | `Core.ECS.Mesh.CelestialObjects.AsteroidMesh` | One fractal-cell density, the same look for every seed; meshes cached in `res/mesh/asteroid` (in git) |
-| `procedural` | `Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh` | Shape family, composition, surface and ore veins rolled from the seed |
-
-`Config.gen.asteroids.style` picks the generator; `styleByUse` overrides it per use: `belt`
-(star-system belts), `ring` (planetary rings), `field` (rocks that become entities near the player)
-and `ore` (mining scenarios and testbeds). `LTHEORY_ASTEROIDS=legacy|procedural` overrides both for a
-run (`AsteroidMeshPool.styleFor`).
-
-The legacy asteroid stays the reference: the gallery draws it as its first row, and it is the
-fallback wherever the procedural path cannot be used. A procedural variant that fails to generate is
-replaced by a legacy mesh, and a belt whose procedural shader cannot be bound draws its rocks with the
-legacy instanced shader (`AsteroidBeltRenderer`, logged as a warning).
+A few scenes that need one plain rock (the physics and sensor testbeds, mining debris, the
+navigation demo) still use the older single-density meshes (`Core.ECS.Mesh.CelestialObjects.AsteroidMesh`,
+cached in `res/mesh/asteroid`), through `AsteroidMeshPool:get` and `getFromSeed`.
 
 ## Shape families
 
@@ -202,20 +194,18 @@ variants fill the space between its rocks: [Asteroid debris](asteroid-debris.md)
 
 ## Testbeds
 
-- **`Testbeds/AsteroidGallery`**: the procedural rocks next to the legacy row, studio-lit (the star
-  as key behind and above the camera, cool fill, warm rim, two soft bounces), as the ship generators
-  testbed is. Views (`LTHEORY_ASTEROID_VIEW`):
-  - `grid`: a row per archetype under the legacy row, a column per seed (small, small, medium,
-    medium, large, large).
+- **`Testbeds/AsteroidGallery`**: the procedural rocks, studio-lit (the star as key behind and
+  above the camera, cool fill, warm rim, two soft bounces), as the ship generators testbed is. Views
+  (`LTHEORY_ASTEROID_VIEW`):
+  - `grid`: a row per archetype, a column per seed (small, small, medium, medium, large, large).
   - `turntable`: one rock from six sides.
   - `close`: one rock filling the frame.
   - `ores`: one rock in each of the six ores (silicate, iron, copper, aluminium, beryllium, thorium).
   - `palette`: a field profile's palette (`LTHEORY_ASTEROID_PROFILE`).
+  - `belt`: the grid inside a small belt of that profile, drawn by the belt renderer (numpad Enter
+    turns it on and off).
 
   Other variables: `LTHEORY_ASTEROID_ROCK=<row>,<col>`, `_SEED`, `_COLUMNS`, `_ORE=<item>`,
   `_CAM=<yaw,pitch>`, `_KEY=<x,y,z>` (key light direction), `_FILL=<fill,rim>` (0 turns them off),
   `_SKY` (nebula brightness), `_VEINDEBUG=1` (red: near a vein, blue: inside one) and
   `_TOUR=<dir>` (saves a turntable and a close-up of every rock, then quits).
-- **`Testbeds/Asteroids`**: the Asteroid Showcase scenario (`Config/Scenarios/AsteroidShowcase.lua`)
-  in the game itself: a spinning grid by archetype next to the legacy rocks (`LTHEORY_ASTEROID_SPIN=0`
-  holds them still), and a belt on demand in the profile `LTHEORY_ASTEROID_PROFILE` names.

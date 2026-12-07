@@ -76,7 +76,6 @@ Config.render.spaceLight = {
         -- instanced rocks (no finer than the mesh they always cast with)
         casterFinestLod  = 1,
         beltCasterFinestLod = 6,
-        beltCasterLods   = true,           -- false: every belt caster with that finest LOD (to compare)
         normalOffset    = 1.5,           -- a receiver is pushed off its surface by this many texels
         depthBias       = 1.5,           -- and tested with this much slack (texels)
         -- The dust of asteroid fields (rings, belts) round the eye, one of the
