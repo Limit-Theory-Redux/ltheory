@@ -14,7 +14,7 @@ local PointLightEffectEntity = require("Modules.Constructs.Entities.PointLightEf
 local DebrisSystem = require("Modules.Constructs.Systems.DebrisSystem")
 local DebrisFieldSystem = require("Modules.Salvage.Systems.DebrisFieldSystem")
 local FireSystem = require("Modules.Salvage.Systems.FireSystem")
-require("Modules.Salvage.Systems.HullDamageSystem")
+local HullDamageSystem = require("Modules.Salvage.Systems.HullDamageSystem")
 local Items = require("Shared.Registries.Items")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
@@ -377,12 +377,16 @@ function DestructionSystem:onPreRender(data)
     self.profiler:stop()
 end
 
----Forgets the dying hulls and removes the gas shells (a new scene).
+---Forgets the dying hulls and removes what deaths leave round the scene: the gas shells, the debris
+---fields and the hulls' damage looks (a new scene). The one place they are cleared: the scene's wrecks
+---clear it (`WreckSystem:clear`).
 function DestructionSystem:clear()
     for _, wave in ipairs(self.waves) do
         if Registry:hasEntity(wave) then Registry:destroyEntity(wave) end
     end
     self.dying, self.fields, self.waves = {}, {}, {}
+    DebrisFieldSystem:clear()
+    HullDamageSystem:clear()
 end
 
 return DestructionSystem()

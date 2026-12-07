@@ -11,8 +11,8 @@
 ---  postUpdate(dt)  in the post-sim step, per battery:
 ---                  ProjectileSystem -> BeamSystem -> expired effect lights
 ---  clear()         when the scene goes: every battery's beams, projectiles
----                  and lights, the deaths under way, and the projectile
----                  render entity
+---                  and lights, and the projectile render entity (the
+---                  deaths under way go with the scene's wrecks)
 ---
 ---A battery engages the Targetable contacts within its engagement range,
 ---except its own ship and the contacts the hostility rule spares (by default
@@ -477,15 +477,13 @@ function WeaponCombatSystem:explodeDestroyedTargets()
     end
 end
 
----Remove every battery (with its beams, projectiles and lights, not its ship),
----the deaths under way and the projectile render entity. The system can be
----used again afterwards.
+---Remove every battery (with its beams, projectiles and lights, not its ship)
+---and the projectile render entity. The system can be used again afterwards.
 function WeaponCombatSystem:clear()
     for index = #self.batteries, 1, -1 do
         self.batteries[index]:destroy()
         self.batteries[index] = nil
     end
-    DestructionSystem:clear()
     self.targets = {}
     self.projectileScratch = {}
     if self.renderEntity and self.renderEntity:isValid() then

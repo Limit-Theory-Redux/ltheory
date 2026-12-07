@@ -68,10 +68,8 @@ end
 function WreckSystem:clear()
     for _, wreck in ipairs(self.wrecks) do self:remove(wreck) end
     self.wrecks, self.hulks, self.constructs = {}, {}, nil
-    -- What lost ships left round the scene: deaths under way, debris, damage looks.
+    -- The deaths under way and all they left round the scene go with it.
     require("Modules.Salvage.Systems.DestructionSystem"):clear()
-    DebrisFieldSystem:clear()
-    require("Modules.Salvage.Systems.HullDamageSystem"):clear()
 end
 
 ---@return Entity[]
