@@ -156,7 +156,7 @@ function PlayerSalvageSystem:cutStep(ship, dt)
     local whole = math.floor(self.carry)
     if whole > 0 then
         self.carry = self.carry - whole
-        local take = data:take(itemId, math.min(whole, InventoryManager:getRoomFor(inventory, itemId)), Items.Waste.Scrap.id)
+        local take = data:take(itemId, math.min(whole, InventoryManager:getRoomFor(inventory, itemId)))
         if take > 0 then
             InventoryManager:add(inventory, itemId, take)
             self.lastItem = itemId

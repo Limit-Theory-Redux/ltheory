@@ -105,14 +105,18 @@ function WreckComponent:getShareLeft()
     return had > 0 and left / had or 0
 end
 
----Takes up to `quantity` units of an item out of it: scrap (`scrapId`) from its hull, or its cargo.
+---@return integer The scrap item's id (what its hull yields)
+local function scrapId()
+    return require("Shared.Registries.Items").Waste.Scrap.id
+end
+
+---Takes up to `quantity` units of an item out of it: scrap from its hull, or its cargo.
 ---@param itemId integer
 ---@param quantity integer
----@param scrapId integer The scrap item's id
 ---@return integer taken
-function WreckComponent:take(itemId, quantity, scrapId)
+function WreckComponent:take(itemId, quantity)
     if quantity <= 0 then return 0 end
-    if itemId == scrapId then
+    if itemId == scrapId() then
         local taken = math.min(quantity, math.floor(self.scrap))
         self.scrap = self.scrap - taken
         return taken
@@ -127,10 +131,9 @@ function WreckComponent:take(itemId, quantity, scrapId)
 end
 
 ---@param itemId integer
----@param scrapId integer The scrap item's id
 ---@return integer Units of the item left in it
-function WreckComponent:countOf(itemId, scrapId)
-    if itemId == scrapId then return math.floor(self.scrap) end
+function WreckComponent:countOf(itemId)
+    if itemId == scrapId() then return math.floor(self.scrap) end
     return self.cargo[itemId] or 0
 end
 
