@@ -9,6 +9,11 @@
 --              with the small and medium ones, frigates with the heavy ones), firing at two shielded
 --              marauder frigates 5 km off
 --     plumes   a row of ships under full thrust, one of each drive (`PLUMES`)
+--     shields  a grid of hulls of every style and several kinds, each turned and rolled its own way,
+--              their shield bubbles kept lit by hits at the ends of each hull's mesh (nose, tail,
+--              sides, top, bottom) in turn: the bubble must wrap the hull and the flashes land
+--              where the hits are. Over each hull its collider's box (red) and its render
+--              mesh's bounds (green) are drawn, and the log compares them once
 --     drones   two carriers of different styles launching their drones at fighters (the carriers'
 --              faction types LTHEORY_ARSENAL_CARRIERS, default Empire,TradingGuild; the fighters
 --              marauders', or a trading guild's when a carrier is the marauders')
@@ -111,6 +116,7 @@ function ArsenalTestbed:onInit()
     self.realClock = TimeStamp.Now()
     self.lastLogReal = 0
     if SHOW == "plumes" then self:showPlumes()
+    elseif SHOW == "shields" then self:showShields()
     elseif SHOW == "drones" then self:showDrones()
     else self:showWeapons() end
     self:createCamera()
@@ -167,6 +173,71 @@ function ArsenalTestbed:showWeapons()
             if defense then defense:setCurrentShield(0) end
         end
         self.targets[#self.targets + 1] = target
+    end
+end
+
+-- The shield show: these kinds of each of these faction types' styles.
+local SHIELD_TYPES = { Enums.FactionType.TradingGuild, Enums.FactionType.Empire, Enums.FactionType.TribalUnion,
+    Enums.FactionType.Marauders }
+local SHIELD_KINDS = { "Fighter", "Bomber", "Frigate", "Hauler" }
+-- Seconds between two hits on each hull.
+local SHIELD_HIT_S = 0.35
+
+function ArsenalTestbed:showShields()
+    self.shown, self.targets = {}, {}
+    local leaders = {}
+    for row, type in ipairs(SHIELD_TYPES) do
+        local _, leader = SpawnerSystem:spawnFaction({ type = type, seed = 30 + row, credits = 0 })
+        leaders[#leaders + 1] = leader
+        for column, kind in ipairs(SHIELD_KINDS) do
+            local ship = self:spawnStill(leader, kind, Position((column - 2.5) * 0.06, (row - 2.5) * 0.04, 0))
+            -- Each turned and rolled its own way, so a bubble set in the wrong frame shows.
+            local rbc = ship:get(PhysicsComponents.RigidBody)
+            local body = rbc and rbc:getRigidBody()
+            if body then body:setRot(Quat.FromEuler(0.7 * column + 0.3 * row, 0.45 * row - 0.6, 0.8 * column)) end
+            self.shown[#self.shown + 1] = ship
+        end
+    end
+    -- Nobody fights.
+    for _, a in ipairs(leaders) do
+        for _, b in ipairs(leaders) do
+            if a ~= b then
+                local fa, fb = FactionManager:factionOf(a), FactionManager:factionOf(b)
+                FactionManager:setBaseline(fa, fb, 1)
+                FactionManager:setRelation(fa, fb, 1)
+            end
+        end
+    end
+    self.shieldClock, self.shieldHit = 0, 0
+end
+
+---The shield show's hits: each hull struck at the next end of its mesh's bounds, in the world.
+function ArsenalTestbed:hitShields(dt)
+    self.shieldClock = self.shieldClock + dt
+    if self.shieldClock < SHIELD_HIT_S then return end
+    self.shieldClock = 0
+    self.shieldHit = self.shieldHit + 1
+    local ends = { { 0, 0, -1 }, { 0, 0, 1 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 } }
+    local e = ends[(self.shieldHit - 1) % #ends + 1]
+    local ShieldSystem = require("Modules.Constructs.Systems.ShieldSystem")
+    local Rendering = require("Modules.Rendering.Components")
+    for _, ship in ipairs(self.shown) do
+        local rbc = Registry:hasEntity(ship) and ship:get(PhysicsComponents.RigidBody)
+        local body = rbc and rbc:getRigidBody()
+        local render = body and ship:get(Rendering.Render)
+        local meshes = render and render:getMeshes()
+        local mesh = meshes and meshes[1] and meshes[1].mesh
+        if mesh then
+            local box = Box3f()
+            mesh:getBound(box)
+            local s = body:getScale()
+            local cx, cy, cz = (box.lowerx + box.upperx) / 2, (box.lowery + box.uppery) / 2, (box.lowerz + box.upperz) / 2
+            local p = Vec3f((cx + e[1] * (box.upperx - box.lowerx) / 2) * s, (cy + e[2] * (box.uppery - box.lowery) / 2) * s,
+                (cz + e[3] * (box.upperz - box.lowerz) / 2) * s)
+            local w = body:getRot():mulV(p)
+            local pos = body:getPos()
+            ShieldSystem:hit(ship.id, Position(pos.x + w.x, pos.y + w.y, pos.z + w.z))
+        end
     end
 end
 
@@ -230,6 +301,7 @@ function ArsenalTestbed:onSim(data)
         if body and not self.stillSet then body:setKinematic(true) end
     end
     self.stillSet = true
+    if SHOW == "shields" then self:hitShields(data:deltaTime()) end
     for _, ship in ipairs(self.thrust) do
         local input = Registry:hasEntity(ship) and ship:get(ConstructComponents.ControlInput)
         if input then input:setThrustForward(1) end
@@ -268,6 +340,74 @@ function ArsenalTestbed:onPostSim(data)
 end
 
 function ArsenalTestbed:upkeep() end
+
+---The corners of a box in a body's frame, in the world relative to the eye: `scale` multiplies the
+---box (a mesh's bounds are drawn scaled by the body's scale; a collider's are scaled already).
+local function boxCorners(body, box, scale, eye)
+    local rot, pos = body:getRot(), body:getPos()
+    local corners = {}
+    for i = 0, 7 do
+        local x = (i % 2 == 0) and box.lowerx or box.upperx
+        local y = (math.floor(i / 2) % 2 == 0) and box.lowery or box.uppery
+        local z = (math.floor(i / 4) == 0) and box.lowerz or box.upperz
+        local w = rot:mulV(Vec3f(x * scale, y * scale, z * scale))
+        corners[i + 1] = Vec3f(pos.x + w.x - eye.x, pos.y + w.y - eye.y, pos.z + w.z - eye.z)
+    end
+    return corners
+end
+
+-- A box's twelve edges, by corner (bit 0 x, bit 1 y, bit 2 z).
+local EDGES = { { 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 }, { 1, 3 }, { 2, 4 }, { 5, 7 }, { 6, 8 }, { 1, 5 }, { 2, 6 }, { 3, 7 }, { 4, 8 } }
+
+---The shield show's overlay: over each hull, its collider's box (red) and its mesh's bounds (green).
+function ArsenalTestbed:drawHullBoxes()
+    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+    local DrawEx = require("UI.DrawEx")
+    local Rendering = require("Modules.Rendering.Components")
+    local eye = CameraManager:getEye()
+    local w, h = self.resX, self.resY
+    local aspect = w / h
+    local function draw(corners, color)
+        for _, e in ipairs(EDGES) do
+            local ax, ay, aa = CameraManager:projectDirection(corners[e[1]], aspect)
+            local bx, by, ba = CameraManager:projectDirection(corners[e[2]], aspect)
+            if aa > 0 and ba > 0 then
+                DrawEx.SimpleLine((ax * 0.5 + 0.5) * w, (0.5 - ay * 0.5) * h, (bx * 0.5 + 0.5) * w, (0.5 - by * 0.5) * h,
+                    color, 1.5)
+            end
+        end
+    end
+    local log = not self.boxesLogged and (self.realTime or 0) > 1
+    for i, ship in ipairs(self.shown) do
+        local rbc = Registry:hasEntity(ship) and ship:get(PhysicsComponents.RigidBody)
+        local body = rbc and rbc:getRigidBody()
+        local render = body and ship:get(Rendering.Render)
+        local meshes = render and render:getMeshes()
+        local mesh = meshes and meshes[1] and meshes[1].mesh
+        if mesh then
+            local collider, bounds = Box3f(), Box3f()
+            body:getBoundingBoxLocal(collider)
+            mesh:getBound(bounds)
+            local s = body:getScale()
+            draw(boxCorners(body, collider, 1, eye), Color(1.0, 0.25, 0.2, 0.9))
+            draw(boxCorners(body, bounds, s, eye), Color(0.3, 1.0, 0.4, 0.9))
+            if log then
+                Log.Info("ArsenalTestbed: hull %d collider box (%.1f..%.1f, %.1f..%.1f, %.1f..%.1f) m, mesh bounds x scale "
+                    .. "(%.1f..%.1f, %.1f..%.1f, %.1f..%.1f) m", i,
+                    collider.lowerx * 1e4, collider.upperx * 1e4, collider.lowery * 1e4, collider.uppery * 1e4,
+                    collider.lowerz * 1e4, collider.upperz * 1e4,
+                    bounds.lowerx * s * 1e4, bounds.upperx * s * 1e4, bounds.lowery * s * 1e4, bounds.uppery * s * 1e4,
+                    bounds.lowerz * s * 1e4, bounds.upperz * s * 1e4)
+            end
+        end
+    end
+    if log then self.boxesLogged = true end
+end
+
+function ArsenalTestbed:onRender(data)
+    BattleTestbed.onRender(self, data)
+    if SHOW == "shields" then self:immediateUI(function() self:drawHullBoxes() end) end
+end
 
 ---@return Entity[]
 function ArsenalTestbed:ships()
