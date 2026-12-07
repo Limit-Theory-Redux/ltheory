@@ -34,7 +34,6 @@ local SHAPE = Color(0.29, 0.64, 1.00, 1.00) -- the shapes for when an element sh
 local OFF = Color(0.42, 0.44, 0.48, 1.00)
 local WHITE = Color(1, 1, 1, 1)
 
-local SHOW_WORDS = { always = "Always", popup = "Popup", hidden = "Hidden" }
 local ANCHOR_WORDS = {
     tl = "the top left corner", tc = "the top centre", tr = "the top right corner",
     ml = "the middle of the left edge", mc = "the middle of the screen", mr = "the middle of the right edge",
@@ -224,7 +223,8 @@ local function elementRows(ctx, ed)
         end
         local ink = picked and WHITE or show == "hidden" and DIM_ROW or C.text
         showShape(ctx, PAD + 6, y + ROW_PITCH / 2, 11, show, picked and WHITE or show == "hidden" and OFF or SHAPE)
-        label(ctx, PAD + 24, y, HudLayoutPanels.WIDTH - PAD - 40, ROW_PITCH, HudElement.get(id).name, "light", 20, ink)
+        label(ctx, PAD + 24, y, HudLayoutPanels.WIDTH - PAD - 40, ROW_PITCH, HudElement.declaration(id).name,
+            "light", 20, ink)
     end
 end
 
@@ -444,13 +444,15 @@ local sizeTips = {
 ---The three ways element `id` can show, side by side, the one it shows in
 ---blue; a click on another shows it that way.
 local function showChoices(ctx, layout, id, w)
-    local cell = (w - 2 * PAD) / 3
-    for i, show in ipairs(HudElement.SHOWS) do
+    local choices = HudElement.field(HudElement.declaration(id), "show").choices
+    local cell = (w - 2 * PAD) / #choices
+    for i, choice in ipairs(choices) do
+        local show = choice.value
         local on = layout:show(id) == show
         local function draw()
             local cx, inner = cell / 2 - 30, MenuStyle.inside(ctx)
             showShape(inner, cx, 18, 11, show, on and WHITE or show == "hidden" and OFF or SHAPE)
-            label(MenuStyle.inside(ctx), cx + 10, 0, 70, 36, SHOW_WORDS[show], "regular", 16, on and WHITE or C.text)
+            label(MenuStyle.inside(ctx), cx + 10, 0, 70, 36, choice.name, "regular", 16, on and WHITE or C.text)
         end
         if box(ctx, PAD + (i - 1) * cell, 136, cell - 1, 36, on and C.fill or C.button,
                 on and C.fillHover or C.buttonHover, on and C.fill or C.buttonBorder, true, draw, nil) and not on then
@@ -477,17 +479,19 @@ end
 ---The size, text size and opacity sliders: Size for an element sized as a
 ---whole, Text for a line of text.
 local function sizeSliders(ctx, ed, id, place, item)
-    local bySize = HudLayout.sizedBySize(id)
+    -- a slider for each of size and text size, on when the element declares it
+    local def = HudElement.declaration(id)
+    local bySize, byText = HudElement.field(def, "size") ~= nil, HudElement.field(def, "text") ~= nil
     slider(ctx, ed, 402, "size", "Size", place.size, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE, bySize,
         bySize and sizeTips.size or sizeTips.sizeOff)
-    slider(ctx, ed, 436, "text", "Text", place.text, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE, not bySize,
-        bySize and sizeTips.textOff or sizeTips.text)
+    slider(ctx, ed, 436, "text", "Text", place.text, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE, byText,
+        byText and sizeTips.text or sizeTips.textOff)
     slider(ctx, ed, 470, "opacity", "Opacity", item.opacity, 0.1, 1, true, sizeTips.opacity)
 end
 
 local function inspector(ctx, ed, x)
     local layout, id, w = ed.layout, ed.selected, HudLayoutPanels.WIDTH
-    local def, place, item = HudElement.get(id), layout:place(id), layout:item(id)
+    local def, place, item = HudElement.declaration(id), layout:place(id), layout:item(id)
     if not (place and item) then return end
     panel(ctx, x, TOP, INSPECTOR_H, def.name, "regular", 23, function(inner)
         if glyphButton(inner, w - PAD - 36, 8, 36, "close", true, false, nil) then ed.select(nil) end

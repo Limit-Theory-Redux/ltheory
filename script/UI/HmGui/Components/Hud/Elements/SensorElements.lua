@@ -11,7 +11,7 @@ local SensorRadar = require("UI.HmGui.Components.Hud.Sensor.SensorRadar")
 local SensorTargetPanel = require("UI.HmGui.Components.Hud.Sensor.SensorTargetPanel")
 local SensorViewMarkers = require("UI.HmGui.Components.Hud.Sensor.SensorViewMarkers")
 
---- Defines a sensor element. `def` is its manifest with `draw(ctx, element)`,
+--- Defines a sensor element. `def` is its declaration with `draw(ctx, element)`,
 --- and optionally `setup(element, options)` and `tick(element, dt)`. Every
 --- element has a painter of its own and a clock, and draws the picture the
 --- `sensor` feed held at its last update, in a full-window layer: its parts
@@ -33,7 +33,7 @@ local function defineSensorElement(def)
             if tick then tick(self, dt or 0) end
         end
 
-        function element:render(view)
+        function element:draw(view)
             if not picture then return end
             local s = view.s * view.size
             painter.begin(s, view.alpha)
@@ -65,8 +65,8 @@ defineSensorElement {
     box = { -117, -48, 132, 72 },
     text = true,
     news = { "contact", "tier", "scan", "pulse" }, -- and while it's focused: you asked for it
-    -- `focusKey`: the focus key's name, shown on a button beside the rim; none: no button
-    options = { focusKey = nil },
+    -- its option (`HudElement.create`'s `options`): `focusKey`, the focus key's name, shown on a
+    -- button beside the rim; none: no button
     setup = function(element, options)
         -- the focus: `at` runs from 0 (compact) to 1 (focused) toward `on`
         local focus = { on = false, at = 0, key = options.focusKey }

@@ -68,6 +68,8 @@
 -- with a warning, and never holds until it's fixed. Nothing in the file stops
 -- the game.
 
+local ComponentState = require("UI.HmGui.UICore.ComponentState")
+local ComponentTree = require("UI.HmGui.UICore.ComponentTree")
 local HudModeIcons = require("UI.HmGui.Components.Hud.HudModeIcons")
 local HudPresets = require("UI.HmGui.Components.Hud.HudPresets")
 local HudProfileCheck = require("UI.HmGui.Components.Hud.HudProfileCheck")
@@ -179,10 +181,12 @@ end
 -- `unreadable` while hud.toml can't be read as text, so it's left alone;
 -- `previous`, the mode in use before the last switch (for `back`).
 local current, dirty, brokenText, unreadable, previous = nil, false, nil, false, nil
+-- How many changes the profile in use has had (see `keep`)
+local edits = 0
 
 --- Marks the profile in use as changed from its preset, to be written at the next save.
 local function changed()
-    current.changed, dirty = true, true
+    current.changed, dirty, edits = true, true, edits + 1
 end
 
 --- The profile in use: hud.toml's, read once (its preset becomes the pick),
@@ -671,6 +675,42 @@ function HudProfile.setConditions(conditions)
     end
     HudProfile.current().conditions = list
     changed()
+end
+
+-- The profile, mode and changes each list of elements was last kept on, by list.
+local kept = setmetatable({}, { __mode = "k" })
+
+--- Keeps `elements` (from `HudElement.create`) as mode `modeId` (default: the
+--- mode in use) has them: sets each one's fields (when it shows, its place,
+--- size, text size and opacity) from its item, or hides one the mode doesn't
+--- list. Call it every frame before they update: it sets them again only when
+--- the profile, the mode or an item changed since the last call for that list.
+---@param elements table[]
+---@param modeId string|nil
+function HudProfile.keep(elements, modeId)
+    local profile = HudProfile.current()
+    local id = modeId or profile.mode
+    local last = kept[elements]
+    if last and last.profile == profile and last.mode == id and last.edits == edits then return end
+    kept[elements] = { profile = profile, mode = id, edits = edits }
+
+    local items = {}
+    for _, item in ipairs(profile.modes[id] and profile.modes[id].items or {}) do items[item.element] = item end
+    local values = {}
+    for _, element in ipairs(elements) do
+        local elementId = ComponentState.id(element.state)
+        local item, fields = items[elementId], { show = "hidden", opacity = 0 }
+        if item then
+            fields = {}
+            for key, value in pairs(item) do
+                if key ~= "element" then fields[key] = value end
+            end
+        end
+        values[elementId] = fields
+    end
+    for _, problem in ipairs(ComponentTree.apply(elements, values)) do
+        Log.Warn("%s: mode %s: %s", FILE_NAME, id, problem)
+    end
 end
 
 --- An item's place, as HudElement takes it (nil for an element without one).

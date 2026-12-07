@@ -54,8 +54,8 @@
 -- The sensor HUD is the sensor's HUD elements together (Hud/Elements/
 -- SensorElements): the edge glow, the contacts in the view, the target's
 -- brackets, the edge markers, the radar and the target panel, drawn in that
--- order. Each shows as the HUD profile's mode says (always, as a popup or
--- hidden; HudProfile), at the place and opacity it gives; a popup's news are
+-- order. The HUD profile's mode sets when each shows (always, as a popup or
+-- hidden), its place and its opacity (HudProfile.keep); a popup's news are
 -- the HUD feeds' events (HudFeeds), and the radar has news while it's focused.
 -- Places and sizes are pixels on a 1920 x 1080 screen and scale with the window
 -- height: by default the radar keeps its place relative to the bottom centre of
@@ -97,8 +97,12 @@ local function new(_, args)
     }
 
     local elements, radar = {}, nil
+    local function scale() return hud.state.scale() end
     for i, id in ipairs(ELEMENTS) do
-        elements[i] = HudElement.create(id, id == "radar" and { focusKey = args.focusKey } or nil)
+        elements[i] = HudElement.create(id, {
+            scale = scale,
+            options = id == "radar" and { focusKey = args.focusKey } or nil,
+        })
         if id == "radar" then radar = elements[i] end
     end
     local feeds = {} -- the sensor feed as the elements read it
@@ -108,10 +112,11 @@ local function new(_, args)
         feeds.sensor = newPicture
         local feedDt = lastFeedTime and math.max(0, math.min(0.1, HudFeeds.time - lastFeedTime)) or 0
         lastFeedTime = HudFeeds.time
+        HudProfile.keep(elements)
         local popupTime = GameState.ui.hudPopupTime
         for _, element in ipairs(elements) do
             element:update(feeds, dt)
-            HudElement.presence(element, HudProfile.show(element.manifest.id), HudFeeds, popupTime, feedDt)
+            HudElement.presence(element, element.state.show(), HudFeeds, popupTime, feedDt)
         end
     end
 
@@ -123,14 +128,8 @@ local function new(_, args)
 
     function hud:render()
         if not feeds.sensor or not self.state.visible() then return end
-        local s = self.state.scale()
         for _, element in ipairs(elements) do
-            local id = element.manifest.id
-            local alpha = element.shown * HudProfile.opacity(id)
-            if alpha > 0 then
-                local item = HudProfile.item(id)
-                element:render(HudElement.view(element.manifest, item and HudProfile.placeOf(item), s, alpha))
-            end
+            if element.state.visible() then element:render() end
         end
     end
 

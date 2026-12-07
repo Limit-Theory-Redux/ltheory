@@ -51,14 +51,20 @@ local WHITE = Color(1, 1, 1, 1)
 -- on and what it shows (`shown`), whether the panels show and Snap is on.
 local ed = { open = false, panels = true, snap = true }
 local elements = nil -- by id, made at the first open, with the feeds they draw from
+local elementList = nil -- the same elements in a list, kept on the mode being edited (HudProfile.keep)
+local drawScale = 1  -- window pixels per reference pixel the elements draw at this frame
 local feeds = nil
 local lastTime = nil
 local held = nil     -- the arrow key held: { key, dx, dy, left }
 
 local function makeElements()
     if elements then return end
-    elements, feeds = {}, HudSample.feeds()
-    for _, id in ipairs(HudLayout.placedIds()) do elements[id] = HudElement.create(id) end
+    elements, elementList, feeds = {}, {}, HudSample.feeds()
+    local function scale() return drawScale end
+    for _, id in ipairs(HudLayout.placedIds()) do
+        elements[id] = HudElement.create(id, { scale = scale })
+        elementList[#elementList + 1] = elements[id]
+    end
 end
 
 -- OPENING AND CLOSING
@@ -361,14 +367,14 @@ local function chipFont(s) return Cache.Font("Unageo-Medium", math.max(10, math.
 --- made-up feeds, as much as its opacity says.
 local function drawElements(s, dt)
     local layout = ed.layout
+    drawScale = s
+    HudProfile.keep(elementList, layout.mode)
     for _, id in ipairs(layout.ids) do
-        local element, item = elements[id], layout:item(id)
+        local element = elements[id]
         element:update(feeds, dt)
-        local place = item and HudProfile.placeOf(item)
-        if place then
-            local alpha = item.opacity * (item.show == "hidden" and HIDDEN_ALPHA or 1)
-            element.shown = 1
-            element:render(HudElement.view(element.manifest, place, s, alpha))
+        if layout:item(id) and HudElement.placeOf(element) then
+            element.shown = element.state.show() == "hidden" and HIDDEN_ALPHA or 1
+            element:render()
         end
     end
 end
@@ -405,7 +411,7 @@ local function drawPicked(layout, id, font, cs)
             rect(p[1] - d / 2, p[2] - d / 2, d, d, WHITE, 2, CHIP)
         end
     end
-    local name = string.upper(HudElement.get(id).name)
+    local name = string.upper(HudElement.declaration(id).name)
     chip(l - 1, t < 34 * cs and b + 6 * cs or t - 28 * cs, name, font, CHIP, WHITE, 22 * cs)
 end
 

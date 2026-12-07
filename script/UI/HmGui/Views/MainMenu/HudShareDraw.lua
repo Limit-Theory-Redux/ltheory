@@ -92,10 +92,10 @@ function HudShareDraw.layout(ctx, x, y, w, items)
     Gui:setBorderColor(SCREEN_BORDER)
     local inner, k = MenuStyle.inside(ctx), w / REF_W
     for _, item in ipairs(items or {}) do
-        local manifest = item.show ~= "hidden" and HudElement.get(item.element)
-        local place = manifest and HudProfile.placeOf(item)
+        local def = item.show ~= "hidden" and HudElement.declaration(item.element)
+        local place = def and HudProfile.placeOf(item)
         local l, t, r, b
-        if place then l, t, r, b = HudElement.boxOf(manifest, place, 1, REF_W, REF_H, 1) end
+        if place then l, t, r, b = HudElement.boxOf(def, place, 1, REF_W, REF_H, 1) end
         if l then
             MenuStyle.beginAt(inner, l * k, t * k, math.max(2, (r - l) * k), math.max(2, (b - t) * k))
             if item.show == "always" then

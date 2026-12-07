@@ -2,7 +2,9 @@
 -- panel, the radar, ...), each placed on its own and drawing from the HUD feeds
 -- (`Modules.UI.HudFeeds`) alone.
 --
--- An element is defined once, with a manifest and a constructor:
+-- An element type is defined once. Its definition is the declaration of the
+-- elements made from it (see UICore.ComponentState): what the player reads
+-- about it, where it sits, and the fields an editor shows.
 --
 --   HudElement.define {
 --       id = "speed-tape", name = "Speed tape", kind = "speed",
@@ -11,20 +13,30 @@
 --       anchor = "ret",           -- what its place is measured from (ANCHORS)
 --       home = { 960, 540 },      -- where it sits by default, on a 1920 x 1080 screen
 --       box = { -490, -214, -344, 206 }, -- where it draws round its home at size 1 (left, top, right, bottom)
---       text = true,              -- it has text, so it takes a text size
+--       text = true,              -- it has text of its own
 --       news = { "speed" },       -- the HUD feeds' events that give it news
---       options = {},             -- what it lets the player choose
+--       fields = {},              -- what else the player can choose, as declared fields with a `default`
 --       new = function(options) return element end,
 --   }
 --
--- An element has `update(feeds, dt)`, called every frame with the feeds, and
--- `render(view)`. Elements of a kind can stand in for each other. One that follows
--- things in space (labels, markers) has the anchor "world" and no place of its own.
+-- `define` puts the fields every element has in front of its own: when it shows
+-- (`show`), its place (`anchor`, `x`, `y`; not for an element that follows
+-- things in space), its size or, for a line of text, its text size (`size`,
+-- `text`), and its `opacity`. `options` are what the code that makes an element
+-- passes to `new`, not the player's.
+--
+-- An element (`create`) is a component for a view (UIView:addContent): its id is
+-- its type's, its state holds those fields, and the HUD profile's mode sets them
+-- (HudProfile.keep, from hud.toml). It has `update(feeds, dt)`, called every
+-- frame with the feeds, and `draw(view)`, which `render` calls with where and how
+-- it draws (`viewOf`). Elements of a kind can stand in for each other. One that
+-- follows things in space (labels, markers) has the anchor "world" and no place
+-- of its own.
 --
 -- When it shows: always, as a popup or hidden (`presence`). A popup shows while
 -- it has news (one of its `news` events, or its own `hasNews()` if it has one)
 -- and the popup time after, fading in over `FADE_IN` seconds and out over
--- `FADE_OUT`. It draws at `view.alpha`, how much it shows.
+-- `FADE_OUT`. It draws at `view.alpha`: how much it shows times its opacity.
 --
 -- A place is an anchor and a point on the 1920 x 1080 reference, plus a size and
 -- a text size: { anchor = "bc", x = 960, y = 978, size = 1, text = 1 }. On a
@@ -39,6 +51,8 @@
 -- where it draws at size 1, in reference pixels from its home, for what has to
 -- know (an editor's frames and clicks): `HudElement.boxOf`.
 
+local ComponentState = require('UI.HmGui.UICore.ComponentState')
+
 local HudElement = {}
 
 -- Each anchor's point: fractions of the window, and the same point on the
@@ -52,7 +66,7 @@ local ANCHORS = {
 HudElement.ANCHORS = ANCHORS
 local REF_W, REF_H = 1920, 1080
 
----@class HudElementManifest
+---@class HudElementDeclaration
 ---@field id string unique, lowercase with dashes
 ---@field name string what the player reads
 ---@field about string what it shows, in a sentence for the player
@@ -65,7 +79,7 @@ local REF_W, REF_H = 1920, 1080
 ---@field drawScale (fun(s: number): number)|nil window pixels per reference pixel it draws at, given `s` (default `s`)
 ---@field text boolean it has text of its own
 ---@field news string[] the HUD feeds' events that give it news (see HudFeeds)
----@field options table what the player can choose, by name
+---@field fields table[] the fields an editor shows, in order (see UICore.ComponentState)
 
 ---@class HudPlace
 ---@field anchor string
@@ -73,12 +87,6 @@ local REF_W, REF_H = 1920, 1080
 ---@field y number
 ---@field size number
 ---@field text number
-
----@class HudComponentArgs what `HudElement.component` reads its element's state from
----@field place (fun(): HudPlace|nil)|nil the element's place; nil (or returning nil) for its default place
----@field scale fun(): number window pixels per reference pixel
----@field visible (fun(): boolean)|nil whether it may show at all (always, without it)
----@field opacity (fun(): number)|nil how much it shows, 0 to 1 (1 without it)
 
 ---@class HudView
 ---@field x number|nil its place's point in window pixels (nil for an element that follows things in space)
@@ -96,29 +104,64 @@ local REF_W, REF_H = 1920, 1080
 HudElement.SHOWS = { "always", "popup", "hidden" }
 -- Seconds a popup takes to fade in, and to fade out after the popup time
 HudElement.FADE_IN, HudElement.FADE_OUT = 0.25, 1.2
+-- What a place, a size, a text size and an opacity can be, as hud.toml keeps them
+HudElement.LIMITS = {
+    x = { -1920, 3840 }, y = { -1080, 2160 }, size = { 0.25, 4 }, text = { 0.25, 4 }, opacity = { 0, 1 },
+}
+
+local SHOW_CHOICES = {
+    { value = "always", name = "Always" }, { value = "popup", name = "Popup" }, { value = "hidden", name = "Hidden" },
+}
+local ANCHOR_CHOICES = { "tl", "tc", "tr", "ml", "mc", "mr", "bl", "bc", "br", "ret" }
+
+local function limited(field, key)
+    field.min, field.max = HudElement.LIMITS[key][1], HudElement.LIMITS[key][2]
+    return field
+end
+
+-- The fields every element of `def`'s type has, in the order an editor shows them.
+local function standardFields(def)
+    local fields = { { key = "show", name = "Shows", type = "choice", choices = SHOW_CHOICES } }
+    if def.anchor ~= "world" then
+        fields[#fields + 1] = { key = "anchor", name = "Anchor", type = "choice", choices = ANCHOR_CHOICES }
+        fields[#fields + 1] = limited({ key = "x", name = "X", type = "number", step = 1 }, "x")
+        fields[#fields + 1] = limited({ key = "y", name = "Y", type = "number", step = 1 }, "y")
+        if def.sizedBy == "text" then
+            fields[#fields + 1] = limited({ key = "text", name = "Text size", type = "number", step = 0.01 }, "text")
+        else
+            fields[#fields + 1] = limited({ key = "size", name = "Size", type = "number", step = 0.01 }, "size")
+        end
+    end
+    fields[#fields + 1] = limited({ key = "opacity", name = "Opacity", type = "number", step = 0.01 }, "opacity")
+    return fields
+end
 
 local registry, order = {}, {}
 
---- Defines an element. Its manifest fields and `new(options)`, the constructor.
+--- Defines an element type: its declaration, with `new(options)`, the
+--- constructor of what it draws.
 ---@param def table
 function HudElement.define(def)
     assert(type(def.id) == "string" and not registry[def.id], "HudElement: missing or repeated id")
     assert(type(def.new) == "function", "HudElement " .. def.id .. ": no constructor")
     assert(def.anchor == "world" or (ANCHORS[def.anchor] and def.home),
         "HudElement " .. def.id .. ": no anchor or home")
-    def.reads, def.options, def.text = def.reads or {}, def.options or {}, def.text == true
+    def.reads, def.text = def.reads or {}, def.text == true
     def.news, def.about = def.news or {}, def.about or def.name
     def.sizedBy = def.sizedBy == "text" and "text" or "size"
+    local fields = standardFields(def)
+    for _, field in ipairs(def.fields or {}) do fields[#fields + 1] = field end
+    def.fields = fields
     registry[def.id] = def
     order[#order + 1] = def.id
 end
 
---- The definition of element `id` (manifest and constructor), or nil.
+--- The declaration of element type `id` (with its constructor), or nil.
 ---@param id string
----@return table|nil
-function HudElement.get(id) return registry[id] end
+---@return HudElementDeclaration|nil
+function HudElement.declaration(id) return registry[id] end
 
---- Every defined element's id, in the order they were defined.
+--- Every defined element type's id, in the order they were defined.
 ---@return string[]
 function HudElement.ids()
     local ids = {}
@@ -126,15 +169,83 @@ function HudElement.ids()
     return ids
 end
 
---- A new element `id`, its manifest as `element.manifest`.
+--- Field `key` of `declaration`, or nil when it doesn't declare one: what an
+--- editor offers for it (its name, range or choices).
+---@param declaration HudElementDeclaration
+---@param key string
+---@return table|nil
+function HudElement.field(declaration, key)
+    for _, field in ipairs(declaration.fields) do
+        if field.key == key then return field end
+    end
+    return nil
+end
+
+--- Sized like the rest of the HUD: to the window height, times the UI Scale setting.
+---@return number
+function HudElement.scale()
+    return Window:height() / 1080 * GameState.ui.hudScale
+end
+
+--- A new element of type `id`: a component for a view, at its default place and
+--- shown always until its fields are set (HudProfile.keep). It draws at `scale`
+--- (window pixels per reference pixel; default `HudElement.scale`), while
+--- `visible` (default always) and it shows (see `presence`).
 ---@param id string
----@param options table|nil
-function HudElement.create(id, options)
+---@param args { scale: (fun(): number)|nil, visible: (fun(): boolean)|nil, options: table|nil }|nil
+---@return table element
+function HudElement.create(id, args)
+    args = args or {}
     local def = assert(registry[id], "HudElement: no element " .. tostring(id))
-    local element = def.new(options or {})
-    element.manifest = def
+    local scale = args.scale or HudElement.scale
+    local visible = args.visible or function() return true end
+    local element = def.new(args.options or {})
     element.shown = 0
+
+    local fields = {
+        id = def.id, declaration = def, show = "always", opacity = 1,
+        visible = function() return element.shown * element.state.opacity() > 0 and visible() end,
+    }
+    local home = HudElement.defaultPlace(def)
+    if home then
+        fields.anchor, fields.x, fields.y, fields.size, fields.text = home.anchor, home.x, home.y, home.size, home.text
+    end
+    for _, field in ipairs(def.fields) do
+        if fields[field.key] == nil then fields[field.key] = field.default end
+    end
+    element.state = UICore.ComponentState(fields)
+
+    function element:render()
+        self:draw(HudElement.viewOf(self, scale()))
+    end
     return element
+end
+
+--- The declaration of `element`'s type.
+---@param element table from `HudElement.create`
+---@return HudElementDeclaration
+function HudElement.declarationOf(element)
+    return ComponentState.declaration(element.state)
+end
+
+--- Where `element` sits now: its place fields, or nil for one that follows
+--- things in space.
+---@param element table from `HudElement.create`
+---@return HudPlace|nil
+function HudElement.placeOf(element)
+    local state = element.state
+    if not state.anchor then return nil end
+    return { anchor = state.anchor(), x = state.x(), y = state.y(), size = state.size(), text = state.text() }
+end
+
+--- What `element` draws with this frame, at `s` window pixels per reference
+--- pixel: at its place, as much as it shows times its opacity.
+---@param element table from `HudElement.create`
+---@param s number
+---@return HudView
+function HudElement.viewOf(element, s)
+    return HudElement.view(HudElement.declarationOf(element), HudElement.placeOf(element), s,
+        element.shown * element.state.opacity())
 end
 
 --- Seconds since `element` last had news: since the latest of its `news`
@@ -145,7 +256,7 @@ end
 function HudElement.newsAge(element, feeds)
     if element.hasNews and element:hasNews() then return 0 end
     local age = math.huge
-    for _, name in ipairs(element.manifest.news) do
+    for _, name in ipairs(HudElement.declarationOf(element).news) do
         age = math.min(age, feeds:since(name))
     end
     return age
@@ -179,11 +290,11 @@ function HudElement.presence(element, show, feeds, popupTime, dt)
 end
 
 --- Where an element sits by default: its anchor and home, size and text size 1.
----@param manifest HudElementManifest
+---@param declaration HudElementDeclaration
 ---@return HudPlace|nil nil for an element that follows things in space
-function HudElement.defaultPlace(manifest)
-    if manifest.anchor == "world" then return nil end
-    return { anchor = manifest.anchor, x = manifest.home[1], y = manifest.home[2], size = 1, text = 1 }
+function HudElement.defaultPlace(declaration)
+    if declaration.anchor == "world" then return nil end
+    return { anchor = declaration.anchor, x = declaration.home[1], y = declaration.home[2], size = 1, text = 1 }
 end
 
 --- A place's point in window pixels, for `s` window pixels per reference pixel.
@@ -212,41 +323,41 @@ function HudElement.unresolve(anchor, x, y, s, W, H)
 end
 
 --- How big an element at `place` draws: its size, or for a line of text its text size.
----@param manifest HudElementManifest
+---@param declaration HudElementDeclaration
 ---@param place HudPlace
 ---@return number
-function HudElement.sizeOf(manifest, place)
-    return manifest.sizedBy == "text" and place.text or place.size
+function HudElement.sizeOf(declaration, place)
+    return declaration.sizedBy == "text" and place.text or place.size
 end
 
 --- Where an element at `place` draws, in window pixels: the left, top, right
 --- and bottom of its `box` round the place's point, grown by its size
 --- (`sizeOf`). Nil for an element without a box.
----@param manifest HudElementManifest
+---@param declaration HudElementDeclaration
 ---@param place HudPlace|nil
 ---@param s number window pixels per reference pixel
 ---@param W number window width
 ---@param H number window height
 ---@param drawS number|nil the scale it draws at (default: its `drawScale` at `s`, which reads the UI Scale)
 ---@return number|nil left, number top, number right, number bottom
-function HudElement.boxOf(manifest, place, s, W, H, drawS)
-    local box = manifest.box
+function HudElement.boxOf(declaration, place, s, W, H, drawS)
+    local box = declaration.box
     if not (box and place) then return nil end
     local x, y = HudElement.resolve(place, s, W, H)
-    drawS = drawS or manifest.drawScale and manifest.drawScale(s) or s
-    local k = drawS * HudElement.sizeOf(manifest, place)
+    drawS = drawS or declaration.drawScale and declaration.drawScale(s) or s
+    local k = drawS * HudElement.sizeOf(declaration, place)
     return x + box[1] * k, y + box[2] * k, x + box[3] * k, y + box[4] * k
 end
 
 --- What an element at `place` draws with this frame (see `HudView`).
----@param manifest HudElementManifest
+---@param declaration HudElementDeclaration
 ---@param place HudPlace|nil nil: its default place
 ---@param s number
 ---@param alpha number|nil how much it shows; default 1
 ---@return HudView
-function HudElement.view(manifest, place, s, alpha)
+function HudElement.view(declaration, place, s, alpha)
     local W, H = Window:width(), Window:height()
-    local home = HudElement.defaultPlace(manifest)
+    local home = HudElement.defaultPlace(declaration)
     place = place or home
     local x, y, dx, dy = nil, nil, 0, 0
     if place then
@@ -277,26 +388,6 @@ function HudElement.shifted(dx, dy, draw)
     Gui:endContainer()
     Gui:setPosition(dx, dy)
     Gui:setPercentSize(100, 100)
-end
-
---- A view component for `element`: it renders the element at its place, as
---- much as it shows (`element.shown`, see `presence`) times its `opacity`, and
---- not at all while that is 0.
----@param element table from `HudElement.create`
----@param args HudComponentArgs
----@return table component with `state` and `render`, for `UIView:addContent`
-function HudElement.component(element, args)
-    local placeOf = args.place or function() return nil end
-    local visible = args.visible or function() return true end
-    local opacity = args.opacity or function() return 1 end
-    return {
-        state = UICore.ComponentState {
-            visible = function() return element.shown * opacity() > 0 and visible() end,
-        },
-        render = function()
-            element:render(HudElement.view(element.manifest, placeOf(), args.scale(), element.shown * opacity()))
-        end,
-    }
 end
 
 return HudElement

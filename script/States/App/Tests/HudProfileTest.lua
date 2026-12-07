@@ -61,7 +61,7 @@ function HudProfileTest:onInit()
     local limited, full, off = HudProfile.fromPreset("limited"), HudProfile.fromPreset("full"),
         HudProfile.fromPreset("off")
     for _, id in ipairs(ELEMENTS) do
-        local def = HudElement.get(id)
+        local def = HudElement.declaration(id)
         check(def ~= nil, id .. " is a HUD element")
         local place = def and HudElement.defaultPlace(def)
         local item = itemOf(limited, id)

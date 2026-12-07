@@ -22,7 +22,7 @@ HudElement.define {
         function element:update(feeds, dt)
             if feeds.flight then tape:update(feeds.flight, dt) end
         end
-        function element:render(v)
+        function element:draw(v)
             view = v
             tape:render()
         end
@@ -60,7 +60,7 @@ HudElement.define {
                 panel:update(nil) -- no time passes for the panel while it has nothing to show
             end
         end
-        function element:render(v)
+        function element:draw(v)
             view = v
             panel:render()
         end

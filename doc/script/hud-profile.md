@@ -235,8 +235,13 @@ HudProfile.save()                           -- writes hud.toml if it doesn't hol
   save writes it. `newModeId(profile, name)` gives a free id for a mode called
   `name`.
 
-The In_Game view shows each flight element as the mode in use says, at its
-place and opacity, and `UIComponent.SensorHud` the sensor's.
+**Elements follow the profile.** `HudProfile.keep(elements, modeId)` sets HUD
+elements' fields (when each shows, its place, size, text size and opacity) from
+a mode's items, the mode in use by default; an element the mode doesn't list is
+hidden. It only sets them again when the profile, the mode or an item changed,
+so hosts call it every frame: the In_Game view for the flight elements,
+`UIComponent.SensorHud` for the sensor's, and the HUD layout editor for the
+mode it edits (see [HUD elements](hud-elements.md)).
 
 ## Checks
 

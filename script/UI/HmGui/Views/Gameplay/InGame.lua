@@ -70,24 +70,13 @@ end
 ------------------------------------------------------------------------------
 -- The HUD elements: the speed tape round the reticle, your ship's panel at the
 -- bottom left, the travel drive and the autopilot's line in the middle, the
--- zone at the top left and the camera label at the top. Each shows as the HUD
--- profile's mode says (always, as a popup or hidden; HudProfile, hud.toml), at
--- the place and opacity it gives. Settings > HUD picks the profile's preset,
--- when each element shows, and the popup time.
+-- zone at the top left and the camera label at the top. Each is a component of
+-- this view, shown with the flight HUD; the HUD profile's mode sets when it
+-- shows (always, as a popup or hidden), its place and its opacity
+-- (HudProfile.keep, hud.toml). Settings > HUD picks the profile's preset, when
+-- each element shows, and the popup time.
 
-local elements = {
-    HudElement.create("speed-tape"),
-    HudElement.create("ship-panel"),
-    HudElement.create("travel-info"),
-    HudElement.create("zone-line"),
-    HudElement.create("camera-label"),
-}
-local speedTape, shipPanel, travelInfo, zoneLine, cameraLabel = unpack(elements)
-
---- Sized like the rest of the HUD: to the window height, times the UI Scale setting.
-local function elementScale()
-    return Window:height() / 1080 * GameState.ui.hudScale
-end
+local elementScale = HudElement.scale
 
 -- The speed tape reads the player's ship, so it shows only while the camera is on that ship (the
 -- view feed's onShip): not a station or another ship the orbit camera was pointed at.
@@ -97,20 +86,14 @@ local function speedTapeVisible()
     return view ~= nil and view.onShip
 end
 
---- A view component for `element`: shown while the flight HUD is (or `visible`
---- says), as much as the element shows, at the profile's place and opacity.
-local function component(element, visible)
-    local id = element.manifest.id
-    return HudElement.component(element, {
-        scale = elementScale,
-        visible = visible or flightHudVisible,
-        opacity = function() return HudProfile.opacity(id) end,
-        place = function()
-            local item = HudProfile.item(id)
-            return item and HudProfile.placeOf(item)
-        end,
-    })
+-- When an element may show, when not with the flight HUD: your ship's panel shows while docked too.
+local VISIBLE = { ["speed-tape"] = speedTapeVisible, ["ship-panel"] = hudVisible }
+
+local elements = {}
+for i, id in ipairs({ "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label" }) do
+    elements[i] = HudElement.create(id, { scale = elementScale, visible = VISIBLE[id] or flightHudVisible })
 end
+local speedTape, shipPanel, travelInfo, zoneLine, cameraLabel = unpack(elements)
 
 -- The profile's rules, which switch the HUD's modes (HudModeRules), and the
 -- quick switcher: hold H for a wheel of the modes, tap it for the mode before
@@ -199,10 +182,11 @@ function InGame:onUpdate()
     if not (self.player and HudFeeds.flight) then return end
 
     if rules:update(HudFeeds) then switcher:showName(HudProfile.modeInUse()) end
+    HudProfile.keep(elements)
     local popupTime = GameState.ui.hudPopupTime
     for _, element in ipairs(elements) do
         element:update(HudFeeds, dt)
-        HudElement.presence(element, HudProfile.show(element.manifest.id), HudFeeds, popupTime, feedDt)
+        HudElement.presence(element, element.state.show(), HudFeeds, popupTime, feedDt)
     end
     overlayLines = self.overlayLines and self.overlayLines() or NO_LINES
     updateDocking()
@@ -362,14 +346,14 @@ function scenarioHud:render()
     end
 end
 
-InGame:addContent(component(speedTape, speedTapeVisible))
-InGame:addContent(component(shipPanel, hudVisible))
+InGame:addContent(speedTape)
+InGame:addContent(shipPanel)
 InGame:addContent(scenarioHud)
 InGame:addContent(dockLine)
-InGame:addContent(component(travelInfo))
-InGame:addContent(component(zoneLine))
+InGame:addContent(travelInfo)
+InGame:addContent(zoneLine)
 InGame:addContent(scenarioText)
-InGame:addContent(component(cameraLabel))
+InGame:addContent(cameraLabel)
 InGame:addContent(dockedScreens)
 InGame:addContent(noticeLabel)
 InGame:addContent(savingLabel)

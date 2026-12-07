@@ -60,11 +60,12 @@ end
 --- Takes `src`'s place into `item` (an item with a place): its anchor, point,
 --- size and text size, each kept in range; what `src` lacks stays as it was.
 local function takePlace(item, src)
+    local limits = HudElement.LIMITS
     item.anchor = HudElement.ANCHORS[src.anchor] and src.anchor or item.anchor
-    item.x = number(src.x, -1920, 3840, item.x)
-    item.y = number(src.y, -1080, 2160, item.y)
-    item.size = number(src.size, 0.25, 4, item.size)
-    item.text = number(src.text, 0.25, 4, item.text)
+    item.x = number(src.x, limits.x[1], limits.x[2], item.x)
+    item.y = number(src.y, limits.y[1], limits.y[2], item.y)
+    item.size = number(src.size, limits.size[1], limits.size[2], item.size)
+    item.text = number(src.text, limits.text[1], limits.text[2], item.text)
 end
 
 --- Mode `id`'s items checked: unknown elements, repeats and malformed items
@@ -73,7 +74,7 @@ end
 local function checkItems(preset, id, list)
     local items, listed = {}, {}
     for _, item in ipairs(list) do
-        local def = type(item) == "table" and HudElement.get(item.element)
+        local def = type(item) == "table" and HudElement.declaration(item.element)
         if not def then
             local name = type(item) == "table" and item.element
             warn("mode %s: no HUD element %s; left out", id, tostring(name))

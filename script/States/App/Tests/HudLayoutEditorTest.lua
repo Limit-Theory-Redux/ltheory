@@ -55,7 +55,7 @@ function HudLayoutEditorTest:onInit()
     HudProfile.reset()
 
     -- boxes and places
-    local radar, zone = HudElement.get("radar"), HudElement.get("zone-line")
+    local radar, zone = HudElement.declaration("radar"), HudElement.declaration("zone-line")
     local home = HudElement.defaultPlace(radar)
     local l, t, r, b = HudElement.boxOf(radar, home, 1, 1920, 1080)
     check(l == 960 + radar.box[1] and t == 978 + radar.box[2] and r == 960 + radar.box[3] and b == 978 + radar.box[4],
@@ -69,7 +69,7 @@ function HudLayoutEditorTest:onInit()
     check(zl == HudElement.boxOf(zone, zoneHome, 1, 1920, 1080), "a line of text doesn't grow with its size")
     local zr = select(3, HudElement.boxOf(zone, { anchor = "tl", x = 40, y = 30, size = 1, text = 1.5 }, 1, 1920, 1080))
     check(zr > select(3, HudElement.boxOf(zone, zoneHome, 1, 1920, 1080)), "but with its text size")
-    check(HudElement.boxOf(HudElement.get("edge-glow"), nil, 1, 1920, 1080) == nil, "a world element has no box")
+    check(HudElement.boxOf(HudElement.declaration("edge-glow"), nil, 1, 1920, 1080) == nil, "a world element has no box")
     for anchor in pairs(HudElement.ANCHORS) do
         local x, y = HudElement.resolve({ anchor = anchor, x = 300, y = 200, size = 1, text = 1 }, 1.25, 2400, 1080)
         local ux, uy = HudElement.unresolve(anchor, x, y, 1.25, 2400, 1080)
@@ -242,7 +242,7 @@ function HudLayoutEditorTest:onInit()
     check(p.anchor == "tl" and math.abs(qx - px) <= 0.5 and math.abs(qy - py) <= 0.5,
         "a new anchor keeps it where it is on a wide screen")
     wide:resetPlace("target-panel")
-    check(HudLayout.samePlace(wide:place("target-panel"), HudElement.defaultPlace(HudElement.get("target-panel"))),
+    check(HudLayout.samePlace(wide:place("target-panel"), HudElement.defaultPlace(HudElement.declaration("target-panel"))),
         "Reset place: back at the default place")
     wide:setShow("zone-line", "always")
     wide:setOpacity("zone-line", 0.456)

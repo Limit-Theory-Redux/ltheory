@@ -17,7 +17,7 @@ local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 --- The UI scale of HUD text on a screen of `s` window pixels per reference
---- pixel (the manifests' `drawScale`): its sizes are for a 1080p window and
+--- pixel (the declarations' `drawScale`): its sizes are for a 1080p window and
 --- grow and shrink with the window height, within 0.7 and 1.3, times the
 --- player's UI Scale setting (Settings > Interface, 100 % by default).
 ---@param s number
@@ -198,7 +198,7 @@ HudElement.define {
             updateDrive(feeds.navigation, dt)
             updateAutopilot(feeds.navigation, dt)
         end
-        function element:render(v)
+        function element:draw(v)
             view = v
             HudElement.shifted(v.dx, v.dy, function() travelBlock:render() end)
         end
@@ -257,7 +257,7 @@ HudElement.define {
             zoneText = string.format("Zone: %s  ·  Travel cap ×%s",
                 Enums.GravityWellZoneNames[nav.zoneType], thousands(nav.travelCap))
         end
-        function element:render(v)
+        function element:draw(v)
             view = v
             HudElement.shifted(v.dx, v.dy, function() zoneLine:render() end)
         end
@@ -332,7 +332,7 @@ HudElement.define {
                 cameraAlpha = 0
             end
         end
-        function element:render(v)
+        function element:draw(v)
             view = v
             -- the view skips a component that isn't visible; this one draws only with a text
             if cameraLabel.state.visible() then

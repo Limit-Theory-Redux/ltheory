@@ -69,12 +69,15 @@ to undo them, and leaving Settings or Save writes `hud.toml`.
   sizes that keep the gaps (`fixedPoint`), the links between modes, and Undo
   and Redo as profile snapshots. It takes the screen to edit on, so a test can give a
   fixed one.
-- `Views/MainMenu/HudLayoutEditor.lua`: the screen. It draws the elements, the
-  frames and the guides in window pixels, takes the mouse and the keys, and
+- `Views/MainMenu/HudLayoutEditor.lua`: the screen. It draws the elements (its
+  own, kept on the mode it edits with `HudProfile.keep`), the frames and the
+  guides in window pixels, takes the mouse and the keys, and
   holds the editor's state. `press`, `moveTo` and `release` drive a drag
   without a mouse, for tests and scripted captures.
 - `Views/MainMenu/HudLayoutPanels.lua`: the left panel and the inspector, in
-  design pixels (MenuStyle), pinned to the window's edges.
+  design pixels (MenuStyle), pinned to the window's edges. The inspector takes
+  the element's name, its line for the player, the show choices and which of
+  Size and Text are on from its declaration (`HudElement.field`).
 - Settings adds the editor to its view after its screen, so it covers the
   whole window while open.
 

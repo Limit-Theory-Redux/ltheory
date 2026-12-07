@@ -42,7 +42,7 @@ HudLayout.CORNERS = { "tl", "tr", "bl", "br" }
 function HudLayout.placedIds()
     local ids = {}
     for _, id in ipairs(HudProfile.ELEMENTS) do
-        local def = HudElement.get(id)
+        local def = HudElement.declaration(id)
         if def and def.anchor ~= "world" then ids[#ids + 1] = id end
     end
     return ids
@@ -149,7 +149,7 @@ end
 ---@return number|nil left, number top, number right, number bottom
 function Layout:box(id, place)
     local s, W, H = self.screen()
-    return HudElement.boxOf(HudElement.get(id), place or self:place(id), s, W, H)
+    return HudElement.boxOf(HudElement.declaration(id), place or self:place(id), s, W, H)
 end
 
 --- Element `id`'s place's point in window pixels.
@@ -297,7 +297,7 @@ end
 ---@param id string
 ---@return boolean
 function HudLayout.sizedBySize(id)
-    return HudElement.get(id).sizedBy ~= "text"
+    return HudElement.declaration(id).sizedBy ~= "text"
 end
 
 -- UNDO
@@ -477,7 +477,7 @@ end
 --- Puts element `id` back at its default place.
 ---@param id string
 function Layout:resetPlace(id)
-    local home = HudElement.defaultPlace(HudElement.get(id))
+    local home = HudElement.defaultPlace(HudElement.declaration(id))
     if home then self:change(nil, function() self:setPlace(id, home) end) end
 end
 
@@ -510,7 +510,7 @@ local function snapMove(self, id, place, dx, dy)
     for _, other in ipairs(self.ids) do
         local ol, ot, or_, ob = self:box(other)
         if other ~= id and ol then
-            local name = HudElement.get(other).name
+            local name = HudElement.declaration(other).name
             for _, x in ipairs({ ol, (ol + or_) / 2, or_ }) do
                 table.insert(targets.x, { x, math.min(t, ot), math.max(b, ob), name, true })
             end
@@ -554,7 +554,7 @@ end
 --- smaller ones).
 local function sizeAt(self, drag, x, y, fine)
     local id, place = drag.id, drag.place
-    local k0 = HudElement.sizeOf(HudElement.get(id), place)
+    local k0 = HudElement.sizeOf(HudElement.declaration(id), place)
     local c = self:corners(id, place)[drag.corner]
     local l, t, r, b = self:box(id, place)
     local ox, oy = self:fixedPoint(id, place)

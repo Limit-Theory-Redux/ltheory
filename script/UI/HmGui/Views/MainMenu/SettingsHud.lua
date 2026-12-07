@@ -141,7 +141,6 @@ local NEWS_WORDS = {
     hit = "a hit", speed = "speed", drive = "drive", zone = "a new zone", camera = "camera switch",
     contact = "contact", tier = "tier", target = "target", scan = "scan", pulse = "pulse",
 }
-local SHOW_CHOICES = { "Always", "Popup", "Hidden" } -- as `HudElement.SHOWS`
 local SHOW_TIP = "Always: always shows.\nPopup: shows with its news, and the popup time after.\nHidden: never shows."
 
 local function newsText(def)
@@ -150,17 +149,25 @@ local function newsText(def)
     return #words > 0 and table.concat(words, ", ") or "none"
 end
 
-local function showIndex(id)
+-- When element `def` can show, as its declaration's `show` field offers it: the choices, and their names.
+local function showChoices(def)
+    local choices, names = HudElement.field(def, "show").choices, {}
+    for i, choice in ipairs(choices) do names[i] = choice.name end
+    return choices, names
+end
+
+local function showIndex(id, choices)
     local show = HudProfile.show(id, hudMode())
-    for i, s in ipairs(HudElement.SHOWS) do
-        if s == show then return i end
+    for i, choice in ipairs(choices) do
+        if choice.value == show then return i end
     end
     return 1
 end
 
 ---Element `id`'s row, the `i`th: its name, its news (dim) and when it shows.
 local function elementRow(i, id)
-    local def = HudElement.get(id)
+    local def = HudElement.declaration(id)
+    local choices, names = showChoices(def)
     local y = ROWS.top + (i - 1) * ROWS.pitch
     return {
         UIComponent.MenuLabel {
@@ -172,10 +179,10 @@ local function elementRow(i, id)
         },
         UIComponent.MenuSegmented {
             x = COLUMNS.shows, y = y, w = COLUMNS.showsW, h = ROWS.h, size = 19,
-            choices = SHOW_CHOICES,
+            choices = names,
             toolTip = def.about .. "\n\n" .. SHOW_TIP,
-            getIndex = function() return showIndex(id) end,
-            setIndex = function(index) HudProfile.setShow(id, HudElement.SHOWS[index], hudMode()) end,
+            getIndex = function() return showIndex(id, choices) end,
+            setIndex = function(index) HudProfile.setShow(id, choices[index].value, hudMode()) end,
         },
     }
 end

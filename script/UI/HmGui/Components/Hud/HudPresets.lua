@@ -113,7 +113,7 @@ end
 ---@param id string
 ---@param show string
 function HudPresets.defaultItem(id, show)
-    local def = HudElement.get(id)
+    local def = HudElement.declaration(id)
     local place = def and HudElement.defaultPlace(def)
     if not place then return { element = id, show = show, opacity = 1 } end
     return { element = id, show = show, anchor = place.anchor, x = place.x, y = place.y, size = place.size,
