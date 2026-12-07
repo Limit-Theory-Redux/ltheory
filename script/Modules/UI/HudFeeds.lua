@@ -229,8 +229,9 @@ function HudFeeds:setPlayer(player)
     end
 end
 
---- Refreshes every feed but the sensor from the player's ship. Without a
---- ship it empties every feed, as `clear` does.
+--- Refreshes every feed but the sensor from the player's ship: flight,
+--- navigation and view together, ship while it has meshes. Without a ship it
+--- empties every feed, as `clear` does.
 ---@param player PlayerController
 ---@param dt number simulated seconds since the last refresh (0 while paused)
 function HudFeeds:update(player, dt)
@@ -251,16 +252,17 @@ function HudFeeds:update(player, dt)
     self.view = viewOf(player)
 end
 
---- Refreshes the sensor feed from the ship's sensor: nil without one. Call it
---- right after the sensor system has updated.
+--- Refreshes the sensor feed from the ship's sensor: nil without a sensor, or
+--- without a rigid body to point it. Call it right after the sensor system has
+--- updated.
 ---@param ship Entity|nil
 function HudFeeds:updateSensor(ship)
     local sensor = ship and ship:get(SensorComponents.Sensor)
-    if not sensor then
+    local body = sensor and ship:get(PhysicsComponents.RigidBody)
+    if not (body and body:getRigidBody()) then
         self.sensor = nil
         return
     end
-    local body = ship:get(PhysicsComponents.RigidBody)
     self.sensor = SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp())
 end
 

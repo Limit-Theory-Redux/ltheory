@@ -286,7 +286,8 @@ function InGame:onUpdate()
     local dt = lastTime and math.min(0.1, now - lastTime) or 0
     lastTime = now
 
-    if not (self.player and HudFeeds.flight) then return end -- no ship
+    -- No ship. HudFeeds:update fills flight, navigation and view together, so flight stands for all three.
+    if not (self.player and HudFeeds.flight) then return end
 
     speedTape:update(HudFeeds.flight, dt)
     if HudFeeds.ship then

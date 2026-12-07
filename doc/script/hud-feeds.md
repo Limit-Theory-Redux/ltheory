@@ -12,7 +12,7 @@ working when the game systems behind it change.
 | `ship` | the ship's meshes (for its hologram), shield and hull (0 to 1), how fast it turns about its own axes | no ship, or no meshes |
 | `navigation` | travel drive state and charge; the gravity zone and its travel cap; the autopilot's target, whether it is still planning, its ETA, the distance to the target, the distance to the route's next corner and how many corners follow | no ship |
 | `view` | the camera mode and its name, whether the player flies the ship | no ship |
-| `sensor` | the sensor picture (`SensorPictureData`, see [Sensors](sensors.md)) | no ship, or no sensor |
+| `sensor` | the sensor picture (`SensorPictureData`, see [Sensors](sensors.md)) | no ship, no sensor, or no rigid body |
 
 The field lists are the `---@class Hud*Feed` annotations at the top of
 `HudFeeds.lua`.
