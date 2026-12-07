@@ -5,45 +5,25 @@
 
 // Travel drive overlay over the picture (RenderCoreSystem:travelDrive): space
 // bends round the way the ship flies while the drive is on, the stars still
-// showing through, in one of a few styles (`style`):
-//   1 lens tunnel   the view pulled into a tube: the stars behind stretch into
-//                   lines toward a faint portal ring ahead, the tube's walls
-//                   rippling past in segments, a slight colour split on them
-//   2 vortex        space twisted round the axis, harder toward the middle and
-//                   turning slowly, the stars smeared into spirals
-//   3 refraction    the stars stay sharp but waver through refractive waves
-//                   flowing outward along a tube, as through moving glass
-//   4 squeeze       the view compressed toward the middle, blue-shifted ahead
-//                   and dimmer and redder toward the edges, a thin aberration
-//                   ring where the squeeze is strongest
-// From the cockpit (`fpStyle`, with `style` 0) the view has a look of its own
-// that draws nothing in toward the middle:
-//   1 canopy flow   the sheath seen from inside: coloured motes stream out
-//                   along the edges and corners, the middle clear, all of it
-//                   seen through gently rippling glass, and faint ribbons of
-//                   colour sliding past at the sides
-//   2 ribbons       a few soft, translucent curtains of colour sliding past at
-//                   the sides
-//   3 motes         a sparse handful of big, soft, out-of-focus motes drifting
-//                   past close by, growing as they near the edges
-//   4 colour shift  the stars ahead bluer and brighter, the edges dimmer and
-//                   redder, nothing else
+// showing through. Behind the ship the stars stay sharp but waver through
+// refractive waves flowing outward along a tube, as through moving glass. From
+// the cockpit (`firstPerson`) the view draws nothing in toward the middle: the
+// sheath seen from inside, coloured motes streaming out along the edges and
+// corners, the middle clear, all of it seen through gently rippling glass, and
+// faint ribbons of colour sliding past at the sides.
 // It also shimmers round the ship while the drive spools up, darkens the edges
 // a little at speed, and blinks as the drive drops out. The streams of light
 // rushing past are the space dust's (effect/dust_streak), in the world.
 #group 2
 layout(std140) uniform Params {
-    float intensity;    // 0-1: overall effect strength (ramps up/down)
     float driveSpeed;   // current travel drive multiplier
     float time;         // seconds
     float aspect;       // screen width / height
     vec2 ringCenter;    // the point ahead on screen, in uv (0..1)
-    float ringRadius;   // the clear circle round the ship, share of the screen height
     float flash;        // a blink: white light over the screen, brightest at the centre
     float ringDistance; // game units from the camera to the point ahead
     float charge;       // 0-1: the drive spooling up, the picture shimmers round the centre
-    float style;        // the warp's style, 1..4 (0: none)
-    float fpStyle;      // the cockpit's look, 1..4 (0: none)
+    float firstPerson;  // 1: the view from the cockpit, 0: from behind the ship
     float warp;         // 0-1: how strongly space bends
 };
 #group 3
@@ -52,55 +32,7 @@ uniform sampler2D depthBuffer;  // distance from the camera (slot 1; `src` is sl
 // From the centre (screen heights, the screen's aspect taken out) back to uv.
 vec2 toUv(vec2 center, vec2 p) { return center + vec2(p.x / aspect, p.y); }
 
-vec2 rot(vec2 p, float a) {
-  float c = cos(a), s = sin(a);
-  return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
-}
-
-// 1: the lens tunnel.
-vec3 lensTunnel(vec2 center, vec2 dirA, float r, float k) {
-  // The stars stretch toward the centre: taps back along the ray, longer on the walls.
-  float len = k * 0.3 * smoothstep(0.04, 0.5, r);
-  vec3 c = vec3(0.0);
-  const int TAPS = 14;
-  for (int i = 0; i < TAPS; i++) {
-    float t = float(i) / float(TAPS - 1);
-    vec2 p = dirA * (1.0 - len * t);
-    // The walls split the colours a little.
-    float split = 0.004 * k * smoothstep(0.15, 0.6, r);
-    c.r += texture(src, toUv(center, p * (1.0 + split))).r;
-    c.g += texture(src, toUv(center, p)).g;
-    c.b += texture(src, toUv(center, p * (1.0 - split))).b;
-  }
-  c /= float(TAPS);
-  // The walls ripple past in segments, faintly.
-  float segs = sin(log(max(r, 1e-3)) * 26.0 - time * 18.0);
-  c *= 1.0 + 0.08 * k * segs * smoothstep(0.12, 0.6, r);
-  // The portal ahead: a thin ring in the drive's colours, turning.
-  float R0 = 0.06;
-  float ring = exp(-pow((r - R0) / 0.0035, 2.0));
-  float a = atan(dirA.y, dirA.x);
-  vec3 hue = travelColor(fract(a / TAU + time * 0.05));
-  c += hue * ring * 0.12 * k;
-  return c;
-}
-
-// 2: the vortex.
-vec3 vortex(vec2 center, vec2 dirA, float r, float k) {
-  float twist = k * 1.6 * exp(-r * 2.5);
-  vec3 c = vec3(0.0);
-  const int TAPS = 12;
-  for (int i = 0; i < TAPS; i++) {
-    float t = float(i) / float(TAPS - 1);
-    // Smeared back along the turn, so a star draws a spiral arc.
-    vec2 p = rot(dirA, twist * (1.0 - 0.35 * t) + time * 0.15 * k * exp(-r * 4.0));
-    c += texture(src, toUv(center, p * (1.0 - 0.06 * k * t))).xyz;
-  }
-  c /= float(TAPS);
-  return c;
-}
-
-// 3: the refraction tube.
+// Behind the ship: the refraction tube.
 vec3 refraction(vec2 center, vec2 dirA, float r, float k) {
   float a = atan(dirA.y, dirA.x);
   float band = smoothstep(0.06, 0.25, r) * smoothstep(1.1, 0.5, r);
@@ -122,29 +54,8 @@ vec3 refraction(vec2 center, vec2 dirA, float r, float k) {
   return c;
 }
 
-// 4: the squeeze.
-vec3 squeeze(vec2 center, vec2 dirA, float r, float k) {
-  // Sample farther out than the pixel: what is round the edges is pulled in toward the middle.
-  float s = 1.0 + k * 0.9 * r;
-  vec3 c;
-  c.r = texture(src, toUv(center, dirA * s * (1.0 + 0.02 * k))).r;
-  c.g = texture(src, toUv(center, dirA * s)).g;
-  c.b = texture(src, toUv(center, dirA * s * (1.0 - 0.02 * k))).b;
-  // Blue ahead, dimmer and redder out at the edges.
-  float ahead = exp(-r * 4.0);
-  c *= mix(vec3(1.0), vec3(0.8, 0.9, 1.35), ahead * k);
-  c *= mix(vec3(1.0), vec3(1.1, 0.75, 0.6), smoothstep(0.35, 0.9, r) * k);
-  c *= 1.0 - 0.35 * k * smoothstep(0.4, 1.0, r);
-  // A thin ring where it squeezes hardest.
-  float ring = exp(-pow((r - 0.22) / 0.006, 2.0));
-  c += vec3(0.5, 0.7, 1.0) * ring * 0.06 * k;
-  return c;
-}
-
-// The cockpit's looks. `p` is from the centre in screen heights, `r` its length, `edge` 0 in the
-// middle .. 1 in the corners.
-
-// 1: the canopy's flow and its glass.
+// From the cockpit: the canopy's flow and its glass. `p` is from the centre in screen heights,
+// `r` its length, `edge` 0 in the middle .. 1 in the corners.
 vec3 canopy(vec2 center, vec2 p, float r, float edge, float k) {
   // The glass: a gentle ripple over the whole view, a little more toward the edges.
   vec2 q = p * 3.0 + vec2(time * 0.7, -time * 0.5);
@@ -167,7 +78,7 @@ vec3 canopy(vec2 center, vec2 p, float r, float edge, float k) {
   return c;
 }
 
-// The ribbons' light.
+// From the cockpit: the ribbons of colour sliding past at the sides.
 vec3 ribbonLight(vec2 p, float k) {
   vec3 c = vec3(0.0);
   for (int i = 0; i < 4; i++) {
@@ -183,42 +94,6 @@ vec3 ribbonLight(vec2 p, float k) {
     float fold = 0.6 + 0.4 * sin(p.y * 18.0 + fi * 3.0 + time * 2.0);
     c += travelColor(fract(fi * 0.37 + 0.1)) * curtain * fold * 0.07 * k;
   }
-  return c;
-}
-
-// 2: the ribbons.
-vec3 ribbons(vec2 center, vec2 p, float k) {
-  return texture(src, toUv(center, p)).xyz + ribbonLight(p, k);
-}
-
-// 3: the drifting motes.
-vec3 motes(vec2 center, vec2 p, float k) {
-  vec3 c = texture(src, toUv(center, p)).xyz;
-  for (int i = 0; i < 28; i++) {
-    float fi = float(i);
-    vec2 h = fract(sin(vec2(fi * 12.9898, fi * 78.233)) * 43758.5453);
-    float t = fract(time * (0.18 + 0.2 * h.x) + h.y);
-    // Out from near the middle along its own way, faster and bigger as it comes close.
-    float ang = h.x * TAU + fi;
-    float dist = 0.08 + 1.1 * t * t * t;
-    vec2 at = vec2(cos(ang), sin(ang)) * dist;
-    float size = 0.006 + 0.06 * t * t;
-    float d = length(p - at) / size;
-    // A soft disc with a brighter rim, as an out-of-focus light.
-    float disc = smoothstep(1.0, 0.85, d) * (0.5 + 0.5 * smoothstep(0.6, 0.95, d));
-    float life = smoothstep(0.0, 0.15, t) * smoothstep(1.0, 0.8, t);
-    c += travelColor(fract(h.y * 3.7)) * disc * life * 0.08 * k;
-  }
-  return c;
-}
-
-// 4: the colour shift.
-vec3 colourShift(vec2 center, vec2 p, float r, float k) {
-  vec3 c = texture(src, toUv(center, p)).xyz;
-  float ahead = exp(-r * 3.0);
-  c *= mix(vec3(1.0), vec3(0.85, 0.95, 1.45), ahead * k);
-  c *= mix(vec3(1.0), vec3(1.1, 0.7, 0.55), smoothstep(0.3, 0.9, r) * k);
-  c *= 1.0 - 0.3 * k * smoothstep(0.4, 1.0, r);
   return c;
 }
 
@@ -243,17 +118,9 @@ void main() {
   vec3 scene;
   float k = clamp(warp, 0.0, 1.0);
   float edge = clamp(max(abs(dirA.x) / (0.5 * aspect), abs(dirA.y) / 0.5), 0.0, 1.0);
-  if (k <= 0.0 || (style < 0.5 && fpStyle < 0.5)) scene = texture(src, toUv(center, dirA)).xyz;
-  else if (style < 0.5) {
-    if (fpStyle < 1.5) scene = canopy(center, dirA, dist, edge, k) + 0.45 * ribbonLight(dirA, k);
-    else if (fpStyle < 2.5) scene = ribbons(center, dirA, k);
-    else if (fpStyle < 3.5) scene = motes(center, dirA, k);
-    else scene = colourShift(center, dirA, dist, k);
-  }
-  else if (style < 1.5) scene = lensTunnel(center, dirA, dist, k);
-  else if (style < 2.5) scene = vortex(center, dirA, dist, k);
-  else if (style < 3.5) scene = refraction(center, dirA, dist, k);
-  else scene = squeeze(center, dirA, dist, k);
+  if (k <= 0.0) scene = texture(src, toUv(center, dirA)).xyz;
+  else if (firstPerson > 0.5) scene = canopy(center, dirA, dist, edge, k) + 0.45 * ribbonLight(dirA, k);
+  else scene = refraction(center, dirA, dist, k);
 
   vec3 finalColor = vec3(0.0);
 

@@ -2155,23 +2155,15 @@ function RenderCoreSystem:travelDrive()
     local fx = self.motionFx
     if fx.travelDrive <= 0 and fx.travelFlash <= 0 and fx.travelCharge <= 0 then return end
     self:applyFilter('traveldrive', function(p)
-        p.intensity = fx.travelDrive
         p.driveSpeed = fx.driveSpeed
         p.time = Engine:getTime() % 1000 -- keeps the float's precision
         p.aspect = self.resX / self.resY
         p.ringCenter.x, p.ringCenter.y = fx.ringX, 1 - fx.ringY
-        p.ringRadius = fx.ringRadius
         p.flash = fx.travelFlash
         p.ringDistance = fx.ringDistance
         p.charge = fx.travelCharge
         local tc = Config.render.speedFeel.travelDrive
-        if fx.firstPerson then
-            p.style = 0
-            p.fpStyle = tonumber(os.getenv('LTHEORY_WARP_FP_STYLE')) or Config.render.speedFeel.firstPerson.warpStyle
-        else
-            p.style = tonumber(os.getenv('LTHEORY_WARP_STYLE')) or tc.warpStyle
-            p.fpStyle = 0
-        end
+        p.firstPerson = fx.firstPerson and 1 or 0
         -- In third person space bends gently round the ship, not across the whole view.
         p.warp = fx.travelDrive * math.max(0, math.min(1, (fx.driveSpeed - 2) / tc.warpFullMult))
             * (fx.firstPerson and 1 or Config.render.speedFeel.thirdPerson.warp)

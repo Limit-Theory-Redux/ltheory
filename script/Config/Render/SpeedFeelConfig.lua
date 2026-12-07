@@ -65,9 +65,7 @@ Config.render.speedFeel = {
         size  = 1.2, -- and is this many ship radii wide (its radius)
         minRadius = 0.07, -- never smaller on screen (share of its height): a
                           -- chase camera far behind still keeps the dust off the ship
-        -- How space bends round the way the ship flies (filter/traveldrive.glsl): 1 lens tunnel,
-        -- 2 vortex, 3 refraction, 4 squeeze, 0 none (LTHEORY_WARP_STYLE overrides it for a run)
-        warpStyle = 3,
+        -- How space bends round the way the ship flies (filter/traveldrive.glsl)
         warpFullMult = 150, -- the drive multiplier at which it bends fully
     },
     -- Leaving travel mode: "expand" = the ring and the bubble grow and fade,
@@ -100,10 +98,6 @@ Config.render.speedFeel = {
         radialBlur  = 0.25,
         ring        = 0.8,
         dust        = 0,   -- of the dust's stream under the drive (the view has its own look)
-        -- How the view looks under the drive (filter/traveldrive.glsl): 1 canopy flow and glass,
-        -- 2 glowing ribbons, 3 drifting motes, 4 colour shift, 0 none
-        -- (LTHEORY_WARP_FP_STYLE overrides it for a run)
-        warpStyle   = 1,
     },
     -- Space dust (SpaceDustEntity). Speeds in multiples of the ship's max
     -- speed; a layer with `fadeIn` fades in between those two speeds.

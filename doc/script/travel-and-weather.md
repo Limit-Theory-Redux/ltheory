@@ -159,15 +159,12 @@ arrival is far from everyone and pushes nothing.
 ### Seen from the cockpit and close behind: `SpeedFeelSystem`
 
 Under the drive space bends round the way the ship flies, the stars still showing
-(`filter/traveldrive.glsl`, `Config.render.speedFeel`): from the cockpit
-(`firstPerson.warpStyle`) the sheath is seen from inside, coloured motes streaming out along the
-edges of the view (the middle clear) through gently rippling glass, faint ribbons of colour sliding
-past at the sides; behind the ship (`travelDrive.warpStyle`) the stars waver through refractive
-waves flowing outward along a tube, gently (`thirdPerson.warp` of the warp's strength), and only a
-hint of the radial blur is left (`thirdPerson.travelBlur`), so the ship and its gas stay sharp and
-the view never becomes a tunnel. Other looks are there to compare (lens tunnel, vortex, squeeze;
-ribbons, motes, colour shift alone), and `LTHEORY_WARP_STYLE` / `LTHEORY_WARP_FP_STYLE` pick one for a
-run. The space dust rushing past the eye takes the drive's colours as it takes over
+(`filter/traveldrive.glsl`, `Config.render.speedFeel`): from the cockpit the sheath is seen from
+inside, coloured motes streaming out along the edges of the view (the middle clear) through gently
+rippling glass, faint ribbons of colour sliding past at the sides; behind the ship the stars waver
+through refractive waves flowing outward along a tube, gently (`thirdPerson.warp` of the warp's
+strength), and only a hint of the radial blur is left (`thirdPerson.travelBlur`), so the ship and
+its gas stay sharp and the view never becomes a tunnel. The space dust rushing past the eye takes the drive's colours as it takes over
 (`dust.travel`), and is left out under the drive (`travel.left`, `firstPerson.dust`): the looks
 above stand for it. The picture also shimmers round the ship while the drive spools up
 (`travelBend`), and blinks as the drive drops out.
