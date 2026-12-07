@@ -59,7 +59,7 @@ function HudLayoutEditorTest:onInit()
     local home = HudElement.defaultPlace(radar)
     local l, t, r, b = HudElement.boxOf(radar, home, 1, 1920, 1080)
     check(l == 960 + radar.box[1] and t == 978 + radar.box[2] and r == 960 + radar.box[3] and b == 978 + radar.box[4],
-        "a box at the default place: home plus the manifest's box")
+        "a box at the default place: home plus the declaration's box")
     local big = { anchor = "bc", x = 960, y = 978, size = 2, text = 1 }
     local l2, _, _, b2 = HudElement.boxOf(radar, big, 1, 1920, 1080)
     check(near(l2 - 960, 2 * (l - 960)) and near(b2 - 978, 2 * (b - 978)), "size 2: the box twice as far from home")

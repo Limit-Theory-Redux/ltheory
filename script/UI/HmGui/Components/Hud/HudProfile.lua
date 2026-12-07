@@ -538,15 +538,6 @@ function HudProfile.show(id, modeId)
     return item and item.show or "hidden"
 end
 
---- How much element `id` shows at most in the mode in use, 0 to 1 (0 when the
---- mode doesn't list it).
----@param id string
----@return number
-function HudProfile.opacity(id)
-    local item = HudProfile.item(id)
-    return item and item.opacity or 0
-end
-
 --- Sets when element `id` shows in mode `modeId` (default: the mode in use):
 --- the profile is changed from its preset, and hud.toml is written at the next
 --- save.

@@ -177,7 +177,7 @@ function HudProfileTest:onInit()
     HudProfile.setShow("ship-panel", "hidden")
     HudProfile.reset()
     check(HudProfile.show("ship-panel") == "popup" and not HudProfile.current().changed, "a reset drops the changes")
-    check(HudProfile.opacity("ship-panel") == 1, "opacity 1 by default")
+    check(HudProfile.item("ship-panel").opacity == 1, "opacity 1 by default")
 
     GameState.ui.hudPreset = "full"
     local brokenText = 'format = "ltr-hud-profile\nversion = 1\n'
