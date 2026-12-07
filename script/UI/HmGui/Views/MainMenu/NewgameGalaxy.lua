@@ -85,7 +85,7 @@ local function drawPreview()
         backdrop = true, haze = true, glow = true, tintLinks = true,
         view = VIEWS[preview.view].view, color = COLORS[preview.color].fn,
         points = "small", yaw = preview.yaw, tilt = preview.tilt,
-        tiltFlat = true, labels = true,
+        tiltFlat = true,
     })
     Imm.Border(1, x, y, w, h, MenuStyle.color.fieldBorder)
 end

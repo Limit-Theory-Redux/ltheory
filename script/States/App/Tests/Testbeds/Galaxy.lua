@@ -30,7 +30,6 @@
 --   LTHEORY_GALAXY_POINTS      normal, small or tiny: how large systems are drawn
 --   LTHEORY_GALAXY_STRETCH     the side view's height stretch (default 1: true scale)
 --   LTHEORY_GALAXY_PRETTY      1 for the galaxy's haze, glowing dots and deep space behind (G)
---   LTHEORY_GALAXY_IMMEDIATE   1 to draw links and systems one by one instead of as meshes (to compare)
 --   LTHEORY_GALAXY_DENSITY     the placement's density weight (0 even, 1 following the density)
 --   LTHEORY_GALAXY_BENCH       sizes to time (e.g. "100,1000"), logged, then quits
 -- Design: doc/script/galaxy.md
@@ -106,7 +105,6 @@ function GalaxyTest:onInit()
     self.points = os.getenv('LTHEORY_GALAXY_POINTS') or "normal"
     self.stretch = tonumber(os.getenv('LTHEORY_GALAXY_STRETCH')) or 1
     self.pretty = os.getenv('LTHEORY_GALAXY_PRETTY') == "1"
-    self.immediate = os.getenv('LTHEORY_GALAXY_IMMEDIATE') == "1"
 
     local bench = os.getenv('LTHEORY_GALAXY_BENCH')
     if bench then
@@ -334,8 +332,8 @@ function GalaxyTest:timeDraw(seconds)
     self.drawSum = (self.drawSum or 0) + seconds
     self.drawWorst = math.max(self.drawWorst or 0, seconds)
     if (self.drawFrames - 30) % 120 == 0 then
-        Log.Info("Galaxy draw: %d systems, view %s, pretty %s, %s: mean %.2f ms, worst %.2f ms (120 frames)",
-            #self.graph.systems, self.view, tostring(self.pretty), self.immediate and "immediate" or "meshes",
+        Log.Info("Galaxy draw: %d systems, view %s, pretty %s: mean %.2f ms, worst %.2f ms (120 frames)",
+            #self.graph.systems, self.view, tostring(self.pretty),
             self.drawSum / 120 * 1000, self.drawWorst * 1000)
         self.drawSum, self.drawWorst = 0, 0
     end
@@ -354,7 +352,6 @@ function GalaxyTest:onRender(data)
             view = self.view, color = self:colorFunction(), points = self.points,
             yaw = self.yaw, tilt = self.tilt, stretch = self.stretch,
             haze = self.pretty, glow = self.pretty, backdrop = self.pretty, tintLinks = self.pretty,
-            immediate = self.immediate,
         })
         self:timeDraw(clock:getElapsed())
         self.titleFont:draw("Galaxy", 20, 30, Color(0.95, 0.96, 1, 1))
