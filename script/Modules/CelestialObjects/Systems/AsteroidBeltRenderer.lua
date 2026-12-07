@@ -255,10 +255,9 @@ local function newShadowCasters(asteroidData, rockReach)
 end
 
 --- One instanced draw of shadow casters into the open cascade: `indices`
---- (`n` of them) index the static data texture bound in `bindGroup`, whose
---- rocks take `stride` texels each (4, or 5 with a spin texel, turned by
---- `spinClock`).
-local function drawShadowCasters(pass, shader, bindGroup, paramsType, stride, spinClock, casters, cascade, mesh, indices, n)
+--- (`n` of them) index the static data texture bound in `bindGroup`
+--- (buildStaticTex), the rocks turned by `spinClock`.
+local function drawShadowCasters(pass, shader, bindGroup, paramsType, spinClock, casters, cascade, mesh, indices, n)
     -- Upload first: an upload between `alloc` and the draw would flush the block early
     mesh:resourceId(Renderer)
     pass:setPipeline(Pipelines.get(shader, Pipelines.ShadowCaster))
@@ -268,7 +267,7 @@ local function drawShadowCasters(pass, shader, bindGroup, paramsType, stride, sp
     p.shadowR.x, p.shadowR.y, p.shadowR.z, p.shadowR.w = cascade.rx, cascade.ry, cascade.rz, cascade.x
     p.shadowU.x, p.shadowU.y, p.shadowU.z, p.shadowU.w = cascade.ux, cascade.uy, cascade.uz, cascade.y
     p.shadowF.x, p.shadowF.y, p.shadowF.z, p.shadowF.w = cascade.fx, cascade.fy, cascade.fz, cascade.range
-    p.shadowExtent.x, p.shadowExtent.y, p.shadowExtent.z = cascade.half, stride, spinClock
+    p.shadowExtent.x, p.shadowExtent.y = cascade.half, spinClock
     pass:drawInstancedIndices(mesh, indices, n)
 end
 
@@ -468,7 +467,6 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
 
     --- The rocks in one cascade of the star's shadow map, in view or not
     --- (RenderCoreSystem:starShadows calls it per cascade).
-    local resolutions = Config.gen.asteroids.lodResolutions
     local perCell = Config.render.spaceLight.shadows.casterTexelsPerCell or 2
     local shadowCfg = Config.render.spaceLight.shadows
     local finestLod = shadowCfg.beltCasterFinestLod or 6
@@ -485,10 +483,8 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
             -- The coarsest LOD whose grid still has a cell every `perCell` texels across it,
             -- never finer than `beltCasterFinestLod` (a big rock in the small cascade would
             -- otherwise want the finest mesh)
-            local lods = g.rawLods
-            local want = across[k] / perCell
-            local li = #lods
-            while li > finestLod and (resolutions[li] or 0) < want do li = li - 1 end
+            local nl = #g.rawLods
+            local li = math.max(math.min(finestLod, nl), AsteroidMeshPool.lodFor(across[k] / perCell, nl))
             local list = g.shadowDraw[li]
             if not list then
                 list = ffi.new('uint32_t[?]', g.shadowCap)
@@ -502,7 +498,7 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
         for _, g in ipairs(groups) do
             for li, m in pairs(g.shadowN) do
                 if m > 0 then
-                    drawShadowCasters(pass, shadowShader, g.shadowBindGroup, ShadowParams, 5, spinClock,
+                    drawShadowCasters(pass, shadowShader, g.shadowBindGroup, ShadowParams, spinClock,
                         casters, cascade, g.rawLods[li], g.shadowDraw[li], m)
                 end
             end
