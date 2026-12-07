@@ -12,6 +12,8 @@ end
 
 -- payload type -> element access description (built lazily: PayloadType is a runtime global)
 PayloadConverter.ArrayTypes = nil
+-- payload type -> the getter that reads it in one call (built with ArrayTypes)
+PayloadConverter.Getters = nil
 local function initArrayTypes()
     local function info(getter, ctype, convert)
         return { getter = getter, ctype = ctype, convert = convert }
@@ -30,6 +32,40 @@ local function initArrayTypes()
         [PayloadType.F64Array] = info("getF64ArrayAddr", "double const*"),
         [PayloadType.StringArray] = info(nil, nil),
     }
+    PayloadConverter.Getters = {
+        [PayloadType.Bool] = "getBool", [PayloadType.I8] = "getI8", [PayloadType.U8] = "getU8",
+        [PayloadType.I16] = "getI16", [PayloadType.U16] = "getU16", [PayloadType.I32] = "getI32",
+        [PayloadType.U32] = "getU32", [PayloadType.I64] = "getI64", [PayloadType.U64] = "getU64",
+        [PayloadType.F32] = "getF32", [PayloadType.F64] = "getF64",
+    }
+end
+
+-- Convert a typed array payload into a Lua sequence: bulk access through the raw element
+-- address, no per-element FFI calls or callbacks.
+---@param payload Payload
+---@param payloadType integer
+---@param arrayInfo table the type's ArrayTypes entry
+local function typedArrayToValue(payload, payloadType, arrayInfo)
+    local count = tonumber(payload:arrayLen())
+    local result = newTable(count, 0)
+    if count == 0 then
+        return result
+    end
+    if payloadType == PayloadType.StringArray then
+        for i = 0, count - 1 do
+            result[i + 1] = ffi.string(payload:getStringArrayItem(i))
+        end
+        return result
+    end
+    local ptr = ffi.cast(arrayInfo.ctype, payload[arrayInfo.getter](payload))
+    if arrayInfo.convert == "bool" then
+        for i = 0, count - 1 do result[i + 1] = ptr[i] ~= 0 end
+    elseif arrayInfo.convert == "number" then
+        for i = 0, count - 1 do result[i + 1] = tonumber(ptr[i]) end
+    else
+        for i = 0, count - 1 do result[i + 1] = ptr[i] end
+    end
+    return result
 end
 
 -- Classifies a table.
@@ -78,6 +114,49 @@ function PayloadConverter:valueToPayloadTable(value)
     return result
 end
 
+-- Convert a Lua table into a payload: a sequence of booleans, numbers or strings into a typed
+-- array, any other sequence into a payload array, anything else into a payload table.
+---@param value table
+---@return Payload?
+function PayloadConverter:tableToPayload(value)
+    local kind, count = PayloadConverter.SequenceKind(value)
+    if kind == "boolean" then
+        local array = ffi.new("bool[?]", count, value)
+        return Payload.FromBoolArray(array, count)
+    end
+    if kind == "number" then
+        local array = ffi.new("double[?]", count, value)
+        return Payload.FromF64Array(array, count)
+    end
+    if kind == "string" then
+        local array = ffi.new("cstr[?]", count, value)
+        return Payload.FromStringArray(array, count)
+    end
+    if kind == "mixed" then
+        return self:sequenceToPayloadArray(value, count)
+    end
+    -- kind == nil: not a sequence (empty or has other keys): send as a table
+    return Payload.FromTable(self:valueToPayloadTable(value))
+end
+
+-- Convert a sequence of tables or of mixed values into a payload array; nil when an item
+-- can't be sent.
+---@param value table
+---@param count integer
+---@return Payload?
+function PayloadConverter:sequenceToPayloadArray(value, count)
+    local array = PayloadArray.Create()
+    for i = 1, count do
+        local item = self:valueToPayload(value[i], true)
+        if item == nil then
+            Log.Warn("Unsupported payload: array item " .. i .. " can't be sent")
+            return nil
+        end
+        array:add(item)
+    end
+    return Payload.FromArray(array)
+end
+
 -- Convert Lua value into payload
 ---@param value any
 ---@param rustPayload boolean
@@ -99,33 +178,7 @@ function PayloadConverter:valueToPayload(value, rustPayload)
         end
 
         if rawtype(value) == "table" then
-            local kind, count = PayloadConverter.SequenceKind(value)
-            if kind == "boolean" then
-                local array = ffi.new("bool[?]", count, value)
-                return Payload.FromBoolArray(array, count)
-            end
-            if kind == "number" then
-                local array = ffi.new("double[?]", count, value)
-                return Payload.FromF64Array(array, count)
-            end
-            if kind == "string" then
-                local array = ffi.new("cstr[?]", count, value)
-                return Payload.FromStringArray(array, count)
-            end
-            if kind == "mixed" then
-                local array = PayloadArray.Create()
-                for i = 1, count do
-                    local item = self:valueToPayload(value[i], true)
-                    if item == nil then
-                        Log.Warn("Unsupported payload: array item " .. i .. " can't be sent")
-                        return nil
-                    end
-                    array:add(item)
-                end
-                return Payload.FromArray(array)
-            end
-            -- kind == nil: not a sequence (empty or has other keys): send as a table
-            return Payload.FromTable(self:valueToPayloadTable(value))
+            return self:tableToPayload(value)
         end
 
         -- TODO: ffi.istype(Payload, value)
@@ -157,6 +210,17 @@ function PayloadConverter:tablePayloadToValue(payloadTable)
     return result
 end
 
+-- Convert a payload array (of payloads of any types) into a Lua sequence.
+---@param array PayloadArray
+function PayloadConverter:arrayPayloadToValue(array)
+    local count = tonumber(array:len())
+    local result = newTable(count, 0)
+    for i = 0, count - 1 do
+        result[i + 1] = self:payloadToValue(array:get(i))
+    end
+    return result
+end
+
 -- Convert payload into the lua value.
 ---@param payload Payload?
 function PayloadConverter:payloadToValue(payload)
@@ -169,57 +233,20 @@ function PayloadConverter:payloadToValue(payload)
     end
 
     local payloadType = payload:getType()
+    local getter = PayloadConverter.Getters[payloadType]
+    if getter then return payload[getter](payload) end
     if payloadType == PayloadType.Lua then
         local payloadId = tonumber(payload:getLua())
         -- TODO: clean cache?
         return PayloadConverter.Cache[payloadId]
     end
-    if payloadType == PayloadType.Bool then return payload:getBool() end
-    if payloadType == PayloadType.I8 then return payload:getI8() end
-    if payloadType == PayloadType.U8 then return payload:getU8() end
-    if payloadType == PayloadType.I16 then return payload:getI16() end
-    if payloadType == PayloadType.U16 then return payload:getU16() end
-    if payloadType == PayloadType.I32 then return payload:getI32() end
-    if payloadType == PayloadType.U32 then return payload:getU32() end
-    if payloadType == PayloadType.I64 then return payload:getI64() end
-    if payloadType == PayloadType.U64 then return payload:getU64() end
-    if payloadType == PayloadType.F32 then return payload:getF32() end
-    if payloadType == PayloadType.F64 then return payload:getF64() end
     if payloadType == PayloadType.String then return ffi.string(payload:getString()) end
     if payloadType == PayloadType.Table then return self:tablePayloadToValue(payload:getTable()) end
-    if payloadType == PayloadType.Array then
-        local array = payload:getArray()
-        local count = tonumber(array:len())
-        local result = newTable(count, 0)
-        for i = 0, count - 1 do
-            result[i + 1] = self:payloadToValue(array:get(i))
-        end
-        return result
-    end
+    if payloadType == PayloadType.Array then return self:arrayPayloadToValue(payload:getArray()) end
 
-    -- array types: bulk access through the raw element address, no per-element FFI calls or callbacks
     local arrayInfo = PayloadConverter.ArrayTypes[payloadType]
     if arrayInfo ~= nil then
-        local count = tonumber(payload:arrayLen())
-        local result = newTable(count, 0)
-        if count == 0 then
-            return result
-        end
-        if payloadType == PayloadType.StringArray then
-            for i = 0, count - 1 do
-                result[i + 1] = ffi.string(payload:getStringArrayItem(i))
-            end
-            return result
-        end
-        local ptr = ffi.cast(arrayInfo.ctype, payload[arrayInfo.getter](payload))
-        if arrayInfo.convert == "bool" then
-            for i = 0, count - 1 do result[i + 1] = ptr[i] ~= 0 end
-        elseif arrayInfo.convert == "number" then
-            for i = 0, count - 1 do result[i + 1] = tonumber(ptr[i]) end
-        else
-            for i = 0, count - 1 do result[i + 1] = ptr[i] end
-        end
-        return result
+        return typedArrayToValue(payload, payloadType, arrayInfo)
     end
 
     Log.Error("Unexpected payload type: " .. tostring(payloadType))
