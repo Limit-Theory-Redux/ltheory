@@ -16,6 +16,9 @@ local Seeder = {}
 
 -- The stations of the measured system (`CivRates`), which the layouts are planned for.
 local PLANNED_STATIONS = 9
+-- The most the history scales the planned economy by. The live economy is measured at the planned
+-- size; a long history's most developed system would triple it, at a size nothing has measured.
+local MAX_SCALE = 1.5
 
 ---The history's systems by how developed they are, most first (owned ones only).
 ---@param model CivModel
@@ -72,7 +75,7 @@ function Seeder.seed(model, layout, systemId)
     if not system then return DeepClone(layout), nil end
     local faction = model.factions[system.owner]
     local seeded = DeepClone(layout)
-    local scale = system.stations / PLANNED_STATIONS
+    local scale = math.min(system.stations / PLANNED_STATIONS, MAX_SCALE)
     local factionStations, factionSystems = holdings(model, faction.id)
     -- The faction's ships a station, against the measured fleet a station.
     local perStation = faction.fleet / math.max(factionStations, 1)
