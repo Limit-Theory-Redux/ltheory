@@ -222,6 +222,11 @@ function RenderCoreSystem:getCullStats()
 end
 
 function RenderCoreSystem:initializeBuffers()
+    -- The pass descriptions made for the old buffers hold views of them: drop them with the buffers,
+    -- or every reallocation keeps its set alive.
+    for _, spec in pairs(self.passes or {}) do spec.descs = {} end
+    for _, buffer in pairs(self.buffers or {}) do self.passDescCache[buffer] = nil end
+
     local function create(x, y, fmt)
         local t = Tex2D.Create(x, y, fmt, { mips = true })
         -- A depth buffer has nothing to clear here (the opaque pass clears it).
@@ -547,7 +552,12 @@ function RenderCoreSystem:handleResize()
         self.ssResX, self.ssResY = ssx, ry * ssRate
         self.dsResX, self.dsResY = dsx, ry / self.settings.downSampleRate
         self:initializeBuffers()
+        -- A shot's set is up to three times the window on each axis: free it (and the window's set
+        -- it replaced) now rather than whenever the collector gets to it, or two shots in a row could
+        -- keep several sets in GPU memory at once.
+        if self.shotFrame or self.lastShotFrame then collectgarbage("collect") end
     end
+    self.lastShotFrame = self.shotFrame
 
     -- Post-processing samples explicit mip views (`downsampleForPost` picks the level)
     self.level = 0
