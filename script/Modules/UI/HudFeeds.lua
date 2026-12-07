@@ -92,6 +92,12 @@ local SensorPicture       = require("Modules.Sensors.SensorPicture")
 ---@field events table<string, number> each event's last time on the clock
 local HudFeeds = { time = 0, events = {} }
 
+---@class HudFeedsBefore the feeds a refresh earlier (all nil for a new ship)
+---@field flight HudFlightFeed|nil
+---@field ship HudShipFeed|nil
+---@field navigation HudNavigationFeed|nil
+---@field view HudViewFeed|nil
+
 -- A speed event each time the speed has moved this fraction of the top speed
 HudFeeds.SPEED_STEP = 0.02
 
@@ -270,32 +276,48 @@ function HudFeeds:since(name)
     return at and self.time - at or math.huge
 end
 
+-- A hit: the shield or the hull went down since the last refresh.
+---@param ship HudShipFeed|nil
+---@param shipWas HudShipFeed|nil
+local function noteHit(feeds, ship, shipWas)
+    if not (ship and shipWas) then return end
+    if ship.shield < shipWas.shield - 1e-4 or ship.hull < shipWas.hull - 1e-4 then
+        happened(feeds, "hit")
+    end
+end
+
+-- A speed event each time the speed has moved SPEED_STEP of the top speed
+-- since the last one; a new flight feed starts counting from its speed.
+---@param flight HudFlightFeed|nil
+---@param flightWas HudFlightFeed|nil
+local function noteSpeed(feeds, flight, flightWas)
+    if not flight then return end
+    if seen.speed == nil or not flightWas then seen.speed = flight.speed end
+    if math.abs(flight.speed - seen.speed) > feeds.SPEED_STEP * flight.maxSpeed then
+        seen.speed = flight.speed
+        happened(feeds, "speed")
+    end
+end
+
+-- A drive event while the drive or the autopilot is busy (or was, a refresh
+-- ago), a zone event when the zone type changed.
+---@param nav HudNavigationFeed|nil
+---@param navWas HudNavigationFeed|nil
+local function noteNavigation(feeds, nav, navWas)
+    if driveBusy(nav) or driveBusy(navWas) then happened(feeds, "drive") end
+    if nav and navWas and nav.zoneType ~= navWas.zoneType then happened(feeds, "zone") end
+end
+
 --- Notes the events in the feeds just refreshed (flight, ship, navigation,
 --- view) against `before`: the same feeds a refresh earlier, empty for a new
 --- ship. `update` calls it after each refresh.
----@param before { flight: HudFlightFeed|nil, ship: HudShipFeed|nil, navigation: HudNavigationFeed|nil, view: HudViewFeed|nil }
+---@param before HudFeedsBefore
 function HudFeeds:noteEvents(before)
-    local ship, shipWas = self.ship, before.ship
-    if ship and shipWas and (ship.shield < shipWas.shield - 1e-4 or ship.hull < shipWas.hull - 1e-4) then
-        happened(self, "hit")
-    end
-
-    local flight = self.flight
-    if flight then
-        if seen.speed == nil or not before.flight then seen.speed = flight.speed end
-        if math.abs(flight.speed - seen.speed) > self.SPEED_STEP * flight.maxSpeed then
-            seen.speed = flight.speed
-            happened(self, "speed")
-        end
-    end
-
-    local nav, navWas = self.navigation, before.navigation
-    if driveBusy(nav) or driveBusy(navWas) then happened(self, "drive") end
-    if nav and navWas and nav.zoneType ~= navWas.zoneType then happened(self, "zone") end
-
-    if self.view and before.view and self.view.cameraMode ~= before.view.cameraMode then
-        happened(self, "camera")
-    end
+    noteHit(self, self.ship, before.ship)
+    noteSpeed(self, self.flight, before.flight)
+    noteNavigation(self, self.navigation, before.navigation)
+    local view, viewWas = self.view, before.view
+    if view and viewWas and view.cameraMode ~= viewWas.cameraMode then happened(self, "camera") end
 end
 
 --- Notes the sensor's events in `picture`, the sensor feed just refreshed.

@@ -66,6 +66,12 @@ local REF_W, REF_H = 1920, 1080
 ---@field size number
 ---@field text number
 
+---@class HudComponentArgs what `HudElement.component` reads its element's state from
+---@field place (fun(): HudPlace|nil)|nil the element's place; nil (or returning nil) for its default place
+---@field scale fun(): number window pixels per reference pixel
+---@field visible (fun(): boolean)|nil whether it may show at all (always, without it)
+---@field opacity (fun(): number)|nil how much it shows, 0 to 1 (1 without it)
+
 ---@class HudView
 ---@field x number|nil its place's point in window pixels (nil for an element that follows things in space)
 ---@field y number|nil
@@ -227,7 +233,7 @@ end
 --- much as it shows (`element.shown`, see `presence`) times its `opacity`, and
 --- not at all while that is 0.
 ---@param element table from `HudElement.create`
----@param args { place: (fun(): HudPlace|nil)|nil, scale: fun(): number, visible: (fun(): boolean)|nil, opacity: (fun(): number)|nil }
+---@param args HudComponentArgs
 ---@return table component with `state` and `render`, for `UIView:addContent`
 function HudElement.component(element, args)
     local placeOf = args.place or function() return nil end
