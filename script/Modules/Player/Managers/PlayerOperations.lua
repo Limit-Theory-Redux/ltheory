@@ -1,6 +1,5 @@
 local Registry = require("Core.ECS.Registry")
 local Items = require("Shared.Registries.Items")
-local NameComponent = require("Modules.Core.Components.NameComponent")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
@@ -13,15 +12,14 @@ local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerContracts = require("Modules.Player.Managers.PlayerContracts")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
+local EntityName = require("Shared.Helpers.EntityName")
 
 -- Design: doc/script/player.md
 
 ---@param id integer|nil
 ---@return string
 local function nameOf(id)
-    local entity = Registry:alive(id)
-    local name = entity and entity:get(NameComponent)
-    return name and name:getName() or "?"
+    return EntityName.of(id, "?")
 end
 
 ---@param itemId integer|nil
@@ -470,6 +468,16 @@ function PlayerOperations:taskActive(task)
         if op.run then return true end
     end
     return false
+end
+
+---The operation with the id, or nil.
+---@param id string|integer|nil
+---@return PlayerOperation|nil
+function PlayerOperations:operation(id)
+    for _, op in ipairs(self.operations) do
+        if op.id == id then return op end
+    end
+    return nil
 end
 
 ---@param id integer
@@ -1269,15 +1277,6 @@ local function send(self, amount, to)
     end
 end
 
----@param self PlayerOperations
----@param id string|integer
----@return PlayerOperation|nil
-local function operationById(self, id)
-    for _, op in ipairs(self.operations) do
-        if op.id == id then return op end
-    end
-    return nil
-end
 
 ---Closes a round: its net profit (income less costs) shared out by the income rules, above the float.
 ---@param run PlayerRun
@@ -1291,7 +1290,7 @@ function PlayerOperations:closeRound(run)
     local sent = {}
     for _, rule in ipairs(econ.rules) do
         local amount = math.floor(pot * math.min(rule.pct, 100) / 100)
-        local to = rule.to == "me" and "me" or operationById(self, rule.to)
+        local to = rule.to == "me" and "me" or self:operation(rule.to)
         if amount > 0 and amount <= pool.balance and to then
             pool.balance = pool.balance - amount
             if to == "me" then

@@ -352,7 +352,7 @@ local function drawTable(out, total)
         Gui:setFixedHeight(80)
         local empty = "Nothing here."
         if state.preset == "mine" then empty = "None of yours running: start an operation on Builder." end
-        Style.text(empty, 13, C.Ink3, F.Regular)
+        Style.placeholder(empty)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:endContainer()
     end

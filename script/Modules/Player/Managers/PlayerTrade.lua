@@ -1,12 +1,11 @@
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local Items = require("Shared.Registries.Items")
-local NameComponent = require("Modules.Core.Components.NameComponent")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local EntityName = require("Shared.Helpers.EntityName")
 
 -- Design: doc/script/player.md
 
@@ -147,9 +146,7 @@ end
 ---@param id integer|nil
 ---@return string
 local function nameOf(id)
-    local entity = id and Entity(id)
-    local name = entity and Registry:hasEntity(entity) and entity:get(NameComponent)
-    return name and name:getName() or "Unknown"
+    return EntityName.of(id, "Unknown")
 end
 
 ---@param orders Entity[] An item's orders, sorted

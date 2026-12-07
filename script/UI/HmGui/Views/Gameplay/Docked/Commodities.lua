@@ -8,12 +8,12 @@
 -- the player chose.
 
 local Items = require("Shared.Registries.Items")
-local NameComponent = require("Modules.Core.Components.NameComponent")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
+local EntityName = require("Shared.Helpers.EntityName")
 
 local C = Style.Color
 local F = Style.Font
@@ -316,7 +316,7 @@ local function drawMyOrders(ctx, orders)
     if #orders == 0 then
         Gui:beginStackContainer()
         Gui:setFixedHeight(60)
-        Style.text("No orders yet.", 13, C.Ink3, F.Regular)
+        Style.placeholder("No orders yet.")
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:endContainer()
     end
@@ -333,8 +333,7 @@ local function drawMyOrders(ctx, orders)
         Gui:setChildrenVerticalAlignment(AlignVertical.Center)
         Style.text(record.name, 13, C.Ink, F.Regular)
         if record.station.id ~= ctx.station.id then
-            local name = record.station:get(NameComponent)
-            Style.text(string.format("at %s", name and name:getName() or "another station"), 11, C.Ink3, F.Regular)
+            Style.text(string.format("at %s", EntityName.of(record.station, "another station")), 11, C.Ink3, F.Regular)
         end
         if isOpen(record) and record.expiresAt then
             -- Economy seconds left before what is left of it comes back.
@@ -421,7 +420,7 @@ local function drawChart(history, startPrice)
     if n < 2 then
         Gui:beginStackContainer()
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-        Style.text(n == 1 and "One trade so far: no chart yet." or "No trades here yet.", 13, C.Ink3, F.Regular)
+        Style.placeholder(n == 1 and "One trade so far: no chart yet." or "No trades here yet.")
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:endContainer()
         Gui:endContainer()

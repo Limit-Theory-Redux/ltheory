@@ -1,25 +1,24 @@
 -- The Global market screen of the docked station screens: every item traded in the system, with
 -- where it sells best (the highest bid) and where it buys cheapest (the lowest ask), the spread
 -- between them and how many markets trade it; the row picked (the first at first) shows each market's bid, demand, ask and
--- supply for that item beside the table. Data: `PlayerIntel:market`, read again every
--- `REFRESH_FRAMES` draws (doc/script/player.md).
+-- supply for that item beside the table. Data: `PlayerIntel:market`, through the docked screens' cache
+-- (`DockedCache`; doc/script/player.md).
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local PlayerIntel = require("Modules.Player.Managers.PlayerIntel")
+local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
 
 local C = Style.Color
 local F = Style.Font
 
 local GlobalMarket = {}
 
-local REFRESH_FRAMES = 30
 local ROW_H = 36
 local COLUMNS = { { "Item", nil }, { "Sells best at", 300 }, { "Buys cheapest at", 300 },
     { "Spread", 110, AlignHorizontal.Right }, { "Markets", 90, AlignHorizontal.Right } }
 local DETAIL_COLUMNS = { { "Market", nil }, { "Bid", 80, AlignHorizontal.Right }, { "Demand", 80, AlignHorizontal.Right },
     { "Ask", 80, AlignHorizontal.Right }, { "Supply", 80, AlignHorizontal.Right } }
 
-local cache = { rows = {}, left = 0 }
 local chosenItem = nil
 
 ---"420 at Foundry 1", or a dash.
@@ -89,9 +88,7 @@ end
 ---Draws the Global market screen into the content area.
 ---@param ctx DockedContext
 function GlobalMarket.draw(ctx)
-    cache.left = cache.left - 1
-    if cache.left <= 0 then cache.rows, cache.left = PlayerIntel:market(), REFRESH_FRAMES end
-    local rows, chosen = cache.rows, nil
+    local rows, chosen = Cache.get("intel.market", PlayerIntel.market, PlayerIntel), nil
     for _, row in ipairs(rows) do
         if row.itemId == chosenItem then chosen = row end
     end

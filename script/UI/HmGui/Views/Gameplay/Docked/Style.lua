@@ -166,6 +166,19 @@ function Style.wrapped(text, size, color, face, width)
     Gui:setTextAlign(AlignHorizontal.Left)
 end
 
+---Adds what an empty list or choice shows in its place: dim text, broken into lines no wider than
+---`width` when one is given.
+---@param text string
+---@param width number|nil
+---@param size number|nil 13 by default
+function Style.placeholder(text, width, size)
+    if width then
+        Style.wrapped(text, size or 13, Style.Color.Ink3, Style.Font.Regular, width)
+    else
+        Style.text(text, size or 13, Style.Color.Ink3, Style.Font.Regular)
+    end
+end
+
 ---Adds an icon (a `Style.Icon`).
 ---@param icon string
 ---@param size number

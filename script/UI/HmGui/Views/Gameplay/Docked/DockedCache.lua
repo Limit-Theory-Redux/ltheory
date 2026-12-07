@@ -1,6 +1,6 @@
 -- The docked screens' cache of slow reads: lists that walk the economy (stations, bids, agents,
--- projects) and checks built from them. A screen asks for a value by key each frame; the cache keeps
--- it for `REFRESH_S`, as `DockedScreen` keeps the market's rows. It also empties the frame after any
+-- projects) and checks built from them, and the market's rows. A screen asks for a value by key each
+-- frame; the cache keeps it for `REFRESH_S`. It also empties the frame after any
 -- click, so what the player just changed shows at once. Values may name entities destroyed since;
 -- the screens read those as gone (`Entity:get` gives nil).
 --

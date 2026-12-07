@@ -39,14 +39,6 @@ function Funds.select(opId)
     Look.closePickers()
 end
 
----@param id integer|nil
----@return PlayerOperation|nil
-local function operation(id)
-    for _, op in ipairs(PlayerOperations.operations) do
-        if op.id == id then return op end
-    end
-    return nil
-end
 
 ---A number as a table cell: thousands, a sign for the net, dim when nothing.
 ---@param value number|nil
@@ -143,7 +135,7 @@ local function drawPools()
     if #running == 0 then
         Gui:beginStackContainer()
         Gui:setPadding(20, 14)
-        Style.text("Nothing runs. A project's pool opens when it starts (Start, or Assign project on a ship).", 13, C.Ink3, F.Regular)
+        Style.placeholder("Nothing runs. A project's pool opens when it starts (Start, or Assign project on a ship).")
         Gui:endContainer()
     end
     -- Projects that were sent money while they weren't running.
@@ -287,8 +279,8 @@ local function drawTransfer(ctx)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     local ready = state.to ~= nil and state.to ~= state.from and state.amount > 0
     if Style.button("Transfer", 120, 32, ready and Style.Button.Primary or Style.Button.Off, 13) and ready then
-        local source = state.from == "me" and "me" or operation(state.from)
-        local target = state.to == "me" and "me" or operation(state.to)
+        local source = state.from == "me" and "me" or PlayerOperations:operation(state.from)
+        local target = state.to == "me" and "me" or PlayerOperations:operation(state.to)
         local moved = source and target and PlayerOperations:transfer(source, target, state.amount) or 0
         if moved > 0 then
             ctx.notify(string.format("Moved %s from %s to %s", Style.thousands(moved), labelOf(from, state.from), labelOf(to, state.to)))
@@ -305,7 +297,7 @@ end
 local function drawSide(ctx)
     Style.beginPanel(SIDE_W, nil)
     Style.panelHead("Project money", nil)
-    local op = operation(state.opId)
+    local op = PlayerOperations:operation(state.opId)
     if not op then
         for _, o in ipairs(PlayerOperations.operations) do
             if not o.draft then op = o break end

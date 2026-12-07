@@ -1,11 +1,11 @@
 local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
-local NameComponent = require("Modules.Core.Components.NameComponent")
 local ProjectComponent = require("Modules.Projects.Components.ProjectComponent")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
 local ProjectDefs = require("Shared.Definitions.ProjectDefs")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local EntityName = require("Shared.Helpers.EntityName")
 
 -- Design: doc/script/player.md
 
@@ -24,8 +24,7 @@ local PlayerContracts = Class("PlayerContracts", function(self) end)
 ---@return string
 local function nameOf(id)
     local entity = id and Entity(id)
-    local name = entity and Registry:hasEntity(entity) and entity:get(NameComponent)
-    local own = name and name:getName() or tostring(id)
+    local own = EntityName.of(entity, tostring(id))
     -- A place as the player knows it: a station not yet found is "an unknown station".
     local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
     if not entity or not Registry:hasEntity(entity) then return own end
