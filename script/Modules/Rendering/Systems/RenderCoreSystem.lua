@@ -1186,26 +1186,15 @@ function RenderCoreSystem:starShadows()
     -- A caster with LODs draws, per cascade, the coarsest mesh whose grid is still
     -- finer than `casterTexelsPerCell` texels, and nothing in a cascade it covers
     -- fewer than `casterMinTexels` texels of
-    local resolutions = Config.gen.asteroids.lodResolutions
     local minTexels, perCell = cfg.casterMinTexels or 0, cfg.casterTexelsPerCell or 2
+    local lodFor = require("Modules.CelestialObjects.Systems.AsteroidMeshPool").lodFor
     for i = 1, casters.n do
         local c = casters[i]
         c.cascadeMesh = c.cascadeMesh or {}
         if c.lods then
             for k = 1, 2 do
                 local across = 2 * c.radius / frame.cascades[k].texel
-                local pick = false
-                if across >= minTexels then
-                    local want = across / perCell
-                    pick = c.lods[1]
-                    for li = #c.lods, 1, -1 do
-                        if (resolutions[li] or 0) >= want then
-                            pick = c.lods[li]
-                            break
-                        end
-                    end
-                end
-                c.cascadeMesh[k] = pick
+                c.cascadeMesh[k] = across >= minTexels and c.lods[lodFor(across / perCell, #c.lods)]
             end
         end
     end

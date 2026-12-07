@@ -46,6 +46,33 @@ function AsteroidMeshPool.getLodRanges()
     return LOD_RANGES
 end
 
+--- The mesh of `lodMesh` at level `lod` (1 the finest). LodMesh:get takes a
+--- squared distance, is inclusive at both ends of a range (neighbours share
+--- them) and makes a new mesh each call: this asks at the range's midpoint;
+--- keep the result.
+---@param lodMesh LodMesh
+---@param lod integer
+---@return Mesh
+function AsteroidMeshPool.meshAt(lodMesh, lod)
+    local r = LOD_RANGES[lod]
+    local mid = (r[1] + r[2]) * 0.5
+    return lodMesh:get(mid * mid)
+end
+
+--- The coarsest of a procedural mesh's first `count` levels whose grid
+--- (Config.gen.asteroids.lodResolutions) has at least `cells` cells across the
+--- rock; the finest when none has.
+---@param cells number
+---@param count integer
+---@return integer lod 1 the finest
+function AsteroidMeshPool.lodFor(cells, count)
+    local resolutions = Config.gen.asteroids.lodResolutions
+    for lod = count, 2, -1 do
+        if (resolutions[lod] or 0) >= cells then return lod end
+    end
+    return 1
+end
+
 --- Initialize the pool with N asteroid mesh variants
 ---@param count number Number of variants (default 8)
 ---@param baseSeed number Base seed for generation (default 42)
@@ -85,12 +112,8 @@ function AsteroidMeshPool:init(count, baseSeed)
             pool[i] = GenerateAsteroidMesh(seed, LOD_RANGES)
 
             -- Save each LOD level to disk for next time
-            -- Query by the MIDPOINT of each RAW distance range, squared
-            -- (get() takes squared distance; add() squares the range ends).
             for lod = 0, LOD_COUNT - 1 do
-                local r = LOD_RANGES[lod + 1]
-                local mid = (r[1] + r[2]) * 0.5
-                local mesh = pool[i]:get(mid * mid)
+                local mesh = AsteroidMeshPool.meshAt(pool[i], lod + 1)
                 if mesh then
                     local path = string.format("%s/asteroid_%02d_lod%d.mesh", MESH_DIR, i, lod)
                     mesh:save(path)

@@ -223,7 +223,7 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
         localOf[i] = #l - 1
     end
 
-    local lodRanges = AsteroidMeshPool.getLodRanges()
+    local nLods = #AsteroidMeshPool.getLodRanges()
     local groups = {}
     for vi, list in pairs(lists) do
         local v = set.variants[vi]
@@ -236,10 +236,7 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
         instGroup:texture('instanceDataTex', staticTex:view(), Samplers.Point)
         local field = buildField(asteroidData, list)
         local lodMeshes = {}
-        for i = 1, #lodRanges do
-            local mid = (lodRanges[i][1] + lodRanges[i][2]) * 0.5
-            lodMeshes[i] = v.lodMesh:get(mid * mid)
-        end
+        for i = 1, nLods do lodMeshes[i] = AsteroidMeshPool.meshAt(v.lodMesh, i) end
         -- InstanceField picks a level by the rock's size on screen (a radius of 32 px and up
         -- for the first, halving each level); each level draws the mesh whose grid matches
         -- that size (`beltLodMap`), not the same-numbered one: the procedural meshes' finest
