@@ -17,14 +17,6 @@ local Seeder = {}
 -- The stations of the measured system (`CivRates`), which the layouts are planned for.
 local PLANNED_STATIONS = 9
 
----A deep copy of a plain table.
-local function copy(value)
-    if type(value) ~= "table" then return value end
-    local out = {}
-    for k, v in pairs(value) do out[k] = copy(v) end
-    return out
-end
-
 ---The history's systems by how developed they are, most first (owned ones only).
 ---@param model CivModel
 ---@return CivSystem[]
@@ -60,7 +52,7 @@ local function scaledStations(stations, count)
     local out = {}
     for i = 1, count do
         local base = stations[(i - 1) % #stations + 1]
-        local place = copy(base)
+        local place = DeepClone(base)
         local round = math.floor((i - 1) / #stations)
         if round > 0 then place.angleDeg = (place.angleDeg or 0) + 37 * round end
         out[i] = place
@@ -71,16 +63,15 @@ end
 ---A layout for the system that takes the history's present.
 ---@param model CivModel A history that has run
 ---@param layout EconomyLayout The system's planned economy (not changed)
----@param index integer|nil Which developed system the generated one takes (1, the most developed)
 ---@param systemId integer|nil The system the generated one is (a galaxy's start, `GalaxyGraph.start`, whose
----ids the model shares): taken when its history left it owned, else the developed one `index` names
+---ids the model shares): taken when its history left it owned, else the most developed one
 ---@return EconomyLayout seeded, { system: CivSystem, faction: CivFaction, scale: number, fleetScale: number }|nil taken
-function Seeder.seed(model, layout, index, systemId)
+function Seeder.seed(model, layout, systemId)
     local start = systemId and model.systems[systemId]
-    local system = (start and start.owner and start.stations > 0) and start or Seeder.developed(model)[index or 1]
-    if not system then return copy(layout), nil end
+    local system = (start and start.owner and start.stations > 0) and start or Seeder.developed(model)[1]
+    if not system then return DeepClone(layout), nil end
     local faction = model.factions[system.owner]
-    local seeded = copy(layout)
+    local seeded = DeepClone(layout)
     local scale = system.stations / PLANNED_STATIONS
     local factionStations, factionSystems = holdings(model, faction.id)
     -- The faction's ships a station, against the measured fleet a station.
