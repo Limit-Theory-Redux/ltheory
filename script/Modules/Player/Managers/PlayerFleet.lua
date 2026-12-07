@@ -4,6 +4,7 @@ local NameComponent = require("Modules.Core.Components.NameComponent")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local ConstructComponents = require("Modules.Constructs.Components")
 
 -- Design: doc/script/player.md
 
@@ -94,7 +95,8 @@ function PlayerFleet:ships()
 end
 
 ---Gives one of the player's ships standing orders (`EconomyAgentComponent.Orders`); "escort" escorts
----the ship the player flies. Its captain takes them at its next choice of work.
+---the ship the player flies, and only an armed ship takes it (an unarmed one could only park). Its
+---captain takes them at its next choice of work.
 ---@param ship Entity
 ---@param orders string
 ---@return boolean
@@ -103,6 +105,7 @@ function PlayerFleet:setOrders(ship, orders)
     local ownership = ship:get(Economy.Ownership)
     if not player or not agent or not ownership or ownership:getOwner() ~= player.id then return false end
     if not Economy.EconomyAgent.Orders[orders] then return false end
+    if orders == "escort" and not ship:get(ConstructComponents.WeaponControl) then return false end
     agent.orders = orders
     agent.escortWardId = orders == "escort" and PlayerManager:getShip() and PlayerManager:getShip().id or nil
     return true
