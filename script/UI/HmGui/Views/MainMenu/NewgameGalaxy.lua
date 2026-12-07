@@ -116,7 +116,10 @@ function NewgameGalaxyView:onInput() end
 function NewgameGalaxyView:onUpdate(data)
     local dt = type(data) == "number" and data or (data and data:deltaTime()) or 0
     refresh()
-    if preview.map and VIEWS[preview.view].view == "topo" then preview.map:topology():run(20) end
+    if preview.map and VIEWS[preview.view].view == "topo" then
+        -- Fewer iterations a frame the more systems there are (an iteration costs about its system count).
+        preview.map:topology():run(math.min(20, math.max(1, math.floor(2000 / #preview.graph.systems))))
+    end
     -- Dragging in the box turns the galaxy; else it turns slowly on its own.
     local mouse = Input:mouse()
     local p = mouse:position()
