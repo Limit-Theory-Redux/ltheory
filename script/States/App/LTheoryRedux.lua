@@ -1331,6 +1331,12 @@ function LimitTheoryRedux:setMapMode(mode)
     end
 end
 
+--- The map's search takes typed text: the app's hotkeys and the ship's keys leave the letters to it.
+---@return boolean
+function LimitTheoryRedux:capturesText()
+    return self.mapMode == 2 and self.gameMap ~= nil and self.gameMap:capturesKeys()
+end
+
 --- Whether a map's selection is somewhere the autopilot can go: anything but nothing or the player's own ship.
 ---@param entry table|nil A map's selected entry
 ---@return boolean
@@ -1377,7 +1383,7 @@ function LimitTheoryRedux:onInput(data)
             self:closeSaves()
         elseif self.pauseMenuOpen then
             self:closePauseMenu()
-        elseif self.mapMode == 2 and self.gameMap and self.gameMap:capturesKeys() then
+        elseif self:capturesText() then
             -- Escape leaves the map's search, not the map.
             self.gameMap:endSearch(true)
         elseif self.mapMode > 0 then
@@ -1398,7 +1404,7 @@ function LimitTheoryRedux:onInput(data)
     if GeneralActions.QuickLoad:isPressed() then self:quickLoad() end
 
     -- While the map's search is typed into, the keys are its.
-    local typing = self.mapMode == 2 and self.gameMap ~= nil and self.gameMap:capturesKeys()
+    local typing = self:capturesText()
     if GeneralActions.CycleMapMode:isPressed() and not typing then
         -- M: the galaxy and system map, then the 2D system map, then the flight view.
         self:setMapMode(({ [0] = 2, [2] = 1, [1] = 0 })[self.mapMode])
@@ -1434,6 +1440,8 @@ function LimitTheoryRedux:onInput(data)
             local map = self:map()
             local typing = map:capturesKeys()
             map:input(realDt)
+            -- The search's letters are not the ship's (the travel drive's key is read with the map open).
+            self.player:setTyping(map:capturesKeys())
 
             if not typing and GeneralActions.AutoPilotToggle:isPressed() and self:isFlyableTarget(map:selectedEntry()) then
                 AutoPilotSystem:engage(self.playerShip, map:selectedEntity())
@@ -1443,6 +1451,7 @@ function LimitTheoryRedux:onInput(data)
         return
     else
         -- Docked, the cursor is free for the station's market and the ship's keys rest.
+        self.player:setTyping(false)
         self:setDockedView(PlayerDockingSystem:isDocked())
         self.player:setInputBlocked(self.dockedView == true)
         -- A camera mode applied while docked (a menu closed, say) doesn't hide the market's cursor.

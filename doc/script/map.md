@@ -28,7 +28,7 @@ maps hard to use:
   the galactic plane: a muted wash of its colour, a bright border where it meets another or runs out,
   its name across it. In 3D the territory rises through the galaxy's slab as tinted glass, so a
   three-dimensional galaxy reads as owned space too.
-- **2D and 3D on the fly.** T (or the 2D/3D buttons) eases the whole map flat onto its plane, seen
+- **2D and 3D on the fly.** X (or the 2D/3D buttons) eases the whole map flat onto its plane, seen
   from above, or raises it back: heights, drop lines, orbits' tilts and volumes all follow one value.
 - **Find things.** Every mode's legend is a filter: a click on an entry (a faction, a wealth band, a
   resource) keeps its systems in front and steps the rest back. `/` searches systems and factions by
@@ -57,7 +57,7 @@ moon, station and ship stands on a drop line to the plane, with a footprint ring
 
 ## Views
 
-V (or the buttons at the top right) picks what lies under the hologram in the system:
+R (or the buttons at the top right) picks what lies under the hologram in the system:
 
 | View | What |
 |---|---|
@@ -150,8 +150,9 @@ The modes:
 | 1–6, Q / E, or the mode bar | map mode |
 | a legend entry | filter by it (again: clear) |
 | / | search by name; Enter flies to the best match, Escape leaves the search |
-| T, or 2D / 3D | flatten the map, or raise it into 3D |
-| V, or the view buttons | Hologram, Overlay, Rendered |
+| X, or 2D / 3D | flatten the map, or raise it into 3D |
+| R, or the view buttons | Hologram, Overlay, Rendered |
+| (typing in the search) | the app's hotkeys (pause, HUD, metrics, wireframe, time) and the travel drive leave the letters to it |
 | Tab | fly between the system and the galaxy |
 | Home | the whole galaxy |
 | Enter (autopilot) | fly the ship to the selected body |

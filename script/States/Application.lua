@@ -286,7 +286,7 @@ function Application:onPreRender(data)
         self.timeScale = 1.0
     end
 
-    if Input:isDown(Bindings.TimeAccel) then
+    if Input:isDown(Bindings.TimeAccel) and not self:capturesText() then
         self.timeScale = GameState.debug.timeAccelFactor
     end
 
@@ -553,6 +553,9 @@ end
 function Application:handleAppInput()
     if ShaderErrorOverlay:handleInput() then return true end
 
+    -- While something takes typed text, the hotkeys on letters leave them to it.
+    local typing = self:capturesText()
+
     if Input:isKeyboardAltDown() and Input:isPressed(Button.KeyboardQ) then self:quit() end
     if Input:isPressed(Bindings.Exit) then self:quit() end
 
@@ -566,11 +569,11 @@ function Application:handleAppInput()
 
     if Input:isPressed(Bindings.ToggleFullscreen) then self:toggleFullscreen() end
 
-    if Input:isPressed(Bindings.Pause) and GameState:GetCurrentState() == Enums.GameStates.InGame then
+    if not typing and Input:isPressed(Bindings.Pause) and GameState:GetCurrentState() == Enums.GameStates.InGame then
         self:togglePause()
     end
 
-    if not Gui:hasActiveInput() then
+    if not typing and not Gui:hasActiveInput() then
         if Input:isPressed(Bindings.ToggleWireframe) then
             GameState.debug.physics.drawWireframes = not GameState.debug.physics.drawWireframes
         end
@@ -586,6 +589,13 @@ function Application:handleAppInput()
         GameState.render.uiCanvas:input()
     end
 
+    return false
+end
+
+--- Whether something drawn by the app itself is taking typed text (a text field of the GUI says so
+--- through `Gui:hasActiveInput`): the app's letter hotkeys then stay out of its way.
+---@return boolean
+function Application:capturesText()
     return false
 end
 

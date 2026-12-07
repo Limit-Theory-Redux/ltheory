@@ -257,6 +257,13 @@ function PlayerController:setInputBlocked(blocked)
     self.inputBlocked = blocked
 end
 
+--- The keyboard is typing somewhere else (the map's search): no key reaches the ship, not even the
+--- travel drive's, which is otherwise read while input is blocked.
+---@param typing boolean
+function PlayerController:setTyping(typing)
+    self.typing = typing
+end
+
 --- Request the travel drive: the toggle key engages an idle drive and stops a running
 --- one, and firing stops it. Applied by the drive system on its next update.
 ---@param input ControlInputComponent
@@ -390,7 +397,7 @@ function PlayerController:update(dt)
 
     -- The drive is requested even with the map open (the ship keeps moving), but only from a camera
     -- that flies the ship: an orbit camera's ship is not controlled.
-    if manual and self:isPiloting() then self:requestDrive(input) end
+    if manual and self:isPiloting() and not self.typing then self:requestDrive(input) end
 
     -- Don't process other input when blocked (map open, menu, etc.)
     if self.inputBlocked then
