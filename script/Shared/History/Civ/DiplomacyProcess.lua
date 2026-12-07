@@ -95,7 +95,12 @@ function CivDiplomacyProcess:step(model, years)
             fa.fleet = math.max(0, sa - sb * rates.battleLoss * years)
             fb.fleet = math.max(0, sb - sa * rates.battleLoss * years)
             -- A border system falls to a side well stronger, by a chance that grows with its strength.
-            local front = fronts[key] or {}
+            -- The fronts were found before this step's conquests: a system another pair has taken since
+            -- is no longer there to take.
+            local front = {}
+            for id, system in pairs(fronts[key] or {}) do
+                if system.owner == id then front[id] = system end
+            end
             local function chance(strong, weak)
                 local ratio = strong / math.max(weak, 1e-6)
                 return math.max(self.minConquest, math.min(self.maxConquest, (ratio - rates.conquestRatio) / 2)) * years
@@ -156,7 +161,7 @@ function CivDiplomacyProcess:conquer(model, system, winner, loser, war)
         for _, s in ipairs(model.systems) do
             if s.owner == loser.id then s.owner, s.capital, count = nil, false, count + 1 end
         end
-        loser.alive = false
+        model:fall(loser)
         local ruler = model.figures[loser.ruler]
         model:record(model.Kind.Collapse, { actors = { loser.id }, figures = ruler and not ruler.died and { ruler.id } or {},
             outcome = "capital", magnitude = 1 + count, cause = conquest })

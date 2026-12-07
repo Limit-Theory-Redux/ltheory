@@ -19,7 +19,7 @@ function CivEventsProcess:step(model, years)
     for _, faction in ipairs(alive) do
         local systems = owned[faction.id]
         if not systems then
-            faction.alive = false
+            model:fall(faction)
             local ruler = model.figures[faction.ruler]
             model:record(model.Kind.Extinction, { actors = { faction.id }, figures = ruler and not ruler.died and { ruler.id } or {},
                 magnitude = 2, cause = faction.lastWar })
@@ -33,7 +33,7 @@ function CivEventsProcess:step(model, years)
             end
             if faction.brokeYears >= rates.collapseYears then
                 for _, s in ipairs(systems) do s.owner, s.capital = nil, false end
-                faction.alive = false
+                model:fall(faction)
                 local ruler = model.figures[faction.ruler]
                 model:record(model.Kind.Collapse, { actors = { faction.id }, figures = ruler and not ruler.died and { ruler.id } or {},
                     magnitude = 1 + #systems })
@@ -72,7 +72,11 @@ function CivEventsProcess:step(model, years)
         end
         ::nextFaction::
     end
-    if rng:getUniform() < rates.plagueChance * #model.systems * years then
+    -- Each system's chance a year, added up: the whole part strikes, the rest is a draw.
+    local expected = rates.plagueChance * #model.systems * years
+    local strikes = math.floor(expected)
+    if rng:getUniform() < expected - strikes then strikes = strikes + 1 end
+    for _ = 1, strikes do
         local s = model.systems[rng:getInt(1, #model.systems)]
         if s.pop > 0 then
             local toll = s.pop * rates.plagueToll
