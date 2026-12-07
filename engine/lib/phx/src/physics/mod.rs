@@ -8,6 +8,6 @@ mod wrappers;
 pub use collision_shape_type::*;
 pub use physics::*;
 pub use rigid_body::*;
-pub use shape_cache::*;
+pub(crate) use shape_cache::*;
 pub use trigger::*;
 pub use wrappers::*;
