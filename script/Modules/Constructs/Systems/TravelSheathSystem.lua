@@ -154,11 +154,12 @@ end
 ---largest on screen first, up to the quality's `maxVolumes`, none smaller than its `minPixels`
 ---(too small to see), each with as many steps as its size on screen needs; then the drive traces.
 function TravelSheathSystem:fillVolumes()
-    local volumes = RenderCoreSystem.travelVolumes
+    local volumes, trails = RenderCoreSystem.travelVolumes, RenderCoreSystem.travelTrails
     for i = #volumes, 1, -1 do volumes[i] = nil end
+    for i = #trails, 1, -1 do trails[i] = nil end
     if not next(self.sheaths) then
         -- No ship under way: only the trails near the eye.
-        self:trailVolumes(volumes, RenderCoreSystem:travelVolumeQuality(), CameraManager:getEye())
+        self:trailVolumes(trails, RenderCoreSystem:travelVolumeQuality(), CameraManager:getEye())
         return
     end
     local cfg = Config.render.travelFx.sheath
@@ -218,17 +219,17 @@ function TravelSheathSystem:fillVolumes()
             }
         end
     end
-    self:trailVolumes(volumes, q, eye)
+    self:trailVolumes(trails, q, eye)
 end
 
----Adds the drive trails nearest the eye to `volumes` as gas (`paths.near` of their ship's radii at
+---Adds the drive trails nearest the eye to `trails` (RenderCoreSystem.travelTrails) as gas (`paths.near` of their ship's radii at
 ---most, `q.maxTrails` of them, nearest first), each its stretch round its point nearest the eye
 ---(`paths.nearWindow` radii each way); `self.trailVolume` keeps how much of each trail they draw
 ---(fading to none toward `paths.near`), its ribbon the rest.
----@param volumes table[]
+---@param trails table[]
 ---@param q table The gas's quality
 ---@param eye Position
-function TravelSheathSystem:trailVolumes(volumes, q, eye)
+function TravelSheathSystem:trailVolumes(trails, q, eye)
     local weight = self.trailVolume or {}
     self.trailVolume = weight
     for t in pairs(weight) do weight[t] = nil end
@@ -246,7 +247,7 @@ function TravelSheathSystem:trailVolumes(volumes, q, eye)
     end
     table.sort(near, function(a, b) return dists[a] < dists[b] end)
     for i = 1, math.min(#near, most) do
-        if #volumes >= 12 then break end
+        if #trails >= 12 then break end
         local t = near[i]
         local r = t.radius
         local bx, by, bz = DriveTraceSystem.head(t)
@@ -265,14 +266,14 @@ function TravelSheathSystem:trailVolumes(volumes, q, eye)
             local ageA, ageB = math.min(1, t.ageA / lifeS), math.min(1, t.age / lifeS)
             local share = 1 - math.max(0, math.min(1, (dists[t] / (cfg.near * r) - 0.7) / 0.3))
             weight[t] = share
-            volumes[#volumes + 1] = {
+            trails[#trails + 1] = {
                 -- Placed at its point nearest the eye (world; the renderer makes it eye-relative).
                 x = eye.x + dx, y = eye.y + dy, z = eye.z + dz, scale = 1,
                 fx = fx, fy = fy, fz = fz, ux = ux / ul, uy = uy / ul, uz = uz / ul,
                 seed = (t.shipId % 97) * 0.731,
-                -- A trail (nz -1): its ship's radius; its stretch along it from there (lo, hi), how
-                -- far that point is from where the drive engaged, and the path's length.
-                middle = 0, length = 0, radius = r, nz = -1,
+                -- Its ship's radius; its stretch along it from there (lo, hi), how far that point is
+                -- from where the drive engaged, and the path's length.
+                middle = 0, length = 0, radius = r, nz = 0,
                 lo = { -back, on, k * l }, hi = { l, 0, 0 }, centerX = 0, centerY = 0,
                 slotX = 0, slotY = 0, nx = 1, ny = 1,
                 steps = cfg.nearSteps,

@@ -48,6 +48,7 @@ in vec3 worldDir;
 layout(std140) uniform Params {
     float time;          // seconds (wrapped)
     int volumeCount;
+    float trails;        // 1: the volumes are drive trails near the eye (their own pass), 0: ships' gas
     vec4 march;          // x a step (hull radii), y a step through empty space (steps), z the checkerboard half marched this frame (-1: all), w the residual's length (half lengths)
     vec4 atlasSize;      // xyz the hull field atlas's size (cells)
     vec4 fieldRange;     // x the lowest distance a field holds (radii), y its span; z the residual's density
@@ -248,7 +249,7 @@ vec2 cylinderSpan(vec4 cyl, vec3 F, float rad, vec3 V, float dist) {
 // (xyz its centre, w its half length) and `rad` its radius, for the fade toward its bounds.
 vec2 volumeSpan(int k, vec3 V, float dist, out vec4 cyl, out float rad) {
   vec3 o = hullPos[k].xyz;
-  if (hullSpan[k].w < -0.5) {
+  if (trails > 0.5) {
     // A drive trail: its stretch round its point nearest the eye (`fieldLo.xy` along it).
     vec3 Ft = hullFwd[k].xyz;
     rad = volumeShape[k].z;
@@ -315,7 +316,7 @@ float trailGas(int k, vec3 p, float rad, out vec3 col) {
 
 float volumeGas(int k, vec3 p, vec4 cyl, float rad, out vec3 col) {
   col = vec3(0.0);
-  if (hullSpan[k].w < -0.5) return trailGas(k, p, rad, col);
+  if (trails > 0.5) return trailGas(k, p, rad, col);
   vec3 o = hullPos[k].xyz;
   float scale = hullPos[k].w;
   vec3 F = hullFwd[k].xyz;
