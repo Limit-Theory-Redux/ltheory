@@ -70,7 +70,8 @@ are round.
 stage that draws more leaves the others as they were):
 
 1. **Placement.** Exactly `count` systems against the density field of the shape. Uniform
-   Poisson-disc samples (Bridson) cover the galaxy, `placement.candidates` (8) per system wanted; then
+   Poisson-disc samples (Bridson) cover the galaxy, `placement.candidates` (8) per system wanted (nominal: the spacing assumes a packing that holds in
+   2D, so a 3D galaxy gets about 70% of it); then
    void-and-cluster thinning removes them one at a time until `count` remain. Each candidate's energy
    is the sum over the remaining ones of `exp(-d^2 / (2 sigma^2))`, sigma `placement.sigma` (1.9)
    candidate spacings; the one whose energy most exceeds its target goes, and its share comes off its
@@ -126,7 +127,9 @@ tables) save and load it whole, so a newer generator does not change an old save
 links. `version` marks the saved format.
 
 The history model runs on it: `CivModel:fromGalaxy(graph, founders)` takes its systems, links and
-habitability, and spreads the founders' capitals over clusters. These fields are agreed with the
+habitability, and spreads the founders' capitals over clusters. History measures distance (a
+secession's farthest system) in three dimensions, so a 3D galaxy's height changes how it plays out.
+These fields are agreed with the
 history model and its loading-screen map and stay stable.
 
 ## Maps

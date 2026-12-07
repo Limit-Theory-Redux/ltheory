@@ -119,7 +119,9 @@ function GalaxyLinks.build(graph, rules, rng, context)
     for i, s in ipairs(systems) do
         if #s.links == 1 and rng:getUniform() < keepChance then kept[i] = true end
     end
-    local maxLength = ruleValue(rng, rules.maxLength, context, "galaxy.links.maxLength", math.huge) * median
+    local maxLength = ruleValue(rng, rules.maxLength, context, "galaxy.links.maxLength", math.huge)
+    -- With no length to go by (every system at one point), any length is allowed.
+    maxLength = median > 0 and maxLength * median or math.huge
     local rest = {}
     for i = 1, edges.count do
         if not inTree[i] and length[i] <= maxLength then rest[#rest + 1] = i end
@@ -149,7 +151,8 @@ function GalaxyLinks.addWild(graph, rules, rng, context)
     local n = #systems
     if n < 8 or not rules.wild then return end
     local per100 = ruleValue(rng, rules.wild, context, "galaxy.links.wild", 0)
-    local count = math.floor(per100 * n / 100 + rng:getUniform())
+    -- At most one a system: more would need most pairs, which the length and cluster rules rule out.
+    local count = math.min(math.floor(per100 * n / 100 + rng:getUniform()), n)
     local median = graph.medianLink or 1
     local minLength = (rules.wildMinLength or 4) * median
     local maxLength = (rules.wildMaxLength or 12) * median
