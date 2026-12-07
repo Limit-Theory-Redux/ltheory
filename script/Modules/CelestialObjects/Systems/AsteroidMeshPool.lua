@@ -194,7 +194,11 @@ function AsteroidMeshPool:procMesh(sizeClass, archetype, i, detail)
     return entry or nil
 end
 
---- A field profile (Config.gen.asteroidProfiles) with Default's values where it has none.
+-- Field profiles with Default's values filled in, by the profile (and by themselves)
+local resolvedProfiles = setmetatable({}, { __mode = "k" })
+
+--- A field profile (Config.gen.asteroidProfiles) with Default's values where it
+--- has none: resolved once, and returned as it is when passed again.
 ---@param profile table|string|nil
 ---@return table
 function AsteroidMeshPool.profile(profile)
@@ -202,9 +206,12 @@ function AsteroidMeshPool.profile(profile)
     if rawtype(profile) == "string" then profile = profiles[profile] end
     local base = profiles.Default
     if not profile or profile == base then return base end
-    local out = {}
+    local out = resolvedProfiles[profile]
+    if out then return out end
+    out = {}
     for k, v in pairs(base) do out[k] = v end
     for k, v in pairs(profile) do out[k] = v end
+    resolvedProfiles[profile], resolvedProfiles[out] = out, out
     return out
 end
 

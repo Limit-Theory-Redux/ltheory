@@ -37,13 +37,13 @@ void main() {
   float detail = asDetail(scale * vertPos.xyz, vertNormal, near, fdmLo, fdmHi, fdmT);
   float ao = uv.x;
 
-  // Relief finer than the mesh: grit, crests and pits on every face
   // The rock's veins (AsteroidProcMesh.bakeVeins), read through the mesh's placement
   vec3 sp = vertPos.xyz + vec3(surfA.y, surfA.y * 1.7, surfA.y * 0.6);
   vec3 vein = vec3(1e3, 1.0, 0.0);
   if (veinXform.w > 0.0) vein.xy = texture(texVeins, 0.5 * (asVeinWarp(vertPos.xyz) / veinXform.w + veinXform.xyz) + 0.5).xy;
   vein.z = asVeinCut(vein.x, vertPos.xyz);
 
+  // Relief finer than the mesh: grit, crests and pits on every face, and the veins' seams
   float relief = 0.0;
   if (near > 0.0) relief = scale * near * (asRelief(vertPos.xyz + surfA.y) + asVeinRelief(sp, vein, oreA, near));
   N = asBump(N, pos, relief); // derivatives in uniform control flow

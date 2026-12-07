@@ -38,7 +38,6 @@ void main() {
   vec4 sA = vSurfA;
   sA.y += 37.0 * vertJitter;
 
-  // Relief finer than the mesh: grit, crests and pits on every face
   // Its ore and the variant's veins (AsteroidProcMesh.bakeVeins)
   int oreIdx = int(vertOre.x + 0.5) - 1;
   bool hasOre = oreIdx >= 0 && oreIdx < AS_ORE_LOOKS && vVeinXform.w > 0.0;
@@ -58,6 +57,7 @@ void main() {
   }
 
   vein.z = asVeinCut(vein.x, vertPos.xyz); // uniform control flow (derivatives)
+  // Relief finer than the mesh: grit, crests and pits on every face, and the veins' seams
   float relief = 0.0;
   if (near > 0.0) relief = vertScale * near * (asRelief(vertPos.xyz + sA.y) + asVeinRelief(sp, vein, oreA, near));
   N = asBump(N, pos, relief); // derivatives in uniform control flow
