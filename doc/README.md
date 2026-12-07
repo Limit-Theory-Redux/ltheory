@@ -21,6 +21,7 @@
    - [Navigation orders](script/nav/navigation.md)
    - [Navigation glossary](script/nav/glossary.md)
    - [System maps](script/system-map.md)
+   - [Docked station screens](script/docked-screens.md)
    - [HmGui](../script/UI/HmGui/README.md)
    - [Sensors](script/sensors.md)
    - [HUD holograms](script/hud-holograms.md)

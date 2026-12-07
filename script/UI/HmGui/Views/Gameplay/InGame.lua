@@ -12,10 +12,8 @@ local CoreComponents      = require("Modules.Core.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local RenderComp          = require("Modules.Rendering.Components").Render
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
-local PlayerManager       = require("Modules.Player.Managers.PlayerManager")
-local PlayerTrade         = require("Modules.Player.Managers.PlayerTrade")
-local PlayerFleet         = require("Modules.Player.Managers.PlayerFleet")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
+local DockedScreen        = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
 
 -- NOTE: in-game input (pause, map, camera, autopilot) is owned by
 -- LimitTheoryRedux:onInput and the PlayerController; the In_Game view only
@@ -45,11 +43,7 @@ local hud = {
     cameraText = "", cameraAlpha = 0,
     noticeText = "", noticeAlpha = 0, -- a passing notice (`InGame:notice`), under the camera line
     dockText = "", -- the dock prompt, or the docking's phase
-    docked = false, -- docked: the station's market panel shows
-    marketTitle = "", marketStatus = "",
-    marketRows = {}, -- PlayerTradeRow[] of the docked station
-    shipOffers = {}, -- the ships the docked station sells
-    fleet = {}, -- PlayerFleetRow[]: the player's ships
+    docked = false, -- docked: the docked station screens replace the flight HUD
 }
 
 -- The keys the docking line names (the Dock and Undock bindings' keyboard keys).
@@ -58,23 +52,16 @@ local DOCK_KEY, UNDOCK_KEY = "F", "J"
 local function updateDocking()
     hud.dockText = PlayerDockingSystem:status(DOCK_KEY, UNDOCK_KEY)
     hud.docked = PlayerDockingSystem:isDocked()
-    if not hud.docked then
-        hud.marketRows, hud.shipOffers, hud.fleet = {}, {}, {}
-        return
-    end
-    local station = PlayerDockingSystem:station()
-    hud.marketRows = PlayerTrade:rows(station)
-    hud.shipOffers = PlayerFleet:offers(station)
-    hud.fleet = PlayerFleet:ships()
-    local _, used, capacity = PlayerManager:cargo()
-    local name = station and station:get(require("Modules.Core.Components.NameComponent"))
-    hud.marketTitle = name and name:getName() or "Station"
-    hud.marketStatus = string.format("%s cr   ·   hold %d / %d", tostring(math.floor(PlayerManager:credits())),
-        math.floor(used), math.floor(capacity))
+    DockedScreen.update(hud.docked and PlayerDockingSystem:station() or nil)
 end
 
 local function hudVisible()
     return InGame.hudShown and InGame.player ~= nil
+end
+
+--- The flight HUD: shown with the HUD, except while docked, where the docked screens fill the window.
+local function flightHudVisible()
+    return hudVisible() and not hud.docked
 end
 
 ------------------------------------------------------------------------------
@@ -88,7 +75,7 @@ local BOOST_SPEED_FACTOR = 1 + ShipFlightSystem.BOOST_GAIN
 -- It reads the player's ship, so it shows only while the camera is on that ship: flying it, or the
 -- orbit camera following it (not a station or another ship the orbit camera was pointed at).
 local function speedTapeVisible()
-    if not hudVisible() then return false end
+    if not flightHudVisible() then return false end
     local player = InGame.player
     return player:isPiloting() or player:getOrbitTarget() == player:getShip()
 end
@@ -440,7 +427,7 @@ local autopilotRow = UIComponent.Container {
 -- Centre, slightly above: autopilot status over the travel drive text. The
 -- autopilot line keeps a fixed height, so the drive text never moves.
 local travelBlock = UIComponent.Container {
-    visible = hudVisible,
+    visible = flightHudVisible,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
     layoutType = GuiLayoutType.Vertical,
     childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
@@ -461,7 +448,7 @@ local travelBlock = UIComponent.Container {
 }
 
 local zoneLine = UIComponent.Container {
-    visible = hudVisible,
+    visible = flightHudVisible,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
     layoutType = GuiLayoutType.Vertical,
     childrenAlign = { AlignHorizontal.Left, AlignVertical.Top },
@@ -497,7 +484,7 @@ for i = 1, MAX_OVERLAY_LINES do
 end
 
 local scenarioText = UIComponent.Container {
-    visible = function() return hudVisible() and #hud.overlayLines > 0 end,
+    visible = function() return flightHudVisible() and #hud.overlayLines > 0 end,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
     layoutType = GuiLayoutType.Vertical,
     childrenAlign = { AlignHorizontal.Left, AlignVertical.Top },
@@ -507,7 +494,7 @@ local scenarioText = UIComponent.Container {
 }
 
 local cameraLabel = UIComponent.Container {
-    visible = function() return hudVisible() and hud.cameraText ~= "" end,
+    visible = function() return flightHudVisible() and hud.cameraText ~= "" end,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
     childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
     scale = hudScale,
@@ -587,7 +574,7 @@ local pausedText = UIComponent.Container {
 
 -- The docking line, low in the middle: the dock prompt near a station, or the docking's phase.
 local dockLine = UIComponent.Container {
-    visible = function() return hudVisible() and hud.dockText ~= "" end,
+    visible = function() return flightHudVisible() and hud.dockText ~= "" end,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
     layoutType = GuiLayoutType.Vertical,
     childrenAlign = { AlignHorizontal.Center, AlignVertical.Bottom },
@@ -604,151 +591,11 @@ local dockLine = UIComponent.Container {
     },
 }
 
--- The docked station's market: a row an item (its ask, bid, a haul contract's fee for delivering
--- it, what the ship holds) with buy and sell buttons, under the player's credits and hold.
-local MARKET_ROWS = 14
-local MARKET_COLUMNS = {
-    { width = 230, text = function(row) return row.name end },
-    { width = 110, text = function(row) return row.ask and string.format("%d (%d)", row.ask, row.supply) or "-" end },
-    { width = 110, text = function(row) return row.bid and string.format("%d", row.bid) or "-" end },
-    { width = 90, text = function(row) return row.fee > 0 and string.format("+%d", row.fee) or "" end },
-    { width = 70, text = function(row) return row.held > 0 and tostring(row.held) or "" end },
-}
-local MARKET_HEADER = { "Item", "Ask (qty)", "Bid", "Contract", "Held" }
-local MARKET_TEXT = Color(0.85, 0.92, 1.0, 1.0)
-local MARKET_DIM = Color(0.55, 0.65, 0.75, 1.0)
-
-local function marketButton(index, title, act)
-    return UIComponent.Button {
-        title = title,
-        width = 64, height = 26,
-        font = { name = "Unageo-Medium", size = 16 },
-        margin = { 4, 0 },
-        color = { background = Color(0.10, 0.16, 0.22, 0.9), highlight = Color(0.20, 0.36, 0.48, 1.0) },
-        callback = function()
-            local row = hud.marketRows[index]
-            local station = PlayerDockingSystem:station()
-            if row and station then act(station, row) end
-        end,
-    }
-end
-
-local headerCells = {}
-for i, column in ipairs(MARKET_COLUMNS) do
-    headerCells[i] = UIComponent.Text {
-        text = MARKET_HEADER[i], font = "Unageo-Medium", size = 16, width = column.width, height = 26,
-        align = { AlignHorizontal.Left, AlignVertical.Default }, color = MARKET_DIM,
-    }
-end
-local marketLines = {
-    UIComponent.Text { text = function() return hud.marketTitle end, font = "Unageo-Medium", size = 26, color = MARKET_TEXT },
-    UIComponent.Text { text = function() return hud.marketStatus end, font = "Unageo-Medium", size = 18, color = MARKET_DIM },
-    UIComponent.Container { width = "fit", height = 30, layoutType = GuiLayoutType.Horizontal, contents = headerCells },
-}
-for index = 1, MARKET_ROWS do
-    local cells = {}
-    for i, column in ipairs(MARKET_COLUMNS) do
-        cells[i] = UIComponent.Text {
-            text = function()
-                local row = hud.marketRows[index]
-                return row and column.text(row) or ""
-            end,
-            font = "Unageo-Medium", size = 18, width = column.width, height = 28,
-            align = { AlignHorizontal.Left, AlignVertical.Default }, color = MARKET_TEXT,
-        }
-    end
-    cells[#cells + 1] = marketButton(index, "Buy 1", function(station, row) PlayerTrade:buy(station, row.itemId, 1) end)
-    cells[#cells + 1] = marketButton(index, "Buy 10", function(station, row) PlayerTrade:buy(station, row.itemId, 10) end)
-    cells[#cells + 1] = marketButton(index, "Sell", function(station, row) PlayerTrade:sell(station, row.itemId, row.held) end)
-    marketLines[#marketLines + 1] = UIComponent.Container {
-        visible = function() return hud.marketRows[index] ~= nil end,
-        width = "fit", height = 30, layoutType = GuiLayoutType.Horizontal, contents = cells,
-    }
-end
--- The ships the station sells: kind, price, in stock, and a buy button.
-local OFFER_ROWS = 3
-marketLines[#marketLines + 1] = UIComponent.Text {
-    visible = function() return #hud.shipOffers > 0 end,
-    text = "Shipyard", font = "Unageo-Medium", size = 20, color = MARKET_DIM,
-}
-for index = 1, OFFER_ROWS do
-    local function offer() return hud.shipOffers[index] end
-    marketLines[#marketLines + 1] = UIComponent.Container {
-        visible = function() return offer() ~= nil end,
-        width = "fit", height = 30, layoutType = GuiLayoutType.Horizontal,
-        contents = {
-            UIComponent.Text {
-                text = function()
-                    local o = offer()
-                    return o and string.format("%s  %d cr%s", o.kind, o.price, o.inStock and "" or "  (no hull in stock)") or ""
-                end,
-                font = "Unageo-Medium", size = 18, width = 520, height = 28,
-                align = { AlignHorizontal.Left, AlignVertical.Default }, color = MARKET_TEXT,
-            },
-            UIComponent.Button {
-                title = "Buy", width = 64, height = 26, font = { name = "Unageo-Medium", size = 16 }, margin = { 4, 0 },
-                color = { background = Color(0.10, 0.16, 0.22, 0.9), highlight = Color(0.20, 0.36, 0.48, 1.0) },
-                callback = function()
-                    local o, station = offer(), PlayerDockingSystem:station()
-                    if o and station then PlayerFleet:buy(station, o.kind) end
-                end,
-            },
-        },
-    }
-end
-
--- The player's ships: name, what it does, its orders (a button cycles them), what it earned.
-local FLEET_ROWS = 8
-marketLines[#marketLines + 1] = UIComponent.Text {
-    visible = function() return #hud.fleet > 0 end,
-    text = "Your fleet", font = "Unageo-Medium", size = 20, color = MARKET_DIM,
-}
-for index = 1, FLEET_ROWS do
-    local function row() return hud.fleet[index] end
-    marketLines[#marketLines + 1] = UIComponent.Container {
-        visible = function() return row() ~= nil end,
-        width = "fit", height = 30, layoutType = GuiLayoutType.Horizontal,
-        contents = {
-            UIComponent.Text {
-                text = function()
-                    local r = row()
-                    return r and string.format("%s: %s  (%d cr)", r.name, r.activity, math.floor(r.earned)) or ""
-                end,
-                font = "Unageo-Medium", size = 16, width = 520, height = 28,
-                align = { AlignHorizontal.Left, AlignVertical.Default }, color = MARKET_TEXT,
-            },
-            UIComponent.Button {
-                title = function() local r = row() return r and r.orders or "" end,
-                width = 110, height = 26, font = { name = "Unageo-Medium", size = 16 }, margin = { 4, 0 },
-                color = { background = Color(0.10, 0.16, 0.22, 0.9), highlight = Color(0.20, 0.36, 0.48, 1.0) },
-                callback = function()
-                    local r = row()
-                    if r then PlayerFleet:cycleOrders(r.ship) end
-                end,
-            },
-        },
-    }
-end
-marketLines[#marketLines + 1] = UIComponent.Text {
-    text = "J  Undock", font = "Unageo-Medium", size = 18, color = MARKET_DIM,
-}
-
-local marketPanel = UIComponent.Container {
-    visible = function() return hudVisible() and hud.docked end,
-    align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
-    layoutType = GuiLayoutType.Vertical,
-    childrenAlign = { AlignHorizontal.Right, AlignVertical.Center },
-    scale = hudScale,
-    padding = { 60, 0 },
-    contents = {
-        UIComponent.Container {
-            width = "fit", height = "fit",
-            layoutType = GuiLayoutType.Vertical,
-            padding = { 20, 16 },
-            color = { background = Color(0.02, 0.05, 0.08, 0.82) },
-            contents = marketLines,
-        },
-    },
+-- The docked station screens, over the whole window while docked (Views/Gameplay/Docked).
+local dockedScreens = UIComponent.RawInput {
+    fn = function()
+        if hudVisible() and hud.docked then DockedScreen.draw() end
+    end,
 }
 
 -- The running scenario's own HUD (Scenario.hud), drawn after the speed tape:
@@ -770,11 +617,11 @@ InGame:addContent(speedTape)
 InGame:addContent(shipPanel)
 InGame:addContent(scenarioHud)
 InGame:addContent(dockLine)
-InGame:addContent(marketPanel)
 InGame:addContent(travelBlock)
 InGame:addContent(zoneLine)
 InGame:addContent(scenarioText)
 InGame:addContent(cameraLabel)
+InGame:addContent(dockedScreens)
 InGame:addContent(noticeLabel)
 InGame:addContent(savingLabel)
 InGame:addContent(pausedText)
