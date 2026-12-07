@@ -38,7 +38,6 @@ local BeamSystem = require("Modules.Constructs.Systems.BeamSystem")
 local ExplosionEffectEntity = require("Modules.Constructs.Entities.ExplosionEffectEntity")
 local DebrisSystem = require("Modules.Constructs.Systems.DebrisSystem")
 local SalvageComponents = require("Modules.Salvage.Components")
-local Pulse = require("Legacy.GameObjects.Entities.Effects.Pulse")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 
@@ -63,8 +62,6 @@ local WeaponCombatSystem = Class("WeaponCombatSystem", function(self, world)
     -- across frames.
     self.targets = {}
     self.frame = 0
-    self.renderEntity = nil
-    self.projectileScratch = {}
     -- Death explosions still burning (ExplosionEffectSystem removes them)
     self.explosions = {}
     self.explosionCount = 0 -- for each explosion's seed
@@ -81,7 +78,6 @@ function WeaponCombatSystem:addBattery(battery)
     battery.capacitorOwnerKey = battery.capacitorOwnerKey
         or string.format("%s#%d", battery.name or "battery", self.batteryCount)
     table.insert(self.batteries, battery)
-    self:ensureRenderEntity()
     return battery
 end
 
@@ -125,44 +121,6 @@ end
 ---@return WeaponBattery[]
 function WeaponCombatSystem:getBatteries()
     return self.batteries
-end
-
----Projectiles of all batteries, drawn by one render entity.
-function WeaponCombatSystem:ensureRenderEntity()
-    if self.renderEntity and self.renderEntity:isValid() then
-        return
-    end
-    self.renderEntity = Entity.Create(
-        "WeaponProjectileEffects",
-        RenderingComponents.Render(function(_, blendMode)
-            local projectiles = self:collectProjectiles()
-            if #projectiles > 0 then
-                Pulse.Render(projectiles, {
-                    mode = blendMode,
-                    eye = CameraManager:getEye(),
-                })
-            end
-        end))
-end
-
----@return table[] the live projectiles of all batteries
-function WeaponCombatSystem:collectProjectiles()
-    local batteries = self.batteries
-    if #batteries == 1 then
-        return batteries[1].projectiles
-    end
-    local list = self.projectileScratch
-    local count = 0
-    for _, battery in ipairs(batteries) do
-        for _, projectile in ipairs(battery.projectiles) do
-            count = count + 1
-            list[count] = projectile
-        end
-    end
-    for index = #list, count + 1, -1 do
-        list[index] = nil
-    end
-    return list
 end
 
 ---The live contacts this frame, as stable candidate records.
@@ -537,11 +495,6 @@ function WeaponCombatSystem:clear()
     end
     self.explosions = {}
     self.targets = {}
-    self.projectileScratch = {}
-    if self.renderEntity and self.renderEntity:isValid() then
-        Registry:destroyEntity(self.renderEntity, Registry.DESTROY_MODE.DESTROY_CHILDREN)
-    end
-    self.renderEntity = nil
 end
 
 return WeaponCombatSystem
