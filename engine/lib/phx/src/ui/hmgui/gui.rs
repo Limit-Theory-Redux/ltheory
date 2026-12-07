@@ -7,7 +7,7 @@ use tracing::warn;
 use super::*;
 use crate::input::*;
 use crate::render::*;
-use crate::rf::Rf;
+use crate::rf::{Rf, WeakRf};
 use crate::system::*;
 
 pub struct HmGui {
@@ -107,7 +107,7 @@ impl HmGui {
         while let Some(widget_rf) = next {
             let widget = widget_rf.as_ref();
             scale *= widget.own_scale;
-            next = widget.parent.clone();
+            next = widget.parent.as_ref().and_then(WeakRf::upgrade);
         }
         scale
     }
@@ -177,7 +177,7 @@ impl HmGui {
 
         parent_container.children_hash = (parent_container.children_hash).wrapping_add(1);
 
-        let mut widget = HmGuiWidget::new(Some(parent_rf.clone()), item);
+        let mut widget = HmGuiWidget::new(Some(parent_rf.downgrade()), item);
 
         widget.hash = Hash::fnv64_incremental(
             parent_hash,
@@ -458,7 +458,13 @@ impl HmGui {
         self.set_last(self.container());
 
         // We always have a parent since since we don't call end_container for root
-        let Some(parent) = self.container().as_ref().parent.clone() else {
+        let Some(parent) = self
+            .container()
+            .as_ref()
+            .parent
+            .as_ref()
+            .and_then(WeakRf::upgrade)
+        else {
             unreachable!()
         };
 

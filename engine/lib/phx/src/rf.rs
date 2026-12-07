@@ -1,5 +1,5 @@
 use std::cell::{Ref, RefCell, RefMut};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 /// Rc/RefCell wrapper.
 ///
@@ -37,6 +37,32 @@ impl<T> Rf<T> {
     #[inline]
     pub fn ptr_eq(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.0, &other.0)
+    }
+
+    /// A handle that doesn't keep the value alive.
+    #[inline]
+    pub fn downgrade(&self) -> WeakRf<T> {
+        WeakRf(Rc::downgrade(&self.0))
+    }
+}
+
+/// Non-owning [`Rf`] handle, for links that would otherwise form a cycle.
+#[derive(Debug)]
+#[must_use]
+pub struct WeakRf<T>(Weak<RefCell<T>>);
+
+impl<T> WeakRf<T> {
+    /// The value, or `None` once every [`Rf`] to it is gone.
+    #[inline]
+    pub fn upgrade(&self) -> Option<Rf<T>> {
+        self.0.upgrade().map(Rf)
+    }
+}
+
+// Not derived, for the same reason as `Clone` for `Rf`.
+impl<T> Clone for WeakRf<T> {
+    fn clone(&self) -> Self {
+        WeakRf(self.0.clone())
     }
 }
 
