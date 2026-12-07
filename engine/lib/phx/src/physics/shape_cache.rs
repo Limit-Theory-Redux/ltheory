@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use rapier3d_f64::prelude as rp;
 use rapier3d_f64::prelude::nalgebra as na;
+use tracing::warn;
 
+use crate::engine::catch_expected;
 use crate::physics::*;
 use crate::render::*;
 
@@ -43,6 +45,36 @@ impl ShapeCache {
 
     // This function retrieves a new rp::SharedShape, either cloned from the existing cache, or
     // created from the underlying mesh data.
+    /// The convex decomposition of a mesh. The decomposition panics on some degenerate pieces (a
+    /// flat or collapsed part of a generated hull); then the mesh's convex hull stands in, or a
+    /// ball round its vertices if even that fails, so a bad mesh costs collision detail, not the
+    /// game. Those panics are caught quietly (`catch_expected`): the engine's panic hook, which
+    /// reports to Lua as fatal, stays quiet for this thread only.
+    fn convex_decomposition_or_hull(
+        vertices: &[rp::Point<rp::Real>],
+        indices: &[[u32; 3]],
+    ) -> rp::SharedShape {
+        if let Ok(shape) =
+            catch_expected(|| rp::SharedShape::convex_decomposition(vertices, indices))
+        {
+            return shape;
+        }
+        warn!(
+            "Convex decomposition failed on a mesh of {} vertices; using its convex hull",
+            vertices.len()
+        );
+        catch_expected(|| rp::SharedShape::convex_hull(vertices))
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| {
+                let radius = vertices
+                    .iter()
+                    .map(|p| p.coords.norm())
+                    .fold(0.0, rp::Real::max);
+                rp::SharedShape::ball(radius.max(1e-6))
+            })
+    }
+
     pub fn get(&mut self, scale: f32, shape_type: &CollisionShapeType) -> rp::SharedShape {
         match shape_type {
             CollisionShapeType::Box { half_extents } => rp::SharedShape::cuboid(
@@ -96,7 +128,7 @@ impl ShapeCache {
                     .or_insert_with(|| {
                         let vertices = Self::convert_vertices(scale, mesh);
                         let indices = Self::convert_indices(mesh);
-                        rp::SharedShape::convex_decomposition(&vertices, &indices)
+                        Self::convex_decomposition_or_hull(&vertices, &indices)
                     })
                     .clone()
             }

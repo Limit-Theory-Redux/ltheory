@@ -162,6 +162,7 @@ impl World {
             tracked: None,
             commitment: None,
             facing: None,
+            nose_on_course: false,
             avoidance_period: 0.0,
             next_avoidance: 0.0,
             held: None,
@@ -267,6 +268,13 @@ impl World {
     /// world.
     pub fn set_facing(&mut self, id: AgentId, point: Option<DVec3>) {
         self.agent_mut(id).facing = point;
+    }
+
+    /// Makes the agent's nose hold its course (or its facing) at all times, as an aircraft flies,
+    /// or (`false`, the default) swing onto the acceleration while it speeds up toward its course
+    /// harder than its side thrusters can. Panics if `id` isn't an agent of this world.
+    pub fn set_nose_on_course(&mut self, id: AgentId, on: bool) {
+        self.agent_mut(id).nose_on_course = on;
     }
 
     /// Sets how often the agent's avoidance runs, in seconds; 0 (the default) runs it at every
@@ -423,7 +431,14 @@ impl World {
                 .facing
                 .and_then(|point| facing_toward(&body, point))
                 .or_else(|| rest_facing(&behaviour, &body, &goal));
-            *axes = control(&body, &agent.profile, &wanted, facing, shared.gains);
+            *axes = control(
+                &body,
+                &agent.profile,
+                &wanted,
+                facing,
+                agent.nose_on_course,
+                shared.gains,
+            );
             *arrived = has_reached(
                 &body,
                 goal,

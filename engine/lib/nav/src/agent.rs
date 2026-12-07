@@ -212,6 +212,11 @@ pub(crate) struct Agent {
     pub commitment: Option<Commitment>,
     /// A world point the nose is to hold toward, instead of the behaviour's own facing.
     pub facing: Option<DVec3>,
+    /// Whether the nose holds the course (or the facing) even while the agent speeds up toward it
+    /// harder than its side thrusters can, as an aircraft flies: the main thruster bends the path
+    /// and drag takes off the old velocity, instead of the nose swinging onto the acceleration and
+    /// the agent sliding sideways through its turns.
+    pub nose_on_course: bool,
     /// Seconds between the runs of the agent's avoidance; 0 runs it at every step.
     pub avoidance_period: f64,
     /// The world's clock at which the agent's avoidance next runs; unused with a period of 0.

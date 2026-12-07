@@ -392,6 +392,39 @@ pub extern "C" fn SceneList_AddTransform(list: &mut SceneList) -> *mut SceneTran
     list.push_transform() as *mut SceneTransform
 }
 
+/// One body's transform in a single call: its cull centre and scale and its
+/// camera-relative to-world matrix, written into a new transform (what
+/// `SceneList_AddTransform` and three rigid body calls did from Lua). A body
+/// whose bounding sphere (`bound` times its scale, about its position) lies
+/// wholly behind the eye along `forward` gets none: null is returned.
+#[allow(unsafe_code, non_snake_case, improper_ctypes_definitions)]
+#[unsafe(no_mangle)]
+pub extern "C" fn SceneList_AddBody(
+    list: &mut SceneList,
+    body: &crate::physics::RigidBody,
+    eye: &crate::math::Position,
+    fx: f32,
+    fy: f32,
+    fz: f32,
+    bound: f32,
+) -> *mut SceneTransform {
+    let rel = body.get_position().v - eye.v;
+    let (cx, cy, cz) = (rel.x as f32, rel.y as f32, rel.z as f32);
+    let scale = body.get_scale();
+    if cx * fx + cy * fy + cz * fz < -bound * scale {
+        return std::ptr::null_mut();
+    }
+    let mut world = crate::math::Matrix::identity();
+    body.get_to_world_matrix_into(eye, &mut world);
+    let t = list.push_transform();
+    t.cx = cx;
+    t.cy = cy;
+    t.cz = cz;
+    t.scale = scale;
+    t.world = world.to_cols_array();
+    t as *mut SceneTransform
+}
+
 /// Survivor flags (one byte per item) of the last `prepareBucket`.
 #[allow(unsafe_code, non_snake_case, improper_ctypes_definitions)]
 #[unsafe(no_mangle)]

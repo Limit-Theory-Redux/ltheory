@@ -129,6 +129,12 @@ function RigidBody:getVelocity(result) end
 ---@param result Vec3f [out]
 function RigidBody:getVelocityA(result) end
 
+-- Sets the body's linear and angular velocity (world axes), waking it: a body that comes back
+-- into the world moving as something else moved it (a ship that was virtual), or at rest.
+---@param linear Vec3f
+---@param angular Vec3f
+function RigidBody:setVelocity(linear, angular) end
+
 -- When disabled, the object will pass through others without colliding.
 -- Physics queries still return it.
 ---@param collidable boolean
@@ -177,6 +183,13 @@ function RigidBody:getMass() end
 -- The mass of child objects does not affect the mass or inertia of the parent
 ---@param mass number
 function RigidBody:setMass(mass) end
+
+-- Sets the mass with the inertia of a solid box the size of the collider's local bounding box,
+-- its axes the body's own: a flying body turns about each of its axes on its own, as its
+-- controller assumes. The inertia a hull's shape gives can have its principal axes off the
+-- body's (a hull heavier on top: fins, towers), and a hard pitch or yaw then rolls it too.
+---@param mass number
+function RigidBody:setMassAxisAligned(mass) end
 
 -- Children return the parent position.
 ---@param result Position [out]

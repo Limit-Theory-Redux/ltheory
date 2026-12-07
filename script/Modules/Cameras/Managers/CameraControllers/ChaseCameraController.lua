@@ -28,6 +28,10 @@ local ChaseCameraController = Subclass("ChaseCameraController", CameraController
     assert(self.trailTopSpeedRatio and self.trailTopSpeedRatio > self.trailReferenceRatio,
         "ChaseCameraController: trailTopSpeedRatio must be above trailReferenceRatio")
 
+    -- How fast the camera's offset and turn close on the ship's, a second (the gap shrinks by
+    -- 1 - exp(-rate * dt) a frame): high enough that the view turns with the ship, not after it.
+    self.followRate = config.followRate or 30
+
     -- Smoothed offset from the ship and rotation (lerp targets)
     self.posT   = Position(0, 0, 0)
     self.rotT   = Quat.Identity()
@@ -128,14 +132,14 @@ function ChaseCameraController:onPreRender(dt)
     end
     self.rotT = Quat.FromLook(lookDir, shipUp)
 
-    -- Lerp smoothing (matches legacy: 1 - exp(-10 * dt)). The offset from the ship is smoothed,
-    -- not the world position: a smoothed world position trails a moving ship by speed / 10.
+    -- Lerp smoothing at `followRate`. The offset from the ship is smoothed, not the world position:
+    -- a smoothed world position trails a moving ship by speed / rate.
     if not self.initialized then
         self.offsetSmooth = offsetT
         self.rotSmooth = self.rotT
         self.initialized = true
     else
-        local lerpF = 1.0 - math.exp(-10.0 * dt)
+        local lerpF = 1.0 - math.exp(-self.followRate * dt)
         local o = self.offsetSmooth
         self.offsetSmooth = Vec3f(
             o.x + (offsetT.x - o.x) * lerpF,

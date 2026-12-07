@@ -7,7 +7,9 @@ local FlightProfileHelper = {}
 ---@param profile FlightProfile
 ---@param rb RigidBody
 function FlightProfileHelper.applyToRigidBody(profile, rb)
-    rb:setMass(profile.mass)
+    -- With a box's inertia about its own axes: a hull's shape can give an inertia whose axes are off
+    -- the body's, and its pitch and yaw would roll it too (the controller turns each axis alone).
+    rb:setMassAxisAligned(profile.mass)
     rb:setDrag(profile.linearDrag, profile.angularDrag)
     rb:setFriction(0)
     rb:setSleepThreshold(0, 0)

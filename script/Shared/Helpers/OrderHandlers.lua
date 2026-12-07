@@ -56,20 +56,14 @@ local function driftRange(shipPos, goal, floor)
     return math.max(NavConfig.goalDriftShare * shipPos:distance(goal.targetPos), floor)
 end
 
----Where a follower's slot is now: its offset from the leader's centre, in the leader's axes.
+---Where a follower's slot is now: its offset from the leader in the leader's level frame. The
+---navigation world owns the frame (`Nav.slotPoint`), so this is the point the follower flies to.
 ---@param leader Entity
 ---@param offset { x: number, y: number, z: number } Game units: right, up, forward
+---@param follower Entity
 ---@return Position
-local function slotPoint(leader, offset)
-    local body = bodyOf(leader)
-    local centre = EntityPosition.Get(leader)
-    if not body then return centre end
-    local rotation = body:getRot()
-    local right, up, forward = rotation:getRight(), rotation:getUp(), rotation:getForward()
-    return Position(
-        centre.x + right.x * offset.x + up.x * offset.y + forward.x * offset.z,
-        centre.y + right.y * offset.x + up.y * offset.y + forward.y * offset.z,
-        centre.z + right.z * offset.x + up.z * offset.y + forward.z * offset.z)
+local function slotPoint(leader, offset, follower)
+    return require("Modules.Navigation").slotPoint(leader, offset, follower) or EntityPosition.Get(leader)
 end
 
 local function dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
@@ -115,8 +109,18 @@ end
 ---@param world NavWorldComponent
 ---@param head OrderHead
 ---@param spec OrbitOrderComponent
+---A virtual ship (`DormantShipSystem`, its body out of the physics world) that a ship in the scene
+---follows or circles comes into the scene: the world tracks bodies in it.
+---@param entity Entity|nil
+local function inScene(entity)
+    if entity and entity:get(require("Modules.Presence.Components").Dormant) then
+        require("Modules.Presence").DormantShips:wake(entity)
+    end
+end
+
 local function startOrbit(world, head, spec)
     local target = Registry:getEntityById(spec:getTargetEntityId())
+    inScene(target)
     local normal = spec:getChosenNormal()
     if not normal then
         normal = orbitPlane(head.ship, target)
@@ -132,6 +136,7 @@ end
 ---@param spec FollowOrderComponent
 local function startFollow(world, head, spec)
     local leader = Registry:getEntityById(spec:getLeaderEntityId())
+    inScene(leader)
     local offset = spec:getOffset()
     world:getNav():setFollow(head.slot, bodyOf(leader), offset.x, offset.y, offset.z, head.goal.arrivalRadius)
 end
@@ -202,10 +207,10 @@ local HANDLERS = {
     },
     [Kind.Follow] = {
         spec = Components.FollowOrder,
-        goal = function(spec)
+        goal = function(spec, ship)
             local leader = Registry:getEntityById(spec:getLeaderEntityId())
             if not leader or not bodyOf(leader) then return nil end
-            return makeGoal(slotPoint(leader, spec:getOffset()), 0, NavConfig.pointArrival(), leader)
+            return makeGoal(slotPoint(leader, spec:getOffset(), ship), 0, NavConfig.pointArrival(), leader)
         end,
         key = function() return 1 end,
         drift = function(spec, goal, shipPos, ship)

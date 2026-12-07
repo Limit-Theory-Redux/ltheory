@@ -13,8 +13,9 @@ local ControlsHelp = require("Input.ControlsHelp")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 
 -- The tabs follow the start menu mockups: Interface, Graphics, Audio, Keybinding,
--- in the menu style (UI/HmGui/Styles/MenuStyle.lua). Only settings the game acts
--- on are shown. Positions are design pixels inside the panel.
+-- in the menu style (UI/HmGui/Styles/MenuStyle.lua), with HUD (when each HUD
+-- element shows, after the HUD modes mock) after Interface. Only settings the
+-- game acts on are shown. Positions are design pixels inside the panel.
 
 -- Supersampling choices (Off, 2x, 4x) as `GameState.render.superSampleRate`
 -- values (the renderer reads it every frame, user.ini keeps it).
@@ -51,7 +52,7 @@ function SettingsView:onViewClose(isPageClose)
 end
 
 local settingsCategory = 1
-local settingsCategoryNames = { "Interface", "Graphics", "Audio", "Keybinding" }
+local settingsCategoryNames = { "Interface", "HUD", "Graphics", "Audio", "Keybinding" }
 
 --- Show one of the settings tabs (1 = Interface … `getCategoryCount()`), as its
 --- nav item does. Used by the menu smoke test (`States/App/Tests/MenuSmokeTest.lua`).
@@ -178,6 +179,60 @@ local interfaceTab = flatten {
     resetButton("interface"),
 }
 
+-- HUD: a table of the HUD's elements, each with when it shows. Popup: while
+-- it has news, and the popup time after.
+local HUD_COLUMNS = { element = 101, shows = 760, showsW = 420, right = 1254 }
+
+---A HUD element's row: its name, what it is (dim, under it), and its control.
+local function hudRow(y, name, about, control)
+    return {
+        UIComponent.MenuLabel { x = HUD_COLUMNS.element, y = y, h = 40, text = name },
+        UIComponent.MenuLabel {
+            x = HUD_COLUMNS.element, y = y + 40, h = 30, size = 20, font = "regular", color = MenuStyle.color.dim,
+            text = about
+        },
+        control,
+    }
+end
+
+local shipPanelModes = { "popup", "on" }
+
+local hudTab = flatten {
+    UIComponent.MenuLabel { x = HUD_COLUMNS.element, y = 80, size = 34, text = "ELEMENT", color = MenuStyle.color.text },
+    UIComponent.MenuLabel {
+        x = HUD_COLUMNS.shows, y = 80, w = HUD_COLUMNS.showsW, size = 34, align = "center", text = "SHOWS",
+        color = MenuStyle.color.text
+    },
+    UIComponent.MenuRaw {
+        x = HUD_COLUMNS.element, y = 140, w = HUD_COLUMNS.right - HUD_COLUMNS.element, h = 4,
+        fn = function(ctx)
+            Gui:rect()
+            Gui:setFixedSize(HUD_COLUMNS.right - HUD_COLUMNS.element, MenuStyle.line(1, ctx.s))
+            Gui:setBackgroundColor(MenuStyle.color.rule)
+        end
+    },
+    hudRow(176, "Your ship", "Its hologram, shields and hull. News: a hit.", UIComponent.MenuSegmented {
+        x = HUD_COLUMNS.shows, y = 182, w = HUD_COLUMNS.showsW,
+        choices = { "Popup", "Always on" },
+        toolTip = "Popup: shows when you're hit, for the popup time.\nAlways on: always shows.",
+        getIndex = function() return GameState.ui.hudShipPanel == "on" and 2 or 1 end,
+        setIndex = function(i) GameState.ui.hudShipPanel = shipPanelModes[i] end,
+    }),
+    hudRow(286, "Popup time", "How long a popup stays after its news.", UIComponent.MenuSlider {
+        x = HUD_COLUMNS.shows, y = 256, label = "",
+        toolTip = "How long a HUD element that pops up stays after its news.",
+        min = 1, max = 15, increment = 1,
+        format = function(v) return string.format("%d s", math.floor(v + 0.5)) end,
+        get = function() return GameState.ui.hudPopupTime end,
+        set = function(v) GameState.ui.hudPopupTime = v end
+    }),
+    UIComponent.MenuLabel {
+        x = HUD_COLUMNS.element, y = 420, size = 22, font = "regular", color = MenuStyle.color.dim,
+        text = "More HUD elements, and a column per HUD mode, join this table as they're built."
+    },
+    resetButton("hud"),
+}
+
 local graphicsTab = flatten {
     dropdownRow(272, 98, 320, "Display Mode", {
         toolTip = "Windowed, borderless fullscreen (keeps the desktop's refresh rate),\nor exclusive fullscreen.",
@@ -249,6 +304,12 @@ local graphicsTab = flatten {
             GameState.render.bloom = v
             UserSettings.applyPostFx()
         end),
+    dropdownRow(272, 642, 320, "Effect Quality", {
+        toolTip = "How finely explosions are drawn.\nLower is much cheaper when an explosion fills the screen.",
+        selections = names(UserSettings.effectQualities),
+        getIndex = function() return GameState.render.effectQuality end,
+        setIndex = function(index) GameState.render.effectQuality = index end
+    }),
     dropdownRow(972, 98, 260, "Texture Quality", {
         toolTip = "Size of the planet and moon surface textures.\nShows from the next new game.",
         selections = names(UserSettings.textureQualities),
@@ -415,7 +476,7 @@ local keybindingTab = {
     },
 }
 
-local tabs = { interfaceTab, graphicsTab, audioTab, keybindingTab }
+local tabs = { interfaceTab, hudTab, graphicsTab, audioTab, keybindingTab }
 
 -- SCREEN
 

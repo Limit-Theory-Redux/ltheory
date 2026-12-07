@@ -677,6 +677,28 @@ impl RigidBody {
         Vec3::from_na(self.rigid_body.as_ref().angvel())
     }
 
+    /// Sets the body's linear and angular velocity (world axes), waking it: a body that comes back
+    /// into the world moving as something else moved it (a ship that was virtual), or at rest.
+    pub fn set_velocity(&mut self, linear: &Vec3, angular: &Vec3) {
+        let mut rb = self.rigid_body.as_mut();
+        rb.set_linvel(
+            rp::Vector::new(
+                linear.x as rp::Real,
+                linear.y as rp::Real,
+                linear.z as rp::Real,
+            ),
+            true,
+        );
+        rb.set_angvel(
+            rp::Vector::new(
+                angular.x as rp::Real,
+                angular.y as rp::Real,
+                angular.z as rp::Real,
+            ),
+            true,
+        );
+    }
+
     /// When disabled, the object will pass through others without colliding.
     /// Physics queries still return it.
     pub fn set_collidable(&mut self, collidable: bool) {
@@ -773,6 +795,28 @@ impl RigidBody {
         if !self.is_child() {
             self.collider.as_mut().set_mass(mass as rp::Real);
         }
+    }
+
+    /// Sets the mass with the inertia of a solid box the size of the collider's local bounding box,
+    /// its axes the body's own: a flying body turns about each of its axes on its own, as its
+    /// controller assumes. The inertia a hull's shape gives can have its principal axes off the
+    /// body's (a hull heavier on top: fins, towers), and a hard pitch or yaw then rolls it too.
+    pub fn set_mass_axis_aligned(&mut self, mass: f32) {
+        self.mass = mass;
+        if self.is_child() {
+            return;
+        }
+        let mut collider = self.collider.as_mut();
+        let aabb = collider.shape().compute_local_aabb();
+        let com = collider.shape().mass_properties(1.0).local_com;
+        let half = aabb.half_extents();
+        let m = mass as rp::Real;
+        let inertia = rp::Vector::new(
+            m * (half.y * half.y + half.z * half.z) / 3.0,
+            m * (half.x * half.x + half.z * half.z) / 3.0,
+            m * (half.x * half.x + half.y * half.y) / 3.0,
+        );
+        collider.set_mass_properties(rp::MassProperties::new(com, m, inertia));
     }
 
     /// Children return the parent position.

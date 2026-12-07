@@ -12,12 +12,12 @@ fn main() {
         println!("cargo::rustc-link-lib=framework=CoreHaptics");
     }
 
-    // Only for the shipped libphx.dylib: its install name, and DWARF unwind
-    // tables instead of compact unwind info. Test and bench binaries keep the
-    // default tables, without which a panic cannot unwind on macOS (a failing
-    // test aborts the whole test binary).
+    // The shipped libphx.dylib's install name. Its unwind info stays the
+    // linker's default (compact `__unwind_info`, DWARF where compact can't
+    // describe a frame): without `__unwind_info` the macOS unwinder cannot
+    // find the many functions that have only a compact entry, and a panic
+    // aborts instead of unwinding ("failed to initiate panic, error 5").
     if cfg!(target_os = "macos") {
-        println!("cargo::rustc-link-arg-cdylib=-Wl,-no_compact_unwind");
         println!("cargo::rustc-link-arg-cdylib=-Wl,-install_name,@rpath/libphx.dylib");
     }
 

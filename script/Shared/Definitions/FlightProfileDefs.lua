@@ -50,3 +50,36 @@ FlightProfile {
     maxSpeed      = ScaleConfig:toGameUnits(SOLO_MAX_SPEED, "starSystem"),
     approachGapRadii = SOLO_APPROACH_GAP_RADII,
 }
+
+---A profile in the Solo's mould: `mass` and the torque scaled with it (a heavier ship turns as a
+---lighter one does with its inertia; its size slows it further, the inertia growing with it), a top
+---speed of its own, the thrust that holds it against the same drag.
+---@param id FlightProfileId
+---@param name string
+---@param mass number kg
+---@param maxSpeedReal number m/s
+---@param turn number The torque per kilogram, relative to the Solo's (under 1 turns slower)
+local function heavier(id, name, mass, maxSpeedReal, turn)
+    local thrust = forwardThrust(mass, SOLO_LINEAR_DRAG, maxSpeedReal)
+    local torque = SOLO_TORQUE * mass / SOLO_MASS * turn
+    FlightProfile {
+        id            = id,
+        name          = name,
+        mass          = mass,
+        linearDrag    = SOLO_LINEAR_DRAG,
+        angularDrag   = SOLO_ANGULAR_DRAG,
+        thrustForward = thrust,
+        thrustRight   = thrust * SOLO_RIGHT_RATIO * 0.6,
+        thrustUp      = thrust * SOLO_UP_RATIO * 0.6,
+        torquePitch   = torque,
+        torqueYaw     = torque,
+        torqueRoll    = torque * SOLO_ROLL_RATIO,
+        maxSpeed      = ScaleConfig:toGameUnits(maxSpeedReal, "starSystem"),
+        approachGapRadii = SOLO_APPROACH_GAP_RADII,
+    }
+end
+
+-- Haulers and miners: heavy, slower, sluggish to turn and to slide.
+heavier(Enums.FlightProfile.Freighter, "Freighter", 20000, 6500, 0.7)
+-- Frigates: heavier still, the slowest, turning ponderously.
+heavier(Enums.FlightProfile.Warship, "Warship", 40000, 6000, 0.5)
