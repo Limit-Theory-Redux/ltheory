@@ -125,6 +125,10 @@ function NebulaCloudSystem:_makeCloud(planet, transform, rng, physicsWorld)
     local pos = Position(c.x + dir.x * dist, c.y + dir.y * dist * 0.3, c.z + dir.z * dist)
     cloud:get(PhysicsComponents.Transform):setPos(pos)
 
+    -- A child of its planet: it goes with the star system when the scene is torn down
+    -- (the universe is destroyed with its children), so no cloud outlives its scene
+    Registry:attachEntity(planet, cloud)
+
     local trigger = Trigger.CreateSphere(cloud:get(CelestialComponents.NebulaCloud):getBoundingRadius())
     trigger:setPos(pos)
     if physicsWorld then physicsWorld:addTrigger(trigger) end
