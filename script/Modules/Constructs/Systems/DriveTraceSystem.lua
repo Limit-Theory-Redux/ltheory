@@ -1,5 +1,7 @@
 local Registry = require("Core.ECS.Registry")
 local Physics = require("Modules.Physics.Components")
+local Constructs = require("Modules.Constructs.Components")
+local Presence = require("Modules.Presence.Components")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
 
 ---The traces travel drives leave in space (`Config.game.travelDrive.traces`): along the line a ship
@@ -50,7 +52,7 @@ end)
 function DriveTraceSystem:openPath(ship, pos, virtual)
     self:closePath(ship, nil)
     local traces = self.traces
-    if #traces >= Config.game.travelDrive.traces.max then table.remove(traces, 1) end
+    if #traces >= Config.game.travelDrive.traces.max then self:evict() end
     local rbc = Registry:hasEntity(ship) and ship:get(Physics.RigidBody)
     local path = {
         shipId = ship.id, virtual = virtual, radius = rbc and rbc:getRadius() or 0,
@@ -59,6 +61,34 @@ function DriveTraceSystem:openPath(ship, pos, virtual)
     }
     traces[#traces + 1] = path
     self.open[ship.id] = path
+end
+
+---Makes room in the ring: the oldest virtual ship's path goes first (they are many and far, and
+---nobody sees them), else the oldest.
+function DriveTraceSystem:evict()
+    local traces = self.traces
+    for i = 1, #traces do
+        if traces[i].virtual and not traces[i].ship then
+            table.remove(traces, i)
+            return
+        end
+    end
+    local oldest = table.remove(traces, 1)
+    if oldest.ship then self.open[oldest.shipId] = nil end
+end
+
+---Whether the open path `t` still follows a drive that is on: a flown ship's drive active, a virtual
+---ship's leg still a jump. A ship may stop without telling (it goes virtual or wakes mid-jump), so
+---this is checked, not only heard from `JumpEvents`.
+---@param t DriveTrace
+---@return boolean
+function DriveTraceSystem:stillUnderWay(t)
+    local ship = t.ship
+    if not Registry:hasEntity(ship) then return false end
+    local dormant = ship:get(Presence.Dormant)
+    if t.virtual then return dormant ~= nil and dormant.jumped == true end
+    local drive = ship:get(Constructs.TravelDrive)
+    return not dormant and drive ~= nil and drive:getState() == "active"
 end
 
 ---Ends `ship`'s path at `pos` (where it is, if nil).
@@ -82,8 +112,8 @@ function DriveTraceSystem:onPreSim(e)
         local t = traces[i]
         local ship = t.ship
         if ship then
-            -- An open path's newest end follows its flown ship.
-            local rbc = Registry:hasEntity(ship) and ship:get(Physics.RigidBody)
+            -- An open path's newest end follows its ship, while its drive is on.
+            local rbc = self:stillUnderWay(t) and ship:get(Physics.RigidBody)
             local body = rbc and rbc:getRigidBody()
             if body then
                 local p = body:getPos()

@@ -44,27 +44,4 @@ function NebulaCloudComponent:getDensity() return self.density end
 ---@return number world units
 function NebulaCloudComponent:getBoundingRadius() return self.boundingRadius end
 
----The cloud's density at a point relative to its centre (0 outside): the sum
----of its additive blobs' soft profiles, times what its carving blobs leave.
----@param rel Vec3f point minus the cloud's centre
----@return number
-function NebulaCloudComponent:densityAt(rel)
-    local add, keep = 0, 1
-    for _, b in ipairs(self.blobs) do
-        local dx = (rel.x - b.offset.x) / b.radii.x
-        local dy = (rel.y - b.offset.y) / b.radii.y
-        local dz = (rel.z - b.offset.z) / b.radii.z
-        local q = dx * dx + dy * dy + dz * dz
-        if q < 1 then
-            local f = (1 - q) * (1 - q) -- soft: full at the centre, 0 at the shell
-            if b.density > 0 then
-                add = add + b.density * f
-            else
-                keep = keep * (1 - math.min(1, -b.density) * f)
-            end
-        end
-    end
-    return self.density * add * keep
-end
-
 return NebulaCloudComponent
