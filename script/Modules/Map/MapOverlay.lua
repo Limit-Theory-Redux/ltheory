@@ -470,7 +470,6 @@ function MapOverlay:drawPanel(x, y, w, measure)
     local ly = MapStyle.head(x, y, w - 14 * k, title, note, accent)
     for _, l in ipairs(lines) do
         local c = l.color
-        if c and not c[4] then c = { c[1], c[2], c[3], 1 } end
         if l.color then
             DrawEx.SimpleRect(x + 14 * k, ly + rowH * 0.5 - 3 * k, 6 * k, 6 * k, MapStyle.color(c))
             MapStyle.row(x + 26 * k, ly, w - 40 * k, rowH, l[1], l[2], c)
