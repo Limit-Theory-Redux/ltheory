@@ -9,6 +9,7 @@
 --         ZoomIn, ZoomOut          four notches of the lens
 --         Orbit:<yaw>;<pitch>;<dolly>  swing the camera round the player's ship, degrees and a
 --                                  distance factor, and look at it
+--         Stats                    log the renderer's texture count and bytes
 --         ~<n>                     wait n frames
 --       e.g. "150:HidePanel,Orbit:180;10;1.3,~20,FocusCenter,Letterbox,HiResShot"
 --   LTHEORY_CINEMATIC_GAME=<frame>     starts the cinematic camera at that game frame
@@ -69,7 +70,10 @@ end
 ---@param name string
 function PhotoCaptureTest:act(name)
     local camera = PhotoModeSystem.controller
-    if name == "FocusCenter" then
+    if name == "Stats" then
+        Log.Info("PhotoCaptureTest: %d textures, %.0f MB", tonumber(Renderer:statsTextures()),
+            tonumber(Renderer:statsTextureBytes()) / 2 ^ 20)
+    elseif name == "FocusCenter" then
         PhotoModeSystem:focusAlong(camera:getPosition(), camera:getRotation():getForward())
     elseif name == "ZoomIn" or name == "ZoomOut" then
         PhotoModeSystem:zoom(name == "ZoomIn" and ZOOM_NOTCHES or -ZOOM_NOTCHES)
