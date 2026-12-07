@@ -48,6 +48,7 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field alive boolean
 ---@field brokeYears integer Years in a row the treasury could not pay its upkeep
 ---@field founded integer The year it was founded
+---@field fell integer|nil The year it fell, once it has
 ---@field culture NameCulture How its people name things
 ---@field ruler integer|nil Its ruler's figure id
 ---@field wars integer The wars it is in now
@@ -269,7 +270,7 @@ function CivModel:generate(count, founders, links)
     for id = 1, count do
         local angle, r = rng:getUniform() * 2 * math.pi, math.sqrt(rng:getUniform()) * radius
         self.systems[id] = {
-            id = id, x = math.cos(angle) * r, y = math.sin(angle) * r, links = {}, owner = nil, holdings = {},
+            id = id, x = math.cos(angle) * r, y = math.sin(angle) * r, z = 0, links = {}, owner = nil, holdings = {},
             freeStations = 0, freePop = 0, contested = false, stations = 0, pop = 0, credits = 0,
             habitability = 0.3 + 0.7 * rng:getUniform(), capital = false, danger = 0,
         }
@@ -748,6 +749,8 @@ function CivModel:run(years, stepYears)
     local target = self.year + years
     while self.year < target do
         local step = math.min(stepYears, target - self.year)
+        -- Each process sees what the ones before it changed this step (owners, fleets, treasuries),
+        -- so `territory()` is asked again by each rather than kept for the step.
         local timings = self.timings
         if timings then
             for _, process in ipairs(self.processes) do

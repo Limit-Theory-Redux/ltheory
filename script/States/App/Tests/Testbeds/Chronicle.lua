@@ -173,6 +173,7 @@ function ChronicleTest:runGalaxy(count)
     local annalsClock = TimeStamp.Now()
     local annals = History.Annals(model):compile()
     local annalsSeconds = annalsClock:getElapsed()
+    local problemsBefore = #problems
     local notable, eraCount, eraKinds = 0, 0, {}
     for _ in pairs(annals.notable) do notable = notable + 1 end
     for _, eras in pairs(annals.eras) do
@@ -182,12 +183,27 @@ function ChronicleTest:runGalaxy(count)
             if era.from > era.to then problem("an era of %s runs backwards", era.name) end
         end
     end
+    for _, e in ipairs(model.events) do
+        for _, factionId in ipairs(e.actors) do
+            local filed = false
+            local eras = annals.eras[factionId] or {}
+            for _, era in ipairs(eras) do
+                if e.year >= era.from and e.year <= era.to then filed = true break end
+            end
+            if not filed and #eras > 0 and e.year > eras[#eras].to then
+                filed = true
+                if e.kind ~= model.Kind.WarEnded then problem("event %d (%s) after faction %d's last era", e.id, e.kind, factionId) end
+            end
+            if not filed then problem("event %d (%s, year %d) is under no era of faction %d", e.id, e.kind, e.year, factionId) end
+        end
+    end
     local eraList = {}
     for kind, n in pairs(eraKinds) do eraList[#eraList + 1] = kind .. " " .. n end
     table.sort(eraList)
     Log.Info("Chronicle:   annals in %.2f s: %d notable events of %d, %d eras (%s)", annalsSeconds, notable,
         #model.events, eraCount, table.concat(eraList, ", "))
-    Log.Info("Chronicle:   checks with the annals: %d problems", #problems)
+    Log.Info("Chronicle:   checks with the annals: %d problems%s", #problems,
+        #problems > problemsBefore and (" (first: " .. problems[problemsBefore + 1] .. ")") or "")
     alive = { table.unpack(alive) }
     table.sort(alive, function(a, b)
         local na, nb = #(owned[a.id] or {}), #(owned[b.id] or {})

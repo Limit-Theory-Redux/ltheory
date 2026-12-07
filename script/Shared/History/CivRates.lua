@@ -68,7 +68,7 @@ local CivRates = {
     -- with means settles an unowned neighbouring system.
     secessionChance = 0.001,
     collapseYears = 8,
-    plagueChance = 0.002,
+    plagueChance = 0.002, -- each system's, a year
     plagueToll = 0.25,
     colonizeChance = 0.15,
 }

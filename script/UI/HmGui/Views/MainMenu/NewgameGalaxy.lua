@@ -1,9 +1,8 @@
 -- New Game's galaxy step (for a galaxy scenario): the galaxy's settings, and a live 3D preview of the
 -- galaxy the game will generate from the Universe Seed and these settings, regenerated as they change
--- (it takes milliseconds). The preview looks like the galaxy testbed's map (`UI/GalaxyMap`): systems
--- as small glowing dots in their cluster's colour, the links between them, the galaxy's haze, deep
--- space behind, the map filling its box, seen from 60 degrees. Drag it to turn and tilt it; it turns
--- slowly on its own.
+-- (it takes milliseconds). The preview is a galaxy map (`UI/GalaxyMap`): systems as small glowing
+-- dots in their cluster's colour, the links between them, the galaxy's haze, deep space behind, the
+-- map filling its box, seen from 60 degrees. Drag it to turn and tilt it; it turns slowly on its own.
 
 ---@type UIView
 local NewgameGalaxyView = UICore.View {
@@ -55,9 +54,9 @@ end
 
 ---Generates the galaxy again when the seed or a setting changed.
 local function refresh()
-    -- The step opens for galaxy scenarios; else (a capture of it) the standard galaxy.
-    local s = scenario() or {}
-    local ruleset = s.galaxy or require("Config.Gen.Rulesets").Galaxies.StandardGalaxy
+    local s = scenario()
+    if not (s and s.galaxy) then return end
+    local ruleset = s.galaxy
     local seed = GalaxySettings.galaxySeed(gameSeed())
     local g = GameState.gen.galaxy
     local key = table.concat({ tostring(seed), s.id or "", g.size, g.connection, g.clustering,
@@ -85,7 +84,7 @@ local function drawPreview()
         backdrop = true, haze = true, glow = true, tintLinks = true,
         view = VIEWS[preview.view].view, color = COLORS[preview.color].fn,
         points = "small", yaw = preview.yaw, tilt = preview.tilt,
-        tiltFlat = true, labels = true,
+        tiltFlat = true,
     })
     Imm.Border(1, x, y, w, h, MenuStyle.color.fieldBorder)
 end
@@ -125,7 +124,7 @@ function NewgameGalaxyView:onUpdate(data)
     if mouse:isDown(MouseControl.Left) then
         if preview.drag then
             preview.yaw = preview.yaw + (p.x - preview.drag.x) * 0.008
-            -- From straight above to edge-on, as the testbed's tilt.
+            -- From straight above to edge-on.
             preview.tilt = math.max(0, math.min(math.pi / 2, preview.tilt + (p.y - preview.drag.y) * 0.008))
             preview.drag = { x = p.x, y = p.y }
         elseif p.x >= x and p.x <= x + w and p.y >= y and p.y <= y + h then

@@ -615,7 +615,7 @@ end
 
 --- Generate a galaxy from `self.seed` and New Game's galaxy settings, and the universe of its start
 --- system (`UniverseManager:createGalaxy`, `createGalaxySystem`). The galaxy is plain data, kept as
---- `self.galaxy` (what a save stores: `GalaxyGraph:serialize`).
+--- `self.galaxy` (what a save stores: `GalaxyGraph:toData`).
 ---@param ruleset Ruleset A galaxy ruleset
 function LimitTheoryRedux:generateGalaxy(ruleset)
     -- The galaxy's seed: a plain number from the game's seed (as New Game's preview has it).

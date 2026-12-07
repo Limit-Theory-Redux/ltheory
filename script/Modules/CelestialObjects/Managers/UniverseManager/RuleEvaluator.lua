@@ -398,6 +398,20 @@ function RuleEvaluator.evaluate(rng, rule, context, ruleLabel)
     return rule.default or 0
 end
 
+---A rule's value, or `default` when the rule is left out or gives nothing.
+---@param rng RNG
+---@param rule Rule|nil
+---@param context GenerationContext
+---@param ruleLabel string|nil
+---@param default any
+---@return any
+function RuleEvaluator.evaluateOr(rng, rule, context, ruleLabel, default)
+    if rule == nil then return default end
+    local v = RuleEvaluator.evaluate(rng, rule, context, ruleLabel)
+    if v == nil then return default end
+    return v
+end
+
 ---@param rng RNG
 ---@param values { value: any, weight: number }[]
 ---@param overrideWeights table<integer, number>|nil
