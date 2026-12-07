@@ -44,14 +44,6 @@ local KIND_OF_POLITY = {
 local WAR_DISPOSITION, WAR_BASELINE = -0.8, -0.6
 local PEACE_BEST, PEACE_WORST, TREATY_BEST, TREATY_YEARS = 0.4, -0.3, 0.1, 30
 
----A deep copy of a plain table.
-local function copy(value)
-    if type(value) ~= "table" then return value end
-    local out = {}
-    for k, v in pairs(value) do out[k] = copy(v) end
-    return out
-end
-
 ---The history's systems by how developed they are, most stations held first (controlled ones only;
 ---stations no one holds don't count).
 ---@param model CivModel
@@ -150,7 +142,7 @@ local function scaledStations(stations, count)
     local out = {}
     for i = 1, count do
         local base = stations[(i - 1) % #stations + 1]
-        local place = copy(base)
+        local place = DeepClone(base)
         local round = math.floor((i - 1) / #stations)
         if round > 0 then place.angleDeg = (place.angleDeg or 0) + 37 * round end
         out[i] = place
@@ -182,14 +174,13 @@ function Seeder.disposition(model, a, b)
 end
 
 ---The system a game's star system takes: the galaxy's start, `systemId`, when there is one; else the
----history's `index`th most developed system.
+---history's most developed system.
 ---@param model CivModel
 ---@param systemId integer|nil
----@param index integer|nil
 ---@return CivSystem|nil
-function Seeder.systemFor(model, systemId, index)
+function Seeder.systemFor(model, systemId)
     if systemId and model.systems[systemId] then return model.systems[systemId] end
-    return Seeder.developed(model)[index or 1]
+    return Seeder.developed(model)[1]
 end
 
 ---@class HistorySeeded
@@ -204,15 +195,15 @@ end
 ---A layout for the star system that takes the history's present.
 ---@param model CivModel A history that has run
 ---@param layout EconomyLayout The system's planned economy (not changed)
----@param index integer|nil Without a galaxy: which developed system the star system takes (1, the most developed)
----@param systemId integer|nil The star system's id in the galaxy the history ran on (`GalaxyGraph.start`)
+---@param systemId integer|nil The star system's id in the galaxy the history ran on (`GalaxyGraph.start`);
+---nil without a galaxy
 ---@return EconomyLayout seeded, HistorySeeded|nil taken Nil when the history has nothing to give it
-function Seeder.seed(model, layout, index, systemId)
-    local system = Seeder.systemFor(model, systemId, index)
-    if not system or #layout.factions == 0 then return copy(layout), nil end
+function Seeder.seed(model, layout, systemId)
+    local system = Seeder.systemFor(model, systemId)
+    if not system or #layout.factions == 0 then return DeepClone(layout), nil end
     local present, settled = presentIn(model, system)
-    if #present == 0 then return copy(layout), nil end
-    local seeded = copy(layout)
+    if #present == 0 then return DeepClone(layout), nil end
+    local seeded = DeepClone(layout)
     local plans = layout.factions
 
     -- The layout's rates a station, and its chain.

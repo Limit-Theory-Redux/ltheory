@@ -108,10 +108,6 @@ function SpawnerSystem:reset()
     ---@type SpawnedStation[]
     self.stations = {}
     ---@type SpawnedShip[]
-    -- Ships lost by kind, and hulls each shipyard has sold to the factions, over the whole run: a
-    -- history (doc/script/history.md) measures their rates from them.
-    self.lost = {}
-    self.hullsSold = {}
     self.agents = {}
     ---@type Entity[]
     self.rocks = {}
@@ -652,7 +648,6 @@ function SpawnerSystem:removeShip(ship)
     local entity = ship.entity
     require("Modules.Presence").DormantShips:wake(entity)
     Log.Debug("[Spawner] %s was destroyed", ship.name)
-    self.lost[ship.kind] = (self.lost[ship.kind] or 0) + 1
     require("Modules.People.Systems.CrewSystem"):creditKill(entity)
     local body = entity:get(PhysicsComponents.RigidBody):getRigidBody()
     local p, v = body:getPos(), body:getVelocity()
@@ -841,7 +836,6 @@ function SpawnerSystem:buyHull(leader)
                 local price = Marketplace:getSuggestedAskPrice(yard, hullId)
                 if AccountManager:transfer(AccountManager:accountOf(leader), AccountManager:accountOf(yard), price, "ships") then
                     InventoryManager:remove(inventory, hullId, 1)
-                    self.hullsSold[yard.id] = (self.hullsSold[yard.id] or 0) + 1
                     return price
                 end
                 return nil
