@@ -222,9 +222,21 @@ function ComponentState.declaration(state)
     return innerOf(state).declaration
 end
 
+-- A choice is a value, or { value = ..., name = ... } to give it a name.
 local function valueOf(choice)
-    if type(choice) == "table" then return choice.value end
+    if type(choice) == "table" and choice.value ~= nil then return choice.value end
     return choice
+end
+
+-- Whether two choice values are the same: lists by their items, as an override
+-- holds a copy of the list it was set to.
+local function sameChoice(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+    if #a ~= #b then return false end
+    for i = 1, #a do
+        if not sameChoice(a[i], b[i]) then return false end
+    end
+    return true
 end
 
 local function inRange(field, key, value)
@@ -256,7 +268,7 @@ local CHECKS = {
     end,
     choice = function(key, value, field)
         for _, choice in ipairs(field.choices) do
-            if valueOf(choice) == value then return true end
+            if sameChoice(valueOf(choice), value) then return true end
         end
         return false, string.format("%s: %s is not one of its choices", key, tostring(value))
     end,

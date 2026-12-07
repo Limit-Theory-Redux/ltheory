@@ -59,18 +59,31 @@ function ComponentTree.find(contents, id)
     return found
 end
 
+-- A sentence per id that more than one component has.
+local function repeatedProblems(repeated)
+    local problems = {}
+    for _, id in ipairs(repeated) do
+        problems[#problems + 1] = "more than one component has the id " .. id
+    end
+    return problems
+end
+
 --- The overrides of the components with an id, by id: { [id] = { [key] = value } },
---- leaving out components without overrides.
+--- leaving out components without overrides. Also returns, as sentences, the
+--- ids more than one component has: only the first of those is kept.
 ---@param contents table
----@return table<string, table<string, any>>
+---@return table<string, table<string, any>> kept
+---@return string[] problems
 function ComponentTree.overrides(contents)
+    local byId, repeated = index(contents)
     local kept = {}
-    for id, component in pairs((index(contents))) do
-        if next(ComponentState.overrides(component.state)) then
-            kept[id] = ComponentState.overrides(component.state)
+    for id, component in pairs(byId) do
+        local overrides = ComponentState.overrides(component.state)
+        if next(overrides) then
+            kept[id] = overrides
         end
     end
-    return kept
+    return kept, repeatedProblems(repeated)
 end
 
 --- Makes `kept` (as `overrides` returns it) the overrides of the components
@@ -82,10 +95,7 @@ end
 ---@return string[] problems
 function ComponentTree.apply(contents, kept)
     local byId, repeated = index(contents)
-    local problems = {}
-    for _, id in ipairs(repeated) do
-        problems[#problems + 1] = "more than one component has the id " .. id
-    end
+    local problems = repeatedProblems(repeated)
     for _, component in pairs(byId) do
         ComponentState.reset(component.state)
     end

@@ -17,7 +17,7 @@ local meta = {
 ---@field addWindowToView fun(self: UIView, window: UIComponentWindow)
 ---@field addContent fun(self, component: UIComponent)
 ---@field findComponent fun(self: UIView, id: string): UIComponent|nil by id, in its components and theirs
----@field getOverrides fun(self: UIView): table<string, table> its components' overrides by id (ComponentTree)
+---@field getOverrides fun(self: UIView): table<string, table>, string[] overrides by id; ids used twice
 ---@field applyOverrides fun(self: UIView, kept: table<string, table>): string[] applies `kept`; returns misses
 ---@field input fun(self: UIView)
 ---@field update fun(self: UIView, dt: integer)
@@ -51,9 +51,9 @@ function View:new(args)
         end
 
         self.windowCount = self.windowCount + 1
-        -- assing window count as id
+        -- the window count is the window's id
         window.id = self.windowCount
-        self.contents[window.id] = window
+        table.insert(self.contents, window)
     end
 
     newView.addContent = function(self, component)
