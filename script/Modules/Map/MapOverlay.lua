@@ -186,7 +186,7 @@ function MapOverlay:draw(w, h)
     if panelH > 0 then self:drawPanel(px, py, panelW) end
     if legendH > 0 then self:drawLegend(lx, lb) end
     self:drawScale(w, h)
-    MapStyle.text("Scroll zoom    Right drag turn    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-6 or Q / E modes    / search    T 2D / 3D    V view",
+    MapStyle.text("Scroll zoom    Right drag turn    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-6 or Q / E modes    / search    X 2D / 3D    R view",
         12, 0, h - 26 * k, w, 18 * k, C.Ink3, 0.9, F.Regular, 0.5)
 end
 
@@ -230,7 +230,7 @@ function MapOverlay:drawModeBar(w)
         MapStyle.button(x, y, vw, bh, v.name:upper(), active and MapStyle.Button.Selected or MapStyle.Button.Plain, over, 12)
         self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = vw, h = bh, action = function() view:setView(i) end }
     end
-    MapStyle.text("V  VIEW", 10, vx, y + bh + 4 * k, #view.VIEWS * vw, 16 * k, C.Ink3, 1, F.Number, 1)
+    MapStyle.text("R  VIEW", 10, vx, y + bh + 4 * k, #view.VIEWS * vw, 16 * k, C.Ink3, 1, F.Number, 1)
     -- 2D or 3D, left of the views.
     local dw = math.floor(44 * k)
     local dx0 = vx - math.floor(12 * k) - 2 * dw
@@ -242,7 +242,7 @@ function MapOverlay:drawModeBar(w)
         MapStyle.button(x, y, dw, bh, label, active and MapStyle.Button.Selected or MapStyle.Button.Plain, over, 12)
         self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = dw, h = bh, action = function() view:setFlat(i == 1) end }
     end
-    MapStyle.text("T", 10, dx0, y + bh + 4 * k, 2 * dw, 16 * k, C.Ink3, 1, F.Number, 1)
+    MapStyle.text("X", 10, dx0, y + bh + 4 * k, 2 * dw, 16 * k, C.Ink3, 1, F.Number, 1)
     self:place(dx0 - 4, 10, vx - dx0 + #view.VIEWS * vw + 8, bh + 30 * k)
     local mode = modes[view.mode]
     if mode.hint then MapStyle.text(mode.hint, 12, 0, y + bh + 6 * k, w, 18 * k, C.Ink3, 1, F.Regular, 0.5) end
