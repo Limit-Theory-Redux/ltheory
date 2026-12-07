@@ -20,7 +20,7 @@ From the user's answers on the history design:
 2. **Reproducible, then varied.** The start is reproducible from the seed; once the game is live,
    the history varies with what happens in it.
 3. **Two scales, connected both ways.** The galaxy and each star system, with several factions in a
-   system (#490).
+   system.
 4. **Civilized space emerges** from how hard settling is, or from a setting.
 5. **History leaves things to find:** chronicles, data, old research, points of interest, and
    explanations such as a faction's cradle world.
@@ -152,7 +152,7 @@ Windows and rates are defaults; every one is config.
 | `territory.stations` | gauge | faction, system, station kind | spawner's stations | last |
 | `territory.stationBuilt` | event | faction, system, kind | station spawned by a project | count |
 | `territory.population` | gauge | faction, system | colonies (from people and colonies, once they exist) | last |
-| `territory.traffic` | counter | system, link | jumps between systems (with #466's travel) | sum |
+| `territory.traffic` | counter | system, link | jumps between systems (with the travel drive) | sum |
 
 ### 3.5 The player
 
@@ -488,8 +488,8 @@ The strategic state must survive future game updates without breaking: later rel
 and remove signals, effects and model rules, and saved games and running campaigns keep working
 through chained migrations.
 
-There is one scheme for everything a save stores: the binary savegame system's (`feat/savegame`,
-documented in `doc/script/savegame.md` and `ai/savegame.md` there). The strategic layer uses it as
+There is one scheme for everything a save stores: the binary savegame system's (documented in
+`doc/script/savegame.md` and `ai/savegame.md`). The strategic layer uses it as
 any other module does:
 
 - Every saved thing is a **kind**: a stable string id with an integer schema version, starting at 1
@@ -572,7 +572,7 @@ These sit on top of the save scheme's per-kind versions:
 5. **A rule referring to a missing signal:** the rule is disabled for this game with a warning, and
    the quantity keeps its value.
 6. **A directive of a kind that no longer exists:** cancelled at load; its project is closed and its
-   escrow returned to the account that paid it (the payer rule of #456's `ProjectManager`).
+   escrow returned to the account that paid it (the payer rule of `ProjectManager`).
 7. **A decision kind whose effector is missing:** its directives stay issued (not applied) until an
    effector exists, and expire normally.
 8. **Mods missing at load:** their signals as in 3, their directives as in 6.
@@ -695,19 +695,18 @@ The budget is in section 4.7. How it holds at 1–2k ships:
 
 ## 11. Phased delivery
 
-Each phase is a draft PR stacked on the one before, starting on `feat/history-holdings` (#490), so the
-history PRs stay one stack. Each phase ends with its tests passing and is useful on its own.
+Each phase builds on the one before, ends with its tests passing, and is useful on its own.
 
-| # | Branch | What | Done when |
-|---|---|---|---|
-| 1 | `feat/strategy-signals` | `Modules/Strategy` skeleton; `SignalRegistry` with schema validation; `emit`, counters, gauges, the sampler and its budget; the fold and snapshot; the first sources (ledger, trades, damage, losses, stations, fleets); the inspector's signals page | windows fill in EconomyGame within budget at 2k ships |
-| 2 | `feat/strategy-mind` | `StrategyMapping` (identities); the model resident in the `StrategicMind` worker with the inline fallback; the tick; restrict rules (expressions, modes, authority); the journal; the inspector's model page | live losses and trades move the model's holdings, treasury and tension in a testbed; replay reproduces a run |
-| 3 | `feat/strategy-save` | the strategic kinds of 7.1 in the binary savegame system (`SaveSchema.component`/`transient`, `SaveGame.section`, `SaveGame.rng`, `SaveMigrations.register`/`rename`, in `Modules/Strategy/Save.lua`, on `feat/savegame`): renames, tombstones, deprecation; fixture saves; the release check of 7.5. Stacked on `feat/savegame` | every rule in 7.3 and 7.5 has a passing test, and the fixture of each version loads |
-| 4 | `feat/strategy-agenda` | the agenda process; decision records with reasons; `DecisionRegistry` and its proposers for the first kinds | decisions about live systems are recorded, with reasons, and not applied by the model |
-| 5 | `feat/strategy-directives` | `DirectiveSystem`, `EffectRegistry`, the project, relations and posture effectors; `FactionPostureComponent` read by the job planner and combat agents; outcome signals; hand-back when a system goes off-screen | the integration tests of section 10 pass |
-| 6 | `feat/strategy-player` | the player's signals, standing and deeds in the chronicle | the player's raids and aid change standing and appear in the chronicle |
-| 7 | `feat/strategy-live-config` | override layers, `Strategy.set` and reload, mod manifests, namespacing | a weight changed live takes effect at the next tick; a mod adds a signal and a rule |
-| 8 | `feat/strategy-discovery` | discovery signals with the remnants of `history.md` section 4; research signals once research exists | finding a remnant is recorded and changes the finder's standing with its faction's heirs |
+| # | What | Done when |
+|---|---|---|
+| 1 | `Modules/Strategy` skeleton; `SignalRegistry` with schema validation; `emit`, counters, gauges, the sampler and its budget; the fold and snapshot; the first sources (ledger, trades, damage, losses, stations, fleets); the inspector's signals page | windows fill in EconomyGame within budget at 2k ships |
+| 2 | `StrategyMapping` (identities); the model resident in the `StrategicMind` worker with the inline fallback; the tick; restrict rules (expressions, modes, authority); the journal; the inspector's model page | live losses and trades move the model's holdings, treasury and tension in a testbed; replay reproduces a run |
+| 3 | the strategic kinds of 7.1 in the binary savegame system (`SaveSchema.component`/`transient`, `SaveGame.section`, `SaveGame.rng`, `SaveMigrations.register`/`rename`, in `Modules/Strategy/Save.lua`): renames, tombstones, deprecation; fixture saves; the release check of 7.5 | every rule in 7.3 and 7.5 has a passing test, and the fixture of each version loads |
+| 4 | the agenda process; decision records with reasons; `DecisionRegistry` and its proposers for the first kinds | decisions about live systems are recorded, with reasons, and not applied by the model |
+| 5 | `DirectiveSystem`, `EffectRegistry`, the project, relations and posture effectors; `FactionPostureComponent` read by the job planner and combat agents; outcome signals; hand-back when a system goes off-screen | the integration tests of section 10 pass |
+| 6 | the player's signals, standing and deeds in the chronicle | the player's raids and aid change standing and appear in the chronicle |
+| 7 | override layers, `Strategy.set` and reload, mod manifests, namespacing | a weight changed live takes effect at the next tick; a mod adds a signal and a rule |
+| 8 | discovery signals with the remnants of `history.md` section 4; research signals once research exists | finding a remnant is recorded and changes the finder's standing with its faction's heirs |
 
 Phases 1 and 2 are needed before any decision changes the game. Phase 3 should land before players
 keep long games, since it fixes the saved format.
