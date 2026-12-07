@@ -1,6 +1,5 @@
 local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
-local Items = require("Shared.Registries.Items")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local ProjectComponent = require("Modules.Projects.Components.ProjectComponent")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
@@ -49,17 +48,18 @@ function PlayerContracts:open()
         if c and data.ownerId ~= (PlayerManager:getPlayer() or {}).id and ProjectMethods.mayTake(data, ship) then
             local row = { kind = c.kind, project = project, owner = nameOf(data.ownerId), playable = false, pay = 0 }
             if c.kind == "haul" and c.fee > 0 then
-                local definition = Items:getDefinition(c.item)
                 row.pay, row.playable = c.fee, true
                 -- What it pays in all: the fee for the units still wanted, as far as the ship's hold
                 -- carries them (by mass).
+                local definition = require("Shared.Registries.Items"):getDefinition(c.item)
                 local wanted = ProjectMethods.stillWanted(data)
                 local inventory = ship:get(require("Modules.Economy.Components").Inventory)
                 local mass = definition and definition.mass or 1
                 local room = inventory and math.floor(inventory:getCapacity() / math.max(mass, 1e-6)) or wanted
                 row.units = math.min(wanted, room)
                 row.total = row.units * c.fee
-                row.text = string.format("Deliver %s to %s: +%d a unit over its bid", definition and definition.name or c.item,
+                row.text = string.format("Deliver %s to %s: +%d a unit over its bid",
+                    require("Modules.Player.Managers.PlayerTrade"):itemName(c.item),
                     nameOf(c.station), c.fee)
             elseif c.kind == "bounty" then
                 row.pay, row.playable = c.payout, true
@@ -147,11 +147,25 @@ end
 ---@param takers string|nil `ProjectDefs.Takers`; anyone by default
 ---@return Entity|nil project
 function PlayerContracts:escortMe(seconds, budget, takers)
+    local spec = self:escortSpec(seconds, budget, takers)
+    return spec and self:create(spec)
+end
+
+---The spec of an Escort project for the ship the player flies, as `escortMe` sets it: it fails when
+---the ship is gone, and (with `giveUpAt`) at that economy time.
+---@param seconds number
+---@param budget number
+---@param takers string|nil `ProjectDefs.Takers`; anyone by default
+---@param giveUpAt number|nil
+---@return table|nil spec Nil with no ship
+function PlayerContracts:escortSpec(seconds, budget, takers, giveUpAt)
     local ship = PlayerManager:getShip()
     if not ship then return nil end
     local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
-    return self:create({ kind = "Escort", budget = budget, takers = takers,
-        target = { ward = ship.id, untilTime = now + seconds }, failIf = { "Gone", entity = ship.id } })
+    local failIf = { "Gone", entity = ship.id }
+    if giveUpAt then failIf = { "Any", failIf, { "After", time = giveUpAt } } end
+    return { kind = "Escort", budget = budget, takers = takers,
+        target = { ward = ship.id, untilTime = now + seconds }, failIf = failIf }
 end
 
 ---The player's projects, open or ended (until forgotten).
