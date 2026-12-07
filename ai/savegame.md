@@ -46,8 +46,8 @@ The format and the rules for adding components, fields and migrations are in
    chain one version at a time and are never edited once released. Each section and component kind
    is required or optional: an older game refuses a save whose required parts it can't read, before
    tearing down the running game and with the reasons (`SaveGame.check`), and loads the rest of
-   one whose optional parts it can't read, keeping those parts and writing them back with their
-   entity references remapped (`SaveOrphans`, `save.remap`), so the newer game finds them intact.
+   one whose optional parts it can't read, skipping and reporting those parts (they are not written
+   back: the game is unreleased, and no older game has to hand a newer one's data back).
    Content is saved by name, with aliases for renames and reports for what is gone; the header
    names the oldest reader, and each section its compression and encoding, so the format can change.
    Saves from every generation are kept as fixtures and loaded by every test run

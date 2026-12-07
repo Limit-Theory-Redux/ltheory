@@ -1,6 +1,7 @@
 local DrawEx = require('UI.DrawEx')
 local GalaxyMap = require('UI.GalaxyMap')
 local Narrator = require('Shared.History.Narrator')
+local NameCulture = require('Shared.History.NameCulture')
 
 -- Design: doc/script/history.md
 
@@ -52,6 +53,19 @@ end
 function HistoryTimelapse:skip()
     if self.elapsed >= self.seconds then self.done = true end
     self.elapsed = math.max(self.elapsed, self.seconds)
+end
+
+-- What skips it: a click, Space, Enter or Escape.
+local SKIP = { Button.MouseLeft, Button.KeyboardSpace, Button.KeyboardEnter, Button.KeyboardEscape }
+
+---Skips (`skip`) when a skip button (a click, Space, Enter or Escape) was pressed this frame.
+function HistoryTimelapse:handleInput()
+    for _, button in ipairs(SKIP) do
+        if Input:isPressed(button) then
+            self:skip()
+            return
+        end
+    end
 end
 
 ---The frame now and the next, and how far between them.
@@ -141,7 +155,7 @@ function HistoryTimelapse:draw(x, y, w, h)
                 cx, cy = cx + sx, cy + sy
             end
             cx, cy = cx / #entry.list, cy / #entry.list
-            local name = (model.factions[entry.id].name:gsub("^the ", ""))
+            local name = NameCulture.shortName(model.factions[entry.id].name)
             DrawEx.TextAdditive(FONT, name, 16, cx - 120, cy - 10, 240, 20, 1, 1, 1, 0.95, 0.5, 0.5)
         end
     end
@@ -150,7 +164,7 @@ function HistoryTimelapse:draw(x, y, w, h)
     local leader = order[1] and model.factions[order[1].id]
     local era = leader and self:eraOf(leader.id, frame.year)
     if era then
-        DrawEx.TextAdditive(FONT, string.format("%s: %s", (leader.name:gsub("^the ", "")), era), 18, x + 260, y + 26, 700, 30,
+        DrawEx.TextAdditive(FONT, string.format("%s: %s", NameCulture.shortName(leader.name), era), 18, x + 260, y + 26, 700, 30,
             0.7, 0.75, 0.85, 1, 0, 0.5)
     end
     -- The legend.
@@ -161,7 +175,7 @@ function HistoryTimelapse:draw(x, y, w, h)
         local entry = order[i]
         local r, g, bb = factionColor(entry.id)
         DrawEx.SimpleRect(lx, ly + 5, 14, 14, Color(r, g, bb, 1))
-        DrawEx.TextAdditive(FONT, string.format("%s (%d)", (model.factions[entry.id].name:gsub("^the ", "")), #entry.list), 15,
+        DrawEx.TextAdditive(FONT, string.format("%s (%d)", NameCulture.shortName(model.factions[entry.id].name), #entry.list), 15,
             lx + 22, ly, 360, 24, 0.9, 0.92, 0.96, 1, 0, 0.5)
         ly = ly + 24
     end

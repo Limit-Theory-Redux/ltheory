@@ -53,10 +53,12 @@ function CivInvestmentProcess:step(model, years)
             faction.fleet = math.max(faction.fleet, wanted)
             faction.brokeYears = 0
         else
-            -- It replaces what it can; the rest of the fleet is lost.
+            -- It pays what it can: for the losses first, and a fleet shrinks by the share of them it
+            -- can't replace (`lost` is the fleet many times over a year); anything past them builds.
             local afford = faction.treasury / rates.hullCost
             faction.treasury = 0
-            faction.fleet = math.max(0, math.min(wanted, faction.fleet - lost + afford))
+            local kept = afford < lost and faction.fleet * afford / lost or faction.fleet + afford - lost
+            faction.fleet = math.max(0, math.min(wanted, kept))
             faction.brokeYears = faction.brokeYears + years
         end
         local research = rates.researchShare * (model:fromOrigin(faction, model.Origin.Prospector) and self.prospectorResearch or 1)

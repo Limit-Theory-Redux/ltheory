@@ -27,11 +27,10 @@ a scenario overrides any part of it the way it overrides a system ruleset:
 | `spacing` | light years between neighbours, about; the radius follows from it |
 | `shape`, `shapes` | the drawn shape and, per shape, the terms of its density field |
 | `placement.*` | candidates per system, the thinning's sigma, how much the density counts |
-| `links.*` | links each system wants, the hull rule, dead ends, walk order, longest link, wild links |
+| `links.*` | links each system wants, the hull rule, dead ends, longest link, wild links |
 | `clusters.*` | systems per cluster, the smallest cluster, how much gaps count against even splits |
 | `fields.*` | habitability, danger and resources by kind (terms of a field each) |
 | `systems.ruleset` | each system's ruleset, by what is known of the system |
-| `systems.start` | where a game starts (default: the most habitable system with two links) |
 
 New conditions let rules depend on where a system lies (`Enums.Gen.Condition`): `Density`,
 `GalacticRadius`, `Habitability`, `Danger`, `ClusterSize`, `SystemCount` (by `ranges`), `Region`
@@ -70,8 +69,6 @@ are round.
 `GalaxyGenerator.generate(ruleset, seed)` runs in stages, each from its own seed drawn up front (a
 stage that draws more leaves the others as they were):
 
-The placement and the links follow Cornflakes's process from the team's design discussion.
-
 1. **Placement.** Exactly `count` systems against the density field of the shape. Uniform
    Poisson-disc samples (Bridson) cover the galaxy, `placement.candidates` (8) per system wanted; then
    void-and-cluster thinning removes them one at a time until `count` remain. Each candidate's energy
@@ -96,7 +93,8 @@ The placement and the links follow Cornflakes's process from the team's design d
    apart, in different clusters; off unless New Game's Wild links turns them on), then the cluster graph: which clusters links join, with those links.
 4. **Fields.** Habitability, danger and resource richness by kind, sampled at each system from fields
    over the galaxy, each scaled so its richest system has 1.
-5. **Systems.** Each system's ruleset and seed, and the start system.
+5. **Systems.** Each system's ruleset and seed, and the start system (the most habitable one with
+   at least two links).
 6. **Names.** Each cluster's people name things their own way, drifted from the galaxy's
    (`NameCulture`), so a cluster's systems sound alike; names are unique.
 
@@ -120,12 +118,11 @@ lies names its region (Core, Bar, Arms, Disc, Ring, Clusters; Halo where the den
 - `links[i]`: `a < b`, `length`, `kind` (`tree`, `extra`, `wild`);
 - `clusters[id]`: `name`, centre, `systems`, `links` (neighbouring clusters);
 - `clusterLinks[i]`: `a < b`, `length`, `links` (the system links joining them): the top level for
-  hierarchical pathfinding (`clusterPath`) and the AI;
+  hierarchical pathfinding (`path` over `clusters`) and the AI;
 - `start`, `radius`, `dims`, `shape`, `seed`, `ruleset`.
 
 It is deterministic from the seed, but a game keeps what was generated: `toData`/`fromData` (plain
-tables) and `serialize`/`deserialize` (text) save and load it whole, so a newer generator does not
-change an old save. Lengths, clusters and the cluster graph are rebuilt from the saved systems and
+tables) save and load it whole, so a newer generator does not change an old save. Lengths, clusters and the cluster graph are rebuilt from the saved systems and
 links. `version` marks the saved format.
 
 The history model runs on it: `CivModel:fromGalaxy(graph, founders)` takes its systems, links and
@@ -146,7 +143,7 @@ The rules, links, clusters, fields and the graph are Lua; field sampling, placem
 triangulation are in the engine, because the game layer's Lua runs interpreted on some platforms
 (LuaJIT's JIT is off on Apple Silicon). The testbed's bench (`LTHEORY_GALAXY_BENCH=25,100,1000`)
 times each stage. On an M1 Air: 1,000 systems in about 120 ms flat and 230 ms in 3D; 100 systems in
-11 ms and 16 ms. The text save of 1,000 systems is about 465 kB.
+11 ms and 16 ms. The save of 1,000 systems, written as Lua source, is about 465 kB.
 
 ## The testbed
 

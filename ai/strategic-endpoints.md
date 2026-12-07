@@ -20,7 +20,7 @@ From the user's answers on the history design:
 2. **Reproducible, then varied.** The start is reproducible from the seed; once the game is live,
    the history varies with what happens in it.
 3. **Two scales, connected both ways.** The galaxy and each star system, with several factions in a
-   system (#490).
+   system.
 4. **Civilized space emerges** from how hard settling is, or from a setting.
 5. **History leaves things to find:** chronicles, data, old research, points of interest, and
    explanations such as a faction's cradle world.
@@ -152,7 +152,7 @@ Windows and rates are defaults; every one is config.
 | `territory.stations` | gauge | faction, system, station kind | spawner's stations | last |
 | `territory.stationBuilt` | event | faction, system, kind | station spawned by a project | count |
 | `territory.population` | gauge | faction, system | colonies (from people and colonies, once they exist) | last |
-| `territory.traffic` | counter | system, link | jumps between systems (with #466's travel) | sum |
+| `territory.traffic` | counter | system, link | jumps between systems (with the travel drive) | sum |
 
 ### 3.5 The player
 
@@ -325,24 +325,10 @@ bound.
 
 ### 5.2 Restrict: observations into the model
 
-A **rule** maps signals to a model quantity:
-
-```lua
-{ id = "holdings.stations.live", version = 1,
-  target = "holding.stations",          -- a model quantity, by path, per (system, faction)
-  from = { "territory.stations" },      -- signals it reads
-  when = "live",                        -- live systems only
-  mode = "set",                         -- set | nudge | add
-  expr = "sum(territory.stations[faction, system, *])",
-  bounds = { 0, "model.maxStations(system)" } }
-
-{ id = "war.weariness.losses", version = 1,
-  target = "faction.weariness",
-  from = { "combat.shipLost", "combat.stationLost" },
-  mode = "add",
-  expr = "0.02 * count(combat.shipLost[faction]) + 0.3 * count(combat.stationLost[faction])",
-  weight = "tuning.weariness" }         -- a live-tunable weight (section 6.4)
-```
+A **rule** maps signals to a model quantity, per (system, faction) or per faction: it reads the
+signals it names and changes the quantity in one of three modes, within the quantity's bounds. A
+rule is a Lua function registered by id (`RuleRegistry`), which gets the snapshot and the model and
+returns its changes.
 
 - **Modes.** `set` makes the observed value the model's (authoritative live facts such as station
   counts). `nudge` moves the model toward the observation by a share a tick (`x += k · (obs − x)`),
@@ -351,10 +337,6 @@ A **rule** maps signals to a model quantity:
 - **Authority.** Per quantity and per system: in a live system the live state is authoritative for
   what exists there (stations, ships present); the model stays authoritative for what only it
   represents (relations, research, ambitions, off-screen systems).
-- **Expressions.** A small, safe expression language over signal windows (sum, count, mean, max,
-  last, ratios, clamps, the model's own read-only quantities), compiled once when the rule is loaded.
-  A rule needing more registers a Lua function by id (`fn = "rules.tension.fromDamage"`), which gets
-  the snapshot and the model, and returns changes.
 - **Order.** Rules apply in a declared order (`after = { ... }`), then the model steps.
 
 The first rules, as the history plan names them:
@@ -441,10 +423,9 @@ over model years.
 
 - Each entry has a namespaced id (`core/combat.shipLost`, `mymod/econ.smuggling`), a version and a
   doc line. The core's ids carry no prefix in its own files and are `core/` once loaded.
-- Code is registered by id in Lua (`Strategy.registerSampler(id, fn)`), and the tables name it. A table
-  can name code that a mod registers.
+- Code is registered by id in Lua (`Strategy.registerSampler(id, fn)`), and the tables name it.
 - **Validation at load.** Every entry is checked against its schema: keys known, fields typed,
-  referenced ids registered, expressions compiled. A bad entry is rejected with its reason and the
+  referenced ids registered. A bad entry is rejected with its reason and the
   rest load; nothing half-loads.
 
 ### 6.2 Adding a source, an effect or a rule
@@ -453,32 +434,9 @@ over model years.
   register a sampler). No core change.
 - **An effect:** register an effector for a decision kind; existing decisions use it as soon as the
   `EffectRegistry` entry names it.
-- **A model rule:** add a restrict rule (data, or data naming a function).
+- **A model rule:** register a restrict rule's function.
 - **A decision kind:** a `DecisionRegistry` entry with a proposer function that reads the model and
   returns candidate decisions with scores; the agenda picks among all proposers' candidates.
-
-### 6.3 Mods
-
-A mod brings a manifest listing its signal, rule, decision and effect files and the code it
-registers. Mods load after the core, in a declared order; a mod may override a core entry's tunable
-fields (weights, windows, rates) by id, but not replace its keys or meaning (that would be a new id).
-Saves record which mods and versions their strategic state came from (section 7.4).
-
-### 6.4 Changing things on the fly
-
-**Layers**, each overriding the one before, per entry and field:
-
-1. the core's defaults (`script/Config/Strategy/`);
-2. mods;
-3. the scenario or New Game settings;
-4. the save's own overrides (a game tuned mid-play keeps its tuning);
-5. live developer overrides (the inspector, or `Strategy.set("tuning.weariness", 0.03)` from the
-   console).
-
-**When changes apply:** at the next tick boundary. Weights, windows, rates and enable flags change
-live. A change to a rule's expression recompiles it; if that fails, the old one stays and the error
-is shown. **Reload** (`Strategy.reload()`, a dev key) re-reads the config files, validates them,
-and swaps the registries at the tick boundary.
 
 ---
 
@@ -488,8 +446,8 @@ The strategic state must survive future game updates without breaking: later rel
 and remove signals, effects and model rules, and saved games and running campaigns keep working
 through chained migrations.
 
-There is one scheme for everything a save stores: the binary savegame system's (`feat/savegame`,
-documented in `doc/script/savegame.md` and `ai/savegame.md` there). The strategic layer uses it as
+There is one scheme for everything a save stores: the binary savegame system's (documented in
+`doc/script/savegame.md` and `ai/savegame.md`). The strategic layer uses it as
 any other module does:
 
 - Every saved thing is a **kind**: a stable string id with an integer schema version, starting at 1
@@ -532,8 +490,7 @@ any other module does:
 | `StrategicIdentityComponent`, `FactionPostureComponent` | components | the model faction id; the posture weights | – |
 | `ai.mapping` | section | live ↔ model faction pairs (live factions through `ctx:refOf`), the next model faction id | the reverse maps |
 | `ai.model` (generator) | `SaveGame.rng` | the model stream's state | – |
-| `ai.overrides` | section | the save's tuning layer (6.4), by entry id and field | – |
-| `ai.registry` | section | the registry fingerprint, the mods and their versions, the tick and its time mapping | – |
+| `ai.registry` | section | the registry fingerprint, the tick and its time mapping | – |
 | `ai.journal` | section, optional | the last N ticks' snapshots and directives (8.2) | – |
 
 The signals' registry itself (definitions, rules, effects) is code and config, not saved: a save holds
@@ -548,9 +505,9 @@ These sit on top of the save scheme's per-kind versions:
 - **Registry ids are forever.** A removed signal, rule, decision or effect leaves a **tombstone** in
   its registry: `{ id = ..., retired = "0.6", reason = "..." }`. Ids are never reused, so a save's
   `ai.signals.<id>` never means two things.
-- **Renames** are a new id with `renamedFrom = "old.id"`. The save side is
-  `SaveMigrations.rename(old, new)`; a rename that also reshapes the data adds a migration step on the
-  new kind (`ctx` reaches other kinds' loaded data). Mods' overrides follow the alias.
+- **Renames** are a new id with `renamedFrom = "old.id"`. The save system has no kind renames yet:
+  the first one adds them (and, if it reshapes data, a way for a migration to read the old kind).
+  Mods' overrides follow the alias.
 - **Additive changes** (a new field) need no version bump: the field's default fills old records.
 - **Breaking changes** bump the kind's version and register its step:
   `SaveMigrations.register("ai.signals.combat.shipLost", 1, function(data, ctx) ... end)`, returning
@@ -565,17 +522,16 @@ These sit on top of the save scheme's per-kind versions:
 2. **`ai.model.civ` skipped** (too new, or no path): the strategic layer starts fresh from the
    galaxy and the seed's history, and the load report says so. Nothing crashes, and the live game is
    unaffected.
-3. **A signal the save has but the game doesn't** (retired, or a missing mod's): its kind is
+3. **A signal the save has but the game doesn't** (retired): its kind is
    skipped and reported, and no rule reads it.
 4. **A signal the game has but the save doesn't:** an empty window; rules reading it see their
    defaults, so a new signal ramps in over its window.
 5. **A rule referring to a missing signal:** the rule is disabled for this game with a warning, and
    the quantity keeps its value.
 6. **A directive of a kind that no longer exists:** cancelled at load; its project is closed and its
-   escrow returned to the account that paid it (the payer rule of #456's `ProjectManager`).
+   escrow returned to the account that paid it (the payer rule of `ProjectManager`).
 7. **A decision kind whose effector is missing:** its directives stay issued (not applied) until an
    effector exists, and expire normally.
-8. **Mods missing at load:** their signals as in 3, their directives as in 6.
 
 ### 7.4 Compatibility
 
@@ -587,31 +543,6 @@ These sit on top of the save scheme's per-kind versions:
 - **Fixture saves.** Every release that changes a strategic kind keeps a small saved game in
   `script/States/App/Tests/Fixtures/Strategy/`, and a test loads each into the current game (section
   10).
-
-### 7.5 Across releases
-
-What keeps a campaign working through game updates:
-
-- **Every release is a migration point.** A release that changes the strategic format, the model or
-  a signal's, rule's, decision's or effect's version ships the migrations for it, and its fixture
-  save. A fixture is never deleted, so a save from the first release loads in the latest, through
-  every migration in turn.
-- **Removal is gradual.** An entry to be removed is first marked `deprecated` (still loaded and
-  working, a warning in the inspector) for at least one release, then retired to a tombstone. A
-  retired signal's saved windows are skipped and reported; a retired effect's open directives are
-  cancelled with their escrow returned (7.3).
-- **Meaning changes are new ids.** Changing what a signal measures or what an effect does is a new id
-  with `renamedFrom` and a migration that converts the old data where it can, or starts it empty
-  where it can't. Rules that read the old id follow the alias.
-- **Running campaigns.** A game loaded after an update runs its migrations once, at load; the next
-  save is written in the current format. The model's state carries over; only what the update
-  changed is converted, defaulted or skipped, each in the save system's load report with its
-  reason.
-- **Tuning survives.** A save's own overrides (6.4) are kept by id; an override of a retired entry
-  is dropped with a note, one of a renamed entry follows the alias.
-- **A release check.** A test fails when an entry's definition changed without a version bump (the
-  registry fingerprint compared with the last release's) or a version bump has no migration and no
-  fixture.
 
 ---
 
@@ -630,13 +561,12 @@ What keeps a campaign working through game updates:
 
 ### 8.2 Replay
 
-- **The journal** keeps each tick's snapshot (compact: flat arrays, the folded values only), the
-  overrides in effect, and the directives that came out. A config option keeps the last N ticks, or
+- **The journal** keeps each tick's snapshot (compact: flat arrays, the folded values only) and the
+  directives that came out. A config option keeps the last N ticks, or
   all.
 - **Replay:** `Testbeds/StrategyReplay` loads a saved model and a journal and re-runs the ticks
   headless. It must reproduce the same directives; a difference points at nondeterminism.
-- **What-if:** the replay can change one override or one tick's observation and show how the
-  decisions change.
+- **What-if:** the replay can change one tick's observation and show how the decisions change.
 
 ### 8.3 Inspecting a decision
 
@@ -644,7 +574,7 @@ What keeps a campaign working through game updates:
   values.
 - **The strategy inspector:** an HmGui page in the dev tools: signals and their latest windows,
   rules and their last outputs, the model's factions and their agenda, directives and their status
-  and reasons, and the live overrides to edit.
+  and reasons.
 - **Trace:** `LTHEORY_STRATEGY_TRACE=1` logs every tick's restrict changes and decisions, with
   reasons, in a form a script can diff between two runs.
 
@@ -676,7 +606,6 @@ The budget is in section 4.7. How it holds at 1–2k ships:
 - **Unit** (Lua tests under `States/App/Tests/Strategy/`):
   - registry validation: bad entries rejected with reasons, the rest loaded;
   - emit and fold: windows, caps, the "other" key;
-  - expressions: each function, bounds, and a rule that fails to compile;
   - rules' modes (`set`, `nudge`, `add`) and authority;
   - migrations: each chain, with fixtures; renames; tombstones; skipped kinds reported.
 - **Determinism:** the same snapshots give the same directives, worker and inline; replay of a
@@ -695,26 +624,46 @@ The budget is in section 4.7. How it holds at 1–2k ships:
 
 ## 11. Phased delivery
 
-Each phase is a draft PR stacked on the one before, starting on `feat/history-holdings` (#490), so the
-history PRs stay one stack. Each phase ends with its tests passing and is useful on its own.
+Each phase builds on the one before, ends with its tests passing, and is useful on its own.
 
-| # | Branch | What | Done when |
-|---|---|---|---|
-| 1 | `feat/strategy-signals` | `Modules/Strategy` skeleton; `SignalRegistry` with schema validation; `emit`, counters, gauges, the sampler and its budget; the fold and snapshot; the first sources (ledger, trades, damage, losses, stations, fleets); the inspector's signals page | windows fill in EconomyGame within budget at 2k ships |
-| 2 | `feat/strategy-mind` | `StrategyMapping` (identities); the model resident in the `StrategicMind` worker with the inline fallback; the tick; restrict rules (expressions, modes, authority); the journal; the inspector's model page | live losses and trades move the model's holdings, treasury and tension in a testbed; replay reproduces a run |
-| 3 | `feat/strategy-save` | the strategic kinds of 7.1 in the binary savegame system (`SaveSchema.component`/`transient`, `SaveGame.section`, `SaveGame.rng`, `SaveMigrations.register`/`rename`, in `Modules/Strategy/Save.lua`, on `feat/savegame`): renames, tombstones, deprecation; fixture saves; the release check of 7.5. Stacked on `feat/savegame` | every rule in 7.3 and 7.5 has a passing test, and the fixture of each version loads |
-| 4 | `feat/strategy-agenda` | the agenda process; decision records with reasons; `DecisionRegistry` and its proposers for the first kinds | decisions about live systems are recorded, with reasons, and not applied by the model |
-| 5 | `feat/strategy-directives` | `DirectiveSystem`, `EffectRegistry`, the project, relations and posture effectors; `FactionPostureComponent` read by the job planner and combat agents; outcome signals; hand-back when a system goes off-screen | the integration tests of section 10 pass |
-| 6 | `feat/strategy-player` | the player's signals, standing and deeds in the chronicle | the player's raids and aid change standing and appear in the chronicle |
-| 7 | `feat/strategy-live-config` | override layers, `Strategy.set` and reload, mod manifests, namespacing | a weight changed live takes effect at the next tick; a mod adds a signal and a rule |
-| 8 | `feat/strategy-discovery` | discovery signals with the remnants of `history.md` section 4; research signals once research exists | finding a remnant is recorded and changes the finder's standing with its faction's heirs |
+| # | What | Done when |
+|---|---|---|
+| 1 | `Modules/Strategy` skeleton; `SignalRegistry` with schema validation; `emit`, counters, gauges, the sampler and its budget; the fold and snapshot; the first sources (ledger, trades, damage, losses, stations, fleets); the inspector's signals page | windows fill in EconomyGame within budget at 2k ships |
+| 2 | `StrategyMapping` (identities); the model resident in the `StrategicMind` worker with the inline fallback; the tick; restrict rules (modes, authority); the journal; the inspector's model page | live losses and trades move the model's holdings, treasury and tension in a testbed; replay reproduces a run |
+| 3 | the strategic kinds of 7.1 in the binary savegame system (`SaveSchema.component`/`transient`, `SaveGame.section`, `SaveGame.rng`, `SaveMigrations.register`/`rename`, in `Modules/Strategy/Save.lua`): renames and tombstones; fixture saves | every rule in 7.3 has a passing test, and the fixture of each version loads |
+| 4 | the agenda process; decision records with reasons; `DecisionRegistry` and its proposers for the first kinds | decisions about live systems are recorded, with reasons, and not applied by the model |
+| 5 | `DirectiveSystem`, `EffectRegistry`, the project, relations and posture effectors; `FactionPostureComponent` read by the job planner and combat agents; outcome signals; hand-back when a system goes off-screen | the integration tests of section 10 pass |
+| 6 | the player's signals, standing and deeds in the chronicle | the player's raids and aid change standing and appear in the chronicle |
+| 7 | discovery signals with the remnants of `history.md` section 4; research signals once research exists | finding a remnant is recorded and changes the finder's standing with its faction's heirs |
 
 Phases 1 and 2 are needed before any decision changes the game. Phase 3 should land before players
 keep long games, since it fixes the saved format.
 
 ---
 
-## 12. Open questions for the user
+## 12. Open later
+
+Beyond the phases above, once the strategic layer runs and is worth extending:
+
+- **A rule language:** restrict rules as data, with a small, safe expression language over signal
+  windows (sum, count, mean, max, last, ratios, clamps) compiled at load, and weights named for
+  tuning.
+- **Mods:** a manifest of signal, rule, decision and effect files and registered code, loaded after
+  the core in a declared order. A mod tunes a core entry's fields by id and does not replace its
+  meaning. Saves would record which mods and versions their strategic state came from, and a load
+  would treat a missing mod's signals and directives as retired. Whether mods may replace core rules
+  and effectors outright is for the user to decide.
+- **Changing things on the fly:** override layers (core defaults, mods, the scenario or New Game,
+  the save's own tuning, live developer overrides from the inspector or `Strategy.set`), applied at
+  the next tick boundary, with a reload that re-reads, validates and swaps the registries. A save
+  would keep its overrides by id.
+- **Across releases:** every release a migration point with its fixture save; removal through a
+  deprecated release before a tombstone; meaning changes as new ids; and a release check that fails
+  on a definition changed without a version bump, or a bump without a migration and a fixture.
+
+---
+
+## 13. Open questions for the user
 
 1. **Time mapping:** how many model years should a play session move? The plan's default is one
    model year per eight hours of game time.
@@ -722,7 +671,5 @@ keep long games, since it fixes the saved format.
    blend with it?
 3. **The player as a faction:** only an actor with standing (the plan), or a faction of their own
    once they own stations?
-4. **Modding scope:** may mods replace core rules and effectors outright, or only add and tune (the
-   plan)?
-5. **Directive limits:** how hard may a faction's strategy push the live game in a tick (projects
+4. **Directive limits:** how hard may a faction's strategy push the live game in a tick (projects
    and treasury share)?

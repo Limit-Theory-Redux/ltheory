@@ -1,7 +1,7 @@
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 
--- A galaxy's clusters, from its ruleset's `galaxy.clusters` rules: groups of nearby systems, the level
--- above systems for hierarchical pathfinding and the AI.
+-- A galaxy's clusters, from its ruleset's `galaxy.clusters` rules: groups of nearby systems, a level
+-- above the systems with a graph of its own (`clusterLinks`).
 --
 -- They come from the spanning tree. The largest group is split again and again at one of its tree
 -- links until there are `count` of them (the systems over `size`, drawn once): the link cut is the one
