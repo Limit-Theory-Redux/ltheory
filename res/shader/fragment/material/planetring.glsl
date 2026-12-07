@@ -262,6 +262,9 @@ void main() {
     vec3 Vw = normalize(pos - eye);
     color = spaceFog(color, Vw, viewDist) + spaceFogGlow(Vw, viewDist);
 
+    // The ring is a surface like any body: its depth in the same (logarithmic) encoding, or it
+    // cuts into the bodies it passes in front of or behind.
+    FRAGMENT_CORRECT_DEPTH;
     setAlbedo(color);
     setAlpha(clamp(alpha, 0.0, 1.0));
     setNormal(normalize(normal));

@@ -65,7 +65,7 @@ These are screen-space shafts from the star past whatever stands in front of it.
    - The tap is weighted by how close to the star it is seen (`glowPower`, a power of the cosine to it) and falls off by `decay` per tap.
    - A planet, rock, ship or station gives nothing, so its shadow streaks away from the star past its edges.
    - The march starts at a per-texel random offset (interleaved gradient noise), so its steps show as fine grain rather than bands. The upsample smooths the grain.
-2. **Apply** (`light/godray_apply`): the rays are upsampled and added to the HDR scene before bloom, times the star's colour and `strength` (1.6).
+2. **Apply** (`light/godray_apply`): the rays are upsampled and added to the HDR scene before bloom, times `strength` (1.6). Their colour is already the star's: the march gathers the scene's own pixels round it.
 
 Two guards keep a single bad pixel from spreading:
 - **`sourceCap`:** a tap counts at most 8 per channel, so one very bright pixel can't flood the rays.
