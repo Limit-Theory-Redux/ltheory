@@ -522,6 +522,9 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
         FrameScheduler:checkpoint()
         self:restoreSave(load, options.onProgress)
     end
+    -- The stations are built here, in the start's task, so their hulls and bakes spread over frames
+    -- like the bodies'; the timelapse only shows the history.
+    self:populateScene()
     if self.historyTimelapse then
         -- The timelapse is the loading view: the game's systems wait, frozen, until it is done.
         GameState:Pause()
@@ -531,11 +534,9 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     self:finishStartGame()
 end
 
---- The rest of `startGame`, after the scene was built (and its history's timelapse played): the
---- stations, the player's controller, the maps and the scenario.
+--- The rest of `startGame`, after the scene and its stations were built (and its history's timelapse
+--- played): the player's controller, the maps and the scenario.
 function LimitTheoryRedux:finishStartGame()
-    self:populateScene()
-
     -- Player controller owns camera modes, input routing, and ship reference
     local orbit = Config.game.orbitCamera
     local free = Config.game.freeCamera
