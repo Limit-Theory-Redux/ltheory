@@ -1,5 +1,5 @@
-#define DB_DEBUG
 #include fragment
+#define DB_DEBUG
 #include asteroid_debris
 
 /* -- Asteroid debris placement, debug view ------------------------------------------
