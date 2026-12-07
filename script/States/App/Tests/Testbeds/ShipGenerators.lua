@@ -103,7 +103,7 @@ function ShipGeneratorsTestbed:onInit()
     self.world:setLengthUnit(tuning.lengthUnit)
     -- A bright nebula behind the ships, to see their silhouettes against it.
     GameState.gen.nebulaBrightnessScale = 9.5
-    self.skybox = Skybox.Create(SEED)
+    self.skybox = Skybox.Create(SEED, true) -- the star below lights the scene
 
     local star = CelestialEntities.Star(SEED)
     local transform = star:get(PhysicsComponents.Transform)
