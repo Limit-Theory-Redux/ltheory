@@ -124,22 +124,34 @@ local function refresh(inner, key)
     end
 end
 
+-- What is wrong with field `field`, the `i`th of a declaration, next to the
+-- fields `declared` before it: nil when nothing is.
+local function fieldProblem(field, i, declared)
+    if type(field) ~= "table" or type(field.key) ~= "string" then
+        return string.format("declared field %d has no key", i)
+    end
+    local key, kind = field.key, field.type
+    if declared[key] then
+        return "field " .. key .. " is declared twice"
+    elseif kind ~= nil and not EDITABLE[kind] then
+        return string.format("field %s has the unknown type %s", key, tostring(kind))
+    elseif kind == "choice" and (type(field.choices) ~= "table" or #field.choices == 0) then
+        return "field " .. key .. " is a choice without choices"
+    elseif field.min and field.max and field.min > field.max then
+        return "field " .. key .. " has its min above its max"
+    end
+    return nil
+end
+
 local function checkDeclaration(inner)
     local declaration, where = inner.declaration, "ComponentState " .. (inner.id or "without id")
     if type(declaration) ~= "table" or type(declaration.fields or {}) ~= "table" then
         error(where .. ": a declaration is a table with a list of fields", 4)
     end
     for i, field in ipairs(declaration.fields or {}) do
-        if type(field) ~= "table" or type(field.key) ~= "string" then
-            error(string.format("%s: declared field %d has no key", where, i), 4)
-        elseif inner.declared[field.key] then
-            error(string.format("%s: field %s is declared twice", where, field.key), 4)
-        elseif field.type ~= nil and not EDITABLE[field.type] then
-            error(string.format("%s: field %s has the unknown type %s", where, field.key, tostring(field.type)), 4)
-        elseif field.type == "choice" and (type(field.choices) ~= "table" or #field.choices == 0) then
-            error(string.format("%s: field %s is a choice without choices", where, field.key), 4)
-        elseif field.min and field.max and field.min > field.max then
-            error(string.format("%s: field %s has its min above its max", where, field.key), 4)
+        local problem = fieldProblem(field, i, inner.declared)
+        if problem then
+            error(where .. ": " .. problem, 4)
         end
         inner.declared[field.key] = field
     end
@@ -222,28 +234,35 @@ local function inRange(field, key, value)
     return true
 end
 
--- Whether field `key` can take `value` as an override: true, or false and why.
-local function check(inner, key, value)
-    local raw, field = inner.raw[key], inner.declared[key]
-    if type(raw) == "function" then
-        return false, key .. " is live data"
-    elseif raw == nil and not field then
-        return false, "there is no field " .. key
-    end
-    local kind = field and field.type or ComponentState.typeOf(raw)
-    if kind == "boolean" or kind == "string" then
+-- A check that `value` is a Lua value of type `kind`.
+local function ofType(kind)
+    return function(key, value)
         if type(value) ~= kind then return false, key .. " takes a " .. kind end
-    elseif kind == "number" then
+        return true
+    end
+end
+
+-- Per type a field is edited as: whether field `key` can take `value`, given
+-- its declaration `field` (or nil) and its raw value `raw`; true, or false and
+-- why.
+local CHECKS = {
+    boolean = ofType("boolean"),
+    string = ofType("string"),
+    number = function(key, value, field)
         if type(value) ~= "number" or value ~= value then return false, key .. " takes a number" end
         return inRange(field, key, value)
-    elseif kind == "choice" then
+    end,
+    choice = function(key, value, field)
         for _, choice in ipairs(field.choices) do
             if valueOf(choice) == value then return true end
         end
         return false, string.format("%s: %s is not one of its choices", key, tostring(value))
-    elseif kind == "color" then
+    end,
+    color = function(key, value)
         if not isColor(value) then return false, key .. " takes a colour" end
-    elseif kind == "numbers" then
+        return true
+    end,
+    numbers = function(key, value, field, raw)
         local count = field and field.count or (type(raw) == "table" and #raw or nil)
         if not isNumbers(value) or (count and #value ~= count) then
             return false, string.format("%s takes %s numbers", key, count and tostring(count) or "a list of")
@@ -252,10 +271,23 @@ local function check(inner, key, value)
             local ok, reason = inRange(field, key, n)
             if not ok then return false, reason end
         end
-    else
+        return true
+    end,
+}
+
+-- Whether field `key` can take `value` as an override: true, or false and why.
+local function check(inner, key, value)
+    local raw, field = inner.raw[key], inner.declared[key]
+    if type(raw) == "function" then
+        return false, key .. " is live data"
+    elseif raw == nil and not field then
+        return false, "there is no field " .. key
+    end
+    local checkType = CHECKS[field and field.type or ComponentState.typeOf(raw)]
+    if not checkType then
         return false, key .. " can't be edited"
     end
-    return true
+    return checkType(key, value, field, raw)
 end
 
 --- Whether field `key` can take `value` as an override: its type, its declared
