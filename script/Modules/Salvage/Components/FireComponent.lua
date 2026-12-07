@@ -8,7 +8,7 @@ local Component = require("Core.ECS.Component")
 ---@field direction Vec3f Out of the breach, in the hull's axes (unit)
 ---@field halfWidth number Game units
 ---@field halfLength number Game units
----@field untilTime number When it goes out (`Engine:getTime()`)
+---@field untilTime number When it goes out (`SimClock`)
 ---@field seed number
 ---@field style integer `FireSystem.Style`: a fire, or a vent of atmosphere and sparks
 ---@field worldDirection Vec3f|nil Out of the breach, in the world (set each frame)

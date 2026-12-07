@@ -197,11 +197,6 @@ function ProjectileSystem:beginDissipation(projectile)
             and projectile.entity:get(require("Modules.Rendering.Components").PointLight):getIntensity())
         or projectile.lightIntensity
 
-    if projectile.effect then
-        projectile.effect.lifeMax = duration
-        projectile.effect.life = duration
-        projectile.effect.vel = Vec3f()
-    end
     return true
 end
 
@@ -243,10 +238,6 @@ function ProjectileSystem:update(state, dt)
             projectile.dissipationRemaining = projectile.dissipationRemaining - dt
             local fraction = math.max(0,
                 projectile.dissipationRemaining / projectile.dissipationDuration)
-            if projectile.effect then
-                projectile.effect.life = math.max(0, projectile.dissipationRemaining)
-                projectile.effect.vel = Vec3f()
-            end
             -- Its head fades with it (`ProjectileRenderSystem`).
             if component then component.fade = fraction end
             if projectile.entity then
@@ -280,20 +271,6 @@ function ProjectileSystem:update(state, dt)
         local stepDistance = math.sqrt(stepDx * stepDx + stepDy * stepDy + stepDz * stepDz)
         -- How far it has flown: its streak is never drawn longer (`ProjectileRenderSystem`).
         component.flown = (component.flown or 0) + stepDistance
-        local effect = projectile.effect
-        if effect then
-            effect.pos = endPosition
-            effect.vel = velocity
-            if stepDistance > EPSILON then
-                effect.dir = Vec3f(
-                    stepDx / stepDistance,
-                    stepDy / stepDistance,
-                    stepDz / stepDistance)
-            end
-            projectile.pulseDistance = (projectile.pulseDistance or 0) + stepDistance
-            effect.dist = projectile.pulseDistance
-            effect.life = math.max(0, component.remainingLifetime)
-        end
 
         -- Hit detection sweeps every live Targetable contact (`refreshContacts`, gathered once a
         -- frame): the closest segment-sphere intersection along this step wins. Guided projectiles
@@ -342,13 +319,6 @@ function ProjectileSystem:update(state, dt)
                 hitPosition.x,
                 hitPosition.y,
                 hitPosition.z)
-            if effect then
-                local hitDistance = stepDistance * bestHitT
-                projectile.pulseDistance = math.max(0,
-                    (projectile.pulseDistance or 0) - stepDistance + hitDistance)
-                effect.pos = Position(hitPosition.x, hitPosition.y, hitPosition.z)
-                effect.dist = projectile.pulseDistance
-            end
             -- Damage the contact actually struck; shields absorb first.
             local impactHealth = bestHitEntity
                 and bestHitEntity:get(require("Modules.Core.Components").Health)
