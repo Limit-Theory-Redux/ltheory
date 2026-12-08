@@ -60,6 +60,17 @@ end
 local MOTION_BLUR_REACH = 4           -- radial blur streak length, x the setting's
 local MOTION_ABERRATION_SPLIT = 0.016 -- red/blue split, share of the distance from the centre
 
+-- The filter/colorgrade shader's `mode` of each grade (Custom and any other: Neutral's)
+local COLOR_GRADE_IDS = {
+    [Enums.ColorGrades.Neutral]   = 0,
+    [Enums.ColorGrades.Cinematic] = 1,
+    [Enums.ColorGrades.Space]     = 2,
+    [Enums.ColorGrades.Warm]      = 3,
+    [Enums.ColorGrades.Cool]      = 4,
+    [Enums.ColorGrades.Vibrant]   = 5,
+    [Enums.ColorGrades.Bleach]    = 6,
+}
+
 ---@class RenderCoreSystem
 ---@overload fun(self): RenderCoreSystem
 ---@overload fun(): RenderCoreSystem
@@ -138,6 +149,30 @@ function RenderCoreSystem:registerVars()
         ringDistance = 1e30, -- game units from the camera to the ring: what's closer hides it
     }
 
+    -- A photo's or a cinematic shot's look, on top of the post settings
+    -- (PhotoModeSystem, CinematicDirector): while `active`, these replace or
+    -- add to the settings. Like `motionFx`, kept apart from Config so nothing
+    -- here ends up in the saved settings.
+    self.photoFx         = {
+        active    = false,
+        exposure  = 1.0,   -- multiplies the tonemap's exposure
+        grade     = nil,   -- an Enums.ColorGrades mode in place of the setting's, nil = the setting's
+        vignette  = nil,   -- the vignette's strength in place of the setting's, nil = the setting's
+        dof       = false, -- depth of field on
+        focus     = 100,   -- focus distance, world units
+        aperture  = 12,    -- blur at infinity, pixels of the screen
+        maxBlur   = 16,    -- the most blur, pixels of the screen
+        grain     = 0,     -- film grain strength, 0 = none
+        letterbox = 0,     -- the aspect ratio to crop to, 0 = none
+    }
+
+    -- A screenshot at a multiple of the window's resolution, saved after the
+    -- next frame (`requestHiResShot`): { path, scale, done = fun(path)|nil }.
+    self.hiResShot       = nil
+    -- Whether the current frame is that shot's, and the scale it renders at
+    self.shotFrame       = false
+    self.shotScale       = 1
+
     self.autoExposure    = {
         current = 1.0, -- current adapted exposure
         target  = 1.0, -- what we're adapting toward this frame
@@ -187,6 +222,11 @@ function RenderCoreSystem:getCullStats()
 end
 
 function RenderCoreSystem:initializeBuffers()
+    -- The pass descriptions made for the old buffers hold views of them: drop them with the buffers,
+    -- or every reallocation keeps its set alive.
+    for _, spec in pairs(self.passes or {}) do spec.descs = {} end
+    for _, buffer in pairs(self.buffers or {}) do self.passDescCache[buffer] = nil end
+
     local function create(x, y, fmt)
         local t = Tex2D.Create(x, y, fmt, { mips = true })
         -- A depth buffer has nothing to clear here (the opaque pass clears it).
@@ -366,6 +406,13 @@ function RenderCoreSystem:render(data)
         Profiler.End() -- Render.GodRays
     end
 
+    -- Depth of field on the scene alone (before the UI is composited over it)
+    if self.photoFx.active and self.photoFx.dof then
+        Profiler.Begin('Render.DepthOfField')
+        self:depthOfField()
+        Profiler.End()
+    end
+
     local scene, st = self.scene, self.cullStats
     st.submitted, st.visible, st.culled = scene:getSubmitted(), scene:getVisible(), scene:getCulled()
 
@@ -406,7 +453,8 @@ function RenderCoreSystem:render(data)
     Profiler.End()
 
     Profiler.Begin('Render.Post.Bloom')
-    self:bloom(self.postSettings.bloom.radius)
+    -- A hi-res shot keeps the bloom's reach on the image
+    self:bloom(self.postSettings.bloom.radius * self.shotScale)
     Profiler.End()
 
     Profiler.Begin('Render.Post.FXAA')
@@ -441,18 +489,25 @@ function RenderCoreSystem:render(data)
     self:radialBlur(dt)
     Profiler.End()
 
+    Profiler.Begin('Render.Post.Film')
+    self:film()
+    Profiler.End()
+
     Profiler.Begin('Render.Present')
-    self.presentDesc:backbuffer(self.resX, self.resY, LoadOp.Load, 0, 0, 0, 1)
+    local win = Window:size()
+    self.presentDesc:backbuffer(win.x, win.y, LoadOp.Load, 0, 0, 0, 1)
     do
         local pass = Renderer:beginPass(self.presentDesc)
         if self.settings.showBuffers then
-            self:presentAll(pass, self.resX, self.resY)
+            self:presentAll(pass, win.x, win.y)
         else
             self:present(pass)
         end
         pass:finish()
     end
     Profiler.End()
+
+    if self.shotFrame then self:saveHiResShot() end
 
     ClipRect.Pop()
 
@@ -477,11 +532,19 @@ function RenderCoreSystem:handleResize()
     local win = Window:size()
     local rx, ry = win.x, win.y
     local ssRate = self:fittingSuperSampleRate(rx, ry)
+    -- A hi-res shot: this frame renders at its scale, without supersampling,
+    -- so the finished image is mip 0 of buffer0 (see `saveHiResShot`).
+    self.shotFrame = self.hiResShot ~= nil
+    self.shotScale = 1
+    if self.shotFrame then
+        self.shotScale = self:fittingShotScale(rx, ry, self.hiResShot.scale)
+        rx, ry, ssRate = rx * self.shotScale, ry * self.shotScale, 1
+    end
     local ssx = rx * ssRate
     local dsx = rx / self.settings.downSampleRate
 
     if self.resX ~= rx or self.resY ~= ry or self.ssResX ~= ssx then
-        if ssRate ~= GameState.render.superSampleRate then
+        if ssRate ~= GameState.render.superSampleRate and not self.shotFrame then
             Log.Warn("Supersampling %sx does not fit a %dx%d window (texture limit %d), using %sx",
                 GameState.render.superSampleRate, rx, ry, MAX_TEXTURE_DIMENSION, ssRate)
         end
@@ -489,7 +552,12 @@ function RenderCoreSystem:handleResize()
         self.ssResX, self.ssResY = ssx, ry * ssRate
         self.dsResX, self.dsResY = dsx, ry / self.settings.downSampleRate
         self:initializeBuffers()
+        -- A shot's set is up to three times the window on each axis: free it (and the window's set
+        -- it replaced) now rather than whenever the collector gets to it, or two shots in a row could
+        -- keep several sets in GPU memory at once.
+        if self.shotFrame or self.lastShotFrame then collectgarbage("collect") end
     end
+    self.lastShotFrame = self.shotFrame
 
     -- Post-processing samples explicit mip views (`downsampleForPost` picks the level)
     self.level = 0
@@ -1492,6 +1560,7 @@ function RenderCoreSystem:tonemap(dt)
 
     local settings = self.postSettings.tonemap
     local exposure = settings.exposure
+    if self.photoFx.active then exposure = exposure * self.photoFx.exposure end
 
     -- Space-game optimized auto-exposure: extremely stable, ignores bright stars/sun, very slow adaptation
     if settings.autoExpose.enable then
@@ -1569,6 +1638,7 @@ end
 function RenderCoreSystem:vignette()
     local settings = self.postSettings.vignette
     local strength = settings.enable and settings.strength or 0
+    if self.photoFx.active and self.photoFx.vignette then strength = self.photoFx.vignette end
     -- The speed part is round (the setting's darkens per axis: squarish)
     local round = math.min(1, self.motionFx.vignette)
     if strength <= 0 and round <= 0 then return end
@@ -1603,23 +1673,10 @@ function RenderCoreSystem:colorgrade()
     if not self.postSettings.colorgrade.enable then return end
 
     local settings = self.postSettings.colorgrade
+    local mode = settings.mode
+    if self.photoFx.active and self.photoFx.grade then mode = self.photoFx.grade end
 
-    local modeId = 0
-    if settings.mode == Enums.ColorGrades.Neutral then
-        modeId = 0
-    elseif settings.mode == Enums.ColorGrades.Cinematic then
-        modeId = 1
-    elseif settings.mode == Enums.ColorGrades.Space then
-        modeId = 2
-    elseif settings.mode == Enums.ColorGrades.Warm then
-        modeId = 3
-    elseif settings.mode == Enums.ColorGrades.Cool then
-        modeId = 4
-    elseif settings.mode == Enums.ColorGrades.Vibrant then
-        modeId = 5
-    elseif settings.mode == Enums.ColorGrades.Bleach then
-        modeId = 6
-    end
+    local modeId = COLOR_GRADE_IDS[mode] or 0
 
     self:applyFilter('colorgrade', function(p)
         p.mode = modeId
@@ -1636,6 +1693,102 @@ function RenderCoreSystem:colorgrade()
     end)
 end
 
+--- Depth of field (`photoFx.dof`): buffer0 blurred by its distance from the
+--- focus (filter/dof), at the scene's resolution, into buffer2; the two swap.
+function RenderCoreSystem:depthOfField()
+    local fx = self.photoFx
+    -- The settings are in pixels of the screen; the scene may be supersampled
+    local ss = self.ssResY / self.resY
+    local target = self.buffers[Enums.BufferName.buffer2]
+    local pass = Renderer:beginPass(self:colorPassDesc('Post.dof', target, 0, false))
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/dof')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(
+        self.buffers[Enums.BufferName.buffer0]:mipView(0), Samplers.LinearClamp,
+        self.buffers[Enums.BufferName.zBufferL]:mipView(0), Samplers.Point)
+    local p = allocParams(pass, shader, 'dof')
+    p.size.x, p.size.y = self.ssResX, self.ssResY
+    p.focus = fx.focus
+    p.aperture = fx.aperture * ss
+    p.maxRadius = fx.maxBlur * ss
+    p.nearScale = Config.render.photo.dof.nearScale
+    pass:drawFullscreen()
+    pass:finish()
+    self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer2] =
+        self.buffers[Enums.BufferName.buffer2], self.buffers[Enums.BufferName.buffer0]
+end
+
+--- Film grain and letterbox bars (`photoFx`), last in the chain.
+function RenderCoreSystem:film()
+    local fx = self.photoFx
+    if not fx.active or (fx.grain <= 0 and fx.letterbox <= 0) then return end
+    self:applyFilter('film', function(p)
+        p.size.x, p.size.y = self.resX, self.resY
+        p.grain = fx.grain
+        -- The grain keeps its size on screen in a hi-res shot
+        p.grainSize = Config.render.photo.grainSize * self.shotScale
+        p.letterbox = fx.letterbox
+        p.seed = (Engine:getTime() * 7.31) % 61
+    end)
+end
+
+--- The look of photos and cinematic shots on top of the post settings: a
+--- table its owner changes in place (see `registerVars` for the fields).
+---@return table
+function RenderCoreSystem:getPhotoFx()
+    return self.photoFx
+end
+
+--- Save the next frame at `scale` times the window's resolution to `path`
+--- (PNG), as drawn. The scale is lowered to what fits the texture limit. The
+--- frame renders the scene without supersampling, and the buffers are made
+--- for it and back after it, so the frame takes longer.
+---@param path string
+---@param scale integer 2 or more
+---@param done fun(path: string, width: integer, height: integer)|nil called once it is saved
+function RenderCoreSystem:requestHiResShot(path, scale, done)
+    self.hiResShot = { path = path, scale = scale, done = done }
+end
+
+---@return boolean pending a hi-res shot will be taken on the next frame
+function RenderCoreSystem:isHiResShotPending()
+    return self.hiResShot ~= nil
+end
+
+--- The largest scale up to `scale` at which a window of `rx` x `ry` fits the
+--- texture limit (1: none does).
+---@param rx integer
+---@param ry integer
+---@param scale integer
+---@return integer
+function RenderCoreSystem:fittingShotScale(rx, ry, scale)
+    scale = math.floor(scale or 1)
+    while scale > 1 and math.max(rx, ry) * scale > MAX_TEXTURE_DIMENSION do
+        scale = scale - 1
+    end
+    return math.max(1, scale)
+end
+
+--- Save the frame just drawn, the finished image in buffer0, for the pending hi-res shot.
+function RenderCoreSystem:saveHiResShot()
+    local shot = self.hiResShot
+    self.hiResShot = nil
+    if not shot then return end
+    -- The buffers keep their first row at the bottom (the window is y-up), a
+    -- PNG at the top: turn the image over into buffer2, then save that.
+    local flipped = self.buffers[Enums.BufferName.buffer2]
+    local pass = Renderer:beginPass(self:colorPassDesc('Shot.flip', flipped, 0, false))
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/flip_y')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(0), Samplers.Point)
+    pass:drawFullscreen()
+    pass:finish()
+    Renderer:sync()
+    flipped:save(shot.path)
+    Log.Info('Hi-res screenshot (%dx%d) saved to <%s>', self.resX, self.resY, shot.path)
+    if shot.done then shot.done(shot.path, self.resX, self.resY) end
+end
+
 --- Draw the final image over the whole window. The `fullscreen_ndc` quad has
 --- uv.y = 0 at the bottom row, which is how the window is y-up in GL: no flip
 --- is needed (the old y-down flipped rectangle did exactly this).
@@ -1647,7 +1800,9 @@ function RenderCoreSystem:present(pass)
     -- pixel. (A linear filter at texel centres is a copy only up to the rounding of the
     -- interpolated uv, which differs between GL and wgpu: GL blurred every pixel a little,
     -- and let a NaN texel poison its neighbours.)
-    pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0), Samplers.Point)
+    -- On a hi-res shot's frame the image is larger than the window: filter it down.
+    local sampler = self.shotFrame and Samplers.LinearClamp or Samplers.Point
+    pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0), sampler)
     pass:drawFullscreen()
 end
 

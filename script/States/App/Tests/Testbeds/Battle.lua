@@ -19,7 +19,9 @@
 --   LTHEORY_BATTLE_CAMERA     how far the camera follows its ship, in metres (default 4000)
 --   LTHEORY_BATTLE_SIDES      the two sides' faction types (`Enums.FactionType` names; they build in
 --                             their style), default TradingGuild,Marauders
--- Camera: right mouse turns, the wheel zooms.
+--   LTHEORY_CINEMATIC         1 to film the battle with the cinematic camera from the start
+-- Camera: right mouse turns, the wheel zooms; I films the battle with the cinematic camera (Tab:
+-- the next shot).
 
 local Application             = require("States.Application")
 local Registry                = require("Core.ECS.Registry")
@@ -38,6 +40,8 @@ local ConstructManager        = require("Modules.Constructs.Managers.ConstructMa
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
 local OrbitCameraController   = require("Modules.Cameras.Managers.CameraControllers.OrbitCameraController")
+local CinematicDirector       = require("Modules.Cameras.Systems.CinematicDirector")
+local PhotoActions            = require("Input.ActionBindings.PhotoActions")
 local CameraDataComponent     = require("Modules.Cameras.Components.CameraDataComponent")
 -- Required for its event subscriptions: it moves the orbit camera and reads its input.
 local _                       = require("Modules.Cameras.Systems.CameraSystem")
@@ -143,6 +147,7 @@ function BattleTestbed:onInit()
     self:createCamera()
     self.selected = 1
     self:select(1)
+    if os.getenv("LTHEORY_CINEMATIC") == "1" then CinematicDirector:start() end
 end
 
 ---A ship of `kind` for `side`, on a patrol round the middle: fighters in a block round its start,
@@ -358,13 +363,21 @@ function BattleTestbed:onInput(data)
     for _, action in pairs(Actions) do action:update(dt) end
     if Actions.Next:isPressed() then self:select(self.selected + 1) end
     if Actions.Prev:isPressed() then self:select(self.selected - 1) end
+    PhotoActions.Cinematic:update(dt)
+    PhotoActions.NextShot:update(dt)
+    if PhotoActions.Cinematic:isPressed() then
+        if CinematicDirector:isActive() then CinematicDirector:stop() else CinematicDirector:start() end
+    end
+    if PhotoActions.NextShot:isPressed() then CinematicDirector:nextShot() end
 end
 
 ---@param data EventData
 function BattleTestbed:onRender(data)
+    CinematicDirector:update(data:deltaTime())
     CelestialLightingSystem:update(self.star)
     RenderCoreSystem:render(data)
-    local lines = { "Battle testbed (Left/Right: another ship)" }
+    if CinematicDirector:isActive() then return end
+    local lines = { "Battle testbed (Left/Right: another ship, I: cinematic camera)" }
     for _, line in ipairs(self:statusLines()) do lines[#lines + 1] = line end
     self:immediateUI(function()
         for i, line in ipairs(lines) do
