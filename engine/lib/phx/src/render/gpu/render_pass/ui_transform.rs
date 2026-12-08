@@ -21,13 +21,20 @@ impl Renderer {
     }
 
     /// `upright`, the sampler for texels that land on whole pixels, or a
-    /// bilinear one while the UI is drawn transformed (a rotated or tilted
-    /// widget, `setUiTransform`): there nearest texels would alias.
+    /// bilinear one while the UI is drawn rotated, sheared or in perspective
+    /// (a rotated or tilted widget, or such a `setUiTransform`): there nearest
+    /// texels would alias. A transform that only moves and scales keeps
+    /// `upright`. It asks the pass's transform, so it sees one set outside
+    /// HmGui too; HmGui's rects take their smooth edges from the layer tree
+    /// instead (`UIRendererLayer::draw`), which sees only HmGui's turns.
     pub(crate) fn ui_sampler(&self, upright: Samplers) -> Samplers {
-        if self.data.pass.view.m_world_view_ui == Mat4::IDENTITY.to_cols_array() {
-            upright
-        } else {
+        let m = self.ui_transform();
+        let turned =
+            m.x_axis.y != 0.0 || m.y_axis.x != 0.0 || m.x_axis.w != 0.0 || m.y_axis.w != 0.0;
+        if turned {
             Samplers::LinearClamp
+        } else {
+            upright
         }
     }
 }

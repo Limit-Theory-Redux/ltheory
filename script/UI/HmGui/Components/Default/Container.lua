@@ -86,7 +86,7 @@ local function turn(state)
     if state.rotation then Gui:setRotation(state.rotation()) end
     if state.tilt then
         local tilt = state.tilt()
-        Gui:setTilt(tilt[1], tilt[2])
+        Gui:setTilt(tilt[1] or 0, tilt[2] or 0)
     end
     if state.transformOrigin then
         local origin = state.transformOrigin()

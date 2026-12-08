@@ -179,8 +179,9 @@ impl UIRendererLayer {
         if let Some(s) = rect.outline {
             fill(x, y, w, s);
             fill(x, y + h - s, w, s);
-            fill(x, y + s, s, h - 2.0 * s);
-            fill(x + w - s, y + s, s, h - 2.0 * s);
+            let side = (h - 2.0 * s).max(0.0);
+            fill(x, y + s, s, side);
+            fill(x + w - s, y + s, s, side);
         } else {
             fill(x, y, w, h);
         }

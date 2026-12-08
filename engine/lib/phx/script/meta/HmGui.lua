@@ -457,8 +457,9 @@ function HmGui:setRotation(degrees) end
 -- seen at an angle: `back` degrees round its horizontal axis (positive
 -- tips the top away from you), then `turn` round its vertical one
 -- (positive takes the right side away), after its rotation and round the
--- same point, seen from its perspective (`set_perspective`). See
--- `set_rotation`.
+-- same point, seen from its perspective (`set_perspective`). Each is kept
+-- within 85 degrees: edge-on, a widget would show as a line the mouse
+-- can't find. See `set_rotation`.
 ---@param back number
 ---@param turn number
 function HmGui:setTilt(back, turn) end

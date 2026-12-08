@@ -828,16 +828,17 @@ impl HmGui {
     /// seen at an angle: `back` degrees round its horizontal axis (positive
     /// tips the top away from you), then `turn` round its vertical one
     /// (positive takes the right side away), after its rotation and round the
-    /// same point, seen from its perspective (`set_perspective`). See
-    /// `set_rotation`.
+    /// same point, seen from its perspective (`set_perspective`). Each is kept
+    /// within 85 degrees: edge-on, a widget would show as a line the mouse
+    /// can't find. See `set_rotation`.
     pub fn set_tilt(&self, back: f32, turn: f32) {
         if !(back.is_finite() && turn.is_finite()) {
             warn!("setTilt: the angles must be numbers, not {back}, {turn}");
             return;
         }
         self.with_last(|widget| {
-            widget.transform.tilt_back = back;
-            widget.transform.turn = turn;
+            widget.transform.tilt_back = back.clamp(-MAX_TILT, MAX_TILT);
+            widget.transform.turn = turn.clamp(-MAX_TILT, MAX_TILT);
         });
     }
 
@@ -845,6 +846,10 @@ impl HmGui {
     /// `set_tilt`): `x, y` design pixels from its border box's top left
     /// corner. Its centre by default.
     pub fn set_transform_origin(&self, x: f32, y: f32) {
+        if !(x.is_finite() && y.is_finite()) {
+            warn!("setTransformOrigin: the point must be numbers, not {x}, {y}");
+            return;
+        }
         self.with_last(|widget| widget.transform.origin = Some(Vec2::new(x, y)));
     }
 

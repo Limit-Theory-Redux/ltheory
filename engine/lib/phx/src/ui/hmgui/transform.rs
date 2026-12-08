@@ -16,6 +16,10 @@ use glam::{Mat3, Mat4, Vec2, Vec3, Vec4};
 /// Lua copy of the transform (`HudTurn.PERSPECTIVE`) must stay equal to it.
 pub const TILT_PERSPECTIVE: f32 = 1100.0;
 
+/// The most a widget tilts back or turns, in degrees (`HmGui::set_tilt`):
+/// short of edge-on, where its transform would have no inverse.
+pub const MAX_TILT: f32 = 85.0;
+
 /// A widget's rotation and tilt, in degrees, the point it turns round and how
 /// far the eye is.
 #[derive(Clone, Copy, Debug, PartialEq)]
