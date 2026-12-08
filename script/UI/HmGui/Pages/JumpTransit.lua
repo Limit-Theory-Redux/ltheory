@@ -146,9 +146,35 @@ local function drawWormhole(w, h, t, j, exit, shade)
     pass:drawFullscreen()
 end
 
+-- The shadow under the overlay's text: its offset (a share of the size) and how dark it is.
+local SHADOW_OFFSET, SHADOW_ALPHA = 0.06, 0.75
+-- The shade behind the text at the top: how far down the screen it reaches, and how dark it is at the
+-- top; and the one under the progress line at the bottom.
+local TOP_SHADE, TOP_SHADE_ALPHA = 0.36, 0.78
+local BOTTOM_SHADE, BOTTOM_SHADE_ALPHA = 0.16, 0.6
+local SHADE_STRIPS = 48
+
 local function text(font, size, str, y, w, color, alpha)
     if alpha <= 0.005 or not str or str == "" then return end
+    -- A soft shadow under it, so it reads over the bright sky.
+    local o = math.max(1, size * SHADOW_OFFSET)
+    DrawEx.TextAlpha(font, str, size, o, y + o, w, size, 0, 0, 0, alpha * SHADOW_ALPHA, 0.5, 0.5)
     DrawEx.TextAlpha(font, str, size, 0, y, w, size, color.r, color.g, color.b, alpha, 0.5, 0.5)
+end
+
+---A shade fading from `alpha` at `from` (screen y) to nothing at `to`, in strips (immediate mode).
+local function shade(w, from, to, alpha)
+    if alpha <= 0.005 then return end
+    local n = SHADE_STRIPS
+    for i = 0, n - 1 do
+        local t = (i + 0.5) / n
+        local a = alpha * (1 - t) * (1 - t)
+        -- Whole pixels, each strip ending where the next begins: no row is covered twice.
+        local y0 = math.floor(from + (to - from) * i / n + 0.5)
+        local y1 = math.floor(from + (to - from) * (i + 1) / n + 0.5)
+        local top, height = math.min(y0, y1), math.abs(y1 - y0)
+        if height > 0 then DrawEx.SimpleRect(0, top, w, height, Color(0.01, 0.015, 0.03, a)) end
+    end
 end
 
 ---How far the exit is (0..1), and how much of the overlay is left (it is gone before the throat's
@@ -171,20 +197,23 @@ function JumpTransit.drawOverlay(w, h)
     local titleA = smooth((t - TITLE_AFTER) / TITLE_FADE) * out
     local scale = h / 1080
     local info = j.describe
+    -- Shades behind the text at the top and the progress line at the bottom.
+    shade(w, 0, h * TOP_SHADE, TOP_SHADE_ALPHA * math.max(titleA, smooth((t - 0.2) / 0.6) * out))
+    shade(w, h, h * (1 - BOTTOM_SHADE), BOTTOM_SHADE_ALPHA * smooth((t - 0.2) / 0.6) * out)
 
     -- Above the throat: the destination's name, the line under it, and the facts fading through. The
     -- middle of the screen is the lane's: the throat ahead, the ship under it.
     local y = h * 0.07
     text(FONT.Semibold, math.floor(15 * scale), "JUMP TO", y, w, UI.Holo, titleA * 0.9)
     text(FONT.Semibold, math.floor(64 * scale), info and info.name or j.name, y + 48 * scale, w, UI.Ink, titleA)
-    text(FONT.Regular, math.floor(19 * scale), info and info.line, y + 150 * scale, w, UI.Ink2, titleA * 0.95)
+    text(FONT.Regular, math.floor(20 * scale), info and info.line, y + 150 * scale, w, UI.Ink, titleA * 0.92)
     local facts = info and info.facts or {}
     if #facts > 0 and t > FACTS_AFTER then
         local ft = t - FACTS_AFTER
         local i = math.floor(ft / FACT_SECONDS) % #facts + 1
         local into = ft % FACT_SECONDS
         local factA = smooth(into / FACT_FADE) * (1 - smooth((into - (FACT_SECONDS - FACT_FADE)) / FACT_FADE)) * out
-        text(FONT.Regular, math.floor(16 * scale), facts[i], y + 204 * scale, w, UI.Ink3, factA)
+        text(FONT.Regular, math.floor(17 * scale), facts[i], y + 204 * scale, w, UI.Ink2, factA)
     end
 
     -- The bottom: a thin line across the middle of the screen, how far the crossing is.

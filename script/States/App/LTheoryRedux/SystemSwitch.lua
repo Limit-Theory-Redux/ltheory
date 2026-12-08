@@ -31,6 +31,7 @@ local WeatherSystem = require('Modules.Weather.Systems.WeatherSystem')
 local SaveGame = require('Core.Save.SaveGame')
 local GateManager = require('Modules.Travel.Managers.GateManager')
 local LaneScene = require('Modules.Travel.Managers.LaneScene')
+local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local Registry = require('Core.ECS.Registry')
 local Entity = require('Core.ECS.Entity')
 local FrameScheduler = require('Shared.Tools.FrameScheduler')
@@ -45,6 +46,11 @@ local EDGE_MARGIN = 0.05
 local ARRIVAL_OUT, ARRIVAL_SPEED_M = 1.6, 400
 -- Seconds the light of the throat takes to fade into the new system.
 local ARRIVAL_FADE = 0.7
+-- The most seconds the drive spools in the live system before the lane takes over.
+local SPOOL_SECONDS = 2.0
+-- How long a crossing lasts at least, in seconds: a base and so much a light year of the link, within
+-- its bounds (the next system usually takes longer to build; the crossing then cruises on).
+local TRANSIT = { base = 4, perLy = 1.5, min = 6, max = 16 }
 
 ---@param LimitTheoryRedux table
 return function(LimitTheoryRedux)
@@ -70,9 +76,15 @@ return function(LimitTheoryRedux)
     end
 
     --- Travels to the galaxy's system `systemId`, linked to the one the player is in, without stopping
-    --- the frames: a task (`FrameScheduler`) tears down this system and builds the other a frame's
-    --- budget at a time behind the loading screen (`loadJob`, kind "jump"). Returns at once; false and
-    --- why when it can't (`canSwitchSystem`).
+    --- the frames, as one seamless crossing (a task, `FrameScheduler`; `loadJob`, kind "jump"):
+    ---   spool     in the live system, the ship's drive charges (`SPOOL_SECONDS` at most);
+    ---   lane      the drive engages and the ship is in the lane (`LaneScene`): the throat tears open
+    ---             ahead in the same sky, and only then is this system torn down, unseen;
+    ---   cruise    the ship flies at the throat while the next system is built behind it;
+    ---   approach  once it is built and the crossing has lasted as long as its link asks, the ship
+    ---             closes in;
+    ---   plunge    the throat swallows the view, and the ship comes out of the arrival gate.
+    --- Returns at once; false and why when it can't (`canSwitchSystem`).
     ---@param systemId integer
     ---@return boolean ok
     ---@return string|nil why
@@ -82,26 +94,26 @@ return function(LimitTheoryRedux)
         local from = self.galaxySystem
         local target = self.galaxy.systems[systemId]
         local job = { kind = "jump", title = "JUMP", name = target.name or ("System " .. systemId),
-            label = "Leaving " .. (self.galaxy.systems[from].name or "the system"), fraction = 0,
-            done = false, started = true, holding = true, budget = FrameScheduler.budgetMs,
-            from = from, to = systemId }
+            label = "Spooling the drive", fraction = 0, done = false, started = false, holding = false,
+            budget = FrameScheduler.budgetMs, from = from, to = systemId }
         job.describe = UIPageJumpTransit.describe(self.galaxy, systemId, from)
         -- The wormhole's skies: the origin's round its throat, the destination's inside it.
         job.skyFrom = (self.galaxy.systems[from].seed or from) % 997
         job.skyTo = (target.seed or systemId) % 997
+        -- How long the crossing lasts at least: by the link's length.
+        local ly = self.galaxy:distance(from, systemId) or 0
+        job.transitS = math.min(TRANSIT.max, math.max(TRANSIT.min, TRANSIT.base + TRANSIT.perLy * ly))
         self.loadJob = job
         SaveGame.loading = job
-        GameState:HoldSim("jump")
-        GameState:HoldScene("jump")
-        FrameScheduler.budgetMs = math.max(job.budget, SaveGame.FRAME_BUDGET_MS)
-        UIRouter:setCurrentPage("Jump_Transit")
         FrameScheduler:spawn("jump", function()
             local clock = TimeStamp.Now()
             local done, err = xpcall(function() self:runSystemSwitch(job) end, debug.traceback)
-            GameState:ReleaseSim("jump")
-            GameState:ReleaseScene("jump")
-            FrameScheduler.budgetMs = job.budget
-            job.holding = false
+            if job.holding then
+                GameState:ReleaseSim("jump")
+                GameState:ReleaseScene("jump")
+                FrameScheduler.budgetMs = job.budget
+                job.holding = false
+            end
             job.done, job.ok = true, done
             if done then
                 Log.Info("Jump: %s to %s in %.0f ms", tostring(from), tostring(systemId), clock:getElapsed() * 1000)
@@ -110,6 +122,8 @@ return function(LimitTheoryRedux)
             else
                 job.error = tostring(err)
                 Log.Warn("Jump to system %s failed: %s", tostring(systemId), job.error)
+                if self.lane then pcall(function() self.lane:finish() end) end
+                self.lane = nil
                 -- A half-built system is no game: back to the menu.
                 pcall(function() self:endGame() end)
                 self:initMainMenu()
@@ -121,21 +135,42 @@ return function(LimitTheoryRedux)
     --- The steps of a jump, run as `switchSystem`'s task.
     ---@param job table
     function LimitTheoryRedux:runSystemSwitch(job)
+        -- Spool: the drive charges in the live system, its engines flaring (the game runs on).
+        local ship = self.playerShip
+        local drive = ship:get(require('Modules.Constructs.Components').TravelDrive)
+        if drive and drive:getState() == "idle" then
+            drive:setState("charging")
+            drive:setChargeTime(0)
+            local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
+            require('Shared.Helpers.JumpEvents'):report("spool", ship, rb:getPos(), rb:getRot():getForward(), false)
+        end
+        local spoolAt = Engine:getTime()
+        repeat FrameScheduler:nextFrame()
+        until Engine:getTime() - spoolAt >= SPOOL_SECONDS or (drive and drive:getState() == "active")
+
+        -- Into the lane: the world holds still, the lane is drawn alone in the same sky.
+        job.started, job.holding = true, true
+        GameState:HoldSim("jump")
+        GameState:HoldScene("jump")
+        FrameScheduler.budgetMs = math.max(job.budget, SaveGame.FRAME_BUDGET_MS)
+        UIRouter:setCurrentPage("Jump_Transit")
+        self.lane = LaneScene()
+        self.lane:begin(ship, job, self:laneDrawn())
+        job.laneAt = Engine:getTime()
+        job.label = "Leaving " .. (self.galaxy.systems[job.from].name or "the system")
         FrameScheduler:nextFrame()
+
+        -- The old system goes, unseen; then the drive engages in the lane.
         local clock = TimeStamp.Now()
         self:leaveSystem()
         Log.Info("Jump: left the system in %.0f ms", clock:getElapsed() * 1000)
-        -- The lane: the ship flies at the wormhole's throat under its drive while the next system is
-        -- built, unseen, behind it.
-        self.lane = LaneScene()
-        local drawn = self:gameEntities()
-        -- The old sky lights the ship but is not drawn.
-        if self.oldSkybox then drawn[self.oldSkybox.id] = nil end
-        self.lane:begin(self.playerShip, job, drawn)
-        job.laneAt = Engine:getTime()
+        self.lane:setDrawn(self:laneDrawn())
+        self.lane:depart()
         require('Modules.Rendering.Systems.SpeedFeelSystem'):enable(self)
         job.label, job.fraction = "Crossing", 0.1
         for _ = 1, GPU_RELEASE_FRAMES do FrameScheduler:nextFrame() end
+
+        -- Cruise while the next system is built.
         job.label = "Charting the system"
         SolarSystemVisualizer.onProgress = function(done, total)
             job.fraction = 0.1 + 0.6 * done / math.max(1, total)
@@ -146,20 +181,35 @@ return function(LimitTheoryRedux)
         Log.Info("Jump: built the system in %.0f ms", clock:getElapsed() * 1000)
         SolarSystemVisualizer.onProgress = nil
         if not ok then error(err, 0) end
-        job.fraction, job.label = 1, "Arriving"
-        -- The plunge: the throat swallows the view, the overlay fades out.
+        job.fraction, job.label = 1, "Ready"
+        repeat FrameScheduler:nextFrame() until Engine:getTime() - job.laneAt >= job.transitS
+
+        -- Approach, then the plunge: the throat swallows the view, the overlay fades out.
+        job.label = "Entering " .. job.name
+        self.lane:startApproach()
+        repeat FrameScheduler:nextFrame() until self.lane:approached()
         job.exitAt = Engine:getTime()
         repeat FrameScheduler:nextFrame() until Engine:getTime() - job.exitAt >= UIPageJumpTransit.EXIT_SECONDS
-        -- Out of the arrival gate's mouth, into the new system.
-        -- The lane ends first (it stills the ship), then the gate carries the ship out.
-        if self.lane then self.lane:finish() end
+        -- Out of the arrival gate's mouth, into the new system: the lane ends first (it stills the
+        -- ship), then the gate carries the ship out.
+        self.lane:finish()
         self.lane = nil
-        self:comeOutOfGate(self.playerShip, job.from)
+        self:comeOutOfGate(ship, job.from)
         self.arrivalFadeAt = Engine:getTime()
     end
 
-    --- Moves the lane on each frame of a jump: its clock, how far the crossing is, the entry and the
-    --- plunge.
+    --- What the renderer draws in the lane: the game's entities (the ship, its parts and crew, the
+    --- cameras) and the lane's own, but no sky kept only for its light.
+    ---@return table<integer, boolean>
+    function LimitTheoryRedux:laneDrawn()
+        local drawn = self:gameEntities()
+        if self.skybox then drawn[self.skybox.id] = nil end
+        if self.oldSkybox then drawn[self.oldSkybox.id] = nil end
+        return drawn
+    end
+
+    --- Moves the lane on each frame of a jump: its clock, the entry, the plunge; and the player's camera
+    --- modes, which work in the lane as anywhere.
     ---@param realDt number
     function LimitTheoryRedux:updateLane(realDt)
         local job, lane = self.loadJob, self.lane
@@ -167,7 +217,9 @@ return function(LimitTheoryRedux)
         local now = Engine:getTime()
         local entry = math.min(1, (now - (job.laneAt or now)) / 1.2)
         local leave = job.exitAt and math.min(1, (now - job.exitAt) / UIPageJumpTransit.EXIT_SECONDS) or 0
-        lane:update(realDt, job.fraction or 0, entry, leave)
+        lane:update(realDt, entry, leave)
+        GeneralActions.CycleCamera:update(realDt)
+        if self.player and GeneralActions.CycleCamera:isPressed() then self.player:cycleMode() end
     end
 
     --- How much of the throat's light is still over the new system (1 just out of the gate, 0 once it is

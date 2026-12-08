@@ -43,7 +43,9 @@ local SEED = 3
 local function shotTimes()
     local times = {}
     for v in (os.getenv('LTHEORY_WORMHOLE_AT') or "1,5,10"):gmatch("[^,]+") do times[#times + 1] = tonumber(v) end
-    times[#times + 1] = SECONDS + JumpTransit.EXIT_SECONDS * 0.5
+    -- The approach's middle, and the plunge's.
+    times[#times + 1] = SECONDS + LaneScene.APPROACH_SECONDS * 0.6
+    times[#times + 1] = SECONDS + LaneScene.APPROACH_SECONDS + JumpTransit.EXIT_SECONDS * 0.5
     return times
 end
 
@@ -100,6 +102,7 @@ function WormholeLane:begin()
     if children then for child in children:iterChildren() do keep[child.id] = true end end
     self.lane = LaneScene()
     self.lane:begin(self.ship, self.job, keep)
+    self.lane:depart()
     self.start = Engine:getTime()
 end
 
@@ -115,13 +118,16 @@ function WormholeLane:onInput(data)
     self:handleAppInput()
     local t = Engine:getTime() - self.start
     local job = self.job
+    -- The made-up build takes `SECONDS`; the lane cruises meanwhile, then approaches and plunges.
     if t < SECONDS then
         job.fraction = t / SECONDS
         job.label = format("Charting the system   %d / 43", math.floor(job.fraction * 43))
-    elseif not job.exitAt then
-        job.fraction, job.label = 1, "Arriving"
+    elseif not self.lane.approachAt then
+        job.fraction, job.label = 1, "Entering " .. job.name
+        self.lane:startApproach()
+    elseif self.lane:approached() and not job.exitAt then
         job.exitAt = Engine:getTime()
-    elseif t > SECONDS + JumpTransit.EXIT_SECONDS + 1 then
+    elseif job.exitAt and Engine:getTime() - job.exitAt > JumpTransit.EXIT_SECONDS + 1 then
         if self.shots then return self:quit(Core.ExitCode.Success) end
         self:begin()
     end
@@ -137,7 +143,7 @@ function WormholeLane:onRender(data)
     self.lastRender = now
     local job = self.job
     local leave = job.exitAt and math.min(1, (now - job.exitAt) / JumpTransit.EXIT_SECONDS) or 0
-    self.lane:update(dt, job.fraction, math.min(1, (now - self.start) / 1.2), leave)
+    self.lane:update(dt, math.min(1, (now - self.start) / 1.2), leave)
     RenderCoreSystem:render(data)
     self:immediateUI(function()
         JumpTransit.drawOverlay(self.resX, self.resY)

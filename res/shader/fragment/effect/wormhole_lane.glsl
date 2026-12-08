@@ -49,7 +49,8 @@ void main() {
   float open = smoothstep(0.0, 1.0, laneTime.z);
   float leave = laneTime.w;
   float throat = (0.045 + 0.30 * pow(progress, 1.7)) * open + leave * leave * 3.2;
-  float streak = 0.15 + 0.65 * progress + 0.6 * leave;
+  // The stars only start to stream once the throat has opened: from still, as the drive engages.
+  float streak = (0.15 + 0.65 * progress) * smoothstep(0.2, 1.0, laneTime.z) + 0.6 * leave;
   float jitter = wsHash31(vec3(gl_FragCoord.xy, fract(t * 7.0) * 61.0));
   vec3 c = wormholeSky(d, throat, t, streak, laneSkies.xy, laneStar, jitter) * laneSkies.z;
   // The flash as the throat tears open.

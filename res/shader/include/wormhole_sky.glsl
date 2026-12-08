@@ -108,6 +108,39 @@ vec3 wsOriginSky(vec3 d, float seed) {
 #endif
 }
 
+// Stars the ship flies through, along +z at `speed` (layers a second): planes of stars come from far
+// ahead (out of the throat), rush outward past the eye and are recycled, each drawn as the short streak
+// it moved along in a moment, longer the nearer and the faster it is.
+vec3 wsFlyingStars(vec3 d, float t, float speed, float seed) {
+  if (d.z <= 0.02) return vec3(0.0);
+  vec2 u = d.xy / d.z;
+  vec3 col = vec3(0.0);
+  const int LAYERS = 7;
+  const float DENSITY = 12.0;
+  for (int i = 0; i < LAYERS; i++) {
+    // 1 far ahead, falling to 0 as the plane reaches the eye.
+    float f = fract(float(i) / float(LAYERS) - t * speed);
+    float z = mix(0.035, 1.0, f);
+    float zPrev = z + 0.05 + speed * 0.12;
+    vec2 q = u * z * DENSITY;
+    vec2 cell = floor(q);
+    vec3 h = wsHash33(vec3(cell, float(i) * 17.0 + floor(t * speed + float(i) / float(LAYERS)) * 3.0 + seed));
+    if (h.x > 0.14) continue;
+    vec2 star = (cell + 0.15 + 0.7 * h.yz) / DENSITY;
+    vec2 now = star / z;
+    vec2 before = star / zPrev;
+    vec2 ab = now - before;
+    float k = clamp(dot(u - before, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);
+    float dist = length(u - (before + ab * k));
+    float width = 0.0009 + 0.0014 * (1.0 - f);
+    // Brighter toward its head, fading in far away and out as it passes.
+    float b = exp(-dist * dist / (width * width)) * (0.35 + 0.65 * k);
+    b *= smoothstep(1.0, 0.75, f) * smoothstep(0.0, 0.06, f) * (0.3 + 1.4 * (1.0 - f)) * (0.4 + 0.6 * h.z);
+    col += wsStarColor(h.y) * b;
+  }
+  return col;
+}
+
 // The direction at the angle `a` from +z, at the azimuth `phi`.
 vec3 wsDir(float a, float phi) {
   float s = sin(a);
@@ -169,6 +202,11 @@ vec3 wormholeSky(vec3 d, float throat, float t, float streak, vec2 seeds, vec4 s
     vec3 cool = mix(vec3(0.2, 0.35, 1.4), vec3(0.9, 0.3, 1.4), smoothstep(0.35, 0.7, fine));
     vec3 gas = mix(cool, hot, exp(-(r - 1.0) * 6.0));
     col += gas * body * doppler * (0.4 + 1.4 * g * g) * (0.6 + 0.6 * fine);
+  }
+
+  // The stars the ship flies through, out of the throat and past the eye.
+  if (theta > rim) {
+    col += wsFlyingStars(d, t, 0.12 + 0.55 * streak, seeds.x) * smoothstep(rim, rim * 1.6, theta);
   }
 
   // The ring of light at the rim, and a fainter one just outside it.

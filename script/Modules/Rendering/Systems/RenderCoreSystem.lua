@@ -385,7 +385,7 @@ function RenderCoreSystem:render(data)
     CameraManager:updateProjectionMatrix(self.resX, self.resY)
     CameraManager:beginDraw()
     -- The haze's strength the shaders read (Settings > Graphics > Space Haze)
-    local haze = tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
+    local haze = self.spaceHazeOverride or tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
     Renderer:setSpaceHaze(Math.Clamp(haze, 0, 2))
 
     -- Refresh the generic ECS light snapshot once per frame. All render passes
