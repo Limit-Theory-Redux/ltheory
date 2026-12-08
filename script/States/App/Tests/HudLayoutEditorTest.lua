@@ -188,10 +188,13 @@ function HudLayoutEditorTest:onInit()
     before = layout:place("zone-line")
     layout:nudge("zone-line", 1, 0)
     layout:nudge("zone-line", 0, 10)
-    check(layout:place("zone-line").x == before.x + 1 and layout:place("zone-line").y == before.y + 10,
+    layout:nudge("zone-line", 0, 10, true)
+    check(layout:place("zone-line").x == before.x + 1 and layout:place("zone-line").y == before.y + 20,
         "the arrow keys move a pixel, or ten")
+    check(layout:undo() and layout:place("zone-line").x == before.x + 1 and layout:place("zone-line").y == before.y,
+        "a press and its repeats: one step back")
     check(layout:undo() and layout:place("zone-line").x == before.x and layout:place("zone-line").y == before.y,
-        "nudges one after another: one step back")
+        "each press: its own step")
 
     -- sizing
     local hx, hy = layout:fixedPoint("radar")

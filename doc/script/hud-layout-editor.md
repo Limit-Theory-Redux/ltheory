@@ -42,8 +42,9 @@ to undo them, and leaving Settings or Save writes `hud.toml`.
   anchored to, as in CSS: a panel anchored bottom right grows up and to the
   left. On a centre line it grows round its point. In steps of 5 % (Shift:
   1 %), from 50 % to 200 %. A line of text gets a text size instead.
-- **The left panel:** the mode being edited, Undo and Redo (Ctrl+Z, Ctrl+Y; one
-  step per drag or change), Snap, the elements with a shape for when each shows
+- **The left panel:** the mode being edited, Undo and Redo (Ctrl+Z, Ctrl+Y, not
+  while dragging; one step per drag, arrow key press or change), Snap, the
+  elements with a shape for when each shows
   (a dot always, a half dot popup, a ring hidden), Cancel and Done. The button
   at its top right, or Tab, hides the panels.
 - **The inspector** (right, for the element picked): when it shows in the mode;

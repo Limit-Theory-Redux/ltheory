@@ -112,6 +112,7 @@ function HudLayout.new(modeId, screen)
         redoList = {},
         lastKey = nil,
         drags = 0,
+        nudges = 0,
         opened = HudProfile.snapshot(),
     }, Layout)
     for _, id in ipairs(layout.ids) do layout.linked[id] = HudLayout.sameEverywhere(id) end
@@ -419,14 +420,17 @@ function Layout:setSize(id, which, value, key)
     self:change(key, function() self:setPlace(id, { [which] = value, x = x, y = y }) end)
 end
 
---- Moves element `id` by dx, dy reference pixels (the arrow keys).
+--- Moves element `id` by dx, dy reference pixels (the arrow keys): each press
+--- is a step Undo takes back; `held`, a held key's repeat, joins the last one.
 ---@param id string
 ---@param dx number
 ---@param dy number
-function Layout:nudge(id, dx, dy)
+---@param held boolean|nil
+function Layout:nudge(id, dx, dy, held)
     local place = self:place(id)
     if not place then return end
-    self:change("nudge:" .. id, function() self:setPlace(id, { x = place.x + dx, y = place.y + dy }) end)
+    if not held then self.nudges = self.nudges + 1 end
+    self:change("nudge:" .. self.nudges, function() self:setPlace(id, { x = place.x + dx, y = place.y + dy }) end)
 end
 
 --- Sets element `id`'s point, in reference pixels (`key`: see `change`).

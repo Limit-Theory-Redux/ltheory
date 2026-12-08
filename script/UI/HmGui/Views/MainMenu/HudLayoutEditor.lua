@@ -173,13 +173,15 @@ local ARROWS = {
     { Button.KeyboardUp, 0, -1 }, { Button.KeyboardDown, 0, 1 },
 }
 
---- Tab, Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z) and Escape.
+--- Tab, Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z; not while dragging) and Escape.
 local function commandKeys()
     if Input:isPressed(Button.KeyboardTab) then HudLayoutEditor.togglePanels() end
-    if controlDown() and Input:isPressed(Button.KeyboardZ) then
-        if shiftDown() then ed.layout:redo() else ed.layout:undo() end
-    elseif controlDown() and Input:isPressed(Button.KeyboardY) then
-        ed.layout:redo()
+    if controlDown() and not ed.drag then -- mid-drag, the drag's next step would take an undo back
+        if Input:isPressed(Button.KeyboardZ) then
+            if shiftDown() then ed.layout:redo() else ed.layout:undo() end
+        elseif Input:isPressed(Button.KeyboardY) then
+            ed.layout:redo()
+        end
     end
     if Input:isPressed(Button.KeyboardEscape) then ed.selected = nil end
 end
@@ -201,7 +203,7 @@ local function arrowKeys(id, step, dt)
     held.left = held.left - dt
     if held.left <= 0 then
         held.left = REPEAT_EVERY
-        ed.layout:nudge(id, held.dx * step, held.dy * step)
+        ed.layout:nudge(id, held.dx * step, held.dy * step, true)
     end
 end
 
