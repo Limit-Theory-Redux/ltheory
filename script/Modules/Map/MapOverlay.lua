@@ -4,12 +4,15 @@ local ConstructsComponents = require("Modules.Constructs.Components")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local RouteOverlayRenderSystem = require("Modules.UI.Systems.RouteOverlayRenderSystem")
 local MapStyle = require("Modules.Map.MapStyle")
+local MapMissions = require("Modules.Map.MapMissions")
+local MissionRenderSystem = require("Modules.UI.Systems.MissionRenderSystem")
 
 -- The text and controls over the map (doc/script/map.md): the labels of systems, bodies and
 -- territories (laid out without overlaps when the map's `layoutNow` says so, drawn every frame at
 -- their anchors), the reticles, the mode bar and the view buttons, the title, the selection's panel,
--- the legend with its search, and the scale. It reads the map (`MapView`) it belongs to; it keeps
--- only its own state: where labels went, the label list, the legend's cache, the buttons.
+-- the legend with its search, the Missions panel and the missions' marks (`MapMissions`), and the
+-- scale. It reads the map (`MapView`) it belongs to; it keeps only its own state: where labels went,
+-- the label list, the legend's cache, the buttons, whether the Missions panel is open.
 
 local MAX_GALAXY_LABELS = 45
 -- Territory names drawn at most: the largest territories'.
@@ -24,6 +27,8 @@ local LABEL_CELL = 96
 local MapOverlay = Class("MapOverlay", function(self, view)
     self.view = view
     self.ui = { buttons = {} }
+    -- Whether the Missions panel is open (`MapMissions`).
+    self.missionsOpen = false
     self.labels = { placed = {}, count = 0, grid = {}, frame = 0 }
 end)
 
@@ -162,6 +167,9 @@ function MapOverlay:draw(w, h)
     local px, py = w - panelW - math.floor(24 * k), math.floor(96 * k)
     local panelH = self:drawPanel(px, py, panelW, true)
     if panelH > 0 then self:place(px - 6 * k, py - 6 * k, panelW + 12 * k, panelH + 12 * k) end
+    local mx, my, mw = math.floor(20 * k), math.floor(96 * k), math.floor(380 * k)
+    local missionsH = MapMissions.draw(self, mx, my, mw, true)
+    self:place(mx - 6 * k, my - 6 * k, mw + 12 * k, missionsH + 12 * k)
     local lx, lb = math.floor(20 * k), h - math.floor(44 * k)
     local legendH = self:drawLegend(lx, lb, true)
     if legendH > 0 then self:place(lx - 6 * k, lb - legendH - 6 * k, 290 * k, legendH + 12 * k) end
@@ -182,11 +190,14 @@ function MapOverlay:draw(w, h)
     if view.routeOverlay and sysA > 0.3 then
         RouteOverlayRenderSystem:draw(view.routeOverlay, view.worldToScreen, self)
     end
+    -- The missions' marks, in the system.
+    if sysA > 0.3 then MissionRenderSystem:drawMarks(view.worldToScreen, view, sysA) end
     self:drawReticles()
     if panelH > 0 then self:drawPanel(px, py, panelW) end
     if legendH > 0 then self:drawLegend(lx, lb) end
+    MapMissions.draw(self, mx, my, mw)
     self:drawScale(w, h)
-    MapStyle.text("Scroll zoom    Right drag turn    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-6 or Q / E modes    / search    X 2D / 3D    R view",
+    MapStyle.text("Scroll zoom    Right drag turn    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-6 or Q / E modes    / search    X 2D / 3D    R view    Y missions",
         12, 0, h - 26 * k, w, 18 * k, C.Ink3, 0.9, F.Regular, 0.5)
 end
 

@@ -23,6 +23,12 @@ local GeneralActions = {
     }),
 
     ---@type ActionBinding
+    Missions = ActionBinding({
+        label = "Missions (on the map)", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardY) },
+    }),
+
+    ---@type ActionBinding
     ReloadShaders = ActionBinding({
         label = "Reload shaders", group = "Debug",
         keyboard = { Control.Single(Button.KeyboardF5) },

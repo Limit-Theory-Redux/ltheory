@@ -45,6 +45,8 @@ local CelestialLightingSystem  = require('Modules.Rendering.Systems.CelestialLig
 local LensFlareSystem          = require('Modules.Rendering.Systems.LensFlareSystem')
 local WorldLabelRenderSystem   = require('Modules.UI.Systems.WorldLabelRenderSystem')
 local RouteOverlayRenderSystem = require('Modules.UI.Systems.RouteOverlayRenderSystem')
+local MissionRenderSystem      = require('Modules.UI.Systems.MissionRenderSystem')
+local MapMissions              = require('Modules.Map.MapMissions')
 local DrawEx                   = require('UI.DrawEx')
 local ScreenProjection         = require('Shared.Helpers.ScreenProjection')
 local EntityPosition           = require('Shared.Helpers.EntityPosition')
@@ -491,6 +493,7 @@ function LimitTheoryRedux:endGame()
     Nav.clearOrders()
     ProjectManager:clear()
     MissionSystem:clear()
+    MissionRenderSystem:clear()
     FormationSystem:clear()
     EngineExhaustSystem:clear()
     JumpEffectSystem:clear()
@@ -1311,6 +1314,7 @@ function LimitTheoryRedux:onRender(data)
         end
         self:immediateUI(function()
             map:draw(Window:width(), Window:height())
+            if not self.pauseMenuOpen then MissionRenderSystem:drawCards(Window:width(), Window:height()) end
             -- The pause menu over the map.
             Gui:draw()
         end)
@@ -1364,6 +1368,15 @@ function LimitTheoryRedux:onRender(data)
                     ScreenProjection.active(flightProjector), overlay.route[1], overlay.shipPos)
             end
             if self.mapMode == 0 and showHud then self:drawAimMarker() end
+            -- The tracked mission's mark and the tracker (Settings > HUD > Missions), and the missions'
+            -- cards (over the docked screens too).
+            if self.mapMode == 0 and showHud and GameState.ui.hudMissions ~= "off" then
+                MissionRenderSystem:drawFlight(ScreenProjection.active(flightProjector))
+                MissionRenderSystem:drawTracker(Window:width(), Window:height())
+            end
+            if not self.hudHidden and not self.pauseMenuOpen and not filming then
+                MissionRenderSystem:drawCards(Window:width(), Window:height())
+            end
             PhotoModeSystem:drawPanel()
         end)
     end
@@ -1425,6 +1438,7 @@ function LimitTheoryRedux:setMapMode(mode)
     local was = self.mapMode
     self.mapMode = mode
     self.mapState.enabled = (mode == 1)
+    if mode ~= 0 and was == 0 then require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "map" }) end
     if was == 2 and mode ~= 2 and self.gameMap then self.gameMap:close() end
     if mode == 1 then
         self.mapState._entityListBuilt = false
@@ -1436,6 +1450,16 @@ function LimitTheoryRedux:setMapMode(mode)
         CursorManager:free()
     else
         self.mapClosedFrame = true
+    end
+end
+
+--- Y: opens the map with its Missions panel, or opens and closes the panel while the map is open.
+function LimitTheoryRedux:toggleMissions()
+    if self.mapMode ~= 2 then
+        self:setMapMode(2)
+        MapMissions.setOpen(self:map().overlay, true)
+    else
+        MapMissions.setOpen(self:map().overlay)
     end
 end
 
@@ -1510,6 +1534,7 @@ function LimitTheoryRedux:onInput(data)
     if self.pauseMenuOpen then return end
 
     GeneralActions.CycleMapMode:update(dt)
+    GeneralActions.Missions:update(dt)
     GeneralActions.AutoPilotToggle:update(dt)
     GeneralActions.Regenerate:update(dt)
     GeneralActions.ReloadShaders:update(dt)
@@ -1528,6 +1553,7 @@ function LimitTheoryRedux:onInput(data)
         -- M: the galaxy and system map, then the 2D system map, then the flight view.
         self:setMapMode(({ [0] = 2, [2] = 1, [1] = 0 })[self.mapMode])
     end
+    if GeneralActions.Missions:isPressed() and not typing then self:toggleMissions() end
 
     if self.mapClosedFrame and self.mapMode == 0 then
         self.mapClosedFrame = false
