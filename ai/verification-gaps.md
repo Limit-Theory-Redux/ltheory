@@ -65,6 +65,14 @@ software rasterisation may or may not survive these shaders, and may break frame
 Worth knowing either way, because it means the suite's value today is entirely in whether a human
 or a contributor's machine runs it before a merge, and in practice nobody does.
 
+**One exception, and it is the useful one:** `engine/lib/nav/` tests Lua *without* the engine. Its
+harness runs kernels under `mlua` with `_G` locked by a metatable that raises on an undefined global
+read or a new global write, so a kernel reaching for an engine global fails its own test. Two targets
+use it, including eight files checking `Shared/Helpers/SystemPlanner.lua` against a Rust oracle of the
+orbits. `cargo test -p nav` needs no window and so does run in CI. See
+[`debug-tooling.md`](debug-tooling.md) §8 — it is the pattern any future headless Lua coverage would
+follow.
+
 ## 3. Stacked PRs: merge order is load-bearing, and the obvious resolution is often wrong
 
 The #491–#527 HUD chain merges onto `main` with **zero conflicts in chain order** and one conflict

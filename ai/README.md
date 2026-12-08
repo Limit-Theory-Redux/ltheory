@@ -21,6 +21,7 @@ negative one — is not rediscovered the hard way.
 | [`legacy_background_rendering_bug.md`](legacy_background_rendering_bug.md) | Investigation of the legacy background rendering bug |
 | [`verification-gaps.md`](verification-gaps.md) | What CI covers and what it doesn't; the tests that exist but never run; traps that cost contributors time |
 | [`agent-coordination.md`](agent-coordination.md) | Working alongside other contributors, human or agent: claiming, handing back, stacked work, and the data-vs-instructions boundary |
+| [`debug-tooling.md`](debug-tooling.md) | The debugging and verification tools this repository already has, and the invocations that work |
 
 ## What belongs here, and what doesn't
 
