@@ -28,6 +28,16 @@ The live game plays one star system: it is built by `LimitTheoryRedux:startGame`
    orders an AI ship uses.
 5. **First deliverable: the player's jumps with the hidden loading** (section 9, steps 1 to 6). AI
    ships crossing systems, the data stream and cross-system trade follow.
+6. **News travels along the links.** What the player knows of a far system is its digest as it was
+   when the news left it: fresh for neighbours, older with each link away (section 6.4).
+7. **Gates are open in the first deliverable.** Every active gate lets everyone through; access,
+   refusals and tolls come with AI traffic and the strategic layer (section 2.3).
+8. **A save waits for the exit.** A save asked for in the lane is written when the crossing ends, so
+   every save is in a system (section 7).
+9. **The player's own ships cross with the player.** Wingmen and escorts in formation share the lane
+   and come out together; other ships queue on their own (section 3.2).
+10. **Crossing without a gate comes later.** A pathfinder's slow, risky crossing of an ungated link is
+    a feature after the first deliverable, for building gates on the frontier (section 2.5).
 
 ---
 
@@ -108,7 +118,9 @@ position, with its faction's colours, a targetable body and a hull that can be d
   point in front of the mouth and a time; at `capacity` the rest hold in a waiting pattern, as docking
   queues do (`doc/script/docking.md`);
 - **access and tolls**: a ship the gate won't let through is refused with a reason; a toll is paid at
-  the slot, booked under a new ledger category `toll`;
+  the slot, booked under a new ledger category `toll`. In the first deliverable every active gate is
+  `open` with no toll; the record and the checks are there from the start, so turning the rules on
+  later changes data, not code;
 - **the crossing**: a ship in its slot, lined up with the mouth, is taken by the gate. A flown ship
   leaves the scene into the lane (the player) or becomes a traveller (any other ship).
 
@@ -129,7 +141,7 @@ both ends are civilized.
 
 ### 2.5 Links without a gate
 
-In the first deliverable they can't be travelled, and the route planner leaves them out. Later, a
+In the first deliverable they can't be travelled, and the route planner leaves them out. After it, a
 faction's Gate project (`doc/script/projects.md`) builds the near end, and a pathfinder ship crosses the
 link without a gate (a long, slow, dangerous crossing) to build the far end. The strategic layer
 directs which links to open. This keeps the frontier something to push, and the player can do it too.
@@ -212,8 +224,10 @@ below `minS`: the lane is the loading screen, and the next system must be ready 
 | Exit | The destination gate's mouth, the arrival streak and shockwave | The next system's scene released; distant work goes on after (3.4) |
 
 During the lane the flight controls are off but the camera can be turned; the HUD shows the
-destination, the time left and the route's next gate. If the player's wingmen or escorts cross with
-them, they are in the lane too, in formation.
+destination, the time left and the route's next gate. The player's own ships flying in formation
+with them (wingmen, escorts) take the player's slot with them, share the lane in formation and come
+out together at the other end. Any other ship, a mission's convoy included, queues for a crossing
+of its own.
 
 ### 3.3 Building the next system behind the lane
 
@@ -401,8 +415,20 @@ Who reads it: the galaxy map's modes (wealth, trade, danger), the route planner'
 haul's prices, missions, the strategic layer, and the player through the map and station screens.
 The live system writes its digest too, so the stream is one picture of the whole galaxy at one rate.
 
-Whether the player sees a far system's digest at once, or as news that travels along the links (old
-for distant systems, fresh for neighbours and gated routes), is an open decision (section 10).
+### 6.4 News travels along the links
+
+The stream is the galaxy's truth; what anyone knows of it is news. A digest reaches a system as news
+along the gate network, a crossing's time and a relay delay (`Config.game.news.relayS`) per link, so
+the player sees a far system's digest as it was when the news left it, with its age shown: fresh for
+neighbours, older with every link away, and none from systems no working gate route reaches. Each
+system keeps the latest news it has of every other (a digest and its time), updated on the slow tick
+from its linked neighbours' news, so the cost is per link, not per pair of systems.
+
+The AI reads news the same way: a long haul is planned on the prices its captain's system has heard,
+and may arrive to a market that has moved on. The strategic layer reads its faction's news, gathered
+from the systems the faction holds, so a faction is blind where it has no one. Traffic carries news
+too: ships crossing a gate bring their origin's latest, so busy routes are better informed. Scouting,
+relays and intel are where this leads later.
 
 ---
 
@@ -413,8 +439,9 @@ for distant systems, fresh for neighbours and gated routes), is an open decision
 - **A travellers section**: the ships between systems.
 - **The game section** keeps the system the player is in.
 
-A save made in the lane finishes the crossing first: saving waits for the exit (a few seconds), so a
-save is always in a system. An older save loads with the player in its system, its gates seeded by the
+A save asked for in the lane is written at the exit: the save screen says it will be written on
+arrival, and the save starts as the crossing ends (a few seconds), so a save is always in a system.
+An autosave due in the lane waits for the exit too. An older save loads with the player in its system, its gates seeded by the
 stand-in rule (2.4), and no snapshots. This needs the history model saved with the game (step 7 of
 `ai/history.md`) before gates come from the history.
 
@@ -456,20 +483,21 @@ The first deliverable is steps 1 to 6.
 6. **Snapshots and catch-up.** The snapshot on leaving, the restore on return, the economy's catch-up
    from the coarse model, and the save sections with their migration and fixtures.
 7. AI ships crossing the live system's gates, and travellers.
-8. The data stream: digests for every system, on the slow tick.
+8. The data stream: digests for every system, on the slow tick, and the news that carries them along the links.
 9. The long haul, the first cross-system job.
 10. Gates in the history model and the strategic layer's gate directives.
 11. Building gates on frontier links, and repairing derelict ones.
 
 ---
 
-## 10. Open decisions
+## 10. Decided since
 
-1. **News or live.** Does the player see far systems' digests at once, or as news that travels along
-   the links and ages with distance?
-2. **Access in the first deliverable.** Every gate open to the player, or the owners' access rules and
-   tolls from the start?
-3. **Saving in the lane.** Wait for the exit (as planned), or not allowed during a crossing?
-4. **Who crosses with the player.** The player's own ships only, or anyone flying in formation with
-   them?
-5. **The pathfinder.** Is crossing a link without a gate (2.5) a later feature of its own, or never?
+The open decisions of the first draft, settled (section 0, items 6 to 10):
+
+| Question | Decision |
+|---|---|
+| News or live | News along the links, aging with distance (6.4) |
+| Access in the first deliverable | Every gate open; the rules come later (2.3) |
+| Saving in the lane | Written at the exit (7) |
+| Who crosses with the player | The player's own ships in formation (3.2) |
+| The pathfinder | A later feature, for building frontier gates (2.5) |
