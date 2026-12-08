@@ -4,8 +4,9 @@
 --
 -- Limited has five modes: little on screen while roaming (most elements pop
 -- up with their news), everything for a fight. Its rules switch them (see
--- HudModeRules): Combat under fire, Travel while the travel drive works,
--- Docking near a targeted station, otherwise Roaming; Scanning only by hand.
+-- HudModeRules): Docking while the docking flies the ship, else Combat under
+-- fire, Travel while the travel drive works, otherwise Roaming; Scanning only
+-- by hand.
 -- Off and Full have one mode each, every element hidden or always shown, and
 -- no rules.
 
