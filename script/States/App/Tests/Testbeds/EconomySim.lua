@@ -35,7 +35,9 @@ local MiningEffectsSystem = require('Modules.Economy.Systems.MiningEffectsSystem
 ---@class EconomySimTestbed: EconomyGameTestbed
 local EconomySim = Subclass("EconomySimTestbed", EconomyGame)
 
-local SIM_STEP_S = 0.05
+local SIM_STEP_S = tonumber(os.getenv('LTHEORY_ECONOMY_STEP')) or 0.05
+-- Every ship as data (`DormantShipSystem`): no ship is flown in the physics scene.
+local ALL_VIRTUAL = os.getenv('LTHEORY_ECONOMY_VIRTUAL') == "1"
 -- Real seconds a frame aims at: the steps a frame adapt to it.
 local FRAME_TARGET_S = 0.15
 local MAX_STEPS = 2000
@@ -73,6 +75,10 @@ function EconomySim:onInit()
     EconomyGame.onInit(self)
     -- Nothing is drawn in 3D: effects nobody sees aren't made.
     MiningEffectsSystem.enabled = false
+    if ALL_VIRTUAL then
+        local Dormant = require('Modules.Presence').DormantShips
+        Dormant.sleepRange, Dormant.wakeRange = 0, -1
+    end
     self.fixedSimStepS = SIM_STEP_S
     self.simStepsPerFrame = 20
     self.sampler = EconomySampler({

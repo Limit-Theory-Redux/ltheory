@@ -46,6 +46,8 @@ local LOG_FRAMES = 300
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
 scenario.economyDensity = 1
+-- A history only when asked for (LTHEORY_GENESIS_YEARS); a test's start plays the planned economy as it is.
+scenario.historyYears = tonumber(os.getenv('LTHEORY_GENESIS_YEARS'))
 scenario.overlayLines = function() return EconomyGame.overlay() end
 EconomyGame.autostartScenario = scenario
 EconomyGame.autostartSeed = tonumber(os.getenv('LTHEORY_ECONOMY_SEED')) or 1

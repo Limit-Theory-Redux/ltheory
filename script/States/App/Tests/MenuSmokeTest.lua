@@ -69,7 +69,7 @@ for _, view in ipairs({ 'Credits', 'Background' }) do
     screen('Main menu > ' .. view, function() UIPageMainMenu:setView(view) end)
 end
 
-screen('Game > HUD', function() Game:startGame(GAME_SEED) end)
+screen('Game > HUD', function() Game:startGame(GAME_SEED, nil, { newGame = true }) end)
 screen('Game > Pause menu', function() Game:openPauseMenu() end)
 screen('Game > Controls', function() Game:openControls() end)
 screen('Game > Settings', function()
@@ -88,7 +88,7 @@ end)
 -- tearing down.
 for _, scenario in ipairs(Scenarios) do
     screen('Scenario > ' .. scenario.name .. ' > Main menu', function() Game:returnToMainMenu() end)
-    screen('Scenario > ' .. scenario.name, function() Game:startGame(GAME_SEED, scenario) end)
+    screen('Scenario > ' .. scenario.name, function() Game:startGame(GAME_SEED, scenario, { newGame = true }) end)
     screen('Scenario > ' .. scenario.name .. ' > Regenerate', function() Game:regenerateScenario() end, 12)
 end
 

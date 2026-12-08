@@ -148,7 +148,7 @@ end
 ---@diagnostic disable-next-line: duplicate-set-field
 function LimitTheoryRedux:onInit()
     -- Expose the scene builder to the main menu (New Game button)
-    GameState.startGame = function(seed, scenario) self:startGame(seed, scenario) end
+    GameState.startGame = function(seed, scenario) self:startGame(seed, scenario, { newGame = true }) end
 
     -- Presentation: borderless fullscreen with VSync off, unless user.ini says
     -- otherwise (exclusive mode forces a mode switch that lowers frame rates).
@@ -214,7 +214,8 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
     end
     if autostart then
         local seed = os.getenv('LTHEORY_CAPTURE') and tonumber(os.getenv('LTHEORY_CAPTURE_SEED'))
-        self:startGame(seed or self.autostartSeed or rng:get64(), autostart)
+        -- LTR_AUTOSTART is New Game without the menu; a test state's own start is not.
+        self:startGame(seed or self.autostartSeed or rng:get64(), autostart, { newGame = not self.autostartScenario })
     else
         -- Menu phase: spawn a star system behind the menu (the legacy
         -- GameView background path is gone; the modern pipeline renders it).
@@ -428,7 +429,11 @@ end
 --- and the scenario's own things; then the systems that run it.
 ---@param seed integer|nil nil = a random seed
 ---@param scenario Scenario|nil nil = the default scenario
-function LimitTheoryRedux:startGame(seed, scenario)
+---@param seed integer|nil
+---@param scenario table|nil
+---@param options { newGame: boolean|nil }|nil `newGame`: a New Game, which runs the universe's history
+---(`GenConfig.historyYears`) unless the scenario sets its own `historyYears`
+function LimitTheoryRedux:startGame(seed, scenario, options)
     setGameScale()
     GameState:SetState(Enums.GameStates.InGame)
 
@@ -441,6 +446,7 @@ function LimitTheoryRedux:startGame(seed, scenario)
 
     self.cfg = SceneConfig
     self.scenario = scenario or Scenarios.default
+    self.newGame = options and options.newGame or false
     -- Bodies stay at their generated positions unless the scenario has
     -- orbits (see onSim)
     self.staticStarSystem = not self.scenario.orbits
@@ -530,6 +536,12 @@ function LimitTheoryRedux:buildScene()
     if self.scenario.stations ~= false then
         -- The system's planned economy, at the New Game density; plain stations when it has none.
         local density = self.scenario.economyDensity or GameState.gen.economyDensity or 0
+        -- The universe's history first, which seeds the planned economy from its present: New Game's
+        -- length unless the scenario sets one; none for a test's own start.
+        local years = self.scenario.historyYears or (self.newGame and GameState.gen.historyYears) or 0
+        if years > 0 and density > 0 then
+            require("Modules.History").Genesis:seed(self.seed, years, GameState.gen.historySystems or 200)
+        end
         if not SpawnerSystem:populate(self.planets, density) then self:spawnStations() end
     end
 end

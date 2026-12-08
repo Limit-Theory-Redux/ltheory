@@ -755,7 +755,7 @@ function SpawnerSystem:populate(planets, density)
 
     for _, plan in ipairs(layout.factions) do
         local rng = RNG.Create(plan.seed)
-        local _, leader = self:spawnFaction({ type = plan.type, seed = plan.seed })
+        local _, leader = self:spawnFaction({ type = plan.type, seed = plan.seed, credits = plan.credits })
         local stations = {}
         for _, place in ipairs(plan.stations) do
             stations[#stations + 1] = self:spawnStation({ kind = place.kind, position = positionOf(planets, place), owner = leader, seed = rng:get31() })
