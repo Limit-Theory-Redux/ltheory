@@ -70,6 +70,8 @@ local function hullOf(seed, shipType, config)
     mesh = result.mesh
     -- Its engines' exhausts ride in its generator record (the ship data keeps it).
     if result.exhausts and result.generator then result.generator.exhausts = result.exhausts end
+    -- And the look of their plumes, from the hull's style (`HullStyleDefs`).
+    if result.generator and config.generation then result.generator.plume = config.generation.plume end
     -- A generator that set its normals (a faceted or auto-smoothed hull) keeps them.
     if not (result.generator and result.generator.normals) then mesh:computeNormals() end
     mesh:computeAO(0.3 * mesh:getRadius())

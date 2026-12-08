@@ -25,6 +25,7 @@ local CoreComponents      = require("Modules.Core.Components")
 local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
 local WreckSystem         = require("Modules.Salvage.Systems.WreckSystem")
 local Salvage             = require("Modules.Salvage.Components")
+local Drones              = require("Modules.Drones")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
 local _                   = require("Modules.People.Systems")
 
@@ -78,6 +79,8 @@ function SpawnerSystem:registerVars()
     self.rng = RNG.FromTime()
     -- A station's radius, in metres, unless its spawn names another.
     self.stationRadiusM = 3000
+    -- The drone bay a faction's station carries (`DroneBayComponent` spec); nil for none.
+    self.stationDrones = { kind = "Strike", capacity = 3, rangeM = 25000 }
     -- A station's hull strength: a frigate's is 10000 and a fighter's 600, so the stray shots of the
     -- fights round it chip at a station but only a siege destroys it.
     self.stationHullHealth = 250000
@@ -349,6 +352,8 @@ function SpawnerSystem:spawnStation(spec)
     if spec.owner then
         handle.root:add(Economy.Ownership(spec.owner.id))
         FactionManager:enlist(handle.root)
+        -- A faction's station defends itself with drones (`DroneSystem`; near the camera only).
+        if self.stationDrones then handle.root:add(Drones.Components.DroneBay(self.stationDrones)) end
         local entry = self:factionEntryOf(spec.owner)
         if entry then entry.stations[#entry.stations + 1] = handle.root end
     end
@@ -474,6 +479,8 @@ function SpawnerSystem:spawnAgent(spec)
         ship:add(Factions.Doctrine(kind.doctrine))
         ship:add(Factions.CombatTactics(kind.doctrine))
     end
+    -- A carrier's drones, launched at hostiles near it (`DroneSystem`).
+    if kind.droneBay then ship:add(Drones.Components.DroneBay(kind.droneBay)) end
     local health = kind.hullHealth and ship:get(CoreComponents.Health)
     if health then
         health:setMaxHealth(kind.hullHealth)

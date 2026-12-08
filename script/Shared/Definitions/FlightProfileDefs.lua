@@ -83,3 +83,5 @@ end
 heavier(Enums.FlightProfile.Freighter, "Freighter", 20000, 6500, 0.7)
 -- Frigates: heavier still, the slowest, turning ponderously.
 heavier(Enums.FlightProfile.Warship, "Warship", 40000, 6000, 0.5)
+-- Drones: light, the fastest, quick to turn.
+heavier(Enums.FlightProfile.Drone, "Drone", 1200, 10500, 1.8)
