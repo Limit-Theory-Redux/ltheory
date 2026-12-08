@@ -279,10 +279,30 @@ The drive's effects carry over (`doc/script/travel-and-weather.md`): the spool, 
 the speed feel, the arrival streak and shockwave. New ones:
 
 - the gate's mouth opening: a ring of light whose inside bends the stars behind it;
-- the lane: a tunnel in the drive's palette, the galaxy's stars streaming past, the origin's light
-  shrinking behind and the destination's growing ahead, its length the crossing's time;
 - seen from outside, a ship crossing a gate: the flash at the mouth, as the jump out is now, and a
   ship arriving through one.
+
+### 3.6 The lane scene
+
+The crossing is a 3D scene of its own, not a picture: the player's ship, a real object seen from its
+chase camera, under its travel drive (the sheath, the gas, the dust streaks of the drive's effects),
+flying toward a wormhole's throat:
+
+- **The throat** is a black hole's look on a wormhole: the stars around it bent by its lensing (the
+  ones behind it mirrored round its rim), a thin ring of light at its edge, gas swirling round it in
+  the drive's colours, brighter on the side that turns toward the eye; inside it, the destination's
+  sky, lensed, its star at the centre.
+- **Closing in**: the throat grows as the crossing goes on, the stars stream past radially in the
+  drive's colours, the camera bucks a little; the overlay (3.2) fades in over it.
+- **Through**: at the end the throat swallows the view, until all that is left is the destination's
+  sky, which is the new system's: the scene changes under it, and the ship comes out of the arrival
+  gate's mouth (3.2's exit, 2.3), carried out at speed, the drive's arrival streak and shockwave
+  behind it.
+
+It renders through the scene renderer with only the lane's entities (the ship, its effects and the
+lane's sky, a far-plane entity as the skybox is), while the next system is built behind it, unseen.
+It is made when the player's ship nears a gate (its sky's stars and lensing need no per-system work),
+so the jump starts without a hitch. `Testbeds/Wormhole` shows it without a game.
 
 ---
 
