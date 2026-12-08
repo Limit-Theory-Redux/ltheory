@@ -2,7 +2,7 @@
 HudModsTest: checks mods' HUD elements (HudMods) without drawing them, from a
 scratch mods folder next to user.ini (`hud_mods_test/`, with its switches in
 `hud_mods_test.toml` and its HUD profile in `hud_mods_test_hud.toml`), removed
-again. The folder holds the example mod (res/test/mods/example) and mods that
+again. The folder holds the example mod (res/mods/example) and mods that
 break on purpose.
 
 - Finding: every element is listed, off; a broken manifest, a folder name that
@@ -38,7 +38,7 @@ local HudLayoutEditor = require('UI.HmGui.Views.MainMenu.HudLayoutEditor')
 ---@class HudModsTest: Application
 local HudModsTest = Subclass("HudModsTest", Application)
 
-local EXAMPLE = "res/test/mods/example/"
+local EXAMPLE = HudMods.EXAMPLE
 local EXAMPLE_FILES = {
     "mod.toml", "hud/elements/bar-speedometer/element.toml", "hud/elements/bar-speedometer/element.lua",
     "hud/elements/shield-ring/element.toml", "hud/elements/shield-ring/element.lua",
@@ -263,6 +263,26 @@ function HudModsTest:onInit()
     check(bad and bad:find("min") ~= nil, "a number option needs a range")
     _, bad = HudOptions.declare({ { key = "c", type = "color", default = "red" } })
     check(bad and bad:find("colour") ~= nil, "a colour option's default is #rrggbb")
+
+    -- a new mods folder: made, with a copy of the example that stays gone once deleted
+    local fresh, freshSwitches = Config.paths.files .. "hud_mods_fresh/", Config.paths.files .. "hud_mods_fresh.toml"
+    local function removeFolder(path)
+        if not io.isdir(path) then return end
+        local files, subfolders = io.listdirex(path)
+        for _, name in ipairs(files) do os.remove(path .. name) end
+        for _, name in ipairs(subfolders) do removeFolder(path .. name .. "/") end
+        Directory.Remove(path:sub(1, -2))
+    end
+    removeFolder(fresh)
+    HudMods.load { root = fresh, switches = freshSwitches }
+    local copied = HudMods.entry("example.shield-ring")
+    check(File.Exists(fresh .. "example/README.md") and #HudMods.list() == 2 and copied and not copied.on
+        and not copied.problem, "a new mods folder gets the example mod, off")
+    removeFolder(fresh .. "example/")
+    HudMods.load { root = fresh, switches = freshSwitches }
+    check(#HudMods.list() == 0 and not io.isdir(fresh .. "example/"), "a deleted example isn't copied again")
+    removeFolder(fresh)
+    os.remove(freshSwitches)
 
     -- clean up
     HudProfile.path, GameState.ui.hudPreset = realPath, realPreset

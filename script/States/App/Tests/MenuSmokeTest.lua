@@ -3,7 +3,7 @@ Menu smoke test: boots the real game (LTheoryRedux) and opens every menu
 screen for a few frames: the main menu screens with each Settings tab (and the
 HUD tab's Switching page with its rule and condition dialogs, its mode
 dialogs, and the HUD editor with an element picked, dragged and sized; its
-Elements page with the example mod (res/test/mods) and the disclaimer, and
+Elements page with the example mod (res/mods) and the disclaimer, and
 the editor's Add and Replace lists and a mod's element with its options,
 kept), then a new game with its HUD, the pause menu, the Controls and Settings
 screens and the game over
@@ -119,7 +119,7 @@ screen('Main menu > Settings > HUD (editor cancelled)', function() HudLayoutEdit
 -- Add list, the mod's element added with its options, and the Replace list.
 -- The element stays in the mode (Done), so the new game draws it.
 screen('Main menu > Settings > HUD > Elements', function()
-    HudMods.load { root = 'res/test/mods/', switches = Config.paths.files .. 'mods.toml' }
+    HudMods.load { root = 'res/mods/', switches = Config.paths.files .. 'mods.toml' }
     SettingsView:setHudPage(3)
 end)
 screen('Main menu > Settings > HUD > Elements > Turn on', function()

@@ -16,11 +16,14 @@ game.
 ## A mod's folder
 
 Mods live in `mods/` next to user.ini (Settings > HUD > Elements shows the
-path). The example in `res/test/mods/example/` is a complete mod:
+path). The game copies the example mod (`res/mods/example/`) into it once, off
+like any other; one deleted stays deleted. The example is a complete mod, with
+a README for players who want to make their own:
 
 ```
 mods/
   example/
+    README.md                             how to try it and make your own
     mod.toml                              name, author, version (all optional)
     hud/elements/
       bar-speedometer/
@@ -131,6 +134,7 @@ Which elements are on is kept in `mods.toml` next to user.ini:
 ```toml
 format = "ltr-mods"
 version = 1
+exampleCopied = true          # the example mod was copied once
 on = ["example.bar-speedometer"]
 ```
 
@@ -155,7 +159,8 @@ mods that break on purpose, and checks, without drawing: finding them, the
 manifest and load errors with file and line, the fence (no `io`, only the feeds
 read, read-only, the first error turning an element off), options in range and
 kept in `hud.toml`, adding, removing and replacing in a mode and in the layout
-editor, and items kept while a mod is off.
+editor, items kept while a mod is off, and the example copied once into a new
+mods folder.
 
 `MenuSmokeTest` opens the Elements page with the example mod and its
 disclaimer, adds its element in the layout editor, and draws it in a new game.

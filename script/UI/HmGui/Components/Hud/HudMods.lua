@@ -37,6 +37,10 @@
 --
 -- The HUD feeds may change before 1.0: `FEEDS_VERSION` counts the changes a
 -- mod would notice, and an element written for a newer one isn't loaded.
+--
+-- The mods folder gets a copy of the example mod (`EXAMPLE`) once, off like
+-- any other, for players to learn from; mods.toml remembers it was copied,
+-- so one deleted stays deleted.
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudModSandbox = require("UI.HmGui.Components.Hud.HudModSandbox")
@@ -45,6 +49,7 @@ local HudOptions = require("UI.HmGui.Components.Hud.HudOptions")
 local HudMods = {}
 
 HudMods.FEEDS_VERSION = 1
+HudMods.EXAMPLE = "res/mods/example/" -- the example mod, copied to the mods folder once
 HudMods.FEEDS = { "flight", "ship", "navigation", "view", "sensor" }
 HudMods.EVENTS = { "hit", "speed", "drive", "zone", "camera", "contact", "tier", "target", "scan", "pulse", "mode" }
 HudMods.DISCLAIMER = "A mod runs its own code in the game. It can break your HUD or the game; "
@@ -209,29 +214,44 @@ local function writeSwitches()
     local on = {} -- those of mods not found now too, so a mod moved away comes back on
     for id in pairs(switchedOn) do on[#on + 1] = id end
     table.sort(on)
-    local data = { format = SWITCHES_FORMAT, version = SWITCHES_VERSION, on = on }
-    if not File.WriteCstr(where.switches, Toml.Encode(data, { order = { "format", "version", "on" } })) then
+    -- the example is copied by the time anything is written (`load`)
+    local data = { format = SWITCHES_FORMAT, version = SWITCHES_VERSION, exampleCopied = true, on = on }
+    local keys = { "format", "version", "exampleCopied", "on" }
+    if not File.WriteCstr(where.switches, Toml.Encode(data, { order = keys })) then
         Log.Warn("mods.toml can't be written")
     end
 end
 
+--- The ids mods.toml at `path` turns on, as a set, and whether the example
+--- mod was copied.
 local function readSwitches(path)
     local data, problem = readToml(path)
     local on = {}
     if not data then
         if problem ~= "missing" then Log.Warn("mods.toml: %s; every mod is off", problem) end
-        return on
+        return on, false
     end
     for _, id in ipairs(data.format == SWITCHES_FORMAT and type(data.on) == "table" and data.on or {}) do
         if type(id) == "string" then on[id] = true end
     end
-    return on
+    return on, data.exampleCopied == true
 end
 
 local function modOf(root, folder)
     local about = readToml(root .. folder .. "/mod.toml") or {}
     return { folder = folder, name = textOf(about.name, NAME_LENGTH) or folder, author = textOf(about.author, 40),
         version = about.version ~= nil and tostring(about.version):sub(1, 16) or nil }
+end
+
+--- Copies folder `from` to `to` (both ending in "/"), its subfolders too.
+local function copyFolder(from, to)
+    Directory.Create(to:sub(1, -2))
+    local files, folders = io.listdirex(from)
+    for _, name in ipairs(files) do
+        local text = File.Read(from .. name)
+        if text then File.WriteCstr(to .. name, text) end
+    end
+    for _, name in ipairs(folders) do copyFolder(from .. name .. "/", to .. name .. "/") end
 end
 
 local function forgetAll()
@@ -245,9 +265,10 @@ end
 ---@field root string|nil the mods folder, ending in "/" (default: mods/ next to user.ini)
 ---@field switches string|nil mods.toml (default: next to user.ini)
 
---- Finds the mods' elements in the mods folder (made if missing) and runs
---- those turned on, forgetting what an earlier load defined: at the start,
---- and for Settings' Reload, which picks up changed files.
+--- Finds the mods' elements in the mods folder and runs those turned on,
+--- forgetting what an earlier load defined: at the start, and for Settings'
+--- Reload, which picks up changed files. The mods folder is made if missing;
+--- the first time, it gets a copy of the example mod.
 ---@param at HudModsWhere|nil
 function HudMods.load(at)
     at = at or where or {}
@@ -255,7 +276,13 @@ function HudMods.load(at)
         Config.paths.files .. "mods.toml" }
     forgetAll()
     Directory.Create(where.root:sub(1, -2))
-    switchedOn = readSwitches(where.switches)
+    local copied
+    switchedOn, copied = readSwitches(where.switches)
+    if not copied then
+        -- unless the folder has a mod of that name already
+        if not io.isdir(where.root .. "example/") then copyFolder(HudMods.EXAMPLE, where.root .. "example/") end
+        writeSwitches()
+    end
     local _, mods = io.listdirex(where.root)
     table.sort(mods)
     for _, folder in ipairs(mods) do

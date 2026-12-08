@@ -1,0 +1,4 @@
+# An example mod: what a mod's folder holds (see README.md next to this file).
+name = "Example"
+author = "Limit Theory Redux"
+version = "1.0"

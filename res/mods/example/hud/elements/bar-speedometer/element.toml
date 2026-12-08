@@ -1,11 +1,12 @@
-# The element's declaration: what Edit HUD shows and checks (see doc/script/hud-mods.md).
+# The element's declaration: what Edit HUD shows and checks (see the mod's
+# README.md).
 name = "Bar speedometer"
-kind = "speed"
+kind = "speed"             # Edit HUD's Add and Replace group elements by kind
 about = "Your speed as a bar, left of the reticle."
-feeds = 1
-reads = ["flight"]
-news = ["speed"]
-text = true
+feeds = 1                  # the HUD feeds' version it's written for
+reads = ["flight"]         # the feeds element.lua gets
+news = ["speed"]           # the events that pop it up, when it shows as a popup
+text = true                # it draws text of its own
 
 # Its default place: anchored to the middle of the screen, 700 px from the left
 # of a 1920 x 1080 screen (left of the reticle), and where it draws round that

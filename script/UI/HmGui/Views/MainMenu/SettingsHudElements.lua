@@ -142,9 +142,15 @@ local function items()
     if expanded or #rest > 0 then
         list[#list + 1] = { h = MORE_H, draw = function(ctx, y) moreLine(ctx, y, rest) end }
     end
-    local mods = HudMods.list()
+    local mods, example = HudMods.list(), false
+    for _, entry in ipairs(mods) do example = example or entry.mod.folder == "example" end
     list[#list + 1] = { h = SECTION_H + 6, draw = function(ctx, y)
         sectionLine(ctx, y + 6, "MODS · " .. #mods)
+        if example then
+            K.label(ctx, COLUMNS.icon, y + 6, COLUMNS.right - COLUMNS.icon, SECTION_H,
+                "Make your own: start from example/README.md in the mods folder", "regular", 15, K.color.section,
+                AlignHorizontal.Right)
+        end
     end }
     for _, entry in ipairs(mods) do
         list[#list + 1] = { h = PITCH, draw = function(ctx, y, dt) modRow(ctx, y, entry, dt) end }

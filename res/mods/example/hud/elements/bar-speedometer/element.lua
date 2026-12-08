@@ -1,6 +1,6 @@
--- Your speed as a bar: the code of an example mod's HUD element (see
--- doc/script/hud-mods.md). Places are reference pixels round the element's
--- home at size 1, as its box has them.
+-- Your speed as a bar: the code of an example mod's HUD element (see the
+-- mod's README.md). Places are reference pixels round the element's home at
+-- size 1, as its box has them.
 -- luacheck: globals Colors
 
 return {
