@@ -209,8 +209,12 @@ end
 --- Checks the profile in use again after mods' elements were turned on or
 --- off: the items of those turned on are tidied as theirs (HudProfileCheck).
 local function recheck()
-    local profile = HudProfile.validate(current, { quiet = true })
-    if profile then current, edits = profile, edits + 1 end
+    local profile, problem = HudProfile.validate(current, { quiet = true })
+    if profile then
+        current, edits = profile, edits + 1
+    else
+        Log.Warn("%s: can't be checked against the mods' elements (%s); kept as it was", FILE_NAME, problem)
+    end
 end
 
 --- The profile in use: hud.toml's, read once (its preset becomes the pick),
@@ -699,17 +703,24 @@ end
 -- The profile, mode and changes each list of elements was last kept on, by list.
 local kept = setmetatable({}, { __mode = "k" })
 
---- The fields `element` takes from its mode's `item`: the item's own, its
---- options as the element's state takes them (a colour as a Color); hidden
---- without an item.
-local function fieldsOf(item, element)
+--- The fields `element` takes from its item in mode `modeId`: the item's
+--- own, its options as the element's state takes them (a colour as a Color;
+--- one it can't take is left as it was, with a warning); hidden without an item.
+local function fieldsOf(item, element, modeId)
     if not item then return { show = "hidden", opacity = 0 } end
     local fields = {}
     for key, value in pairs(item) do
         if key ~= "element" then fields[key] = value end
     end
     for _, field in ipairs(HudElement.declarationOf(element).options) do
-        if fields[field.key] ~= nil then fields[field.key] = HudOptions.value(field, fields[field.key]) end
+        if fields[field.key] ~= nil then
+            local value, problem = HudOptions.value(field, fields[field.key])
+            if value == nil then
+                Log.Warn("%s: mode %s: %s's %s is %s; left as it was", FILE_NAME, modeId, item.element, field.key,
+                    problem)
+            end
+            fields[field.key] = value
+        end
     end
     return fields
 end
@@ -736,7 +747,7 @@ function HudProfile.keep(elements, modeId)
     local values = {}
     for _, element in ipairs(elements) do
         local elementId = ComponentState.id(element.state)
-        values[elementId] = fieldsOf(items[elementId], element)
+        values[elementId] = fieldsOf(items[elementId], element, id)
     end
     for _, problem in ipairs(ComponentTree.apply(elements, values)) do
         Log.Warn("%s: mode %s: %s", FILE_NAME, id, problem)
