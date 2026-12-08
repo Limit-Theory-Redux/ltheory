@@ -64,7 +64,8 @@ function HudProfileTest:onInit()
     check(cm and cm.items[2].anchor == "bl", "an unknown anchor falls back to the element's own")
     check(HudProfile.validate({ format = "other", version = 1, modes = {} }) == nil, "another format refused")
     check(HudProfile.validate({ format = "ltr-hud-profile", version = 99, modes = {} }) == nil,
-        "another version refused")
+        "a newer version refused")
+    check(HudProfile.validate({ format = "ltr-hud-profile", modes = {} }) == nil, "no version refused")
     check(HudProfile.validate({ format = "ltr-hud-profile", version = 1 }) == nil, "no modes refused")
 
     -- the profile in use, on a scratch file

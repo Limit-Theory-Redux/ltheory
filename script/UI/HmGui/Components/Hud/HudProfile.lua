@@ -7,7 +7,6 @@
 --   version = 1
 --   name = "Limited"
 --   preset = "limited"
---   reference = [1920, 1080]
 --   mode = "roaming"
 --   order = ["roaming"]
 --
@@ -43,7 +42,7 @@ local FILE_NAME = "hud.toml"
 -- How hud.toml is laid out: these keys first, in this order (the rest sorted
 -- after them), and each mode's items one to a line.
 local FILE_LAYOUT = {
-    order = { "format", "version", "name", "preset", "reference", "mode", "order", "modes",
+    order = { "format", "version", "name", "preset", "mode", "order", "modes",
         "element", "anchor", "x", "y", "size", "text", "opacity", "items" },
     inline = { "items" },
 }
@@ -88,7 +87,7 @@ function HudProfile.fromPreset(id)
     if not PRESETS[id] then id = HudProfile.DEFAULT_PRESET end
     local preset = PRESETS[id]
     return {
-        format = FORMAT, version = VERSION, name = preset.name, preset = id, reference = { 1920, 1080 },
+        format = FORMAT, version = VERSION, name = preset.name, preset = id,
         mode = "roaming", order = { "roaming" }, modes = preset.modes(),
     }
 end
@@ -106,7 +105,8 @@ end
 ---@return string|nil problem
 function HudProfile.validate(data)
     if type(data) ~= "table" or data.format ~= FORMAT then return nil, "not a HUD profile (format)" end
-    if data.version ~= VERSION then return nil, "a profile version this game can't read: " .. tostring(data.version) end
+    if type(data.version) ~= "number" then return nil, "no version" end
+    if data.version > VERSION then return nil, "made by a newer game (version " .. data.version .. ")" end
     if type(data.modes) ~= "table" then return nil, "no modes" end
     local profile = HudProfile.fromPreset(PRESETS[data.preset] and data.preset or HudProfile.DEFAULT_PRESET)
     profile.name = type(data.name) == "string" and data.name:sub(1, 60) or profile.name

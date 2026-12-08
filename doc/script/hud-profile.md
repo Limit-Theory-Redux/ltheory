@@ -12,7 +12,6 @@ format = "ltr-hud-profile"
 version = 1
 name = "Limited"
 preset = "limited"
-reference = [1920, 1080]
 mode = "roaming"
 order = ["roaming"]
 
