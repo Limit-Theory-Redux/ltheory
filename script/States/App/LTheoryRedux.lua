@@ -20,6 +20,7 @@ local UserSettings = require('Shared.UserSettings')
 local UIRouter            = require('UI.HmGui.UICore.UIRouter')
 local UIPageMainMenu      = require('UI.HmGui.Pages.MainMenu')
 local UIPageGameplay      = require('UI.HmGui.Pages.Gameplay')
+local SettingsView        = require('UI.HmGui.Views.MainMenu.Settings')
 local UIViewInGame        = require('UI.HmGui.Views.Gameplay.InGame')
 local ApplicationBindings = require('States.ApplicationBindings')
 
@@ -227,8 +228,8 @@ function LimitTheoryRedux:createMenuBackground()
     -- Capture variant (render validation): LTHEORY_CAPTURE_SEED fixes the menu scene, only under LTHEORY_CAPTURE.
     self.menuSeed = os.getenv('LTHEORY_CAPTURE') and tonumber(os.getenv('LTHEORY_CAPTURE_SEED')) or rng:get64()
     self.seed = self.menuSeed
-    self:createSkybox()
     self:generateUniverse(Scenarios.default.ruleset)
+    self:createSkybox()
 
     -- Orbit camera around the first planet (same registration pattern as
     -- PlanetTest: no controller, transform driven by updateMenuCamera).
@@ -315,7 +316,7 @@ function LimitTheoryRedux:cleanupMenuBackground()
 end
 
 --- Open the in-game pause menu (Escape). The Gameplay page's Paused view
---- provides Return to Game / Controls / Back to Main Menu / Exit.
+--- provides Return to Game / Controls / Settings / Back to Main Menu / Exit.
 function LimitTheoryRedux:openPauseMenu()
     self.pauseMenuOpen = true
     GameState:Pause()
@@ -329,6 +330,10 @@ end
 function LimitTheoryRedux:closePauseMenu()
     self.pauseMenuOpen = false
     self.controlsOpen = false
+    if self.settingsOpen then
+        self.settingsOpen = false
+        SettingsView:clearOpenedFrom()
+    end
     UIPageGameplay:setView("In_Game")
     GameState:Unpause()
     -- Re-apply the gameplay cursor state for the current camera mode
@@ -348,6 +353,20 @@ end
 --- Back from the Controls screen to the pause menu.
 function LimitTheoryRedux:closeControls()
     self.controlsOpen = false
+    UIPageGameplay:setView("Paused")
+end
+
+--- Show the Settings screen over the game; the game stays paused, and Back
+--- (or Escape) leads to the pause menu.
+function LimitTheoryRedux:openSettings()
+    self.settingsOpen = true
+    SettingsView:openFrom(UIPageGameplay, function() self:closeSettings() end)
+end
+
+--- Back from the Settings screen to the pause menu.
+function LimitTheoryRedux:closeSettings()
+    self.settingsOpen = false
+    SettingsView:clearOpenedFrom()
     UIPageGameplay:setView("Paused")
 end
 
@@ -424,8 +443,8 @@ function LimitTheoryRedux:startGame(seed, scenario)
     self.weaponCombat = WeaponCombatSystem(self.world)
     RenderCoreSystem:setDebugPhysics(self.world)
 
-    self:createSkybox()
     self:buildScene()
+    self:createSkybox()
 
     -- Player controller owns camera modes, input routing, and ship reference
     local orbit = Config.game.orbitCamera
@@ -462,9 +481,12 @@ function LimitTheoryRedux:startGame(seed, scenario)
     UIPageGameplay:setView("In_Game")
 end
 
---- The skybox for `self.seed`: nebula, stars, light direction.
+--- The skybox for `self.seed`: nebula, stars, light direction. Made after the
+--- star system: when the system has a star, no sun is baked into the nebula (the
+--- star is drawn where it is, and the space fog glows round it from anywhere in
+--- the system, where one baked direction would be wrong almost everywhere).
 function LimitTheoryRedux:createSkybox()
-    self.skybox = Skybox.Create(self.seed)
+    self.skybox = Skybox.Create(self.seed, self.starEntity ~= nil)
 end
 
 --- The star system, the player's ship and the stations, from the scenario.
@@ -1100,12 +1122,15 @@ function LimitTheoryRedux:onInput(data)
     if not self.playerShip then return end
     local dt = data:deltaTime()
 
-    -- Escape toggles the pause menu (Return to Game / Controls / Back to Main
-    -- Menu / Exit); from the Controls screen it goes back to the pause menu.
-    -- In a system map it only freezes the sim (as P does), so the map stays usable.
+    -- Escape toggles the pause menu (Return to Game / Controls / Settings /
+    -- Back to Main Menu / Exit); from the Controls and Settings screens it
+    -- goes back to the pause menu. In a system map it only freezes the sim
+    -- (as P does), so the map stays usable.
     if Input:isPressed(ApplicationBindings.Escape) then
         if self.controlsOpen then
             self:closeControls()
+        elseif self.settingsOpen then
+            SettingsView:back() -- asks about unsaved changes first, like Back
         elseif self.pauseMenuOpen then
             self:closePauseMenu()
         elseif self.mapMode > 0 then
