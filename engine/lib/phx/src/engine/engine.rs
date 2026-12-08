@@ -352,8 +352,9 @@ impl Engine {
         }
 
         // A run in the background (a capture or test started by a tool) leaves the user's cursor
-        // alone while its window doesn't have the focus: no grab, no hiding, no moving it. What the
-        // script asked for applies once the user focuses the window.
+        // alone while its window doesn't have the focus: no grab, no hiding, no moving it. The grab
+        // and visibility the script asked for apply once the user focuses the window; a move it
+        // asked for in between is dropped (see the cursor position requests below).
         let leave_cursor_alone = run_in_background() && !self.winit_window.window().has_focus();
 
         // === Handle cursor position ===
@@ -488,14 +489,7 @@ impl Engine {
         }
 
         // === Handle internal cursor position requests ===
-        if let Some(position) = self.window.internal.take_cursor_position_request() {
-            self.winit_window
-                .window()
-                .set_cursor_position(PhysicalPosition::new(position.x, position.y))
-                .unwrap_or_else(|err| {
-                    error!("Could not set cursor position: {:?}", err);
-                });
-        }
+        self.apply_cursor_position_request(leave_cursor_alone);
 
         // === Focus ===
         if self.window.focused != self.cache.window.focused
@@ -550,6 +544,24 @@ impl Engine {
 
         // === Update cache at the end ===
         self.cache.window = self.window.clone();
+    }
+
+    /// Moves the cursor where a script last asked (`Window::set_cursor_position`), if it did.
+    /// While a background run leaves the cursor alone the request is dropped, not kept: a move
+    /// such as centring the cursor at start is out of date by the time the window has the focus.
+    fn apply_cursor_position_request(&mut self, leave_cursor_alone: bool) {
+        let Some(position) = self.window.internal.take_cursor_position_request() else {
+            return;
+        };
+        if leave_cursor_alone {
+            return;
+        }
+        self.winit_window
+            .window()
+            .set_cursor_position(PhysicalPosition::new(position.x, position.y))
+            .unwrap_or_else(|err| {
+                error!("Could not set cursor position: {:?}", err);
+            });
     }
 }
 
