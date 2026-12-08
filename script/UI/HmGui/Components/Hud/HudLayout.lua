@@ -20,25 +20,25 @@
 -- element's, or how far its point is off the middle line; down, the same from
 -- the top or bottom edge, or the middle line. Which ones follow from its anchor.
 -- A move snaps to the screen's centre lines, its margin and the edges and
--- middles of the other elements' boxes; a size keeps the gaps to the anchored
--- edges (an element anchored to a centre line grows round its point there), in
--- steps. A turned element (HudTurn: its place's `rotate`, `tiltBack` and
--- `turnIn`) keeps its box, the offsets and the size as they are upright; its
--- frame, corners and handle are where it shows, a move snaps by the box round
--- it (`bounds`) and the mouse finds it where it shows. While an element is
--- "linked" (on at first while its place is the same in every mode that lists
--- it), a new place goes to every mode. Undo and Redo keep the HUD profile as it was before each change
--- (HudProfile.snapshot).
+-- middles of the other elements' boxes (HudLayoutSnap); a size keeps the gaps
+-- to the anchored edges (an element anchored to a centre line grows round its
+-- point there), in steps. A turned element (HudTurn: its place's `rotate`,
+-- `tiltBack` and `turnIn`) keeps its box, the offsets and the size as they are
+-- upright; its frame, corners and handle are where it shows, a move snaps by
+-- the box round it (`bounds`) and the mouse finds it where it shows. While an
+-- element is "linked" (on at first while its place is the same in every mode
+-- that lists it), a new place goes to every mode. Undo and Redo keep the HUD
+-- profile as it was before each change (HudProfile.snapshot).
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
+local HudLayoutSnap = require("UI.HmGui.Components.Hud.HudLayoutSnap")
 local HudProfileItems = require("UI.HmGui.Components.Hud.HudProfileItems")
 local HudTurn = require("UI.HmGui.Components.Hud.HudTurn")
 
 local HudLayout = {}
 
-HudLayout.SNAP = 8                     -- window pixels within which a move snaps
-HudLayout.MARGIN = 24                  -- the screen's margin, reference pixels from its edges
+HudLayout.SNAP, HudLayout.MARGIN = HudLayoutSnap.SNAP, HudLayoutSnap.MARGIN -- see HudLayoutSnap
 HudLayout.HANDLE = 10                  -- window pixels round a corner that grab it
 HudLayout.ROTATE_REACH = 28            -- window pixels the rotate handle sits off the frame
 HudLayout.ROTATE_STEP = 5              -- degrees a snapped rotation goes in, and `[` `]` turn
@@ -674,58 +674,6 @@ function Layout:beginDrag(id, x, y, grip)
     return drag
 end
 
---- Where a move by dx, dy window pixels lands with snapping: the move, and
---- the guides that show what it lines up with ({ axis, at, from, to, what }).
-local function snapMove(self, id, place, dx, dy)
-    local s, W, H = self.screen()
-    local l, t, r, b = self:bounds(id, place)
-    l, t, r, b = l + dx, t + dy, r + dx, b + dy
-    local m = HudLayout.MARGIN * s
-    local targets = {
-        x = { { W / 2, 0, H, "the centre" }, { m, 0, H, "the margin" }, { W - m, 0, H, "the margin" } },
-        y = { { H / 2, 0, W, "the centre" }, { m, 0, W, "the margin" }, { H - m, 0, W, "the margin" } },
-    }
-    for _, other in ipairs(self.ids) do
-        local ol, ot, or_, ob = self:bounds(other)
-        if other ~= id and ol then
-            local name = HudElement.declaration(other).name
-            for _, x in ipairs({ ol, (ol + or_) / 2, or_ }) do
-                table.insert(targets.x, { x, math.min(t, ot), math.max(b, ob), name, true })
-            end
-            for _, y in ipairs({ ot, (ot + ob) / 2, ob }) do
-                table.insert(targets.y, { y, math.min(l, ol), math.max(r, or_), name, true })
-            end
-        end
-    end
-    local function best(edges, list)
-        local found, by = nil, HudLayout.SNAP + 1
-        for _, edge in ipairs(edges) do
-            for _, target in ipairs(list) do
-                local d = target[1] - edge
-                if math.abs(d) < math.abs(by) then found, by = target, d end
-            end
-        end
-        return found, found and by or 0
-    end
-    local gx, sx = best({ l, (l + r) / 2, r }, targets.x)
-    local gy, sy = best({ t, (t + b) / 2, b }, targets.y)
-    local guides = {}
-    if gx then
-        guides[#guides + 1] = { axis = "x", at = gx[1], from = gx[2], to = gx[3], what = gx[4], other = gx[5] }
-    end
-    if gy then
-        guides[#guides + 1] = { axis = "y", at = gy[1], from = gy[2], to = gy[3], what = gy[4], other = gy[5] }
-    end
-    -- an element's guide runs over both boxes, with the move
-    for _, g in ipairs(guides) do
-        if g.other then
-            if g.axis == "x" then g.from, g.to = math.min(g.from, t + sy), math.max(g.to, b + sy) end
-            if g.axis == "y" then g.from, g.to = math.min(g.from, l + sx), math.max(g.to, r + sx) end
-        end
-    end
-    return dx + sx, dy + sy, guides
-end
-
 --- The size a corner dragged to window point x, y gives: the corner moves
 --- along the line from what the size keeps still (`fixedPoint`; the box's
 --- middle, for a corner near it) and the size goes with it, in steps (`fine`:
@@ -778,7 +726,7 @@ end
 --- Carries a drag on to window point x, y: moves the element there (snapping
 --- unless `snap` is false; to whole reference pixels of its offsets where it
 --- doesn't snap), sizes it or turns it. Returns what to show: `guides` (see
---- `snapMove`) and `readout`, a line of what it is now.
+--- HudLayoutSnap.move) and `readout`, a line of what it is now.
 ---@param drag table from `beginDrag`
 ---@param x number
 ---@param y number
@@ -801,7 +749,7 @@ function Layout:dragTo(drag, x, y, snap)
         return { guides = {}, readout = string.format("%s %d %%", which, math.floor(k * 100 + 0.5)) }
     end
     local dx, dy, guides = x - drag.x, y - drag.y, {}
-    if snap then dx, dy, guides = snapMove(self, id, drag.place, dx, dy) end
+    if snap then dx, dy, guides = HudLayoutSnap.move(self, id, drag.place, dx, dy) end
     local snapped = {}
     for _, g in ipairs(guides) do snapped[g.axis] = true end
     local moved = {}

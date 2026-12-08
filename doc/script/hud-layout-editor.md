@@ -103,8 +103,10 @@ to undo them, and leaving Settings or Save writes `hud.toml`.
   the offsets from the anchor (`offsets`, `setOffset`), moves with snapping,
   sizes that keep the gaps (`fixedPoint`), turns (`setTurn`, `rotateBy`, the
   rotate handle and rotate and tilt drags), the links between modes, and Undo
-  and Redo as profile snapshots. It takes the screen to edit on, so a test can give a
-  fixed one.
+  and Redo as profile snapshots. It takes the screen to edit on, so a test can
+  give a fixed one.
+- `Components/Hud/HudLayoutSnap.lua`: what a moved element snaps to, and the
+  guides that show it.
 - `Views/MainMenu/HudLayoutEditor.lua`: the screen. It draws the elements (its
   own, kept on the mode it edits with `HudProfile.keep`), the frames and the
   guides in window pixels, takes the mouse and the keys, and
