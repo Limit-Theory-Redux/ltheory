@@ -27,7 +27,7 @@ name = "Roaming"
 icon = "roaming"
 switcher = true
 items = [
-  { element = "speed-tape", show = "popup", anchor = "ret", x = 960, y = 540, size = 1, text = 1, opacity = 1 },
+  { element = "speed-tape", show = "popup", anchor = "ret", x = 960, y = 540, size = 1, text = 1, rotate = 0, tiltBack = 0, turnIn = 0, opacity = 1 },
 ]
 
 [modes.travel]
@@ -50,11 +50,13 @@ items = []
 - **The rules:** `auto`, `pickHolds`, `otherwise`, `conditions` and `rules`
   say when the HUD switches modes by itself; see [HUD rules](hud-rules.md).
 - **An item:** the element's id and its place (an anchor, a point on the
-  1920 x 1080 reference, a size and a text size; see
-  [HUD elements](hud-elements.md)). An element that follows things in space has
-  no place. The element's options are kept in its item by key, once set away
-  from their defaults (`width = 24`, `color = "#ff5c5c"`); a value an option
-  can't take is left at its default, with a warning.
+  1920 x 1080 reference, a size, a text size and a turn in degrees: `rotate`,
+  `tiltBack` and `turnIn`; see [HUD elements](hud-elements.md)). An element
+  that follows things in space has no place. An item without a turn is
+  upright, so a file from before turns reads as it did. The element's options
+  are kept in its item by key, once set away from their defaults
+  (`width = 24`, `color = "#ff5c5c"`); a value an option can't take is left at
+  its default, with a warning.
 - **A mod's element:** an item whose element is `<mod>.<element>` (see
   [HUD mods](hud-mods.md)) is kept as it is while that mod isn't there or isn't
   on, and isn't drawn; turned on, it shows where it was. A mode lists a mod's
@@ -245,8 +247,8 @@ HudProfile.save()                           -- writes hud.toml if it doesn't hol
   `name`.
 
 **Elements follow the profile.** `HudProfile.keep(elements, modeId)` sets HUD
-elements' fields (when each shows, its place, size, text size and opacity) from
-a mode's items, the mode in use by default; an element the mode doesn't list is
+elements' fields (when each shows, its place, size, text size, turn and
+opacity) from a mode's items, the mode in use by default; an element the mode doesn't list is
 hidden. It only sets them again when the profile, the mode or an item changed,
 so hosts call it every frame: the In_Game view for the flight elements,
 `UIComponent.SensorHud` for the sensor's, and the HUD layout editor for the

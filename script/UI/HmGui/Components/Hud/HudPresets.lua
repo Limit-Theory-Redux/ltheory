@@ -109,7 +109,7 @@ function HudPresets.show(id, modeId, element)
     return LETTERS[letters:sub(i, i)] or "always"
 end
 
---- An item for element `id` at its default place, shown as `show`.
+--- An item for element `id` at its default place (upright), shown as `show`.
 ---@param id string
 ---@param show string
 function HudPresets.defaultItem(id, show)
@@ -117,7 +117,7 @@ function HudPresets.defaultItem(id, show)
     local place = def and HudElement.defaultPlace(def)
     if not place then return { element = id, show = show, opacity = 1 } end
     return { element = id, show = show, anchor = place.anchor, x = place.x, y = place.y, size = place.size,
-        text = place.text, opacity = 1 }
+        text = place.text, rotate = place.rotate, tiltBack = place.tiltBack, turnIn = place.turnIn, opacity = 1 }
 end
 
 --- A new profile from preset `id` (the default preset if there is no such one),

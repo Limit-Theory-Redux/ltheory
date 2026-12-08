@@ -8,6 +8,10 @@
 --   layout:dragTo(drag, mx, my, snap)            -- each frame: snaps, places, and says where
 --   layout:undo()                                -- each drag or change is one step back
 --
+-- A drag can also turn the element: round its middle from the handle above
+-- its frame (`grip` "rotate", `rotateHandle`), or tilt it in perspective
+-- ("tilt": up and down tips its top away, left and right takes a side away).
+--
 -- Only elements with a place are edited (those that follow things in space
 -- have none). An element's box is where it draws (HudElement.boxOf), in
 -- window pixels on the screen given (`screen`, by default the window and the
@@ -18,20 +22,27 @@
 -- A move snaps to the screen's centre lines, its margin and the edges and
 -- middles of the other elements' boxes; a size keeps the gaps to the anchored
 -- edges (an element anchored to a centre line grows round its point there), in
--- steps. While an element is "linked" (on at first while
--- its place is the same in every mode that lists it), a new place goes to
--- every mode. Undo and Redo keep the HUD profile as it was before each change
+-- steps. A turned element (HudTurn: its place's `rotate`, `tiltBack` and
+-- `turnIn`) keeps its box, the offsets and the size as they are upright; its
+-- frame, corners and handle are where it shows, a move snaps by the box round
+-- it (`bounds`) and the mouse finds it where it shows. While an element is
+-- "linked" (on at first while its place is the same in every mode that lists
+-- it), a new place goes to every mode. Undo and Redo keep the HUD profile as it was before each change
 -- (HudProfile.snapshot).
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
 local HudProfileItems = require("UI.HmGui.Components.Hud.HudProfileItems")
+local HudTurn = require("UI.HmGui.Components.Hud.HudTurn")
 
 local HudLayout = {}
 
 HudLayout.SNAP = 8                     -- window pixels within which a move snaps
 HudLayout.MARGIN = 24                  -- the screen's margin, reference pixels from its edges
 HudLayout.HANDLE = 10                  -- window pixels round a corner that grab it
+HudLayout.ROTATE_REACH = 28            -- window pixels the rotate handle sits off the frame
+HudLayout.ROTATE_STEP = 5              -- degrees a snapped rotation goes in, and `[` `]` turn
+HudLayout.TILT_PER_PIXEL = 0.25        -- degrees a tilt drag turns per reference pixel
 -- The editor's ranges, narrower than what hud.toml keeps (HudElement.LIMITS):
 -- a dragged corner and the sliders stay within them
 HudLayout.MIN_SIZE, HudLayout.MAX_SIZE = 0.5, 2
@@ -61,11 +72,16 @@ function HudLayout.placedIds(modeId)
     return ids
 end
 
---- Whether two places are the same: anchor, point, size and text size.
+HudLayout.TURNS = { "rotate", "tiltBack", "turnIn" }
+
+--- Whether two places are the same: anchor, point, size, text size and turn.
 ---@param a HudPlace
 ---@param b HudPlace
 ---@return boolean
 function HudLayout.samePlace(a, b)
+    for _, key in ipairs(HudLayout.TURNS) do
+        if (a[key] or 0) ~= (b[key] or 0) then return false end
+    end
     return a.anchor == b.anchor and a.x == b.x and a.y == b.y and a.size == b.size and a.text == b.text
 end
 
@@ -183,8 +199,28 @@ function Layout:point(id, place)
     return HudElement.resolve(place or self:place(id), s, W, H)
 end
 
---- The element whose box holds window point x, y: `prefer` (the one picked)
---- when its box does, else the one drawn last; nil for none.
+--- How element `id` at `place` (default: its place in the mode) is turned
+--- (HudTurn.of), or nil while it's upright.
+---@param id string
+---@param place HudPlace|nil
+---@return table|nil
+function Layout:turn(id, place)
+    local s, W, H = self.screen()
+    return HudElement.turnOf(HudElement.declaration(id), place or self:place(id), s, W, H)
+end
+
+--- The upright box round element `id` as it shows, turned (its box while it's upright).
+---@param id string
+---@param place HudPlace|nil
+---@return number|nil left, number top, number right, number bottom
+function Layout:bounds(id, place)
+    local l, t, r, b = self:box(id, place)
+    if not l then return nil end
+    return HudTurn.bounds(self:turn(id, place), l, t, r, b)
+end
+
+--- The element that shows at window point x, y: `prefer` (the one picked)
+--- when it does, else the one drawn last; nil for none.
 ---@param x number
 ---@param y number
 ---@param prefer string|nil
@@ -192,7 +228,9 @@ end
 function Layout:hit(x, y, prefer)
     local function inside(id)
         local l, t, r, b = self:box(id)
-        return l ~= nil and x >= l and x <= r and y >= t and y <= b
+        if not l then return false end
+        local px, py = HudTurn.unproject(self:turn(id), x, y)
+        return px ~= nil and px >= l and px <= r and py >= t and py <= b
     end
     if prefer and inside(prefer) then return prefer end
     for i = #self.ids, 1, -1 do
@@ -201,25 +239,49 @@ function Layout:hit(x, y, prefer)
     return nil
 end
 
---- Element `id`'s corners in window pixels, by name (`CORNERS`).
+--- Element `id`'s corners in window pixels where they show, by name (`CORNERS`).
 ---@param id string
 ---@param place HudPlace|nil
 ---@return table<string, number[]>
 function Layout:corners(id, place)
     local l, t, r, b = self:box(id, place)
     if not l then return {} end
-    return { tl = { l, t }, tr = { r, t }, bl = { l, b }, br = { r, b } }
+    return HudTurn.corners(self:turn(id, place), l, t, r, b)
 end
 
---- The corner of element `id` within `HANDLE` of window point x, y, or nil.
+--- Where element `id`'s rotate handle shows, in window pixels: `ROTATE_REACH`
+--- above the middle of its frame's top (below its bottom when that's off the
+--- screen), turned with it; and the middle of that edge, its stem's foot.
+---@param id string
+---@param place HudPlace|nil
+---@return number|nil x, number y, number footX, number footY
+function Layout:rotateHandle(id, place)
+    local l, t, r, b = self:box(id, place)
+    if not l then return nil end
+    local turn, cx = self:turn(id, place), (l + r) / 2
+    local x, y = HudTurn.project(turn, cx, t - HudLayout.ROTATE_REACH)
+    local fx, fy = HudTurn.project(turn, cx, t)
+    if not (x and y >= 0) then
+        x, y = HudTurn.project(turn, cx, b + HudLayout.ROTATE_REACH)
+        fx, fy = HudTurn.project(turn, cx, b)
+    end
+    if not (x and fx) then return nil end
+    return x, y, fx, fy
+end
+
+--- What of element `id` is within `HANDLE` of window point x, y: a corner
+--- (its name), its rotate handle ("rotate"), or nil.
 ---@param id string
 ---@param x number
 ---@param y number
 ---@return string|nil
 function Layout:corner(id, x, y)
+    local function near(px, py) return math.abs(x - px) <= HudLayout.HANDLE and math.abs(y - py) <= HudLayout.HANDLE end
     for name, p in pairs(self:corners(id)) do
-        if math.abs(x - p[1]) <= HudLayout.HANDLE and math.abs(y - p[2]) <= HudLayout.HANDLE then return name end
+        if near(p[1], p[2]) then return name end
     end
+    local hx, hy = self:rotateHandle(id)
+    if hx and near(hx, hy) then return "rotate" end
     return nil
 end
 
@@ -468,6 +530,32 @@ function Layout:nudge(id, dx, dy, held)
     self:change("nudge:" .. self.nudges, function() self:setPlace(id, { x = place.x + dx, y = place.y + dy }) end)
 end
 
+--- Sets how element `id` is turned (`which`: "rotate", "tiltBack" or
+--- "turnIn"), in whole degrees within `HudElement.LIMITS` (`key`: see `change`).
+---@param id string
+---@param which string
+---@param degrees number
+---@param key string|nil
+function Layout:setTurn(id, which, degrees, key)
+    local limits = HudElement.LIMITS[which]
+    if not (limits and self:place(id)) then return end
+    if which == "rotate" then degrees = HudTurn.wrap(degrees) end
+    degrees = clamp(round(degrees, 1), limits[1], limits[2])
+    self:change(key, function() self:setPlace(id, { [which] = degrees }) end)
+end
+
+--- Rotates element `id` by `degrees` (the `[` `]` keys): each press is a step
+--- Undo takes back; `held`, a held key's repeat, joins the last one.
+---@param id string
+---@param degrees number
+---@param held boolean|nil
+function Layout:rotateBy(id, degrees, held)
+    local place = self:place(id)
+    if not place then return end
+    if not held then self.nudges = self.nudges + 1 end
+    self:setTurn(id, "rotate", (place.rotate or 0) + degrees, "nudge:" .. self.nudges)
+end
+
 --- Sets element `id`'s point, in reference pixels (`key`: see `change`).
 ---@param id string
 ---@param x number|nil nil: as it is
@@ -509,7 +597,7 @@ function Layout:setAnchor(id, anchor)
     self:change(nil, function() self:setPlace(id, { anchor = anchor, x = x, y = y }) end)
 end
 
---- Puts element `id` back at its default place.
+--- Puts element `id` back at its default place, upright.
 ---@param id string
 function Layout:resetPlace(id)
     local home = HudElement.defaultPlace(HudElement.declaration(id))
@@ -567,24 +655,30 @@ end
 
 -- DRAGGING
 
---- Starts a drag on element `id` from window point x, y: a size from one of
---- its corners (`corner`), else a move.
+--- Starts a drag on element `id` from window point x, y: by `grip`, a size
+--- from one of its corners (`CORNERS`), a rotation from its rotate handle
+--- ("rotate") or a tilt ("tilt"); else a move.
 ---@param id string
 ---@param x number
 ---@param y number
----@param corner string|nil
+---@param grip string|nil
 ---@return table drag
-function Layout:beginDrag(id, x, y, corner)
+function Layout:beginDrag(id, x, y, grip)
     self.drags = self.drags + 1
-    local place = self:place(id)
-    return { id = id, x = x, y = y, corner = corner, place = place, key = "drag:" .. self.drags }
+    local drag = { id = id, x = x, y = y, place = self:place(id), key = "drag:" .. self.drags }
+    if grip == "rotate" or grip == "tilt" then
+        drag.turning = grip
+    else
+        drag.corner = grip
+    end
+    return drag
 end
 
 --- Where a move by dx, dy window pixels lands with snapping: the move, and
 --- the guides that show what it lines up with ({ axis, at, from, to, what }).
 local function snapMove(self, id, place, dx, dy)
     local s, W, H = self.screen()
-    local l, t, r, b = self:box(id, place)
+    local l, t, r, b = self:bounds(id, place)
     l, t, r, b = l + dx, t + dy, r + dx, b + dy
     local m = HudLayout.MARGIN * s
     local targets = {
@@ -592,7 +686,7 @@ local function snapMove(self, id, place, dx, dy)
         y = { { H / 2, 0, W, "the centre" }, { m, 0, W, "the margin" }, { H - m, 0, W, "the margin" } },
     }
     for _, other in ipairs(self.ids) do
-        local ol, ot, or_, ob = self:box(other)
+        local ol, ot, or_, ob = self:bounds(other)
         if other ~= id and ol then
             local name = HudElement.declaration(other).name
             for _, x in ipairs({ ol, (ol + or_) / 2, or_ }) do
@@ -635,12 +729,15 @@ end
 --- The size a corner dragged to window point x, y gives: the corner moves
 --- along the line from what the size keeps still (`fixedPoint`; the box's
 --- middle, for a corner near it) and the size goes with it, in steps (`fine`:
---- smaller ones).
+--- smaller ones). A turned element's are measured upright, the mouse turned
+--- back to where it is on the element.
 local function sizeAt(self, drag, x, y, fine)
     local id, place = drag.id, drag.place
     local k0 = HudElement.sizeOf(HudElement.declaration(id), place)
-    local c = self:corners(id, place)[drag.corner]
+    x, y = HudTurn.unproject(self:turn(id, place), x, y)
+    if not x then return k0 end
     local l, t, r, b = self:box(id, place)
+    local c = ({ tl = { l, t }, tr = { r, t }, bl = { l, b }, br = { r, b } })[drag.corner]
     local ox, oy = self:fixedPoint(id, place)
     local diag = math.sqrt((r - l) ^ 2 + (b - t) ^ 2)
     if math.sqrt((c[1] - ox) ^ 2 + (c[2] - oy) ^ 2) < 0.4 * diag then ox, oy = (l + r) / 2, (t + b) / 2 end
@@ -653,10 +750,35 @@ local function sizeAt(self, drag, x, y, fine)
     return clamp(k, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE)
 end
 
+--- The turn a rotate or tilt drag to window point x, y gives. A rotation
+--- follows the mouse round the element's middle; a tilt goes `TILT_PER_PIXEL`
+--- degrees per reference pixel the mouse moves (up tips its top away, right
+--- takes its right side away). Whole degrees, or `ROTATE_STEP`s while `snap`.
+local function turnAt(self, drag, x, y, snap)
+    local place, step = drag.place, snap and HudLayout.ROTATE_STEP or 1
+    if drag.turning == "tilt" then
+        local k = HudLayout.TILT_PER_PIXEL / self.screen()
+        return {
+            tiltBack = round((place.tiltBack or 0) - (y - drag.y) * k, step),
+            turnIn = round((place.turnIn or 0) + (x - drag.x) * k, step),
+        }
+    end
+    local l, t, r, b = self:box(drag.id, place)
+    local cx, cy = (l + r) / 2, (t + b) / 2
+    local by = math.deg(math.atan2(y - cy, x - cx) - math.atan2(drag.y - cy, drag.x - cx))
+    return { rotate = round(HudTurn.wrap((place.rotate or 0) + by), step) }
+end
+
+--- A turn as the editor says it: "rotate 15°", "tilt back 10°  ·  turn in -5°".
+local function turnText(turn)
+    if turn.rotate then return string.format("rotate %d°", turn.rotate) end
+    return string.format("tilt back %d°  ·  turn in %d°", turn.tiltBack, turn.turnIn)
+end
+
 --- Carries a drag on to window point x, y: moves the element there (snapping
 --- unless `snap` is false; to whole reference pixels of its offsets where it
---- doesn't snap) or sizes it. Returns what to show: `guides` (see `snapMove`)
---- and `readout`, a line of what it is now.
+--- doesn't snap), sizes it or turns it. Returns what to show: `guides` (see
+--- `snapMove`) and `readout`, a line of what it is now.
 ---@param drag table from `beginDrag`
 ---@param x number
 ---@param y number
@@ -664,6 +786,13 @@ end
 ---@return { guides: table[], readout: string }
 function Layout:dragTo(drag, x, y, snap)
     local id, s = drag.id, self.screen()
+    if drag.turning then
+        local turn = turnAt(self, drag, x, y, snap)
+        for which, degrees in pairs(turn) do self:setTurn(id, which, degrees, drag.key) end
+        local place = self:place(id) or {}
+        for which in pairs(turn) do turn[which] = place[which] or 0 end
+        return { guides = {}, readout = turnText(turn) }
+    end
     if drag.corner then
         local which = HudLayout.sizedBySize(id) and "size" or "text"
         local k = sizeAt(self, drag, x, y, not snap)

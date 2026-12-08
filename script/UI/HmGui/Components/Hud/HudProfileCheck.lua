@@ -62,13 +62,17 @@ local function number(v, lo, hi, default)
 end
 
 --- Takes `src`'s place into `item` (an item with a place): its anchor, point,
---- size and text size, each kept in range; what `src` lacks stays as it was.
+--- size, text size and turn, each kept in range; what `src` lacks stays as it
+--- was (a turn upright, for an item that had none).
 local function takePlace(item, src)
     item.anchor = HudElement.ANCHORS[src.anchor] and src.anchor or item.anchor
     item.x = number(src.x, LIMITS.x[1], LIMITS.x[2], item.x)
     item.y = number(src.y, LIMITS.y[1], LIMITS.y[2], item.y)
     item.size = number(src.size, LIMITS.size[1], LIMITS.size[2], item.size)
     item.text = number(src.text, LIMITS.text[1], LIMITS.text[2], item.text)
+    for _, key in ipairs({ "rotate", "tiltBack", "turnIn" }) do
+        item[key] = number(src[key], LIMITS[key][1], LIMITS[key][2], item[key] or 0)
+    end
 end
 
 --- An item of element type `def` in mode `id`, from `item` (a file's) shown

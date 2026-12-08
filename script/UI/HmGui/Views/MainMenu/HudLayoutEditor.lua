@@ -10,11 +10,15 @@
 -- anchored to (HudLayout `offsets`). Drag it to move it (snapping, while Snap
 -- is on, to the screen's centre lines, its margin and the other elements'
 -- edges, with a yellow line for each; Shift: no snap); drag a corner to size
--- it, keeping those gaps. Arrow keys move it a pixel (Shift: ten), Tab hides
--- the panels, Ctrl+Z and Ctrl+Y undo and redo, Escape lets go of it. The
--- panels (HudLayoutPanels) hold the rest, and fade while an element is dragged.
--- Add element and the inspector's Replace open a list to pick an element from
--- (HudElementPicker) over the screen; Escape or a click on the screen closes it.
+-- it, keeping those gaps. Drag the round handle above its frame to rotate it
+-- (in 5° steps while Snap is on), or Alt+drag it to tilt it in perspective; a
+-- turned element's frame turns with it, and a faint upright one shows the box
+-- its gaps are measured to. Arrow keys move it a pixel (Shift: ten), `[` and
+-- `]` rotate it 5° (Shift: 1°), Tab hides the panels, Ctrl+Z and Ctrl+Y undo
+-- and redo, Escape lets go of it. The panels (HudLayoutPanels) hold the rest,
+-- and fade while an element is dragged. Add element and the inspector's
+-- Replace open a list to pick an element from (HudElementPicker) over the
+-- screen; Escape or a click on the screen closes it.
 --
 -- The changes go straight into the HUD profile, as Settings > HUD's table's
 -- do: Settings' Back offers to undo them, and leaving Settings or Save writes
@@ -40,6 +44,7 @@ local DRAG_START = 3     -- window pixels the mouse moves before a press is a dr
 local REPEAT_AFTER, REPEAT_EVERY = 0.4, 0.05 -- a held arrow key repeats, seconds
 
 local BLUE = Color(0.29, 0.64, 1.00, 1.00)
+local FAINT_BLUE = Color(0.29, 0.64, 1.00, 0.40)
 local CHIP = Color(0.18, 0.50, 0.92, 1.00)
 local YELLOW = Color(1.00, 0.85, 0.29, 1.00)
 local FAINT = Color(1, 1, 1, 0.18)
@@ -61,7 +66,7 @@ local modsSeen = nil    -- HudMods.generation() the elements were made under
 local drawScale = 1     -- window pixels per reference pixel the elements draw at this frame
 local feeds = nil
 local lastTime = nil
-local held = nil        -- the arrow key held: { key, dx, dy, left }
+local held = nil        -- the key held that moves or turns the picked element: { key, left }
 
 local function scale() return drawScale end
 
@@ -171,10 +176,17 @@ end
 function ed.setOffset(axis, value)
     if ed.selected then ed.layout:setOffset(ed.selected, axis, value, axis .. ":" .. ed.selected) end
 end
---- Sets the picked element's "size", "text" or "opacity" (a slider; `key`: one step per drag).
+local TURNING = { rotate = true, tiltBack = true, turnIn = true }
+--- Sets the picked element's "size", "text", "opacity", or its turn: "rotate",
+--- "tiltBack" or "turnIn" (a slider; `key`: one step per drag).
 function ed.setValue(which, value, key)
     local id = ed.selected
     if not id then return end
+    if TURNING[which] then
+        local place = ed.layout:place(id)
+        if place and math.abs((place[which] or 0) - value) >= 0.5 then ed.layout:setTurn(id, which, value, key) end
+        return
+    end
     if which == "opacity" then
         local item = ed.layout:item(id)
         if item and math.abs(item.opacity - value) >= 0.005 then ed.layout:setOpacity(id, value, key) end
@@ -255,9 +267,15 @@ local function controlDown()
     return Input:isDown(Button.KeyboardControlLeft) or Input:isDown(Button.KeyboardControlRight)
 end
 
-local ARROWS = {
+local function altDown()
+    return Input:isDown(Button.KeyboardAltLeft) or Input:isDown(Button.KeyboardAltRight)
+end
+
+-- The keys that move the picked element dx, dy pixels, or rotate it a `turn` step
+local NUDGES = {
     { Button.KeyboardLeft, -1, 0 }, { Button.KeyboardRight, 1, 0 },
     { Button.KeyboardUp, 0, -1 }, { Button.KeyboardDown, 0, 1 },
+    { Button.KeyboardBracketLeft, turn = -1 }, { Button.KeyboardBracketRight, turn = 1 },
 }
 
 --- Tab, Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z; not while dragging) and Escape.
@@ -275,29 +293,40 @@ local function commandKeys()
     end
 end
 
---- The arrows nudge element `id` `step` pixels; one held repeats after
+--- What key `key` of NUDGES does to element `id`: a move of a pixel (`shift`:
+--- ten) or a rotation by `ROTATE_STEP` degrees (`shift`: one); `again`: a repeat.
+local function nudge(id, key, shift, again)
+    if key.turn then
+        ed.layout:rotateBy(id, key.turn * (shift and 1 or HudLayout.ROTATE_STEP), again)
+    else
+        local step = shift and 10 or 1
+        ed.layout:nudge(id, key[2] * step, key[3] * step, again)
+    end
+end
+
+--- The keys that move or rotate element `id` (NUDGES); one held repeats after
 --- REPEAT_AFTER seconds, then every REPEAT_EVERY.
-local function arrowKeys(id, step, dt)
-    for _, arrow in ipairs(ARROWS) do
-        if Input:isPressed(arrow[1]) then
-            held = { key = arrow[1], dx = arrow[2], dy = arrow[3], left = REPEAT_AFTER }
-            ed.layout:nudge(id, arrow[2] * step, arrow[3] * step)
+local function nudgeKeys(id, shift, dt)
+    for _, key in ipairs(NUDGES) do
+        if Input:isPressed(key[1]) then
+            held = { key = key, left = REPEAT_AFTER }
+            nudge(id, key, shift)
         end
     end
     if not held then return end
-    if not Input:isDown(held.key) then
+    if not Input:isDown(held.key[1]) then
         held = nil
         return
     end
     held.left = held.left - dt
     if held.left <= 0 then
         held.left = REPEAT_EVERY
-        ed.layout:nudge(id, held.dx * step, held.dy * step, true)
+        nudge(id, held.key, shift, true)
     end
 end
 
---- The keys: Tab, Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z), Escape, and the arrows
---- (held, they repeat). None while a field is being typed in.
+--- The keys: Tab, Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z), Escape, the arrows and
+--- `[` `]` (held, they repeat). None while a field is being typed in.
 local function keys(dt)
     if Gui:hasActiveInput() then
         held = nil
@@ -309,20 +338,22 @@ local function keys(dt)
         held = nil
         return
     end
-    arrowKeys(id, shiftDown() and 10 or 1, dt)
+    nudgeKeys(id, shiftDown(), dt)
 end
 
---- What's under window point x, y: the picked element's corner, or an element.
+--- What's under window point x, y: the picked element's corner or rotate
+--- handle (HudLayout `corner`), or an element.
 local function under(x, y)
     ed.corner = ed.selected and ed.layout:corner(ed.selected, x, y)
     ed.hover = ed.corner and ed.selected or ed.layout:hit(x, y, ed.selected)
 end
 
---- A press at window point x, y: picks what's under it (or nothing) and starts a drag on it.
-local function press(x, y)
+--- A press at window point x, y: picks what's under it (or nothing) and
+--- starts a drag on it; a tilt with `tilt` (Alt held).
+local function press(x, y, tilt)
     under(x, y)
     ed.selected = ed.hover
-    if ed.hover then ed.drag = ed.layout:beginDrag(ed.hover, x, y, ed.corner) end
+    if ed.hover then ed.drag = ed.layout:beginDrag(ed.hover, x, y, tilt and "tilt" or ed.corner) end
 end
 
 --- The drag carried on to window point x, y, once it's gone far enough to be one.
@@ -350,17 +381,19 @@ local function mouse(over)
     ed.hover, ed.corner = nil, nil
     if not over then return end
     under(p.x, p.y)
-    if m:isPressed(MouseControl.Left) then press(p.x, p.y) end
+    if m:isPressed(MouseControl.Left) then press(p.x, p.y, altDown()) end
 end
 
 ---As a press of the mouse at window point x, y on the screen: picks the
 ---element under it (or nothing) and starts a drag on it, a size from the
----picked element's corner. The drag goes on through `moveTo` until `release`.
+---picked element's corner, a rotation from its rotate handle, a tilt with
+---`tilt` (as with Alt held). The drag goes on through `moveTo` until `release`.
 ---@param x number
 ---@param y number
-function HudLayoutEditor.press(x, y)
+---@param tilt boolean|nil
+function HudLayoutEditor.press(x, y, tilt)
     if not ed.open then return end
-    press(x, y)
+    press(x, y, tilt)
     if ed.drag then ed.drag.byCall = true end
 end
 
@@ -410,6 +443,25 @@ local function frame(color, width, l, t, r, b, dash)
     line(color, width, r, t, r, b, dash)
     line(color, width, r, b, l, b, dash)
     line(color, width, l, b, l, t, dash)
+end
+
+--- A frame through corners `c` (tl, tr, br, bl), as a turned element shows.
+local function quad(color, width, c, dash)
+    line(color, width, c.tl[1], c.tl[2], c.tr[1], c.tr[2], dash)
+    line(color, width, c.tr[1], c.tr[2], c.br[1], c.br[2], dash)
+    line(color, width, c.br[1], c.br[2], c.bl[1], c.bl[2], dash)
+    line(color, width, c.bl[1], c.bl[2], c.tl[1], c.tl[2], dash)
+end
+
+--- A dot `d` wide centred on x, y; with a `ring` round it.
+local function dot(x, y, d, color, ring)
+    Gui:circle(color, false)
+    Gui:setFixedSize(d, d)
+    Gui:setPosition(x - d / 2, y - d / 2)
+    if not ring then return end
+    Gui:annulus(ring, 2, false)
+    Gui:setFixedSize(d, d)
+    Gui:setPosition(x - d / 2, y - d / 2)
 end
 
 local function rect(x, y, w, h, color, border, borderColor)
@@ -473,28 +525,47 @@ end
 --- The frame round element `id` (not the one picked): grey and dashed, with
 --- a chip, when it's hidden in the mode; solid under the mouse; else faint.
 local function drawFrame(layout, id, font, cs)
-    local l, t, r, b = layout:box(id)
+    local l, t, _, b = layout:bounds(id)
     if not l then return end
+    local c = layout:corners(id)
     if layout:show(id) == "hidden" then
-        frame(GREY, 1, l, t, r, b, { 5, 4 })
+        quad(GREY, 1, c, { 5, 4 })
         local y = t < 34 * cs and b + 4 or t - 26 * cs
         chip(l, y, "HIDDEN HERE", { font = font, color = GREY_CHIP, ink = GREY_TEXT, h = 22 * cs, ring = true })
     elseif id == ed.hover then
-        frame(HOVER, 1, l, t, r, b)
+        quad(HOVER, 1, c)
     else
-        frame(FAINT, 1, l, t, r, b, { 5, 4 })
+        quad(FAINT, 1, c, { 5, 4 })
+    end
+end
+
+--- The picked element's rotate handle: a dot on a stem from its frame, bigger
+--- and yellow while it's dragged or under the mouse.
+local function drawRotateHandle(layout, id, cs)
+    local x, y, fx, fy = layout:rotateHandle(id)
+    if not x then return end
+    local active = (ed.drag and ed.drag.turning or ed.corner) == "rotate"
+    line(BLUE, 2, fx, fy, x, y)
+    if active then
+        dot(x, y, 16 * cs, YELLOW)
+    else
+        dot(x, y, 12 * cs, WHITE, CHIP)
     end
 end
 
 --- The picked element's frame: dashed blue, with its corners (the one dragged
---- or under the mouse bigger, in yellow) and its name.
+--- or under the mouse bigger, in yellow), its rotate handle and its name; a
+--- turned one also faintly upright, where its gaps are measured to.
 local function drawPicked(layout, id, font, cs)
     local l, t, r, b = layout:box(id)
     if not l then return end
-    frame(Color(0, 0, 0, 0.5), 4, l, t, r, b)
-    frame(BLUE, 2, l, t, r, b, { 7, 5 })
+    local c = layout:corners(id)
+    if layout:turn(id) then frame(FAINT_BLUE, 1, l, t, r, b, { 3, 4 }) end
+    quad(Color(0, 0, 0, 0.5), 4, c)
+    quad(BLUE, 2, c, { 7, 5 })
+    drawRotateHandle(layout, id, cs)
     local active = ed.drag and ed.drag.corner or ed.corner
-    for name, p in pairs(layout:corners(id)) do
+    for name, p in pairs(c) do
         local d = (name == active and 16 or 12) * cs
         if name == active then
             rect(p[1] - d / 2, p[2] - d / 2, d, d, YELLOW)
@@ -503,8 +574,9 @@ local function drawPicked(layout, id, font, cs)
         end
     end
     local name = string.upper(HudElement.declaration(id).name)
+    local left, top, _, bottom = layout:bounds(id)
     local look = { font = font, color = CHIP, ink = WHITE, h = 22 * cs }
-    chip(l - 1, t < 34 * cs and b + 6 * cs or t - 28 * cs, name, look)
+    chip(left - 1, top < 34 * cs and bottom + 6 * cs or top - 28 * cs, name, look)
 end
 
 --- The frames: faint round each element, solid round the one under the
@@ -595,7 +667,7 @@ local function drawDrag(s)
             line(YELLOW, 2, g.from, g.at, g.to, g.at)
         end
     end
-    local l, t, _, b = ed.layout:box(ed.drag.id)
+    local l, t, _, b = ed.layout:bounds(ed.drag.id)
     if not l then return end
     local cs = math.max(0.75, s)
     local font = Cache.Font("FiraMono", math.max(11, math.floor(14 * cs + 0.5)))

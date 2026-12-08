@@ -34,13 +34,14 @@
 --   icon = "roaming"
 --   switcher = true
 --   items = [
---     { element = "speed-tape", show = "popup", anchor = "ret", x = 960, y = 540, size = 1, text = 1, opacity = 1 },
+--     { element = "speed-tape", show = "popup", anchor = "ret", x = 960, y = 540, size = 1, text = 1, ... },
 --     ...
 --   ]
 --   ...
 --
 -- An item's place is an anchor and a point on the 1920 x 1080 reference, with a
--- size and a text size; an element that follows things in space has no place.
+-- size, a text size and a turn in degrees (`rotate` clockwise, `tiltBack` and
+-- `turnIn`, see HudTurn); an element that follows things in space has no place.
 -- Its show is "always", "popup" (while it has news, and the popup time after)
 -- or "hidden"; its opacity, how much it shows at most. After those come the
 -- element's options, by key (HudOptions; a colour as "#rrggbb"). Every mode
@@ -89,7 +90,8 @@ local FILE_NAME = HudProfileCheck.FILE_NAME
 local FILE_LAYOUT = {
     order = { "format", "version", "name", "label", "expr", "when", "preset", "changed", "mode",
         "hold", "order", "auto", "pickHolds", "otherwise", "conditions", "rules", "modes",
-        "icon", "switcher", "element", "show", "anchor", "x", "y", "size", "text", "opacity", "items" },
+        "icon", "switcher", "element", "show", "anchor", "x", "y", "size", "text", "rotate", "tiltBack", "turnIn",
+        "opacity", "items" },
     inline = { "items" },
 }
 
@@ -584,7 +586,7 @@ function HudProfile.setShow(id, show, modeId)
 end
 
 --- Sets where element `id` sits in mode `modeId` (default: the mode in use):
---- `place`'s anchor, point, size and text size, kept in range as hud.toml's
+--- `place`'s anchor, point, size, text size and turn, kept in range as hud.toml's
 --- are (what it lacks stays). An element without a place stays as it is.
 ---@param id string
 ---@param place table a `HudPlace`, or some of its fields
@@ -727,8 +729,8 @@ end
 
 --- Keeps `elements` (from `HudElement.create`) as mode `modeId` (default: the
 --- mode in use) has them: sets each one's fields (when it shows, its place,
---- size, text size, opacity and options) from its item, or hides one the mode
---- doesn't list. Call it every frame before they update: it sets them again only when
+--- size, text size, turn, opacity and options) from its item, or hides one the
+--- mode doesn't list. Call it every frame before they update: it sets them again only when
 --- the profile, the mode or an item changed since the last call for that list.
 --- Fields set another way in between (a view's `applyOverrides`, which resets
 --- them all) stay as they are until then: don't override the fields of a list
@@ -759,7 +761,8 @@ end
 ---@return HudPlace|nil
 function HudProfile.placeOf(item)
     if not item.anchor then return nil end
-    return { anchor = item.anchor, x = item.x, y = item.y, size = item.size, text = item.text }
+    return { anchor = item.anchor, x = item.x, y = item.y, size = item.size, text = item.text,
+        rotate = item.rotate or 0, tiltBack = item.tiltBack or 0, turnIn = item.turnIn or 0 }
 end
 
 return HudProfile

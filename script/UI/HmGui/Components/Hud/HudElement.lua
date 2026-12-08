@@ -22,13 +22,14 @@
 -- `define` puts the fields every element has in front of its own: when it shows
 -- (`show`), its place (`anchor`, `x`, `y`; not for an element that follows
 -- things in space), its size or, for a line of text, its text size (`size`,
--- `text`), and its `opacity`. The argument `options` of `new` is what the code
--- that makes an element passes, not the player's. An element type's own fields
--- are its options, which the player sets: hud.toml keeps them in its items and
--- Edit HUD's inspector shows them. `kind` groups element types for the player
--- (Edit HUD's Add and Replace); `reads` and `text` describe the element.
--- A mod's element types are defined and forgotten (`undefine`) while the game
--- runs, as the player turns them on and off (HudMods).
+-- `text`), its turn (`rotate`, `tiltBack`, `turnIn`, also not for one that
+-- follows things), and its `opacity`. The argument `options` of `new` is what
+-- the code that makes an element passes, not the player's. An element type's
+-- own fields are its options, which the player sets: hud.toml keeps them in
+-- its items and Edit HUD's inspector shows them. `kind` groups element types
+-- for the player (Edit HUD's Add and Replace); `reads` and `text` describe the
+-- element. A mod's element types are defined and forgotten (`undefine`) while
+-- the game runs, as the player turns them on and off (HudMods).
 --
 -- An element (`create`) is a component for a view (UIView:addContent): its id is
 -- its type's, its state holds those fields, and the HUD profile's mode sets them
@@ -54,8 +55,15 @@
 -- has no size of its own: its text size is how big it draws. Its `box` is
 -- where it draws at size 1, in reference pixels from its home, for what has to
 -- know (an editor's frames and clicks): `HudElement.boxOf`.
+--
+-- A place can turn its element too: `rotate` degrees clockwise, `tiltBack`
+-- degrees with its top away from you and `turnIn` degrees with its right side
+-- away, round the middle of its box (HudTurn). The element draws upright as
+-- ever; `render` turns what it drew (Gui:setRotation, Gui:setTilt), so it
+-- needs to do nothing for it.
 
 local ComponentState = require('UI.HmGui.UICore.ComponentState')
+local HudTurn = require('UI.HmGui.Components.Hud.HudTurn')
 
 local HudElement = {}
 
@@ -92,6 +100,9 @@ local REF_W, REF_H = 1920, 1080
 ---@field y number
 ---@field size number
 ---@field text number
+---@field rotate number degrees clockwise
+---@field tiltBack number degrees, its top away from you
+---@field turnIn number degrees, its right side away from you
 
 ---@class HudView
 ---@field x number|nil its place's point in window pixels (nil for an element that follows things in space)
@@ -104,6 +115,7 @@ local REF_W, REF_H = 1920, 1080
 ---@field s number window pixels per reference pixel (window height / 1080 times the UI Scale)
 ---@field W number window width
 ---@field H number window height
+---@field turn table|nil how `render` turns what it draws (HudTurn.of), nil while it's upright
 
 -- When an element shows, as an editor offers it
 local SHOW_CHOICES = {
@@ -114,9 +126,10 @@ HudElement.SHOWS = {}
 for i, choice in ipairs(SHOW_CHOICES) do HudElement.SHOWS[i] = choice.value end
 -- Seconds a popup takes to fade in, and to fade out after the popup time
 HudElement.FADE_IN, HudElement.FADE_OUT = 0.25, 1.2
--- What a place, a size, a text size and an opacity can be, as hud.toml keeps them
+-- What a place, a size, a text size, a turn and an opacity can be, as hud.toml keeps them
 HudElement.LIMITS = {
     x = { -1920, 3840 }, y = { -1080, 2160 }, size = { 0.25, 4 }, text = { 0.25, 4 }, opacity = { 0, 1 },
+    rotate = { -180, 180 }, tiltBack = { -60, 60 }, turnIn = { -60, 60 },
 }
 
 local ANCHOR_CHOICES = { "tl", "tc", "tr", "ml", "mc", "mr", "bl", "bc", "br", "ret" }
@@ -138,6 +151,9 @@ local function standardFields(def)
         else
             fields[#fields + 1] = limited({ key = "size", name = "Size", type = "number", step = 0.01 }, "size")
         end
+        fields[#fields + 1] = limited({ key = "rotate", name = "Rotate", type = "number", step = 1 }, "rotate")
+        fields[#fields + 1] = limited({ key = "tiltBack", name = "Tilt back", type = "number", step = 1 }, "tiltBack")
+        fields[#fields + 1] = limited({ key = "turnIn", name = "Turn in", type = "number", step = 1 }, "turnIn")
     end
     fields[#fields + 1] = limited({ key = "opacity", name = "Opacity", type = "number", step = 0.01 }, "opacity")
     return fields
@@ -235,16 +251,19 @@ function HudElement.create(id, args)
         visible = function() return element.shown * element.state.opacity() > 0 and visible() end,
     }
     local home = HudElement.defaultPlace(def)
-    if home then
-        fields.anchor, fields.x, fields.y, fields.size, fields.text = home.anchor, home.x, home.y, home.size, home.text
-    end
+    for key, value in pairs(home or {}) do fields[key] = value end
     for _, field in ipairs(def.fields) do
         if fields[field.key] == nil then fields[field.key] = field.default end
     end
     element.state = UICore.ComponentState(fields)
 
     function element:render()
-        self:draw(HudElement.viewOf(self, scale()))
+        local view = HudElement.viewOf(self, scale())
+        if view.turn then
+            HudElement.turned(view.turn, function() self:draw(view) end)
+        else
+            self:draw(view)
+        end
     end
     return element
 end
@@ -263,7 +282,8 @@ end
 function HudElement.placeOf(element)
     local state = element.state
     if not state.anchor then return nil end
-    return { anchor = state.anchor(), x = state.x(), y = state.y(), size = state.size(), text = state.text() }
+    return { anchor = state.anchor(), x = state.x(), y = state.y(), size = state.size(), text = state.text(),
+        rotate = state.rotate(), tiltBack = state.tiltBack(), turnIn = state.turnIn() }
 end
 
 --- What `element` draws with this frame, at `s` window pixels per reference
@@ -317,12 +337,13 @@ function HudElement.presence(element, show, feeds, popupTime, dt)
     return shown
 end
 
---- Where an element sits by default: its anchor and home, size and text size 1.
+--- Where an element sits by default: its anchor and home, size and text size 1, upright.
 ---@param declaration HudElementDeclaration
 ---@return HudPlace|nil nil for an element that follows things in space
 function HudElement.defaultPlace(declaration)
     if declaration.anchor == "world" then return nil end
-    return { anchor = declaration.anchor, x = declaration.home[1], y = declaration.home[2], size = 1, text = 1 }
+    return { anchor = declaration.anchor, x = declaration.home[1], y = declaration.home[2], size = 1, text = 1,
+        rotate = 0, tiltBack = 0, turnIn = 0 }
 end
 
 --- A place's point in window pixels, for `s` window pixels per reference pixel.
@@ -387,14 +408,52 @@ function HudElement.view(declaration, place, s, alpha)
     local W, H = Window:width(), Window:height()
     local home = HudElement.defaultPlace(declaration)
     place = place or home
-    local x, y, dx, dy = nil, nil, 0, 0
+    local x, y, dx, dy, turn = nil, nil, 0, 0, nil
     if place then
         x, y = HudElement.resolve(place, s, W, H)
         local x0, y0 = HudElement.resolve(home, s, W, H)
         dx, dy = x - x0, y - y0
+        turn = HudElement.turnOf(declaration, place, s, W, H)
     end
     return { x = x, y = y, dx = dx, dy = dy, size = place and place.size or 1, textSize = place and place.text or 1,
-        alpha = alpha or 1, s = s, W = W, H = H }
+        alpha = alpha or 1, s = s, W = W, H = H, turn = turn }
+end
+
+--- How an element at `place` is turned (HudTurn.of): round the middle of its
+--- box (`boxOf`), or its place's point without one. Nil while it's upright.
+---@param declaration HudElementDeclaration
+---@param place HudPlace|nil
+---@param s number window pixels per reference pixel
+---@param W number window width
+---@param H number window height
+---@return table|nil
+function HudElement.turnOf(declaration, place, s, W, H)
+    if HudTurn.upright(place) then return nil end
+    local l, t, r, b = HudElement.boxOf(declaration, place, s, W, H)
+    local cx, cy
+    if l then
+        cx, cy = (l + r) / 2, (t + b) / 2
+    else
+        cx, cy = HudElement.resolve(place, s, W, H)
+    end
+    return HudTurn.of(place, cx, cy, s)
+end
+
+--- Calls `draw` inside a full-window layer drawn turned by `turn` (HudTurn.of):
+--- the element draws upright, and HmGui turns what it drew.
+---@param turn table
+---@param draw fun()
+function HudElement.turned(turn, draw)
+    Gui:beginStackContainer()
+    Gui:setClipping(false)
+    draw()
+    Gui:endContainer()
+    Gui:setPosition(0, 0)
+    Gui:setPercentSize(100, 100)
+    Gui:setRotation(turn.rotate)
+    Gui:setTilt(turn.tiltBack, turn.turnIn)
+    Gui:setTransformOrigin(turn.x, turn.y)
+    Gui:setPerspective(turn.perspective)
 end
 
 --- Calls `draw` inside a full-window layer moved by dx, dy: for an element laid

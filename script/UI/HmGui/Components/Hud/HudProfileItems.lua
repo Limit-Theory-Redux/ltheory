@@ -5,11 +5,11 @@
 -- removed: Hidden keeps it listed but not drawn. A mod's element that's on
 -- (HudMods) is added to a mode at its default place, shown always, and can be
 -- removed again. Replace puts another element where one drew: the new one's
--- box centred on the old one's, at its size and text size, shown and as
--- opaque as it, its options at their defaults; the old one is removed, or
--- hidden when it's a built-in. A built-in the mode hides can replace one too:
--- it shows again there, its options as they were. Options are kept per item
--- (HudOptions).
+-- box centred on the old one's, at its size and text size, turned as it is,
+-- shown and as opaque as it, its options at their defaults; the old one is
+-- removed, or hidden when it's a built-in. A built-in the mode hides can
+-- replace one too: it shows again there, its options as they were. Options
+-- are kept per item (HudOptions).
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudOptions = require("UI.HmGui.Components.Hud.HudOptions")
@@ -129,7 +129,8 @@ function HudProfileItems.replace(id, by, modeId)
     new.show, new.opacity = old.show, old.opacity
     local oldPlace, newDef = HudProfile.placeOf(old), HudElement.declaration(by)
     if oldPlace and new.anchor then
-        local place = { anchor = oldPlace.anchor, x = 0, y = 0, size = oldPlace.size, text = oldPlace.text }
+        local place = { anchor = oldPlace.anchor, x = 0, y = 0, size = oldPlace.size, text = oldPlace.text,
+            rotate = oldPlace.rotate, tiltBack = oldPlace.tiltBack, turnIn = oldPlace.turnIn }
         local ox, oy = middleOf(def, oldPlace)
         local nx, ny = middleOf(newDef, place) -- at 0, 0: its middle's offset from its point
         place.x, place.y = ox - nx, oy - ny

@@ -3,8 +3,8 @@
 -- Add element, and Cancel and Done), and on the right the inspector of the
 -- element picked (when it shows; its place: its anchor and how far it sits
 -- from it, named by side as CSS does (Right, Bottom, Centre...); whether it's
--- the same in every mode, its size, text size and opacity; its own options
--- (HudLayoutOptions); Replace and Remove). Both fade to `FADED` while an
+-- the same in every mode, its size, text size and opacity; its angle; its own
+-- options (HudLayoutOptions); Replace and Remove). Both fade to `FADED` while an
 -- element is dragged, so the HUD under them shows; everything here draws in
 -- its colours times that fade. Positions are design pixels (MenuStyle), the
 -- left panel at the window's left edge and the inspector at its right.
@@ -54,7 +54,7 @@ local tips = {
         .. "write them to hud.toml."),
     add = Common.makeToolTip("Adds an element to this mode: one of the mods' elements turned on in\n"
         .. "Settings › HUD › Elements."),
-    reset = Common.makeToolTip("Puts the element back where it sits by default, at its default size."),
+    reset = Common.makeToolTip("Puts the element back where it sits by default, at its default size, upright."),
     resetOptions = Common.makeToolTip("Puts the element's options back to their defaults."),
     replace = Common.makeToolTip("Puts another element of the same kind where this one draws."),
     remove = Common.makeToolTip("Takes the element out of this mode. Add brings it back."),
@@ -252,21 +252,33 @@ local function offsetWords(anchor, across, down)
     return "The gaps from " .. ANCHOR_WORDS[anchor] .. " to its edges, in 1080p pixels on any screen."
 end
 
----A slider at y for `s.id` ("size", "text" or "opacity"; see
----HudPanelKit's slider, without `text` and `set`): its value in percent,
----set through the editor.
+local function percent(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end
+
+local function degrees(v) return string.format("%d°", math.floor(v + 0.5)) end
+
+-- How a slider says its value, by what it sets: in percent unless here
+local SAY = { rotate = degrees, tiltBack = degrees, turnIn = degrees }
+
+---A slider at y for `s.id` (a value `ed.setValue` sets; see HudPanelKit's
+---slider, without `text` and `set`): its value said as `SAY` says it, set
+---through the editor.
 local function slider(ctx, ed, y, s)
-    s.text = string.format("%d%%", math.floor(s.value * 100 + 0.5))
+    s.text = (SAY[s.id] or percent)(s.value)
     s.set = function(v, key) ed.setValue(s.id, v, key) end
     K.slider(ctx, y, s)
 end
 
-local sizeTips = {
+local sliderTips = {
     size = Common.makeToolTip("How big the element draws, its text and all. Or drag a corner of its frame."),
     sizeOff = Common.makeToolTip("A line of text has no size of its own: Text sets how big it draws."),
     text = Common.makeToolTip("How big the line of text draws. Or drag a corner of its frame."),
     textOff = Common.makeToolTip("This element's text grows with its size."),
     opacity = Common.makeToolTip("How much the element shows at most in this mode."),
+    rotate = Common.makeToolTip("Turns the element clockwise round its middle. Or drag the round handle above its\n"
+        .. "frame; [ and ] turn it 5° (Shift: 1°)."),
+    tiltBack = Common.makeToolTip("Tips the element's top away from you, in perspective. Or Alt+drag it up or down."),
+    turnIn = Common.makeToolTip("Takes the element's right side away from you, in perspective. Or Alt+drag it left\n"
+        .. "or right."),
 }
 
 ---The three ways element `id` can show, side by side, the one it shows in
@@ -304,11 +316,20 @@ local function sizeSliders(ctx, ed, id, place, item)
     local bySize, byText = HudElement.field(def, "size") ~= nil, HudElement.field(def, "text") ~= nil
     local lo, hi = HudLayout.MIN_SIZE, HudLayout.MAX_SIZE
     slider(ctx, ed, 402, { id = "size", name = "Size", value = place.size, lo = lo, hi = hi, enabled = bySize,
-        toolTip = bySize and sizeTips.size or sizeTips.sizeOff })
+        toolTip = bySize and sliderTips.size or sliderTips.sizeOff })
     slider(ctx, ed, 436, { id = "text", name = "Text", value = place.text, lo = lo, hi = hi, enabled = byText,
-        toolTip = byText and sizeTips.text or sizeTips.textOff })
+        toolTip = byText and sliderTips.text or sliderTips.textOff })
     slider(ctx, ed, 470, { id = "opacity", name = "Opacity", value = item.opacity, lo = HudLayout.MIN_OPACITY,
-        hi = HudLayout.MAX_OPACITY, enabled = true, toolTip = sizeTips.opacity })
+        hi = HudLayout.MAX_OPACITY, enabled = true, toolTip = sliderTips.opacity })
+end
+
+---The angle sliders: how far the element is rotated, tilted back and turned in.
+local function turnSliders(ctx, ed, place)
+    for i, turn in ipairs({ { "rotate", "Rotate" }, { "tiltBack", "Tilt" }, { "turnIn", "Turn" } }) do
+        local id, limits = turn[1], HudElement.LIMITS[turn[1]]
+        slider(ctx, ed, 538 + (i - 1) * 34, { id = id, name = turn[2], value = place[id] or 0, lo = limits[1],
+            hi = limits[2], enabled = true, toolTip = sliderTips[id] })
+    end
 end
 
 --- "MOD · <its mod> · <version>" for a mod's element, else nil.
@@ -343,7 +364,7 @@ local function inspector(ctx, ed, x)
     if not (def and place and item) then return end
     local mod, optionsH = modLine(id), HudLayoutOptions.height(id)
     local top = mod and 22 or 0 -- the mod's line, under what the element is
-    local buttonsY = optionsH > 0 and 538 + optionsH + 8 or 512
+    local buttonsY = optionsH > 0 and 674 + optionsH + 8 or 648
     local frame = { x = x, y = TOP, h = top + buttonsY + 96, title = def.name, font = "regular", size = 23 }
     panel(ctx, frame, function(inner)
         if glyphButton(inner, w - PAD - 36, 8, 36, "close", true, false, nil) then ed.select(nil) end
@@ -364,9 +385,12 @@ local function inspector(ctx, ed, x)
         section(body, 376, "SIZE")
         sizeSliders(body, ed, id, place, item)
 
+        section(body, 512, "ANGLE")
+        turnSliders(body, ed, place)
+
         if optionsH > 0 then
-            section(body, 512, "OPTIONS")
-            HudLayoutOptions.render(body, ed, id, layout.mode, 538, w)
+            section(body, 648, "OPTIONS")
+            HudLayoutOptions.render(body, ed, id, layout.mode, 674, w)
         end
         inspectorButtons(body, ed, id, buttonsY, w, optionsH > 0)
     end)

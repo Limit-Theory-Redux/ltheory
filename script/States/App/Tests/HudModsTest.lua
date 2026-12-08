@@ -204,12 +204,12 @@ function HudModsTest:onInit()
     HudProfile.restore(snapshot)
     check(HudProfile.item(id, "roaming").color == "#ff0000", "a snapshot puts the options back")
 
-    -- replace: where the old one drew, at its size, shown as it was
+    -- replace: where the old one drew, at its size and turn, shown as it was
     HudProfileItems.remove(id, "roaming")
     check(HudProfile.item(id, "roaming") == nil, "removed from the mode")
     local list = HudProfileItems.replacements("speed-tape", "roaming")
     check(#list == 1 and list[1] == id, "the speed tape's replacements: elements of its kind")
-    HudProfile.setPlace("speed-tape", { size = 1.5 }, "roaming")
+    HudProfile.setPlace("speed-tape", { size = 1.5, rotate = 30, tiltBack = 10 }, "roaming")
     local tape = HudProfile.item("speed-tape", "roaming")
     local show = tape.show
     local function middle(elementId)
@@ -221,7 +221,8 @@ function HudModsTest:onInit()
     check(HudProfileItems.replace("speed-tape", id, "roaming"), "replaced")
     local new = HudProfile.item(id, "roaming")
     local nx, ny = middle(id)
-    check(new and new.show == show and new.size == 1.5 and tape.show == "hidden"
+    check(new and new.show == show and new.size == 1.5 and new.rotate == 30 and new.tiltBack == 10
+        and tape.show == "hidden"
         and math.abs(nx - tx) < 0.5 and math.abs(ny - ty) < 0.5,
         string.format("the new one draws where the old one did (%.1f, %.1f vs %.1f, %.1f)", nx, ny, tx, ty))
     local offered = false
