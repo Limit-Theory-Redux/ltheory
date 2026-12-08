@@ -138,6 +138,14 @@ function JumpEffectSystem:age(dt)
     end
 end
 
+---Destroys the render entity that draws the jump effects, and forgets the effects under way: the game ended (the next draw
+---makes it again).
+function JumpEffectSystem:clear()
+    if self.drawer and Registry:hasEntity(self.drawer) then Registry:destroyEntity(self.drawer) end
+    self.drawer = nil
+    self.charging, self.live = {}, 0
+end
+
 ---@param e EventData
 function JumpEffectSystem:onPreRender(e)
     if not (self.drawer and Registry:hasEntity(self.drawer)) then

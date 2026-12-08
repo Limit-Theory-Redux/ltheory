@@ -75,6 +75,15 @@ function TravelSheathSystem:stillJumping(s)
     return drive ~= nil and drive:getState() ~= "idle"
 end
 
+---Destroys the render entity that draws the travel sheaths, and forgets the ships under way and their trails: the game ended (the next draw
+---makes it again).
+function TravelSheathSystem:clear()
+    if self.drawer and Registry:hasEntity(self.drawer) then Registry:destroyEntity(self.drawer) end
+    self.drawer = nil
+    self.sheaths = {}
+    DriveTraceSystem:clear()
+end
+
 ---@param e EventData
 function TravelSheathSystem:onPreRender(e)
     if not (self.drawer and Registry:hasEntity(self.drawer)) then
