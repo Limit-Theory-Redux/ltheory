@@ -18,6 +18,7 @@
 ---| "ProjectEnded"   a project ended: "done", "failed" or "cancelled"
 ---| "ZoneEntered"    a ship flying a navigation order came into a zone
 ---| "ZoneLeft"       it left one
+---| "PlayerUsed"     the player used an action or opened a screen (`action` names it)
 
 ---@type table<WorldEventKind, table<string, string>>
 return {
@@ -35,4 +36,5 @@ return {
     ProjectEnded = { project = "entity", status = "string" },
     ZoneEntered = { ship = "entity", zone = "entity" },
     ZoneLeft = { ship = "entity", zone = "entity" },
+    PlayerUsed = { action = "string" },
 }
