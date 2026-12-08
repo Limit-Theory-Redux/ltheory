@@ -298,22 +298,29 @@ end
 -- and the rules read and compiled with them, so a rule is read once.
 local contexts, contextCount = {}, 0
 local NO_CONDITIONS = {}
+-- The context of each conditions list already seen: profiles replace their
+-- lists rather than change them, so the rules that run each frame skip the key.
+local contextOf = setmetatable({}, { __mode = "k" })
 
 local function context(conditions)
     conditions = conditions or NO_CONDITIONS
+    local ctx = contextOf[conditions]
+    if ctx then return ctx end
     local parts = {}
     for i, c in ipairs(conditions) do parts[i] = c.name .. "=" .. c.expr end
     local key = table.concat(parts, "\n")
-    local ctx = contexts[key]
-    if ctx then return ctx end
-    if contextCount >= 32 then contexts, contextCount = {}, 0 end
-    ctx = { byName = {}, names = {}, parsed = {}, compiled = {} }
-    for _, v in ipairs(VARS) do ctx.names[#ctx.names + 1] = v.path end
-    for _, c in ipairs(conditions) do
-        ctx.byName[c.name] = c
-        ctx.names[#ctx.names + 1] = c.name
+    ctx = contexts[key]
+    if not ctx then
+        if contextCount >= 32 then contexts, contextCount = {}, 0 end
+        ctx = { byName = {}, names = {}, parsed = {}, compiled = {} }
+        for _, v in ipairs(VARS) do ctx.names[#ctx.names + 1] = v.path end
+        for _, c in ipairs(conditions) do
+            ctx.byName[c.name] = c
+            ctx.names[#ctx.names + 1] = c.name
+        end
+        contexts[key], contextCount = ctx, contextCount + 1
     end
-    contexts[key], contextCount = ctx, contextCount + 1
+    contextOf[conditions] = ctx
     return ctx
 end
 
