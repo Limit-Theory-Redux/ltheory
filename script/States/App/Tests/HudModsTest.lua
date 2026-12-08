@@ -173,6 +173,9 @@ function HudModsTest:onInit()
         "a number option is kept in range")
     check(not HudProfileItems.setOption(id, "ticks", "yes", "roaming") and HudProfileItems.option(id, "ticks",
         "roaming") == true, "an option refuses a value of another type and keeps its default")
+    check(HudProfileItems.setOption(id, "ticks", false, "roaming") and HudProfileItems.option(id, "ticks",
+        "roaming") == false and HudProfileItems.setOption(id, "ticks", true, "roaming")
+        and HudProfileItems.option(id, "ticks", "roaming") == true, "a boolean option turns off and on again")
     local element = HudElement.create(id)
     HudProfile.keep({ element }, "roaming")
     check(element.state.color().r == 1 and element.state.color().g == 0 and element.state.width() == 32,

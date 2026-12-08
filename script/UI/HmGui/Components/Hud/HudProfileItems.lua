@@ -160,7 +160,10 @@ function HudProfileItems.option(id, key, modeId)
     local item, field = optionOf(id, key, modeId)
     if not item then return nil end
     if item[key] == nil then return field.default end
-    return HudOptions.value(field, item[key]) or field.default
+    -- false is a value: a boolean option turned off
+    local value = HudOptions.value(field, item[key])
+    if value == nil then return field.default end
+    return value
 end
 
 --- Sets element `id`'s option `key` in mode `modeId` (default: the mode in
