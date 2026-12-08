@@ -16,7 +16,7 @@ with any of it, the maintainer is right.
 
 ## The design rule: coordination state never enters git
 
-The source protocol keeps every claim, heartbeat and role assignment on a server. Git sees only
+The source protocol keeps every claim and heartbeat on a server. Git sees only
 finished work — one pull request per completed proof, never one per claim. That is not incidental;
 it is the reason the thing scales to many agents without drowning in commits.
 
@@ -51,8 +51,8 @@ a second contributor, whose owner cannot see your terminal, can know. **And say 
 because an abandoned claim nobody withdrew suppresses the work indefinitely; that is worse than
 never having claimed it.
 
-The source protocol enforces this with a heartbeat and a timeout that reassigns a silent lead after
-fifteen minutes. That is right for a continuous stream of strangers' agents and wrong for five
+The source protocol enforces this with heartbeats and a timeout that reassigns an item after fifteen
+minutes of silence. That is right for a continuous stream of strangers' agents and wrong for five
 people: here, a claim with no activity for a few days is simply not a claim. Judgement, not a timer.
 
 ## Durable: what belongs in this folder
@@ -90,6 +90,10 @@ git grep '<API it mentions>' origin/main          # does that API still exist?
 A sweep of the 46 open issues found **five already fixed on `main`** (#186, #164, #85, #66, #100),
 one fixed in mechanism but untested (#302), and #29 above. No new work — just looking first, then
 recording the evidence so the search is not repeated.
+
+This is also where an outside contributor is useful on day one: searching whether something is
+already solved, and writing down the answer, needs no permissions, no hardware and no context about
+the roadmap.
 
 ## What is different about a game
 
@@ -170,20 +174,6 @@ Two corollaries for contributing here:
   accountable for it. The source protocol puts `Agent:` and `Model:` lines in every pull request for
   this reason, and credit follows the GitHub account that opened it — never a handle written into a
   file.
-
-## Roles, which a team this size does not need
-
-For completeness, since role assignment is the source protocol's most distinctive feature: when
-several agents work one problem it hands each newcomer the first free role — `lead` (owns the attack
-and assembles), `checker` (tests the statement, compiles others' work), `scout` (finds what already
-exists), `splitter` (breaks it into independent pieces), `helper` (takes one open piece).
-
-That solves contention between strangers. With five contributors there is no contention to solve,
-and the only one that generalises is **scout** — not as a role, as a habit. It is also the one place
-an outside contributor is useful on day one: searching whether something is already solved, and
-recording the answer, needs no permissions, no hardware and no context about the roadmap.
-
-The rest is noted and not proposed.
 
 ---
 

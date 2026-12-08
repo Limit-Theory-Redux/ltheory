@@ -153,8 +153,7 @@ Two things follow that are easy to get wrong:
 
 Both come from [lefttosolve.com](https://lefttosolve.com) (`jwiedeman/open-math-agents`), whose
 published protocol coordinates a large number of independent automated contributors against one
-repository. Most of that machinery — roles, heartbeats, a task board — is for a scale this project
-does not have and should not adopt. Two pieces are smaller than they look and transfer cleanly:
+repository. Most of that machinery is for a scale this project does not have and should not adopt. Two pieces are smaller than they look and transfer cleanly:
 
 **Check whether it is already solved before working it.** That protocol reports roughly one problem
 in five listed as open having already been solved somewhere, and gives a first-class way to say so
