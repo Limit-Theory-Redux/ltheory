@@ -70,6 +70,8 @@ end
 ---Reads user.ini into GameState. Nothing in the file stops the game: a line that
 ---can't be read, an unknown section or setting, or a value of the wrong kind is
 ---logged as a warning and skipped, and that setting keeps its current value.
+---Without a user.ini the game keeps its defaults and writes them out as a new one,
+---so the file is there to edit from the first start on.
 function InitFiles:readUserInits()
     -- TODO: Encase io.xxx functions in local wrappers for security/safety
     local filename = Config.userInitFilename
@@ -79,7 +81,8 @@ function InitFiles:readUserInits()
     local openedFile = io.open(configPath, "r")
 
     if not openedFile then
-        Log.Warn("Cannot open config file: %s", configPath)
+        Log.Info("No config file at %s yet; writing the defaults", configPath)
+        self:writeUserInits()
         return
     end
 
