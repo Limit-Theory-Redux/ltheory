@@ -593,6 +593,8 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     self:materializeGates()
     -- A jump's lane draws the largest shader the game has: made ahead, not as the first jump begins.
     require('Modules.Travel.Managers.LaneScene').prewarm()
+    -- And every material's pipelines, and those earlier runs drew with: made ahead of their first draw.
+    RenderCoreSystem:warmLearned()
     if self.historyTimelapse then
         -- The timelapse is the loading view: the game's systems wait, frozen, until it is done.
         GameState:Pause()

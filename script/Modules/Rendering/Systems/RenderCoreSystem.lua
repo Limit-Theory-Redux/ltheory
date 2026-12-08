@@ -8,6 +8,8 @@ local CameraComponent    = require("Modules.Cameras.Components.CameraDataCompone
 local RigidBodyComponent = require("Modules.Physics.Components.RigidBodyComponent")
 local Cache              = require("Render.Cache")
 local Pipelines          = require("Render.Pipelines")
+local PipelineManifest   = require("Render.PipelineManifest")
+local Materials          = require("Shared.Registries.Materials")
 local FrameScheduler     = require("Shared.Tools.FrameScheduler")
 local ffi                = require("ffi")
 
@@ -253,29 +255,81 @@ end
 local FILTERS = { "aberration", "bloomcomposite", "colorgrade", "dither", "film", "fxaa", "interference",
     "radialblur", "sharpen_cas", "tonemap", "tonemap_limittheory", "traveldrive", "vignette" }
 
----Has a pipeline made ahead of its first draw (`RenderPass:warmPipeline`): on a thread of its own, from
----inside the next frame's pass it is drawn in, so the frame it is first drawn in does not wait on its
----shaders' compile. For what is drawn rarely or late (an effect, a jump's lane), in the fullscreen,
----`Imm2D` or `Imm3D` layouts.
+-- How many pipelines a frame sends to be made ahead (`warm`): their shaders load on this thread and
+-- the render thread prepares them, a little each.
+local WARM_PER_FRAME = 4
+-- The scene's passes by `currentPass`, as `warm` and `PipelineManifest` name them.
+local PASS_WHERE = {
+    [Enums.RenderingPasses.Opaque] = "opaque",
+    [Enums.RenderingPasses.Additive] = "additive",
+    [Enums.RenderingPasses.Alpha] = "alpha",
+}
+-- The scene pass a material of each blend mode draws in.
+local BLEND_WHERE = {
+    [BlendMode.Disabled] = "opaque",
+    [BlendMode.Additive] = "additive",
+    [BlendMode.Alpha] = "alpha",
+}
+
+---Has a pipeline made ahead of its first draw (`RenderPass:warmPipeline`): off the render thread, from
+---inside the pass it is drawn in, a few a frame (`WARM_PER_FRAME`), so the frame it is first drawn in
+---does not wait on its shaders' compile. For what is drawn rarely or late (an effect, a jump's lane, a
+---material whose meshes come later).
 ---@param where string The pass it is drawn in: "opaque", "additive", "alpha" or "post" (a filter's)
----@param shader Shader
+---@param shader Shader|string[] The shader, or its names { vs, fs } (`Cache.Shader` loads it when warmed)
 ---@param state PipelineState As `Pipelines.get` takes it
-function RenderCoreSystem:warm(where, shader, state)
+---@param meshes boolean|nil Mesh layout: made for each vertex format of the meshes there are
+function RenderCoreSystem:warm(where, shader, state, meshes)
     self.toWarm = self.toWarm or {}
-    self.toWarm[#self.toWarm + 1] = { where = where, shader = shader, state = state }
+    self.toWarm[#self.toWarm + 1] = { where = where, shader = shader, state = state, meshes = meshes }
 end
 
----Starts the warming (`warm`) of what is drawn in the pass `where`, from inside `pass`.
+---What the renderer makes ahead once a game's scene is built (its meshes there, for their vertex
+---formats): every material's pipelines, and those the scene's passes drew with in earlier runs
+---(`PipelineManifest`); and from here on it learns the ones it draws with, for the next. Once a run.
+function RenderCoreSystem:warmLearned()
+    if self.learnedWarmed then return end
+    self.learnedWarmed = true
+    Materials.each(function(materialType)
+        local where = BLEND_WHERE[materialType.state.blend]
+        if where then self:warm(where, materialType.shader, materialType.state, true) end
+    end)
+    local learned = PipelineManifest.load()
+    for _, entry in ipairs(learned) do
+        local vertex = entry.state.vertex
+        self:warm(entry.where, { entry.vs, entry.fs }, entry.state, vertex == nil or vertex == VertexLayout.Mesh)
+    end
+    Log.Debug("RenderCoreSystem: warming %d pipelines learned in earlier runs", #learned)
+    Pipelines.onCreate = function(shader, state)
+        local where = PASS_WHERE[self.currentPass]
+        if where then PipelineManifest.record(where, shader, state) end
+    end
+end
+
+---Starts the warming (`warm`) of what is drawn in the pass `where`, from inside `pass`, as many as
+---this frame has left (`WARM_PER_FRAME`).
 ---@param where string
 ---@param pass RenderPass
 function RenderCoreSystem:warmIn(where, pass)
     local list = self.toWarm
     if not list then return end
-    for i = #list, 1, -1 do
+    local i = 1
+    while i <= #list and (self.warmLeft or 0) > 0 do
         local w = list[i]
         if w.where == where then
-            pass:warmPipeline(Pipelines.get(w.shader, w.state))
             table.remove(list, i)
+            self.warmLeft = self.warmLeft - 1
+            local shader = w.shader
+            if type(shader) == "table" then
+                local ok, loaded = pcall(Cache.Shader, shader[1], shader[2])
+                shader = ok and loaded or nil
+            end
+            if shader then
+                local pipeline = Pipelines.get(shader, w.state)
+                if w.meshes then pass:warmPipelineMeshes(pipeline) else pass:warmPipeline(pipeline) end
+            end
+        else
+            i = i + 1
         end
     end
 end
@@ -290,7 +344,7 @@ function RenderCoreSystem:warmPost()
         end
     end
     local list = self.toWarm
-    if not list or #list == 0 then return end
+    if not list or #list == 0 or (self.warmLeft or 0) <= 0 then return end
     local any = false
     for _, w in ipairs(list) do any = any or w.where == "post" end
     if not any then return end
@@ -446,6 +500,8 @@ function RenderCoreSystem:render(data)
 
     -- Collect what the scene passes draw once (each pass submits its bucket).
     self:buildPassLists()
+    -- What this frame sends to be made ahead (`warm`).
+    self.warmLeft = WARM_PER_FRAME
 
     -- No fog until the deferred lighting fills the froxel grid (include/fog)
     Renderer:setFogGrid(self:noFogGrid())
@@ -598,6 +654,7 @@ function RenderCoreSystem:render(data)
     Profiler.End()
 
     self:warmPost()
+    PipelineManifest.saveIfDue(Engine:getTime())
 
     Profiler.Begin('Render.Present')
     local win = Window:size()
