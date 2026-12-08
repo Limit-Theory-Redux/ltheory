@@ -310,7 +310,10 @@ local hudRows = {
                 .. "Picking a preset starts over from it.",
             selections = presetNames,
             getIndex = presetIndex,
-            setIndex = function(i) GameState.ui.hudPreset = HudProfile.PRESET_IDS[i] end,
+            setIndex = function(i)
+                local id = HudProfile.PRESET_IDS[i]
+                if id == GameState.ui.hudPreset then HudProfile.reset() else GameState.ui.hudPreset = id end
+            end,
         }),
     hudRow(160, "Popup time", "How long a popup stays after its news.", UIComponent.MenuSlider {
         x = HUD_COLUMNS.shows, y = 130, label = "",
@@ -341,7 +344,7 @@ for i, id in ipairs(HudProfile.ELEMENTS) do hudRows[#hudRows + 1] = elementRow(i
 hudRows[#hudRows + 1] = UIComponent.MenuLabel {
     x = HUD_COLUMNS.element, y = HUD_ROWS.top + #HudProfile.ELEMENTS * HUD_ROWS.pitch + 6, size = 20,
     font = "regular", color = MenuStyle.color.dim,
-    text = "The sensor's elements show where your ship has a sensor."
+    text = "The sensor's elements show only in the Sensor Testbed."
 }
 hudRows[#hudRows + 1] = resetButton("hud", HudProfile.reset)
 
