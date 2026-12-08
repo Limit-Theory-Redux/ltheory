@@ -88,13 +88,15 @@ local function dashedRing(toScreen, ctx, centre, radius, alpha)
     end
 end
 
----A mark's label: its name, and its distance from the player's ship under it.
+---A mark's label: its name, and its distance from the player's ship under it; right of the mark, or
+---left of it near the window's right edge.
 local function label(x, y, text, distance, alpha)
     local k = MapStyle.scale
-    MapStyle.text(text, 12, x + (DIAMOND_HALF + 6) * k, y - 15 * k, 320 * k, 16 * k, C.Mission, alpha, F.Semibold)
-    if distance then
-        MapStyle.text(distance, 11, x + (DIAMOND_HALF + 6) * k, y + 1 * k, 200 * k, 14 * k, C.Ink2, alpha, F.Number)
-    end
+    local w, gap = 320 * k, (DIAMOND_HALF + 6) * k
+    local left = x + gap + w > Window:width()
+    local lx, ax = left and (x - gap - w) or (x + gap), left and 1 or 0
+    MapStyle.text(text, 12, lx, y - 15 * k, w, 16 * k, C.Mission, alpha, F.Semibold, ax)
+    if distance then MapStyle.text(distance, 11, lx, y + 1 * k, w, 14 * k, C.Ink2, alpha, F.Number, ax) end
 end
 
 ---Draws a step's mark through `toScreen(ctx, pos)` (a pixel, or nil when it can't be shown). In the
