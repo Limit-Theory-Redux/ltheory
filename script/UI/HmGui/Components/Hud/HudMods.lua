@@ -200,7 +200,8 @@ local function define(entry)
         reads = m.reads or {}, news = m.news or {}, anchor = m.anchor, home = { m.home[1], m.home[2] },
         box = { m.box[1], m.box[2], m.box[3], m.box[4] }, sizedBy = sizedBy, text = m.text == true,
         fields = fields,
-        new = HudModSandbox.constructor(code, m.reads or {}, sizedBy, function(p) HudMods.fail(entry.id, p) end),
+        new = HudModSandbox.constructor(code, m.reads or {}, m.news or {}, sizedBy,
+            function(p) HudMods.fail(entry.id, p) end),
     })
     if not ok then
         entry.problem = tostring(why)

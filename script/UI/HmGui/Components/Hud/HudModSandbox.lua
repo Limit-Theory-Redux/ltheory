@@ -21,7 +21,8 @@
 --
 -- An element's `state` holds its fields (`self.state.color()`), as a built-in's
 -- does. Its `feeds` hold only the feeds its manifest `reads`, read-only, with
--- `feeds.time` and `feeds:since(event)`. The first error any of its functions
+-- `feeds.time` and `feeds:since(event)` for the events its manifest has as
+-- `news` (`math.huge` for any other). The first error any of its functions
 -- raises is caught and reported (`failed`), and the element type does nothing
 -- more until it's loaded again.
 
@@ -108,14 +109,19 @@ local function readOnly(t, cache)
 end
 
 --- A function that gives the HUD feeds `feeds` as an element type that reads
---- `reads` sees them (see the top).
+--- `reads` and has the events `news` sees them (see the top).
 ---@param reads string[]
+---@param news string[]
 ---@return fun(feeds: HudFeeds): table
-local function feedsFor(reads)
-    local allowed, source = {}, nil
+local function feedsFor(reads, news)
+    local allowed, events, source = {}, {}, nil
     for _, name in ipairs(reads) do allowed[name] = true end
+    for _, name in ipairs(news) do events[name] = true end
     local cache = setmetatable({}, { __mode = "kv" })
-    local function since(_, name) return source:since(name) end
+    local function since(_, name)
+        if not events[name] then return math.huge end
+        return source:since(name)
+    end
     local view = setmetatable({}, {
         __index = function(_, key)
             if key == "since" then return since end
@@ -139,12 +145,13 @@ local function noop() end
 --- called once, with the first error; from then on its elements do nothing.
 ---@param code table what the element's code returned
 ---@param reads string[] the feeds it reads
+---@param news string[] the events it has news of
 ---@param sizedBy string
 ---@param failed fun(problem: string)
 ---@return fun(): table
-function HudModSandbox.constructor(code, reads, sizedBy, failed)
+function HudModSandbox.constructor(code, reads, news, sizedBy, failed)
     local broken = false
-    local seen = feedsFor(reads)
+    local seen = feedsFor(reads, news)
     local function fail(problem)
         if broken then return end
         broken = true
@@ -170,9 +177,9 @@ function HudModSandbox.constructor(code, reads, sizedBy, failed)
         if inner.hasNews then
             function element:hasNews()
                 if broken then return false end
-                local done, news = pcall(inner.hasNews, inner)
-                if not done then fail(news) end
-                return done and news == true
+                local done, has = pcall(inner.hasNews, inner)
+                if not done then fail(has) end
+                return done and has == true
             end
         end
         function element:draw(view)

@@ -102,8 +102,11 @@ return {
 - **The state:** `self.state` holds the element's fields, the options among
   them (`self.state.width()`).
 - **The feeds:** only those the manifest `reads`, read-only, with `feeds.time`
-  and `feeds:since(event)`. See [HUD feeds](hud-feeds.md) for what each holds.
-  `hasNews()`, when an element has it, gives a popup news of its own.
+  and `feeds:since(event)` for the events the manifest has as `news` (any
+  other is `math.huge`: never). See [HUD feeds](hud-feeds.md) for what each
+  holds; a feed is missing while nothing gives it (no ship flown), so check
+  for one before reading it. `hasNews()`, when an element has it, gives a
+  popup news of its own.
 - **The globals:** Lua's basics (`pairs`, `type`, `tostring`, `pcall`, ...),
   copies of `math`, `string` and `table`, `Color`, `Colors`, `log(format, ...)`
   and `print`. Nothing else: no files, no `require`, `os`, `io`, `ffi`,

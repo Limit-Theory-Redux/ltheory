@@ -11,11 +11,13 @@ break on purpose.
   hasn't, an option key that's taken) says why, file and line, and stays off;
   the example's elements are defined with their options, and mods.toml keeps
   which are on.
-- The fence: an element sees only the feeds it reads, can't change them, and
-  the first error it raises turns it off.
-- The profile: adding, removing and replacing a mod's element in a mode, its
-  options (in range, kept in hud.toml, set on its elements), its items kept
-  while it's off; the in-flight host follows what's on.
+- The fence: an element sees only the feeds it reads and the clocks of the
+  events it has news of, can't change them, and the first error it raises
+  turns it off.
+- The profile: adding, removing and replacing a mod's element in a mode (and
+  the hidden built-in back), its options (in range, read back, kept in
+  hud.toml, set on its elements), its items kept while it's off; the in-flight
+  host follows what's on.
 - Edit HUD: Add lists an element in the mode and picks it, Remove takes a
   mod's out (not a built-in), Replace puts one in another's place; the Add
   list says what the mode lists and what failed; each is one step to undo, a
@@ -57,6 +59,10 @@ local BROKEN = {
         "return { new = function() return { draw = function() end } end }\n" },
     { "nosy", MANIFEST:format("Nosy"), "return { new = function() return {\n"
         .. "    update = function(self, feeds) error('ship ' .. tostring(feeds.ship)) end,\n"
+        .. "    draw = function() end } end }\n" },
+    { "clock", MANIFEST:format("Clock") .. 'news = ["speed"]\n', "return { new = function() return {\n"
+        .. "    update = function(self, feeds)\n"
+        .. "        error(string.format('since %s %s', feeds:since('speed'), feeds:since('hit'))) end,\n"
         .. "    draw = function() end } end }\n" },
     { "writer", MANIFEST:format("Writer"), "return { new = function() return {\n"
         .. "    update = function(self, feeds) feeds.flight.speed = 0 end,\n"
@@ -147,6 +153,10 @@ function HudModsTest:onInit()
         .. "turns it off: " .. problem("broken.nosy"))
     check(problem("broken.writer"):find("read-only", 1, true) and feeds.flight.speed == 50,
         "an element can't change the feeds: " .. problem("broken.writer"))
+    turnOn("broken.clock")
+    HudElement.create("broken.clock"):update({ time = 5, since = function() return 2 end }, 0.1)
+    check(problem("broken.clock"):find("since 2 inf", 1, true) ~= nil,
+        "an element gets the clocks of its news events alone: " .. problem("broken.clock"))
     nosy:update(feeds, 0.1)
     check(problem("broken.nosy"):find("ship nil", 1, true) ~= nil, "a failed element does nothing more")
 
