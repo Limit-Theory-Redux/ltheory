@@ -134,6 +134,62 @@ faction's Gate project (`doc/script/projects.md`) builds the near end, and a pat
 link without a gate (a long, slow, dangerous crossing) to build the far end. The strategic layer
 directs which links to open. This keeps the frontier something to push, and the player can do it too.
 
+### 2.6 How a gate is generated
+
+Gates are generated as ships and stations are (`doc/script/ship-generators.md`,
+`doc/script/station-generators.md`), so a faction's gates read as its civilisation's, beside its
+ships and stations:
+
+- **The builder and parts**: `HullBuilder` (lofts, panels, sockets, part tags) and `HullParts`
+  (greebles, plates, vents, antennas, lights), so the details match.
+- **The styles**: each `HullStyleDefs` style gains a `gates` section beside its `kinds` and
+  `stations`, with the gate generator's id and params, and the style's `material` (the `ShipHull`
+  shader: plating, paint, markings, windows, wear).
+- **The rulesets**: the feature rules (`Config/Gen/ShipRulesets`) roll a gate design's markings,
+  lights, lit windows in its control decks and wear.
+- **The registry**: `HullGenerators` holds the gate generators (`gate`), picked by id. A gate design
+  is cached per (generator, seed, params), as hulls are.
+
+**What a gate is made of.** A ring round the mouth (the frame the ship flies through), the mouth's
+emitters set round its inside edge, a control hub or decks to one side, the approach: lit guide
+pylons in a line out in front of the mouth, which mark the queue's slots, and machinery behind the
+ring (capacitors, radiators). Each style builds them of its own shapes:
+
+| Style | Ring, hub, approach |
+|---|---|
+| Industrial | a segmented octagonal frame of trusses and drums, a boxy control block, lattice pylons with beacons |
+| Crystalline | a faceted ring of diamond segments around a lens, a shard hub, floating crystal markers |
+| Alien | a grown, lobed torus with ridges, a pod on stalks for its hub, glowing spores along the approach |
+| Ancient | a massive square or stepped arch banded with inlay, towers at its corners, monoliths along the approach |
+
+**Its size** follows its capacity: a minor link's gate passes one ship at a time, a trunk route's
+is wide enough for a capital ship or several abreast. The design's size class is a param, so a
+faction's small and large gates are one family.
+
+**What the generator marks.** As a station marks its docking bays, a gate marks:
+
+- the **mouth**: its centre, axis and radius, which the Jump order's approach (`GateSlot`), the
+  crossing and the mouth's effects (3.5) are placed by;
+- the **slots**: the queue's waiting points along the approach;
+- the **collision**: the ring and hub as convex parts (a compound shape), the mouth itself open, so
+  ships fly through it and never into an invisible wall.
+
+**Its state shows.** The same design is drawn by its gate record's state: `building` with scaffolds
+and only part of the ring closed; `damaged` with segments missing, sparks and dark lights; `closed`
+with the mouth shuttered (an iris or blast doors, by style); `derelict` dark, heavily worn, the
+mouth dead. A derelict gate from the history is generated in the style of the faction that built it,
+long gone or not, so an ancient gate in uncivilized space is a find. A gate that changes hands keeps
+its builder's design and takes the new owner's paint and markings.
+
+**Its mouth** is drawn with its own material, not the hull's: the field across the ring, faint while
+idle, opening with the spool, the stars behind it bent (the lensing of 3.5), in the style's colours.
+
+**Seen from far**, a gate is the system's edge marker: its approach lights and mouth glow as a point
+that the HUD and the map label with the linked system's name.
+
+`Testbeds/GateGenerators` shows every style's gates in a gallery, each size class and each state,
+and `LTHEORY_GALLERY_*` turns and zooms them as the ship gallery does.
+
 ---
 
 ## 3. The transit: the lane
@@ -387,7 +443,9 @@ The first deliverable is steps 1 to 6.
    the menu. Entities get `SystemMember`. `Tests/Core/SystemSwitchTest`: A to B to A, nothing left
    behind, memory back where it was, no frame over the budget.
 2. **Gate data and gate entities.** The gate records with the stand-in seeding rule, their positions,
-   the gate archetype and generator, gates materialized in the live system, and the map showing them.
+   the gate archetype, gates materialized in the live system, and the map showing them. The gate
+   generator (2.6) with one style first (Industrial), its mouth, slots and compound collision, and
+   `Testbeds/GateGenerators`; the other styles and the state variants follow in the same step's PRs.
 3. **The route planner.** `GalaxyRoutePlanner` (pure kernel), the gate-to-gate tables,
    `Nav.estimateRoute`, and its tests in the nav crate's kernel harness, timed on 1,000 systems.
 4. **The player's jump, plainly.** The Jump and Travel orders, the gate's queue and access, the
