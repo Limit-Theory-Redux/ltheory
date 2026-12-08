@@ -5,6 +5,7 @@ use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::monitor::MonitorHandle;
 
 use super::{CursorGrabMode, PresentMode, Window, WindowMode, WindowPosition, WindowResolution};
+use crate::engine::run_in_background;
 
 #[derive(Debug)]
 pub struct WinitWindow {
@@ -21,6 +22,8 @@ impl WinitWindow {
 
         // Hide window until it is properly initialized
         window_attributes = window_attributes.with_visible(false);
+        // A background run's window doesn't take the focus when it first shows (Windows, macOS)
+        window_attributes = window_attributes.with_active(!run_in_background());
         window_attributes = match window.mode {
             WindowMode::BorderlessFullscreen => window_attributes.with_fullscreen(Some(
                 winit::window::Fullscreen::Borderless(event_loop.primary_monitor()),
