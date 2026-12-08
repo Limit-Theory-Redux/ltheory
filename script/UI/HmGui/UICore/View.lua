@@ -1,3 +1,5 @@
+local ComponentTree = require('UI.HmGui.UICore.ComponentTree')
+
 local View = {}
 View.__index = View
 
@@ -14,6 +16,9 @@ local meta = {
 ---@field windowCount integer
 ---@field addWindowToView fun(self: UIView, window: UIComponentWindow)
 ---@field addContent fun(self, component: UIComponent)
+---@field findComponent fun(self: UIView, id: string): UIComponent|nil by id, in its components and theirs
+---@field getOverrides fun(self: UIView): table<string, table>, string[] overrides by id; ids used twice
+---@field applyOverrides fun(self: UIView, kept: table<string, table>): string[] applies `kept`; returns misses
 ---@field input fun(self: UIView)
 ---@field update fun(self: UIView, dt: integer)
 ---@field close fun(self: UIView)
@@ -46,9 +51,9 @@ function View:new(args)
         end
 
         self.windowCount = self.windowCount + 1
-        -- assign window count as id
+        -- the window count is the window's id
         window.id = self.windowCount
-        self.contents[window.id] = window
+        table.insert(self.contents, window)
     end
 
     newView.addContent = function(self, component)
@@ -57,6 +62,18 @@ function View:new(args)
         end
 
         table.insert(self.contents, component)
+    end
+
+    newView.findComponent = function(self, id)
+        return ComponentTree.find(self.contents, id)
+    end
+
+    newView.getOverrides = function(self)
+        return ComponentTree.overrides(self.contents)
+    end
+
+    newView.applyOverrides = function(self, kept)
+        return ComponentTree.apply(self.contents, kept)
     end
 
     newView.close = function(self, isPageClose)

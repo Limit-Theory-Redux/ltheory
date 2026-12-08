@@ -134,7 +134,7 @@ function NavigationDemo:onInit()
     self.world:setContactNaturalFrequency(tuning.contactNaturalFrequency)
 
     self.scene = Scene.build(self.world)
-    self.skybox = Skybox.Create(SEED)
+    self.skybox = Skybox.Create(SEED, self.scene.star ~= nil)
     Nav.attach(self.world)
     -- After the world: the events exist once the navigation system does.
     for _, name in ipairs(EVENT_NAMES) do

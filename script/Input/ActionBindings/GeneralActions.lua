@@ -41,6 +41,18 @@ local GeneralActions = {
     }),
 
     ---@type ActionBinding
+    QuickSave = ActionBinding({
+        label = "Quicksave", group = "Game",
+        keyboard = { Control.Single(Button.KeyboardF6) },
+    }),
+
+    ---@type ActionBinding
+    QuickLoad = ActionBinding({
+        label = "Quickload", group = "Game",
+        keyboard = { Control.Single(Button.KeyboardF9) },
+    }),
+
+    ---@type ActionBinding
     Regenerate = ActionBinding({
         label = "Regenerate system", group = "Debug",
         keyboard = { Control.Single(Button.KeyboardB) },

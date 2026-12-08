@@ -85,7 +85,7 @@ function EconomyDemo:onInit()
     self.world:setContactNaturalFrequency(tuning.contactNaturalFrequency)
 
     self.scene = Scene.build(self.world)
-    self.skybox = Skybox.Create(SEED)
+    self.skybox = Skybox.Create(SEED, self.scene.star ~= nil)
     Nav.attach(self.world)
     self:spawnShips()
     self:createCamera()

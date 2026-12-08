@@ -1048,10 +1048,10 @@ fn zones_allow(bodies: &[Body], point: Vec3, t: f64, drive: Drive) -> f64 {
 
 /// Where the ship is along the leg from `from` to `to` under the drive, as (time, distance)
 /// samples every `ORACLE_STEP`, from time `t0`: it charges at the planning speed, then the drive
-/// follows the lowest of the zones' cap and the braking law's multiplier (rising at
-/// `(target - 1) · ramp_up`, falling exponentially at `ramp_down`), the speed follows its drive
-/// speed with the ship's drag, and the drive is released `HANDOVER_MULT · T · SPEED` before the
-/// end. The kernel's model, integrated again here in fixed small steps.
+/// follows the lowest of the zones' cap and the braking law's multiplier (rising geometrically,
+/// from 1 to the target in `1 / ramp_up` seconds, falling exponentially at `ramp_down`), the speed
+/// follows its drive speed with the ship's drag, and the drive is released
+/// `HANDOVER_MULT · T · SPEED` before the end. The kernel's model, integrated again here in fixed small steps.
 fn drive_leg(bodies: &[Body], from: Vec3, to: Vec3, t0: f64, drive: Drive) -> Vec<(f64, f64)> {
     drive_run_leg(bodies, from, to, t0, drive, 0.0, None).0
 }
@@ -1091,7 +1091,7 @@ fn drive_run_leg(
         let wanted = (length - s + beyond) / (braking_time * SPEED);
         let target = zones_allow(bodies, point, t, drive).min(wanted).max(1.0);
         m = if m < target {
-            target.min(m + (target - 1.0) * drive.ramp_up * ORACLE_STEP)
+            target.min(m.max(1.0) * target.powf(drive.ramp_up * ORACLE_STEP))
         } else {
             target + (m - target) * (-drive.ramp_down * ORACLE_STEP).exp()
         };

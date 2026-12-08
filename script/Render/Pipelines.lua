@@ -51,6 +51,10 @@ local function buildSceneStates()
             blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true, depthWrite = false,
             vertex = VertexLayout.Imm3D,
         },
+        --- The star's shadow casters (RenderCoreSystem:starShadows): depth only, both
+        --- faces (thin hull parts and open meshes must block the light too).
+        ---@type PipelineState
+        ShadowCaster = { blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true, depthWrite = true },
         --- The scene state of a blend mode.
         ---@type table<BlendMode, PipelineState>
         Scene = {

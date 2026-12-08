@@ -18,6 +18,7 @@ end
 --   shieldImpact: visual on an active shield bubble (cooler, wider, shorter)
 local function energyHullImpact(color)
     return {
+        kind = "energy",
         color = color,
         intensity = 6.0,
         radius = 0.0055, -- game units (55 m)
@@ -27,6 +28,7 @@ end
 
 local function kineticHullImpact(color)
     return {
+        kind = "kinetic",
         color = color,
         intensity = 8.0,
         radius = 0.004, -- game units (40 m)
@@ -36,6 +38,7 @@ end
 
 local function shieldImpact()
     return {
+        kind = "shield",
         -- Cyan-white arc: reads as energy dispersing over a barrier.
         color = Color(0.55, 1.4, 2.2, 1.0),
         intensity = 9.0,
@@ -52,6 +55,7 @@ ProjectileDefinition {
     scale = 0.005,
     visual = {
         kind = Enums.Weapon.Visual.Pulse,
+        style = Enums.Weapon.ProjectileStyle.Plasma,
         bodyColor = Color(0.3, 0.8, 2.0, 1.0),
         lightColor = Color(0.3, 0.9, 3.0, 1.0),
         lightRadius = 0.0,
@@ -85,6 +89,7 @@ ProjectileDefinition {
     shaderKey = "laserbolt",
     visual = {
         kind = Enums.Weapon.Visual.Pulse,
+        style = Enums.Weapon.ProjectileStyle.Bolt,
         bodyColor = Color(1.75, 0.16, 0.035, 1.0),
         lightColor = Color(2.0, 0.24, 0.05, 1.0),
         lightRadius = 0.0,
@@ -116,6 +121,7 @@ ProjectileDefinition {
     scale = 0.0018,
     visual = {
         kind = Enums.Weapon.Visual.Pulse,
+        style = Enums.Weapon.ProjectileStyle.Tracer,
         bodyColor = Color(2.4, 1.6, 0.5, 1.0),
         lightColor = Color(3.0, 2.0, 0.7, 1.0),
         lightRadius = 0.0,
@@ -149,6 +155,7 @@ ProjectileDefinition {
     shaderKey = "laserbolt",
     visual = {
         kind = Enums.Weapon.Visual.Pulse,
+        style = Enums.Weapon.ProjectileStyle.Slug,
         bodyColor = Color(1.6, 1.9, 2.4, 1.0),
         lightColor = Color(1.9, 2.2, 2.8, 1.0),
         lightRadius = 0.0,
@@ -168,6 +175,162 @@ ProjectileDefinition {
         impact = {
             hull = kineticHullImpact(Color(1.8, 2.2, 2.9, 1.0)),
             shield = shieldImpact(),
+        },
+    },
+}
+
+-- An impact preset with its own look (`ImpactEffectEntity` kinds).
+local function impactOf(kind, color, intensity, radiusM, duration)
+    return { kind = kind, color = color, intensity = intensity, radius = radiusM * 1e-4, duration = duration }
+end
+
+-- An autocannon's shell: a cheap kinetic round, amber tracer.
+ProjectileDefinition {
+    id = Enums.Weapon.Projectile.CannonShell,
+    name = "Cannon Shell",
+    speed = speed(12000.0), -- 12 km/s
+    lifetime = 2.6,
+    scale = 0.0015,
+    visual = {
+        kind = Enums.Weapon.Visual.Pulse,
+        style = Enums.Weapon.ProjectileStyle.Tracer,
+        bodyColor = Color(2.6, 1.3, 0.35, 1.0),
+        lightColor = Color(2.6, 1.4, 0.4, 1.0),
+        lightRadius = 0.0,
+        lightIntensity = 0.08,
+        dissipationDuration = 0.12,
+        muzzleFlash = { color = Color(2.8, 1.5, 0.45, 1.0), length = 5, duration = 0.06 },
+        firingLight = {
+            color = Color(1.0, 0.6, 0.2, 1.0),
+            radius = 0.0,
+            intensity = 0.04,
+            muzzleOffset = 0.0,
+            duration = 0.05,
+            fadeOutDuration = 0.06,
+        },
+        headSize = 0.016,
+        tailWidth = 0.007,
+        tailLength = 0.05,
+        impact = {
+            hull = impactOf("kinetic", Color(2.6, 1.5, 0.5, 1.0), 6.0, 30, 0.25),
+            shield = shieldImpact(),
+        },
+    },
+}
+
+-- An ion bolt: a crackling orb that tears shields down and barely scratches a hull.
+ProjectileDefinition {
+    id = Enums.Weapon.Projectile.IonBolt,
+    name = "Ion Bolt",
+    speed = speed(14000.0), -- 14 km/s
+    lifetime = 3.2,
+    scale = 0.004,
+    shieldMultiplier = 3.0,
+    hullMultiplier = 0.35,
+    visual = {
+        kind = Enums.Weapon.Visual.Pulse,
+        style = Enums.Weapon.ProjectileStyle.Ion,
+        bodyColor = Color(0.55, 1.2, 2.8, 1.0),
+        lightColor = Color(0.5, 1.1, 2.6, 1.0),
+        lightRadius = 0.0,
+        lightIntensity = 0.08,
+        dissipationDuration = 0.3,
+        muzzleFlash = { color = Color(0.7, 1.4, 3.0, 1.0), length = 3, duration = 0.12 },
+        firingLight = {
+            color = Color(0.3, 0.6, 1.0, 1.0),
+            radius = 0.0,
+            intensity = 0.06,
+            muzzleOffset = 0.0,
+            duration = 0.12,
+            fadeOutDuration = 0.12,
+        },
+        headSize = 0.055,
+        tailWidth = 0.03,
+        tailLength = 0.2,
+        impact = {
+            hull = impactOf("ion", Color(0.6, 1.3, 2.8, 1.0), 7.0, 60, 0.55),
+            shield = impactOf("ion", Color(0.7, 1.5, 3.0, 1.0), 10.0, 110, 0.7),
+        },
+    },
+}
+
+-- A swarm missile: small, agile and guided, fired in salvoes; a thin smoke trail.
+ProjectileDefinition {
+    id = Enums.Weapon.Projectile.SwarmMissile,
+    name = "Swarm Missile",
+    speed = speed(6000.0), -- 6 km/s off the rail
+    lifetime = 6.0,
+    scale = 0.0025,
+    archetype = "missile",
+    shaderKey = "missile",
+    guidance = {
+        kind = "missile",
+        thrust = 2.6,
+        maximumAcceleration = 2.6,
+        maximumTurnRate = math.rad(90),
+        maximumSpeed = speed(16000.0),
+        fuelLifetime = 6.0,
+        proximityRadius = 0.008,
+    },
+    visual = {
+        kind = Enums.Weapon.Visual.Pulse,
+        style = Enums.Weapon.ProjectileStyle.Missile,
+        bodyColor = Color(2.6, 1.6, 0.6, 1.0),
+        smokeColor = Color(1.6, 0.8, 0.3, 1.0),
+        lightColor = Color(2.4, 1.3, 0.5, 1.0),
+        lightRadius = 0.0,
+        lightIntensity = 0.12,
+        dissipationDuration = 0.15,
+        muzzleFlash = { color = Color(2.0, 1.4, 0.8, 1.0), length = 3, duration = 0.1 },
+        firingLight = {
+            color = Color(1.0, 0.7, 0.3, 1.0),
+            radius = 0.0,
+            intensity = 0.05,
+            muzzleOffset = 0.0,
+            duration = 0.1,
+            fadeOutDuration = 0.1,
+        },
+        headSize = 0.03,
+        tailWidth = 0.012,
+        tailLength = 0.1,
+        impact = {
+            hull = impactOf("blast", Color(2.8, 1.5, 0.5, 1.0), 9.0, 70, 0.6),
+            shield = shieldImpact(),
+        },
+    },
+}
+
+-- A disruptor's wave: a spinning ring of field that unsettles shields and hulls alike.
+ProjectileDefinition {
+    id = Enums.Weapon.Projectile.DisruptorWave,
+    name = "Disruptor Wave",
+    speed = speed(11000.0), -- 11 km/s
+    lifetime = 3.4,
+    scale = 0.006,
+    shieldMultiplier = 1.4,
+    visual = {
+        kind = Enums.Weapon.Visual.Pulse,
+        style = Enums.Weapon.ProjectileStyle.Wave,
+        bodyColor = Color(1.9, 0.45, 2.6, 1.0),
+        lightColor = Color(1.6, 0.4, 2.4, 1.0),
+        lightRadius = 0.0,
+        lightIntensity = 0.25,
+        dissipationDuration = 0.35,
+        muzzleFlash = { color = Color(2.0, 0.6, 2.8, 1.0), length = 2.5, duration = 0.14 },
+        firingLight = {
+            color = Color(0.7, 0.2, 1.0, 1.0),
+            radius = 0.0,
+            intensity = 0.07,
+            muzzleOffset = 0.0,
+            duration = 0.14,
+            fadeOutDuration = 0.14,
+        },
+        headSize = 0.08,
+        tailWidth = 0.05,
+        tailLength = 0.25,
+        impact = {
+            hull = impactOf("energy", Color(2.0, 0.6, 2.8, 1.0), 8.0, 90, 0.6),
+            shield = impactOf("shield", Color(1.6, 0.7, 2.8, 1.0), 10.0, 110, 0.6),
         },
     },
 }

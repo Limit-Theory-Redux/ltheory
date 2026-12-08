@@ -4,7 +4,6 @@
 #include texturing
 #include color
 #include math
-#include fog
 
 
 uniform float scale;
@@ -71,7 +70,6 @@ void main() {
   #endif
   // c *= u;
   c *= K;
-  c = mix(c, textureLod(envMap, V, 4.0).xyz, getFog());
   float lod = glossToLOD(gloss);
 
   FRAGMENT_CORRECT_DEPTH;

@@ -1009,7 +1009,9 @@ replaced it.
   in three active files, `Gen.ShapeLib` 101 times in the ship generators), and the loader never overrides a global.
   `TexGen.Cube { shader, size, format, params, inputs, mips }`, `TexGen.CubeInto(cube, { ... })` (ping-pong) and
   `TexGen.Volume { ... }`; `GenDesc` (shader, `Params` bytes, up to four `{ view, sampler }` inputs) is the Rust object
-  behind them. `GenUtil.ShaderToTexCube/ShaderToTex3D` are thin wrappers that fill the typed `Params` from a table
+  behind them. `TexGen.CubeJob { ... }` is a cube generated a step at a time (`job:step(Renderer, seconds)` until it
+  returns true, then `TexGen.FinishCubeJob(job, opts)`): each step closes its face pass, and the next reopens it with
+  `LoadOp::Load`, so a frame's passes run between steps. `TexGen.Cube` runs the same job to its end at once. `GenUtil.ShaderToTexCube/ShaderToTex3D` are thin wrappers that fill the typed `Params` from a table
   (undeclared names are ignored, as the old `ShaderState` only warned).
 - **No separate `GenFaceBlock`.** One draw has one group-2 block, so the face (`genLook`, `genUp`, `genSize`) or the
   slice (`genOrigin`, `genDu`, `genDv`) are the first three `vec4` members of the shader's own `Params` block.

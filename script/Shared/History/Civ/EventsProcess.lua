@@ -1,0 +1,155 @@
+-- Design: doc/script/history.md
+
+---The civilization model's turning points (`CivModel`): a faction reaches a new era when its research
+---is enough; a large faction's system far from its capital secedes as a new faction, with its
+---neighbours; a faction's local branch, its stations in a system it doesn't control and cut off from
+---its own (no system next door where it holds any), breaks away as a faction of its own; a faction
+---broke for `collapseYears` collapses and its stations fall to no one; plague strikes a system now
+---and then; a faction with no stations left is gone. Each is written to the chronicle. A breakaway's
+---cradle is the system it broke away in (`CivModel:setCradle`); a fallen faction's stations are left
+---as ruins.
+---@class CivEventsProcess
+local CivEventsProcess = Class("CivEventsProcess", function(self)
+    self.name = "events"
+    -- A system that broke away doesn't again for this long.
+    self.secessionMemory = 200
+    -- A cut-off branch's yearly chance to break away, a station, and the fewest stations it takes.
+    self.branchChance = 0.002
+    self.branchStations = 2
+end)
+
+---@param model CivModel
+---@param years number
+function CivEventsProcess:step(model, years)
+    local rates, rng = model.rates, model.rng
+    local alive, owned = model:territory()
+    local byFaction = model:holdingsByFaction()
+    for _, faction in ipairs(alive) do
+        local held = byFaction[faction.id] or {}
+        local stations = 0
+        for _, entry in ipairs(held) do stations = stations + entry[2].stations end
+        local systems = owned[faction.id] or {}
+        if stations <= 0 then
+            model:collapse(faction, model.Kind.Extinction, { magnitude = 2, cause = faction.lastWar })
+        else
+            if faction.research >= rates.eraResearch * 2 ^ (faction.era - 1) then
+                faction.era = faction.era + 1
+                local scientist = model:newFigure(faction, "scientist")
+                model:record(model.Kind.Discovery, { actors = { faction.id }, figures = { scientist.id },
+                    outcome = "era " .. faction.era, magnitude = 1 + faction.era / 4 })
+            end
+            if faction.brokeYears >= rates.collapseYears then
+                model:collapse(faction, model.Kind.Collapse, { magnitude = 1 + #systems })
+            elseif #systems >= 6 and rng:getUniform() < rates.secessionChance * #systems * years then
+                self:secede(model, faction, systems)
+            else
+                self:branchAway(model, faction, held, years)
+            end
+        end
+    end
+    -- Each system's chance a year, added up: the whole part strikes, the rest is a draw.
+    local expected = rates.plagueChance * #model.systems * years
+    local strikes = math.floor(expected)
+    if rng:getUniform() < expected - strikes then strikes = strikes + 1 end
+    for _ = 1, strikes do
+        local s = model.systems[rng:getInt(1, #model.systems)]
+        if s.pop > 0 then
+            local toll = s.pop * rates.plagueToll
+            for _, h in ipairs(s.holdings) do h.pop = h.pop * (1 - rates.plagueToll) end
+            s.freePop = s.freePop * (1 - rates.plagueToll)
+            s.pop = s.pop - toll
+            model:record(model.Kind.Plague, { actors = s.owner and { s.owner } or {}, place = s.id, magnitude = toll })
+        end
+    end
+end
+
+---A new faction split off `faction`, with `share` of its treasury and fleet, and the tension between
+---them; its founding is recorded by the caller.
+---@param model CivModel
+---@param faction CivFaction
+---@param share number
+---@return CivFaction rebel
+local function splitOff(model, faction, share, tension)
+    local rebel = model:found(faction)
+    rebel.treasury = faction.treasury * share
+    faction.treasury = faction.treasury - rebel.treasury
+    rebel.fleet = faction.fleet * share
+    faction.fleet = faction.fleet - rebel.fleet
+    model:relation(faction.id, rebel.id).tension = model.rates.warAt * tension
+    return rebel
+end
+
+---The system farthest from the capital breaks away, with the faction's neighbouring systems: the
+---faction's stations there become the new faction's, and the other factions present stay.
+---@param model CivModel
+---@param faction CivFaction
+---@param systems CivSystem[] The systems it controls
+function CivEventsProcess:secede(model, faction, systems)
+    local capital = systems[1]
+    for _, s in ipairs(systems) do if s.capital then capital = s break end end
+    -- The farthest system that hasn't broken away in `secessionMemory` years (one that has is slow to
+    -- try again), measured in three dimensions.
+    local far, farD = nil, -1
+    for _, s in ipairs(systems) do
+        local d = (s.x - capital.x) ^ 2 + (s.y - capital.y) ^ 2 + ((s.z or 0) - (capital.z or 0)) ^ 2
+        local recent = s.secededAt and model.year - s.secededAt < self.secessionMemory
+        if d > farD and not s.capital and not recent then far, farD = s, d end
+    end
+    if not far then return end
+    far.secededAt = model.year
+    local taken = { far }
+    for _, id in ipairs(far.links) do
+        local n = model.systems[id]
+        if n.owner == faction.id and not n.capital then taken[#taken + 1] = n end
+    end
+    local rebel = splitOff(model, faction, #taken / #systems, 0.8)
+    for _, s in ipairs(taken) do
+        local h = model:holding(s, faction.id)
+        if h then h.faction = rebel.id end
+        s.owner = rebel.id
+        model:tally(s)
+    end
+    model:changed()
+    far.capital = true
+    model:setCradle(rebel, far)
+    rebel.foundingEvent = model:record(model.Kind.Schism, { actors = { rebel.id, faction.id }, place = far.id,
+        figures = { rebel.ruler, faction.ruler }, magnitude = 1 + #taken, cause = faction.lastWar })
+    model:relation(faction.id, rebel.id).lastEvent = rebel.foundingEvent
+end
+
+---A cut-off branch of the faction may break away: its stations in a system another controls, with
+---none of its own next door. The branch becomes a faction of its own there.
+---@param model CivModel
+---@param faction CivFaction
+---@param held { [1]: CivSystem, [2]: CivHolding }[]
+---@param years number
+function CivEventsProcess:branchAway(model, faction, held, years)
+    local total = 0
+    for _, entry in ipairs(held) do total = total + entry[2].stations end
+    for _, entry in ipairs(held) do
+        local s, h = entry[1], entry[2]
+        if s.owner ~= faction.id and h.stations >= self.branchStations and h.stations < total
+            and model.rng:getUniform() < self.branchChance * h.stations * years then
+            local cutOff = true
+            for _, id in ipairs(s.links) do
+                local n = model:holding(model.systems[id], faction.id)
+                if n and n.stations > 0 then cutOff = false break end
+            end
+            if cutOff then
+                local cause = s.owner and model:relation(faction.id, s.owner).lastEvent or nil
+                local rebel = splitOff(model, faction, h.stations / total, 0.6)
+                h.faction = rebel.id
+                model:setCradle(rebel, s)
+                model:changed()
+                model:tally(s)
+                rebel.foundingEvent = model:record(model.Kind.Schism, { actors = { rebel.id, faction.id }, place = s.id,
+                    outcome = "branch", figures = { rebel.ruler, faction.ruler }, magnitude = 1 + h.stations / 5,
+                    cause = cause })
+                model:relation(faction.id, rebel.id).lastEvent = rebel.foundingEvent
+                return
+            end
+        end
+    end
+end
+
+return CivEventsProcess

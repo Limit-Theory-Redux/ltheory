@@ -7,13 +7,18 @@ local function generateNebulaIFS(rng, res, starDir)
     local P = shader:blockType('Params')
     local p = P()
 
-    do -- Nebula color
-        local h = rng:getUniform()
-        local s = rng:getUniformRange(0.2, 0.8)
-        local l = rng:getUniformRange(0.2, 0.8)
+    do -- Nebula color: one of the system's muted hues (Config.gen.nebulaHues), a little varied
+        local hues = Config.gen.nebulaHues
+        local u = rng:getUniform()
+        local pick = hues[math.min(#hues, math.floor(u * #hues) + 1)]
+        local h = (pick + 0.04 * (u * #hues % 1 - 0.5)) % 1
+        local s = rng:getUniformRange(0.25, 0.5)
+        local l = rng:getUniformRange(0.3, 0.55)
         local color = Color.FromHSL(h, s, l)
         p.color.x, p.color.y, p.color.z = color.r, color.g, color.b
     end
+    -- Graded toward that hue, muted and dimmed, so the local nebulae stand out in front of it
+    p.tint, p.saturation, p.dim = Config.gen.nebulaGrade.tint, Config.gen.nebulaGrade.saturation, Config.gen.nebulaGrade.dim
 
     p.brightnessScale = GameState.gen.nebulaBrightnessScale
 

@@ -93,6 +93,33 @@ impl Rng {
         self.init();
     }
 
+    /// The generator's whole state (its seed and position) as 48 hex digits, for a
+    /// save: `set_state` continues the sequence exactly where it was.
+    pub fn get_state(&self) -> String {
+        format!(
+            "{:016x}{:016x}{:016x}",
+            self.seed, self.state[0], self.state[1]
+        )
+    }
+
+    /// Restores a state `get_state` returned. False, leaving the generator as it was,
+    /// when `state` is not one.
+    pub fn set_state(&mut self, state: &str) -> bool {
+        let word = |i: usize| {
+            state
+                .get(i * 16..i * 16 + 16)
+                .and_then(|s| u64::from_str_radix(s, 16).ok())
+        };
+        match (state.len(), word(0), word(1), word(2)) {
+            (48, Some(seed), Some(s0), Some(s1)) => {
+                self.seed = seed;
+                self.state = [s0, s1];
+                true
+            }
+            _ => false,
+        }
+    }
+
     pub fn chance(&mut self, probability: f64) -> bool {
         self.get_uniform() < probability
     }
@@ -266,5 +293,26 @@ impl Rng {
             (p1.y as f64 * s) as f32,
             p0.x,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_restored_state_continues_the_sequence() {
+        let mut a = Rng::new(1234);
+        for _ in 0..17 {
+            a.get64();
+        }
+        let state = a.get_state();
+        let mut b = Rng::new(1);
+        assert!(b.set_state(&state));
+        for _ in 0..100 {
+            assert_eq!(a.get64(), b.get64());
+        }
+        assert!(!b.set_state("not a state"));
+        assert!(!b.set_state(&"z".repeat(48)));
     }
 }

@@ -13,6 +13,7 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local RenderComp          = require("Modules.Rendering.Components").Render
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
+local PlayerSalvageSystem = require("Modules.Player.Systems.PlayerSalvageSystem")
 local DockedScreen        = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
 
 -- NOTE: in-game input (pause, map, camera, autopilot) is owned by
@@ -41,15 +42,17 @@ local hud = {
     zoneText = "",
     overlayLines = NO_LINES,
     cameraText = "", cameraAlpha = 0,
-    dockText = "", -- the dock prompt, or the docking's phase
+    noticeText = "", noticeAlpha = 0, -- a passing notice (`InGame:notice`), under the camera line
+    dockText = "", -- the dock prompt, or the docking's phase; else the salvage prompt or what it cuts
     docked = false, -- docked: the docked station screens replace the flight HUD
 }
 
 -- The keys the docking line names (the Dock and Undock bindings' keyboard keys).
-local DOCK_KEY, UNDOCK_KEY = "F", "J"
+local DOCK_KEY, UNDOCK_KEY, SALVAGE_KEY = "F", "J", "V"
 
 local function updateDocking()
     hud.dockText = PlayerDockingSystem:status(DOCK_KEY, UNDOCK_KEY)
+    if hud.dockText == "" then hud.dockText = PlayerSalvageSystem:status(SALVAGE_KEY) end
     hud.docked = PlayerDockingSystem:isDocked()
     DockedScreen.update(hud.docked and PlayerDockingSystem:station() or nil)
 end
@@ -300,6 +303,17 @@ function InGame:setPlayer(player)
     lastCameraMode, switchMessageLeft = nil, 0 -- no "camera switched" message for a new game
 end
 
+-- How long a notice shows at full strength, and how long it fades.
+local NOTICE_HOLD, NOTICE_FADE = 2.5, 1.0
+local noticeLeft = 0
+
+---Shows a short line (a save written, a load that failed) under the camera line for a few seconds.
+---@param text string
+function InGame:notice(text)
+    hud.noticeText = text
+    noticeLeft = NOTICE_HOLD + NOTICE_FADE
+end
+
 ---@param shown boolean
 function InGame:setHudShown(shown)
     self.hudShown = shown
@@ -355,6 +369,9 @@ function InGame:onUpdate()
     hud.overlayLines = self.overlayLines and self.overlayLines() or NO_LINES
     updateCamera(player, dt)
     updateDocking()
+    noticeLeft = math.max(0, noticeLeft - dt)
+    hud.noticeAlpha = math.min(1, noticeLeft / NOTICE_FADE)
+    if noticeLeft == 0 then hud.noticeText = "" end
 end
 
 function InGame:onViewOpen(isPageOpen)
@@ -495,6 +512,50 @@ local cameraLabel = UIComponent.Container {
     },
 }
 
+local noticeLabel = UIComponent.Container {
+    visible = function() return hudVisible() and hud.noticeText ~= "" end,
+    align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
+    childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
+    scale = hudScale,
+    padding = { 0, 60 },
+    contents = {
+        UIComponent.Text {
+            text = function() return hud.noticeText end,
+            font = "Unageo-Medium",
+            size = 20,
+            color = function() return Color(0.80, 0.97, 0.85, hud.noticeAlpha) end,
+            outline = true,
+        },
+    },
+}
+
+-- While a save is under way (`SaveGame.saving`): what it does and how far it is. The world holds
+-- still while it is captured, then the game runs on while the file is written.
+local SaveGame = require("Core.Save.SaveGame")
+local savingLabel = UIComponent.Container {
+    visible = function() return hudVisible() and SaveGame.saving ~= nil and not SaveGame.saving.done end,
+    align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
+    childrenAlign = { AlignHorizontal.Right, AlignVertical.Top },
+    scale = hudScale,
+    padding = { 40, 30 },
+    contents = {
+        UIComponent.Text {
+            text = function()
+                local job = SaveGame.saving
+                if not job then return "" end
+                if job.holding then
+                    return format("Saving %d%%  -  please don't close the game", math.floor(job.fraction * 100 + 0.5))
+                end
+                return "Writing the save  -  please don't close the game"
+            end,
+            font = "Unageo-Medium",
+            size = 18,
+            color = Color(1.0, 0.86, 0.45, 1.0),
+            outline = true,
+        },
+    },
+}
+
 -- Centre of the screen while the game is paused with P. (The pause menu
 -- replaces this view, so it never shows there.)
 local pausedText = UIComponent.Container {
@@ -513,7 +574,8 @@ local pausedText = UIComponent.Container {
     },
 }
 
--- The docking line, low in the middle: the dock prompt near a station, or the docking's phase.
+-- The docking line, low in the middle: the dock prompt near a station, or the docking's phase; else
+-- the salvage prompt near a wreck, or what the salvage laser cuts.
 local dockLine = UIComponent.Container {
     visible = function() return flightHudVisible() and hud.dockText ~= "" end,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
@@ -563,6 +625,8 @@ InGame:addContent(zoneLine)
 InGame:addContent(scenarioText)
 InGame:addContent(cameraLabel)
 InGame:addContent(dockedScreens)
+InGame:addContent(noticeLabel)
+InGame:addContent(savingLabel)
 InGame:addContent(pausedText)
 
 return InGame

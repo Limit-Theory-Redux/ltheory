@@ -250,6 +250,17 @@ function JobSnapshot.build(ships, board, claims, params)
     end
     s.danger, params.dangerRadius = danger, threats.hotspotRadius
 
+    -- The ion storms, which captains weigh along their routes as they do danger.
+    local storms = {}
+    local weather = require("Modules.Weather.Systems.WeatherSystem")
+    for _, storm in ipairs(weather:getStorms()) do
+        local sev = storm.storm.strength * storm.storm.severity
+        if sev > 0 then
+            push(storms, L.Storm, { X = storm.x, Y = storm.y, Z = storm.z, Radius = storm.storm.radius, Severity = sev })
+        end
+    end
+    s.storms, params.stormRisk = storms, Config.game.weather.risk
+
     -- The factions: hostile pairs, the marauders and their prey.
     local hostile, marauders, victims = {}, {}, {}
     local factions = FactionManager:all()

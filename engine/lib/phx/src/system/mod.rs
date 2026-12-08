@@ -12,6 +12,7 @@ mod metric;
 mod profiler;
 mod resource;
 mod resource_type;
+pub mod save;
 mod signal;
 mod time;
 mod time_stamp;

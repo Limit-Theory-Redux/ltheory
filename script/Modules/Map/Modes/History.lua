@@ -1,0 +1,95 @@
+local MapMode = require("Modules.Map.MapMode")
+
+-- What the past left behind (`CivModel` remnants): ruins of stations a faction lost, wreckage of
+-- raids, battlefields of ships lost, as broken rings and a haze as large as what lies there; the
+-- cradles of fallen factions ringed. Systems with nothing to find stay dim.
+
+local KIND = {
+    ruins = { 0.92, 0.78, 0.52 },
+    wreckage = { 1.0, 0.56, 0.3 },
+    battlefield = { 1.0, 0.32, 0.32 },
+}
+local CRADLE = { 0.7, 0.62, 1.0 }
+
+---The largest kind of remnant in a system, and the total.
+local function largest(r)
+    local best, amount, total = nil, 0, 0
+    for kind in pairs(KIND) do
+        local v = r[kind] or 0
+        total = total + v
+        if v > amount or (v == amount and best and kind < best) then best, amount = kind, v end
+    end
+    return best, total
+end
+
+---The systems where fallen factions rose (once).
+local function cradles(data)
+    if data.fallenCradles then return data.fallenCradles end
+    local set = {}
+    for _, f in pairs(data.model and data.model.factions or {}) do
+        if not f.alive and f.cradle then set[f.cradle] = f.id end
+    end
+    data.fallenCradles = set
+    return set
+end
+
+return MapMode {
+    name = "History",
+    hint = "Ruins, wreckage and battlefields the past left; fallen factions' cradles",
+    system = function(data, id, out)
+        local r = data.remnants[id]
+        if not r then
+            out.r, out.g, out.b, out.a, out.size = 0.4, 0.44, 0.55, 0.3, 0.7
+        else
+            local kind, total = largest(r)
+            local c = KIND[kind] or KIND.ruins
+            local k = math.min(1, math.sqrt(total) / 4)
+            out.r, out.g, out.b = c[1], c[2], c[3]
+            out.a = 0.6 + 0.6 * k
+            out.size = 0.8 + 0.6 * k
+            out.haze = 0.15 + 0.4 * k
+            -- The broken ring: ruins, what is left of stations, the remnant to go and find.
+            if kind == "ruins" then out.marker = MapMode.Marker.Ruins end
+        end
+        if cradles(data)[id] then
+            out.rr, out.rg, out.rb, out.ra = CRADLE[1], CRADLE[2], CRADLE[3], 0.5
+        end
+    end,
+    link = function(_, _, out)
+        out.r, out.g, out.b, out.a = 0.32, 0.38, 0.52, 0.18
+    end,
+    body = function(data, entry, out)
+        if entry.kind ~= "star" then out.a = out.a * 0.5 end
+    end,
+    legend = function()
+        return {
+            { KIND.ruins[1], KIND.ruins[2], KIND.ruins[3], "Ruins", key = "ruins" },
+            { KIND.wreckage[1], KIND.wreckage[2], KIND.wreckage[3], "Wreckage", key = "wreckage" },
+            { KIND.battlefield[1], KIND.battlefield[2], KIND.battlefield[3], "Battlefield", key = "battlefield" },
+            { CRADLE[1], CRADLE[2], CRADLE[3], "Cradle of a fallen faction", key = "cradle" },
+        }
+    end,
+    matches = function(data, id, key)
+        if key == "cradle" then return cradles(data)[id] ~= nil end
+        local r = data.remnants[id]
+        return r ~= nil and (r[key] or 0) > 0
+    end,
+    info = function(data, id)
+        local r = data.remnants[id]
+        local lines = {}
+        if r then
+            for _, kind in ipairs({ "ruins", "wreckage", "battlefield" }) do
+                if (r[kind] or 0) > 0 then
+                    local c = KIND[kind]
+                    lines[#lines + 1] = { kind:gsub("^%l", string.upper), string.format("%.1f", r[kind]), color = c }
+                end
+            end
+            if r.oldest < math.huge then lines[#lines + 1] = { "Since year", tostring(math.floor(r.oldest)) } end
+        else
+            lines[#lines + 1] = { "Remnants", "none known" }
+        end
+        local fallen = cradles(data)[id]
+        if fallen then lines[#lines + 1] = { "Cradle of", data:factionName(fallen) or "?" } end
+        return lines
+    end,
+}

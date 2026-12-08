@@ -150,6 +150,26 @@ function FreeCameraController:move(direction, speed, dt)
     self:setPosition(pos)
 end
 
+--- Places the camera at `pos` turned as `rot`, at rest.
+---@param pos Position
+---@param rot Quat
+function FreeCameraController:place(pos, rot)
+    self:setPosition(pos)
+    self:setRotation(rot)
+    local euler = rot:toEuler()
+    self.yaw, self.pitch, self.roll = euler.y, euler.x, euler.z
+    self.velocity = Vec3f(0, 0, 0)
+end
+
+--- Levels the roll, keeping the heading: the camera's up turns back toward the world's up.
+function FreeCameraController:level()
+    local forward = self:getRotation():getForward()
+    if math.abs(forward.y) > 0.999 then return end
+    self:setRotation(Quat.FromLook(forward, Vec3f(0, 1, 0)))
+    local euler = self:getRotation():toEuler()
+    self.yaw, self.pitch, self.roll = euler.y, euler.x, euler.z
+end
+
 function FreeCameraController:setAngles(yaw, pitch, roll)
     self.yaw = yaw
     self.pitch = pitch

@@ -15,6 +15,7 @@ local CelestialComponents  = require("Modules.CelestialObjects.Components")
 local CelestialEntities    = require("Modules.CelestialObjects.Entities")
 local ConstructComponents  = require("Modules.Constructs.Components")
 local AsteroidFieldSystem  = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
+local AsteroidMeshPool     = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local OrbitalSystem        = require("Modules.CelestialObjects.Systems.OrbitalSystem")
 local GravityWellSystem    = require("Modules.Physics.Systems.GravityWellSystem")
 local ShipFlightSystem     = require("Modules.Constructs.Systems.ShipFlightSystem")
@@ -88,8 +89,8 @@ function BeltFlightTest:buildPlanet(starPos, moving)
 
     local belt = CelestialEntities.AsteroidBelt(1)
     Registry:attachEntity(planet, belt)
-    local lodMesh = LodMesh.Create()
-    lodMesh:add(Mesh.Box(1), 0, 1e16)
+    -- The rocks of a belt in the game: its set of procedural variants.
+    local lodMesh = AsteroidMeshPool:beltSet(nil, 1)
     local rocks = { { px = ROCK_OFFSET, py = 0, pz = 0, scale = ROCK_RADIUS, rotSeed = 1 } }
     belt:add(CelestialComponents.AsteroidBeltData(rocks, ROCK_OFFSET, 0, lodMesh))
 
@@ -129,6 +130,8 @@ local function spawnedRock(scene)
     local children = scene.belt:get(CoreComponents.Children)
     if not children then return nil end
     for child in children:iterChildren() do
+        -- Held still: this test is about the ship, not the rock's own turning.
+        if child:get(CelestialComponents.Spin) then child:remove(CelestialComponents.Spin) end
         return child:get(PhysicsComponents.RigidBody):getRigidBody()
     end
     return nil
@@ -215,8 +218,11 @@ function BeltFlightTest:onInit()
     local paths, closest = self:run({ moving, still })
     local endX = moving.planet:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
     local travelled = math.sqrt((endX.x - startX) ^ 2 + endX.y ^ 2 + endX.z ^ 2)
+    -- Free flight ends at the first contact in either scene (the rock isn't round: one may touch first).
     local contactStep = firstContactStep(paths[2])
-    local deviation, at = largestDeviation(paths[1], paths[2], contactStep and contactStep - 1 or #paths[1])
+    local movingContact = firstContactStep(paths[1])
+    local firstContact = math.min(contactStep or math.huge, movingContact or math.huge)
+    local deviation, at = largestDeviation(paths[1], paths[2], firstContact < math.huge and firstContact - 1 or #paths[1])
     local gapDifference = math.abs(closest[1] - closest[2])
     local contactBound = CONTACT_BOUND_FRACTION * SHIP_RADIUS
 

@@ -4,9 +4,12 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local CelestialEntities   = require("Modules.CelestialObjects.Entities")
 local RenderComp          = require("Modules.Rendering.Components").Render
-local Materials           = require("Shared.Registries.Materials")
 local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
+local AsteroidOre         = require("Modules.CelestialObjects.Systems.AsteroidOre")
+local AsteroidSpinSystem  = require("Modules.CelestialObjects.Systems.AsteroidSpinSystem")
+local Items               = require("Shared.Registries.Items")
+local EconomySetup        = require("Modules.Economy.Managers.EconomySetup")
 
 --- AsteroidFieldSystem — spawns/despawns asteroid entities based on player distance.
 --- Nearby asteroids become real entities (physics, selectable, mineable).
@@ -29,16 +32,15 @@ function AsteroidFieldSystem.setSpawnCaps(total, perUpdate)
     MAX_SPAWN_PER_UPDATE = perUpdate or 5
 end
 
---- Resolve the RENDER ORIGIN of a belt/ring entity: rings attach to a
---- parent body (planet) that ORBITS, so their own transform goes stale as
---- the parent moves. The world position of the belt's asteroids is
---- (origin + baked offset), with origin = the PARENT's current transform
---- when one exists, else the entity's own transform. This must match the
---- renderer's origin resolution or spawned entities would sit at a
---- different place than the drawn rocks.
+--- The point the rocks of a belt or ring are placed from: a rock is at
+--- (origin + its baked offset). Rings attach to a parent body (a planet) that
+--- orbits, so their own transform goes stale as it moves: the origin is the
+--- parent's current position when there is one, else the field's own. The
+--- belt's draw, its shadow casters and the rocks spawned as entities all place
+--- from it, so they meet.
 ---@param beltEntity Entity
 ---@return number, number, number origin x, y, z
-local function getRenderOrigin(beltEntity)
+function AsteroidFieldSystem.originOf(beltEntity)
     local originEntity = beltEntity
     local parentCmp = beltEntity:get(CoreComponents.Parent)
     if parentCmp then
@@ -56,6 +58,21 @@ local function getRenderOrigin(beltEntity)
 end
 
 local spawnedAsteroids = {}  -- [beltEntity] = { [asteroidIndex] = entity }
+-- Spawned rocks' levels of detail: [entity id] = { lods = Mesh[], meshmat, scale, lod }
+local spawnedLods = {}
+
+
+-- A LodMesh's meshes by level of detail, made once (LodMesh:get makes a new mesh each call)
+local lodListOf = setmetatable({}, { __mode = "k" })
+local function lodsOf(lodMesh)
+    local lods = lodListOf[lodMesh]
+    if not lods then
+        lods = {}
+        for i = 1, #AsteroidMeshPool.getLodRanges() do lods[i] = AsteroidMeshPool.meshAt(lodMesh, i) end
+        lodListOf[lodMesh] = lods
+    end
+    return lods
+end
 local timeSinceUpdate = 0
 local totalSpawned = 0       -- Global count across all belts/rings
 
@@ -67,22 +84,16 @@ local totalSpawned = 0       -- Global count across all belts/rings
 local candidateIdx = {}
 local candidateDistSq = {}
 
---- Find the `MAX_SPAWN_PER_UPDATE` nearest in-range, not-yet-spawned
---- candidates, via a bounded insertion sort, so the spawn cap is spent on
---- the rocks actually near the player instead of whichever appear first in
---- data - without collecting or sorting the full in-range set first.
+--- Find the `MAX_SPAWN_PER_UPDATE` nearest in-range, not-yet-spawned rocks of a
+--- field, nearest first, via a bounded insertion sort (no per-rock tables, no
+--- full sort), so the spawn cap is spent on the rocks actually near the player.
 ---
---- The consumer loop below never uses more than `MAX_SPAWN_PER_UPDATE`
---- candidates, but the belt itself can hold ~100k asteroids; collecting
---- every in-range one into a fresh `{idx, distSq}` table and running
---- `table.sort` over all of them (the previous approach) cost ~60ms and
---- ~100k throwaway tables per call on a 100k-asteroid belt, once per
---- second (UPDATE_INTERVAL) - a visible stutter, to pick 5. Keeping only
---- the current best `MAX_SPAWN_PER_UPDATE` via insertion is O(1) amortized
---- per candidate once the window fills (insertion only fires when a
---- candidate beats the current worst, which gets rare fast), so this is a
---- single allocation-free O(n) scan instead.
----@param asteroids table
+--- A field can hold 100k rocks and a system several fields, checked once a
+--- second, so only rocks that can matter are looked at: the field's angular
+--- buckets are walked outwards from the reference point's angle, and the walk
+--- stops once no rock that far round could be in range or nearer than the
+--- farthest candidate kept. A field out of range costs one test.
+---@param beltCmp AsteroidBeltDataComponent
 ---@param beltPosX number
 ---@param beltPosY number
 ---@param beltPosZ number
@@ -91,27 +102,55 @@ local candidateDistSq = {}
 ---@param refZ number
 ---@param spawned table
 ---@return integer n candidateIdx[1..n]/candidateDistSq[1..n] are valid, ascending by distance
-local function collectNearCandidates(asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned)
+local function collectNearCandidates(beltCmp, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned)
+    local asteroids = beltCmp:getAsteroidData()
+    if #asteroids == 0 then return 0 end
     local k = MAX_SPAWN_PER_UPDATE
     local spawnDistSq = SPAWN_RADIUS * SPAWN_RADIUS
     local n = 0
 
-    for idx, a in ipairs(asteroids) do
-        if spawned[idx] == nil then
-            local dx = beltPosX + a.px - refX
-            local dy = beltPosY + a.py - refY
-            local dz = beltPosZ + a.pz - refZ
-            local distSq = dx * dx + dy * dy + dz * dz
-            if distSq < spawnDistSq and (n < k or distSq < candidateDistSq[n]) then
-                -- Insert into the sorted window, dropping the current
-                -- worst (position n) when it's already full.
-                local i = n < k and n + 1 or n
-                while i > 1 and candidateDistSq[i - 1] > distSq do
-                    candidateIdx[i], candidateDistSq[i] = candidateIdx[i - 1], candidateDistSq[i - 1]
-                    i = i - 1
+    -- The reference point in the field's frame: its angle, distance from the
+    -- axis and how far it is above the highest rock
+    local index = beltCmp:angularIndex()
+    local x, y, z = refX - beltPosX, refY - beltPosY, refZ - beltPosZ
+    local v = -y * index.sin + z * index.cos
+    local rho = math.sqrt(x * x + v * v)
+    local above = math.max(0, math.abs(y * index.cos + z * index.sin) - index.maxH)
+    local count = index.count
+    local width = 2 * math.pi / count
+    local home = math.floor((math.atan2(v, x) + math.pi) / width) % count
+
+    for off = 0, math.floor(count / 2) do
+        -- No rock `off` buckets round is nearer than this: more than off - 1
+        -- buckets of angle away, between the band's radii
+        local c = math.cos(math.max(0, off - 1) * width)
+        local r = math.min(index.maxR, math.max(index.minR, rho * c))
+        local least = rho * rho + r * r - 2 * rho * r * c + above * above
+        if least >= spawnDistSq or (n == k and least >= candidateDistSq[n]) then break end
+
+        local sides = (off == 0 or off * 2 == count) and 1 or 2
+        for side = 1, sides do
+            local bucket = index.buckets[(side == 1 and home + off or home - off) % count + 1]
+            for j = 1, #bucket do
+                local idx = bucket[j]
+                if spawned[idx] == nil then
+                    local a = asteroids[idx]
+                    local dx = beltPosX + a.px - refX
+                    local dy = beltPosY + a.py - refY
+                    local dz = beltPosZ + a.pz - refZ
+                    local distSq = dx * dx + dy * dy + dz * dz
+                    if distSq < spawnDistSq and (n < k or distSq < candidateDistSq[n]) then
+                        -- Insert into the sorted window, dropping the current
+                        -- worst (position n) when it's already full.
+                        local i = n < k and n + 1 or n
+                        while i > 1 and candidateDistSq[i - 1] > distSq do
+                            candidateIdx[i], candidateDistSq[i] = candidateIdx[i - 1], candidateDistSq[i - 1]
+                            i = i - 1
+                        end
+                        candidateIdx[i], candidateDistSq[i] = idx, distSq
+                        if n < k then n = n + 1 end
+                    end
                 end
-                candidateIdx[i], candidateDistSq[i] = idx, distSq
-                if n < k then n = n + 1 end
             end
         end
     end
@@ -156,6 +195,7 @@ local EVICT_GAP_SQ = 0.25
 ---@param entity Entity
 ---@param physicsWorld Physics|nil
 local function despawnAsteroid(entity, physicsWorld)
+    spawnedLods[entity.id] = nil
     local rbCmp = entity:get(PhysicsComponents.RigidBody)
     if rbCmp and rbCmp:getRigidBody() and physicsWorld then
         physicsWorld:removeRigidBody(rbCmp:getRigidBody())
@@ -203,8 +243,8 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
         end
 
         -- Belt/ring render origin: rings are offset from their parent
-        -- planet, whose position changes as it orbits (see getRenderOrigin)
-        local beltPosX, beltPosY, beltPosZ = getRenderOrigin(beltEntity)
+        -- planet, whose position changes as it orbits (see originOf)
+        local beltPosX, beltPosY, beltPosZ = AsteroidFieldSystem.originOf(beltEntity)
         local spawned = spawnedAsteroids[beltEntity]
 
         -- Despawn distant, update positions for rings
@@ -231,7 +271,7 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
         -- full the farthest spawned rock is evicted (with a hysteresis gap)
         -- so the real-entity set tracks the player's near field instead of
         -- leaving close rocks rendered as fake instanced ones.
-        local candidateCount = collectNearCandidates(asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned)
+        local candidateCount = collectNearCandidates(beltCmp, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned)
         local spawnedThisUpdate = 0
         for c = 1, candidateCount do
             if spawnedThisUpdate >= MAX_SPAWN_PER_UPDATE then break end
@@ -274,21 +314,43 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
             -- mesh, so it is removed first: a component added over another would leave the old
             -- one in the registry's dense storage.
             entity:remove(RenderComp)
-            local lodMesh = beltCmp:getLodMesh() or AsteroidMeshPool:getFromSeed(a.rotSeed)
-            local mesh = lodMesh and lodMesh:get(0)
+            -- The variant the belt's set picks for this rock (the one its instanced draw
+            -- showed), turning from the rotation it showed there, on the same clock
+            local set = beltCmp:getLodMesh()
+            local spin = entity:add(AsteroidSpinSystem.spinFor(a.rotSeed, a.scale, true))
+            local rotation = spin:rotationAt(AsteroidSpinSystem.clock())
+            local variant = set:pick(a.rotSeed, a.scale, a.ore)
+            local material = set:material(variant, a.ore, a.richness)
+            local spots = variant.veins and variant.veins.spots
+            -- Its meshes by level of detail; the one drawn follows its size on screen
+            -- (updateLods), starting coarse
+            local lods = lodsOf(variant.lodMesh)
+            local mesh = lods[#lods]
             if mesh then
-                entity:add(RenderComp({ { mesh = mesh, material = Materials.Asteroid:instance() } }))
+                local meshmat = { mesh = mesh, material = material }
+                local render = entity:add(RenderComp({ meshmat }))
+                render:setShadowLods(lods)
+                spawnedLods[entity.id] = { lods = lods, meshmat = meshmat, scale = a.scale, lod = #lods }
             end
 
             -- Sphere collider
             local rb = RigidBody.CreateSphere()
             rb:setKinematic(true)
             rb:setPos(Position(worldX, worldY, worldZ))
+            rb:setRot(rotation)
             rb:setScale(a.scale)
             local rbCmp = entity:add(PhysicsComponents.RigidBody())
             rbCmp:setRigidBody(rb)
             if physicsWorld then
                 physicsWorld:addRigidBody(rb)
+            end
+
+            -- Mineable when configured: its ore, as much as its size and richness hold,
+            -- worked at its deposit sites
+            if a.ore and Config.gen.asteroids.ore.mineableBelts then
+                local quantity = math.max(10, math.floor(200 * a.scale * (0.3 + a.richness)))
+                EconomySetup.equipAsteroid(entity, Items:getDefinition(a.ore), quantity, 0, a.rotSeed,
+                    spots)
             end
 
             -- Attach to belt entity so map/label systems find it
@@ -316,11 +378,13 @@ end
 --- Update all spawned asteroid positions every frame (follows parent movement)
 --- Also handles trimesh collider upgrade/downgrade based on distance
 function AsteroidFieldSystem:updatePositions()
+    self:updateLods()
     for beltEntity, spawned in pairs(spawnedAsteroids) do
         local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
         if not beltCmp then goto next_pos end
         local asteroids = beltCmp:getAsteroidData()
-        local bx, by, bz = getRenderOrigin(beltEntity)
+        local bx, by, bz = AsteroidFieldSystem.originOf(beltEntity)
+        local clock = AsteroidSpinSystem.clock()
         for idx, entity in pairs(spawned) do
             local a = asteroids[idx]
             if a then
@@ -330,12 +394,70 @@ function AsteroidFieldSystem:updatePositions()
                 local rbCmp = entity:get(PhysicsComponents.RigidBody)
                 local rb = rbCmp and rbCmp:getRigidBody()
                 if rb then
-                    -- A kinematic target, so physics sees the asteroid's velocity as the belt moves.
-                    rb:setKinematicTarget(worldPos, rb:getRot())
+                    -- A kinematic target, so physics sees the asteroid's velocity as the belt
+                    -- moves and as it spins (the rotation its instanced draw had, turning on)
+                    local spin = entity:get(CelestialComponents.Spin)
+                    rb:setKinematicTarget(worldPos, spin and spin:rotationAt(clock) or rb:getRot())
                 end
             end
         end
         ::next_pos::
+    end
+end
+
+-- Reused by updateLods: the rocks that would draw the finest LOD, and their distances
+local finest, finestD2 = {}, {}
+
+--- Each spawned rock draws the coarsest LOD whose grid still has a cell every
+--- `lodPixelsPerCell` pixels across the rock on screen (at 720 lines, as the
+--- belt's rocks measure it), with at most `fieldFinestMax` at the finest at once,
+--- the nearest first.
+function AsteroidFieldSystem:updateLods()
+    -- No camera (a headless test, a start not yet past its loading): no screen to measure on.
+    if not CameraManager:getActiveCameraEntity() then return end
+    local eye = CameraManager:getEye()
+    local fov = CameraManager:getFov() * 0.5 * (math.pi / 180)
+    local ppu = 720 / (2 * math.tan(fov))
+    local perCell = Config.gen.asteroids.lodPixelsPerCell or 1.5
+    local nFinest = 0
+    for beltEntity, spawned in pairs(spawnedAsteroids) do
+        local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
+        if beltCmp then
+            local asteroids = beltCmp:getAsteroidData()
+            local bx, by, bz = AsteroidFieldSystem.originOf(beltEntity)
+            for idx, entity in pairs(spawned) do
+                local l, a = spawnedLods[entity.id], asteroids[idx]
+                if l and a then
+                    local dx, dy, dz = bx + a.px - eye.x, by + a.py - eye.y, bz + a.pz - eye.z
+                    local d2 = dx * dx + dy * dy + dz * dz
+                    -- Its width on screen (pixels), in grid cells of `perCell` pixels
+                    local cells = 2 * l.scale * ppu / math.sqrt(math.max(d2, 1e-12)) / perCell
+                    local li = AsteroidMeshPool.lodFor(cells, #l.lods)
+                    if li == 1 then
+                        nFinest = nFinest + 1
+                        finest[nFinest], finestD2[nFinest] = l, d2
+                        li = 2
+                    end
+                    l.lod = li
+                end
+            end
+        end
+    end
+    -- The nearest few of those that would draw the finest do
+    local cap = Config.gen.asteroids.fieldFinestMax or 4
+    for k = 1, math.min(cap, nFinest) do
+        local best = k
+        for j = k + 1, nFinest do
+            if finestD2[j] < finestD2[best] then best = j end
+        end
+        finest[k], finest[best] = finest[best], finest[k]
+        finestD2[k], finestD2[best] = finestD2[best], finestD2[k]
+        finest[k].lod = 1
+    end
+    for i = 1, nFinest do finest[i] = nil end
+    for _, l in pairs(spawnedLods) do
+        local mesh = l.lods[l.lod]
+        if mesh and l.meshmat.mesh ~= mesh then l.meshmat.mesh = mesh end
     end
 end
 
@@ -345,7 +467,7 @@ function AsteroidFieldSystem:getSpawnedEntities()
         local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
         if beltCmp then
             local asteroids = beltCmp:getAsteroidData()
-            local bx, by, bz = getRenderOrigin(beltEntity)
+            local bx, by, bz = AsteroidFieldSystem.originOf(beltEntity)
             for idx, entity in pairs(spawned) do
                 local a = asteroids[idx]
                 if a then
@@ -377,9 +499,130 @@ function AsteroidFieldSystem:getSpawnedIndices(beltEntity)
     return result
 end
 
+---@class AsteroidDustField
+---@field x number the field's origin relative to the point
+---@field y number
+---@field z number
+---@field nx number the normal of its plane
+---@field ny number
+---@field nz number
+---@field radius number its band's mid radius
+---@field halfWidth number half its band's width
+---@field plane number how far the point is from its plane
+---@field r number its distance from the field's axis, in the plane
+---@field entity Entity the belt or ring
+
+--- The asteroid fields (rings, belts) whose band comes within `reach` of a
+--- point, nearest plane first, at most `maxCount`: the dust the rocks'
+--- shafts show in (RenderCoreSystem:setDustFields), laid out as light/fog_fill's
+--- `fieldDust` reads them.
+---@param pos Position
+---@param maxCount integer
+---@param reach number world units
+---@return AsteroidDustField[]
+function AsteroidFieldSystem:dustFieldsNear(pos, maxCount, reach)
+    local fields = {}
+    for beltEntity in Registry:view(CelestialComponents.AsteroidBeltData) do
+        local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
+        local w = beltCmp:getWidth()
+        if w > 0 then
+            local ox, oy, oz = AsteroidFieldSystem.originOf(beltEntity)
+            local x, y, z = pos.x - ox, pos.y - oy, pos.z - oz
+            local h, r, nx, ny, nz = AsteroidFieldSystem.bandFrame(beltCmp, x, y, z)
+            local R = beltCmp:getOrbitRadius()
+            if math.abs(h) < 4 * 0.08 * w + reach and math.abs(r - R) < 0.5 * w + reach then
+                fields[#fields + 1] = {
+                    x = -x, y = -y, z = -z, nx = nx, ny = ny, nz = nz,
+                    radius = R, halfWidth = 0.5 * w, plane = math.abs(h), r = r, entity = beltEntity,
+                }
+            end
+        end
+    end
+    table.sort(fields, function(a, b) return a.plane < b.plane end)
+    for i = #fields, maxCount + 1, -1 do fields[i] = nil end
+    return fields
+end
+
+---@class AsteroidNearRock
+---@field belt Entity the belt or ring the rock is in
+---@field rock table its entry in the field's asteroid data (px, py, pz relative to the field's origin, scale)
+---@field distSq number its centre's squared distance from the point, when picked
+
+--- The spawned rocks (the belt rocks nearest the player) nearest a point, at
+--- most `maxCount`, nearest first, into `out` (reused; entries past the count
+--- are left as they were).
+---@param x number @param y number @param z number the point
+---@param maxCount integer
+---@param out AsteroidNearRock[]
+---@return integer count
+function AsteroidFieldSystem:nearestRocks(x, y, z, maxCount, out)
+    local n = 0
+    for beltEntity, spawned in pairs(spawnedAsteroids) do
+        local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
+        if beltCmp then
+            local asteroids = beltCmp:getAsteroidData()
+            local ox, oy, oz = AsteroidFieldSystem.originOf(beltEntity)
+            for idx in pairs(spawned) do
+                local a = asteroids[idx]
+                if a then
+                    local dx, dy, dz = ox + a.px - x, oy + a.py - y, oz + a.pz - z
+                    local d = dx * dx + dy * dy + dz * dz
+                    if n < maxCount or d < out[n].distSq then
+                        -- Insert into the sorted window, dropping the farthest once it is full
+                        local i = n < maxCount and n + 1 or n
+                        if n < maxCount then n = n + 1 end
+                        local slot = out[i] or {}
+                        while i > 1 and out[i - 1].distSq > d do
+                            out[i] = out[i - 1]
+                            i = i - 1
+                        end
+                        slot.belt, slot.rock, slot.distSq = beltEntity, a, d
+                        out[i] = slot
+                    end
+                end
+            end
+        end
+    end
+    return n
+end
+
+--- A point relative to a field's origin in its band's frame: how far off the
+--- field's plane it is (signed), its distance from the field's axis within the
+--- plane, and the plane's normal (its rocks lie turned about +x by the field's
+--- inclination).
+---@param beltCmp AsteroidBeltDataComponent
+---@param x number @param y number @param z number
+---@return number h, number r, number nx, number ny, number nz
+function AsteroidFieldSystem.bandFrame(beltCmp, x, y, z)
+    local incl = beltCmp:getInclination()
+    local nx, ny, nz = 0, math.cos(incl), math.sin(incl)
+    local h = x * nx + y * ny + z * nz
+    local px, py, pz = x - h * nx, y - h * ny, z - h * nz
+    return h, math.sqrt(px * px + py * py + pz * pz), nx, ny, nz
+end
+
+--- How dense a field's band is (0..1) at `h` off its plane and `r` from its axis
+--- (bandFrame), laid out as its rocks are: a triangle across the band's width and
+--- a gaussian across its plane, with a sigma of 8% of the width (include/field_band
+--- in the shaders). With `reach`, the most anywhere within that of the point.
+---@param h number @param r number
+---@param radius number the band's mid radius
+---@param halfWidth number
+---@param reach number|nil
+---@return number
+function AsteroidFieldSystem.bandDensity(h, r, radius, halfWidth, reach)
+    reach = reach or 0
+    local across = 1 - math.max(0, math.abs(r - radius) - reach) / halfWidth
+    if across <= 0 then return 0 end
+    local off = math.max(0, math.abs(h) - reach) / (0.16 * halfWidth)
+    return across * math.exp(-0.5 * off * off)
+end
+
 --- Clean up all spawned entities (on regenerate, etc.)
 ---@param physicsWorld Physics
+
 function AsteroidFieldSystem:cleanup(physicsWorld)
+    spawnedLods = {}
     for beltEntity, spawned in pairs(spawnedAsteroids) do
         for idx, entity in pairs(spawned) do
             local rbCmp = entity:get(PhysicsComponents.RigidBody)

@@ -1,4 +1,5 @@
 #include fragment
+#include fog
 #include math
 #include noise
 #include draw_block
@@ -40,6 +41,10 @@
 #define detail (drawUser[2].w)
 
 const float animSpeed = 0.42;
+// How steeply the fire's radiance rises with its heat (e-folds per unit of heat).
+const float HEAT_RANGE = 7.0;
+// How strongly the gas absorbs, per size of path through it at unit density.
+const float ABSORPTION = 22.0;
 const int   MAX_STEPS = 44;
 
 // Rotating-wave turbulence: successive |sin+cos| bands at rising frequency,
@@ -169,8 +174,10 @@ float fireDensity(vec3 lp, float R, float t, float ph, float sd, bool hi,
                            0.55 * turb + 0.45 * fil + 0.10 * notch);
   d *= mix(0.52, 1.18, cells);
   // The opaque floor comes in as the fire grows, so ignition isn't a solid
-  // ball the size of its outer edge.
-  d = max(d, wOut * wIn * 0.30 * smoothstep(0.25, 0.60, R));
+  // ball the size of its outer edge; the turbulence breaks it up and it
+  // thins toward the outer edge, so the body is never a flat, even disc.
+  float floorBreak = smoothstep(0.35, 1.25, turb) * smoothstep(1.0, 0.55, r / max(Ro, 0.3));
+  d = max(d, wOut * wIn * 0.30 * smoothstep(0.25, 0.60, R) * floorBreak);
 
   // Ignition flash at the very center, gone within the first instants.
   d += exp(-r * r * 30.0) * (1.0 - smoothstep(0.04, 0.30, R));
@@ -289,9 +296,19 @@ void main() {
       // bloom catches it like a real overexposed camera; the body stays
       // below, keeping saturation through the filmic curve.
       float flashBoost = 1.0 + 2.6 * exp(-age * 9.0);
-      col *= 0.92 * fl * flashBoost;
+      // Radiance spans a wide range with the heat (hot pockets many times brighter than the cool
+      // rim), so the scene's exposure and tone map keep the core apart from the body: a flat
+      // range saturated into one beige disk under a dark scene's exposure.
+      float radiance = 0.45 * exp(HEAT_RANGE * (heat - 0.62));
+      col *= 0.92 * fl * flashBoost * radiance;
+      // The scene's tone map pales bright colours: the body is deepened toward orange to come out
+      // fiery, only the hottest pockets left to burn white.
+      col *= mix(vec3(1.0, 0.58, 0.28), vec3(1.0), smoothstep(0.76, 0.95, heat));
 
-      float a = clamp(dens * 18.0, 0.0, 1.0) * 0.82;
+      // Absorption over the step's length (in sizes): the gas is a volume the eye sees into, its
+      // hot pockets glowing through the cooler gas before them. A flat cap per step made every ray
+      // stop at the fire's outer shell, which read as one flat disc.
+      float a = min(1.0 - exp(-dens * ABSORPTION * baseStep / size), 0.95);
       accum += trans * col * a;
       trans *= 1.0 - a;
       s += baseStep;
@@ -301,9 +318,9 @@ void main() {
     }
   }
 
-  // Filmic ALU tone map.
+  // HDR out: the scene's exposure and tone map take it from here (a tone map of its own here
+  // flattened the fire to its curve's shoulder once the exposure lifted it).
   vec3 outc = max(accum - 0.004, 0.0);
-  outc = (outc * (6.2 * outc + 0.5)) / (outc * (6.2 * outc + 1.7) + 0.06);
 
   // Density-aware absorption: thick gas self-shadows, pulling the pale
   // body down into saturated deep-orange/red (real fire is never cream).
@@ -314,6 +331,6 @@ void main() {
   // of the scene behind it hides (the march stops at 5% transmittance, so
   // that counts as opaque).
   float coverage = clamp((1.0 - trans) / 0.95, 0.0, 1.0);
-  outColor = vec4(outc, coverage);
+  outColor = applyFogPremult(vec4(outc, coverage), pos);
   FRAGMENT_CORRECT_DEPTH;
 }

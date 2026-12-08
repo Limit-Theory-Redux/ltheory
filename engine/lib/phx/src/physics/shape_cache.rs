@@ -28,6 +28,7 @@ pub struct ShapeCache {
     trimesh_unscaled_cache: HashMap<MeshCacheKey, rp::SharedShape>,
 
     convex_hull_cache: HashMap<ShapeCacheKey, rp::SharedShape>,
+    convex_decomposition_unscaled_cache: HashMap<MeshCacheKey, rp::SharedShape>,
     convex_decomposition_cache: HashMap<ShapeCacheKey, rp::SharedShape>,
     trimesh_cache: HashMap<ShapeCacheKey, rp::SharedShape>,
 }
@@ -38,6 +39,7 @@ impl ShapeCache {
             convex_hull_unscaled_cache: HashMap::new(),
             trimesh_unscaled_cache: HashMap::new(),
             convex_hull_cache: HashMap::new(),
+            convex_decomposition_unscaled_cache: HashMap::new(),
             convex_decomposition_cache: HashMap::new(),
             trimesh_cache: HashMap::new(),
         }
@@ -123,14 +125,35 @@ impl ShapeCache {
             }
             CollisionShapeType::ConvexDecomposition { mesh } => {
                 let mesh_key = mesh.get_cache_key();
-                self.convex_decomposition_cache
-                    .entry(ShapeCacheKey::new(mesh_key, scale))
+                if let Some(shape) = self
+                    .convex_decomposition_cache
+                    .get(&ShapeCacheKey::new(mesh_key, scale))
+                {
+                    return shape.clone();
+                }
+                // The decomposition is made once, unscaled, and each scale scales its pieces
+                // (a decomposition takes hundreds of milliseconds; scaling one, microseconds).
+                let unscaled = self
+                    .convex_decomposition_unscaled_cache
+                    .entry(mesh_key)
                     .or_insert_with(|| {
+                        let vertices = Self::convert_vertices(1.0, mesh);
+                        let indices = Self::convert_indices(mesh);
+                        Self::convex_decomposition_or_hull(&vertices, &indices)
+                    })
+                    .clone();
+                let shape = if scale == 1.0 {
+                    unscaled
+                } else {
+                    Self::scaled(&unscaled, scale as rp::Real).unwrap_or_else(|| {
                         let vertices = Self::convert_vertices(scale, mesh);
                         let indices = Self::convert_indices(mesh);
                         Self::convex_decomposition_or_hull(&vertices, &indices)
                     })
-                    .clone()
+                };
+                self.convex_decomposition_cache
+                    .insert(ShapeCacheKey::new(mesh_key, scale), shape.clone());
+                shape
             }
             CollisionShapeType::Trimesh { mesh } => {
                 let mesh_key = mesh.get_cache_key();
@@ -170,6 +193,30 @@ impl ShapeCache {
         }
     }
 
+    /// A decomposition's shape (a compound of convex pieces, or the hull or ball standing in for
+    /// one) scaled uniformly by `scale`; None for a shape of another kind.
+    fn scaled(shape: &rp::SharedShape, scale: rp::Real) -> Option<rp::SharedShape> {
+        let factor = rp::Vector::new(scale, scale, scale);
+        if let Some(compound) = shape.as_compound() {
+            let parts = compound
+                .shapes()
+                .iter()
+                .map(|(iso, part)| {
+                    let mut iso = *iso;
+                    iso.translation.vector *= scale;
+                    Some((iso, Self::scaled(part, scale)?))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            return Some(rp::SharedShape::compound(parts));
+        }
+        if let Some(hull) = shape.as_convex_polyhedron() {
+            return Some(rp::SharedShape::new(hull.clone().scaled(&factor)?));
+        }
+        shape
+            .as_ball()
+            .map(|ball| rp::SharedShape::ball(ball.radius * scale))
+    }
+
     pub fn evict(&mut self, scale: f32, mesh: &Mesh) {
         let key = ShapeCacheKey::new(mesh.get_cache_key(), scale);
         self.convex_hull_cache.remove(&key);
@@ -180,6 +227,8 @@ impl ShapeCache {
     pub fn evict_all(&mut self, mesh: &Mesh) {
         let mesh_cache_key = mesh.get_cache_key();
         self.convex_hull_unscaled_cache.remove(&mesh_cache_key);
+        self.convex_decomposition_unscaled_cache
+            .remove(&mesh_cache_key);
         self.trimesh_unscaled_cache.remove(&mesh_cache_key);
     }
 
@@ -203,5 +252,31 @@ impl ShapeCache {
             ])
         }
         indices
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A decomposition at a scale is the unscaled one scaled: it covers the scaled mesh.
+    #[test]
+    fn a_decomposition_at_a_scale_covers_the_scaled_mesh() {
+        let mesh = Mesh::new_box_sphere(6);
+        let shape_type = CollisionShapeType::ConvexDecomposition { mesh: mesh.clone() };
+        let mut cache = ShapeCache::new();
+        let unscaled = cache.get(1.0, &shape_type).compute_local_aabb();
+        let scaled = cache.get(3.0, &shape_type).compute_local_aabb();
+        for axis in 0..3 {
+            assert!((scaled.mins[axis] - 3.0 * unscaled.mins[axis]).abs() < 1e-6);
+            assert!((scaled.maxs[axis] - 3.0 * unscaled.maxs[axis]).abs() < 1e-6);
+        }
+        // The scaled one is made from the unscaled one, not decomposed again: asking for it again
+        // gives the same shape.
+        let again = cache.get(3.0, &shape_type);
+        assert!(std::sync::Arc::ptr_eq(
+            &again.0,
+            &cache.get(3.0, &shape_type).0
+        ));
     }
 }

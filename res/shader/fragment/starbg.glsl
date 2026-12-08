@@ -3,6 +3,7 @@
 #include gamma
 #include color
 #include math
+#include space_fog
 
 // Group 2: set with `pass:alloc` before drawing the stars.
 #group 2
@@ -22,6 +23,8 @@ void main() {
   a += 1.0 * exp(-pow2(30.0 * r));
   c *= a*a;
   c *= brightnessScale;
+  // Seen through the haze over the backdrop (drawn after the composite).
+  c *= 1.0 - 0.9 * spaceSkyHaze;
 
   setAlbedo(c.xyz);
   setAlpha(1.0);

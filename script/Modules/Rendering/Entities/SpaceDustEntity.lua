@@ -2,6 +2,7 @@ local Entity    = require("Core.ECS.Entity")
 local Rendering = require("Modules.Rendering.Components")
 local Pipelines = require("Render.Pipelines")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local StreakStrips = require("Shared.Helpers.StreakStrips")
 
 ---Space dust: specks of dust around the camera that streak along its motion,
 ---so flying past them shows speed (stars and nebula are too far away to move).
@@ -48,6 +49,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 ---@field shiftY number
 
 ---@class SpaceDustState
+---@field travelTint number 0..1: how far the specks have taken the travel drive's colours, set every frame
 ---@field layers SpaceDustLayer[]
 ---@field bubble SpaceDustBubble
 
@@ -63,31 +65,6 @@ local function ensureShader()
     end
 end
 
--- One strip per speck: SEGMENTS + 1 pairs of corners, all at the speck's
--- place in the unit cube; uv.x is how far back along the streak (0 = where it
--- is now, 1 = the far end) and uv.y the side (-1, 1).
----@param count integer
----@param seed integer
----@return Mesh
-local function buildMesh(count, seed)
-    local rng = RNG.Create(seed)
-    local mesh = Mesh.Create()
-    local perSpeck = 2 * (SEGMENTS + 1)
-    for i = 0, count - 1 do
-        local x, y, z = rng:getUniform(), rng:getUniform(), rng:getUniform()
-        for k = 0, SEGMENTS do
-            local t = k / SEGMENTS
-            mesh:addVertex(x, y, z, 0, 0, 0, t, -1)
-            mesh:addVertex(x, y, z, 0, 0, 0, t, 1)
-        end
-        local base = i * perSpeck
-        for k = 0, SEGMENTS - 1 do
-            local i0 = base + 2 * k
-            mesh:addQuad(i0, i0 + 2, i0 + 3, i0 + 1)
-        end
-    end
-    return mesh
-end
 
 -- The fractional part, done in Lua's doubles: the camera can be far from the
 -- origin, and only the position within one cube matters to the shader.
@@ -123,7 +100,7 @@ local function render(state, blendMode)
             user[8], user[9], user[10] = layer.widthPx, layer.brightness, SEGMENTS
             user[12], user[13], user[14] = layer.color.r, layer.color.g, layer.color.b
             user[16], user[17], user[18], user[19] = bubble.x, bubble.y, bubble.radius, bubble.strength
-            user[20], user[21], user[22] = bubble.curl, bubble.shiftX, bubble.shiftY
+            user[20], user[21], user[22], user[23] = bubble.curl, bubble.shiftX, bubble.shiftY, state.travelTint
             pass:drawMesh(layer.mesh)
         end
     end
@@ -135,6 +112,7 @@ end
 ---@return SpaceDustState state what the driver sets every frame (see SpaceDustLayer)
 return function(seed, layers)
     local state = {
+        travelTint = 0, -- 0..1: how far the dust has taken the travel drive's colours
         layers = {},
         bubble = { x = 0, y = 0, radius = 0, strength = 0, curl = 0, shiftX = 0, shiftY = 0 },
     }
@@ -148,7 +126,7 @@ return function(seed, layers)
             brightness = 1,
             streakX = 0, streakY = 0, streakZ = 0,
             offsetX = 0, offsetY = 0, offsetZ = 0,
-            mesh = buildMesh(cfg.count, seed + i * 7919),
+            mesh = StreakStrips.build(cfg.count, SEGMENTS, seed + i * 7919),
         }
     end
 

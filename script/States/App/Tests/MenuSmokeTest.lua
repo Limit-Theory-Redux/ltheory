@@ -1,7 +1,7 @@
 --[[
 Menu smoke test: boots the real game (LTheoryRedux) and opens every menu
 screen for a few frames: the main menu screens with each Settings tab, then a
-new game with its HUD, the pause menu, the Controls screen and the game over
+new game with its HUD, the pause menu, the Controls and Settings screens and the game over
 screen (the player's ship at no health). It catches a screen that throws while
 it is built or drawn, like a setting that no longer exists.
 
@@ -69,9 +69,14 @@ for _, view in ipairs({ 'Credits', 'Background' }) do
     screen('Main menu > ' .. view, function() UIPageMainMenu:setView(view) end)
 end
 
-screen('Game > HUD', function() Game:startGame(GAME_SEED) end)
+screen('Game > HUD', function() Game:startGame(GAME_SEED, nil, { newGame = true }) end)
 screen('Game > Pause menu', function() Game:openPauseMenu() end)
 screen('Game > Controls', function() Game:openControls() end)
+screen('Game > Settings', function()
+    Game:closeControls()
+    Game:openSettings()
+end)
+screen('Game > Settings > Back', function() Game:closeSettings() end)
 screen('Game > Game over', function()
     Game:closePauseMenu()
     Game.playerShip:get(CoreComponents.Health):setCurrentHealth(0)
@@ -83,7 +88,7 @@ end)
 -- tearing down.
 for _, scenario in ipairs(Scenarios) do
     screen('Scenario > ' .. scenario.name .. ' > Main menu', function() Game:returnToMainMenu() end)
-    screen('Scenario > ' .. scenario.name, function() Game:startGame(GAME_SEED, scenario) end)
+    screen('Scenario > ' .. scenario.name, function() Game:startGame(GAME_SEED, scenario, { newGame = true }) end)
     screen('Scenario > ' .. scenario.name .. ' > Regenerate', function() Game:regenerateScenario() end, 12)
 end
 

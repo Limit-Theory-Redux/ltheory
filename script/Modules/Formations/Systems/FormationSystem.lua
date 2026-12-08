@@ -109,6 +109,14 @@ function FormationSystem:disband(formation)
     Registry:destroyEntity(formation)
 end
 
+---Destroys every formation, and forgets the orders it was to cancel: the game ended.
+function FormationSystem:clear()
+    local all = {}
+    for formation in Registry:view(Formations.Formation) do all[#all + 1] = formation end
+    for _, formation in ipairs(all) do Registry:destroyEntity(formation) end
+    self.cancelled = {}
+end
+
 ---@param ship Entity
 ---@return Entity|nil formation
 function FormationSystem:formationOf(ship)

@@ -41,6 +41,7 @@ impl ApplicationHandler for MainLoop {
             globals.set("__debug__", cfg!(debug_assertions)).unwrap();
             globals.set("__embedded__", true).unwrap();
             globals.set("__checklevel__", 0 as u64).unwrap();
+            crate::system::save::register_lua(&lua).unwrap();
 
             if !self.settings.app_name.is_empty() {
                 globals

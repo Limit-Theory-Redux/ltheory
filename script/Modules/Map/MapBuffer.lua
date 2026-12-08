@@ -1,0 +1,228 @@
+-- Writing the map's buffers: the galaxy's per-system and per-link styles, the territory's claims,
+-- and the player's system's bodies, footprints and orbits.
+
+-- Body kinds as the body shader draws them.
+local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5 }
+local ORBIT_COLOR = { planet = { 0.42, 0.6, 0.9, 0.5 }, moon = { 0.45, 0.55, 0.75, 0.38 }, belt = { 0.85, 0.7, 0.45, 0.4 } }
+
+local function resetSystemStyle(out)
+    out.r, out.g, out.b, out.a = 0.6, 0.7, 0.85, 0.8
+    out.size, out.haze, out.marker, out.pulse = 1, 0, 0, 0
+    out.rr, out.rg, out.rb, out.ra = 0, 0, 0, 0
+end
+
+local function resetLinkStyle(out)
+    out.r, out.g, out.b, out.a = 0.45, 0.58, 0.78, 0.35
+    out.width, out.flow, out.dash, out.pulse, out.gradient = 1.2, 0, 0, 0, 0
+end
+
+---Installs the buffer-writing methods on the map class (after its helpers are exported).
+---@param MapView table
+return function(MapView)
+    local VIEWS, MIN_PX, same, posOf, smoothstep = MapView.VIEWS, MapView.MIN_PX, MapView.same, MapView.posOf, MapView.smoothstep
+
+    ---Writes the current mode's styles of the galaxy's systems and links (and the route to the selected
+    ---system over them) and uploads them; with `fade`, from the old style over a moment.
+    function MapView:writeStyles(fade)
+        local d = self.data
+        if d.count == 0 then return end
+        local mode = self.modes[self.mode]
+        local buf, out = self.galaxyBuffer, self.out
+        local base = 1.8 + 3.2 * math.sqrt(math.min(1, 150 / d.count))
+        self.priority = self.priority or {}
+        -- What the filter (a legend entry) and the search keep in front; the rest steps back.
+        local match = self:matchSystems()
+        self.match = match
+        local claims = mode.territory and self:territoryBuffer()
+        for i = 1, d.count do
+            resetSystemStyle(out)
+            if mode.system then mode.system(d, i, out) end
+            local keep = not match or match[i]
+            if not keep then
+                out.a, out.haze, out.ra, out.size = out.a * 0.22, out.haze * 0.1, out.ra * 0.25, out.size * 0.85
+                out.marker = out.marker == 1 and 0 or out.marker
+            end
+            if claims then
+                out.claims, out.tr, out.tg, out.tb = false, 0, 0, 0
+                mode.territory(d, i, out)
+                local f = (i - 1) * 8
+                local dim = keep and 1 or 0.3
+                claims[f], claims[f + 1], claims[f + 2], claims[f + 3] = d.px[i], d.pz[i], self.claimRadius, out.claims and 1 or 0
+                claims[f + 4], claims[f + 5], claims[f + 6], claims[f + 7] = out.tr * dim, out.tg * dim, out.tb * dim, 1
+            end
+            local f = (i - 1) * 16
+            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = d.px[i], d.py[i], d.pz[i], base
+            buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = out.r, out.g, out.b, out.a
+            buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = out.rr, out.rg, out.rb, out.ra
+            buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = out.size, out.haze, out.marker, out.pulse
+            self.priority[i] = out.size * out.a + (out.marker == 1 and 1 or 0) + (out.ra > 0 and 0.4 or 0)
+        end
+        -- The route to the selected system, over the mode's links.
+        local onRoute = {}
+        local sel = self.selected and self.selected.system
+        local path = sel and self.here and sel ~= self.here and d:path(self.here, sel) or nil
+        if path then
+            for k = 1, #path - 1 do onRoute[path[k] * 100003 + path[k + 1]] = 1 end
+            for k = 1, #path - 1 do onRoute[path[k + 1] * 100003 + path[k]] = -1 end
+        end
+        self.route = path
+        for j, l in ipairs(d.graph.links) do
+            resetLinkStyle(out)
+            if mode.link then mode.link(d, j, out) end
+            if match and not match[l.a] and not match[l.b] then out.a = out.a * 0.2 end
+            local dir = onRoute[l.a * 100003 + l.b]
+            if dir then
+                out.r, out.g, out.b, out.a = 0.75, 0.97, 1.0, 1.0
+                out.width, out.dash, out.flow, out.pulse, out.gradient = 2.6, 18, 40 * dir, 0, 0
+            end
+            local f = (self.linkBase + (j - 1) * 4) * 4
+            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = l.a - 1, l.b - 1, 0, out.gradient
+            buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = out.r, out.g, out.b, out.a
+            buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = out.width, out.flow, out.dash, out.pulse
+            buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = 0, 0, 0, 0
+        end
+        -- Labels by priority, the most important first.
+        local order = self.labelOrder or {}
+        for i = 1, d.count do order[i] = i end
+        local pri = self.priority
+        table.sort(order, function(a, b)
+            if pri[a] ~= pri[b] then return pri[a] > pri[b] end
+            return a < b
+        end)
+        self.labelOrder = order
+        self.mapRenderer:writeGalaxy(fade)
+        self.mapRenderer:drawTerritory(claims ~= nil)
+        self.labelsDirty = true
+        self.overlay.legendCache = nil
+        self.regions = mode.regions and mode.regions(d) or nil
+        -- Each region's middle, once: its height above the plane scales with the 2D/3D blend when drawn.
+        for _, r in ipairs(self.regions or {}) do
+            local n, mx, my, mz = #r.ids, 0, 0, 0
+            for _, i in ipairs(r.ids) do mx, my, mz = mx + d.px[i], my + d.py[i], mz + d.pz[i] end
+            r.x, r.y, r.z = mx / math.max(n, 1), my / math.max(n, 1), mz / math.max(n, 1)
+            r.text = r.label:upper():gsub(".", "%0 "):sub(1, -2)
+        end
+        self.stylesDirty = false
+    end
+
+    ---The claim radius and the territory's buffer, made once (the territory's textures with it).
+    function MapView:territoryBuffer()
+        if not self.claimBuffer then
+            local d = self.data
+            self.claimRadius = d.medianLink * 1.4
+            self.territoryExtent = d.radius * 1.35
+            self.claimBuffer = self.mapRenderer:setTerritory(d.count, self.territoryExtent)
+        end
+        return self.claimBuffer
+    end
+
+    ---The territory volumes' half thickness: as far as the galaxy's systems reach from its plane, or a
+    ---slab a little thicker than a link for a flat galaxy.
+    function MapView:slabThickness()
+        if self.slab then return self.slab end
+        local d = self.data
+        local reach = 0
+        for i = 1, d.count do reach = math.max(reach, math.abs(d.py[i] - (d.planeY or 0))) end
+        self.slab = math.max(reach * 1.15, (d.medianLink or 1) * 1.2)
+        return self.slab
+    end
+
+    ---Writes the system's bodies, their footprints on the system's plane and its orbits (relative to the
+    ---eye) into the renderer's system texture: the bodies first (with drop lines), then the footprints,
+    ---then the orbits. Returns the counts.
+    function MapView:writeSystem(alpha)
+        local entries, orbits = self.entries, self.orbits
+        local r = self.mapRenderer
+        local nBodies, nOrbits = #entries, #orbits
+        local feet = 0
+        -- Footprints for bodies, stations and the player's ship; other ships have drop lines only.
+        for _, e in ipairs(entries) do
+            if e.kind ~= "star" and e.kind ~= "ship" then feet = feet + 1 end
+        end
+        local orbitBase = (nBodies + feet) * 4
+        local buf = r:systemBuffer(orbitBase + nOrbits * 4)
+        local cam = self.camera
+        local ex, ey, ez = cam.eye[1], cam.eye[2], cam.eye[3]
+        local k = self.sysScale
+        -- Over the rendered scene the bodies keep their real heights: the scene cannot flatten.
+        local hs = math.max(self.heightScale, self:worldAlpha())
+        local mode = self.modes[self.mode]
+        local data, out = self.data, self.out
+        local worldA = self:worldAlpha()
+        local view = VIEWS[self.view]
+        local orbitStrength = 1 + (view.orbits - 1) * worldA
+        local key = self.filter.key
+        local sel = self.selected and self.selected.entry
+        local hov = self.hovered and self.hovered.entry
+        local origin = self.originPos
+        local cx, cy, cz = self:systemCenter()
+        -- How flat the plane looks from the eye: footprints are squashed by it.
+        local squash = math.abs(cam.by)
+        -- The orbits first: a moon's point fades with its orbit.
+        local cpx = cam.h * 0.5 * cam.focal
+        for j, o in ipairs(orbits) do
+            local pp = o.parent and self:entryPos(o.parent) or origin
+            local ox, oy, oz = cx + (pp.x - origin.x) * k, cy + (pp.y - origin.y) * k * hs, cz + (pp.z - origin.z) * k
+            local radius = o.radius * k
+            local dx, dy, dz = ox - ex, oy - ey, oz - ez
+            local depth = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-12)
+            local radiusPx = radius * cpx / depth
+            local c = ORBIT_COLOR[o.kind] or ORBIT_COLOR.planet
+            -- An orbit shows once it is a ring on screen, not a smudge round its parent.
+            local a = c[4] * smoothstep(5, 18, radiusPx)
+            local width, dash = o.kind == "planet" and 1.3 or 0.9, 0
+            if o.kind == "belt" then
+                -- A belt or a planet's ring: a soft band, as wide as it is (within reason).
+                width = Math.Clamp((o.width or 0) * k * cpx / depth, 2.5, 28)
+                dash, a = 0, a * 0.45
+            end
+            if o.body and sel and same(sel.entity, o.body.entity) then a, width = math.min(0.75, a * 1.5), width + 0.5 end
+            if o.kind == "moon" and o.body then o.body.fade = smoothstep(5, 18, radiusPx) end
+            local f = (orbitBase + (j - 1) * 4) * 4
+            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = dx, dy, dz, radius
+            buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = o.u[1], o.u[2] * hs, o.u[3], width
+            buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = o.v[1], o.v[2] * hs, o.v[3], dash
+            buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = c[1], c[2], c[3], a * orbitStrength
+        end
+        local foot = nBodies
+        for i, e in ipairs(entries) do
+            local p = posOf(e)
+            -- Heights above the system's plane scale with the map's 2D/3D blend.
+            e.mx, e.my, e.mz = cx + (p.x - origin.x) * k, cy + (p.y - origin.y) * k * hs, cz + (p.z - origin.z) * k
+            e.wx, e.wy, e.wz = p.x, p.y, p.z
+            local c = e.color
+            out.r, out.g, out.b, out.a = c[1], c[2], c[3], 1
+            if mode.body then mode.body(data, e, out) end
+            if key ~= nil and mode.bodyMatches and not mode.bodyMatches(data, e, key) and e.kind ~= "star" then
+                out.a = out.a * 0.25
+            end
+            if e.kind == "moon" and e.fade then out.a = out.a * e.fade end
+            e.shown = out.a
+            -- Over the rendered scene the bodies are the scene's; stations and ships keep a glyph.
+            local glyph = e.kind == "station" or e.kind == "ship" or e.kind == "player"
+            local strength = glyph and view.glyphs or view.bodies
+            local a = out.a * (1 + (strength - 1) * worldA)
+            local f = (i - 1) * 16
+            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = e.mx - ex, e.my - ey, e.mz - ez, e.radius * k
+            buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = out.r, out.g, out.b, a
+            local highlight = (sel and same(sel.entity, e.entity)) and 1 or ((hov and same(hov.entity, e.entity)) and 0.6 or 0)
+            buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = KIND[e.kind], MIN_PX[e.kind], (e.entity.id or i) % 97 / 97, highlight
+            -- Light from the system's star.
+            local lx, ly, lz = origin.x - p.x, origin.y - p.y, origin.z - p.z
+            local ll = math.sqrt(lx * lx + ly * ly + lz * lz)
+            if ll > 0 then lx, ly, lz = lx / ll, ly / ll, lz / ll else lx, ly, lz = 0, 1, 0 end
+            buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = lx, ly, lz, 0
+            -- Its footprint on the plane, where its drop line lands.
+            if e.kind ~= "star" and e.kind ~= "ship" then
+                local g = foot * 16
+                buf[g], buf[g + 1], buf[g + 2], buf[g + 3] = e.mx - ex, cy - ey, e.mz - ez, 0
+                buf[g + 4], buf[g + 5], buf[g + 6], buf[g + 7] = out.r, out.g, out.b, out.a * 0.7 * hs
+                buf[g + 8], buf[g + 9], buf[g + 10], buf[g + 11] = 7, (MIN_PX[e.kind] or 3) * 1.1, 0, 0
+                buf[g + 12], buf[g + 13], buf[g + 14], buf[g + 15] = 0, 1, 0, squash
+                foot = foot + 1
+            end
+        end
+        r:writeSystem(orbitBase + nOrbits * 4)
+        return nBodies + feet, nOrbits, orbitBase, nBodies
+    end
+end

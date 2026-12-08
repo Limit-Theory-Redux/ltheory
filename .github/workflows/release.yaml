@@ -59,9 +59,16 @@ jobs:
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
           shared-key: "windows"
-      - name: Update build number
+      - name: Stamp build version
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
         run: |
-          sed -i 's/Config.gameVersion = \".*\"/Config.gameVersion = \"${{ needs.gen-build-version.outputs.build }}\"/' "${env:GITHUB_WORKSPACE}/script/Config/Version.lua"
+          version_file=script/Config/Version.lua
+          sed_version=$(printf '%s' "${BUILD_VERSION}" | sed 's/[\/&]/\\&/g')
+          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${sed_version}\"/" "${version_file}"
+          rm "${version_file}.bak"
+          grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
       - name: Build
         shell: bash
         run: |
@@ -98,6 +105,16 @@ jobs:
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
           shared-key: "macos"
+      - name: Stamp build version
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
+        run: |
+          version_file=script/Config/Version.lua
+          sed_version=$(printf '%s' "${BUILD_VERSION}" | sed 's/[\/&]/\\&/g')
+          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${sed_version}\"/" "${version_file}"
+          rm "${version_file}.bak"
+          grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
       - name: Build
         run: |
           export PHX_VERSION="${{ needs.gen-build-version.outputs.build }}"
@@ -128,6 +145,16 @@ jobs:
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
           shared-key: "linux"
+      - name: Stamp build version
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
+        run: |
+          version_file=script/Config/Version.lua
+          sed_version=$(printf '%s' "${BUILD_VERSION}" | sed 's/[\/&]/\\&/g')
+          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${sed_version}\"/" "${version_file}"
+          rm "${version_file}.bak"
+          grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
       - name: Build
         run: |
           export PHX_VERSION="${{ needs.gen-build-version.outputs.build }}"
@@ -204,6 +231,28 @@ jobs:
           for archive in ./*.zip; do
             minisign -S -W -s "${key_path}" -m "${archive}" -x "${archive}.minisig" -t "Limit Theory Redux ${{ needs.gen-build-version.outputs.build }}"
           done
+      # Post-quantum signatures (ML-DSA-65) next to the minisign ones; the launcher requires both.
+      - name: Check out the release signer
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: .release-signer
+          sparse-checkout: tools/release-signer
+      - name: Build the release signer
+        run: cargo build --release --locked --manifest-path .release-signer/tools/release-signer/Cargo.toml
+      - name: Sign release archives with ML-DSA
+        shell: bash
+        env:
+          LTR_MLDSA_SECRET_KEY: ${{ secrets.GAME_MLDSA_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${LTR_MLDSA_SECRET_KEY}" ]]; then
+            echo "GAME_MLDSA_SECRET_KEY is not configured in the game-release-signing environment." >&2
+            exit 1
+          fi
+          signer=.release-signer/tools/release-signer/target/release/release-signer
+          "${signer}" sign ./*.zip
+          # A secret that does not belong to the committed public key fails here, before publishing.
+          "${signer}" verify .release-signer/tools/release-signer/game-release.mldsa.pub ./*.zip
       - name: echo repo
         run: echo ${{github.repository}}
       - name: Get latest release ID
@@ -247,3 +296,4 @@ jobs:
           files: |
             ./*.zip
             ./*.zip.minisig
+            ./*.zip.mldsa

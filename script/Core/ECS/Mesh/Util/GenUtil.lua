@@ -101,8 +101,17 @@ function GenUtil.ShaderToTex3D(fragShader, res, fmt, args)
     }
 end
 
+-- Seconds of each frame a cube's generation may take when it is spread over frames: the loading
+-- screen still draws at 30 frames a second or so, and the generation loses little to it.
+GenUtil.STEP_SECONDS = 0.025
+
+---Hears how far a cube spread over frames is (0..1), while one is generated (`ShaderToTexCube`).
+---@type fun(progress: number)|nil
+GenUtil.onStep = nil
+
 ---Creates a TexCube from a fullscreen generating shader (`TexGen.Cube`),
----with its mip chain.
+---with its mip chain. Run in a task (`FrameScheduler`), it is generated over frames,
+---`STEP_SECONDS` of each, and the task waits for it.
 ---@param res integer
 ---@param fmt TexFormat
 ---@param fragShader string fragment shader name, e.g. 'gen/planet'
@@ -111,7 +120,7 @@ end
 function GenUtil.ShaderToTexCube(res, fmt, fragShader, args)
     Profiler.Begin('Gen.ShaderToTexCube')
     local shader = Cache.Shader('fullscreen_ndc', fragShader)
-    local self = TexGen.Cube {
+    local opts = {
         label  = 'GenUtil.ShaderToTexCube',
         shader = shader,
         size   = res,
@@ -120,8 +129,38 @@ function GenUtil.ShaderToTexCube(res, fmt, fragShader, args)
         mips   = true,
         inputs = defaultInputs[fragShader] and defaultInputs[fragShader](),
     }
+    local FrameScheduler = require("Shared.Tools.FrameScheduler")
+    if FrameScheduler:inTask() then
+        -- Run as a task (a load, a new game), the cube is generated a slice of each frame at a time,
+        -- so the frames go on being drawn (a planet's surface takes the GPU hundreds of milliseconds).
+        Profiler.End()
+        local job = TexGen.CubeJob(opts)
+        while not job:step(Renderer, GenUtil.STEP_SECONDS) do
+            if GenUtil.onStep then GenUtil.onStep(job:progress()) end
+            FrameScheduler:nextFrame()
+        end
+        return TexGen.FinishCubeJob(job, opts)
+    end
+    local cube = TexGen.Cube(opts)
     Profiler.End()
-    return self
+    return cube
+end
+
+---Bakes a mesh's ambient occlusion (`Mesh:computeAO`). Run in a task (`FrameScheduler`), it is baked
+---over frames, `STEP_SECONDS` of each, and the task waits for it: a big hull's bake takes the GPU
+---hundreds of milliseconds.
+---@param mesh Mesh
+---@param radius number
+function GenUtil.ComputeAO(mesh, radius)
+    local FrameScheduler = require("Shared.Tools.FrameScheduler")
+    if not FrameScheduler:inTask() then
+        mesh:computeAO(radius)
+        return
+    end
+    local job = mesh:aoJob(radius)
+    while not job:step(Renderer, GenUtil.STEP_SECONDS) do
+        FrameScheduler:nextFrame()
+    end
 end
 
 GenUtil.buildParams = buildParams

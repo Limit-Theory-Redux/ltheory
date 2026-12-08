@@ -17,6 +17,7 @@ local CelestialEntities   = require("Modules.CelestialObjects.Entities")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ConstructManager    = require("Modules.Constructs.Managers.ConstructManager")
 local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
+local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 local TravelDriveSystem   = require("Modules.Constructs.Systems.TravelDriveSystem")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
@@ -92,8 +93,8 @@ function RockFlightTest:buildPlanet(origin, variant, ghost)
 
     local belt = CelestialEntities.AsteroidBelt(1)
     Registry:attachEntity(planet, belt)
-    local lodMesh = LodMesh.Create()
-    lodMesh:add(Mesh.Box(1), 0, 1e16)
+    -- The rocks of a belt in the game: its set of procedural variants.
+    local lodMesh = AsteroidMeshPool:beltSet(nil, 1)
     local rocks = {}
     if not ghost then
         rocks[1] = { px = ROCK_OFFSET, py = 0, pz = 0, scale = variant.rockRadius, rotSeed = 1 }
@@ -136,6 +137,8 @@ local function spawnedRock(scene)
     local children = scene.belt:get(CoreComponents.Children)
     if not children then return nil end
     for child in children:iterChildren() do
+        -- Held still: this test is about the ship, not the rock's own turning.
+        if child:get(CelestialComponents.Spin) then child:remove(CelestialComponents.Spin) end
         return child:get(PhysicsComponents.RigidBody):getRigidBody()
     end
     return nil
@@ -254,7 +257,8 @@ function RockFlightTest:checkPair(rock, ghost)
     Log.Info("PhysicsRockFlightTest: %s: %d steps in contact, heading error pressed %.2f deg, spin up to %.4f, mean speed %.4f",
         rock.name, rock.contactSteps, rock.pressedError, rock.contactSpin, meanSpeed)
 
-    self:check(rock.rockSpeed == 0 and rock.rockSpin == 0, rock.name .. ": the rock stays still",
+    -- Still up to the float noise of a kinematic body held at its place each step.
+    self:check(rock.rockSpeed < 1e-5 and rock.rockSpin < 1e-5, rock.name .. ": the rock stays still",
         string.format("speed %.3g, spin %.3g", rock.rockSpeed, rock.rockSpin))
     self:check(deviation <= TOLERANCE, rock.name .. ": the rock changes nothing before the ship touches it",
         string.format("%.6g at step %d", deviation, at))

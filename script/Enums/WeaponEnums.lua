@@ -16,6 +16,12 @@ Enums.Weapon = {
         MissileTorpedo = 9,
         FlakCannon = 10,
         Railgun = 11,
+        Autocannon = 12,
+        IonCannon = 13,
+        ParticleBeam = 14,
+        ArcProjector = 15,
+        SwarmLauncher = 16,
+        Disruptor = 17,
     },
     LaserFamily = {
         Red = 1,
@@ -34,9 +40,34 @@ Enums.Weapon = {
         LaserBolt = 2,
         Flak = 3,
         RailSlug = 4,
+        CannonShell = 5,
+        IonBolt = 6,
+        SwarmMissile = 7,
+        DisruptorWave = 8,
     },
     Beam = {
         Laser = 1,
+        Particle = 2,
+        Arc = 3,
+    },
+    -- How a projectile looks in flight (`ProjectileRenderSystem`, res/shader/fragment/effect/
+    -- projectile_head.glsl and projectile_tail.glsl pick their look by it): the numbers are the
+    -- shaders' style indices.
+    ProjectileStyle = {
+        Bolt = 0,     -- a laser bolt: a hot needle with a short sharp streak
+        Plasma = 1,   -- a churning plasma glob with a fading wake
+        Slug = 2,     -- a hypervelocity slug: a pin-point and a long ionised trail with rings
+        Tracer = 3,   -- a kinetic tracer: a flickering ember and a thin streak
+        Ion = 4,      -- an ion orb: a crackling sphere with arcs and a faint wake
+        Missile = 5,  -- a missile: a burning motor with a smoke trail
+        Torpedo = 6,  -- a torpedo: a pulsing warhead, a heavy motor and a broad trail
+        Wave = 7,     -- a disruptor wave: a spinning ring with a rippling wake
+    },
+    -- How a beam looks (`BeamEntity` picks its fragment shader by it).
+    BeamStyle = {
+        Laser = 0,    -- a coherent beam: effect/beam_draw
+        Particle = 1, -- a particle stream wound in a helix: effect/beam_particle_draw
+        Arc = 2,      -- forked lightning: effect/beam_arc_draw
     },
     Effect = {
         Beam = 1,

@@ -1,0 +1,42 @@
+# Drones
+
+Drones are small crewless craft that a carrier launches at hostile ships near it
+and takes back aboard when the fight is over. They live in `script/Modules/Drones`.
+
+## Pieces
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| `DroneKindDefs` | `Shared/Definitions` | The kinds of drone: hull size and strength, armament, flight profile, how close they orbit and escort. |
+| `DroneBayComponent` | `Modules/Drones/Components` | On a carrier: the drones aboard and out, its engage range, launch, recall and rebuild timings, the hostiles it engages. |
+| `DroneComponent` | `Modules/Drones/Components` | On a drone: its carrier, its slot, its state (escort, engage, return), its target and navigation order. |
+| `DroneSystem` | `Modules/Drones/Systems` | Runs the bays and flies the drones, at PreSim. |
+| `DroneHull` | `Shared/Generation/Hulls/Generators` | The hull generator (`"drone"`): a lofted faceted body, stub fins, one nozzle, a pair of small gun sockets. |
+| `HullStyleDefs` kinds' `Drone` | `Shared/Definitions` | Each style's drone design and its plume. |
+| `ArmamentRecipes.Drone` | `Shared/Definitions/ArmamentRecipeDefs.lua` | Two small guns from the style's doctrine (`drone`). |
+
+A ship kind carries a bay with its `droneBay` field (`ShipKindDefs`; frigates
+carry four strike drones). `SpawnerSystem:spawnAgent` adds the bay.
+
+## Behaviour
+
+- **Bay**: every second (staggered per carrier) the bay scans the targets once
+  for hostiles within its range of the carrier and keeps the nearest three. With
+  any, it launches a drone every `launchS` until all are out; with none for
+  `quietS`, its drones return. A drone lost is rebuilt after `rebuildS`.
+- **Drone**: thinks every half second (staggered) and never scans: it takes its
+  pick among its bay's targets by its slot, so the drones spread over them. It
+  flies navigation orders: a `Follow` slot round the carrier while it escorts,
+  an `Orbit` round its target with its nose on it while it engages (its turrets
+  track and fire by themselves, `WeaponBattery`), a `MoveTo` back to the carrier,
+  where it is taken aboard. A drone that strays past the leash breaks off.
+- **Loss**: a destroyed drone breaks up (the death effects of
+  `WeaponCombatSystem`) and is taken away a second later. A lost carrier leaves
+  its drones to finish their fight; then they go dark.
+
+## Scale
+
+Drones only exist in flight near the camera and only in a fight: a carrier that
+goes virtual (`DormantShipSystem`) takes its drones aboard at once, and a quiet
+bay recalls them. A drone has no crew, economy, job or wreck. The only scan is
+one per bay per second; the drones' flight is the navigation world's.

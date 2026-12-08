@@ -66,6 +66,8 @@ local Ruleset = {
             type = { type = Enums.Gen.Rule.Fixed, value = Enums.Gen.AsteroidRingTypes.Rocky },
             density = { type = Enums.Gen.Rule.Fixed, value = 0.5 },
             width = { type = Enums.Gen.Rule.Fixed, value = 0.1 },
+            -- What the rocks are made of (Config.gen.asteroidProfiles)
+            profile = { type = Enums.Gen.Rule.Fixed, value = "Default" },
             composition = {
                 type = Enums.Gen.Rule.ByType,
                 types = {

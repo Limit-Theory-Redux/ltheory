@@ -150,6 +150,21 @@ function PresenceSystem:forget(entity)
     self.bodies[entity.id] = nil
 end
 
+---Materializes an entity now if it is within `materializeRange` of the camera, without waiting for
+---the next check (something that appears where the camera looks: a wreck left in view).
+---@param entity Entity
+function PresenceSystem:materializeIfSeen(entity)
+    local presence = entity:get(PresenceComponents.Presence)
+    local virtual = entity:get(PresenceComponents.VirtualBody)
+    local eye = observer()
+    if not presence or not virtual or presence.materialized or not eye then return end
+    local p = virtual.position
+    local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
+    if dx * dx + dy * dy + dz * dz <= self.materializeRange * self.materializeRange then
+        self:materialize(entity, presence)
+    end
+end
+
 ---The body of an entity's construct, while it is materialized.
 ---@param entity Entity
 ---@return RigidBody|nil

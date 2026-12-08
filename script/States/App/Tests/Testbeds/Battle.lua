@@ -17,9 +17,15 @@
 --   LTHEORY_BATTLE_REINFORCE  0 to let the fleets wear down instead of replacing losses (default 1)
 --   LTHEORY_BATTLE_HULL       the fighters' hull strength (default: their own), lower for quick kills
 --   LTHEORY_BATTLE_CAMERA     how far the camera follows its ship, in metres (default 4000)
+--   LTHEORY_BATTLE_WEAPON     arm every fighter with this weapon (an `Enums.Weapon.Type` name, say
+--                             IonCannon), to watch one weapon (default: each style's own guns)
+--   LTHEORY_BATTLE_FOLLOW     the kind the camera follows first ("Fighter", "Bomber", "Frigate", or "Drone":
+--                             the first drone out, once one is; default the first ship)
 --   LTHEORY_BATTLE_SIDES      the two sides' faction types (`Enums.FactionType` names; they build in
 --                             their style), default TradingGuild,Marauders
--- Camera: right mouse turns, the wheel zooms.
+--   LTHEORY_CINEMATIC         1 to film the battle with the cinematic camera from the start
+-- Camera: right mouse turns, the wheel zooms; I films the battle with the cinematic camera (Tab:
+-- the next shot).
 
 local Application             = require("States.Application")
 local Registry                = require("Core.ECS.Registry")
@@ -38,6 +44,8 @@ local ConstructManager        = require("Modules.Constructs.Managers.ConstructMa
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
 local OrbitCameraController   = require("Modules.Cameras.Managers.CameraControllers.OrbitCameraController")
+local CinematicDirector       = require("Modules.Cameras.Systems.CinematicDirector")
+local PhotoActions            = require("Input.ActionBindings.PhotoActions")
 local CameraDataComponent     = require("Modules.Cameras.Components.CameraDataComponent")
 -- Required for its event subscriptions: it moves the orbit camera and reads its input.
 local _                       = require("Modules.Cameras.Systems.CameraSystem")
@@ -51,6 +59,7 @@ local _                       = require("Modules.Factions.Systems.CombatAgentSys
 local SpawnerSystem           = require("Modules.Spawning.Systems.SpawnerSystem")
 local WreckSystem             = require("Modules.Salvage.Systems.WreckSystem")
 local Presence                = require("Modules.Presence")
+local Drones                  = require("Modules.Drones")
 local CoreComponents          = require("Modules.Core.Components")
 local PeopleManager           = require("Modules.People.Managers.PeopleManager")
 local PeopleComponents        = require("Modules.People.Components")
@@ -84,29 +93,18 @@ local SIM_STEP_S = 0.05
 -- A metre in game units, for the speeds the log reports.
 local METRE = ScaleConfig:toGameUnits(1, "starSystem")
 local LOG_EVERY_S = 5
+local FOLLOW = os.getenv('LTHEORY_BATTLE_FOLLOW')
+local WEAPON = os.getenv('LTHEORY_BATTLE_WEAPON')
 
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 11
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
 
 function BattleTestbed:onInit()
-    local tuning = Config.game.physics
-    self.world = Physics.Create()
-    self.world:setLengthUnit(tuning.lengthUnit)
-    self.world:setContactNaturalFrequency(tuning.contactNaturalFrequency)
-    self.skybox = Skybox.Create(SEED)
-
-    local star = CelestialEntities.Star(SEED)
-    local transform = star:get(PhysicsComponents.Transform)
-    transform:setScale(ScaleConfig:toGameUnits(STAR_RADIUS_M, "star"))
-    local d = ScaleConfig:toGameUnits(STAR_DISTANCE_M, "starSystem")
-    transform:setPos(Position(-d * 0.6, d * 0.3, d * 0.75))
-    SolarSystemVisualizer:materializeEntity(star, self.world)
-    self.star = star
-
-    Nav.attach(self.world)
-    self.constructs = ConstructManager(Registry, self.world)
-    self.weaponCombat = WeaponCombatSystem(self.world)
-    SpawnerSystem:attach(self.world, self.constructs, { weaponCombat = self.weaponCombat })
+    if WEAPON then
+        require("Shared.Definitions.ArmamentRecipeDefs").armFightersWith(
+            assert(Enums.Weapon.Type[WEAPON], "no weapon type " .. WEAPON))
+    end
+    self:createScene()
 
     -- No credits: neither side buys ships of its own.
     local guild, guildLeader = SpawnerSystem:spawnFaction({ type = SIDES[1], seed = SEED, credits = 0 })
@@ -143,6 +141,38 @@ function BattleTestbed:onInit()
     self:createCamera()
     self.selected = 1
     self:select(1)
+    if FOLLOW then
+        for i, ship in ipairs(self:ships()) do
+            if self.sides[1].kinds[ship.id] == FOLLOW or self.sides[2].kinds[ship.id] == FOLLOW then
+                self:select(i)
+                break
+            end
+        end
+    end
+    if os.getenv("LTHEORY_CINEMATIC") == "1" then CinematicDirector:start() end
+end
+
+---The scene without the fleets: physics, the skybox and its star, navigation, the constructs, weapon
+---combat and the spawner (a testbed built on this one makes its own ships in it).
+function BattleTestbed:createScene()
+    local tuning = Config.game.physics
+    self.world = Physics.Create()
+    self.world:setLengthUnit(tuning.lengthUnit)
+    self.world:setContactNaturalFrequency(tuning.contactNaturalFrequency)
+    self.skybox = Skybox.Create(SEED, true) -- the star below lights the scene
+
+    local star = CelestialEntities.Star(SEED)
+    local transform = star:get(PhysicsComponents.Transform)
+    transform:setScale(ScaleConfig:toGameUnits(STAR_RADIUS_M, "star"))
+    local d = ScaleConfig:toGameUnits(STAR_DISTANCE_M, "starSystem")
+    transform:setPos(Position(-d * 0.6, d * 0.3, d * 0.75))
+    SolarSystemVisualizer:materializeEntity(star, self.world)
+    self.star = star
+
+    Nav.attach(self.world)
+    self.constructs = ConstructManager(Registry, self.world)
+    self.weaponCombat = WeaponCombatSystem(self.world)
+    SpawnerSystem:attach(self.world, self.constructs, { weaponCombat = self.weaponCombat })
 end
 
 ---A ship of `kind` for `side`, on a patrol round the middle: fighters in a block round its start,
@@ -323,7 +353,15 @@ function BattleTestbed:statusLines()
         wrecks = wrecks + 1
         if Presence.System:bodyOf(wreck) then hulks = hulks + 1 end
     end
-    lines[#lines + 1] = string.format("wrecks: %d, %d of them hulks in the scene", wrecks, hulks)
+    local built, pooled, fields = require("Modules.Salvage.Systems.DebrisFieldSystem"):stats()
+    lines[#lines + 1] = string.format("wrecks: %d, %d of them in the scene; debris: %d fields, %d pieces built, %d pooled",
+        wrecks, hulks, fields, built, pooled)
+    local drones, engaging = 0, 0
+    for _, drone in Registry:view(Drones.Components.Drone) do
+        drones = drones + 1
+        if drone:getState() == "engage" then engaging = engaging + 1 end
+    end
+    lines[#lines + 1] = string.format("drones: %d out, %d engaging", drones, engaging)
     return lines
 end
 
@@ -338,6 +376,14 @@ function BattleTestbed:onPostSim(data)
     self:upkeep()
     SubscriberProfile:mark("battle: upkeep", t)
     if self.followed and not Registry:hasEntity(self.followed) then self:select(self.selected) end
+    if FOLLOW == "Drone" and not (self.followedDrone and Registry:hasEntity(self.followedDrone)) then
+        for drone in Registry:view(Drones.Components.Drone) do
+            self.followedDrone = drone
+            self.followed = drone
+            self.camera:setTarget(drone)
+            break
+        end
+    end
     self.frames = self.frames + 1
     self.logClock = self.logClock + data:deltaTime()
     if self.logClock >= LOG_EVERY_S then
@@ -358,13 +404,21 @@ function BattleTestbed:onInput(data)
     for _, action in pairs(Actions) do action:update(dt) end
     if Actions.Next:isPressed() then self:select(self.selected + 1) end
     if Actions.Prev:isPressed() then self:select(self.selected - 1) end
+    PhotoActions.Cinematic:update(dt)
+    PhotoActions.NextShot:update(dt)
+    if PhotoActions.Cinematic:isPressed() then
+        if CinematicDirector:isActive() then CinematicDirector:stop() else CinematicDirector:start() end
+    end
+    if PhotoActions.NextShot:isPressed() then CinematicDirector:nextShot() end
 end
 
 ---@param data EventData
 function BattleTestbed:onRender(data)
+    CinematicDirector:update(data:deltaTime())
     CelestialLightingSystem:update(self.star)
     RenderCoreSystem:render(data)
-    local lines = { "Battle testbed (Left/Right: another ship)" }
+    if CinematicDirector:isActive() then return end
+    local lines = { "Battle testbed (Left/Right: another ship, I: cinematic camera)" }
     for _, line in ipairs(self:statusLines()) do lines[#lines + 1] = line end
     self:immediateUI(function()
         for i, line in ipairs(lines) do

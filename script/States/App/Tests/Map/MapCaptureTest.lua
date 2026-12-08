@@ -1,0 +1,167 @@
+-- Scripted views of the in-game map (doc/script/map.md), for captures and measurements: starts the
+-- Galaxy scenario, opens the map and runs a script of views over the frames, so a capture
+-- (LTHEORY_CAPTURE, LTHEORY_CAPTURE_EXTRA_FRAMES) saves the same views every run. The map steps its
+-- clock by 1/60 s a frame here, so its fades and flights land on the same frames whatever the
+-- frame rate.
+--
+--   LTHEORY_MAP            "<frame>:<actions>;..." with frames counted from the game's first input
+--                          and actions separated by commas (see `ACTIONS` below), e.g.
+--                          "20:open,galaxy,mode=2;80:flat=1;140:mode=4"
+--   LTHEORY_MAP_STATS      every that many frames, log the map's CPU time a frame and the renderer's
+--   LTHEORY_GALAXY_COUNT   an exact number of systems for the galaxy (default: New Game's settings)
+--   LTHEORY_GALAXY_DIMS    2 or 3
+--
+--   ./target/release/ltr Map/MapCaptureTest
+local Scenarios = require('Config.Scenarios')
+local Game      = require('States.App.LTheoryRedux')
+
+---@class MapCaptureTest: LimitTheoryRedux
+local MapCaptureTest = Subclass("MapCaptureTest", Game)
+
+local STATS_EVERY = tonumber(os.getenv('LTHEORY_MAP_STATS') or '')
+local STEP = 1 / 60
+
+-- The Galaxy scenario, with the galaxy's settings from the environment when given.
+local scenario = {}
+for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
+do
+    local count = tonumber(os.getenv('LTHEORY_GALAXY_COUNT') or '')
+    local dims = tonumber(os.getenv('LTHEORY_GALAXY_DIMS') or '')
+    if count or dims then
+        local settings = {}
+        for key, value in pairs(GameState.gen.galaxy) do settings[key] = value end
+        settings.count = count or settings.count
+        settings.dimensions = dims or settings.dimensions
+        scenario.galaxySettings = settings
+    end
+end
+MapCaptureTest.autostartScenario = scenario
+MapCaptureTest.autostartSeed = 19
+
+-- The script: actions by frame.
+local script = {}
+for frame, actions in (os.getenv('LTHEORY_MAP') or ''):gmatch("(%d+):([^;]+)") do script[tonumber(frame)] = actions end
+
+---The farthest system the player's reaches, a long route.
+local function farthest(map)
+    local far, most = nil, -1
+    for id, hops in pairs(map.data.hops) do
+        if hops > most or (hops == most and id < far) then far, most = id, hops end
+    end
+    return far
+end
+
+-- What each action does to the map (`value`: what follows its `=`).
+local ACTIONS = {
+    mode = function(map, value) map:setMode(tonumber(value) or 1) end,
+    view = function(map, value) map:setView(tonumber(value) or 1) end,
+    flat = function(map, value) map:setFlat(value ~= "0") end,
+    search = function(map, value) map:setSearch(value) end,
+    focus = function(map) map:flyTo(map.selected) end,
+    spin = function(map, value) map.spin = tonumber(value) end,
+    galaxy = function(map)
+        local d = map.data
+        map.camera:set(0, d.planeY or 0, 0, (d.radius or 1) * 1.7)
+        map.follow = nil
+    end,
+    system = function(map)
+        local x, y, z = map:systemCenter()
+        map.camera:set(x, y, z, (map.sysRadius or 1) * 3.2)
+        map.follow = nil
+    end,
+    fly = function(map, value)
+        if value == "galaxy" then map:overview() else map:flyTo({ system = map.here }) end
+    end,
+    yaw = function(map, value)
+        local a = math.rad(tonumber(value) or 0)
+        map.camera.yaw, map.camera.yawTarget = a, a
+    end,
+    pitch = function(map, value)
+        local a = math.rad(tonumber(value) or 45)
+        map.camera.pitch, map.camera.pitchTarget = a, a
+    end,
+    dist = function(map, value)
+        local v = tonumber(value) or 1
+        map.camera.dist, map.camera.distTarget = v, v
+    end,
+    zoom = function(map, value)
+        map.camera.dist = map.camera.dist * math.exp(-0.25 * (tonumber(value) or 0))
+        map.camera.distTarget = map.camera.dist
+    end,
+    -- A legend entry's filter, by its place in the list.
+    filter = function(map, value)
+        local mode = map.modes[map.mode]
+        local list = mode.legend and mode.legend(map.data) or {}
+        local entry = list[tonumber(value) or 1]
+        if entry and entry.key ~= nil then map:setFilter(entry.key) end
+    end,
+    -- here, a system id, the first planet or station, else the farthest system.
+    select = function(map, value)
+        if value == "here" then
+            map:select({ system = map.here })
+        elseif value == "planet" or value == "station" then
+            for _, e in ipairs(map.entries) do
+                if e.kind == value then
+                    map:select({ entry = e })
+                    break
+                end
+            end
+        elseif tonumber(value) then
+            map:select({ system = tonumber(value) })
+        elseif map.data.count > 0 then
+            map:select({ system = farthest(map) })
+        end
+    end,
+}
+
+---The game's map, stepped evenly and measured here: its first use wraps it.
+function MapCaptureTest:map()
+    local map = Game.map(self)
+    if map.captureWrapped then return map end
+    map.captureWrapped = true
+    local prepare, draw = map.prepare, map.draw
+    local stats = { frames = 0, cpu = 0 }
+    function map.prepare(m, _)
+        local clock = TimeStamp.Now()
+        if m.spin then m.camera.yawTarget = m.camera.yawTarget + m.spin * STEP end
+        prepare(m, STEP)
+        stats.cpu = stats.cpu + clock:getElapsed()
+    end
+    function map.draw(m, w, h)
+        local clock = TimeStamp.Now()
+        draw(m, w, h)
+        stats.cpu = stats.cpu + clock:getElapsed()
+        stats.frames = stats.frames + 1
+        if STATS_EVERY and stats.frames >= STATS_EVERY then
+            local d, f = m.data, m.frame or {}
+            Log.Info("MAP_STATS systems=%d links=%d bodies=%d orbits=%d map_cpu_ms=%.3f render_thread_ms=%.2f gpu_ms=%.2f",
+                d.count, d.graph and #d.graph.links or 0, f.bodies or 0, f.orbits or 0,
+                stats.cpu * 1000 / stats.frames, tonumber(Renderer:statsFrameTimeUs()) / 1000,
+                Renderer:statsGpuAvailable() and tonumber(Renderer:statsGpuTotalUs()) / 1000 or -1)
+            stats.frames, stats.cpu = 0, 0
+        end
+    end
+    return map
+end
+
+---Runs the script's actions of this frame: `open` and `close` open and close the map, the rest act on it.
+function MapCaptureTest:onInput(data)
+    Game.onInput(self, data)
+    if not self.playerShip or self.historyTimelapse then return end
+    self.scriptFrame = (self.scriptFrame or 0) + 1
+    local actions = script[self.scriptFrame]
+    if not actions then return end
+    Log.Info("MapCaptureTest frame %d: %s", self.scriptFrame, actions)
+    if actions:find("open") and self.mapMode ~= 2 then self:setMapMode(2) end
+    local map = self:map()
+    for act in actions:gmatch("[^,]+") do
+        local key, value = act:match("^%s*([%w_]+)=?(.-)%s*$")
+        if key == "close" then
+            self:setMapMode(0)
+        elseif ACTIONS[key] then
+            ACTIONS[key](map, value)
+        end
+    end
+end
+
+return MapCaptureTest

@@ -1,0 +1,295 @@
+local CivRates = require("Shared.History.CivRates")
+local NameCulture = require("Shared.History.NameCulture")
+
+-- Design: doc/script/history.md
+
+---Lifts a history's present (`CivModel`) into a star system's planned economy (`EconomyLayout`). The
+---system is the galaxy's start system when the history ran on the game's galaxy (the history shares its
+---ids); without a galaxy, the history's most developed system stands in for it. The factions present
+---there become the system's factions:
+--- - **Factions:** each one present (its holding) becomes a faction of the layout with the history's name,
+---   of the live kind its polity reads as, the largest first. A system no faction holds is settled by
+---   the factions of the nearest held systems, each with a foothold.
+--- - **Stations:** the layout's station kinds (its chain, in the order the planner dealt them) are scaled
+---   by the system's held stations against the measured system's nine (at most `MAX_SCALE`), and dealt
+---   to the factions by their holdings: each station to the faction furthest below its share, so the
+---   largest holds the chain's core.
+--- - **Ships:** haulers and miners by its live stations at the layout's rate a station, as far as its
+---   fleet there fills its stations' needs; fighters likewise, and its ships past those needs (a war
+---   fleet) as more fighters. A faction present with ships only gathers them at a place of its own.
+--- - **Relations:** between each two of them, from the history's: at war (hostile), or at peace from
+---   friendly to cool by their tension, never better than wary within a treaty's years.
+--- - **Credits:** days of its tax here, by how full the history left its treasury (a history's treasury
+---   holds years; a live one spends as it earns).
+---Plain data, like the model.
+---@class HistorySeeder
+local Seeder = {}
+
+-- The stations of the measured system (`CivRates`), which the layouts are planned for.
+local PLANNED_STATIONS = 9
+-- The most the history scales the planned economy by. The live economy is measured at the planned
+-- size; a long history's most developed system would triple it, at a size nothing has measured.
+local MAX_SCALE = 1.5
+-- The fewest live stations a seeded system has.
+local MIN_STATIONS = 3
+-- The most fighters a faction starts with: this many a ship of its others, and at least this many.
+local FIGHTERS_PER_SHIP, MIN_FIGHTER_CAP = 2, 6
+-- The live faction kind (`Enums.FactionType`) a polity reads as.
+local KIND_OF_POLITY = {
+    Compact = "DemocraticUnion", Concord = "DemocraticUnion", League = "DemocraticUnion", Republic = "DemocraticUnion",
+    Union = "DemocraticUnion", Assembly = "DemocraticUnion", Commonwealth = "DemocraticUnion", Covenant = "TribalUnion",
+    Dominion = "Empire", Hegemony = "Empire", Ascendancy = "Empire", Mandate = "Empire", Throne = "Kingdom",
+    Directorate = "Corporation", Syndicate = "TradingGuild",
+}
+-- Dispositions (-1..1, `FactionManager`): at war, the relation and the baseline it holds to; at peace,
+-- from friendly with no tension to cool at the tension of a war (never hostile), and at most wary
+-- within a treaty's years.
+local WAR_DISPOSITION, WAR_BASELINE = -0.8, -0.6
+local PEACE_BEST, PEACE_WORST, TREATY_BEST, TREATY_YEARS = 0.4, -0.3, 0.1, 30
+
+---The history's systems by how developed they are, most stations held first (controlled ones only;
+---stations no one holds don't count).
+---@param model CivModel
+---@return CivSystem[]
+function Seeder.developed(model)
+    local list, held = {}, {}
+    for _, s in ipairs(model.systems) do
+        if s.owner then
+            local n = 0
+            for _, h in ipairs(s.holdings) do n = n + h.stations end
+            if n > 0 then list[#list + 1], held[s] = s, n end
+        end
+    end
+    table.sort(list, function(a, b)
+        if held[a] ~= held[b] then return held[a] > held[b] end
+        return a.id < b.id
+    end)
+    return list
+end
+
+---The faction's stations across the history, and the systems it controls.
+---@param model CivModel
+---@param factionId integer
+---@return number stations, integer systems
+local function holdingsOf(model, factionId)
+    local stations, systems = 0, 0
+    for _, entry in ipairs(model:holdingsByFaction()[factionId] or {}) do stations = stations + entry[2].stations end
+    for _, s in ipairs(model.systems) do
+        if s.owner == factionId then systems = systems + 1 end
+    end
+    return stations, systems
+end
+
+---The factions present in the system, largest first, as { faction, stations, fleet }. A system no living
+---faction holds stations in takes the factions of the nearest systems that are held (by links), up to
+---`model.maxHolders` of them, each with a station's foothold.
+---@param model CivModel
+---@param system CivSystem
+---@return { faction: CivFaction, stations: number, fleet: number }[] present, boolean settled
+local function presentIn(model, system)
+    local present = {}
+    local held = false
+    for _, h in ipairs(system.holdings) do
+        local f = model.factions[h.faction]
+        if f.alive and (h.stations > 0 or h.fleet >= 1) then
+            present[#present + 1] = { faction = f, stations = h.stations, fleet = h.fleet }
+            if h.stations > 0 then held = true end
+        end
+    end
+    if held then return present, false end
+    -- No one holds it: the neighbours come, nearest first, in link order.
+    present = {}
+    local seen, frontier, taken = { [system.id] = true }, { system.id }, {}
+    while #frontier > 0 and #present < model.maxHolders do
+        local further = {}
+        for _, id in ipairs(frontier) do
+            for _, n in ipairs(model.systems[id].links) do
+                if not seen[n] then
+                    seen[n] = true
+                    further[#further + 1] = n
+                    local owner = model.systems[n].owner
+                    if owner and not taken[owner] and #present < model.maxHolders then
+                        taken[owner] = true
+                        present[#present + 1] = { faction = model.factions[owner], stations = 1, fleet = CivRates.fleetPerStation }
+                    end
+                end
+            end
+        end
+        frontier = further
+    end
+    return present, true
+end
+
+---The plans' stations, all factions', in the order the planner dealt them: round the factions in turn.
+---@param plans LayoutFaction[]
+---@return LayoutStation[]
+local function chainOf(plans)
+    local out, round = {}, 1
+    while true do
+        local any = false
+        for _, plan in ipairs(plans) do
+            local station = plan.stations[round]
+            if station then out[#out + 1], any = station, true end
+        end
+        if not any then return out end
+        round = round + 1
+    end
+end
+
+---The stations scaled to `count`: the first `count`, or all of them and then their kinds again in turn,
+---each further one placed by the same planet at an angle further round.
+---@param stations LayoutStation[]
+---@param count integer
+---@return LayoutStation[]
+local function scaledStations(stations, count)
+    local out = {}
+    for i = 1, count do
+        local base = stations[(i - 1) % #stations + 1]
+        local place = DeepClone(base)
+        local round = math.floor((i - 1) / #stations)
+        if round > 0 then place.angleDeg = (place.angleDeg or 0) + 37 * round end
+        out[i] = place
+    end
+    return out
+end
+
+---The live kind of a history faction, from its polity's word.
+---@param faction CivFaction
+---@return integer kind An `Enums.FactionType`
+function Seeder.kindOf(faction)
+    local polity = faction.culture and faction.culture.polity
+    return Enums.FactionType[KIND_OF_POLITY[polity] or "DemocraticUnion"]
+end
+
+---The live disposition between two history factions, and the baseline it drifts back to.
+---@param model CivModel
+---@param a integer
+---@param b integer
+---@return number disposition, number baseline, boolean war
+function Seeder.disposition(model, a, b)
+    local r = model.relations[model.pairKey(a, b)]
+    if not r then return PEACE_BEST, PEACE_BEST, false end
+    if r.war then return WAR_DISPOSITION, WAR_BASELINE, true end
+    local tension = math.min(1, math.max(0, r.tension / model.rates.warAt))
+    local d = PEACE_BEST + (PEACE_WORST - PEACE_BEST) * tension
+    if model.year - r.treaty < TREATY_YEARS then d = math.min(d, TREATY_BEST) end
+    return d, d, false
+end
+
+---The system a game's star system takes: the galaxy's start, `systemId`, when there is one; else the
+---history's most developed system.
+---@param model CivModel
+---@param systemId integer|nil
+---@return CivSystem|nil
+function Seeder.systemFor(model, systemId)
+    if systemId and model.systems[systemId] then return model.systems[systemId] end
+    return Seeder.developed(model)[1]
+end
+
+---@class HistorySeeded
+---@field system CivSystem The history's system the star system is
+---@field factions { faction: CivFaction, stations: integer, haulers: integer, miners: integer, fighters: integer }[] The history's factions in it, in the layout's order
+---@field relations { a: integer, b: integer, disposition: number, baseline: number, war: boolean }[] Between them, by index
+---@field settled boolean Whether no one held it, and the neighbours' factions came
+---@field scale number Its held stations against the measured nine
+---@field faction CivFaction The largest of them
+---@field factionSystems integer The systems the largest controls in the history
+
+---A layout for the star system that takes the history's present.
+---@param model CivModel A history that has run
+---@param layout EconomyLayout The system's planned economy (not changed)
+---@param systemId integer|nil The star system's id in the galaxy the history ran on (`GalaxyGraph.start`);
+---nil without a galaxy
+---@return EconomyLayout seeded, HistorySeeded|nil taken Nil when the history has nothing to give it
+function Seeder.seed(model, layout, systemId)
+    local system = Seeder.systemFor(model, systemId)
+    if not system or #layout.factions == 0 then return DeepClone(layout), nil end
+    local present, settled = presentIn(model, system)
+    if #present == 0 then return DeepClone(layout), nil end
+    local seeded = DeepClone(layout)
+    local plans = layout.factions
+
+    -- The layout's rates a station, and its chain.
+    local planned, haulers, miners, fighters = 0, 0, 0, 0
+    for _, plan in ipairs(plans) do
+        planned = planned + #plan.stations
+        haulers, miners, fighters = haulers + (plan.haulers or 0), miners + (plan.miners or 0), fighters + (plan.fighters or 0)
+    end
+    planned = math.max(planned, 1)
+    local perStation = { haulers / planned, miners / planned, fighters / planned }
+    local held = 0
+    for _, p in ipairs(present) do held = held + p.stations end
+    held = math.max(held, 1e-6)
+    local scale = math.min(held / PLANNED_STATIONS, MAX_SCALE)
+    local total = math.max(MIN_STATIONS, math.floor(planned * scale + 0.5))
+    local stations = scaledStations(chainOf(plans), total)
+    -- Live ships a history ship: live stations a history station, at the layout's ships a station,
+    -- over the history's ships a station.
+    local shipsPerShip = total / held * (perStation[1] + perStation[2] + perStation[3]) / CivRates.fleetPerStation
+
+    -- Each station to the faction furthest below its share (ties to the larger); a faction that holds a
+    -- station's worth or more gets one first.
+    local counts, quotas = {}, {}
+    for i, p in ipairs(present) do counts[i], quotas[i] = 0, total * p.stations / held end
+    local owners = {}
+    for j = 1, total do
+        local best, bestGap = 1, -math.huge
+        for i, p in ipairs(present) do
+            local gap = quotas[i] - counts[i]
+            if counts[i] == 0 and p.stations >= 0.5 then gap = gap + total end
+            if gap > bestGap then best, bestGap = i, gap end
+        end
+        counts[best] = counts[best] + 1
+        owners[j] = best
+    end
+
+    seeded.factions = {}
+    local taken = { system = system, factions = {}, settled = settled, scale = scale, faction = present[1].faction }
+    local baseSeed = plans[1].seed
+    for i, p in ipairs(present) do
+        local f = p.faction
+        local plan = { type = Seeder.kindOf(f), name = NameCulture.shortName(f.name), history = f.id,
+            seed = (baseSeed + f.id * 7919) % 2147483647, stations = {} }
+        for j = 1, total do
+            if owners[j] == i then plan.stations[#plan.stations + 1] = stations[j] end
+        end
+        local n = #plan.stations
+        -- Its fleet here against what its stations here call for (`fleetPerStation`); ships past that
+        -- are a war fleet, fighters.
+        local needed = p.stations * CivRates.fleetPerStation
+        local filled = needed > 0 and math.min(1, p.fleet / needed) or 0
+        plan.haulers = n > 0 and math.max(1, math.floor(n * perStation[1] * filled + 0.5)) or 0
+        plan.miners = n > 0 and math.max(1, math.floor(n * perStation[2] * filled + 0.5)) or 0
+        local extra = math.max(0, p.fleet - needed) * shipsPerShip
+        local cap = math.max(MIN_FIGHTER_CAP, FIGHTERS_PER_SHIP * (plan.haulers + plan.miners))
+        plan.fighters = math.min(cap, math.floor(n * perStation[3] * filled + extra + 0.5))
+        if f.wars > 0 then plan.fighters = math.max(plan.fighters, 1) end
+        if n == 0 then
+            -- Ships alone: they gather by the first station's planet, at an angle of their own.
+            plan.fighters = math.max(1, plan.fighters)
+            plan.place = { planet = stations[1] and stations[1].planet or 1, angleDeg = 90 + 53 * i, radii = 5, heightRadii = 1.5 }
+        end
+        -- Credits in the live economy's terms: days of its tax here, by how full its coffers are.
+        local factionStations = holdingsOf(model, f.id)
+        local full = f.treasury / math.max(factionStations * CivRates.stationTax * CivRates.treasuryYears, 1)
+        plan.credits = math.floor(math.max(20000,
+            math.min(1, full) * math.max(p.stations, 1) * CivRates.stationTax / 365 * CivRates.seedTreasuryDays))
+        seeded.factions[i] = plan
+        taken.factions[i] = { faction = f, stations = n, haulers = plan.haulers, miners = plan.miners, fighters = plan.fighters }
+    end
+    -- Their relations, by plan index.
+    seeded.relations = {}
+    for i = 1, #present - 1 do
+        for j = i + 1, #present do
+            local d, baseline, war = Seeder.disposition(model, present[i].faction.id, present[j].faction.id)
+            seeded.relations[#seeded.relations + 1] = { a = i, b = j, disposition = d, baseline = baseline, war = war }
+        end
+    end
+    taken.relations = seeded.relations
+    seeded.history = { system = system.id, name = system.name, year = model.year }
+    local _, systems = holdingsOf(model, taken.faction.id)
+    taken.factionSystems = systems
+    return seeded, taken
+end
+
+return Seeder

@@ -152,25 +152,46 @@ local interfaceTab = flatten {
         function(v) GameState.ui.showIndicatorNames = v end),
     UIComponent.MenuSlider {
         x = 790, y = 92, label = "Mouse Sensitivity",
-        toolTip = "How far the ship and the free and map cameras turn when you move the mouse.\n50% is the default.",
+        toolTip = "How far a mouse movement aims: the first-person view, steering under the travel drive,\nand the free and map cameras. 50% is the default.",
         min = 0.05, max = 1, increment = 0.05, format = percent,
         get = function() return GameState.input.mouseSensitivity end,
         set = function(v) GameState.input.mouseSensitivity = v end
     },
     UIComponent.MenuSlider {
-        x = 790, y = 192, label = "UI Scale",
+        x = 790, y = 192, label = "Steering Sensitivity",
+        toolTip = "How fast the ship turns, in every flight view: at 50% (the default) the cursor\nat the screen's edge turns a fighter 90° a second; 100% doubles every turn.",
+        min = 0.05, max = 1, increment = 0.05, format = percent,
+        get = function() return GameState.input.steeringSensitivity end,
+        set = function(v) GameState.input.steeringSensitivity = v end
+    },
+    UIComponent.MenuSlider {
+        x = 790, y = 292, label = "Steering Curve",
+        toolTip = "How gentle the steering is near the centre, for fine aiming.\n0% turns in proportion to the cursor's distance; higher keeps small\nmovements slow and still turns fully at the edge.",
+        min = 0, max = 1, increment = 0.05, format = percent,
+        get = function() return GameState.input.steeringCurve end,
+        set = function(v) GameState.input.steeringCurve = v end
+    },
+    UIComponent.MenuSlider {
+        x = 790, y = 392, label = "Roll Sensitivity",
+        toolTip = "How fast Q and E (or the triggers) roll the ship: at 50% (the default) a full\nroll takes 5 seconds; 100% doubles the roll rate.",
+        min = 0.05, max = 1, increment = 0.05, format = percent,
+        get = function() return GameState.input.rollSensitivity end,
+        set = function(v) GameState.input.rollSensitivity = v end
+    },
+    UIComponent.MenuSlider {
+        x = 790, y = 492, label = "UI Scale",
         toolTip = "The size of the in-game HUD. At 100% it fits the window's height.\nThe menus fit themselves to the window.",
         min = 0.5, max = 1.5, increment = 0.05, format = percent,
         get = function() return GameState.ui.hudScale end,
         set = function(v) GameState.ui.hudScale = v end
     },
-    dropdownRow(886, 380, 260, "HUD Style", {
+    dropdownRow(886, 600, 260, "HUD Style", {
         toolTip = "Switches between HUD display styles.\nNOTE: not used by the current HUD yet.",
         selections = Enums.HudStyleNames,
         getIndex = function() return GameState.ui.hudStyle end,
         setIndex = function(i) GameState.ui.hudStyle = i end
     }),
-    dropdownRow(886, 442, 260, "Cursor Style", {
+    dropdownRow(886, 662, 260, "Cursor Style", {
         toolTip = "Switch between game pointers.\nNOTE: This function is not yet fully implemented.",
         selections = Enums.CursorStyleNames,
         getIndex = function() return GameState.ui.cursorStyle end,
@@ -283,21 +304,28 @@ local graphicsTab = flatten {
             UserSettings.applyFov()
         end
     },
-    checkRow(272, 456, "Vertical Sync",
+    UIComponent.MenuSlider {
+        x = 160, y = 436, label = "Space Haze",
+        toolTip = "How thick the haze between you and distant things is:\nhow far planets, stations and ships sink into the nebula's colour.\n100% is the default.",
+        min = 0, max = 2, increment = 0.05, format = percent,
+        get = function() return GameState.render.spaceHaze end,
+        set = function(v) GameState.render.spaceHaze = v end
+    },
+    checkRow(272, 562, "Vertical Sync",
         "Waits for the screen's refresh before showing a frame:\nno tearing, but the frame rate is capped to the refresh rate.",
         function() return GameState.render.vsync end,
         function(v)
             GameState.render.vsync = v
             UserSettings.applyVsync()
         end),
-    checkRow(272, 518, "Smoothing",
+    checkRow(272, 624, "Smoothing",
         "Smooths jagged edges (FXAA). Cheap; supersampling smooths them better.",
         function() return GameState.render.smoothing end,
         function(v)
             GameState.render.smoothing = v
             UserSettings.applyPostFx()
         end),
-    checkRow(272, 580, "Bloom",
+    checkRow(272, 686, "Bloom",
         "The glow around bright light sources.",
         function() return GameState.render.bloom end,
         function(v)
@@ -342,6 +370,12 @@ local graphicsTab = flatten {
         "The travel drive's ring in front of the ship, its streaks,\nand the blink when you leave travel mode."),
     speedRow(614, "Space Dust", "speedDust",
         "Specks of dust streaking past, so you can see how fast you fly.\nIn travel mode the drive pushes them aside."),
+    dropdownRow(972, 780, 260, "Asteroid Detail", {
+        toolTip = "Small rocks, gravel and dust round you inside an asteroid field.\nLower draws fewer of them, more simply.",
+        selections = names(UserSettings.asteroidDetails),
+        getIndex = function() return GameState.render.asteroidDetail end,
+        setIndex = function(index) GameState.render.asteroidDetail = index end
+    }),
     UIComponent.MenuSlider {
         x = 700, y = 676, label = "Speed Effects Strength",
         toolTip = "Scales all the speed effects above together.\n100% is the default.",
@@ -480,8 +514,16 @@ local tabs = { interfaceTab, hudTab, graphicsTab, audioTab, keybindingTab }
 
 -- SCREEN
 
+-- Where Back leads: the main menu's Main screen, unless the screen was opened
+-- from somewhere else (`SettingsView:openFrom`, the in-game pause menu).
+local leaveTo
+
 local function switchToMainScreen()
-    UIRouter:getCurrentPage():setView("Main")
+    if leaveTo then
+        leaveTo()
+    else
+        UIRouter:getCurrentPage():setView("Main")
+    end
 end
 
 local function save()
@@ -496,6 +538,30 @@ local function back()
     else
         switchToMainScreen()
     end
+end
+
+--- Back from the screen (the Back button; in game also Escape): leaves it, or
+--- first asks about unsaved changes. With the question open, closes it.
+function SettingsView:back()
+    if confirmBack then
+        confirmBack = false
+    else
+        back()
+    end
+end
+
+--- Open the screen on `page` with Back leading to `leave()` rather than the
+--- main menu: the in-game pause menu opens it this way (LimitTheoryRedux).
+---@param page UIPage the page the screen shows on (it holds this view too)
+---@param leave fun() called when the player leaves the screen
+function SettingsView:openFrom(page, leave)
+    leaveTo = leave
+    page:setView(self.name)
+end
+
+--- Back on the main menu, Back leads to its Main screen again.
+function SettingsView:clearOpenedFrom()
+    leaveTo = nil
 end
 
 -- The "unsaved changes" modal, centred.

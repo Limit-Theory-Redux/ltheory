@@ -98,6 +98,13 @@ local ShipActions = {
     }),
 
     ---@type ActionBinding
+    Salvage = ActionBinding({
+        label = "Salvage wreck (hold)", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardV) },
+        gamepad = { Control.Single(Button.GamepadRightThumb) },
+    }),
+
+    ---@type ActionBinding
     TravelDrive = ActionBinding({
         label = "Travel drive", group = "Flight",
         keyboard = { Control.Single(Button.KeyboardT) },

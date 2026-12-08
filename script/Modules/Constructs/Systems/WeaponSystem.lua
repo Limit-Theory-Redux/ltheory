@@ -15,6 +15,7 @@ local ffi = require("ffi")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local WeaponResolver = require("Shared.Content.WeaponResolver")
 local PointLightEffectEntity = require("Modules.Constructs.Entities.PointLightEffectEntity")
+local ProjectileRenderSystem = require("Modules.Constructs.Systems.ProjectileRenderSystem")
 local PhysicsComponents = require("Modules.Physics.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
@@ -1823,7 +1824,12 @@ function WeaponSystem:updateFromTracking(state)
                     control.shotSerial = control.shotSerial + 1
                     self:spawnFiringLight(state, mount, weapon, control.shotSerial)
                     rearm(mount.component, weapon)
-                    state:spawnProjectile(mount, mount.component.fireSolution, weapon, control.shotSerial)
+                    -- A point-defense beam (an arc projector) strikes; the others fire shots.
+                    if weapon.effect.kind == Enums.Weapon.Effect.Beam then
+                        state:spawnBeam(mount, mount.component.fireSolution, weapon, control.shotSerial)
+                    else
+                        state:spawnProjectile(mount, mount.component.fireSolution, weapon, control.shotSerial)
+                    end
                     -- Exclude this mount from the shared battery plan so it cannot
                     -- be fired twice in one update.
                     fireable[mountId] = nil
@@ -1907,6 +1913,11 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
             origin.x + direction.x * muzzleOffset,
             origin.y + direction.y * muzzleOffset,
             origin.z + direction.z * muzzleOffset)
+    end
+
+    -- The flash itself: a burst and a cone at the muzzle (projectile weapons; a beam is its own).
+    if direction and weapon.effect and weapon.effect.kind == Enums.Weapon.Effect.Projectile then
+        ProjectileRenderSystem:addMuzzleFlash(mount.entity, origin, direction, presentation)
     end
 
     local entity = PointLightEffectEntity(shotSerial, {

@@ -198,12 +198,31 @@ function Renderer:swapBuffers() end
 ---@param starDir Vec3f
 function Renderer:setCamera(view, proj, starDir) end
 
+-- Set the strength of the space haze (the fog, its glow and the veil over
+-- the backdrop; `res/shader/include/space_fog.glsl`) of the passes that
+-- begin from now on (and of the open pass): 1 is the shaders' own, 0 none.
+---@param strength number
+function Renderer:setSpaceHaze(strength) end
+
+-- Set the star's light colour the shaders read (the haze's glow on what
+-- is drawn after the lighting composite: rings, atmospheres) for the
+-- passes that begin from now on (and the open pass).
+---@param color Vec3f
+function Renderer:setStarLight(color) end
+
 -- Set the environment cube maps (`envMap` and `irMap` of group 0) of the
 -- passes that begin from now on (and of the open pass). Replaces
 -- the old per-shader `envMap`/`irMap` variables.
 ---@param envMap TexCube
 ---@param irMap TexCube
 function Renderer:setEnvironment(envMap, irMap) end
+
+-- Set the space fog's froxel grid (`fogGrid` of group 0,
+-- `res/shader/include/fog_grid.glsl`) of the passes that begin from now
+-- on (and of the open pass). Without one, shaders read the default white
+-- texture: no-fog frames bind a grid that holds no fog instead.
+---@param grid Tex2D
+function Renderer:setFogGrid(grid) end
 
 -- Create a bind group from `desc`; bind it in a pass with
 -- `pass:setBindGroup(group, bindGroup)`. It is released when the returned

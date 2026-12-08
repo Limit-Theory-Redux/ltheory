@@ -10,6 +10,7 @@ local FrameScheduler = require("Shared.Tools.FrameScheduler")
 -- The frame stages a fixed step (`Application.fixedSimStepS`) applies to and runs again (made on first
 -- use: the engine's `FrameStage` is there by then).
 local SIM_STAGES = nil
+local RENDER_STAGES = nil
 
 ---An event of a simulation stage under a fixed step: what an `EventData` answers, with the step as
 ---its time.
@@ -121,9 +122,12 @@ function Application:eventLoop()
     -- are delivered once, as the bus gives them.
     local step = self.fixedSimStepS
     local replay = step and {} or nil
-    if step and not SIM_STAGES then
+    if not SIM_STAGES then
         SIM_STAGES = { [FrameStage.PreSim] = true, [FrameStage.Sim] = true, [FrameStage.PostSim] = true }
+        RENDER_STAGES = { [FrameStage.PreRender] = true, [FrameStage.Render] = true, [FrameStage.PostRender] = true }
     end
+    -- A held simulation (`GameState:HoldSim`) skips its stages from the moment it is held; input
+    -- and rendering run.
     local eventData, payload = EventBus:nextEvent()
     while eventData ~= nil do
         -- EventBus:unsubscribe drops the Lua handler at once, but the bus only
@@ -131,8 +135,17 @@ function Application:eventLoop()
         -- this frame can still deliver events for a tunnel that has no handler.
         local tunnelId = eventData:tunnelId()
         local tunnel = EventTunnels[tunnelId]
+        local stage = tunnel and eventData:frameStage()
+        if tunnel and GameState.simHolds > 0 and SIM_STAGES[stage] then
+            tunnel = nil
+        end
+        -- A held scene (`GameState:HoldScene`): its render stages reach the application alone, and
+        -- what runs whatever the scene.
+        if tunnel and GameState.sceneHolds > 0 and RENDER_STAGES[stage] then
+            local owner = EventTunnelOwners[tunnelId]
+            if owner ~= self and not (owner and owner.runsWithoutScene) then tunnel = nil end
+        end
         if tunnel then
-            local stage = eventData:frameStage()
             if step and SIM_STAGES[stage] then
                 if payload == nil then replay[#replay + 1] = { tunnelId = tunnelId, stage = stage } end
                 self:callTunnel(tunnelId, tunnel, FixedStepEvent(step, stage, tunnelId), payload)
@@ -142,7 +155,7 @@ function Application:eventLoop()
         end
         eventData, payload = EventBus:nextEvent()
     end
-    if replay then
+    if replay and GameState.simHolds == 0 then
         for _ = 2, self.simStepsPerFrame or 1 do
             for _, entry in ipairs(replay) do
                 local tunnel = EventTunnels[entry.tunnelId]
@@ -273,7 +286,7 @@ function Application:onPreRender(data)
         self.timeScale = 1.0
     end
 
-    if Input:isDown(Bindings.TimeAccel) then
+    if Input:isDown(Bindings.TimeAccel) and not self:capturesText() then
         self.timeScale = GameState.debug.timeAccelFactor
     end
 
@@ -540,6 +553,9 @@ end
 function Application:handleAppInput()
     if ShaderErrorOverlay:handleInput() then return true end
 
+    -- While something takes typed text, the hotkeys on letters leave them to it.
+    local typing = self:capturesText()
+
     if Input:isKeyboardAltDown() and Input:isPressed(Button.KeyboardQ) then self:quit() end
     if Input:isPressed(Bindings.Exit) then self:quit() end
 
@@ -553,11 +569,11 @@ function Application:handleAppInput()
 
     if Input:isPressed(Bindings.ToggleFullscreen) then self:toggleFullscreen() end
 
-    if Input:isPressed(Bindings.Pause) and GameState:GetCurrentState() == Enums.GameStates.InGame then
+    if not typing and Input:isPressed(Bindings.Pause) and GameState:GetCurrentState() == Enums.GameStates.InGame then
         self:togglePause()
     end
 
-    if not Gui:hasActiveInput() then
+    if not typing and not Gui:hasActiveInput() then
         if Input:isPressed(Bindings.ToggleWireframe) then
             GameState.debug.physics.drawWireframes = not GameState.debug.physics.drawWireframes
         end
@@ -573,6 +589,13 @@ function Application:handleAppInput()
         GameState.render.uiCanvas:input()
     end
 
+    return false
+end
+
+--- Whether something drawn by the app itself is taking typed text (a text field of the GUI says so
+--- through `Gui:hasActiveInput`): the app's letter hotkeys then stay out of its way.
+---@return boolean
+function Application:capturesText()
     return false
 end
 

@@ -129,6 +129,11 @@ function RigidBody:getVelocity(result) end
 ---@param result Vec3f [out]
 function RigidBody:getVelocityA(result) end
 
+-- The moments of inertia of this object's own collider about its principal axes: its local
+-- x, y and z axes once its mass is set axis-aligned.
+---@param result Vec3f [out]
+function RigidBody:getInertiaLocal(result) end
+
 -- Sets the body's linear and angular velocity (world axes), waking it: a body that comes back
 -- into the world moving as something else moved it (a ship that was virtual), or at rest.
 ---@param linear Vec3f
