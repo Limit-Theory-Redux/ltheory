@@ -950,6 +950,24 @@ end
 --- Remove what a game built: the scenario's things, the stations, the star
 --- system and (unless kept) the player's ship.
 ---@param keepShip boolean|nil
+--- Destroys `entity` with its children, its children's subtrees first, each its own step
+--- (`FrameScheduler:checkpoint` between them): a universe's star system, its planets, their moons.
+---@param entity Entity
+local function destroyByParts(entity)
+    local children = entity:get(CoreComponents.Children)
+    if children then
+        local list = {}
+        for child in children:iterChildren() do list[#list + 1] = child end
+        for _, child in ipairs(list) do
+            if Registry:hasEntity(child) then destroyByParts(child) end
+        end
+    end
+    if Registry:hasEntity(entity) then
+        Registry:destroyEntity(entity, Enums.Registry.EntityDestroyMode.DestroyChildren)
+    end
+    FrameScheduler:checkpoint()
+end
+
 function LimitTheoryRedux:destroyScene(keepShip)
     -- Their cameras go with the scene
     PhotoModeSystem:reset()
@@ -983,11 +1001,15 @@ function LimitTheoryRedux:destroyScene(keepShip)
         self.player:setOrbitTarget(nil)
     end
 
+    -- Run as a task (a jump tears the system down behind its lane), the teardown goes over frames
+    -- (`FrameScheduler:checkpoint`); called directly, at once.
     for i = #(self.sceneEntities or {}), 1, -1 do
         self:removeSceneEntity(self.sceneEntities[i].entity)
+        FrameScheduler:checkpoint()
     end
     for i = #(self.sceneConstructs or {}), 1, -1 do
         self:removeSceneConstruct(self.sceneConstructs[i])
+        FrameScheduler:checkpoint()
     end
 
     for _, station in ipairs(self.stations or {}) do
@@ -996,11 +1018,12 @@ function LimitTheoryRedux:destroyScene(keepShip)
             self.world:removeRigidBody(rbCmp:getRigidBody())
         end
         Registry:destroyEntity(station, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        FrameScheduler:checkpoint()
     end
     self.stations = {}
 
     if self.universe then
-        Registry:destroyEntity(self.universe, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        destroyByParts(self.universe)
         self.universe = nil
     end
 
