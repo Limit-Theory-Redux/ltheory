@@ -289,11 +289,14 @@ function HudProfile.differsFrom(snapshot)
     return HudProfile.snapshot() ~= snapshot
 end
 
---- Puts the profile in use back as it was in `snapshot`.
+--- Puts the profile in use back as it was in `snapshot`; `back` then forgets
+--- a previous mode that is the mode in use again.
 ---@param snapshot string from `HudProfile.snapshot`
 function HudProfile.restore(snapshot)
     local profile = HudProfile.decode(snapshot)
-    if profile then current, dirty = profile, true end
+    if not profile then return end
+    current, dirty = profile, true
+    if previous == profile.mode then previous = nil end
 end
 
 --- The modes' ids, in their order (read-only).

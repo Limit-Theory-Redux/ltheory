@@ -159,6 +159,11 @@ function HudModesTest:onInit()
     HudProfile.setMode("travel")
     check(HudProfile.back() and HudProfile.modeInUse() == "combat" and readMode() == "combat", "back")
     check(HudProfile.back() and HudProfile.modeInUse() == "travel", "back again: the other one")
+    local before = HudProfile.snapshot()
+    HudProfile.setMode("combat")
+    HudProfile.restore(before)
+    check(HudProfile.modeInUse() == "travel" and HudProfile.previousMode() == nil,
+        "a restore forgets a previous mode that's in use again")
 
     check(HudProfile.show("edge-markers", "roaming") == "hidden"
         and HudProfile.show("edge-markers", "combat") == "always", "shows per mode")
