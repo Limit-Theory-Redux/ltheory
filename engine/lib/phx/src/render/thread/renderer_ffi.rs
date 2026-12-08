@@ -3,7 +3,7 @@ use glam::Vec3;
 use crate::math::Matrix;
 use crate::render::{
     BindGroup, BindGroupDesc, ReadSource, ReadbackTicket, RenderPass, RenderPassDesc, Renderer,
-    TexCube, TexFormat, TexView, view_region,
+    Tex2D, TexCube, TexFormat, TexView, view_region,
 };
 use crate::system::{Bytes, Metric};
 
@@ -310,6 +310,14 @@ impl Renderer {
     /// the old per-shader `envMap`/`irMap` variables.
     pub fn set_environment(&mut self, env_map: &TexCube, ir_map: &TexCube) {
         self.set_environment_intern(env_map, ir_map);
+    }
+
+    /// Set the space fog's froxel grid (`fogGrid` of group 0,
+    /// `res/shader/include/fog_grid.glsl`) of the passes that begin from now
+    /// on (and of the open pass). Without one, shaders read the default white
+    /// texture: no-fog frames bind a grid that holds no fog instead.
+    pub fn set_fog_grid(&mut self, grid: &Tex2D) {
+        self.set_fog_grid_intern(Some(grid));
     }
 
     // === Binding model objects ===

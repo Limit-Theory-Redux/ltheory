@@ -7,11 +7,12 @@ local Component = require("Core.ECS.Component")
 ---@field offset Vec3f from the cloud's centre, world units
 ---@field radii Vec3f world units
 ---@field density number relative to the cloud's density; < 0 carves
----@field color Vec3f the dust's tint (mixed with the nebula's hue when lit)
+---@field color Vec3f the gas's glow where it lies shielded from the star (deep)
+---@field glow Vec3f|nil its glow where the star's light falls on it hard (hot; `color` without one)
 
 ---A local nebula or dust cloud: a handful of soft ellipsoids that add to the
 ---space haze's density, or carve it out, round the entity's position. The
----volumetric fog pass marches them (light/volfog); NebulaCloudSystem gives the
+---space fog's froxel grid holds them (light/fog_fill); NebulaCloudSystem gives the
 ---renderer the nearest ones and answers whether a point or a body is inside.
 ---@class NebulaCloudComponent: Component
 ---@overload fun(self: NebulaCloudComponent, blobs: NebulaBlob[], density: number): NebulaCloudComponent subclass internal

@@ -34,27 +34,24 @@ A ring is a flat annulus (`Primitive.Ring`) in its planet's equatorial plane, ti
 - **The planet's shadow on the ring.** Each fragment casts a ray toward the star and tests it against the planet's sphere. The penumbra widens with distance behind the planet and reddens, as light through an atmosphere would. The planet's day side also lights the ring a little (planetshine).
 - **The ring's shadow on the planet.** `material/planet` includes the same `planet_ring` structure. Each surface point casts a ray toward the star, finds where it crosses the ring plane, and dims the light by the ring's optical depth there. So the bands the ring lays across the planet match its own gaps. `PlanetMaterials.planetRing` gives the planet the ring's normal, radii and seed.
 - **Up close.** Within 40 thicknesses the ring becomes a volume. The view ray is marched through the slab, with the same optical depth spread over a gaussian vertical profile. Its single scattering adds up to the flat model's, so you can't see the switch between the two.
-- **Haze.** The ring is drawn after the composite, so it puts the space haze on itself with `include/space_fog.glsl` (`spaceFog` and `spaceFogGlow`). It sits in the same haze as its planet.
+- **Fog.** The ring is drawn after the composite, so it looks the space fog up at its own depth (`applyFog`, `include/fog.glsl`). It sits in the same haze, clouds and storms as its planet.
 
 ## The space haze
 
 The haze of the original Limit Theory: far things sink into the nebula behind them. Something seen through it fades toward a blurred mip of the backdrop in its direction: where the nebula is dark the haze is dark, and where it glows the haze glows. The backdrop itself stays sharp. Near things stay crisp, and at a planet's distance the haze covers a good part of it.
 
-- **The medium.** It is `spaceFogDensity` (extinction per world unit) times the haze's strength. Three octaves of 3D value noise in world space thicken and thin it into nebula wisps:
-  - `fog.cellScales`: 6000, 2700 and 1200 units per cell;
+- **The medium.** It is `spaceFogDensity` (extinction per world unit) times the haze's strength. The fog's noise volume (four octaves of smooth noise) thickens and thins it into nebula wisps in world space:
+  - `fog.cellScale`: 6000 units per cell of its coarsest octave;
   - `fog.wispContrast`: how strong the wisps are.
 
-  The noise lattice is offset on the CPU in double precision, so the wisps stay put as the camera moves.
+  Where the eye sits in the noise is worked out on the CPU in double precision, so the wisps stay put as the camera moves.
 - **Strength.** Settings > Graphics > Space Haze (`GameState.render.spaceHaze`, 0–2, default `spaceLight.haze` = 1) scales the medium. `RenderCoreSystem` hands it to the shaders each frame with `Renderer:setSpaceHaze`.
-- **Opaque things** go through the raymarched haze, `light/volfog`. It takes 18 steps per pixel at a quarter of the resolution on each axis:
-  - The steps are spread quadratically, finer near the eye, and jittered per pixel.
-  - It gives the transmittance to the surface and the starlight the medium scatters toward the eye.
-  - The scattered light uses a forward phase function, tinted by the nebula.
-  - Planets and moons shadow it, so the haze carries their shafts.
-  - The backdrop keeps full transmittance (it *is* the nebula), but it still gets the star's glow over `fog.maxDistance` (20,000 units), so the shafts show against it.
-- **Things drawn after the composite** use the analytic haze in `include/space_fog.glsl`, with the same medium. Those are rings and atmospheres:
-  - Atmospheres also add the star's glow in the haze (`spaceFogGlow`). Without it, a planet's limb would show as a dark outline against the glowing haze round it.
-  - Rings put the haze on themselves the same way.
+- **One medium.** The haze is held in the space fog's froxel grid with the local clouds and the ion storms, filled and lit once per frame; the passes are in [the renderer guide](../engine/renderer.md#the-space-fog). Noise finer than a froxel across gives its mean. Each frame samples another depth in each slice and blends it with the previous frame's grid, so the wisps along the view rays average out instead of banding.
+- **Its light.** The haze scatters two kinds of light toward the eye:
+  - The star's glow: a forward phase function (Henyey-Greenstein g = 0.6, plus a quarter isotropic), tinted by the nebula round the star (`spaceFogGlowLight`). Planets and moons shadow it, and so do ships, rocks and stations through the star's shadow map, so the haze carries their shafts.
+  - The nebula's overall colour (`spaceFogColor`), until the haze has veiled `spaceFogMax` (0.9) of what lies behind it. A far planet keeps at least a tenth of itself: still a shape.
+- **What it veils.** Every surface takes the fog at its own depth: the composite for opaque things, `applyFog` for rings and atmospheres, `applyFogLight` for plumes, beams and shields. The local clouds' light stands out of the haze unveiled. The storms' is veiled by it only as far as a surface is.
+- **The backdrop** is the nebula itself, so the haze doesn't hide it. A share of it (`spaceSkyHaze`) is softened into its blurred mip, the clouds and storms in front of it dim it, and it gets the star's glow in the haze, so the shafts show against it.
 
 ## God rays
 

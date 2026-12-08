@@ -1,4 +1,5 @@
 #include fragment
+#include fog
 #include math
 #include noise
 #include draw_block
@@ -42,6 +43,6 @@ void main() {
 
   vec3 c = hot(color, 0.85) * core * 2.4 + color * sheath * 0.35
          + hot(color, 0.4) * (strand1 + strand2) * 1.1 + hot(color, 0.7) * mote * 1.6;
-  outColor = vec4(c * alpha * ends, 1.0);
+  outColor = vec4(applyFogLight(c * alpha * ends, pos), 1.0);
   FRAGMENT_CORRECT_DEPTH;
 }

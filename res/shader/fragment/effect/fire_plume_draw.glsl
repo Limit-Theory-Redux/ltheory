@@ -1,4 +1,5 @@
 #include fragment
+#include fog
 #include math
 #include noise
 #include draw_block
@@ -53,7 +54,7 @@ vec4 vent(float t) {
 void main() {
   float t = uv.y * 0.5 + 0.5;  // 0 at the breach, 1 at the tip
   if (drawUser[0].w > 0.5) {
-    outColor = vent(t);
+    outColor = applyFogPremult(vent(t), pos);
     FRAGMENT_CORRECT_DEPTH;
     return;
   }
@@ -83,6 +84,6 @@ void main() {
   float soot = smoothstep(0.35, 0.8, t) * density;
   float alpha = clamp(density * 0.85 + soot * 0.4, 0.0, 1.0) * strength;
   vec3 c = flame * 3.5 * (1.0 - soot * 0.7) * strength;
-  outColor = vec4(c * density, alpha);
+  outColor = applyFogPremult(vec4(c * density, alpha), pos);
   FRAGMENT_CORRECT_DEPTH;
 }

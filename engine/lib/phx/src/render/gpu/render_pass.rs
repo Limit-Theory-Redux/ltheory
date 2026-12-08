@@ -617,6 +617,7 @@ impl Renderer {
         let cmd = PassCmd::SetEnvironment {
             env_map: env.env_map.as_ref().map(|t| t.resource_id()),
             ir_map: env.ir_map.as_ref().map(|t| t.resource_id()),
+            fog_grid: env.fog_grid.as_ref().map(|t| t.resource_id()),
         };
         self.data.encoder.push(cmd);
     }
@@ -689,6 +690,16 @@ impl Renderer {
     ) {
         self.data.environment.env_map = Some(env_map.clone());
         self.data.environment.ir_map = Some(ir_map.clone());
+        if self.data.pass.open.is_some() {
+            self.imm_flush();
+            self.pass_emit_environment();
+        }
+    }
+
+    /// Set the space fog's froxel grid (`fogGrid`, group 0; `None` unbinds it)
+    /// for the passes that begin from now on and the open pass.
+    pub fn set_fog_grid_intern(&mut self, grid: Option<&crate::render::Tex2D>) {
+        self.data.environment.fog_grid = grid.cloned();
         if self.data.pass.open.is_some() {
             self.imm_flush();
             self.pass_emit_environment();
