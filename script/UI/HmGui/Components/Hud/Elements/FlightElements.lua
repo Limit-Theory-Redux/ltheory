@@ -30,11 +30,13 @@ HudElement.define {
     end,
 }
 
+local SHIP_HOME = { 200, 858 } -- the ship panel's home: it grows round this point
+
 HudElement.define {
     id = "ship-panel", name = "Your ship", kind = "ship",
     about = "Your ship's hologram, shields and hull, bottom left.",
     reads = { "ship" },
-    anchor = "bl", home = { 200, 858 },
+    anchor = "bl", home = SHIP_HOME,
     box = { -138, -136, 140, 187 },
     text = true,
     news = { "hit" },
@@ -46,7 +48,9 @@ HudElement.define {
         local panel = UIComponent.ShipPanel {
             scale = function() return view.s * view.size end,
             opacity = function() return view.alpha end,
-            offset = function() return view.dx - 200 * grown(), view.dy + (1080 - 858) * grown() end,
+            offset = function()
+                return view.dx - SHIP_HOME[1] * grown(), view.dy + (1080 - SHIP_HOME[2]) * grown()
+            end,
         }
         local element = {}
         function element:update(feeds, dt)

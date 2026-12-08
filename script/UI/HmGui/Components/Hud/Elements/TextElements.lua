@@ -16,20 +16,20 @@
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
---- The UI scale of HUD text (each container's `scale`): its sizes are for a 1080p
---- window and grow and shrink with the window height, within 0.7 and 1.3,
---- times the player's UI Scale setting (Settings > Interface, 100 % by default).
-local function textScale()
-    return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
-end
-
---- `textScale` on a screen of `s` window pixels per reference pixel (the
---- manifests' `drawScale`): the same limits, on that screen's height.
+--- The UI scale of HUD text on a screen of `s` window pixels per reference
+--- pixel (the manifests' `drawScale`): its sizes are for a 1080p window and
+--- grow and shrink with the window height, within 0.7 and 1.3, times the
+--- player's UI Scale setting (Settings > Interface, 100 % by default).
 ---@param s number
 ---@return number
 local function textScaleAt(s)
     local ui = GameState.ui.hudScale
     return math.max(0.7, math.min(1.3, s / ui)) * ui
+end
+
+--- `textScaleAt` on this window: each container's `scale`.
+local function textScale()
+    return textScaleAt(Window:height() / 1080 * GameState.ui.hudScale)
 end
 
 --- An element's home point in the units of a container drawn at `scale`: where
