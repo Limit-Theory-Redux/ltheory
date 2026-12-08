@@ -26,6 +26,7 @@ end)
 ---@field at number Simulated seconds it reached its level
 ---@field how string "start", "passive", "scan", "resolve", "survey", "docked", "bought", "told" or "examined"
 ---@field first boolean|nil The player found it before anyone else knew of it
+---@field start boolean|nil Known when the game began: never a first discovery
 ---@field sold integer|nil The level whose data was sold
 ---@field fuzz { x: number, y: number, z: number, r: number }|nil While detected: an offset from its place and the uncertainty's radius
 
@@ -140,7 +141,8 @@ function Knowledge:learn(space, key, level, how, what, extra)
     end
     record.level, record.at, record.how = level, now(), how
     record.fuzz = level == Level.Detected and extra and extra.fuzz or nil
-    if extra and extra.first then record.first = true end
+    if how == "start" then record.start = true end
+    if extra and extra.first and not record.start then record.first = true end
     self.version = self.version + 1
     if WorldEvents:heard("Discovered") then
         WorldEvents:report("Discovered", {

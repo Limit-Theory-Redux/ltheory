@@ -91,7 +91,8 @@ points at is told. Reports `Examined`.
 
 Every record the player gathered themself (`passive`, `scan`, `resolve`, `survey`, `docked`) is
 worth its kind's price at its level, less what was already sold of it, more for a first discovery
-(`FirstBonus`). The docked **Cartographic Agency** screen sells it all (`DataSold`), buys charts (the
+(`FirstBonus`): a signal, which no one else knows of, or anything surveyed in a system no one ever
+held. The docked **Cartographic Agency** screen sells it all (`DataSold`), buys charts (the
 system's bodies located, or its stations surveyed, or the outlines of the systems linked to the
 known ones) and lists the player's first discoveries.
 
@@ -126,8 +127,8 @@ record of something the load does not bring back (a storm) is dropped.
   untaken offer lapsing out of range, a distress call going cold.
 - `Testbeds/Discovery`: the default scenario knowing only home, with F4 (a ship lost nearby: a
   distress call) and R (move next to the nearest unmapped find). `LTHEORY_DISCOVERY_SHOTS=<dir>`
-  runs a script that saves the flight view, the map, a scan, the galaxy, a survey and the
-  cartographic agency.
+  runs a script that saves the flight view, the map, a scan, a survey and the Cartographic
+  Agency; `Map/MapCaptureTest` with `LTHEORY_MAP_KNOWLEDGE=home` shows the galaxy's unknown stars.
 
 ## Not now
 

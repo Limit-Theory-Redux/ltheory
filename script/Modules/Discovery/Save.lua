@@ -19,7 +19,8 @@ SaveSchema.component(Discovery.Signal, {
 })
 
 local function recordData(r)
-    return { level = r.level, what = r.what, at = r.at, how = r.how, first = r.first, sold = r.sold, fuzz = r.fuzz }
+    return { level = r.level, what = r.what, at = r.at, how = r.how, first = r.first, start = r.start, sold = r.sold,
+        fuzz = r.fuzz }
 end
 
 local function sortedKeys(t)
@@ -71,7 +72,7 @@ SaveGame.section {
             if key == nil or type(d.level) ~= "number" then return end
             Knowledge.records[space][key] = {
                 level = d.level, what = d.what or "thing", at = d.at or 0, how = d.how or "start", first = d.first,
-                sold = d.sold, fuzz = d.fuzz,
+                start = d.start, sold = d.sold, fuzz = d.fuzz,
             }
         end
         for _, d in ipairs(data.entities or {}) do put("entity", d.ref ~= nil and ctx:idOf(d.ref) or nil, d) end

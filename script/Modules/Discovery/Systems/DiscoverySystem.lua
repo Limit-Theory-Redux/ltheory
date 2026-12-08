@@ -56,7 +56,9 @@ function DiscoverySystem:start(game)
     local model = require("Modules.History").Genesis.last
     model = model and model.model
     local civ = model and game.galaxySystem and model.systems[game.galaxySystem]
-    self.unheld = civ == nil or (civ.owner == nil and (civ.stations or 0) == 0)
+    -- A system with stations in it is held, whatever its history says.
+    local stations = #require("Modules.Spawning.Systems.SpawnerSystem"):getStations()
+    self.unheld = stations == 0 and (civ == nil or (civ.owner == nil and (civ.stations or 0) == 0))
     self.rng = RNG.Create(game.seed or 1)
     ---@type GalaxyGraph|nil The game's galaxy: what charts of the systems round the player's outline
     self.galaxy = game.galaxy
@@ -107,10 +109,10 @@ function DiscoverySystem:onPreSim(e)
     self.profiler:stop()
 end
 
----Whether a data of `what` at `level`, found by the player, is a first discovery.
+---Whether a data of `what` at `level`, found by the player, is a first discovery: a signal always (no
+---one else knows of it), anything else surveyed in a system no one ever held.
 local function isFirst(self, what, level)
     if what == "signal" then return true end
-    if level >= Level.Mapped and (what == "planet" or what == "moon" or what == "field") then return true end
     return self.unheld and level >= Level.Surveyed
 end
 
