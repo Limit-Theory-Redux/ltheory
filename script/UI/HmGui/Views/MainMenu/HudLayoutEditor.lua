@@ -273,10 +273,12 @@ local function altDown()
 end
 
 -- The keys that move the picked element dx, dy pixels, or rotate it a `turn` step
+local function moveKey(button, dx, dy) return { button, dx = dx, dy = dy, turn = 0 } end
+local function turnKey(button, turn) return { button, dx = 0, dy = 0, turn = turn } end
 local NUDGES = {
-    { Button.KeyboardLeft, -1, 0 }, { Button.KeyboardRight, 1, 0 },
-    { Button.KeyboardUp, 0, -1 }, { Button.KeyboardDown, 0, 1 },
-    { Button.KeyboardBracketLeft, turn = -1 }, { Button.KeyboardBracketRight, turn = 1 },
+    moveKey(Button.KeyboardLeft, -1, 0), moveKey(Button.KeyboardRight, 1, 0),
+    moveKey(Button.KeyboardUp, 0, -1), moveKey(Button.KeyboardDown, 0, 1),
+    turnKey(Button.KeyboardBracketLeft, -1), turnKey(Button.KeyboardBracketRight, 1),
 }
 
 --- Tab, Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z; not while dragging) and Escape.
@@ -297,11 +299,11 @@ end
 --- What key `key` of NUDGES does to element `id`: a move of a pixel (`shift`:
 --- ten) or a rotation by `ROTATE_STEP` degrees (`shift`: one); `again`: a repeat.
 local function nudge(id, key, shift, again)
-    if key.turn then
+    if key.turn ~= 0 then
         ed.layout:rotateBy(id, key.turn * (shift and 1 or HudLayout.ROTATE_STEP), again)
     else
         local step = shift and 10 or 1
-        ed.layout:nudge(id, key[2] * step, key[3] * step, again)
+        ed.layout:nudge(id, key.dx * step, key.dy * step, again)
     end
 end
 

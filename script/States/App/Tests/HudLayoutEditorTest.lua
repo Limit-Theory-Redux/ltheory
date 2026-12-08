@@ -37,6 +37,7 @@ error (exit code 1, `Core.Call`).
 local Application = require('States.Application')
 local HudElement = require('UI.HmGui.Components.Hud.HudElement')
 local HudLayout = require('UI.HmGui.Components.Hud.HudLayout')
+local HudLayoutSnap = require('UI.HmGui.Components.Hud.HudLayoutSnap')
 local HudOptions = require('UI.HmGui.Components.Hud.HudOptions')
 local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
 local HudTurn = require('UI.HmGui.Components.Hud.HudTurn')
@@ -192,9 +193,10 @@ function HudLayoutEditorTest:onInit()
     local ml, _, mr = layout:box("radar")
     check(near((ml + mr) / 2, 960) and shown.readout:find("on the centre", 1, true) ~= nil,
         "a move near the middle snaps to the centre line")
-    shown = layout:dragTo(drag, HudLayout.MARGIN + 3 + (cx - l), (t + b) / 2 - 300, true)
+    shown = layout:dragTo(drag, HudLayoutSnap.MARGIN + 3 + (cx - l), (t + b) / 2 - 300, true)
     ml = layout:box("radar")
-    check(near(ml, HudLayout.MARGIN) and shown.readout:find("on the margin", 1, true) ~= nil, "and to the margin")
+    check(near(ml, HudLayoutSnap.MARGIN) and shown.readout:find("on the margin", 1, true) ~= nil,
+        "and to the margin")
     layout:undo()
 
     before = layout:place("zone-line")

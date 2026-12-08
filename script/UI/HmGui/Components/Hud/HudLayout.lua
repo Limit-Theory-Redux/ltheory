@@ -38,7 +38,6 @@ local HudTurn = require("UI.HmGui.Components.Hud.HudTurn")
 
 local HudLayout = {}
 
-HudLayout.SNAP, HudLayout.MARGIN = HudLayoutSnap.SNAP, HudLayoutSnap.MARGIN -- see HudLayoutSnap
 HudLayout.HANDLE = 10                  -- window pixels round a corner that grab it
 HudLayout.ROTATE_REACH = 28            -- window pixels the rotate handle sits off the frame
 HudLayout.ROTATE_STEP = 5              -- degrees a snapped rotation goes in, and `[` `]` turn
