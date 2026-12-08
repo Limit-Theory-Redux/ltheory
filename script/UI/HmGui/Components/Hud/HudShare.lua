@@ -1,10 +1,10 @@
 -- Sharing the HUD: what Settings > HUD's Export and Import do, without the
 -- drawing. An export is text in hud.toml's format holding some of the
--- profile's modes, each with its elements (when each shows, where it sits,
--- its size, text size and opacity), and, if asked, the switching: the rules
--- for those modes, the conditions they share, Otherwise and how the rules
--- run. Exports are saved in the HUD folder (`hud/` next to hud.toml), or
--- copied as text.
+-- profile's modes, each with its elements (when each shows, where it sits
+-- and how it's turned, its size, text size, opacity and options), and, if
+-- asked, the switching: the rules for those modes, the conditions they
+-- share, Otherwise and how the rules run. Exports are saved in the HUD
+-- folder (`hud/` next to hud.toml), or copied as text.
 --
 -- An import is read the way hud.toml is (`HudProfile.validate`); what the
 -- check leaves out is kept as notes to show. It then replaces the whole HUD,

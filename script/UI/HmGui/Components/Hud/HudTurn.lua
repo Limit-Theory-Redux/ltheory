@@ -11,7 +11,9 @@
 
 local HudTurn = {}
 
-HudTurn.PERSPECTIVE = 1100 -- reference pixels from the eye, as HmGui's default
+-- reference pixels from the eye: HmGui's default, TILT_PERSPECTIVE in
+-- engine/lib/phx/src/ui/hmgui/transform.rs, which this must stay equal to
+HudTurn.PERSPECTIVE = 1100
 
 local function rad(degrees) return degrees * math.pi / 180 end
 

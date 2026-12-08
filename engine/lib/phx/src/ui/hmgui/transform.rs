@@ -12,7 +12,8 @@
 use glam::{Mat3, Mat4, Vec2, Vec3, Vec4};
 
 /// How far the eye is from the screen for a tilt by default, in design pixels
-/// (scaled with the widget): the CSS `perspective` of the transform.
+/// (scaled with the widget): the CSS `perspective` of the transform. The HUD's
+/// Lua copy of the transform (`HudTurn.PERSPECTIVE`) must stay equal to it.
 pub const TILT_PERSPECTIVE: f32 = 1100.0;
 
 /// A widget's rotation and tilt, in degrees, the point it turns round and how
