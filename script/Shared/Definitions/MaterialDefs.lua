@@ -3,6 +3,7 @@
 local MaterialType = require("Shared.Types.MaterialType")
 
 local CelestialComponents = require("Modules.CelestialObjects.Components")
+local SimClock = require("Shared.Helpers.SimClock")
 
 -- Every material is a `MaterialType`: the shader, the fixed-function state
 -- (the blend mode picks the scene bucket; cull and depth default to those of
@@ -70,14 +71,22 @@ MaterialType {
         texSpec    = { tex = Cache.Texture('metal/01_s') },
     },
     -- drawUser[0]: x 1 for a burnt-out hull (a wreck's hulk), y seconds since it burnt (its embers
-    -- cool), 0 for a ship in service.
+    -- cool), 0 for a ship in service. drawUser[1]: x its damage (0..1), y seconds since it was last
+    -- hit, z where its scorch lies (`HullDamageComponent`); 0 for a whole hull.
     perDraw  = function(entity, user)
         ---@cast entity Entity
-        local burnt = entity:get(require("Modules.Salvage.Components").Burnt)
+        local Salvage = require("Modules.Salvage.Components")
+        local burnt = entity:get(Salvage.Burnt)
         if burnt then
-            user[0].x, user[0].y = 1, Engine:getTime() - burnt:getSince()
+            user[0].x, user[0].y = 1, SimClock:now() - burnt:getSince()
         else
             user[0].x, user[0].y = 0, 0
+        end
+        local damage = entity:get(Salvage.HullDamage)
+        if damage then
+            user[1].x, user[1].y, user[1].z = damage:getDamage(), math.min(damage:sinceHit(), 1e4), damage:getSeed()
+        else
+            user[1].x, user[1].y, user[1].z = 0, 1e4, 0
         end
     end,
 }

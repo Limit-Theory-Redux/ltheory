@@ -6,10 +6,13 @@ local Salvage = require("Modules.Salvage.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
+local SimClock = require("Shared.Helpers.SimClock")
 
 ---Fires on burning hulls: a few plumes jetting out of breaches in a wreck's hulk, carried with it as
 ---it drifts and tumbles, flickering, lighting the hull orange, and dying down over their last
 ---seconds. A hulk lights its fires when it is built and loses them when it is taken down (`WreckSystem`).
+---Vents are the same plumes in their other style: atmosphere and sparks escaping from a breach in a
+---damaged ship (`HullDamageSystem`), lit faintly.
 ---@class FireSystem
 ---@overload fun(self: FireSystem): FireSystem class internal
 ---@overload fun(): FireSystem class external
@@ -27,6 +30,12 @@ local WIDTH_SHARE = 0.35
 -- Its light: the hull lit orange round the breach.
 local LIGHT_COLOR = Color(1.0, 0.45, 0.15, 1.0)
 local LIGHT_INTENSITY = 2.0
+-- A plume's styles (the shader's `drawUser[0].w`) and their lights.
+FireSystem.Style = { Fire = 0, Vent = 1 }
+local STYLE_LIGHT = {
+    [0] = { color = LIGHT_COLOR, intensity = LIGHT_INTENSITY },
+    [1] = { color = Color(0.7, 0.8, 1.0, 1.0), intensity = 0.5 },
+}
 
 local plumeMesh, plumeShader, DrawBlock
 
@@ -61,7 +70,7 @@ local function render(entity, blendMode)
     m[8], m[9], m[10], m[11] = dir.x, dir.y, dir.z, 0
     m[12], m[13], m[14], m[15] = pos.x + dir.x * half - eye.x, pos.y + dir.y * half - eye.y, pos.z + dir.z * half - eye.z, 1
     local user = d.drawUser
-    user[0], user[1], user[2] = Engine:getTime() % 1000, fire.strength, fire.seed
+    user[0], user[1], user[2], user[3] = SimClock:now() % 1000, fire.strength, fire.seed, fire.style
     user[4], user[5] = fire.halfWidth, half
     pass:drawMesh(plumeMesh)
 end
@@ -76,13 +85,20 @@ function FireSystem:registerEvents()
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
 end
 
----Sets a hull burning until `untilTime`: a few plumes out of breaches round it.
+---Sets a hull burning until `untilTime`: a few plumes out of breaches round it (`count` of them, by
+---default one to three; `style` a `FireSystem.Style`, by default fire; `size` scales their length).
 ---@param hull Entity With a rigid body
----@param untilTime number `Engine:getTime()` when the fires go out
-function FireSystem:ignite(hull, untilTime)
+---@param untilTime number `SimClock` when the fires go out
+---@param opts { count: integer|nil, style: integer|nil, size: number|nil }|nil
+---@return Entity[] fires The plumes lit
+function FireSystem:ignite(hull, untilTime, opts)
     local rbc = hull:get(Physics.RigidBody)
     local body = rbc and rbc:getRigidBody()
-    if not body or untilTime <= Engine:getTime() then return end
+    if not body or untilTime <= SimClock:now() then return {} end
+    opts = opts or {}
+    local style = opts.style or FireSystem.Style.Fire
+    local light = STYLE_LIGHT[style]
+    local lit = {}
     local rng = self.rng
     local radius = body.getBoundingRadius and body:getBoundingRadius() or 0.005
     -- Breaches on the hull's own box (a long thin hull has its sides close to its centre line): a
@@ -91,7 +107,7 @@ function FireSystem:ignite(hull, untilTime)
     body:getBoundingBoxLocal(box)
     local cx, cy, cz = (box.lowerx + box.upperx) / 2, (box.lowery + box.uppery) / 2, (box.lowerz + box.upperz) / 2
     local hx, hy, hz = (box.upperx - box.lowerx) / 2, (box.uppery - box.lowery) / 2, (box.upperz - box.lowerz) / 2
-    for _ = 1, rng:getInt(PLUMES_MIN, PLUMES_MAX) do
+    for _ = 1, opts.count or rng:getInt(PLUMES_MIN, PLUMES_MAX) do
         local side = rng:getUniform() < 0.6
         local sign = rng:getUniform() < 0.5 and -1 or 1
         local nx, ny = side and sign or 0, side and 0 or sign
@@ -99,10 +115,10 @@ function FireSystem:ignite(hull, untilTime)
         local spread = rng:getDir3()
         local dx, dy, dz = nx + spread.x * 0.45, ny + spread.y * 0.45, spread.z * 0.45
         local dl = math.sqrt(dx * dx + dy * dy + dz * dz)
-        local length = math.max(hx, hy) * rng:getUniformRange(LENGTH_MIN, LENGTH_MAX) * 4
+        local length = math.max(hx, hy) * rng:getUniformRange(LENGTH_MIN, LENGTH_MAX) * 4 * (opts.size or 1)
         local fire = Entity.Create("Fire",
             Physics.Transform(),
-            Rendering.PointLight(LIGHT_COLOR, radius * 0.5, LIGHT_INTENSITY),
+            Rendering.PointLight(light.color, radius * 0.5, light.intensity),
             Salvage.Fire({
                 anchorId = hull.id,
                 offset = Vec3f(cx + nx * hx * 0.85, cy + ny * hy * 0.85, z),
@@ -111,17 +127,20 @@ function FireSystem:ignite(hull, untilTime)
                 halfLength = length * 0.5,
                 untilTime = untilTime - rng:getUniformRange(0, 6),
                 seed = rng:getUniformRange(0, 100),
+                style = style,
             }),
             Rendering.Render(render))
         self.fires[#self.fires + 1] = fire
+        lit[#lit + 1] = fire
     end
+    return lit
 end
 
 ---Keeps every fire on its hull (as it moves and turns) and lets it die down; a fire whose hull is
 ---gone, or whose time is up, goes out.
 function FireSystem:onPreRender()
     if #self.fires == 0 then return end
-    local now = Engine:getTime()
+    local now = SimClock:now()
     local kept = {}
     for _, entity in ipairs(self.fires) do
         local fire = Registry:hasEntity(entity) and entity:get(Salvage.Fire)
@@ -135,7 +154,7 @@ function FireSystem:onPreRender()
             fire.worldDirection = rot:mulV(fire.direction)
             fire.strength = math.min(1, (fire.untilTime - now) / DIE_DOWN_S)
             local flicker = 0.75 + 0.25 * math.sin(now * 13 + fire.seed) * math.sin(now * 7.3 + fire.seed * 2)
-            entity:get(Rendering.PointLight):setIntensity(LIGHT_INTENSITY * fire.strength * flicker)
+            entity:get(Rendering.PointLight):setIntensity(STYLE_LIGHT[fire.style].intensity * fire.strength * flicker)
             kept[#kept + 1] = entity
         elseif Registry:hasEntity(entity) then
             Registry:destroyEntity(entity)
