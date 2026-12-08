@@ -25,6 +25,7 @@
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
+local HudProfileItems = require("UI.HmGui.Components.Hud.HudProfileItems")
 
 local HudLayout = {}
 
@@ -40,12 +41,21 @@ HudLayout.UNDO_STEPS = 100
 
 HudLayout.CORNERS = { "tl", "tr", "bl", "br" }
 
---- The elements with a place, in the order the HUD profile lists them.
+--- The elements with a place in mode `modeId` (default: the mode in use):
+--- the built-ins in the order the HUD profile lists them, then the mods'
+--- elements the mode lists that are on (HudMods).
+---@param modeId string|nil
 ---@return string[]
-function HudLayout.placedIds()
+function HudLayout.placedIds(modeId)
     local ids = {}
     for _, id in ipairs(HudProfile.ELEMENTS) do
         local def = HudElement.declaration(id)
+        if def and def.anchor ~= "world" then ids[#ids + 1] = id end
+    end
+    local mode = HudProfile.mode(modeId)
+    for _, item in ipairs(mode and mode.items or {}) do
+        local id = item.element
+        local def = not HudProfileItems.isBuiltIn(id) and HudElement.declaration(id)
         if def and def.anchor ~= "world" then ids[#ids + 1] = id end
     end
     return ids
@@ -109,7 +119,7 @@ function HudLayout.new(modeId, screen)
     local layout = setmetatable({
         mode = modeId,
         screen = screen or windowScreen,
-        ids = HudLayout.placedIds(),
+        ids = HudLayout.placedIds(modeId),
         linked = {},
         undoList = {},
         redoList = {},
@@ -123,6 +133,16 @@ function HudLayout.new(modeId, screen)
 end
 
 -- READING
+
+--- Whether element `id` is one the layout edits (in `ids`).
+---@param id string
+---@return boolean
+function Layout:lists(id)
+    for _, listed in ipairs(self.ids) do
+        if listed == id then return true end
+    end
+    return false
+end
 
 --- Element `id`'s item in the mode, or nil.
 ---@param id string
@@ -334,6 +354,15 @@ function Layout:canUndo() return #self.undoList > 0 end
 ---@return boolean
 function Layout:canRedo() return #self.redoList > 0 end
 
+--- Lists the mode's elements again (after one was added, removed or
+--- replaced, or the profile put back), keeping each one's link.
+function Layout:refresh()
+    self.ids = HudLayout.placedIds(self.mode)
+    for _, id in ipairs(self.ids) do
+        if self.linked[id] == nil then self.linked[id] = HudLayout.sameEverywhere(id) end
+    end
+end
+
 --- Takes back the last change. Returns whether there was one.
 ---@return boolean
 function Layout:undo()
@@ -341,6 +370,7 @@ function Layout:undo()
     self.redoList[#self.redoList + 1] = HudProfile.snapshot()
     HudProfile.restore(table.remove(self.undoList))
     self.lastKey = nil
+    self:refresh()
     return true
 end
 
@@ -351,12 +381,14 @@ function Layout:redo()
     self.undoList[#self.undoList + 1] = HudProfile.snapshot()
     HudProfile.restore(table.remove(self.redoList))
     self.lastKey = nil
+    self:refresh()
     return true
 end
 
 --- Puts the HUD profile back as it was when the editor opened.
 function Layout:cancel()
     HudProfile.restore(self.opened)
+    self:refresh()
 end
 
 -- CHANGING
@@ -482,6 +514,55 @@ end
 function Layout:resetPlace(id)
     local home = HudElement.defaultPlace(HudElement.declaration(id))
     if home then self:change(nil, function() self:setPlace(id, home) end) end
+end
+
+-- THE MODE'S ELEMENTS AND THEIR OPTIONS (HudProfileItems)
+
+--- Does `fn` (a change to which elements the mode lists) as one step, then
+--- lists them again. Returns what `fn` returned.
+local function listChange(layout, fn)
+    local done
+    layout:change(nil, function() done = fn() end)
+    layout:refresh()
+    return done
+end
+
+--- Adds element `id` to the mode, at its default place. Returns whether it did.
+---@param id string
+---@return boolean
+function Layout:add(id)
+    return listChange(self, function() return HudProfileItems.add(id, self.mode) end)
+end
+
+--- Takes element `id` (not a built-in) out of the mode. Returns whether it did.
+---@param id string
+---@return boolean
+function Layout:remove(id)
+    return listChange(self, function() return HudProfileItems.remove(id, self.mode) end)
+end
+
+--- Puts element `by` where element `id` draws, in its stead (HudProfileItems.replace).
+--- Returns whether it did.
+---@param id string
+---@param by string
+---@return boolean
+function Layout:replace(id, by)
+    return listChange(self, function() return HudProfileItems.replace(id, by, self.mode) end)
+end
+
+--- Sets element `id`'s option `key` to `value` in the mode (`undoKey`: see `change`).
+---@param id string
+---@param key string
+---@param value any
+---@param undoKey string|nil
+function Layout:setOption(id, key, value, undoKey)
+    self:change(undoKey, function() HudProfileItems.setOption(id, key, value, self.mode) end)
+end
+
+--- Puts element `id`'s options in the mode back to their defaults.
+---@param id string
+function Layout:resetOptions(id)
+    self:change(nil, function() HudProfileItems.resetOptions(id, self.mode) end)
 end
 
 -- DRAGGING

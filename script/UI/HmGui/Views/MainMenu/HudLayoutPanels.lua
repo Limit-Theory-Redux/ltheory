@@ -1,9 +1,10 @@
 -- The HUD layout editor's panels (HudLayoutEditor): on the left, the editor's
--- own (the mode being edited, Undo, Redo, Snap, the elements with a place
--- and Cancel and Done), and on the right the inspector of the element picked
--- (when it shows; its place: its anchor and how far it sits from it, named by
--- side as CSS does (Right, Bottom, Centre...); whether it's the same in every
--- mode, its size, text size and opacity). Both fade to `FADED` while an
+-- own (the mode being edited, Undo, Redo, Snap, the elements with a place,
+-- Add element, and Cancel and Done), and on the right the inspector of the
+-- element picked (when it shows; its place: its anchor and how far it sits
+-- from it, named by side as CSS does (Right, Bottom, Centre...); whether it's
+-- the same in every mode, its size, text size and opacity; its own options
+-- (HudLayoutOptions); Replace and Remove). Both fade to `FADED` while an
 -- element is dragged, so the HUD under them shows; everything here draws in
 -- its colours times that fade. Positions are design pixels (MenuStyle), the
 -- left panel at the window's left edge and the inspector at its right.
@@ -13,24 +14,26 @@ local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudLayout = require("UI.HmGui.Components.Hud.HudLayout")
 local HudModeIcons = require("UI.HmGui.Components.Hud.HudModeIcons")
+local HudMods = require("UI.HmGui.Components.Hud.HudMods")
 local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
+local HudProfileItems = require("UI.HmGui.Components.Hud.HudProfileItems")
+local HudLayoutOptions = require("UI.HmGui.Views.MainMenu.HudLayoutOptions")
 local HudPanelKit = require("UI.HmGui.Views.MainMenu.HudPanelKit")
 local C = MenuStyle.color
 
 local HudLayoutPanels = {}
 
 HudLayoutPanels.FADED = 0.3
-HudLayoutPanels.EDGE, HudLayoutPanels.WIDTH = 21, HudPanelKit.WIDTH -- from the window's edges, and wide
-local TOP = 88
+HudLayoutPanels.EDGE, HudLayoutPanels.WIDTH = HudPanelKit.EDGE, HudPanelKit.WIDTH -- from the window's edges, and wide
+local TOP = HudPanelKit.TOP
 local ROW_TOP, ROW_PITCH = 192, 31
-local LEFT_H = 520
-local INSPECTOR_H = 562
 
 local K = HudPanelKit
 local PAD = K.PAD
 local SECTION, DIM_ROW, SHAPE, OFF, WHITE = K.color.section, K.color.dimRow, K.color.shape, K.color.off, K.color.white
 local F, label, paragraph, fill, box, button = K.F, K.label, K.paragraph, K.fill, K.box, K.button
 local GLYPHS, glyphButton, showShape, section, panel = K.GLYPHS, K.glyphButton, K.showShape, K.section, K.panel
+local check = K.check
 
 local ANCHOR_WORDS = {
     tl = "the top left corner", tc = "the top centre", tr = "the top right corner",
@@ -49,7 +52,13 @@ local tips = {
     cancel = Common.makeToolTip("Puts the HUD back as it was when the editor opened, and goes back to Settings."),
     done = Common.makeToolTip("Keeps the changes and goes back to Settings. Save there, or leave Settings, to\n"
         .. "write them to hud.toml."),
+    add = Common.makeToolTip("Adds an element to this mode: one of the mods' elements turned on in\n"
+        .. "Settings › HUD › Elements."),
     reset = Common.makeToolTip("Puts the element back where it sits by default, at its default size."),
+    resetOptions = Common.makeToolTip("Puts the element's options back to their defaults."),
+    replace = Common.makeToolTip("Puts another element of the same kind where this one draws."),
+    remove = Common.makeToolTip("Takes the element out of this mode. Add brings it back."),
+    removeBuiltIn = Common.makeToolTip("The game's own elements stay in every mode: Hidden keeps one from drawing."),
     same = Common.makeToolTip("On: the element sits in the same place in every mode, and a change here\n"
         .. "goes to every mode. Off: this mode's place is its own."),
 }
@@ -68,8 +77,13 @@ local function elementRows(ctx, ed)
         end
         local ink = picked and WHITE or show == "hidden" and DIM_ROW or C.text
         showShape(ctx, PAD + 6, y + ROW_PITCH / 2, 11, show, picked and WHITE or show == "hidden" and OFF or SHAPE)
-        label(ctx, PAD + 24, y, HudLayoutPanels.WIDTH - PAD - 40, ROW_PITCH, HudElement.declaration(id).name,
-            "light", 20, ink)
+        local mod = HudMods.isModId(id)
+        label(ctx, PAD + 24, y, HudLayoutPanels.WIDTH - PAD - (mod and 84 or 40), ROW_PITCH,
+            HudElement.declaration(id).name, "light", 20, ink)
+        if mod then
+            label(ctx, HudLayoutPanels.WIDTH - PAD - 50, y, 50, ROW_PITCH, "MOD", "regular", 13,
+                picked and WHITE or SHAPE, AlignHorizontal.Right)
+        end
     end
 end
 
@@ -107,9 +121,12 @@ local function snapToggle(ctx, ed)
     end
 end
 
+--- The editor's panel, as high as its rows need.
 local function editorPanel(ctx, ed)
     local layout, w = ed.layout, HudLayoutPanels.WIDTH
-    panel(ctx, HudLayoutPanels.EDGE, TOP, LEFT_H, "HUD EDITOR", "medium", 18, function(inner)
+    local rowsEnd = ROW_TOP + #layout.ids * ROW_PITCH
+    local h = rowsEnd + 155
+    panel(ctx, HudLayoutPanels.EDGE, TOP, h, "HUD EDITOR", "medium", 18, function(inner)
         if glyphButton(inner, w - PAD - 36, 8, 36, "panels", true, false, tips.hide) then ed.togglePanels() end
         modeLine(inner, layout, w)
         if glyphButton(inner, PAD, 116, 36, "undo", layout:canUndo(), false, tips.undo) then ed.undo() end
@@ -117,11 +134,16 @@ local function editorPanel(ctx, ed)
         snapToggle(inner, ed)
         section(inner, 166, "ON THE SCREEN")
         elementRows(inner, ed)
-        legend(inner, ROW_TOP + #layout.ids * ROW_PITCH + 10)
-        fill(inner, 1, LEFT_H - 64, w - 2, 1, C.bandRule)
+        local adding = ed.picker and ed.picker.what == "add"
+        if button(inner, PAD, rowsEnd + 8, w - 2 * PAD, 36, "+ ADD ELEMENT", adding and "on" or nil, true,
+                tips.add) then
+            ed.openPicker(not adding and "add" or nil)
+        end
+        legend(inner, rowsEnd + 54)
+        fill(inner, 1, h - 64, w - 2, 1, C.bandRule)
         local bw = (w - 2 * PAD - 10) / 2
-        if button(inner, PAD, LEFT_H - 52, bw, 40, "CANCEL", nil, true, tips.cancel) then ed.cancel() end
-        if button(inner, PAD + bw + 10, LEFT_H - 52, bw, 40, "DONE", "go", true, tips.done) then ed.close() end
+        if button(inner, PAD, h - 52, bw, 40, "CANCEL", nil, true, tips.cancel) then ed.cancel() end
+        if button(inner, PAD + bw + 10, h - 52, bw, 40, "DONE", "go", true, tips.done) then ed.close() end
     end)
 end
 
@@ -154,14 +176,14 @@ local function anchorPicker(ctx, ed, place)
         local a = HudElement.ANCHORS[name]
         pick(name, MINI_X + a[1] * MINI_W, MINI_Y + a[2] * MINI_H, 20, function(on, hover)
             local d = on and 13 or 10
-            MenuStyle.beginAt(ctx, 10 - d / 2, 10 - d / 2, d, d)
+            MenuStyle.beginAt(MenuStyle.inside(ctx), 10 - d / 2, 10 - d / 2, d, d)
             Gui:circle(F(on and SHAPE or hover and C.text or Color(0.29, 0.32, 0.376, 1)), false)
             Gui:setPercentSize(100, 100)
             Gui:endContainer()
         end)
     end
     pick("ret", MINI_X + MINI_W / 2, MINI_Y + MINI_H / 2, 22, function(on, hover)
-        MenuStyle.beginAt(ctx, 3, 3, 16, 16)
+        MenuStyle.beginAt(MenuStyle.inside(ctx), 3, 3, 16, 16)
         Gui:annulus(F(on and SHAPE or hover and C.text or Color(0.29, 0.32, 0.376, 1)), 2, false)
         Gui:setPercentSize(100, 100)
         Gui:endContainer()
@@ -228,54 +250,12 @@ local function offsetWords(anchor, across, down)
     return "The gaps from " .. ANCHOR_WORDS[anchor] .. " to its edges, in 1080p pixels on any screen."
 end
 
-local SLIDE = { label = 70, track = 170, value = 60 }
-local sliding = nil -- the slider being dragged: { which, key }
-local slides = 0
-
----The slider's track in the container begun: filled to `frac` while
----`enabled`, with its thumb there.
-local function sliderTrack(ctx, frac, hover, enabled)
-    MenuStyle.beginAt(MenuStyle.inside(ctx), 0, 10, SLIDE.track, 6)
-    Gui:setBackgroundColor(F(C.track))
-    Gui:endContainer()
-    if enabled then
-        fill(MenuStyle.inside(ctx), 0, 10, frac * SLIDE.track, 6, (hover or sliding) and C.fillHover or C.fill)
-    end
-    fill(MenuStyle.inside(ctx), frac * SLIDE.track - 3, 4, 6, 18, enabled and C.thumb or OFF)
-end
-
----While slider `which` is dragged, its value (`lo` to `hi`) follows `mouse`
----along its track, which starts at `pos`; letting go ends the drag.
-local function dragSlider(ctx, ed, which, lo, hi, pos, mouse)
-    if not (sliding and sliding.which == which) then return end
-    if not mouse:isDown(MouseControl.Left) then
-        sliding = nil
-        return
-    end
-    local t = (mouse:position().x - pos.x) / (SLIDE.track * ctx.s)
-    ed.setValue(which, lo + math.max(0, math.min(1, t)) * (hi - lo), sliding.key)
-end
-
 ---A slider for `which` ("size", "text" or "opacity") at y: its name, its track
 ---(drag on it), its value in percent. Dimmed and still while not `enabled`.
 local function slider(ctx, ed, y, which, name, value, lo, hi, enabled, toolTip)
-    label(ctx, PAD, y, SLIDE.label, 26, name, "regular", 16, enabled and C.text or OFF)
-    local tx = PAD + SLIDE.label + 8
-    MenuStyle.beginAt(ctx, tx, y, SLIDE.track, 26)
-    Gui:setClipping(false) -- the thumb sticks out at the ends
-    local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
-    local pos = Gui:containerPos()
-    local mouse = Input:mouse()
-    if hover and mouse:isPressed(MouseControl.Left) then
-        slides = slides + 1
-        sliding = { which = which, key = "slide:" .. slides }
-    end
-    sliderTrack(ctx, math.max(0, math.min(1, (value - lo) / (hi - lo))), hover, enabled)
-    Gui:endContainer()
-    if toolTip and K.fade() == 1 then toolTip:render() end
-    dragSlider(ctx, ed, which, lo, hi, pos, mouse)
-    label(ctx, tx + SLIDE.track + 6, y, SLIDE.value, 26, string.format("%d%%", math.floor(value * 100 + 0.5)),
-        "mono", 15, enabled and WHITE or OFF, AlignHorizontal.Right)
+    local text = string.format("%d%%", math.floor(value * 100 + 0.5))
+    K.slider(ctx, y, which, name, value, lo, hi, enabled, toolTip, text,
+        function(v, key) ed.setValue(which, v, key) end)
 end
 
 local sizeTips = {
@@ -309,15 +289,7 @@ end
 ---The checkbox for whether element `id` sits in the same place in every mode.
 local function sameToggle(ctx, layout, id, w)
     local same = layout.linked[id]
-    local function draw()
-        if not same then return end
-        MenuStyle.beginAt(MenuStyle.inside(ctx), 5, 5, 12, 12)
-        Gui:setBackgroundColor(F(C.check))
-        Gui:endContainer()
-    end
-    if box(ctx, PAD, 340, 22, 22, C.box, C.boxHover, C.fieldBorder, true, draw, tips.same) then
-        layout:setLinked(id, not same)
-    end
+    if check(ctx, PAD, 340, same, true, tips.same) then layout:setLinked(id, not same) end
     label(ctx, PAD + 32, 336, w - 2 * PAD - 32, 30, "Same place in every mode", "regular", 17, C.text)
 end
 
@@ -335,35 +307,71 @@ local function sizeSliders(ctx, ed, id, place, item)
         sizeTips.opacity)
 end
 
+--- "MOD · <its mod> · <version>" for a mod's element, else nil.
+local function modLine(id)
+    local entry = HudMods.isModId(id) and HudMods.entry(id)
+    if not entry then return nil end
+    local line = "MOD · " .. string.upper(entry.mod.name)
+    if entry.mod.version then line = line .. " · " .. entry.mod.version end
+    return line
+end
+
+--- The inspector's buttons at y: Reset place (and Reset options for an
+--- element with options), Replace... and Remove.
+local function inspectorButtons(ctx, ed, id, y, w, options)
+    local layout, bw = ed.layout, (w - 2 * PAD - 10) / 2
+    if button(ctx, PAD, y, bw, 36, "RESET PLACE", nil, true, tips.reset) then layout:resetPlace(id) end
+    if options and button(ctx, PAD + bw + 10, y, bw, 36, "RESET OPTIONS", nil, true, tips.resetOptions) then
+        ed.resetOptions()
+    end
+    local replacing = ed.picker and ed.picker.what == "replace"
+    if button(ctx, PAD, y + 46, bw, 36, "REPLACE...", replacing and "on" or nil, true, tips.replace) then
+        ed.openPicker(not replacing and "replace" or nil)
+    end
+    local canRemove = HudProfileItems.canRemove(id, layout.mode)
+    if button(ctx, PAD + bw + 10, y + 46, bw, 36, "REMOVE", nil, canRemove, tips.remove) then ed.remove(id) end
+    if not canRemove and K.fade() == 1 then tips.removeBuiltIn:render() end
+end
+
 local function inspector(ctx, ed, x)
     local layout, id, w = ed.layout, ed.selected, HudLayoutPanels.WIDTH
     local def, place, item = HudElement.declaration(id), layout:place(id), layout:item(id)
-    if not (place and item) then return end
-    panel(ctx, x, TOP, INSPECTOR_H, def.name, "regular", 23, function(inner)
+    if not (def and place and item) then return end
+    local mod, optionsH = modLine(id), HudLayoutOptions.height(id)
+    local top = mod and 22 or 0 -- the mod's line, under what the element is
+    local buttonsY = optionsH > 0 and 538 + optionsH + 8 or 512
+    panel(ctx, x, TOP, top + buttonsY + 96, def.name, "regular", 23, function(inner)
         if glyphButton(inner, w - PAD - 36, 8, 36, "close", true, false, nil) then ed.select(nil) end
         paragraph(inner, PAD, 62, w - 2 * PAD, 44, def.about, 16, SECTION)
+        if mod then label(inner, PAD, 102, w - 2 * PAD, 20, mod, "regular", 13, SHAPE) end
+        local body = { s = inner.s, ox = inner.ox, oy = inner.oy + top }
 
-        section(inner, 112, "SHOWS")
-        showChoices(inner, layout, id, w)
+        section(body, 112, "SHOWS")
+        showChoices(body, layout, id, w)
 
-        section(inner, 184, "PLACE")
-        anchorPicker(inner, ed, place)
+        section(body, 184, "PLACE")
+        anchorPicker(body, ed, place)
         local across, down = layout:offsets(id, place)
-        offsetFields(inner, ed, across, down)
-        paragraph(inner, PAD, 292, w - 2 * PAD, 42, offsetWords(place.anchor, across, down), 14, SECTION)
-        sameToggle(inner, layout, id, w)
+        offsetFields(body, ed, across, down)
+        paragraph(body, PAD, 292, w - 2 * PAD, 42, offsetWords(place.anchor, across, down), 14, SECTION)
+        sameToggle(body, layout, id, w)
 
-        section(inner, 376, "SIZE")
-        sizeSliders(inner, ed, id, place, item)
+        section(body, 376, "SIZE")
+        sizeSliders(body, ed, id, place, item)
 
-        if button(inner, PAD, 512, 160, 36, "RESET PLACE", nil, true, tips.reset) then layout:resetPlace(id) end
+        if optionsH > 0 then
+            section(body, 512, "OPTIONS")
+            HudLayoutOptions.render(body, ed, id, layout.mode, 538, w)
+        end
+        inspectorButtons(body, ed, id, buttonsY, w, optionsH > 0)
     end)
 end
 
 --- Draws the panels: the editor's, and the inspector while an element is picked.
---- `ed` is the editor (HudLayoutEditor): its `layout`, `selected`, `snap`, and
---- what the panels do through it (`select`, `undo`, `redo`, `cancel`, `close`,
---- `togglePanels`, `offset`, `setOffset`, `setValue`). `ctx` is a MenuContext
+--- `ed` is the editor (HudLayoutEditor): its `layout`, `selected`, `snap`,
+--- `picker`, and what the panels do through it (`select`, `undo`, `redo`,
+--- `cancel`, `close`, `togglePanels`, `offset`, `setOffset`, `setValue`,
+--- `setOption`, `resetOptions`, `openPicker`, `remove`). `ctx` is a MenuContext
 --- whose design area starts at the window's left edge; `width` is the window's
 --- width in design pixels.
 ---@param ctx MenuContext
@@ -372,12 +380,12 @@ end
 ---@param faded boolean
 function HudLayoutPanels.render(ctx, ed, width, faded)
     K.setFade(faded and HudLayoutPanels.FADED or 1)
-    if not faded then sliding = sliding and Input:mouse():isDown(MouseControl.Left) and sliding or nil end
+    if not faded then K.endSlide() end
     editorPanel(ctx, ed)
     if ed.selected then
         inspector(ctx, ed, width - HudLayoutPanels.EDGE - HudLayoutPanels.WIDTH)
     else
-        sliding = nil
+        K.endSlide(true)
     end
 end
 
@@ -386,14 +394,14 @@ end
 ---@param ed table the editor (see `render`)
 function HudLayoutPanels.renderHidden(ctx, ed)
     K.setFade(1)
-    sliding = nil
+    K.endSlide(true)
     if glyphButton(ctx, HudLayoutPanels.EDGE, TOP, 40, "panels", true, false, tips.hide) then ed.togglePanels() end
 end
 
 --- Whether a slider in the inspector is being dragged.
 ---@return boolean
 function HudLayoutPanels.sliding()
-    return sliding ~= nil
+    return K.sliding()
 end
 
 return HudLayoutPanels

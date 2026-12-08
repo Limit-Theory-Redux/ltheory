@@ -17,8 +17,8 @@
 --   reads = ["flight"]                  -- the feeds it gets (HudFeeds)
 --   news = ["speed"]                    -- the events that pop it up
 --   anchor = "mc"                       -- a screen anchor (HudElement.ANCHORS)
---   home = [288, 540]                   -- its default point on a 1920 x 1080 screen
---   box = [-60, -180, 60, 180]          -- where it draws round it at size 1
+--   home = [700, 540]                   -- its default point on a 1920 x 1080 screen
+--   box = [-60, -190, 60, 190]          -- where it draws round it at size 1
 --   sizedBy = "size"                    -- or "text": a line of text
 --   [[options]]
 --   key = "color"

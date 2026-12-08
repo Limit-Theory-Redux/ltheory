@@ -16,6 +16,10 @@ break on purpose.
 - The profile: adding, removing and replacing a mod's element in a mode, its
   options (in range, kept in hud.toml, set on its elements), its items kept
   while it's off; the in-flight host follows what's on.
+- Edit HUD: Add lists an element in the mode and picks it, Remove takes a
+  mod's out (not a built-in), Replace puts one in another's place; the Add
+  list says what the mode lists and what failed; each is one step to undo, a
+  slider's drag of an option too; Reset options; Cancel puts it all back.
 
 Logs "HudModsTest: N checks passed, M failed"; a failure ends with an error
 (exit code 1, `Core.Call`).
@@ -28,6 +32,8 @@ local HudMods = require('UI.HmGui.Components.Hud.HudMods')
 local HudOptions = require('UI.HmGui.Components.Hud.HudOptions')
 local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
 local HudProfileItems = require('UI.HmGui.Components.Hud.HudProfileItems')
+local HudElementPicker = require('UI.HmGui.Views.MainMenu.HudElementPicker')
+local HudLayoutEditor = require('UI.HmGui.Views.MainMenu.HudLayoutEditor')
 
 ---@class HudModsTest: Application
 local HudModsTest = Subclass("HudModsTest", Application)
@@ -96,7 +102,8 @@ function HudModsTest:onInit()
     check(#HudMods.list() == 2 + #BROKEN, "every element is listed")
     check(HudElement.declaration("example.bar-speedometer") == nil, "an element that's off isn't defined")
     local function problem(id) return (HudMods.entry(id) or {}).problem or "" end
-    check(problem("broken.bad-box"):find("element.toml: no box", 1, true) ~= nil, "a broken box: " .. problem("broken.bad-box"))
+    check(problem("broken.bad-box"):find("element.toml: no box", 1, true) ~= nil,
+        "a broken box: " .. problem("broken.bad-box"))
     check(problem("broken.too-new"):find("feeds version 99", 1, true) ~= nil, "a newer feeds version")
     check(problem("broken.Bad_Name"):find("folder names", 1, true) ~= nil, "a folder name that isn't one")
     check(HudMods.isModId("example.shield-ring") and not HudMods.isModId("radar"), "a mod's id has a dot")
@@ -152,9 +159,10 @@ function HudModsTest:onInit()
     HudProfile.reload()
 
     local id = "example.bar-speedometer"
-    check(HudProfile.item(id, "roaming") == nil and HudProfileItems.canAdd(id, "roaming"), "a mode lists no mod at first")
+    check(HudProfile.item(id, "roaming") == nil and HudProfileItems.canAdd(id, "roaming"),
+        "a mode lists no mod at first")
     check(HudProfileItems.add(id, "roaming") and HudProfile.item(id, "roaming").show == "always"
-        and HudProfile.item(id, "roaming").x == 288 and not HudProfileItems.canAdd(id, "roaming"),
+        and HudProfile.item(id, "roaming").x == 700 and not HudProfileItems.canAdd(id, "roaming"),
         "added to a mode at its default place, shown always")
     check(HudProfile.item(id, "combat") == nil, "other modes don't change")
     check(HudProfileItems.canRemove(id, "roaming") and not HudProfileItems.canRemove("radar", "roaming"),
@@ -209,6 +217,44 @@ function HudModsTest:onInit()
         and HudProfile.snapshot():find(id, 1, true), "the profile keeps its items while it's off")
     HudMods.setOn(id, true)
     check(HudProfile.item(id, "roaming").size == 1.5, "turned on again, it's where it was")
+
+    -- Edit HUD: Add, Remove, Replace and options, each one step to undo
+    local ringId = "example.shield-ring"
+    HudMods.setOn(ringId, true)
+    local tapeShow = HudProfile.show("speed-tape", "combat")
+    check(HudLayoutEditor.open("combat"), "the editor opens")
+    local layout = HudLayoutEditor.layout()
+    check(not layout:lists(ringId) and HudLayoutEditor.add(ringId) and layout:lists(ringId)
+        and HudLayoutEditor.selected() == ringId, "Add lists the element in the mode and picks it")
+    local states = {}
+    for _, e in ipairs(HudElementPicker.entries("combat")) do states[e.id] = e.state end
+    check(states[ringId] == "in" and states.radar == "in" and states[id] == "ok"
+        and states["broken.syntax"] == "failed", "the Add list says what the mode lists and what failed")
+    layout:undo()
+    check(not layout:lists(ringId) and HudProfile.item(ringId, "combat") == nil, "Undo takes the add back")
+    layout:redo()
+    check(layout:lists(ringId), "Redo adds it again")
+    HudLayoutEditor.select(ringId)
+    check(HudLayoutEditor.remove() and not layout:lists(ringId), "Remove takes a mod's element out of the mode")
+    check(not HudLayoutEditor.remove("radar") and layout:lists("radar"), "a built-in can't be removed")
+    HudLayoutEditor.select("speed-tape")
+    HudLayoutEditor.openPicker("replace")
+    check(HudLayoutEditor.picker() == "replace", "Replace opens its list")
+    check(HudLayoutEditor.replace(id) and layout:lists(id) and HudLayoutEditor.selected() == id
+        and HudLayoutEditor.picker() == nil and HudProfile.show("speed-tape", "combat") == "hidden",
+        "Replace puts the mod's element in the tape's place, hides the tape and picks the new one")
+    layout:setOption(id, "width", 24, "test:width")
+    layout:setOption(id, "width", 26, "test:width")
+    check(HudProfileItems.option(id, "width", "combat") == 26, "an option is set")
+    layout:undo()
+    check(HudProfileItems.option(id, "width", "combat") == 18, "one drag of a slider is one step to undo")
+    layout:setOption(id, "color", "#ff0000")
+    layout:resetOptions(id)
+    check(HudProfile.item(id, "combat").color == nil, "Reset options")
+    HudLayoutEditor.cancel()
+    check(HudProfile.item(id, "combat") == nil and HudProfile.item(ringId, "combat") == nil
+        and HudProfile.show("speed-tape", "combat") == tapeShow and not HudLayoutEditor.isOpen(),
+        "Cancel puts the profile back")
 
     -- HudOptions
     local hex = HudOptions.hex(HudOptions.color("#33d1ff80"))

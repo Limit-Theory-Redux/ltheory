@@ -13,6 +13,8 @@
 -- it, keeping those gaps. Arrow keys move it a pixel (Shift: ten), Tab hides
 -- the panels, Ctrl+Z and Ctrl+Y undo and redo, Escape lets go of it. The
 -- panels (HudLayoutPanels) hold the rest, and fade while an element is dragged.
+-- Add element and the inspector's Replace open a list to pick an element from
+-- (HudElementPicker) over the screen; Escape or a click on the screen closes it.
 --
 -- The changes go straight into the HUD profile, as Settings > HUD's table's
 -- do: Settings' Back offers to undo them, and leaving Settings or Save writes
@@ -22,8 +24,10 @@
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudLayout = require("UI.HmGui.Components.Hud.HudLayout")
+local HudMods = require("UI.HmGui.Components.Hud.HudMods")
 local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
 local HudSample = require("UI.HmGui.Components.Hud.HudSample")
+local HudElementPicker = require("UI.HmGui.Views.MainMenu.HudElementPicker")
 local HudLayoutPanels = require("UI.HmGui.Views.MainMenu.HudLayoutPanels")
 require("UI.HmGui.Components.Hud.Elements.FlightElements")
 require("UI.HmGui.Components.Hud.Elements.TextElements")
@@ -49,22 +53,37 @@ local WHITE = Color(1, 1, 1, 1)
 -- The editor: whether it's `open`, its `layout` (HudLayout), the element
 -- `selected` and the one under the mouse (`hover`, `corner`), the `drag` going
 -- on and what it shows (`shown`), whether the panels show and Snap is on.
+-- `picker`: the Add or Replace list open over it (HudElementPicker), or nil.
 local ed = { open = false, panels = true, snap = true }
-local elements = nil -- by id, made at the first open, with the feeds they draw from
-local elementList = nil -- the same elements in a list, kept on the mode being edited (HudProfile.keep)
-local drawScale = 1  -- window pixels per reference pixel the elements draw at this frame
+local elements = {}     -- by id, made the first time the layout lists the element
+local elementList = {}  -- the same elements in a list, kept on the mode being edited (HudProfile.keep)
+local modsSeen = nil    -- HudMods.generation() the elements were made under
+local drawScale = 1     -- window pixels per reference pixel the elements draw at this frame
 local feeds = nil
 local lastTime = nil
-local held = nil     -- the arrow key held: { key, dx, dy, left }
+local held = nil        -- the arrow key held: { key, dx, dy, left }
 
+local function scale() return drawScale end
+
+--- An element for each one the layout lists, made from the made-up feeds;
+--- all made again when a mod's element was turned on or off (its type may
+--- be gone or new). A new list each time one is added, as HudProfile.keep
+--- keeps a list once.
 local function makeElements()
-    if elements then return end
-    elements, elementList, feeds = {}, {}, HudSample.feeds()
-    local function scale() return drawScale end
-    for _, id in ipairs(HudLayout.placedIds()) do
-        elements[id] = HudElement.create(id, { scale = scale })
-        elementList[#elementList + 1] = elements[id]
+    feeds = feeds or HudSample.feeds()
+    if modsSeen ~= HudMods.generation() then
+        modsSeen, elements, elementList = HudMods.generation(), {}, {}
     end
+    local added = false
+    for _, id in ipairs(ed.layout and ed.layout.ids or {}) do
+        if not elements[id] and HudElement.declaration(id) then
+            elements[id] = HudElement.create(id, { scale = scale })
+            added = true
+        end
+    end
+    if not added then return end
+    elementList = {}
+    for _, element in pairs(elements) do elementList[#elementList + 1] = element end
 end
 
 -- OPENING AND CLOSING
@@ -74,9 +93,10 @@ end
 ---@return boolean
 function HudLayoutEditor.open(id)
     if not HudProfile.mode(id) then return false end
-    makeElements()
     ed.layout = HudLayout.new(id)
+    makeElements()
     ed.open, ed.selected, ed.hover, ed.corner, ed.drag, ed.shown, ed.panels = true, nil, nil, nil, nil, nil, true
+    ed.picker = nil
     lastTime, held = nil, nil
     return true
 end
@@ -89,7 +109,7 @@ end
 
 ---Closes the editor, keeping the changes: what Done does.
 function HudLayoutEditor.close()
-    ed.open, ed.drag, ed.shown = false, nil, nil
+    ed.open, ed.drag, ed.shown, ed.picker = false, nil, nil, nil
 end
 
 ---What Cancel does: puts the HUD profile back as it was when the editor
@@ -108,7 +128,7 @@ end
 ---Picks element `id` (nil: none), as clicking it or its row does.
 ---@param id string|nil
 function HudLayoutEditor.select(id)
-    if id and not (elements and elements[id]) then return end
+    if id and not (ed.layout and ed.layout:lists(id)) then return end
     ed.selected = id
 end
 
@@ -120,7 +140,7 @@ end
 
 ---Hides the panels, or shows them again (Tab).
 function HudLayoutEditor.togglePanels()
-    ed.panels = not ed.panels
+    ed.panels, ed.picker = not ed.panels, nil
 end
 
 ---Whether the panels show.
@@ -134,8 +154,13 @@ ed.select = HudLayoutEditor.select
 ed.close = HudLayoutEditor.close
 ed.cancel = HudLayoutEditor.cancel
 ed.togglePanels = HudLayoutEditor.togglePanels
-function ed.undo() ed.layout:undo() end
-function ed.redo() ed.layout:redo() end
+--- After the mode's elements changed: lets go of one no longer listed.
+local function listed()
+    makeElements()
+    if ed.selected and not ed.layout:lists(ed.selected) then ed.selected = nil end
+end
+function ed.undo() ed.layout:undo(); listed() end
+function ed.redo() ed.layout:redo(); listed() end
 --- How far the picked element sits from its anchor across or down (`axis`; HudLayout `offsets`).
 function ed.offset(axis)
     if not (ed.selected and ed.layout:place(ed.selected)) then return nil end
@@ -159,6 +184,67 @@ function ed.setValue(which, value, key)
     if place and math.abs(place[which] - value) >= 0.005 then ed.layout:setSize(id, which, value, key) end
 end
 
+---Opens the Add list (`what` "add") or, for the picked element, the Replace
+---list ("replace"); nil closes it.
+---@param what string|nil
+function HudLayoutEditor.openPicker(what)
+    if what == "replace" and not ed.selected then return end
+    ed.picker = what and { what = what, id = ed.selected } or nil
+end
+
+---Which list is open over the editor: "add", "replace" or nil.
+---@return string|nil
+function HudLayoutEditor.picker()
+    return ed.open and ed.picker and ed.picker.what or nil
+end
+
+---Adds element `id` to the mode at its default place and picks it. Returns whether it did.
+---@param id string
+---@return boolean
+function HudLayoutEditor.add(id)
+    if not (ed.open and ed.layout:add(id)) then return false end
+    listed()
+    ed.selected, ed.picker = id, nil
+    return true
+end
+
+---Takes element `id` (default: the picked one; not a built-in) out of the
+---mode. Returns whether it did.
+---@param id string|nil
+---@return boolean
+function HudLayoutEditor.remove(id)
+    id = id or ed.selected
+    if not (ed.open and id and ed.layout:remove(id)) then return false end
+    listed()
+    return true
+end
+
+---Puts element `by` where element `id` (default: the picked one) draws, in
+---its stead, and picks it. Returns whether it did.
+---@param by string
+---@param id string|nil
+---@return boolean
+function HudLayoutEditor.replace(by, id)
+    id = id or ed.selected
+    if not (ed.open and id and ed.layout:replace(id, by)) then return false end
+    listed()
+    ed.selected, ed.picker = by, nil
+    return true
+end
+
+ed.openPicker = HudLayoutEditor.openPicker
+ed.add = HudLayoutEditor.add
+ed.remove = HudLayoutEditor.remove
+ed.replace = HudLayoutEditor.replace
+--- Sets the picked element's option `key` (`undoKey`: one step per drag).
+function ed.setOption(key, value, undoKey)
+    if ed.selected then ed.layout:setOption(ed.selected, key, value, undoKey) end
+end
+--- Puts the picked element's options back to their defaults.
+function ed.resetOptions()
+    if ed.selected then ed.layout:resetOptions(ed.selected) end
+end
+
 -- INPUT
 
 local function shiftDown()
@@ -179,12 +265,14 @@ local function commandKeys()
     if Input:isPressed(Button.KeyboardTab) then HudLayoutEditor.togglePanels() end
     if controlDown() and not ed.drag then -- mid-drag, the drag's next step would take an undo back
         if Input:isPressed(Button.KeyboardZ) then
-            if shiftDown() then ed.layout:redo() else ed.layout:undo() end
+            if shiftDown() then ed.redo() else ed.undo() end
         elseif Input:isPressed(Button.KeyboardY) then
-            ed.layout:redo()
+            ed.redo()
         end
     end
-    if Input:isPressed(Button.KeyboardEscape) then ed.selected = nil end
+    if Input:isPressed(Button.KeyboardEscape) then
+        if ed.picker then ed.picker = nil else ed.selected = nil end
+    end
 end
 
 --- The arrows nudge element `id` `step` pixels; one held repeats after
@@ -217,7 +305,7 @@ local function keys(dt)
     end
     commandKeys()
     local id = ed.selected
-    if not id or ed.drag then
+    if not id or ed.drag or ed.picker then
         held = nil
         return
     end
@@ -368,11 +456,12 @@ local function chipFont(s) return Cache.Font("Unageo-Medium", math.max(10, math.
 local function drawElements(s, dt)
     local layout = ed.layout
     drawScale = s
+    makeElements()
     HudProfile.keep(elementList, layout.mode)
     for _, id in ipairs(layout.ids) do
         local element = elements[id]
-        element:update(feeds, dt)
-        if layout:item(id) and HudElement.placeOf(element) then
+        if element then element:update(feeds, dt) end
+        if element and layout:item(id) and HudElement.placeOf(element) then
             element.shown = element.state.show() == "hidden" and HIDDEN_ALPHA or 1
             element:render()
         end
@@ -524,7 +613,8 @@ local function renderEditor()
     Gui:setClipping(false)
     Gui:setBackgroundColor(Color(0, 0, 0, 1))
     local over = Gui:isMouseOver(FocusType.Mouse) -- the screen, not a panel: the panels take the mouse first
-    mouse(over and not HudLayoutPanels.sliding())
+    if ed.picker and over and Input:mouse():isPressed(MouseControl.Left) then ed.picker = nil end
+    mouse(over and not ed.picker and not HudLayoutPanels.sliding())
 
     drawElements(s, dt)
     drawFrames(s)
@@ -540,6 +630,7 @@ local function renderEditor()
     local panelCtx = { s = ctx.s, ox = 0, oy = ctx.oy }
     if ed.panels then
         HudLayoutPanels.render(panelCtx, ed, Window:width() / ctx.s, ed.drag ~= nil and ed.drag.moved == true)
+        HudElementPicker.render(panelCtx, ed, Window:width() / ctx.s, MenuStyle.DESIGN_HEIGHT, feeds, dt)
     else
         HudLayoutPanels.renderHidden(panelCtx, ed)
     end

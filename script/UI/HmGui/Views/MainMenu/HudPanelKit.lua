@@ -1,6 +1,7 @@
 -- What the HUD editor's panels draw with (HudLayoutPanels and the dialogs it
--- opens): their colours, labels, boxes, buttons, glyph buttons, the shapes
--- for when an element shows, section headings and the panel itself. All of
+-- opens): their colours, labels, boxes, buttons, glyph buttons, checkboxes,
+-- sliders, the shapes for when an element shows, section headings and the
+-- panel itself. All of
 -- it draws in its colours times the panels' fade (`setFade`), which they
 -- take while an element is dragged so the HUD under them shows. Positions are
 -- design pixels (MenuStyle) in the container begun.
@@ -12,6 +13,7 @@ local HudPanelKit = {}
 
 local WIDTH, BAND, PAD = 344, 52, 17
 HudPanelKit.WIDTH, HudPanelKit.BAND, HudPanelKit.PAD = WIDTH, BAND, PAD -- a panel's width, its band, its padding
+HudPanelKit.EDGE, HudPanelKit.TOP = 21, 88 -- the editor's panels: from the window's sides, and the design area's top
 
 local PANEL = Color(0.067, 0.075, 0.094, 0.90)
 local PANEL_BAND = Color(0.118, 0.129, 0.157, 0.90)
@@ -153,6 +155,76 @@ local function showShape(ctx, x, y, d, show, color)
     Gui:endContainer()
 end
 
+---A checkbox at x, y, ticked while `on`. Returns whether it was clicked.
+local function check(ctx, x, y, on, enabled, toolTip)
+    local function draw()
+        if not on then return end
+        MenuStyle.beginAt(MenuStyle.inside(ctx), 5, 5, 12, 12)
+        Gui:setBackgroundColor(F(enabled and C.check or OFF))
+        Gui:endContainer()
+    end
+    return box(ctx, x, y, 22, 22, C.box, C.boxHover, C.fieldBorder, enabled, draw, toolTip)
+end
+
+-- SLIDERS
+
+local SLIDE = { label = 70, track = 170, value = 60 } -- a slider's name, track and value, wide
+local sliding = nil -- the slider being dragged: { id, key }
+local slides = 0
+
+---The slider's track in the container begun: filled to `frac` while
+---`enabled`, with its thumb there.
+local function sliderTrack(ctx, frac, hover, enabled)
+    MenuStyle.beginAt(MenuStyle.inside(ctx), 0, 10, SLIDE.track, 6)
+    Gui:setBackgroundColor(F(C.track))
+    Gui:endContainer()
+    if enabled then
+        fill(MenuStyle.inside(ctx), 0, 10, frac * SLIDE.track, 6, (hover or sliding) and C.fillHover or C.fill)
+    end
+    fill(MenuStyle.inside(ctx), frac * SLIDE.track - 3, 4, 6, 18, enabled and C.thumb or OFF)
+end
+
+---A slider at y: its `name`, its track (drag on it) and `text` (its value)
+---at the right. Dimmed and still while not `enabled`. While it's dragged
+---(`id` names it), `set(value, key)` takes the value under the mouse, `lo`
+---to `hi`; `key` is the same for one drag.
+local function slider(ctx, y, id, name, value, lo, hi, enabled, toolTip, text, set)
+    label(ctx, PAD, y, SLIDE.label, 26, name, "regular", 16, enabled and C.text or OFF)
+    local tx = PAD + SLIDE.label + 8
+    MenuStyle.beginAt(ctx, tx, y, SLIDE.track, 26)
+    Gui:setClipping(false) -- the thumb sticks out at the ends
+    local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
+    local pos = Gui:containerPos()
+    local mouse = Input:mouse()
+    if hover and mouse:isPressed(MouseControl.Left) then
+        slides = slides + 1
+        sliding = { id = id, key = "slide:" .. slides }
+    end
+    sliderTrack(ctx, math.max(0, math.min(1, (value - lo) / (hi - lo))), hover, enabled)
+    Gui:endContainer()
+    if toolTip and fade == 1 then toolTip:render() end
+    if sliding and sliding.id == id then
+        if mouse:isDown(MouseControl.Left) then
+            local t = (mouse:position().x - pos.x) / (SLIDE.track * ctx.s)
+            set(lo + math.max(0, math.min(1, t)) * (hi - lo), sliding.key)
+        else
+            sliding = nil
+        end
+    end
+    label(ctx, tx + SLIDE.track + 6, y, SLIDE.value, 26, text, "mono", 15, enabled and WHITE or OFF,
+        AlignHorizontal.Right)
+end
+
+--- Whether a slider is being dragged.
+---@return boolean
+function HudPanelKit.sliding() return sliding ~= nil end
+
+--- Lets go of the slider dragged (`always`), or of one whose mouse button is up.
+---@param always boolean|nil
+function HudPanelKit.endSlide(always)
+    if always or not Input:mouse():isDown(MouseControl.Left) then sliding = nil end
+end
+
 ---A section's heading at y, in a panel `w` wide (default `WIDTH`).
 local function section(ctx, y, text, w)
     label(ctx, PAD, y, (w or WIDTH) - 2 * PAD, 20, text, "regular", 14, SECTION)
@@ -191,6 +263,7 @@ HudPanelKit.color = {
 HudPanelKit.F, HudPanelKit.mono, HudPanelKit.label, HudPanelKit.paragraph = F, mono, label, paragraph
 HudPanelKit.fill, HudPanelKit.box, HudPanelKit.button, HudPanelKit.stroke = fill, box, button, stroke
 HudPanelKit.GLYPHS, HudPanelKit.glyphButton, HudPanelKit.showShape = GLYPHS, glyphButton, showShape
-HudPanelKit.section, HudPanelKit.panel = section, panel
+HudPanelKit.section, HudPanelKit.panel, HudPanelKit.check, HudPanelKit.slider = section, panel, check, slider
+HudPanelKit.SLIDE = SLIDE
 
 return HudPanelKit
