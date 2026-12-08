@@ -22,13 +22,15 @@
 -- only its opacity. Opacity is kept but not drawn yet: HmGui can't fade a
 -- whole element's layer.
 --
--- The profile comes from a preset (`PRESETS`): the one Settings > HUD picked
--- (`GameState.ui.hudPreset`, kept in user.ini). The pick wins: hud.toml is used
--- while it came from the picked preset, and a different pick starts the profile
--- over from that preset. A missing hud.toml means the picked preset; a broken
--- one (not TOML, another format, no usable mode) is logged and replaced by
--- Limited, its text kept in hud_backup.toml. Elements the game doesn't know are
--- left out with a warning. Nothing in the file stops the game.
+-- The profile comes from a preset (`PRESETS`), the one Settings > HUD picks
+-- (`GameState.ui.hudPreset`, kept in user.ini). When the game reads hud.toml,
+-- the file wins: its preset becomes the pick, so a lost or reset user.ini
+-- doesn't throw it away. Picking another preset later starts the profile over
+-- from it. A missing hud.toml means the picked preset; a broken one (not TOML,
+-- another format, a newer version, no usable mode) is logged and replaced by
+-- the picked preset, its text kept in hud_backup.toml. A file that can't be
+-- read as text is never replaced. Elements the game doesn't know are left out
+-- with a warning. Nothing in the file stops the game.
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 require("UI.HmGui.Components.Hud.Elements.FlightElements") -- the presets' elements
@@ -204,26 +206,27 @@ function HudProfile.write(profile, path)
 end
 
 -- The profile in use; `dirty` while hud.toml doesn't hold it; `brokenText`, a
--- broken hud.toml's text, kept in hud_backup.toml before it's replaced.
-local current, dirty, brokenText = nil, false, nil
+-- broken hud.toml's text, kept in hud_backup.toml before it's replaced;
+-- `unreadable` while hud.toml can't be read as text, so it's left alone.
+local current, dirty, brokenText, unreadable = nil, false, nil, false
 
---- The profile in use: hud.toml's while it came from the picked preset, read
---- once; otherwise the picked preset's.
+--- The profile in use: hud.toml's, read once (its preset becomes the pick),
+--- else the picked preset's; a later pick of another preset starts it over.
 ---@return table
 function HudProfile.current()
     local picked = PRESETS[GameState.ui.hudPreset] and GameState.ui.hudPreset or HudProfile.DEFAULT_PRESET
     if not current then
         local profile, problem, text = HudProfile.read()
         if problem then
-            Log.Warn("hud.toml: %s; using the Limited HUD", problem)
-            picked, brokenText = HudProfile.DEFAULT_PRESET, text
+            Log.Warn("hud.toml: %s; using the %s preset", problem, HudProfile.presetName(picked))
+            brokenText, unreadable = text, text == nil
         end
-        if profile and profile.preset == picked then
+        if profile then
             current, dirty = profile, false
         else
             current, dirty = HudProfile.fromPreset(picked), true
         end
-        GameState.ui.hudPreset = picked
+        GameState.ui.hudPreset = current.preset
     elseif current.preset ~= picked then
         current, dirty = HudProfile.fromPreset(picked), true
     end
@@ -231,10 +234,15 @@ function HudProfile.current()
 end
 
 --- Writes the profile in use to hud.toml when the file doesn't hold it (none
---- yet, broken, or another preset picked since).
+--- yet, broken, or another preset picked since); never over a file that
+--- can't be read as text.
 function HudProfile.save()
     HudProfile.current()
     if not dirty then return end
+    if unreadable then
+        Log.Warn("hud.toml can't be read as text, so it isn't replaced: move it away to save the HUD")
+        return
+    end
     if brokenText then
         File.WriteCstr((HudProfile.path():gsub("%.toml$", "_backup.toml")), brokenText)
         brokenText = nil
@@ -244,7 +252,7 @@ end
 
 --- Forgets the profile in use, so the next `current` reads hud.toml again.
 function HudProfile.reload()
-    current, dirty, brokenText = nil, false, nil
+    current, dirty, brokenText, unreadable = nil, false, nil, false
 end
 
 --- The item for element `id` in the mode shown, or nil when it isn't in it.

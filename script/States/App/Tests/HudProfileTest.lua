@@ -5,9 +5,11 @@ checks the TOML it's written in.
 - Presets: each makes a valid profile that survives writing and reading
   unchanged; Limited holds the flight elements at their default places, Off none.
 - Checking a profile: unknown elements are left out, numbers kept in range, and
-  the wrong format, version or no modes refused.
-- The profile in use: the Settings pick wins over hud.toml, a missing file gets
-  written, a broken one is replaced by Limited with its text kept in a backup.
+  the wrong format, a newer or no version, or no modes refused.
+- The profile in use: hud.toml wins over user.ini's pick when it's read, a
+  later pick starts over, a missing file gets written, a broken one is
+  replaced by the picked preset with its text kept in a backup, and one that
+  isn't text is never replaced.
   These use a scratch file next to user.ini (`hud_test.toml`), removed again.
 
 Logs "HudProfileTest: N checks passed, M failed"; a failure ends with an error
@@ -104,15 +106,30 @@ function HudProfileTest:onInit()
     GameState.ui.hudPreset = "full"
     HudProfile.reload()
     zone = HudProfile.item("zone-line")
-    check(HudProfile.current().preset == "full" and zone and zone.x == 40, "a different pick wins over hud.toml")
+    check(HudProfile.current().preset == "limited" and GameState.ui.hudPreset == "limited" and zone
+        and zone.x == 400, "read at start, hud.toml wins over user.ini's pick")
+    GameState.ui.hudPreset = "full"
+    zone = HudProfile.item("zone-line")
+    check(HudProfile.current().preset == "full" and zone and zone.x == 40, "a pick after that starts over")
 
     local brokenText = 'format = "ltr-hud-profile\nversion = 1\n'
     writeText(scratch, brokenText)
     HudProfile.reload()
-    check(HudProfile.current().preset == "limited" and GameState.ui.hudPreset == "limited", "broken: Limited")
+    check(HudProfile.current().preset == "full" and GameState.ui.hudPreset == "full", "broken: the pick stays")
     HudProfile.save()
     check(readText(backup) == brokenText, "broken: its text kept in the backup")
-    check(readText(scratch) == HudProfile.encode(HudProfile.fromPreset("limited")), "broken: replaced by Limited")
+    check(readText(scratch) == HudProfile.encode(HudProfile.fromPreset("full")), "broken: replaced by the pick")
+
+    local notText = "\255\254 not UTF-8"
+    local out = assert(io.open(scratch, "wb"))
+    out:write(notText)
+    out:close()
+    HudProfile.reload()
+    check(HudProfile.current().preset == "full", "not text: the picked preset")
+    HudProfile.save()
+    local file = assert(io.open(scratch, "rb"))
+    check(file:read("*a") == notText, "not text: never replaced")
+    file:close()
 
     os.remove(scratch)
     os.remove(backup)

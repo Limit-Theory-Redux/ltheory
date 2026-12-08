@@ -51,13 +51,16 @@ The tab's Reset goes back to Limited.
 
 ## Reading and writing
 
-- **The pick wins.** `hud.toml` is used while it came from the picked preset. A
-  different pick starts the profile over from that preset.
+- **The file wins at start.** When the game reads `hud.toml`, its preset becomes
+  the pick, so a lost or reset user.ini doesn't throw the profile away. Picking
+  another preset after that starts the profile over from it.
 - **No file:** the picked preset is used. Leaving Settings, or Save, writes the
   file.
-- **A broken file** (not TOML, another format or version, no usable mode): a
-  warning is logged and Limited is used. On the next save its text goes to
-  `hud_backup.toml` before the file is replaced.
+- **A broken file** (not TOML, another format, a version newer than the game's,
+  no usable mode): a warning is logged and the picked preset is used. On the
+  next save its text goes to `hud_backup.toml` before the file is replaced. A
+  file that can't be read as text is never replaced: move it away to save the
+  HUD again.
 - **Elements the game doesn't know** are left out with a warning. Numbers are
   kept within their ranges.
 
@@ -79,7 +82,8 @@ at the profile's place.
 The `HudProfileTest` app checks:
 - that every preset survives writing and reading unchanged;
 - that checking a profile leaves out unknown elements and keeps numbers in range;
-- that the pick wins, a missing file gets written, and a broken one is replaced.
+- that the file wins when it's read and a later pick starts over, a missing
+  file gets written, a broken one is replaced, and one that isn't text is not.
 
 The `TomlTest` app checks the TOML itself.
 
