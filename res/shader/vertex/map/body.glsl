@@ -5,7 +5,8 @@
    a unit quad each, instanced by index, its data from the system's texture (texels i*4 .. i*4+3: the
    position relative to the eye and the radius; colour and intensity; kind, smallest size in pixels,
    seed, highlight; the direction to the star). A body is as large as it is on screen, but never
-   smaller than its kind's smallest size.
+   smaller than its kind's smallest size. A station's or a ship's glyph is a symbol: it grows with its
+   body only up to 24 pixels, past which the body itself (the rendered scene's) is what to look at.
 
    A star, planet or moon is a sphere seen in perspective, as the rendered scene shows it under the
    map: its quad is the screen's box round the sphere's outline (its glow's), and the fragment casts
@@ -51,7 +52,9 @@ void main() {
   float pixelsPerUnit = mapProj[1][1] * 0.5 * mapScreen.y;
   // A sphere whose centre is at or behind the eye's plane fills the screen: as large as it gets.
   float projected = dist > 0.0 ? pr.w * pixelsPerUnit / dist : mapScreen.y;
-  float px = max(projected, kind.y);
+  // A glyph grows with its body up to the largest a glyph gets.
+  float glyphMaxPx = 24.0;
+  float px = sphere ? max(projected, kind.y) : clamp(projected, kind.y, max(kind.y, glyphMaxPx));
   // A sphere is drawn at its smallest size by growing it to that size where it is.
   float radius = max(pr.w, kind.y * dist / pixelsPerUnit);
   float outer = radius * reach;

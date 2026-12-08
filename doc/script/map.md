@@ -16,7 +16,7 @@ points with halos, lines of light between them. This map keeps that look and fix
 maps hard to use:
 
 - **One map, not two.** The system and the galaxy are the same camera at different distances, with
-  a continuous zoom between them (about seven decades). Nothing switches screens.
+  a continuous zoom between them, from the galaxy down to a ship's hull. Nothing switches screens.
 - **Depth reads.** A 3D galaxy is hard to read from points alone. Every system stands on a faint
   stalk down to the galactic plane, the plane has a grid that fades out with distance, far things are
   dimmer than near ones, and points keep a minimum size so nothing vanishes.
@@ -42,6 +42,12 @@ fraction of the typical link length (`Map.systemScale`): an exaggerated scale, s
 neighbours fit in one view and the zoom between them stays short. Every layer is drawn relative to
 the camera's eye (positions are subtracted in Lua's doubles), so a moon beside its planet holds still
 at the deepest zoom while the galaxy is a thousand light years across.
+
+The closest zoom follows what the view follows (`MapView:nearest`): just outside a body's hull (1.4
+of its radii) when it flies with one, else about a small ship's length from the focus. Flying the
+view to a station or a ship stops at five of its radii, where its model fills about half the view;
+to a planet or moon at eight, or wide enough for what orbits it. A station's or a ship's glyph grows
+with it only to 24 pixels; over the rendered scene it fades out as the model grows past that.
 
 How much of each layer shows follows the camera's distance to its focus:
 
@@ -153,7 +159,7 @@ The modes:
 | Input | What |
 |---|---|
 | M | open and close the map |
-| scroll | zoom, towards the focus |
+| scroll | zoom, towards the focus (down to just outside the body the view follows) |
 | right drag | turn and tilt |
 | middle drag, WASD | pan |
 | left click | select; double click flies to it (into the system if it is the player's) |

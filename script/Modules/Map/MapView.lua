@@ -56,6 +56,10 @@ local SYSTEM_SCALE = 0.16
 -- Seconds between scans for bodies and ships that came or went.
 local RESCAN_SECONDS = 1.0
 local PICK_PX = 16
+-- The closest the view comes to a point it does not follow, game units (about a small ship's length).
+local NEAREST_UNITS = 0.005
+-- How close the view comes to a followed body, in its radii (outside its hull).
+local NEAREST_RADII = 1.4
 
 
 local function smoothstep(a, b, x)
@@ -148,9 +152,9 @@ function MapView:open()
     local d = self.data
     local cx, cy, cz = self:systemCenter()
     if d.count > 0 then
-        self.camera:setRange(self.sysRadius * 1e-6, d.radius * 8)
+        self.camera:setRange(self:nearest(), d.radius * 8)
     else
-        self.camera:setRange(self.sysRadius * 1e-6, self.sysRadius * 40)
+        self.camera:setRange(self:nearest(), self.sysRadius * 40)
     end
     if not self.opened then
         self.camera:set(cx, cy, cz, self.sysRadius * 3.2)
@@ -615,11 +619,20 @@ function MapView:flyTo(target)
         for _, o in ipairs(self.orbits) do
             if same(o.parent, e.entity) then around = math.max(around, o.radius + (o.width or 0)) end
         end
-        local radius = math.max(e.radius * 8, around * 1.6) * self.sysScale
+        -- Ships and stations fill about half the view; bodies show what orbits them as well.
+        local radii = (e.kind == "ship" or e.kind == "player" or e.kind == "station") and 5 or 8
+        local radius = math.max(e.radius * radii, around * 1.6) * self.sysScale
         if e.kind == "star" then radius = self.sysRadius * 2.4 end
-        cam:flyTo(x, y, z, math.max(radius, self.sysRadius * 1e-5), 1.3)
+        cam:flyTo(x, y, z, math.max(radius, NEAREST_UNITS * self.sysScale), 1.3)
         self.follow = e.kind ~= "star" and e or nil
     end
+end
+
+---The closest zoom now, in the map's frame: just outside the followed body, else a small ship's
+---length from the focus.
+function MapView:nearest()
+    local units = math.max(self.follow and self.follow.radius * NEAREST_RADII or 0, NEAREST_UNITS)
+    return units * (self.sysScale or 1)
 end
 
 ---Flies between the system and the galaxy.
@@ -693,6 +706,8 @@ function MapView:prepare(dt)
             f[1], f[2], f[3] = x, y, z
         end
     end
+    local cam = self.camera
+    cam:setRange(self:nearest(), cam.maxDist)
     -- Into 2D or back into 3D, over half a second.
     local target = self.flat and 0 or 1
     self.heightScale = self.heightScale + (target - self.heightScale) * math.min(1, dt * 7)
