@@ -28,7 +28,7 @@ SaveSchema.component(Salvage.WreckLog, {
     version = 1,
     create = function() return Salvage.WreckLog({}) end,
     fields = {
-        name = "string", kind = "string", faction = "entity", cargo = { itemMap = "number" },
+        name = "string", kind = "string", faction = "entity", owner = "entity", cargo = { itemMap = "number" },
         jobKind = "any", jobItem = "item", jobFrom = "entity", jobTo = "entity",
         killer = "entity", killerName = "any", killerFaction = "entity", lostAt = "number",
     },

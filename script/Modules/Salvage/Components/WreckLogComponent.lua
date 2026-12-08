@@ -7,6 +7,7 @@ local Component = require("Core.ECS.Component")
 ---@field name string The ship's name
 ---@field kind string A key of `ShipKindDefs`
 ---@field faction Entity|nil The faction it flew for
+---@field owner Entity|nil Who owned it
 ---@field cargo table<integer, integer> Item id -> units it carried when it died
 ---@field jobKind string|nil Its captain's job: "sale", "trade", "mining", "patrol", "raid", "park", "salvage"
 ---@field jobItem integer|nil The item the job carried or mined
@@ -24,6 +25,7 @@ local WreckLogComponent = Subclass("WreckLogComponent", Component, function(self
     self.name = record.name or ""
     self.kind = record.kind or ""
     self.faction = record.faction
+    self.owner = record.owner
     self.cargo = record.cargo or {}
     self.jobKind = record.jobKind
     self.jobItem = record.jobItem

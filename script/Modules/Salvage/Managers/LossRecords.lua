@@ -14,6 +14,7 @@ local NameComponent = require("Modules.Core.Components.NameComponent")
 ---@field name string
 ---@field kind string
 ---@field faction Entity|nil
+---@field owner Entity|nil Who owned it (its cargo's owner: a person, a station, a faction's leader)
 ---@field cargo table<integer, integer>
 ---@field jobKind string|nil
 ---@field jobItem integer|nil
@@ -47,6 +48,7 @@ function LossRecords.of(ship, name, kind, killerId)
     local record = {
         name = name, kind = kind, cargo = cargo,
         faction = FactionManager:factionOf(ship),
+        owner = alive(ship:get(Economy.Ownership) and ship:get(Economy.Ownership):getOwner()),
         lostAt = require("Modules.Economy.Systems.MarketplaceSystem"):now(),
     }
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
