@@ -48,7 +48,7 @@ function HudRuleRows.subjects(conditions)
 end
 
 local function trim(n)
-    return ((string.format("%.2f", n):gsub("0+$", ""):gsub("%.$", "")))
+    return ((string.format("%.6f", n):gsub("0+$", ""):gsub("%.$", "")))
 end
 
 --- Number `v` (in SI units, a fraction for %) as a rule writes it in `unit`.
@@ -222,6 +222,50 @@ function HudRuleRows.phrase(text, conditions)
         rowWords(add, row, labels)
     end
     return pieces
+end
+
+--- Rule `text` with each name in it (as the rules read them: whole names, a
+--- path like target.kind as one, nothing inside quotes) put through `f`.
+local function eachName(text, f)
+    local out, i = {}, 1
+    while i <= #text do
+        local c = text:sub(i, i)
+        if c == '"' then
+            local close = text:find('"', i + 1, true) or #text
+            out[#out + 1] = text:sub(i, close)
+            i = close + 1
+        elseif c:match("[%a_]") and not text:sub(i - 1, i - 1):match("[%w_%.]") then
+            local word = text:match("^[%a_][%w_%.]*", i)
+            out[#out + 1] = f(word)
+            i = i + #word
+        else
+            out[#out + 1] = c
+            i = i + 1
+        end
+    end
+    return table.concat(out)
+end
+
+--- Whether rule `text` uses the name `name` (a condition's).
+---@param text string
+---@param name string
+---@return boolean
+function HudRuleRows.uses(text, name)
+    local found = false
+    eachName(text, function(word)
+        found = found or word == name
+        return word
+    end)
+    return found
+end
+
+--- Rule `text` with the name `old` (a condition's) renamed `new`.
+---@param text string
+---@param old string
+---@param new string
+---@return string
+function HudRuleRows.rename(text, old, new)
+    return eachName(text, function(word) return word == old and new or word end)
 end
 
 return HudRuleRows

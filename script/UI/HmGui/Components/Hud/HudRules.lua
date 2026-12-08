@@ -101,6 +101,8 @@ HudRules.EVENTS = {
 
 --- A condition's name: a lowercase word (letters, digits, _), at most this long.
 HudRules.NAME_PATTERN, HudRules.NAME_LENGTH = "^[a-z_][a-z0-9_]*$", 40
+--- A rule's text (or a condition's): at most this many characters.
+HudRules.TEXT_LENGTH = 400
 
 local VARS, EVENTS = HudRules.VARS, HudRules.EVENTS
 local VAR, EVENT, EVENT_IDS = {}, {}, {}
@@ -673,6 +675,7 @@ end
 function HudRules.nameTaken(name)
     if KEYWORDS[name] then return "a word of the rules" end
     if VAR[name] then return "something rules read" end
+    if EVENT[name] then return "an event since() reads" end
     for _, v in ipairs(VARS) do
         if v.values and contains(v.values, name) then return "a value of " .. v.path end
     end

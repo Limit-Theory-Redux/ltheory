@@ -93,6 +93,16 @@ HudProfile.DEFAULT_PRESET = HudPresets.DEFAULT
 local SHOWS = {}
 for _, show in ipairs(HudElement.SHOWS) do SHOWS[show] = true end
 
+--- At most this many rules and conditions: what Settings' lists have room for.
+HudProfile.MAX_RULES, HudProfile.MAX_CONDITIONS = 7, 8
+local TEXT_LENGTH, LABEL_LENGTH = HudRules.TEXT_LENGTH, HudRules.NAME_LENGTH
+
+--- `text` cut to at most `n` bytes, without splitting a character.
+local function cut(text, n)
+    if not text:sub(n + 1, n + 1):match("[\128-\191]") then return text:sub(1, n) end
+    return (text:sub(1, n):gsub("[\192-\255][\128-\191]*$", ""))
+end
+
 --- The name a preset shows in Settings.
 ---@param id string
 function HudProfile.presetName(id) return HudPresets.name(id) end
@@ -160,19 +170,20 @@ local function conditionProblem(c, named)
 end
 
 --- The conditions in `list` checked: named as rules can use (HudRules), once
---- each, with a rule; the rest left out with a warning. A rule that doesn't
---- read is kept, with a warning.
+--- each, with a rule, up to `MAX_CONDITIONS`; the rest left out with a
+--- warning. A rule that doesn't read is kept, with a warning.
 local function checkConditions(list)
     local conditions, named = {}, {}
     for i, c in ipairs(list) do
         local name = type(c) == "table" and c.name
         local why = conditionProblem(c, named)
+            or #conditions >= HudProfile.MAX_CONDITIONS and "more than " .. HudProfile.MAX_CONDITIONS .. " conditions"
         if why then
             Log.Warn("hud.toml: condition %s: %s; left out", type(name) == "string" and name or tostring(i), why)
         else
             named[name] = true
-            local label = type(c.label) == "string" and c.label:sub(1, 40) or name
-            conditions[#conditions + 1] = { name = name, label = label, expr = c.expr:sub(1, 400) }
+            local label = type(c.label) == "string" and cut(c.label, LABEL_LENGTH) or name
+            conditions[#conditions + 1] = { name = name, label = label, expr = c.expr:sub(1, TEXT_LENGTH) }
         end
     end
     for _, c in ipairs(conditions) do
@@ -185,8 +196,8 @@ local function checkConditions(list)
 end
 
 --- The rules in `list` checked against the profile's modes and conditions: a
---- rule without a rule or for a mode `modes` doesn't have is left out with a
---- warning; one that doesn't read is kept, with a warning.
+--- rule without a rule, for a mode `modes` doesn't have, or past `MAX_RULES`
+--- is left out with a warning; one that doesn't read is kept, with a warning.
 local function checkRules(list, modes, conditions)
     local rules = {}
     for i, r in ipairs(list) do
@@ -194,8 +205,10 @@ local function checkRules(list, modes, conditions)
             Log.Warn("hud.toml: rule %d: no rule; left out", i)
         elseif not modes[r.mode] then
             Log.Warn("hud.toml: rule %d (%s): no mode %s; left out", i, r.when, tostring(r.mode))
+        elseif #rules >= HudProfile.MAX_RULES then
+            Log.Warn("hud.toml: rule %d (%s): more than %d rules; left out", i, r.when, HudProfile.MAX_RULES)
         else
-            local rule = { when = r.when:sub(1, 400), mode = r.mode, hold = number(r.hold, 0, 60, 0) }
+            local rule = { when = r.when:sub(1, TEXT_LENGTH), mode = r.mode, hold = number(r.hold, 0, 60, 0) }
             local k = HudRules.compile(rule.when, conditions)
             if not k.ok then
                 Log.Warn("hud.toml: rule %d (%s): %s; it never holds until it's fixed", i, rule.when, k.errors[1])
@@ -587,24 +600,29 @@ function HudProfile.setOtherwise(id)
 end
 
 --- Replaces the rules with copies of `rules` ({ when, mode, hold }); rules for
---- modes the profile doesn't have are left out.
+--- modes the profile doesn't have are left out, and those past `MAX_RULES`.
 ---@param rules table[]
 function HudProfile.setRules(rules)
     local profile, list = HudProfile.current(), {}
     for _, r in ipairs(rules) do
-        if profile.modes[r.mode] and type(r.when) == "string" then
-            list[#list + 1] = { when = r.when, mode = r.mode, hold = number(r.hold, 0, 60, 0) }
+        if profile.modes[r.mode] and type(r.when) == "string" and #list < HudProfile.MAX_RULES then
+            list[#list + 1] = { when = r.when:sub(1, TEXT_LENGTH), mode = r.mode, hold = number(r.hold, 0, 60, 0) }
         end
     end
     profile.rules = list
     changed()
 end
 
---- Replaces the conditions with copies of `conditions` ({ name, label, expr }).
+--- Replaces the conditions with copies of `conditions` ({ name, label, expr }),
+--- up to `MAX_CONDITIONS`.
 ---@param conditions table[]
 function HudProfile.setConditions(conditions)
     local list = {}
-    for i, c in ipairs(conditions) do list[i] = { name = c.name, label = c.label or c.name, expr = c.expr } end
+    for i = 1, math.min(#conditions, HudProfile.MAX_CONDITIONS) do
+        local c = conditions[i]
+        local label = cut(c.label or c.name, LABEL_LENGTH)
+        list[i] = { name = c.name, label = label, expr = (c.expr or ""):sub(1, TEXT_LENGTH) }
+    end
     HudProfile.current().conditions = list
     changed()
 end

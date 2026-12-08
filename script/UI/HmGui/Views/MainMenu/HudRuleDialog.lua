@@ -110,10 +110,11 @@ local function writeRows()
     d.text = HudRuleRows.toText(d.chain.rows, d.chain.join)
 end
 
----The text changed: read the rows from it.
+---The text changed: read the rows from it (text only past `MAX_ROWS` tests).
 local function readText(text)
     d.text = text
-    d.chain = HudRuleRows.fromText(text, conditions())
+    local chain = HudRuleRows.fromText(text, conditions())
+    d.chain = chain and #chain.rows <= MAX_ROWS and chain or nil
 end
 
 local function insert(word)
@@ -121,30 +122,25 @@ local function insert(word)
     readText(text == "" and word or text .. " " .. word)
 end
 
----Whether `text` uses the word `name` (not as part of a longer word).
-local function uses(text, name)
-    return text:find("%f[%w_]" .. name .. "%f[^%w_]") ~= nil
-end
-
-local function renamed(text, old, new)
-    return (text:gsub("%f[%w_]" .. old .. "%f[^%w_]", new))
-end
-
 ---What uses condition `index` ("rule 2", a condition's label), in words.
 local function usersOf(index)
     local name, users = HudProfile.conditions()[index].name, {}
     for i, r in ipairs(HudProfile.rules()) do
-        if uses(r.when, name) then users[#users + 1] = "rule " .. i end
+        if HudRuleRows.uses(r.when, name) then users[#users + 1] = "rule " .. i end
     end
     for i, c in ipairs(HudProfile.conditions()) do
-        if i ~= index and uses(c.expr, name) then users[#users + 1] = c.label or c.name end
+        if i ~= index and HudRuleRows.uses(c.expr, name) then users[#users + 1] = c.label or c.name end
     end
     return users
 end
 
----What's wrong with the condition's name, or nil.
-local function nameProblem()
+---What's wrong with the rule's length or the condition's name or label, or nil.
+local function keepProblem()
+    if #d.text > HudRules.TEXT_LENGTH then
+        return string.format("It's too long: at most %d characters.", HudRules.TEXT_LENGTH)
+    end
     if d.kind ~= "condition" then return nil end
+    if #d.label > HudRules.NAME_LENGTH then return "The label is too long." end
     local name = d.name
     if name == "" then return "A condition needs a name." end
     if #name > HudRules.NAME_LENGTH or not name:match(HudRules.NAME_PATTERN) then
@@ -159,7 +155,7 @@ local function nameProblem()
 end
 
 local function canKeep()
-    return compiled().ok and not nameProblem()
+    return compiled().ok and not keepProblem()
 end
 
 -- WHAT RULES CAN READ
@@ -379,10 +375,10 @@ local function keep()
         local entry = { name = d.name, label = d.label:match("%S") and d.label or d.name, expr = d.text }
         if d.index then list[d.index] = entry else list[#list + 1] = entry end
         if old and old ~= d.name then -- what used the old name uses the new one
-            for _, c in ipairs(list) do c.expr = renamed(c.expr, old, d.name) end
+            for _, c in ipairs(list) do c.expr = HudRuleRows.rename(c.expr, old, d.name) end
             local rules = {}
             for i, r in ipairs(HudProfile.rules()) do
-                rules[i] = { when = renamed(r.when, old, d.name), mode = r.mode, hold = r.hold }
+                rules[i] = { when = HudRuleRows.rename(r.when, old, d.name), mode = r.mode, hold = r.hold }
             end
             HudProfile.setConditions(list)
             HudProfile.setRules(rules)
@@ -591,7 +587,7 @@ local deleteButton = Button {
         if #users == 0 then return "Takes this condition out of the list." end
         return "In use by " .. table.concat(users, ", ") .. ": change those first."
     end,
-    callback = delete,
+    callback = HudRuleDialog.delete,
 }
 local cancelButton = Button {
     x = W - LEFT - 156 - 16 - 156, y = BUTTONS_Y, w = 156, h = 44, size = 24, title = "Cancel",
@@ -601,7 +597,7 @@ local okButton = Button {
     x = W - LEFT - 156, y = BUTTONS_Y, w = 156, h = 44, size = 24, title = "OK", style = "go",
     enabled = canKeep,
     toolTip = function() return canKeep() and "Keeps the changes." or "Fix what's in red first." end,
-    callback = keep,
+    callback = HudRuleDialog.ok,
 }
 
 -- DRAWING
@@ -660,7 +656,7 @@ local feedState = { values = {} }
 local function verdict(ctx, y)
     local k = compiled()
     local lines = {}
-    local problem = nameProblem()
+    local problem = keepProblem()
     if problem then lines[#lines + 1] = { BAD, "cross", problem } end
     for _, e in ipairs(k.errors) do lines[#lines + 1] = { BAD, "cross", e } end
     if k.ok and not problem then
@@ -716,7 +712,7 @@ local function renderContents(ctx)
         textHeadY = addY + 58
     else
         MenuStyle.beginAt(ctx, LEFT, ROW_Y, TEXT_W, 40)
-        Gui:text('It has brackets, or "and" mixed with "or": edit it as text below.',
+        Gui:text('It has brackets, "and" mixed with "or", or over ' .. MAX_ROWS .. ' tests: edit it as text below.',
             MenuStyle.fontOf("regular", 20), C.dim)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:endContainer()

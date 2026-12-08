@@ -47,8 +47,12 @@ hold = 0
   mode that long after the rule stops holding, so the HUD doesn't flicker
   between modes.
 - **Conditions** are named rules that other rules (and conditions) use by
-  their `name`, a lowercase word. The rules list in Settings shows the
-  `label`.
+  their `name`, a lowercase word that isn't already a word of the rules,
+  something they read, a state's value or an event. The rules list in
+  Settings shows the `label` (at most 40 bytes).
+- **Limits:** at most 7 rules and 8 conditions, what Settings has room for;
+  a file with more keeps the first ones, with a warning. A rule is at most
+  400 characters.
 - **`auto`** turns the rules on and off. With it off, or without a rule, the
   mode stays as the player picks it.
 - **`pickHolds`**: how long a mode picked on the quick switcher holds while
@@ -128,12 +132,13 @@ mode before.
 
 Editing opens a dialog (`script/UI/HmGui/Views/MainMenu/HudRuleDialog.lua`).
 The rule shows twice, kept in step: as rows of choices (a thing to test, how,
-and a value), for a rule that is a chain of simple tests joined by one word,
-and as text, for any rule. Under the text it says whether the rule reads, its
+and a value), for a rule that is a chain of up to four simple tests joined
+by one word, and as text, for any rule. Under the text it says whether the rule reads, its
 errors and warnings and, in a game, whether it holds right now. A rule has
 the mode it shows and its hold; a condition has its name and label. Renaming
-a condition renames it in the rules that use it, and a condition in use can't
-be deleted. At the right, the list of what rules can read: click a name to
+a condition renames it in the rules that use it (the name as a whole word,
+not inside quotes or as part of a path), and a condition in use can't be
+deleted. OK refuses a rule that doesn't read or is too long. At the right, the list of what rules can read: click a name to
 add it to the text.
 
 ## Checks

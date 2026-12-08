@@ -121,7 +121,7 @@ function HudRulesTest:onInit()
     check(later.ok and #later.warnings == 2 and later.warnings[1]:find("isn't in the game yet", 1, true),
         "what isn't in the game yet: warnings, not errors")
     check(HudRules.nameTaken("and") and HudRules.nameTaken("speed") and HudRules.nameTaken("station")
-        and not HudRules.nameTaken("under_fire"), "names a condition can't have")
+        and HudRules.nameTaken("hit") and not HudRules.nameTaken("under_fire"), "names a condition can't have")
 
     -- answers
     local st = state({ ["ship.hull"] = 0.4, ["drive.state"] = "active", camera = "chase", scanning = false },
@@ -199,8 +199,12 @@ function HudRulesTest:onInit()
         "a rule in words: " .. table.concat(said))
     check(HudRuleRows.phrase("(a or b) and c", CYCLE)[1].code, "a rule the rows can't show: its text")
     check(HudRuleRows.formatNumber(0.125, "%") == "12.5%" and HudRuleRows.formatNumber(2500, "m/s") == "2.5km/s"
-        and HudRuleRows.formatNumber(0.25, "s") == "250ms" and HudRuleRows.formatNumber(3, "") == "3",
-        "numbers in their units")
+        and HudRuleRows.formatNumber(0.25, "s") == "250ms" and HudRuleRows.formatNumber(3, "") == "3"
+        and HudRuleRows.formatNumber(12.345, "m/s") == "12.345m/s", "numbers in their units, as precise as typed")
+    check(HudRuleRows.uses("under_fire or x", "under_fire") and not HudRuleRows.uses("target.kind == station", "kind")
+        and not HudRuleRows.uses('camera == "busy"', "busy"), "uses: whole names, not a path's part or a quote")
+    check(HudRuleRows.rename('busy and not busy_x or "busy" == ship.busy', "busy", "b2")
+        == 'b2 and not busy_x or "busy" == ship.busy', "rename: whole names only, not in quotes")
 
     -- presets
     local limited = HudProfile.fromPreset("limited")
@@ -254,6 +258,17 @@ function HudRulesTest:onInit()
     data.rules = {}
     checked = HudProfile.decode(HudProfile.encode(data)) or {}
     check(checked.rules and #checked.rules == 0, "no rules is kept")
+    local e9 = "\195\169" -- a two-byte character
+    data.rules, data.conditions = {}, {}
+    for i = 1, 9 do
+        data.rules[i] = { when = "scanning", mode = "combat" }
+        data.conditions[i] = { name = "c" .. i, label = "a" .. string.rep(e9, 30), expr = "scanning" }
+    end
+    checked = HudProfile.decode(HudProfile.encode(data)) or {}
+    check(#checked.rules == HudProfile.MAX_RULES and #checked.conditions == HudProfile.MAX_CONDITIONS,
+        "no more rules and conditions than Settings has room for")
+    check(checked.conditions[1] and checked.conditions[1].label == "a" .. string.rep(e9, 19),
+        "a long label cut at a whole character")
 
     -- the rules at work, on the profile in use (a scratch file)
     local scratch = Config.paths.files .. "hud_test.toml"
@@ -356,6 +371,10 @@ function HudRulesTest:onInit()
     check(HudRuleDialog.rowCount() == 2, "a chain of two tests: two rows")
     HudRuleDialog.setText("(ship.hull < 50% or scanning) and autopilot.on")
     check(HudRuleDialog.rowCount() == nil, "brackets: text only")
+    HudRuleDialog.setText("since(hit) < 8s or since(fire) < 8s or locked_on or since(lock) < 8s or scanning")
+    check(HudRuleDialog.rowCount() == nil, "five tests: text only (the dialog has rows for four)")
+    HudRuleDialog.setText(string.rep("scanning or ", 40) .. "scanning")
+    check(not HudRuleDialog.ok() and HudRuleDialog.isOpen(), "OK refuses a rule over 400 characters")
     HudRuleDialog.setText("ship.hul < 50%")
     check(not HudRuleDialog.ok() and HudRuleDialog.isOpen(), "OK refuses a rule that doesn't read")
     HudRuleDialog.setText("scanning")

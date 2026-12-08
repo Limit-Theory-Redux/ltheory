@@ -354,7 +354,11 @@ local function switchingPage(resetButton)
     }, function() return otherwiseY() + (math.min(44, rulePitch() - 6) - 40) / 2 end)
     rows[#rows + 1] = movable(UIComponent.MenuButton, {
         x = COLUMNS.element, y = 0, w = 187, h = ADD_H, size = 21, title = "+ Add rule",
-        toolTip = "Adds a rule at the bottom of the list.",
+        enabled = function() return #HudProfile.rules() < HudProfile.MAX_RULES end,
+        toolTip = function()
+            if #HudProfile.rules() < HudProfile.MAX_RULES then return "Adds a rule at the bottom of the list." end
+            return "There's room for " .. HudProfile.MAX_RULES .. " rules: take one out first."
+        end,
         callback = function() HudRuleDialog.editRule(nil) end,
     }, function() return otherwiseY() + rulePitch() + 4 end)
     rows[#rows + 1] = UIComponent.MenuConditionList {
@@ -367,7 +371,13 @@ local function switchingPage(resetButton)
     }
     rows[#rows + 1] = movable(UIComponent.MenuButton, {
         x = CONDITIONS_X, y = 0, w = 228, h = ADD_H, size = 21, title = "+ Add condition",
-        toolTip = "Adds a condition the rules can use by its name.",
+        enabled = function() return #HudProfile.conditions() < HudProfile.MAX_CONDITIONS end,
+        toolTip = function()
+            if #HudProfile.conditions() < HudProfile.MAX_CONDITIONS then
+                return "Adds a condition the rules can use by its name."
+            end
+            return "There's room for " .. HudProfile.MAX_CONDITIONS .. " conditions: take one out first."
+        end,
         callback = function() HudRuleDialog.editCondition(nil) end,
     }, function() return LIST_TOP + #HudProfile.conditions() * conditionPitch() + 4 end)
     rows[#rows + 1] = header(COLUMNS.element, 800, "QUICK SWITCHER")
