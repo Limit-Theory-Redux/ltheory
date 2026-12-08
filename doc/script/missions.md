@@ -143,6 +143,7 @@ are saved and remapped with the game:
 | `causes` | For a lead: what made it (a loss record, a shortage, a bounty), each shown on the map |
 | `keyId`, `keyName` | What it came from (a wreck, a contract, a tutorial id), so one thing makes one mission |
 | `startedAt`, `endedAt` | Game clock |
+| `title` | Its title when it ended (an ended mission lets its roles go) |
 
 **Mission kinds** (`MissionDefs`) are data, like project kinds: the roles they need (selectors), the
 steps they make from them, their text (with the roles' names filled in) and, for a lead, which of
@@ -177,7 +178,7 @@ whether what happened concerns the player, binds a kind's roles and offers the m
 |---|---|---|
 | `Contracts` | `ContractTaken`, the Contracts screen's Track | the contract as a mission |
 | `Wrecks` | `Examined` | a lead from the wreck's log |
-| `Tutorials` | `Docked`, `Examined`, `PlayerUsed`, the first contract | the tutorial for what the player just met |
+| `Tutorials` | `Docked`, `Examined`, `ContractTaken` (the first of each) | the tutorial for what the player just met |
 
 Each source keeps the keys it has offered (saved), so a wreck gives its lead once.
 
@@ -191,49 +192,65 @@ their outcome.
 
 ## The first missions
 
-1. **A taken contract.** Patrol, sweep and escort contracts (taken on the Contracts screen) and haul,
-   bounty and scout contracts (tracked from it) show as missions: the contract's target is its role,
-   its steps are going there and doing the work, and its end is the contract's.
-2. **A wreck's lead.** Examining a wreck reads its log, and the lead follows what it holds: what it
-   carried and for whom (recover the cargo and take it to a station that buys it, or back to its
-   owner), and who killed it (the raiders' faction; a bounty on them if one is open). Each step is a
-   role found in this world; a lead with nothing to follow is not offered.
-3. **Escort a miner.** A miner of a friendly faction heading into danger opens an Escort project
-   (as laden haulers do today); its contract goes to its field and back, and the player can take it.
-4. **Find it.** A loss whose cargo was worth recovering opens a Recover project for its owner: the
-   cargo (or the black box) is somewhere in an area round where the ship died; the contract pays for
-   bringing it in. A `Search` step: the area is marked, the thing is not.
-5. **Tutorials.** Handed when they first become relevant (the first dock, the first wreck reached,
-   the first contract taken), each pointing at the HUD element or screen it is about; no reward, no
-   way to fail, on by default and off in Settings.
+1. **A taken contract** (`ContractMissions`). Patrol, sweep and escort contracts (taken on the
+   Contracts screen) and haul, bounty, scout and recovery contracts (tracked from it with TRACK)
+   show as missions: the contract is a role, its station or target others; a posted contract is
+   reached and then served (its end is the contract's), a haul is collected, brought and sold, a
+   bounty's target is reached and destroyed, a scout's region is reached. A contract whose project
+   ends before it is taken closes its mission.
+2. **A wreck's lead** (`WreckMissions`). Examining a wreck that kept its ship's log hands "The loss
+   of <its ship>": take the cargo it still holds to the nearest friendly station that buys it
+   (collect, dock, deliver), then hunt its killer (the nearest ship of the killer's faction, when
+   that faction is hostile to the player). Each part is left out when the world has nothing for it;
+   the steps after the first stay hidden until the one before is done. The lead names the loss as
+   its cause.
+3. **Escort a miner.** A miner of a friendly faction flying to its field or mining there is
+   escortable; the danger of its run is the worse of its legs (to the rock, and on to its buyer).
+   Its Escort project posts a contract as laden haulers' do.
+4. **Find it** (`RecoverProjectSystem`). A loss whose cargo was worth at least 400 opens a Recover
+   project for the ship's owner (the cargo's most valuable item, for the station the ship was
+   taking it to): the contract names a region 20 km across round where it died, its centre off the
+   wreck, and pays a share of the cargo's worth a unit as it is sold there. Tracked, its mission
+   searches the region (a dashed ring; done when the wreck is reached), then collects, docks and
+   delivers. It is given up after an hour.
+5. **Tutorials** (`TutorialMissions`). Handed the first time a dock, a wreck examined or a contract
+   taken happens: each step is an action to use or a screen to open (`PlayerUsed`: a docked
+   screen, undock, salvage, the map, the Missions panel). No reward, no way to fail, skipped from
+   the Missions panel; on by default, off in Settings > HUD > Tutorials.
 
-Rewards are what the world pays (a contract's pay, a salvage fee from the cargo's owner, a market
-price); tutorials pay nothing.
+Rewards are what the world pays (a contract's pay, a recovery's fee a unit, a market price);
+tutorials pay nothing.
 
 ## HUD and map
 
-As Gemberkoekje's mock: a tracker (the tracked mission, its step with its key, its progress), the
-step's marker in space and on the map (violet; a dashed ring for a search area; a flag at the edge for
-a step elsewhere), a card for a new mission that folds into the tracker, and a gold end card. The
-map's missions are a layer over whatever mode is showing, with a Missions panel to pick the tracked
-one. The tracker becomes a HUD element once the HUD rework's elements are in.
+As Gemberkoekje's mock, drawn immediately in the docked screens' style (`MissionRenderSystem`):
 
-## Steps
+- **The tracker**, top right in flight: the tracked mission's source and title, its step with the
+  distance to its mark, a bar for a step done bit by bit, how many steps are still hidden, and the
+  key to the Missions panel. Settings > HUD > Missions turns it and the flight marker off.
+- **The mark** (violet), in space and on the map: a diamond with the thing's name and distance, a
+  flag on the screen's edge pointing at a mark off the screen, a dashed ring round an area to
+  search. The map shows every active mission's mark, the tracked one brightest.
+- **Cards**, top centre: a new mission and a step done in violet, the end in gold when complete
+  (another outcome names itself). One at a time, held while the player is in a fight; shown over
+  the docked screens and the map too.
+- **The Missions panel** (`MapMissions`), on the map at its left: Y opens the map with it (and
+  closes it), or its button. Each active mission with its step, TRACK and DROP (SKIP for a
+  tutorial), then the missions that ended, newest first, with their outcome.
 
-1. `WorldEvents` with its kinds, reported from the hook points above, with a test that each fires.
-2. Loss records: captured at `removeShip`, kept as the wreck's log, saved.
-3. The world query: kinds, properties, predicates, orders, selectors and binding, with a test against
-   a generated world (each kind finds its things; bindings relate roles; re-checks notice changes;
-   the same seed binds the same).
-4. `MissionComponent`, `MissionDefs`, the step kinds, `MissionSystem` and the save, with a test
-   driving a mission through its steps on world events.
-5. Taken contracts as missions.
-6. Wreck leads.
-7. Escort a miner, and Recover (find it).
-8. Tutorials and the setting.
-9. The tracker, markers, cards, the map layer and the Missions panel.
-10. A missions testbed: the default scenario with tools to make the events missions listen to (a ship
-    lost, a wreck examined), for watching missions come and go.
+The tracker becomes a HUD element once the HUD rework's elements are in: it reads the mission
+through `MissionHud`, which knows nothing of how it is drawn.
+
+## Tests and the testbed
+
+- `Missions/QueryTest`, `Missions/WorldEventsTest`: the world query and the events.
+- `Missions/MissionsTest`: a mission driven through its steps, a save and load, its ends.
+- `Missions/MissionSourcesTest`: a loss opens a Recover project whose contract is tracked as a
+  mission (its search, its pay a unit); examining the wreck hands a lead and the wreck tutorial;
+  the tutorials setting; skipping.
+- `Testbeds/Missions`: the default scenario with keys that make what missions come from (F4 a laden
+  ship lost nearby, F7 the nearest wreck examined, Page Up the best contract tracked or taken, R
+  the ship moved to the tracked mark), for watching the HUD, the map and the panel. Not in New Game.
 
 ## Not now
 
