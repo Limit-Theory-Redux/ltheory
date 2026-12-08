@@ -60,7 +60,6 @@ local UniverseManager          = require('Modules.CelestialObjects.Managers.Univ
 local SolarSystemVisualizer    = require('Modules.CelestialObjects.Managers.SolarSystemVisualizer')
 local CoordinateRebaser        = require('Modules.CelestialObjects.Managers.CoordinateRebaser')
 local OrbitalSystem            = require('Modules.CelestialObjects.Systems.OrbitalSystem')
-local SystemMap                = require('Modules.CelestialObjects.Systems.SystemMap')
 local MapView                  = require('Modules.Map.MapView')
 local Entity                   = require('Core.ECS.Entity')
 local ProjectManager           = require('Modules.Projects.Managers.ProjectManager')
@@ -616,10 +615,11 @@ function LimitTheoryRedux:finishStartGame()
     })
     UIViewInGame:setPlayer(self.player)
 
-    -- System maps
-    self.mapState = SystemMap:create()
+    -- The map
     self.gameMap = nil -- made when first opened (`map`)
-    self.mapMode = 0  -- 0=off, 1=2D, 2=the galaxy and system map
+    self.mapMode = 0  -- 0=off, 2=the galaxy and system map
+    ---@type table|nil The autopilot's route overlay, for the map (`updateAutopilotOverlay`)
+    self.routeOverlay = nil
 
     self:setupScenario()
     self:collectSceneSystems()
@@ -752,7 +752,7 @@ function LimitTheoryRedux:setupScenario()
     UIViewInGame:setScenarioHud(self.scenario.hud)
 end
 
---- Orbits, gravity wells and the maps' entity lists, after the scene changed.
+--- Orbits, gravity wells and the map's bodies, after the scene changed.
 function LimitTheoryRedux:collectSceneSystems()
     -- Orbits are set up only where they run: a static scene's bodies stay at their generated places,
     -- and predictions (the planner's, the wells') take them as fixed.
@@ -762,11 +762,6 @@ function LimitTheoryRedux:collectSceneSystems()
         self.orbiters, self.followers = OrbitalSystem:collectOrbiters(self.universe)
     end
     GravityWellSystem:collectZones()
-    self.mapState._entityListBuilt = false
-    self.mapState._dotCache = nil
-    SystemMap:collectEntities(self.mapState, self.playerShip)
-    -- The maps open on the player's ship
-    SystemMap:selectShip(self.mapState)
     if self.gameMap then self.gameMap:scanBodies() end
 end
 
@@ -1223,14 +1218,14 @@ function LimitTheoryRedux:spawnStations()
     end
 end
 
---- Fills the autopilot's overlay (target, route, progress) from the player's order and hands it to both
---- maps. Returns it, or nil while the autopilot is off.
+--- Fills the autopilot's overlay (target, route, progress) from the player's order and hands it to the
+--- map. Returns it, or nil while the autopilot is off.
 ---@return table|nil
 function LimitTheoryRedux:updateAutopilotOverlay()
     local ship = self.playerShip
     local targetPos = AutoPilotSystem:getTargetPosition(ship)
     if not targetPos then
-        self.mapState.routeOverlay = nil
+        self.routeOverlay = nil
         if self.gameMap then self.gameMap.routeOverlay = nil end
         return nil
     end
@@ -1241,7 +1236,7 @@ function LimitTheoryRedux:updateAutopilotOverlay()
     overlay.progress = AutoPilotSystem:getProgress(ship)
     overlay.planning = AutoPilotSystem:isPlanning(ship)
     overlay.shipPos = EntityPosition.Get(ship)
-    self.mapState.routeOverlay = overlay
+    self.routeOverlay = overlay
     if self.gameMap then self.gameMap.routeOverlay = overlay end
     return overlay
 end
@@ -1353,10 +1348,7 @@ function LimitTheoryRedux:onRender(data)
                 WorldLabelRenderSystem:draw(asteroidLabels, 20000, reserved)
             end
 
-            if self.mapMode == 1 then
-                SystemMap:collectEntities(self.mapState, self.playerShip)
-                SystemMap:draw(self.mapState, 0, 0, Window:width(), Window:height())
-            elseif overlay and showHud and overlay.route and #overlay.route > 0 then
+            if overlay and showHud and overlay.route and #overlay.route > 0 then
                 -- Flight view: a marker on the next waypoint
                 RouteOverlayRenderSystem:drawNextMarker(
                     ScreenProjection.active(flightProjector), overlay.route[1], overlay.shipPos)
@@ -1409,7 +1401,7 @@ function LimitTheoryRedux:map()
         map = MapView({
             galaxy = self.galaxy, model = model, here = self.galaxySystem, playerShip = self.playerShip,
         })
-        map.routeOverlay = self.mapState and self.mapState.routeOverlay
+        map.routeOverlay = self.routeOverlay
         self.gameMap = map
         -- Remade while it shows: it opens again.
         if self.mapMode == 2 then map:open() end
@@ -1417,19 +1409,13 @@ function LimitTheoryRedux:map()
     return map
 end
 
---- Opens a map (1: the 2D system map, 2: the galaxy and system map) or, with 0, closes it.
+--- Opens the map (2: the galaxy and system map) or, with 0, closes it.
 ---@param mode integer
 function LimitTheoryRedux:setMapMode(mode)
     local was = self.mapMode
     self.mapMode = mode
-    self.mapState.enabled = (mode == 1)
     if was == 2 and mode ~= 2 and self.gameMap then self.gameMap:close() end
-    if mode == 1 then
-        self.mapState._entityListBuilt = false
-        self.mapState._dotCache = nil
-        SystemMap:collectEntities(self.mapState, self.playerShip)
-        CursorManager:free()
-    elseif mode == 2 then
+    if mode == 2 then
         self:map():open()
         CursorManager:free()
     else
@@ -1523,8 +1509,8 @@ function LimitTheoryRedux:onInput(data)
     -- While the map's search is typed into, the keys are its.
     local typing = self:capturesText()
     if GeneralActions.CycleMapMode:isPressed() and not typing then
-        -- M: the galaxy and system map, then the 2D system map, then the flight view.
-        self:setMapMode(({ [0] = 2, [2] = 1, [1] = 0 })[self.mapMode])
+        -- M: the galaxy and system map, and back to the flight view.
+        self:setMapMode(self.mapMode == 0 and 2 or 0)
     end
 
     if self.mapClosedFrame and self.mapMode == 0 then
@@ -1537,33 +1523,15 @@ function LimitTheoryRedux:onInput(data)
         if ctrl and ctrl:isEnabled() then ctrl:disable() end
         self.player:setInputBlocked(true)
 
-        if self.mapMode == 1 then
-            SystemMap:updateInput(self.mapState, realDt)
+        local map = self:map()
+        local mapTyping = map:capturesKeys()
+        map:input(realDt)
+        -- The search's letters are not the ship's (the travel drive's key is read with the map open).
+        self.player:setTyping(map:capturesKeys())
 
-            if GeneralActions.AutoPilotToggle:isPressed() and self:isFlyableTarget(self.mapState.selected) then
-                local sel = self.mapState.selected
-                if sel.clickPos then
-                    -- A point on a belt keeps its place on the planet it goes round
-                    local frame = sel._clickLocalX and sel._parentEntity or nil
-                    AutoPilotSystem:engage(self.playerShip, sel.clickPos, frame)
-                else
-                    AutoPilotSystem:engage(self.playerShip, sel.entity)
-                end
-                self.mapMode = 0
-                self.mapState.enabled = false
-                self.mapClosedFrame = true
-            end
-        else
-            local map = self:map()
-            local typing = map:capturesKeys()
-            map:input(realDt)
-            -- The search's letters are not the ship's (the travel drive's key is read with the map open).
-            self.player:setTyping(map:capturesKeys())
-
-            if not typing and GeneralActions.AutoPilotToggle:isPressed() and self:isFlyableTarget(map:selectedEntry()) then
-                AutoPilotSystem:engage(self.playerShip, map:selectedEntity())
-                self:setMapMode(0)
-            end
+        if not mapTyping and GeneralActions.AutoPilotToggle:isPressed() and self:isFlyableTarget(map:selectedEntry()) then
+            AutoPilotSystem:engage(self.playerShip, map:selectedEntity())
+            self:setMapMode(0)
         end
         return
     else

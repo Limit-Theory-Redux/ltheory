@@ -152,7 +152,7 @@ The modes:
 
 | Input | What |
 |---|---|
-| M | open and close the map (the 2D system map stays on the cycle) |
+| M | open and close the map |
 | scroll | zoom, towards the focus |
 | right drag | turn and tilt |
 | middle drag, WASD | pan |

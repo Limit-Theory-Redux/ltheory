@@ -2,6 +2,8 @@
 
 `SystemMap` is the top-down 2D map of the star system and `SystemMap3D` the 3D one (both in the CelestialObjects module). The autopilot's route is drawn on both by `RouteOverlayRenderSystem` (UI module), through a world-to-screen mapping that each map supplies, so the two maps and the flight view draw it the same way. The navigation terms are in the [glossary](nav/glossary.md).
 
+They are the navigation demo's maps (`NavigationDemo`); the game's map is `Modules/Map` ([map.md](map.md)), and its route goes through the same `RouteOverlayRenderSystem`.
+
 ## The route
 
 `RouteOverlayRenderSystem:draw(overlay, toScreen, ctx)` takes an overlay table (`shipPos`, `targetPos`, `route`, `flown`, `progress`, `planning`) and draws:
