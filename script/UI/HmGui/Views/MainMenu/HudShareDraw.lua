@@ -93,7 +93,8 @@ function HudShareDraw.scroll(ctx, x, y, offset, shown, count)
 end
 
 ---Mode `items`' layout in miniature at x, y, `w` wide (and 9/16 of that high):
----each element with a place that shows, as its frame on a 1920 x 1080 screen.
+---each element with a place that shows, as its frame on a 1920 x 1080 screen
+---at UI Scale 100 %, whatever the viewer's.
 function HudShareDraw.layout(ctx, x, y, w, items)
     local h = w * REF_H / REF_W
     MenuStyle.beginAt(ctx, x, y, w, h)
@@ -105,7 +106,7 @@ function HudShareDraw.layout(ctx, x, y, w, items)
         local manifest = item.show ~= "hidden" and HudElement.get(item.element)
         local place = manifest and HudProfile.placeOf(item)
         local l, t, r, b
-        if place then l, t, r, b = HudElement.boxOf(manifest, place, 1, REF_W, REF_H) end
+        if place then l, t, r, b = HudElement.boxOf(manifest, place, 1, REF_W, REF_H, 1) end
         if l then
             MenuStyle.beginAt(inner, l * k, t * k, math.max(2, (r - l) * k), math.max(2, (b - t) * k))
             if item.show == "always" then

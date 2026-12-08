@@ -227,12 +227,14 @@ end
 ---@param s number window pixels per reference pixel
 ---@param W number window width
 ---@param H number window height
+---@param drawS number|nil the scale it draws at (default: its `drawScale` at `s`, which reads the UI Scale)
 ---@return number|nil left, number top, number right, number bottom
-function HudElement.boxOf(manifest, place, s, W, H)
+function HudElement.boxOf(manifest, place, s, W, H, drawS)
     local box = manifest.box
     if not (box and place) then return nil end
     local x, y = HudElement.resolve(place, s, W, H)
-    local k = (manifest.drawScale and manifest.drawScale(s) or s) * HudElement.sizeOf(manifest, place)
+    drawS = drawS or manifest.drawScale and manifest.drawScale(s) or s
+    local k = drawS * HudElement.sizeOf(manifest, place)
     return x + box[1] * k, y + box[2] * k, x + box[3] * k, y + box[4] * k
 end
 
