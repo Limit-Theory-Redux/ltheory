@@ -179,7 +179,9 @@ function MissionRenderSystem:drawTracker(w, h)
     local ix, iw = x + 16 * k, tw - 30 * k
     MapStyle.text("MISSION  ·  " .. MissionRenderSystem.sourceName(line.source), 10, ix, y + 8 * k, iw, 14 * k,
         C.Mission, 1, F.Semibold)
-    MapStyle.text(string.format("%d / %d", math.min(line.done + 1, line.shown), line.shown), 10, ix, y + 8 * k, iw,
+    -- The step being done of all of them, the hidden ones counted (the tracker tells how many there are).
+    local total = line.shown + line.hidden
+    MapStyle.text(string.format("%d / %d", math.min(line.done + 1, total), total), 10, ix, y + 8 * k, iw,
         14 * k, C.Ink3, 1, F.Number, 1)
     MapStyle.text(line.title, 16, ix, y + 24 * k, iw, 22 * k, C.Ink, 1, F.Semibold)
     local ly = y + 50 * k
