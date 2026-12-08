@@ -42,6 +42,30 @@ function TravelDriveMath.brakingTime(rampDownSpeed, linearDrag)
     return BRAKING_LAG_MARGIN * (1 / rampDownSpeed + 1 / linearDrag)
 end
 
+--- The drive multiplier after `dt` seconds of climbing from `m` toward `target`: geometric, 1 to
+--- `target` in `1 / rampUpSpeed` seconds, so the speed builds slowly and then whips up to the cap.
+---@param m number
+---@param target number
+---@param rampUpSpeed number Share of the climb (in log terms) per second
+---@param dt number
+---@return number multiplier
+function TravelDriveMath.rise(m, target, rampUpSpeed, dt)
+    if target <= 1 then return min(m, target) end
+    return min(target, max(1, m) * target ^ (rampUpSpeed * dt))
+end
+
+--- The speed `t` seconds into a drop out of the drive that takes `duration`: from `from` down to
+--- `to`, falling fastest at the start (a cubic ease), so the ship visibly brakes hard.
+---@param from number
+---@param to number
+---@param t number
+---@param duration number
+---@return number speed
+function TravelDriveMath.snapOutSpeed(from, to, t, duration)
+    local u = min(1, max(0, 1 - t / duration))
+    return to + (from - to) * u * u * u
+end
+
 --- The drive multiplier the braking law wants at a distance from the goal. The wanted speed is
 --- `goalDist / brakingTime`, and full drive thrust settles at `multiplier · maxSpeed`.
 ---@param goalDist gameunit

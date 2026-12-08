@@ -77,6 +77,7 @@ local ids = {
     "Economy",
     "WeaponTestbed",
     "ExplosionShowcase",
+    "DestructionShowcase",
     "SensorTestbed",
     "SpeedFeelTest",
     "ShipShowcase",

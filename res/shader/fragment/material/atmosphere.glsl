@@ -4,6 +4,8 @@
 #include noise
 #include scattering2
 #include draw_block
+#include space_fog
+#include fog
 
 #define origin (mWorld[3].xyz)    // camera-relative position of the planet
 #define rPlanet (drawScale.x)     // the body's scale
@@ -15,14 +17,21 @@ layout(std140) uniform MaterialParams {
 };
 
 void main() {
+  // One layer of the shell: its outside seen from outside, its inside from
+  // within. The shell is drawn without culling, and its far side, behind the
+  // planet's faceted silhouette, passed the depth test in some pixels and not
+  // in others: those got the atmosphere twice, dark facets along the limb.
+  bool outside = length(eye - origin) > rAtmo;
+  if (gl_FrontFacing != outside) discard;
+
   vec3 L = starDir;
   vec3 N = normalize(normal);
   vec3 V = normalize(pos - eye);
   vec4 atmo = atmosphereDefault(V, eye - origin, rPlanet, rAtmo);
-  float depth = length(pos - eye);
-  float a = exp(-max(0.0, depth / (1.0e6) - 1.0) / 0.01);
-  a = 1.0;
-  vec4 c = a * vec4(atmo.xyz, atmo.w);
+  vec4 c = atmo;
+  // Drawn after the composite fogs the planet: through the same fog at its
+  // own depth (the haze with the star's glow in it, the clouds, the storms).
+  c.xyz = applyFog(c.xyz, pos);
   outColor = c;
   FRAGMENT_CORRECT_DEPTH;
 }

@@ -27,7 +27,9 @@ local _                   = require("Modules.Projects") -- projects run where th
 local CoreComponents      = require("Modules.Core.Components")
 local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
 local WreckSystem         = require("Modules.Salvage.Systems.WreckSystem")
+local DestructionSystem   = require("Modules.Salvage.Systems.DestructionSystem")
 local Salvage             = require("Modules.Salvage.Components")
+local Drones              = require("Modules.Drones")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
 local _                   = require("Modules.People.Systems")
 
@@ -67,9 +69,10 @@ local _                   = require("Modules.People.Systems")
 ---`ArmedShipBuilder`, run by the scene's weapons) and rocks by `OreField`; the spawner keeps them, so
 ---`clear` takes them all down with the scene. A new ship becomes an agent after the next physics step
 ---(at PostSim), when its body is in the query index navigation reads. A ship whose hull is destroyed
----is taken out of the scene `wreckS` later (its death explosion is taken from its body first): its
----jobs end, its weapons and construct go, its crew are left without a post (`CrewSystem`), and its
----wreck stays (`WreckSystem`).
+---is taken out of the scene `wreckS` later, and not before its death is over (`DestructionSystem`:
+---its last seconds and final blast, taken from its body): its jobs end, its weapons and construct go,
+---its crew are left without a post (`CrewSystem`), and its wreck stays (`WreckSystem`), with the
+---debris field it broke into if it broke up.
 ---@class SpawnerSystem
 local SpawnerSystem = Class("SpawnerSystem", function(self)
     self:registerVars()
@@ -81,6 +84,8 @@ function SpawnerSystem:registerVars()
     self.rng = RNG.FromTime()
     -- A station's radius, in metres, unless its spawn names another.
     self.stationRadiusM = 3000
+    -- The drone bay a faction's station carries (`DroneBayComponent` spec); nil for none.
+    self.stationDrones = { kind = "Strike", capacity = 3, rangeM = 25000 }
     -- A station's hull strength: a frigate's is 10000 and a fighter's 600, so the stray shots of the
     -- fights round it chip at a station but only a siege destroys it.
     self.stationHullHealth = 250000
@@ -357,6 +362,8 @@ function SpawnerSystem:spawnStation(spec)
     if spec.owner then
         handle.root:add(Economy.Ownership(spec.owner.id))
         FactionManager:enlist(handle.root)
+        -- A faction's station defends itself with drones (`DroneSystem`; near the camera only).
+        if self.stationDrones then handle.root:add(Drones.Components.DroneBay(self.stationDrones)) end
         local entry = self:factionEntryOf(spec.owner)
         if entry then entry.stations[#entry.stations + 1] = handle.root end
     end
@@ -509,6 +516,8 @@ function SpawnerSystem:spawnAgent(spec)
         ship:add(Factions.Doctrine(kind.doctrine))
         ship:add(Factions.CombatTactics(kind.doctrine))
     end
+    -- A carrier's drones, launched at hostiles near it (`DroneSystem`).
+    if kind.droneBay then ship:add(Drones.Components.DroneBay(kind.droneBay)) end
     local health = kind.hullHealth and ship:get(CoreComponents.Health)
     if health then
         health:setMaxHealth(kind.hullHealth)
@@ -594,7 +603,8 @@ function SpawnerSystem:removeWrecks(dt)
         local health = alive and entity:get(CoreComponents.Health)
         if alive and health and health:isDestroyed() then
             ship.wreckFor = (ship.wreckFor or 0) + dt
-            if ship.wreckFor >= self.wreckS then
+            -- Not before its death is over (its last seconds and final blast, `DestructionSystem`).
+            if ship.wreckFor >= self.wreckS and not DestructionSystem:isDying(entity) then
                 self:removeShip(ship)
                 alive = false
             end
@@ -630,6 +640,8 @@ end
 function SpawnerSystem:loseStation(station)
     local entity = station.entity
     Log.Debug("[Spawner] station %s was destroyed", station.name)
+    -- Its death plays out on its hull (it burns out), whatever destroyed it; once only.
+    DestructionSystem:begin(entity)
     local DockingComponents = require("Modules.Docking.Components")
     -- Collected first: releasing a docking removes the component the view walks.
     local docked = {}
@@ -698,7 +710,8 @@ function SpawnerSystem:removeShip(ship)
     WreckSystem:wreck({ kind = ship.kind, seed = ship.seed, generation = ship.generation, hull = ship.hull,
         burnUntil = burning and burning:getUntil(),
         name = ship.name, position = Position(p.x, p.y, p.z),
-        velocity = Vec3d(v.x, v.y, v.z), rotation = body:getRot(), cargo = cargo })
+        velocity = Vec3d(v.x, v.y, v.z), rotation = body:getRot(), cargo = cargo,
+        field = DestructionSystem:takeField(entity) })
     FactionSystems.CombatAgent:release(entity)
     local agent = PeopleManager:commandOf(entity, Economy.EconomyAgent)
     if agent then EconomySystems.EconomyAgent:endJob(agent) end
