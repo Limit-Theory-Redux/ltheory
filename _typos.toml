@@ -21,7 +21,10 @@ lod = "lod"
 toi = "toi"
 # The "mis-" prefix, as in "mis-typed".
 mis = "mis"
+# A made-up faction name in examples.
+varn = "varn"
 # Short variable names.
+ba = "ba"
 cpy = "cpy"
 fnd = "fnd"
 iy = "iy"
