@@ -37,6 +37,12 @@ return function(MapView)
         for i = 1, d.count do
             resetSystemStyle(out)
             if mode.system then mode.system(d, i, out) end
+            -- A system the player does not know is a dim star: seen from afar, nothing more.
+            local known = d:known(i)
+            if not known then
+                out.r, out.g, out.b, out.a = 0.55, 0.6, 0.7, 0.4
+                out.size, out.haze, out.marker, out.pulse, out.ra = 0.75, 0, 0, 0, 0
+            end
             local keep = not match or match[i]
             if not keep then
                 out.a, out.haze, out.ra, out.size = out.a * 0.22, out.haze * 0.1, out.ra * 0.25, out.size * 0.85
@@ -45,6 +51,7 @@ return function(MapView)
             if claims then
                 out.claims, out.tr, out.tg, out.tb = false, 0, 0, 0
                 mode.territory(d, i, out)
+                if not known then out.claims = false end
                 local f = (i - 1) * 8
                 local dim = keep and 1 or 0.3
                 claims[f], claims[f + 1], claims[f + 2], claims[f + 3] = d.px[i], d.pz[i], self.claimRadius, out.claims and 1 or 0
@@ -69,6 +76,8 @@ return function(MapView)
         for j, l in ipairs(d.graph.links) do
             resetLinkStyle(out)
             if mode.link then mode.link(d, j, out) end
+            -- A link shows once one of its ends is known.
+            if not d:linkKnown(j) then out.a = 0 end
             if match and not match[l.a] and not match[l.b] then out.a = out.a * 0.2 end
             local dir = onRoute[l.a * 100003 + l.b]
             if dir then

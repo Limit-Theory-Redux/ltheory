@@ -67,7 +67,7 @@ return function(MapView)
             local d, q = self.data, f.query:lower()
             if q ~= "" then
                 for _, i in ipairs(self.labelOrder or {}) do
-                    if d.names[i]:lower():find(q, 1, true) then
+                    if d:known(i) and d.names[i]:lower():find(q, 1, true) then
                         self:select({ system = i })
                         self:flyTo({ system = i })
                         break

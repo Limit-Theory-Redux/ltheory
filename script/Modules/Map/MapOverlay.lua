@@ -6,6 +6,9 @@ local RouteOverlayRenderSystem = require("Modules.UI.Systems.RouteOverlayRenderS
 local MapStyle = require("Modules.Map.MapStyle")
 local MapMissions = require("Modules.Map.MapMissions")
 local MissionRenderSystem = require("Modules.UI.Systems.MissionRenderSystem")
+local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
+local Knowledge = require("Modules.Discovery.Managers.Knowledge")
+local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local ShipActions = require("Input.ActionBindings.ShipActions")
@@ -197,7 +200,10 @@ function MapOverlay:draw(w, h)
         RouteOverlayRenderSystem:draw(view.routeOverlay, view.worldToScreen, view)
     end
     -- The missions' marks, in the system.
-    if sysA > 0.3 then MissionRenderSystem:drawMarks(view.worldToScreen, view, sysA) end
+    if sysA > 0.3 then
+        MissionRenderSystem:drawMarks(view.worldToScreen, view, sysA)
+        DiscoveryRenderSystem:drawMarks(view.worldToScreen, view, sysA)
+    end
     self:drawReticles()
     if panelH > 0 then self:drawPanel(px, py, panelW) end
     if legendH > 0 then self:drawLegend(lx, lb) end
@@ -278,7 +284,9 @@ function MapOverlay:drawTitle(w, h)
     local title, note
     if sysA > 0.5 or d.count == 0 then
         title = here or "Star system"
-        note = string.format("System · %d bodies", #view.entries)
+        -- With discovery on: the system's things found of those the last scan counted.
+        note = Knowledge:enabled() and (DiscoveryRenderSystem:countsText() or "System · not scanned yet (H in flight)")
+            or string.format("System · %d bodies", #view.entries)
     else
         title = "Galaxy"
         note = string.format("%s · %d systems · %d links", d.graph.shape or "", d.count, #d.graph.links)
@@ -305,7 +313,11 @@ function MapOverlay:drawGalaxyLabels(alpha)
     local function label(i, strong)
         local x, y = sc.x[i], sc.y[i]
         if not x or x < -50 or x > w + 50 or y < -20 or y > h + 20 then return false end
-        local name = d.names[i]
+        -- A system the player does not know is labelled only when hovered or selected: its distance.
+        local known = d:known(i)
+        if not known and not strong then return false end
+        local dist = not known and d:distanceFromHere(i)
+        local name = known and d.names[i] or (dist and string.format("Unknown star · %.1f ly", dist) or "Unknown star")
         local size = strong and 14 or 12
         local face = strong and F.Semibold or F.Medium
         local lw, lh = widthOf(name, size, face) + 4, (size + 4) * k
@@ -444,19 +456,24 @@ function MapOverlay:drawPanel(x, y, w, measure)
         accent = C.Cyan
     elseif s.system then
         local id = s.system
-        title = d.names[id]
+        title = d:label(id)
         local g = d.graph.systems[id]
         local hops = d.hops[id]
+        local known = d:known(id)
         note = id == view.here and "You are here"
+            or (not known and "Uncharted")
             or (hops and string.format("%d jump%s", hops, hops == 1 and "" or "s") or "Unreachable")
         local mode = view.modes[view.mode]
-        if mode.info then lines = mode.info(d, id) or {} end
-        local c = d:civ(id)
+        if mode.info and known then lines = mode.info(d, id) or {} end
+        if not known and d:distanceFromHere(id) then
+            lines[#lines + 1] = { "Distance", string.format("%.1f ly", d:distanceFromHere(id)) }
+        end
+        local c = known and d:civ(id)
         if c and view.mode ~= 2 then
             table.insert(lines, 1, { "Owner", d:factionName(c.owner) or "none", color = c.owner and { d.factionColor(c.owner) } or nil })
         end
-        if g.region then table.insert(lines, 1, { "Region", g.region }) end
-        lines[#lines + 1] = { "Links", tostring(#g.links) }
+        if g.region and known then table.insert(lines, 1, { "Region", g.region }) end
+        if known then lines[#lines + 1] = { "Links", tostring(#g.links) } end
         if view.route and #view.route > 1 then lines[#lines + 1] = { "Route", string.format("%d jumps", #view.route - 1), color = C.Cyan } end
         accent = C.Cyan
     elseif s.entry then
@@ -476,8 +493,10 @@ function MapOverlay:drawPanel(x, y, w, measure)
             end
             if class then lines[#lines + 1] = { "Class", tostring(class) } end
             if view.here and d.names[view.here] then lines[#lines + 1] = { "System", d.names[view.here] } end
-        else
+        elseif (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then
             lines[#lines + 1] = { "Radius", UniverseScaleConfig:formatDistance(e.radius or 0) }
+        else
+            lines[#lines + 1] = { "Known", "Located · fly close to survey" }
         end
         if view.playerShip and not view.same(e.entity, view.playerShip) and e.wx then
             local ship = view.playerShip:get(PhysicsComponents.RigidBody)
@@ -687,7 +706,7 @@ function MapOverlay:drawMenu(sw, sh)
         return
     end
     local k = MapStyle.scale
-    local title = s.entry and s.entry.label or (s.system and view.data.names[s.system]) or ""
+    local title = s.entry and s.entry.label or (s.system and view.data:label(s.system)) or ""
     local rowH, headH, w = math.floor(26 * k), math.floor(28 * k), math.floor(230 * k)
     local hgt = headH + #items * rowH + math.floor(6 * k)
     local x = math.min(menu.x + 6 * k, sw - w - 8 * k)

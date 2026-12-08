@@ -10,6 +10,10 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local OrbitMath = require("Shared.Helpers.OrbitMath")
 local MapCamera = require("Modules.Map.MapCamera")
 local MapData = require("Modules.Map.MapData")
+local QueryKinds = require("Shared.Query.QueryKinds")
+local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
+local Knowledge = require("Modules.Discovery.Managers.Knowledge")
+local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 local MapRenderer = require("Modules.Map.Render.MapRenderer")
 local Modes = require("Modules.Map.Modes")
 local MapOverlay = require("Modules.Map.MapOverlay")
@@ -407,6 +411,7 @@ function MapView:scanBodies()
         reach = math.max(reach, dc + o.radius + (o.width or 0) * 0.5)
     end
     self.systemReach = reach
+    entries, orbits = self:knownOnly(entries, orbits, reach)
     local d = self.data
     self.sysRadius = d.count > 0 and d.medianLink * SYSTEM_SCALE or 1
     self.sysScale = self.sysRadius / reach
@@ -427,6 +432,52 @@ function MapView:scanBodies()
             if same(e.entity, entity) then self.follow = e end
         end
     end
+end
+
+---Of the system's entries and orbits, what the player knows (`Knowledge`; all with discovery off):
+---bodies and stations once located, named once surveyed; other ships only as contacts within
+---`DiscoveryDefs.ContactRange` of the system's reach from the player's ship, and a station's ships only
+---once it is surveyed; an orbit once its body (a belt's parent) is known. The scale is the whole
+---system's: it does not change as the player finds more.
+---@return table[] entries, table[] orbits
+function MapView:knownOnly(entries, orbits, reach)
+    if not Knowledge:enabled() then
+        self.knowledgeVersion = Knowledge.version
+        return entries, orbits
+    end
+    local here = self.playerShip and Registry:hasEntity(self.playerShip) and QueryKinds.positionOf(self.playerShip) or nil
+    local contact = DiscoveryDefs.ContactRange * reach
+    local kept, keep = {}, {}
+    for _, e in ipairs(entries) do
+        local ok
+        if e.kind == "ship" then
+            local p = posOf(e)
+            ok = here ~= nil and (p.x - here.x) ^ 2 + (p.y - here.y) ^ 2 + (p.z - here.z) ^ 2 <= contact * contact
+        elseif e.kind == "player" then
+            ok = true
+        else
+            local level = Knowledge:entityLevel(e.entity)
+            ok = level >= DiscoveryDefs.Level.Located
+            e.knownLevel = level
+            if ok and level < DiscoveryDefs.Level.Surveyed then
+                -- Located: its kind, nothing of who it is.
+                e.label = DiscoveryThings.kindName(e.kind, e.entity)
+                e.factionName, e.factionColor, e.factionId, e.stance = nil, nil, nil, nil
+                e.shipsHere, e.markLabel = nil, nil
+            end
+        end
+        if ok then
+            kept[#kept + 1] = e
+            keep[e.entity.id] = true
+        end
+    end
+    local keptOrbits = {}
+    for _, o in ipairs(orbits) do
+        local of = o.body and o.body.entity or o.parent
+        if not of or keep[of.id] then keptOrbits[#keptOrbits + 1] = o end
+    end
+    self.knowledgeVersion = Knowledge.version
+    return kept, keptOrbits
 end
 
 ---The history's factions' colours and ids by name, for the system's factions (made from them).
@@ -489,13 +540,14 @@ function MapView:matchSystems()
     for i = 1, d.count do
         local ok = true
         if key ~= nil then ok = mode.matches ~= nil and mode.matches(d, i, key) end
+        -- Only what the player knows is found.
         if ok and q ~= "" then
-            ok = d.names[i]:lower():find(q, 1, true) ~= nil
+            ok = d:known(i) and d.names[i]:lower():find(q, 1, true) ~= nil
             if not ok then
                 -- Or its owner's name.
                 local c = d:civ(i)
-                local owner = c and c.owner and d:factionName(c.owner)
-                ok = owner ~= nil and owner:lower():find(q, 1, true) ~= nil
+                local owner = d:known(i) and c and c.owner and d:factionName(c.owner)
+                ok = owner and owner:lower():find(q, 1, true) ~= nil
             end
         end
         match[i] = ok
@@ -691,6 +743,11 @@ function MapView:prepare(dt)
     self.time = self.time + dt
     local r = self:renderer()
     self.rescanIn = (self.rescanIn or 0) - dt
+    -- What the player knows changed: the system's bodies and the galaxy's styles again.
+    if self.knowledgeVersion ~= Knowledge.version then
+        self.rescanIn = 0
+        self.stylesDirty = self.stylesDirty or "fade"
+    end
     if self.rescanIn <= 0 then self:scanBodies() end
     if self.stylesDirty then self:writeStyles(self.stylesDirty == "fade") end
     r:advance(dt)
