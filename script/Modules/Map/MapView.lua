@@ -26,6 +26,9 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 --   map:draw(w, h)              -- inside the UI pass
 --   map:selectedEntity()        -- a body or ship the player picked, for the autopilot
 --
+-- With `pilot` in the options (a `MapPilot`) the map flies the ship too: its panel and its flight
+-- strip show the autopilot and the travel drive, with buttons that engage, cancel and toggle them.
+--
 -- Without a galaxy (a scenario of one star system) it is the system alone.
 --
 -- Views (V or the buttons at the top right): the hologram alone; the rendered scene of the system
@@ -79,12 +82,24 @@ local function planetColor(entity)
     return { 0.35 + 0.65 * r / m, 0.35 + 0.65 * g / m, 0.35 + 0.65 * b / m }
 end
 
+---What the map flies the player's ship with (the game's autopilot and travel drive).
+---@class MapPilot
+---@field active fun(): boolean whether the autopilot flies the ship
+---@field target fun(): Entity|nil the entity the autopilot flies to (nil while it is off, or flying to a point)
+---@field targetName fun(): string the autopilot's target as the HUD names it
+---@field engage fun(entity: Entity) fly to an entity
+---@field cancel fun() hand the controls back
+---@field drive fun(): string|nil, boolean the travel drive's state (nil: none), and whether the player can toggle it
+---@field toggleDrive fun() engage or stop the travel drive
+
 ---@class MapView
 local MapView = Class("MapView", function(self, options)
     options = options or {}
     self.data = MapData(options.galaxy, options.model, options.here)
     self.here = options.here
     self.playerShip = options.playerShip
+    ---@type MapPilot|nil
+    self.pilot = options.pilot
     self.camera = MapCamera()
     self.modes = Modes
     self.mode = (options.model and options.galaxy) and 2 or 1
@@ -146,6 +161,7 @@ end
 function MapView:close()
     self.isOpen = false
     self.hovered = nil
+    self.menu = nil
     self:useWorldCamera(false)
 end
 
@@ -529,6 +545,31 @@ end
 function MapView:selectedEntity()
     local s = self.selected
     return s and s.entry and s.entry.entity or nil
+end
+
+---What the autopilot's key or button does now: "engage" flies to the selection (a body or another
+---ship that the autopilot does not fly to already), "cancel" hands the controls back (the autopilot
+---flies, to the selection or with nothing else to fly to selected), nil nothing.
+---@return "engage"|"cancel"|nil
+function MapView:pilotAction()
+    local pilot = self.pilot
+    if not pilot then return nil end
+    local entity = self:selectedEntity()
+    local active = pilot.active()
+    if entity and not same(entity, self.playerShip) and not (active and same(entity, pilot.target())) then
+        return "engage"
+    end
+    return active and "cancel" or nil
+end
+
+---Does what the autopilot's key or button does now (`pilotAction`).
+function MapView:runPilotAction()
+    local action = self:pilotAction()
+    if action == "engage" then
+        self.pilot.engage(self:selectedEntity())
+    elseif action == "cancel" then
+        self.pilot.cancel()
+    end
 end
 
 ---The selected entry as the old maps gave it (`{ entity = ... }`), or nil.

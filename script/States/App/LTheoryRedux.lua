@@ -1400,6 +1400,7 @@ function LimitTheoryRedux:map()
     if not map then
         map = MapView({
             galaxy = self.galaxy, model = model, here = self.galaxySystem, playerShip = self.playerShip,
+            pilot = self:mapPilot(),
         })
         map.routeOverlay = self.routeOverlay
         self.gameMap = map
@@ -1407,6 +1408,23 @@ function LimitTheoryRedux:map()
         if self.mapMode == 2 then map:open() end
     end
     return map
+end
+
+--- What the map flies the player's ship with: the autopilot and the travel drive (`MapPilot`).
+---@return MapPilot
+function LimitTheoryRedux:mapPilot()
+    return {
+        active = function() return AutoPilotSystem:isActive(self.playerShip) end,
+        target = function()
+            local ap = self.playerShip:get(ConstructComponents.AutoPilot)
+            return ap and ap:isActive() and ap:getTargetEntity() or nil
+        end,
+        targetName = function() return AutoPilotSystem:getTargetName(self.playerShip) end,
+        engage = function(entity) AutoPilotSystem:engage(self.playerShip, entity) end,
+        cancel = function() AutoPilotSystem:disengage(self.playerShip) end,
+        drive = function() return self.player:driveState() end,
+        toggleDrive = function() self.player:toggleDrive() end,
+    }
 end
 
 --- Opens the map (2: the galaxy and system map) or, with 0, closes it.
@@ -1427,13 +1445,6 @@ end
 ---@return boolean
 function LimitTheoryRedux:capturesText()
     return self.mapMode == 2 and self.gameMap ~= nil and self.gameMap:capturesKeys()
-end
-
---- Whether a map's selection is somewhere the autopilot can go: anything but nothing or the player's own ship.
----@param entry table|nil A map's selected entry
----@return boolean
-function LimitTheoryRedux:isFlyableTarget(entry)
-    return entry ~= nil and entry.entity ~= nil and entry.entity.id ~= self.playerShip.id
 end
 
 ---@param data EventData
@@ -1529,10 +1540,8 @@ function LimitTheoryRedux:onInput(data)
         -- The search's letters are not the ship's (the travel drive's key is read with the map open).
         self.player:setTyping(map:capturesKeys())
 
-        if not mapTyping and GeneralActions.AutoPilotToggle:isPressed() and self:isFlyableTarget(map:selectedEntry()) then
-            AutoPilotSystem:engage(self.playerShip, map:selectedEntity())
-            self:setMapMode(0)
-        end
+        -- The autopilot's key flies to the selection or cancels, and the map stays open to watch.
+        if not mapTyping and GeneralActions.AutoPilotToggle:isPressed() then map:runPilotAction() end
         return
     else
         -- Docked, the cursor is free for the station's market and the ship's keys rest.

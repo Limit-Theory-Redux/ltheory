@@ -4,6 +4,9 @@ local ConstructsComponents = require("Modules.Constructs.Components")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local RouteOverlayRenderSystem = require("Modules.UI.Systems.RouteOverlayRenderSystem")
 local MapStyle = require("Modules.Map.MapStyle")
+local ControlsHelp = require("Input.ControlsHelp")
+local GeneralActions = require("Input.ActionBindings.GeneralActions")
+local ShipActions = require("Input.ActionBindings.ShipActions")
 
 -- The text and controls over the map (doc/script/map.md): the labels of systems, bodies and
 -- territories (laid out without overlaps when the map's `layoutNow` says so, drawn every frame at
@@ -162,6 +165,9 @@ function MapOverlay:draw(w, h)
     local px, py = w - panelW - math.floor(24 * k), math.floor(96 * k)
     local panelH = self:drawPanel(px, py, panelW, true)
     if panelH > 0 then self:place(px - 6 * k, py - 6 * k, panelW + 12 * k, panelH + 12 * k) end
+    local fw, fh = math.floor(300 * k), self:drawFlight(0, 0, 0, true)
+    local fx, fy = w - fw - math.floor(24 * k), h - fh - math.floor(80 * k)
+    if fh > 0 then self:place(fx - 6 * k, fy - 6 * k, fw + 12 * k, fh + 12 * k) end
     local lx, lb = math.floor(20 * k), h - math.floor(44 * k)
     local legendH = self:drawLegend(lx, lb, true)
     if legendH > 0 then self:place(lx - 6 * k, lb - legendH - 6 * k, 290 * k, legendH + 12 * k) end
@@ -185,8 +191,12 @@ function MapOverlay:draw(w, h)
     self:drawReticles()
     if panelH > 0 then self:drawPanel(px, py, panelW) end
     if legendH > 0 then self:drawLegend(lx, lb) end
+    if fh > 0 then self:drawFlight(fx, fy, fw) end
     self:drawScale(w, h)
-    MapStyle.text("Scroll zoom    Right drag turn    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-6 or Q / E modes    / search    X 2D / 3D    R view",
+    self:drawMenu(w, h)
+    MapStyle.text("Scroll zoom    Right drag turn    Right click menu    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-6 or Q / E modes    / search    X 2D / 3D    R view"
+        .. (view.pilot and string.format("    %s autopilot    %s travel drive", ControlsHelp.keysOf(GeneralActions.AutoPilotToggle),
+            ControlsHelp.keysOf(ShipActions.TravelDrive)) or ""),
         12, 0, h - 26 * k, w, 18 * k, C.Ink3, 0.9, F.Regular, 0.5)
 end
 
@@ -482,7 +492,8 @@ function MapOverlay:drawPanel(x, y, w, measure)
         end
     end
     local rowH = math.floor(22 * k)
-    local footer = (s and s.entry and s.entry.kind ~= "player") and 26 * k or 0
+    local pilotAction = s and s.entry and view:pilotAction()
+    local footer = pilotAction and 40 * k or 0
     local hgt = 34 * k + 6 * k + #lines * rowH + 10 * k + footer
     if measure then return hgt end
     MapStyle.panel(x, y, w, hgt)
@@ -499,7 +510,9 @@ function MapOverlay:drawPanel(x, y, w, measure)
     end
     if footer > 0 then
         DrawEx.SimpleRect(x + 1, ly + 4 * k, w - 2, 1, MapStyle.color(C.Line3))
-        MapStyle.text("ENTER  autopilot to it", 11, x + 14 * k, ly + 6 * k, w, 20 * k, C.Holo, 1, F.Semibold)
+        self:pilotButton(x + 14 * k, ly + 10 * k, w - 28 * k, 24 * k,
+            pilotAction == "engage" and "AUTOPILOT TO IT" or "CANCEL AUTOPILOT", GeneralActions.AutoPilotToggle,
+            function() view:runPilotAction() end, pilotAction == "engage")
     end
     return hgt
 end
@@ -638,6 +651,90 @@ function MapOverlay:drawRegions(alpha)
 end
 
 ---A scale bar at the bottom right: a round length near a ninth of the screen at the focus.
+---A button named with its key (`binding`'s, as the Controls screen names it); a click runs `action`.
+---@param primary boolean|nil drawn as the panel's main action
+function MapOverlay:pilotButton(x, y, w, h, title, binding, action, primary)
+    local mp = Input:mouse():position()
+    local over = mp.x >= x and mp.x <= x + w and mp.y >= y and mp.y <= y + h
+    local keys = ControlsHelp.keysOf(binding)
+    local look = primary and MapStyle.Button.Selected or MapStyle.Button.Plain
+    MapStyle.button(x, y, w, h, keys ~= "" and (title .. "   " .. keys) or title, look, over, 12)
+    self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = w, h = h, action = action }
+end
+
+---The menu a right click opened (`view.menu`), at the cursor, over everything: what the selection
+---is, then a row for each thing to do with it and its key. Closes itself when the selection changes.
+function MapOverlay:drawMenu(sw, sh)
+    local view = self.view
+    local menu, s = view.menu, view.selected
+    if not menu then return end
+    local items = s and view:menuItems() or {}
+    local was = menu.target
+    local same = s and (was.system and was.system == s.system
+        or (was.entry and s.entry and view.same(was.entry.entity, s.entry.entity)))
+    if #items == 0 or not same then
+        view.menu = nil
+        return
+    end
+    local k = MapStyle.scale
+    local title = s.entry and s.entry.label or (s.system and view.data.names[s.system]) or ""
+    local rowH, headH, w = math.floor(26 * k), math.floor(28 * k), math.floor(230 * k)
+    local hgt = headH + #items * rowH + math.floor(6 * k)
+    local x = math.min(menu.x + 6 * k, sw - w - 8 * k)
+    local y = math.min(menu.y + 6 * k, sh - hgt - 8 * k)
+    MapStyle.panel(x, y, w, hgt)
+    MapStyle.text(title:upper(), 11, x + 12 * k, y, w - 24 * k, headH, C.Ink3, 1, F.Semibold)
+    local mp = Input:mouse():position()
+    for i, item in ipairs(items) do
+        local iy = y + headH + (i - 1) * rowH
+        local over = mp.x >= x and mp.x <= x + w and mp.y >= iy and mp.y < iy + rowH
+        if over then DrawEx.SimpleRect(x + 1, iy, w - 2, rowH, MapStyle.color(C.Raise)) end
+        MapStyle.text(item[1], 13, x + 12 * k, iy, w - 24 * k, rowH, over and C.Cyan or C.Ink, 1, F.Medium)
+        MapStyle.text(ControlsHelp.keysOf(item[3]), 11, x + 12 * k, iy, w - 24 * k, rowH, C.Ink3, 1, F.Semibold, 1)
+        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = iy, w = w, h = rowH, action = item[2] }
+    end
+end
+
+-- The travel drive's states as the strip names them.
+local DRIVE_STATE = { idle = "Ready", charging = "Charging", active = "Engaged" }
+
+---The flight strip, while the map flies the ship (`view.pilot`): the autopilot (its target, or off) and
+---the travel drive (its state), each with its button. Returns its height; with `measure` it only
+---measures.
+---@return number
+function MapOverlay:drawFlight(x, y, w, measure)
+    local view = self.view
+    local pilot, k = view.pilot, MapStyle.scale
+    if not pilot then return 0 end
+    local rowH, pad = math.floor(30 * k), math.floor(10 * k)
+    local hgt = pad * 2 + rowH * 2
+    if measure then return hgt end
+    MapStyle.panel(x, y, w, hgt)
+    local bw, bh = math.floor(112 * k), math.floor(22 * k)
+    local tx, tw, bx = x + 14 * k, w - bw - 36 * k, x + w - bw - 14 * k
+    -- The autopilot: where it flies, and a button that cancels it.
+    local ry = y + pad
+    local active = pilot.active()
+    MapStyle.text("AUTOPILOT", 11, tx, ry, tw, rowH * 0.5, C.Ink3, 1, F.Semibold)
+    MapStyle.text(active and pilot.targetName() or "Off", 13, tx, ry + rowH * 0.45, tw, rowH * 0.55,
+        active and C.Cyan or C.Ink2, 1, F.Medium)
+    if active then
+        self:pilotButton(bx, ry + (rowH - bh) * 0.5, bw, bh, "CANCEL", GeneralActions.AutoPilotToggle, pilot.cancel)
+    end
+    -- The travel drive: its state, and a button that engages or stops it while the player flies.
+    ry = ry + rowH
+    local state, canToggle = pilot.drive()
+    MapStyle.text("TRAVEL DRIVE", 11, tx, ry, tw, rowH * 0.5, C.Ink3, 1, F.Semibold)
+    local text = state and (DRIVE_STATE[state] or (state:gsub("^%l", string.upper))) or "None"
+    if state and not canToggle and active then text = text .. " · autopilot's" end
+    MapStyle.text(text, 13, tx, ry + rowH * 0.45, tw, rowH * 0.55, state == "active" and C.Cyan or C.Ink2, 1, F.Medium)
+    if state and canToggle then
+        self:pilotButton(bx, ry + (rowH - bh) * 0.5, bw, bh, state == "idle" and "ENGAGE" or "STOP",
+            ShipActions.TravelDrive, pilot.toggleDrive, state == "idle")
+    end
+    return hgt
+end
+
 function MapOverlay:drawScale(w, h)
     local view = self.view
     local cam, k = view.camera, MapStyle.scale

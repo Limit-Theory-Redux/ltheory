@@ -165,12 +165,21 @@ The modes:
 | (typing in the search) | the app's hotkeys (pause, HUD, metrics, wireframe, time) and the travel drive leave the letters to it |
 | Tab | fly between the system and the galaxy |
 | Home | the whole galaxy |
-| Enter (autopilot) | fly the ship to the selected body |
+| right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), fly the view to it |
+| N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open |
+| T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |
+
+The flight strip (bottom right) shows the autopilot's target, or Off, with a button that cancels it,
+and the travel drive's state with a button that engages or stops it. The autopilot's route draws
+over the system: the legs it has left, the part flown, and the target. A click on the map is not a
+shot: it does not stop the travel drive.
 
 ## Testing
 
 `Map/MapCaptureTest` (a test app of the game) starts the Galaxy scenario, opens the map and runs a
 script of views over the frames (`LTHEORY_MAP`), with the map's clock stepped evenly, so captures
 show the same views every run. It also logs the map's CPU time (`LTHEORY_MAP_STATS`) and takes the
-galaxy's size from the environment (`LTHEORY_GALAXY_COUNT`, `LTHEORY_GALAXY_DIMS`). Its header lists
-the script's actions.
+galaxy's size from the environment (`LTHEORY_GALAXY_COUNT`, `LTHEORY_GALAXY_DIMS`), and another
+scenario and its economy (`LTHEORY_MAP_SCENARIO`, `LTHEORY_MAP_ECONOMY`, e.g. `SinglePlanetWithBelt`
+and 1 for a system with stations and ships). Its script presses the map's own buttons too
+(`autopilot`, `drive`, `menu`). Its header lists the script's actions.
