@@ -229,6 +229,22 @@ with them (wingmen, escorts) take the player's slot with them, share the lane in
 out together at the other end. Any other ship, a mission's convoy included, queues for a crossing
 of its own.
 
+**The transit overlay.** No loading screen: the lane is the picture, and over it a minimal overlay
+in the game's UI language (the docked screens' and the loading screen's type and palette: Unageo
+for words, Share Tech Mono for numbers, the blue hologram accent, hairlines):
+
+- at the centre, fading in after the jump and out before the exit: the destination's name, large,
+  with a short line under it (its cluster and region, who holds it, its star), then, one after
+  another and fading through, a few facts from what the player knows of it (its digest's news:
+  stations, traffic, danger, the age of the news);
+- at the bottom, a thin progress line across the screen's width, with the time left in small
+  numerals at its end: the crossing's time, or the build's progress if the build is behind it (the
+  overrun, 3.3);
+- nothing else: the HUD's other parts hide during the crossing and come back at the exit.
+
+The same overlay shows while the plain jump of step 4 runs over the dark background, before the lane
+exists.
+
 ### 3.3 Building the next system behind the lane
 
 The lane draws almost nothing, so most of each frame can go to the next system. The work, in order:
