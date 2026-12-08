@@ -1,0 +1,359 @@
+-- The kinds of things the world query finds (`Query`): each says how to list its candidates cheaply,
+-- how to key one (a stable number, for ordering them the same way every time), whether one still
+-- exists, and the properties a selector can test, each a typed getter with a cost (1 cheap, 2 reads a
+-- hold or a log, 3 walks a market) so the cheap tests run first. A property with `params` takes
+-- arguments from its clause (`buys` takes an `item`).
+--
+-- Kinds and properties are registered here; a kind's candidates are whatever its `list` gives (an
+-- entity, or a plain record such as a danger hotspot).
+
+local Registry = require("Core.ECS.Registry")
+local Entity = require("Core.ECS.Entity")
+local EntityPosition = require("Shared.Helpers.EntityPosition")
+
+---@alias QueryValueType "position"|"entity"|"number"|"string"|"boolean"|"items"|"item"
+
+---@class QueryProperty
+---@field type QueryValueType
+---@field cost integer 1, 2 or 3
+---@field params string[]|nil The clause fields it takes as arguments
+---@field get fun(candidate: any, ctx: QueryContext, args: table|nil): any
+
+---@class QueryKind
+---@field name string
+---@field list fun(ctx: QueryContext): any[]
+---@field key fun(candidate: any): integer
+---@field exists fun(candidate: any): boolean
+---@field props table<string, QueryProperty>
+
+---@class QueryKinds
+local QueryKinds = {}
+
+---@type table<string, QueryKind>
+local kinds = {}
+
+-- Lazily: the modules require much of the game.
+local function M(path) return require(path) end
+
+---@param name string
+---@param def table { list, key?, exists?, props? }
+---@return QueryKind
+function QueryKinds.register(name, def)
+    assert(not kinds[name], "QueryKinds: " .. name .. " is registered already")
+    local kind = {
+        name = name, list = def.list,
+        key = def.key or function(e) return e.id end,
+        exists = def.exists or function(e) return Registry:hasEntity(e) end,
+        props = {},
+    }
+    kinds[name] = kind
+    for propName, prop in pairs(def.props or {}) do QueryKinds.addProperty(name, propName, prop) end
+    return kind
+end
+
+---@param kindName string
+---@param name string
+---@param prop QueryProperty
+function QueryKinds.addProperty(kindName, name, prop)
+    local kind = assert(kinds[kindName], "QueryKinds: no kind " .. tostring(kindName))
+    assert(not kind.props[name], "QueryKinds: " .. kindName .. "." .. name .. " is registered already")
+    assert(prop.type and prop.get, "QueryKinds: " .. kindName .. "." .. name .. " needs a type and a getter")
+    kind.props[name] = { type = prop.type, cost = prop.cost or 1, params = prop.params, get = prop.get }
+end
+
+---@param name string
+---@return QueryKind|nil
+function QueryKinds.get(name)
+    return kinds[name]
+end
+
+---@return string[] names The registered kinds, sorted
+function QueryKinds.names()
+    local names = {}
+    for name in pairs(kinds) do names[#names + 1] = name end
+    table.sort(names)
+    return names
+end
+
+-- Shared getters -------------------------------------------------------------------------------------
+
+local function alive(entity)
+    return entity ~= nil and Registry:hasEntity(entity) and entity or nil
+end
+
+local function aliveId(id)
+    return id and alive(Entity(id)) or nil
+end
+
+local function nameOf(entity)
+    local name = alive(entity) and entity:get(M("Modules.Core.Components.NameComponent"))
+    return name and name:getName() or nil
+end
+
+local function factionOf(entity)
+    return M("Modules.Factions.Managers.FactionManager"):factionOf(entity)
+end
+
+---The player's faction, nil for an independent.
+local function playerFaction(ctx)
+    return ctx.player and factionOf(ctx.player) or nil
+end
+
+local function hostileToPlayer(faction, ctx)
+    return M("Modules.Factions.Managers.FactionManager"):isHostile(faction, playerFaction(ctx))
+end
+
+---Where an entity is: a virtual thing (a wreck far from the camera) by its virtual body, else its
+---rigid body or transform.
+---@param entity Entity
+---@return Position
+function QueryKinds.positionOf(entity)
+    local Presence = M("Modules.Presence")
+    local virtual = entity:get(Presence.Components.VirtualBody)
+    local body = virtual and Presence.System:bodyOf(entity)
+    if body then return body:getPos() end
+    if virtual then return virtual:getPosition() end
+    return EntityPosition.Get(entity)
+end
+
+local function startPrice(itemId)
+    return M("Shared.Economy.StartPrices"):of(itemId) or 0
+end
+
+local function cargoOfInventory(entity)
+    local Economy = M("Modules.Economy.Components")
+    local InventoryManager = M("Modules.Economy.Managers.InventoryManager")
+    local inventory = entity:get(Economy.Inventory)
+    local cargo = {}
+    for itemId in pairs(inventory and inventory:getInventory() or {}) do
+        local units = InventoryManager:count(inventory, itemId)
+        if units > 0 then cargo[itemId] = units end
+    end
+    return cargo
+end
+
+local function valueOf(cargo)
+    local value = 0
+    for itemId, units in pairs(cargo) do value = value + units * startPrice(itemId) end
+    return value
+end
+
+---The most valuable item in `cargo` by its whole value, nil when empty; ties by the lower id.
+local function topOf(cargo)
+    local best, bestValue = nil, -1
+    for itemId, units in pairs(cargo) do
+        local value = units * startPrice(itemId)
+        if value > bestValue or (value == bestValue and itemId < best) then best, bestValue = itemId, value end
+    end
+    return best
+end
+
+local function agentOf(ship)
+    return M("Modules.People.Managers.PeopleManager"):commandOf(ship, M("Modules.Economy.Components").EconomyAgent)
+end
+
+local function job(ship) local agent = agentOf(ship) return agent and agent.job end
+
+local function marketOf(station)
+    return station:get(M("Modules.Economy.Components").Marketplace)
+end
+
+---The best price `station`'s market bids (`side` "bids") or asks ("asks") for `item`, nil for none.
+local function bestPrice(station, item, side)
+    local market = marketOf(station)
+    if not market or not item then return nil end
+    local MarketplaceSystem = M("Modules.Economy.Systems.MarketplaceSystem")
+    if side == "bids" then return MarketplaceSystem:getBestBidPrice(market:getBids(), item) end
+    return MarketplaceSystem:getBestAskPrice(market:getAsks(), item)
+end
+
+local function logOf(wreck) return wreck:get(M("Modules.Salvage.Components").WreckLog) end
+
+local function fromLog(field)
+    return function(wreck) local log = logOf(wreck) return log and alive(log[field]) or nil end
+end
+
+local function hotspotPosition(spot) return Position(spot.x, spot.y, spot.z) end
+
+-- The built-in kinds --------------------------------------------------------------------------------
+
+QueryKinds.register("ship", {
+    list = function()
+        local out = {}
+        for _, ship in ipairs(M("Modules.Spawning.Systems.SpawnerSystem"):getAgents()) do
+            if alive(ship.entity) then out[#out + 1] = ship.entity end
+        end
+        return out
+    end,
+    props = {
+        position = { type = "position", get = QueryKinds.positionOf },
+        name = { type = "string", get = nameOf },
+        faction = { type = "entity", get = factionOf },
+        kind = { type = "string", get = function(e) local a = agentOf(e) return a and a.kind end },
+        armed = { type = "boolean", get = function(e)
+            local a = agentOf(e)
+            local def = a and M("Shared.Definitions.ShipKindDefs")[a.kind]
+            return def ~= nil and def.armed == true
+        end },
+        miner = { type = "boolean", get = function(e)
+            local a = agentOf(e)
+            local def = a and M("Shared.Definitions.ShipKindDefs")[a.kind]
+            return def ~= nil and def.miningLaser == true
+        end },
+        jobKind = { type = "string", get = function(e) local j = job(e) return j and j.kind end },
+        jobItem = { type = "item", get = function(e) local j = job(e) return j and j.itemId end },
+        jobFrom = { type = "entity", get = function(e) local j = job(e) return j and aliveId(j.source) end },
+        jobTo = { type = "entity", get = function(e) local j = job(e) return j and aliveId(j.destination) end },
+        cargo = { type = "items", cost = 2, get = cargoOfInventory },
+        cargoValue = { type = "number", cost = 2, get = function(e) return valueOf(cargoOfInventory(e)) end },
+        cargoTop = { type = "item", cost = 2, get = function(e) return topOf(cargoOfInventory(e)) end },
+        laden = { type = "boolean", cost = 2, get = function(e) return next(cargoOfInventory(e)) ~= nil end },
+        hostileToPlayer = { type = "boolean", get = function(e, ctx) return hostileToPlayer(factionOf(e), ctx) end },
+    },
+})
+
+QueryKinds.register("station", {
+    list = function()
+        local out = {}
+        for _, station in ipairs(M("Modules.Spawning.Systems.SpawnerSystem"):getStations()) do
+            if alive(station.entity) and marketOf(station.entity) then out[#out + 1] = station.entity end
+        end
+        return out
+    end,
+    props = {
+        position = { type = "position", get = QueryKinds.positionOf },
+        name = { type = "string", get = nameOf },
+        faction = { type = "entity", get = factionOf },
+        kind = { type = "string", get = function(e)
+            for _, station in ipairs(M("Modules.Spawning.Systems.SpawnerSystem"):getStations()) do
+                if station.entity.id == e.id then return station.kind end
+            end
+            return nil
+        end },
+        threat = { type = "number", get = function(e) return M("Modules.Factions.Systems.ThreatSystem"):threatOf(e) end },
+        hostileToPlayer = { type = "boolean", get = function(e, ctx) return hostileToPlayer(factionOf(e), ctx) end },
+        -- The best price it bids for an item (what it pays), nil when it bids none.
+        buys = { type = "number", cost = 3, params = { "item" },
+            get = function(e, _, args) return bestPrice(e, args.item, "bids") end },
+        -- The best price it asks for an item (what it charges), nil when it sells none.
+        sells = { type = "number", cost = 3, params = { "item" },
+            get = function(e, _, args) return bestPrice(e, args.item, "asks") end },
+    },
+})
+
+QueryKinds.register("wreck", {
+    list = function()
+        local out = {}
+        for _, wreck in ipairs(M("Modules.Salvage.Systems.WreckSystem"):getWrecks()) do
+            if alive(wreck) then out[#out + 1] = wreck end
+        end
+        return out
+    end,
+    props = {
+        position = { type = "position", get = QueryKinds.positionOf },
+        name = { type = "string", get = nameOf },
+        cargo = { type = "items", cost = 2, get = function(e)
+            local cargo = {}
+            for itemId, units in pairs(e:get(M("Modules.Salvage.Components").Wreck):getCargo()) do
+                if units > 0 then cargo[itemId] = units end
+            end
+            return cargo
+        end },
+        hasLog = { type = "boolean", get = function(e) return logOf(e) ~= nil end },
+        -- What its log tells of its ship (nil without a log).
+        shipName = { type = "string", get = function(e) local log = logOf(e) return log and log.name end },
+        victimFaction = { type = "entity", get = fromLog("faction") },
+        killer = { type = "entity", get = fromLog("killer") },
+        killerName = { type = "string", get = function(e) local log = logOf(e) return log and log.killerName end },
+        killerFaction = { type = "entity", get = fromLog("killerFaction") },
+        jobKind = { type = "string", get = function(e) local log = logOf(e) return log and log.jobKind end },
+        jobItem = { type = "item", get = function(e) local log = logOf(e) return log and log.jobItem end },
+        jobFrom = { type = "entity", get = fromLog("jobFrom") },
+        jobTo = { type = "entity", get = fromLog("jobTo") },
+        lostCargo = { type = "items", cost = 2, get = function(e) local log = logOf(e) return log and log.cargo or {} end },
+        age = { type = "number", get = function(e)
+            local log = logOf(e)
+            return log and (M("Modules.Economy.Systems.MarketplaceSystem"):now() - log.lostAt) or nil
+        end },
+    },
+})
+-- Values over a wreck's hold, its cargo as it is now.
+local wreckKind = kinds.wreck
+QueryKinds.addProperty("wreck", "cargoValue", { type = "number", cost = 2,
+    get = function(e, ctx) return valueOf(wreckKind.props.cargo.get(e, ctx)) end })
+QueryKinds.addProperty("wreck", "cargoTop", { type = "item", cost = 2,
+    get = function(e, ctx) return topOf(wreckKind.props.cargo.get(e, ctx)) end })
+
+QueryKinds.register("field", {
+    list = function()
+        local out = {}
+        for index, spec in ipairs(M("Modules.Spawning.Systems.SpawnerSystem").fields or {}) do
+            out[#out + 1] = { index = index, spec = spec }
+        end
+        return out
+    end,
+    key = function(field) return field.index end,
+    exists = function(field)
+        local fields = M("Modules.Spawning.Systems.SpawnerSystem").fields
+        return fields ~= nil and fields[field.index] == field.spec
+    end,
+    props = {
+        position = { type = "position", get = function(f) local c = f.spec.centre return Position(c[1], c[2], c[3]) end },
+        item = { type = "item", get = function(f) return f.spec.item end },
+        rocks = { type = "number", get = function(f) return f.spec.count end },
+    },
+})
+
+QueryKinds.register("hotspot", {
+    list = function()
+        local out = {}
+        for _, spot in ipairs(M("Modules.Factions.Systems.ThreatSystem"):getHotspots()) do out[#out + 1] = spot end
+        return out
+    end,
+    key = function(spot) return spot.id end,
+    exists = function(spot)
+        for _, other in ipairs(M("Modules.Factions.Systems.ThreatSystem"):getHotspots()) do
+            if other == spot then return true end
+        end
+        return false
+    end,
+    props = {
+        position = { type = "position", get = hotspotPosition },
+        danger = { type = "number", get = function(s) return s.danger end },
+        -- Whom it hurt (whose ships were attacked there).
+        faction = { type = "entity", get = function(s) return alive(s.faction) end },
+        incidents = { type = "number", get = function(s) return s.incidents or 0 end },
+    },
+})
+
+QueryKinds.register("faction", {
+    list = function() return M("Modules.Factions.Managers.FactionManager"):all() end,
+    props = {
+        name = { type = "string", get = function(f) return f:get(M("Modules.Factions.Components").Faction):getName() end },
+        isMarauders = { type = "boolean", get = function(f) return M("Modules.Factions.Managers.FactionManager"):isMarauders(f) end },
+        hostileToPlayer = { type = "boolean", get = function(f, ctx) return hostileToPlayer(f, ctx) end },
+    },
+})
+
+QueryKinds.register("body", {
+    list = function()
+        local Celestial = M("Modules.CelestialObjects.Components")
+        local out = {}
+        for _, marker in ipairs({ Celestial.Star, Celestial.Planet, Celestial.Moon }) do
+            for entity in Registry:view(marker) do out[#out + 1] = entity end
+        end
+        return out
+    end,
+    props = {
+        position = { type = "position", get = QueryKinds.positionOf },
+        name = { type = "string", get = nameOf },
+        type = { type = "string", get = function(e)
+            local Celestial = M("Modules.CelestialObjects.Components")
+            if e:get(Celestial.Star) then return "star" end
+            if e:get(Celestial.Planet) then return "planet" end
+            return "moon"
+        end },
+    },
+})
+
+return QueryKinds
