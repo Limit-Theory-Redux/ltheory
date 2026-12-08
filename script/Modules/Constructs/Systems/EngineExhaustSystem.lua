@@ -128,6 +128,12 @@ function EngineExhaustSystem:registerEvents()
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
 end
 
+---Destroys the render entity that draws the plumes: the game ended (the next draw makes it again).
+function EngineExhaustSystem:clear()
+    if self.drawer and Registry:hasEntity(self.drawer) then Registry:destroyEntity(self.drawer) end
+    self.drawer = nil
+end
+
 ---Keeps the render entity that draws the plumes (a new scene's registry starts without it).
 function EngineExhaustSystem:onPreRender()
     if self.drawer and Registry:hasEntity(self.drawer) then return end

@@ -194,4 +194,11 @@ function ProjectManager:forget(ageS)
     for _, project in ipairs(old) do Registry:destroyEntity(project) end
 end
 
+---Destroys every project, open or not: the game they belong to ended.
+function ProjectManager:clear()
+    local all = {}
+    for project in Registry:view(ProjectComponent) do all[#all + 1] = project end
+    for _, project in ipairs(all) do Registry:destroyEntity(project) end
+end
+
 return ProjectManager()

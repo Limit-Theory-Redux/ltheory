@@ -148,6 +148,17 @@ local modeToCamera = {
 
 --- Switch to a camera mode
 ---@param mode integer Enums.CameraMode value
+---Ends the controller with the game it controlled: its cameras are unregistered and destroyed.
+function PlayerController:destroy()
+    for _, name in ipairs({ "PlayerChase", "PlayerFirstPerson", "PlayerOrbit", "PlayerFree", "PlayerRTS" }) do
+        local camera = CameraManager:getCamera(name)
+        for _, own in pairs(self.cameraEntities) do
+            if camera and camera.id == own.id then CameraManager:destroyCamera(name) end
+        end
+    end
+    self.cameraEntities, self.controllers = {}, {}
+end
+
 function PlayerController:setMode(mode)
     -- Disable all controllers
     for _, controller in pairs(self.controllers) do
