@@ -104,10 +104,6 @@ local function keep()
     if id and d.done then d.done(id) end
 end
 
-local function delete()
-    if HudProfile.removeMode(d.id) then d.open = false end
-end
-
 ---Sets the mode's name, as typing in its name field does.
 ---@param name string
 function HudModeDialog.setName(name)
@@ -146,7 +142,7 @@ end
 ---@return boolean
 function HudModeDialog.delete()
     if not (d.open and d.id) then return false end
-    delete()
+    if HudProfile.removeMode(d.id) then d.open = false end
     return not d.open
 end
 
@@ -181,7 +177,7 @@ local nameField = UIComponent.MenuTextField {
     x = FIELD_X, y = NAME_Y, w = FIELD_W, h = 44, size = 24,
     toolTip = "The mode's name, as Settings and the quick switcher show it.",
     get = function() return d.name or "" end,
-    set = function(text) d.name = text end,
+    set = HudModeDialog.setName,
 }
 
 ---The icons a mode can have, in rows of PER_ROW: the mode's is filled blue.
@@ -203,7 +199,7 @@ local iconGrid = widget(function(self, ctx)
         Gui:endContainer()
         if hover and not chosen and MenuStyle.clicked() then
             MenuStyle.playClick()
-            d.icon = name
+            HudModeDialog.setIcon(name)
         end
     end
 end)
@@ -234,7 +230,7 @@ local fromDropdown = Dropdown {
         end
         return 0
     end,
-    setIndex = function(i) d.from = fromChoices()[i] end,
+    setIndex = function(i) HudModeDialog.setFrom(fromChoices()[i]) end,
 }
 
 local switcherArgs = {
@@ -258,13 +254,13 @@ local okArgs = {
     title = function() return d.id and "OK" or "Create" end,
     enabled = canKeep,
     toolTip = function() return HudModeDialog.problem() or (d.id and "Keeps the changes." or "Adds the mode.") end,
-    callback = keep,
+    callback = HudModeDialog.ok,
 }
 local deleteArgs = {
     x = LEFT, y = 0, w = 230, h = BUTTON_H, size = 24, title = "Delete mode",
     enabled = function() return d.id ~= nil and HudProfile.whyKeepMode(d.id) == nil end,
     toolTip = function() return d.id and HudProfile.whyKeepMode(d.id) or "Takes this mode out of the HUD." end,
-    callback = delete,
+    callback = HudModeDialog.delete,
 }
 local cancelButton, okButton, deleteButton = Button(cancelArgs), Button(okArgs), Button(deleteArgs)
 
