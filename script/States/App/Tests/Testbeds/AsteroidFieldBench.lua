@@ -16,7 +16,6 @@
 local ffi               = require('ffi')
 local Registry          = require('Core.ECS.Registry')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
-local CoreComponents    = require('Modules.Core.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
 local CameraManager     = require('Modules.Cameras.Managers.CameraManager')
 local Scenarios         = require('Config.Scenarios')
@@ -55,14 +54,7 @@ local function toCore(game)
     end
     if not best then return end
     local cmp = best:get(CelestialComponents.AsteroidBeltData)
-    -- The field's origin: its parent's place when it has one (as AsteroidFieldSystem places its rocks)
-    local originEntity = best
-    local parent = best:get(CoreComponents.Parent)
-    if parent and parent:getParent() and parent:getParent():get(PhysicsComponents.Transform) then
-        originEntity = parent:getParent()
-    end
-    local o = originEntity:get(PhysicsComponents.Transform):getPos()
-    local ox, oy, oz = o.x, o.y, o.z
+    local ox, oy, oz = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem').originOf(best)
     -- Next to a belt rock at the ship's angle round the belt, 70% out to its band's rim
     local R, w = cmp:getOrbitRadius(), cmp:getWidth()
     local angle = math.atan2(p.z - oz, p.x - ox)
