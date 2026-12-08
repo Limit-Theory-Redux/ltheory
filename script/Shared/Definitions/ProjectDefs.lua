@@ -86,6 +86,15 @@ local Kinds = {
         done = function(t) return { "Gone", entity = t.entity } end,
         methods = { "Bounty" },
     },
+    -- A lost ship's cargo brought in: `quantity` of `item` sold at `station` by whoever recovered it
+    -- from the wreck (`wreck`) lying in the region `x`, `y`, `z`, `radius`; `recovered` counts the
+    -- units paid for.
+    Recover = {
+        id = "Recover",
+        target = { "wreck", "item", "quantity", "station", "x", "y", "z", "radius" },
+        done = function(t) return { "Recovered", target = t } end,
+        methods = { "PostRecover" },
+    },
 }
 
 ---@class ProjectDefs
