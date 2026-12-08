@@ -29,9 +29,11 @@
 -- Every element is listed, but only one the player turned on runs its code
 -- and can be added to the HUD: mods are off by default, as a mod can break
 -- the HUD or the game (`DISCLAIMER`). Which are on is kept in mods.toml, next
--- to user.ini. One that can't load (its manifest, a Lua error in its code) is
--- listed with why, file and line, and stays off; one whose code fails while it
--- runs is turned off the same way. A HUD profile keeps the items of an element
+-- to user.ini. A mods.toml that can't be read turns every mod off and is left
+-- as it is until a mod is switched; then it's kept as mods_backup.toml (one
+-- that isn't text is never replaced). One that can't load (its manifest, a
+-- Lua error in its code) is listed with why, file and line, and stays off; one
+-- whose code fails while it runs is turned off the same way. A HUD profile keeps the items of an element
 -- that isn't on, without drawing them (HudProfileCheck), so turning it on
 -- again brings it back where it was.
 --
@@ -78,6 +80,8 @@ local FEEDS, EVENTS = setOf(HudMods.FEEDS), setOf(HudMods.EVENTS)
 -- The mods folder and mods.toml as `load` took them, the elements found by
 -- id and in order, which are on, and a count of changes (`generation`)
 local where, found, order, switchedOn, changes = nil, {}, {}, {}, 0
+-- A mods.toml that can't be read: `{ text = its text }`, nil when it isn't text
+local broken = nil
 
 --- Whether `id` is a mod's element's ("<mod>.<element>"), on or not.
 ---@param id any
@@ -212,6 +216,14 @@ local function define(entry)
 end
 
 local function writeSwitches()
+    if broken then
+        if not broken.text then
+            Log.Warn("mods.toml can't be read as text, so it isn't replaced: move it away to keep which mods are on")
+            return
+        end
+        File.WriteCstr((where.switches:gsub("%.toml$", "_backup.toml")), broken.text)
+        broken = nil
+    end
     local on = {} -- those of mods not found now too, so a mod moved away comes back on
     for id in pairs(switchedOn) do on[#on + 1] = id end
     table.sort(on)
@@ -223,14 +235,16 @@ local function writeSwitches()
     end
 end
 
---- The ids mods.toml at `path` turns on, as a set, and whether the example
---- mod was copied.
+--- The ids mods.toml at `path` turns on, as a set, whether the example mod
+--- was copied, and, for a file that can't be read, `broken`'s value (see the
+--- top; the example counts as copied, as the file is left alone).
 local function readSwitches(path)
     local data, problem = readToml(path)
     local on = {}
+    if problem == "missing" then return on, false, nil end
     if not data then
-        if problem ~= "missing" then Log.Warn("mods.toml: %s; every mod is off", problem) end
-        return on, false
+        Log.Warn("mods.toml: %s; every mod is off, and the file is left as it is until one is switched", problem)
+        return on, true, { text = File.Read(path) }
     end
     for _, id in ipairs(data.format == SWITCHES_FORMAT and type(data.on) == "table" and data.on or {}) do
         if type(id) == "string" then on[id] = true end
@@ -278,7 +292,7 @@ function HudMods.load(at)
     forgetAll()
     Directory.Create(where.root:sub(1, -2))
     local copied
-    switchedOn, copied = readSwitches(where.switches)
+    switchedOn, copied, broken = readSwitches(where.switches)
     if not copied then
         -- unless the folder has a mod of that name already
         if not io.isdir(where.root .. "example/") then copyFolder(HudMods.EXAMPLE, where.root .. "example/") end

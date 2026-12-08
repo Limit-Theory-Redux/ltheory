@@ -141,6 +141,10 @@ exampleCopied = true          # the example mod was copied once
 on = ["example.bar-speedometer"]
 ```
 
+A `mods.toml` that can't be read turns every mod off, with a warning in the
+log, and is left as it is: fix it and press Reload. Switching a mod on or off
+first keeps it as `mods_backup.toml`; one that isn't text is never replaced.
+
 ## How it's built
 
 - `Components/Hud/HudMods.lua`: finds the mods' elements, checks their
@@ -160,10 +164,11 @@ on = ["example.bar-speedometer"]
 The `HudModsTest` app makes a mods folder next to user.ini with the example and
 mods that break on purpose, and checks, without drawing: finding them, the
 manifest and load errors with file and line, the fence (no `io`, only the feeds
-read, read-only, the first error turning an element off), options in range and
-kept in `hud.toml`, adding, removing and replacing in a mode and in the layout
-editor, items kept while a mod is off, and the example copied once into a new
-mods folder.
+read, read-only, only the news events' clocks, the first error turning an
+element off), options in range, read back and kept in `hud.toml`, adding,
+removing and replacing in a mode and in the layout editor (a hidden built-in
+back too), items kept while a mod is off, the example copied once into a new
+mods folder, and a broken `mods.toml` left alone.
 
 `MenuSmokeTest` opens the Elements page with the example mod and its
 disclaimer, adds its element in the layout editor, and draws it in a new game.

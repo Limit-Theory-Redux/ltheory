@@ -22,6 +22,8 @@ break on purpose.
   mod's out (not a built-in), Replace puts one in another's place; the Add
   list says what the mode lists and what failed; each is one step to undo, a
   slider's drag of an option too; Reset options; Cancel puts it all back.
+- mods.toml: one that isn't TOML is left as it is, and kept as a backup when a
+  mod is switched.
 
 Logs "HudModsTest: N checks passed, M failed"; a failure ends with an error
 (exit code 1, `Core.Call`).
@@ -310,6 +312,17 @@ function HudModsTest:onInit()
     check(#HudMods.list() == 0 and not io.isdir(fresh .. "example/"), "a deleted example isn't copied again")
     removeFolder(fresh)
     os.remove(freshSwitches)
+
+    -- a mods.toml that isn't TOML: left alone, kept as a backup once a mod is switched
+    local junk, backup = "on = [\n", Config.paths.files .. "hud_mods_test_backup.toml"
+    File.WriteCstr(switches, junk)
+    HudMods.load { root = root, switches = switches }
+    check(File.Read(switches) == junk and not HudMods.entry("example.shield-ring").on,
+        "a mods.toml that isn't TOML turns every mod off and is left as it is")
+    HudMods.setOn("example.shield-ring", true)
+    check(File.Read(backup) == junk and (File.Read(switches) or ""):find('"example.shield-ring"', 1, true) ~= nil,
+        "switching a mod keeps the broken mods.toml as a backup")
+    os.remove(backup)
 
     -- clean up
     HudProfile.path, GameState.ui.hudPreset = realPath, realPreset
