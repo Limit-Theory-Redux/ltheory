@@ -56,7 +56,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crossbeam::channel::Sender;
-use tracing::{error, warn};
+use tracing::{debug, error, warn};
 
 use crate::render::thread::ExecutorStats;
 use crate::render::{
@@ -77,6 +77,7 @@ mod pass;
 mod readback;
 mod shader;
 mod tex;
+mod warm;
 
 use bind::{CachedBg, Defaults, GroupLayout, GroupLayoutKey};
 use formats::*;
@@ -148,8 +149,10 @@ pub struct WgpuCommandExecutor {
     group_layouts: HashMap<GroupLayoutKey, Arc<GroupLayout>>,
     next_layout_id: u32,
     variants: HashMap<VariantKey, wgpu::RenderPipeline>,
-    /// Pipelines being made on threads of their own (`PassCmd::WarmPipeline`).
-    pending_variants: HashMap<VariantKey, std::thread::JoinHandle<wgpu::RenderPipeline>>,
+    /// Pipelines made ahead of their first draw (`PassCmd::WarmPipeline`), and the threads that make
+    /// them (made with the first warming).
+    pending_variants: HashMap<VariantKey, Arc<warm::WarmSlot>>,
+    warm_pool: Option<warm::WarmPool>,
     /// Fragment modules with clamped outputs by `(shader, generation, mask)`.
     fs_clamped: HashMap<(ResourceId, u32, u32), wgpu::ShaderModule>,
     bg_cache: HashMap<Vec<u64>, CachedBg>,
@@ -246,6 +249,7 @@ impl WgpuCommandExecutor {
             next_layout_id: 1,
             variants: HashMap::new(),
             pending_variants: HashMap::new(),
+            warm_pool: None,
             fs_clamped: HashMap::new(),
             bg_cache: HashMap::new(),
             next_bg_serial: 1,

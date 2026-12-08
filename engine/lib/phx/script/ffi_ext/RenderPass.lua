@@ -27,6 +27,12 @@ function onDef_RenderPass_t(t, mt)
         libphx.RenderPass_WarmPipeline(self, Renderer, pipeline)
     end
 
+    --- `warmPipeline` for a mesh pipeline (a material's): made for each vertex format of the meshes
+    --- there are.
+    index.warmPipelineMeshes = function(self, pipeline)
+        libphx.RenderPass_WarmPipelineMeshes(self, Renderer, pipeline)
+    end
+
     --- `pass:setInputs(view0, sampler0, view1, sampler1, ...)`: group 3
     --- textures (up to 4), bound together before the next draw.
     index.setInputs = function(self, ...)

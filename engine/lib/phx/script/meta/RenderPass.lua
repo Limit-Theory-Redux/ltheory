@@ -13,14 +13,20 @@ function RenderPass:finish(r) end
 ---@param pipeline integer
 function RenderPass:setPipeline(r, pipeline) end
 
--- Starts making `pipeline` for this pass's attachments on a thread of its own, drawing nothing:
+-- Starts making `pipeline` for this pass's attachments off the render thread, drawing nothing:
 -- its shaders compile meanwhile, so a later draw with it in a pass like this one does not wait
 -- on them (or waits only for what is left). For a pipeline that is drawn rarely and late (an
--- effect's), warmed early. Only pipelines of the fullscreen, `Imm2D` and `Imm3D` layouts: a
--- mesh's vertex format is the mesh's.
+-- effect's), warmed early. Pipelines of the fullscreen, `Imm2D` and `Imm3D` layouts (a mesh
+-- pipeline: `warm_pipeline_meshes`).
 ---@param r Renderer
 ---@param pipeline integer
 function RenderPass:warmPipeline(r, pipeline) end
+
+-- `warm_pipeline` for a pipeline of the mesh layout: made for each vertex format of the meshes
+-- there are (a material's pipeline, before a mesh of it is first drawn).
+---@param r Renderer
+---@param pipeline integer
+function RenderPass:warmPipelineMeshes(r, pipeline) end
 
 -- Stage pass input `slot` (0..3, group 3: texture units 12..15). All
 -- staged inputs are bound together before the next draw.

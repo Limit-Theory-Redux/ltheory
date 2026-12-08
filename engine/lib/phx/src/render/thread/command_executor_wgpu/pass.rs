@@ -536,7 +536,9 @@ impl WgpuCommandExecutor {
                 pass.pipeline = Some(*id);
                 self.frame_counters.state_changes += 1;
             }
-            PassCmd::WarmPipeline(id) => self.warm_variant(pass, *id),
+            PassCmd::WarmPipeline { pipeline, meshes } => {
+                self.warm_variant(pass, *pipeline, *meshes)
+            }
             PassCmd::SetBindGroup { group, id } => {
                 self.frame_counters.bind_group_switches += 1;
                 let Some(stored) = self.bind_groups.get(id) else {
@@ -906,59 +908,72 @@ impl WgpuCommandExecutor {
         if let Some(p) = self.variants.get(key) {
             return Some(p.clone());
         }
-        if let Some(build) = self.pending_variants.remove(key) {
-            if let Ok(pipeline) = build.join() {
-                self.variants.insert(key.clone(), pipeline.clone());
-                return Some(pipeline);
-            }
-            warn!(
-                "wgpu: warming pipeline {:?} failed; making it now",
-                key.pipeline
-            );
+        if let Some(slot) = self.pending_variants.remove(key) {
+            let pipeline = slot.take(&self.device);
+            self.variants.insert(key.clone(), pipeline.clone());
+            return Some(pipeline);
         }
         let desc = self.pipeline_descs.get(&key.pipeline)?.clone();
+        let started = Instant::now();
         let pipeline = self.prepare_variant(key, &desc)?.create(&self.device);
+        // Made in the frame that draws with it: what warming it ahead (`warm_variant`) saves.
+        debug!(
+            "wgpu: pipeline {:?} made in the frame in {:.1} ms",
+            key.pipeline,
+            started.elapsed().as_secs_f64() * 1000.0
+        );
         self.variants.insert(key.clone(), pipeline.clone());
         Some(pipeline)
     }
 
-    /// Starts making pipeline `id` for the attachments of `pass` on a thread of its own
-    /// (`PassCmd::WarmPipeline`), unless it is made or being made. A mesh pipeline is left: its
-    /// vertex format comes with the mesh it draws.
-    fn warm_variant(&mut self, pass: &PassRt, id: PipelineId) {
+    /// Queues pipeline `id` to be made for the attachments of `pass` (`PassCmd::WarmPipeline`), unless
+    /// it is made or on its way: in the fullscreen, `Imm2D` or `Imm3D` layout as its description has
+    /// it; in the mesh layout for each vertex format of the meshes there are (`meshes`), else not at
+    /// all (a mesh's vertex format comes with the mesh).
+    fn warm_variant(&mut self, pass: &PassRt, id: PipelineId, meshes: bool) {
         let Some(desc) = self.pipeline_descs.get(&id).cloned() else {
             warn!("wgpu: WarmPipeline: pipeline {id:?} was never created");
             return;
         };
-        let flavor = match desc.vertex {
-            VertexLayout::Fullscreen => Flavor::Fullscreen,
-            VertexLayout::Imm2D => Flavor::Imm2D,
-            VertexLayout::Imm3D => Flavor::Imm3D,
+        let flavors: Vec<Flavor> = match desc.vertex {
+            VertexLayout::Fullscreen => vec![Flavor::Fullscreen],
+            VertexLayout::Imm2D => vec![Flavor::Imm2D],
+            VertexLayout::Imm3D => vec![Flavor::Imm3D],
+            VertexLayout::Mesh if meshes => {
+                let mut seen = std::collections::HashSet::new();
+                for resource in self.resources.values() {
+                    if let WgpuResource::Mesh(m) = resource {
+                        seen.insert((m.vertex_format.stride, format_flags(&m.vertex_format)));
+                    }
+                }
+                seen.into_iter()
+                    .map(|(stride, flags)| Flavor::Mesh(stride, flags))
+                    .collect()
+            }
             VertexLayout::Mesh => return,
         };
         let (colors, depth) = pass.formats();
-        let key = VariantKey {
-            pipeline: id,
-            shader_generation: self.generation_of(desc.shader),
-            colors,
-            depth,
-            flavor,
-        };
-        if self.variants.contains_key(&key) || self.pending_variants.contains_key(&key) {
-            return;
-        }
-        let Some(build) = self.prepare_variant(&key, &desc) else {
-            return;
-        };
-        let device = self.device.clone();
-        match std::thread::Builder::new()
-            .name("phx-pipeline".into())
-            .spawn(move || build.create(&device))
-        {
-            Ok(handle) => {
-                self.pending_variants.insert(key, handle);
+        let shader_generation = self.generation_of(desc.shader);
+        for flavor in flavors {
+            let key = VariantKey {
+                pipeline: id,
+                shader_generation,
+                colors,
+                depth,
+                flavor,
+            };
+            if self.variants.contains_key(&key) || self.pending_variants.contains_key(&key) {
+                continue;
             }
-            Err(e) => warn!("wgpu: WarmPipeline: no thread for pipeline {id:?}: {e}"),
+            let Some(build) = self.prepare_variant(&key, &desc) else {
+                continue;
+            };
+            let device = &self.device;
+            let pool = self
+                .warm_pool
+                .get_or_insert_with(|| warm::WarmPool::new(device));
+            let slot = pool.queue(build);
+            self.pending_variants.insert(key, slot);
         }
     }
 
@@ -1191,7 +1206,7 @@ pub(super) struct VariantBuild {
 
 impl VariantBuild {
     /// Makes the pipeline: compiles its shaders for the device (on Metal, the slow part).
-    fn create(&self, device: &wgpu::Device) -> wgpu::RenderPipeline {
+    pub(super) fn create(&self, device: &wgpu::Device) -> wgpu::RenderPipeline {
         let layouts: Vec<Option<wgpu::VertexBufferLayout>> = self
             .buffers
             .iter()
