@@ -76,7 +76,7 @@ local PortalBackdrop = {
 }
 
 ---Has the lane's sky made ahead (`RenderCoreSystem:warm`): its shader is the largest the game has, and
----compiling it as a jump begins was a long frame. Called as a game starts.
+---compiling it as a jump begins was a long frame. Called as the game starts up.
 function LaneScene.prewarm()
     require("Modules.Rendering.Systems.RenderCoreSystem"):warm("opaque",
         Cache.Shader("farplane", "effect/wormhole_lane"), PortalBackdrop)

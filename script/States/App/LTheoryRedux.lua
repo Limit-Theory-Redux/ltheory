@@ -211,6 +211,13 @@ function LimitTheoryRedux:onInit()
         self:soundOff()
     end
 
+    -- The pipelines the game draws with are made ahead from here, while the menu shows (every
+    -- material's, the lane's, those the game ships and those earlier runs learned), and the driver's
+    -- compiled pipelines are kept across runs where it keeps them (Vulkan).
+    Renderer:setPipelineCacheDir(Config.paths.files)
+    require('Modules.Travel.Managers.LaneScene').prewarm()
+    RenderCoreSystem:warmLearned()
+
     self:initMainMenu(true)
 end
 
@@ -591,10 +598,6 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     -- The system's gates to its linked systems (a galaxy's), at its edge.
     GravityWellSystem:collectZones()
     self:materializeGates()
-    -- A jump's lane draws the largest shader the game has: made ahead, not as the first jump begins.
-    require('Modules.Travel.Managers.LaneScene').prewarm()
-    -- And every material's pipelines, and those earlier runs drew with: made ahead of their first draw.
-    RenderCoreSystem:warmLearned()
     if self.historyTimelapse then
         -- The timelapse is the loading view: the game's systems wait, frozen, until it is done.
         GameState:Pause()

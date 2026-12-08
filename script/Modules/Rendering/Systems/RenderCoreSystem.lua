@@ -278,14 +278,14 @@ local BLEND_WHERE = {
 ---@param where string The pass it is drawn in: "opaque", "additive", "alpha" or "post" (a filter's)
 ---@param shader Shader|string[] The shader, or its names { vs, fs } (`Cache.Shader` loads it when warmed)
 ---@param state PipelineState As `Pipelines.get` takes it
----@param meshes boolean|nil Mesh layout: made for each vertex format of the meshes there are
+---@param meshes boolean|nil Mesh layout: made for the mesh draw its shader is made for
 function RenderCoreSystem:warm(where, shader, state, meshes)
     self.toWarm = self.toWarm or {}
     self.toWarm[#self.toWarm + 1] = { where = where, shader = shader, state = state, meshes = meshes }
 end
 
----What the renderer makes ahead once a game's scene is built (its meshes there, for their vertex
----formats): every material's pipelines, and those the scene's passes drew with in earlier runs
+---What the renderer makes ahead from the start (the menu's frames draw through it): every material's
+---pipelines, and those the game ships and the scene's passes drew with in earlier runs
 ---(`PipelineManifest`); and from here on it learns the ones it draws with, for the next. Once a run.
 function RenderCoreSystem:warmLearned()
     if self.learnedWarmed then return end
