@@ -82,6 +82,7 @@ local PlayerSalvageSystem      = require('Modules.Player.Systems.PlayerSalvageSy
 require('Modules.Player.Systems.PlayerOperationsSystem')
 local _                        = require('Modules.Player.Systems.PlayerContractSystem') -- the player's security contracts
 local _                        = require('Modules.Player.Systems.PlayerFinancesSystem') -- the player's book
+local MissionSystem            = require('Modules.Missions').System -- the player's missions
 local ShipActions              = require('Input.ActionBindings.ShipActions')
 local WeaponCombatSystem       = require('Modules.Constructs.Systems.WeaponCombatSystem')
 local ExplosionEffectSystem    = require('Modules.Constructs.Systems.ExplosionEffectSystem')
@@ -479,8 +480,8 @@ function LimitTheoryRedux:endGame()
     self.mapMode = 0
 
     -- What the game's systems made outside the scene: its cameras, the map's, the orders the
-    -- navigation world left, the projects and formations of its factions, the drawers of the plumes,
-    -- jumps, sheaths and shots, and the storms.
+    -- navigation world left, the projects and formations of its factions, the player's missions, the
+    -- drawers of the plumes, jumps, sheaths and shots, and the storms.
     if self.player then self.player:destroy() end
     self.player = nil
     if self.gameMap then self.gameMap:destroy() end
@@ -489,6 +490,7 @@ function LimitTheoryRedux:endGame()
     require("Modules.History").Genesis.last = nil
     Nav.clearOrders()
     ProjectManager:clear()
+    MissionSystem:clear()
     FormationSystem:clear()
     EngineExhaustSystem:clear()
     JumpEffectSystem:clear()

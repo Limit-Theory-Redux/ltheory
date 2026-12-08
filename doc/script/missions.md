@@ -71,9 +71,11 @@ The heart of emergent missions: finding the right things in any world. A mission
 it needs as **roles** filled by **selectors**; the query layer binds them against the live world.
 
 **Entity kinds** (`QueryKinds`) are adapters over the ECS: `ship`, `station`, `wreck`, `field` (an
-ore field), `zone`, `hotspot` (a danger spot), `faction`, `body` (a star, planet or moon). Each says
-how to list its candidates cheaply (a registry view, `WreckSystem:getWrecks()`,
-`ThreatSystem:getHotspots()`) and which **properties** it has, each a typed getter:
+ore field), `zone`, `hotspot` (a danger spot), `faction`, `body` (a star, planet or moon), `contract`
+(a project with a job board contract). Each says how to list its candidates cheaply (a registry
+view, `WreckSystem:getWrecks()`, `ThreatSystem:getHotspots()`), how to key one and find it again by
+its key (an entity by its id, a field by its index, a hotspot by its id: what a saved mission keeps),
+and which **properties** it has, each a typed getter:
 
 | Kind | Some properties |
 |---|---|
@@ -83,6 +85,7 @@ how to list its candidates cheaply (a registry view, `WreckSystem:getWrecks()`,
 | `field` | `position`, `item`, `richness` |
 | `hotspot` | `position`, `danger`, `faction`, `attackers` |
 | `faction` | `relationToPlayer`, `isMarauders`, `stations` |
+| `contract` | `contractKind`, `open`, `owner`, `pay`, `item`, `target`, `position` |
 
 A **selector** is data:
 
@@ -106,12 +109,14 @@ A **selector** is data:
 - **Orders** (`QueryOrders`) rank candidates. `random` is a seeded pick among the ones that pass, so
   the same world and the same events give the same mission.
 
-**Binding** (`Query.bind(roles, context)`) fills the roles in dependency order. Required roles that
+**Binding** (`Query.bind(roles, context)`) fills the roles in dependency order. A role the source
+gives (the wreck it heard of) is bound already and must match its selector. Required roles that
 find nothing make the mission unavailable in this world, and it is not offered; optional ones leave
 their steps out. A bound role keeps its selector, so the mission can **re-check** it: when its entity
 is gone or no longer matches (the wreck was emptied, the station changed hands), the step that needs
 it goes cold, or the role is bound again when the kind says it may (another station that buys the
-cargo).
+cargo). A role marked `keep` is only checked for being gone: a wreck stays the lead's wreck after the
+player empties it. Only the roles the steps still to do need are re-checked.
 
 **Cost**: candidates come from views and the systems' own lists, filtered by the cheapest predicates
 first and by distance when there is a `within`; nothing scans the world per frame, and binding runs
@@ -130,12 +135,13 @@ are saved and remapped with the game:
 |---|---|
 | `kind` | A `MissionDefs` id |
 | `source` | `tutorial`, `lead` or `contract` |
-| `roles` | The bound roles: name -> entity (or a place) |
+| `bound` | The bound roles: name -> an entity's id, or another thing's key (a field, a hotspot) |
 | `steps` | The steps, each a step kind with its arguments, in order |
 | `current` | The step being done |
+| `seed` | What its roles were bound with |
 | `status` | `active`, `complete`, `closed`, `cold`, `skipped`, `dropped`, `failed` |
 | `causes` | For a lead: what made it (a loss record, a shortage, a bounty), each shown on the map |
-| `key` | What it came from (a wreck, a contract, a tutorial id), so one thing makes one mission |
+| `keyId`, `keyName` | What it came from (a wreck, a contract, a tutorial id), so one thing makes one mission |
 | `startedAt`, `endedAt` | Game clock |
 
 **Mission kinds** (`MissionDefs`) are data, like project kinds: the roles they need (selectors), the
