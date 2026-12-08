@@ -43,6 +43,13 @@ function Wormhole:begin()
             name = "Soupisond",
             line = "Sausoux Cluster   ·   held by Briast Directorate",
             facts = { "Contested by Ceicom Union", "3.0 light years from Pisish", "3 links onward", "Moderate danger" },
+            card = {
+                { label = "HELD BY", value = "Briast Directorate" },
+                { label = "POPULATION", value = "2.4 million  ·  6 stations" },
+                { label = "SECURITY", value = "Moderate" },
+                { label = "RESOURCES", value = "Metals  ·  Ices" },
+                { label = "STAR", charted = true },
+            },
         },
     }
     SaveGame.loading = self.job

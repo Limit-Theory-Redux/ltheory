@@ -11,10 +11,11 @@ local DrawEx = require("UI.DrawEx")
 
 -- What the player sees while their ship crosses to another star system (`LimitTheoryRedux:switchSystem`):
 -- no loading screen, a minimal overlay in the game's UI language (the docked screens' and the loading
--- screen's type and palette) over the crossing. At the centre the destination's name fades in, large,
+-- screen's type and palette) over the crossing. At the top the destination's name fades in, large,
 -- with a line under it (its cluster and region, who holds it), and a few facts of it fade through one
--- after another; at the bottom a thin progress line says how far the crossing is. Before the exit it
--- all fades out. Behind it the wormhole: a tunnel of light that tears open, rushes past and blooms out
+-- after another; at the bottom a row of what is known of it (the system card: who holds it, its people,
+-- how dangerous it is, what it is rich in, and its star and worlds once the crossing has charted them)
+-- over a thin progress line that says how far the crossing is. Before the exit it all fades out. Behind it the wormhole: a tunnel of light that tears open, rushes past and blooms out
 -- at its end (fragment/effect/wormhole.glsl).
 -- Design: ai/inter-system-travel.md, section 3.2
 
@@ -41,6 +42,8 @@ local FONT = { Regular = "Unageo-Regular", Semibold = "Unageo-Semibold", Number 
 local TITLE_AFTER, TITLE_FADE = 0.4, 1.1
 -- The facts: when the first one comes, how long each stays, and its fades in and out.
 local FACTS_AFTER, FACT_SECONDS, FACT_FADE = 1.8, 3.2, 0.6
+-- The system card: when its first column comes, and the gap before each next one.
+local CARD_AFTER, CARD_STAGGER, CARD_FADE = 1.2, 0.18, 0.7
 -- Seconds everything takes to fade out before the exit.
 JumpTransit.EXIT_SECONDS = 0.8
 -- Seconds the tunnel takes to tear open at the start.
@@ -53,6 +56,11 @@ local wormhole = nil
 -- by the cluster's name alone.
 local REGIONS = { Core = "Galactic Core", Arms = "Spiral Arm", Disc = "Outer Disc", Bar = "Galactic Bar",
     Ring = "Outer Ring", Halo = "Galactic Halo" }
+
+-- The kinds of resource as the player reads them (`GalaxySystem.resources`).
+local RESOURCES = { Metals = "Metals", Silicates = "Silicates", Ices = "Ices", Gases = "Gases", Rare = "Rare minerals" }
+-- A resource as rich as this (0..1) or richer is worth naming.
+local RICH = 0.45
 
 local clock = nil
 
@@ -67,12 +75,46 @@ local function smooth(t)
     return t * t * (3 - 2 * t)
 end
 
----What a jump to the galaxy's system `systemId` from `fromId` says of it: its name, the line under it
----and the facts that fade through, from the galaxy and the game's history.
+---People, in millions, as the card says them.
+---@param millions number
+---@return string
+local function population(millions)
+    if not millions or millions <= 0 then return "Uninhabited" end
+    if millions < 1 then return format("%d thousand", math.max(1, math.floor(millions * 1000 + 0.5))) end
+    if millions < 1000 then return format("%.1f million", millions) end
+    return format("%.1f billion", millions / 1000)
+end
+
+---A star's class from its surface temperature (kelvin), as the card says it.
+---@param kelvin number|nil
+---@return string|nil
+function JumpTransit.starClass(kelvin)
+    if not kelvin or kelvin <= 0 then return nil end
+    local class = kelvin >= 30000 and "O" or kelvin >= 10000 and "B" or kelvin >= 7500 and "A"
+        or kelvin >= 6000 and "F" or kelvin >= 5200 and "G" or kelvin >= 3700 and "K" or "M"
+    return class .. "-type"
+end
+
+---What the crossing has charted of the new system once it is built, for the card's last column: its
+---star, planets and belts (`LimitTheoryRedux:enterSystem` sets the jump's `charted` from it).
+---@param charted { star: string|nil, planets: integer, belts: integer }|nil
+---@return string|nil
+local function chartedOf(charted)
+    if not charted then return nil end
+    local parts = {}
+    if charted.star then parts[#parts + 1] = charted.star end
+    parts[#parts + 1] = format("%d planet%s", charted.planets, charted.planets == 1 and "" or "s")
+    if charted.belts > 0 then parts[#parts + 1] = format("%d belt%s", charted.belts, charted.belts == 1 and "" or "s") end
+    return table.concat(parts, "  ·  ")
+end
+
+---What a jump to the galaxy's system `systemId` from `fromId` says of it, from the galaxy and the game's
+---history: its name, the line under it, the facts that fade through, and the card's columns (label,
+---value; the last one, the star, is filled in once the crossing has charted the system).
 ---@param graph GalaxyGraph
 ---@param systemId integer
 ---@param fromId integer|nil
----@return { name: string, line: string, facts: string[] }
+---@return { name: string, line: string, facts: string[], card: { label: string, value: string|nil }[] }
 function JumpTransit.describe(graph, systemId, fromId)
     local s = graph.systems[systemId]
     local cluster = graph.clusters[s.cluster]
@@ -104,7 +146,29 @@ function JumpTransit.describe(graph, systemId, fromId)
     facts[#facts + 1] = danger > 0.66 and "Dangerous space" or danger > 0.33 and "Moderate danger" or "Quiet space"
     local habit = s.habitability or 0
     facts[#facts + 1] = habit > 0.66 and "Rich in habitable worlds" or habit > 0.33 and "Some habitable worlds" or "Few habitable worlds"
-    return { name = s.name or ("System " .. systemId), line = table.concat(parts, "   ·   "), facts = facts }
+
+    local shortName = require("Shared.History.NameCulture").shortName
+    local owner = hs and hs.owner and last.model.factions[hs.owner]
+    local people = hs and population(hs.pop) or "Unknown"
+    if hs and (hs.stations or 0) > 0 then
+        local n = math.floor(hs.stations + 0.5)
+        people = format("%s  ·  %d station%s", people, n, n == 1 and "" or "s")
+    end
+    local rich = {}
+    for kind, v in pairs(s.resources or {}) do
+        if v >= RICH then rich[#rich + 1] = { name = RESOURCES[kind] or kind, v = v } end
+    end
+    table.sort(rich, function(a, b) return a.v > b.v end)
+    local wealth = {}
+    for i = 1, math.min(2, #rich) do wealth[i] = rich[i].name end
+    local card = {
+        { label = "HELD BY", value = owner and shortName(owner.name) or (hs and "Unclaimed" or "Unknown") },
+        { label = "POPULATION", value = people },
+        { label = "SECURITY", value = danger > 0.66 and "Dangerous" or danger > 0.33 and "Moderate" or "Quiet" },
+        { label = "RESOURCES", value = #wealth > 0 and table.concat(wealth, "  ·  ") or "Poor" },
+        { label = "STAR", value = nil, charted = true },
+    }
+    return { name = s.name or ("System " .. systemId), line = table.concat(parts, "   ·   "), facts = facts, card = card }
 end
 
 function JumpTransit:onInput() end
@@ -151,7 +215,7 @@ local SHADOW_OFFSET, SHADOW_ALPHA = 0.06, 0.75
 -- The shade behind the text at the top: how far down the screen it reaches, and how dark it is at the
 -- top; and the one under the progress line at the bottom.
 local TOP_SHADE, TOP_SHADE_ALPHA = 0.36, 0.78
-local BOTTOM_SHADE, BOTTOM_SHADE_ALPHA = 0.16, 0.6
+local BOTTOM_SHADE, BOTTOM_SHADE_ALPHA = 0.24, 0.66
 local SHADE_STRIPS = 48
 
 local function text(font, size, str, y, w, color, alpha)
@@ -200,6 +264,36 @@ function JumpTransit.drawOverlay(w, h)
     -- Shades behind the text at the top and the progress line at the bottom.
     shade(w, 0, h * TOP_SHADE, TOP_SHADE_ALPHA * math.max(titleA, smooth((t - 0.2) / 0.6) * out))
     shade(w, h, h * (1 - BOTTOM_SHADE), BOTTOM_SHADE_ALPHA * smooth((t - 0.2) / 0.6) * out)
+
+    -- Above the progress line: the system card, its columns fading in one after another.
+    local card = info and info.card
+    if card and #card > 0 then
+        local cw = math.floor(w * 0.145)
+        local x0 = math.floor((w - cw * #card) / 2)
+        local labelY, valueY = h - 176 * scale, h - 150 * scale
+        local labelSize, valueSize = math.floor(11 * scale), math.floor(17 * scale)
+        for i, col in ipairs(card) do
+            local a = smooth((t - CARD_AFTER - CARD_STAGGER * (i - 1)) / CARD_FADE) * out
+            if a > 0.005 then
+                local x = x0 + cw * (i - 1)
+                local value, ink = col.value, UI.Ink
+                if col.charted then
+                    value = chartedOf(j.charted)
+                    if not value then value, ink = "Charting…", UI.Ink3 end
+                end
+                DrawEx.TextAlpha(FONT.Semibold, col.label, labelSize, x, labelY, cw, labelSize,
+                    UI.Holo.r, UI.Holo.g, UI.Holo.b, a * 0.85, 0.5, 0.5)
+                local o = math.max(1, valueSize * SHADOW_OFFSET)
+                DrawEx.TextAlpha(FONT.Regular, value, valueSize, x + o, valueY + o, cw, valueSize, 0, 0, 0, a * SHADOW_ALPHA, 0.5, 0.5)
+                DrawEx.TextAlpha(FONT.Regular, value, valueSize, x, valueY, cw, valueSize, ink.r, ink.g, ink.b, a, 0.5, 0.5)
+                -- A hairline between the columns.
+                if i > 1 then
+                    DrawEx.SimpleRect(x, labelY - 2 * scale, 1, valueY - labelY + valueSize + 4 * scale,
+                        Color(UI.Line.r, UI.Line.g, UI.Line.b, UI.Line.a * a))
+                end
+            end
+        end
+    end
 
     -- Above the throat: the destination's name, the line under it, and the facts fading through. The
     -- middle of the screen is the lane's: the throat ahead, the ship under it.
