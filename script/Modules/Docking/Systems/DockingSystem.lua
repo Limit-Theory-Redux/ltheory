@@ -6,6 +6,7 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Nav = require("Modules.Navigation")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Docking = require("Modules.Docking.Components")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 -- Design: doc/script/docking.md
 
@@ -211,6 +212,9 @@ function DockingSystem:release(ship, docking)
     if not docking then return end
     self:dropOrder(docking)
     local phase = docking:getPhase()
+    if phase == Enums.DockingPhase.Docked or phase == Enums.DockingPhase.Leaving then
+        WorldEvents:report("Undocked", { ship = ship, station = alive(docking:getStation()) })
+    end
     if phase == Enums.DockingPhase.Entering or phase == Enums.DockingPhase.Docked or phase == Enums.DockingPhase.Leaving then
         self:freeBody(ship)
     end
@@ -219,6 +223,15 @@ function DockingSystem:release(ship, docking)
     local port = ports and ports:getPort(docking:getPort())
     if port and port.occupant == ship.id then port.occupant = nil end
     ship:remove(Docking.Docking)
+end
+
+---The ship comes to rest in its port.
+---@param ship Entity
+---@param docking DockingComponent
+---@param station Entity
+function DockingSystem:arrive(ship, docking, station)
+    docking:setPhase(Enums.DockingPhase.Docked)
+    WorldEvents:report("Docked", { ship = ship, station = station })
 end
 
 ---@param docking DockingComponent
@@ -472,7 +485,7 @@ function DockingSystem:updateDocking(ship, docking, dt)
             docking.order = nil
             self:holdBody(ship)
             if virtual(ship) then
-                docking:setPhase(Enums.DockingPhase.Docked)
+                self:arrive(ship, docking, station)
             else
                 self:beginGlide(ship, docking, station, Enums.DockingPhase.Entering)
             end
@@ -512,7 +525,7 @@ function DockingSystem:updateDocking(ship, docking, dt)
 
     if docking.progress >= 1 then
         if phase == Enums.DockingPhase.Entering then
-            docking:setPhase(Enums.DockingPhase.Docked)
+            self:arrive(ship, docking, station)
         else
             self:release(ship, docking)
         end

@@ -110,6 +110,8 @@ function PlayerContracts:accept(row)
     }))
     require("Modules.Economy.Systems.EconomyAgentSystem"):setExternalClaim("player", key, 1)
     Log.Info("Player: took a %s contract for %d", c.kind, c.payout)
+    require("Shared.Helpers.WorldEvents"):report("ContractTaken",
+        { ship = ship, project = row.project, contractKind = c.kind })
     return true
 end
 

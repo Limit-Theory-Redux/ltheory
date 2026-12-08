@@ -469,6 +469,8 @@ function MarketplaceSystem:settle(marketplace, bid, ask, buyer, seller, buyerInv
 
     self:recordTrade(marketplace, itemType, price, quantity)
     for _, listener in ipairs(self.settleListeners) do listener(buyer, seller, itemType, quantity, price) end
+    require("Shared.Helpers.WorldEvents"):report("Traded",
+        { buyer = buyer, seller = seller, item = itemType, units = quantity, price = price })
 end
 
 ---Calls `listener(buyer, seller, itemType, quantity, price)` after every trade a market settles.

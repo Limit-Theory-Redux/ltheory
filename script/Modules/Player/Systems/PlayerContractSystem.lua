@@ -127,6 +127,12 @@ function PlayerContractSystem:drop(ship, contract, why)
     end
     ship:remove(PlayerComponents.Contract)
     require("Modules.Economy.Systems.EconomyAgentSystem"):setExternalClaim("player", nil)
+    local Entity = require("Core.ECS.Entity")
+    local project = contract.projectId and Entity(contract.projectId)
+    require("Shared.Helpers.WorldEvents"):report("ContractEnded", {
+        ship = ship, contractKind = contract.kind, why = why,
+        project = project and Registry:hasEntity(project) and project or nil,
+    })
 end
 
 return PlayerContractSystem()

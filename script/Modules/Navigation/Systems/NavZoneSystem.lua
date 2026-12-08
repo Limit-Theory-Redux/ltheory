@@ -25,6 +25,9 @@ end
 ---@param zoneId EntityId
 local function announce(event, ship, zoneId)
     EventBus:dispatch(Event[event], { ship = ship.id, zone = zoneId })
+    local WorldEvents = require("Shared.Helpers.WorldEvents")
+    local kind = event == "NavZoneEntered" and "ZoneEntered" or "ZoneLeft"
+    if WorldEvents:heard(kind) then WorldEvents:report(kind, { ship = ship, zone = require("Core.ECS.Entity")(zoneId) }) end
 end
 
 --- Navigation zone system: tells, with events, when a ship that has orders enters or leaves a zone (a

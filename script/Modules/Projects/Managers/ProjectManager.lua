@@ -137,6 +137,7 @@ function ProjectManager:finish(project, status)
     local data = self:dataOf(project)
     if not data or not data:isOpen() then return end
     data.status, data.endedAt = status, MarketplaceSystem:now()
+    require("Shared.Helpers.WorldEvents"):report("ProjectEnded", { project = project, status = status })
     for _, childId in ipairs(data.children) do
         local child = alive(childId)
         if child and self:dataOf(child):isOpen() then self:finish(child, "cancelled") end
