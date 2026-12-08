@@ -81,6 +81,10 @@ function Loader.defineType()
             void  HmGui_SetMaxSize                     (HmGui const*, float width, float height);
             void  HmGui_SetScale                       (HmGui const*, float scale);
             void  HmGui_SetPosition                    (HmGui const*, float x, float y);
+            void  HmGui_SetRotation                    (HmGui const*, float degrees);
+            void  HmGui_SetTilt                        (HmGui const*, float back, float turn);
+            void  HmGui_SetTransformOrigin             (HmGui const*, float x, float y);
+            void  HmGui_SetPerspective                 (HmGui const*, float distance);
             void  HmGui_SetFixedWidth                  (HmGui const*, float width);
             void  HmGui_SetFixedHeight                 (HmGui const*, float height);
             void  HmGui_SetFixedSize                   (HmGui const*, float width, float height);
@@ -189,6 +193,10 @@ function Loader.defineType()
                 setMaxSize                     = libphx.HmGui_SetMaxSize,
                 setScale                       = libphx.HmGui_SetScale,
                 setPosition                    = libphx.HmGui_SetPosition,
+                setRotation                    = libphx.HmGui_SetRotation,
+                setTilt                        = libphx.HmGui_SetTilt,
+                setTransformOrigin             = libphx.HmGui_SetTransformOrigin,
+                setPerspective                 = libphx.HmGui_SetPerspective,
                 setFixedWidth                  = libphx.HmGui_SetFixedWidth,
                 setFixedHeight                 = libphx.HmGui_SetFixedHeight,
                 setFixedSize                   = libphx.HmGui_SetFixedSize,

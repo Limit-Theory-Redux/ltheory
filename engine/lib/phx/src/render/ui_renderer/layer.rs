@@ -1,4 +1,4 @@
-use glam::Vec2;
+use glam::{Mat3, Vec2};
 
 use super::image::UIRendererImage;
 use super::panel::UIRendererPanel;
@@ -10,6 +10,11 @@ use super::{
     UIRendererTextId,
 };
 use crate::render::{ClipRect, Renderer, Samplers, Shape};
+use crate::ui::hmgui::homography_mat4;
+
+/// Pixels a smooth-edged rect's quad reaches past it (`Shape::SolidSmooth`):
+/// room for its soft edge where a tilt shrinks it.
+const SMOOTH_PAD: f32 = 2.0;
 
 /// One thing a layer draws, in the order it was added: what is added later is
 /// drawn over what came before (painter's order, as in the widget tree).
@@ -43,11 +48,25 @@ pub struct UIRendererLayer {
     pub pos: Vec2,
     pub size: Vec2,
     pub clip: bool,
+    /// Drawn through this homography (`begin_transform`), on top of the
+    /// transforms around it.
+    pub transform: Option<Mat3>,
 }
 
 impl UIRendererLayer {
-    pub fn draw(&self, r: &mut Renderer, all: &UIRendererItems<'_>) {
-        if self.clip {
+    /// Draw the layer's items in order. `transformed`: a layer around it is
+    /// drawn through a transform, so it doesn't clip (a clip rect is upright
+    /// on screen and would cut the wrong part).
+    pub fn draw(&self, r: &mut Renderer, all: &UIRendererItems<'_>, transformed: bool) {
+        let outer = self.transform.map(|h| {
+            let outer = r.ui_transform();
+            r.set_ui_transform(outer * homography_mat4(h));
+            outer
+        });
+        let transformed = transformed || outer.is_some();
+        let clip = self.clip && !transformed;
+
+        if clip {
             // extend clip area by 1 pixel to avoid border overlapping
             ClipRect::push_combined(
                 r,
@@ -62,15 +81,18 @@ impl UIRendererLayer {
             match *item {
                 UIRendererItem::Image(id) => Self::draw_image(r, &all.images[*id]),
                 UIRendererItem::Panel(id) => Self::draw_panel(r, &all.panels[*id]),
-                UIRendererItem::Rect(id) => Self::draw_rect(r, &all.rects[*id]),
+                UIRendererItem::Rect(id) => Self::draw_rect(r, &all.rects[*id], transformed),
                 UIRendererItem::Shape(id) => Self::draw_shape(r, &all.shapes[*id]),
                 UIRendererItem::Text(id) => Self::draw_text(r, &all.texts[*id]),
-                UIRendererItem::Layer(id) => all.layers[*id].draw(r, all),
+                UIRendererItem::Layer(id) => all.layers[*id].draw(r, all, transformed),
             }
         }
 
-        if self.clip {
+        if clip {
             ClipRect::pop(r);
+        }
+        if let Some(outer) = outer {
+            r.set_ui_transform(outer);
         }
     }
 
@@ -99,7 +121,7 @@ impl UIRendererLayer {
         let sampler = if image.smooth {
             Samplers::LinearMipClamp
         } else {
-            Samplers::Point
+            r.ui_sampler(Samplers::Point)
         };
         r.imm_textured(
             Shape::Image,
@@ -111,21 +133,33 @@ impl UIRendererLayer {
         );
     }
 
-    fn draw_rect(r: &mut Renderer, rect: &UIRendererRect) {
+    fn draw_rect(r: &mut Renderer, rect: &UIRendererRect, transformed: bool) {
+        let (x, y, w, h) = (rect.pos.x, rect.pos.y, rect.size.x, rect.size.y);
+        let mut fill = |x: f32, y: f32, w: f32, h: f32| {
+            if transformed {
+                // Smooth edges: filled by whole pixels, a slanted thin rect breaks up
+                let (p, color) = (SMOOTH_PAD, &rect.color);
+                let (qw, qh) = (w + 2.0 * p, h + 2.0 * p);
+                r.imm_shape(
+                    Shape::SolidSmooth,
+                    x - p,
+                    y - p,
+                    qw,
+                    qh,
+                    color,
+                    [x, y, w, h],
+                );
+            } else {
+                r.imm_rect(x, y, w, h, &rect.color);
+            }
+        };
         if let Some(s) = rect.outline {
-            let (x, y, w, h) = (rect.pos.x, rect.pos.y, rect.size.x, rect.size.y);
-            r.imm_rect(x, y, w, s, &rect.color);
-            r.imm_rect(x, y + h - s, w, s, &rect.color);
-            r.imm_rect(x, y + s, s, h - 2.0 * s, &rect.color);
-            r.imm_rect(x + w - s, y + s, s, h - 2.0 * s, &rect.color);
+            fill(x, y, w, s);
+            fill(x, y + h - s, w, s);
+            fill(x, y + s, s, h - 2.0 * s);
+            fill(x + w - s, y + s, s, h - 2.0 * s);
         } else {
-            r.imm_rect(
-                rect.pos.x,
-                rect.pos.y,
-                rect.size.x,
-                rect.size.y,
-                &rect.color,
-            );
+            fill(x, y, w, h);
         }
     }
 

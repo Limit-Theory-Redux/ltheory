@@ -9,6 +9,7 @@ mod look;
 mod shape;
 mod text;
 mod text_line;
+mod transform;
 mod widget;
 
 pub use alignment::*;
@@ -21,6 +22,7 @@ pub use look::*;
 pub use shape::*;
 pub use text::*;
 pub use text_line::*;
+pub use transform::*;
 pub use widget::*;
 
 pub use self::image::*;
@@ -93,11 +95,8 @@ mod tests {
                 expected.0
             );
 
-            for (i, expected_child) in expected_children.iter().enumerate() {
-                let child_widget_rf = container.children[i].clone();
-                let child_widget = child_widget_rf.as_ref();
-
-                check_widget(&child_widget, expected_child);
+            for (child, expected_child) in container.children.iter().zip(expected_children) {
+                check_widget(&child.as_ref(), expected_child);
             }
         } else {
             assert!(

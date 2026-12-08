@@ -80,6 +80,7 @@ impl ImmLayout {
 /// | Circle, CircleAlpha, Hex, Ring, RingGlow, RingDim | radius | | | |
 /// | Panel | inner alpha | bevel | | |
 /// | Wedge | r1 | r2 | to | tw |
+/// | SolidSmooth (a smooth-edged rect in its padded quad) | x | y | w | h |
 /// | Annulus | inner radius | outer radius | | |
 /// | Box, Grid, PanelGlow, Point, PointGlow | none | | | |
 ///
@@ -124,11 +125,12 @@ pub enum Shape {
     TriangleAlpha,
     Stroke,
     TextOutlined,
+    SolidSmooth,
 }
 
 impl Shape {
     /// The number of shapes: the last one plus one.
-    const COUNT: usize = Shape::TextOutlined as usize + 1;
+    const COUNT: usize = Shape::SolidSmooth as usize + 1;
 
     /// Fragment shader, blend mode and whether it samples a texture.
     fn info(self) -> (&'static str, BlendMode, bool) {
@@ -159,6 +161,7 @@ impl Shape {
             // how much (additive at 0, normal alpha at full coverage).
             Shape::Stroke => ("fragment/ui/stroke", PreMultAlpha, false),
             Shape::TextOutlined => ("fragment/ui/text_outlined", Alpha, true),
+            Shape::SolidSmooth => ("fragment/ui/solid_smooth", Alpha, false),
         }
     }
 
@@ -174,8 +177,8 @@ impl Shape {
             Shape::RingGlow => ([a, w, h, 0.0], [1.0, 0.0, 0.0, 0.0]),
             // innerAlpha, size, bevel
             Shape::Panel => ([a, w, h, b], [0.0; 4]),
-            // r1, r2, to, tw; size
-            Shape::Wedge => ([a, b, c, d], [w, h, 0.0, 0.0]),
+            // r1, r2, to, tw; size (Wedge), or the rect: x, y, w, h (SolidSmooth)
+            Shape::Wedge | Shape::SolidSmooth => ([a, b, c, d], [w, h, 0.0, 0.0]),
             // innerRadius, outerRadius, size
             Shape::Annulus => ([a, b, w, h], [0.0; 4]),
             // size only
@@ -551,7 +554,6 @@ impl Renderer {
 
     // ---- 2D ------------------------------------------------------------
 
-    #[allow(clippy::too_many_arguments)]
     pub fn imm_rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: &Color) {
         let pipeline = self.imm_shape_pipeline(Shape::Solid);
         let quad = quad2d(
@@ -646,7 +648,6 @@ impl Renderer {
     }
 
     /// A solid triangle.
-    #[allow(clippy::too_many_arguments)]
     pub fn imm_tri(&mut self, p: [[f32; 2]; 3], color: &Color) {
         let pipeline = self.imm_shape_pipeline(Shape::Solid);
         let v = |p: [f32; 2], u: f32, w: f32| Imm2DVertex {
@@ -1015,8 +1016,7 @@ impl Renderer {
                 (radius as f64 * f64::sin(pitch as f64) * f64::sin(yaw as f64)) as f32,
             )
         };
-        let tau = std::f32::consts::TAU;
-        let pi = std::f32::consts::PI;
+        let (tau, pi) = (std::f32::consts::TAU, std::f32::consts::PI);
 
         // Top cap.
         let mut last_theta = (RES - 1) as f32 / f_res * tau;

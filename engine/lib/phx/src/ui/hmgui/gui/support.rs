@@ -236,15 +236,20 @@ impl HmGui {
 
     /// Calculate if mouse is over the widget. Recursively iterate over container widgets.
     /// Setting mouse over hash at the end of the method guarantees that the last (top most) widget will get the mouse over flag set.
+    /// `mouse` is in the layout's pixels of the widget's parent: a rotated or
+    /// tilted widget (and what is in it) finds it back through its transform.
     // TODO: take in account container clipping
-    pub(super) fn check_mouse_over(&mut self, widget_rf: Rf<HmGuiWidget>) {
+    pub(super) fn check_mouse_over(&mut self, widget_rf: Rf<HmGuiWidget>, mouse: Vec2) {
         let widget = widget_rf.as_ref();
-        let is_mouse_over = widget.contains_point(self.focus_pos);
+        let Some(mouse) = widget.untransform(mouse) else {
+            return; // the mouse can't be on its plane
+        };
+        let is_mouse_over = widget.contains_point(mouse);
 
         if let WidgetItem::Container(container) = &widget.item {
             if !container.clip || is_mouse_over {
                 for widget_rf in container.children.iter().rev() {
-                    self.check_mouse_over(widget_rf.clone());
+                    self.check_mouse_over(widget_rf.clone(), mouse);
                 }
             }
         }

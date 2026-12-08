@@ -97,7 +97,7 @@ impl HmGui {
             .map(|layer| layer.root.clone())
             .collect();
         for root in layers_root {
-            self.check_mouse_over(root);
+            self.check_mouse_over(root, self.focus_pos);
         }
 
         Profiler::end();
@@ -806,6 +806,57 @@ impl HmGui {
     /// min size; its margins still apply.
     pub fn set_position(&self, x: f32, y: f32) {
         self.with_last(|widget| widget.position = Some(Vec2::new(x, y)));
+    }
+
+    /// Turn the widget and everything in it `degrees` clockwise round its
+    /// centre (or `set_transform_origin`). Only its drawing and the mouse
+    /// follow: layout doesn't, so it keeps its place and size and moves
+    /// nothing else. Inside a rotated or tilted widget nothing is clipped (a
+    /// clip rect is upright on screen) and texts and images are sampled
+    /// smoothly; layers begun inside it (dropdown lists, tooltips) are not
+    /// turned.
+    pub fn set_rotation(&self, degrees: f32) {
+        if !degrees.is_finite() {
+            warn!("setRotation: the angle must be a number, not {degrees}");
+            return;
+        }
+        self.with_last(|widget| widget.transform.rotation = degrees);
+    }
+
+    /// Tilt the widget and everything in it away in perspective, like a panel
+    /// seen at an angle: `back` degrees round its horizontal axis (positive
+    /// tips the top away from you), then `turn` round its vertical one
+    /// (positive takes the right side away), after its rotation and round the
+    /// same point, seen from its perspective (`set_perspective`). See
+    /// `set_rotation`.
+    pub fn set_tilt(&self, back: f32, turn: f32) {
+        if !(back.is_finite() && turn.is_finite()) {
+            warn!("setTilt: the angles must be numbers, not {back}, {turn}");
+            return;
+        }
+        self.with_last(|widget| {
+            widget.transform.tilt_back = back;
+            widget.transform.turn = turn;
+        });
+    }
+
+    /// The point the widget rotates and tilts round (`set_rotation`,
+    /// `set_tilt`): `x, y` design pixels from its border box's top left
+    /// corner. Its centre by default.
+    pub fn set_transform_origin(&self, x: f32, y: f32) {
+        self.with_last(|widget| widget.transform.origin = Some(Vec2::new(x, y)));
+    }
+
+    /// How far the eye is from the screen when the widget is tilted
+    /// (`set_tilt`), in design pixels: nearer is a stronger perspective. 1100
+    /// by default. Keep it further than the widget reaches from its origin, or
+    /// what tilts past the eye is not drawn.
+    pub fn set_perspective(&self, distance: f32) {
+        if !(distance > 0.0 && distance.is_finite()) {
+            warn!("setPerspective: the distance must be a positive number, not {distance}");
+            return;
+        }
+        self.with_last(|widget| widget.transform.perspective = distance);
     }
 
     pub fn set_fixed_width(&self, width: f32) {
