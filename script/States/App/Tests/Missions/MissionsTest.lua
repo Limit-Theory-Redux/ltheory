@@ -69,7 +69,7 @@ end
 
 local function register()
     MissionDefs.register({
-        id = "TestLead", source = "lead", title = "The wreck of {wreck}",
+        id = "TestLead", source = "lead", title = "{wreck}",
         text = "Take what {wreck} carried to {buyer}",
         roles = {
             { name = "wreck", keep = true, select = { kind = "wreck", where = { { "cargoTop" } } } },
@@ -88,7 +88,7 @@ local function register()
         -- Reaching the wreck reads its log: an action to use comes next.
         stepDone = function(view, index)
             if view.data.steps[index].kind == "Reach" and index == 1 then
-                return { { kind = "Use", action = "testLogRead", text = "Read the log of {wreck}" } }
+                return { { kind = "Use", action = "testLogRead", text = "Read the wreck's log" } }
             end
             return nil
         end,
@@ -253,7 +253,7 @@ function MissionsTest:offerLead()
         "the cargo's item was read when the lead was made")
     InventoryManager:remove(hold(), self.item, InventoryManager:count(hold(), self.item))
     self:check(MissionSystem:tracked() == self.lead, "the first mission is tracked")
-    self:check(MissionManager:title(view) == "The wreck of Wreck of Mission Lead", "the title names the wreck (%s)",
+    self:check(MissionManager:title(view) == "Wreck of Mission Lead", "the title names the wreck (%s)",
         MissionManager:title(view))
 
     WorldEvents:report("Examined", { by = ship, entity = self.wreck })
@@ -269,7 +269,7 @@ function MissionsTest:offerLead()
     MissionSystem.lastFightAt = -math.huge
     local notices = drainNotices()
     self:check(#notices == 3 and notices[1]:match("^new:") and notices[2] == "step:Go to Wreck of Mission Lead"
-        and notices[3] == "step:Read the log of Wreck of Mission Lead", "the notices come after (%s)", table.concat(notices, " | "))
+        and notices[3] == "step:Read the wreck's log", "the notices come after (%s)", table.concat(notices, " | "))
 
     -- Room for the cargo, whatever it weighs.
     hold():setCapacity(hold():getCapacity() + 2 * (require('Shared.Registries.Items'):getDefinition(self.item).mass or 1))
@@ -298,6 +298,9 @@ function MissionsTest:checkLoaded()
         "it is at the step it was")
     self.buyer = view.ctx.roles.buyer
     self.wreck = view.ctx.roles.wreck
+    self:check(not MissionManager.runnable({ kind = "NoSuchKind", steps = {} })
+        and not MissionManager.runnable({ kind = "TestLead", steps = { { kind = "NoSuchStep" } } })
+        and MissionManager.runnable(data), "a mission of a kind or step kind this build lacks is not runnable")
     local stationName = QueryKinds.get("station").props.name
     self:check(self.buyer ~= nil and stationName.get(self.buyer) == self.buyerName, "its buyer is found again (%s)",
         tostring(self.buyerName))
@@ -319,6 +322,7 @@ end
 
 function MissionsTest:deliver()
     self:check(currentKind(self.lead) == "Deliver", "docking at the buyer does the Dock step (%s)", tostring(currentKind(self.lead)))
+    self:check(WorldEvents:heard("Traded"), "a Deliver step listens to trades")
     local sold = PlayerTrade:sell(self.buyer, self.item, 1)
     self:check(sold == 1, "the cargo sells at the buyer (%d)", sold)
     local data = MissionManager:dataOf(self.lead)
@@ -347,6 +351,7 @@ function MissionsTest:checkCold()
     self:check(data.status == "cold", "a lead whose wreck is gone goes cold (%s)", data.status)
     self:check(MissionSystem:tracked() == nil, "nothing is left to track")
     self:check(#MissionManager:all(false) == 3, "the ended missions are kept as the done list")
+    self:check(not WorldEvents:heard("Traded"), "with no mission running, nothing listens to trades")
     self:finish()
 end
 

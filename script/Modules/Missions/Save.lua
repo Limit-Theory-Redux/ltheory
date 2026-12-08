@@ -18,7 +18,13 @@ SaveSchema.component(Missions.Mission, {
         bound = missionData, steps = missionData, current = "number", status = "string", causes = missionData,
         startedAt = "number", endedAt = "number", title = "string",
     },
-    afterLoad = function()
+    afterLoad = function(cmp)
+        -- A mission of a kind, or with a step kind, this build does not register can't be run or
+        -- dropped: it ends as closed.
+        if cmp:isActive() and not require("Modules.Missions.Managers.MissionManager").runnable(cmp) then
+            cmp.status, cmp.endedAt = "closed", require("Modules.Economy.Systems.MarketplaceSystem"):now()
+            Log.Warn("[Missions] a loaded %s mission names a kind this build lacks; it is closed", tostring(cmp.kind))
+        end
         require("Modules.Missions.Managers.MissionManager"):changed()
     end,
 })
@@ -62,6 +68,7 @@ SaveGame.section {
         end
         MissionSystem.trackedId = data.tracked ~= nil and ctx:idOf(data.tracked) or nil
         require("Modules.Missions.Managers.MissionManager"):changed()
+        MissionSystem:listen()
     end,
 }
 

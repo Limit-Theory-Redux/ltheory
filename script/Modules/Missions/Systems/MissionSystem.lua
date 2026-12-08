@@ -43,14 +43,12 @@ function MissionSystem:registerVars()
     self.trackedId = nil
     ---@type MissionNotice[]
     self.notices = {}
-    ---@type table<string, boolean> The world event kinds listened to
+    ---@type table<string, fun()> The world event kinds listened to, each with its unsubscribe
     self.listening = {}
 end
 
 function MissionSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
-    self:listen()
-    MissionSteps.onRegistered = function() self:listen() end
     DamageEvents:subscribe(function(victim, attacker)
         local ship = PlayerManager:getShip()
         if ship and (victim == ship or attacker == ship) then self.lastFightAt = MarketplaceSystem:now() end
@@ -58,12 +56,25 @@ function MissionSystem:registerEvents()
     MissionSources.onOffered = function(mission) self:offered(mission) end
 end
 
----Listens to every world event kind a step kind does, once.
+---Listens to the world event kinds the active missions' current steps do, and to no others: a kind
+---no step waits on (a trade, while nothing is to be delivered) costs its reporter nothing.
 function MissionSystem:listen()
-    for _, kind in ipairs(MissionSteps.events()) do
+    local wanted = {}
+    for _, mission in ipairs(MissionManager:active()) do
+        local data = MissionManager:dataOf(mission)
+        local step = data and data:currentStep()
+        local stepKind = step and MissionSteps.get(step.kind)
+        for _, kind in ipairs(stepKind and stepKind.events or {}) do wanted[kind] = true end
+    end
+    for kind, unsubscribe in pairs(self.listening) do
+        if not wanted[kind] then
+            unsubscribe()
+            self.listening[kind] = nil
+        end
+    end
+    for kind in pairs(wanted) do
         if not self.listening[kind] then
-            self.listening[kind] = true
-            WorldEvents:subscribe(kind, function(payload) self:heard(kind, payload) end)
+            self.listening[kind] = WorldEvents:subscribe(kind, function(payload) self:heard(kind, payload) end)
         end
     end
 end
@@ -88,6 +99,7 @@ function MissionSystem:onPreSim(e)
             if recheck and view.data:isActive() then self:recheckRoles(view) end
         end
     end
+    self:listen()
     self.profiler:stop()
 end
 
@@ -140,7 +152,10 @@ function MissionSystem:advance(view)
         local nextStep = data.steps[data.current]
         if not nextStep then return self:finish(view, "complete") end
         local result = MissionSteps.get(nextStep.kind).check(nextStep, view, 0)
-        if result ~= "done" then return self:result(view, result) end
+        if result ~= "done" then
+            self:listen()
+            return self:result(view, result)
+        end
     end
 end
 
@@ -177,6 +192,7 @@ function MissionSystem:offered(mission)
     local view = MissionManager:viewOf(mission)
     if not view then return end
     if not self:tracked() then self.trackedId = mission.id end
+    self:listen()
     self:notify("new", view, view.def.text and MissionManager:fill(view, view.def.text) or "")
     -- Its first step may be done already.
     local step = view.data:currentStep()
@@ -187,6 +203,7 @@ end
 ---@param outcome string
 function MissionSystem:finish(view, outcome)
     MissionManager:finish(view.entity, outcome)
+    self:listen()
     self:notify("end", view, outcome, outcome)
     if self.trackedId == view.entity.id then
         local next = MissionManager:active()[1]
@@ -249,6 +266,7 @@ end
 function MissionSystem:clear()
     MissionManager:clear()
     MissionSources:clear()
+    self:listen()
     self.trackedId = nil
     self.notices = {}
     self.lastFightAt = -math.huge

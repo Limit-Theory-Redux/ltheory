@@ -1,11 +1,13 @@
 -- Checks the world query (`Query`) in a generated world with an economy: malformed roles are named
--- (an unknown kind, property, test, order or role, a cycle); every kind lists its things and every
--- property gives a value of its type; `nearest` and `within` agree with measuring every candidate;
--- roles bind in the order their references need and relate (a second station near the first, not
--- it); a required role that finds nothing fails the binding, an optional one leaves its dependents
--- unbound; the same seed binds a random order the same and other seeds differently; and a re-check
--- tells a wreck whose cargo was taken (it no longer matches) and one removed (gone), binding again
--- where the role may. Logs each failed check and ends with a failure exit code.
+-- (an unknown kind, property, test, order or role, a cycle, a role picking several things); every
+-- kind lists its things and every property gives a value of its type; `nearest` and `within` agree
+-- with measuring every candidate; roles bind in the order their references need and relate (a second
+-- station near the first, not it); a required role that finds nothing fails the binding, an optional
+-- one leaves its dependents unbound; zones are listed (spheres only), tell whether they hold the
+-- player and are found by their path cost; the same seed binds a random order the same and other
+-- seeds differently; and a re-check tells a wreck whose cargo was taken (it no longer matches) and
+-- one removed (gone), binding again where the role may. Logs each failed check and ends with a
+-- failure exit code.
 --
 --   LTHEORY_QUERY_SEED   the universe seed (default 7)
 
@@ -88,6 +90,7 @@ function QueryTest:checkMalformed()
         { name = "a", select = { kind = "station", near = { role = "b" } } },
         { name = "b", select = { kind = "station", near = { role = "a" } } },
     }) ~= nil, "a cycle of references is named")
+    self:check(problem({ { name = "a", select = { kind = "station", pick = 3 } } }) ~= nil, "a role picking several things is named")
     self:check(problem({ { name = "a", select = { kind = "station", where = { { "buys", item = 1, atLeast = 1 } } } } }) == nil,
         "a well-formed role passes")
 end

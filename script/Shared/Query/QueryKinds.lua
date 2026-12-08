@@ -218,6 +218,17 @@ QueryKinds.register("ship", {
     },
 })
 
+-- Each station's kind by its entity id, built again when the spawner's station list changes.
+local stationKinds = { list = nil, count = -1, byId = {} }
+local function stationKindOf(e)
+    local stations = M("Modules.Spawning.Systems.SpawnerSystem"):getStations()
+    if stationKinds.list ~= stations or stationKinds.count ~= #stations then
+        stationKinds.list, stationKinds.count, stationKinds.byId = stations, #stations, {}
+        for _, station in ipairs(stations) do stationKinds.byId[station.entity.id] = station.kind end
+    end
+    return stationKinds.byId[e.id]
+end
+
 QueryKinds.register("station", {
     list = function()
         local out = {}
@@ -230,12 +241,7 @@ QueryKinds.register("station", {
         position = { type = "position", get = QueryKinds.positionOf },
         name = { type = "string", get = nameOf },
         faction = { type = "entity", get = factionOf },
-        kind = { type = "string", get = function(e)
-            for _, station in ipairs(M("Modules.Spawning.Systems.SpawnerSystem"):getStations()) do
-                if station.entity.id == e.id then return station.kind end
-            end
-            return nil
-        end },
+        kind = { type = "string", get = stationKindOf },
         threat = { type = "number", get = function(e) return M("Modules.Factions.Systems.ThreatSystem"):threatOf(e) end },
         hostileToPlayer = { type = "boolean", get = function(e, ctx) return hostileToPlayer(factionOf(e), ctx) end },
         -- The best price it bids for an item (what it pays), nil when it bids none.

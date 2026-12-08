@@ -76,14 +76,12 @@ local function makeSteps(specs, view, rng)
     return out
 end
 
----What a mission keeps of its bound roles: an entity's id, or another thing's key. A role bound to
----several things (`pick` above 1, a plain list) is not kept.
+---What a mission keeps of its bound roles: an entity's id, or another thing's key.
 local function boundOf(ctx)
     local bound = {}
     for name, thing in pairs(ctx.roles) do
         local kind = ctx.kinds[name]
-        local list = rawtype(thing) == "table" and getmetatable(thing) == nil and thing[1] ~= nil
-        if name ~= "player" and kind and not list then
+        if name ~= "player" and kind then
             bound[name] = kind.entities and { kind = kind.name, id = thing.id } or { kind = kind.name, key = kind.key(thing) }
         end
     end
@@ -157,6 +155,17 @@ end
 function MissionManager:rememberRoles(mission)
     local data, ctx = self:dataOf(mission), self.contexts[mission.id]
     if data and ctx then data.bound = boundOf(ctx) end
+end
+
+---Whether this build can run a mission: its kind and every step kind it names are registered.
+---@param data MissionComponent
+---@return boolean
+function MissionManager.runnable(data)
+    if not MissionDefs.get(data.kind) then return false end
+    for _, step in ipairs(data.steps or {}) do
+        if not MissionSteps.get(step.kind) then return false end
+    end
+    return true
 end
 
 ---@param mission Entity

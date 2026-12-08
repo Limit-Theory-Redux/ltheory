@@ -1,7 +1,8 @@
 -- What happens in the game, told to whoever listens: the code where a thing happens reports it once,
 -- with a payload of the kind's fields (`WorldEventDefs`), and the listeners of that kind are called
--- at once, in the order they subscribed. Reporting with no listeners costs a table lookup; nothing
--- is reported per frame. Missions and anything else that reacts to the world's events listen.
+-- at once, in the order they subscribed. Reporting with no listeners costs a table lookup and the
+-- payload the reporter built; a frequent reporter asks `heard` before building one. Nothing is
+-- reported per frame. Missions and anything else that reacts to the world's events listen.
 
 local WorldEventDefs = require("Shared.Definitions.WorldEventDefs")
 

@@ -106,7 +106,7 @@ function MissionSources:offer(source, offer)
         local thing = offer.given and offer.given[role.name]
         if thing ~= nil then
             local kind = QueryKinds.get(role.select.kind)
-            if not kind.exists(thing) or not Query.matches(role.select, thing, ctx) then return nil end
+            if not kind.exists(thing) then return nil end
             ctx.roles[role.name], ctx.kinds[role.name] = thing, kind
         end
     end
@@ -114,6 +114,15 @@ function MissionSources:offer(source, offer)
     if not ok then
         Log.Debug("[Missions] %s: %s not offered, no %s", source, def.id, missing)
         return nil
+    end
+    -- The given things are matched once every role is bound, so a selector relative to another
+    -- role can be tested.
+    for _, role in ipairs(Query.order(def.roles)) do
+        local thing = offer.given and offer.given[role.name]
+        if thing ~= nil and not Query.matches(role.select, thing, ctx) then
+            Log.Debug("[Missions] %s: %s not offered, the given %s does not match its role", source, def.id, role.name)
+            return nil
+        end
     end
     local mission = MissionManager:create({
         kind = def.id, ctx = ctx, causes = offer.causes,

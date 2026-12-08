@@ -712,13 +712,14 @@ function SpawnerSystem:removeShip(ship)
         local quantity = InventoryManager:count(inventory, itemId)
         if quantity > 0 then cargo[itemId] = quantity end
     end
+    -- The loss is told before its wreck is made, the order they happen in.
+    WorldEvents:report("ShipLost", { ship = entity, record = record })
     local burning = entity:get(Salvage.Burning)
     WreckSystem:wreck({ kind = ship.kind, seed = ship.seed, generation = ship.generation, hull = ship.hull,
         burnUntil = burning and burning:getUntil(),
         name = ship.name, position = Position(p.x, p.y, p.z),
         velocity = Vec3d(v.x, v.y, v.z), rotation = body:getRot(), cargo = cargo,
         field = DestructionSystem:takeField(entity), record = record })
-    WorldEvents:report("ShipLost", { ship = entity, record = record })
     FactionSystems.CombatAgent:release(entity)
     local agent = PeopleManager:commandOf(entity, Economy.EconomyAgent)
     if agent then EconomySystems.EconomyAgent:endJob(agent) end

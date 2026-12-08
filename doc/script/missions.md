@@ -53,7 +53,8 @@ game, in the shape the helpers already use (`subscribe(kind, fn)` returns an uns
 | `PlayerUsed` | `action` (a tutorial's key or screen) | the input and screen code |
 
 Each kind is a row in `WorldEventKinds` with the fields its payload has, so a listener and a test
-can check a payload. Reporting is cheap (no listeners, no work), and nothing is reported per frame.
+can check a payload. Reporting with no listeners does nothing beyond the payload the reporter built,
+so a frequent reporter (a market's trades) asks `heard` first. Nothing is reported per frame.
 
 ### Records
 
@@ -71,38 +72,43 @@ The heart of emergent missions: finding the right things in any world. A mission
 it needs as **roles** filled by **selectors**; the query layer binds them against the live world.
 
 **Entity kinds** (`QueryKinds`) are adapters over the ECS: `ship`, `station`, `wreck`, `field` (an
-ore field), `zone`, `hotspot` (a danger spot), `faction`, `body` (a star, planet or moon), `contract`
-(a project with a job board contract). Each says how to list its candidates cheaply (a registry
-view, `WreckSystem:getWrecks()`, `ThreatSystem:getHotspots()`), how to key one and find it again by
-its key (an entity by its id, a field by its index, a hotspot by its id: what a saved mission keeps),
-and which **properties** it has, each a typed getter:
+ore field), `zone` (a sphere of space: one riding on a body, a storm), `hotspot` (a danger spot),
+`faction`, `body` (a star, planet or moon), `contract` (a project with a job board contract). Each says
+how to list its candidates cheaply (a registry view, `WreckSystem:getWrecks()`,
+`ThreatSystem:getHotspots()`), how to key one and find it again by its key (an entity by its id, a
+field by its index, a hotspot by its id: what a saved mission keeps), and which **properties** it
+has, each a typed getter with a cost (cheap tests run first):
 
-| Kind | Some properties |
+| Kind | Properties |
 |---|---|
-| `ship` | `position`, `faction`, `owner`, `role`, `cargo`, `cargoValue`, `job`, `armed`, `hostileToPlayer` |
-| `station` | `position`, `faction`, `kind`, `buys(item)`, `sells(item)`, `threat`, `shortOf(item)` |
-| `wreck` | `position`, `record` (and through it `victimFaction`, `killer`, `killerFaction`, `route`), `cargo`, `cargoValue`, `age` |
-| `field` | `position`, `item`, `richness` |
-| `hotspot` | `position`, `danger`, `faction`, `attackers` |
-| `faction` | `relationToPlayer`, `isMarauders`, `stations` |
-| `contract` | `contractKind`, `open`, `owner`, `pay`, `item`, `target`, `position` |
+| `ship` | `position`, `name`, `faction`, `kind`, `armed`, `miner`, `jobKind`, `jobItem`, `jobFrom`, `jobTo`, `cargo`, `cargoValue`, `cargoTop`, `laden`, `hostileToPlayer` |
+| `station` | `position`, `name`, `faction`, `kind`, `threat`, `hostileToPlayer`, `buys(item)`, `sells(item)` |
+| `wreck` | `position`, `name`, `cargo`, `cargoValue`, `cargoTop`, `hasLog`, and from its log `shipName`, `victimFaction`, `killer`, `killerName`, `killerFaction`, `jobKind`, `jobItem`, `jobFrom`, `jobTo`, `lostCargo`, `carried`, `carriedTop`, `age` |
+| `field` | `position`, `item`, `rocks` |
+| `zone` | `position`, `radius`, `name`, `carrier`, `pathCost`, `storm`, `severity`, `holdsPlayer` |
+| `hotspot` | `position`, `danger`, `faction`, `incidents` |
+| `faction` | `name`, `isMarauders`, `hostileToPlayer` |
+| `contract` | `contractKind`, `name`, `open`, `owner`, `pay`, `item`, `target`, `wreck`, `units`, `radius`, `position` |
+| `body` | `position`, `name`, `type` |
 
 A **selector** is data:
 
 ```lua
 {
     kind = "station",
-    where = { { "buys", item = { role = "wreck", prop = "cargoTop" } },
-              { "relationToPlayer", atLeast = 0 } },
+    where = { { "buys", item = { role = "wreck", prop = "cargoTop" }, atLeast = 1 },
+              { "hostileToPlayer", is = false } },
     near = { role = "wreck" },          -- distance measured from another role (or "player")
     within = 200e3,                     -- metres
-    order = "nearest",                  -- or "richest", "mostDangerous", "random"
-    pick = 1,
+    order = "nearest",                  -- or "farthest", "key", "random", { by = prop, desc = true }
 }
 ```
 
-- **Predicates** (`QueryPredicates`) test a property: `is`, `atLeast`, `atMost`, `oneOf`, `has`,
-  `hostileTo`, `friendlyTo`, plus `all`, `any` and `not` to combine them.
+A role picks one thing (`pick` above 1 is for `Query.select` alone: a list can't be referred to,
+re-checked or saved).
+
+- **Predicates** (`QueryPredicates`) test a property: `is`, `isNot`, `atLeast`, `atMost`, `oneOf`,
+  `has`, `exists`, `hostileTo`, `friendlyTo`, plus `all`, `any` and `not` to combine them.
 - **Values** can refer to another role's property (`{ role = "wreck", prop = "killerFaction" }`), so
   roles relate to each other: "a station that buys what the wreck carried", "the faction that
   killed it".
@@ -145,6 +151,9 @@ are saved and remapped with the game:
 | `startedAt`, `endedAt` | Game clock |
 | `title` | Its title when it ended (an ended mission lets its roles go) |
 
+A loaded mission whose kind, or one of whose step kinds, the running build does not register ends
+as `closed` when it loads: it could be neither run nor dropped.
+
 **Mission kinds** (`MissionDefs`) are data, like project kinds: the roles they need (selectors), the
 steps they make from them, their text (with the roles' names filled in) and, for a lead, which of
 its steps stay hidden until the one before is done. A kind can add steps when one ends (a log read
@@ -185,7 +194,7 @@ Each source keeps the keys it has offered (saved), so a wreck gives its lead onc
 ### The mission system
 
 `MissionSystem` runs the active missions: checks the current step of each on its slow clock and on
-events, moves on when a step is done, re-checks bound roles, ends missions, and keeps one tracked
+events (it listens only to the kinds the current steps wait on), moves on when a step is done, re-checks bound roles, ends missions, and keeps one tracked
 (the player picks it; when it ends, the next one takes over). It sends notices (a new mission, a step
 done, an end) for the HUD, holding them back in a fight. Finished missions go to a done list with
 their outcome.

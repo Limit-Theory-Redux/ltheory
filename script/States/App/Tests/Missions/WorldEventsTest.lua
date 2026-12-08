@@ -95,7 +95,8 @@ function WorldEventsTest:checkHelper()
     self:check(WorldEvents:check("NoSuchKind", good) ~= nil, "an unknown kind is a problem")
 end
 
----Counts every report of every kind from now on, each checked against its kind.
+---Counts every report of every kind from now on, each checked against its kind, and keeps the loss
+---and the wreck of the ship this test loses (other ships may be lost in the economy meanwhile).
 function WorldEventsTest:listen()
     WorldEvents.checking = true
     self.seen, self.last = {}, {}
@@ -103,6 +104,10 @@ function WorldEventsTest:listen()
         WorldEvents:subscribe(kind, function(event)
             self.seen[kind] = (self.seen[kind] or 0) + 1
             self.last[kind] = event
+            local victim = self.victim and self.victim.ship.name
+            if (kind == "ShipLost" or kind == "WreckMade") and victim and event.record and event.record.name == victim then
+                self.victimEvents[kind] = event
+            end
         end)
     end
 end
@@ -164,7 +169,7 @@ function WorldEventsTest:onInput(data)
             self:loseAShip()
         end
     elseif self.phase == "loss" then
-        if self.seen.ShipLost or MarketplaceSystem:now() - self.since > LOSS_S then self:checkLoss() end
+        if self.victimEvents.ShipLost or MarketplaceSystem:now() - self.since > LOSS_S then self:checkLoss() end
     elseif self.phase == "loading" and not self.loadJob then
         self:checkLoadedLog()
     end
@@ -177,6 +182,7 @@ function WorldEventsTest:loseAShip()
     self:check(victim ~= nil and attacker ~= nil, "the economy has a working ship to lose and another to hit it")
     if not (victim and attacker) then return self:finish() end
     self.victim, self.attacker = victim, attacker
+    self.victimEvents = {}
     local entity = victim.ship.entity
     Log.Info("WorldEventsTest: %s (on a %s job%s) is hit by %s", victim.ship.name, victim.job,
         victim.laden and ", laden" or "", attacker.name)
@@ -187,9 +193,9 @@ function WorldEventsTest:loseAShip()
 end
 
 function WorldEventsTest:checkLoss()
-    self:check(self.seen.ShipLost ~= nil, "a destroyed ship reports ShipLost")
-    self:check(self.seen.WreckMade ~= nil, "its wreck reports WreckMade")
-    local lost = self.last.ShipLost
+    self:check(self.victimEvents.ShipLost ~= nil, "a destroyed ship reports ShipLost")
+    self:check(self.victimEvents.WreckMade ~= nil, "its wreck reports WreckMade")
+    local lost = self.victimEvents.ShipLost
     if not lost then return self:finish() end
     local record, name = lost.record, self.victim.ship.name
     self:check(record.name == name, "the loss record names the ship (%s, %s)", tostring(record.name), name)
@@ -200,7 +206,7 @@ function WorldEventsTest:checkLoss()
         tostring(record.jobKind))
     self:check(type(record.cargo) == "table" and (not self.victim.laden or next(record.cargo) ~= nil),
         "it has what the ship carried")
-    local made = self.last.WreckMade
+    local made = self.victimEvents.WreckMade
     local log = made and Registry:hasEntity(made.wreck) and made.wreck:get(Salvage.WreckLog)
     self:check(log ~= nil and log.name == name, "the wreck keeps the record as its log")
     if not log then return self:finish() end

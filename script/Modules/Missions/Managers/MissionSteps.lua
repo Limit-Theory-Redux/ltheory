@@ -39,9 +39,6 @@ local MissionSteps = {}
 ---@type table<string, MissionStepKind>
 local kinds = {}
 
----@type fun(kind: MissionStepKind)|nil Told of each step kind added (the mission system listens to its events)
-MissionSteps.onRegistered = nil
-
 local function noop() return nil end
 
 local function roleOnly(step) return step.role and { step.role } or {} end
@@ -58,7 +55,6 @@ function MissionSteps.register(name, def)
         prepare = def.prepare, roles = def.roles or roleOnly, mark = def.mark, progress = def.progress, text = def.text,
     }
     kinds[name] = kind
-    if MissionSteps.onRegistered then MissionSteps.onRegistered(kind) end
     return kind
 end
 
@@ -66,18 +62,6 @@ end
 ---@return MissionStepKind|nil
 function MissionSteps.get(name)
     return kinds[name]
-end
-
----Every world event kind some step kind listens to.
----@return string[] Sorted
-function MissionSteps.events()
-    local set, out = {}, {}
-    for _, kind in pairs(kinds) do
-        for _, event in ipairs(kind.events) do set[event] = true end
-    end
-    for event in pairs(set) do out[#out + 1] = event end
-    table.sort(out)
-    return out
 end
 
 -- Helpers for the step kinds ----------------------------------------------------------------------
@@ -181,7 +165,10 @@ MissionSteps.register("Dock", {
 -- The player's hold has `units` (1 by default) of `item`; `role`, when given, is where it is to be had.
 MissionSteps.register("Collect", {
     events = { "Salvaged", "Traded" },
-    heard = function(step, view) return heldByPlayer(view, step.item) >= (step.units or 1) and "done" or nil end,
+    heard = function(step, view, _, e)
+        if not isPlayer(view, e.by or e.buyer) then return nil end
+        return heldByPlayer(view, step.item) >= (step.units or 1) and "done" or nil
+    end,
     check = function(step, view) return heldByPlayer(view, step.item) >= (step.units or 1) and "done" or nil end,
     -- The source is a place to get it, not a thing it needs: it may be emptied by the taking.
     roles = function() return {} end,

@@ -305,6 +305,8 @@ function Query.check(roles)
         local sel = role.select
         local kind = QueryKinds.get(sel.kind)
         if not kind then return role.name .. ": no kind " .. tostring(sel.kind) end
+        -- A role is one thing: a list could be neither referred to, re-checked nor saved.
+        if (sel.pick or 1) ~= 1 then return role.name .. ": a role picks one thing (pick " .. tostring(sel.pick) .. ")" end
         for _, clause in ipairs(sel.where or {}) do
             local problem = checkClause(clause, kind)
             if problem then return role.name .. ": " .. problem end
@@ -338,7 +340,7 @@ function Query.bind(roles, ctx)
         if ctx.roles[role.name] ~= nil then
             ctx.kinds[role.name] = QueryKinds.get(role.select.kind)
         elseif #found > 0 then
-            ctx.roles[role.name] = (role.select.pick or 1) == 1 and found[1] or found
+            ctx.roles[role.name] = found[1]
             ctx.kinds[role.name] = QueryKinds.get(role.select.kind)
         elseif not role.optional then
             return false, role.name
@@ -362,7 +364,7 @@ function Query.recheck(roles, ctx, only)
     local changes = {}
     for _, role in ipairs(Query.order(roles)) do
         local thing, kind = ctx.roles[role.name], ctx.kinds[role.name]
-        if thing ~= nil and (role.select.pick or 1) == 1 and (not only or only[role.name]) then
+        if thing ~= nil and (not only or only[role.name]) then
             local why
             if not kind.exists(thing) then
                 why = "gone"
