@@ -27,7 +27,8 @@ name = "Roaming"
 icon = "roaming"
 switcher = true
 items = [
-  { element = "speed-tape", show = "popup", anchor = "ret", x = 960, y = 540, size = 1, text = 1, rotate = 0, tiltBack = 0, turnIn = 0, opacity = 1 },
+  { element = "speed-tape", show = "popup", anchor = "ret", x = 960, y = 540, size = 1, text = 1, opacity = 1 },
+  { element = "radar", show = "always", anchor = "bc", x = 960, y = 900, size = 1, rotate = 15, tiltBack = 30, opacity = 1 },
 ]
 
 [modes.travel]
@@ -52,11 +53,11 @@ items = []
 - **An item:** the element's id and its place (an anchor, a point on the
   1920 x 1080 reference, a size, a text size and a turn in degrees: `rotate`,
   `tiltBack` and `turnIn`; see [HUD elements](hud-elements.md)). An element
-  that follows things in space has no place. An item without a turn is
-  upright, so a file from before turns reads as it did. The element's options
-  are kept in its item by key, once set away from their defaults
-  (`width = 24`, `color = "#ff5c5c"`); a value an option can't take is left at
-  its default, with a warning.
+  that follows things in space has no place. A turn of 0 isn't written, so
+  an item without a turn is upright, and a file from before turns reads as it
+  did. The element's options are kept in its item by key, once set away from
+  their defaults (`width = 24`, `color = "#ff5c5c"`); a value an option can't
+  take is left at its default, with a warning.
 - **A mod's element:** an item whose element is `<mod>.<element>` (see
   [HUD mods](hud-mods.md)) is kept as it is while that mod isn't there or isn't
   on, and isn't drawn; turned on, it shows where it was. A mode lists a mod's

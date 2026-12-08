@@ -63,7 +63,7 @@ end
 
 --- Takes `src`'s place into `item` (an item with a place): its anchor, point,
 --- size, text size and turn, each kept in range; what `src` lacks stays as it
---- was (a turn upright, for an item that had none).
+--- was. A turn of 0 is left out, so hud.toml writes only the turned.
 local function takePlace(item, src)
     item.anchor = HudElement.ANCHORS[src.anchor] and src.anchor or item.anchor
     item.x = number(src.x, LIMITS.x[1], LIMITS.x[2], item.x)
@@ -71,7 +71,8 @@ local function takePlace(item, src)
     item.size = number(src.size, LIMITS.size[1], LIMITS.size[2], item.size)
     item.text = number(src.text, LIMITS.text[1], LIMITS.text[2], item.text)
     for _, key in ipairs({ "rotate", "tiltBack", "turnIn" }) do
-        item[key] = number(src[key], LIMITS[key][1], LIMITS[key][2], item[key] or 0)
+        local degrees = number(src[key], LIMITS[key][1], LIMITS[key][2], item[key] or 0)
+        item[key] = degrees ~= 0 and degrees or nil
     end
 end
 

@@ -41,7 +41,8 @@
 --
 -- An item's place is an anchor and a point on the 1920 x 1080 reference, with a
 -- size, a text size and a turn in degrees (`rotate` clockwise, `tiltBack` and
--- `turnIn`, see HudTurn); an element that follows things in space has no place.
+-- `turnIn`, see HudTurn; each left out at 0); an element that follows things
+-- in space has no place.
 -- Its show is "always", "popup" (while it has news, and the popup time after)
 -- or "hidden"; its opacity, how much it shows at most. After those come the
 -- element's options, by key (HudOptions; a colour as "#rrggbb"). Every mode
@@ -596,8 +597,9 @@ function HudProfile.setPlace(id, place, modeId)
     if not (item and item.anchor) then return end
     local before = HudProfile.placeOf(item)
     takePlace(item, place)
+    local after = HudProfile.placeOf(item)
     for key, value in pairs(before) do
-        if item[key] ~= value then
+        if after[key] ~= value then
             changed()
             return
         end

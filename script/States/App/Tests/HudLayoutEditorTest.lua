@@ -24,8 +24,9 @@ the HUD profile.
   own; linking copies its place to the rest. A new anchor keeps the element
   where it is on a wide screen. Reset place.
 - Undo and Redo, one step per drag; Cancel puts the profile back; the editor
-  opens, picks, drags, and closes with Done or Cancel; hud.toml keeps a place;
-  the inspector fits the most options a mod's element can have.
+  opens, picks, drags, and closes with Done or Cancel; hud.toml keeps a place
+  and leaves out a turn of 0; the inspector fits the most options a mod's
+  element can have.
 
 These use a scratch file next to user.ini (`hud_test.toml`), removed again.
 
@@ -397,7 +398,9 @@ function HudLayoutEditorTest:onInit()
     HudProfile.reload()
     item = HudProfile.item("radar", "combat")
     check(item.x == 1000 and item.y == 950, "hud.toml keeps a place")
-    check(item.rotate == -30 and item.tiltBack == 12 and item.turnIn == 0, "and its turn")
+    check(item.rotate == -30 and item.tiltBack == 12 and item.turnIn == nil, "and its turn")
+    local text = File.Read(scratch) or ""
+    check(text:find("rotate = -30", 1, true) and not text:find("turnIn", 1, true), "a turn of 0 isn't written")
     check(HudLayoutPanels.inspectorBottom(HudOptions.MAX, true) <= MenuStyle.DESIGN_HEIGHT,
         "the inspector fits the most options a mod's element can have, under its mod's line")
 
