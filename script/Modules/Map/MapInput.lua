@@ -3,6 +3,7 @@
 local MapActions = require("Input.ActionBindings.MapActions")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local ShipActions = require("Input.ActionBindings.ShipActions")
+local MapStyle = require("Modules.Map.MapStyle")
 
 local DOUBLE_CLICK_SECONDS = 0.35
 
@@ -204,7 +205,7 @@ return function(MapView)
         if rc then
             rc.moved = math.max(rc.moved, math.abs(px - rc.x) + math.abs(py - rc.y))
             if MapActions.Drag:isReleased() then
-                if rc.moved < 5 then self:openMenu(self.hovered, px, py) end
+                if rc.moved < 5 * MapStyle.scale then self:openMenu(self.hovered, px, py) end
                 self.rightClick = nil
             end
         end

@@ -166,6 +166,7 @@ function MapView:close()
     self.isOpen = false
     self.hovered = nil
     self.menu = nil
+    self.rightClick = nil
     self:useWorldCamera(false)
 end
 
@@ -298,8 +299,8 @@ function MapView:scanBodies()
         end
     end
 
-    -- A ship at a station (in a port, or waiting in it) lies under the station's mark: the station
-    -- counts it, so its label and panel tell what is there.
+    -- A ship at a station (in a port, or holding just outside it, within 3 of its radii) lies under
+    -- the station's mark: the station counts it, so its label and panel tell what is there.
     local stations = {}
     for _, e in ipairs(entries) do
         if e.kind == "station" then stations[#stations + 1] = e end
@@ -308,7 +309,7 @@ function MapView:scanBodies()
         if e.kind == "ship" then
             local p = posOf(e)
             for _, st in ipairs(stations) do
-                local q, reach = posOf(st), st.radius * 1.5
+                local q, reach = posOf(st), st.radius * 3
                 if (p.x - q.x) ^ 2 + (p.y - q.y) ^ 2 + (p.z - q.z) ^ 2 < reach * reach then
                     st.shipsHere = st.shipsHere or {}
                     st.shipsHere[#st.shipsHere + 1] = e

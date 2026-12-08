@@ -38,7 +38,9 @@ void main() {
     float along = dot(ray, center);
     vec3 off = ray * along - center;
     vec3 toward = normalize(center);
-    vec3 across = normalize(cross(vec3(0.0, 1.0, 0.0), -toward));
+    // Any axis across the view does; the view's up is used unless the body lies along it.
+    vec3 side0 = cross(vec3(0.0, 1.0, 0.0), -toward);
+    vec3 across = dot(side0, side0) > 1e-12 ? normalize(side0) : vec3(1.0, 0.0, 0.0);
     vec3 up = cross(-toward, across);
     // Across the view, as long as the ray's miss: inside the outline (r < 1) is where the ray hits.
     vec2 side = vec2(dot(off, across), dot(off, up));
