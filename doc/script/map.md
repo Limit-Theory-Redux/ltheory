@@ -90,6 +90,12 @@ matter and no depth buffer is needed. There is one mesh, a unit quad, drawn inst
 | orbits | per orbit | `map/orbit` | circles (inclined, round their parent) as screen-space lines |
 | bodies | per body | `map/body` | stars with a corona, planets as hologram spheres (lit side, rim, latitude lines), stations and ships as glyphs |
 
+A star, planet or moon is a sphere in perspective, not a disc: its quad is the screen's box round
+its outline, and the fragment shader casts the eye's ray at it. Off the view's axis a sphere's
+outline is an ellipse, larger and farther out than a disc of its radius at its depth, and near a
+planet that is most of what the screen shows; the rendered scene draws it so, and the hologram lies
+on it.
+
 The galaxy's texture holds, per system, its position and base size and the current mode's style
 (colour, ring, haze, size); per link, its two systems and its style. A mode switch rewrites the
 styles into the second of two textures and the shaders blend from the old to the new. The system's

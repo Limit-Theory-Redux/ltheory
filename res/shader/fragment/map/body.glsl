@@ -4,13 +4,19 @@
 /* A body of the map's star system (`vertex/map/body`); `vQuad` is in body radii. A star: a white-hot
    disc, its corona and faint rays. A planet or moon: a hologram sphere, lit on the side towards the
    star, its rim bright, with latitude and longitude lines that turn with it once it is large enough
-   to show them. A station: a turning diamond. A ship: a dart. */
+   to show them. A station: a turning diamond. A ship: a dart.
+
+   A star, planet or moon is found by the eye's ray through the pixel (`vNdc`): `q` is where the ray
+   passes the sphere's centre closest, in radii across the view, so its outline (r = 1) is the one the
+   rendered scene shows; `n` is the surface the ray meets. */
 
 in vec2 vQuad;
 flat in vec4 vColor;
 flat in vec4 vKind;
 flat in vec3 vLight;
 flat in vec4 vBasis;
+in vec2 vNdc;
+flat in vec4 vSphere;
 
 layout(location = 0) out vec4 outColor;
 
@@ -21,8 +27,27 @@ float band(float d, float width) {
 
 void main() {
   vec2 q = vQuad;
-  float r = length(q);
   float kind = vKind.x;
+  // A sphere: the ray from the eye, the point on it closest to the centre and the surface it meets.
+  vec3 ray = vec3(0.0, 0.0, -1.0);
+  vec3 n = vec3(0.0, 0.0, 1.0);
+  if (kind < 2.5) {
+    vec3 center = vSphere.xyz;
+    float radius = vSphere.w;
+    ray = normalize(vec3(vNdc.x / mapProj[0][0], vNdc.y / mapProj[1][1], -1.0));
+    float along = dot(ray, center);
+    vec3 off = ray * along - center;
+    vec3 toward = normalize(center);
+    vec3 across = normalize(cross(vec3(0.0, 1.0, 0.0), -toward));
+    vec3 up = cross(-toward, across);
+    // Across the view, as long as the ray's miss: inside the outline (r < 1) is where the ray hits.
+    vec2 side = vec2(dot(off, across), dot(off, up));
+    q = side * (length(off) / max(length(side), 1e-20)) / radius;
+    if (along <= 0.0) q = vec2(1e3);
+    float inside = radius * radius - dot(off, off);
+    if (inside > 0.0) n = (ray * (along - sqrt(inside)) - center) / radius;
+  }
+  float r = length(q);
   float px = vKind.y;
   float seed = vKind.z;
   float highlight = vKind.w;
@@ -42,14 +67,15 @@ void main() {
     // Planet (1) or moon (2): a hologram sphere.
     vec3 L = normalize(vLight);
     if (r < 1.0) {
-      vec3 n = vec3(q.x, q.y, sqrt(max(1.0 - r * r, 0.0)));
+      // How squarely the surface faces the eye (1 at the middle of the disc, 0 at its edge).
+      float facing = clamp(dot(n, -ray), 0.0, 1.0);
       float lit = max(dot(n, L), 0.0);
-      float rim = pow(1.0 - n.z, 2.2);
+      float rim = pow(1.0 - facing, 2.2);
       vec3 w = transpose(mat3(mapView)) * n;
       float lat = asin(clamp(w.y, -1.0, 1.0)) / 3.14159 * 12.0;
       float lon = (atan(w.z, w.x) / 6.2831853 + time * 0.01 + seed) * 24.0;
       float lines = max(band(fract(lat - 0.5) - 0.5, 0.035), band(fract(lon - 0.5) - 0.5, 0.035));
-      lines *= smoothstep(18.0, 60.0, px) * (0.25 + 0.75 * n.z);
+      lines *= smoothstep(18.0, 60.0, px) * (0.25 + 0.75 * facing);
       float scan = 0.85 + 0.15 * sin((q.y * px) * 1.6 + time * 3.0);
       col = base * (0.1 + 0.95 * lit) * 0.75 * scan + base * rim * 1.1 + mix(base, vec3(1.0), 0.3) * lines * 0.35;
       // The edge, a crisp line at small sizes.
