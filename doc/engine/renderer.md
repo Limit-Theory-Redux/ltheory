@@ -170,6 +170,16 @@ The alpha pass binds attachment 1 as its group-3 input (`pass:setInputs`). `mate
 
 None of these belong in per-frame rendering except the automatic frame pacing.
 
+## The star's shadow pass
+
+`RenderCoreSystem:starShadows` runs before the deferred lighting and renders the shadow casters `buildPassLists` collected into the star's shadow map. What casts, and how the map is read, is in [The star's shadow map](../script/star-shadows.md).
+
+- **Targets.** The atlas is an R32F colour target, one square of `size` texels per cascade side by side, with a Depth32F attachment, both cleared each frame. It is created again when `size` changes. Colour is cleared to 1e30 ("nothing in the way") and depth to 1.
+- **Pass.** One pass (`Lighting.shadows`) for all cascades. `pass:setViewport` selects each cascade's square.
+- **Shaders.** `vertex/shadow` with `light/shadow_depth`, pipeline state opaque with no face culling, depth test and write on.
+- **Per caster.** A `DrawBlock` from `pass:alloc` carries the caster's camera-relative world matrix and the cascade's light-space frame. Each mesh is drawn with `drawMesh`. The vertex shader projects orthographically onto the cascade and writes the distance along the light, which the fragment stores.
+- **The frame.** The light-space frame and the cascades (`shadowFrame`) are packed into `light/directional`'s `Params` (`shadowR`, `shadowU`, `shadowF`, `shadowCascades`, `shadowInfo`), and the atlas is bound as its `texShadow` input. With no casters, or the map off, `shadowFrame` is nil and the light binds a 1×1 stand-in (`shadowView`). That stand-in is created before any pass opens, because a resource write inside an open pass isn't allowed.
+
 ## Adding things
 
 - **A material parameter:** add the member to the shader's `MaterialParams`
