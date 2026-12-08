@@ -424,17 +424,27 @@ function HudProfile.modeInUse()
     return HudProfile.current().mode
 end
 
---- Puts mode `id` in use and writes hud.toml, which keeps it; `unsaved` leaves
---- the file to the next save (the rules' switches: they pick again when the
---- game starts). Returns whether the mode in use changed (not for an unknown
---- mode or the one in use).
+--- Puts mode `id` in use for now, as the rules' switches do: hud.toml keeps
+--- the mode it has, and the rules pick again when the game starts. Returns
+--- whether the mode in use changed (not for an unknown mode or the one in use).
+---@param id string
+---@return boolean
+function HudProfile.useMode(id)
+    local profile = HudProfile.current()
+    if not profile.modes[id] or profile.mode == id then return false end
+    previous, profile.mode = profile.mode, id
+    return true
+end
+
+--- Puts mode `id` in use and keeps it in hud.toml: written now, or with
+--- `unsaved` at the next save (Settings writes when it closes). Returns
+--- whether the mode in use changed.
 ---@param id string
 ---@param unsaved boolean|nil
 ---@return boolean
 function HudProfile.setMode(id, unsaved)
-    local profile = HudProfile.current()
-    if not profile.modes[id] or profile.mode == id then return false end
-    previous, profile.mode, dirty = profile.mode, id, true
+    if not HudProfile.useMode(id) then return false end
+    dirty = true
     if not unsaved then HudProfile.save() end
     return true
 end

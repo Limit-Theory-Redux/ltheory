@@ -276,6 +276,8 @@ function HudRulesTest:onInit()
     check(runner:update(f) and HudProfile.modeInUse() == "combat" and runner.rule == 2, "a hit: Combat")
     check(readMode() == "roaming" and f.events.mode == f.time,
         "the rules' switch: hud.toml not written, the mode event")
+    HudProfile.save()
+    check(readMode() == "roaming", "the rules' switch: nor at the next save")
     f.time = f.time + 9
     check(runner:update(f) and HudProfile.modeInUse() == "roaming", "eight seconds on: Roaming again")
     f.navigation.dockState = "approaching"

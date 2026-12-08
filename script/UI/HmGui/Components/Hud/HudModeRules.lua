@@ -16,16 +16,13 @@
 -- starts). Each time the mode in use changes, by the rules or not, `update`
 -- notes the feeds' `mode` event, which rules can read with since(mode).
 
+local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
 local HudRules = require("UI.HmGui.Components.Hud.HudRules")
 
 local HudModeRules = {}
 
---- A new runner for `args.profile`'s rules (HudProfile by default; a test's
---- own with the same functions).
----@param args { profile: table|nil }|nil
-function HudModeRules.new(args)
-    local profile = args and args.profile or require("UI.HmGui.Components.Hud.HudProfile")
-
+--- A new runner for HudProfile's rules.
+function HudModeRules.new()
     local runner = {
         manual = nil,    -- the pick by hand that holds: { mode, rule = the rules' pick then }
         rulesMode = nil, -- the mode the rules pick, from the last update while they're on
@@ -39,7 +36,7 @@ function HudModeRules.new(args)
     --- Whether the rules switch the modes: the profile's switch is on and it
     --- has a rule.
     function runner:on()
-        return profile.auto() and #profile.rules() > 0
+        return HudProfile.auto() and #HudProfile.rules() > 0
     end
 
     --- Whether the rules pick the mode now: they're on and no pick by hand holds.
@@ -68,11 +65,11 @@ function HudModeRules.new(args)
     ---@param feeds HudFeeds
     ---@return boolean
     function runner:update(feeds)
-        local inUse = profile.modeInUse()
+        local inUse = HudProfile.modeInUse()
         if self.lastMode and inUse ~= self.lastMode then feeds:note("mode") end
         self.lastMode = inUse
 
-        local rules = profile.rules()
+        local rules = HudProfile.rules()
         if rules ~= self.rulesRef then -- other rules (edited, a reset, a new preset): start over
             if self.rulesRef then self:reset() end
             self.rulesRef = rules
@@ -82,16 +79,17 @@ function HudModeRules.new(args)
             return false
         end
         local state = HudRules.state(feeds, self.state)
-        self.rulesMode, self.rule = HudRules.pick(rules, profile.otherwise(), state, profile.conditions(), self.memory)
+        self.rulesMode, self.rule = HudRules.pick(rules, HudProfile.otherwise(), state, HudProfile.conditions(),
+            self.memory)
         local manual = self.manual
         if manual and manual.rule == nil then
             manual.rule = self.rulesMode -- picked before the rules had run
-        elseif manual and profile.pickHolds() == "situation" and self.rulesMode ~= manual.rule then
+        elseif manual and HudProfile.pickHolds() == "situation" and self.rulesMode ~= manual.rule then
             self.manual = nil
         end
         local want = self.manual and self.manual.mode or self.rulesMode
-        if want == inUse or not profile.mode(want) then return false end
-        profile.setMode(want, true)
+        if want == inUse or not HudProfile.mode(want) then return false end
+        HudProfile.useMode(want)
         self.lastMode = want
         feeds:note("mode")
         return true
@@ -102,17 +100,17 @@ function HudModeRules.new(args)
     ---@param id string
     ---@return boolean
     function runner:pick(id)
-        if not profile.mode(id) then return false end
-        if not self:on() then return profile.setMode(id) end
+        if not HudProfile.mode(id) then return false end
+        if not self:on() then return HudProfile.setMode(id) end
         self.manual = { mode = id, rule = self.rulesMode }
-        return profile.setMode(id, true)
+        return HudProfile.useMode(id)
     end
 
     --- Goes back to the mode in use before the last switch, as a pick by hand.
     --- Returns whether the mode in use changed.
     ---@return boolean
     function runner:back()
-        local id = profile.previousMode()
+        local id = HudProfile.previousMode()
         return id ~= nil and self:pick(id)
     end
 
@@ -122,7 +120,7 @@ function HudModeRules.new(args)
     function runner:resume()
         self.manual = nil
         local id = self:rulesPick()
-        return id ~= nil and profile.setMode(id, true)
+        return id ~= nil and HudProfile.useMode(id)
     end
 
     return runner

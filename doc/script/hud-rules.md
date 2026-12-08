@@ -105,7 +105,8 @@ again and the player flies it, `dock.state` is `approaching`, `entering`,
 
 `script/UI/HmGui/Components/Hud/HudModeRules.lua` runs the rules every frame
 in flight and puts the mode they pick in use. Its switches don't write
-`hud.toml`: the rules pick again when the game starts. Each change of the
+`hud.toml`, now or at a later save: the rules pick again when the game
+starts. Each change of the
 mode in use notes the feeds' `mode` event.
 
 On the [quick switcher](hud-profile.md#the-quick-switcher), while the rules
