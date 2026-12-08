@@ -1,0 +1,15 @@
+[package]
+name = "release-signer"
+version = "0.1.0"
+edition = "2024"
+license = "MIT/Apache-2.0"
+description = "Signs the game's release archives with ML-DSA-65 next to their minisign signatures"
+publish = false
+
+# Built on its own by the release workflow, not part of the game's workspace.
+[workspace]
+
+[dependencies]
+base64 = "0.23"
+ml-dsa = "0.1.2"
+sha2 = "0.11"
