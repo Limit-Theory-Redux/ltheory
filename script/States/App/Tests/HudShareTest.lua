@@ -174,6 +174,19 @@ function HudShareTest:onInit()
     crowdChoices.modes[extras[1]] = "skip"
     check(HudShare.problem(crowd, crowdChoices) == nil, "skipping one makes room")
 
+    -- an Add past the quick switcher's room: what doesn't fit comes off it
+    local room = HudProfile.MAX_SWITCHER - #HudProfile.switcherModes()
+    for _, id in ipairs(HudProfile.modeIds()) do HudProfile.setOnSwitcher(id, false) end
+    local wheel = {}
+    for i = 1, room + 1 do wheel[i] = HudProfile.addMode("Wheel " .. i, "star", "roaming", true) end
+    local wheels = HudShare.read(HudShare.exportText("Wheels", wheel, false), "wheels", true)
+    HudProfile.restore(before)
+    local wheelChoices = HudShare.choices(wheels)
+    check(HudShare.offSwitcher(wheels, wheelChoices) == 1, "an Add past the quick switcher's room: one won't be on it")
+    check(HudShare.import(wheels, wheelChoices) and #HudProfile.switcherModes() == HudProfile.MAX_SWITCHER
+        and not HudProfile.mode(wheel[room + 1]).switcher, "the switcher full, the last added mode off it")
+    HudProfile.restore(before)
+
     -- replacing the whole HUD
     crowdChoices.whole = true
     HudProfile.setMode("combat", true)

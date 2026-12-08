@@ -358,8 +358,11 @@ local function render(ctx)
     take(ctx)
     notes(ctx, y.notes)
     local problem = d.import and HudImportDialog.problem()
-    Draw.label(ctx, LEFT, y.status, problem or "Back in Settings undoes an import; Save writes hud.toml.", 18,
-        problem and Draw.BAD or C.dim, 30, "regular")
+    local off = d.import and not problem and HudShare.offSwitcher(d.import, d.choices) or 0
+    local status = problem or off > 0
+        and "The quick switcher is full: " .. Draw.count(off, "added mode") .. " won't be on it."
+        or "Back in Settings undoes an import; Save writes hud.toml."
+    Draw.label(ctx, LEFT, y.status, status, 18, problem and Draw.BAD or C.dim, 30, "regular")
     renderAt(cancelButton, cancelArgs, y.buttons, ctx)
     renderAt(importButton, importArgs, y.buttons, ctx)
 end

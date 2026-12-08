@@ -110,7 +110,8 @@ dialog says why.
   - **Skip** it.
 
   A HUD holds at most 16 modes; past that, Import is dimmed and says how many
-  more to skip.
+  more to skip. An added mode goes on the quick switcher while it has room (8
+  modes); the dialog says how many won't (`HudShare.offSwitcher`).
 - **Replace your HUD:** its modes and name become yours. A HUD without
   switching keeps your rules for the modes it has. The mode in use stays when
   it has a mode of that id.
@@ -156,7 +157,7 @@ The `HudShareTest` app checks:
   the notes for what's left out;
 - adding: replace, add with a free name, skip and where its rules go;
   conditions kept once or renamed with their uses; the preset kept; the limit
-  on modes;
+  on modes, and the quick switcher's room;
 - replacing the whole HUD, with and without switching, and the mode in use;
 - `HudRuleRows.rename`;
 - both dialogs: a name and a mode needed, Save, the file list, pasted text, a

@@ -227,6 +227,24 @@ function HudShare.modesAfter(import, choices)
     return count
 end
 
+--- How many of the modes importing as `choices` say adds want the quick
+--- switcher but won't be on it, as it's full (`HudProfile.MAX_SWITCHER`).
+---@param import HudShareImport
+---@param choices HudShareChoices
+---@return integer
+function HudShare.offSwitcher(import, choices)
+    if choices.whole then return 0 end
+    local on, off = #HudProfile.switcherModes(), 0
+    for _, id in ipairs(import.profile.order) do
+        local choice = choices.modes[id]
+        local adds = choice == "add" or choice == "replace" and not HudShare.yours(import, id)
+        if adds and import.profile.modes[id].switcher then
+            if on < HudProfile.MAX_SWITCHER then on = on + 1 else off = off + 1 end
+        end
+    end
+    return off
+end
+
 --- Why importing as `choices` say can't be done, in words, or nil: the HUD
 --- would have more modes than it can hold.
 ---@param import HudShareImport
@@ -286,40 +304,63 @@ local function addConditions(own, theirs)
     return list, renamed
 end
 
---- Your profile with `import` added as `choices` say (not `whole`).
-local function merged(import, choices)
-    local theirs, profile, map = import.profile, copyOfProfile(), {} -- map: their mode ids to yours
+--- Adds their mode `mode` to `profile` under a free name, on the quick
+--- switcher while it has room (`on`: the modes on it), as `offSwitcher`
+--- counts. Returns the new mode's id and how many modes are on it now.
+local function addMode(profile, mode, on)
+    local name = freeName(profile, mode.name)
+    local new = HudProfile.newModeId(profile, name)
+    local switcher = mode.switcher and on < HudProfile.MAX_SWITCHER
+    profile.modes[new] = { name = name, icon = mode.icon, switcher = switcher, items = copy(mode.items) }
+    profile.order[#profile.order + 1] = new
+    return new, switcher and on + 1 or on
+end
+
+--- `import`'s modes into `profile` as `choices` say. Returns their mode ids
+--- mapped to yours (a skipped mode maps to yours of that name, if any).
+local function mergeModes(profile, import, choices)
+    local theirs, map, on = import.profile, {}, 0
+    for _, id in ipairs(profile.order) do
+        if profile.modes[id].switcher then on = on + 1 end
+    end
     for _, id in ipairs(theirs.order) do
         local mode, choice, own = theirs.modes[id], choices.modes[id], HudShare.yours(import, id)
         if choice == "replace" and own then
             profile.modes[own].items, profile.modes[own].icon = copy(mode.items), mode.icon
             map[id] = own
         elseif choice == "add" or choice == "replace" then
-            local name = freeName(profile, mode.name)
-            local new = HudProfile.newModeId(profile, name)
-            profile.modes[new] = { name = name, icon = mode.icon, switcher = mode.switcher, items = copy(mode.items) }
-            profile.order[#profile.order + 1] = new
-            map[id] = new
+            map[id], on = addMode(profile, mode, on)
         else
             map[id] = own -- its rules show your mode of that name
         end
     end
-    if import.switching and choices.switching ~= "skip" then
-        local adding = choices.switching == "add"
-        local conditions, renamed = copy(theirs.conditions), function(text) return text end
-        if adding then conditions, renamed = addConditions(profile.conditions, theirs.conditions) end
-        local rules = adding and profile.rules or {}
-        for _, rule in ipairs(theirs.rules) do
-            if map[rule.mode] then
-                rules[#rules + 1] = { when = renamed(rule.when), mode = map[rule.mode], hold = rule.hold }
-            end
-        end
-        profile.rules, profile.conditions = rules, conditions
-        if not adding then
-            profile.otherwise = map[theirs.otherwise] or profile.otherwise
-            profile.auto, profile.pickHolds = theirs.auto, theirs.pickHolds
+    return map
+end
+
+--- `import`'s switching into `profile` as `choices` say, its rules showing
+--- the modes `map` gives.
+local function mergeSwitching(profile, import, choices, map)
+    local theirs, adding = import.profile, choices.switching == "add"
+    local conditions, renamed = copy(theirs.conditions), function(text) return text end
+    if adding then conditions, renamed = addConditions(profile.conditions, theirs.conditions) end
+    local rules = adding and profile.rules or {}
+    for _, rule in ipairs(theirs.rules) do
+        if map[rule.mode] then
+            rules[#rules + 1] = { when = renamed(rule.when), mode = map[rule.mode], hold = rule.hold }
         end
     end
+    profile.rules, profile.conditions = rules, conditions
+    if not adding then
+        profile.otherwise = map[theirs.otherwise] or profile.otherwise
+        profile.auto, profile.pickHolds = theirs.auto, theirs.pickHolds
+    end
+end
+
+--- Your profile with `import` added as `choices` say (not `whole`).
+local function merged(import, choices)
+    local profile = copyOfProfile()
+    local map = mergeModes(profile, import, choices)
+    if import.switching and choices.switching ~= "skip" then mergeSwitching(profile, import, choices, map) end
     return profile
 end
 
