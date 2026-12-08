@@ -173,19 +173,22 @@ function JobBoardSystem:refresh()
         end
     end
 
-    -- Salvage: the scrap left in wrecks, for the stations that bid for scrap.
+    -- Salvage: what is left in wrecks (the scrap of their hulls, the cargo they carried and the parts
+    -- that came through), for the stations that bid for it.
     local salvage = {}
     local Salvage = require("Modules.Salvage.Components")
     local scrapId = Items.Waste.Scrap.id
-    for wreck, data in Registry:iterEntities(Salvage.Wreck) do
-        local left = math.floor(data:getScrap())
-        if left > 0 then
-            for _, bid in ipairs(bids[scrapId] or {}) do
-                salvage[#salvage + 1] = {
-                    wreck = wreck, station = bid.station, itemId = scrapId, sellPrice = bid.price, left = left, demand = bid.demand,
-                }
-            end
+    local function offerSalvage(wreck, itemId, left)
+        if left <= 0 then return end
+        for _, bid in ipairs(bids[itemId] or {}) do
+            salvage[#salvage + 1] = {
+                wreck = wreck, station = bid.station, itemId = itemId, sellPrice = bid.price, left = left, demand = bid.demand,
+            }
         end
+    end
+    for wreck, data in Registry:iterEntities(Salvage.Wreck) do
+        offerSalvage(wreck, scrapId, math.floor(data:getScrap()))
+        for itemId, quantity in pairs(data:getCargo()) do offerSalvage(wreck, itemId, quantity) end
     end
 
     -- Security: the contracts of Secure, Guard and Escort projects (`SecurityProjectSystem` opens them).

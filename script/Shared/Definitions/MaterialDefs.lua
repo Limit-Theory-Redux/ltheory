@@ -3,6 +3,7 @@
 local MaterialType = require("Shared.Types.MaterialType")
 
 local CelestialComponents = require("Modules.CelestialObjects.Components")
+local SimClock = require("Shared.Helpers.SimClock")
 
 -- Every material is a `MaterialType`: the shader, the fixed-function state
 -- (the blend mode picks the scene bucket; cull and depth default to those of
@@ -27,6 +28,26 @@ MaterialType {
     state    = { blend = BlendMode.Disabled },
     textures = {
         texDiffuse = { tex = Cache.Texture('rock') },
+    },
+}
+
+---@class Materials
+---@field AsteroidProc MaterialType
+-- A procedural asteroid (AsteroidProcMesh): surfA..C per variant, written by
+-- AsteroidProcMesh.writeSurface (the defaults are a plain S-type rock).
+MaterialType {
+    name     = "AsteroidProc",
+    shader   = { "wvp", "material/asteroid_proc" },
+    state    = { blend = BlendMode.Disabled },
+    defaults = {
+        surfA = Vec4f(1.0, 0.0, 0.5, 0.0),
+        surfB = Vec4f(0.62, 0.52, 0.40, 0.9),
+        surfC = Vec4f(0.70, 0.60, 0.47, 0.0),
+        veinXform = Vec4f(0, 0, 0, 0),
+    },
+    textures = {
+        texDiffuse = { tex = Cache.Texture('rock') },
+        texVeins   = { sampler = Samplers.LinearClamp }, -- AsteroidOre.writeMaterial sets it
     },
 }
 
@@ -70,14 +91,22 @@ MaterialType {
         texSpec    = { tex = Cache.Texture('metal/01_s') },
     },
     -- drawUser[0]: x 1 for a burnt-out hull (a wreck's hulk), y seconds since it burnt (its embers
-    -- cool), 0 for a ship in service.
+    -- cool), 0 for a ship in service. drawUser[1]: x its damage (0..1), y seconds since it was last
+    -- hit, z where its scorch lies (`HullDamageComponent`); 0 for a whole hull.
     perDraw  = function(entity, user)
         ---@cast entity Entity
-        local burnt = entity:get(require("Modules.Salvage.Components").Burnt)
+        local Salvage = require("Modules.Salvage.Components")
+        local burnt = entity:get(Salvage.Burnt)
         if burnt then
-            user[0].x, user[0].y = 1, Engine:getTime() - burnt:getSince()
+            user[0].x, user[0].y = 1, SimClock:now() - burnt:getSince()
         else
             user[0].x, user[0].y = 0, 0
+        end
+        local damage = entity:get(Salvage.HullDamage)
+        if damage then
+            user[1].x, user[1].y, user[1].z = damage:getDamage(), math.min(damage:sinceHit(), 1e4), damage:getSeed()
+        else
+            user[1].x, user[1].y, user[1].z = 0, 1e4, 0
         end
     end,
 }
@@ -121,15 +150,15 @@ MaterialType {
 
 ---@class Materials
 ---@field PlanetRing MaterialType
--- Per instance: rMin, rMax and seed; enableDebug/debugMode for tests.
+-- Per instance: rMin, rMax, planetRadius, thickness and seed; enableDebug/debugMode for tests.
 MaterialType {
     name     = "PlanetRing",
     shader   = { "wvp", "material/planetring" },
     state    = { blend = BlendMode.Alpha },
     defaults = {
-        ringHeight    = 50,
-        rotationSpeed = 2.0,
-        twistFactor   = 0.25,
+        planetRadius  = 0,    -- no planet: no shadow on the ring, no planetshine
+        rotationSpeed = 0,    -- radians per second of the clumps at the inner edge (the belt's rocks stand still)
+        thickness     = 0,    -- no volume: the ring is flat at every distance
         enableDebug   = 0,
         debugMode     = 0,
     },

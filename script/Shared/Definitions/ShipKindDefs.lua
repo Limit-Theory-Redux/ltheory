@@ -24,6 +24,7 @@
 ---@field hullHealth number|nil Its hull's strength (the hull generator's default when nil). Tuned for combat
 ---at the doctrines' combat speeds: a fighter lasts about forty seconds in a dogfight.
 ---@field doctrine string|nil How it fights (`CombatDoctrineDefs`), when not by its hull size
+---@field droneBay table|nil The drone bay it carries (`DroneBayComponent` spec: kind, capacity, ...), if any
 
 ---@type table<string, ShipKindDefinition>
 local ShipKinds = {
@@ -39,7 +40,7 @@ local ShipKinds = {
     Frigate = { name = "Frigate", capacity = 300, miningLaser = false, armed = true, credits = 12000,
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 140, wreckIntegrity = 900,
         armament = "Frigate", hull = Enums.ShipHulls.Medium, sizeClass = "medium", hullHealth = 10000, flightProfile = "Warship", virtualDps = 120,
-        shield = 3000, shieldRegen = 75 },
+        shield = 3000, shieldRegen = 75, droneBay = { kind = "Strike", capacity = 4 } },
 }
 
 return ShipKinds
