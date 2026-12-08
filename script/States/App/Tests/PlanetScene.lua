@@ -45,6 +45,19 @@ function PlanetScene:onInit()
 
     -- Capture variant (render validation): LTHEORY_CAPTURE_SEED picks a fixed planet, only under LTHEORY_CAPTURE.
     self.seed = os.getenv('LTHEORY_CAPTURE') and tonumber(os.getenv('LTHEORY_CAPTURE_SEED')) or 0
+    -- Capture views of the ring, also only under LTHEORY_CAPTURE (render validation keeps its scene):
+    --   LTHEORY_CAPTURE_RING=1                 give the planet a ring whatever the seed
+    --   LTHEORY_CAPTURE_VIEW=<yaw>,<pitch>,<d> hold the orbit camera at yaw and pitch (degrees) and
+    --                                          d planet radii from the planet, instead of orbiting
+    --   LTHEORY_CAPTURE_SUN=1                  measure that yaw from the side away from the star, so
+    --                                          0 puts the star behind the planet (god rays, rims)
+    self.yawFromSun = os.getenv('LTHEORY_CAPTURE') and os.getenv('LTHEORY_CAPTURE_SUN') == '1'
+    self.forceRing = os.getenv('LTHEORY_CAPTURE') and os.getenv('LTHEORY_CAPTURE_RING') == '1'
+    local yaw, pitch, dist = (os.getenv('LTHEORY_CAPTURE') and os.getenv('LTHEORY_CAPTURE_VIEW') or '')
+        :match('^(%-?[%d.]+),(%-?[%d.]+),([%d.]+)$')
+    if yaw then
+        self.fixedView = { yaw = math.rad(tonumber(yaw)), pitch = math.rad(tonumber(pitch)), dist = tonumber(dist) }
+    end
     self.rng = RNG.FromTime()
 
     -- Timers
@@ -245,7 +258,7 @@ function PlanetScene:createPlanet(seed)
     -- add rb to physics world
     self.world:addRigidBody(rb)
 
-    if planetRNG:getUniform() < 0.2 then
+    if planetRNG:getUniform() < 0.2 or self.forceRing then
         self:createPlanetRing(seed)
     else
         self.ringOuterRadius = self.planet:get(PhysicsComponents.RigidBody):getRadius()
@@ -260,6 +273,14 @@ function PlanetScene:createPlanet(seed)
     local radius = rb:getScale()
     self.targetOrbitRadius = radius * 4
     self.orbitRadius = self.targetOrbitRadius
+    if self.fixedView then
+        local yaw = self.fixedView.yaw
+        local sun = self.yawFromSun and CameraManager:getStarDir()
+        if sun then yaw = yaw + math.atan2(-sun.x, -sun.z) end
+        self.orbitAngle, self.orbitPitch = yaw, self.fixedView.pitch
+        self.targetOrbitRadius = radius * self.fixedView.dist
+        self.orbitRadius = self.targetOrbitRadius
+    end
 
     -- Update camera to new position immediately
     self:updateOrbitCamera(0)
@@ -278,10 +299,10 @@ function PlanetScene:createPlanetRing(seed)
 
     local mesh = Primitive.Ring(innerRadius, outerRadius, 128)
 
-    -- The ring band's parameters (ringHeight, rotationSpeed, twistFactor come
-    -- from the PlanetRing defaults; the debug toggles are MaterialParams too).
+    -- The ring band's parameters (rotationSpeed comes from the PlanetRing
+    -- defaults; the debug toggles are MaterialParams too).
     self.matRing = Materials.PlanetRing:instance()
-    PlanetMaterials.ring(self.matRing, innerRadius, outerRadius, seed)
+    PlanetMaterials.ring(self.matRing, innerRadius, outerRadius, seed, planetRadius)
     local ringParams = self.matRing:params()
     ringParams.enableDebug = self.enableRingDebug and 1 or 0
     ringParams.debugMode = self.ringDebug
@@ -305,6 +326,9 @@ function PlanetScene:createPlanetRing(seed)
     rb:setRot(Quat.FromAxisAngle(Vec3f(1, 0, 0), tiltRad))
     rbCmp:setRigidBody(rb)
     self.ring:add(rbCmp)
+    -- The planet lies in the band's shadow.
+    PlanetMaterials.planetRing(self.matPlanet, Vec3f(0, math.cos(tiltRad), math.sin(tiltRad)),
+        innerRadius, outerRadius, seed)
 
     -- Add ring rigid body to physics world
     self.world:addRigidBody(rb)
@@ -534,7 +558,7 @@ function PlanetScene:onStatePreRender(data)
         end
     else
         -- Normal orbit behavior
-        if not self.isDragging and self.dragReleaseTimer == 0 and (self.timeScale or 1) == 1 then
+        if not self.fixedView and not self.isDragging and self.dragReleaseTimer == 0 and (self.timeScale or 1) == 1 then
             self.orbitAngle = (self.orbitAngle or 0) + self.autoRotationSpeed * scaledDT
             self.orbitPitch = Math.Lerp(self.orbitPitch, 0.0, math.min(1, self.returnPitchLerp * dt))
         end

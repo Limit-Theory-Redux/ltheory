@@ -42,15 +42,17 @@ end
 ---@param quantity integer What it holds, and the most it grows back to
 ---@param regrowPerSecond number|nil
 ---@param seed integer|nil Places the ore spots; the entity id when nil
-function EconomySetup.equipAsteroid(asteroid, item, quantity, regrowPerSecond, seed)
+function EconomySetup.equipAsteroid(asteroid, item, quantity, regrowPerSecond, seed, spots)
     for _, componentType in ipairs({ Economy.Item, Economy.Quantity, Economy.Yield }) do
         if asteroid:get(componentType) then asteroid:remove(componentType) end
     end
     asteroid:add(Economy.Item(item.id))
     asteroid:add(Economy.Quantity(quantity))
-    local rng = RNG.Create(seed or asteroid.id)
-    local spots = {}
-    for i = 1, ORE_SPOTS do spots[i] = randomDirection(rng) end
+    if not spots or #spots == 0 then
+        local rng = RNG.Create(seed or asteroid.id)
+        spots = {}
+        for i = 1, ORE_SPOTS do spots[i] = randomDirection(rng) end
+    end
     asteroid:add(Economy.Yield(quantity, regrowPerSecond, spots))
 end
 
