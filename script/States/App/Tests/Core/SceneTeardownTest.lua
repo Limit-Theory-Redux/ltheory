@@ -70,7 +70,12 @@ function SceneTeardownTest:onInput(data)
     end
     Log.Info("SceneTeardownTest: %d entities of the game left behind; the last sweep found %d", count,
         self.lastSweep or -1)
-    local ok = count == 0 and self.lastSweep == 0
+    -- The menu's New Game works again after a game ended.
+    local started, err = pcall(GameState.startGame, self.autostartSeed, scenario)
+    local newGame = started and self.loadJob ~= nil and self.loadJob.kind == "new"
+    Log.Info("SceneTeardownTest: New Game from the menu after the game %s%s", newGame and "started" or "FAILED",
+        started and "" or (": " .. tostring(err)))
+    local ok = count == 0 and self.lastSweep == 0 and newGame
     self:quit(ok and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
 

@@ -548,7 +548,7 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
 
     self.cfg = SceneConfig
     self.scenario = scenario or Scenarios.default
-    self.newGame = options and options.newGame or false
+    self.isNewGame = options and options.newGame or false
     -- Bodies stay at their generated positions unless the scenario has
     -- orbits (see onSim)
     self.staticStarSystem = not self.scenario.orbits
@@ -687,7 +687,7 @@ function LimitTheoryRedux:buildScene(timelapse, load)
     if density then
         -- The universe's history first, which seeds the planned economy from its present: New Game's
         -- length unless the scenario sets one; none for a test's own start.
-        local years = self.scenario.historyYears or (self.newGame and GameState.gen.historyYears) or 0
+        local years = self.scenario.historyYears or (self.isNewGame and GameState.gen.historyYears) or 0
         if years > 0 and density > 0 then
             local gen = GameState.gen
             local every = timelapse and self.galaxy and gen.historyTimelapse and gen.historyTimelapseEvery or nil
