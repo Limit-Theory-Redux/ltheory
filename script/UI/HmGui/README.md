@@ -175,6 +175,7 @@ Now define the language server documentation for the object and the constructor:
 ---@field render fun(self: UIComponentText) renders the text
 
 ---@class UIComponentTextConstructor
+---@field id string|nil
 ---@field font string
 ---@field size number
 ---@field color Color
@@ -193,10 +194,11 @@ function Text:new(args)
     end
 ```
 
-We then create our new text component object and also create a new state with the use of `UICore.ComponentState`, default values can also be defined here:
+We then create our new text component object and also create a new state with the use of `UICore.ComponentState`, default values can also be defined here. Pass `id` through, so the component can be given one (see [Editable state](#editable-state)):
 ```lua
     local newText = {}
     newText.state = UICore.ComponentState {
+        id = args.id,
         font = args.font or "Exo2Bold",
         size = args.size or 14,
         color = args.color or Color(1, 1, 1, 1),
@@ -204,7 +206,7 @@ We then create our new text component object and also create a new state with th
     }
 ```
 
-Now we will get to the most important part of component: the render function. This render function is the function that will run the HmGui code. Do not forget to pass self, so it can access the current state of the component within that function. The previously defined state can be accessed with `self.state`. The values of the state have to be accessed via a function call e.g. `self.state.font()` this function either returns the state value or runs the state value getter function if defined before e.g. `getSomeState`. If you don´t want your component to affect other components with styling, don´t forget to call `Gui:clearStyle()` at the end of your render function.
+Now we will get to the most important part of component: the render function. This render function is the function that will run the HmGui code. Do not forget to pass self, so it can access the current state of the component within that function. The previously defined state can be accessed with `self.state`. The values of the state have to be accessed via a function call e.g. `self.state.font()` this function either returns the state value or runs the state value getter function if defined before e.g. `getSomeState`. If you don´t want your component to affect other components with styling, don´t forget to call `Gui:clearStyle()` at the end of your render function. Read the state in the render function rather than keeping values from `args`: an editor's changes reach the component through its state.
 
 ```lua
     newText.render = function(self)
@@ -235,3 +237,59 @@ setmetatable(Text, meta)
 UIComponent.Text = Text
 
 return Text
+```
+
+# Editable state
+An editor can change a component's state while the game runs, without the component knowing: every field of a `UICore.ComponentState` can take an override, which comes first until it is cleared. This section is the API such an editor uses; `UICore/ComponentState.lua` and `UICore/ComponentTree.lua` document all of it.
+
+## Ids
+Give a component an id to keep what is changed on it. It has to be unique in its view and stay the same between versions, as saved changes are found by it:
+
+```lua
+UIComponent.Text { id = "title", text = "Settings", size = 24 }
+```
+
+The default components pass `id` through to their state; a new component does so with `id = args.id` (see above). A component without an id can be changed, but its changes are not kept.
+
+## Overrides
+The functions take the state first, so a field can have any name:
+
+```lua
+local ComponentState = UICore.ComponentState
+
+ComponentState.set(title.state, "size", 30)      -- title.state.size() is now 30
+ComponentState.set(title.state, "size", "huge")  -- false, "size takes a number"
+ComponentState.reset(title.state, "size")        -- back to 24; reset(state) clears them all
+ComponentState.overrides(title.state)            -- {}: the overrides, by field
+```
+
+An override has to fit the field: the field's declared type, range or choices, or else the type of its value. A function can't be overridden: a getter would be cut off from its data, and a callback is not a value. Writing to the state (`state.text = getText`) still replaces the value under any override.
+
+## Declarations
+A declaration says what a player may change, with names, limits and choices, in the order an editor shows them. Pass it to the state as `declaration`; one can be shared by every component of a type, or made for one component:
+
+```lua
+Gauge.DECLARATION = {
+    name = "Gauge",
+    fields = {
+        { key = "size", name = "Size", type = "number", min = 0.5, max = 2, step = 0.1 },
+        { key = "show", name = "Show", type = "choice", choices = { "always", { value = "popup", name = "As a popup" } } },
+        { key = "tint", name = "Colour", type = "color" },
+    },
+}
+```
+
+The types are `boolean`, `number` (`min`, `max`, `step`), `string`, `choice` (`choices`: values, or `{ value = ..., name = ... }`; a list such as `{ 4, 4 }` matches by its items), `color`, and `numbers`: a list of numbers such as a padding `{ x, y }` (`count`, `min`, `max`). Without a `type`, a field takes the type of its value. A declared field the component was never given (its value is nil) can still be set, so give such a field a type. A declaration can hold keys of its own for whatever reads it.
+
+`ComponentState.fields(state)` lists the declared fields, as a player's editor shows them. `ComponentState.fields(state, true)` adds every other field by key, its type inferred from its value, for developers and modders. Fields holding functions are listed as live and never called.
+
+## Views and pages
+A view finds its components by id, its own and those inside them (a `contents` field in their state, as `Container` has), and keeps and restores their overrides:
+
+```lua
+local title = MainView:findComponent("title")
+local kept, repeated = MainView:getOverrides()   -- { title = { size = 30 } }, {}
+local problems = MainView:applyOverrides(kept)   -- {}: what it could not set, as sentences
+```
+
+`getOverrides` also returns, as sentences, the ids more than one component has: only the first of those is kept, so check it before saving. `applyOverrides` makes `kept` the overrides of the components with an id: each loses those it had before. A page does the same for its own contents. Dynamic components (functions in `contents`) are made while rendering, so they have nothing to find or keep.
