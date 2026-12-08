@@ -57,7 +57,7 @@ jobs:
         shell: bash
         run: |
           BRANCH_NAME=${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}
-          echo "BRANCH=${BRANCH_NAME/\//\\\/}" >> $GITHUB_ENV
+          echo "BRANCH=${BRANCH_NAME}" >> $GITHUB_ENV
       - name: Confirm nightly build name
         id: build_name
         run: |
@@ -79,7 +79,8 @@ jobs:
           BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
         run: |
           version_file=script/Config/Version.lua
-          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${BUILD_VERSION}\"/" "${version_file}"
+          sed_version=$(printf '%s' "${BUILD_VERSION}" | sed 's/[\/&]/\\&/g')
+          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${sed_version}\"/" "${version_file}"
           rm "${version_file}.bak"
           grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
       - name: Build
@@ -124,7 +125,8 @@ jobs:
           BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
         run: |
           version_file=script/Config/Version.lua
-          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${BUILD_VERSION}\"/" "${version_file}"
+          sed_version=$(printf '%s' "${BUILD_VERSION}" | sed 's/[\/&]/\\&/g')
+          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${sed_version}\"/" "${version_file}"
           rm "${version_file}.bak"
           grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
       - name: Build
@@ -163,7 +165,8 @@ jobs:
           BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
         run: |
           version_file=script/Config/Version.lua
-          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${BUILD_VERSION}\"/" "${version_file}"
+          sed_version=$(printf '%s' "${BUILD_VERSION}" | sed 's/[\/&]/\\&/g')
+          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${sed_version}\"/" "${version_file}"
           rm "${version_file}.bak"
           grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
       - name: Build

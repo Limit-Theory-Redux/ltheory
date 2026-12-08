@@ -65,7 +65,8 @@ jobs:
           BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
         run: |
           version_file=script/Config/Version.lua
-          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${BUILD_VERSION}\"/" "${version_file}"
+          sed_version=$(printf '%s' "${BUILD_VERSION}" | sed 's/[\/&]/\\&/g')
+          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${sed_version}\"/" "${version_file}"
           rm "${version_file}.bak"
           grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
       - name: Build
@@ -110,7 +111,8 @@ jobs:
           BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
         run: |
           version_file=script/Config/Version.lua
-          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${BUILD_VERSION}\"/" "${version_file}"
+          sed_version=$(printf '%s' "${BUILD_VERSION}" | sed 's/[\/&]/\\&/g')
+          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${sed_version}\"/" "${version_file}"
           rm "${version_file}.bak"
           grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
       - name: Build
@@ -149,7 +151,8 @@ jobs:
           BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
         run: |
           version_file=script/Config/Version.lua
-          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${BUILD_VERSION}\"/" "${version_file}"
+          sed_version=$(printf '%s' "${BUILD_VERSION}" | sed 's/[\/&]/\\&/g')
+          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${sed_version}\"/" "${version_file}"
           rm "${version_file}.bak"
           grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
       - name: Build
