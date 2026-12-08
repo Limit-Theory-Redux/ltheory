@@ -268,8 +268,10 @@ function GateHull:generate(seed, params)
     local mesh, sockets = builder:finish(params.radius, true, params.smoothAngle or 30)
     local ports = builder:getPorts()
     local m, rim = ports[1], ports[2]
-    local mouth = { x = m.x, y = m.y, z = m.z,
-        radius = math.sqrt((rim.x - m.x) ^ 2 + (rim.y - m.y) ^ 2 + (rim.z - m.z) ^ 2) }
+    local radius = math.sqrt((rim.x - m.x) ^ 2 + (rim.y - m.y) ^ 2 + (rim.z - m.z) ^ 2)
+    -- `radius` the clear way through (the ring's inner edge), `ring` the middle of the ring round it:
+    -- what a wormhole's rim, opened in the mouth, lies on.
+    local mouth = { x = m.x, y = m.y, z = m.z, radius = radius, ring = radius * (1 + RING_SHARE) }
     local slots = {}
     for k = 3, #ports do slots[#slots + 1] = { x = ports[k].x, y = ports[k].y, z = ports[k].z } end
     local generator = HullCommon:record(self.id, seed, { albedo = params.albedo or 0.15 }, sockets)

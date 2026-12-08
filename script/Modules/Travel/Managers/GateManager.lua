@@ -9,6 +9,7 @@ local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
+local Rendering = require("Modules.Rendering.Components")
 
 -- The gates of the star system the player is in: the galaxy's gate records (`GalaxyGates`) of that
 -- system, built as gate entities at its edge, each in the direction of the system its link leads to,
@@ -29,6 +30,17 @@ end)
 
 -- The mouth's radius in metres, by the gate's size: a ship of the size's class passes through it.
 GateManager.MOUTH_M = { 300, 500, 900 }
+-- The lights round a gate's mouth, on its front (the system's side): how many, how far out and in
+-- front (mouth radii), how far each reaches, and how bright (by the mouth's radius: a light's
+-- brightness falls with its distance, so a bigger gate's lights are as bright on its hull). Their
+-- colour by the gate's state; a gate in no state here is dark.
+local LIGHTS = { count = 8, out = 1.2, front = 0.35, reach = 2.5, strength = 0.1 }
+local LIGHT_COLORS = {
+    active = Color(0.55, 0.78, 1.0, 1.0),
+    building = Color(1.0, 0.72, 0.35, 1.0),
+    damaged = Color(1.0, 0.45, 0.3, 1.0),
+    closed = Color(0.9, 0.25, 0.2, 1.0),
+}
 
 ---The galaxy's gates for `galaxy` and the history `model` (nil: open gates everywhere), made once
 ---for each pair.
@@ -94,7 +106,8 @@ function GateManager:build(gate, model, position, inward)
     end
     local entity = GateEntity(gate.seed, { { mesh = mesh, material = material } },
         Travel.Gate(gate.id, gate.toward,
-            { right = mouth.x / meshScale, up = mouth.y / meshScale, forward = -mouth.z / meshScale, radius = mouth.radius / meshScale },
+            { right = mouth.x / meshScale, up = mouth.y / meshScale, forward = -mouth.z / meshScale,
+                radius = mouth.radius / meshScale, ring = (mouth.ring or mouth.radius) / meshScale },
             slots))
     FrameScheduler:checkpoint()
     local rb = RigidBody.CreateConvexDecompositionFromMesh(mesh)
@@ -105,12 +118,39 @@ function GateManager:build(gate, model, position, inward)
     local mouthM = GateManager.MOUTH_M[gate.size] or GateManager.MOUTH_M[1]
     rb:setScale(ScaleConfig:toGameUnits(mouthM, "starSystem") * meshScale / mouth.radius)
     entity:get(Physics.RigidBody):setRigidBody(rb)
+    self:light(entity, gate.state)
     return entity
 end
 
----The world position of a gate's mouth, and its radius in game units.
+---Lights a gate's mouth (`LIGHTS`), in its state's colour: a ring of lights on its front, which light
+---its rim and what passes through it. A derelict gate stays dark.
+---@param entity Entity A gate, placed
+---@param state string The gate's state
+function GateManager:light(entity, state)
+    local color = LIGHT_COLORS[state]
+    if not color then return end
+    local mouth, radius = self:mouthOf(entity)
+    local rot = entity:get(Physics.RigidBody):getRigidBody():getRot()
+    local right, up, forward = rot:getRight(), rot:getUp(), rot:getForward()
+    local sources = {}
+    for i = 1, LIGHTS.count do
+        local a = (i - 0.5) / LIGHTS.count * math.pi * 2
+        local c, s = math.cos(a) * LIGHTS.out * radius, math.sin(a) * LIGHTS.out * radius
+        local f = LIGHTS.front * radius
+        sources[i] = { position = Position(
+            mouth.x + right.x * c + up.x * s + forward.x * f,
+            mouth.y + right.y * c + up.y * s + forward.y * f,
+            mouth.z + right.z * c + up.z * s + forward.z * f) }
+    end
+    local light = Rendering.PointLight(color, LIGHTS.reach * radius, LIGHTS.strength * radius)
+    light:setSources(sources)
+    entity:add(light)
+end
+
+---The world position of a gate's mouth, its radius (the clear way through) and its ring's (the middle
+---of the ring round it), in game units.
 ---@param entity Entity A gate
----@return Position centre, number radius
+---@return Position centre, number radius, number ring
 function GateManager:mouthOf(entity)
     local gate = entity:get(Travel.Gate)
     local rb = entity:get(Physics.RigidBody):getRigidBody()
@@ -118,7 +158,7 @@ function GateManager:mouthOf(entity)
     local m = gate.mouth
     local offset = rb:getRot():mulV(Vec3f(m.right * scale, m.up * scale, -m.forward * scale))
     local p = rb:getPos()
-    return Position(p.x + offset.x, p.y + offset.y, p.z + offset.z), m.radius * scale
+    return Position(p.x + offset.x, p.y + offset.y, p.z + offset.z), m.radius * scale, (m.ring or m.radius) * scale
 end
 
 ---Builds the gates of the galaxy's system `systemId` (those that are anything but `none`) in the

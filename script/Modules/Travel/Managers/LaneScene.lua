@@ -14,9 +14,10 @@ local JumpEvents = require("Shared.Helpers.JumpEvents")
 --
 -- `begin` starts it (the throat tears open), `depart` engages the drive once the old system is gone,
 -- `update` moves it on each frame: a cruise at a steady distance from the throat for as long as the
--- next system takes to build, then (`startApproach`) a fixed approach, then the plunge (`update`'s
--- `leave`); `finish` ends it as the ship comes out in the new system. How it looks never waits on the
--- build: it only decides when the approach starts.
+-- next system takes to build; `portal` opens the throat onto the built system (the arrival gate's ring
+-- becomes its rim, the system shows through it); then (`startApproach`) a fixed approach, then the
+-- plunge (`update`'s `leave`) through the gate's mouth; `finish` ends it as the ship comes out in the
+-- new system. How it looks never waits on the build: it only decides when the approach starts.
 
 ---@class LaneScene
 ---@overload fun(self: LaneScene): LaneScene class internal
@@ -50,8 +51,28 @@ local GAS_COLORS = {
     { Vec3f(0.30, 0.06, 0.50), Vec3f(1.1, 0.35, 1.6) },
     { Vec3f(0.04, 0.30, 0.40), Vec3f(0.2, 1.2, 1.4) },
 }
+-- How much wider the view opens in the plunge (degrees, over the setting). The lane holds the field of
+-- view itself: the speed effects' widening would shrink the ship and the throat as the scene runs again.
+local PLUNGE_FOV = 14
 -- The destination's star when nothing better is known.
 local DEFAULT_STAR = { 1.0, 0.86, 0.7, 2.2 }
+-- Through the portal (`portal`): the widest the gate's ring is held at (radians, seen from the eye) as
+-- the throat swallows the view, and the shell the lane's sky is drawn on (a share of the way to the
+-- mouth, at least so many ship radii past the camera).
+local PORTAL = { widest = 1.1, shell = 0.6, shellMin = 4 }
+-- The lane's sky drawn as a shell round the eye that hides the scene outside the throat (`portal`).
+local PortalBackdrop = {
+    blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true, depthWrite = true,
+    vertex = VertexLayout.Imm3D,
+}
+
+---The throat's angular radius (radians) at `progress`, the entry and the plunge: as
+---fragment/effect/wormhole_lane.glsl draws it.
+---@return number
+local function throatOf(progress, entry, leave)
+    local open = entry * entry * (3 - 2 * entry)
+    return (0.045 + 0.30 * progress ^ 1.7) * open + leave * leave * 3.2
+end
 
 local function renderSky(lane)
     return function(_, blendMode)
@@ -63,17 +84,40 @@ local function renderSky(lane)
             Log.Info("Lane: the sky draws")
         end
         local pass = Renderer:currentPass()
-        pass:setPipeline(Pipelines.get(shader, Pipelines.OpaqueBackdrop))
+        local portal = lane.portalAt
+        pass:setPipeline(Pipelines.get(shader, portal and PortalBackdrop or Pipelines.OpaqueBackdrop))
         -- The lane's values in the draw block's free slots (fragment/effect/wormhole_lane.glsl).
         -- (`vec4 drawUser[7]` is 28 floats in the block's FFI struct: slot i, lane k at i * 4 + k.)
         local u = pass:alloc(lane.Block).drawUser
         local s = lane.star
+        -- Through the portal the throat is round the mouth as the eye sees it, whichever camera: an
+        -- eye off the lane's line would see the mouth off the throat's centre. Back along the lane as
+        -- the eye nears the mouth (past it, the way to it turns round).
+        local axis, throat = lane.axis, 0
+        if portal then
+            local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
+            throat = lane:portalThroat(eye)
+            if eye then
+                local a, m, r = lane.axis, lane.mouth, lane.mouthRadius
+                local x, y, z = m.x - eye.x, m.y - eye.y, m.z - eye.z
+                local l = math.sqrt(x * x + y * y + z * z)
+                local along = x * a.x + y * a.y + z * a.z
+                local w = math.max(0, math.min(1, (along - r) / (2 * r)))
+                w = w * w * (3 - 2 * w)
+                if l > 0 and w > 0 then
+                    local bx, by, bz = a.x + (x / l - a.x) * w, a.y + (y / l - a.y) * w, a.z + (z / l - a.z) * w
+                    local bl = math.sqrt(bx * bx + by * by + bz * bz)
+                    if bl > 1e-6 then axis = Vec3f(bx / bl, by / bl, bz / bl) end
+                end
+            end
+        end
         local values = {
             lane.time, lane.progress, lane.entry, lane.leave,
-            lane.axis.x, lane.axis.y, lane.axis.z, 0,
+            axis.x, axis.y, axis.z, 0,
             lane.up.x, lane.up.y, lane.up.z, 0,
             lane.skyFrom, lane.skyTo, LANE_GAIN, 0,
             s[1], s[2], s[3], s[4],
+            portal and 1 or 0, portal and lane.shell or 0, portal and lane.time - portal or 0, throat,
         }
         for i = 1, #values do u[i - 1] = values[i] end
         Imm.Box3(Box3f(-1, -1, -1, 1, 1, 1))
@@ -116,6 +160,9 @@ function LaneScene:begin(ship, job, keep)
         drive:setCurrentMult(LANE_MULT)
     end
     self.approachAt = nil
+    -- A lens set already (photo mode's) is left alone.
+    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+    self.ownFov = CameraManager.fovOverride == nil
     self:light()
     GameState.lane = self
     Log.Info("Lane: the ship enters the lane")
@@ -138,6 +185,93 @@ function LaneScene:depart()
     if not ship or not Registry:hasEntity(ship) then return end
     local rb = ship:get(Physics.RigidBody):getRigidBody()
     JumpEvents:report("depart", ship, rb:getPos(), self.axis, false)
+end
+
+---The next system is built: the throat opens onto it. The ship is set behind the arrival gate, its nose
+---through the gate's mouth (the lane turns with it: the throat stays ahead), and the scene is drawn
+---again, its own lights and fog back; the lane's sky becomes a shell round the eye with the throat cut
+---out of it, so what lies inside the throat is the new system itself, the gate's mouth filling it. From
+---here on the ship moves with the throat (`update`): the closer the throat, the closer the mouth, and
+---the plunge carries it through, to `exit` past the mouth.
+---@param mouth Position The arrival gate's mouth
+---@param radius number The radius of the ring round it (`GateManager:mouthOf`): the throat's rim lies on it
+---@param inward Vec3f Unit length: through the mouth, into the system
+---@param exit number How far past the mouth the plunge ends
+function LaneScene:portal(mouth, radius, inward, exit)
+    local ship = self.ship
+    if not ship or not Registry:hasEntity(ship) then return end
+    local rb = ship:get(Physics.RigidBody):getRigidBody()
+    local rot = Quat.FromLookUp(inward, Vec3f(0, 1, 0))
+    rb:setRot(rot)
+    self.axis, self.up = rot:getForward(), rot:getUp()
+    self.mouth, self.mouthRadius, self.exit = mouth, radius, exit
+    self.portalAt = self.time
+    self:restoreScene()
+    self:moveThroughPortal()
+    -- The camera takes the ship's new heading at once: no swing round to it.
+    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+    local camera = CameraManager:getActiveCameraEntity()
+    local data = camera and camera:get(require("Modules.Cameras.Components").CameraData)
+    local controller = data and data:getController()
+    if controller and controller.target and controller.setTarget then controller:setTarget(controller.target) end
+    Log.Info("Lane: the throat opens onto the new system")
+end
+
+---The renderer as the scene has it: everything drawn, its own fog and settings (the lane's lights and
+---gas are no longer set: the scene's systems light it).
+function LaneScene:restoreScene()
+    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
+    RenderCoreSystem:setOnly(nil)
+    RenderCoreSystem:setNebulaBlobs({})
+    RenderCoreSystem.spaceHazeOverride = nil
+    for name, value in pairs(self.settings or {}) do RenderCoreSystem.settings[name] = value end
+    self.settings = nil
+end
+
+---Through the portal, the throat is the arrival gate's ring as the eye sees it: its angular radius
+---(radians), whatever the gate's size, the camera or how far along the ship is; past the ring's plane
+---it opens beyond a half turn, and the new system is all round.
+---@param eye Position|nil
+---@return number
+function LaneScene:portalThroat(eye)
+    if not eye then return throatOf(self.progress, 1, self.leave) end
+    local a, m = self.axis, self.mouth
+    local along = (m.x - eye.x) * a.x + (m.y - eye.y) * a.y + (m.z - eye.z) * a.z
+    return math.atan2(self.mouthRadius, along)
+end
+
+---Through the portal, the ship where the lane's throat would be: the gate's ring as wide, seen from
+---the eye, as the throat the lane draws (so the throat does not jump as the portal opens), then on
+---through it as the throat swallows the view, to `exit` past it. The throat itself is then the ring's
+---(`portalThroat`).
+function LaneScene:moveThroughPortal()
+    local rb = self.ship:get(Physics.RigidBody):getRigidBody()
+    local a, m, r = self.axis, self.mouth, self.mouthRadius
+    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+    local eye = CameraManager:getEye()
+    local p = rb:getPos()
+    -- How far the eye is behind the ship along the lane (ahead of it: less than 0), and from it.
+    local back, apart = 0, 0
+    if eye then
+        local ex, ey, ez = p.x - eye.x, p.y - eye.y, p.z - eye.z
+        back = ex * a.x + ey * a.y + ez * a.z
+        apart = math.sqrt(ex * ex + ey * ey + ez * ez)
+    end
+    local angle = math.min(throatOf(self.progress, 1, self.leave), PORTAL.widest)
+    local held = r / math.tan(angle) - back
+    local l = self.leave * self.leave
+    local d = held + (-self.exit - held) * l
+    local to = Position(m.x - a.x * d, m.y - a.y * d, m.z - a.z * d)
+    rb:setPos(to)
+    -- The camera placed itself on the ship this frame already: it moves with it, or it trails it by a
+    -- frame's way (hundreds of metres in the approach).
+    local view = CameraManager.activeCameraTransform
+    if view then
+        local c = view:getPos()
+        view:setPos(Position(c.x + to.x - p.x, c.y + to.y - p.y, c.z + to.z - p.z))
+    end
+    -- The shell the sky is drawn on: short of the mouth, past the ship (whichever camera sees it).
+    self.shell = math.max((d + back) * PORTAL.shell, apart + PORTAL.shellMin * self.radius)
 end
 
 ---The next system is ready (and the crossing has lasted long enough): the cruise ends, the ship
@@ -178,9 +312,14 @@ end
 function LaneScene:update(dt, entry, leave)
     self.time = self.time + dt
     self.progress, self.entry, self.leave = self:nearness(), entry, leave
-    self:light()
-    -- The gas streams past faster as the ship closes in and plunges.
-    self:moveGas(dt, (6 + 10 * self.progress) * (0.2 + 0.8 * math.min(1, entry)) * (1 + 3 * leave))
+    if self.ownFov then
+        require("Modules.Cameras.Managers.CameraManager"):setFovOverride(Config.render.camera.fov + PLUNGE_FOV * leave * leave)
+    end
+    if not self.portalAt then
+        self:light()
+        -- The gas streams past faster as the ship closes in and plunges.
+        self:moveGas(dt, (6 + 10 * self.progress) * (0.2 + 0.8 * math.min(1, entry)) * (1 + 3 * leave))
+    end
     local drive = self.ship and Registry:hasEntity(self.ship) and self.ship:get(Constructs.TravelDrive)
     if drive then
         drive:setState("active")
@@ -190,6 +329,7 @@ function LaneScene:update(dt, entry, leave)
         local speed = LANE_SPEED * (1 + 4 * leave)
         rb:setVelocity(Vec3f(self.axis.x * speed, self.axis.y * speed, self.axis.z * speed), Vec3f(0, 0, 0))
     end
+    if self.portalAt and self.ship and Registry:hasEntity(self.ship) then self:moveThroughPortal() end
 end
 
 ---The lane's gas: blobs at random along the lane round the ship, each with its own side offset, size,
@@ -280,12 +420,8 @@ end
 ---Ends the lane: the renderer draws everything again, the sky goes, the drive drops out where the ship
 ---is now (the arrival's streak and shockwave there).
 function LaneScene:finish()
-    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
-    RenderCoreSystem:setOnly(nil)
-    RenderCoreSystem:setNebulaBlobs({})
-    RenderCoreSystem.spaceHazeOverride = nil
-    for name, value in pairs(self.settings or {}) do RenderCoreSystem.settings[name] = value end
-    self.settings = nil
+    if not self.portalAt then self:restoreScene() end
+    if self.ownFov then require("Modules.Cameras.Managers.CameraManager"):setFovOverride(nil) end
     if self.sky and Registry:hasEntity(self.sky) then
         Registry:destroyEntity(self.sky, Enums.Registry.EntityDestroyMode.DestroyChildren)
     end

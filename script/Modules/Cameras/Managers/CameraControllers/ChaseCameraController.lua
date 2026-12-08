@@ -52,6 +52,13 @@ local function trailShare(speed, referenceSpeed, topSpeed, maxLag)
     return maxLag * math.min(share, 1)
 end
 
+---Holds the speed trail at `share` of the rest distance (as `trailShare` gives it), whatever the ship's
+---speed, or lets it follow the speed again (nil). The trail it last had is `trail`.
+---@param share number|nil
+function ChaseCameraController:holdTrail(share)
+    self.trailHeld = share
+end
+
 ---@param target Entity
 function ChaseCameraController:setTarget(target)
     self.target = target
@@ -101,8 +108,9 @@ function ChaseCameraController:onPreRender(dt)
     -- a 1 GU object and push the camera hundreds of ship-lengths away.
     local shipRadius = math.max(rb:getBoundingRadius(), 1e-4)
     local maxSpeed = FlightProfileComponent.ProfileOf(self.target).maxSpeed
-    local trail = trailShare(rb:getSpeed(), maxSpeed * self.trailReferenceRatio,
+    local trail = self.trailHeld or trailShare(rb:getSpeed(), maxSpeed * self.trailReferenceRatio,
         maxSpeed * self.trailTopSpeedRatio, self.maxLag)
+    self.trail = trail
     local scale = 0.25 * self.radius * shipRadius * (1 + trail)
     local pr = self.posRel
 

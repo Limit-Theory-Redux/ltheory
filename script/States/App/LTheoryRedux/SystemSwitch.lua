@@ -94,7 +94,8 @@ return function(LimitTheoryRedux)
         local from = self.galaxySystem
         local target = self.galaxy.systems[systemId]
         local job = { kind = "jump", title = "JUMP", name = target.name or ("System " .. systemId),
-            label = "Spooling the drive", fraction = 0, done = false, started = false, holding = false,
+            label = "Spooling the drive", fraction = 0, done = false, started = false,
+            holdingSim = false, holdingScene = false,
             budget = FrameScheduler.budgetMs, from = from, to = systemId }
         job.describe = UIPageJumpTransit.describe(self.galaxy, systemId, from)
         -- The wormhole's skies: the origin's round its throat, the destination's inside it.
@@ -108,12 +109,11 @@ return function(LimitTheoryRedux)
         FrameScheduler:spawn("jump", function()
             local clock = TimeStamp.Now()
             local done, err = xpcall(function() self:runSystemSwitch(job) end, debug.traceback)
-            if job.holding then
-                GameState:ReleaseSim("jump")
-                GameState:ReleaseScene("jump")
-                FrameScheduler.budgetMs = job.budget
-                job.holding = false
-            end
+            if job.chase then job.chase:holdTrail(nil) end
+            if job.holdingSim then GameState:ReleaseSim("jump") end
+            if job.holdingScene then GameState:ReleaseScene("jump") end
+            if job.started then FrameScheduler.budgetMs = job.budget end
+            job.holdingSim, job.holdingScene = false, false
             job.done, job.ok = true, done
             if done then
                 Log.Info("Jump: %s to %s in %.0f ms", tostring(from), tostring(systemId), clock:getElapsed() * 1000)
@@ -149,13 +149,21 @@ return function(LimitTheoryRedux)
         until Engine:getTime() - spoolAt >= SPOOL_SECONDS or (drive and drive:getState() == "active")
 
         -- Into the lane: the world holds still, the lane is drawn alone in the same sky.
-        job.started, job.holding = true, true
+        job.started, job.holdingSim, job.holdingScene = true, true, true
         GameState:HoldSim("jump")
         GameState:HoldScene("jump")
         FrameScheduler.budgetMs = math.max(job.budget, SaveGame.FRAME_BUDGET_MS)
         UIRouter:setCurrentPage("Jump_Transit")
         self.lane = LaneScene()
         self.lane:begin(ship, job, self:laneDrawn())
+        self:faceLane()
+        -- The chase camera stays as far behind as it was: the lane's speeds, and the next system's
+        -- limits once it is built, would pull it back.
+        local chase = self.player and self.player.controllers[Enums.CameraMode.Chase]
+        if chase and chase.holdTrail then
+            chase:holdTrail(chase.trail or 0)
+            job.chase = chase
+        end
         job.laneAt = Engine:getTime()
         job.label = "Leaving " .. (self.galaxy.systems[job.from].name or "the system")
         FrameScheduler:nextFrame()
@@ -182,6 +190,13 @@ return function(LimitTheoryRedux)
         SolarSystemVisualizer.onProgress = nil
         if not ok then error(err, 0) end
         job.fraction, job.label = 1, "Ready"
+        -- What the crossing charted of the new system, for the overlay's card.
+        local temperature = self.starEntity and self.starEntity:get(require('Modules.CelestialObjects.Components').Temperature)
+        job.charted = { star = UIPageJumpTransit.starClass(temperature and temperature:getTemperature()),
+            planets = #(self.planets or {}), belts = #(self.beltEntities or {}) }
+        -- The throat opens onto the new system, through its arrival gate; the scene runs again (the
+        -- world still holds still).
+        self:openPortal(job)
         repeat FrameScheduler:nextFrame() until Engine:getTime() - job.laneAt >= job.transitS
 
         -- Approach, then the plunge: the throat swallows the view, the overlay fades out.
@@ -190,12 +205,67 @@ return function(LimitTheoryRedux)
         repeat FrameScheduler:nextFrame() until self.lane:approached()
         job.exitAt = Engine:getTime()
         repeat FrameScheduler:nextFrame() until Engine:getTime() - job.exitAt >= UIPageJumpTransit.EXIT_SECONDS
-        -- Out of the arrival gate's mouth, into the new system: the lane ends first (it stills the
-        -- ship), then the gate carries the ship out.
+        -- Out of the arrival gate's mouth, into the new system (the plunge took the ship through it):
+        -- the lane ends first (it stills the ship), then the gate carries the ship out.
         self.lane:finish()
         self.lane = nil
         self:comeOutOfGate(ship, job.from)
         self.arrivalFadeAt = Engine:getTime()
+        -- The controls as the camera mode has them, from rest: the cursor back in the middle (in the
+        -- chase view where it is steers, and it wandered through the crossing) and no steering left.
+        if self.player then
+            self.player:setMode(self.player:getMode())
+            self.player:resetSteering()
+            local input = ship:get(require('Modules.Constructs.Components').ControlInput)
+            if input then input:clearAxes() end
+        end
+    end
+
+    --- Opens the lane's throat onto the new system (`LaneScene:portal`) at the gate that leads back to
+    --- where the ship came from, and lets the scene run again. Without such a gate the throat stays the
+    --- lane's own and the ship comes out at the system's edge.
+    ---@param job table
+    function LimitTheoryRedux:openPortal(job)
+        local gate = self.gates and self.gates[job.from]
+        if not self.lane or not gate or not GateManager:isGate(gate) then return end
+        local mouth, radius, ring = GateManager:mouthOf(gate)
+        local inward = gate:get(PhysicsComponents.RigidBody):getRigidBody():getRot():getForward()
+        if job.holdingScene then
+            GameState:ReleaseScene("jump")
+            job.holdingScene = false
+        end
+        self.lane:portal(mouth, ring, inward, radius * ARRIVAL_OUT)
+        self:faceLane()
+    end
+
+    --- Turns an orbit camera round the ship to look down the lane, behind the ship and a little above
+    --- it, as the jump starts and as the throat opens onto the new system (its angles are the world's:
+    --- left as they were, it looks at the ship from wherever it last did). The player turns it on from
+    --- there.
+    function LimitTheoryRedux:faceLane()
+        local lane = self.lane
+        if not lane or not self.player or self.player:getMode() ~= Enums.CameraMode.Orbit then return end
+        if self.player:getOrbitTarget() ~= self.playerShip then return end
+        local a, u = lane.axis, lane.up
+        local x, y, z = -a.x + u.x * 0.35, -a.y + u.y * 0.35, -a.z + u.z * 0.35
+        local l = math.sqrt(x * x + y * y + z * z)
+        if l <= 0 then return end
+        self.player:setOrbitAngles(math.atan2(x, z), math.asin(math.max(-1, math.min(1, y / l))))
+    end
+
+    --- Puts `body` at `pos`, the view going with it: a camera that keeps its own place (the free
+    --- camera) would be left behind in the system the ship left. The cameras that follow the ship
+    --- place themselves again on it.
+    ---@param body RigidBody
+    ---@param pos Position
+    function LimitTheoryRedux:moveShipTo(body, pos)
+        local from = body:getPos()
+        body:setPos(pos)
+        local view = require('Modules.Cameras.Managers.CameraManager').activeCameraTransform
+        if view then
+            local c = view:getPos()
+            view:setPos(Position(c.x + pos.x - from.x, c.y + pos.y - from.y, c.z + pos.z - from.z))
+        end
     end
 
     --- What the renderer draws in the lane: the game's entities (the ship, its parts and crew, the
@@ -250,7 +320,7 @@ return function(LimitTheoryRedux)
         local grb = gate:get(PhysicsComponents.RigidBody):getRigidBody()
         local inward = grb:getRot():getForward()
         local out = radius * ARRIVAL_OUT
-        rb:setPos(Position(mouth.x + inward.x * out, mouth.y + inward.y * out, mouth.z + inward.z * out))
+        self:moveShipTo(rb, Position(mouth.x + inward.x * out, mouth.y + inward.y * out, mouth.z + inward.z * out))
         rb:setRot(Quat.FromLookUp(inward, Vec3f(0, 1, 0)))
         local speed = require('Config.Gen.UniverseScaleConfig'):toGameUnits(ARRIVAL_SPEED_M, "starSystem")
         rb:setVelocity(Vec3f(inward.x * speed, inward.y * speed, inward.z * speed), Vec3f(0, 0, 0))
@@ -439,7 +509,7 @@ return function(LimitTheoryRedux)
         local rbCmp = ship:get(PhysicsComponents.RigidBody)
         local body = rbCmp and rbCmp:getRigidBody()
         if not body then return end
-        body:setPos(point)
+        self:moveShipTo(body, point)
         body:setRot(Quat.FromLookUp(inward, Vec3f(0, 1, 0)))
         body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
         Log.Info("Jump: the ship comes out at (%.0f, %.0f, %.0f)", point.x, point.y, point.z)

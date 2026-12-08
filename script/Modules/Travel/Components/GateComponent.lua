@@ -6,7 +6,7 @@ local Component = require("Core.ECS.Component")
 ---@class GateComponent: Component
 ---@field gateId integer The galaxy gate's id (`GalaxyGates.list`)
 ---@field toward integer The galaxy system its link leads to
----@field mouth { right: number, up: number, forward: number, radius: number } In gate radii
+---@field mouth { right: number, up: number, forward: number, radius: number, ring: number } In gate radii: `radius` the clear way through, `ring` the middle of the ring round it
 ---@field slots { right: number, up: number, forward: number }[] In gate radii, nearest the mouth first
 ---@overload fun(self: GateComponent, gateId: integer, toward: integer, mouth: table, slots: table): GateComponent subclass internal
 ---@overload fun(gateId: integer, toward: integer, mouth: table, slots: table): GateComponent subclass external

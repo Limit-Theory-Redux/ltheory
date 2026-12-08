@@ -7,6 +7,8 @@
 --
 --   LTHEORY_SWITCH_FRAMES   frames to run in each system before jumping on (default 120)
 --   LTHEORY_SWITCH_SHOTS    a folder: screenshots of the first jump's overlay (2.5 s and 6 s into it)
+--   LTHEORY_SWITCH_CAMERA   the camera mode the jumps are flown in (an Enums.CameraMode number)
+--   LTHEORY_SWITCH_ONE      1: quit after the first jump's arrival
 --                           and of the arrival
 local Scenarios = require('Config.Scenarios')
 local Registry  = require('Core.ECS.Registry')
@@ -36,6 +38,22 @@ scenario.historyYears = 100
 SystemSwitchTest.autostartScenario = scenario
 SystemSwitchTest.autostartSeed = 7
 
+--- The shots through the lane's portal (`LaneScene:portal`): as it opens, in the approach and in the
+--- plunge: sets `shot` when one is due.
+function SystemSwitchTest:portalShot()
+    local lane, job = self.lane, self.jumpJob
+    if not lane or not lane.portalAt then return end
+    self.portalShots = self.portalShots or {}
+    local due
+    if not self.portalShots[1] and lane.time - lane.portalAt >= 0.3 then due = 1
+    elseif not self.portalShots[2] and lane.approachAt and lane.time - lane.approachAt >= 1.5 then due = 2
+    elseif not self.portalShots[3] and job.exitAt and Engine:getTime() - job.exitAt >= 0.35 then due = 3
+    end
+    if not due then return end
+    self.portalShots[due] = true
+    self.shot = format("%s/portal-%d.png", SHOTS, due)
+end
+
 function SystemSwitchTest:onInit()
     Game.onInit(self)
     -- Screenshots are saved at a frame's end, which runs `captureTick` in capture mode.
@@ -47,7 +65,15 @@ function SystemSwitchTest:captureTick()
     local path = self.shot
     self.shot = nil
     self:captureSave(path)
-    Log.Info("SystemSwitchTest: saved %s", path)
+    -- Where the view is, for a shot that looks wrong: the eye's distance from the ship and the view's width.
+    local CameraManager = require('Modules.Cameras.Managers.CameraManager')
+    local eye, apart = CameraManager:getEye(), -1
+    if eye and self.playerShip then
+        local p = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+        apart = math.sqrt((p.x - eye.x) ^ 2 + (p.y - eye.y) ^ 2 + (p.z - eye.z) ^ 2)
+    end
+    Log.Info("SystemSwitchTest: saved %s (eye %.4f from the ship, fov %.1f, %s)", path, apart, CameraManager:getFov(),
+        tostring(CameraManager:getActiveCameraName()))
 end
 
 function SystemSwitchTest:check(ok, what, ...)
@@ -85,6 +111,9 @@ end
 function SystemSwitchTest:jump(to)
     self.shipId = self.playerShip.id
     self.longest = 0
+    -- The camera the jump is flown in (an `Enums.CameraMode`), when working on how each mode sees it.
+    local mode = tonumber(os.getenv('LTHEORY_SWITCH_CAMERA'))
+    if mode and self.player then self.player:setMode(mode) end
     local ok, why = self:switchSystem(to)
     self:check(ok, "the jump to system %d starts (%s)", to, tostring(why))
     if not ok then return self:finish() end
@@ -165,6 +194,7 @@ function SystemSwitchTest:onInput(data)
         elseif SHOTS and LANE_ONLY and not SHOT_TIMES[self.shotsTaken + 1] and not self.shot then
             return self:quit(Core.ExitCode.Success)
         end
+        if SHOTS and self.jumps == 1 and not self.shot then self:portalShot() end
         if self.jumpJob.done then
             self:checkArrival()
             self.phase, self.frames = self.target == self.home and "back" or "away", 0
@@ -175,6 +205,10 @@ function SystemSwitchTest:onInput(data)
     self.frames = (self.frames or 0) + 1
     if SHOTS and self.phase == "away" and self.frames == 15 then self.shot = SHOTS .. "/arrival-1.png" end
     if SHOTS and self.phase == "away" and self.frames == 90 then self.shot = SHOTS .. "/arrival-2.png" end
+    -- Only the first jump, when working on how it looks.
+    if os.getenv('LTHEORY_SWITCH_ONE') == '1' and self.phase == "away" and self.frames == 100 then
+        return self:quit(Core.ExitCode.Success)
+    end
     if self.frames < FRAMES then return end
 
     if not self.phase then
