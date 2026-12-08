@@ -112,10 +112,17 @@ function HudShareTest:onInit()
     check(none == nil and why:find("^It isn't a HUD this game can read"), "not a HUD")
     none, why = HudShare.read(string.rep(" ", HudShare.MAX_TEXT) .. oneText)
     check(none == nil and why:find("too long"), "text over MAX_TEXT isn't read")
-    local odd = oneText:gsub('element = "speed%-tape"', 'element = "mod.digital-speed"')
+    local odd = oneText:gsub('element = "speed%-tape"', 'element = "digital-speed"')
     local withNotes = HudShare.read(odd, "odd.toml", true)
-    check(withNotes and anyNote(withNotes.notes, "no HUD element mod.digital%-speed"),
+    check(withNotes and anyNote(withNotes.notes, "no HUD element digital%-speed"),
         "what the check leaves out is kept as notes")
+    local modded = HudShare.read((oneText:gsub('element = "speed%-tape"', 'element = "kestrel.digital-speed"')),
+        "modded.toml", true)
+    local keptItem
+    for _, item in ipairs(modded and modded.profile.modes.combat.items or {}) do
+        if item.element == "kestrel.digital-speed" then keptItem = item end
+    end
+    check(keptItem and not anyNote(modded.notes, "kestrel"), "a mod's element the game hasn't is kept, not left out")
 
     -- importing into the HUD: a changed Combat and a new Dogfight
     local before = HudProfile.snapshot()

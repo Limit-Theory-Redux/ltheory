@@ -42,7 +42,10 @@
 -- An item's place is an anchor and a point on the 1920 x 1080 reference, with a
 -- size and a text size; an element that follows things in space has no place.
 -- Its show is "always", "popup" (while it has news, and the popup time after)
--- or "hidden"; its opacity, how much it shows at most.
+-- or "hidden"; its opacity, how much it shows at most. After those come the
+-- element's options, by key (HudOptions; a colour as "#rrggbb"). Every mode
+-- lists the built-in elements; a mod's element is listed in the modes it was
+-- added to (HudProfileItems), and kept, not drawn, while it isn't on (HudMods).
 --
 -- The rules: `conditions` are named rules other rules can use, `rules` are
 -- tried in order, the first that holds (or held less than `hold` seconds ago)
@@ -72,6 +75,8 @@ local ComponentState = require("UI.HmGui.UICore.ComponentState")
 local ComponentTree = require("UI.HmGui.UICore.ComponentTree")
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudModeIcons = require("UI.HmGui.Components.Hud.HudModeIcons")
+local HudMods = require("UI.HmGui.Components.Hud.HudMods")
+local HudOptions = require("UI.HmGui.Components.Hud.HudOptions")
 local HudPresets = require("UI.HmGui.Components.Hud.HudPresets")
 local HudProfileCheck = require("UI.HmGui.Components.Hud.HudProfileCheck")
 
@@ -183,8 +188,9 @@ end
 -- `unreadable` while hud.toml can't be read as text, so it's left alone;
 -- `previous`, the mode in use before the last switch (for `back`).
 local current, dirty, brokenText, unreadable, previous = nil, false, nil, false, nil
--- How many changes the profile in use has had (see `keep`)
-local edits = 0
+-- How many changes the profile in use has had (see `keep`), and the mods'
+-- elements' generation it was checked with (HudMods)
+local edits, modsChecked = 0, nil
 
 --- Marks the profile in use as changed from its preset, to be written at the
 --- next save. Every change to the profile in use calls it, or replaces the
@@ -194,12 +200,29 @@ local function changed()
     current.changed, dirty, edits = true, true, edits + 1
 end
 
+--- Marks the profile in use as changed, for code that changes its items
+--- itself (HudProfileItems).
+function HudProfile.markChanged()
+    changed()
+end
+
+--- Checks the profile in use again after mods' elements were turned on or
+--- off: the items of those turned on are tidied as theirs (HudProfileCheck).
+local function recheck()
+    local profile = HudProfile.validate(current, { quiet = true })
+    if profile then current, edits = profile, edits + 1 end
+end
+
 --- The profile in use: hud.toml's, read once (its preset becomes the pick),
 --- else the picked preset's; a later pick of another preset starts it over.
 --- The file is written only when the profile changes, so a hand-edited one
---- keeps its comments and layout until then.
+--- keeps its comments and layout until then. The mods' elements are loaded
+--- before it's first read (HudMods).
 ---@return table
 function HudProfile.current()
+    HudMods.ensure()
+    if current and modsChecked ~= HudMods.generation() then recheck() end
+    modsChecked = HudMods.generation()
     local picked = HudPresets.has(GameState.ui.hudPreset) and GameState.ui.hudPreset or HudProfile.DEFAULT_PRESET
     if not current then
         local profile, problem, text = HudProfile.read()
@@ -678,8 +701,8 @@ local kept = setmetatable({}, { __mode = "k" })
 
 --- Keeps `elements` (from `HudElement.create`) as mode `modeId` (default: the
 --- mode in use) has them: sets each one's fields (when it shows, its place,
---- size, text size and opacity) from its item, or hides one the mode doesn't
---- list. Call it every frame before they update: it sets them again only when
+--- size, text size, opacity and options) from its item, or hides one the mode
+--- doesn't list. Call it every frame before they update: it sets them again only when
 --- the profile, the mode or an item changed since the last call for that list.
 --- Fields set another way in between (a view's `applyOverrides`, which resets
 --- them all) stay as they are until then: don't override the fields of a list
@@ -703,6 +726,9 @@ function HudProfile.keep(elements, modeId)
             fields = {}
             for key, value in pairs(item) do
                 if key ~= "element" then fields[key] = value end
+            end
+            for _, field in ipairs(HudElement.declarationOf(element).options) do
+                if fields[field.key] ~= nil then fields[field.key] = HudOptions.value(field, fields[field.key]) end
             end
         end
         values[elementId] = fields

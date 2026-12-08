@@ -15,17 +15,20 @@
 --       box = { -490, -214, -344, 206 }, -- where it draws round its home at size 1 (left, top, right, bottom)
 --       text = true,              -- it has text of its own
 --       news = { "speed" },       -- the HUD feeds' events that give it news
---       fields = {},              -- its own fields, each with a `default` (not saved or edited yet)
+--       fields = {},              -- its options: its own fields, each with a `default` (HudOptions)
 --       new = function(options) return element end,
 --   }
 --
 -- `define` puts the fields every element has in front of its own: when it shows
 -- (`show`), its place (`anchor`, `x`, `y`; not for an element that follows
 -- things in space), its size or, for a line of text, its text size (`size`,
--- `text`), and its `opacity`. `options` are what the code that makes an element
--- passes to `new`, not the player's. An element type's own fields stay at their
--- `default`: hud.toml doesn't keep them and the layout editor doesn't show them
--- yet. `kind`, `reads` and `text` describe the element; nothing reads them yet.
+-- `text`), and its `opacity`. The argument `options` of `new` is what the code
+-- that makes an element passes, not the player's. An element type's own fields
+-- are its options, which the player sets: hud.toml keeps them in its items and
+-- Edit HUD's inspector shows them. `kind` groups element types for the player
+-- (Edit HUD's Add and Replace); `reads` and `text` describe the element.
+-- A mod's element types are defined and forgotten (`undefine`) while the game
+-- runs, as the player turns them on and off (HudMods).
 --
 -- An element (`create`) is a component for a view (UIView:addContent): its id is
 -- its type's, its state holds those fields, and the HUD profile's mode sets them
@@ -68,10 +71,10 @@ HudElement.ANCHORS = ANCHORS
 local REF_W, REF_H = 1920, 1080
 
 ---@class HudElementDeclaration
----@field id string unique, lowercase with dashes
+---@field id string unique, lowercase with dashes; a mod's element's is "<mod>.<element>" (HudMods)
 ---@field name string what the player reads
 ---@field about string what it shows, in a sentence for the player
----@field kind string what it shows, in a word (it describes the element)
+---@field kind string what it shows, in a word: Edit HUD's Add and Replace group element types by it
 ---@field reads string[] the HUD feeds it draws from (it describes the element)
 ---@field anchor string a key of `HudElement.ANCHORS`, or "world" for an element that follows things in space
 ---@field home number[]|nil its default point on the 1920 x 1080 reference (none for "world")
@@ -81,6 +84,7 @@ local REF_W, REF_H = 1920, 1080
 ---@field text boolean it has text of its own (it describes the element)
 ---@field news string[] the HUD feeds' events that give it news (see HudFeeds)
 ---@field fields table[] the fields an editor shows, in order (see UICore.ComponentState)
+---@field options table[] its own fields, the last of `fields` (see HudOptions)
 
 ---@class HudPlace
 ---@field anchor string
@@ -142,7 +146,8 @@ end
 local registry, order = {}, {}
 
 --- Defines an element type: its declaration, with `new(options)`, the
---- constructor of what it draws.
+--- constructor of what it draws. Its own fields (`fields`) are its options
+--- (`options` after this; see HudOptions), after the fields every element has.
 ---@param def table
 function HudElement.define(def)
     assert(type(def.id) == "string" and not registry[def.id], "HudElement: missing or repeated id")
@@ -152,11 +157,31 @@ function HudElement.define(def)
     def.reads, def.text = def.reads or {}, def.text == true
     def.news, def.about = def.news or {}, def.about or def.name
     def.sizedBy = def.sizedBy == "text" and "text" or "size"
-    local fields = standardFields(def)
-    for _, field in ipairs(def.fields or {}) do fields[#fields + 1] = field end
+    local fields, standard = standardFields(def), {}
+    for _, field in ipairs(fields) do standard[field.key] = true end
+    def.options = def.fields or {}
+    for _, field in ipairs(def.options) do
+        assert(not standard[field.key], "HudElement " .. def.id .. ": its option " .. field.key .. " is taken")
+        fields[#fields + 1] = field
+    end
     def.fields = fields
     registry[def.id] = def
     order[#order + 1] = def.id
+end
+
+--- Forgets element type `id` (a mod's element turned off): elements made from
+--- it still draw, but no new ones are made and a HUD profile keeps its items
+--- without drawing them (HudProfileCheck).
+---@param id string
+function HudElement.undefine(id)
+    if not registry[id] then return end
+    registry[id] = nil
+    for i, other in ipairs(order) do
+        if other == id then
+            table.remove(order, i)
+            break
+        end
+    end
 end
 
 --- The declaration of element type `id` (with its constructor), or nil.

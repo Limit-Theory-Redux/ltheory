@@ -4,6 +4,8 @@
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudModeIcons = require("UI.HmGui.Components.Hud.HudModeIcons")
+local HudMods = require("UI.HmGui.Components.Hud.HudMods")
+local HudOptions = require("UI.HmGui.Components.Hud.HudOptions")
 local HudPresets = require("UI.HmGui.Components.Hud.HudPresets")
 local HudRules = require("UI.HmGui.Components.Hud.HudRules")
 
@@ -69,25 +71,60 @@ local function takePlace(item, src)
     item.text = number(src.text, LIMITS.text[1], LIMITS.text[2], item.text)
 end
 
+--- An item of element type `def` in mode `id`, from `item` (a file's) shown
+--- as `show`: its place and opacity kept in range, its options (HudOptions)
+--- as they can be or else left out, at their defaults, with a warning.
+local function cleanItem(def, item, show, id)
+    local clean = HudPresets.defaultItem(def.id, show)
+    if clean.anchor then takePlace(clean, item) end
+    clean.opacity = number(item.opacity, LIMITS.opacity[1], LIMITS.opacity[2], 1)
+    for _, field in ipairs(def.options) do
+        if item[field.key] ~= nil then
+            local value, problem = HudOptions.value(field, item[field.key])
+            if value == nil then
+                warn("mode %s: %s's %s is %s; left at its default", id, def.id, field.key, problem)
+            else
+                clean[field.key] = HudOptions.fileValue(value)
+            end
+        end
+    end
+    return clean
+end
+
+--- An item of a mod's element that isn't on: its plain values kept as they
+--- are, so it comes back as it was when the element is on again.
+local function keptItem(item)
+    local kept = {}
+    for key, value in pairs(item) do
+        local kind = type(value)
+        if type(key) == "string" and (kind == "string" or kind == "number" or kind == "boolean") then
+            kept[key] = value
+        end
+    end
+    kept.show = SHOWS[kept.show] and kept.show or "always"
+    return kept
+end
+
 --- Mode `id`'s items checked: unknown elements, repeats and malformed items
 --- left out with a warning, numbers kept in range, and a missing show or
---- element as preset `preset` has it in that mode.
+--- element as preset `preset` has it in that mode. A mod's element that isn't
+--- on keeps its item, not drawn (`keptItem`).
 local function checkItems(preset, id, list)
     local items, listed = {}, {}
     for _, item in ipairs(list) do
-        local def = type(item) == "table" and HudElement.declaration(item.element)
-        if not def then
-            local name = type(item) == "table" and item.element
-            warn("mode %s: no HUD element %s; left out", id, tostring(name))
-        elseif listed[item.element] then
-            warn("mode %s: HUD element %s listed again; left out", id, item.element)
+        local element = type(item) == "table" and item.element
+        local def = HudElement.declaration(element)
+        if listed[element] then
+            warn("mode %s: HUD element %s listed again; left out", id, element)
+        elseif def then
+            listed[element] = true
+            local show = SHOWS[item.show] and item.show or HudPresets.show(preset, id, element)
+            items[#items + 1] = cleanItem(def, item, show, id)
+        elseif HudMods.isModId(element) then
+            listed[element] = true
+            items[#items + 1] = keptItem(item)
         else
-            listed[item.element] = true
-            local show = SHOWS[item.show] and item.show or HudPresets.show(preset, id, item.element)
-            local clean = HudPresets.defaultItem(item.element, show)
-            if clean.anchor then takePlace(clean, item) end
-            clean.opacity = number(item.opacity, LIMITS.opacity[1], LIMITS.opacity[2], 1)
-            items[#items + 1] = clean
+            warn("mode %s: no HUD element %s; left out", id, tostring(element))
         end
     end
     for _, element in ipairs(ELEMENTS) do

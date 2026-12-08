@@ -1,0 +1,36 @@
+# The element's declaration: what Edit HUD shows and checks (see doc/script/hud-mods.md).
+name = "Bar speedometer"
+kind = "speed"
+about = "Your speed as a bar, left of the reticle."
+feeds = 1
+reads = ["flight"]
+news = ["speed"]
+text = true
+
+# Its default place: anchored to the middle of the screen, 288 px from the left
+# of a 1920 x 1080 screen, and where it draws round that point at size 1.
+anchor = "mc"
+home = [288, 540]
+box = [-60, -190, 60, 190]
+
+# What the player sets in Edit HUD; each option's type picks its control.
+[[options]]
+key = "ticks"
+name = "Tick marks"
+type = "boolean"
+default = true
+
+[[options]]
+key = "width"
+name = "Width"
+type = "number"
+min = 8
+max = 32
+step = 1
+default = 18
+
+[[options]]
+key = "color"
+name = "Colour"
+type = "color"
+default = "#33d1ff"
