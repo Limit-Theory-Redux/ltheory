@@ -2,7 +2,7 @@
 -- player's ship at the shipyard with credits to spend, buys a hauler and a fighter (the test stocks
 -- the yard's hulls) and some cargo, then opens each built docked screen in turn (Commodities, Cargo
 -- hold, Fleets, Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global
--- market, Data & intel, Cartographics), drawing each for a while, and
+-- market, Data & intel, Cartographic Agency), drawing each for a while, and
 -- checks that each draws (no Lua error ends the run) and shows what it should; an operation whose step
 -- names the hauler assigns it while it runs, and the ledger books the ships bought; an Escort task fails
 -- when the ship is lost, and an emptied operations library isn't seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a
@@ -38,7 +38,7 @@ local SHOTS = os.getenv('LTHEORY_DOCKED_SHOTS')
 local STEP_S = 300
 local SCREEN_FRAMES = 40
 local SCREENS = { "Commodities", "Cargo hold", "Fleets", "Projects", "Contracts", "Shipyard", "Factions", "Finances",
-    "Ship overview", "Loadout", "Global market", "Data & intel", "Cartographics" }
+    "Ship overview", "Loadout", "Global market", "Data & intel", "Cartographic Agency" }
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end

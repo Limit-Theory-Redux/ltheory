@@ -72,7 +72,7 @@ function DiscoveryRenderSystem:onDiscovered(e)
     if e.first and e.level >= Level.Surveyed and e.how ~= "start" then
         self.cards[#self.cards + 1] = {
             eyebrow = "FIRST DISCOVERY", title = nameOfEvent(e),
-            text = string.format("%s · %s · sell the data at a cartographics desk", DiscoveryThings.kindName(e.what, e.entity),
+            text = string.format("%s · %s · sell the data at a cartographic agency", DiscoveryThings.kindName(e.what, e.entity),
                 DiscoveryDefs.levelName(e.level)),
         }
     elseif e.what == "signal" and e.level == Level.Located and e.how ~= "start" then
@@ -192,7 +192,7 @@ function DiscoveryRenderSystem:drawStrip(w, h)
     local key = ControlsHelp.keysOf(ShipActions.SystemScan)
     local head = charge and "SCANNING" or cooldown > 0 and string.format("SCAN READY IN %.0f s", math.ceil(cooldown))
         or (key .. "  SYSTEM SCAN")
-    MapStyle.text("DISCOVERY", 10, ix, y + 8 * k, iw, 14 * k, C.Ink3, 1, F.Semibold)
+    MapStyle.text("EXPLORATION", 10, ix, y + 8 * k, iw, 14 * k, C.Ink3, 1, F.Semibold)
     MapStyle.text(head, 10, ix, y + 8 * k, iw, 14 * k, SIGNAL, 1, F.Number, 1)
     if charge then bar(ix, y + 24 * k, iw, 2 * k, charge, 1) end
     MapStyle.text(self:countsText() or "Scan to count the system's bodies and signals", 12, ix, y + 28 * k, iw, 16 * k,

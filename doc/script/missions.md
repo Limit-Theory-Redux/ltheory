@@ -249,8 +249,8 @@ their outcome.
    the Missions panel; on by default, off in Settings > HUD > Tutorials.
 6. **What the player finds** (`DiscoveryMissions`). A find offers what to do with it: chart the
    system after the first find (scan, then locate two signals), investigate a heard signal (pinpoint,
-   then survey it), survey a located body (and sell the data at a known station's cartographics
-   desk), find a place a find told of, answer a distress call before it fades. At most three run at
+   then survey it), survey a located body (and sell the data at a known station's cartographic
+   agency), find a place a find told of, answer a distress call before it fades. At most three run at
    once; each lapses when the player leaves it behind untaken (`range`).
 
 Rewards are what the world pays (a contract's pay, a recovery's fee a unit, a market price);

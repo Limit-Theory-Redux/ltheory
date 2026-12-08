@@ -10,7 +10,7 @@ local Level, Prices = DiscoveryDefs.Level, DiscoveryDefs.Prices
 
 -- Design: doc/script/discovery.md
 
----A station's cartographics desk: it buys the data the player gathered (surveyed and mapped things,
+---A station's cartographic agency: it buys the data the player gathered (surveyed and mapped things,
 ---not data bought or told, each level once, a first discovery for more) and sells charts of the live
 ---system (its bodies and stations located, or surveyed) and the outlines of the systems linked to one
 ---the player knows.
@@ -99,7 +99,7 @@ function Cartographics.sellAll(station)
     end
     if total <= 0 then return 0, 0 end
     local accounts, acct = account()
-    accounts:deposit(acct, total, "discovery")
+    accounts:deposit(acct, total, "exploration")
     Knowledge.version = Knowledge.version + 1
     WorldEvents:report("DataSold", { station = station, credits = total, count = #rows })
     return total, #rows
@@ -151,7 +151,7 @@ function Cartographics.buy(kind)
     local teaches = Cartographics.chartOf(kind)
     if #teaches == 0 then return false, 0 end
     local accounts, acct = account()
-    if not accounts:withdraw(acct, Cartographics.chartPrice(kind), "discovery") then return false, 0 end
+    if not accounts:withdraw(acct, Cartographics.chartPrice(kind), "exploration") then return false, 0 end
     for _, t in ipairs(teaches) do Knowledge:learn(t.space, t.key, t.level, "bought", t.what, { entity = t.entity }) end
     return true, #teaches
 end

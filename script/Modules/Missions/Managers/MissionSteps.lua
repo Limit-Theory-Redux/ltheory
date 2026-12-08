@@ -342,7 +342,7 @@ MissionSteps.register("Resolve", {
     text = "Locate {count} signals",
 })
 
--- The player sold exploration data at a role's cartographics desk (at any station without a role).
+-- The player sold exploration data at a role's cartographic agency (at any station without a role).
 MissionSteps.register("SellData", {
     events = { "DataSold" },
     heard = function(step, view, _, e)

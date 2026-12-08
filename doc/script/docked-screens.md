@@ -140,7 +140,7 @@ operation's log.
 - **Data & intel** (`PlayerIntel:stations`, `:hotspots`): the markets by distance, with owner,
   threat and items traded, and the danger hotspots, the most dangerous first. With discovery on, only
   the stations the player knows.
-- **Cartographics** (`Cartographics`): the exploration data the player can sell, by kind, with SELL
+- **Cartographic Agency** (`CartographicAgency`, data from `Cartographics`): the exploration data the player can sell, by kind, with SELL
   ALL; charts to buy (the system's bodies, its stations, the outlines of the systems next to the
   known ones); the player's first discoveries. With discovery off it says so (`doc/script/discovery.md`).
 

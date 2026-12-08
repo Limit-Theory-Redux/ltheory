@@ -1,6 +1,6 @@
--- The Cartographics screen of the docked station screens (doc/script/discovery.md): the exploration
+-- The Cartographic Agency screen of the docked station screens (doc/script/discovery.md): the exploration
 -- data the player can sell here (surveyed and mapped things, a first discovery for more), with a
--- button that sells it all; the charts the desk sells (the system's bodies and stations located or
+-- button that sells it all; the charts the agency sells (the system's bodies and stations located or
 -- surveyed, the outlines of the systems round the ones the player knows); and the player's first
 -- discoveries. Data: `Cartographics`, read again every `REFRESH_FRAMES` draws. With discovery off
 -- there is nothing to find, and it says so.
@@ -39,7 +39,7 @@ local function drawSell(ctx)
     local total = 0
     for _, row in ipairs(cache.rows) do total = total + row.price end
     Style.beginPanel(nil, nil)
-    Style.panelHead("Sell data", string.format("%d entries", #cache.rows), function()
+    Style.panelHead("Sell survey data", string.format("%d entries", #cache.rows), function()
         Style.money(total, 15, total > 0 and C.UpInk or C.Ink3)
     end)
     if #cache.rows == 0 then
@@ -77,7 +77,7 @@ local function drawSell(ctx)
     Style.fill()
     if Style.button("SELL ALL", 140, 32, total > 0 and Style.Button.Primary or Style.Button.Off, 13) and total > 0 then
         local paid, count = Cartographics.sellAll(ctx.station)
-        ctx.notify(string.format("Sold %d entries of exploration data for %s cr", count, Style.thousands(paid)))
+        ctx.notify(string.format("The agency bought %d survey records for %s cr", count, Style.thousands(paid)))
         cache.left = 0
     end
     Gui:endContainer()
@@ -125,13 +125,13 @@ local function drawBuy(ctx)
     Style.endPanel()
 end
 
----Draws the Cartographics screen into the content area.
+---Draws the Cartographic Agency screen into the content area.
 ---@param ctx DockedContext
 function CartographicsScreen.draw(ctx)
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(16)
-    Style.text("CARTOGRAPHICS", 22, C.Ink, F.Semibold)
+    Style.text("CARTOGRAPHIC AGENCY", 22, C.Ink, F.Semibold)
     if not Knowledge:enabled() then
         Style.wrapped("Everything is charted in this game: discovery is off (New Game, Known Space).", 14, C.Ink2, F.Regular, 800)
         Gui:endContainer()

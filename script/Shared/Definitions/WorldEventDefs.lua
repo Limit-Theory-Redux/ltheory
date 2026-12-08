@@ -21,7 +21,7 @@
 ---| "PlayerUsed"     the player used an action or opened a screen (`action` names it)
 ---| "Discovered"     what the player knows of a thing rose (`Knowledge`): `space` and `key` name it, `level` is its new level
 ---| "SystemScanned"  the player's system scan swept the system (`found` things newly detected)
----| "DataSold"       the player sold exploration data at a station's cartographics desk
+---| "DataSold"       the player sold exploration data at a station's cartographic agency
 
 ---@type table<WorldEventKind, table<string, string>>
 return {

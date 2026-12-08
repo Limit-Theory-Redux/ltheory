@@ -38,7 +38,7 @@ local OUTCOMES = {
     skipped = "TUTORIAL SKIPPED", closed = "CONTRACT CLOSED", cold = "THE TRAIL WENT COLD", lapsed = "OFFER LAPSED",
 }
 
-local SOURCES = { tutorial = "TUTORIAL", lead = "LEAD", contract = "CONTRACT", discovery = "DISCOVERY" }
+local SOURCES = { tutorial = "TUTORIAL", lead = "LEAD", contract = "CONTRACT", discovery = "EXPLORATION" }
 
 ---The eyebrow of a mission of `source`.
 ---@param source string

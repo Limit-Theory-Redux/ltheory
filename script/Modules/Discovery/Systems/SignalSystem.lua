@@ -15,7 +15,7 @@ local Level = DiscoveryDefs.Level
 
 ---Places the live system's signals and ends the transient ones:
 --- - once per game, from the seed and the history: the system's remnants (ruins, wreckage,
----   battlefields), a data cache or two, a beacon, and a faction's cradle landmark;
+---   battlefields), a hidden cache or two, a beacon, and a faction's founding site;
 --- - while the game runs, a distress call where a ship is lost, which ends after a while.
 ---When the player maps a signal (`Discovered` at mapped) it is examined: what it holds is given (its
 ---credits paid, a place it points at told) and `Examined` is reported. A save keeps the signals.
@@ -30,8 +30,8 @@ local DISTRESS_S, MAX_DISTRESS = 600, 3
 
 -- What a signal is called once surveyed, and once located, by kind.
 local KIND_NAMES = {
-    ruins = "Ruins", wreckage = "Wreck field", battlefield = "Battlefield", cache = "Data cache",
-    beacon = "Beacon", cradle = "Landmark", distress = "Distress call",
+    ruins = "Ruins", wreckage = "Wreck field", battlefield = "Battlefield", cache = "Hidden cache",
+    beacon = "Beacon", cradle = "Founding site", distress = "Distress call",
 }
 
 function SignalSystem:registerVars()
@@ -169,7 +169,7 @@ function SignalSystem:place(seed, here, model)
     local caches = {}
     for i = 1, rng:getInt(2, 3) do
         local x, y, z = openPlace(rng, reach, origin, 0.3, 0.95)
-        caches[i] = put("Data cache", {
+        caches[i] = put("Hidden cache", {
             kind = "cache", x = x, y = y, z = z, radius = reach * 0.001, strength = 0.25,
             holds = { credits = rng:getInt(800, 2400), log = "A sealed cache of survey data and credits." },
         })
@@ -249,7 +249,7 @@ function SignalSystem:examine(entity)
     local holds = signal.holds or {}
     if (holds.credits or 0) > 0 then
         local AccountManager = require("Modules.Economy.Managers.AccountManager")
-        AccountManager:deposit(AccountManager:accountOf(PlayerManager:getPlayer()), holds.credits, "discovery")
+        AccountManager:deposit(AccountManager:accountOf(PlayerManager:getPlayer()), holds.credits, "exploration")
     end
     local target = holds.pointsAt and Entity(holds.pointsAt)
     local pointed = target and Registry:hasEntity(target) and target:get(Discovery.Signal)

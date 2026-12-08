@@ -45,15 +45,15 @@ MissionDefs.register({
 
 MissionDefs.register({
     id = "SurveyBody", source = "discovery", title = "Survey {body}",
-    text = "Map it up close; a cartographics desk pays for the data.",
+    text = "Map it up close; a cartographic agency pays for the data.",
     roles = {
         { name = "body", keep = true, select = { kind = "body", known = "located" } },
-        { name = "desk", optional = true, rebind = true, select = { kind = "station", known = "surveyed",
+        { name = "agency", optional = true, rebind = true, select = { kind = "station", known = "surveyed",
             where = { { "hostileToPlayer", is = false } }, near = { role = "body" }, order = "nearest" } },
     },
     steps = {
         { kind = "Survey", role = "body", level = "mapped", text = "Map {body} up close" },
-        { kind = "SellData", role = "desk", hidden = true, text = "Sell the data at {desk}'s cartographics desk" },
+        { kind = "SellData", role = "agency", hidden = true, text = "Sell the data to the cartographic agency at {agency}" },
     },
     range = { role = "body", offer = 0.35, graceS = 120 },
 })

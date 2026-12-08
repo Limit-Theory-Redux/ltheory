@@ -3,11 +3,11 @@
 The player starts knowing little, and what they know grows as they fly, scan, survey, examine and
 buy data. The map, the flight HUD, the world labels, the docked screens and the missions show only
 what is known. Exploration is a loop the player can work at and be paid for: arrive, scan the
-system, pinpoint what was heard, fly close to survey it, sell the data at a cartographics desk.
+system, pinpoint what was heard, fly close to survey it, sell the data at a cartographic agency.
 
 Code: `script/Modules/Discovery`, `script/Shared/Definitions/DiscoveryDefs.lua` (every number below),
 `script/Modules/UI/Systems/DiscoveryRenderSystem.lua`, `script/Modules/Missions/Sources/DiscoveryMissions.lua`,
-`script/UI/HmGui/Views/Gameplay/Docked/Cartographics.lua`.
+`script/UI/HmGui/Views/Gameplay/Docked/CartographicAgency.lua`.
 
 ## Knowledge
 
@@ -43,7 +43,7 @@ says nothing (`scenario.knowledge`); New Game asks (**Known Space**, `GameState.
 
 | Start | Known at the start |
 |---|---|
-| Home (default) | the star, the home planet and its stations (Surveyed) |
+| Homeworld (default) | the star, the home planet and its stations (Surveyed) |
 | Home system | every body and station of the start system |
 | Charted space | also the galaxy systems the home faction holds (charted) |
 | Everything | discovery off |
@@ -64,7 +64,7 @@ discovery feels; a body's ranges also grow with its size against the system's me
   within `Resolve.range` for `Resolve.holdS` seconds Locates it.
 - **Survey.** Staying within a located thing's `survey` distance (in its own radii) for `surveyS`
   seconds Surveys it, and `mapS` more Maps it. Docking at a station Surveys it.
-- **Bought and told.** A cartographics desk sells charts (below); an examined signal can tell where
+- **Bought and told.** A cartographic agency sells charts (below); an examined signal can tell where
   another is (Detected, `told`).
 
 The HUD strip at the bottom left shows the scan's state, the counts and the survey or resolve
@@ -79,19 +79,19 @@ per game, from the seed and the history:
 
 - **Remnants** the history left in the live system: ruins near a planet, wreckage and battlefields
   in the open, with credits and a log;
-- **a cradle landmark**, where the history began, when it began here;
-- **caches**, some of which a ruin's log points at;
+- **a founding site**, where the history began, when it began here;
+- **hidden caches**, some of which a ruin's log points at;
 - **a beacon**, most of the time.
 
 A ship lost in the system calls for help: a **distress** signal that ends after a while
 (`DISTRESS_S`). Mapping a signal examines it: its credits are paid, its log is read and the place it
 points at is told. Reports `Examined`.
 
-## Selling data
+## Selling data: the Cartographic Agency
 
 Every record the player gathered themself (`passive`, `scan`, `resolve`, `survey`, `docked`) is
 worth its kind's price at its level, less what was already sold of it, more for a first discovery
-(`FirstBonus`). The docked **Cartographics** screen sells it all (`DataSold`), buys charts (the
+(`FirstBonus`). The docked **Cartographic Agency** screen sells it all (`DataSold`), buys charts (the
 system's bodies located, or its stations surveyed, or the outlines of the systems linked to the
 known ones) and lists the player's first discoveries.
 
@@ -127,7 +127,7 @@ record of something the load does not bring back (a storm) is dropped.
 - `Testbeds/Discovery`: the default scenario knowing only home, with F4 (a ship lost nearby: a
   distress call) and R (move next to the nearest unmapped find). `LTHEORY_DISCOVERY_SHOTS=<dir>`
   runs a script that saves the flight view, the map, a scan, the galaxy, a survey and the
-  cartographics desk.
+  cartographic agency.
 
 ## Not now
 

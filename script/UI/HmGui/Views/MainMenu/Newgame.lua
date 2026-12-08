@@ -304,7 +304,7 @@ NewgameView:addContent(UIComponent.MenuScreen {
                 UIComponent.MenuDropdown {
                     x = 305, y = 460, w = FIELD_W,
                     toolTip = (function()
-                        local lines = { "What you know when the game starts. The rest is found by flying, scanning (H)\nand surveying, or bought at a cartographics desk." }
+                        local lines = { "What you know when the game starts. The rest is found by flying, scanning (H)\nand surveying, or bought from a cartographic agency." }
                         for _, k in ipairs(DiscoveryDefs.StartKnowledge) do lines[#lines + 1] = k.name .. ": " .. k.text end
                         return table.concat(lines, "\n")
                     end)(),

@@ -1,6 +1,6 @@
 -- What the player can know of the world and how it is found (doc/script/discovery.md): the levels of
 -- knowledge, what the player knows when a game starts, the ranges of passive detection, the system
--- scan, resolving and surveying, and what data sells for at a cartographics desk.
+-- scan, resolving and surveying, and what data sells for at a cartographic agency.
 --
 -- Ranges are fractions of the system's reach (how far its farthest body or belt lies from its star),
 -- so they hold in a small system and a wide one alike; a body's own ranges grow with its size.
@@ -24,7 +24,7 @@ DiscoveryDefs.LevelNames = { [0] = "Unknown", "Detected", "Located", "Surveyed",
 ---discovery off: every thing reads as mapped (the testbeds and games before discovery).
 ---@type { id: string, name: string, text: string }[]
 DiscoveryDefs.StartKnowledge = {
-    { id = "home", name = "Home only", text = "The start system's star, your start planet and its stations." },
+    { id = "home", name = "Homeworld", text = "The start system's star, your start planet and its stations." },
     { id = "system", name = "Home system", text = "Every body and station of the start system." },
     { id = "charted", name = "Charted space", text = "The start system, and where its holder's systems are." },
     { id = "everything", name = "Everything", text = "Discovery off: everything is known." },
@@ -63,7 +63,7 @@ DiscoveryDefs.ContactRange = 0.08
 ---The slow clock of passive detection and surveying, in seconds.
 DiscoveryDefs.TickS = 1
 
----What a cartographics desk pays for data the player gathered (not bought or told), by thing and
+---What a cartographic agency pays for data the player gathered (not bought or told), by thing and
 ---level; a first discovery pays `firstBonus` times more. A thing's data sells once.
 DiscoveryDefs.Prices = {
     star = { [3] = 300, [4] = 900 },
@@ -77,7 +77,7 @@ DiscoveryDefs.Prices = {
 }
 DiscoveryDefs.FirstBonus = 1.5
 
----What a cartographics desk asks for its charts: the live system's bodies and stations, located
+---What a cartographic agency asks for its charts: the live system's bodies and stations, located
 ---(`chart`) or surveyed (`survey`), and the outlines of the systems linked to one the player knows.
 DiscoveryDefs.ChartPrices = { chart = 1200, survey = 4000, outlines = 800 }
 
