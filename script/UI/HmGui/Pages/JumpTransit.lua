@@ -1,0 +1,202 @@
+---@type UIPage
+local JumpTransit = UICore.Page {
+    name = "Jump_Transit"
+}
+
+-- Its backdrop is its own: nothing dims it.
+JumpTransit.noDarken = true
+
+local SaveGame = require("Core.Save.SaveGame")
+local DrawEx = require("UI.DrawEx")
+
+-- What the player sees while their ship crosses to another star system (`LimitTheoryRedux:switchSystem`):
+-- no loading screen, a minimal overlay in the game's UI language (the docked screens' and the loading
+-- screen's type and palette) over the crossing. At the centre the destination's name fades in, large,
+-- with a line under it (its cluster and region, who holds it), and a few facts of it fade through one
+-- after another; at the bottom a thin progress line says how far the crossing is. Before the exit it
+-- all fades out. Behind it the wormhole: a tunnel of light that tears open, rushes past and blooms out
+-- at its end (fragment/effect/wormhole.glsl).
+-- Design: ai/inter-system-travel.md, section 3.2
+
+---@param hex string "rrggbb"
+---@param alpha number|nil
+---@return Color
+local function rgb(hex, alpha)
+    return Color(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255,
+        tonumber(hex:sub(5, 6), 16) / 255, alpha or 1)
+end
+
+-- The palette and type of the docked screens and the loading screen.
+local UI = {
+    Void = rgb("06090d"),
+    Line = Color(150 / 255, 180 / 255, 214 / 255, 0.24),
+    Ink = rgb("e3eaf2"),
+    Ink2 = rgb("a2b1c3"),
+    Ink3 = rgb("71819a"),
+    Holo = rgb("4aa3ff"),
+}
+local FONT = { Regular = "Unageo-Regular", Semibold = "Unageo-Semibold", Number = "ShareTechMono" }
+
+-- The title: seconds after the jump it starts to fade in, and seconds it takes.
+local TITLE_AFTER, TITLE_FADE = 0.4, 1.1
+-- The facts: when the first one comes, how long each stays, and its fades in and out.
+local FACTS_AFTER, FACT_SECONDS, FACT_FADE = 1.8, 3.2, 0.6
+-- Seconds everything takes to fade out before the exit.
+JumpTransit.EXIT_SECONDS = 0.8
+-- Seconds the tunnel takes to tear open at the start.
+local ENTRY_SECONDS = 1.2
+-- The wormhole (fragment/effect/wormhole.glsl), drawn over the whole screen.
+local FULLSCREEN = { blend = BlendMode.Disabled, vertex = VertexLayout.Fullscreen }
+local wormhole = nil
+
+-- The galaxy's parts as the player reads them (`GalaxySystem.region`); a galaxy of clusters says it
+-- by the cluster's name alone.
+local REGIONS = { Core = "Galactic Core", Arms = "Spiral Arm", Disc = "Outer Disc", Bar = "Galactic Bar",
+    Ring = "Outer Ring", Halo = "Galactic Halo" }
+
+local clock = nil
+
+---The jump under way, or nil.
+local function job()
+    local j = SaveGame.loading
+    return j and j.kind == "jump" and j or nil
+end
+
+local function smooth(t)
+    t = math.max(0, math.min(1, t))
+    return t * t * (3 - 2 * t)
+end
+
+---What a jump to the galaxy's system `systemId` from `fromId` says of it: its name, the line under it
+---and the facts that fade through, from the galaxy and the game's history.
+---@param graph GalaxyGraph
+---@param systemId integer
+---@param fromId integer|nil
+---@return { name: string, line: string, facts: string[] }
+function JumpTransit.describe(graph, systemId, fromId)
+    local s = graph.systems[systemId]
+    local cluster = graph.clusters[s.cluster]
+    local parts = {}
+    if cluster and cluster.name then parts[#parts + 1] = cluster.name .. " Cluster" end
+    if s.region and REGIONS[s.region] then parts[#parts + 1] = REGIONS[s.region] end
+    local facts = {}
+    local last = require("Modules.History").Genesis.last
+    local hs = last and last.model and last.model.systems[systemId]
+    if hs then
+        local owner = hs.owner and last.model.factions[hs.owner]
+        if owner then
+            parts[#parts + 1] = "held by " .. require("Shared.History.NameCulture").shortName(owner.name)
+            if hs.contested and hs.rival and last.model.factions[hs.rival] then
+                facts[#facts + 1] = "Contested by " .. require("Shared.History.NameCulture").shortName(last.model.factions[hs.rival].name)
+            end
+            if hs.capital then facts[#facts + 1] = "Capital of " .. owner.name end
+        else
+            parts[#parts + 1] = "unclaimed"
+        end
+    end
+    local from = fromId and graph.systems[fromId]
+    if from then
+        local dx, dy, dz = s.x - from.x, s.y - from.y, (s.z or 0) - (from.z or 0)
+        facts[#facts + 1] = format("%.1f light years from %s", math.sqrt(dx * dx + dy * dy + dz * dz), from.name or "here")
+    end
+    facts[#facts + 1] = format("%d link%s onward", #s.links, #s.links == 1 and "" or "s")
+    local danger = s.danger or 0
+    facts[#facts + 1] = danger > 0.66 and "Dangerous space" or danger > 0.33 and "Moderate danger" or "Quiet space"
+    local habit = s.habitability or 0
+    facts[#facts + 1] = habit > 0.66 and "Rich in habitable worlds" or habit > 0.33 and "Some habitable worlds" or "Few habitable worlds"
+    return { name = s.name or ("System " .. systemId), line = table.concat(parts, "   ·   "), facts = facts }
+end
+
+function JumpTransit:onInput() end
+function JumpTransit:onUpdate(dt) end
+function JumpTransit:onPageOpen()
+    GameState:SetState(Enums.GameStates.LoadingScreen)
+    clock = Engine:getTime()
+end
+function JumpTransit:onPageClose() end
+
+---Seconds since the overlay opened.
+local function elapsed()
+    return clock and (Engine:getTime() - clock) or 0
+end
+
+---Draws the wormhole over the whole screen.
+---@param w number
+---@param h number
+---@param t number Seconds since the jump
+---@param j table The jump
+---@param exit number 0..1 How far the exit is
+---@param shade number 0..1 How dark the shade behind the text is
+local function drawWormhole(w, h, t, j, exit, shade)
+    if not wormhole then
+        local shader = Cache.Shader("fullscreen_ndc", "effect/wormhole")
+        wormhole = { shader = shader, Params = shader:blockType("Params") }
+    end
+    local pass = Renderer:currentPass()
+    pass:setPipeline(Pipelines.get(wormhole.shader, FULLSCREEN))
+    local p = pass:alloc(wormhole.Params)
+    p.wormTime.x, p.wormTime.y, p.wormTime.z, p.wormTime.w = t, j and j.fraction or 0, smooth(t / ENTRY_SECONDS), exit
+    p.wormScreen.x, p.wormScreen.y = w, h
+    -- The skies' seeds: the origin's round the throat, the destination's inside it.
+    p.wormScreen.z, p.wormScreen.w = j and j.skyFrom or 0, j and j.skyTo or 1
+    local star = j and j.star or { 1.0, 0.86, 0.7, 2.2 }
+    p.wormStar.x, p.wormStar.y, p.wormStar.z, p.wormStar.w = star[1], star[2], star[3], star[4]
+    -- Behind the title and the lines under it (uv: up from the bottom).
+    p.wormShade.x, p.wormShade.y, p.wormShade.z, p.wormShade.w = 0.35 * shade, 0.47, 0.32, 0.13
+    pass:drawFullscreen()
+end
+
+local function text(font, size, str, y, w, color, alpha)
+    if alpha <= 0.005 or not str or str == "" then return end
+    DrawEx.TextAlpha(font, str, size, 0, y, w, size, color.r, color.g, color.b, alpha, 0.5, 0.5)
+end
+
+---Draws the crossing and its overlay (immediate mode, under the page's own widgets).
+---@param w number
+---@param h number
+function JumpTransit.drawBackdrop(w, h)
+    local j = job()
+    local now = Engine:getTime()
+    local t = elapsed()
+    -- The overlay fades out over the exit while the tunnel's end blooms out.
+    local exit = (j and j.exitAt) and smooth((now - j.exitAt) / JumpTransit.EXIT_SECONDS) or 0
+    -- The text is gone before the white takes over.
+    local out = 1 - smooth(exit * 2.2)
+    local titleA = smooth((t - TITLE_AFTER) / TITLE_FADE) * out
+    drawWormhole(w, h, t, j, exit, titleA)
+    if not j then return end
+    local scale = h / 1080
+    local info = j.describe
+
+    -- The centre: the destination's name, the line under it, and the facts fading through.
+    local y = h * 0.38
+    text(FONT.Semibold, math.floor(15 * scale), "JUMP TO", y, w, UI.Holo, titleA * 0.9)
+    text(FONT.Semibold, math.floor(64 * scale), info and info.name or j.name, y + 48 * scale, w, UI.Ink, titleA)
+    text(FONT.Regular, math.floor(19 * scale), info and info.line, y + 150 * scale, w, UI.Ink2, titleA * 0.95)
+    local facts = info and info.facts or {}
+    if #facts > 0 and t > FACTS_AFTER then
+        local ft = t - FACTS_AFTER
+        local i = math.floor(ft / FACT_SECONDS) % #facts + 1
+        local into = ft % FACT_SECONDS
+        local factA = smooth(into / FACT_FADE) * (1 - smooth((into - (FACT_SECONDS - FACT_FADE)) / FACT_FADE)) * out
+        text(FONT.Regular, math.floor(16 * scale), facts[i], y + 204 * scale, w, UI.Ink3, factA)
+    end
+
+    -- The bottom: a thin line across the middle of the screen, how far the crossing is.
+    local barA = smooth((t - 0.2) / 0.6) * out
+    if barA > 0.005 then
+        local bw, by = math.floor(w * 0.36), math.floor(h - 64 * scale)
+        local bx = math.floor((w - bw) / 2)
+        local track = Color(UI.Line.r, UI.Line.g, UI.Line.b, UI.Line.a * barA)
+        DrawEx.SimpleRect(bx, by, bw, 1, track)
+        local fill = math.floor(bw * math.max(0, math.min(1, j.fraction or 0)) + 0.5)
+        if fill > 0 then DrawEx.SimpleRect(bx, by - 0.5, fill, 2, Color(UI.Holo.r, UI.Holo.g, UI.Holo.b, barA)) end
+        local small = math.floor(12 * scale)
+        DrawEx.TextAlpha(FONT.Regular, j.label or "", small, bx, by - 22 * scale, bw, small,
+            UI.Ink3.r, UI.Ink3.g, UI.Ink3.b, barA, 0, 0.5)
+        DrawEx.TextAlpha(FONT.Number, format("%d%%", math.floor((j.fraction or 0) * 100 + 0.5)), small, bx, by - 22 * scale,
+            bw, small, UI.Ink2.r, UI.Ink2.g, UI.Ink2.b, barA, 1, 0.5)
+    end
+end
+
+return JumpTransit
