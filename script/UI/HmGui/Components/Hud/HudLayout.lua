@@ -250,8 +250,9 @@ function Layout:corners(id, place)
 end
 
 --- Where element `id`'s rotate handle shows, in window pixels: `ROTATE_REACH`
---- above the middle of its frame's top (below its bottom when that's off the
---- screen), turned with it; and the middle of that edge, its stem's foot.
+--- above the middle of its frame's top, turned with it, or below its bottom
+--- when that one is off the window and this one isn't (or is less); and the
+--- middle of that edge, its stem's foot.
 ---@param id string
 ---@param place HudPlace|nil
 ---@return number|nil x, number y, number footX, number footY
@@ -259,14 +260,19 @@ function Layout:rotateHandle(id, place)
     local l, t, r, b = self:box(id, place)
     if not l then return nil end
     local turn, cx = self:turn(id, place), (l + r) / 2
-    local x, y = HudTurn.project(turn, cx, t - HudLayout.ROTATE_REACH)
-    local fx, fy = HudTurn.project(turn, cx, t)
-    if not (x and y >= 0) then
-        x, y = HudTurn.project(turn, cx, b + HudLayout.ROTATE_REACH)
-        fx, fy = HudTurn.project(turn, cx, b)
+    local _, w, h = self.screen()
+    local best, bestOut = nil, math.huge
+    for _, side in ipairs({ { t, -HudLayout.ROTATE_REACH }, { b, HudLayout.ROTATE_REACH } }) do
+        local x, y = HudTurn.project(turn, cx, side[1] + side[2])
+        local fx, fy = HudTurn.project(turn, cx, side[1])
+        if x and fx then
+            local out = math.max(0, -x, x - w, -y, y - h) -- how far it is off the window
+            if out < bestOut then best, bestOut = { x, y, fx, fy }, out end
+            if out == 0 then break end
+        end
     end
-    if not (x and fx) then return nil end
-    return x, y, fx, fy
+    if not best then return nil end
+    return best[1], best[2], best[3], best[4]
 end
 
 --- What of element `id` is within `HANDLE` of window point x, y: a corner

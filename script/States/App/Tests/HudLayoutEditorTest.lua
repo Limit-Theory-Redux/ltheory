@@ -17,9 +17,9 @@ the HUD profile.
   text size.
 - Turning: an angle kept whole and in range (a slider's end stays put, `[`
   `]` wrap round); the frame's corners, the hit and the rotate handle where a
-  turned element shows; the handle rotates it (in steps with snap), a tilt
-  drag tilts it, `[` `]` rotate it, a turned element's corner still sizes it;
-  Undo, Reset place.
+  turned element shows, the handle kept on the window; the handle rotates it
+  and a tilt drag tilts it (both in steps with snap), `[` `]` rotate it, a
+  turned element's corner still sizes it; Undo, Reset place.
 - Every mode: a linked element moves in every mode, an unlinked one in its
   own; linking copies its place to the rest. A new anchor keeps the element
   where it is on a wide screen. Reset place.
@@ -292,6 +292,9 @@ function HudLayoutEditorTest:onInit()
     place = layout:place("radar")
     check(place.tiltBack == 10 and place.turnIn == 0 and shown.readout == "tilt back 10°  ·  turn in 0°",
         "a tilt drag up tips its top away")
+    layout:dragTo(drag, cx + 7, cy - 22, true)
+    place = layout:place("radar")
+    check(place.tiltBack == HudLayout.ROTATE_STEP and place.turnIn == 0, "with snap, a tilt goes in steps too")
     layout:dragTo(drag, cx + 400, cy - 400, false)
     place = layout:place("radar")
     check(place.tiltBack == 60 and place.turnIn == 60, "and right turns it in, within the limits")
@@ -301,6 +304,15 @@ function HudLayoutEditorTest:onInit()
     layout:rotateBy("radar", HudLayout.ROTATE_STEP, true)
     check(layout:place("radar").rotate == 2 * HudLayout.ROTATE_STEP, "[ and ] rotate it a step")
     check(layout:undo() and HudTurn.upright(layout:place("radar")), "a press and its repeats: one step back")
+
+    layout:setPoint("radar", nil, layout:place("radar").y + 20)
+    layout:setTurn("radar", "rotate", 180)
+    l, t, r, b = layout:box("radar")
+    hx, hy = layout:rotateHandle("radar")
+    check(b + HudLayout.ROTATE_REACH > 1080 and near(hx, (l + r) / 2) and near(hy, t - HudLayout.ROTATE_REACH),
+        "turned over at the window's bottom, the handle goes where it's on the window")
+    layout:undo()
+    layout:undo()
 
     -- every mode
     layout:setPoint("radar", 900, nil)

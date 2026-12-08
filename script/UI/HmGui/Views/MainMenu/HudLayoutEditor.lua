@@ -10,15 +10,16 @@
 -- anchored to (HudLayout `offsets`). Drag it to move it (snapping, while Snap
 -- is on, to the screen's centre lines, its margin and the other elements'
 -- edges, with a yellow line for each; Shift: no snap); drag a corner to size
--- it, keeping those gaps. Drag the round handle above its frame to rotate it
--- (in 5° steps while Snap is on), or Alt+drag it to tilt it in perspective; a
--- turned element's frame turns with it, and a faint upright one shows the box
--- its gaps are measured to. Arrow keys move it a pixel (Shift: ten), `[` and
--- `]` rotate it 5° (Shift: 1°), Tab hides the panels, Ctrl+Z and Ctrl+Y undo
--- and redo, Escape lets go of it. The panels (HudLayoutPanels) hold the rest,
--- and fade while an element is dragged. Add element and the inspector's
--- Replace open a list to pick an element from (HudElementPicker) over the
--- screen; Escape or a click on the screen closes it.
+-- it, keeping those gaps. Drag the round handle above its frame (below, at
+-- the window's top) to rotate it, or Alt+drag it to tilt it in perspective,
+-- both in 5° steps while Snap is on; a turned element's frame turns with it,
+-- and a faint upright one shows the box its gaps are measured to. Arrow keys
+-- move it a pixel (Shift: ten), `[` and `]` rotate it 5° (Shift: 1°), Tab
+-- hides the panels, Ctrl+Z and Ctrl+Y undo and redo, Escape lets go of it. The
+-- panels (HudLayoutPanels) hold the rest, and fade while an element is
+-- dragged. Add element and the inspector's Replace open a list to pick an
+-- element from (HudElementPicker) over the screen; Escape or a click on the
+-- screen closes it.
 --
 -- The changes go straight into the HUD profile, as Settings > HUD's table's
 -- do: Settings' Back offers to undo them, and leaving Settings or Save writes

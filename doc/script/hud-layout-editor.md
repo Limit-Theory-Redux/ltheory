@@ -44,12 +44,13 @@ to undo them, and leaving Settings or Save writes `hud.toml`.
   left. On a centre line it grows round its point. In steps of 5 % (Shift:
   1 %), from 50 % to 200 % (`hud.toml` keeps 25 % to 400 %). A line of text
   gets a text size instead.
-- **Turning:** drag the round handle to rotate the element round its middle
-  (in 5° steps while Snap is on; Shift: whole degrees), or press `[` and `]`
-  to rotate it 5° (Shift: 1°). Alt+drag the element to tilt it in
-  perspective: up and down tips its top away or towards you, left and right
-  turns a side away. Rotation goes from -180° to 180°, tilt and turn from -60°
-  to 60°.
+- **Turning:** drag the round handle to rotate the element round its middle,
+  or press `[` and `]` to rotate it 5° (Shift: 1°). Alt+drag the element to
+  tilt it in perspective: up and down tips its top away or towards you, left
+  and right turns a side away. Both drags go in 5° steps while Snap is on
+  (Shift: whole degrees). Rotation goes from -180° to 180°, tilt and turn from
+  -60° to 60°. The handle sits above the frame, or below it when above is off
+  the window.
   - A turned element's frame, corners and handle turn with it, and the mouse
     finds it where it shows. Its gaps, the dimension lines and its size stay
     measured on its upright box, shown as a faint dashed frame; a move snaps
