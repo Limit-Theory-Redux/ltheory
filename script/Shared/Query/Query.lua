@@ -16,8 +16,8 @@
 --
 -- Roles are named selectors bound together (`bind`): in the order their references need, each from
 -- the world as it is, a required role that finds nothing failing the binding and an optional one
--- leaving its dependents unbound. `recheck` tells which bound roles are gone or no longer match,
--- and binds again the ones that may be (`rebind`). The same world, seed and roles bind the same.
+-- leaving its dependents unbound. `recheck` tells which bound roles are gone or no longer match
+-- (only gone, for a role that keeps its thing), and binds again the ones that may be (`rebind`). The same world, seed and roles bind the same.
 
 local QueryKinds = require("Shared.Query.QueryKinds")
 local QueryPredicates = require("Shared.Query.QueryPredicates")
@@ -34,6 +34,7 @@ local QueryOrders = require("Shared.Query.QueryOrders")
 ---@field select table A selector
 ---@field optional boolean|nil Binds to nothing without failing the binding
 ---@field rebind boolean|nil `recheck` may bind it again when its thing is gone or no longer matches
+---@field keep boolean|nil Once bound, kept while its thing exists: `recheck` does not test it again
 
 ---@class Query
 local Query = {}
@@ -326,14 +327,17 @@ local function unboundDependency(role, ctx)
     return nil
 end
 
----Binds `roles` in `ctx`.
+---Binds `roles` in `ctx`. A role `ctx` holds already (a thing given by the caller) is kept.
 ---@param roles QueryRole[]
 ---@param ctx QueryContext
 ---@return boolean ok, string|nil missing The first required role that found nothing
 function Query.bind(roles, ctx)
     for _, role in ipairs(Query.order(roles)) do
-        local found = not unboundDependency(role, ctx) and Query.select(role.select, ctx, role.name) or {}
-        if #found > 0 then
+        local found = ctx.roles[role.name] == nil and not unboundDependency(role, ctx)
+            and Query.select(role.select, ctx, role.name) or {}
+        if ctx.roles[role.name] ~= nil then
+            ctx.kinds[role.name] = QueryKinds.get(role.select.kind)
+        elseif #found > 0 then
             ctx.roles[role.name] = (role.select.pick or 1) == 1 and found[1] or found
             ctx.kinds[role.name] = QueryKinds.get(role.select.kind)
         elseif not role.optional then
@@ -349,19 +353,20 @@ end
 ---@field rebound boolean Whether it was bound to another thing
 
 ---The bound roles whose thing is gone or no longer matches, each bound again when its role may be
----(or left unbound).
+---(or left unbound). With `only`, just the roles it names are looked at.
 ---@param roles QueryRole[]
 ---@param ctx QueryContext
+---@param only table<string, boolean>|nil
 ---@return QueryChange[]
-function Query.recheck(roles, ctx)
+function Query.recheck(roles, ctx, only)
     local changes = {}
     for _, role in ipairs(Query.order(roles)) do
         local thing, kind = ctx.roles[role.name], ctx.kinds[role.name]
-        if thing ~= nil and (role.select.pick or 1) == 1 then
+        if thing ~= nil and (role.select.pick or 1) == 1 and (not only or only[role.name]) then
             local why
             if not kind.exists(thing) then
                 why = "gone"
-            elseif not Query.matches(role.select, thing, ctx) then
+            elseif not role.keep and not Query.matches(role.select, thing, ctx) then
                 why = "changed"
             end
             if why then

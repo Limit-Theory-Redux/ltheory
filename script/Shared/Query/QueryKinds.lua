@@ -1,6 +1,6 @@
 -- The kinds of things the world query finds (`Query`): each says how to list its candidates cheaply,
 -- how to key one (a stable number, for ordering them the same way every time), whether one still
--- exists, and the properties a selector can test, each a typed getter with a cost (1 cheap, 2 reads a
+-- exists, how to find one again by its key (`find`, for a saved role), and the properties a selector can test, each a typed getter with a cost (1 cheap, 2 reads a
 -- hold or a log, 3 walks a market) so the cheap tests run first. A property with `params` takes
 -- arguments from its clause (`buys` takes an `item`).
 --
@@ -23,7 +23,9 @@ local EntityPosition = require("Shared.Helpers.EntityPosition")
 ---@field name string
 ---@field list fun(ctx: QueryContext): any[]
 ---@field key fun(candidate: any): integer
+---@field entities boolean Its candidates are entities (keyed by their id)
 ---@field exists fun(candidate: any): boolean
+---@field find fun(key: integer): any|nil The candidate with this key, if it still exists
 ---@field props table<string, QueryProperty>
 
 ---@class QueryKinds
@@ -36,14 +38,18 @@ local kinds = {}
 local function M(path) return require(path) end
 
 ---@param name string
----@param def table { list, key?, exists?, props? }
+---@param def table { list, key?, exists?, find?, props? } Without `key`, `exists` and `find` its candidates are entities
 ---@return QueryKind
 function QueryKinds.register(name, def)
     assert(not kinds[name], "QueryKinds: " .. name .. " is registered already")
     local kind = {
-        name = name, list = def.list,
+        name = name, list = def.list, entities = def.key == nil,
         key = def.key or function(e) return e.id end,
         exists = def.exists or function(e) return Registry:hasEntity(e) end,
+        find = def.find or function(id)
+            local entity = Entity(id)
+            return Registry:hasEntity(entity) and entity or nil
+        end,
         props = {},
     }
     kinds[name] = kind
@@ -297,6 +303,10 @@ QueryKinds.register("field", {
         local fields = M("Modules.Spawning.Systems.SpawnerSystem").fields
         return fields ~= nil and fields[field.index] == field.spec
     end,
+    find = function(index)
+        local spec = (M("Modules.Spawning.Systems.SpawnerSystem").fields or {})[index]
+        return spec and { index = index, spec = spec } or nil
+    end,
     props = {
         position = { type = "position", get = function(f) local c = f.spec.centre return Position(c[1], c[2], c[3]) end },
         item = { type = "item", get = function(f) return f.spec.item end },
@@ -317,6 +327,7 @@ QueryKinds.register("hotspot", {
         end
         return false
     end,
+    find = function(id) return M("Modules.Factions.Systems.ThreatSystem"):getHotspot(id) end,
     props = {
         position = { type = "position", get = hotspotPosition },
         danger = { type = "number", get = function(s) return s.danger end },
@@ -332,6 +343,47 @@ QueryKinds.register("faction", {
         name = { type = "string", get = function(f) return f:get(M("Modules.Factions.Components").Faction):getName() end },
         isMarauders = { type = "boolean", get = function(f) return M("Modules.Factions.Managers.FactionManager"):isMarauders(f) end },
         hostileToPlayer = { type = "boolean", get = function(f, ctx) return hostileToPlayer(f, ctx) end },
+    },
+})
+
+-- A project with a contract on the job board (doc/script/projects.md): the work, its pay and where it is.
+local function contractOf(project)
+    local data = project:get(M("Modules.Projects.Components").Project)
+    return data and data.contract, data
+end
+
+-- The entity a contract is about: a haul's or patrol's station, an escort's ward, a bounty's target.
+local function contractTarget(project)
+    local c = contractOf(project)
+    return c and aliveId(c.station or c.ward or c.entity) or nil
+end
+
+QueryKinds.register("contract", {
+    list = function()
+        local out = {}
+        for project, data in Registry:view(M("Modules.Projects.Components").Project) do
+            if data.contract then out[#out + 1] = project end
+        end
+        return out
+    end,
+    props = {
+        contractKind = { type = "string", get = function(p) local c = contractOf(p) return c and c.kind end },
+        open = { type = "boolean", get = function(p) local c, data = contractOf(p) return c ~= nil and data:isOpen() end },
+        owner = { type = "entity", get = function(p) local _, data = contractOf(p) return data and aliveId(data.ownerId) end },
+        pay = { type = "number", get = function(p) local c = contractOf(p) return c and (c.payout or c.fee) end },
+        item = { type = "item", get = function(p) local c = contractOf(p) return c and c.item end },
+        target = { type = "entity", get = contractTarget },
+        position = { type = "position", cost = 2, get = function(p)
+            local c = contractOf(p)
+            if not c then return nil end
+            if c.spot then
+                local spot = M("Modules.Factions.Systems.ThreatSystem"):getHotspot(c.spot)
+                return spot and hotspotPosition(spot)
+            end
+            if c.x then return Position(c.x, c.y, c.z) end
+            local target = contractTarget(p)
+            return target and QueryKinds.positionOf(target)
+        end },
     },
 })
 
