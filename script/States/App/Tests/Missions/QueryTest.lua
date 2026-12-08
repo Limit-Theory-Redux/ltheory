@@ -239,10 +239,48 @@ function QueryTest:checkRecheck()
     WreckSystem:remove(a, "cleared")
 end
 
+function QueryTest:checkZones()
+    local Spatial = require('Modules.Spatial.Components')
+    local SpatialEntities = require('Modules.Spatial.Entities')
+    local Physics = require('Modules.Physics.Components')
+    local Navigation = require('Modules.Navigation.Components')
+    local c = ctx()
+    if not c.player then return end
+    local at = QueryKinds.positionOf(c.player)
+    local function zone(offset, radius, shape)
+        local z = SpatialEntities.Zone()
+        z:get(Spatial.Shape):setShape(shape)
+        z:get(Spatial.Shape):setRadius(radius)
+        z:get(Physics.Transform):setPos(Position(at.x + offset, at.y, at.z))
+        return z
+    end
+    local around = zone(0, 1, Enums.ZoneShape.Sphere)
+    around:add(Navigation.PathCost(7))
+    local away = zone(10, 0.5, Enums.ZoneShape.Sphere)
+    local cube = zone(0, 1, Enums.ZoneShape.Cube)
+    local listed = {}
+    for _, z in ipairs(QueryKinds.get("zone").list(c)) do listed[z.id] = true end
+    self:check(listed[around.id] and listed[away.id] and not listed[cube.id],
+        "sphere zones are listed, a cube is not")
+    self:checkKind("zone", c)
+    local props = QueryKinds.get("zone").props
+    self:check(props.holdsPlayer.get(around, c) == true and props.holdsPlayer.get(away, c) == false,
+        "holdsPlayer tells the zone the player is in from one away")
+    local costly = Query.select({ kind = "zone", where = { { "pathCost", atLeast = 7 } }, near = "player",
+        order = "nearest", pick = 100 }, c)
+    self:check(#costly >= 1 and costly[1].id == around.id, "a zone is found by its path cost")
+    local inside = Query.select({ kind = "zone", where = { { "holdsPlayer", is = true } }, pick = 100 }, c)
+    local holdsAway = false
+    for _, z in ipairs(inside) do holdsAway = holdsAway or z.id == away.id end
+    self:check(not holdsAway, "a zone the player is not in is not selected as holding the player")
+    for _, z in ipairs({ around, away, cube }) do Registry:destroyEntity(z) end
+end
+
 function QueryTest:runChecks()
     self:checkMalformed()
     self:checkKinds()
     self:checkPlace()
+    self:checkZones()
     self:checkRoles()
     self:checkSeeds()
     self:checkRecheck()

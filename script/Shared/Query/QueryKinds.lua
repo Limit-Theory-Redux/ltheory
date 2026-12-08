@@ -350,6 +350,45 @@ QueryKinds.register("hotspot", {
     },
 })
 
+-- A zone is a sphere of space (`ZoneSphere`): one riding on a star, planet or moon, a storm, or one
+-- placed on its own. A zone of another shape is not listed, since nothing can be measured against it.
+local function zoneRadius(zone) return M("Shared.Helpers.ZoneSphere").radius(zone) end
+local function stormOf(zone) return zone:get(M("Modules.Weather.Components").Storm) end
+
+QueryKinds.register("zone", {
+    list = function()
+        local out = {}
+        for zone in Registry:view(M("Modules.Spatial.Components").Zone) do
+            if zoneRadius(zone) then out[#out + 1] = zone end
+        end
+        return out
+    end,
+    props = {
+        position = { type = "position", get = function(z) return M("Shared.Helpers.ZoneSphere").centre(z) end },
+        radius = { type = "number", get = zoneRadius },
+        -- Its own name, else the name of what it rides on.
+        name = { type = "string", get = function(z)
+            return nameOf(z) or nameOf(M("Shared.Helpers.ZoneSphere").carrier(z))
+        end },
+        -- The star, planet or moon it rides on, nil for one placed on its own.
+        carrier = { type = "entity", get = function(z) return alive(M("Shared.Helpers.ZoneSphere").carrier(z)) end },
+        -- The extra path cost of each metre inside it, 0 for none.
+        pathCost = { type = "number", get = function(z)
+            local cost = z:get(M("Modules.Navigation.Components").PathCost)
+            return cost and cost:getCost() or 0
+        end },
+        storm = { type = "boolean", get = function(z) return stormOf(z) ~= nil end },
+        -- A storm's severity (0..1), nil for a zone that isn't a storm.
+        severity = { type = "number", get = function(z) local s = stormOf(z) return s and s.severity end },
+        -- Whether the player's ship is inside it now.
+        holdsPlayer = { type = "boolean", get = function(z, ctx)
+            local radius = zoneRadius(z)
+            return ctx.player ~= nil and radius ~= nil
+                and M("Shared.Helpers.ZoneSphere").contains(z, radius, QueryKinds.positionOf(ctx.player))
+        end },
+    },
+})
+
 QueryKinds.register("faction", {
     list = function() return M("Modules.Factions.Managers.FactionManager"):all() end,
     props = {
