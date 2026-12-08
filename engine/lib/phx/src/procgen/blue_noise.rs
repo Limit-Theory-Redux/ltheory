@@ -211,7 +211,7 @@ impl BluePoints {
         let wanted = (count as f64 * per_point).max(count as f64 + 8.0);
         let mut spacing = (0.7 * volume / wanted).powf(1.0 / dims as f64);
         // No volume (a flat or negative height) leaves no room to separate points.
-        if !(spacing > 0.0) || !spacing.is_finite() {
+        if !spacing.is_finite() || spacing <= 0.0 {
             return out;
         }
         let mut cand = poisson_disc(&mut rng, dims, radius, height, spacing);
