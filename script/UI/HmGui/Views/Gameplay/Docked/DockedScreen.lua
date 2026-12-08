@@ -27,6 +27,7 @@ local ShipOverview = require("UI.HmGui.Views.Gameplay.Docked.ShipOverview")
 local Loadout = require("UI.HmGui.Views.Gameplay.Docked.Loadout")
 local GlobalMarket = require("UI.HmGui.Views.Gameplay.Docked.GlobalMarket")
 local DataIntel = require("UI.HmGui.Views.Gameplay.Docked.DataIntel")
+local CartographicsScreen = require("UI.HmGui.Views.Gameplay.Docked.Cartographics")
 
 local C = Style.Color
 local F = Style.Font
@@ -64,6 +65,7 @@ local SECTIONS = {
         { name = "Commodities", draw = Commodities.draw },
         { name = "Global market", draw = GlobalMarket.draw }, { name = "Finances", draw = Finances.draw },
         { name = "Data & intel", draw = DataIntel.draw },
+        { name = "Cartographics", draw = CartographicsScreen.draw },
         { name = "Shipyard", draw = Shipyard.draw },
     } },
 }

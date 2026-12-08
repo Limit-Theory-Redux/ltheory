@@ -25,7 +25,11 @@ local PlayerContracts = Class("PlayerContracts", function(self) end)
 local function nameOf(id)
     local entity = id and Entity(id)
     local name = entity and Registry:hasEntity(entity) and entity:get(NameComponent)
-    return name and name:getName() or tostring(id)
+    local own = name and name:getName() or tostring(id)
+    -- A place as the player knows it: a station not yet found is "an unknown station".
+    local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
+    if not entity or not Registry:hasEntity(entity) then return own end
+    return DiscoveryThings.shownName(entity, own) or ("an unknown " .. (DiscoveryThings.whatOf(entity) or "place"))
 end
 
 ---@class PlayerContractRow
