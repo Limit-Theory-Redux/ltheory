@@ -252,6 +252,36 @@ fn recorded_layout_matches_naga_for_every_shader() {
     assert!(checked_blocks > 0 && checked_textures > 0);
 }
 
+/// Naga 30 panics in the SPIR-V backend when an `out` parameter is a dynamically
+/// indexed array element (`volumeSpan(k, V, dist, cyl[k], rad[k])`): the pointer
+/// access is deferred and never cached for the call. `travel_volume.glsl` uses
+/// locals instead; this test keeps it that way without needing a GPU.
+#[test]
+fn travel_volume_compiles_to_spv() {
+    let root = repo_root();
+    let file = root.join("res/shader/fragment/light/travel_volume.glsl");
+    let pre = preprocess(&root, &file);
+    let (layout, errors) = ShaderLayout::merge(&[&pre.layout]);
+    assert!(errors.is_empty(), "{errors:?}");
+    let stage = wgpu::naga::ShaderStage::Fragment;
+    let adapted = adapt_single_stage(&pre.code, stage, &layout).unwrap();
+    let module = parse_adapted(stage, &adapted).unwrap();
+    let info = wgpu::naga::valid::Validator::new(
+        wgpu::naga::valid::ValidationFlags::all(),
+        wgpu::naga::valid::Capabilities::all(),
+    )
+    .validate(&module)
+    .unwrap();
+    let options = wgpu::naga::back::spv::Options::default();
+    let pipeline = wgpu::naga::back::spv::PipelineOptions {
+        shader_stage: stage,
+        entry_point: "main".into(),
+    };
+    let words =
+        wgpu::naga::back::spv::write_vec(&module, &info, &options, Some(&pipeline)).unwrap();
+    assert!(!words.is_empty());
+}
+
 #[test]
 fn view_block_matches_the_rust_struct() {
     let root = repo_root();

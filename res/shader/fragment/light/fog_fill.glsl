@@ -4,6 +4,7 @@
 #include space_fog
 #include fog_grid
 #include star_shadow
+#include field_band
 
 /* -- The space fog's media, per froxel ---------------------------------------------
    One texel of the froxel atlas (include/fog_grid) per froxel: what fills space at
@@ -174,15 +175,7 @@ float fieldDust(vec3 p) {
   float best = 0.0;
   for (int i = 0; i < 2; i++) {
     if (i >= dustFieldCount) break;
-    vec3 q = p - dustOrigin[i].xyz;
-    vec3 n = dustAxis[i].xyz;
-    float h = dot(q, n);
-    float r = length(q - n * h);
-    float halfW = dustAxis[i].w;
-    float across = 1.0 - abs(r - dustOrigin[i].w) / halfW;
-    if (across <= 0.0) continue;
-    float sigma = 0.16 * halfW;
-    best = max(best, across * exp(-0.5 * (h * h) / (sigma * sigma)));
+    best = max(best, fieldBand(p - dustOrigin[i].xyz, dustAxis[i].xyz, dustOrigin[i].w, dustAxis[i].w));
   }
   return best;
 }

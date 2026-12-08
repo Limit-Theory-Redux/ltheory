@@ -190,6 +190,9 @@ the GPU's float clock (time modulo the cycle) and the physics' agree indefinitel
   frame, procedural 35.5 ms. The procedural belt draws fewer vertices than the legacy one, in 167 draw
   calls against 35.
 
+Round the camera inside a field, small rocks, gravel and dust made from the field's own small
+variants fill the space between its rocks: [Asteroid debris](asteroid-debris.md).
+
 ## Testbeds
 
 - **`Testbeds/AsteroidGallery`**: the procedural rocks, studio-lit (the star as key behind and

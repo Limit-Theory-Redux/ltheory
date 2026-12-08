@@ -9,6 +9,7 @@
 // and that much longer at each end, so a speck that doesn't move is a dot.
 #include vertex_scene
 #include math
+#include streak
 
 #define camFrac (drawUser[0].xyz)    // the camera's place in the cube (0..1)
 #define cell (drawUser[0].w)         // cube size (game units)
@@ -71,23 +72,13 @@ void main() {
     gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
     return;
   }
-  float tMax = c1.w < NEAR_W ? (c0.w - NEAR_W) / (c0.w - c1.w) : 1.0;
+  float tMax = streakCut(c0, c1, NEAR_W);
 
   // This corner's point, and a neighbour on the streak for its direction
-  float t = vertex_uv.x * tMax;
-  float dt = tMax / segments;
-  float tn = vertex_uv.x < 0.999 ? t + dt : t - dt;
+  float t, tn;
+  streakAt(vertex_uv.x, tMax, segments, t, tn);
   vec4 ct = mix(c0, c1, t);
-  vec2 p = onScreen(ct, halfVp);
-  vec2 pn = onScreen(mix(c0, c1, tn), halfVp);
-  vec2 toHead = tn > t ? p - pn : pn - p; // pointing to where the speck is now
-  float segLength = length(toHead);
-  vec2 along = segLength > 1e-3 ? toHead / segLength : vec2(1.0, 0.0);
-  vec2 side = vec2(-along.y, along.x);
-
-  p += side * widthPx * vertex_uv.y;
-  if (vertex_uv.x < 0.001) p += along * widthPx;
-  if (vertex_uv.x > 0.999) p -= along * widthPx;
+  vec2 p = streakCorner(onScreen(ct, halfVp), onScreen(mix(c0, c1, tn), halfVp), t, tn, vertex_uv, widthPx);
   gl_Position = vec4(p / halfVp * ct.w, ct.z, ct.w);
 
   // Fade out towards the cube's faces (where specks wrap) and very close to
