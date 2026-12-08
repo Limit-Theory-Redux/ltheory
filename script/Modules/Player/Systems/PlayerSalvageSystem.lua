@@ -165,6 +165,7 @@ function PlayerSalvageSystem:cutStep(ship, dt)
             InventoryManager:add(inventory, itemId, take)
             self.lastItem = itemId
             require("Shared.Helpers.WorldEvents"):report("Salvaged", { by = ship, entity = wreck, item = itemId, units = take })
+            require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "salvage" })
         end
     end
 end

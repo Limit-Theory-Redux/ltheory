@@ -145,10 +145,13 @@ end
 
 -- The built-in step kinds ---------------------------------------------------------------------------
 
--- The player within `within` metres (10 km by default) of a role.
+-- The player within `within` metres (10 km by default) of a role, or `withinUnits` game units (a
+-- contract's region).
 MissionSteps.register("Reach", {
     check = function(step, view)
-        return near(view, MissionSteps.positionOf(view, step.role), step.within or 10e3) and "done" or nil
+        local at, here = MissionSteps.positionOf(view, step.role), playerPosition(view)
+        if step.withinUnits then return at and here and here:distance(at) <= step.withinUnits and "done" or nil end
+        return near(view, at, step.within or 10e3) and "done" or nil
     end,
     mark = markRole,
     text = "Go to {role}",
@@ -234,11 +237,16 @@ MissionSteps.register("Escort", {
     text = "Escort {role}",
 })
 
--- A role found inside an area round it (`area` metres, 20 km by default, centred off the thing): done
--- when the player comes within `within` metres (3 km by default) of it. The area is marked, the thing
--- is not.
+-- A role found inside an area (`area` metres across, 20 km by default, centred off the thing; or the
+-- region of the role `at`, `areaUnits` game units in radius): done when the player comes within
+-- `within` metres (3 km by default) of it. The area is marked, the thing is not.
 MissionSteps.register("Search", {
     prepare = function(step, view, rng)
+        if step.at then
+            local c = MissionSteps.positionOf(view, step.at)
+            if c then step.centre = { c.x, c.y, c.z } end
+            return
+        end
         local at = MissionSteps.positionOf(view, step.role)
         if not at then return end
         local area = metres(step.area or 20e3)
@@ -251,7 +259,7 @@ MissionSteps.register("Search", {
     end,
     mark = function(step)
         local c = step.centre
-        return c and { position = Position(c[1], c[2], c[3]), radius = metres(step.area or 20e3) } or nil
+        return c and { position = Position(c[1], c[2], c[3]), radius = step.areaUnits or metres(step.area or 20e3) } or nil
     end,
     text = "Search the area for {role}",
 })

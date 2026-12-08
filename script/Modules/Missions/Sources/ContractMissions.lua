@@ -1,0 +1,149 @@
+local MissionDefs = require("Shared.Definitions.MissionDefs")
+local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local Economy = require("Modules.Economy.Components")
+local MissionManager = require("Modules.Missions.Managers.MissionManager")
+local MissionSources = require("Modules.Missions.Managers.MissionSources")
+
+-- Design: doc/script/missions.md
+
+---The job board's contracts as missions (the `Contracts` source). A patrol, sweep or escort the
+---player takes becomes a mission at once: go to the post and serve it. A haul, bounty, scouting or
+---recovery contract becomes one when the player tracks it from the Contracts screen (`track`): bring
+---the item, hunt the ship, reach the region, find the wreck and bring its cargo in. The contract is
+---the mission's role `contract`; its end is the contract's.
+---@class ContractMissions
+local ContractMissions = {}
+
+local SOURCE = "Contracts"
+
+local function contractRole(kinds)
+    return { name = "contract", keep = true, select = { kind = "contract", where = { { "contractKind", oneOf = kinds } } } }
+end
+
+-- The role of the contract's station (a haul's, a recovery's buyer) or ship (a bounty's).
+local function targetRole(name, kind)
+    return { name = name, keep = true,
+        select = { kind = kind, where = { { "it", is = { role = "contract", prop = "target" } } } } }
+end
+
+-- What the player's hold takes of what is still wanted: at least one unit.
+local function unitsForHold(ctx)
+    local wanted = ctx.kinds.contract.props.units.get(ctx.roles.contract, ctx) or 1
+    local item = ctx.kinds.contract.props.item.get(ctx.roles.contract, ctx)
+    local inventory = ctx.player and ctx.player:get(Economy.Inventory)
+    local room = inventory and item and InventoryManager:getRoomFor(inventory, item) or wanted
+    return math.max(1, math.min(wanted, room))
+end
+
+local CONTRACT_ITEM = { role = "contract", prop = "item" }
+
+MissionDefs.register({
+    id = "ContractPost", source = "contract", title = "{contract}",
+    text = "Paid once served: stay on post until it is.",
+    roles = { contractRole({ "patrol", "sweep", "escort" }) },
+    steps = {
+        { kind = "Reach", role = "contract", within = 40e3, text = "Go to the post" },
+        { kind = "Contract", role = "contract", text = "Serve the contract" },
+    },
+})
+
+MissionDefs.register({
+    id = "ContractHaul", source = "contract", title = "{contract}", lost = "closed",
+    text = "The fee comes on top of {station}'s bid, a unit.",
+    roles = { contractRole({ "haul" }), targetRole("station", "station") },
+    steps = {
+        { kind = "Collect", item = CONTRACT_ITEM, units = unitsForHold },
+        { kind = "Dock", role = "station" },
+        { kind = "Deliver", role = "station", item = CONTRACT_ITEM, units = unitsForHold },
+    },
+})
+
+MissionDefs.register({
+    id = "ContractBounty", source = "contract", title = "{contract}", lost = "closed",
+    text = "Paid to whoever hits it last.",
+    roles = { contractRole({ "bounty" }), targetRole("target", "ship") },
+    steps = {
+        { kind = "Reach", role = "target", within = 20e3, text = "Find {target}" },
+        { kind = "Destroy", role = "target" },
+    },
+})
+
+MissionDefs.register({
+    id = "ContractScout", source = "contract", title = "{contract}", lost = "closed",
+    text = "Paid to the first to get there.",
+    roles = { contractRole({ "scout" }) },
+    steps = {
+        { kind = "Reach", role = "contract", withinUnits = function(ctx)
+            return ctx.kinds.contract.props.radius.get(ctx.roles.contract, ctx)
+        end, text = "Reach the region" },
+    },
+})
+
+MissionDefs.register({
+    id = "ContractRecover", source = "contract", title = "{contract}", lost = "closed",
+    text = "A wreck lies somewhere in the marked region: bring its cargo to {station}.",
+    roles = {
+        contractRole({ "recover" }),
+        targetRole("station", "station"),
+        { name = "wreck", keep = true,
+            select = { kind = "wreck", where = { { "it", is = { role = "contract", prop = "wreck" } } } } },
+    },
+    steps = {
+        { kind = "Search", role = "wreck", at = "contract", areaUnits = function(ctx)
+            return ctx.kinds.contract.props.radius.get(ctx.roles.contract, ctx)
+        end, text = "Search the region for the wreck" },
+        { kind = "Collect", role = "wreck", item = CONTRACT_ITEM, units = { role = "contract", prop = "units" } },
+        { kind = "Dock", role = "station" },
+        { kind = "Deliver", role = "station", item = CONTRACT_ITEM, units = { role = "contract", prop = "units" } },
+    },
+})
+
+-- The mission kind for each contract kind.
+local KINDS = {
+    patrol = "ContractPost", sweep = "ContractPost", escort = "ContractPost",
+    haul = "ContractHaul", bounty = "ContractBounty", scout = "ContractScout", recover = "ContractRecover",
+}
+
+---Kinds the player tracks from the board, rather than taking.
+ContractMissions.trackable = { haul = true, bounty = true, scout = true, recover = true }
+
+---The running mission for a contract's project, if any.
+---@param project Entity
+---@return Entity|nil
+function ContractMissions.missionOf(project)
+    return MissionManager:find(project, true)
+end
+
+---Offers the contract of `project` as a mission, or finds the one it is already; nil when it can't be
+---followed in this world (its station or ship is gone).
+---@param project Entity
+---@param contractKind string
+---@return Entity|nil
+function ContractMissions.offer(project, contractKind)
+    local existing = ContractMissions.missionOf(project)
+    if existing then return existing end
+    local kind = KINDS[contractKind]
+    if not kind then return nil end
+    return MissionSources:offer(SOURCE, { kind = kind, key = project, given = { contract = project }, again = true })
+end
+
+---Tracks a contract from the board: its mission (made now if there is none) becomes the tracked one.
+---@param project Entity
+---@param contractKind string
+---@return Entity|nil
+function ContractMissions.track(project, contractKind)
+    local mission = ContractMissions.offer(project, contractKind)
+    if mission then require("Modules.Missions.Systems.MissionSystem"):track(mission) end
+    return mission
+end
+
+MissionSources:register(SOURCE, {
+    events = { "ContractTaken" },
+    heard = function(_, _, e)
+        if e.ship == require("Modules.Player.Managers.PlayerManager"):getShip() then
+            ContractMissions.track(e.project, e.contractKind)
+        end
+    end,
+})
+
+return ContractMissions

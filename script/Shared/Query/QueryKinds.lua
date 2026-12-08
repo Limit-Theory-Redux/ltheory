@@ -277,6 +277,17 @@ QueryKinds.register("wreck", {
         jobFrom = { type = "entity", get = fromLog("jobFrom") },
         jobTo = { type = "entity", get = fromLog("jobTo") },
         lostCargo = { type = "items", cost = 2, get = function(e) local log = logOf(e) return log and log.cargo or {} end },
+        -- Of what its ship carried, what the wreck still holds (its log's cargo, not the hull's scrap).
+        carried = { type = "items", cost = 2, get = function(e)
+            local log, out = logOf(e), {}
+            if not log then return out end
+            local wreck = e:get(M("Modules.Salvage.Components").Wreck)
+            for itemId in pairs(log.cargo or {}) do
+                local units = wreck:countOf(itemId)
+                if units > 0 then out[itemId] = units end
+            end
+            return out
+        end },
         age = { type = "number", get = function(e)
             local log = logOf(e)
             return log and (M("Modules.Economy.Systems.MarketplaceSystem"):now() - log.lostAt) or nil
@@ -289,6 +300,8 @@ QueryKinds.addProperty("wreck", "cargoValue", { type = "number", cost = 2,
     get = function(e, ctx) return valueOf(wreckKind.props.cargo.get(e, ctx)) end })
 QueryKinds.addProperty("wreck", "cargoTop", { type = "item", cost = 2,
     get = function(e, ctx) return topOf(wreckKind.props.cargo.get(e, ctx)) end })
+QueryKinds.addProperty("wreck", "carriedTop", { type = "item", cost = 2,
+    get = function(e, ctx) return topOf(wreckKind.props.carried.get(e, ctx)) end })
 
 QueryKinds.register("field", {
     list = function()
@@ -368,11 +381,33 @@ QueryKinds.register("contract", {
     end,
     props = {
         contractKind = { type = "string", get = function(p) local c = contractOf(p) return c and c.kind end },
+        -- What it is, in a few words: "Patrol at Ceres Station", "Bounty on Kestrel".
+        name = { type = "string", get = function(p)
+            local c = contractOf(p)
+            if not c then return nil end
+            local target = contractTarget(p)
+            local words = { haul = "Delivery to", bounty = "Bounty on", patrol = "Patrol at", escort = "Escort of",
+                recover = "Recovery for" }
+            if words[c.kind] and target then return words[c.kind] .. " " .. (nameOf(target) or "?") end
+            return c.kind == "sweep" and "Sweep of a danger spot" or c.kind == "scout" and "Scouting a region" or c.kind
+        end },
         open = { type = "boolean", get = function(p) local c, data = contractOf(p) return c ~= nil and data:isOpen() end },
         owner = { type = "entity", get = function(p) local _, data = contractOf(p) return data and aliveId(data.ownerId) end },
         pay = { type = "number", get = function(p) local c = contractOf(p) return c and (c.payout or c.fee) end },
         item = { type = "item", get = function(p) local c = contractOf(p) return c and c.item end },
         target = { type = "entity", get = contractTarget },
+        -- A recovery's wreck.
+        wreck = { type = "entity", get = function(p) local c = contractOf(p) return c and aliveId(c.wreck) end },
+        -- The units still wanted: a haul's (`ProjectMethods.stillWanted`), a recovery's still to bring in.
+        units = { type = "number", cost = 2, get = function(p)
+            local c, data = contractOf(p)
+            if not c then return nil end
+            if c.kind == "haul" then return M("Modules.Projects.Managers.ProjectMethods").stillWanted(data) end
+            if c.kind == "recover" then return data.target.quantity - (data.target.recovered or 0) end
+            return nil
+        end },
+        -- A scouting or recovery region's radius, in game units.
+        radius = { type = "number", get = function(p) local c = contractOf(p) return c and c.radius end },
         position = { type = "position", cost = 2, get = function(p)
             local c = contractOf(p)
             if not c then return nil end

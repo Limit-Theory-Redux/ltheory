@@ -88,8 +88,9 @@ end
 ---@field given table<string, any>|nil Things for the kind's roles of these names (each must match its role)
 ---@field causes table[]|nil
 ---@field seed integer|nil Added to the key's own
+---@field again boolean|nil Offered even when the key was offered before (a contract tracked again)
 
----Offers a mission of a kind for a key the source has not offered yet: binds the kind's roles (the
+---Offers a mission of a kind for a key the source has not offered yet (or again, when the offer says): binds the kind's roles (the
 ---given ones first) and makes the mission. Nil when the key was offered already, a given thing does
 ---not match its role, or a required role found nothing; the key counts as offered only once a
 ---mission is made.
@@ -98,7 +99,7 @@ end
 ---@return Entity|nil
 function MissionSources:offer(source, offer)
     local def = assert(MissionDefs.get(offer.kind), "MissionSources: no mission kind " .. tostring(offer.kind))
-    if self:hasOffered(source, offer.key) then return nil end
+    if not offer.again and self:hasOffered(source, offer.key) then return nil end
     local key = keyOf(offer.key)
     local ctx = Query.context({ seed = hash(source .. key) + (offer.seed or 0), player = PlayerManager:getShip() })
     for _, role in ipairs(def.roles) do

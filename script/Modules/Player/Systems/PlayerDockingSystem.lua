@@ -121,7 +121,9 @@ end
 function PlayerDockingSystem:undock()
     local ship = PlayerManager:getShip()
     if not ship or not DockingSystem:phaseOf(ship) then return false end
-    return DockingSystem:undock(ship)
+    local undocked = DockingSystem:undock(ship)
+    if undocked then require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "undock" }) end
+    return undocked
 end
 
 ---The player took the controls while the ship flies in: the docking is called off.

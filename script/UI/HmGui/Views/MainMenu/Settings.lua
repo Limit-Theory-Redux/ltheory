@@ -247,8 +247,24 @@ local hudTab = flatten {
         get = function() return GameState.ui.hudPopupTime end,
         set = function(v) GameState.ui.hudPopupTime = v end
     }),
+    hudRow(396, "Missions", "The tracked mission's step, and its marker. News: a new mission, a step done.",
+        UIComponent.MenuSegmented {
+            x = HUD_COLUMNS.shows, y = 402, w = HUD_COLUMNS.showsW,
+            choices = { "Always on", "Off" },
+            toolTip = "Always on: the tracker shows the tracked mission.\nOff: no tracker and no marker (the map still shows missions).",
+            getIndex = function() return GameState.ui.hudMissions == "off" and 2 or 1 end,
+            setIndex = function(i) GameState.ui.hudMissions = i == 2 and "off" or "on" end,
+        }),
+    hudRow(506, "Tutorials", "Short missions on what you meet first: a dock, a wreck, a contract.",
+        UIComponent.MenuSegmented {
+            x = HUD_COLUMNS.shows, y = 512, w = HUD_COLUMNS.showsW,
+            choices = { "On", "Off" },
+            toolTip = "On: a tutorial is handed the first time it becomes relevant.\nOff: none are handed.",
+            getIndex = function() return GameState.ui.tutorials == false and 2 or 1 end,
+            setIndex = function(i) GameState.ui.tutorials = i == 1 end,
+        }),
     UIComponent.MenuLabel {
-        x = HUD_COLUMNS.element, y = 420, size = 22, font = "regular", color = MenuStyle.color.dim,
+        x = HUD_COLUMNS.element, y = 640, size = 22, font = "regular", color = MenuStyle.color.dim,
         text = "More HUD elements, and a column per HUD mode, join this table as they're built."
     },
     resetButton("hud"),

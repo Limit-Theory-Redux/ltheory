@@ -4,9 +4,10 @@
 ---
 ---A step names a step kind (`MissionSteps`) and its arguments. An argument `{ role = name, prop = p }`
 ---is read from the bound roles when the mission is made (the item a wreck carried), so it stays what
----it was when the thing changes later; `role = name` alone names the role the step is about, followed
----as it is while the mission runs. A step about a role that did not bind (an optional one) is left
----out, as is a step whose `needs` roles did not.
+---it was when the thing changes later; so is an argument that is a function, called with the roles'
+---context. `role = name` alone names the role the step is about, followed as it is while the mission
+---runs. A step about a role that did not bind (an optional one) is left out, as is a step whose
+---`needs` roles did not.
 
 ---@class MissionStepSpec
 ---@field kind string A `MissionSteps` kind

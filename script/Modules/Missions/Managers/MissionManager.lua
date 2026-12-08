@@ -44,7 +44,8 @@ local function hasRoles(spec, ctx)
     return true
 end
 
----A step from its spec: its references read now, nil when a role it names did not bind.
+---A step from its spec: its references read now (and its functions of the roles called), nil when a
+---role it names did not bind.
 ---@param spec MissionStepSpec
 ---@param ctx QueryContext
 ---@return table|nil
@@ -54,6 +55,7 @@ local function makeStep(spec, ctx)
     local step = {}
     for k, v in pairs(spec) do
         if isRef(v) then v = Query.resolve(v, ctx) end
+        if rawtype(v) == "function" then v = v(ctx) end
         if k == "needs" then v = nil end
         step[k] = v
     end
@@ -242,6 +244,21 @@ function MissionManager:changed()
     self.activeList = nil
 end
 
+---The mission that came from a thing (an entity, or a name), the newest if several did.
+---@param key Entity|string
+---@param active boolean|nil Only a running one
+---@return Entity|nil
+function MissionManager:find(key, active)
+    local found
+    for _, mission in ipairs(self:all(active)) do
+        local data = mission:get(MissionComponent)
+        if (rawtype(key) == "string" and data.keyName == key) or (rawtype(key) ~= "string" and data.keyId == key.id) then
+            found = mission
+        end
+    end
+    return found
+end
+
 ---Ends a mission with an outcome ("complete", "closed", "cold", "skipped", "dropped", "failed") and
 ---forgets the oldest ended missions past `keepEnded`.
 ---@param mission Entity
@@ -249,6 +266,8 @@ end
 function MissionManager:finish(mission, outcome)
     local data = self:dataOf(mission)
     if not data or not data:isActive() then return end
+    local view = self:viewOf(mission)
+    data.title = view and self:title(view) or nil
     data.status, data.endedAt = outcome, MarketplaceSystem:now()
     self.contexts[mission.id] = nil
     self.activeList = nil

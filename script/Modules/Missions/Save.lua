@@ -16,7 +16,7 @@ SaveSchema.component(Missions.Mission, {
     fields = {
         kind = "string", source = "string", keyId = "entityId", keyName = "string", seed = "number",
         bound = missionData, steps = missionData, current = "number", status = "string", causes = missionData,
-        startedAt = "number", endedAt = "number",
+        startedAt = "number", endedAt = "number", title = "string",
     },
     afterLoad = function()
         require("Modules.Missions.Managers.MissionManager"):changed()

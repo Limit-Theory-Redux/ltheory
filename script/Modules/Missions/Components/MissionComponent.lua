@@ -16,6 +16,7 @@ local Component = require("Core.ECS.Component")
 ---@field causes table[] What made it (a lead's loss record...), shown with it
 ---@field startedAt number Simulated seconds
 ---@field endedAt number|nil
+---@field title string|nil Its title as it read when it ended (its roles are let go then)
 ---@overload fun(self: MissionComponent, spec: table): MissionComponent subclass internal
 ---@overload fun(spec: table): MissionComponent subclass external
 local MissionComponent = Subclass("MissionComponent", Component, function(self, spec)
@@ -32,6 +33,7 @@ local MissionComponent = Subclass("MissionComponent", Component, function(self, 
     self.causes = spec.causes or {}
     self.startedAt = spec.now or 0
     self.endedAt = nil
+    self.title = nil
 end)
 
 ---@return boolean

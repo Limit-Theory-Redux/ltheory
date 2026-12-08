@@ -215,8 +215,12 @@ local function drawRail()
             Gui:setMarginLeft(40)
             Gui:endContainer()
             if hover and Style.pressed() then
-                if item.draw then screen = item.name
-                else DockedScreen.notify(string.format("%s: not built yet", item.name)) end
+                if item.draw then
+                    screen = item.name
+                    require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "screen:" .. item.name })
+                else
+                    DockedScreen.notify(string.format("%s: not built yet", item.name))
+                end
             end
         end
     end
