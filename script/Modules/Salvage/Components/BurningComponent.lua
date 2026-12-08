@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----A lost ship whose hull keeps burning until a time (`Engine:getTime()`): its wreck's hulk carries
+---A lost ship whose hull keeps burning until a time (`SimClock`): its wreck's hulk carries
 ---the fires on (`FireSystem`).
 ---@class BurningComponent: Component
 ---@field untilTime number

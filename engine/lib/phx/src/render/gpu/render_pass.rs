@@ -617,6 +617,7 @@ impl Renderer {
         let cmd = PassCmd::SetEnvironment {
             env_map: env.env_map.as_ref().map(|t| t.resource_id()),
             ir_map: env.ir_map.as_ref().map(|t| t.resource_id()),
+            fog_grid: env.fog_grid.as_ref().map(|t| t.resource_id()),
         };
         self.data.encoder.push(cmd);
     }
@@ -647,6 +648,26 @@ impl Renderer {
         camera.view = glam::Mat4::from_cols_array(&view.to_cols_array());
         camera.proj = glam::Mat4::from_cols_array(&proj.to_cols_array());
         camera.star_dir = star_dir;
+        self.rebuild_open_view();
+    }
+
+    /// Set the strength of the space haze the shaders read (the w of
+    /// `ubo_starDir`) for the passes that begin from now on and the open pass.
+    pub fn set_space_haze_intern(&mut self, strength: f32) {
+        self.data.camera.space_haze = strength;
+        self.rebuild_open_view();
+    }
+
+    /// Set the star's light colour the shaders read (`ubo_starLight`) for the
+    /// passes that begin from now on and the open pass.
+    pub fn set_star_light_intern(&mut self, color: Vec3) {
+        self.data.camera.star_light = color;
+        self.rebuild_open_view();
+    }
+
+    /// The open pass's view block from the current camera state (the UI
+    /// transform kept), emitted again.
+    fn rebuild_open_view(&mut self) {
         if self.data.pass.open.is_some() {
             self.imm_flush();
             let pass = &mut self.data.pass;
@@ -669,6 +690,16 @@ impl Renderer {
     ) {
         self.data.environment.env_map = Some(env_map.clone());
         self.data.environment.ir_map = Some(ir_map.clone());
+        if self.data.pass.open.is_some() {
+            self.imm_flush();
+            self.pass_emit_environment();
+        }
+    }
+
+    /// Set the space fog's froxel grid (`fogGrid`, group 0; `None` unbinds it)
+    /// for the passes that begin from now on and the open pass.
+    pub fn set_fog_grid_intern(&mut self, grid: Option<&crate::render::Tex2D>) {
+        self.data.environment.fog_grid = grid.cloned();
         if self.data.pass.open.is_some() {
             self.imm_flush();
             self.pass_emit_environment();

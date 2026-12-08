@@ -154,7 +154,7 @@ With a drive block, a leg is timed as the travel drive flies it, because the dri
 |---|---|
 | `OpenCap` | The drive multiplier in open space, at least 1 |
 | `Charge` | Seconds the drive charges, flown at `speed`; zero or more |
-| `RampUp` | The multiplier rises by `(target − 1) · RampUp` per second |
+| `RampUp` | The multiplier rises geometrically, from 1 to its target in `1 / RampUp` seconds (`TravelDriveMath.rise`) |
 | `RampDown` | The rate of the exponential with which the multiplier falls to a lower target |
 | `MinLength` | The shortest leg flown under the drive, in game units; zero or more |
 

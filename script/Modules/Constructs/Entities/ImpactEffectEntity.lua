@@ -10,9 +10,17 @@ local impactMesh
 local impactShader
 local DrawBlock
 
----Draw one billboard flash at the effect position. Color/intensity come
----from the damage source's impact definition; alpha fades over the
----LightEffect lifetime so the flash decays smoothly.
+-- The burst's least half size on screen, as a share of its distance (a few pixels at 1080p).
+local MIN_ANGULAR_SIZE = 0.004
+-- The burst's half size, in its light's reach.
+local SIZE_PER_RADIUS = 0.75
+
+-- The look of each impact kind (res/shader/fragment/effect/impact_burst.glsl).
+local KIND_INDEX = { energy = 0, kinetic = 1, shield = 2, ion = 3, blast = 4 }
+
+---Draw the impact's burst at the effect position (res/shader/fragment/effect/impact_burst.glsl):
+---a flash, a shock ring and the kind's sparks, arcs or fireball, played out over the LightEffect's
+---lifetime. Colour and size come from the damage source's impact definition.
 local function render(entity, blendMode)
     if blendMode ~= BlendMode.Additive then
         return
@@ -26,7 +34,7 @@ local function render(entity, blendMode)
 
     if not impactMesh then
         impactMesh = Primitive.Billboard(-1, -1, 1, 1)
-        impactShader = Cache.Shader("billboard/quad_draw", "effect/pulsehead_draw")
+        impactShader = Cache.Shader("billboard/quad_draw", "effect/impact_burst")
         DrawBlock = impactShader:blockType("DrawBlock")
     end
 
@@ -37,7 +45,7 @@ local function render(entity, blendMode)
     end
 
     local eye = CameraManager:getEye()
-    local fade = math.min(1, math.max(0,
+    local progress = 1 - math.min(1, math.max(0,
         effect.remaining / math.max(effect.duration, 0.001)))
 
     local color = light:getColor()
@@ -52,10 +60,14 @@ local function render(entity, blendMode)
     local d = pass:alloc(DrawBlock)
     local m = d.mWorld
     m[0], m[5], m[10], m[15] = 1, 1, 1, 1
-    m[12], m[13], m[14] = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
+    local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
+    m[12], m[13], m[14] = dx, dy, dz
+    local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local radius = light:getRadius() > 0 and light:getRadius() or 0.004
     local user = d.drawUser
-    user[0], user[1], user[2], user[3] = cr, cg, cb, fade * 0.9 -- color, alpha
-    user[4] = light:getRadius() > 0 and light:getRadius() or 0.004 -- size: the light's reach
+    user[0], user[1], user[2], user[3] = cr, cg, cb, 1.0 -- color, alpha
+    user[4] = math.max(radius * SIZE_PER_RADIUS, distance * MIN_ANGULAR_SIZE) -- half size
+    user[5], user[6], user[7] = effect.impactKind or 0, progress, effect.impactSeed or 0
     pass:drawMesh(impactMesh)
 end
 
@@ -63,7 +75,8 @@ end
 ---billboard sprite whose color/size/duration come from the damage source's
 ---impact definition.
 ---@param seed integer
----@param config table {position, color, intensity, radius, duration}
+---@param config table {position, color, intensity, radius, duration, kind} (`kind`: "energy",
+---"kinetic", "shield", "ion" or "blast"; default "energy")
 ---@return Entity
 return function(seed, config)
     config = config or {}
@@ -82,6 +95,10 @@ return function(seed, config)
             "transient"),
         Rendering.Render(render))
 
+    -- The burst's look rides on its lifetime component (an entity is only a handle).
+    local effect = entity:get(Rendering.LightEffect)
+    effect.impactKind = KIND_INDEX[config.kind or "energy"] or 0
+    effect.impactSeed = ((seed or 0) * 0.618034) % 1 * 100
     local transform = entity:get(Physics.Transform)
     transform:setPos(config.position or Position())
     return entity
