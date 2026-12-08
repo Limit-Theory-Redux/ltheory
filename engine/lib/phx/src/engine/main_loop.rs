@@ -88,9 +88,11 @@ impl ApplicationHandler for MainLoop {
                     .set_physical_resolution(size.width, size.height);
                 // Update the cache immediately so we don't try to resize again at the end of the frame.
                 engine.cache.window.resolution = engine.window.resolution.clone();
-                // Safe to drop: another Resized event supersedes it, and the
-                // executor's surface reconfiguration only needs the latest size.
-                engine.renderer.try_resize(size.width, size.height);
+                // Never blocks the event loop: a size the render thread's queue has no room
+                // for is kept and sent again each frame (`Engine::changed_window`) until it goes
+                // through, or a later `Resized` replaces it.
+                engine.pending_resize = (!engine.renderer.try_resize(size.width, size.height))
+                    .then_some((size.width, size.height));
             }
             WindowEvent::CloseRequested => {
                 // If we close the window, then abort the main loop.

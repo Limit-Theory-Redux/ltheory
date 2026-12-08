@@ -39,6 +39,11 @@ pub struct Engine {
     /// grabbed, hidden or moved while the window has the focus.
     applied_grab: CursorGrabMode,
     applied_cursor_visible: bool,
+    /// A surface size the render thread has yet to take: a `Resized` event's size whose command found
+    /// the render thread's queue full. It is sent again each frame until it goes through; dropped,
+    /// the surface kept its old size, found itself outdated every frame and was rebuilt at that size
+    /// over and over, each frame skipped.
+    pub(crate) pending_resize: Option<(u32, u32)>,
     pub winit_window: WinitWindow,
 }
 
@@ -186,6 +191,7 @@ impl Engine {
             present_mode_override_logged: false,
             applied_grab: CursorGrabMode::None,
             applied_cursor_visible: true,
+            pending_resize: None,
         }
     }
 
@@ -283,6 +289,13 @@ impl Engine {
 
         // === Handle window mode changes ===
         self.apply_window_mode();
+
+        // === A resize the render thread has yet to take ===
+        if let Some((width, height)) = self.pending_resize
+            && self.renderer.try_resize(width, height)
+        {
+            self.pending_resize = None;
+        }
 
         // === Handle resolution changes ===
         if self.window.resolution != self.cache.window.resolution {
