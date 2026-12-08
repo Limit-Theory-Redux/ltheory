@@ -20,6 +20,7 @@
 local HudModeIcons = require("UI.HmGui.Components.Hud.HudModeIcons")
 local HudPainter = require("UI.HmGui.Components.Hud.Sensor.HudPainter")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
+local ApplicationBindings = require("States.ApplicationBindings")
 
 local HudModeSwitcher = {}
 
@@ -179,8 +180,7 @@ function HudModeSwitcher.new(args)
                 if Input:isPressed(key) then number = i end
             end
         end
-        local ctrl = Input:isDown(Button.KeyboardControlLeft) or Input:isDown(Button.KeyboardControlRight)
-        self:update(dt, binding:isDown() and not ctrl, delta.x / s, delta.y / s, number)
+        self:update(dt, binding:isDown() and not ApplicationBindings.ctrlDown(), delta.x / s, delta.y / s, number)
     end
 
     -- Drawing, at 1080p places through the painter.

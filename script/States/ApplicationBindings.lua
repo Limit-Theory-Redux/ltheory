@@ -135,11 +135,16 @@ local self = {
 
 }
 
+--- Whether either Ctrl key is held.
+---@return boolean
+function self.ctrlDown()
+    return Input:isDown(Button.KeyboardControlLeft) or Input:isDown(Button.KeyboardControlRight)
+end
+
 --- Whether time acceleration is held: Ctrl (either) with `TimeAccel`.
 ---@return boolean
 function self.timeAccelDown()
-    return Input:isDown(self.TimeAccel)
-        and (Input:isDown(Button.KeyboardControlLeft) or Input:isDown(Button.KeyboardControlRight))
+    return Input:isDown(self.TimeAccel) and self.ctrlDown()
 end
 
 return self
