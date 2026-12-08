@@ -18,6 +18,7 @@
 
 local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
 local HudRules = require("UI.HmGui.Components.Hud.HudRules")
+local HudRuleRows = require("UI.HmGui.Components.Hud.HudRuleRows")
 
 local HudShare = {}
 
@@ -261,8 +262,10 @@ local function addConditions(own, theirs)
             used[name], renames[c.name] = true, name
         end
     end
+    -- A new name is no condition's, yours or theirs, so the renames can go in
+    -- any order: none renames what another put in.
     local function renamed(text)
-        for old, new in pairs(renames) do text = HudRules.rename(text, old, new) end
+        for old, new in pairs(renames) do text = HudRuleRows.rename(text, old, new) end
         return text
     end
     local list = copy(own)

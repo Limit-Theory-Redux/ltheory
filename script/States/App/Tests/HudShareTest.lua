@@ -27,7 +27,7 @@ Logs "HudShareTest: N checks passed, M failed"; a failure ends with an error
 
 local Application = require('States.Application')
 local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
-local HudRules = require('UI.HmGui.Components.Hud.HudRules')
+local HudRuleRows = require('UI.HmGui.Components.Hud.HudRuleRows')
 local HudShare = require('UI.HmGui.Components.Hud.HudShare')
 local HudExportDialog = require('UI.HmGui.Views.MainMenu.HudExportDialog')
 local HudImportDialog = require('UI.HmGui.Views.MainMenu.HudImportDialog')
@@ -195,7 +195,7 @@ function HudShareTest:onInit()
     HudProfile.restore(before)
 
     -- renaming a condition in a rule
-    check(HudRules.rename('under_fire and not under_fire_x or "under_fire" == ship.under_fire', "under_fire", "uf2")
+    check(HudRuleRows.rename('under_fire and not under_fire_x or "under_fire" == ship.under_fire', "under_fire", "uf2")
         == 'uf2 and not under_fire_x or "under_fire" == ship.under_fire', "renaming a condition: whole names only")
 
     -- the Export dialog

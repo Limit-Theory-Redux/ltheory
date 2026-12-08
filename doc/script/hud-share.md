@@ -138,7 +138,7 @@ end
 ```
 
 - `HudShare.files()` lists the HUD folder's files, each read without logging.
-- `HudRules.rename(text, old, new)` renames a condition in a rule's text: whole
+- `HudRuleRows.rename(text, old, new)` renames a condition in a rule's text: whole
   names only, not inside quotes.
 - The clipboard is the engine's: `Gui:clipboardText()` and
   `Gui:setClipboardText(text)` (`engine/lib/phx/src/ui/hmgui/gui.rs`). A dropped
@@ -157,7 +157,7 @@ The `HudShareTest` app checks:
   conditions kept once or renamed with their uses; the preset kept; the limit
   on modes;
 - replacing the whole HUD, with and without switching, and the mode in use;
-- `HudRules.rename`;
+- `HudRuleRows.rename`;
 - both dialogs: a name and a mode needed, Save, the file list, pasted text, a
   dropped file, and Import.
 
