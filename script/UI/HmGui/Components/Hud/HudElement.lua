@@ -100,8 +100,13 @@ local REF_W, REF_H = 1920, 1080
 ---@field W number window width
 ---@field H number window height
 
+-- When an element shows, as an editor offers it
+local SHOW_CHOICES = {
+    { value = "always", name = "Always" }, { value = "popup", name = "Popup" }, { value = "hidden", name = "Hidden" },
+}
 -- When an element shows
-HudElement.SHOWS = { "always", "popup", "hidden" }
+HudElement.SHOWS = {}
+for i, choice in ipairs(SHOW_CHOICES) do HudElement.SHOWS[i] = choice.value end
 -- Seconds a popup takes to fade in, and to fade out after the popup time
 HudElement.FADE_IN, HudElement.FADE_OUT = 0.25, 1.2
 -- What a place, a size, a text size and an opacity can be, as hud.toml keeps them
@@ -109,9 +114,6 @@ HudElement.LIMITS = {
     x = { -1920, 3840 }, y = { -1080, 2160 }, size = { 0.25, 4 }, text = { 0.25, 4 }, opacity = { 0, 1 },
 }
 
-local SHOW_CHOICES = {
-    { value = "always", name = "Always" }, { value = "popup", name = "Popup" }, { value = "hidden", name = "Hidden" },
-}
 local ANCHOR_CHOICES = { "tl", "tc", "tr", "ml", "mc", "mr", "bl", "bc", "br", "ret" }
 
 local function limited(field, key)
