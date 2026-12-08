@@ -139,6 +139,50 @@ function HudElementTest:onInit()
     check(kept["speed-tape"] and kept["speed-tape"].x == 1000 and host:findComponent("radar") == dish,
         "a view finds its elements and their fields by element id")
 
+    -- every change to the profile has keep set the elements again, even after
+    -- their fields were reset another way (a view's applyOverrides)
+    local added
+    local changes = {
+        { "setShow", function()
+            local show = HudProfile.show("radar", "roaming") == "always" and "popup" or "always"
+            HudProfile.setShow("radar", show, "roaming")
+        end },
+        { "setPlace", function()
+            HudProfile.setPlace("speed-tape", { x = HudProfile.item("speed-tape", "roaming").x + 1 }, "roaming")
+        end },
+        { "setOpacity", function() HudProfile.setOpacity("radar", 0.4, "roaming") end },
+        { "setOnSwitcher", function() HudProfile.setOnSwitcher("combat", not HudProfile.mode("combat").switcher) end },
+        { "setAuto", function() HudProfile.setAuto(not HudProfile.auto()) end },
+        { "setPickHolds", function()
+            HudProfile.setPickHolds(HudProfile.pickHolds() == "auto" and "situation" or "auto")
+        end },
+        { "setOtherwise", function()
+            HudProfile.setOtherwise(HudProfile.otherwise() == "combat" and "roaming" or "combat")
+        end },
+        { "setRules", function() HudProfile.setRules(HudProfile.rules()) end },
+        { "setConditions", function() HudProfile.setConditions(HudProfile.conditions()) end },
+        { "addMode", function() added = HudProfile.addMode("Keep test", nil, "roaming") end },
+        { "editMode", function() HudProfile.editMode(added, "Keep test 2") end },
+        { "removeMode", function() HudProfile.removeMode(added) end },
+    }
+    local covered = {}
+    for _, change in ipairs(changes) do
+        covered[change[1]] = true
+        host:applyOverrides({})
+        change[2]()
+        HudProfile.keep(list, "roaming")
+        check(tape.state.x() == HudProfile.item("speed-tape", "roaming").x
+            and dish.state.opacity() == HudProfile.item("radar", "roaming").opacity,
+            "HudProfile." .. change[1] .. " has keep set the elements again")
+    end
+    for name, value in pairs(HudProfile) do
+        -- setMode switches the mode in use, which keep follows by its id
+        local changer = name:match("^set") or name:match("^add") or name:match("^edit") or name:match("^remove")
+        if type(value) == "function" and changer and name ~= "setMode" then
+            check(covered[name], "HudProfile." .. name .. " has a case above, so keep is known to follow it")
+        end
+    end
+
     HudProfile.path, GameState.ui.hudPreset = realPath, realPreset
     HudProfile.reload()
     os.remove(scratch)
