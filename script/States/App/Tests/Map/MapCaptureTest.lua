@@ -12,6 +12,8 @@
 --   LTHEORY_GALAXY_DIMS    2 or 3
 --   LTHEORY_MAP_SCENARIO   another scenario's id (default Galaxy), e.g. SinglePlanetWithBelt
 --   LTHEORY_MAP_ECONOMY    the scenario's economy density (its ships), e.g. 1
+--   LTHEORY_MAP_KNOWLEDGE  what the player knows at the start (`DiscoveryDefs.StartKnowledge`), e.g.
+--                          home: the map shows only that (default: everything, discovery off)
 --
 --   ./target/release/ltr Map/MapCaptureTest
 local Scenarios = require('Config.Scenarios')
@@ -28,6 +30,7 @@ local STEP = 1 / 60
 local scenario = {}
 for key, value in pairs(Scenarios.find(os.getenv('LTHEORY_MAP_SCENARIO') or "Galaxy")) do scenario[key] = value end
 scenario.economyDensity = tonumber(os.getenv('LTHEORY_MAP_ECONOMY') or '') or scenario.economyDensity
+scenario.knowledge = os.getenv('LTHEORY_MAP_KNOWLEDGE') or scenario.knowledge
 do
     local count = tonumber(os.getenv('LTHEORY_GALAXY_COUNT') or '')
     local dims = tonumber(os.getenv('LTHEORY_GALAXY_DIMS') or '')
