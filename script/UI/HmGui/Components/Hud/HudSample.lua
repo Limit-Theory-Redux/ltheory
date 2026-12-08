@@ -70,7 +70,7 @@ local fighter = nil -- the fighter's meshes, made once; false when they couldn't
 local function shipMeshes()
     if fighter == nil then
         local ok, mesh = pcall(function()
-            local ShipFighter = require("Legacy.Systems.Gen.ShipFighter")
+            local ShipFighter = require("Shared.Generation.Meshes.ShipFighter")
             return ShipFighter.Standard(RNG.Create(SEED), HULL)
         end)
         if ok and mesh then
