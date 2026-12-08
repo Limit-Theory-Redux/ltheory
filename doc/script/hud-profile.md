@@ -241,7 +241,10 @@ a mode's items, the mode in use by default; an element the mode doesn't list is
 hidden. It only sets them again when the profile, the mode or an item changed,
 so hosts call it every frame: the In_Game view for the flight elements,
 `UIComponent.SensorHud` for the sensor's, and the HUD layout editor for the
-mode it edits (see [HUD elements](hud-elements.md)).
+mode it edits (see [HUD elements](hud-elements.md)). Every setter marks the
+profile changed, which is how `keep` knows; a new setter has to as well. Fields
+set another way, such as a view's `applyOverrides` (which resets them all), stay
+until the profile next changes, so don't override the fields of elements it keeps.
 
 ## Checks
 

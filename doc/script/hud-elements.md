@@ -6,7 +6,6 @@ sensor's parts (the radar, the target panel, the contacts in your view, the
 target's brackets, the edge glow and the edge markers). Each element:
 - draws from the [HUD feeds](hud-feeds.md) alone,
 - is placed on its own,
-- can stand in for any other element of its kind,
 - is a UI Router component, so its state can be edited like any other's (see
   "Editable state" in `script/UI/HmGui/README.md`).
 
@@ -31,7 +30,7 @@ HudElement.define {
     box = { -490, -214, -344, 206 }, -- where it draws round its home at size 1
     text = true,                   -- it has text of its own
     news = { "speed", "drive" },   -- the HUD feeds' events that give it news
-    fields = {},                   -- what else the player can choose: declared fields with a `default`
+    fields = {},                   -- its own fields, each with a `default` (not saved or edited yet)
     new = function(options)
         local element = {}
         function element:update(feeds, dt) --[[ take this frame's feeds ]] end
@@ -50,6 +49,10 @@ anchor `"world"` and no home: it has no place of its own.
 - for an element with a place: `anchor`, `x` and `y`, and its `size`, or for a
   line of text its `text` size;
 - `opacity`, how much it shows at most.
+
+An element type's own `fields` stay at their `default`: `hud.toml` doesn't keep
+them and the layout editor doesn't show them yet. `kind`, `reads` and `text`
+describe the element; nothing reads them yet.
 
 `HudElement.declaration(id)` gives a type's declaration, and
 `HudElement.field(declaration, key)` one of its fields. Settings > HUD and the

@@ -15,7 +15,7 @@
 --       box = { -490, -214, -344, 206 }, -- where it draws round its home at size 1 (left, top, right, bottom)
 --       text = true,              -- it has text of its own
 --       news = { "speed" },       -- the HUD feeds' events that give it news
---       fields = {},              -- what else the player can choose, as declared fields with a `default`
+--       fields = {},              -- its own fields, each with a `default` (not saved or edited yet)
 --       new = function(options) return element end,
 --   }
 --
@@ -23,15 +23,16 @@
 -- (`show`), its place (`anchor`, `x`, `y`; not for an element that follows
 -- things in space), its size or, for a line of text, its text size (`size`,
 -- `text`), and its `opacity`. `options` are what the code that makes an element
--- passes to `new`, not the player's.
+-- passes to `new`, not the player's. An element type's own fields stay at their
+-- `default`: hud.toml doesn't keep them and the layout editor doesn't show them
+-- yet. `kind`, `reads` and `text` describe the element; nothing reads them yet.
 --
 -- An element (`create`) is a component for a view (UIView:addContent): its id is
 -- its type's, its state holds those fields, and the HUD profile's mode sets them
 -- (HudProfile.keep, from hud.toml). It has `update(feeds, dt)`, called every
 -- frame with the feeds, and `draw(view)`, which `render` calls with where and how
--- it draws (`viewOf`). Elements of a kind can stand in for each other. One that
--- follows things in space (labels, markers) has the anchor "world" and no place
--- of its own.
+-- it draws (`viewOf`). One that follows things in space (labels, markers) has
+-- the anchor "world" and no place of its own.
 --
 -- When it shows: always, as a popup or hidden (`presence`). A popup shows while
 -- it has news (one of its `news` events, or its own `hasNews()` if it has one)
@@ -70,14 +71,14 @@ local REF_W, REF_H = 1920, 1080
 ---@field id string unique, lowercase with dashes
 ---@field name string what the player reads
 ---@field about string what it shows, in a sentence for the player
----@field kind string what it shows; elements of a kind can stand in for each other
----@field reads string[] the HUD feeds it draws from
+---@field kind string what it shows, in a word (it describes the element)
+---@field reads string[] the HUD feeds it draws from (it describes the element)
 ---@field anchor string a key of `HudElement.ANCHORS`, or "world" for an element that follows things in space
 ---@field home number[]|nil its default point on the 1920 x 1080 reference (none for "world")
 ---@field box number[]|nil where it draws at size 1: left, top, right, bottom from its home (none for "world")
 ---@field sizedBy string "size" (it draws at its size, text and all) or "text" (a line of text, drawn at its text size)
 ---@field drawScale (fun(s: number): number)|nil window pixels per reference pixel it draws at, given `s` (default `s`)
----@field text boolean it has text of its own
+---@field text boolean it has text of its own (it describes the element)
 ---@field news string[] the HUD feeds' events that give it news (see HudFeeds)
 ---@field fields table[] the fields an editor shows, in order (see UICore.ComponentState)
 

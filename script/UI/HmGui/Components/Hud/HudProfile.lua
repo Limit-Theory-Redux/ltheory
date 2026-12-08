@@ -186,7 +186,10 @@ local current, dirty, brokenText, unreadable, previous = nil, false, nil, false,
 -- How many changes the profile in use has had (see `keep`)
 local edits = 0
 
---- Marks the profile in use as changed from its preset, to be written at the next save.
+--- Marks the profile in use as changed from its preset, to be written at the
+--- next save. Every change to the profile in use calls it, or replaces the
+--- profile: `keep` sets elements again only when the profile, the mode or this
+--- count of changes moved.
 local function changed()
     current.changed, dirty, edits = true, true, edits + 1
 end
@@ -678,6 +681,9 @@ local kept = setmetatable({}, { __mode = "k" })
 --- size, text size and opacity) from its item, or hides one the mode doesn't
 --- list. Call it every frame before they update: it sets them again only when
 --- the profile, the mode or an item changed since the last call for that list.
+--- Fields set another way in between (a view's `applyOverrides`, which resets
+--- them all) stay as they are until then: don't override the fields of a list
+--- it keeps.
 ---@param elements table[]
 ---@param modeId string|nil
 function HudProfile.keep(elements, modeId)
