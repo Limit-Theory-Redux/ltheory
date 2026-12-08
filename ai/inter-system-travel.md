@@ -299,6 +299,15 @@ flying toward a wormhole's throat:
   gate's mouth (3.2's exit, 2.3), carried out at speed, the drive's arrival streak and shockwave
   behind it.
 
+**Its pacing never waits on the build.** The jump begins in the live system: the drive spools, the
+engines flare. The lane takes over in the same sky (the origin's own skybox, lensed round the throat
+as it tears open ahead), and only then is the old system torn down, unseen. While the next system
+is built the ship cruises at a steady distance from the throat, which breathes a little, the stars
+streaming past, as long as the build takes; once it is built and the crossing has lasted as long as
+its link asks, a fixed approach and the plunge follow. The progress line shows the build; the
+picture only ever moves on. The player's camera modes (chase, first person, orbit) all work in the
+lane, as anywhere.
+
 It renders through the scene renderer with only the lane's entities (the ship, its effects and the
 lane's sky, a far-plane entity as the skybox is), while the next system is built behind it, unseen.
 It is made when the player's ship nears a gate (its sky's stars and lensing need no per-system work),
