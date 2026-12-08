@@ -95,9 +95,10 @@ local ACTIONS = {
         local v = tonumber(value) or 1
         map.camera.dist, map.camera.distTarget = v, v
     end,
+    -- Scroll steps (positive in), within the zoom's limits, at once.
     zoom = function(map, value)
-        map.camera.dist = map.camera.dist * math.exp(-0.25 * (tonumber(value) or 0))
-        map.camera.distTarget = map.camera.dist
+        map.camera:zoom(tonumber(value) or 0, 0.25)
+        map.camera.dist = map.camera.distTarget
     end,
     -- A legend entry's filter, by its place in the list.
     filter = function(map, value)
