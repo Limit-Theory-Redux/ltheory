@@ -37,7 +37,7 @@ end
 ---   the owner may take its contracts (the player too);
 --- - a standing **Guard** project at each faction's best earning station (not the marauders');
 --- - an **Escort** project for each unarmed ship that carries, or is loading, cargo through danger
----   (`escortDanger` along its way), funded by the ship: `escortShare` of the cargo's value by the
+---   (`escortDanger` along its way; a miner's way runs by its rock), funded by the ship: `escortShare` of the cargo's value by the
 ---   danger, at most `escortMax` and `escortBudgetShare` of its balance, at least `escortMinPayout`;
 --- - a **Destroy** project (a bounty) on each attacker seen at a hotspot within `bountyWindowS`,
 ---   funded by its payer with `bountyShare` of its balance, at most `bountyMax`; given up after
@@ -218,6 +218,10 @@ function SecurityProjectSystem:openEscorts(now, threats)
             local buyer = alive(job.destination)
             local from, to = positionOf(ship), buyer and positionOf(buyer)
             local danger = from and to and threats:dangerAlong(from, to) or 0
+            -- A miner goes by its rock: out to it, and from it to the buyer.
+            local rock = job.stage == "mine" and alive(job.source)
+            local at = rock and positionOf(rock)
+            if at and from and to then danger = math.max(threats:dangerAlong(from, at), threats:dangerAlong(at, to)) end
             if danger >= self.escortDanger then
                 local value = (job.quantity or 0) * (job.sellPrice or 0)
                 local budget = math.floor(math.min(self.escortMax, value * self.escortShare * math.min(danger, 3),
