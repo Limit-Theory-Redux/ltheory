@@ -25,6 +25,9 @@ pub type PassInputs = [Option<(TexView, SamplerId)>; MAX_INPUTS];
 #[derive(Debug, Clone)]
 pub enum PassCmd {
     SetPipeline(PipelineId),
+    /// Make the pipeline for this pass's attachments on a thread of its own, drawing nothing: its
+    /// shaders compile before it is first drawn with (see `RenderPass::warm_pipeline`).
+    WarmPipeline(PipelineId),
     /// Bind a material-style bind group (group 1 or any other group).
     SetBindGroup {
         group: u8,

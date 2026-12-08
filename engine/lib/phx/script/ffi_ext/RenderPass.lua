@@ -21,6 +21,12 @@ function onDef_RenderPass_t(t, mt)
         libphx.RenderPass_SetPipeline(self, Renderer, pipeline)
     end
 
+    --- Makes `pipeline` for this pass's attachments on a thread of its own, drawing nothing (see
+    --- `RenderPass::warm_pipeline`).
+    index.warmPipeline = function(self, pipeline)
+        libphx.RenderPass_WarmPipeline(self, Renderer, pipeline)
+    end
+
     --- `pass:setInputs(view0, sampler0, view1, sampler1, ...)`: group 3
     --- textures (up to 4), bound together before the next draw.
     index.setInputs = function(self, ...)

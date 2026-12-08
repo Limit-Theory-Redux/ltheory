@@ -148,6 +148,8 @@ pub struct WgpuCommandExecutor {
     group_layouts: HashMap<GroupLayoutKey, Arc<GroupLayout>>,
     next_layout_id: u32,
     variants: HashMap<VariantKey, wgpu::RenderPipeline>,
+    /// Pipelines being made on threads of their own (`PassCmd::WarmPipeline`).
+    pending_variants: HashMap<VariantKey, std::thread::JoinHandle<wgpu::RenderPipeline>>,
     /// Fragment modules with clamped outputs by `(shader, generation, mask)`.
     fs_clamped: HashMap<(ResourceId, u32, u32), wgpu::ShaderModule>,
     bg_cache: HashMap<Vec<u64>, CachedBg>,
@@ -243,6 +245,7 @@ impl WgpuCommandExecutor {
             group_layouts: HashMap::new(),
             next_layout_id: 1,
             variants: HashMap::new(),
+            pending_variants: HashMap::new(),
             fs_clamped: HashMap::new(),
             bg_cache: HashMap::new(),
             next_bg_serial: 1,

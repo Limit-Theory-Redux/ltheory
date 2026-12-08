@@ -20,6 +20,7 @@ function Loader.defineType()
             void RenderPass_Free                 (RenderPass*);
             void RenderPass_Finish               (RenderPass*, Renderer* r);
             void RenderPass_SetPipeline          (RenderPass const*, Renderer* r, uint32 pipeline);
+            void RenderPass_WarmPipeline         (RenderPass const*, Renderer* r, uint32 pipeline);
             void RenderPass_SetInput             (RenderPass const*, Renderer* r, int slot, TexView const* view, uint32 sampler);
             void RenderPass_ClearInput           (RenderPass const*, Renderer* r, int slot);
             void RenderPass_SetBindGroup         (RenderPass const*, Renderer* r, int group, BindGroup const* bindGroup);
@@ -47,6 +48,7 @@ function Loader.defineType()
             __index = {
                 finish               = libphx.RenderPass_Finish,
                 setPipeline          = libphx.RenderPass_SetPipeline,
+                warmPipeline         = libphx.RenderPass_WarmPipeline,
                 setInput             = libphx.RenderPass_SetInput,
                 clearInput           = libphx.RenderPass_ClearInput,
                 setBindGroup         = libphx.RenderPass_SetBindGroup,
