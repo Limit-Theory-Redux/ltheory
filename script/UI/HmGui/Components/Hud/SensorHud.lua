@@ -102,13 +102,16 @@ local function new(_, args)
         if id == "radar" then radar = elements[i] end
     end
     local feeds = {} -- the sensor feed as the elements read it
+    local lastFeedTime -- popups follow the feeds' clock (`HudFeeds.time`), which their news is on
 
     function hud:update(newPicture, dt)
         feeds.sensor = newPicture
+        local feedDt = lastFeedTime and math.max(0, math.min(0.1, HudFeeds.time - lastFeedTime)) or 0
+        lastFeedTime = HudFeeds.time
         local popupTime = GameState.ui.hudPopupTime
         for _, element in ipairs(elements) do
             element:update(feeds, dt)
-            HudElement.presence(element, HudProfile.show(element.manifest.id), HudFeeds, popupTime, dt or 0)
+            HudElement.presence(element, HudProfile.show(element.manifest.id), HudFeeds, popupTime, feedDt)
         end
     end
 
