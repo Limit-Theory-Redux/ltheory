@@ -12,6 +12,7 @@ local Primitive           = require("Shared.Generation.Meshes.Primitive")
 local GenUtil             = require("Core.ECS.Mesh.Util.GenUtil")
 local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
+local AsteroidOre         = require("Modules.CelestialObjects.Systems.AsteroidOre")
 local NebulaCloudSystem   = require("Modules.CelestialObjects.Systems.NebulaCloudSystem")
 local SpatialComponents   = require("Modules.Spatial.Components")
 
@@ -32,9 +33,6 @@ local MATERIALIZED_KINDS = {
 --- entities that currently have no visual data.
 ---@param physicsWorld Physics The physics world to add rigid bodies to
 function SolarSystemVisualizer:materialize(physicsWorld)
-    -- Pre-load asteroid mesh pool (loads from cache or generates once)
-    AsteroidMeshPool:init(8, 42)
-
     for _, kind in ipairs(MATERIALIZED_KINDS) do
         for entity in Registry:view(kind.marker) do
             -- Entities that already carry a render fn (e.g. the belt that
@@ -336,19 +334,28 @@ function SolarSystemVisualizer:_materializeAsteroidBelt(entity, physicsWorld)
     local circumference = 2 * math.pi * orbitRadius
     local count = math.min(20000, math.max(2000, math.floor(circumference * density * 0.01)))
 
-    -- Get shared asteroid mesh from pool (no per-belt generation)
-    local lodMesh = AsteroidMeshPool:getFromSeed(seed)
+    -- What its rocks are made of: its ruleset's profile, or Default
+    local profileCmp = entity:get(CelestialComponents.AsteroidProfile)
+    local profile = AsteroidMeshPool.profile(profileCmp and profileCmp:getProfile())
 
-    -- Generate asteroid positions
+    -- The profile's palette, from meshes shared with every other field
+    local lodMesh = AsteroidMeshPool:beltSet(profile, seed)
+
+    -- Generate asteroid positions (sizes from the profile: 0.1 ~1km .. 5 ~50km)
     local asteroids = AsteroidBeltRenderer.generateBeltAsteroids({
         orbitRadius = orbitRadius,
         width = width,
         count = count,
         inclination = math.rad(inclination),
         seed = seed,
-        minScale = 0.1,   -- ~1km asteroid
-        maxScale = 5.0,   -- ~50km asteroid
+        minScale = profile.sizes.min,
+        maxScale = profile.sizes.max,
+        sizePower = profile.sizes.power,
     })
+
+    -- Ore along the belt, from its composition and profile
+    local compCmp = entity:get(CelestialComponents.Composition)
+    AsteroidOre.assignBelt(asteroids, compCmp and compCmp:getComposition(), seed, profile.ore)
 
     Log.Info("Materialized asteroid belt: %d asteroids, orbit=%.0f, width=%.0f",
         count, orbitRadius, width)
@@ -457,7 +464,9 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     local beltEntity = CelestialEntities.AsteroidBelt(seed + 99)
     local beltTransform = beltEntity:get(PhysicsComponents.Transform)
     if beltTransform then beltTransform:setPos(transform:getPos()) end
-    local lodMesh = AsteroidMeshPool:getFromSeed(seed)
+    local ringProfileCmp = entity:get(CelestialComponents.AsteroidProfile)
+    local ringProfile = AsteroidMeshPool.profile(ringProfileCmp and ringProfileCmp:getProfile())
+    local lodMesh = AsteroidMeshPool:beltSet(ringProfile, seed)
     local beltCount = math.min(2000, math.max(200, math.floor(density * 2000)))
     local asteroids = AsteroidBeltRenderer.generateBeltAsteroids({
         orbitRadius = orbitRadius,
@@ -465,9 +474,13 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
         count = beltCount,
         inclination = tiltRad,
         seed = seed,
-        minScale = 0.1,  -- ~1km rock
-        maxScale = 5.0,  -- ~50km rock
+        minScale = ringProfile.sizes.min,
+        maxScale = ringProfile.sizes.max,
+        sizePower = ringProfile.sizes.power,
     })
+    -- Ore along the ring, from its composition and profile
+    local ringComp = entity:get(CelestialComponents.Composition)
+    AsteroidOre.assignBelt(asteroids, ringComp and ringComp:getComposition(), seed, ringProfile.ore)
     beltEntity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh))
     local beltRenderCmp = beltEntity:get(RenderComp)
     if not beltRenderCmp then
