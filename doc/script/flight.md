@@ -82,7 +82,7 @@ flowchart TD
 ```
 
 - `ShipFlightSystem` clamps the axes and applies forces and torques. While the travel drive is active it ignores thrust and boost, because the drive provides the forward force, and applies a tenth of the torque.
-- `TravelDriveSystem` runs the drive's states: idle, charging, active, decelerating. An engage request starts charging an idle drive; after `chargeRequired` seconds the drive is active. A disengage request moves a charging or active drive to decelerating. While active, the multiplier approaches `min(zone limit, driveSpeedCap)`: upward linearly at `rampUpSpeed`, downward exponentially with time constant `1 / rampDownSpeed`. All ramps are functions of elapsed time, so the result does not depend on the frame rate.
+- `TravelDriveSystem` runs the drive's states: idle, charging, active, decelerating. An engage request starts charging an idle drive; after `chargeRequired` seconds the drive is active. A disengage request moves a charging or active drive to decelerating. The drive snaps in and out. While active, the multiplier approaches `min(zone limit, driveSpeedCap)`: upward geometrically, from 1 to the target in `1 / rampUpSpeed` seconds (`TravelDriveMath.rise`), downward exponentially with time constant `1 / rampDownSpeed`. Decelerating from above ×4 (the player switching it off), it brakes the ship down to `maxSpeed` in `snapOutS`, hardest first (`TravelDriveMath.snapOutSpeed`), then goes idle; from lower (the autopilot's release at the end of its braking law) it goes idle at once. All ramps are functions of elapsed time, so the result does not depend on the frame rate.
 
 ```mermaid
 stateDiagram-v2
@@ -91,7 +91,7 @@ stateDiagram-v2
     Charging --> Active: charged for chargeRequired seconds
     Charging --> Decelerating: disengage request
     Active --> Decelerating: disengage request
-    Decelerating --> Idle: multiplier falls to the idle threshold
+    Decelerating --> Idle: after snapOutS seconds, at once from x4 or below
 ```
 
 The zone limit is `GravityWellSystem:getMaxDriveSpeedAt(position)`, evaluated at the position of each ship, so every ship has its own limit. See [Zones and gravity wells](zones.md).
