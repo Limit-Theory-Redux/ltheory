@@ -576,9 +576,9 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     self:buildScene(options and options.timelapse, load)
     -- After the star system: a system that draws its own star gets no sun baked into the nebula.
     self:createSkybox()
+    FrameScheduler:checkpoint()
     if load then
         Log.Info("Load: the world generated in %.0f ms", clock:getElapsed() * 1000)
-        FrameScheduler:checkpoint()
         self:restoreSave(load, options.onProgress)
     end
     -- The stations are built here, in the start's task, so their hulls and bakes spread over frames
