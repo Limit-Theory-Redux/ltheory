@@ -84,8 +84,9 @@ Either says where the export went, and the dialog stays open.
 
 The HUD picked is read the way `hud.toml` is (`HudProfile.validate`): what the
 check leaves out (an element the game doesn't know, a rule for a mode the file
-doesn't have) is listed under the choices and logged. Text that isn't TOML, or
-isn't a HUD, can't be imported, and the dialog says why.
+doesn't have) is listed under the choices and logged. Text that isn't TOML,
+isn't a HUD, or is over 256 KB (`HudShare.MAX_TEXT`) can't be imported, and the
+dialog says why.
 
 **Take** says what happens to it:
 
@@ -151,8 +152,8 @@ The `HudShareTest` app checks:
 - an export: its file name, the modes picked with their places, the switching
   with and without, Otherwise only when its mode goes, and Save;
 - the HUD folder's listing;
-- reading: no text, text that isn't TOML or isn't a HUD, and the notes for
-  what's left out;
+- reading: no text, too much text, text that isn't TOML or isn't a HUD, and
+  the notes for what's left out;
 - adding: replace, add with a free name, skip and where its rules go;
   conditions kept once or renamed with their uses; the preset kept; the limit
   on modes;

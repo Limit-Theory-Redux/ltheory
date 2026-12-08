@@ -110,6 +110,8 @@ function HudShareTest:onInit()
     check(none == nil and why:find("^It isn't TOML"), "not TOML")
     none, why = HudShare.read('format = "something"\nversion = 1\n')
     check(none == nil and why:find("^It isn't a HUD this game can read"), "not a HUD")
+    none, why = HudShare.read(string.rep(" ", HudShare.MAX_TEXT) .. oneText)
+    check(none == nil and why:find("too long"), "text over MAX_TEXT isn't read")
     local odd = oneText:gsub('element = "speed%-tape"', 'element = "mod.digital-speed"')
     local withNotes = HudShare.read(odd, "odd.toml", true)
     check(withNotes and anyNote(withNotes.notes, "no HUD element mod.digital%-speed"),

@@ -23,6 +23,7 @@ local HudRuleRows = require("UI.HmGui.Components.Hud.HudRuleRows")
 local HudShare = {}
 
 HudShare.NAME_LENGTH = 60 -- an export's name, in bytes at most
+HudShare.MAX_TEXT = 256 * 1024 -- the most text an import reads, in bytes
 
 local function trim(text)
     return (tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
@@ -122,6 +123,7 @@ end
 ---@return string|nil problem
 function HudShare.read(text, from, quiet)
     if type(text) ~= "string" or not text:find("%S") then return nil, "There's no text to read." end
+    if #text > HudShare.MAX_TEXT then return nil, "It's too long to be a HUD (over 256 KB)." end
     text = text:gsub("\r\n", "\n")
     local data, problem = Toml.Decode(text)
     if data == nil then return nil, "It isn't TOML: " .. tostring(problem) end
