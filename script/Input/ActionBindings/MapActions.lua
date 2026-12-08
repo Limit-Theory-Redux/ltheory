@@ -17,7 +17,7 @@ local MapActions = {
 
     ---@type ActionBinding
     Drag = ActionBinding({
-        label = "Pan, alternative (hold)", group = "Map",
+        label = "Turn and tilt (hold; pans the 2D map)", group = "Map",
         mouse = { Control.Single(Button.MouseRight) },
     }),
 
@@ -39,6 +39,62 @@ local MapActions = {
         label = "Move forward / back (3D map)", group = "Map",
         keyboard = { Control.Pair(Button.KeyboardW, Button.KeyboardS) },
     }),
+
+    -- The galaxy and system map (Modules/Map)
+    ---@type ActionBinding
+    ToggleScale = ActionBinding({
+        label = "Fly between the system and the galaxy", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardTab) },
+    }),
+
+    ---@type ActionBinding
+    Overview = ActionBinding({
+        label = "The whole galaxy", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardHome) },
+    }),
+
+    ---@type ActionBinding
+    Focus = ActionBinding({
+        label = "Fly to the selection", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardF) },
+    }),
+
+    ---@type ActionBinding
+    PrevMode = ActionBinding({
+        label = "Map mode: previous", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardQ) },
+    }),
+
+    ---@type ActionBinding
+    NextMode = ActionBinding({
+        label = "Map mode: next", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardE) },
+    }),
+
+    ---@type ActionBinding
+    Flat = ActionBinding({
+        label = "Map: 2D or 3D", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardX) },
+    }),
+
+    ---@type ActionBinding
+    View = ActionBinding({
+        label = "Map view: hologram, overlay, rendered", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardR) },
+    }),
+
+    ---@type ActionBinding
+    Mode1 = ActionBinding({ label = "Map mode: Physical", group = "Map", keyboard = { Control.Single(Button.KeyboardKey1) } }),
+    ---@type ActionBinding
+    Mode2 = ActionBinding({ label = "Map mode: Factions", group = "Map", keyboard = { Control.Single(Button.KeyboardKey2) } }),
+    ---@type ActionBinding
+    Mode3 = ActionBinding({ label = "Map mode: Economy", group = "Map", keyboard = { Control.Single(Button.KeyboardKey3) } }),
+    ---@type ActionBinding
+    Mode4 = ActionBinding({ label = "Map mode: Security", group = "Map", keyboard = { Control.Single(Button.KeyboardKey4) } }),
+    ---@type ActionBinding
+    Mode5 = ActionBinding({ label = "Map mode: Resources", group = "Map", keyboard = { Control.Single(Button.KeyboardKey5) } }),
+    ---@type ActionBinding
+    Mode6 = ActionBinding({ label = "Map mode: History", group = "Map", keyboard = { Control.Single(Button.KeyboardKey6) } }),
 
     ---@type ActionBinding
     RotateYaw = ActionBinding({

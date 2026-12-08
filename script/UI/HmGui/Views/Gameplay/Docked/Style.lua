@@ -88,6 +88,7 @@ Style.Icon = {
 }
 
 local CHAMFER = 15 -- the panels' cut top-left corner, pixels
+Style.CHAMFER = CHAMFER
 
 ------------------------------------------------------------------------------
 -- Numbers
