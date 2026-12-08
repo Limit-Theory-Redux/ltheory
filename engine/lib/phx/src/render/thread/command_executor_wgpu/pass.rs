@@ -911,6 +911,7 @@ impl WgpuCommandExecutor {
         if let Some(slot) = self.pending_variants.remove(key) {
             let pipeline = slot.take(&self.device);
             self.variants.insert(key.clone(), pipeline.clone());
+            self.pipeline_made();
             return Some(pipeline);
         }
         let desc = self.pipeline_descs.get(&key.pipeline)?.clone();
@@ -923,13 +924,35 @@ impl WgpuCommandExecutor {
             started.elapsed().as_secs_f64() * 1000.0
         );
         self.variants.insert(key.clone(), pipeline.clone());
+        self.pipeline_made();
         Some(pipeline)
+    }
+
+    /// The mesh draw a shader is made for, by the inputs its vertex stage reads: instanced
+    /// (`InstanceData` at locations 4 to 9), by an instance index list (location 10), or one mesh;
+    /// with the vertex format every mesh has (`VertexFormat::default`).
+    fn mesh_flavor_of(&self, shader: ResourceId) -> Option<Flavor> {
+        let Some(WgpuResource::Shader(s)) = self.resources.get(&shader) else {
+            return None;
+        };
+        let format = VertexFormat::default();
+        let (stride, flags) = (format.stride, format_flags(&format));
+        let reads = |range: std::ops::RangeInclusive<u32>| {
+            s.vs_inputs.iter().any(|i| range.contains(&i.location))
+        };
+        Some(if reads(4..=9) {
+            Flavor::MeshInstanced(stride, flags)
+        } else if reads(10..=10) {
+            Flavor::MeshIndices(stride, flags)
+        } else {
+            Flavor::Mesh(stride, flags)
+        })
     }
 
     /// Queues pipeline `id` to be made for the attachments of `pass` (`PassCmd::WarmPipeline`), unless
     /// it is made or on its way: in the fullscreen, `Imm2D` or `Imm3D` layout as its description has
-    /// it; in the mesh layout for each vertex format of the meshes there are (`meshes`), else not at
-    /// all (a mesh's vertex format comes with the mesh).
+    /// it; in the mesh layout (`meshes`) for the mesh draw its shader is made for, with the vertex
+    /// format every mesh has (`mesh_flavor_of`), else not at all.
     fn warm_variant(&mut self, pass: &PassRt, id: PipelineId, meshes: bool) {
         let Some(desc) = self.pipeline_descs.get(&id).cloned() else {
             warn!("wgpu: WarmPipeline: pipeline {id:?} was never created");
@@ -939,17 +962,10 @@ impl WgpuCommandExecutor {
             VertexLayout::Fullscreen => vec![Flavor::Fullscreen],
             VertexLayout::Imm2D => vec![Flavor::Imm2D],
             VertexLayout::Imm3D => vec![Flavor::Imm3D],
-            VertexLayout::Mesh if meshes => {
-                let mut seen = std::collections::HashSet::new();
-                for resource in self.resources.values() {
-                    if let WgpuResource::Mesh(m) = resource {
-                        seen.insert((m.vertex_format.stride, format_flags(&m.vertex_format)));
-                    }
-                }
-                seen.into_iter()
-                    .map(|(stride, flags)| Flavor::Mesh(stride, flags))
-                    .collect()
-            }
+            VertexLayout::Mesh if meshes => match self.mesh_flavor_of(desc.shader) {
+                Some(flavor) => vec![flavor],
+                None => return,
+            },
             VertexLayout::Mesh => return,
         };
         let (colors, depth) = pass.formats();
@@ -1166,6 +1182,7 @@ impl WgpuCommandExecutor {
             wgpu::PolygonMode::Fill
         };
         Some(VariantBuild {
+            cache: self.pipeline_cache.clone(),
             layout: shader.pipeline_layout.clone(),
             vs: shader.vs.clone(),
             fs: fs_module,
@@ -1195,6 +1212,8 @@ struct Vb {
 
 /// Everything a pipeline is made of, owned (`prepare_variant`): it can be made on any thread.
 pub(super) struct VariantBuild {
+    /// The driver's cache of compiled pipelines, when it keeps one (`SetPipelineCacheDir`).
+    cache: Option<wgpu::PipelineCache>,
     layout: wgpu::PipelineLayout,
     vs: wgpu::ShaderModule,
     fs: wgpu::ShaderModule,
@@ -1237,7 +1256,7 @@ impl VariantBuild {
             depth_stencil: self.depth_stencil.clone(),
             multisample: wgpu::MultisampleState::default(),
             multiview_mask: None,
-            cache: None,
+            cache: self.cache.as_ref(),
         })
     }
 }

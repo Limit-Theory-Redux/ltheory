@@ -593,6 +593,13 @@ impl Renderer {
         self.submit(RenderCommand::SetPresentMode { mode });
     }
 
+    /// Keep the pipeline cache in `dir` (see `RenderCommand::SetPipelineCacheDir`).
+    pub fn set_pipeline_cache_dir_intern(&mut self, dir: &str) {
+        self.submit(RenderCommand::SetPipelineCacheDir {
+            dir: dir.to_string(),
+        });
+    }
+
     /// Block the caller until the GPU has finished everything recorded so
     /// far: `Flush` submits it and makes the render thread wait for the GPU,
     /// and the fence behind it comes back once that wait is over. `false` if

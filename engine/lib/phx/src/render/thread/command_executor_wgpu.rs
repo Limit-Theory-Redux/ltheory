@@ -153,6 +153,12 @@ pub struct WgpuCommandExecutor {
     /// them (made with the first warming).
     pending_variants: HashMap<VariantKey, Arc<warm::WarmSlot>>,
     warm_pool: Option<warm::WarmPool>,
+    /// The driver's cache of compiled pipelines, kept on disk (`SetPipelineCacheDir`), with the name
+    /// it goes by for this adapter and driver, and the pipelines made since it was last written.
+    pipeline_cache: Option<wgpu::PipelineCache>,
+    pipeline_cache_key: Option<String>,
+    pipeline_cache_file: Option<std::path::PathBuf>,
+    pipelines_unsaved: u32,
     /// Fragment modules with clamped outputs by `(shader, generation, mask)`.
     fs_clamped: HashMap<(ResourceId, u32, u32), wgpu::ShaderModule>,
     bg_cache: HashMap<Vec<u64>, CachedBg>,
@@ -250,6 +256,10 @@ impl WgpuCommandExecutor {
             variants: HashMap::new(),
             pending_variants: HashMap::new(),
             warm_pool: None,
+            pipeline_cache: None,
+            pipeline_cache_key: None,
+            pipeline_cache_file: None,
+            pipelines_unsaved: 0,
             fs_clamped: HashMap::new(),
             bg_cache: HashMap::new(),
             next_bg_serial: 1,
@@ -294,6 +304,72 @@ impl WgpuCommandExecutor {
         self.surface_config = Some(surface_config);
         self.surface_size = (width.max(1), height.max(1));
         self
+    }
+
+    /// The name the pipeline cache goes by for this adapter and driver (`wgpu::util::pipeline_cache_key`):
+    /// none where the backend keeps no such cache.
+    pub fn set_pipeline_cache_key(&mut self, key: Option<String>) {
+        self.pipeline_cache_key = key;
+    }
+
+    /// Opens the pipeline cache kept in `dir` (`SetPipelineCacheDir`): from its file when there is one
+    /// (a stale or foreign one is dropped by the driver), empty else. Only where the device has
+    /// `PIPELINE_CACHE`.
+    #[allow(unsafe_code)] // `create_pipeline_cache` takes the driver's data as it is (see SAFETY).
+    fn open_pipeline_cache(&mut self, dir: &str) {
+        let Some(key) = self.pipeline_cache_key.clone() else {
+            return;
+        };
+        if !self
+            .device
+            .features()
+            .contains(wgpu::Features::PIPELINE_CACHE)
+        {
+            return;
+        }
+        let file = std::path::Path::new(dir).join(key);
+        let data = std::fs::read(&file).ok();
+        // SAFETY: the data is what `get_data` wrote for this key (adapter and driver), or nothing;
+        // `fallback` makes the driver start empty when it does not accept it.
+        let cache = unsafe {
+            self.device
+                .create_pipeline_cache(&wgpu::PipelineCacheDescriptor {
+                    label: Some("phx-pipelines"),
+                    data: data.as_deref(),
+                    fallback: true,
+                })
+        };
+        tracing::info!(
+            "wgpu: pipeline cache {} ({} bytes read)",
+            file.display(),
+            data.map_or(0, |d| d.len())
+        );
+        self.pipeline_cache = Some(cache);
+        self.pipeline_cache_file = Some(file);
+    }
+
+    /// Writes the pipeline cache to its file (`open_pipeline_cache`), when there is one.
+    fn save_pipeline_cache(&mut self) {
+        let (Some(cache), Some(file)) = (&self.pipeline_cache, &self.pipeline_cache_file) else {
+            return;
+        };
+        if let Some(data) = cache.get_data() {
+            if let Err(e) = std::fs::write(file, &data) {
+                warn!(
+                    "wgpu: pipeline cache not written to {}: {e}",
+                    file.display()
+                );
+            }
+        }
+        self.pipelines_unsaved = 0;
+    }
+
+    /// Counts a pipeline made; the cache is written every so many of them.
+    fn pipeline_made(&mut self) {
+        self.pipelines_unsaved += 1;
+        if self.pipelines_unsaved >= 32 {
+            self.save_pipeline_cache();
+        }
     }
 
     /// Where `PacingFence` completions go once the GPU has really finished
@@ -646,7 +722,8 @@ impl WgpuCommandExecutor {
             RenderCommand::PacingFence { fence_id } => {
                 reply = self.cmd_pacing_fence(fence_id);
             }
-            RenderCommand::Shutdown => {}
+            RenderCommand::SetPipelineCacheDir { dir } => self.open_pipeline_cache(&dir),
+            RenderCommand::Shutdown => self.save_pipeline_cache(),
         }
         reply
     }
