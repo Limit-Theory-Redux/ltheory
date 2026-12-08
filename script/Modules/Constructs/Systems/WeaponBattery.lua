@@ -21,7 +21,6 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local ConstructEntities = require("Modules.Constructs.Entities")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
-local Pulse = require("Legacy.GameObjects.Entities.Effects.Pulse")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 -- Ships at least this big (bounding radius, metres) test their own hull in their batteries' line of
@@ -38,27 +37,6 @@ local DEFAULT_TARGET_POINT = {
 -- The engagement range is this many times the longest weapon range: contacts
 -- further out are not tracked at all.
 local ENGAGEMENT_RANGE_FACTOR = 2.0
-
--- Pulse effect structs come from a memory pool and are never freed by the
--- projectile code (Pulse's destructor expects a reference-counted source),
--- so spent ones are kept here and reused.
-local freePulses = {}
-
-local function acquirePulse()
-    local count = #freePulses
-    if count > 0 then
-        local pulse = freePulses[count]
-        freePulses[count] = nil
-        return pulse
-    end
-    return Pulse:new()
-end
-
-local function releasePulse(pulse)
-    if pulse then
-        freePulses[#freePulses + 1] = pulse
-    end
-end
 
 ---@class WeaponBatteryOptions
 ---@field name string|nil shown in logs and overlays (default: "battery")
@@ -423,13 +401,6 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
         dx * scale + sourceVelocity.x,
         dy * scale + sourceVelocity.y,
         dz * scale + sourceVelocity.z)
-    local pulse = acquirePulse()
-    pulse.pos = sourcePosition
-    pulse.vel = velocity
-    pulse.dir = velocity:normalize()
-    pulse.lifeMax = projectile.lifetime
-    pulse.life = pulse.lifeMax
-    pulse.dist = 0
 
     local targetEntity, targetBody = self:getMountTarget(mount.mountId)
     local entity = ConstructEntities.Projectile(shotSerial, {}, {
@@ -445,26 +416,20 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
         targetEntity = targetEntity,
         bodyMesh = nil,
     })
+    -- Each shot's own phase for its look's noise (`ProjectileRenderSystem`).
+    local shot = entity:get(ConstructComponents.Projectile)
+    shot.seed = (shotSerial * 0.618034) % 1 * 97
     -- The ship that fired it: its own hull is never hit (the mount sits inside its bounds).
-    entity:get(ConstructComponents.Projectile).sourceShip = self.ship
+    shot.sourceShip = self.ship
+    -- How hard it hits shields and hulls, against its damage (an ion bolt strips shields).
+    shot.shieldMultiplier, shot.hullMultiplier = projectile.shieldMultiplier, projectile.hullMultiplier
     table.insert(self.projectiles, {
         entity = entity,
         body = entity:get(PhysicsComponents.RigidBody):getRigidBody(),
         component = entity:get(ConstructComponents.Projectile),
         mountId = mount.mountId,
         shotSerial = shotSerial,
-        effect = pulse,
-        pulseDistance = 0,
-        lightColor = visual.lightColor,
-        lightRadius = visual.lightRadius,
         lightIntensity = visual.lightIntensity,
-        pColorR = visual.bodyColor.r,
-        pColorG = visual.bodyColor.g,
-        pColorB = visual.bodyColor.b,
-        pulseHeadSize = visual.headSize,
-        pulseTailWidth = visual.tailWidth,
-        pulseTailLength = visual.tailLength,
-        shaderKey = projectile.shaderKey or (projectile.archetype == "missile" and "missile"),
     })
 end
 
@@ -484,7 +449,6 @@ function WeaponBattery:removeProjectile(index)
     if not projectile then
         return
     end
-    releasePulse(projectile.effect)
     if projectile.entity:isValid() then
         Registry:destroyEntity(projectile.entity, Registry.DESTROY_MODE.DESTROY_CHILDREN)
     end

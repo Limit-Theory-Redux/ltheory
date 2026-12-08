@@ -1,0 +1,424 @@
+-- Asteroid gallery: the procedural asteroids (AsteroidProcMesh), lit like a studio (the star
+-- behind and above the camera as the key, point lights as fill and rim), as the ship generators
+-- testbed does. Views:
+--   grid       a row per archetype (rubble, binary, elongated, cratered, shard, metallic), a column
+--              per seed (small, small, medium, medium, large, large); every rock at the same size
+--   turntable  one rock six times, turned to six sides (LTHEORY_ASTEROID_ROCK=<row>,<col>)
+--   close      one rock filling the frame (LTHEORY_ASTEROID_ROCK and LTHEORY_ASTEROID_VIEW=close)
+--   ores       one rock in each of the six ores
+--   palette    a field profile's palette (LTHEORY_ASTEROID_PROFILE, Default when unset)
+--   belt       the grid inside a small belt of that profile, drawn by the belt renderer as a
+--              star system's belt is
+-- LTHEORY_ASTEROID_TOUR=<dir> saves a turntable and a close-up of every rock of the grid into <dir>
+-- (<row>-<col>_<name>_turntable.png / _close.png) and quits.
+--
+-- Launch: ./bin/ltr.exe Testbeds/AsteroidGallery
+--         (or: cargo run -- Testbeds/AsteroidGallery)
+-- Camera: right mouse turns, the wheel zooms. Keys: numpad 6 4 next / previous rock (turntable),
+-- numpad 5 the grid, numpad 0 close-up / turntable, numpad Enter the belt on / off.
+-- Environment: LTHEORY_ASTEROID_SEED=<n> the first column's seed (1 by default),
+-- LTHEORY_ASTEROID_COLUMNS=<n> seeds per row (6), LTHEORY_ASTEROID_VIEW=grid|turntable|close|ores|palette|belt,
+-- LTHEORY_ASTEROID_ORE=<item> another ore on the close-up, LTHEORY_ASTEROID_CAM=<yaw,pitch> its camera angle.
+
+local Application             = require("States.Application")
+local Registry                = require("Core.ECS.Registry")
+local DrawEx                  = require("UI.DrawEx")
+local PhysicsComponents       = require("Modules.Physics.Components")
+local CelestialEntities       = require("Modules.CelestialObjects.Entities")
+local SolarSystemVisualizer   = require("Modules.CelestialObjects.Managers.SolarSystemVisualizer")
+local CelestialComponents     = require("Modules.CelestialObjects.Components")
+local AsteroidBeltRenderer    = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
+local CelestialLightingSystem = require("Modules.Rendering.Systems.CelestialLightingSystem")
+local RenderCoreSystem        = require("Modules.Rendering.Systems.RenderCoreSystem")
+local RenderComp              = require("Modules.Rendering.Components").Render
+local Rendering               = require("Modules.Rendering.Components")
+local Materials               = require("Shared.Registries.Materials")
+local AsteroidProcMesh        = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
+local AsteroidMeshPool        = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
+local AsteroidOre             = require("Modules.CelestialObjects.Systems.AsteroidOre")
+local Items                   = require("Shared.Registries.Items")
+local CameraEntity            = require("Modules.Cameras.Entities").Camera
+local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
+local OrbitCameraController   = require("Modules.Cameras.Managers.CameraControllers.OrbitCameraController")
+local CameraDataComponent     = require("Modules.Cameras.Components.CameraDataComponent")
+-- Required for its event subscriptions: it moves the orbit camera and reads its input.
+local _                       = require("Modules.Cameras.Systems.CameraSystem")
+local Skybox                  = require("Shared.Generation.Skybox")
+local ScaleConfig             = require("Config.Gen.UniverseScaleConfig")
+
+---@class AsteroidGalleryTestbed: Application
+local AsteroidGalleryTestbed = Subclass("AsteroidGalleryTestbed", Application)
+
+local SKY_SEED = 20261128 -- the ship gallery's sky: a neutral nebula, so the light stays white
+local CAMERA_NAME = "AsteroidGalleryTestbed"
+local STAR_RADIUS_M, STAR_DISTANCE_M = 7e8, 1.5e11
+local COLUMNS = tonumber(os.getenv("LTHEORY_ASTEROID_COLUMNS")) or 6
+local COLUMN_CLASS = { "small", "small", "medium", "medium", "large", "large" }
+local RADIUS = 0.5   -- every rock's radius (game units)
+local SPACING = 1.5  -- between rock centres in the grid and the turntable
+local TOUR_FRAMES = 30 -- frames a tour view is shown before it is saved (exposure settles)
+
+local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
+local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
+
+-- The turntable's six sides: turned about the vertical in thirds, the lower row tipped over to
+-- show the top and the underside
+local TURNS = {
+    Quat.FromAxisAngle(Vec3f(0, 1, 0), 0.0),
+    Quat.FromAxisAngle(Vec3f(0, 1, 0), 2.094),
+    Quat.FromAxisAngle(Vec3f(0, 1, 0), 4.189),
+    Quat.FromAxisAngle(Vec3f(1, 0, 0), 1.571),
+    Quat.FromAxisAngle(Vec3f(1, 0, 0), -1.571),
+    Quat.FromAxisAngle(Vec3f(0, 0, 1), 1.571) * Quat.FromAxisAngle(Vec3f(0, 1, 0), 1.047),
+}
+
+local function envPair(name)
+    local a, b = (os.getenv(name) or ""):match("(%d+)%D+(%d+)")
+    return tonumber(a), tonumber(b)
+end
+
+-- Every rock of the grid: its mesh, its material and its name (generated once, up front)
+function AsteroidGalleryTestbed:buildRocks()
+    self.rows = {}
+    for _, a in ipairs(AsteroidProcMesh.ARCHETYPES) do self.rows[#self.rows + 1] = a end
+    self.rocks = {}
+    local totalMs, count = 0, 0
+    for r, kind in ipairs(self.rows) do
+        for col = 1, COLUMNS do
+            -- (r + 1: the seeds the rocks had under the legacy row the grid once had on top)
+            local seed = self.seed + col * 7919 + (r + 1) * 104729
+            local rock = { row = r, col = col, seed = seed }
+            local spec = AsteroidProcMesh.roll(seed, { archetype = kind, sizeClass = COLUMN_CLASS[(col - 1) % #COLUMN_CLASS + 1] })
+            local ok, lodMesh, stats = pcall(AsteroidProcMesh.generate, spec)
+            if ok then
+                totalMs, count = totalMs + stats.ms, count + 1
+                rock.lodMesh, rock.spec = lodMesh, spec
+                -- Its ore, by its composition, in its veins
+                local ore, richness = AsteroidOre.forComposition(seed, spec.composition)
+                local veins = AsteroidOre.veinsFor(spec, stats.xform)
+                rock.material = function(oreOverride)
+                    local m = Materials.AsteroidProc:instance()
+                    AsteroidProcMesh.writeSurface(m:params(), spec)
+                    AsteroidOre.writeMaterial(m, oreOverride or ore, richness, veins)
+                    m:commit()
+                    return m
+                end
+                rock.name = string.format("%s %s-type %s", kind, spec.composition, spec.sizeClass)
+                rock.info = string.format("%s; %s, richness %.2f, %d vein roots", AsteroidProcMesh.describe(spec),
+                    Items:getDefinition(ore).name, richness, veins and #veins.spots or 0)
+            else
+                -- Left empty in the grid
+                Log.Warn("AsteroidGallery: [%d,%d] generation failed (%s)", r, col, tostring(lodMesh))
+                rock.name = kind .. " (failed)"
+            end
+            self.rocks[#self.rocks + 1] = rock
+        end
+    end
+    Log.Info("AsteroidGallery: %d procedural rocks generated in %.0f ms (%.0f ms each)",
+        count, totalMs, count > 0 and totalMs / count or 0)
+end
+
+function AsteroidGalleryTestbed:clearScene()
+    for _, e in ipairs(self.shown or {}) do
+        if e:isValid() then
+            local rbCmp = e:get(PhysicsComponents.RigidBody)
+            if rbCmp and rbCmp:getRigidBody() then self.world:removeRigidBody(rbCmp:getRigidBody()) end
+            Registry:destroyEntity(e, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        end
+    end
+    self.shown = {}
+end
+
+function AsteroidGalleryTestbed:place(rock, pos, rot, ore)
+    if not rock.lodMesh then return end
+    local entity = CelestialEntities.Asteroid(rock.seed)
+    local t = entity:get(PhysicsComponents.Transform)
+    t:setPos(pos)
+    t:setRot(rot)
+    t:setScale(RADIUS)
+    entity:remove(RenderComp)
+    entity:add(RenderComp({ { mesh = rock.lodMesh:get(0), material = rock.material(ore) } }))
+    -- The renderer places a mesh by its rigid body: a kinematic sphere
+    local rb = RigidBody.CreateSphere()
+    rb:setKinematic(true)
+    rb:setPos(pos)
+    rb:setRot(rot)
+    rb:setScale(RADIUS)
+    entity:add(PhysicsComponents.RigidBody()):setRigidBody(rb)
+    self.world:addRigidBody(rb)
+    self.shown[#self.shown + 1] = entity
+end
+
+-- A three-quarter view tipped toward the camera, the same for every rock of the grid
+local GRID_TURN = Quat.FromAxisAngle(Vec3f(0, 1, 0), 0.6) * Quat.FromAxisAngle(Vec3f(1, 0, 0), 0.35)
+
+function AsteroidGalleryTestbed:showGrid()
+    self:clearScene()
+    self.view, self.current = "grid", nil
+    local nRows = #self.rows
+    for _, rock in ipairs(self.rocks) do
+        self:place(rock, Position((rock.col - (COLUMNS + 1) / 2) * SPACING, ((nRows + 1) / 2 - rock.row) * SPACING, 0), GRID_TURN)
+    end
+    self.camera:setAngles(0, 0)
+    self.camera:setDistances({ distance = SPACING * nRows * 1.05, minDistance = RADIUS, maxDistance = 100, zoomRatio = 0.15 })
+end
+
+function AsteroidGalleryTestbed:showTurntable(index)
+    self:clearScene()
+    self.view, self.current = "turntable", index
+    local rock = self.rocks[index]
+    for i, turn in ipairs(TURNS) do
+        local c, r = (i - 1) % 3, math.floor((i - 1) / 3)
+        self:place(rock, Position((c - 1) * SPACING, (0.5 - r) * SPACING, 0), turn)
+    end
+    self.camera:setAngles(0, 0)
+    self.camera:setDistances({ distance = SPACING * 2.55, minDistance = RADIUS, maxDistance = 100, zoomRatio = 0.15 })
+end
+
+-- Every ore on one rock: the six ores (Config.gen.asteroids.ore.looks), 3 x 2, the same side up
+local ORE_NAMES = { "SilicateOre", "IronOre", "CopperOre", "AluminumOre", "BerylliumOre", "ThoriumOre" }
+
+function AsteroidGalleryTestbed:showOres(index)
+    self:clearScene()
+    self.view, self.current = "ores", index
+    local rock = self.rocks[index]
+    for i, name in ipairs(ORE_NAMES) do
+        local c, r = (i - 1) % 3, math.floor((i - 1) / 3)
+        self:place(rock, Position((c - 1) * SPACING, (0.5 - r) * SPACING, 0), GRID_TURN, Items.RawMaterials[name].id)
+    end
+    self.camera:setAngles(0, 0)
+    self.camera:setDistances({ distance = SPACING * 2.55, minDistance = RADIUS, maxDistance = 100, zoomRatio = 0.15 })
+end
+
+-- A field profile's palette (LTHEORY_ASTEROID_PROFILE, Default when unset): every
+-- variant a belt of that profile draws, each with an ore by its composition
+function AsteroidGalleryTestbed:showPalette()
+    self:clearScene()
+    self.view, self.current = "palette", nil
+    local name = os.getenv("LTHEORY_ASTEROID_PROFILE") or "Default"
+    local set = AsteroidMeshPool:beltSet(name, self.seed)
+    self.paletteName = name
+    local n = #set.variants
+    local cols = math.ceil(math.sqrt(n * 1.6))
+    local rows = math.ceil(n / cols)
+    for i, v in ipairs(set.variants) do
+        local c, r = (i - 1) % cols, math.floor((i - 1) / cols)
+        local ore, richness = AsteroidOre.forComposition(self.seed + i, v.spec.composition)
+        local rock = { seed = self.seed + i, lodMesh = v.lodMesh,
+            material = function() return set:material(v, ore, richness) end }
+        self:place(rock, Position((c - (cols - 1) / 2) * SPACING, ((rows - 1) / 2 - r) * SPACING, 0), GRID_TURN)
+    end
+    self.camera:setAngles(0, 0)
+    self.camera:setDistances({ distance = SPACING * math.max(rows, cols * 0.6) * 1.15, minDistance = RADIUS, maxDistance = 100, zoomRatio = 0.15 })
+end
+
+-- A belt through the grid's plane, round its middle, in the field profile LTHEORY_ASTEROID_PROFILE
+-- names: the profile's palette drawn by the belt renderer, as a star system's belt is
+local BELT_RADIUS, BELT_WIDTH = 60.0, 14.0
+
+function AsteroidGalleryTestbed:showBelt(on)
+    if self.belt then
+        if self.belt:isValid() then Registry:destroyEntity(self.belt) end
+        self.belt = nil
+    end
+    if not on then return end
+    local profile = AsteroidMeshPool.profile(os.getenv("LTHEORY_ASTEROID_PROFILE"))
+    local set = AsteroidMeshPool:beltSet(profile, self.seed)
+    local asteroids = AsteroidBeltRenderer.generateBeltAsteroids({
+        orbitRadius = BELT_RADIUS, width = BELT_WIDTH, count = 6000, inclination = 0,
+        seed = self.seed, minScale = 0.03, maxScale = 1.2, sizePower = profile.sizes.power,
+    })
+    -- The grid itself kept clear: rocks near it moved above or below it
+    local clear = SPACING * math.max(COLUMNS, #self.rows)
+    for _, a in ipairs(asteroids) do
+        local dx, dz = a.px - BELT_RADIUS, a.pz
+        if dx * dx + dz * dz < (clear * 0.7) ^ 2 and math.abs(a.py) < clear then
+            a.py = a.py + (a.py >= 0 and 1 or -1) * clear
+        end
+    end
+    AsteroidOre.assignBelt(asteroids, nil, self.seed, profile.ore)
+    local belt = CelestialEntities.AsteroidBelt(self.seed + 99)
+    -- Its ring passes through the grid's centre, running toward and away from the camera
+    belt:get(PhysicsComponents.Transform):setPos(Position(-BELT_RADIUS, 0, 0))
+    belt:add(CelestialComponents.AsteroidBeltData(asteroids, BELT_RADIUS, BELT_WIDTH, set))
+    local render = belt:get(RenderComp)
+    if not render then render = belt:add(RenderComp()) end
+    render:setRenderFn(AsteroidBeltRenderer.createRenderFn(asteroids, set))
+    render:setVisible(true)
+    self.belt = belt
+end
+
+function AsteroidGalleryTestbed:showClose(index)
+    self:clearScene()
+    self.view, self.current = "close", index
+    -- LTHEORY_ASTEROID_ORE=<item, e.g. IronOre> shows that ore instead of the rock's own
+    local oreName = os.getenv("LTHEORY_ASTEROID_ORE")
+    local ore = oreName and Items.RawMaterials[oreName] and Items.RawMaterials[oreName].id
+    self:place(self.rocks[index], Position(0, 0, 0), GRID_TURN, ore)
+    -- A little above and to the side: the key light grazes the near face
+    -- (LTHEORY_ASTEROID_CAM=<yaw,pitch> another angle, radians)
+    local yaw, pitch = (os.getenv("LTHEORY_ASTEROID_CAM") or ""):match("([-%d%.]+)%D+([-%d%.]+)")
+    self.camera:setAngles(tonumber(yaw) or -0.35, tonumber(pitch) or 0.15)
+    self.camera:setDistances({ distance = RADIUS * 2.4, minDistance = RADIUS * 1.05, maxDistance = 100, zoomRatio = 0.15 })
+end
+
+function AsteroidGalleryTestbed:onInit()
+    local tuning = Config.game.physics
+    self.world = Physics.Create()
+    self.world:setLengthUnit(tuning.lengthUnit)
+    -- A faint nebula behind the rocks: their silhouettes read against it, and it
+    -- barely tints the studio light
+    GameState.gen.nebulaBrightnessScale = tonumber(os.getenv("LTHEORY_ASTEROID_SKY")) or 2.0
+    self.skybox = Skybox.Create(SKY_SEED)
+
+    local star = CelestialEntities.Star(SKY_SEED)
+    local transform = star:get(PhysicsComponents.Transform)
+    transform:setScale(ScaleConfig:toGameUnits(STAR_RADIUS_M, "star"))
+    local d = ScaleConfig:toGameUnits(STAR_DISTANCE_M, "starSystem")
+    -- The key light: behind the camera (which looks along -z), above and to the right
+    -- (LTHEORY_ASTEROID_KEY=<x,y,z> another direction)
+    local key = { 0.45, 0.55, 0.7 }
+    local k = os.getenv("LTHEORY_ASTEROID_KEY")
+    if k then
+        local i = 0
+        for n in k:gmatch("[-%d%.]+") do i = i + 1; key[i] = tonumber(n) end
+    end
+    transform:setPos(Position(d * key[1], d * key[2], d * key[3]))
+    SolarSystemVisualizer:materializeEntity(star, self.world)
+    self.star = star
+
+    self.seed = tonumber(os.getenv("LTHEORY_ASTEROID_SEED")) or 1
+    self:buildRocks()
+
+    local camera = CameraEntity()
+    CameraManager:registerCamera(CAMERA_NAME, camera)
+    self.camera = OrbitCameraController(camera, {
+        initialPitch = 0, initialYaw = 0, distance = 10, minDistance = 0.05, maxDistance = 100, zoomRatio = 0.15,
+        mouseSensitivity = 0.01,
+    })
+    camera:get(CameraDataComponent):setController(self.camera)
+    CameraManager:setActiveCamera(CAMERA_NAME)
+    self.camera:enable()
+
+    -- Fill (cool, low left) and rim (warm, behind) lights, so the shadow sides show their shape,
+    -- and two soft neutral bounces (low right, and from below) at a third of the fill, so no
+    -- face turned from all of them goes black (LTHEORY_ASTEROID_FILL=<fill,rim> their
+    -- intensities, the bounces following the fill; 0 turns them off)
+    local span = SPACING * math.max(COLUMNS, #self.rows)
+    local fill, rim = 2.5, 3.0
+    local f = os.getenv("LTHEORY_ASTEROID_FILL")
+    if f then fill, rim = f:match("([%d%.]+)%D+([%d%.]+)"); fill, rim = tonumber(fill), tonumber(rim) end
+    for _, light in ipairs({
+        { Position(-span, -span * 0.3, span * 0.8), Color(0.55, 0.7, 1.0, 1.0), span * 3, fill },
+        { Position(span * 0.2, span * 0.6, -span * 1.2), Color(1.0, 0.8, 0.6, 1.0), span * 3, rim },
+        { Position(span, -span * 0.4, span * 0.5), Color(0.9, 0.88, 0.85, 1.0), span * 3, fill / 3 },
+        { Position(-span * 0.2, -span * 1.2, -span * 0.4), Color(0.9, 0.88, 0.85, 1.0), span * 3, fill / 3 },
+    }) do
+        local entity = Registry:createEntity()
+        Registry:add(entity, PhysicsComponents.Transform())
+        entity:get(PhysicsComponents.Transform):setPos(light[1])
+        Registry:add(entity, Rendering.PointLight(light[2], light[3], light[4]))
+    end
+    self.focus = Registry:createEntity()
+    Registry:add(self.focus, PhysicsComponents.Transform())
+    self.focus:get(PhysicsComponents.Transform):setPos(Position(0, 0, 0))
+    self.camera:setTarget(self.focus)
+
+    -- The tour: a turntable and a close-up of every rock, saved one after another
+    self.tourDir = os.getenv("LTHEORY_ASTEROID_TOUR")
+    if self.tourDir then
+        Directory.Create(self.tourDir)
+        self.tour = {}
+        for i = 1, #self.rocks do
+            self.tour[#self.tour + 1] = { index = i, view = "turntable" }
+            self.tour[#self.tour + 1] = { index = i, view = "close" }
+        end
+        self.tourStep, self.tourFrame = 0, 0
+        self:nextTourStep()
+        return
+    end
+
+    local view = os.getenv("LTHEORY_ASTEROID_VIEW") or "grid"
+    local row, col = envPair("LTHEORY_ASTEROID_ROCK")
+    local index = row and col and ((row - 1) * COLUMNS + col) or 1
+    if view == "turntable" then self:showTurntable(index)
+    elseif view == "ores" then self:showOres(index)
+    elseif view == "palette" then self:showPalette()
+    elseif view == "close" then self:showClose(index)
+    else
+        self:showGrid()
+        self:showBelt(view == "belt")
+    end
+end
+
+function AsteroidGalleryTestbed:nextTourStep()
+    self.tourStep = self.tourStep + 1
+    local step = self.tour[self.tourStep]
+    if not step then
+        Log.Info("AsteroidGallery: tour saved %d views to %s", #self.tour, self.tourDir)
+        self:quit()
+        return
+    end
+    self.tourFrame = 0
+    if step.view == "close" then self:showClose(step.index) else self:showTurntable(step.index) end
+end
+
+---@param data EventData
+function AsteroidGalleryTestbed:onInput(data)
+    self:handleAppInput()
+    if self.tour then return end
+    local n = #self.rocks
+    if Input:isPressed(Button.KeyboardNumpad6) then
+        self:showTurntable((self.current or 0) % n + 1)
+    elseif Input:isPressed(Button.KeyboardNumpad4) then
+        self:showTurntable(((self.current or 1) - 2) % n + 1)
+    elseif Input:isPressed(Button.KeyboardNumpad5) then
+        self:showGrid()
+    elseif Input:isPressed(Button.KeyboardNumpadEnter) then
+        self:showBelt(not self.belt)
+    elseif Input:isPressed(Button.KeyboardNumpad0) and self.current then
+        if self.view == "close" then self:showTurntable(self.current) else self:showClose(self.current) end
+    end
+end
+
+---@param data EventData
+function AsteroidGalleryTestbed:onRender(data)
+    CelestialLightingSystem:update(self.star)
+    RenderCoreSystem:render(data)
+    local lines
+    if self.view == "palette" then
+        lines = { string.format("Field profile %s: its palette (small rocks first, then medium, large), each with an ore", self.paletteName) }
+    elseif self.current then
+        local rock = self.rocks[self.current]
+        lines = { string.format("Asteroid gallery: row %d, column %d, seed %d", rock.row, rock.col, rock.seed), rock.name }
+        if rock.info then lines[#lines + 1] = rock.info end
+        if self.view == "turntable" then lines[#lines + 1] = "six sides: turned 0, 120, 240 degrees; top; underside; on its side" end
+        if self.view == "ores" then lines[#lines + 1] = "ores: silicate, iron, copper (top); aluminium, beryllium, thorium (bottom)" end
+    else
+        lines = { "Asteroid gallery (rows from the top):" }
+        for row, kind in ipairs(self.rows) do lines[#lines + 1] = string.format("%d  %s", row, kind) end
+        lines[#lines + 1] = "columns: small, small, medium, medium, large, large"
+    end
+    self:immediateUI(function()
+        for i, line in ipairs(lines) do
+            DrawEx.TextAdditive(HUD_FONT, line, HUD_FONT_SIZE, HUD_X, HUD_Y + (i - 1) * HUD_LINE, 40, 20,
+                0.9, 0.9, 0.9, 0.9, 0.0, 0.5)
+        end
+    end)
+end
+
+---@param data EventData
+function AsteroidGalleryTestbed:onPostRender(data)
+    Application.onPostRender(self, data)
+    if not self.tour then return end
+    self.tourFrame = self.tourFrame + 1
+    if self.tourFrame == TOUR_FRAMES then
+        local step = self.tour[self.tourStep]
+        local rock = self.rocks[step.index]
+        local name = rock.name:gsub("[^%w]+", "-"):lower()
+        self:captureSave(string.format("%s/%d-%d_%s_%s.png", self.tourDir, rock.row, rock.col, name, step.view))
+        self:nextTourStep()
+    end
+end
+
+return AsteroidGalleryTestbed

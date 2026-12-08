@@ -413,6 +413,14 @@ local Ruleset = {
                 max = 0.5,
                 default = 0.1
             },
+            -- What the rocks are made of: a Config.gen.asteroidProfiles name (or table)
+            profile = {
+                type = Enums.Gen.Rule.Weighted,
+                values = {
+                    { value = "Default", weight = 0.5 },
+                    { value = "Icy",     weight = 0.5 },
+                },
+            },
             composition = {
                 type = Enums.Gen.Rule.ByType,
                 types = {
@@ -544,6 +552,15 @@ local Ruleset = {
                 min = 0,
                 max = 15,
                 default = 5
+            },
+            -- What the rocks are made of: a Config.gen.asteroidProfiles name (or table)
+            profile = {
+                type = Enums.Gen.Rule.Weighted,
+                values = {
+                    { value = "Default",   weight = 0.6 },
+                    { value = "MetalRich", weight = 0.2 },
+                    { value = "Rubble",    weight = 0.2 },
+                },
             },
             composition = {
                 type = Enums.Gen.Rule.ByType,

@@ -9,6 +9,10 @@ GameState = {
 GameState.input = {
     invertPitch      = false,
     mouseSensitivity = 0.5, -- 0-1, 0.5 = the cameras' and flight's own sensitivity (see UserSettings)
+    -- How the ship answers its steering (Input/SteeringResponse.lua)
+    steeringSensitivity = Config.game.playerFlight.steeringSensitivity, -- 0-1, 0.5 = 1x
+    steeringCurve       = Config.game.playerFlight.steeringCurve,       -- 0 linear .. 1 cube
+    rollSensitivity     = Config.game.playerFlight.rollSensitivity,     -- 0-1, 0.5 = 1x
 }
 
 GameState.debug = {
@@ -38,10 +42,12 @@ GameState.render = {
     superSampleRate     = Config.render.general.superSampleRate,
     vsync               = Config.render.general.vsync,
     brightness          = Config.render.general.brightness,
+    spaceHaze           = Config.render.spaceLight.haze,
     bloom               = Config.render.postFx.bloom.enable,
     smoothing           = Config.render.postFx.fxaa.enable,
     textureQuality      = Config.render.general.textureQuality,
     effectQuality       = Config.render.general.effectQuality,
+    asteroidDetail      = Config.render.general.asteroidDetail,
     fov                 = Config.render.camera.fov,
     zNear               = Config.render.camera.zNear,
     zFar                = Config.render.camera.zFar,

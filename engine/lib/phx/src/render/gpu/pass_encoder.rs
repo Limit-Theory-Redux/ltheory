@@ -39,6 +39,7 @@ pub enum PassCmd {
     SetEnvironment {
         env_map: Option<ResourceId>,
         ir_map: Option<ResourceId>,
+        fog_grid: Option<ResourceId>,
     },
     /// Group 2 block: bind `size` bytes at `at` to the draw binding.
     SetDraw {
@@ -196,10 +197,12 @@ impl Default for PassState {
     }
 }
 
-/// The environment cube maps of group 0. The `TexCube`s are held so the
-/// textures outlive the passes that sample them.
+/// The textures of group 0: the environment cube maps and the space fog's
+/// froxel grid. They are held so the textures outlive the passes that sample
+/// them.
 #[derive(Default)]
 pub struct Environment {
     pub env_map: Option<crate::render::TexCube>,
     pub ir_map: Option<crate::render::TexCube>,
+    pub fog_grid: Option<crate::render::Tex2D>,
 }

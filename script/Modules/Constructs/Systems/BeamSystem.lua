@@ -389,7 +389,8 @@ end
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
 ---@param targetId integer|nil The entity hit (its impact lights are budgeted)
 function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targetId)
-    local impact = effectDef and effectDef.visual and effectDef.visual.impact
+    -- A beam keeps its impacts on itself (`BeamDefs`); its visual may be a laser profile's.
+    local impact = effectDef and (effectDef.impact or effectDef.visual and effectDef.visual.impact)
     if not impact or not position then
         return
     end
@@ -414,6 +415,7 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
         intensity = intensity,
         radius = preset.radius,
         duration = preset.duration,
+        kind = shieldUp and "shield" or preset.kind,
     })
     state.lightEffects = state.lightEffects or {}
     table.insert(state.lightEffects, entity)
