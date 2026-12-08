@@ -650,7 +650,6 @@ function MapOverlay:drawRegions(alpha)
     end
 end
 
----A scale bar at the bottom right: a round length near a ninth of the screen at the focus.
 ---A button named with its key (`binding`'s, as the Controls screen names it); a click runs `action`.
 ---@param primary boolean|nil drawn as the panel's main action
 function MapOverlay:pilotButton(x, y, w, h, title, binding, action, primary)
@@ -735,6 +734,7 @@ function MapOverlay:drawFlight(x, y, w, measure)
     return hgt
 end
 
+---A scale bar at the bottom right: a round length near a ninth of the screen at the focus.
 function MapOverlay:drawScale(w, h)
     local view = self.view
     local cam, k = view.camera, MapStyle.scale
