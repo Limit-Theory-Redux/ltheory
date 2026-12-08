@@ -156,7 +156,7 @@ end
 ---@param dt number
 function DiscoverySystem:tick(ship, dt)
     local here = QueryKinds.positionOf(ship)
-    local docked = self:dockedStation(ship)
+    local docked = self:dockedStationId(ship)
     local nearest, nearestD
     for _, thing in ipairs(self.things) do
         local pos = DiscoveryThings.positionOf(thing)
@@ -170,7 +170,7 @@ function DiscoverySystem:tick(ship, dt)
                 elseif d <= detect and level < Level.Detected then
                     self:learn(thing, Level.Detected, "passive", d)
                 end
-            elseif docked and thing.entity and thing.entity.id == docked.id then
+            elseif docked and thing.entity and thing.entity.id == docked then
                 self:learn(thing, Level.Surveyed, "docked")
             else
                 -- The nearest located thing still to survey or map that the ship is close enough to.
@@ -185,8 +185,9 @@ function DiscoverySystem:tick(ship, dt)
     self:advanceResolve(ship, here, dt)
 end
 
----The station the player's ship is docked at, or nil.
-function DiscoverySystem:dockedStation(ship)
+---The entity id of the station the player's ship is docked at, or nil.
+---@return EntityId|nil
+function DiscoverySystem:dockedStationId(ship)
     local Docking = require("Modules.Docking.Components")
     local docking = ship:get(Docking.Docking)
     if not docking or docking:getPhase() ~= Enums.DockingPhase.Docked then return nil end
