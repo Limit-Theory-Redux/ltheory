@@ -1,5 +1,5 @@
 -- The HUD profile: which HUD elements show, when and where, kept in `hud.toml`
--- next to user.ini so it can be read, shared and (later) edited. It holds the
+-- next to user.ini so it can be read, edited and shared. It holds the
 -- HUD's modes (Roaming, Travel, Combat...); each mode has a name, an icon (see
 -- HudModeIcons), whether it's on the quick switcher, and its elements with
 -- their places (see HudElement) and when each shows. `mode` is the mode in use,
@@ -254,8 +254,11 @@ end
 --- a previous mode that is the mode in use again.
 ---@param snapshot string from `HudProfile.snapshot`
 function HudProfile.restore(snapshot)
-    local profile = HudProfile.decode(snapshot)
-    if not profile then return end
+    local profile, problem = HudProfile.decode(snapshot)
+    if not profile then
+        Log.Warn("HUD profile: a snapshot can't be put back: %s", tostring(problem))
+        return
+    end
     current, dirty = profile, true
     if previous == profile.mode then previous = nil end
 end
