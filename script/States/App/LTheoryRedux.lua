@@ -591,6 +591,8 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     -- The system's gates to its linked systems (a galaxy's), at its edge.
     GravityWellSystem:collectZones()
     self:materializeGates()
+    -- A jump's lane draws the largest shader the game has: made ahead, not as the first jump begins.
+    require('Modules.Travel.Managers.LaneScene').prewarm()
     if self.historyTimelapse then
         -- The timelapse is the loading view: the game's systems wait, frozen, until it is done.
         GameState:Pause()

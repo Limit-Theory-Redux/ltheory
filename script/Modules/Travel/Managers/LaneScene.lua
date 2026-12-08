@@ -75,6 +75,13 @@ local PortalBackdrop = {
     vertex = VertexLayout.Imm3D,
 }
 
+---Has the lane's sky made ahead (`RenderCoreSystem:warm`): its shader is the largest the game has, and
+---compiling it as a jump begins was a long frame. Called as a game starts.
+function LaneScene.prewarm()
+    require("Modules.Rendering.Systems.RenderCoreSystem"):warm("opaque",
+        Cache.Shader("farplane", "effect/wormhole_lane"), PortalBackdrop)
+end
+
 ---The throat's angular radius (radians) at `progress`, the entry and the plunge: as
 ---fragment/effect/wormhole_lane.glsl draws it.
 ---@return number

@@ -248,6 +248,58 @@ function RenderCoreSystem:setFrustumCulling(enable)
     self.settings.frustumCulling = enable
 end
 
+-- The post filters (`applyFilter`): warmed with the first frames, so the first that runs late (the
+-- travel drive's, the interference's) does not wait on its shaders.
+local FILTERS = { "aberration", "bloomcomposite", "colorgrade", "dither", "film", "fxaa", "interference",
+    "radialblur", "sharpen_cas", "tonemap", "tonemap_limittheory", "traveldrive", "vignette" }
+
+---Has a pipeline made ahead of its first draw (`RenderPass:warmPipeline`): on a thread of its own, from
+---inside the next frame's pass it is drawn in, so the frame it is first drawn in does not wait on its
+---shaders' compile. For what is drawn rarely or late (an effect, a jump's lane), in the fullscreen,
+---`Imm2D` or `Imm3D` layouts.
+---@param where string The pass it is drawn in: "opaque", "additive", "alpha" or "post" (a filter's)
+---@param shader Shader
+---@param state PipelineState As `Pipelines.get` takes it
+function RenderCoreSystem:warm(where, shader, state)
+    self.toWarm = self.toWarm or {}
+    self.toWarm[#self.toWarm + 1] = { where = where, shader = shader, state = state }
+end
+
+---Starts the warming (`warm`) of what is drawn in the pass `where`, from inside `pass`.
+---@param where string
+---@param pass RenderPass
+function RenderCoreSystem:warmIn(where, pass)
+    local list = self.toWarm
+    if not list then return end
+    for i = #list, 1, -1 do
+        local w = list[i]
+        if w.where == where then
+            pass:warmPipeline(Pipelines.get(w.shader, w.state))
+            table.remove(list, i)
+        end
+    end
+end
+
+---Starts the warming of the post filters (`FILTERS`, and any `warm`ed for "post") in a pass of their
+---own, as `applyFilter` opens it; once.
+function RenderCoreSystem:warmPost()
+    if not self.filtersWarmed then
+        self.filtersWarmed = true
+        for _, name in ipairs(FILTERS) do
+            self:warm("post", Cache.Shader('fullscreen_ndc', 'filter/' .. name), FullscreenState)
+        end
+    end
+    local list = self.toWarm
+    if not list or #list == 0 then return end
+    local any = false
+    for _, w in ipairs(list) do any = any or w.where == "post" end
+    if not any then return end
+    local pass = Renderer:beginPass(self:colorPassDesc('Post.Warm', self.buffers[Enums.BufferName.buffer1],
+        self.level or 0, false))
+    self:warmIn("post", pass)
+    pass:finish()
+end
+
 ---Draws only the entities in `ids` (a set of entity ids), or everything again with nil: a scene of its
 ---own over a world that is being built (a jump's lane, `Modules/Travel/Managers/LaneScene`).
 ---@param ids table<integer, boolean>|nil
@@ -406,6 +458,7 @@ function RenderCoreSystem:render(data)
     do
         local pass = self:beginScenePass(self.currentPass)
         self:renderInOrder(pass, BlendMode.Disabled)
+        self:warmIn("opaque", pass)
         pass:finish()
     end
     Profiler.End() -- Render.Opaque
@@ -423,6 +476,7 @@ function RenderCoreSystem:render(data)
     do
         local pass = self:beginScenePass(self.currentPass)
         self:renderInOrder(pass, BlendMode.Additive)
+        self:warmIn("additive", pass)
         pass:finish()
     end
     Profiler.End() -- Render.Additive
@@ -433,6 +487,7 @@ function RenderCoreSystem:render(data)
     do
         local pass = self:beginScenePass(self.currentPass)
         self:renderInOrder(pass, BlendMode.Alpha)
+        self:warmIn("alpha", pass)
         pass:finish()
     end
     Profiler.End() -- Render.Alpha
@@ -541,6 +596,8 @@ function RenderCoreSystem:render(data)
     Profiler.Begin('Render.Post.Film')
     self:film()
     Profiler.End()
+
+    self:warmPost()
 
     Profiler.Begin('Render.Present')
     local win = Window:size()
