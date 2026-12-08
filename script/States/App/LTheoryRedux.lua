@@ -66,6 +66,10 @@ local Entity                   = require('Core.ECS.Entity')
 local ProjectManager           = require('Modules.Projects.Managers.ProjectManager')
 local FormationSystem          = require('Modules.Formations.Systems.FormationSystem')
 local EngineExhaustSystem      = require('Modules.Constructs.Systems.EngineExhaustSystem')
+local JumpEffectSystem         = require('Modules.Constructs.Systems.JumpEffectSystem')
+local TravelSheathSystem       = require('Modules.Constructs.Systems.TravelSheathSystem')
+local ProjectileRenderSystem   = require('Modules.Constructs.Systems.ProjectileRenderSystem')
+local WeatherSystem            = require('Modules.Weather.Systems.WeatherSystem')
 local MemoryReporter           = require('Modules.Profiling.MemoryReporter')
 local ConstructManager         = require('Modules.Constructs.Managers.ConstructManager')
 local StationGenerator         = require('Modules.Constructs.Managers.Generators.StationGenerator')
@@ -463,7 +467,8 @@ function LimitTheoryRedux:endGame()
     self.mapMode = 0
 
     -- What the game's systems made outside the scene: its cameras, the map's, the orders the
-    -- navigation world left, the projects and formations of its factions, the plumes' drawer.
+    -- navigation world left, the projects and formations of its factions, the drawers of the plumes,
+    -- jumps, sheaths and shots, and the storms.
     if self.player then self.player:destroy() end
     self.player = nil
     if self.gameMap then self.gameMap:destroy() end
@@ -474,6 +479,10 @@ function LimitTheoryRedux:endGame()
     ProjectManager:clear()
     FormationSystem:clear()
     EngineExhaustSystem:clear()
+    JumpEffectSystem:clear()
+    TravelSheathSystem:clear()
+    ProjectileRenderSystem:clear()
+    WeatherSystem:clear()
     self:sweepGame()
 end
 
