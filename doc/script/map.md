@@ -55,6 +55,10 @@ The system lies on its plane (the star's): a lit disc out to its outermost orbit
 moon, station and ship stands on a drop line to the plane, with a footprint ring where it lands
 (ships, which are many, have the line only).
 
+Ships at a station (in a port, or waiting in it) lie under its mark: the station counts them, in its
+label ("Power Plant 1 · 3 ships") and in its panel's "Ships here" row. The player's ship is always
+labelled ("You", on the left of its mark, so the body it is at keeps its name on the right).
+
 ## Views
 
 R (or the buttons at the top right) picks what lies under the hologram in the system:

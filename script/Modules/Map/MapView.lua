@@ -278,6 +278,30 @@ function MapView:scanBodies()
         end
     end
 
+    -- A ship at a station (in a port, or waiting in it) lies under the station's mark: the station
+    -- counts it, so its label and panel tell what is there.
+    local stations = {}
+    for _, e in ipairs(entries) do
+        if e.kind == "station" then stations[#stations + 1] = e end
+    end
+    for _, e in ipairs(entries) do
+        if e.kind == "ship" then
+            local p = posOf(e)
+            for _, st in ipairs(stations) do
+                local q, reach = posOf(st), st.radius * 1.5
+                if (p.x - q.x) ^ 2 + (p.y - q.y) ^ 2 + (p.z - q.z) ^ 2 < reach * reach then
+                    st.shipsHere = st.shipsHere or {}
+                    st.shipsHere[#st.shipsHere + 1] = e
+                    break
+                end
+            end
+        end
+    end
+    for _, st in ipairs(stations) do
+        local count = st.shipsHere and #st.shipsHere or 0
+        st.markLabel = count > 0 and string.format("%s · %d ship%s", st.label, count, count == 1 and "" or "s") or nil
+    end
+
     -- Factions and stances of stations and ships.
     for _, e in ipairs(entries) do
         if e.kind == "station" or e.kind == "ship" or e.kind == "player" then
@@ -365,7 +389,10 @@ function MapView:scanBodies()
     local d = self.data
     self.sysRadius = d.count > 0 and d.medianLink * SYSTEM_SCALE or 1
     self.sysScale = self.sysRadius / reach
-    Log.Debug("MapView: %d bodies, %d orbits, reach %.4g, system radius %.4g ly", #entries, #orbits, reach, self.sysRadius)
+    local counts = {}
+    for _, e in ipairs(entries) do counts[e.kind] = (counts[e.kind] or 0) + 1 end
+    Log.Debug("MapView: %d bodies (%d stations, %d ships, player %s), %d orbits, reach %.4g, system radius %.4g ly",
+        #entries, counts.station or 0, counts.ship or 0, counts.player and "yes" or "no", #orbits, reach, self.sysRadius)
     self.entries, self.orbits = entries, orbits
     self.labelsDirty = true
     self.originPos = origin and posOf(origin) or Position(0, 0, 0)

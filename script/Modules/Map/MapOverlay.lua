@@ -180,7 +180,7 @@ function MapOverlay:draw(w, h)
     self:drawLabels()
     -- The autopilot's route, over the system.
     if view.routeOverlay and sysA > 0.3 then
-        RouteOverlayRenderSystem:draw(view.routeOverlay, view.worldToScreen, self)
+        RouteOverlayRenderSystem:draw(view.routeOverlay, view.worldToScreen, view)
     end
     self:drawReticles()
     if panelH > 0 then self:drawPanel(px, py, panelW) end
@@ -319,13 +319,17 @@ function MapOverlay:drawBodyLabels(alpha)
     local cam, k = view.camera, MapStyle.scale
     local sel = view.selected and view.selected.entry
     local hov = view.hovered and view.hovered.entry
-    -- Stars, planets and the selection first; moons and stations where there is room; a ship only
-    -- when it is selected or under the cursor.
+    -- The player's ship, the selection, stars and planets first; moons and stations where there is
+    -- room (a station with the count of the ships at it); another ship only when it is selected or
+    -- under the cursor. "You" goes left of its mark, so the body the player is at keeps its name on
+    -- the right.
     local order = self.bodyOrder or {}
     local n = 0
     for _, e in ipairs(view.entries) do
         local rank = BODY_RANK[e.kind] or 5
-        if (sel and view.same(e.entity, sel.entity)) or (hov and view.same(e.entity, hov.entity)) then rank = 0 end
+        if e.kind == "player" or (sel and view.same(e.entity, sel.entity)) or (hov and view.same(e.entity, hov.entity)) then
+            rank = 0
+        end
         if e.kind ~= "ship" or rank == 0 then
             n = n + 1
             local item = order[n] or {}
@@ -347,12 +351,14 @@ function MapOverlay:drawBodyLabels(alpha)
                 local px = math.max(cam:pixels(e.radius * view.sysScale, depth), view.MIN_PX[e.kind] or 3)
                 local size = rank <= 2 and 14 or 12
                 local face = rank <= 1 and F.Semibold or F.Medium
-                local lw, lh = widthOf(e.label, size, face) + 4, (size + 4) * k
-                local lx, ly = x + px + 6 * k, y - lh * 0.5
+                local text = e.markLabel or e.label
+                local lw, lh = widthOf(text, size, face) + 4, (size + 4) * k
+                local isSel = sel and view.same(e.entity, sel.entity)
+                local left = e.kind == "player" and not isSel
+                local lx, ly = left and (x - px - 6 * k - lw) or (x + px + 6 * k), y - lh * 0.5
                 if self:place(lx, ly, lw, lh) or rank == 0 then
-                    local isSel = sel and view.same(e.entity, sel.entity)
-                    local c = isSel and C.Cyan or (rank <= 2 and C.Ink or C.Ink2)
-                    self:addLabel("body", e, e.label, size, x, y, lx, ly, lw + 40, lh, c, alpha * math.min(1, e.shown or 1), face)
+                    local c = isSel and C.Cyan or (e.kind == "player" and e.color) or (rank <= 2 and C.Ink or C.Ink2)
+                    self:addLabel("body", e, text, size, x, y, lx, ly, lw + 40, lh, c, alpha * math.min(1, e.shown or 1), face)
                 end
             end
         end
@@ -440,7 +446,13 @@ function MapOverlay:drawPanel(x, y, w, measure)
         if e.kind == "player" then
             -- Your ship: what it is, where it is, whose it is.
             local data = e.entity:get(ConstructsComponents.ShipData)
-            local class = data and (data:getClass() or data:getShipType())
+            -- Its class, or else its type's name (the type is an `Enums.ShipType` number).
+            local class = data and data:getClass()
+            if not class and data then
+                for name, value in pairs(Enums.ShipType) do
+                    if value == data:getShipType() then class = name end
+                end
+            end
             if class then lines[#lines + 1] = { "Class", tostring(class) } end
             if view.here and d.names[view.here] then lines[#lines + 1] = { "System", d.names[view.here] } end
         else
@@ -456,6 +468,13 @@ function MapOverlay:drawPanel(x, y, w, measure)
             end
         end
         if e.orbitRadius then lines[#lines + 1] = { "Orbit", UniverseScaleConfig:formatDistance(e.orbitRadius) } end
+        if e.shipsHere then
+            -- The ships at a station: how many, and the first few by name.
+            local names = {}
+            for i = 1, math.min(#e.shipsHere, 3) do names[i] = e.shipsHere[i].label end
+            local more = #e.shipsHere > 3 and string.format(" +%d", #e.shipsHere - 3) or ""
+            lines[#lines + 1] = { "Ships here", table.concat(names, ", ") .. more, color = e.shipsHere[1].color }
+        end
         if e.factionName then lines[#lines + 1] = { "Faction", (e.factionName:gsub("^the ", "")), color = e.factionColor } end
         if e.stance and e.kind ~= "player" then
             local stanceColor = ({ hostile = C.DownInk, friendly = C.UpInk, own = C.Cyan, neutral = C.Warn })[e.stance]
