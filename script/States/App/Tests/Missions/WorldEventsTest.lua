@@ -62,9 +62,10 @@ function WorldEventsTest:finish()
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
 
----The helper's rules, on reports made here (nothing else listens yet).
+---The helper's rules, on reports of a kind nothing else listens to yet.
 function WorldEventsTest:checkHelper()
     local calls = {}
+    self:check(not WorldEvents:heard("WreckGone"), "nothing listens to WreckGone yet")
     local unsubscribeFirst
     unsubscribeFirst = WorldEvents:subscribe("WreckGone", function()
         calls[#calls + 1] = "first"
@@ -73,7 +74,7 @@ function WorldEventsTest:checkHelper()
     local unsubscribeSecond = WorldEvents:subscribe("WreckGone", function(event)
         calls[#calls + 1] = "second:" .. event.why .. ":" .. event.kind
     end)
-    self:check(WorldEvents:heard("WreckGone") and not WorldEvents:heard("StationLost"), "heard says who listens")
+    self:check(WorldEvents:heard("WreckGone"), "heard says who listens")
     local wreck = Entity(1)
     WorldEvents:report("WreckGone", { wreck = wreck, why = "aged" })
     WorldEvents:report("WreckGone", { wreck = wreck, why = "broken" })
