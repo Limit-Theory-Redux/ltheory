@@ -1,4 +1,5 @@
 local CameraManager     = require("Modules.Cameras.Managers.CameraManager")
+local FrameScheduler    = require("Shared.Tools.FrameScheduler")
 local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 local AsteroidMeshPool  = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local Pipelines = require("Render.Pipelines")
@@ -104,6 +105,8 @@ function AsteroidBeltRenderer.generateBeltAsteroids(params)
             rotSeed = rotSeed,
             scale = scale,
         })
+        -- A ring has up to 100k rocks: built in a task (New Game, a load), it spreads over frames.
+        if i % 1024 == 0 then FrameScheduler:checkpoint() end
     end
 
     return asteroids
@@ -384,6 +387,7 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
         if not l then l = {}; lists[v.index] = l end
         l[#l + 1] = i
         localOf[i] = #l - 1
+        if i % 1024 == 0 then FrameScheduler:checkpoint() end
     end
 
     local nLods = #AsteroidMeshPool.getLodRanges()
@@ -425,6 +429,7 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
             spawnedCap = 64,
             spawnedN = 0,
         }
+        FrameScheduler:checkpoint()
     end
     table.sort(groups, function(a, b) return a.variant.index < b.variant.index end)
     local groupOf = {}

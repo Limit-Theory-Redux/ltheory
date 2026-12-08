@@ -7,6 +7,7 @@
 local AsteroidOre = {}
 
 local Items = require("Shared.Registries.Items")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 
 local function cfg() return Config.gen.asteroids.ore end
@@ -90,6 +91,8 @@ function AsteroidOre.assignBelt(asteroids, composition, seed, params)
         a.ore = pick
         local rich = c.richness or { 0.4, 1.2 }
         a.richness = math.min(1, ringNoise(seed + 104729, angle, c.regions * 1.5) * (rich[1] + (rich[2] - rich[1]) * rng:getUniform()))
+        -- A ring's 100k rocks: in a task (New Game, a load), spread over frames.
+        if i % 1024 == 0 then FrameScheduler:checkpoint() end
     end
 end
 

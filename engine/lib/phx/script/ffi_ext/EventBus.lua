@@ -26,6 +26,7 @@ function onDef_EventBus_t(t, mt)
 
         local tunnelId = libphx.EventBus_Subscribe(self, event, entityIdPtr)
         EventTunnels[tunnelId] = function(...) callback(ctxTable, ...) end
+        if EventTunnelOwners and type(ctxTable) == "table" then EventTunnelOwners[tunnelId] = ctxTable end
         -- Who listens, for the subscriber profile (`Shared/Tools/SubscriberProfile.lua`).
         local who = ctxTable and type(ctxTable) or "-"
         if who == "table" then who = rawget(ctxTable, "__name") or (getmetatable(ctxTable) and getmetatable(ctxTable).__name) or "App" end
@@ -36,6 +37,7 @@ function onDef_EventBus_t(t, mt)
     mt.__index.unsubscribe = function(self, tunnelId)
         libphx.EventBus_Unsubscribe(self, tunnelId)
         EventTunnels[tunnelId] = nil
+        if EventTunnelOwners then EventTunnelOwners[tunnelId] = nil end
     end
 
     mt.__index.send = function(self, event, ctxTable, payload)

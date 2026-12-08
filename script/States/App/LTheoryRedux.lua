@@ -137,6 +137,18 @@ local SceneConfig = {
 local REBUILD_DELAY_FRAMES = 4
 
 local function releaseGpuMemory()
+    if FrameScheduler:inTask() then
+        -- In a task (a load, New Game), the two cycles run a slice at a time between frames: with
+        -- a large world in the heap (its rings' rocks), a full collection takes most of a second.
+        for _ = 1, 2 do
+            for _ = 1, 100000 do
+                local finished = collectgarbage('step', 256)
+                FrameScheduler:checkpoint()
+                if finished then break end
+            end
+        end
+        return
+    end
     collectgarbage('collect')
     collectgarbage('collect') -- the second pass runs the finalizers queued by the first
 end
@@ -162,7 +174,7 @@ end
 ---@diagnostic disable-next-line: duplicate-set-field
 function LimitTheoryRedux:onInit()
     -- Expose the scene builder to the main menu (New Game button)
-    GameState.startGame = function(seed, scenario) self:startGame(seed, scenario, { newGame = true, timelapse = true }) end
+    GameState.startGame = function(seed, scenario) self:newGame(seed, scenario) end
     -- The save sections of the game itself (seed, scenario, galaxy, the player's ship) read this state.
     GameSave.attach(self)
 
@@ -567,6 +579,9 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
         Log.Info("Load: the world generated in %.0f ms", clock:getElapsed() * 1000)
         self:restoreSave(load, options.onProgress)
     end
+    -- The stations are built here, in the start's task, so their hulls and bakes spread over frames
+    -- like the bodies'; the timelapse only shows the history.
+    self:populateScene()
     if self.historyTimelapse then
         -- The timelapse is the loading view: the game's systems wait, frozen, until it is done.
         GameState:Pause()
@@ -576,11 +591,9 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     self:finishStartGame()
 end
 
---- The rest of `startGame`, after the scene was built (and its history's timelapse played): the
---- stations, the player's controller, the maps and the scenario.
+--- The rest of `startGame`, after the scene and its stations were built (and its history's timelapse
+--- played): the player's controller, the maps and the scenario.
 function LimitTheoryRedux:finishStartGame()
-    self:populateScene()
-
     -- Player controller owns camera modes, input routing, and ship reference
     local orbit = Config.game.orbitCamera
     local free = Config.game.freeCamera
@@ -663,9 +676,12 @@ function LimitTheoryRedux:buildScene(timelapse, load)
     -- comes back with its save.
     require("Modules.History").Genesis.last = nil
     if load then return end
+    -- New Game runs as a task (`newGame`): its frames are drawn between the steps of the start.
+    FrameScheduler:checkpoint()
     self:spawnPlayerShip()
     -- The player owns the ship, with an account and a hold (doc/script/player.md).
     PlayerManager:begin(self.playerShip)
+    FrameScheduler:checkpoint()
     local density = self:economyDensity()
     if density then
         -- The universe's history first, which seeds the planned economy from its present: New Game's
@@ -676,7 +692,8 @@ function LimitTheoryRedux:buildScene(timelapse, load)
             local every = timelapse and self.galaxy and gen.historyTimelapse and gen.historyTimelapseEvery or nil
             local Genesis = require("Modules.History").Genesis
             Genesis:seed({ seed = self.seed, years = years, galaxy = self.galaxy, systems = gen.historySystems,
-                record = every, settleDifficulty = gen.historySettleDifficulty })
+                record = every, settleDifficulty = self.scenario.historySettleDifficulty or gen.historySettleDifficulty })
+            FrameScheduler:checkpoint()
             local last = Genesis.last
             if last and last.frames then
                 self.historyTimelapse = HistoryTimelapse(self.galaxy, last.model, last.frames, last.annals,

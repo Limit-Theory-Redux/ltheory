@@ -35,6 +35,10 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 ---@field ring (fun(system: GalaxySystem): number|nil, number, number, number)|nil r, g, b, a of a wide ring
 --- round the system, outside a marker's; nil for none
 ---@field label (fun(system: GalaxySystem): string|nil)|nil A name to write next to the system
+---@field focus integer|nil A system to move the view towards (map and side views), `focusAmount` of
+--- the way from the galaxy's middle (0..1, default 1), and to zoom in on by `zoom` (default 1)
+---@field focusAmount number|nil
+---@field zoom number|nil
 ---@field haze boolean|nil A soft glow of the galaxy behind its systems: wide faint lights over cells of
 --- nearby systems, stronger the more systems a cell holds, cool at the thin rim and warm in the core
 ---@field glow boolean|nil A soft halo round each dot, brighter where the galaxy is dense
@@ -161,8 +165,11 @@ function GalaxyMap:clusterLayout()
 end
 
 ---A function from galaxy coordinates to screen x, y and nearness (-0.5 far .. 0.5 near), fitting
----the points into the box, and the same projection as numbers for the meshes.
-function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch, fixedFit)
+---the points into the box.
+---With `focus` ({x, y, z} of a point), the view's middle moves `focusAmount` of the way to it, and
+---the scale grows by `zoom`. Returns the projection, and the same projection as numbers for the
+---meshes' shader.
+function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch, fixedFit, focus, focusAmount, zoom)
     local cy, sy = math.cos(yaw), math.sin(yaw)
     local ct, st = math.cos(tilt), math.sin(tilt)
     -- Turned about the axis by the yaw, then tilted: screen right, screen up, towards the viewer.
@@ -199,6 +206,12 @@ function GalaxyMap:projector(xs, ys, zs, x0, y0, w, h, tilt, yaw, stretch, fixed
         spanX, spanY = 2 * reach, 2 * reach
     end
     local depthScale = 1 / math.max(spanX, spanY)
+    if focus then
+        local fx, fy = rot(focus[1], focus[2], focus[3])
+        local a = focusAmount or 1
+        cx, cyy = cx + (fx - cx) * a, cyy + (fy - cyy) * a
+    end
+    scale = scale * (zoom or 1)
     -- The same projection as numbers, for the meshes' shader (`vertex/galaxymap`).
     local params = {
         turned = tilt ~= 0, cosYaw = cy, sinYaw = sy, cosTilt = ct, sinTilt = st, stretch = stretch,
@@ -266,8 +279,10 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
     elseif view == "map" and (graph.dims == 3 or options.tiltFlat) then
         tilt = options.tilt or math.rad(60)
     end
+    local f = options.focus
+    local focus = f and xs[f] and { xs[f], ys[f], zs and zs[f] } or nil
     local project, params = self:projector(xs, ys, zs, x0, y0, w, h, tilt, options.yaw or 0, stretch,
-        options.fixedFit)
+        options.fixedFit, focus, options.focusAmount, options.zoom)
     self.fitIds = nil
     self.lastProject, self.lastPositions = project, { xs = xs, ys = ys, zs = zs }
     local ink = self.ink
