@@ -57,9 +57,9 @@ function onDef_Matrix_t(t, mt)
         return out
     end
 
-    function mt.__index.getRow(m)
-        local out = Vec4f()
-        libphx.Matrix_GetRow(m, out)
+    function mt.__index.getRow(m, row, out)
+        out = out or Vec4f()
+        libphx.Matrix_GetRow(m, row, out)
         return out
     end
 end

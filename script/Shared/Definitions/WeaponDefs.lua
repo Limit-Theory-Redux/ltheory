@@ -372,3 +372,145 @@ WeaponDefinition {
         targetRange = range(40000),
     },
 }
+
+-- The fire and capacity policies most turrets share: sequenced fire on small and medium hulls,
+-- volleys on large ones.
+local function standardPolicies()
+    return {
+        firePolicy = {
+            defaultMode = Enums.Weapon.FireMode.Sequence,
+            modeBySizeClass = {
+                small = Enums.Weapon.FireMode.Sequence,
+                medium = Enums.Weapon.FireMode.Sequence,
+                large = Enums.Weapon.FireMode.Volley,
+                capital = Enums.Weapon.FireMode.Volley,
+            },
+        },
+        capacityPolicy = {
+            [Enums.Weapon.FireMode.Volley] = { id = Enums.Weapon.CapacityPolicy.Burst },
+            [Enums.Weapon.FireMode.Sequence] = { id = Enums.Weapon.CapacityPolicy.Sustain },
+        },
+    }
+end
+
+---A turret from its own fields over the standard policies; `rangeM` in metres sets its range and
+---its AI's reach, `spreadDeg`/`jitterDeg`/`traverseDeg`/`toleranceDeg` its accuracy and tracking.
+local function turret(spec)
+    local definition = standardPolicies()
+    for k, v in pairs(spec) do definition[k] = v end
+    definition.category = Enums.Weapon.Category.Turret
+    definition.range = range(spec.rangeM)
+    definition.accuracy = { spread = math.rad(spec.spreadDeg), trackingJitter = math.rad(spec.jitterDeg) }
+    definition.tracking = { traverseRate = math.rad(spec.traverseDeg), aimTolerance = math.rad(spec.toleranceDeg) }
+    definition.ai = { activeByDefault = false, targetRange = range(spec.rangeM) }
+    definition.rangeM, definition.spreadDeg, definition.jitterDeg = nil, nil, nil
+    definition.traverseDeg, definition.toleranceDeg = nil, nil
+    return definition
+end
+
+-- An autocannon: cheap, fast-cycling kinetic shells; a little damage often, at short range.
+WeaponDefinition(turret {
+    id = Enums.Weapon.Type.Autocannon,
+    name = "Autocannon",
+    rangeM = 22000,
+    damage = 6,
+    cooldown = 0.09,
+    interShotGap = 0.03,
+    capacitorCost = 0.12,
+    capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
+    turretScale = 0.00045,
+    mountSizeClass = Enums.Weapon.MountSizeClass.SM,
+    combatRole = Enums.Weapon.CombatRole.PointDefense,
+    effect = ProjectileRegistry:get(Enums.Weapon.Projectile.CannonShell),
+    spreadDeg = 0.8, jitterDeg = 0.2, traverseDeg = 230, toleranceDeg = 2.5,
+})
+
+-- An ion cannon: slow crackling orbs that strip shields (the hull takes little).
+WeaponDefinition(turret {
+    id = Enums.Weapon.Type.IonCannon,
+    name = "Ion Cannon",
+    rangeM = 28000,
+    damage = 24,
+    cooldown = 0.8,
+    interShotGap = 0.15,
+    capacitorCost = 0.9,
+    capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
+    turretScale = 0.0006,
+    mountSizeClass = Enums.Weapon.MountSizeClass.M,
+    combatRole = Enums.Weapon.CombatRole.Line,
+    effect = ProjectileRegistry:get(Enums.Weapon.Projectile.IonBolt),
+    spreadDeg = 0.5, jitterDeg = 0.15, traverseDeg = 140, toleranceDeg = 2.0,
+})
+
+-- A particle beam: a sustained helical stream; heavy hull damage at long range.
+WeaponDefinition(turret {
+    id = Enums.Weapon.Type.ParticleBeam,
+    name = "Particle Beam",
+    rangeM = 40000,
+    damage = 0,
+    damagePerSecond = 60,
+    cooldown = 1.6,
+    interShotGap = 0,
+    capacitorCost = 1.6,
+    capacitorGroup = Enums.Weapon.CapacitorGroup.Laser,
+    turretScale = 0.0008,
+    mountSizeClass = Enums.Weapon.MountSizeClass.L,
+    combatRole = Enums.Weapon.CombatRole.Heavy,
+    effect = BeamRegistry:get(Enums.Weapon.Beam.Particle),
+    spreadDeg = 0.1, jitterDeg = 0.04, traverseDeg = 90, toleranceDeg = 1.0,
+})
+
+-- An arc projector: lightning that jumps to a close target; short reach, fast cycling.
+WeaponDefinition(turret {
+    id = Enums.Weapon.Type.ArcProjector,
+    name = "Arc Projector",
+    rangeM = 9000,
+    damage = 0,
+    damagePerSecond = 70,
+    cooldown = 0.5,
+    interShotGap = 0,
+    capacitorCost = 0.5,
+    capacitorGroup = Enums.Weapon.CapacitorGroup.Laser,
+    turretScale = 0.0005,
+    mountSizeClass = Enums.Weapon.MountSizeClass.SM,
+    combatRole = Enums.Weapon.CombatRole.PointDefense,
+    effect = BeamRegistry:get(Enums.Weapon.Beam.Arc),
+    spreadDeg = 0.3, jitterDeg = 0.1, traverseDeg = 260, toleranceDeg = 3.0,
+})
+
+-- A swarm launcher: salvoes of small guided missiles.
+WeaponDefinition(turret {
+    id = Enums.Weapon.Type.SwarmLauncher,
+    name = "Swarm Launcher",
+    rangeM = 38000,
+    damage = 14,
+    cooldown = 2.4,
+    interShotGap = 0.07,
+    capacitorCost = 1.2,
+    capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
+    launcherFamilyId = Enums.Weapon.LauncherFamily.Missile,
+    turretScale = 0.0007,
+    mountSizeClass = Enums.Weapon.MountSizeClass.M,
+    combatRole = Enums.Weapon.CombatRole.Missile,
+    effect = ProjectileRegistry:get(Enums.Weapon.Projectile.SwarmMissile),
+    spreadDeg = 3.0, jitterDeg = 0.5, traverseDeg = 120, toleranceDeg = 8.0,
+    firePolicy = { defaultMode = Enums.Weapon.FireMode.Volley },
+    capacityPolicy = { [Enums.Weapon.FireMode.Volley] = { id = Enums.Weapon.CapacityPolicy.Burst } },
+})
+
+-- A disruptor: spinning rings of field, slow and heavy, good against shields.
+WeaponDefinition(turret {
+    id = Enums.Weapon.Type.Disruptor,
+    name = "Disruptor",
+    rangeM = 30000,
+    damage = 40,
+    cooldown = 1.4,
+    interShotGap = 0.2,
+    capacitorCost = 1.5,
+    capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
+    turretScale = 0.00075,
+    mountSizeClass = Enums.Weapon.MountSizeClass.L,
+    combatRole = Enums.Weapon.CombatRole.Heavy,
+    effect = ProjectileRegistry:get(Enums.Weapon.Projectile.DisruptorWave),
+    spreadDeg = 0.4, jitterDeg = 0.12, traverseDeg = 100, toleranceDeg = 2.0,
+})

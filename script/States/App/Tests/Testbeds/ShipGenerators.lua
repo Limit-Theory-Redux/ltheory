@@ -103,7 +103,7 @@ function ShipGeneratorsTestbed:onInit()
     self.world:setLengthUnit(tuning.lengthUnit)
     -- A bright nebula behind the ships, to see their silhouettes against it.
     GameState.gen.nebulaBrightnessScale = 9.5
-    self.skybox = Skybox.Create(SEED)
+    self.skybox = Skybox.Create(SEED, true) -- the star below lights the scene
 
     local star = CelestialEntities.Star(SEED)
     local transform = star:get(PhysicsComponents.Transform)
@@ -196,9 +196,9 @@ function ShipGeneratorsTestbed:onInit()
                 -- Its scale whatever its generator's own mesh size.
                 handle.rigidBody:setScale((entry.scale or HULL_SCALE) / math.max(handle.generatedMesh:getRadius(), 1e-6))
                 -- Burnt out, as a wreck's hulk is, that many seconds ago.
-                if BURNT then handle.root:add(require("Modules.Salvage.Components").Burnt(Engine:getTime() - BURNT)) end
+                if BURNT then handle.root:add(require("Modules.Salvage.Components").Burnt(require("Shared.Helpers.SimClock"):now() - BURNT)) end
                 -- Burning, as a wreck whose hull keeps burning, for that many seconds.
-                if FIRE then require("Modules.Salvage.Systems.FireSystem"):ignite(handle.root, Engine:getTime() + FIRE) end
+                if FIRE then require("Modules.Salvage.Systems.FireSystem"):ignite(handle.root, require("Shared.Helpers.SimClock"):now() + FIRE) end
                 if SHIELD then
                     self.shielded = self.shielded or {}
                     self.shielded[#self.shielded + 1] = handle

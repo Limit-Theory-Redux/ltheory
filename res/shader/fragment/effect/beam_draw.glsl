@@ -1,6 +1,7 @@
 // Draw-block variant of beam.glsl for scene passes: color (xyz) and alpha (w)
 // are drawUser[0], size (xy) and seed (z) drawUser[1] of the group-2 DrawBlock.
 #include fragment
+#include fog
 #include math
 #include noise
 #include draw_block
@@ -33,6 +34,6 @@ void main() {
   vec3 emission = color * (0.42 * halo * boundary + 0.20 * filament)
       + hotCore * (1.55 * core);
   emission *= alpha * longitudinal * variation;
-  outColor = vec4(emission, 1.0);
+  outColor = vec4(applyFogLight(emission, pos), 1.0);
   FRAGMENT_CORRECT_DEPTH;
 }

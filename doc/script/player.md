@@ -28,15 +28,31 @@ key and the station's name.
 
 ## Flying
 
-- **Chase camera**: the cursor's place on screen steers (its offset from the centre is the turn
+- **Chase camera**: the cursor's place on screen steers (its offset from the centre sets the turn
   rate). The system cursor is hidden and kept in the window, recentred when the mode starts, and the
   HUD draws the aim marker there in the same frame as the view (`PlayerController:aimMarker`), as
-  legacy did; a faint line from the centre shows how hard the ship turns.
+  legacy did; a faint line from the centre shows how hard the ship turns, and a fainter ring round
+  the centre the dead zone, where the cursor doesn't turn it.
+- **First person, and the travel drive** in every camera mode: mouse movement moves an aim target
+  (`ShipFlightControl`) that drifts back to centre, so a steady movement holds a steady turn.
+- **Steering response** (`Input/SteeringResponse.lua`), the same in every mode: no turn within a
+  dead zone, then a curve that keeps small offsets gentle (the Steering Curve setting, a blend of
+  linear and cubic) and the Steering Sensitivity setting's gain. The result follows its target at a
+  limited rate, so a flick builds the turn up over a quarter second and letting go eases it off in
+  half that. It is a share of a turn rate: full steering asks for the flight profile's
+  `pilotTurnRate` (90°/s for the Solo fighter), or `driveTurnRate` under the travel drive, and
+  `PlayerController:turnAxes` gives the ship the axes that turn it at that rate
+  (`ShipFlightSystem:maxTurnRates`). The defaults and limits are `Config.game.playerFlight`;
+  `Constructs/SteeringFeelTest` checks the response and logs the fighter's turn rates.
+- **Roll** (Q/E, the triggers) is a rate too: a full roll input asks for `rollRate` (72°/s, a full
+  roll in 5 s) times the Roll Sensitivity setting. It builds up over half a second and eases off as
+  the turns do, so a tap rolls the ship a few degrees and holding the key builds the roll up.
 - **Mouse motion**: the engine sums a frame's raw mouse motion into the delta axes
   (`MouseState::update_raw_delta`), so first-person aim, drive steering and the orbit and free
   cameras see the whole movement, at any frame rate. Cursor moves don't add to it: each comes with
-  raw motion too. The orbit and free cameras' sensitivities are radians a point of motion (the free
-  camera's times the Mouse Sensitivity setting).
+  raw motion too. The Mouse Sensitivity setting scales the aim's movement (not the chase cursor's
+  steering, which the Steering settings shape). The orbit and free cameras' sensitivities are
+  radians a point of motion (the free camera's times the Mouse Sensitivity setting).
 
 ## Trading
 

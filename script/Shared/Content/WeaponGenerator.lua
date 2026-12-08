@@ -290,6 +290,16 @@ function WeaponGenerator:generate(args)
             effect.visual.bodyColor = Color(2.4, 1.1, 0.35, 1.0)
             effect.visual.lightColor = Color(3.0, 1.3, 0.45, 1.0)
             effect.visual.lightIntensity = 0.30
+            -- A motor flare and a smoke trail (`ProjectileRenderSystem`); a torpedo's warhead pulses.
+            effect.visual.style = isTorpedo and Enums.Weapon.ProjectileStyle.Torpedo
+                or Enums.Weapon.ProjectileStyle.Missile
+            effect.visual.smokeColor = Color(1.8, 0.75, 0.25, 1.0)
+            if effect.visual.impact then
+                effect.visual.impact.hull = {
+                    kind = "blast", color = Color(2.8, 1.4, 0.45, 1.0), intensity = 10.0,
+                    radius = isTorpedo and 0.014 or 0.009, duration = isTorpedo and 0.9 or 0.65,
+                }
+            end
             if isTorpedo then
                 -- Heavier, slower-burning plume.
                 effect.visual.headSize = (effect.visual.headSize or 0.24) * 1.5
