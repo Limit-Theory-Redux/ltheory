@@ -6,7 +6,7 @@ about = "Your speed as a bar, left of the reticle."
 feeds = 1                  # the HUD feeds' version it's written for
 reads = ["flight"]         # the feeds element.lua gets
 news = ["speed"]           # the events that pop it up, when it shows as a popup
-text = true                # it draws text of its own
+text = true                # it draws text of its own (this describes it)
 
 # Its default place: anchored to the middle of the screen, 700 px from the left
 # of a 1920 x 1080 screen (left of the reticle), and where it draws round that
@@ -36,3 +36,14 @@ key = "color"
 name = "Colour"
 type = "color"
 default = "#33d1ff"
+
+[[options]]
+key = "label"
+name = "Label"
+type = "choice"
+choices = [
+    { value = "speed", name = "Speed" },
+    { value = "percent", name = "% of top" },
+    { value = "none", name = "None" },
+]
+default = "speed"

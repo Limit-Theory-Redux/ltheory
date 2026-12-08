@@ -7,7 +7,13 @@ return {
 
         function element:update(feeds)
             local ship = feeds.ship
-            if ship then self.shield, self.hull = ship.shield, ship.hull end
+            if ship then self.shield, self.hull = ship.shield or 0, ship.hull or 1 end
+        end
+
+        -- News of its own, beside its manifest's `news`: a popup shows it
+        -- while the shield is low
+        function element:hasNews()
+            return self.shield < 0.25
         end
 
         function element:draw(view, p)

@@ -138,7 +138,7 @@ function HudModsTest:onInit()
     ok, why, moved = turnOn("example.bar-speedometer")
     local def = HudElement.declaration("example.bar-speedometer")
     check(ok and moved and def and HudMods.entry("example.bar-speedometer").on, "the example turns on: " .. why)
-    check(def and #def.options == 3 and def.options[3].type == "color" and def.kind == "speed"
+    check(def and #def.options == 4 and def.options[3].type == "color" and def.kind == "speed"
         and HudElement.field(def, "width").max == 32, "its options are declared")
     check((File.Read(switches) or ""):find('"example.bar-speedometer"', 1, true) ~= nil, "mods.toml keeps it on")
     turnOn("example.shield-ring")

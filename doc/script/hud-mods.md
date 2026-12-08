@@ -54,6 +54,7 @@ anchor = "mc"                  # a screen anchor, not "world"
 home = [700, 540]              # its default point on a 1920 x 1080 screen
 box = [-60, -190, 60, 190]     # where it draws round that point at size 1
 sizedBy = "size"               # or "text": a line of text, sized by its text size
+text = true                    # it draws text of its own (optional; describes it)
 
 [[options]]
 key = "width"

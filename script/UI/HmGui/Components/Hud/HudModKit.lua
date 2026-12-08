@@ -85,8 +85,9 @@ end
 
 local function colorOf(rgb, a) return Color(rgb[1], rgb[2], rgb[3], a or 1) end
 
---- The HUD's colours, as a mod's element gets them (`Colors`): new Colors
---- each call, so a mod that changes one changes only its own.
+--- The HUD's colours, as a mod's element type gets them (`Colors`): new
+--- Colors each call, so code that changes one changes only its own element
+--- type's (which its elements share).
 ---@return table<string, Color>
 function HudModKit.colors()
     local style = SensorHudStyle.STYLE

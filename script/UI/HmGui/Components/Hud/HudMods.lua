@@ -20,6 +20,7 @@
 --   home = [700, 540]                   -- its default point on a 1920 x 1080 screen
 --   box = [-60, -190, 60, 190]          -- where it draws round it at size 1
 --   sizedBy = "size"                    -- or "text": a line of text
+--   text = true                         -- it draws text of its own (describes it)
 --   [[options]]
 --   key = "color"
 --   name = "Colour"

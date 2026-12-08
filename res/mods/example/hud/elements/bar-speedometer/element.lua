@@ -8,9 +8,10 @@ return {
         local element = { speed = 0, top = 1 }
 
         function element:update(feeds)
+            -- a feed can be missing (no ship flown), and so can a value in it
             local flight = feeds.flight
             if flight then
-                self.speed, self.top = flight.speed, math.max(1, flight.maxSpeed)
+                self.speed, self.top = flight.speed or 0, math.max(1, flight.maxSpeed or 1)
             end
         end
 
@@ -26,7 +27,12 @@ return {
                     p.line(Colors.pale, 1, w / 2 + 4, y, w / 2 + 12, y)
                 end
             end
-            p.text(string.format("%d m/s", math.floor(self.speed + 0.5)), 0, 176, 18, color, "center")
+            local label = state.label() -- a choice option: one of its values
+            if label == "speed" then
+                p.text(string.format("%d m/s", math.floor(self.speed + 0.5)), 0, 176, 18, color, "center")
+            elseif label == "percent" then
+                p.text(string.format("%d%%", math.floor(fill * 100 + 0.5)), 0, 176, 18, color, "center")
+            end
         end
 
         return element
