@@ -16,6 +16,7 @@
 1. [Economy](economy.md)
 1. [Docking](docking.md)
 1. [Docked station screens](docked-screens.md)
+1. [Missions](missions.md)
 1. [Factions](factions.md)
 1. [People](people.md)
 1. [Formations](formations.md)
