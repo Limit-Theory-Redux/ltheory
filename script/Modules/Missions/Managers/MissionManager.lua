@@ -178,8 +178,7 @@ local function nameOfThing(ctx, name)
 end
 
 local function itemName(id)
-    local def = id and require("Shared.Registries.Items"):getDefinition(id)
-    return def and def.name or tostring(id)
+    return require("Modules.Player.Managers.PlayerTrade"):itemName(id)
 end
 
 ---A line with its `{role}` names filled in from the mission's roles, `{role.prop}` with a property of

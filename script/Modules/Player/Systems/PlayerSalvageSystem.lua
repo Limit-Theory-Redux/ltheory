@@ -186,8 +186,8 @@ function PlayerSalvageSystem:status(key)
     if not data then return "" end
     if self.cutting then
         if self.problem then return string.format("Salvaging %s  ·  %s", nameOf(wreck), self.problem) end
-        local item = self.lastItem and Items:getDefinition(self.lastItem)
-        return string.format("Salvaging %s  ·  %s  ·  %d%% left", nameOf(wreck), item and item.name or "...",
+        local item = self.lastItem and require("Modules.Player.Managers.PlayerTrade"):itemName(self.lastItem)
+        return string.format("Salvaging %s  ·  %s  ·  %d%% left", nameOf(wreck), item or "...",
             math.floor(data:getShareLeft() * 100 + 0.5))
     end
     local parts = 0
