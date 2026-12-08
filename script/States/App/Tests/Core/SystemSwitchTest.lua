@@ -12,6 +12,7 @@ local Scenarios = require('Config.Scenarios')
 local Registry  = require('Core.ECS.Registry')
 local PhysicsComponents = require('Modules.Physics.Components')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
+local GateManager = require('Modules.Travel.Managers.GateManager')
 local Game      = require('States.App.LTheoryRedux')
 
 ---@class SystemSwitchTest: LimitTheoryRedux
@@ -19,6 +20,8 @@ local SystemSwitchTest = Subclass("SystemSwitchTest", Game)
 
 local FRAMES = tonumber(os.getenv('LTHEORY_SWITCH_FRAMES')) or 120
 local SHOTS = os.getenv('LTHEORY_SWITCH_SHOTS')
+-- Quit after the first jump's overlay shots (for working on the lane's look).
+local LANE_ONLY = os.getenv('LTHEORY_SWITCH_LANE_ONLY') == '1'
 -- Seconds into the first jump its overlay is shot.
 local SHOT_TIMES = { 2.5, 6 }
 -- The longest a frame of a jump may take, in milliseconds (as a new game's, `NewGameTest`).
@@ -103,11 +106,26 @@ function SystemSwitchTest:checkArrival()
     self:check(self.lastSystemSweep == 0, "the old system left nothing behind (%s)", tostring(self.lastSystemSweep))
     self:check(self.longest < LONGEST_FRAME_MS, "no frame of the jump took %d ms or more (%.0f)", LONGEST_FRAME_MS, self.longest)
     local body = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
-    local edge = self:systemEdgeToward(self.from)
     local pos = body:getPos()
-    local off = math.sqrt((pos.x - edge.x) ^ 2 + (pos.y - edge.y) ^ 2 + (pos.z - edge.z) ^ 2)
-    local radius = math.sqrt(edge.x ^ 2 + edge.y ^ 2 + edge.z ^ 2)
-    self:check(off < 1e-3 * math.max(1, radius), "the ship came out at the edge toward system %d (%.0f off)", self.from, off)
+    local gate = self.gates and self.gates[self.from]
+    local radius
+    if gate then
+        -- Out of the mouth of the gate back to where it came from, in front of it.
+        local mouth, mouthR = GateManager:mouthOf(gate)
+        local off = math.sqrt((pos.x - mouth.x) ^ 2 + (pos.y - mouth.y) ^ 2 + (pos.z - mouth.z) ^ 2)
+        radius = math.sqrt(mouth.x ^ 2 + mouth.y ^ 2 + mouth.z ^ 2)
+        self:check(off < mouthR * 3, "the ship came out of the gate to system %d (%.0f from its mouth, %.0f across)",
+            self.from, off, mouthR)
+    else
+        local edge = self:systemEdgeToward(self.from)
+        local off = math.sqrt((pos.x - edge.x) ^ 2 + (pos.y - edge.y) ^ 2 + (pos.z - edge.z) ^ 2)
+        radius = math.sqrt(edge.x ^ 2 + edge.y ^ 2 + edge.z ^ 2)
+        self:check(off < 1e-3 * math.max(1, radius), "the ship came out at the edge toward system %d (%.0f off)", self.from, off)
+    end
+    local gates = 0
+    for _ in pairs(self.gates or {}) do gates = gates + 1 end
+    Log.Info("SystemSwitchTest: %d gates in system %d (%s back to %d)", gates, self.galaxySystem,
+        gate and "one" or "none", self.from)
     local v = Vec3f()
     body:getVelocity(v)
     local speed = math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
@@ -128,9 +146,24 @@ function SystemSwitchTest:onInput(data)
         end
         self.lastLabel = self.jumpJob.label
         local into = now - self.jumpStart
+        -- A probe of the lane's look: before the last shot, the drive's effects off.
+        if LANE_ONLY and os.getenv('LTHEORY_SWITCH_PROBE') == '1' and into >= 5 and not self.probed then
+            self.probed = true
+            require('Modules.Rendering.Systems.SpeedFeelSystem'):disable()
+            local drive = self.playerShip:get(require('Modules.Constructs.Components').TravelDrive)
+            if drive then drive:setState("idle") end
+            if self.lane then self.lane.update = function() end end
+            Log.Info("SystemSwitchTest: probe: the drive's effects off")
+        end
         if SHOTS and self.jumps == 1 and SHOT_TIMES[self.shotsTaken + 1] and into >= SHOT_TIMES[self.shotsTaken + 1] then
             self.shotsTaken = self.shotsTaken + 1
             self.shot = format("%s/transit-%d.png", SHOTS, self.shotsTaken)
+            -- The lane's buffers in the last shot, when working on its look.
+            if LANE_ONLY and not SHOT_TIMES[self.shotsTaken + 1] and os.getenv('LTHEORY_SWITCH_BUFFERS') == '1' then
+                require('Modules.Rendering.Systems.RenderCoreSystem').settings.showBuffers = true
+            end
+        elseif SHOTS and LANE_ONLY and not SHOT_TIMES[self.shotsTaken + 1] and not self.shot then
+            return self:quit(Core.ExitCode.Success)
         end
         if self.jumpJob.done then
             self:checkArrival()
@@ -140,7 +173,8 @@ function SystemSwitchTest:onInput(data)
     end
     if not self.playerShip or self.historyTimelapse or (self.loadJob and not self.loadJob.done) then return end
     self.frames = (self.frames or 0) + 1
-    if SHOTS and self.phase == "away" and self.frames == 30 then self.shot = SHOTS .. "/arrival.png" end
+    if SHOTS and self.phase == "away" and self.frames == 15 then self.shot = SHOTS .. "/arrival-1.png" end
+    if SHOTS and self.phase == "away" and self.frames == 90 then self.shot = SHOTS .. "/arrival-2.png" end
     if self.frames < FRAMES then return end
 
     if not self.phase then

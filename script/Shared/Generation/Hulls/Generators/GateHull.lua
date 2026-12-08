@@ -268,10 +268,10 @@ function GateHull:generate(seed, params)
     local mesh, sockets = builder:finish(params.radius, true, params.smoothAngle or 30)
     local ports = builder:getPorts()
     local m, rim = ports[1], ports[2]
-    local mouth = { x = m[1], y = m[2], z = m[3],
-        radius = math.sqrt((rim[1] - m[1]) ^ 2 + (rim[2] - m[2]) ^ 2 + (rim[3] - m[3]) ^ 2) }
+    local mouth = { x = m.x, y = m.y, z = m.z,
+        radius = math.sqrt((rim.x - m.x) ^ 2 + (rim.y - m.y) ^ 2 + (rim.z - m.z) ^ 2) }
     local slots = {}
-    for k = 3, #ports do slots[#slots + 1] = { x = ports[k][1], y = ports[k][2], z = ports[k][3] } end
+    for k = 3, #ports do slots[#slots + 1] = { x = ports[k].x, y = ports[k].y, z = ports[k].z } end
     local generator = HullCommon:record(self.id, seed, { albedo = params.albedo or 0.15 }, sockets)
     generator.aoReach = 0.025
     return { mesh = mesh, sockets = sockets, ports = {}, mouth = mouth, slots = slots, generator = generator }

@@ -588,6 +588,9 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     -- The stations are built here, in the start's task, so their hulls and bakes spread over frames
     -- like the bodies'; the timelapse only shows the history.
     self:populateScene()
+    -- The system's gates to its linked systems (a galaxy's), at its edge.
+    GravityWellSystem:collectZones()
+    self:materializeGates()
     if self.historyTimelapse then
         -- The timelapse is the loading view: the game's systems wait, frozen, until it is done.
         GameState:Pause()
@@ -1267,6 +1270,20 @@ end
 ---@param data EventData
 function LimitTheoryRedux:onRender(data)
     -- A load builds the world over frames: only the loading screen draws meanwhile.
+    -- A jump's lane: the ship under its drive at the wormhole's throat, the next system built unseen.
+    if self.loadJob and self.loadJob.started and self.lane then
+        local now = Engine:getTime()
+        local realDt = self.lastLaneRender and math.min(now - self.lastLaneRender, 0.1) or 0
+        self.lastLaneRender = now
+        self:updateLane(realDt)
+        RenderCoreSystem:render(data)
+        self:immediateUI(function()
+            UIPageJumpTransit.drawOverlay(Window:width(), Window:height())
+            Gui:draw()
+        end)
+        return
+    end
+    self.lastLaneRender = nil
     if self.loadJob and self.loadJob.started then
         local transit = self.loadJob.kind == "jump"
         self:immediateUI(function()
@@ -1386,6 +1403,11 @@ function LimitTheoryRedux:onRender(data)
             end
             if self.mapMode == 0 and showHud then self:drawAimMarker() end
             PhotoModeSystem:drawPanel()
+            -- Just out of a jump's gate, the throat's light fading into the new system.
+            local fade = self:arrivalFade()
+            if fade > 0 then
+                UIPageJumpTransit.drawArrival(Window:width(), Window:height(), fade)
+            end
         end)
     end
 end

@@ -248,6 +248,13 @@ function RenderCoreSystem:setFrustumCulling(enable)
     self.settings.frustumCulling = enable
 end
 
+---Draws only the entities in `ids` (a set of entity ids), or everything again with nil: a scene of its
+---own over a world that is being built (a jump's lane, `Modules/Travel/Managers/LaneScene`).
+---@param ids table<integer, boolean>|nil
+function RenderCoreSystem:setOnly(ids)
+    self.only = ids
+end
+
 ---@return { culled: integer, submitted: integer, visible: integer }
 function RenderCoreSystem:getCullStats()
     return self.cullStats
@@ -711,8 +718,11 @@ function RenderCoreSystem:buildPassLists()
     self.shadowCasters.n = 0
     self.shadowFns.n = 0
 
+    local only = self.only
     for entity, rend in Registry:view(RenderComp) do
         if not rend:isVisible() then goto next_entity end
+        -- A scene drawn alone (a jump's lane): only its entities.
+        if only and not only[entity.id] then goto next_entity end
 
         if rend:getRenderFn() then
             local n = passRenderFns.n + 1

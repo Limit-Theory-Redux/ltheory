@@ -5,7 +5,7 @@
    What the eye sees looking along direction `d` (unit) when a wormhole's throat lies ahead along +z
    with the angular radius `throat` (radians):
 
-   - outside it, the sky the ship came from, lensed: a star at the angle b from the throat is seen
+   - outside it, the sky the ship came from (the includer's, `WORMHOLE_ORIGIN_SKY`), lensed: a star at the angle b from the throat is seen
      where b = theta - E^2 / theta puts it (E the Einstein angle, a little past the throat's rim), so
      the stars crowd into a bright ring round the rim and those behind the throat show mirrored round
      it; they streak outward the faster the ship closes in (`streak`);
@@ -80,15 +80,32 @@ vec3 wsStarLayer(vec3 d, float k, float density, float size, float seed) {
   return wsStarColor(h.z) * mag * exp(-dist * dist / (size * size));
 }
 
-// A sky: three layers of stars and a faint band of nebula.
-vec3 wsSky(vec3 d, float seed, vec3 tint) {
+// The stars of a sky: three layers.
+vec3 wsStars(vec3 d, float seed) {
   vec3 col = wsStarLayer(d, 70.0, 0.30, 0.10, seed);
   col += wsStarLayer(d, 160.0, 0.35, 0.09, seed + 11.0);
   col += wsStarLayer(d, 360.0, 0.40, 0.08, seed + 23.0) * 0.7;
+  return col;
+}
+
+// A sky: its stars and a faint band of nebula.
+vec3 wsSky(vec3 d, float seed, vec3 tint) {
+  vec3 col = wsStars(d, seed);
   float band = wsFbm(d * 2.2 + seed * 0.37);
   float lane = exp(-pow(dot(d, normalize(vec3(0.3, 1.0, 0.2) + 0.2 * sin(seed))), 2.0) * 6.0);
   col += tint * smoothstep(0.45, 0.85, band) * lane * 0.18;
   return col;
+}
+
+// The sky the ship came from, at `d` in the throat's frame: the includer's own when it defines
+// `WORMHOLE_ORIGIN_SKY(d, seed)` (the game's skybox, its nebula with these stars over it), else a
+// made-up one.
+vec3 wsOriginSky(vec3 d, float seed) {
+#ifdef WORMHOLE_ORIGIN_SKY
+  return WORMHOLE_ORIGIN_SKY(d, seed);
+#else
+  return wsSky(d, seed, vec3(0.35, 0.3, 0.6));
+#endif
 }
 
 // The direction at the angle `a` from +z, at the azimuth `phi`.
@@ -118,7 +135,7 @@ vec3 wormholeSky(vec3 d, float throat, float t, float streak, vec2 seeds, vec4 s
     for (int i = 0; i < 8; i++) {
       float f = (float(i) + jitter) / 8.0;
       float w = 1.0 - f;
-      sky += wsSky(wsDir(max(b - len * f, 0.0), ph), seeds.x, vec3(0.35, 0.3, 0.6)) * w;
+      sky += wsOriginSky(wsDir(max(b - len * f, 0.0), ph), seeds.x) * w;
       wsum += w;
     }
     col = sky / wsum * (1.0 + 2.0 * streak);

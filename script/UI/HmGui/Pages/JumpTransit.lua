@@ -142,7 +142,7 @@ local function drawWormhole(w, h, t, j, exit, shade)
     local star = j and j.star or { 1.0, 0.86, 0.7, 2.2 }
     p.wormStar.x, p.wormStar.y, p.wormStar.z, p.wormStar.w = star[1], star[2], star[3], star[4]
     -- Behind the title and the lines under it (uv: up from the bottom).
-    p.wormShade.x, p.wormShade.y, p.wormShade.z, p.wormShade.w = 0.35 * shade, 0.47, 0.32, 0.13
+    p.wormShade.x, p.wormShade.y, p.wormShade.z, p.wormShade.w = 0.35 * shade, 0.84, 0.32, 0.13
     pass:drawFullscreen()
 end
 
@@ -151,25 +151,30 @@ local function text(font, size, str, y, w, color, alpha)
     DrawEx.TextAlpha(font, str, size, 0, y, w, size, color.r, color.g, color.b, alpha, 0.5, 0.5)
 end
 
----Draws the crossing and its overlay (immediate mode, under the page's own widgets).
+---How far the exit is (0..1), and how much of the overlay is left (it is gone before the throat's
+---light takes over).
+local function exitOf(j, now)
+    local exit = (j and j.exitAt) and smooth((now - j.exitAt) / JumpTransit.EXIT_SECONDS) or 0
+    return exit, 1 - smooth(exit * 2.2)
+end
+
+---Draws the overlay of the crossing (immediate mode): the destination's name, the line under it and
+---the facts fading through at the centre, the progress line at the bottom. Over the lane's 3D scene, or
+---over the wormhole drawn flat (`drawBackdrop`).
 ---@param w number
 ---@param h number
-function JumpTransit.drawBackdrop(w, h)
+function JumpTransit.drawOverlay(w, h)
     local j = job()
-    local now = Engine:getTime()
-    local t = elapsed()
-    -- The overlay fades out over the exit while the tunnel's end blooms out.
-    local exit = (j and j.exitAt) and smooth((now - j.exitAt) / JumpTransit.EXIT_SECONDS) or 0
-    -- The text is gone before the white takes over.
-    local out = 1 - smooth(exit * 2.2)
-    local titleA = smooth((t - TITLE_AFTER) / TITLE_FADE) * out
-    drawWormhole(w, h, t, j, exit, titleA)
     if not j then return end
+    local t = elapsed()
+    local _, out = exitOf(j, Engine:getTime())
+    local titleA = smooth((t - TITLE_AFTER) / TITLE_FADE) * out
     local scale = h / 1080
     local info = j.describe
 
-    -- The centre: the destination's name, the line under it, and the facts fading through.
-    local y = h * 0.38
+    -- Above the throat: the destination's name, the line under it, and the facts fading through. The
+    -- middle of the screen is the lane's: the throat ahead, the ship under it.
+    local y = h * 0.07
     text(FONT.Semibold, math.floor(15 * scale), "JUMP TO", y, w, UI.Holo, titleA * 0.9)
     text(FONT.Semibold, math.floor(64 * scale), info and info.name or j.name, y + 48 * scale, w, UI.Ink, titleA)
     text(FONT.Regular, math.floor(19 * scale), info and info.line, y + 150 * scale, w, UI.Ink2, titleA * 0.95)
@@ -197,6 +202,28 @@ function JumpTransit.drawBackdrop(w, h)
         DrawEx.TextAlpha(FONT.Number, format("%d%%", math.floor((j.fraction or 0) * 100 + 0.5)), small, bx, by - 22 * scale,
             bw, small, UI.Ink2.r, UI.Ink2.g, UI.Ink2.b, barA, 1, 0.5)
     end
+end
+
+---Draws the crossing flat over the whole screen with its overlay (immediate mode): the wormhole
+---(fragment/effect/wormhole.glsl) where there is no lane scene to draw it in 3D (`Testbeds/Wormhole`, a
+---jump without a ship).
+---@param w number
+---@param h number
+function JumpTransit.drawBackdrop(w, h)
+    local j = job()
+    local t = elapsed()
+    local exit, out = exitOf(j, Engine:getTime())
+    drawWormhole(w, h, t, j, exit, smooth((t - TITLE_AFTER) / TITLE_FADE) * out)
+    JumpTransit.drawOverlay(w, h)
+end
+
+---Draws the throat's light fading into the new system just after the ship came out of the gate.
+---@param w number
+---@param h number
+---@param fade number 1 just out, 0 gone
+function JumpTransit.drawArrival(w, h, fade)
+    local a = smooth(fade)
+    DrawEx.SimpleRect(0, 0, w, h, Color(0.86, 0.92, 1.0, a * 0.9))
 end
 
 return JumpTransit
