@@ -155,6 +155,24 @@ The modes:
 | Resources | the richest resource's colour, richness as size | dim | asteroid belts and fields by ore |
 | History | ruins, battlefields and fallen capitals the history left (`model.remnants`) | old war fronts | stations by age |
 
+## What the player knows
+
+With discovery on (`doc/script/discovery.md`) the map shows what the player knows, not what is
+there:
+
+- **The galaxy**: a system the player has not charted is a dim star with no name, no owner's colour
+  and no claim; its label ("Unknown star", with its distance) shows only on a strong hover or
+  selection. A link shows once the player knows one of its ends. Search matches known systems only.
+- **The system**: a body, station, field or zone shows once located; until surveyed it carries its
+  kind for a name ("Planet") and no owner. A heard thing is a fuzz ring round its search area and a
+  cross, a located signal a diamond, both with their distance (`DiscoveryRenderSystem.drawMarks`,
+  drawn after the mission marks). Ships show only within contact range of the player's ship.
+- **The panels**: an uncharted system's panel says so and gives its distance; a located thing's
+  panel says how well it is known and that flying close surveys it. The title line counts what the
+  last scan found against what is known.
+
+The map scans its bodies again when the player's knowledge changes (`Knowledge.version`).
+
 ## Controls
 
 | Input | What |
