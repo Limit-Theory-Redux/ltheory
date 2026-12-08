@@ -52,7 +52,13 @@ items = []
 - **An item:** the element's id and its place (an anchor, a point on the
   1920 x 1080 reference, a size and a text size; see
   [HUD elements](hud-elements.md)). An element that follows things in space has
-  no place.
+  no place. The element's options are kept in its item by key, once set away
+  from their defaults (`width = 24`, `color = "#ff5c5c"`); a value an option
+  can't take is left at its default, with a warning.
+- **A mod's element:** an item whose element is `<mod>.<element>` (see
+  [HUD mods](hud-mods.md)) is kept as it is while that mod isn't there or isn't
+  on, and isn't drawn; turned on, it shows where it was. A mode lists a mod's
+  element only once it's added in the layout editor.
 - **When it shows:** an item's `show` is `"always"`, `"popup"` (while it has
   news, and the popup time after) or `"hidden"`. See
   [HUD elements](hud-elements.md) for how a popup fades.
@@ -122,8 +128,10 @@ all on the quick switcher; the first mode is in use.
 
 ## Settings > HUD
 
-Under the preset and the popup time, the tab has two pages: Modes and
-elements (below), and Switching, for the [rules](hud-rules.md).
+Under the preset and the popup time, the tab has three pages: Modes and
+elements (below), Switching, for the [rules](hud-rules.md), and Elements, for
+every element the HUD can draw and the mods' switches (see
+[HUD mods](hud-mods.md)).
 
 - **The preset:** the tab picks it, kept in user.ini as `GameState.ui.hudPreset`.
 - **The popup time:** how long a popup stays after its news
@@ -149,7 +157,8 @@ elements (below), and Switching, for the [rules](hud-rules.md).
   your changes").
 - **Edit HUD** (bottom right) opens the [HUD layout editor](hud-layout-editor.md)
   on the mode picked: where its elements sit on the screen and how big they
-  draw. Its changes are kept like the table's.
+  draw, mods' elements added and their options. Its changes are kept like the
+  table's.
 - **Import and Export** share modes, with their layouts and rules, as a file or
   as text; see [Sharing the HUD](hud-share.md). An import is kept like the
   table's changes.
