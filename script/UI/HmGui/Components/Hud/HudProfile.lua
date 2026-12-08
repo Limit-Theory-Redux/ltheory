@@ -74,7 +74,7 @@ local HudProfileCheck = require("UI.HmGui.Components.Hud.HudProfileCheck")
 
 local HudProfile = {}
 
-local FILE_NAME = "hud.toml"
+local FILE_NAME = HudProfileCheck.FILE_NAME
 
 -- How hud.toml is laid out: these keys first, in this order (the rest sorted
 -- after them), and each mode's items one to a line.

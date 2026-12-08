@@ -173,7 +173,8 @@ function HudShare.files()
         local file = ffi.string(entry)
         local name = file:match("^(.+)%.[Tt][Oo][Mm][Ll]$")
         if name then
-            list[#list + 1] = { name = name, path = folder .. file, import = HudShare.readFile(folder .. file, true) }
+            local import, problem = HudShare.readFile(folder .. file, true)
+            list[#list + 1] = { name = name, path = folder .. file, import = import, problem = problem }
         end
         entry = dir:getNext()
     end

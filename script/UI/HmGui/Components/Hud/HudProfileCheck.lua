@@ -41,6 +41,7 @@ end
 -- How a profile is being checked: `from` names where it came from, in the
 -- warnings; `notes`, when given, keeps them; `quiet` logs none.
 local FILE_NAME = "hud.toml"
+HudProfileCheck.FILE_NAME = FILE_NAME -- the profile's file, next to user.ini
 local checking = { from = FILE_NAME }
 
 --- A problem found while checking a profile: logged (unless quiet), and kept

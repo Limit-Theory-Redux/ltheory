@@ -69,17 +69,14 @@ function HudImportDialog.entries()
     return d.entries or {}
 end
 
----Picks From's `index`th entry, as clicking it does: reads it (logging what
----it leaves out) and sets the choices as `HudShare.choices` does.
+---Picks From's `index`th entry, as clicking it does: takes what reading it
+---gave (logging what it leaves out) and sets the choices as `HudShare.choices` does.
 ---@param index integer
 function HudImportDialog.pick(index)
     local entry = d.open and d.entries[index]
     if not entry then return end
-    if entry.path then
-        d.import, d.problem = HudShare.readFile(entry.path)
-    else
-        d.import, d.problem = HudShare.read(entry.text, "pasted text")
-    end
+    d.import, d.problem = entry.import, entry.problem
+    for _, note in ipairs(d.import and d.import.notes or {}) do Log.Warn("%s: %s", entry.name, note) end
     d.selected, d.rowOffset = index, 0
     d.choices = d.import and HudShare.choices(d.import) or nil
 end
@@ -98,7 +95,8 @@ end
 ---@param text string
 function HudImportDialog.useText(text)
     if not d.open then return end
-    useEntry({ kind = "text", name = "Pasted text", text = text, import = HudShare.read(text, "pasted text", true) })
+    local import, problem = HudShare.read(text, "pasted text", true)
+    useEntry({ kind = "text", name = "Pasted text", import = import, problem = problem })
 end
 
 ---Reads the file at `path` as a HUD, as dropping it on the window does.
@@ -106,7 +104,8 @@ end
 function HudImportDialog.useFile(path)
     if not d.open then return end
     local name = path:match("[^/\\]+$") or path
-    useEntry({ kind = "drop", name = "Dropped: " .. name, path = path, import = HudShare.readFile(path, true) })
+    local import, problem = HudShare.readFile(path, true)
+    useEntry({ kind = "drop", name = "Dropped: " .. name, path = path, import = import, problem = problem })
 end
 
 ---The HUD picked, as read, or nil and why when there is none or it can't be used.
