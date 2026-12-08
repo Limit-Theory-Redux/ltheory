@@ -13,6 +13,8 @@ end)
 
 local REPORT_S = 5
 local TOP = 22
+-- How long a single call takes before it is logged as a hitch (seconds).
+local SPIKE_S = 0.05
 
 local spent, frames, since = {}, 0, nil
 -- Named sections inside a subscriber (`mark`), reported apart.
@@ -24,7 +26,12 @@ local sections = {}
 function SubscriberProfile:call(tunnelId, tunnel, ...)
     local start = Engine:getTime()
     tunnel(...)
-    spent[tunnelId] = (spent[tunnelId] or 0) + (Engine:getTime() - start)
+    local took = Engine:getTime() - start
+    spent[tunnelId] = (spent[tunnelId] or 0) + took
+    -- A single call that takes a frame's worth or more is a hitch: named when it happens.
+    if took >= SPIKE_S then
+        Log.Info("SubscriberProfile: spike: %.0f ms in %s", took * 1000, EventTunnelNames[tunnelId] or tostring(tunnelId))
+    end
 end
 
 ---Adds the wall time since `t0` (an `Engine:getTime()`) to the named section; nothing while disabled. A caller
