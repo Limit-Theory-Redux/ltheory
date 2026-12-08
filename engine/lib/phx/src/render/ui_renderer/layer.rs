@@ -1,4 +1,4 @@
-use glam::{Mat3, Vec2};
+use glam::{Mat3, Mat4, Vec2, Vec4};
 
 use super::image::UIRendererImage;
 use super::panel::UIRendererPanel;
@@ -53,10 +53,34 @@ pub struct UIRendererLayer {
     pub transform: Option<Mat3>,
 }
 
+/// The upright screen rect round the rect at `pos`, `size` drawn through UI
+/// transform `m` (a homography, see `homography_mat4`); `None` when a corner
+/// is behind the eye.
+fn shown_bounds(m: Mat4, pos: Vec2, size: Vec2) -> Option<(Vec2, Vec2)> {
+    let mut lo = Vec2::splat(f32::INFINITY);
+    let mut hi = Vec2::splat(f32::NEG_INFINITY);
+    for c in [
+        pos,
+        pos + Vec2::new(size.x, 0.0),
+        pos + size,
+        pos + Vec2::new(0.0, size.y),
+    ] {
+        let p = m * Vec4::new(c.x, c.y, 0.0, 1.0);
+        if !(p.w > f32::EPSILON) {
+            return None;
+        }
+        let q = Vec2::new(p.x / p.w, p.y / p.w);
+        lo = lo.min(q);
+        hi = hi.max(q);
+    }
+    Some((lo, hi - lo))
+}
+
 impl UIRendererLayer {
     /// Draw the layer's items in order. `transformed`: a layer around it is
-    /// drawn through a transform, so it doesn't clip (a clip rect is upright
-    /// on screen and would cut the wrong part).
+    /// drawn through a transform. A clip rect is upright on screen, so there a
+    /// clipping layer clips to the upright rect round where it shows: what it
+    /// holds can spill past its turned edges, but no further.
     pub fn draw(&self, r: &mut Renderer, all: &UIRendererItems<'_>, transformed: bool) {
         let outer = self.transform.map(|h| {
             let outer = r.ui_transform();
@@ -64,17 +88,16 @@ impl UIRendererLayer {
             outer
         });
         let transformed = transformed || outer.is_some();
-        let clip = self.clip && !transformed;
+        // extend clip area by 1 pixel to avoid border overlapping
+        let (pos, size) = (self.pos - 1.0, self.size + 2.0);
+        let clip = match (self.clip, transformed) {
+            (false, _) => None,
+            (true, false) => Some((pos, size)),
+            (true, true) => shown_bounds(r.ui_transform(), pos, size),
+        };
 
-        if clip {
-            // extend clip area by 1 pixel to avoid border overlapping
-            ClipRect::push_combined(
-                r,
-                self.pos.x - 1.0,
-                self.pos.y - 1.0,
-                self.size.x + 2.0,
-                self.size.y + 2.0,
-            );
+        if let Some((pos, size)) = clip {
+            ClipRect::push_combined(r, pos.x, pos.y, size.x, size.y);
         }
 
         for item in &self.items {
@@ -88,7 +111,7 @@ impl UIRendererLayer {
             }
         }
 
-        if clip {
+        if clip.is_some() {
             ClipRect::pop(r);
         }
         if let Some(outer) = outer {
@@ -195,5 +218,28 @@ impl UIRendererLayer {
             Some(o) => font.draw_with_outline(r, &text.text, x, y, &text.color, o),
             None => font.draw(r, &text.text, x, y, &text.color),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use glam::{Mat4, Vec2};
+
+    use super::shown_bounds;
+    use crate::ui::hmgui::{HmGuiTransform, homography_mat4};
+
+    #[test]
+    fn shown_bounds_hold_a_turned_rect() {
+        let (pos, size) = (Vec2::new(10.0, 20.0), Vec2::new(40.0, 20.0));
+        assert_eq!(shown_bounds(Mat4::IDENTITY, pos, size), Some((pos, size)));
+
+        let turn = HmGuiTransform {
+            rotation: 90.0,
+            ..Default::default()
+        };
+        let m = homography_mat4(turn.matrix(pos + size / 2.0));
+        let (p, s) = shown_bounds(m, pos, size).expect("in front of the eye");
+        assert!((p - Vec2::new(20.0, 10.0)).length() < 1e-3, "{p}");
+        assert!((s - Vec2::new(20.0, 40.0)).length() < 1e-3, "{s}");
     }
 }

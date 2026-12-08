@@ -129,7 +129,9 @@ text size and a turn:
   turns (`HudElement.turned`, `Gui:setRotation`, `Gui:setTilt`), and
   `view.turn` is that turn (`HudTurn.of`), nil while it's upright. Its box,
   place and size stay upright; only its drawing and the mouse follow the turn.
-  An element that follows things in space has no turn.
+  A clipping container inside a turned element clips to the upright rect
+  round where it shows, so what it holds can spill past its turned edges. An
+  element that follows things in space has no turn.
 
 Where each element goes comes from the HUD profile (below).
 

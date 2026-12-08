@@ -445,10 +445,11 @@ function HmGui:setPosition(x, y) end
 -- Turn the widget and everything in it `degrees` clockwise round its
 -- centre (or `set_transform_origin`). Only its drawing and the mouse
 -- follow: layout doesn't, so it keeps its place and size and moves
--- nothing else. Inside a rotated or tilted widget nothing is clipped (a
--- clip rect is upright on screen) and texts and images are sampled
--- smoothly; layers begun inside it (dropdown lists, tooltips) are not
--- turned.
+-- nothing else. Inside a rotated or tilted widget a clipping container
+-- clips to the upright rect round where it shows (a clip rect is upright
+-- on screen), so what it holds can spill past its turned edges; texts and
+-- images are sampled smoothly; layers begun inside it (dropdown lists,
+-- tooltips) are not turned.
 ---@param degrees number
 function HmGui:setRotation(degrees) end
 
