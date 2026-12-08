@@ -133,6 +133,7 @@ generators:register(require("Shared.Generation.Hulls.Generators.FractalExtrudeHu
 generators:register(require("Shared.Generation.Hulls.Generators.HardSurfaceHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.OrganicHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.AncientHull"))
+generators:register(require("Shared.Generation.Hulls.Generators.DroneHull"))
 -- Stations: the style's station generator, and the old one under its own id.
 generators:register(require("Shared.Generation.Hulls.Generators.StationHull"))
 generators:register({

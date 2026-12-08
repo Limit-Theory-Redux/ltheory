@@ -29,6 +29,13 @@ Config.gen = {
     nDustClouds                      = 8,
     nStars                           = function(rng) return 30000 * (1.0 + 0.5 * rng:getExp()) end,
     nebulaBrightnessScale            = 4.0,
+    -- The backdrop nebula's hues (HSL hue, 0..1): a system takes one, a little varied. Muted
+    -- emission and dust colours: hydrogen red-magenta, violet, reflection blue, oxygen teal, dust.
+    nebulaHues                       = { 0.95, 0.80, 0.62, 0.50, 0.07 },
+    -- How the backdrop is graded: `tint` how far its hue goes to the system's, `saturation` how
+    -- much of its saturation it keeps, `dim` its brightness. Muted, so the local nebulae and storms
+    -- in front of it stand out.
+    nebulaGrade                      = { tint = 0.7, saturation = 0.6, dim = 0.7 },
     -- The share of a star system's planned economy (its ruleset's economy section) a game spawns:
     -- 0 none, 1 as planned. The New Game screen offers the `economyDensities`.
     economyDensity                   = 1.0,

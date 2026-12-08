@@ -13,6 +13,7 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local RenderComp          = require("Modules.Rendering.Components").Render
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
+local PlayerSalvageSystem = require("Modules.Player.Systems.PlayerSalvageSystem")
 local DockedScreen        = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
 
 -- NOTE: in-game input (pause, map, camera, autopilot) is owned by
@@ -42,15 +43,16 @@ local hud = {
     overlayLines = NO_LINES,
     cameraText = "", cameraAlpha = 0,
     noticeText = "", noticeAlpha = 0, -- a passing notice (`InGame:notice`), under the camera line
-    dockText = "", -- the dock prompt, or the docking's phase
+    dockText = "", -- the dock prompt, or the docking's phase; else the salvage prompt or what it cuts
     docked = false, -- docked: the docked station screens replace the flight HUD
 }
 
 -- The keys the docking line names (the Dock and Undock bindings' keyboard keys).
-local DOCK_KEY, UNDOCK_KEY = "F", "J"
+local DOCK_KEY, UNDOCK_KEY, SALVAGE_KEY = "F", "J", "V"
 
 local function updateDocking()
     hud.dockText = PlayerDockingSystem:status(DOCK_KEY, UNDOCK_KEY)
+    if hud.dockText == "" then hud.dockText = PlayerSalvageSystem:status(SALVAGE_KEY) end
     hud.docked = PlayerDockingSystem:isDocked()
     DockedScreen.update(hud.docked and PlayerDockingSystem:station() or nil)
 end
@@ -572,7 +574,8 @@ local pausedText = UIComponent.Container {
     },
 }
 
--- The docking line, low in the middle: the dock prompt near a station, or the docking's phase.
+-- The docking line, low in the middle: the dock prompt near a station, or the docking's phase; else
+-- the salvage prompt near a wreck, or what the salvage laser cuts.
 local dockLine = UIComponent.Container {
     visible = function() return flightHudVisible() and hud.dockText ~= "" end,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
