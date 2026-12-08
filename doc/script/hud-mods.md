@@ -35,7 +35,8 @@ mods/
 
 An element's id is `<mod>.<element>`, both folder names: lowercase letters,
 digits and dashes (`example.bar-speedometer`). `hud.toml` keeps it in a mode's
-items like any element.
+items like any element. The game skips linked folders (symlinks and
+junctions): copy a mod into `mods/` rather than linking it there.
 
 ## The manifest
 
@@ -65,10 +66,11 @@ default = 18
 ```
 
 Up to 8 options, each a `boolean`, a `number` (with `min`, `max` and an
-optional `step`), a `choice` (with `choices`: values, or
-`{ value = ..., name = "..." }`) or a `color` ("#rrggbb" or "#rrggbbaa"). Edit
-HUD's inspector shows the control for each; the element's state holds the value
-(a colour as a Color). See `Components/Hud/HudOptions.lua`.
+optional `step`), a `choice` (with `choices`: strings or numbers, or
+`{ value = ..., name = "..." }`) or a `color` ("#rrggbb" or "#rrggbbaa"), with
+a `default` it can take (a number's within its range). Edit HUD's inspector
+shows the control for each; the element's state holds the value (a colour as a
+Color). See `Components/Hud/HudOptions.lua`.
 
 ## The code
 

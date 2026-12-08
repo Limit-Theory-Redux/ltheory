@@ -90,6 +90,22 @@ function HudOptions.fileValue(value)
     return value
 end
 
+local function isPlain(v) return type(v) == "string" or (type(v) == "number" and v == v) end
+
+--- Why `choices`, option `key`'s, can't be offered, or nil: each is a string,
+--- a number or `{ value = v, name = "..." }`.
+local function choicesProblem(key, choices)
+    if type(choices) ~= "table" or #choices == 0 then return "option " .. key .. ": a choice needs its choices" end
+    for i, choice in ipairs(choices) do
+        local named = type(choice) == "table" and isPlain(choice.value)
+            and (choice.name == nil or type(choice.name) == "string")
+        if not (isPlain(choice) or named) then
+            return string.format('option %s: choice %d is not a value or { value = v, name = "..." }', key, i)
+        end
+    end
+    return nil
+end
+
 --- Why option `o`, the `i`th, can't be declared next to the keys `taken`, or nil.
 local function problemOf(o, i, taken)
     if type(o) ~= "table" then return string.format("option %d is not a table", i) end
@@ -102,8 +118,10 @@ local function problemOf(o, i, taken)
         return "option " .. key .. ": type is one of " .. table.concat(HudOptions.TYPES, ", ")
     elseif o.type == "number" and not (type(o.min) == "number" and type(o.max) == "number" and o.min < o.max) then
         return "option " .. key .. ": a number needs a min below its max"
-    elseif o.type == "choice" and (type(o.choices) ~= "table" or #o.choices == 0) then
-        return "option " .. key .. ": a choice needs its choices"
+    elseif o.type == "number" and type(o.default) == "number" and (o.default < o.min or o.default > o.max) then
+        return "option " .. key .. ": its default is outside its min and max"
+    elseif o.type == "choice" then
+        return choicesProblem(key, o.choices)
     end
     return nil
 end

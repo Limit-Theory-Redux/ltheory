@@ -53,6 +53,7 @@ local MANIFEST = 'name = "%s"\nkind = "speed"\nreads = ["flight"]\nanchor = "tl"
 -- Mods that break on purpose: element folder, element.toml, element.lua
 local BROKEN = {
     { "bad-box", 'name = "Bad box"\nkind = "speed"\nanchor = "mc"\nhome = [960, 540]\nbox = [10, -10, -10, 10]\n' },
+    { "far-home", 'name = "Far home"\nkind = "speed"\nanchor = "tl"\nhome = [100, 3000]\nbox = [-20, -20, 20, 20]\n' },
     { "too-new", MANIFEST:format("Too new") .. "feeds = 99\n" },
     { "Bad_Name", MANIFEST:format("Bad name") },
     { "syntax", MANIFEST:format("Syntax"), "return {\n    new = function()\n        local e = {\n    end,\n}\n" },
@@ -112,6 +113,8 @@ function HudModsTest:onInit()
     local function problem(id) return (HudMods.entry(id) or {}).problem or "" end
     check(problem("broken.bad-box"):find("element.toml: no box", 1, true) ~= nil,
         "a broken box: " .. problem("broken.bad-box"))
+    check(problem("broken.far-home"):find("element.toml: no home", 1, true) ~= nil,
+        "a home is checked against each axis' limits: " .. problem("broken.far-home"))
     check(problem("broken.too-new"):find("feeds version 99", 1, true) ~= nil, "a newer feeds version")
     check(problem("broken.Bad_Name"):find("folder names", 1, true) ~= nil, "a folder name that isn't one")
     check(HudMods.isModId("example.shield-ring") and not HudMods.isModId("radar"), "a mod's id has a dot")
@@ -292,6 +295,10 @@ function HudModsTest:onInit()
     check(bad and bad:find("min") ~= nil, "a number option needs a range")
     _, bad = HudOptions.declare({ { key = "c", type = "color", default = "red" } })
     check(bad and bad:find("colour") ~= nil, "a colour option's default is #rrggbb")
+    _, bad = HudOptions.declare({ { key = "k", type = "choice", choices = { "a", { name = "B" } }, default = "a" } })
+    check(bad and bad:find("choice 2", 1, true) ~= nil, "each choice is a value or { value, name }")
+    _, bad = HudOptions.declare({ { key = "w", type = "number", min = 0, max = 10, default = 20 } })
+    check(bad and bad:find("outside", 1, true) ~= nil, "a number option's default is in its range")
 
     -- a new mods folder: made, with a copy of the example that stays gone once deleted
     local fresh, freshSwitches = Config.paths.files .. "hud_mods_fresh/", Config.paths.files .. "hud_mods_fresh.toml"

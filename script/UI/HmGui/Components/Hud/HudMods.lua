@@ -115,10 +115,12 @@ local function namesProblem(list, known, key, what)
     return nil
 end
 
-local function numbers(list, n, lo, hi)
+--- Whether `list` holds `n` numbers, the `i`th within `ranges[i]` ({ lo, hi }).
+local function numbers(list, n, ranges)
     if type(list) ~= "table" or #list ~= n then return false end
     for i = 1, n do
-        if type(list[i]) ~= "number" or list[i] ~= list[i] or list[i] < lo or list[i] > hi then return false end
+        local v, range = list[i], ranges[i]
+        if type(v) ~= "number" or v ~= v or v < range[1] or v > range[2] then return false end
     end
     return true
 end
@@ -128,10 +130,9 @@ end
 local function placeProblem(m)
     local limits = HudElement.LIMITS
     if m.anchor == "world" or not HudElement.ANCHORS[m.anchor] then return "no screen anchor" end
-    if not numbers(m.home, 2, math.min(limits.x[1], limits.y[1]), math.max(limits.x[2], limits.y[2])) then
-        return "no home [x, y]"
-    end
-    if not numbers(m.box, 4, -1920, 1920) or m.box[1] >= m.box[3] or m.box[2] >= m.box[4] then
+    if not numbers(m.home, 2, { limits.x, limits.y }) then return "no home [x, y]" end
+    local reach = { -1920, 1920 }
+    if not numbers(m.box, 4, { reach, reach, reach, reach }) or m.box[1] >= m.box[3] or m.box[2] >= m.box[4] then
         return "no box [left, top, right, bottom]"
     end
     if m.sizedBy ~= nil and m.sizedBy ~= "size" and m.sizedBy ~= "text" then return "sizedBy is size or text" end
@@ -298,15 +299,15 @@ function HudMods.load(at)
         if not io.isdir(where.root .. "example/") then copyFolder(HudMods.EXAMPLE, where.root .. "example/") end
         writeSwitches()
     end
-    local _, mods = io.listdirex(where.root)
-    table.sort(mods)
+    local _, mods = io.listdirex(where.root) -- sorted, links left out
     for _, folder in ipairs(mods) do
         local mod = modOf(where.root, folder)
         local _, elements = io.listdirex(where.root .. folder .. "/hud/elements/")
-        table.sort(elements)
         for _, name in ipairs(elements) do
             local entry = scan(where.root, mod, name)
-            if not found[entry.id] then
+            if found[entry.id] then
+                Log.Warn("mod element %s found again in %s; left out", entry.id, entry.path)
+            else
                 found[entry.id], order[#order + 1] = entry, entry
                 if switchedOn[entry.id] and not entry.problem and not define(entry) then
                     Log.Warn("mod %s: %s; it stays off", entry.id, entry.problem)
