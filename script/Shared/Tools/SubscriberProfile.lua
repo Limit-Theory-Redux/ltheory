@@ -20,6 +20,19 @@ local spent, frames, since = {}, 0, nil
 -- Named sections inside a subscriber (`mark`), reported apart.
 local sections = {}
 
+---A subscriber's name: its context's class and its event's (`Event`), "App:PostRender".
+---@param tunnelId integer
+---@return string
+local function nameOf(tunnelId)
+    local name = EventTunnelNames[tunnelId] or tostring(tunnelId)
+    return (name:gsub(":(%d+)$", function(n)
+        for eventName, id in pairs(Event) do
+            if rawtype(id) == "number" and tostring(id) == n then return ":" .. eventName end
+        end
+        return ":" .. n
+    end))
+end
+
 ---Calls the tunnel and adds its time to its subscriber.
 ---@param tunnelId integer
 ---@param tunnel function
@@ -30,7 +43,7 @@ function SubscriberProfile:call(tunnelId, tunnel, ...)
     spent[tunnelId] = (spent[tunnelId] or 0) + took
     -- A single call that takes a frame's worth or more is a hitch: named when it happens.
     if took >= SPIKE_S then
-        Log.Info("SubscriberProfile: spike: %.0f ms in %s", took * 1000, EventTunnelNames[tunnelId] or tostring(tunnelId))
+        Log.Info("SubscriberProfile: spike: %.0f ms in %s", took * 1000, nameOf(tunnelId))
     end
 end
 
@@ -50,20 +63,13 @@ function SubscriberProfile:frame()
     local now = Engine:getTime()
     since = since or now
     if now - since < REPORT_S then return end
-    -- Event ids to names, for the report.
-    local eventNames = {}
-    for name, id in pairs(Event) do
-        if rawtype(id) == "number" then eventNames[tostring(id)] = name end
-    end
     local list, total = {}, 0
     -- Sections are parts of subscribers' time: listed, not added to the total.
     for name, seconds in pairs(sections) do
         list[#list + 1] = { name = "  section " .. name, ms = seconds * 1000 / frames }
     end
     for id, seconds in pairs(spent) do
-        local name = EventTunnelNames[id] or tostring(id)
-        name = name:gsub(":(%d+)$", function(n) return ":" .. (eventNames[n] or n) end)
-        list[#list + 1] = { name = name, ms = seconds * 1000 / frames }
+        list[#list + 1] = { name = nameOf(id), ms = seconds * 1000 / frames }
         total = total + seconds
     end
     table.sort(list, function(a, b) return a.ms > b.ms end)
