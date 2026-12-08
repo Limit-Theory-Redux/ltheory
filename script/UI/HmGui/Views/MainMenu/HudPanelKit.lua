@@ -184,34 +184,50 @@ local function sliderTrack(ctx, frac, hover, enabled)
     fill(MenuStyle.inside(ctx), frac * SLIDE.track - 3, 4, 6, 18, enabled and C.thumb or OFF)
 end
 
----A slider at y: its `name`, its track (drag on it) and `text` (its value)
----at the right. Dimmed and still while not `enabled`. While it's dragged
----(`id` names it), `set(value, key)` takes the value under the mouse, `lo`
----to `hi`; `key` is the same for one drag.
-local function slider(ctx, y, id, name, value, lo, hi, enabled, toolTip, text, set)
-    label(ctx, PAD, y, SLIDE.label, 26, name, "regular", 16, enabled and C.text or OFF)
+---While slider `s` is dragged, `s.set` takes the value under `mouse` along
+---its track, which starts at screen point `pos`; letting go ends the drag.
+local function dragSlider(ctx, s, pos, mouse)
+    if not (sliding and sliding.id == s.id) then return end
+    if not mouse:isDown(MouseControl.Left) then
+        sliding = nil
+        return
+    end
+    local t = (mouse:position().x - pos.x) / (SLIDE.track * ctx.s)
+    s.set(s.lo + math.max(0, math.min(1, t)) * (s.hi - s.lo), sliding.key)
+end
+
+---@class HudPanelSlider
+---@field id string names it while it's dragged
+---@field name string
+---@field value number
+---@field lo number
+---@field hi number
+---@field enabled boolean dimmed and still while false
+---@field toolTip table|nil
+---@field text string its value, as it shows at the right
+---@field set fun(value: number, key: string) takes each value it's dragged to; `key` is the same for one drag
+
+---A slider at y: its name, its track (drag on it) and its value at the right.
+---@param ctx MenuContext
+---@param y number
+---@param s HudPanelSlider
+local function slider(ctx, y, s)
+    label(ctx, PAD, y, SLIDE.label, 26, s.name, "regular", 16, s.enabled and C.text or OFF)
     local tx = PAD + SLIDE.label + 8
     MenuStyle.beginAt(ctx, tx, y, SLIDE.track, 26)
     Gui:setClipping(false) -- the thumb sticks out at the ends
-    local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
+    local hover = s.enabled and Gui:isMouseOver(FocusType.Mouse)
     local pos = Gui:containerPos()
     local mouse = Input:mouse()
     if hover and mouse:isPressed(MouseControl.Left) then
         slides = slides + 1
-        sliding = { id = id, key = "slide:" .. slides }
+        sliding = { id = s.id, key = "slide:" .. slides }
     end
-    sliderTrack(ctx, math.max(0, math.min(1, (value - lo) / (hi - lo))), hover, enabled)
+    sliderTrack(ctx, math.max(0, math.min(1, (s.value - s.lo) / (s.hi - s.lo))), hover, s.enabled)
     Gui:endContainer()
-    if toolTip and fade == 1 then toolTip:render() end
-    if sliding and sliding.id == id then
-        if mouse:isDown(MouseControl.Left) then
-            local t = (mouse:position().x - pos.x) / (SLIDE.track * ctx.s)
-            set(lo + math.max(0, math.min(1, t)) * (hi - lo), sliding.key)
-        else
-            sliding = nil
-        end
-    end
-    label(ctx, tx + SLIDE.track + 6, y, SLIDE.value, 26, text, "mono", 15, enabled and WHITE or OFF,
+    if s.toolTip and fade == 1 then s.toolTip:render() end
+    dragSlider(ctx, s, pos, mouse)
+    label(ctx, tx + SLIDE.track + 6, y, SLIDE.value, 26, s.text, "mono", 15, s.enabled and WHITE or OFF,
         AlignHorizontal.Right)
 end
 
@@ -230,12 +246,23 @@ local function section(ctx, y, text, w)
     label(ctx, PAD, y, (w or WIDTH) - 2 * PAD, 20, text, "regular", 14, SECTION)
 end
 
----A panel at x, y, `w` wide (default `WIDTH`) and `h` high: its background
----takes the mouse from the HUD under it, its band holds `title`;
----`contents(ctx)` draws in it.
-local function panel(ctx, x, y, h, title, titleFont, titleSize, contents, w)
-    w = w or WIDTH
-    MenuStyle.beginAt(ctx, x, y, w, h)
+---@class HudPanelFrame
+---@field x number
+---@field y number
+---@field w number|nil default `WIDTH`
+---@field h number
+---@field title string in its band
+---@field font string the title's MenuStyle font kind
+---@field size number the title's size
+
+---A panel where `frame` says: its background takes the mouse from the HUD
+---under it, its band holds its title; `contents(ctx)` draws in it.
+---@param ctx MenuContext
+---@param frame HudPanelFrame
+---@param contents fun(ctx: MenuContext)
+local function panel(ctx, frame, contents)
+    local w = frame.w or WIDTH
+    MenuStyle.beginAt(ctx, frame.x, frame.y, w, frame.h)
     Gui:setBackgroundColor(F(PANEL))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(F(PANEL_BORDER))
@@ -243,7 +270,7 @@ local function panel(ctx, x, y, h, title, titleFont, titleSize, contents, w)
     local inner = MenuStyle.inside(ctx)
     fill(inner, 1, 1, w - 2, BAND - 1, PANEL_BAND)
     fill(inner, 1, BAND, w - 2, 1, C.bandRule)
-    label(inner, PAD, 0, w - 2 * PAD - 44, BAND, title, titleFont, titleSize, WHITE)
+    label(inner, PAD, 0, w - 2 * PAD - 44, BAND, frame.title, frame.font, frame.size, WHITE)
     contents(inner)
     Gui:endContainer()
 end

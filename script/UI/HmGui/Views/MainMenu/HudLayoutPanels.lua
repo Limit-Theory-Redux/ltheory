@@ -63,28 +63,29 @@ local tips = {
         .. "goes to every mode. Off: this mode's place is its own."),
 }
 
----The rows of the elements with a place: its shape for when it shows, and its
----name (dim while it's hidden in the mode). Click one to pick it.
-local function elementRows(ctx, ed)
-    local layout = ed.layout
-    for i, id in ipairs(layout.ids) do
-        local y = ROW_TOP + (i - 1) * ROW_PITCH
-        local picked, show = id == ed.selected, layout:show(id)
-        local color = picked and C.fill or Color(0, 0, 0, 0)
-        if box(ctx, 1, y, HudLayoutPanels.WIDTH - 2, ROW_PITCH - 1, color, picked and C.fillHover or C.listHover,
-                nil, true, nil) then
-            ed.select(id)
-        end
-        local ink = picked and WHITE or show == "hidden" and DIM_ROW or C.text
-        showShape(ctx, PAD + 6, y + ROW_PITCH / 2, 11, show, picked and WHITE or show == "hidden" and OFF or SHAPE)
-        local mod = HudMods.isModId(id)
-        label(ctx, PAD + 24, y, HudLayoutPanels.WIDTH - PAD - (mod and 84 or 40), ROW_PITCH,
-            HudElement.declaration(id).name, "light", 20, ink)
-        if mod then
-            label(ctx, HudLayoutPanels.WIDTH - PAD - 50, y, 50, ROW_PITCH, "MOD", "regular", 13,
-                picked and WHITE or SHAPE, AlignHorizontal.Right)
-        end
+---Element `id`'s row at y: its shape for when it shows, its name (dim while
+---it's hidden in the mode), MOD for a mod's. A click picks it.
+local function elementRow(ctx, ed, y, id)
+    local picked, show = id == ed.selected, ed.layout:show(id)
+    local w, mod = HudLayoutPanels.WIDTH, HudMods.isModId(id)
+    if box(ctx, 1, y, w - 2, ROW_PITCH - 1, picked and C.fill or Color(0, 0, 0, 0),
+            picked and C.fillHover or C.listHover, nil, true, nil) then
+        ed.select(id)
     end
+    local ink, shape = C.text, SHAPE
+    if picked then ink, shape = WHITE, WHITE elseif show == "hidden" then ink, shape = DIM_ROW, OFF end
+    showShape(ctx, PAD + 6, y + ROW_PITCH / 2, 11, show, shape)
+    local name = HudElement.declaration(id).name
+    label(ctx, PAD + 24, y, w - PAD - (mod and 84 or 40), ROW_PITCH, name, "light", 20, ink)
+    if mod then
+        label(ctx, w - PAD - 50, y, 50, ROW_PITCH, "MOD", "regular", 13, picked and WHITE or SHAPE,
+            AlignHorizontal.Right)
+    end
+end
+
+---The rows of the elements with a place. Click one to pick it.
+local function elementRows(ctx, ed)
+    for i, id in ipairs(ed.layout.ids) do elementRow(ctx, ed, ROW_TOP + (i - 1) * ROW_PITCH, id) end
 end
 
 local function legend(ctx, y)
@@ -126,7 +127,8 @@ local function editorPanel(ctx, ed)
     local layout, w = ed.layout, HudLayoutPanels.WIDTH
     local rowsEnd = ROW_TOP + #layout.ids * ROW_PITCH
     local h = rowsEnd + 155
-    panel(ctx, HudLayoutPanels.EDGE, TOP, h, "HUD EDITOR", "medium", 18, function(inner)
+    local frame = { x = HudLayoutPanels.EDGE, y = TOP, h = h, title = "HUD EDITOR", font = "medium", size = 18 }
+    panel(ctx, frame, function(inner)
         if glyphButton(inner, w - PAD - 36, 8, 36, "panels", true, false, tips.hide) then ed.togglePanels() end
         modeLine(inner, layout, w)
         if glyphButton(inner, PAD, 116, 36, "undo", layout:canUndo(), false, tips.undo) then ed.undo() end
@@ -250,12 +252,13 @@ local function offsetWords(anchor, across, down)
     return "The gaps from " .. ANCHOR_WORDS[anchor] .. " to its edges, in 1080p pixels on any screen."
 end
 
----A slider for `which` ("size", "text" or "opacity") at y: its name, its track
----(drag on it), its value in percent. Dimmed and still while not `enabled`.
-local function slider(ctx, ed, y, which, name, value, lo, hi, enabled, toolTip)
-    local text = string.format("%d%%", math.floor(value * 100 + 0.5))
-    K.slider(ctx, y, which, name, value, lo, hi, enabled, toolTip, text,
-        function(v, key) ed.setValue(which, v, key) end)
+---A slider at y for `s.id` ("size", "text" or "opacity"; see
+---HudPanelKit's slider, without `text` and `set`): its value in percent,
+---set through the editor.
+local function slider(ctx, ed, y, s)
+    s.text = string.format("%d%%", math.floor(s.value * 100 + 0.5))
+    s.set = function(v, key) ed.setValue(s.id, v, key) end
+    K.slider(ctx, y, s)
 end
 
 local sizeTips = {
@@ -299,12 +302,13 @@ local function sizeSliders(ctx, ed, id, place, item)
     -- a slider for each of size and text size, on when the element declares it
     local def = HudElement.declaration(id)
     local bySize, byText = HudElement.field(def, "size") ~= nil, HudElement.field(def, "text") ~= nil
-    slider(ctx, ed, 402, "size", "Size", place.size, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE, bySize,
-        bySize and sizeTips.size or sizeTips.sizeOff)
-    slider(ctx, ed, 436, "text", "Text", place.text, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE, byText,
-        byText and sizeTips.text or sizeTips.textOff)
-    slider(ctx, ed, 470, "opacity", "Opacity", item.opacity, HudLayout.MIN_OPACITY, HudLayout.MAX_OPACITY, true,
-        sizeTips.opacity)
+    local lo, hi = HudLayout.MIN_SIZE, HudLayout.MAX_SIZE
+    slider(ctx, ed, 402, { id = "size", name = "Size", value = place.size, lo = lo, hi = hi, enabled = bySize,
+        toolTip = bySize and sizeTips.size or sizeTips.sizeOff })
+    slider(ctx, ed, 436, { id = "text", name = "Text", value = place.text, lo = lo, hi = hi, enabled = byText,
+        toolTip = byText and sizeTips.text or sizeTips.textOff })
+    slider(ctx, ed, 470, { id = "opacity", name = "Opacity", value = item.opacity, lo = HudLayout.MIN_OPACITY,
+        hi = HudLayout.MAX_OPACITY, enabled = true, toolTip = sizeTips.opacity })
 end
 
 --- "MOD · <its mod> · <version>" for a mod's element, else nil.
@@ -340,7 +344,8 @@ local function inspector(ctx, ed, x)
     local mod, optionsH = modLine(id), HudLayoutOptions.height(id)
     local top = mod and 22 or 0 -- the mod's line, under what the element is
     local buttonsY = optionsH > 0 and 538 + optionsH + 8 or 512
-    panel(ctx, x, TOP, top + buttonsY + 96, def.name, "regular", 23, function(inner)
+    local frame = { x = x, y = TOP, h = top + buttonsY + 96, title = def.name, font = "regular", size = 23 }
+    panel(ctx, frame, function(inner)
         if glyphButton(inner, w - PAD - 36, 8, 36, "close", true, false, nil) then ed.select(nil) end
         paragraph(inner, PAD, 62, w - 2 * PAD, 44, def.about, 16, SECTION)
         if mod then label(inner, PAD, 102, w - 2 * PAD, 20, mod, "regular", 13, SHAPE) end

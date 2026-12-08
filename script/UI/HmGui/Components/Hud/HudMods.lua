@@ -63,7 +63,7 @@ local FEEDS, EVENTS = setOf(HudMods.FEEDS), setOf(HudMods.EVENTS)
 ---@field id string "<mod>.<element>"
 ---@field mod table its mod: `folder`, `name` (mod.toml's, else the folder's), `author`, `version`
 ---@field name string
----@field kind string
+---@field kind string lowercase; "other" when its manifest can't be read
 ---@field about string
 ---@field path string its folder, from the mods folder ("<mod>/hud/elements/<element>/")
 ---@field manifest table|nil its checked manifest (nil when it can't be read)
@@ -114,16 +114,10 @@ local function numbers(list, n, lo, hi)
     return true
 end
 
---- Why manifest `m` can't declare an element, or nil.
-local function manifestProblem(m)
+--- Why manifest `m` can't place an element, or nil: it needs a screen
+--- anchor, a home and a box.
+local function placeProblem(m)
     local limits = HudElement.LIMITS
-    if type(m.name) ~= "string" or m.name == "" then return "no name" end
-    if type(m.kind) ~= "string" or not m.kind:match("^[%a][%w %-]*$") then return "no kind (a word)" end
-    local feeds = m.feeds == nil and 1 or m.feeds
-    if type(feeds) ~= "number" or feeds > HudMods.FEEDS_VERSION then
-        return string.format("written for HUD feeds version %s; the game has %d", tostring(feeds),
-            HudMods.FEEDS_VERSION)
-    end
     if m.anchor == "world" or not HudElement.ANCHORS[m.anchor] then return "no screen anchor" end
     if not numbers(m.home, 2, math.min(limits.x[1], limits.y[1]), math.max(limits.x[2], limits.y[2])) then
         return "no home [x, y]"
@@ -132,14 +126,27 @@ local function manifestProblem(m)
         return "no box [left, top, right, bottom]"
     end
     if m.sizedBy ~= nil and m.sizedBy ~= "size" and m.sizedBy ~= "text" then return "sizedBy is size or text" end
-    return namesProblem(m.reads or {}, FEEDS, "reads", "feed") or namesProblem(m.news or {}, EVENTS, "news", "event")
+    return nil
+end
+
+--- Why manifest `m` can't declare an element, or nil.
+local function manifestProblem(m)
+    if type(m.name) ~= "string" or m.name == "" then return "no name" end
+    if type(m.kind) ~= "string" or not m.kind:match("^[%a][%w %-]*$") then return "no kind (a word)" end
+    local feeds = m.feeds == nil and 1 or m.feeds
+    if type(feeds) ~= "number" or feeds > HudMods.FEEDS_VERSION then
+        return string.format("written for HUD feeds version %s; the game has %d", tostring(feeds),
+            HudMods.FEEDS_VERSION)
+    end
+    return placeProblem(m) or namesProblem(m.reads or {}, FEEDS, "reads", "feed")
+        or namesProblem(m.news or {}, EVENTS, "news", "event")
 end
 
 --- The element in folder `folder` of mod `mod`: listed, with its manifest
 --- checked (or why it can't be read).
 local function scan(root, mod, folder)
     local path = mod.folder .. "/hud/elements/" .. folder .. "/"
-    local entry = { id = mod.folder .. "." .. folder, mod = mod, name = folder, kind = "", about = "", path = path,
+    local entry = { id = mod.folder .. "." .. folder, mod = mod, name = folder, kind = "other", about = "", path = path,
         on = false }
     if not (isFolderName(mod.folder) and isFolderName(folder)) then
         entry.problem = path .. ": folder names are lowercase letters, digits and dashes"

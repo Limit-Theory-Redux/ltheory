@@ -424,27 +424,29 @@ local function rect(x, y, w, h, color, border, borderColor)
     Gui:endContainer()
 end
 
---- A chip of text at x, y (its top left), `h` high, on `color`; `ring` puts
---- a small ring before the text. Returns its width.
-local function chip(x, y, text, font, color, ink, h, border, ring)
+--- A chip of text at x, y (its top left) in `look`: `font`, `h` high, on
+--- `color` in `ink`, with a `border` if given; `ring` puts a small ring
+--- before the text.
+local function chip(x, y, text, look)
+    local ink = look.ink
     Gui:beginStackContainer()
     Gui:setPosition(x, y)
-    Gui:setFixedHeight(h)
-    Gui:setBackgroundColor(color)
-    if border then
+    Gui:setFixedHeight(look.h)
+    Gui:setBackgroundColor(look.color)
+    if look.border then
         Gui:setBorderWidth(1)
-        Gui:setBorderColor(border)
+        Gui:setBorderColor(look.border)
     end
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Stretch)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setPaddingEx(8, 0, 8, 0)
     Gui:setSpacing(6)
-    if ring then
+    if look.ring then
         Gui:annulus(ink, 1.5, false)
         Gui:setFixedSize(10, 10)
     end
-    Gui:text(text, font, ink)
+    Gui:text(text, look.font, ink)
     Gui:endContainer()
     Gui:endContainer()
 end
@@ -476,7 +478,7 @@ local function drawFrame(layout, id, font, cs)
     if layout:show(id) == "hidden" then
         frame(GREY, 1, l, t, r, b, { 5, 4 })
         local y = t < 34 * cs and b + 4 or t - 26 * cs
-        chip(l, y, "HIDDEN HERE", font, GREY_CHIP, GREY_TEXT, 22 * cs, nil, true)
+        chip(l, y, "HIDDEN HERE", { font = font, color = GREY_CHIP, ink = GREY_TEXT, h = 22 * cs, ring = true })
     elseif id == ed.hover then
         frame(HOVER, 1, l, t, r, b)
     else
@@ -501,7 +503,8 @@ local function drawPicked(layout, id, font, cs)
         end
     end
     local name = string.upper(HudElement.declaration(id).name)
-    chip(l - 1, t < 34 * cs and b + 6 * cs or t - 28 * cs, name, font, CHIP, WHITE, 22 * cs)
+    local look = { font = font, color = CHIP, ink = WHITE, h = 22 * cs }
+    chip(l - 1, t < 34 * cs and b + 6 * cs or t - 28 * cs, name, look)
 end
 
 --- The frames: faint round each element, solid round the one under the
@@ -530,21 +533,22 @@ end
 
 --- A dimension line from x0, y0 (the screen's edge or a centre line) to x1, y1
 --- (the element), level or upright, with ticks at its ends and its length in a
---- chip beside it: `text`. W, H: the screen's size.
-local function dimension(x0, y0, x1, y1, text, cs, W, H)
+--- chip beside it: `text`. `screen`: { W, H }, its size.
+local function dimension(x0, y0, x1, y1, text, cs, screen)
+    local W, H = screen[1], screen[2]
     local tick, gap = 6 * cs, 4 * cs
-    local font = chipFont(cs)
     local h, w = 22 * cs, (#text * 8 + 16) * cs
+    local look = { font = chipFont(cs), color = CHIP, ink = WHITE, h = h }
     line(Color(0, 0, 0, 0.5), 4, x0, y0, x1, y1)
     line(BLUE, 2, x0, y0, x1, y1)
     if y0 == y1 then
         line(BLUE, 2, x0, y0 - tick, x0, y0 + tick)
         line(BLUE, 2, x1, y1 - tick, x1, y1 + tick)
-        chip(chipAlong(x0, x1, w, W, gap), y0 - h - 6 * cs, text, font, CHIP, WHITE, h)
+        chip(chipAlong(x0, x1, w, W, gap), y0 - h - 6 * cs, text, look)
     else
         line(BLUE, 2, x0 - tick, y0, x0 + tick, y0)
         line(BLUE, 2, x1 - tick, y1, x1 + tick, y1)
-        chip(x0 + 8 * cs, chipAlong(y0, y1, h, H, gap), text, font, CHIP, WHITE, h)
+        chip(x0 + 8 * cs, chipAlong(y0, y1, h, H, gap), text, look)
     end
 end
 
@@ -557,6 +561,7 @@ local function drawOffsets(s)
     local l, t, r, b = layout:box(id)
     if not l then return end
     local _, W, H = layout.screen()
+    local screen = { W, H }
     local px, py = layout:point(id)
     local across, down = layout:offsets(id)
     local cs = math.max(0.75, s)
@@ -564,18 +569,18 @@ local function drawOffsets(s)
     local function say(v) return HudLayout.formatNumber(math.floor(v + 0.5)) end
     local function signed(v) return (v > 0 and "+" or "") .. say(v) end
     if across.side == "left" then
-        dimension(0, ym, l, ym, say(across.value), cs, W, H)
+        dimension(0, ym, l, ym, say(across.value), cs, screen)
     elseif across.side == "right" then
-        dimension(W, ym, r, ym, say(across.value), cs, W, H)
+        dimension(W, ym, r, ym, say(across.value), cs, screen)
     elseif math.abs(across.value) >= 0.5 then
-        dimension(W / 2, ym, px, ym, signed(across.value), cs, W, H)
+        dimension(W / 2, ym, px, ym, signed(across.value), cs, screen)
     end
     if down.side == "top" then
-        dimension(xm, 0, xm, t, say(down.value), cs, W, H)
+        dimension(xm, 0, xm, t, say(down.value), cs, screen)
     elseif down.side == "bottom" then
-        dimension(xm, H, xm, b, say(down.value), cs, W, H)
+        dimension(xm, H, xm, b, say(down.value), cs, screen)
     elseif math.abs(down.value) >= 0.5 then
-        dimension(xm, H / 2, xm, py, signed(down.value), cs, W, H)
+        dimension(xm, H / 2, xm, py, signed(down.value), cs, screen)
     end
 end
 
@@ -595,7 +600,8 @@ local function drawDrag(s)
     local cs = math.max(0.75, s)
     local font = Cache.Font("FiraMono", math.max(11, math.floor(14 * cs + 0.5)))
     local y = t > 80 * cs and t - 64 * cs or b + 34 * cs
-    chip(math.max(8, l - 30 * cs), y, shown.readout, font, READOUT, WHITE, 28 * cs, YELLOW)
+    chip(math.max(8, l - 30 * cs), y, shown.readout, { font = font, color = READOUT, ink = WHITE, h = 28 * cs,
+        border = YELLOW })
 end
 
 local function renderEditor()

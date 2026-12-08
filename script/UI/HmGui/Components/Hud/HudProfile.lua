@@ -699,6 +699,21 @@ end
 -- The profile, mode and changes each list of elements was last kept on, by list.
 local kept = setmetatable({}, { __mode = "k" })
 
+--- The fields `element` takes from its mode's `item`: the item's own, its
+--- options as the element's state takes them (a colour as a Color); hidden
+--- without an item.
+local function fieldsOf(item, element)
+    if not item then return { show = "hidden", opacity = 0 } end
+    local fields = {}
+    for key, value in pairs(item) do
+        if key ~= "element" then fields[key] = value end
+    end
+    for _, field in ipairs(HudElement.declarationOf(element).options) do
+        if fields[field.key] ~= nil then fields[field.key] = HudOptions.value(field, fields[field.key]) end
+    end
+    return fields
+end
+
 --- Keeps `elements` (from `HudElement.create`) as mode `modeId` (default: the
 --- mode in use) has them: sets each one's fields (when it shows, its place,
 --- size, text size, opacity and options) from its item, or hides one the mode
@@ -721,17 +736,7 @@ function HudProfile.keep(elements, modeId)
     local values = {}
     for _, element in ipairs(elements) do
         local elementId = ComponentState.id(element.state)
-        local item, fields = items[elementId], { show = "hidden", opacity = 0 }
-        if item then
-            fields = {}
-            for key, value in pairs(item) do
-                if key ~= "element" then fields[key] = value end
-            end
-            for _, field in ipairs(HudElement.declarationOf(element).options) do
-                if fields[field.key] ~= nil then fields[field.key] = HudOptions.value(field, fields[field.key]) end
-            end
-        end
-        values[elementId] = fields
+        values[elementId] = fieldsOf(items[elementId], element)
     end
     for _, problem in ipairs(ComponentTree.apply(elements, values)) do
         Log.Warn("%s: mode %s: %s", FILE_NAME, id, problem)

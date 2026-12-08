@@ -63,7 +63,7 @@ end
 --- A row at y: the preview of `e` (see HudElementPicker.entries), its name,
 --- a line under it, its kind and its modes.
 local function row(ctx, y, e, sub, subColor, subFont, dt)
-    HudElementPicker.preview(ctx, e, COLUMNS.icon, y + 4, ICON_W, ICON_H, feeds, dt)
+    HudElementPicker.preview(ctx, e, { x = COLUMNS.icon, y = y + 4, w = ICON_W, h = ICON_H }, feeds, dt)
     K.label(ctx, COLUMNS.name, y, COLUMNS.kind - COLUMNS.name - 20, 30, e.name, "light", 23, C.text)
     K.label(ctx, COLUMNS.name, y + 29, COLUMNS.on - COLUMNS.name - 20, 20, sub, subFont, 15, subColor)
     K.label(ctx, COLUMNS.kind, y, COLUMNS.modes - COLUMNS.kind - 10, 30, capital(e.kind), "light", 21, C.text)
@@ -95,7 +95,7 @@ local function switchOf(id)
 end
 
 local function modRow(ctx, y, entry, dt)
-    local e = { id = entry.id, name = entry.name or entry.id, kind = entry.kind or "other", mod = entry.mod.name,
+    local e = { id = entry.id, name = entry.name or entry.id, kind = entry.kind, mod = entry.mod.name,
         state = entry.on and "ok" or entry.problem and "failed" or "off" }
     local sub, color, font = entry.id, C.dim, "mono"
     if entry.mod.author then sub = sub .. " · " .. entry.mod.author end

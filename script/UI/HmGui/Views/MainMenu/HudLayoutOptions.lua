@@ -53,11 +53,14 @@ end
 
 local function number(ctx, ed, y, field, value)
     local text = string.format("%." .. decimals(field.step) .. "f", value)
-    K.slider(ctx, y + 4, "option:" .. field.key, field.name, value, field.min, field.max, true, nil, text,
-        function(v, key)
+    K.slider(ctx, y + 4, {
+        id = "option:" .. field.key, name = field.name, value = value, lo = field.min, hi = field.max,
+        enabled = true, text = text,
+        set = function(v, key)
             v = stepped(field, v)
             if v ~= value then ed.setOption(field.key, v, key) end
-        end)
+        end,
+    })
 end
 
 local function choice(ctx, ed, y, field, value, w)

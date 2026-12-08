@@ -69,7 +69,7 @@ function HudElementPicker.entries(modeId, kind)
         end
     end
     for _, entry in ipairs(HudMods.list()) do
-        local entryKind = entry.kind or "other"
+        local entryKind = entry.kind
         if not entry.on and (not kind or entryKind == kind) then
             list[#list + 1] = { id = entry.id, name = entry.name or entry.id, kind = entryKind, mod = entry.mod.name,
                 problem = entry.problem, state = entry.problem and "failed" or "off" }
@@ -128,10 +128,10 @@ local function previewOf(id)
     return previews[id]
 end
 
---- Element `id` drawn at its default place, shrunk to fit a box `w` by `h`
---- (design pixels) at x, y: drawn as on this window, in a container scaled
+--- Element `id` drawn at its default place, shrunk to fit box `at` ({ x, y,
+--- w, h }, design pixels): drawn as on this window, in a container scaled
 --- down and moved so its box sits in the middle.
-local function drawPreview(ctx, id, x, y, w, h, alpha, feeds, dt)
+local function drawPreview(ctx, id, at, alpha, feeds, dt)
     local element = previewOf(id)
     if not element then return end
     element:update(feeds, dt)
@@ -140,8 +140,9 @@ local function drawPreview(ctx, id, x, y, w, h, alpha, feeds, dt)
     local home = HudElement.defaultPlace(def)
     local l, t, r, b = HudElement.boxOf(def, home, s, W, H)
     if not l then return end
+    local w, h = at.w, at.h
     local k = math.min((w - 8) / math.max(1, r - l), (h - 8) / math.max(1, b - t))
-    MenuStyle.beginAt(ctx, x, y, w, h)
+    MenuStyle.beginAt(ctx, at.x, at.y, w, h)
     Gui:setClipping(true)
     Gui:beginStackContainer()
     Gui:setScale(k)
@@ -155,9 +156,9 @@ end
 
 --- In place of a preview, for a mod's element that isn't on: a ring, with
 --- a "!" when it failed to load.
-local function placeholder(ctx, e, x, y, w, h)
+local function placeholder(ctx, e, at)
     local d, color = 30, e.state == "failed" and WARN or OFF
-    MenuStyle.beginAt(ctx, x + (w - d) / 2, y + (h - d) / 2, d, d)
+    MenuStyle.beginAt(ctx, at.x + (at.w - d) / 2, at.y + (at.h - d) / 2, d, d)
     Gui:annulus(K.F(color), 1.5, false)
     Gui:setPercentSize(100, 100)
     if e.state == "failed" then
@@ -167,23 +168,20 @@ local function placeholder(ctx, e, x, y, w, h)
     Gui:endContainer()
 end
 
---- Entry `e`'s preview in a box `w` by `h` at x, y (design pixels in `ctx`),
---- on a dark ground: the element drawn from `feeds` (moved on `dt` seconds),
---- dimmed when the mode lists it; a ring for a mod's element that isn't on.
+--- Entry `e`'s preview in box `at` (design pixels in `ctx`), on a dark
+--- ground: the element drawn from `feeds` (moved on `dt` seconds), dimmed
+--- when the mode lists it; a ring for a mod's element that isn't on.
 ---@param ctx MenuContext
 ---@param e { id: string, state: string } see `entries`
----@param x number
----@param y number
----@param w number
----@param h number
+---@param at { x: number, y: number, w: number, h: number }
 ---@param feeds HudFeeds
 ---@param dt number
-function HudElementPicker.preview(ctx, e, x, y, w, h, feeds, dt)
-    K.fill(ctx, x, y, w, h, PREVIEW)
+function HudElementPicker.preview(ctx, e, at, feeds, dt)
+    K.fill(ctx, at.x, at.y, at.w, at.h, PREVIEW)
     if e.state == "off" or e.state == "failed" then
-        placeholder(ctx, e, x, y, w, h)
+        placeholder(ctx, e, at)
     else
-        drawPreview(ctx, e.id, x, y, w, h, e.state == "in" and DIMMED or 1, feeds, dt)
+        drawPreview(ctx, e.id, at, e.state == "in" and DIMMED or 1, feeds, dt)
     end
 end
 local preview = HudElementPicker.preview
@@ -196,7 +194,7 @@ local function card(ctx, e, x, y, feeds, dt)
     local picked = K.box(ctx, x, y, CARD_W, CARD_H, CARD, enabled and CARD_HOVER or CARD,
         K.color.border, enabled, function(hover)
             local inner = MenuStyle.inside(ctx)
-            preview(inner, e, 1, 1, CARD_W - 2, PREVIEW_H, feeds, dt)
+            preview(inner, e, { x = 1, y = 1, w = CARD_W - 2, h = PREVIEW_H }, feeds, dt)
             if hover then K.fill(inner, 0, PREVIEW_H + 1, CARD_W, 1, SHAPE) end
             K.label(inner, 10, PREVIEW_H + 4, CARD_W - 16, 22, e.name, "regular", 17, enabled and WHITE or SECTION)
             local sub, color = subLine(e)
@@ -221,7 +219,9 @@ local function addPanel(ctx, ed, x, maxH, feeds, dt)
     local mode = HudProfile.mode(ed.layout.mode)
     local title = "ADD TO " .. string.upper(mode and mode.name or "")
     local w = HudElementPicker.ADD_W
-    K.panel(ctx, x, K.TOP, BAND + 12 + rows * ROW_H - GAP + PAD, title, "medium", 18, function(inner)
+    local frame = { x = x, y = K.TOP, w = w, h = BAND + 12 + rows * ROW_H - GAP + PAD, title = title,
+        font = "medium", size = 18 }
+    K.panel(ctx, frame, function(inner)
         if K.glyphButton(inner, w - PAD - 36, 8, 36, "close", true, false, nil) then ed.openPicker(nil) end
         for i, e in ipairs(list) do
             local row, col = math.floor((i - 1) / COLS) - scroll, (i - 1) % COLS
@@ -244,7 +244,7 @@ local function listRow(ctx, e, y, w, feeds, dt)
     local hover = enabled and CARD_HOVER or CLEAR
     local picked = K.box(ctx, 1, y, w - 2, LIST_ROW - 2, CLEAR, hover, nil, enabled, function()
             local inner = MenuStyle.inside(ctx)
-            preview(inner, e, PAD - 1, 3, ICON_W, LIST_ROW - 8, feeds, dt)
+            preview(inner, e, { x = PAD - 1, y = 3, w = ICON_W, h = LIST_ROW - 8 }, feeds, dt)
             K.label(inner, PAD + ICON_W + 11, 0, w - 2 * PAD - ICON_W - 110, LIST_ROW - 2, e.name, "regular", 18,
                 enabled and WHITE or SECTION)
             local tag, color = subLine(e)
@@ -269,7 +269,9 @@ local function replacePanel(ctx, ed, x, feeds, dt)
     end
     local w = HudElementPicker.REPLACE_W
     local h = BAND + 44 + math.max(1, #list) * LIST_ROW + PAD
-    K.panel(ctx, x, K.TOP, h, "REPLACE " .. string.upper(def.name) .. " WITH", "medium", 16, function(inner)
+    local frame = { x = x, y = K.TOP, w = w, h = h, title = "REPLACE " .. string.upper(def.name) .. " WITH",
+        font = "medium", size = 16 }
+    K.panel(ctx, frame, function(inner)
         if K.glyphButton(inner, w - PAD - 36, 8, 36, "close", true, false, nil) then ed.openPicker(nil) end
         K.section(inner, BAND + 12, "SAME KIND · " .. string.upper(def.kind), w)
         if #list == 0 then
