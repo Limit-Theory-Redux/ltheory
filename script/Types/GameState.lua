@@ -163,7 +163,8 @@ GameState.gen = {
     nebulaBrightnessScale = Config.gen.nebulaBrightnessScale,
     economyDensity        = Config.gen.economyDensity,
     historyYears          = Config.gen.historyYears,
-    historySystems        = Config.gen.historySystems
+    historySystems        = Config.gen.historySystems,
+    galaxy                = DeepClone(Config.gen.galaxy)
 }
 
 function GameState:SetState(state)

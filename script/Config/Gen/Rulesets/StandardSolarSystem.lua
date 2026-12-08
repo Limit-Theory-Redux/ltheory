@@ -450,7 +450,7 @@ local Ruleset = {
                 condition = {
                     type = Enums.Gen.Condition.Combined,
                     criteria = {
-                        -- Inner belts around Sun-like stars
+                        -- Belts around Sun-like stars, from the inner system out to the icy reaches
                         {
                             conditions = {
                                 {
@@ -461,18 +461,6 @@ local Ruleset = {
                                 }
                             },
                             min = 1.0,
-                            max = 3.5
-                        },
-                        -- Outer belts around Sun-like stars
-                        {
-                            conditions = {
-                                {
-                                    type = Enums.Gen.Condition.StarType,
-                                    types = {
-                                        [Enums.Gen.StarTypes.MainSequence] = true }
-                                }
-                            },
-                            min = 3.5,
                             max = 15.0
                         },
                         -- For very young systems, belts are more compact
