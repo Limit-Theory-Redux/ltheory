@@ -364,10 +364,8 @@ function HudElement.view(declaration, place, s, alpha)
     local x, y, dx, dy = nil, nil, 0, 0
     if place then
         x, y = HudElement.resolve(place, s, W, H)
-        if place ~= home then
-            local x0, y0 = HudElement.resolve(home, s, W, H)
-            dx, dy = x - x0, y - y0
-        end
+        local x0, y0 = HudElement.resolve(home, s, W, H)
+        dx, dy = x - x0, y - y0
     end
     return { x = x, y = y, dx = dx, dy = dy, size = place and place.size or 1, textSize = place and place.text or 1,
         alpha = alpha or 1, s = s, W = W, H = H }
