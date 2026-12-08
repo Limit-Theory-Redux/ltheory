@@ -532,6 +532,8 @@ end
 
 --- Sets how element `id` is turned (`which`: "rotate", "tiltBack" or
 --- "turnIn"), in whole degrees within `HudElement.LIMITS` (`key`: see `change`).
+--- An angle past them stops at the limit, as a slider's ends do; what turns
+--- round and round (`rotateBy`, a rotate drag) wraps first.
 ---@param id string
 ---@param which string
 ---@param degrees number
@@ -539,13 +541,13 @@ end
 function Layout:setTurn(id, which, degrees, key)
     local limits = HudElement.LIMITS[which]
     if not (limits and self:place(id)) then return end
-    if which == "rotate" then degrees = HudTurn.wrap(degrees) end
     degrees = clamp(round(degrees, 1), limits[1], limits[2])
     self:change(key, function() self:setPlace(id, { [which] = degrees }) end)
 end
 
---- Rotates element `id` by `degrees` (the `[` `]` keys): each press is a step
---- Undo takes back; `held`, a held key's repeat, joins the last one.
+--- Rotates element `id` by `degrees` (the `[` `]` keys), round past 180°:
+--- each press is a step Undo takes back; `held`, a held key's repeat, joins
+--- the last one.
 ---@param id string
 ---@param degrees number
 ---@param held boolean|nil
@@ -553,7 +555,7 @@ function Layout:rotateBy(id, degrees, held)
     local place = self:place(id)
     if not place then return end
     if not held then self.nudges = self.nudges + 1 end
-    self:setTurn(id, "rotate", (place.rotate or 0) + degrees, "nudge:" .. self.nudges)
+    self:setTurn(id, "rotate", HudTurn.wrap((place.rotate or 0) + degrees), "nudge:" .. self.nudges)
 end
 
 --- Sets element `id`'s point, in reference pixels (`key`: see `change`).

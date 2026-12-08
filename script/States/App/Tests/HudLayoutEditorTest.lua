@@ -15,10 +15,11 @@ the HUD profile.
 - Sizing: a corner sizes in steps, within the limits, keeping the gaps to the
   anchored edges (round the point on a centre line); a line of text gets a
   text size.
-- Turning: an angle kept whole and in range; the frame's corners, the hit and
-  the rotate handle where a turned element shows; the handle rotates it (in
-  steps with snap), a tilt drag tilts it, `[` `]` rotate it, a turned
-  element's corner still sizes it; Undo, Reset place.
+- Turning: an angle kept whole and in range (a slider's end stays put, `[`
+  `]` wrap round); the frame's corners, the hit and the rotate handle where a
+  turned element shows; the handle rotates it (in steps with snap), a tilt
+  drag tilts it, `[` `]` rotate it, a turned element's corner still sizes it;
+  Undo, Reset place.
 - Every mode: a linked element moves in every mode, an unlinked one in its
   own; linking copies its place to the rest. A new anchor keeps the element
   where it is on a wide screen. Reset place.
@@ -235,13 +236,14 @@ function HudLayoutEditorTest:onInit()
     layout:setTurn("radar", "tiltBack", 99)
     place = layout:place("radar")
     check(place.rotate == 30 and place.tiltBack == 60, "an angle: whole degrees, within the limits")
-    layout:setTurn("radar", "rotate", 200)
-    check(layout:place("radar").rotate == -160, "a rotation wraps round")
+    layout:setTurn("radar", "rotate", -180)
+    check(layout:place("radar").rotate == -180, "a rotation set to -180 stays there, as the slider's left end")
+    layout:setTurn("radar", "rotate", 175)
+    layout:rotateBy("radar", 10)
+    check(layout:place("radar").rotate == -175, "[ and ] wrap a rotation round past 180")
     check(not HudLayout.samePlace(layout:place("radar"), HudElement.defaultPlace(radar)), "a turn is part of a place")
-    check(HudProfile.item("radar", "travel").rotate == -160, "linked: a turn goes to every mode")
-    layout:undo()
-    layout:undo()
-    layout:undo()
+    check(HudProfile.item("radar", "travel").rotate == -175, "linked: a turn goes to every mode")
+    for _ = 1, 5 do layout:undo() end
     check(HudTurn.upright(layout:place("radar")), "each angle set: a step back")
 
     l, t, r, b = layout:box("radar")
