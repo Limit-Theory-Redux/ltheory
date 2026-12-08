@@ -255,19 +255,36 @@ function PlayerController:setTyping(typing)
     self.typing = typing
 end
 
+--- The travel drive's state ("idle", "charging", "active", ...), and whether the player can engage
+--- or stop it now (the player flies the ship, not the autopilot). Nil without a drive.
+---@return string|nil state
+---@return boolean canToggle
+function PlayerController:driveState()
+    local drive = self.ship:get(ConstructComponents.TravelDrive)
+    if not drive then return nil, false end
+    local input = self.ship:get(ConstructComponents.ControlInput)
+    local manual = input ~= nil and ControlOwnerSystem:ownerOf(self.ship) == Enums.ControlOwner.Manual
+    return drive:getState(), manual and self:isPiloting()
+end
+
+--- Engages an idle travel drive or stops a running one, when the player flies the ship. Applied by
+--- the drive system on its next update.
+function PlayerController:toggleDrive()
+    local state, canToggle = self:driveState()
+    if not state or not canToggle then return end
+    self.ship:get(ConstructComponents.ControlInput):setDriveRequest(state == "idle"
+        and Enums.TravelDriveRequest.Engage
+        or Enums.TravelDriveRequest.Disengage)
+end
+
 --- Request the travel drive: the toggle key engages an idle drive and stops a running
---- one, and firing stops it. Applied by the drive system on its next update.
+--- one, and firing stops it (not while input is blocked: a click on the map is not a shot).
 ---@param input ControlInputComponent
 function PlayerController:requestDrive(input)
-    local drive = self.ship:get(ConstructComponents.TravelDrive)
-    if not drive then return end
+    if not self.ship:get(ConstructComponents.TravelDrive) then return end
 
-    if ShipActions.TravelDrive:isPressed() then
-        input:setDriveRequest(drive:getState() == "idle"
-            and Enums.TravelDriveRequest.Engage
-            or Enums.TravelDriveRequest.Disengage)
-    end
-    if ShipActions.Fire:get() > FIRE_THRESHOLD then
+    if ShipActions.TravelDrive:isPressed() then self:toggleDrive() end
+    if not self.inputBlocked and ShipActions.Fire:get() > FIRE_THRESHOLD then
         input:setDriveRequest(Enums.TravelDriveRequest.Disengage)
     end
 end

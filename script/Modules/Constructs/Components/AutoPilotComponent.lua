@@ -1,4 +1,5 @@
 local Component = require("Core.ECS.Component")
+local NameComponent = require("Modules.Core.Components.NameComponent")
 
 ---@class AutoPilotComponent: Component
 ---@overload fun(): AutoPilotComponent
@@ -35,11 +36,12 @@ function AutoPilotComponent:endEngagement()
     self._order, self._targetEntity = nil, nil
 end
 
---- Get target name for HUD display
+--- The target's name for the HUD (its own name, or the entity's text without one)
 ---@return string
 function AutoPilotComponent:getTargetName()
     if self._targetEntity then
-        return tostring(self._targetEntity)
+        local name = self._targetEntity:get(NameComponent)
+        return name and name:getName() or tostring(self._targetEntity)
     elseif self._order then
         return "Position"
     end

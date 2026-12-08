@@ -26,6 +26,9 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 --   map:draw(w, h)              -- inside the UI pass
 --   map:selectedEntity()        -- a body or ship the player picked, for the autopilot
 --
+-- With `pilot` in the options (a `MapPilot`) the map flies the ship too: its panel and its flight
+-- strip show the autopilot and the travel drive, with buttons that engage, cancel and toggle them.
+--
 -- Without a galaxy (a scenario of one star system) it is the system alone.
 --
 -- Views (V or the buttons at the top right): the hologram alone; the rendered scene of the system
@@ -53,6 +56,10 @@ local SYSTEM_SCALE = 0.16
 -- Seconds between scans for bodies and ships that came or went.
 local RESCAN_SECONDS = 1.0
 local PICK_PX = 16
+-- The closest the view comes to a point it does not follow, game units (about a small ship's length).
+local NEAREST_UNITS = 0.005
+-- How close the view comes to a followed body, in its radii (outside its hull).
+local NEAREST_RADII = 1.4
 
 
 local function smoothstep(a, b, x)
@@ -79,12 +86,24 @@ local function planetColor(entity)
     return { 0.35 + 0.65 * r / m, 0.35 + 0.65 * g / m, 0.35 + 0.65 * b / m }
 end
 
+---What the map flies the player's ship with (the game's autopilot and travel drive).
+---@class MapPilot
+---@field active fun(): boolean whether the autopilot flies the ship
+---@field target fun(): Entity|nil the entity the autopilot flies to (nil while it is off, or flying to a point)
+---@field targetName fun(): string the autopilot's target as the HUD names it
+---@field engage fun(entity: Entity) fly to an entity
+---@field cancel fun() hand the controls back
+---@field drive fun(): string|nil, boolean the travel drive's state (nil: none), and whether the player can toggle it
+---@field toggleDrive fun() engage or stop the travel drive
+
 ---@class MapView
 local MapView = Class("MapView", function(self, options)
     options = options or {}
     self.data = MapData(options.galaxy, options.model, options.here)
     self.here = options.here
     self.playerShip = options.playerShip
+    ---@type MapPilot|nil
+    self.pilot = options.pilot
     self.camera = MapCamera()
     self.modes = Modes
     self.mode = (options.model and options.galaxy) and 2 or 1
@@ -133,9 +152,9 @@ function MapView:open()
     local d = self.data
     local cx, cy, cz = self:systemCenter()
     if d.count > 0 then
-        self.camera:setRange(self.sysRadius * 1e-6, d.radius * 8)
+        self.camera:setRange(self:nearest(), d.radius * 8)
     else
-        self.camera:setRange(self.sysRadius * 1e-6, self.sysRadius * 40)
+        self.camera:setRange(self:nearest(), self.sysRadius * 40)
     end
     if not self.opened then
         self.camera:set(cx, cy, cz, self.sysRadius * 3.2)
@@ -146,6 +165,8 @@ end
 function MapView:close()
     self.isOpen = false
     self.hovered = nil
+    self.menu = nil
+    self.rightClick = nil
     self:useWorldCamera(false)
 end
 
@@ -278,6 +299,30 @@ function MapView:scanBodies()
         end
     end
 
+    -- A ship at a station (in a port, or holding just outside it, within 3 of its radii) lies under
+    -- the station's mark: the station counts it, so its label and panel tell what is there.
+    local stations = {}
+    for _, e in ipairs(entries) do
+        if e.kind == "station" then stations[#stations + 1] = e end
+    end
+    for _, e in ipairs(entries) do
+        if e.kind == "ship" then
+            local p = posOf(e)
+            for _, st in ipairs(stations) do
+                local q, reach = posOf(st), st.radius * 3
+                if (p.x - q.x) ^ 2 + (p.y - q.y) ^ 2 + (p.z - q.z) ^ 2 < reach * reach then
+                    st.shipsHere = st.shipsHere or {}
+                    st.shipsHere[#st.shipsHere + 1] = e
+                    break
+                end
+            end
+        end
+    end
+    for _, st in ipairs(stations) do
+        local count = st.shipsHere and #st.shipsHere or 0
+        st.markLabel = count > 0 and string.format("%s · %d ship%s", st.label, count, count == 1 and "" or "s") or nil
+    end
+
     -- Factions and stances of stations and ships.
     for _, e in ipairs(entries) do
         if e.kind == "station" or e.kind == "ship" or e.kind == "player" then
@@ -365,7 +410,10 @@ function MapView:scanBodies()
     local d = self.data
     self.sysRadius = d.count > 0 and d.medianLink * SYSTEM_SCALE or 1
     self.sysScale = self.sysRadius / reach
-    Log.Debug("MapView: %d bodies, %d orbits, reach %.4g, system radius %.4g ly", #entries, #orbits, reach, self.sysRadius)
+    local counts = {}
+    for _, e in ipairs(entries) do counts[e.kind] = (counts[e.kind] or 0) + 1 end
+    Log.Debug("MapView: %d bodies (%d stations, %d ships, player %s), %d orbits, reach %.4g, system radius %.4g ly",
+        #entries, counts.station or 0, counts.ship or 0, counts.player and "yes" or "no", #orbits, reach, self.sysRadius)
     self.entries, self.orbits = entries, orbits
     self.labelsDirty = true
     self.originPos = origin and posOf(origin) or Position(0, 0, 0)
@@ -504,6 +552,31 @@ function MapView:selectedEntity()
     return s and s.entry and s.entry.entity or nil
 end
 
+---What the autopilot's key or button does now: "engage" flies to the selection (a body or another
+---ship that the autopilot does not fly to already), "cancel" hands the controls back (the autopilot
+---flies, to the selection or with nothing else to fly to selected), nil nothing.
+---@return "engage"|"cancel"|nil
+function MapView:pilotAction()
+    local pilot = self.pilot
+    if not pilot then return nil end
+    local entity = self:selectedEntity()
+    local active = pilot.active()
+    if entity and not same(entity, self.playerShip) and not (active and same(entity, pilot.target())) then
+        return "engage"
+    end
+    return active and "cancel" or nil
+end
+
+---Does what the autopilot's key or button does now (`pilotAction`).
+function MapView:runPilotAction()
+    local action = self:pilotAction()
+    if action == "engage" then
+        self.pilot.engage(self:selectedEntity())
+    elseif action == "cancel" then
+        self.pilot.cancel()
+    end
+end
+
 ---The selected entry as the old maps gave it (`{ entity = ... }`), or nil.
 function MapView:selectedEntry()
     local s = self.selected
@@ -547,11 +620,20 @@ function MapView:flyTo(target)
         for _, o in ipairs(self.orbits) do
             if same(o.parent, e.entity) then around = math.max(around, o.radius + (o.width or 0)) end
         end
-        local radius = math.max(e.radius * 8, around * 1.6) * self.sysScale
+        -- Ships and stations fill about half the view; bodies show what orbits them as well.
+        local radii = (e.kind == "ship" or e.kind == "player" or e.kind == "station") and 5 or 8
+        local radius = math.max(e.radius * radii, around * 1.6) * self.sysScale
         if e.kind == "star" then radius = self.sysRadius * 2.4 end
-        cam:flyTo(x, y, z, math.max(radius, self.sysRadius * 1e-5), 1.3)
+        cam:flyTo(x, y, z, math.max(radius, NEAREST_UNITS * self.sysScale), 1.3)
         self.follow = e.kind ~= "star" and e or nil
     end
+end
+
+---The closest zoom now, in the map's frame: just outside the followed body, else a small ship's
+---length from the focus.
+function MapView:nearest()
+    local units = math.max(self.follow and self.follow.radius * NEAREST_RADII or 0, NEAREST_UNITS)
+    return units * (self.sysScale or 1)
 end
 
 ---Flies between the system and the galaxy.
@@ -625,6 +707,8 @@ function MapView:prepare(dt)
             f[1], f[2], f[3] = x, y, z
         end
     end
+    local cam = self.camera
+    cam:setRange(self:nearest(), cam.maxDist)
     -- Into 2D or back into 3D, over half a second.
     local target = self.flat and 0 or 1
     self.heightScale = self.heightScale + (target - self.heightScale) * math.min(1, dt * 7)
