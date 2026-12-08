@@ -2,8 +2,9 @@
 HudCustomModesTest: checks the HUD modes a player adds, renames and deletes,
 without drawing.
 
-- Adding a mode: its id made from its name (unique, never "auto"), its name
-  checked (empty, too long, another mode's whatever the case), its icon, what
+- Adding a mode: its id made from its name (unique, never "auto", "hidden" or
+  "always"), its name checked (empty, too long, another mode's whatever the
+  case; a file's long name cut at a whole character), its icon, what
   it starts from (a copy of a mode, every element hidden or always), the
   quick switcher's room, and at most MAX_MODES modes.
 - Editing: a new name and icon keep the id, so the rules that show the mode
@@ -78,13 +79,21 @@ function HudCustomModesTest:onInit()
     local _, empty = HudProfile.addMode("   ", "star", "roaming", false)
     check(empty == "Give the mode a name.", "a name is needed")
     local _, long = HudProfile.addMode(string.rep("x", HudProfile.NAME_LENGTH + 1), "star", "roaming", false)
-    check(long and long:find("at most"), "a name that's too long")
+    check(long == "The name is too long.", "a name that's too long")
     check(HudProfile.addMode("Mining!", "nope", "hidden", false) == "mining_2"
         and HudProfile.mode("mining_2").icon == HudModeIcons.DEFAULT, "an id taken: a number added; an unknown icon")
     check(allShow("mining_2", "hidden"), "Nothing shown: every element hidden")
     check(HudProfile.addMode("Auto", "star", "always", false) == "auto_2" and allShow("auto_2", "always"),
         "never the id auto; Everything shown: every element always")
     check(HudProfile.addMode("???", "star", "hidden", false) == "mode", "a name without letters: the id mode")
+    check(HudProfile.addMode("Hidden", "star", "always", false) == "hidden_2", "never the ids hidden or always")
+    local data, e9 = HudProfile.fromPreset("limited"), "\195\169"
+    data.modes.always = { name = "Always", items = {} }
+    data.modes.roaming.name = "a" .. string.rep(e9, 30)
+    local checked = HudProfile.validate(data)
+    check(checked and not checked.modes.always, "a file's mode with a reserved id is left out")
+    check(checked and checked.modes.roaming.name == "a" .. string.rep(e9, 19),
+        "a file's long mode name cut at a whole character")
 
     -- the limits
     check(#HudProfile.switcherModes() == 6, "six modes on the switcher")

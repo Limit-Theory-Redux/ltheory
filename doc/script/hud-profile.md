@@ -81,9 +81,10 @@ HudProfile.removeMode(id)
 ```
 
 A new mode's id is made from its name (lowercase, `_` for the rest, a number
-added when it's taken, never `auto`). Its elements start as in the mode it
-copies, or all `"hidden"` or all `"always"` at their default places. A name
-must be new to the profile (whatever the case) and at most 40 characters
+added when it's taken, never `auto`, `hidden` or `always`). Its elements
+start as in the mode it copies, or all `"hidden"` or all `"always"` at their
+default places. A name must be new to the profile (whatever the case) and at
+most 40 bytes; a longer one in the file is cut at a whole character
 (`modeNameProblem`). A mode can't be deleted while a rule shows it, while the
 rules are on and Otherwise shows it, or when it's the only mode.
 

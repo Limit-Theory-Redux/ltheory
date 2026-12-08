@@ -95,6 +95,10 @@ HudProfile.MAX_MODES = 16    -- the modes a profile holds at most
 HudProfile.MAX_SWITCHER = 8  -- the modes on the quick switcher at most: with Auto, number keys 1 to 9
 HudProfile.NAME_LENGTH = 40  -- a mode's name, in bytes at most
 
+-- Mode ids that mean something else: the quick switcher's Auto, and what
+-- `addMode` starts a new mode from besides another mode
+local RESERVED = { auto = "the quick switcher's Auto", hidden = "a new mode's start", always = "a new mode's start" }
+
 local SHOWS = {}
 for _, show in ipairs(HudElement.SHOWS) do SHOWS[show] = true end
 
@@ -251,8 +255,8 @@ end
 --- Each mode keeps its items (see `checkItems`); a mode's missing name and
 --- icon (or an icon the game doesn't have) are as its preset has them, else its
 --- id and the default icon; a mode is on the quick switcher unless it says
---- `switcher = false`. The id "auto" is the quick switcher's Auto: a mode with
---- it is left out with a warning.
+--- `switcher = false`. The ids "auto", "hidden" and "always" mean something
+--- else (`RESERVED`): a mode with one is left out with a warning.
 ---@param data any
 ---@return table|nil profile
 ---@return string|nil problem
@@ -267,12 +271,12 @@ function HudProfile.validate(data)
     profile.changed = data.changed == true
     profile.modes, profile.order = {}, {}
     for id, mode in pairs(data.modes) do
-        if id == "auto" then
-            Log.Warn("hud.toml: mode auto: that's the quick switcher's Auto; left out")
+        if RESERVED[id] then
+            Log.Warn("hud.toml: mode %s: that's %s; left out", id, RESERVED[id])
         elseif type(id) == "string" and type(mode) == "table" and type(mode.items) == "table" then
             local base = HudPresets.mode(preset, id)
             profile.modes[id] = {
-                name = type(mode.name) == "string" and mode.name:sub(1, HudProfile.NAME_LENGTH)
+                name = type(mode.name) == "string" and cut(mode.name, HudProfile.NAME_LENGTH)
                     or base and base.name or id,
                 icon = HudModeIcons.has(mode.icon) and mode.icon or base and base.icon or HudModeIcons.DEFAULT,
                 switcher = mode.switcher ~= false,
@@ -550,9 +554,7 @@ end
 function HudProfile.modeNameProblem(name, id)
     name = trim(name)
     if name == "" then return "Give the mode a name." end
-    if #name > HudProfile.NAME_LENGTH then
-        return "A name has at most " .. HudProfile.NAME_LENGTH .. " characters."
-    end
+    if #name > HudProfile.NAME_LENGTH then return "The name is too long." end
     for other, mode in pairs(HudProfile.current().modes) do
         if other ~= id and mode.name:lower() == name:lower() then
             return "Another mode is called " .. mode.name .. "."
@@ -569,12 +571,12 @@ end
 
 --- A new mode's id, made from its `name`: its ASCII letters and digits in
 --- lowercase, the rest as "_", at most 24 bytes, with a number added when
---- another mode has it ("mining_2"). Never "auto" (the quick switcher's).
+--- another mode has it ("mining_2"). Never one of the `RESERVED` ids.
 local function newModeId(profile, name)
     local base = name:lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", ""):sub(1, 24)
     if base == "" then base = "mode" end
     local id, n = base, 1
-    while profile.modes[id] or id == "auto" do
+    while profile.modes[id] or RESERVED[id] do
         n = n + 1
         id = base .. "_" .. n
     end
