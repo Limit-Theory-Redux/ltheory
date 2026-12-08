@@ -29,17 +29,6 @@ function HudShareDraw.label(ctx, x, y, text, size, color, h, font, w, align)
     Gui:endContainer()
 end
 
----Wrapped text from x, y, `w` wide.
-function HudShareDraw.paragraph(ctx, x, y, w, text, size, color)
-    MenuStyle.beginAt(ctx, x, y, w, 90)
-    Gui:text(text, MenuStyle.fontOf("regular", size or 19), color or C.dim)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
-    Gui:setMaxWidth(w)
-    Gui:setTextWrap(true)
-    Gui:setTextAlign(AlignHorizontal.Left)
-    Gui:endContainer()
-end
-
 ---A boxed area at x, y, w, h that can be clicked: its background (`hoverColor`
 ---under the mouse), a border when given, and `draw(hover)` for its inside.
 ---Returns whether it was clicked this frame (never while not `enabled`).
