@@ -73,9 +73,15 @@ jobs:
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
           shared-key: "windows"
-      - name: Update build number
+      - name: Stamp build version
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
         run: |
-          sed -i 's/Config.gameVersion = \".*\"/Config.gameVersion = \"${{ needs.gen-build-version.outputs.build }}\"/' "${env:GITHUB_WORKSPACE}/script/Config/Version.lua"
+          version_file=script/Config/Version.lua
+          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${BUILD_VERSION}\"/" "${version_file}"
+          rm "${version_file}.bak"
+          grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
       - name: Build
         shell: bash
         run: |
@@ -112,6 +118,15 @@ jobs:
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
           shared-key: "macos"
+      - name: Stamp build version
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
+        run: |
+          version_file=script/Config/Version.lua
+          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${BUILD_VERSION}\"/" "${version_file}"
+          rm "${version_file}.bak"
+          grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
       - name: Build
         run: |
           export PHX_VERSION="${{ needs.gen-build-version.outputs.build }}"
@@ -142,6 +157,15 @@ jobs:
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
           shared-key: "linux"
+      - name: Stamp build version
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
+        run: |
+          version_file=script/Config/Version.lua
+          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${BUILD_VERSION}\"/" "${version_file}"
+          rm "${version_file}.bak"
+          grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
       - name: Build
         run: |
           export PHX_VERSION="${{ needs.gen-build-version.outputs.build }}"
