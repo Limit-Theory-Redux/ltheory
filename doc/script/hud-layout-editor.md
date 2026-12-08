@@ -41,7 +41,8 @@ to undo them, and leaving Settings or Save writes `hud.toml`.
 - **Sizing:** drag a corner. The element keeps its gaps to the edges it's
   anchored to, as in CSS: a panel anchored bottom right grows up and to the
   left. On a centre line it grows round its point. In steps of 5 % (Shift:
-  1 %), from 50 % to 200 %. A line of text gets a text size instead.
+  1 %), from 50 % to 200 % (`hud.toml` keeps 25 % to 400 %). A line of text
+  gets a text size instead.
 - **The left panel:** the mode being edited, Undo and Redo (Ctrl+Z, Ctrl+Y, not
   while dragging; one step per drag, arrow key press or change), Snap, the
   elements with a shape for when each shows
@@ -50,8 +51,8 @@ to undo them, and leaving Settings or Save writes `hud.toml`.
 - **The inspector** (right, for the element picked): when it shows in the mode;
   its place, with a small screen to pick the anchor it's measured from and its
   two numbers, named by the side they're measured from (type one to move it
-  there); **Same place in every mode**; its size, text size and opacity; and
-  Reset place.
+  there); **Same place in every mode**; its size, text size and opacity (10 %
+  to 100 %); and Reset place.
   - Picking another anchor keeps the element where it is. At 16:9 an anchor
     doesn't move it: it matters on wider or narrower screens.
   - Same place in every mode is on at first while the element sits in the same

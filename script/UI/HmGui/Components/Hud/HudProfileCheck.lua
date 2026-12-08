@@ -9,6 +9,8 @@ local HudRules = require("UI.HmGui.Components.Hud.HudRules")
 
 local HudProfileCheck = {}
 
+local LIMITS = HudElement.LIMITS
+
 local FORMAT, VERSION = "ltr-hud-profile", 1
 HudProfileCheck.FORMAT, HudProfileCheck.VERSION = FORMAT, VERSION
 HudProfileCheck.MAX_MODES = 16    -- the modes a profile holds at most
@@ -60,12 +62,11 @@ end
 --- Takes `src`'s place into `item` (an item with a place): its anchor, point,
 --- size and text size, each kept in range; what `src` lacks stays as it was.
 local function takePlace(item, src)
-    local limits = HudElement.LIMITS
     item.anchor = HudElement.ANCHORS[src.anchor] and src.anchor or item.anchor
-    item.x = number(src.x, limits.x[1], limits.x[2], item.x)
-    item.y = number(src.y, limits.y[1], limits.y[2], item.y)
-    item.size = number(src.size, limits.size[1], limits.size[2], item.size)
-    item.text = number(src.text, limits.text[1], limits.text[2], item.text)
+    item.x = number(src.x, LIMITS.x[1], LIMITS.x[2], item.x)
+    item.y = number(src.y, LIMITS.y[1], LIMITS.y[2], item.y)
+    item.size = number(src.size, LIMITS.size[1], LIMITS.size[2], item.size)
+    item.text = number(src.text, LIMITS.text[1], LIMITS.text[2], item.text)
 end
 
 --- Mode `id`'s items checked: unknown elements, repeats and malformed items
@@ -85,7 +86,7 @@ local function checkItems(preset, id, list)
             local show = SHOWS[item.show] and item.show or HudPresets.show(preset, id, item.element)
             local clean = HudPresets.defaultItem(item.element, show)
             if clean.anchor then takePlace(clean, item) end
-            clean.opacity = number(item.opacity, 0, 1, 1)
+            clean.opacity = number(item.opacity, LIMITS.opacity[1], LIMITS.opacity[2], 1)
             items[#items + 1] = clean
         end
     end

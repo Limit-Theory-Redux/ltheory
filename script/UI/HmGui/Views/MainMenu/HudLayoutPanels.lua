@@ -486,7 +486,8 @@ local function sizeSliders(ctx, ed, id, place, item)
         bySize and sizeTips.size or sizeTips.sizeOff)
     slider(ctx, ed, 436, "text", "Text", place.text, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE, byText,
         byText and sizeTips.text or sizeTips.textOff)
-    slider(ctx, ed, 470, "opacity", "Opacity", item.opacity, 0.1, 1, true, sizeTips.opacity)
+    slider(ctx, ed, 470, "opacity", "Opacity", item.opacity, HudLayout.MIN_OPACITY, HudLayout.MAX_OPACITY, true,
+        sizeTips.opacity)
 end
 
 local function inspector(ctx, ed, x)

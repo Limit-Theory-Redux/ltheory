@@ -31,7 +31,10 @@ local HudLayout = {}
 HudLayout.SNAP = 8                     -- window pixels within which a move snaps
 HudLayout.MARGIN = 24                  -- the screen's margin, reference pixels from its edges
 HudLayout.HANDLE = 10                  -- window pixels round a corner that grab it
+-- The editor's ranges, narrower than what hud.toml keeps (HudElement.LIMITS):
+-- a dragged corner and the sliders stay within them
 HudLayout.MIN_SIZE, HudLayout.MAX_SIZE = 0.5, 2
+HudLayout.MIN_OPACITY, HudLayout.MAX_OPACITY = 0.1, 1
 HudLayout.SIZE_STEP, HudLayout.FINE_STEP = 0.05, 0.01
 HudLayout.UNDO_STEPS = 100
 

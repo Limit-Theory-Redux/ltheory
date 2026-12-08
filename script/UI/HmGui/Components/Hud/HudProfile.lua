@@ -70,6 +70,7 @@
 
 local ComponentState = require("UI.HmGui.UICore.ComponentState")
 local ComponentTree = require("UI.HmGui.UICore.ComponentTree")
+local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudModeIcons = require("UI.HmGui.Components.Hud.HudModeIcons")
 local HudPresets = require("UI.HmGui.Components.Hud.HudPresets")
 local HudProfileCheck = require("UI.HmGui.Components.Hud.HudProfileCheck")
@@ -101,6 +102,7 @@ HudProfile.MAX_CONDITIONS = HudProfileCheck.MAX_CONDITIONS -- the same
 local SHOWS, RESERVED = HudProfileCheck.SHOWS, HudProfileCheck.RESERVED
 local number, cut, takePlace = HudProfileCheck.number, HudProfileCheck.cut, HudProfileCheck.takePlace
 local TEXT_LENGTH, LABEL_LENGTH = HudProfileCheck.TEXT_LENGTH, HudProfileCheck.LABEL_LENGTH
+local OPACITY = HudElement.LIMITS.opacity
 
 --- The name a preset shows in Settings.
 ---@param id string
@@ -571,13 +573,13 @@ function HudProfile.setPlace(id, place, modeId)
 end
 
 --- Sets how much element `id` shows at most in mode `modeId` (default: the
---- mode in use), 0 to 1.
+--- mode in use), kept within `HudElement.LIMITS.opacity` (0 to 1).
 ---@param id string
 ---@param opacity number
 ---@param modeId string|nil
 function HudProfile.setOpacity(id, opacity, modeId)
     local item = HudProfile.item(id, modeId)
-    local value = item and number(opacity, 0, 1, item.opacity)
+    local value = item and number(opacity, OPACITY[1], OPACITY[2], item.opacity)
     if not item or value == item.opacity then return end
     item.opacity = value
     changed()
