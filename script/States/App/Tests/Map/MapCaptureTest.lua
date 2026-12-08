@@ -10,6 +10,8 @@
 --   LTHEORY_MAP_STATS      every that many frames, log the map's CPU time a frame and the renderer's
 --   LTHEORY_GALAXY_COUNT   an exact number of systems for the galaxy (default: New Game's settings)
 --   LTHEORY_GALAXY_DIMS    2 or 3
+--   LTHEORY_MAP_SCENARIO   another scenario's id (default Galaxy), e.g. SinglePlanetWithBelt
+--   LTHEORY_MAP_ECONOMY    the scenario's economy density (its ships), e.g. 1
 --
 --   ./target/release/ltr Map/MapCaptureTest
 local Scenarios = require('Config.Scenarios')
@@ -21,9 +23,11 @@ local MapCaptureTest = Subclass("MapCaptureTest", Game)
 local STATS_EVERY = tonumber(os.getenv('LTHEORY_MAP_STATS') or '')
 local STEP = 1 / 60
 
--- The Galaxy scenario, with the galaxy's settings from the environment when given.
+-- The Galaxy scenario (or LTHEORY_MAP_SCENARIO), with the galaxy's settings and the economy from the
+-- environment when given.
 local scenario = {}
-for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
+for key, value in pairs(Scenarios.find(os.getenv('LTHEORY_MAP_SCENARIO') or "Galaxy")) do scenario[key] = value end
+scenario.economyDensity = tonumber(os.getenv('LTHEORY_MAP_ECONOMY') or '') or scenario.economyDensity
 do
     local count = tonumber(os.getenv('LTHEORY_GALAXY_COUNT') or '')
     local dims = tonumber(os.getenv('LTHEORY_GALAXY_DIMS') or '')
@@ -58,6 +62,13 @@ local ACTIONS = {
     flat = function(map, value) map:setFlat(value ~= "0") end,
     search = function(map, value) map:setSearch(value) end,
     focus = function(map) map:flyTo(map.selected) end,
+    -- The right-click menu, opened at the selection.
+    menu = function(map)
+        local e = map.selected and map.selected.entry
+        if not (e and e.mx) then return end
+        local x, y = map.camera:project(e.mx, e.my, e.mz)
+        if x then map:openMenu(map.selected, x, y) end
+    end,
     spin = function(map, value) map.spin = tonumber(value) end,
     galaxy = function(map)
         local d = map.data
@@ -95,11 +106,11 @@ local ACTIONS = {
         local entry = list[tonumber(value) or 1]
         if entry and entry.key ~= nil then map:setFilter(entry.key) end
     end,
-    -- here, a system id, the first planet or station, else the farthest system.
+    -- here, a system id, the first planet, station or ship, the player's ship, else the farthest system.
     select = function(map, value)
         if value == "here" then
             map:select({ system = map.here })
-        elseif value == "planet" or value == "station" then
+        elseif value == "planet" or value == "station" or value == "ship" or value == "player" then
             for _, e in ipairs(map.entries) do
                 if e.kind == value then
                     map:select({ entry = e })
@@ -144,7 +155,8 @@ function MapCaptureTest:map()
     return map
 end
 
----Runs the script's actions of this frame: `open` and `close` open and close the map, the rest act on it.
+---Runs the script's actions of this frame: `open` and `close` open and close the map, `autopilot` and
+---`drive` press the map's autopilot and travel drive buttons, the rest act on the map.
 function MapCaptureTest:onInput(data)
     Game.onInput(self, data)
     if not self.playerShip or self.historyTimelapse then return end
@@ -158,6 +170,12 @@ function MapCaptureTest:onInput(data)
         local key, value = act:match("^%s*([%w_]+)=?(.-)%s*$")
         if key == "close" then
             self:setMapMode(0)
+        elseif key == "autopilot" then
+            -- As the autopilot's key or button: fly to the selection, or cancel.
+            map:runPilotAction()
+        elseif key == "drive" then
+            -- As the travel drive's button: engage or stop it.
+            map.pilot.toggleDrive()
         elseif ACTIONS[key] then
             ACTIONS[key](map, value)
         end
