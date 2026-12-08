@@ -31,6 +31,7 @@ nav.workspace = true
 arboard = "3.6"
 chrono = "0.4"
 cli-table = { version = "0.5", default-features = false }
+crc32fast = "1.4"
 crossbeam = "0.8"
 directories = "6.0"
 flate2 = "1.1"

@@ -121,9 +121,11 @@ function Application:eventLoop()
     -- are delivered once, as the bus gives them.
     local step = self.fixedSimStepS
     local replay = step and {} or nil
-    if step and not SIM_STAGES then
+    if not SIM_STAGES then
         SIM_STAGES = { [FrameStage.PreSim] = true, [FrameStage.Sim] = true, [FrameStage.PostSim] = true }
     end
+    -- A held simulation (`GameState:HoldSim`) skips its stages from the moment it is held; input
+    -- and rendering run.
     local eventData, payload = EventBus:nextEvent()
     while eventData ~= nil do
         -- EventBus:unsubscribe drops the Lua handler at once, but the bus only
@@ -131,8 +133,11 @@ function Application:eventLoop()
         -- this frame can still deliver events for a tunnel that has no handler.
         local tunnelId = eventData:tunnelId()
         local tunnel = EventTunnels[tunnelId]
+        local stage = tunnel and eventData:frameStage()
+        if tunnel and GameState.simHolds > 0 and SIM_STAGES[stage] then
+            tunnel = nil
+        end
         if tunnel then
-            local stage = eventData:frameStage()
             if step and SIM_STAGES[stage] then
                 if payload == nil then replay[#replay + 1] = { tunnelId = tunnelId, stage = stage } end
                 self:callTunnel(tunnelId, tunnel, FixedStepEvent(step, stage, tunnelId), payload)
@@ -142,7 +147,7 @@ function Application:eventLoop()
         end
         eventData, payload = EventBus:nextEvent()
     end
-    if replay then
+    if replay and GameState.simHolds == 0 then
         for _ = 2, self.simStepsPerFrame or 1 do
             for _, entry in ipairs(replay) do
                 local tunnel = EventTunnels[entry.tunnelId]

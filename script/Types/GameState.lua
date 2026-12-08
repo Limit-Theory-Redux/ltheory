@@ -189,6 +189,24 @@ function GameState:Pause()
     self.paused = true
 end
 
+-- Holds on the simulation (`HoldSim`): while any is held, the frame's simulation stages (PreSim,
+-- Sim, PostSim) are not delivered at all, not even with no time passing, while input and rendering
+-- go on. For work spread over frames that needs the world to stand still: a save capturing it, a
+-- load rebuilding it.
+GameState.simHolds = 0
+
+---@param reason string For the log
+function GameState:HoldSim(reason)
+    self.simHolds = self.simHolds + 1
+    Log.Debug("GameState: simulation held (%s), %d holds", reason, self.simHolds)
+end
+
+---@param reason string For the log
+function GameState:ReleaseSim(reason)
+    self.simHolds = math.max(0, self.simHolds - 1)
+    Log.Debug("GameState: simulation released (%s), %d holds", reason, self.simHolds)
+end
+
 function GameState:Unpause()
     self.paused = false
 end

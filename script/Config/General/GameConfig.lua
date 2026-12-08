@@ -177,6 +177,12 @@ Config.game = {
         dockRangeRadii = 6,
     },
 
+    -- Saves (`Core/Save`, `States/GameSave`): an autosave every this many minutes of play, into the
+    -- oldest of the rotating autosave slots, written in the background. 0 turns autosaves off.
+    save = {
+        autosaveMinutes = 10,
+    },
+
     autoPilot = {
         enableTravelDrive = true,   -- auto-engage travel drive during autopilot
         -- The planner keeps the ship this many hull radii from a body of each kind

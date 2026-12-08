@@ -1,0 +1,87 @@
+-- Loads every game save kept in the repository (res/test/save/game-*.ltrsave, one per generation
+-- of the save system and its schemas) through the game's own load path, and checks each still
+-- loads: this game accepts it, the world comes back with the player's ship, stations and ships, and
+-- it runs on for a while. The saves are never rewritten: a change that breaks one of them breaks
+-- the promise that every earlier save loads in every later game. Logs what each load reported
+-- (migrations, skipped and gone content), which is allowed; refusing or failing is not.
+local Registry       = require('Core.ECS.Registry')
+local SaveGame       = require('Core.Save.SaveGame')
+local SpawnerSystem  = require('Modules.Spawning.Systems.SpawnerSystem')
+local Game           = require('States.App.LTheoryRedux')
+
+---@class SaveFixturesTest: LimitTheoryRedux
+local SaveFixturesTest = Subclass("SaveFixturesTest", Game)
+
+local DIR = "./res/test/save/"
+local FRAMES = tonumber(os.getenv('LTHEORY_SAVE_FRAMES')) or 300
+
+local function fixtures()
+    local list = {}
+    for file in lfs.dir(DIR) do
+        if file:match("^game%-.*%" .. SaveGame.EXTENSION .. "$") then list[#list + 1] = DIR .. file end
+    end
+    table.sort(list)
+    return list
+end
+
+function SaveFixturesTest:check(ok, what, ...)
+    self.passed, self.failed = self.passed or 0, self.failed or 0
+    if ok then
+        self.passed = self.passed + 1
+    else
+        self.failed = self.failed + 1
+        Log.Warn("SaveFixturesTest: FAILED: " .. what, ...)
+    end
+end
+
+function SaveFixturesTest:next()
+    self.index = (self.index or 0) + 1
+    local path = self.list[self.index]
+    if not path then
+        Log.Info("SaveFixturesTest: %d fixtures, %d checks passed, %d failed", #self.list, self.passed or 0, self.failed or 0)
+        return self:quit((self.failed or 0) == 0 and #self.list > 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+    end
+    self.current, self.loaded, self.framesAfter = path, false, 0
+    self.loadError = nil
+    local ok, err = self:requestLoad(path)
+    self:check(ok, "%s is accepted: %s", path, tostring(err))
+    if not ok then return self:next() end
+end
+
+function SaveFixturesTest:restoreSave(save)
+    Game.restoreSave(self, save)
+    local entities = 0
+    for _ in pairs(Registry.entities) do entities = entities + 1 end
+    Log.Info("SaveFixturesTest: %s (made by %s, build %s): %d entities, %d ships, %d stations", self.current,
+        tostring(save.info.version), tostring(save.info.build), entities, #SpawnerSystem:getAgents(), #SpawnerSystem:getStations())
+    for _, line in ipairs(self.lastLoad:reportLines()) do Log.Info("SaveFixturesTest:   %s", line) end
+    self:check(self.playerShip ~= nil, "%s has the player's ship", self.current)
+    self:check(#SpawnerSystem:getStations() > 0 and #SpawnerSystem:getAgents() > 0, "%s has its stations and ships", self.current)
+    self.loaded = true
+end
+
+function SaveFixturesTest:onInput(data)
+    if not self.list then
+        self.list = fixtures()
+        self:next()
+    end
+    Game.onInput(self, data)
+    -- A load that ended without its world (refused, failed): reported, and on to the next.
+    if self.current and not self.loaded and not self.loadJob and self.framesAfter == 0 then
+        self:check(false, "%s loads: %s", self.current, tostring(self.loadError))
+        self.current = nil
+        self:next()
+    end
+end
+
+function SaveFixturesTest:onPostSim(data)
+    Game.onPostSim(self, data)
+    if not self.loaded then return end
+    self.framesAfter = self.framesAfter + 1
+    if self.framesAfter >= FRAMES then
+        self.loaded = false
+        self:next()
+    end
+end
+
+return SaveFixturesTest

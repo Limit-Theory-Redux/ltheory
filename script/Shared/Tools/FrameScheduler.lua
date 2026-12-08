@@ -69,7 +69,23 @@ end
 ---Yields when the frame's budget is spent; called by a task between pieces of its work. Outside a
 ---task, or with budget left, it does nothing.
 function FrameScheduler:checkpoint()
-    if coroutine.running() and Engine:getTime() >= self.deadline then coroutine.yield() end
+    -- `coroutine.running` gives the main coroutine too (with `true`), where yielding is an error.
+    local co, main = coroutine.running()
+    if co and not main and Engine:getTime() >= self.deadline then coroutine.yield() end
+end
+
+---Yields until the next frame's turn; called by a task that waits for something (a file a
+---background thread reads). Outside a task it does nothing.
+function FrameScheduler:nextFrame()
+    local co, main = coroutine.running()
+    if co and not main then coroutine.yield() end
+end
+
+---Whether the caller runs as a task (and its checkpoints may yield).
+---@return boolean
+function FrameScheduler:inTask()
+    local co, main = coroutine.running()
+    return co ~= nil and not main
 end
 
 ---Resumes the tasks in turn until the budget is spent or every task has had a turn; called once a

@@ -5,6 +5,7 @@ local Paused = UICore.View {
 
 ---@type ResponsiveSize
 local ResponsiveSize = require("Types.ResponsiveSize")
+local GameSave = require("States.GameSave")
 
 -- NOTE: Escape handling is owned by LimitTheoryRedux:onInput (single
 -- toggle point); the Paused view only provides the button callbacks. Pausing
@@ -31,6 +32,24 @@ local menuContainer = UIComponent.Container {
             callback = function()
                 LimitTheoryRedux:closePauseMenu()
             end
+        },
+        UIComponent.Button_MainMenu {
+            title = "Save Game",
+            size = ResponsiveSize(200, 40, true),
+            font = { name = "Unageo-Medium", size = 20 },
+            align = { AlignHorizontal.Center, AlignVertical.Center },
+            callback = function()
+                if LimitTheoryRedux:saveGame(GameSave.newSlot(), { name = "Saved game" }) then
+                    LimitTheoryRedux:closePauseMenu()
+                end
+            end
+        },
+        UIComponent.Button_MainMenu {
+            title = "Load Game",
+            size = ResponsiveSize(200, 40, true),
+            font = { name = "Unageo-Medium", size = 20 },
+            align = { AlignHorizontal.Center, AlignVertical.Center },
+            callback = function() LimitTheoryRedux:openSaves() end
         },
         UIComponent.Button_MainMenu {
             title = "Controls",

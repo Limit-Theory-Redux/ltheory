@@ -1,3 +1,4 @@
+local FrameScheduler      = require("Shared.Tools.FrameScheduler")
 local Registry            = require("Core.ECS.Registry")
 local PlanetMaterials     = require("Shared.Rendering.PlanetMaterials")
 local Entity              = require("Core.ECS.Entity")
@@ -33,8 +34,19 @@ local MATERIALIZED_KINDS = {
 --- entities that currently have no visual data.
 ---@param physicsWorld Physics The physics world to add rigid bodies to
 function SolarSystemVisualizer:materialize(physicsWorld)
-    for _, kind in ipairs(MATERIALIZED_KINDS) do
-        for entity in Registry:view(kind.marker) do
+    -- Run as a task (a load), it lets frames be drawn between bodies (`FrameScheduler`), and tells
+    -- `onProgress` how many of them are done.
+    FrameScheduler:checkpoint()
+    local lists, total, done = {}, 0, 0
+    for k, kind in ipairs(MATERIALIZED_KINDS) do
+        -- The bodies first: a view is not to be walked while bodies are materialized into it.
+        local bodies = {}
+        for entity in Registry:view(kind.marker) do bodies[#bodies + 1] = entity end
+        lists[k], total = bodies, total + #bodies
+    end
+    for k, kind in ipairs(MATERIALIZED_KINDS) do
+        for _, entity in ipairs(lists[k]) do
+            local clock = TimeStamp.Now()
             -- Entities that already carry a render fn (e.g. the belt that
             -- _materializeAsteroidRing emits) must not be materialized again: that would
             -- generate a SECOND, default-radius belt over the real one.
@@ -44,6 +56,10 @@ function SolarSystemVisualizer:materialize(physicsWorld)
             else
                 self[kind.materialize](self, entity, physicsWorld)
             end
+            Log.Debug("SolarSystemVisualizer: %s in %.0f ms", kind.materialize, clock:getElapsed() * 1000)
+            done = done + 1
+            if self.onProgress then self.onProgress(done, total) end
+            FrameScheduler:checkpoint()
         end
     end
 

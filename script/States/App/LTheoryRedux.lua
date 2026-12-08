@@ -91,6 +91,11 @@ require('Shared.Generation.Nebula2')
 local Scenarios = require('Config.Scenarios')
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local HistoryTimelapse = require('UI.HistoryTimelapse')
+local SaveGame = require('Core.Save.SaveGame')
+local SaveArchetypes = require('Core.Save.SaveArchetypes')
+local GameSave = require('States.GameSave')
+local FrameScheduler = require('Shared.Tools.FrameScheduler')
+local UIPageLoadingGame = require('UI.HmGui.Pages.LoadingGame')
 
 local rng = RNG.FromTime()
 
@@ -150,6 +155,8 @@ end
 function LimitTheoryRedux:onInit()
     -- Expose the scene builder to the main menu (New Game button)
     GameState.startGame = function(seed, scenario) self:startGame(seed, scenario, { newGame = true, timelapse = true }) end
+    -- The save sections of the game itself (seed, scenario, galaxy, the player's ship) read this state.
+    GameSave.attach(self)
 
     -- Presentation: borderless fullscreen with VSync off, unless user.ini says
     -- otherwise (exclusive mode forces a mode switch that lowers frame rates).
@@ -194,6 +201,7 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
     if isAppInit then
         UIRouter:addPage(UIPageMainMenu)
         UIRouter:addPage(UIPageGameplay)
+        UIRouter:addPage(UIPageLoadingGame)
     end
     Input:setCursorVisible(true)
 
@@ -357,6 +365,7 @@ function LimitTheoryRedux:closePauseMenu()
         self.settingsOpen = false
         SettingsView:clearOpenedFrom()
     end
+    self.savesOpen = false
     UIPageGameplay:setView("In_Game")
     GameState:Unpause()
     -- Re-apply the gameplay cursor state for the current camera mode
@@ -371,6 +380,18 @@ end
 function LimitTheoryRedux:openControls()
     self.controlsOpen = true
     UIPageGameplay:setView("Controls")
+end
+
+--- Show the saved games to load (from the pause menu); the game stays paused.
+function LimitTheoryRedux:openSaves()
+    self.savesOpen = true
+    UIPageGameplay:setView("Saves")
+end
+
+--- Back from the saved games to the pause menu.
+function LimitTheoryRedux:closeSaves()
+    self.savesOpen = false
+    UIPageGameplay:setView("Paused")
 end
 
 --- Back from the Controls screen to the pause menu.
@@ -405,6 +426,17 @@ end
 
 --- Tear down the gameplay scene and return to the main menu.
 function LimitTheoryRedux:returnToMainMenu()
+    self:endGame()
+
+    -- The menu needs a free cursor (closePauseMenu re-applied the gameplay
+    -- capture just above); Release it before switching back to the menu.
+    CursorManager:free()
+
+    self:initMainMenu()
+end
+
+--- Tear down the gameplay scene: what ends a game, before the menu or another game (a load) comes.
+function LimitTheoryRedux:endGame()
     self:closePauseMenu()
 
     self:destroyScene()
@@ -418,16 +450,12 @@ function LimitTheoryRedux:returnToMainMenu()
 
     self.scenario = nil
     self.rebuildInFrames = nil
+    -- A player's contract holds its job board slot: not in the next game.
+    require("Modules.Economy.Systems.EconomyAgentSystem"):setExternalClaim("player", nil)
     UIViewInGame:setPlayer(nil)
     UIViewInGame:setOverlayLines(nil)
     UIViewInGame:setScenarioHud(nil)
     self.mapMode = 0
-
-    -- The menu needs a free cursor (closePauseMenu re-applied the gameplay
-    -- capture just above); Release it before switching back to the menu.
-    CursorManager:free()
-
-    self:initMainMenu()
 end
 
 --- Start a game: the scenario's star system (ruleset-driven generation, then
@@ -437,8 +465,10 @@ end
 --- rest of the start (`finishStartGame`) waits until it is done or skipped.
 ---@param seed integer|nil nil = a random seed
 ---@param scenario Scenario|nil nil = the default scenario
----@param options { newGame: boolean|nil, timelapse: boolean|nil }|nil `newGame`: a New Game, which runs
----the universe's history (`GenConfig.historyYears`) unless the scenario sets its own `historyYears`
+---@param options { newGame: boolean|nil, timelapse: boolean|nil, load: LoadedSave|nil, onProgress: function|nil }|nil
+---`newGame`: a New Game, which runs the universe's history (`GenConfig.historyYears`) unless the scenario
+---sets its own `historyYears`. `load`: a save (`SaveGame.read`) to load into the scene instead of a new
+---game's start; `onProgress(fraction, label)` hears how far its restore is
 function LimitTheoryRedux:startGame(seed, scenario, options)
     setGameScale()
     GameState:SetState(Enums.GameStates.InGame)
@@ -471,9 +501,20 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     self.weaponCombat = WeaponCombatSystem(self.world)
     RenderCoreSystem:setDebugPhysics(self.world)
 
-    self:buildScene(options and options.timelapse)
+    self.playTime = 0
+    self.autosaveAt = nil
+    local load = options and options.load
+    local clock = TimeStamp.Now()
+    -- A load runs as a task (`loadGame`): its frames are drawn between the steps of the start.
+    FrameScheduler:checkpoint()
+    self:buildScene(options and options.timelapse, load)
     -- After the star system: a system that draws its own star gets no sun baked into the nebula.
     self:createSkybox()
+    FrameScheduler:checkpoint()
+    if load then
+        Log.Info("Load: the world generated in %.0f ms", clock:getElapsed() * 1000)
+        self:restoreSave(load, options.onProgress)
+    end
     if self.historyTimelapse then
         -- The timelapse is the loading view: the game's systems wait, frozen, until it is done.
         GameState:Pause()
@@ -534,8 +575,14 @@ end
 --- The star system, the player's ship and the universe's history, from the scenario; the stations
 --- follow (`populateScene`). With `timelapse`, a galaxy's history is recorded for its timelapse
 --- (`self.historyTimelapse`), when New Game's settings ask for it.
+---With `load`, the scene is the save's: the galaxy and star system it was generated as, without the
+---player's ship, the stations or a history, which the save then brings (`restoreSave`).
 ---@param timelapse boolean|nil
-function LimitTheoryRedux:buildScene(timelapse)
+---@param load LoadedSave|nil
+function LimitTheoryRedux:buildScene(timelapse, load)
+    -- What is made from here to `markGenerated` is the world the seed gives: a save keys it instead
+    -- of storing it (`SaveKeys`).
+    SaveGame.begin()
     self.sceneEntities = {}
     self.sceneConstructs = {}
     -- What the spawner makes (stations, ore fields, AI ships) is labelled like the scene's own things.
@@ -552,18 +599,21 @@ function LimitTheoryRedux:buildScene(timelapse)
         end,
     })
     if self.scenario.galaxy then
-        self:generateGalaxy(self.scenario.galaxy)
+        self:generateGalaxy(self.scenario.galaxy, load)
     else
         self.galaxy, self.galaxySystem = nil, nil
         self:generateUniverse(self.scenario.ruleset or Scenarios.default.ruleset)
     end
+    SaveGame.markGenerated()
+    self.stations = {}
+    self.historyTimelapse = nil
+    -- A scene without a history of its own must not show the last game's (`Genesis.last`); a load's
+    -- comes back with its save.
+    require("Modules.History").Genesis.last = nil
+    if load then return end
     self:spawnPlayerShip()
     -- The player owns the ship, with an account and a hold (doc/script/player.md).
     PlayerManager:begin(self.playerShip)
-    self.stations = {}
-    self.historyTimelapse = nil
-    -- A scene without a history of its own must not show the last game's (`Genesis.last`).
-    require("Modules.History").Genesis.last = nil
     local density = self:economyDensity()
     if density then
         -- The universe's history first, which seeds the planned economy from its present: New Game's
@@ -660,14 +710,26 @@ end
 
 --- Generate a galaxy from `self.seed` and New Game's galaxy settings, and the universe of its start
 --- system (`UniverseManager:createGalaxy`, `createGalaxySystem`). The galaxy is plain data, kept as
---- `self.galaxy` (what a save stores: `GalaxyGraph:toData`).
+--- `self.galaxy` (what a save stores: `GalaxyGraph:toData`, `States/GameSave`).
+---With `load`, the galaxy is the save's, as it was generated then.
 ---@param ruleset Ruleset A galaxy ruleset
-function LimitTheoryRedux:generateGalaxy(ruleset)
-    -- The galaxy's seed: a plain number from the game's seed (as New Game's preview has it).
-    local galaxySeed = require("Config.Gen.Rulesets.Galaxy.GalaxySettings").galaxySeed(self.seed)
-    self.galaxy = UniverseManager:createGalaxy(ruleset, galaxySeed, GameState.gen.galaxy)
-    self.galaxySystem = self.galaxy.start
+---@param load LoadedSave|nil
+function LimitTheoryRedux:generateGalaxy(ruleset, load)
+    local saved = load and SaveGame.sectionData(load, "galaxy")
+    if saved then
+        self.galaxy = require("Shared.Galaxy.GalaxyGraph").fromData(saved)
+        local game = SaveGame.sectionData(load, "game")
+        self.galaxySystem = game and game.galaxySystem or self.galaxy.start
+    else
+        -- The galaxy's seed: a plain number from the game's seed (as New Game's preview has it).
+        local galaxySeed = require("Config.Gen.Rulesets.Galaxy.GalaxySettings").galaxySeed(self.seed)
+        self.galaxy = UniverseManager:createGalaxy(ruleset, galaxySeed, GameState.gen.galaxy)
+        self.galaxySystem = self.galaxy.start
+    end
+    local clock = TimeStamp.Now()
     self.universe = UniverseManager:createGalaxySystem(self.galaxy, self.galaxySystem)
+    Log.Debug("Galaxy system %s generated in %.0f ms", tostring(self.galaxySystem), clock:getElapsed() * 1000)
+    FrameScheduler:checkpoint()
     self:materializeUniverse()
 end
 
@@ -1022,6 +1084,9 @@ function LimitTheoryRedux:createPlayerShip(position, shipType, hullIdx, seed, ge
         },
     })
     self.playerShip = self.playerShipHandle.root
+    -- A save rebuilds it from its seed and hull (`States/GameSave`).
+    self.playerShipHull, self.playerShipStyled = hullIdx, generation ~= nil
+    SaveArchetypes.mark(self.playerShip, "player.ship")
 
     self.playerShip:add(ConstructComponents.TravelDrive())
     self.playerShip:add(ConstructComponents.AutoPilot())
@@ -1112,6 +1177,14 @@ end
 
 ---@param data EventData
 function LimitTheoryRedux:onRender(data)
+    -- A load builds the world over frames: only the loading screen draws meanwhile.
+    if self.loadJob and self.loadJob.started then
+        self:immediateUI(function()
+            UIPageLoadingGame.drawBackdrop(Window:width(), Window:height())
+            Gui:draw()
+        end)
+        return
+    end
     if self.historyTimelapse then
         self:immediateUI(function()
             self.historyTimelapse:draw(0, 0, Window:width(), Window:height())
@@ -1252,6 +1325,9 @@ function LimitTheoryRedux:onInput(data)
     self.realDt = realDt
 
     if self:handleAppInput() then return end
+    self:updateSaveJobs()
+    -- A load builds the world over frames: nothing of the game's input runs on it meanwhile.
+    if self.loadJob and self.loadJob.started then return end
     if self.historyTimelapse then
         self:updateHistoryTimelapse(realDt)
         return
@@ -1280,6 +1356,8 @@ function LimitTheoryRedux:onInput(data)
             self:closeControls()
         elseif self.settingsOpen then
             SettingsView:back() -- asks about unsaved changes first, like Back
+        elseif self.savesOpen then
+            self:closeSaves()
         elseif self.pauseMenuOpen then
             self:closePauseMenu()
         elseif self.mapMode > 0 then
@@ -1294,6 +1372,14 @@ function LimitTheoryRedux:onInput(data)
     GeneralActions.AutoPilotToggle:update(dt)
     GeneralActions.Regenerate:update(dt)
     GeneralActions.ReloadShaders:update(dt)
+    -- Only where a game can be saved: a testbed scenario binds these keys to its own actions (the
+    -- Weapon Testbed's AI toggle and trigger).
+    if not (self.scenario and self.scenario.setup) then
+        GeneralActions.QuickSave:update(dt)
+        GeneralActions.QuickLoad:update(dt)
+        if GeneralActions.QuickSave:isPressed() then self:quickSave() end
+        if GeneralActions.QuickLoad:isPressed() then self:quickLoad() end
+    end
 
     if GeneralActions.CycleMapMode:isPressed() then
         self.mapMode = (self.mapMode + 1) % 3
@@ -1517,6 +1603,7 @@ end
 ---@param data EventData
 function LimitTheoryRedux:onPostSim(data)
     if not self.playerShip or self.historyTimelapse then return end
+    self:updateSaves(data:deltaTime())
     -- Projectiles, beams, expired effect lights
     self.weaponCombat:postUpdate(data:deltaTime())
     -- Explosions age, and go when they are done
@@ -1559,6 +1646,9 @@ function LimitTheoryRedux:finishRegenerate()
     self:collectSceneSystems()
 end
 
+-- Saving and loading.
+require('States.App.LTheoryRedux.SaveLoad')(LimitTheoryRedux)
+
 function LimitTheoryRedux:soundOn()
     GameState.audio.soundEnabled = true
     MusicPlayer:setVolume(MusicPlayer.lastVolume)
@@ -1571,6 +1661,12 @@ end
 
 --* any operations we want to do before exiting the game
 function LimitTheoryRedux:exit()
+    -- A save being written is finished first: the game closes once it is on disk.
+    if self.saveJob and not self.saveJob.done then
+        self.exitWhenSaved = true
+        UIViewInGame:notice("Finishing the save, then closing")
+        return
+    end
     -- Update Session vars ; temporary until we have a save state
     GameState.player.startupCamera = GameState.player.currentCamera
     -- Write player-specific game variables to preserve them across gameplay sessions (not a test

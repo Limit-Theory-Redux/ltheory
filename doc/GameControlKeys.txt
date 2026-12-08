@@ -25,6 +25,8 @@ Numpad1, 2, 3 -- change range of tactical radar among Close, Normal, and Distant
 F1            -- switch to first-person camera
 F2            -- switch to chase camera
 F3            -- switch to orbiting camera (mostly useful when not actively flying)
+F6            -- quicksave (not in testbed scenarios)
+F9            -- quickload the last quicksave (not in testbed scenarios)
 F10           -- toggle profiler on, then toggle off and display stats
 F11           -- toggle fullscreen on/off
 F12           -- take a screenshot (*.png) and save it to ./screenshot folder
