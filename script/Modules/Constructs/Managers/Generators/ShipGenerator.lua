@@ -7,6 +7,7 @@
 ---collision shape (cached by mesh) and its sockets.
 ---Design: doc/script/ship-generators.md
 local ShipEntity     = require('Modules.Constructs.Entities.SpaceshipEntity')
+local HullField      = require('Shared.Helpers.HullField')
 local ShipComponents = require("Modules.Constructs.Components")
 local Physics        = require("Modules.Physics.Components")
 local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
@@ -70,6 +71,8 @@ local function hullOf(seed, shipType, config)
     mesh = result.mesh
     -- Its engines' exhausts ride in its generator record (the ship data keeps it).
     if result.exhausts and result.generator then result.generator.exhausts = result.exhausts end
+    -- And the look of their plumes, from the hull's style (`HullStyleDefs`).
+    if result.generator and config.generation then result.generator.plume = config.generation.plume end
     -- A generator that set its normals (a faceted or auto-smoothed hull) keeps them.
     if not (result.generator and result.generator.normals) then mesh:computeNormals() end
     mesh:computeAO(0.3 * mesh:getRadius())
@@ -79,6 +82,9 @@ local function hullOf(seed, shipType, config)
     if albedo and albedo ~= 1 then
         HullMaterials.scaleAlbedo(mesh, albedo)
     end
+    -- Its distance field, for the travel drive's gas: baked once for the design, ready before a
+    -- ship of it ever spools up.
+    HullField.of(mesh)
     hullMeshes[key], hullResults[mesh] = mesh, result
     return mesh, result
 end
