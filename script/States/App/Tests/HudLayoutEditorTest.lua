@@ -23,7 +23,8 @@ the HUD profile.
   own; linking copies its place to the rest. A new anchor keeps the element
   where it is on a wide screen. Reset place.
 - Undo and Redo, one step per drag; Cancel puts the profile back; the editor
-  opens, picks, drags, and closes with Done or Cancel; hud.toml keeps a place.
+  opens, picks, drags, and closes with Done or Cancel; hud.toml keeps a place;
+  the inspector fits the most options a mod's element can have.
 
 These use a scratch file next to user.ini (`hud_test.toml`), removed again.
 
@@ -34,9 +35,12 @@ error (exit code 1, `Core.Call`).
 local Application = require('States.Application')
 local HudElement = require('UI.HmGui.Components.Hud.HudElement')
 local HudLayout = require('UI.HmGui.Components.Hud.HudLayout')
+local HudOptions = require('UI.HmGui.Components.Hud.HudOptions')
 local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
 local HudTurn = require('UI.HmGui.Components.Hud.HudTurn')
 local HudLayoutEditor = require('UI.HmGui.Views.MainMenu.HudLayoutEditor')
+local HudLayoutPanels = require('UI.HmGui.Views.MainMenu.HudLayoutPanels')
+local MenuStyle = require('UI.HmGui.Styles.MenuStyle')
 
 ---@class HudLayoutEditorTest: Application
 local HudLayoutEditorTest = Subclass("HudLayoutEditorTest", Application)
@@ -380,6 +384,8 @@ function HudLayoutEditorTest:onInit()
     item = HudProfile.item("radar", "combat")
     check(item.x == 1000 and item.y == 950, "hud.toml keeps a place")
     check(item.rotate == -30 and item.tiltBack == 12 and item.turnIn == 0, "and its turn")
+    check(HudLayoutPanels.inspectorBottom(HudOptions.MAX, true) <= MenuStyle.DESIGN_HEIGHT,
+        "the inspector fits the most options a mod's element can have, under its mod's line")
 
     os.remove(scratch)
     HudProfile.path, GameState.ui.hudPreset = realPath, realPreset

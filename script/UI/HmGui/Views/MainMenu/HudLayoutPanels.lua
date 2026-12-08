@@ -308,28 +308,47 @@ local function sameToggle(ctx, layout, id, w)
     label(ctx, PAD + 32, 336, w - 2 * PAD - 32, 30, "Same place in every mode", "regular", 17, C.text)
 end
 
----The size, text size and opacity sliders: Size for an element sized as a
----whole, Text for a line of text.
+-- Where the inspector's lower sections sit, below what the element is: SIZE
+-- AND ANGLE's six sliders, a pitch apart; then OPTIONS and the buttons, which
+-- with `HudOptions.MAX` options still end inside the design area
+-- (`inspectorBottom`)
+local SIZE_Y, PITCH = 376, 30
+local OPTIONS_Y = SIZE_Y + 26 + 6 * PITCH + 12
+local MOD_LINE, BUTTONS_H = 22, 96
+
+---The size, text size and opacity sliders, then the angles: Size for an
+---element sized as a whole, Text for a line of text; how far it's rotated,
+---tilted back and turned in.
 local function sizeSliders(ctx, ed, id, place, item)
     -- a slider for each of size and text size, on when the element declares it
     local def = HudElement.declaration(id)
     local bySize, byText = HudElement.field(def, "size") ~= nil, HudElement.field(def, "text") ~= nil
-    local lo, hi = HudLayout.MIN_SIZE, HudLayout.MAX_SIZE
-    slider(ctx, ed, 402, { id = "size", name = "Size", value = place.size, lo = lo, hi = hi, enabled = bySize,
+    local lo, hi, y = HudLayout.MIN_SIZE, HudLayout.MAX_SIZE, SIZE_Y + 26
+    slider(ctx, ed, y, { id = "size", name = "Size", value = place.size, lo = lo, hi = hi, enabled = bySize,
         toolTip = bySize and sliderTips.size or sliderTips.sizeOff })
-    slider(ctx, ed, 436, { id = "text", name = "Text", value = place.text, lo = lo, hi = hi, enabled = byText,
+    slider(ctx, ed, y + PITCH, { id = "text", name = "Text", value = place.text, lo = lo, hi = hi, enabled = byText,
         toolTip = byText and sliderTips.text or sliderTips.textOff })
-    slider(ctx, ed, 470, { id = "opacity", name = "Opacity", value = item.opacity, lo = HudLayout.MIN_OPACITY,
-        hi = HudLayout.MAX_OPACITY, enabled = true, toolTip = sliderTips.opacity })
+    slider(ctx, ed, y + 2 * PITCH, { id = "opacity", name = "Opacity", value = item.opacity,
+        lo = HudLayout.MIN_OPACITY, hi = HudLayout.MAX_OPACITY, enabled = true, toolTip = sliderTips.opacity })
+    for i, turn in ipairs({ { "rotate", "Rotate" }, { "tiltBack", "Tilt" }, { "turnIn", "Turn" } }) do
+        local turnId, limits = turn[1], HudElement.LIMITS[turn[1]]
+        slider(ctx, ed, y + (2 + i) * PITCH, { id = turnId, name = turn[2], value = place[turnId] or 0,
+            lo = limits[1], hi = limits[2], enabled = true, toolTip = sliderTips[turnId] })
+    end
 end
 
----The angle sliders: how far the element is rotated, tilted back and turned in.
-local function turnSliders(ctx, ed, place)
-    for i, turn in ipairs({ { "rotate", "Rotate" }, { "tiltBack", "Tilt" }, { "turnIn", "Turn" } }) do
-        local id, limits = turn[1], HudElement.LIMITS[turn[1]]
-        slider(ctx, ed, 538 + (i - 1) * 34, { id = id, name = turn[2], value = place[id] or 0, lo = limits[1],
-            hi = limits[2], enabled = true, toolTip = sliderTips[id] })
-    end
+--- Where the inspector's buttons start, for options `optionsH` high.
+local function buttonsY(optionsH)
+    return optionsH > 0 and OPTIONS_Y + 26 + optionsH + 8 or OPTIONS_Y
+end
+
+--- Where the inspector ends, in design pixels from the design area's top:
+--- for an element with `options` options, under its mod's line when `mod`.
+---@param options integer
+---@param mod boolean
+---@return number
+function HudLayoutPanels.inspectorBottom(options, mod)
+    return TOP + (mod and MOD_LINE or 0) + buttonsY(options * HudLayoutOptions.ROW) + BUTTONS_H
 end
 
 --- "MOD · <its mod> · <version>" for a mod's element, else nil.
@@ -363,9 +382,9 @@ local function inspector(ctx, ed, x)
     local def, place, item = HudElement.declaration(id), layout:place(id), layout:item(id)
     if not (def and place and item) then return end
     local mod, optionsH = modLine(id), HudLayoutOptions.height(id)
-    local top = mod and 22 or 0 -- the mod's line, under what the element is
-    local buttonsY = optionsH > 0 and 674 + optionsH + 8 or 648
-    local frame = { x = x, y = TOP, h = top + buttonsY + 96, title = def.name, font = "regular", size = 23 }
+    local top = mod and MOD_LINE or 0 -- the mod's line, under what the element is
+    local frame = { x = x, y = TOP, h = top + buttonsY(optionsH) + BUTTONS_H, title = def.name, font = "regular",
+        size = 23 }
     panel(ctx, frame, function(inner)
         if glyphButton(inner, w - PAD - 36, 8, 36, "close", true, false, nil) then ed.select(nil) end
         paragraph(inner, PAD, 62, w - 2 * PAD, 44, def.about, 16, SECTION)
@@ -382,17 +401,14 @@ local function inspector(ctx, ed, x)
         paragraph(body, PAD, 292, w - 2 * PAD, 42, offsetWords(place.anchor, across, down), 14, SECTION)
         sameToggle(body, layout, id, w)
 
-        section(body, 376, "SIZE")
+        section(body, SIZE_Y, "SIZE AND ANGLE")
         sizeSliders(body, ed, id, place, item)
 
-        section(body, 512, "ANGLE")
-        turnSliders(body, ed, place)
-
         if optionsH > 0 then
-            section(body, 648, "OPTIONS")
-            HudLayoutOptions.render(body, ed, id, layout.mode, 674, w)
+            section(body, OPTIONS_Y, "OPTIONS")
+            HudLayoutOptions.render(body, ed, id, layout.mode, OPTIONS_Y + 26, w)
         end
-        inspectorButtons(body, ed, id, buttonsY, w, optionsH > 0)
+        inspectorButtons(body, ed, id, buttonsY(optionsH), w, optionsH > 0)
     end)
 end
 
