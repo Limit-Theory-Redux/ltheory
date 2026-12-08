@@ -59,3 +59,21 @@ order, since LuaJIT hashes strings with a random seed. A seed always gives the s
 Only New Game (from the menu or `LTR_AUTOSTART`) runs the history by default; a scenario may set its
 own `historyYears` (0 plays the planned economy as it is). Test states start without one, and the
 economy testbeds run one when `LTHEORY_GENESIS_YEARS` asks.
+
+### The timelapse
+
+New Game shows the history as its loading view. `Genesis` runs the history through
+`Shared.History.Recorder`, which keeps a frame every `historyTimelapseEvery` years (5): each
+system's owner, the capitals, each system's stations and the wars on. `UI/HistoryTimelapse` plays
+the frames over `historyTimelapseSeconds` (30) on a `GalaxyMap` of the game's galaxy. Systems take
+their owner's colour, blended between frames; capitals are ringed and war fronts drawn red. The
+year, the leading faction's era (from the annals), the largest factions and a ticker of the notable
+events go round the map. A click, Space, Enter or Escape skips to the present, and a second one
+ends it.
+
+`LTheoryRedux:startGame` builds the galaxy, the star system, the player's ship and the history, then
+plays the timelapse while the game is paused and its handlers wait. The stations, the player's
+controller, the maps and the scenario (`finishStartGame`) follow when it is done. It plays only for
+a galaxy scenario started from New Game or `LTR_AUTOSTART`, with `historyTimelapse` on; test
+states and captures start straight away. `Testbeds/HistoryTimelapse` plays it on its own, and
+captures it.

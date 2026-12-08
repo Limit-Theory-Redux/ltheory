@@ -50,6 +50,11 @@ Config.gen = {
     -- present. 0 years plays the planned economy as it is.
     historyYears                     = 2000,
     historySystems                   = 200,
+    -- New Game plays the history's ownership timelapse (`UI/HistoryTimelapse`) while the game is built:
+    -- a frame every `historyTimelapseEvery` years, played over `historyTimelapseSeconds`.
+    historyTimelapse                 = true,
+    historyTimelapseEvery            = 5,
+    historyTimelapseSeconds          = 30,
 
     uniqueShips                      = true,
     shipRes                          = 8,

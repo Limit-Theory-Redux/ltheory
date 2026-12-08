@@ -164,6 +164,9 @@ GameState.gen = {
     economyDensity        = Config.gen.economyDensity,
     historyYears          = Config.gen.historyYears,
     historySystems        = Config.gen.historySystems,
+    historyTimelapse      = Config.gen.historyTimelapse,
+    historyTimelapseEvery = Config.gen.historyTimelapseEvery,
+    historyTimelapseSeconds = Config.gen.historyTimelapseSeconds,
     galaxy                = DeepClone(Config.gen.galaxy)
 }
 

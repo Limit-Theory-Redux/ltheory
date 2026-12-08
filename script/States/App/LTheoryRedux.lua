@@ -90,6 +90,7 @@ require('Shared.Generation.Nebula2')
 -- How a game starts (New Game's Scenario list)
 local Scenarios = require('Config.Scenarios')
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
+local HistoryTimelapse = require('UI.HistoryTimelapse')
 
 local rng = RNG.FromTime()
 
@@ -148,7 +149,7 @@ end
 ---@diagnostic disable-next-line: duplicate-set-field
 function LimitTheoryRedux:onInit()
     -- Expose the scene builder to the main menu (New Game button)
-    GameState.startGame = function(seed, scenario) self:startGame(seed, scenario, { newGame = true }) end
+    GameState.startGame = function(seed, scenario) self:startGame(seed, scenario, { newGame = true, timelapse = true }) end
 
     -- Presentation: borderless fullscreen with VSync off, unless user.ini says
     -- otherwise (exclusive mode forces a mode switch that lowers frame rates).
@@ -213,9 +214,14 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
         end
     end
     if autostart then
-        local seed = os.getenv('LTHEORY_CAPTURE') and tonumber(os.getenv('LTHEORY_CAPTURE_SEED'))
-        -- LTR_AUTOSTART is New Game without the menu; a test state's own start is not.
-        self:startGame(seed or self.autostartSeed or rng:get64(), autostart, { newGame = not self.autostartScenario })
+        local capture = os.getenv('LTHEORY_CAPTURE')
+        local seed = capture and tonumber(os.getenv('LTHEORY_CAPTURE_SEED'))
+        -- LTR_AUTOSTART is New Game without the menu, the history's timelapse included; a test state's
+        -- start is not New Game, and a capture goes straight into the game (Testbeds/HistoryTimelapse
+        -- captures the timelapse).
+        local newGame = not self.autostartScenario
+        self:startGame(seed or self.autostartSeed or rng:get64(), autostart,
+            { newGame = newGame, timelapse = newGame and not capture })
     else
         -- Menu phase: spawn a star system behind the menu (the legacy
         -- GameView background path is gone; the modern pipeline renders it).
@@ -426,13 +432,13 @@ end
 
 --- Start a game: the scenario's star system (ruleset-driven generation, then
 --- materialization of planets/rings/belts), the player's ship, the stations
---- and the scenario's own things; then the systems that run it.
+--- and the scenario's own things; then the systems that run it. With `timelapse` (New Game), the
+--- history's ownership timelapse (`UI/HistoryTimelapse`) plays once the history has run, and the
+--- rest of the start (`finishStartGame`) waits until it is done or skipped.
 ---@param seed integer|nil nil = a random seed
 ---@param scenario Scenario|nil nil = the default scenario
----@param seed integer|nil
----@param scenario table|nil
----@param options { newGame: boolean|nil }|nil `newGame`: a New Game, which runs the universe's history
----(`GenConfig.historyYears`) unless the scenario sets its own `historyYears`
+---@param options { newGame: boolean|nil, timelapse: boolean|nil }|nil `newGame`: a New Game, which runs
+---the universe's history (`GenConfig.historyYears`) unless the scenario sets its own `historyYears`
 function LimitTheoryRedux:startGame(seed, scenario, options)
     setGameScale()
     GameState:SetState(Enums.GameStates.InGame)
@@ -465,8 +471,22 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     self.weaponCombat = WeaponCombatSystem(self.world)
     RenderCoreSystem:setDebugPhysics(self.world)
 
-    self:buildScene()
+    self:buildScene(options and options.timelapse)
+    -- After the star system: a system that draws its own star gets no sun baked into the nebula.
     self:createSkybox()
+    if self.historyTimelapse then
+        -- The timelapse is the loading view: the game's systems wait, frozen, until it is done.
+        GameState:Pause()
+        CursorManager:free()
+        return
+    end
+    self:finishStartGame()
+end
+
+--- The rest of `startGame`, after the scene was built (and its history's timelapse played): the
+--- stations, the player's controller, the maps and the scenario.
+function LimitTheoryRedux:finishStartGame()
+    self:populateScene()
 
     -- Player controller owns camera modes, input routing, and ship reference
     local orbit = Config.game.orbitCamera
@@ -511,8 +531,11 @@ function LimitTheoryRedux:createSkybox()
     self.skybox = Skybox.Create(self.seed, self.starEntity ~= nil)
 end
 
---- The star system, the player's ship and the stations, from the scenario.
-function LimitTheoryRedux:buildScene()
+--- The star system, the player's ship and the universe's history, from the scenario; the stations
+--- follow (`populateScene`). With `timelapse`, a galaxy's history is recorded for its timelapse
+--- (`self.historyTimelapse`), when New Game's settings ask for it.
+---@param timelapse boolean|nil
+function LimitTheoryRedux:buildScene(timelapse)
     self.sceneEntities = {}
     self.sceneConstructs = {}
     -- What the spawner makes (stations, ore fields, AI ships) is labelled like the scene's own things.
@@ -538,17 +561,53 @@ function LimitTheoryRedux:buildScene()
     -- The player owns the ship, with an account and a hold (doc/script/player.md).
     PlayerManager:begin(self.playerShip)
     self.stations = {}
-    if self.scenario.stations ~= false then
-        -- The system's planned economy, at the New Game density; plain stations when it has none.
-        local density = self.scenario.economyDensity or GameState.gen.economyDensity or 0
+    self.historyTimelapse = nil
+    local density = self:economyDensity()
+    if density then
         -- The universe's history first, which seeds the planned economy from its present: New Game's
         -- length unless the scenario sets one; none for a test's own start.
         local years = self.scenario.historyYears or (self.newGame and GameState.gen.historyYears) or 0
         if years > 0 and density > 0 then
-            require("Modules.History").Genesis:seed(self.seed, years, GameState.gen.historySystems or 200, self.galaxy)
+            local gen = GameState.gen
+            local every = timelapse and self.galaxy and gen.historyTimelapse and gen.historyTimelapseEvery or nil
+            local Genesis = require("Modules.History").Genesis
+            Genesis:seed(self.seed, years, gen.historySystems or 200, self.galaxy, every)
+            local last = Genesis.last
+            if last and last.frames then
+                self.historyTimelapse = HistoryTimelapse(self.galaxy, last.model, last.frames, last.annals,
+                    { seconds = gen.historyTimelapseSeconds })
+            end
         end
-        if not SpawnerSystem:populate(self.planets, density) then self:spawnStations() end
     end
+end
+
+--- The share of the system's planned economy the game spawns: the scenario's, else New Game's; nil
+--- for a scenario without stations.
+---@return number|nil
+function LimitTheoryRedux:economyDensity()
+    if self.scenario.stations == false then return nil end
+    return self.scenario.economyDensity or GameState.gen.economyDensity or 0
+end
+
+--- The stations of the scene `buildScene` built: the system's planned economy at its density
+--- (`economyDensity`), seeded by its history; plain stations when it has none.
+function LimitTheoryRedux:populateScene()
+    local density = self:economyDensity()
+    if density and not SpawnerSystem:populate(self.planets, density) then self:spawnStations() end
+end
+
+--- The history's timelapse while it plays as New Game's loading view: a click or a key skips to the
+--- present, and the start goes on once it is done.
+---@param dt number Real seconds
+function LimitTheoryRedux:updateHistoryTimelapse(dt)
+    local timelapse = self.historyTimelapse
+    timelapse:handleInput()
+    -- The first frame's time includes the history itself.
+    timelapse:update(math.min(dt, 0.1))
+    if not timelapse.done then return end
+    self.historyTimelapse = nil
+    self:finishStartGame()
+    GameState:Unpause()
 end
 
 --- Run the scenario's setup (after the scene and the player controller exist).
@@ -1050,6 +1109,12 @@ end
 
 ---@param data EventData
 function LimitTheoryRedux:onRender(data)
+    if self.historyTimelapse then
+        self:immediateUI(function()
+            self.historyTimelapse:draw(0, 0, Window:width(), Window:height())
+        end)
+        return
+    end
     if not self.playerShip then
         -- Menu phase: the background star system renders through the modern
         -- core first; the HmGui pages draw on top via Gui:draw below.
@@ -1184,6 +1249,10 @@ function LimitTheoryRedux:onInput(data)
     self.realDt = realDt
 
     if self:handleAppInput() then return end
+    if self.historyTimelapse then
+        self:updateHistoryTimelapse(realDt)
+        return
+    end
 
     -- Regenerate waits a few frames between tearing down and building
     if self.rebuildInFrames then
@@ -1362,7 +1431,7 @@ end
 --- PreSim: bookkeeping, then the writers of the ships' control input.
 ---@param data EventData
 function LimitTheoryRedux:onPreSim(data)
-    if not self.playerShip then return end
+    if not self.playerShip or self.historyTimelapse then return end
     local dt = data:deltaTime()
 
     AsteroidFieldSystem:update(dt, self.beltEntities, self.world, self.playerShip)
@@ -1409,7 +1478,7 @@ end
 --- ships are actuated from their control input, then physics steps.
 ---@param data EventData
 function LimitTheoryRedux:onSim(data)
-    if not self.playerShip then return end
+    if not self.playerShip or self.historyTimelapse then return end
     local dt = data:deltaTime()
 
     -- Static star system: skip orbital motion so bodies stay at their
@@ -1444,7 +1513,7 @@ end
 
 ---@param data EventData
 function LimitTheoryRedux:onPostSim(data)
-    if not self.playerShip then return end
+    if not self.playerShip or self.historyTimelapse then return end
     -- Projectiles, beams, expired effect lights
     self.weaponCombat:postUpdate(data:deltaTime())
     -- Explosions age, and go when they are done
@@ -1480,6 +1549,7 @@ function LimitTheoryRedux:finishRegenerate()
     self.rng = RNG.Create(self.seed)
     self:attachNavigation()
     self:buildScene()
+    self:populateScene()
     self.player:setShip(self.playerShip)
     UIViewInGame:setPlayer(self.player)
     self:setupScenario()
