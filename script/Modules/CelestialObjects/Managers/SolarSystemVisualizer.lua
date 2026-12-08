@@ -488,6 +488,7 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     local ringProfileCmp = entity:get(CelestialComponents.AsteroidProfile)
     local ringProfile = AsteroidMeshPool.profile(ringProfileCmp and ringProfileCmp:getProfile())
     local lodMesh = AsteroidMeshPool:beltSet(ringProfile, seed)
+    FrameScheduler:checkpoint()
     local beltCfg = Config.render.belt
     local beltCount = Math.Clamp(math.floor(density * beltCfg.ringMax), beltCfg.ringMin, beltCfg.ringMax)
     local asteroids = AsteroidBeltRenderer.generateBeltAsteroids({
@@ -502,7 +503,9 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     })
     -- Ore along the ring, from its composition and profile
     local ringComp = entity:get(CelestialComponents.Composition)
+    FrameScheduler:checkpoint()
     AsteroidOre.assignBelt(asteroids, ringComp and ringComp:getComposition(), seed, ringProfile.ore)
+    FrameScheduler:checkpoint()
     beltEntity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh, tiltRad))
     local beltRenderCmp = beltEntity:get(RenderComp)
     if not beltRenderCmp then

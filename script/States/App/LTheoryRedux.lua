@@ -137,6 +137,18 @@ local SceneConfig = {
 local REBUILD_DELAY_FRAMES = 4
 
 local function releaseGpuMemory()
+    if FrameScheduler:inTask() then
+        -- In a task (a load, New Game), the two cycles run a slice at a time between frames: with
+        -- a large world in the heap (its rings' rocks), a full collection takes most of a second.
+        for _ = 1, 2 do
+            for _ = 1, 100000 do
+                local finished = collectgarbage('step', 256)
+                FrameScheduler:checkpoint()
+                if finished then break end
+            end
+        end
+        return
+    end
     collectgarbage('collect')
     collectgarbage('collect') -- the second pass runs the finalizers queued by the first
 end
