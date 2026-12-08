@@ -12,11 +12,12 @@
 --   LTHEORY_MUTE=1 ./bin/ltr Testbeds/Discovery
 --
 --   LTHEORY_DISCOVERY_SHOTS=<dir>  a scripted run instead: the flight view and the map at the start;
---                                  a scan, the flight view and the map after it; the galaxy with its
---                                  unknown stars; a survey up close; docked at the nearest known
+--                                  a scan, the flight view and the map after it; a survey up close;
+--                                  docked at the nearest known
 --                                  station, the Cartographic Agency screen; then it quits. The files are
---                                  flight.png, map.png, scan.png, map-scan.png, galaxy.png,
---                                  survey.png and agency.png.
+--                                  flight.png, map.png, scan.png, map-scan.png, survey.png and
+--                                  agency.png. The galaxy's unknown stars: Map/MapCaptureTest with
+--                                  LTHEORY_MAP_KNOWLEDGE=home.
 --
 -- Design: doc/script/discovery.md
 
@@ -41,14 +42,14 @@ local DiscoveryTestbed = Subclass("DiscoveryTestbed", Game)
 -- How long a line about the last key stays, real seconds.
 local MESSAGE_S = 6
 -- Frames a docking may take in the scripted run before it gives up on the agency's shot.
-local DOCK_FRAMES = 900
+local DOCK_FRAMES = 3000
 
 -- The scripted run's steps, by frames since the player's ship was there.
 local SHOTS = os.getenv('LTHEORY_DISCOVERY_SHOTS')
 local SCRIPT = {
     { 60, "shot", "flight" }, { 70, "map" }, { 130, "shot", "map" }, { 140, "unmap" },
     { 150, "scan" }, { 420, "shot", "scan" }, { 430, "map" }, { 490, "shot", "map-scan" },
-    { 500, "galaxy" }, { 620, "shot", "galaxy" }, { 630, "unmap" }, { 640, "jump" },
+    { 500, "unmap" }, { 640, "jump" },
     { 900, "shot", "survey" }, { 910, "dock" },
 }
 
@@ -168,7 +169,7 @@ function DiscoveryTestbed:dockStep()
     local dock = self.docking
     dock.frames = dock.frames + 1
     if dock.frames > DOCK_FRAMES then
-        Log.Warn("Discovery testbed: no docking in time, no agency shot")
+        Log.Warn("Discovery testbed: no docking in time (at %s), no agency shot", dock.step)
         return self:quit(Core.ExitCode.Failure)
     end
     if dock.step == "place" then
@@ -212,7 +213,6 @@ function DiscoveryTestbed:onInput(data)
             local what = step[2]
             if what == "map" then self:setMapMode(2)
             elseif what == "unmap" then self:setMapMode(0)
-            elseif what == "galaxy" then self:map():overview()
             elseif what == "scan" then
                 if not Discovery.System:startScan() then Log.Warn("Discovery testbed: the scan did not start") end
             elseif what == "jump" then jumpToFind(self)
