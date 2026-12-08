@@ -50,6 +50,13 @@ function HudShare.folder()
     return Config.paths.files .. "hud/"
 end
 
+--- `path` as the player's system writes it: with backslashes on Windows.
+---@param path string
+---@return string
+function HudShare.shownPath(path)
+    return jit.os == "Windows" and (path:gsub("/", "\\")) or path
+end
+
 --- The file an export called `name` is saved as: its letters, digits, spaces,
 --- "-" and "_" (the rest as "_"), with ".toml".
 ---@param name string

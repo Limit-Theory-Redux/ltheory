@@ -128,7 +128,7 @@ function HudExportDialog.save()
     if not d.open or HudExportDialog.problem() then return nil end
     local path = HudShare.save(d.name, HudExportDialog.picked(), d.switching)
     if path then
-        d.status, d.bad = "Saved: " .. path:gsub("/", "\\"), false
+        d.status, d.bad = "Saved: " .. HudShare.shownPath(path), false
     else
         d.status, d.bad = "It couldn't be saved: the log says why.", true
     end

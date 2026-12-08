@@ -353,7 +353,7 @@ local function render(ctx)
     fromList(ctx)
     pasteButton:render(ctx)
     Draw.label(ctx, FIELD_X + 186, PASTE_Y, "or drop a .toml file on the game window", 19, C.dim, 38, "regular")
-    Draw.label(ctx, FIELD_X, FOLDER_Y, "The HUD folder: " .. HudShare.folder():gsub("/", "\\"), 17, C.dim, 30,
+    Draw.label(ctx, FIELD_X, FOLDER_Y, "The HUD folder: " .. HudShare.shownPath(HudShare.folder()), 17, C.dim, 30,
         "regular")
     take(ctx)
     notes(ctx, y.notes)
