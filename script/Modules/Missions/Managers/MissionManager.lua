@@ -182,14 +182,21 @@ local function itemName(id)
     return def and def.name or tostring(id)
 end
 
----A line with its `{role}` names filled in from the mission's roles, and `{role}`, `{item}`,
----`{units}` and `{action}` from `step`.
+---A line with its `{role}` names filled in from the mission's roles, `{role.prop}` with a property of
+---a role (its kind's), and `{role}`, `{item}`, `{units}` and `{action}` from `step`.
 ---@param view MissionView
 ---@param template string
 ---@param step table|nil
 ---@return string
 function MissionManager:fill(view, template, step)
-    return (template:gsub("{(%w+)}", function(word)
+    return (template:gsub("{([%w%.]+)}", function(word)
+        local name, prop = word:match("^(%w+)%.(%w+)$")
+        if name then
+            local thing, kind = view.ctx.roles[name], view.ctx.kinds[name]
+            local p = kind and kind.props[prop]
+            local value = thing ~= nil and p and kind.exists(thing) and p.get(thing, view.ctx)
+            return value ~= nil and value ~= false and tostring(value) or nameOfThing(view.ctx, name)
+        end
         if step and word == "role" and step.role then return nameOfThing(view.ctx, step.role) end
         if step and word == "item" then return itemName(step.item) end
         if step and word == "units" then return tostring(step.units or 1) end

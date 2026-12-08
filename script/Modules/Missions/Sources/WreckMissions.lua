@@ -31,7 +31,7 @@ local function unitsToTake(ctx)
 end
 
 MissionDefs.register({
-    id = "WreckLead", source = "lead", title = "The loss of {wreck}",
+    id = "WreckLead", source = "lead", title = "The loss of {wreck.shipName}",
     text = "Its log tells what it carried and who killed it.",
     roles = {
         { name = "wreck", keep = true, select = { kind = "wreck", where = { { "hasLog" } } } },

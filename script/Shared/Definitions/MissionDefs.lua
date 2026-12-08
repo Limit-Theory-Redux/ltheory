@@ -20,7 +20,7 @@
 ---@class MissionKindDefinition
 ---@field id string
 ---@field source "tutorial"|"lead"|"contract" What offers it
----@field title string Its name, with `{role}` names filled in
+---@field title string Its name, with `{role}` names and `{role.prop}` properties filled in
 ---@field text string|nil What it is about, the same way
 ---@field roles QueryRole[] What it needs from the world; a role the source gives (the wreck it heard of) is bound already
 ---@field steps MissionStepSpec[]
