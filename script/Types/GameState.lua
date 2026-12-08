@@ -164,6 +164,7 @@ GameState.gen = {
     economyDensity        = Config.gen.economyDensity,
     historyYears          = Config.gen.historyYears,
     historySystems        = Config.gen.historySystems,
+    historySettleDifficulty = Config.gen.historySettleDifficulty,
     historyTimelapse      = Config.gen.historyTimelapse,
     historyTimelapseEvery = Config.gen.historyTimelapseEvery,
     historyTimelapseSeconds = Config.gen.historyTimelapseSeconds,

@@ -31,7 +31,10 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 ---@field stretch number|nil The side view's height scale (default 1)
 ---@field highlight integer|nil A system to ring (default the galaxy's start; false for none)
 ---@field size (fun(system: GalaxySystem): number)|nil A scale for each system's size (1: as drawn)
----@field marker (fun(system: GalaxySystem): string|nil)|nil "capital" for a dot inside a ring
+---@field marker (fun(system: GalaxySystem): string|nil)|nil "capital" (a dot inside a ring) or "ring"
+---@field ring (fun(system: GalaxySystem): number|nil, number, number, number)|nil r, g, b, a of a wide ring
+--- round the system, outside a marker's; nil for none
+---@field label (fun(system: GalaxySystem): string|nil)|nil A name to write next to the system
 ---@field haze boolean|nil A soft glow of the galaxy behind its systems: wide faint lights over cells of
 --- nearby systems, stronger the more systems a cell holds, cool at the thin rim and warm in the core
 ---@field glow boolean|nil A soft halo round each dot, brighter where the galaxy is dense
@@ -321,7 +324,7 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
     local screenX, screenY, sizes = self.screenX, self.screenY, self.sizes
     local highlight = options.highlight
     if highlight == nil then highlight = graph.start end
-    local all = options.marker ~= nil
+    local all = options.marker ~= nil or options.label ~= nil or options.ring ~= nil
     local function place(i)
         local s = graph.systems[i]
         local x, y, near = project(xs[i], ys[i], zs and zs[i])
@@ -342,6 +345,13 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
     for i, s in ipairs(graph.systems) do
         if not all and i ~= highlight then goto continue end
         local x, y, size = screenX[i], screenY[i], sizes[i]
+        if options.ring then
+            local rr, rg, rb, ra = options.ring(s)
+            if rr then
+                local ring = math.max(size, 3) * 1.6
+                Imm.Shape(Shape.Ring, x - ring * 3, y - ring * 3, ring * 6, ring * 6, paint(ink, rr, rg, rb, ra or 1), ring * 2.4)
+            end
+        end
         local marker = options.marker and options.marker(s)
         if i == highlight or marker then
             local ring = math.max(size, 3)

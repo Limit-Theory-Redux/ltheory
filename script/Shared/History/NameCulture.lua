@@ -126,6 +126,13 @@ function NameCulture:factionName(rng)
     return string.format("the %s %s", self:word(rng, rng:getInt(1, 2)), self.polity)
 end
 
+---A faction's name without its article, for labels and lists: "Varn Compact".
+---@param name string
+---@return string
+function NameCulture.shortName(name)
+    return (name:gsub("^the ", ""))
+end
+
 ---A person's name: a given name and a family name.
 ---@param rng RNG
 ---@param family string|nil Their family's name (a dynasty keeps it)

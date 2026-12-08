@@ -50,6 +50,9 @@ Config.gen = {
     -- present. 0 years plays the planned economy as it is.
     historyYears                     = 2000,
     historySystems                   = 200,
+    -- How hard the history finds it to settle a new system (poor, dangerous and far ones are hardest):
+    -- 1 as calibrated, more leaves more of the galaxy uncivilized, less civilizes more.
+    historySettleDifficulty          = 1.0,
     -- New Game plays the history's ownership timelapse (`UI/HistoryTimelapse`) while the game is built:
     -- a frame every `historyTimelapseEvery` years, played over `historyTimelapseSeconds`.
     historyTimelapse                 = true,

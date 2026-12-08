@@ -105,7 +105,7 @@ function Annals:findEras()
             eras[#eras].to = census[i].year
         end
         -- The census stops before the end; the last era runs on to it, or to now while the faction lives.
-        eras[#eras].to = faction.ended or model.year
+        eras[#eras].to = faction.fell or model.year
         self.eras[id] = eras
     end
     -- Events under the eras of the factions they concern: notable ones listed, minor ones counted.
