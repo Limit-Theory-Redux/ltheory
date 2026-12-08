@@ -2,9 +2,10 @@
 #include deferred
 #include gamma
 
-// The throat's frame in the world, set at the top of `main`: the origin's sky is the game's own skybox
-// (its nebula, `envMap`, the system the ship left) seen through the throat's lensing, with the made-up
-// stars over it that streak as the ship closes in.
+// The frame the origin's sky is seen in, set at the top of `main`: the origin's sky is the game's own
+// skybox (its nebula, `envMap`, the system the ship left, kept to the end of the lane) seen through the
+// throat's lensing, in the frame the lane had as it began (the lane turning later, at the arrival gate,
+// does not turn it), with the made-up stars over it that streak as the ship closes in.
 vec3 laneX;
 vec3 laneY;
 vec3 laneZ;
@@ -20,8 +21,9 @@ vec3 laneToWorld(vec3 s) {
    (include/wormhole_sky) drawn behind everything in the direction the lane runs, so the player's ship
    flies at it under its travel drive. Unlit, in HDR: the scene's bloom and tone mapping take it from
    here, so its rim and the destination's star glow as the scene's lights do.
-   Through the portal (`lanePortal`) it is a shell round the eye instead, at the depth it is given, with
-   the throat cut out: the scene shows through the throat and nowhere else. */
+   Once the next system is built (`lanePortal`) it is a shell round the eye instead, at the depth it is
+   given, that hides the scene behind it while the scene is drawn the first time; through the portal
+   the throat is cut out of it: the scene shows through the throat and nowhere else. */
 
 // The lane's values ride in the draw block's free slots (`drawUser`), the block a pass's `alloc`
 // binds in group 2.
@@ -31,7 +33,9 @@ vec3 laneToWorld(vec3 s) {
 #define laneUp    (drawUser[2])  // xyz: up across it (world)
 #define laneSkies (drawUser[3])  // x: the origin sky's seed; y: the destination's; z: brightness
 #define laneStar  (drawUser[4])  // rgb: the destination star's colour; a: its brightness
-#define lanePortal (drawUser[5]) // x: 1 through the portal; y: the shell's distance (game units); z: seconds since it opened; w: the throat (radians), the gate's ring as the eye sees it
+#define laneEnv    (drawUser[6])  // xyz: the lane's axis as it began (world, unit)
+#define laneEnvUp  vec3(drawUser[1].w, drawUser[2].w, drawUser[3].w) // up across the lane as it began
+#define lanePortal (drawUser[5]) // x: 0 at the far plane, 0.5 a shell, 1 a shell with the throat cut out (the portal); y: the shell's distance (game units); z: seconds since the portal opened; w: the throat (radians) through the portal, the gate's ring as the eye sees it
 
 void main() {
   vec3 V = normalize(vertPos);
@@ -40,9 +44,9 @@ void main() {
   vec3 y = cross(z, x);
   // A slow roll round the axis.
   float roll = laneTime.x * 0.05;
-  laneX = x;
-  laneY = y;
-  laneZ = z;
+  laneZ = normalize(laneEnv.xyz);
+  laneX = normalize(cross(laneEnvUp, laneZ));
+  laneY = cross(laneZ, laneX);
   laneRoll = roll;
   vec3 d = vec3(dot(V, x), dot(V, y), dot(V, z));
   d.xy = mat2(cos(roll), -sin(roll), sin(roll), cos(roll)) * d.xy;
@@ -53,14 +57,15 @@ void main() {
   float leave = laneTime.w;
   float throat = (0.045 + 0.30 * pow(progress, 1.7)) * open + leave * leave * 3.2;
   // Through the portal the throat is the arrival gate's ring, as wide as the eye sees it.
-  if (lanePortal.x > 0.5) throat = lanePortal.w;
+  bool shell = lanePortal.x > 0.25;
+  bool portal = lanePortal.x > 0.75;
+  if (portal) throat = lanePortal.w;
   // The stars only start to stream once the throat has opened: from still, as the drive engages.
   float streak = (0.15 + 0.65 * progress) * smoothstep(0.2, 1.0, laneTime.z) + 0.6 * leave;
   float jitter = wsHash31(vec3(gl_FragCoord.xy, fract(t * 7.0) * 61.0));
   // Through the portal the throat is a hole: the scene behind it (the new system, the arrival gate's
   // mouth filling the throat) shows through, and the sky is a shell round the eye that hides the
   // scene everywhere else.
-  bool portal = lanePortal.x > 0.5;
   if (portal && acos(clamp(d.z, -1.0, 1.0)) < throat * 0.96) discard;
   vec3 c = wormholeSky(d, throat, t, streak, laneSkies.xy, laneStar, jitter) * laneSkies.z;
   // The flash round the rim as the throat opens onto the new system.
@@ -73,7 +78,7 @@ void main() {
 
   setAlbedo(c);
   setAlpha(1.0);
-  if (portal) {
+  if (shell) {
     // The shell at `lanePortal.y` along the view ray, in the scene's logarithmic depth.
     float D = lanePortal.y;
     vec4 clip = mProj * vec4((mView * vec4(V * D, 0.0)).xyz, 1.0);

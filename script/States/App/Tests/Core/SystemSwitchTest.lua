@@ -65,6 +65,8 @@ function SystemSwitchTest:captureTick()
     local path = self.shot
     self.shot = nil
     self:captureSave(path)
+    -- The test's own capture (reading the frame back, writing it out) is not the jump's frame.
+    self.lastFrame = Engine:getTime()
     -- Where the view is, for a shot that looks wrong: the eye's distance from the ship and the view's width.
     local CameraManager = require('Modules.Cameras.Managers.CameraManager')
     local eye, apart = CameraManager:getEye(), -1
