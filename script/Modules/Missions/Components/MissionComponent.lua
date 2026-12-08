@@ -5,18 +5,19 @@ local Component = require("Core.ECS.Component")
 ---its steps.
 ---@class MissionComponent: Component
 ---@field kind string A `MissionDefs` id
----@field source string "tutorial", "lead" or "contract"
+---@field source string "tutorial", "lead", "contract" or "discovery"
 ---@field keyId integer|nil The entity it came from (a wreck, a contract's project), so one thing makes one mission
 ---@field keyName string|nil Or what else it came from (a tutorial's id)
 ---@field seed integer What its roles were bound with
 ---@field bound table<string, { kind: string, id: integer|nil, key: integer|nil }> Its bound roles: an entity's id, or another thing's key
 ---@field steps table[] Its steps, in order: a `MissionStepSpec` with its arguments read, plus `done` and the step kind's state
 ---@field current integer The step being done
----@field status string "active", "complete", "closed", "cold", "skipped", "dropped" or "failed"
+---@field status string "active", "complete", "closed", "cold", "skipped", "dropped", "failed" or "lapsed"
 ---@field causes table[] What made it (a lead's loss record...), shown with it
 ---@field startedAt number Simulated seconds
 ---@field endedAt number|nil
 ---@field title string|nil Its title as it read when it ended (its roles are let go then)
+---@field farS number|nil Seconds its range role has been out of range while untaken (not saved)
 ---@overload fun(self: MissionComponent, spec: table): MissionComponent subclass internal
 ---@overload fun(spec: table): MissionComponent subclass external
 local MissionComponent = Subclass("MissionComponent", Component, function(self, spec)

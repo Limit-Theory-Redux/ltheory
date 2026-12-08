@@ -275,6 +275,83 @@ MissionSteps.register("Contract", {
     text = "Complete the contract",
 })
 
+-- Discovery (doc/script/discovery.md) ------------------------------------------------------------------
+
+local function knowledge() return require("Modules.Discovery.Managers.Knowledge") end
+local function discoveryLevel(name) return require("Shared.Definitions.DiscoveryDefs").levelOf(name) end
+local function now() return require("Modules.Economy.Systems.MarketplaceSystem"):now() end
+
+-- What the player knows of a role reached `level` ("surveyed" by default): the player stayed near it
+-- (or mapped it, which examines a signal). Done at once with discovery off.
+MissionSteps.register("Survey", {
+    events = { "Discovered" },
+    heard = function(step, view, _, e)
+        return isRole(view, step.role, e.entity) and e.level >= discoveryLevel(step.level or "surveyed") and "done" or nil
+    end,
+    check = function(step, view)
+        local thing, kind = MissionSteps.thing(view, step.role), view.ctx.kinds[step.role]
+        if thing == nil or not kind then return nil end
+        return QueryKinds.knownLevel(kind.name, thing) >= discoveryLevel(step.level or "surveyed") and "done" or nil
+    end,
+    progress = function(step, view)
+        local thing, f = require("Modules.Discovery.Systems.DiscoverySystem"):surveyState()
+        local mine = MissionSteps.thing(view, step.role)
+        return thing and mine and thing.entity and thing.entity.id == mine.id and f or nil
+    end,
+    -- A thing only detected is marked as the area it may be in, not where it is.
+    mark = function(step, view)
+        local thing = MissionSteps.thing(view, step.role)
+        local id = thing ~= nil and thing.id or nil
+        local record = id and knowledge():recordOf("entity", id)
+        local fuzz = record and record.level == discoveryLevel("detected") and record.fuzz
+        local at = fuzz and MissionSteps.positionOf(view, step.role)
+        if at then return { position = Position(at.x + fuzz.x, at.y + fuzz.y, at.z + fuzz.z), radius = fuzz.r } end
+        return markRole(step, view)
+    end,
+    text = "Survey {role}",
+})
+
+-- The player swept the system with a scan since the step began.
+MissionSteps.register("Scan", {
+    events = { "SystemScanned" },
+    prepare = function(step) step.since = now() end,
+    heard = function() return "done" end,
+    check = function(step)
+        local scan = knowledge().scan
+        return scan and scan.at >= (step.since or 0) and "done" or nil
+    end,
+    roles = function() return {} end,
+    text = "Scan the system",
+})
+
+-- The player located `count` signals (1 by default) since the step began.
+local function signalsLocatedSince(since)
+    local n, located = 0, discoveryLevel("located")
+    for _, record in pairs(knowledge():all("entity")) do
+        if record.what == "signal" and record.level >= located and record.at >= since and record.how ~= "start" then n = n + 1 end
+    end
+    return n
+end
+MissionSteps.register("Resolve", {
+    events = { "Discovered" },
+    prepare = function(step) step.since = now() end,
+    heard = function(step) return signalsLocatedSince(step.since or 0) >= (step.count or 1) and "done" or nil end,
+    check = function(step) return signalsLocatedSince(step.since or 0) >= (step.count or 1) and "done" or nil end,
+    progress = function(step) return math.min(1, signalsLocatedSince(step.since or 0) / (step.count or 1)) end,
+    roles = function() return {} end,
+    text = "Locate {count} signals",
+})
+
+-- The player sold exploration data at a role's cartographics desk (at any station without a role).
+MissionSteps.register("SellData", {
+    events = { "DataSold" },
+    heard = function(step, view, _, e)
+        return (not step.role or isRole(view, step.role, e.station)) and "done" or nil
+    end,
+    mark = markRole,
+    text = "Sell the data at {role}",
+})
+
 -- The player used `action` (a key's action or a screen, reported as `PlayerUsed`).
 MissionSteps.register("Use", {
     events = { "PlayerUsed" },

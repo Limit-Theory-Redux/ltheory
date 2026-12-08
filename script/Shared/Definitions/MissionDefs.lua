@@ -19,13 +19,21 @@
 
 ---@class MissionKindDefinition
 ---@field id string
----@field source "tutorial"|"lead"|"contract" What offers it
+---@field source "tutorial"|"lead"|"contract"|"discovery" What offers it
 ---@field title string Its name, with `{role}` names and `{role.prop}` properties filled in
 ---@field text string|nil What it is about, the same way
 ---@field roles QueryRole[] What it needs from the world; a role the source gives (the wreck it heard of) is bound already
 ---@field steps MissionStepSpec[]
 ---@field stepDone fun(view: MissionView, index: integer): MissionStepSpec[]|nil Steps to add after step `index` once it is done
 ---@field lost string|nil Its outcome when a role a step still needs is gone: "cold" (a lead, a tutorial) or "failed" (a contract)
+---@field range MissionRange|nil How far its role may be before an untaken mission lapses
+
+---@class MissionRange
+---@field role string The role whose distance from the player's ship counts
+---@field offer number How far (a fraction of the system's reach) it may be from the player's ship
+---@field graceS number|nil Seconds it may be farther before the mission lapses (60 by default)
+---A mission is taken once the player tracks it or does a step of it: a taken one never lapses. An
+---untaken one whose role is farther than `offer` for `graceS` ends as "lapsed", quietly.
 
 ---@class MissionDefs
 local MissionDefs = {}
@@ -33,14 +41,15 @@ local MissionDefs = {}
 ---@type table<string, MissionKindDefinition>
 local kinds = {}
 
-local SOURCES = { tutorial = true, lead = true, contract = true }
+local SOURCES = { tutorial = true, lead = true, contract = true, discovery = true }
 
 ---Adds a mission kind.
 ---@param def MissionKindDefinition
 ---@return MissionKindDefinition
 function MissionDefs.register(def)
     assert(def.id and not kinds[def.id], "MissionDefs: a kind needs an id not registered already")
-    assert(SOURCES[def.source], "MissionDefs: " .. def.id .. " has no source (tutorial, lead or contract)")
+    assert(SOURCES[def.source], "MissionDefs: " .. def.id .. " has no source (tutorial, lead, contract or discovery)")
+    assert(not def.range or (def.range.role and def.range.offer), "MissionDefs: " .. def.id .. ": a range needs a role and an offer")
     assert(def.title and def.roles and def.steps and #def.steps > 0, "MissionDefs: " .. def.id .. " needs a title, roles and steps")
     local problem = require("Shared.Query.Query").check(def.roles)
     assert(not problem, "MissionDefs: " .. def.id .. ": " .. tostring(problem))
