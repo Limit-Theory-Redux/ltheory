@@ -666,6 +666,9 @@ local function verdict(ctx, y)
             text = text .. " Right now it is " .. tostring(holds) .. "."
         end
         lines[#lines + 1] = { GOOD, "check", text }
+        if HudFeeds.ship and not HudFeeds.sensor and conditionDot(d.text) == SENSOR then
+            lines[#lines + 1] = { WARN, "warn", "Your ship has no sensor: what this reads of one has no value." }
+        end
     end
     for _, w in ipairs(k.warnings) do lines[#lines + 1] = { WARN, "warn", w } end
     for i = 1, math.min(#lines, MESSAGES) do
