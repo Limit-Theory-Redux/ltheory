@@ -46,6 +46,7 @@ local LensFlareSystem          = require('Modules.Rendering.Systems.LensFlareSys
 local WorldLabelRenderSystem   = require('Modules.UI.Systems.WorldLabelRenderSystem')
 local RouteOverlayRenderSystem = require('Modules.UI.Systems.RouteOverlayRenderSystem')
 local MissionRenderSystem      = require('Modules.UI.Systems.MissionRenderSystem')
+local DiscoveryRenderSystem    = require('Modules.UI.Systems.DiscoveryRenderSystem')
 local MapMissions              = require('Modules.Map.MapMissions')
 local DrawEx                   = require('UI.DrawEx')
 local ScreenProjection         = require('Shared.Helpers.ScreenProjection')
@@ -84,6 +85,7 @@ require('Modules.Player.Systems.PlayerOperationsSystem')
 local _                        = require('Modules.Player.Systems.PlayerContractSystem') -- the player's security contracts
 local _                        = require('Modules.Player.Systems.PlayerFinancesSystem') -- the player's book
 local MissionSystem            = require('Modules.Missions').System -- the player's missions
+local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
 local ShipActions              = require('Input.ActionBindings.ShipActions')
 local WeaponCombatSystem       = require('Modules.Constructs.Systems.WeaponCombatSystem')
 local ExplosionEffectSystem    = require('Modules.Constructs.Systems.ExplosionEffectSystem')
@@ -492,6 +494,9 @@ function LimitTheoryRedux:endGame()
     Nav.clearOrders()
     ProjectManager:clear()
     MissionSystem:clear()
+    Discovery.Signals:clear()
+    Discovery.System:clear()
+    DiscoveryRenderSystem:clear()
     MissionRenderSystem:clear()
     FormationSystem:clear()
     EngineExhaustSystem:clear()
@@ -626,6 +631,9 @@ function LimitTheoryRedux:finishStartGame()
     ---@type table|nil The autopilot's route overlay, for the map (`updateAutopilotOverlay`)
     self.routeOverlay = nil
 
+    -- What the player knows: a save's, or the start's (after the stations, which it may name).
+    Discovery.System:start(self)
+    DiscoveryRenderSystem:listen()
     self:setupScenario()
     self:collectSceneSystems()
 
@@ -1366,8 +1374,15 @@ function LimitTheoryRedux:onRender(data)
                 MissionRenderSystem:drawFlight(ScreenProjection.active(flightProjector))
                 MissionRenderSystem:drawTracker(Window:width(), Window:height())
             end
+            -- What discovery found: the detected things' rings, the signals' marks and its strip.
+            if self.mapMode == 0 and showHud then
+                local projector = ScreenProjection.active(flightProjector)
+                DiscoveryRenderSystem:drawMarks(ScreenProjection.toScreen, projector, 1)
+                DiscoveryRenderSystem:drawStrip(Window:width(), Window:height())
+            end
             if not self.hudHidden and not self.pauseMenuOpen and not filming then
                 MissionRenderSystem:drawCards(Window:width(), Window:height())
+                DiscoveryRenderSystem:drawCards(Window:width(), Window:height())
             end
             PhotoModeSystem:drawPanel()
         end)
@@ -1551,6 +1566,7 @@ function LimitTheoryRedux:onInput(data)
         self:setMapMode(self.mapMode == 0 and 2 or 0)
     end
     if GeneralActions.Missions:isPressed() and not typing then self:toggleMissions() end
+    if ShipActions.SystemScan:isPressed() and not typing and self.mapMode == 0 then Discovery.System:startScan() end
 
     if self.mapClosedFrame and self.mapMode == 0 then
         self.mapClosedFrame = false

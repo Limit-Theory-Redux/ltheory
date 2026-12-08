@@ -8,6 +8,7 @@ local NewgameView = UICore.View {
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Scenarios = require("Config.Scenarios")
+local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 ---@type RandomNumberGenerator
 local rng = RNG.FromTime()
 
@@ -297,6 +298,28 @@ NewgameView:addContent(UIComponent.MenuScreen {
                         return 1
                     end,
                     setIndex = function(index) GameState.gen.economyDensity = Config.gen.economyDensities[index].value end
+                },
+                -- What the player knows at the start (`DiscoveryDefs.StartKnowledge`).
+                UIComponent.MenuLabel { x = 100, y = 460, h = 40, text = "Known Space" },
+                UIComponent.MenuDropdown {
+                    x = 305, y = 460, w = FIELD_W,
+                    toolTip = (function()
+                        local lines = { "What you know when the game starts. The rest is found by flying, scanning (H)\nand surveying, or bought at a cartographics desk." }
+                        for _, k in ipairs(DiscoveryDefs.StartKnowledge) do lines[#lines + 1] = k.name .. ": " .. k.text end
+                        return table.concat(lines, "\n")
+                    end)(),
+                    selections = (function()
+                        local names = {}
+                        for i, k in ipairs(DiscoveryDefs.StartKnowledge) do names[i] = k.name end
+                        return names
+                    end)(),
+                    getIndex = function()
+                        for i, k in ipairs(DiscoveryDefs.StartKnowledge) do
+                            if k.id == GameState.gen.startKnowledge then return i end
+                        end
+                        return 1
+                    end,
+                    setIndex = function(index) GameState.gen.startKnowledge = DiscoveryDefs.StartKnowledge[index].id end
                 },
                 -- The deep simulation of crews (Config.game.people), each part on its own.
                 UIComponent.MenuLabel { x = 100, y = 520, h = 40, text = "Crew Needs" },

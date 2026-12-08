@@ -164,6 +164,7 @@ GameState.gen = {
     uniqueShips           = Config.gen.uniqueShips,
     nebulaBrightnessScale = Config.gen.nebulaBrightnessScale,
     economyDensity        = Config.gen.economyDensity,
+    startKnowledge        = Config.gen.startKnowledge,
     historyYears          = Config.gen.historyYears,
     historySystems        = Config.gen.historySystems,
     historySettleDifficulty = Config.gen.historySettleDifficulty,
