@@ -736,59 +736,47 @@ impl HmGui {
     /// The widget is at least this wide (excluding margin and border); a
     /// container or text is wider when its content needs it.
     pub fn set_min_width(&self, width: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.inner_min_size.x = width;
-        widget.min_size_request.x = width;
+        self.with_last(|widget| {
+            widget.inner_min_size.x = width;
+            widget.min_size_request.x = width;
+        });
     }
 
     /// The widget is at least this high (excluding margin and border); a
     /// container or text is higher when its content needs it.
     pub fn set_min_height(&self, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.inner_min_size.y = height;
-        widget.min_size_request.y = height;
+        self.with_last(|widget| {
+            widget.inner_min_size.y = height;
+            widget.min_size_request.y = height;
+        });
     }
 
     /// The widget is at least this big (excluding margin and border); a
     /// container or text is bigger when its content needs it.
     pub fn set_min_size(&self, width: f32, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.inner_min_size = Vec2::new(width, height);
-        widget.min_size_request = Vec2::new(width, height);
+        self.with_last(|widget| {
+            widget.inner_min_size = Vec2::new(width, height);
+            widget.min_size_request = Vec2::new(width, height);
+        });
     }
 
     /// The widget is at most this wide (excluding margin and border), also when
     /// stretched or given a fixed size; a text that is wider is cut and ends
     /// with "…" (like CSS `max-width` with `text-overflow: ellipsis`).
     pub fn set_max_width(&self, width: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.max_size.x = width;
+        self.with_last(|widget| widget.max_size.x = width);
     }
 
     /// The widget is at most this high (excluding margin and border), also when
     /// stretched or given a fixed size.
     pub fn set_max_height(&self, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.max_size.y = height;
+        self.with_last(|widget| widget.max_size.y = height);
     }
 
     /// The widget is at most this big (excluding margin and border); see
     /// `set_max_width`.
     pub fn set_max_size(&self, width: f32, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.max_size = Vec2::new(width, height);
+        self.with_last(|widget| widget.max_size = Vec2::new(width, height));
     }
 
     /// Scale the widget and everything in it, on top of the scale of the
@@ -807,10 +795,7 @@ impl HmGui {
             return;
         }
 
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.own_scale = scale;
+        self.with_last(|widget| widget.own_scale = scale);
     }
 
     /// Place the widget at (x, y) relative to its parent container's top left
@@ -820,244 +805,152 @@ impl HmGui {
     /// bigger, and its alignment is not used. Its size is its fixed, percent or
     /// min size; its margins still apply.
     pub fn set_position(&self, x: f32, y: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.position = Some(Vec2::new(x, y));
+        self.with_last(|widget| widget.position = Some(Vec2::new(x, y)));
     }
 
     pub fn set_fixed_width(&self, width: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.default_size[0] = Length::Fixed(width);
+        self.with_last(|widget| widget.default_size[0] = Length::Fixed(width));
     }
 
     pub fn set_fixed_height(&self, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.default_size[1] = Length::Fixed(height);
+        self.with_last(|widget| widget.default_size[1] = Length::Fixed(height));
     }
 
     pub fn set_fixed_size(&self, width: f32, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.default_size[0] = Length::Fixed(width);
-        widget.default_size[1] = Length::Fixed(height);
+        self.with_last(|widget| {
+            widget.default_size[0] = Length::Fixed(width);
+            widget.default_size[1] = Length::Fixed(height);
+        });
     }
 
     pub fn set_percent_width(&self, width: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.default_size[0] = Length::Percent(width);
+        self.with_last(|widget| widget.default_size[0] = Length::Percent(width));
     }
 
     pub fn set_percent_height(&self, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.default_size[1] = Length::Percent(height);
+        self.with_last(|widget| widget.default_size[1] = Length::Percent(height));
     }
 
     pub fn set_percent_size(&self, width: f32, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.default_size[0] = Length::Percent(width);
-        widget.default_size[1] = Length::Percent(height);
+        self.with_last(|widget| {
+            widget.default_size[0] = Length::Percent(width);
+            widget.default_size[1] = Length::Percent(height);
+        });
     }
 
     pub fn set_margin(&self, px: f32, py: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.margin_lower = Vec2::new(px, py);
-        widget.margin_upper = Vec2::new(px, py);
+        self.with_last(|widget| {
+            widget.margin_lower = Vec2::new(px, py);
+            widget.margin_upper = Vec2::new(px, py);
+        });
     }
 
     pub fn set_margin_ex(&self, left: f32, top: f32, right: f32, bottom: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.margin_lower = Vec2::new(left, top);
-        widget.margin_upper = Vec2::new(right, bottom);
+        self.with_last(|widget| {
+            widget.margin_lower = Vec2::new(left, top);
+            widget.margin_upper = Vec2::new(right, bottom);
+        });
     }
 
     pub fn set_margin_left(&self, margin: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.margin_lower.x = margin;
+        self.with_last(|widget| widget.margin_lower.x = margin);
     }
 
     pub fn set_margin_top(&self, margin: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.margin_lower.y = margin;
+        self.with_last(|widget| widget.margin_lower.y = margin);
     }
 
     pub fn set_margin_right(&self, margin: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.margin_upper.x = margin;
+        self.with_last(|widget| widget.margin_upper.x = margin);
     }
 
     pub fn set_margin_bottom(&self, margin: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.margin_upper.y = margin;
+        self.with_last(|widget| widget.margin_upper.y = margin);
     }
 
     pub fn set_border_width(&self, width: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.border_width = width;
+        self.with_last(|widget| widget.border_width = width);
     }
 
     pub fn set_alignment(&self, h: AlignHorizontal, v: AlignVertical) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.alignment = [h.into(), v.into()];
+        self.with_last(|widget| widget.alignment = [h.into(), v.into()]);
     }
 
     pub fn set_horizontal_alignment(&self, align: AlignHorizontal) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.alignment[0] = align.into();
+        self.with_last(|widget| widget.alignment[0] = align.into());
     }
 
     pub fn set_vertical_alignment(&self, align: AlignVertical) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.alignment[1] = align.into();
+        self.with_last(|widget| widget.alignment[1] = align.into());
     }
 
     pub fn set_border_color(&self, color: &Color) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.border_color = *color;
+        self.with_last(|widget| widget.border_color = *color);
     }
 
     /// Set the last widget's background colour: a panel in that colour is
     /// drawn behind its content. Fully transparent, the default, draws none.
     pub fn set_background_color(&self, color: &Color) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.background_color = *color;
+        self.with_last(|widget| widget.background_color = *color);
     }
 
     /// Set how opaque the inside of the last widget's background is, 0 to 1
     /// (default 1); the background's shadow stays. Without a background
     /// colour there is nothing to draw either way.
     pub fn set_opacity(&self, opacity: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.opacity = opacity;
+        self.with_last(|widget| widget.opacity = opacity);
     }
 
     // Container --------------------------------------------------------------
 
     pub fn set_clipping(&self, clip: bool) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.clip = clip;
+        self.with_container(|container| container.clip = clip);
     }
 
     pub fn set_padding(&self, px: f32, py: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.padding_lower = Vec2::new(px, py);
-        container.padding_upper = Vec2::new(px, py);
+        self.with_container(|container| {
+            container.padding_lower = Vec2::new(px, py);
+            container.padding_upper = Vec2::new(px, py);
+        });
     }
 
     pub fn set_padding_ex(&self, left: f32, top: f32, right: f32, bottom: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.padding_lower = Vec2::new(left, top);
-        container.padding_upper = Vec2::new(right, bottom);
+        self.with_container(|container| {
+            container.padding_lower = Vec2::new(left, top);
+            container.padding_upper = Vec2::new(right, bottom);
+        });
     }
 
     pub fn set_padding_left(&self, padding: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.padding_lower.x = padding;
+        self.with_container(|container| container.padding_lower.x = padding);
     }
 
     pub fn set_padding_top(&self, padding: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.padding_lower.y = padding;
+        self.with_container(|container| container.padding_lower.y = padding);
     }
 
     pub fn set_padding_right(&self, padding: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.padding_upper.x = padding;
+        self.with_container(|container| container.padding_upper.x = padding);
     }
 
     pub fn set_padding_bottom(&self, padding: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.padding_upper.y = padding;
+        self.with_container(|container| container.padding_upper.y = padding);
     }
 
     pub fn set_spacing(&self, spacing: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.spacing = spacing;
+        self.with_container(|container| container.spacing = spacing);
     }
 
     pub fn set_children_alignment(&self, h: AlignHorizontal, v: AlignVertical) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.children_alignment = [h.into(), v.into()];
+        self.with_container(|container| container.children_alignment = [h.into(), v.into()]);
     }
 
     pub fn set_children_horizontal_alignment(&self, align: AlignHorizontal) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.children_alignment[0] = align.into();
+        self.with_container(|container| container.children_alignment[0] = align.into());
     }
 
     pub fn set_children_vertical_alignment(&self, align: AlignVertical) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.children_alignment[1] = align.into();
+        self.with_container(|container| container.children_alignment[1] = align.into());
     }
 
     /// Prints widgets hierarchy to the console. For testing.

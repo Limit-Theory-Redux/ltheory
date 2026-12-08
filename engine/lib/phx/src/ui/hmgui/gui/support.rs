@@ -177,6 +177,16 @@ impl HmGui {
         let _ = self.init_widget(WidgetItem::Shape(item));
     }
 
+    /// Change the last widget (the one just added, or the container just begun).
+    pub(super) fn with_last(&self, f: impl FnOnce(&mut HmGuiWidget)) {
+        f(&mut self.last().as_mut());
+    }
+
+    /// Change the current container.
+    pub(super) fn with_container(&self, f: impl FnOnce(&mut HmGuiContainer)) {
+        f(self.container().as_mut().get_container_item_mut());
+    }
+
     /// Change the last widget if it is a stroke (`what` names the caller in
     /// the warning when it is not).
     pub(super) fn with_last_stroke(&self, what: &str, f: impl FnOnce(&mut HmGuiShape)) {
