@@ -6,7 +6,7 @@
 -- The feeds, each a fresh table per refresh (read-only for everyone else):
 --   flight      speed and the ranges of the speed tape
 --   ship        hull, shield, the meshes for the hologram, the turn rate
---   navigation  travel drive, gravity zone, autopilot and its route
+--   navigation  travel drive, gravity zone, autopilot and its route, docking
 --   view        camera mode, whether the player flies the ship, whether the camera is on it
 --   sensor      the sensor picture
 -- A feed is nil while there is nothing to show (no ship; no meshes; no sensor).
@@ -43,6 +43,7 @@
 
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem")
+local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents      = require("Modules.Core.Components")
@@ -76,6 +77,7 @@ local SensorPicture       = require("Modules.Sensors.SensorPicture")
 ---@field autopilotDistance number|nil game units to the target's centre or point (nil: unknown)
 ---@field autopilotNext number|nil game units to the route's next corner, while more than one is left
 ---@field autopilotToGo integer the corners left after the next one (0 without a route)
+---@field dockState string "approaching", "entering", "docked" or "leaving" while docking flies the ship; else "none"
 
 ---@class HudViewFeed
 ---@field cameraMode integer the camera mode
@@ -178,6 +180,14 @@ end
 -- `AutoPilotSystem:getRoute`'s table, refilled at each refresh; only distances leave it.
 local route = {}
 
+-- The docking's phases as the navigation feed names them. A failed docking lets the ship go.
+local DOCK_STATES = {
+    [Enums.DockingPhase.Approaching] = "approaching",
+    [Enums.DockingPhase.Entering] = "entering",
+    [Enums.DockingPhase.Docked] = "docked",
+    [Enums.DockingPhase.Leaving] = "leaving",
+}
+
 ---@param ship Entity
 ---@param pos Position the ship's
 ---@param drive table|nil the ship's TravelDrive component
@@ -205,6 +215,7 @@ local function navigationOf(ship, pos, drive, driveState, travelCap)
         autopilotDistance = nil,
         autopilotNext = nil,
         autopilotToGo = 0,
+        dockState = DOCK_STATES[DockingSystem:phaseOf(ship)] or "none",
     }
     if not feed.autopilot then return feed end
 

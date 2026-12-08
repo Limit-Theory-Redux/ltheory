@@ -63,7 +63,7 @@ local function feeds()
         flight = { speed = 50 * G, maxSpeed = 100 * G },
         ship = { hull = 1, shield = 0.5 },
         navigation = { driveState = "idle", driveCharge = 0, zoneType = Enums.GravityWellZone.OpenSpace,
-            autopilot = false, autopilotEta = 0 },
+            autopilot = false, autopilotEta = 0, dockState = "none" },
         view = { cameraName = "Chase" },
     }
     function f:note(name) self.events[name] = self.time end
@@ -159,7 +159,8 @@ function HudRulesTest:onInit()
     local v = s.values
     check(math.abs(v.speed - 50) < 1e-6 and v.camera == "chase" and v.zone == "open_space"
         and v["drive.state"] == "idle" and v["autopilot.on"] == false and v["autopilot.eta"] == nil
-        and v["ship.hull"] == 1 and s.time == 100 and s.events == f.events, "flying: speed in m/s, camera, zone")
+        and v["ship.hull"] == 1 and s.time == 100 and s.events == f.events and v["dock.state"] == "none",
+        "flying: speed in m/s, camera, zone, not docking")
     check(v["target.exists"] == false and v["target.kind"] == "none" and v["contacts.heard"] == 0
         and v.scanning == false and v.heard_within == nil, "no sensor: no target, nothing heard")
     local station = contact("station", "neutral", 3, 3, 8000)
@@ -167,13 +168,14 @@ function HudRulesTest:onInit()
         contact("ship", "hostile", 1, 2, 3000), contact("ship", "hostile", 0, 2, 900, true),
         contact("asteroid", nil, 0, 0, 100) } }
     f.navigation.zoneType, f.view.cameraName = Enums.GravityWellZone.Planet, "FirstPerson"
-    f.navigation.autopilot, f.navigation.autopilotEta = true, 42
+    f.navigation.autopilot, f.navigation.autopilotEta, f.navigation.dockState = true, 42, "leaving"
     v = HudRules.state(f, s).values
     check(v["target.exists"] and v["target.kind"] == "station" and v["target.standing"] == "neutral"
         and v["target.tier"] == 3 and v["target.distance"] == 8000, "the target, classed")
     check(v["contacts.heard"] == 2 and v["contacts.hostile"] == 1 and v["contacts.nearest_hostile"] == 3000
         and v.scanning and v.heard_within == 5000, "contacts: heard, hostile (not ghosts)")
-    check(v.zone == "planet" and v.camera == "first_person" and v["autopilot.eta"] == 42, "zone, camera, autopilot")
+    check(v.zone == "planet" and v.camera == "first_person" and v["autopilot.eta"] == 42
+        and v["dock.state"] == "leaving", "zone, camera, autopilot, docking")
     f.sensor.target = { contact = contact("ship", "hostile", 1, 1, 2000) }
     v = HudRules.state(f, s).values
     check(v["target.kind"] == "unknown" and v["target.standing"] == "unknown", "a target only heard: unknown")
@@ -203,16 +205,25 @@ function HudRulesTest:onInit()
     -- presets
     local limited = HudProfile.fromPreset("limited")
     check(same(names(limited.conditions, "name"), { "under_fire", "travelling", "docking" })
-        and same(names(limited.rules, "mode"), { "combat", "travel", "docking" })
-        and same(names(limited.rules, "when"), { "under_fire", "travelling", "docking" }), "Limited's rules")
+        and same(names(limited.rules, "mode"), { "docking", "combat", "travel" })
+        and same(names(limited.rules, "when"), { "docking", "under_fire", "travelling" }),
+        "Limited's rules, docking first")
     check(limited.otherwise == "roaming" and limited.auto == true and limited.pickHolds == "situation",
         "Limited: otherwise Roaming, the rules on, a pick holds until the situation changes")
     for _, c in ipairs(limited.conditions) do
         check(HudRules.compile(c.expr, limited.conditions, c.name).ok, "Limited's " .. c.name .. " reads")
     end
     for _, r in ipairs(limited.rules) do check(HudRules.compile(r.when, limited.conditions).ok, r.when .. " reads") end
-    s.values["target.kind"], s.values["target.distance"] = "station", 8000
-    check(HudRules.test("docking", s, limited.conditions), "docking: a station targeted within 10 km")
+    s.values["target.kind"], s.values["target.distance"], s.values["dock.state"] = "station", 8000, "none"
+    check(not HudRules.test("docking", s, limited.conditions), "docking: not for a station near")
+    local docking = true
+    for _, phase in ipairs({ "approaching", "entering", "docked", "leaving" }) do
+        s.values["dock.state"] = phase
+        docking = docking and HudRules.test("docking", s, limited.conditions)
+    end
+    s.values["target.kind"] = "none"
+    check(docking and HudRules.test("docking", s, limited.conditions),
+        "docking: while the docking flies the ship, from the approach until it's clear, target or not")
     for _, id in ipairs({ "off", "full" }) do
         local p = HudProfile.fromPreset(id)
         check(#p.rules == 0 and p.otherwise == id and #p.conditions == 3, HudProfile.presetName(id) .. ": no rules")
@@ -262,11 +273,18 @@ function HudRulesTest:onInit()
     check(not runner:update(f) and HudProfile.modeInUse() == "roaming" and runner:rulesPick() == "roaming",
         "nothing happening: Roaming")
     f:note("hit")
-    check(runner:update(f) and HudProfile.modeInUse() == "combat" and runner.rule == 1, "a hit: Combat")
+    check(runner:update(f) and HudProfile.modeInUse() == "combat" and runner.rule == 2, "a hit: Combat")
     check(readMode() == "roaming" and f.events.mode == f.time,
         "the rules' switch: hud.toml not written, the mode event")
     f.time = f.time + 9
     check(runner:update(f) and HudProfile.modeInUse() == "roaming", "eight seconds on: Roaming again")
+    f.navigation.dockState = "approaching"
+    f:note("hit")
+    check(runner:update(f) and HudProfile.modeInUse() == "docking", "docking: Docking, under fire too")
+    f.navigation.dockState, f.time = "leaving", f.time + 9
+    check(not runner:update(f) and HudProfile.modeInUse() == "docking", "undocking: still Docking")
+    f.navigation.dockState = "none"
+    check(runner:update(f) and HudProfile.modeInUse() == "roaming", "the controls back: Roaming")
     check(runner:pick("scanning") and HudProfile.modeInUse() == "scanning" and not runner:inControl()
         and runner:picked() == "scanning", "picked by hand")
     f.time = f.time + 1
@@ -350,7 +368,7 @@ function HudRulesTest:onInit()
     check(not HudRuleDialog.ok(), "OK refuses another condition's name")
     HudRuleDialog.setName("hit_recently")
     check(HudRuleDialog.ok() and HudProfile.conditions()[1].name == "hit_recently"
-        and HudProfile.rules()[1].when == "hit_recently", "a renamed condition: the rules that use it follow")
+        and HudProfile.rules()[2].when == "hit_recently", "a renamed condition: the rules that use it follow")
     HudRuleDialog.editCondition(2)
     check(not HudRuleDialog.delete() and HudRuleDialog.isOpen(), "a condition a rule uses can't be deleted")
     HudRuleDialog.close()

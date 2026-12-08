@@ -1,10 +1,10 @@
 # HUD rules
 
 The HUD rules switch the HUD's modes (see [HUD profile](hud-profile.md)) by
-themselves: under fire the HUD goes to Combat, with the travel drive at work
-to Travel, and back to Roaming when nothing is going on. They read the
-[HUD feeds](hud-feeds.md), live in `hud.toml` with the rest of the profile,
-and are edited in Settings > HUD > Switching.
+themselves: while docking the HUD goes to Docking, under fire to Combat, with
+the travel drive at work to Travel, and back to Roaming when nothing is going
+on. They read the [HUD feeds](hud-feeds.md), live in `hud.toml` with the
+rest of the profile, and are edited in Settings > HUD > Switching.
 
 ```toml
 auto = true
@@ -24,7 +24,12 @@ expr = "drive.state in [charging, active, decelerating]"
 [[conditions]]
 name = "docking"
 label = "docking"
-expr = "target.kind == station and target.distance < 10km"
+expr = "dock.state != none"
+
+[[rules]]
+when = "docking"
+mode = "docking"
+hold = 0
 
 [[rules]]
 when = "under_fire"
@@ -34,11 +39,6 @@ hold = 0
 [[rules]]
 when = "travelling"
 mode = "travel"
-hold = 0
-
-[[rules]]
-when = "docking"
-mode = "docking"
 hold = 0
 ```
 
@@ -79,9 +79,9 @@ ship.hull < 30% and not autopilot.on
   number in the wrong unit for what it's compared with is an error.
 - **What rules read:** your ship (`ship.hull`, `ship.shield`), flight
   (`speed`, `camera`), navigation (`drive.state`, `drive.charge`,
-  `autopilot.on`, `autopilot.eta`, `zone`) and the sensor (`target.*`,
-  `contacts.*`, `scanning`, `heard_within`). `HudRules.VARS` lists them with
-  their units and values; Settings shows the same list.
+  `autopilot.on`, `autopilot.eta`, `zone`, `dock.state`) and the sensor
+  (`target.*`, `contacts.*`, `scanning`, `heard_within`). `HudRules.VARS`
+  lists them with their units and values; Settings shows the same list.
 - **Events:** `since(name)` is the seconds since a HUD feeds event (`hit`,
   `drive`, `zone`, `target`, `mode`...; `HudRules.EVENTS`).
 - **No value:** without a target or a sensor, the sensor's variables have no
@@ -96,8 +96,10 @@ words, with a "Did you mean ...?" for a misspelt name or value. A rule in
 `hud.toml` that doesn't read is kept, with a warning, and never holds until
 it's fixed. A condition can't use itself, directly or through others.
 
-The sensor's feed exists only where the player's ship has a sensor, so the
-docking rule holds only there.
+The docking rule comes first and reads the docking, not the sensor: from the
+moment the docking takes the controls until the ship is clear of the port
+again and the player flies it, `dock.state` is `approaching`, `entering`,
+`docked` or `leaving`, and the HUD shows Docking, under fire or not.
 
 ## At work
 

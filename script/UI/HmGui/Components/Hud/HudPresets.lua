@@ -29,7 +29,7 @@ local LETTERS = { a = "always", p = "popup", h = "hidden" }
 local CONDITIONS = {
     { name = "under_fire", label = "under fire", expr = "since(hit) < 8s or locked_on or since(fire) < 8s" },
     { name = "travelling", label = "travelling", expr = "drive.state in [charging, active, decelerating]" },
-    { name = "docking", label = "docking", expr = "target.kind == station and target.distance < 10km" },
+    { name = "docking", label = "docking", expr = "dock.state != none" },
 }
 
 --- The same letter for every element, one per mode.
@@ -60,9 +60,9 @@ local PRESETS = {
             ["contacts-in-view"] = "phaah", ["target-brackets"] = "ahaaa", ["edge-markers"] = "hhaah",
         },
         rules = {
+            { when = "docking", mode = "docking" },
             { when = "under_fire", mode = "combat" },
             { when = "travelling", mode = "travel" },
-            { when = "docking", mode = "docking" },
         },
         otherwise = "roaming",
     },

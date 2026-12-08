@@ -47,6 +47,9 @@ HudRules.VARS = {
         text = "Seconds to the autopilot's destination (no value while it doesn't know)." },
     { path = "zone", type = "enum", values = { "star", "planet", "moon", "open_space" }, group = "Navigation",
         text = "The gravity zone you're in." },
+    { path = "dock.state", type = "enum", values = { "none", "approaching", "entering", "docked", "leaving" },
+        group = "Navigation", text = "The docking, which flies your ship from the approach until it's clear "
+            .. "of the port again; none while you fly it." },
     { path = "target.exists", type = "bool", group = "Sensor", text = "Your sensor has a target." },
     { path = "target.tier", type = "num", unit = "", group = "Sensor",
         text = "What your sensor knows of the target: 0 nothing, 1 heard, 2 classed, 3 identified, "
@@ -687,13 +690,14 @@ local function shipValues(v, ship, flight, view)
     v["camera"] = view and (CAMERAS[view.cameraName] or tostring(view.cameraName):lower()) or nil
 end
 
---- The travel drive, the autopilot and the gravity zone.
+--- The travel drive, the autopilot, the gravity zone and the docking.
 local function navigationValues(v, nav)
     v["drive.state"] = nav and nav.driveState or nil
     v["drive.charge"] = nav and nav.driveCharge or nil
     v["autopilot.on"] = nav ~= nil and nav.autopilot
     v["autopilot.eta"] = nav and nav.autopilot and nav.autopilotEta > 0 and nav.autopilotEta or nil
     v["zone"] = nav and zoneName(nav.zoneType) or nil
+    v["dock.state"] = nav and nav.dockState or nil
 end
 
 --- What target contact `c` is, or its standing (`key`), once it's classed
