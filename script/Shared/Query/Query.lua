@@ -6,6 +6,7 @@
 --               { "hostileToPlayer", is = false } },   -- clauses, all must hold
 --     near = { role = "wreck" }, within = 200e3,        -- metres from another role (or "player")
 --     order = "nearest",                                -- a `QueryOrders` order, or { by = prop, desc = true }
+--     known = "detected",                               -- only what the player knows this well (`Knowledge`)
 --     pick = 1 }
 --
 -- A clause names a property and tests it with `QueryPredicates` ops (`is`, `atLeast`, ...); a
@@ -41,9 +42,19 @@ local Query = {}
 
 Query.Kinds, Query.Predicates, Query.Orders = QueryKinds, QueryPredicates, QueryOrders
 
--- Every kind's thing itself, for comparing it with another role (`{ "it", isNot = { role = "victim" } }`).
+-- Every kind's thing itself, for comparing it with another role (`{ "it", isNot = { role = "victim" } }`),
+-- and what the player knows of it (`{ "known", atLeast = 2 }`, a `DiscoveryDefs.Level`).
 local function addIt(kind)
     if not kind.props.it then kind.props.it = { type = "entity", cost = 1, get = function(c) return c end } end
+    if not kind.props.known then
+        kind.props.known = { type = "number", cost = 1, get = function(c) return QueryKinds.knownLevel(kind.name, c) end }
+    end
+end
+
+---The least the player must know of a selector's thing (its `known`, a level or its name), or nil.
+local function knownGate(sel)
+    if sel.known == nil then return nil end
+    return require("Shared.Definitions.DiscoveryDefs").levelOf(sel.known)
 end
 
 ---@param opts { seed: integer|nil, player: Entity|nil }|nil
@@ -177,6 +188,8 @@ end
 ---Whether one candidate passes a selector's place and clauses.
 ---@return boolean, number|nil distance
 local function passes(sel, kind, candidate, clauses, near, range, ctx)
+    local gate = knownGate(sel)
+    if gate and QueryKinds.knownLevel(kind.name, candidate) < gate then return false end
     local d
     if near then
         local pos = kind.props.position and kind.props.position.get(candidate, ctx)
@@ -307,6 +320,7 @@ function Query.check(roles)
         if not kind then return role.name .. ": no kind " .. tostring(sel.kind) end
         -- A role is one thing: a list could be neither referred to, re-checked nor saved.
         if (sel.pick or 1) ~= 1 then return role.name .. ": a role picks one thing (pick " .. tostring(sel.pick) .. ")" end
+        if sel.known ~= nil and not knownGate(sel) then return role.name .. ": no level " .. tostring(sel.known) end
         for _, clause in ipairs(sel.where or {}) do
             local problem = checkClause(clause, kind)
             if problem then return role.name .. ": " .. problem end

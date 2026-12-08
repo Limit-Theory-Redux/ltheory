@@ -96,6 +96,16 @@ local function nameOf(entity)
     return name and name:getName() or nil
 end
 
+---A place's name as the player knows it (`DiscoveryThings.shownName`): its own once surveyed, its kind
+---once located, `unknown` before; its own with discovery off.
+local function knownNameOf(unknown)
+    return function(entity)
+        local own = nameOf(entity)
+        if not M("Modules.Discovery.Managers.Knowledge"):enabled() then return own end
+        return M("Modules.Discovery.Managers.DiscoveryThings").shownName(entity, own or unknown) or unknown
+    end
+end
+
 local function factionOf(entity)
     return M("Modules.Factions.Managers.FactionManager"):factionOf(entity)
 end
@@ -239,7 +249,7 @@ QueryKinds.register("station", {
     end,
     props = {
         position = { type = "position", get = QueryKinds.positionOf },
-        name = { type = "string", get = nameOf },
+        name = { type = "string", get = knownNameOf("an unknown station") },
         faction = { type = "entity", get = factionOf },
         kind = { type = "string", get = stationKindOf },
         threat = { type = "number", get = function(e) return M("Modules.Factions.Systems.ThreatSystem"):threatOf(e) end },
@@ -467,6 +477,48 @@ QueryKinds.register("contract", {
     },
 })
 
+-- What the player knows of a thing (`Knowledge`), for the selector's `known` gate and the `known`
+-- property: by its entity for the things discovery keeps, by its index for a field; mapped for
+-- everything else (ships, wrecks, contracts) and with discovery off.
+local KNOWN_SPACE = { station = "entity", body = "entity", zone = "entity", signal = "entity", field = "field" }
+
+---How well the player knows `candidate` of `kindName`: a `DiscoveryDefs.Level`.
+---@param kindName string
+---@param candidate any
+---@return integer
+function QueryKinds.knownLevel(kindName, candidate)
+    local Knowledge = M("Modules.Discovery.Managers.Knowledge")
+    local space = KNOWN_SPACE[kindName]
+    if not space or not Knowledge:enabled() then return M("Shared.Definitions.DiscoveryDefs").Level.Mapped end
+    return Knowledge:levelOf(space, kinds[kindName].key(candidate))
+end
+
+QueryKinds.register("signal", {
+    list = function()
+        local out = {}
+        for entity in Registry:view(M("Modules.Discovery.Components").Signal) do out[#out + 1] = entity end
+        return out
+    end,
+    props = {
+        position = { type = "position", get = function(e) return e:get(M("Modules.Discovery.Components").Signal):position() end },
+        -- As the player knows it: its name once surveyed, its kind once located.
+        name = { type = "string", get = function(e)
+            return knownNameOf("an unknown signal")(e)
+        end },
+        -- "ruins", "wreckage", "battlefield", "cache", "beacon", "cradle" or "distress".
+        type = { type = "string", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).kind end },
+        radius = { type = "number", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).radius end },
+        strength = { type = "number", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).strength end },
+        transient = { type = "boolean", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).endsAt ~= nil end },
+        examined = { type = "boolean", get = function(e) return e:get(M("Modules.Discovery.Components").Signal).examined end },
+        -- Seconds until a transient signal ends (nil for a lasting one).
+        timeLeft = { type = "number", get = function(e)
+            local endsAt = e:get(M("Modules.Discovery.Components").Signal).endsAt
+            return endsAt and (endsAt - M("Modules.Economy.Systems.MarketplaceSystem"):now()) or nil
+        end },
+    },
+})
+
 QueryKinds.register("body", {
     list = function()
         local Celestial = M("Modules.CelestialObjects.Components")
@@ -478,7 +530,7 @@ QueryKinds.register("body", {
     end,
     props = {
         position = { type = "position", get = QueryKinds.positionOf },
-        name = { type = "string", get = nameOf },
+        name = { type = "string", get = knownNameOf("an unknown body") },
         type = { type = "string", get = function(e)
             local Celestial = M("Modules.CelestialObjects.Components")
             if e:get(Celestial.Star) then return "star" end
