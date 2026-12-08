@@ -37,7 +37,6 @@ local RING_SEGMENTS = 48
 local SIGNAL = { 0.55, 0.9, 0.95 }
 
 local color = MapStyle.color
-local NameComponent = require("Modules.Core.Components.NameComponent")
 
 ---Listens for the discoveries worth a card (while discovery is on).
 function DiscoveryRenderSystem:listen()
@@ -59,13 +58,8 @@ function DiscoveryRenderSystem:clear()
 end
 
 ---An entity's own name, or nil.
-local function ownName(entity)
-    local n = entity and entity:get(NameComponent)
-    return n and n:getName() or nil
-end
-
 local function nameOfEvent(e)
-    return ownName(e.entity) or DiscoveryThings.kindName(e.what, e.entity)
+    return DiscoveryThings.fullName(e.what, e.entity)
 end
 
 function DiscoveryRenderSystem:onDiscovered(e)
@@ -158,10 +152,16 @@ function DiscoveryRenderSystem:drawMarks(toScreen, ctx, alpha)
                     DrawEx.SimpleTri(x - h, y, x + h, y, x, y + h, color(SIGNAL, a))
                 end
                 local text = fuzz and "Unknown signal"
-                    or DiscoveryThings.shownName(thing.entity, ownName(thing.entity) or "Signal") or "Signal"
-                MapStyle.text(text, 11, x + 10 * k, y - 14 * k, 260 * k, 14 * k, C.Ink, a, F.Semibold)
+                    or DiscoveryThings.shownName(thing.entity, DiscoveryThings.fullName("signal", thing.entity)) or "Signal"
+                -- A search area's label sits on its ring's edge, clear of whatever lies near its centre.
+                local lx, ly = x, y
+                if fuzz then
+                    local ex, ey = toScreen(ctx, Position(pos.x + fuzz.r, pos.y, pos.z))
+                    if ex and ex > x then lx, ly = ex, ey end
+                end
+                MapStyle.text(text, 11, lx + 10 * k, ly - 14 * k, 260 * k, 14 * k, C.Ink, a, F.Semibold)
                 if here then
-                    MapStyle.text(UniverseScaleConfig:formatDistance(here:distance(pos)), 10, x + 10 * k, y, 260 * k,
+                    MapStyle.text(UniverseScaleConfig:formatDistance(here:distance(pos)), 10, lx + 10 * k, ly, 260 * k,
                         12 * k, C.Ink3, a, F.Number)
                 end
             end
@@ -206,7 +206,7 @@ function DiscoveryRenderSystem:drawStrip(w, h)
         what = "Mapping"
     end
     if thing then
-        local name = thing.entity and DiscoveryThings.shownName(thing.entity, DiscoveryThings.kindName(thing.what, thing.entity))
+        local name = thing.entity and DiscoveryThings.shownName(thing.entity, DiscoveryThings.fullName(thing.what, thing.entity))
             or DiscoveryThings.kindName(thing.what)
         MapStyle.text(string.format("%s  %s", what, name or "Unknown signal"), 11, ix, y + 48 * k, iw, 14 * k, C.Ink, 1, F.Semibold)
         bar(ix, y + 64 * k, iw * 0.7, 3 * k, f, 1)

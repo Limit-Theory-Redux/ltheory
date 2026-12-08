@@ -85,7 +85,29 @@ function DiscoveryThings.kindName(what, entity)
         local signal = entity:get(M("Modules.Discovery.Components").Signal)
         return M("Modules.Discovery.Systems.SignalSystem").kindName(signal and signal.kind)
     end
+    if what == "zone" and entity and entity:get(M("Modules.Weather.Components").Storm) then return "Ion storm" end
     return KIND_NAMES[what] or "Unknown"
+end
+
+-- Names an entity has when nothing named it: its kind, or its class ("PlanetEntity").
+local GENERIC = { Entity = true, Planet = true, Moon = true, Star = true, Station = true, Ship = true, Zone = true }
+
+---An entity's own name, or nil when it has only a generic one.
+---@param entity Entity|nil
+---@return string|nil
+function DiscoveryThings.ownName(entity)
+    local c = entity and entity:get(M("Modules.Core.Components.NameComponent"))
+    local name = c and c:getName()
+    if not name or name == "" or GENERIC[name] or name:find("Entity$") then return nil end
+    return name
+end
+
+---What a thing is called once surveyed: its own name, or its kind when it has none.
+---@param what string
+---@param entity Entity|nil
+---@return string
+function DiscoveryThings.fullName(what, entity)
+    return DiscoveryThings.ownName(entity) or DiscoveryThings.kindName(what, entity)
 end
 
 ---The name an entity shows under what the player knows: `name` once surveyed, its kind once

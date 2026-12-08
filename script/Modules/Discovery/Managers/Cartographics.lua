@@ -53,8 +53,7 @@ local function nameOf(space, key, record)
     if space == "field" then return "Ore field " .. key end
     local entity = Entity(key)
     if not Registry:hasEntity(entity) then return DiscoveryThings.kindName(record.what) end
-    local n = entity:get(require("Modules.Core.Components.NameComponent"))
-    return DiscoveryThings.shownName(entity, n and n:getName() or DiscoveryThings.kindName(record.what, entity))
+    return DiscoveryThings.shownName(entity, DiscoveryThings.fullName(record.what, entity))
         or DiscoveryThings.kindName(record.what, entity)
 end
 
