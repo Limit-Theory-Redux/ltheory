@@ -3093,6 +3093,7 @@ dependencies = [
  "luajit-ffi-gen",
  "memoffset",
  "mlua",
+ "naga",
  "nav",
  "notify",
  "num_cpus",
