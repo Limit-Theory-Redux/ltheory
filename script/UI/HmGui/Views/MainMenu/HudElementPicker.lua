@@ -5,7 +5,8 @@
 -- puts it where the picked one draws (HudProfileItems.replace). Mods'
 -- elements are marked with their mod's name. Those the mode already lists,
 -- and mods' elements that are off or failed to load (HudMods), are dimmed and
--- can't be picked; their tool tips say why.
+-- can't be picked; their tool tips say why. A built-in the mode hides can be
+-- picked in Replace, which shows it again in the picked one's place.
 
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
@@ -13,6 +14,7 @@ local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudMods = require("UI.HmGui.Components.Hud.HudMods")
 local HudPresets = require("UI.HmGui.Components.Hud.HudPresets")
 local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
+local HudProfileItems = require("UI.HmGui.Components.Hud.HudProfileItems")
 local HudPanelKit = require("UI.HmGui.Views.MainMenu.HudPanelKit")
 
 local HudElementPicker = {}
@@ -53,8 +55,9 @@ end
 
 --- What can be picked in mode `modeId` (of `kind` alone, if given): each
 --- { id, name, kind, mod (its mod's name), problem, state }; `state` "ok"
---- (it can be picked), "in" (the mode lists it), "off" or "failed" (a mod's
---- that isn't on). By kind, then the game's own before mods', then by name.
+--- (it can be picked), "in" (the mode lists it), "hidden" (a built-in the
+--- mode hides: Replace can pick it), "off" or "failed" (a mod's that isn't
+--- on). By kind, then the game's own before mods', then by name.
 ---@param modeId string
 ---@param kind string|nil
 ---@return table[]
@@ -63,9 +66,13 @@ function HudElementPicker.entries(modeId, kind)
     for _, id in ipairs(HudElement.ids()) do
         local def = HudElement.declaration(id)
         if def.anchor ~= "world" and (not kind or def.kind == kind) then
-            local entry = HudMods.entry(id)
+            local entry, item = HudMods.entry(id), HudProfile.item(id, modeId)
+            local state = "ok"
+            if item then
+                state = item.show == "hidden" and HudProfileItems.isBuiltIn(id) and "hidden" or "in"
+            end
             list[#list + 1] = { id = id, name = def.name, kind = def.kind, mod = entry and entry.mod.name,
-                state = HudProfile.item(id, modeId) and "in" or "ok" }
+                state = state }
         end
     end
     for _, entry in ipairs(HudMods.list()) do
@@ -91,6 +98,7 @@ end
 --- The line under an entry's name, and its colour.
 local function subLine(e)
     if e.state == "in" then return "IN THIS MODE", OFF end
+    if e.state == "hidden" then return "HIDDEN IN THIS MODE", OFF end
     if e.state == "failed" then return "MOD · FAILED TO LOAD", WARN end
     if e.state == "off" then return "MOD · OFF", OFF end
     if e.mod then return "MOD · " .. string.upper(e.mod), SHAPE end
@@ -102,6 +110,8 @@ local function tipOf(e)
     local text
     if e.state == "in" then
         text = "Already in this mode."
+    elseif e.state == "hidden" then
+        text = "Hidden in this mode: Replace shows it again in another element's place."
     elseif e.state == "off" then
         text = "A mod's element that's off: turn it on in Settings › HUD › Elements to add it."
     elseif e.state == "failed" then
@@ -181,7 +191,7 @@ function HudElementPicker.preview(ctx, e, at, feeds, dt)
     if e.state == "off" or e.state == "failed" then
         placeholder(ctx, e, at)
     else
-        drawPreview(ctx, e.id, at, e.state == "in" and DIMMED or 1, feeds, dt)
+        drawPreview(ctx, e.id, at, (e.state == "in" or e.state == "hidden") and DIMMED or 1, feeds, dt)
     end
 end
 local preview = HudElementPicker.preview
@@ -240,7 +250,7 @@ end
 
 --- Entry `e`'s row at y, `w` wide. Returns whether it was picked.
 local function listRow(ctx, e, y, w, feeds, dt)
-    local enabled = e.state == "ok"
+    local enabled = e.state == "ok" or e.state == "hidden"
     local hover = enabled and CARD_HOVER or CLEAR
     local picked = K.box(ctx, 1, y, w - 2, LIST_ROW - 2, CLEAR, hover, nil, enabled, function()
             local inner = MenuStyle.inside(ctx)
@@ -249,7 +259,7 @@ local function listRow(ctx, e, y, w, feeds, dt)
                 enabled and WHITE or SECTION)
             local tag, color = subLine(e)
             if e.state == "ok" and e.mod then tag = "MOD" end
-            if e.state ~= "in" and e.state ~= "ok" then tag = e.state == "failed" and "FAILED" or "OFF" end
+            if e.state == "off" or e.state == "failed" then tag = e.state == "failed" and "FAILED" or "OFF" end
             K.label(inner, w - PAD - 100, 0, 98, LIST_ROW - 2, tag, "regular", 12, color, AlignHorizontal.Right)
         end, nil)
     if K.fade() == 1 then tipOf(e):render() end

@@ -209,6 +209,14 @@ function HudModsTest:onInit()
     check(new and new.show == show and new.size == 1.5 and tape.show == "hidden"
         and math.abs(nx - tx) < 0.5 and math.abs(ny - ty) < 0.5,
         string.format("the new one draws where the old one did (%.1f, %.1f vs %.1f, %.1f)", nx, ny, tx, ty))
+    local offered = false
+    for _, other in ipairs(HudProfileItems.replacements(id, "roaming")) do
+        offered = offered or other == "speed-tape"
+    end
+    check(offered and HudProfileItems.replace(id, "speed-tape", "roaming") and HudProfile.item(id, "roaming") == nil
+        and tape.show == show and HudProfile.item("speed-tape", "roaming") == tape,
+        "the hidden tape can replace what replaced it, and shows again")
+    HudProfileItems.replace("speed-tape", id, "roaming")
 
     -- the host in flight, and an element turned off
     local host = HudModHost.new { scale = function() return 1 end, visible = function() return true end }
@@ -254,6 +262,12 @@ function HudModsTest:onInit()
     layout:setOption(id, "color", "#ff0000")
     layout:resetOptions(id)
     check(HudProfile.item(id, "combat").color == nil, "Reset options")
+    local tapeState
+    for _, e in ipairs(HudElementPicker.entries("combat", "speed")) do
+        if e.id == "speed-tape" then tapeState = e.state end
+    end
+    check(tapeState == "hidden" and HudLayoutEditor.replace("speed-tape") and not layout:lists(id)
+        and HudProfile.show("speed-tape", "combat") ~= "hidden", "Replace's list brings the hidden tape back")
     HudLayoutEditor.cancel()
     check(HudProfile.item(id, "combat") == nil and HudProfile.item(ringId, "combat") == nil
         and HudProfile.show("speed-tape", "combat") == tapeShow and not HudLayoutEditor.isOpen(),

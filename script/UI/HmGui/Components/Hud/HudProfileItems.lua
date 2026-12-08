@@ -7,7 +7,9 @@
 -- removed again. Replace puts another element where one drew: the new one's
 -- box centred on the old one's, at its size and text size, shown and as
 -- opaque as it, its options at their defaults; the old one is removed, or
--- hidden when it's a built-in. Options are kept per item (HudOptions).
+-- hidden when it's a built-in. A built-in the mode hides can replace one too:
+-- it shows again there, its options as they were. Options are kept per item
+-- (HudOptions).
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudOptions = require("UI.HmGui.Components.Hud.HudOptions")
@@ -77,8 +79,16 @@ function HudProfileItems.remove(id, modeId)
     return true
 end
 
+--- Whether element `id` is a built-in mode `modeId` hides: one Replace can
+--- bring back.
+local function hiddenBuiltIn(id, modeId)
+    local item = BUILT_IN[id] and HudProfile.item(id, modeId)
+    return item ~= nil and item ~= false and item.show == "hidden"
+end
+
 --- The elements that can replace element `id` in mode `modeId` (default: the
---- mode in use): of its kind, with a place, not listed in the mode; by name.
+--- mode in use): of its kind, with a place, not listed in the mode or a
+--- built-in it hides; by name.
 ---@param id string
 ---@param modeId string|nil
 ---@return string[]
@@ -87,11 +97,13 @@ function HudProfileItems.replacements(id, modeId)
     if not (def and HudProfile.item(id, modeId)) then return list end
     for _, other in ipairs(HudElement.ids()) do
         local o = HudElement.declaration(other)
-        if o.kind == def.kind and o.anchor ~= "world" and HudProfileItems.canAdd(other, modeId) then
+        if other ~= id and o.kind == def.kind and o.anchor ~= "world"
+            and (HudProfileItems.canAdd(other, modeId) or hiddenBuiltIn(other, modeId)) then
             list[#list + 1] = other
         end
     end
-    table.sort(list, function(a, b) return HudElement.declaration(a).name < HudElement.declaration(b).name end)
+    local function nameOf(other) return HudElement.declaration(other).name:lower() end
+    table.sort(list, function(a, b) return nameOf(a) < nameOf(b) end)
     return list
 end
 
@@ -111,9 +123,10 @@ end
 ---@return boolean
 function HudProfileItems.replace(id, by, modeId)
     local old, def = HudProfile.item(id, modeId), HudElement.declaration(id)
-    if not (old and def and HudProfileItems.canAdd(by, modeId)) then return false end
-    local new = HudPresets.defaultItem(by, old.show)
-    new.opacity = old.opacity
+    local back = hiddenBuiltIn(by, modeId)
+    if not (old and def and by ~= id and (back or HudProfileItems.canAdd(by, modeId))) then return false end
+    local new = back and HudProfile.item(by, modeId) or HudPresets.defaultItem(by, old.show)
+    new.show, new.opacity = old.show, old.opacity
     local oldPlace, newDef = HudProfile.placeOf(old), HudElement.declaration(by)
     if oldPlace and new.anchor then
         local place = { anchor = oldPlace.anchor, x = 0, y = 0, size = oldPlace.size, text = oldPlace.text }
@@ -127,7 +140,9 @@ function HudProfileItems.replace(id, by, modeId)
         if item == old then
             if BUILT_IN[id] then
                 item.show = "hidden"
-                table.insert(items, i + 1, new)
+                if not back then table.insert(items, i + 1, new) end
+            elseif back then
+                table.remove(items, i)
             else
                 items[i] = new
             end

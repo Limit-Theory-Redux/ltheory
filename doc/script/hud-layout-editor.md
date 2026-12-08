@@ -71,6 +71,8 @@ to undo them, and leaving Settings or Save writes `hud.toml`.
     the picked one draws (its box centred on the old one's, at its size and
     text size, shown and as opaque as it, its options at their defaults). A
     mod's element is taken out of the mode; one of the game's own is hidden.
+    One of the game's own that the mode hides is listed too: picking it shows
+    it again there, its options as they were.
   - Remove takes a mod's element out of the mode (Add brings it back). The
     game's own stay in every mode: Hidden keeps one from drawing.
   - Picking another anchor keeps the element where it is. At 16:9 an anchor
