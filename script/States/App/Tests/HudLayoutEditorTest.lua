@@ -281,7 +281,7 @@ function HudLayoutEditorTest:onInit()
     check(HudLayoutEditor.panelsShown() and HudLayoutEditor.selected() == nil,
         "it opens with the panels, nothing picked")
     HudLayoutEditor.layout():setPoint("radar", 1000, 950)
-    HudLayoutEditor.done()
+    HudLayoutEditor.close()
     check(not HudLayoutEditor.isOpen() and HudProfile.item("radar", "combat").x == 1000, "Done keeps the changes")
 
     HudProfile.save()

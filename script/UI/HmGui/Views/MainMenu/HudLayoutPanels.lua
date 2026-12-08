@@ -276,7 +276,7 @@ local function editorPanel(ctx, ed)
         fill(inner, 1, LEFT_H - 64, w - 2, 1, C.bandRule)
         local bw = (w - 2 * PAD - 10) / 2
         if button(inner, PAD, LEFT_H - 52, bw, 40, "CANCEL", nil, true, tips.cancel) then ed.cancel() end
-        if button(inner, PAD + bw + 10, LEFT_H - 52, bw, 40, "DONE", "go", true, tips.done) then ed.done() end
+        if button(inner, PAD + bw + 10, LEFT_H - 52, bw, 40, "DONE", "go", true, tips.done) then ed.close() end
     end)
 end
 
@@ -512,8 +512,8 @@ end
 
 --- Draws the panels: the editor's, and the inspector while an element is picked.
 --- `ed` is the editor (HudLayoutEditor): its `layout`, `selected`, `snap`, and
---- what the panels do through it (`select`, `undo`, `redo`, `cancel`, `done`,
---- `togglePanels`, `place`, `setPoint`, `setValue`). `ctx` is a MenuContext
+--- what the panels do through it (`select`, `undo`, `redo`, `cancel`, `close`,
+--- `togglePanels`, `offset`, `setOffset`, `setValue`). `ctx` is a MenuContext
 --- whose design area starts at the window's left edge; `width` is the window's
 --- width in design pixels.
 ---@param ctx MenuContext

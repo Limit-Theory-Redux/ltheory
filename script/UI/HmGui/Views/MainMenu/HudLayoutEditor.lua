@@ -81,14 +81,9 @@ function HudLayoutEditor.isOpen()
     return ed.open
 end
 
----Closes the editor, keeping the changes.
+---Closes the editor, keeping the changes: what Done does.
 function HudLayoutEditor.close()
     ed.open, ed.drag, ed.shown = false, nil, nil
-end
-
----What Done does: keeps the changes and goes back to Settings > HUD.
-function HudLayoutEditor.done()
-    HudLayoutEditor.close()
 end
 
 ---What Cancel does: puts the HUD profile back as it was when the editor
@@ -107,7 +102,7 @@ end
 ---Picks element `id` (nil: none), as clicking it or its row does.
 ---@param id string|nil
 function HudLayoutEditor.select(id)
-    if id and not elements[id] then return end
+    if id and not (elements and elements[id]) then return end
     ed.selected = id
 end
 
@@ -130,7 +125,7 @@ end
 
 -- What the panels do through the editor
 ed.select = HudLayoutEditor.select
-ed.done = HudLayoutEditor.done
+ed.close = HudLayoutEditor.close
 ed.cancel = HudLayoutEditor.cancel
 ed.togglePanels = HudLayoutEditor.togglePanels
 function ed.undo() ed.layout:undo() end
