@@ -108,6 +108,40 @@ local function chartedOf(charted)
     return table.concat(parts, "  ·  ")
 end
 
+-- The map of the crossing: how far round its middle it shows, in lengths of the link crossed; the
+-- seconds it takes to move in on the crossing from the whole galaxy; how far it is tilted (the galaxy
+-- map's angled view, as the loading screen shows it, north up).
+local MAP_REACH = 1.3
+local MAP_ZOOM_S = 2.8
+local MAP_TILT = math.rad(42)
+-- The light flowing along the link crossed: how many pulses, how fast (links a second); the rings going
+-- out from the destination: how many at once, and seconds each takes.
+local FLOW_PULSES, FLOW_SPEED = 3, 0.45
+local RINGS, RING_SECONDS = 2, 2.4
+
+---The crossing from `fromId` to `systemId` for the overlay's map (`drawMap`): the galaxy, the two
+---systems, the middle of the link and how far round it the map shows, and who holds each system (the
+---history's, for the map's colours).
+---@param graph GalaxyGraph
+---@param systemId integer
+---@param fromId integer
+---@return table|nil
+local function routeOf(graph, systemId, fromId)
+    local a, b = graph.systems[fromId], graph.systems[systemId]
+    if not a or not b then return nil end
+    local span = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + ((a.z or 0) - (b.z or 0)) ^ 2)
+    -- How far the galaxy reaches from its middle, which the map fits before it zooms in.
+    local extent = 0
+    for _, sys in ipairs(graph.systems) do extent = math.max(extent, math.abs(sys.x), math.abs(sys.y)) end
+    local owners = {}
+    local last = require("Modules.History").Genesis.last
+    if last and last.model then
+        for id, hs in pairs(last.model.systems) do owners[id] = hs.owner end
+    end
+    return { graph = graph, from = fromId, to = systemId, span = span, extent = extent, owners = owners,
+        middle = { (a.x + b.x) / 2, (a.y + b.y) / 2, ((a.z or 0) + (b.z or 0)) / 2 } }
+end
+
 ---What a jump to the galaxy's system `systemId` from `fromId` says of it, from the galaxy and the game's
 ---history: its name, the line under it, the facts that fade through, and the card's columns (label,
 ---value; the last one, the star, is filled in once the crossing has charted the system).
@@ -168,7 +202,8 @@ function JumpTransit.describe(graph, systemId, fromId)
         { label = "RESOURCES", value = #wealth > 0 and table.concat(wealth, "  ·  ") or "Poor" },
         { label = "STAR", value = nil, charted = true },
     }
-    return { name = s.name or ("System " .. systemId), line = table.concat(parts, "   ·   "), facts = facts, card = card }
+    return { name = s.name or ("System " .. systemId), line = table.concat(parts, "   ·   "), facts = facts, card = card,
+        route = fromId and routeOf(graph, systemId, fromId) or nil }
 end
 
 function JumpTransit:onInput() end
@@ -241,6 +276,121 @@ local function shade(w, from, to, alpha)
     end
 end
 
+-- How fast the ship's mark on the map follows the loading (its gap closes by this share a second), and
+-- the share of the link it covers by the time the system is built (the exit brings it in).
+local ROUTE_FOLLOW, ROUTE_BUILT = 3, 0.9
+
+---How far along its link the ship is drawn on the map (0..1): as far as the next system is built
+---(`fraction`, the progress line's), eased so the loading's steps don't jump, and in at the exit.
+---@param j table The jump
+---@param t number Seconds since the overlay opened
+---@param exit number 0..1
+---@return number
+local function routeProgress(j, t, exit)
+    local target = ROUTE_BUILT * math.max(0, math.min(1, j.fraction or 0))
+    local dt = math.max(0, math.min(0.1, t - (j.routeAt or t)))
+    j.routeShown = (j.routeShown or 0) + (target - (j.routeShown or 0)) * math.min(1, ROUTE_FOLLOW * dt)
+    j.routeAt = t
+    return j.routeShown + (1 - j.routeShown) * exit
+end
+
+---Draws the map of the crossing (`routeOf`) in a panel at the screen's right, in the galaxy map's look
+---(`UI/GalaxyMap`, angled as the galaxy map and the loading screen show it, north up): it opens on the
+---whole galaxy and moves in on the crossing; the systems round the link
+---crossed in the colours of who holds them, the link bright up to the ship's mark with light flowing
+---along it, dim beyond, the two systems named, rings going out from the destination.
+---@param route table
+---@param w number
+---@param h number
+---@param scale number
+---@param a number 0..1 How much of it is shown
+---@param p number 0..1 How far along the link the ship is
+---@param t number Seconds since the map began to show
+local function drawMap(route, w, h, scale, a, p, t)
+    local MapStyle = require("Modules.Map.MapStyle")
+    MapStyle.setWindow(w, h)
+    local size = math.floor(h * 0.26)
+    local x0, y0 = math.floor(w - size - 56 * scale), math.floor((h - size) / 2)
+    MapStyle.panel(x0, y0, size, size, a)
+    local top = MapStyle.head(x0, y0, size, "Route", format("%.1f ly", route.span), UI.Holo)
+    local mx, my, mw, mh = x0 + 1, top, size - 2, y0 + size - top - 1
+    route.map = route.map or require("UI.GalaxyMap")(route.graph)
+    local owners = route.owners
+    -- Who holds each system in the colours the history's timelapse and the loading screen give them.
+    local factionColor = require("UI.HistoryTimelapse").factionColor
+    local move = smooth(t / MAP_ZOOM_S)
+    local zoom = route.extent / math.max(route.span * MAP_REACH, 1e-6)
+    route.map:draw(mx, my, mw, mh, {
+        alpha = a,
+        fixedFit = true,
+        tiltFlat = true,
+        tilt = MAP_TILT,
+        points = "small",
+        glow = true,
+        haze = true,
+        highlight = false,
+        focusAt = route.middle,
+        focusAmount = move,
+        -- Zoomed in by a constant factor a second: the move in reads as one steady glide.
+        zoom = zoom ^ move,
+        tintLinks = next(owners) == nil,
+        color = next(owners) and function(sys)
+            local owner = owners[sys.id]
+            if owner and owner ~= 0 then return factionColor(owner) end
+            return 0.45, 0.50, 0.62
+        end or nil,
+    })
+    -- The link crossed over it: bright up to the ship's mark, dim beyond; the destination ringed.
+    local fx, fy = route.map:screenOf(route.from)
+    local tx, ty = route.map:screenOf(route.to)
+    if not fx or not tx then return end
+    ClipRect.Push(mx, my, mw, mh)
+    -- The route shows once the map has moved in on it.
+    local ra = a * smooth((move - 0.6) / 0.4)
+    local holo = Color(UI.Holo.r, UI.Holo.g, UI.Holo.b, 1)
+    local function ink(c, alpha) holo.r, holo.g, holo.b, holo.a = c.r, c.g, c.b, alpha return holo end
+    local sx, sy = fx + (tx - fx) * p, fy + (ty - fy) * p
+    if ra > 0.005 then
+        DrawEx.SimpleLine(fx, fy, tx, ty, ink(UI.Holo, 0.3 * ra), 2)
+        DrawEx.SimpleLine(fx, fy, sx, sy, ink(UI.Holo, ra), 2)
+        -- Light flowing along the way come, to the ship's mark.
+        for k = 0, FLOW_PULSES - 1 do
+            local f = (t * FLOW_SPEED / math.max(p, 0.2) + k / FLOW_PULSES) % 1
+            local px, py = fx + (sx - fx) * f, fy + (sy - fy) * f
+            DrawEx.PointGlow(px, py, 7 * scale, ink(UI.Holo, ra * math.sin(math.pi * f)))
+        end
+        -- Rings going out from the destination, fading as they grow.
+        for k = 0, RINGS - 1 do
+            local phase = (t / RING_SECONDS + k / RINGS) % 1
+            local r = (6 + 22 * phase) * scale
+            local side = 2 * r + 40 * scale
+            Imm.Shape(Shape.RingGlow, tx - side / 2, ty - side / 2, side, side, ink(UI.Holo, ra * (1 - phase) ^ 1.5), r, 0, 0, 0)
+        end
+        DrawEx.Ring(tx, ty, 8 * scale, ink(UI.Holo, ra), false)
+        DrawEx.Ring(fx, fy, 5 * scale, ink(UI.Ink2, 0.8 * ra), false)
+        -- The ship's mark, breathing.
+        local pulse = 1 + 0.25 * math.sin(t * 4)
+        DrawEx.PointGlow(sx, sy, 11 * scale * pulse, ink(UI.Holo, ra))
+        DrawEx.Circle(sx, sy, 2.5 * scale, ink(UI.Ink, ra))
+    end
+    a = ra
+    -- The two systems' names beside them, on the side away from each other.
+    local label, bw = math.floor(12 * scale), math.floor(mw * 0.6)
+    local function name(id, x, y, other, ink)
+        local sys = route.graph.systems[id]
+        if not sys or not sys.name then return end
+        local left = x < other
+        local lx = left and (x - bw - 12 * scale) or (x + 12 * scale)
+        DrawEx.TextAlpha(FONT.Regular, sys.name, label, lx + 1, y - label / 2 + 1, bw, label, 0, 0, 0, a * SHADOW_ALPHA,
+            left and 1 or 0, 0.5)
+        DrawEx.TextAlpha(FONT.Regular, sys.name, label, lx, y - label / 2, bw, label, ink.r, ink.g, ink.b, a,
+            left and 1 or 0, 0.5)
+    end
+    name(route.from, fx, fy, tx, UI.Ink2)
+    name(route.to, tx, ty, fx, UI.Ink)
+    ClipRect.Pop()
+end
+
 ---How far the exit is (0..1), and how much of the overlay is left (it is gone before the throat's
 ---light takes over).
 local function exitOf(j, now)
@@ -308,6 +458,15 @@ function JumpTransit.drawOverlay(w, h)
         local into = ft % FACT_SECONDS
         local factA = smooth(into / FACT_FADE) * (1 - smooth((into - (FACT_SECONDS - FACT_FADE)) / FACT_FADE)) * out
         text(FONT.Regular, math.floor(17 * scale), facts[i], y + 204 * scale, w, UI.Ink2, factA)
+    end
+
+    -- At the right: the map of the crossing, fading in with the card.
+    if info and info.route then
+        local mapA = smooth((t - CARD_AFTER) / CARD_FADE) * out
+        if mapA > 0.005 then
+            local exit = exitOf(j, Engine:getTime())
+            drawMap(info.route, w, h, scale, mapA, routeProgress(j, t, exit), t - CARD_AFTER)
+        end
     end
 
     -- The bottom: a thin line across the middle of the screen, how far the crossing is.
