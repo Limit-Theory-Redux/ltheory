@@ -30,8 +30,8 @@ local COLORS = { { name = "Clusters" }, { name = "Topology", fn = GalaxyMap.topo
     { name = "Habitability", fn = function(s) return 0.2 + 0.8 * s.habitability, 0.5 + 0.4 * s.habitability, 1 - 0.6 * s.habitability end } }
 
 local preview = {
-    key = nil,      -- what the galaxy was generated from, or is being generated from
-    task = nil,     -- the generation under way (a `FrameTask`), for `key`
+    key = nil,      -- the settings the last generation started from
+    task = nil,     -- the generation under way (a `FrameTask`), at most one
     graph = nil,
     map = nil,
     ms = 0,
@@ -63,26 +63,27 @@ local function refresh()
     local g = GameState.gen.galaxy
     local key = table.concat({ tostring(seed), s.id or "", g.size, g.connection, g.clustering,
         tostring(g.wildLinks), tostring(g.dimensions) }, "|")
-    if key ~= preview.key then
-        -- A new generation; one under way for older settings is left to finish unseen.
+    local task = preview.task
+    if task and task:isDone() then
+        -- Shown only when the settings are still the ones it was made from.
+        preview.task = nil
+        local made = task:getResult()
+        if not made then
+            Log.Warn("New Game: the galaxy preview failed: %s", tostring(task:getError()))
+        elseif made.key == key then
+            preview.graph, preview.map, preview.ms = made.graph, made.map, made.ms
+        end
+    end
+    -- One generation at a time: settings changed while it runs start the next when it is done.
+    if key ~= preview.key and not preview.task then
         preview.key = key
         local settings = GalaxySettings.apply(ruleset, g)
         preview.task = FrameScheduler:spawn("galaxy-preview", function()
             local clock = TimeStamp.Now()
             local graph = GalaxyGenerator.generate(settings, seed)
             FrameScheduler:checkpoint()
-            return { graph = graph, map = GalaxyMap(graph), ms = clock:getElapsed() * 1000 }
+            return { key = key, graph = graph, map = GalaxyMap(graph), ms = clock:getElapsed() * 1000 }
         end)
-    end
-    local task = preview.task
-    if task and task:isDone() then
-        preview.task = nil
-        local made = task:getResult()
-        if made then
-            preview.graph, preview.map, preview.ms = made.graph, made.map, made.ms
-        else
-            Log.Warn("New Game: the galaxy preview failed: %s", tostring(task:getError()))
-        end
     end
 end
 
