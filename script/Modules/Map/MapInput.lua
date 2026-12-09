@@ -121,7 +121,7 @@ return function(MapView)
     ---@return { [1]: string, [2]: fun(), [3]: ActionBinding }[]
     function MapView:menuItems()
         local items, pilot = {}, self.pilot
-        local entity = self:selectedEntity()
+        local entity = self:pilotTarget()
         if pilot and entity then
             local isShip = entity.id == (self.playerShip and self.playerShip.id)
             if isShip then
@@ -132,7 +132,9 @@ return function(MapView)
             end
             local action = self:pilotAction()
             if action then
-                items[#items + 1] = { action == "engage" and "Autopilot to it" or "Cancel autopilot",
+                local engage = self:pilotJumps() and (self.selected.system and "Jump there through its gate" or "Jump through it")
+                    or "Autopilot to it"
+                items[#items + 1] = { action == "engage" and engage or "Cancel autopilot",
                     function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
             end
         end

@@ -5,6 +5,8 @@ local CoreComponents = require("Modules.Core.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local ConstructsComponents = require("Modules.Constructs.Components")
+local TravelComponents = require("Modules.Travel.Components")
+local GateManager = require("Modules.Travel.Managers.GateManager")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local OrbitMath = require("Shared.Helpers.OrbitMath")
@@ -43,10 +45,16 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 
 
 -- Smallest size of each kind, pixels.
-local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, player = 5 }
+local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, player = 5, gate = 4.2 }
 local NATURAL = {
     star = { 1.0, 0.86, 0.62 }, planet = { 0.42, 0.66, 1.0 }, moon = { 0.66, 0.7, 0.78 },
     station = { 1.0, 0.64, 0.28 }, ship = { 0.45, 0.82, 1.0 }, player = { 0.4, 1.0, 0.62 },
+    gate = { 0.55, 0.78, 1.0 },
+}
+-- A gate's colour by its state (as its lights'), and how the panel names the state.
+local GATE_COLOR = {
+    active = { 0.55, 0.78, 1.0 }, damaged = { 1.0, 0.55, 0.38 }, building = { 1.0, 0.72, 0.35 },
+    closed = { 0.95, 0.3, 0.26 }, derelict = { 0.5, 0.52, 0.58 },
 }
 
 -- The views: how strong the hologram's backdrop, grid, bodies and orbits are over the rendered scene.
@@ -95,7 +103,7 @@ end
 ---@field active fun(): boolean whether the autopilot flies the ship
 ---@field target fun(): Entity|nil the entity the autopilot flies to (nil while it is off, or flying to a point)
 ---@field targetName fun(): string the autopilot's target as the HUD names it
----@field engage fun(entity: Entity) fly to an entity
+---@field engage fun(entity: Entity) fly to an entity (through a gate, which jumps)
 ---@field cancel fun() hand the controls back
 ---@field drive fun(): string|nil, boolean the travel drive's state (nil: none), and whether the player can toggle it
 ---@field toggleDrive fun() engage or stop the travel drive
@@ -294,6 +302,17 @@ function MapView:scanBodies()
         local e = add(entryOf(entity, "station", nameOf(entity) or "Station"))
         if e then e.color = NATURAL.station end
     end
+    -- The gates, charted with the system: where each leads, and its state.
+    for entity in Registry:view(TravelComponents.Gate) do
+        local gate = entity:get(TravelComponents.Gate)
+        local record = GateManager.gates and GateManager.gates.list[gate.gateId]
+        local d = self.data
+        local e = add(entryOf(entity, "gate", "Gate to " .. (d.count > 0 and d.names[gate.toward] or tostring(gate.toward))))
+        if e then
+            e.gateToward, e.gateState = gate.toward, record and record.state or "active"
+            e.color = GATE_COLOR[e.gateState] or NATURAL.gate
+        end
+    end
     for entity in Registry:view(ConstructsComponents.ShipData) do
         local rb = entity:get(PhysicsComponents.RigidBody)
         if rb and rb:getRigidBody() then
@@ -396,11 +415,12 @@ function MapView:scanBodies()
         if e.kind == "star" then origin = e; break end
     end
     self.originEntry = origin
-    -- How far the system reaches from its star: its farthest body (not ships, which roam) or belt.
+    -- How far the system reaches from its star: its farthest body (not ships, which roam, nor the
+    -- gates at its edge) or belt.
     local o0 = origin and posOf(origin) or Position(0, 0, 0)
     local reach = 1
     for _, e in ipairs(entries) do
-        if e.kind ~= "ship" and e.kind ~= "player" then
+        if e.kind ~= "ship" and e.kind ~= "player" and e.kind ~= "gate" then
             local p = posOf(e)
             reach = math.max(reach, math.sqrt((p.x - o0.x) ^ 2 + (p.y - o0.y) ^ 2 + (p.z - o0.z) ^ 2) + e.radius)
         end
@@ -453,7 +473,8 @@ function MapView:knownOnly(entries, orbits, reach)
         if e.kind == "ship" then
             local p = posOf(e)
             ok = here ~= nil and (p.x - here.x) ^ 2 + (p.y - here.y) ^ 2 + (p.z - here.z) ^ 2 <= contact * contact
-        elseif e.kind == "player" then
+        elseif e.kind == "player" or e.kind == "gate" then
+            -- The gates are charted: every traveller knows where they are.
             ok = true
         else
             local level = Knowledge:entityLevel(e.entity)
@@ -604,14 +625,43 @@ function MapView:selectedEntity()
     return s and s.entry and s.entry.entity or nil
 end
 
+---The gate of the player's system that leads to the galaxy's system `id`, or nil.
+---@param id integer
+---@return table|nil entry
+function MapView:gateToward(id)
+    for _, e in ipairs(self.entries or {}) do
+        if e.kind == "gate" and e.gateToward == id then return e end
+    end
+    return nil
+end
+
+---What the autopilot flies to for the selection: the selected body or ship, or for a galaxy system
+---the gate of the player's system that leads there.
+---@return Entity|nil
+function MapView:pilotTarget()
+    local entity = self:selectedEntity()
+    if entity then return entity end
+    local s = self.selected
+    local gate = s and s.system and self:gateToward(s.system)
+    return gate and gate.entity or nil
+end
+
+---Whether the autopilot's target for the selection is a gate (it is flown through, which jumps).
+---@return boolean
+function MapView:pilotJumps()
+    local entity = self:pilotTarget()
+    return entity ~= nil and entity:get(TravelComponents.Gate) ~= nil
+end
+
 ---What the autopilot's key or button does now: "engage" flies to the selection (a body or another
----ship that the autopilot does not fly to already), "cancel" hands the controls back (the autopilot
----flies, to the selection or with nothing else to fly to selected), nil nothing.
+---ship that the autopilot does not fly to already, or through a gate: one selected, or the one to a
+---selected system), "cancel" hands the controls back (the autopilot flies, to the selection or with
+---nothing else to fly to selected), nil nothing.
 ---@return "engage"|"cancel"|nil
 function MapView:pilotAction()
     local pilot = self.pilot
     if not pilot then return nil end
-    local entity = self:selectedEntity()
+    local entity = self:pilotTarget()
     local active = pilot.active()
     if entity and not same(entity, self.playerShip) and not (active and same(entity, pilot.target())) then
         return "engage"
@@ -623,7 +673,7 @@ end
 function MapView:runPilotAction()
     local action = self:pilotAction()
     if action == "engage" then
-        self.pilot.engage(self:selectedEntity())
+        self.pilot.engage(self:pilotTarget())
     elseif action == "cancel" then
         self.pilot.cancel()
     end

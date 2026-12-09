@@ -4,7 +4,7 @@
 /* A body of the map's star system (`vertex/map/body`); `vQuad` is in body radii. A star: a white-hot
    disc, its corona and faint rays. A planet or moon: a hologram sphere, lit on the side towards the
    star, its rim bright, with latitude and longitude lines that turn with it once it is large enough
-   to show them. A station: a turning diamond. A ship: a dart.
+   to show them. A station: a turning diamond. A ship: a dart. A gate: a ring with its lights round it.
 
    A star, planet or moon is found by the eye's ray through the pixel (`vNdc`): `q` is where the ray
    passes the sphere's centre closest, in radii across the view, so its outline (r = 1) is the one the
@@ -101,6 +101,11 @@ void main() {
   } else if (kind > 6.5) {
     // A footprint on the system's plane: a ring and a faint floor where a drop line lands.
     col = base * (band(r - 1.0, 0.06) * 0.35 + (1.0 - smoothstep(0.0, 1.0, r)) * 0.04);
+  } else if (kind > 5.5) {
+    // Gate: its ring, eight lights round it, and a faint clear way through.
+    float a = atan(q.y, q.x) / 6.2831853 * 8.0 + 0.5;
+    float lights = band(fract(a) - 0.5, 0.09) * band(r - 1.08, 0.1);
+    col = base * (band(r - 0.8, 0.12) * 1.25 + lights * 0.9 + (1.0 - smoothstep(0.0, 0.7, r)) * 0.1);
   } else {
     // Ship: a dart, nose up.
     vec2 p = q * vec2(1.0, -1.0);
