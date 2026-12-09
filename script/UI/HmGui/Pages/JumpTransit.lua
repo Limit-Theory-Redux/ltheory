@@ -8,6 +8,8 @@ JumpTransit.noDarken = true
 
 local SaveGame = require("Core.Save.SaveGame")
 local DrawEx = require("UI.DrawEx")
+local GalaxyMap = require("UI.GalaxyMap")
+local MapStyle = require("Modules.Map.MapStyle")
 
 -- What the player sees while their ship crosses to another star system (`LimitTheoryRedux:switchSystem`):
 -- no loading screen, a minimal overlay in the game's UI language (the docked screens' and the loading
@@ -71,8 +73,18 @@ local function job()
 end
 
 local function smooth(t)
-    t = math.max(0, math.min(1, t))
-    return t * t * (3 - 2 * t)
+    return Math.SmoothStep3(Math.Saturate(t))
+end
+
+-- The destination's star (rgb, brightness) when nothing better is known: the lane's sky and the flat
+-- wormhole draw it in the throat.
+JumpTransit.DEFAULT_STAR = { 1.0, 0.86, 0.7, 2.2 }
+
+---How dangerous a system's space is (its `danger`, 0..1), in a word.
+---@param danger number
+---@return string
+local function dangerOf(danger)
+    return danger > 0.66 and "Dangerous" or danger > 0.33 and "Moderate" or "Quiet"
 end
 
 ---People, in millions, as the card says them.
@@ -138,7 +150,14 @@ local function routeOf(graph, systemId, fromId)
     if last and last.model then
         for id, hs in pairs(last.model.systems) do owners[id] = hs.owner end
     end
-    return { graph = graph, from = fromId, to = systemId, span = span, extent = extent, owners = owners,
+    -- Who holds each system in the colours the history's timelapse and the loading screen give them.
+    local factionColor = require("UI.HistoryTimelapse").factionColor
+    local color = next(owners) and function(sys)
+        local owner = owners[sys.id]
+        if owner and owner ~= 0 then return factionColor(owner) end
+        return 0.45, 0.50, 0.62
+    end or nil
+    return { graph = graph, from = fromId, to = systemId, span = span, extent = extent, color = color,
         middle = { (a.x + b.x) / 2, (a.y + b.y) / 2, ((a.z or 0) + (b.z or 0)) / 2 } }
 end
 
@@ -156,14 +175,16 @@ function JumpTransit.describe(graph, systemId, fromId)
     if cluster and cluster.name then parts[#parts + 1] = cluster.name .. " Cluster" end
     if s.region and REGIONS[s.region] then parts[#parts + 1] = REGIONS[s.region] end
     local facts = {}
+    local shortName = require("Shared.History.NameCulture").shortName
     local last = require("Modules.History").Genesis.last
-    local hs = last and last.model and last.model.systems[systemId]
+    local model = last and last.model
+    local hs = model and model.systems[systemId]
+    local owner = hs and hs.owner and model.factions[hs.owner]
     if hs then
-        local owner = hs.owner and last.model.factions[hs.owner]
         if owner then
-            parts[#parts + 1] = "held by " .. require("Shared.History.NameCulture").shortName(owner.name)
-            if hs.contested and hs.rival and last.model.factions[hs.rival] then
-                facts[#facts + 1] = "Contested by " .. require("Shared.History.NameCulture").shortName(last.model.factions[hs.rival].name)
+            parts[#parts + 1] = "held by " .. shortName(owner.name)
+            if hs.contested and hs.rival and model.factions[hs.rival] then
+                facts[#facts + 1] = "Contested by " .. shortName(model.factions[hs.rival].name)
             end
             if hs.capital then facts[#facts + 1] = "Capital of " .. owner.name end
         else
@@ -176,13 +197,11 @@ function JumpTransit.describe(graph, systemId, fromId)
         facts[#facts + 1] = format("%.1f light years from %s", math.sqrt(dx * dx + dy * dy + dz * dz), from.name or "here")
     end
     facts[#facts + 1] = format("%d link%s onward", #s.links, #s.links == 1 and "" or "s")
-    local danger = s.danger or 0
-    facts[#facts + 1] = danger > 0.66 and "Dangerous space" or danger > 0.33 and "Moderate danger" or "Quiet space"
+    local danger = dangerOf(s.danger or 0)
+    facts[#facts + 1] = danger == "Moderate" and "Moderate danger" or danger .. " space"
     local habit = s.habitability or 0
     facts[#facts + 1] = habit > 0.66 and "Rich in habitable worlds" or habit > 0.33 and "Some habitable worlds" or "Few habitable worlds"
 
-    local shortName = require("Shared.History.NameCulture").shortName
-    local owner = hs and hs.owner and last.model.factions[hs.owner]
     local people = hs and population(hs.pop) or "Unknown"
     if hs and (hs.stations or 0) > 0 then
         local n = math.floor(hs.stations + 0.5)
@@ -198,7 +217,7 @@ function JumpTransit.describe(graph, systemId, fromId)
     local card = {
         { label = "HELD BY", value = owner and shortName(owner.name) or (hs and "Unclaimed" or "Unknown") },
         { label = "POPULATION", value = people },
-        { label = "SECURITY", value = danger > 0.66 and "Dangerous" or danger > 0.33 and "Moderate" or "Quiet" },
+        { label = "SECURITY", value = danger },
         { label = "RESOURCES", value = #wealth > 0 and table.concat(wealth, "  ·  ") or "Poor" },
         { label = "STAR", value = nil, charted = true },
     }
@@ -238,7 +257,7 @@ local function drawWormhole(w, h, t, j, exit, shade)
     p.wormScreen.x, p.wormScreen.y = w, h
     -- The skies' seeds: the origin's round the throat, the destination's inside it.
     p.wormScreen.z, p.wormScreen.w = j and j.skyFrom or 0, j and j.skyTo or 1
-    local star = j and j.star or { 1.0, 0.86, 0.7, 2.2 }
+    local star = j and j.star or JumpTransit.DEFAULT_STAR
     p.wormStar.x, p.wormStar.y, p.wormStar.z, p.wormStar.w = star[1], star[2], star[3], star[4]
     -- Behind the title and the lines under it (uv: up from the bottom).
     p.wormShade.x, p.wormShade.y, p.wormShade.z, p.wormShade.w = 0.35 * shade, 0.84, 0.32, 0.13
@@ -253,13 +272,30 @@ local TOP_SHADE, TOP_SHADE_ALPHA = 0.36, 0.78
 local BOTTOM_SHADE, BOTTOM_SHADE_ALPHA = 0.24, 0.66
 local SHADE_STRIPS = 48
 
-local function text(font, size, str, y, w, color, alpha)
+---Text in a box `x`, `w` wide at `y` (aligned by `ax`, 0 left, 0.5 centre, 1 right; centre when
+---nil), with a soft shadow under it, so it reads over the bright sky.
+local function text(font, size, str, x, y, w, color, alpha, ax)
     if alpha <= 0.005 or not str or str == "" then return end
-    -- A soft shadow under it, so it reads over the bright sky.
+    ax = ax or 0.5
     local o = math.max(1, size * SHADOW_OFFSET)
-    DrawEx.TextAlpha(font, str, size, o, y + o, w, size, 0, 0, 0, alpha * SHADOW_ALPHA, 0.5, 0.5)
-    DrawEx.TextAlpha(font, str, size, 0, y, w, size, color.r, color.g, color.b, alpha, 0.5, 0.5)
+    DrawEx.TextAlpha(font, str, size, x + o, y + o, w, size, 0, 0, 0, alpha * SHADOW_ALPHA, ax, 0.5)
+    DrawEx.TextAlpha(font, str, size, x, y, w, size, color.r, color.g, color.b, alpha, ax, 0.5)
 end
+
+-- One colour, reused for what the overlay draws (Imm copies it).
+local ink = Color(1, 1, 1, 1)
+
+---`ink` as colour `c` at `alpha`.
+---@param c Color
+---@param alpha number
+---@return Color
+local function inked(c, alpha)
+    ink.r, ink.g, ink.b, ink.a = c.r, c.g, c.b, alpha
+    return ink
+end
+
+-- The shades' colour.
+local SHADE_COLOR = Color(0.01, 0.015, 0.03, 1)
 
 ---A shade fading from `alpha` at `from` (screen y) to nothing at `to`, in strips (immediate mode).
 local function shade(w, from, to, alpha)
@@ -272,7 +308,7 @@ local function shade(w, from, to, alpha)
         local y0 = math.floor(from + (to - from) * i / n + 0.5)
         local y1 = math.floor(from + (to - from) * (i + 1) / n + 0.5)
         local top, height = math.min(y0, y1), math.abs(y1 - y0)
-        if height > 0 then DrawEx.SimpleRect(0, top, w, height, Color(0.01, 0.015, 0.03, a)) end
+        if height > 0 then DrawEx.SimpleRect(0, top, w, height, inked(SHADE_COLOR, a)) end
     end
 end
 
@@ -287,8 +323,8 @@ local ROUTE_FOLLOW, ROUTE_BUILT = 3, 0.9
 ---@param exit number 0..1
 ---@return number
 local function routeProgress(j, t, exit)
-    local target = ROUTE_BUILT * math.max(0, math.min(1, j.fraction or 0))
-    local dt = math.max(0, math.min(0.1, t - (j.routeAt or t)))
+    local target = ROUTE_BUILT * Math.Clamp01(j.fraction or 0)
+    local dt = Math.Clamp(t - (j.routeAt or t), 0, 0.1)
     j.routeShown = (j.routeShown or 0) + (target - (j.routeShown or 0)) * math.min(1, ROUTE_FOLLOW * dt)
     j.routeAt = t
     return j.routeShown + (1 - j.routeShown) * exit
@@ -307,17 +343,13 @@ end
 ---@param p number 0..1 How far along the link the ship is
 ---@param t number Seconds since the map began to show
 local function drawMap(route, w, h, scale, a, p, t)
-    local MapStyle = require("Modules.Map.MapStyle")
     MapStyle.setWindow(w, h)
     local size = math.floor(h * 0.26)
     local x0, y0 = math.floor(w - size - 56 * scale), math.floor((h - size) / 2)
     MapStyle.panel(x0, y0, size, size, a)
     local top = MapStyle.head(x0, y0, size, "Route", format("%.1f ly", route.span), UI.Holo)
     local mx, my, mw, mh = x0 + 1, top, size - 2, y0 + size - top - 1
-    route.map = route.map or require("UI.GalaxyMap")(route.graph)
-    local owners = route.owners
-    -- Who holds each system in the colours the history's timelapse and the loading screen give them.
-    local factionColor = require("UI.HistoryTimelapse").factionColor
+    route.map = route.map or GalaxyMap(route.graph)
     local move = smooth(t / MAP_ZOOM_S)
     local zoom = route.extent / math.max(route.span * MAP_REACH, 1e-6)
     route.map:draw(mx, my, mw, mh, {
@@ -333,12 +365,8 @@ local function drawMap(route, w, h, scale, a, p, t)
         focusAmount = move,
         -- Zoomed in by a constant factor a second: the move in reads as one steady glide.
         zoom = zoom ^ move,
-        tintLinks = next(owners) == nil,
-        color = next(owners) and function(sys)
-            local owner = owners[sys.id]
-            if owner and owner ~= 0 then return factionColor(owner) end
-            return 0.45, 0.50, 0.62
-        end or nil,
+        tintLinks = route.color == nil,
+        color = route.color,
     })
     -- The link crossed over it: bright up to the ship's mark, dim beyond; the destination ringed.
     local fx, fy = route.map:screenOf(route.from)
@@ -347,47 +375,40 @@ local function drawMap(route, w, h, scale, a, p, t)
     ClipRect.Push(mx, my, mw, mh)
     -- The route shows once the map has moved in on it.
     local ra = a * smooth((move - 0.6) / 0.4)
-    local holo = Color(UI.Holo.r, UI.Holo.g, UI.Holo.b, 1)
-    local function ink(c, alpha) holo.r, holo.g, holo.b, holo.a = c.r, c.g, c.b, alpha return holo end
     local sx, sy = fx + (tx - fx) * p, fy + (ty - fy) * p
     if ra > 0.005 then
-        DrawEx.SimpleLine(fx, fy, tx, ty, ink(UI.Holo, 0.3 * ra), 2)
-        DrawEx.SimpleLine(fx, fy, sx, sy, ink(UI.Holo, ra), 2)
+        DrawEx.SimpleLine(fx, fy, tx, ty, inked(UI.Holo, 0.3 * ra), 2)
+        DrawEx.SimpleLine(fx, fy, sx, sy, inked(UI.Holo, ra), 2)
         -- Light flowing along the way come, to the ship's mark.
         for k = 0, FLOW_PULSES - 1 do
             local f = (t * FLOW_SPEED / math.max(p, 0.2) + k / FLOW_PULSES) % 1
             local px, py = fx + (sx - fx) * f, fy + (sy - fy) * f
-            DrawEx.PointGlow(px, py, 7 * scale, ink(UI.Holo, ra * math.sin(math.pi * f)))
+            DrawEx.PointGlow(px, py, 7 * scale, inked(UI.Holo, ra * math.sin(math.pi * f)))
         end
         -- Rings going out from the destination, fading as they grow.
         for k = 0, RINGS - 1 do
             local phase = (t / RING_SECONDS + k / RINGS) % 1
             local r = (6 + 22 * phase) * scale
             local side = 2 * r + 40 * scale
-            Imm.Shape(Shape.RingGlow, tx - side / 2, ty - side / 2, side, side, ink(UI.Holo, ra * (1 - phase) ^ 1.5), r, 0, 0, 0)
+            Imm.Shape(Shape.RingGlow, tx - side / 2, ty - side / 2, side, side, inked(UI.Holo, ra * (1 - phase) ^ 1.5), r, 0, 0, 0)
         end
-        DrawEx.Ring(tx, ty, 8 * scale, ink(UI.Holo, ra), false)
-        DrawEx.Ring(fx, fy, 5 * scale, ink(UI.Ink2, 0.8 * ra), false)
+        DrawEx.Ring(tx, ty, 8 * scale, inked(UI.Holo, ra), false)
+        DrawEx.Ring(fx, fy, 5 * scale, inked(UI.Ink2, 0.8 * ra), false)
         -- The ship's mark, breathing.
         local pulse = 1 + 0.25 * math.sin(t * 4)
-        DrawEx.PointGlow(sx, sy, 11 * scale * pulse, ink(UI.Holo, ra))
-        DrawEx.Circle(sx, sy, 2.5 * scale, ink(UI.Ink, ra))
+        DrawEx.PointGlow(sx, sy, 11 * scale * pulse, inked(UI.Holo, ra))
+        DrawEx.Circle(sx, sy, 2.5 * scale, inked(UI.Ink, ra))
     end
-    a = ra
     -- The two systems' names beside them, on the side away from each other.
     local label, bw = math.floor(12 * scale), math.floor(mw * 0.6)
-    local function name(id, x, y, other, ink)
-        local sys = route.graph.systems[id]
-        if not sys or not sys.name then return end
-        local left = x < other
-        local lx = left and (x - bw - 12 * scale) or (x + 12 * scale)
-        DrawEx.TextAlpha(FONT.Regular, sys.name, label, lx + 1, y - label / 2 + 1, bw, label, 0, 0, 0, a * SHADOW_ALPHA,
-            left and 1 or 0, 0.5)
-        DrawEx.TextAlpha(FONT.Regular, sys.name, label, lx, y - label / 2, bw, label, ink.r, ink.g, ink.b, a,
-            left and 1 or 0, 0.5)
+    for _, n in ipairs({ { route.from, fx, fy, tx, UI.Ink2 }, { route.to, tx, ty, fx, UI.Ink } }) do
+        local sys = route.graph.systems[n[1]]
+        local x, y, left = n[2], n[3], n[2] < n[4]
+        if sys and sys.name then
+            text(FONT.Regular, label, sys.name, left and (x - bw - 12 * scale) or (x + 12 * scale), y - label / 2, bw,
+                n[5], ra, left and 1 or 0)
+        end
     end
-    name(route.from, fx, fy, tx, UI.Ink2)
-    name(route.to, tx, ty, fx, UI.Ink)
     ClipRect.Pop()
 end
 
@@ -407,13 +428,14 @@ function JumpTransit.drawOverlay(w, h)
     local j = job()
     if not j then return end
     local t = elapsed()
-    local _, out = exitOf(j, Engine:getTime())
+    local exit, out = exitOf(j, Engine:getTime())
     local titleA = smooth((t - TITLE_AFTER) / TITLE_FADE) * out
+    local barA = smooth((t - 0.2) / 0.6) * out
     local scale = h / 1080
     local info = j.describe
     -- Shades behind the text at the top and the progress line at the bottom.
-    shade(w, 0, h * TOP_SHADE, TOP_SHADE_ALPHA * math.max(titleA, smooth((t - 0.2) / 0.6) * out))
-    shade(w, h, h * (1 - BOTTOM_SHADE), BOTTOM_SHADE_ALPHA * smooth((t - 0.2) / 0.6) * out)
+    shade(w, 0, h * TOP_SHADE, TOP_SHADE_ALPHA * math.max(titleA, barA))
+    shade(w, h, h * (1 - BOTTOM_SHADE), BOTTOM_SHADE_ALPHA * barA)
 
     -- Above the progress line: the system card, its columns fading in one after another.
     local card = info and info.card
@@ -426,20 +448,18 @@ function JumpTransit.drawOverlay(w, h)
             local a = smooth((t - CARD_AFTER - CARD_STAGGER * (i - 1)) / CARD_FADE) * out
             if a > 0.005 then
                 local x = x0 + cw * (i - 1)
-                local value, ink = col.value, UI.Ink
+                local value, color = col.value, UI.Ink
                 if col.charted then
                     value = chartedOf(j.charted)
-                    if not value then value, ink = "Charting…", UI.Ink3 end
+                    if not value then value, color = "Charting…", UI.Ink3 end
                 end
                 DrawEx.TextAlpha(FONT.Semibold, col.label, labelSize, x, labelY, cw, labelSize,
                     UI.Holo.r, UI.Holo.g, UI.Holo.b, a * 0.85, 0.5, 0.5)
-                local o = math.max(1, valueSize * SHADOW_OFFSET)
-                DrawEx.TextAlpha(FONT.Regular, value, valueSize, x + o, valueY + o, cw, valueSize, 0, 0, 0, a * SHADOW_ALPHA, 0.5, 0.5)
-                DrawEx.TextAlpha(FONT.Regular, value, valueSize, x, valueY, cw, valueSize, ink.r, ink.g, ink.b, a, 0.5, 0.5)
+                text(FONT.Regular, valueSize, value, x, valueY, cw, color, a)
                 -- A hairline between the columns.
                 if i > 1 then
                     DrawEx.SimpleRect(x, labelY - 2 * scale, 1, valueY - labelY + valueSize + 4 * scale,
-                        Color(UI.Line.r, UI.Line.g, UI.Line.b, UI.Line.a * a))
+                        inked(UI.Line, UI.Line.a * a))
                 end
             end
         end
@@ -448,36 +468,33 @@ function JumpTransit.drawOverlay(w, h)
     -- Above the throat: the destination's name, the line under it, and the facts fading through. The
     -- middle of the screen is the lane's: the throat ahead, the ship under it.
     local y = h * 0.07
-    text(FONT.Semibold, math.floor(15 * scale), "JUMP TO", y, w, UI.Holo, titleA * 0.9)
-    text(FONT.Semibold, math.floor(64 * scale), info and info.name or j.name, y + 48 * scale, w, UI.Ink, titleA)
-    text(FONT.Regular, math.floor(20 * scale), info and info.line, y + 150 * scale, w, UI.Ink, titleA * 0.92)
+    text(FONT.Semibold, math.floor(15 * scale), "JUMP TO", 0, y, w, UI.Holo, titleA * 0.9)
+    text(FONT.Semibold, math.floor(64 * scale), info and info.name or j.name, 0, y + 48 * scale, w, UI.Ink, titleA)
+    text(FONT.Regular, math.floor(20 * scale), info and info.line, 0, y + 150 * scale, w, UI.Ink, titleA * 0.92)
     local facts = info and info.facts or {}
     if #facts > 0 and t > FACTS_AFTER then
         local ft = t - FACTS_AFTER
         local i = math.floor(ft / FACT_SECONDS) % #facts + 1
         local into = ft % FACT_SECONDS
         local factA = smooth(into / FACT_FADE) * (1 - smooth((into - (FACT_SECONDS - FACT_FADE)) / FACT_FADE)) * out
-        text(FONT.Regular, math.floor(17 * scale), facts[i], y + 204 * scale, w, UI.Ink2, factA)
+        text(FONT.Regular, math.floor(17 * scale), facts[i], 0, y + 204 * scale, w, UI.Ink2, factA)
     end
 
     -- At the right: the map of the crossing, fading in with the card.
     if info and info.route then
         local mapA = smooth((t - CARD_AFTER) / CARD_FADE) * out
         if mapA > 0.005 then
-            local exit = exitOf(j, Engine:getTime())
             drawMap(info.route, w, h, scale, mapA, routeProgress(j, t, exit), t - CARD_AFTER)
         end
     end
 
     -- The bottom: a thin line across the middle of the screen, how far the crossing is.
-    local barA = smooth((t - 0.2) / 0.6) * out
     if barA > 0.005 then
         local bw, by = math.floor(w * 0.36), math.floor(h - 64 * scale)
         local bx = math.floor((w - bw) / 2)
-        local track = Color(UI.Line.r, UI.Line.g, UI.Line.b, UI.Line.a * barA)
-        DrawEx.SimpleRect(bx, by, bw, 1, track)
-        local fill = math.floor(bw * math.max(0, math.min(1, j.fraction or 0)) + 0.5)
-        if fill > 0 then DrawEx.SimpleRect(bx, by - 0.5, fill, 2, Color(UI.Holo.r, UI.Holo.g, UI.Holo.b, barA)) end
+        DrawEx.SimpleRect(bx, by, bw, 1, inked(UI.Line, UI.Line.a * barA))
+        local fill = math.floor(bw * Math.Clamp01(j.fraction or 0) + 0.5)
+        if fill > 0 then DrawEx.SimpleRect(bx, by - 0.5, fill, 2, inked(UI.Holo, barA)) end
         local small = math.floor(12 * scale)
         DrawEx.TextAlpha(FONT.Regular, j.label or "", small, bx, by - 22 * scale, bw, small,
             UI.Ink3.r, UI.Ink3.g, UI.Ink3.b, barA, 0, 0.5)
@@ -504,8 +521,7 @@ end
 ---@param h number
 ---@param fade number 1 just out, 0 gone
 function JumpTransit.drawArrival(w, h, fade)
-    local a = smooth(fade)
-    DrawEx.SimpleRect(0, 0, w, h, Color(0.86, 0.92, 1.0, a * 0.9))
+    DrawEx.SimpleRect(0, 0, w, h, Color(0.86, 0.92, 1.0, smooth(fade) * 0.9))
 end
 
 return JumpTransit

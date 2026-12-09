@@ -954,9 +954,6 @@ function LimitTheoryRedux:attachNavigation()
     self.navAttached = true
 end
 
---- Remove what a game built: the scenario's things, the stations, the star
---- system and (unless kept) the player's ship.
----@param keepShip boolean|nil
 --- Destroys `entity` with its children, its children's subtrees first, each its own step
 --- (`FrameScheduler:checkpoint` between them): a universe's star system, its planets, their moons.
 ---@param entity Entity
@@ -975,6 +972,9 @@ local function destroyByParts(entity)
     FrameScheduler:checkpoint()
 end
 
+--- Remove what a game built: the scenario's things, the stations, the star
+--- system and (unless kept) the player's ship.
+---@param keepShip boolean|nil
 function LimitTheoryRedux:destroyScene(keepShip)
     -- Their cameras go with the scene
     PhotoModeSystem:reset()

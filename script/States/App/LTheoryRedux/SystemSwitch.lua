@@ -101,6 +101,7 @@ return function(LimitTheoryRedux)
         -- The wormhole's skies: the origin's round its throat, the destination's inside it.
         job.skyFrom = (self.galaxy.systems[from].seed or from) % 997
         job.skyTo = (target.seed or systemId) % 997
+        job.star = UIPageJumpTransit.DEFAULT_STAR
         -- How long the crossing lasts at least: by the link's length.
         local ly = self.galaxy:distance(from, systemId) or 0
         job.transitS = math.min(TRANSIT.max, math.max(TRANSIT.min, TRANSIT.base + TRANSIT.perLy * ly))
@@ -213,7 +214,7 @@ return function(LimitTheoryRedux)
         self:comeOutOfGate(ship, job.from)
         -- Through a gate the plunge ends in the new system itself; without one it ends in the throat's
         -- light, which fades into the system.
-        if not throughGate then self.arrivalFadeAt = Engine:getTime() end
+        if not throughGate then self.arrivalFadeUntil = Engine:getTime() + ARRIVAL_FADE end
         -- The controls as the camera mode has them, from rest: the cursor back in the middle (in the
         -- chase view where it is steers, and it wandered through the crossing) and no steering left.
         if self.player then
@@ -261,7 +262,7 @@ return function(LimitTheoryRedux)
         local x, y, z = -a.x + u.x * 0.35, -a.y + u.y * 0.35, -a.z + u.z * 0.35
         local l = math.sqrt(x * x + y * y + z * z)
         if l <= 0 then return end
-        self.player:setOrbitAngles(math.atan2(x, z), math.asin(math.max(-1, math.min(1, y / l))))
+        self.player:setOrbitAngles(math.atan2(x, z), math.asin(Math.Clamp(y / l, -1, 1)))
     end
 
     --- Puts `body` at `pos`, the view going with it: a camera that keeps its own place (the free
@@ -311,13 +312,8 @@ return function(LimitTheoryRedux)
     --- gone).
     ---@return number
     function LimitTheoryRedux:arrivalFade()
-        if not self.arrivalFadeAt then return 0 end
-        local f = 1 - (Engine:getTime() - self.arrivalFadeAt) / ARRIVAL_FADE
-        if f <= 0 then
-            self.arrivalFadeAt = nil
-            return 0
-        end
-        return f
+        if not self.arrivalFadeUntil then return 0 end
+        return math.max(0, (self.arrivalFadeUntil - Engine:getTime()) / ARRIVAL_FADE)
     end
 
     --- Puts `ship` in front of the mouth of the gate that leads back to `fromId`, its nose into the system,
@@ -326,21 +322,33 @@ return function(LimitTheoryRedux)
     ---@param fromId integer|nil
     function LimitTheoryRedux:comeOutOfGate(ship, fromId)
         local gate = fromId and self.gates and self.gates[fromId]
-        local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
         if not gate or not GateManager:isGate(gate) then
             self:placeAtSystemEdge(ship, fromId)
             return
         end
         local mouth, radius = GateManager:mouthOf(gate)
-        local grb = gate:get(PhysicsComponents.RigidBody):getRigidBody()
-        local inward = grb:getRot():getForward()
+        local inward = gate:get(PhysicsComponents.RigidBody):getRigidBody():getRot():getForward()
         local out = radius * ARRIVAL_OUT
-        self:moveShipTo(rb, Position(mouth.x + inward.x * out, mouth.y + inward.y * out, mouth.z + inward.z * out))
-        rb:setRot(Quat.FromLookUp(inward, Vec3f(0, 1, 0)))
-        local speed = require('Config.Gen.UniverseScaleConfig'):toGameUnits(ARRIVAL_SPEED_M, "starSystem")
-        rb:setVelocity(Vec3f(inward.x * speed, inward.y * speed, inward.z * speed), Vec3f(0, 0, 0))
-        Log.Info("Jump: the ship comes out of %s", gate:get(require('Modules.Travel.Components').Gate) and
-            tostring(self.galaxy.systems[fromId].name) .. "'s gate" or "a gate")
+        self:placeShip(ship, Position(mouth.x + inward.x * out, mouth.y + inward.y * out, mouth.z + inward.z * out),
+            inward, require('Config.Gen.UniverseScaleConfig'):toGameUnits(ARRIVAL_SPEED_M, "starSystem"))
+        Log.Info("Jump: the ship comes out of %s's gate", tostring(self.galaxy.systems[fromId].name))
+    end
+
+    --- Puts `ship` at `point`, its nose along `inward` unless it keeps its heading, moving at `speed`
+    --- along it (at rest without one); the view goes with it (`moveShipTo`).
+    ---@param ship Entity
+    ---@param point Position
+    ---@param inward Vec3f Unit length
+    ---@param speed number|nil
+    ---@param keepHeading boolean|nil
+    function LimitTheoryRedux:placeShip(ship, point, inward, speed, keepHeading)
+        local rbCmp = ship:get(PhysicsComponents.RigidBody)
+        local body = rbCmp and rbCmp:getRigidBody()
+        if not body then return end
+        self:moveShipTo(body, point)
+        if not keepHeading then body:setRot(Quat.FromLookUp(inward, Vec3f(0, 1, 0))) end
+        speed = speed or 0
+        body:setVelocity(Vec3f(inward.x * speed, inward.y * speed, inward.z * speed), Vec3f(0, 0, 0))
     end
 
     --- The entities that are the game's, not the system's: the player, the ship they fly with its
@@ -529,12 +537,7 @@ return function(LimitTheoryRedux)
     ---@param keepHeading boolean|nil
     function LimitTheoryRedux:placeAtSystemEdge(ship, fromId, keepHeading)
         local point, inward = self:systemEdgeToward(fromId)
-        local rbCmp = ship:get(PhysicsComponents.RigidBody)
-        local body = rbCmp and rbCmp:getRigidBody()
-        if not body then return end
-        self:moveShipTo(body, point)
-        if not keepHeading then body:setRot(Quat.FromLookUp(inward, Vec3f(0, 1, 0))) end
-        body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+        self:placeShip(ship, point, inward, nil, keepHeading)
         Log.Info("Jump: the ship comes out at (%.0f, %.0f, %.0f)", point.x, point.y, point.z)
     end
 end

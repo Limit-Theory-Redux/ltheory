@@ -4,6 +4,11 @@ local Physics = require("Modules.Physics.Components")
 local Constructs = require("Modules.Constructs.Components")
 local SkyboxEntity = require("Modules.CelestialObjects.Entities.SkyboxEntity")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
+local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local CameraComponents = require("Modules.Cameras.Components")
+local CoreComponents = require("Modules.Core.Components")
+local RenderComponents = require("Modules.Rendering.Components")
+local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 
 -- The lane: the 3D scene the player's ship crosses to another star system in (ai/inter-system-travel.md,
 -- 3.6). The ship stays a real object, seen from its chase camera, its travel drive on (so its sheath, its
@@ -28,7 +33,7 @@ local LaneScene = Class("LaneScene", function(self) end)
 -- The drive's multiplier while the ship is in the lane, and at the plunge.
 local LANE_MULT, PLUNGE_MULT = 2000, 20000
 -- How bright the lane's sky is drawn against the scene's exposure.
-local LANE_GAIN = tonumber(os.getenv('LTHEORY_LANE_GAIN')) or 1
+local LANE_GAIN = 1
 -- How near the throat looks while the ship cruises, how much that breathes, and how long the
 -- approach takes once the next system is ready.
 local CRUISE_NEAR, CRUISE_BREATH = 0.3, 0.05
@@ -43,7 +48,7 @@ local LANE_OFF = { "godRays", "starShadows" }
 local GAS = { count = 12, ahead = 160, behind = 30, out = { 4, 20 }, size = { 6, 14 }, density = { 0.25, 0.7 } }
 -- The space haze in the lane (`RenderCoreSystem.spaceHazeOverride`): thin, there is no system's dust
 -- round it; the gas's glow scales with it.
-local LANE_HAZE = tonumber(os.getenv('LTHEORY_LANE_HAZE')) or 0.4
+local LANE_HAZE = 0.4
 -- The light the gas glows in (the scene's star light): the throat's, kept moderate.
 local GAS_LIGHT = { 0.9, 1.0, 1.3 }
 -- The gas's colours: the travel drive's (include/travel_palette), deep and hot.
@@ -55,8 +60,6 @@ local GAS_COLORS = {
 -- How much wider the view opens in the plunge (degrees, over the setting). The lane holds the field of
 -- view itself: the speed effects' widening would shrink the ship and the throat as the scene runs again.
 local PLUNGE_FOV = 14
--- The destination's star when nothing better is known.
-local DEFAULT_STAR = { 1.0, 0.86, 0.7, 2.2 }
 -- Through the portal (`portal`): the widest the gate's ring is held at (radians, seen from the eye) as
 -- the throat swallows the view, and the shell the lane's sky is drawn on (a share of the way to the
 -- mouth, at least so many ship radii past the camera).
@@ -78,9 +81,19 @@ local PortalBackdrop = {
 ---Has the lane's sky made ahead (`RenderCoreSystem:warm`): its shader is the largest the game has, and
 ---compiling it as a jump begins was a long frame. Called as the game starts up.
 function LaneScene.prewarm()
-    require("Modules.Rendering.Systems.RenderCoreSystem"):warm("opaque",
-        Cache.Shader("farplane", "effect/wormhole_lane"), PortalBackdrop)
+    RenderCoreSystem:warm("opaque", Cache.Shader("farplane", "effect/wormhole_lane"), PortalBackdrop)
 end
+
+-- What every frame of the sky draws with, made with the first: its shader, pipeline, draw block type
+-- and box.
+local sky = nil
+
+-- Reused for the values set every frame (the engine copies them).
+local ZERO = Vec3f(0, 0, 0)
+local velocity = Vec3f(0, 0, 0)
+local starLight = Vec3f(0, 0, 0)
+
+local function nearestFirst(x, y) return x.dist < y.dist end
 
 ---The throat's angular radius (radians) at `progress`, the entry and the plunge: as
 ---fragment/effect/wormhole_lane.glsl draws it.
@@ -93,53 +106,31 @@ end
 local function renderSky(lane)
     return function(_, blendMode)
         if blendMode ~= BlendMode.Disabled then return end
-        local shader = Cache.Shader("farplane", "effect/wormhole_lane")
-        lane.Block = lane.Block or shader:blockType("DrawBlock")
-        if not lane.drawnOnce then
-            lane.drawnOnce = true
+        if not sky then
+            local shader = Cache.Shader("farplane", "effect/wormhole_lane")
+            sky = { pipeline = Pipelines.get(shader, PortalBackdrop), block = shader:blockType("DrawBlock"),
+                box = Box3f(-1, -1, -1, 1, 1, 1) }
             Log.Info("Lane: the sky draws")
         end
         local pass = Renderer:currentPass()
+        pass:setPipeline(sky.pipeline)
         local portal = lane.portalAt
-        pass:setPipeline(Pipelines.get(shader, PortalBackdrop))
-        -- The lane's values in the draw block's free slots (fragment/effect/wormhole_lane.glsl).
-        -- (`vec4 drawUser[7]` is 28 floats in the block's FFI struct: slot i, lane k at i * 4 + k.)
-        local u = pass:alloc(lane.Block).drawUser
-        local s = lane.star
-        -- Through the portal the throat is round the mouth as the eye sees it, whichever camera: an
-        -- eye off the lane's line would see the mouth off the throat's centre. Back along the lane as
-        -- the eye nears the mouth (past it, the way to it turns round).
-        local axis, throat = lane.axis, 0
-        if portal then
-            local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
-            throat = lane:portalThroat(eye)
-            if eye then
-                local a, m, r = lane.axis, lane.mouth, lane.mouthRadius
-                local x, y, z = m.x - eye.x, m.y - eye.y, m.z - eye.z
-                local l = math.sqrt(x * x + y * y + z * z)
-                local along = x * a.x + y * a.y + z * a.z
-                local w = math.max(0, math.min(1, (along - r) / (2 * r)))
-                w = w * w * (3 - 2 * w)
-                if l > 0 and w > 0 then
-                    local bx, by, bz = a.x + (x / l - a.x) * w, a.y + (y / l - a.y) * w, a.z + (z / l - a.z) * w
-                    local bl = math.sqrt(bx * bx + by * by + bz * bz)
-                    if bl > 1e-6 then axis = Vec3f(bx / bl, by / bl, bz / bl) end
-                end
-            end
-        end
-        local ea, eu = lane.envAxis, lane.envUp
-        local values = {
-            lane.time, lane.progress, lane.entry, lane.leave,
-            axis.x, axis.y, axis.z, eu.x,
-            lane.up.x, lane.up.y, lane.up.z, eu.y,
-            lane.skyFrom, lane.skyTo, LANE_GAIN, eu.z,
-            s[1], s[2], s[3], s[4],
-            portal and 1 or (lane.arrivedAt and 0.5 or 0), lane.arrivedAt and lane.shell or 0,
-            portal and lane.time - portal or 0, throat,
-            ea.x, ea.y, ea.z, 0,
-        }
-        for i = 1, #values do u[i - 1] = values[i] end
-        Imm.Box3(Box3f(-1, -1, -1, 1, 1, 1))
+        local eye = portal and CameraManager:getEye()
+        local axis = lane:skyAxis(eye)
+        local throat = portal and lane:portalThroat(eye) or 0
+        -- The lane's values in the draw block's free slots (fragment/effect/wormhole_lane.glsl):
+        -- `vec4 drawUser[7]` is 28 floats in the block's FFI struct, slot i, lane k at i * 4 + k.
+        local u = pass:alloc(sky.block).drawUser
+        local ea, eu, up, star = lane.envAxis, lane.envUp, lane.up, lane.star
+        u[0], u[1], u[2], u[3] = lane.time, lane.progress, lane.entry, lane.leave
+        u[4], u[5], u[6], u[7] = axis.x, axis.y, axis.z, eu.x
+        u[8], u[9], u[10], u[11] = up.x, up.y, up.z, eu.y
+        u[12], u[13], u[14], u[15] = lane.skyFrom, lane.skyTo, LANE_GAIN, eu.z
+        u[16], u[17], u[18], u[19] = star[1], star[2], star[3], star[4]
+        u[20] = portal and 1 or (lane.arrivedAt and 0.5 or 0)
+        u[21], u[22], u[23] = lane.arrivedAt and lane.shell or 0, portal and lane.time - portal or 0, throat
+        u[24], u[25], u[26], u[27] = ea.x, ea.y, ea.z, 0
+        Imm.Box3(sky.box)
     end
 end
 
@@ -148,10 +139,9 @@ end
 ---@param job table The jump (`skyFrom`, `skyTo`, `star`)
 ---@param keep table<integer, boolean> The entities the renderer still draws besides the lane's own
 function LaneScene:begin(ship, job, keep)
-    self.ship, self.job = ship, job
+    self.ship = ship
     self.time, self.progress, self.entry, self.leave = 0, 0, 0, 0
-    self.skyFrom, self.skyTo = job.skyFrom or 0, job.skyTo or 1
-    self.star = job.star or DEFAULT_STAR
+    self.skyFrom, self.skyTo, self.star = job.skyFrom, job.skyTo, job.star
     local rb = ship:get(Physics.RigidBody):getRigidBody()
     local rot = rb:getRot()
     local forward, up = rot:getForward(), rot:getUp()
@@ -161,12 +151,15 @@ function LaneScene:begin(ship, job, keep)
     self.radius = rb:getBoundingRadius()
     self:makeGas(job.skyFrom or 0)
     self.sky = SkyboxEntity(self.skyTo, renderSky(self))
-    self.only = {}
-    for id in pairs(keep) do self.only[id] = true end
-    self.only[self.sky.id] = true
-    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
-    RenderCoreSystem:setOnly(self.only)
+    self:setDrawn(keep)
     RenderCoreSystem.spaceHazeOverride = LANE_HAZE
+    RenderCoreSystem:setDustFields({})
+    -- The lane's lights (`light` sets them every frame): the fill from behind, the throat's.
+    self.starDir = Vec3f(0, 0, 0)
+    self.lights = {
+        { dir = Vec3f(0, 0, 0), color = Vec3f(1.6, 1.3, 2.6), occluders = {}, distance = 1e12, radius = 1e9 },
+        { dir = Vec3f(0, 0, 0), color = Vec3f(0, 0, 0), occluders = {}, distance = 1e12, radius = 1e9 },
+    }
     -- No light shafts or star shadows in the lane: there is no system round it (and the
     -- frames it saves go to building the next one).
     self.settings = {}
@@ -182,7 +175,6 @@ function LaneScene:begin(ship, job, keep)
     end
     self.approachAt = nil
     -- A lens set already (photo mode's) is left alone.
-    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
     self.ownFov = CameraManager.fovOverride == nil
     self:light()
     GameState.lane = self
@@ -196,7 +188,13 @@ function LaneScene:setDrawn(keep)
     for id in pairs(keep) do only[id] = true end
     if self.sky then only[self.sky.id] = true end
     self.only = only
-    require("Modules.Rendering.Systems.RenderCoreSystem"):setOnly(only)
+    RenderCoreSystem:setOnly(only)
+end
+
+---The renderer's settings the lane turned off (`LANE_OFF`), as they were again.
+function LaneScene:restoreSettings()
+    for name, value in pairs(self.settings or {}) do RenderCoreSystem.settings[name] = value end
+    self.settings = nil
 end
 
 ---The ship jumps into the lane: the drive engages (its sheath, its gas and the jump's moments start).
@@ -230,15 +228,14 @@ function LaneScene:arrive(mouth, radius, inward, exit)
     self.arrivedAt = self.time
     self:moveThroughPortal()
     -- The camera takes the ship's new heading at once: no swing round to it.
-    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
     local camera = CameraManager:getActiveCameraEntity()
-    local data = camera and camera:get(require("Modules.Cameras.Components").CameraData)
+    local data = camera and camera:get(CameraComponents.CameraData)
     local controller = data and data:getController()
     if controller and controller.target and controller.setTarget then controller:setTarget(controller.target) end
     -- What is still to be drawn the first time: the system's entities, the nearest first.
     local p = rb:getPos()
     local queue = {}
-    for entity in Registry:view(require("Modules.Rendering.Components").Render) do
+    for entity in Registry:view(RenderComponents.Render) do
         if not self.only[entity.id] then
             local erb = entity:get(Physics.RigidBody)
             local body = erb and erb:getRigidBody()
@@ -252,9 +249,7 @@ function LaneScene:arrive(mouth, radius, inward, exit)
     self.warmQueue, self.warmNext, self.warmSettle = queue, 1, WARM_SETTLE
     -- The renderer's settings the lane turned off are back on: their first frames are drawn behind the
     -- shell too.
-    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
-    for name, value in pairs(self.settings or {}) do RenderCoreSystem.settings[name] = value end
-    self.settings = nil
+    self:restoreSettings()
     Log.Info("Lane: at the arrival gate; warming %d entities of the new system", #queue)
 end
 
@@ -264,7 +259,8 @@ function LaneScene:warmed()
     return self.warmQueue ~= nil and self.warmNext > #self.warmQueue and self.warmSettle <= 0
 end
 
----Draws the next few of the new system's entities, behind the shell (`arrive`).
+---Draws the next few of the new system's entities, behind the shell (`arrive`): they join the set the
+---renderer draws (`setDrawn`'s, which it holds).
 function LaneScene:warm()
     local queue = self.warmQueue
     if not queue then return end
@@ -274,7 +270,6 @@ function LaneScene:warm()
     end
     for i = self.warmNext, math.min(#queue, self.warmNext + WARM_BATCH - 1) do self.only[queue[i].id] = true end
     self.warmNext = self.warmNext + WARM_BATCH
-    require("Modules.Rendering.Systems.RenderCoreSystem"):setOnly(self.only)
 end
 
 ---Keeps the sky the ship came from as the scene's environment (what lights the ship and what the lane's
@@ -285,14 +280,14 @@ end
 ---@param newSky Entity The new system's
 function LaneScene:holdEnvironment(oldSky, newSky)
     self.heldSky, self.newSky = oldSky, newSky
-    local held = oldSky:get(require("Modules.Core.Components").Empty)
+    local held = oldSky:get(CoreComponents.Empty)
     if held and held.envMap then Renderer:setEnvironment(held.envMap, held.irMap) end
 end
 
 ---The new system's sky becomes the environment, and the old one goes (`holdEnvironment`).
 function LaneScene:releaseEnvironment()
     local newSky = self.newSky
-    local maps = newSky and Registry:hasEntity(newSky) and newSky:get(require("Modules.Core.Components").Empty)
+    local maps = newSky and Registry:hasEntity(newSky) and newSky:get(CoreComponents.Empty)
     if maps and maps.envMap then Renderer:setEnvironment(maps.envMap, maps.irMap) end
     if self.heldSky and Registry:hasEntity(self.heldSky) then
         Registry:destroyEntity(self.heldSky, Enums.Registry.EntityDestroyMode.DestroyChildren)
@@ -307,19 +302,38 @@ end
 function LaneScene:open()
     if self.portalAt or not self.arrivedAt then return end
     self.portalAt = self.time
-    require("Modules.Rendering.Systems.RenderCoreSystem"):setOnly(nil)
+    RenderCoreSystem:setOnly(nil)
     Log.Info("Lane: the throat opens onto the new system")
 end
 
 ---The renderer as the scene has it: everything drawn, its own fog and settings (the lane's lights and
 ---gas are no longer set: the scene's systems light it).
 function LaneScene:restoreScene()
-    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
     RenderCoreSystem:setOnly(nil)
     RenderCoreSystem:setNebulaBlobs({})
     RenderCoreSystem.spaceHazeOverride = nil
-    for name, value in pairs(self.settings or {}) do RenderCoreSystem.settings[name] = value end
-    self.settings = nil
+    self:restoreSettings()
+end
+
+---The way the throat lies from the eye: along the lane, or through the portal round the arrival gate's
+---mouth as the eye sees it, whichever camera (an eye off the lane's line would see the mouth off the
+---throat's centre), back along the lane as the eye nears the mouth (past it, the way to it turns round).
+---@param eye Position|nil Through the portal
+---@return Vec3f
+function LaneScene:skyAxis(eye)
+    local a = self.axis
+    if not eye then return a end
+    local m, r = self.mouth, self.mouthRadius
+    local x, y, z = m.x - eye.x, m.y - eye.y, m.z - eye.z
+    local l = math.sqrt(x * x + y * y + z * z)
+    local w = Math.SmoothStep3(Math.Clamp01((x * a.x + y * a.y + z * a.z - r) / (2 * r)))
+    if l <= 0 or w <= 0 then return a end
+    local bx, by, bz = a.x + (x / l - a.x) * w, a.y + (y / l - a.y) * w, a.z + (z / l - a.z) * w
+    local bl = math.sqrt(bx * bx + by * by + bz * bz)
+    if bl <= 1e-6 then return a end
+    self.bentAxis = self.bentAxis or Vec3f(0, 0, 0)
+    self.bentAxis.x, self.bentAxis.y, self.bentAxis.z = bx / bl, by / bl, bz / bl
+    return self.bentAxis
 end
 
 ---Through the portal, the throat is the arrival gate's ring as the eye sees it: its angular radius
@@ -341,7 +355,6 @@ end
 function LaneScene:moveThroughPortal()
     local rb = self.ship:get(Physics.RigidBody):getRigidBody()
     local a, m, r = self.axis, self.mouth, self.mouthRadius
-    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
     local eye = CameraManager:getEye()
     local p = rb:getPos()
     -- How far the eye is behind the ship along the lane (ahead of it: less than 0), and from it.
@@ -410,11 +423,11 @@ function LaneScene:update(dt, entry, leave)
     self.time = self.time + dt
     self.progress, self.entry, self.leave = self:nearness(), entry, leave
     if self.ownFov then
-        require("Modules.Cameras.Managers.CameraManager"):setFovOverride(Config.render.camera.fov + PLUNGE_FOV * leave * leave)
+        CameraManager:setFovOverride(Config.render.camera.fov + PLUNGE_FOV * leave * leave)
     end
     -- The haze eases over to the system's own as the lane's gas thins out in the plunge.
     local own = tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
-    require("Modules.Rendering.Systems.RenderCoreSystem").spaceHazeOverride = own + (LANE_HAZE - own) * self:gasLeft()
+    RenderCoreSystem.spaceHazeOverride = own + (LANE_HAZE - own) * self:gasLeft()
     self:light()
     -- The gas streams past faster as the ship closes in and plunges.
     self:moveGas(dt, (6 + 10 * self.progress) * (0.2 + 0.8 * math.min(1, entry)) * (1 + 3 * leave))
@@ -425,7 +438,8 @@ function LaneScene:update(dt, entry, leave)
         -- The effects read the ship's way and speed from its body; it is held where it is meanwhile.
         local rb = self.ship:get(Physics.RigidBody):getRigidBody()
         local speed = LANE_SPEED * (1 + 4 * leave)
-        rb:setVelocity(Vec3f(self.axis.x * speed, self.axis.y * speed, self.axis.z * speed), Vec3f(0, 0, 0))
+        velocity.x, velocity.y, velocity.z = self.axis.x * speed, self.axis.y * speed, self.axis.z * speed
+        rb:setVelocity(velocity, ZERO)
     end
     if self.arrivedAt and self.ship and Registry:hasEntity(self.ship) then self:moveThroughPortal() end
     self:warm()
@@ -450,6 +464,7 @@ function LaneScene:makeGas(seed)
             density = GAS.density[1] + (GAS.density[2] - GAS.density[1]) * rng:getUniform(),
             color = colors[1], glow = colors[2],
         }
+        self.gas[i].reach = math.max(self.gas[i].radii.x, self.gas[i].radii.y, self.gas[i].radii.z)
     end
     self.gasBlobs = {}
 end
@@ -469,9 +484,9 @@ end
 function LaneScene:moveGas(dt, speed)
     if not self.gas then return end
     local R = self.radius
-    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
     local eye = CameraManager:getEye()
     if not eye then return end
+    local left = self:gasLeft()
     local rb = self.ship:get(Physics.RigidBody):getRigidBody()
     local p = rb:getPos()
     local rel = p:relativeTo(eye)
@@ -490,22 +505,17 @@ function LaneScene:moveGas(dt, speed)
         o.radii, o.color, o.glow = g.radii, g.color, g.glow
         -- Thin as it comes out of the distance, and as the plunge clears the way.
         local fade = math.min(1, (GAS.ahead * R - g.along) / (GAS.ahead * R * 0.3))
-        o.density = g.density * fade * self:gasLeft()
-        o.dist = math.sqrt(o.x * o.x + o.y * o.y + o.z * o.z) - math.max(g.radii.x, g.radii.y, g.radii.z)
+        o.density = g.density * fade * left
+        o.dist = math.sqrt(o.x * o.x + o.y * o.y + o.z * o.z) - g.reach
     end
-    table.sort(blobs, function(x, y) return x.dist < y.dist end)
-    require("Modules.Rendering.Systems.RenderCoreSystem"):setNebulaBlobs(blobs)
+    table.sort(blobs, nearestFirst)
+    RenderCoreSystem:setNebulaBlobs(blobs)
 end
 
 ---The lane's light: a violet fill from behind (the one the fog and the gas scatter) and the throat's,
 ---blue-white along the lane, brighter as the ship closes in; no star, no dust.
 function LaneScene:light()
-    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
-    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
-    local a = self.axis
-    local strength = 3 + 4 * self.progress + 6 * self.leave
-    local front = Vec3f(0.85 * strength, 0.95 * strength, 1.25 * strength)
-    local u = self.up
+    local a, u = self.axis, self.up
     -- The fill comes from behind the ship and above it, where the camera looks from: the side of the
     -- ship that is seen is lit. It is the first light, the one the space fog and the lane's gas scatter
     -- (`RenderCoreSystem` takes the first directional light for the fog): their forward glow then lies
@@ -513,15 +523,19 @@ function LaneScene:light()
     local fx, fy, fz = a.x * 0.6 - u.x * 0.8, a.y * 0.6 - u.y * 0.8, a.z * 0.6 - u.z * 0.8
     local fl = math.max(math.sqrt(fx * fx + fy * fy + fz * fz), 1e-6)
     fx, fy, fz = fx / fl, fy / fl, fz / fl
-    CameraManager:setStarDir(Vec3f(-fx, -fy, -fz))
+    local star = self.starDir
+    star.x, star.y, star.z = -fx, -fy, -fz
+    CameraManager:setStarDir(star)
     local g = 1 + 0.6 * self.progress + self.leave
-    Renderer:setStarLight(Vec3f(GAS_LIGHT[1] * g, GAS_LIGHT[2] * g, GAS_LIGHT[3] * g))
-    RenderCoreSystem:setDustFields({})
-    -- Then the throat's light along the lane, which rims the ship's edges.
-    RenderCoreSystem:setDirectionalLights({
-        { dir = Vec3f(fx, fy, fz), color = Vec3f(1.6, 1.3, 2.6), occluders = {}, distance = 1e12, radius = 1e9 },
-        { dir = Vec3f(-a.x, -a.y, -a.z), color = front, occluders = {}, distance = 1e12, radius = 1e9 },
-    })
+    starLight.x, starLight.y, starLight.z = GAS_LIGHT[1] * g, GAS_LIGHT[2] * g, GAS_LIGHT[3] * g
+    Renderer:setStarLight(starLight)
+    -- Then the throat's light along the lane, which rims the ship's edges, brighter as the ship closes in.
+    local fill, front = self.lights[1], self.lights[2]
+    fill.dir.x, fill.dir.y, fill.dir.z = fx, fy, fz
+    local strength = 3 + 4 * self.progress + 6 * self.leave
+    front.dir.x, front.dir.y, front.dir.z = -a.x, -a.y, -a.z
+    front.color.x, front.color.y, front.color.z = 0.85 * strength, 0.95 * strength, 1.25 * strength
+    RenderCoreSystem:setDirectionalLights(self.lights)
 end
 
 ---Ends the lane: the renderer draws everything again, the sky goes, the drive drops out where the ship
@@ -530,7 +544,6 @@ function LaneScene:finish()
     self:restoreScene()
     if self.ownFov then
         -- The speed effects take the view over from where the lane left it, and ease it back.
-        local CameraManager = require("Modules.Cameras.Managers.CameraManager")
         local SpeedFeelSystem = require("Modules.Rendering.Systems.SpeedFeelSystem")
         SpeedFeelSystem.fovSmooth = CameraManager:getFov() - Config.render.camera.fov
         SpeedFeelSystem.fovKick = 0
@@ -549,8 +562,8 @@ function LaneScene:finish()
             drive:setState("idle")
             drive:setCurrentMult(1)
         end
-        ship:get(Physics.RigidBody):getRigidBody():setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
         local rb = ship:get(Physics.RigidBody):getRigidBody()
+        rb:setVelocity(ZERO, ZERO)
         JumpEvents:report("arrive", ship, rb:getPos(), rb:getRot():getForward(), false)
     end
     if GameState.lane == self then GameState.lane = nil end

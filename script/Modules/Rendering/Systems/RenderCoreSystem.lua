@@ -280,8 +280,21 @@ local BLEND_WHERE = {
 ---@param state PipelineState As `Pipelines.get` takes it
 ---@param meshes boolean|nil Mesh layout: made for the mesh draw its shader is made for
 function RenderCoreSystem:warm(where, shader, state, meshes)
-    self.toWarm = self.toWarm or {}
-    self.toWarm[#self.toWarm + 1] = { where = where, shader = shader, state = state, meshes = meshes }
+    local list = self:warmQueue()[where]
+    list[#list + 1] = { shader = shader, state = state, meshes = meshes }
+end
+
+---What is still to be made ahead (`warm`), by the pass it is drawn in; made with the post filters in it.
+---@return table<string, table[]>
+function RenderCoreSystem:warmQueue()
+    if not self.toWarm then
+        local post = {}
+        for i, name in ipairs(FILTERS) do
+            post[i] = { shader = { 'fullscreen_ndc', 'filter/' .. name }, state = FullscreenState }
+        end
+        self.toWarm = { opaque = {}, additive = {}, alpha = {}, post = post }
+    end
+    return self.toWarm
 end
 
 ---What the renderer makes ahead from the start (the menu's frames draw through it): every material's
@@ -311,43 +324,27 @@ end
 ---@param where string
 ---@param pass RenderPass
 function RenderCoreSystem:warmIn(where, pass)
-    local list = self.toWarm
-    if not list then return end
-    local i = 1
-    while i <= #list and (self.warmLeft or 0) > 0 do
-        local w = list[i]
-        if w.where == where then
-            table.remove(list, i)
-            self.warmLeft = self.warmLeft - 1
-            local shader = w.shader
-            if type(shader) == "table" then
-                local ok, loaded = pcall(Cache.Shader, shader[1], shader[2])
-                shader = ok and loaded or nil
-            end
-            if shader then
-                local pipeline = Pipelines.get(shader, w.state)
-                if w.meshes then pass:warmPipelineMeshes(pipeline) else pass:warmPipeline(pipeline) end
-            end
-        else
-            i = i + 1
+    local list = self:warmQueue()[where]
+    while #list > 0 and self.warmLeft > 0 do
+        local w = list[#list]
+        list[#list] = nil
+        self.warmLeft = self.warmLeft - 1
+        local shader = w.shader
+        if type(shader) == "table" then
+            local ok, loaded = pcall(Cache.Shader, shader[1], shader[2])
+            shader = ok and loaded or nil
+        end
+        if shader then
+            local pipeline = Pipelines.get(shader, w.state)
+            if w.meshes then pass:warmPipelineMeshes(pipeline) else pass:warmPipeline(pipeline) end
         end
     end
 end
 
----Starts the warming of the post filters (`FILTERS`, and any `warm`ed for "post") in a pass of their
----own, as `applyFilter` opens it; once.
+---Starts the warming of the post filters and what else is drawn in their passes (`warm`'s "post"), in a
+---pass of their own as `applyFilter` opens it.
 function RenderCoreSystem:warmPost()
-    if not self.filtersWarmed then
-        self.filtersWarmed = true
-        for _, name in ipairs(FILTERS) do
-            self:warm("post", Cache.Shader('fullscreen_ndc', 'filter/' .. name), FullscreenState)
-        end
-    end
-    local list = self.toWarm
-    if not list or #list == 0 or (self.warmLeft or 0) <= 0 then return end
-    local any = false
-    for _, w in ipairs(list) do any = any or w.where == "post" end
-    if not any then return end
+    if #self:warmQueue().post == 0 or self.warmLeft <= 0 then return end
     local pass = Renderer:beginPass(self:colorPassDesc('Post.Warm', self.buffers[Enums.BufferName.buffer1],
         self.level or 0, false))
     self:warmIn("post", pass)
