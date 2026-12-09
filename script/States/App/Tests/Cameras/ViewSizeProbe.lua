@@ -3,6 +3,8 @@
 -- the field of view and how big the station is on screen. Checks that the view is drawn with the
 -- vertical angle that spans the (horizontal) setting across the screen, and that both views show
 -- the station alike. With LTHEORY_VIEW_SHOTS (a folder) it saves a screenshot of each view.
+--   LTHEORY_VIEW_FOV      the field of view setting (horizontal degrees) instead of the user's
+--   LTHEORY_VIEW_PANINI   the wide-angle correction (Panini projection) strength, 0 to 1
 local Scenarios = require('Config.Scenarios')
 local PhysicsComponents = require('Modules.Physics.Components')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
@@ -29,6 +31,10 @@ ViewSizeProbe.autostartSeed = 7
 function ViewSizeProbe:onInit()
     Game.onInit(self)
     if SHOTS then self.captureMode = true end
+    local fov, panini = tonumber(os.getenv('LTHEORY_VIEW_FOV') or ''), tonumber(os.getenv('LTHEORY_VIEW_PANINI') or '')
+    if fov then GameState.render.fov = fov end
+    if panini then GameState.render.panini = panini end
+    require('Shared.UserSettings').applyFov()
 end
 
 function ViewSizeProbe:captureTick()
@@ -71,8 +77,12 @@ function ViewSizeProbe:measure(name)
     -- The station's radius as a share of half the screen's height: its angular radius over the
     -- half field of view's tangent.
     local share = math.tan(math.asin(math.min(1, r / d))) / math.tan(math.rad(fov) * 0.5)
-    Log.Info("ViewSizeProbe: %s: fov %.1f deg (offset %.1f), eye %.3f station radii from its centre, " ..
-        "station radius %.0f%% of half the screen height", name, fov, CameraManager:getFovOffset(), d / r, share * 100)
+    local panini = CameraManager:getPanini()
+    -- Through the Panini projection the middle of the view is drawn larger by its crop.
+    if panini then share = share / panini.scale end
+    Log.Info("ViewSizeProbe: %s: fov %.1f deg (offset %.1f), panini %s, eye %.3f station radii from its centre, " ..
+        "station radius %.0f%% of half the screen height", name, fov, CameraManager:getFovOffset(),
+        panini and string.format("%.2f (crop %.3f)", panini.distance, panini.scale) or "off", d / r, share * 100)
     local wanted = CameraManager:verticalFov(Config.render.camera.fov + CameraManager:getFovOffset())
     self:check(math.abs(fov - wanted) < 1e-6, "%s is drawn with the vertical angle of the %.0f deg setting (%.2f, not %.2f)",
         name, Config.render.camera.fov, wanted, fov)

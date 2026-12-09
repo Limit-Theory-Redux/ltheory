@@ -1,4 +1,5 @@
 local Registry = require("Core.ECS.Registry")
+local PaniniProjection = require("Shared.Helpers.PaniniProjection")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local Physics = require("Modules.Physics.Components")
 local Cameras = require("Modules.Cameras.Components")
@@ -43,6 +44,8 @@ function CameraManager:registerVars()
     self.fovOffset = 0
     ---@type number The screen's width over its height, as last drawn
     self.aspect = 16 / 9
+    ---@type PaniniParams|nil The Panini projection the view is drawn with (`getPanini`), nil for none
+    self.panini = nil
     ---@type CameraShake
     self.shake = CameraShake()
     ---@type Quat|nil the active camera's rotation with the shake, as last drawn
@@ -126,12 +129,16 @@ end
 ---up) and how far along the view axis the direction points (its length times
 ---the cosine to the axis; at or below 0 it is behind the camera and the
 ---coordinates mean nothing). The direction need not be normalized.
+---With the Panini projection on (`getPanini`) the coordinates are where the
+---direction shows on the screen, unless `rendered` asks for where it is in the
+---frame the scene is drawn into before the projection's pass.
 ---@param dir Vec3f|Position a direction from the eye, or a point relative to it
 ---@param aspect number the screen's width / height
+---@param rendered boolean|nil
 ---@return number ndcX
 ---@return number ndcY
 ---@return number along
-function CameraManager:projectDirection(dir, aspect)
+function CameraManager:projectDirection(dir, aspect, rendered)
     local rot = self:getViewRot()
     local fwd, right, up = rot:getForward(), rot:getRight(), rot:getUp()
     local along = dir.x * fwd.x + dir.y * fwd.y + dir.z * fwd.z
@@ -139,7 +146,16 @@ function CameraManager:projectDirection(dir, aspect)
     local tanHalfFov = math.tan(math.rad(self:getFov()) * 0.5)
     local ndcX = (dir.x * right.x + dir.y * right.y + dir.z * right.z) / (along * tanHalfFov * aspect)
     local ndcY = (dir.x * up.x + dir.y * up.y + dir.z * up.z) / (along * tanHalfFov)
+    if self.panini and not rendered then ndcX, ndcY = PaniniProjection.toScreen(ndcX, ndcY, self.panini) end
     return ndcX, ndcY, along
+end
+
+---The Panini projection the view is drawn with (`Config.render.camera.panini`,
+---its strength), or nil for the plain perspective: none at 0, and none for the
+---map's camera, whose overlay lines up with its own perspective.
+---@return PaniniParams|nil
+function CameraManager:getPanini()
+    return self.panini
 end
 
 ---Set the star (primary light) direction given to the renderer in beginDraw
@@ -438,6 +454,9 @@ function CameraManager:updateProjectionMatrix(resX, resY, fov, zNear, zFar)
     zNear = zNear or Config.render.camera.zNear
     zFar = zFar or Config.render.camera.zFar
 
+    local strength = self.activeCamera ~= "Map" and Config.render.camera.panini or 0
+    self.panini = PaniniProjection.params(strength, fov, self.aspect)
+
     local proj = Matrix.Perspective(fov, resX / resY, zNear, zFar)
     self.activeCameraData:setProjection(proj)
     self.activeCameraData:setProjectionInverse(proj:inverse())
@@ -454,12 +473,14 @@ function CameraManager:screenToRay(screenPos, length)
         return nil
     end
 
-    -- Convert screen to NDC
+    -- Convert screen to NDC: through the Panini projection, the point of the
+    -- rendered frame that shows there
     local ndc = Vec3f(
         2.0 * screenPos.x / Window:width() - 1.0,
         -(2.0 * screenPos.y / Window:height() - 1.0),
         -1.0
     )
+    if self.panini then ndc.x, ndc.y = PaniniProjection.toFrame(ndc.x, ndc.y, self.panini) end
 
     local viewInv = self.activeCameraData:getViewInverse()
     local projInv = self.activeCameraData:getProjectionInverse()
