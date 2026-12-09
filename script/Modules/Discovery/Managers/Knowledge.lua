@@ -153,6 +153,16 @@ function Knowledge:learn(space, key, level, how, what, extra)
     return true
 end
 
+---Forgets what is known of the live system alone, as the player leaves it: its ore fields (keyed by
+---their index in it), its last scan, and that its signals were placed. Things kept by their entity id
+---and the galaxy's systems stay known.
+function Knowledge:leaveSystem()
+    self.records.field = {}
+    self.scan = nil
+    self.signalsPlaced = false
+    self.version = self.version + 1
+end
+
 ---Forgets a thing (a transient signal that ended).
 ---@param space KnowledgeSpace
 ---@param key integer

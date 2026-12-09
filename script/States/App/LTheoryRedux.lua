@@ -108,6 +108,7 @@ local SaveArchetypes = require('Core.Save.SaveArchetypes')
 local GameSave = require('States.GameSave')
 local FrameScheduler = require('Shared.Tools.FrameScheduler')
 local UIPageLoadingGame = require('UI.HmGui.Pages.LoadingGame')
+local UIPageJumpTransit = require('UI.HmGui.Pages.JumpTransit')
 
 local rng = RNG.FromTime()
 
@@ -214,6 +215,13 @@ function LimitTheoryRedux:onInit()
         self:soundOff()
     end
 
+    -- The pipelines the game draws with are made ahead from here, while the menu shows (every
+    -- material's, the lane's, those the game ships and those earlier runs learned), and the driver's
+    -- compiled pipelines are kept across runs where it keeps them (Vulkan).
+    Renderer:setPipelineCacheDir(Config.paths.files)
+    require('Modules.Travel.Managers.LaneScene').prewarm()
+    RenderCoreSystem:warmLearned()
+
     self:initMainMenu(true)
 end
 
@@ -226,6 +234,7 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
         UIRouter:addPage(UIPageMainMenu)
         UIRouter:addPage(UIPageGameplay)
         UIRouter:addPage(UIPageLoadingGame)
+        UIRouter:addPage(UIPageJumpTransit)
     end
     Input:setCursorVisible(true)
 
@@ -545,6 +554,8 @@ end
 function LimitTheoryRedux:startGame(seed, scenario, options)
     -- Everything with a larger id is the game's: what its teardown must leave nothing of (`sweepGame`).
     self.gameSince = tonumber(Guid.Create())
+    -- The star system it starts in began with it (`sweepSystem`, after a jump).
+    self.systemSince = self.gameSince
     setGameScale()
     GameState:SetState(Enums.GameStates.InGame)
 
@@ -593,6 +604,9 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     -- The stations are built here, in the start's task, so their hulls and bakes spread over frames
     -- like the bodies'; the timelapse only shows the history.
     self:populateScene()
+    -- The system's gates to its linked systems (a galaxy's), at its edge.
+    GravityWellSystem:collectZones()
+    self:materializeGates()
     if self.historyTimelapse then
         -- The timelapse is the loading view: the game's systems wait, frozen, until it is done.
         GameState:Pause()
@@ -648,7 +662,16 @@ end
 --- star is drawn where it is, and the space fog glows round it from anywhere in
 --- the system, where one baked direction would be wrong almost everywhere).
 function LimitTheoryRedux:createSkybox()
-    self.skybox = Skybox.Create(self.seed, self.starEntity ~= nil)
+    self.skybox = Skybox.Create(self:systemSeed(), self.starEntity ~= nil)
+end
+
+--- The seed of the star system the player is in, which its sky is made from: the game's own for the
+--- system it started in (or a scenario without a galaxy), the galaxy's for any other.
+---@return integer
+function LimitTheoryRedux:systemSeed()
+    local graph, id = self.galaxy, self.galaxySystem
+    if not graph or not id or id == graph.start then return self.seed end
+    return graph.systems[id].seed
 end
 
 --- The star system, the player's ship and the universe's history, from the scenario; the stations
@@ -664,19 +687,7 @@ function LimitTheoryRedux:buildScene(timelapse, load)
     SaveGame.begin()
     self.sceneEntities = {}
     self.sceneConstructs = {}
-    -- What the spawner makes (stations, ore fields, AI ships) is labelled like the scene's own things.
-    SpawnerSystem:attach(self.world, self.constructManager, {
-        weaponCombat = self.weaponCombat,
-        onSpawned = function(entity, label, kind)
-            if not label then return end
-            -- A ship docked at a station would cover the station's label with its own.
-            local visible = kind == "ship" and function()
-                local phase = DockingSystem:phaseOf(entity)
-                return phase ~= Enums.DockingPhase.Docked and phase ~= Enums.DockingPhase.Entering
-            end or nil
-            table.insert(self.labeledEntities, { entity = entity, label = label, visible = visible })
-        end,
-    })
+    self:attachSpawner()
     if self.scenario.galaxy then
         self:generateGalaxy(self.scenario.galaxy, load)
     else
@@ -715,6 +726,23 @@ function LimitTheoryRedux:buildScene(timelapse, load)
             end
         end
     end
+end
+
+--- Attaches the spawner to the scene: what it makes (stations, ore fields, AI ships) is labelled like
+--- the scene's own things.
+function LimitTheoryRedux:attachSpawner()
+    SpawnerSystem:attach(self.world, self.constructManager, {
+        weaponCombat = self.weaponCombat,
+        onSpawned = function(entity, label, kind)
+            if not label then return end
+            -- A ship docked at a station would cover the station's label with its own.
+            local visible = kind == "ship" and function()
+                local phase = DockingSystem:phaseOf(entity)
+                return phase ~= Enums.DockingPhase.Docked and phase ~= Enums.DockingPhase.Entering
+            end or nil
+            table.insert(self.labeledEntities, { entity = entity, label = label, visible = visible })
+        end,
+    })
 end
 
 --- The share of the system's planned economy the game spawns: the scenario's, else New Game's; nil
@@ -934,6 +962,24 @@ function LimitTheoryRedux:attachNavigation()
     self.navAttached = true
 end
 
+--- Destroys `entity` with its children, its children's subtrees first, each its own step
+--- (`FrameScheduler:checkpoint` between them): a universe's star system, its planets, their moons.
+---@param entity Entity
+local function destroyByParts(entity)
+    local children = entity:get(CoreComponents.Children)
+    if children then
+        local list = {}
+        for child in children:iterChildren() do list[#list + 1] = child end
+        for _, child in ipairs(list) do
+            if Registry:hasEntity(child) then destroyByParts(child) end
+        end
+    end
+    if Registry:hasEntity(entity) then
+        Registry:destroyEntity(entity, Enums.Registry.EntityDestroyMode.DestroyChildren)
+    end
+    FrameScheduler:checkpoint()
+end
+
 --- Remove what a game built: the scenario's things, the stations, the star
 --- system and (unless kept) the player's ship.
 ---@param keepShip boolean|nil
@@ -970,11 +1016,15 @@ function LimitTheoryRedux:destroyScene(keepShip)
         self.player:setOrbitTarget(nil)
     end
 
+    -- Run as a task (a jump tears the system down behind its lane), the teardown goes over frames
+    -- (`FrameScheduler:checkpoint`); called directly, at once.
     for i = #(self.sceneEntities or {}), 1, -1 do
         self:removeSceneEntity(self.sceneEntities[i].entity)
+        FrameScheduler:checkpoint()
     end
     for i = #(self.sceneConstructs or {}), 1, -1 do
         self:removeSceneConstruct(self.sceneConstructs[i])
+        FrameScheduler:checkpoint()
     end
 
     for _, station in ipairs(self.stations or {}) do
@@ -983,11 +1033,12 @@ function LimitTheoryRedux:destroyScene(keepShip)
             self.world:removeRigidBody(rbCmp:getRigidBody())
         end
         Registry:destroyEntity(station, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        FrameScheduler:checkpoint()
     end
     self.stations = {}
 
     if self.universe then
-        Registry:destroyEntity(self.universe, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        destroyByParts(self.universe)
         self.universe = nil
     end
 
@@ -1257,9 +1308,28 @@ end
 ---@param data EventData
 function LimitTheoryRedux:onRender(data)
     -- A load builds the world over frames: only the loading screen draws meanwhile.
-    if self.loadJob and self.loadJob.started then
+    -- A jump's lane: the ship under its drive at the wormhole's throat, the next system built unseen.
+    if self.loadJob and self.loadJob.started and self.lane then
+        local now = Engine:getTime()
+        local realDt = self.lastLaneRender and math.min(now - self.lastLaneRender, 0.1) or 0
+        self.lastLaneRender = now
+        self:updateLane(realDt)
+        RenderCoreSystem:render(data)
         self:immediateUI(function()
-            UIPageLoadingGame.drawBackdrop(Window:width(), Window:height())
+            UIPageJumpTransit.drawOverlay(Window:width(), Window:height())
+            Gui:draw()
+        end)
+        return
+    end
+    self.lastLaneRender = nil
+    if self.loadJob and self.loadJob.started then
+        local transit = self.loadJob.kind == "jump"
+        self:immediateUI(function()
+            if transit then
+                UIPageJumpTransit.drawBackdrop(Window:width(), Window:height())
+            else
+                UIPageLoadingGame.drawBackdrop(Window:width(), Window:height())
+            end
             Gui:draw()
         end)
         return
@@ -1385,6 +1455,11 @@ function LimitTheoryRedux:onRender(data)
                 DiscoveryRenderSystem:drawCards(Window:width(), Window:height())
             end
             PhotoModeSystem:drawPanel()
+            -- Just out of a jump's gate, the throat's light fading into the new system.
+            local fade = self:arrivalFade()
+            if fade > 0 then
+                UIPageJumpTransit.drawArrival(Window:width(), Window:height(), fade)
+            end
         end)
     end
 end
@@ -1797,6 +1872,8 @@ end
 
 -- Saving and loading.
 require('States.App.LTheoryRedux.SaveLoad')(LimitTheoryRedux)
+-- Travelling to another star system.
+require('States.App.LTheoryRedux.SystemSwitch')(LimitTheoryRedux)
 
 function LimitTheoryRedux:soundOn()
     GameState.audio.soundEnabled = true

@@ -96,6 +96,11 @@ impl BakeBands {
     /// Draws bands, for about `seconds` (at least one band) or, with `None`,
     /// all that are left: true once the output is drawn.
     fn step(&mut self, r: &mut Renderer, output: &Tex2D, seconds: Option<f64>) -> bool {
+        // The GPU finishes what came before (a frame drawn meanwhile) first, so its cost is not
+        // counted as the bands'.
+        if seconds.is_some() {
+            r.wait_for_gpu();
+        }
         let started = TimeStamp::now();
         let clip = std::mem::take(&mut r.data.clip_rect);
         while self.y < self.height {

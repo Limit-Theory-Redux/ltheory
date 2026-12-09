@@ -22,6 +22,9 @@ local SaveKeys = {
     names = {},
     -- Entities with a larger id were made since the last `reset`.
     watermark = 0,
+    -- Entities with a larger id were made since the generation of the star system began: the last
+    -- `reset`, or the last `beginSystem` (a jump to another system).
+    generationStart = 0,
     generatedCount = 0,
 }
 
@@ -31,6 +34,16 @@ function SaveKeys.reset()
     SaveKeys.byId, SaveKeys.byKey, SaveKeys.names = {}, {}, {}
     SaveKeys.generatedCount = 0
     SaveKeys.watermark = tonumber(Guid.Create())
+    SaveKeys.generationStart = SaveKeys.watermark
+end
+
+---Forgets every key, as another star system is generated in a running game (a jump): the keys
+---were the old system's. What the game made before (the player, their ship) stays the game's to
+---save, and is never marked as the new system's generated world.
+function SaveKeys.beginSystem()
+    SaveKeys.byId, SaveKeys.byKey, SaveKeys.names = {}, {}, {}
+    SaveKeys.generatedCount = 0
+    SaveKeys.generationStart = tonumber(Guid.Create())
 end
 
 local NameComponent
@@ -55,13 +68,13 @@ function SaveKeys.assign(entity, key)
     SaveKeys.names[key] = nameOf(entity.id)
 end
 
----Keys every entity made since `reset` that has none as the generated world: "g<n>", in creation
----order. Call it right after the world is generated from the seed, before anything else is made,
----both when a game starts and when one is loaded.
+---Keys every entity made since the generation began (`reset`, `beginSystem`) that has none as the
+---generated world: "g<n>", in creation order. Call it right after the world is generated from the
+---seed, before anything else is made, when a game starts, when one is loaded and after a jump.
 function SaveKeys.markGenerated()
     local ids = {}
     for id in pairs(Registry.entities) do
-        if id > SaveKeys.watermark and not SaveKeys.byId[id] then ids[#ids + 1] = id end
+        if id > SaveKeys.generationStart and not SaveKeys.byId[id] then ids[#ids + 1] = id end
     end
     table.sort(ids)
     for _, id in ipairs(ids) do

@@ -196,6 +196,9 @@ function PlayerController:setMode(mode)
         -- marker where it is, in the same frame as the view, instead of the system cursor.
         CursorManager:hiddenConfined()
         Window:setCursorPosition(Vec2f(Window:width() / 2, Window:height() / 2))
+        -- The cursor is moved, but the position the input reads is the one before it until the mouse
+        -- moves again (moving the cursor sends no movement): until then it is in the middle.
+        self.cursorCentred = true
         if renderCmp then renderCmp:setVisible(true) end
     else
         CursorManager:free()
@@ -311,6 +314,14 @@ local function mouseAim(dt, flightCtrl)
     return yaw, pitch
 end
 
+--- What a binding reads from the gamepad alone.
+---@param binding ActionBinding
+---@return number
+local function gamepadOnly(binding)
+    local pad = binding.deviceBindings and binding.deviceBindings.gamepad
+    return pad and binding:readDeviceBindings(pad) or 0
+end
+
 --- The yaw and pitch the player asks for, through the steering response (dead zone, the Steering
 --- Curve and Steering Sensitivity settings) but not yet slewed.
 ---@param dt number
@@ -328,8 +339,11 @@ function PlayerController:steeringTargets(dt, flightCtrl)
         -- Chase: the cursor's offset from the screen's centre steers (the axes are shares of the
         -- half-width and the half-height); the dead zone is as wide on screen for both.
         local yawDeadZone = cfg.chaseDeadZone * Window:height() / Window:width()
-        yaw = SteeringResponse.target(ShipActions.Yaw:get(), yawDeadZone)
-        pitch = SteeringResponse.target(ShipActions.Pitch:get(), cfg.chaseDeadZone)
+        local yawIn, pitchIn = ShipActions.Yaw:get(), ShipActions.Pitch:get()
+        -- With the cursor still in the middle only a gamepad steers: the mouse's position is stale.
+        if self:cursorStillCentred() then yawIn, pitchIn = gamepadOnly(ShipActions.Yaw), gamepadOnly(ShipActions.Pitch) end
+        yaw = SteeringResponse.target(yawIn, yawDeadZone)
+        pitch = SteeringResponse.target(pitchIn, cfg.chaseDeadZone)
     end
 
     if cfg.invertYaw then yaw = -yaw end
@@ -410,12 +424,23 @@ local function takesTheControls()
     return ShipActions.Fire:get() > FIRE_THRESHOLD or ShipActions.TravelDrive:isPressed()
 end
 
+--- Whether the cursor is still where `setMode` put it, in the middle of the window: true until the
+--- mouse moves (the input's position is the one from before it was put there until then).
+---@return boolean
+function PlayerController:cursorStillCentred()
+    if not self.cursorCentred then return false end
+    local delta = Input:mouse():delta()
+    if delta.x ~= 0 or delta.y ~= 0 then self.cursorCentred = false end
+    return self.cursorCentred
+end
+
 --- Where the HUD draws the aim marker: the cursor's place while the chase camera's flight steers by
 --- it (piloting by hand, the keys not blocked); nil when there is none to draw.
 ---@return number|nil x, number|nil y Logical window pixels
 function PlayerController:aimMarker()
     if self.mode ~= Enums.CameraMode.Chase or self.inputBlocked or not self:isPiloting() then return nil end
     if ControlOwnerSystem:ownerOf(self.ship) ~= Enums.ControlOwner.Manual then return nil end
+    if self.cursorCentred then return Window:width() / 2, Window:height() / 2 end
     -- The mouse's position is in physical pixels; the HUD draws in logical ones.
     local pos, scale = Input:mouse():position(), Window:scaleFactor()
     return pos.x / scale, pos.y / scale

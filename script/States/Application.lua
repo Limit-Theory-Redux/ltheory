@@ -143,7 +143,10 @@ function Application:eventLoop()
         -- what runs whatever the scene.
         if tunnel and GameState.sceneHolds > 0 and RENDER_STAGES[stage] then
             local owner = EventTunnelOwners[tunnelId]
-            if owner ~= self and not (owner and owner.runsWithoutScene) then tunnel = nil end
+            -- A jump's lane (`GameState.lane`) has the systems that draw the ship's travel run in it.
+            if owner ~= self and not (owner and (owner.runsWithoutScene or (GameState.lane and owner.runsInLane))) then
+                tunnel = nil
+            end
         end
         if tunnel then
             if step and SIM_STAGES[stage] then

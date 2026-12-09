@@ -111,12 +111,12 @@ local function factionName(model, id)
     return f and (f.name:gsub("^the ", "")) or nil
 end
 
----Places the live system's lasting signals: deterministic from the seed and the history.
+---Places the live system's lasting signals: deterministic from the seed, the system and the history.
 ---@param seed integer
 ---@param here integer|nil
 ---@param model CivModel|nil
 function SignalSystem:place(seed, here, model)
-    local rng = RNG.Create(seed * 31 + 17)
+    local rng = RNG.Create(seed * 31 + 17 + (here or 0) * 7919)
     local reach, origin = DiscoveryThings.reach()
     local planets = {}
     for _, thing in ipairs(DiscoveryThings.list()) do

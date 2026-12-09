@@ -28,6 +28,8 @@ local ShipActions        = require("Input.ActionBindings.ShipActions")
 --- RenderCoreSystem.motionFx, and puts everything back on `disable()`.
 ---@class SpeedFeelSystem
 local SpeedFeelSystem = Class("SpeedFeelSystem", function(self)
+    -- The speed effects run in a jump's lane too (`GameState.lane`).
+    self.runsInLane = true
     self.cueNames = { "fov", "shake", "radialBlur", "aberration", "vignette", "travelDrive", "dust" }
     self.test = nil        -- the Speed Feel Test's override: { cues = { name = bool }, intensity }
     self.settingsCues = {} -- reused: the cues as Settings has them this frame

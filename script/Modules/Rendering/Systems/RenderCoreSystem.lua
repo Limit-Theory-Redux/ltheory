@@ -8,6 +8,8 @@ local CameraComponent    = require("Modules.Cameras.Components.CameraDataCompone
 local RigidBodyComponent = require("Modules.Physics.Components.RigidBodyComponent")
 local Cache              = require("Render.Cache")
 local Pipelines          = require("Render.Pipelines")
+local PipelineManifest   = require("Render.PipelineManifest")
+local Materials          = require("Shared.Registries.Materials")
 local FrameScheduler     = require("Shared.Tools.FrameScheduler")
 local ffi                = require("ffi")
 
@@ -248,6 +250,114 @@ function RenderCoreSystem:setFrustumCulling(enable)
     self.settings.frustumCulling = enable
 end
 
+-- The post filters (`applyFilter`): warmed with the first frames, so the first that runs late (the
+-- travel drive's, the interference's) does not wait on its shaders.
+local FILTERS = { "aberration", "bloomcomposite", "colorgrade", "dither", "film", "fxaa", "interference",
+    "radialblur", "sharpen_cas", "tonemap", "tonemap_limittheory", "traveldrive", "vignette" }
+
+-- How many pipelines a frame sends to be made ahead (`warm`): their shaders load on this thread and
+-- the render thread prepares them, a little each.
+local WARM_PER_FRAME = 4
+-- The scene's passes by `currentPass`, as `warm` and `PipelineManifest` name them.
+local PASS_WHERE = {
+    [Enums.RenderingPasses.Opaque] = "opaque",
+    [Enums.RenderingPasses.Additive] = "additive",
+    [Enums.RenderingPasses.Alpha] = "alpha",
+}
+-- The scene pass a material of each blend mode draws in.
+local BLEND_WHERE = {
+    [BlendMode.Disabled] = "opaque",
+    [BlendMode.Additive] = "additive",
+    [BlendMode.Alpha] = "alpha",
+}
+
+---Has a pipeline made ahead of its first draw (`RenderPass:warmPipeline`): off the render thread, from
+---inside the pass it is drawn in, a few a frame (`WARM_PER_FRAME`), so the frame it is first drawn in
+---does not wait on its shaders' compile. For what is drawn rarely or late (an effect, a jump's lane, a
+---material whose meshes come later).
+---@param where string The pass it is drawn in: "opaque", "additive", "alpha" or "post" (a filter's)
+---@param shader Shader|string[] The shader, or its names { vs, fs } (`Cache.Shader` loads it when warmed)
+---@param state PipelineState As `Pipelines.get` takes it
+---@param meshes boolean|nil Mesh layout: made for the mesh draw its shader is made for
+function RenderCoreSystem:warm(where, shader, state, meshes)
+    local list = self:warmQueue()[where]
+    list[#list + 1] = { shader = shader, state = state, meshes = meshes }
+end
+
+---What is still to be made ahead (`warm`), by the pass it is drawn in; made with the post filters in it.
+---@return table<string, table[]>
+function RenderCoreSystem:warmQueue()
+    if not self.toWarm then
+        local post = {}
+        for i, name in ipairs(FILTERS) do
+            post[i] = { shader = { 'fullscreen_ndc', 'filter/' .. name }, state = FullscreenState }
+        end
+        self.toWarm = { opaque = {}, additive = {}, alpha = {}, post = post }
+    end
+    return self.toWarm
+end
+
+---What the renderer makes ahead from the start (the menu's frames draw through it): every material's
+---pipelines, and those the game ships and the scene's passes drew with in earlier runs
+---(`PipelineManifest`); and from here on it learns the ones it draws with, for the next. Once a run.
+function RenderCoreSystem:warmLearned()
+    if self.learnedWarmed then return end
+    self.learnedWarmed = true
+    Materials.each(function(materialType)
+        local where = BLEND_WHERE[materialType.state.blend]
+        if where then self:warm(where, materialType.shader, materialType.state, true) end
+    end)
+    local learned = PipelineManifest.load()
+    for _, entry in ipairs(learned) do
+        local vertex = entry.state.vertex
+        self:warm(entry.where, { entry.vs, entry.fs }, entry.state, vertex == nil or vertex == VertexLayout.Mesh)
+    end
+    Log.Debug("RenderCoreSystem: warming %d pipelines learned in earlier runs", #learned)
+    Pipelines.onCreate = function(shader, state)
+        local where = PASS_WHERE[self.currentPass]
+        if where then PipelineManifest.record(where, shader, state) end
+    end
+end
+
+---Starts the warming (`warm`) of what is drawn in the pass `where`, from inside `pass`, as many as
+---this frame has left (`WARM_PER_FRAME`).
+---@param where string
+---@param pass RenderPass
+function RenderCoreSystem:warmIn(where, pass)
+    local list = self:warmQueue()[where]
+    while #list > 0 and self.warmLeft > 0 do
+        local w = list[#list]
+        list[#list] = nil
+        self.warmLeft = self.warmLeft - 1
+        local shader = w.shader
+        if type(shader) == "table" then
+            local ok, loaded = pcall(Cache.Shader, shader[1], shader[2])
+            shader = ok and loaded or nil
+        end
+        if shader then
+            local pipeline = Pipelines.get(shader, w.state)
+            if w.meshes then pass:warmPipelineMeshes(pipeline) else pass:warmPipeline(pipeline) end
+        end
+    end
+end
+
+---Starts the warming of the post filters and what else is drawn in their passes (`warm`'s "post"), in a
+---pass of their own as `applyFilter` opens it.
+function RenderCoreSystem:warmPost()
+    if #self:warmQueue().post == 0 or self.warmLeft <= 0 then return end
+    local pass = Renderer:beginPass(self:colorPassDesc('Post.Warm', self.buffers[Enums.BufferName.buffer1],
+        self.level or 0, false))
+    self:warmIn("post", pass)
+    pass:finish()
+end
+
+---Draws only the entities in `ids` (a set of entity ids), or everything again with nil: a scene of its
+---own over a world that is being built (a jump's lane, `Modules/Travel/Managers/LaneScene`).
+---@param ids table<integer, boolean>|nil
+function RenderCoreSystem:setOnly(ids)
+    self.only = ids
+end
+
 ---@return { culled: integer, submitted: integer, visible: integer }
 function RenderCoreSystem:getCullStats()
     return self.cullStats
@@ -378,7 +488,7 @@ function RenderCoreSystem:render(data)
     CameraManager:updateProjectionMatrix(self.resX, self.resY)
     CameraManager:beginDraw()
     -- The haze's strength the shaders read (Settings > Graphics > Space Haze)
-    local haze = tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
+    local haze = self.spaceHazeOverride or tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
     Renderer:setSpaceHaze(Math.Clamp(haze, 0, 2))
 
     -- Refresh the generic ECS light snapshot once per frame. All render passes
@@ -387,6 +497,8 @@ function RenderCoreSystem:render(data)
 
     -- Collect what the scene passes draw once (each pass submits its bucket).
     self:buildPassLists()
+    -- What this frame sends to be made ahead (`warm`).
+    self.warmLeft = WARM_PER_FRAME
 
     -- No fog until the deferred lighting fills the froxel grid (include/fog)
     Renderer:setFogGrid(self:noFogGrid())
@@ -399,6 +511,7 @@ function RenderCoreSystem:render(data)
     do
         local pass = self:beginScenePass(self.currentPass)
         self:renderInOrder(pass, BlendMode.Disabled)
+        self:warmIn("opaque", pass)
         pass:finish()
     end
     Profiler.End() -- Render.Opaque
@@ -416,6 +529,7 @@ function RenderCoreSystem:render(data)
     do
         local pass = self:beginScenePass(self.currentPass)
         self:renderInOrder(pass, BlendMode.Additive)
+        self:warmIn("additive", pass)
         pass:finish()
     end
     Profiler.End() -- Render.Additive
@@ -426,6 +540,7 @@ function RenderCoreSystem:render(data)
     do
         local pass = self:beginScenePass(self.currentPass)
         self:renderInOrder(pass, BlendMode.Alpha)
+        self:warmIn("alpha", pass)
         pass:finish()
     end
     Profiler.End() -- Render.Alpha
@@ -534,6 +649,9 @@ function RenderCoreSystem:render(data)
     Profiler.Begin('Render.Post.Film')
     self:film()
     Profiler.End()
+
+    self:warmPost()
+    PipelineManifest.saveIfDue(Engine:getTime())
 
     Profiler.Begin('Render.Present')
     local win = Window:size()
@@ -711,8 +829,11 @@ function RenderCoreSystem:buildPassLists()
     self.shadowCasters.n = 0
     self.shadowFns.n = 0
 
+    local only = self.only
     for entity, rend in Registry:view(RenderComp) do
         if not rend:isVisible() then goto next_entity end
+        -- A scene drawn alone (a jump's lane): only its entities.
+        if only and not only[entity.id] then goto next_entity end
 
         if rend:getRenderFn() then
             local n = passRenderFns.n + 1
