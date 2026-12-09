@@ -3,7 +3,9 @@
 Small rocks, gravel and dust round the camera inside an asteroid belt or ring. A field's own rocks
 are 0.5–50 km across and tens of kilometres apart (one game unit is 10 km), so at ship scale a field
 would be mountains with empty space between. The debris fills that space where the camera is, and
-only there.
+only there. It has no bodies (outside rubble pockets) and a ship flies through it, so no debris rock
+is bigger than about 15 m: anything that looks solid enough to hit is one of the field's own rocks,
+which have bodies near the ship.
 
 The system is `AsteroidDebrisSystem` (`script/Modules/CelestialObjects/Systems/`), its state the
 `AsteroidDebris` component on one render entity; the config is
@@ -15,9 +17,8 @@ High.
 
 | Layer | Sizes | Seen out to | Drawn as |
 |---|---|---|---|
-| Mid-size rocks | 200–700 m | 40 km | the same, few and far apart: the rung up to the field's own rocks |
-| Boulders | 30–250 m | 10 km | opaque rocks, the field's small shapes, a finer mesh within 1.5 km |
-| Rocks | 3–30 m | 2.5 km | the same, a finer mesh within 300 m |
+| Boulders | 6–15 m | 10 km | opaque rocks, the field's small shapes, a finer mesh within 1.5 km |
+| Rocks | 3–12 m | 2.5 km | the same, a finer mesh within 300 m |
 | Gravel | 0.5–5 m | 500 m | the same, coarse meshes |
 | Motes | specks | 125 m | additive streaks, lit by the star |
 
@@ -29,8 +30,8 @@ where a rock is a few pixels across), so each has a lit side, hard edges and a d
 meshes' baked occlusion darkens them only in part; about one rock in ten is a brighter fresh chip. They go through the deferred lighting like any
 opaque mesh: lit by the star, shaded by the star's shadow map (the big rocks' shadows fall on them),
 by SSAO and the planets' shadows, and seen through the space fog. At High they also cast into the
-shadow map's cascade round the ship (`shadowCascadeMax`): the mid-size rocks and boulders more
-than two texels of it across, with their coarse mesh (the smaller tiers are `noShadows`).
+shadow map's cascade round the ship (`shadowCascadeMax`): the boulders more than two texels of it
+across, with their coarse mesh (the smaller tiers are `noShadows`).
 
 The motes are the field's dust as specks: the colour of its regolith, lit by the star with a forward
 lobe (they glint looking toward the star), dark in the shade of the big rocks near the camera (a ray
@@ -129,11 +130,14 @@ no more than the field lookup.
 Quality sets the slots per layer, the meshes' LODs, the motes, the number of shapes and whether the
 rocks cast shadows:
 
-| Quality | Mid-size | Boulders | Rocks | Gravel | Pocket rocks / gravel | Motes | Shapes | Casts | Rubble bodies / reach |
-|---|---|---|---|---|---|---|---|---|---|
-| Low | 120 | 700 | 900 | 600 | 900 / 900 | 600 | 3 | no | 12 / 160 m |
-| Medium | 200 | 1400 | 1800 | 1400 | 1800 / 1800 | 1400 | 4 | no | 24 / 240 m |
-| High | 320 | 2600 | 2400 | 2000 | 1800 / 1800 | 2000 | 5 | larger tiers | 48 / 320 m |
+| Quality | Boulders | Rocks | Gravel | Pocket rocks / gravel | Motes | Shapes | Casts | Rubble bodies / reach |
+|---|---|---|---|---|---|---|---|---|
+| Low | 700 | 900 | 600 | 900 / 900 | 600 | 3 | no | 12 / 160 m |
+| Medium | 1400 | 1800 | 1400 | 1800 / 1800 | 1400 | 4 | no | 24 / 240 m |
+| High | 2600 | 2400 | 2000 | 1800 / 1800 | 2000 | 5 | larger tiers | 48 / 320 m |
+
+(Slots at full density: the boulders, rocks and gravel draw half to six tenths of them, by their
+`density`.)
 
 **Measured** on an M1 Air at 1920×1080, in the default system's belt well inside its band
 (`Testbeds/AsteroidDebris`, `LTHEORY_DEBRIS_SHOT=core`), each quality's average GPU frame time
