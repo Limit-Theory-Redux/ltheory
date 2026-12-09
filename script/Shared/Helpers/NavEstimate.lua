@@ -93,16 +93,16 @@ local function riskAlong(scene, ax, ay, az, ux, uy, uz, length)
     return risk
 end
 
----The stretches of the line within the influence of a body's drive zone, sorted and merged.
+---The stretches of the line within the influence of a body that caps the drive (`TravelDriveMath.influence`),
+---sorted and merged.
 ---@return number[][] intervals `{ from, to }` pairs
-local function zoneIntervals(scene, ax, ay, az, ux, uy, uz, length)
+local function zoneIntervals(scene, ax, ay, az, ux, uy, uz, length, openCap, rampLength)
     local bodies, found = scene.bodies, {}
     for i = 0, scene.bodyCount - 1 do
         local base = i * BODY_STRIDE + 1
-        local radius = bodies[base + BODY_ZONE_RADIUS]
-        if radius > 0 then
+        if bodies[base + BODY_ZONE_RADIUS] > 0 then
             local from, to = chord(ax, ay, az, ux, uy, uz, length, bodies[base + BODY_X], bodies[base + BODY_Y],
-                bodies[base + BODY_Z], radius * TravelDriveMath.INFLUENCE_RADIUS_FACTOR)
+                bodies[base + BODY_Z], TravelDriveMath.influence(openCap, bodies[base + BODY_HULL], rampLength))
             if from then found[#found + 1] = { from, to } end
         end
     end
@@ -119,16 +119,15 @@ local function zoneIntervals(scene, ax, ay, az, ux, uy, uz, length)
     return merged
 end
 
----The lowest drive multiplier the bodies' zones allow at a point.
-local function zoneMultiplier(scene, x, y, z, openCap)
+---The lowest drive multiplier the bodies with zones allow at a point (`TravelDriveMath.bodyCap`).
+local function zoneMultiplier(scene, x, y, z, openCap, rampLength)
     local bodies, lowest = scene.bodies, openCap
     for i = 0, scene.bodyCount - 1 do
         local base = i * BODY_STRIDE + 1
-        local radius = bodies[base + BODY_ZONE_RADIUS]
-        if radius > 0 then
+        if bodies[base + BODY_ZONE_RADIUS] > 0 then
             local dx, dy, dz = x - bodies[base + BODY_X], y - bodies[base + BODY_Y], z - bodies[base + BODY_Z]
-            lowest = min(lowest, TravelDriveMath.zoneCap(openCap, bodies[base + BODY_ZONE_CAP], radius,
-                sqrt(dx * dx + dy * dy + dz * dz)))
+            lowest = min(lowest, TravelDriveMath.bodyCap(openCap, bodies[base + BODY_ZONE_CAP], bodies[base + BODY_HULL],
+                sqrt(dx * dx + dy * dy + dz * dz), rampLength))
         end
     end
     return lowest
@@ -139,8 +138,9 @@ end
 ---the drive is on (the law wants the hand-over multiplier or more).
 local function zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length)
     local braking = TravelDriveMath.brakingTime(ship.rampDownSpeed, ship.linearDrag)
+    local rampLength = braking * ship.maxSpeed
     local delay = 0
-    for _, interval in ipairs(zoneIntervals(scene, ax, ay, az, ux, uy, uz, length)) do
+    for _, interval in ipairs(zoneIntervals(scene, ax, ay, az, ux, uy, uz, length, ship.openCap, rampLength)) do
         local step = (interval[2] - interval[1]) / ZONE_SAMPLES
         for k = 0, ZONE_SAMPLES - 1 do
             local s = interval[1] + (k + 0.5) * step
@@ -148,7 +148,7 @@ local function zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length)
                 TravelDriveMath.brakingMultiplier((length - s) * ship.detourFactor, ship.maxSpeed, braking), ship.openCap)
             if free >= TravelDriveMath.HANDOVER_MULT then
                 local held = TravelDriveMath.cappedMultiplier(free,
-                    zoneMultiplier(scene, ax + ux * s, ay + uy * s, az + uz * s, ship.openCap))
+                    zoneMultiplier(scene, ax + ux * s, ay + uy * s, az + uz * s, ship.openCap, rampLength))
                 delay = delay + step * ship.detourFactor * (1 / held - 1 / free) / ship.maxSpeed
             end
         end

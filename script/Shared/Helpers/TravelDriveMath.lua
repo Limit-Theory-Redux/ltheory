@@ -1,4 +1,4 @@
---- Travel-drive maths: the speed cap a zone puts on the drive, and the braking law that brings a
+--- Travel-drive maths: the speed cap a body puts on the drive, and the braking law that brings a
 --- ship in on a goal. Pure numbers in and out (no entities, no config, no globals), so the game's
 --- systems and the system planner kernel, which runs on a worker, share one implementation.
 --- Design: doc/script/zones.md, doc/script/nav/system-planner.md.
@@ -6,8 +6,6 @@ local log, min, max = math.log, math.min, math.max
 
 local TravelDriveMath = {}
 
--- A zone's drive cap starts to fall this many zone radii away from its body.
-local INFLUENCE_RADIUS_FACTOR = 2.0
 -- Below this drive multiplier the drive is released and normal flight does the rest.
 local HANDOVER_MULT = 2
 -- The braking time is this many times the sum of the drive multiplier's and the velocity's lag
@@ -17,21 +15,30 @@ local BRAKING_LAG_MARGIN = 4
 -- Fixed-point steps that solve the decay rate of the braking law (see `decayRate`).
 local DECAY_RATE_ITERATIONS = 12
 
-TravelDriveMath.INFLUENCE_RADIUS_FACTOR = INFLUENCE_RADIUS_FACTOR
 TravelDriveMath.HANDOVER_MULT = HANDOVER_MULT
 
---- The drive multiplier one zone allows at `distance` from its body: `openCap` from twice the zone
---- radius out, falling with the square of the distance to `zoneMin` at the body's centre.
----@param openCap number The multiplier in open space
----@param zoneMin number The multiplier at the body's centre
----@param zoneRadius gameunit
+--- The drive multiplier one body allows at `distance` from its centre: the speed that covers the
+--- height over its surface in a braking time (`rampLength` is the braking time times the ship's top
+--- speed), so a ship closes on a body under the same law it closes on a goal with, and every
+--- approach takes about as long whatever its scale (a moon from its orbit as a star across the
+--- system); at least `surfaceCap`, at most `openCap`.
+---@param openCap number The most the drive gives anywhere
+---@param surfaceCap number The multiplier at the body's surface
+---@param bodyRadius gameunit
 ---@param distance gameunit From the body's centre
+---@param rampLength gameunit `brakingTime` times the ship's top speed
 ---@return number multiplier
-function TravelDriveMath.zoneCap(openCap, zoneMin, zoneRadius, distance)
-    local influence = zoneRadius * INFLUENCE_RADIUS_FACTOR
-    if distance >= influence then return openCap end
-    local t = distance / influence
-    return min(openCap, zoneMin + (openCap - zoneMin) * t * t)
+function TravelDriveMath.bodyCap(openCap, surfaceCap, bodyRadius, distance, rampLength)
+    return min(openCap, max(surfaceCap, (distance - bodyRadius) / rampLength))
+end
+
+--- How far from its centre a body holds the drive below `openCap` (`bodyCap`).
+---@param openCap number
+---@param bodyRadius gameunit
+---@param rampLength gameunit
+---@return gameunit
+function TravelDriveMath.influence(openCap, bodyRadius, rampLength)
+    return bodyRadius + openCap * rampLength
 end
 
 --- The time constant of the braking law: the wanted speed is the distance to the goal over it.

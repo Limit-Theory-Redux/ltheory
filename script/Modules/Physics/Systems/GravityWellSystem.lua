@@ -90,12 +90,15 @@ function GravityWellSystem:collectZones()
                 if kind.nameFromEntity then
                     bodyName = tostring(body):match("^(.-)%(") or bodyName
                 end
+                local rbCmp = body:get(PhysicsComponents.RigidBody)
+                local rb = rbCmp and rbCmp:getRigidBody()
                 table.insert(self.zones, {
                     zoneEntity   = body,
                     parentEntity = body,
                     parentName   = bodyName,
                     zoneType     = kind.zoneType,
                     radius       = zoneRadius,
+                    bodyRadius   = rb and rb:getBoundingRadius() or 0,
                 })
             end
         end
@@ -262,24 +265,28 @@ function GravityWellSystem:update(dt, substeps)
     end
 end
 
---- Max travel drive speed multiplier at a position — smooth falloff with the distance to each body.
---- Far away = full speed, close to a body = the zone's minimum; the lowest cap wins.
+--- The travel drive's speed multiplier at a position for a ship of `profile`: each body's cap
+--- (`TravelDriveMath.bodyCap`: the height over its surface covered in a braking time, so slower the
+--- closer it is), the lowest winning, at most the open-space cap.
 ---@param position Position
----@return number maxSpeed
-function GravityWellSystem:getMaxDriveSpeedAt(position)
-    local cfg = Config.game.travelDrive.maxSpeedByZone
+---@param profile FlightProfile The ship's (its top speed and drag)
+---@return number multiplier
+function GravityWellSystem:getMaxDriveSpeedAt(position, profile)
+    local drive = Config.game.travelDrive
+    local cfg = drive.maxSpeedByZone
     local openCap = cfg[Enums.GravityWellZone.OpenSpace]
-    local maxSpeed = openCap
+    local rampLength = TravelDriveMath.brakingTime(drive.rampDownSpeed, profile.linearDrag) * profile.maxSpeed
+    local multiplier = openCap
 
     for _, zone in ipairs(self.zones) do
         local bodyPos = bodyPosition(zone)
         if bodyPos then
-            maxSpeed = math.min(maxSpeed, TravelDriveMath.zoneCap(
-                openCap, cfg[zone.zoneType], zone.radius, position:distance(bodyPos)))
+            multiplier = math.min(multiplier, TravelDriveMath.bodyCap(
+                openCap, cfg[zone.zoneType], zone.bodyRadius or 0, position:distance(bodyPos), rampLength))
         end
     end
 
-    return maxSpeed
+    return multiplier
 end
 
 return GravityWellSystem()

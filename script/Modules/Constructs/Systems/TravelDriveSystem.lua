@@ -53,10 +53,11 @@ end
 --- storm there (`WeatherSystem`) and by the ship's cap.
 ---@param input ControlInputComponent|nil
 ---@param rb RigidBody
+---@param profile FlightProfile
 ---@return number
-local function targetMult(input, rb)
+local function targetMult(input, rb, profile)
     local pos = rb:getPos()
-    local target = math.max(1.0, GravityWellSystem:getMaxDriveSpeedAt(pos) * WeatherSystem:driveCapAt(pos))
+    local target = math.max(1.0, GravityWellSystem:getMaxDriveSpeedAt(pos, profile) * WeatherSystem:driveCapAt(pos))
     local cap = input and input:getDriveSpeedCap()
     if cap then
         target = math.min(target, math.max(1.0, cap))
@@ -120,7 +121,7 @@ local function updateDrive(dt, drive, input, rb, profile, well)
     elseif state == "active" then
         drive:setActiveTime(drive:getActiveTime() + dt)
 
-        local target = targetMult(input, rb)
+        local target = targetMult(input, rb, profile)
         if currentMult > target then
             -- Exponential approach, exact for any step length.
             currentMult = math.max(target, Math.EMA(currentMult, target, dt, 1.0 / cfg.rampDownSpeed))

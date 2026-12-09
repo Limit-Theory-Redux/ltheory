@@ -259,14 +259,15 @@ function Scene.legWaived(depth)
     return waived
 end
 
----What the zones do to the drive at the point (x, y, z) at time `t`, for a ship moving at `v`: the
----multiplier they allow (the lowest of any zone's, at most the open-space cap `openCap`) and the
----longest step in seconds before the cap could have changed much. A step covers at most
----`DRIVE_FEATURE_STEP` of the distance to a zone's edge, counted relative to the zone's body and
----at its speed bound.
+---What the bodies with zones do to the drive at the point (x, y, z) at time `t`, for a ship moving at
+---`v`: the multiplier they allow (the lowest of any body's, `TravelDriveMath.bodyCap` with the ship's
+---`rampLength`; at most the open-space cap `openCap`) and the longest step in seconds before the cap
+---could have changed much. A step covers at most `DRIVE_FEATURE_STEP` of the distance to the body's
+---surface (where its cap changes fastest) or to the edge of its influence, counted relative to the
+---body and at its speed bound.
 ---@return number limit
 ---@return number step
-function Scene.zoneState(openCap, x, y, z, t, v)
+function Scene.zoneState(openCap, rampLength, x, y, z, t, v)
     local limit, step = openCap, math.huge
     for i = 0, bodyCount - 1 do
         local base = i * BODY_STRIDE
@@ -275,9 +276,10 @@ function Scene.zoneState(openCap, x, y, z, t, v)
             local cx, cy, cz = legBodyPosition(i, t)
             local dx, dy, dz = x - cx, y - cy, z - cz
             local d = sqrt(dx * dx + dy * dy + dz * dz)
-            limit = min(limit, TravelDriveMath.zoneCap(openCap, bodies[base + ZONE_CAP], zoneRadius, d))
-            local influence = zoneRadius * TravelDriveMath.INFLUENCE_RADIUS_FACTOR
-            local gap = max(abs(d - influence), DRIVE_FEATURE_FLOOR * influence)
+            local radius = bodies[base + BODY_RADIUS]
+            limit = min(limit, TravelDriveMath.bodyCap(openCap, bodies[base + ZONE_CAP], radius, d, rampLength))
+            local influence = TravelDriveMath.influence(openCap, radius, rampLength)
+            local gap = max(min(abs(d - influence), d - radius), DRIVE_FEATURE_FLOOR * influence)
             step = min(step, DRIVE_FEATURE_STEP * gap / (v + legBound[i + 1]))
         end
     end
