@@ -147,9 +147,13 @@ function ChaseCameraController:onPreRender(dt)
     )
 
     -- Compute target rotation: look from the camera at a point above the ship, so the ship sits
-    -- `shipBelow` of half the screen's height below its middle, whatever the field of view.
-    local tanHalf = math.tan(math.rad(require("Modules.Cameras.Managers.CameraManager"):getFov()) * 0.5)
-    local lift = offsetT:length() * self.shipBelow * tanHalf
+    -- `shipBelow` of half the screen's height below its middle, whatever the field of view. The
+    -- Panini projection draws the middle of the view larger by its crop: the point is that much
+    -- lower in the frame drawn.
+    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+    local tanHalf = math.tan(math.rad(CameraManager:getFov()) * 0.5)
+    local panini = CameraManager:getPanini()
+    local lift = offsetT:length() * self.shipBelow * tanHalf * (panini and panini.scale or 1)
     local lookDir = Vec3f(-offsetT.x + shipUp.x * lift, -offsetT.y + shipUp.y * lift, -offsetT.z + shipUp.z * lift)
     local len = lookDir:length()
     if len < 1e-6 then
