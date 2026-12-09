@@ -1534,6 +1534,7 @@ function LimitTheoryRedux:mapPilot()
             if GateManager:isGate(entity) then return GateEntrySystem:flyThrough(entity) end
             AutoPilotSystem:engage(self.playerShip, entity)
         end,
+        engagePoint = function(pos) AutoPilotSystem:engage(self.playerShip, pos) end,
         cancel = function() AutoPilotSystem:disengage(self.playerShip) end,
         drive = function() return self.player:driveState() end,
         toggleDrive = function() self.player:toggleDrive() end,

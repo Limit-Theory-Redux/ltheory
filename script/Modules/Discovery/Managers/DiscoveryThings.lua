@@ -133,6 +133,14 @@ local function median(list)
     return list[math.floor((#list + 1) / 2)]
 end
 
+---Whether `a` and `b` are the same thing (its key in its key space).
+---@param a DiscoveryThing
+---@param b DiscoveryThing
+---@return boolean
+function DiscoveryThings.same(a, b)
+    return a.space == b.space and a.key == b.key
+end
+
 ---Every knowable thing of the live system.
 ---@return DiscoveryThing[]
 function DiscoveryThings.list()

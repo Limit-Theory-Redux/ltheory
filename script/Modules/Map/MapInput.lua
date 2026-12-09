@@ -122,6 +122,9 @@ return function(MapView)
     function MapView:menuItems()
         local items, pilot = {}, self.pilot
         local entity = self:pilotTarget()
+        if pilot and self:pilotPoint() then
+            items[#items + 1] = { "Autopilot to it", function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
+        end
         if pilot and entity then
             local isShip = entity.id == (self.playerShip and self.playerShip.id)
             if isShip then

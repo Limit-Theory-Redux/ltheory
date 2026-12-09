@@ -203,7 +203,7 @@ function MapOverlay:draw(w, h)
     -- The missions' marks, in the system.
     if sysA > 0.3 then
         MissionRenderSystem:drawMarks(view.worldToScreen, view, sysA)
-        DiscoveryRenderSystem:drawMarks(view.worldToScreen, view, sysA)
+        DiscoveryRenderSystem:drawMarks(view.worldToScreen, view, sysA, view.isMarkSelected)
     end
     self:drawReticles()
     if panelH > 0 then self:drawPanel(px, py, panelW) end
@@ -504,6 +504,8 @@ function MapOverlay:drawPanel(x, y, w, measure)
                 or { "Crossing", "Open: fly through the ring", color = C.UpInk }
         elseif (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then
             lines[#lines + 1] = { "Radius", UniverseScaleConfig:formatDistance(e.radius or 0) }
+        elseif e.mark and e.knownLevel == DiscoveryDefs.Level.Detected then
+            lines[#lines + 1] = { "Known", "Detected · aim the nose at it to resolve" }
         else
             lines[#lines + 1] = { "Known", "Located · fly close to survey" }
         end
