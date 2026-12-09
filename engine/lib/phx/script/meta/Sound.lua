@@ -8,10 +8,10 @@ Sound = {}
 -- file while they play, so it has to stay in place; shorter ones are decoded
 -- into memory.
 --
--- Panics if the file cannot be read.
+-- Logs an error and returns nothing if the file cannot be read.
 ---@param path string
 ---@param isLooping boolean
----@return Sound
+---@return Sound?
 function Sound.Load(path, isLooping) end
 
 -- Length of the sound in seconds.

@@ -6,6 +6,7 @@ use kira::sound::streaming::StreamingSoundData;
 use kira::sound::{EndPosition, FromFileError, PlaybackPosition, Region, SoundData};
 use kira::track::SpatialTrackHandle;
 use kira::{AudioManager, Decibels, PlaySoundError, Tween};
+use tracing::error;
 
 use super::sound_instance::SoundHandle;
 
@@ -106,9 +107,9 @@ impl Sound {
     /// file while they play, so it has to stay in place; shorter ones are decoded
     /// into memory.
     ///
-    /// Panics if the file cannot be read.
+    /// Logs an error and returns nothing if the file cannot be read.
     #[bind(name = "Load")]
-    pub fn new(path: &str, is_looping: bool) -> Self {
+    pub fn new(path: &str, is_looping: bool) -> Option<Self> {
         // Only the header is read here. Files that do not state their length
         // cannot be streamed and are decoded like short ones.
         let streamed_duration = StreamingSoundData::from_file(path)
@@ -118,17 +119,20 @@ impl Sound {
 
         let source = match streamed_duration {
             Some(duration) => SoundSource::Streaming { duration },
-            None => SoundSource::Static(Box::new(
-                StaticSoundData::from_file(path)
-                    .unwrap_or_else(|err| panic!("Cannot load sound: {path}. Error: {err}")),
-            )),
+            None => match StaticSoundData::from_file(path) {
+                Ok(data) => SoundSource::Static(Box::new(data)),
+                Err(err) => {
+                    error!("Cannot load sound '{path}': {err}");
+                    return None;
+                }
+            },
         };
 
-        Self {
+        Some(Self {
             path: path.into(),
             is_looping,
             source,
-        }
+        })
     }
 
     /// Length of the sound in seconds.
@@ -190,6 +194,7 @@ mod tests {
 
         fn load(&self, is_looping: bool) -> Sound {
             Sound::new(self.0.to_str().expect("UTF-8 path"), is_looping)
+                .expect("Cannot load the test sound")
         }
     }
 
@@ -290,6 +295,17 @@ mod tests {
                 .instantiate(Decibels::IDENTITY, Tween::default())
                 .is_err()
         );
+    }
+
+    #[test]
+    fn unreadable_file_loads_nothing() {
+        let missing =
+            std::env::temp_dir().join(format!("phx-audio-{}-missing.wav", std::process::id()));
+        assert!(Sound::new(missing.to_str().expect("UTF-8 path"), false).is_none());
+
+        let not_audio = WavFile::new("not-audio", 1);
+        std::fs::write(&not_audio.0, b"not a sound").expect("Cannot write the test file");
+        assert!(Sound::new(not_audio.0.to_str().expect("UTF-8 path"), false).is_none());
     }
 
     #[test]
