@@ -16,6 +16,7 @@ local QueryKinds = require("Shared.Query.QueryKinds")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
+local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
 local MapRenderer = require("Modules.Map.Render.MapRenderer")
 local Modes = require("Modules.Map.Modes")
 local MapOverlay = require("Modules.Map.MapOverlay")
@@ -104,6 +105,7 @@ end
 ---@field target fun(): Entity|nil the entity the autopilot flies to (nil while it is off, or flying to a point)
 ---@field targetName fun(): string the autopilot's target as the HUD names it
 ---@field engage fun(entity: Entity) fly to an entity (through a gate, which jumps)
+---@field engagePoint fun(pos: Position) fly to a point of the system (a discovery mark's)
 ---@field cancel fun() hand the controls back
 ---@field drive fun(): string|nil, boolean the travel drive's state (nil: none), and whether the player can toggle it
 ---@field toggleDrive fun() engage or stop the travel drive
@@ -245,8 +247,9 @@ local function same(a, b)
     return a ~= nil and b ~= nil and a.id == b.id
 end
 
----An entity's position (a `Position`, in doubles).
+---An entry's position (a `Position`, in doubles): its body's, or a discovery mark's own.
 local function posOf(e)
+    if e.pos then return e.pos end
     if e.rb then return e.rb:getPos() end
     return e.transform:getPos()
 end
@@ -622,6 +625,7 @@ end
 ---@return Entity|nil
 function MapView:selectedEntity()
     local s = self.selected
+    if s and s.entry and s.entry.mark then return nil end
     return s and s.entry and s.entry.entity or nil
 end
 
@@ -646,6 +650,26 @@ function MapView:pilotTarget()
     return gate and gate.entity or nil
 end
 
+---Where the autopilot flies for a selected discovery mark: the signal's place, or the middle of where a
+---detected thing may be (as it is now: it narrows as the thing is resolved); nil for anything else or
+---a mark that no longer shows.
+---@return Position|nil
+function MapView:pilotPoint()
+    local s = self.selected
+    local mark = s and s.entry and s.entry.mark
+    mark = mark and DiscoveryRenderSystem.markOf(mark.thing)
+    return mark and mark.pos or nil
+end
+
+---Whether the discovery mark of `thing` is selected (`DiscoveryRenderSystem:drawMarks` rings it).
+---@param thing DiscoveryThing
+---@return boolean
+function MapView:isMarkSelected(thing)
+    local s = self.selected
+    local mark = s and s.entry and s.entry.mark
+    return mark ~= nil and mark.thing.space == thing.space and mark.thing.key == thing.key
+end
+
 ---Whether the autopilot's target for the selection is a gate (it is flown through, which jumps).
 ---@return boolean
 function MapView:pilotJumps()
@@ -661,6 +685,7 @@ end
 function MapView:pilotAction()
     local pilot = self.pilot
     if not pilot then return nil end
+    if self:pilotPoint() then return "engage" end
     local entity = self:pilotTarget()
     local active = pilot.active()
     if entity and not same(entity, self.playerShip) and not (active and same(entity, pilot.target())) then
@@ -672,7 +697,10 @@ end
 ---Does what the autopilot's key or button does now (`pilotAction`).
 function MapView:runPilotAction()
     local action = self:pilotAction()
-    if action == "engage" then
+    local point = self:pilotPoint()
+    if action == "engage" and point then
+        self.pilot.engagePoint(point)
+    elseif action == "engage" then
         self.pilot.engage(self:pilotTarget())
     elseif action == "cancel" then
         self.pilot.cancel()
@@ -688,6 +716,8 @@ end
 local function sameTarget(a, b)
     if not a or not b then return false end
     if a.system then return a.system == b.system end
+    local ma, mb = a.entry and a.entry.mark, b.entry and b.entry.mark
+    if ma or mb then return ma ~= nil and mb ~= nil and ma.thing.space == mb.thing.space and ma.thing.key == mb.thing.key end
     return a.entry ~= nil and b.entry ~= nil and same(a.entry.entity, b.entry.entity)
 end
 
@@ -729,6 +759,15 @@ function MapView:flyTo(target)
         cam:flyTo(x, y, z, math.max(radius, NEAREST_UNITS * self.sysScale), 1.3)
         self.follow = e.kind ~= "star" and e or nil
     end
+end
+
+---A selectable entry for a discovery mark: its kind "signal", its place its own (`pos`).
+---@param mark DiscoveryMark
+---@return table entry
+function MapView:markEntry(mark)
+    local p = mark.pos
+    return { kind = "signal", mark = mark, entity = mark.thing.entity, label = mark.text, pos = p,
+        radius = mark.fuzz and mark.fuzz.r or 0, knownLevel = mark.level, wx = p.x, wy = p.y, wz = p.z }
 end
 
 ---The closest zoom now, in the map's frame: just outside the followed body, else a small ship's
@@ -906,6 +945,14 @@ function MapView:pick()
                     if e.kind == "ship" then dd = dd + 20 end
                     if dd < bestD then best, bestD = { entry = e }, dd end
                 end
+            end
+        end
+        -- Discovery's marks: a located signal, or where a detected thing may be.
+        for _, mark in ipairs(DiscoveryRenderSystem.marks()) do
+            local x, y = self:worldToScreen(mark.pos)
+            if x then
+                local dd = (x - mx) ^ 2 + (y - my) ^ 2
+                if dd < bestD then best, bestD = { entry = self:markEntry(mark) }, dd end
             end
         end
     end

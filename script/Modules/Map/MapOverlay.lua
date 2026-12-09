@@ -507,6 +507,8 @@ function MapOverlay:drawPanel(x, y, w, measure)
                 or { "Crossing", "Open: fly through the ring", color = C.UpInk }
         elseif (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then
             lines[#lines + 1] = { "Radius", UniverseScaleConfig:formatDistance(e.radius or 0) }
+        elseif e.mark and e.knownLevel == DiscoveryDefs.Level.Detected then
+            lines[#lines + 1] = { "Known", "Detected · aim the nose at it to resolve" }
         else
             lines[#lines + 1] = { "Known", "Located · fly close to survey" }
         end
