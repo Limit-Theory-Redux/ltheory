@@ -1,6 +1,7 @@
 -- The volumetric effects' look and cost at fixed views: starts the Galaxy scenario and, in first
 -- person, puts the player's ship before the nearest nebula cloud and the nearest ion storm, each
--- from outside and from inside. Each view is measured at the fog's quality, at it with the detail
+-- from outside and from inside, and away from the nebula at the backdrop (`sky`); then, from the
+-- chase camera, it engages the ship's travel drive (`gas`: the drive's gas round it). Each view is measured at the fog's quality, at it with the detail
 -- pass (light/fog_detail) at a quarter of the screen's resolution, and without the detail pass: it
 -- logs the frame's GPU time, averaged over a second or so, for each, and with LTHEORY_VOLUME_SHOTS
 -- (a folder) saves a screenshot of each but the last. For
@@ -16,6 +17,7 @@ local Scenarios = require('Config.Scenarios')
 local Registry = require('Core.ECS.Registry')
 local PhysicsComponents = require('Modules.Physics.Components')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
+local ConstructComponents = require('Modules.Constructs.Components')
 local Game = require('States.App.LTheoryRedux')
 local UserSettings = require('Shared.UserSettings')
 
@@ -86,6 +88,10 @@ function VolumeProbe:views()
         views[#views + 1] = { name = "nebula-inside", centre = centre, radius = radius, away = 0.5 }
         -- Turning (degrees a second): the detail's history reprojected
         views[#views + 1] = { name = "nebula-turning", centre = centre, radius = radius, away = 0.5, turn = 20 }
+        -- Turned away from the cloud: the backdrop, and the drive's gas against it
+        views[#views + 1] = { name = "sky", centre = centre, radius = radius, away = 3, yaw = math.pi }
+        views[#views + 1] = { name = "sky-side", centre = centre, radius = radius, away = 3, yaw = math.pi / 2 }
+        views[#views + 1] = { name = "gas", centre = centre, radius = radius, away = 3, yaw = math.pi, gas = true }
     end
     local s = (require('Modules.Weather.Systems.WeatherSystem').storms or {})[1]
     if s then
@@ -144,12 +150,25 @@ function VolumeProbe:onPreSim(data)
         self.done = true
         return self:quit(Core.ExitCode.Success)
     end
+    local view = step.view
+    local drive = self.playerShip:get(ConstructComponents.TravelDrive)
+    local input = self.playerShip:get(ConstructComponents.ControlInput)
     if self.held == 0 then
+        -- The drive's gas: from a drive at rest, engaged for the hold
+        if drive and drive:getState() ~= "idle" then
+            input:setDriveRequest(Enums.TravelDriveRequest.Disengage)
+            return
+        end
         GameState.render.volumeQuality = step.quality
+        self.player:setMode(view.gas and Enums.CameraMode.Chase or Enums.CameraMode.FirstPerson)
         self.sum, self.count, self.seen = 0, 0, tonumber(Renderer:statsGpuFrames())
     end
-    local view = step.view
-    self:face(view.centre, view.radius, view.away, view.turn and math.rad(view.turn) * (self.held - HOLD_FRAMES) / 60)
+    if view.gas and input then
+        input:setDriveRequest(self.held < HOLD_FRAMES and Enums.TravelDriveRequest.Engage
+            or Enums.TravelDriveRequest.Disengage)
+    end
+    self:face(view.centre, view.radius, view.away,
+        view.turn and math.rad(view.turn) * (self.held - HOLD_FRAMES) / 60 or view.yaw)
     self.held = self.held + 1
     -- Each frame's GPU time once, over the end of the hold
     local frames = tonumber(Renderer:statsGpuFrames())
