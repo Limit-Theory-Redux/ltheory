@@ -7,8 +7,8 @@ local FrameOffset         = require("Shared.Helpers.FrameOffset")
 
 local Status = Enums.NavOrderStatus
 
---- AutoPilot System: the player's autopilot is a MoveTo order given to the player's ship, at
---- `Urgent` priority. The order system flies it; this system issues it, ends it, and hands the
+--- AutoPilot System: the player's autopilot is a MoveTo order given to the player's ship (or a Patrol
+--- through a route, `engageRoute`), at `Urgent` priority. The order system flies it; this system issues it, ends it, and hands the
 --- controls between the player (manual input) and the order. Taking the controls back by hand
 --- cancels the order. Design: doc/script/nav/navigation.md
 ---@class AutoPilotSystem
@@ -54,6 +54,26 @@ function AutoPilotSystem:engage(shipEntity, target, frame)
         ControlOwnerSystem:setManual(shipEntity, false)
         Log.Info("AutoPilot: engaged to %s", targetEntity and tostring(targetEntity) or "position")
     end
+    ap:setEngagement(order, targetEntity)
+end
+
+--- Engage the autopilot along a route: through `points` in turn (as a gate's approach, then past its
+--- mouth), the HUD naming `targetEntity`. An order it flew before is cancelled for it.
+---@param shipEntity Entity The player's ship, with an `AutoPilotComponent`
+---@param points Position[]
+---@param targetEntity Entity|nil What the route leads to, for its name and place
+function AutoPilotSystem:engageRoute(shipEntity, points, targetEntity)
+    local ap = shipEntity:get(ConstructComponents.AutoPilot)
+    if not ap then return end
+    settle(shipEntity, ap)
+    local old = ap:getOrder()
+    if old then
+        Nav.cancel(old)
+        ap:endEngagement()
+    end
+    local order = Nav.order(shipEntity, Nav.Orders.Patrol { points = points, priority = Nav.Priority.Urgent })
+    ControlOwnerSystem:setManual(shipEntity, false)
+    Log.Info("AutoPilot: engaged along %d points to %s", #points, targetEntity and tostring(targetEntity) or "a route")
     ap:setEngagement(order, targetEntity)
 end
 
@@ -167,6 +187,7 @@ function AutoPilotSystem:getTargetPosition(shipEntity)
     local targetEntity = ap:getTargetEntity()
     if targetEntity then return EntityPosition.Get(targetEntity) end
     local moveTo = order:get(Nav.Components.MoveToOrder)
+    if not moveTo then return nil end
     local frameId = moveTo:getFrameEntityId()
     if not frameId then return moveTo:getTargetPos() end
     local frame = Registry:getEntityById(frameId)
