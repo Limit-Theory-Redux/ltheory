@@ -19,9 +19,14 @@ player goes with the ship when a game ends.
 with docking ports whose hull is within `dockRangeRadii` of its radius. The HUD then shows the dock
 key and the station's name.
 
-- **Dock** (F): asks `DockingSystem` for a free port. The docking's navigation order flies the ship to
+- **Dock** (F): asks `DockingSystem` for a port, before the ships still flying to one (the farthest
+  of them gives its port up and asks again later). The docking's navigation order flies the ship to
   the port's approach point and the glide takes it in, as for an AI ship; the player's manual input
   lets go of the ship meanwhile, as for the autopilot. The flight keys during the approach call it off.
+- **Waiting**: when every port holds a docked ship, the ask waits. A docked ship that only waits for
+  work is sent out for the player, and the ask is made again four times a second until a port is
+  free; then the ship docks without another press. The HUD shows the wait; the undock key, or flying
+  out of reach, calls it off.
 - **Docked**: the ship is held in its port; the cursor is freed and the ship's keys rest, and the
   [docked station screens](docked-screens.md) replace the flight HUD.
 - **Undock** (J, or F again): the ship glides out, and once it is clear the player flies it again.
@@ -202,7 +207,9 @@ player empties stays empty. The screens only read and ask; they don't seed.
 ## Testing
 
 `Testbeds/PlayerDocking` runs the main game with its economy, puts the ship by the first station,
-docks there, buys and sells, undocks, and checks each step. `Testbeds/PlayerFleet` docks at the
+docks there, buys and sells, undocks, and checks each step. `Tests/Player/BusyPortsTest` fills that
+station's ports and checks that the player goes before ships still flying in, waits for a port while
+every one holds a docked ship, docks once one frees, and that the undock key calls the wait off. `Testbeds/PlayerFleet` docks at the
 shipyard, buys a hauler and a fighter, gives them trade and escort orders, sets an own-ships Supply
 project, and checks that the hauler trades and the fighter escorts the player, then assigns the
 fighter to a Guard project of the player's and checks that it guards the project's station.
