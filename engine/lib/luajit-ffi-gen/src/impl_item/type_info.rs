@@ -83,6 +83,7 @@ const COPY_TYPES: &[&str] = &[
     "SamplerFilter",
     "MipFilter",
     "Shape",
+    "DensityTermKind",
 ];
 
 #[derive(Debug, PartialEq)]

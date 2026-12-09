@@ -1,4 +1,5 @@
 #include fragment
+#include fog
 #include math
 #include noise
 #include draw_block
@@ -9,7 +10,9 @@
 // orange and red, and the tip turns to dark soot. Past the root it splits into tongues, and near
 // the tip it tears into puffs. Premultiplied alpha: the soot darkens what is
 // behind it, the flame adds its light.
-//   drawUser[0]: x seconds (wrapped), y strength (0 out .. 1 full), z seed
+// Style 1 (drawUser[0].w) is a vent instead: escaping atmosphere out of a breach in a damaged hull,
+// a pale jet thinning fast and sputtering, with sparks streaming out in it.
+//   drawUser[0]: x seconds (wrapped), y strength (0 out .. 1 full), z seed, w style (0 fire, 1 vent)
 //   drawUser[1]: xy size (half width, half length), set for the vertex shader
 
 #define time (drawUser[0].x)
@@ -29,8 +32,32 @@ float turbulence(vec2 p) {
   return sum / 0.9375;
 }
 
+// A vent: a narrow jet of escaping gas widening fast, sputtering, and sparks in it.
+vec4 vent(float t) {
+  float width = mix(0.12, 1.0, sqrt(t));
+  float x = uv.x / width + (turbulence(vec2(t * 2.0 - time * 2.5, seed)) - 0.5) * 0.4 * t;
+  float n = turbulence(vec2(x * 2.5 + seed, t * 6.0 - time * 9.0));
+  float jet = (1.0 - smoothstep(0.1, 0.8, abs(x) + (n - 0.5) * 0.8)) * (1.0 - smoothstep(0.15, 1.0, t))
+            * smoothstep(0.0, 0.03, t);
+  float sputter = 0.55 + 0.45 * smoothstep(0.2, 0.8, sin(time * 2.7 + seed * 2.0) * 0.5 + 0.5);
+  float density = jet * (0.35 + 0.8 * n) * sputter;
+  // Sparks: short streaks in cells streaming outward, a few lit.
+  vec2 sp = vec2(x * 5.0, t * 3.0 - time * 3.5 - seed);
+  vec2 cell = floor(sp), f = fract(sp);
+  float h = noise(cell + seed);
+  float spark = step(0.82, h) * (1.0 - smoothstep(0.0, 0.07, abs(f.x - 0.5 - (h - 0.91) * 3.0)))
+              * (1.0 - smoothstep(0.0, 0.3, abs(f.y - 0.5))) * (1.0 - t) * step(abs(x), 1.0);
+  vec3 c = vec3(0.55, 0.68, 0.95) * density * 0.7 + vec3(1.0, 0.65, 0.25) * spark * 7.0;
+  return vec4(c, density * 0.35) * strength;
+}
+
 void main() {
   float t = uv.y * 0.5 + 0.5;  // 0 at the breach, 1 at the tip
+  if (drawUser[0].w > 0.5) {
+    outColor = applyFogPremult(vent(t), pos);
+    FRAGMENT_CORRECT_DEPTH;
+    return;
+  }
   // The plume widens as it goes, and wavers.
   float width = mix(0.3, 1.0, sqrt(t));
   float waver = (turbulence(vec2(t * 3.0 - time * 1.7, seed)) - 0.5) * 0.6 * t;
@@ -57,6 +84,6 @@ void main() {
   float soot = smoothstep(0.35, 0.8, t) * density;
   float alpha = clamp(density * 0.85 + soot * 0.4, 0.0, 1.0) * strength;
   vec3 c = flame * 3.5 * (1.0 - soot * 0.7) * strength;
-  outColor = vec4(c * density, alpha);
+  outColor = applyFogPremult(vec4(c * density, alpha), pos);
   FRAGMENT_CORRECT_DEPTH;
 }

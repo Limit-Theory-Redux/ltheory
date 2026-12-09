@@ -9,7 +9,7 @@
 
 use super::bind::{GroupState, is_dynamic_block};
 use super::*;
-use crate::render::{MAX_COLOR_ATTACHMENTS, Samplers, face_layer};
+use crate::render::{MAX_COLOR_ATTACHMENTS, Samplers, VertexLayout, face_layer};
 
 /// Bytes of one entry of an instance index list (`uint`).
 const INSTANCE_INDEX_SIZE: u64 = 4;
@@ -536,6 +536,9 @@ impl WgpuCommandExecutor {
                 pass.pipeline = Some(*id);
                 self.frame_counters.state_changes += 1;
             }
+            PassCmd::WarmPipeline { pipeline, meshes } => {
+                self.warm_variant(pass, *pipeline, *meshes)
+            }
             PassCmd::SetBindGroup { group, id } => {
                 self.frame_counters.bind_group_switches += 1;
                 let Some(stored) = self.bind_groups.get(id) else {
@@ -550,12 +553,23 @@ impl WgpuCommandExecutor {
             PassCmd::SetView { block, .. } => {
                 pass.groups[0].set_ring(pass.slot as u8, block.buffer, block.offset);
             }
-            PassCmd::SetEnvironment { env_map, ir_map } => {
+            PassCmd::SetEnvironment {
+                env_map,
+                ir_map,
+                fog_grid,
+            } => {
                 let sampler = Samplers::LinearMipClamp.id();
                 for (index, id) in [(0usize, env_map), (1, ir_map)] {
                     let value = id.map(|id| (TexView::full(id, ViewDim::Cube, [1, 1]), sampler));
                     pass.groups[0].set_texture(index, value);
                 }
+                let grid = fog_grid.map(|id| {
+                    (
+                        TexView::full(id, ViewDim::D2, [1, 1]),
+                        Samplers::LinearClamp.id(),
+                    )
+                });
+                pass.groups[0].set_texture(2, grid);
             }
             PassCmd::SetDraw { at, .. } => {
                 pass.groups[2].set_ring(pass.slot as u8, at.buffer, at.offset);
@@ -888,15 +902,96 @@ impl WgpuCommandExecutor {
         true
     }
 
-    /// The pipeline for `key`, built on first use.
+    /// The pipeline for `key`, built on first use, or taken from its warming (`warm_variant`): when
+    /// that has not finished yet, the frame waits only for what is left of it.
     fn variant(&mut self, key: &VariantKey) -> Option<wgpu::RenderPipeline> {
         if let Some(p) = self.variants.get(key) {
             return Some(p.clone());
         }
+        if let Some(slot) = self.pending_variants.remove(key) {
+            let pipeline = slot.take(&self.device);
+            self.variants.insert(key.clone(), pipeline.clone());
+            self.pipeline_made();
+            return Some(pipeline);
+        }
         let desc = self.pipeline_descs.get(&key.pipeline)?.clone();
-        let pipeline = self.build_variant(key, &desc)?;
+        let started = Instant::now();
+        let pipeline = self.prepare_variant(key, &desc)?.create(&self.device);
+        // Made in the frame that draws with it: what warming it ahead (`warm_variant`) saves.
+        debug!(
+            "wgpu: pipeline {:?} made in the frame in {:.1} ms",
+            key.pipeline,
+            started.elapsed().as_secs_f64() * 1000.0
+        );
         self.variants.insert(key.clone(), pipeline.clone());
+        self.pipeline_made();
         Some(pipeline)
+    }
+
+    /// The mesh draw a shader is made for, by the inputs its vertex stage reads: instanced
+    /// (`InstanceData` at locations 4 to 9), by an instance index list (location 10), or one mesh;
+    /// with the vertex format every mesh has (`VertexFormat::default`).
+    fn mesh_flavor_of(&self, shader: ResourceId) -> Option<Flavor> {
+        let Some(WgpuResource::Shader(s)) = self.resources.get(&shader) else {
+            return None;
+        };
+        let format = VertexFormat::default();
+        let (stride, flags) = (format.stride, format_flags(&format));
+        let reads = |range: std::ops::RangeInclusive<u32>| {
+            s.vs_inputs.iter().any(|i| range.contains(&i.location))
+        };
+        Some(if reads(4..=9) {
+            Flavor::MeshInstanced(stride, flags)
+        } else if reads(10..=10) {
+            Flavor::MeshIndices(stride, flags)
+        } else {
+            Flavor::Mesh(stride, flags)
+        })
+    }
+
+    /// Queues pipeline `id` to be made for the attachments of `pass` (`PassCmd::WarmPipeline`), unless
+    /// it is made or on its way: in the fullscreen, `Imm2D` or `Imm3D` layout as its description has
+    /// it; in the mesh layout (`meshes`) for the mesh draw its shader is made for, with the vertex
+    /// format every mesh has (`mesh_flavor_of`), else not at all.
+    fn warm_variant(&mut self, pass: &PassRt, id: PipelineId, meshes: bool) {
+        let Some(desc) = self.pipeline_descs.get(&id) else {
+            warn!("wgpu: WarmPipeline: pipeline {id:?} was never created");
+            return;
+        };
+        let (vertex, shader) = (desc.vertex, desc.shader);
+        let flavor = match vertex {
+            VertexLayout::Fullscreen => Flavor::Fullscreen,
+            VertexLayout::Imm2D => Flavor::Imm2D,
+            VertexLayout::Imm3D => Flavor::Imm3D,
+            VertexLayout::Mesh if meshes => match self.mesh_flavor_of(shader) {
+                Some(flavor) => flavor,
+                None => return,
+            },
+            VertexLayout::Mesh => return,
+        };
+        let (colors, depth) = pass.formats();
+        let key = VariantKey {
+            pipeline: id,
+            shader_generation: self.generation_of(shader),
+            colors,
+            depth,
+            flavor,
+        };
+        if self.variants.contains_key(&key) || self.pending_variants.contains_key(&key) {
+            return;
+        }
+        let Some(desc) = self.pipeline_descs.get(&id).cloned() else {
+            return;
+        };
+        let Some(build) = self.prepare_variant(&key, &desc) else {
+            return;
+        };
+        let device = &self.device;
+        let pool = self
+            .warm_pool
+            .get_or_insert_with(|| warm::WarmPool::new(device));
+        let slot = pool.queue(build);
+        self.pending_variants.insert(key, slot);
     }
 
     /// The fragment module of `shader` for targets of `colors`: outputs that
@@ -942,11 +1037,10 @@ impl WgpuCommandExecutor {
         Some(module)
     }
 
-    fn build_variant(
-        &mut self,
-        key: &VariantKey,
-        desc: &PipelineDesc,
-    ) -> Option<wgpu::RenderPipeline> {
+    /// What it takes to make the pipeline for `key`, gathered on this thread (the fragment module for
+    /// its targets, the vertex buffers, the targets, the depth): `VariantBuild::create` makes it,
+    /// here or on another thread.
+    fn prepare_variant(&mut self, key: &VariantKey, desc: &PipelineDesc) -> Option<VariantBuild> {
         let fs_module = self.fragment_module(desc.shader, &key.colors)?;
         let shader = match self.resources.get(&desc.shader) {
             Some(WgpuResource::Shader(s)) => s,
@@ -961,11 +1055,6 @@ impl WgpuCommandExecutor {
 
         // Vertex buffers of the flavor, then the defaults for every input
         // nothing supplies.
-        struct Vb {
-            stride: u64,
-            step: wgpu::VertexStepMode,
-            attrs: Vec<wgpu::VertexAttribute>,
-        }
         let mesh_attrs = |stride: u32, flags: u8| {
             let format = VertexFormat {
                 has_position: flags & 1 != 0,
@@ -1045,16 +1134,6 @@ impl WgpuCommandExecutor {
             step: wgpu::VertexStepMode::Vertex,
             attrs: defaults,
         });
-        let layouts: Vec<Option<wgpu::VertexBufferLayout>> = buffers
-            .iter()
-            .map(|b| {
-                Some(wgpu::VertexBufferLayout {
-                    array_stride: b.stride,
-                    step_mode: b.step,
-                    attributes: &b.attrs,
-                })
-            })
-            .collect();
 
         // Color targets: one per attachment of the pass. A target the shader
         // does not write masks every channel (OpenGL leaves it undefined).
@@ -1103,38 +1182,82 @@ impl WgpuCommandExecutor {
         } else {
             wgpu::PolygonMode::Fill
         };
-        let pipeline = self
-            .device
-            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("phx-pipeline"),
-                layout: Some(&shader.pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &shader.vs,
-                    entry_point: Some("main"),
-                    compilation_options: Default::default(),
-                    buffers: &layouts,
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &fs_module,
-                    entry_point: Some("main"),
-                    compilation_options: Default::default(),
-                    targets: &targets,
-                }),
-                primitive: wgpu::PrimitiveState {
-                    topology: topology(desc.topology),
-                    strip_index_format: strip.then_some(wgpu::IndexFormat::Uint32),
-                    // The vertex stage mirrors y (see the module docs), which
-                    // swaps the winding.
-                    front_face: wgpu::FrontFace::Cw,
-                    cull_mode: cull_mode(desc.cull),
-                    polygon_mode,
-                    ..Default::default()
-                },
-                depth_stencil,
-                multisample: wgpu::MultisampleState::default(),
-                multiview_mask: None,
-                cache: None,
-            });
-        Some(pipeline)
+        Some(VariantBuild {
+            cache: self.pipeline_cache.clone(),
+            layout: shader.pipeline_layout.clone(),
+            vs: shader.vs.clone(),
+            fs: fs_module,
+            buffers,
+            targets,
+            depth_stencil,
+            primitive: wgpu::PrimitiveState {
+                topology: topology(desc.topology),
+                strip_index_format: strip.then_some(wgpu::IndexFormat::Uint32),
+                // The vertex stage mirrors y (see the module docs), which
+                // swaps the winding.
+                front_face: wgpu::FrontFace::Cw,
+                cull_mode: cull_mode(desc.cull),
+                polygon_mode,
+                ..Default::default()
+            },
+        })
+    }
+}
+
+/// A vertex buffer of a pipeline: its stride, step and attributes.
+struct Vb {
+    stride: u64,
+    step: wgpu::VertexStepMode,
+    attrs: Vec<wgpu::VertexAttribute>,
+}
+
+/// Everything a pipeline is made of, owned (`prepare_variant`): it can be made on any thread.
+pub(super) struct VariantBuild {
+    /// The driver's cache of compiled pipelines, when it keeps one (`SetPipelineCacheDir`).
+    cache: Option<wgpu::PipelineCache>,
+    layout: wgpu::PipelineLayout,
+    vs: wgpu::ShaderModule,
+    fs: wgpu::ShaderModule,
+    buffers: Vec<Vb>,
+    targets: Vec<Option<wgpu::ColorTargetState>>,
+    depth_stencil: Option<wgpu::DepthStencilState>,
+    primitive: wgpu::PrimitiveState,
+}
+
+impl VariantBuild {
+    /// Makes the pipeline: compiles its shaders for the device (on Metal, the slow part).
+    pub(super) fn create(&self, device: &wgpu::Device) -> wgpu::RenderPipeline {
+        let layouts: Vec<Option<wgpu::VertexBufferLayout>> = self
+            .buffers
+            .iter()
+            .map(|b| {
+                Some(wgpu::VertexBufferLayout {
+                    array_stride: b.stride,
+                    step_mode: b.step,
+                    attributes: &b.attrs,
+                })
+            })
+            .collect();
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("phx-pipeline"),
+            layout: Some(&self.layout),
+            vertex: wgpu::VertexState {
+                module: &self.vs,
+                entry_point: Some("main"),
+                compilation_options: Default::default(),
+                buffers: &layouts,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &self.fs,
+                entry_point: Some("main"),
+                compilation_options: Default::default(),
+                targets: &self.targets,
+            }),
+            primitive: self.primitive,
+            depth_stencil: self.depth_stencil.clone(),
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: self.cache.as_ref(),
+        })
     }
 }

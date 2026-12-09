@@ -16,6 +16,10 @@ local Component = require("Core.ECS.Component")
 ---@field haulers integer
 ---@field miners integer
 ---@field fighters integer
+---@field credits integer|nil Its leader's credits at the start (a history's seeding sets them)
+---@field name string|nil Its name (a history's faction's); drawn from its seed without one
+---@field history integer|nil The history's faction it is (`CivFaction.id`)
+---@field place LayoutPlace|nil Where its ships gather when it has no stations
 
 ---@class LayoutOreField: LayoutPlace
 ---@field count integer Rocks
@@ -26,6 +30,9 @@ local Component = require("Core.ECS.Component")
 ---@field oreFields LayoutOreField[]
 ---@field marauders { pirates: integer, place: LayoutPlace }|nil
 ---@field independents { kind: string, seed: integer }[]|nil Ships their own captains own, of no faction
+---@field relations { a: integer, b: integer, disposition: number, baseline: number, war: boolean }[]|nil
+---Between two of its factions (indices into `factions`); neutral without one
+---@field history { system: integer, name: string|nil, year: number }|nil The history's system it took its present from
 
 ---A star system's economy as its generation planned it (`EconomyPlanner`): data only, built into the
 ---scene by `SpawnerSystem:populate`.
@@ -41,6 +48,12 @@ end)
 ---@return EconomyLayout
 function EconomyLayoutComponent:getLayout()
     return self.layout
+end
+
+---Replaces the planned economy (a history's seeding does, before the spawner populates it).
+---@param layout EconomyLayout
+function EconomyLayoutComponent:setLayout(layout)
+    self.layout = layout
 end
 
 return EconomyLayoutComponent

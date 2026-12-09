@@ -17,6 +17,7 @@ local CelestialEntities   = require("Modules.CelestialObjects.Entities")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ConstructManager    = require("Modules.Constructs.Managers.ConstructManager")
 local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
+local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 local TravelDriveSystem   = require("Modules.Constructs.Systems.TravelDriveSystem")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
@@ -29,24 +30,27 @@ local STEPS = 1200
 -- Log every this many steps.
 local LOG_EVERY = 60
 
+-- The gaps and the steering below scale to the test ship's speed (`FlightScale`), so the ship covers
+-- them in the same time.
+local SCALE = require("States.App.Tests.Support.FlightScale").factor()
 -- Each variant is a rock radius and the circle the pilot holds around the rock's centre, given as its
 -- gap to the rock's surface; a negative gap steers into the rock. Game units.
 local VARIANTS = {
-    { rockRadius = 0.1, circleGap = 0.5 },
-    { rockRadius = 1,   circleGap = 0.5 },
-    { rockRadius = 5,   circleGap = 0.5 },
-    { rockRadius = 1,   circleGap = -0.05 },
-    { rockRadius = 5,   circleGap = -0.05 },
+    { rockRadius = 0.1, circleGap = 0.5 * SCALE },
+    { rockRadius = 1,   circleGap = 0.5 * SCALE },
+    { rockRadius = 5,   circleGap = 0.5 * SCALE },
+    { rockRadius = 1,   circleGap = -0.05 * SCALE },
+    { rockRadius = 5,   circleGap = -0.05 * SCALE },
 }
 -- The ship starts this far from the rock's surface, in game units.
-local START_GAP     = 0.5
+local START_GAP     = 0.5 * SCALE
 -- The planet's well, and the rock's offset from the planet, in game units.
 local WELL_RADIUS   = 1000
 local ROCK_OFFSET   = 200
 -- Scenes are this far apart, along x.
 local SCENE_SPACING = 1e5
 -- The radial error, in game units, that bends the pilot's course fully inward or outward.
-local RADIAL_RANGE  = 0.25
+local RADIAL_RANGE  = 0.25 * SCALE
 local STEER_GAIN    = 1.0
 local THRUST        = 1.0
 local SHIP_SEED     = 1234
@@ -92,8 +96,8 @@ function RockFlightTest:buildPlanet(origin, variant, ghost)
 
     local belt = CelestialEntities.AsteroidBelt(1)
     Registry:attachEntity(planet, belt)
-    local lodMesh = LodMesh.Create()
-    lodMesh:add(Mesh.Box(1), 0, 1e16)
+    -- The rocks of a belt in the game: its set of procedural variants.
+    local lodMesh = AsteroidMeshPool:beltSet(nil, 1)
     local rocks = {}
     if not ghost then
         rocks[1] = { px = ROCK_OFFSET, py = 0, pz = 0, scale = variant.rockRadius, rotSeed = 1 }
@@ -136,6 +140,8 @@ local function spawnedRock(scene)
     local children = scene.belt:get(CoreComponents.Children)
     if not children then return nil end
     for child in children:iterChildren() do
+        -- Held still: this test is about the ship, not the rock's own turning.
+        if child:get(CelestialComponents.Spin) then child:remove(CelestialComponents.Spin) end
         return child:get(PhysicsComponents.RigidBody):getRigidBody()
     end
     return nil
@@ -254,7 +260,8 @@ function RockFlightTest:checkPair(rock, ghost)
     Log.Info("PhysicsRockFlightTest: %s: %d steps in contact, heading error pressed %.2f deg, spin up to %.4f, mean speed %.4f",
         rock.name, rock.contactSteps, rock.pressedError, rock.contactSpin, meanSpeed)
 
-    self:check(rock.rockSpeed == 0 and rock.rockSpin == 0, rock.name .. ": the rock stays still",
+    -- Still up to the float noise of a kinematic body held at its place each step.
+    self:check(rock.rockSpeed < 1e-5 and rock.rockSpin < 1e-5, rock.name .. ": the rock stays still",
         string.format("speed %.3g, spin %.3g", rock.rockSpeed, rock.rockSpin))
     self:check(deviation <= TOLERANCE, rock.name .. ": the rock changes nothing before the ship touches it",
         string.format("%.6g at step %d", deviation, at))

@@ -19,24 +19,45 @@ player goes with the ship when a game ends.
 with docking ports whose hull is within `dockRangeRadii` of its radius. The HUD then shows the dock
 key and the station's name.
 
-- **Dock** (F): asks `DockingSystem` for a free port. The docking's navigation order flies the ship to
+- **Dock** (F): asks `DockingSystem` for a port, before the ships still flying to one (the farthest
+  of them gives its port up and asks again later). The docking's navigation order flies the ship to
   the port's approach point and the glide takes it in, as for an AI ship; the player's manual input
   lets go of the ship meanwhile, as for the autopilot. The flight keys during the approach call it off.
+- **Waiting**: when every port holds a docked ship, the ask waits. A docked ship that only waits for
+  work is sent out for the player, and the ask is made again four times a second until a port is
+  free; then the ship docks without another press. The HUD shows the wait; the undock key, or flying
+  out of reach, calls it off.
 - **Docked**: the ship is held in its port; the cursor is freed and the ship's keys rest, and the
   [docked station screens](docked-screens.md) replace the flight HUD.
 - **Undock** (J, or F again): the ship glides out, and once it is clear the player flies it again.
 
 ## Flying
 
-- **Chase camera**: the cursor's place on screen steers (its offset from the centre is the turn
+- **Chase camera**: the cursor's place on screen steers (its offset from the centre sets the turn
   rate). The system cursor is hidden and kept in the window, recentred when the mode starts, and the
   HUD draws the aim marker there in the same frame as the view (`PlayerController:aimMarker`), as
-  legacy did; a faint line from the centre shows how hard the ship turns.
+  legacy did; a faint line from the centre shows how hard the ship turns, and a fainter ring round
+  the centre the dead zone, where the cursor doesn't turn it.
+- **First person, and the travel drive** in every camera mode: mouse movement moves an aim target
+  (`ShipFlightControl`) that drifts back to centre, so a steady movement holds a steady turn.
+- **Steering response** (`Input/SteeringResponse.lua`), the same in every mode: no turn within a
+  dead zone, then a curve that keeps small offsets gentle (the Steering Curve setting, a blend of
+  linear and cubic) and the Steering Sensitivity setting's gain. The result follows its target at a
+  limited rate, so a flick builds the turn up over a quarter second and letting go eases it off in
+  half that. It is a share of a turn rate: full steering asks for the flight profile's
+  `pilotTurnRate` (90°/s for the Solo fighter), or `driveTurnRate` under the travel drive, and
+  `PlayerController:turnAxes` gives the ship the axes that turn it at that rate
+  (`ShipFlightSystem:maxTurnRates`). The defaults and limits are `Config.game.playerFlight`;
+  `Constructs/SteeringFeelTest` checks the response and logs the fighter's turn rates.
+- **Roll** (Q/E, the triggers) is a rate too: a full roll input asks for `rollRate` (72°/s, a full
+  roll in 5 s) times the Roll Sensitivity setting. It builds up over half a second and eases off as
+  the turns do, so a tap rolls the ship a few degrees and holding the key builds the roll up.
 - **Mouse motion**: the engine sums a frame's raw mouse motion into the delta axes
   (`MouseState::update_raw_delta`), so first-person aim, drive steering and the orbit and free
   cameras see the whole movement, at any frame rate. Cursor moves don't add to it: each comes with
-  raw motion too. The orbit and free cameras' sensitivities are radians a point of motion (the free
-  camera's times the Mouse Sensitivity setting).
+  raw motion too. The Mouse Sensitivity setting scales the aim's movement (not the chase cursor's
+  steering, which the Steering settings shape). The orbit and free cameras' sensitivities are
+  radians a point of motion (the free camera's times the Mouse Sensitivity setting).
 
 ## Trading
 
@@ -186,7 +207,9 @@ player empties stays empty. The screens only read and ask; they don't seed.
 ## Testing
 
 `Testbeds/PlayerDocking` runs the main game with its economy, puts the ship by the first station,
-docks there, buys and sells, undocks, and checks each step. `Testbeds/PlayerFleet` docks at the
+docks there, buys and sells, undocks, and checks each step. `Tests/Player/BusyPortsTest` fills that
+station's ports and checks that the player goes before ships still flying in, waits for a port while
+every one holds a docked ship, docks once one frees, and that the undock key calls the wait off. `Testbeds/PlayerFleet` docks at the
 shipyard, buys a hauler and a fighter, gives them trade and escort orders, sets an own-ships Supply
 project, and checks that the hauler trades and the fighter escorts the player, then assigns the
 fighter to a Guard project of the player's and checks that it guards the project's station.

@@ -4,7 +4,6 @@
 #include fdm
 #include color
 #include math
-#include fog
 #include draw_block
 
 #define scale (drawScale.x)
@@ -27,7 +26,6 @@ void main() {
   c *= uv.x;
   c *= c;
   // c *= textureLod(envMap, N, 9.0).xyz;
-  // c = applyFog(c, V);
 
   FRAGMENT_CORRECT_DEPTH;
 

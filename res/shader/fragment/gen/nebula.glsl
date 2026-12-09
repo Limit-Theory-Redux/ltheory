@@ -17,6 +17,9 @@ layout(std140) uniform Params {
     float seed;
     float brightnessScale;
     vec3 genStarDir;
+    float tint;     // how far the result's hue goes to `color`'s (the system's hue), 0..1
+    float saturation; // how much of its saturation it keeps after that
+    float dim;      // its brightness
 };
 #group 3
 uniform sampler1D lutR;
@@ -117,7 +120,17 @@ vec4 generate(vec3 dir) {
   return vec4(c, opacity);
 }
 
+// The backdrop graded: its hue drawn toward the system's (`color`), desaturated
+// and dimmed, so the local nebulae and storms in front of it stand out.
+vec4 grade(vec4 c) {
+  float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+  float lc = max(dot(color, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
+  vec3 hued = mix(c.rgb, l * color / lc, tint);
+  float lh = dot(hued, vec3(0.2126, 0.7152, 0.0722));
+  return vec4(max(mix(vec3(lh), hued, saturation), vec3(0.0)) * dim, c.a);
+}
+
 void main() {
   vec3 dir = cubeMapDir(uv);
-  outColor = generate(dir);
+  outColor = grade(generate(dir));
 }

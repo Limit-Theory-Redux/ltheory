@@ -158,6 +158,24 @@ impl WgpuCommandExecutor {
         if w == 0 || h == 0 || depth == 0 {
             return None;
         }
+        // A copy past the texture's edge is a validation error that leaves
+        // the buffer unwritten: refuse it here, where it can be told.
+        let extent = texture
+            .size()
+            .mip_level_size(region.level, texture.dimension());
+        let fits = |origin: u32, size: u32, limit: u32| {
+            origin.checked_add(size).is_some_and(|end| end <= limit)
+        };
+        if !(fits(region.origin[0], w, extent.width)
+            && fits(region.origin[1], h, extent.height)
+            && fits(region.origin[2], depth, extent.depth_or_array_layers))
+        {
+            warn!(
+                "wgpu: read of {region:?} from {src:?} is outside its {}x{}x{} level {}",
+                extent.width, extent.height, extent.depth_or_array_layers, region.level
+            );
+            return None;
+        }
 
         let texel_bytes = format_bpp(texture.format());
         let row_bytes = w * texel_bytes;

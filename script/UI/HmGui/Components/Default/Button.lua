@@ -20,6 +20,7 @@ local meta = {
 ---@field render fun(self: UIComponentButton) renders the button
 
 ---@class UIComponentButtonConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean
 ---@field title string
 ---@field width number
@@ -54,6 +55,7 @@ function Button:new(args)
 
     local newButton = {}
     newButton.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         title = args.title,
         width = args.width,
@@ -71,7 +73,9 @@ function Button:new(args)
         font = args.font or { name = "Exo2", size = 12 },
         toolTip = UIComponent.ToolTip { text = args.toolTip },
         sound = args.sound,
-        callback = args.callback or function() Log.Warn("undefined button callback function: " .. tostring(args.title)) end
+        callback = args.callback or function()
+            Log.Warn("undefined button callback function: " .. tostring(args.title))
+        end
     }
 
     newButton.render = function(self)
@@ -103,7 +107,8 @@ function Button:new(args)
         if self.state.margin then Gui:setMargin(self.state.margin()[1], self.state.margin()[2]) end
 
         -- no need for an if check, since we always have a default defined
-        Gui:text(self.state.title(), Cache.Font(self.state.font().name, self.state.font().size), self.state.color().text)
+        Gui:text(self.state.title(), Cache.Font(self.state.font().name, self.state.font().size),
+            self.state.color().text)
         Gui:setAlignment(self.state.textAlign()[1], self.state.textAlign()[2])
 
         Gui:endContainer()

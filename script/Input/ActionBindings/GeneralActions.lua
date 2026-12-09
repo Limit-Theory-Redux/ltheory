@@ -12,7 +12,7 @@ local GeneralActions = {
 
     ---@type ActionBinding
     CycleMapMode = ActionBinding({
-        label = "Open / switch map", group = "Map",
+        label = "Open / close the map", group = "Map",
         keyboard = { Control.Single(Button.KeyboardM) },
     }),
 
@@ -20,6 +20,12 @@ local GeneralActions = {
     AutoPilotToggle = ActionBinding({
         label = "Autopilot to selection / cancel", group = "Map",
         keyboard = { Control.Single(Button.KeyboardN) },
+    }),
+
+    ---@type ActionBinding
+    Missions = ActionBinding({
+        label = "Missions (on the map)", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardY) },
     }),
 
     ---@type ActionBinding
@@ -38,6 +44,18 @@ local GeneralActions = {
             Control.Combo(Button.KeyboardControlRight, Button.KeyboardShiftLeft, Button.KeyboardF3),
             Control.Combo(Button.KeyboardControlRight, Button.KeyboardShiftRight, Button.KeyboardF3),
         },
+    }),
+
+    ---@type ActionBinding
+    QuickSave = ActionBinding({
+        label = "Quicksave", group = "Game",
+        keyboard = { Control.Single(Button.KeyboardF6) },
+    }),
+
+    ---@type ActionBinding
+    QuickLoad = ActionBinding({
+        label = "Quickload", group = "Game",
+        keyboard = { Control.Single(Button.KeyboardF9) },
     }),
 
     ---@type ActionBinding

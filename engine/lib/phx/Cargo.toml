@@ -31,6 +31,7 @@ nav.workspace = true
 arboard = "3.6"
 chrono = "0.4"
 cli-table = { version = "0.5", default-features = false }
+crc32fast = "1.4"
 crossbeam = "0.8"
 directories = "6.0"
 flate2 = "1.1"
@@ -80,6 +81,9 @@ rayon = "1.10"
 [dev-dependencies]
 test-log = "0.2"
 criterion.workspace = true
+# The SPIR-V backend for layout_parity's travel_volume test: wgpu turns it on only with its
+# Vulkan backend, which Apple targets don't build. The same naga as wgpu's.
+naga = { version = "30", features = ["spv-out"] }
 
 [[bench]]
 name = "worker"

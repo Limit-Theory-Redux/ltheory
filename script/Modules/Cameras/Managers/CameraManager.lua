@@ -39,19 +39,60 @@ function CameraManager:registerVars()
     -- View effects on top of the active camera (speed feel): a field of view
     -- offset and a shake. They change what is drawn, not the camera's
     -- transform, so steering and aiming don't see them.
-    ---@type number degrees added to Config.render.camera.fov
+    ---@type number degrees added to Config.render.camera.fov (horizontal)
     self.fovOffset = 0
+    ---@type number The screen's width over its height, as last drawn
+    self.aspect = 16 / 9
     ---@type CameraShake
     self.shake = CameraShake()
     ---@type Quat|nil the active camera's rotation with the shake, as last drawn
     self.viewRot = nil
+    -- A field of view that replaces the setting and the offset (photo mode,
+    -- the cinematic camera's lens), nil = none.
+    ---@type number|nil degrees
+    self.fovOverride = nil
+    -- Whether the view is drawn without the shake (photo mode, cinematic shots)
+    self.steady = false
 end
 
----The field of view the scene is drawn with: the setting plus the offset.
----Whatever projects onto the screen by hand (labels, lens flares) uses this.
----@return number fov degrees
+---The vertical field of view the scene is drawn with: the setting plus the
+---offset, which are horizontal (`verticalFov`), or the override. Whatever
+---projects onto the screen by hand (labels, lens flares) uses this.
+---@return number fov degrees, vertical
 function CameraManager:getFov()
-    return Math.Clamp(Config.render.camera.fov + self.fovOffset, 10, 150)
+    if self.fovOverride then return Math.Clamp(self.fovOverride, 1, 150) end
+    return Math.Clamp(self:verticalFov(Config.render.camera.fov + self.fovOffset), 1, 150)
+end
+
+---The vertical field of view that spans `horizontal` degrees across the screen
+---(its width over its height, `aspect`): the setting is horizontal, so a wider
+---screen shows more at the sides and the same at the top and bottom.
+---@param horizontal number degrees
+---@return number vertical degrees
+function CameraManager:verticalFov(horizontal)
+    local h = math.rad(Math.Clamp(horizontal, 1, 170))
+    return math.deg(2 * math.atan(math.tan(h * 0.5) / self.aspect))
+end
+
+---The horizontal field of view of `vertical` degrees on this screen (the
+---inverse of `verticalFov`).
+---@param vertical number degrees
+---@return number horizontal degrees
+function CameraManager:horizontalFov(vertical)
+    return math.deg(2 * math.atan(math.tan(math.rad(vertical) * 0.5) * self.aspect))
+end
+
+---A field of view for the scene in place of the setting and its offset (a
+---photo's lens), or nil to go back to them.
+---@param degrees number|nil
+function CameraManager:setFovOverride(degrees)
+    self.fovOverride = degrees
+end
+
+---Draw the view without the shake (true), or with it again (false).
+---@param steady boolean
+function CameraManager:setSteady(steady)
+    self.steady = steady
 end
 
 ---@param degrees number added to the field of view setting (0: none)
@@ -78,6 +119,27 @@ function CameraManager:getViewRot()
     if self.viewRot then return self.viewRot end
     if not self.activeCameraTransform then return Quat.Identity() end
     return self.activeCameraTransform:getRot()
+end
+
+---Where a direction from the eye lands on the screen, as the scene is drawn
+---(`getViewRot`, the field of view): normalized device coordinates (-1..1, y
+---up) and how far along the view axis the direction points (its length times
+---the cosine to the axis; at or below 0 it is behind the camera and the
+---coordinates mean nothing). The direction need not be normalized.
+---@param dir Vec3f|Position a direction from the eye, or a point relative to it
+---@param aspect number the screen's width / height
+---@return number ndcX
+---@return number ndcY
+---@return number along
+function CameraManager:projectDirection(dir, aspect)
+    local rot = self:getViewRot()
+    local fwd, right, up = rot:getForward(), rot:getRight(), rot:getUp()
+    local along = dir.x * fwd.x + dir.y * fwd.y + dir.z * fwd.z
+    if along <= 0 then return 0, 0, along end
+    local tanHalfFov = math.tan(math.rad(self:getFov()) * 0.5)
+    local ndcX = (dir.x * right.x + dir.y * right.y + dir.z * right.z) / (along * tanHalfFov * aspect)
+    local ndcY = (dir.x * up.x + dir.y * up.y + dir.z * up.z) / (along * tanHalfFov)
+    return ndcX, ndcY, along
 end
 
 ---Set the star (primary light) direction given to the renderer in beginDraw
@@ -112,8 +174,15 @@ function CameraManager:registerCamera(name, entity)
         return false
     end
 
-    if self.cameras[name] then
+    -- A camera registered again under a name replaces the one before: its owner made a new one,
+    -- and the old entity would otherwise stay in the registry for good.
+    local old = self.cameras[name]
+    if old and old.id ~= entity.id then
         Log.Warn("CameraManager: Overwriting existing camera '" .. name .. "'")
+        if self.activeCamera == name then
+            self.activeCamera, self.activeCameraData, self.activeCameraTransform = nil, nil, nil
+        end
+        if Registry:hasEntity(old) then Registry:destroyEntity(old) end
     end
 
     self.cameras[name] = entity
@@ -141,6 +210,15 @@ function CameraManager:unregisterCamera(name)
     self.cameras[name] = nil
     Log.Info("CameraManager: Unregistered camera '" .. name .. "'")
     return true
+end
+
+---Unregisters a camera and destroys its entity: what its owner does when it is done with it.
+---@param name string
+function CameraManager:destroyCamera(name)
+    local camera = self.cameras[name]
+    if not camera then return end
+    self:unregisterCamera(name)
+    if Registry:hasEntity(camera) then Registry:destroyEntity(camera) end
 end
 
 ---Set the active camera by name
@@ -315,7 +393,8 @@ function CameraManager:updateViewMatrix()
     -- The shake turns the view about the camera's own axes, the way the free
     -- camera turns itself: yaw about its up, pitch about its right, roll about
     -- its forward.
-    local yaw, pitch, roll = self.shake:sample(Engine:getTime())
+    local yaw, pitch, roll = 0, 0, 0
+    if not self.steady then yaw, pitch, roll = self.shake:sample(Engine:getTime()) end
     if yaw ~= 0 or pitch ~= 0 or roll ~= 0 then
         local up, right, forward = rot:getUp(), rot:getRight(), rot:getForward()
         rot = Quat.FromAxisAngle(up, yaw):mul(rot)
@@ -354,6 +433,7 @@ function CameraManager:updateProjectionMatrix(resX, resY, fov, zNear, zFar)
         return
     end
 
+    self.aspect = resX / resY
     fov = fov or self:getFov()
     zNear = zNear or Config.render.camera.zNear
     zFar = zFar or Config.render.camera.zFar

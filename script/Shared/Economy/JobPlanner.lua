@@ -53,6 +53,8 @@ JobPlanner.Layout = {
     ItemMass = { Item = 0, Mass = 1, Stride = 2 },
     -- A danger hotspot (`ThreatSystem`): where, and how dangerous.
     Danger = { X = 0, Y = 1, Z = 2, Danger = 3, Stride = 4 },
+    -- An ion storm (`WeatherSystem`): where, how large, and how bad now (0..1).
+    Storm = { X = 0, Y = 1, Z = 2, Radius = 3, Severity = 4, Stride = 5 },
     -- Pairs of hostile factions; marauder factions; raid prey of each marauder faction.
     Hostile = { A = 0, B = 1, Stride = 2 },
     Victims = { Faction = 0, Count = 1, Stride = 2 },
@@ -244,6 +246,30 @@ function JobPlanner.planAll(s, checkpoint)
         end
         return total
     end
+    -- The storms a route runs through: each one the legs cross counts once, by its severity and by
+    -- how deep the deepest leg cuts into it (a graze is little, through the middle all of it).
+    local storms = records(s.storms or {}, L.Storm)
+    local stormRisk = p.stormRisk or 0
+    local function stormAlong(ax, ay, az, ...)
+        if #storms == 0 or stormRisk <= 0 then return 0 end
+        local total, legs = 0, { ... }
+        for _, storm in ipairs(storms) do
+            local px, py, pz = ax, ay, az
+            local deepest = 0
+            for _, place in ipairs(legs) do
+                local qx, qy, qz = place.X, place.Y, place.Z
+                local dx, dy, dz = qx - px, qy - py, qz - pz
+                local len2 = dx * dx + dy * dy + dz * dz
+                local t = len2 > 0 and max(0, min(1, ((storm.X - px) * dx + (storm.Y - py) * dy + (storm.Z - pz) * dz) / len2)) or 0
+                local cx, cy, cz = px + dx * t - storm.X, py + dy * t - storm.Y, pz + dz * t - storm.Z
+                local miss = math.sqrt(cx * cx + cy * cy + cz * cz)
+                if miss < storm.Radius then deepest = max(deepest, 1 - miss / storm.Radius) end
+                px, py, pz = qx, qy, qz
+            end
+            total = total + storm.Severity * deepest
+        end
+        return total
+    end
     local cargoOf, badRocksOf = {}, {}
     for _, row in ipairs(records(s.cargo, L.Cargo)) do
         cargoOf[row.Agent] = cargoOf[row.Agent] or {}
@@ -290,8 +316,10 @@ function JobPlanner.planAll(s, checkpoint)
         local best = nil
         -- The captain's caution trait scales it: from a quarter (0) to one and three quarters (1).
         local wary = (has(a.Flags, Flag.Armed) and armedCaution or caution) * (0.25 + 1.5 * a.Caution)
+        -- Weather is a risk to every hull, armed or not; the cautious weigh it more.
+        local stormWary = stormRisk * (0.5 + a.Caution)
         local function risked(score, ...)
-            return score / (1 + wary * dangerAlong(a.X, a.Y, a.Z, ...))
+            return score / (1 + wary * dangerAlong(a.X, a.Y, a.Z, ...) + stormWary * stormAlong(a.X, a.Y, a.Z, ...))
         end
         -- An assigned ship works its project only: sales of what it carries and parking aside, a job
         -- counts when it is that project's contract; its standing orders don't apply meanwhile.

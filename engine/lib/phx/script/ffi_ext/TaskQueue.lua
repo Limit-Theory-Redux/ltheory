@@ -16,8 +16,8 @@ local function readTaskResult(taskResult)
     return taskId, nil, nil
 end
 
--- Read an owned TaskResult pointer and free it. Freed here and not left to the collector,
--- because the payload and error point into the result: it must outlive the copy.
+-- Read an owned TaskResult pointer and free it. Freed as soon as it has been copied, not
+-- whenever the collector gets to it; and only then, because the payload and error point into it.
 local function unpackTaskResult(pointer)
     local taskResult = Core.ManagedObject(pointer, libphx.TaskResult_Free)
     if taskResult == nil then

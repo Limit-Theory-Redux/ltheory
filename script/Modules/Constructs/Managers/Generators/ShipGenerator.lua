@@ -8,9 +8,12 @@
 ---Design: doc/script/ship-generators.md
 
 local ShipEntity     = require('Modules.Constructs.Entities.SpaceshipEntity')
+local HullField      = require('Shared.Helpers.HullField')
+local FrameScheduler = require('Shared.Tools.FrameScheduler')
 local ShipComponents = require("Modules.Constructs.Components")
 local Physics        = require("Modules.Physics.Components")
 local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
+local GenUtil        = require("Core.ECS.Mesh.Util.GenUtil")
 -- Draws the engine plumes of the ships made here (their exhausts ride in the generator record).
 local _ = require("Modules.Constructs.Systems.EngineExhaustSystem")
 
@@ -68,18 +71,27 @@ local function hullOf(seed, shipType, config)
     local mesh = hullMeshes[key]
     if mesh then return mesh, hullResults[mesh] end
     local result = HullGenerators:generate(id, seed, params)
+    -- In a task (a system's build), the frames are drawn between the steps of a hull's.
+    FrameScheduler:checkpoint()
     mesh = result.mesh
     -- Its engines' exhausts ride in its generator record (the ship data keeps it).
     if result.exhausts and result.generator then result.generator.exhausts = result.exhausts end
+    -- And the look of their plumes, from the hull's style (`HullStyleDefs`).
+    if result.generator and config.generation then result.generator.plume = config.generation.plume end
     -- A generator that set its normals (a faceted or auto-smoothed hull) keeps them.
     if not (result.generator and result.generator.normals) then mesh:computeNormals() end
-    mesh:computeAO(0.3 * mesh:getRadius())
+    GenUtil.ComputeAO(mesh, 0.3 * mesh:getRadius())
+    FrameScheduler:checkpoint()
     -- The metal shader scales the hull's albedo by the occlusion (the first texture coordinate): a
     -- generator's `albedo` darkens its hull there.
     local albedo = result.generator and result.generator.albedo
     if albedo and albedo ~= 1 then
         HullMaterials.scaleAlbedo(mesh, albedo)
     end
+    -- Its distance field, for the travel drive's gas: baked once for the design, ready before a
+    -- ship of it ever spools up.
+    HullField.of(mesh)
+    FrameScheduler:checkpoint()
     -- The record must not refer to its key: LuaJIT would then never free the mesh.
     result.mesh = nil
     hullMeshes[key], hullResults[mesh] = mesh, result
@@ -145,6 +157,7 @@ local function build(seed, shipType, config, stats)
     if config.position or config.scale or config.rotation or config.isKinematic ~= nil then
         local rbCmp = entity:get(Physics.RigidBody)
         if rbCmp then
+            FrameScheduler:checkpoint()
             local rb = RigidBody.CreateConvexDecompositionFromMesh(mesh)
             if config.isKinematic then rb:setKinematic(true) end
             if config.position then rb:setPos(config.position) end

@@ -2,9 +2,12 @@
 #include deferred
 #include math
 #include color
+#include gamma
 #include noise
 #include scattering2
 #include draw_block
+#include planet_ring
+#include space_fog
 
 // Per-draw values of the group-2 draw block (see MaterialDefs.lua).
 #define origin (mWorld[3].xyz)    // camera-relative position of the planet
@@ -22,7 +25,30 @@ layout(std140) uniform MaterialParams {
   float atmoScale;  // atmosphere radius / planet radius
   vec3 color4;
   float _pad0;
+  vec3 ringNormal;   // the plane of the planet's ring (world), if it has one
+  float ringInner;   // its radii (world units); ringOuter 0: no ring
+  float ringOuter;
+  float ringSeed;    // the ring's seed: the same structure as its shader draws
 };
+
+// The sunlight left past the planet's ring: the ray from this point toward the
+// sun against the ring plane, through the ring's optical depth where it hits
+// (the dark bands a ring lays across its planet).
+float ringTransmittance(vec3 p, vec3 L) {
+  if (ringOuter <= 0.0) return 1.0;
+  vec3 n = normalize(ringNormal);
+  float Ln = dot(L, n);
+  if (abs(Ln) < 1e-4) return 1.0;
+  float t = -dot(p, n) / Ln;
+  if (t <= 0.0) return 1.0;
+  float x = (length(p + L * t) - ringInner) / (ringOuter - ringInner);
+  if (x <= 0.0 || x >= 1.0) return 1.0;
+  ringSeedBits = floatBitsToUint(ringSeed);
+  float fine;
+  float tau = opticalDepth(x, 0.002, ringStructureSalt(), fine);
+  // The same slant floor as the ring's own lighting (it has a thickness).
+  return exp(-tau / sqrt(Ln * Ln + 0.04));
+}
 uniform samplerCube surface;
 
 const float kSpecular = 1.0;
@@ -146,7 +172,12 @@ void main() {
     color = mix(color * cloudShadow, cloudLit, finalCloudAlpha);
 
     // Atmosphere
-    color *= light;
+    float ringT = ringTransmittance(pos - origin, L);
+    // The nebula's light from the sky round this point: what lights the night
+    // side, faintly, in the nebula's colour (broad: a blurred mip, so none of
+    // the nebula's structure maps onto the planet).
+    vec3 skyLight = linear(textureLod(irMap, N, 5.0).xyz);
+    color = color * light * ringT * nebulaLightTint(L, spaceLightTint) + color * skyLight * 0.4;
     vec4 atmo = atmosphereDefault(V, eye - origin, rPlanet, rAtmo);
     color = atmo.xyz + color * (1.0 - atmo.w);
 

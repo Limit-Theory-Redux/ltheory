@@ -18,6 +18,7 @@ local meta = {
 ---@field render fun(self: UIComponentProgressBar) renders the button
 
 ---@class UIComponentProgressBarConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean
 ---@field title string
 ---@field width number
@@ -25,8 +26,8 @@ local meta = {
 ---@field size ResponsiveSize -- if size is defined it will overwrite width, height
 ---@field padding { paddingX: number, paddingY: number }|nil
 ---@field margin { marginX: number, marginY: number }|nil
----@field align { h: AlignHorizontal, v: AlignVertical }|{ h: AlignHorizontal.Default, v: AlignVertical.Default} where the progress bar sits in its parent
----@field textAlign { h: AlignHorizontal, v: AlignVertical }|{ h: AlignHorizontal.Center, v: AlignVertical.Center} the title's alignment
+---@field align { h: AlignHorizontal, v: AlignVertical } where it sits in its parent (default: Default)
+---@field textAlign { h: AlignHorizontal, v: AlignVertical } the title's alignment (default: Center, Center)
 ---@field color UIComponentProgressBarColors
 ---@field font UIComponentFont
 ---@field toolTip UIComponentToolTip
@@ -54,6 +55,7 @@ function ProgressBar:new(args)
 
     local newProgressBar = {}
     newProgressBar.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         title = args.title,
         width = args.width,
@@ -145,7 +147,8 @@ function ProgressBar:new(args)
         local progressbarValueText = string.format("%.0f%%", outerValue) -- display as percentage
 
         Gui:text(progressbarValueText,
-            Cache.Font(self.state.font().name, floor((self.state.size().y or self.state.height()) / 1.1)), -- calculate interior text size from progress bar height
+            -- the text's size follows the bar's height
+            Cache.Font(self.state.font().name, floor((self.state.size().y or self.state.height()) / 1.1)),
             self.state.color().text)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
 

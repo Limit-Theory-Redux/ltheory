@@ -2,10 +2,10 @@
 User settings: applying them, their choices and their defaults.
 
 The values live in GameState (user.ini keeps every plain value there, see
-InitFiles). Most are read where they are used (volumes, mouse sensitivity,
-invert, HUD switches); the ones here have to be pushed into the engine or into
-Config when they change: by the Settings screen, and once at startup after
-user.ini is read (`UserSettings.applyAll`).
+InitFiles). Most are read where they are used (volumes, mouse and steering
+sensitivity, invert, HUD switches); the ones here have to be pushed into the
+engine or into Config when they change: by the Settings screen, and once at
+startup after user.ini is read (`UserSettings.applyAll`).
 
 `UserSettings.reset(group)` puts one Settings tab's values back to their
 defaults (the Settings screen's "Reset to Default").
@@ -35,6 +35,16 @@ UserSettings.effectQualities = {
     { name = "High",   steps = 44, detail = true },
 }
 UserSettings.smallEffectBelowPx = 48
+
+---How much small debris an asteroid field shows round the camera, for the Asteroid Detail
+---setting (`GameState.render.asteroidDetail` is an index into this list): a quality of
+---Config.render.asteroidDebris.qualities, or none (AsteroidDebrisSystem).
+UserSettings.asteroidDetails = {
+    { name = "Off" },
+    { name = "Low",    quality = "Low" },
+    { name = "Medium", quality = "Medium" },
+    { name = "High",   quality = "High" },
+}
 
 ---The Display Mode setting's choices, as GameState.render.fullscreen and
 ---fullscreenExclusive.
@@ -66,10 +76,12 @@ local defaults = {
         superSampleRate     = Config.render.general.superSampleRate,
         fov                 = Config.render.camera.fov,
         brightness          = Config.render.general.brightness,
+        spaceHaze           = Config.render.spaceLight.haze,
         bloom               = Config.render.postFx.bloom.enable,
         smoothing           = Config.render.postFx.fxaa.enable,
         textureQuality      = Config.render.general.textureQuality,
         effectQuality       = Config.render.general.effectQuality,
+        asteroidDetail      = Config.render.general.asteroidDetail,
         speedFov            = Config.render.speedFeel.settings.fov,
         speedShake          = Config.render.speedFeel.settings.shake,
         speedBlur           = Config.render.speedFeel.settings.radialBlur,
@@ -86,8 +98,11 @@ local defaults = {
         effectsVolume = Config.audio.general.effectsVolume,
     },
     input = {
-        invertPitch      = false,
-        mouseSensitivity = 0.5,
+        invertPitch         = false,
+        mouseSensitivity    = 0.5,
+        steeringSensitivity = Config.game.playerFlight.steeringSensitivity,
+        steeringCurve       = Config.game.playerFlight.steeringCurve,
+        rollSensitivity     = Config.game.playerFlight.rollSensitivity,
     },
     ui = {
         drawHud            = Config.ui.general.drawHud,
@@ -97,6 +112,8 @@ local defaults = {
         hudStyle           = Config.ui.general.hudStyle,
         hudShipPanel       = Config.ui.general.hudShipPanel,
         hudPopupTime       = Config.ui.general.hudPopupTime,
+        hudMissions        = Config.ui.general.hudMissions,
+        tutorials          = Config.ui.general.tutorials,
     },
 }
 
@@ -182,8 +199,9 @@ end
 
 -- PICTURE
 
----The camera's vertical field of view, in degrees: the projection and the
----systems that place things on screen read Config.render.camera.fov every frame.
+---The camera's horizontal field of view, in degrees: the projection (as the
+---vertical one for the screen's shape, `CameraManager:getFov`) and the systems
+---that place things on screen read Config.render.camera.fov every frame.
 function UserSettings.applyFov()
     Config.render.camera.fov = GameState.render.fov
 end
@@ -212,11 +230,14 @@ end
 
 -- INPUT
 
----The multiplier the Mouse Sensitivity setting puts on mouse look and mouse
----flight: 50% (the default) is 1x, 100% is 2x, 5% is 0.1x.
+---The multiplier the Mouse Sensitivity setting puts on mouse look and on the
+---mouse movement that aims the ship (first person, the travel drive): 50% (the
+---default) is 1x, 100% is 2x, 5% is 0.1x. How hard the ship turns for its aim
+---is the Steering settings' (Input/SteeringResponse.lua).
 ---@return number
 function UserSettings.mouseSensitivityFactor()
-    return 2 * (GameState.input.mouseSensitivity or 0.5)
+    -- Within the slider's range: a hand-edited 0 in user.ini would stop mouse aiming.
+    return 2 * Math.Clamp(GameState.input.mouseSensitivity or 0.5, 0.05, 1)
 end
 
 -- ALL
@@ -245,18 +266,20 @@ end
 local groups = {
     interface = {
         { "input", "invertPitch" }, { "input", "mouseSensitivity" },
+        { "input", "steeringSensitivity" }, { "input", "steeringCurve" }, { "input", "rollSensitivity" },
         { "ui", "drawHud" }, { "ui", "showIndicatorNames" },
         { "ui", "hudScale" }, { "ui", "cursorStyle" }, { "ui", "hudStyle" },
     },
     hud = {
-        { "ui", "hudShipPanel" }, { "ui", "hudPopupTime" },
+        { "ui", "hudShipPanel" }, { "ui", "hudPopupTime" }, { "ui", "hudMissions" }, { "ui", "tutorials" },
     },
     graphics = {
         -- not resX/resY: they are the window's current size (see applyResolution)
         { "render", "fullscreen" }, { "render", "fullscreenExclusive" }, { "render", "vsync" },
         { "render", "superSampleRate" }, { "render", "fov" }, { "render", "brightness" },
+        { "render", "spaceHaze" },
         { "render", "bloom" }, { "render", "smoothing" }, { "render", "textureQuality" },
-        { "render", "effectQuality" },
+        { "render", "effectQuality" }, { "render", "asteroidDetail" },
         { "render", "speedFov" }, { "render", "speedShake" }, { "render", "speedBlur" },
         { "render", "speedAberration" }, { "render", "speedVignette" },
         { "render", "speedTravelDrive" }, { "render", "speedDust" }, { "render", "speedIntensity" },

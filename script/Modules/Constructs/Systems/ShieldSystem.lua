@@ -76,7 +76,8 @@ local function render(_, blendMode)
             m[12], m[13], m[14], m[15] = cx, cy, cz, 1
             local user = d.drawUser
             user[0], user[1], user[2], user[3] = COLOR[1], COLOR[2], COLOR[3], 1 - (now - last.at) / HIT_S
-            user[4], user[5], user[6], user[7] = cx, cy, cz, 0
+            -- The centre, and the seconds (wrapped) its lattice flickers by.
+            user[4], user[5], user[6], user[7] = cx, cy, cz, now % 1000
             for k = 1, MAX_HITS do
                 local hit = hits[#hits - k + 1]
                 local base = 4 + k * 4

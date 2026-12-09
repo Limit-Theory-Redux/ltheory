@@ -8,7 +8,8 @@ local TravelDriveComponent = Subclass("TravelDriveComponent", Component, functio
     self._state      = "idle"  -- idle, charging, active, decelerating
     self._chargeTime  = 0
     self._currentMult = 1.0
-    self._activeTime  = 0
+    self._activeTime  = 0     -- seconds active, or into the drop out while decelerating
+    self._dropMult    = 1.0   -- the multiplier the drop out started from
 end)
 
 -- GETTERS
@@ -16,12 +17,14 @@ function TravelDriveComponent:getState()       return self._state end
 function TravelDriveComponent:getChargeTime()   return self._chargeTime end
 function TravelDriveComponent:getCurrentMult()  return self._currentMult end
 function TravelDriveComponent:getActiveTime()   return self._activeTime end
+function TravelDriveComponent:getDropMult()     return self._dropMult end
 
 -- SETTERS
 function TravelDriveComponent:setState(v)       self._state = v end
 function TravelDriveComponent:setChargeTime(v)  self._chargeTime = v end
 function TravelDriveComponent:setCurrentMult(v) self._currentMult = v end
 function TravelDriveComponent:setActiveTime(v)  self._activeTime = v end
+function TravelDriveComponent:setDropMult(v)    self._dropMult = v end
 
 --- Get charge progress (0-1)
 ---@return number

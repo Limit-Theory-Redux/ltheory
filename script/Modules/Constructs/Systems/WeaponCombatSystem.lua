@@ -11,17 +11,18 @@
 ---  postUpdate(dt)  in the post-sim step, per battery:
 ---                  ProjectileSystem -> BeamSystem -> expired effect lights
 ---  clear()         when the scene goes: every battery's beams, projectiles
----                  and lights, the death explosions, and the projectile
----                  render entity
+---                  and lights, and the projectile render entity (the
+---                  deaths under way go with the scene's wrecks)
 ---
 ---A battery engages the Targetable contacts within its engagement range,
 ---except its own ship and the contacts the hostility rule spares (by default
 ---those of its own team; see `setHostility`). Ships without a
 ---Targetable component (the player's ship, for now) are never shot at.
 ---Batteries whose ship was destroyed are dropped on the next preUpdate.
----A contact that dies explodes where it was (Config.weapons.deathExplosion,
----by its size class); ExplosionEffectSystem ages the explosions and removes
----them when they are done, so the game loop must run it.
+---A contact that dies goes through its death where it was (DestructionSystem,
+---sized by its class in Config.weapons.deathExplosion); ExplosionEffectSystem
+---ages its explosions and removes them when they are done, so the game loop
+---must run it.
 ---Nothing runs while the game is paused (dt = 0).
 local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
@@ -35,10 +36,7 @@ local WeaponTrackingSystem = require("Modules.Constructs.Systems.WeaponTrackingS
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 local BeamSystem = require("Modules.Constructs.Systems.BeamSystem")
-local ExplosionEffectEntity = require("Modules.Constructs.Entities.ExplosionEffectEntity")
-local DebrisSystem = require("Modules.Constructs.Systems.DebrisSystem")
-local SalvageComponents = require("Modules.Salvage.Components")
-local Pulse = require("Legacy.GameObjects.Entities.Effects.Pulse")
+local DestructionSystem = require("Modules.Salvage.Systems.DestructionSystem")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 
@@ -63,12 +61,6 @@ local WeaponCombatSystem = Class("WeaponCombatSystem", function(self, world)
     -- across frames.
     self.targets = {}
     self.frame = 0
-    self.renderEntity = nil
-    self.projectileScratch = {}
-    -- Death explosions still burning (ExplosionEffectSystem removes them)
-    self.explosions = {}
-    self.explosionCount = 0 -- for each explosion's seed
-    self.fateRng = RNG.Create(7741) -- how each lost ship ends
 end)
 
 ---Run a battery from now on. Gives it the physics world and a capacitor
@@ -81,7 +73,6 @@ function WeaponCombatSystem:addBattery(battery)
     battery.capacitorOwnerKey = battery.capacitorOwnerKey
         or string.format("%s#%d", battery.name or "battery", self.batteryCount)
     table.insert(self.batteries, battery)
-    self:ensureRenderEntity()
     return battery
 end
 
@@ -125,44 +116,6 @@ end
 ---@return WeaponBattery[]
 function WeaponCombatSystem:getBatteries()
     return self.batteries
-end
-
----Projectiles of all batteries, drawn by one render entity.
-function WeaponCombatSystem:ensureRenderEntity()
-    if self.renderEntity and self.renderEntity:isValid() then
-        return
-    end
-    self.renderEntity = Entity.Create(
-        "WeaponProjectileEffects",
-        RenderingComponents.Render(function(_, blendMode)
-            local projectiles = self:collectProjectiles()
-            if #projectiles > 0 then
-                Pulse.Render(projectiles, {
-                    mode = blendMode,
-                    eye = CameraManager:getEye(),
-                })
-            end
-        end))
-end
-
----@return table[] the live projectiles of all batteries
-function WeaponCombatSystem:collectProjectiles()
-    local batteries = self.batteries
-    if #batteries == 1 then
-        return batteries[1].projectiles
-    end
-    local list = self.projectileScratch
-    local count = 0
-    for _, battery in ipairs(batteries) do
-        for _, projectile in ipairs(battery.projectiles) do
-            count = count + 1
-            list[count] = projectile
-        end
-    end
-    for index = #list, count + 1, -1 do
-        list[index] = nil
-    end
-    return list
 end
 
 ---The live contacts this frame, as stable candidate records.
@@ -453,19 +406,11 @@ function WeaponCombatSystem:postUpdate(dt)
         SubscriberProfile:mark("weapons: prune lights", t)
     end
     self:explodeDestroyedTargets()
-    for index = #self.explosions, 1, -1 do
-        if not self.explosions[index]:isValid() then
-            table.remove(self.explosions, index)
-        end
-    end
 end
 
--- A death explosion's size, in bounding radii of the ship that died.
-local DEATH_EXPLOSION_RADII = 3.5
-
----A death explosion for every contact that died since the last check, where
----it is now (its body is still there: whoever owns the contact removes it
----later). Each contact explodes once.
+---Every contact that died since the last check starts its death (`DestructionSystem`: its last
+---seconds of secondary explosions, then the final blast and how it ends), where it is now (its body
+---is still there: whoever owns the contact removes it later, after its death). Each contact dies once.
 function WeaponCombatSystem:explodeDestroyedTargets()
     local dead
     for _, record in pairs(self.targets) do
@@ -483,65 +428,21 @@ function WeaponCombatSystem:explodeDestroyedTargets()
     end
     -- Same seeds in the same order on every run (pairs has no fixed order)
     table.sort(dead, function(a, b) return a.id < b.id end)
-    local presets = Config.weapons.deathExplosion
     for _, record in ipairs(dead) do
-        local preset = presets[record.sizeClass]
-        if preset then
-            local pos = record.body:getPos()
-            local v = record.body:getVelocity()
-            -- As large as the ship that dies (`DEATH_EXPLOSION_RADII` of its bounding radius), its
-            -- class's preset the most: a fighter's fireball is tens of metres, not kilometres.
-            local radius = record.body.getBoundingRadius and record.body:getBoundingRadius() or preset.size
-            local size = math.min(preset.size, radius * DEATH_EXPLOSION_RADII)
-            local share = size / preset.size
-            self.explosionCount = self.explosionCount + 1
-            self.explosions[#self.explosions + 1] = ExplosionEffectEntity(self.explosionCount * 7919, {
-                position = Position(pos.x, pos.y, pos.z),
-                size = size,
-                duration = preset.duration * (0.6 + 0.4 * share),
-                -- Its light scaled with it, or bloom makes a small blast a big glow.
-                lightIntensity = preset.lightIntensity * math.max(0.1, share),
-                lightRadius = math.min(preset.lightRadius, size * 1.5),
-                -- It carries on with the ship's motion, as a wreck would.
-                velocity = { x = v.x, y = v.y, z = v.z },
-            })
-            -- How it ends: it breaks up (pieces of its hull fly off, `DebrisSystem`), or its hull keeps
-            -- burning a while (its wreck carries the fires, `FireSystem`), or it just goes dark. Small
-            -- craft come apart more often; a burning hull burns longer the larger it is.
-            local fate = self.fateRng:getUniform()
-            local breakShare = record.sizeClass == "small" and 0.45 or 0.3
-            if fate < breakShare then
-                local render = record.entity:get(RenderingComponents.Render)
-                local meshes = render and render:getMeshes()
-                DebrisSystem:breakUp(record.body, meshes and meshes[1] and meshes[1].material)
-            elseif fate < breakShare + (1 - breakShare) * 0.55 then
-                local seconds = (record.sizeClass == "small" and 20 or 35) + self.fateRng:getUniformRange(0, 25)
-                record.entity:add(SalvageComponents.Burning(Engine:getTime() + seconds))
-            end
+        if Config.weapons.deathExplosion[record.sizeClass] then
+            DestructionSystem:begin(record.entity, record.sizeClass)
         end
     end
 end
 
----Remove every battery (with its beams, projectiles and lights, not its ship),
----the death explosions and the projectile render entity. The system can be
----used again afterwards.
+---Remove every battery (with its beams, projectiles and lights, not its ship)
+---and the projectile render entity. The system can be used again afterwards.
 function WeaponCombatSystem:clear()
     for index = #self.batteries, 1, -1 do
         self.batteries[index]:destroy()
         self.batteries[index] = nil
     end
-    for _, explosion in ipairs(self.explosions) do
-        if explosion:isValid() then
-            Registry:destroyEntity(explosion, Registry.DESTROY_MODE.DESTROY_CHILDREN)
-        end
-    end
-    self.explosions = {}
     self.targets = {}
-    self.projectileScratch = {}
-    if self.renderEntity and self.renderEntity:isValid() then
-        Registry:destroyEntity(self.renderEntity, Registry.DESTROY_MODE.DESTROY_CHILDREN)
-    end
-    self.renderEntity = nil
 end
 
 return WeaponCombatSystem

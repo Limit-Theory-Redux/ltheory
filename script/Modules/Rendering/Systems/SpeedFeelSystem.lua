@@ -28,6 +28,8 @@ local ShipActions        = require("Input.ActionBindings.ShipActions")
 --- RenderCoreSystem.motionFx, and puts everything back on `disable()`.
 ---@class SpeedFeelSystem
 local SpeedFeelSystem = Class("SpeedFeelSystem", function(self)
+    -- The speed effects run in a jump's lane too (`GameState.lane`).
+    self.runsInLane = true
     self.cueNames = { "fov", "shake", "radialBlur", "aberration", "vignette", "travelDrive", "dust" }
     self.test = nil        -- the Speed Feel Test's override: { cues = { name = bool }, intensity }
     self.settingsCues = {} -- reused: the cues as Settings has them this frame
@@ -47,6 +49,7 @@ function SpeedFeelSystem:resetState()
     self.exitT = nil       -- seconds since the travel drive dropped out (its exit effect), nil when none
     self.exitOverlay = 0   -- the overlay's strength when it dropped out
     -- What drives the cues, for the scenario's text
+    self.dustUnderDrive = 1 -- of the dust's stream left under the drive in the current view
     self.drive = { speed = 0, maxSpeed = 1, flight = 0, boost = 0, boosting = 0, charge = 0,
         travel = 0, state = "idle", multiplier = 1 }
 end
@@ -189,6 +192,7 @@ function SpeedFeelSystem:clearOutputs()
     local fx = RenderCoreSystem.motionFx
     fx.aberration, fx.vignette, fx.radialBlur, fx.travelDrive = 0, 0, 0, 0
     fx.travelFlash, fx.blurClearRadius = 0, 0
+    fx.travelCharge = 0
 end
 
 local MIN_LENGTH = 1e-9           -- a speed or depth at or below this has no direction to show
@@ -435,8 +439,11 @@ end
 function SpeedFeelSystem:updatePostFx(cfg, cues, intensity, fp)
     local fx = RenderCoreSystem.motionFx
     local d = self.drive
+    -- Under the drive in third person only a hint of the blur is left: the ship and its gas stay
+    -- sharp, and the view keeps the warp round them rather than a tunnel.
+    local travelBlur = cfg.radialBlur.travel * (fp and 1 or cfg.thirdPerson.travelBlur)
     fx.radialBlur = cues.radialBlur
-        and intensity * (cfg.radialBlur.boost * d.boost + cfg.radialBlur.travel * d.travel)
+        and intensity * (cfg.radialBlur.boost * d.boost + travelBlur * d.travel)
         * (fp and fp.radialBlur or 1) or 0
     fx.aberration = cues.aberration
         and intensity * (cfg.aberration.boosting * d.boosting + cfg.aberration.travel * d.travel) or 0
@@ -459,6 +466,13 @@ function SpeedFeelSystem:updateOverlay(c, on, intensity, fp, exitFade, flash, ri
     fx.travelDrive = intensity * c.gain * overlay
     fx.travelFlash = on and intensity * flash or 0
     fx.driveSpeed = self.drive.multiplier
+end
+
+---@private
+---The picture bending: the shimmer while the drive spools up.
+---@param c table Config.render.speedFeel.travelBend
+function SpeedFeelSystem:updateBend(c, on, intensity)
+    RenderCoreSystem.motionFx.travelCharge = on and intensity * c.charge * self.drive.charge or 0
 end
 
 ---@private
@@ -516,7 +530,10 @@ function SpeedFeelSystem:onPreRender(e)
 
     self:updateOverlay(cfg.travelDrive, cues.travelDrive, intensity, fp, exitFade, flash,
         ringU, ringV, ringR)
+    self:updateBend(cfg.travelBend, cues.travelDrive, intensity)
 
+    fx.firstPerson = firstPerson
+    self.dustUnderDrive = fp and fp.dust or cfg.dust.travel.left
     if self.dust then
         self:updateDust(cfg.dust, d, travelShown, v, carried, headU, headV, srcU, srcV, ringU, ringV,
             ringR, unpausedDt)
@@ -553,7 +570,9 @@ function SpeedFeelSystem:updateDust(dc, d, travel, v, carried, headU, headV, src
     local dirX, dirY, dirZ = 0, 0, 0
     if speed > 1e-9 then dirX, dirY, dirZ = v.x / speed, v.y / speed, v.z / speed end
     local rel = speed / d.maxSpeed
+    -- Under the drive the view has its own look: `dustUnderDrive` of the dust is left
     local brightness = self:getIntensity() * (1 + (tc.brightness - 1) * travel)
+        * (1 + (self.dustUnderDrive - 1) * travel)
     local widthScale = (1 + (tc.width - 1) * travel) * self.dustWidth
 
     for i, layer in ipairs(self.dust.layers) do
@@ -574,6 +593,9 @@ function SpeedFeelSystem:updateDust(dc, d, travel, v, carried, headU, headV, src
         layer.brightness = brightness
         layer.widthPx = lc.widthPx * widthScale
     end
+
+    -- Under the drive the specks stream past in its colours, as the ship's sheath does.
+    self.dust.travelTint = travel
 
     local bubble = self.dust.bubble
     bubble.radius = tc.bubbleRadius * ringR

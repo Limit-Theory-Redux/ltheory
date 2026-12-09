@@ -13,6 +13,7 @@ local Component = require("Core.ECS.Component")
 ---@field hidden boolean|nil Its render was hidden (and is shown again when it comes back)
 ---@field orderId integer|nil The order whose leg `speed` is for
 ---@field speed number|nil Game units a second along that leg
+---@field jumped boolean|nil That leg is long enough to be a jump (`JumpEvents`): its end is an arrival
 ---@field legKey string|nil The Follow or Patrol leg `speed` is for
 ---@field kindDef table|false|nil Its `ShipKindDefs` entry (false: none), for its fights' rate
 ---@overload fun(self: DormantComponent): DormantComponent subclass internal

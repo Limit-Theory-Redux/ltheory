@@ -10,8 +10,25 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 local ffi = require("ffi")
 
 local beamMesh
-local beamShader
-local DrawBlock
+-- Each beam style's shader and its draw block type (`Enums.Weapon.BeamStyle`).
+local beamShaders = {}
+local SHADER_BY_STYLE = {
+    [Enums.Weapon.BeamStyle.Laser] = "effect/beam_draw",
+    [Enums.Weapon.BeamStyle.Particle] = "effect/beam_particle_draw",
+    [Enums.Weapon.BeamStyle.Arc] = "effect/beam_arc_draw",
+}
+
+---The shader of a beam style, made on first use.
+---@param style integer|nil
+local function shaderOf(style)
+    local entry = beamShaders[style or 0]
+    if not entry then
+        local shader = Cache.Shader("billboard/axis_draw", SHADER_BY_STYLE[style or 0] or SHADER_BY_STYLE[0])
+        entry = { shader = shader, DrawBlock = shader:blockType("DrawBlock") }
+        beamShaders[style or 0] = entry
+    end
+    return entry
+end
 
 -- World positions stay in double precision (a Vec3f is kilometres off this far
 -- from the origin); only the eye-relative values below are single precision.
@@ -56,8 +73,6 @@ local function render(entity, blendMode)
 
     if not beamMesh then
         beamMesh = Primitive.Billboard(-1, 0, 1, 1)
-        beamShader = Cache.Shader("billboard/axis_draw", "effect/beam_draw")
-        DrawBlock = beamShader:blockType("DrawBlock")
     end
 
     local eye = CameraManager:getEye()
@@ -72,12 +87,13 @@ local function render(entity, blendMode)
         Math.OrthoVector(direction))
     local visual = beam:getVisual()
     local color = visual.bodyColor
+    local entry = shaderOf(visual.style)
 
     -- One draw in the additive pass: the pipeline sets the state, the draw
     -- block (group 2) carries the transform and the effect parameters.
     local pass = Renderer:currentPass()
-    pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
-    local d = pass:alloc(DrawBlock)
+    pass:setPipeline(Pipelines.get(entry.shader, Pipelines.Additive))
+    local d = pass:alloc(entry.DrawBlock)
     ffi.copy(d.mWorld, matrix, 64)
     local user = d.drawUser
     user[0], user[1], user[2], user[3] = color.r, color.g, color.b, 1.0 -- color, alpha
@@ -88,7 +104,8 @@ local function render(entity, blendMode)
     local nx, ny, nz = startRelative.x + direction.x * along, startRelative.y + direction.y * along,
         startRelative.z + direction.z * along
     local width = math.max(visual.beamWidth or 0.0005, math.sqrt(nx * nx + ny * ny + nz * nz) * MIN_ANGULAR_WIDTH)
-    user[4], user[5], user[6] = width, length, 0.0  -- size, seed
+    -- Size, seed (each beam its own), seconds (wrapped; the particle and arc styles move).
+    user[4], user[5], user[6], user[7] = width, length, (tonumber(entity.id) or 0) % 97, Engine:getTime() % 1000
     pass:drawMesh(beamMesh)
 end
 

@@ -13,6 +13,7 @@ pub mod logging;
 pub mod math;
 pub mod nav;
 pub mod physics;
+pub mod procgen;
 pub mod render;
 pub mod rf;
 pub mod system;

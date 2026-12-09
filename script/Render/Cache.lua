@@ -119,6 +119,9 @@ function Cache.Font(name, size)
     return self
 end
 
+-- A cached shader's names, by its resource id (`Cache.ShaderNames`).
+local shaderNames = {}
+
 function Cache.Shader(vs, fs)
     local key = vs .. ':' .. fs
     local self = shaders[key]
@@ -128,6 +131,7 @@ function Cache.Shader(vs, fs)
     local fsPath = 'fragment/' .. fs
     self = Shader.Load(vsPath, fsPath)
     shaders[key] = self
+    shaderNames[tonumber(self:resourceId())] = { vs, fs }
     shaderInfo[key] = { vsPath = vsPath, fsPath = fsPath }
 
     if ShaderWatcher and ShaderWatcher.IsActive() then
@@ -137,6 +141,13 @@ function Cache.Shader(vs, fs)
     end
 
     return self
+end
+
+--- The names a cached shader was made from, { vs, fs } (as `Cache.Shader` takes them), or nil.
+---@param shader Shader
+---@return string[]|nil
+function Cache.ShaderNames(shader)
+    return shaderNames[tonumber(shader:resourceId())]
 end
 
 --- Look up an already-cached shader by its canonical `vs:fs` key.

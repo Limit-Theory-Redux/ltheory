@@ -98,6 +98,25 @@ local ShipActions = {
     }),
 
     ---@type ActionBinding
+    Salvage = ActionBinding({
+        label = "Salvage wreck (hold)", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardV) },
+        gamepad = { Control.Single(Button.GamepadRightThumb) },
+    }),
+
+    ---@type ActionBinding
+    Mine = ActionBinding({
+        label = "Mine the rock ahead", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardR) },
+    }),
+
+    ---@type ActionBinding
+    SystemScan = ActionBinding({
+        label = "System scan", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardH) },
+    }),
+
+    ---@type ActionBinding
     TravelDrive = ActionBinding({
         label = "Travel drive", group = "Flight",
         keyboard = { Control.Single(Button.KeyboardT) },

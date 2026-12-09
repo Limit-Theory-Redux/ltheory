@@ -27,6 +27,8 @@ local NavConfig             = require("Config.Navigation.NavConfig")
 ---@field torqueYaw number
 ---@field torqueRoll number
 ---@field maxSpeed number gameunits/s, the speed forward thrust settles at
+---@field pilotTurnRate number deg/s: the pitch and yaw rate a player's full steering asks for (within
+---what the torque can give, see ShipFlightSystem:maxTurnRates)
 ---@field approachGapRadii number Ship radii: the least distance between the hulls at a stop given in target radii
 ---@field approachRadii ApproachRadii|nil Used in place of `NavConfig.approachRadii`, for the kinds it has
 
@@ -38,7 +40,7 @@ local POSITIVE_FIELDS = {
     "mass", "linearDrag", "angularDrag",
     "thrustForward", "thrustRight", "thrustUp",
     "torquePitch", "torqueYaw", "torqueRoll",
-    "maxSpeed",
+    "maxSpeed", "pilotTurnRate",
     "approachGapRadii",
 }
 

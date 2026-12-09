@@ -669,6 +669,13 @@ impl RigidBody {
         Vec3::from_na(self.rigid_body.as_ref().angvel())
     }
 
+    /// The moments of inertia of this object's own collider about its principal axes: its local
+    /// x, y and z axes once its mass is set axis-aligned.
+    #[bind(name = "GetInertiaLocal", out_param = true)]
+    pub fn get_inertia_local(&self) -> Vec3 {
+        Vec3::from_na(&self.collider.as_ref().mass_properties().principal_inertia())
+    }
+
     /// Sets the body's linear and angular velocity (world axes), waking it: a body that comes back
     /// into the world moving as something else moved it (a ship that was virtual), or at rest.
     pub fn set_velocity(&mut self, linear: &Vec3, angular: &Vec3) {

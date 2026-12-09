@@ -3,23 +3,21 @@ use super::*;
 // ---- The travel drive ----
 
 #[test]
-fn the_zone_cap_is_the_games() {
+fn the_body_cap_is_the_games() {
     let planner = Planner::new();
     let math = planner
         .vm
         .require("Shared.Helpers.TravelDriveMath")
         .expect("load the drive maths");
-    let function: Function = math.get("zoneCap").unwrap();
-    for distance in [0.0, 100.0, 1500.0, 4999.0, 5000.0, 9999.0, 10000.0, 1e6] {
-        let lua: f64 = function.call((40000.0, 2000.0, 5000.0, distance)).unwrap();
-        assert_eq!(lua, zone_cap(40000.0, 2000.0, 5000.0, distance));
+    let function: Function = math.get("bodyCap").unwrap();
+    for distance in [0.0, 100.0, 500.0, 1500.0, 4999.0, 5000.0, 9999.0, 1e6, 1e9] {
+        let lua: f64 = function
+            .call((40000.0, 2.0, 500.0, distance, 30.0))
+            .unwrap();
+        assert_eq!(lua, body_cap(40000.0, 2.0, 500.0, distance, 30.0));
     }
-    let influence: f64 = math.get("INFLUENCE_RADIUS_FACTOR").unwrap();
     let handover: f64 = math.get("HANDOVER_MULT").unwrap();
-    assert_eq!(
-        (influence, handover),
-        (INFLUENCE_RADIUS_FACTOR, HANDOVER_MULT)
-    );
+    assert_eq!(handover, HANDOVER_MULT);
 }
 
 #[test]

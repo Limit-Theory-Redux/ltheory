@@ -14,6 +14,16 @@ TexGen = {}
 ---@return TexCube
 function TexGen.Cube(r, desc, size, format, mips) end
 
+-- A new cube map of `size` and `format` with `mips` levels, to be generated with `desc` a step
+-- at a time (`TexGenJob:step`).
+---@param r Renderer
+---@param desc GenDesc
+---@param size integer
+---@param format TexFormat
+---@param mips integer
+---@return TexGenJob
+function TexGen.CubeJob(r, desc, size, format, mips) end
+
 -- Regenerate an existing cube map (ping-pong generation).
 ---@param r Renderer
 ---@param desc GenDesc

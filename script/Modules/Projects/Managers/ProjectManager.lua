@@ -137,6 +137,7 @@ function ProjectManager:finish(project, status)
     local data = self:dataOf(project)
     if not data or not data:isOpen() then return end
     data.status, data.endedAt = status, MarketplaceSystem:now()
+    require("Shared.Helpers.WorldEvents"):report("ProjectEnded", { project = project, status = status })
     for _, childId in ipairs(data.children) do
         local child = alive(childId)
         if child and self:dataOf(child):isOpen() then self:finish(child, "cancelled") end
@@ -192,6 +193,13 @@ function ProjectManager:forget(ageS)
         if not data:isOpen() and now - (data.endedAt or now) > ageS then old[#old + 1] = project end
     end
     for _, project in ipairs(old) do Registry:destroyEntity(project) end
+end
+
+---Destroys every project, open or not: the game they belong to ended.
+function ProjectManager:clear()
+    local all = {}
+    for project in Registry:view(ProjectComponent) do all[#all + 1] = project end
+    for _, project in ipairs(all) do Registry:destroyEntity(project) end
 end
 
 return ProjectManager()

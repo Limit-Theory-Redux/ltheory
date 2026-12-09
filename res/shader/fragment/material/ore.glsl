@@ -4,7 +4,6 @@
 #include fdm
 #include color
 #include math
-#include fog
 
 
 uniform sampler2D texDiffuse;
@@ -28,7 +27,6 @@ void main() {
   float rough = saturate(c.x * c.x);
   vec3 env = textureLod(envMap, R, 0.0).xyz;
   c = sqrt(c * env * env);
-  c = applyFog(c, V);
 
   FRAGMENT_CORRECT_DEPTH;
 

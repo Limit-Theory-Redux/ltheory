@@ -2,6 +2,7 @@ local ShipActions         = require('Input.ActionBindings.ShipActions')
 local CameraActions       = require('Input.ActionBindings.CameraActions')
 local GeneralActions      = require('Input.ActionBindings.GeneralActions')
 local MapActions          = require('Input.ActionBindings.MapActions')
+local PhotoActions        = require('Input.ActionBindings.PhotoActions')
 local ApplicationBindings = require('States.ApplicationBindings')
 
 --- ControlsHelp: the content of the Controls (help) screen, built from the game's
@@ -13,10 +14,10 @@ local ControlsHelp = {}
 
 --- Binding tables shown on the Controls screen. A new binding in one of them
 --- appears automatically; a new table needs a line here.
-local BINDING_TABLES = { ShipActions, CameraActions, GeneralActions, MapActions }
+local BINDING_TABLES = { ShipActions, CameraActions, GeneralActions, MapActions, PhotoActions }
 
 --- Groups in screen order; any other group follows, "Other" comes last.
-local GROUP_ORDER = { "Flight", "Camera", "Map", "General", "Debug" }
+local GROUP_ORDER = { "Flight", "Camera", "Map", "Photo", "General", "Debug" }
 
 --- App-level keys that still live in the legacy ApplicationBindings (plain
 --- buttons, not ActionBindings). Listed by hand, only the ones that work in game.
@@ -139,6 +140,15 @@ local function alternativesText(...)
         end
     end
     return table.concat(texts, ", ")
+end
+
+--- A binding's keyboard and mouse keys as the Controls screen names them ("N", "Left mouse"), for a
+--- button or hint that shows its key.
+---@param binding ActionBinding
+---@return string
+function ControlsHelp.keysOf(binding)
+    local def = binding.deviceBindings
+    return def and alternativesText(def.keyboard, def.mouse) or ""
 end
 
 ---@class ControlsHelpRow

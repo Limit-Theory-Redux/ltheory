@@ -8,6 +8,10 @@ local CameraComponent    = require("Modules.Cameras.Components.CameraDataCompone
 local RigidBodyComponent = require("Modules.Physics.Components.RigidBodyComponent")
 local Cache              = require("Render.Cache")
 local Pipelines          = require("Render.Pipelines")
+local PipelineManifest   = require("Render.PipelineManifest")
+local Materials          = require("Shared.Registries.Materials")
+local FrameScheduler     = require("Shared.Tools.FrameScheduler")
+local ffi                = require("ffi")
 
 -- Pipeline states of the fullscreen passes (post-processing, lighting,
 -- present). The vertex shader (`fullscreen_ndc`, `fullscreen_ray`) maps the
@@ -21,6 +25,13 @@ local CAPTURE_DETERMINISTIC = os.getenv('LTHEORY_CAPTURE') ~= nil
 local CAPTURE_READBACK_FRAMES = 3
 ---@type PipelineState
 local FullscreenAdditive = { vertex = VertexLayout.Fullscreen, blend = BlendMode.Additive }
+-- The space fog's froxel atlases: a slice per tile, this many tiles across and down
+-- (res/shader/include/fog_grid.glsl: fogGridTilesX, fogGridTilesY)
+local FOG_TILES_X, FOG_TILES_Y = 8, 8
+-- The fog's noise volume: texels per side; it repeats every 8 of its cells (fragment/gen/fog_noise)
+local FOG_NOISE_SIZE, FOG_NOISE_CELLS = 128, 8
+-- Slices of it baked per frame (a few frames behind the menu or a loading screen)
+local FOG_NOISE_SLICES_PER_FRAME = 8
 
 -- Descriptors of the scene passes are cached per texture set. The buffers are
 -- swapped between passes (buffer0/buffer1/buffer2), so a few distinct sets
@@ -34,6 +45,19 @@ local MAX_TEXTURE_DIMENSION = 8192
 
 -- Scratch for `buildPassLists`: out-param of RigidBody:getPos (double precision),
 -- reused across entities and frames to avoid per-entity allocation.
+local scratchPos = Position()
+-- The transform of a body `SceneList:addBody` leaves out, for its shadow alone.
+local scratchCaster = { world = Matrix.Identity(), cx = 0, cy = 0, cz = 0, scale = 1 }
+
+--- Camera-relative centre, scale and matrix of a body, in `scratchCaster`.
+local function casterTransform(rb, rbc, eye)
+    local t = scratchCaster
+    rb:getPos(scratchPos)
+    t.cx, t.cy, t.cz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
+    t.scale = rbc:getScale()
+    rb:getToWorldMatrixInto(eye, t.world)
+    return t
+end
 
 -- What the speed effects (`motionFx`) do to the post filters, per 1.0 of
 -- extra: the filters' own looks are subtle constants (radial blur ~24 px at
@@ -41,6 +65,17 @@ local MAX_TEXTURE_DIMENSION = 8192
 -- shows.
 local MOTION_BLUR_REACH = 4           -- radial blur streak length, x the setting's
 local MOTION_ABERRATION_SPLIT = 0.016 -- red/blue split, share of the distance from the centre
+
+-- The filter/colorgrade shader's `mode` of each grade (Custom and any other: Neutral's)
+local COLOR_GRADE_IDS = {
+    [Enums.ColorGrades.Neutral]   = 0,
+    [Enums.ColorGrades.Cinematic] = 1,
+    [Enums.ColorGrades.Space]     = 2,
+    [Enums.ColorGrades.Warm]      = 3,
+    [Enums.ColorGrades.Cool]      = 4,
+    [Enums.ColorGrades.Vibrant]   = 5,
+    [Enums.ColorGrades.Bleach]    = 6,
+}
 
 ---@class RenderCoreSystem
 ---@overload fun(self): RenderCoreSystem
@@ -62,6 +97,12 @@ function RenderCoreSystem:registerVars()
         showBuffers     = Config.render.debug.showBuffers,
         cullFace        = Config.render.renderState.cullFace,
         deferredLighting = Config.render.general.deferredLighting ~= false,
+        -- Space lighting (Config/Render/SpaceLightConfig.lua); LTHEORY_NO_* turn each off for a run
+        volumetricFog   = Config.render.spaceLight.fog.enable and os.getenv('LTHEORY_NO_FOG') == nil,
+        ambientOcclusion = Config.render.spaceLight.ambientOcclusion.enable and os.getenv('LTHEORY_NO_AO') == nil,
+        godRays         = Config.render.spaceLight.godRays.enable and os.getenv('LTHEORY_NO_GODRAYS') == nil,
+        nebulaClouds    = Config.render.spaceLight.nebulaClouds.enable and os.getenv('LTHEORY_NO_CLOUDS') == nil,
+        starShadows     = Config.render.spaceLight.shadows.enable and os.getenv('LTHEORY_NO_SHADOWS') == nil,
         frustumCulling  = Config.render.general.frustumCulling,
     }
 
@@ -72,6 +113,15 @@ function RenderCoreSystem:registerVars()
     -- table can have stale entries past the current frame's count).
     self.scene         = SceneList.Create()
     self.passRenderFns = { n = 0 }
+    -- The meshes that cast the star's shadow this frame (`buildPassLists`),
+    -- entries reused like `passRenderFns`: { world = float[16] (camera-relative
+    -- to-world matrix), meshes, cx, cy, cz, radius }.
+    self.shadowCasters = { n = 0 }
+    -- Render-function entities that cast the star's shadow too (belts, rings):
+    -- `shadowFns[i] = { fn, entity }`, the RenderComponent's shadowFn
+    self.shadowFns     = { n = 0 }
+    -- The frame `starShadows` rendered in, for the directional light (nil: none this frame)
+    self.shadowFrame   = nil
     self.cullStats = { submitted = 0, visible = 0, culled = 0 }
 
     self.postSettings    = {
@@ -105,8 +155,57 @@ function RenderCoreSystem:registerVars()
         ringY       = 0.5,
         ringRadius  = 0.15, -- its radius, share of the screen height
         travelFlash = 0,   -- a blink over the overlay (leaving travel mode)
+        travelCharge = 0,  -- the drive spooling up: the picture shimmers round the ring (0..1)
+        firstPerson = false, -- the view is from the cockpit (the drive's overlay has its own look there)
         ringDistance = 1e30, -- game units from the camera to the ring: what's closer hides it
+        interference = 0,  -- sensor interference over the picture and the HUD (0..1, WeatherSystem)
+        interferenceFlash = 0, -- a lightning flash washing over it (0..1)
     }
+
+    -- A photo's or a cinematic shot's look, on top of the post settings
+    -- (PhotoModeSystem, CinematicDirector): while `active`, these replace or
+    -- add to the settings. Like `motionFx`, kept apart from Config so nothing
+    -- here ends up in the saved settings.
+    self.photoFx         = {
+        active    = false,
+        exposure  = 1.0,   -- multiplies the tonemap's exposure
+        grade     = nil,   -- an Enums.ColorGrades mode in place of the setting's, nil = the setting's
+        vignette  = nil,   -- the vignette's strength in place of the setting's, nil = the setting's
+        dof       = false, -- depth of field on
+        focus     = 100,   -- focus distance, world units
+        aperture  = 12,    -- blur at infinity, pixels of the screen
+        maxBlur   = 16,    -- the most blur, pixels of the screen
+        grain     = 0,     -- film grain strength, 0 = none
+        letterbox = 0,     -- the aspect ratio to crop to, 0 = none
+    }
+
+    -- A screenshot at a multiple of the window's resolution, saved after the
+    -- next frame (`requestHiResShot`): { path, scale, done = fun(path)|nil }.
+    self.hiResShot       = nil
+    -- Whether the current frame is that shot's, and the scale it renders at
+    self.shotFrame       = false
+    self.shotScale       = 1
+
+    -- Dense cloud volumes in the space fog (light/fog_fill: the ion storms), set every frame by
+    -- whoever has them (WeatherSystem); at most 4 are drawn. Each: { x, y, z (world), radius,
+    -- depth (optical depth across the middle), seed, flash (0..1), sx, sy, sz (world: the flash's
+    -- centre), reach }. `fogVolumeTint` is their own glow, `fogVolumeFlash` the flashes' colour.
+    self.fogVolumes      = {}
+    -- The travel drive's glow round the ships under way (light/travel_volume), set every frame by
+    -- whoever has them (TravelSheathSystem); at most 8 are drawn. Each: { x, y, z (world, the
+    -- origin of the hull's mesh), scale (the mesh's), fx, fy, fz (forward), ux, uy, uz (up), seed,
+    -- middle (the hull's middle along mesh z), centerX, centerY (across), length (its half length),
+    -- radius (mesh units),
+    -- lo, hi (its field's corners, mesh space), nx, ny, nz (the field's cells), slotX, slotY (where
+    -- its slot starts in Shared/Helpers/HullFieldAtlas), steps (the most its gas takes), strength,
+    -- stretch (half lengths), dissolve (0..1), ball (0..1: a cocoon round the ship rather than the
+    -- spear) }. `travelVolumeStyle`: 1 cloud, 2 cone. `travelVolumeFields`: the fields' range
+    -- (`low`, `span`, radii).
+    self.travelVolumes   = {}
+    self.travelVolumeFields = { low = -1, span = 5 }
+    self.travelVolumeStyle = 1
+    self.fogVolumeTint   = { 0, 0, 0 }
+    self.fogVolumeFlash  = { 1, 1, 1 }
 
     self.autoExposure    = {
         current = 1.0, -- current adapted exposure
@@ -151,12 +250,125 @@ function RenderCoreSystem:setFrustumCulling(enable)
     self.settings.frustumCulling = enable
 end
 
+-- The post filters (`applyFilter`): warmed with the first frames, so the first that runs late (the
+-- travel drive's, the interference's) does not wait on its shaders.
+local FILTERS = { "aberration", "bloomcomposite", "colorgrade", "dither", "film", "fxaa", "interference",
+    "radialblur", "sharpen_cas", "tonemap", "tonemap_limittheory", "traveldrive", "vignette" }
+
+-- How many pipelines a frame sends to be made ahead (`warm`): their shaders load on this thread and
+-- the render thread prepares them, a little each.
+local WARM_PER_FRAME = 4
+-- The scene's passes by `currentPass`, as `warm` and `PipelineManifest` name them.
+local PASS_WHERE = {
+    [Enums.RenderingPasses.Opaque] = "opaque",
+    [Enums.RenderingPasses.Additive] = "additive",
+    [Enums.RenderingPasses.Alpha] = "alpha",
+}
+-- The scene pass a material of each blend mode draws in.
+local BLEND_WHERE = {
+    [BlendMode.Disabled] = "opaque",
+    [BlendMode.Additive] = "additive",
+    [BlendMode.Alpha] = "alpha",
+}
+
+---Has a pipeline made ahead of its first draw (`RenderPass:warmPipeline`): off the render thread, from
+---inside the pass it is drawn in, a few a frame (`WARM_PER_FRAME`), so the frame it is first drawn in
+---does not wait on its shaders' compile. For what is drawn rarely or late (an effect, a jump's lane, a
+---material whose meshes come later).
+---@param where string The pass it is drawn in: "opaque", "additive", "alpha" or "post" (a filter's)
+---@param shader Shader|string[] The shader, or its names { vs, fs } (`Cache.Shader` loads it when warmed)
+---@param state PipelineState As `Pipelines.get` takes it
+---@param meshes boolean|nil Mesh layout: made for the mesh draw its shader is made for
+function RenderCoreSystem:warm(where, shader, state, meshes)
+    local list = self:warmQueue()[where]
+    list[#list + 1] = { shader = shader, state = state, meshes = meshes }
+end
+
+---What is still to be made ahead (`warm`), by the pass it is drawn in; made with the post filters in it.
+---@return table<string, table[]>
+function RenderCoreSystem:warmQueue()
+    if not self.toWarm then
+        local post = {}
+        for i, name in ipairs(FILTERS) do
+            post[i] = { shader = { 'fullscreen_ndc', 'filter/' .. name }, state = FullscreenState }
+        end
+        self.toWarm = { opaque = {}, additive = {}, alpha = {}, post = post }
+    end
+    return self.toWarm
+end
+
+---What the renderer makes ahead from the start (the menu's frames draw through it): every material's
+---pipelines, and those the game ships and the scene's passes drew with in earlier runs
+---(`PipelineManifest`); and from here on it learns the ones it draws with, for the next. Once a run.
+function RenderCoreSystem:warmLearned()
+    if self.learnedWarmed then return end
+    self.learnedWarmed = true
+    Materials.each(function(materialType)
+        local where = BLEND_WHERE[materialType.state.blend]
+        if where then self:warm(where, materialType.shader, materialType.state, true) end
+    end)
+    local learned = PipelineManifest.load()
+    for _, entry in ipairs(learned) do
+        local vertex = entry.state.vertex
+        self:warm(entry.where, { entry.vs, entry.fs }, entry.state, vertex == nil or vertex == VertexLayout.Mesh)
+    end
+    Log.Debug("RenderCoreSystem: warming %d pipelines learned in earlier runs", #learned)
+    Pipelines.onCreate = function(shader, state)
+        local where = PASS_WHERE[self.currentPass]
+        if where then PipelineManifest.record(where, shader, state) end
+    end
+end
+
+---Starts the warming (`warm`) of what is drawn in the pass `where`, from inside `pass`, as many as
+---this frame has left (`WARM_PER_FRAME`).
+---@param where string
+---@param pass RenderPass
+function RenderCoreSystem:warmIn(where, pass)
+    local list = self:warmQueue()[where]
+    while #list > 0 and self.warmLeft > 0 do
+        local w = list[#list]
+        list[#list] = nil
+        self.warmLeft = self.warmLeft - 1
+        local shader = w.shader
+        if type(shader) == "table" then
+            local ok, loaded = pcall(Cache.Shader, shader[1], shader[2])
+            shader = ok and loaded or nil
+        end
+        if shader then
+            local pipeline = Pipelines.get(shader, w.state)
+            if w.meshes then pass:warmPipelineMeshes(pipeline) else pass:warmPipeline(pipeline) end
+        end
+    end
+end
+
+---Starts the warming of the post filters and what else is drawn in their passes (`warm`'s "post"), in a
+---pass of their own as `applyFilter` opens it.
+function RenderCoreSystem:warmPost()
+    if #self:warmQueue().post == 0 or self.warmLeft <= 0 then return end
+    local pass = Renderer:beginPass(self:colorPassDesc('Post.Warm', self.buffers[Enums.BufferName.buffer1],
+        self.level or 0, false))
+    self:warmIn("post", pass)
+    pass:finish()
+end
+
+---Draws only the entities in `ids` (a set of entity ids), or everything again with nil: a scene of its
+---own over a world that is being built (a jump's lane, `Modules/Travel/Managers/LaneScene`).
+---@param ids table<integer, boolean>|nil
+function RenderCoreSystem:setOnly(ids)
+    self.only = ids
+end
+
 ---@return { culled: integer, submitted: integer, visible: integer }
 function RenderCoreSystem:getCullStats()
     return self.cullStats
 end
 
 function RenderCoreSystem:initializeBuffers()
+    -- The pass descriptions made for the old buffers hold views of them: drop them with the buffers,
+    -- or every reallocation keeps its set alive.
+    for _, spec in pairs(self.passes or {}) do spec.descs = {} end
+    for _, buffer in pairs(self.buffers or {}) do self.passDescCache[buffer] = nil end
+
     local function create(x, y, fmt)
         local t = Tex2D.Create(x, y, fmt, { mips = true })
         -- A depth buffer has nothing to clear here (the opaque pass clears it).
@@ -275,6 +487,9 @@ function RenderCoreSystem:render(data)
     CameraManager:updateViewMatrix()
     CameraManager:updateProjectionMatrix(self.resX, self.resY)
     CameraManager:beginDraw()
+    -- The haze's strength the shaders read (Settings > Graphics > Space Haze)
+    local haze = self.spaceHazeOverride or tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
+    Renderer:setSpaceHaze(Math.Clamp(haze, 0, 2))
 
     -- Refresh the generic ECS light snapshot once per frame. All render passes
     -- (including reusable diagnostics) consume this same snapshot.
@@ -282,6 +497,13 @@ function RenderCoreSystem:render(data)
 
     -- Collect what the scene passes draw once (each pass submits its bucket).
     self:buildPassLists()
+    -- What this frame sends to be made ahead (`warm`).
+    self.warmLeft = WARM_PER_FRAME
+
+    -- No fog until the deferred lighting fills the froxel grid (include/fog)
+    Renderer:setFogGrid(self:noFogGrid())
+    -- Its noise volume is baked over the first frames (the menu, a loading screen)
+    if self.settings.volumetricFog then self:fogNoise() end
 
     -- Opaque Pass
     Profiler.Begin('Render.Opaque')
@@ -289,6 +511,7 @@ function RenderCoreSystem:render(data)
     do
         local pass = self:beginScenePass(self.currentPass)
         self:renderInOrder(pass, BlendMode.Disabled)
+        self:warmIn("opaque", pass)
         pass:finish()
     end
     Profiler.End() -- Render.Opaque
@@ -306,6 +529,7 @@ function RenderCoreSystem:render(data)
     do
         local pass = self:beginScenePass(self.currentPass)
         self:renderInOrder(pass, BlendMode.Additive)
+        self:warmIn("additive", pass)
         pass:finish()
     end
     Profiler.End() -- Render.Additive
@@ -316,9 +540,31 @@ function RenderCoreSystem:render(data)
     do
         local pass = self:beginScenePass(self.currentPass)
         self:renderInOrder(pass, BlendMode.Alpha)
+        self:warmIn("alpha", pass)
         pass:finish()
     end
     Profiler.End() -- Render.Alpha
+
+    -- The travel drive's glow round the ships under way, over everything drawn so far
+    if self.settings.deferredLighting and #self.travelVolumes > 0 then
+        Profiler.Begin('Render.TravelVolumes')
+        self:travelVolumesPass()
+        Profiler.End() -- Render.TravelVolumes
+    end
+
+    -- Light shafts from the star, over everything drawn so far (before bloom)
+    if self.settings.deferredLighting and self.settings.godRays then
+        Profiler.Begin('Render.GodRays')
+        self:godRays()
+        Profiler.End() -- Render.GodRays
+    end
+
+    -- Depth of field on the scene alone (before the UI is composited over it)
+    if self.photoFx.active and self.photoFx.dof then
+        Profiler.Begin('Render.DepthOfField')
+        self:depthOfField()
+        Profiler.End()
+    end
 
     local scene, st = self.scene, self.cullStats
     st.submitted, st.visible, st.culled = scene:getSubmitted(), scene:getVisible(), scene:getCulled()
@@ -360,7 +606,8 @@ function RenderCoreSystem:render(data)
     Profiler.End()
 
     Profiler.Begin('Render.Post.Bloom')
-    self:bloom(self.postSettings.bloom.radius)
+    -- A hi-res shot keeps the bloom's reach on the image
+    self:bloom(self.postSettings.bloom.radius * self.shotScale)
     Profiler.End()
 
     Profiler.Begin('Render.Post.FXAA')
@@ -383,6 +630,10 @@ function RenderCoreSystem:render(data)
     self:travelDrive()
     Profiler.End()
 
+    Profiler.Begin('Render.Post.Interference')
+    self:interference()
+    Profiler.End()
+
     Profiler.Begin('Render.Post.Dither')
     self:dither(dt)
     Profiler.End()
@@ -395,18 +646,28 @@ function RenderCoreSystem:render(data)
     self:radialBlur(dt)
     Profiler.End()
 
+    Profiler.Begin('Render.Post.Film')
+    self:film()
+    Profiler.End()
+
+    self:warmPost()
+    PipelineManifest.saveIfDue(Engine:getTime())
+
     Profiler.Begin('Render.Present')
-    self.presentDesc:backbuffer(self.resX, self.resY, LoadOp.Load, 0, 0, 0, 1)
+    local win = Window:size()
+    self.presentDesc:backbuffer(win.x, win.y, LoadOp.Load, 0, 0, 0, 1)
     do
         local pass = Renderer:beginPass(self.presentDesc)
         if self.settings.showBuffers then
-            self:presentAll(pass, self.resX, self.resY)
+            self:presentAll(pass, win.x, win.y)
         else
             self:present(pass)
         end
         pass:finish()
     end
     Profiler.End()
+
+    if self.shotFrame then self:saveHiResShot() end
 
     ClipRect.Pop()
 
@@ -431,11 +692,19 @@ function RenderCoreSystem:handleResize()
     local win = Window:size()
     local rx, ry = win.x, win.y
     local ssRate = self:fittingSuperSampleRate(rx, ry)
+    -- A hi-res shot: this frame renders at its scale, without supersampling,
+    -- so the finished image is mip 0 of buffer0 (see `saveHiResShot`).
+    self.shotFrame = self.hiResShot ~= nil
+    self.shotScale = 1
+    if self.shotFrame then
+        self.shotScale = self:fittingShotScale(rx, ry, self.hiResShot.scale)
+        rx, ry, ssRate = rx * self.shotScale, ry * self.shotScale, 1
+    end
     local ssx = rx * ssRate
     local dsx = rx / self.settings.downSampleRate
 
     if self.resX ~= rx or self.resY ~= ry or self.ssResX ~= ssx then
-        if ssRate ~= GameState.render.superSampleRate then
+        if ssRate ~= GameState.render.superSampleRate and not self.shotFrame then
             Log.Warn("Supersampling %sx does not fit a %dx%d window (texture limit %d), using %sx",
                 GameState.render.superSampleRate, rx, ry, MAX_TEXTURE_DIMENSION, ssRate)
         end
@@ -443,7 +712,12 @@ function RenderCoreSystem:handleResize()
         self.ssResX, self.ssResY = ssx, ry * ssRate
         self.dsResX, self.dsResY = dsx, ry / self.settings.downSampleRate
         self:initializeBuffers()
+        -- A shot's set is up to three times the window on each axis: free it (and the window's set
+        -- it replaced) now rather than whenever the collector gets to it, or two shots in a row could
+        -- keep several sets in GPU memory at once.
+        if self.shotFrame or self.lastShotFrame then collectgarbage("collect") end
     end
+    self.lastShotFrame = self.shotFrame
 
     -- Post-processing samples explicit mip views (`downsampleForPost` picks the level)
     self.level = 0
@@ -551,9 +825,15 @@ function RenderCoreSystem:buildPassLists()
 
     local eye = CameraManager:getEye()
     local forward = CameraManager:getViewRot():getForward()
+    local collectCasters = self.settings.deferredLighting and self.settings.starShadows
+    self.shadowCasters.n = 0
+    self.shadowFns.n = 0
 
+    local only = self.only
     for entity, rend in Registry:view(RenderComp) do
         if not rend:isVisible() then goto next_entity end
+        -- A scene drawn alone (a jump's lane): only its entities.
+        if only and not only[entity.id] then goto next_entity end
 
         if rend:getRenderFn() then
             local n = passRenderFns.n + 1
@@ -565,6 +845,18 @@ function RenderCoreSystem:buildPassLists()
             end
             fnEntry.fn = rend:getRenderFn()
             fnEntry.entity = entity
+            local shadowFn = collectCasters and rend:getShadowFn()
+            if shadowFn then
+                local fns = self.shadowFns
+                local k = fns.n + 1
+                fns.n = k
+                local e = fns[k]
+                if not e then
+                    e = {}
+                    fns[k] = e
+                end
+                e.fn, e.entity = shadowFn, entity
+            end
         elseif rend:getMeshes() then
             -- All meshes of an entity (hull/turrets/thrusters) share the same
             -- rigid-body transform: one transform, written straight into the
@@ -586,6 +878,10 @@ function RenderCoreSystem:buildPassLists()
             if rb then
                 -- Its centre, scale and matrix in one call; nothing for a body behind the eye.
                 t = scene:addBody(rb, eye, forward, boundOf(rend:getMeshes()))
+                if collectCasters then
+                    -- A body behind the eye still shadows what is in front of it.
+                    self:addShadowCaster(t or casterTransform(rb, rbc, eye), rend:getMeshes(), rend:getShadowLods())
+                end
                 if not t then goto next_entity end
             else
                 t = scene:addTransform()
@@ -604,6 +900,52 @@ function RenderCoreSystem:buildPassLists()
         end
         ::next_entity::
     end
+end
+
+-- How far each mesh reaches from its body's origin (mesh units), cached: the
+-- bound of a mesh doesn't change once it is built.
+local meshReach = setmetatable({}, { __mode = 'k' })
+local scratchCenter = Vec3f()
+
+---@param mesh Mesh
+---@return number
+local function reachOf(mesh)
+    local r = meshReach[mesh]
+    if not r then
+        mesh:getCenter(scratchCenter)
+        r = mesh:getRadius() + scratchCenter:length()
+        meshReach[mesh] = r
+    end
+    return r
+end
+
+--- Remember an entity's meshes as a caster of the star's shadow, unless it is
+--- too big for the shadow map (planets, moons: their shadows are the analytic
+--- occluders of the directional light).
+---@param t ffi.cdata* the entity's SceneTransform, filled
+---@param meshes table the RenderComponent's { mesh, material } list
+---@param lods Mesh[]|nil the same body by level of detail, finest first (RenderComponent:setShadowLods)
+function RenderCoreSystem:addShadowCaster(t, meshes, lods)
+    local reach = 0
+    for mi = 1, #meshes do
+        reach = math.max(reach, reachOf(meshes[mi].mesh))
+    end
+    local radius = reach * t.scale
+    if radius > Config.render.spaceLight.shadows.casterMaxRadius then return end
+
+    local casters = self.shadowCasters
+    local n = casters.n + 1
+    casters.n = n
+    local c = casters[n]
+    if not c then
+        c = { world = ffi.new('float[16]') }
+        casters[n] = c
+    end
+    ffi.copy(c.world, t.world.m, 64)
+    c.meshes = meshes
+    c.lods = lods
+    c.cx, c.cy, c.cz = t.cx, t.cy, t.cz
+    c.radius = radius
 end
 
 -- Post-processing helpers
@@ -641,8 +983,88 @@ function RenderCoreSystem:colorPassDesc(label, tex, level, clear)
     return desc
 end
 
+--- Clears `tex` (mip 0) to a colour, in a pass of its own (no draw): for a
+--- buffer that a switched-off effect leaves at its neutral value.
+---@param label string
+---@param tex Tex2D
+---@param r number
+---@param g number
+---@param b number
+---@param a number
+function RenderCoreSystem:clearTarget(label, tex, r, g, b, a)
+    local byTex = self.passDescCache[tex]
+    if not byTex then
+        byTex = {}
+        self.passDescCache[tex] = byTex
+    end
+    local key = label .. '#clear'
+    local desc = byTex[key]
+    if not desc then
+        desc = RenderPassDesc.Create(label)
+        desc:color(0, tex:mipView(0), LoadOp.Clear, r, g, b, a)
+        byTex[key] = desc
+    end
+    Renderer:beginPass(desc):finish()
+end
+
 -- `Params` struct types of the filters, by shader name.
 local paramsTypes = {}
+
+--- The group-2 `Params` block of `shader` for `pass` (its struct type cached by `name`).
+---@param pass RenderPass
+---@param shader Shader
+---@param name string
+---@return ffi.cdata*
+local function allocParams(pass, shader, name)
+    local T = paramsTypes[name]
+    if not T then
+        T = shader:blockType('Params')
+        paramsTypes[name] = T
+    end
+    return pass:alloc(T)
+end
+
+--- The bodies that shade a light (CelestialLightingSystem's LightOccluder list)
+--- into a Params block: `occluders` (centre, radius), `occluderCount` and, when
+--- `withAlbedo`, `occluderShine` (the colour each reflects). Arrays are float
+--- lanes, 4 per vec4.
+---@param p ffi.cdata*
+---@param occluders LightOccluder[]|nil
+---@param withAlbedo boolean|nil
+local function packOccluders(p, occluders, withAlbedo)
+    local n = occluders and math.min(#occluders, 8) or 0
+    for i = 1, n do
+        local o, b = occluders[i], (i - 1) * 4
+        p.occluders[b], p.occluders[b + 1], p.occluders[b + 2], p.occluders[b + 3] = o.x, o.y, o.z, o.radius
+        if withAlbedo then
+            local c = o.albedo
+            p.occluderShine[b], p.occluderShine[b + 1], p.occluderShine[b + 2] = c.x, c.y, c.z
+        end
+    end
+    p.occluderCount = n
+end
+
+--- The star's shadow into the directional light's Params (`frame`: what
+--- `starShadows` rendered; nil leaves the light unshadowed).
+---@param p ffi.cdata*
+---@param frame table|nil
+local function packShadow(p, frame)
+    if not frame then
+        p.shadowInfo.x = 0
+        return
+    end
+    local cfg = Config.render.spaceLight.shadows
+    p.shadowR.x, p.shadowR.y, p.shadowR.z = frame.rx, frame.ry, frame.rz
+    p.shadowU.x, p.shadowU.y, p.shadowU.z = frame.ux, frame.uy, frame.uz
+    p.shadowF.x, p.shadowF.y, p.shadowF.z = frame.fx, frame.fy, frame.fz
+    for k = 1, frame.count do
+        local cas, b = frame.cascades[k], (k - 1) * 4
+        p.shadowCascades[b], p.shadowCascades[b + 1] = cas.x, cas.y
+        p.shadowCascades[b + 2], p.shadowCascades[b + 3] = cas.half, cas.texel
+    end
+    p.shadowInfo.x, p.shadowInfo.y = frame.count, frame.size
+    p.shadowInfo.z, p.shadowInfo.w = cfg.normalOffset, cfg.depthBias
+end
 
 --- One post-processing filter pass: the current level of `buffer0` through
 --- `filter/<fragName>` into the same level of `buffer1`, then the two swap.
@@ -665,12 +1087,7 @@ function RenderCoreSystem:applyFilter(fragName, fill, extra)
         pass:setInputs(src, Samplers.LinearClamp)
     end
     if fill then
-        local T = paramsTypes[fragName]
-        if not T then
-            T = shader:blockType('Params')
-            paramsTypes[fragName] = T
-        end
-        fill(pass:alloc(T))
+        fill(allocParams(pass, shader, fragName))
     end
     pass:drawFullscreen()
 
@@ -717,9 +1134,26 @@ function RenderCoreSystem:downsampleForPost()
 end
 
 --- Set directional lights for the scene (call before render)
----@param lights table[] Array of { dir: Vec3f (normalized, toward scene), color: Vec3f }
+---@param lights table[] Array of { dir: Vec3f (normalized, toward scene), color: Vec3f,
+---  occluders: LightOccluder[]|nil (the bodies that shadow it and light what is near them, at
+---  most 8 used), distance: number|nil, radius: number|nil (the star's, for the god rays) }
 function RenderCoreSystem:setDirectionalLights(lights)
     self.directionalLights = lights
+end
+
+--- The local nebula and dust clouds' blobs nearest the eye, for the space fog's grid
+--- (NebulaCloudSystem:blobsNear); nil or empty for none.
+---@param blobs NebulaRenderBlob[]|nil
+function RenderCoreSystem:setNebulaBlobs(blobs)
+    self.nebulaBlobs = blobs
+end
+
+--- The asteroid fields round the eye (AsteroidFieldSystem:dustFieldsNear, at
+--- most 2): their dust is one of the space fog's media, lit past the star's
+--- shadow map, so the rocks, ships and stations carve light shafts into it.
+---@param fields AsteroidDustField[]|nil
+function RenderCoreSystem:setDustFields(fields)
+    self.dustFields = fields
 end
 
 --- Enable or disable the deferred lighting pass for the active scene
@@ -755,11 +1189,21 @@ function RenderCoreSystem:deferredLighting()
     local normalMat = buffer1:mipView(0)
     local depth = zBufferL:mipView(0)
 
+    -- 0. Ambient occlusion at the downsampled resolution (dsBuffer1 is free
+    -- until the god rays)
+    local ao = self.buffers[Enums.BufferName.dsBuffer1]
+    self:ambientOcclusion(ao, normalMat, depth)
+    -- The star's shadow of the ships, rocks and stations
+    self:starShadows()
+    local shadowView = self:shadowView() -- before the lighting pass opens (a stand-in is cleared in a pass of its own)
+    local aoView = ao:mipView(0)
+
     -- 1. Global lighting (environment from irMap/envMap)
     local pass = Renderer:beginPass(self:colorPassDesc('Lighting', buffer2, 0, true))
     local globalShader = Cache.Shader('fullscreen_ray', 'light/global')
     pass:setPipeline(Pipelines.get(globalShader, FullscreenState))
-    pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp) -- texNormalMat, texDepth
+    pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp, -- texNormalMat, texDepth
+        aoView, Samplers.LinearClamp)                                             -- texAO
     pass:drawFullscreen()
 
     -- 2. Directional lights (star - no distance falloff, like the sun)
@@ -767,11 +1211,17 @@ function RenderCoreSystem:deferredLighting()
     if directional and #directional > 0 then
         local dirShader = Cache.Shader('fullscreen_ray', 'light/directional')
         pass:setPipeline(Pipelines.get(dirShader, FullscreenAdditive))
+        pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp, aoView, Samplers.LinearClamp,
+            shadowView, Samplers.LinearClamp)
         local DirParams = dirShader:blockType('Params')
-        for _, light in ipairs(directional) do
+        for i, light in ipairs(directional) do
             local p = pass:alloc(DirParams)
             p.lightDir.x, p.lightDir.y, p.lightDir.z = light.dir.x, light.dir.y, light.dir.z
             p.lightColor.x, p.lightColor.y, p.lightColor.z = light.color.x, light.color.y, light.color.z
+            -- The bodies that shade the light and light what is near them
+            packOccluders(p, light.occluders, true)
+            -- The shadow map is of the first light (the star)
+            packShadow(p, i == 1 and self.shadowFrame or nil)
             pass:drawFullscreen()
         end
     end
@@ -781,6 +1231,7 @@ function RenderCoreSystem:deferredLighting()
     if #pointLights > 0 then
         local pointShader = Cache.Shader('fullscreen_ray', 'light/point')
         pass:setPipeline(Pipelines.get(pointShader, FullscreenAdditive))
+        pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp)
         local PointLight = pointShader:blockType('PointLight')
         for _, light in ipairs(pointLights) do
             local renderPos = light.pos:relativeTo(eye)
@@ -794,20 +1245,779 @@ function RenderCoreSystem:deferredLighting()
     end
     pass:finish()
 
-    -- 4. Composite: albedo * lighting -> buffer1 (reuse as temp)
+    -- 4. The space fog's froxel grid: every pass from here on reads it (include/fog)
+    -- and the nebulae's and storms' detail with the backdrop's terms for the composite
+    local detail
+    if self.settings.volumetricFog and self:fogNoise() then
+        detail = self:fogDetail(depth, self:fogGrid(eye), eye)
+    else
+        detail = self.buffers[Enums.BufferName.dsBuffer0]
+        self:clearTarget('Fog.detail', detail, 0, 0, 0, 1) -- no detail, everything seen through
+        self.fogPrev = nil -- the grid's history is stale when the fog comes back
+        if self.fogDetailTex then self.fogDetailTex.fresh = true end -- and the detail's
+    end
+
+    -- 5. Composite: albedo * lighting, through the fog -> buffer1 (reuse as temp)
     pass = Renderer:beginPass(self:colorPassDesc('Lighting.composite', buffer1, 0, false))
     local compShader = Cache.Shader('fullscreen_ray', 'light/composite')
     pass:setPipeline(Pipelines.get(compShader, FullscreenState))
     pass:setInputs(
         buffer0:mipView(0), Samplers.LinearClamp, -- texAlbedo
         depth, Samplers.LinearClamp,              -- texDepth
-        buffer2:mipView(0), Samplers.LinearClamp) -- texLighting
+        buffer2:mipView(0), Samplers.LinearClamp, -- texLighting
+        detail:mipView(0), Samplers.LinearClamp)  -- texDetail
     pass:drawFullscreen()
     pass:finish()
 
     -- Swap buffer1 (lit result) into buffer0 (main scene buffer)
     self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] =
         self.buffers[Enums.BufferName.buffer1], self.buffers[Enums.BufferName.buffer0]
+end
+
+--- The view the directional light reads the star's shadow from: the atlas,
+--- or a 1x1 stand-in before there is one (the light ignores it then).
+---@return TexView
+function RenderCoreSystem:shadowView()
+    if self.shadowMap then return self.shadowMap:view() end
+    if not self.noShadowMap then
+        self.noShadowMap = Tex2D.Create(1, 1, TexFormat.R32F)
+        self.noShadowMap:clear(1e30, 0, 0, 0)
+    end
+    return self.noShadowMap:view()
+end
+
+---@class StarShadowCascade
+---@field x number centre along R (camera-relative, world units)
+---@field y number centre along U
+---@field half number half extent (world units)
+---@field texel number world units per texel
+---@field range number depth range along F (+-, world units)
+---@field rx number the axis across the light
+---@field ry number the axis across the light
+---@field rz number the axis across the light
+---@field ux number the other one
+---@field uy number the other one
+---@field uz number the other one
+---@field fx number along the light, toward the scene
+---@field fy number along the light, toward the scene
+---@field fz number along the light, toward the scene
+
+--- The star's shadow map: the casters `buildPassLists` collected, seen along
+--- the star's light (orthographic), into an atlas of up to three cascades centred on
+--- the eye (light/shadow_depth: the distance along the light). Sets
+--- `shadowFrame` (the light-space frame and cascades) for the directional
+--- light, or nil when nothing casts.
+function RenderCoreSystem:starShadows()
+    self.shadowFrame = nil
+    local light = self.directionalLights and self.directionalLights[1]
+    local casters = self.shadowCasters
+    local shadowFns = self.shadowFns
+    if not (self.settings.starShadows and light and (casters.n > 0 or shadowFns.n > 0)) then return end
+
+    local cfg = Config.render.spaceLight.shadows
+    local size = cfg.size
+    local count = math.min(#cfg.cascades, 3) -- the shaders' array size
+    if self.shadowMapSize ~= size or self.shadowMapCount ~= count then
+        self.shadowMap = Tex2D.Create(count * size, size, TexFormat.R32F)
+        self.shadowDepth = Tex2D.Create(count * size, size, TexFormat.Depth32F)
+        local desc = RenderPassDesc.Create('Lighting.shadows')
+        desc:color(0, self.shadowMap:view(), LoadOp.Clear, 1e30, 0, 0, 0) -- nothing in the way
+        desc:depth(self.shadowDepth:view(), LoadOp.Clear, 1.0)
+        self.shadowPassDesc = desc
+        self.shadowMapSize, self.shadowMapCount = size, count
+    end
+
+    -- The light's frame: F along the light (toward the scene), R and U across it
+    local fx, fy, fz = light.dir.x, light.dir.y, light.dir.z
+    local fl = math.sqrt(fx * fx + fy * fy + fz * fz)
+    fx, fy, fz = fx / fl, fy / fl, fz / fl
+    local ux, uy, uz = 0, 1, 0
+    if math.abs(fy) > 0.9 then ux, uy, uz = 1, 0, 0 end
+    local rx, ry, rz = fy * uz - fz * uy, fz * ux - fx * uz, fx * uy - fy * ux
+    local rl = math.sqrt(rx * rx + ry * ry + rz * rz)
+    rx, ry, rz = rx / rl, ry / rl, rz / rl
+    ux, uy, uz = ry * fz - rz * fy, rz * fx - rx * fz, rx * fy - ry * fx
+
+    -- Each cascade centred on the eye, snapped to its texels in absolute
+    -- coordinates (double precision) so the shadows don't crawl as the camera moves
+    local eye = CameraManager:getEye()
+    local eR = eye.x * rx + eye.y * ry + eye.z * rz
+    local eU = eye.x * ux + eye.y * uy + eye.z * uz
+    local frame = self.shadowFrameData
+    if not frame then
+        frame = { cascades = { {}, {}, {} } }
+        self.shadowFrameData = frame
+    end
+    frame.rx, frame.ry, frame.rz = rx, ry, rz
+    frame.ux, frame.uy, frame.uz = ux, uy, uz
+    frame.fx, frame.fy, frame.fz = fx, fy, fz
+    frame.size, frame.count = size, count
+    frame.serial = (frame.serial or 0) + 1
+    for k = 1, count do
+        local cas = frame.cascades[k]
+        local half = cfg.cascades[k]
+        local texel = 2 * half / size
+        cas.half, cas.texel, cas.range = half, texel, cfg.depthRange
+        cas.rx, cas.ry, cas.rz = rx, ry, rz
+        cas.ux, cas.uy, cas.uz = ux, uy, uz
+        cas.fx, cas.fy, cas.fz = fx, fy, fz
+        cas.x = math.floor(eR / texel) * texel - eR
+        cas.y = math.floor(eU / texel) * texel - eU
+    end
+
+    local shader = Cache.Shader('shadow', 'light/shadow_depth')
+    local DrawBlock = shader:blockType('DrawBlock')
+    -- A caster with LODs draws, per cascade, the coarsest mesh whose grid is still
+    -- finer than `casterTexelsPerCell` texels, and nothing in a cascade it covers
+    -- fewer than `casterMinTexels` texels of
+    local minTexels, perCell = cfg.casterMinTexels or 0, cfg.casterTexelsPerCell or 2
+    local finestLod = cfg.casterFinestLod or 1
+    local lodFor = require("Modules.CelestialObjects.Systems.AsteroidMeshPool").lodFor
+    for i = 1, casters.n do
+        local c = casters[i]
+        c.cascadeMesh = c.cascadeMesh or {}
+        if c.lods then
+            for k = 1, count do
+                local across = 2 * c.radius / frame.cascades[k].texel
+                local finest = math.min(#c.lods, finestLod)
+                c.cascadeMesh[k] = across >= minTexels
+                    and c.lods[math.max(finest, lodFor(across / perCell, #c.lods))]
+            end
+        end
+    end
+    -- Upload the meshes first: an upload between `alloc` and the draw would flush the block early
+    for i = 1, casters.n do
+        local c = casters[i]
+        if c.lods then
+            for k = 1, count do
+                if c.cascadeMesh[k] then c.cascadeMesh[k]:resourceId(Renderer) end
+            end
+        else
+            local meshes = c.meshes
+            for mi = 1, #meshes do meshes[mi].mesh:resourceId(Renderer) end
+        end
+    end
+
+    local range = cfg.depthRange
+    -- The cascade's frame, the same in every caster's block: filled once per
+    -- cascade, copied into each draw's block with the caster's transform
+    local block, blockSize = ffi.new(DrawBlock), ffi.sizeof(DrawBlock)
+    local function draw(pass, world, mesh)
+        local d = pass:alloc(DrawBlock)
+        ffi.copy(d, block, blockSize)
+        ffi.copy(d.mWorld, world, 64)
+        pass:drawMesh(mesh)
+    end
+    local pass = Renderer:beginPass(self.shadowPassDesc)
+    local pipeline = Pipelines.get(shader, Pipelines.ShadowCaster)
+    for k = 1, count do
+        local cas = frame.cascades[k]
+        pass:setViewport((k - 1) * size, 0, size, size)
+        pass:setPipeline(pipeline)
+        local u = block.drawUser
+        u[0], u[1], u[2], u[3] = rx, ry, rz, cas.x
+        u[4], u[5], u[6], u[7] = ux, uy, uz, cas.y
+        u[8], u[9], u[10], u[11] = fx, fy, fz, range
+        u[12] = cas.half
+        for i = 1, casters.n do
+            local c = casters[i]
+            local reach = cas.half + c.radius
+            local lx = c.cx * rx + c.cy * ry + c.cz * rz - cas.x
+            local ly = c.cx * ux + c.cy * uy + c.cz * uz - cas.y
+            -- In the cascade, and more than a texel across
+            if math.abs(lx) <= reach and math.abs(ly) <= reach and c.radius > cas.texel then
+                if c.lods then
+                    local mesh = c.cascadeMesh[k]
+                    if mesh then draw(pass, c.world, mesh) end
+                else
+                    local meshes = c.meshes
+                    for mi = 1, #meshes do
+                        local meshmat = meshes[mi]
+                        if meshmat.material.blend == BlendMode.Disabled then draw(pass, c.world, meshmat.mesh) end
+                    end
+                end
+            end
+        end
+        -- Belts and rings: their rocks in this cascade, in view or not
+        for i = 1, shadowFns.n do
+            local e = shadowFns[i]
+            e.fn(e.entity, pass, cas, frame)
+        end
+    end
+    pass:finish()
+    self.shadowFrame = frame
+end
+
+--- Screen-space ambient occlusion into `target` (r: the share of the sky each
+--- point sees) for the ambient and planetshine light; all ones when it is off.
+---@param target Tex2D
+---@param normalMat any the normal/material view
+---@param depth any the linear depth view
+function RenderCoreSystem:ambientOcclusion(target, normalMat, depth)
+    if not self.settings.ambientOcclusion then
+        self:clearTarget('Lighting.ao', target, 1, 1, 1, 1) -- every point sees all its sky
+        return
+    end
+    local pass = Renderer:beginPass(self:colorPassDesc('Lighting.ao', target, 0, false))
+    local shader = Cache.Shader('fullscreen_ray', 'light/ssao')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp) -- texNormalMat, texDepth
+    local ao = Config.render.spaceLight.ambientOcclusion
+    local p = allocParams(pass, shader, 'ssao')
+    p.radius, p.strength, p.maxDistance, p.bias = ao.radius, ao.strength, ao.maxDistance, ao.bias
+    p.radiusPerDistance = ao.radiusPerDistance
+    pass:drawFullscreen()
+    pass:finish()
+end
+
+--- A 1x1 grid that holds no fog (nothing scattered, everything seen through), bound while the
+--- fog is off or not yet filled this frame; it also stands in for the backdrop's (`fogGrid`).
+---@return Tex2D
+function RenderCoreSystem:noFogGrid()
+    if not self.noFog then
+        self.noFog = Tex2D.Create(1, 1, TexFormat.RGBA16F)
+        self.noFog:clear(0, 0, 0, 1)
+    end
+    return self.noFog
+end
+
+--- The froxel atlases (include/fog_grid: a slice per tile), made for the grid's size across the
+--- screen; remade when the supersampled resolution's aspect changes it.
+---@return table
+function RenderCoreSystem:fogAtlases()
+    local gx = self:fogQuality().grid
+    local gy = math.max(1, math.floor(gx * self.ssResY / self.ssResX + 0.5))
+    local atlases = self.fogAtlas
+    if atlases and atlases.x == gx and atlases.y == gy then return atlases end
+    local w, h = gx * FOG_TILES_X, gy * FOG_TILES_Y
+    local function make(fmt) return Tex2D.Create(w, h, fmt) end
+    -- The media twice: each frame's fill blends with the frame before (`fogGrid`)
+    atlases = { x = gx, y = gy, frame = 0,
+        media = { make(TexFormat.RGBA16F), make(TexFormat.RGBA16F) },
+        haze = { make(TexFormat.RGBA16F), make(TexFormat.RGBA16F) },
+        segment = make(TexFormat.RGBA16F), segmentHaze = make(TexFormat.RGBA16F),
+        fog = make(TexFormat.RGBA16F), sky = make(TexFormat.RG16F) }
+    atlases.fillDesc = {}
+    for i = 1, 2 do
+        local fill = RenderPassDesc.Create('Fog.fill')
+        fill:color(0, atlases.media[i]:mipView(0), LoadOp.Clear, 0, 0, 0, 0)
+        fill:color(1, atlases.haze[i]:mipView(0), LoadOp.Clear, 0, 1, 0, 0)
+        atlases.fillDesc[i] = fill
+    end
+    local segment = RenderPassDesc.Create('Fog.segment')
+    segment:color(0, atlases.segment:mipView(0), LoadOp.Clear, 0, 0, 0, 1)
+    segment:color(1, atlases.segmentHaze:mipView(0), LoadOp.Clear, 0, 0, 1, 0)
+    atlases.segmentDesc = segment
+    local integrate = RenderPassDesc.Create('Fog.integrate')
+    integrate:color(0, atlases.fog:mipView(0), LoadOp.Clear, 0, 0, 0, 1)
+    integrate:color(1, atlases.sky:mipView(0), LoadOp.Clear, 0, 1, 0, 0)
+    atlases.integrateDesc = integrate
+    -- No history yet
+    self.fogPrev = nil
+    self.fogAtlas = atlases
+    return atlases
+end
+
+--- The fog's quality (Config.render.spaceLight.fog.qualities, by `quality` or LTHEORY_FOG_QUALITY).
+---@return table { grid, halfRate, detail }
+function RenderCoreSystem:fogQuality()
+    local fog = Config.render.spaceLight.fog
+    return fog.qualities[os.getenv('LTHEORY_FOG_QUALITY') or fog.quality] or fog.qualities.high
+end
+
+--- The fog's tiling noise volume (fragment/gen/fog_noise: smooth, ridged, billowed and a second
+--- smooth fBm, with mips), or nil while it is being baked. The first call starts the bake: a
+--- FrameScheduler task that renders FOG_NOISE_SLICES_PER_FRAME slices a frame, so it costs no
+--- frame a hitch and is done behind the menu or the loading screen. The fog is off until then.
+---@return Tex3D|nil
+function RenderCoreSystem:fogNoise()
+    if self.fogNoiseTex then return self.fogNoiseTex end
+    if not self.fogNoiseTask then
+        self.fogNoiseTask = FrameScheduler:spawn("Fog noise bake", function() self:bakeFogNoise() end)
+    end
+    return nil
+end
+
+--- Renders the fog's noise volume a slice per pass, yielding to the next frame every
+--- FOG_NOISE_SLICES_PER_FRAME slices (run as a FrameScheduler task, see `fogNoise`).
+function RenderCoreSystem:bakeFogNoise()
+    local size = FOG_NOISE_SIZE
+    local tex = Tex3D.Create(size, size, size, TexFormat.RGBA8, { mips = true })
+    local shader = Cache.Shader('fullscreen_ndc', 'gen/fog_noise')
+    local pipeline = Pipelines.get(shader, FullscreenState)
+    for z = 0, size - 1 do
+        local desc = RenderPassDesc.Create('Fog.noise')
+        desc:color(0, tex:layerView(z), LoadOp.Clear, 0, 0, 0, 0)
+        local pass = Renderer:beginPass(desc)
+        pass:setPipeline(pipeline)
+        local p = allocParams(pass, shader, 'fog_noise')
+        p.slice, p.size = z, size
+        pass:drawFullscreen()
+        pass:finish()
+        if (z + 1) % FOG_NOISE_SLICES_PER_FRAME == 0 then coroutine.yield() end
+    end
+    tex:genMipmap()
+    self.fogNoiseTex = tex
+end
+
+--- Where the eye sits in the fog's noise volume tiled at `cell` world units per cell (in cells,
+--- 0..FOG_NOISE_CELLS), worked out in double precision, into the vec4 `o` (w: the cell).
+local function packNoiseOrigin(o, eye, cell)
+    local period = FOG_NOISE_CELLS
+    o.x, o.y, o.z, o.w = (eye.x / cell) % period, (eye.y / cell) % period, (eye.z / cell) % period, cell
+end
+
+--- The previous frame's camera into light/fog_fill's Params (its view-projection's rows, the eye's
+--- move since, how much of the history to keep), and this frame's kept for the next. The history
+--- is dropped when the eye jumps (`historyCut`); where a turn moves froxels off the previous
+--- frame's grid, light/fog_fill finds no history for them.
+---@param p ffi.cdata*
+---@param eye Position
+function RenderCoreSystem:packFogHistory(p, eye)
+    local viewProj = CameraManager:getProjectionMatrix():product(CameraManager:getViewMatrix())
+    local prev = self.fogPrev
+    local keep = 0
+    if prev then
+        local dx, dy, dz = eye.x - prev.eye.x, eye.y - prev.eye.y, eye.z - prev.eye.z
+        p.eyeMove.x, p.eyeMove.y, p.eyeMove.z = dx, dy, dz
+        if dx * dx + dy * dy + dz * dz < Config.render.spaceLight.fog.historyCut ^ 2 then
+            keep = Config.render.spaceLight.fog.history
+        end
+        for r = 0, 3 do
+            local row, b = prev.rows[r + 1], r * 4
+            p.prevViewProj[b], p.prevViewProj[b + 1], p.prevViewProj[b + 2], p.prevViewProj[b + 3] = row.x, row.y, row.z, row.w
+        end
+    end
+    p.eyeMove.w = keep
+    -- As packed, for the passes after the grid that keep a history of their own (`fogDetail`)
+    local packed = self.fogHistoryPacked or {}
+    for i = 0, 15 do packed[i] = p.prevViewProj[i] end
+    packed.x, packed.y, packed.z, packed.keep = p.eyeMove.x, p.eyeMove.y, p.eyeMove.z, keep
+    self.fogHistoryPacked = packed
+    prev = prev or { rows = { Vec4f(), Vec4f(), Vec4f(), Vec4f() } }
+    for r = 0, 3 do viewProj:getRow(r, prev.rows[r + 1]) end
+    prev.eye = Position(eye.x, eye.y, eye.z)
+    self.fogPrev = prev
+end
+
+--- The light toward the star of the fog passes' Params (the first directional light's, else
+--- the star's direction).
+local function packLight(p, light)
+    if light then
+        p.lightDir.x, p.lightDir.y, p.lightDir.z = -light.dir.x, -light.dir.y, -light.dir.z
+        p.lightColor.x, p.lightColor.y, p.lightColor.z = light.color.x, light.color.y, light.color.z
+    else
+        local s = CameraManager:getStarDir()
+        p.lightDir.x, p.lightDir.y, p.lightDir.z = s.x, s.y, s.z
+        p.lightColor.x, p.lightColor.y, p.lightColor.z = 1.5, 1.4, 1.2
+    end
+end
+
+--- The local nebulae into a fog pass's Params (light/fog_fill, light/fog_detail; include/nebula):
+--- the blobs nearest the eye (arrays are float lanes, 4 per vec4), where the eye sits in their
+--- noise, and how they look.
+---@param p ffi.cdata*
+---@param eye Position
+function RenderCoreSystem:packNebulae(p, eye)
+    local clouds = Config.render.spaceLight.nebulaClouds
+    packNoiseOrigin(p.nebulaOrigin, eye, clouds.cellScales[1])
+    packNoiseOrigin(p.nebulaDetail, eye, clouds.cellScales[2])
+    p.nebulaLook.x, p.nebulaLook.y = clouds.glow, clouds.gasOpacity
+    p.nebulaLook.z, p.nebulaLook.w = clouds.dustOpacity, clouds.dust
+    local blobs = self.settings.nebulaClouds and self.nebulaBlobs or nil
+    local nb = blobs and math.min(#blobs, 16) or 0
+    for i = 1, nb do
+        local b, k = blobs[i], (i - 1) * 4
+        p.blobPos[k], p.blobPos[k + 1], p.blobPos[k + 2], p.blobPos[k + 3] = b.x, b.y, b.z, b.density
+        p.blobRadii[k], p.blobRadii[k + 1], p.blobRadii[k + 2] = b.radii.x, b.radii.y, b.radii.z
+        p.blobColor[k], p.blobColor[k + 1], p.blobColor[k + 2] = b.color.x, b.color.y, b.color.z
+        local glow = b.glow or b.color
+        p.blobGlow[k], p.blobGlow[k + 1], p.blobGlow[k + 2] = glow.x, glow.y, glow.z
+    end
+    p.blobCount = nb
+    p.blobScatter, p.blobAmbient = clouds.scatter, clouds.ambient
+    p.blobSelfShadow, p.blobWisp = clouds.selfShadow, clouds.wispiness
+end
+
+--- The ion storms in `fogVolumes` into a fog pass's Params (light/fog_fill, light/fog_detail;
+--- include/storm): up to 4, camera-relative, with their look and the time they churn by.
+---@param p ffi.cdata*
+---@param eye Position
+function RenderCoreSystem:packStorms(p, eye)
+    local volumes = self.fogVolumes
+    local n = math.min(#volumes, 4)
+    for i = 1, n do
+        local v, b = volumes[i], (i - 1) * 4
+        p.storms[b], p.storms[b + 1], p.storms[b + 2], p.storms[b + 3] = v.x - eye.x, v.y - eye.y, v.z - eye.z, v.radius
+        p.stormLook[b], p.stormLook[b + 1], p.stormLook[b + 2] = v.depth, v.seed, v.flash
+        p.stormStrike[b], p.stormStrike[b + 1], p.stormStrike[b + 2] = v.sx - eye.x, v.sy - eye.y, v.sz - eye.z
+        p.stormStrike[b + 3] = v.reach
+    end
+    p.stormCount = n
+    p.stormSun = Config.render.spaceLight.fog.stormSun
+    local t, f = self.fogVolumeTint, self.fogVolumeFlash
+    p.stormTint.x, p.stormTint.y, p.stormTint.z = t[1], t[2], t[3]
+    p.lightningColor.x, p.lightningColor.y, p.lightningColor.z = f[1], f[2], f[3]
+    p.time = Engine:getTime() % 1000
+end
+
+--- The detail's targets at the downsampled resolution: this frame's (`dsBuffer0`, free until bloom)
+--- with the distance each texel's detail lies at, and the accumulated detail twice over (each
+--- frame's resolve blends with the frame before).
+---@return table
+function RenderCoreSystem:fogDetailTargets()
+    local w, h = self.dsResX, self.dsResY
+    local t = self.fogDetailTex
+    if t and t.w == w and t.h == h then return t end
+    t = { w = w, h = h, frame = 0, fresh = true,
+        dist = Tex2D.Create(w, h, TexFormat.R32F),
+        history = { Tex2D.Create(w, h, TexFormat.RGBA16F), Tex2D.Create(w, h, TexFormat.RGBA16F) } }
+    self.fogDetailTex = t
+    return t
+end
+
+--- The nebulae's and the storms' detail at the downsampled resolution (light/fog_detail): what the
+--- froxel grid can't hold of them (their filaments, rims, lanes and wisps), with the backdrop's
+--- terms from the grid's `sky` atlas, for the composite. Each frame marches at another depth
+--- in each step; light/fog_detail_resolve blends it with the frame before (reprojected, kept to
+--- what this frame's neighbourhood holds), so a still view converges to a smooth one. Returns
+--- the resolved detail.
+---@param depth any the linear depth view
+---@param sky Tex2D light/fog_integrate's outSky
+---@param eye Position
+---@return Tex2D
+function RenderCoreSystem:fogDetail(depth, sky, eye)
+    local targets = self:fogDetailTargets()
+    targets.frame = targets.frame + 1
+    local current = self.buffers[Enums.BufferName.dsBuffer0]
+    local light = self.directionalLights and self.directionalLights[1]
+
+    -- 1. This frame's detail, and how far away it lies
+    local desc = targets.marchTarget == current and targets.marchDesc
+    if not desc then
+        desc = RenderPassDesc.Create('Fog.detail')
+        desc:color(0, current:mipView(0), LoadOp.Clear, 0, 0, 0, 1)
+        desc:color(1, targets.dist:mipView(0), LoadOp.Clear, 0, 0, 0, 0)
+        targets.marchDesc, targets.marchTarget = desc, current
+    end
+    local pass = Renderer:beginPass(desc)
+    local shader = Cache.Shader('fullscreen_ray', 'light/fog_detail')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(
+        depth, Samplers.LinearClamp,                         -- texDepth
+        sky:mipView(0), Samplers.LinearClamp,                -- texSky
+        self.fogNoiseTex:view(), Samplers.LinearMipRepeat)   -- fogNoise
+    local p = allocParams(pass, shader, 'fog_detail')
+    packLight(p, light)
+    p.steps = self:fogQuality().detail or 0
+    local atlases = self.fogAtlas
+    p.grid.x, p.grid.y = atlases.x, atlases.y
+    -- Where along each step this frame marches (golden-ratio steps)
+    p.grid.z = (targets.frame * 0.6180339887) % 1.0
+    packOccluders(p, light and light.occluders)
+    self:packNebulae(p, eye)
+    self:packStorms(p, eye)
+    pass:drawFullscreen()
+    pass:finish()
+
+    -- 2. Blended with the frame before
+    local cur, prev = targets.frame % 2 + 1, (targets.frame + 1) % 2 + 1
+    pass = Renderer:beginPass(self:colorPassDesc('Fog.detailResolve', targets.history[cur], 0, false))
+    shader = Cache.Shader('fullscreen_ray', 'light/fog_detail_resolve')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(
+        current:mipView(0), Samplers.LinearClamp,               -- texCurrent
+        targets.dist:mipView(0), Samplers.LinearClamp,          -- texDist
+        targets.history[prev]:mipView(0), Samplers.LinearClamp) -- texHistory
+    p = allocParams(pass, shader, 'fog_detail_resolve')
+    local packed = self.fogHistoryPacked
+    local keep = 0
+    if packed and not targets.fresh then
+        for i = 0, 15 do p.prevViewProj[i] = packed[i] end
+        p.eyeMove.x, p.eyeMove.y, p.eyeMove.z = packed.x, packed.y, packed.z
+        keep = packed.keep > 0 and Config.render.spaceLight.fog.detailHistory or 0
+    end
+    p.eyeMove.w = keep
+    pass:drawFullscreen()
+    pass:finish()
+    targets.fresh = false
+    return targets.history[cur]
+end
+
+--- The space fog as a froxel grid (include/fog_grid): light/fog_fill puts the media in each
+--- froxel (the global haze with its nebula wisps, the local clouds' blobs, the ion storms in
+--- `fogVolumes`), lit by the star past the planets and the star's shadow map and by the nebula;
+--- light/fog_segment and light/fog_integrate accumulate them from the eye. The result is bound for every later pass
+--- (`Renderer:setFogGrid`): the composite and every translucent shader look up the fog at their
+--- own depth. Returns the backdrop's atlas (light/fog_integrate's outSky) for the composite.
+---@param eye Position
+---@return Tex2D
+function RenderCoreSystem:fogGrid(eye)
+    local atlases = self:fogAtlases()
+    local fog = Config.render.spaceLight.fog
+    local light = self.directionalLights and self.directionalLights[1]
+
+    -- 1. The media per froxel, blended with the previous frame's (the other atlas of the pair)
+    atlases.frame = atlases.frame + 1
+    local cur, prev = atlases.frame % 2 + 1, (atlases.frame + 1) % 2 + 1
+    local shadow = self:shadowView()
+    local noise = self.fogNoiseTex
+    local pass = Renderer:beginPass(atlases.fillDesc[cur])
+    local shader = Cache.Shader('fullscreen_ray', 'light/fog_fill')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(
+        shadow, Samplers.LinearClamp,                         -- texShadow
+        atlases.media[prev]:mipView(0), Samplers.LinearClamp, -- historyMedia
+        atlases.haze[prev]:mipView(0), Samplers.LinearClamp,  -- historyHaze
+        noise:view(), Samplers.LinearMipRepeat)                -- fogNoise
+    local p = allocParams(pass, shader, 'fog_fill')
+    packLight(p, light)
+    -- Where in its slice each froxel is sampled this frame (golden-ratio steps)
+    p.grid.x, p.grid.y, p.grid.z = atlases.x, atlases.y, (atlases.frame * 0.6180339887) % 1.0
+    -- At half rate the even and the odd slices take turns
+    p.grid.w = self:fogQuality().halfRate and atlases.frame % 2 or -1
+    self:packFogHistory(p, eye)
+    p.wispContrast = fog.wispContrast
+
+    -- Where the eye sits in the haze's noise
+    packNoiseOrigin(p.hazeOrigin, eye, fog.cellScale)
+    packOccluders(p, light and light.occluders)
+    -- The star's shadow map is of the first light (the star)
+    packShadow(p, self.shadowFrame)
+    self:packNebulae(p, eye)
+
+    -- The dust of the rings and belts round the eye (camera-relative)
+    local shadows = Config.render.spaceLight.shadows
+    local fields = self.dustFields
+    local nf = (shadows.shaftDust > 0 and fields) and math.min(#fields, 2) or 0
+    for i = 1, nf do
+        local f, k = fields[i], (i - 1) * 4
+        p.dustOrigin[k], p.dustOrigin[k + 1], p.dustOrigin[k + 2], p.dustOrigin[k + 3] = f.x, f.y, f.z, f.radius
+        p.dustAxis[k], p.dustAxis[k + 1], p.dustAxis[k + 2], p.dustAxis[k + 3] = f.nx, f.ny, f.nz, f.halfWidth
+    end
+    p.dustFieldCount = nf
+    p.shaftDust, p.dustAmbient = shadows.shaftDust, shadows.dustAmbient
+    p.dustPhaseMax = shadows.dustPhaseMax or 1e3
+    p.dustReach = shadows.cascades[#shadows.cascades]
+
+    self:packStorms(p, eye)
+    pass:drawFullscreen()
+    pass:finish()
+
+    -- 2. Accumulated within each group of slices (a row of tiles)...
+    pass = Renderer:beginPass(atlases.segmentDesc)
+    shader = Cache.Shader('fullscreen_ray', 'light/fog_segment')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(
+        atlases.media[cur]:mipView(0), Samplers.Point, -- texMedia
+        atlases.haze[cur]:mipView(0), Samplers.Point)  -- texHaze
+    p = allocParams(pass, shader, 'fog_segment')
+    p.grid.x, p.grid.y = atlases.x, atlases.y
+    pass:drawFullscreen()
+    pass:finish()
+
+    -- 3. ...then from the eye, the haze lit per view ray
+    pass = Renderer:beginPass(atlases.integrateDesc)
+    shader = Cache.Shader('fullscreen_ray', 'light/fog_integrate')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(
+        atlases.segment:mipView(0), Samplers.Point,     -- texSegment
+        atlases.segmentHaze:mipView(0), Samplers.Point) -- texSegmentHaze
+    p = allocParams(pass, shader, 'fog_integrate')
+    packLight(p, light)
+    p.grid.x, p.grid.y = atlases.x, atlases.y
+    pass:drawFullscreen()
+    pass:finish()
+
+    Renderer:setFogGrid(atlases.fog)
+    return atlases.sky
+end
+
+-- The noise the travel drive's gas is shaped with (light/travel_volume.glsl): 64^3 random lattice
+-- values in four independent channels, tiling.
+local function travelNoise(self)
+    if self.travelNoiseTex then return self.travelNoiseTex end
+    local ffi = require("ffi")
+    local n = 64 * 64 * 64 * 4
+    local bytes = ffi.new("uint8_t[?]", n)
+    local x = 0x9e3779b9
+    for i = 0, n - 1 do
+        -- xorshift32
+        x = bit.bxor(x, bit.lshift(x, 13))
+        x = bit.bxor(x, bit.rshift(x, 17))
+        x = bit.bxor(x, bit.lshift(x, 5))
+        bytes[i] = bit.band(x, 255)
+    end
+    local tex = Tex3D.Create(64, 64, 64, TexFormat.RGBA8)
+    tex:setDataBytes(Bytes.FromData(bytes, n), PixelFormat.RGBA, DataFormat.U8)
+    self.travelNoiseTex = tex
+    return tex
+end
+
+--- The quality the travel drive's gas is drawn at (Config.render.travelFx.sheath.volume.qualities,
+--- by `quality` or LTHEORY_GAS_QUALITY).
+---@return table
+function RenderCoreSystem:travelVolumeQuality()
+    local volume = Config.render.travelFx.sheath.volume
+    return volume.qualities[os.getenv('LTHEORY_GAS_QUALITY') or volume.quality] or volume.qualities.high
+end
+
+--- The travel drive's glow round the ships under way (`travelVolumes`): marched at a share of the
+--- resolution (the quality's `resolution`) into its own target, then the scene in buffer0 seen
+--- through it into buffer1 (the two swap) with a depth-aware upsample, so its wisps stay
+--- sharp against the hulls. With `temporal` the march alternates halves of a checkerboard between
+--- two targets, each keeping the other half from the frame before.
+function RenderCoreSystem:travelVolumesPass()
+    local q = self:travelVolumeQuality()
+    -- The drive trails near the eye (nz -1) are soft gas without fine detail: they are marched on
+    -- their own at a quarter of the ships' share of the resolution (`trailResolution` times
+    -- coarser), first, as they lie behind the ships that left them; then the ships' gas.
+    local trails, ships = self.travelTrailList or {}, self.travelShipList or {}
+    self.travelTrailList, self.travelShipList = trails, ships
+    for i = #trails, 1, -1 do trails[i] = nil end
+    for i = #ships, 1, -1 do ships[i] = nil end
+    for _, v in ipairs(self.travelVolumes) do
+        if v.nz == -1 then trails[#trails + 1] = v else ships[#ships + 1] = v end
+    end
+    -- Each marched into its own target (or nothing: a texel of clear space), then both put over the
+    -- picture in one pass (light/drive_gas_apply).
+    local none = self.travelNoGas
+    if not none then
+        none = Tex2D.Create(1, 1, TexFormat.RGBA16F)
+        none:clear(0, 0, 0, 1)
+        self.travelNoGas = none
+    end
+    local trailTarget = #trails > 0
+        and self:travelVolumesMarch(trails, q, q.resolution * (q.trailResolution or 2), 'trail', 'TravelTrails')
+        or none
+    local shipTarget = #ships > 0 and self:travelVolumesMarch(ships, q, q.resolution, 'ship', 'TravelVolumes') or none
+
+    local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
+    local scene = self.buffers[Enums.BufferName.buffer0]
+    local out = self.buffers[Enums.BufferName.buffer1]
+    local pass = Renderer:beginPass(self:colorPassDesc('TravelVolumes.apply', out, 0, false))
+    pass:setPipeline(Pipelines.get(Cache.Shader('fullscreen_ray', 'light/drive_gas_apply'), FullscreenState))
+    pass:setInputs(
+        scene:mipView(0), Samplers.LinearClamp,       -- texScene
+        depth, Samplers.LinearClamp,                  -- texDepth
+        shipTarget:mipView(0), Samplers.LinearClamp,  -- texGas
+        trailTarget:mipView(0), Samplers.LinearClamp) -- texTrails
+    pass:drawFullscreen()
+    pass:finish()
+    self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer1] = out, scene
+end
+
+--- Marches `volumes` into their own target, `divisor` times coarser than the screen (its pair of
+--- targets kept under `key`); the target.
+---@param volumes table[]
+---@param q table The gas's quality
+---@param divisor number
+---@param key string
+---@param label string The passes' name
+function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label)
+    local eye = CameraManager:getEye()
+    local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
+    local w = math.max(1, math.floor(self.ssResX / divisor))
+    local h = math.max(1, math.floor(self.ssResY / divisor))
+    self.travelVolumeTargets = self.travelVolumeTargets or {}
+    local targets = self.travelVolumeTargets[key]
+    if not targets or targets.w ~= w or targets.h ~= h then
+        targets = { w = w, h = h, Tex2D.Create(w, h, TexFormat.RGBA16F), Tex2D.Create(w, h, TexFormat.RGBA16F),
+            current = 1, frame = 0 }
+        targets[1]:clear(0, 0, 0, 1)
+        targets[2]:clear(0, 0, 0, 1)
+        self.travelVolumeTargets[key] = targets
+    end
+    targets.frame = targets.frame + 1
+    -- With `temporal` the march writes the other target each frame and reads the last one; without,
+    -- it keeps to one, and the other (never read then) is bound in its place.
+    if q.temporal then targets.current = 3 - targets.current end
+    local target, prev = targets[targets.current], targets[3 - targets.current]
+
+    local pass = Renderer:beginPass(self:colorPassDesc(label .. '.march', target, 0, false))
+    local shader = Cache.Shader('fullscreen_ray', 'light/travel_volume')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    local HullFieldAtlas = require("Shared.Helpers.HullFieldAtlas")
+    pass:setInputs(depth, Samplers.LinearClamp,              -- texDepth
+        HullFieldAtlas.upload():view(), Samplers.LinearClamp, -- fieldAtlas
+        travelNoise(self):view(), Samplers.LinearRepeat,      -- noiseTex
+        prev:mipView(0), Samplers.Point)                      -- prevVolume
+    local p = allocParams(pass, shader, 'travelVolumes')
+    local n = math.min(#volumes, 12)
+    for i = 1, n do
+        local v, b = volumes[i], (i - 1) * 4
+        p.hullPos[b], p.hullPos[b + 1], p.hullPos[b + 2], p.hullPos[b + 3] = v.x - eye.x, v.y - eye.y, v.z - eye.z, v.scale
+        p.hullFwd[b], p.hullFwd[b + 1], p.hullFwd[b + 2], p.hullFwd[b + 3] = v.fx, v.fy, v.fz, v.seed
+        p.hullUp[b], p.hullUp[b + 1], p.hullUp[b + 2], p.hullUp[b + 3] = v.ux, v.uy, v.uz, v.steps
+        p.hullSpan[b], p.hullSpan[b + 1], p.hullSpan[b + 2], p.hullSpan[b + 3] = v.middle, v.length, v.radius, v.nz
+        p.fieldLo[b], p.fieldLo[b + 1], p.fieldLo[b + 2], p.fieldLo[b + 3] = v.lo[1], v.lo[2], v.lo[3], v.centerX
+        p.fieldHi[b], p.fieldHi[b + 1], p.fieldHi[b + 2], p.fieldHi[b + 3] = v.hi[1], v.hi[2], v.hi[3], v.centerY
+        p.fieldSlot[b], p.fieldSlot[b + 1], p.fieldSlot[b + 2], p.fieldSlot[b + 3] = v.slotX, v.slotY, v.nx, v.ny
+        p.volumeLook[b], p.volumeLook[b + 1], p.volumeLook[b + 2], p.volumeLook[b + 3] = v.strength, v.stretch, v.dissolve, v.ball
+        p.volumeShape[b], p.volumeShape[b + 1], p.volumeShape[b + 2] = v.size or 0.5, v.density or 1, v.tubeRadius or 0
+    end
+    p.volumeCount = n
+    p.time = Engine:getTime() % 1000
+    p.style = self.travelVolumeStyle
+    p.debug = os.getenv('LTHEORY_GAS_DEBUG') == '1' and 1 or 0
+    p.march.x, p.march.y, p.march.z = q.stepRadii, q.skip, q.temporal and (targets.frame % 2) or -1
+    p.atlasSize.x, p.atlasSize.y, p.atlasSize.z = HullFieldAtlas.size()
+    local fields = self.travelVolumeFields
+    p.fieldRange.x, p.fieldRange.y = fields.low, fields.span
+    local residual = Config.render.travelFx.sheath.volume.residual
+    p.march.w, p.fieldRange.z = residual.length, residual.density
+    -- The structure of space the drive trails light up, anchored to the world: the eye's place in
+    -- its cells, wrapped to the noise texture's period (in double precision here, so it holds
+    -- anywhere in a system).
+    local cell = Config.render.travelFx.sheath.paths.cell
+    p.space.x, p.space.y, p.space.z = (eye.x / cell) % 64, (eye.y / cell) % 64, (eye.z / cell) % 64
+    p.space.w = 1 / cell
+    pass:drawFullscreen()
+    pass:finish()
+
+    return target
+end
+
+--- Screen-space god rays: the light round the star that nothing blocks,
+--- marched toward the star on screen (dsBuffer1, free until bloom), added to
+--- the scene in buffer0.
+function RenderCoreSystem:godRays()
+    local light = self.directionalLights and self.directionalLights[1]
+    if not (light and light.distance) then return end
+
+    -- Nothing to do unless the star is near the screen (the shaders' godRayFade:
+    -- in front of the camera and within half a screen of its edge)
+    local toStar = Vec3f(-light.dir.x, -light.dir.y, -light.dir.z)
+    local ndcX, ndcY, along = CameraManager:projectDirection(toStar, self.resX / self.resY)
+    if along < 0.05 or math.max(math.abs(ndcX), math.abs(ndcY)) >= 2 then return end
+
+    local raysBuf = self.buffers[Enums.BufferName.dsBuffer1]
+    local scene = self.buffers[Enums.BufferName.buffer0]
+    local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
+
+    local rays = Config.render.spaceLight.godRays
+
+    -- 1. The march toward the star, gathering the unblocked light round it
+    local pass = Renderer:beginPass(self:colorPassDesc('GodRays.march', raysBuf, 0, false))
+    local shader = Cache.Shader('fullscreen_ray', 'light/godray_march')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(scene:mipView(0), Samplers.LinearClamp, depth, Samplers.LinearClamp)
+    local p = allocParams(pass, shader, 'godray_march')
+    p.starDistance, p.starRadius = light.distance, light.radius or 0
+    p.glowPower, p.sourceCap = rays.glowPower, rays.sourceCap
+    p.reach, p.decay = rays.reach, rays.decay
+    pass:drawFullscreen()
+    pass:finish()
+
+    -- 2. Onto the scene
+    pass = Renderer:beginPass(self:colorPassDesc('GodRays.apply', scene, 0, false))
+    shader = Cache.Shader('fullscreen_ray', 'light/godray_apply')
+    pass:setPipeline(Pipelines.get(shader, FullscreenAdditive))
+    pass:setInputs(raysBuf:mipView(0), Samplers.LinearClamp)
+    p = allocParams(pass, shader, 'godray_apply')
+    p.tint.x, p.tint.y, p.tint.z = rays.strength, rays.strength, rays.strength
+    pass:drawFullscreen()
+    pass:finish()
 end
 
 function RenderCoreSystem:bloom(radius)
@@ -823,12 +2033,7 @@ function RenderCoreSystem:bloom(radius)
         local pass = Renderer:beginPass(self:colorPassDesc('Post.bloompre', A, 0, false))
         pass:setPipeline(Pipelines.get(shader, FullscreenState))
         pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0), Samplers.LinearClamp)
-        local T = paramsTypes['bloompre']
-        if not T then
-            T = shader:blockType('Params')
-            paramsTypes['bloompre'] = T
-        end
-        local p = pass:alloc(T)
+        local p = allocParams(pass, shader, 'bloompre')
         p.size.x, p.size.y = self.resX, self.resY
         pass:drawFullscreen()
         pass:finish()
@@ -848,12 +2053,7 @@ function RenderCoreSystem:blur(dst, src, dx, dy, radius, variance)
     local pass = Renderer:beginPass(self:colorPassDesc('Post.blur', dst, 0, false))
     pass:setPipeline(Pipelines.get(shader, FullscreenState))
     pass:setInputs(src:mipView(0), Samplers.LinearClamp)
-    local T = paramsTypes['blur']
-    if not T then
-        T = shader:blockType('Params')
-        paramsTypes['blur'] = T
-    end
-    local p = pass:alloc(T)
+    local p = allocParams(pass, shader, 'blur')
     p.variance = variance
     p.dir.x, p.dir.y = dx, dy
     p.size.x, p.size.y = size.x, size.y
@@ -916,7 +2116,7 @@ end
 --- `motionFx.travelDrive` or its blink is above 0.
 function RenderCoreSystem:travelDrive()
     local fx = self.motionFx
-    if fx.travelDrive <= 0 and fx.travelFlash <= 0 then return end
+    if fx.travelDrive <= 0 and fx.travelFlash <= 0 and fx.travelCharge <= 0 then return end
     self:applyFilter('traveldrive', function(p)
         p.intensity = fx.travelDrive
         p.driveSpeed = fx.driveSpeed
@@ -926,7 +2126,33 @@ function RenderCoreSystem:travelDrive()
         p.ringRadius = fx.ringRadius
         p.flash = fx.travelFlash
         p.ringDistance = fx.ringDistance
+        p.charge = fx.travelCharge
+        local tc = Config.render.speedFeel.travelDrive
+        if fx.firstPerson then
+            p.style = 0
+            p.fpStyle = tonumber(os.getenv('LTHEORY_WARP_FP_STYLE')) or Config.render.speedFeel.firstPerson.warpStyle
+        else
+            p.style = tonumber(os.getenv('LTHEORY_WARP_STYLE')) or tc.warpStyle
+            p.fpStyle = 0
+        end
+        -- In third person space bends gently round the ship, not across the whole view.
+        p.warp = fx.travelDrive * math.max(0, math.min(1, (fx.driveSpeed - 2) / tc.warpFullMult))
+            * (fx.firstPerson and 1 or Config.render.speedFeel.thirdPerson.warp)
     end, self.buffers[Enums.BufferName.zBufferL]:mipView(0))
+end
+
+--- Sensor interference (filter/interference.glsl): torn rows, split colours, static and the
+--- lightning's flash over the finished picture, the HUD with it. Runs only while
+--- `motionFx.interference` or its flash is above 0.
+function RenderCoreSystem:interference()
+    local fx = self.motionFx
+    if fx.interference <= 0 and fx.interferenceFlash <= 0 then return end
+    self:applyFilter('interference', function(p)
+        p.strength = math.min(1, fx.interference)
+        p.flash = fx.interferenceFlash
+        p.time = Engine:getTime() % 1000
+        p.aspect = self.resX / self.resY
+    end)
 end
 
 --- Auto-exposure measurement (render API v2, S8). Resolves the readback that
@@ -1049,6 +2275,7 @@ function RenderCoreSystem:tonemap(dt)
 
     local settings = self.postSettings.tonemap
     local exposure = settings.exposure
+    if self.photoFx.active then exposure = exposure * self.photoFx.exposure end
 
     -- Space-game optimized auto-exposure: extremely stable, ignores bright stars/sun, very slow adaptation
     if settings.autoExpose.enable then
@@ -1126,6 +2353,7 @@ end
 function RenderCoreSystem:vignette()
     local settings = self.postSettings.vignette
     local strength = settings.enable and settings.strength or 0
+    if self.photoFx.active and self.photoFx.vignette then strength = self.photoFx.vignette end
     -- The speed part is round (the setting's darkens per axis: squarish)
     local round = math.min(1, self.motionFx.vignette)
     if strength <= 0 and round <= 0 then return end
@@ -1160,23 +2388,10 @@ function RenderCoreSystem:colorgrade()
     if not self.postSettings.colorgrade.enable then return end
 
     local settings = self.postSettings.colorgrade
+    local mode = settings.mode
+    if self.photoFx.active and self.photoFx.grade then mode = self.photoFx.grade end
 
-    local modeId = 0
-    if settings.mode == Enums.ColorGrades.Neutral then
-        modeId = 0
-    elseif settings.mode == Enums.ColorGrades.Cinematic then
-        modeId = 1
-    elseif settings.mode == Enums.ColorGrades.Space then
-        modeId = 2
-    elseif settings.mode == Enums.ColorGrades.Warm then
-        modeId = 3
-    elseif settings.mode == Enums.ColorGrades.Cool then
-        modeId = 4
-    elseif settings.mode == Enums.ColorGrades.Vibrant then
-        modeId = 5
-    elseif settings.mode == Enums.ColorGrades.Bleach then
-        modeId = 6
-    end
+    local modeId = COLOR_GRADE_IDS[mode] or 0
 
     self:applyFilter('colorgrade', function(p)
         p.mode = modeId
@@ -1193,6 +2408,102 @@ function RenderCoreSystem:colorgrade()
     end)
 end
 
+--- Depth of field (`photoFx.dof`): buffer0 blurred by its distance from the
+--- focus (filter/dof), at the scene's resolution, into buffer2; the two swap.
+function RenderCoreSystem:depthOfField()
+    local fx = self.photoFx
+    -- The settings are in pixels of the screen; the scene may be supersampled
+    local ss = self.ssResY / self.resY
+    local target = self.buffers[Enums.BufferName.buffer2]
+    local pass = Renderer:beginPass(self:colorPassDesc('Post.dof', target, 0, false))
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/dof')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(
+        self.buffers[Enums.BufferName.buffer0]:mipView(0), Samplers.LinearClamp,
+        self.buffers[Enums.BufferName.zBufferL]:mipView(0), Samplers.Point)
+    local p = allocParams(pass, shader, 'dof')
+    p.size.x, p.size.y = self.ssResX, self.ssResY
+    p.focus = fx.focus
+    p.aperture = fx.aperture * ss
+    p.maxRadius = fx.maxBlur * ss
+    p.nearScale = Config.render.photo.dof.nearScale
+    pass:drawFullscreen()
+    pass:finish()
+    self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer2] =
+        self.buffers[Enums.BufferName.buffer2], self.buffers[Enums.BufferName.buffer0]
+end
+
+--- Film grain and letterbox bars (`photoFx`), last in the chain.
+function RenderCoreSystem:film()
+    local fx = self.photoFx
+    if not fx.active or (fx.grain <= 0 and fx.letterbox <= 0) then return end
+    self:applyFilter('film', function(p)
+        p.size.x, p.size.y = self.resX, self.resY
+        p.grain = fx.grain
+        -- The grain keeps its size on screen in a hi-res shot
+        p.grainSize = Config.render.photo.grainSize * self.shotScale
+        p.letterbox = fx.letterbox
+        p.seed = (Engine:getTime() * 7.31) % 61
+    end)
+end
+
+--- The look of photos and cinematic shots on top of the post settings: a
+--- table its owner changes in place (see `registerVars` for the fields).
+---@return table
+function RenderCoreSystem:getPhotoFx()
+    return self.photoFx
+end
+
+--- Save the next frame at `scale` times the window's resolution to `path`
+--- (PNG), as drawn. The scale is lowered to what fits the texture limit. The
+--- frame renders the scene without supersampling, and the buffers are made
+--- for it and back after it, so the frame takes longer.
+---@param path string
+---@param scale integer 2 or more
+---@param done fun(path: string, width: integer, height: integer)|nil called once it is saved
+function RenderCoreSystem:requestHiResShot(path, scale, done)
+    self.hiResShot = { path = path, scale = scale, done = done }
+end
+
+---@return boolean pending a hi-res shot will be taken on the next frame
+function RenderCoreSystem:isHiResShotPending()
+    return self.hiResShot ~= nil
+end
+
+--- The largest scale up to `scale` at which a window of `rx` x `ry` fits the
+--- texture limit (1: none does).
+---@param rx integer
+---@param ry integer
+---@param scale integer
+---@return integer
+function RenderCoreSystem:fittingShotScale(rx, ry, scale)
+    scale = math.floor(scale or 1)
+    while scale > 1 and math.max(rx, ry) * scale > MAX_TEXTURE_DIMENSION do
+        scale = scale - 1
+    end
+    return math.max(1, scale)
+end
+
+--- Save the frame just drawn, the finished image in buffer0, for the pending hi-res shot.
+function RenderCoreSystem:saveHiResShot()
+    local shot = self.hiResShot
+    self.hiResShot = nil
+    if not shot then return end
+    -- The buffers keep their first row at the bottom (the window is y-up), a
+    -- PNG at the top: turn the image over into buffer2, then save that.
+    local flipped = self.buffers[Enums.BufferName.buffer2]
+    local pass = Renderer:beginPass(self:colorPassDesc('Shot.flip', flipped, 0, false))
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/flip_y')
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(0), Samplers.Point)
+    pass:drawFullscreen()
+    pass:finish()
+    Renderer:sync()
+    flipped:save(shot.path)
+    Log.Info('Hi-res screenshot (%dx%d) saved to <%s>', self.resX, self.resY, shot.path)
+    if shot.done then shot.done(shot.path, self.resX, self.resY) end
+end
+
 --- Draw the final image over the whole window. The `fullscreen_ndc` quad has
 --- uv.y = 0 at the bottom row, which is how the window is y-up in GL: no flip
 --- is needed (the old y-down flipped rectangle did exactly this).
@@ -1204,7 +2515,9 @@ function RenderCoreSystem:present(pass)
     -- pixel. (A linear filter at texel centres is a copy only up to the rounding of the
     -- interpolated uv, which differs between GL and wgpu: GL blurred every pixel a little,
     -- and let a NaN texel poison its neighbours.)
-    pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0), Samplers.Point)
+    -- On a hi-res shot's frame the image is larger than the window: filter it down.
+    local sampler = self.shotFrame and Samplers.LinearClamp or Samplers.Point
+    pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(self.level or 0), sampler)
     pass:drawFullscreen()
 end
 

@@ -10,6 +10,9 @@ local ShipKinds           = require("Shared.Definitions.ShipKindDefs")
 local ArmamentRecipes     = require("Shared.Definitions.ArmamentRecipeDefs")
 local HullStyles          = require("Shared.Definitions.HullStyleDefs")
 local OreField            = require("Shared.Helpers.OreField")
+local SaveKeys            = require("Core.Save.SaveKeys")
+local SaveArchetypes      = require("Core.Save.SaveArchetypes")
+local FrameScheduler      = require("Shared.Tools.FrameScheduler")
 local Economy             = require("Modules.Economy.Components")
 local EconomySetup        = require("Modules.Economy.Managers.EconomySetup")
 local AccountManager      = require("Modules.Economy.Managers.AccountManager")
@@ -24,8 +27,12 @@ local _                   = require("Modules.Projects") -- projects run where th
 local CoreComponents      = require("Modules.Core.Components")
 local InventoryManager    = require("Modules.Economy.Managers.InventoryManager")
 local WreckSystem         = require("Modules.Salvage.Systems.WreckSystem")
+local DestructionSystem   = require("Modules.Salvage.Systems.DestructionSystem")
 local Salvage             = require("Modules.Salvage.Components")
+local Drones              = require("Modules.Drones")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
+local LossRecords         = require("Modules.Salvage.Managers.LossRecords")
+local WorldEvents         = require("Shared.Helpers.WorldEvents")
 local _                   = require("Modules.People.Systems")
 
 -- Design: doc/script/spawning.md
@@ -64,9 +71,10 @@ local _                   = require("Modules.People.Systems")
 ---`ArmedShipBuilder`, run by the scene's weapons) and rocks by `OreField`; the spawner keeps them, so
 ---`clear` takes them all down with the scene. A new ship becomes an agent after the next physics step
 ---(at PostSim), when its body is in the query index navigation reads. A ship whose hull is destroyed
----is taken out of the scene `wreckS` later (its death explosion is taken from its body first): its
----jobs end, its weapons and construct go, its crew are left without a post (`CrewSystem`), and its
----wreck stays (`WreckSystem`).
+---is taken out of the scene `wreckS` later, and not before its death is over (`DestructionSystem`:
+---its last seconds and final blast, taken from its body): its jobs end, its weapons and construct go,
+---its crew are left without a post (`CrewSystem`), and its wreck stays (`WreckSystem`), with the
+---debris field it broke into if it broke up.
 ---@class SpawnerSystem
 local SpawnerSystem = Class("SpawnerSystem", function(self)
     self:registerVars()
@@ -78,6 +86,8 @@ function SpawnerSystem:registerVars()
     self.rng = RNG.FromTime()
     -- A station's radius, in metres, unless its spawn names another.
     self.stationRadiusM = 3000
+    -- The drone bay a faction's station carries (`DroneBayComponent` spec); nil for none.
+    self.stationDrones = { kind = "Strike", capacity = 3, rangeM = 25000 }
     -- A station's hull strength: a frigate's is 10000 and a fighter's 600, so the stray shots of the
     -- fights round it chip at a station but only a siege destroys it.
     self.stationHullHealth = 250000
@@ -111,6 +121,8 @@ function SpawnerSystem:reset()
     self.agents = {}
     ---@type Entity[]
     self.rocks = {}
+    -- The specs of its ore fields, in the order they were made (`spawnOreField`).
+    self.fields = {}
     ---@type SpawnedFaction[]
     self.factions = {}
     self.pending = {}
@@ -321,7 +333,8 @@ function SpawnerSystem:factionEntryOf(leader)
     return nil
 end
 
----A station of an economic kind, with its production, market, credits and stock.
+---A station of an economic kind, with its production, market, credits and stock. In a task (New
+---Game's), the frames are drawn between the steps of its build (`FrameScheduler:checkpoint`).
 ---@param spec { kind: string, position: Position, name: string|nil, seed: integer|nil, radiusM: number|nil, owner: Entity|nil, hullHealth: number|nil }
 ---@return Entity station
 function SpawnerSystem:spawnStation(spec)
@@ -337,8 +350,10 @@ function SpawnerSystem:spawnStation(spec)
             generation = HullStyles.stationGenerationOf(style, spec.kind) },
     })
     -- The generator scales a mesh of its own size: the body is rescaled to the radius asked for.
+    FrameScheduler:checkpoint()
     local body = handle.rigidBody
     body:setScale(body:getScale() * radius / body:getBoundingRadius())
+    FrameScheduler:checkpoint()
     local health = handle.root:get(CoreComponents.Health)
     if health then
         health:setMaxHealth(spec.hullHealth or self.stationHullHealth)
@@ -349,10 +364,14 @@ function SpawnerSystem:spawnStation(spec)
     if spec.owner then
         handle.root:add(Economy.Ownership(spec.owner.id))
         FactionManager:enlist(handle.root)
+        -- A faction's station defends itself with drones (`DroneSystem`; near the camera only).
+        if self.stationDrones then handle.root:add(Drones.Components.DroneBay(self.stationDrones)) end
         local entry = self:factionEntryOf(spec.owner)
         if entry then entry.stations[#entry.stations + 1] = handle.root end
     end
     self.stations[#self.stations + 1] = { entity = handle.root, handle = handle, name = name, kind = spec.kind }
+    -- A save rebuilds it from its seed, kind and owner's style (`Modules/Spawning/Save.lua`).
+    SaveArchetypes.mark(handle.root, "spawner.station")
     self:announce(handle.root, name, "station")
     return handle.root
 end
@@ -362,12 +381,21 @@ end
 ---@return Entity[] rocks
 function SpawnerSystem:spawnOreField(spec)
     assert(self.world, "SpawnerSystem:spawnOreField: no scene attached")
-    local rocks = OreField.build(self.world, RNG.Create(spec.seed or self.rng:get31()), {
+    local seed = spec.seed or self.rng:get31()
+    local item = spec.item or Items.RawMaterials.IronOre
+    local rocks = OreField.build(self.world, RNG.Create(seed), {
         centre = spec.centre, halfExtent = spec.halfExtent, count = spec.count,
         minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap,
-        item = spec.item or Items.RawMaterials.IronOre, quantity = spec.quantity, regrowPerSecond = spec.regrowPerSecond,
+        item = item, quantity = spec.quantity, regrowPerSecond = spec.regrowPerSecond,
     })
-    for _, rock in ipairs(rocks) do
+    -- A field is made again from its spec when a save loads: its rocks get the same keys.
+    local field = #self.fields + 1
+    local c = spec.centre
+    self.fields[field] = { centre = { c.x, c.y, c.z }, halfExtent = spec.halfExtent, count = spec.count,
+        minRadius = spec.minRadius, maxRadius = spec.maxRadius, gap = spec.gap, item = item.id, quantity = spec.quantity,
+        regrowPerSecond = spec.regrowPerSecond, seed = seed }
+    for i, rock in ipairs(rocks) do
+        SaveKeys.assign(rock, string.format("ore:%d:%d", field, i))
         self.rocks[#self.rocks + 1] = rock
         self:announce(rock, nil, "rock")
     end
@@ -398,6 +426,21 @@ function SpawnerSystem:buildHull(kind, spec, name)
     local style = HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
     config.generation = HullStyles.generationOf(style, kind.name)
     local seed = spec.seed or self:designSeed(spec.owner, kind)
+    local team = spec.owner and FactionManager:teamOf(spec.owner) or FactionManager.INDEPENDENT_TEAM
+    local handle, battery = self:constructHull(kind, config, seed, name, team)
+    return handle, battery, seed, config
+end
+
+---Builds a hull (`buildHull`) from its design: its kind, its config (size, flight profile, style), its
+---seed and its name, which picks its loadout. An armed kind's weapons fire for `team`. A styled hull
+---whose mounts don't build falls back to the legacy hull (`config.generation` is then nil).
+---@param kind ShipKindDefinition
+---@param config table
+---@param seed integer
+---@param name string
+---@param team string
+---@return table handle, WeaponBattery|nil battery
+function SpawnerSystem:constructHull(kind, config, seed, name, team)
     local weaponCombat = self.hooks.weaponCombat
     if kind.armed and weaponCombat then
         local function build()
@@ -419,13 +462,13 @@ function SpawnerSystem:buildHull(kind, spec, name)
         if ok and construction then
             local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
             local battery = weaponCombat:addBattery(WeaponBattery(construction, {
-                name = name, aiActive = true, team = spec.owner and FactionManager:teamOf(spec.owner) or FactionManager.INDEPENDENT_TEAM,
+                name = name, aiActive = true, team = team,
             }))
-            return construction.shipHandle, battery, seed, config
+            return construction.shipHandle, battery
         end
         Log.Warn("[Spawner] %s flies unarmed: %s", name, tostring(construction))
     end
-    return self.constructs:createShip({ seed = seed, shipType = Enums.ShipType.Fighter, config = config }), nil, seed, config
+    return self.constructs:createShip({ seed = seed, shipType = Enums.ShipType.Fighter, config = config }), nil
 end
 
 ---An AI ship of a kind (`ShipKindDefs`), manned by a crew of its kind's roles, which becomes an agent
@@ -442,6 +485,7 @@ function SpawnerSystem:spawnAgent(spec)
     local kind = assert(ShipKinds[spec.kind], "SpawnerSystem: no ship kind " .. tostring(spec.kind))
     local name = spec.name or self:nextName(kind.name)
     local handle, battery, seed, hullConfig = self:buildHull(kind, spec, name)
+    FrameScheduler:checkpoint()
     local ship = handle.root
     if not ship:get(ConstructComponents.TravelDrive) then ship:add(ConstructComponents.TravelDrive()) end
     if not ship:get(ConstructComponents.ControlInput) then ship:add(ConstructComponents.ControlInput()) end
@@ -474,6 +518,8 @@ function SpawnerSystem:spawnAgent(spec)
         ship:add(Factions.Doctrine(kind.doctrine))
         ship:add(Factions.CombatTactics(kind.doctrine))
     end
+    -- A carrier's drones, launched at hostiles near it (`DroneSystem`).
+    if kind.droneBay then ship:add(Drones.Components.DroneBay(kind.droneBay)) end
     local health = kind.hullHealth and ship:get(CoreComponents.Health)
     if health then
         health:setMaxHealth(kind.hullHealth)
@@ -487,6 +533,8 @@ function SpawnerSystem:spawnAgent(spec)
     end
     self.agents[#self.agents + 1] = { entity = ship, handle = handle, name = name, kind = spec.kind, battery = battery, seed = seed,
         generation = hullConfig.generation, hull = hullConfig.hull }
+    -- A save rebuilds its hull from its kind, seed, owner's style and name (`Modules/Spawning/Save.lua`).
+    SaveArchetypes.mark(ship, "spawner.ship")
     if spec.economy ~= false then
         self.pending[#self.pending + 1] = { entity = ship, kind = spec.kind, name = name, owner = owner }
     end
@@ -557,7 +605,8 @@ function SpawnerSystem:removeWrecks(dt)
         local health = alive and entity:get(CoreComponents.Health)
         if alive and health and health:isDestroyed() then
             ship.wreckFor = (ship.wreckFor or 0) + dt
-            if ship.wreckFor >= self.wreckS then
+            -- Not before its death is over (its last seconds and final blast, `DestructionSystem`).
+            if ship.wreckFor >= self.wreckS and not DestructionSystem:isDying(entity) then
                 self:removeShip(ship)
                 alive = false
             end
@@ -593,6 +642,9 @@ end
 function SpawnerSystem:loseStation(station)
     local entity = station.entity
     Log.Debug("[Spawner] station %s was destroyed", station.name)
+    -- Its death plays out on its hull (it burns out), whatever destroyed it; once only.
+    DestructionSystem:begin(entity)
+    WorldEvents:report("StationLost", { station = entity, faction = FactionManager:factionOf(entity) })
     local DockingComponents = require("Modules.Docking.Components")
     -- Collected first: releasing a docking removes the component the view walks.
     local docked = {}
@@ -648,7 +700,10 @@ function SpawnerSystem:removeShip(ship)
     local entity = ship.entity
     require("Modules.Presence").DormantShips:wake(entity)
     Log.Debug("[Spawner] %s was destroyed", ship.name)
-    require("Modules.People.Systems.CrewSystem"):creditKill(entity)
+    local CrewSystem = require("Modules.People.Systems.CrewSystem")
+    -- Read before the kill is credited (which forgets the attacker) and the job ended.
+    local record = LossRecords.of(entity, ship.name, ship.kind, CrewSystem.lastAttacker[entity.id])
+    CrewSystem:creditKill(entity)
     local body = entity:get(PhysicsComponents.RigidBody):getRigidBody()
     local p, v = body:getPos(), body:getVelocity()
     local cargo = {}
@@ -657,11 +712,14 @@ function SpawnerSystem:removeShip(ship)
         local quantity = InventoryManager:count(inventory, itemId)
         if quantity > 0 then cargo[itemId] = quantity end
     end
+    -- The loss is told before its wreck is made, the order they happen in.
+    WorldEvents:report("ShipLost", { ship = entity, record = record })
     local burning = entity:get(Salvage.Burning)
     WreckSystem:wreck({ kind = ship.kind, seed = ship.seed, generation = ship.generation, hull = ship.hull,
         burnUntil = burning and burning:getUntil(),
         name = ship.name, position = Position(p.x, p.y, p.z),
-        velocity = Vec3d(v.x, v.y, v.z), rotation = body:getRot(), cargo = cargo })
+        velocity = Vec3d(v.x, v.y, v.z), rotation = body:getRot(), cargo = cargo,
+        field = DestructionSystem:takeField(entity), record = record })
     FactionSystems.CombatAgent:release(entity)
     local agent = PeopleManager:commandOf(entity, Economy.EconomyAgent)
     if agent then EconomySystems.EconomyAgent:endJob(agent) end
@@ -726,8 +784,10 @@ local function scaled(count, density)
 end
 
 ---Builds the star system's planned economy (`EconomyLayoutComponent`, from its generation) into the
----scene: the factions, each with a leader that owns its stations and ships, the stations, the ore
----fields, and the ships, their numbers scaled by `density` (1 as planned, 0 none).
+---scene: the factions, each with a leader that owns its stations and ships, and their relations to
+---each other where the plan has them (a history's), the stations, the ore fields, and the ships, their
+---numbers scaled by `density` (1 as planned, 0 none). Run in a task (New Game's), it lets the frames
+---be drawn between one station or ship and the next (`FrameScheduler:checkpoint`).
 ---@param planets Entity[] The system's planets
 ---@param density number|nil
 ---@return boolean populated False without a layout, planets or density
@@ -740,21 +800,44 @@ function SpawnerSystem:populate(planets, density)
     local layout = layoutCmp:getLayout()
     planets = byOrbit(planets)
 
-    for _, plan in ipairs(layout.factions) do
+    local planned = {}
+    for i, plan in ipairs(layout.factions) do
         local rng = RNG.Create(plan.seed)
-        local _, leader = self:spawnFaction({ type = plan.type, seed = plan.seed })
+        local faction, leader = self:spawnFaction({ type = plan.type, name = plan.name, seed = plan.seed, credits = plan.credits })
+        planned[i] = faction
         local stations = {}
         for _, place in ipairs(plan.stations) do
             stations[#stations + 1] = self:spawnStation({ kind = place.kind, position = positionOf(planets, place), owner = leader, seed = rng:get31() })
+            FrameScheduler:checkpoint()
         end
+        -- A faction without stations gathers its ships at its place, round it.
+        local gather = #stations == 0 and plan.place and positionOf(planets, plan.place)
+        local spread = ScaleConfig:toGameUnits(8e3, "starSystem")
         local index = 0
         for _, ships in ipairs({ { "Hauler", plan.haulers }, { "Miner", plan.miners }, { "Fighter", plan.fighters } }) do
             for _ = 1, scaled(ships[2] or 0, density) do
                 index = index + 1
-                local station = stations[(index - 1) % #stations + 1]
-                self:spawnAgent({ kind = ships[1], position = self:besideStation(station, index), owner = leader,
-                    seed = self:designSeed(leader, ShipKinds[ships[1]], rng) })
+                local position
+                if #stations > 0 then
+                    position = self:besideStation(stations[(index - 1) % #stations + 1], index)
+                elseif gather then
+                    local angle = index * 2.39996
+                    position = Position(gather.x + math.cos(angle) * spread, gather.y, gather.z + math.sin(angle) * spread)
+                end
+                if position then
+                    self:spawnAgent({ kind = ships[1], position = position, owner = leader,
+                        seed = self:designSeed(leader, ShipKinds[ships[1]], rng) })
+                    FrameScheduler:checkpoint()
+                end
             end
+        end
+    end
+    -- Relations between the planned factions (a history's), both ways; the rest stay as made.
+    for _, r in ipairs(layout.relations or {}) do
+        local a, b = planned[r.a], planned[r.b]
+        if a and b then
+            FactionManager:setBaseline(a, b, r.baseline or r.disposition)
+            FactionManager:setRelation(a, b, r.disposition)
         end
     end
     for _, field in ipairs(layout.oreFields) do
@@ -762,6 +845,7 @@ function SpawnerSystem:populate(planets, density)
             centre = positionOf(planets, field), halfExtent = 1.0, count = field.count,
             minRadius = 0.06, maxRadius = 0.1, gap = 0.25, quantity = 400, regrowPerSecond = 0.5, item = field.item,
         })
+        FrameScheduler:checkpoint()
     end
     if layout.marauders then
         local plan = layout.marauders
@@ -776,6 +860,7 @@ function SpawnerSystem:populate(planets, density)
             local angle = i * 2 * math.pi / plan.pirates
             self:spawnAgent({ kind = "Fighter", owner = boss,
                 position = Position(den.x + math.cos(angle) * spread, den.y, den.z + math.sin(angle) * spread) })
+            FrameScheduler:checkpoint()
         end
     end
     -- Independents start by the stations in turn.
@@ -785,6 +870,7 @@ function SpawnerSystem:populate(planets, density)
             index = index + 1
             local station = self.stations[(index - 1) % #self.stations + 1].entity
             self:spawnAgent({ kind = independent.kind, position = self:besideStation(station, 20 + index), seed = independent.seed })
+            FrameScheduler:checkpoint()
         end
     end
     return true

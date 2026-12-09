@@ -19,8 +19,9 @@ local NavSpeedCaps        = require("Shared.Helpers.NavSpeedCaps")
 
 local Kind = Enums.NavOrderKind
 
--- The collision mask the navigation world senses obstacles with: every collision group.
-local SENSING_MASK = NearbyBodies.ALL_GROUPS
+-- The collision mask the navigation world senses obstacles with: every body but the gates, which a
+-- ship flies through (an obstacle's sphere round a gate would close its mouth).
+local SENSING_MASK = NearbyBodies.ALL_BUT_GATES
 
 ---@class Nav
 local Nav = { Components = Components, Orders = {}, Priority = Enums.NavOrderPriority }
@@ -106,6 +107,15 @@ function Nav.detach()
     system:cancelAll(worldEntity:get(Components.NavWorld))
     Registry:destroyEntity(worldEntity)
     worldEntity = nil
+end
+
+---Destroys every order entity, once the world is detached and nothing holds its orders any more (a
+---game that ended): a detached world's orders stay, cancelled, for whoever gave them to see.
+function Nav.clearOrders()
+    assert(not worldEntity, "Nav.clearOrders: detach the navigation world first")
+    local orders = {}
+    for order in Registry:view(Components.NavOrder) do orders[#orders + 1] = order end
+    for _, order in ipairs(orders) do Registry:destroyEntity(order) end
 end
 
 ---What the nose is to face while an order runs, apart from where the ship flies. While an order has

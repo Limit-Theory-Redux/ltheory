@@ -21,6 +21,8 @@ function MusicPlayer:init()
 end
 
 function MusicPlayer:registerEvents()
+    -- The music plays on while a scene is built (`GameState:HoldScene`).
+    self.runsWithoutScene = true
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
 end
 

@@ -748,7 +748,8 @@ function EconomyAgentSystem:standingWard(agent)
 end
 
 ---Whether a ship is on, or about to start, the leg an escort protects (cargo to its buyer): loading
----it, leaving port with it, or on its way and not yet in its buyer's port.
+---it, leaving port with it, or on its way and not yet in its buyer's port; for a miner also the way
+---out to its rock and the mining there.
 ---@param ward Entity
 ---@param wardAgent EconomyAgentComponent|nil Its captain's agent (looked up when not given)
 ---@return boolean
@@ -760,6 +761,7 @@ function EconomyAgentSystem:escortable(ward, wardAgent)
     if not job then return false end
     local state = wardAgent.state
     if state == State.Buying or (state == State.Undocking and job.stage == "sell") then return true end
+    if state == State.FlyingToMine or state == State.Mining then return true end
     if state ~= State.DockingToSell then return false end
     local phase = DockingSystem:phaseOf(ward)
     return phase == nil or phase == Enums.DockingPhase.Approaching
@@ -928,50 +930,9 @@ function EconomyAgentSystem:flyToSalvage(ship, agent)
     end
 end
 
----The salvage laser, while the salvager and the wreck's hulk are both seen: from the ship's nose onto
----the hulk's side that faces it (the mining laser's look; it does no damage). Nil `on` takes it down.
----@param ship Entity
----@param job table
----@param wreck Entity|nil
----@param on boolean
-local function salvageLaser(ship, job, wreck, on)
-    local hulk = on and wreck and require("Modules.Salvage.Systems.WreckSystem").hulks[wreck.id]
-    local hulkEntity = hulk and hulk.root
-    local hulkBody = hulkEntity and Registry:hasEntity(hulkEntity) and hulkEntity:get(PhysicsComponents.RigidBody)
-    local shipBody = ship:get(PhysicsComponents.RigidBody)
-    hulkBody, shipBody = hulkBody and hulkBody:getRigidBody(), shipBody and shipBody:getRigidBody()
-    if not (hulkBody and shipBody) then
-        if job.beam and Registry:hasEntity(job.beam) then Registry:destroyEntity(job.beam) end
-        if job.emitter and Registry:hasEntity(job.emitter) then Registry:destroyEntity(job.emitter) end
-        job.beam, job.emitter = nil, nil
-        return
-    end
-    local p, c = shipBody:getPos(), hulkBody:getPos()
-    local forward = shipBody:getRot():getForward()
-    local r = shipBody:getBoundingRadius()
-    local nose = Position(p.x + forward.x * r, p.y + forward.y * r, p.z + forward.z * r)
-    local dx, dy, dz = p.x - c.x, p.y - c.y, p.z - c.z
-    local d = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-9)
-    local hr = hulkBody:getBoundingRadius() * 0.6
-    local hit = Position(c.x + dx / d * hr, c.y + dy / d * hr, c.z + dz / d * hr)
-    if not job.emitter or not Registry:hasEntity(job.emitter) then
-        job.emitter = Entity.Create("SalvageLaserEmitter", PhysicsComponents.Transform())
-    end
-    job.emitter:get(PhysicsComponents.Transform):setPos(nose)
-    if not job.beam or not Registry:hasEntity(job.beam) then
-        local MiningLaser = require("Shared.Definitions.MiningLaserDefs")
-        job.beam = require("Modules.Constructs.Entities").Beam(hulkEntity, {}, {
-            source = job.emitter, target = hulkEntity, effect = MiningLaser.effect,
-            visual = MiningLaser.effect.visual, targetPoint = hit,
-        })
-    end
-    local beam = job.beam:get(require("Modules.Constructs.Components").Beam)
-    beam.targetPoint, beam.baseTargetPoint = hit, hit
-    job.beam:get(PhysicsComponents.Transform):setPos(hit)
-end
-
----Cuts scrap out of the wreck into the hold at `salvageRate`, until the job's quantity, a full hold or
----an empty wreck; then sells it.
+---Cuts the job's item out of the wreck into the hold at `salvageRate` (scrap from its hull, or
+---cargo and parts from its hold), until the job's quantity, a full hold or none of it left in the
+---wreck; then sells it.
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
 ---@param now number
@@ -987,14 +948,15 @@ function EconomyAgentSystem:salvage(ship, agent, now, dt)
         local whole = math.floor(job.cut)
         if whole > 0 then
             job.cut = job.cut - whole
-            local take = math.min(whole, math.floor(data:getScrap()), InventoryManager:getRoomFor(inventory, job.itemId),
+            local take = math.min(whole, InventoryManager:getRoomFor(inventory, job.itemId),
                 job.quantity - InventoryManager:count(inventory, job.itemId))
-            if take > 0 and InventoryManager:add(inventory, job.itemId, take) then data:setScrap(data:getScrap() - take) end
+            take = data:take(job.itemId, take)
+            if take > 0 then InventoryManager:add(inventory, job.itemId, take) end
         end
-        done = InventoryManager:count(inventory, job.itemId) >= job.quantity or data:getScrap() < 1
+        done = InventoryManager:count(inventory, job.itemId) >= job.quantity or data:countOf(job.itemId) < 1
             or InventoryManager:getRoomFor(inventory, job.itemId) <= 0
     end
-    salvageLaser(ship, job, wreck, not done)
+    require("Modules.Salvage.Systems.WreckSystem"):salvageLaser(ship, job, wreck, not done)
     if not done then return end
     dropClaims(job, "wreck:")
     local held = InventoryManager:count(inventory, job.itemId)

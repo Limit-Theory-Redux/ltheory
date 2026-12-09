@@ -205,6 +205,10 @@ pub enum RenderCommand {
     /// `Engine::changed_window`.
     SetPresentMode { mode: PresentMode },
 
+    /// Keep the pipeline cache in `dir` (the driver's compiled pipelines, read back at the next start;
+    /// where the backend has one, Vulkan's), under a name for the adapter and its driver.
+    SetPipelineCacheDir { dir: String },
+
     /// Swap buffers (present frame)
     SwapBuffers,
 
@@ -269,6 +273,7 @@ impl RenderCommand {
             // === Window / Synchronization ===
             Resize { .. }
             | SetPresentMode { .. }
+            | SetPipelineCacheDir { .. }
             | SwapBuffers
             | Flush
             | Fence { .. }

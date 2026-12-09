@@ -47,6 +47,31 @@ function ScreenProjection.inViewport(p, px, py, margin)
         and py >= p.y - margin and py <= p.y + p.h + margin
 end
 
+--- Where a point off the viewport (or behind the eye) lies, as a pixel on the viewport's edge, inset
+--- by `margin`, in the point's direction from the viewport's centre; and that direction's angle
+--- (radians, 0 to the right, growing clockwise on the screen).
+---@param p ScreenProjector
+---@param pos Position
+---@param margin number|nil
+---@return number px
+---@return number py
+---@return number angle
+function ScreenProjection.edgeOf(p, pos, margin)
+    margin = margin or 0
+    local rel = pos:relativeTo(p.origin)
+    local clip = p.proj:mulVec(p.view:mulVec(Vec4f(rel.x, rel.y, rel.z, 1.0)))
+    -- Behind the eye the projection mirrors the point: its direction is turned back.
+    local w = math.abs(clip.w) > 1e-6 and math.abs(clip.w) or 1e-6
+    local dx, dy = clip.x / w, -clip.y / w
+    if clip.w <= 0 and dx == 0 and dy == 0 then dy = 1 end
+    local hw, hh = p.w * 0.5 - margin, p.h * 0.5 - margin
+    local sx = dx ~= 0 and hw / math.abs(dx * p.w * 0.5) or math.huge
+    local sy = dy ~= 0 and hh / math.abs(dy * p.h * 0.5) or math.huge
+    local s = math.min(sx, sy)
+    local ex, ey = dx * p.w * 0.5 * s, dy * p.h * 0.5 * s
+    return p.x + p.w * 0.5 + ex, p.y + p.h * 0.5 + ey, math.atan2(ey, ex)
+end
+
 --- Fills `out` (or a new table) with the active camera's projector over the whole window.
 ---@param out ScreenProjector|nil
 ---@return ScreenProjector

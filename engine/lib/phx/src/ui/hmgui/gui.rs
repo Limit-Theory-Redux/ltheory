@@ -107,7 +107,13 @@ impl HmGui {
         while let Some(widget_rf) = next {
             let widget = widget_rf.as_ref();
             scale *= widget.own_scale;
-            next = widget.parent.as_ref().and_then(WeakRf::upgrade);
+            // The layer's tree holds every widget's parent while it is built: a parent that is
+            // gone is a bug, as it is in `end_container`, not the end of the walk.
+            next = widget.parent.as_ref().map(|parent| {
+                parent
+                    .upgrade()
+                    .expect("a widget's parent outlives it while its layer is built")
+            });
         }
         scale
     }

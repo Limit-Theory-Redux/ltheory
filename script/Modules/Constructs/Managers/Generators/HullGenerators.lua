@@ -133,8 +133,11 @@ generators:register(require("Shared.Generation.Hulls.Generators.FractalExtrudeHu
 generators:register(require("Shared.Generation.Hulls.Generators.HardSurfaceHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.OrganicHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.AncientHull"))
+generators:register(require("Shared.Generation.Hulls.Generators.DroneHull"))
 -- Stations: the style's station generator, and the old one under its own id.
 generators:register(require("Shared.Generation.Hulls.Generators.StationHull"))
+-- Gates between star systems: the style's gate generator.
+generators:register(require("Shared.Generation.Hulls.Generators.GateHull"))
 generators:register({
     id = "legacy-station",
     generate = function(_, seed)

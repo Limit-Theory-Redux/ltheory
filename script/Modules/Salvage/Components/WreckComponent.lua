@@ -1,8 +1,9 @@
 local Component = require("Core.ECS.Component")
+local SimClock = require("Shared.Helpers.SimClock")
 
----What is left of a lost ship: the kind and hull design it was (to build its hulk again), its name,
----what it yields to salvage (scrap from its hull and the cargo it carried) and how much more damage
----it takes before it breaks up. Its place and drift are its `VirtualBodyComponent`; `WreckSystem`
+---What is left of a lost ship: the kind and hull design it was (to build its hulk again), or the
+---debris field it broke into, its name, what it yields to salvage (scrap from its hull and the cargo
+---it carried) and how much more damage it takes before it breaks up. Its place and drift are its `VirtualBodyComponent`; `WreckSystem`
 ---keeps it.
 ---@class WreckComponent: Component
 ---@field kind string A key of `ShipKindDefs`
@@ -11,6 +12,8 @@ local Component = require("Core.ECS.Component")
 ---@field hull integer|nil Its hull size (`Enums.ShipHulls`)
 ---@field name string
 ---@field scrap number Units of scrap left in its hull
+---@field maxScrap number Units of scrap its hull had
+---@field field Entity|nil The debris field it broke into (`DebrisFieldSystem`), nil for a whole hulk
 ---@field cargo table<integer, integer> Item id -> units left in its hold
 ---@field integrity number
 ---@field maxIntegrity number
@@ -23,14 +26,18 @@ local WreckComponent = Subclass("WreckComponent", Component, function(self, spec
     self.seed = spec.seed
     self.generation = spec.generation
     self.hull = spec.hull
-    -- When its hull's fires go out (`Engine:getTime()`), nil for none.
+    -- When its hull's fires go out (`SimClock`), nil for none.
     self.burnUntil = spec.burnUntil
     self.name = spec.name
     self.scrap = spec.scrap or 0
+    self.maxScrap = self.scrap
+    self.field = spec.field
     self.cargo = spec.cargo or {}
+    -- What its hold had of an item before salvage first took some (for the share left).
+    self.cargoHad = {}
     self.maxIntegrity = spec.integrity or 100
-    -- When it was lost (`Engine:getTime()`), for how far its fires have cooled.
-    self.lostAt = spec.lostAt or Engine:getTime()
+    -- When it was lost (`SimClock`), for how far its fires have cooled.
+    self.lostAt = spec.lostAt or SimClock:now()
     self.integrity = self.maxIntegrity
 end)
 
@@ -44,12 +51,12 @@ function WreckComponent:getSeed()
     return self.seed
 end
 
----@return number|nil When its hull's fires go out (`Engine:getTime()`), nil for none
+---@return number|nil When its hull's fires go out (`SimClock`), nil for none
 function WreckComponent:getBurnUntil()
     return self.burnUntil
 end
 
----@return number Seconds (`Engine:getTime()`) when it was lost
+---@return number Seconds (`SimClock`) when it was lost
 function WreckComponent:getLostAt()
     return self.lostAt
 end
@@ -82,6 +89,53 @@ end
 ---@return table<integer, integer>
 function WreckComponent:getCargo()
     return self.cargo
+end
+
+---@return Entity|nil The debris field it broke into
+function WreckComponent:getField()
+    return self.field
+end
+
+---@return number Share of its salvage left (scrap and cargo, by units), 0..1
+function WreckComponent:getShareLeft()
+    local left, had = self.scrap, self.maxScrap
+    for itemId, quantity in pairs(self.cargo) do
+        left = left + quantity
+        had = had + (self.cargoHad[itemId] or quantity)
+    end
+    return had > 0 and left / had or 0
+end
+
+---@return integer The scrap item's id (what its hull yields)
+local function scrapId()
+    return require("Shared.Registries.Items").Waste.Scrap.id
+end
+
+---Takes up to `quantity` units of an item out of it: scrap from its hull, or its cargo.
+---@param itemId integer
+---@param quantity integer
+---@return integer taken
+function WreckComponent:take(itemId, quantity)
+    if quantity <= 0 then return 0 end
+    if itemId == scrapId() then
+        local taken = math.min(quantity, math.floor(self.scrap))
+        self.scrap = self.scrap - taken
+        return taken
+    end
+    local held = self.cargo[itemId] or 0
+    local taken = math.min(quantity, held)
+    if taken > 0 then
+        self.cargoHad[itemId] = self.cargoHad[itemId] or held
+        self.cargo[itemId] = held - taken
+    end
+    return taken
+end
+
+---@param itemId integer
+---@return integer Units of the item left in it
+function WreckComponent:countOf(itemId)
+    if itemId == scrapId() then return math.floor(self.scrap) end
+    return self.cargo[itemId] or 0
 end
 
 ---@return number

@@ -12,6 +12,10 @@
 --   name         shown in the New Game list
 --   description  one line under the list
 --   ruleset      the star system (default: Rulesets.SinglePlanetWithBelt)
+--   galaxy       a galaxy ruleset (`Rulesets.Galaxies`): the game generates the galaxy (with New
+--                Game's galaxy settings) and starts in its start system, by that system's own ruleset
+--                (`ruleset` is not used then). The game keeps it as game.galaxy, the system as
+--                game.galaxySystem
 --   orbits       planets and moons move along their orbits (default: false)
 --   stations     the stations near planets (default: true)
 --   spawnShip(game)        where the player's ship starts: a Position, or nil
@@ -50,6 +54,7 @@
 ---@field name string
 ---@field description string|nil
 ---@field ruleset Ruleset|nil
+---@field galaxy Ruleset|nil
 ---@field orbits boolean|nil
 ---@field stations boolean|nil
 ---@field spawnShip fun(game: table): Position|nil
@@ -68,9 +73,11 @@ local ids = {
     "StandardSolarSystem",
     "BinaryStarSystem",
     "TrinaryStarSystem",
+    "Galaxy",
     "Economy",
     "WeaponTestbed",
     "ExplosionShowcase",
+    "DestructionShowcase",
     "SensorTestbed",
     "SpeedFeelTest",
     "ShipShowcase",
