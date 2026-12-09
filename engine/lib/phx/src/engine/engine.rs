@@ -565,6 +565,15 @@ impl Engine {
     /// Moves the cursor where a script last asked (`Window::set_cursor_position`), if it did.
     /// While a background run leaves the cursor alone the request is dropped, not kept: a move
     /// such as centring the cursor at start is out of date by the time the window has the focus.
+    /// Forgets the cursor grab and visibility applied to the OS window, so the next
+    /// `changed_window` applies the script's again. The system lets a window's grab go when the
+    /// window loses the focus (Windows releases its clip, macOS its lock, and macOS shows the
+    /// cursor): the window that gets the focus back takes them again.
+    pub(crate) fn reapply_cursor(&mut self) {
+        self.applied_grab = CursorGrabMode::None;
+        self.applied_cursor_visible = !self.window.cursor.visible;
+    }
+
     fn apply_cursor_position_request(&mut self, leave_cursor_alone: bool) {
         let Some(position) = self.window.internal.take_cursor_position_request() else {
             return;

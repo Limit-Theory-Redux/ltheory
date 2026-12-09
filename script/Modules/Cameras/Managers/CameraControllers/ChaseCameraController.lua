@@ -15,6 +15,9 @@ local ChaseCameraController = Subclass("ChaseCameraController", CameraController
     self.target    = nil
     self.posRel    = config.posRel or Vec3f(0, 2.5, -10)     -- Position behind/above ship (local space)
     self.lookAtRel = config.lookAtRel or Vec3f(0, 0, 1000)   -- Look-at point ahead of ship (local space)
+    -- Where the ship sits on the screen: this share of half the screen's height below its middle,
+    -- as a chase view frames it, so more of what lies ahead shows above it.
+    self.shipBelow = config.shipBelow or 0.2
     self.radius    = config.radius or 1.0                     -- Zoom multiplier
     self.radiusT   = self.radius
     self.minRadius = config.minRadius or 0.5
@@ -143,8 +146,15 @@ function ChaseCameraController:onPreRender(dt)
         shipPos.z + (shipRt.z * la.x + shipUp.z * la.y + shipFwd.z * la.z)
     )
 
-    -- Compute target rotation: look from camera toward ship (always valid direction)
-    local lookDir = Vec3f(-offsetT.x, -offsetT.y, -offsetT.z)
+    -- Compute target rotation: look from the camera at a point above the ship, so the ship sits
+    -- `shipBelow` of half the screen's height below its middle, whatever the field of view. The
+    -- Panini projection draws the middle of the view larger by its crop: the point is that much
+    -- lower in the frame drawn.
+    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+    local tanHalf = math.tan(math.rad(CameraManager:getFov()) * 0.5)
+    local panini = CameraManager:getPanini()
+    local lift = offsetT:length() * self.shipBelow * tanHalf * (panini and panini.scale or 1)
+    local lookDir = Vec3f(-offsetT.x + shipUp.x * lift, -offsetT.y + shipUp.y * lift, -offsetT.z + shipUp.z * lift)
     local len = lookDir:length()
     if len < 1e-6 then
         lookDir = shipFwd
