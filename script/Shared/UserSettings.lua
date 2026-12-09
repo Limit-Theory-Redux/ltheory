@@ -75,6 +75,7 @@ local defaults = {
         vsync               = Config.render.general.vsync,
         superSampleRate     = Config.render.general.superSampleRate,
         fov                 = Config.render.camera.fov,
+        panini              = Config.render.camera.panini,
         brightness          = Config.render.general.brightness,
         spaceHaze           = Config.render.spaceLight.haze,
         bloom               = Config.render.postFx.bloom.enable,
@@ -199,10 +200,12 @@ end
 
 -- PICTURE
 
----The camera's vertical field of view, in degrees: the projection and the
----systems that place things on screen read Config.render.camera.fov every frame.
+---The camera's horizontal field of view, in degrees: the projection (as the
+---vertical one for the screen's shape, `CameraManager:getFov`) and the systems
+---that place things on screen read Config.render.camera.fov every frame.
 function UserSettings.applyFov()
     Config.render.camera.fov = GameState.render.fov
+    Config.render.camera.panini = Math.Clamp(GameState.render.panini or 0, 0, 1)
 end
 
 ---Brightness 0-1 as the tonemap's exposure: 0.5 is the exposure PostFxConfig
@@ -275,7 +278,7 @@ local groups = {
     graphics = {
         -- not resX/resY: they are the window's current size (see applyResolution)
         { "render", "fullscreen" }, { "render", "fullscreenExclusive" }, { "render", "vsync" },
-        { "render", "superSampleRate" }, { "render", "fov" }, { "render", "brightness" },
+        { "render", "superSampleRate" }, { "render", "fov" }, { "render", "panini" }, { "render", "brightness" },
         { "render", "spaceHaze" },
         { "render", "bloom" }, { "render", "smoothing" }, { "render", "textureQuality" },
         { "render", "effectQuality" }, { "render", "asteroidDetail" },

@@ -205,17 +205,12 @@ local OVERLAY_ENGAGED = 0.7       -- the overlay's strength as the drive engages
 local OVERLAY_FULL_MULTIPLIER = 50 -- the drive multiplier at which the overlay is at full strength
 
 -- A point on screen (0..1, y down) from a camera-relative direction or
--- position, the way the drawn view projects it, and its depth along the view;
+-- position, the way the drawn view shows it (`CameraManager:projectDirection`,
+-- the Panini projection's place when it is on), and its depth along the view;
 -- nil when behind the camera.
 local function project(x, y, z)
-    local rot = CameraManager:getViewRot()
-    local fwd, right, up = rot:getForward(), rot:getRight(), rot:getUp()
-    local depth = x * fwd.x + y * fwd.y + z * fwd.z
+    local sx, sy, depth = CameraManager:projectDirection(Vec3f(x, y, z), Window:width() / Window:height())
     if depth <= MIN_LENGTH then return nil end
-    local tanHalf = math.tan(math.rad(CameraManager:getFov()) / 2)
-    local aspect = Window:width() / Window:height()
-    local sx = (x * right.x + y * right.y + z * right.z) / (depth * tanHalf * aspect)
-    local sy = (x * up.x + y * up.y + z * up.z) / (depth * tanHalf)
     return (sx + 1) * 0.5, (1 - sy) * 0.5, depth
 end
 

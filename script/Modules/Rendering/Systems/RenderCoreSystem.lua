@@ -253,7 +253,7 @@ end
 -- The post filters (`applyFilter`): warmed with the first frames, so the first that runs late (the
 -- travel drive's, the interference's) does not wait on its shaders.
 local FILTERS = { "aberration", "bloomcomposite", "colorgrade", "dither", "film", "fxaa", "interference",
-    "radialblur", "sharpen_cas", "tonemap", "tonemap_limittheory", "traveldrive", "vignette" }
+    "panini", "radialblur", "sharpen_cas", "tonemap", "tonemap_limittheory", "traveldrive", "vignette" }
 
 -- How many pipelines a frame sends to be made ahead (`warm`): their shaders load on this thread and
 -- the render thread prepares them, a little each.
@@ -595,6 +595,11 @@ function RenderCoreSystem:render(data)
             self.buffers[Enums.BufferName.buffer2], self.buffers[Enums.BufferName.buffer0]
     end
     Profiler.End() -- Render.UI.Composite
+
+    -- The Panini projection: the scene as the screen shows it, before the screen-space effects
+    Profiler.Begin('Render.Post.Panini')
+    self:panini()
+    Profiler.End()
 
     -- Post-processing chain
     Profiler.Begin('Render.Post.Downsample')
@@ -1988,7 +1993,7 @@ function RenderCoreSystem:godRays()
     -- Nothing to do unless the star is near the screen (the shaders' godRayFade:
     -- in front of the camera and within half a screen of its edge)
     local toStar = Vec3f(-light.dir.x, -light.dir.y, -light.dir.z)
-    local ndcX, ndcY, along = CameraManager:projectDirection(toStar, self.resX / self.resY)
+    local ndcX, ndcY, along = CameraManager:projectDirection(toStar, self.resX / self.resY, true)
     if along < 0.05 or math.max(math.abs(ndcX), math.abs(ndcY)) >= 2 then return end
 
     local raysBuf = self.buffers[Enums.BufferName.dsBuffer1]
@@ -2060,6 +2065,25 @@ function RenderCoreSystem:blur(dst, src, dx, dy, radius, variance)
     p.radius = radius
     pass:drawFullscreen()
     pass:finish()
+end
+
+---The Panini projection (`CameraManager:getPanini`, `Shared/Helpers/PaniniProjection`): each pixel
+---of the screen from where its direction lands in the frame the scene was drawn into, at its full
+---(supersampled) size. Nothing when it is off.
+function RenderCoreSystem:panini()
+    local p = CameraManager:getPanini()
+    if not p then return end
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/panini')
+    local pass = Renderer:beginPass(self:colorPassDesc('Post.panini', self.buffers[Enums.BufferName.buffer2], 0, false))
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(0), Samplers.LinearClamp)
+    local params = allocParams(pass, shader, 'panini')
+    params.extents.x, params.extents.y = p.ex, p.ey
+    params.distance, params.scale = p.distance, p.scale
+    pass:drawFullscreen()
+    pass:finish()
+    self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer2] =
+        self.buffers[Enums.BufferName.buffer2], self.buffers[Enums.BufferName.buffer0]
 end
 
 function RenderCoreSystem:fxaa()

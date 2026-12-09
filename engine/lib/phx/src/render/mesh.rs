@@ -1,8 +1,8 @@
 use std::cell::{Ref, RefMut};
 use std::io::BufReader;
-use std::time::SystemTime;
 
 use glam::{Vec2, Vec3, Vec4};
+use rapier3d_f64::prelude::SharedShape;
 use tobj::LoadError;
 
 use super::{
@@ -11,6 +11,7 @@ use super::{
 };
 use crate::error::Error;
 use crate::math::{Box3, Matrix, Triangle, validate_vec2, validate_vec3};
+use crate::physics::{MeshShapeKind, ShapeCache};
 use crate::render::{Renderer, ResourceHandle, ResourceId, Shader, VertexFormat};
 use crate::rf::Rf;
 use crate::system::*;
@@ -227,17 +228,15 @@ struct MeshShared {
     /// `Renderer` to mint a handle from, so this starts `None` and is only
     /// populated the first time `draw_bind` runs.
     handle: Option<ResourceHandle>,
-    uuid: u64,
     version: u64,
     version_buffers: u64,
     version_info: u64,
     info: Computed,
     index: Vec<i32>,
     vertex: Vec<Vertex>,
+    /// Owned by the mesh so they are freed with it; they hold no mesh, so there is no cycle.
+    collision_shapes: ShapeCache,
 }
-
-#[derive(PartialEq, Eq, Hash, Debug, Copy, Clone)]
-pub struct MeshCacheKey(u128);
 
 #[derive(Copy, Clone, Default)]
 #[repr(C)]
@@ -275,15 +274,16 @@ impl MeshShared {
         self.info.radius = f64::sqrt(r2) as f32;
         self.version_info = self.version;
     }
-
-    pub fn get_cache_key(&self) -> MeshCacheKey {
-        MeshCacheKey(((self.uuid as u128) << 64) | self.version as u128)
-    }
 }
 
 impl Mesh {
-    pub fn get_cache_key(&self) -> MeshCacheKey {
-        self.shared.as_ref().get_cache_key()
+    /// The mesh's collision shape of `kind` at `scale`, shared by everything that asks for it
+    /// until the mesh changes.
+    pub(crate) fn collision_shape(&self, kind: MeshShapeKind, scale: f32) -> SharedShape {
+        let shared = &mut *self.shared.as_mut();
+        shared
+            .collision_shapes
+            .get(shared.version, kind, scale, &shared.vertex, &shared.index)
     }
 
     pub fn get_vertex_data(&self) -> Ref<'_, [Vertex]> {
@@ -374,16 +374,9 @@ impl Mesh {
 impl Mesh {
     #[bind(name = "Create")]
     pub fn new() -> Mesh {
-        // Take the first 64 bits of the nanoseconds since unix epoch as a UUID. 2^63 nanoseconds
-        // is 300 years, so we wont ever have any wraparounds of UUIDs.
-        let uuid = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .expect("Time cannot be before Unix epoch")
-            .as_nanos() as u64;
         Mesh {
             shared: Rf::new(MeshShared {
                 handle: None,
-                uuid,
                 version: 1,
                 version_buffers: 0,
                 version_info: 0,
@@ -393,6 +386,7 @@ impl Mesh {
                 },
                 vertex: Vec::new(),
                 index: Vec::new(),
+                collision_shapes: ShapeCache::default(),
             }),
         }
     }

@@ -47,3 +47,15 @@ A `CinematicShot` is one of four kinds:
 Shot maths runs in doubles, not `Vec3f`, so the camera doesn't jitter about a ship far from the origin. A new shot eases in from the last one over `blendTime` when its framing is near, and cuts otherwise. The look (`cinematic.look`) adds letterbox bars, grain, a vignette and depth of field focused on the subject.
 
 The director also runs behind the main menu (`cinematic.attractMode`) with `attractLook`, which has no bars over the menu. Render validation captures keep the menu's fixed orbit. `Cameras/PhotoCaptureTest` films the attract mode under a capture too with `LTHEORY_CINEMATIC=1`, and starts the cinematic camera in a game with `LTHEORY_CINEMATIC_GAME=<frame>`. The Battle testbed films its battle on `I`, or from the start with `LTHEORY_CINEMATIC=1`.
+
+## Field of view
+
+The field of view setting (`Config.render.camera.fov`, Settings → Picture) is horizontal, in degrees: how much of the scene shows from side to side. The projection takes a vertical angle, and `CameraManager:getFov` gives the one that spans the setting across the screen's width (`verticalFov`), so a wider window shows more at the sides and the same at the top and bottom, and things show the same size whatever the window's shape. The speed effects' offset (`setFovOffset`) is added to the setting, so it is horizontal too. An override (`setFovOverride`: photo mode's lens, a cinematic shot, the travel lane) is vertical. Every camera mode draws with the same field of view: first person shows things as large as the chase camera does from the same distance (`Tests/Cameras/ViewSizeProbe`).
+
+## Wide-angle correction (Panini projection)
+
+At a wide field of view the plain perspective stretches whatever is near the sides of the screen. The Panini projection (`Shared/Helpers/PaniniProjection.lua`) draws them in instead, as if the view were wrapped round an upright cylinder seen from `distance` behind its axis. Vertical lines stay straight, and the middle keeps its look. Its strength is `Config.render.camera.panini` (Settings → Picture → Wide-Angle Correction): 0 is the plain perspective, 1 the classic Panini.
+
+- The scene is drawn as usual, then `RenderCoreSystem:panini` draws each pixel of the screen from where its direction lands in that frame (`filter/panini`). This happens right after the scene is composited, before bloom and the other screen-space effects, so they work on the image as shown. The image is cropped so the screen stays filled: the screen's corners and the middle of its sides show the frame's.
+- `CameraManager:getPanini` gives the projection's parameters for the frame being drawn, or nil when it is off. It is always off for the map's camera, whose overlay lines up with its own perspective.
+- Whatever places things on the screen by hand maps them through it: `CameraManager:projectDirection` (pass `rendered` for a place in the frame before the pass, as the god rays need), `ScreenProjection` projectors (`ScreenProjection.active` carries it), the sensor HUD and the speed effects. `CameraManager:screenToRay` maps the mouse back (`PaniniProjection.toFrame`).

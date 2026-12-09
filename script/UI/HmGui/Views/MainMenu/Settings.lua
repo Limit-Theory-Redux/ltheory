@@ -310,9 +310,9 @@ local graphicsTab = flatten {
         end
     },
     UIComponent.MenuSlider {
-        x = 160, y = 330, label = "Vertical Field of View",
-        toolTip = "How much of the scene you see from top to bottom, in degrees.",
-        min = 50, max = 100, increment = 1,
+        x = 160, y = 330, label = "Field of View",
+        toolTip = "How much of the scene you see from side to side, in degrees.\nLower shows things larger, as they are to the eye; 90° is the default.",
+        min = 60, max = 120, increment = 1,
         format = function(v) return string.format("%d°", math.floor(v + 0.5)) end,
         get = function() return GameState.render.fov end,
         set = function(v)
@@ -398,6 +398,16 @@ local graphicsTab = flatten {
         min = 0, max = 2, increment = 0.05, format = percent,
         get = function() return GameState.render.speedIntensity end,
         set = function(v) GameState.render.speedIntensity = v end
+    },
+    UIComponent.MenuSlider {
+        x = 700, y = 790, label = "Wide-Angle Correction",
+        toolTip = "Draws the sides of a wide view in instead of stretching them (the Panini projection):\nstraight up-and-down lines stay straight. 0% is the plain perspective; 50% is the default.",
+        min = 0, max = 1, increment = 0.05, format = percent,
+        get = function() return GameState.render.panini end,
+        set = function(v)
+            GameState.render.panini = v
+            UserSettings.applyFov()
+        end
     },
     resetButton("graphics"),
 }
