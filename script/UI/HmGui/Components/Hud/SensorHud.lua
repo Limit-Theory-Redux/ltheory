@@ -56,6 +56,7 @@
 -- the screen, the target panel relative to the bottom right corner.
 
 local SensorModel = require("Modules.Sensors.SensorModel")
+local PaniniProjection = require("Shared.Helpers.PaniniProjection")
 local SensorText = require("Modules.Sensors.SensorText")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PhysicsComponents = require("Modules.Physics.Components")
@@ -778,6 +779,7 @@ local function new(_, args)
                 local rot = CameraManager:getViewRot()
                 local fwd, rgt, upv = rot:getForward(), rot:getRight(), rot:getUp()
                 local tanHalf = math.tan(math.rad(CameraManager:getFov()) / 2)
+                local panini = CameraManager:getPanini()
                 local G = UniverseScaleConfig.globalScale
                 local cx, cy = W / 2 / s, H / 2 / s
 
@@ -828,9 +830,16 @@ local function new(_, args)
                         local lift = dx * upv.x + dy * upv.y + dz * upv.z
                         local px, py, size
                         if depth > 0 then
-                            px = cx + side / (depth * tanHalf) * cy -- the same scale both ways: square pixels
-                            py = cy - lift / (depth * tanHalf) * cy
-                            size = (o.radius or 0) * G / (depth * tanHalf) * cy
+                            -- Where the view shows it (`CameraManager:getPanini`): the same scale both
+                            -- ways, square pixels
+                            local nx, ny = side / (depth * tanHalf) * cy / cx, lift / (depth * tanHalf)
+                            local grow = 1
+                            if panini then
+                                grow = PaniniProjection.scaleAt(nx, panini)
+                                nx, ny = PaniniProjection.toScreen(nx, ny, panini)
+                            end
+                            px, py = cx + nx * cx, cy - ny * cy
+                            size = (o.radius or 0) * G / (depth * tanHalf) * cy * grow
                         end
                         local onScreen = px and px > ON_SCREEN_MARGIN and px < 2 * cx - ON_SCREEN_MARGIN
                             and py > ON_SCREEN_MARGIN and py < 2 * cy - ON_SCREEN_MARGIN
