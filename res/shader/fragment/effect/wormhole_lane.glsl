@@ -9,9 +9,9 @@
 vec3 laneX;
 vec3 laneY;
 vec3 laneZ;
-float laneRoll;
+mat2 laneUnroll;  // turns the lane's slow roll back
 vec3 laneToWorld(vec3 s) {
-  vec2 r = mat2(cos(-laneRoll), -sin(-laneRoll), sin(-laneRoll), cos(-laneRoll)) * s.xy;
+  vec2 r = laneUnroll * s.xy;
   return laneX * r.x + laneY * r.y + laneZ * s.z;
 }
 #define WORMHOLE_ORIGIN_SKY(d, seed) (linear(texture(envMap, laneToWorld(d)).rgb) + wsStars(d, seed))
@@ -47,9 +47,10 @@ void main() {
   laneZ = normalize(laneEnv.xyz);
   laneX = normalize(cross(laneEnvUp, laneZ));
   laneY = cross(laneZ, laneX);
-  laneRoll = roll;
+  float cr = cos(roll), sr = sin(roll);
+  laneUnroll = mat2(cr, sr, -sr, cr);
   vec3 d = vec3(dot(V, x), dot(V, y), dot(V, z));
-  d.xy = mat2(cos(roll), -sin(roll), sin(roll), cos(roll)) * d.xy;
+  d.xy = mat2(cr, -sr, sr, cr) * d.xy;
 
   float t = laneTime.x;
   float progress = laneTime.y;
@@ -66,15 +67,16 @@ void main() {
   // Through the portal the throat is a hole: the scene behind it (the new system, the arrival gate's
   // mouth filling the throat) shows through, and the sky is a shell round the eye that hides the
   // scene everywhere else.
-  if (portal && acos(clamp(d.z, -1.0, 1.0)) < throat * 0.96) discard;
+  float theta = acos(clamp(d.z, -1.0, 1.0));
+  if (portal && theta < throat * 0.96) discard;
   vec3 c = wormholeSky(d, throat, t, streak, laneSkies.xy, laneStar, jitter) * laneSkies.z;
   // The flash round the rim as the throat opens onto the new system.
   if (portal) {
-    float rimAt = acos(clamp(d.z, -1.0, 1.0)) - throat;
+    float rimAt = theta - throat;
     c += vec3(0.8, 0.9, 1.5) * exp(-lanePortal.z * 3.0) * 5.0 * exp(-max(rimAt, 0.0) / (throat * 0.6 + 0.02));
   }
   // The flash as the throat tears open.
-  c += vec3(0.7, 0.85, 1.3) * exp(-t * 5.0) * 6.0 * exp(-acos(clamp(d.z, -1.0, 1.0)) * 2.0);
+  if (t < 3.0) c += vec3(0.7, 0.85, 1.3) * exp(-t * 5.0) * 6.0 * exp(-theta * 2.0);
 
   setAlbedo(c);
   setAlpha(1.0);

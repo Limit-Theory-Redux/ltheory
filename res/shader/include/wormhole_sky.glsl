@@ -22,9 +22,7 @@
        star    rgb: the destination star's colour, a: its brightness
 ----------------------------------------------------------------------------- */
 
-#ifndef WORMHOLE_TAU
-#define WORMHOLE_TAU 6.28318530718
-#endif
+#include math
 
 float wsHash31(vec3 p) {
   p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -92,7 +90,8 @@ vec3 wsStars(vec3 d, float seed) {
 vec3 wsSky(vec3 d, float seed, vec3 tint) {
   vec3 col = wsStars(d, seed);
   float band = wsFbm(d * 2.2 + seed * 0.37);
-  float lane = exp(-pow(dot(d, normalize(vec3(0.3, 1.0, 0.2) + 0.2 * sin(seed))), 2.0) * 6.0);
+  float across = dot(d, normalize(vec3(0.3, 1.0, 0.2) + 0.2 * sin(seed)));
+  float lane = exp(-across * across * 6.0);
   col += tint * smoothstep(0.45, 0.85, band) * lane * 0.18;
   return col;
 }
@@ -142,6 +141,12 @@ vec3 wsFlyingStars(vec3 d, float t, float speed, float seed) {
 }
 
 // The direction at the angle `a` from +z, at the azimuth `phi`.
+// The direction at the angle `a` from +z, at the azimuth whose cosine and sine are `c` and `s`.
+vec3 wsDirCS(float a, float c, float s) {
+  float sa = sin(a);
+  return vec3(sa * c, sa * s, cos(a));
+}
+
 vec3 wsDir(float a, float phi) {
   float s = sin(a);
   return vec3(s * cos(phi), s * sin(phi), cos(a));
@@ -163,12 +168,15 @@ vec3 wormholeSky(vec3 d, float throat, float t, float streak, vec2 seeds, vec4 s
     float len = streak * (0.02 + 0.25 * b);
     vec3 sky = vec3(0.0);
     float wsum = 0.0;
+    float cph = cos(ph), sph = sin(ph);
     // Samples back along the streak, each pixel's set shifted by its own jitter: a smooth trail, not
-    // a row of dots.
+    // a row of dots. A streak too short to see is one sample.
+    int samples = len < 1e-4 ? 1 : 8;
     for (int i = 0; i < 8; i++) {
-      float f = (float(i) + jitter) / 8.0;
+      if (i >= samples) break;
+      float f = (float(i) + jitter) / float(samples);
       float w = 1.0 - f;
-      sky += wsOriginSky(wsDir(max(b - len * f, 0.0), ph), seeds.x) * w;
+      sky += wsOriginSky(wsDirCS(max(b - len * f, 0.0), cph, sph), seeds.x) * w;
       wsum += w;
     }
     col = sky / wsum * (1.0 + 2.0 * streak);

@@ -50,7 +50,7 @@ void main() {
   float r = max(length(cp), 1e-4);
   float a = atan(cp.y, cp.x);
   float z = 0.25 / r + t * (1.5 + 3.0 * progress);
-  float cellA = a / WORMHOLE_TAU * 160.0;
+  float cellA = a / TAU * 160.0;
   vec3 cell = vec3(floor(cellA), floor(z * 1.5), 0.0);
   float h = wsHash31(cell + wormScreen.z);
   float across = fract(cellA) - 0.5 - (wsHash31(cell + 3.1) - 0.5) * 0.5;
