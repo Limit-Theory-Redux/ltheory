@@ -44,10 +44,6 @@ end)
 -- Unageo words and Share Tech Mono numbers, the blue hologram accent, cyan for the selection.
 
 local C, F = MapStyle.Color, MapStyle.Font
--- A gate's state as the panel names it.
-local GATE_STATES = {
-    active = "Working", damaged = "Damaged, working", building = "Being built", closed = "Closed", derelict = "Derelict",
-}
 
 ---Corner brackets round a point, turning slowly.
 local function brackets(x, y, size, c, a, t)
@@ -207,7 +203,7 @@ function MapOverlay:draw(w, h)
     -- The missions' marks, in the system.
     if sysA > 0.3 then
         MissionRenderSystem:drawMarks(view.worldToScreen, view, sysA)
-        DiscoveryRenderSystem:drawMarks(view.worldToScreen, view, sysA)
+        DiscoveryRenderSystem:drawMarks(view.worldToScreen, view, sysA, view.isMarkSelected)
     end
     self:drawReticles()
     if panelH > 0 then self:drawPanel(px, py, panelW) end
@@ -501,7 +497,8 @@ function MapOverlay:drawPanel(x, y, w, measure)
         elseif e.kind == "gate" then
             -- A gate: where it leads, its state and whether the link can be crossed (both its gates work).
             lines[#lines + 1] = { "Leads to", d:label(e.gateToward) }
-            lines[#lines + 1] = { "State", GATE_STATES[e.gateState] or e.gateState, color = e.color }
+            local state = MapStyle.GateStates[e.gateState]
+            lines[#lines + 1] = { "State", state and state.name or e.gateState, color = e.color }
             local _, closed = GateEntrySystem:describe(e.entity)
             lines[#lines + 1] = closed and { "Crossing", "No: " .. closed, color = C.DownInk }
                 or { "Crossing", "Open: fly through the ring", color = C.UpInk }

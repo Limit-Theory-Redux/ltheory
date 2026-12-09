@@ -150,7 +150,7 @@ end
 ---The Solo's profile, and the height over a body its drive cap covers in one braking time.
 local function soloRamp()
     local profile = FlightProfileRegistry:get(Enums.FlightProfile.Solo)
-    return profile, TravelDriveMath.brakingTime(Config.game.travelDrive.rampDownSpeed, profile.linearDrag) * profile.maxSpeed
+    return profile, TravelDriveMath.rampLength(Config.game.travelDrive.rampDownSpeed, profile.linearDrag, profile.maxSpeed)
 end
 
 -- The bodies are unit spheres.

@@ -227,7 +227,7 @@ function EstimateTest:caseDriveZone()
     -- The planet holds the drive at least to its cap where the line passes closest (`TravelDriveMath.bodyCap`):
     -- the flight can't take longer than the whole line flown at that cap.
     local drive = Config.game.travelDrive
-    local ramp = TravelDriveMath.brakingTime(drive.rampDownSpeed, profile.linearDrag) * profile.maxSpeed
+    local ramp = TravelDriveMath.rampLength(drive.rampDownSpeed, profile.linearDrag, profile.maxSpeed)
     local closest = math.sqrt(PLANET_AT.y * PLANET_AT.y + PLANET_AT.z * PLANET_AT.z)
     local lowest = TravelDriveMath.bodyCap(drive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace],
         drive.maxSpeedByZone[Enums.GravityWellZone.Planet], PLANET_RADIUS, closest, ramp)

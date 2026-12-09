@@ -41,10 +41,9 @@ local MAX_FRAMES   = 600
 -- Frames the events get to arrive in after the last flight.
 local EVENT_FRAMES = 3
 
--- The flights are laid out for this top speed (game units per second); their lengths scale to the test
--- ship's, so they take as long, and the legs meant to be flown without the drive stay under its minimum.
-local LAYOUT_SPEED = 0.88
-local SCALE = require("Shared.Registries.FlightProfileRegistry"):get(Enums.FlightProfile.Solo).maxSpeed / LAYOUT_SPEED
+-- The flights' lengths scale to the test ship's speed (`FlightScale`), so they take as long, and the
+-- legs meant to be flown without the drive stay under its minimum.
+local SCALE = require("States.App.Tests.Support.FlightScale").factor()
 
 -- Distances, in game units. A point goal within the drive's minimum length flies without the drive.
 local LEG            = 40 * SCALE

@@ -138,7 +138,7 @@ end
 ---the drive is on (the law wants the hand-over multiplier or more).
 local function zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length)
     local braking = TravelDriveMath.brakingTime(ship.rampDownSpeed, ship.linearDrag)
-    local rampLength = braking * ship.maxSpeed
+    local rampLength = braking * ship.maxSpeed -- `TravelDriveMath.rampLength`
     local delay = 0
     for _, interval in ipairs(zoneIntervals(scene, ax, ay, az, ux, uy, uz, length, ship.openCap, rampLength)) do
         local step = (interval[2] - interval[1]) / ZONE_SAMPLES
