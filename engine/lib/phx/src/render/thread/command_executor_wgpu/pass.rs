@@ -954,43 +954,44 @@ impl WgpuCommandExecutor {
     /// it; in the mesh layout (`meshes`) for the mesh draw its shader is made for, with the vertex
     /// format every mesh has (`mesh_flavor_of`), else not at all.
     fn warm_variant(&mut self, pass: &PassRt, id: PipelineId, meshes: bool) {
-        let Some(desc) = self.pipeline_descs.get(&id).cloned() else {
+        let Some(desc) = self.pipeline_descs.get(&id) else {
             warn!("wgpu: WarmPipeline: pipeline {id:?} was never created");
             return;
         };
-        let flavors: Vec<Flavor> = match desc.vertex {
-            VertexLayout::Fullscreen => vec![Flavor::Fullscreen],
-            VertexLayout::Imm2D => vec![Flavor::Imm2D],
-            VertexLayout::Imm3D => vec![Flavor::Imm3D],
-            VertexLayout::Mesh if meshes => match self.mesh_flavor_of(desc.shader) {
-                Some(flavor) => vec![flavor],
+        let (vertex, shader) = (desc.vertex, desc.shader);
+        let flavor = match vertex {
+            VertexLayout::Fullscreen => Flavor::Fullscreen,
+            VertexLayout::Imm2D => Flavor::Imm2D,
+            VertexLayout::Imm3D => Flavor::Imm3D,
+            VertexLayout::Mesh if meshes => match self.mesh_flavor_of(shader) {
+                Some(flavor) => flavor,
                 None => return,
             },
             VertexLayout::Mesh => return,
         };
         let (colors, depth) = pass.formats();
-        let shader_generation = self.generation_of(desc.shader);
-        for flavor in flavors {
-            let key = VariantKey {
-                pipeline: id,
-                shader_generation,
-                colors,
-                depth,
-                flavor,
-            };
-            if self.variants.contains_key(&key) || self.pending_variants.contains_key(&key) {
-                continue;
-            }
-            let Some(build) = self.prepare_variant(&key, &desc) else {
-                continue;
-            };
-            let device = &self.device;
-            let pool = self
-                .warm_pool
-                .get_or_insert_with(|| warm::WarmPool::new(device));
-            let slot = pool.queue(build);
-            self.pending_variants.insert(key, slot);
+        let key = VariantKey {
+            pipeline: id,
+            shader_generation: self.generation_of(shader),
+            colors,
+            depth,
+            flavor,
+        };
+        if self.variants.contains_key(&key) || self.pending_variants.contains_key(&key) {
+            return;
         }
+        let Some(desc) = self.pipeline_descs.get(&id).cloned() else {
+            return;
+        };
+        let Some(build) = self.prepare_variant(&key, &desc) else {
+            return;
+        };
+        let device = &self.device;
+        let pool = self
+            .warm_pool
+            .get_or_insert_with(|| warm::WarmPool::new(device));
+        let slot = pool.queue(build);
+        self.pending_variants.insert(key, slot);
     }
 
     /// The fragment module of `shader` for targets of `colors`: outputs that

@@ -348,27 +348,44 @@ impl WgpuCommandExecutor {
         self.pipeline_cache_file = Some(file);
     }
 
-    /// Writes the pipeline cache to its file (`open_pipeline_cache`), when there is one.
-    fn save_pipeline_cache(&mut self) {
+    /// Writes the pipeline cache to its file (`open_pipeline_cache`), when there is one, through a file
+    /// beside it that then takes its place (a write cut short leaves the old one): off this thread, or
+    /// on it as the game ends (`wait`), when a thread of its own would not finish.
+    fn save_pipeline_cache(&mut self, wait: bool) {
         let (Some(cache), Some(file)) = (&self.pipeline_cache, &self.pipeline_cache_file) else {
             return;
         };
-        if let Some(data) = cache.get_data() {
-            if let Err(e) = std::fs::write(file, &data) {
+        self.pipelines_unsaved = 0;
+        let Some(data) = cache.get_data() else {
+            return;
+        };
+        let file = file.clone();
+        let write = move || {
+            let part = file.with_extension("part");
+            if let Err(e) =
+                std::fs::write(&part, &data).and_then(|()| std::fs::rename(&part, &file))
+            {
                 warn!(
                     "wgpu: pipeline cache not written to {}: {e}",
                     file.display()
                 );
             }
+        };
+        if wait {
+            write();
+        } else if let Err(e) = std::thread::Builder::new()
+            .name("phx-pipeline-cache".into())
+            .spawn(write)
+        {
+            warn!("wgpu: no thread to write the pipeline cache: {e}");
         }
-        self.pipelines_unsaved = 0;
     }
 
     /// Counts a pipeline made; the cache is written every so many of them.
     fn pipeline_made(&mut self) {
         self.pipelines_unsaved += 1;
         if self.pipelines_unsaved >= 32 {
-            self.save_pipeline_cache();
+            self.save_pipeline_cache(false);
         }
     }
 
@@ -723,7 +740,7 @@ impl WgpuCommandExecutor {
                 reply = self.cmd_pacing_fence(fence_id);
             }
             RenderCommand::SetPipelineCacheDir { dir } => self.open_pipeline_cache(&dir),
-            RenderCommand::Shutdown => self.save_pipeline_cache(),
+            RenderCommand::Shutdown => self.save_pipeline_cache(true),
         }
         reply
     }
