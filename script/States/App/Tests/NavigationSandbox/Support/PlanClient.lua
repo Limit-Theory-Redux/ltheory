@@ -74,6 +74,7 @@ local function appendBody(values, obstacle, simTime)
     row[Body.Phase + 1] = angularSpeed * simTime
     row[Body.AngularSpeed + 1] = angularSpeed
     row[Body.Inclination + 1] = 0
+    row[Body.Node + 1], row[Body.Periapsis + 1], row[Body.Eccentricity + 1] = 0, 0, 0
     row[Body.Radius + 1] = obstacle.radius
     row[Body.SafeRadius + 1] = obstacle.safeRadius
     -- The sandbox plans without the travel drive: no body has a zone.
