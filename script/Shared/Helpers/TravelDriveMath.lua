@@ -17,6 +17,16 @@ local DECAY_RATE_ITERATIONS = 12
 
 TravelDriveMath.HANDOVER_MULT = HANDOVER_MULT
 
+--- The height over a body a drive's cap covers in one braking time (`bodyCap`): the braking time times
+--- the ship's top speed.
+---@param rampDownSpeed number
+---@param linearDrag number
+---@param maxSpeed number The ship's top speed without the drive
+---@return gameunit
+function TravelDriveMath.rampLength(rampDownSpeed, linearDrag, maxSpeed)
+    return TravelDriveMath.brakingTime(rampDownSpeed, linearDrag) * maxSpeed
+end
+
 --- The drive multiplier one body allows at `distance` from its centre: the speed that covers the
 --- height over its surface in a braking time (`rampLength` is the braking time times the ship's top
 --- speed), so a ship closes on a body under the same law it closes on a goal with, and every

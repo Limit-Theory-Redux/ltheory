@@ -30,10 +30,9 @@ local STEPS = 1200
 -- Log every this many steps.
 local LOG_EVERY = 60
 
--- The gaps and the steering below are laid out for this top speed (game units per second), and scale to
--- the test ship's, so the ship covers them in the same time.
-local LAYOUT_SPEED = 0.88
-local SCALE = require("Shared.Registries.FlightProfileRegistry"):get(Enums.FlightProfile.Solo).maxSpeed / LAYOUT_SPEED
+-- The gaps and the steering below scale to the test ship's speed (`FlightScale`), so the ship covers
+-- them in the same time.
+local SCALE = require("States.App.Tests.Support.FlightScale").factor()
 -- Each variant is a rock radius and the circle the pilot holds around the rock's centre, given as its
 -- gap to the rock's surface; a negative gap steers into the rock. Game units.
 local VARIANTS = {
