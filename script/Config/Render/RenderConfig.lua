@@ -25,7 +25,7 @@ Config.render.window = {
 }
 
 --[[
-Both showBuffers and cullFace potentially Depricated
+Both showBuffers and cullFace potentially Deprecated
 ]]                               --
 Config.render.debug = {
     showBuffers = false,         -- Used Once in Rendering Pipeline, "Show Deferred Buffers"

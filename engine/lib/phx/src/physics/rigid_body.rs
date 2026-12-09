@@ -456,7 +456,7 @@ impl RigidBody {
             offset: na::Isometry3::from_parts(scaled_pos.to_na().into(), (*rot).to_na()),
         });
 
-        // Set this childs mass to a negligible value.
+        // Set this child's mass to a negligible value.
         child.collider.as_mut().set_mass(0.000001);
 
         // Multiple colliders in Rapier can be attached to a single

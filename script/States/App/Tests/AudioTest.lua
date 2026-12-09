@@ -1,4 +1,4 @@
--- DOES NOT WORK USES DEPRICATED WAY OF GETTING KEY
+-- DOES NOT WORK USES DEPRECATED WAY OF GETTING KEY
 local Bindings = require('States.ApplicationBindings')
 
 local AudioTest = require('States.Application')
@@ -218,6 +218,6 @@ end
 
 return AudioTest
 
--- TODO : Push Audio handling from LTheory up into Appliction?
+-- TODO : Push Audio handling from LTheory up into Application?
 -- TODO : Where is CoInitialize being called? I don't see a warning from FMOD
 -- TODO : Pool of sounds with pitch variation

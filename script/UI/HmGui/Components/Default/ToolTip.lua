@@ -41,7 +41,7 @@ local FLIPPED_GAP = 4
 -- The text may have several lines separated by "\n". The tool tip stays inside the window.
 -- This component cannot be used on its own but as a part of another one. See Button for example.
 -- Add ToolTip as a parameter to the existing component, initialize it (at least text field)
--- and then call its render function after element for wich you want to show a tool tip,
+-- and then call its render function after element for which you want to show a tool tip,
 -- in case of Button that its outer container.
 ---@param args UIComponentToolTipConstructor
 ---@return UIComponentToolTip|nil
