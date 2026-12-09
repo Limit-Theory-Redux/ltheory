@@ -280,6 +280,12 @@ function PlayerController:toggleDrive()
         or Enums.TravelDriveRequest.Disengage)
 end
 
+--- Whether the player holds the fire key (not while input is blocked: a click on the map is not a shot).
+---@return boolean
+function PlayerController:fireHeld()
+    return not self.inputBlocked and ShipActions.Fire:get() > FIRE_THRESHOLD
+end
+
 --- Request the travel drive: the toggle key engages an idle drive and stops a running
 --- one, and firing stops it (not while input is blocked: a click on the map is not a shot).
 ---@param input ControlInputComponent

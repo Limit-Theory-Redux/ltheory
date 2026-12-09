@@ -105,6 +105,12 @@ local ShipActions = {
     }),
 
     ---@type ActionBinding
+    Mine = ActionBinding({
+        label = "Mine the rock ahead", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardR) },
+    }),
+
+    ---@type ActionBinding
     SystemScan = ActionBinding({
         label = "System scan", group = "Flight",
         keyboard = { Control.Single(Button.KeyboardH) },
