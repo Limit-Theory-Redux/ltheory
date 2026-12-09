@@ -481,6 +481,9 @@ function LimitTheoryRedux:endGame()
 
     self:destroyScene()
     self.weaponCombat = nil
+    -- The world and what holds it go, or the old scene's colliders stay until the next game.
+    self.constructManager = nil
+    self.world = nil
     RenderCoreSystem:setDebugPhysics(nil)
     -- The menu makes a skybox of its own
     if self.skybox then
@@ -1051,6 +1054,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
         destroyByParts(self.universe)
         self.universe = nil
     end
+    require('Modules.CelestialObjects.Systems.NebulaCloudSystem'):clear()
 
     if not keepShip then
         if self.playerShipHandle then

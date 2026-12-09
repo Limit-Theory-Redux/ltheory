@@ -33,6 +33,11 @@ function EntityHandleTest:onInit()
     end
     self:check(viewed ~= nil and rawequal(viewed, zone) == false and viewed == zone,
         "a handle from a view is a new table and equals the entity")
+    local again
+    for entity in Registry:view(Spatial.Zone) do
+        if entity.id == zone.id then again = entity end
+    end
+    self:check(rawequal(again, viewed), "two views give the same handle for an entity, not one per pass")
     self:check(zone ~= other, "handles of different entities differ")
     self:check(zone ~= nil, "a handle differs from nil")
     self:check(zone ~= { id = zone.id }, "a handle differs from a table that is not a handle")
