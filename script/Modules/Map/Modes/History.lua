@@ -37,7 +37,7 @@ return MapMode {
     name = "History",
     hint = "Ruins, wreckage and battlefields the past left; fallen factions' cradles",
     system = function(data, id, out)
-        local r = data.remnants[id]
+        local r = data:remnantsOf(id)
         if not r then
             out.r, out.g, out.b, out.a, out.size = 0.4, 0.44, 0.55, 0.3, 0.7
         else
@@ -71,11 +71,11 @@ return MapMode {
     end,
     matches = function(data, id, key)
         if key == "cradle" then return cradles(data)[id] ~= nil end
-        local r = data.remnants[id]
+        local r = data:remnantsOf(id)
         return r ~= nil and (r[key] or 0) > 0
     end,
     info = function(data, id)
-        local r = data.remnants[id]
+        local r = data:remnantsOf(id)
         local lines = {}
         if r then
             for _, kind in ipairs({ "ruins", "wreckage", "battlefield" }) do

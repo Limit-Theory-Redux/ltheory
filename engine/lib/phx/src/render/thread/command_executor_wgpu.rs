@@ -972,6 +972,53 @@ mod tests {
         }
     }
 
+    /// A read past a texture's edge (the backbuffer still at its old size
+    /// while a capture asks for the new one) is refused with nothing read,
+    /// instead of a copy the device rejects; a read inside it still works.
+    #[test]
+    #[ignore = "needs a GPU adapter"]
+    fn a_read_past_the_edge_is_refused() {
+        let Some(mut ex) = headless() else {
+            eprintln!("no adapter, skipping");
+            return;
+        };
+        let read_region = |ex: &mut WgpuCommandExecutor, src, region| {
+            let (tx, rx) = crossbeam::channel::unbounded();
+            ex.execute(RenderCommand::ReadTextureSync {
+                src,
+                region,
+                format: TexFormat::RGBA8,
+                reply_tx: tx,
+            });
+            rx.recv().unwrap()
+        };
+        let desc = TexDesc::d2(4, 4, TexFormat::RGBA8);
+        ex.execute(RenderCommand::CreateTexture {
+            id: ResourceId(1),
+            desc: Box::new(desc),
+            data: None,
+        });
+        let texture = crate::render::ReadSource::Texture(ResourceId(1));
+        assert!(read_region(&mut ex, texture, TexRegion::rect(0, 0, 8, 8)).is_empty());
+        assert!(read_region(&mut ex, texture, TexRegion::rect(2, 0, 4, 4)).is_empty());
+        assert_eq!(
+            read_region(&mut ex, texture, TexRegion::rect(2, 2, 2, 2)).len(),
+            16
+        );
+
+        // The backbuffer has the size the executor was last resized to.
+        ex.execute(RenderCommand::Resize {
+            width: 2,
+            height: 2,
+        });
+        let backbuffer = crate::render::ReadSource::Backbuffer;
+        assert!(read_region(&mut ex, backbuffer, TexRegion::rect(0, 0, 4, 4)).is_empty());
+        assert_eq!(
+            read_region(&mut ex, backbuffer, TexRegion::rect(0, 0, 2, 2)).len(),
+            16
+        );
+    }
+
     /// The convention of the module docs: a fullscreen pass writing its uv
     /// puts uv.y = 0 in row 0, as OpenGL does.
     #[test]

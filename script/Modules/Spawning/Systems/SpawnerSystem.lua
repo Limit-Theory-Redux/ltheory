@@ -31,6 +31,8 @@ local DestructionSystem   = require("Modules.Salvage.Systems.DestructionSystem")
 local Salvage             = require("Modules.Salvage.Components")
 local Drones              = require("Modules.Drones")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
+local LossRecords         = require("Modules.Salvage.Managers.LossRecords")
+local WorldEvents         = require("Shared.Helpers.WorldEvents")
 local _                   = require("Modules.People.Systems")
 
 -- Design: doc/script/spawning.md
@@ -642,6 +644,7 @@ function SpawnerSystem:loseStation(station)
     Log.Debug("[Spawner] station %s was destroyed", station.name)
     -- Its death plays out on its hull (it burns out), whatever destroyed it; once only.
     DestructionSystem:begin(entity)
+    WorldEvents:report("StationLost", { station = entity, faction = FactionManager:factionOf(entity) })
     local DockingComponents = require("Modules.Docking.Components")
     -- Collected first: releasing a docking removes the component the view walks.
     local docked = {}
@@ -697,7 +700,10 @@ function SpawnerSystem:removeShip(ship)
     local entity = ship.entity
     require("Modules.Presence").DormantShips:wake(entity)
     Log.Debug("[Spawner] %s was destroyed", ship.name)
-    require("Modules.People.Systems.CrewSystem"):creditKill(entity)
+    local CrewSystem = require("Modules.People.Systems.CrewSystem")
+    -- Read before the kill is credited (which forgets the attacker) and the job ended.
+    local record = LossRecords.of(entity, ship.name, ship.kind, CrewSystem.lastAttacker[entity.id])
+    CrewSystem:creditKill(entity)
     local body = entity:get(PhysicsComponents.RigidBody):getRigidBody()
     local p, v = body:getPos(), body:getVelocity()
     local cargo = {}
@@ -706,12 +712,14 @@ function SpawnerSystem:removeShip(ship)
         local quantity = InventoryManager:count(inventory, itemId)
         if quantity > 0 then cargo[itemId] = quantity end
     end
+    -- The loss is told before its wreck is made, the order they happen in.
+    WorldEvents:report("ShipLost", { ship = entity, record = record })
     local burning = entity:get(Salvage.Burning)
     WreckSystem:wreck({ kind = ship.kind, seed = ship.seed, generation = ship.generation, hull = ship.hull,
         burnUntil = burning and burning:getUntil(),
         name = ship.name, position = Position(p.x, p.y, p.z),
         velocity = Vec3d(v.x, v.y, v.z), rotation = body:getRot(), cargo = cargo,
-        field = DestructionSystem:takeField(entity) })
+        field = DestructionSystem:takeField(entity), record = record })
     FactionSystems.CombatAgent:release(entity)
     local agent = PeopleManager:commandOf(entity, Economy.EconomyAgent)
     if agent then EconomySystems.EconomyAgent:endJob(agent) end

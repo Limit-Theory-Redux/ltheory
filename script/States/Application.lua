@@ -449,8 +449,8 @@ function Application:captureTick()
             Window:setSize(CAPTURE_SIZE_X, CAPTURE_SIZE_Y)
         end
     end
-    -- Wall-clock timing over the second half of the run (first half is warmup)
-    local half = math.floor(self.captureFrame / 2)
+    -- Wall-clock timing over the second half of the run (first half is warmup; at least frame 1)
+    local half = math.max(1, math.floor(self.captureFrame / 2))
     if self.frameCount == half then
         self.captureStart = TimeStamp.Now()
         self.captureAcc = { lastFrame = -1, recv = {}, present = {}, busy = {}, commands = {}, draws = {}, mainWait = {}, gpu = {}, gpuFrame = -1 }
@@ -488,7 +488,7 @@ function Application:captureTick()
 
     -- RenderCoreSystem's smoothed FPS is derived from the fixed capture dt, so
     -- report real wall-clock frame time measured here instead.
-    local frames = self.frameCount - math.floor(self.captureFrame / 2)
+    local frames = self.frameCount - math.max(1, math.floor(self.captureFrame / 2))
     local ft = frames > 0 and self.captureStart:getElapsed() * 1000 / frames or 0
     local fps = ft > 0 and 1000 / ft or 0
     -- Producer/consumer balance: share of the frame the render thread spent
@@ -528,7 +528,7 @@ function Application:captureSave(path)
         return
     end
     Renderer:sync()
-    Window:beginDraw() -- ScreenCapture measures the open pass target and reads the backbuffer (readSync)
+    Window:beginDraw() -- ScreenCapture reads the open pass target's size of the backbuffer (readSync)
     local tex = Tex2D.ScreenCapture()
     Window:endDraw()
     tex:save(path)

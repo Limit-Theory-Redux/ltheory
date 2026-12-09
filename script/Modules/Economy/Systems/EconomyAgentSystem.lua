@@ -748,7 +748,8 @@ function EconomyAgentSystem:standingWard(agent)
 end
 
 ---Whether a ship is on, or about to start, the leg an escort protects (cargo to its buyer): loading
----it, leaving port with it, or on its way and not yet in its buyer's port.
+---it, leaving port with it, or on its way and not yet in its buyer's port; for a miner also the way
+---out to its rock and the mining there.
 ---@param ward Entity
 ---@param wardAgent EconomyAgentComponent|nil Its captain's agent (looked up when not given)
 ---@return boolean
@@ -760,6 +761,7 @@ function EconomyAgentSystem:escortable(ward, wardAgent)
     if not job then return false end
     local state = wardAgent.state
     if state == State.Buying or (state == State.Undocking and job.stage == "sell") then return true end
+    if state == State.FlyingToMine or state == State.Mining then return true end
     if state ~= State.DockingToSell then return false end
     local phase = DockingSystem:phaseOf(ward)
     return phase == nil or phase == Enums.DockingPhase.Approaching

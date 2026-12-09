@@ -16,7 +16,7 @@ points with halos, lines of light between them. This map keeps that look and fix
 maps hard to use:
 
 - **One map, not two.** The system and the galaxy are the same camera at different distances, with
-  a continuous zoom between them (about seven decades). Nothing switches screens.
+  a continuous zoom between them, from the galaxy down to a ship's hull. Nothing switches screens.
 - **Depth reads.** A 3D galaxy is hard to read from points alone. Every system stands on a faint
   stalk down to the galactic plane, the plane has a grid that fades out with distance, far things are
   dimmer than near ones, and points keep a minimum size so nothing vanishes.
@@ -43,6 +43,12 @@ neighbours fit in one view and the zoom between them stays short. Every layer is
 the camera's eye (positions are subtracted in Lua's doubles), so a moon beside its planet holds still
 at the deepest zoom while the galaxy is a thousand light years across.
 
+The closest zoom follows what the view follows (`MapView:nearest`): just outside a body's hull (1.4
+of its radii) when it flies with one, else about a small ship's length from the focus. Flying the
+view to a station or a ship stops at five of its radii, where its model fills about half the view;
+to a planet or moon at eight, or wide enough for what orbits it. A station's or a ship's glyph grows
+with it only to 24 pixels; over the rendered scene it fades out as the model grows past that.
+
 How much of each layer shows follows the camera's distance to its focus:
 
 | Distance | What shows |
@@ -54,6 +60,11 @@ How much of each layer shows follows the camera's distance to its focus:
 The system lies on its plane (the star's): a lit disc out to its outermost orbit, and every planet,
 moon, station and ship stands on a drop line to the plane, with a footprint ring where it lands
 (ships, which are many, have the line only).
+
+Ships at a station (in a port, or holding within three of its radii) lie under its mark: the station
+counts them, in its label ("Power Plant 1 · 3 ships") and in its panel's "Ships here" row. The
+player's ship is always labelled ("You", on the left of its mark, so the body it is at keeps its
+name on the right).
 
 ## Views
 
@@ -89,6 +100,12 @@ matter and no depth buffer is needed. There is one mesh, a unit quad, drawn inst
 | drop lines | per body | `map/stalk` | from a body down to its system's plane |
 | orbits | per orbit | `map/orbit` | circles (inclined, round their parent) as screen-space lines |
 | bodies | per body | `map/body` | stars with a corona, planets as hologram spheres (lit side, rim, latitude lines), stations and ships as glyphs |
+
+A star, planet or moon is a sphere in perspective, not a disc: its quad is the screen's box round
+its outline, and the fragment shader casts the eye's ray at it. Off the view's axis a sphere's
+outline is an ellipse, larger and farther out than a disc of its radius at its depth, and near a
+planet that is most of what the screen shows; the rendered scene draws it so, and the hologram lies
+on it.
 
 The galaxy's texture holds, per system, its position and base size and the current mode's style
 (colour, ring, haze, size); per link, its two systems and its style. A mode switch rewrites the
@@ -138,12 +155,30 @@ The modes:
 | Resources | the richest resource's colour, richness as size | dim | asteroid belts and fields by ore |
 | History | ruins, battlefields and fallen capitals the history left (`model.remnants`) | old war fronts | stations by age |
 
+## What the player knows
+
+With discovery on (`doc/script/discovery.md`) the map shows what the player knows, not what is
+there:
+
+- **The galaxy**: a system the player has not charted is a dim star with no name, no owner's colour
+  and no claim; its label ("Unknown star", with its distance) shows only on a strong hover or
+  selection. A link shows once the player knows one of its ends. Search matches known systems only.
+- **The system**: a body, station, field or zone shows once located; until surveyed it carries its
+  kind for a name ("Planet") and no owner. A heard thing is a fuzz ring round its search area and a
+  cross, a located signal a diamond, both with their distance (`DiscoveryRenderSystem.drawMarks`,
+  drawn after the mission marks). Ships show only within contact range of the player's ship.
+- **The panels**: an uncharted system's panel says so and gives its distance; a located thing's
+  panel says how well it is known and that flying close surveys it. The title line counts what the
+  last scan found against what is known.
+
+The map scans its bodies again when the player's knowledge changes (`Knowledge.version`).
+
 ## Controls
 
 | Input | What |
 |---|---|
-| M | open and close the map (the 2D system map stays on the cycle) |
-| scroll | zoom, towards the focus |
+| M | open and close the map |
+| scroll | zoom, towards the focus (down to just outside the body the view follows) |
 | right drag | turn and tilt |
 | middle drag, WASD | pan |
 | left click | select; double click flies to it (into the system if it is the player's) |
@@ -155,12 +190,21 @@ The modes:
 | (typing in the search) | the app's hotkeys (pause, HUD, metrics, wireframe, time) and the travel drive leave the letters to it |
 | Tab | fly between the system and the galaxy |
 | Home | the whole galaxy |
-| Enter (autopilot) | fly the ship to the selected body |
+| right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), fly the view to it |
+| N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open |
+| T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |
+
+The flight strip (bottom right) shows the autopilot's target, or Off, with a button that cancels it,
+and the travel drive's state with a button that engages or stops it. The autopilot's route draws
+over the system: the legs it has left, the part flown, and the target. A click on the map is not a
+shot: it does not stop the travel drive.
 
 ## Testing
 
 `Map/MapCaptureTest` (a test app of the game) starts the Galaxy scenario, opens the map and runs a
 script of views over the frames (`LTHEORY_MAP`), with the map's clock stepped evenly, so captures
 show the same views every run. It also logs the map's CPU time (`LTHEORY_MAP_STATS`) and takes the
-galaxy's size from the environment (`LTHEORY_GALAXY_COUNT`, `LTHEORY_GALAXY_DIMS`). Its header lists
-the script's actions.
+galaxy's size from the environment (`LTHEORY_GALAXY_COUNT`, `LTHEORY_GALAXY_DIMS`), and another
+scenario and its economy (`LTHEORY_MAP_SCENARIO`, `LTHEORY_MAP_ECONOMY`, e.g. `SinglePlanetWithBelt`
+and 1 for a system with stations and ships). Its script presses the map's own buttons too
+(`autopilot`, `drive`, `menu`). Its header lists the script's actions.
