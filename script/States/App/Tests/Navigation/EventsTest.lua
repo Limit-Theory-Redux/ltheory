@@ -41,11 +41,16 @@ local MAX_FRAMES   = 600
 -- Frames the events get to arrive in after the last flight.
 local EVENT_FRAMES = 3
 
+-- The flights are laid out for this top speed (game units per second); their lengths scale to the test
+-- ship's, so they take as long, and the legs meant to be flown without the drive stay under its minimum.
+local LAYOUT_SPEED = 0.88
+local SCALE = require("Shared.Registries.FlightProfileRegistry"):get(Enums.FlightProfile.Solo).maxSpeed / LAYOUT_SPEED
+
 -- Distances, in game units. A point goal within the drive's minimum length flies without the drive.
-local LEG            = 40
+local LEG            = 40 * SCALE
 local SECONDS_BEFORE_CHANGE = 10
 -- A flight that lasts longer than the stall window, to show that a ship that moves is not stalled.
-local LONG_LEG       = 100
+local LONG_LEG       = 100 * SCALE
 -- A stalled ship is watched this many windows, to show that a stall is reported once.
 local STALL_WINDOWS  = 2.5
 -- A target ship, farther than its stand-off and arrival distances, moves by less than the drift rule's
@@ -67,9 +72,9 @@ local NO_ENTITY_AT     = -15
 local NEAR_DISTANCE    = 20
 
 -- The zones: their radius, and where the through-flight's zone lies along the flight.
-local ZONE_RADIUS = 8
+local ZONE_RADIUS = 8 * SCALE
 local ZONE_AT     = LEG / 2
-local START_ZONE_RADIUS = 5
+local START_ZONE_RADIUS = 5 * SCALE
 -- The point flights of the patrol, along its legs.
 local PATROL_POINTS = 3
 

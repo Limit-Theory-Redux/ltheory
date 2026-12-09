@@ -44,11 +44,15 @@ local Components = Nav.Components
 local STEP = tonumber(os.getenv("LTHEORY_ORDERS_STEP")) or 1 / 60
 -- The step of a slow or time-accelerated frame, long against the control loops' response.
 local LONG_STEP = 1 / 4
+-- The flights without the drive are laid out for this top speed (game units per second); their
+-- lengths and speeds below scale to the test ship's, so they take as long whatever its speed.
+local LAYOUT_SPEED = 0.88
+local SCALE = require("Shared.Registries.FlightProfileRegistry"):get(Enums.FlightProfile.Solo).maxSpeed / LAYOUT_SPEED
 -- Simulated seconds a ship stays at rest on a point, without a break, to count as settled there.
 local RESTED_S = 10
 -- The speed under which a ship is at rest on a point, in game units per second: one long step moves
 -- it a small part of the arrival radius, which a ship stepping to and fro across the point doesn't.
-local AT_REST = 0.005
+local AT_REST = 0.005 * SCALE
 -- Bounds that turn a flight or a wait that never ends into a failure.
 local MAX_FLIGHT_S = 240
 local PLAN_WAIT_S  = 30
@@ -58,16 +62,16 @@ local MAX_FRAMES   = 600
 local EVENT_FRAMES = 3
 
 -- Distances, in game units. A point goal within the drive's minimum length flies without the drive.
-local LEG        = 40
-local BODY_RADIUS = 1
+local LEG        = 40 * SCALE
+local BODY_RADIUS = 1 * SCALE
 -- The gap from the body's hull a stop is ordered at, in metres.
-local GAP_M      = 100000
+local GAP_M      = 100000 * SCALE
 local SECONDS_BEFORE_CHANGE = 10
 -- A ship that has arrived is within this many arrival radii of its goal.
 local ARRIVED_SLACK = 2
 -- A ship counts as moving above this speed, in game units per second.
-local MOVING = 0.5
-local STOPPED = 0.05
+local MOVING = 0.5 * SCALE
+local STOPPED = 0.05 * SCALE
 -- Past a planet: the course's length and where the planet lies across it, and the planet itself.
 local PLANET_COURSE = { x = 12000, y = 0, z = 9000 }
 local PLANET_ALONG  = 0.5
@@ -77,17 +81,17 @@ local PLANET_COURSE_S = 140
 -- A body far enough that the default stand-off is a flight (its distance in legs and its radius), and
 -- the radii an inline spec asks for, which stop the ship farther out than the default.
 local FAR_BODY_LEGS   = 3.5
-local FAR_BODY_RADIUS = 25
+local FAR_BODY_RADIUS = 25 * SCALE
 local WIDE_RADII      = 3
 -- A station: its radius, so that its approach point is clear of the hull.
-local STATION_RADIUS = 10
+local STATION_RADIUS = 10 * SCALE
 -- A station of the game's size (3 km), and where a ship starts from it (30 km), in game units.
 local SMALL_STATION_RADIUS, SMALL_STATION_DISTANCE = 0.3, 3
 local SMALL_STATION_FLIGHT_S = 120
 -- A facing holds within this angle of the point, in radians; the flight a facing is checked on, in game units.
 -- A frame body that is moved by hand while the ship flies: its speed, and the least it must have moved.
-local FRAME_DRIFT_SPEED = 0.1
-local FRAME_MOVED_MIN = 3
+local FRAME_DRIFT_SPEED = 0.1 * SCALE
+local FRAME_MOVED_MIN = 3 * SCALE
 local FACING_TOLERANCE = 0.2
 local FACING_FLIGHT    = LEG
 
@@ -928,6 +932,7 @@ function OrdersTest:caseHold()
     local run = Nav.order(ship.entity, Nav.Orders.MoveTo { target = Position(LEG, 0, 0) })
     self:flyUntil(function() return ship.rb:getSpeed() > MOVING end, MAX_FLIGHT_S)
     self:check(ship.rb:getSpeed() > MOVING, name .. "the ship is moving")
+    local speed = ship.rb:getSpeed()
     Nav.cancel(run)
     local hold = Nav.order(ship.entity, Nav.Orders.Hold())
     self:step()
@@ -940,8 +945,11 @@ function OrdersTest:caseHold()
         farthest = math.max(farthest, ship.rb:getPos():distance(at))
         return false
     end, SECONDS_BEFORE_CHANGE)
-    self:check(farthest > ship.rb:getBoundingRadius(), name .. "the ship carries on a little before it turns",
-        string.format("farthest %.4f, speed was above %.2f", farthest, MOVING))
+    -- At full braking thrust (as much again as the drag at top speed) it carries on half of v² / 2a or more.
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship.entity)
+    local stopping = speed * speed / (2 * 2 * profile.linearDrag * profile.maxSpeed)
+    self:check(farthest > 0.5 * stopping, name .. "the ship carries on a little before it turns",
+        string.format("farthest %.4f, its stopping distance %.4f", farthest, stopping))
     local stopped = self:flyUntil(function() return ship.rb:getSpeed() < STOPPED
         and within(ship, at, NavConfig.pointArrival() * ARRIVED_SLACK) end, MAX_FLIGHT_S)
     self:check(stopped, name .. "the ship comes back to its point and stops")
@@ -1187,9 +1195,9 @@ local ORBIT_STRAY      = 0.25
 local ORBIT_TURN       = math.pi / 2
 local ORBIT_TURN_S     = 600
 local ORBIT_BODY_LEGS  = 3.5
-local WELL_PLANET_RADIUS = 100
+local WELL_PLANET_RADIUS = 100 * SCALE
 local WELL_SPEEDUP     = 0.1
-local WELL_START       = 300
+local WELL_START       = 300 * SCALE
 -- The planet's share of the orbit radius it has moved once the ship has been round a quarter turn.
 local WELL_MOVED       = 0.1
 -- The leader of a follower (the size of a ship) and where the slot is in its axes, in metres.
