@@ -367,6 +367,8 @@ NewgameView:addContent(UIComponent.MenuScreen {
 -- For the galaxy step (`NewgameGalaxy`): the seed and scenario picked here, and starting the game.
 NewgameView.currentSeed = currentSeed
 NewgameView.currentScenario = function() return Scenarios[scenarioIndex] end
+-- Picks the scenario (an index in `Config/Scenarios`), as its list does.
+NewgameView.setScenarioIndex = function(index) scenarioIndex = index end
 NewgameView.start = startNewGame
 
 return NewgameView
