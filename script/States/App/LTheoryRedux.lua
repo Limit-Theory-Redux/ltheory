@@ -1489,7 +1489,9 @@ function LimitTheoryRedux:drawAimMarker()
     local cx, cy = Window:width() / 2, Window:height() / 2
     if kind == "cursor" then
         DrawEx.Ring(cx, cy, self.player:aimDeadZoneRadius(), AIM_DEAD_ZONE_COLOR, false)
-    else
+    end
+    -- Legacy's crosshair on the ship's nose: in first person, and round the drive's aim target.
+    if kind ~= "cursor" or self.player.mode == Enums.CameraMode.FirstPerson then
         for i = 0, CROSSHAIR.ticks - 1 do
             local angle = -(math.pi / 2 + i / CROSSHAIR.ticks * 2 * math.pi)
             local dx, dy = math.cos(angle), math.sin(angle)

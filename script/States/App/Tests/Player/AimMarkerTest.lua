@@ -2,8 +2,8 @@
 -- checks that the system cursor is hidden and locked (only its movement is read, on every platform),
 -- that the view frames the ship a little below the screen's middle,
 -- that the flight's cursor starts at the centre and steers the ship where it is put, and that the
--- marker is drawn there; in first person, that the marker is where the aim target points, beside
--- legacy's crosshair. With LTHEORY_AIM_SHOT (a folder) it saves a screenshot of each.
+-- marker is drawn there; in first person, that the flight's cursor steers too and stays where the
+-- mouse put it (no drift back to centre), so the ship keeps turning toward it. With LTHEORY_AIM_SHOT (a folder) it saves a screenshot of each.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Player/AimMarkerTest
 -- Design: doc/script/player.md
@@ -84,13 +84,19 @@ function AimMarkerTest:onPreSim(data)
         if SHOTS then self.shot = SHOTS .. "/aim-chase.png" end
     elseif self.frames == SETTLE_FRAMES + STEER_FRAMES + 2 then
         player:setMode(Enums.CameraMode.FirstPerson)
-    elseif self.frames == SETTLE_FRAMES + 2 * STEER_FRAMES then
-        local flight = self.playerShip:get(ConstructComponents.ShipFlightControl)
-        flight:setTargetYaw(-0.3)
-        flight:setTargetPitch(0.2)
+    elseif self.frames == SETTLE_FRAMES + STEER_FRAMES + 3 then
         local x, y, kind = player:aimMarker()
-        self:check(kind == "stick" and math.abs(x - w * 0.35) < 1e-6 and math.abs(y - h * 0.4) < 1e-6,
-            "in first person the marker is where the aim target points (%s at %s, %s)", tostring(kind), tostring(x), tostring(y))
+        self:check(kind == "cursor" and math.abs(x - w / 2) < 1e-6 and math.abs(y - h / 2) < 1e-6,
+            "in first person the flight's cursor starts at the centre (%s at %s, %s)", tostring(kind), tostring(x), tostring(y))
+        -- Put left and up once, as one mouse movement would; nothing holds it there after.
+        player.cursorX, player.cursorY = -0.3, -0.2
+    elseif self.frames == SETTLE_FRAMES + 2 * STEER_FRAMES then
+        local x, y, kind = player:aimMarker()
+        self:check(kind == "cursor" and math.abs(x - w * 0.35) < 1e-6 and math.abs(y - h * 0.4) < 1e-6,
+            "in first person the cursor stays where the mouse put it (%s at %s, %s)", tostring(kind), tostring(x), tostring(y))
+        local flight = self.playerShip:get(ConstructComponents.ShipFlightControl)
+        self:check(flight:getYaw() < 0 and flight:getPitch() > 0,
+            "and keeps turning the ship toward it (yaw %.2f, pitch %.2f)", flight:getYaw(), flight:getPitch())
         if SHOTS then self.shot = SHOTS .. "/aim-first.png" end
     elseif self.frames == SETTLE_FRAMES + 2 * STEER_FRAMES + 5 then
         self:finish()
