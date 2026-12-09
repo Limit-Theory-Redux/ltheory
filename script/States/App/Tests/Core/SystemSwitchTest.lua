@@ -2,8 +2,10 @@
 -- game survives it whole: starts the Galaxy scenario with its economy, runs it a while, jumps to a
 -- linked system, runs there, and jumps back. After each jump: it ended well, the player is in the
 -- system asked for, in the same ship, at rest at the system's edge on the side it came from; the old
--- system left nothing behind (`sweepSystem`); no frame of the jump took too long. Back in the first
--- system, the entities and the Lua heap are about where they were on the first visit.
+-- system left nothing behind (`sweepSystem`: not its signals, and the player's missions are kept); no
+-- frame of the jump took too long; the player knows the system they came to, and its signals are
+-- placed. Back in the first system, the entities and the Lua heap are about where they were on the
+-- first visit.
 --
 --   LTHEORY_SWITCH_FRAMES   frames to run in each system before jumping on (default 120)
 --   LTHEORY_SWITCH_SHOTS    a folder: screenshots of the first jump's overlay (2.5 s and 6 s into it)
@@ -15,6 +17,8 @@ local Registry  = require('Core.ECS.Registry')
 local PhysicsComponents = require('Modules.Physics.Components')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local GateManager = require('Modules.Travel.Managers.GateManager')
+local Discovery = require('Modules.Discovery')
+local Level = require('Shared.Definitions.DiscoveryDefs').Level
 local Game      = require('States.App.LTheoryRedux')
 
 ---@class SystemSwitchTest: LimitTheoryRedux
@@ -35,6 +39,8 @@ local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
 scenario.economyDensity = 1
 scenario.historyYears = 100
+-- Discovery on: the jump leaves the old system's signals and finds the new one's.
+scenario.knowledge = "home"
 SystemSwitchTest.autostartScenario = scenario
 SystemSwitchTest.autostartSeed = 7
 
@@ -136,6 +142,9 @@ function SystemSwitchTest:checkArrival()
         "the player flies the same ship")
     self:check(self.lastSystemSweep == 0, "the old system left nothing behind (%s)", tostring(self.lastSystemSweep))
     self:check(self.longest < LONGEST_FRAME_MS, "no frame of the jump took %d ms or more (%.0f)", LONGEST_FRAME_MS, self.longest)
+    local Knowledge = Discovery.Knowledge
+    self:check(Knowledge:levelOf("system", self.target) >= Level.Located, "the player knows system %d", self.target)
+    self:check(Knowledge.signalsPlaced, "its signals are placed")
     local body = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
     local pos = body:getPos()
     local gate = self.gates and self.gates[self.from]

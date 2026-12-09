@@ -55,10 +55,6 @@ end
 function DiscoverySystem:start(game)
     local model = require("Modules.History").Genesis.last
     model = model and model.model
-    local civ = model and game.galaxySystem and model.systems[game.galaxySystem]
-    -- A system with stations in it is held, whatever its history says.
-    local stations = #require("Modules.Spawning.Systems.SpawnerSystem"):getStations()
-    self.unheld = stations == 0 and (civ == nil or (civ.owner == nil and (civ.stations or 0) == 0))
     self.rng = RNG.Create(game.seed or 1)
     ---@type GalaxyGraph|nil The game's galaxy: what charts of the systems round the player's outline
     self.galaxy = game.galaxy
@@ -67,8 +63,39 @@ function DiscoverySystem:start(game)
             or (game.newGame and GameState.gen.startKnowledge) or "everything"
         Knowledge:begin(mode, DiscoveryThings.home(game.playerShip, game.galaxySystem, model))
     end
+    self:takeUpSystem(game, model)
+end
+
+---Takes up the live system (`game.galaxySystem`): whether anyone held it, its signals (placed once per
+---visit, from the seed and the history) and its things.
+---@param game { galaxySystem: integer|nil, seed: integer|nil, scenario: table|nil }
+---@param model CivModel|nil
+function DiscoverySystem:takeUpSystem(game, model)
+    local civ = model and game.galaxySystem and model.systems[game.galaxySystem]
+    -- A system with stations in it is held, whatever its history says.
+    local stations = #require("Modules.Spawning.Systems.SpawnerSystem"):getStations()
+    self.unheld = stations == 0 and (civ == nil or (civ.owner == nil and (civ.stations or 0) == 0))
     require("Modules.Discovery.Systems.SignalSystem"):start(game, model)
     self:refresh()
+end
+
+---Leaves the live system (a jump to another): its signals go, with what was known of it alone and
+---the scan, resolve and survey under way in it.
+function DiscoverySystem:leaveSystem()
+    require("Modules.Discovery.Systems.SignalSystem"):clear()
+    Knowledge:leaveSystem()
+    self.things, self.reach = {}, 1
+    self.charging, self.resolving, self.surveying = nil, nil, nil
+end
+
+---Enters the system a jump came to (`game.galaxySystem`, built): it is known from then on, at least
+---where it lies, and is taken up as the live system.
+---@param game { galaxySystem: integer|nil, seed: integer|nil, scenario: table|nil }
+function DiscoverySystem:enterSystem(game)
+    local model = require("Modules.History").Genesis.last
+    model = model and model.model
+    Knowledge:learn("system", game.galaxySystem, Level.Located, "passive", "system")
+    self:takeUpSystem(game, model)
 end
 
 ---Forgets the game's discovery (it ended).

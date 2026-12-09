@@ -5,8 +5,9 @@
 -- from.
 --
 -- What belongs to the game and what to its system: the player, the ship they fly and its crew are
--- the game's and travel with it; everything else the system made (its bodies, stations, ships,
--- factions, fields, wrecks, orders and projects) is the system's, and goes with it.
+-- the game's and travel with it, and so are their missions and what they know; everything else the
+-- system made (its bodies, stations, ships, factions, fields, wrecks, signals, orders and projects) is
+-- the system's, and goes with it.
 --
 -- Design: ai/inter-system-travel.md
 local UIRouter = require('UI.HmGui.UICore.UIRouter')
@@ -28,6 +29,8 @@ local JumpEffectSystem = require('Modules.Constructs.Systems.JumpEffectSystem')
 local TravelSheathSystem = require('Modules.Constructs.Systems.TravelSheathSystem')
 local ProjectileRenderSystem = require('Modules.Constructs.Systems.ProjectileRenderSystem')
 local WeatherSystem = require('Modules.Weather.Systems.WeatherSystem')
+local MissionComponent = require('Modules.Missions').Components.Mission
+local Discovery = require('Modules.Discovery')
 local SaveGame = require('Core.Save.SaveGame')
 local GateManager = require('Modules.Travel.Managers.GateManager')
 local LaneScene = require('Modules.Travel.Managers.LaneScene')
@@ -352,8 +355,9 @@ return function(LimitTheoryRedux)
     end
 
     --- The entities that are the game's, not the system's: the player, the ship they fly with its
-    --- parts, its crew, and the cameras the camera manager holds (the player's views and the map's,
-    --- which their owners keep across systems). A jump keeps them.
+    --- parts, its crew, the player's missions (running and done; one whose roles stay behind ends as
+    --- its kind says when they are checked again), and the cameras the camera manager holds (the
+    --- player's views and the map's, which their owners keep across systems). A jump keeps them.
     ---@return table<integer, boolean> ids
     function LimitTheoryRedux:gameEntities()
         local keep = {}
@@ -370,6 +374,7 @@ return function(LimitTheoryRedux)
         if self.playerShip then
             for _, member in ipairs(PeopleManager:membersOf(self.playerShip)) do withChildren(member.person) end
         end
+        for mission in Registry:view(MissionComponent) do withChildren(mission) end
         for _, camera in pairs(require('Modules.Cameras.Managers.CameraManager').cameras or {}) do withChildren(camera) end
         -- The lane's own (its sky), and the old system's sky kept for its light, while a jump runs.
         if self.lane then
@@ -410,6 +415,7 @@ return function(LimitTheoryRedux)
         TravelSheathSystem:clear()
         ProjectileRenderSystem:clear()
         WeatherSystem:clear()
+        Discovery.System:leaveSystem()
         self:sweepSystem()
     end
 
@@ -477,6 +483,8 @@ return function(LimitTheoryRedux)
         -- lane it keeps its heading: the lane turns it at the arrival gate, with the throat and the
         -- camera (`LaneScene:arrive`); turned here, the camera would look away from the throat.
         self:placeAtSystemEdge(self.playerShip, fromId, self.lane ~= nil)
+        -- What the player knows of it, after its stations (which it may name), as a game's start does.
+        Discovery.System:enterSystem(self)
         self:setupScenario()
         self:collectSceneSystems()
         self.player:setShip(self.playerShip)
