@@ -18,6 +18,7 @@ local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 local MapRenderer = require("Modules.Map.Render.MapRenderer")
 local Modes = require("Modules.Map.Modes")
+local MapStyle = require("Modules.Map.MapStyle")
 local MapOverlay = require("Modules.Map.MapOverlay")
 local CameraEntity = require("Modules.Cameras.Entities").Camera
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
@@ -49,12 +50,6 @@ local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, 
 local NATURAL = {
     star = { 1.0, 0.86, 0.62 }, planet = { 0.42, 0.66, 1.0 }, moon = { 0.66, 0.7, 0.78 },
     station = { 1.0, 0.64, 0.28 }, ship = { 0.45, 0.82, 1.0 }, player = { 0.4, 1.0, 0.62 },
-    gate = { 0.55, 0.78, 1.0 },
-}
--- A gate's colour by its state (as its lights'), and how the panel names the state.
-local GATE_COLOR = {
-    active = { 0.55, 0.78, 1.0 }, damaged = { 1.0, 0.55, 0.38 }, building = { 1.0, 0.72, 0.35 },
-    closed = { 0.95, 0.3, 0.26 }, derelict = { 0.5, 0.52, 0.58 },
 }
 
 -- The views: how strong the hologram's backdrop, grid, bodies and orbits are over the rendered scene.
@@ -303,6 +298,7 @@ function MapView:scanBodies()
         if e then e.color = NATURAL.station end
     end
     -- The gates, charted with the system: where each leads, and its state.
+    local gateByToward = {}
     for entity in Registry:view(TravelComponents.Gate) do
         local gate = entity:get(TravelComponents.Gate)
         local record = GateManager.gates and GateManager.gates.list[gate.gateId]
@@ -310,7 +306,8 @@ function MapView:scanBodies()
         local e = add(entryOf(entity, "gate", "Gate to " .. (d.count > 0 and d.names[gate.toward] or tostring(gate.toward))))
         if e then
             e.gateToward, e.gateState = gate.toward, record and record.state or "active"
-            e.color = GATE_COLOR[e.gateState] or NATURAL.gate
+            e.color = (MapStyle.GateStates[e.gateState] or MapStyle.GateStates.active).color
+            gateByToward[gate.toward] = e
         end
     end
     for entity in Registry:view(ConstructsComponents.ShipData) do
@@ -440,6 +437,8 @@ function MapView:scanBodies()
     Log.Debug("MapView: %d bodies (%d stations, %d ships, player %s), %d orbits, reach %.4g, system radius %.4g ly",
         #entries, counts.station or 0, counts.ship or 0, counts.player and "yes" or "no", #orbits, reach, self.sysRadius)
     self.entries, self.orbits = entries, orbits
+    ---@type table<integer, table> The system's gates' entries, by the galaxy system each leads to
+    self.gateByToward = gateByToward
     self.labelsDirty = true
     self.originPos = origin and posOf(origin) or Position(0, 0, 0)
     self.rescanIn = RESCAN_SECONDS
@@ -629,10 +628,7 @@ end
 ---@param id integer
 ---@return table|nil entry
 function MapView:gateToward(id)
-    for _, e in ipairs(self.entries or {}) do
-        if e.kind == "gate" and e.gateToward == id then return e end
-    end
-    return nil
+    return self.gateByToward and self.gateByToward[id] or nil
 end
 
 ---What the autopilot flies to for the selection: the selected body or ship, or for a galaxy system
