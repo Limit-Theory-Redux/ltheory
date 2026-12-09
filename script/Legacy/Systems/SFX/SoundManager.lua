@@ -19,9 +19,12 @@ function SoundManager:registerEvents()
 end
 
 function SoundManager:canSoundPlay(soundGroup)
-    if (not self.groups[soundGroup] or
-            #self.groups[soundGroup] < Enums.SoundGroupLimits[soundGroup]) and
-        GameState.audio.soundEnabled then
+    if not GameState.audio.soundEnabled then
+        return false
+    end
+
+    if not self.groups[soundGroup] or
+        #self.groups[soundGroup] < Enums.SoundGroupLimits[soundGroup] then
         return true
     end
 
