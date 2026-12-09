@@ -199,8 +199,9 @@ end
 
 -- PICTURE
 
----The camera's vertical field of view, in degrees: the projection and the
----systems that place things on screen read Config.render.camera.fov every frame.
+---The camera's horizontal field of view, in degrees: the projection (as the
+---vertical one for the screen's shape, `CameraManager:getFov`) and the systems
+---that place things on screen read Config.render.camera.fov every frame.
 function UserSettings.applyFov()
     Config.render.camera.fov = GameState.render.fov
 end
