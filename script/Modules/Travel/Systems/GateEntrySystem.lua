@@ -16,7 +16,8 @@ local GalaxyGates = require("Shared.Galaxy.GalaxyGates")
 ---@overload fun(self: GateEntrySystem): GateEntrySystem class internal
 ---@overload fun(): GateEntrySystem class external
 local GateEntrySystem = Class("GateEntrySystem", function(self)
-    self:registerVars()
+    self:reset(nil)
+    self.game = nil
     self:registerEvents()
 end)
 
@@ -31,11 +32,13 @@ local THROUGH = { approach = 4, past = 3 }
 local TELEPORT = 3
 local VELOCITY = Vec3f()
 
-function GateEntrySystem:registerVars()
-    ---@type LimitTheoryRedux|nil
-    self.game = nil
-    ---@type table<integer, Entity>|nil The gates the sides below are of
-    self.gates = nil
+---Forgets what was known of the gates watched so far, and watches `gates` (a system's, or none).
+---@param gates table<integer, Entity>|nil
+function GateEntrySystem:reset(gates)
+    ---@type table<integer, Entity>|nil The gates watched
+    self.gates = gates
+    ---@type table<integer, { mouth: Position, radius: number, forward: Vec3f }> Each gate's mouth and axis, by gate entity id (gates stay where they are built)
+    self.frames = {}
     ---@type table<integer, number> How far in front of each gate's mouth the ship was last, by gate entity id
     self.side = {}
     ---@type { x: number, y: number, z: number, speed: number }|nil Where the ship was last, and how fast
@@ -51,13 +54,14 @@ end
 ---Watches the gates of `game` (a game that started).
 ---@param game LimitTheoryRedux
 function GateEntrySystem:start(game)
-    self:registerVars()
+    self:reset(nil)
     self.game = game
 end
 
 ---Stops watching (the game ended).
 function GateEntrySystem:clear()
-    self:registerVars()
+    self:reset(nil)
+    self.game = nil
 end
 
 ---The name of the galaxy's system `id`.
@@ -93,14 +97,21 @@ end
 ---Tells the player a line on the HUD.
 ---@param format string
 local function tell(format, ...)
-    require("UI.HmGui.Views.Gameplay.InGame"):notice(string.format(format, ...))
+    require("UI.HmGui.Views.Gameplay.InGame"):noticef(format, ...)
+end
+
+---Tells the player that the gate to `toward` does not open, and why.
+---@param toward integer
+---@param why string
+function GateEntrySystem:tellClosed(toward, why)
+    tell("The gate to %s does not open: %s", self:systemName(toward), why)
 end
 
 ---The ship crossed the mouth of the gate leading to `toward`: the jump, or why not.
 ---@param toward integer
 function GateEntrySystem:enter(toward)
     local why = self:closedWhy(toward)
-    if why then return tell("The gate to %s does not open: %s", self:systemName(toward), why) end
+    if why then return self:tellClosed(toward, why) end
     -- The jump flies the ship from here: an autopilot that flew it through lets go.
     AutoPilotSystem:disengage(self.game.playerShip)
     local ok, err = self.game:switchSystem(toward)
@@ -115,80 +126,114 @@ end
 function GateEntrySystem:flyThrough(gate)
     local game = self.game
     if not game or not game.playerShip or not GateManager:isGate(gate) then
-        Log.Warn("GateEntrySystem: no gate to fly through (%s)", tostring(gate))
         return false, "there is no gate to fly through"
     end
     local toward, why = self:describe(gate)
     if why then
-        Log.Info("GateEntrySystem: the gate to %d does not open: %s", toward, why)
-        tell("The gate to %s does not open: %s", self:systemName(toward), why)
+        self:tellClosed(toward, why)
         return false, why
     end
-    local mouth, radius = GateManager:mouthOf(gate)
-    local f = gate:get(Physics.RigidBody):getRigidBody():getRot():getForward()
-    local function along(k)
-        return Position(mouth.x + f.x * k * radius, mouth.y + f.y * k * radius, mouth.z + f.z * k * radius)
-    end
-    AutoPilotSystem:engageRoute(game.playerShip, { along(THROUGH.approach), along(-THROUGH.past) }, gate)
+    AutoPilotSystem:engageRoute(game.playerShip,
+        { GateManager:pointOnAxis(gate, THROUGH.approach), GateManager:pointOnAxis(gate, -THROUGH.past) }, gate)
     return true
+end
+
+---The mouth and axis of `gate`, read once per system.
+---@param gate Entity
+function GateEntrySystem:frameOf(gate)
+    local frame = self.frames[gate.id]
+    if not frame then
+        local mouth, radius, forward = GateManager:frameOf(gate)
+        frame = { mouth = mouth, radius = radius, forward = forward }
+        self.frames[gate.id] = frame
+    end
+    return frame
+end
+
+---Whether the way from `last` to `p` crosses the mouth's plane (from `before` in front to `ahead`
+---behind) within its ring.
+local function throughRing(frame, last, p, before, ahead)
+    local t = before / (before - ahead)
+    local m = frame.mouth
+    local cx = last.x + (p.x - last.x) * t - m.x
+    local cy = last.y + (p.y - last.y) * t - m.y
+    local cz = last.z + (p.z - last.z) * t - m.z
+    return cx * cx + cy * cy + cz * cz < frame.radius * frame.radius
+end
+
+---Tells where the gate to `toward` leads when the ship comes near its front (`ahead` and `aside` of
+---its mouth), once until the ship has left its approach.
+function GateEntrySystem:tellNear(gate, toward, frame, ahead, aside)
+    local radius = frame.radius
+    local near = ahead > 0 and ahead < TELL.ahead * radius and aside < TELL.aside * radius
+    if near and not self.told[gate.id] then
+        self.told[gate.id] = true
+        local why = self:closedWhy(toward)
+        if why then
+            tell("Gate to %s: closed, %s", self:systemName(toward), why)
+        else
+            tell("Gate to %s: fly through the ring to jump", self:systemName(toward))
+        end
+    elseif not near and self.told[gate.id]
+        and (ahead > TELL.again * TELL.ahead * radius or aside > TELL.again * TELL.aside * radius) then
+        self.told[gate.id] = nil
+    end
+end
+
+---Whether the ship flew to `p` from where it was last, rather than being moved (put somewhere else: a
+---test, a jump's arrival), which crosses nothing.
+---@param p Position
+---@param speed number
+---@param dt number
+---@return boolean
+function GateEntrySystem:flewTo(p, speed, dt)
+    local last = self.last
+    if not last then return false end
+    local moved = math.sqrt((p.x - last.x) ^ 2 + (p.y - last.y) ^ 2 + (p.z - last.z) ^ 2)
+    if moved <= TELEPORT * math.max(speed, last.speed) * dt then return true end
+    self.side = {}
+    return false
+end
+
+---Keeps where the ship is, and how fast, for the next tick.
+---@param p Position
+---@param speed number
+function GateEntrySystem:remember(p, speed)
+    local last = self.last or {}
+    last.x, last.y, last.z, last.speed = p.x, p.y, p.z, speed
+    self.last = last
 end
 
 ---@param e EventData
 function GateEntrySystem:onPreSim(e)
     local game = self.game
     if not game or not game.gates or game.loadJob or not game.playerShip then return end
-    if self.gates ~= game.gates then
-        -- Another system's gates: what was known of the last ones is no more.
-        self.gates, self.side, self.told, self.last = game.gates, {}, {}, nil
-    end
+    -- Another system's gates: what was known of the last ones is no more.
+    if self.gates ~= game.gates then self:reset(game.gates) end
     local rbCmp = game.playerShip:get(Physics.RigidBody)
     local body = rbCmp and rbCmp:getRigidBody()
     if not body then return end
     local p = body:getPos()
+    body:getVelocity(VELOCITY)
     local v = VELOCITY
-    body:getVelocity(v)
     local speed = math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-    local last = self.last
-    self.last = { x = p.x, y = p.y, z = p.z, speed = speed }
-    -- A ship moved farther than it flew (put somewhere else: a test, a jump's arrival) crossed nothing.
-    if last then
-        local moved = math.sqrt((p.x - last.x) ^ 2 + (p.y - last.y) ^ 2 + (p.z - last.z) ^ 2)
-        if moved > TELEPORT * math.max(speed, last.speed) * e:deltaTime() then last, self.side = nil, {} end
-    end
+    local flew, last = self:flewTo(p, speed, e:deltaTime()), self.last
     for toward, gate in pairs(game.gates) do
         if GateManager:isGate(gate) then
-            local mouth, radius = GateManager:mouthOf(gate)
-            local forward = gate:get(Physics.RigidBody):getRigidBody():getRot():getForward()
-            local dx, dy, dz = p.x - mouth.x, p.y - mouth.y, p.z - mouth.z
-            local ahead = dx * forward.x + dy * forward.y + dz * forward.z
-            local ax, ay, az = dx - forward.x * ahead, dy - forward.y * ahead, dz - forward.z * ahead
-            local aside = math.sqrt(ax * ax + ay * ay + az * az)
+            local frame = self:frameOf(gate)
+            local f, m = frame.forward, frame.mouth
+            local dx, dy, dz = p.x - m.x, p.y - m.y, p.z - m.z
+            local ahead = dx * f.x + dy * f.y + dz * f.z
             local before = self.side[gate.id]
             self.side[gate.id] = ahead
-            if before and last and before > 0 and ahead <= 0 then
-                -- Where the way from the last place to this one crosses the mouth's plane: through the
-                -- ring, or past it (or a jump of the ship from one side to the other elsewhere).
-                local t = before / (before - ahead)
-                local cx = last.x + (p.x - last.x) * t - mouth.x
-                local cy = last.y + (p.y - last.y) * t - mouth.y
-                local cz = last.z + (p.z - last.z) * t - mouth.z
-                if cx * cx + cy * cy + cz * cz < radius * radius then return self:enter(toward) end
+            if flew and before and before > 0 and ahead <= 0 and throughRing(frame, last, p, before, ahead) then
+                return self:enter(toward)
             end
-            local near = ahead > 0 and ahead < TELL.ahead * radius and aside < TELL.aside * radius
-            if near and not self.told[gate.id] then
-                self.told[gate.id] = true
-                local why = self:closedWhy(toward)
-                if why then
-                    tell("Gate to %s: closed, %s", self:systemName(toward), why)
-                else
-                    tell("Gate to %s: fly through the ring to jump", self:systemName(toward))
-                end
-            elseif not near and self.told[gate.id]
-                and (ahead > TELL.again * TELL.ahead * radius or aside > TELL.again * TELL.aside * radius) then
-                self.told[gate.id] = nil
-            end
+            local ax, ay, az = dx - f.x * ahead, dy - f.y * ahead, dz - f.z * ahead
+            self:tellNear(gate, toward, frame, ahead, math.sqrt(ax * ax + ay * ay + az * az))
         end
     end
+    self:remember(p, speed)
 end
 
 return GateEntrySystem()
