@@ -208,10 +208,9 @@ local SCENARIOS = {
       radius = BODY_RADIUS, drive = true, maxFlight = 60, well = true, outside = true, wellSpeedup = WELL_FAST_SPEEDUP },
 }
 
--- The flights without the drive are laid out for this top speed (game units per second), and scaled
--- to the test ship's: they take as long whatever the ship's speed.
-local LAYOUT_SPEED = 0.88
-local FLIGHT_SCALE = require("Shared.Registries.FlightProfileRegistry"):get(Enums.FlightProfile.Solo).maxSpeed / LAYOUT_SPEED
+-- The flights without the drive scale to the test ship's speed (`FlightScale`): they take as long
+-- whatever the ship's speed.
+local FLIGHT_SCALE = require("States.App.Tests.Support.FlightScale").factor()
 for _, scenario in ipairs(SCENARIOS) do
     if not scenario.drive then
         local from = scenario.scaledFrom or 0
