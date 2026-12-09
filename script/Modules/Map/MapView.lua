@@ -19,6 +19,7 @@ local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
 local MapRenderer = require("Modules.Map.Render.MapRenderer")
 local Modes = require("Modules.Map.Modes")
+local MapStyle = require("Modules.Map.MapStyle")
 local MapOverlay = require("Modules.Map.MapOverlay")
 local CameraEntity = require("Modules.Cameras.Entities").Camera
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
@@ -50,12 +51,6 @@ local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, 
 local NATURAL = {
     star = { 1.0, 0.86, 0.62 }, planet = { 0.42, 0.66, 1.0 }, moon = { 0.66, 0.7, 0.78 },
     station = { 1.0, 0.64, 0.28 }, ship = { 0.45, 0.82, 1.0 }, player = { 0.4, 1.0, 0.62 },
-    gate = { 0.55, 0.78, 1.0 },
-}
--- A gate's colour by its state (as its lights'), and how the panel names the state.
-local GATE_COLOR = {
-    active = { 0.55, 0.78, 1.0 }, damaged = { 1.0, 0.55, 0.38 }, building = { 1.0, 0.72, 0.35 },
-    closed = { 0.95, 0.3, 0.26 }, derelict = { 0.5, 0.52, 0.58 },
 }
 
 -- The views: how strong the hologram's backdrop, grid, bodies and orbits are over the rendered scene.
@@ -306,6 +301,7 @@ function MapView:scanBodies()
         if e then e.color = NATURAL.station end
     end
     -- The gates, charted with the system: where each leads, and its state.
+    local gateByToward = {}
     for entity in Registry:view(TravelComponents.Gate) do
         local gate = entity:get(TravelComponents.Gate)
         local record = GateManager.gates and GateManager.gates.list[gate.gateId]
@@ -313,7 +309,8 @@ function MapView:scanBodies()
         local e = add(entryOf(entity, "gate", "Gate to " .. (d.count > 0 and d.names[gate.toward] or tostring(gate.toward))))
         if e then
             e.gateToward, e.gateState = gate.toward, record and record.state or "active"
-            e.color = GATE_COLOR[e.gateState] or NATURAL.gate
+            e.color = (MapStyle.GateStates[e.gateState] or MapStyle.GateStates.active).color
+            gateByToward[gate.toward] = e
         end
     end
     for entity in Registry:view(ConstructsComponents.ShipData) do
@@ -443,6 +440,8 @@ function MapView:scanBodies()
     Log.Debug("MapView: %d bodies (%d stations, %d ships, player %s), %d orbits, reach %.4g, system radius %.4g ly",
         #entries, counts.station or 0, counts.ship or 0, counts.player and "yes" or "no", #orbits, reach, self.sysRadius)
     self.entries, self.orbits = entries, orbits
+    ---@type table<integer, table> The system's gates' entries, by the galaxy system each leads to
+    self.gateByToward = gateByToward
     self.labelsDirty = true
     self.originPos = origin and posOf(origin) or Position(0, 0, 0)
     self.rescanIn = RESCAN_SECONDS
@@ -633,10 +632,7 @@ end
 ---@param id integer
 ---@return table|nil entry
 function MapView:gateToward(id)
-    for _, e in ipairs(self.entries or {}) do
-        if e.kind == "gate" and e.gateToward == id then return e end
-    end
-    return nil
+    return self.gateByToward and self.gateByToward[id] or nil
 end
 
 ---What the autopilot flies to for the selection: the selected body or ship, or for a galaxy system
@@ -667,7 +663,7 @@ end
 function MapView:isMarkSelected(thing)
     local s = self.selected
     local mark = s and s.entry and s.entry.mark
-    return mark ~= nil and mark.thing.space == thing.space and mark.thing.key == thing.key
+    return mark ~= nil and DiscoveryThings.same(mark.thing, thing)
 end
 
 ---Whether the autopilot's target for the selection is a gate (it is flown through, which jumps).
@@ -717,7 +713,7 @@ local function sameTarget(a, b)
     if not a or not b then return false end
     if a.system then return a.system == b.system end
     local ma, mb = a.entry and a.entry.mark, b.entry and b.entry.mark
-    if ma or mb then return ma ~= nil and mb ~= nil and ma.thing.space == mb.thing.space and ma.thing.key == mb.thing.key end
+    if ma or mb then return ma ~= nil and mb ~= nil and DiscoveryThings.same(ma.thing, mb.thing) end
     return a.entry ~= nil and b.entry ~= nil and same(a.entry.entity, b.entry.entity)
 end
 
@@ -766,7 +762,7 @@ end
 ---@return table entry
 function MapView:markEntry(mark)
     local p = mark.pos
-    return { kind = "signal", mark = mark, entity = mark.thing.entity, label = mark.text, pos = p,
+    return { kind = "signal", mark = mark, entity = mark.thing.entity, label = DiscoveryRenderSystem.markText(mark), pos = p,
         radius = mark.fuzz and mark.fuzz.r or 0, knownLevel = mark.level, wx = p.x, wy = p.y, wz = p.z }
 end
 
@@ -948,13 +944,15 @@ function MapView:pick()
             end
         end
         -- Discovery's marks: a located signal, or where a detected thing may be.
+        local bestMark
         for _, mark in ipairs(DiscoveryRenderSystem.marks()) do
             local x, y = self:worldToScreen(mark.pos)
             if x then
                 local dd = (x - mx) ^ 2 + (y - my) ^ 2
-                if dd < bestD then best, bestD = { entry = self:markEntry(mark) }, dd end
+                if dd < bestD then bestMark, bestD = mark, dd end
             end
         end
+        if bestMark then best = { entry = self:markEntry(bestMark) } end
     end
     if not best and self.sysAlpha < 0.6 then
         local sc = self.screen

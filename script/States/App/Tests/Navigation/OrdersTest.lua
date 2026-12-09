@@ -44,10 +44,9 @@ local Components = Nav.Components
 local STEP = tonumber(os.getenv("LTHEORY_ORDERS_STEP")) or 1 / 60
 -- The step of a slow or time-accelerated frame, long against the control loops' response.
 local LONG_STEP = 1 / 4
--- The flights without the drive are laid out for this top speed (game units per second); their
--- lengths and speeds below scale to the test ship's, so they take as long whatever its speed.
-local LAYOUT_SPEED = 0.88
-local SCALE = require("Shared.Registries.FlightProfileRegistry"):get(Enums.FlightProfile.Solo).maxSpeed / LAYOUT_SPEED
+-- The lengths and speeds of the flights without the drive scale to the test ship's speed
+-- (`FlightScale`), so they take as long whatever its speed.
+local SCALE = require("States.App.Tests.Support.FlightScale").factor()
 -- Simulated seconds a ship stays at rest on a point, without a break, to count as settled there.
 local RESTED_S = 10
 -- The speed under which a ship is at rest on a point, in game units per second: one long step moves

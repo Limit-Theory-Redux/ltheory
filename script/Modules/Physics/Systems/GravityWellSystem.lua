@@ -275,7 +275,7 @@ function GravityWellSystem:getMaxDriveSpeedAt(position, profile)
     local drive = Config.game.travelDrive
     local cfg = drive.maxSpeedByZone
     local openCap = cfg[Enums.GravityWellZone.OpenSpace]
-    local rampLength = TravelDriveMath.brakingTime(drive.rampDownSpeed, profile.linearDrag) * profile.maxSpeed
+    local rampLength = TravelDriveMath.rampLength(drive.rampDownSpeed, profile.linearDrag, profile.maxSpeed)
     local multiplier = openCap
 
     for _, zone in ipairs(self.zones) do

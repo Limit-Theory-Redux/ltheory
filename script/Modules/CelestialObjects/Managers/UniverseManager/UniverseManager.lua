@@ -320,11 +320,6 @@ local function computeRotationPeriod(bodyType, size, orbitRadius)
     return math.max(8, math.min(100, basePeriod / math.max(1.0, size) * (1 + orbitRadius * 0.1)))
 end
 
---- Resolve orbital parameters
----@param rng RNG
----@param cfg Ruleset
----@param context GenerationContext
----@param bodyKind string
 -- The orbit's angles in degrees, each its own for every body: from the ruleset's aspect, else anywhere
 -- round the orbit. In this order, so a seed gives the same orbits.
 local ORBIT_ANGLES = { "longitudeOfAscendingNode", "argumentOfPeriapsis", "meanAnomaly" }

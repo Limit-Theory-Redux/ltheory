@@ -21,7 +21,7 @@ local MAX_RUN_S = 900
 
 ---Tells the player a line on the HUD.
 local function tell(format, ...)
-    require("UI.HmGui.Views.Gameplay.InGame"):notice(string.format(format, ...))
+    require("UI.HmGui.Views.Gameplay.InGame"):noticef(format, ...)
 end
 
 ---The rock with ore nearest the ship ahead of its nose, within reach; nil when there is none.
