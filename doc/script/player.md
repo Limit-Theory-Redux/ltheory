@@ -28,13 +28,17 @@ key and the station's name.
 
 ## Flying
 
-- **Chase camera**: the cursor's place on screen steers (its offset from the centre sets the turn
-  rate). The system cursor is hidden and kept in the window, recentred when the mode starts, and the
-  HUD draws the aim marker there in the same frame as the view (`PlayerController:aimMarker`), as
+- **Chase camera**: the flight's own cursor steers (its offset from the centre sets the turn rate).
+  Mouse movement moves it across the screen (`PlayerController:moveCursor`, scaled by the Mouse
+  Sensitivity setting); the system cursor is hidden and locked, so the cursor works whatever grab
+  the platform allows (macOS has no confined cursor). It starts at the centre when the mode starts.
+  The HUD draws the aim marker there in the same frame as the view (`PlayerController:aimMarker`), as
   legacy did; a faint line from the centre shows how hard the ship turns, and a fainter ring round
   the centre the dead zone, where the cursor doesn't turn it.
 - **First person, and the travel drive** in every camera mode: mouse movement moves an aim target
-  (`ShipFlightControl`) that drifts back to centre, so a steady movement holds a steady turn.
+  (`ShipFlightControl`) that drifts back to centre, so a steady movement holds a steady turn. The HUD
+  draws legacy's crosshair in the centre (three ticks, the ship's nose) and the aim marker where the
+  target points.
 - **Steering response** (`Input/SteeringResponse.lua`), the same in every mode: no turn within a
   dead zone, then a curve that keeps small offsets gentle (the Steering Curve setting, a blend of
   linear and cubic) and the Steering Sensitivity setting's gain. The result follows its target at a

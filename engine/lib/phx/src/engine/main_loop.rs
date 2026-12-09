@@ -212,6 +212,9 @@ impl ApplicationHandler for MainLoop {
             }
             WindowEvent::Focused(focused) => {
                 engine.window.focused = focused;
+                if focused {
+                    engine.reapply_cursor();
+                }
             }
             WindowEvent::DroppedFile(file) => {
                 engine

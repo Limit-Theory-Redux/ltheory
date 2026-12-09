@@ -31,6 +31,10 @@ local PlayerController = Class("PlayerController", function(self, shipEntity, co
     config = config or {}
     self.ship = shipEntity
     self.mode = Enums.CameraMode.Chase
+    -- The chase flight's cursor: its offset from the screen's centre, as shares of the half-width
+    -- and half-height (-1..1, y down). Mouse movement moves it (`moveCursor`), so it works whatever
+    -- the system cursor's grab allows (a locked cursor stays put on every platform).
+    self.cursorX, self.cursorY = 0, 0
     self.controllers = {}
     self.cameraEntities = {}
 
@@ -192,13 +196,11 @@ function PlayerController:setMode(mode)
         CursorManager:locked()
         if renderCmp then renderCmp:setVisible(false) end
     elseif mode == Enums.CameraMode.Chase then
-        -- The cursor's place steers: it starts at the centre (no turn), and the HUD draws the aim
-        -- marker where it is, in the same frame as the view, instead of the system cursor.
-        CursorManager:hiddenConfined()
-        Window:setCursorPosition(Vec2f(Window:width() / 2, Window:height() / 2))
-        -- The cursor is moved, but the position the input reads is the one before it until the mouse
-        -- moves again (moving the cursor sends no movement): until then it is in the middle.
-        self.cursorCentred = true
+        -- The flight's own cursor steers (`cursorX`, `cursorY`): it starts at the centre (no turn),
+        -- and the HUD draws the aim marker where it is, in the same frame as the view. The system
+        -- cursor is hidden and locked: only its movement is read.
+        CursorManager:locked()
+        self.cursorX, self.cursorY = 0, 0
         if renderCmp then renderCmp:setVisible(true) end
     else
         CursorManager:free()
@@ -335,9 +337,8 @@ end
 ---@return number yaw, number pitch -1..1
 function PlayerController:steeringTargets(dt, flightCtrl)
     local cfg = Config.game.playerFlight
-    local drive = self.ship:get(ConstructComponents.TravelDrive)
     local yaw, pitch
-    if (drive and drive:isActive()) or self.mode == Enums.CameraMode.FirstPerson then
+    if self:aimsByMovement() then
         local aimYaw, aimPitch = mouseAim(dt, flightCtrl)
         yaw = SteeringResponse.target(aimYaw, cfg.aimDeadZone)
         pitch = SteeringResponse.target(aimPitch, cfg.aimDeadZone)
@@ -345,9 +346,8 @@ function PlayerController:steeringTargets(dt, flightCtrl)
         -- Chase: the cursor's offset from the screen's centre steers (the axes are shares of the
         -- half-width and the half-height); the dead zone is as wide on screen for both.
         local yawDeadZone = cfg.chaseDeadZone * Window:height() / Window:width()
-        local yawIn, pitchIn = ShipActions.Yaw:get(), ShipActions.Pitch:get()
-        -- With the cursor still in the middle only a gamepad steers: the mouse's position is stale.
-        if self:cursorStillCentred() then yawIn, pitchIn = gamepadOnly(ShipActions.Yaw), gamepadOnly(ShipActions.Pitch) end
+        local yawIn = Math.Clamp(self.cursorX + gamepadOnly(ShipActions.Yaw), -1, 1)
+        local pitchIn = Math.Clamp(gamepadOnly(ShipActions.Pitch) - self.cursorY, -1, 1)
         yaw = SteeringResponse.target(yawIn, yawDeadZone)
         pitch = SteeringResponse.target(pitchIn, cfg.chaseDeadZone)
     end
@@ -430,26 +430,41 @@ local function takesTheControls()
     return ShipActions.Fire:get() > FIRE_THRESHOLD or ShipActions.TravelDrive:isPressed()
 end
 
---- Whether the cursor is still where `setMode` put it, in the middle of the window: true until the
---- mouse moves (the input's position is the one from before it was put there until then).
----@return boolean
-function PlayerController:cursorStillCentred()
-    if not self.cursorCentred then return false end
+--- Moves the chase flight's cursor by the mouse's movement this frame, as the system cursor would
+--- move across the window (the Mouse Sensitivity setting scales it), within the window.
+function PlayerController:moveCursor()
     local delta = Input:mouse():delta()
-    if delta.x ~= 0 or delta.y ~= 0 then self.cursorCentred = false end
-    return self.cursorCentred
+    local gain = UserSettings.mouseSensitivityFactor()
+    self.cursorX = Math.Clamp(self.cursorX + 2 * delta.x / Window:physicalWidth() * gain, -1, 1)
+    self.cursorY = Math.Clamp(self.cursorY + 2 * delta.y / Window:physicalHeight() * gain, -1, 1)
 end
 
---- Where the HUD draws the aim marker: the cursor's place while the chase camera's flight steers by
---- it (piloting by hand, the keys not blocked); nil when there is none to draw.
----@return number|nil x, number|nil y Logical window pixels
+--- Whether the mouse steers by moving an aim target that drifts back (`mouseAim`): in first person,
+--- and under the travel drive; else (the chase flight) by its cursor's place.
+---@return boolean
+function PlayerController:aimsByMovement()
+    local drive = self.ship:get(ConstructComponents.TravelDrive)
+    return self.mode == Enums.CameraMode.FirstPerson or (drive ~= nil and drive:isActive())
+end
+
+--- Where the HUD draws the aim marker while the player steers by hand (piloting, the keys not
+--- blocked): in the chase flight the cursor's place ("cursor"); when the mouse moves an aim target
+--- (`aimsByMovement`), where that target points, as legacy's flight cursor did ("stick"); nil when
+--- there is none to draw.
+---@return number|nil x Logical window pixels
+---@return number|nil y
+---@return "cursor"|"stick"|nil kind
 function PlayerController:aimMarker()
-    if self.mode ~= Enums.CameraMode.Chase or self.inputBlocked or not self:isPiloting() then return nil end
+    if self.inputBlocked or not self:isPiloting() then return nil end
     if ControlOwnerSystem:ownerOf(self.ship) ~= Enums.ControlOwner.Manual then return nil end
-    if self.cursorCentred then return Window:width() / 2, Window:height() / 2 end
-    -- The mouse's position is in physical pixels; the HUD draws in logical ones.
-    local pos, scale = Input:mouse():position(), Window:scaleFactor()
-    return pos.x / scale, pos.y / scale
+    local hw, hh = Window:width() / 2, Window:height() / 2
+    if self:aimsByMovement() then
+        local flightCtrl = self.ship:get(ConstructComponents.ShipFlightControl)
+        if not flightCtrl then return nil end
+        return hw + flightCtrl:getTargetYaw() * hw, hh - flightCtrl:getTargetPitch() * hh, "stick"
+    end
+    if self.mode ~= Enums.CameraMode.Chase then return nil end
+    return hw + self.cursorX * hw, hh + self.cursorY * hh, "cursor"
 end
 
 --- The radius round the screen's centre within which the chase camera's cursor doesn't turn the
@@ -472,6 +487,9 @@ end
 function PlayerController:update(dt)
     for _, binding in pairs(ShipActions) do
         binding:update(dt)
+    end
+    if self.mode == Enums.CameraMode.Chase and not self.inputBlocked and not self:aimsByMovement() then
+        self:moveCursor()
     end
 
     -- The autopilot's order flies the ship while it owns the controls (even with the map open);
