@@ -109,6 +109,10 @@ Config.render.asteroidDebris = {
     -- A field's band (AsteroidBeltDataComponent:densityAt) has all its
     -- density from this much of its peak: only its rims thin out
     bandFull = 0.3,
+    -- A field's own density (its rules' `density` aspect, 0.1 to 1 in the standard system) scales the
+    -- tiers' outside rubble pockets: a field of this density draws them at their own density, a
+    -- denser one more (up to every slot), a sparser one fewer.
+    densityReference = 0.5,
 
     -- Clusters: two octaves of world-space noise (lattice sizes in units, a
     -- tier's cell must divide them or divide into them by a whole number) set

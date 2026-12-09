@@ -137,7 +137,8 @@ rocks cast shadows:
 | High | 2600 | 2400 | 2000 | 1800 / 1800 | 2000 | 5 | larger tiers | 48 / 320 m |
 
 (Slots at full density: the boulders, rocks and gravel draw half to six tenths of them, by their
-`density`.)
+`density`, in a field of the rules' default density (`densityReference`, 0.5). A field's own
+`density` scales that: a field of 1.0 draws twice as many, up to every slot, and one of 0.1 a fifth.)
 
 **Measured** on an M1 Air at 1920×1080, in the default system's belt well inside its band
 (`Testbeds/AsteroidDebris`, `LTHEORY_DEBRIS_SHOT=core`), each quality's average GPU frame time
