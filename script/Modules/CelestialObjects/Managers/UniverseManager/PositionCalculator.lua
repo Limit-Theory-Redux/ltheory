@@ -30,7 +30,8 @@ local function solveKeplersEquation(meanAnomaly, eccentricity)
     return E
 end
 
----Calculate 3D Cartesian position from orbital elements
+---Calculate 3D Cartesian position from orbital elements, in the game's axes: the reference plane is the
+---system's x–z plane (the plane the orbits' phase turns in) and y is up, out of it.
 ---@param semiMajorAxis gameunit Semi-major axis (in game units)
 ---@param eccentricity number Eccentricity (0-1)
 ---@param inclination number Inclination in degrees (0-180)
@@ -79,7 +80,8 @@ function PositionCalculator.orbitalPosition(semiMajorAxis, eccentricity, inclina
 
     local z = (sinOmega_small * sinI) * x_orb + (cosOmega_small * sinI) * y_orb
 
-    return Position(x, y, z)
+    -- The elements' reference plane is their x–y; the system's is its x–z, with y up.
+    return Position(x, z, y)
 end
 
 ---Calculate positions for binary stars around their barycenter

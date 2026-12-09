@@ -325,16 +325,29 @@ end
 ---@param cfg Ruleset
 ---@param context GenerationContext
 ---@param bodyKind string
-local function resolveOrbitalParams(rng, cfg, context, bodyKind)
+-- The orbit's angles in degrees, each its own for every body: from the ruleset's aspect, else anywhere
+-- round the orbit. In this order, so a seed gives the same orbits.
+local ORBIT_ANGLES = { "longitudeOfAscendingNode", "argumentOfPeriapsis", "meanAnomaly" }
+
+---Sets the body's own orbit into `context`: its angles (`ORBIT_ANGLES`), its inclination and its
+---eccentricity, each from the ruleset's aspect for `bodyKind` when it has one, else drawn within the
+---bounds given (degrees, and an eccentricity range).
+---@param rng RNG
+---@param cfg table The ruleset
+---@param context GenerationContext
+---@param bodyKind "planet"|"moon"
+---@param inclination { [1]: number, [2]: number } Degrees, when the ruleset has no inclination aspect
+---@param eccentricity { [1]: number, [2]: number } When the ruleset has no eccentricity aspect
+local function resolveOrbitalParams(rng, cfg, context, bodyKind, inclination, eccentricity)
     local aspects = bodyKind == "moon" and cfg.moons.aspects or cfg.planets.aspects
-    local params = {
-        longitudeOfAscendingNode = 0,
-        argumentOfPeriapsis = 0,
-        meanAnomaly = 0
-    }
-    for key, default in pairs(params) do
-        context:set(key, context:get(key) or RuleEvaluator.evaluate(rng, aspects[key], context, bodyKind .. ".aspects." .. key) or default)
+    local function aspect(key)
+        return aspects[key] and RuleEvaluator.evaluate(rng, aspects[key], context, bodyKind .. ".aspects." .. key) or nil
     end
+    for _, key in ipairs(ORBIT_ANGLES) do
+        context:set(key, aspect(key) or rng:getUniformRange(0, 360))
+    end
+    context:set("inclination", aspect("inclination") or rng:getUniformRange(inclination[1], inclination[2]))
+    context:set("eccentricity", aspect("eccentricity") or rng:getUniformRange(eccentricity[1], eccentricity[2]))
 end
 
 --- Compute temperature
@@ -474,18 +487,15 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
     local period = computeRotationPeriod(planetType, size, orbitRadius)
     context:set("rotationPeriod", period)
 
+    -- Without the ruleset's aspects, the system's stability bounds the orbit's tilt and stretch.
     local stability = context:get("stability") or Enums.Gen.StarSystem.Stability.Stable
     local ecc = stability == Enums.Gen.StarSystem.Stability.Stable and 0.01 + orbitRadius * 0.005
         or stability == Enums.Gen.StarSystem.Stability.Unstable and 0.05 + orbitRadius * 0.01
         or 0.1 + orbitRadius * 0.02
-    context:set("eccentricity", math.min(0.2, math.max(0.0, ecc)))
-
-    local inc = stability == Enums.Gen.StarSystem.Stability.Stable and 0.0
-        or stability == Enums.Gen.StarSystem.Stability.Unstable and 5.0
-        or 10.0
-    context:set("inclination", math.min(10.0, math.max(0.0, inc)))
-
-    resolveOrbitalParams(pRNG, cfg, context, "planet")
+    local maxInc = stability == Enums.Gen.StarSystem.Stability.Stable and 3.0
+        or stability == Enums.Gen.StarSystem.Stability.Unstable and 8.0
+        or 15.0
+    resolveOrbitalParams(pRNG, cfg, context, "planet", { 0, maxInc }, { 0, math.min(0.2, ecc) })
 
     local starLuminosity = context:get("luminosity") or 1.0
     local temp = computeTemperature(starLuminosity, orbitRadius, planetType)
@@ -556,11 +566,6 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
     for i = 1, moonCount do
         local moonContext = GenerationContext()
         moonContext:set("parentPosition", planetAbsPos)
-        moonContext:set("eccentricity", context:get("eccentricity"))
-        moonContext:set("inclination", context:get("inclination"))
-        moonContext:set("longitudeOfAscendingNode", context:get("longitudeOfAscendingNode"))
-        moonContext:set("argumentOfPeriapsis", context:get("argumentOfPeriapsis"))
-        moonContext:set("meanAnomaly", context:get("meanAnomaly"))
         moonContext:set("planetType", planetType)
         moonContext:set("planetSize", size)
         moonContext:set("gravity", gravity)
@@ -616,9 +621,7 @@ function UniverseManager:_generateMoon(rng, cfg, context)
 
     context:set("gravity", planetGravity)
     context:set("rotationPeriod", planetRotation)
-    context:set("inclination", context:get("inclination") or mRNG:getUniformRange(0, 5))
-    context:set("eccentricity", context:get("eccentricity") or mRNG:getUniformRange(0, 0.05))
-    resolveOrbitalParams(mRNG, cfg, context, "moon")
+    resolveOrbitalParams(mRNG, cfg, context, "moon", { 0, 5 }, { 0, 0.05 })
 
     local orbitalRadiusGame = self.scaleConfig:kmToGameUnits(moonOrbitRadius, "moon")
     local moonRelPos = PositionCalculator.orbitalPosition(
