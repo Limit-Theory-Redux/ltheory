@@ -2,6 +2,7 @@ use glam::Quat;
 use kira::listener::ListenerHandle;
 use kira::track::{SpatialTrackBuilder, SpatialTrackDistances};
 use kira::{AudioManager, AudioManagerSettings, Tween};
+use tracing::warn;
 
 use super::convert::{amplitude_to_decibels, linear_tween};
 use super::{Sound, SoundInstance};
@@ -53,18 +54,21 @@ impl Audio {
         }
     }
 
+    /// Plays the sound. A sound that cannot be played, as when the sound limit is
+    /// reached, logs a warning and returns an instance that is already stopped.
     pub fn play(&mut self, sound: &mut Sound, init_volume: f64, fade_millis: u64) -> SoundInstance {
         let sound_data = sound
             .sound_data()
             .volume(amplitude_to_decibels(init_volume))
             .fade_in_tween(linear_tween(fade_millis));
 
-        let sound_handle = self
-            .audio_manager
-            .play(sound_data)
-            .expect("Cannot play sound");
-
-        SoundInstance::new(sound_handle, init_volume, None)
+        match self.audio_manager.play(sound_data) {
+            Ok(handle) => SoundInstance::new(handle, init_volume, None),
+            Err(err) => {
+                warn!("Cannot play sound {}: {err}", sound.get_path());
+                SoundInstance::silent(init_volume)
+            }
+        }
     }
 
     /// Plays the sound at a position on a spatial track of its own, panned and
@@ -81,33 +85,41 @@ impl Audio {
         min_distance: f32,
         max_distance: f32,
     ) -> SoundInstance {
-        let mut spatial_track = self
-            .audio_manager
-            .add_spatial_sub_track(
-                &self.listener_info.listener,
-                init_pos.relative_to(self.audio_origin).to_array(),
-                SpatialTrackBuilder::new()
-                    .distances(SpatialTrackDistances {
-                        min_distance,
-                        max_distance,
-                    })
-                    .spatialization_strength(SPATIALIZATION_STRENGTH)
-                    .sound_capacity(1),
-            )
-            .expect("Cannot add a spatial track");
+        let spatial_track = self.audio_manager.add_spatial_sub_track(
+            &self.listener_info.listener,
+            init_pos.relative_to(self.audio_origin).to_array(),
+            SpatialTrackBuilder::new()
+                .distances(SpatialTrackDistances {
+                    min_distance,
+                    max_distance,
+                })
+                .spatialization_strength(SPATIALIZATION_STRENGTH)
+                .sound_capacity(1),
+        );
+        let mut spatial_track = match spatial_track {
+            Ok(track) => track,
+            Err(err) => {
+                warn!("Cannot add a spatial track for {}: {err}", sound.get_path());
+                return SoundInstance::silent(init_volume);
+            }
+        };
 
         let sound_data = sound
             .sound_data()
             .volume(amplitude_to_decibels(init_volume))
             .fade_in_tween(linear_tween(fade_millis));
 
-        let sound_handle = spatial_track.play(sound_data).expect("Cannot play sound");
-
-        SoundInstance::new(
-            sound_handle,
-            init_volume,
-            Some((spatial_track, init_pos, self.audio_origin)),
-        )
+        match spatial_track.play(sound_data) {
+            Ok(handle) => SoundInstance::new(
+                handle,
+                init_volume,
+                Some((spatial_track, init_pos, self.audio_origin)),
+            ),
+            Err(err) => {
+                warn!("Cannot play sound {}: {err:?}", sound.get_path());
+                SoundInstance::silent(init_volume)
+            }
+        }
     }
 
     pub fn set_listener_pos(&mut self, pos: &Position) {

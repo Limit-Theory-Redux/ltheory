@@ -37,6 +37,15 @@ impl SoundInstance {
         }
     }
 
+    /// An instance of a sound that could not be played: it is stopped from the start.
+    pub fn silent(volume: f64) -> Self {
+        Self {
+            handle: None,
+            volume,
+            emitter_info: None,
+        }
+    }
+
     // This recomputes the emitters position relative to the current listeners position. This should be called anytime that the listener's origin is updated.
     fn update_kira_emitter_position(&mut self) {
         if let Some(emitter_info) = &mut self.emitter_info {
@@ -73,7 +82,7 @@ impl SoundInstance {
         if let Some(handle) = &self.handle {
             handle.state() == PlaybackState::Stopped
         } else {
-            false
+            true
         }
     }
 

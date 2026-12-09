@@ -10,6 +10,8 @@ Audio = {}
 ---@return Audio
 function Audio.Create() end
 
+-- Plays the sound. A sound that cannot be played, as when the sound limit is
+-- reached, logs a warning and returns an instance that is already stopped.
 ---@param sound Sound
 ---@param initVolume number
 ---@param fadeMillis integer
