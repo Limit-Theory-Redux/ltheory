@@ -379,7 +379,8 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
             -- Mineable when configured: its ore, as much as its size and richness hold,
             -- worked at its deposit sites
             if a.ore and Config.gen.asteroids.ore.mineableBelts then
-                local quantity = math.max(10, math.floor(200 * a.scale * (0.3 + a.richness)))
+                local perRadius = Config.gen.asteroids.ore.unitsPerRadius
+                local quantity = math.max(10, math.floor(perRadius * a.scale * (0.3 + a.richness)))
                 EconomySetup.equipAsteroid(entity, Items:getDefinition(a.ore), quantity, 0, a.rotSeed,
                     spots)
             end

@@ -1,8 +1,8 @@
 # Asteroid debris
 
 Small rocks, gravel and dust round the camera inside an asteroid belt or ring. A field's own rocks
-are 0.5–50 km across and tens of kilometres apart (one game unit is 10 km), so at ship scale a field
-would be mountains with empty space between. The debris fills that space where the camera is, and
+are 25 m to 3.5 km in radius, most a few hundred metres (`Config.gen.asteroidProfiles`), and far
+apart (one game unit is 10 km), so at ship scale a field would be lone rocks with empty space between. The debris fills that space where the camera is, and
 only there. It has no bodies (outside rubble pockets) and a ship flies through it, so no debris rock
 is bigger than about 15 m: anything that looks solid enough to hit is one of the field's own rocks,
 which have bodies near the ship.

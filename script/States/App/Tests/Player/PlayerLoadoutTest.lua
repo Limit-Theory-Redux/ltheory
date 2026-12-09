@@ -106,6 +106,9 @@ function PlayerLoadoutTest:onInput(data)
         self:check(battery and #battery.turrets > 0, "with turrets (%d)", battery and #battery.turrets or 0)
         local target = self:otherShip()
         if not self:check(target ~= nil, "there is another ship to fire at") then return self:finish() end
+        -- A target of a team of its own: the battery engages hostile teams only (`FactionManager:
+        -- teamsHostile`), and the nearest ship may be a friend or an independent trader.
+        target:get(ConstructComponents.Targetable):setTeam("loadout:target")
         local rb = self:body(target)
         rb:setPos(self:ahead(TARGET_AHEAD_M))
         rb:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
