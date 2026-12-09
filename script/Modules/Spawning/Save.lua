@@ -82,7 +82,7 @@ SaveArchetypes.define("spawner.station", {
         local handle = s.constructs:createStation({
             seed = recipe.seed,
             config = { position = SavedBody.position(recipe.body),
-                scale = ScaleConfig:toGameUnits(s.stationRadiusM, "starSystem"), isKinematic = true,
+                scale = ScaleConfig:toGameUnits(s:stationRadiusM(kind, recipe.seed), "starSystem"), isKinematic = true,
                 generation = HullStyles.stationGenerationOf(style, kind) },
         })
         SavedBody.apply(handle.root, recipe.body, true)

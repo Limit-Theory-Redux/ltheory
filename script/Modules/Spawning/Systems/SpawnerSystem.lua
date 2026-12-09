@@ -84,8 +84,6 @@ end)
 function SpawnerSystem:registerVars()
     self.profiler = QuickProfiler("SpawnerSystem", false, false)
     self.rng = RNG.FromTime()
-    -- A station's radius, in metres, unless its spawn names another.
-    self.stationRadiusM = 3000
     -- The drone bay a faction's station carries (`DroneBayComponent` spec); nil for none.
     self.stationDrones = { kind = "Strike", capacity = 3, rangeM = 25000 }
     -- A station's hull strength: a frigate's is 10000 and a fighter's 600, so the stray shots of the
@@ -333,6 +331,16 @@ function SpawnerSystem:factionEntryOf(leader)
     return nil
 end
 
+---A station's radius, in metres, of an economic kind (`StationEconomyDefs`): within its kind's range,
+---the same for the same seed, so a station saved and loaded again is as large as before.
+---@param kind string
+---@param seed integer
+---@return number metres
+function SpawnerSystem:stationRadiusM(kind, seed)
+    local range = StationEconomies[kind].radiusM
+    return range[1] + (range[2] - range[1]) * RNG.Create(seed):getUniform()
+end
+
 ---A station of an economic kind, with its production, market, credits and stock. In a task (New
 ---Game's), the frames are drawn between the steps of its build (`FrameScheduler:checkpoint`).
 ---@param spec { kind: string, position: Position, name: string|nil, seed: integer|nil, radiusM: number|nil, owner: Entity|nil, hullHealth: number|nil }
@@ -340,12 +348,13 @@ end
 function SpawnerSystem:spawnStation(spec)
     assert(self.world, "SpawnerSystem:spawnStation: no scene attached")
     local definition = assert(StationEconomies[spec.kind], "SpawnerSystem: no station economy " .. tostring(spec.kind))
-    local radius = ScaleConfig:toGameUnits(spec.radiusM or self.stationRadiusM, "starSystem")
+    local seed = spec.seed or self.rng:get31()
+    local radius = ScaleConfig:toGameUnits(spec.radiusM or self:stationRadiusM(spec.kind, seed), "starSystem")
     -- Built in its owner's style, as its ships are (`HullStyleDefs`).
     local faction = spec.owner and FactionManager:factionOf(spec.owner)
     local style = HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
     local handle = self.constructs:createStation({
-        seed = spec.seed or self.rng:get31(),
+        seed = seed,
         config = { position = spec.position, scale = radius, isKinematic = true,
             generation = HullStyles.stationGenerationOf(style, spec.kind) },
     })
