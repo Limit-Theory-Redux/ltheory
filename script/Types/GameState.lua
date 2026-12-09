@@ -49,6 +49,7 @@ GameState.render = {
     effectQuality       = Config.render.general.effectQuality,
     asteroidDetail      = Config.render.general.asteroidDetail,
     fov                 = Config.render.camera.fov,
+    panini              = Config.render.camera.panini,
     zNear               = Config.render.camera.zNear,
     zFar                = Config.render.camera.zFar,
     thrusterLights      = Config.render.general.thrusterLights,

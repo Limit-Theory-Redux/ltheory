@@ -50,7 +50,7 @@ function PhotoModeSystem:registerVars()
     self.controller = nil
     self.wasPaused = false
     self.panelShown = true
-    self.fov = Config.render.camera.fov
+    self.fov = CameraManager:verticalFov(Config.render.camera.fov)
     self.gradeIndex = 1
     self.vignetteIndex = 1
     self.grainIndex = 1
@@ -233,7 +233,7 @@ function PhotoModeSystem:act(name)
         self.letterboxIndex = nextIndex(photo.letterboxes, self.letterboxIndex)
     elseif name == "Reset" then
         self.controller:level()
-        self.fov = Config.render.camera.fov
+        self.fov = CameraManager:verticalFov(Config.render.camera.fov)
         CameraManager:setFovOverride(self.fov)
     elseif name == "HidePanel" then
         self.panelShown = not self.panelShown
