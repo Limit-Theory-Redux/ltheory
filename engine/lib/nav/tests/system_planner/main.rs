@@ -17,7 +17,7 @@ use common::KernelVm;
 use mlua::{Function, Table, Value};
 use nav::{NO_SPEED_CAP, Profile, circle_speed};
 
-const BODY_STRIDE: usize = 12;
+const BODY_STRIDE: usize = 15;
 /// A waypoint is `frame, x, y, z, t, radius, speed, drive, through`.
 const OUT_STRIDE: usize = 9;
 const SYSTEM_FRAME: i32 = -1;
@@ -150,6 +150,11 @@ fn flatten(bodies: &[Body]) -> Vec<f64> {
             b.safe,
             b.zone_radius,
             b.zone_cap,
+            // The test bodies' orbits are circles tilted about the x axis: no node, periapsis or
+            // eccentricity.
+            0.0,
+            0.0,
+            0.0,
         ]);
     }
     values

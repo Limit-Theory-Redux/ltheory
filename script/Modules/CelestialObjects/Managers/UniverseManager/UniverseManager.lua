@@ -345,6 +345,19 @@ local function resolveOrbitalParams(rng, cfg, context, bodyKind, inclination, ec
     context:set("eccentricity", aspect("eccentricity") or rng:getUniformRange(eccentricity[1], eccentricity[2]))
 end
 
+---Where a body is on the orbit `resolveOrbitalParams` put in `context`, relative to its parent, and
+---that orbit's elements (`OrbitComponent:setElements`), so the body moves on along the orbit it was
+---placed on.
+---@param context GenerationContext
+---@param semiMajorAxis gameunit
+---@return Position offset
+---@return table elements
+local function orbitPlace(context, semiMajorAxis)
+    local elements = PositionCalculator.elements(context:get("eccentricity"), context:get("inclination"),
+        context:get("longitudeOfAscendingNode"), context:get("argumentOfPeriapsis"), context:get("meanAnomaly"))
+    return PositionCalculator.orbitalPosition(semiMajorAxis, elements), elements
+end
+
 --- Compute temperature
 ---@param starLuminosity number
 ---@param orbitRadius number
@@ -497,19 +510,13 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
     context:set("temperature", temp)
 
     local orbitalRadiusGame = self.scaleConfig:auToGameUnits(orbitRadius, "starSystem")
-    local planetRelPos = PositionCalculator.orbitalPosition(
-        orbitalRadiusGame,
-        context:get("eccentricity"),
-        context:get("inclination"),
-        context:get("longitudeOfAscendingNode"),
-        context:get("argumentOfPeriapsis"),
-        context:get("meanAnomaly")
-    )
+    local planetRelPos, planetElements = orbitPlace(context, orbitalRadiusGame)
     local parentPos = context:get("parentPosition") or Position(0, 0, 0)
     local planetAbsPos = Position(parentPos.x + planetRelPos.x, parentPos.y + planetRelPos.y, parentPos.z + planetRelPos.z)
 
     planet:add(CoreComponents.Type(planetType))
     planet:add(SpatialComponents.Orbit(orbitalRadiusGame))
+    planet:get(SpatialComponents.Orbit):setElements(planetElements)
     planet:add(CelestialComponents.Temperature(temp))
     local planetScaleGame = self.scaleConfig:earthRadiiToGameUnits(size, "planet")
     planet:get(PhysicsComponents.Transform):setScale(planetScaleGame)
@@ -619,20 +626,14 @@ function UniverseManager:_generateMoon(rng, cfg, context)
     resolveOrbitalParams(mRNG, cfg, context, "moon", { 0, 5 }, { 0, 0.05 })
 
     local orbitalRadiusGame = self.scaleConfig:kmToGameUnits(moonOrbitRadius, "moon")
-    local moonRelPos = PositionCalculator.orbitalPosition(
-        orbitalRadiusGame,
-        context:get("eccentricity"),
-        context:get("inclination"),
-        context:get("longitudeOfAscendingNode"),
-        context:get("argumentOfPeriapsis"),
-        context:get("meanAnomaly")
-    )
+    local moonRelPos, moonElements = orbitPlace(context, orbitalRadiusGame)
     local moonAbsPos = Position(parentPos.x + moonRelPos.x, parentPos.y + moonRelPos.y, parentPos.z + moonRelPos.z)
 
     moon:add(CoreComponents.Type("Moon"))
     moon:get(PhysicsComponents.Transform):setScale(self.scaleConfig:earthRadiiToGameUnits(size, "moon"))
     moon:get(PhysicsComponents.Transform):setPos(moonAbsPos)
     moon:add(SpatialComponents.Orbit(orbitalRadiusGame))
+    moon:get(SpatialComponents.Orbit):setElements(moonElements)
     moon:add(SpatialComponents.Inclination(context:get("inclination")))
     moon:add(CelestialComponents.Gravity(planetGravity))
     moon:add(CelestialComponents.RotationPeriod(planetRotation))

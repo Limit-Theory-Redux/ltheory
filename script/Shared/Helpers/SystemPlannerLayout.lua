@@ -30,11 +30,12 @@ Layout.Status = {
 }
 
 -- Body buffer: BODY_STRIDE doubles per body, in the order of these offsets. A parent comes before
--- its children. A body with an orbit radius above zero circles its parent's position (its own
--- position without a parent); any other body stays at its position. A body with a zone radius
+-- its children. A body with an orbit radius above zero orbits its parent's position (its own
+-- position without a parent) on the Kepler orbit of its elements (`OrbitMath`: the orbit radius is
+-- the semi-major axis, the phase the mean anomaly); any other body stays at its position. A body with a zone radius
 -- above zero caps the travel drive near it (`TravelDriveMath.bodyCap`): its zone cap is the
 -- multiplier at its surface.
-Layout.BODY_STRIDE      = 12
+Layout.BODY_STRIDE      = 15
 Layout.PARENT           = 0 -- index of the parent body, -1 for none
 Layout.POS_X            = 1
 Layout.POS_Y            = 2
@@ -47,6 +48,9 @@ Layout.BODY_RADIUS      = 8
 Layout.SAFE_RADIUS      = 9
 Layout.ZONE_RADIUS      = 10
 Layout.ZONE_CAP         = 11
+Layout.NODE             = 12 -- longitude of the ascending node, radians
+Layout.PERIAPSIS        = 13 -- argument of periapsis, radians
+Layout.ECCENTRICITY     = 14 -- 0 to below 1
 -- Output buffer: OUT_STRIDE doubles per waypoint, the goal last. A waypoint is the index of its
 -- frame body (SYSTEM_FRAME for the system) and the offset from that body's centre, in world axes,
 -- and `t`, the time the ship reaches it. The frame's position at `t` plus the offset is the point.
@@ -92,7 +96,8 @@ Layout.Body = {
     Parent = Layout.PARENT, X = Layout.POS_X, Y = Layout.POS_Y, Z = Layout.POS_Z,
     OrbitRadius = Layout.ORBIT_RADIUS, Phase = Layout.PHASE, AngularSpeed = Layout.ANGULAR_SPEED,
     Inclination = Layout.INCLINATION, Radius = Layout.BODY_RADIUS, SafeRadius = Layout.SAFE_RADIUS,
-    ZoneRadius = Layout.ZONE_RADIUS, ZoneCap = Layout.ZONE_CAP,
+    ZoneRadius = Layout.ZONE_RADIUS, ZoneCap = Layout.ZONE_CAP, Node = Layout.NODE,
+    Periapsis = Layout.PERIAPSIS, Eccentricity = Layout.ECCENTRICITY,
 }
 Layout.Out = {
     Frame = Layout.OUT_FRAME, X = Layout.OUT_X, Y = Layout.OUT_Y, Z = Layout.OUT_Z, T = Layout.OUT_T,

@@ -14,6 +14,7 @@ local max, min, abs = math.max, math.min, math.abs
 local BODY_STRIDE, PARENT, POS_X, POS_Y, POS_Z = Layout.BODY_STRIDE, Layout.PARENT, Layout.POS_X, Layout.POS_Y, Layout.POS_Z
 local ORBIT_RADIUS, PHASE, ANGULAR_SPEED, INCLINATION = Layout.ORBIT_RADIUS, Layout.PHASE, Layout.ANGULAR_SPEED, Layout.INCLINATION
 local BODY_RADIUS, SAFE_RADIUS, ZONE_RADIUS, ZONE_CAP = Layout.BODY_RADIUS, Layout.SAFE_RADIUS, Layout.ZONE_RADIUS, Layout.ZONE_CAP
+local NODE, PERIAPSIS, ECCENTRICITY = Layout.NODE, Layout.PERIAPSIS, Layout.ECCENTRICITY
 local ZONE_FRAME, ZONE_X, ZONE_Y, ZONE_Z = Layout.ZONE_FRAME, Layout.ZONE_X, Layout.ZONE_Y, Layout.ZONE_Z
 local ZONE_RADIUS_AT, ZONE_COST, ZONE_STRIDE = Layout.ZONE_RADIUS_AT, Layout.ZONE_COST, Layout.ZONE_STRIDE
 local SYSTEM_FRAME, MIN_LENGTH, HALF, isFinite = Layout.SYSTEM_FRAME, Layout.MIN_LENGTH, Layout.HALF, Layout.isFinite
@@ -88,7 +89,7 @@ local function bodyPosition(i, t)
     local parent = bodies[base + PARENT]
     if parent >= 0 then px, py, pz = bodyPosition(parent, t) end
     local ox, oy, oz = OrbitMath.offsetAt(radius, bodies[base + PHASE], bodies[base + ANGULAR_SPEED],
-        bodies[base + INCLINATION], t)
+        bodies[base + INCLINATION], t, bodies[base + NODE], bodies[base + PERIAPSIS], bodies[base + ECCENTRICITY])
     return px + ox, py + oy, pz + oz
 end
 
@@ -114,8 +115,11 @@ local function prepareBodies()
         for field = POS_X, INCLINATION do
             if not isFinite(bodies[base + field]) then return false end
         end
+        if not (isFinite(bodies[base + NODE]) and isFinite(bodies[base + PERIAPSIS])) then return false end
+        local e = bodies[base + ECCENTRICITY]
+        if not (e >= 0 and e < 1) then return false end
         if not zoneValid(base) then return false end
-        local bound = abs(bodies[base + ORBIT_RADIUS] * bodies[base + ANGULAR_SPEED])
+        local bound = OrbitMath.topSpeed(bodies[base + ORBIT_RADIUS], bodies[base + ANGULAR_SPEED], e)
         if parent >= 0 then bound = bound + speedBound[parent + 1] end
         speedBound[i + 1] = bound
     end
