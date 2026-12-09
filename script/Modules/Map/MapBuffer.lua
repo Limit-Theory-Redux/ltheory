@@ -3,6 +3,7 @@
 
 -- Body kinds as the body shader draws them.
 local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5, gate = 6 }
+local ZERO3 = { 0, 0, 0 }
 local ORBIT_COLOR = { planet = { 0.42, 0.6, 0.9, 0.5 }, moon = { 0.45, 0.55, 0.75, 0.38 }, belt = { 0.85, 0.7, 0.45, 0.4 } }
 
 local function resetSystemStyle(out)
@@ -171,7 +172,11 @@ return function(MapView)
         local cpx = cam.h * 0.5 * cam.focal
         for j, o in ipairs(orbits) do
             local pp = o.parent and self:entryPos(o.parent) or origin
-            local ox, oy, oz = cx + (pp.x - origin.x) * k, cy + (pp.y - origin.y) * k * hs, cz + (pp.z - origin.z) * k
+            -- An ellipse's centre is off its parent (at the focus) by its `centre`.
+            local c0 = o.centre or ZERO3
+            local ox = cx + (pp.x - origin.x + c0[1]) * k
+            local oy = cy + (pp.y - origin.y + c0[2]) * k * hs
+            local oz = cz + (pp.z - origin.z + c0[3]) * k
             local radius = o.radius * k
             local dx, dy, dz = ox - ex, oy - ey, oz - ez
             local depth = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-12)

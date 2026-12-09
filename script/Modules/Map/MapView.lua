@@ -383,11 +383,11 @@ function MapView:scanBodies()
             parent = parent and parent:getParent()
             local r = orbit and orbit:getOrbitRadius() or 0
             if parent and r > 0 then
-                local inc = orbit:getInclination() or 0
-                local ux, uy, uz = OrbitMath.offsetAt(1, 0, 0, inc, 0)
-                local vx, vy, vz = OrbitMath.offsetAt(1, math.pi * 0.5, 0, inc, 0)
+                -- The orbit's ellipse, as the body moves on it: centred off its parent, tilted and turned.
+                local centre, u, v = OrbitMath.ellipse(r, orbit:getInclination() or 0, orbit:getNode(),
+                    orbit:getPeriapsis(), orbit:getEccentricity())
                 orbits[#orbits + 1] = {
-                    kind = e.kind, parent = parent, radius = r, u = { ux, uy, uz }, v = { vx, vy, vz }, body = e,
+                    kind = e.kind, parent = parent, radius = r, centre = centre, u = u, v = v, body = e,
                 }
                 e.orbitRadius = r
                 e.parentEntity = parent
