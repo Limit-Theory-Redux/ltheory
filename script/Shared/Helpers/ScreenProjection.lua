@@ -1,9 +1,11 @@
 -- Design: doc/script/flight.md
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local PaniniProjection = require("Shared.Helpers.PaniniProjection")
 
 --- World-to-screen projection through a view and a projection matrix.
---- A projector is `{ view, proj, origin, x, y, w, h }`: the matrices work on points relative to `origin`
---- (the eye, or the map's focus), and the viewport is the rectangle in pixels the result lands in.
+--- A projector is `{ view, proj, origin, x, y, w, h, panini }`: the matrices work on points relative to
+--- `origin` (the eye, or the map's focus), and the viewport is the rectangle in pixels the result lands
+--- in. With `panini` (`CameraManager:getPanini`) a point shows where the Panini projection puts it.
 ---@class ScreenProjector
 ---@field view Matrix
 ---@field proj Matrix
@@ -12,6 +14,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 ---@field y number
 ---@field w number
 ---@field h number
+---@field panini PaniniParams|nil
 
 local ScreenProjection = {}
 
@@ -23,8 +26,9 @@ local ScreenProjection = {}
 function ScreenProjection.relativeToScreen(p, dx, dy, dz)
     local clip = p.proj:mulVec(p.view:mulVec(Vec4f(dx, dy, dz, 1.0)))
     if clip.w <= 0 then return nil, nil end
-    return p.x + (clip.x / clip.w + 1) * 0.5 * p.w,
-        p.y + (1 - clip.y / clip.w) * 0.5 * p.h
+    local nx, ny = clip.x / clip.w, clip.y / clip.w
+    if p.panini then nx, ny = PaniniProjection.toScreen(nx, ny, p.panini) end
+    return p.x + (nx + 1) * 0.5 * p.w, p.y + (1 - ny) * 0.5 * p.h
 end
 
 --- Pixels of a world position.
@@ -63,6 +67,10 @@ function ScreenProjection.edgeOf(p, pos, margin)
     -- Behind the eye the projection mirrors the point: its direction is turned back.
     local w = math.abs(clip.w) > 1e-6 and math.abs(clip.w) or 1e-6
     local dx, dy = clip.x / w, -clip.y / w
+    if clip.w > 0 and p.panini then
+        local nx, ny = PaniniProjection.toScreen(dx, -dy, p.panini)
+        dx, dy = nx, -ny
+    end
     if clip.w <= 0 and dx == 0 and dy == 0 then dy = 1 end
     local hw, hh = p.w * 0.5 - margin, p.h * 0.5 - margin
     local sx = dx ~= 0 and hw / math.abs(dx * p.w * 0.5) or math.huge
@@ -82,6 +90,7 @@ function ScreenProjection.active(out)
     out.origin = CameraManager:getEye()
     out.x, out.y = 0, 0
     out.w, out.h = Window:width(), Window:height()
+    out.panini = CameraManager:getPanini()
     return out
 end
 

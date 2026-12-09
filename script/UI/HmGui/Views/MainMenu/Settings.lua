@@ -399,6 +399,16 @@ local graphicsTab = flatten {
         get = function() return GameState.render.speedIntensity end,
         set = function(v) GameState.render.speedIntensity = v end
     },
+    UIComponent.MenuSlider {
+        x = 700, y = 790, label = "Wide-Angle Correction",
+        toolTip = "Draws the sides of a wide view in instead of stretching them (the Panini projection):\nstraight up-and-down lines stay straight. 0% is the plain perspective; 50% is the default.",
+        min = 0, max = 1, increment = 0.05, format = percent,
+        get = function() return GameState.render.panini end,
+        set = function(v)
+            GameState.render.panini = v
+            UserSettings.applyFov()
+        end
+    },
     resetButton("graphics"),
 }
 
