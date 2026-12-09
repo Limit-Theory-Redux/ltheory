@@ -350,9 +350,9 @@ NewgameView:addContent(UIComponent.MenuScreen {
                 },
                 -- The slider draws its own label above its bar: the row's label sits in the label column
                 -- instead, and the bar in the control column.
-                UIComponent.MenuLabel { x = 100, y = 460, h = 40, text = "Nebula" },
+                UIComponent.MenuLabel { x = 100, y = 620, h = 40, text = "Nebula" },
                 UIComponent.MenuSlider {
-                    x = 305, y = 424, label = "",
+                    x = 305, y = 584, label = "",
                     toolTip = "How bright the background nebula is: 1 low, 10 high.",
                     min = 1, max = 10, increment = 1,
                     format = function(v) return string.format("%d", math.floor(v + 0.5)) end,
@@ -367,6 +367,8 @@ NewgameView:addContent(UIComponent.MenuScreen {
 -- For the galaxy step (`NewgameGalaxy`): the seed and scenario picked here, and starting the game.
 NewgameView.currentSeed = currentSeed
 NewgameView.currentScenario = function() return Scenarios[scenarioIndex] end
+-- Picks the scenario (an index in `Config/Scenarios`), as its list does.
+NewgameView.setScenarioIndex = function(index) scenarioIndex = index end
 NewgameView.start = startNewGame
 
 return NewgameView

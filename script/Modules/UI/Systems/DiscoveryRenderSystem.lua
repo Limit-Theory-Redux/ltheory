@@ -119,51 +119,98 @@ local function ring(toScreen, ctx, centre, radius, alpha)
     end
 end
 
----Draws each detected thing's ring and each located signal's mark through `toScreen(ctx, pos)`.
+---@class DiscoveryMark
+---@field thing DiscoveryThing
+---@field pos Position Where it is, or the middle of where it may be
+---@field fuzz { r: number }|nil While only detected: the uncertainty's radius round `pos`
+---@field level integer A `DiscoveryDefs.Level`
+
+---The mark of `thing` while it shows: a detected thing's (where it may be), or a located signal's;
+---nil otherwise.
+---@param thing DiscoveryThing
+---@return DiscoveryMark|nil
+function DiscoveryRenderSystem.markOf(thing)
+    local record = Knowledge:recordOf(thing.space, thing.key)
+    local level = record and record.level or Level.Unknown
+    local show = level == Level.Detected or (thing.what == "signal" and level >= Level.Located)
+    local pos = show and DiscoveryThings.positionOf(thing)
+    if not pos then return nil end
+    local fuzz = level == Level.Detected and record.fuzz or nil
+    if fuzz then pos = Position(pos.x + fuzz.x, pos.y + fuzz.y, pos.z + fuzz.z) end
+    return { thing = thing, pos = pos, fuzz = fuzz, level = level }
+end
+
+---A mark's name as shown: "Unknown signal" while only detected.
+---@param mark DiscoveryMark
+---@return string
+function DiscoveryRenderSystem.markText(mark)
+    if mark.fuzz then return "Unknown signal" end
+    local entity = mark.thing.entity
+    return DiscoveryThings.shownName(entity, DiscoveryThings.fullName("signal", entity)) or "Signal"
+end
+
+-- The marks of the frame (`marks`), and the frame's time they are of.
+local marksCache = { at = nil, list = {} }
+
+---The marks that show now (`markOf`), while discovery is on: made once a frame, for the overlay and
+---the map's picking.
+---@return DiscoveryMark[]
+function DiscoveryRenderSystem.marks()
+    local now = Engine:getTime()
+    if marksCache.at == now then return marksCache.list end
+    local out = {}
+    if Knowledge:enabled() then
+        for _, thing in ipairs(DiscoverySystem.things) do
+            local mark = DiscoveryRenderSystem.markOf(thing)
+            if mark then out[#out + 1] = mark end
+        end
+    end
+    marksCache.at, marksCache.list = now, out
+    return out
+end
+
+---Draws each detected thing's ring and each located signal's mark through `toScreen(ctx, pos)`; one
+---that `isSelected(ctx, thing)` holds for (the map's selection) is ringed.
 ---@param toScreen fun(ctx: any, pos: Position): number|nil, number|nil
 ---@param ctx any
 ---@param alpha number|nil
-function DiscoveryRenderSystem:drawMarks(toScreen, ctx, alpha)
+---@param isSelected (fun(ctx: any, thing: DiscoveryThing): boolean)|nil
+function DiscoveryRenderSystem:drawMarks(toScreen, ctx, alpha, isSelected)
     if not Knowledge:enabled() then return end
     alpha = alpha or 1
     local ship = PlayerManager:getShip()
     local here = ship and QueryKinds.positionOf(ship)
     local k = MapStyle.scale
     local resolving = DiscoverySystem:resolveState()
-    for _, thing in ipairs(DiscoverySystem.things) do
-        local record = Knowledge:recordOf(thing.space, thing.key)
-        local level = record and record.level or Level.Unknown
-        local show = level == Level.Detected or (thing.what == "signal" and level >= Level.Located)
-        local pos = show and DiscoveryThings.positionOf(thing)
-        if pos then
-            local fuzz = level == Level.Detected and record.fuzz
-            if fuzz then pos = Position(pos.x + fuzz.x, pos.y + fuzz.y, pos.z + fuzz.z) end
-            local x, y = toScreen(ctx, pos)
-            if x then
-                local active = resolving and resolving.key == thing.key and resolving.space == thing.space
-                local a = alpha * (active and 1 or 0.75)
-                if fuzz then ring(toScreen, ctx, pos, fuzz.r, 0.5 * a) end
-                local h = 6 * k
-                if fuzz then
-                    DrawEx.SimpleLine(x - h, y, x + h, y, color(SIGNAL, a), 1)
-                    DrawEx.SimpleLine(x, y - h, x, y + h, color(SIGNAL, a), 1)
-                else
-                    DrawEx.SimpleTri(x, y - h, x + h, y, x - h, y, color(SIGNAL, a))
-                    DrawEx.SimpleTri(x - h, y, x + h, y, x, y + h, color(SIGNAL, a))
-                end
-                local text = fuzz and "Unknown signal"
-                    or DiscoveryThings.shownName(thing.entity, DiscoveryThings.fullName("signal", thing.entity)) or "Signal"
-                -- A search area's label sits on its ring's edge, clear of whatever lies near its centre.
-                local lx, ly = x, y
-                if fuzz then
-                    local ex, ey = toScreen(ctx, Position(pos.x + fuzz.r, pos.y, pos.z))
-                    if ex and ex > x then lx, ly = ex, ey end
-                end
-                MapStyle.text(text, 11, lx + 10 * k, ly - 14 * k, 260 * k, 14 * k, C.Ink, a, F.Semibold)
-                if here then
-                    MapStyle.text(UniverseScaleConfig:formatDistance(here:distance(pos)), 10, lx + 10 * k, ly, 260 * k,
-                        12 * k, C.Ink3, a, F.Number)
-                end
+    for _, mark in ipairs(DiscoveryRenderSystem.marks()) do
+        local thing, pos, fuzz = mark.thing, mark.pos, mark.fuzz
+        local x, y = toScreen(ctx, pos)
+        if x then
+            local active = resolving and DiscoveryThings.same(resolving, thing)
+            local selected = isSelected and isSelected(ctx, thing)
+            local a = alpha * ((active or selected) and 1 or 0.75)
+            if fuzz then ring(toScreen, ctx, pos, fuzz.r, 0.5 * a) end
+            local h = 6 * k
+            if fuzz then
+                DrawEx.SimpleLine(x - h, y, x + h, y, color(SIGNAL, a), 1)
+                DrawEx.SimpleLine(x, y - h, x, y + h, color(SIGNAL, a), 1)
+            else
+                DrawEx.SimpleTri(x, y - h, x + h, y, x - h, y, color(SIGNAL, a))
+                DrawEx.SimpleTri(x - h, y, x + h, y, x, y + h, color(SIGNAL, a))
+            end
+            -- Selected on the map: a ring round the mark.
+            if selected then DrawEx.Ring(x, y, 11 * k, color(SIGNAL, a), false) end
+            local text = DiscoveryRenderSystem.markText(mark)
+            -- A search area's label sits on its ring's edge, clear of whatever lies near its centre.
+            local lx, ly = x, y
+            if fuzz then
+                local ex, ey = toScreen(ctx, Position(pos.x + fuzz.r, pos.y, pos.z))
+                if ex and ex > x then lx, ly = ex, ey end
+            end
+            MapStyle.text(text, 11, lx + 10 * k, ly - 14 * k, 260 * k, 14 * k, C.Ink, a, F.Semibold)
+            if here then
+                MapStyle.text(UniverseScaleConfig:formatDistance(here:distance(pos)), 10, lx + 10 * k, ly, 260 * k,
+                    12 * k, C.Ink3, a, F.Number)
             end
         end
     end

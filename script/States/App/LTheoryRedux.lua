@@ -86,6 +86,10 @@ local _                        = require('Modules.Player.Systems.PlayerContractS
 local _                        = require('Modules.Player.Systems.PlayerFinancesSystem') -- the player's book
 local MissionSystem            = require('Modules.Missions').System -- the player's missions
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
+local GateEntrySystem          = require('Modules.Travel').EntrySystem -- the player's ship through a gate
+local GateManager              = require('Modules.Travel').GateManager -- the live system's gates
+local PlayerArmament           = require('Modules.Player.Managers.PlayerArmament') -- the player's ship's weapons
+local PlayerMining             = require('Modules.Player.Managers.PlayerMining') -- the player's mining laser
 local ShipActions              = require('Input.ActionBindings.ShipActions')
 local WeaponCombatSystem       = require('Modules.Constructs.Systems.WeaponCombatSystem')
 local ExplosionEffectSystem    = require('Modules.Constructs.Systems.ExplosionEffectSystem')
@@ -503,8 +507,10 @@ function LimitTheoryRedux:endGame()
     Nav.clearOrders()
     ProjectManager:clear()
     MissionSystem:clear()
+    PlayerArmament:clear()
     Discovery.Signals:clear()
     Discovery.System:clear()
+    GateEntrySystem:clear()
     DiscoveryRenderSystem:clear()
     MissionRenderSystem:clear()
     FormationSystem:clear()
@@ -648,6 +654,7 @@ function LimitTheoryRedux:finishStartGame()
     -- What the player knows: a save's, or the start's (after the stations, which it may name).
     Discovery.System:start(self)
     DiscoveryRenderSystem:listen()
+    GateEntrySystem:start(self)
     self:setupScenario()
     self:collectSceneSystems()
 
@@ -1198,21 +1205,18 @@ function LimitTheoryRedux:createPlayerShip(position, shipType, hullIdx, seed, ge
     -- A styled hull is sized as an NPC's of its kind (the Solo hull's scale).
     local hull = generation and Enums.ShipHulls.Solo or hullIdx
 
-    self.playerShipHandle = self.constructManager:createShip({
-        seed = seed,
-        shipType = shipType,
-        config = {
-            position = position,
-            scale = hullCfg.scale[hull],
-            isKinematic = false,
-            -- The Legacy basic and capital generators size the hull by its
-            -- index; the fighter's has its own size
-            hull = (generation or shipType ~= Enums.ShipType.Fighter) and hull or nil,
-            -- Mass, drag and thrust: Solo is the only flight profile so far
-            flightProfile = Enums.FlightProfile.Solo,
-            generation = generation,
-        },
-    })
+    local config = {
+        position = position,
+        scale = hullCfg.scale[hull],
+        isKinematic = false,
+        -- The Legacy basic and capital generators size the hull by its
+        -- index; the fighter's has its own size
+        hull = (generation or shipType ~= Enums.ShipType.Fighter) and hull or nil,
+        -- Mass, drag and thrust: Solo is the only flight profile so far
+        flightProfile = Enums.FlightProfile.Solo,
+        generation = generation,
+    }
+    self.playerShipHandle = self.constructManager:createShip({ seed = seed, shipType = shipType, config = config })
     self.playerShip = self.playerShipHandle.root
     -- A save rebuilds it from its seed and hull (`States/GameSave`).
     self.playerShipHull, self.playerShipStyled = hullIdx, generation ~= nil
@@ -1224,6 +1228,8 @@ function LimitTheoryRedux:createPlayerShip(position, shipType, hullIdx, seed, ge
     self.playerShip:add(ConstructComponents.ControlInput())
     self.playerShip:add(PhysicsComponents.GravityWell(
         ConstructComponents.FlightProfile.ProfileOf(self.playerShip).linearDrag))
+    -- Its weapons, a fighter's for its hull, fired by the player (Fire).
+    PlayerArmament:arm(self.weaponCombat, self.constructManager, self.playerShipHandle, config, seed)
 
     Log.Info("Player ship spawned at (%.1f, %.1f, %.1f)", position.x, position.y, position.z)
 end
@@ -1525,7 +1531,12 @@ function LimitTheoryRedux:mapPilot()
             return ap and ap:isActive() and ap:getTargetEntity() or nil
         end,
         targetName = function() return AutoPilotSystem:getTargetName(self.playerShip) end,
-        engage = function(entity) AutoPilotSystem:engage(self.playerShip, entity) end,
+        -- A gate is flown through, which jumps; anything else is flown to.
+        engage = function(entity)
+            if GateManager:isGate(entity) then return GateEntrySystem:flyThrough(entity) end
+            AutoPilotSystem:engage(self.playerShip, entity)
+        end,
+        engagePoint = function(pos) AutoPilotSystem:engage(self.playerShip, pos) end,
         cancel = function() AutoPilotSystem:disengage(self.playerShip) end,
         drive = function() return self.player:driveState() end,
         toggleDrive = function() self.player:toggleDrive() end,
@@ -1642,6 +1653,10 @@ function LimitTheoryRedux:onInput(data)
     end
     if GeneralActions.Missions:isPressed() and not typing then self:toggleMissions() end
     if ShipActions.SystemScan:isPressed() and not typing and self.mapMode == 0 then Discovery.System:startScan() end
+    if self.playerShip and self.player then
+        if ShipActions.Mine:isPressed() and not typing and self.mapMode == 0 then PlayerMining:toggle(self.playerShip) end
+        PlayerMining:update(self.playerShip, self.player:takesTheControls())
+    end
 
     if self.mapClosedFrame and self.mapMode == 0 then
         self.mapClosedFrame = false
@@ -1752,6 +1767,7 @@ function LimitTheoryRedux:onPreSim(data)
     MemoryReporter:update(dt)
 
     self.player:update(dt)
+    PlayerArmament:setTrigger(self.mapMode ~= 2 and self.player:fireHeld())
     self:updateDocking()
 end
 

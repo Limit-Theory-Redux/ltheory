@@ -5,6 +5,8 @@ local CoreComponents = require("Modules.Core.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local ConstructsComponents = require("Modules.Constructs.Components")
+local TravelComponents = require("Modules.Travel.Components")
+local GateManager = require("Modules.Travel.Managers.GateManager")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local OrbitMath = require("Shared.Helpers.OrbitMath")
@@ -14,8 +16,10 @@ local QueryKinds = require("Shared.Query.QueryKinds")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
+local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
 local MapRenderer = require("Modules.Map.Render.MapRenderer")
 local Modes = require("Modules.Map.Modes")
+local MapStyle = require("Modules.Map.MapStyle")
 local MapOverlay = require("Modules.Map.MapOverlay")
 local CameraEntity = require("Modules.Cameras.Entities").Camera
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
@@ -43,7 +47,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 
 
 -- Smallest size of each kind, pixels.
-local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, player = 5 }
+local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, player = 5, gate = 4.2 }
 local NATURAL = {
     star = { 1.0, 0.86, 0.62 }, planet = { 0.42, 0.66, 1.0 }, moon = { 0.66, 0.7, 0.78 },
     station = { 1.0, 0.64, 0.28 }, ship = { 0.45, 0.82, 1.0 }, player = { 0.4, 1.0, 0.62 },
@@ -95,7 +99,8 @@ end
 ---@field active fun(): boolean whether the autopilot flies the ship
 ---@field target fun(): Entity|nil the entity the autopilot flies to (nil while it is off, or flying to a point)
 ---@field targetName fun(): string the autopilot's target as the HUD names it
----@field engage fun(entity: Entity) fly to an entity
+---@field engage fun(entity: Entity) fly to an entity (through a gate, which jumps)
+---@field engagePoint fun(pos: Position) fly to a point of the system (a discovery mark's)
 ---@field cancel fun() hand the controls back
 ---@field drive fun(): string|nil, boolean the travel drive's state (nil: none), and whether the player can toggle it
 ---@field toggleDrive fun() engage or stop the travel drive
@@ -237,8 +242,9 @@ local function same(a, b)
     return a ~= nil and b ~= nil and a.id == b.id
 end
 
----An entity's position (a `Position`, in doubles).
+---An entry's position (a `Position`, in doubles): its body's, or a discovery mark's own.
 local function posOf(e)
+    if e.pos then return e.pos end
     if e.rb then return e.rb:getPos() end
     return e.transform:getPos()
 end
@@ -293,6 +299,19 @@ function MapView:scanBodies()
     for entity in Registry:view(ConstructsComponents.SpaceStation) do
         local e = add(entryOf(entity, "station", nameOf(entity) or "Station"))
         if e then e.color = NATURAL.station end
+    end
+    -- The gates, charted with the system: where each leads, and its state.
+    local gateByToward = {}
+    for entity in Registry:view(TravelComponents.Gate) do
+        local gate = entity:get(TravelComponents.Gate)
+        local record = GateManager.gates and GateManager.gates.list[gate.gateId]
+        local d = self.data
+        local e = add(entryOf(entity, "gate", "Gate to " .. (d.count > 0 and d.names[gate.toward] or tostring(gate.toward))))
+        if e then
+            e.gateToward, e.gateState = gate.toward, record and record.state or "active"
+            e.color = (MapStyle.GateStates[e.gateState] or MapStyle.GateStates.active).color
+            gateByToward[gate.toward] = e
+        end
     end
     for entity in Registry:view(ConstructsComponents.ShipData) do
         local rb = entity:get(PhysicsComponents.RigidBody)
@@ -364,11 +383,11 @@ function MapView:scanBodies()
             parent = parent and parent:getParent()
             local r = orbit and orbit:getOrbitRadius() or 0
             if parent and r > 0 then
-                local inc = orbit:getInclination() or 0
-                local ux, uy, uz = OrbitMath.offsetAt(1, 0, 0, inc, 0)
-                local vx, vy, vz = OrbitMath.offsetAt(1, math.pi * 0.5, 0, inc, 0)
+                -- The orbit's ellipse, as the body moves on it: centred off its parent, tilted and turned.
+                local centre, u, v = OrbitMath.ellipse(r, orbit:getInclination() or 0, orbit:getNode(),
+                    orbit:getPeriapsis(), orbit:getEccentricity())
                 orbits[#orbits + 1] = {
-                    kind = e.kind, parent = parent, radius = r, u = { ux, uy, uz }, v = { vx, vy, vz }, body = e,
+                    kind = e.kind, parent = parent, radius = r, centre = centre, u = u, v = v, body = e,
                 }
                 e.orbitRadius = r
                 e.parentEntity = parent
@@ -396,11 +415,12 @@ function MapView:scanBodies()
         if e.kind == "star" then origin = e; break end
     end
     self.originEntry = origin
-    -- How far the system reaches from its star: its farthest body (not ships, which roam) or belt.
+    -- How far the system reaches from its star: its farthest body (not ships, which roam, nor the
+    -- gates at its edge) or belt.
     local o0 = origin and posOf(origin) or Position(0, 0, 0)
     local reach = 1
     for _, e in ipairs(entries) do
-        if e.kind ~= "ship" and e.kind ~= "player" then
+        if e.kind ~= "ship" and e.kind ~= "player" and e.kind ~= "gate" then
             local p = posOf(e)
             reach = math.max(reach, math.sqrt((p.x - o0.x) ^ 2 + (p.y - o0.y) ^ 2 + (p.z - o0.z) ^ 2) + e.radius)
         end
@@ -420,6 +440,8 @@ function MapView:scanBodies()
     Log.Debug("MapView: %d bodies (%d stations, %d ships, player %s), %d orbits, reach %.4g, system radius %.4g ly",
         #entries, counts.station or 0, counts.ship or 0, counts.player and "yes" or "no", #orbits, reach, self.sysRadius)
     self.entries, self.orbits = entries, orbits
+    ---@type table<integer, table> The system's gates' entries, by the galaxy system each leads to
+    self.gateByToward = gateByToward
     self.labelsDirty = true
     self.originPos = origin and posOf(origin) or Position(0, 0, 0)
     self.rescanIn = RESCAN_SECONDS
@@ -453,7 +475,8 @@ function MapView:knownOnly(entries, orbits, reach)
         if e.kind == "ship" then
             local p = posOf(e)
             ok = here ~= nil and (p.x - here.x) ^ 2 + (p.y - here.y) ^ 2 + (p.z - here.z) ^ 2 <= contact * contact
-        elseif e.kind == "player" then
+        elseif e.kind == "player" or e.kind == "gate" then
+            -- The gates are charted: every traveller knows where they are.
             ok = true
         else
             local level = Knowledge:entityLevel(e.entity)
@@ -601,17 +624,65 @@ end
 ---@return Entity|nil
 function MapView:selectedEntity()
     local s = self.selected
+    if s and s.entry and s.entry.mark then return nil end
     return s and s.entry and s.entry.entity or nil
 end
 
+---The gate of the player's system that leads to the galaxy's system `id`, or nil.
+---@param id integer
+---@return table|nil entry
+function MapView:gateToward(id)
+    return self.gateByToward and self.gateByToward[id] or nil
+end
+
+---What the autopilot flies to for the selection: the selected body or ship, or for a galaxy system
+---the gate of the player's system that leads there.
+---@return Entity|nil
+function MapView:pilotTarget()
+    local entity = self:selectedEntity()
+    if entity then return entity end
+    local s = self.selected
+    local gate = s and s.system and self:gateToward(s.system)
+    return gate and gate.entity or nil
+end
+
+---Where the autopilot flies for a selected discovery mark: the signal's place, or the middle of where a
+---detected thing may be (as it is now: it narrows as the thing is resolved); nil for anything else or
+---a mark that no longer shows.
+---@return Position|nil
+function MapView:pilotPoint()
+    local s = self.selected
+    local mark = s and s.entry and s.entry.mark
+    mark = mark and DiscoveryRenderSystem.markOf(mark.thing)
+    return mark and mark.pos or nil
+end
+
+---Whether the discovery mark of `thing` is selected (`DiscoveryRenderSystem:drawMarks` rings it).
+---@param thing DiscoveryThing
+---@return boolean
+function MapView:isMarkSelected(thing)
+    local s = self.selected
+    local mark = s and s.entry and s.entry.mark
+    return mark ~= nil and DiscoveryThings.same(mark.thing, thing)
+end
+
+---Whether the autopilot's target for the selection is a gate (it is flown through, which jumps).
+---@return boolean
+function MapView:pilotJumps()
+    local entity = self:pilotTarget()
+    return entity ~= nil and entity:get(TravelComponents.Gate) ~= nil
+end
+
 ---What the autopilot's key or button does now: "engage" flies to the selection (a body or another
----ship that the autopilot does not fly to already), "cancel" hands the controls back (the autopilot
----flies, to the selection or with nothing else to fly to selected), nil nothing.
+---ship that the autopilot does not fly to already, or through a gate: one selected, or the one to a
+---selected system), "cancel" hands the controls back (the autopilot flies, to the selection or with
+---nothing else to fly to selected), nil nothing.
 ---@return "engage"|"cancel"|nil
 function MapView:pilotAction()
     local pilot = self.pilot
     if not pilot then return nil end
-    local entity = self:selectedEntity()
+    if self:pilotPoint() then return "engage" end
+    local entity = self:pilotTarget()
     local active = pilot.active()
     if entity and not same(entity, self.playerShip) and not (active and same(entity, pilot.target())) then
         return "engage"
@@ -622,8 +693,11 @@ end
 ---Does what the autopilot's key or button does now (`pilotAction`).
 function MapView:runPilotAction()
     local action = self:pilotAction()
-    if action == "engage" then
-        self.pilot.engage(self:selectedEntity())
+    local point = self:pilotPoint()
+    if action == "engage" and point then
+        self.pilot.engagePoint(point)
+    elseif action == "engage" then
+        self.pilot.engage(self:pilotTarget())
     elseif action == "cancel" then
         self.pilot.cancel()
     end
@@ -638,6 +712,8 @@ end
 local function sameTarget(a, b)
     if not a or not b then return false end
     if a.system then return a.system == b.system end
+    local ma, mb = a.entry and a.entry.mark, b.entry and b.entry.mark
+    if ma or mb then return ma ~= nil and mb ~= nil and DiscoveryThings.same(ma.thing, mb.thing) end
     return a.entry ~= nil and b.entry ~= nil and same(a.entry.entity, b.entry.entity)
 end
 
@@ -679,6 +755,15 @@ function MapView:flyTo(target)
         cam:flyTo(x, y, z, math.max(radius, NEAREST_UNITS * self.sysScale), 1.3)
         self.follow = e.kind ~= "star" and e or nil
     end
+end
+
+---A selectable entry for a discovery mark: its kind "signal", its place its own (`pos`).
+---@param mark DiscoveryMark
+---@return table entry
+function MapView:markEntry(mark)
+    local p = mark.pos
+    return { kind = "signal", mark = mark, entity = mark.thing.entity, label = DiscoveryRenderSystem.markText(mark), pos = p,
+        radius = mark.fuzz and mark.fuzz.r or 0, knownLevel = mark.level, wx = p.x, wy = p.y, wz = p.z }
 end
 
 ---The closest zoom now, in the map's frame: just outside the followed body, else a small ship's
@@ -858,6 +943,16 @@ function MapView:pick()
                 end
             end
         end
+        -- Discovery's marks: a located signal, or where a detected thing may be.
+        local bestMark
+        for _, mark in ipairs(DiscoveryRenderSystem.marks()) do
+            local x, y = self:worldToScreen(mark.pos)
+            if x then
+                local dd = (x - mx) ^ 2 + (y - my) ^ 2
+                if dd < bestD then bestMark, bestD = mark, dd end
+            end
+        end
+        if bestMark then best = { entry = self:markEntry(bestMark) } end
     end
     if not best and self.sysAlpha < 0.6 then
         local sc = self.screen
