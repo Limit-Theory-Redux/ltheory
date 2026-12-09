@@ -390,6 +390,8 @@ return function(LimitTheoryRedux)
     --- (`lastSystemSweep` counts them, 0 when the teardown was whole).
     function LimitTheoryRedux:leaveSystem()
         self:closePauseMenu()
+        -- A mining run's rock stays behind.
+        require('Modules.Player.Managers.PlayerMining'):finish(self.playerShip)
         -- A contract's station stays behind: it is given up.
         local PlayerContracts = require('Modules.Player.Managers.PlayerContracts')
         if PlayerContracts:current() then PlayerContracts:abandon() end
@@ -476,6 +478,8 @@ return function(LimitTheoryRedux)
         self:attachNavigation()
         if job then job.label, job.fraction = "Reading the traffic", 0.75 end
         self:populateScene()
+        -- The player's weapons in this system's weapon system (the teardown destroyed their battery).
+        require('Modules.Player.Managers.PlayerArmament'):rearm(self.weaponCombat)
         FrameScheduler:checkpoint()
         GravityWellSystem:collectZones()
         self:materializeGates()
