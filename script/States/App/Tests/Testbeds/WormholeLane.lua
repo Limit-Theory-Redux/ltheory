@@ -83,6 +83,22 @@ function WormholeLane:onInit()
     self:begin()
 end
 
+---A crossing for the overlay's map (`JumpTransit`'s route): a link of a galaxy made once from the
+---standard ruleset, its first system with a link to the system that link leads to.
+---@return table|nil
+function WormholeLane:route()
+    if self.routeMade then return self.routeMade end
+    local Rulesets = require('Config.Gen.Rulesets')
+    local graph = require('Shared.Galaxy.GalaxyGenerator').generate(Rulesets.Galaxies.StandardGalaxy, SEED)
+    for id, sys in ipairs(graph.systems) do
+        if #sys.links > 0 then
+            self.routeMade = JumpTransit.describe(graph, sys.links[1], id).route
+            break
+        end
+    end
+    return self.routeMade
+end
+
 ---Starts a made-up crossing.
 function WormholeLane:begin()
     if self.lane then self.lane:finish() end
@@ -100,6 +116,7 @@ function WormholeLane:begin()
                 { label = "RESOURCES", value = "Metals  ·  Ices" },
                 { label = "STAR", charted = true },
             },
+            route = self:route(),
         },
     }
     SaveGame.loading = self.job
