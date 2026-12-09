@@ -171,14 +171,27 @@ Config.game = {
         wages = false,
     },
 
-    -- A mining laser a ship is fitted with (`MiningLaserComponent`): how far it reaches, how many
-    -- units of ore a second it takes on a rock's vein, and its capacitor, which empties in `burnS` of
-    -- firing and, once empty, refills in `rechargeS` before the laser fires again. Off a vein it takes
-    -- `veinFloor` of that rate; it takes the whole rate within `veinCos` of a vein's direction.
+    -- The mining lasers a ship is fitted with (`MiningLaserComponent`), from the one every ship has
+    -- (`lasers[1]`) up; the player buys the others at a station (`PlayerMining:fit`, credits). Each:
+    -- how far it reaches, how many units of ore a second it takes on a rock's vein, and its
+    -- capacitor, which empties in `burnS` of firing and, once empty, refills in `rechargeS` before the
+    -- laser fires again. Off a vein it takes `veinFloor` of that rate; it takes the whole rate within
+    -- `veinCos` of a vein's direction.
     mining = {
-        laser = { rangeM = 1500, rate = 1.2, burnS = 10, rechargeS = 6 },
+        lasers = {
+            { model = "MkI", name = "Mining Laser Mk I", price = 0,
+              rangeM = 1500, rate = 1.2, burnS = 10, rechargeS = 6 },
+            { model = "MkII", name = "Mining Laser Mk II", price = 15000,
+              rangeM = 2000, rate = 2.0, burnS = 14, rechargeS = 5 },
+            { model = "MkIII", name = "Mining Laser Mk III", price = 45000,
+              rangeM = 2600, rate = 3.2, burnS = 20, rechargeS = 4 },
+        },
         veinFloor = 0.35,
         veinCos = 0.85,
+        -- The prospect pulse (`PlayerProspecting`): how far it reaches (metres) and how long it takes
+        -- to sweep out there, how long its finds stay marked and how many (the nearest), and how long
+        -- after one it can pulse again.
+        prospect = { rangeM = 8000, sweepS = 1.5, holdS = 90, most = 24, cooldownS = 8 },
     },
 
     -- The player in a game with an economy (`PlayerManager`): what they start with, and how close to a

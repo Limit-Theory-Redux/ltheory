@@ -54,14 +54,14 @@ local hud = {
 local DOCK_KEY, UNDOCK_KEY, SALVAGE_KEY, MINE_KEY = "F", "J", "V", "R"
 
 local function updateDocking()
-    -- The mining laser's line while it is on; else the dock prompt or the docking, the salvage, and
-    -- the mining prompt, in that order.
+    -- The dock prompt or the docking, the salvage, and the mining prompt, in that order; while the
+    -- mining laser is on, the mining panel says what it does (MiningRenderSystem).
     local ship = PlayerManager:getShip()
     local mining = PlayerMining:status(ship, MINE_KEY)
     local laserOn = ship and ship:get(Economy.Mining) ~= nil
-    hud.dockText = laserOn and mining or PlayerDockingSystem:status(DOCK_KEY, UNDOCK_KEY)
+    hud.dockText = PlayerDockingSystem:status(DOCK_KEY, UNDOCK_KEY)
     if hud.dockText == "" then hud.dockText = PlayerSalvageSystem:status(SALVAGE_KEY) end
-    if hud.dockText == "" then hud.dockText = mining end
+    if hud.dockText == "" and not laserOn then hud.dockText = mining end
     hud.docked = PlayerDockingSystem:isDocked()
     DockedScreen.update(hud.docked and PlayerDockingSystem:station() or nil)
 end

@@ -5,10 +5,15 @@
 --      laser takes ore into the hold, faster on a vein than off one;
 --   3. an empty capacitor stops the laser until it has refilled;
 --   4. turned onto another rock, the laser works that one;
---   5. a full hold turns the laser off.
+--   5. a full hold turns the laser off;
+--   6. the prospect pulse marks the rocks with ore round the ship, within its reach, and works out
+--      their make-up; it can't pulse again at once;
+--   7. the stations buy the ores the chain doesn't refine: each one running a sideline on copper,
+--      beryllium or thorium ore bids for it, without asking for it by contract;
+--   8. a better laser's stats (another model) are the ones the laser works by.
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Player/PlayerMiningTest
---   LTHEORY_MINING_SHOT   a folder: a screenshot of the laser on a vein
+--   LTHEORY_MINING_SHOT   a folder: screenshots of the laser on a vein and of the prospected rocks
 -- Design: doc/script/player.md
 local Scenarios = require('Config.Scenarios')
 local Registry = require('Core.ECS.Registry')
@@ -19,6 +24,8 @@ local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
 local ControlOwnerSystem = require('Modules.Constructs.Systems.ControlOwnerSystem')
 local MiningSystem = require('Modules.Economy.Systems.MiningSystem')
 local PlayerMining = require('Modules.Player.Managers.PlayerMining')
+local PlayerProspecting = require('Modules.Player.Managers.PlayerProspecting')
+local Items = require('Shared.Registries.Items')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local Game = require('States.App.LTheoryRedux')
 
@@ -212,9 +219,88 @@ function PlayerMiningTest:onPreSim(data)
         if not ship:get(Economy.Mining) then
             self:check(true, "a full hold turns the laser off")
             self:check(PlayerMining:status(ship, "R"):find("Mining", 1, true) == nil, "and the HUD's line no longer shows it")
-            self:finish()
+            self:go("prospect")
+        end
+    elseif step == "prospect" then
+        self:pointAt(self.rock, Vec3f(0, 1, 0))
+        if not self.pulsed then
+            PlayerProspecting:clear()
+            self.pulsed = true
+            self:check(PlayerProspecting:pulse(ship), "the prospect key sends a pulse")
+            self:check(not PlayerProspecting:pulse(ship), "no second pulse while one sweeps")
+            return
+        end
+        if not PlayerProspecting.foundAt then return end
+        local marks = PlayerProspecting:marks()
+        local reach = ScaleConfig:toGameUnits(Config.game.mining.prospect.rangeM, "starSystem")
+        local p, within, held = body(ship):getPos(), true, true
+        for _, mark in ipairs(marks) do
+            local rb = body(mark.rock)
+            if p:distance(rb:getPos()) - rb:getBoundingRadius() > reach * 1.01 then within = false end
+            if mark.left <= 0 then held = false end
+        end
+        local share = 0
+        for _, entry in ipairs(PlayerProspecting.makeup) do share = share + entry.share end
+        self:check(#marks > 0, "the pulse marks the rocks with ore round the ship (%d)", #marks)
+        self:check(within and held, "each one within its reach, and holding ore")
+        self:check(math.abs(share - 1) < 1e-6, "their make-up's shares add up to all of it (%.3f)", share)
+        self:check(PlayerProspecting:makeupText("", ""):find("%%") ~= nil, "the make-up reads as shares: '%s'",
+            PlayerProspecting:makeupText("", ""))
+        self:check(not PlayerProspecting:pulse(ship) and PlayerProspecting:cooldown() > 0, "it can't pulse again at once")
+        if SHOT then self.shot = SHOT .. "/mining-prospect.png" end
+        self:go("buyers")
+    elseif step == "buyers" then
+        -- The stations repost their orders every few seconds: waited for.
+        local lines, bidding, contracted = self:sidelineBids()
+        if (lines > 0 and bidding == lines) or now - self.stepAt > STEP_S - 1 then
+            self:check(lines > 0 and bidding == lines, "each station's ore sideline bids for its ore (%d of %d)", bidding, lines)
+            self:check(not contracted, "and none asks for it by contract")
+            self:go("laser")
+        end
+    elseif step == "laser" then
+        local laser = PlayerMining:laserOf(ship)
+        local before = { range = laser:getRange(), rate = laser:getRate() }
+        laser:setModel("MkII")
+        local mk2 = Economy.MiningLaser.modelOf("MkII")
+        self:check(laser:getRate() == mk2.rate and laser:getRate() > before.rate and laser:getRange() > before.range,
+            "a better laser works by its own stats (%.1f a second, against %.1f)", laser:getRate(), before.rate)
+        local ok, why = PlayerMining:fit(ship, "MkIII")
+        self:check(not ok and why ~= nil, "a laser is refitted only docked at a station ('%s')", tostring(why))
+        laser:setModel("Unknown")
+        self:check(laser:getModel() == Config.game.mining.lasers[1].model, "a model the config lacks is the first")
+        self:finish()
+    end
+end
+
+-- The ores only the stations' sidelines buy.
+local SIDELINE_ORES = {
+    [Items.RawMaterials.CopperOre.id] = true, [Items.RawMaterials.BerylliumOre.id] = true,
+    [Items.RawMaterials.ThoriumOre.id] = true,
+}
+
+---The stations' sidelines on an ore: how many there are, how many of them bid for their ore on their
+---station's market, and whether a station asks for one of those ores by contract.
+---@return integer lines, integer bidding, boolean contracted
+function PlayerMiningTest:sidelineBids()
+    local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
+    local ProjectManager = require('Modules.Projects.Managers.ProjectManager')
+    local lines, bidding, contracted = 0, 0, false
+    for station in Registry:view(Economy.Production) do
+        if station:get(Economy.Marketplace) then
+            for _, line in ipairs(station:get(Economy.Production):getLines()) do
+                for _, stack in ipairs(line.recipe.inputs) do
+                    if line.recipe.optional and SIDELINE_ORES[stack.item.id] then
+                        lines = lines + 1
+                        if MarketplaceSystem:quote(station, stack.item.id).demand > 0 then bidding = bidding + 1 end
+                    end
+                end
+            end
+            for _, project in ipairs(ProjectManager:openOf(station.id, "Supply")) do
+                if SIDELINE_ORES[ProjectManager:dataOf(project).target.item] then contracted = true end
+            end
         end
     end
+    return lines, bidding, contracted
 end
 
 return PlayerMiningTest

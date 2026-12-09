@@ -100,12 +100,28 @@ The ship's mining laser is fired by hand (`PlayerMining`, `MiningSystem:beginMan
 (R) turns it on and off. While it is on it fires along the ship's nose, and the player flies and aims
 the ship. It takes ore from the mineable rock it meets within its reach, the most where it hits one
 of the deposit's veins, so aiming at a vein pays. Its capacitor empties as it fires and refills before
-it fires again. A full hold turns it off. The laser's reach, rate and capacitor are its
-`MiningLaserComponent`'s, so a better laser is a component with other stats.
+it fires again. A full hold turns it off.
 
-The HUD's line (`PlayerMining:status`, under the dock prompt) offers "R  Mine <ore>" when a rock with
-ore is ahead within reach. While the laser is on, the line says what it mines, how much is left in the
-rock, whether it is on a vein, the capacitor's charge and the hold's fill.
+**Prospecting** (`PlayerProspecting`): the prospect key (G) sends a pulse out from the ship, a ring
+that sweeps out to its reach (`Config.game.mining.prospect`, 8 km). The rocks with ore it passed are
+then marked on the HUD, the nearest two dozen, each with its ore, what is left of it and how far it
+is, for a minute and a half; and what they hold together, each ore's share, is the field's make-up.
+It pulses again after a few seconds.
+
+**The mining panel** (`MiningRenderSystem`, at the bottom left over discovery's strip) shows while
+there is something to show: what the laser does (its ore, what is left in the rock, on a vein or
+off), or the rock ahead it would mine ("R  Mine <ore>", which the HUD's line under the dock prompt
+offers too); the laser's charge and the hold's fill as bars; and the prospect key and the make-up
+the last pulse found.
+
+**Lasers** (`Config.game.mining.lasers`): every ship has the Mk I; the Mk II and Mk III reach further,
+take more ore a second and hold a longer burn. Docked, the Loadout screen refits the ship with one
+(`PlayerMining:fit`), its price paid to the station. The model is saved with the ship
+(`MiningLaserComponent.model`).
+
+**Selling**: iron, silicate and aluminum ore sell to the chain's refineries and ore works, and water
+ice to colonies; copper, beryllium and thorium ore to their sidelines (doc/script/economy.md):
+refineries, ore works and power plants.
 
 ## The fleet
 

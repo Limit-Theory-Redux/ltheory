@@ -68,7 +68,6 @@ local ShipActions = {
     ---@type ActionBinding
     ClearTarget = ActionBinding({
         hidden = true, -- not used by the game yet
-        keyboard = { Control.Single(Button.KeyboardG) },
         gamepad = { Control.Single(Button.GamepadEast) },
     }),
 
@@ -108,6 +107,12 @@ local ShipActions = {
     Mine = ActionBinding({
         label = "Mine the rock ahead", group = "Flight",
         keyboard = { Control.Single(Button.KeyboardR) },
+    }),
+
+    ---@type ActionBinding
+    Prospect = ActionBinding({
+        label = "Prospect the rocks round you", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardG) },
     }),
 
     ---@type ActionBinding

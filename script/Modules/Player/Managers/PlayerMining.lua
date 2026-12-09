@@ -24,6 +24,7 @@ local function tell(format, ...)
     require("UI.HmGui.Views.Gameplay.InGame"):noticef(format, ...)
 end
 
+---The ship's mining laser, fitting the first model if it has none.
 ---@param ship Entity
 ---@return MiningLaserComponent
 local function laserOf(ship)
@@ -39,10 +40,20 @@ local function oreName(itemId)
 end
 
 ---The rock with ore nearest the ship ahead of its nose, within its laser's reach of its surface; nil
----when there is none.
+---when there is none. Found once a frame (the HUD's line and the mining panel both ask).
 ---@param ship Entity
 ---@return Entity|nil
 function PlayerMining:rockAhead(ship)
+    local now = Engine:getTime()
+    if self.aheadAt ~= now or self.aheadShip ~= ship then
+        self.aheadAt, self.aheadShip, self.ahead = now, ship, self:findRockAhead(ship)
+    end
+    return self.ahead
+end
+
+---@param ship Entity
+---@return Entity|nil
+function PlayerMining:findRockAhead(ship)
     local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
     local p, fwd = rb:getPos(), rb:getRot():getForward()
     local reach = laserOf(ship):getRange()
@@ -82,6 +93,35 @@ function PlayerMining:finish(ship)
     if not ship:get(Economy.Mining) then return end
     local taken = require("Modules.Economy.Systems.MiningSystem"):finish(ship)
     if taken > 0 then tell("Mining laser off: %d units of ore taken", taken) end
+end
+
+---The ship's mining laser (the first model fitted if it has none).
+---@param ship Entity
+---@return MiningLaserComponent
+function PlayerMining:laserOf(ship)
+    return laserOf(ship)
+end
+
+---Fits the ship with the mining laser `model` (`Config.game.mining.lasers`), paying its price to the
+---station the ship is docked at: true once fitted; else false and why not, as the player reads it.
+---@param ship Entity
+---@param model string
+---@return boolean fitted
+---@return string|nil why Not
+function PlayerMining:fit(ship, model)
+    local entry = Economy.MiningLaser.modelOf(model)
+    if not entry then return false, "No such laser" end
+    local laser = laserOf(ship)
+    if laser:getModel() == model then return false, "Already fitted" end
+    if ship:get(Economy.Mining) then return false, "Turn the laser off first" end
+    local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
+    local station = PlayerDockingSystem:isDocked() and PlayerDockingSystem:station()
+    if not station then return false, "Dock at a station to refit" end
+    local AccountManager = require("Modules.Economy.Managers.AccountManager")
+    local from, to = AccountManager:accountOf(PlayerManager:getPlayer()), AccountManager:accountOf(station)
+    if not AccountManager:transfer(from, to, entry.price, "equipment") then return false, "Not enough credits" end
+    laser:setModel(model)
+    return true
 end
 
 ---Turns off a laser that stopped by itself (the hold full); call each frame.
