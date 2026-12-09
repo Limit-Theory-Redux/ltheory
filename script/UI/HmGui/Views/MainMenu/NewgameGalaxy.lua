@@ -1,6 +1,6 @@
 -- New Game's galaxy step (for a galaxy scenario): the galaxy's settings, and a live 3D preview of the
--- galaxy the game will generate from the Universe Seed and these settings, regenerated as they change
--- (it takes milliseconds). The preview is a galaxy map (`UI/GalaxyMap`): systems as small glowing
+-- galaxy the game will generate from the Universe Seed and these settings, regenerated as they change,
+-- over frames (a `FrameScheduler` task), the last preview shown meanwhile. The preview is a galaxy map (`UI/GalaxyMap`): systems as small glowing
 -- dots in their cluster's colour, the links between them, the galaxy's haze, deep space behind, the
 -- map filling its box, seen from 60 degrees. Drag it to turn and tilt it; it turns slowly on its own.
 
@@ -16,6 +16,7 @@ local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local GalaxySettings = require("Config.Gen.Rulesets.Galaxy.GalaxySettings")
 local GalaxyGenerator = require("Shared.Galaxy.GalaxyGenerator")
 local GalaxyMap = require("UI.GalaxyMap")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 local FIELD_W = 340
 
@@ -29,7 +30,8 @@ local COLORS = { { name = "Clusters" }, { name = "Topology", fn = GalaxyMap.topo
     { name = "Habitability", fn = function(s) return 0.2 + 0.8 * s.habitability, 0.5 + 0.4 * s.habitability, 1 - 0.6 * s.habitability end } }
 
 local preview = {
-    key = nil,      -- what the galaxy was generated from
+    key = nil,      -- what the galaxy was generated from, or is being generated from
+    task = nil,     -- the generation under way (a `FrameTask`), for `key`
     graph = nil,
     map = nil,
     ms = 0,
@@ -61,12 +63,27 @@ local function refresh()
     local g = GameState.gen.galaxy
     local key = table.concat({ tostring(seed), s.id or "", g.size, g.connection, g.clustering,
         tostring(g.wildLinks), tostring(g.dimensions) }, "|")
-    if key == preview.key then return end
-    preview.key = key
-    local clock = TimeStamp.Now()
-    preview.graph = GalaxyGenerator.generate(GalaxySettings.apply(ruleset, g), seed)
-    preview.ms = clock:getElapsed() * 1000
-    preview.map = GalaxyMap(preview.graph)
+    if key ~= preview.key then
+        -- A new generation; one under way for older settings is left to finish unseen.
+        preview.key = key
+        local settings = GalaxySettings.apply(ruleset, g)
+        preview.task = FrameScheduler:spawn("galaxy-preview", function()
+            local clock = TimeStamp.Now()
+            local graph = GalaxyGenerator.generate(settings, seed)
+            FrameScheduler:checkpoint()
+            return { graph = graph, map = GalaxyMap(graph), ms = clock:getElapsed() * 1000 }
+        end)
+    end
+    local task = preview.task
+    if task and task:isDone() then
+        preview.task = nil
+        local made = task:getResult()
+        if made then
+            preview.graph, preview.map, preview.ms = made.graph, made.map, made.ms
+        else
+            Log.Warn("New Game: the galaxy preview failed: %s", tostring(task:getError()))
+        end
+    end
 end
 
 ---The preview box in window pixels.
@@ -163,10 +180,11 @@ end
 ---A line about the previewed galaxy.
 local function summaryText()
     local graph = preview.graph
-    if not graph then return "" end
+    if not graph then return preview.task and "Generating the galaxy..." or "" end
     local s = graph:summary()
-    return string.format("%s, %dD: %d systems, %d links, %d dead ends, %d clusters. Generated in %.0f ms.",
-        graph.shape, graph.dims, s.systems, s.links, s.deadEnds, s.clusters, preview.ms)
+    return string.format("%s, %dD: %d systems, %d links, %d dead ends, %d clusters. Ready in %.0f ms.%s",
+        graph.shape, graph.dims, s.systems, s.links, s.deadEnds, s.clusters, preview.ms,
+        preview.task and " Generating the new one..." or "")
 end
 
 local LABEL_X, FIELD_X = 60, 60
