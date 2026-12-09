@@ -1,7 +1,7 @@
 -- The player's ship's weapons and mining laser in a running game: starts the Galaxy scenario and
 -- checks the player's ship is armed (`PlayerArmament`); with another ship moved in front of it, holding
--- the trigger fires at it. Then, pointed at a rock with ore (`PlayerMining`), the mine key starts a run
--- that puts ore in the hold, and the flight keys' takeover ends it.
+-- the trigger fires at it. Then, pointed at a rock with ore (`PlayerMining`), the mine key turns the
+-- mining laser on, which puts ore in the hold, and the mine key again turns it off.
 local Scenarios = require('Config.Scenarios')
 local Registry = require('Core.ECS.Registry')
 local PhysicsComponents = require('Modules.Physics.Components')
@@ -130,13 +130,13 @@ function PlayerLoadoutTest:onInput(data)
         self:placeShip(self.playerShip, at, Vec3f(-1, 0, 0))
         self.oreBefore = self:ore()
         PlayerMining:toggle(self.playerShip)
-        self:check(self.playerShip:get(Economy.Mining) ~= nil, "the mine key starts a run on the rock ahead")
+        self:check(self.playerShip:get(Economy.Mining) ~= nil, "the mine key turns the mining laser on")
         self.phase, self.phaseAt = "mine", now
     elseif self.phase == "mine" then
         if self:ore() > self.oreBefore or now - self.phaseAt > MINE_S then
-            self:check(self:ore() > self.oreBefore, "the run puts ore in the hold (%d units)", self:ore() - self.oreBefore)
-            PlayerMining:update(self.playerShip, true)
-            self:check(self.playerShip:get(Economy.Mining) == nil, "taking the controls ends the run")
+            self:check(self:ore() > self.oreBefore, "the laser puts ore in the hold (%d units)", self:ore() - self.oreBefore)
+            PlayerMining:toggle(self.playerShip)
+            self:check(self.playerShip:get(Economy.Mining) == nil, "the mine key again turns it off")
             self:finish()
         end
     end

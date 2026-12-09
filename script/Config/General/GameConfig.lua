@@ -171,6 +171,16 @@ Config.game = {
         wages = false,
     },
 
+    -- A mining laser a ship is fitted with (`MiningLaserComponent`): how far it reaches, how many
+    -- units of ore a second it takes on a rock's vein, and its capacitor, which empties in `burnS` of
+    -- firing and, once empty, refills in `rechargeS` before the laser fires again. Off a vein it takes
+    -- `veinFloor` of that rate; it takes the whole rate within `veinCos` of a vein's direction.
+    mining = {
+        laser = { rangeM = 1500, rate = 1.2, burnS = 10, rechargeS = 6 },
+        veinFloor = 0.35,
+        veinCos = 0.85,
+    },
+
     -- The player in a game with an economy (`PlayerManager`): what they start with, and how close to a
     -- station's hull they can ask to dock.
     player = {

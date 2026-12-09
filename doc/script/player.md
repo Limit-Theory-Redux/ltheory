@@ -88,6 +88,19 @@ A sale into a bid that a Supply project's haul contract covers earns the contrac
 out of the project's escrow (`ProjectMethods.payHaul`), as an AI hauler's sale does; for an order, on
 what it sells at once.
 
+## Mining
+
+The ship's mining laser is fired by hand (`PlayerMining`, `MiningSystem:beginManual`): the mine key
+(R) turns it on and off. While it is on it fires along the ship's nose, and the player flies and aims
+the ship. It takes ore from the mineable rock it meets within its reach, the most where it hits one
+of the deposit's veins, so aiming at a vein pays. Its capacitor empties as it fires and refills before
+it fires again. A full hold turns it off. The laser's reach, rate and capacitor are its
+`MiningLaserComponent`'s, so a better laser is a component with other stats.
+
+The HUD's line (`PlayerMining:status`, under the dock prompt) offers "R  Mine <ore>" when a rock with
+ore is ahead within reach. While the laser is on, the line says what it mines, how much is left in the
+rock, whether it is on a vein, the capacitor's charge and the hold's fill.
+
 ## The fleet
 
 `PlayerFleet` is the player's ships beyond the one they fly:
@@ -206,7 +219,10 @@ player empties stays empty. The screens only read and ask; they don't seed.
 
 ## Testing
 
-`Testbeds/PlayerDocking` runs the main game with its economy, puts the ship by the first station,
+`Tests/Player/PlayerMiningTest` points the ship at a rock with ore and checks the prompt, that the
+laser takes ore while the player keeps the controls, more on a vein than off one, that an empty
+capacitor stops it until it refills, that it follows the laser onto another rock, and that a full hold
+turns it off. `Testbeds/PlayerDocking` runs the main game with its economy, puts the ship by the first station,
 docks there, buys and sells, undocks, and checks each step. `Tests/Player/BusyPortsTest` fills that
 station's ports and checks that the player goes before ships still flying in, waits for a port while
 every one holds a docked ship, docks once one frees, and that the undock key calls the wait off. `Testbeds/PlayerFleet` docks at the

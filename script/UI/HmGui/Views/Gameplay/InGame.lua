@@ -14,6 +14,9 @@ local RenderComp          = require("Modules.Rendering.Components").Render
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local PlayerSalvageSystem = require("Modules.Player.Systems.PlayerSalvageSystem")
+local PlayerMining = require("Modules.Player.Managers.PlayerMining")
+local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local Economy = require("Modules.Economy.Components")
 local DockedScreen        = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
 
 -- NOTE: in-game input (pause, map, camera, autopilot) is owned by
@@ -47,12 +50,18 @@ local hud = {
     docked = false, -- docked: the docked station screens replace the flight HUD
 }
 
--- The keys the docking line names (the Dock and Undock bindings' keyboard keys).
-local DOCK_KEY, UNDOCK_KEY, SALVAGE_KEY = "F", "J", "V"
+-- The keys the docking line names (the Dock, Undock, Salvage and Mine bindings' keyboard keys).
+local DOCK_KEY, UNDOCK_KEY, SALVAGE_KEY, MINE_KEY = "F", "J", "V", "R"
 
 local function updateDocking()
-    hud.dockText = PlayerDockingSystem:status(DOCK_KEY, UNDOCK_KEY)
+    -- The mining laser's line while it is on; else the dock prompt or the docking, the salvage, and
+    -- the mining prompt, in that order.
+    local ship = PlayerManager:getShip()
+    local mining = PlayerMining:status(ship, MINE_KEY)
+    local laserOn = ship and ship:get(Economy.Mining) ~= nil
+    hud.dockText = laserOn and mining or PlayerDockingSystem:status(DOCK_KEY, UNDOCK_KEY)
     if hud.dockText == "" then hud.dockText = PlayerSalvageSystem:status(SALVAGE_KEY) end
+    if hud.dockText == "" then hud.dockText = mining end
     hud.docked = PlayerDockingSystem:isDocked()
     DockedScreen.update(hud.docked and PlayerDockingSystem:station() or nil)
 end

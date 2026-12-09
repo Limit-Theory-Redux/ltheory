@@ -1655,7 +1655,7 @@ function LimitTheoryRedux:onInput(data)
     if ShipActions.SystemScan:isPressed() and not typing and self.mapMode == 0 then Discovery.System:startScan() end
     if self.playerShip and self.player then
         if ShipActions.Mine:isPressed() and not typing and self.mapMode == 0 then PlayerMining:toggle(self.playerShip) end
-        PlayerMining:update(self.playerShip, self.player:takesTheControls())
+        PlayerMining:update(self.playerShip)
     end
 
     if self.mapClosedFrame and self.mapMode == 0 then

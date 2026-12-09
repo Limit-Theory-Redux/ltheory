@@ -23,7 +23,10 @@ local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 ---faces the ship, and ore is taken while
 ---it is, at `rate` units a second. The run ends when the hold is full, the run's quantity is
 ---taken, the rock is empty or gone, or time is up; the body and controls go back to the ship's
----orders then and the run is marked done (`isDone`, `finish`). Runs at PreSim.
+---orders then and the run is marked done (`isDone`, `finish`). A laser fired by hand
+---(`beginManual`, the player's) flies nothing: it fires along the ship's nose while it has charge and
+---takes ore from whatever mineable rock it meets within its reach (`updateManualRun`). Runs at
+---PreSim.
 ---@class MiningSystem
 local MiningSystem = Class("MiningSystem", function(self)
     self:registerVars()
@@ -221,6 +224,22 @@ function MiningSystem:begin(ship, rock, quantity, maxSeconds, now)
     return true
 end
 
+---Fires the ship's mining laser by hand: a run that flies nothing and claims nothing, the laser
+---along the ship's nose, which takes ore from whatever mineable rock it meets (`updateManualRun`),
+---by the stats of the ship's `MiningLaserComponent`. It ends when the hold is full, or when it is
+---finished (`finish`).
+---@param ship Entity A ship with an inventory and a mining laser
+---@param now number Simulated seconds
+---@return boolean begun False when the ship mines already, or has no body or laser
+function MiningSystem:beginManual(ship, now)
+    if ship:get(Economy.Mining) or not bodyOf(ship) or not ship:get(Economy.MiningLaser) then return false end
+    local mining = ship:add(Economy.Mining(0, 0, math.huge, math.huge))
+    mining.manual = true
+    mining.startedAt = now
+    mining.charge, mining.recharging = 1, false
+    return true
+end
+
 ---Moves the run to the free spot that faces the ship most, giving up the one it held.
 ---@param ship Entity
 ---@param rock Entity
@@ -269,6 +288,10 @@ function MiningSystem:stop(ship, mining)
     self:laserOff(mining)
     if mining.emitter and Registry:hasEntity(mining.emitter) then Registry:destroyEntity(mining.emitter) end
     mining.emitter = nil
+    mining.lasing = false
+    mining.done = true
+    -- A laser fired by hand took nothing from the ship: its body and controls stay the player's.
+    if mining.manual then return end
     local users = self.spotUsers[mining.rock]
     if users and mining.spot and users[mining.spot] == ship.id then users[mining.spot] = nil end
     local body = bodyOf(ship)
@@ -277,8 +300,6 @@ function MiningSystem:stop(ship, mining)
         body:setCollidable(true)
     end
     Nav.unclaim(ship)
-    mining.lasing = false
-    mining.done = true
 
     local elapsed = require("Modules.Economy.Systems.MarketplaceSystem"):now() - (mining.startedAt or 0)
     -- Only runs flown in the scene teach the rate: a virtual run takes ore at it.
@@ -311,7 +332,10 @@ function MiningSystem:update(dt)
     local runs = {}
     for ship, mining in Registry:view(Economy.Mining) do runs[#runs + 1] = { ship, mining } end
     for _, run in ipairs(runs) do
-        if not run[2].done then self:updateRun(run[1], run[2], dt) end
+        local mining = run[2]
+        if not mining.done then
+            if mining.manual then self:updateManualRun(run[1], mining, dt) else self:updateRun(run[1], mining, dt) end
+        end
     end
     self.profiler:stop()
 end
@@ -417,6 +441,98 @@ function MiningSystem:updateRun(ship, mining, dt)
         self:laserOff(mining)
     end
     self:checkEnd(ship, mining, deposit)
+end
+
+---The mineable rock (one with ore left) the segment from `from` to `to` meets first, and where it
+---meets its surface; nil when it meets something else first, or nothing.
+---@param from Position
+---@param to Position
+---@param shipBody RigidBody
+---@return Position|nil hit
+---@return Entity|nil rock
+function MiningSystem:oreHit(from, to, shipBody)
+    local world = physicsWorld()
+    local hit = world and RaycastHelper:castSegment(world, from, to, { ignoreBody = shipBody })
+    if not hit or not hit.position then return nil, nil end
+    local p = hit.position
+    -- The body met is a mineable rock's when the hit lies on its hull (handles of one body may differ).
+    for rock, quantity in Registry:view(Economy.Quantity) do
+        local rockBody = quantity:getQuantity() > 0 and rock:get(Economy.Yield) and bodyOf(rock)
+        if rockBody then
+            local c = rockBody:getPos()
+            local dx, dy, dz = p.x - c.x, p.y - c.y, p.z - c.z
+            if dx * dx + dy * dy + dz * dz <= (rockBody:getBoundingRadius() * 1.05) ^ 2 then
+                return Position(p.x, p.y, p.z), rock
+            end
+        end
+    end
+    return nil, nil
+end
+
+---The share of its rate a laser takes where it hits the rock: all of it within
+---`Config.game.mining.veinCos` of one of the deposit's veins (`YieldComponent:getSpots`), falling to
+---`veinFloor` away from them, so aiming at a vein pays.
+---@param rock Entity
+---@param rockBody RigidBody
+---@param hit Position
+---@return number share 0 to 1
+function MiningSystem:veinShare(rock, rockBody, hit)
+    local cfg = Config.game.mining
+    local spots = rock:get(Economy.Yield):getSpots()
+    if #spots == 0 then return 1 end
+    local c = rockBody:getPos()
+    local out = Vec3f(hit.x - c.x, hit.y - c.y, hit.z - c.z):normalize()
+    local best = -1
+    for _, local3 in ipairs(spots) do
+        local d = self:worldDirection(rockBody, local3)
+        best = math.max(best, d.x * out.x + d.y * out.y + d.z * out.z)
+    end
+    local t = smoothstep((best - (2 * cfg.veinCos - 1)) / (1 - cfg.veinCos))
+    return cfg.veinFloor + (1 - cfg.veinFloor) * t
+end
+
+---A laser fired by hand (`beginManual`): while the capacitor has charge it fires along the ship's
+---nose as far as its reach, and takes ore from the mineable rock it meets, by how near a vein it
+---hits (`veinShare`); an empty capacitor refills in full before it fires again. The run follows the
+---rock the laser is on (`rock`, `itemId`: nothing while it is on none), and ends when the hold is full.
+---@param ship Entity
+---@param mining MiningComponent
+---@param dt number
+function MiningSystem:updateManualRun(ship, mining, dt)
+    local shipBody, laser = bodyOf(ship), ship:get(Economy.MiningLaser)
+    if not shipBody or not laser then return self:stop(ship, mining) end
+    if mining.recharging then
+        mining.charge = math.min(1, mining.charge + dt / laser:getRechargeS())
+        if mining.charge >= 1 then mining.recharging = false end
+    end
+    local hit, rock = nil, nil
+    local rot = shipBody:getRot()
+    local nose = self:nosePoint(shipBody, shipBody:getPos(), rot)
+    if not mining.recharging then
+        -- Firing spends the charge; the frame it runs out the laser is already off.
+        mining.charge = math.max(0, mining.charge - dt / laser:getBurnS())
+        if mining.charge <= 0 then mining.recharging = true end
+    end
+    if not mining.recharging then
+        local fwd, range = rot:getForward(), laser:getRange()
+        hit, rock = self:oreHit(nose, Position(nose.x + fwd.x * range, nose.y + fwd.y * range, nose.z + fwd.z * range), shipBody)
+    end
+    if rock and rock.id ~= mining.rock then
+        -- Another rock: the laser starts on it afresh.
+        self:laserOff(mining)
+        mining.rock, mining.itemId, mining.extracted = rock.id, rock:get(Economy.Item):getItem(), 0
+    end
+    mining.lasing = hit ~= nil
+    if not hit then
+        mining.share = 0
+        return self:laserOff(mining)
+    end
+    self:laserOn(ship, mining, nose, hit)
+    local rockBody = bodyOf(rock)
+    mining.share = self:veinShare(rock, rockBody, hit)
+    local deposit = rock:get(Economy.Quantity)
+    self:extract(ship, mining, deposit, laser:getRate() * mining.share * dt)
+    if InventoryManager:getRoomFor(ship:get(Economy.Inventory), mining.itemId) <= 0 then self:stop(ship, mining) end
 end
 
 ---Takes `amount` more ore from the rock into the hold, whole units at a time, within the deposit,

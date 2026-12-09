@@ -136,10 +136,7 @@ end
 ---@param itemId integer
 ---@return string
 local function itemName(itemId)
-    local definition = Items:getDefinition(itemId)
-    if not definition then return tostring(itemId) end
-    local spaced = definition.name:gsub("(%l)(%u)", "%1 %2"):gsub(",(%S)", ", %1")
-    return spaced
+    return Items:displayName(itemId)
 end
 
 ---@param id integer|nil
