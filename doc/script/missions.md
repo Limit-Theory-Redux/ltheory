@@ -73,7 +73,8 @@ it needs as **roles** filled by **selectors**; the query layer binds them agains
 
 **Entity kinds** (`QueryKinds`) are adapters over the ECS: `ship`, `station`, `wreck`, `field` (an
 ore field), `zone` (a sphere of space: one riding on a body, a storm), `hotspot` (a danger spot),
-`faction`, `body` (a star, planet or moon), `contract` (a project with a job board contract). Each says
+`faction`, `body` (a star, planet or moon), `contract` (a project with a job board contract), `signal`
+(something out in the open to find: `doc/script/discovery.md`). Each says
 how to list its candidates cheaply (a registry view, `WreckSystem:getWrecks()`,
 `ThreatSystem:getHotspots()`), how to key one and find it again by its key (an entity by its id, a
 field by its index, a hotspot by its id: what a saved mission keeps), and which **properties** it
@@ -90,6 +91,10 @@ has, each a typed getter with a cost (cheap tests run first):
 | `faction` | `name`, `isMarauders`, `hostileToPlayer` |
 | `contract` | `contractKind`, `name`, `open`, `owner`, `pay`, `item`, `target`, `wreck`, `units`, `radius`, `position` |
 | `body` | `position`, `name`, `type` |
+| `signal` | `position`, `name`, `type`, `radius`, `strength`, `transient`, `examined`, `timeLeft` |
+
+With discovery on, a station's, body's or signal's `name` is what the player knows of it ("an unknown
+planet" until it is surveyed), so a mission's text never names what the player has not found.
 
 A **selector** is data:
 
@@ -101,8 +106,13 @@ A **selector** is data:
     near = { role = "wreck" },          -- distance measured from another role (or "player")
     within = 200e3,                     -- metres
     order = "nearest",                  -- or "farthest", "key", "random", { by = prop, desc = true }
+    known = "surveyed",                 -- only what the player knows this well (discovery)
 }
 ```
+
+`known` gates a station, body, zone, field or signal on the player's knowledge of it: `detected`,
+`located`, `surveyed` or `mapped` (`Query.check` refuses another). With discovery off everything is
+known, so the gate keeps all; a kind that discovery does not cover (a ship, a faction) ignores it.
 
 A role picks one thing (`pick` above 1 is for `Query.select` alone: a list can't be referred to,
 re-checked or saved).
@@ -140,12 +150,13 @@ are saved and remapped with the game:
 | Field | Meaning |
 |---|---|
 | `kind` | A `MissionDefs` id |
-| `source` | `tutorial`, `lead` or `contract` |
+| `source` | `tutorial`, `lead`, `contract` or `discovery` |
 | `bound` | The bound roles: name -> an entity's id, or another thing's key (a field, a hotspot) |
 | `steps` | The steps, each a step kind with its arguments, in order |
 | `current` | The step being done |
 | `seed` | What its roles were bound with |
-| `status` | `active`, `complete`, `closed`, `cold`, `skipped`, `dropped`, `failed` |
+| `status` | `active`, `complete`, `closed`, `cold`, `skipped`, `dropped`, `failed`, `lapsed` |
+| `farS` | How long an untaken offer has been out of range (its kind's `range`) |
 | `causes` | For a lead: what made it (a loss record, a shortage, a bounty), each shown on the map |
 | `keyId`, `keyName` | What it came from (a wreck, a contract, a tutorial id), so one thing makes one mission |
 | `startedAt`, `endedAt` | Game clock |
@@ -159,6 +170,11 @@ steps they make from them, their text (with the roles' names filled in) and, for
 its steps stay hidden until the one before is done. A kind can add steps when one ends (a log read
 names the raiders; a recovered black box names where they went), so leads branch on what the world
 holds, not on a script.
+
+A kind may give a **range**, `{ role, offer, graceS }`: while the player has not taken the mission
+(tracked it or done a step), a mission whose role stays farther from the player's ship than `offer`
+times the system's reach for `graceS` seconds lapses, quietly, without a card. The discovery offers
+use it, so what the player flew away from stops offering itself.
 
 **Step kinds** (`MissionSteps`) are the verbs, each with how it is checked, which world events
 re-check it at once, what it marks on the HUD and the map, and its text:
@@ -175,6 +191,10 @@ re-check it at once, what it marks on the HUD and the map, and its text:
 | `Search` | a role inside an area is found (reached) | a dashed area, not the role |
 | `Contract` | a taken contract ends (paid, lapsed, given up) | its own target |
 | `Use` | the player used an action or opened a screen (tutorials) | the HUD element |
+| `Survey` | the player knows a role to a level (`located`, `surveyed`, `mapped`) | the role, or its search area while only heard |
+| `Scan` | the player scanned the system since the step began | none |
+| `Resolve` | the player located a count of signals since the step began | none |
+| `SellData` | the player sold exploration data (at a role, or anywhere) | the role |
 
 A step is checked on the mission system's slow clock and at once on the events it listens to. A
 step whose role went cold ends its mission cold (a lead) or failed (a contract); a mission the player
@@ -188,6 +208,7 @@ whether what happened concerns the player, binds a kind's roles and offers the m
 | `Contracts` | `ContractTaken`, the Contracts screen's Track | the contract as a mission |
 | `Wrecks` | `Examined` | a lead from the wreck's log |
 | `Tutorials` | `Docked`, `Examined`, `ContractTaken` (the first of each) | the tutorial for what the player just met |
+| `Discoveries` | `Discovered` | charting the system (the first find), a signal to investigate, a body to survey, a place told by a find, a distress call to answer |
 
 Each source keeps the keys it has offered (saved), so a wreck gives its lead once.
 
@@ -226,6 +247,11 @@ their outcome.
    taken happens: each step is an action to use or a screen to open (`PlayerUsed`: a docked
    screen, undock, salvage, the map, the Missions panel). No reward, no way to fail, skipped from
    the Missions panel; on by default, off in Settings > HUD > Tutorials.
+6. **What the player finds** (`DiscoveryMissions`). A find offers what to do with it: chart the
+   system after the first find (scan, then locate two signals), investigate a heard signal (pinpoint,
+   then survey it), survey a located body (and sell the data at a known station's cartographic
+   agency), find a place a find told of, answer a distress call before it fades. At most three run at
+   once; each lapses when the player leaves it behind untaken (`range`).
 
 Rewards are what the world pays (a contract's pay, a recovery's fee a unit, a market price);
 tutorials pay nothing.
@@ -254,6 +280,8 @@ through `MissionHud`, which knows nothing of how it is drawn.
 
 - `Missions/QueryTest`, `Missions/WorldEventsTest`: the world query and the events.
 - `Missions/MissionsTest`: a mission driven through its steps, a save and load, its ends.
+- `Discovery/DiscoveryMissionsTest`: the `known` gate, the signal kind, the offers a find makes, an
+  untaken offer that lapses out of range, a distress call that goes cold.
 - `Missions/MissionSourcesTest`: a loss opens a Recover project whose contract is tracked as a
   mission (its search, its pay a unit); examining the wreck hands a lead and the wreck tutorial;
   the tutorials setting; skipping.

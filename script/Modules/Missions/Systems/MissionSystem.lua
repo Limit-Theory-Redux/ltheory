@@ -90,6 +90,8 @@ function MissionSystem:onPreSim(e)
     self.untilCheck = self.checkS
     self.profiler:start()
     local recheck = self.untilRecheck <= 0
+    -- The time since the last re-check: a long frame (a fast clock) may hold more than `recheckS`.
+    local sinceRecheck = self.recheckS - self.untilRecheck
     if recheck then self.untilRecheck = self.recheckS end
     for _, mission in ipairs(MissionManager:active()) do
         local view = MissionManager:viewOf(mission)
@@ -97,6 +99,7 @@ function MissionSystem:onPreSim(e)
             local step = view.data:currentStep()
             if step then self:result(view, MissionSteps.get(step.kind).check(step, view, elapsed)) end
             if recheck and view.data:isActive() then self:recheckRoles(view) end
+            if recheck and view.data:isActive() and view.def.range then self:checkRange(view, sinceRecheck) end
         end
     end
     self:listen()
@@ -184,6 +187,36 @@ function MissionSystem:recheckRoles(view)
     MissionManager:rememberRoles(view.entity)
 end
 
+---Whether the player took a mission: tracks it, or did a step of it.
+---@param view MissionView
+---@return boolean
+function MissionSystem:taken(view)
+    return self.trackedId == view.entity.id or view.data.current > 1
+end
+
+---An untaken mission whose range role has stayed too far from the player's ship lapses (its kind's
+---`range`): quietly, no card.
+---@param view MissionView
+---@param dt number Seconds since the last check
+function MissionSystem:checkRange(view, dt)
+    if self:taken(view) then
+        view.data.farS = nil
+        return
+    end
+    local range = view.def.range
+    local at = MissionSteps.positionOf(view, range.role)
+    local ship = PlayerManager:getShip()
+    local here = ship and require("Shared.Query.QueryKinds").positionOf(ship)
+    if not (at and here) then return end
+    local reach = require("Modules.Discovery.Systems.DiscoverySystem").reach
+    if here:distance(at) <= range.offer * reach then
+        view.data.farS = nil
+        return
+    end
+    view.data.farS = (view.data.farS or 0) + dt
+    if view.data.farS >= (range.graceS or 60) then self:finish(view, "lapsed") end
+end
+
 -- Missions -------------------------------------------------------------------------------------------
 
 ---A mission was offered: it is told, and tracked when nothing is.
@@ -204,7 +237,8 @@ end
 function MissionSystem:finish(view, outcome)
     MissionManager:finish(view.entity, outcome)
     self:listen()
-    self:notify("end", view, outcome, outcome)
+    -- A lapsed offer goes without a card.
+    if outcome ~= "lapsed" then self:notify("end", view, outcome, outcome) end
     if self.trackedId == view.entity.id then
         local next = MissionManager:active()[1]
         self.trackedId = next and next.id or nil

@@ -1,6 +1,9 @@
--- The map's keyboard and mouse: the search, the filter's territory click, and `MapView:input`.
+-- The map's keyboard and mouse: the search, the filter's territory click, the right-click menu and `MapView:input`.
 
 local MapActions = require("Input.ActionBindings.MapActions")
+local GeneralActions = require("Input.ActionBindings.GeneralActions")
+local ShipActions = require("Input.ActionBindings.ShipActions")
+local MapStyle = require("Modules.Map.MapStyle")
 
 local DOUBLE_CLICK_SECONDS = 0.35
 
@@ -64,7 +67,7 @@ return function(MapView)
             local d, q = self.data, f.query:lower()
             if q ~= "" then
                 for _, i in ipairs(self.labelOrder or {}) do
-                    if d.names[i]:lower():find(q, 1, true) then
+                    if d:known(i) and d.names[i]:lower():find(q, 1, true) then
                         self:select({ system = i })
                         self:flyTo({ system = i })
                         break
@@ -103,12 +106,50 @@ return function(MapView)
         return false
     end
 
-    ---Whether the cursor is over the map's own controls.
+    ---Whether the cursor is over the map's own controls (the one drawn last, on top, when they overlap).
     function MapView:overControls(mx, my)
-        for _, b in ipairs(self.overlay.ui.buttons) do
+        local buttons = self.overlay.ui.buttons
+        for i = #buttons, 1, -1 do
+            local b = buttons[i]
             if mx >= b.x and mx <= b.x + b.w and my >= b.y and my <= b.y + b.h then return b end
         end
         return nil
+    end
+
+    ---What the menu offers for the selection: rows of a label, what choosing it does and the binding
+    ---whose key does the same (the autopilot's and the travel drive's when the map flies the ship).
+    ---@return { [1]: string, [2]: fun(), [3]: ActionBinding }[]
+    function MapView:menuItems()
+        local items, pilot = {}, self.pilot
+        local entity = self:selectedEntity()
+        if pilot and entity then
+            local isShip = entity.id == (self.playerShip and self.playerShip.id)
+            if isShip then
+                local state, canToggle = pilot.drive()
+                if state and canToggle then
+                    items[#items + 1] = { state == "idle" and "Engage travel drive" or "Stop travel drive", pilot.toggleDrive, ShipActions.TravelDrive }
+                end
+            end
+            local action = self:pilotAction()
+            if action then
+                items[#items + 1] = { action == "engage" and "Autopilot to it" or "Cancel autopilot",
+                    function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
+            end
+        end
+        if self.selected then
+            items[#items + 1] = { "Fly the view to it", function() self:flyTo(self.selected) end, MapActions.Focus }
+        end
+        return items
+    end
+
+    ---Opens the menu at the cursor for what is under it (selected with it), or closes it over nothing.
+    function MapView:openMenu(target, x, y)
+        if not target then
+            self.menu = nil
+            return
+        end
+        self:select(target)
+        self.menu = { x = x, y = y, target = target }
     end
 
     ---Reads the player's input while the map is open.
@@ -158,6 +199,16 @@ return function(MapView)
         else
             self.dragging = false
         end
+        -- A right click that does not turn the view opens the menu of what is under the cursor.
+        if MapActions.Drag:isPressed() then self.rightClick = { x = px, y = py, moved = 0 } end
+        local rc = self.rightClick
+        if rc then
+            rc.moved = math.max(rc.moved, math.abs(px - rc.x) + math.abs(py - rc.y))
+            if MapActions.Drag:isReleased() then
+                if rc.moved < 5 * MapStyle.scale then self:openMenu(self.hovered, px, py) end
+                self.rightClick = nil
+            end
+        end
         self.lastX, self.lastY = px, py
 
         if keys then
@@ -172,8 +223,13 @@ return function(MapView)
 
         if MapActions.Select:isPressed() then
             local button = self:overControls(px, py)
+            local menu = self.menu
+            -- A click closes the menu: on one of its rows (or another control) it also does that.
+            self.menu = nil
             if button then
                 button.action()
+            elseif menu then
+                -- Only closes it.
             elseif not self.hovered and self:clickTerritory(px, py) then
                 -- A click on a territory's space filters by its faction (or clears it).
                 if self.filter.searching then self:endSearch(false) end

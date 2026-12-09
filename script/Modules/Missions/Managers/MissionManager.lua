@@ -209,6 +209,9 @@ function MissionManager:fill(view, template, step)
         if step and word == "item" then return itemName(step.item) end
         if step and word == "units" then return tostring(step.units or 1) end
         if step and word == "action" then return tostring(step.action) end
+        -- Any other plain argument of the step (`{count}`).
+        local arg = step and step[word]
+        if type(arg) == "number" or (type(arg) == "string" and word ~= "kind") then return tostring(arg) end
         if view.ctx.roles[word] ~= nil then return nameOfThing(view.ctx, word) end
         return nil
     end))

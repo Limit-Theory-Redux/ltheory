@@ -105,6 +105,12 @@ local ShipActions = {
     }),
 
     ---@type ActionBinding
+    SystemScan = ActionBinding({
+        label = "System scan", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardH) },
+    }),
+
+    ---@type ActionBinding
     TravelDrive = ActionBinding({
         label = "Travel drive", group = "Flight",
         keyboard = { Control.Single(Button.KeyboardT) },

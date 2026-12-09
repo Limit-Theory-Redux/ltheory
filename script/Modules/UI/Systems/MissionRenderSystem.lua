@@ -35,10 +35,10 @@ local FADE_IN, FADE_OUT = 0.25, 0.6
 -- The eyebrow of an end card, by the mission's outcome.
 local OUTCOMES = {
     complete = "MISSION COMPLETE", failed = "MISSION FAILED", dropped = "MISSION DROPPED",
-    skipped = "TUTORIAL SKIPPED", closed = "CONTRACT CLOSED", cold = "THE TRAIL WENT COLD",
+    skipped = "TUTORIAL SKIPPED", closed = "CONTRACT CLOSED", cold = "THE TRAIL WENT COLD", lapsed = "OFFER LAPSED",
 }
 
-local SOURCES = { tutorial = "TUTORIAL", lead = "LEAD", contract = "CONTRACT" }
+local SOURCES = { tutorial = "TUTORIAL", lead = "LEAD", contract = "CONTRACT", discovery = "EXPLORATION" }
 
 ---The eyebrow of a mission of `source`.
 ---@param source string

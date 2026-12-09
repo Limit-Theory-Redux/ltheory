@@ -12,7 +12,7 @@ local GeneralActions = {
 
     ---@type ActionBinding
     CycleMapMode = ActionBinding({
-        label = "Open / switch map", group = "Map",
+        label = "Open / close the map", group = "Map",
         keyboard = { Control.Single(Button.KeyboardM) },
     }),
 
