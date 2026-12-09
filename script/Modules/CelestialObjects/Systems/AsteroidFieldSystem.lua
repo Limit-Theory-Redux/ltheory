@@ -84,6 +84,30 @@ local totalSpawned = 0       -- Global count across all belts/rings
 local candidateIdx = {}
 local candidateDistSq = {}
 
+---The squared distance from a point to a sphere's surface, from the squared distance to its centre (0
+---inside it): the rocks are ranked by it, so a big rock whose surface is near gets its body before
+---small ones whose centres are nearer.
+---@param centreDistSq number
+---@param radius number
+---@return number
+local function shrunkSq(centreDistSq, radius)
+    local d = math.max(0, math.sqrt(centreDistSq) - radius)
+    return d * d
+end
+
+---The largest rock radius of a field, kept on its angular index.
+---@param index table
+---@param asteroids table
+---@return number
+local function largestRadius(index, asteroids)
+    if not index.maxScale then
+        local m = 0
+        for i = 1, #asteroids do m = math.max(m, asteroids[i].scale or 0) end
+        index.maxScale = m
+    end
+    return index.maxScale
+end
+
 --- Find the `MAX_SPAWN_PER_UPDATE` nearest in-range, not-yet-spawned rocks of a
 --- field, nearest first, via a bounded insertion sort (no per-rock tables, no
 --- full sort), so the spawn cap is spent on the rocks actually near the player.
@@ -101,7 +125,7 @@ local candidateDistSq = {}
 ---@param refY number
 ---@param refZ number
 ---@param spawned table
----@return integer n candidateIdx[1..n]/candidateDistSq[1..n] are valid, ascending by distance
+---@return integer n candidateIdx[1..n]/candidateDistSq[1..n] are valid, ascending by distance to the rocks' surfaces
 local function collectNearCandidates(beltCmp, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned)
     local asteroids = beltCmp:getAsteroidData()
     if #asteroids == 0 then return 0 end
@@ -119,6 +143,7 @@ local function collectNearCandidates(beltCmp, beltPosX, beltPosY, beltPosZ, refX
     local count = index.count
     local width = 2 * math.pi / count
     local home = math.floor((math.atan2(v, x) + math.pi) / width) % count
+    local maxRadius = largestRadius(index, asteroids)
 
     for off = 0, math.floor(count / 2) do
         -- No rock `off` buckets round is nearer than this: more than off - 1
@@ -126,6 +151,8 @@ local function collectNearCandidates(beltCmp, beltPosX, beltPosY, beltPosZ, refX
         local c = math.cos(math.max(0, off - 1) * width)
         local r = math.min(index.maxR, math.max(index.minR, rho * c))
         local least = rho * rho + r * r - 2 * rho * r * c + above * above
+        -- The nearest any rock's surface can be: its centre's bound, less the largest radius.
+        least = shrunkSq(math.max(0, least), maxRadius)
         if least >= spawnDistSq or (n == k and least >= candidateDistSq[n]) then break end
 
         local sides = (off == 0 or off * 2 == count) and 1 or 2
@@ -138,7 +165,11 @@ local function collectNearCandidates(beltCmp, beltPosX, beltPosY, beltPosZ, refX
                     local dx = beltPosX + a.px - refX
                     local dy = beltPosY + a.py - refY
                     local dz = beltPosZ + a.pz - refZ
-                    local distSq = dx * dx + dy * dy + dz * dz
+                    local radius = a.scale or 0
+                    local centreSq = dx * dx + dy * dy + dz * dz
+                    -- Out of reach by its centre less its radius: no root to take.
+                    local reach = SPAWN_RADIUS + radius
+                    local distSq = centreSq < reach * reach and shrunkSq(centreSq, radius) or spawnDistSq
                     if distSq < spawnDistSq and (n < k or distSq < candidateDistSq[n]) then
                         -- Insert into the sorted window, dropping the current
                         -- worst (position n) when it's already full.
@@ -158,7 +189,7 @@ local function collectNearCandidates(beltCmp, beltPosX, beltPosY, beltPosZ, refX
     return n
 end
 
---- Find the currently-spawned rock farthest from the reference point
+--- Find the currently-spawned rock whose surface is farthest from the reference point
 --- (across all belts) so the cap can make room for closer candidates.
 ---@param asteroids table
 ---@param beltPosX number
@@ -177,7 +208,7 @@ local function findFarthestSpawned(asteroids, beltPosX, beltPosY, beltPosZ, refX
             local dx = beltPosX + a.px - refX
             local dy = beltPosY + a.py - refY
             local dz = beltPosZ + a.pz - refZ
-            local distSq = dx*dx + dy*dy + dz*dz
+            local distSq = shrunkSq(dx * dx + dy * dy + dz * dz, a.scale or 0)
             if distSq > farthestDistSq then
                 farthestDistSq = distSq
                 farthestIdx = idx
