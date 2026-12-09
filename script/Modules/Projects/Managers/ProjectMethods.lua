@@ -473,6 +473,21 @@ local Methods = {
             data.contract.fee = ProjectMethods.haulFee(data)
         end,
     },
+    -- Recover: a contract for the lost cargo, paid a fee a unit sold at the owner's station, the escrow
+    -- shared over the units lost.
+    PostRecover = {
+        usable = function(data)
+            local station = alive(data.target.station)
+            return station ~= nil and station:get(Economy.Marketplace) ~= nil and data.escrow > 0
+        end,
+        start = function(project, data)
+            local t = data.target
+            data.contract = { kind = "recover", station = t.station, item = t.item, wreck = t.wreck,
+                x = t.x, y = t.y, z = t.z, radius = t.radius,
+                fee = math.max(1, math.floor(data.escrow / math.max(1, t.quantity - (t.recovered or 0)))) }
+            data.note = string.format("recovery contract, %d a unit", data.contract.fee)
+        end,
+    },
     Haul = {
         usable = function(data)
             local station = alive(data.target.station)
@@ -628,6 +643,24 @@ function ProjectMethods.payHaul(ship, stationId, itemId, sold)
         units = math.max(0, math.min(sold, t.quantity - before))
     end
     if units <= 0 then return 0, contract.fee end
+    return ProjectManager:pay(contract.project, ship, contract.fee * units, "contract"), contract.fee
+end
+
+---Pays a recovery contract for units of its item sold at its station: as many as are still to be
+---brought in, each its fee. Returns what was paid and the fee a unit.
+---@param ship Entity
+---@param stationId integer
+---@param itemId integer
+---@param sold integer
+---@return number paid, number fee
+function ProjectMethods.payRecover(ship, stationId, itemId, sold)
+    if sold <= 0 then return 0, 0 end
+    local contract = ProjectMethods.contracts("recover", ship)[stationId .. ":" .. itemId]
+    if not contract then return 0, 0 end
+    local t = contract.data.target
+    local units = math.max(0, math.min(sold, t.quantity - (t.recovered or 0)))
+    if units <= 0 then return 0, contract.fee end
+    t.recovered = (t.recovered or 0) + units
     return ProjectManager:pay(contract.project, ship, contract.fee * units, "contract"), contract.fee
 end
 

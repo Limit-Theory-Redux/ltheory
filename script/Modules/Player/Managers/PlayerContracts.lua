@@ -13,9 +13,10 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---the projects the player sets (`create`, `own`, `cancel`), owned by the player entity and funded
 ---from their account.
 ---
----Of the contracts, a haul pays when the player sells the item to the station's bid (`PlayerTrade`),
----a bounty when the player's ship hit the target last before it went, and a patrol, sweep or escort
----once the player has taken it (`accept`) and served it (`PlayerContractSystem`).
+---Of the contracts, a haul or a recovery pays when the player sells the item to the station's bid
+---(`PlayerTrade`), a bounty when the player's ship hit the target last before it went, and a
+---patrol, sweep or escort once the player has taken it (`accept`) and served it
+---(`PlayerContractSystem`).
 ---@class PlayerContracts
 local PlayerContracts = Class("PlayerContracts", function(self) end)
 
@@ -28,7 +29,7 @@ local function nameOf(id)
 end
 
 ---@class PlayerContractRow
----@field kind string "haul", "bounty", "patrol", "sweep" or "escort"
+---@field kind string "haul", "bounty", "patrol", "sweep", "escort", "scout" or "recover"
 ---@field project Entity
 ---@field owner string Who posted it
 ---@field text string One line: what, where, the pay
@@ -73,6 +74,11 @@ function PlayerContracts:open()
             elseif c.kind == "scout" then
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Explore the region at %.0f, %.0f, %.0f (within %.0f): %d", c.x, c.y, c.z, c.radius, c.payout)
+            elseif c.kind == "recover" and c.fee > 0 then
+                local left = data.target.quantity - (data.target.recovered or 0)
+                row.pay, row.playable, row.units = c.fee, true, left
+                row.text = string.format("Recover %d %s from a wreck in the marked region, to %s: +%d a unit",
+                    left, require("Modules.Player.Managers.PlayerTrade"):itemName(c.item), nameOf(c.station), c.fee)
             elseif c.kind == "escort" then
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Escort %s: %d", nameOf(c.ward), c.payout)
@@ -110,6 +116,8 @@ function PlayerContracts:accept(row)
     }))
     require("Modules.Economy.Systems.EconomyAgentSystem"):setExternalClaim("player", key, 1)
     Log.Info("Player: took a %s contract for %d", c.kind, c.payout)
+    require("Shared.Helpers.WorldEvents"):report("ContractTaken",
+        { ship = ship, project = row.project, contractKind = c.kind })
     return true
 end
 
