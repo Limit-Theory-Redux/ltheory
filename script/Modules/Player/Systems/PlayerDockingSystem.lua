@@ -12,10 +12,12 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 
 ---Docking for the player's ship. Every frame it finds the station the player could dock at: the
 ---nearest with docking ports whose hull is within `Config.game.player.dockRangeRadii` of its radius.
----`dock` asks `DockingSystem` for a port there: the ship's controls go to the docking (as to the
----autopilot) while it flies in, glides into the port and is held there; the player's flight keys
----during the approach call it off. `undock` glides the ship out, and once it is clear the player has
----the controls again. `status` is what the HUD shows. Runs at PreSim.
+---`dock` asks `DockingSystem` for a port there, before ships still flying in: the ship's controls go
+---to the docking (as to the autopilot) while it flies in, glides into the port and is held there; the
+---player's flight keys during the approach call it off. When every port holds a docked ship, the ask
+---waits: it is made again until a port is free (a waiting ship may be leaving for the player), while
+---the station stays in reach. `undock` glides the ship out (or stops the wait), and once it is clear
+---the player has the controls again. `status` is what the HUD shows. Runs at PreSim.
 ---@class PlayerDockingSystem
 local PlayerDockingSystem = Class("PlayerDockingSystem", function(self)
     self:registerVars()
@@ -26,6 +28,8 @@ function PlayerDockingSystem:registerVars()
     self.profiler = QuickProfiler("PlayerDockingSystem", false, false)
     ---@type Entity|nil The station in reach, when not docking
     self.inReach = nil
+    ---@type Entity|nil The station whose ports are all held, where the player waits to dock
+    self.waitingAt = nil
     -- Whether the player's ship docks (or leaves a port) now, as last seen.
     self.docking = false
     self.lastPhase = nil
@@ -56,7 +60,7 @@ end
 function PlayerDockingSystem:onPreSim(e)
     local ship = PlayerManager:getShip()
     if not ship then
-        self.inReach, self.docking, self.lastPhase = nil, false, nil
+        self.inReach, self.waitingAt, self.docking, self.lastPhase = nil, nil, false, nil
         return
     end
     self.profiler:start()
@@ -74,6 +78,10 @@ function PlayerDockingSystem:onPreSim(e)
         if self.untilScan <= 0 then
             self.untilScan = self.scanS
             self.inReach = self:findInReach(ship)
+            if self.waitingAt then
+                -- Out of reach, the wait ends; in reach, the ask is made again.
+                if self.inReach ~= self.waitingAt then self.waitingAt = nil else self:dock() end
+            end
         end
     else
         self.inReach = nil
@@ -100,14 +108,24 @@ function PlayerDockingSystem:findInReach(ship)
     return best
 end
 
----Asks to dock at the station in reach. False with none, or no free port.
+---Asks to dock at the station in reach: the ship docks, or waits for a port when every one holds a
+---docked ship. False with no station in reach, or a docking already under way.
 ---@return boolean
 function PlayerDockingSystem:dock()
     local ship, station = PlayerManager:getShip(), self.inReach
-    if not ship or not station or not Registry:hasEntity(station) then return false end
-    -- The player is never shut out by ships that only wait in the ports. A refused request (no free
-    -- port) leaves the autopilot flying.
-    if not DockingSystem:requestDock(ship, station, true) then return false end
+    if not ship or not station or not Registry:hasEntity(station) or DockingSystem:phaseOf(ship) then
+        return false
+    end
+    -- The player goes before ships still flying in, and is never shut out by ships that only wait in
+    -- the ports. Waiting leaves the autopilot flying.
+    if not DockingSystem:requestDock(ship, station, true, true) then
+        if self.waitingAt ~= station then
+            self.waitingAt = station
+            Log.Info("Player: every port at %s is taken, waiting", nameOf(station))
+        end
+        return true
+    end
+    self.waitingAt = nil
     if AutoPilotSystem:isActive(ship) then AutoPilotSystem:disengage(ship) end
     -- The docking's order flies the ship in: the player's input lets go of it.
     ControlOwnerSystem:setManual(ship, false)
@@ -116,9 +134,13 @@ function PlayerDockingSystem:dock()
     return true
 end
 
----Leaves the port (or calls off a docking still on its way).
+---Leaves the port (or calls off a docking still on its way, or the wait for a port).
 ---@return boolean
 function PlayerDockingSystem:undock()
+    if self.waitingAt then
+        self.waitingAt = nil
+        return true
+    end
     local ship = PlayerManager:getShip()
     if not ship or not DockingSystem:phaseOf(ship) then return false end
     local undocked = DockingSystem:undock(ship)
@@ -161,6 +183,8 @@ function PlayerDockingSystem:status(dockKey, undockKey)
         return string.format("Docked at %s  ·  %s to undock", nameOf(self:station()), undockKey)
     elseif phase == Enums.DockingPhase.Leaving then
         return "Undocking"
+    elseif self.waitingAt then
+        return string.format("Waiting for a free port at %s  ·  %s to call off", nameOf(self.waitingAt), undockKey)
     elseif self.inReach then
         return string.format("%s  Dock at %s", dockKey, nameOf(self.inReach))
     end
