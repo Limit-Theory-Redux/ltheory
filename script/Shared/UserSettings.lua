@@ -36,6 +36,17 @@ UserSettings.effectQualities = {
 }
 UserSettings.smallEffectBelowPx = 48
 
+---How finely the space fog's volumes are drawn, for the Volumetric Quality setting
+---(`GameState.render.volumeQuality` is an index into this list): a quality of
+---Config.render.spaceLight.fog.qualities, the froxel grid that holds the haze, the nebulae and
+---the ion storms, and the per-pixel detail marched through the nebulae and storms on top of it.
+UserSettings.volumeQualities = {
+    { name = "Low",    quality = "low" },
+    { name = "Medium", quality = "medium" },
+    { name = "High",   quality = "high" },
+    { name = "Ultra",  quality = "ultra" },
+}
+
 ---How much small debris an asteroid field shows round the camera, for the Asteroid Detail
 ---setting (`GameState.render.asteroidDetail` is an index into this list): a quality of
 ---Config.render.asteroidDebris.qualities, or none (AsteroidDebrisSystem).
@@ -82,6 +93,7 @@ local defaults = {
         smoothing           = Config.render.postFx.fxaa.enable,
         textureQuality      = Config.render.general.textureQuality,
         effectQuality       = Config.render.general.effectQuality,
+        volumeQuality       = Config.render.general.volumeQuality,
         asteroidDetail      = Config.render.general.asteroidDetail,
         speedFov            = Config.render.speedFeel.settings.fov,
         speedShake          = Config.render.speedFeel.settings.shake,
@@ -281,7 +293,7 @@ local groups = {
         { "render", "superSampleRate" }, { "render", "fov" }, { "render", "panini" }, { "render", "brightness" },
         { "render", "spaceHaze" },
         { "render", "bloom" }, { "render", "smoothing" }, { "render", "textureQuality" },
-        { "render", "effectQuality" }, { "render", "asteroidDetail" },
+        { "render", "effectQuality" }, { "render", "volumeQuality" }, { "render", "asteroidDetail" },
         { "render", "speedFov" }, { "render", "speedShake" }, { "render", "speedBlur" },
         { "render", "speedAberration" }, { "render", "speedVignette" },
         { "render", "speedTravelDrive" }, { "render", "speedDust" }, { "render", "speedIntensity" },

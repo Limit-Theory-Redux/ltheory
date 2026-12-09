@@ -123,10 +123,10 @@ Config.game = {
     -- Ship hull geometry (from legacy, indexed by Enums.ShipHulls)
     -- Solo=1, Small=2, Compact=3, Medium=4, Large=5, VeryLarge=6
     shipHulls = {
-        -- Scaled for globalScale 0.0001 (1 game unit = 10km)
-        -- Solo ~50m, Small ~100m, Compact ~150m, Medium ~200m, Large ~300m, VeryLarge ~500m
-        scale  = { 0.005, 0.01, 0.015, 0.02, 0.03, 0.05 },
-        radius = { 0.003, 0.005, 0.008, 0.012, 0.018, 0.025 },
+        -- A hull's radius in game units (1 game unit shows as 10 km): Solo 15 m (a fighter some
+        -- 30 m long), Small 25 m (haulers, miners, bombers), Compact 45 m, Medium 90 m (a frigate),
+        -- Large 400 m and VeryLarge 1 km (capital ships, 800 m to 2 km long)
+        scale  = { 0.0015, 0.0025, 0.0045, 0.009, 0.04, 0.1 },
     },
 
     travelDrive = {

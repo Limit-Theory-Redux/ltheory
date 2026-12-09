@@ -69,8 +69,9 @@ From the moment its drive spools up a flown ship is wrapped in glowing gas
 The gas is a volume, marched per pixel at a share of the resolution after the scene is drawn and
 put over it with a depth-aware upsample (`RenderCoreSystem:travelVolumesPass`,
 `fragment/light/travel_volume.glsl`). How it is drawn is a quality preset
-(`volume.quality`, `volume.qualities`: `low`, `medium`, `high`; `LTHEORY_GAS_QUALITY` overrides it
-for a run): the share of the resolution, the most steps a ray takes, a step's length, how far a step
+(`volume.qualities`: `low`, `medium`, `high`, chosen by the Volumetric Quality setting; `volume.quality`
+for a setting it has none of, as Ultra: marched at the full resolution the gas costs tens of ms a frame
+where it fills the screen; `LTHEORY_GAS_QUALITY` overrides both for a run): the share of the resolution, the most steps a ray takes, a step's length, how far a step
 through empty space goes, whether each frame marches only half the pixels (a checkerboard, keeping
 the rest from the frame before), and how many ships have gas and how small on screen one may be.
 The cost stays down without changing the picture:

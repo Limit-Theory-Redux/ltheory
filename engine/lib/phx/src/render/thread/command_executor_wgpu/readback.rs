@@ -22,6 +22,8 @@ enum Storage {
     R32FInRgba16F,
     /// `RGBA32F` stored as RGBA16F: every half as an f32.
     Rgba32FInRgba16F,
+    /// `RG11B10F` stored as RGBA16F: each texel packed.
+    Rg11b10InRgba16F,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -90,6 +92,9 @@ impl WgpuPendingRead {
                 .chunks_exact(2)
                 .flat_map(|half| f16_to_f32(u16::from_ne_bytes([half[0], half[1]])).to_ne_bytes())
                 .collect(),
+            Storage::Rg11b10InRgba16F => {
+                convert_format(TexFormat::RGBA16F, &raw, TexFormat::RG11B10F).into_owned()
+            }
         };
         if l.bgra {
             for texel in native.chunks_exact_mut(4) {
@@ -125,6 +130,7 @@ impl WgpuCommandExecutor {
                 let storage = match (desc.format, self.f32_in_f16(&desc)) {
                     (TexFormat::R32F, true) => Storage::R32FInRgba16F,
                     (TexFormat::RGBA32F, true) => Storage::Rgba32FInRgba16F,
+                    _ if self.rg11b10_in_f16(&desc) => Storage::Rg11b10InRgba16F,
                     _ => Storage::Native,
                 };
                 (texture, desc.format, storage, false)

@@ -327,28 +327,28 @@ local graphicsTab = flatten {
         get = function() return GameState.render.spaceHaze end,
         set = function(v) GameState.render.spaceHaze = v end
     },
-    checkRow(272, 562, "Vertical Sync",
+    checkRow(272, 668, "Vertical Sync",
         "Waits for the screen's refresh before showing a frame:\nno tearing, but the frame rate is capped to the refresh rate.",
         function() return GameState.render.vsync end,
         function(v)
             GameState.render.vsync = v
             UserSettings.applyVsync()
         end),
-    checkRow(272, 624, "Smoothing",
+    checkRow(272, 730, "Smoothing",
         "Smooths jagged edges (FXAA). Cheap; supersampling smooths them better.",
         function() return GameState.render.smoothing end,
         function(v)
             GameState.render.smoothing = v
             UserSettings.applyPostFx()
         end),
-    checkRow(272, 686, "Bloom",
+    checkRow(272, 792, "Bloom",
         "The glow around bright light sources.",
         function() return GameState.render.bloom end,
         function(v)
             GameState.render.bloom = v
             UserSettings.applyPostFx()
         end),
-    dropdownRow(272, 642, 320, "Effect Quality", {
+    dropdownRow(972, 214, 260, "Effect Quality", {
         toolTip = "How finely explosions are drawn.\nLower is much cheaper when an explosion fills the screen.",
         selections = names(UserSettings.effectQualities),
         getIndex = function() return GameState.render.effectQuality end,
@@ -363,7 +363,7 @@ local graphicsTab = flatten {
             UserSettings.applyTextureQuality()
         end
     }),
-    dropdownRow(972, 160, 260, "Supersampling", {
+    dropdownRow(972, 156, 260, "Supersampling", {
         toolTip =
         "Renders the scene at 2x or 4x the screen resolution, for smoother edges.\nCosts frame rate. 4x only fits screens up to 2048 pixels wide; larger screens use 2x.",
         selections = superSampleNames,
@@ -371,36 +371,42 @@ local graphicsTab = flatten {
         setIndex = function(step) GameState.render.superSampleRate = superSampleRates[step] end
     }),
     -- Speed effects (SpeedFeelSystem reads these every frame)
-    UIComponent.MenuLabel { x = 972, y = 236, h = 40, align = "right", size = 25, text = "SPEED EFFECTS" },
-    speedRow(290, "Field of View", "speedFov",
+    UIComponent.MenuLabel { x = 972, y = 400, h = 40, align = "right", size = 25, text = "SPEED EFFECTS" },
+    speedRow(454, "Field of View", "speedFov",
         "The view widens as you speed up, with a short push when boost\nstarts and when the travel drive engages."),
-    speedRow(344, "Camera Shake", "speedShake",
+    speedRow(508, "Camera Shake", "speedShake",
         "A rumble while boosting, charging the travel drive and in travel mode,\nand a jolt when boost starts and when the travel drive engages or drops."),
-    speedRow(398, "Motion Blur", "speedBlur",
+    speedRow(562, "Motion Blur", "speedBlur",
         "Blur streaking out from your ship when boosting and in travel mode."),
-    speedRow(452, "Chromatic Aberration", "speedAberration",
+    speedRow(616, "Chromatic Aberration", "speedAberration",
         "A red and blue colour split towards the edges when boosting and in travel mode."),
-    speedRow(506, "Speed Vignette", "speedVignette",
+    speedRow(670, "Speed Vignette", "speedVignette",
         "Darker, round screen edges when boosting and in travel mode."),
-    speedRow(560, "Travel Drive Effect", "speedTravelDrive",
+    speedRow(724, "Travel Drive Effect", "speedTravelDrive",
         "The travel drive's ring in front of the ship, its streaks,\nand the blink when you leave travel mode."),
-    speedRow(614, "Space Dust", "speedDust",
+    speedRow(778, "Space Dust", "speedDust",
         "Specks of dust streaking past, so you can see how fast you fly.\nIn travel mode the drive pushes them aside."),
-    dropdownRow(972, 780, 260, "Asteroid Detail", {
+    dropdownRow(972, 272, 260, "Volumetric Quality", {
+        toolTip = "How finely the haze, the nebulae, the ion storms and the travel drive's gas are drawn.\nUltra draws the nebulae's and storms' detail every frame (sharper while turning), at several times High's cost.",
+        selections = names(UserSettings.volumeQualities),
+        getIndex = function() return GameState.render.volumeQuality end,
+        setIndex = function(index) GameState.render.volumeQuality = index end
+    }),
+    dropdownRow(972, 330, 260, "Asteroid Detail", {
         toolTip = "Small rocks, gravel and dust round you inside an asteroid field.\nLower draws fewer of them, more simply.",
         selections = names(UserSettings.asteroidDetails),
         getIndex = function() return GameState.render.asteroidDetail end,
         setIndex = function(index) GameState.render.asteroidDetail = index end
     }),
     UIComponent.MenuSlider {
-        x = 700, y = 676, label = "Speed Effects Strength",
+        x = 700, y = 832, label = "Speed Effects Strength",
         toolTip = "Scales all the speed effects above together.\n100% is the default.",
         min = 0, max = 2, increment = 0.05, format = percent,
         get = function() return GameState.render.speedIntensity end,
         set = function(v) GameState.render.speedIntensity = v end
     },
     UIComponent.MenuSlider {
-        x = 700, y = 790, label = "Wide-Angle Correction",
+        x = 160, y = 542, label = "Wide-Angle Correction",
         toolTip = "Draws the sides of a wide view in instead of stretching them (the Panini projection):\nstraight up-and-down lines stay straight. 0% is the plain perspective; 50% is the default.",
         min = 0, max = 1, increment = 0.05, format = percent,
         get = function() return GameState.render.panini end,

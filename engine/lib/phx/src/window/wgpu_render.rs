@@ -85,6 +85,8 @@ pub fn wanted_features(available: wgpu::Features) -> wgpu::Features {
             | wgpu::Features::FLOAT32_BLENDABLE
             | wgpu::Features::TEXTURE_FORMAT_16BIT_NORM
             | wgpu::Features::POLYGON_MODE_LINE
+            // Render targets of packed HDR color (`TexFormat::RG11B10F`).
+            | wgpu::Features::RG11B10UFLOAT_RENDERABLE
             // A pipeline cache kept on disk across runs (Vulkan; see
             // `RenderCommand::SetPipelineCacheDir`).
             | wgpu::Features::PIPELINE_CACHE)
