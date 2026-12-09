@@ -456,6 +456,8 @@ Config.gen = {
         { 0,   0,  0,  0,  0,  0,  0,  1,  0 },   --            ||| 500 ZHz
     },
 
+    -- Texels per side of each face of the backdrop nebula's cubemap. Its gas is smooth: at 3072
+    -- (about a texel a pixel at 2560 pixels across a 90 degree view) it looks the same
     nebulaRes                        = 2048,
 
     zNearBack                        = 0.1,

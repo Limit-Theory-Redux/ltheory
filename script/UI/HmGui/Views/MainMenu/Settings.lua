@@ -387,7 +387,7 @@ local graphicsTab = flatten {
     speedRow(778, "Space Dust", "speedDust",
         "Specks of dust streaking past, so you can see how fast you fly.\nIn travel mode the drive pushes them aside."),
     dropdownRow(972, 272, 260, "Volumetric Quality", {
-        toolTip = "How finely the haze, the nebulae and the ion storms are drawn.\nUltra draws all of their detail every frame (sharper while turning), at several times High's cost.",
+        toolTip = "How finely the haze, the nebulae, the ion storms and the travel drive's gas are drawn.\nUltra draws the nebulae's and storms' detail every frame (sharper while turning), at several times High's cost.",
         selections = names(UserSettings.volumeQualities),
         getIndex = function() return GameState.render.volumeQuality end,
         setIndex = function(index) GameState.render.volumeQuality = index end
