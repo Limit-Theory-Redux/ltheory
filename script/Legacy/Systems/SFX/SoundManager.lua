@@ -81,20 +81,17 @@ end
 function SoundManager:onPostRender(dt)
     -- Clean up finished sounds.
     if self.lastClean:getElapsed() > CLEAN_EVERY_S then
-        local instanceCount = 0
         for _, soundGroup in ipairs(self.groups) do
-            for index, soundInstance in ipairs(soundGroup) do
-                if not soundInstance:isPlaying() then
-                    instanceCount = instanceCount + 1
+            -- Backwards, as removing shifts the following entries. Only stopped
+            -- sounds go: freeing the emitter of a paused or fading one cuts it off.
+            for index = #soundGroup, 1, -1 do
+                local soundInstance = soundGroup[index]
+                if soundInstance:isStopped() then
                     soundInstance:freeEmitter()
                     table.remove(soundGroup, index)
                 end
             end
         end
-
-        -- if instanceCount > 0 then
-        --     Log.Debug("[SoundManager] Cleaned " .. instanceCount .. " SoundInstance")
-        -- end
 
         self.lastClean = TimeStamp.Now()
     end

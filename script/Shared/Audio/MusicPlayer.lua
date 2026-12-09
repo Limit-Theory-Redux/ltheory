@@ -158,8 +158,7 @@ end
 function MusicPlayer:stopTrack(query)
     local track = self:findTrack(query)
     if track and self.currentlyPlaying == track then
-        track:Pause()
-        track:Rewind()
+        track:stop()
         self.currentlyPlaying = nil
     end
 end
