@@ -90,6 +90,8 @@ local GateEntrySystem          = require('Modules.Travel').EntrySystem -- the pl
 local GateManager              = require('Modules.Travel').GateManager -- the live system's gates
 local PlayerArmament           = require('Modules.Player.Managers.PlayerArmament') -- the player's ship's weapons
 local PlayerMining             = require('Modules.Player.Managers.PlayerMining') -- the player's mining laser
+local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
+local MiningRenderSystem       = require('Modules.UI.Systems.MiningRenderSystem')
 local ShipActions              = require('Input.ActionBindings.ShipActions')
 local WeaponCombatSystem       = require('Modules.Constructs.Systems.WeaponCombatSystem')
 local ExplosionEffectSystem    = require('Modules.Constructs.Systems.ExplosionEffectSystem')
@@ -513,6 +515,7 @@ function LimitTheoryRedux:endGame()
     GateEntrySystem:clear()
     DiscoveryRenderSystem:clear()
     MissionRenderSystem:clear()
+    PlayerProspecting:clear()
     FormationSystem:clear()
     EngineExhaustSystem:clear()
     JumpEffectSystem:clear()
@@ -1455,6 +1458,9 @@ function LimitTheoryRedux:onRender(data)
                 local projector = ScreenProjection.active(flightProjector)
                 DiscoveryRenderSystem:drawMarks(ScreenProjection.toScreen, projector, 1)
                 DiscoveryRenderSystem:drawStrip(Window:width(), Window:height())
+                -- Mining: the prospected rocks' marks, the pulse's ring and the mining panel.
+                MiningRenderSystem:drawMarks(ScreenProjection.toScreen, projector)
+                MiningRenderSystem:drawPanel(Window:width(), Window:height())
             end
             if not self.hudHidden and not self.pauseMenuOpen and not filming then
                 MissionRenderSystem:drawCards(Window:width(), Window:height())
@@ -1489,7 +1495,9 @@ function LimitTheoryRedux:drawAimMarker()
     local cx, cy = Window:width() / 2, Window:height() / 2
     if kind == "cursor" then
         DrawEx.Ring(cx, cy, self.player:aimDeadZoneRadius(), AIM_DEAD_ZONE_COLOR, false)
-    else
+    end
+    -- Legacy's crosshair on the ship's nose: in first person, and round the drive's aim target.
+    if kind ~= "cursor" or self.player.mode == Enums.CameraMode.FirstPerson then
         for i = 0, CROSSHAIR.ticks - 1 do
             local angle = -(math.pi / 2 + i / CROSSHAIR.ticks * 2 * math.pi)
             local dx, dy = math.cos(angle), math.sin(angle)
@@ -1668,7 +1676,9 @@ function LimitTheoryRedux:onInput(data)
     if ShipActions.SystemScan:isPressed() and not typing and self.mapMode == 0 then Discovery.System:startScan() end
     if self.playerShip and self.player then
         if ShipActions.Mine:isPressed() and not typing and self.mapMode == 0 then PlayerMining:toggle(self.playerShip) end
-        PlayerMining:update(self.playerShip, self.player:takesTheControls())
+        if ShipActions.Prospect:isPressed() and not typing and self.mapMode == 0 then PlayerProspecting:pulse(self.playerShip) end
+        PlayerMining:update(self.playerShip)
+        PlayerProspecting:update()
     end
 
     if self.mapClosedFrame and self.mapMode == 0 then

@@ -29,14 +29,14 @@ local StationEconomies = {
     PowerPlant = {
         radiusM = { 1200, 2000 },
         name = "Power Plant",
-        recipes = { Recipes.SolarArray, Recipes.SolarArray },
+        recipes = { Recipes.SolarArray, Recipes.SolarArray, Recipes.ThoriumReactor },
         credits = 20000,
         stock = { { item = Items.Miscellaneous.EnergyCell, count = 60 } },
     },
     Refinery = {
         radiusM = { 900, 1600 },
         name = "Refinery",
-        recipes = { Recipes.IronRefinery },
+        recipes = { Recipes.IronRefinery, Recipes.CopperRefinery },
         credits = 40000,
         stock = { { item = Items.RawMaterials.IronOre, count = 40 }, { item = Items.Miscellaneous.EnergyCell, count = 10 } },
     },
@@ -50,7 +50,7 @@ local StationEconomies = {
     OreWorks = {
         radiusM = { 800, 1400 },
         name = "Ore Works",
-        recipes = { Recipes.SilicateRefinery, Recipes.AluminumRefinery },
+        recipes = { Recipes.SilicateRefinery, Recipes.AluminumRefinery, Recipes.BerylRefinery },
         credits = 40000,
         stock = { { item = Items.RawMaterials.SilicateOre, count = 30 }, { item = Items.RawMaterials.AluminumOre, count = 30 },
             { item = Items.Miscellaneous.EnergyCell, count = 10 } },
@@ -95,7 +95,7 @@ local StationEconomies = {
         radiusM = { 1500, 2500 },
         name = "Colony",
         -- (Its hydroponics feed the crews: rations from water ice.)
-        recipes = { Recipes.Colony, Recipes.Hydroponics },
+        recipes = { Recipes.Colony, Recipes.Hydroponics, Recipes.ColonyWiring },
         credits = 60000,
         stock = { { item = Items.RefinedMaterials.Steel, count = 6 }, { item = Items.Miscellaneous.EnergyCell, count = 12 },
             { item = Items.Consumables.WaterIce, count = 10 } },

@@ -10,6 +10,11 @@
 ---transparent aluminum), those made into ship parts (computers, sensors, thrusters), and parts and
 ---materials built into ship hulls at a shipyard, which the factions buy their ships from: destroyed
 ---ships drain the chain, not the credits.
+---
+---An `optional` recipe is a sideline of its station: it runs on what is brought to it (the ores no
+---field of the chain is placed for: copper, beryllium and thorium, which the player mines from the
+---belts' rocks), bids for its inputs only from what its station's other lines leave of its budget, and
+---never asks for them by contract. The planner doesn't count on it, nor does its station's uptime.
 local Items = require("Shared.Registries.Items")
 require("Shared.Definitions.ItemDefs")
 
@@ -23,6 +28,7 @@ require("Shared.Definitions.ItemDefs")
 ---@field outputs RecipeStack[]
 ---@field duration number Simulated seconds per cycle
 ---@field income number|nil Credits paid to the station per cycle
+---@field optional boolean|nil A sideline, run on what is brought (see above)
 
 ---@type table<string, RecipeDefinition>
 local Recipes = {
@@ -44,6 +50,13 @@ local Recipes = {
         outputs = { { item = Items.RefinedMaterials.Steel, count = 2 } },
         duration = 20,
     },
+    CopperRefinery = {
+        name = "Copper Refinery",
+        inputs = { { item = Items.RawMaterials.CopperOre, count = 5 }, { item = Items.Miscellaneous.EnergyCell, count = 1 } },
+        outputs = { { item = Items.RefinedMaterials.Copper, count = 4 } },
+        duration = 15,
+        optional = true,
+    },
     ScrapSmelter = {
         name = "Scrap Smelter",
         -- Salvaged hulls melted down: lost ships go back into the chain as iron.
@@ -62,6 +75,14 @@ local Recipes = {
         inputs = { { item = Items.RawMaterials.AluminumOre, count = 5 }, { item = Items.Miscellaneous.EnergyCell, count = 1 } },
         outputs = { { item = Items.RefinedMaterials.Aluminum, count = 3 } },
         duration = 15,
+    },
+    -- Beryl (beryllium aluminium silicate) broken down for its aluminium and silicon.
+    BerylRefinery = {
+        name = "Beryl Refinery",
+        inputs = { { item = Items.RawMaterials.BerylliumOre, count = 4 }, { item = Items.Miscellaneous.EnergyCell, count = 1 } },
+        outputs = { { item = Items.RefinedMaterials.Aluminum, count = 2 }, { item = Items.RefinedMaterials.Silicon, count = 2 } },
+        duration = 15,
+        optional = true,
     },
     GlassironWorks = {
         name = "Glassiron Works",
@@ -108,6 +129,14 @@ local Recipes = {
         -- (Its parts dear and its bulk light: one foundry's steel keeps it building.)
         duration = 400,
     },
+    -- A fission pile: a little thorium ore makes a power plant's cells faster than its arrays.
+    ThoriumReactor = {
+        name = "Thorium Reactor",
+        inputs = { { item = Items.RawMaterials.ThoriumOre, count = 1 } },
+        outputs = { { item = Items.Miscellaneous.EnergyCell, count = 7 } },
+        duration = 10,
+        optional = true,
+    },
     OutpostUpkeep = {
         name = "Outpost Upkeep",
         inputs = { { item = Items.Miscellaneous.EnergyCell, count = 3 } },
@@ -129,6 +158,15 @@ local Recipes = {
         -- About a quarter over what its steel and energy cost: a colony that earns much more piles
         -- the economy's new credits up in its account instead of passing them on.
         income = 330,
+    },
+    -- A colony's wiring and appliances: copper it uses up, for an income like its steel's.
+    ColonyWiring = {
+        name = "Colony Wiring",
+        inputs = { { item = Items.RefinedMaterials.Copper, count = 2 }, { item = Items.Miscellaneous.EnergyCell, count = 1 } },
+        outputs = {},
+        duration = 30,
+        income = 170,
+        optional = true,
     },
 }
 

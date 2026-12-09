@@ -33,17 +33,19 @@ key and the station's name.
 
 ## Flying
 
-- **Chase camera**: the flight's own cursor steers (its offset from the centre sets the turn rate).
+- **Chase camera and first person**: the flight's own cursor steers (its offset from the centre sets the turn rate).
   Mouse movement moves it across the screen (`PlayerController:moveCursor`, scaled by the Mouse
   Sensitivity setting); the system cursor is hidden and locked, so the cursor works whatever grab
   the platform allows (macOS has no confined cursor). It starts at the centre when the mode starts.
   The HUD draws the aim marker there in the same frame as the view (`PlayerController:aimMarker`), as
   legacy did; a faint line from the centre shows how hard the ship turns, and a fainter ring round
   the centre the dead zone, where the cursor doesn't turn it.
-- **First person, and the travel drive** in every camera mode: mouse movement moves an aim target
-  (`ShipFlightControl`) that drifts back to centre, so a steady movement holds a steady turn. The HUD
-  draws legacy's crosshair in the centre (three ticks, the ship's nose) and the aim marker where the
-  target points.
+  It stays where the mouse put it, so the ship keeps turning toward it until the mouse brings it
+  back. In first person the HUD also draws legacy's crosshair in the centre (three ticks, the ship's
+  nose, where the guns point).
+- **The travel drive** in every camera mode: mouse movement moves an aim target (`ShipFlightControl`)
+  that drifts back to centre, so a steady movement holds a steady turn. The HUD draws legacy's
+  crosshair in the centre and the aim marker where the target points.
 - **Steering response** (`Input/SteeringResponse.lua`), the same in every mode: no turn within a
   dead zone, then a curve that keeps small offsets gentle (the Steering Curve setting, a blend of
   linear and cubic) and the Steering Sensitivity setting's gain. The result follows its target at a
@@ -91,6 +93,35 @@ orders at a limit price:
 A sale into a bid that a Supply project's haul contract covers earns the contract's fee a unit on top,
 out of the project's escrow (`ProjectMethods.payHaul`), as an AI hauler's sale does; for an order, on
 what it sells at once.
+
+## Mining
+
+The ship's mining laser is fired by hand (`PlayerMining`, `MiningSystem:beginManual`): the mine key
+(R) turns it on and off. While it is on it fires along the ship's nose, and the player flies and aims
+the ship. It takes ore from the mineable rock it meets within its reach, the most where it hits one
+of the deposit's veins, so aiming at a vein pays. Its capacitor empties as it fires and refills before
+it fires again. A full hold turns it off.
+
+**Prospecting** (`PlayerProspecting`): the prospect key (G) sends a pulse out from the ship, a ring
+that sweeps out to its reach (`Config.game.mining.prospect`, 8 km). The rocks with ore it passed are
+then marked on the HUD, the nearest two dozen, each with its ore, what is left of it and how far it
+is, for a minute and a half; and what they hold together, each ore's share, is the field's make-up.
+It pulses again after a few seconds.
+
+**The mining panel** (`MiningRenderSystem`, at the bottom left over discovery's strip) shows while
+there is something to show: what the laser does (its ore, what is left in the rock, on a vein or
+off), or the rock ahead it would mine ("R  Mine <ore>", which the HUD's line under the dock prompt
+offers too); the laser's charge and the hold's fill as bars; and the prospect key and the make-up
+the last pulse found.
+
+**Lasers** (`Config.game.mining.lasers`): every ship has the Mk I; the Mk II and Mk III reach further,
+take more ore a second and hold a longer burn. Docked, the Loadout screen refits the ship with one
+(`PlayerMining:fit`), its price paid to the station. The model is saved with the ship
+(`MiningLaserComponent.model`).
+
+**Selling**: iron, silicate and aluminum ore sell to the chain's refineries and ore works, and water
+ice to colonies; copper, beryllium and thorium ore to their sidelines (doc/script/economy.md):
+refineries, ore works and power plants.
 
 ## The fleet
 
@@ -210,7 +241,10 @@ player empties stays empty. The screens only read and ask; they don't seed.
 
 ## Testing
 
-`Testbeds/PlayerDocking` runs the main game with its economy, puts the ship by the first station,
+`Tests/Player/PlayerMiningTest` points the ship at a rock with ore and checks the prompt, that the
+laser takes ore while the player keeps the controls, more on a vein than off one, that an empty
+capacitor stops it until it refills, that it follows the laser onto another rock, and that a full hold
+turns it off. `Testbeds/PlayerDocking` runs the main game with its economy, puts the ship by the first station,
 docks there, buys and sells, undocks, and checks each step. `Tests/Player/BusyPortsTest` fills that
 station's ports and checks that the player goes before ships still flying in, waits for a port while
 every one holds a docked ship, docks once one frees, and that the undock key calls the wait off. `Testbeds/PlayerFleet` docks at the
