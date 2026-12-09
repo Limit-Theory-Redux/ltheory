@@ -667,7 +667,7 @@ end
 function MapView:isMarkSelected(thing)
     local s = self.selected
     local mark = s and s.entry and s.entry.mark
-    return mark ~= nil and mark.thing.space == thing.space and mark.thing.key == thing.key
+    return mark ~= nil and DiscoveryThings.same(mark.thing, thing)
 end
 
 ---Whether the autopilot's target for the selection is a gate (it is flown through, which jumps).
@@ -717,7 +717,7 @@ local function sameTarget(a, b)
     if not a or not b then return false end
     if a.system then return a.system == b.system end
     local ma, mb = a.entry and a.entry.mark, b.entry and b.entry.mark
-    if ma or mb then return ma ~= nil and mb ~= nil and ma.thing.space == mb.thing.space and ma.thing.key == mb.thing.key end
+    if ma or mb then return ma ~= nil and mb ~= nil and DiscoveryThings.same(ma.thing, mb.thing) end
     return a.entry ~= nil and b.entry ~= nil and same(a.entry.entity, b.entry.entity)
 end
 
@@ -766,7 +766,7 @@ end
 ---@return table entry
 function MapView:markEntry(mark)
     local p = mark.pos
-    return { kind = "signal", mark = mark, entity = mark.thing.entity, label = mark.text, pos = p,
+    return { kind = "signal", mark = mark, entity = mark.thing.entity, label = DiscoveryRenderSystem.markText(mark), pos = p,
         radius = mark.fuzz and mark.fuzz.r or 0, knownLevel = mark.level, wx = p.x, wy = p.y, wz = p.z }
 end
 
@@ -948,13 +948,15 @@ function MapView:pick()
             end
         end
         -- Discovery's marks: a located signal, or where a detected thing may be.
+        local bestMark
         for _, mark in ipairs(DiscoveryRenderSystem.marks()) do
             local x, y = self:worldToScreen(mark.pos)
             if x then
                 local dd = (x - mx) ^ 2 + (y - my) ^ 2
-                if dd < bestD then best, bestD = { entry = self:markEntry(mark) }, dd end
+                if dd < bestD then bestMark, bestD = mark, dd end
             end
         end
+        if bestMark then best = { entry = self:markEntry(bestMark) } end
     end
     if not best and self.sysAlpha < 0.6 then
         local sc = self.screen

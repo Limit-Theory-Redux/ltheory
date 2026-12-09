@@ -207,7 +207,7 @@ function MapOverlay:draw(w, h)
     -- The missions' marks, in the system.
     if sysA > 0.3 then
         MissionRenderSystem:drawMarks(view.worldToScreen, view, sysA)
-        DiscoveryRenderSystem:drawMarks(view.worldToScreen, view, sysA)
+        DiscoveryRenderSystem:drawMarks(view.worldToScreen, view, sysA, view.isMarkSelected)
     end
     self:drawReticles()
     if panelH > 0 then self:drawPanel(px, py, panelW) end
