@@ -94,11 +94,16 @@ local function phaseOfOffset(offset, inclination)
     return phase
 end
 
---- Set an orbit's phase, angular speed and inclination from where its body is now.
+--- Set an orbit up to run: its speed, and, for a body not generated from orbital elements, a circle
+--- through where it is now (its phase, and its inclination from `InclinationComponent`). A generated
+--- body's elements place it on its orbit already.
 ---@param entity Entity
 ---@param parentEntity Entity|nil
 ---@param orbit OrbitComponent
 local function initialiseOrbit(entity, parentEntity, orbit)
+    orbit:setAngularSpeed(ORBIT_SPEED_SCALE / math.sqrt(math.max(MIN_SPEED_RADIUS, orbit:getOrbitRadius())))
+    orbit:setRunning(true)
+    if orbit:hasElements() then return end
     local entPos = getEntityPos(entity)
     local parentPos = getEntityPos(parentEntity)
     local incCmp = entity:get(SpatialComponents.Inclination)
@@ -112,8 +117,6 @@ local function initialiseOrbit(entity, parentEntity, orbit)
         y = entPos.y - parentPos.y,
         z = entPos.z - parentPos.z,
     }, inclination))
-    orbit:setAngularSpeed(ORBIT_SPEED_SCALE / math.sqrt(math.max(MIN_SPEED_RADIUS, orbit:getOrbitRadius())))
-    orbit:setRunning(true)
 end
 
 ---@param entity Entity
