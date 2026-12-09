@@ -47,6 +47,7 @@ GameState.render = {
     smoothing           = Config.render.postFx.fxaa.enable,
     textureQuality      = Config.render.general.textureQuality,
     effectQuality       = Config.render.general.effectQuality,
+    volumeQuality       = Config.render.general.volumeQuality,
     asteroidDetail      = Config.render.general.asteroidDetail,
     fov                 = Config.render.camera.fov,
     panini              = Config.render.camera.panini,

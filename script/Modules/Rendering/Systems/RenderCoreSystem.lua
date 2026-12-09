@@ -11,6 +11,7 @@ local Pipelines          = require("Render.Pipelines")
 local PipelineManifest   = require("Render.PipelineManifest")
 local Materials          = require("Shared.Registries.Materials")
 local FrameScheduler     = require("Shared.Tools.FrameScheduler")
+local UserSettings       = require("Shared.UserSettings")
 local ffi                = require("ffi")
 
 -- Pipeline states of the fullscreen passes (post-processing, lighting,
@@ -1523,11 +1524,14 @@ function RenderCoreSystem:fogAtlases()
     return atlases
 end
 
---- The fog's quality (Config.render.spaceLight.fog.qualities, by `quality` or LTHEORY_FOG_QUALITY).
----@return table { grid, halfRate, detail }
+--- The fog's quality (Config.render.spaceLight.fog.qualities): LTHEORY_FOG_QUALITY's, else the
+--- Volumetric Quality setting's, else the config's `quality`.
+---@return table { grid, halfRate, detail, detailScale, detailSparse }
 function RenderCoreSystem:fogQuality()
     local fog = Config.render.spaceLight.fog
-    return fog.qualities[os.getenv('LTHEORY_FOG_QUALITY') or fog.quality] or fog.qualities.high
+    local setting = UserSettings.volumeQualities[GameState.render.volumeQuality or 0]
+    local name = os.getenv('LTHEORY_FOG_QUALITY') or (setting and setting.quality) or fog.quality
+    return fog.qualities[name] or fog.qualities[fog.quality]
 end
 
 --- The fog's tiling noise volume (fragment/gen/fog_noise: smooth, ridged, billowed and a second
@@ -1666,22 +1670,32 @@ function RenderCoreSystem:packStorms(p, eye)
     p.time = Engine:getTime() % 1000
 end
 
---- The detail's targets at the downsampled resolution: this frame's (`dsBuffer0`, free until bloom)
---- with the distance each texel's detail lies at, and the accumulated detail twice over (each
---- frame's resolve blends with the frame before).
+-- The pixel of each 2x2 a sparse detail march takes, frame by frame (each in turn, diagonals apart)
+local SPARSE_ORDER = { { 0, 0 }, { 1, 1 }, { 1, 0 }, { 0, 1 } }
+
+--- The detail's targets, at the fog quality's `detailScale` (the screen's pixels across one of
+--- theirs): this frame's march (with `detailSparse` one texel per 2x2 of them) with the distance
+--- each texel's detail lies at, and the accumulated detail twice over (each frame's resolve blends
+--- with the frame before).
 ---@return table
 function RenderCoreSystem:fogDetailTargets()
-    local w, h = self.dsResX, self.dsResY
+    local quality = self:fogQuality()
+    local scale = quality.detailScale or self.settings.downSampleRate
+    local w, h = math.ceil(self.resX / scale), math.ceil(self.resY / scale)
+    local sparse = quality.detailSparse == true
     local t = self.fogDetailTex
-    if t and t.w == w and t.h == h then return t end
-    t = { w = w, h = h, frame = 0, fresh = true,
-        dist = Tex2D.Create(w, h, TexFormat.R32F),
+    if t and t.w == w and t.h == h and t.sparse == sparse then return t end
+    local mw, mh = w, h
+    if sparse then mw, mh = math.ceil(w / 2), math.ceil(h / 2) end
+    t = { w = w, h = h, sparse = sparse, frame = 0, fresh = true,
+        march = Tex2D.Create(mw, mh, TexFormat.RGBA16F),
+        dist = Tex2D.Create(mw, mh, TexFormat.R32F),
         history = { Tex2D.Create(w, h, TexFormat.RGBA16F), Tex2D.Create(w, h, TexFormat.RGBA16F) } }
     self.fogDetailTex = t
     return t
 end
 
---- The nebulae's and the storms' detail at the downsampled resolution (light/fog_detail): what the
+--- The nebulae's and the storms' detail at the fog quality's resolution (light/fog_detail): what the
 --- froxel grid can't hold of them (their filaments, rims, lanes and wisps), with the backdrop's
 --- terms from the grid's `sky` atlas, for the composite. Each frame marches at another depth
 --- in each step; light/fog_detail_resolve blends it with the frame before (reprojected, kept to
@@ -1694,16 +1708,16 @@ end
 function RenderCoreSystem:fogDetail(depth, sky, eye)
     local targets = self:fogDetailTargets()
     targets.frame = targets.frame + 1
-    local current = self.buffers[Enums.BufferName.dsBuffer0]
+    local current = targets.march
     local light = self.directionalLights and self.directionalLights[1]
 
     -- 1. This frame's detail, and how far away it lies
-    local desc = targets.marchTarget == current and targets.marchDesc
+    local desc = targets.marchDesc
     if not desc then
         desc = RenderPassDesc.Create('Fog.detail')
         desc:color(0, current:mipView(0), LoadOp.Clear, 0, 0, 0, 1)
         desc:color(1, targets.dist:mipView(0), LoadOp.Clear, 0, 0, 0, 0)
-        targets.marchDesc, targets.marchTarget = desc, current
+        targets.marchDesc = desc
     end
     local pass = Renderer:beginPass(desc)
     local shader = Cache.Shader('fullscreen_ray', 'light/fog_detail')
@@ -1717,8 +1731,14 @@ function RenderCoreSystem:fogDetail(depth, sky, eye)
     p.steps = self:fogQuality().detail or 0
     local atlases = self.fogAtlas
     p.grid.x, p.grid.y = atlases.x, atlases.y
-    -- Where along each step this frame marches (golden-ratio steps)
-    p.grid.z = (targets.frame * 0.6180339887) % 1.0
+    -- The frame, for where along each step it marches; the detail's pixels down, for their size
+    p.grid.z = targets.frame % 64
+    p.grid.w = targets.h
+    -- Sparsely, the pixel of each 2x2 marched this frame
+    local sub = SPARSE_ORDER[targets.frame % 4 + 1]
+    local sx, sy = 0, 0
+    if targets.sparse then sx, sy = (sub[1] - 0.5) * 0.5, (sub[2] - 0.5) * 0.5 end
+    p.sparse.x, p.sparse.y, p.sparse.z, p.sparse.w = sx, sy, targets.sparse and 1 or 0, 0
     packOccluders(p, light and light.occluders)
     self:packNebulae(p, eye)
     self:packStorms(p, eye)
@@ -1743,6 +1763,7 @@ function RenderCoreSystem:fogDetail(depth, sky, eye)
         keep = packed.keep > 0 and Config.render.spaceLight.fog.detailHistory or 0
     end
     p.eyeMove.w = keep
+    p.sparse.x, p.sparse.y, p.sparse.z, p.sparse.w = sub[1], sub[2], targets.sparse and 1 or 0, 0
     pass:drawFullscreen()
     pass:finish()
     targets.fresh = false
