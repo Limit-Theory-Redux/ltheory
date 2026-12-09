@@ -82,6 +82,21 @@ tiers; a station kind (`StationEconomyDefs`) runs one stage:
 | Shipyard | Solo ship hulls | the parts, steel, glassiron, transparent aluminum |
 | Colony, Outpost | income | steel, energy |
 
+Some stations also run a sideline (`optional` in `RecipeDefs`) on the ores no field of the chain is
+placed for, which the player mines from the belts' rocks:
+
+| Station | Sideline | Makes | From |
+|---|---|---|---|
+| Power Plant | Thorium Reactor | energy cells | thorium ore |
+| Refinery | Copper Refinery | copper | copper ore, energy |
+| Ore Works | Beryl Refinery | aluminum, silicon | beryllium ore, energy |
+| Colony | Colony Wiring | income | copper, energy |
+
+A sideline runs on what is brought to it: its station bids for its inputs only from what the bids of
+its other lines leave of its budget, never asks for them by contract (a Supply project), and the
+planner doesn't count on it (`EconomyPlanner` leaves it out of the chain's rates). Idle, it doesn't
+count against the station's uptime.
+
 Each stage makes about a fifth more than its inputs cost at the start prices. A system plans a
 shipyard and the tiers it builds from when its ruleset's `productionTiers` says so (or it has the
 stations for them anyway: `EconomyPlanner`); its ore fields then hold silicate and aluminum ore too.
