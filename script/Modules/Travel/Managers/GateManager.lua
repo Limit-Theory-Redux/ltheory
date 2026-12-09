@@ -10,6 +10,7 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
 local Rendering = require("Modules.Rendering.Components")
+local NearbyBodies = require("Shared.Helpers.NearbyBodies")
 
 -- The gates of the star system the player is in: the galaxy's gate records (`GalaxyGates`) of that
 -- system, built as gate entities at its edge, each in the direction of the system its link leads to,
@@ -110,8 +111,12 @@ function GateManager:build(gate, model, position, inward)
                 radius = mouth.radius / meshScale, ring = (mouth.ring or mouth.radius) / meshScale },
             slots))
     FrameScheduler:checkpoint()
-    local rb = RigidBody.CreateConvexDecompositionFromMesh(mesh)
+    -- Its own triangles: a gate never moves, and a convex decomposition of its ring can close the
+    -- mouth a ship flies through.
+    local rb = RigidBody.CreateTrimeshFromMesh(mesh)
     rb:setKinematic(true)
+    -- Avoidance flies ships through its mouth, not round it.
+    rb:setCollisionGroup(NearbyBodies.GATE_GROUP)
     rb:setPos(position)
     rb:setRot(Quat.FromLookUp(inward, Vec3f(0, 1, 0)))
     -- Scaled so its mouth is as wide as its size asks.
