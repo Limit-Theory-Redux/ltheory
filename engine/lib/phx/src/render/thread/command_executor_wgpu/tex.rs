@@ -5,7 +5,7 @@
 use std::borrow::Cow;
 
 use super::*;
-use crate::render::{TexDim, TexUsages, convert_floats, f32_to_f16, face_layer};
+use crate::render::{TexDim, TexUsages, convert_floats, convert_format, f32_to_f16, face_layer};
 
 /// The pipelines, layouts and samplers of the mip blit, created on first use.
 #[derive(Debug, Default)]
@@ -278,6 +278,9 @@ impl WgpuCommandExecutor {
         let storage: Cow<[u8]> = match (desc.format, self.f32_in_f16(&desc)) {
             (TexFormat::R32F, true) => Cow::Owned(f32_to_rgba16f_bytes(&data)),
             (TexFormat::RGBA32F, true) => Cow::Owned(f32_to_f16_bytes(&data)),
+            _ if self.rg11b10_in_f16(&desc) => {
+                convert_format(TexFormat::RG11B10F, &data, TexFormat::RGBA16F)
+            }
             _ => Cow::Borrowed(&data[..]),
         };
         let bpp = format_bpp(texture.format());
@@ -335,6 +338,9 @@ impl WgpuCommandExecutor {
         let texel: Cow<[u8]> = match (desc.format, self.f32_in_f16(&desc)) {
             (TexFormat::R32F, true) => Cow::Owned(f32_to_rgba16f_bytes(&texel)),
             (TexFormat::RGBA32F, true) => Cow::Owned(f32_to_f16_bytes(&texel)),
+            _ if self.rg11b10_in_f16(&desc) => Cow::Owned(
+                convert_format(TexFormat::RG11B10F, &texel, TexFormat::RGBA16F).into_owned(),
+            ),
             _ => Cow::Owned(texel),
         };
         self.flush_for_write();

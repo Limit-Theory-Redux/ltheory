@@ -465,8 +465,23 @@ impl WgpuCommandExecutor {
             TexFormat::Depth16 => (F::Depth16Unorm, 4),
             TexFormat::Depth24 => (F::Depth24Plus, 4),
             TexFormat::Depth32F => (F::Depth32Float, 4),
+            TexFormat::RG11B10F if self.rg11b10_renderable() => (F::Rg11b10Ufloat, 4),
+            TexFormat::RG11B10F => (F::Rgba16Float, 8),
         };
         (f, bpp)
+    }
+
+    /// Can `RG11B10F` textures be rendered to (`wanted_features`)? Without it
+    /// they are stored as RGBA16F, which can.
+    fn rg11b10_renderable(&self) -> bool {
+        self.features
+            .contains(wgpu::Features::RG11B10UFLOAT_RENDERABLE)
+    }
+
+    /// Does the texture of `desc` keep its packed `RG11B10F` texels as RGBA16F
+    /// ones (uploads and readbacks are converted)?
+    pub(super) fn rg11b10_in_f16(&self, desc: &TexDesc) -> bool {
+        desc.format == TexFormat::RG11B10F && !self.rg11b10_renderable()
     }
 
     /// Does the texture of `desc` keep its 32-bit floats as 16-bit ones?

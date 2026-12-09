@@ -221,6 +221,8 @@ enum Scalar {
     /// 24-bit depth in the 32 bits of an unsigned int (`DEPTH_COMPONENT24`
     /// uploaded as `UNSIGNED_INT`).
     Unorm32,
+    /// Three unsigned floats packed in one 32-bit word (`RG11B10F`).
+    PackedRg11b10,
 }
 
 fn native_layout(format: TexFormat) -> (usize, Scalar) {
@@ -232,6 +234,7 @@ fn native_layout(format: TexFormat) -> (usize, Scalar) {
         F::R16F | F::RG16F | F::RGBA16F => Scalar::Half,
         F::R32F | F::RG32F | F::RGBA32F | F::Depth32F => Scalar::Float,
         F::Depth24 => Scalar::Unorm32,
+        F::RG11B10F => Scalar::PackedRg11b10,
     };
     (comps, scalar)
 }
@@ -312,9 +315,85 @@ pub fn format_for_layout(pixel: PixelFormat, data: DataFormat) -> Option<TexForm
     })
 }
 
+/// A non-negative float as an unsigned float of a 5-bit exponent and
+/// `mantissa` bits, as `RG11B10F` packs them: rounded to nearest, negatives
+/// are 0, values beyond the largest finite one are that one, NaN stays NaN.
+fn f32_to_ufloat(value: f32, mantissa: u32) -> u32 {
+    if value.is_nan() {
+        return (0x1f << mantissa) | 1;
+    }
+    // The exponent has the width and bias of a half's: drop its sign and the
+    // mantissa bits that don't fit.
+    let half = f32_to_f16(value.max(0.0)) as u32 & 0x7fff;
+    let shift = 10 - mantissa;
+    let rounded = (half + (1 << (shift - 1)) - 1 + ((half >> shift) & 1)) >> shift;
+    rounded.min((0x1f << mantissa) - 1)
+}
+
+fn ufloat_to_f32(bits: u32, mantissa: u32) -> f32 {
+    f16_to_f32((bits << (10 - mantissa)) as u16)
+}
+
+/// RGB as an `RG11B10F` texel.
+pub fn pack_rg11b10(rgb: [f32; 3]) -> u32 {
+    f32_to_ufloat(rgb[0], 6) | f32_to_ufloat(rgb[1], 6) << 11 | f32_to_ufloat(rgb[2], 5) << 22
+}
+
+/// An `RG11B10F` texel as RGB.
+pub fn unpack_rg11b10(bits: u32) -> [f32; 3] {
+    [
+        ufloat_to_f32(bits & 0x7ff, 6),
+        ufloat_to_f32((bits >> 11) & 0x7ff, 6),
+        ufloat_to_f32(bits >> 22, 5),
+    ]
+}
+
+/// Bytes a texel of `format` takes in its native layout.
+fn texel_stride(format: TexFormat) -> usize {
+    match native_layout(format) {
+        (_, Scalar::PackedRg11b10) => 4,
+        (comps, scalar) => comps * scalar_bytes(scalar),
+    }
+}
+
+/// A texel in the native layout of `format`, as RGBA floats: components the
+/// format lacks are 0, alpha is 1.
+fn decode_texel(format: TexFormat, texel: &[u8]) -> [f32; 4] {
+    let mut rgba = [0.0f32, 0.0, 0.0, 1.0];
+    match native_layout(format) {
+        (_, Scalar::PackedRg11b10) => {
+            let bits = u32::from_ne_bytes([texel[0], texel[1], texel[2], texel[3]]);
+            rgba[..3].copy_from_slice(&unpack_rg11b10(bits));
+        }
+        (comps, scalar) => {
+            let size = scalar_bytes(scalar);
+            for (c, value) in rgba.iter_mut().enumerate().take(comps) {
+                *value = decode_component(scalar, &texel[c * size..(c + 1) * size]);
+            }
+        }
+    }
+    rgba
+}
+
+/// Append RGBA floats as a texel in the native layout of `format`; components
+/// it lacks are dropped.
+fn encode_texel(format: TexFormat, rgba: [f32; 4], out: &mut Vec<u8>) {
+    match native_layout(format) {
+        (_, Scalar::PackedRg11b10) => {
+            out.extend_from_slice(&pack_rg11b10([rgba[0], rgba[1], rgba[2]]).to_ne_bytes());
+        }
+        (comps, scalar) => {
+            for &v in rgba.iter().take(comps) {
+                write_component(scalar, v, out);
+            }
+        }
+    }
+}
+
 /// A component of a texel in the native layout of `scalar`, as a float.
 fn decode_component(scalar: Scalar, bytes: &[u8]) -> f32 {
     match scalar {
+        Scalar::PackedRg11b10 => unreachable!("packed texels are decoded whole"),
         Scalar::Unorm8 => bytes[0] as f32 / 255.0,
         Scalar::Unorm16 => u16::from_ne_bytes([bytes[0], bytes[1]]) as f32 / 65535.0,
         Scalar::Half => f16_to_f32(u16::from_ne_bytes([bytes[0], bytes[1]])),
@@ -330,7 +409,7 @@ fn scalar_bytes(scalar: Scalar) -> usize {
     match scalar {
         Scalar::Unorm8 => 1,
         Scalar::Unorm16 | Scalar::Half => 2,
-        Scalar::Float | Scalar::Unorm32 => 4,
+        Scalar::Float | Scalar::Unorm32 | Scalar::PackedRg11b10 => 4,
     }
 }
 
@@ -344,20 +423,10 @@ pub fn convert_format(src: TexFormat, bytes: &[u8], dst: TexFormat) -> Cow<'_, [
     if src == dst {
         return Cow::Borrowed(bytes);
     }
-    let (src_comps, src_scalar) = native_layout(src);
-    let (dst_comps, dst_scalar) = native_layout(dst);
-    let size = scalar_bytes(src_scalar);
-    let stride = src_comps * size;
-    let mut out =
-        Vec::with_capacity(bytes.len() / stride.max(1) * dst_comps * scalar_bytes(dst_scalar));
+    let stride = texel_stride(src);
+    let mut out = Vec::with_capacity(bytes.len() / stride.max(1) * texel_stride(dst));
     for texel in bytes.chunks_exact(stride) {
-        let mut rgba = [0.0f32, 0.0, 0.0, 1.0];
-        for (c, value) in rgba.iter_mut().enumerate().take(src_comps) {
-            *value = decode_component(src_scalar, &texel[c * size..(c + 1) * size]);
-        }
-        for &v in rgba.iter().take(dst_comps) {
-            write_component(dst_scalar, v, &mut out);
-        }
+        encode_texel(dst, decode_texel(src, texel), &mut out);
     }
     Cow::Owned(out)
 }
@@ -388,6 +457,7 @@ fn read_component(df: DataFormat, bytes: &[u8]) -> f32 {
 
 fn write_component(scalar: Scalar, value: f32, out: &mut Vec<u8>) {
     match scalar {
+        Scalar::PackedRg11b10 => unreachable!("packed texels are encoded whole"),
         Scalar::Unorm8 => out.push((value.clamp(0.0, 1.0) * 255.0).round() as u8),
         Scalar::Unorm16 => {
             out.extend_from_slice(&((value.clamp(0.0, 1.0) * 65535.0).round() as u16).to_ne_bytes())
@@ -428,7 +498,7 @@ pub fn convert_texels(
     let scalar_size = source_scalar_size(data);
     let src_stride = src_comps * scalar_size;
     let texels = bytes.len() / src_stride.max(1);
-    let mut out = Vec::with_capacity(texels * dst_comps * 4);
+    let mut out = Vec::with_capacity(texels * texel_stride(dst));
     for texel in bytes.chunks_exact(src_stride).take(texels) {
         // Source channels in R, G, B, A order.
         let mut rgba = [0.0f32, 0.0, 0.0, 1.0];
@@ -438,9 +508,7 @@ pub fn convert_texels(
             let channel = if swizzled && c < 3 { 2 - c } else { c };
             rgba[channel] = v;
         }
-        for &v in rgba.iter().take(dst_comps) {
-            write_component(dst_scalar, v, &mut out);
-        }
+        encode_texel(dst, rgba, &mut out);
     }
     Cow::Owned(out)
 }
@@ -568,6 +636,25 @@ mod tests {
             Some(TexFormat::RGBA8)
         );
         assert_eq!(format_for_layout(PixelFormat::RGB, DataFormat::Float), None);
+    }
+
+    #[test]
+    fn rg11b10_packs_and_unpacks() {
+        // Exact where the mantissa fits, rounded to nearest where it doesn't.
+        let exact = [1.0, 0.5, 96.0];
+        assert_eq!(unpack_rg11b10(pack_rg11b10(exact)), exact);
+        let third = unpack_rg11b10(pack_rg11b10([1.0 / 3.0; 3]));
+        assert!((third[0] - 1.0 / 3.0).abs() <= 1.0 / 3.0 / 128.0);
+        assert!((third[2] - 1.0 / 3.0).abs() <= 1.0 / 3.0 / 64.0);
+        // Negatives are 0; beyond the largest finite value, that value.
+        assert_eq!(
+            unpack_rg11b10(pack_rg11b10([-1.0, 1e9, 1e9])),
+            [0.0, 65024.0, 64512.0]
+        );
+        let rgb = pack_rg11b10([0.25, 2.0, 8.0]).to_ne_bytes();
+        let as_rgba16f = convert_format(TexFormat::RG11B10F, &rgb, TexFormat::RGBA16F);
+        let back = convert_format(TexFormat::RGBA16F, &as_rgba16f, TexFormat::RG11B10F);
+        assert_eq!(&back[..], &rgb);
     }
 
     #[test]
