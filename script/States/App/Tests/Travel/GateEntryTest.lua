@@ -61,18 +61,15 @@ function GateEntryTest:body()
     return self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
 end
 
----The gate of the live system that leads to `toward`, its mouth, radius and front.
+---The gate of the live system that leads to `toward`, its mouth, radius and axes (`GateManager:frameOf`).
 function GateEntryTest:gateGeometry(toward)
     local gate = self.gates[toward]
-    local mouth, radius = Travel.GateManager:mouthOf(gate)
-    local forward = gate:get(PhysicsComponents.RigidBody):getRigidBody():getRot():getForward()
-    return gate, mouth, radius, forward
+    return gate, Travel.GateManager:frameOf(gate)
 end
 
 ---A point on the axis of the gate to `toward`, `k` mouth radii in front of its mouth (behind for k < 0).
 function GateEntryTest:onAxis(toward, k)
-    local _, mouth, radius, f = self:gateGeometry(toward)
-    return Position(mouth.x + f.x * k * radius, mouth.y + f.y * k * radius, mouth.z + f.z * k * radius)
+    return Travel.GateManager:pointOnAxis(self.gates[toward], k)
 end
 
 ---The working gate of the live system with the lowest system id it leads to (nil when none works).
@@ -102,8 +99,7 @@ function GateEntryTest:checkMouths()
     if not world then return end
     for toward, gate in pairs(self.gates) do
         if not Travel.EntrySystem:closedWhy(toward) then
-            local _, mouth, radius, f = self:gateGeometry(toward)
-            local right = gate:get(PhysicsComponents.RigidBody):getRigidBody():getRot():getRight()
+            local _, mouth, radius, f, right = self:gateGeometry(toward)
             local blocked = 0
             for _, off in ipairs({ 0, 0.5, -0.5 }) do
                 local o = Position(mouth.x + right.x * off * radius, mouth.y + right.y * off * radius, mouth.z + right.z * off * radius)
