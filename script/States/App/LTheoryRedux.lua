@@ -86,6 +86,8 @@ local _                        = require('Modules.Player.Systems.PlayerContractS
 local _                        = require('Modules.Player.Systems.PlayerFinancesSystem') -- the player's book
 local MissionSystem            = require('Modules.Missions').System -- the player's missions
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
+local GateEntrySystem          = require('Modules.Travel').EntrySystem -- the player's ship through a gate
+local GateManager              = require('Modules.Travel').GateManager -- the live system's gates
 local ShipActions              = require('Input.ActionBindings.ShipActions')
 local WeaponCombatSystem       = require('Modules.Constructs.Systems.WeaponCombatSystem')
 local ExplosionEffectSystem    = require('Modules.Constructs.Systems.ExplosionEffectSystem')
@@ -505,6 +507,7 @@ function LimitTheoryRedux:endGame()
     MissionSystem:clear()
     Discovery.Signals:clear()
     Discovery.System:clear()
+    GateEntrySystem:clear()
     DiscoveryRenderSystem:clear()
     MissionRenderSystem:clear()
     FormationSystem:clear()
@@ -648,6 +651,7 @@ function LimitTheoryRedux:finishStartGame()
     -- What the player knows: a save's, or the start's (after the stations, which it may name).
     Discovery.System:start(self)
     DiscoveryRenderSystem:listen()
+    GateEntrySystem:start(self)
     self:setupScenario()
     self:collectSceneSystems()
 
@@ -1525,7 +1529,11 @@ function LimitTheoryRedux:mapPilot()
             return ap and ap:isActive() and ap:getTargetEntity() or nil
         end,
         targetName = function() return AutoPilotSystem:getTargetName(self.playerShip) end,
-        engage = function(entity) AutoPilotSystem:engage(self.playerShip, entity) end,
+        -- A gate is flown through, which jumps; anything else is flown to.
+        engage = function(entity)
+            if GateManager:isGate(entity) then return GateEntrySystem:flyThrough(entity) end
+            AutoPilotSystem:engage(self.playerShip, entity)
+        end,
         cancel = function() AutoPilotSystem:disengage(self.playerShip) end,
         drive = function() return self.player:driveState() end,
         toggleDrive = function() self.player:toggleDrive() end,

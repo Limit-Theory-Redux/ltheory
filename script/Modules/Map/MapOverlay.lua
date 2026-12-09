@@ -12,6 +12,7 @@ local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local ShipActions = require("Input.ActionBindings.ShipActions")
+local GateEntrySystem = require("Modules.Travel.Systems.GateEntrySystem")
 
 -- The text and controls over the map (doc/script/map.md): the labels of systems, bodies and
 -- territories (laid out without overlaps when the map's `layoutNow` says so, drawn every frame at
@@ -493,6 +494,14 @@ function MapOverlay:drawPanel(x, y, w, measure)
             end
             if class then lines[#lines + 1] = { "Class", tostring(class) } end
             if view.here and d.names[view.here] then lines[#lines + 1] = { "System", d.names[view.here] } end
+        elseif e.kind == "gate" then
+            -- A gate: where it leads, its state and whether the link can be crossed (both its gates work).
+            lines[#lines + 1] = { "Leads to", d:label(e.gateToward) }
+            local state = MapStyle.GateStates[e.gateState]
+            lines[#lines + 1] = { "State", state and state.name or e.gateState, color = e.color }
+            local _, closed = GateEntrySystem:describe(e.entity)
+            lines[#lines + 1] = closed and { "Crossing", "No: " .. closed, color = C.DownInk }
+                or { "Crossing", "Open: fly through the ring", color = C.UpInk }
         elseif (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then
             lines[#lines + 1] = { "Radius", UniverseScaleConfig:formatDistance(e.radius or 0) }
         else
@@ -522,7 +531,7 @@ function MapOverlay:drawPanel(x, y, w, measure)
         end
     end
     local rowH = math.floor(22 * k)
-    local pilotAction = s and s.entry and view:pilotAction()
+    local pilotAction = s and (s.entry or (s.system and view:pilotTarget())) and view:pilotAction()
     local footer = pilotAction and 40 * k or 0
     local hgt = 34 * k + 6 * k + #lines * rowH + 10 * k + footer
     if measure then return hgt end
@@ -541,7 +550,8 @@ function MapOverlay:drawPanel(x, y, w, measure)
     if footer > 0 then
         DrawEx.SimpleRect(x + 1, ly + 4 * k, w - 2, 1, MapStyle.color(C.Line3))
         self:pilotButton(x + 14 * k, ly + 10 * k, w - 28 * k, 24 * k,
-            pilotAction == "engage" and "AUTOPILOT TO IT" or "CANCEL AUTOPILOT", GeneralActions.AutoPilotToggle,
+            pilotAction == "engage" and (view:pilotJumps() and "JUMP THROUGH THE GATE" or "AUTOPILOT TO IT") or "CANCEL AUTOPILOT",
+            GeneralActions.AutoPilotToggle,
             function() view:runPilotAction() end, pilotAction == "engage")
     end
     return hgt

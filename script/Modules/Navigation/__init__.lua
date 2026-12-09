@@ -19,8 +19,9 @@ local NavSpeedCaps        = require("Shared.Helpers.NavSpeedCaps")
 
 local Kind = Enums.NavOrderKind
 
--- The collision mask the navigation world senses obstacles with: every collision group.
-local SENSING_MASK = NearbyBodies.ALL_GROUPS
+-- The collision mask the navigation world senses obstacles with: every body but the gates, which a
+-- ship flies through (an obstacle's sphere round a gate would close its mouth).
+local SENSING_MASK = NearbyBodies.ALL_BUT_GATES
 
 ---@class Nav
 local Nav = { Components = Components, Orders = {}, Priority = Enums.NavOrderPriority }

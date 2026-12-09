@@ -10,6 +10,7 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
 local Rendering = require("Modules.Rendering.Components")
+local NearbyBodies = require("Shared.Helpers.NearbyBodies")
 
 -- The gates of the star system the player is in: the galaxy's gate records (`GalaxyGates`) of that
 -- system, built as gate entities at its edge, each in the direction of the system its link leads to,
@@ -110,8 +111,12 @@ function GateManager:build(gate, model, position, inward)
                 radius = mouth.radius / meshScale, ring = (mouth.ring or mouth.radius) / meshScale },
             slots))
     FrameScheduler:checkpoint()
-    local rb = RigidBody.CreateConvexDecompositionFromMesh(mesh)
+    -- Its own triangles: a gate never moves, and a convex decomposition of its ring can close the
+    -- mouth a ship flies through.
+    local rb = RigidBody.CreateTrimeshFromMesh(mesh)
     rb:setKinematic(true)
+    -- Avoidance flies ships through its mouth, not round it.
+    rb:setCollisionGroup(NearbyBodies.GATE_GROUP)
     rb:setPos(position)
     rb:setRot(Quat.FromLookUp(inward, Vec3f(0, 1, 0)))
     -- Scaled so its mouth is as wide as its size asks.
@@ -159,6 +164,26 @@ function GateManager:mouthOf(entity)
     local offset = rb:getRot():mulV(Vec3f(m.right * scale, m.up * scale, -m.forward * scale))
     local p = rb:getPos()
     return Position(p.x + offset.x, p.y + offset.y, p.z + offset.z), m.radius * scale, (m.ring or m.radius) * scale
+end
+
+---A gate's mouth and axes: its centre and radius (`mouthOf`), its forward axis (out of the front, into
+---the system) and its right axis. A point on the axis `k` mouth radii in front is `mouth + forward * k * radius`.
+---@param entity Entity A gate
+---@return Position mouth, number radius, Vec3f forward, Vec3f right
+function GateManager:frameOf(entity)
+    local mouth, radius = self:mouthOf(entity)
+    local rot = entity:get(Physics.RigidBody):getRigidBody():getRot()
+    return mouth, radius, rot:getForward(), rot:getRight()
+end
+
+---The point `k` mouth radii along a gate's axis from its mouth (in front for k > 0, behind for k < 0).
+---@param entity Entity A gate
+---@param k number
+---@return Position
+function GateManager:pointOnAxis(entity, k)
+    local mouth, radius, f = self:frameOf(entity)
+    local d = k * radius
+    return Position(mouth.x + f.x * d, mouth.y + f.y * d, mouth.z + f.z * d)
 end
 
 ---Builds the gates of the galaxy's system `systemId` (those that are anything but `none`) in the

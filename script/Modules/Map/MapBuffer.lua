@@ -2,7 +2,7 @@
 -- and the player's system's bodies, footprints and orbits.
 
 -- Body kinds as the body shader draws them.
-local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5 }
+local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5, gate = 6 }
 local ORBIT_COLOR = { planet = { 0.42, 0.6, 0.9, 0.5 }, moon = { 0.45, 0.55, 0.75, 0.38 }, belt = { 0.85, 0.7, 0.45, 0.4 } }
 
 local function resetSystemStyle(out)
@@ -207,9 +207,9 @@ return function(MapView)
             end
             if e.kind == "moon" and e.fade then out.a = out.a * e.fade end
             e.shown = out.a
-            -- Over the rendered scene the bodies are the scene's; stations and ships keep a glyph, until
-            -- the scene shows them larger than a glyph grows (24 pixels, in the body shader).
-            local glyph = e.kind == "station" or e.kind == "ship" or e.kind == "player"
+            -- Over the rendered scene the bodies are the scene's; stations, ships and gates keep a glyph,
+            -- until the scene shows them larger than a glyph grows (24 pixels, in the body shader).
+            local glyph = e.kind == "station" or e.kind == "ship" or e.kind == "player" or e.kind == "gate"
             local strength = glyph and view.glyphs or view.bodies
             local a = out.a * (1 + (strength - 1) * worldA)
             if glyph and worldA > 0 then

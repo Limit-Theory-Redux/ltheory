@@ -3,13 +3,14 @@ local NameComponent = require("Modules.Core.Components.NameComponent")
 
 ---@class AutoPilotComponent: Component
 ---@overload fun(): AutoPilotComponent
---- What the player's autopilot flies: the MoveTo order it issued to the ship, and the entity it
---- was given as the target (for its name). Both are nil while the autopilot is off. A cancelled
---- order stays in `ending` until the order system has ended it, so that it can be released.
+--- What the player's autopilot flies: the order it issued to the ship (a MoveTo, or a Patrol through
+--- a route), and the entity it was given as the target (for its name). Both are nil while the
+--- autopilot is off. A cancelled order stays in `ending` until the order system has ended it, so that
+--- it can be released.
 local AutoPilotComponent = Subclass("AutoPilotComponent", Component, function(self)
     self:setComponentName("AutoPilot")
 
-    self._order        = nil     -- Entity: the MoveTo order
+    self._order        = nil     -- Entity: the order (MoveTo or Patrol)
     self._targetEntity = nil     -- Entity: the target of the order, nil for a point
     self._ending       = {}      -- Entity[]: cancelled orders that have not ended yet
 end)
