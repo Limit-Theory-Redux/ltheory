@@ -32,8 +32,8 @@ Layout.Status = {
 -- Body buffer: BODY_STRIDE doubles per body, in the order of these offsets. A parent comes before
 -- its children. A body with an orbit radius above zero circles its parent's position (its own
 -- position without a parent); any other body stays at its position. A body with a zone radius
--- above zero caps the travel drive near it (`TravelDriveMath.zoneCap`): its zone cap is the
--- multiplier at its centre.
+-- above zero caps the travel drive near it (`TravelDriveMath.bodyCap`): its zone cap is the
+-- multiplier at its surface.
 Layout.BODY_STRIDE      = 12
 Layout.PARENT           = 0 -- index of the parent body, -1 for none
 Layout.POS_X            = 1

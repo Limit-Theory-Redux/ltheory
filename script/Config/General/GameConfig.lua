@@ -138,19 +138,23 @@ Config.game = {
         -- seconds (a snap: slow off the line, then a whip to full speed)
         rampUpSpeed     = 1 / 0.35,
         -- The multiplier falls toward a lower cap with this rate (1/s): the autopilot's braking onto a
-        -- goal, slow enough for the ship to keep turning onto it
-        rampDownSpeed   = 1.5,
+        -- goal, slow enough for the ship to keep turning onto it. With the ship's drag it sets the
+        -- braking time (`TravelDriveMath.brakingTime`), and with that how fast a ship may close on a
+        -- body (`TravelDriveMath.bodyCap`)
+        rampDownSpeed   = 2.0,
         -- A drive switched off away from a goal (the player's) drops the ship to its normal top speed
         -- in this many seconds
         snapOutS        = 0.35,
 
-        -- Max speed multiplier per gravity-well zone; the open-space one is the drive's top multiplier
-        -- (adjusted for higher base thrust)
+        -- The drive's multiplier near a body is the height over its surface covered in a braking time
+        -- (`TravelDriveMath.bodyCap`: every approach takes about as long, a moon's as a star's), at
+        -- least the multiplier here for its zone (at its surface; the drive hands over just above it);
+        -- the open-space one is the most anywhere: about 1 AU/s at the Solo's top speed
         maxSpeedByZone = {
-            [Enums.GravityWellZone.Moon]      = 200,
-            [Enums.GravityWellZone.Planet]    = 2000,
-            [Enums.GravityWellZone.Star]      = 8000,
-            [Enums.GravityWellZone.OpenSpace] = 40000,
+            [Enums.GravityWellZone.Moon]      = 2,
+            [Enums.GravityWellZone.Planet]    = 2,
+            [Enums.GravityWellZone.Star]      = 2,
+            [Enums.GravityWellZone.OpenSpace] = 5e8,
         },
     },
 

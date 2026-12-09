@@ -15,10 +15,11 @@ local function forwardThrust(mass, linearDrag, maxSpeedReal)
     return ScaleConfig:toGameUnits(maxSpeedReal, "starSystem") * mass * linearDrag
 end
 
--- Solo fighter (~50 m hull).
-local SOLO_MAX_SPEED   = 8800 -- m/s
+-- Solo fighter (~50 m hull). A top speed a pilot can fly among rocks and stations with (the travel
+-- drive is for distance), reached in about three seconds (1 / drag is the time constant).
+local SOLO_MAX_SPEED   = 300 -- m/s
 local SOLO_MASS        = 5000
-local SOLO_LINEAR_DRAG = 2.0
+local SOLO_LINEAR_DRAG = 1.0
 local SOLO_ANGULAR_DRAG = 20.0
 -- Torque is tuned by feel. The equilibrium turn rate is torque / (inertia * angularDrag),
 -- with inertia tiny at small globalScale: angularDrag dominates the feel, torque sets
@@ -87,8 +88,8 @@ local function heavier(id, name, mass, maxSpeedReal, turn, pilotTurnRate)
 end
 
 -- Haulers and miners: heavy, slower, sluggish to turn and to slide.
-heavier(Enums.FlightProfile.Freighter, "Freighter", 20000, 6500, 0.7, 40)
+heavier(Enums.FlightProfile.Freighter, "Freighter", 20000, 220, 0.7, 40)
 -- Frigates: heavier still, the slowest, turning ponderously.
-heavier(Enums.FlightProfile.Warship, "Warship", 40000, 6000, 0.5, 25)
+heavier(Enums.FlightProfile.Warship, "Warship", 40000, 205, 0.5, 25)
 -- Drones: light, the fastest, quick to turn.
-heavier(Enums.FlightProfile.Drone, "Drone", 1200, 10500, 1.8, 140)
+heavier(Enums.FlightProfile.Drone, "Drone", 1200, 360, 1.8, 140)

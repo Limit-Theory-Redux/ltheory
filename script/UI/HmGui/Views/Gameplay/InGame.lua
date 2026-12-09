@@ -149,13 +149,14 @@ end
 local function updateSpeedTape(ship, dt)
     local drive = ship:get(ConstructComponents.TravelDrive)
     local state = drive and drive:getState()
-    local maxSpeed = ConstructComponents.FlightProfile.ProfileOf(ship).maxSpeed
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
+    local maxSpeed = profile.maxSpeed
     local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
     speedTape:update({
         speed = ShipFlightSystem:getSpeed(ship),
         maxSpeed = maxSpeed,
         boostSpeed = maxSpeed * BOOST_SPEED_FACTOR,
-        travelSpeed = maxSpeed * GravityWellSystem:getMaxDriveSpeedAt(rb:getPos()),
+        travelSpeed = maxSpeed * GravityWellSystem:getMaxDriveSpeedAt(rb:getPos(), profile),
         travel = state == "active" or state == "decelerating",
     }, dt)
 end
@@ -262,7 +263,8 @@ local function updateZone(ship)
     local zoneType = well and well:getZoneType() or Enums.GravityWellZone.OpenSpace
     local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
     hud.zoneText = string.format("Zone: %s  ·  Travel cap ×%s",
-        Enums.GravityWellZoneNames[zoneType], thousands(GravityWellSystem:getMaxDriveSpeedAt(rb:getPos())))
+        Enums.GravityWellZoneNames[zoneType],
+        thousands(GravityWellSystem:getMaxDriveSpeedAt(rb:getPos(), ConstructComponents.FlightProfile.ProfileOf(ship))))
 end
 
 ------------------------------------------------------------------------------
