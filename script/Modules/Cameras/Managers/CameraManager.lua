@@ -39,8 +39,10 @@ function CameraManager:registerVars()
     -- View effects on top of the active camera (speed feel): a field of view
     -- offset and a shake. They change what is drawn, not the camera's
     -- transform, so steering and aiming don't see them.
-    ---@type number degrees added to Config.render.camera.fov
+    ---@type number degrees added to Config.render.camera.fov (horizontal)
     self.fovOffset = 0
+    ---@type number The screen's width over its height, as last drawn
+    self.aspect = 16 / 9
     ---@type CameraShake
     self.shake = CameraShake()
     ---@type Quat|nil the active camera's rotation with the shake, as last drawn
@@ -53,12 +55,31 @@ function CameraManager:registerVars()
     self.steady = false
 end
 
----The field of view the scene is drawn with: the setting plus the offset.
----Whatever projects onto the screen by hand (labels, lens flares) uses this.
----@return number fov degrees
+---The vertical field of view the scene is drawn with: the setting plus the
+---offset, which are horizontal (`verticalFov`), or the override. Whatever
+---projects onto the screen by hand (labels, lens flares) uses this.
+---@return number fov degrees, vertical
 function CameraManager:getFov()
     if self.fovOverride then return Math.Clamp(self.fovOverride, 1, 150) end
-    return Math.Clamp(Config.render.camera.fov + self.fovOffset, 10, 150)
+    return Math.Clamp(self:verticalFov(Config.render.camera.fov + self.fovOffset), 1, 150)
+end
+
+---The vertical field of view that spans `horizontal` degrees across the screen
+---(its width over its height, `aspect`): the setting is horizontal, so a wider
+---screen shows more at the sides and the same at the top and bottom.
+---@param horizontal number degrees
+---@return number vertical degrees
+function CameraManager:verticalFov(horizontal)
+    local h = math.rad(Math.Clamp(horizontal, 1, 170))
+    return math.deg(2 * math.atan(math.tan(h * 0.5) / self.aspect))
+end
+
+---The horizontal field of view of `vertical` degrees on this screen (the
+---inverse of `verticalFov`).
+---@param vertical number degrees
+---@return number horizontal degrees
+function CameraManager:horizontalFov(vertical)
+    return math.deg(2 * math.atan(math.tan(math.rad(vertical) * 0.5) * self.aspect))
 end
 
 ---A field of view for the scene in place of the setting and its offset (a
@@ -412,6 +433,7 @@ function CameraManager:updateProjectionMatrix(resX, resY, fov, zNear, zFar)
         return
     end
 
+    self.aspect = resX / resY
     fov = fov or self:getFov()
     zNear = zNear or Config.render.camera.zNear
     zFar = zFar or Config.render.camera.zFar

@@ -423,7 +423,7 @@ function LaneScene:update(dt, entry, leave)
     self.time = self.time + dt
     self.progress, self.entry, self.leave = self:nearness(), entry, leave
     if self.ownFov then
-        CameraManager:setFovOverride(Config.render.camera.fov + PLUNGE_FOV * leave * leave)
+        CameraManager:setFovOverride(CameraManager:verticalFov(Config.render.camera.fov + PLUNGE_FOV * leave * leave))
     end
     -- The haze eases over to the system's own as the lane's gas thins out in the plunge.
     local own = tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
@@ -545,7 +545,7 @@ function LaneScene:finish()
     if self.ownFov then
         -- The speed effects take the view over from where the lane left it, and ease it back.
         local SpeedFeelSystem = require("Modules.Rendering.Systems.SpeedFeelSystem")
-        SpeedFeelSystem.fovSmooth = CameraManager:getFov() - Config.render.camera.fov
+        SpeedFeelSystem.fovSmooth = CameraManager:horizontalFov(CameraManager:getFov()) - Config.render.camera.fov
         SpeedFeelSystem.fovKick = 0
         CameraManager:setFovOffset(SpeedFeelSystem.fovSmooth)
         CameraManager:setFovOverride(nil)
