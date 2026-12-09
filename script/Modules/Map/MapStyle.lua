@@ -81,4 +81,13 @@ function MapStyle.row(x, y, w, h, label, value, c)
         numeric and F.Number or F.Medium, 1)
 end
 
+-- A jump gate's state as the map shows it: its name and colour (as its lights').
+MapStyle.GateStates = {
+    active = { name = "Working", color = { 0.55, 0.78, 1.0 } },
+    damaged = { name = "Damaged, working", color = { 1.0, 0.55, 0.38 } },
+    building = { name = "Being built", color = { 1.0, 0.72, 0.35 } },
+    closed = { name = "Closed", color = { 0.95, 0.3, 0.26 } },
+    derelict = { name = "Derelict", color = { 0.5, 0.52, 0.58 } },
+}
+
 return MapStyle

@@ -166,6 +166,26 @@ function GateManager:mouthOf(entity)
     return Position(p.x + offset.x, p.y + offset.y, p.z + offset.z), m.radius * scale, (m.ring or m.radius) * scale
 end
 
+---A gate's mouth and axes: its centre and radius (`mouthOf`), its forward axis (out of the front, into
+---the system) and its right axis. A point on the axis `k` mouth radii in front is `mouth + forward * k * radius`.
+---@param entity Entity A gate
+---@return Position mouth, number radius, Vec3f forward, Vec3f right
+function GateManager:frameOf(entity)
+    local mouth, radius = self:mouthOf(entity)
+    local rot = entity:get(Physics.RigidBody):getRigidBody():getRot()
+    return mouth, radius, rot:getForward(), rot:getRight()
+end
+
+---The point `k` mouth radii along a gate's axis from its mouth (in front for k > 0, behind for k < 0).
+---@param entity Entity A gate
+---@param k number
+---@return Position
+function GateManager:pointOnAxis(entity, k)
+    local mouth, radius, f = self:frameOf(entity)
+    local d = k * radius
+    return Position(mouth.x + f.x * d, mouth.y + f.y * d, mouth.z + f.z * d)
+end
+
 ---Builds the gates of the galaxy's system `systemId` (those that are anything but `none`) in the
 ---live scene of `game`, each at the system's edge toward the system it leads to
 ---(`game:systemEdgeToward`), and adds them to the scene. Returns them by the system they lead to.

@@ -83,7 +83,7 @@ function MapSignalsTest:onInput(data)
             return
         end
         self.mark = self:nearestMark()
-        Log.Info("MapSignalsTest: %d marks; the nearest is '%s'", #DiscoveryRenderSystem.marks(), self.mark.text)
+        Log.Info("MapSignalsTest: %d marks; the nearest is '%s'", #DiscoveryRenderSystem.marks(), DiscoveryRenderSystem.markText(self.mark))
         self:setMapMode(2)
         local map = self:map()
         map:select({ entry = map:markEntry(self.mark) })

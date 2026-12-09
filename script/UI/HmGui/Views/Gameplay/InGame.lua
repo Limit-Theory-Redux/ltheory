@@ -316,6 +316,12 @@ function InGame:notice(text)
     noticeLeft = NOTICE_HOLD + NOTICE_FADE
 end
 
+---Shows a notice (`notice`) formatted from `format` and its arguments.
+---@param format string
+function InGame:noticef(format, ...)
+    self:notice(string.format(format, ...))
+end
+
 ---@param shown boolean
 function InGame:setHudShown(shown)
     self.hudShown = shown
