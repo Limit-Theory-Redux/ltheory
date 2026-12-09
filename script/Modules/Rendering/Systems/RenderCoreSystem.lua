@@ -1880,12 +1880,14 @@ local function travelNoise(self)
     return tex
 end
 
---- The quality the travel drive's gas is drawn at (Config.render.travelFx.sheath.volume.qualities,
---- by `quality` or LTHEORY_GAS_QUALITY).
+--- The quality the travel drive's gas is drawn at (Config.render.travelFx.sheath.volume.qualities):
+--- LTHEORY_GAS_QUALITY's, else the Volumetric Quality setting's, else the config's `quality`.
 ---@return table
 function RenderCoreSystem:travelVolumeQuality()
     local volume = Config.render.travelFx.sheath.volume
-    return volume.qualities[os.getenv('LTHEORY_GAS_QUALITY') or volume.quality] or volume.qualities.high
+    local setting = UserSettings.volumeQualities[GameState.render.volumeQuality or 0]
+    return volume.qualities[os.getenv('LTHEORY_GAS_QUALITY') or ''] or volume.qualities[setting and setting.quality or '']
+        or volume.qualities[volume.quality] or volume.qualities.high
 end
 
 --- The travel drive's glow round the ships under way (`travelVolumes`): marched at a share of the
