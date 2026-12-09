@@ -33,7 +33,7 @@ When working with files in this repository:
 3. If neither exists, determine if the content originates from the original Limit Theory (Unlicense) or is a new contribution (Apache 2.0/MIT)
 4. For questions about specific file licensing, please open an issue in the repository
 
-Note on `engine/lib/phx/LICENSE`: this file carries the Unlicense from Josh Parnell's original libphx engine. It applies to the material in that directory that derives from the original libphx. Code written for Limit Theory Redux in that directory follows the origin rule above (Apache 2.0/MIT), as also declared in the workspace `Cargo.toml`.
+Note on `engine/lib/phx/LICENSE`: this file carries the Unlicense from Josh Parnell's original libphx engine. It applies to the material in that directory that derives from the original libphx. Code written for Limit Theory Redux in that directory follows the origin rule above and the Previous Contributions section below.
 
 ## Previous Contributions
 
