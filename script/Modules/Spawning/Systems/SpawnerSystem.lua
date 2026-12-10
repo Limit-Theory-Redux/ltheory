@@ -59,6 +59,9 @@ local _                   = require("Modules.People.Systems")
 ---@field entity Entity
 ---@field leader Entity The player that owns its stations and ships, and pays for them
 ---@field stations Entity[]
+---@field history integer|nil The history's faction it is (`Seeder` plans), when it came from one
+---@field visiting boolean|nil A faction from beyond the system (a war front's attacker): it keeps no fleet here
+---@field warFooting boolean|nil At war on a front here (`WarFrontSystem`): its battle group needs no budget
 
 ---Spawns what lives in a star system's economy: stations of an economic kind, ore fields, factions,
 ---and AI ships of a kind (`ShipKindDefs`: a hauler, a miner, an armed fighter), whose AI chooses its
@@ -832,6 +835,7 @@ function SpawnerSystem:populate(planets, density)
     for i, plan in ipairs(layout.factions) do
         local rng = RNG.Create(plan.seed)
         local faction, leader = self:spawnFaction({ type = plan.type, name = plan.name, seed = plan.seed, credits = plan.credits })
+        self.factions[#self.factions].history = plan.history
         planned[i] = faction
         local stations = {}
         for _, place in ipairs(plan.stations) do
@@ -1032,6 +1036,13 @@ local function groupUpkeep(def)
     return upkeep, fighters
 end
 
+---The defense upkeep of the battle group a faction keeps (`battleGroup`), in fighters'; 0 without one.
+---@return number
+function SpawnerSystem:battleGroupUpkeep()
+    local def = require("Shared.Definitions.BattleGroupDefs")[self.battleGroup or ""]
+    return def and (groupUpkeep(def)) or 0
+end
+
 ---Keeps a faction leader's standing battle group (`battleGroup`) at its best earning station while
 ---its defense budget (`defenseFleetOf`'s, in fighters' upkeep) pays for the group: opens it when the
 ---budget pays its whole upkeep, gives it up (its ships free for other work) when the budget falls
@@ -1111,6 +1122,8 @@ function SpawnerSystem:upkeepFleets()
 
     local yards = self:hasShipyard()
     for _, entry in ipairs(self.factions) do
+        -- A visiting faction (a war front's attacker) keeps no fleet in a system it holds nothing of.
+        if entry.visiting then goto continue end
         local fleet = {}
         for _, ship in ipairs(self.agents) do
             if Registry:hasEntity(ship.entity) and FactionManager:factionOf(ship.entity) == entry.entity then
@@ -1140,6 +1153,8 @@ function SpawnerSystem:upkeepFleets()
                 if not (ShipKinds[kind] or {}).armed then unarmed = unarmed + count end
             end
             local budget = AccountManager:earningRate(entry.leader) * 3600 * self.defenseShare / self.fighterUpkeepPerHour
+            -- A faction at war on a front here keeps its battle group out of its war effort, not its earnings.
+            if entry.warFooting then budget = math.max(budget, self:battleGroupUpkeep()) end
             local fighters = self:keepBattleGroup(entry.leader, entry.stations, self:defenseFleetOf(entry.leader, unarmed), budget)
             self:keepFleetProject(entry.leader, "Fighter", fighters)
         end
@@ -1181,6 +1196,7 @@ function SpawnerSystem:upkeepFleets()
             Log.Debug("[Spawner] %s bought %s for %d", tostring(entry.entity), tostring(ship), paid)
             if work and demand[work] then demand[work] = demand[work] - self.fleetDemand end
         end
+        ::continue::
     end
 end
 

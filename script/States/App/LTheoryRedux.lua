@@ -268,14 +268,15 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
         local capture = os.getenv('LTHEORY_CAPTURE')
         local seed = capture and tonumber(os.getenv('LTHEORY_CAPTURE_SEED'))
         -- LTR_AUTOSTART is New Game without the menu, the history's timelapse included; a test state's
-        -- start is not New Game, and a capture goes straight into the game (Testbeds/HistoryTimelapse
-        -- captures the timelapse).
-        local newGame = not self.autostartScenario
+        -- start is not New Game unless it sets `autostartNewGame` (its history then made without the
+        -- timelapse), and a capture goes straight into the game (Testbeds/HistoryTimelapse captures
+        -- the timelapse).
+        local newGame = not self.autostartScenario or self.autostartNewGame == true
         -- An auto-started game is a scripted or test run: it writes no autosaves (LTR_AUTOSAVE=1 lets
         -- it), so the player's rotating autosave slots keep their own games.
         self.autosaveOff = os.getenv("LTR_AUTOSAVE") ~= "1"
         self:startGame(seed or self.autostartSeed or rng:get64(), autostart,
-            { newGame = newGame, timelapse = newGame and not capture })
+            { newGame = newGame, timelapse = newGame and not self.autostartScenario and not capture })
     else
         -- Menu phase: spawn a star system behind the menu (the legacy
         -- GameView background path is gone; the modern pipeline renders it).
@@ -1039,6 +1040,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     SpawnerSystem:clear()
     -- What systems keep about the old world's stations and ships
     require('Modules.Factions.Systems.ThreatSystem'):clear()
+    require('Modules.Factions.Systems.WarFrontSystem'):clear()
     -- Beams, projectiles and effect lights, before the ships they came from
     if self.weaponCombat then
         self.weaponCombat:clear()

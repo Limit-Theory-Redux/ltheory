@@ -22,6 +22,7 @@
 ---| "Discovered"     what the player knows of a thing rose (`Knowledge`): `space` and `key` name it, `level` is its new level
 ---| "SystemScanned"  the player's system scan swept the system (`found` things newly detected)
 ---| "DataSold"       the player sold exploration data at a station's cartographic agency
+---| "WarStrike"      a war front's enemy sent a strike wing through its gate (`WarFrontSystem`)
 
 ---@type table<WorldEventKind, table<string, string>>
 return {
@@ -43,4 +44,5 @@ return {
     Discovered = { space = "string", key = "number", entity = "entity?", what = "string", level = "number", how = "string", first = "boolean" },
     SystemScanned = { found = "number" },
     DataSold = { station = "entity?", credits = "number", count = "number" },
+    WarStrike = { attacker = "entity", target = "entity", ships = "number", wave = "string" },
 }
