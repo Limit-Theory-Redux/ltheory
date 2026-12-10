@@ -16,7 +16,8 @@
 -- A variable can have no value (no target, no sensor): a comparison with it is
 -- false, and as a yes or no it counts as no. Variables and events that aren't
 -- in the game yet always have none (`later`); a rule that reads them gets a
--- warning, not an error.
+-- warning, not an error. So does one that reads since(mode), which the rules'
+-- own switches set.
 --
 -- `compile` reads and checks a rule, with its errors and warnings in plain
 -- words for Settings (an unknown name gets a "Did you mean ...?"); `state`
@@ -493,8 +494,8 @@ local function check(ast, ctx, self)
         return "bool"
     end
 
-    --- A call's kind, "num": since(event), with an error for anything else
-    --- and a warning for an event nothing sends yet.
+    --- A call's kind, "num": since(event), with an error for anything else,
+    --- a warning for an event nothing sends yet and one for since(mode).
     local function callKind(n)
         local a = n.args[1]
         if n.name ~= "since" then
@@ -508,6 +509,9 @@ local function check(ast, ctx, self)
         elseif EVENT[a.v].later then
             add(warnings, "since(%s): nothing in the game sends it yet (%s), so for now it never happened", a.v,
                 EVENT[a.v].text)
+        elseif a.v == "mode" then
+            add(warnings, "since(mode): the rules' own switches set it too, so a rule that reads it can keep "
+                .. "switching modes by itself")
         end
         return "num"
     end

@@ -121,6 +121,9 @@ function HudRulesTest:onInit()
     local later = HudRules.compile("locked_on or since(fire) < 8s")
     check(later.ok and #later.warnings == 2 and later.warnings[1]:find("isn't in the game yet", 1, true),
         "what isn't in the game yet: warnings, not errors")
+    local loop = HudRules.compile("since(mode) < 2s")
+    check(loop.ok and #loop.warnings == 1 and loop.warnings[1]:find("since(mode)", 1, true),
+        "since(mode), which the rules' own switches set: a warning, not an error")
     check(HudRules.nameTaken("and") and HudRules.nameTaken("speed") and HudRules.nameTaken("station")
         and HudRules.nameTaken("hit") and not HudRules.nameTaken("under_fire"), "names a condition can't have")
 
