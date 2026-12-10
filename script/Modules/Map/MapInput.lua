@@ -3,7 +3,11 @@
 local MapActions = require("Input.ActionBindings.MapActions")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local ShipActions = require("Input.ActionBindings.ShipActions")
+local TravelComponents = require("Modules.Travel.Components")
+local DevTools = require("Shared.Tools.DevTools")
 local MapStyle = require("Modules.Map.MapStyle")
+local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
+local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
 
 local DOUBLE_CLICK_SECONDS = 0.35
 
@@ -141,10 +145,40 @@ return function(MapView)
                     function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
             end
         end
+        -- One of the player's own ships: its standing orders, those it can carry out and has not now.
+        local sel = self.selected and self.selected.entry
+        local asset = sel and sel.own and sel.kind == "ship" and PlayerAssets:rowOf(sel.entity)
+        if asset then
+            for _, o in ipairs(PlayerAssets.ordersFor(asset)) do
+                if o[3] and o[1] ~= asset.orders then
+                    local name = AssetsRenderSystem.OrderNames[o[1]] or o[2]
+                    items[#items + 1] = { "Orders: " .. name:sub(1, 1) .. name:sub(2):lower(),
+                        function() PlayerAssets:setOrders(asset.entity, o[1]) end }
+                end
+            end
+        end
         if self.selected then
             items[#items + 1] = { "Fly the view to it", function() self:flyTo(self.selected) end, MapActions.Focus }
         end
+        if DevTools.enabled() then self:devMenuItems(items, entity) end
         return items
+    end
+
+    ---The developer tools' rows for the selection (`DevTools`): teleporting next to a body or ship, or
+    ---to a discovery mark's place, and for a gate (one selected, or the one to a selected system)
+    ---teleporting in front of it and jumping through it. They have no key.
+    ---@param items table The menu's rows, added to
+    ---@param entity Entity|nil `pilotTarget()`
+    function MapView:devMenuItems(items, entity)
+        local point = self:pilotPoint()
+        if entity and entity:get(TravelComponents.Gate) then
+            items[#items + 1] = { "Dev: Teleport to the gate", function() DevTools:teleportToGate(entity) end }
+            items[#items + 1] = { "Dev: Jump through the gate", function() DevTools:jumpThrough(entity) end }
+        elseif entity and entity.id ~= (self.playerShip and self.playerShip.id) then
+            items[#items + 1] = { "Dev: Teleport here", function() DevTools:teleportTo(entity) end }
+        elseif point then
+            items[#items + 1] = { "Dev: Teleport here", function() DevTools:teleportToPoint(point) end }
+        end
     end
 
     ---Opens the menu at the cursor for what is under it (selected with it), or closes it over nothing.

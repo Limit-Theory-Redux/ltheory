@@ -127,6 +127,7 @@ local defaults = {
         hudPopupTime       = Config.ui.general.hudPopupTime,
         hudMissions        = Config.ui.general.hudMissions,
         tutorials          = Config.ui.general.tutorials,
+        devTools           = Config.ui.general.devTools,
     },
 }
 
@@ -282,7 +283,7 @@ local groups = {
         { "input", "invertPitch" }, { "input", "mouseSensitivity" },
         { "input", "steeringSensitivity" }, { "input", "steeringCurve" }, { "input", "rollSensitivity" },
         { "ui", "drawHud" }, { "ui", "showIndicatorNames" },
-        { "ui", "hudScale" }, { "ui", "cursorStyle" }, { "ui", "hudStyle" },
+        { "ui", "hudScale" }, { "ui", "cursorStyle" }, { "ui", "hudStyle" }, { "ui", "devTools" },
     },
     hud = {
         { "ui", "hudShipPanel" }, { "ui", "hudPopupTime" }, { "ui", "hudMissions" }, { "ui", "tutorials" },

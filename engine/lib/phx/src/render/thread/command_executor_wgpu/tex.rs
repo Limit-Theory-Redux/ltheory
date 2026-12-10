@@ -215,6 +215,8 @@ impl WgpuCommandExecutor {
             TexDim::D3 => (wgpu::TextureDimension::D3, desc.size[2]),
             TexDim::Cube => (wgpu::TextureDimension::D2, 6),
         };
+        let usage = self.texture_usages(desc);
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some(match desc.dim {
                 TexDim::D1 => "phx-tex1d",
@@ -240,9 +242,27 @@ impl WgpuCommandExecutor {
             sample_count: 1,
             dimension,
             format: wgpu_format,
-            usage: self.texture_usages(desc),
+            usage,
             view_formats: &[],
         });
+        // A texture created again under an id must not show up through the
+        // views and bind groups made for the old one.
+        self.bump_generation(id);
+        if let Some(error) = super::bind::resolved_now(scope.pop()) {
+            // An invalid texture makes every bind group that samples it
+            // invalid too, frame after frame. Leave the id without a texture
+            // instead: whatever samples it gets a default texture.
+            if self.fatal_errors {
+                panic!("wgpu error (LTHEORY_WGPU_FATAL): texture {id:?} ({desc:?}): {error}");
+            }
+            self.warn_once(format!(
+                "texture {id:?} could not be made, a default texture is sampled in its place \
+                 ({desc:?}, {wgpu_format:?}, usage {usage:?}): {error}"
+            ));
+            self.resources.remove(&id);
+            self.views.retain(|key, _| key.tex != id.0);
+            return;
+        }
         self.resources.insert(
             id,
             WgpuResource::Texture {
@@ -250,9 +270,6 @@ impl WgpuCommandExecutor {
                 desc: *desc,
             },
         );
-        // A texture created again under an id must not show up through the
-        // views and bind groups made for the old one.
-        self.bump_generation(id);
         if let Some(bytes) = data {
             self.cmd_update_texture(id, &TexRegion::level(desc, 0), bytes);
         }

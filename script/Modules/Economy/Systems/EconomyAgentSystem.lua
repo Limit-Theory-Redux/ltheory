@@ -70,6 +70,8 @@ function EconomyAgentSystem:registerVars()
     end)
     -- How long an escort under standing orders follows before it renews (it renews at once).
     self.followEscortS = 600
+    -- How long a battle group's ship guards its station before it looks at its post again.
+    self.groupGuardS = 300
     self.rng = RNG.FromTime()
     -- Seconds docked before a trade is done, and before an agent without a job looks again.
     self.serviceS = 6
@@ -354,7 +356,9 @@ function EconomyAgentSystem:applyThoughts(values)
         local ship, agent = entry and entry.ship, entry and entry.agent
         if ship and Registry:hasEntity(ship) and PeopleManager:commandOf(ship, Economy.EconomyAgent) == agent then
             local job = self:jobOf(values, base)
-            if job and job.kind == "park" and Presence.DormantShips:isDormant(ship) then
+            if self:groupPost(agent) then
+                -- Assigned to a battle group since it asked: it takes its post (`step`), not the answer.
+            elseif job and job.kind == "park" and Presence.DormantShips:isDormant(ship) then
                 -- Asleep, it waits where it is.
                 if agent.state == State.Idle then self:wait(agent, now, self.idleRetryS, false) end
             elseif job and (job.kind ~= "park" or agent.state == State.Idle) then
@@ -601,9 +605,16 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         -- Under "escort" orders it escorts its owner's ship (`escortWardId`) for as long as the orders
         -- stand and it isn't assigned to a project, paid nothing; else its captain thinks with the
         -- others (`think`): the answer sets the ship off, or, when nothing pays, a ship out in space
-        -- docks to wait and a docked one waits.
+        -- docks to wait and a docked one waits. A ship of a battle group guards the group's station
+        -- before all that, with no thought of other work.
         local ward = self:standingWard(agent)
-        if ward and ship:get(require("Modules.Constructs.Components").WeaponControl) then
+        local post = self:groupPost(agent)
+        local armed = ship:get(require("Modules.Constructs.Components").WeaponControl) ~= nil
+        if post and armed then
+            agent.job = { kind = "patrol", stage = "fight", destination = post.station, group = post.project,
+                payout = 0, duration = self.groupGuardS, claims = {}, score = 0, fee = 0, projectId = post.project }
+            self:startStage(ship, agent, now)
+        elseif ward and armed then
             agent.job = { kind = "escort", stage = "fight", wardId = ward.id, follow = true, payout = 0,
                 duration = self.followEscortS, claims = {}, score = 0, fee = 0 }
             self:startStage(ship, agent, now)
@@ -647,9 +658,15 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         local escortOver = job and job.kind == "escort" and (not ward
             or (job.follow and (self:standingWard(agent) or {}).id ~= job.wardId)
             or (not job.follow and not self:escortable(ward)))
-        if now >= agent.waitUntil or (job and job.kind == "patrol" and not guarded) or escortOver then
+        -- A battle group's ship keeps its post while the group stands there.
+        local post = job and job.group and self:groupPost(agent)
+        if post and post.station == job.destination and now >= agent.waitUntil then
+            agent.waitUntil = now + job.duration
+        end
+        if now >= agent.waitUntil or (job and job.kind == "patrol" and not guarded) or escortOver
+            or (job and job.group and not post) then
             self:endFight(ship, agent)
-        elseif guarded and now >= (agent.nextLookAt or 0) and not self.awaiting[ship.id] then
+        elseif guarded and not job.group and now >= (agent.nextLookAt or 0) and not self.awaiting[ship.id] then
             local combat = ship:get(require("Modules.Factions.Components").CombatAgent)
             agent.nextLookAt = now + self.guardRethinkS
             if combat and not combat.target then self:awaitThought(ship, agent) end
@@ -729,10 +746,23 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
     if not ship:get(CombatAgent) then
         local combat = CombatAgent(task, circleRound(centre, radius, points), postId)
         combat.ward = job.kind == "escort" and job.wardId or nil
+        -- A battle group flies as its own wing, not with the station's other guards.
+        combat.wingKey = job.group and ("group:" .. job.group) or nil
         ship:add(combat)
     end
     agent.waitUntil = now + job.duration
     enter(agent, State.Fighting, agent.activity)
+end
+
+---The post of a ship whose captain is assigned to an open battle group (`BattleGroup` project): the
+---station it guards and the project, or nil.
+---@param agent EconomyAgentComponent
+---@return { station: integer, project: integer }|nil
+function EconomyAgentSystem:groupPost(agent)
+    local project = alive(agent.projectId)
+    local data = project and project:get(require("Modules.Projects.Components.ProjectComponent"))
+    if not (data and data.kind == "BattleGroup" and data:isOpen() and alive(data.target.station)) then return nil end
+    return { station = data.target.station, project = project.id }
 end
 
 ---The ship the agent escorts under standing "escort" orders (`escortWardId`), or nil: none while it

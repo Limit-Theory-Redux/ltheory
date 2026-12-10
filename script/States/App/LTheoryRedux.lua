@@ -48,6 +48,9 @@ local RouteOverlayRenderSystem = require('Modules.UI.Systems.RouteOverlayRenderS
 local MissionRenderSystem      = require('Modules.UI.Systems.MissionRenderSystem')
 local DiscoveryRenderSystem    = require('Modules.UI.Systems.DiscoveryRenderSystem')
 local MapMissions              = require('Modules.Map.MapMissions')
+local MapAssets                = require('Modules.Map.MapAssets')
+local PlayerAssets             = require('Modules.Player.Managers.PlayerAssets')
+local AssetsRenderSystem       = require('Modules.UI.Systems.AssetsRenderSystem')
 local DrawEx                   = require('UI.DrawEx')
 local ScreenProjection         = require('Shared.Helpers.ScreenProjection')
 local EntityPosition           = require('Shared.Helpers.EntityPosition')
@@ -86,6 +89,7 @@ local _                        = require('Modules.Player.Systems.PlayerContractS
 local _                        = require('Modules.Player.Systems.PlayerFinancesSystem') -- the player's book
 local MissionSystem            = require('Modules.Missions').System -- the player's missions
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
+local DevTools                 = require('Shared.Tools.DevTools')
 local GateEntrySystem          = require('Modules.Travel').EntrySystem -- the player's ship through a gate
 local GateManager              = require('Modules.Travel').GateManager -- the live system's gates
 local PlayerArmament           = require('Modules.Player.Managers.PlayerArmament') -- the player's ship's weapons
@@ -248,7 +252,7 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
     UIPageMainMenu:setView(os.getenv('LTHEORY_CAPTURE') and os.getenv('LTHEORY_CAPTURE_VIEW') or "Title")
 
     -- Straight into a game, skipping the main menu: LTR_AUTOSTART=1 (with
-    -- LTR_SCENARIO=<scenario id>, else the default scenario), or a test state
+    -- LTR_SCENARIO=<scenario id>, else New Game's first scenario), or a test state
     -- that set `autostartScenario` (Testbeds/WeaponSystem, PlanetTest...).
     -- Under LTHEORY_CAPTURE, LTHEORY_CAPTURE_SEED fixes the seed.
     local autostart = isAppInit and self.autostartScenario
@@ -256,8 +260,8 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
         local id = os.getenv("LTR_SCENARIO")
         autostart = Scenarios.find(id)
         if not autostart then
-            if id then Log.Warn("LTR_SCENARIO: there is no scenario '%s', starting the default one", id) end
-            autostart = Scenarios.default
+            if id then Log.Warn("LTR_SCENARIO: there is no scenario '%s', starting New Game's first one", id) end
+            autostart = Scenarios.newGame
         end
     end
     if autostart then
@@ -267,6 +271,9 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
         -- start is not New Game, and a capture goes straight into the game (Testbeds/HistoryTimelapse
         -- captures the timelapse).
         local newGame = not self.autostartScenario
+        -- An auto-started game is a scripted or test run: it writes no autosaves (LTR_AUTOSAVE=1 lets
+        -- it), so the player's rotating autosave slots keep their own games.
+        self.autosaveOff = os.getenv("LTR_AUTOSAVE") ~= "1"
         self:startGame(seed or self.autostartSeed or rng:get64(), autostart,
             { newGame = newGame, timelapse = newGame and not capture })
     else
@@ -401,6 +408,7 @@ end
 function LimitTheoryRedux:closePauseMenu()
     self.pauseMenuOpen = false
     self.controlsOpen = false
+    self.debugOpen = false
     if self.settingsOpen then
         self.settingsOpen = false
         SettingsView:clearOpenedFrom()
@@ -420,6 +428,19 @@ end
 function LimitTheoryRedux:openControls()
     self.controlsOpen = true
     UIPageGameplay:setView("Controls")
+end
+
+--- Show the developer tools' Debug screen (from the pause menu, while they are on); the game stays
+--- paused.
+function LimitTheoryRedux:openDebug()
+    self.debugOpen = true
+    UIPageGameplay:setView("Debug")
+end
+
+--- Back from the Debug screen to the pause menu.
+function LimitTheoryRedux:closeDebug()
+    self.debugOpen = false
+    UIPageGameplay:setView("Paused")
 end
 
 --- Show the saved games to load (from the pause menu); the game stays paused.
@@ -509,6 +530,7 @@ function LimitTheoryRedux:endGame()
     Nav.clearOrders()
     ProjectManager:clear()
     MissionSystem:clear()
+    PlayerAssets:clear()
     PlayerArmament:clear()
     Discovery.Signals:clear()
     Discovery.System:clear()
@@ -1449,9 +1471,14 @@ function LimitTheoryRedux:onRender(data)
             if self.mapMode == 0 and showHud then self:drawAimMarker() end
             -- The tracked mission's mark and the tracker (Settings > HUD > Missions), and the missions'
             -- cards (over the docked screens too).
+            local trackerBottom
             if self.mapMode == 0 and showHud and GameState.ui.hudMissions ~= "off" then
                 MissionRenderSystem:drawFlight(ScreenProjection.active(flightProjector))
-                MissionRenderSystem:drawTracker(Window:width(), Window:height())
+                trackerBottom = MissionRenderSystem:drawTracker(Window:width(), Window:height())
+            end
+            -- The player's assets, under the tracker.
+            if self.mapMode == 0 and showHud then
+                AssetsRenderSystem:drawHud(Window:width(), Window:height(), trackerBottom and trackerBottom + 16 or 96)
             end
             -- What discovery found: the detected things' rings, the signals' marks and its strip.
             if self.mapMode == 0 and showHud then
@@ -1579,6 +1606,16 @@ function LimitTheoryRedux:setMapMode(mode)
     end
 end
 
+--- K: opens the map with its Assets panel, or opens and closes the panel while the map is open.
+function LimitTheoryRedux:toggleAssets()
+    if self.mapMode ~= 2 then
+        self:setMapMode(2)
+        MapAssets.setOpen(self:map().overlay, true)
+    else
+        MapAssets.setOpen(self:map().overlay)
+    end
+end
+
 --- Y: opens the map with its Missions panel, or opens and closes the panel while the map is open.
 function LimitTheoryRedux:toggleMissions()
     if self.mapMode ~= 2 then
@@ -1635,6 +1672,8 @@ function LimitTheoryRedux:onInput(data)
     if Input:isPressed(ApplicationBindings.Escape) then
         if self.controlsOpen then
             self:closeControls()
+        elseif self.debugOpen then
+            self:closeDebug()
         elseif self.settingsOpen then
             SettingsView:back() -- asks about unsaved changes first, like Back
         elseif self.savesOpen then
@@ -1651,9 +1690,11 @@ function LimitTheoryRedux:onInput(data)
         end
     end
     if self.pauseMenuOpen then return end
+    DevTools:update(self)
 
     GeneralActions.CycleMapMode:update(dt)
     GeneralActions.Missions:update(dt)
+    GeneralActions.Assets:update(dt)
     GeneralActions.AutoPilotToggle:update(dt)
     GeneralActions.Regenerate:update(dt)
     GeneralActions.ReloadShaders:update(dt)
@@ -1673,6 +1714,7 @@ function LimitTheoryRedux:onInput(data)
         self:setMapMode(self.mapMode == 0 and 2 or 0)
     end
     if GeneralActions.Missions:isPressed() and not typing then self:toggleMissions() end
+    if GeneralActions.Assets:isPressed() and not typing then self:toggleAssets() end
     if ShipActions.SystemScan:isPressed() and not typing and self.mapMode == 0 then Discovery.System:startScan() end
     if self.playerShip and self.player then
         if ShipActions.Mine:isPressed() and not typing and self.mapMode == 0 then PlayerMining:toggle(self.playerShip) end

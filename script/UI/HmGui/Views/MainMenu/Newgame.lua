@@ -81,7 +81,7 @@ end
 -- 1 = None: the player's own seed in the field. Otherwise a test seed, which
 -- the field shows (dimmed, read-only) instead of the player's text.
 local testSeedIndex = 1
-local scenarioIndex = 1 -- in Scenarios (Config/Scenarios); 1 = the default
+local scenarioIndex = Scenarios.indexOf(Scenarios.newGame) or 1 -- in Scenarios (Config/Scenarios)
 local ownSeedText = ""
 
 local FIELD_W, FIELD_H = 340, 40
