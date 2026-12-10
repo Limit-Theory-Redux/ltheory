@@ -94,7 +94,9 @@ dialog says why.
   - **Replace** your mode of the same name (any case): it takes the imported
     elements and icon, and keeps its id, name and place on the quick switcher,
     so your rules still show it. Offered only when you have such a mode, and
-    picked at first.
+    picked at first. When the HUD has two modes of one name, only the first
+    (in its order) can replace yours; the other is new, and reading the HUD
+    notes the repeated name.
   - **Add** it as a new mode, as "Combat 2" when the name is taken. Picked at
     first for a mode you don't have.
   - **Skip** it. Its rules then show your mode of that name, if you have one,
@@ -157,7 +159,7 @@ The `HudShareTest` app checks:
   the notes for what's left out;
 - adding: replace, add with a free name, skip and where its rules go;
   conditions kept once or renamed with their uses; the preset kept; the limit
-  on modes, and the quick switcher's room;
+  on modes, and the quick switcher's room; a file with two modes of one name;
 - replacing the whole HUD, with and without switching, and the mode in use;
 - `HudRuleRows.rename`;
 - both dialogs: a name and a mode needed, Save, the file list, pasted text, a

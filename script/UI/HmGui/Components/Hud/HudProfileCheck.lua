@@ -184,6 +184,21 @@ local function limitModes(profile)
     end
 end
 
+--- Warns of each of `profile`'s modes with the name (in any case) of a mode
+--- before it in its order. Both are kept.
+local function warnSameNames(profile)
+    local named = {}
+    for _, id in ipairs(profile.order) do
+        local name = profile.modes[id].name
+        local first = named[name:lower()]
+        if first then
+            warn("mode %s: same name as mode %s (%s)", id, first, name)
+        else
+            named[name:lower()] = id
+        end
+    end
+end
+
 local function validate(data)
     if type(data) ~= "table" or data.format ~= FORMAT then return nil, "not a HUD profile (format)" end
     if type(data.version) ~= "number" then return nil, "no version" end
@@ -223,6 +238,7 @@ local function validate(data)
     for _, id in ipairs(rest) do profile.order[#profile.order + 1] = id end
     if #profile.order == 0 then return nil, "no usable mode" end
     limitModes(profile)
+    warnSameNames(profile)
     profile.mode = profile.modes[data.mode] and data.mode or profile.order[1]
     if type(data.conditions) == "table" then profile.conditions = checkConditions(data.conditions) end
     local rules = data.rules
@@ -250,8 +266,9 @@ end
 --- icon (or an icon the game doesn't have) are as its preset has them, else its
 --- id and the default icon; a mode is on the quick switcher unless it says
 --- `switcher = false`. The ids "auto", "hidden" and "always" mean something
---- else (`RESERVED`): a mode with one is left out with a warning. What's left
---- out is logged as `check` says.
+--- else (`RESERVED`): a mode with one is left out with a warning. Two modes of
+--- one name (any case) are both kept, with a warning. What's left out is
+--- logged as `check` says.
 ---@param data any
 ---@param check HudProfileCheckArgs|nil
 ---@return table|nil profile

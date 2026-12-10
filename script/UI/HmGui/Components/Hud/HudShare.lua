@@ -9,12 +9,13 @@
 -- An import is read the way hud.toml is (`HudProfile.validate`); what the
 -- check leaves out is kept as notes to show. It then replaces the whole HUD,
 -- or adds to it as the player picks: each of its modes replaces the mode of
--- yours with the same name (any case), is added (as "Combat 2" when its name
--- is taken), or is skipped; its switching replaces yours, is added after
--- yours, or is skipped. Its conditions keep their names, unless you have one
--- of that name with another rule: then theirs is renamed ("under_fire_2"),
--- and so are its uses. The result is checked again, so the limits on modes
--- hold, and becomes the profile in use (`HudProfile.adopt`).
+-- yours with the same name (any case; the first of its modes with that name
+-- does), is added (as "Combat 2" when its name is taken), or is skipped; its
+-- switching replaces yours, is added after yours, or is skipped. Its
+-- conditions keep their names, unless you have one of that name with another
+-- rule: then theirs is renamed ("under_fire_2"), and so are its uses. The
+-- result is checked again, so the limits on modes hold, and becomes the
+-- profile in use (`HudProfile.adopt`).
 
 local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
 local HudRules = require("UI.HmGui.Components.Hud.HudRules")
@@ -189,16 +190,30 @@ end
 ---@field modes table<string, string> for each of the import's modes: "replace", "add" or "skip"
 ---@field switching string "replace", "add" or "skip"
 
---- Your mode with the same name as the import's mode `id` (any case), or nil.
+--- The import's modes that have a mode of yours to replace: its mode ids
+--- mapped to your mode with the same name (any case). Each of your modes is
+--- claimed once, by the first of the import's modes with its name (in the
+--- import's order); a later one with that name has none, so it's added.
+local function claims(import)
+    local own, map, claimed = {}, {}, {}
+    for _, id in ipairs(HudProfile.modeIds()) do
+        local name = HudProfile.mode(id).name:lower()
+        own[name] = own[name] or id
+    end
+    for _, id in ipairs(import.profile.order) do
+        local mine = own[import.profile.modes[id].name:lower()]
+        if mine and not claimed[mine] then map[id], claimed[mine] = mine, true end
+    end
+    return map
+end
+
+--- Your mode with the same name as the import's mode `id` (any case), or nil;
+--- nil too when an earlier mode of the import has that name (see `claims`).
 ---@param import HudShareImport
 ---@param id string
 ---@return string|nil
 function HudShare.yours(import, id)
-    local name = import.profile.modes[id].name:lower()
-    for _, own in ipairs(HudProfile.modeIds()) do
-        if HudProfile.mode(own).name:lower() == name then return own end
-    end
-    return nil
+    return claims(import)[id]
 end
 
 --- What importing does at first: each mode replaces yours of the same name,
@@ -207,10 +222,17 @@ end
 ---@return HudShareChoices
 function HudShare.choices(import)
     local choices = { whole = false, modes = {}, switching = import.switching and "add" or "skip" }
+    local mine = claims(import)
     for _, id in ipairs(import.profile.order) do
-        choices.modes[id] = HudShare.yours(import, id) and "replace" or "add"
+        choices.modes[id] = mine[id] and "replace" or "add"
     end
     return choices
+end
+
+--- Whether `choice` for a mode adds it: "add", or "replace" with no mode of
+--- yours (`own`) to replace.
+local function adds(choice, own)
+    return choice == "add" or choice == "replace" and not own
 end
 
 --- How many modes the HUD has after importing as `choices` say.
@@ -219,11 +241,9 @@ end
 ---@return integer
 function HudShare.modesAfter(import, choices)
     if choices.whole then return #import.profile.order end
-    local count = #HudProfile.modeIds()
+    local count, mine = #HudProfile.modeIds(), claims(import)
     for _, id in ipairs(import.profile.order) do
-        if choices.modes[id] == "add" or choices.modes[id] == "replace" and not HudShare.yours(import, id) then
-            count = count + 1
-        end
+        if adds(choices.modes[id], mine[id]) then count = count + 1 end
     end
     return count
 end
@@ -235,11 +255,9 @@ end
 ---@return integer
 function HudShare.offSwitcher(import, choices)
     if choices.whole then return 0 end
-    local on, off = #HudProfile.switcherModes(), 0
+    local on, off, mine = #HudProfile.switcherModes(), 0, claims(import)
     for _, id in ipairs(import.profile.order) do
-        local choice = choices.modes[id]
-        local adds = choice == "add" or choice == "replace" and not HudShare.yours(import, id)
-        if adds and import.profile.modes[id].switcher then
+        if adds(choices.modes[id], mine[id]) and import.profile.modes[id].switcher then
             if on < HudProfile.MAX_SWITCHER then on = on + 1 else off = off + 1 end
         end
     end
@@ -318,14 +336,16 @@ local function addMode(profile, mode, on)
 end
 
 --- `import`'s modes into `profile` as `choices` say. Returns their mode ids
---- mapped to yours (a skipped mode maps to yours of that name, if any).
+--- mapped to yours (a skipped mode maps to yours of that name, if any). Each
+--- of your modes is replaced once at most: another of the import's modes
+--- with its name is added (see `claims`).
 local function mergeModes(profile, import, choices)
-    local theirs, map, on = import.profile, {}, 0
+    local theirs, mine, map, on = import.profile, claims(import), {}, 0
     for _, id in ipairs(profile.order) do
         if profile.modes[id].switcher then on = on + 1 end
     end
     for _, id in ipairs(theirs.order) do
-        local mode, choice, own = theirs.modes[id], choices.modes[id], HudShare.yours(import, id)
+        local mode, choice, own = theirs.modes[id], choices.modes[id], mine[id]
         if choice == "replace" and own then
             profile.modes[own].items, profile.modes[own].icon = copy(mode.items), mode.icon
             map[id] = own

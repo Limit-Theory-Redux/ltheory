@@ -196,6 +196,7 @@ movement and a number key for one frame; `input()` reads them from the devices.
   HUD again.
 - **Elements the game doesn't know** are left out with a warning, and so is a
   second item for the same element. Numbers are kept within their ranges.
+- **Two modes of one name** (in any case) are both kept, with a warning.
 - **What a file leaves out** comes from its preset: an item without a show (or
   with one the game doesn't know), the elements a mode doesn't list, and a
   mode's name or icon (else its id and the default icon). A mode without items

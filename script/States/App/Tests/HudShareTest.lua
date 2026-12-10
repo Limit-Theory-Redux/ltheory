@@ -12,7 +12,8 @@ HUD's dialogs), without drawing.
   ("Combat 2" when its name is taken) or skipped; the switching added (a
   condition you have kept once, one with your name and another rule renamed,
   in the rules too), replacing yours or skipped; more modes than a HUD holds
-  refused.
+  refused; a file with two modes of one name (a note; only the first replaces
+  yours).
 - Replacing the whole HUD: its modes and name, the picked preset kept, your
   switching kept when the file has none, the mode in use kept when it can be.
 - The Export and Import dialogs: names and picks, Save file, the files
@@ -185,6 +186,20 @@ function HudShareTest:onInit()
     check(HudShare.offSwitcher(wheels, wheelChoices) == 1, "an Add past the quick switcher's room: one won't be on it")
     check(HudShare.import(wheels, wheelChoices) and #HudProfile.switcherModes() == HudProfile.MAX_SWITCHER
         and not HudProfile.mode(wheel[room + 1]).switcher, "the switcher full, the last added mode off it")
+    HudProfile.restore(before)
+
+    -- a file with two modes of one name: the first replaces yours, the other is added
+    local twinsText = HudShare.exportText("Twins", { "travel", "combat" }, true)
+    local twins = HudShare.read((twinsText:gsub('name = "Combat"', 'name = "TRAVEL"')), "twins", true)
+    local twinChoices = twins and HudShare.choices(twins)
+    check(twins and anyNote(twins.notes, "mode combat: same name as mode travel")
+        and twinChoices.modes.travel == "replace" and twinChoices.modes.combat == "add"
+        and HudShare.yours(twins, "combat") == nil, "two modes of one name: a note, and only the first has yours")
+    local twin = twins and HudShare.import(twins, twinChoices) and HudProfile.mode("travel_2")
+    local twinRules = HudProfile.rules()
+    check(twin and twin.name == "TRAVEL 2" and #HudProfile.modeIds() == 6 and #twinRules == 5
+        and twinRules[4].mode == "travel_2" and twinRules[5].mode == "travel",
+        "the other is added under a free name, and each one's rules show its own mode")
     HudProfile.restore(before)
 
     -- replacing the whole HUD
