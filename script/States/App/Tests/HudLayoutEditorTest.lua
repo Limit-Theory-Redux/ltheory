@@ -19,7 +19,8 @@ the HUD profile.
   own; linking copies its place to the rest. A new anchor keeps the element
   where it is on a wide screen. Reset place.
 - Undo and Redo, one step per drag; Cancel puts the profile back; the editor
-  opens, picks, drags, and closes with Done or Cancel; hud.toml keeps a place.
+  opens, picks, drags, and closes with Done or Cancel; hud.toml keeps a place;
+  Cancel with nothing changed leaves the profile and hud.toml alone.
 
 These use a scratch file next to user.ini (`hud_test.toml`), removed again.
 
@@ -288,6 +289,16 @@ function HudLayoutEditorTest:onInit()
     HudProfile.reload()
     item = HudProfile.item("radar", "combat")
     check(item.x == 1000 and item.y == 950, "hud.toml keeps a place")
+
+    local handText = "# my HUD\n" .. File.Read(scratch)
+    assert(File.WriteCstr(scratch, handText))
+    HudProfile.reload()
+    local profile, rules = HudProfile.current(), HudProfile.rules()
+    HudLayoutEditor.open("combat")
+    HudLayoutEditor.cancel()
+    HudProfile.save()
+    check(HudProfile.current() == profile and HudProfile.rules() == rules and File.Read(scratch) == handText,
+        "Cancel with nothing changed leaves the profile alone, and a hand-edited hud.toml unwritten")
 
     os.remove(scratch)
     HudProfile.path, GameState.ui.hudPreset = realPath, realPreset
