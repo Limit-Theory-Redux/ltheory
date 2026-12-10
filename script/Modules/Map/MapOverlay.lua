@@ -17,6 +17,7 @@ local ShipActions = require("Input.ActionBindings.ShipActions")
 local GateEntrySystem = require("Modules.Travel.Systems.GateEntrySystem")
 local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
+local GameMenu = require("Modules.Map.GameMenu")
 
 -- The text and controls over the map (doc/script/map.md): the labels of systems, bodies and
 -- territories (laid out without overlaps when the map's `layoutNow` says so, drawn every frame at
@@ -171,9 +172,17 @@ function MapOverlay:draw(w, h)
         for i = #self.labelList, 1, -1 do self.labelList[i] = nil end
     end
     self.ui.buttons = {}
+    -- On a tab of the game menu other than the map: its screen over the dimmed map, and the bar.
+    if not GameMenu.onMap() then
+        self.layingOut = false
+        GameMenu.drawScreen(self, w, h)
+        GameMenu.drawBar(self, w)
+        return
+    end
     local sysA = view.sysAlpha or 1
     -- The fixed pieces first, so the labels keep out of them.
-    self:drawModeBar(w, h)
+    GameMenu.drawBar(self, w)
+    local railW = self:drawModeBar(w, h)
     self:drawTitle(w, h)
     local panelW = math.floor(320 * k)
     local px, py = w - panelW - math.floor(24 * k), math.floor(96 * k)
@@ -183,7 +192,7 @@ function MapOverlay:draw(w, h)
     if panelH > 0 or overviewH > 0 then
         self:place(px - 6 * k, py - 6 * k, panelW + 12 * k, math.max(panelH, overviewH) + 12 * k)
     end
-    local mx, my, mw = math.floor(20 * k), math.floor(96 * k), math.floor(380 * k)
+    local mx, my, mw = math.floor(20 * k) + railW, math.floor(96 * k), math.floor(380 * k)
     local missionsH = MapMissions.draw(self, mx, my, mw, true)
     self:place(mx - 6 * k, my - 6 * k, mw + 12 * k, missionsH + 12 * k)
     local ay = my + missionsH + math.floor(10 * k)
@@ -230,43 +239,43 @@ function MapOverlay:draw(w, h)
     if fh > 0 then self:drawFlight(fx, fy, fw) end
     self:drawScale(w, h)
     self:drawMenu(w, h)
-    MapStyle.text("Scroll zoom    Right drag turn    Right click menu    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-6 or Q / E modes    / search    X 2D / 3D    R view    Y missions    "
-        .. ControlsHelp.keysOf(GeneralActions.Assets) .. " assets"
+    MapStyle.text("Scroll zoom    Right drag turn    Right click menu    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-6 modes    Q / E tabs    / search    X 2D / 3D    R view"
         .. (view.pilot and string.format("    %s autopilot    %s travel drive", ControlsHelp.keysOf(GeneralActions.AutoPilotToggle),
             ControlsHelp.keysOf(ShipActions.TravelDrive)) or ""),
         12, 0, h - 26 * k, w, 18 * k, C.Ink3, 0.9, F.Regular, 0.5)
 end
 
+---The map's modes, a rail of buttons down the left side under the title (1-6 choose one), its
+---hint under it; and the views and 2D or 3D at the top right. Returns the rail's width with its gap.
+---@return number
 function MapOverlay:drawModeBar(w)
     local view = self.view
     local k = MapStyle.scale
     local modes = view.modes
-    local bw, bh, gap = math.floor(124 * k), math.floor(32 * k), math.floor(6 * k)
-    local total = #modes * bw + (#modes - 1) * gap
-    local x0, y = math.floor((w - total) * 0.5), math.floor(20 * k)
+    local bw, bh, gap = math.floor(132 * k), math.floor(28 * k), math.floor(4 * k)
+    local x0, y0 = math.floor(20 * k), math.floor(96 * k)
     local mp = Input:mouse():position()
+    MapStyle.text("MODE", 10, x0, y0 - 18 * k, bw, 16 * k, C.Ink3, 1, F.Semibold)
     for i, m in ipairs(modes) do
-        local x = x0 + (i - 1) * (bw + gap)
+        local y = y0 + (i - 1) * (bh + gap)
         local active = i == view.mode
-        local over = mp.x >= x and mp.x <= x + bw and mp.y >= y and mp.y <= y + bh
+        local over = mp.x >= x0 and mp.x <= x0 + bw and mp.y >= y and mp.y <= y + bh
         local look = active and MapStyle.Button.Selected or MapStyle.Button.Plain
-        DrawEx.SimpleRect(x, y, bw, bh, MapStyle.color(C.Void, 0.75))
-        MapStyle.button(x, y, bw, bh, m.name:upper(), look, over)
-        MapStyle.text(tostring(i), 11, x + 8 * k, y, 14 * k, bh, active and C.Cyan or C.Ink3, 1, F.Number)
-        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = bw, h = bh, action = function() view:setMode(i) end }
+        DrawEx.SimpleRect(x0, y, bw, bh, MapStyle.color(C.Void, 0.75))
+        MapStyle.button(x0, y, bw, bh, m.name:upper(), look, over, 11)
+        MapStyle.text(tostring(i), 11, x0 + 8 * k, y, 14 * k, bh, active and C.Cyan or C.Ink3, 1, F.Number)
+        if active then DrawEx.SimpleRect(x0, y + 1, 2 * k, bh - 2, MapStyle.color(C.Cyan)) end
+        self.ui.buttons[#self.ui.buttons + 1] = { x = x0, y = y, w = bw, h = bh, action = function() view:setMode(i) end }
     end
-    -- Q and E step through the modes: their key caps either side of the bar.
-    local capW = math.floor(26 * k)
-    for side, key in ipairs({ "Q", "E" }) do
-        local x = side == 1 and (x0 - gap - capW) or (x0 + total + gap)
-        local over = mp.x >= x and mp.x <= x + capW and mp.y >= y and mp.y <= y + bh
-        DrawEx.SimpleRect(x, y, capW, bh, MapStyle.color(C.Void, 0.75))
-        MapStyle.button(x, y, capW, bh, key, MapStyle.Button.Plain, over, 12)
-        local step = side == 1 and -1 or 1
-        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = capW, h = bh,
-            action = function() view:setMode((view.mode - 1 + step) % #view.modes + 1) end }
+    local railH = #modes * (bh + gap) - gap
+    local mode = modes[view.mode]
+    if mode.hint then
+        MapStyle.text(mode.hint, 11, x0, y0 + railH + 6 * k, bw * 2.4, 16 * k, C.Ink3, 1, F.Regular)
     end
-    -- The views, at the right of the bar.
+    self:place(x0 - 4, y0 - 22 * k, bw + 8, railH + 48 * k)
+    local y = math.floor(18 * k)
+    bh = math.floor(32 * k)
+    -- The views, at the top right.
     local vw = math.floor(96 * k)
     local vx = w - math.floor(24 * k) - #view.VIEWS * vw
     for i, v in ipairs(view.VIEWS) do
@@ -291,9 +300,7 @@ function MapOverlay:drawModeBar(w)
     end
     MapStyle.text("X", 10, dx0, y + bh + 4 * k, 2 * dw, 16 * k, C.Ink3, 1, F.Number, 1)
     self:place(dx0 - 4, 10, vx - dx0 + #view.VIEWS * vw + 8, bh + 30 * k)
-    local mode = modes[view.mode]
-    if mode.hint then MapStyle.text(mode.hint, 12, 0, y + bh + 6 * k, w, 18 * k, C.Ink3, 1, F.Regular, 0.5) end
-    self:place(x0 - capW - gap - 4, 10, total + 2 * (capW + gap) + 8, bh + 36 * k)
+    return bw + math.floor(14 * k)
 end
 
 function MapOverlay:drawTitle(w, h)

@@ -71,7 +71,9 @@ return function(MapView)
         -- The route to the selected system, over the mode's links.
         local onRoute = {}
         local sel = self.selected and self.selected.system
-        local path = sel and self.here and sel ~= self.here and d:path(self.here, sel) or nil
+        -- The route through systems the player knows (what the autopilot flies), else the shortest.
+        local path = sel and self.here and sel ~= self.here
+            and (require("Modules.Travel.Managers.GalaxyRoute").plan(d.graph, self.here, sel) or d:path(self.here, sel)) or nil
         if path then
             for k = 1, #path - 1 do onRoute[path[k] * 100003 + path[k + 1]] = 1 end
             for k = 1, #path - 1 do onRoute[path[k + 1] * 100003 + path[k]] = -1 end

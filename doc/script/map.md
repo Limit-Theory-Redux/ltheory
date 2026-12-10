@@ -187,6 +187,29 @@ The map scans its bodies again when the player's knowledge changes (`Knowledge.v
 - **Layers**: three toggles over the legend (bottom left) show or hide the asteroids (fields and
   belts), the player's assets and everyone else's ships (`MapView:toggleLayer`).
 
+## The game menu
+
+The map is one tab of the game menu (`Modules/Map/GameMenu.lua`), whose bar runs across the top of
+the screen in the map's style. Each tab is its own screen; on all but the map, the map dims behind
+it and its controls rest:
+
+| Tab | Key | What it shows | Drawn by |
+|---|---|---|---|
+| Ship | I | the ship's condition and flight, its hold (an item a row: drop or vent a unit or all of it) and its loadout | `Screens/ShipScreen.lua` |
+| Map | M | the galaxy and system map | `MapOverlay` |
+| Strategy | K | the player's assets, the system's factions (their stations, ships, stance toward the player and wars) and its war fronts: the place for fleets and orders as the command layer grows | `Screens/StrategyScreen.lua` |
+| Missions | Y | the active missions (track, drop) and those that ended | `Screens/MissionsScreen.lua` |
+| Codex | L | what the player knows, by kind and level, the galaxy's systems known and the latest discoveries, the first ones marked | `Screens/CodexScreen.lua` |
+
+A tab's key opens the menu on that tab from flight, shows it from any other tab and closes the menu
+from its own. Q and E step through the tabs. Escape opens the pause menu over any tab, and closing
+the pause menu goes back to it. A screen is drawn immediately, its buttons in the overlay's list
+like the map's own (`Screens/ScreenKit.lua` has the pieces). On the map tab, the modes are a rail
+down the left side, the Missions and Assets panels beside it.
+
+Dropping cargo puts it in a canister thrown clear of the ship (`CanisterSystem`, doc/script/player.md);
+venting it destroys it, and venting all of an item asks for a second click.
+
 ## The system's overview
 
 While the system shows and nothing is selected, the selection panel's place holds the system's
@@ -209,12 +232,14 @@ again when the map scans its bodies, not every frame.
 
 | Input | What |
 |---|---|
-| M | open and close the map |
+| M | open and close the map (the game menu's Map tab) |
+| I, K, Y, L | the game menu's Ship, Strategy, Missions and Codex tabs |
+| Q / E, or the tab bar | the game menu's previous and next tab |
 | scroll | zoom, towards the focus (down to just outside the body the view follows) |
 | right drag | turn and tilt |
 | middle drag, WASD | pan |
 | left click | select; double click flies to it (into the system if it is the player's) |
-| 1–6, Q / E, or the mode bar | map mode |
+| 1–6, or the mode rail | map mode |
 | a legend entry | filter by it (again: clear) |
 | / | search by name; Enter flies to the best match, Escape leaves the search |
 | X, or 2D / 3D | flatten the map, or raise it into 3D |
@@ -223,8 +248,8 @@ again when the map scans its bodies, not every frame.
 | Tab | fly between the system and the galaxy |
 | Home | the whole galaxy |
 | right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), a fleet ship's standing orders, fly the view to it |
-| K, or the Assets button | the Assets panel: your ships and stations, their orders, GO TO; in flight it opens the map with it |
-| N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open |
+| the Assets button | the Assets panel beside the mode rail: your ships and stations, their orders, GO TO |
+| N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know (`GalaxyRoute`, ai/inter-system-travel.md) |
 | T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |
 
 The flight strip (bottom right) shows the autopilot's target, or Off, with a button that cancels it,
