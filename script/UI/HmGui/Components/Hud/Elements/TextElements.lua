@@ -1,0 +1,332 @@
+-- HUD elements that are lines of text: the travel drive (with its throttle) and
+-- the autopilot's line in the middle, the zone line at the top left, the camera label at the
+-- top (see HudElement for what an element is).
+--
+-- Each is a screen-filling container (a UIComponent.Container fills its parent
+-- by default) that places its text with alignment and padding. Every text is
+-- outlined (a halo, plus a 1 px outline from 24 px), so it stays readable in
+-- front of a sun or a bright nebula.
+
+local HudElement = require("UI.HmGui.Components.Hud.HudElement")
+local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local ControlsHelp = require("Input.ControlsHelp")
+local ShipActions = require("Input.ActionBindings.ShipActions")
+
+--- The UI scale of HUD text (each container's `scale`): its sizes are for a 1080p
+--- window and grow and shrink with the window height, within 0.7 and 1.3,
+--- times the player's UI Scale setting (Settings > Interface, 100 % by default).
+local function textScale()
+    return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
+end
+
+------------------------------------------------------------------------------
+-- Travel drive text: blinks while charging (faster as it nears 100%), steady
+-- while active, fades out when the drive stops. Above it, the autopilot's line;
+-- under it, the drive's throttle while it runs.
+
+local BLINK_HZ_START, BLINK_HZ_FULL = 1.0, 4.0
+local DRIVE_FADE_TIME = 0.5 -- seconds
+-- After the player changes the throttle its line shows bright this long, then dims.
+local THROTTLE_BRIGHT_S = 2.0
+
+--- "PlanetEntity(41)" -> "Planet", "SpaceStationEntity(3)" -> "Space station".
+local function targetName(name)
+    if name == "Position" then return "Selected point" end
+    local base = name:match("^(%a-)Entity")
+    if not base then return name end
+    local words = base:gsub("(%l)(%u)", "%1 %2")
+    return (words:sub(1, 1) .. words:sub(2):lower())
+end
+
+-- The readouts change every frame, so they are taken a few times a second: digits that flicker can't
+-- be read. Each readout has a column of its own with a fixed width (`AUTOPILOT_COLUMNS`), so a value
+-- that changes its length moves nothing else.
+local READOUT_PERIOD_S = 0.25
+
+local NO_AUTOPILOT = { title = "", distance = "", eta = "", next = "", hint = "" }
+local AUTOPILOT_COLOR = Color(0.51, 0.92, 1.00, 1.0)
+
+-- The autopilot line: one column per readout, each as wide as its longest text (HUD pixels, at size 24).
+local AUTOPILOT_COLUMNS = {
+    { field = "title", width = 330 },
+    { field = "distance", width = 150 },
+    { field = "eta", width = 190 },
+    { field = "next", width = 330 },
+    { field = "hint", width = 130 },
+}
+local AUTOPILOT_LINE_HEIGHT = 34
+
+HudElement.define {
+    id = "travel-info", name = "Travel drive and autopilot", kind = "drive",
+    reads = { "navigation", "flight" },
+    anchor = "tc", home = { 960, 262 },
+    text = true,
+    new = function()
+        local view
+        local hud = { driveText = "", driveAlpha = 0, throttleText = "", throttleAlpha = 0, autopilot = NO_AUTOPILOT }
+        local blinkPhase, driveFadeLeft = 0, 0
+        local readoutLeft, readoutActive = 0, false
+
+        ---@param nav HudNavigationFeed
+        local function updateDrive(nav, dt)
+            local state = nav.driveState
+            if state == "charging" then
+                local progress = nav.driveCharge
+                blinkPhase = (blinkPhase + dt * (BLINK_HZ_START + (BLINK_HZ_FULL - BLINK_HZ_START) * progress)) % 1
+                hud.driveText = string.format("TRAVEL DRIVE CHARGING  %d%%", math.floor(progress * 100))
+                hud.driveAlpha = 0.35 + 0.65 * (0.5 + 0.5 * math.cos(blinkPhase * 2 * math.pi))
+                driveFadeLeft = 0
+            elseif state == "active" then
+                hud.driveText = "TRAVEL DRIVE ACTIVE"
+                hud.driveAlpha = 1
+                driveFadeLeft = DRIVE_FADE_TIME
+            elseif driveFadeLeft > 0 then -- just left travel mode
+                driveFadeLeft = math.max(0, driveFadeLeft - dt)
+                hud.driveText = "TRAVEL DRIVE ACTIVE"
+                hud.driveAlpha = driveFadeLeft / DRIVE_FADE_TIME
+            else
+                hud.driveText = ""
+                hud.driveAlpha = 0
+            end
+        end
+
+        ---The throttle's line: its share, the speed it gives here and the key that sets it; bright for a
+        ---moment after a change. Not while the autopilot flies: its flight sets the drive's speed itself.
+        ---@param nav HudNavigationFeed
+        ---@param flight HudFlightFeed|nil
+        local function updateThrottle(nav, flight)
+            local state = nav.driveState
+            if not flight or not (state == "charging" or state == "active") or nav.autopilot then
+                hud.throttleText, hud.throttleAlpha = "", 0
+                return
+            end
+            hud.throttleText = string.format("DRIVE SPEED %d%%   ·   UP TO %s/s   ·   %s",
+                math.floor(nav.driveThrottle * 100 + 0.5), UniverseScaleConfig:formatDistance(flight.travelSpeed),
+                ControlsHelp.keysOf(ShipActions.DriveSpeed):upper())
+            local since = Engine:getTime() - nav.throttleChangedAt
+            hud.throttleAlpha = since < THROTTLE_BRIGHT_S and 1 or 0.75
+        end
+
+        ---@param nav HudNavigationFeed
+        local function updateAutopilot(nav, dt)
+            if not nav.autopilot then
+                hud.autopilot, readoutActive = NO_AUTOPILOT, false
+                return
+            end
+            readoutLeft = readoutLeft - dt
+            if readoutActive and readoutLeft > 0 then return end
+            readoutActive, readoutLeft = true, READOUT_PERIOD_S
+
+            local reading = {
+                title = "AUTOPILOT  ›  " .. targetName(nav.autopilotTarget),
+                distance = "", eta = "", next = "", hint = "N to cancel",
+            }
+            if nav.autopilotPlanning then
+                reading.eta = "planning…"
+            elseif nav.autopilotEta > 0 then
+                reading.eta = "·  ETA " .. UniverseScaleConfig:formatDuration(nav.autopilotEta)
+            end
+            -- To the target's centre (or the target point), not to the stop short of it.
+            if nav.autopilotDistance then
+                reading.distance = "·  " .. UniverseScaleConfig:formatDistance(nav.autopilotDistance)
+            end
+            -- The next waypoint, when the plan has corners left: how far it is and how many are to go.
+            if nav.autopilotNext then
+                reading.next = string.format("·  next %s  ·  %d to go",
+                    UniverseScaleConfig:formatDistance(nav.autopilotNext), nav.autopilotToGo)
+            end
+            hud.autopilot = reading
+        end
+
+        local function scale() return textScale() * view.textSize end
+
+        local autopilotColumns = {}
+        for i, column in ipairs(AUTOPILOT_COLUMNS) do
+            autopilotColumns[i] = UIComponent.Text {
+                text = function() return hud.autopilot[column.field] end,
+                font = "Unageo-Medium",
+                size = 24,
+                width = column.width,
+                height = AUTOPILOT_LINE_HEIGHT,
+                align = { AlignHorizontal.Left, AlignVertical.Default },
+                color = AUTOPILOT_COLOR,
+                outline = true,
+            }
+        end
+
+        -- Centre, slightly above: autopilot status over the travel drive text. The
+        -- autopilot line keeps a fixed height, so the drive text never moves.
+        local travelBlock = UIComponent.Container {
+            align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
+            layoutType = GuiLayoutType.Vertical,
+            childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
+            scale = scale,
+            -- 30 % of the window height down to the drive text (padding is in HUD pixels)
+            padding = function() return { 0, Window:height() * 0.30 / scale() - 34 - 28 } end,
+            contents = {
+                UIComponent.Container {
+                    width = "fit",
+                    height = AUTOPILOT_LINE_HEIGHT,
+                    layoutType = GuiLayoutType.Horizontal,
+                    contents = autopilotColumns,
+                },
+                UIComponent.Text {
+                    visible = function() return hud.driveText ~= "" end,
+                    text = function() return hud.driveText end,
+                    font = "Unageo-Semibold",
+                    size = 46,
+                    color = function() return Color(1.0, 1.0, 1.0, hud.driveAlpha) end,
+                    outline = true,
+                },
+                UIComponent.Text {
+                    visible = function() return hud.throttleText ~= "" end,
+                    text = function() return hud.throttleText end,
+                    font = "Unageo-Medium",
+                    size = 18,
+                    color = function() return Color(0.62, 0.9, 1.0, hud.throttleAlpha) end,
+                    outline = true,
+                },
+            },
+        }
+
+        local element = {}
+        function element:update(feeds, dt)
+            if not feeds.navigation then return end
+            updateDrive(feeds.navigation, dt)
+            updateThrottle(feeds.navigation, feeds.flight)
+            updateAutopilot(feeds.navigation, dt)
+        end
+        function element:render(v)
+            view = v
+            HudElement.shifted(v.dx, v.dy, function() travelBlock:render() end)
+        end
+        return element
+    end,
+}
+
+------------------------------------------------------------------------------
+-- Zone and travel-drive cap, top left (below where System / Location will go
+-- once systems and bodies have names).
+
+local ZONE_COLOR = Color(0.35, 0.70, 1.00, 1.0)
+
+--- 2005 -> "2,005"
+local function thousands(n)
+    local s = tostring(math.floor(n + 0.5))
+    local grouped = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+    return (grouped:gsub("^,", ""))
+end
+
+HudElement.define {
+    id = "zone-line", name = "Zone", kind = "location",
+    reads = { "navigation" },
+    anchor = "tl", home = { 40, 30 },
+    text = true,
+    new = function()
+        local view
+        local zoneText = ""
+        local zoneLine = UIComponent.Container {
+            align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
+            layoutType = GuiLayoutType.Vertical,
+            childrenAlign = { AlignHorizontal.Left, AlignVertical.Top },
+            scale = function() return textScale() * view.textSize end,
+            padding = { 40, 30 },
+            contents = {
+                UIComponent.Text {
+                    text = function() return zoneText end,
+                    font = "UbuntuBold",
+                    size = 18,
+                    color = ZONE_COLOR,
+                    outline = true,
+                },
+            },
+        }
+
+        local element = {}
+        function element:update(feeds)
+            local nav = feeds.navigation
+            if not nav then return end
+            zoneText = string.format("Zone: %s  ·  Travel cap ×%s",
+                Enums.GravityWellZoneNames[nav.zoneType], thousands(nav.travelCap))
+        end
+        function element:render(v)
+            view = v
+            HudElement.shifted(v.dx, v.dy, function() zoneLine:render() end)
+        end
+        return element
+    end,
+}
+
+------------------------------------------------------------------------------
+-- Camera mode: a label in the cameras that don't fly the ship (orbit, free),
+-- and a short message on every camera switch.
+
+local CAMERA_NAMES = { FirstPerson = "First person", Chase = "Chase", Orbit = "Orbit", Free = "Free", RTS = "RTS" }
+local SWITCH_MESSAGE_TIME, SWITCH_FADE_TIME = 2.0, 0.5 -- seconds
+
+HudElement.define {
+    id = "camera-label", name = "Camera", kind = "camera",
+    reads = { "view" },
+    anchor = "tc", home = { 960, 30 },
+    text = true,
+    new = function()
+        local view
+        local cameraText, cameraAlpha = "", 0
+        local lastCameraMode, switchMessageLeft = nil, 0
+
+        local cameraLabel = UIComponent.Container {
+            visible = function() return cameraText ~= "" end,
+            align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
+            childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
+            scale = function() return textScale() * view.textSize end,
+            padding = { 0, 30 },
+            contents = {
+                UIComponent.Text {
+                    text = function() return cameraText end,
+                    font = "Unageo-Medium",
+                    size = 20,
+                    color = function() return Color(0.80, 0.88, 0.97, cameraAlpha) end,
+                    outline = true,
+                },
+            },
+        }
+
+        local element = {}
+        --- Forgets the camera it saw: no "camera switched" message for a new game.
+        function element:reset()
+            lastCameraMode, switchMessageLeft = nil, 0
+        end
+        function element:update(feeds, dt)
+            local cam = feeds.view
+            if not cam then return end
+            local mode = cam.cameraMode
+            if lastCameraMode ~= nil and mode ~= lastCameraMode then
+                switchMessageLeft = SWITCH_MESSAGE_TIME
+            end
+            lastCameraMode = mode
+
+            local name = CAMERA_NAMES[cam.cameraName] or cam.cameraName
+            if not cam.piloting then
+                cameraText = string.format("%s CAMERA  ·  ship not controlled  ·  C to switch", name:upper())
+                cameraAlpha = 1
+            elseif switchMessageLeft > 0 then
+                switchMessageLeft = math.max(0, switchMessageLeft - dt)
+                cameraText = name .. " camera"
+                cameraAlpha = math.min(1, switchMessageLeft / SWITCH_FADE_TIME)
+            else
+                cameraText = ""
+                cameraAlpha = 0
+            end
+        end
+        function element:render(v)
+            view = v
+            -- the view skips a component that isn't visible; this one draws only with a text
+            if cameraLabel.state.visible() then
+                HudElement.shifted(v.dx, v.dy, function() cameraLabel:render() end)
+            end
+        end
+        return element
+    end,
+}
+
+return { textScale = textScale }

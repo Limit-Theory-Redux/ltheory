@@ -98,9 +98,11 @@ say it: a target's name and distance, and what a full scan read.
   planets and stars, and anything already big on screen), and the target in
   brackets with its icon, its distance under them and, once it's identified,
   its name over them. Off screen, the screen's edge glows toward contacts that
-  are unknown (yellow, softly) or hostile (red, with a quicker pulse), a
-  chevron with its icon points to every classed contact, and a white arrow
-  with its distance points to the target.
+  are unknown (yellow, faintly) or hostile (red, brighter, with a quicker
+  pulse): a thin line along the edge with a short glow into the screen. Glows
+  that overlap don't add up past their colour. A chevron with its icon points
+  to every classed contact, and a white arrow with its distance points to the
+  target.
 - **The target panel**, at the bottom right: a hologram circle that fills in
   as the sensor learns more about the target. Static without a contact, a
   yellow blob at T1, its icon at T2, and from T3 its hologram (see
@@ -146,13 +148,15 @@ dashed ring) stays where it was last seen, fading for a ship, and the target
 panel shows the memory grey with scan lines. Objects it has classed don't
 merge into anonymous blobs.
 
-Feed it a `SensorPicture` every frame:
+Feed it the sensor feed (a `SensorPicture`, see [HUD feeds](hud-feeds.md))
+every frame, right after the sensor system has updated:
 
 ```lua
 local hud = UIComponent.SensorHud {}
 -- every frame
-local body = ship:get(PhysicsComponents.RigidBody)
-hud:update(SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp()), dt)
+SensorSystem:update(dt)
+HudFeeds:updateSensor(ship)
+hud:update(HudFeeds.sensor, dt)
 ```
 
 A scenario shows its own HUD components by listing them in its `hud` field

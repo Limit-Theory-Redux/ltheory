@@ -1,0 +1,115 @@
+-- HUD elements for the sensor picture (the `sensor` feed): the radar, the target
+-- panel, and what marks contacts in your view: their icons, the target's
+-- brackets, the screen's edge glowing toward unknown and hostile ones, and
+-- chevrons toward the classed ones off screen (see HudElement for what an
+-- element is; Hud/Sensor/ has what each draws).
+
+local HudElement = require("UI.HmGui.Components.Hud.HudElement")
+local HudPainter = require("UI.HmGui.Components.Hud.Sensor.HudPainter")
+local SensorHudStyle = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
+local SensorRadar = require("UI.HmGui.Components.Hud.Sensor.SensorRadar")
+local SensorTargetPanel = require("UI.HmGui.Components.Hud.Sensor.SensorTargetPanel")
+local SensorViewMarkers = require("UI.HmGui.Components.Hud.Sensor.SensorViewMarkers")
+
+--- Defines a sensor element. `def` is its manifest with `draw(ctx, element)`,
+--- and optionally `setup(element, options)` and `tick(element, dt)`. Every
+--- element has a painter of its own and a clock, and draws the picture the
+--- `sensor` feed held at its last update, in a full-window layer: its parts
+--- place themselves in window pixels.
+local function defineSensorElement(def)
+    def.reads = { "sensor" }
+    local draw, setup, tick = def.draw, def.setup, def.tick
+    def.draw, def.setup, def.tick = nil, nil, nil
+    def.new = function(options)
+        local element = { clock = 0 }
+        local painter = HudPainter.new()
+        local picture
+        -- this frame's picture, painter, sizes and clock, as the part reads them
+        local ctx = { hud = element, painter = painter, ax = 0, ay = 0 }
+
+        function element:update(feeds, dt)
+            picture = feeds.sensor
+            self.clock = self.clock + (dt or 0)
+            if tick then tick(self, dt or 0) end
+        end
+
+        function element:render(view)
+            if not picture then return end
+            local s = view.s * view.size
+            painter.begin(s)
+            ctx.style, ctx.s, ctx.W, ctx.H = SensorHudStyle.STYLE, s, view.W, view.H
+            ctx.picture, ctx.clock = picture, self.clock
+            ctx.target = picture.target
+            ctx.targetObject = ctx.target and ctx.target.contact.object
+            if view.x then -- 1080p 0, 0 such that its home lands on its place
+                ctx.ax, ctx.ay = view.x - def.home[1] * s, view.y - def.home[2] * s
+            end
+            Gui:beginStackContainer()
+            Gui:setClipping(false)
+            draw(ctx, self)
+            Gui:endContainer()
+            Gui:setPosition(0, 0)
+            Gui:setPercentSize(100, 100)
+        end
+
+        if setup then setup(element, options) end
+        return element
+    end
+    HudElement.define(def)
+end
+
+defineSensorElement {
+    id = "radar", name = "Tilted radar", kind = "radar",
+    anchor = "bc", home = { 960, 978 },
+    text = true,
+    -- `focusKey`: the focus key's name, shown on a button beside the rim; none: no button
+    options = { focusKey = nil },
+    setup = function(element, options)
+        -- the focus: `at` runs from 0 (compact) to 1 (focused) toward `on`
+        local focus = { on = false, at = 0, key = options.focusKey }
+        element.focus = focus
+        --- The radar focused (big, near top-down, icons) or compact.
+        function element:setFocused(on) focus.on = on == true end
+        --- Focuses the radar, or puts it back.
+        function element:toggleFocus() focus.on = not focus.on end
+        --- Whether the radar is focused (or on its way).
+        function element:isFocused() return focus.on end
+    end,
+    tick = function(element, dt)
+        local focus = element.focus
+        focus.at = SensorHudStyle.clamp(focus.at + (focus.on and 1 or -1) * dt / SensorRadar.FOCUS_TIME, 0, 1)
+    end,
+    draw = function(ctx, element)
+        -- The radar's focus, eased (fe: 0 compact, 1 focused); marks round
+        -- its contacts grow with it, your ship and heat shrink in radii.
+        ctx.focus = element.focus
+        ctx.fe, ctx.grow, ctx.shrink = SensorRadar.focus(element.focus.at)
+        SensorRadar.render(ctx)
+    end,
+}
+
+defineSensorElement {
+    id = "target-panel", name = "Target panel", kind = "target",
+    anchor = "br", home = { 1720, 858 },
+    text = true,
+    draw = function(ctx) SensorTargetPanel.render(ctx) end,
+}
+
+--- A layer of the markers in your view: they follow what they mark.
+local function defineViewLayer(id, name, kind, layer, text)
+    local layers = { [layer] = true }
+    defineSensorElement {
+        id = id, name = name, kind = kind,
+        anchor = "world",
+        text = text,
+        draw = function(ctx)
+            ctx.layers = layers
+            SensorViewMarkers.render(ctx)
+        end,
+    }
+end
+
+defineViewLayer("edge-glow", "Edge glow", "cues", "glow", false)
+defineViewLayer("contacts-in-view", "Contacts in view", "markers", "markers", false)
+defineViewLayer("target-brackets", "Target brackets", "brackets", "brackets", true)
+defineViewLayer("edge-markers", "Edge markers", "edges", "edges", true)

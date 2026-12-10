@@ -31,11 +31,11 @@ local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 ---@field meshes Mesh[] the ship's meshes (its RenderComp's, in its own frame)
 ---@field shield number the shield, 0 to 1 (0 when it has none)
 ---@field hull number the hull, 0 to 1
----@field turn number[]|nil how fast it turns, radians per second about its own axes: { right (pitch), up (yaw), back (roll) }
+---@field turn number[]|nil turn rate (rad/s) about its axes: { right (pitch), up (yaw), back (roll) }
 
 ---@class UIComponentShipPanel: UIComponent
 ---@field state UIComponentState
----@field update fun(self: UIComponentShipPanel, input: ShipPanelInput|nil, dt: number|nil) takes this frame's values; nil hides it
+---@field update fun(self: UIComponentShipPanel, input: ShipPanelInput|nil, dt: number|nil) a nil input hides it
 ---@field render fun(self: UIComponentShipPanel)
 ---@field isShown fun(self: UIComponentShipPanel): boolean whether it shows now (or is fading)
 
@@ -44,12 +44,14 @@ local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 ---@field scale number|(fun(): number)|nil sizes relative to 1080p; default window height / 1080
 ---@field mode (fun(): string)|nil "on" or "popup" (the default)
 ---@field popupTime (fun(): number)|nil seconds a popup stays after its news; default 5
+---@field offset (fun(): number, number)|nil window pixels it draws moved from the bottom left; default 0, 0
 
 local DEG = math.pi / 180
 
 local PANEL = { x = 200, y = 858, r = 128 }     -- the HUD vision's panel, from the bottom left
 local READOUT = { gap = 25, dx = 54, label = 11, value = 23 }
-local LEAN = { max = 14 * DEG, fullTurn = 1.2, ease = 3 } -- the most it leans, at this turn rate (rad/s), and how quickly
+-- the most it leans, at this turn rate (rad/s), and how quickly
+local LEAN = { max = 14 * DEG, fullTurn = 1.2, ease = 3 }
 local HULL_EASE = 7                             -- the hologram's hull follows the real one this quickly
 local HIT = { flash = 0.3, burst = 0.7 }        -- a hit's flash: seconds, and how much of it disturbs the picture
 local FADE = { show = 0.25, hide = 0.6 }        -- seconds to fade in and out
@@ -82,6 +84,7 @@ local function new(_, args)
     }
     local mode = args.mode or function() return "popup" end
     local popupTime = args.popupTime or function() return 5 end
+    local offset = args.offset or function() return 0, 0 end
 
     local holo = Hologram.Create()
     ---@type ShipPanelInput|nil
@@ -127,9 +130,10 @@ local function new(_, args)
         if not input or alpha <= 0 or not self.state.visible() then return end
 
         local s = self.state.scale()
-        local W, H = Window:width(), Window:height()
-        local function X(x) return x * s end
-        local function Y(y) return H - 1080 * s + y * s end
+        local H = Window:height()
+        local ox, oy = offset()
+        local function X(x) return ox + x * s end
+        local function Y(y) return oy + H - 1080 * s + y * s end
         local cx, cy, R = X(PANEL.x), Y(PANEL.y), PANEL.r * s
         local c = HologramStyle.color
 

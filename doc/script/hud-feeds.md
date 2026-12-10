@@ -1,0 +1,66 @@
+# HUD feeds
+
+The HUD draws from **feeds**: plain tables that hold what the player's ship
+knows this frame. `script/Modules/UI/HudFeeds.lua` fills them from the ECS. A
+HUD element ([HUD elements](hud-elements.md)) reads only the feeds, never the ECS. So an element can show the
+data its own way, but never more of it than the feed holds, and it keeps
+working when the game systems behind it change.
+
+| Feed | What it holds | Nil while |
+|---|---|---|
+| `flight` | speed, top speed, top speed at full boost, top speed with the travel drive (capped by the gravity well), whether the travel drive is on | no ship |
+| `ship` | the ship's meshes (for its hologram), shield and hull (0 to 1), how fast it turns about its own axes | no ship, or no meshes |
+| `navigation` | travel drive state and charge; the gravity zone and its travel cap; the autopilot's target, whether it is still planning, its ETA, the distance to the target, the distance to the route's next corner and how many corners follow | no ship |
+| `view` | the camera mode and its name, whether the player flies the ship, whether the camera is on the ship (flying it, or the orbit camera following it) | no ship |
+| `sensor` | the sensor picture (`SensorPictureData`, see [Sensors](sensors.md)) | no ship, no sensor, or no rigid body |
+
+The field lists are the `---@class Hud*Feed` annotations at the top of
+`HudFeeds.lua`.
+
+## Refreshing
+
+`HudFeeds:setPlayer(player)` says whose ship the feeds follow. From then on,
+every feed but the sensor refreshes once a frame before rendering (the
+`PreRender` event), after every simulation stage. So the feeds hold the state
+that frame renders.
+- The feeds are game data: they keep refreshing whether or not a HUD is on
+  screen. The pause menu, the map or any other screen over the HUD doesn't
+  stop them.
+- While the game is paused they refresh with a time step of 0.
+- `HudFeeds:setPlayer(nil)` stops the refresh and empties them.
+
+The In_Game view hands its player on with its own `setPlayer`, then draws
+from the feeds:
+
+```lua
+local HudFeeds = require("Modules.UI.HudFeeds")
+
+HudFeeds:setPlayer(player)              -- once, when the ship comes or goes
+
+-- anywhere that draws, every frame
+if HudFeeds.flight then                 -- nil: no ship
+    speedTape:update(HudFeeds.flight, dt)
+    shipPanel:update(HudFeeds.ship, dt)
+end
+```
+
+The sensor feed is refreshed on its own, right after the sensor system has
+updated, so the picture never lags the sensor by a frame:
+
+```lua
+SensorSystem:update(dt)
+HudFeeds:updateSensor(ship)
+sensorHud:update(HudFeeds.sensor, dt)
+```
+
+Each refresh builds new tables. Read them; don't change them, because other
+elements read the same tables.
+
+## Rules
+
+- Anything new for the HUD to show starts as a feed field, filled in
+  `HudFeeds.lua`. Then elements can draw it.
+- A feed holds only what the player may know: the sensor picture, not the
+  objects behind it.
+- Developer tools that no player sees, such as the sensor tuning panel, may
+  read the game directly.
