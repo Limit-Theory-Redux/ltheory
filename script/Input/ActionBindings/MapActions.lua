@@ -61,13 +61,13 @@ local MapActions = {
 
     ---@type ActionBinding
     PrevMode = ActionBinding({
-        label = "Map mode: previous", group = "Map",
+        label = "Menu: previous tab", group = "Map",
         keyboard = { Control.Single(Button.KeyboardQ) },
     }),
 
     ---@type ActionBinding
     NextMode = ActionBinding({
-        label = "Map mode: next", group = "Map",
+        label = "Menu: next tab", group = "Map",
         keyboard = { Control.Single(Button.KeyboardE) },
     }),
 

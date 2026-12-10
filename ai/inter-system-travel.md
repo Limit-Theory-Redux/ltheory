@@ -381,6 +381,17 @@ and the tolls, and the HUD shows the next gate. The autopilot flies it, the play
 controls between gates, and a gate's crossing always goes through the Jump order (its queue and
 access apply to the player too).
 
+What exists (`Modules/Travel/Managers/GalaxyRoute.lua`): a system selected on the map that is more
+than one jump away is reached by the fewest jumps through systems the player knows (located or
+better: they know where its gates are); the map draws that route and its menu offers "Jump there:
+N jumps". The autopilot flies through the first gate; each time the player comes out in the route's
+next system it flies on to the gate of the one after, until the last. Cancelling the autopilot (N,
+or the map's button) ends the journey; so does coming out anywhere off the route.
+
+The developer tools (`DevTools`) jump to any system without a gate: the map's menu on a selected
+system ("Dev: Jump there (no gate)") and the debug screen's "Jump to nearest war front". Tested by
+`Travel/RouteTest`.
+
 ---
 
 ## 5. The AI
