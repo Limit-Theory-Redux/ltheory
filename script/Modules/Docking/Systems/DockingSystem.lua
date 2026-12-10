@@ -6,6 +6,7 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Nav = require("Modules.Navigation")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Docking = require("Modules.Docking.Components")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 -- Design: doc/script/docking.md
 
@@ -137,18 +138,46 @@ function DockingSystem:countPorts(station)
     return free, #ports:getPorts()
 end
 
----Asks for the ship to dock at the station: it takes a free port and flies to it. With `evict`, at a
----station whose ports are all held, a docked ship that gives its port up (`setYieldRule`) is sent on
----its way: its port is taken at once when it leaves at once (a virtual ship), else on a later ask.
+---Takes the port of the ship farthest from the station among those still flying to one of its
+---ports: that ship's docking ends (it asks again later), and its port is free.
+---@param station Entity
+---@param ports DockingPortsComponent
+---@return integer|nil index The freed port, or nil when no ship is on its way
+function DockingSystem:bumpApproaching(station, ports)
+    local at = bodyOf(station):getPos()
+    local index, holder, farthest = nil, nil, -1
+    for i, port in ipairs(ports:getPorts()) do
+        local ship = port.occupant and alive(port.occupant)
+        local docking = ship and ship:get(Docking.Docking)
+        if docking and docking:getPhase() == Enums.DockingPhase.Approaching then
+            -- A virtual ship has no body in the scene: it is far off.
+            local body = bodyOf(ship)
+            local d = body and body:getPos():distance(at) or math.huge
+            if d > farthest then index, holder, farthest = i, ship, d end
+        end
+    end
+    if not holder then return nil end
+    Log.Debug("[Docking] %s gives up its port at %s", tostring(holder), tostring(station))
+    self:release(holder)
+    return index
+end
+
+---Asks for the ship to dock at the station: it takes a free port and flies to it. With `preempt`, at
+---a station whose ports are all held, the port of a ship still on its way to it is taken
+---(`bumpApproaching`). With `evict`, when none is, a docked ship that gives its port up
+---(`setYieldRule`) is sent on its way: its port is taken at once when it leaves at once (a virtual
+---ship), else on a later ask.
 ---@param ship Entity A ship that takes navigation orders
 ---@param station Entity A station with `DockingPortsComponent` and a rigid body
 ---@param evict boolean|nil Whether a docked ship that yields leaves for this one
+---@param preempt boolean|nil Whether this ship goes before ships still flying in
 ---@return boolean asked False when the station has no free port, or the ship docks already
-function DockingSystem:requestDock(ship, station, evict)
+function DockingSystem:requestDock(ship, station, evict, preempt)
     if ship:get(Docking.Docking) then return false end
     local ports = station:get(Docking.DockingPorts)
     if not ports or not bodyOf(station) then return false end
     local index = freePort(station, ports)
+    if not index and preempt then index = self:bumpApproaching(station, ports) end
     if not index and evict then
         self:evictFor(ship, station, ports)
         index = freePort(station, ports)
@@ -211,6 +240,9 @@ function DockingSystem:release(ship, docking)
     if not docking then return end
     self:dropOrder(docking)
     local phase = docking:getPhase()
+    if phase == Enums.DockingPhase.Docked or phase == Enums.DockingPhase.Leaving then
+        WorldEvents:report("Undocked", { ship = ship, station = alive(docking:getStation()) })
+    end
     if phase == Enums.DockingPhase.Entering or phase == Enums.DockingPhase.Docked or phase == Enums.DockingPhase.Leaving then
         self:freeBody(ship)
     end
@@ -219,6 +251,15 @@ function DockingSystem:release(ship, docking)
     local port = ports and ports:getPort(docking:getPort())
     if port and port.occupant == ship.id then port.occupant = nil end
     ship:remove(Docking.Docking)
+end
+
+---The ship comes to rest in its port.
+---@param ship Entity
+---@param docking DockingComponent
+---@param station Entity
+function DockingSystem:arrive(ship, docking, station)
+    docking:setPhase(Enums.DockingPhase.Docked)
+    WorldEvents:report("Docked", { ship = ship, station = station })
 end
 
 ---@param docking DockingComponent
@@ -472,7 +513,7 @@ function DockingSystem:updateDocking(ship, docking, dt)
             docking.order = nil
             self:holdBody(ship)
             if virtual(ship) then
-                docking:setPhase(Enums.DockingPhase.Docked)
+                self:arrive(ship, docking, station)
             else
                 self:beginGlide(ship, docking, station, Enums.DockingPhase.Entering)
             end
@@ -512,7 +553,7 @@ function DockingSystem:updateDocking(ship, docking, dt)
 
     if docking.progress >= 1 then
         if phase == Enums.DockingPhase.Entering then
-            docking:setPhase(Enums.DockingPhase.Docked)
+            self:arrive(ship, docking, station)
         else
             self:release(ship, docking)
         end

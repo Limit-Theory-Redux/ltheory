@@ -56,7 +56,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crossbeam::channel::Sender;
-use tracing::{error, warn};
+use tracing::{debug, error, warn};
 
 use crate::render::thread::ExecutorStats;
 use crate::render::{
@@ -77,6 +77,7 @@ mod pass;
 mod readback;
 mod shader;
 mod tex;
+mod warm;
 
 use bind::{CachedBg, Defaults, GroupLayout, GroupLayoutKey};
 use formats::*;
@@ -148,6 +149,16 @@ pub struct WgpuCommandExecutor {
     group_layouts: HashMap<GroupLayoutKey, Arc<GroupLayout>>,
     next_layout_id: u32,
     variants: HashMap<VariantKey, wgpu::RenderPipeline>,
+    /// Pipelines made ahead of their first draw (`PassCmd::WarmPipeline`), and the threads that make
+    /// them (made with the first warming).
+    pending_variants: HashMap<VariantKey, Arc<warm::WarmSlot>>,
+    warm_pool: Option<warm::WarmPool>,
+    /// The driver's cache of compiled pipelines, kept on disk (`SetPipelineCacheDir`), with the name
+    /// it goes by for this adapter and driver, and the pipelines made since it was last written.
+    pipeline_cache: Option<wgpu::PipelineCache>,
+    pipeline_cache_key: Option<String>,
+    pipeline_cache_file: Option<std::path::PathBuf>,
+    pipelines_unsaved: u32,
     /// Fragment modules with clamped outputs by `(shader, generation, mask)`.
     fs_clamped: HashMap<(ResourceId, u32, u32), wgpu::ShaderModule>,
     bg_cache: HashMap<Vec<u64>, CachedBg>,
@@ -156,6 +167,9 @@ pub struct WgpuCommandExecutor {
     defaults: Option<Defaults>,
     quad: Option<Quad>,
     warned: std::collections::HashSet<String>,
+    /// `LTHEORY_WGPU_FATAL`: an error the executor captures itself (a bind
+    /// group it could not make) panics too, as the uncaptured ones do.
+    fatal_errors: bool,
 
     // === Frame state (frame.rs) ===
     encoder: Option<wgpu::CommandEncoder>,
@@ -216,6 +230,7 @@ impl WgpuCommandExecutor {
     /// validation runs use, so nothing is silently ignored).
     pub fn with_device(device: wgpu::Device, queue: wgpu::Queue) -> Self {
         let fatal = std::env::var("LTHEORY_WGPU_FATAL").is_ok_and(|v| v != "0" && !v.is_empty());
+        let fatal_errors = fatal;
         device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
             if fatal {
                 panic!("wgpu error (LTHEORY_WGPU_FATAL): {error}");
@@ -243,6 +258,12 @@ impl WgpuCommandExecutor {
             group_layouts: HashMap::new(),
             next_layout_id: 1,
             variants: HashMap::new(),
+            pending_variants: HashMap::new(),
+            warm_pool: None,
+            pipeline_cache: None,
+            pipeline_cache_key: None,
+            pipeline_cache_file: None,
+            pipelines_unsaved: 0,
             fs_clamped: HashMap::new(),
             bg_cache: HashMap::new(),
             next_bg_serial: 1,
@@ -250,6 +271,7 @@ impl WgpuCommandExecutor {
             defaults: None,
             quad: None,
             warned: Default::default(),
+            fatal_errors,
             encoder: None,
             recorded: false,
             pass: None,
@@ -287,6 +309,89 @@ impl WgpuCommandExecutor {
         self.surface_config = Some(surface_config);
         self.surface_size = (width.max(1), height.max(1));
         self
+    }
+
+    /// The name the pipeline cache goes by for this adapter and driver (`wgpu::util::pipeline_cache_key`):
+    /// none where the backend keeps no such cache.
+    pub fn set_pipeline_cache_key(&mut self, key: Option<String>) {
+        self.pipeline_cache_key = key;
+    }
+
+    /// Opens the pipeline cache kept in `dir` (`SetPipelineCacheDir`): from its file when there is one
+    /// (a stale or foreign one is dropped by the driver), empty else. Only where the device has
+    /// `PIPELINE_CACHE`.
+    #[allow(unsafe_code)] // `create_pipeline_cache` takes the driver's data as it is (see SAFETY).
+    fn open_pipeline_cache(&mut self, dir: &str) {
+        let Some(key) = self.pipeline_cache_key.clone() else {
+            return;
+        };
+        if !self
+            .device
+            .features()
+            .contains(wgpu::Features::PIPELINE_CACHE)
+        {
+            return;
+        }
+        let file = std::path::Path::new(dir).join(key);
+        let data = std::fs::read(&file).ok();
+        // SAFETY: the data is what `get_data` wrote for this key (adapter and driver), or nothing;
+        // `fallback` makes the driver start empty when it does not accept it.
+        let cache = unsafe {
+            self.device
+                .create_pipeline_cache(&wgpu::PipelineCacheDescriptor {
+                    label: Some("phx-pipelines"),
+                    data: data.as_deref(),
+                    fallback: true,
+                })
+        };
+        tracing::info!(
+            "wgpu: pipeline cache {} ({} bytes read)",
+            file.display(),
+            data.map_or(0, |d| d.len())
+        );
+        self.pipeline_cache = Some(cache);
+        self.pipeline_cache_file = Some(file);
+    }
+
+    /// Writes the pipeline cache to its file (`open_pipeline_cache`), when there is one, through a file
+    /// beside it that then takes its place (a write cut short leaves the old one): off this thread, or
+    /// on it as the game ends (`wait`), when a thread of its own would not finish.
+    fn save_pipeline_cache(&mut self, wait: bool) {
+        let (Some(cache), Some(file)) = (&self.pipeline_cache, &self.pipeline_cache_file) else {
+            return;
+        };
+        self.pipelines_unsaved = 0;
+        let Some(data) = cache.get_data() else {
+            return;
+        };
+        let file = file.clone();
+        let write = move || {
+            let part = file.with_extension("part");
+            if let Err(e) =
+                std::fs::write(&part, &data).and_then(|()| std::fs::rename(&part, &file))
+            {
+                warn!(
+                    "wgpu: pipeline cache not written to {}: {e}",
+                    file.display()
+                );
+            }
+        };
+        if wait {
+            write();
+        } else if let Err(e) = std::thread::Builder::new()
+            .name("phx-pipeline-cache".into())
+            .spawn(write)
+        {
+            warn!("wgpu: no thread to write the pipeline cache: {e}");
+        }
+    }
+
+    /// Counts a pipeline made; the cache is written every so many of them.
+    fn pipeline_made(&mut self) {
+        self.pipelines_unsaved += 1;
+        if self.pipelines_unsaved >= 32 {
+            self.save_pipeline_cache(false);
+        }
     }
 
     /// Where `PacingFence` completions go once the GPU has really finished
@@ -365,8 +470,23 @@ impl WgpuCommandExecutor {
             TexFormat::Depth16 => (F::Depth16Unorm, 4),
             TexFormat::Depth24 => (F::Depth24Plus, 4),
             TexFormat::Depth32F => (F::Depth32Float, 4),
+            TexFormat::RG11B10F if self.rg11b10_renderable() => (F::Rg11b10Ufloat, 4),
+            TexFormat::RG11B10F => (F::Rgba16Float, 8),
         };
         (f, bpp)
+    }
+
+    /// Can `RG11B10F` textures be rendered to (`wanted_features`)? Without it
+    /// they are stored as RGBA16F, which can.
+    fn rg11b10_renderable(&self) -> bool {
+        self.features
+            .contains(wgpu::Features::RG11B10UFLOAT_RENDERABLE)
+    }
+
+    /// Does the texture of `desc` keep its packed `RG11B10F` texels as RGBA16F
+    /// ones (uploads and readbacks are converted)?
+    pub(super) fn rg11b10_in_f16(&self, desc: &TexDesc) -> bool {
+        desc.format == TexFormat::RG11B10F && !self.rg11b10_renderable()
     }
 
     /// Does the texture of `desc` keep its 32-bit floats as 16-bit ones?
@@ -639,7 +759,8 @@ impl WgpuCommandExecutor {
             RenderCommand::PacingFence { fence_id } => {
                 reply = self.cmd_pacing_fence(fence_id);
             }
-            RenderCommand::Shutdown => {}
+            RenderCommand::SetPipelineCacheDir { dir } => self.open_pipeline_cache(&dir),
+            RenderCommand::Shutdown => self.save_pipeline_cache(true),
         }
         reply
     }
@@ -869,6 +990,53 @@ mod tests {
             });
             assert_eq!(rx.recv().unwrap(), texels(level), "level {level}");
         }
+    }
+
+    /// A read past a texture's edge (the backbuffer still at its old size
+    /// while a capture asks for the new one) is refused with nothing read,
+    /// instead of a copy the device rejects; a read inside it still works.
+    #[test]
+    #[ignore = "needs a GPU adapter"]
+    fn a_read_past_the_edge_is_refused() {
+        let Some(mut ex) = headless() else {
+            eprintln!("no adapter, skipping");
+            return;
+        };
+        let read_region = |ex: &mut WgpuCommandExecutor, src, region| {
+            let (tx, rx) = crossbeam::channel::unbounded();
+            ex.execute(RenderCommand::ReadTextureSync {
+                src,
+                region,
+                format: TexFormat::RGBA8,
+                reply_tx: tx,
+            });
+            rx.recv().unwrap()
+        };
+        let desc = TexDesc::d2(4, 4, TexFormat::RGBA8);
+        ex.execute(RenderCommand::CreateTexture {
+            id: ResourceId(1),
+            desc: Box::new(desc),
+            data: None,
+        });
+        let texture = crate::render::ReadSource::Texture(ResourceId(1));
+        assert!(read_region(&mut ex, texture, TexRegion::rect(0, 0, 8, 8)).is_empty());
+        assert!(read_region(&mut ex, texture, TexRegion::rect(2, 0, 4, 4)).is_empty());
+        assert_eq!(
+            read_region(&mut ex, texture, TexRegion::rect(2, 2, 2, 2)).len(),
+            16
+        );
+
+        // The backbuffer has the size the executor was last resized to.
+        ex.execute(RenderCommand::Resize {
+            width: 2,
+            height: 2,
+        });
+        let backbuffer = crate::render::ReadSource::Backbuffer;
+        assert!(read_region(&mut ex, backbuffer, TexRegion::rect(0, 0, 4, 4)).is_empty());
+        assert_eq!(
+            read_region(&mut ex, backbuffer, TexRegion::rect(0, 0, 2, 2)).len(),
+            16
+        );
     }
 
     /// The convention of the module docs: a fullscreen pass writing its uv

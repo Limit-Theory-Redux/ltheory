@@ -43,28 +43,31 @@ local ORES = { Items.RawMaterials.IronOre, Items.Consumables.WaterIce, Items.Raw
 -- Stations are placed this many planet radii from the planet's centre, give or take, at this height.
 local STATION_RADII, STATION_RADII_SPREAD, HEIGHT_RADII = 3.0, 0.6, 1.2
 
----Adds a station kind's rates to `net`: per item, what it makes less what it uses, per second.
+---Adds a station kind's rates to `net`: per item, what it makes less what it uses, per second (its
+---`optional` lines left out: they run on what is brought, not on the chain).
 ---@param net table<integer, number>
 ---@param kind string
 local function addRates(net, kind)
     for _, recipe in ipairs(StationEconomies[kind].recipes) do
-        for _, stack in ipairs(recipe.inputs) do
-            net[stack.item.id] = (net[stack.item.id] or 0) - stack.count / recipe.duration
-        end
-        for _, stack in ipairs(recipe.outputs) do
-            net[stack.item.id] = (net[stack.item.id] or 0) + stack.count / recipe.duration
+        if not recipe.optional then
+            for _, stack in ipairs(recipe.inputs) do
+                net[stack.item.id] = (net[stack.item.id] or 0) - stack.count / recipe.duration
+            end
+            for _, stack in ipairs(recipe.outputs) do
+                net[stack.item.id] = (net[stack.item.id] or 0) + stack.count / recipe.duration
+            end
         end
     end
 end
 
----The producer kind that makes this item.
+---The producer kind that makes this item (by a line that isn't `optional`).
 ---@param itemId integer
 ---@return string|nil
 local function producerOf(itemId)
     for _, kind in ipairs(PRODUCERS) do
         for _, recipe in ipairs(StationEconomies[kind].recipes) do
             for _, stack in ipairs(recipe.outputs) do
-                if stack.item.id == itemId then return kind end
+                if stack.item.id == itemId and not recipe.optional then return kind end
             end
         end
     end
@@ -181,7 +184,9 @@ function EconomyPlanner.plan(economy, seed, planetCount, context)
     local used = {}
     for _, kind in ipairs(kinds) do
         for _, recipe in ipairs(StationEconomies[kind].recipes) do
-            for _, stack in ipairs(recipe.inputs) do used[stack.item.id] = true end
+            if not recipe.optional then
+                for _, stack in ipairs(recipe.inputs) do used[stack.item.id] = true end
+            end
         end
     end
     local ores = {}

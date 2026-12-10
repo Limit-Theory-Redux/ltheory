@@ -115,7 +115,11 @@ function PlayerSalvageSystem:onPreSim(e)
     self.untilScan = self.untilScan - dt
     if self.untilScan <= 0 then
         self.untilScan = self.scanS
-        self.inReach = self:scan(ship)
+        local reached = self:scan(ship)
+        if reached and reached ~= self.inReach then
+            require("Shared.Helpers.WorldEvents"):report("Examined", { by = ship, entity = reached })
+        end
+        self.inReach = reached
     end
     if self.cutting then self:cutStep(ship, dt) end
     self.profiler:stop()
@@ -160,6 +164,8 @@ function PlayerSalvageSystem:cutStep(ship, dt)
         if take > 0 then
             InventoryManager:add(inventory, itemId, take)
             self.lastItem = itemId
+            require("Shared.Helpers.WorldEvents"):report("Salvaged", { by = ship, entity = wreck, item = itemId, units = take })
+            require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "salvage" })
         end
     end
 end
@@ -180,8 +186,8 @@ function PlayerSalvageSystem:status(key)
     if not data then return "" end
     if self.cutting then
         if self.problem then return string.format("Salvaging %s  ·  %s", nameOf(wreck), self.problem) end
-        local item = self.lastItem and Items:getDefinition(self.lastItem)
-        return string.format("Salvaging %s  ·  %s  ·  %d%% left", nameOf(wreck), item and item.name or "...",
+        local item = self.lastItem and require("Modules.Player.Managers.PlayerTrade"):itemName(self.lastItem)
+        return string.format("Salvaging %s  ·  %s  ·  %d%% left", nameOf(wreck), item or "...",
             math.floor(data:getShareLeft() * 100 + 0.5))
     end
     local parts = 0

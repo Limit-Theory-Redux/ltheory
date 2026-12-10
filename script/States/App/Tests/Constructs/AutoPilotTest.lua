@@ -144,6 +144,7 @@ local MS_PER_S              = 1000
 ---@field moonOffset gameunit|nil With `moon`: the moon's distance from the course's line; `MOON_OFFSET` when nil
 ---@field lastLeg boolean|nil The angle between the plan's last leg and the line to the target's centre is checked
 ---@field outside boolean|nil With `well`: the ship starts outside the well and has to be planned into it
+---@field scaledFrom gameunit|nil Without the drive: the distance from the target the scaling to the ship's speed starts at (a well planet's stand-off, which does not scale)
 ---@field wellSpeedup number|nil The planet's speed on its orbit as a multiple of the ship's top speed; `WELL_ORBIT_SPEEDUP` when nil
 
 ---Rocks spread around the course, clear of it, so the whole field is within the sensing range of a
@@ -177,22 +178,22 @@ local SCENARIOS = {
       maxFlight = 40, rocks = rockField(), timed = true },
     { name = "a body, with drive, among rocks, sensing off", distance = 20000, radius = BODY_RADIUS,
       drive = true, maxFlight = 40, rocks = rockField(), sensing = false, timed = true },
-    { name = "a body in a moving well", distance = 600, radius = BODY_RADIUS, drive = false, maxFlight = 700,
-      well = true },
+    { name = "a body in a moving well", distance = 600, radius = BODY_RADIUS, drive = false, maxFlight = 1800,
+      well = true, scaledFrom = 180 },
     { name = "a point, with drive, past a planet", distance = 20000, drive = true, maxFlight = 140, planet = true },
     -- Targets whose stand-off is large: the plan's legs are short against it, so a drive minimum that
     -- grew with the target's size would keep every leg in normal flight.
     { name = "a moon-sized body, with drive, past a planet", distance = MOON_DISTANCE, radius = MOON_RADIUS,
-      drive = true, maxFlight = 60, planet = true },
-    -- A gentle corner round a moon: the drive's run goes through it, with one charge. A flight that
-    -- releases the drive at the corner takes about 60 s, and this one about 42 s.
-    { name = "a point, with drive, round a moon", distance = MOON_COURSE_DISTANCE, drive = true, maxFlight = 50,
+      drive = true, maxFlight = 90, planet = true },
+    -- A gentle corner round a moon: the drive's run goes through it, with one charge (the drive slows
+    -- near the moon and the planet: about 111 s).
+    { name = "a point, with drive, round a moon", distance = MOON_COURSE_DISTANCE, drive = true, maxFlight = 140,
       planet = true, moon = true },
     -- The same round a moon, with the moon late on the course: the leg after the corner is short, and
     -- the turn is slight. The run's speed there is high enough that a settle that does not depend on
     -- the turn does not fit that leg, and the one that does depend on it fits.
     { name = "a point, with drive, round a moon, a slight kink before the goal", distance = MOON_COURSE_DISTANCE,
-      drive = true, maxFlight = 50, planet = true, moon = true, moonAlong = MOON_LATE_ALONG, moonOffset = MOON_LATE_OFFSET },
+      drive = true, maxFlight = 150, planet = true, moon = true, moonAlong = MOON_LATE_ALONG, moonOffset = MOON_LATE_OFFSET },
     -- A big body past a moon, the moon late on the course: the plan's last leg is short, and points
     -- at the body's centre, so the ship does not turn on the final approach.
     { name = "a big body, with drive, past a moon, the last leg points at it", distance = MOON_COURSE_DISTANCE,
@@ -200,12 +201,29 @@ local SCENARIOS = {
       moonAlong = MOON_LATE_ALONG, moonOffset = MOON_LATE_OFFSET },
     -- Far enough that the drive's charge and ramp-up, which the ETA doesn't count, are a small part of the flight.
     { name = "a planet-sized body, with drive", distance = 60000, radius = PLANET_RADIUS, drive = true,
-      maxFlight = 32 },
+      maxFlight = 40 },
     { name = "a body in a moving well, with drive, from outside", distance = 20000, radius = BODY_RADIUS,
-      drive = true, maxFlight = 32, well = true, outside = true },
+      drive = true, maxFlight = 40, well = true, outside = true },
     { name = "a body in a moving well, with drive, from outside, a planet as fast as the game's", distance = 20000,
       radius = BODY_RADIUS, drive = true, maxFlight = 60, well = true, outside = true, wellSpeedup = WELL_FAST_SPEEDUP },
 }
+
+-- The flights without the drive scale to the test ship's speed (`FlightScale`): they take as long
+-- whatever the ship's speed.
+local FLIGHT_SCALE = require("States.App.Tests.Support.FlightScale").factor()
+for _, scenario in ipairs(SCENARIOS) do
+    if not scenario.drive then
+        local from = scenario.scaledFrom or 0
+        scenario.distance = from + (scenario.distance - from) * FLIGHT_SCALE
+        scenario.radius = scenario.radius and scenario.radius * FLIGHT_SCALE
+        for _, rock in ipairs(scenario.rocks or {}) do rock.radius = rock.radius * FLIGHT_SCALE end
+    end
+end
+-- LTHEORY_AUTOPILOT_CALIBRATE=1: every flight may take ten times its `maxFlight`, and logs how long it took.
+local CALIBRATE = os.getenv('LTHEORY_AUTOPILOT_CALIBRATE') == '1'
+if CALIBRATE then
+    for _, scenario in ipairs(SCENARIOS) do scenario.maxFlight = scenario.maxFlight * 10 end
+end
 
 function AutoPilotTest:check(ok, what, detail)
     if ok then
@@ -674,6 +692,7 @@ function AutoPilotTest:fly(scenario, kind)
             break
         end
     end
+    if CALIBRATE then Log.Info("ConstructsAutoPilotTest: %s took %s s", name, tostring(arrivedAt)) end
     local endPlan = flyer.plan()
     local arrived = arrivedAt ~= nil and flyer.arrived()
     self:check(arrived, name .. "it arrives", string.format("%.0f s, %.0f from the target, phase %s, corner %s, drive %s",

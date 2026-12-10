@@ -8,7 +8,10 @@ local CameraComponent    = require("Modules.Cameras.Components.CameraDataCompone
 local RigidBodyComponent = require("Modules.Physics.Components.RigidBodyComponent")
 local Cache              = require("Render.Cache")
 local Pipelines          = require("Render.Pipelines")
+local PipelineManifest   = require("Render.PipelineManifest")
+local Materials          = require("Shared.Registries.Materials")
 local FrameScheduler     = require("Shared.Tools.FrameScheduler")
+local UserSettings       = require("Shared.UserSettings")
 local ffi                = require("ffi")
 
 -- Pipeline states of the fullscreen passes (post-processing, lighting,
@@ -164,18 +167,8 @@ function RenderCoreSystem:registerVars()
     -- (PhotoModeSystem, CinematicDirector): while `active`, these replace or
     -- add to the settings. Like `motionFx`, kept apart from Config so nothing
     -- here ends up in the saved settings.
-    self.photoFx         = {
-        active    = false,
-        exposure  = 1.0,   -- multiplies the tonemap's exposure
-        grade     = nil,   -- an Enums.ColorGrades mode in place of the setting's, nil = the setting's
-        vignette  = nil,   -- the vignette's strength in place of the setting's, nil = the setting's
-        dof       = false, -- depth of field on
-        focus     = 100,   -- focus distance, world units
-        aperture  = 12,    -- blur at infinity, pixels of the screen
-        maxBlur   = 16,    -- the most blur, pixels of the screen
-        grain     = 0,     -- film grain strength, 0 = none
-        letterbox = 0,     -- the aspect ratio to crop to, 0 = none
-    }
+    self.photoFx         = {}
+    self:resetPhotoFx()
 
     -- A screenshot at a multiple of the window's resolution, saved after the
     -- next frame (`requestHiResShot`): { path, scale, done = fun(path)|nil }.
@@ -246,6 +239,114 @@ end
 ---@param enable boolean
 function RenderCoreSystem:setFrustumCulling(enable)
     self.settings.frustumCulling = enable
+end
+
+-- The post filters (`applyFilter`): warmed with the first frames, so the first that runs late (the
+-- travel drive's, the interference's) does not wait on its shaders.
+local FILTERS = { "aberration", "bloomcomposite", "colorgrade", "dither", "film", "fxaa", "interference",
+    "panini", "radialblur", "sharpen_cas", "tonemap", "tonemap_limittheory", "traveldrive", "vignette" }
+
+-- How many pipelines a frame sends to be made ahead (`warm`): their shaders load on this thread and
+-- the render thread prepares them, a little each.
+local WARM_PER_FRAME = 4
+-- The scene's passes by `currentPass`, as `warm` and `PipelineManifest` name them.
+local PASS_WHERE = {
+    [Enums.RenderingPasses.Opaque] = "opaque",
+    [Enums.RenderingPasses.Additive] = "additive",
+    [Enums.RenderingPasses.Alpha] = "alpha",
+}
+-- The scene pass a material of each blend mode draws in.
+local BLEND_WHERE = {
+    [BlendMode.Disabled] = "opaque",
+    [BlendMode.Additive] = "additive",
+    [BlendMode.Alpha] = "alpha",
+}
+
+---Has a pipeline made ahead of its first draw (`RenderPass:warmPipeline`): off the render thread, from
+---inside the pass it is drawn in, a few a frame (`WARM_PER_FRAME`), so the frame it is first drawn in
+---does not wait on its shaders' compile. For what is drawn rarely or late (an effect, a jump's lane, a
+---material whose meshes come later).
+---@param where string The pass it is drawn in: "opaque", "additive", "alpha" or "post" (a filter's)
+---@param shader Shader|string[] The shader, or its names { vs, fs } (`Cache.Shader` loads it when warmed)
+---@param state PipelineState As `Pipelines.get` takes it
+---@param meshes boolean|nil Mesh layout: made for the mesh draw its shader is made for
+function RenderCoreSystem:warm(where, shader, state, meshes)
+    local list = self:warmQueue()[where]
+    list[#list + 1] = { shader = shader, state = state, meshes = meshes }
+end
+
+---What is still to be made ahead (`warm`), by the pass it is drawn in; made with the post filters in it.
+---@return table<string, table[]>
+function RenderCoreSystem:warmQueue()
+    if not self.toWarm then
+        local post = {}
+        for i, name in ipairs(FILTERS) do
+            post[i] = { shader = { 'fullscreen_ndc', 'filter/' .. name }, state = FullscreenState }
+        end
+        self.toWarm = { opaque = {}, additive = {}, alpha = {}, post = post }
+    end
+    return self.toWarm
+end
+
+---What the renderer makes ahead from the start (the menu's frames draw through it): every material's
+---pipelines, and those the game ships and the scene's passes drew with in earlier runs
+---(`PipelineManifest`); and from here on it learns the ones it draws with, for the next. Once a run.
+function RenderCoreSystem:warmLearned()
+    if self.learnedWarmed then return end
+    self.learnedWarmed = true
+    Materials.each(function(materialType)
+        local where = BLEND_WHERE[materialType.state.blend]
+        if where then self:warm(where, materialType.shader, materialType.state, true) end
+    end)
+    local learned = PipelineManifest.load()
+    for _, entry in ipairs(learned) do
+        local vertex = entry.state.vertex
+        self:warm(entry.where, { entry.vs, entry.fs }, entry.state, vertex == nil or vertex == VertexLayout.Mesh)
+    end
+    Log.Debug("RenderCoreSystem: warming %d pipelines learned in earlier runs", #learned)
+    Pipelines.onCreate = function(shader, state)
+        local where = PASS_WHERE[self.currentPass]
+        if where then PipelineManifest.record(where, shader, state) end
+    end
+end
+
+---Starts the warming (`warm`) of what is drawn in the pass `where`, from inside `pass`, as many as
+---this frame has left (`WARM_PER_FRAME`).
+---@param where string
+---@param pass RenderPass
+function RenderCoreSystem:warmIn(where, pass)
+    local list = self:warmQueue()[where]
+    while #list > 0 and self.warmLeft > 0 do
+        local w = list[#list]
+        list[#list] = nil
+        self.warmLeft = self.warmLeft - 1
+        local shader = w.shader
+        if type(shader) == "table" then
+            local ok, loaded = pcall(Cache.Shader, shader[1], shader[2])
+            shader = ok and loaded or nil
+        end
+        if shader then
+            local pipeline = Pipelines.get(shader, w.state)
+            if w.meshes then pass:warmPipelineMeshes(pipeline) else pass:warmPipeline(pipeline) end
+        end
+    end
+end
+
+---Starts the warming of the post filters and what else is drawn in their passes (`warm`'s "post"), in a
+---pass of their own as `applyFilter` opens it.
+function RenderCoreSystem:warmPost()
+    if #self:warmQueue().post == 0 or self.warmLeft <= 0 then return end
+    local pass = Renderer:beginPass(self:colorPassDesc('Post.Warm', self.buffers[Enums.BufferName.buffer1],
+        self.level or 0, false))
+    self:warmIn("post", pass)
+    pass:finish()
+end
+
+---Draws only the entities in `ids` (a set of entity ids), or everything again with nil: a scene of its
+---own over a world that is being built (a jump's lane, `Modules/Travel/Managers/LaneScene`).
+---@param ids table<integer, boolean>|nil
+function RenderCoreSystem:setOnly(ids)
+    self.only = ids
 end
 
 ---@return { culled: integer, submitted: integer, visible: integer }
@@ -378,7 +479,7 @@ function RenderCoreSystem:render(data)
     CameraManager:updateProjectionMatrix(self.resX, self.resY)
     CameraManager:beginDraw()
     -- The haze's strength the shaders read (Settings > Graphics > Space Haze)
-    local haze = tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
+    local haze = self.spaceHazeOverride or tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
     Renderer:setSpaceHaze(Math.Clamp(haze, 0, 2))
 
     -- Refresh the generic ECS light snapshot once per frame. All render passes
@@ -387,6 +488,8 @@ function RenderCoreSystem:render(data)
 
     -- Collect what the scene passes draw once (each pass submits its bucket).
     self:buildPassLists()
+    -- What this frame sends to be made ahead (`warm`).
+    self.warmLeft = WARM_PER_FRAME
 
     -- No fog until the deferred lighting fills the froxel grid (include/fog)
     Renderer:setFogGrid(self:noFogGrid())
@@ -399,6 +502,7 @@ function RenderCoreSystem:render(data)
     do
         local pass = self:beginScenePass(self.currentPass)
         self:renderInOrder(pass, BlendMode.Disabled)
+        self:warmIn("opaque", pass)
         pass:finish()
     end
     Profiler.End() -- Render.Opaque
@@ -416,6 +520,7 @@ function RenderCoreSystem:render(data)
     do
         local pass = self:beginScenePass(self.currentPass)
         self:renderInOrder(pass, BlendMode.Additive)
+        self:warmIn("additive", pass)
         pass:finish()
     end
     Profiler.End() -- Render.Additive
@@ -426,6 +531,7 @@ function RenderCoreSystem:render(data)
     do
         local pass = self:beginScenePass(self.currentPass)
         self:renderInOrder(pass, BlendMode.Alpha)
+        self:warmIn("alpha", pass)
         pass:finish()
     end
     Profiler.End() -- Render.Alpha
@@ -481,6 +587,11 @@ function RenderCoreSystem:render(data)
     end
     Profiler.End() -- Render.UI.Composite
 
+    -- The Panini projection: the scene as the screen shows it, before the screen-space effects
+    Profiler.Begin('Render.Post.Panini')
+    self:panini()
+    Profiler.End()
+
     -- Post-processing chain
     Profiler.Begin('Render.Post.Downsample')
     self:downsampleForPost()
@@ -534,6 +645,9 @@ function RenderCoreSystem:render(data)
     Profiler.Begin('Render.Post.Film')
     self:film()
     Profiler.End()
+
+    self:warmPost()
+    PipelineManifest.saveIfDue(Engine:getTime())
 
     Profiler.Begin('Render.Present')
     local win = Window:size()
@@ -711,8 +825,11 @@ function RenderCoreSystem:buildPassLists()
     self.shadowCasters.n = 0
     self.shadowFns.n = 0
 
+    local only = self.only
     for entity, rend in Registry:view(RenderComp) do
         if not rend:isVisible() then goto next_entity end
+        -- A scene drawn alone (a jump's lane): only its entities.
+        if only and not only[entity.id] then goto next_entity end
 
         if rend:getRenderFn() then
             local n = passRenderFns.n + 1
@@ -1397,11 +1514,14 @@ function RenderCoreSystem:fogAtlases()
     return atlases
 end
 
---- The fog's quality (Config.render.spaceLight.fog.qualities, by `quality` or LTHEORY_FOG_QUALITY).
----@return table { grid, halfRate, detail }
+--- The fog's quality (Config.render.spaceLight.fog.qualities): LTHEORY_FOG_QUALITY's, else the
+--- Volumetric Quality setting's, else the config's `quality`.
+---@return table { grid, halfRate, detail, detailScale, detailSparse }
 function RenderCoreSystem:fogQuality()
     local fog = Config.render.spaceLight.fog
-    return fog.qualities[os.getenv('LTHEORY_FOG_QUALITY') or fog.quality] or fog.qualities.high
+    local setting = UserSettings.volumeQualities[GameState.render.volumeQuality or 0]
+    local name = os.getenv('LTHEORY_FOG_QUALITY') or (setting and setting.quality) or fog.quality
+    return fog.qualities[name] or fog.qualities[fog.quality]
 end
 
 --- The fog's tiling noise volume (fragment/gen/fog_noise: smooth, ridged, billowed and a second
@@ -1540,22 +1660,32 @@ function RenderCoreSystem:packStorms(p, eye)
     p.time = Engine:getTime() % 1000
 end
 
---- The detail's targets at the downsampled resolution: this frame's (`dsBuffer0`, free until bloom)
---- with the distance each texel's detail lies at, and the accumulated detail twice over (each
---- frame's resolve blends with the frame before).
+-- The pixel of each 2x2 a sparse detail march takes, frame by frame (each in turn, diagonals apart)
+local SPARSE_ORDER = { { 0, 0 }, { 1, 1 }, { 1, 0 }, { 0, 1 } }
+
+--- The detail's targets, at the fog quality's `detailScale` (the screen's pixels across one of
+--- theirs): this frame's march (with `detailSparse` one texel per 2x2 of them) with the distance
+--- each texel's detail lies at, and the accumulated detail twice over (each frame's resolve blends
+--- with the frame before).
 ---@return table
 function RenderCoreSystem:fogDetailTargets()
-    local w, h = self.dsResX, self.dsResY
+    local quality = self:fogQuality()
+    local scale = quality.detailScale or self.settings.downSampleRate
+    local w, h = math.ceil(self.resX / scale), math.ceil(self.resY / scale)
+    local sparse = quality.detailSparse == true
     local t = self.fogDetailTex
-    if t and t.w == w and t.h == h then return t end
-    t = { w = w, h = h, frame = 0, fresh = true,
-        dist = Tex2D.Create(w, h, TexFormat.R32F),
+    if t and t.w == w and t.h == h and t.sparse == sparse then return t end
+    local mw, mh = w, h
+    if sparse then mw, mh = math.ceil(w / 2), math.ceil(h / 2) end
+    t = { w = w, h = h, sparse = sparse, frame = 0, fresh = true,
+        march = Tex2D.Create(mw, mh, TexFormat.RGBA16F),
+        dist = Tex2D.Create(mw, mh, TexFormat.R32F),
         history = { Tex2D.Create(w, h, TexFormat.RGBA16F), Tex2D.Create(w, h, TexFormat.RGBA16F) } }
     self.fogDetailTex = t
     return t
 end
 
---- The nebulae's and the storms' detail at the downsampled resolution (light/fog_detail): what the
+--- The nebulae's and the storms' detail at the fog quality's resolution (light/fog_detail): what the
 --- froxel grid can't hold of them (their filaments, rims, lanes and wisps), with the backdrop's
 --- terms from the grid's `sky` atlas, for the composite. Each frame marches at another depth
 --- in each step; light/fog_detail_resolve blends it with the frame before (reprojected, kept to
@@ -1568,16 +1698,16 @@ end
 function RenderCoreSystem:fogDetail(depth, sky, eye)
     local targets = self:fogDetailTargets()
     targets.frame = targets.frame + 1
-    local current = self.buffers[Enums.BufferName.dsBuffer0]
+    local current = targets.march
     local light = self.directionalLights and self.directionalLights[1]
 
     -- 1. This frame's detail, and how far away it lies
-    local desc = targets.marchTarget == current and targets.marchDesc
+    local desc = targets.marchDesc
     if not desc then
         desc = RenderPassDesc.Create('Fog.detail')
         desc:color(0, current:mipView(0), LoadOp.Clear, 0, 0, 0, 1)
         desc:color(1, targets.dist:mipView(0), LoadOp.Clear, 0, 0, 0, 0)
-        targets.marchDesc, targets.marchTarget = desc, current
+        targets.marchDesc = desc
     end
     local pass = Renderer:beginPass(desc)
     local shader = Cache.Shader('fullscreen_ray', 'light/fog_detail')
@@ -1591,8 +1721,14 @@ function RenderCoreSystem:fogDetail(depth, sky, eye)
     p.steps = self:fogQuality().detail or 0
     local atlases = self.fogAtlas
     p.grid.x, p.grid.y = atlases.x, atlases.y
-    -- Where along each step this frame marches (golden-ratio steps)
-    p.grid.z = (targets.frame * 0.6180339887) % 1.0
+    -- The frame, for where along each step it marches; the detail's pixels down, for their size
+    p.grid.z = targets.frame % 64
+    p.grid.w = targets.h
+    -- Sparsely, the pixel of each 2x2 marched this frame
+    local sub = SPARSE_ORDER[targets.frame % 4 + 1]
+    local sx, sy = 0, 0
+    if targets.sparse then sx, sy = (sub[1] - 0.5) * 0.5, (sub[2] - 0.5) * 0.5 end
+    p.sparse.x, p.sparse.y, p.sparse.z, p.sparse.w = sx, sy, targets.sparse and 1 or 0, 0
     packOccluders(p, light and light.occluders)
     self:packNebulae(p, eye)
     self:packStorms(p, eye)
@@ -1617,6 +1753,7 @@ function RenderCoreSystem:fogDetail(depth, sky, eye)
         keep = packed.keep > 0 and Config.render.spaceLight.fog.detailHistory or 0
     end
     p.eyeMove.w = keep
+    p.sparse.x, p.sparse.y, p.sparse.z, p.sparse.w = sub[1], sub[2], targets.sparse and 1 or 0, 0
     pass:drawFullscreen()
     pass:finish()
     targets.fresh = false
@@ -1733,12 +1870,14 @@ local function travelNoise(self)
     return tex
 end
 
---- The quality the travel drive's gas is drawn at (Config.render.travelFx.sheath.volume.qualities,
---- by `quality` or LTHEORY_GAS_QUALITY).
+--- The quality the travel drive's gas is drawn at (Config.render.travelFx.sheath.volume.qualities):
+--- LTHEORY_GAS_QUALITY's, else the Volumetric Quality setting's, else the config's `quality`.
 ---@return table
 function RenderCoreSystem:travelVolumeQuality()
     local volume = Config.render.travelFx.sheath.volume
-    return volume.qualities[os.getenv('LTHEORY_GAS_QUALITY') or volume.quality] or volume.qualities.high
+    local setting = UserSettings.volumeQualities[GameState.render.volumeQuality or 0]
+    return volume.qualities[os.getenv('LTHEORY_GAS_QUALITY') or ''] or volume.qualities[setting and setting.quality or '']
+        or volume.qualities[volume.quality] or volume.qualities.high
 end
 
 --- The travel drive's glow round the ships under way (`travelVolumes`): marched at a share of the
@@ -1867,7 +2006,7 @@ function RenderCoreSystem:godRays()
     -- Nothing to do unless the star is near the screen (the shaders' godRayFade:
     -- in front of the camera and within half a screen of its edge)
     local toStar = Vec3f(-light.dir.x, -light.dir.y, -light.dir.z)
-    local ndcX, ndcY, along = CameraManager:projectDirection(toStar, self.resX / self.resY)
+    local ndcX, ndcY, along = CameraManager:projectDirection(toStar, self.resX / self.resY, true)
     if along < 0.05 or math.max(math.abs(ndcX), math.abs(ndcY)) >= 2 then return end
 
     local raysBuf = self.buffers[Enums.BufferName.dsBuffer1]
@@ -1939,6 +2078,25 @@ function RenderCoreSystem:blur(dst, src, dx, dy, radius, variance)
     p.radius = radius
     pass:drawFullscreen()
     pass:finish()
+end
+
+---The Panini projection (`CameraManager:getPanini`, `Shared/Helpers/PaniniProjection`): each pixel
+---of the screen from where its direction lands in the frame the scene was drawn into, at its full
+---(supersampled) size. Nothing when it is off.
+function RenderCoreSystem:panini()
+    local p = CameraManager:getPanini()
+    if not p then return end
+    local shader = Cache.Shader('fullscreen_ndc', 'filter/panini')
+    local pass = Renderer:beginPass(self:colorPassDesc('Post.panini', self.buffers[Enums.BufferName.buffer2], 0, false))
+    pass:setPipeline(Pipelines.get(shader, FullscreenState))
+    pass:setInputs(self.buffers[Enums.BufferName.buffer0]:mipView(0), Samplers.LinearClamp)
+    local params = allocParams(pass, shader, 'panini')
+    params.extents.x, params.extents.y = p.ex, p.ey
+    params.distance, params.scale = p.distance, p.scale
+    pass:drawFullscreen()
+    pass:finish()
+    self.buffers[Enums.BufferName.buffer0], self.buffers[Enums.BufferName.buffer2] =
+        self.buffers[Enums.BufferName.buffer2], self.buffers[Enums.BufferName.buffer0]
 end
 
 function RenderCoreSystem:fxaa()
@@ -2247,7 +2405,9 @@ end
 function RenderCoreSystem:aberration()
     local settings = self.postSettings.aberration
     local fx = self.motionFx
-    local strength = math.min(1, (settings.enable and settings.strength or 0) + fx.aberration)
+    local base = settings.enable and settings.strength or 0
+    if self.photoFx.active and self.photoFx.aberration then base = self.photoFx.aberration end
+    local strength = math.min(1, base + fx.aberration)
     if strength <= 0 then return end
     self:applyFilter('aberration', function(p)
         p.strength = strength
@@ -2264,21 +2424,26 @@ function RenderCoreSystem:dither()
 end
 
 function RenderCoreSystem:colorgrade()
-    if not self.postSettings.colorgrade.enable then return end
-
     local settings = self.postSettings.colorgrade
+    local photo = self.photoFx.active and self.photoFx or nil
+    -- A photo's grade applies even with the setting's off
+    if not settings.enable and not (photo and photo.grade) then return end
+
     local mode = settings.mode
-    if self.photoFx.active and self.photoFx.grade then mode = self.photoFx.grade end
+    if photo and photo.grade then mode = photo.grade end
+    local saturation = photo and photo.saturation or settings.saturation
+    local contrast = photo and photo.contrast or settings.contrast
+    local temperature = photo and photo.temperature or settings.temperature
 
     local modeId = COLOR_GRADE_IDS[mode] or 0
 
     self:applyFilter('colorgrade', function(p)
         p.mode = modeId
         p.preExposure = settings.preExposure
-        p.temperature = settings.temperature
+        p.temperature = temperature
         p.tint = settings.tint
-        p.saturation = settings.saturation
-        p.contrast = settings.contrast
+        p.saturation = saturation
+        p.contrast = contrast
         p.brightness = settings.brightness
         p.vibrance = settings.vibrance
         p.lift.x, p.lift.y, p.lift.z = settings.lift[1], settings.lift[2], settings.lift[3]
@@ -2327,10 +2492,29 @@ function RenderCoreSystem:film()
 end
 
 --- The look of photos and cinematic shots on top of the post settings: a
---- table its owner changes in place (see `registerVars` for the fields).
+--- table its owner changes in place (see `resetPhotoFx` for the fields).
 ---@return table
 function RenderCoreSystem:getPhotoFx()
     return self.photoFx
+end
+
+--- Turns the photo look off and back to its defaults: nothing in place of the settings.
+function RenderCoreSystem:resetPhotoFx()
+    local fx = self.photoFx
+    fx.active      = false
+    fx.exposure    = 1.0   -- multiplies the tonemap's exposure
+    fx.grade       = nil   -- an Enums.ColorGrades mode in place of the setting's, nil = the setting's
+    fx.vignette    = nil   -- the vignette's strength in place of the setting's, nil = the setting's
+    fx.saturation  = nil   -- the colour grade's saturation (0..2) in place of the setting's
+    fx.contrast    = nil   -- the colour grade's contrast (0..2) in place of the setting's
+    fx.temperature = nil   -- the colour grade's temperature (-1 blue .. 1 orange) in place of the setting's
+    fx.aberration  = nil   -- the chromatic aberration's strength (0..1) in place of the setting's
+    fx.dof         = false -- depth of field on
+    fx.focus       = 100   -- focus distance, world units
+    fx.aperture    = 12    -- blur at infinity, pixels of the screen
+    fx.maxBlur     = 16    -- the most blur, pixels of the screen
+    fx.grain       = 0     -- film grain strength, 0 = none
+    fx.letterbox   = 0     -- the aspect ratio to crop to (wider: bars above and below, narrower: at the sides), 0 = none
 end
 
 --- Save the next frame at `scale` times the window's resolution to `path`

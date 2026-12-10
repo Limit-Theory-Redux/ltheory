@@ -246,6 +246,35 @@ impl RenderPass {
         r.pass_record("setPipeline", PassCmd::SetPipeline(PipelineId(pipeline)));
     }
 
+    /// Starts making `pipeline` for this pass's attachments off the render thread, drawing nothing:
+    /// its shaders compile meanwhile, so a later draw with it in a pass like this one does not wait
+    /// on them (or waits only for what is left). For a pipeline that is drawn rarely and late (an
+    /// effect's), warmed early. Pipelines of the fullscreen, `Imm2D` and `Imm3D` layouts (a mesh
+    /// pipeline: `warm_pipeline_meshes`).
+    pub fn warm_pipeline(&self, r: &mut Renderer, pipeline: u32) {
+        self.check(r, "warmPipeline");
+        r.pass_record(
+            "warmPipeline",
+            PassCmd::WarmPipeline {
+                pipeline: PipelineId(pipeline),
+                meshes: false,
+            },
+        );
+    }
+
+    /// `warm_pipeline` for a pipeline of the mesh layout: made for each vertex format of the meshes
+    /// there are (a material's pipeline, before a mesh of it is first drawn).
+    pub fn warm_pipeline_meshes(&self, r: &mut Renderer, pipeline: u32) {
+        self.check(r, "warmPipelineMeshes");
+        r.pass_record(
+            "warmPipelineMeshes",
+            PassCmd::WarmPipeline {
+                pipeline: PipelineId(pipeline),
+                meshes: true,
+            },
+        );
+    }
+
     /// Stage pass input `slot` (0..3, group 3: texture units 12..15). All
     /// staged inputs are bound together before the next draw.
     pub fn set_input(&self, r: &mut Renderer, slot: i32, view: &TexView, sampler: u32) {

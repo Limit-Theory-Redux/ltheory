@@ -236,7 +236,7 @@ local fromDropdown = Dropdown {
 local switcherArgs = {
     x = FIELD_X, y = 0,
     toolTip = function()
-        return switcherRoom() and "On the quick switcher: hold H in flight for a wheel of its modes."
+        return switcherRoom() and "On the quick switcher: hold X in flight for a wheel of its modes."
             or "The quick switcher holds " .. HudProfile.MAX_SWITCHER .. " modes: take one off it first."
     end,
     enabled = switcherRoom,
@@ -279,7 +279,7 @@ end
 local function renderSwitcher(ctx, y)
     label(ctx, LEFT, y, "Quick switcher", 26)
     renderAt(switcherBox, switcherArgs, y, ctx)
-    local text = switcherRoom() and "On the wheel (hold H in flight)"
+    local text = switcherRoom() and "On the wheel (hold X in flight)"
         or "The wheel is full: " .. HudProfile.MAX_SWITCHER .. " modes"
     label(ctx, FIELD_X + 52, y, text, 22, switcherRoom() and C.text or C.dim)
 end

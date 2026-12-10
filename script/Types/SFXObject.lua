@@ -14,6 +14,8 @@ function SFXObject:create(arg)
     local object = {}
     object.name = arg.name
     object.path = Config.paths.soundEffects .. arg.path
+    -- Nil if the file cannot be loaded (the engine logs why); the object then
+    -- plays nothing, so the sound tables keep every entry.
     object.sound = Sound.Load(object.path, arg.isLooping)
     object.volume = arg.volume
     object.last_created = TimeStamp.Now()
@@ -25,7 +27,7 @@ end
 ---@param volume number|nil default: the volume it was created with
 ---@param pos Position|nil plays in 3D at this position
 function SFXObject:play(volume, pos)
-    if self.last_created:getElapsed() > 0.05 then
+    if self.sound and self.last_created:getElapsed() > 0.05 then
         local vol = (volume or self.volume)
             * (GameState.audio.effectsVolume or 1) * (GameState.audio.masterVolume or 1)
 

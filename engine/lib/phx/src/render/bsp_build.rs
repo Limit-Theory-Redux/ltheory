@@ -224,7 +224,7 @@ impl BspBuild {
             /* Note that the flags set by these additional splitting steps will be
              * transferred to the resulting pieces if the polygon is ever split. This
              * is currently necessary because if the cut is chosen but this polygon
-             * can't be split safely (produces degenerate or tiny polgons, see
+             * can't be split safely (produces degenerate or tiny polygons, see
              * Polygon_SplitSafe) we create 2 new 'split' polygons that are actually
              * the full polygon and send it to both sides of the plane. We might be
              * able to remove this for slightly better splitting (e.g. ending up with

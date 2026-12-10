@@ -15,6 +15,7 @@ local TravelDriveSystem     = require("Modules.Constructs.Systems.TravelDriveSys
 local ShipFlightSystem      = require("Modules.Constructs.Systems.ShipFlightSystem")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local FlightProfileHelper   = require("Shared.Helpers.FlightProfileHelper")
+local TravelDriveMath       = require("Shared.Helpers.TravelDriveMath")
 
 ---@class PhysicsGravityWellTest: Application
 local GravityWellTest = Subclass("PhysicsGravityWellTest", Application)
@@ -146,22 +147,35 @@ function GravityWellTest:checkZoneTables()
     end
 end
 
+---The Solo's profile, and the height over a body its drive cap covers in one braking time.
+local function soloRamp()
+    local profile = FlightProfileRegistry:get(Enums.FlightProfile.Solo)
+    return profile, TravelDriveMath.rampLength(Config.game.travelDrive.rampDownSpeed, profile.linearDrag, profile.maxSpeed)
+end
+
+-- The bodies are unit spheres.
+local BODY_RADIUS = 1
+
 function GravityWellTest:checkDriveCaps()
     local cfg = Config.game.travelDrive.maxSpeedByZone
     local Zone = Enums.GravityWellZone
-    local function capAt(x) return GravityWellSystem:getMaxDriveSpeedAt(Position(x, 0, 0)) end
+    local profile, ramp = soloRamp()
+    local function capAt(x) return GravityWellSystem:getMaxDriveSpeedAt(Position(x, 0, 0), profile) end
+    local openCap = cfg[Zone.OpenSpace]
 
-    self:check(near(capAt(OPEN_X), cfg[Zone.OpenSpace]), "far from every body the cap is the open-space cap")
-    self:check(near(capAt(MOON_X), cfg[Zone.Moon]), "at a moon the cap is the moon's minimum")
-    self:check(near(capAt(STAR_X), cfg[Zone.Star]), "at a star the cap is the star's minimum")
+    self:check(near(capAt(MOON_X + BODY_RADIUS), cfg[Zone.Moon]), "at a moon's surface the cap is the moon's")
+    self:check(near(capAt(STAR_X), cfg[Zone.Star]), "inside a star the cap is the star's")
+    -- Above the bodies, the cap is the height over the nearest one's surface in braking lengths.
+    local height = OPEN_X - MOON_X - BODY_RADIUS
+    self:check(near(capAt(OPEN_X), math.min(openCap, height / ramp)), "far out the cap grows with the height",
+        capAt(OPEN_X) .. " vs " .. height / ramp)
+    self:check(capAt(OPEN_X) > capAt(IN_PLANET_X) and capAt(IN_PLANET_X) > capAt(IN_MOON_X),
+        "the nearer a body, the lower the cap")
 
-    -- Between the planet and the moon both bodies reduce the cap; the lower one applies.
+    -- Near the planet and the moon both bodies cap the drive; the lower one applies.
     local x = 1015
-    local planetT = (x - PLANET_X) / (PLANET_ZONE * 2)
-    local planetCap, openCap = cfg[Zone.Planet], cfg[Zone.OpenSpace]
-    local expected = planetCap + (openCap - planetCap) * planetT * planetT
-    self:check(near(capAt(x), expected), "where influences overlap the lowest cap applies",
-        capAt(x) .. " vs " .. expected)
+    local expected = math.max(cfg[Zone.Moon], (x - MOON_X - BODY_RADIUS) / ramp)
+    self:check(near(capAt(x), expected), "where two bodies are near the lower cap applies", capAt(x) .. " vs " .. expected)
 end
 
 ---Step until `done()` holds; false if it still doesn't after `MAX_DRIVE_STEPS`.
@@ -180,12 +194,12 @@ function GravityWellTest:checkDrivesUseOwnCaps()
     inMoon.drive:setState("active")
     inOpen.drive:setState("active")
 
-    -- The moon's influence reaches twice its zone radius; the cap rises with the square of the distance.
-    local moonT = math.abs(IN_MOON_X - MOON_X) / (MOON_ZONE * 2)
+    -- Each ship's cap is its height over the nearest body in braking lengths.
     local Zone = Enums.GravityWellZone
-    local openCap = cfg[Zone.OpenSpace]
-    local moonCap = cfg[Zone.Moon] + (openCap - cfg[Zone.Moon]) * moonT * moonT
-    self:check(moonCap < cfg[Zone.Planet] and moonCap < openCap, "the test ship's cap is set by the moon")
+    local _, ramp = soloRamp()
+    local moonCap = math.max(cfg[Zone.Moon], (math.abs(IN_MOON_X - MOON_X) - BODY_RADIUS) / ramp)
+    local openCap = math.min(cfg[Zone.OpenSpace], (OPEN_X - MOON_X - BODY_RADIUS) / ramp)
+    self:check(moonCap < openCap, "the test ship near the moon has the lower cap")
 
     local reached = self:stepUntil(function()
         return near(inMoon.drive:getCurrentMult(), moonCap) and near(inOpen.drive:getCurrentMult(), openCap)

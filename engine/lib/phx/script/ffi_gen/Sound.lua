@@ -21,6 +21,7 @@ function Loader.defineType()
             Sound* Sound_Load        (cstr path, bool isLooping);
             float  Sound_GetDuration (Sound const*);
             cstr   Sound_GetPath     (Sound const*);
+            bool   Sound_IsStreaming (Sound const*);
         ]]
     end
 
@@ -42,6 +43,7 @@ function Loader.defineType()
             __index = {
                 getDuration = libphx.Sound_GetDuration,
                 getPath     = libphx.Sound_GetPath,
+                isStreaming = libphx.Sound_IsStreaming,
             },
         }
 

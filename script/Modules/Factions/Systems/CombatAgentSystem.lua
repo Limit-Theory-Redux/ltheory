@@ -172,25 +172,47 @@ local function seniority(ship)
     return career:getExperience("patrol") * 2 + career:getExperience("trade") + career:getExperience("mining")
 end
 
----Puts a patrolling ship in the wing of the station it guards: it starts the wing, or takes the
----first slot behind the leader whose captain is less senior than its own (the leader keeps the lead).
+-- How a size class ranks in a wing: the larger hull leads.
+local SIZE_RANK = { small = 1, medium = 2, large = 3, capital = 4 }
+
+---A ship's size class's rank (`SIZE_RANK`).
+---@param ship Entity
+---@return integer
+local function sizeRank(ship)
+    local targetable = ship:get(require("Modules.Constructs.Components").Targetable)
+    return SIZE_RANK[targetable and targetable:getSizeClass() or "small"] or 1
+end
+
+---Puts a patrolling ship in its wing (the station's it guards, or its battle group's, `wingKey`): it
+---starts the wing, takes the lead from a leader of a smaller hull, or takes the first slot behind the
+---leader of a smaller hull or with a less senior captain than its own (the leader keeps the lead
+---among equals). So a capital ship leads, its escorts after it, the fighters last.
 ---@param ship Entity
 ---@param agent CombatAgentComponent
 function CombatAgentSystem:joinWing(ship, agent)
     self.wings = self.wings or {}
-    local wing = self.wings[agent.postId]
+    local key = agent.wingKey or agent.postId
+    local wing = self.wings[key]
     if wing and not Registry:hasEntity(wing) then wing = nil end
     if wing and FormationSystem:formationOf(ship) == wing then return end
     if not wing then
-        self.wings[agent.postId] = FormationSystem:create("Wedge", { ship })
+        self.wings[key] = FormationSystem:create("Wedge", { ship })
         Log.Debug("[CombatAgent] %s leads the wing guarding %d", tostring(ship), agent.postId)
         return
     end
     local members = wing:get(require("Modules.Formations.Components").Formation):getMembers()
-    local mine, slot = seniority(ship), #members + 1
-    for i = 2, #members do
-        local other = alive(members[i])
-        if other and seniority(other) < mine then slot = i break end
+    local size, mine, slot = sizeRank(ship), seniority(ship), #members + 1
+    local leader = alive(members[1])
+    if leader and sizeRank(leader) < size then
+        slot = 1
+    else
+        for i = 2, #members do
+            local other = alive(members[i])
+            if other then
+                local otherSize = sizeRank(other)
+                if otherSize < size or (otherSize == size and seniority(other) < mine) then slot = i break end
+            end
+        end
     end
     FormationSystem:join(wing, ship, slot)
     Log.Debug("[CombatAgent] %s joins the wing guarding %d in slot %d", tostring(ship), agent.postId, slot)

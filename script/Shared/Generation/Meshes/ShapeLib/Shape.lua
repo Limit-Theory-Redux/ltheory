@@ -16,7 +16,7 @@ Shape.__index  = Shape
 
 -- Shape
 -- verts: list of Vec3d
--- polys: list of int indicies, of variable size
+-- polys: list of int indices, of variable size
 setmetatable(Shape, {
     __call = function(T)
         return setmetatable({
@@ -388,7 +388,7 @@ end
 
 -- Convert ALL higher-order polys into triangles
 -- using triangle fans from first vertex to all others
--- NO NEW VERTICIES
+-- NO NEW VERTICES
 -- GOOD for mesh finalization; NOT good for warping & adding detail
 function Shape:triangulateFan()
     for i = 1, #self.polys do
@@ -470,7 +470,7 @@ function Shape:extrudePoly(pi, length, scale, dir, preserveOriginal)
     end
 
     if not preserveOriginal then
-        -- Move existing face to extruded verticies
+        -- Move existing face to extruded vertices
         for j = 1, #poly do self.polys[pi][j] = newPoly[j] end
     else
         -- add new face
@@ -483,7 +483,7 @@ end
 
 -- TriangulatePolyCentroid (int[] poly, float length)
 -- Adds a new vertex in the center of poly & creates tris connecting
--- that center to the existing verticies of the poly
+-- that center to the existing vertices of the poly
 -- Extrudes the new vertex by length
 function Shape:triangulatePolyCentroid(pi, length, dir)
     local poly = self.polys[pi]
@@ -589,7 +589,7 @@ function Shape:tessellateQuad(pi, edgeMap, vc)
     local c = self:getFaceCentroid(quad)
     self:addVertex(c.x, c.y, c.z)
 
-    -- new verticies on edges of quad
+    -- new vertices on edges of quad
     for j1 = 1, #quad do
         local j2 = j1 % #quad + 1
         local i1 = quad[j1]
@@ -747,7 +747,7 @@ end
 
 -- PolyValid (int[] poly)
 -- A poly is invalid if it has:
--- < 3 indicies
+-- < 3 indices
 -- OR normal length < 1e-6
 function Shape:polyValid(poly)
     if poly == nil then

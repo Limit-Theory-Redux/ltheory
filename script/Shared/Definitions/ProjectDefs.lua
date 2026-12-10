@@ -60,6 +60,18 @@ local Kinds = {
         methods = { "OwnFighters", "HireSecurity" },
         ownMethods = { "OwnFighters" },
     },
+    -- A battle group (`group`, a `BattleGroupDefs` id) kept at a station (standing): the owner's own
+    -- ships of its kinds, recruited from those not working another project or built, assigned to it;
+    -- they guard the station as one wing, led by the capital ship.
+    BattleGroup = {
+        id = "BattleGroup",
+        target = { "station", "group" },
+        done = function() return nil end,
+        methods = { "MusterGroup" },
+        standing = true,
+        -- A ship bought for it (a BuildShip under it) is assigned to it when it is built.
+        keepsShips = true,
+    },
     -- A station kept guarded (standing: guards are hired while no Secure project covers it).
     Guard = {
         id = "Guard",
@@ -85,6 +97,15 @@ local Kinds = {
         target = { "entity" },
         done = function(t) return { "Gone", entity = t.entity } end,
         methods = { "Bounty" },
+    },
+    -- A lost ship's cargo brought in: `quantity` of `item` sold at `station` by whoever recovered it
+    -- from the wreck (`wreck`) lying in the region `x`, `y`, `z`, `radius`; `recovered` counts the
+    -- units paid for.
+    Recover = {
+        id = "Recover",
+        target = { "wreck", "item", "quantity", "station", "x", "y", "z", "radius" },
+        done = function(t) return { "Recovered", target = t } end,
+        methods = { "PostRecover" },
     },
 }
 

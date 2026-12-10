@@ -7,6 +7,7 @@ use tracing::warn;
 use super::*;
 use crate::input::*;
 use crate::render::*;
+use crate::rf::WeakRf;
 use crate::system::*;
 
 mod support;
@@ -213,7 +214,13 @@ impl HmGui {
         self.set_last(self.container());
 
         // We always have a parent since since we don't call end_container for root
-        let Some(parent) = self.container().as_ref().parent.clone() else {
+        let Some(parent) = self
+            .container()
+            .as_ref()
+            .parent
+            .as_ref()
+            .and_then(WeakRf::upgrade)
+        else {
             unreachable!()
         };
 

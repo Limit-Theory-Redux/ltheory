@@ -45,6 +45,9 @@ Config.gen = {
     galaxy                           = { size = "Normal", connection = "Normal", clustering = "Normal", wildLinks = false, dimensions = 2 },
     economyDensities                 = { { name = "Off", value = 0 }, { name = "Light", value = 0.5 },
                                          { name = "Normal", value = 1.0 }, { name = "Busy", value = 2.0 } },
+    -- What the player knows when a New Game starts (`DiscoveryDefs.StartKnowledge`): "home",
+    -- "system", "charted" or "everything" (discovery off).
+    startKnowledge                   = "home",
     -- A new universe's history (doc/script/history.md): the years of civilizations it runs before the
     -- game starts, over a galaxy of this many systems, and the star system's economy is seeded from its
     -- present. 0 years plays the planned economy as it is.
@@ -453,6 +456,8 @@ Config.gen = {
         { 0,   0,  0,  0,  0,  0,  0,  1,  0 },   --            ||| 500 ZHz
     },
 
+    -- Texels per side of each face of the backdrop nebula's cubemap. Its gas is smooth: at 3072
+    -- (about a texel a pixel at 2560 pixels across a 90 degree view) it looks the same
     nebulaRes                        = 2048,
 
     zNearBack                        = 0.1,

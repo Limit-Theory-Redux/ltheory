@@ -1,0 +1,48 @@
+-- The happenings of the game a listener can be told of (`WorldEvents`): each kind with the fields of
+-- its payload and their types, which `WorldEvents:check` holds a report to. Types: "entity" (an
+-- `Entity`), "number", "string", "boolean", "table", "item" (an item id) and "any"; a field whose
+-- type ends in "?" may be nil.
+
+---@alias WorldEventKind
+---| "ShipLost"       a ship was destroyed; `record` is its loss record (`LossRecords`)
+---| "StationLost"    a station was destroyed
+---| "WreckMade"      a lost ship left its wreck; `record` is the wreck's log
+---| "WreckGone"      a wreck left the world: "emptied" (salvaged), "broken", "aged" (too many) or "cleared" (the scene ended)
+---| "Examined"       a ship reached a wreck and looked at it
+---| "Salvaged"       a ship took an item out of a wreck
+---| "Docked"         a ship came to rest in a station's port
+---| "Undocked"       a ship left a station's port, or its docking was let go
+---| "Traded"         a market settled a trade
+---| "ContractTaken"  a ship took a job board contract
+---| "ContractEnded"  a taken contract ended: "served", "lapsed" or "given up"
+---| "ProjectEnded"   a project ended: "done", "failed" or "cancelled"
+---| "ZoneEntered"    a ship flying a navigation order came into a zone
+---| "ZoneLeft"       it left one
+---| "PlayerUsed"     the player used an action or opened a screen (`action` names it)
+---| "Discovered"     what the player knows of a thing rose (`Knowledge`): `space` and `key` name it, `level` is its new level
+---| "SystemScanned"  the player's system scan swept the system (`found` things newly detected)
+---| "DataSold"       the player sold exploration data at a station's cartographic agency
+---| "WarStrike"      a war front's enemy sent a strike wing through its gate (`WarFrontSystem`)
+
+---@type table<WorldEventKind, table<string, string>>
+return {
+    ShipLost = { ship = "entity", record = "table" },
+    StationLost = { station = "entity", faction = "entity?" },
+    WreckMade = { wreck = "entity", record = "table" },
+    WreckGone = { wreck = "entity", why = "string" },
+    Examined = { by = "entity", entity = "entity" },
+    Salvaged = { by = "entity", entity = "entity", item = "item", units = "number" },
+    Docked = { ship = "entity", station = "entity" },
+    Undocked = { ship = "entity", station = "entity?" },
+    Traded = { buyer = "entity", seller = "entity", item = "item", units = "number", price = "number" },
+    ContractTaken = { ship = "entity", project = "entity", contractKind = "string" },
+    ContractEnded = { ship = "entity", project = "entity?", contractKind = "string", why = "string" },
+    ProjectEnded = { project = "entity", status = "string" },
+    ZoneEntered = { ship = "entity", zone = "entity" },
+    ZoneLeft = { ship = "entity", zone = "entity" },
+    PlayerUsed = { action = "string" },
+    Discovered = { space = "string", key = "number", entity = "entity?", what = "string", level = "number", how = "string", first = "boolean" },
+    SystemScanned = { found = "number" },
+    DataSold = { station = "entity?", credits = "number", count = "number" },
+    WarStrike = { attacker = "entity", target = "entity", ships = "number", wave = "string" },
+}

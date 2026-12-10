@@ -1,0 +1,254 @@
+--[[
+DevTools - developer actions in the running game: moving the player's ship (teleports), taking it
+through gates, and a chain of gate jumps that drives the game the way a player does.
+
+Shown only while Settings > Interface > Developer Tools is on (`GameState.ui.devTools`), or with
+LTR_DEV_TOOLS=1: as rows of the map's right-click menu (`MapView:menuItems`) and as the Debug
+menu of the pause menu (Views/Gameplay/Debug). The game state calls `DevTools:update(game)` once a
+frame while it runs.
+
+A gate chain jumps through `count` gates in a row, each time to a system it has not been to yet
+(else any whose gate can be crossed): it waits until the game has settled in a system, flies the ship
+through a gate (`GateEntrySystem:flyThrough`, the autopilot's way through the mouth, which starts
+the jump as the player's flight does) and waits for the jump to arrive. Unless the chain flies the
+whole way, the ship is first put in front of the gate's mouth.
+
+    LTR_DEV_GATE_CHAIN=<n>       starts a chain of n jumps once a game runs (with LTR_AUTOSTART=1
+                                 and LTR_SCENARIO=Galaxy: New Game, without the menu)
+    LTR_DEV_GATE_CHAIN_FLY=1     flies to each gate from where the ship is instead
+    LTR_DEV_GATE_CHAIN_QUIT=1    quits once the chain is done (or failed)
+]]
+
+local Physics = require("Modules.Physics.Components")
+local Registry = require("Core.ECS.Registry")
+
+---@class DevTools
+local DevTools = {
+    ---@type table|nil The gate chain under way
+    chain = nil,
+    ---@type LimitTheoryRedux|nil The running game (the state that calls `update`)
+    game = nil,
+    -- Whether the chain of LTR_DEV_GATE_CHAIN was started.
+    envChainStarted = false,
+}
+
+-- How far in front of a gate's mouth a teleport puts the ship, in mouth radii: farther out than the
+-- autopilot's first point through it (GateEntrySystem's THROUGH.approach).
+local GATE_APPROACH = 6
+-- How far from a body a teleport puts the ship: past its bounding radius by this share, and at least
+-- this many of the ship's radii.
+local BODY_CLEARANCE, SHIP_RADII = 0.5, 6
+-- Frames a chain waits in a system before it jumps on (the arrival settles, the map refreshes).
+local SETTLE_FRAMES = 180
+-- Seconds a chain waits for the ship to get through a gate before it gives up.
+local GO_SECONDS = 900
+
+---Whether the developer tools are shown.
+---@return boolean
+function DevTools.enabled()
+    return GameState.ui.devTools == true or os.getenv("LTR_DEV_TOOLS") == "1"
+end
+
+---The game while one runs with a player's ship, else nil.
+---@return LimitTheoryRedux|nil
+local function game()
+    local g = DevTools.game
+    return g and g.playerShip and g or nil
+end
+
+---The rigid body of `entity`, or nil.
+local function bodyOf(entity)
+    local rb = entity and entity:get(Physics.RigidBody)
+    return rb and rb:getRigidBody() or nil
+end
+
+---`v` turned round.
+local function negated(v)
+    return Vec3f(-v.x, -v.y, -v.z)
+end
+
+---Whether a load or a jump is under way.
+local function busy(g)
+    return g.historyTimelapse ~= nil or (g.loadJob ~= nil and not g.loadJob.done)
+end
+
+---The unit vector from `a` to `b`, or `fallback` when they are (almost) the same place.
+local function direction(a, b, fallback)
+    local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
+    local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if d < 1e-6 then return fallback end
+    return Vec3f(dx / d, dy / d, dz / d)
+end
+
+---Puts the player's ship next to `entity` (a body, a station, a ship...), on the side it is on now,
+---clear of the thing and at rest, facing it.
+---@param entity Entity
+---@return boolean ok
+function DevTools:teleportTo(entity)
+    local g = game()
+    local ship, target = g and bodyOf(g.playerShip), bodyOf(entity)
+    if not ship or not target then return false end
+    local at, from = target:getPos(), ship:getPos()
+    local out = direction(at, from, negated(ship:getRot():getForward()))
+    local reach = target:getBoundingRadius() * (1 + BODY_CLEARANCE) + ship:getBoundingRadius() * SHIP_RADII
+    local point = Position(at.x + out.x * reach, at.y + out.y * reach, at.z + out.z * reach)
+    g:placeShip(g.playerShip, point, negated(out), 0)
+    Log.Info("DevTools: teleported next to %s", tostring(entity.name or entity.id))
+    return true
+end
+
+---Puts the player's ship at `pos`, at rest, keeping its heading.
+---@param pos Position
+---@return boolean ok
+function DevTools:teleportToPoint(pos)
+    local g = game()
+    local ship = g and bodyOf(g.playerShip)
+    if not ship or not pos then return false end
+    g:placeShip(g.playerShip, pos, ship:getRot():getForward(), 0, true)
+    Log.Info("DevTools: teleported to %.0f, %.0f, %.0f", pos.x, pos.y, pos.z)
+    return true
+end
+
+---Puts the player's ship in front of `gate`'s mouth, at rest, facing it.
+---@param gate Entity
+---@return boolean ok
+function DevTools:teleportToGate(gate)
+    local GateManager = require("Modules.Travel.Managers.GateManager")
+    local g = game()
+    if not g or not GateManager:isGate(gate) then return false end
+    local point = GateManager:pointOnAxis(gate, GATE_APPROACH)
+    local mouth = GateManager:mouthOf(gate)
+    g:placeShip(g.playerShip, point, direction(point, mouth, Vec3f(0, 0, 1)), 0)
+    return true
+end
+
+---Takes the player's ship through `gate` as the autopilot does, from in front of its mouth unless
+---`fly` (then from where the ship is): crossing the mouth starts the jump.
+---@param gate Entity
+---@param fly boolean|nil
+---@return boolean ok
+---@return string|nil why
+function DevTools:jumpThrough(gate, fly)
+    local GateEntrySystem = require("Modules.Travel").EntrySystem
+    if not fly and not self:teleportToGate(gate) then return false, "not a gate of this system" end
+    return GateEntrySystem:flyThrough(gate)
+end
+
+---The live system's gate to a system not in `visited` (else any) that can be crossed, and the system
+---it leads to; nil when there is none.
+---@param visited table<integer, boolean>|nil
+---@return Entity|nil gate
+---@return integer|nil toward
+function DevTools:nextGate(visited)
+    local GateEntrySystem = require("Modules.Travel").EntrySystem
+    local g = game()
+    local pick, pickTo
+    for toward, gate in pairs(g and g.gates or {}) do
+        if not GateEntrySystem:closedWhy(toward) then
+            local better = not pick or (visited and visited[pickTo] and not visited[toward])
+                or ((visited and visited[pickTo]) == (visited and visited[toward]) and toward < pickTo)
+            if better then pick, pickTo = gate, toward end
+        end
+    end
+    return pick, pickTo
+end
+
+---The nearest entity with `component` to the player's ship, or nil.
+---@param component table
+---@return Entity|nil
+function DevTools:nearest(component)
+    local g = game()
+    local ship = g and bodyOf(g.playerShip)
+    if not ship then return nil end
+    local here, best, bestD = ship:getPos(), nil, nil
+    for entity in Registry:view(component) do
+        local body = bodyOf(entity)
+        if body and entity ~= g.playerShip then
+            local d = here:distance(body:getPos())
+            if not bestD or d < bestD then best, bestD = entity, d end
+        end
+    end
+    return best
+end
+
+-- GATE CHAIN
+
+---Starts a chain of `count` gate jumps (see the file's header).
+---@param count integer
+---@param fly boolean|nil Fly to each gate from where the ship is
+function DevTools:startChain(count, fly)
+    local g = game()
+    self.chain = { left = count, count = count, fly = fly, phase = "settle", frames = 0,
+        visited = g and g.galaxySystem and { [g.galaxySystem] = true } or {} }
+    Log.Info("DevTools: gate chain of %d jumps%s", count, fly and " (flying to each gate)" or "")
+end
+
+---Stops the gate chain.
+function DevTools:stopChain()
+    if self.chain then Log.Info("DevTools: gate chain stopped") end
+    self.chain = nil
+end
+
+---What the gate chain is doing, for the Debug menu.
+---@return string
+function DevTools:chainStatus()
+    local c = self.chain
+    if not c then return "No gate chain" end
+    return string.format("Gate chain: jump %d of %d, %s", c.count - c.left + 1, c.count, c.phase)
+end
+
+---Ends the chain, quitting with LTR_DEV_GATE_CHAIN_QUIT=1.
+local function endChain(self, g, ok)
+    self.chain = nil
+    if os.getenv("LTR_DEV_GATE_CHAIN_QUIT") == "1" then
+        g:quit(ok and Core.ExitCode.Success or Core.ExitCode.Failure)
+    end
+end
+
+---Moves the gate chain on: called once a frame by the game state.
+---@param g LimitTheoryRedux
+function DevTools:update(g)
+    self.game = g
+    if not self.envChainStarted and os.getenv("LTR_DEV_GATE_CHAIN") and g.playerShip and g.gates
+        and not busy(g) then
+        self.envChainStarted = true
+        self:startChain(tonumber(os.getenv("LTR_DEV_GATE_CHAIN")) or 3, os.getenv("LTR_DEV_GATE_CHAIN_FLY") == "1")
+    end
+    local c = self.chain
+    if not c or not g.playerShip then return end
+    -- Nothing moves on while a jump, a load or the history's timelapse runs.
+    if busy(g) then
+        if c.phase == "going" and g.loadJob and g.loadJob.kind == "jump" then c.phase = "jumping" end
+        return
+    end
+    if c.phase == "jumping" then
+        c.visited[g.galaxySystem] = true
+        c.left = c.left - 1
+        Log.Info("DevTools: gate chain: arrived in %s (%d of %d)", tostring(g.galaxySystem), c.count - c.left, c.count)
+        if c.left <= 0 then
+            Log.Info("DevTools: gate chain done")
+            return endChain(self, g, true)
+        end
+        c.phase, c.frames = "settle", 0
+    elseif c.phase == "settle" then
+        c.frames = c.frames + 1
+        if c.frames < SETTLE_FRAMES then return end
+        local gate, toward = self:nextGate(c.visited)
+        if not gate then
+            Log.Warn("DevTools: gate chain: system %s has no gate that can be crossed", tostring(g.galaxySystem))
+            return endChain(self, g, false)
+        end
+        local ok, why = self:jumpThrough(gate, c.fly)
+        if not ok then
+            Log.Warn("DevTools: gate chain: can't go through the gate to %s (%s)", tostring(toward), tostring(why))
+            return endChain(self, g, false)
+        end
+        Log.Info("DevTools: gate chain: through the gate to %s", tostring(toward))
+        c.phase, c.since = "going", Engine:getTime()
+    elseif c.phase == "going" and Engine:getTime() - c.since > GO_SECONDS then
+        Log.Warn("DevTools: gate chain: not through the gate after %d s", GO_SECONDS)
+        return endChain(self, g, false)
+    end
+end
+
+return DevTools

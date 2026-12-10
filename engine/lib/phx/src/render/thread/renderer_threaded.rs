@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 
 use crossbeam::channel::{Receiver, Sender, TrySendError, bounded, unbounded};
+use glam::IVec2;
 use tracing::{error, info};
 
 #[cfg(feature = "stats-server")]
@@ -61,6 +62,13 @@ pub struct Renderer {
     pub(super) stats_sink: Option<StatsSink>,
     /// Backend description (`key=value` lines), empty for a headless renderer.
     backend_info: String,
+    /// The backbuffer's size once the commands sent so far have run: the
+    /// surface's first size, then the size of each `Resize` sent. The
+    /// window's size can be ahead of it (a size asked for before the window
+    /// has it, or a resize the full channel turned away).
+    backbuffer_size: (u32, u32),
+    /// A resize `try_resize` could not send, sent with the next `SwapBuffers`.
+    pending_resize: Option<(u32, u32)>,
     /// Generic renderer data
     pub(crate) data: RendererData,
 }
@@ -89,6 +97,12 @@ impl Renderer {
             .as_ref()
             .map(|b| super::render_thread::wgpu_backend_info(&b.adapter, &b.surface_config))
             .unwrap_or_default();
+        let backbuffer_size = bundle.as_ref().map_or((1, 1), |b| {
+            (
+                b.surface_config.width.max(1),
+                b.surface_config.height.max(1),
+            )
+        });
 
         let thread_handle =
             thread::Builder::new()
@@ -126,6 +140,8 @@ impl Renderer {
             #[cfg(feature = "stats-server")]
             stats_sink: None,
             backend_info,
+            backbuffer_size,
+            pending_resize: None,
             data: RendererData::new(destroy_tx, destroy_rx),
         };
         for (id, desc) in SamplerCache::presets() {
@@ -573,15 +589,33 @@ impl Renderer {
     /// Blocking resize - waits for the command to be queued (see `submit`).
     pub fn resize_intern(&mut self, width: u32, height: u32) {
         self.submit(RenderCommand::Resize { width, height });
+        self.backbuffer_size = (width.max(1), height.max(1));
+        self.pending_resize = None;
     }
 
-    /// Non-blocking resize - drops the command if the channel is full
-    /// instead of blocking (safe: a later `Resized` event supersedes it).
+    /// Non-blocking resize: when the channel is full the resize is kept and
+    /// sent with the next `SwapBuffers` (unless a later resize replaces it).
     pub fn try_resize(&mut self, width: u32, height: u32) -> bool {
-        self.try_submit(RenderCommand::Resize { width, height })
+        let sent = self.try_submit(RenderCommand::Resize { width, height });
+        if sent {
+            self.backbuffer_size = (width.max(1), height.max(1));
+            self.pending_resize = None;
+        } else {
+            self.pending_resize = Some((width, height));
+        }
+        sent
+    }
+
+    /// The backbuffer's size once the commands sent so far have run (see
+    /// `backbuffer_size`): what a read of the backbuffer can cover.
+    pub fn backbuffer_size(&self) -> IVec2 {
+        IVec2::new(self.backbuffer_size.0 as i32, self.backbuffer_size.1 as i32)
     }
 
     pub fn swap_buffers_intern(&mut self) {
+        if let Some((width, height)) = self.pending_resize {
+            self.resize_intern(width, height);
+        }
         self.submit(RenderCommand::SwapBuffers);
     }
 
@@ -591,6 +625,13 @@ impl Renderer {
     /// instead of just being retried next frame like a dropped resize is.
     pub fn set_present_mode(&mut self, mode: PresentMode) {
         self.submit(RenderCommand::SetPresentMode { mode });
+    }
+
+    /// Keep the pipeline cache in `dir` (see `RenderCommand::SetPipelineCacheDir`).
+    pub fn set_pipeline_cache_dir_intern(&mut self, dir: &str) {
+        self.submit(RenderCommand::SetPipelineCacheDir {
+            dir: dir.to_string(),
+        });
     }
 
     /// Block the caller until the GPU has finished everything recorded so

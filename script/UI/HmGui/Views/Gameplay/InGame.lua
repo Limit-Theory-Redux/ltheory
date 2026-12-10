@@ -13,6 +13,9 @@ local HudProfile          = require("UI.HmGui.Components.Hud.HudProfile")
 local TextElements        = require("UI.HmGui.Components.Hud.Elements.TextElements")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local PlayerSalvageSystem = require("Modules.Player.Systems.PlayerSalvageSystem")
+local PlayerMining = require("Modules.Player.Managers.PlayerMining")
+local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local Economy = require("Modules.Economy.Components")
 local DockedScreen        = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
 require("UI.HmGui.Components.Hud.Elements.FlightElements") -- defines the speed tape and the ship panel
 
@@ -42,19 +45,26 @@ local NO_LINES = {}
 local overlayLines = NO_LINES
 
 --- The docking line this frame (the dock prompt, or the docking's phase; else
---- the salvage prompt near a wreck, or what the salvage laser cuts), and
---- whether the ship is docked: the docked station screens replace the flight HUD.
+--- the salvage prompt near a wreck, or what the salvage laser cuts; else the
+--- mining prompt), and whether the ship is docked: the docked station screens
+--- replace the flight HUD.
 local dockText, docked = "", false
 
 --- A passing notice (`InGame:notice`) and how much it shows, 0 to 1.
 local noticeText, noticeAlpha = "", 0
 
--- The keys the docking line names (the Dock and Undock bindings' keyboard keys).
-local DOCK_KEY, UNDOCK_KEY, SALVAGE_KEY = "F", "J", "V"
+-- The keys the docking line names (the Dock, Undock, Salvage and Mine bindings' keyboard keys).
+local DOCK_KEY, UNDOCK_KEY, SALVAGE_KEY, MINE_KEY = "F", "J", "V", "R"
 
 local function updateDocking()
+    -- The dock prompt or the docking, the salvage, and the mining prompt, in that order; while the
+    -- mining laser is on, the mining panel says what it does (MiningRenderSystem).
+    local ship = PlayerManager:getShip()
+    local mining = PlayerMining:status(ship, MINE_KEY)
+    local laserOn = ship and ship:get(Economy.Mining) ~= nil
     dockText = PlayerDockingSystem:status(DOCK_KEY, UNDOCK_KEY)
     if dockText == "" then dockText = PlayerSalvageSystem:status(SALVAGE_KEY) end
+    if dockText == "" and not laserOn then dockText = mining end
     docked = PlayerDockingSystem:isDocked()
     DockedScreen.update(docked and PlayerDockingSystem:station() or nil)
 end
@@ -99,7 +109,7 @@ local speedTape, shipPanel, travelInfo, zoneLine, cameraLabel = unpack(elements)
 local modElements = HudModHost.new { scale = elementScale, visible = flightHudVisible }
 
 -- The profile's rules, which switch the HUD's modes (HudModeRules), and the
--- quick switcher: hold H for a wheel of the modes, tap it for the mode before
+-- quick switcher: hold X for a wheel of the modes, tap it for the mode before
 -- (HudModeSwitcher). Picks on the switcher go through the rules.
 local rules = HudModeRules.new()
 local switcher = HudModeSwitcher.new { scale = elementScale, visible = flightHudVisible, rules = rules }
@@ -125,6 +135,12 @@ local noticeLeft = 0
 function InGame:notice(text)
     noticeText = text
     noticeLeft = NOTICE_HOLD + NOTICE_FADE
+end
+
+---Shows a notice (`notice`) formatted from `format` and its arguments.
+---@param format string
+function InGame:noticef(format, ...)
+    self:notice(string.format(format, ...))
 end
 
 ---@param shown boolean
