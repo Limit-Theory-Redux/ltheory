@@ -12,7 +12,8 @@ Config.gen.asteroids = {
     },
     -- Size classes by an instance's scale (game units, the rock's radius):
     -- small below `small`, large from `large`, medium between
-    sizeClass = { small = 0.8, large = 2.5 },
+    -- (a field's rocks are 20 m to 3 km across their radius: small under 600 m, large from 1.8 km)
+    sizeClass = { small = 0.06, large = 0.18 },
 
     -- Voxel grid per LOD (AsteroidMeshPool's LOD ranges, nearest first): the nearest
     -- fine enough for chips and caves up close, the rest the legacy meshes' grids
@@ -143,6 +144,9 @@ Config.gen.asteroids = {
         -- Rocks of a belt that become entities near the player can be mined (Item,
         -- Quantity and Yield from their ore). Off: only ore fields are mineable.
         mineableBelts = false,
+        -- Ore units a mineable belt rock holds per game unit of its radius, times its richness
+        -- (at least 10)
+        unitsPerRadius = 3000,
     },
 }
 
@@ -166,7 +170,9 @@ Config.gen.asteroidProfiles = {
         archetypes = Config.gen.asteroids.archetypeWeights,
         materials = { C = 1, S = 1, M = 1, D = 1 },
         albedo = 1.0,
-        sizes = { min = 0.1, max = 5.0 }, -- no power: the product of two uniforms (skews small)
+        -- 25 m to 3.5 km, most a few hundred metres (the small rocks round a ship are the debris'
+        -- `AsteroidDebrisConfig`, up to 15 m)
+        sizes = { min = 0.0025, max = 0.35, power = 3 },
         detail = Config.gen.asteroids.detail,
         ore = { regions = 3, regionFloor = 0.15, richness = { 0.4, 1.2 } },
         palette = { small = 8, medium = 8, large = 6 },
@@ -206,6 +212,6 @@ Config.gen.asteroidProfiles = {
             large  = { crag = 4, rubble = 3, cratered = 1 },
         },
         materials = { C = 3, S = 1, M = 0.3, D = 1 },
-        sizes = { min = 0.05, max = 3.0, power = 2.5 },
+        sizes = { min = 0.002, max = 0.25, power = 3.5 },
     },
 }

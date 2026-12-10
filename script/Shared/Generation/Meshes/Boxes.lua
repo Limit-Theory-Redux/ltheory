@@ -49,8 +49,8 @@ end
 function Boxes.Polar(radiusFn, stacks, slices, capped)
     local self = Mesh.Create()
     local fvi = self:getVertexCount() -- first vertex index
-    -- always get one less "side" than #stacks given by fn paramater
-    -- because first & last column of vertexes is duplicated
+    -- always get one less "side" than #stacks given by fn parameter
+    -- because first & last column of vertices is duplicated
     slices = slices + 1
 
     for i = 1, stacks do

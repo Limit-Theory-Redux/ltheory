@@ -49,12 +49,15 @@ function ProductionComponent:getLines()
     return self.lines
 end
 
----What its lines' time went to, added up (`ProductionTime`), and the share of it they ran.
+---What its lines' time went to, added up (`ProductionTime`), and the share of it they ran; its
+---`optional` lines left out (they wait for what is brought, not for the chain).
 ---@return ProductionTime time, number uptime 0..1; 0 before any time has passed
 function ProductionComponent:getUptime()
     local total = { running = 0, stocked = 0, starved = 0, blocked = 0 }
     for _, line in ipairs(self.lines) do
-        for state, seconds in pairs(line.time) do total[state] = total[state] + seconds end
+        if not line.recipe.optional then
+            for state, seconds in pairs(line.time) do total[state] = total[state] + seconds end
+        end
     end
     local all = total.running + total.stocked + total.starved + total.blocked
     return total, all > 0 and total.running / all or 0

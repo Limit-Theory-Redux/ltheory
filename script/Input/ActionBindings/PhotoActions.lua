@@ -2,7 +2,9 @@ local ActionBinding = require('Input.ActionBinding')
 local Control = require('Input.Control')
 
 --- Photo mode and the cinematic camera (PhotoModeSystem, CinematicDirector).
---- The free-fly keys of photo mode are the free camera's (CameraActions).
+--- The free-fly keys of photo mode are the free camera's (CameraActions), its
+--- flying speed among them (Ctrl + wheel). Its panel has a slider or a switch
+--- for each of these, and more.
 local PhotoActions = {
     ---@type ActionBinding
     Toggle = ActionBinding({
@@ -55,26 +57,38 @@ local PhotoActions = {
 
     ---@type ActionBinding
     Vignette = ActionBinding({
-        label = "Vignette (photo mode)", group = "Photo",
+        label = "Vignette: next strength (photo mode)", group = "Photo",
         keyboard = { Control.Single(Button.KeyboardX) },
     }),
 
     ---@type ActionBinding
     Grain = ActionBinding({
-        label = "Film grain (photo mode)", group = "Photo",
+        label = "Film grain: next strength (photo mode)", group = "Photo",
         keyboard = { Control.Single(Button.KeyboardN) },
     }),
 
     ---@type ActionBinding
     Letterbox = ActionBinding({
-        label = "Letterbox (photo mode)", group = "Photo",
+        label = "Frame: next aspect ratio (photo mode)", group = "Photo",
         keyboard = { Control.Single(Button.KeyboardL) },
     }),
 
     ---@type ActionBinding
     Grade = ActionBinding({
-        label = "Colour grade (photo mode)", group = "Photo",
+        label = "Colour grade: next (photo mode)", group = "Photo",
         keyboard = { Control.Single(Button.KeyboardC) },
+    }),
+
+    ---@type ActionBinding
+    Time = ActionBinding({
+        label = "Time: frozen, slow motion, live (photo mode)", group = "Photo",
+        keyboard = { Control.Single(Button.KeyboardT) },
+    }),
+
+    ---@type ActionBinding
+    ShowShip = ActionBinding({
+        label = "Show / hide your ship (photo mode)", group = "Photo",
+        keyboard = { Control.Single(Button.KeyboardJ) },
     }),
 
     ---@type ActionBinding

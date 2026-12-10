@@ -1,3 +1,5 @@
+#![allow(unsafe_code)] // Reads C strings passed in through the FFI.
+
 use std::ffi::CString;
 
 pub trait ConvertIntoString {

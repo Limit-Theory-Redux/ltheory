@@ -28,6 +28,7 @@ local meta = {
 ---@field render fun(self: UIComponentListSelector) renders the list selector
 
 ---@class UIComponentListSelectorConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean
 ---@field lastIndex number|nil
 ---@field selectedIndex number|nil
@@ -69,6 +70,7 @@ function ListSelector:new(args)
         selectionChanged = false
     }
     newListSelector.state = UICore.ComponentState {
+        id = args.id,
         lastIndex = args.lastIndex,
         selectedIndex = args.selectedIndex,
         selections = args.selections or {},

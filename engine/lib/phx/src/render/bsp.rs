@@ -340,7 +340,7 @@ impl Bsp {
          *        lists of polygons for the back and front, but will reuse the vertices
          *        from the original list. Therefore we never have more vertices than we
          *        actually need during tree building (aside from the fact that polygons
-         *        don't share vertices), but we do have 2 copys of each polygon
+         *        don't share vertices), but we do have 2 copies of each polygon
          *        temporarily. Then during BSPBuild_OptimizeTree, all the resulting polygons
          *        will be decomposed into triangles which will temporarily store 2
          *        copies of all vertices. The 2x figure is slightly hand-wavy because

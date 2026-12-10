@@ -42,7 +42,7 @@ SaveSchema.component(Economy.Price, { version = 1, fields = { price = "number" }
 SaveSchema.component(Economy.Expiry, { version = 1, fields = { expireAt = "number" } })
 SaveSchema.component(Economy.OrderStatus, { version = 1, fields = { status = "number" } })
 SaveSchema.component(Economy.Ownership, { version = 1, fields = { owner = "entityId" } })
-SaveSchema.component(Economy.MiningLaser, { version = 1, fields = {} })
+SaveSchema.component(Economy.MiningLaser, { version = 1, fields = { model = { type = "string", default = "MkI" } } })
 SaveSchema.component(Economy.PlayerList, { version = 1, fields = { players = "any" } })
 
 SaveSchema.component(Economy.Fence, {

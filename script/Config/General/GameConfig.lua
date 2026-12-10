@@ -123,10 +123,10 @@ Config.game = {
     -- Ship hull geometry (from legacy, indexed by Enums.ShipHulls)
     -- Solo=1, Small=2, Compact=3, Medium=4, Large=5, VeryLarge=6
     shipHulls = {
-        -- Scaled for globalScale 0.0001 (1 game unit = 10km)
-        -- Solo ~50m, Small ~100m, Compact ~150m, Medium ~200m, Large ~300m, VeryLarge ~500m
-        scale  = { 0.005, 0.01, 0.015, 0.02, 0.03, 0.05 },
-        radius = { 0.003, 0.005, 0.008, 0.012, 0.018, 0.025 },
+        -- A hull's radius in game units (1 game unit shows as 10 km): Solo 15 m (a fighter some
+        -- 30 m long), Small 25 m (haulers, miners, bombers), Compact 45 m, Medium 90 m (a frigate),
+        -- Large 400 m and VeryLarge 1 km (capital ships, 800 m to 2 km long)
+        scale  = { 0.0015, 0.0025, 0.0045, 0.009, 0.04, 0.1 },
     },
 
     travelDrive = {
@@ -138,19 +138,23 @@ Config.game = {
         -- seconds (a snap: slow off the line, then a whip to full speed)
         rampUpSpeed     = 1 / 0.35,
         -- The multiplier falls toward a lower cap with this rate (1/s): the autopilot's braking onto a
-        -- goal, slow enough for the ship to keep turning onto it
-        rampDownSpeed   = 1.5,
+        -- goal, slow enough for the ship to keep turning onto it. With the ship's drag it sets the
+        -- braking time (`TravelDriveMath.brakingTime`), and with that how fast a ship may close on a
+        -- body (`TravelDriveMath.bodyCap`)
+        rampDownSpeed   = 2.0,
         -- A drive switched off away from a goal (the player's) drops the ship to its normal top speed
         -- in this many seconds
         snapOutS        = 0.35,
 
-        -- Max speed multiplier per gravity-well zone; the open-space one is the drive's top multiplier
-        -- (adjusted for higher base thrust)
+        -- The drive's multiplier near a body is the height over its surface covered in a braking time
+        -- (`TravelDriveMath.bodyCap`: every approach takes about as long, a moon's as a star's), at
+        -- least the multiplier here for its zone (at its surface; the drive hands over just above it);
+        -- the open-space one is the most anywhere: about 1 AU/s at the Solo's top speed
         maxSpeedByZone = {
-            [Enums.GravityWellZone.Moon]      = 200,
-            [Enums.GravityWellZone.Planet]    = 2000,
-            [Enums.GravityWellZone.Star]      = 8000,
-            [Enums.GravityWellZone.OpenSpace] = 40000,
+            [Enums.GravityWellZone.Moon]      = 2,
+            [Enums.GravityWellZone.Planet]    = 2,
+            [Enums.GravityWellZone.Star]      = 2,
+            [Enums.GravityWellZone.OpenSpace] = 5e8,
         },
     },
 
@@ -165,6 +169,29 @@ Config.game = {
         -- Crews are paid a share of what their post earns, and spend their savings at the system's
         -- settlements (`PeopleManager:reportEarnings`, `CrewSystem`). Off: the owner keeps the earnings.
         wages = false,
+    },
+
+    -- The mining lasers a ship is fitted with (`MiningLaserComponent`), from the one every ship has
+    -- (`lasers[1]`) up; the player buys the others at a station (`PlayerMining:fit`, credits). Each:
+    -- how far it reaches, how many units of ore a second it takes on a rock's vein, and its
+    -- capacitor, which empties in `burnS` of firing and, once empty, refills in `rechargeS` before the
+    -- laser fires again. Off a vein it takes `veinFloor` of that rate; it takes the whole rate within
+    -- `veinCos` of a vein's direction.
+    mining = {
+        lasers = {
+            { model = "MkI", name = "Mining Laser Mk I", price = 0,
+              rangeM = 1500, rate = 1.2, burnS = 10, rechargeS = 6 },
+            { model = "MkII", name = "Mining Laser Mk II", price = 15000,
+              rangeM = 2000, rate = 2.0, burnS = 14, rechargeS = 5 },
+            { model = "MkIII", name = "Mining Laser Mk III", price = 45000,
+              rangeM = 2600, rate = 3.2, burnS = 20, rechargeS = 4 },
+        },
+        veinFloor = 0.35,
+        veinCos = 0.85,
+        -- The prospect pulse (`PlayerProspecting`): how far it reaches (metres) and how long it takes
+        -- to sweep out there, how long its finds stay marked and how many (the nearest), and how long
+        -- after one it can pulse again.
+        prospect = { rangeM = 8000, sweepS = 1.5, holdS = 90, most = 24, cooldownS = 8 },
     },
 
     -- The player in a game with an economy (`PlayerManager`): what they start with, and how close to a

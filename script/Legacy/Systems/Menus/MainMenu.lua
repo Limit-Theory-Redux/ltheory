@@ -327,7 +327,7 @@ function MainMenu:ShowSeedDialogInner()
     Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
     Gui:setSpacing(16)
 
-    -- This container inside the dialog is a scolling area containing universe seed options
+    -- This container inside the dialog is a scrolling area containing universe seed options
     Gui:beginScrollArea(ScrollDirection.Vertical)
 
     Gui:beginVerticalContainer()

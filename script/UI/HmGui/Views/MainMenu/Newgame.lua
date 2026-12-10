@@ -8,6 +8,7 @@ local NewgameView = UICore.View {
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Scenarios = require("Config.Scenarios")
+local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 ---@type RandomNumberGenerator
 local rng = RNG.FromTime()
 
@@ -80,7 +81,7 @@ end
 -- 1 = None: the player's own seed in the field. Otherwise a test seed, which
 -- the field shows (dimmed, read-only) instead of the player's text.
 local testSeedIndex = 1
-local scenarioIndex = 1 -- in Scenarios (Config/Scenarios); 1 = the default
+local scenarioIndex = Scenarios.indexOf(Scenarios.newGame) or 1 -- in Scenarios (Config/Scenarios)
 local ownSeedText = ""
 
 local FIELD_W, FIELD_H = 340, 40
@@ -298,6 +299,28 @@ NewgameView:addContent(UIComponent.MenuScreen {
                     end,
                     setIndex = function(index) GameState.gen.economyDensity = Config.gen.economyDensities[index].value end
                 },
+                -- What the player knows at the start (`DiscoveryDefs.StartKnowledge`).
+                UIComponent.MenuLabel { x = 100, y = 460, h = 40, text = "Known Space" },
+                UIComponent.MenuDropdown {
+                    x = 305, y = 460, w = FIELD_W,
+                    toolTip = (function()
+                        local lines = { "What you know when the game starts. The rest is found by flying, scanning (H)\nand surveying, or bought from a cartographic agency." }
+                        for _, k in ipairs(DiscoveryDefs.StartKnowledge) do lines[#lines + 1] = k.name .. ": " .. k.text end
+                        return table.concat(lines, "\n")
+                    end)(),
+                    selections = (function()
+                        local names = {}
+                        for i, k in ipairs(DiscoveryDefs.StartKnowledge) do names[i] = k.name end
+                        return names
+                    end)(),
+                    getIndex = function()
+                        for i, k in ipairs(DiscoveryDefs.StartKnowledge) do
+                            if k.id == GameState.gen.startKnowledge then return i end
+                        end
+                        return 1
+                    end,
+                    setIndex = function(index) GameState.gen.startKnowledge = DiscoveryDefs.StartKnowledge[index].id end
+                },
                 -- The deep simulation of crews (Config.game.people), each part on its own.
                 UIComponent.MenuLabel { x = 100, y = 520, h = 40, text = "Crew Needs" },
                 UIComponent.MenuCheckbox {
@@ -327,9 +350,9 @@ NewgameView:addContent(UIComponent.MenuScreen {
                 },
                 -- The slider draws its own label above its bar: the row's label sits in the label column
                 -- instead, and the bar in the control column.
-                UIComponent.MenuLabel { x = 100, y = 460, h = 40, text = "Nebula" },
+                UIComponent.MenuLabel { x = 100, y = 620, h = 40, text = "Nebula" },
                 UIComponent.MenuSlider {
-                    x = 305, y = 424, label = "",
+                    x = 305, y = 584, label = "",
                     toolTip = "How bright the background nebula is: 1 low, 10 high.",
                     min = 1, max = 10, increment = 1,
                     format = function(v) return string.format("%d", math.floor(v + 0.5)) end,
@@ -344,6 +367,8 @@ NewgameView:addContent(UIComponent.MenuScreen {
 -- For the galaxy step (`NewgameGalaxy`): the seed and scenario picked here, and starting the game.
 NewgameView.currentSeed = currentSeed
 NewgameView.currentScenario = function() return Scenarios[scenarioIndex] end
+-- Picks the scenario (an index in `Config/Scenarios`), as its list does.
+NewgameView.setScenarioIndex = function(index) scenarioIndex = index end
 NewgameView.start = startNewGame
 
 return NewgameView

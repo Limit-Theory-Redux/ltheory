@@ -538,7 +538,7 @@ function ShipFighter.WingsSurreal(rng, bodyAABB, ship)
             numWings = dist:sample(rng)
         else
             -- tori (type 6) don't look good in odd groups
-            -- bc of no guaruntee for bilateral symmetery
+            -- bc of no guarantee for bilateral symmetery
             local dist = Distribution()
             dist:add(2, 0.65)
             dist:add(4, 0.35)
