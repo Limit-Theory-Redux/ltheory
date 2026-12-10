@@ -18,6 +18,8 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 ---@overload fun(self: EngineExhaustSystem): EngineExhaustSystem class internal
 ---@overload fun(): EngineExhaustSystem class external
 local EngineExhaustSystem = Class("EngineExhaustSystem", function(self)
+    -- The ship's plumes draw in a jump's lane too (`GameState.lane`).
+    self.runsInLane = true
     self:registerEvents()
 end)
 

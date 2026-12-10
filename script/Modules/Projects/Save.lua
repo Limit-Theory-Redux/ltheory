@@ -7,7 +7,7 @@ local Projects = require("Modules.Projects.Components")
 -- doc/script/savegame.md
 
 local projectData = SaveTypes.plainWith(
-    { "station", "ward", "entity", "ownerId", "parentId", "wardId", "stationId", "projectId" },
+    { "station", "ward", "entity", "wreck", "ownerId", "parentId", "wardId", "stationId", "projectId" },
     { "item", "itemId" })
 
 SaveSchema.component(Projects.Project, {
@@ -20,6 +20,11 @@ SaveSchema.component(Projects.Project, {
         escrow = "number", spent = "number", takers = "string", status = "string", createdAt = "number",
         endedAt = "number", note = "string",
     },
+    -- A condition that reads the project's target (an Explore's `Seen`, a Recover's `Recovered`)
+    -- holds the target itself, not the copy the save read back for it.
+    afterLoad = function(cmp)
+        if cmp.condition and cmp.condition.target then cmp.condition.target = cmp.target end
+    end,
 })
 
 return true

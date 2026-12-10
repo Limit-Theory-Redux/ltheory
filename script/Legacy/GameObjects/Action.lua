@@ -4,7 +4,7 @@
 
   clone           : Must return a copy of the action *in a clean state* (e.g.,
                     an attack action should return a clone that has the same
-                    target, etc., but free of any bookeeping data that the
+                    target, etc., but free of any bookkeeping data that the
                     running instance may have accumulated).
 
   onUpdateActive  : Called only for the top action in the stack (the

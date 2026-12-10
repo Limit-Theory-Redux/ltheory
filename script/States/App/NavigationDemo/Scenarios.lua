@@ -58,15 +58,16 @@ local ORBIT_START_RADII = 2.5
 local HOLD_ANGLE_DEG = 330
 local HOLD_DISTANCE_M = 7.5e7
 
--- The traffic: pairs of points ships fly between, in open space, centred on this.
+-- The traffic: pairs of points ships fly between, in open space, centred on this; each leg is shorter
+-- than the drive's minimum, so the streams meet in normal flight.
 local TRAFFIC_CENTRE = Scene.pointAt(330, 3.2e9)
 local TRAFFIC_PAIRS_M = {
-    { { -100e3, 0, 0 }, { 100e3, 0, 200 } },
-    { { 100e3, 0, 200 }, { -100e3, 0, 0 } },
-    { { 0, 0, -100e3 }, { 0, 0, 100e3 } },
-    { { 0, 0, 100e3 }, { 0, 0, -100e3 } },
-    { { -70e3, 0, -70e3 }, { 70e3, 0, 70e3 } },
-    { { 70e3, 0, 70e3 }, { -70e3, 0, -70e3 } },
+    { { -3.5e3, 0, 0 }, { 3.5e3, 0, 200 } },
+    { { 3.5e3, 0, 200 }, { -3.5e3, 0, 0 } },
+    { { 0, 0, -3.5e3 }, { 0, 0, 3.5e3 } },
+    { { 0, 0, 3.5e3 }, { 0, 0, -3.5e3 } },
+    { { -2.5e3, 0, -2.5e3 }, { 2.5e3, 0, 2.5e3 } },
+    { { 2.5e3, 0, 2.5e3 }, { -2.5e3, 0, -2.5e3 } },
 }
 
 ---@param position Position

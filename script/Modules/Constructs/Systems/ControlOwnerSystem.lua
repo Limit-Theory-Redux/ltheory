@@ -22,7 +22,7 @@ local function strongest(wants)
     return Owner.None
 end
 
---- What the new owner starts from: no axes, the travel drive told to stop and its cap lifted.
+--- What the new owner starts from: no axes, the travel drive told to stop, its cap and throttle lifted.
 ---@param ship Entity
 local function resetInput(ship)
     local input = ship:get(ConstructComponents.ControlInput)
@@ -30,6 +30,7 @@ local function resetInput(ship)
     input:clearAxes()
     input:setDriveRequest(Enums.TravelDriveRequest.Disengage)
     input:setDriveSpeedCap(nil)
+    input:setDriveThrottle(nil)
 end
 
 ---@param ship Entity

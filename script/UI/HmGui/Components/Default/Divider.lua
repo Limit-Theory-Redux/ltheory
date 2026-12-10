@@ -11,12 +11,13 @@ local meta = {
 ---@field render fun(self: UIComponentDivider) renders the divider
 
 ---@class UIComponentDividerConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean|nil
 ---@field layoutType GuiLayoutType|nil Horizontal (a horizontal line, the default) or Vertical (a vertical line)
 ---@field thickness number|nil thickness of the line in pixels (default 1)
----@field length number|nil length of the line in pixels (default: the parent's full width, or height for a vertical line)
+---@field length number|nil the line's length in pixels (default: the parent's width, or height if vertical)
 ---@field color Color|nil colour of the line (default white at 25% opacity)
----@field margin table<number, number>|nil space around the line, `{ x, y }` or `{ left, top, right, bottom }`; a full-length line's margin is taken from its length
+---@field margin table<number, number>|nil `{ x, y }` or `{ left, top, right, bottom }`; taken from a full-length line
 ---@field align table<AlignHorizontal, AlignVertical>|nil
 
 ---returns a divider object: a straight line to separate parts of a UI, such as the groups
@@ -30,6 +31,7 @@ function Divider:new(args)
 
     local newDivider = {}
     newDivider.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         layoutType = args.layoutType or GuiLayoutType.Horizontal,
         thickness = args.thickness or 1,

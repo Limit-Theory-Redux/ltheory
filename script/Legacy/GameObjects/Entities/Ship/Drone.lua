@@ -131,7 +131,7 @@ function Drone:fire()
     -- rather than the parent. It would allow, for example, data-driven
     -- AI threat analysis by keeping track of which weapons have caused
     -- the most real damage to it, allowing for optimal sub-system
-    -- targetting.
+    -- targeting.
     self.cooldown = 1.0
     self.heat = self.heat + 1
 end

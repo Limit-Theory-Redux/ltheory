@@ -24,6 +24,8 @@ local JumpEvents = require("Shared.Helpers.JumpEvents")
 ---@overload fun(self: JumpEffectSystem): JumpEffectSystem class internal
 ---@overload fun(): JumpEffectSystem class external
 local JumpEffectSystem = Class("JumpEffectSystem", function(self)
+    -- The jump's moments draw in a jump's lane too (`GameState.lane`).
+    self.runsInLane = true
     self:registerVars()
     self:registerEvents()
 end)

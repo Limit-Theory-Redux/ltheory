@@ -248,7 +248,7 @@ function Shape:stellate(length)
 end
 
 -- Tessellate (int n)
--- Adds verticies to add detail to any mesh
+-- Adds vertices to add detail to any mesh
 function Shape:tessellate(n)
     if n == 0 then return self end
 
@@ -267,7 +267,7 @@ function Shape:tessellate(n)
             end
         end
         -- splits quads & tris into 4
-        -- without adding any duplicate verticies
+        -- without adding any duplicate vertices
         local edgeMap = {}
         local vc = self:getVertexCount()
         for i = 1, #self.polys do

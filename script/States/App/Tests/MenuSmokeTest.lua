@@ -25,6 +25,9 @@ writes the player's user.ini (leaving the Settings screen saves it).
 
 It needs a GPU and a window, so CI does not run it.
 
+With LTHEORY_MENU_SHOTS (a folder) it also saves a screenshot of each Settings
+tab, for checking the layout.
+
 Not covered: the Ship_Creation and System_Map views of the Gameplay page, which
 still use Legacy objects and are not wired into the new game yet.
 ]]
@@ -36,6 +39,7 @@ local Scenarios = require('Config.Scenarios')
 local CoreComponents = require('Modules.Core.Components')
 
 local FRAMES_PER_SCREEN = 5
+local SHOTS = os.getenv('LTHEORY_MENU_SHOTS')
 local GAME_SEED = 1
 
 -- A settings folder of its own, emptied: default settings, and the player's
@@ -104,6 +108,11 @@ local function advance()
     end
     if current > 0 and framesOnScreen < screens[current].frames then
         return
+    end
+
+    local shown = screens[current]
+    if SHOTS and shown and shown.name:find('Settings > ', 1, true) then
+        Game:captureSave(string.format('%s/%s.png', SHOTS, shown.name:gsub('[^%w]+', '-')))
     end
 
     current = current + 1

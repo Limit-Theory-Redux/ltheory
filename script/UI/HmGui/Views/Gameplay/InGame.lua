@@ -8,7 +8,12 @@ local HudFeeds            = require("Modules.UI.HudFeeds")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local PlayerSalvageSystem = require("Modules.Player.Systems.PlayerSalvageSystem")
+local PlayerMining = require("Modules.Player.Managers.PlayerMining")
+local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local Economy = require("Modules.Economy.Components")
 local DockedScreen        = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
+local ControlsHelp        = require("Input.ControlsHelp")
+local ShipActions         = require("Input.ActionBindings.ShipActions")
 
 -- NOTE: in-game input (pause, map, camera, autopilot) is owned by
 -- LimitTheoryRedux:onInput and the PlayerController; the In_Game view only
@@ -34,6 +39,7 @@ local NO_AUTOPILOT = { title = "", distance = "", eta = "", next = "", hint = ""
 --- What the HUD shows this frame; filled in by onUpdate, read by the components.
 local hud = {
     driveText = "", driveAlpha = 0,
+    throttleText = "", throttleAlpha = 0, -- the travel drive's throttle, under its text while it runs
     autopilot = NO_AUTOPILOT, -- the readouts of the autopilot's line
     zoneText = "",
     overlayLines = NO_LINES,
@@ -43,12 +49,18 @@ local hud = {
     docked = false, -- docked: the docked station screens replace the flight HUD
 }
 
--- The keys the docking line names (the Dock and Undock bindings' keyboard keys).
-local DOCK_KEY, UNDOCK_KEY, SALVAGE_KEY = "F", "J", "V"
+-- The keys the docking line names (the Dock, Undock, Salvage and Mine bindings' keyboard keys).
+local DOCK_KEY, UNDOCK_KEY, SALVAGE_KEY, MINE_KEY = "F", "J", "V", "R"
 
 local function updateDocking()
+    -- The dock prompt or the docking, the salvage, and the mining prompt, in that order; while the
+    -- mining laser is on, the mining panel says what it does (MiningRenderSystem).
+    local ship = PlayerManager:getShip()
+    local mining = PlayerMining:status(ship, MINE_KEY)
+    local laserOn = ship and ship:get(Economy.Mining) ~= nil
     hud.dockText = PlayerDockingSystem:status(DOCK_KEY, UNDOCK_KEY)
     if hud.dockText == "" then hud.dockText = PlayerSalvageSystem:status(SALVAGE_KEY) end
+    if hud.dockText == "" and not laserOn then hud.dockText = mining end
     hud.docked = PlayerDockingSystem:isDocked()
     DockedScreen.update(hud.docked and PlayerDockingSystem:station() or nil)
 end
@@ -100,6 +112,25 @@ local BLINK_HZ_START, BLINK_HZ_FULL = 1.0, 4.0
 local DRIVE_FADE_TIME = 0.5 -- seconds
 
 local blinkPhase, driveFadeLeft = 0, 0
+-- After the player changes the throttle its line shows bright this long, then dims.
+local THROTTLE_BRIGHT_S = 2.0
+
+---The throttle's line: its share, the speed it gives here and the key that sets it; bright for a
+---moment after a change. Not while the autopilot flies: its flight sets the drive's speed itself.
+---@param nav HudNavigationFeed
+---@param flight HudFlightFeed
+local function updateThrottle(nav, flight)
+    local state = nav.driveState
+    if not (state == "charging" or state == "active") or nav.autopilot then
+        hud.throttleText, hud.throttleAlpha = "", 0
+        return
+    end
+    hud.throttleText = string.format("DRIVE SPEED %d%%   ·   UP TO %s/s   ·   %s",
+        math.floor(nav.driveThrottle * 100 + 0.5), UniverseScaleConfig:formatDistance(flight.travelSpeed),
+        ControlsHelp.keysOf(ShipActions.DriveSpeed):upper())
+    local since = Engine:getTime() - nav.throttleChangedAt
+    hud.throttleAlpha = since < THROTTLE_BRIGHT_S and 1 or 0.75
+end
 
 ---@param nav HudNavigationFeed
 local function updateDrive(nav, dt)
@@ -244,6 +275,12 @@ function InGame:notice(text)
     noticeLeft = NOTICE_HOLD + NOTICE_FADE
 end
 
+---Shows a notice (`notice`) formatted from `format` and its arguments.
+---@param format string
+function InGame:noticef(format, ...)
+    self:notice(string.format(format, ...))
+end
+
 ---@param shown boolean
 function InGame:setHudShown(shown)
     self.hudShown = shown
@@ -297,6 +334,7 @@ function InGame:onUpdate()
         shipPanel:update(nil) -- no time passes for the panel while it has nothing to show
     end
     updateDrive(HudFeeds.navigation, dt)
+    updateThrottle(HudFeeds.navigation, HudFeeds.flight)
     updateAutopilot(HudFeeds.navigation, dt)
     updateZone(HudFeeds.navigation)
     hud.overlayLines = self.overlayLines and self.overlayLines() or NO_LINES
@@ -377,6 +415,14 @@ local travelBlock = UIComponent.Container {
             font = "Unageo-Semibold",
             size = 46,
             color = function() return Color(1.0, 1.0, 1.0, hud.driveAlpha) end,
+            outline = true,
+        },
+        UIComponent.Text {
+            visible = function() return hud.throttleText ~= "" end,
+            text = function() return hud.throttleText end,
+            font = "Unageo-Medium",
+            size = 18,
+            color = function() return Color(0.62, 0.9, 1.0, hud.throttleAlpha) end,
             outline = true,
         },
     },

@@ -58,8 +58,8 @@ fn build_event_loop() -> EventLoop<()> {
 }
 
 /// Whether the app runs in the background (`LTHEORY_BACKGROUND` set): its window opens without
-/// taking the focus or coming to the front, and the engine never asks for the focus, so a run
-/// (a capture, a test) doesn't interrupt what the user is doing.
+/// taking the focus or coming to the front (`WinitWindow::new`), and the engine never asks for
+/// the focus, so a run (a capture, a test) doesn't interrupt what the user is doing.
 pub(crate) fn run_in_background() -> bool {
     std::env::var_os("LTHEORY_BACKGROUND").is_some()
 }
@@ -282,64 +282,7 @@ impl Engine {
         }
 
         // === Handle window mode changes ===
-        if self.window.mode != self.cache.window.mode {
-            match self.window.mode {
-                WindowMode::BorderlessFullscreen => {
-                    // Choose the monitor explicitly (primary monitor recommended)
-                    let monitor = self.winit_window.window().primary_monitor();
-                    if let Some(monitor) = monitor {
-                        // Apply borderless fullscreen
-                        let fullscreen =
-                            winit::window::Fullscreen::Borderless(Some(monitor.clone()));
-                        self.winit_window.window().set_fullscreen(Some(fullscreen));
-
-                        // Force correct position at monitor origin
-                        let pos = monitor.position();
-                        self.winit_window.window().set_outer_position(pos);
-                    }
-                }
-                WindowMode::Fullscreen => {
-                    let monitor = self
-                        .winit_window
-                        .window()
-                        .current_monitor()
-                        .unwrap_or_else(|| self.winit_window.window().primary_monitor().unwrap());
-                    let videomode = get_best_videomode(&monitor);
-                    self.winit_window
-                        .window()
-                        .set_fullscreen(Some(winit::window::Fullscreen::Exclusive(videomode)));
-                }
-                WindowMode::SizedFullscreen => {
-                    let monitor = self
-                        .winit_window
-                        .window()
-                        .current_monitor()
-                        .unwrap_or_else(|| self.winit_window.window().primary_monitor().unwrap());
-                    let videomode = get_fitting_videomode(
-                        &monitor,
-                        self.window.width() as u32,
-                        self.window.height() as u32,
-                    );
-                    self.winit_window
-                        .window()
-                        .set_fullscreen(Some(winit::window::Fullscreen::Exclusive(videomode)));
-                }
-                WindowMode::Windowed => {
-                    self.winit_window.window().set_fullscreen(None);
-
-                    // Restore cached position for windowed mode
-                    if let Some(position) = winit_window_position(
-                        &self.window.position,
-                        &self.window.resolution,
-                        self.winit_window.window().available_monitors(),
-                        self.winit_window.window().primary_monitor(),
-                        self.winit_window.window().current_monitor(),
-                    ) {
-                        self.winit_window.window().set_outer_position(position);
-                    }
-                }
-            }
-        }
+        self.apply_window_mode();
 
         // === Handle resolution changes ===
         if self.window.resolution != self.cache.window.resolution {
@@ -352,8 +295,9 @@ impl Engine {
         }
 
         // A run in the background (a capture or test started by a tool) leaves the user's cursor
-        // alone while its window doesn't have the focus: no grab, no hiding, no moving it. What the
-        // script asked for applies once the user focuses the window.
+        // alone while its window doesn't have the focus: no grab, no hiding, no moving it. The grab
+        // and visibility the script asked for apply once the user focuses the window; a move it
+        // asked for in between is dropped (see the cursor position requests below).
         let leave_cursor_alone = run_in_background() && !self.winit_window.window().has_focus();
 
         // === Handle cursor position ===
@@ -488,14 +432,7 @@ impl Engine {
         }
 
         // === Handle internal cursor position requests ===
-        if let Some(position) = self.window.internal.take_cursor_position_request() {
-            self.winit_window
-                .window()
-                .set_cursor_position(PhysicalPosition::new(position.x, position.y))
-                .unwrap_or_else(|err| {
-                    error!("Could not set cursor position: {:?}", err);
-                });
-        }
+        self.apply_cursor_position_request(leave_cursor_alone);
 
         // === Focus ===
         if self.window.focused != self.cache.window.focused
@@ -550,6 +487,106 @@ impl Engine {
 
         // === Update cache at the end ===
         self.cache.window = self.window.clone();
+    }
+
+    /// Puts the OS window in the mode the script asked for (`Window::set_fullscreen`), when it
+    /// changed. A background run stays windowed: fullscreen would cover the user's screen, and on
+    /// Windows the switch takes the focus, after which the game grabs the cursor.
+    fn apply_window_mode(&mut self) {
+        if self.window.mode == self.cache.window.mode {
+            return;
+        }
+        if run_in_background() {
+            if self.window.mode != WindowMode::Windowed {
+                info!(
+                    "Background run: the window stays windowed ({:?} asked)",
+                    self.window.mode
+                );
+            }
+            return;
+        }
+        match self.window.mode {
+            WindowMode::BorderlessFullscreen => {
+                // Choose the monitor explicitly (primary monitor recommended)
+                let monitor = self.winit_window.window().primary_monitor();
+                if let Some(monitor) = monitor {
+                    // Apply borderless fullscreen
+                    let fullscreen = winit::window::Fullscreen::Borderless(Some(monitor.clone()));
+                    self.winit_window.window().set_fullscreen(Some(fullscreen));
+
+                    // Force correct position at monitor origin
+                    let pos = monitor.position();
+                    self.winit_window.window().set_outer_position(pos);
+                }
+            }
+            WindowMode::Fullscreen => {
+                let monitor = self
+                    .winit_window
+                    .window()
+                    .current_monitor()
+                    .unwrap_or_else(|| self.winit_window.window().primary_monitor().unwrap());
+                let videomode = get_best_videomode(&monitor);
+                self.winit_window
+                    .window()
+                    .set_fullscreen(Some(winit::window::Fullscreen::Exclusive(videomode)));
+            }
+            WindowMode::SizedFullscreen => {
+                let monitor = self
+                    .winit_window
+                    .window()
+                    .current_monitor()
+                    .unwrap_or_else(|| self.winit_window.window().primary_monitor().unwrap());
+                let videomode = get_fitting_videomode(
+                    &monitor,
+                    self.window.width() as u32,
+                    self.window.height() as u32,
+                );
+                self.winit_window
+                    .window()
+                    .set_fullscreen(Some(winit::window::Fullscreen::Exclusive(videomode)));
+            }
+            WindowMode::Windowed => {
+                self.winit_window.window().set_fullscreen(None);
+
+                // Restore cached position for windowed mode
+                if let Some(position) = winit_window_position(
+                    &self.window.position,
+                    &self.window.resolution,
+                    self.winit_window.window().available_monitors(),
+                    self.winit_window.window().primary_monitor(),
+                    self.winit_window.window().current_monitor(),
+                ) {
+                    self.winit_window.window().set_outer_position(position);
+                }
+            }
+        }
+    }
+
+    /// Moves the cursor where a script last asked (`Window::set_cursor_position`), if it did.
+    /// While a background run leaves the cursor alone the request is dropped, not kept: a move
+    /// such as centring the cursor at start is out of date by the time the window has the focus.
+    /// Forgets the cursor grab and visibility applied to the OS window, so the next
+    /// `changed_window` applies the script's again. The system lets a window's grab go when the
+    /// window loses the focus (Windows releases its clip, macOS its lock, and macOS shows the
+    /// cursor): the window that gets the focus back takes them again.
+    pub(crate) fn reapply_cursor(&mut self) {
+        self.applied_grab = CursorGrabMode::None;
+        self.applied_cursor_visible = !self.window.cursor.visible;
+    }
+
+    fn apply_cursor_position_request(&mut self, leave_cursor_alone: bool) {
+        let Some(position) = self.window.internal.take_cursor_position_request() else {
+            return;
+        };
+        if leave_cursor_alone {
+            return;
+        }
+        self.winit_window
+            .window()
+            .set_cursor_position(PhysicalPosition::new(position.x, position.y))
+            .unwrap_or_else(|err| {
+                error!("Could not set cursor position: {:?}", err);
+            });
     }
 }
 

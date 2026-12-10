@@ -12,7 +12,7 @@ local GeneralActions = {
 
     ---@type ActionBinding
     CycleMapMode = ActionBinding({
-        label = "Open / switch map", group = "Map",
+        label = "Open / close the map", group = "Map",
         keyboard = { Control.Single(Button.KeyboardM) },
     }),
 
@@ -20,6 +20,18 @@ local GeneralActions = {
     AutoPilotToggle = ActionBinding({
         label = "Autopilot to selection / cancel", group = "Map",
         keyboard = { Control.Single(Button.KeyboardN) },
+    }),
+
+    ---@type ActionBinding
+    Missions = ActionBinding({
+        label = "Missions (on the map)", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardY) },
+    }),
+
+    ---@type ActionBinding
+    Assets = ActionBinding({
+        label = "Your assets (on the map)", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardK) },
     }),
 
     ---@type ActionBinding
