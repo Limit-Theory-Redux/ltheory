@@ -49,6 +49,7 @@ local MissionRenderSystem      = require('Modules.UI.Systems.MissionRenderSystem
 local DiscoveryRenderSystem    = require('Modules.UI.Systems.DiscoveryRenderSystem')
 local MapMissions              = require('Modules.Map.MapMissions')
 local MapAssets                = require('Modules.Map.MapAssets')
+local PlayerAssets             = require('Modules.Player.Managers.PlayerAssets')
 local AssetsRenderSystem       = require('Modules.UI.Systems.AssetsRenderSystem')
 local DrawEx                   = require('UI.DrawEx')
 local ScreenProjection         = require('Shared.Helpers.ScreenProjection')
@@ -511,6 +512,7 @@ function LimitTheoryRedux:endGame()
     Nav.clearOrders()
     ProjectManager:clear()
     MissionSystem:clear()
+    PlayerAssets:clear()
     PlayerArmament:clear()
     Discovery.Signals:clear()
     Discovery.System:clear()
@@ -1586,8 +1588,7 @@ function LimitTheoryRedux:setMapMode(mode)
     end
 end
 
---- Y: opens the map with its Missions panel, or opens and closes the panel while the map is open.
---- The map's Assets panel: opens the map with it, or in the map opens or closes it.
+--- K: opens the map with its Assets panel, or opens and closes the panel while the map is open.
 function LimitTheoryRedux:toggleAssets()
     if self.mapMode ~= 2 then
         self:setMapMode(2)
@@ -1597,6 +1598,7 @@ function LimitTheoryRedux:toggleAssets()
     end
 end
 
+--- Y: opens the map with its Missions panel, or opens and closes the panel while the map is open.
 function LimitTheoryRedux:toggleMissions()
     if self.mapMode ~= 2 then
         self:setMapMode(2)

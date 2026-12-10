@@ -105,11 +105,18 @@ function PlayerAssets:rebuild()
 end
 
 ---The player's assets, the ship they fly first, then their fleet in the order it was bought, then
----their stations. Rebuilt when the last list is older than `REFRESH_S` (or with `fresh`).
+---their stations. Rebuilt when the last list is older than `REFRESH_S`, when one of its entities is
+---gone (destroyed, or left with the system), or with `fresh`.
 ---@param fresh boolean|nil
 ---@return PlayerAssetRow[]
 function PlayerAssets:list(fresh)
-    if fresh or Engine:getTime() - self.builtAt > REFRESH_S then self:rebuild() end
+    local stale = fresh or Engine:getTime() - self.builtAt > REFRESH_S
+    if not stale then
+        for _, row in ipairs(self.rows) do
+            if not Registry:hasEntity(row.entity) then stale = true break end
+        end
+    end
+    if stale then self:rebuild() end
     return self.rows
 end
 
@@ -163,7 +170,7 @@ function PlayerAssets:setOrders(entity, orders)
     return ok
 end
 
----Forgets the list (a new game).
+---Forgets the list (another game, or another system).
 function PlayerAssets:clear()
     self.rows, self.ownIds, self.builtAt = {}, {}, -math.huge
 end
