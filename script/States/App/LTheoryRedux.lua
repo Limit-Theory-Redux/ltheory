@@ -268,6 +268,9 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
         -- start is not New Game, and a capture goes straight into the game (Testbeds/HistoryTimelapse
         -- captures the timelapse).
         local newGame = not self.autostartScenario
+        -- An auto-started game is a scripted or test run: it writes no autosaves (LTR_AUTOSAVE=1 lets
+        -- it), so the player's rotating autosave slots keep their own games.
+        self.autosaveOff = os.getenv("LTR_AUTOSAVE") ~= "1"
         self:startGame(seed or self.autostartSeed or rng:get64(), autostart,
             { newGame = newGame, timelapse = newGame and not capture })
     else
