@@ -281,12 +281,10 @@ function Application:onPreRender(data)
     Profiler.SetValue('gcmem', GC.GetMemory())
     Profiler.Begin('App.onPreRender')
 
-    self.timeScale = 1.0
-
     if GameState.paused then
         self.timeScale = 0.0
     else
-        self.timeScale = 1.0
+        self.timeScale = GameState.timeScale
     end
 
     if Input:isDown(Bindings.TimeAccel) and not self:capturesText() then

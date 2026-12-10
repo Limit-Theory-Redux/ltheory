@@ -1495,7 +1495,6 @@ function LimitTheoryRedux:onRender(data)
                 MissionRenderSystem:drawCards(Window:width(), Window:height())
                 DiscoveryRenderSystem:drawCards(Window:width(), Window:height())
             end
-            PhotoModeSystem:drawPanel()
             -- Just out of a jump's gate, the throat's light fading into the new system.
             local fade = self:arrivalFade()
             if fade > 0 then
@@ -1780,6 +1779,7 @@ end
 ---@param realDt number wall-clock seconds since the last frame
 ---@return boolean consumed the frame's input went to photo mode or the cinematic camera
 function LimitTheoryRedux:handleFilmingInput(realDt)
+    self:syncPhotoView()
     PhotoActions.Toggle:update(realDt)
     PhotoActions.Cinematic:update(realDt)
     PhotoActions.NextShot:update(realDt)
@@ -1815,6 +1815,18 @@ function LimitTheoryRedux:handleFilmingInput(realDt)
         CinematicDirector:nextShot()
     end
     return true
+end
+
+--- Photo mode's panel (the Gameplay page's Photo view) in place of the HUD's view while photo mode
+--- is on, and the HUD's back once it is off.
+function LimitTheoryRedux:syncPhotoView()
+    local view = UIPageGameplay:getCurrentView()
+    local name = view and view.name
+    if PhotoModeSystem:isActive() then
+        if name == "In_Game" then UIPageGameplay:setView("Photo") end
+    elseif name == "Photo" then
+        UIPageGameplay:setView("In_Game")
+    end
 end
 
 --- Back to the player's camera mode, its controller and cursor, after filming.

@@ -3,8 +3,8 @@
 /* -- Film ------------------------------------------------------------------------
    The last touches of a photo or a cinematic shot, on the finished image: film
    grain, strongest in the mid-tones and new every frame (`seed`), and black
-   letterbox bars that crop the screen to the aspect ratio `letterbox` (none
-   when it is 0, or when the screen is already as wide).
+   bars that crop the screen to the aspect ratio `letterbox`: above and below
+   for a wider one, at the sides for a narrower one (none when it is 0).
 ----------------------------------------------------------------------------- */
 
 #group 2
@@ -52,6 +52,9 @@ void main() {
         float screen = size.x / size.y;
         float visible = screen / letterbox; // share of the height left open
         if (visible < 1.0 && abs(uv.y - 0.5) * 2.0 > visible) c.rgb = vec3(0.0);
+        // Narrower than the screen: the share of the width left open
+        float visibleX = letterbox / screen;
+        if (visibleX < 1.0 && abs(uv.x - 0.5) * 2.0 > visibleX) c.rgb = vec3(0.0);
     }
 
     outColor = c;

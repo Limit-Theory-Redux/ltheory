@@ -2,6 +2,7 @@
 GameState = {
     state           = Enums.GameStates.Splashscreen, -- previously gamemode
     paused          = false,
+    timeScale       = 1.0,                           -- the sim's speed while not paused (photo mode's slow motion)
     panelActive     = false,                         -- indicates whether MasterControl panel is enabled or not
     skipTitleScreen = false,
 }

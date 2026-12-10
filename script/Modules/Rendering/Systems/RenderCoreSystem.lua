@@ -167,18 +167,8 @@ function RenderCoreSystem:registerVars()
     -- (PhotoModeSystem, CinematicDirector): while `active`, these replace or
     -- add to the settings. Like `motionFx`, kept apart from Config so nothing
     -- here ends up in the saved settings.
-    self.photoFx         = {
-        active    = false,
-        exposure  = 1.0,   -- multiplies the tonemap's exposure
-        grade     = nil,   -- an Enums.ColorGrades mode in place of the setting's, nil = the setting's
-        vignette  = nil,   -- the vignette's strength in place of the setting's, nil = the setting's
-        dof       = false, -- depth of field on
-        focus     = 100,   -- focus distance, world units
-        aperture  = 12,    -- blur at infinity, pixels of the screen
-        maxBlur   = 16,    -- the most blur, pixels of the screen
-        grain     = 0,     -- film grain strength, 0 = none
-        letterbox = 0,     -- the aspect ratio to crop to, 0 = none
-    }
+    self.photoFx         = {}
+    self:resetPhotoFx()
 
     -- A screenshot at a multiple of the window's resolution, saved after the
     -- next frame (`requestHiResShot`): { path, scale, done = fun(path)|nil }.
@@ -2415,7 +2405,9 @@ end
 function RenderCoreSystem:aberration()
     local settings = self.postSettings.aberration
     local fx = self.motionFx
-    local strength = math.min(1, (settings.enable and settings.strength or 0) + fx.aberration)
+    local base = settings.enable and settings.strength or 0
+    if self.photoFx.active and self.photoFx.aberration then base = self.photoFx.aberration end
+    local strength = math.min(1, base + fx.aberration)
     if strength <= 0 then return end
     self:applyFilter('aberration', function(p)
         p.strength = strength
@@ -2432,21 +2424,26 @@ function RenderCoreSystem:dither()
 end
 
 function RenderCoreSystem:colorgrade()
-    if not self.postSettings.colorgrade.enable then return end
-
     local settings = self.postSettings.colorgrade
+    local photo = self.photoFx.active and self.photoFx or nil
+    -- A photo's grade applies even with the setting's off
+    if not settings.enable and not (photo and photo.grade) then return end
+
     local mode = settings.mode
-    if self.photoFx.active and self.photoFx.grade then mode = self.photoFx.grade end
+    if photo and photo.grade then mode = photo.grade end
+    local saturation = photo and photo.saturation or settings.saturation
+    local contrast = photo and photo.contrast or settings.contrast
+    local temperature = photo and photo.temperature or settings.temperature
 
     local modeId = COLOR_GRADE_IDS[mode] or 0
 
     self:applyFilter('colorgrade', function(p)
         p.mode = modeId
         p.preExposure = settings.preExposure
-        p.temperature = settings.temperature
+        p.temperature = temperature
         p.tint = settings.tint
-        p.saturation = settings.saturation
-        p.contrast = settings.contrast
+        p.saturation = saturation
+        p.contrast = contrast
         p.brightness = settings.brightness
         p.vibrance = settings.vibrance
         p.lift.x, p.lift.y, p.lift.z = settings.lift[1], settings.lift[2], settings.lift[3]
@@ -2495,10 +2492,29 @@ function RenderCoreSystem:film()
 end
 
 --- The look of photos and cinematic shots on top of the post settings: a
---- table its owner changes in place (see `registerVars` for the fields).
+--- table its owner changes in place (see `resetPhotoFx` for the fields).
 ---@return table
 function RenderCoreSystem:getPhotoFx()
     return self.photoFx
+end
+
+--- Turns the photo look off and back to its defaults: nothing in place of the settings.
+function RenderCoreSystem:resetPhotoFx()
+    local fx = self.photoFx
+    fx.active      = false
+    fx.exposure    = 1.0   -- multiplies the tonemap's exposure
+    fx.grade       = nil   -- an Enums.ColorGrades mode in place of the setting's, nil = the setting's
+    fx.vignette    = nil   -- the vignette's strength in place of the setting's, nil = the setting's
+    fx.saturation  = nil   -- the colour grade's saturation (0..2) in place of the setting's
+    fx.contrast    = nil   -- the colour grade's contrast (0..2) in place of the setting's
+    fx.temperature = nil   -- the colour grade's temperature (-1 blue .. 1 orange) in place of the setting's
+    fx.aberration  = nil   -- the chromatic aberration's strength (0..1) in place of the setting's
+    fx.dof         = false -- depth of field on
+    fx.focus       = 100   -- focus distance, world units
+    fx.aperture    = 12    -- blur at infinity, pixels of the screen
+    fx.maxBlur     = 16    -- the most blur, pixels of the screen
+    fx.grain       = 0     -- film grain strength, 0 = none
+    fx.letterbox   = 0     -- the aspect ratio to crop to (wider: bars above and below, narrower: at the sides), 0 = none
 end
 
 --- Save the next frame at `scale` times the window's resolution to `path`
