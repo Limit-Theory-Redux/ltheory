@@ -513,14 +513,14 @@ local function snapMove(self, id, place, dx, dy)
         y = { { H / 2, 0, W, "the centre" }, { m, 0, W, "the margin" }, { H - m, 0, W, "the margin" } },
     }
     for _, other in ipairs(self.ids) do
-        local ol, ot, or_, ob = self:box(other)
-        if other ~= id and ol then
+        local oLeft, oTop, oRight, oBottom = self:box(other)
+        if other ~= id and oLeft then
             local name = HudElement.declaration(other).name
-            for _, x in ipairs({ ol, (ol + or_) / 2, or_ }) do
-                table.insert(targets.x, { x, math.min(t, ot), math.max(b, ob), name, true })
+            for _, x in ipairs({ oLeft, (oLeft + oRight) / 2, oRight }) do
+                table.insert(targets.x, { x, math.min(t, oTop), math.max(b, oBottom), name, true })
             end
-            for _, y in ipairs({ ot, (ot + ob) / 2, ob }) do
-                table.insert(targets.y, { y, math.min(l, ol), math.max(r, or_), name, true })
+            for _, y in ipairs({ oTop, (oTop + oBottom) / 2, oBottom }) do
+                table.insert(targets.y, { y, math.min(l, oLeft), math.max(r, oRight), name, true })
             end
         end
     end
