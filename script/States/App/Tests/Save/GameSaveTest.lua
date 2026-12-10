@@ -147,6 +147,17 @@ function GameSaveTest:onPostSim(data)
     if not self.saveAsked and self.frames >= FRAMES then self.saveAsked = true end
     if self.loaded then
         self.framesAfter = self.framesAfter + 1
+        if self.framesAfter == 1 and self.savedCounts then
+            -- The started game is the save's: no stations or ships made again on top of it.
+            local c = self.savedCounts
+            self:check(#SpawnerSystem:getStations() == c.stations, "the loaded game has the saved %d stations (%d)",
+                c.stations, #SpawnerSystem:getStations())
+            self:check(#SpawnerSystem:getAgents() == c.ships, "and the saved %d ships (%d)", c.ships, #SpawnerSystem:getAgents())
+            self:check(#SpawnerSystem:getFactions() == c.factions, "and the saved %d factions (%d)", c.factions, #SpawnerSystem:getFactions())
+            local same = true
+            for i, f in ipairs(SpawnerSystem:getFactions()) do same = same and (f.history or false) == self.savedHistoryIds[i] end
+            self:check(same, "each faction keeps its history's faction")
+        end
         if self.framesAfter >= FRAMES then
             Log.Info("GameSaveTest: the loaded game ran %d frames, %d ships, %d stations", self.framesAfter,
                 #SpawnerSystem:getAgents(), #SpawnerSystem:getStations())
@@ -187,6 +198,9 @@ function GameSaveTest:onInput(data)
         for _ in pairs(Registry.entities) do entities = entities + 1 end
         Log.Info("GameSaveTest: saving at frame %d: %d entities, %d ships (%d virtual), %d stations", self.frames, entities,
             agents, dormant, #SpawnerSystem:getStations())
+        self.savedCounts = { stations = #SpawnerSystem:getStations(), ships = agents, factions = #SpawnerSystem:getFactions() }
+        self.savedHistoryIds = {}
+        for i, f in ipairs(SpawnerSystem:getFactions()) do self.savedHistoryIds[i] = f.history or false end
         self.saved = encodeAll()
         self.longest = {}
         self.phase = "saving"
