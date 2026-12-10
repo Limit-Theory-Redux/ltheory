@@ -46,6 +46,10 @@ local MESH_MIN_SIZE = 0.001
 -- The player's ship's radius (m) for each hull, the size of the setups' ships
 -- of its class: the camera and the ship's own signature follow it
 local HULL_RADIUS = { fighter = 8, frigate = 30, capital = 150 }
+-- Where the ship starts: this many of the first planet's radii from its
+-- centre, up the axis of the system's plane (close enough that the planet is
+-- still the scene's landmark, far enough to see it whole)
+local SPAWN_PLANET_RADII = 2.5
 local PULSE_HEARD_TIME = 4 -- seconds the text says who heard a pulse
 local HINT_CHARS = 110     -- the setup's hint wraps at about this many characters
 -- Holding left or right on the tuning panel steps its dial again after this
@@ -150,6 +154,16 @@ local function distanceBetween(a, b)
     return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
+--- The way from `from` to `to`, as a unit vector; nil when the two are in the
+--- same place.
+---@return Vec3f|nil
+local function unitTo(from, to)
+    local dx, dy, dz = to.x - from.x, to.y - from.y, to.z - from.z
+    local len = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if len < 1e-9 then return nil end
+    return Vec3f(dx / len, dy / len, dz / len)
+end
+
 --- Gives a marker its mesh once the ship is close enough to see it. The mesh
 --- is a separate entity at the marker's place, for the eye only: the marker
 --- keeps the signature, so the sensor's views of it stay as they are.
@@ -171,6 +185,27 @@ local function fitPlayerShip(game, hull)
     fitRadius(game.playerShip, HULL_RADIUS[hull])
     local signature = game.playerShip:get(SensorComponents.SensorSignature)
     if signature then signature:setRadius(HULL_RADIUS[hull]) end
+end
+
+--- Turns the ship so that the setups have a clean patch of sky to fan out
+--- into: its nose away from the first planet, its top towards the star. They
+--- place their objects by bearing from the nose, in the plane of the nose and
+--- the right wing, and the two bodies the sensor model singles out are the ones
+--- that plane must not hold: a planet behind a contact is a whole step of
+--- background (`SensorModel.background.planet`, enough to lose a capital ship
+--- at 30 km), and a star within `SensorModel.glare` degrees of one hides its
+--- heat and its light. Which way they lie from the ship is the generator's
+--- business and changes with it, so the heading is read from where they
+--- actually are. The setups that want either body ask for it by name
+--- (`toward`, `beyond`) and are unaffected.
+local function aimShip(game)
+    local planet = game.planets and game.planets[1]
+    if not planet then return end
+    local body = game.playerShip:get(PhysicsComponents.RigidBody)
+    local pos = body:getPos()
+    local forward = unitTo(planet:get(PhysicsComponents.Transform):getPos(), pos)
+    local up = game.starEntity and unitTo(pos, SensorSystem:positionOf(game.starEntity))
+    if forward and up then body:setRot(Quat.FromLook(forward, up)) end
 end
 
 --- `v` turned `degrees` round the unit axis `k` (Rodrigues' formula).
@@ -442,23 +477,24 @@ return {
     name = "Sensor Testbed",
     description = "Passive and active sensors on your ship, in six setups (B for the next); X scans, Z pulses.",
 
-    -- Halfway between the first planet's surface and the belt rock nearest to
-    -- it (where the game starts the ship otherwise): clear of the belt, so the
-    -- setups' own objects are what the sensor sees close by.
+    -- Off the first planet's pole, `SPAWN_PLANET_RADII` out from its centre.
+    -- The belts, the rings and the system's own bodies all lie in its plane, so
+    -- a spot on the axis is the one that stays clear of them however many rocks
+    -- the generator makes: the setups' own objects are what the sensor sees
+    -- close by, and the readings a setup is there to show don't turn on what
+    -- the ship happened to spawn beside. Where the game starts the ship
+    -- otherwise is beside the belt rock nearest the planet, which is exactly
+    -- the spot that moves whenever the belt does.
     spawnShip = function(game)
-        local spawn = game:defaultShipSpawn()
         local planet = game.planets and game.planets[1]
-        if not planet then return spawn end
+        if not planet then return game:defaultShipSpawn() end
         local transform = planet:get(PhysicsComponents.Transform)
-        local p, radius = transform:getPos(), transform:getScale()
-        local dx, dy, dz = spawn.x - p.x, spawn.y - p.y, spawn.z - p.z
-        local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-        if d <= radius then return spawn end
-        local at = (radius + 0.5 * (d - radius)) / d
-        return Position(p.x + dx * at, p.y + dy * at, p.z + dz * at)
+        local p = transform:getPos()
+        return Position(p.x, p.y + transform:getScale() * SPAWN_PLANET_RADII, p.z)
     end,
 
     setup = function(game)
+        aimShip(game)
         signCelestials(game)
         game.playerShip:add(SensorComponents.Sensor(SensorModel.hulls.frigate))
         game.playerShip:add(SensorComponents.SensorSignature { kind = "ship", label = "You" })
