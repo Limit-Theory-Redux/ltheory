@@ -139,8 +139,10 @@ return function(MapView)
             end
             local action = self:pilotAction()
             if action then
-                local engage = self:pilotJumps() and (self.selected.system and "Jump there through its gate" or "Jump through it")
-                    or "Autopilot to it"
+                local route = self.selected.system and self:selectedRoute()
+                local engage = self:pilotJumps() and (self.selected.system
+                    and (route and #route > 2 and string.format("Jump there: %d jumps", #route - 1) or "Jump there through its gate")
+                    or "Jump through it") or "Autopilot to it"
                 items[#items + 1] = { action == "engage" and engage or "Cancel autopilot",
                     function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
             end
@@ -179,6 +181,12 @@ return function(MapView)
         elseif point then
             items[#items + 1] = { "Dev: Teleport here", function() DevTools:teleportToPoint(point) end }
         end
+        -- Any other galaxy system: there at once, without a gate.
+        local s = self.selected
+        if s and s.system and s.system ~= self.here then
+            local id = s.system
+            items[#items + 1] = { "Dev: Jump there (no gate)", function() DevTools:jumpTo(id) end }
+        end
     end
 
     ---Opens the menu at the cursor for what is under it (selected with it), or closes it over nothing.
@@ -199,6 +207,19 @@ return function(MapView)
             MapActions[name]:update(dt)
         end
         for _, name in ipairs(MODE_KEYS) do MapActions[name]:update(dt) end
+        -- On a tab of the game menu other than the map, its screen has the clicks; Q and E step the tabs.
+        local GameMenu = require("Modules.Map.GameMenu")
+        if not GameMenu.onMap() then
+            self.menu, self.dragging, self.rightClick = nil, false, nil
+            if MapActions.PrevMode:isPressed() then GameMenu.step(-1) end
+            if MapActions.NextMode:isPressed() then GameMenu.step(1) end
+            if MapActions.Select:isPressed() then
+                local mp = Input:mouse():position()
+                local button = self:overControls(mp.x, mp.y)
+                if button then button.action() end
+            end
+            return
+        end
         -- While the search has the keys, they type; the mouse still works.
         local keys = not self.filter.searching
         if self.filter.searching then
@@ -254,8 +275,8 @@ return function(MapView)
             if MapActions.ToggleScale:isPressed() then self:toggleScale() end
             if MapActions.View:isPressed() then self:setView(self.view % #VIEWS + 1) end
             if MapActions.Flat:isPressed() then self:setFlat(not self.flat) end
-            if MapActions.PrevMode:isPressed() then self:setMode((self.mode - 2) % #self.modes + 1) end
-            if MapActions.NextMode:isPressed() then self:setMode(self.mode % #self.modes + 1) end
+            if MapActions.PrevMode:isPressed() then GameMenu.step(-1) end
+            if MapActions.NextMode:isPressed() then GameMenu.step(1) end
             if MapActions.Overview:isPressed() then self:overview() end
             if MapActions.Focus:isPressed() then self:flyTo(self.selected) end
         end
