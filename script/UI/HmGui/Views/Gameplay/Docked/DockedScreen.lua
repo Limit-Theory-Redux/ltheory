@@ -36,10 +36,14 @@ local DockedScreen = {}
 
 -- The layout's design size; the screen is scaled to fit the window (`scale`).
 local DESIGN_W, DESIGN_H = 1920, 1080
--- The smallest design area the layout fits in, which caps the UI Scale setting's enlargement.
-local MIN_W, MIN_H = 1820, 1000
+-- How much more room than it has a screen's content must find before the frame grows back after
+-- shrinking to fit it: text measures a little differently at each scale, and without the margin the
+-- scale could flip between two values frame after frame.
+local GROW_MARGIN = 1.02
 local RAIL_W = 236
 local TOP_H = 44
+-- The padding round the content area, where the screens draw.
+local CONTENT_PAD = 20
 
 -- Seconds between reads of the market, and how long a message shows (not counting while the mouse is
 -- on it); the news feed keeps the latest messages to read back.
@@ -76,7 +80,7 @@ local screen = "Commodities"
 local visit = { stationId = nil, creditsAtDock = 0 }
 ---@type DockedContext
 local ctx = {
-    station = nil, stationName = "", rows = {},
+    station = nil, stationName = "", rows = {}, width = DESIGN_W - RAIL_W - 2 * CONTENT_PAD,
     notify = function(text) DockedScreen.notify(text) end,
     refresh = function()
         visit.refreshLeft = 0
@@ -143,13 +147,39 @@ function DockedScreen.update(station)
     Commodities.resetVisit()
 end
 
----Design pixels to screen pixels: the layout fits the window, enlarged by the UI Scale setting as far
----as it still fits.
+-- The scale the frame was drawn at last frame, and the `wanted` scale it was found for.
+local shownScale, shownWanted = nil, nil
+
+---Design pixels to screen pixels as the layout asks for them: the 1920 x 1080 layout fits the
+---window; the UI Scale setting can shrink it (more room) but not enlarge it, since the screens fill
+---that area.
 ---@return number
-local function scale()
+local function wantedScale()
+    local fit = math.min(Window:width() / DESIGN_W, Window:height() / DESIGN_H)
+    return fit * math.min(1, GameState.ui.hudScale)
+end
+
+---Design pixels to screen pixels as the frame is drawn: the `wanted` scale, unless the screen's
+---content needs more room than that, as HmGui measured it last frame (`needed`, in screen pixels at
+---the last frame's scale): then it shrinks until it fits, so nothing runs off the window. A new
+---`wanted` scale (the window or the UI Scale changed) starts over from it. Otherwise the frame grows
+---back only past `GROW_MARGIN`, so it can stay up to that much under `wanted`.
+---@param wanted number
+---@param needed Vec2f the frame's minimum size last frame
+---@return number
+local function scale(wanted, needed)
+    if wanted ~= shownWanted then
+        shownScale, shownWanted = nil, wanted
+    end
     local w, h = Window:width(), Window:height()
-    local fit = math.min(w / DESIGN_W, h / DESIGN_H)
-    return math.min(fit * GameState.ui.hudScale, w / MIN_W, h / MIN_H)
+    local target = wanted
+    if shownScale and needed.x > 0 and needed.y > 0 then
+        target = math.min(wanted, w * shownScale / needed.x, h * shownScale / needed.y)
+    end
+    if not shownScale or target < shownScale or target > shownScale * GROW_MARGIN then
+        shownScale = target
+    end
+    return shownScale
 end
 
 ------------------------------------------------------------------------------
@@ -381,7 +411,11 @@ function DockedScreen.draw()
     end
 
     Gui:beginStackContainer()
-    Gui:setScale(scale()) -- before the children, so everything in it is in design pixels
+    local wanted = wantedScale()
+    Gui:setScale(scale(wanted, Gui:containerMinSize())) -- before the children, so everything in it is in design pixels
+    -- At the wanted scale: a column sized from it must not grow as the frame shrinks to fit, or the
+    -- frame would chase it.
+    ctx.width = Window:width() / wanted - RAIL_W - 2 * CONTENT_PAD
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setBackgroundColor(Color(C.Void.r, C.Void.g, C.Void.b, 0.94))
 
@@ -393,7 +427,7 @@ function DockedScreen.draw()
     drawTopStrip()
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-    Gui:setPadding(20, 20)
+    Gui:setPadding(CONTENT_PAD, CONTENT_PAD)
     for _, section in ipairs(SECTIONS) do
         for _, item in ipairs(section.items) do
             if item.name == screen and item.draw then item.draw(ctx) end

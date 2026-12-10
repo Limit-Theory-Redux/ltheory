@@ -36,7 +36,8 @@ local KINDS = {
     recover = { "RECOVER", C.Holo, "Find the wreck in the region and sell its cargo there: the fee comes on top, a unit." },
 }
 local COLUMNS = { { "Kind", 120 }, { "Contract", nil }, { "Posted by", 220 }, { "Pay", 170, AlignHorizontal.Right }, { "", 110 } }
-local MAX_ROWS = 14
+-- The contracts listed at most: as many as fit under the Hire an escort panel on a 1080 design height.
+local MAX_ROWS = 13
 
 ---@param ctx DockedContext
 ---@param row PlayerContractRow
