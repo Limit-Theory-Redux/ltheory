@@ -151,8 +151,9 @@ function HudPopupTest:onInit()
     radar:setFocused(false)
     check(HudElement.newsAge(radar, fake) == math.huge, "and none once it's put back")
 
-    local view = HudElement.view(panel.manifest, nil, 1, 0.4)
-    check(view.alpha == 0.4 and HudElement.view(panel.manifest, nil, 1).alpha == 1, "a view's alpha, 1 by default")
+    local view = HudElement.view(HudElement.declarationOf(panel), nil, 1, 0.4)
+    check(view.alpha == 0.4 and HudElement.view(HudElement.declarationOf(panel), nil, 1).alpha == 1,
+        "a view's alpha, 1 by default")
 
     Log.Info('HudPopupTest: %d checks passed, %d failed', passed, #failures)
     if #failures > 0 then

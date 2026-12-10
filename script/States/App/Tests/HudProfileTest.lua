@@ -7,7 +7,10 @@ checks the TOML it's written in.
   mode, Roaming, shows them as its table says, Full always, Off never.
 - Checking a profile: unknown elements and repeats are left out, numbers kept
   in range, a missing or unknown show and a missing element are as the preset
-  has them, and the wrong format, a newer or no version, or no modes refused.
+  has them, and the wrong format, a newer or no version, or no modes refused;
+  a long name is cut at a whole character; a mode that isn't a table or has
+  no list of items is left out, and items that aren't a list count as none,
+  each with a warning.
 - The profile in use: hud.toml wins over user.ini's pick when it's read, a
   later pick starts over, a missing file gets written, a valid one isn't
   rewritten, a broken one is replaced by the picked preset with its text kept
@@ -43,6 +46,16 @@ local function itemOf(profile, id)
     return nil
 end
 
+--- What `fn` returns, and the warnings it logs as one text.
+local function withWarnings(fn)
+    local realWarn, said = Log.Warn, {}
+    Log.Warn = function(...) said[#said + 1] = string.format(...) end
+    local ok, result = pcall(fn)
+    Log.Warn = realWarn
+    if not ok then error(result, 0) end
+    return result, table.concat(said, "\n")
+end
+
 function HudProfileTest:onInit()
     local passed, failures = 0, {}
     local function check(ok, what)
@@ -62,7 +75,7 @@ function HudProfileTest:onInit()
     local limited, full, off = HudProfile.fromPreset("limited"), HudProfile.fromPreset("full"),
         HudProfile.fromPreset("off")
     for _, id in ipairs(ELEMENTS) do
-        local def = HudElement.get(id)
+        local def = HudElement.declaration(id)
         check(def ~= nil, id .. " is a HUD element")
         local place = def and HudElement.defaultPlace(def)
         local item = itemOf(limited, id)
@@ -104,6 +117,22 @@ function HudProfileTest:onInit()
         "a newer version refused")
     check(HudProfile.validate({ format = "ltr-hud-profile", modes = {} }) == nil, "no version refused")
     check(HudProfile.validate({ format = "ltr-hud-profile", version = 1 }) == nil, "no modes refused")
+    local named, e9 = HudProfile.fromPreset("limited"), "\195\169"
+    named.name = "a" .. string.rep(e9, 40)
+    local namedChecked = HudProfile.validate(named)
+    check(namedChecked and namedChecked.name == "a" .. string.rep(e9, 29), "a long name cut at a whole character")
+    local odd, said = withWarnings(function()
+        return HudProfile.decode('format = "ltr-hud-profile"\nversion = 1\npreset = "limited"\n'
+            .. '[modes]\ntravel = "fast"\n[modes.roaming]\nitems = { radar = { show = "always" } }\n'
+            .. '[modes.combat]\nname = "Under fire"\n')
+    end)
+    check(odd and odd.modes.travel == nil and said:find("mode travel: not a table; left out", 1, true),
+        "a mode that isn't a table: left out, with a warning")
+    check(odd and odd.modes.combat == nil and said:find("mode combat: no list of items; left out", 1, true),
+        "a mode without a list of items: left out, with a warning")
+    check(odd and #odd.modes.roaming.items == #ELEMENTS and itemOf(odd, "radar").show == "popup"
+        and said:find("mode roaming: items isn't a list", 1, true),
+        "items that aren't a list: the elements as the preset has them, with a warning")
 
     -- the profile in use, on a scratch file
     local scratch = Config.paths.files .. "hud_test.toml"
@@ -180,7 +209,7 @@ function HudProfileTest:onInit()
     HudProfile.setShow("ship-panel", "hidden")
     HudProfile.reset()
     check(HudProfile.show("ship-panel") == "popup" and not HudProfile.current().changed, "a reset drops the changes")
-    check(HudProfile.opacity("ship-panel") == 1, "opacity 1 by default")
+    check(HudProfile.item("ship-panel").opacity == 1, "opacity 1 by default")
 
     GameState.ui.hudPreset = "full"
     local brokenText = 'format = "ltr-hud-profile\nversion = 1\n'

@@ -377,6 +377,15 @@ function HmGui:hasFocus() end
 ---@return boolean
 function HmGui:hasActiveInput() end
 
+-- The text on the system clipboard: empty when it holds no text or there
+-- is no clipboard (as on a headless machine).
+---@return string
+function HmGui:clipboardText() end
+
+-- Puts `text` on the system clipboard. Logs a warning when it can't.
+---@param text string
+function HmGui:setClipboardText(text) end
+
 -- The widget is at least this wide (excluding margin and border); a
 -- container or text is wider when its content needs it.
 ---@param width number

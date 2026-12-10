@@ -1,10 +1,12 @@
 --[[
 Menu smoke test: boots the real game (LTheoryRedux) and opens every menu
-screen for a few frames: the main menu screens with each Settings tab, then a
-new game with its HUD, the pause menu (also from the map), each tab of the game menu (with a
-drop and a vent from the hold), the Controls and Settings screens and the game over
-screen (the player's ship at no health). It catches a screen that throws while
-it is built or drawn, like a setting that no longer exists.
+screen for a few frames: the main menu screens with each Settings tab (and the
+HUD tab's Switching page with its rule and condition dialogs, its mode
+dialogs, and the HUD editor with an element picked, dragged and sized), then a
+new game with its HUD, the pause menu (also from the map), each tab of the game
+menu (with a drop and a vent from the hold), the Controls and Settings screens
+and the game over screen (the player's ship at no health). It catches a screen
+that throws while it is built or drawn, like a setting that no longer exists.
 
 Then every scenario in New Game's Scenario list (Config/Scenarios) is started
 from the main menu and regenerated once (B), so a scenario that throws while
@@ -21,8 +23,9 @@ traceback and exit code 1 (`Core.Call`); the last "MenuSmokeTest: checking"
 line names the screen.
 
 The test uses a settings folder of its own (`MenuSmokeTest`, next to the
-game's), emptied at start: it runs on the default settings and never reads or
-writes the player's user.ini (leaving the Settings screen saves it).
+game's), emptied at start: it runs on the default settings and HUD, and never
+reads or writes the player's user.ini or hud.toml (leaving the Settings screen
+saves them).
 
 It needs a GPU and a window, so CI does not run it.
 
@@ -36,6 +39,10 @@ still use Legacy objects and are not wired into the new game yet.
 local Game = require('States.App.LTheoryRedux')
 local UIPageMainMenu = require('UI.HmGui.Pages.MainMenu')
 local SettingsView = require('UI.HmGui.Views.MainMenu.Settings')
+local HudModeDialog = require('UI.HmGui.Views.MainMenu.HudModeDialog')
+local HudRuleDialog = require('UI.HmGui.Views.MainMenu.HudRuleDialog')
+local HudLayoutEditor = require('UI.HmGui.Views.MainMenu.HudLayoutEditor')
+local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
 local Scenarios = require('Config.Scenarios')
 local CoreComponents = require('Modules.Core.Components')
 local Economy = require('Modules.Economy.Components')
@@ -49,11 +56,12 @@ local FRAMES_PER_SCREEN = 5
 local SHOTS = os.getenv('LTHEORY_MENU_SHOTS')
 local GAME_SEED = 1
 
--- A settings folder of its own, emptied: default settings, and the player's
--- user.ini stays untouched.
+-- A settings folder of its own, emptied: default settings and HUD, and the
+-- player's user.ini and hud.toml stay untouched.
 Config.paths.files = Directory.GetPrefPath(Config.org, 'MenuSmokeTest')
 os.remove(Config.paths.files .. Config.userInitFilename .. Config.userInitFiletype)
 os.remove(Config.paths.files .. Config.userInitFilename .. '_backup' .. Config.userInitFiletype)
+os.remove(HudProfile.path())
 
 --- The screens in the order they are opened: { name, open = function }.
 local screens = {}
@@ -74,6 +82,45 @@ for tab = 1, SettingsView:getCategoryCount() do
         end
     end)
 end
+
+-- The HUD tab's second page, and its dialogs for a rule and a condition.
+screen('Main menu > Settings > HUD > Switching', function()
+    SettingsView:setCategory(2)
+    SettingsView:setHudPage(2)
+end)
+screen('Main menu > Settings > HUD > Rule', function() HudRuleDialog.editRule(1) end)
+screen('Main menu > Settings > HUD > New condition', function() HudRuleDialog.editCondition(nil) end)
+screen('Main menu > Settings > HUD > Condition', function() HudRuleDialog.editCondition(1) end)
+screen('Main menu > Settings > HUD (dialog closed)', function()
+    HudRuleDialog.close()
+    SettingsView:setHudPage(1)
+end)
+-- The first page's dialogs for a new mode and a mode.
+screen('Main menu > Settings > HUD > New mode', function() HudModeDialog.newMode(nil) end)
+screen('Main menu > Settings > HUD > Mode', function() HudModeDialog.editMode(HudProfile.modeIds()[1]) end)
+screen('Main menu > Settings > HUD (mode dialog closed)', function() HudModeDialog.close() end)
+-- The HUD editor on the first mode: an element picked, then dragged with the
+-- panels faded, then sized from a corner, the panels hidden, and Cancel.
+screen('Main menu > Settings > HUD > Edit HUD', function()
+    HudLayoutEditor.open(HudProfile.modeIds()[1])
+    HudLayoutEditor.select('target-panel')
+end)
+screen('Main menu > Settings > HUD > Edit HUD > Move', function()
+    local l, t, r, b = HudLayoutEditor.layout():box('target-panel')
+    HudLayoutEditor.press((l + r) / 2, (t + b) / 2)
+    HudLayoutEditor.moveTo((l + r) / 2 - 300, (t + b) / 2 + 10)
+end)
+screen('Main menu > Settings > HUD > Edit HUD > Size', function()
+    HudLayoutEditor.release()
+    local corner = HudLayoutEditor.layout():corners('target-panel').tl
+    HudLayoutEditor.press(corner[1], corner[2])
+    HudLayoutEditor.moveTo(corner[1] - 40, corner[2] - 40)
+end)
+screen('Main menu > Settings > HUD > Edit HUD (panels hidden)', function()
+    HudLayoutEditor.release()
+    HudLayoutEditor.togglePanels()
+end)
+screen('Main menu > Settings > HUD (editor cancelled)', function() HudLayoutEditor.cancel() end)
 
 -- Leaving Settings for Credits also saves the settings (into the test's folder).
 for _, view in ipairs({ 'Credits', 'Background' }) do

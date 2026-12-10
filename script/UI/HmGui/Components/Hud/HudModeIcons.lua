@@ -2,7 +2,8 @@
 -- tinted as they're drawn. They're made from tools/ui-icons/mode-icons.svg by
 -- tools/ui-icons/make_mode_icons.py: `mode-icon/<name>` is the icon on its
 -- 48 x 48 grid, the grid filling ICON_FILL of the texture; `<name>-glow` is it
--- blurred, the grid filling GLOW_FILL.
+-- blurred, the grid filling GLOW_FILL. Besides the modes' icons there is
+-- `AUTO`, the quick switcher's slot that hands the mode back to the rules.
 
 local HudModeIcons = {}
 
@@ -11,13 +12,15 @@ HudModeIcons.NAMES = { "roaming", "travel", "scanning", "combat", "docking", "da
     "star", "mining", "trade", "eye", "flag" }
 --- The icon for a mode without a known one.
 HudModeIcons.DEFAULT = "star"
+--- The quick switcher's Auto slot's icon (not one a mode can have).
+HudModeIcons.AUTO = "auto"
 
 local ICON_FILL, GLOW_FILL = 120 / 128, 48 / 64
 
 local known = {}
 for _, name in ipairs(HudModeIcons.NAMES) do known[name] = true end
 
---- Whether `name` is one of the icons.
+--- Whether `name` is one of the icons a mode can have.
 ---@param name any
 ---@return boolean
 function HudModeIcons.has(name) return known[name] == true end
@@ -30,7 +33,7 @@ local textures = {}
 ---@param name string
 ---@param glow boolean|nil
 local function texture(name, glow)
-    if not known[name] then name = HudModeIcons.DEFAULT end
+    if not known[name] and name ~= HudModeIcons.AUTO then name = HudModeIcons.DEFAULT end
     local key = glow and name .. "-glow" or name
     local tex = textures[key]
     if not tex then
@@ -52,9 +55,10 @@ local function image(tex, x, y, box, color)
     Gui:setPosition(x - box / 2, y - box / 2)
 end
 
---- Draws icon `name` (the default one if it isn't known) centred on x, y in its
---- stack container, its grid `size` wide, tinted `color`; `glow` (a colour)
---- draws its glow under it. Units are the container's.
+--- Draws icon `name` (a mode's or `AUTO`; the default one if it isn't known)
+--- centred on x, y in its stack container, its grid `size` wide, tinted
+--- `color`; `glow` (a colour) draws its glow under it. Units are the
+--- container's.
 ---@param name string
 ---@param x number
 ---@param y number

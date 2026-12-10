@@ -6,7 +6,7 @@
 -- The feeds, each a fresh table per refresh (read-only for everyone else):
 --   flight      speed and the ranges of the speed tape
 --   ship        hull, shield, the meshes for the hologram, the turn rate
---   navigation  travel drive, gravity zone, autopilot and its route
+--   navigation  travel drive, gravity zone, autopilot and its route, docking
 --   view        camera mode, whether the player flies the ship, whether the camera is on it
 --   sensor      the sensor picture
 -- A feed is nil while there is nothing to show (no ship; no meshes; no sensor).
@@ -36,12 +36,14 @@
 --   target   a new target
 --   scan     the sensor scans
 --   pulse    the sensor sent a pulse
+--   mode     the HUD's mode changed (noted from outside, with `note`)
 -- A value seen for the first time (a new ship, the first refresh) is no event,
 -- except in the sensor's picture: what it hears, knows and targets is news
 -- the first time too (a first pulse age is not).
 
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem")
+local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
 local TravelDriveSystem   = require("Modules.Constructs.Systems.TravelDriveSystem")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 local ConstructComponents = require("Modules.Constructs.Components")
@@ -78,6 +80,7 @@ local SensorPicture       = require("Modules.Sensors.SensorPicture")
 ---@field autopilotDistance number|nil game units to the target's centre or point (nil: unknown)
 ---@field autopilotNext number|nil game units to the route's next corner, while more than one is left
 ---@field autopilotToGo integer the corners left after the next one (0 without a route)
+---@field dockState string "approaching", "entering", "docked" or "leaving" while docking flies the ship; else "none"
 
 ---@class HudViewFeed
 ---@field cameraMode integer the camera mode
@@ -179,6 +182,14 @@ end
 -- `AutoPilotSystem:getRoute`'s table, refilled at each refresh; only distances leave it.
 local route = {}
 
+-- The docking's phases as the navigation feed names them. A failed docking lets the ship go.
+local DOCK_STATES = {
+    [Enums.DockingPhase.Approaching] = "approaching",
+    [Enums.DockingPhase.Entering] = "entering",
+    [Enums.DockingPhase.Docked] = "docked",
+    [Enums.DockingPhase.Leaving] = "leaving",
+}
+
 ---@param player PlayerController
 ---@param ship Entity its ship
 ---@param pos Position the ship's
@@ -209,6 +220,7 @@ local function navigationOf(player, ship, pos, drive, driveState, travelCap)
         autopilotDistance = nil,
         autopilotNext = nil,
         autopilotToGo = 0,
+        dockState = DOCK_STATES[DockingSystem:phaseOf(ship)] or "none",
     }
     if not feed.autopilot then return feed end
 
@@ -279,6 +291,13 @@ end
 function HudFeeds:since(name)
     local at = self.events[name]
     return at and self.time - at or math.huge
+end
+
+--- Notes event `name` now, for news the feeds don't see themselves: the HUD's
+--- mode changing (`mode`).
+---@param name string
+function HudFeeds:note(name)
+    happened(self, name)
 end
 
 -- A hit: the shield or the hull went down since the last refresh.

@@ -3,7 +3,12 @@
 -- top (see HudElement for what an element is).
 --
 -- Each is a screen-filling container (a UIComponent.Container fills its parent
--- by default) that places its text with alignment and padding. Every text is
+-- by default) that places its text with alignment and padding. The padding puts
+-- the text's top (the zone line's top left) at its home point, where its
+-- default place falls on this window (`homeIn`), and the element is shifted
+-- from there to its place, so the text keeps its place on any window size and
+-- at any UI Scale and grows from its home. Each is
+-- sized by its text size alone (`sizedBy` "text"). Every text is
 -- outlined (a halo, plus a 1 px outline from 24 px), so it stays readable in
 -- front of a sun or a bright nebula. A text's alpha fades its halo and outline
 -- too, so an element fades by its colours' alpha (`view.alpha`).
@@ -13,11 +18,29 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ControlsHelp = require("Input.ControlsHelp")
 local ShipActions = require("Input.ActionBindings.ShipActions")
 
---- The UI scale of HUD text (each container's `scale`): its sizes are for a 1080p
---- window and grow and shrink with the window height, within 0.7 and 1.3,
---- times the player's UI Scale setting (Settings > Interface, 100 % by default).
+--- The UI scale of HUD text on a screen of `s` window pixels per reference
+--- pixel (the declarations' `drawScale`): its sizes are for a 1080p window and
+--- grow and shrink with the window height, within 0.7 and 1.3, times the
+--- player's UI Scale setting (Settings > Interface, 100 % by default).
+---@param s number
+---@return number
+local function textScaleAt(s)
+    local ui = GameState.ui.hudScale
+    return math.max(0.7, math.min(1.3, s / ui)) * ui
+end
+
+--- `textScaleAt` on this window: each container's `scale`.
 local function textScale()
-    return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
+    return textScaleAt(Window:height() / 1080 * GameState.ui.hudScale)
+end
+
+--- An element's home point in the units of a container drawn at `scale`: where
+--- its default place resolves on this window (see `HudElement.view`).
+---@param view HudView
+---@param scale number the container's scale
+---@return number x, number y
+local function homeIn(view, scale)
+    return (view.x - view.dx) / scale, (view.y - view.dy) / scale
 end
 
 --- `c` with its alpha times `alpha`.
@@ -65,6 +88,7 @@ HudElement.define {
     about = "The travel drive's state and throttle, and the autopilot's target, distance and time to go.",
     reads = { "navigation", "flight" },
     anchor = "tc", home = { 960, 262 },
+    box = { -565, 2, 565, 92 }, sizedBy = "text", drawScale = textScaleAt,
     text = true,
     news = { "drive" },
     new = function()
@@ -167,8 +191,11 @@ HudElement.define {
             layoutType = GuiLayoutType.Vertical,
             childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
             scale = scale,
-            -- 30 % of the window height down to the drive text (padding is in HUD pixels)
-            padding = function() return { 0, Window:height() * 0.30 / scale() - 34 - 28 } end,
+            -- the autopilot line's top at the home point (padding is in the container's units)
+            padding = function()
+                local _, y = homeIn(view, scale())
+                return { 0, y }
+            end,
             contents = {
                 UIComponent.Container {
                     width = "fit",
@@ -202,7 +229,7 @@ HudElement.define {
             updateThrottle(feeds.navigation, feeds.flight)
             updateAutopilot(feeds.navigation, dt)
         end
-        function element:render(v)
+        function element:draw(v)
             view = v
             HudElement.shifted(v.dx, v.dy, function() travelBlock:render() end)
         end
@@ -228,6 +255,7 @@ HudElement.define {
     about = "The gravity zone you're in and the travel drive's cap there, top left.",
     reads = { "navigation" },
     anchor = "tl", home = { 40, 30 },
+    box = { -6, -2, 282, 24 }, sizedBy = "text", drawScale = textScaleAt,
     text = true,
     news = { "zone" },
     new = function()
@@ -238,7 +266,10 @@ HudElement.define {
             layoutType = GuiLayoutType.Vertical,
             childrenAlign = { AlignHorizontal.Left, AlignVertical.Top },
             scale = function() return textScale() * view.textSize end,
-            padding = { 40, 30 },
+            padding = function()
+                local x, y = homeIn(view, textScale() * view.textSize)
+                return { x, y }
+            end,
             contents = {
                 UIComponent.Text {
                     text = function() return zoneText end,
@@ -257,7 +288,7 @@ HudElement.define {
             zoneText = string.format("Zone: %s  ·  Travel cap ×%s",
                 Enums.GravityWellZoneNames[nav.zoneType], thousands(nav.travelCap))
         end
-        function element:render(v)
+        function element:draw(v)
             view = v
             HudElement.shifted(v.dx, v.dy, function() zoneLine:render() end)
         end
@@ -277,6 +308,7 @@ HudElement.define {
     about = "The camera's name after a switch, and in a camera that doesn't fly the ship.",
     reads = { "view" },
     anchor = "tc", home = { 960, 30 },
+    box = { -242, -2, 242, 28 }, sizedBy = "text", drawScale = textScaleAt,
     text = true,
     news = { "camera" },
     new = function()
@@ -289,7 +321,10 @@ HudElement.define {
             align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
             childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
             scale = function() return textScale() * view.textSize end,
-            padding = { 0, 30 },
+            padding = function()
+                local _, y = homeIn(view, textScale() * view.textSize)
+                return { 0, y }
+            end,
             contents = {
                 UIComponent.Text {
                     text = function() return cameraText end,
@@ -328,7 +363,7 @@ HudElement.define {
                 cameraAlpha = 0
             end
         end
-        function element:render(v)
+        function element:draw(v)
             view = v
             -- the view skips a component that isn't visible; this one draws only with a text
             if cameraLabel.state.visible() then
