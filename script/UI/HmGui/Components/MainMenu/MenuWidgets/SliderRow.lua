@@ -6,8 +6,9 @@ local value, makeToolTip, widget = Common.value, Common.makeToolTip, Common.widg
 ---A slider in one row, for panels with many: its label at the left, the bar in the middle and the
 ---value at the right, `w` wide and `h` high (default 40). Drag anywhere on the bar; the value snaps
 ---to `increment`. `min` and `max` are the bar's ends; `get` and `set` read and change the value in
----the same units (a caller with a curved scale converts in them).
----@param args { x: number, y: number, w: number, h: number|nil, label: string|function, labelW: number|nil, valueW: number|nil, size: number|nil, min: number, max: number, increment: number|nil, get: function, set: function, format: function|nil, enabled: function|nil, toolTip: string|function|nil }
+---the same units (a caller with a curved scale converts in them). `fill` and `fillHover` colour the
+---bar's filled part in place of the menus' blue.
+---@param args { x: number, y: number, w: number, h: number|nil, label: string|function, labelW: number|nil, valueW: number|nil, size: number|nil, min: number, max: number, increment: number|nil, get: function, set: function, format: function|nil, enabled: function|nil, fill: Color|nil, fillHover: Color|nil, toolTip: string|function|nil }
 local function SliderRow(args)
     local toolTip = makeToolTip(args.toolTip)
     local h = args.h or 40
@@ -61,13 +62,14 @@ local function SliderRow(args)
             Gui:rect()
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Stretch)
             Gui:setFixedWidth(frac * (barW - 4))
-            local fill = (hover or dragging) and C.fillHover or C.fill
+            local fill = (hover or dragging) and (args.fillHover or C.fillHover) or (args.fill or C.fill)
             Gui:setBackgroundColor(enabled and fill or C.track)
         end
         Gui:endContainer()
 
         -- the thumb, on top of the bar and sticking out of it
-        MenuStyle.beginAt(ctx, barX + frac * barW - 4, barY - 4, 8, barH + 8)
+        local thumbW = math.max(4, math.floor(h * 0.2 + 0.5))
+        MenuStyle.beginAt(ctx, barX + frac * barW - thumbW / 2, barY - 4, thumbW, barH + 8)
         Gui:setBackgroundColor(enabled and C.thumb or C.disabled)
         Gui:endContainer()
 

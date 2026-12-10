@@ -187,6 +187,14 @@ local STEPS = {
         self.flightCamera = CameraManager:getActiveCameraName()
         tap(K.KeyboardO)
     end },
+    -- The panel as it opens: only the camera's section unfolded
+    { wait = 0.8, run = function(self)
+        self:check(PhotoView:controlRect("Field of view") ~= nil, "the camera's section is open")
+        self:check(PhotoView:controlRect("Exposure") == nil, "the lens's section is folded")
+        self:shot("00-folded")
+    end },
+    -- Every section of the panel open, so the clicks reach every control
+    { wait = 0.3, run = function() PhotoView:setSectionsOpen(true) end },
     { wait = 0.5, run = function(self)
         self:check(PhotoModeSystem:isActive(), "O opens photo mode")
         self:check(GameState.paused, "photo mode freezes the sim")
@@ -417,7 +425,7 @@ local STEPS = {
     { wait = 0.2, run = function(self)
         release()
         self:check(PhotoModeSystem:get("time") == 1 and GameState.paused, "a click on Frozen freezes it")
-        click(self, "Flying speed", 0.5)
+        click(self, "Speed", 0.5)
     end },
     { wait = 0.2, run = function(self)
         release()
