@@ -2,11 +2,14 @@
 Menu smoke test: boots the real game (LTheoryRedux) and opens every menu
 screen for a few frames: the main menu screens with each Settings tab (and the
 HUD tab's Switching page with its rule and condition dialogs, its mode
-dialogs, and the HUD editor with an element picked, dragged and sized), then a
-new game with its HUD, the pause menu (also from the map), each tab of the game
-menu (with a drop and a vent from the hold), the Controls and Settings screens
-and the game over screen (the player's ship at no health). It catches a screen
-that throws while it is built or drawn, like a setting that no longer exists.
+dialogs, and the HUD editor with an element picked, dragged and sized; its
+Elements page with the example mod (res/mods) and the disclaimer, and
+the editor's Add and Replace lists and a mod's element with its options,
+kept), then a new game with its HUD, the pause menu (also from the map), each
+tab of the game menu (with a drop and a vent from the hold), the Controls and
+Settings screens and the game over screen (the player's ship at no health). It
+catches a screen that throws while it is built or drawn, like a setting that no
+longer exists.
 
 Then every scenario in New Game's Scenario list (Config/Scenarios) is started
 from the main menu and regenerated once (B), so a scenario that throws while
@@ -42,6 +45,8 @@ local SettingsView = require('UI.HmGui.Views.MainMenu.Settings')
 local HudModeDialog = require('UI.HmGui.Views.MainMenu.HudModeDialog')
 local HudRuleDialog = require('UI.HmGui.Views.MainMenu.HudRuleDialog')
 local HudLayoutEditor = require('UI.HmGui.Views.MainMenu.HudLayoutEditor')
+local HudMods = require('UI.HmGui.Components.Hud.HudMods')
+local SettingsHudElements = require('UI.HmGui.Views.MainMenu.SettingsHudElements')
 local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
 local Scenarios = require('Config.Scenarios')
 local CoreComponents = require('Modules.Core.Components')
@@ -121,6 +126,32 @@ screen('Main menu > Settings > HUD > Edit HUD (panels hidden)', function()
     HudLayoutEditor.togglePanels()
 end)
 screen('Main menu > Settings > HUD (editor cancelled)', function() HudLayoutEditor.cancel() end)
+-- The Elements page with the example mod and the disclaimer; then Edit HUD's
+-- Add list, the mod's element added with its options, and the Replace list.
+-- The element stays in the mode (Done), so the new game draws it.
+screen('Main menu > Settings > HUD > Elements', function()
+    HudMods.load { root = 'res/mods/', switches = Config.paths.files .. 'mods.toml' }
+    SettingsView:setHudPage(3)
+end)
+screen('Main menu > Settings > HUD > Elements > Turn on', function()
+    SettingsHudElements.ask('example.bar-speedometer')
+end)
+screen('Main menu > Settings > HUD > Elements (mod on)', function() SettingsHudElements.answer(true) end)
+screen('Main menu > Settings > HUD > Edit HUD > Add', function()
+    HudLayoutEditor.open(HudProfile.modeIds()[1])
+    HudLayoutEditor.openPicker('add')
+end)
+screen('Main menu > Settings > HUD > Edit HUD > Options', function()
+    HudLayoutEditor.add('example.bar-speedometer')
+end)
+screen('Main menu > Settings > HUD > Edit HUD > Replace', function()
+    HudLayoutEditor.select('speed-tape')
+    HudLayoutEditor.openPicker('replace')
+end)
+screen('Main menu > Settings > HUD (editor done)', function()
+    HudLayoutEditor.close()
+    SettingsView:setHudPage(1)
+end)
 
 -- Leaving Settings for Credits also saves the settings (into the test's folder).
 for _, view in ipairs({ 'Credits', 'Background' }) do

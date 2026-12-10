@@ -10,7 +10,8 @@ target's brackets, the edge glow and the edge markers). Each element:
   "Editable state" in `script/UI/HmGui/README.md`).
 
 `script/UI/HmGui/Components/Hud/HudElement.lua` has the interface. The built-in
-elements are defined in `Components/Hud/Elements/`.
+elements are defined in `Components/Hud/Elements/`; mods add element types of
+their own (see [HUD mods](hud-mods.md)).
 
 ## An element
 
@@ -30,7 +31,7 @@ HudElement.define {
     box = { -490, -214, -344, 206 }, -- where it draws round its home at size 1
     text = true,                   -- it has text of its own
     news = { "speed", "drive" },   -- the HUD feeds' events that give it news
-    fields = {},                   -- its own fields, each with a `default` (not saved or edited yet)
+    fields = {},                   -- its own options (HudOptions), set per mode in Edit HUD
     new = function(options)
         local element = {}
         function element:update(feeds, dt) --[[ take this frame's feeds ]] end
@@ -46,13 +47,25 @@ anchor `"world"` and no home: it has no place of its own.
 `define` puts the fields every element has in front of the element's own
 `fields`, with the ranges `hud.toml` keeps (`HudElement.LIMITS`):
 - `show`: always, popup or hidden (see below);
-- for an element with a place: `anchor`, `x` and `y`, and its `size`, or for a
-  line of text its `text` size;
+- for an element with a place: `anchor`, `x` and `y`, its `size`, or for a
+  line of text its `text` size, and its turn: `rotate`, `tiltBack` and
+  `turnIn`;
 - `opacity`, how much it shows at most.
 
-An element type's own `fields` stay at their `default`: `hud.toml` doesn't keep
-them and the layout editor doesn't show them yet. `kind`, `reads` and `text`
-describe the element; nothing reads them yet.
+An element type's own `fields` are its options
+(`Components/Hud/HudOptions.lua`): each with a `key`, a `name`, a `type`
+(`boolean`; `number` with `min`, `max` and `step`; `choice` with its `choices`;
+`color`, "#rrggbb" in a file and a Color in its state) and a `default`.
+`hud.toml` keeps them in the element's items, per mode, and the layout
+editor's inspector sets them. `define` refuses an option whose key is one of
+the fields every element has.
+
+`kind` groups element types in the layout editor's Add and Replace lists:
+Replace offers the types of the same kind. A mod's element gets only the feeds
+in its `reads`; for the game's own, `reads` and `text` describe the element.
+
+A mod's element type has the id `<mod>.<element>` and `mod` in its declaration.
+`HudElement.undefine(id)` takes a type away again, when its mod is turned off.
 
 `HudElement.declaration(id)` gives a type's declaration, and
 `HudElement.field(declaration, key)` one of its fields. Settings > HUD and the
@@ -68,11 +81,11 @@ element's `render` calls its `draw` with where and how it draws
 
 ## Places
 
-A place is an anchor and a point on the 1920 x 1080 reference, plus a size and
-a text size:
+A place is an anchor and a point on the 1920 x 1080 reference, plus a size, a
+text size and a turn:
 
 ```lua
-{ anchor = "bc", x = 960, y = 978, size = 1, text = 1 }
+{ anchor = "bc", x = 960, y = 978, size = 1, text = 1, rotate = 0, tiltBack = 0, turnIn = 0 }
 ```
 
 - **Anchors**: the nine points `tl`, `tc`, `tr`, `ml`, `mc`, `mr`, `bl`, `bc`, `br`,
@@ -108,6 +121,17 @@ a text size:
   clicks from it. Measure a new element's box from a capture.
 - `HudElement.unresolve(anchor, x, y, s, W, H)` turns a window point back into a
   place's point measured from `anchor`.
+- **Turn**: `rotate` turns the element clockwise, `tiltBack` tips its top away
+  and `turnIn` takes its right side away, in degrees (-180 to 180, -60 to 60
+  and -60 to 60). It turns round the middle of its box (its point without
+  one), seen from 1100 reference pixels away. The element draws as it would
+  upright: its `render` draws it inside a full-window container that HmGui
+  turns (`HudElement.turned`, `Gui:setRotation`, `Gui:setTilt`), and
+  `view.turn` is that turn (`HudTurn.of`), nil while it's upright. Its box,
+  place and size stay upright; only its drawing and the mouse follow the turn.
+  A clipping container inside a turned element clips to the upright rect
+  round where it shows, so what it holds can spill past its turned edges. An
+  element that follows things in space has no turn.
 
 Where each element goes comes from the HUD profile (below).
 

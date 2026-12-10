@@ -895,8 +895,7 @@ impl Font {
     ) {
         Profiler::begin("Font_Draw");
 
-        let x = x.floor();
-        let y = y.floor();
+        let (x, y) = (x.floor(), y.floor());
         let inv = 1.0 / kind.page_size() as f32;
         // Glyph quads by atlas page: corners and texture coordinates.
         let mut quads: Vec<Vec<[f32; 8]>> = Vec::new();
@@ -955,7 +954,8 @@ impl Font {
                     verts.extend_from_slice(&[a, b, c, a, c, d]);
                 }
                 let view = self.0.as_mut().atlas(kind).pages[page].tex.view();
-                r.imm_textured_vertices(kind.shape(), view, Samplers::Point.id(), &verts);
+                let sampler = r.ui_sampler(Samplers::Point).id();
+                r.imm_textured_vertices(kind.shape(), view, sampler, &verts);
             }
         }
 

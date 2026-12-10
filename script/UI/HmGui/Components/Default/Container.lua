@@ -17,6 +17,9 @@ local meta = {
 ---@field width number|string|nil `"fill"` (default: the parent's width), `"fit"` (the contents'), pixels or `"50%"`
 ---@field height number|string|nil the same for the height
 ---@field scale number|nil a UI scale for it and its contents (Gui:setScale): screen pixels per design pixel
+---@field rotation number|nil degrees it and its contents are drawn turned clockwise (Gui:setRotation)
+---@field tilt number[]|nil { back, turn }: degrees they are tilted away in perspective (Gui:setTilt)
+---@field transformOrigin number[]|nil { x, y }: the point they turn round (Gui:setTransformOrigin)
 ---@field widthInLayout number
 ---@field heightInLayout number
 ---@field padding { paddingX: number, paddingY: number }|nil
@@ -36,6 +39,9 @@ local meta = {
 ---@field width number|string|nil `"fill"` (default: the parent's width), `"fit"` (the contents'), pixels or `"50%"`
 ---@field height number|string|nil the same for the height
 ---@field scale number|nil a UI scale for it and its contents (Gui:setScale): screen pixels per design pixel
+---@field rotation number|nil degrees it and its contents draw turned clockwise (Gui:setRotation); layout stays
+---@field tilt number[]|nil { back, turn }: degrees they are tilted away in perspective (Gui:setTilt)
+---@field transformOrigin number[]|nil { x, y }: the point they turn round from its top left (default: its centre)
 ---@field widthInLayout number
 ---@field heightInLayout number
 ---@field padding { paddingX: number, paddingY: number }|nil
@@ -74,6 +80,20 @@ local function sizeOf(size, name)
     return "percent", percent
 end
 
+---Turns the container begun as `state` says: its rotation, tilt and the
+---point they turn round (Gui:setRotation, setTilt, setTransformOrigin).
+local function turn(state)
+    if state.rotation then Gui:setRotation(state.rotation()) end
+    if state.tilt then
+        local tilt = state.tilt()
+        Gui:setTilt(tilt[1] or 0, tilt[2] or 0)
+    end
+    if state.transformOrigin then
+        local origin = state.transformOrigin()
+        Gui:setTransformOrigin(origin[1], origin[2])
+    end
+end
+
 ---returns a container object
 ---@param args UIComponentContainerConstructor
 ---@return UIComponentContainer|nil
@@ -97,6 +117,9 @@ function Container:new(args)
         heightInLayout = args.heightInLayout,
         layoutType = args.layoutType or GuiLayoutType.Horizontal,
         scale = args.scale,
+        rotation = args.rotation,
+        tilt = args.tilt,
+        transformOrigin = args.transformOrigin,
         contents = args.contents,
         color = {
             background = args.color and args.color.background
@@ -116,6 +139,7 @@ function Container:new(args)
         if self.state.scale then
             Gui:setScale(self.state.scale()) -- before the children: layers begun in it take it too
         end
+        turn(self.state)
 
         if self.state.color().background then
             Gui:setBackgroundColor(self.state.color().background)

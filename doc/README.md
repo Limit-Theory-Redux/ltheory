@@ -32,6 +32,7 @@
    - [Sharing the HUD](script/hud-share.md)
    - [HUD rules](script/hud-rules.md)
    - [HUD holograms](script/hud-holograms.md)
+   - [HUD mods](script/hud-mods.md)
    - [Light shafts through ring and belt dust](script/ring-dust-shafts.md)
    - [The star's shadow map](script/star-shadows.md)
    - [Local nebula and dust clouds](script/nebula-clouds.md)

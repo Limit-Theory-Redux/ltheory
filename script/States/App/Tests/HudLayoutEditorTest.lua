@@ -15,14 +15,20 @@ the HUD profile.
 - Sizing: a corner sizes in steps, within the limits, keeping the gaps to the
   anchored edges (round the point on a centre line); a line of text gets a
   text size.
+- Turning: an angle kept whole and in range (a slider's end stays put, `[`
+  `]` wrap round); the frame's corners, the hit and the rotate handle where a
+  turned element shows, the handle kept on the window; the handle rotates it
+  and a tilt drag tilts it (both in steps with snap), `[` `]` rotate it, a
+  turned element's corner still sizes it; Undo, Reset place.
 - Every mode: a linked element moves in every mode, an unlinked one in its
   own; linking copies its place to the rest. A new anchor keeps the element
   where it is on a wide screen. Reset place.
 - Undo and Redo, one step per drag; Cancel puts the profile back; the editor
   opens, picks, drags, and closes with Done or Cancel; Escape lets go of the
   pick, then closes it, and in game Settings' Back leaves Escape to it while
-  it's open; hud.toml keeps a place; Cancel with nothing changed leaves the
-  profile and hud.toml alone.
+  it's open; hud.toml keeps a place and leaves out a turn of 0; Cancel with
+  nothing changed leaves the profile and hud.toml alone; the inspector fits
+  the most options a mod's element can have.
 
 These use a scratch file next to user.ini (`hud_test.toml`), removed again.
 
@@ -33,8 +39,13 @@ error (exit code 1, `Core.Call`).
 local Application = require('States.Application')
 local HudElement = require('UI.HmGui.Components.Hud.HudElement')
 local HudLayout = require('UI.HmGui.Components.Hud.HudLayout')
+local HudLayoutSnap = require('UI.HmGui.Components.Hud.HudLayoutSnap')
+local HudOptions = require('UI.HmGui.Components.Hud.HudOptions')
 local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
+local HudTurn = require('UI.HmGui.Components.Hud.HudTurn')
 local HudLayoutEditor = require('UI.HmGui.Views.MainMenu.HudLayoutEditor')
+local HudLayoutPanels = require('UI.HmGui.Views.MainMenu.HudLayoutPanels')
+local MenuStyle = require('UI.HmGui.Styles.MenuStyle')
 local SettingsView = require('UI.HmGui.Views.MainMenu.Settings')
 
 ---@class HudLayoutEditorTest: Application
@@ -185,9 +196,10 @@ function HudLayoutEditorTest:onInit()
     local ml, _, mr = layout:box("radar")
     check(near((ml + mr) / 2, 960) and shown.readout:find("on the centre", 1, true) ~= nil,
         "a move near the middle snaps to the centre line")
-    shown = layout:dragTo(drag, HudLayout.MARGIN + 3 + (cx - l), (t + b) / 2 - 300, true)
+    shown = layout:dragTo(drag, HudLayoutSnap.MARGIN + 3 + (cx - l), (t + b) / 2 - 300, true)
     ml = layout:box("radar")
-    check(near(ml, HudLayout.MARGIN) and shown.readout:find("on the margin", 1, true) ~= nil, "and to the margin")
+    check(near(ml, HudLayoutSnap.MARGIN) and shown.readout:find("on the margin", 1, true) ~= nil,
+        "and to the margin")
     layout:undo()
 
     before = layout:place("zone-line")
@@ -225,6 +237,89 @@ function HudLayoutEditorTest:onInit()
         and shown.readout == "text 150 %", "a line of text: its corner sets the text size")
     layout:undo()
 
+    -- turning
+    layout:setTurn("radar", "rotate", 30.4)
+    layout:setTurn("radar", "tiltBack", 99)
+    place = layout:place("radar")
+    check(place.rotate == 30 and place.tiltBack == 60, "an angle: whole degrees, within the limits")
+    layout:setTurn("radar", "rotate", -180)
+    check(layout:place("radar").rotate == -180, "a rotation set to -180 stays there, as the slider's left end")
+    layout:setTurn("radar", "rotate", 175)
+    layout:rotateBy("radar", 10)
+    check(layout:place("radar").rotate == -175, "[ and ] wrap a rotation round past 180")
+    check(not HudLayout.samePlace(layout:place("radar"), HudElement.defaultPlace(radar)), "a turn is part of a place")
+    check(HudProfile.item("radar", "travel").rotate == -175, "linked: a turn goes to every mode")
+    for _ = 1, 5 do layout:undo() end
+    check(HudTurn.upright(layout:place("radar")), "each angle set: a step back")
+
+    l, t, r, b = layout:box("radar")
+    cx = (l + r) / 2
+    local cy = (t + b) / 2
+    local hx0, hy0 = layout:rotateHandle("radar")
+    check(near(hx0, cx) and near(hy0, t - HudLayout.ROTATE_REACH), "the rotate handle above the frame")
+    check(layout:corner("radar", hx0 + 2, hy0 - 3) == "rotate", "and in reach")
+    local steps = #layout.undoList
+    drag = layout:beginDrag("radar", hx0, hy0, "rotate")
+    shown = layout:dragTo(drag, cx + (cy - hy0) + 3, cy + 2, true)
+    check(layout:place("radar").rotate == 90 and shown.readout == "rotate 90°",
+        "the handle rotates it round its middle, in steps with snap")
+    layout:dragTo(drag, cx + (cy - hy0), cy + 20, false)
+    check(layout:place("radar").rotate ~= 90 and layout:place("radar").rotate % 1 == 0,
+        "without snap, in whole degrees")
+    layout:dragTo(drag, cx + (cy - hy0), cy, true)
+    local c = layout:corners("radar")
+    check(near(c.tl[1], cx + (b - t) / 2) and near(c.tl[2], cy - (r - l) / 2), "the corners turn with it")
+    check(layout:hit(cx, cy) == "radar" and layout:hit(0.9 * c.tl[1] + 0.1 * cx, 0.9 * c.tl[2] + 0.1 * cy) == "radar",
+        "the mouse finds it where it shows")
+    hx, hy = layout:rotateHandle("radar")
+    check(near(hx, cx + (cy - t) + HudLayout.ROTATE_REACH) and near(hy, cy), "the handle turns with it")
+    local bl_, bt, br_, bb = layout:bounds("radar")
+    check(near(bl_, cx - (b - t) / 2) and near(bt, cy - (r - l) / 2) and near(br_, cx + (b - t) / 2)
+        and near(bb, cy + (r - l) / 2), "the box round it as it shows")
+    check(#layout.undoList == steps + 1 and layout:undo() and HudTurn.upright(layout:place("radar")),
+        "a rotation: one step back")
+
+    layout:setTurn("radar", "rotate", 45)
+    l, t = layout:box("radar")
+    check(layout:hit(l + 1, t + 1) ~= "radar", "not where its upright box's corner was")
+    local fx, fy = layout:fixedPoint("radar")
+    corner = layout:corners("radar").br
+    local ux, uy = HudTurn.unproject(layout:turn("radar"), corner[1], corner[2])
+    local tx, ty = HudTurn.project(layout:turn("radar"), fx + (ux - fx) * 1.31, fy + (uy - fy) * 1.31)
+    drag = layout:beginDrag("radar", corner[1], corner[2], "br")
+    layout:dragTo(drag, tx, ty, true)
+    check(near(layout:place("radar").size, 1.3) and layout:place("radar").rotate == 45,
+        "a turned element's corner sizes it as it shows")
+    layout:undo()
+    layout:undo()
+
+    drag = layout:beginDrag("radar", cx, cy, "tilt")
+    shown = layout:dragTo(drag, cx, cy - 40, false)
+    place = layout:place("radar")
+    check(place.tiltBack == 10 and place.turnIn == 0 and shown.readout == "tilt back 10°  ·  turn in 0°",
+        "a tilt drag up tips its top away")
+    layout:dragTo(drag, cx + 7, cy - 22, true)
+    place = layout:place("radar")
+    check(place.tiltBack == HudLayout.ROTATE_STEP and place.turnIn == 0, "with snap, a tilt goes in steps too")
+    layout:dragTo(drag, cx + 400, cy - 400, false)
+    place = layout:place("radar")
+    check(place.tiltBack == 60 and place.turnIn == 60, "and right turns it in, within the limits")
+    check(layout:undo() and HudTurn.upright(layout:place("radar")), "a tilt drag: one step back")
+
+    layout:rotateBy("radar", HudLayout.ROTATE_STEP)
+    layout:rotateBy("radar", HudLayout.ROTATE_STEP, true)
+    check(layout:place("radar").rotate == 2 * HudLayout.ROTATE_STEP, "[ and ] rotate it a step")
+    check(layout:undo() and HudTurn.upright(layout:place("radar")), "a press and its repeats: one step back")
+
+    layout:setPoint("radar", nil, layout:place("radar").y + 20)
+    layout:setTurn("radar", "rotate", 180)
+    l, t, r, b = layout:box("radar")
+    hx, hy = layout:rotateHandle("radar")
+    check(b + HudLayout.ROTATE_REACH > 1080 and near(hx, (l + r) / 2) and near(hy, t - HudLayout.ROTATE_REACH),
+        "turned over at the window's bottom, the handle goes where it's on the window")
+    layout:undo()
+    layout:undo()
+
     -- every mode
     layout:setPoint("radar", 900, nil)
     check(HudProfile.item("radar", "travel").x == 900 and HudProfile.item("radar", "roaming").x == 900,
@@ -246,10 +341,11 @@ function HudLayoutEditorTest:onInit()
     local qx, qy = wide:point("target-panel")
     check(p.anchor == "tl" and math.abs(qx - px) <= 0.5 and math.abs(qy - py) <= 0.5,
         "a new anchor keeps it where it is on a wide screen")
+    wide:setTurn("target-panel", "turnIn", -20)
     wide:resetPlace("target-panel")
     local panelHome = HudElement.defaultPlace(HudElement.declaration("target-panel"))
     check(HudLayout.samePlace(wide:place("target-panel"), panelHome),
-        "Reset place: back at the default place")
+        "Reset place: back at the default place, upright")
     wide:setShow("zone-line", "always")
     wide:setOpacity("zone-line", 0.456)
     check(HudProfile.show("zone-line", "combat") == "always"
@@ -275,6 +371,17 @@ function HudLayoutEditorTest:onInit()
         and math.abs(editing:place("radar").x - (960 - 200 / s)) <= 0.5, "then it drags")
     HudLayoutEditor.release()
     check(HudLayoutEditor.dragShown() == nil, "letting go ends the drag")
+    l, t, r, b = editing:box("radar")
+    HudLayoutEditor.press((l + r) / 2, (t + b) / 2, true)
+    HudLayoutEditor.moveTo((l + r) / 2, (t + b) / 2 - 40, false)
+    check(editing:place("radar").tiltBack == math.floor(10 / s + 0.5), "Alt and a drag tilt it")
+    HudLayoutEditor.release()
+    local ex, ey = editing:rotateHandle("radar")
+    HudLayoutEditor.press(ex, ey)
+    HudLayoutEditor.moveTo(ex + 300, ey + 300)
+    check(HudLayoutEditor.selected() == "radar" and editing:place("radar").rotate ~= 0,
+        "the picked element's handle rotates it")
+    HudLayoutEditor.release()
     HudLayoutEditor.press(1, 540)
     HudLayoutEditor.release()
     check(HudLayoutEditor.selected() == nil, "a press on nothing lets go of the pick")
@@ -286,7 +393,27 @@ function HudLayoutEditorTest:onInit()
     HudLayoutEditor.open("combat")
     check(HudLayoutEditor.panelsShown() and HudLayoutEditor.selected() == nil,
         "it opens with the panels, nothing picked")
+
+    local typed = HudLayoutPanels.typedValue
+    check(typed("size", "150") == 1.5 and typed("size", " 150 % ") == 1.5 and typed("opacity", "40,5") == 0.405,
+        "a size or opacity is typed in percent: its % optional, a decimal comma read as a point")
+    check(typed("size", "900") == HudLayout.MAX_SIZE and typed("text", "1") == HudLayout.MIN_SIZE
+        and typed("opacity", "-5") == HudLayout.MIN_OPACITY, "one past the slider's ends snaps to them")
+    check(typed("rotate", "-200°") == -180 and typed("tiltBack", "12") == 12 and typed("turnIn", "90") == 60,
+        "an angle is typed in degrees, snapped to its slider's ends")
+    check(typed("rotate", "") == nil and typed("size", "big") == nil, "what isn't a number sets nothing")
+    local typedFor = HudLayoutEditor.layout():lists("target-panel") and "target-panel" or "speed-tape"
+    HudLayoutEditor.select("radar")
+    HudLayoutEditor.setValue("rotate", typed("rotate", "-200"), typedFor)
+    check(HudLayoutEditor.layout():place(typedFor).rotate == -180
+        and (HudLayoutEditor.layout():place("radar").rotate or 0) == 0,
+        "a value typed for one element goes to it, though another is picked by then")
+    HudLayoutEditor.layout():undo()
+    check((HudLayoutEditor.layout():place(typedFor).rotate or 0) == 0, "and it's one step for Undo")
+    HudLayoutEditor.select(nil)
     HudLayoutEditor.layout():setPoint("radar", 1000, 950)
+    HudLayoutEditor.layout():setTurn("radar", "rotate", -30)
+    HudLayoutEditor.layout():setTurn("radar", "tiltBack", 12)
     HudLayoutEditor.close()
     check(not HudLayoutEditor.isOpen() and HudProfile.item("radar", "combat").x == 1000, "Done keeps the changes")
 
@@ -311,6 +438,11 @@ function HudLayoutEditorTest:onInit()
     HudProfile.reload()
     item = HudProfile.item("radar", "combat")
     check(item.x == 1000 and item.y == 950, "hud.toml keeps a place")
+    check(item.rotate == -30 and item.tiltBack == 12 and item.turnIn == nil, "and its turn")
+    local text = File.Read(scratch) or ""
+    check(text:find("rotate = -30", 1, true) and not text:find("turnIn", 1, true), "a turn of 0 isn't written")
+    check(HudLayoutPanels.inspectorBottom(HudOptions.MAX, true) <= MenuStyle.DESIGN_HEIGHT,
+        "the inspector fits the most options a mod's element can have, under its mod's line")
 
     local handText = "# my HUD\n" .. File.Read(scratch)
     assert(File.WriteCstr(scratch, handText))

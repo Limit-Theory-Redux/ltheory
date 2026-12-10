@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glam::{IVec2, Vec3};
+use glam::{IVec2, Mat4, Vec3};
 use tracing::warn;
 
 use super::{
@@ -9,6 +9,8 @@ use super::{
 use crate::math::Matrix;
 use crate::render::{InstanceData, Mesh, Renderer, ScissorUpdate};
 use crate::system::{Metric, Profiler};
+
+mod ui_transform;
 
 pub const MAX_COLOR_ATTACHMENTS: usize = 4;
 
@@ -409,7 +411,7 @@ impl RenderPass {
     /// the draws that follow.
     pub fn set_ui_transform(&self, r: &mut Renderer, transform: &Matrix) {
         self.check(r, "setUiTransform");
-        r.pass_set_ui_transform(transform.to_cols_array());
+        r.set_ui_transform(Mat4::from_cols_array(&transform.to_cols_array()));
     }
 }
 
@@ -658,13 +660,6 @@ impl Renderer {
         self.data.pass.viewport = viewport;
         self.data.pass.view.set_viewport(viewport, is_window);
         self.data.encoder.push(PassCmd::SetViewport(viewport));
-        self.pass_emit_view();
-    }
-
-    fn pass_set_ui_transform(&mut self, m: [f32; 16]) {
-        self.pass_require_open("setUiTransform");
-        self.imm_flush();
-        self.data.pass.view.m_world_view_ui = m;
         self.pass_emit_view();
     }
 

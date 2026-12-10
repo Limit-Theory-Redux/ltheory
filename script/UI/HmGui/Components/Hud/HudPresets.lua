@@ -109,7 +109,8 @@ function HudPresets.show(id, modeId, element)
     return LETTERS[letters:sub(i, i)] or "hidden"
 end
 
---- An item for element `id` at its default place, shown as `show`.
+--- An item for element `id` at its default place, shown as `show`: upright,
+--- so with no turn (HudProfileCheck leaves out a turn of 0).
 ---@param id string
 ---@param show string
 function HudPresets.defaultItem(id, show)

@@ -35,16 +35,21 @@
 --   icon = "roaming"
 --   switcher = true
 --   items = [
---     { element = "speed-tape", show = "popup", anchor = "ret", x = 960, y = 540, size = 1, text = 1, opacity = 1 },
+--     { element = "speed-tape", show = "popup", anchor = "ret", x = 960, y = 540, size = 1, text = 1, ... },
 --     ...
 --   ]
 --   ...
 --
 -- An item's place is an anchor and a point on the 1920 x 1080 reference, with a
--- size and a text size; an element that follows things in space has no place.
+-- size, a text size and a turn in degrees (`rotate` clockwise, `tiltBack` and
+-- `turnIn`, see HudTurn; each left out at 0); an element that follows things
+-- in space has no place.
 -- Its show is "always", "popup" (while it has news, and the popup time after)
 -- or "hidden"; its opacity, how much it shows at most (from 0.1, so only its
--- show hides it).
+-- show hides it). After those come the element's options, by key (HudOptions;
+-- a colour as "#rrggbb"). Every mode lists the built-in elements; a mod's
+-- element is listed in the modes it was added to (HudProfileItems), and kept,
+-- not drawn, while it isn't on (HudMods).
 --
 -- The rules: `conditions` are named rules other rules can use, `rules` are
 -- tried in order, the first that holds (or held less than `hold` seconds ago)
@@ -74,6 +79,8 @@ local ComponentState = require("UI.HmGui.UICore.ComponentState")
 local ComponentTree = require("UI.HmGui.UICore.ComponentTree")
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudModeIcons = require("UI.HmGui.Components.Hud.HudModeIcons")
+local HudMods = require("UI.HmGui.Components.Hud.HudMods")
+local HudOptions = require("UI.HmGui.Components.Hud.HudOptions")
 local HudPresets = require("UI.HmGui.Components.Hud.HudPresets")
 local HudProfileCheck = require("UI.HmGui.Components.Hud.HudProfileCheck")
 
@@ -86,7 +93,8 @@ local FILE_NAME = HudProfileCheck.FILE_NAME
 local FILE_LAYOUT = {
     order = { "format", "version", "name", "label", "expr", "when", "preset", "changed", "mode",
         "hold", "order", "auto", "pickHolds", "otherwise", "conditions", "rules", "modes",
-        "icon", "switcher", "element", "show", "anchor", "x", "y", "size", "text", "opacity", "items" },
+        "icon", "switcher", "element", "show", "anchor", "x", "y", "size", "text", "rotate", "tiltBack", "turnIn",
+        "opacity", "items" },
     inline = { "items" },
 }
 
@@ -190,8 +198,9 @@ end
 -- (for `back`); `savedMode`, the mode hud.toml keeps, which the profile's
 -- `mode` (the mode in use) leaves while the rules switch.
 local current, dirty, brokenText, leftAlone, previous, savedMode = nil, false, nil, nil, nil, nil
--- How many changes the profile in use has had (see `keep`)
-local edits = 0
+-- How many changes the profile in use has had (see `keep`), and the mods'
+-- elements' generation it was checked with (HudMods)
+local edits, modsChecked = 0, nil
 
 --- Marks the profile in use as changed from its preset, to be written at the
 --- next save. Every change to the profile in use calls it, or replaces the
@@ -209,12 +218,33 @@ local function persisted()
     return profile
 end
 
+--- Marks the profile in use as changed, for code that changes its items
+--- itself (HudProfileItems).
+function HudProfile.markChanged()
+    changed()
+end
+
+--- Checks the profile in use again after mods' elements were turned on or
+--- off: the items of those turned on are tidied as theirs (HudProfileCheck).
+local function recheck()
+    local profile, problem = HudProfile.validate(current, { quiet = true })
+    if profile then
+        current, edits = profile, edits + 1
+    else
+        Log.Warn("%s: can't be checked against the mods' elements (%s); kept as it was", FILE_NAME, problem)
+    end
+end
+
 --- The profile in use: hud.toml's, read once (its preset becomes the pick),
 --- else the picked preset's; a later pick of another preset starts it over.
 --- The file is written only when the profile changes, so a hand-edited one
---- keeps its comments and layout until then.
+--- keeps its comments and layout until then. The mods' elements are loaded
+--- before it's first read (HudMods).
 ---@return table
 function HudProfile.current()
+    HudMods.ensure()
+    if current and modsChecked ~= HudMods.generation() then recheck() end
+    modsChecked = HudMods.generation()
     local picked = HudPresets.has(GameState.ui.hudPreset) and GameState.ui.hudPreset or HudProfile.DEFAULT_PRESET
     if not current then
         local profile, problem, text, newer = HudProfile.read()
@@ -594,7 +624,7 @@ function HudProfile.setShow(id, show, modeId)
 end
 
 --- Sets where element `id` sits in mode `modeId` (default: the mode in use):
---- `place`'s anchor, point, size and text size, kept in range as hud.toml's
+--- `place`'s anchor, point, size, text size and turn, kept in range as hud.toml's
 --- are (what it lacks stays). An element without a place stays as it is.
 ---@param id string
 ---@param place table a `HudPlace`, or some of its fields
@@ -604,8 +634,9 @@ function HudProfile.setPlace(id, place, modeId)
     if not (item and item.anchor) then return end
     local before = HudProfile.placeOf(item)
     takePlace(item, place)
+    local after = HudProfile.placeOf(item)
     for key, value in pairs(before) do
-        if item[key] ~= value then
+        if after[key] ~= value then
             changed()
             return
         end
@@ -713,10 +744,32 @@ end
 -- The profile, mode and changes each list of elements was last kept on, by list.
 local kept = setmetatable({}, { __mode = "k" })
 
+--- The fields `element` takes from its item in mode `modeId`: the item's
+--- own, its options as the element's state takes them (a colour as a Color;
+--- one it can't take is left as it was, with a warning); hidden without an item.
+local function fieldsOf(item, element, modeId)
+    if not item then return { show = "hidden", opacity = OPACITY[1] } end
+    local fields = {}
+    for key, value in pairs(item) do
+        if key ~= "element" then fields[key] = value end
+    end
+    for _, field in ipairs(HudElement.declarationOf(element).options) do
+        if fields[field.key] ~= nil then
+            local value, problem = HudOptions.value(field, fields[field.key])
+            if value == nil then
+                Log.Warn("%s: mode %s: %s's %s is %s; left as it was", FILE_NAME, modeId, item.element, field.key,
+                    problem)
+            end
+            fields[field.key] = value
+        end
+    end
+    return fields
+end
+
 --- Keeps `elements` (from `HudElement.create`) as mode `modeId` (default: the
 --- mode in use) has them: sets each one's fields (when it shows, its place,
---- size, text size and opacity) from its item, or hides one the mode doesn't
---- list. Call it every frame before they update: it sets them again only when
+--- size, text size, turn, opacity and options) from its item, or hides one the
+--- mode doesn't list. Call it every frame before they update: it sets them again only when
 --- the profile, the mode or an item changed since the last call for that list.
 --- Fields set another way in between (a view's `applyOverrides`, which resets
 --- them all) stay as they are until then: don't override the fields of a list
@@ -735,14 +788,7 @@ function HudProfile.keep(elements, modeId)
     local values = {}
     for _, element in ipairs(elements) do
         local elementId = ComponentState.id(element.state)
-        local item, fields = items[elementId], { show = "hidden", opacity = OPACITY[1] }
-        if item then
-            fields = {}
-            for key, value in pairs(item) do
-                if key ~= "element" then fields[key] = value end
-            end
-        end
-        values[elementId] = fields
+        values[elementId] = fieldsOf(items[elementId], element, id)
     end
     for _, problem in ipairs(ComponentTree.apply(elements, values)) do
         Log.Warn("%s: mode %s: %s", FILE_NAME, id, problem)
@@ -754,7 +800,8 @@ end
 ---@return HudPlace|nil
 function HudProfile.placeOf(item)
     if not item.anchor then return nil end
-    return { anchor = item.anchor, x = item.x, y = item.y, size = item.size, text = item.text }
+    return { anchor = item.anchor, x = item.x, y = item.y, size = item.size, text = item.text,
+        rotate = item.rotate or 0, tiltBack = item.tiltBack or 0, turnIn = item.turnIn or 0 }
 end
 
 return HudProfile

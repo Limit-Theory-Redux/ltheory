@@ -6,6 +6,7 @@ local InGame = UICore.View {
 
 local HudFeeds            = require("Modules.UI.HudFeeds")
 local HudElement          = require("UI.HmGui.Components.Hud.HudElement")
+local HudModHost          = require("UI.HmGui.Components.Hud.HudModHost")
 local HudModeRules        = require("UI.HmGui.Components.Hud.HudModeRules")
 local HudModeSwitcher     = require("UI.HmGui.Components.Hud.HudModeSwitcher")
 local HudProfile          = require("UI.HmGui.Components.Hud.HudProfile")
@@ -104,6 +105,8 @@ for i, id in ipairs({ "speed-tape", "ship-panel", "travel-info", "zone-line", "c
     elements[i] = HudElement.create(id, { scale = elementScale, visible = VISIBLE[id] or flightHudVisible })
 end
 local speedTape, shipPanel, travelInfo, zoneLine, cameraLabel = unpack(elements)
+-- The mods' elements that are on (HudMods), with the flight HUD
+local modElements = HudModHost.new { scale = elementScale, visible = flightHudVisible }
 
 -- The profile's rules, which switch the HUD's modes (HudModeRules), and the
 -- quick switcher: hold X for a wheel of the modes, tap it for the mode before
@@ -204,6 +207,7 @@ function InGame:onUpdate()
         element:update(HudFeeds, dt)
         HudElement.presence(element, element.state.show(), HudFeeds, popupTime, feedDt)
     end
+    modElements:update(HudFeeds, dt, popupTime, feedDt)
     overlayLines = self.overlayLines and self.overlayLines() or NO_LINES
     updateDocking()
     noticeLeft = math.max(0, noticeLeft - dt)
@@ -370,6 +374,7 @@ InGame:addContent(travelInfo)
 InGame:addContent(zoneLine)
 InGame:addContent(scenarioText)
 InGame:addContent(cameraLabel)
+InGame:addContent(modElements)
 InGame:addContent(dockedScreens)
 InGame:addContent(noticeLabel)
 InGame:addContent(savingLabel)

@@ -3,10 +3,14 @@ HudElementTest: checks HUD elements without drawing them.
 
 - Places: each anchor holds its distance on a 16:9 and a 21:9 window, and a
   place's offset from its default place is the move in window pixels.
+- Turns: a rotated or tilted place turns round the middle of its box, as
+  HmGui draws it (clockwise, the top tipped away, the right side taken away);
+  a point turned and turned back is where it was; an upright place has none.
 - The built-in elements: each has a declaration (id, name, kind, the feeds it
   reads, an anchor with a home, or "world") and makes an element: a component
   with its id, declaration and fields (when it shows, its place, its size or
-  text size, its opacity), `update`, which takes empty feeds, and `draw`.
+  text size, its turn, its opacity), `update`, which takes empty feeds, and
+  `draw`.
 - Elements follow the HUD profile's mode (HudProfile.keep): its items set their
   fields, an edit or another mode sets them again, a mode without an element
   hides it, and the view an element draws with reads them. These use a scratch
@@ -20,6 +24,7 @@ local Application = require('States.Application')
 local ComponentState = require('UI.HmGui.UICore.ComponentState')
 local HudElement = require('UI.HmGui.Components.Hud.HudElement')
 local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
+local HudTurn = require('UI.HmGui.Components.Hud.HudTurn')
 require('UI.HmGui.Components.Hud.Elements.FlightElements')
 require('UI.HmGui.Components.Hud.Elements.TextElements')
 require('UI.HmGui.Components.Hud.Elements.SensorElements')
@@ -71,6 +76,31 @@ function HudElementTest:onInit()
     check(view.size == 1.5 and view.textSize == 0.8, "size and text size reach the view")
     check(HudElement.defaultPlace(HudElement.declaration("edge-glow")) == nil, "a world element has no place")
 
+    -- turns
+    local function close(a, b) return a ~= nil and math.abs(a - b) < 1e-6 end
+    check(view.turn == nil and HudTurn.upright(home), "an upright place has no turn")
+    local turned = { anchor = "bc", x = 960, y = 978, size = 1, text = 1, rotate = 90 }
+    view = HudElement.view(radar, turned, 1)
+    local l, t, r, b = HudElement.boxOf(radar, turned, 1, view.W, view.H)
+    check(view.turn and close(view.turn.x, (l + r) / 2) and close(view.turn.y, (t + b) / 2),
+        "a turned place turns round the middle of its box")
+    local turn = HudTurn.of({ rotate = 90 }, 100, 100, 1)
+    local x, y = HudTurn.project(turn, 150, 100)
+    check(close(x, 100) and close(y, 150), "rotate 90: a point right of the middle goes below it")
+    turn = HudTurn.of({ tiltBack = 30 }, 100, 100, 1)
+    local _, top = HudTurn.project(turn, 100, 50)
+    local _, bottom = HudTurn.project(turn, 100, 150)
+    check(top > 50 and bottom < 150 and 100 - top < bottom - 100, "tilt back: the top tips away, smaller")
+    turn = HudTurn.of({ turnIn = 30 }, 100, 100, 1)
+    local right = HudTurn.project(turn, 150, 100)
+    local left = HudTurn.project(turn, 50, 100)
+    check(right < 150 and right - 100 < 100 - left, "turn in: the right side goes away")
+    turn = HudTurn.of({ rotate = 25, tiltBack = -20, turnIn = 35 }, 400, 300, 1.5)
+    x, y = HudTurn.project(turn, 520, 210)
+    local bx, by = HudTurn.unproject(turn, x, y)
+    check(close(bx, 520) and close(by, 210), "a point turned and turned back is where it was")
+    check(HudTurn.wrap(190) == -170 and HudTurn.wrap(-180) == 180 and HudTurn.wrap(30) == 30, "angles wrap round")
+
     -- the built-in elements
     local defined = {}
     for _, id in ipairs(HudElement.ids()) do defined[id] = true end
@@ -87,7 +117,8 @@ function HudElementTest:onInit()
             local keys = {}
             for i, field in ipairs(ComponentState.fields(element.state)) do keys[i] = field.key end
             local expected = def.anchor == "world" and "show,opacity"
-                or "show,anchor,x,y," .. (def.sizedBy == "text" and "text" or "size") .. ",opacity"
+                or "show,anchor,x,y," .. (def.sizedBy == "text" and "text" or "size")
+                .. ",rotate,tiltBack,turnIn,opacity"
             check(table.concat(keys, ",") == expected,
                 id .. " declares " .. expected .. ", not " .. table.concat(keys, ","))
             local place, start = HudElement.placeOf(element), HudElement.defaultPlace(def)

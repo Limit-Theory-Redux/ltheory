@@ -1,5 +1,5 @@
 -- Settings > HUD: the HUD preset (which elements show, where and when:
--- hud.toml) and the popup time, then one of two pages. Modes and elements:
+-- hud.toml) and the popup time, then one of three pages. Modes and elements:
 -- a dropdown of the HUD's modes (pick one to see it), buttons to edit it or
 -- add a mode (HudModeDialog), whether it's on the quick switcher, a table of
 -- its elements, each with its news (what pops it up) and when it shows in the
@@ -7,8 +7,10 @@
 -- (HudLayoutEditor: where the elements sit and how big they are). Switching:
 -- whether rules switch the modes by themselves, the rules and the conditions
 -- they share (edited in HudRuleDialog), the mode for when no rule holds, and
--- how long a mode picked by hand holds. Both pages have Import and Export,
--- which share the HUD as a file or text (HudImportDialog, HudExportDialog).
+-- how long a mode picked by hand holds. Elements: every element the HUD can
+-- draw, the mods' with their switches (SettingsHudElements). Every page has
+-- Import and Export, which share the HUD as a file or text (HudImportDialog,
+-- HudExportDialog).
 -- Positions are design pixels inside the Settings panel.
 
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
@@ -20,12 +22,13 @@ local HudRuleDialog = require("UI.HmGui.Views.MainMenu.HudRuleDialog")
 local HudLayoutEditor = require("UI.HmGui.Views.MainMenu.HudLayoutEditor")
 local HudExportDialog = require("UI.HmGui.Views.MainMenu.HudExportDialog")
 local HudImportDialog = require("UI.HmGui.Views.MainMenu.HudImportDialog")
+local SettingsHudElements = require("UI.HmGui.Views.MainMenu.SettingsHudElements")
 local C = MenuStyle.color
 
 local SettingsHud = {}
 
 --- The tab's pages, as its page switch names them.
-SettingsHud.PAGES = { "Modes and elements", "Switching" }
+SettingsHud.PAGES = { "Modes and elements", "Switching", "Elements" }
 
 local page = 1
 local modeShown = nil -- the mode the elements' table shows; nil: the mode in use
@@ -36,6 +39,7 @@ local ROWS = { top = 454, pitch = 40, h = 34 } -- the elements' rows
 --- Back to the first page, showing the mode in use (as when Settings opens).
 function SettingsHud.reset()
     page, modeShown = 1, nil
+    SettingsHudElements.reset()
 end
 
 --- Shows page `index` of `SettingsHud.PAGES`.
@@ -187,7 +191,7 @@ local function elementRow(i, id)
     }
 end
 
----Import and Export, beside Reset at the bottom of both pages.
+---Import and Export, beside Reset at the bottom of every page.
 local function shareButtons()
     return {
         UIComponent.MenuButton {
@@ -204,7 +208,7 @@ local function shareButtons()
     }
 end
 
----What both pages show at the top: the preset, the popup time and the page switch.
+---What every page shows at the top: the preset, the popup time and the page switch.
 local function topRows()
     return {
         hudRow(50, "HUD preset", presetAbout,
@@ -228,13 +232,24 @@ local function topRows()
             set = function(v) GameState.ui.hudPopupTime = v end
         }),
         UIComponent.MenuSegmented {
-            x = COLUMNS.element, y = 238, w = 583, h = 44, size = 21,
+            x = COLUMNS.element, y = 238, w = 840, h = 44, size = 21,
             choices = SettingsHud.PAGES,
             toolTip = "Modes and elements: what each HUD mode shows.\n"
-                .. "Switching: the rules that pick the mode by themselves.",
+                .. "Switching: the rules that pick the mode by themselves.\n"
+                .. "Elements: every element the HUD can draw, and the mods' elements.",
             getIndex = function() return page end,
             setIndex = function(index) page = index end,
         },
+    }
+end
+
+---Edit HUD, at the bottom right: opens the HUD layout editor on the mode shown.
+local function editHudButton()
+    return UIComponent.MenuButton {
+        x = COLUMNS.right - 240, y = 950, w = 240, h = 42, size = 23, style = "blue", title = "Edit HUD",
+        toolTip = "Opens the HUD editor on this mode: move its elements and size them on the screen,\n"
+            .. "add mods' elements and set their options.",
+        callback = function() HudLayoutEditor.open(hudMode()) end,
     }
 end
 
@@ -296,11 +311,7 @@ local function modesPage(resetButton)
     }
     rows[#rows + 1] = resetButton
     rows[#rows + 1] = shareButtons()
-    rows[#rows + 1] = UIComponent.MenuButton {
-        x = COLUMNS.right - 240, y = 950, w = 240, h = 42, size = 23, style = "blue", title = "Edit HUD",
-        toolTip = "Opens the HUD editor on this mode: move its elements and size them on the screen.",
-        callback = function() HudLayoutEditor.open(hudMode()) end,
-    }
+    rows[#rows + 1] = editHudButton()
     rows[#rows + 1] = UIComponent.MenuModeDropdown { -- last: its list opens over the table
         x = COLUMNS.element, y = MODE_ROW.y, w = MODE_ROW.dropdownW,
         modes = HudProfile.modeIds,
@@ -480,12 +491,25 @@ local function switchingPage(resetButton)
     return rows
 end
 
+-- PAGE 3: ELEMENTS
+
+local function elementsPage(resetButton)
+    local rows = topRows()
+    rows[#rows + 1] = SettingsHudElements.rows(header, ruleLine)
+    rows[#rows + 1] = resetButton
+    rows[#rows + 1] = shareButtons()
+    rows[#rows + 1] = editHudButton()
+    return rows
+end
+
 ---The tab's widgets, as Settings shows a tab: one widget that shows the page
 ---picked. `resetButton` puts the tab back to its defaults.
 ---@param resetButton table a widget
 ---@return table[]
 function SettingsHud.tab(resetButton)
-    local pages = { flatten(modesPage(resetButton)), flatten(switchingPage(resetButton)) }
+    local pages = {
+        flatten(modesPage(resetButton)), flatten(switchingPage(resetButton)), flatten(elementsPage(resetButton)),
+    }
     return {
         Common.widget(function(self, ctx)
             Common.renderChildren(pages[page] or pages[1], ctx)

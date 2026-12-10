@@ -9,6 +9,7 @@
 -- | Circle, CircleAlpha, Hex, Ring, RingGlow, RingDim | radius | | | |
 -- | Panel | inner alpha | bevel | | |
 -- | Wedge | r1 | r2 | to | tw |
+-- | SolidSmooth (a smooth-edged rect in its padded quad) | x | y | w | h |
 -- | Annulus | inner radius | outer radius | | |
 -- | Box, Grid, PanelGlow, Point, PointGlow | none | | | |
 --
@@ -50,6 +51,7 @@
 ---@field TriangleAlpha integer
 ---@field Stroke integer
 ---@field TextOutlined integer
+---@field SolidSmooth integer
 Shape = {
     Solid = 0,
     Image = 1,
@@ -74,4 +76,5 @@ Shape = {
     TriangleAlpha = 20,
     Stroke = 21,
     TextOutlined = 22,
+    SolidSmooth = 23,
 }
