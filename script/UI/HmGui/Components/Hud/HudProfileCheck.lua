@@ -182,7 +182,7 @@ function HudProfileCheck.validate(data)
     if type(data.modes) ~= "table" then return nil, "no modes" end
     local preset = HudPresets.has(data.preset) and data.preset or HudPresets.DEFAULT
     local profile = HudPresets.profile(preset, FORMAT, VERSION)
-    profile.name = type(data.name) == "string" and data.name:sub(1, 60) or profile.name
+    profile.name = type(data.name) == "string" and cut(data.name, 60) or profile.name
     profile.changed = data.changed == true
     profile.modes, profile.order = {}, {}
     for id, mode in pairs(data.modes) do

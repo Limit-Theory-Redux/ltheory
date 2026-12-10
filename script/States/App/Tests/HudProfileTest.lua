@@ -7,7 +7,8 @@ checks the TOML it's written in.
   mode, Roaming, shows them as its table says, Full always, Off never.
 - Checking a profile: unknown elements and repeats are left out, numbers kept
   in range, a missing or unknown show and a missing element are as the preset
-  has them, and the wrong format, a newer or no version, or no modes refused.
+  has them, and the wrong format, a newer or no version, or no modes refused;
+  a long name is cut at a whole character.
 - The profile in use: hud.toml wins over user.ini's pick when it's read, a
   later pick starts over, a missing file gets written, a valid one isn't
   rewritten, a broken one is replaced by the picked preset with its text kept
@@ -101,6 +102,10 @@ function HudProfileTest:onInit()
         "a newer version refused")
     check(HudProfile.validate({ format = "ltr-hud-profile", modes = {} }) == nil, "no version refused")
     check(HudProfile.validate({ format = "ltr-hud-profile", version = 1 }) == nil, "no modes refused")
+    local named, e9 = HudProfile.fromPreset("limited"), "\195\169"
+    named.name = "a" .. string.rep(e9, 40)
+    local namedChecked = HudProfile.validate(named)
+    check(namedChecked and namedChecked.name == "a" .. string.rep(e9, 29), "a long name cut at a whole character")
 
     -- the profile in use, on a scratch file
     local scratch = Config.paths.files .. "hud_test.toml"
