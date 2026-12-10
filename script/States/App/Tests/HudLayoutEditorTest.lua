@@ -19,8 +19,10 @@ the HUD profile.
   own; linking copies its place to the rest. A new anchor keeps the element
   where it is on a wide screen. Reset place.
 - Undo and Redo, one step per drag; Cancel puts the profile back; the editor
-  opens, picks, drags, and closes with Done or Cancel; hud.toml keeps a place;
-  Cancel with nothing changed leaves the profile and hud.toml alone.
+  opens, picks, drags, and closes with Done or Cancel; Escape lets go of the
+  pick, then closes it, and in game Settings' Back leaves Escape to it while
+  it's open; hud.toml keeps a place; Cancel with nothing changed leaves the
+  profile and hud.toml alone.
 
 These use a scratch file next to user.ini (`hud_test.toml`), removed again.
 
@@ -33,6 +35,7 @@ local HudElement = require('UI.HmGui.Components.Hud.HudElement')
 local HudLayout = require('UI.HmGui.Components.Hud.HudLayout')
 local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
 local HudLayoutEditor = require('UI.HmGui.Views.MainMenu.HudLayoutEditor')
+local SettingsView = require('UI.HmGui.Views.MainMenu.Settings')
 
 ---@class HudLayoutEditorTest: Application
 local HudLayoutEditorTest = Subclass("HudLayoutEditorTest", Application)
@@ -284,6 +287,23 @@ function HudLayoutEditorTest:onInit()
     HudLayoutEditor.layout():setPoint("radar", 1000, 950)
     HudLayoutEditor.close()
     check(not HudLayoutEditor.isOpen() and HudProfile.item("radar", "combat").x == 1000, "Done keeps the changes")
+
+    -- Escape in game, as a frame runs it: Settings' Back (the game's input), then the editor's keys
+    local left = false
+    SettingsView:openFrom({ setView = function() end }, function() left = true end)
+    HudLayoutEditor.open("combat")
+    HudLayoutEditor.select("radar")
+    SettingsView:back()
+    HudLayoutEditor.escape()
+    check(not left and HudLayoutEditor.isOpen() and HudLayoutEditor.selected() == nil,
+        "Escape lets go of the pick, and Settings stays")
+    SettingsView:back()
+    HudLayoutEditor.escape()
+    check(not left and not HudLayoutEditor.isOpen() and HudProfile.item("radar", "combat").x == 1000,
+        "with nothing picked, Escape closes the editor as Done, and Settings stays")
+    SettingsView:back()
+    check(left, "with the editor closed, Escape goes back from Settings")
+    SettingsView:clearOpenedFrom()
 
     HudProfile.save()
     HudProfile.reload()
