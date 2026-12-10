@@ -260,6 +260,21 @@ inputs (`Command/CommandMarks.lua`): no ship carries a live sensor in play yet, 
 hull's preset by size, a power draw its hull's, and a ship's heat steps up while its travel drive or
 weapons are on or it speeds up or slows down hard, and cools otherwise, as the model heats a ship.
 
+#### Cameras and the active plane
+
+The map has three cameras (`Modules/Map/MapTactical.lua`), stepped through with X or picked with the
+2D / 3D / TAC buttons: 2D looks down with the heights flattened, 3D orbits freely, and Tactical is a
+strategy camera. Tactical holds its pitch (about 55 degrees in a system, steepening as it zooms out
+until it looks almost straight down at the galaxy), turns only round the vertical, rides the active
+plane's height in the player's system, and pans at the screen's edges while the window has the focus.
+
+In Command, in the player's system, orders and the cursor work on an active plane: a height above or
+below the system's plane. Shift + wheel steps it by a round tenth of what the view spans (with Ctrl,
+a hundredth), stopping at the ecliptic and at any body's or ship's height on the way; a body's menu
+sets it to that body's height. A chip over the layers shows its height, and a patch of its grid
+under the cursor shows where the cursor meets it, with a drop line to the ecliptic.
+`MapView:cursorOnPlane` gives that point in the system's world.
+
 Dropping cargo puts it in a canister thrown clear of the ship (`CanisterSystem`, doc/script/player.md);
 venting it destroys it, and venting all of an item asks for a second click.
 
@@ -295,7 +310,8 @@ again when the map scans its bodies, not every frame.
 | 1–7, or the mode rail | map mode |
 | a legend entry | filter by it (again: clear) |
 | / | search by name; Enter flies to the best match, Escape leaves the search |
-| X, or 2D / 3D | flatten the map, or raise it into 3D |
+| X, or 2D / 3D / TAC | the camera: flat, free 3D, or tactical |
+| Shift + wheel (Command, in a system) | the active plane up or down (with Ctrl, finer) |
 | R, or the view buttons | Hologram, Overlay, Rendered |
 | (typing in the search) | the app's hotkeys (pause, HUD, metrics, wireframe, time) and the travel drive leave the letters to it |
 | Tab | fly between the system and the galaxy |

@@ -163,12 +163,59 @@ function CommandTest:onInput(data)
         end
         if self.frames < MODE_FRAMES + 2 then return end
         if self.modeIndex >= #map.modes then
-            GameMenu.show("map")
-            self.phase, self.frames = "leave", 0
+            -- The cameras and the active plane, on Assets.
+            map:setMode(1)
+            self.phase, self.frames = "cameras", 0
             return
         end
         self.modeIndex, self.frames = self.modeIndex + 1, 0
         map:setMode(self.modeIndex)
+    elseif self.phase == "cameras" then
+        local map = self:map()
+        local cam = map.camera
+        if self.frames == 1 then
+            self:check(map.cameraMode == "3d", "the map starts in 3D (%s)", map.cameraMode)
+            map:cycleCamera()
+            self:check(map.cameraMode == "tactical" and not map.flat, "X steps 3D -> Tactical (%s)", map.cameraMode)
+            self:check(map:planeShown(), "Command in the system shows the active plane")
+            self:check(map:planeHeight() == 0 and map:planeText() == "ECLIPTIC", "the plane starts on the ecliptic (%s)", map:planeText())
+        elseif self.frames == 20 then
+            self:check(math.abs(cam.pitchTarget - map:tacticalPitch()) < 1e-6, "Tactical holds its pitch (%.2f)", cam.pitchTarget)
+            local before = cam.yawTarget
+            cam:turn(0.3, 0.5)
+            self:check(cam.yawTarget ~= before, "Tactical still turns")
+            -- Up a step, then the cursor's point on the plane lies at its height.
+            map:stepPlane(1)
+            local hgt = map:planeHeight()
+            self:check(hgt > 0, "Shift+wheel steps the plane up (%s)", map:planeText())
+            local x, y, z, world = map:cursorOnPlane(cam.w * 0.5, cam.h * 0.5)
+            self:check(x ~= nil and math.abs(y - map:planeMapY()) < 1e-9 * math.max(1, math.abs(y)),
+                "the screen's centre meets the plane")
+            if world then
+                self:check(math.abs(world.y - map.originPos.y - hgt) < 1e-6 * math.max(1, hgt), "at the plane's height in the world")
+            end
+            map:stepPlane(-1)
+            self:check(map:planeHeight() == 0, "and back down it stops at the ecliptic (%s)", map:planeText())
+            map:stepPlane(-1)
+            map:stepPlane(-1)
+            self:check(map:planeHeight() < 0, "and on below it (%s)", map:planeText())
+        elseif self.frames == 45 then
+            self:check(math.abs(cam.pitch - map:tacticalPitch()) < 0.05, "Tactical keeps its pitch after a tilt (%.2f)", cam.pitch)
+            Log.Info("CommandTest: tactical, plane %s, pitch %.2f", map:planeText(), cam.pitch)
+            if SHOTS then
+                map.planeProbe = { x = cam.w * 0.62, y = cam.h * 0.55 }
+                self.shot = string.format("%s/command-tactical.png", SHOTS)
+            end
+        elseif self.frames == 50 then
+            map:cycleCamera()
+            self:check(map.cameraMode == "2d" and map.flat, "X steps Tactical -> 2D (%s)", map.cameraMode)
+            map:cycleCamera()
+            self:check(map.cameraMode == "3d" and not map.flat, "and round to 3D (%s)", map.cameraMode)
+            map:setPlane(0)
+            map.planeProbe = nil
+            GameMenu.show("map")
+            self.phase, self.frames = "leave", 0
+        end
     elseif self.phase == "leave" and self.frames >= 3 then
         local map = self:map()
         self:check(map.modeSet == "map" and map.mode == 3, "back on the Map, its mode returns (%s, %d)", map.modeSet, map.mode)

@@ -144,8 +144,12 @@ local MapView = Class("MapView", function(self, options)
     self.filter = { key = nil, query = "", searching = false }
     -- The system's layers (`LAYERS`), each shown or hidden.
     self.layers = { asteroids = true, own = true, traffic = true }
-    -- 3D (1) or flat (0): heights above the plane, eased between.
+    -- The camera ("2d", "3d" or "tactical", `MapTactical`); 3D (1) or flat (0): heights above the
+    -- plane, eased between.
+    self.cameraMode = "3d"
     self.flat, self.heightScale = false, 1
+    -- Command's active plane: its height above the system's plane, game units.
+    self.plane = 0
     self.isOpen = false
     self.time = 0
     self.entries = {}
@@ -689,18 +693,6 @@ end
 
 ---Flattens the map into 2D (seen from above) or raises it back into 3D.
 ---@param flat boolean
-function MapView:setFlat(flat)
-    if flat == self.flat then return end
-    self.flat = flat
-    local cam = self.camera
-    if flat then
-        self.pitch3d = cam.pitchTarget
-        cam.pitchTarget = 1.45
-    else
-        cam.pitchTarget = self.pitch3d or 0.75
-    end
-end
-
 ---Which systems the filter and the search keep in front, by id, or nil when nothing is filtered.
 ---@return table<integer, boolean>|nil
 function MapView:matchSystems()
@@ -1067,6 +1059,7 @@ function MapView:prepare(dt)
     local w, h = Window:width(), Window:height()
     -- The game's field of view, so the hologram lies on the rendered scene.
     self.camera.fovY = math.rad(CameraManager:getFov())
+    self:updateTactical(dt)
     self.camera:update(dt, w, h)
     self.sysAlpha = self:systemAlpha()
     self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = 0, 0, 0, 0
@@ -1264,5 +1257,6 @@ MapView.smoothstep = smoothstep
 
 require("Modules.Map.MapInput")(MapView)
 require("Modules.Map.MapBuffer")(MapView)
+require("Modules.Map.MapTactical")(MapView)
 
 return MapView
