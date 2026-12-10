@@ -66,7 +66,8 @@ fn shown_bounds(m: Mat4, pos: Vec2, size: Vec2) -> Option<(Vec2, Vec2)> {
         pos + Vec2::new(0.0, size.y),
     ] {
         let p = m * Vec4::new(c.x, c.y, 0.0, 1.0);
-        if !(p.w > f32::EPSILON) {
+        // A NaN `w` (a broken transform) counts as behind the eye too.
+        if p.w.is_nan() || p.w <= f32::EPSILON {
             return None;
         }
         let q = Vec2::new(p.x / p.w, p.y / p.w);
