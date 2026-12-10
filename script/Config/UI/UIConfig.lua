@@ -18,6 +18,7 @@ Config.ui.general = {
     hudPopupTime                     = 5,    -- seconds a HUD popup stays after its news (Settings > HUD)
     hudMissions                      = "on", -- the mission tracker: "on" or "off" (Settings > HUD)
     tutorials                        = true, -- tutorial missions handed when first relevant (Settings > HUD)
+    devTools                         = false, -- developer tools in the map's menu and the pause menu (Settings > Interface)
 
     rangeDistances = {3000.0, 6000.0, 10000.0}, -- maximum distances within which objects appear on tactical map
 

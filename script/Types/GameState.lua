@@ -95,6 +95,7 @@ GameState.ui = {
     hudPopupTime                     = Config.ui.general.hudPopupTime,
     hudMissions                      = Config.ui.general.hudMissions,
     tutorials                        = Config.ui.general.tutorials,
+    devTools                         = Config.ui.general.devTools,
 
     -- Trackers
     showTrackers                     = Config.ui.general.showTrackers,
