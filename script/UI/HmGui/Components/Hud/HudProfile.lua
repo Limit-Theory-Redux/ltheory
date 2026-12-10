@@ -2,9 +2,10 @@
 -- next to user.ini so it can be read, edited and shared. It holds the
 -- HUD's modes (Roaming, Travel, Combat...); each mode has a name, an icon (see
 -- HudModeIcons), whether it's on the quick switcher, and its elements with
--- their places (see HudElement) and when each shows. `mode` is the mode in use,
--- kept in the file: `setMode` changes it and writes the file. Its rules switch
--- the modes (see HudRules and HudModeRules).
+-- their places (see HudElement) and when each shows. `mode` is the mode the
+-- game starts in: `setMode`, the player's pick, puts a mode in use and writes
+-- it to the file. Its rules switch the mode in use only (see HudRules and
+-- HudModeRules); the file never gets theirs.
 --
 --   format = "ltr-hud-profile"
 --   version = 1
@@ -42,7 +43,8 @@
 -- An item's place is an anchor and a point on the 1920 x 1080 reference, with a
 -- size and a text size; an element that follows things in space has no place.
 -- Its show is "always", "popup" (while it has news, and the popup time after)
--- or "hidden"; its opacity, how much it shows at most.
+-- or "hidden"; its opacity, how much it shows at most (from 0.1, so only its
+-- show hides it).
 --
 -- The rules: `conditions` are named rules other rules can use, `rules` are
 -- tried in order, the first that holds (or held less than `hold` seconds ago)
@@ -56,17 +58,17 @@
 -- When the game reads hud.toml, the file wins: its preset becomes the pick, so
 -- a lost or reset user.ini doesn't throw it away. Picking another preset later
 -- starts the profile over from it. A missing hud.toml means the picked preset;
--- a broken one (not TOML, another format, a newer version, no usable mode) is
--- logged and replaced by the picked preset, its text kept in hud_backup.toml.
--- A file that can't be read as text is never replaced. Elements the game
--- doesn't know are left out with a warning; the elements a mode doesn't list
--- join it as its preset has them. The file's modes are kept as they are, up to
--- MAX_MODES of them, MAX_SWITCHER on the quick switcher. Settings > HUD adds,
--- renames and deletes modes (`addMode`, `editMode`, `removeMode`); a mode can
--- also be added by writing it into the file. A rule for a mode the file
--- doesn't have is left out with a warning; a rule that doesn't read is kept,
--- with a warning, and never holds until it's fixed. Nothing in the file stops
--- the game.
+-- a broken one (not TOML, another format, no usable mode) is logged and
+-- replaced by the picked preset, its text kept in hud_backup.toml. A file that
+-- can't be read as text, or that a newer game made, is never replaced.
+-- Elements the game doesn't know are left out with a warning; the elements a
+-- mode doesn't list join it as its preset has them. The file's modes are kept
+-- as they are, up to MAX_MODES of them, MAX_SWITCHER on the quick switcher.
+-- Settings > HUD adds, renames and deletes modes (`addMode`, `editMode`,
+-- `removeMode`); a mode can also be added by writing it into the file. A rule
+-- for a mode the file doesn't have is left out with a warning; a rule that
+-- doesn't read is kept, with a warning, and never holds until it's fixed.
+-- Nothing in the file stops the game.
 
 local HudModeIcons = require("UI.HmGui.Components.Hud.HudModeIcons")
 local HudPresets = require("UI.HmGui.Components.Hud.HudPresets")
@@ -117,6 +119,7 @@ end
 ---@param check HudProfileCheckArgs|nil
 ---@return table|nil profile
 ---@return string|nil problem
+---@return boolean|nil newer true when a newer game made it: its file is kept
 function HudProfile.validate(data, check)
     return HudProfileCheck.validate(data, check)
 end
@@ -147,12 +150,14 @@ function HudProfile.path()
     return Config.paths.files .. FILE_NAME
 end
 
---- Reads the profile at `path` (default hud.toml): the profile, or nil, why and
---- the file's text (nil, nil when there is no file).
+--- Reads the profile at `path` (default hud.toml): the profile, or nil, why,
+--- the file's text and whether a newer game made it (nil, nil when there is
+--- no file).
 ---@param path string|nil
 ---@return table|nil profile
 ---@return string|nil problem
 ---@return string|nil text
+---@return boolean|nil newer
 function HudProfile.read(path)
     path = path or HudProfile.path()
     if not File.Exists(path) then return nil, nil end
@@ -161,8 +166,8 @@ function HudProfile.read(path)
     -- Line ends read as they're written (\n), so a file saved with Windows
     -- line ends isn't taken for a changed one.
     text = text:gsub("\r\n", "\n")
-    local profile, problem = HudProfile.decode(text)
-    return profile, problem, text
+    local profile, problem, newer = HudProfile.decode(text)
+    return profile, problem, text, newer
 end
 
 --- Writes `profile` to `path` (default hud.toml). Returns whether it could
@@ -176,13 +181,23 @@ end
 
 -- The profile in use; `dirty` while hud.toml doesn't hold it; `brokenText`, a
 -- broken hud.toml's text, kept in hud_backup.toml before it's replaced;
--- `unreadable` while hud.toml can't be read as text, so it's left alone;
--- `previous`, the mode in use before the last switch (for `back`).
-local current, dirty, brokenText, unreadable, previous = nil, false, nil, false, nil
+-- `kept`, why hud.toml is left alone (it can't be read as text, or a newer
+-- game made it), else nil; `previous`, the mode in use before the last switch
+-- (for `back`); `savedMode`, the mode hud.toml keeps, which the profile's
+-- `mode` (the mode in use) leaves while the rules switch.
+local current, dirty, brokenText, kept, previous, savedMode = nil, false, nil, nil, nil, nil
 
 --- Marks the profile in use as changed from its preset, to be written at the next save.
 local function changed()
     current.changed, dirty = true, true
+end
+
+--- The profile in use as hud.toml keeps it: the saved mode in place of the mode in use.
+local function persisted()
+    local profile = {}
+    for key, value in pairs(current) do profile[key] = value end
+    profile.mode = savedMode
+    return profile
 end
 
 --- The profile in use: hud.toml's, read once (its preset becomes the pick),
@@ -193,56 +208,67 @@ end
 function HudProfile.current()
     local picked = HudPresets.has(GameState.ui.hudPreset) and GameState.ui.hudPreset or HudProfile.DEFAULT_PRESET
     if not current then
-        local profile, problem, text = HudProfile.read()
+        local profile, problem, text, newer = HudProfile.read()
         if problem then
             Log.Warn("hud.toml: %s; using the %s preset", problem, HudProfile.presetName(picked))
-            brokenText, unreadable = text, text == nil
+            if text == nil then
+                kept = "can't be read as text"
+            elseif newer then
+                kept = "was made by a newer game"
+            else
+                brokenText = text
+            end
         end
         if profile then
             current, dirty = profile, false
         else
             current, dirty = HudProfile.fromPreset(picked), true
         end
+        savedMode = current.mode
         GameState.ui.hudPreset = current.preset
     elseif current.preset ~= picked then
         current, dirty, previous = HudProfile.fromPreset(picked), true, nil
+        savedMode = current.mode
     end
     return current
 end
 
 --- Writes the profile in use to hud.toml when the file doesn't hold it (none
 --- yet, broken, or another preset picked since); never over a file that
---- can't be read as text.
+--- can't be read as text or that a newer game made.
 function HudProfile.save()
     HudProfile.current()
     if not dirty then return end
-    if unreadable then
-        Log.Warn("hud.toml can't be read as text, so it isn't replaced: move it away to save the HUD")
+    if kept then
+        Log.Warn("hud.toml %s, so it isn't replaced: move it away to save the HUD", kept)
         return
     end
     if brokenText then
         File.WriteCstr((HudProfile.path():gsub("%.toml$", "_backup.toml")), brokenText)
         brokenText = nil
     end
-    if HudProfile.write(current) then dirty = false end
+    if HudProfile.write(persisted()) then dirty = false end
 end
 
 --- Forgets the profile in use, so the next `current` reads hud.toml again.
 function HudProfile.reload()
-    current, dirty, brokenText, unreadable, previous = nil, false, nil, false, nil
+    current, dirty, brokenText, kept, previous, savedMode = nil, false, nil, nil, nil, nil
 end
 
 --- Starts the profile in use over from the picked preset, dropping its changes.
 function HudProfile.reset()
     HudProfile.current()
     current, dirty, previous = HudProfile.fromPreset(current.preset), true, nil
+    savedMode = current.mode
 end
 
---- The profile in use as text, to compare with (`differsFrom`) or go back to
---- (`restore`) later.
+--- The profile in use as text, as hud.toml would keep it (the saved mode, not
+--- the mode in use), to compare with (`differsFrom`) or go back to (`restore`)
+--- later.
 ---@return string
 function HudProfile.snapshot()
-    return HudProfile.encode(HudProfile.current())
+    HudProfile.current()
+    return HudProfile.encode(persisted())
 end
 
 --- Whether the profile in use differs from `snapshot`.
@@ -254,17 +280,20 @@ end
 
 --- Makes `profile` (checked, as `validate` gives it) the profile in use, as an
 --- import does: it keeps the picked preset, is changed from it, and is written
---- to hud.toml at the next save.
+--- to hud.toml at the next save. The saved mode stays when `profile` has it.
 ---@param profile table
 function HudProfile.adopt(profile)
     HudProfile.current()
     profile.preset = current.preset
+    if not profile.modes[savedMode] then savedMode = profile.mode end
     current = profile
     changed()
 end
 
---- Puts the profile in use back as it was in `snapshot`; `back` then forgets
---- a previous mode that is the mode in use again.
+--- Puts the profile in use back as it was in `snapshot`, its saved mode too.
+--- The mode in use goes back with the saved mode, unless the rules put it in
+--- use (it isn't the saved mode) and the snapshot has it: then it stays.
+--- `back` then forgets a previous mode that is the mode in use again.
 ---@param snapshot string from `HudProfile.snapshot`
 function HudProfile.restore(snapshot)
     local profile, problem = HudProfile.decode(snapshot)
@@ -272,6 +301,10 @@ function HudProfile.restore(snapshot)
         Log.Warn("HUD profile: a snapshot can't be put back: %s", tostring(problem))
         return
     end
+    local inUse = HudProfile.current().mode
+    local keep = inUse ~= savedMode and profile.modes[inUse] ~= nil
+    savedMode = profile.mode
+    if keep then profile.mode = inUse end
     current, dirty = profile, true
     if previous == profile.mode then previous = nil end
 end
@@ -298,8 +331,9 @@ function HudProfile.modeInUse()
 end
 
 --- Puts mode `id` in use for now, as the rules' switches do: hud.toml keeps
---- the mode it has, and the rules pick again when the game starts. Returns
---- whether the mode in use changed (not for an unknown mode or the one in use).
+--- the mode it has, now and at later saves, and the rules pick again when the
+--- game starts. Returns whether the mode in use changed (not for an unknown
+--- mode or the one in use).
 ---@param id string
 ---@return boolean
 function HudProfile.useMode(id)
@@ -309,17 +343,20 @@ function HudProfile.useMode(id)
     return true
 end
 
---- Puts mode `id` in use and keeps it in hud.toml: written now, or with
---- `unsaved` at the next save (Settings writes when it closes). Returns
---- whether the mode in use changed.
+--- Puts mode `id` in use and keeps it in hud.toml as the mode the game starts
+--- in: written now, or with `unsaved` at the next save (Settings writes when
+--- it closes). Returns whether the mode in use changed.
 ---@param id string
 ---@param unsaved boolean|nil
 ---@return boolean
 function HudProfile.setMode(id, unsaved)
-    if not HudProfile.useMode(id) then return false end
-    dirty = true
-    if not unsaved then HudProfile.save() end
-    return true
+    if not HudProfile.current().modes[id] then return false end
+    local switched = HudProfile.useMode(id)
+    if savedMode ~= id then
+        savedMode, dirty = id, true
+        if not unsaved then HudProfile.save() end
+    end
+    return switched
 end
 
 --- The mode in use before the last switch, or nil (none yet, or it's gone).

@@ -18,7 +18,6 @@ local SocketType  = require('Legacy.GameObjects.Entities.Ship.SocketType')
 local Bindings    = require('States.ApplicationBindings')
 
 local shared
-local rng         = RNG.FromTime()
 
 local Shield      = Subclass("Shield", Entity, function(self)
     -- All of this crap is completely worthless, but updateShield() will not be called without it
@@ -152,7 +151,7 @@ function Shield:updateShield(state)
             if GameState.paused then
                 timeScale = 0.0
             end
-            if Input:isDown(Bindings.TimeAccel) then
+            if Bindings.timeAccelDown() then
                 timeScale = GameState.debug.timeAccelFactor
             end
 
