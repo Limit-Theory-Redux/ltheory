@@ -112,8 +112,11 @@ dialog says why.
   - **Skip** it.
 
   A HUD holds at most 16 modes; past that, Import is dimmed and says how many
-  more to skip. An added mode goes on the quick switcher while it has room (8
-  modes); the dialog says how many won't (`HudShare.offSwitcher`).
+  more to skip. It holds at most 7 rules and 8 conditions too: when adding its
+  switching to yours would pass either, Import is dimmed and says how many
+  that makes, to replace yours or skip it instead. Nothing is left out to make
+  room. An added mode goes on the quick switcher while it has room (8 modes);
+  the dialog says how many won't (`HudShare.offSwitcher`).
 - **Replace your HUD:** its modes and name become yours. A HUD without
   switching keeps your rules for the modes it has. The mode in use stays when
   it has a mode of that id.
@@ -135,8 +138,8 @@ local import, problem = HudShare.read(text)        -- or readFile(path); nil and
 if import then
     local choices = HudShare.choices(import)       -- what Import does at first
     choices.modes.combat = "add"
-    if not HudShare.problem(import, choices) then  -- the limit on modes
-        HudShare.import(import, choices)
+    if not HudShare.problem(import, choices) then  -- the limits on modes, rules and conditions
+        HudShare.import(import, choices)           -- false, and logged, when it can't
     end
 end
 ```
@@ -158,11 +161,12 @@ The `HudShareTest` app checks:
 - reading: no text, too much text, text that isn't TOML or isn't a HUD, and
   the notes for what's left out;
 - adding: replace, add with a free name, skip and where its rules go;
-  conditions kept once or renamed with their uses; the preset kept; the limit
-  on modes, and the quick switcher's room; a file with two modes of one name;
+  conditions kept once or renamed with their uses; the preset kept; the limits
+  on modes, rules and conditions, and the quick switcher's room; a file with
+  two modes of one name;
 - replacing the whole HUD, with and without switching, and the mode in use;
 - `HudRuleRows.rename`;
 - both dialogs: a name and a mode needed, Save, the file list, pasted text, a
-  dropped file, and Import.
+  dropped file, an Import that doesn't fit, and Import.
 
 It uses a data folder of its own and never touches the clipboard.
