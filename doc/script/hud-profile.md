@@ -44,9 +44,11 @@ items = []
 - **A mode:** its `name`; its `icon`, one of the HUD mode icons (see
   `HudModeIcons.NAMES` and the [UI icons README](../../tools/ui-icons/README.md));
   `switcher`, whether it's on the quick switcher; and its elements as items.
-- **The mode in use:** `mode`. The quick switcher changes it and writes the
-  file, so the game starts in the mode it was left in. The rules' switches
-  don't write it.
+- **The mode it starts in:** `mode`. Picking a mode while the rules are off
+  (`setMode`: the quick switcher, or Settings' Start in) puts it in use and
+  writes the file, so the game starts in the mode it was left in. The rules'
+  switches, and a pick that holds while they are on, change only the mode in
+  use: `mode` keeps the last pick, at a later save too.
 - **The rules:** `auto`, `pickHolds`, `otherwise`, `conditions` and `rules`
   say when the HUD switches modes by itself; see [HUD rules](hud-rules.md).
 - **An item:** the element's id and its place (an anchor, a point on the
@@ -151,7 +153,8 @@ elements (below), and Switching, for the [rules](hud-rules.md).
   opened. Reset goes back to Limited and the default popup time, and drops the
   changes.
 
-The sensor's elements show only where the player's ship has a sensor.
+The sensor's elements show only in the Sensor Testbed: the game's own HUD
+hosts the flight elements.
 
 ## The quick switcher
 
@@ -183,11 +186,11 @@ movement and a number key for one frame; `input()` reads them from the devices.
   another preset after that starts the profile over from it.
 - **No file:** the picked preset is used. Leaving Settings, Save, or switching
   modes by hand writes the file.
-- **A broken file** (not TOML, another format, a version newer than the game's,
-  no usable mode): a warning is logged and the picked preset is used. On the
-  next save its text goes to `hud_backup.toml` before the file is replaced. A
-  file that can't be read as text is never replaced: move it away to save the
-  HUD again.
+- **A broken file** (not TOML, another format, no usable mode): a warning is
+  logged and the picked preset is used. On the next save its text goes to
+  `hud_backup.toml` before the file is replaced. A file that can't be read as
+  text, or that a newer game made (a version newer than the game's), is used
+  the same way but never replaced: move it away to save the HUD again.
 - **Elements the game doesn't know** are left out with a warning, and so is a
   second item for the same element. Numbers are kept within their ranges.
 - **What a file leaves out** comes from its preset: an item without a show (or
@@ -217,8 +220,8 @@ HudProfile.save()                           -- writes hud.toml if it doesn't hol
   `modeInUse()`, `previousMode()`, `switcherModes()` and
   `setOnSwitcher(id, on)`. The mode before is kept only while the game runs.
 - **Snapshots:** `snapshot()`, `differsFrom(snapshot)` and `restore(snapshot)`
-  keep and put back the profile as it was. `reset()` starts it over from its
-  preset.
+  keep and put back the profile as it was, as `hud.toml` would hold it; a mode
+  the rules put in use stays in use. `reset()` starts it over from its preset.
 
 The In_Game view shows each flight element as the mode in use says, at its
 place and opacity, and `UIComponent.SensorHud` the sensor's.

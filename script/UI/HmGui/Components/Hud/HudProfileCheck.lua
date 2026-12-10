@@ -66,7 +66,7 @@ local function checkItems(preset, id, list)
                 clean.size = number(item.size, 0.25, 4, 1)
                 clean.text = number(item.text, 0.25, 4, 1)
             end
-            clean.opacity = number(item.opacity, 0, 1, 1)
+            clean.opacity = number(item.opacity, 0.1, 1, 1)
             items[#items + 1] = clean
         end
     end
@@ -202,10 +202,11 @@ end
 ---@param data any
 ---@return table|nil profile
 ---@return string|nil problem
+---@return boolean|nil newer true when a newer game made it: its file is kept
 function HudProfileCheck.validate(data)
     if type(data) ~= "table" or data.format ~= FORMAT then return nil, "not a HUD profile (format)" end
     if type(data.version) ~= "number" then return nil, "no version" end
-    if data.version > VERSION then return nil, "made by a newer game (version " .. data.version .. ")" end
+    if data.version > VERSION then return nil, "made by a newer game (version " .. data.version .. ")", true end
     if type(data.modes) ~= "table" then return nil, "no modes" end
     local preset = HudPresets.has(data.preset) and data.preset or HudPresets.DEFAULT
     local profile = HudPresets.profile(preset, FORMAT, VERSION)

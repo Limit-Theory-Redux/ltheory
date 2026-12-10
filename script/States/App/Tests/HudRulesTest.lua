@@ -9,7 +9,8 @@ HudRulesTest: checks the rules that switch the HUD's modes, without drawing.
 - Presets and checking a profile: Limited's conditions and rules, Off and
   Full without rules; conditions and rules checked, a missing list as the
   preset has it, the reserved mode id.
-- The rules at work (HudModeRules) on the profile in use: switching, the mode
+- The rules at work (HudModeRules) on the profile in use: switching (their
+  mode kept out of hud.toml, at a later save and after a restore too), the mode
   event, picks by hand holding until the situation changes or until Auto,
   back, off, edited rules, a picked mode deleted; the quick switcher's Auto
   slot; Settings' rule dialog (rows or text only, OK, Delete, a renamed
@@ -121,6 +122,9 @@ function HudRulesTest:onInit()
     local later = HudRules.compile("locked_on or since(fire) < 8s")
     check(later.ok and #later.warnings == 2 and later.warnings[1]:find("isn't in the game yet", 1, true),
         "what isn't in the game yet: warnings, not errors")
+    local loop = HudRules.compile("since(mode) < 2s")
+    check(loop.ok and #loop.warnings == 1 and loop.warnings[1]:find("since(mode)", 1, true),
+        "since(mode), which the rules' own switches set: a warning, not an error")
     check(HudRules.nameTaken("and") and HudRules.nameTaken("speed") and HudRules.nameTaken("station")
         and HudRules.nameTaken("hit") and not HudRules.nameTaken("under_fire"), "names a condition can't have")
 
@@ -292,8 +296,19 @@ function HudRulesTest:onInit()
     check(runner:update(f) and HudProfile.modeInUse() == "combat" and runner.rule == 2, "a hit: Combat")
     check(readMode() == "roaming" and f.events.mode == f.time,
         "the rules' switch: hud.toml not written, the mode event")
+    local function savedWith(id)
+        local saved = HudProfile.read(scratch)
+        return saved ~= nil and saved.mode == id and not saved.modes.scanning.switcher
+    end
+    HudProfile.setOnSwitcher("scanning", false) -- a change, so the save writes
     HudProfile.save()
-    check(readMode() == "roaming", "the rules' switch: nor at the next save")
+    check(savedWith("roaming") and HudProfile.modeInUse() == "combat",
+        "the rules' switch: nor at the next save, which writes the profile")
+    os.remove(scratch) -- so only this save can write it
+    HudProfile.restore(HudProfile.snapshot())
+    HudProfile.save()
+    check(savedWith("roaming") and HudProfile.modeInUse() == "combat",
+        "a restore: the rules' mode stays in use and out of hud.toml")
     f.time = f.time + 9
     check(runner:update(f) and HudProfile.modeInUse() == "roaming", "eight seconds on: Roaming again")
     f.navigation.dockState = "approaching"
