@@ -1,0 +1,77 @@
+local ConstructComponents = require("Modules.Constructs.Components")
+local ArmamentRecipes = require("Shared.Definitions.ArmamentRecipeDefs")
+
+---The player's ship's weapons: a fighter's armament for its hull and style (`ArmamentRecipeDefs`),
+---built onto the hull (`ArmedShipBuilder`), and a battery in the game's weapon system with its AI
+---off, whose trigger the player holds (`setTrigger`): the turrets then engage the best contact in
+---range. A star system's teardown destroys every battery and leaves the turrets on the hull; `rearm`
+---gives the same armament a battery in the next system.
+---@class PlayerArmament
+---@overload fun(self: PlayerArmament): PlayerArmament class internal
+---@overload fun(): PlayerArmament class external
+local PlayerArmament = Class("PlayerArmament", function(self)
+    self:clear()
+end)
+
+-- The recipe the player's ship is armed with.
+local RECIPE = "Fighter"
+
+---Forgets the armament (the game ended, or the ship was replaced).
+function PlayerArmament:clear()
+    ---@type ArmedShipConstruction|nil
+    self.construction = nil
+    ---@type WeaponBattery|nil
+    self.battery = nil
+    ---@type WeaponCombatSystem|nil
+    self.weaponCombat = nil
+end
+
+---Arms the player's ship `handle` (its `config` as built and its `seed`) in the game's weapon system;
+---nothing in a game without one, or for a hull with no mounts (logged).
+---@param weaponCombat WeaponCombatSystem|nil
+---@param constructManager ConstructManager
+---@param handle table The ship's `ConstructManager` handle
+---@param config table The config the hull was built with
+---@param seed integer
+function PlayerArmament:arm(weaponCombat, constructManager, handle, config, seed)
+    self:clear()
+    if not weaponCombat then return end
+    local ok, construction = pcall(function()
+        return require("Modules.Constructs.Managers.ArmedShipBuilder"):build(ArmamentRecipes[RECIPE](seed, config, seed),
+            { constructManager = constructManager, shipConfig = config, shipHandle = handle })
+    end)
+    if not ok then
+        Log.Warn("PlayerArmament: the player's ship flies unarmed: %s", tostring(construction))
+        return
+    end
+    self.construction = construction
+    self:rearm(weaponCombat)
+end
+
+---Gives the armament a battery in `weaponCombat` (the system's, after a jump's teardown destroyed the
+---last one), its team the ship's as a target.
+---@param weaponCombat WeaponCombatSystem|nil
+function PlayerArmament:rearm(weaponCombat)
+    if not self.construction or not weaponCombat then return end
+    local targetable = self.construction.ship:get(ConstructComponents.Targetable)
+    local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
+    self.weaponCombat = weaponCombat
+    self.battery = weaponCombat:addBattery(WeaponBattery(self.construction, {
+        name = "player", aiActive = false, team = targetable and targetable:getTeam() or "player",
+    }))
+end
+
+---Holds or releases the trigger.
+---@param held boolean
+function PlayerArmament:setTrigger(held)
+    local battery = self.battery
+    if battery and battery:isValid() then battery:setTriggerHeld(held) end
+end
+
+---Whether the player's ship carries weapons now.
+---@return boolean
+function PlayerArmament:isArmed()
+    return self.battery ~= nil and self.battery:isValid()
+end
+
+return PlayerArmament()

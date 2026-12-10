@@ -12,7 +12,7 @@ local GeneralActions = {
 
     ---@type ActionBinding
     CycleMapMode = ActionBinding({
-        label = "Open / switch map", group = "Map",
+        label = "Open / close the map", group = "Map",
         keyboard = { Control.Single(Button.KeyboardM) },
     }),
 
@@ -26,7 +26,19 @@ local GeneralActions = {
     ---@type ActionBinding
     HudModes = ActionBinding({
         label = "HUD modes: hold for the wheel, tap for the mode before", group = "General",
-        keyboard = { Control.Single(Button.KeyboardH) },
+        keyboard = { Control.Single(Button.KeyboardX) },
+    }),
+
+    ---@type ActionBinding
+    Missions = ActionBinding({
+        label = "Missions (on the map)", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardY) },
+    }),
+
+    ---@type ActionBinding
+    Assets = ActionBinding({
+        label = "Your assets (on the map)", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardK) },
     }),
 
     ---@type ActionBinding

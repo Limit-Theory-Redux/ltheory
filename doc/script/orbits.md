@@ -4,30 +4,34 @@ A body that orbits its parent carries an `OrbitComponent` (Spatial module). `Orb
 
 ## The orbit model
 
-A circular orbit in the parent's frame, with a constant angular speed:
+A Kepler ellipse in the parent's frame, given by its orbital elements, with the parent at a focus.
+The reference plane is the system's x–z plane, with y up. Angles are in radians.
 
 | Field | Meaning |
 |---|---|
-| `orbitRadius` | Distance from the parent, in game units. A radius of 0 or less is not an orbit. |
-| `phase` | Angle in radians from the parent's +x axis toward +z. |
-| `angularSpeed` | Radians per second; the phase advances by `angularSpeed * dt`. |
-| `inclination` | Tilt of the orbit plane about the x axis, in radians. |
+| `orbitRadius` | The semi-major axis, in game units. A radius of 0 or less is not an orbit. |
+| `eccentricity` | 0 for a circle, up to below 1. |
+| `inclination` | Tilt of the orbit plane against the reference plane. |
+| `node` | Longitude of the ascending node: where the orbit rises through the reference plane, from +x toward +z. |
+| `periapsis` | Argument of periapsis: the angle from the ascending node to the periapsis, in the orbit plane. |
+| `phase` | The mean anomaly: the share of the orbit since periapsis, as an angle. |
+| `angularSpeed` | The mean motion, radians per second; the phase advances by `angularSpeed * dt`. |
 
-The offset from the parent is `r · (cos φ, sin φ · sin i, sin φ · cos i)`, so the plane's z is scaled by `cos i` and lifted by `sin i`.
+The eccentric anomaly `E` solves Kepler's equation `E − e sin E = phase`, and the offset from the parent is `a (cos E − e) · p + a √(1 − e²) sin E · q`, where `p` points to the periapsis and `q` a quarter turn ahead of it (`OrbitMath.axes`). With node, periapsis and eccentricity zero this is the circle `r · (cos φ, sin φ · sin i, sin φ · cos i)`: the phase runs from +x toward +z, and the plane is tilted about the x axis.
 
 ![The orbit phase measured from +x toward +z, and the plane tilted about the x axis by the inclination](../images/orbits/orbit-offset.svg)
 
 The component computes it for any time: `offsetAt(t)` and `relativeVelocityAt(t)` take `t` in seconds from now (negative for the past), assuming the orbit keeps its speed. The component holds no reference to its parent.
 
-The formula lives in `Shared/Helpers/OrbitMath.lua` (`offsetAt` and `velocityAt`, taking the radius, phase, angular speed, inclination and time), and the component calls it. Code that has no entities, such as the [system planner](nav/system-planner.md) and the sandbox's circling obstacles, calls it too.
+The formula lives in `Shared/Helpers/OrbitMath.lua` (`offsetAt` and `velocityAt`, taking the radius, phase, angular speed, inclination and time, then the node, periapsis and eccentricity, which default to zero), and the component calls it. Code that has no entities, such as the [system planner](nav/system-planner.md) and the sandbox's circling obstacles, calls it too. The generator places bodies with it (`PositionCalculator.orbitalPosition`), and the map draws each orbit as its ellipse (`OrbitMath.ellipse`).
 
 ## Setting up
 
 `collectOrbiters(root)` walks the hierarchy from `root`, parents before children, and for every body with an orbit sets:
 
-- the phase from the body's current position relative to its parent, so that the orbit continues from where the generator placed the body and the first update doesn't jump;
 - the angular speed `0.5 / sqrt(radius)`. This is a reduced Kepler-like rule, so that the travel drive can catch planets;
-- the inclination from the body's `InclinationComponent`, which is in degrees.
+- for a body generated from orbital elements (planets and moons, `OrbitComponent:setElements`), nothing else: the elements put it on its orbit where the generator placed it;
+- for any other body, a circle through where it is: the phase from its current position relative to its parent, so the first update doesn't jump, and the inclination from its `InclinationComponent`, which is in degrees.
 
 It also returns the followers: rings and belts that have a parent but no orbit.
 

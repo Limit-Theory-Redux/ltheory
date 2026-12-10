@@ -84,7 +84,13 @@ impl HmGui {
         while let Some(widget_rf) = next {
             let widget = widget_rf.as_ref();
             scale *= widget.own_scale;
-            next = widget.parent.clone();
+            // The layer's tree holds every widget's parent while it is built: a parent that is
+            // gone is a bug, as it is in `end_container`, not the end of the walk.
+            next = widget.parent.as_ref().map(|parent| {
+                parent
+                    .upgrade()
+                    .expect("a widget's parent outlives it while its layer is built")
+            });
         }
         scale
     }
@@ -154,7 +160,7 @@ impl HmGui {
 
         parent_container.children_hash = (parent_container.children_hash).wrapping_add(1);
 
-        let mut widget = HmGuiWidget::new(Some(parent_rf.clone()), item);
+        let mut widget = HmGuiWidget::new(Some(parent_rf.downgrade()), item);
 
         widget.hash = Hash::fnv64_incremental(
             parent_hash,

@@ -5,7 +5,7 @@
 use std::borrow::Cow;
 
 use super::*;
-use crate::render::{TexDim, TexUsages, convert_floats, f32_to_f16, face_layer};
+use crate::render::{TexDim, TexUsages, convert_floats, convert_format, f32_to_f16, face_layer};
 
 /// The pipelines, layouts and samplers of the mip blit, created on first use.
 #[derive(Debug, Default)]
@@ -215,6 +215,8 @@ impl WgpuCommandExecutor {
             TexDim::D3 => (wgpu::TextureDimension::D3, desc.size[2]),
             TexDim::Cube => (wgpu::TextureDimension::D2, 6),
         };
+        let usage = self.texture_usages(desc);
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some(match desc.dim {
                 TexDim::D1 => "phx-tex1d",
@@ -240,9 +242,27 @@ impl WgpuCommandExecutor {
             sample_count: 1,
             dimension,
             format: wgpu_format,
-            usage: self.texture_usages(desc),
+            usage,
             view_formats: &[],
         });
+        // A texture created again under an id must not show up through the
+        // views and bind groups made for the old one.
+        self.bump_generation(id);
+        if let Some(error) = super::bind::resolved_now(scope.pop()) {
+            // An invalid texture makes every bind group that samples it
+            // invalid too, frame after frame. Leave the id without a texture
+            // instead: whatever samples it gets a default texture.
+            if self.fatal_errors {
+                panic!("wgpu error (LTHEORY_WGPU_FATAL): texture {id:?} ({desc:?}): {error}");
+            }
+            self.warn_once(format!(
+                "texture {id:?} could not be made, a default texture is sampled in its place \
+                 ({desc:?}, {wgpu_format:?}, usage {usage:?}): {error}"
+            ));
+            self.resources.remove(&id);
+            self.views.retain(|key, _| key.tex != id.0);
+            return;
+        }
         self.resources.insert(
             id,
             WgpuResource::Texture {
@@ -250,9 +270,6 @@ impl WgpuCommandExecutor {
                 desc: *desc,
             },
         );
-        // A texture created again under an id must not show up through the
-        // views and bind groups made for the old one.
-        self.bump_generation(id);
         if let Some(bytes) = data {
             self.cmd_update_texture(id, &TexRegion::level(desc, 0), bytes);
         }
@@ -278,6 +295,9 @@ impl WgpuCommandExecutor {
         let storage: Cow<[u8]> = match (desc.format, self.f32_in_f16(&desc)) {
             (TexFormat::R32F, true) => Cow::Owned(f32_to_rgba16f_bytes(&data)),
             (TexFormat::RGBA32F, true) => Cow::Owned(f32_to_f16_bytes(&data)),
+            _ if self.rg11b10_in_f16(&desc) => {
+                convert_format(TexFormat::RG11B10F, &data, TexFormat::RGBA16F)
+            }
             _ => Cow::Borrowed(&data[..]),
         };
         let bpp = format_bpp(texture.format());
@@ -335,6 +355,9 @@ impl WgpuCommandExecutor {
         let texel: Cow<[u8]> = match (desc.format, self.f32_in_f16(&desc)) {
             (TexFormat::R32F, true) => Cow::Owned(f32_to_rgba16f_bytes(&texel)),
             (TexFormat::RGBA32F, true) => Cow::Owned(f32_to_f16_bytes(&texel)),
+            _ if self.rg11b10_in_f16(&desc) => Cow::Owned(
+                convert_format(TexFormat::RG11B10F, &texel, TexFormat::RGBA16F).into_owned(),
+            ),
             _ => Cow::Owned(texel),
         };
         self.flush_for_write();

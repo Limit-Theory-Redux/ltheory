@@ -143,7 +143,10 @@ function Application:eventLoop()
         -- what runs whatever the scene.
         if tunnel and GameState.sceneHolds > 0 and RENDER_STAGES[stage] then
             local owner = EventTunnelOwners[tunnelId]
-            if owner ~= self and not (owner and owner.runsWithoutScene) then tunnel = nil end
+            -- A jump's lane (`GameState.lane`) has the systems that draw the ship's travel run in it.
+            if owner ~= self and not (owner and (owner.runsWithoutScene or (GameState.lane and owner.runsInLane))) then
+                tunnel = nil
+            end
         end
         if tunnel then
             if step and SIM_STAGES[stage] then
@@ -278,12 +281,10 @@ function Application:onPreRender(data)
     Profiler.SetValue('gcmem', GC.GetMemory())
     Profiler.Begin('App.onPreRender')
 
-    self.timeScale = 1.0
-
     if GameState.paused then
         self.timeScale = 0.0
     else
-        self.timeScale = 1.0
+        self.timeScale = GameState.timeScale
     end
 
     if Bindings.timeAccelDown() and not self:capturesText() then
@@ -446,8 +447,8 @@ function Application:captureTick()
             Window:setSize(CAPTURE_SIZE_X, CAPTURE_SIZE_Y)
         end
     end
-    -- Wall-clock timing over the second half of the run (first half is warmup)
-    local half = math.floor(self.captureFrame / 2)
+    -- Wall-clock timing over the second half of the run (first half is warmup; at least frame 1)
+    local half = math.max(1, math.floor(self.captureFrame / 2))
     if self.frameCount == half then
         self.captureStart = TimeStamp.Now()
         self.captureAcc = {
@@ -488,7 +489,7 @@ function Application:captureTick()
 
     -- RenderCoreSystem's smoothed FPS is derived from the fixed capture dt, so
     -- report real wall-clock frame time measured here instead.
-    local frames = self.frameCount - math.floor(self.captureFrame / 2)
+    local frames = self.frameCount - math.max(1, math.floor(self.captureFrame / 2))
     local ft = frames > 0 and self.captureStart:getElapsed() * 1000 / frames or 0
     local fps = ft > 0 and 1000 / ft or 0
     -- Producer/consumer balance: share of the frame the render thread spent
@@ -530,7 +531,7 @@ function Application:captureSave(path)
         return
     end
     Renderer:sync()
-    Window:beginDraw() -- ScreenCapture measures the open pass target and reads the backbuffer (readSync)
+    Window:beginDraw() -- ScreenCapture reads the open pass target's size of the backbuffer (readSync)
     local tex = Tex2D.ScreenCapture()
     Window:endDraw()
     tex:save(path)
@@ -625,13 +626,14 @@ function Application:immediateUI(renderFn)
     Window:beginDraw()
     ClipRect.PushDisabled()
 
-    do
-        renderFn()
-    end
+    -- An error in the drawing is reported and passed on, after the backbuffer's pass is closed:
+    -- a pass left open would end the frame in an engine panic in place of the error.
+    local ok = xpcall(renderFn, ErrorHandler)
 
     -- Close again
     ClipRect.Pop()
     Window:endDraw()
+    if not ok then error("the immediate UI's drawing failed (reported above)", 0) end
 end
 
 return Application

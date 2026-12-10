@@ -54,6 +54,8 @@ A faction protects its assets with a fleet of its own, sized by what it can pay:
 - **Patrol fleet**: ships flying the lanes and fields its traffic uses most, sweeping hotspots.
 - The faction buys fighters for the fleet while the budget allows, and stops replacing losses when
   it no longer does. Hired security jobs fill the gaps the fleet leaves.
+- **Battle group**: a budget that pays for one keeps a capital ship with its escorts and fighters
+  at the best earning station, as one wing ([projects](projects.md#battle-groups)).
 
 ## Steps
 

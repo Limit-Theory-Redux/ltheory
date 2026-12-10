@@ -1,4 +1,5 @@
 local GalaxyGraph = require("Shared.Galaxy.GalaxyGraph")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local GalaxyField = require("Shared.Galaxy.GalaxyField")
 local GalaxyLinks = require("Shared.Galaxy.GalaxyLinks")
 local GalaxyClusters = require("Shared.Galaxy.GalaxyClusters")
@@ -106,6 +107,7 @@ local function pickStart(graph)
     return best
 end
 
+---Inside a `FrameScheduler` task it yields between stages when the frame's budget is spent.
 ---@param ruleset Ruleset A ruleset with a `galaxy` section
 ---@param seed integer
 ---@return GalaxyGraph
@@ -189,11 +191,13 @@ function GalaxyGenerator.generate(ruleset, seed)
         log("GalaxyGenerator: placed %d of %d systems", #xs, count)
     end
     stats.placementS = t:getElapsed()
+    FrameScheduler:checkpoint()
 
     -- Links.
     t = TimeStamp.Now()
     GalaxyLinks.build(graph, g.links or {}, RNG.Create(seeds.links), context)
     stats.linksS = t:getElapsed()
+    FrameScheduler:checkpoint()
 
     -- Clusters, wild links, the cluster graph.
     t = TimeStamp.Now()
@@ -201,11 +205,13 @@ function GalaxyGenerator.generate(ruleset, seed)
     GalaxyLinks.addWild(graph, g.links or {}, RNG.Create(seeds.wild), context)
     GalaxyClusters.connect(graph)
     stats.clustersS = t:getElapsed()
+    FrameScheduler:checkpoint()
 
     -- Fields.
     t = TimeStamp.Now()
     sampleFields(graph, g.fields or {}, RNG.Create(seeds.fields), context)
     stats.fieldsS = t:getElapsed()
+    FrameScheduler:checkpoint()
 
     -- Each system's ruleset and seed, and where a game starts.
     t = TimeStamp.Now()

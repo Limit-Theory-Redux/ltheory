@@ -2,8 +2,12 @@
 -- and the player's system's bodies, footprints and orbits.
 
 -- Body kinds as the body shader draws them.
-local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5 }
-local ORBIT_COLOR = { planet = { 0.42, 0.6, 0.9, 0.5 }, moon = { 0.45, 0.55, 0.75, 0.38 }, belt = { 0.85, 0.7, 0.45, 0.4 } }
+local KIND = { star = 0, planet = 1, moon = 2, station = 3, ship = 4, player = 5, gate = 6, field = 8 }
+local ZERO3 = { 0, 0, 0 }
+local ORBIT_COLOR = {
+    planet = { 0.42, 0.6, 0.9, 0.5 }, moon = { 0.45, 0.55, 0.75, 0.38 }, belt = { 0.85, 0.7, 0.45, 0.4 },
+    field = { 0.86, 0.72, 0.5, 0.55 },
+}
 
 local function resetSystemStyle(out)
     out.r, out.g, out.b, out.a = 0.6, 0.7, 0.85, 0.8
@@ -37,6 +41,12 @@ return function(MapView)
         for i = 1, d.count do
             resetSystemStyle(out)
             if mode.system then mode.system(d, i, out) end
+            -- A system the player does not know is a dim star: seen from afar, nothing more.
+            local known = d:known(i)
+            if not known then
+                out.r, out.g, out.b, out.a = 0.55, 0.6, 0.7, 0.4
+                out.size, out.haze, out.marker, out.pulse, out.ra = 0.75, 0, 0, 0, 0
+            end
             local keep = not match or match[i]
             if not keep then
                 out.a, out.haze, out.ra, out.size = out.a * 0.22, out.haze * 0.1, out.ra * 0.25, out.size * 0.85
@@ -45,6 +55,7 @@ return function(MapView)
             if claims then
                 out.claims, out.tr, out.tg, out.tb = false, 0, 0, 0
                 mode.territory(d, i, out)
+                if not known then out.claims = false end
                 local f = (i - 1) * 8
                 local dim = keep and 1 or 0.3
                 claims[f], claims[f + 1], claims[f + 2], claims[f + 3] = d.px[i], d.pz[i], self.claimRadius, out.claims and 1 or 0
@@ -69,6 +80,8 @@ return function(MapView)
         for j, l in ipairs(d.graph.links) do
             resetLinkStyle(out)
             if mode.link then mode.link(d, j, out) end
+            -- A link shows once one of its ends is known.
+            if not d:linkKnown(j) then out.a = 0 end
             if match and not match[l.a] and not match[l.b] then out.a = out.a * 0.2 end
             local dir = onRoute[l.a * 100003 + l.b]
             if dir then
@@ -162,7 +175,11 @@ return function(MapView)
         local cpx = cam.h * 0.5 * cam.focal
         for j, o in ipairs(orbits) do
             local pp = o.parent and self:entryPos(o.parent) or origin
-            local ox, oy, oz = cx + (pp.x - origin.x) * k, cy + (pp.y - origin.y) * k * hs, cz + (pp.z - origin.z) * k
+            -- An ellipse's centre is off its parent (at the focus) by its `centre`.
+            local c0 = o.centre or ZERO3
+            local ox = cx + (pp.x - origin.x + c0[1]) * k
+            local oy = cy + (pp.y - origin.y + c0[2]) * k * hs
+            local oz = cz + (pp.z - origin.z + c0[3]) * k
             local radius = o.radius * k
             local dx, dy, dz = ox - ex, oy - ey, oz - ez
             local depth = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-12)
@@ -175,6 +192,9 @@ return function(MapView)
                 -- A belt or a planet's ring: a soft band, as wide as it is (within reason).
                 width = Math.Clamp((o.width or 0) * k * cpx / depth, 2.5, 28)
                 dash, a = 0, a * 0.45
+            elseif o.kind == "field" then
+                -- An ore field's extent: a thin dashed ring, shown from a few pixels across.
+                width, dash, a = 1.1, 8, c[4] * smoothstep(3, 10, radiusPx)
             end
             if o.body and sel and same(sel.entity, o.body.entity) then a, width = math.min(0.75, a * 1.5), width + 0.5 end
             if o.kind == "moon" and o.body then o.body.fade = smoothstep(5, 18, radiusPx) end
@@ -198,15 +218,21 @@ return function(MapView)
             end
             if e.kind == "moon" and e.fade then out.a = out.a * e.fade end
             e.shown = out.a
-            -- Over the rendered scene the bodies are the scene's; stations and ships keep a glyph.
-            local glyph = e.kind == "station" or e.kind == "ship" or e.kind == "player"
+            -- Over the rendered scene the bodies are the scene's; stations, ships and gates keep a glyph,
+            -- until the scene shows them larger than a glyph grows (24 pixels, in the body shader).
+            local glyph = e.kind == "station" or e.kind == "ship" or e.kind == "player" or e.kind == "gate" or e.kind == "field"
             local strength = glyph and view.glyphs or view.bodies
             local a = out.a * (1 + (strength - 1) * worldA)
+            if glyph and worldA > 0 then
+                local depth = math.max(math.sqrt((e.mx - ex) ^ 2 + (e.my - ey) ^ 2 + (e.mz - ez) ^ 2), 1e-30)
+                a = a * (1 - worldA * smoothstep(24, 60, e.radius * k * cpx / depth))
+            end
             local f = (i - 1) * 16
-            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = e.mx - ex, e.my - ey, e.mz - ez, e.radius * k
+            -- An ore field's mark keeps its glyph's size: its extent is its dashed ring.
+            buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = e.mx - ex, e.my - ey, e.mz - ez, e.kind == "field" and 0 or e.radius * k
             buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = out.r, out.g, out.b, a
             local highlight = (sel and same(sel.entity, e.entity)) and 1 or ((hov and same(hov.entity, e.entity)) and 0.6 or 0)
-            buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = KIND[e.kind], MIN_PX[e.kind], (e.entity.id or i) % 97 / 97, highlight
+            buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = KIND[e.kind], MIN_PX[e.kind], math.abs(e.entity.id or i) % 97 / 97, highlight
             -- Light from the system's star.
             local lx, ly, lz = origin.x - p.x, origin.y - p.y, origin.z - p.z
             local ll = math.sqrt(lx * lx + ly * ly + lz * lz)

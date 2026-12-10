@@ -30,24 +30,27 @@ local STEPS = 1200
 -- Log every this many steps.
 local LOG_EVERY = 60
 
+-- The gaps and the steering below scale to the test ship's speed (`FlightScale`), so the ship covers
+-- them in the same time.
+local SCALE = require("States.App.Tests.Support.FlightScale").factor()
 -- Each variant is a rock radius and the circle the pilot holds around the rock's centre, given as its
 -- gap to the rock's surface; a negative gap steers into the rock. Game units.
 local VARIANTS = {
-    { rockRadius = 0.1, circleGap = 0.5 },
-    { rockRadius = 1,   circleGap = 0.5 },
-    { rockRadius = 5,   circleGap = 0.5 },
-    { rockRadius = 1,   circleGap = -0.05 },
-    { rockRadius = 5,   circleGap = -0.05 },
+    { rockRadius = 0.1, circleGap = 0.5 * SCALE },
+    { rockRadius = 1,   circleGap = 0.5 * SCALE },
+    { rockRadius = 5,   circleGap = 0.5 * SCALE },
+    { rockRadius = 1,   circleGap = -0.05 * SCALE },
+    { rockRadius = 5,   circleGap = -0.05 * SCALE },
 }
 -- The ship starts this far from the rock's surface, in game units.
-local START_GAP     = 0.5
+local START_GAP     = 0.5 * SCALE
 -- The planet's well, and the rock's offset from the planet, in game units.
 local WELL_RADIUS   = 1000
 local ROCK_OFFSET   = 200
 -- Scenes are this far apart, along x.
 local SCENE_SPACING = 1e5
 -- The radial error, in game units, that bends the pilot's course fully inward or outward.
-local RADIAL_RANGE  = 0.25
+local RADIAL_RANGE  = 0.25 * SCALE
 local STEER_GAIN    = 1.0
 local THRUST        = 1.0
 local SHIP_SEED     = 1234

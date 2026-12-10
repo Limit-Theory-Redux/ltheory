@@ -98,6 +98,7 @@ function HudSample.feeds()
         ship = { meshes = shipMeshes(), shield = 0.82, hull = 0.94, turn = { 0, 0.15, 0 } },
         navigation = {
             driveState = "active", driveCharge = 1, zoneType = Enums.GravityWellZone.Planet, travelCap = travelCap,
+            driveThrottle = 1, throttleChangedAt = 0,
             autopilot = true, autopilotTarget = "SpaceStationEntity(7)", autopilotPlanning = false,
             autopilotEta = 125, autopilotDistance = 1.8e6 * metres, autopilotNext = nil, autopilotToGo = 0,
         },

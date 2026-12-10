@@ -7,7 +7,7 @@ use super::{
 };
 use crate::input::Input;
 use crate::render::{Color, Renderer, UIRenderer};
-use crate::rf::Rf;
+use crate::rf::WeakRf;
 use crate::ui::hmgui::HmGuiImageLayout;
 
 #[derive(Clone)]
@@ -57,7 +57,9 @@ impl Length {
 
 #[derive(Clone)]
 pub struct HmGuiWidget {
-    pub parent: Option<Rf<HmGuiWidget>>,
+    /// Weak, because the parent's `children` own this widget: a strong link back
+    /// would keep every frame's tree alive. `None` for a layer's root.
+    pub parent: Option<WeakRf<HmGuiWidget>>,
 
     pub hash: u64,
     pub item: WidgetItem,
@@ -114,7 +116,7 @@ pub struct HmGuiWidget {
 }
 
 impl HmGuiWidget {
-    pub fn new(parent: Option<Rf<HmGuiWidget>>, item: WidgetItem) -> Self {
+    pub fn new(parent: Option<WeakRf<HmGuiWidget>>, item: WidgetItem) -> Self {
         Self {
             parent,
 

@@ -342,6 +342,15 @@ function AsteroidDebrisSystem:onPreRender(e)
     local halfDiag = math.atan(tanV * math.sqrt(1 + aspect * aspect))
     local cosA, sinA = math.cos(halfDiag), math.sin(halfDiag)
     local haloOn = debris.haloCount > 0 and cfg.halo.strength or 0
+    -- How crowded the field round the camera is (its rules' density, the one whose band is strongest
+    -- here): a field of `densityReference` has the tiers' own density, a denser one more.
+    local fieldDensity, strongest = cfg.densityReference, -1
+    for _, f in ipairs(debris.fields) do
+        local band = bandWithin(f, 0)
+        local density = f.entity:get(CelestialComponents.Density)
+        if band > strongest and density then fieldDensity, strongest = density:getDensity(), band end
+    end
+    local crowd = fieldDensity / cfg.densityReference
     for ti, t in ipairs(debris.tiers) do
         local cell = t.cell
         -- Fewer rocks the faster the camera goes past them (a cube flown
@@ -359,7 +368,7 @@ function AsteroidDebrisSystem:onPreRender(e)
             for _, f in ipairs(debris.fields) do env = math.max(env, bandWithin(f, 0.5 * cell)) end
             env = env + haloOn + pocketEnv * cfg.pockets.boost
         end
-        t.density = t.baseDensity * speedFade
+        t.density = math.min(1, t.baseDensity * (t.pocket and 1 or crowd)) * speedFade
         env = math.min(1, env * speedFade)
         self:cullTier(t, ex, ey, ez, fx, fy, fz, cosA, sinA, env)
         if t.farN > 0 or t.nearN > 0 then debris.active = true end

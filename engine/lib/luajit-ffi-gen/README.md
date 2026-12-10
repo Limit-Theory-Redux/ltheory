@@ -223,7 +223,7 @@ Under the hood `ToString` trait is implemented for the enum so it should derive 
 
 Variant values can be of 3 types:
 
-1. No values. In this case all variants should not have values. Values vill be genarated automatically starting with `start_index` attribute or 0 if it's not set.
+1. No values. In this case all variants should not have values. Values will be generated automatically starting with `start_index` attribute or 0 if it's not set.
 2. Numeric values, i.e. `Undefined = 0`. In this case value will be used as is.
 3. Expression, i.e. `MyVariant = MyConst`. In this case `repr` attribute is mandatory.
 

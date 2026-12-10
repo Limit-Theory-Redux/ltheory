@@ -16,6 +16,11 @@ pub enum TexFormat {
     Depth16,
     Depth24,
     Depth32F,
+    /// Three unsigned floats packed in 32 bits (11, 11 and 10 bits: a 5-bit
+    /// exponent each, 6, 6 and 5 bits of mantissa), no alpha: HDR color at
+    /// half the memory of `RGBA16F`, for textures that need no alpha and no
+    /// negative values.
+    RG11B10F,
 }
 
 #[luajit_ffi_gen::luajit_ffi]
@@ -29,6 +34,7 @@ impl TexFormat {
             | Self::Depth16
             | Self::Depth24
             | Self::Depth32F => 1,
+            Self::RG11B10F => 3,
             Self::RG8 | Self::RG16 | Self::RG16F | Self::RG32F => 2,
             Self::RGBA8 | Self::RGBA16 | Self::RGBA16F | Self::RGBA32F => 4,
         }
@@ -39,7 +45,12 @@ impl TexFormat {
             Self::R8 => 1,
             Self::R16 | Self::R16F | Self::RG8 | Self::Depth16 => 2,
             Self::Depth24 => 3,
-            Self::R32F | Self::RG16 | Self::RG16F | Self::RGBA8 | Self::Depth32F => 4,
+            Self::R32F
+            | Self::RG16
+            | Self::RG16F
+            | Self::RGBA8
+            | Self::Depth32F
+            | Self::RG11B10F => 4,
             Self::RG32F | Self::RGBA16 | Self::RGBA16F => 8,
             Self::RGBA32F => 16,
         }

@@ -1,5 +1,7 @@
 -- Calculates 3D positions for celestial objects using orbital mechanics
 
+local OrbitMath = require("Shared.Helpers.OrbitMath")
+
 ---@class PositionCalculator
 local PositionCalculator = {}
 
@@ -10,76 +12,33 @@ local function degToRad(degrees)
     return degrees * math.pi / 180.0
 end
 
----Solve Kepler's equation for eccentric anomaly (iterative method)
----@param meanAnomaly number Mean anomaly in radians
----@param eccentricity number Orbital eccentricity (0-1)
----@return number eccentricAnomaly Eccentric anomaly in radians
-local function solveKeplersEquation(meanAnomaly, eccentricity)
-    local E = meanAnomaly -- Initial guess
-    local tolerance = 1e-6
-    local maxIterations = 30
-
-    for i = 1, maxIterations do
-        local dE = (E - eccentricity * math.sin(E) - meanAnomaly) / (1.0 - eccentricity * math.cos(E))
-        E = E - dE
-        if math.abs(dE) < tolerance then
-            break
-        end
-    end
-
-    return E
+---The orbital elements of a generated body in the orbit's units (`OrbitMath`, radians), from the
+---generator's (degrees).
+---@param eccentricity number
+---@param inclination number Degrees
+---@param longAscNode number Degrees
+---@param argPeriapsis number Degrees
+---@param meanAnomaly number Degrees
+---@return { inclination: number, node: number, periapsis: number, eccentricity: number, meanAnomaly: number }
+function PositionCalculator.elements(eccentricity, inclination, longAscNode, argPeriapsis, meanAnomaly)
+    return {
+        inclination = degToRad(inclination),
+        node = degToRad(longAscNode),
+        periapsis = degToRad(argPeriapsis),
+        eccentricity = eccentricity,
+        meanAnomaly = degToRad(meanAnomaly),
+    }
 end
 
----Calculate 3D Cartesian position from orbital elements
----@param semiMajorAxis gameunit Semi-major axis (in game units)
----@param eccentricity number Eccentricity (0-1)
----@param inclination number Inclination in degrees (0-180)
----@param longAscNode number Longitude of ascending node in degrees (0-360)
----@param argPeriapsis number Argument of periapsis in degrees (0-360)
----@param meanAnomaly number Mean anomaly in degrees (0-360)
----@return table position Position object {x, y, z}
-function PositionCalculator.orbitalPosition(semiMajorAxis, eccentricity, inclination,
-                                            longAscNode, argPeriapsis, meanAnomaly)
-    -- Convert angles to radians
-    local i = degToRad(inclination)
-    local Omega = degToRad(longAscNode)
-    local omega = degToRad(argPeriapsis)
-    local M = degToRad(meanAnomaly)
-
-    -- Solve Kepler's equation for eccentric anomaly
-    local E = solveKeplersEquation(M, eccentricity)
-
-    -- Calculate true anomaly
-    local nu = 2.0 * math.atan2(
-        math.sqrt(1.0 + eccentricity) * math.sin(E / 2.0),
-        math.sqrt(1.0 - eccentricity) * math.cos(E / 2.0)
-    )
-
-    -- Calculate distance from focus
-    local r = semiMajorAxis * (1.0 - eccentricity * math.cos(E))
-
-    -- Position in orbital plane
-    local x_orb = r * math.cos(nu)
-    local y_orb = r * math.sin(nu)
-
-    -- Rotation matrices to convert to 3D space
-    local cosOmega = math.cos(Omega)
-    local sinOmega = math.sin(Omega)
-    local cosI = math.cos(i)
-    local sinI = math.sin(i)
-    local cosOmega_small = math.cos(omega)
-    local sinOmega_small = math.sin(omega)
-
-    -- Apply rotations: R_z(Omega) * R_x(i) * R_z(omega)
-    local x = (cosOmega * cosOmega_small - sinOmega * sinOmega_small * cosI) * x_orb +
-        (-cosOmega * sinOmega_small - sinOmega * cosOmega_small * cosI) * y_orb
-
-    local y = (sinOmega * cosOmega_small + cosOmega * sinOmega_small * cosI) * x_orb +
-        (-sinOmega * sinOmega_small + cosOmega * cosOmega_small * cosI) * y_orb
-
-    local z = (sinOmega_small * sinI) * x_orb + (cosOmega_small * sinI) * y_orb
-
-    return Position(x, y, z)
+---Where a body is on its orbit relative to its parent, from its elements (`elements`), in the game's
+---axes: the reference plane is the system's x–z plane and y is up (`OrbitMath`, which moves the body
+---on from there).
+---@param semiMajorAxis gameunit
+---@param elements { inclination: number, node: number, periapsis: number, eccentricity: number, meanAnomaly: number }
+---@return Position offset
+function PositionCalculator.orbitalPosition(semiMajorAxis, elements)
+    return Position(OrbitMath.offsetAt(semiMajorAxis, elements.meanAnomaly, 0, elements.inclination, 0,
+        elements.node, elements.periapsis, elements.eccentricity))
 end
 
 ---Calculate positions for binary stars around their barycenter

@@ -76,6 +76,11 @@ setmetatable(Pipelines, {
 -- shader resource id -> state table -> PipelineId
 local cache = {}
 
+--- Told of each pipeline as it is first made, `onCreate(shader, state)` (what the renderer learns
+--- to make ahead, `Render/PipelineManifest`), or nil.
+---@type fun(shader: Shader, state: PipelineState)|nil
+Pipelines.onCreate = nil
+
 --- The `PipelineId` of `shader` drawing with `state`.
 ---@param shader Shader
 ---@param state PipelineState
@@ -98,6 +103,7 @@ function Pipelines.get(shader, state)
     if state.vertex then desc:vertex(state.vertex) end
     pipeline = Pipeline.Get(desc)
     byState[state] = pipeline
+    if Pipelines.onCreate then Pipelines.onCreate(shader, state) end
     return pipeline
 end
 
