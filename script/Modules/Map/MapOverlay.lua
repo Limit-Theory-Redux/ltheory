@@ -5,6 +5,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local RouteOverlayRenderSystem = require("Modules.UI.Systems.RouteOverlayRenderSystem")
 local MapStyle = require("Modules.Map.MapStyle")
 local MapMissions = require("Modules.Map.MapMissions")
+local MapSystemInfo = require("Modules.Map.MapSystemInfo")
 local MissionRenderSystem = require("Modules.UI.Systems.MissionRenderSystem")
 local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
@@ -16,8 +17,8 @@ local GateEntrySystem = require("Modules.Travel.Systems.GateEntrySystem")
 
 -- The text and controls over the map (doc/script/map.md): the labels of systems, bodies and
 -- territories (laid out without overlaps when the map's `layoutNow` says so, drawn every frame at
--- their anchors), the reticles, the mode bar and the view buttons, the title, the selection's panel,
--- the legend with its search, the Missions panel and the missions' marks (`MapMissions`), and the
+-- their anchors), the reticles, the mode bar and the view buttons, the title, the selection's panel
+-- (the system's overview, `MapSystemInfo`, while nothing is selected in the system), the legend with its search, the Missions panel and the missions' marks (`MapMissions`), and the
 -- scale. It reads the map (`MapView`) it belongs to; it keeps only its own state: where labels went,
 -- the label list, the legend's cache, the buttons, whether the Missions panel is open.
 
@@ -173,7 +174,11 @@ function MapOverlay:draw(w, h)
     local panelW = math.floor(320 * k)
     local px, py = w - panelW - math.floor(24 * k), math.floor(96 * k)
     local panelH = self:drawPanel(px, py, panelW, true)
-    if panelH > 0 then self:place(px - 6 * k, py - 6 * k, panelW + 12 * k, panelH + 12 * k) end
+    -- Nothing selected in the system: the system's overview in the panel's place.
+    local overviewH = (panelH == 0 and sysA > 0.5) and MapSystemInfo.draw(self, px, py, panelW, true) or 0
+    if panelH > 0 or overviewH > 0 then
+        self:place(px - 6 * k, py - 6 * k, panelW + 12 * k, math.max(panelH, overviewH) + 12 * k)
+    end
     local mx, my, mw = math.floor(20 * k), math.floor(96 * k), math.floor(380 * k)
     local missionsH = MapMissions.draw(self, mx, my, mw, true)
     self:place(mx - 6 * k, my - 6 * k, mw + 12 * k, missionsH + 12 * k)
@@ -207,6 +212,7 @@ function MapOverlay:draw(w, h)
     end
     self:drawReticles()
     if panelH > 0 then self:drawPanel(px, py, panelW) end
+    if overviewH > 0 then MapSystemInfo.draw(self, px, py, panelW) end
     if legendH > 0 then self:drawLegend(lx, lb) end
     MapMissions.draw(self, mx, my, mw)
     if fh > 0 then self:drawFlight(fx, fy, fw) end
