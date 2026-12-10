@@ -26,17 +26,18 @@
 -- An item's place is an anchor and a point on the 1920 x 1080 reference, with a
 -- size and a text size; an element that follows things in space has no place.
 -- Its show is "always", "popup" (while it has news, and the popup time after)
--- or "hidden"; its opacity, how much it shows at most.
+-- or "hidden"; its opacity, how much it shows at most (from 0.1, so only its
+-- show hides it).
 --
 -- The profile comes from a preset (HudPresets), the one Settings > HUD picks
 -- (`GameState.ui.hudPreset`, kept in user.ini), changed or not (`changed`).
 -- When the game reads hud.toml, the file wins: its preset becomes the pick, so
 -- a lost or reset user.ini doesn't throw it away. Picking another preset later
 -- starts the profile over from it. A missing hud.toml means the picked preset;
--- a broken one (not TOML, another format, a newer version, no usable mode) is
--- logged and replaced by the picked preset, its text kept in hud_backup.toml.
--- A file that can't be read as text is never replaced. Elements the game
--- doesn't know are left out with a warning; the elements a mode doesn't list
+-- a broken one (not TOML, another format, no usable mode) is logged and
+-- replaced by the picked preset, its text kept in hud_backup.toml. A file that
+-- can't be read as text, or that a newer game made, is never replaced. Elements
+-- the game doesn't know are left out with a warning; the elements a mode doesn't list
 -- join it as its preset has them. The file's modes are kept as they are: a
 -- mode can be added by writing it into the file. Nothing in the file stops the
 -- game.
@@ -105,7 +106,7 @@ local function checkItems(preset, id, list)
                 clean.size = number(item.size, 0.25, 4, 1)
                 clean.text = number(item.text, 0.25, 4, 1)
             end
-            clean.opacity = number(item.opacity, 0, 1, 1)
+            clean.opacity = number(item.opacity, 0.1, 1, 1)
             items[#items + 1] = clean
         end
     end
@@ -125,10 +126,11 @@ end
 ---@param data any
 ---@return table|nil profile
 ---@return string|nil problem
+---@return boolean|nil newer true when a newer game made it: its file is kept
 function HudProfile.validate(data)
     if type(data) ~= "table" or data.format ~= FORMAT then return nil, "not a HUD profile (format)" end
     if type(data.version) ~= "number" then return nil, "no version" end
-    if data.version > VERSION then return nil, "made by a newer game (version " .. data.version .. ")" end
+    if data.version > VERSION then return nil, "made by a newer game (version " .. data.version .. ")", true end
     if type(data.modes) ~= "table" then return nil, "no modes" end
     local preset = HudPresets.has(data.preset) and data.preset or HudPresets.DEFAULT
     local profile = HudProfile.fromPreset(preset)
@@ -189,12 +191,14 @@ function HudProfile.path()
     return Config.paths.files .. FILE_NAME
 end
 
---- Reads the profile at `path` (default hud.toml): the profile, or nil, why and
---- the file's text (nil, nil when there is no file).
+--- Reads the profile at `path` (default hud.toml): the profile, or nil, why,
+--- the file's text and whether a newer game made it (nil, nil when there is
+--- no file).
 ---@param path string|nil
 ---@return table|nil profile
 ---@return string|nil problem
 ---@return string|nil text
+---@return boolean|nil newer
 function HudProfile.read(path)
     path = path or HudProfile.path()
     if not File.Exists(path) then return nil, nil end
@@ -203,8 +207,8 @@ function HudProfile.read(path)
     -- Line ends read as they're written (\n), so a file saved with Windows
     -- line ends isn't taken for a changed one.
     text = text:gsub("\r\n", "\n")
-    local profile, problem = HudProfile.decode(text)
-    return profile, problem, text
+    local profile, problem, newer = HudProfile.decode(text)
+    return profile, problem, text, newer
 end
 
 --- Writes `profile` to `path` (default hud.toml). Returns whether it could
@@ -218,9 +222,10 @@ end
 
 -- The profile in use; `dirty` while hud.toml doesn't hold it; `brokenText`, a
 -- broken hud.toml's text, kept in hud_backup.toml before it's replaced;
--- `unreadable` while hud.toml can't be read as text, so it's left alone;
--- `previous`, the mode in use before the last switch (for `back`).
-local current, dirty, brokenText, unreadable, previous = nil, false, nil, false, nil
+-- `kept`, why hud.toml is left alone (it can't be read as text, or a newer
+-- game made it), else nil; `previous`, the mode in use before the last switch
+-- (for `back`).
+local current, dirty, brokenText, kept, previous = nil, false, nil, nil, nil
 
 --- The profile in use: hud.toml's, read once (its preset becomes the pick),
 --- else the picked preset's; a later pick of another preset starts it over.
@@ -230,10 +235,16 @@ local current, dirty, brokenText, unreadable, previous = nil, false, nil, false,
 function HudProfile.current()
     local picked = HudPresets.has(GameState.ui.hudPreset) and GameState.ui.hudPreset or HudProfile.DEFAULT_PRESET
     if not current then
-        local profile, problem, text = HudProfile.read()
+        local profile, problem, text, newer = HudProfile.read()
         if problem then
             Log.Warn("hud.toml: %s; using the %s preset", problem, HudProfile.presetName(picked))
-            brokenText, unreadable = text, text == nil
+            if text == nil then
+                kept = "can't be read as text"
+            elseif newer then
+                kept = "was made by a newer game"
+            else
+                brokenText = text
+            end
         end
         if profile then
             current, dirty = profile, false
@@ -249,12 +260,12 @@ end
 
 --- Writes the profile in use to hud.toml when the file doesn't hold it (none
 --- yet, broken, or another preset picked since); never over a file that
---- can't be read as text.
+--- can't be read as text or that a newer game made.
 function HudProfile.save()
     HudProfile.current()
     if not dirty then return end
-    if unreadable then
-        Log.Warn("hud.toml can't be read as text, so it isn't replaced: move it away to save the HUD")
+    if kept then
+        Log.Warn("hud.toml %s, so it isn't replaced: move it away to save the HUD", kept)
         return
     end
     if brokenText then
@@ -266,7 +277,7 @@ end
 
 --- Forgets the profile in use, so the next `current` reads hud.toml again.
 function HudProfile.reload()
-    current, dirty, brokenText, unreadable, previous = nil, false, nil, false, nil
+    current, dirty, brokenText, kept, previous = nil, false, nil, nil, nil
 end
 
 --- Starts the profile in use over from the picked preset, dropping its changes.

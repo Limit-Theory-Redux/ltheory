@@ -76,7 +76,7 @@ function HudPresets.mode(id, modeId)
 end
 
 --- How preset `id` shows `element` in mode `modeId`: a mode it doesn't have
---- as its first, an element it doesn't list always.
+--- as its first, an element it doesn't list hidden.
 ---@param id string
 ---@param modeId string
 ---@param element string
@@ -84,9 +84,9 @@ end
 function HudPresets.show(id, modeId, element)
     local preset = PRESETS[id] or PRESETS[HudPresets.DEFAULT]
     local letters = preset.shows[element]
-    if not letters then return "always" end
+    if not letters then return "hidden" end
     local i = modeIndex(preset, modeId) or 1
-    return LETTERS[letters:sub(i, i)] or "always"
+    return LETTERS[letters:sub(i, i)] or "hidden"
 end
 
 --- An item for element `id` at its default place, shown as `show`.
