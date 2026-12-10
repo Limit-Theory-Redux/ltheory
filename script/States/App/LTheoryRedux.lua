@@ -648,8 +648,9 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
         self:restoreSave(load, options.onProgress)
     end
     -- The stations are built here, in the start's task, so their hulls and bakes spread over frames
-    -- like the bodies'; the timelapse only shows the history.
-    self:populateScene()
+    -- like the bodies'; the timelapse only shows the history. A load's stations and ships are the
+    -- save's.
+    if not load then self:populateScene() end
     -- The system's gates to its linked systems (a galaxy's), at its edge.
     GravityWellSystem:collectZones()
     self:materializeGates()

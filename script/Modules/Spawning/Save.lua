@@ -211,7 +211,8 @@ SaveGame.section {
         if not s:isAttached() then return nil end
         local factions = {}
         for i, f in ipairs(s.factions) do
-            factions[i] = { entity = ctx:refOf(f.entity.id), leader = ctx:refOf(f.leader.id), stations = refs(ctx, f.stations) }
+            factions[i] = { entity = ctx:refOf(f.entity.id), leader = ctx:refOf(f.leader.id), stations = refs(ctx, f.stations),
+                history = f.history }
         end
         local designs = {}
         for key, seeds in pairs(s.designs) do
@@ -238,7 +239,8 @@ SaveGame.section {
         for _, f in ipairs(data.factions or {}) do
             local entity, leader = ctx:entityOf(f.entity), ctx:entityOf(f.leader)
             if entity and leader then
-                s.factions[#s.factions + 1] = { entity = entity, leader = leader, stations = entities(ctx, f.stations) }
+                s.factions[#s.factions + 1] = { entity = entity, leader = leader, stations = entities(ctx, f.stations),
+                    history = f.history }
             end
         end
         s.people, s.known = entities(ctx, data.people), {}
