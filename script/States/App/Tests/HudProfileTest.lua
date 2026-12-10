@@ -8,7 +8,9 @@ checks the TOML it's written in.
 - Checking a profile: unknown elements and repeats are left out, numbers kept
   in range, a missing or unknown show and a missing element are as the preset
   has them, and the wrong format, a newer or no version, or no modes refused;
-  a long name is cut at a whole character.
+  a long name is cut at a whole character; a mode that isn't a table or has
+  no list of items is left out, and items that aren't a list count as none,
+  each with a warning.
 - The profile in use: hud.toml wins over user.ini's pick when it's read, a
   later pick starts over, a missing file gets written, a valid one isn't
   rewritten, a broken one is replaced by the picked preset with its text kept
@@ -41,6 +43,16 @@ local function itemOf(profile, id)
         if item.element == id then return item end
     end
     return nil
+end
+
+--- What `fn` returns, and the warnings it logs as one text.
+local function withWarnings(fn)
+    local realWarn, said = Log.Warn, {}
+    Log.Warn = function(...) said[#said + 1] = string.format(...) end
+    local ok, result = pcall(fn)
+    Log.Warn = realWarn
+    if not ok then error(result, 0) end
+    return result, table.concat(said, "\n")
 end
 
 function HudProfileTest:onInit()
@@ -106,6 +118,18 @@ function HudProfileTest:onInit()
     named.name = "a" .. string.rep(e9, 40)
     local namedChecked = HudProfile.validate(named)
     check(namedChecked and namedChecked.name == "a" .. string.rep(e9, 29), "a long name cut at a whole character")
+    local odd, said = withWarnings(function()
+        return HudProfile.decode('format = "ltr-hud-profile"\nversion = 1\npreset = "limited"\n'
+            .. '[modes]\ntravel = "fast"\n[modes.roaming]\nitems = { radar = { show = "always" } }\n'
+            .. '[modes.combat]\nname = "Under fire"\n')
+    end)
+    check(odd and odd.modes.travel == nil and said:find("mode travel: not a table; left out", 1, true),
+        "a mode that isn't a table: left out, with a warning")
+    check(odd and odd.modes.combat == nil and said:find("mode combat: no list of items; left out", 1, true),
+        "a mode without a list of items: left out, with a warning")
+    check(odd and #odd.modes.roaming.items == #ELEMENTS and itemOf(odd, "radar").show == "popup"
+        and said:find("mode roaming: items isn't a list", 1, true),
+        "items that aren't a list: the elements as the preset has them, with a warning")
 
     -- the profile in use, on a scratch file
     local scratch = Config.paths.files .. "hud_test.toml"

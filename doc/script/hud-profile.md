@@ -192,9 +192,11 @@ movement and a number key for one frame; `input()` reads them from the devices.
   second item for the same element. Numbers are kept within their ranges.
 - **What a file leaves out** comes from its preset: an item without a show (or
   with one the game doesn't know), the elements a mode doesn't list, and a
-  mode's name or icon (else its id and the default icon). A mode without items
-  is left out. The file itself is written only when the profile changes, so a
-  hand-edited one keeps its comments and layout until then.
+  mode's name or icon (else its id and the default icon). A mode that isn't a
+  table, or has no list of items, is left out with a warning; items written
+  as a table instead of a list count as none, with a warning. The file itself
+  is written only when the profile changes, so a hand-edited one keeps its
+  comments and layout until then.
 
 Nothing in the file stops the game.
 

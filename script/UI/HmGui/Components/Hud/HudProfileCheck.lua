@@ -166,12 +166,39 @@ local function limitModes(profile)
     end
 end
 
+--- Why entry `id` of a file's modes can't be a mode, or nil: its id means
+--- something else (`RESERVED`) or isn't a name, or it isn't a table or has no
+--- list of items.
+local function modeProblem(id, mode)
+    if RESERVED[id] then return "that's " .. RESERVED[id] end
+    if type(id) ~= "string" then return "not a mode's id" end
+    if type(mode) ~= "table" then return "not a table" end
+    if type(mode.items) ~= "table" then return "no list of items" end
+    return nil
+end
+
+--- A file's mode `id` checked, what it leaves out as preset `preset` has it:
+--- it keeps its items (see `checkItems`), and items that aren't a list count
+--- as none, with a warning; its missing name and icon (or an icon the game
+--- doesn't have) are as the preset has them, else its id and the default
+--- icon; it's on the quick switcher unless it says `switcher = false`.
+local function checkMode(preset, id, mode)
+    if mode.items[1] == nil and next(mode.items) ~= nil then
+        Log.Warn("hud.toml: mode %s: items isn't a list; its elements are as the preset has them", id)
+    end
+    local base = HudPresets.mode(preset, id)
+    return {
+        name = type(mode.name) == "string" and cut(mode.name, HudProfileCheck.NAME_LENGTH)
+            or base and base.name or id,
+        icon = HudModeIcons.has(mode.icon) and mode.icon or base and base.icon or HudModeIcons.DEFAULT,
+        switcher = mode.switcher ~= false,
+        items = checkItems(preset, id, mode.items),
+    }
+end
+
 --- `data` (a decoded hud.toml) checked and tidied as a profile, or nil and why.
---- Each mode keeps its items (see `checkItems`); a mode's missing name and
---- icon (or an icon the game doesn't have) are as its preset has them, else its
---- id and the default icon; a mode is on the quick switcher unless it says
---- `switcher = false`. The ids "auto", "hidden" and "always" mean something
---- else (`RESERVED`): a mode with one is left out with a warning.
+--- Each mode is as `checkMode` has it; an entry of `modes` that can't be a
+--- mode (`modeProblem`) is left out with a warning.
 ---@param data any
 ---@return table|nil profile
 ---@return string|nil problem
@@ -186,17 +213,11 @@ function HudProfileCheck.validate(data)
     profile.changed = data.changed == true
     profile.modes, profile.order = {}, {}
     for id, mode in pairs(data.modes) do
-        if RESERVED[id] then
-            Log.Warn("hud.toml: mode %s: that's %s; left out", id, RESERVED[id])
-        elseif type(id) == "string" and type(mode) == "table" and type(mode.items) == "table" then
-            local base = HudPresets.mode(preset, id)
-            profile.modes[id] = {
-                name = type(mode.name) == "string" and cut(mode.name, HudProfileCheck.NAME_LENGTH)
-                    or base and base.name or id,
-                icon = HudModeIcons.has(mode.icon) and mode.icon or base and base.icon or HudModeIcons.DEFAULT,
-                switcher = mode.switcher ~= false,
-                items = checkItems(preset, id, mode.items),
-            }
+        local why = modeProblem(id, mode)
+        if why then
+            Log.Warn("hud.toml: mode %s: %s; left out", tostring(id), why)
+        else
+            profile.modes[id] = checkMode(preset, id, mode)
         end
     end
     local listed = {} -- the modes `order` lists: in its order, once each; the rest after, by id
