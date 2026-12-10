@@ -134,6 +134,55 @@ function DevTools:jumpThrough(gate, fly)
     return GateEntrySystem:flyThrough(gate)
 end
 
+---Jumps the player to the galaxy's system `systemId`, linked or not and without a gate: the jump's
+---crossing as through a gate's link, from wherever the ship is.
+---@param systemId integer
+---@return boolean ok
+---@return string|nil why
+function DevTools:jumpTo(systemId)
+    local g = game()
+    if not g then return false, "no game is running" end
+    g.devJumpAnywhere = systemId
+    local ok, why = g:switchSystem(systemId)
+    g.devJumpAnywhere = nil
+    return ok, why
+end
+
+---Whether the history's system `id` is on a war front: a holder there at war with a neighbour's owner.
+local function onFront(model, id)
+    local here = model.systems[id]
+    for _, toward in ipairs(here and here.links or {}) do
+        local enemy = model.systems[toward] and model.systems[toward].owner
+        for _, holding in ipairs(here.holdings or {}) do
+            if enemy and holding.faction ~= enemy and model:atWar(enemy, holding.faction) then return true end
+        end
+    end
+    return false
+end
+
+---The galaxy's system on a war front nearest the player's (fewest links, the player's own skipped), or nil.
+---@return integer|nil
+function DevTools:nearestFront()
+    local g = game()
+    local genesis = require("Modules.History").Genesis
+    local model = genesis and genesis.last and genesis.last.model
+    if not (g and g.galaxy and g.galaxySystem and model) then return nil end
+    local from = g.galaxySystem
+    local queue, seen, head = { from }, { [from] = true }, 1
+    while head <= #queue do
+        local id = queue[head]
+        head = head + 1
+        if id ~= from and onFront(model, id) then return id end
+        for _, n in ipairs(g.galaxy.systems[id].links or {}) do
+            if not seen[n] then
+                seen[n] = true
+                queue[#queue + 1] = n
+            end
+        end
+    end
+    return nil
+end
+
 ---The live system's gate to a system not in `visited` (else any) that can be crossed, and the system
 ---it leads to; nil when there is none.
 ---@param visited table<integer, boolean>|nil
