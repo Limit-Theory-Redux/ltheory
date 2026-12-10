@@ -249,7 +249,7 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
     UIPageMainMenu:setView(os.getenv('LTHEORY_CAPTURE') and os.getenv('LTHEORY_CAPTURE_VIEW') or "Title")
 
     -- Straight into a game, skipping the main menu: LTR_AUTOSTART=1 (with
-    -- LTR_SCENARIO=<scenario id>, else the default scenario), or a test state
+    -- LTR_SCENARIO=<scenario id>, else New Game's first scenario), or a test state
     -- that set `autostartScenario` (Testbeds/WeaponSystem, PlanetTest...).
     -- Under LTHEORY_CAPTURE, LTHEORY_CAPTURE_SEED fixes the seed.
     local autostart = isAppInit and self.autostartScenario
@@ -257,8 +257,8 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
         local id = os.getenv("LTR_SCENARIO")
         autostart = Scenarios.find(id)
         if not autostart then
-            if id then Log.Warn("LTR_SCENARIO: there is no scenario '%s', starting the default one", id) end
-            autostart = Scenarios.default
+            if id then Log.Warn("LTR_SCENARIO: there is no scenario '%s', starting New Game's first one", id) end
+            autostart = Scenarios.newGame
         end
     end
     if autostart then
