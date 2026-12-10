@@ -238,6 +238,29 @@ function ActionBinding:update(dt)
     self.value = value
 end
 
+--- Whether every key but the last of one of its combos is down (Ctrl of "Ctrl + wheel"): the
+--- binding's modifiers are held, whether or not its last key moves. False for a binding without combos.
+---@return boolean
+function ActionBinding:modifiersDown()
+    for _, deviceBinds in pairs(self.deviceBindings) do
+        if type(deviceBinds) == "table" then
+            for _, bind in ipairs(deviceBinds) do
+                if type(bind) == "table" and bind.type == Enums.ControlType.Combo and #bind.keys > 1 then
+                    local all = true
+                    for i = 1, #bind.keys - 1 do
+                        if self:readBind(bind.keys[i]) == 0 then
+                            all = false
+                            break
+                        end
+                    end
+                    if all then return true end
+                end
+            end
+        end
+    end
+    return false
+end
+
 function ActionBinding:clear()
     self.prevValue = self.value
     self.value = 0.0
