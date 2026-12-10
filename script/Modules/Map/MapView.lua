@@ -167,6 +167,8 @@ end
 
 ---Opens the map on the player's system, framing it.
 function MapView:open()
+    -- What the modes cached of the system's ships (their weapons' reach) is made again.
+    require("Modules.Map.Modes.SystemMarks").reset()
     self.isOpen = true
     self.labelsDirty = true
     self:renderer()
@@ -520,6 +522,8 @@ function MapView:scanBodies()
     Log.Debug("MapView: %d bodies (%d stations, %d ships, player %s), %d orbits, reach %.4g, system radius %.4g ly",
         #entries, counts.station or 0, counts.ship or 0, counts.player and "yes" or "no", #orbits, reach, self.sysRadius)
     self.entries, self.orbits = entries, orbits
+    -- Counts the scans: what is made from the entries (the system's legend) is made again.
+    self.scanStamp = (self.scanStamp or 0) + 1
     ---@type table<integer, table> The system's gates' entries, by the galaxy system each leads to
     self.gateByToward = gateByToward
     self.labelsDirty = true

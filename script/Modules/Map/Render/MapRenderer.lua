@@ -15,8 +15,9 @@ local Pipelines = require("Render.Pipelines")
 --                                       | width px, flow px/s, dash px, pulse | (unused)
 --   system body i    at i*4:            position relative to the eye, radius | colour rgb, intensity
 --                                       | kind, smallest px, seed, highlight | direction to the star, unused
---   system orbit k   at orbitBase+k*4:  centre relative to the eye, radius | u axis, width px
---                                       | v axis, dash px | colour rgba
+--   system orbit k   at orbitBase+k*5:  centre relative to the eye, radius | u axis, width px
+--                                       | v axis, dash px | colour rgba | flow px/s, pulse,
+--                                       straight (1: a line along u, centre -+ radius), unused
 
 local TEX_W = 1024
 local ORBIT_SEGMENTS = 160

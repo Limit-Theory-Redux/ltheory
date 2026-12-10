@@ -167,20 +167,43 @@ return function(MapView)
         return self.slab
     end
 
-    ---Writes the system's bodies, their footprints on the system's plane and its orbits (relative to the
-    ---eye) into the renderer's system texture: the bodies first (with drop lines), then the footprints,
-    ---then the orbits. Returns the counts.
+    ---The current mode's marks in the system this frame (`MapMode` zones and lanes), in a list reused
+    ---from frame to frame.
+    ---@return table[]
+    ---The mode's marks (`MapMode` zones and lanes), made once a body scan or a mode change: a mark at
+    ---an entry follows it every frame; one at a Position stays there until the next scan.
+    function MapView:modeMarks()
+        local marks = self.markList or {}
+        self.markList = marks
+        if self.markStamp == self.scanStamp and self.markMode == self.mode then return marks end
+        self.markStamp, self.markMode = self.scanStamp, self.mode
+        for i = #marks, 1, -1 do marks[i] = nil end
+        local mode = self.modes[self.mode]
+        if mode.zones or mode.lanes then
+            local add = self.addMark or function(m) marks[#marks + 1] = m end
+            self.addMark = add
+            if mode.zones then mode.zones(self, add) end
+            if mode.lanes then mode.lanes(self, add) end
+        end
+        return marks
+    end
+
+    ---Writes the system's bodies, their footprints on the system's plane, its orbits and the mode's
+    ---marks (relative to the eye) into the renderer's system texture: the bodies first (with drop
+    ---lines), then the footprints, then the orbits and the marks (both drawn as orbits). Returns the
+    ---counts.
     function MapView:writeSystem(alpha)
         local entries, orbits = self.entries, self.orbits
+        local marks = self:modeMarks()
         local r = self.mapRenderer
-        local nBodies, nOrbits = #entries, #orbits
+        local nBodies, nOrbits = #entries, #orbits + #marks
         local feet = 0
         -- Footprints for bodies, stations and the player's ship; other ships have drop lines only.
         for _, e in ipairs(entries) do
             if e.kind ~= "star" and e.kind ~= "ship" then feet = feet + 1 end
         end
         local orbitBase = (nBodies + feet) * 4
-        local buf = r:systemBuffer(orbitBase + nOrbits * 4)
+        local buf = r:systemBuffer(orbitBase + nOrbits * 5)
         local cam = self.camera
         local ex, ey, ez = cam.eye[1], cam.eye[2], cam.eye[3]
         local k = self.sysScale
@@ -225,11 +248,12 @@ return function(MapView)
             end
             if o.body and sel and same(sel.entity, o.body.entity) then a, width = math.min(0.75, a * 1.5), width + 0.5 end
             if o.kind == "moon" and o.body then o.body.fade = smoothstep(5, 18, radiusPx) end
-            local f = (orbitBase + (j - 1) * 4) * 4
+            local f = (orbitBase + (j - 1) * 5) * 4
             buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = dx, dy, dz, radius
             buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = o.u[1], o.u[2] * hs, o.u[3], width
             buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = o.v[1], o.v[2] * hs, o.v[3], dash
             buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = c[1], c[2], c[3], a * orbitStrength
+            buf[f + 16], buf[f + 17], buf[f + 18], buf[f + 19] = 0, 0, 0, 0
         end
         local foot = nBodies
         for i, e in ipairs(entries) do
@@ -240,7 +264,7 @@ return function(MapView)
             local c = e.color
             out.r, out.g, out.b, out.a = c[1], c[2], c[3], 1
             if mode.body then mode.body(data, e, out) end
-            if key ~= nil and mode.bodyMatches and not mode.bodyMatches(data, e, key) and e.kind ~= "star" then
+            if key ~= nil and mode.bodyMatches and not mode.bodyMatches(data, e, key, self) and e.kind ~= "star" then
                 out.a = out.a * 0.25
             end
             if e.kind == "moon" and e.fade then out.a = out.a * e.fade end
@@ -275,7 +299,48 @@ return function(MapView)
                 foot = foot + 1
             end
         end
-        r:writeSystem(orbitBase + nOrbits * 4)
+        -- The mode's marks: rings on the system's plane round a body or a point, and straight lanes
+        -- between two (`MapMode` zones and lanes), after the orbits.
+        local function mapPoint(at)
+            -- An entry (a table) where it was drawn this frame, else where its body is; else a Position.
+            local p = at
+            if type(at) == "table" then
+                if at.mx then return at.mx, at.my, at.mz end
+                p = posOf(at)
+            end
+            return cx + (p.x - origin.x) * k, cy + (p.y - origin.y) * k * hs, cz + (p.z - origin.z) * k
+        end
+        local markStrength = 1 + (math.max(view.orbits, view.glyphs) - 1) * worldA
+        for m, mark in ipairs(marks) do
+            local f = (orbitBase + (#orbits + m - 1) * 5) * 4
+            local c = mark.color
+            local a = (c[4] or 1) * markStrength
+            if key ~= nil and mark.key ~= nil and mark.key ~= key then a = a * 0.2 end
+            if mark.from then
+                local ax, ay, az = mapPoint(mark.from)
+                local bx, by, bz = mapPoint(mark.to)
+                local lx, ly, lz = bx - ax, by - ay, bz - az
+                local len = math.max(math.sqrt(lx * lx + ly * ly + lz * lz), 1e-30)
+                buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = (ax + bx) * 0.5 - ex, (ay + by) * 0.5 - ey, (az + bz) * 0.5 - ez, len * 0.5
+                buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = lx / len, ly / len, lz / len, mark.width or 1.4
+                buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = 0, 0, 0, mark.dash or 0
+            else
+                local x, y, z = mapPoint(mark.at)
+                -- A ring of `px` pixels keeps its size on screen; else it is `radius` game units.
+                -- `minPx`: a ring in game units, never smaller on screen than that (a range seen from afar).
+                local radius = mark.radius and mark.radius * k or 0
+                if mark.px or mark.minPx then
+                    local perPx = math.sqrt((x - ex) ^ 2 + (y - ey) ^ 2 + (z - ez) ^ 2) / cpx
+                    radius = mark.px and mark.px * perPx or math.max(radius, mark.minPx * perPx)
+                end
+                buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = x - ex, y - ey, z - ez, radius
+                buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = 1, 0, 0, mark.width or 1.2
+                buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = 0, 0, 1, mark.dash or 0
+            end
+            buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = c[1], c[2], c[3], a
+            buf[f + 16], buf[f + 17], buf[f + 18], buf[f + 19] = mark.flow or 0, mark.pulse or 0, mark.from and 1 or 0, 0
+        end
+        r:writeSystem(orbitBase + nOrbits * 5)
         return nBodies + feet, nOrbits, orbitBase, nBodies
     end
 end

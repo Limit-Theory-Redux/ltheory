@@ -15,12 +15,25 @@
 --   legend(data)             what the colours mean: { { r, g, b, label, key = k, count = n }, ... };
 --                            an entry with a key filters the map by it (`matches`)
 --   matches(data, id, key)   whether a system belongs to a legend entry's key
---   bodyMatches(data, entry, key)  the same for a body or ship of the player's system
+--   bodyMatches(data, entry, key, view)  the same for a body or ship of the player's system
 --   regions(data)            named areas drawn across their systems: { { key, label, ids }, ... }
 --   keyInfo(data, key)       the panel for a filtered key: { title, note, lines }
 --   info(data, id)           lines for a selected system's panel: { { label, value }, ... }
 --   exploration              (a flag) every known system's exploration ring at full strength; else
 --                            only the visited and charted systems', faint
+--
+-- In the player's system (the map's `MapView`: its `entries`, the bodies and ships the player knows):
+--   zones(view, add)         rings on the system's plane, once a body scan: add({ at = an entry or a
+--                            Position, radius (game units; minPx: a radius never smaller on screen
+--                            than that many pixels) or px (a radius in pixels), color =
+--                            { r, g, b, a }, width (px), dash (px), flow (px a second round it),
+--                            pulse, key })
+--   lanes(view, add)         straight lines, once a body scan: add({ from = an entry or a Position, to = the
+--                            same, color, width, dash, flow (px a second from `from` to `to`), pulse,
+--                            key }); a mark with a key steps back while the filter holds another
+--   systemLegend(view)       the legend while the view is in the system: entries as `legend`'s, whose
+--                            keys `bodyMatches` (and marks' keys) answer
+--   bodyInfo(view, entry)    more lines for a selected body's panel: { { label, value, color = c }, ... }
 
 ---@class MapModeDef
 ---@field name string
@@ -32,10 +45,14 @@
 ---@field info fun(data: MapData, id: integer): table[]|nil
 ---@field territory fun(data: MapData, id: integer, out: table)|nil
 ---@field matches fun(data: MapData, id: integer, key: any): boolean|nil
----@field bodyMatches fun(data: MapData, entry: table, key: any): boolean|nil
+---@field bodyMatches fun(data: MapData, entry: table, key: any, view: MapView): boolean|nil
 ---@field regions fun(data: MapData): table[]|nil
 ---@field keyInfo fun(data: MapData, key: any): table|nil
 ---@field exploration boolean|nil Every known system's exploration ring at full strength (`MapBuffer`)
+---@field zones fun(view: MapView, add: fun(mark: table))|nil
+---@field lanes fun(view: MapView, add: fun(mark: table))|nil
+---@field systemLegend fun(view: MapView): table[]|nil
+---@field bodyInfo fun(view: MapView, entry: table): table[]|nil
 
 ---@class MapMode: MapModeDef
 local MapMode = Class("MapMode", function(self, def)

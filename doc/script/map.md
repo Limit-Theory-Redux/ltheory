@@ -116,7 +116,9 @@ Glow and haze weaken as a galaxy grows (with the square root of its size), so a 
 screen add up to light, not to white.
 
 Costs: one draw call per layer, a few KB uploaded per frame, no per-system work in Lua except the
-labels' projections (one pass over the systems a frame, for hover and labels). The galaxy's texture
+labels' projections (one pass over the systems a frame, for hover and labels). In the player's
+system, writing the bodies and the mode's marks is a pass over them a frame; the marks themselves
+are made once a scan. The galaxy's texture
 is built once when the map opens; the territory's textures when the style changes. Labels are placed
 in a grid of screen cells, so placing them stays about linear in their number.
 
@@ -148,13 +150,34 @@ The modes:
 
 | Mode | Systems | Links | Bodies |
 |---|---|---|---|
-| Physical | by region, brightness by density, binary and trinary stars | by kind (tree, extra, wild) | true colours |
+| Physical | by region, brightness by density, binary and trinary stars | by kind (tree, extra, wild) | planets by kind (rocky, desert, icy, gas giant) |
 | Factions | light over their owner's territory, capitals marked, contested ringed in the rival's colour | faint, war fronts red | stations and ships in their faction's colour |
 | Economy | wealth (stations, people, credits) as size and heat | trade lanes by a gravity model of the two ends' wealth over the link's length, flowing | stations by market, haulers and miners |
 | Security | safe green to lawless red, from danger, contest, war and the holder's fleet | war fronts pulsing | hostile ships red, friendly green |
-| Resources | the richest resource's colour, richness as size | dim | asteroid belts and fields by ore |
-| History | ruins, battlefields and fallen capitals the history left (`model.remnants`) | old war fronts | stations by age |
+| Resources | the richest resource's colour, richness as size | dim | ore fields by ore |
+| History | ruins, battlefields and fallen capitals the history left (`model.remnants`) | old war fronts | dim |
 | Exploration | by the atlas's state: unexplored dim, exploring brightening with progress, charted amber, surveyed gold | dim | the bodies still to survey stand out |
+
+### In the player's system
+
+Zoomed into the player's system, a mode draws its own layer over the bodies (`zones`: rings on the
+system's plane; `lanes`: straight lines between two points), its legend lists what is in this system
+(`systemLegend`: a click filters the bodies and the marks by it), and a selected body's panel gains the
+mode's lines (`bodyInfo`). Marks are written into the system texture after the orbits and drawn as
+orbits are: a ring round a point, or a straight line with its dashes flowing from one end to the other.
+A ring is in game units, its radius kept at least `minPx` on screen where it shows a range seen from
+afar, or a radius in pixels (`px`) where it only marks a thing. The marks are made once a body scan
+(about a second) or a mode change; a mark at an entry follows it every frame.
+
+| Mode | Marks | Legend | Panel |
+|---|---|---|---|
+| Physical | the star's habitable zone, from its luminosity | planets by kind | kind, temperature, year, in the habitable zone |
+| Factions | each station's guard range (`CombatAgentSystem.guardRange`), brighter with its faction's ships in it; dashed and pulsing while an enemy is inside | the factions present, by stations | own ships and enemies in its guard range |
+| Economy | each working ship's leg now (to its job's source or destination) flowing, the leg after it faint; patrols ring the station they guard | ships by job | a station's cheapest offer and best bid; a ship's job, goods and margin |
+| Security | hostile ships' weapon reach, friendly stations' guard range, the danger hotspots of lately attacked ships (`ThreatSystem`) pulsing by danger | ships and stations by stance, danger zones | a hostile ship's weapon reach, a station's threat |
+| Resources | each ore field ringed in its ore's colour, a ring inside it as large as the share of its ore left | the ores, with what is left of each | the ore left in its rocks |
+| History | the sites the history left that the player knows (lasting discovery signals), wrecks of ships lost lately fading as they cool | sites by kind | |
+| Exploration | a dashed ring on what is located but not surveyed, the circle where a detected signal may be, what is being surveyed now | things by what is known, the survey under way | what is known of it and what to do next |
 
 ## What the player knows
 

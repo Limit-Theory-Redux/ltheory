@@ -1,7 +1,46 @@
 local MapMode = require("Modules.Map.MapMode")
+local SystemMarks = require("Modules.Map.Modes.SystemMarks")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local CoreComponents = require("Modules.Core.Components")
+local CelestialComponents = require("Modules.CelestialObjects.Components")
+local SpatialComponents = require("Modules.Spatial.Components")
 
 -- The galaxy as it is: systems coloured by the part of the galaxy they lie in, brighter where it is
--- dense, binary and trinary stars marked; links by kind. Bodies in their own colours.
+-- dense, binary and trinary stars marked; links by kind. In the player's system, planets by their kind
+-- (rocky, desert, icy, gas giant), the star's habitable zone (where its light would keep water liquid)
+-- as a green band, and each body's year and temperature in its panel.
+
+-- Planets by kind (`Enums.Gen.PlanetTypes`): colour and name.
+local PLANETS = {
+    Rocky = { 0.78, 0.66, 0.55, "Rocky" },
+    Desert = { 1.0, 0.78, 0.45, "Desert" },
+    Icy = { 0.62, 0.9, 1.0, "Icy" },
+    GasGiant = { 1.0, 0.6, 0.36, "Gas giant" },
+}
+local HABITABLE = { 0.45, 0.95, 0.55, "Habitable zone" }
+local AU = ScaleConfig:toGameUnits(1.496e11, "starSystem")
+
+---A body's kind (its `Type` component's subtype), or nil.
+local function subtypeOf(entry)
+    local t = entry.entity and entry.entity.get and entry.entity:get(CoreComponents.Type)
+    return t and t:getSubtype() or nil
+end
+
+---The star's habitable zone, game units (from its luminosity, in suns): inner and outer edge.
+local function habitableZone(star)
+    local lum = star.entity:get(CelestialComponents.Luminosity)
+    local l = lum and lum:getLuminosity() or 1
+    if not l or l <= 0 then return nil end
+    return math.sqrt(l / 1.1) * AU, math.sqrt(l / 0.53) * AU
+end
+
+---A duration in simulated seconds, short: 6.2 h, 41 d, 3.4 y.
+local function span(seconds)
+    if seconds >= 3.156e7 then return string.format("%.1f y", seconds / 3.156e7) end
+    if seconds >= 86400 * 2 then return string.format("%.0f d", seconds / 86400) end
+    if seconds >= 3600 then return string.format("%.1f h", seconds / 3600) end
+    return string.format("%.0f min", seconds / 60)
+end
 
 local REGION = {
     Core = { 1.0, 0.82, 0.55 }, Bar = { 1.0, 0.72, 0.48 }, Arms = { 0.62, 0.8, 1.0 }, Disc = { 0.78, 0.84, 0.98 },
@@ -55,6 +94,63 @@ return MapMode {
     end,
     matches = function(data, id, key)
         return data.graph.systems[id].region == key
+    end,
+    body = function(_, entry, out)
+        if entry.kind ~= "planet" then return end
+        local c = PLANETS[subtypeOf(entry)]
+        if c then out.r, out.g, out.b = c[1], c[2], c[3] end
+    end,
+    bodyMatches = function(_, entry, key)
+        if key == "habitable" then return entry.kind == "planet" end
+        return entry.kind == "planet" and subtypeOf(entry) == key
+    end,
+    zones = function(view, add)
+        local star = view.originEntry
+        if not (star and SystemMarks.alive(star.entity)) then return end
+        local inner, outer = habitableZone(star)
+        if not inner then return end
+        local c = HABITABLE
+        add({ at = star, radius = inner, minPx = 3, color = { c[1], c[2], c[3], 0.45 }, width = 1.2, key = "habitable" })
+        add({ at = star, radius = outer, minPx = 6, color = { c[1], c[2], c[3], 0.45 }, width = 1.2, key = "habitable" })
+        add({ at = star, radius = (inner + outer) * 0.5, minPx = 4.5, color = { c[1], c[2], c[3], 0.12 }, width = 14, key = "habitable" })
+    end,
+    systemLegend = function(view)
+        local counts = SystemMarks.count(view, function(e) return e.kind == "planet" and subtypeOf(e) or nil end)
+        local list = {}
+        for _, kind in ipairs({ "Rocky", "Desert", "Icy", "GasGiant" }) do
+            local c = PLANETS[kind]
+            if counts[kind] then list[#list + 1] = { c[1], c[2], c[3], c[4], key = kind, count = counts[kind] } end
+        end
+        if view.originEntry then
+            list[#list + 1] = { HABITABLE[1], HABITABLE[2], HABITABLE[3], HABITABLE[4], key = "habitable" }
+        end
+        return list
+    end,
+    bodyInfo = function(view, entry)
+        if not (entry.entity and entry.entity.get and SystemMarks.alive(entry.entity)) then return nil end
+        local lines = {}
+        if entry.kind == "planet" or entry.kind == "star" then
+            local kind = subtypeOf(entry)
+            local c = PLANETS[kind]
+            if kind then lines[#lines + 1] = { "Kind", c and c[4] or (kind:gsub("(%l)(%u)", "%1 %2")), color = SystemMarks.rgb(c) } end
+        end
+        local temperature = entry.entity:get(CelestialComponents.Temperature)
+        local kelvin = temperature and temperature:getTemperature()
+        if kelvin then lines[#lines + 1] = { "Temperature", string.format("%d K", math.floor(kelvin + 0.5)) } end
+        if entry.kind == "star" then
+            local lum = entry.entity:get(CelestialComponents.Luminosity)
+            if lum then lines[#lines + 1] = { "Luminosity", string.format("%.2f suns", lum:getLuminosity() or 0) } end
+        end
+        local orbit = entry.entity:get(SpatialComponents.Orbit)
+        local w = orbit and orbit:getAngularSpeed()
+        if w and w > 0 then lines[#lines + 1] = { "Year", span(2 * math.pi / w) } end
+        if entry.kind == "planet" and view.originEntry and entry.orbitRadius then
+            local inner, outer = habitableZone(view.originEntry)
+            if inner and entry.orbitRadius >= inner and entry.orbitRadius <= outer then
+                lines[#lines + 1] = { "Habitable zone", "inside", color = SystemMarks.rgb(HABITABLE) }
+            end
+        end
+        return lines
     end,
     info = function(data, id)
         local s = data.graph.systems[id]
