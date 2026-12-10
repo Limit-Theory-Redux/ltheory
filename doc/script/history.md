@@ -1,9 +1,13 @@
-# History: a universe's past at generation
+# History: a universe's past, and its present
 
 A new universe should start with a past: factions founded, grown, warring and fallen, and a star
 system that shows it. A new game runs that history before the star system is populated, within a
 budget of five minutes on an M1 Air for thousands of years. The live economy is far too slow for
 that, so the history runs a coarse model of its own, calibrated against the live economy.
+
+The history does not stop when the game starts. It is the galaxy's one record of every system, and
+keeps running while the game is played, linked both ways to the system the player is in: see
+[strategy.md](strategy.md).
 
 ## The civilization model
 
@@ -30,8 +34,44 @@ work at the galaxy's scale, the next three at the systems':
 | `Control` | Tallies each system: it passes to the faction that holds the most stations, a conquest when taken from an enemy. An owner that loses its capital moves it, or falls apart. |
 | `Events` | Eras reached by research, secession of far systems and of cut-off local branches, the collapse of a broke faction, plague. |
 | `People`, `Stats` | Rulers' lives, successions and coups; a census every 25 years for the annals. |
+| `Market` | Each system's goods: made, used, stocked, priced, and carried along the links (below). |
 
 Every turning point goes into the model's chronicle.
+
+A process may be **continuous** (`continuous = true`): it can step any span of years, not only a
+whole one. The live history steps those every tick and the rest a year at a time;
+`CivModel:run(years, step, skipContinuous)` leaves them out for a caller that steps them itself.
+
+### The market
+
+`CivMarketProcess` (continuous) is the galaxy's economy where no live economy runs. Six coarse goods
+(ore, metals, fuel, food, goods, arms), each with a base price; each system has a stock and a price
+of each, in flat arrays in `model.market` (system `id`'s good `g` at `(id - 1) * 6 + g`), so a step
+makes no tables and costs a few operations per system, good and link.
+
+- **Made:** ore, fuel, goods and arms by the system's stations (ore and fuel by its richness, arms
+  doubled when contested); metals smelted from ore on hand; food by its people and habitability.
+- **Used:** metals and fuel by its stations, food and goods by its people, fuel and arms by the
+  ships kept there (arms tripled when contested).
+- **Stock and price:** what is made less what is used, of which a share is lost each year (spoiled,
+  worn, sold beyond the model). The price answers the stock against a buffer of a quarter-year's
+  use, within 0.25 to 5 times the base. A good sells at its base where a system makes 1.25 times
+  what it uses, and the outputs are tuned so that the galaxy as a whole does about that.
+- **Prosperity:** the share of what its people and stations needed that the system had. It scales
+  its stations' output (`CivEconomyProcess`, from 85 % to 103 %).
+- **Trade:** along each link, a good goes from the cheaper end to the dearer while the gap pays for
+  carrying it; each unit earns both systems a margin.
+
+At 5,000 systems a market step takes about 11 ms on an M1 Air, whatever the span; a whole year of
+every process, about 10 ms more (`Strategy/StrategyModelTest` measures both). The map's overview of
+a system shows the goods furthest from their usual price.
+
+### The chronicle
+
+`Shared.History.Chronicle` indexes the model's events by the system they happened at, newest first,
+and `Chronicle.lines` tells them (`Narrator`). The index is rebuilt from the events, so it is not
+saved. Events the live game writes (battles, lost stations, the player's deeds) go in beside the
+history's own; the map's overview of a system shows its last few.
 
 ### Calibration
 

@@ -8,6 +8,8 @@
 1. [Travel and weather](travel-and-weather.md)
 1. [Orbits](orbits.md)
 1. [Galaxy: star systems, links and clusters](galaxy.md)
+1. [History: a universe's past, and its present](history.md)
+1. [Strategy: the live history](strategy.md)
 1. Navigation (`nav/`)
    - [Navigation sandbox](nav/navigation-sandbox.md)
    - [System planner](nav/system-planner.md)

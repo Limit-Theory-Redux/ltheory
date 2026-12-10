@@ -10,7 +10,9 @@ local History = {
     Narrator = require("Shared.History.Narrator"),
     Annals = require("Shared.History.Annals"),
     Recorder = require("Shared.History.Recorder"),
+    Chronicle = require("Shared.History.Chronicle"),
     Processes = {
+        Market = require("Shared.History.Civ.MarketProcess"),
         Economy = require("Shared.History.Civ.EconomyProcess"),
         Investment = require("Shared.History.Civ.InvestmentProcess"),
         Diplomacy = require("Shared.History.Civ.DiplomacyProcess"),
@@ -23,13 +25,14 @@ local History = {
     },
 }
 
----A model with the standard processes, in order: the economy, spending, diplomacy, then the systems'
----part of it (fleets to garrisons and fronts, battles, who controls each system), then events,
----rulers and the census.
+---A model with the standard processes, in order: the market (goods made, used and traded), the
+---economy, spending, diplomacy, then the systems' part of it (fleets to garrisons and fronts, battles,
+---who controls each system), then events, rulers and the census.
 ---@param options table|nil As `CivModel`'s
 ---@return CivModel
 function History.standard(options)
     local model = CivModel(options)
+    model:register(History.Processes.Market())
     model:register(History.Processes.Economy())
     model:register(History.Processes.Investment())
     model:register(History.Processes.Diplomacy())

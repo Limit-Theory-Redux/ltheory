@@ -9,7 +9,7 @@ local SaveGame = require("Core.Save.SaveGame")
 
 local MODEL_FIELDS = {
     "year", "systems", "factions", "relations", "activeWars", "events", "figures", "remnants", "nextFactionId",
-    "maxHolders", "settleDifficulty", "version",
+    "maxHolders", "settleDifficulty", "version", "market", "player",
 }
 
 SaveGame.section {
@@ -28,7 +28,8 @@ SaveGame.section {
             local factions = {}
             for i, entry in ipairs(t.factions) do
                 factions[i] = { faction = entry.faction.id, stations = entry.stations, haulers = entry.haulers,
-                    miners = entry.miners, fighters = entry.fighters }
+                    miners = entry.miners, fighters = entry.fighters, heldStations = entry.heldStations,
+                    heldFleet = entry.heldFleet }
             end
             taken = { system = t.system.id, faction = t.faction and t.faction.id, factions = factions, settled = t.settled,
                 scale = t.scale, relations = t.relations, factionSystems = t.factionSystems }
@@ -61,7 +62,8 @@ SaveGame.section {
             local factions = {}
             for i, entry in ipairs(t.factions or {}) do
                 factions[i] = { faction = model.factions[entry.faction], stations = entry.stations, haulers = entry.haulers,
-                    miners = entry.miners, fighters = entry.fighters }
+                    miners = entry.miners, fighters = entry.fighters, heldStations = entry.heldStations,
+                    heldFleet = entry.heldFleet }
             end
             taken = { system = model.systems[t.system], faction = t.faction and model.factions[t.faction],
                 factions = factions, settled = t.settled, scale = t.scale, relations = t.relations,

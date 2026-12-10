@@ -1,0 +1,357 @@
+local Registry = require("Core.ECS.Registry")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local StrategyConfig = require("Config.Economy.StrategyConfig")
+local Economy = require("Modules.Economy.Components")
+local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local SpawnerSystem = require("Modules.Spawning.Systems.SpawnerSystem")
+local EntityPosition = require("Shared.Helpers.EntityPosition")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
+local DamageEvents = require("Shared.Helpers.DamageEvents")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
+local Seeder = require("Shared.History.Seeder")
+local Signals = require("Shared.Strategy.Signals")
+local Mind = require("Shared.Strategy.Mind")
+
+-- Design: doc/script/strategy.md
+
+---The live history: the history (`Shared/History`, `CivModel`) keeps running while the game is
+---played, as the one record of every system, and the system the player is in is linked to it both
+---ways.
+--- - **Into the history.** The live system's facts are emitted as they happen (ships and stations
+---   destroyed, by whom; trade; the player's kills, from `WorldEvents`) into counters (`Signals`), and
+---   each tick (`StrategyConfig.tickS` of simulated time) they, with the live factions' stations and
+---   ships, go into the model (`Mind`): the live game is the authority on what exists in its system.
+--- - **The history runs.** Its market steps every tick, the rest a year at a time
+---   (`StrategyConfig.yearS`), spread over frames; every system the player is not in is the model's
+---   alone, so thousands of them cost what its processes cost.
+--- - **Back into the live game.** What a year decided for the live system becomes directives, applied
+---   here (`apply`): a station built, ships ordered, a war front's strike, a war or a peace between
+---   the factions present.
+--- - **Leaving and coming back.** Leaving writes the system's last facts in; coming back seeds it from
+---   the history as it is now (`Genesis:seedSystem`).
+---@class LiveHistorySystem
+local LiveHistorySystem = Class("LiveHistorySystem", function(self)
+    self.config = StrategyConfig
+    -- Test and debug overrides of the clock.
+    local tickS, yearS = tonumber(os.getenv("LTHEORY_STRATEGY_TICK_S")), tonumber(os.getenv("LTHEORY_STRATEGY_YEAR_S"))
+    if tickS or yearS then
+        local cfg = {}
+        for k, v in pairs(StrategyConfig) do cfg[k] = v end
+        cfg.tickS, cfg.yearS = tickS or cfg.tickS, yearS or cfg.yearS
+        self.config = cfg
+    end
+    self:clear()
+    EventBus:subscribe(Event.PreSim, self, self.onPreSim)
+    WorldEvents:subscribe("ShipLost", function(e) self:onShipLost(e) end)
+    WorldEvents:subscribe("StationLost", function(e) self:onStationLost(e) end)
+    WorldEvents:subscribe("Traded", function(e) self:onTraded(e) end)
+    DamageEvents:subscribe(function(victim, attacker) self:onHit(victim, attacker) end)
+end)
+
+---Forgets the game (it ended, or another starts): the link's clock and state, and the system.
+function LiveHistorySystem:clear()
+    self.game = nil
+    self.system = nil
+    self.signals = Signals()
+    -- Saved (`Modules/Strategy/Save.lua`): the years carried to the next tick, the ticks run, and the
+    -- simulated seconds since the last.
+    self.state = { carry = 0, ticks = 0 }
+    self.elapsed = 0
+    self.task = nil
+    ---@type table<integer, integer> Live faction entity id -> history faction id
+    self.factionOf = {}
+    ---@type table<integer, SpawnedFaction> History faction id -> its live faction here
+    self.liveOf = {}
+    ---@type table<integer, integer> A station's last attacker, by station id, since the last tick
+    self.lastHit = {}
+    ---@type { kind: string, faction: integer, target: integer|nil, count: integer|nil, year: integer, status: string, why: string|nil, reason: string }[]
+    self.directives = {}
+    self.lastTickYears = 0
+end
+
+---The history's model, or nil without one.
+---@return CivModel|nil
+function LiveHistorySystem:model()
+    local last = require("Modules.History.Managers.Genesis").last
+    return last and last.model or nil
+end
+
+---Links the system the game is in (after its stations and ships are made): its live factions to the
+---history's, by the factions the history seeded it with.
+---@param game table The game state (`LimitTheoryRedux`)
+function LiveHistorySystem:enter(game)
+    self.game = game
+    self.system = nil
+    self.factionOf, self.liveOf, self.lastHit = {}, {}, {}
+    local model = self:model()
+    local last = require("Modules.History.Managers.Genesis").last
+    local id = game.galaxySystem or (last and last.taken and last.taken.system and last.taken.system.id)
+    if not model or not id or not model.systems[id] then return end
+    self.system = id
+    for _, entry in ipairs(SpawnerSystem:getFactions()) do
+        if entry.history and model.factions[entry.history] then
+            self.factionOf[entry.entity.id] = entry.history
+            self.liveOf[entry.history] = entry
+        end
+    end
+    -- What each faction was seeded with, to tell live counts in the history's terms.
+    self.seeded = {}
+    for _, t in ipairs(last.taken and last.taken.factions or {}) do
+        self.seeded[t.faction.id] = {
+            heldStations = t.heldStations or t.stations, heldFleet = t.heldFleet or 0,
+            seededStations = t.stations, seededShips = (t.haulers or 0) + (t.miners or 0) + (t.fighters or 0),
+        }
+    end
+    Log.Info("LiveHistory: linked %s (history system %d, year %d) with %d factions",
+        model.systems[id].name or "?", id, model.year, self:linkedCount())
+end
+
+---@return integer
+function LiveHistorySystem:linkedCount()
+    local n = 0
+    for _ in pairs(self.liveOf) do n = n + 1 end
+    return n
+end
+
+---Writes the live system's last facts into the history and lets it go (a jump out): it is the model's
+---alone from then on.
+function LiveHistorySystem:leave()
+    if self.system and self:model() and not self.task then self:tick(0) end
+    self.system = nil
+    self.factionOf, self.liveOf, self.lastHit = {}, {}, {}
+end
+
+-- Facts ------------------------------------------------------------------------------------------
+
+---The history faction id of an entity's faction, 0 for none or one the history does not know.
+---@param entity Entity|nil
+---@return integer
+function LiveHistorySystem:historyFaction(entity)
+    if not entity then return 0 end
+    local faction = FactionManager:factionOf(entity)
+    return faction and self.factionOf[faction.id] or 0
+end
+
+---@param e table
+function LiveHistorySystem:onShipLost(e)
+    if not self.system then return end
+    local r = e.record or {}
+    local victim = r.faction and self.factionOf[r.faction.id] or 0
+    local killer = r.killerFaction and self.factionOf[r.killerFaction.id] or 0
+    self.signals:emit("combat.shipLost", victim, killer, self.system)
+    local player = self.game and self.game.playerShip
+    if player and r.killer and r.killer.id == player.id and victim > 0 then
+        self.signals:emit("player.shipKill", victim, self.system)
+    end
+end
+
+---@param victim Entity
+---@param attacker Entity|nil
+function LiveHistorySystem:onHit(victim, attacker)
+    if self.system and attacker and victim:get(Economy.Marketplace) then self.lastHit[victim.id] = attacker.id end
+end
+
+---@param e table
+function LiveHistorySystem:onStationLost(e)
+    if not self.system then return end
+    local victim = e.faction and self.factionOf[e.faction.id] or 0
+    local attackerId = self.lastHit[e.station.id]
+    local attacker = attackerId and Registry:getEntityById(attackerId)
+    local killer = attacker and Registry:hasEntity(attacker) and self:historyFaction(attacker) or 0
+    self.signals:emit("combat.stationLost", victim, killer, self.system)
+    local player = self.game and self.game.playerShip
+    if player and attackerId == player.id and victim > 0 then self.signals:emit("player.stationKill", victim, self.system) end
+end
+
+---@param e table
+function LiveHistorySystem:onTraded(e)
+    if not self.system then return end
+    local value = (e.units or 0) * (e.price or 0)
+    if value <= 0 then return end
+    local seller = self:historyFaction(e.seller)
+    if seller > 0 then self.signals:emit("economy.traded", seller, self.system, nil, value) end
+    local buyer = self:historyFaction(e.buyer)
+    if buyer > 0 then self.signals:emit("economy.traded", buyer, self.system, nil, value) end
+end
+
+-- The tick -----------------------------------------------------------------------------------------
+
+---@param e EventData
+function LiveHistorySystem:onPreSim(e)
+    if not self.game or not self:model() then return end
+    self.elapsed = self.elapsed + e:deltaTime()
+    if self.elapsed >= self.config.tickS and not self.task then
+        local seconds = self.elapsed
+        self.elapsed = 0
+        self:tick(seconds)
+    end
+end
+
+---What the live system's factions have there now, in history faction order.
+---@return StrategyLiveFaction[]
+function LiveHistorySystem:sample()
+    local live = {}
+    if not self.system then return live end
+    local ships = {}
+    for _, ship in ipairs(SpawnerSystem:getAgents()) do
+        local entity = ship.entity
+        if Registry:hasEntity(entity) then
+            local own = entity:get(Economy.Ownership)
+            local owner = own and Registry:getEntityById(own:getOwner())
+            local faction = owner and Registry:hasEntity(owner) and FactionManager:factionOf(owner)
+            local id = faction and self.factionOf[faction.id]
+            if id then ships[id] = (ships[id] or 0) + 1 end
+        end
+    end
+    local ids = {}
+    for id in pairs(self.liveOf) do ids[#ids + 1] = id end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        local entry = self.liveOf[id]
+        local stations = 0
+        for _, station in ipairs(entry.stations) do
+            if Registry:hasEntity(station) then stations = stations + 1 end
+        end
+        local seeded = self.seeded and self.seeded[id] or {}
+        live[#live + 1] = { faction = id, stations = stations, ships = ships[id] or 0,
+            heldStations = seeded.heldStations, heldFleet = seeded.heldFleet,
+            seededStations = seeded.seededStations, seededShips = seeded.seededShips }
+    end
+    return live
+end
+
+---A tick over `seconds` of simulated time: the snapshot is taken now; the history's part runs as a
+---task (a year spread over frames), and its decisions are applied when it ends.
+---@param seconds number
+function LiveHistorySystem:tick(seconds)
+    local model = self:model()
+    if not model then return end
+    local snapshot = {
+        system = self.system, live = self:sample(), signals = self.signals:fold(),
+        years = seconds / self.config.yearS,
+    }
+    self.lastHit = {}
+    self.lastTickYears = snapshot.years
+    local run = function(pause)
+        local clock = os.clock()
+        local decisions = Mind.tick(model, self.state, snapshot, self.config, pause)
+        self.lastTickMs = (os.clock() - clock) * 1000
+        return decisions
+    end
+    -- Spread over frames (the market over every system, a year when one is due); a tick of no time
+    -- (leaving a system) at once.
+    if snapshot.years > 0 then
+        local system = self.system
+        self.task = FrameScheduler:spawn("history year", function()
+            local decisions = run(function() FrameScheduler:checkpoint() end)
+            self.task = nil
+            -- Still the same system: else the decisions are the history's alone (it applied them).
+            if self.system == system then self:apply(decisions) end
+        end)
+    else
+        self:apply(run(nil))
+    end
+end
+
+-- Directives ---------------------------------------------------------------------------------------
+
+---Applies a tick's decisions for the live system, at most `directivesPerTick`; the rest are dropped
+---(the history decides again next year).
+---@param decisions StrategyDecision[]
+function LiveHistorySystem:apply(decisions)
+    local applied = 0
+    for _, d in ipairs(decisions) do
+        local status, why
+        if applied >= self.config.directivesPerTick then
+            status, why = "dropped", "too many this tick"
+        else
+            local effect = self["effect_" .. d.kind]
+            if effect then
+                status, why = effect(self, d)
+            else
+                status, why = "skipped", "no effector"
+            end
+            if status == "applied" then applied = applied + 1 end
+        end
+        local record = { kind = d.kind, faction = d.faction, target = d.target, count = d.count, year = d.year,
+            status = status, why = why, reason = d.reason }
+        self.directives[#self.directives + 1] = record
+        if #self.directives > 64 then table.remove(self.directives, 1) end
+        Log.Info("LiveHistory: %s for faction %d%s (%s): %s%s", d.kind, d.faction, d.target and (" against " .. d.target) or "",
+            d.reason, status, why and (", " .. why) or "")
+    end
+end
+
+---A station of a kind its faction already runs, beside one of its stations, paid from its account.
+---@param d StrategyDecision
+function LiveHistorySystem:effect_expand(d)
+    local entry = self.liveOf[d.faction]
+    if not entry then return "skipped", "not here" end
+    local home, kinds = nil, {}
+    for _, s in ipairs(SpawnerSystem:getStations()) do
+        local own = Registry:hasEntity(s.entity) and s.entity:get(Economy.Ownership)
+        if own and own:getOwner() == entry.leader.id then
+            home = home or s.entity
+            kinds[#kinds + 1] = s.kind
+        end
+    end
+    if not home then return "skipped", "no station to build beside" end
+    local kind = kinds[(d.year % #kinds) + 1]
+    local account = AccountManager:accountOf(entry.leader)
+    if not AccountManager:withdraw(account, self.config.stationCost, "projects") then return "failed", "funds" end
+    local at = EntityPosition.Get(home)
+    local count = #entry.stations
+    local angle = count * 2.39996
+    local radius = ScaleConfig:toGameUnits(30e3, "starSystem")
+    local position = Position(at.x + math.cos(angle) * radius, at.y, at.z + math.sin(angle) * radius)
+    SpawnerSystem:spawnStation({ kind = kind, position = position, owner = entry.leader })
+    return "applied", kind
+end
+
+---Ships ordered at a shipyard for the faction (`BuildShip` projects): fighters at war, else haulers.
+---@param d StrategyDecision
+function LiveHistorySystem:effect_fleet(d)
+    local entry = self.liveOf[d.faction]
+    if not entry then return "skipped", "not here" end
+    local model = self:model()
+    local role = (model.factions[d.faction].wars or 0) > 0 and "Fighter" or "Hauler"
+    local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
+    local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+    local made = 0
+    for _ = 1, math.min(d.count or 1, 3) do
+        local project = ProjectManager:create({ kind = "BuildShip", ownerId = entry.leader.id, fundFromOwner = true,
+            budget = self.config.shipBudget, target = { role = role },
+            failIf = { "After", time = MarketplaceSystem:now() + 3600 } })
+        if project then made = made + 1 end
+    end
+    if made == 0 then return "failed", "no project" end
+    return "applied", string.format("%d %s", made, role)
+end
+
+---A war front's strike by the raider, through its gate, when it has a front here.
+---@param d StrategyDecision
+function LiveHistorySystem:effect_raid(d)
+    local WarFrontSystem = require("Modules.Factions.Systems.WarFrontSystem")
+    for _, front in ipairs(WarFrontSystem:getFronts()) do
+        if front.enemy == d.faction then
+            WarFrontSystem:sendWave(front)
+            return "applied", "a strike through the gate"
+        end
+    end
+    return "skipped", "no front"
+end
+
+---The two factions' relations here as the history has them now (`Seeder.disposition`).
+---@param d StrategyDecision
+function LiveHistorySystem:effect_war(d)
+    local a, b = self.liveOf[d.faction], d.target and self.liveOf[d.target]
+    if not a or not b then return "skipped", "not both here" end
+    local disposition, baseline = Seeder.disposition(self:model(), d.faction, d.target)
+    FactionManager:setBaseline(a.entity, b.entity, baseline)
+    FactionManager:setRelation(a.entity, b.entity, disposition)
+    return "applied", string.format("disposition %.2f", disposition)
+end
+LiveHistorySystem.effect_peace = LiveHistorySystem.effect_war
+
+return LiveHistorySystem()
