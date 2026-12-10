@@ -8,4 +8,5 @@ return {
     Dying = require("Modules.Salvage.Components.DyingComponent"),
     GasShell = require("Modules.Salvage.Components.GasShellComponent"),
     HullDamage = require("Modules.Salvage.Components.HullDamageComponent"),
+    Canister = require("Modules.Salvage.Components.CanisterComponent"),
 }

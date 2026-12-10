@@ -47,8 +47,8 @@ local WorldLabelRenderSystem   = require('Modules.UI.Systems.WorldLabelRenderSys
 local RouteOverlayRenderSystem = require('Modules.UI.Systems.RouteOverlayRenderSystem')
 local MissionRenderSystem      = require('Modules.UI.Systems.MissionRenderSystem')
 local DiscoveryRenderSystem    = require('Modules.UI.Systems.DiscoveryRenderSystem')
-local MapMissions              = require('Modules.Map.MapMissions')
-local MapAssets                = require('Modules.Map.MapAssets')
+local GameMenu                 = require('Modules.Map.GameMenu')
+local GalaxyRoute              = require('Modules.Travel.Managers.GalaxyRoute')
 local PlayerAssets             = require('Modules.Player.Managers.PlayerAssets')
 local AssetsRenderSystem       = require('Modules.UI.Systems.AssetsRenderSystem')
 local DrawEx                   = require('UI.DrawEx')
@@ -396,8 +396,13 @@ end
 
 --- Open the in-game pause menu (Escape). The Gameplay page's Paused view
 --- provides Return to Game / Controls / Settings / Back to Main Menu / Exit.
+--- From a map, the map closes under it and opens again when it closes.
 function LimitTheoryRedux:openPauseMenu()
     self.pauseMenuOpen = true
+    if self.mapMode and self.mapMode > 0 then
+        self.pausedFromMap = self.mapMode
+        self:setMapMode(0)
+    end
     GameState:Pause()
     -- Free the cursor (visible, no grab): gameplay runs FPS-style Locked,
     -- which pins the cursor and makes the Paused view unclickable.
@@ -423,6 +428,11 @@ function LimitTheoryRedux:closePauseMenu()
         self.player:setMode(self.player:getMode())
     end
     if self.dockedView then CursorManager:free() end
+    if self.pausedFromMap then
+        local mode = self.pausedFromMap
+        self.pausedFromMap = nil
+        self:setMapMode(mode)
+    end
 end
 
 --- Show the Controls (help) screen; the game stays paused.
@@ -499,6 +509,9 @@ end
 
 --- Tear down the gameplay scene: what ends a game, before the menu or another game (a load) comes.
 function LimitTheoryRedux:endGame()
+    -- The game ends: no map to go back to.
+    self.pausedFromMap = nil
+    GalaxyRoute:clear()
     self:closePauseMenu()
 
     self:destroyScene()
@@ -1421,7 +1434,8 @@ function LimitTheoryRedux:onRender(data)
         end
         self:immediateUI(function()
             map:draw(Window:width(), Window:height())
-            if not self.pauseMenuOpen then MissionRenderSystem:drawCards(Window:width(), Window:height()) end
+            -- A mission's card waits while a game menu's screen covers the map.
+            if not self.pauseMenuOpen and GameMenu.onMap() then MissionRenderSystem:drawCards(Window:width(), Window:height()) end
             -- The pause menu over the map.
             Gui:draw()
         end)
@@ -1587,7 +1601,10 @@ function LimitTheoryRedux:mapPilot()
             AutoPilotSystem:engage(self.playerShip, entity)
         end,
         engagePoint = function(pos) AutoPilotSystem:engage(self.playerShip, pos) end,
-        cancel = function() AutoPilotSystem:disengage(self.playerShip) end,
+        cancel = function()
+            AutoPilotSystem:disengage(self.playerShip)
+            GalaxyRoute:clear()
+        end,
         drive = function() return self.player:driveState() end,
         toggleDrive = function() self.player:toggleDrive() end,
     }
@@ -1608,24 +1625,28 @@ function LimitTheoryRedux:setMapMode(mode)
     end
 end
 
---- K: opens the map with its Assets panel, or opens and closes the panel while the map is open.
-function LimitTheoryRedux:toggleAssets()
+--- A game menu's key (`GameMenu`): opens the menu on its tab, shows its tab while the menu shows
+--- another, and closes the menu while it shows its own.
+---@param key string The tab's
+function LimitTheoryRedux:toggleMenu(key)
     if self.mapMode ~= 2 then
+        GameMenu.show(key)
         self:setMapMode(2)
-        MapAssets.setOpen(self:map().overlay, true)
+    elseif GameMenu.current ~= key then
+        GameMenu.show(key)
     else
-        MapAssets.setOpen(self:map().overlay)
+        self:setMapMode(0)
     end
 end
 
---- Y: opens the map with its Missions panel, or opens and closes the panel while the map is open.
+--- K: the Strategy tab (the player's assets, the factions and their wars).
+function LimitTheoryRedux:toggleAssets()
+    self:toggleMenu("strategy")
+end
+
+--- Y: the Missions tab.
 function LimitTheoryRedux:toggleMissions()
-    if self.mapMode ~= 2 then
-        self:setMapMode(2)
-        MapMissions.setOpen(self:map().overlay, true)
-    else
-        MapMissions.setOpen(self:map().overlay)
-    end
+    self:toggleMenu("missions")
 end
 
 --- The map's search takes typed text: the app's hotkeys and the ship's keys leave the letters to it.
@@ -1668,9 +1689,8 @@ function LimitTheoryRedux:onInput(data)
     if self:handleFilmingInput(realDt) then return end
 
     -- Escape toggles the pause menu (Return to Game / Controls / Settings /
-    -- Back to Main Menu / Exit); from the Controls and Settings screens it
-    -- goes back to the pause menu. In a system map it only freezes the sim
-    -- (as P does), so the map stays usable.
+    -- Back to Main Menu / Exit), from flight and from the maps alike; from the
+    -- Controls and Settings screens it goes back to the pause menu.
     if Input:isPressed(ApplicationBindings.Escape) then
         if self.controlsOpen then
             self:closeControls()
@@ -1685,8 +1705,6 @@ function LimitTheoryRedux:onInput(data)
         elseif self:capturesText() then
             -- Escape leaves the map's search, not the map.
             self.gameMap:endSearch(true)
-        elseif self.mapMode > 0 then
-            self:togglePause()
         else
             self:openPauseMenu()
         end
@@ -1697,6 +1715,8 @@ function LimitTheoryRedux:onInput(data)
     GeneralActions.CycleMapMode:update(dt)
     GeneralActions.Missions:update(dt)
     GeneralActions.Assets:update(dt)
+    GeneralActions.ShipMenu:update(dt)
+    GeneralActions.Codex:update(dt)
     GeneralActions.AutoPilotToggle:update(dt)
     GeneralActions.Regenerate:update(dt)
     GeneralActions.ReloadShaders:update(dt)
@@ -1711,10 +1731,10 @@ function LimitTheoryRedux:onInput(data)
 
     -- While the map's search is typed into, the keys are its.
     local typing = self:capturesText()
-    if GeneralActions.CycleMapMode:isPressed() and not typing then
-        -- M: the galaxy and system map, and back to the flight view.
-        self:setMapMode(self.mapMode == 0 and 2 or 0)
-    end
+    -- The game menu's tabs (M the map, back to the flight view from it).
+    if GeneralActions.CycleMapMode:isPressed() and not typing then self:toggleMenu("map") end
+    if GeneralActions.ShipMenu:isPressed() and not typing then self:toggleMenu("ship") end
+    if GeneralActions.Codex:isPressed() and not typing then self:toggleMenu("codex") end
     if GeneralActions.Missions:isPressed() and not typing then self:toggleMissions() end
     if GeneralActions.Assets:isPressed() and not typing then self:toggleAssets() end
     if ShipActions.SystemScan:isPressed() and not typing and self.mapMode == 0 then Discovery.System:startScan() end
@@ -1756,6 +1776,7 @@ function LimitTheoryRedux:onInput(data)
     if GeneralActions.AutoPilotToggle:isPressed() then
         if AutoPilotSystem:isActive(self.playerShip) then
             AutoPilotSystem:disengage(self.playerShip)
+            GalaxyRoute:clear()
         end
     end
 
@@ -1774,7 +1795,7 @@ function LimitTheoryRedux:onInput(data)
     end
 end
 
---- Photo mode (O) and the cinematic camera (I): their keys while one is on,
+--- Photo mode (O) and the cinematic camera (U): their keys while one is on,
 --- in place of the flight's. Escape leaves either. In a map, or with a menu
 --- open, they don't start.
 ---@param realDt number wall-clock seconds since the last frame

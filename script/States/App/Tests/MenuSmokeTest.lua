@@ -2,9 +2,10 @@
 Menu smoke test: boots the real game (LTheoryRedux) and opens every menu
 screen for a few frames: the main menu screens with each Settings tab (and the
 HUD tab's Switching page with its rule and condition dialogs), then a new game
-with its HUD, the pause menu, the Controls and Settings screens and the game over
-screen (the player's ship at no health). It catches a screen that throws while
-it is built or drawn, like a setting that no longer exists.
+with its HUD, the pause menu (also from the map), each tab of the game menu
+(with a drop and a vent from the hold), the Controls and Settings screens and
+the game over screen (the player's ship at no health). It catches a screen that
+throws while it is built or drawn, like a setting that no longer exists.
 
 Then every scenario in New Game's Scenario list (Config/Scenarios) is started
 from the main menu and regenerated once (B), so a scenario that throws while
@@ -27,7 +28,7 @@ saves them).
 
 It needs a GPU and a window, so CI does not run it.
 
-With LTHEORY_MENU_SHOTS (a folder) it also saves a screenshot of each Settings
+With LTHEORY_MENU_SHOTS (a folder) it also saves a screenshot of each Settings tab and game menu
 tab, for checking the layout.
 
 Not covered: the Ship_Creation and System_Map views of the Gameplay page, which
@@ -41,6 +42,12 @@ local HudRuleDialog = require('UI.HmGui.Views.MainMenu.HudRuleDialog')
 local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
 local Scenarios = require('Config.Scenarios')
 local CoreComponents = require('Modules.Core.Components')
+local Economy = require('Modules.Economy.Components')
+local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
+local GameMenu = require('Modules.Map.GameMenu')
+local Items = require('Shared.Registries.Items')
+local PlayerCargo = require('Modules.Player.Managers.PlayerCargo')
+local CanisterSystem = require('Modules.Salvage.Systems.CanisterSystem')
 
 local FRAMES_PER_SCREEN = 5
 local SHOTS = os.getenv('LTHEORY_MENU_SHOTS')
@@ -99,8 +106,55 @@ screen('Game > Settings', function()
     Game:openSettings()
 end)
 screen('Game > Settings > Back', function() Game:closeSettings() end)
-screen('Game > Game over', function()
+-- Escape from the map opens the pause menu, and closing it goes back to the map.
+screen('Game > Map', function()
     Game:closePauseMenu()
+    Game:setMapMode(2)
+end)
+screen('Game > Map > Pause menu', function()
+    assert(Game.mapMode == 2, "the map is open")
+    Game:openPauseMenu()
+    assert(Game.mapMode == 0 and Game.pauseMenuOpen, "the pause menu opens over the map, closing it")
+end)
+screen('Game > Map > Pause menu > Back', function()
+    Game:closePauseMenu()
+    assert(Game.mapMode == 2, "closing the pause menu goes back to the map")
+end)
+-- The game menu's tabs, each opened by its key's action and shown over the map.
+for _, tab in ipairs({ "ship", "strategy", "missions", "codex", "map" }) do
+    screen('Game > Menu > ' .. tab, function()
+        if Game.mapMode ~= 2 or GameMenu.current ~= tab then Game:toggleMenu(tab) end
+        assert(Game.mapMode == 2 and GameMenu.current == tab, "the menu shows the " .. tab .. " tab")
+    end)
+end
+screen('Game > Menu > Ship > drop and vent', function()
+    GameMenu.show("ship")
+    local ship = Game.playerShip
+    local inventory = ship:get(Economy.Inventory)
+    -- A light good the hold has room for.
+    local itemId
+    for id = 1, Items:getItemCount() do
+        local definition = Items:getDefinition(id)
+        if definition and (definition.mass or 0) > 0 and InventoryManager:getRoomFor(inventory, id) >= 3 then
+            itemId = id
+            break
+        end
+    end
+    assert(itemId, "a good fits in the hold")
+    InventoryManager:add(inventory, itemId, 3)
+    local before = InventoryManager:count(inventory, itemId)
+    assert(PlayerCargo:drop(itemId, 1), "dropping a unit makes a canister")
+    assert(PlayerCargo:vent(itemId, 1), "venting a unit")
+    assert(InventoryManager:count(inventory, itemId) == before - 2, "the hold lost the dropped and the vented unit")
+    assert(#CanisterSystem.canisters >= 1, "the dropped unit drifts in a canister")
+end)
+screen('Game > Menu > close', function()
+    GameMenu.show("map")
+    Game:toggleMenu("map")
+    assert(Game.mapMode == 0, "the map's key on the map tab closes the menu")
+end)
+screen('Game > Game over', function()
+    Game:setMapMode(0)
     Game.playerShip:get(CoreComponents.Health):setCurrentHealth(0)
 end)
 
@@ -129,7 +183,7 @@ local function advance()
     end
 
     local shown = screens[current]
-    if SHOTS and shown and shown.name:find('Settings > ', 1, true) then
+    if SHOTS and shown and (shown.name:find('Settings > ', 1, true) or shown.name:find('Menu > ', 1, true)) then
         Game:captureSave(string.format('%s/%s.png', SHOTS, shown.name:gsub('[^%w]+', '-')))
     end
 
