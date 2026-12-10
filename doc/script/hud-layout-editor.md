@@ -35,7 +35,9 @@ to undo them, and leaving Settings or Save writes `hud.toml`.
   rotate handle above it, its name, and blue dimension lines with its gaps (or
   its distance from a centre line). On a centre line its place is its point, a
   blue cross: the speed tape's is the reticle, beside the tape. Escape lets go
-  of it.
+  of it; with nothing picked, it closes the editor as Done does. While the
+  editor is open Escape is only the editor's: in game it doesn't also go back
+  from Settings.
 - **Moving:** drag the element. While Snap is on (the default), it snaps to the
   screen's centre lines, its margin and the edges and middles of the other
   elements, with a yellow line for each and a readout of where it sits
@@ -119,8 +121,8 @@ to undo them, and leaving Settings or Save writes `hud.toml`.
   own, kept on the mode it edits with `HudProfile.keep`), the frames and the
   guides in window pixels, takes the mouse and the keys, and
   holds the editor's state. `press`, `moveTo` and `release` drive a drag
-  without a mouse, for tests and scripted captures (`press(x, y, true)` is a
-  tilt, as with Alt held).
+  without a mouse, and `escape` does what Escape does, for tests and scripted
+  captures (`press(x, y, true)` is a tilt, as with Alt held).
 - `Components/Hud/HudTurn.lua`: the turn HmGui draws an element with
   (`Gui:setRotation`, `Gui:setTilt`), in Lua, so the editor can put frames and
   handles where an element shows and find the mouse on it.
@@ -137,7 +139,9 @@ to undo them, and leaving Settings or Save writes `hud.toml`.
   `replace`, `setOption`, `resetOptions`: each one step to undo) to
   `Components/Hud/HudProfileItems.lua`, which changes the profile.
 - Settings adds the editor to its view after its screen, so it covers the
-  whole window while open.
+  whole window while open. The editor reads its keys as it draws, after the
+  game's input in the same frame; Settings' `back` (Escape in game) does
+  nothing while the editor is open, so one press does one thing.
 
 An element's frame is its `box` (see [HUD elements](hud-elements.md)). Give a
 new element with a place a box, measured from a capture, or it can't be picked,

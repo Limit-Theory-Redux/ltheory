@@ -452,9 +452,11 @@ function Layout:redo()
     return true
 end
 
---- Puts the HUD profile back as it was when the editor opened.
+--- Puts the HUD profile back as it was when the editor opened. A profile that
+--- doesn't differ from then is left alone: not marked to be written, and the
+--- same table, so the rules keep what they remember.
 function Layout:cancel()
-    HudProfile.restore(self.opened)
+    if HudProfile.differsFrom(self.opened) then HudProfile.restore(self.opened) end
     self:refresh()
 end
 

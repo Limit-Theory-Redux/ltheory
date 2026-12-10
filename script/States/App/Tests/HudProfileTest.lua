@@ -7,12 +7,16 @@ checks the TOML it's written in.
   mode, Roaming, shows them as its table says, Full always, Off never.
 - Checking a profile: unknown elements and repeats are left out, numbers kept
   in range, a missing or unknown show and a missing element are as the preset
-  has them, and the wrong format, a newer or no version, or no modes refused.
+  has them, and the wrong format, a newer or no version, or no modes refused;
+  a long name is cut at a whole character; a mode that isn't a table or has
+  no list of items is left out, and items that aren't a list count as none,
+  each with a warning.
 - The profile in use: hud.toml wins over user.ini's pick when it's read, a
   later pick starts over, a missing file gets written, a valid one isn't
   rewritten, a broken one is replaced by the picked preset with its text kept
-  in a backup, and one that isn't text is never replaced; a changed show is
-  kept and saved, a reset drops it, and a snapshot puts the profile back.
+  in a backup, and one that isn't text or that a newer game made is never
+  replaced; a changed show is kept and saved, a reset drops it, and a snapshot
+  puts the profile back.
   These use a scratch file next to user.ini (`hud_test.toml`), removed again.
 
 Logs "HudProfileTest: N checks passed, M failed"; a failure ends with an error
@@ -40,6 +44,16 @@ local function itemOf(profile, id)
         if item.element == id then return item end
     end
     return nil
+end
+
+--- What `fn` returns, and the warnings it logs as one text.
+local function withWarnings(fn)
+    local realWarn, said = Log.Warn, {}
+    Log.Warn = function(...) said[#said + 1] = string.format(...) end
+    local ok, result = pcall(fn)
+    Log.Warn = realWarn
+    if not ok then error(result, 0) end
+    return result, table.concat(said, "\n")
 end
 
 function HudProfileTest:onInit()
@@ -80,6 +94,7 @@ function HudProfileTest:onInit()
     mode.items[#mode.items + 1] = { element = "no-such-element", anchor = "tl", x = 0, y = 0 }
     mode.items[#mode.items + 1] = { element = "zone-line", show = "always", anchor = "tl", x = 5, y = 5 }
     mode.items[1].size = 99
+    mode.items[1].opacity = 0
     mode.items[2].anchor = "nowhere"
     mode.items[3].show = nil
     mode.items[4].show = "sometimes"
@@ -90,6 +105,7 @@ function HudProfileTest:onInit()
     check(cm and #cm.items == #ELEMENTS, "an unknown element and a repeat are left out, a missing one added")
     check(checked and itemOf(checked, "zone-line").x == 40, "a repeated element keeps its first item")
     check(cm and cm.items[1].size == 4, "size kept in range")
+    check(cm and cm.items[1].opacity == 0.1, "opacity kept from 0.1, so only the show hides an element")
     check(cm and cm.items[2].anchor == "bl", "an unknown anchor falls back to the element's own")
     check(checked and itemOf(checked, "travel-info").show == "popup", "no show: as the preset has it")
     check(checked and itemOf(checked, "zone-line").show == "popup", "an unknown show: as the preset has it")
@@ -101,6 +117,22 @@ function HudProfileTest:onInit()
         "a newer version refused")
     check(HudProfile.validate({ format = "ltr-hud-profile", modes = {} }) == nil, "no version refused")
     check(HudProfile.validate({ format = "ltr-hud-profile", version = 1 }) == nil, "no modes refused")
+    local named, e9 = HudProfile.fromPreset("limited"), "\195\169"
+    named.name = "a" .. string.rep(e9, 40)
+    local namedChecked = HudProfile.validate(named)
+    check(namedChecked and namedChecked.name == "a" .. string.rep(e9, 29), "a long name cut at a whole character")
+    local odd, said = withWarnings(function()
+        return HudProfile.decode('format = "ltr-hud-profile"\nversion = 1\npreset = "limited"\n'
+            .. '[modes]\ntravel = "fast"\n[modes.roaming]\nitems = { radar = { show = "always" } }\n'
+            .. '[modes.combat]\nname = "Under fire"\n')
+    end)
+    check(odd and odd.modes.travel == nil and said:find("mode travel: not a table; left out", 1, true),
+        "a mode that isn't a table: left out, with a warning")
+    check(odd and odd.modes.combat == nil and said:find("mode combat: no list of items; left out", 1, true),
+        "a mode without a list of items: left out, with a warning")
+    check(odd and #odd.modes.roaming.items == #ELEMENTS and itemOf(odd, "radar").show == "popup"
+        and said:find("mode roaming: items isn't a list", 1, true),
+        "items that aren't a list: the elements as the preset has them, with a warning")
 
     -- the profile in use, on a scratch file
     local scratch = Config.paths.files .. "hud_test.toml"
@@ -198,6 +230,14 @@ function HudProfileTest:onInit()
     local file = assert(io.open(scratch, "rb"))
     check(file:read("*a") == notText, "not text: never replaced")
     file:close()
+
+    local newerText = 'format = "ltr-hud-profile"\nversion = 99\n'
+    writeText(scratch, newerText)
+    os.remove(backup)
+    HudProfile.reload()
+    check(HudProfile.current().preset == "full", "newer: the picked preset")
+    HudProfile.save()
+    check(readText(scratch) == newerText and readText(backup) == nil, "newer: never replaced, no backup")
 
     os.remove(scratch)
     os.remove(backup)

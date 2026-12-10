@@ -15,11 +15,12 @@
 -- both in 5° steps while Snap is on; a turned element's frame turns with it,
 -- and a faint upright one shows the box its gaps are measured to. Arrow keys
 -- move it a pixel (Shift: ten), `[` and `]` rotate it 5° (Shift: 1°), Tab
--- hides the panels, Ctrl+Z and Ctrl+Y undo and redo, Escape lets go of it. The
--- panels (HudLayoutPanels) hold the rest, and fade while an element is
--- dragged. Add element and the inspector's Replace open a list to pick an
--- element from (HudElementPicker) over the screen; Escape or a click on the
--- screen closes it.
+-- hides the panels, Ctrl+Z and Ctrl+Y undo and redo, Escape lets go of it
+-- (with nothing picked, closes the editor as Done does). The panels
+-- (HudLayoutPanels) hold the rest, and fade while an element is dragged. Add
+-- element and the inspector's Replace open a list to pick an element from
+-- (HudElementPicker) over the screen; Escape or a click on the screen closes
+-- it.
 --
 -- The changes go straight into the HUD profile, as Settings > HUD's table's
 -- do: Settings' Back offers to undo them, and leaving Settings or Save writes
@@ -150,6 +151,17 @@ end
 ---@param value number
 ---@param id string|nil
 function HudLayoutEditor.setValue(which, value, id) ed.setValue(which, value, nil, id) end
+
+---What Escape does: lets go of the element picked or, with none picked,
+---closes the editor, keeping the changes (as Done). The key is read as the
+---editor draws, after the frame's game input.
+function HudLayoutEditor.escape()
+    if ed.selected then
+        ed.selected = nil
+    else
+        HudLayoutEditor.close()
+    end
+end
 
 ---Hides the panels, or shows them again (Tab).
 function HudLayoutEditor.togglePanels()
@@ -300,7 +312,7 @@ local function commandKeys()
         end
     end
     if Input:isPressed(Button.KeyboardEscape) then
-        if ed.picker then ed.picker = nil else ed.selected = nil end
+        if ed.picker then ed.picker = nil else HudLayoutEditor.escape() end
     end
 end
 

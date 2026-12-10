@@ -24,9 +24,11 @@ the HUD profile.
   own; linking copies its place to the rest. A new anchor keeps the element
   where it is on a wide screen. Reset place.
 - Undo and Redo, one step per drag; Cancel puts the profile back; the editor
-  opens, picks, drags, and closes with Done or Cancel; hud.toml keeps a place
-  and leaves out a turn of 0; the inspector fits the most options a mod's
-  element can have.
+  opens, picks, drags, and closes with Done or Cancel; Escape lets go of the
+  pick, then closes it, and in game Settings' Back leaves Escape to it while
+  it's open; hud.toml keeps a place and leaves out a turn of 0; Cancel with
+  nothing changed leaves the profile and hud.toml alone; the inspector fits
+  the most options a mod's element can have.
 
 These use a scratch file next to user.ini (`hud_test.toml`), removed again.
 
@@ -44,6 +46,7 @@ local HudTurn = require('UI.HmGui.Components.Hud.HudTurn')
 local HudLayoutEditor = require('UI.HmGui.Views.MainMenu.HudLayoutEditor')
 local HudLayoutPanels = require('UI.HmGui.Views.MainMenu.HudLayoutPanels')
 local MenuStyle = require('UI.HmGui.Styles.MenuStyle')
+local SettingsView = require('UI.HmGui.Views.MainMenu.Settings')
 
 ---@class HudLayoutEditorTest: Application
 local HudLayoutEditorTest = Subclass("HudLayoutEditorTest", Application)
@@ -414,6 +417,23 @@ function HudLayoutEditorTest:onInit()
     HudLayoutEditor.close()
     check(not HudLayoutEditor.isOpen() and HudProfile.item("radar", "combat").x == 1000, "Done keeps the changes")
 
+    -- Escape in game, as a frame runs it: Settings' Back (the game's input), then the editor's keys
+    local left = false
+    SettingsView:openFrom({ setView = function() end }, function() left = true end)
+    HudLayoutEditor.open("combat")
+    HudLayoutEditor.select("radar")
+    SettingsView:back()
+    HudLayoutEditor.escape()
+    check(not left and HudLayoutEditor.isOpen() and HudLayoutEditor.selected() == nil,
+        "Escape lets go of the pick, and Settings stays")
+    SettingsView:back()
+    HudLayoutEditor.escape()
+    check(not left and not HudLayoutEditor.isOpen() and HudProfile.item("radar", "combat").x == 1000,
+        "with nothing picked, Escape closes the editor as Done, and Settings stays")
+    SettingsView:back()
+    check(left, "with the editor closed, Escape goes back from Settings")
+    SettingsView:clearOpenedFrom()
+
     HudProfile.save()
     HudProfile.reload()
     item = HudProfile.item("radar", "combat")
@@ -423,6 +443,16 @@ function HudLayoutEditorTest:onInit()
     check(text:find("rotate = -30", 1, true) and not text:find("turnIn", 1, true), "a turn of 0 isn't written")
     check(HudLayoutPanels.inspectorBottom(HudOptions.MAX, true) <= MenuStyle.DESIGN_HEIGHT,
         "the inspector fits the most options a mod's element can have, under its mod's line")
+
+    local handText = "# my HUD\n" .. File.Read(scratch)
+    assert(File.WriteCstr(scratch, handText))
+    HudProfile.reload()
+    local profile, rules = HudProfile.current(), HudProfile.rules()
+    HudLayoutEditor.open("combat")
+    HudLayoutEditor.cancel()
+    HudProfile.save()
+    check(HudProfile.current() == profile and HudProfile.rules() == rules and File.Read(scratch) == handText,
+        "Cancel with nothing changed leaves the profile alone, and a hand-edited hud.toml unwritten")
 
     os.remove(scratch)
     HudProfile.path, GameState.ui.hudPreset = realPath, realPreset

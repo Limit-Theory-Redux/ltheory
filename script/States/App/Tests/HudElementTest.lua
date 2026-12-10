@@ -160,7 +160,9 @@ function HudElementTest:onInit()
     check(tape.state.x() == combat.x and tape.state.size() == combat.size and dish.state.opacity() == 1,
         "another mode sets them again")
     HudProfile.keep(list, "no-such-mode")
-    check(tape.state.show() == "hidden" and tape.state.opacity() == 0 and not tape.state.visible(),
+    HudElement.presence(tape, tape.state.show(), {}, 5, 0)
+    check(tape.state.show() == "hidden" and tape.state.opacity() == HudElement.LIMITS.opacity[1]
+        and not tape.state.visible(),
         "a mode without an element hides it")
 
     HudProfile.keep(list, "roaming")
