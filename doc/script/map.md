@@ -173,6 +173,24 @@ there:
 
 The map scans its bodies again when the player's knowledge changes (`Knowledge.version`).
 
+## The system's overview
+
+While the system shows and nothing is selected, the selection panel's place holds the system's
+overview (`MapSystemInfo`), in sections, each a few rows, bars or swatches in the panel's style:
+
+| Section | What it shows | From |
+|---|---|---|
+| Bodies | the star (its type and luminosity), planets and moons, belts and ore fields (how many not yet surveyed), stations and gates | the map's entries and orbits |
+| Control | the history's owner (and a rival that contests it), then the stations by holder in the history's colours | the history (`MapData:civ`); the entries' factions |
+| Economy | wealth, people and credits | the history (`MapData.wealth`, `civ`) |
+| Security | security, danger, a war front | `MapData.security`, `atWar` |
+| Resources | the galaxy's richness by kind, then each surveyed ore with what its fields' rocks hold now over the most they hold | the galaxy (`resources`, the Resources mode's kinds); `SpawnerSystem.fields` and `.rocks` |
+| Traffic | the ships in contact by stance, as a bar and counts | the entries' stances |
+
+The live sections come from the map's entries, so they hold only what the player knows; the
+galaxy's sections show only in a galaxy (economy only with its history). The facts are gathered
+again when the map scans its bodies, not every frame.
+
 ## Controls
 
 | Input | What |
@@ -206,5 +224,7 @@ script of views over the frames (`LTHEORY_MAP`), with the map's clock stepped ev
 show the same views every run. It also logs the map's CPU time (`LTHEORY_MAP_STATS`) and takes the
 galaxy's size from the environment (`LTHEORY_GALAXY_COUNT`, `LTHEORY_GALAXY_DIMS`), and another
 scenario and its economy (`LTHEORY_MAP_SCENARIO`, `LTHEORY_MAP_ECONOMY`, e.g. `SinglePlanetWithBelt`
-and 1 for a system with stations and ships). Its script presses the map's own buttons too
+and 1 for a system with stations and ships), the years of history to run first
+(`LTHEORY_MAP_HISTORY`, for the history's holders and measures in a galaxy) and what the player knows
+(`LTHEORY_MAP_KNOWLEDGE`). Its script presses the map's own buttons too
 (`autopilot`, `drive`, `menu`). Its header lists the script's actions.

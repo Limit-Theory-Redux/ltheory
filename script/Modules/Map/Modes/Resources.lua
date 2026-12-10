@@ -21,7 +21,7 @@ local function richest(s)
     return best, amount
 end
 
-return MapMode {
+local mode = MapMode {
     name = "Resources",
     hint = "Each system's richest resource, by how rich",
     system = function(data, id, out)
@@ -64,3 +64,8 @@ return MapMode {
         return lines
     end,
 }
+
+-- The kinds of richness, in order, with their colours: { name, r, g, b }.
+mode.kinds = KINDS
+
+return mode
