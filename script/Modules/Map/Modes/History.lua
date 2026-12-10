@@ -34,10 +34,10 @@ local WRECK_RING = ScaleConfig:toGameUnits(3e3, "starSystem")
 local WRECK_FADE_S = 3600
 
 -- The system's sites and wrecks, made once a scan: { kind, pos, radius, age }.
-local sites = { stamp = nil, list = {} }
+local sites = { view = nil, stamp = nil, list = {} }
 
 local function sitesOf(view)
-    if sites.stamp == view.scanStamp then return sites.list end
+    if sites.view == view and sites.stamp == view.scanStamp then return sites.list end
     local list = {}
     local Discovery = require("Modules.Discovery.Components")
     local known = not Knowledge:enabled()
@@ -56,7 +56,7 @@ local function sitesOf(view)
             list[#list + 1] = { kind = "wreck", pos = pos, radius = WRECK_RING, age = now - lost }
         end
     end
-    sites.stamp, sites.list = view.scanStamp, list
+    sites.view, sites.stamp, sites.list = view, view.scanStamp, list
     return list
 end
 

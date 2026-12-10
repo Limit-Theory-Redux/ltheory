@@ -116,7 +116,9 @@ Glow and haze weaken as a galaxy grows (with the square root of its size), so a 
 screen add up to light, not to white.
 
 Costs: one draw call per layer, a few KB uploaded per frame, no per-system work in Lua except the
-labels' projections (one pass over the systems a frame, for hover and labels). The galaxy's texture
+labels' projections (one pass over the systems a frame, for hover and labels). In the player's
+system, writing the bodies and the mode's marks is a pass over them a frame; the marks themselves
+are made once a scan. The galaxy's texture
 is built once when the map opens; the territory's textures when the style changes. Labels are placed
 in a grid of screen cells, so placing them stays about linear in their number.
 
@@ -163,8 +165,9 @@ system's plane; `lanes`: straight lines between two points), its legend lists wh
 (`systemLegend`: a click filters the bodies and the marks by it), and a selected body's panel gains the
 mode's lines (`bodyInfo`). Marks are written into the system texture after the orbits and drawn as
 orbits are: a ring round a point, or a straight line with its dashes flowing from one end to the other.
-A ring is in game units, kept at least `minPx` across on screen where it shows a range seen from afar,
-or in pixels (`px`) where it only marks a thing.
+A ring is in game units, its radius kept at least `minPx` on screen where it shows a range seen from
+afar, or a radius in pixels (`px`) where it only marks a thing. The marks are made once a body scan
+(about a second) or a mode change; a mark at an entry follows it every frame.
 
 | Mode | Marks | Legend | Panel |
 |---|---|---|---|

@@ -108,6 +108,14 @@ return MapMode {
     end,
     systemLegend = function(view)
         local counts = SystemMarks.count(view, knowledgeOf)
+        -- Signals are not entries: a detected one (or a located signal) is one of discovery's marks.
+        if Knowledge:enabled() then
+            local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
+            for _, mark in ipairs(DiscoveryRenderSystem.marks()) do
+                local key = mark.fuzz and "detected" or "located"
+                counts[key] = (counts[key] or 0) + 1
+            end
+        end
         local list = {}
         for _, key in ipairs({ "located", "detected", "surveyed" }) do
             local c = THINGS[key]

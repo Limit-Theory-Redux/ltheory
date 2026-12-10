@@ -20,13 +20,37 @@ local JOBS = {
 -- The stages that fly to the job's source; the others fly to its destination.
 local TO_SOURCE = { buy = true, mine = true, salvage = true }
 
----The ship's job and its kind's style, when it is one drawn.
-local function jobStyle(entry)
-    if entry.kind ~= "ship" or not SystemMarks.alive(entry.entity) then return nil end
-    local job = SystemMarks.jobOf(entry.entity)
-    local style = job and JOBS[job.kind]
-    if not style then return nil end
-    return job, style
+-- The system's working ships, made once a scan: each ship entry's job and style, and the entry of
+-- each entity (a leg ends at its target's entry, to follow it as it moves).
+local work = { view = nil, stamp = nil, jobs = {}, entryOf = {} }
+
+local function workOf(view)
+    if work.view == view and work.stamp == view.scanStamp then return work end
+    local jobs, entryOf = {}, {}
+    for _, e in ipairs(view.entries or {}) do
+        if e.entity then entryOf[e.entity] = e end
+        if e.kind == "ship" and SystemMarks.alive(e.entity) then
+            local job = SystemMarks.jobOf(e.entity)
+            local style = job and JOBS[job.kind]
+            if style then jobs[e] = { job = job, style = style } end
+        end
+    end
+    work.view, work.stamp, work.jobs, work.entryOf = view, view.scanStamp, jobs, entryOf
+    return work
+end
+
+---The ship's job and its kind's style, when it is one drawn (as of the last scan).
+local function jobStyle(view, entry)
+    local w = workOf(view).jobs[entry]
+    if not w then return nil end
+    return w.job, w.style
+end
+
+---Where a job's end is: its entry in the system when it has one, else its place now.
+local function endOf(view, id)
+    local entity = SystemMarks.entityOf(id)
+    if not entity then return nil end
+    return workOf(view).entryOf[entity] or SystemMarks.where(entity)
 end
 
 -- What a station's market offers best (made once a scan, for the selected station only).
@@ -110,21 +134,21 @@ return MapMode {
             out.a = out.a * 0.45
         end
     end,
-    bodyMatches = function(data, entry, key)
+    bodyMatches = function(data, entry, key, view)
         if entry.kind == "station" then return true end
-        local job = jobStyle(entry)
+        local job = view and jobStyle(view, entry)
         return job ~= nil and job.kind == key
     end,
     lanes = function(view, add)
         for _, e in ipairs(view.entries or {}) do
-            local job, style = jobStyle(e)
+            local job, style = jobStyle(view, e)
             if job and job.kind ~= "patrol" then
                 local toSource = TO_SOURCE[job.stage] == true
-                local target = SystemMarks.where(SystemMarks.entityOf(toSource and job.source or job.destination))
+                local target = endOf(view, toSource and job.source or job.destination)
                 if target then
                     add({ from = e, to = target, color = { style[1], style[2], style[3], 0.8 }, width = 1.6, dash = 18, flow = 32, key = job.kind })
                     -- And on from the source to where the goods are sold.
-                    local after = toSource and SystemMarks.where(SystemMarks.entityOf(job.destination))
+                    local after = toSource and endOf(view, job.destination)
                     if after then
                         add({ from = target, to = after, color = { style[1], style[2], style[3], 0.28 }, width = 1.1, dash = 10, flow = 14, key = job.kind })
                     end
@@ -135,11 +159,11 @@ return MapMode {
     zones = function(view, add)
         local guard, ringed = SystemMarks.guardRange(), {}
         for _, e in ipairs(view.entries or {}) do
-            local job, style = jobStyle(e)
+            local job, style = jobStyle(view, e)
             -- One ring a guarded station, however many patrol it.
             if job and job.kind == "patrol" and job.destination and not ringed[job.destination] then
                 ringed[job.destination] = true
-                local at = SystemMarks.where(SystemMarks.entityOf(job.destination))
+                local at = endOf(view, job.destination)
                 if at then
                     add({ at = at, radius = guard * 0.8, minPx = 8, color = { style[1], style[2], style[3], 0.5 }, width = 1.2, dash = 12, flow = 16, key = "patrol" })
                 end
@@ -148,7 +172,7 @@ return MapMode {
     end,
     systemLegend = function(view)
         local counts = SystemMarks.count(view, function(e)
-            local job = jobStyle(e)
+            local job = jobStyle(view, e)
             return job and job.kind or nil
         end)
         local list = {}
@@ -160,7 +184,7 @@ return MapMode {
     end,
     bodyInfo = function(view, entry)
         if entry.kind == "station" and SystemMarks.alive(entry.entity) then return offersOf(view, entry) end
-        local job, style = jobStyle(entry)
+        local job, style = jobStyle(view, entry)
         if not job then return nil end
         local lines = { { "Job", style[4], color = SystemMarks.rgb(style) } }
         if job.itemId then

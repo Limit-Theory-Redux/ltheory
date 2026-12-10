@@ -107,7 +107,8 @@ local mode = MapMode {
             end
         end
         for _, item in ipairs(list) do
-            item.count = item.ore > 0 and SystemMarks.units(item.ore) or item.fields
+            item.count = item.ore > 0 and (SystemMarks.units(item.ore) .. " u")
+                or string.format("%d %s", item.fields, item.fields == 1 and "field" or "fields")
         end
         table.sort(list, function(a, b)
             if a.ore ~= b.ore then return a.ore > b.ore end

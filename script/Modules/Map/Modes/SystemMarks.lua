@@ -93,12 +93,24 @@ function SystemMarks.entityOf(id)
     return e and Registry:hasEntity(e) and e or nil
 end
 
----Where an entity is (`QueryKinds.positionOf`: also a wreck not in the scene), or nil.
+---Where an entity is (its virtual body's place for one not in the scene, such as a wreck; else its
+---rigid body's or transform's), or nil when it has none.
 ---@return Position|nil
 function SystemMarks.where(entity)
     if not entity then return nil end
-    local QueryKinds = require("Shared.Query.QueryKinds")
-    return QueryKinds.positionOf(entity)
+    local Presence = require("Modules.Presence")
+    local virtual = entity:get(Presence.Components.VirtualBody)
+    if virtual then
+        local body = Presence.System:bodyOf(entity)
+        if body then return body:getPos() end
+        return virtual:getPosition()
+    end
+    local Physics = require("Modules.Physics.Components")
+    local rb = entity:get(Physics.RigidBody)
+    local body = rb and rb:getRigidBody()
+    if body then return body:getPos() end
+    local transform = entity:get(Physics.Transform)
+    return transform and transform:getPos() or nil
 end
 
 ---Forgets what was cached of the ships (a new system).

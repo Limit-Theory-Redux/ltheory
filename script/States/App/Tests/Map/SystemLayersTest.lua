@@ -3,7 +3,8 @@
 -- work, opens the map in the system and shows each mode for a few frames: its marks, its system
 -- legend and its panel lines for every body must build, and what each mode is about must show (the
 -- stations' guard ranges, the ore fields, a working ship's lane, the habitable zone, the hostile
--- ships' reach). A legend entry's filter must hold.
+-- ships' reach). A legend entry's filter must hold, and be dropped when the view leaves the system for
+-- the galaxy (whose legend's keys are others).
 --
 --   LTHEORY_LAYER_SHOTS   a folder: a screenshot of each mode
 local Scenarios = require('Config.Scenarios')
@@ -125,14 +126,35 @@ function SystemLayersTest:onInput(data)
     elseif self.phase == "modes" then
         if self.frames < MODE_FRAMES then return end
         local map = self:map()
-        self:checkMode(map)
-        if SHOTS then self.shot = string.format("%s/layer-%d-%s.png", SHOTS, map.mode, map.modes[map.mode].name) end
+        if self.frames == MODE_FRAMES then
+            self:checkMode(map)
+            if SHOTS then self.shot = string.format("%s/layer-%d-%s.png", SHOTS, map.mode, map.modes[map.mode].name) end
+        end
+        -- The mode stays until its screenshot is taken.
+        if self.frames < MODE_FRAMES + 2 then return end
         if self.modeIndex >= #map.modes then
-            self:setMapMode(0)
-            return self:finish()
+            -- A filter from the system's legend, then out to the galaxy.
+            map:setMode(1)
+            local legend = map.modes[1].systemLegend(map)
+            self.filterKey = legend[1] and legend[1].key
+            if self.filterKey ~= nil then map:setFilter(self.filterKey) end
+            self.phase, self.frames = "filter", 0
+            return
         end
         self.modeIndex, self.frames = self.modeIndex + 1, 0
         map:setMode(self.modeIndex)
+    elseif self.phase == "filter" then
+        local map = self:map()
+        if self.frames == 5 then
+            self:check(self.filterKey ~= nil and map.filter.key == self.filterKey, "the system legend's filter holds in the system")
+            local x, y, z = map:systemCenter()
+            map.camera:set(x, y, z, (map.sysRadius or 1) * 60)
+        elseif self.frames >= 25 then
+            self:check(map:systemAlpha() < 0.5, "the view is out at the galaxy (%.2f)", map:systemAlpha())
+            self:check(map.filter.key == nil, "the system legend's filter is dropped at the galaxy (%s)", tostring(map.filter.key))
+            self:setMapMode(0)
+            return self:finish()
+        end
     end
 end
 

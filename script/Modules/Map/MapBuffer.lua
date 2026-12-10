@@ -170,9 +170,13 @@ return function(MapView)
     ---The current mode's marks in the system this frame (`MapMode` zones and lanes), in a list reused
     ---from frame to frame.
     ---@return table[]
+    ---The mode's marks (`MapMode` zones and lanes), made once a body scan or a mode change: a mark at
+    ---an entry follows it every frame; one at a Position stays there until the next scan.
     function MapView:modeMarks()
         local marks = self.markList or {}
         self.markList = marks
+        if self.markStamp == self.scanStamp and self.markMode == self.mode then return marks end
+        self.markStamp, self.markMode = self.scanStamp, self.mode
         for i = #marks, 1, -1 do marks[i] = nil end
         local mode = self.modes[self.mode]
         if mode.zones or mode.lanes then
@@ -260,7 +264,7 @@ return function(MapView)
             local c = e.color
             out.r, out.g, out.b, out.a = c[1], c[2], c[3], 1
             if mode.body then mode.body(data, e, out) end
-            if key ~= nil and mode.bodyMatches and not mode.bodyMatches(data, e, key) and e.kind ~= "star" then
+            if key ~= nil and mode.bodyMatches and not mode.bodyMatches(data, e, key, self) and e.kind ~= "star" then
                 out.a = out.a * 0.25
             end
             if e.kind == "moon" and e.fade then out.a = out.a * e.fade end

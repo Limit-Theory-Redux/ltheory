@@ -19,10 +19,10 @@ local function factionKey(entry)
 end
 
 -- What each station's guard range holds, made once a scan: its own ships and its enemies' inside.
-local holds = { stamp = nil, list = {} }
+local holds = { view = nil, stamp = nil, list = {} }
 
 local function holdsOf(view)
-    if holds.stamp == view.scanStamp then return holds.list end
+    if holds.view == view and holds.stamp == view.scanStamp then return holds.list end
     local list, reach = {}, SystemMarks.guardRange()
     for _, st in ipairs(view.entries or {}) do
         if st.kind == "station" and st.factionColor and SystemMarks.alive(st.entity) then
@@ -41,7 +41,7 @@ local function holdsOf(view)
             list[#list + 1] = { station = st, mine = mine, enemies = enemies }
         end
     end
-    holds.stamp, holds.list = view.scanStamp, list
+    holds.view, holds.stamp, holds.list = view, view.scanStamp, list
     return list
 end
 

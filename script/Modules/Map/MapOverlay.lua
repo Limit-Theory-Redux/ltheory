@@ -669,6 +669,11 @@ function MapOverlay:legendEntries()
     local cache = self.legendCache
     local q = view.filter.query:lower()
     local inSystem = self:systemLegendShown()
+    -- A filter's key is its legend's: the system's and the galaxy's keys mean different things.
+    if self.legendInSystem ~= nil and self.legendInSystem ~= inSystem and view.filter.key ~= nil then
+        view:setFilter(nil)
+    end
+    self.legendInSystem = inSystem
     local stamp = inSystem and view.scanStamp or 0
     if cache and cache.mode == view.mode and cache.query == q and cache.stamp == stamp then return cache.list end
     local mode = view.modes[view.mode]
