@@ -89,6 +89,7 @@ local _                        = require('Modules.Player.Systems.PlayerContractS
 local _                        = require('Modules.Player.Systems.PlayerFinancesSystem') -- the player's book
 local MissionSystem            = require('Modules.Missions').System -- the player's missions
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
+local DevTools                 = require('Shared.Tools.DevTools')
 local GateEntrySystem          = require('Modules.Travel').EntrySystem -- the player's ship through a gate
 local GateManager              = require('Modules.Travel').GateManager -- the live system's gates
 local PlayerArmament           = require('Modules.Player.Managers.PlayerArmament') -- the player's ship's weapons
@@ -270,6 +271,9 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
         -- start is not New Game, and a capture goes straight into the game (Testbeds/HistoryTimelapse
         -- captures the timelapse).
         local newGame = not self.autostartScenario
+        -- An auto-started game is a scripted or test run: it writes no autosaves (LTR_AUTOSAVE=1 lets
+        -- it), so the player's rotating autosave slots keep their own games.
+        self.autosaveOff = os.getenv("LTR_AUTOSAVE") ~= "1"
         self:startGame(seed or self.autostartSeed or rng:get64(), autostart,
             { newGame = newGame, timelapse = newGame and not capture })
     else
@@ -404,6 +408,7 @@ end
 function LimitTheoryRedux:closePauseMenu()
     self.pauseMenuOpen = false
     self.controlsOpen = false
+    self.debugOpen = false
     if self.settingsOpen then
         self.settingsOpen = false
         SettingsView:clearOpenedFrom()
@@ -423,6 +428,19 @@ end
 function LimitTheoryRedux:openControls()
     self.controlsOpen = true
     UIPageGameplay:setView("Controls")
+end
+
+--- Show the developer tools' Debug screen (from the pause menu, while they are on); the game stays
+--- paused.
+function LimitTheoryRedux:openDebug()
+    self.debugOpen = true
+    UIPageGameplay:setView("Debug")
+end
+
+--- Back from the Debug screen to the pause menu.
+function LimitTheoryRedux:closeDebug()
+    self.debugOpen = false
+    UIPageGameplay:setView("Paused")
 end
 
 --- Show the saved games to load (from the pause menu); the game stays paused.
@@ -1654,6 +1672,8 @@ function LimitTheoryRedux:onInput(data)
     if Input:isPressed(ApplicationBindings.Escape) then
         if self.controlsOpen then
             self:closeControls()
+        elseif self.debugOpen then
+            self:closeDebug()
         elseif self.settingsOpen then
             SettingsView:back() -- asks about unsaved changes first, like Back
         elseif self.savesOpen then
@@ -1670,6 +1690,7 @@ function LimitTheoryRedux:onInput(data)
         end
     end
     if self.pauseMenuOpen then return end
+    DevTools:update(self)
 
     GeneralActions.CycleMapMode:update(dt)
     GeneralActions.Missions:update(dt)
