@@ -243,11 +243,13 @@ end
 ---What the place's numbers mean, for the anchor they're measured from.
 local function offsetWords(anchor, across, down)
     if across.side == "centre" and down.side == "middle" then
-        return "How far it is right of and below " .. ANCHOR_WORDS[anchor] .. ", in 1080p pixels on any screen."
+        return "How far its point (the cross) is right of and below " .. ANCHOR_WORDS[anchor] .. ", in 1080p pixels."
     elseif across.side == "centre" then
-        return SIDE_WORDS[down.side] .. ": the gap to the edge. Centre: + is right of the middle line. In 1080p pixels."
+        return SIDE_WORDS[down.side] .. ": the gap to the edge. Centre: + puts its point (the cross) right of the"
+            .. " middle line."
     elseif down.side == "middle" then
-        return SIDE_WORDS[across.side] .. ": the gap to the edge. Middle: + is below the middle line. In 1080p pixels."
+        return SIDE_WORDS[across.side] .. ": the gap to the edge. Middle: + puts its point (the cross) below the"
+            .. " middle line."
     end
     return "The gaps from " .. ANCHOR_WORDS[anchor] .. " to its edges, in 1080p pixels on any screen."
 end

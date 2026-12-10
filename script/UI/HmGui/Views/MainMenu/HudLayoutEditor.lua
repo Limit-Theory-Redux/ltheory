@@ -614,10 +614,12 @@ local function chipAlong(from, to, size, limit, gap)
     return from + gap + size <= limit and from + gap or from - size - gap
 end
 
---- A dimension line from x0, y0 (the screen's edge or a centre line) to x1, y1
---- (the element), level or upright, with ticks at its ends and its length in a
---- chip beside it: `text`. `screen`: { W, H }, its size.
-local function dimension(x0, y0, x1, y1, text, cs, screen)
+--- A dimension line from `from` (the screen's edge or a centre line) to `to`
+--- (the element), each { x, y }, level or upright, with ticks at its ends and
+--- its length in a chip beside it: `text`, above it or to its right, or below
+--- or to its left when `flip`. `screen`: { W, H }, its size.
+local function dimension(from, to, text, cs, screen, flip)
+    local x0, y0, x1, y1 = from[1], from[2], to[1], to[2]
     local W, H = screen[1], screen[2]
     local tick, gap = 6 * cs, 4 * cs
     local h, w = 22 * cs, (#text * 8 + 16) * cs
@@ -627,44 +629,93 @@ local function dimension(x0, y0, x1, y1, text, cs, screen)
     if y0 == y1 then
         line(BLUE, 2, x0, y0 - tick, x0, y0 + tick)
         line(BLUE, 2, x1, y1 - tick, x1, y1 + tick)
-        chip(chipAlong(x0, x1, w, W, gap), y0 - h - 6 * cs, text, look)
+        chip(chipAlong(x0, x1, w, W, gap), flip and y0 + 6 * cs or y0 - h - 6 * cs, text, look)
     else
         line(BLUE, 2, x0 - tick, y0, x0 + tick, y0)
         line(BLUE, 2, x1 - tick, y1, x1 + tick, y1)
-        chip(x0 + 8 * cs, chipAlong(y0, y1, h, H, gap), text, look)
+        chip(flip and x0 - 8 * cs - w or x0 + 8 * cs, chipAlong(y0, y1, h, H, gap), text, look)
+    end
+end
+
+---@class HudEditorPlaceShape the picked element as its place's lines draw it
+---@field l number its frame (window pixels)
+---@field t number
+---@field r number
+---@field b number
+---@field px number its point
+---@field py number
+---@field cs number how big the lines' chips are
+---@field screen number[] { W, H }
+
+local function say(v) return HudLayout.formatNumber(math.floor(v + 0.5)) end
+
+local function signed(v) return (v > 0 and "+" or "") .. say(v) end
+
+--- The picked element's point (`g`), which its numbers on a centre line measure
+--- and its size grows round: a cross, joined to its frame by a faint dashed
+--- line when it's outside it.
+---@param g HudEditorPlaceShape
+local function drawPoint(g)
+    local px, py, l, t, r, b = g.px, g.py, g.l, g.t, g.r, g.b
+    if px < l or px > r or py < t or py > b then
+        line(FAINT_BLUE, 1, px, py, math.max(l, math.min(r, px)), math.max(t, math.min(b, py)), { 3, 4 })
+    end
+    local arm = 9 * g.cs
+    for _, d in ipairs({ { arm, 0 }, { 0, arm } }) do
+        line(Color(0, 0, 0, 0.5), 4, px - d[1], py - d[2], px + d[1], py + d[2])
+        line(BLUE, 2, px - d[1], py - d[2], px + d[1], py + d[2])
+    end
+    dot(px, py, 6 * g.cs, WHITE)
+end
+
+--- The dimension line for `across`, the picked element's (`g`) place across
+--- (HudLayout `offsets`): its gap to the left or right edge, or its point's
+--- distance from the middle line, with its chip below the line when `flip`.
+---@param g HudEditorPlaceShape
+local function acrossLine(g, across, flip)
+    local W, ym = g.screen[1], (g.t + g.b) / 2
+    if across.side == "left" then
+        dimension({ 0, ym }, { g.l, ym }, say(across.value), g.cs, g.screen)
+    elseif across.side == "right" then
+        dimension({ W, ym }, { g.r, ym }, say(across.value), g.cs, g.screen)
+    elseif math.abs(across.value) >= 0.5 then
+        dimension({ W / 2, g.py }, { g.px, g.py }, signed(across.value), g.cs, g.screen, flip)
+    end
+end
+
+--- The dimension line for `down`, as `acrossLine` for the place down: its gap
+--- to the top or bottom edge, or its point's distance from the middle line,
+--- with its chip left of the line when `flip`.
+---@param g HudEditorPlaceShape
+local function downLine(g, down, flip)
+    local H, xm = g.screen[2], (g.l + g.r) / 2
+    if down.side == "top" then
+        dimension({ xm, 0 }, { xm, g.t }, say(down.value), g.cs, g.screen)
+    elseif down.side == "bottom" then
+        dimension({ xm, H }, { xm, g.b }, say(down.value), g.cs, g.screen)
+    elseif math.abs(down.value) >= 0.5 then
+        dimension({ g.px, H / 2 }, { g.px, g.py }, signed(down.value), g.cs, g.screen, flip)
     end
 end
 
 --- The picked element's gaps from the screen's edges it's anchored to, or its
---- point's distance from a centre line, as dimension lines (not while it's
---- dragged: the readout says them).
+--- point's distance from a centre line, as dimension lines to the point's cross
+--- (not while it's dragged: the readout says them). Two lines that meet at the
+--- cross have their chips on the sides away from each other.
 local function drawOffsets(s)
     local id, layout = ed.selected, ed.layout
     if not id or (ed.drag and ed.drag.moved) or not layout:place(id) then return end
     local l, t, r, b = layout:box(id)
     if not l then return end
     local _, W, H = layout.screen()
-    local screen = { W, H }
     local px, py = layout:point(id)
+    local g = { l = l, t = t, r = r, b = b, px = px, py = py, cs = math.max(0.75, s), screen = { W, H } }
     local across, down = layout:offsets(id)
-    local cs = math.max(0.75, s)
-    local xm, ym = (l + r) / 2, (t + b) / 2
-    local function say(v) return HudLayout.formatNumber(math.floor(v + 0.5)) end
-    local function signed(v) return (v > 0 and "+" or "") .. say(v) end
-    if across.side == "left" then
-        dimension(0, ym, l, ym, say(across.value), cs, screen)
-    elseif across.side == "right" then
-        dimension(W, ym, r, ym, say(across.value), cs, screen)
-    elseif math.abs(across.value) >= 0.5 then
-        dimension(W / 2, ym, px, ym, signed(across.value), cs, screen)
-    end
-    if down.side == "top" then
-        dimension(xm, 0, xm, t, say(down.value), cs, screen)
-    elseif down.side == "bottom" then
-        dimension(xm, H, xm, b, say(down.value), cs, screen)
-    elseif math.abs(down.value) >= 0.5 then
-        dimension(xm, H / 2, xm, py, signed(down.value), cs, screen)
-    end
+    local fromLeft = across.side == "centre" and across.value <= -0.5 -- its across line runs right of the cross
+    local fromAbove = down.side == "middle" and down.value >= 0.5 -- its down line comes from above the cross
+    acrossLine(g, across, fromAbove)
+    downLine(g, down, fromLeft)
+    if across.side == "centre" or down.side == "middle" then drawPoint(g) end
 end
 
 --- While dragging: the lines it snaps to, and what it is now.

@@ -33,7 +33,9 @@ to undo them, and leaving Settings or Save writes `hud.toml`.
 - **Picking:** each element has a faint frame. Click one, or its row in the
   left panel, to pick it: a dashed blue frame with four corner handles, a round
   rotate handle above it, its name, and blue dimension lines with its gaps (or
-  its distance from a centre line). Escape lets go of it.
+  its distance from a centre line). On a centre line its place is its point, a
+  blue cross: the speed tape's is the reticle, beside the tape. Escape lets go
+  of it.
 - **Moving:** drag the element. While Snap is on (the default), it snaps to the
   screen's centre lines, its margin and the edges and middles of the other
   elements, with a yellow line for each and a readout of where it sits
