@@ -19,6 +19,10 @@ local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local GateManager = require('Modules.Travel.Managers.GateManager')
 local Discovery = require('Modules.Discovery')
 local Level = require('Shared.Definitions.DiscoveryDefs').Level
+local Economy = require('Modules.Economy.Components')
+local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
+local PlayerManager = require('Modules.Player.Managers.PlayerManager')
+local Items = require('Shared.Registries.Items')
 local Game      = require('States.App.LTheoryRedux')
 
 ---@class SystemSwitchTest: LimitTheoryRedux
@@ -116,8 +120,35 @@ function SystemSwitchTest:measure()
         stations = #SpawnerSystem:getStations() }
 end
 
+---Cargo taken on in the system (a stack younger than it): the ship carries it through the jump.
+function SystemSwitchTest:loadCargo()
+    local inventory = self.playerShip:get(Economy.Inventory)
+    if not inventory then return end
+    for id = 1, Items:getItemCount() do
+        local def = Items:getDefinition(id)
+        if def and def.group ~= "Virtual" and InventoryManager:getRoomFor(inventory, id) >= 3 then
+            local before = InventoryManager:count(inventory, id)
+            if InventoryManager:add(inventory, id, 3) then
+                self.cargo = { id = id, count = before + 3 }
+                return
+            end
+        end
+    end
+end
+
+---The cargo loaded before the jump is still aboard and counts.
+function SystemSwitchTest:checkCargo()
+    if not self.cargo then return end
+    local inventory = self.playerShip:get(Economy.Inventory)
+    local ok, count = pcall(InventoryManager.count, InventoryManager, inventory, self.cargo.id)
+    self:check(ok and count == self.cargo.count, "the cargo taken on before the jump is aboard (%s of %d)", tostring(count), self.cargo.count)
+    local listed, cargo = pcall(PlayerManager.cargo, PlayerManager)
+    self:check(listed and cargo[self.cargo.id] == self.cargo.count, "and the player's cargo lists it (%s)", tostring(listed and cargo[self.cargo.id] or cargo))
+end
+
 function SystemSwitchTest:jump(to)
     self.shipId = self.playerShip.id
+    self:loadCargo()
     self.longest = 0
     -- The camera the jump is flown in (an `Enums.CameraMode`), when working on how each mode sees it.
     local mode = tonumber(os.getenv('LTHEORY_SWITCH_CAMERA'))
@@ -141,6 +172,7 @@ function SystemSwitchTest:checkArrival()
     self:check(self.playerShip ~= nil and self.playerShip.id == self.shipId and Registry:hasEntity(self.playerShip),
         "the player flies the same ship")
     self:check(self.lastSystemSweep == 0, "the old system left nothing behind (%s)", tostring(self.lastSystemSweep))
+    self:checkCargo()
     self:check(self.longest < LONGEST_FRAME_MS, "no frame of the jump took %d ms or more (%.0f)", LONGEST_FRAME_MS, self.longest)
     local Knowledge = Discovery.Knowledge
     self:check(Knowledge:levelOf("system", self.target) >= Level.Located, "the player knows system %d", self.target)
