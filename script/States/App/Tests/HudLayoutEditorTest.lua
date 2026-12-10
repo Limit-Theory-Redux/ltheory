@@ -390,6 +390,24 @@ function HudLayoutEditorTest:onInit()
     HudLayoutEditor.open("combat")
     check(HudLayoutEditor.panelsShown() and HudLayoutEditor.selected() == nil,
         "it opens with the panels, nothing picked")
+
+    local typed = HudLayoutPanels.typedValue
+    check(typed("size", "150") == 1.5 and typed("size", " 150 % ") == 1.5 and typed("opacity", "40,5") == 0.405,
+        "a size or opacity is typed in percent: its % optional, a decimal comma read as a point")
+    check(typed("size", "900") == HudLayout.MAX_SIZE and typed("text", "1") == HudLayout.MIN_SIZE
+        and typed("opacity", "-5") == HudLayout.MIN_OPACITY, "one past the slider's ends snaps to them")
+    check(typed("rotate", "-200°") == -180 and typed("tiltBack", "12") == 12 and typed("turnIn", "90") == 60,
+        "an angle is typed in degrees, snapped to its slider's ends")
+    check(typed("rotate", "") == nil and typed("size", "big") == nil, "what isn't a number sets nothing")
+    local typedFor = HudLayoutEditor.layout():lists("target-panel") and "target-panel" or "speed-tape"
+    HudLayoutEditor.select("radar")
+    HudLayoutEditor.setValue("rotate", typed("rotate", "-200"), typedFor)
+    check(HudLayoutEditor.layout():place(typedFor).rotate == -180
+        and (HudLayoutEditor.layout():place("radar").rotate or 0) == 0,
+        "a value typed for one element goes to it, though another is picked by then")
+    HudLayoutEditor.layout():undo()
+    check((HudLayoutEditor.layout():place(typedFor).rotate or 0) == 0, "and it's one step for Undo")
+    HudLayoutEditor.select(nil)
     HudLayoutEditor.layout():setPoint("radar", 1000, 950)
     HudLayoutEditor.layout():setTurn("radar", "rotate", -30)
     HudLayoutEditor.layout():setTurn("radar", "tiltBack", 12)

@@ -144,6 +144,13 @@ function HudLayoutEditor.selected()
     return ed.open and ed.selected or nil
 end
 
+---Sets `which` (see `ed.setValue`) on the picked element, or on `id`, as its
+---slider in the inspector or the field beside it does.
+---@param which string
+---@param value number
+---@param id string|nil
+function HudLayoutEditor.setValue(which, value, id) ed.setValue(which, value, nil, id) end
+
 ---Hides the panels, or shows them again (Tab).
 function HudLayoutEditor.togglePanels()
     ed.panels, ed.picker = not ed.panels, nil
@@ -179,9 +186,10 @@ function ed.setOffset(axis, value)
 end
 local TURNING = { rotate = true, tiltBack = true, turnIn = true }
 --- Sets the picked element's "size", "text", "opacity", or its turn: "rotate",
---- "tiltBack" or "turnIn" (a slider; `key`: one step per drag).
-function ed.setValue(which, value, key)
-    local id = ed.selected
+--- "tiltBack" or "turnIn" (a slider; `key`: one step per drag). `id` sets it
+--- on that element instead (a value typed in before another was picked).
+function ed.setValue(which, value, key, id)
+    id = id or ed.selected
     if not id then return end
     if TURNING[which] then
         local place = ed.layout:place(id)

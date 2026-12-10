@@ -256,14 +256,59 @@ local function percent(v) return string.format("%d%%", math.floor(v * 100 + 0.5)
 
 local function degrees(v) return string.format("%d°", math.floor(v + 0.5)) end
 
--- How a slider says its value, by what it sets: in percent unless here
-local SAY = { rotate = degrees, tiltBack = degrees, turnIn = degrees }
+-- The sliders in degrees, by what they set; the rest are in percent
+local DEGREES = { rotate = true, tiltBack = true, turnIn = true }
+
+---The ends of the slider for `which`: the size and text size, the opacity,
+---or a turn.
+local function range(which)
+    if which == "opacity" then return HudLayout.MIN_OPACITY, HudLayout.MAX_OPACITY end
+    if DEGREES[which] then return HudElement.LIMITS[which][1], HudElement.LIMITS[which][2] end
+    return HudLayout.MIN_SIZE, HudLayout.MAX_SIZE
+end
+
+---The value typed into the field of the slider for `which`: a number in
+---degrees or in percent, as the slider says it (its "°" or "%" optional, a
+---decimal comma read as a point), snapped to the slider's ends; nil if `text`
+---isn't a number.
+---@param which string
+---@param text string
+---@return number|nil
+function HudLayoutPanels.typedValue(which, text)
+    local v = tonumber((text:gsub("°", ""):gsub("%%", ""):gsub(",", "."):gsub("%s", "")))
+    if not v then return nil end
+    if not DEGREES[which] then v = v / 100 end
+    local lo, hi = range(which)
+    return math.max(lo, math.min(hi, v))
+end
+
+local specs = {} -- each slider's spec as it showed last, for its field
+local valueFields = {} -- each slider's field to type its value in, made once (MenuTextField)
+local typedFor = {} -- each field's element: the one picked when it was clicked into
+
+---Slider `which`'s field: it shows the slider's value; what's typed in is set
+---(`typedValue`) on the element picked when it was clicked into, one step for
+---Undo.
+local function valueField(ed, which)
+    return UIComponent.MenuTextField {
+        x = 0, y = 0, w = K.SLIDE.value, h = 26, size = 15, mono = true, pad = K.SLIDE.pad,
+        get = function() return specs[which] and specs[which].text or "" end,
+        focus = function() typedFor[which] = ed.selected end,
+        commit = function(text)
+            local v = HudLayoutPanels.typedValue(which, text)
+            if v then ed.setValue(which, v, nil, typedFor[which]) end
+        end,
+    }
+end
 
 ---A slider at y for `s.id` (a value `ed.setValue` sets; see HudPanelKit's
----slider, without `text` and `set`): its value said as `SAY` says it, set
----through the editor.
+---slider, without `lo`, `hi`, `text`, `field` and `set`): its value in degrees
+---or percent, dragged or typed in its field, set through the editor.
 local function slider(ctx, ed, y, s)
-    s.text = (SAY[s.id] or percent)(s.value)
+    s.lo, s.hi = range(s.id)
+    s.text = (DEGREES[s.id] and degrees or percent)(s.value)
+    valueFields[s.id] = valueFields[s.id] or valueField(ed, s.id)
+    s.field, specs[s.id] = valueFields[s.id], s
     s.set = function(v, key) ed.setValue(s.id, v, key) end
     K.slider(ctx, y, s)
 end
@@ -323,17 +368,16 @@ local function sizeSliders(ctx, ed, id, place, item)
     -- a slider for each of size and text size, on when the element declares it
     local def = HudElement.declaration(id)
     local bySize, byText = HudElement.field(def, "size") ~= nil, HudElement.field(def, "text") ~= nil
-    local lo, hi, y = HudLayout.MIN_SIZE, HudLayout.MAX_SIZE, SIZE_Y + 26
-    slider(ctx, ed, y, { id = "size", name = "Size", value = place.size, lo = lo, hi = hi, enabled = bySize,
+    local y = SIZE_Y + 26
+    slider(ctx, ed, y, { id = "size", name = "Size", value = place.size, enabled = bySize,
         toolTip = bySize and sliderTips.size or sliderTips.sizeOff })
-    slider(ctx, ed, y + PITCH, { id = "text", name = "Text", value = place.text, lo = lo, hi = hi, enabled = byText,
+    slider(ctx, ed, y + PITCH, { id = "text", name = "Text", value = place.text, enabled = byText,
         toolTip = byText and sliderTips.text or sliderTips.textOff })
-    slider(ctx, ed, y + 2 * PITCH, { id = "opacity", name = "Opacity", value = item.opacity,
-        lo = HudLayout.MIN_OPACITY, hi = HudLayout.MAX_OPACITY, enabled = true, toolTip = sliderTips.opacity })
+    slider(ctx, ed, y + 2 * PITCH, { id = "opacity", name = "Opacity", value = item.opacity, enabled = true,
+        toolTip = sliderTips.opacity })
     for i, turn in ipairs({ { "rotate", "Rotate" }, { "tiltBack", "Tilt" }, { "turnIn", "Turn" } }) do
-        local turnId, limits = turn[1], HudElement.LIMITS[turn[1]]
-        slider(ctx, ed, y + (2 + i) * PITCH, { id = turnId, name = turn[2], value = place[turnId] or 0,
-            lo = limits[1], hi = limits[2], enabled = true, toolTip = sliderTips[turnId] })
+        slider(ctx, ed, y + (2 + i) * PITCH, { id = turn[1], name = turn[2], value = place[turn[1]] or 0,
+            enabled = true, toolTip = sliderTips[turn[1]] })
     end
 end
 

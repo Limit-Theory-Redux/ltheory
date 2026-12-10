@@ -168,7 +168,8 @@ end
 
 -- SLIDERS
 
-local SLIDE = { label = 70, track = 170, value = 60 } -- a slider's name, track and value, wide
+-- a slider's name, track and value, wide; `pad`: the gap round a typed value
+local SLIDE = { label = 70, track = 152, value = 72, pad = 8 }
 local sliding = nil -- the slider being dragged: { id, key }
 local slides = 0
 
@@ -205,9 +206,27 @@ end
 ---@field enabled boolean dimmed and still while false
 ---@field toolTip table|nil
 ---@field text string its value, as it shows at the right
+---@field field table|nil a field to type the value in (a MenuTextField, `SLIDE.value` wide), shown with `text`
 ---@field set fun(value: number, key: string) takes each value it's dragged to; `key` is the same for one drag
 
----A slider at y: its name, its track (drag on it) and its value at the right.
+---Slider `s`'s field at x, y: typed in while it's enabled and the panels
+---show, else its text in a box like it.
+local function valueField(ctx, x, y, s)
+    MenuStyle.beginAt(ctx, x, y, SLIDE.value, 26)
+    if s.enabled and fade == 1 then
+        s.field:render(MenuStyle.inside(ctx))
+        Gui:endContainer()
+        return
+    end
+    Gui:setBackgroundColor(F(C.arrowBox))
+    Gui:setBorderWidth(2)
+    Gui:setBorderColor(F(C.fieldBorder))
+    Gui:endContainer()
+    label(ctx, x + SLIDE.pad, y, SLIDE.value - 2 * SLIDE.pad, 26, s.text, "mono", 15, s.enabled and WHITE or OFF)
+end
+
+---A slider at y: its name, its track (drag on it) and its value at the right,
+---in a field to type it in when `s.field`.
 ---@param ctx MenuContext
 ---@param y number
 ---@param s HudPanelSlider
@@ -227,8 +246,12 @@ local function slider(ctx, y, s)
     Gui:endContainer()
     if s.toolTip and fade == 1 then s.toolTip:render() end
     dragSlider(ctx, s, pos, mouse)
-    label(ctx, tx + SLIDE.track + 6, y, SLIDE.value, 26, s.text, "mono", 15, s.enabled and WHITE or OFF,
-        AlignHorizontal.Right)
+    local vx = tx + SLIDE.track + 6
+    if s.field then
+        valueField(ctx, vx, y, s)
+    else
+        label(ctx, vx, y, SLIDE.value, 26, s.text, "mono", 15, s.enabled and WHITE or OFF, AlignHorizontal.Right)
+    end
 end
 
 --- Whether a slider is being dragged.

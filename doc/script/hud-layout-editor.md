@@ -71,10 +71,15 @@ to undo them, and leaving Settings or Save writes `hud.toml`.
 - **The inspector** (right, for the element picked): when it shows in the mode;
   its place, with a small screen to pick the anchor it's measured from and its
   two numbers, named by the side they're measured from (type one to move it
-  there); **Same place in every mode**; its size, text size and opacity (10 %
-  to 100 %); its angle (Rotate, Tilt and Turn, in degrees); its own options;
-  Reset place, which also puts it upright (and Reset options); **Replace...**
-  and **Remove**. A mod's element names its mod and version under what it is.
+  there); **Same place in every mode**; its size and text size (50 % to
+  200 %) and opacity (10 % to 100 %); its angle (Rotate, Tilt and Turn, in
+  degrees); its own options; Reset place, which also puts it upright (and
+  Reset options); **Replace...** and **Remove**. A mod's element names its mod
+  and version under what it is.
+  - Size, text size, opacity and the angles each have a slider and a box to
+    type the value in, in percent or degrees (the `%` or `°` optional). Enter
+    or a click elsewhere sets it, snapped to the slider's ends, as one step to
+    undo; Escape drops it.
   - Options come from the element's declaration, each with the control for its
     type: a checkbox for on or off, a slider within its range and step for a
     number, a button per choice, and swatches for a colour (its default, the
@@ -155,6 +160,8 @@ The `HudLayoutEditorTest` app checks, without drawing:
   handle, rotate and tilt drags, `[` `]`, and a turned element's corner sizing
   it;
 - linked and unlinked places, a new anchor on a wide screen, Reset place;
+- values typed beside the sliders: percent or degrees, snapped to the
+  slider's ends, set on the element they were typed for;
 - Undo, Redo and Cancel; the editor's press, drag, tilt, rotate, Done and
   Cancel; and a place and its turn kept in `hud.toml`.
 
