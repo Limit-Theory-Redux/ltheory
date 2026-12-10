@@ -164,15 +164,16 @@ ships and stations:
 
 **What a gate is made of.** A ring round the mouth (the frame the ship flies through), the mouth's
 emitters set round its inside edge, a control hub or decks to one side, the approach: lit guide
-pylons in a line out in front of the mouth, which mark the queue's slots, and machinery behind the
-ring (capacitors, radiators). Each style builds them of its own shapes:
+beacons out in front of the mouth, pairs of arcs curving round the way in on either side, which mark
+the queue's slots, and machinery behind the ring (capacitors, radiators). Each style builds them of
+its own shapes:
 
 | Style | Ring, hub, approach |
 |---|---|
-| Industrial | a segmented octagonal frame of trusses and drums, a boxy control block, lattice pylons with beacons |
-| Crystalline | a faceted ring of diamond segments around a lens, a shard hub, floating crystal markers |
-| Alien | a grown, lobed torus with ridges, a pod on stalks for its hub, glowing spores along the approach |
-| Ancient | a massive square or stepped arch banded with inlay, towers at its corners, monoliths along the approach |
+| Industrial | a segmented octagonal box truss with drums at its joints, a boxy control block, beacon arcs of twin lattice rails |
+| Crystalline | a faceted ring of diamond segments with an offset crown, a shard hub, beacon arcs of crystal chains |
+| Alien | a grown, lobed torus banded with ribs, a pod on stalks for its hub, curved stalks along the approach |
+| Ancient | a massive square, stepped arch banded with inlay, towers at its corners, beacon arcs of stone blocks |
 
 **Its size** follows its capacity: a minor link's gate passes one ship at a time, a trunk route's
 is wide enough for a capital ship or several abreast. The design's size class is a param, so a
@@ -193,14 +194,23 @@ mouth dead. A derelict gate from the history is generated in the style of the fa
 long gone or not, so an ancient gate in uncivilized space is a find. A gate that changes hands keeps
 its builder's design and takes the new owner's paint and markings.
 
-**Its mouth** is drawn with its own material, not the hull's: the field across the ring, faint while
-idle, opening with the spool, the stars behind it bent (the lensing of 3.5), in the style's colours.
+**Its mouth** is drawn with its own material, not the hull's (`GateGuideSystem`, `effect/gate_horizon`):
+a working gate's event horizon across the ring, gas spiralling in toward its centre, a thin photon
+ring inside the rim and the stars of the system it leads to lensed through it. It is drawn
+additively, so it never hides what lies behind it, and fades near the eye, so a ship flying through
+is not dazzled.
+
+**Its approach is guided** (`effect/gate_guide`): a holographic funnel from the beacons into the
+mouth, with rings at the beacons and fainter ones between, rails along it and chevrons pointing in.
+Bands of light run in toward the mouth. It ties the beacons to the mouth and shows the lane a ship
+flies. Only a working gate is lit.
 
 **Seen from far**, a gate is the system's edge marker: its approach lights and mouth glow as a point
 that the HUD and the map label with the linked system's name.
 
-`Testbeds/GateGenerators` shows every style's gates in a gallery, each size class and each state,
-and `LTHEORY_GALLERY_*` turns and zooms them as the ship gallery does.
+`Testbeds/ShipGenerators` with `LTHEORY_GALLERY_GATES=<size>` shows every style's gates in a
+gallery, a row per style and a column per state, and `LTHEORY_GALLERY_*` turns and zooms them as the
+ship gallery does (`LTHEORY_GALLERY_SHOT=<path>` saves a screenshot and quits).
 
 ---
 
@@ -299,8 +309,9 @@ flying toward a wormhole's throat:
   gate's mouth (3.2's exit, 2.3), carried out at speed, the drive's arrival streak and shockwave
   behind it.
 
-**Its pacing never waits on the build.** The jump begins in the live system: the drive spools, the
-engines flare. The lane takes over in the same sky (the origin's own skybox, lensed round the throat
+**Its pacing never waits on the build.** The jump begins in the live system: from open space the
+drive spools and the engines flare; through a gate there is no spool, since the gate is the drive,
+and flying into its horizon opens the lane at once. The lane takes over in the same sky (the origin's own skybox, lensed round the throat
 as it tears open ahead), and only then is the old system torn down, unseen. While the next system
 is built the ship cruises at a steady distance from the throat, which breathes a little, the stars
 streaming past, as long as the build takes; once it is built and the crossing has lasted as long as

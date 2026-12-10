@@ -199,6 +199,16 @@ function GateEntryTest:onInput(data)
         if SHOTS then self.shot = SHOTS .. "/approach.png" end
         self:enter("autopilot")
     elseif self.phase == "autopilot" then
+        -- The approach close up, the gate's guidance round the ship's way in.
+        if SHOTS and not self.nearShot then
+            local _, mouth, radius, f = self:gateGeometry(self.through)
+            local p = self:body():getPos()
+            local ahead = ((p.x - mouth.x) * f.x + (p.y - mouth.y) * f.y + (p.z - mouth.z) * f.z) / radius
+            if ahead < 7 and ahead > 3 then
+                self.nearShot = true
+                self.shot = SHOTS .. "/near.png"
+            end
+        end
         if now - (self.loggedAt or 0) >= 5 then
             -- Where the ship is against the gate's axis, in mouth radii, and what its order does.
             self.loggedAt = now

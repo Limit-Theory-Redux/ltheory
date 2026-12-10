@@ -89,17 +89,20 @@ return function(LimitTheoryRedux)
     ---   approach  once it is built and the crossing has lasted as long as its link asks, the ship
     ---             closes in;
     ---   plunge    the throat swallows the view, and the ship comes out of the arrival gate.
-    --- Returns at once; false and why when it can't (`canSwitchSystem`).
+    --- Through a gate (`throughGate`: the ship flew into its horizon) there is no spool: the lane
+    --- opens at once. Returns at once; false and why when it can't (`canSwitchSystem`).
     ---@param systemId integer
+    ---@param throughGate boolean|nil
     ---@return boolean ok
     ---@return string|nil why
-    function LimitTheoryRedux:switchSystem(systemId)
+    function LimitTheoryRedux:switchSystem(systemId, throughGate)
         local ok, why = self:canSwitchSystem(systemId)
         if not ok then return false, why end
         local from = self.galaxySystem
         local target = self.galaxy.systems[systemId]
         local job = { kind = "jump", title = "JUMP", name = target.name or ("System " .. systemId),
-            label = "Spooling the drive", fraction = 0, done = false, started = false,
+            label = throughGate and "Through the gate" or "Spooling the drive", fraction = 0, done = false, started = false,
+            throughGate = throughGate == true,
             holdingSim = false, holdingScene = false,
             budget = FrameScheduler.budgetMs, from = from, to = systemId }
         job.describe = UIPageJumpTransit.describe(self.galaxy, systemId, from)
@@ -142,17 +145,20 @@ return function(LimitTheoryRedux)
     ---@param job table
     function LimitTheoryRedux:runSystemSwitch(job)
         -- Spool: the drive charges in the live system, its engines flaring (the game runs on).
+        -- Through a gate, the gate is the drive: straight into the lane.
         local ship = self.playerShip
         local drive = ship:get(require('Modules.Constructs.Components').TravelDrive)
-        if drive and drive:getState() == "idle" then
-            drive:setState("charging")
-            drive:setChargeTime(0)
-            local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
-            require('Shared.Helpers.JumpEvents'):report("spool", ship, rb:getPos(), rb:getRot():getForward(), false)
+        if not job.throughGate then
+            if drive and drive:getState() == "idle" then
+                drive:setState("charging")
+                drive:setChargeTime(0)
+                local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
+                require('Shared.Helpers.JumpEvents'):report("spool", ship, rb:getPos(), rb:getRot():getForward(), false)
+            end
+            local spoolAt = Engine:getTime()
+            repeat FrameScheduler:nextFrame()
+            until Engine:getTime() - spoolAt >= SPOOL_SECONDS or (drive and drive:getState() == "active")
         end
-        local spoolAt = Engine:getTime()
-        repeat FrameScheduler:nextFrame()
-        until Engine:getTime() - spoolAt >= SPOOL_SECONDS or (drive and drive:getState() == "active")
 
         -- Into the lane: the world holds still, the lane is drawn alone in the same sky.
         job.started, job.holdingSim, job.holdingScene = true, true, true
@@ -416,6 +422,7 @@ return function(LimitTheoryRedux)
         FormationSystem:clear()
         EngineExhaustSystem:clear()
         JumpEffectSystem:clear()
+        require('Modules.Travel.Systems.GateGuideSystem'):clear()
         TravelSheathSystem:clear()
         ProjectileRenderSystem:clear()
         WeatherSystem:clear()

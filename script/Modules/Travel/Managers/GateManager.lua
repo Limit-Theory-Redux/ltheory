@@ -124,6 +124,7 @@ function GateManager:build(gate, model, position, inward)
     rb:setScale(ScaleConfig:toGameUnits(mouthM, "starSystem") * meshScale / mouth.radius)
     entity:get(Physics.RigidBody):setRigidBody(rb)
     self:light(entity, gate.state)
+    require("Modules.Travel.Systems.GateGuideSystem"):add(entity, gate.state)
     return entity
 end
 
