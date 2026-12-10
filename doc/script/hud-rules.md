@@ -87,7 +87,9 @@ ship.hull < 30% and not autopilot.on
   (`target.*`, `contacts.*`, `scanning`, `heard_within`). `HudRules.VARS`
   lists them with their units and values; Settings shows the same list.
 - **Events:** `since(name)` is the seconds since a HUD feeds event (`hit`,
-  `drive`, `zone`, `target`, `mode`...; `HudRules.EVENTS`).
+  `drive`, `zone`, `target`, `mode`...; `HudRules.EVENTS`). A rule that reads
+  `since(mode)` gets a warning: the rules' own switches set it, so such a rule
+  can keep switching modes by itself.
 - **No value:** without a target or a sensor, the sensor's variables have no
   value. A comparison with no value is false, and as a yes or no it counts as
   no. An event that never happened is infinitely long ago.
