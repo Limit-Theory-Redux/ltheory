@@ -147,8 +147,8 @@ function DockedScreen.update(station)
     Commodities.resetVisit()
 end
 
--- The scale the frame was drawn at last frame.
-local shownScale = nil
+-- The scale the frame was drawn at last frame, and the `wanted` scale it was found for.
+local shownScale, shownWanted = nil, nil
 
 ---Design pixels to screen pixels as the layout asks for them: the 1920 x 1080 layout fits the
 ---window; the UI Scale setting can shrink it (more room) but not enlarge it, since the screens fill
@@ -161,17 +161,22 @@ end
 
 ---Design pixels to screen pixels as the frame is drawn: the `wanted` scale, unless the screen's
 ---content needs more room than that, as HmGui measured it last frame (`needed`, in screen pixels at
----the last frame's scale): then it shrinks until it fits, so nothing runs off the window.
+---the last frame's scale): then it shrinks until it fits, so nothing runs off the window. A new
+---`wanted` scale (the window or the UI Scale changed) starts over from it. Otherwise the frame grows
+---back only past `GROW_MARGIN`, so it can stay up to that much under `wanted`.
 ---@param wanted number
 ---@param needed Vec2f the frame's minimum size last frame
 ---@return number
 local function scale(wanted, needed)
+    if wanted ~= shownWanted then
+        shownScale, shownWanted = nil, wanted
+    end
     local w, h = Window:width(), Window:height()
     local target = wanted
     if shownScale and needed.x > 0 and needed.y > 0 then
         target = math.min(wanted, w * shownScale / needed.x, h * shownScale / needed.y)
     end
-    if not shownScale or target < shownScale or target >= wanted or target > shownScale * GROW_MARGIN then
+    if not shownScale or target < shownScale or target > shownScale * GROW_MARGIN then
         shownScale = target
     end
     return shownScale

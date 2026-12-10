@@ -212,8 +212,9 @@ function Look.picker(id, current, choices, width)
     Gui:setFixedSize(width, FIELD_H)
     Gui:setPadding(10, 0)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-    -- The field's place last frame in screen pixels, and screen pixels per design pixel: the room the
-    -- list has under and over it.
+    -- Where the field was last frame in screen pixels (a frame behind while the frame's scale
+    -- changes), and this frame's screen pixels per design pixel, which the list is drawn at: the room
+    -- the list has under and over the field.
     local pos, scale = Gui:containerPos(), Gui:containerScale()
     local hover = Style.hover()
     if hover and Style.pressed() then
