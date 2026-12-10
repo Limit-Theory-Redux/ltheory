@@ -1,8 +1,12 @@
 local MapMode = require("Modules.Map.MapMode")
+local SystemMarks = require("Modules.Map.Modes.SystemMarks")
+local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 -- How safe each system is (`MapData:deriveSecurity`): green where a strong holder keeps it, amber,
 -- red where it is wild, contested or at war, with a haze of danger; war fronts pulse. In the player's
--- system, ships and stations by their stance towards the player.
+-- system, ships and stations by their stance towards the player: each hostile ship's weapon reach
+-- round it, each friendly station's guard range (where its security answers), and the danger
+-- hotspots where ships were attacked lately (`ThreatSystem`), pulsing as hot as they are.
 
 -- The docked screens' Down, Warn and Up inks.
 local SAFE = {
@@ -66,7 +70,56 @@ return MapMode {
         return false
     end,
     bodyMatches = function(data, entry, key)
-        return key == "war" and entry.stance == "hostile"
+        if key == "war" or key == "danger" then return entry.stance == "hostile" end
+        return entry.stance == key
+    end,
+    zones = function(view, add)
+        local guard = SystemMarks.guardRange()
+        for _, e in ipairs(view.entries or {}) do
+            if e.stance == "hostile" and e.kind == "ship" and SystemMarks.alive(e.entity) then
+                local reach = SystemMarks.weaponRange(e.entity)
+                if reach > 0 then
+                    local c = STANCE.hostile
+                    add({ at = e, radius = reach, minPx = 8, color = { c[1], c[2], c[3], 0.7 }, width = 1.5, dash = 10, flow = -8, key = "hostile" })
+                end
+            elseif e.kind == "station" and (e.stance == "friendly" or e.stance == "own") then
+                local c = STANCE[e.stance]
+                add({ at = e, radius = guard, minPx = 9, color = { c[1], c[2], c[3], 0.4 }, width = 1.2, key = e.stance })
+            end
+        end
+        -- Where ships were attacked lately: as wide as the threat's hotspot, as strong as its danger.
+        local threat = require("Modules.Factions.Systems.ThreatSystem")
+        for _, spot in ipairs(threat:getHotspots() or {}) do
+            local d = math.min(spot.danger or 0, 3) / 3
+            add({ at = Position(spot.x, spot.y, spot.z), radius = threat.hotspotRadius, minPx = 14, color = { WAR[1], WAR[2], WAR[3], 0.35 + 0.55 * d },
+                width = 2 + 2 * d, pulse = 0.4 + 0.8 * d, key = "danger" })
+            add({ at = Position(spot.x, spot.y, spot.z), radius = threat.hotspotRadius * 0.35, color = { WAR[1], WAR[2], WAR[3], 0.25 + 0.4 * d },
+                width = 1, dash = 8, flow = 10, key = "danger" })
+        end
+    end,
+    systemLegend = function(view)
+        local counts = SystemMarks.count(view, function(e)
+            return (e.kind == "ship" or e.kind == "station") and e.stance or nil
+        end)
+        local list = {}
+        for _, row in ipairs({ { "hostile", "Hostile" }, { "neutral", "Neutral" }, { "friendly", "Friendly" }, { "own", "Yours" } }) do
+            local c = STANCE[row[1]]
+            if counts[row[1]] then list[#list + 1] = { c[1], c[2], c[3], row[2], key = row[1], count = counts[row[1]] } end
+        end
+        local spots = #(require("Modules.Factions.Systems.ThreatSystem"):getHotspots() or {})
+        if spots > 0 then list[#list + 1] = { WAR[1], WAR[2], WAR[3], "Danger zone", key = "danger", count = spots } end
+        return list
+    end,
+    bodyInfo = function(view, entry)
+        if entry.kind == "ship" and entry.stance == "hostile" and SystemMarks.alive(entry.entity) then
+            local reach = SystemMarks.weaponRange(entry.entity)
+            return { { "Weapon reach", reach > 0 and UniverseScaleConfig:formatDistance(reach) or "unarmed", color = WAR } }
+        end
+        if entry.kind == "station" and SystemMarks.alive(entry.entity) then
+            local threat = require("Modules.Factions.Systems.ThreatSystem"):threatOf(entry.entity) or 0
+            return { { "Threat", threat > 0.05 and string.format("%.1f", threat) or "calm", color = threat > 0.5 and WAR or nil } }
+        end
+        return nil
     end,
     info = function(data, id)
         local c = data:civ(id)

@@ -1,8 +1,68 @@
 local MapMode = require("Modules.Map.MapMode")
+local SystemMarks = require("Modules.Map.Modes.SystemMarks")
 
 -- Where the wealth is and where it moves: systems by their stations, people and credits, from dark to
 -- gold to white, with a haze of wealth; trade lanes as flowing light, as wide and fast as the trade a
--- gravity model gives them (`MapData:deriveEconomy`), cut where the two ends are at war.
+-- gravity model gives them (`MapData:deriveEconomy`), cut where the two ends are at war. In the
+-- player's system, every working ship's job (its commander's `EconomyAgentComponent`): the leg it
+-- flies now as flowing light from the ship to where it goes, the leg after it faint, by the job's
+-- kind; patrols ring the station they guard; a station's panel tells what it sells cheapest and pays
+-- most for.
+
+-- The jobs drawn, by kind: colour and name.
+local JOBS = {
+    trade = { 0.98, 0.698, 0.098, "Trading" },
+    sale = { 1.0, 0.86, 0.52, "Selling" },
+    mining = { 0.95, 0.5, 0.25, "Mining" },
+    salvage = { 0.6, 0.78, 0.9, "Salvaging" },
+    patrol = { 0.45, 0.72, 1.0, "Patrolling" },
+}
+-- The stages that fly to the job's source; the others fly to its destination.
+local TO_SOURCE = { buy = true, mine = true, salvage = true }
+
+---The ship's job and its kind's style, when it is one drawn.
+local function jobStyle(entry)
+    if entry.kind ~= "ship" or not SystemMarks.alive(entry.entity) then return nil end
+    local job = SystemMarks.jobOf(entry.entity)
+    local style = job and JOBS[job.kind]
+    if not style then return nil end
+    return job, style
+end
+
+-- What a station's market offers best (made once a scan, for the selected station only).
+local offers = { stamp = nil, entity = nil, lines = nil }
+
+---The item its market sells farthest under the market's price, and the one it pays most over it.
+local function offersOf(view, entry)
+    if offers.stamp == view.scanStamp and offers.entity == entry.entity then return offers.lines end
+    local Economy = require("Modules.Economy.Components")
+    local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+    local market = entry.entity:get(Economy.Marketplace)
+    local lines = {}
+    if market then
+        local sells, buys
+        for itemId, price in pairs(market:getMarketPrices() or {}) do
+            if price and price > 0 then
+                local q = MarketplaceSystem:quote(entry.entity, itemId)
+                if q.bestAsk and (q.askQuantity or 0) > 0 then
+                    local r = q.bestAsk / price
+                    if not sells or r < sells.r or (r == sells.r and itemId < sells.id) then sells = { r = r, id = itemId, price = q.bestAsk } end
+                end
+                if q.bestBid and (q.bidQuantity or 0) > 0 then
+                    local r = q.bestBid / price
+                    if not buys or r > buys.r or (r == buys.r and itemId < buys.id) then buys = { r = r, id = itemId, price = q.bestBid } end
+                end
+            end
+        end
+        local function line(label, o, c)
+            return { label, string.format("%s · %d cr", SystemMarks.itemName(o.id), math.floor(o.price + 0.5)), color = c }
+        end
+        if sells then lines[#lines + 1] = line("Sells cheapest", sells, { 0.31, 0.839, 0.722 }) end
+        if buys then lines[#lines + 1] = line("Pays most for", buys, SystemMarks.rgb(JOBS.trade)) end
+    end
+    offers.stamp, offers.entity, offers.lines = view.scanStamp, entry.entity, lines
+    return lines
+end
 
 local HEAT = {
     { 0.0, 0.16, 0.26, 0.34 },
@@ -49,6 +109,67 @@ return MapMode {
         else
             out.a = out.a * 0.45
         end
+    end,
+    bodyMatches = function(data, entry, key)
+        if entry.kind == "station" then return true end
+        local job = jobStyle(entry)
+        return job ~= nil and job.kind == key
+    end,
+    lanes = function(view, add)
+        for _, e in ipairs(view.entries or {}) do
+            local job, style = jobStyle(e)
+            if job and job.kind ~= "patrol" then
+                local toSource = TO_SOURCE[job.stage] == true
+                local target = SystemMarks.where(SystemMarks.entityOf(toSource and job.source or job.destination))
+                if target then
+                    add({ from = e, to = target, color = { style[1], style[2], style[3], 0.8 }, width = 1.6, dash = 18, flow = 32, key = job.kind })
+                    -- And on from the source to where the goods are sold.
+                    local after = toSource and SystemMarks.where(SystemMarks.entityOf(job.destination))
+                    if after then
+                        add({ from = target, to = after, color = { style[1], style[2], style[3], 0.28 }, width = 1.1, dash = 10, flow = 14, key = job.kind })
+                    end
+                end
+            end
+        end
+    end,
+    zones = function(view, add)
+        local guard, ringed = SystemMarks.guardRange(), {}
+        for _, e in ipairs(view.entries or {}) do
+            local job, style = jobStyle(e)
+            -- One ring a guarded station, however many patrol it.
+            if job and job.kind == "patrol" and job.destination and not ringed[job.destination] then
+                ringed[job.destination] = true
+                local at = SystemMarks.where(SystemMarks.entityOf(job.destination))
+                if at then
+                    add({ at = at, radius = guard * 0.8, minPx = 8, color = { style[1], style[2], style[3], 0.5 }, width = 1.2, dash = 12, flow = 16, key = "patrol" })
+                end
+            end
+        end
+    end,
+    systemLegend = function(view)
+        local counts = SystemMarks.count(view, function(e)
+            local job = jobStyle(e)
+            return job and job.kind or nil
+        end)
+        local list = {}
+        for _, kind in ipairs({ "trade", "sale", "mining", "salvage", "patrol" }) do
+            local style = JOBS[kind]
+            if counts[kind] then list[#list + 1] = { style[1], style[2], style[3], style[4], key = kind, count = counts[kind] } end
+        end
+        return list
+    end,
+    bodyInfo = function(view, entry)
+        if entry.kind == "station" and SystemMarks.alive(entry.entity) then return offersOf(view, entry) end
+        local job, style = jobStyle(entry)
+        if not job then return nil end
+        local lines = { { "Job", style[4], color = SystemMarks.rgb(style) } }
+        if job.itemId then
+            lines[#lines + 1] = { "Goods", string.format("%s × %d", SystemMarks.itemName(job.itemId), job.quantity or 0) }
+        end
+        if job.buyPrice and job.sellPrice then
+            lines[#lines + 1] = { "Margin", string.format("%d → %d cr", job.buyPrice, job.sellPrice) }
+        end
+        return lines
     end,
     legend = function(data)
         local poorR, poorG, poorB = MapMode.ramp(HEAT, 0.05)

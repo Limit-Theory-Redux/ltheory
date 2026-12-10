@@ -622,6 +622,10 @@ function MapOverlay:drawPanel(x, y, w, measure)
             local stanceColor = ({ hostile = C.DownInk, friendly = C.UpInk, own = C.Cyan, neutral = C.Warn })[e.stance]
             lines[#lines + 1] = { "Stance", (e.stance:gsub("^%l", string.upper)), color = stanceColor }
         end
+        -- What the mode tells of it.
+        if mode.bodyInfo then
+            for _, l in ipairs(mode.bodyInfo(view, e) or {}) do lines[#lines + 1] = l end
+        end
     end
     local rowH = math.floor(22 * k)
     local pilotAction = s and (s.entry or (s.system and view:pilotTarget())) and view:pilotAction()
@@ -650,15 +654,30 @@ function MapOverlay:drawPanel(x, y, w, measure)
     return hgt
 end
 
+---Whether the legend is the system's (`MapMode.systemLegend`): the mode has one and the view is in
+---the system more than out at the galaxy.
+function MapOverlay:systemLegendShown()
+    local view = self.view
+    local mode = view.modes[view.mode]
+    return mode.systemLegend ~= nil and view.entries ~= nil and (view.data.count == 0 or view:systemAlpha() > 0.5)
+end
+
 ---The legend's entries the search leaves (all without a search).
 function MapOverlay:legendEntries()
     local view = self.view
-    -- Made once a style write and search: a mode's legend can list hundreds of factions.
+    -- Made once a style write, system scan and search: a mode's legend can list hundreds of factions.
     local cache = self.legendCache
     local q = view.filter.query:lower()
-    if cache and cache.mode == view.mode and cache.query == q then return cache.list end
+    local inSystem = self:systemLegendShown()
+    local stamp = inSystem and view.scanStamp or 0
+    if cache and cache.mode == view.mode and cache.query == q and cache.stamp == stamp then return cache.list end
     local mode = view.modes[view.mode]
-    local list = (mode.legend and view.data.count > 0) and mode.legend(view.data) or {}
+    local list
+    if inSystem then
+        list = mode.systemLegend(view) or {}
+    else
+        list = (mode.legend and view.data.count > 0) and mode.legend(view.data) or {}
+    end
     if q ~= "" then
         local kept = {}
         for _, item in ipairs(list) do
@@ -666,7 +685,7 @@ function MapOverlay:legendEntries()
         end
         list = kept
     end
-    self.legendCache = { mode = view.mode, query = q, list = list }
+    self.legendCache = { mode = view.mode, query = q, stamp = stamp, list = list }
     return list
 end
 
@@ -677,7 +696,8 @@ local LEGEND_ROWS = 14
 function MapOverlay:drawLegend(x, bottom, measure)
     local view = self.view
     local mode, k = view.modes[view.mode], MapStyle.scale
-    if view.data.count == 0 or not mode.legend then return 0 end
+    local inSystem = self:systemLegendShown()
+    if not inSystem and (view.data.count == 0 or not mode.legend) then return 0 end
     local list = self:legendEntries()
     local shown = math.min(#list, LEGEND_ROWS)
     local rowH = math.floor(20 * k)
@@ -688,7 +708,8 @@ function MapOverlay:drawLegend(x, bottom, measure)
     if measure then return hgt end
     local y = bottom - hgt
     MapStyle.panel(x, y, w, hgt, 0.88)
-    local ly = MapStyle.head(x, y, w - 14 * k, mode.name, view.filter.key ~= nil and "Filtered · click again to clear" or "Click to filter")
+    local title = inSystem and (mode.name .. " · " .. (view.here and view.data.names[view.here] or "this system")) or mode.name
+    local ly = MapStyle.head(x, y, w - 14 * k, title, view.filter.key ~= nil and "Filtered · click again to clear" or "Click to filter")
     -- The search field.
     local sx, sw = x + 12 * k, w - 24 * k
     local f = view.filter
@@ -729,7 +750,10 @@ function MapOverlay:drawLegend(x, bottom, measure)
         end
         ly = ly + rowH
     end
-    if shown == 0 then MapStyle.text("Nothing matches", 12, x + 16 * k, ly, w, rowH, C.Ink3, 1, F.Regular) end
+    if shown == 0 then
+        local empty = (f.query == "" and inSystem) and "Nothing of this in the system" or "Nothing matches"
+        MapStyle.text(empty, 12, x + 16 * k, ly, w, rowH, C.Ink3, 1, F.Regular)
+    end
     if more > 0 then
         MapStyle.text(string.format("+%d more: search to narrow", #list - shown), 11, x + 16 * k, ly + (shown == 0 and rowH or 0), w, rowH, C.Ink3, 1, F.Regular)
     end

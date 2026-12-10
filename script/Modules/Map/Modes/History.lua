@@ -1,8 +1,16 @@
 local MapMode = require("Modules.Map.MapMode")
+local Registry = require("Core.ECS.Registry")
+local SystemMarks = require("Modules.Map.Modes.SystemMarks")
+local Knowledge = require("Modules.Discovery.Managers.Knowledge")
+local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 -- What the past left behind (`CivModel` remnants): ruins of stations a faction lost, wreckage of
 -- raids, battlefields of ships lost, as broken rings and a haze as large as what lies there; the
--- cradles of fallen factions ringed. Systems with nothing to find stay dim.
+-- cradles of fallen factions ringed. Systems with nothing to find stay dim. In the player's system,
+-- the sites the history left that the player knows (lasting discovery signals: ruins, wreckage,
+-- battlefields, caches, beacons, a cradle), each ringed as far as it spreads, and the wrecks of ships
+-- lost lately, fading as they cool.
 
 local KIND = {
     ruins = { 0.92, 0.78, 0.52 },
@@ -10,6 +18,47 @@ local KIND = {
     battlefield = { 1.0, 0.32, 0.32 },
 }
 local CRADLE = { 0.7, 0.62, 1.0 }
+-- The sites in a system, by their signal's kind: colour, name, and the dash of their ring (a broken
+-- ring for what is broken).
+local SITES = {
+    ruins = { 0.92, 0.78, 0.52, "Ruins", 22 },
+    wreckage = { 1.0, 0.56, 0.3, "Wreckage", 12 },
+    battlefield = { 1.0, 0.32, 0.32, "Battlefield", 8 },
+    cache = { 0.55, 0.95, 0.7, "Cache", 0 },
+    beacon = { 0.45, 0.8, 1.0, "Beacon", 0 },
+    cradle = { CRADLE[1], CRADLE[2], CRADLE[3], "Cradle", 0 },
+}
+local WRECK = { 0.8, 0.62, 0.5, "Recent wreck" }
+-- A wreck's ring, and how long (simulated seconds) it takes to fade.
+local WRECK_RING = ScaleConfig:toGameUnits(3e3, "starSystem")
+local WRECK_FADE_S = 3600
+
+-- The system's sites and wrecks, made once a scan: { kind, pos, radius, age }.
+local sites = { stamp = nil, list = {} }
+
+local function sitesOf(view)
+    if sites.stamp == view.scanStamp then return sites.list end
+    local list = {}
+    local Discovery = require("Modules.Discovery.Components")
+    local known = not Knowledge:enabled()
+    for entity, sig in Registry:view(Discovery.Signal) do
+        if SITES[sig.kind] and (known or Knowledge:entityLevel(entity) >= DiscoveryDefs.Level.Located) then
+            list[#list + 1] = { kind = sig.kind, pos = Position(sig.x, sig.y, sig.z), radius = sig.radius or 0, year = sig.year }
+        end
+    end
+    local Salvage = require("Modules.Salvage.Components")
+    local SimClock = require("Shared.Helpers.SimClock")
+    local now = SimClock:now()
+    for entity, wreck in Registry:view(Salvage.Wreck) do
+        local pos = SystemMarks.where(entity)
+        local lost = wreck.getLostAt and wreck:getLostAt()
+        if pos and lost then
+            list[#list + 1] = { kind = "wreck", pos = pos, radius = WRECK_RING, age = now - lost }
+        end
+    end
+    sites.stamp, sites.list = view.scanStamp, list
+    return list
+end
 
 ---The largest kind of remnant in a system, and the total.
 local function largest(r)
@@ -60,6 +109,31 @@ return MapMode {
     end,
     body = function(data, entry, out)
         if entry.kind ~= "star" then out.a = out.a * 0.5 end
+    end,
+    zones = function(view, add)
+        for _, site in ipairs(sitesOf(view)) do
+            if site.kind == "wreck" then
+                local fresh = math.max(0, 1 - (site.age or 0) / WRECK_FADE_S)
+                add({ at = site.pos, radius = site.radius, minPx = 6, color = { WRECK[1], WRECK[2], WRECK[3], 0.3 + 0.6 * fresh },
+                    width = 1.2, dash = 6, pulse = fresh * 0.6, key = "wreck" })
+            else
+                local c = SITES[site.kind]
+                add({ at = site.pos, radius = math.max(site.radius, WRECK_RING), minPx = 10, color = { c[1], c[2], c[3], 0.8 },
+                    width = 1.8, dash = c[5], key = site.kind })
+                add({ at = site.pos, radius = math.max(site.radius, WRECK_RING) * 0.4, color = { c[1], c[2], c[3], 0.3 },
+                    width = 1, key = site.kind })
+            end
+        end
+    end,
+    systemLegend = function(view)
+        local counts = {}
+        for _, site in ipairs(sitesOf(view)) do counts[site.kind] = (counts[site.kind] or 0) + 1 end
+        local list = {}
+        for _, kind in ipairs({ "battlefield", "wreckage", "ruins", "cache", "beacon", "cradle", "wreck" }) do
+            local c = SITES[kind] or WRECK
+            if counts[kind] then list[#list + 1] = { c[1], c[2], c[3], c[4], key = kind, count = counts[kind] } end
+        end
+        return list
     end,
     legend = function()
         return {
