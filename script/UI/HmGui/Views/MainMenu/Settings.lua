@@ -150,6 +150,10 @@ local interfaceTab = flatten {
         "Shows the names next to planets, stations and asteroids.",
         function() return GameState.ui.showIndicatorNames end,
         function(v) GameState.ui.showIndicatorNames = v end),
+    checkRow(378, 278, "Developer Tools",
+        "Adds developer tools: teleporting and gate jumps in the map's right-click menu,\nand a Debug menu in the pause menu (Escape).",
+        function() return GameState.ui.devTools end,
+        function(v) GameState.ui.devTools = v end),
     UIComponent.MenuSlider {
         x = 790, y = 92, label = "Mouse Sensitivity",
         toolTip = "How far a mouse movement aims: the first-person view, steering under the travel drive,\nand the free and map cameras. 50% is the default.",

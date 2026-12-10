@@ -731,7 +731,7 @@ function MapOverlay:drawMenu(sw, sh)
         local over = mp.x >= x and mp.x <= x + w and mp.y >= iy and mp.y < iy + rowH
         if over then DrawEx.SimpleRect(x + 1, iy, w - 2, rowH, MapStyle.color(C.Raise)) end
         MapStyle.text(item[1], 13, x + 12 * k, iy, w - 24 * k, rowH, over and C.Cyan or C.Ink, 1, F.Medium)
-        MapStyle.text(ControlsHelp.keysOf(item[3]), 11, x + 12 * k, iy, w - 24 * k, rowH, C.Ink3, 1, F.Semibold, 1)
+        MapStyle.text(item[3] and ControlsHelp.keysOf(item[3]) or "", 11, x + 12 * k, iy, w - 24 * k, rowH, C.Ink3, 1, F.Semibold, 1)
         self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = iy, w = w, h = rowH, action = item[2] }
     end
 end

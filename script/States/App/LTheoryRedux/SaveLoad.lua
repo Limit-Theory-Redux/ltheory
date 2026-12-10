@@ -285,7 +285,7 @@ return function(LimitTheoryRedux)
     function LimitTheoryRedux:updateSaves(dt)
         self.playTime = (self.playTime or 0) + dt
         local every = Config.game.save and Config.game.save.autosaveMinutes or 0
-        if every <= 0 or self:saveOrLoadRunning() or not self:canSave() then return end
+        if every <= 0 or self.autosaveOff or self:saveOrLoadRunning() or not self:canSave() then return end
         self.autosaveAt = self.autosaveAt or self.playTime + every * 60
         if self.playTime >= self.autosaveAt then
             self.autosaveAt = self.playTime + every * 60
