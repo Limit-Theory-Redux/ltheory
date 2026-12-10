@@ -173,6 +173,20 @@ there:
 
 The map scans its bodies again when the player's knowledge changes (`Knowledge.version`).
 
+## Asteroids, assets and layers
+
+- **Ore fields** (`SpawnerSystem.fields`) are entries of their own: a scatter-of-rocks glyph at the
+  field's middle and its extent as a dashed ring on its plane. Selected, the panel gives the ore,
+  the rocks counted round it, how much of their ore is left and the extent; the autopilot flies to
+  its middle. A field shows once located, like the bodies.
+- **Belts and rings** stay soft bands round their parents.
+- **The player's own ships and stations** (`PlayerAssets`) are drawn in their own colour (`OWN`),
+  named where there is room and shown wherever they are. Their panel adds what they do, their
+  orders and their hull; a fleet ship's right-click menu sets its standing orders. The Assets panel
+  (`MapAssets`) under Missions lists them all (`doc/script/player.md`).
+- **Layers**: three toggles over the legend (bottom left) show or hide the asteroids (fields and
+  belts), the player's assets and everyone else's ships (`MapView:toggleLayer`).
+
 ## The system's overview
 
 While the system shows and nothing is selected, the selection panel's place holds the system's
@@ -208,7 +222,8 @@ again when the map scans its bodies, not every frame.
 | (typing in the search) | the app's hotkeys (pause, HUD, metrics, wireframe, time) and the travel drive leave the letters to it |
 | Tab | fly between the system and the galaxy |
 | Home | the whole galaxy |
-| right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), fly the view to it |
+| right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), a fleet ship's standing orders, fly the view to it |
+| K, or the Assets button | the Assets panel: your ships and stations, their orders, GO TO; in flight it opens the map with it |
 | N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open |
 | T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |
 
@@ -228,3 +243,7 @@ and 1 for a system with stations and ships), the years of history to run first
 (`LTHEORY_MAP_HISTORY`, for the history's holders and measures in a galaxy) and what the player knows
 (`LTHEORY_MAP_KNOWLEDGE`). Its script presses the map's own buttons too
 (`autopilot`, `drive`, `menu`). Its header lists the script's actions.
+
+`Testbeds/PlayerAssets` buys the player a hauler, a miner and a fighter, gives them orders and checks
+the assets HUD, the Assets panel, the own ships and ore fields on the map, the orders menu and the
+layers, saving a screenshot of each view (`LTHEORY_ASSETS_SHOTS`).

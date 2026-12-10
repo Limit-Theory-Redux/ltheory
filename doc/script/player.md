@@ -146,6 +146,25 @@ refineries, ore works and power plants.
   HUD's station panel shows the shipyard's offers with buy buttons and the fleet with an orders
   button that cycles them.
 
+## Your assets, anywhere
+
+`PlayerAssets` is everything the player owns in the live system as one list: the ship they fly, the
+fleet (`PlayerFleet`) and any station whose owner is the player. Each row has what the views show
+(class, activity, orders, earnings, cargo, hull, distance from the player's ship) and the entity.
+The list is rebuilt at most twice a second, so the HUD and the map can ask for it every frame.
+
+- **Flight HUD** (`AssetsRenderSystem`): while the player owns anything beside their ship, a compact
+  panel at the right under the mission tracker lists it: hull bar, name, distance, orders and
+  activity. It only reads.
+- **The map's Assets panel** (`MapAssets`, the Assets key, K, or its button under Missions): every
+  asset with its hull, activity and distance; a click on a name selects it and flies the view there;
+  a fleet ship's standing orders are toggles (any, trade, mine, patrol, escort; those its kit cannot
+  carry out are dimmed); GO TO sends the autopilot. Pressed in flight, the key opens the map with the
+  panel open, as the Missions key does.
+- **On the map** the player's own ships and stations are drawn in their own colour and named where
+  there is room; own ships show wherever they are (other ships only in contact range), and their
+  right-click menu gives standing orders besides the autopilot.
+
 ## Contracts and projects
 
 `PlayerContracts` is what a Projects screen reads and calls:

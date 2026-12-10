@@ -31,6 +31,7 @@ local ProjectileRenderSystem = require('Modules.Constructs.Systems.ProjectileRen
 local WeatherSystem = require('Modules.Weather.Systems.WeatherSystem')
 local MissionComponent = require('Modules.Missions').Components.Mission
 local Discovery = require('Modules.Discovery')
+local PlayerAssets = require('Modules.Player.Managers.PlayerAssets')
 local SaveGame = require('Core.Save.SaveGame')
 local GateManager = require('Modules.Travel.Managers.GateManager')
 local LaneScene = require('Modules.Travel.Managers.LaneScene')
@@ -417,6 +418,7 @@ return function(LimitTheoryRedux)
         TravelSheathSystem:clear()
         ProjectileRenderSystem:clear()
         WeatherSystem:clear()
+        PlayerAssets:clear()
         Discovery.System:leaveSystem()
         self:sweepSystem()
     end
