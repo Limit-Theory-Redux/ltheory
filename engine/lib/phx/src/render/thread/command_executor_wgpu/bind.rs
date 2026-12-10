@@ -449,33 +449,96 @@ impl WgpuCommandExecutor {
             hit.last_used = frame;
             return hit.bound.clone();
         }
-        let entries: Vec<wgpu::BindGroupEntry> = resources
-            .iter()
-            .map(|(binding, res)| wgpu::BindGroupEntry {
-                binding: *binding,
-                resource: match res {
-                    Res::Buffer(buffer, offset, size) => {
-                        wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                            buffer,
-                            offset: *offset,
-                            size: wgpu::BufferSize::new(*size),
+        let label = match g {
+            0 => "phx-group0",
+            1 => "phx-group1",
+            2 => "phx-group2",
+            _ => "phx-group3",
+        };
+        let create = |device: &wgpu::Device, resources: &[(u32, Res)]| {
+            let entries: Vec<wgpu::BindGroupEntry> = resources
+                .iter()
+                .map(|(binding, res)| wgpu::BindGroupEntry {
+                    binding: *binding,
+                    resource: match res {
+                        Res::Buffer(buffer, offset, size) => {
+                            wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer,
+                                offset: *offset,
+                                size: wgpu::BufferSize::new(*size),
+                            })
+                        }
+                        Res::View(view) => wgpu::BindingResource::TextureView(view),
+                        Res::Sampler(sampler) => wgpu::BindingResource::Sampler(sampler),
+                    },
+                })
+                .collect();
+            let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+            let bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some(label),
+                layout: &layout.bgl,
+                entries: &entries,
+            });
+            (bg, resolved_now(scope.pop()))
+        };
+        let (mut bg, error) = create(&self.device, &resources);
+        if let Some(error) = error {
+            // An invalid bind group fails every command buffer that sets it,
+            // and the cache would hand it out every frame. Say once what it
+            // held, and bind defaults in its place: the ring blocks stay (the
+            // draw's dynamic offset needs them), everything else is replaced.
+            let what = self.describe_group(gs, layout);
+            if self.fatal_errors {
+                panic!("wgpu error (LTHEORY_WGPU_FATAL): {label}: {error}\n{what}");
+            }
+            self.warn_once(format!(
+                "{label} could not be made, defaults are bound instead: {error}\n{what}"
+            ));
+            let defaults = self.defaults.as_ref().expect("defaults");
+            let fallback: Vec<(u32, Res)> = layout
+                .blocks
+                .iter()
+                .map(|block| {
+                    let binding = wgpu_block_binding(block.index);
+                    let kept = block.dynamic.then(|| {
+                        resources.iter().find_map(|(b, res)| match res {
+                            Res::Buffer(buffer, offset, size) if *b == binding => {
+                                Some(Res::Buffer(buffer.clone(), *offset, *size))
+                            }
+                            _ => None,
                         })
-                    }
-                    Res::View(view) => wgpu::BindingResource::TextureView(view),
-                    Res::Sampler(sampler) => wgpu::BindingResource::Sampler(sampler),
-                },
-            })
-            .collect();
-        let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(match g {
-                0 => "phx-group0",
-                1 => "phx-group1",
-                2 => "phx-group2",
-                _ => "phx-group3",
-            }),
-            layout: &layout.bgl,
-            entries: &entries,
-        });
+                    });
+                    let res = kept.flatten().unwrap_or_else(|| {
+                        Res::Buffer(defaults.zero.clone(), 0, block.size as u64)
+                    });
+                    (binding, res)
+                })
+                .chain(layout.textures.iter().flat_map(|tex| {
+                    let view = match tex.dim {
+                        TexDim::D1 => defaults.d1.clone(),
+                        TexDim::D2 => defaults.d2.clone(),
+                        TexDim::D3 => defaults.d3.clone(),
+                        TexDim::Cube => defaults.cube.clone(),
+                    };
+                    let sampler = if tex.filterable {
+                        defaults.sampler.clone()
+                    } else {
+                        defaults.point.clone()
+                    };
+                    [
+                        (wgpu_texture_binding(tex.index), Res::View(view)),
+                        (wgpu_sampler_binding(tex.index), Res::Sampler(sampler)),
+                    ]
+                }))
+                .collect();
+            let (fallback_bg, fallback_error) = create(&self.device, &fallback);
+            if let Some(fallback_error) = fallback_error {
+                self.warn_once(format!(
+                    "{label}: the bind group of defaults could not be made either: {fallback_error}"
+                ));
+            }
+            bg = fallback_bg;
+        }
         let bound = BoundBg {
             serial: self.next_bg_serial,
             bg,
@@ -491,10 +554,172 @@ impl WgpuCommandExecutor {
         bound
     }
 
+    /// What the state `gs` puts in each slot of `layout`, one slot a line:
+    /// the buffer ranges of the blocks, and the textures (format, usage,
+    /// samples, size) and samplers. For the log when a bind group fails.
+    fn describe_group(&self, gs: &GroupState, layout: &GroupLayout) -> String {
+        let mut lines = Vec::new();
+        for block in &layout.blocks {
+            let bound = if block.dynamic {
+                format!("ring {:?}", gs.ring)
+            } else {
+                match gs.statics[block.index as usize] {
+                    Some((id, offset, size)) => match self.buffers.get(&id) {
+                        Some(buffer) => format!(
+                            "buffer {} bytes {offset}..+{size} of {}",
+                            id.0,
+                            buffer.size()
+                        ),
+                        None => format!("buffer {} (not created)", id.0),
+                    },
+                    None => "nothing".into(),
+                }
+            };
+            lines.push(format!(
+                "  block {} ({} bytes): {bound}",
+                block.index, block.size
+            ));
+        }
+        for tex in &layout.textures {
+            let bound = match gs.textures[tex.index as usize] {
+                Some((tv, sampler)) => match self.texture_and_desc(tv.tex) {
+                    Some((texture, desc)) => format!(
+                        "texture {} (gen {}, {:?} {:?} {:?}, usage {:?}, {} samples, {:?}, {} mips; view {:?} mips {}+{}), sampler {}",
+                        tv.tex.0,
+                        self.generation_of(tv.tex),
+                        desc.dim,
+                        desc.format,
+                        texture.format(),
+                        texture.usage(),
+                        texture.sample_count(),
+                        texture.size(),
+                        texture.mip_level_count(),
+                        tv.dim,
+                        tv.base_mip,
+                        tv.mip_count,
+                        sampler.0
+                    ),
+                    None => format!("texture {} (not found), sampler {}", tv.tex.0, sampler.0),
+                },
+                None => "nothing".into(),
+            };
+            lines.push(format!(
+                "  sampler {} ({:?}, {}): {bound}",
+                tex.index,
+                tex.dim,
+                if tex.filterable {
+                    "filterable"
+                } else {
+                    "fetch only"
+                }
+            ));
+        }
+        lines.join("\n")
+    }
+
     /// Drop bind groups nothing has used for a few frames (they hold their
     /// textures alive).
     pub(super) fn sweep_bind_groups(&mut self) {
         let frame = self.frame_index;
         self.bg_cache.retain(|_, c| c.last_used + 4 >= frame);
+    }
+}
+
+/// The value of a future that is already done when made, as wgpu's native
+/// error scopes are (`ErrorScopeGuard::pop`); `None` if it is not.
+fn resolved_now<T>(future: impl std::future::Future<Output = Option<T>>) -> Option<T> {
+    let mut future = std::pin::pin!(future);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    match future.as_mut().poll(&mut cx) {
+        std::task::Poll::Ready(value) => value,
+        std::task::Poll::Pending => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether `bg` is a valid bind group: setting it in a pass and finishing
+    /// the encoder reports no validation error.
+    fn sets_cleanly(ex: &WgpuCommandExecutor, bg: &wgpu::BindGroup) -> Option<wgpu::Error> {
+        let target = ex.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let view = target.create_view(&Default::default());
+        let scope = ex.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let mut encoder = ex.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations::default(),
+                })],
+                ..Default::default()
+            });
+            pass.set_bind_group(0, bg, &[]);
+        }
+        let _ = encoder.finish();
+        resolved_now(scope.pop())
+    }
+
+    /// A state wgpu rejects (a block range past its buffer's end) binds
+    /// defaults instead of an invalid bind group, says so once, and the
+    /// replacement is what the cache hands out from then on.
+    #[test]
+    #[ignore = "needs a GPU adapter"]
+    fn a_rejected_bind_group_binds_defaults_once() {
+        let Some(mut ex) = super::super::tests::headless() else {
+            eprintln!("no adapter, skipping");
+            return;
+        };
+        ex.fatal_errors = false;
+        ex.cmd_create_buffer(BufferId(0), 256);
+        let layout = ex.group_layout(GroupLayoutKey {
+            blocks: vec![BlockSlot {
+                index: 0,
+                size: 64,
+                dynamic: false,
+            }],
+            textures: Vec::new(),
+        });
+        let mut gs = GroupState::new();
+        gs.statics[0] = Some((BufferId(0), 256, 64));
+
+        let first = ex.resolve_group(1, &gs, &layout);
+        let warned = |ex: &WgpuCommandExecutor| {
+            ex.warned
+                .iter()
+                .filter(|w| w.starts_with("phx-group1 could not be made"))
+                .count()
+        };
+        assert_eq!(warned(&ex), 1, "{:?}", ex.warned);
+        assert!(
+            ex.warned
+                .iter()
+                .any(|w| w.contains("buffer 0 bytes 256..+64 of 256")),
+            "the warning names the range: {:?}",
+            ex.warned
+        );
+        if let Some(error) = sets_cleanly(&ex, &first.bg) {
+            panic!("the defaults bound instead are invalid: {error}");
+        }
+
+        let again = ex.resolve_group(1, &gs, &layout);
+        assert_eq!(again.serial, first.serial, "the replacement is cached");
+        assert_eq!(warned(&ex), 1);
     }
 }
