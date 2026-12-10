@@ -622,13 +622,14 @@ function Application:immediateUI(renderFn)
     Window:beginDraw()
     ClipRect.PushDisabled()
 
-    do
-        renderFn()
-    end
+    -- An error in the drawing is reported and passed on, after the backbuffer's pass is closed:
+    -- a pass left open would end the frame in an engine panic in place of the error.
+    local ok = xpcall(renderFn, ErrorHandler)
 
     -- Close again
     ClipRect.Pop()
     Window:endDraw()
+    if not ok then error("the immediate UI's drawing failed (reported above)", 0) end
 end
 
 return Application
