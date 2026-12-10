@@ -291,6 +291,7 @@ function SpawnerSystem:clear()
     -- Its ships' bodies back in the physics world first, which the teardown takes them out of.
     require("Modules.Presence").DormantShips:clear()
     WreckSystem:clear()
+    require("Modules.Salvage.Systems.CanisterSystem"):clear()
     for _, ship in ipairs(self.agents) do
         if ship.battery and self.hooks.weaponCombat then self.hooks.weaponCombat:removeBattery(ship.battery) end
         self.constructs:destroy(ship.handle)

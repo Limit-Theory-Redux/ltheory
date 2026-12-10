@@ -15,7 +15,7 @@ local PhotoActions = {
     ---@type ActionBinding
     Cinematic = ActionBinding({
         label = "Cinematic camera", group = "Photo",
-        keyboard = { Control.Single(Button.KeyboardI) },
+        keyboard = { Control.Single(Button.KeyboardU) },
     }),
 
     ---@type ActionBinding

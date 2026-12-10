@@ -17,6 +17,7 @@ local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
+local GalaxyRoute = require("Modules.Travel.Managers.GalaxyRoute")
 local MapRenderer = require("Modules.Map.Render.MapRenderer")
 local Modes = require("Modules.Map.Modes")
 local MapStyle = require("Modules.Map.MapStyle")
@@ -731,14 +732,27 @@ function MapView:gateToward(id)
     return self.gateByToward and self.gateByToward[id] or nil
 end
 
+---The route of jumps to the selected galaxy system through systems the player knows
+---(`GalaxyRoute.plan`), the player's system first, or nil.
+---@return integer[]|nil
+function MapView:selectedRoute()
+    local s = self.selected
+    if not (s and s.system and self.here and self.data.graph) or s.system == self.here then return nil end
+    return GalaxyRoute.plan(self.data.graph, self.here, s.system)
+end
+
 ---What the autopilot flies to for the selection: the selected body or ship, or for a galaxy system
----the gate of the player's system that leads there.
+---the gate of the player's system that leads there, or toward it on the route through known systems.
 ---@return Entity|nil
 function MapView:pilotTarget()
     local entity = self:selectedEntity()
     if entity then return entity end
     local s = self.selected
     local gate = s and s.system and self:gateToward(s.system)
+    if not gate and s and s.system then
+        local route = self:selectedRoute()
+        gate = route and self:gateToward(route[2])
+    end
     return gate and gate.entity or nil
 end
 
@@ -794,6 +808,12 @@ function MapView:runPilotAction()
     if action == "engage" and point then
         self.pilot.engagePoint(point)
     elseif action == "engage" then
+        -- A system beyond the next: the journey, gate after gate.
+        local route = self:selectedRoute()
+        if route and #route > 2 then
+            GalaxyRoute:begin(route)
+            return
+        end
         self.pilot.engage(self:pilotTarget())
     elseif action == "cancel" then
         self.pilot.cancel()
