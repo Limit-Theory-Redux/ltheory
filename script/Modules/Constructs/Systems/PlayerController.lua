@@ -24,6 +24,11 @@ local FIRE_THRESHOLD           = 0.5
 -- Thrust, roll and boost input beyond this takes the controls from the autopilot: a key gives 1,
 -- and the margin keeps a stick that rests off centre from taking them.
 local TAKEOVER_THRESHOLD       = 0.3
+-- The travel drive's throttle (`ShipActions.DriveSpeed`): a wheel notch moves it this much, a held key
+-- this many notches a second; it never goes below the least (where the drive still gives a little).
+local THROTTLE_STEP            = 0.05
+local THROTTLE_KEY_NOTCHES_S   = 8
+local THROTTLE_MIN             = 0.1
 
 ---@class PlayerController
 ---@overload fun(shipEntity: Entity, config?: table): PlayerController
@@ -35,6 +40,10 @@ local PlayerController = Class("PlayerController", function(self, shipEntity, co
     -- and half-height (-1..1, y down). Mouse movement moves it (`moveCursor`), so it works whatever
     -- the system cursor's grab allows (a locked cursor stays put on every platform).
     self.cursorX, self.cursorY = 0, 0
+    -- The travel drive's throttle, 0..1 (`ControlInputComponent:setDriveThrottle`), kept between
+    -- engagements, and when the player last changed it (wall-clock seconds), for the HUD.
+    self.driveThrottle = 1
+    self.throttleChangedAt = -math.huge
     self.controllers = {}
     self.cameraEntities = {}
 
@@ -279,6 +288,46 @@ function PlayerController:toggleDrive()
         or Enums.TravelDriveRequest.Disengage)
 end
 
+--- The travel drive's throttle the player set: the share of the drive's local top speed on a log
+--- scale (1: full speed).
+---@return number
+function PlayerController:getDriveThrottle()
+    return self.driveThrottle
+end
+
+--- When the player last changed the throttle, in wall-clock seconds (`Engine:getTime`).
+---@return number
+function PlayerController:getThrottleChangedAt()
+    return self.throttleChangedAt
+end
+
+--- Sets the travel drive's throttle (clamped to its range).
+---@param throttle number
+function PlayerController:setDriveThrottle(throttle)
+    self.driveThrottle = Math.Clamp(throttle, THROTTLE_MIN, 1)
+    self.throttleChangedAt = Engine:getTime()
+end
+
+--- The travel drive's throttle: while the drive runs, the throttle binding (the wheel, or keys held)
+--- moves it, and the wheel is taken from the chase camera's zoom meanwhile. The ship's input carries
+--- it every frame, so the drive takes it at once and keeps it after the player lets go.
+---@param input ControlInputComponent
+---@param dt number
+function PlayerController:throttleDrive(input, dt)
+    local drive = self.ship:get(ConstructComponents.TravelDrive)
+    local state = drive and drive:getState()
+    local running = (state == "active" or state == "charging") and not self.inputBlocked
+    self.controllers[Enums.CameraMode.Chase].wheelTaken = running
+    if running then
+        local binding = ShipActions.DriveSpeed
+        local def = binding.deviceBindings
+        local notches = binding:readDeviceBindings(def.mouse)
+            + binding:readDeviceBindings(def.keyboard) * THROTTLE_KEY_NOTCHES_S * dt
+        if math.abs(notches) > 1e-4 then self:setDriveThrottle(self.driveThrottle + notches * THROTTLE_STEP) end
+    end
+    input:setDriveThrottle(self.driveThrottle < 1 and self.driveThrottle or nil)
+end
+
 --- Whether the player holds the fire key (not while input is blocked: a click on the map is not a shot).
 ---@return boolean
 function PlayerController:fireHeld()
@@ -508,7 +557,12 @@ function PlayerController:update(dt)
 
     -- The drive is requested even with the map open (the ship keeps moving), but only from a camera
     -- that flies the ship: an orbit camera's ship is not controlled.
-    if manual and self:isPiloting() and not self.typing then self:requestDrive(input) end
+    if manual and self:isPiloting() and not self.typing then
+        self:requestDrive(input)
+        self:throttleDrive(input, dt)
+    else
+        self.controllers[Enums.CameraMode.Chase].wheelTaken = false
+    end
 
     -- Don't process other input when blocked (map open, menu, etc.)
     if self.inputBlocked then

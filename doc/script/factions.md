@@ -54,8 +54,10 @@ team that is no faction's is an enemy of every other team as before.
     all it holds at a higher share. The fence pays from its own account, so a raid makes no
     credits; a raider whose faction has no den keeps its loot.
 - The ships patrolling one station fly its route as a **wing** ([Formations](formations.md)): the
-  ship whose captain is most senior (patrol experience counting double) leads and flies the route of
-  16 points; later guards take the first slot behind a less senior one. An engagement is a Combat
+  largest hull leads (a capital ship before a frigate before a fighter), and among hulls of one size
+  the ship whose captain is most senior (patrol experience counting double); it flies the route of
+  16 points, and later guards take the first slot behind a smaller hull or a less senior captain. A
+  [battle group](projects.md#battle-groups) flies as a wing of its own. An engagement is a Combat
   order, which takes a wingman out of its slot; it takes its slot again when the fight ends. A
   wingman whose leader leaves leads in its place.
 
