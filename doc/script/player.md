@@ -258,6 +258,15 @@ and measures any owner's project for listings (`projectName`, `ownerName`, `prog
 `PlayerOperationsSystem` seeds it once with a Supply task and an operation (`seed`), so a library the
 player empties stays empty. The screens only read and ask; they don't seed.
 
+## Dropping and venting cargo
+
+On the game menu's Ship tab (`doc/script/map.md`) every item in the hold can be dropped or vented, a
+unit or all of it (`PlayerCargo`). A drop leaves the goods in a canister (`CanisterSystem`) thrown
+clear of the ship to its side, drifting on as the ship moved and tumbling slowly; the player's ship
+takes the goods back when it comes within 60 m of the canister, as much as its hold has room for.
+A canister is gone after half an hour, and with its system. Venting destroys the goods. Neither
+works docked.
+
 ## Testing
 
 `Tests/Player/PlayerMiningTest` points the ship at a rock with ore and checks the prompt, that the

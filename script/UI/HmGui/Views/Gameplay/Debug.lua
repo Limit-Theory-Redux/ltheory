@@ -77,6 +77,10 @@ local gates = column(COLUMNS[2], "GATES", {
         local gate = DevTools:nextGate()
         return gate ~= nil and (DevTools:jumpThrough(gate))
     end), "Puts the ship in front of a gate and has the autopilot fly it through: the jump a player makes." },
+    { "Jump to nearest war front", andPlay(function()
+        local id = DevTools:nearestFront()
+        return id ~= nil and (DevTools:jumpTo(id))
+    end), "Jumps straight to the nearest system on a war front, without a gate." },
     { "Gate chain x3", andPlay(function() DevTools:startChain(3) end),
         "Jumps through three gates in a row, each to a system not visited yet." },
     { "Gate chain x10", andPlay(function() DevTools:startChain(10) end),

@@ -6,4 +6,5 @@ return {
     DebrisFieldSystem = require("Modules.Salvage.Systems.DebrisFieldSystem"),
     HullDamageSystem = require("Modules.Salvage.Systems.HullDamageSystem"),
     FireSystem = require("Modules.Salvage.Systems.FireSystem"),
+    CanisterSystem = require("Modules.Salvage.Systems.CanisterSystem"),
 }
