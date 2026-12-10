@@ -40,29 +40,6 @@ thread publishes into each frame end.
 cargo build -p ltr --release
 ```
 
-### Immediate mode
-
-The renderer has two compile-time backends, selected by the `immediate`
-cargo feature: the default **threaded** backend (a dedicated render
-thread fed over a command channel) and the **immediate** backend (the
-same executor driven inline on the main thread, no channel/thread).
-`stats-server` works identically with either — combine both features to
-get the dashboard under immediate mode:
-
-```bash
-cargo run -p ltr --features immediate,stats-server -- --stats-server 8777
-```
-
-Every per-command counter under `render.*` (commands, draws, category
-breakdown, texture/shader/uniform cache stats, etc.) is collected inside
-the shared `cmd_*` methods in `command_executor_gl.rs`, so both backends
-report identical, real values regardless of which one is running. Only
-the channel/thread-pacing fields are backend-specific and legitimately
-stay `0` under immediate mode, since there's no second thread or command
-queue to measure: `main_thread_wait_us`, `send_blocked_us`,
-`send_block_count`, `channel_high_water`, `frames_in_flight`,
-`render.recv_wait_us`, `render.recv_wait_count`.
-
 ## Endpoints
 
 | Endpoint          | Method | Description                                                      |
@@ -94,7 +71,7 @@ the two back into a flat view after fetching. Keys:
 | Key | Meaning |
 |-----|---------|
 | `render.last_frame_time_us` | Render-thread recv + execute time for the last frame. **Excludes** the blocking buffer swap - that's `present_wait_us`, reported separately; the true frame period is the sum of the two |
-| `render.present_wait_us` | Time blocked in the GL buffer swap (vsync/vblank wait) |
+| `render.present_wait_us` | Time spent presenting at `SwapBuffers`: acquiring the swapchain image, the blit and the present (vsync/vblank wait) |
 | `render.recv_wait_us` / `render.recv_wait_count` | Producer starvation: render thread blocked waiting for commands |
 | `main_thread_wait_us` | Time the producer blocked in `end_frame_triple_buffered` (fence throttling) |
 | `send_blocked_us` / `send_block_count` | Producer blocked pushing commands onto the channel |
@@ -102,20 +79,17 @@ the two back into a flat view after fetching. Keys:
 | `frames_in_flight` | Current triple-buffer slot occupancy (0–3) |
 | `render.commands_processed` / `render.draw_calls_cumulative` / `render.state_changes_cumulative` | Cumulative totals since launch |
 | `render.commands` / `render.draw_calls` / `render.state_changes` | Per-frame values |
-| `render.draw_mesh_calls` | DrawMeshByResource calls (mesh entities) |
+| `render.draw_mesh_calls` | `DrawMesh` pass commands (mesh entities) |
 | `render.draw_immediate_calls` | `DrawImm` calls (batched UI/overlay/debug vertices) and fullscreen quads |
-| `render.draw_instanced_calls` | DrawInstancedWithData calls (asteroid groups) |
+| `render.draw_instanced_calls` | `DrawMeshInstanced` and `DrawInstancedIndices` pass commands (asteroid belts and rings) |
 | `render.immediate_vertices` | Vertices submitted via `DrawImm` |
-| `render.instanced_data_items` | Per-instance matrix/scale entries submitted |
-| `render.texture_bind_calls` / `render.texture_binds_skipped` | Texture binds vs deduped (same texture already bound) |
-| `render.texture_cache_invalidations` | Cached texture evicted (by shader bind/unbind) |
-| `render.texture_binds_skipped_cumulative` | Cumulative deduped texture binds |
-| `render.uniform_cache_hits` / `render.uniform_cache_misses` | Uniform-location cache: hits avoid driver round-trips |
-| `render.shader_bind_commands` | BindShader commands executed |
-| `render.shader_redundant_binds` | Binds where the program was already current (deduped) |
-| `render.shader_distinct_programs` | Distinct GL programs used this frame |
-| `render.category_counts` | Command counts per category (`[u64; 12]`, `CommandCategory` order) |
-| `render.category_time_us` | Executor time per category (µs; all zero unless the dashboard is open — timing is opt-in). The present/vsync wait inside `SwapBuffers` is **not** in any category (not even `sync`) - see `present_wait_us` |
+| `render.instanced_data_items` | Instances drawn by those commands |
+| `render.texture_bind_calls` / `render.texture_binds_skipped` / `render.texture_binds_skipped_cumulative` / `render.texture_cache_invalidations` / `render.texture_invalidations_on_shader_bind` / `render.texture_invalidations_on_shader_unbind` / `render.uniform_cache_hits` / `render.uniform_cache_misses` | Always `0`: the wgpu executor does not count them |
+| `render.shader_bind_commands` | Pipeline binds in the last frame, redundant ones included |
+| `render.shader_redundant_binds` | Pipeline binds skipped because that pipeline was already bound |
+| `render.shader_distinct_programs` | Pipeline binds that changed the pipeline |
+| `render.gpu` | GPU time per pass: `available`, `total_us`, `total_smooth_us`, `busy_us` and `passes` (`label`, `us`, `smooth_us`, heaviest first). It describes a frame a few frames older than the rest (`render/thread/gpu_timing.rs`) |
+| `render.categories` | `count` and `time_us` per command category (`CommandCategory`). Always `0`: the wgpu executor fills no categories |
 | `server_time_us` | Publication timestamp (µs since the UNIX epoch), used by the dashboard for wall-clock FPS averaging |
 
 **Reading the frame-time budget:** the true frame period is
@@ -135,7 +109,7 @@ calls. The server returns:
 {
   "enabled": true,
   "scopes": [
-    { "name": "DrawScene.ECS", "parent": "Opaque.DrawScene",
+    { "name": "Render.Scene", "parent": "Render.Opaque",
       "scope_pct": 38.2, "cumul_pct": 90.0,
       "total_ms": 41230, "min_ms": 3.10, "max_ms": 15.32, "mean_ms": 4.57 }
   ]
@@ -157,8 +131,8 @@ section) combines `/stats.json` (frame total, starve, present) with
 `/profile.json` (producer scopes) into one budget view: each scope is a
 bar whose width = `mean_ms` relative to the widest scope, nested under
 its `parent`, color-hashed per name. This is the fastest way to see
-*which system contains which* (e.g. `Physics Update` inside
-`App.onPreRender`, the three render passes inside `Canvas.Draw`, `GC.Step`
+*which system contains which* (e.g. the scene passes `Render.Opaque`,
+`Render.Additive` and `Render.Alpha` inside `RenderCore.render`, `GC.Step`
 inside `App.onPostRender`).
 
 ### Recording a profile
@@ -184,7 +158,7 @@ inside `App.onPostRender`).
   labels, X-axis tick marks at a "nice" interval that adapts to the
   canvas width (`niceInterval` in the HTML), and the current value
   tracking the line's rightmost point. Graphs redraw on window resize.
-- category breakdown table
+- category breakdown table (empty: the wgpu executor fills no categories)
 - **Frame time explanation**: flame graph of the producer scopes overlaid
   with the render-thread frame budget (the "where does the ms go" view)
 
@@ -198,15 +172,15 @@ change won't reach the served page.
 | File | Role |
 |------|------|
 | `engine/lib/phx/src/render/thread/stats_server.rs` | tiny_http server: endpoints, JSON serialization |
-| `engine/lib/phx/src/render/thread/stats_snapshot.rs` | `StatsSnapshot` struct + sink attachment (per-backend `attach_stats_sink`/`publish_stats_snapshot`) |
+| `engine/lib/phx/src/render/thread/stats_snapshot.rs` | `StatsSnapshot` struct + sink attachment (`attach_stats_sink`/`publish_stats_snapshot`) |
 | `engine/lib/phx/src/render/thread/stats_dashboard.html` | Embedded dashboard + flame graph |
-| `engine/lib/phx/src/render/thread/command_executor.rs` | `record_command`/`StatsAggregator` - the shared per-command bookkeeping both backends go through |
-| `engine/lib/phx/src/render/thread/command_executor_gl.rs` | Per-frame counter collection (one `record_command` call per `cmd_*` method, shared by both backends) |
-| `engine/lib/phx/src/render/thread/renderer_threaded.rs` | Threaded backend: `end_frame_triple_buffered`, fence throttling, `main_thread_wait_us` |
-| `engine/lib/phx/src/render/thread/renderer_immediate.rs` | Immediate backend: `end_frame_triple_buffered` publishes directly, no channel/thread-pacing fields |
+| `engine/lib/phx/src/render/thread/command_executor_wgpu.rs` | `FrameCounters`: the per-frame counters the executor's commands count into (`command_executor_wgpu/pass.rs`) |
+| `engine/lib/phx/src/render/thread/command_executor_wgpu/frame.rs` | `cmd_swap_buffers`: times the present and builds `RenderStats` from the counters |
+| `engine/lib/phx/src/render/thread/gpu_timing.rs` | GPU time per pass (`render.gpu`); the executor half is `command_executor_wgpu/gpu_timing.rs` |
+| `engine/lib/phx/src/render/thread/renderer_threaded.rs` | The `Renderer`: `end_frame_triple_buffered`, fence throttling, `main_thread_wait_us` |
 | `engine/lib/phx/src/system/profiler.rs` | Scope stack, parent tracking, snapshot |
 | `script/States/Application.lua` | Lua `Profiler.Begin/End` for frame systems (onPreRender/onRender/onPostRender) |
-| `script/Legacy/Systems/Overlay/GameView.lua` | `Opaque.BuildLists`, `DrawScene.ECS`, `DrawScene.Recursive` scopes |
+| `script/Modules/Rendering/Systems/RenderCoreSystem.lua` | `RenderCore.render` and the `Render.*` scopes inside it (passes, `Render.Scene`, `Render.Fns`, `Render.Post.*`) |
 
 ## Adding a new scope
 

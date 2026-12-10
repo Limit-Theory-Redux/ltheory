@@ -45,7 +45,8 @@ function SaveContent.resolve(kind, name)
 end
 
 ---A mod that adds content, for the manifest. Its own saved kinds use ids starting with
----"mod.<id>." and are optional, so a game without the mod skips them, keeps them, and loads.
+---"mod.<id>." and are optional, so a game without the mod skips them, reports them and loads;
+---its next save leaves them out.
 ---@param id string
 ---@param version string
 function SaveContent.registerMod(id, version)

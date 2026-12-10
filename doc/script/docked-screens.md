@@ -72,9 +72,9 @@ Two views under one tab strip: **Builder**, where the player builds and starts o
   makes a new one from its chain. Then: once, or again from a task, for ever or 3 or 5 rounds. A ↺
   marks where the chain comes round to; →n or ■ marks a task with its own next. Start and Stop, and on
   a running project where its run is.
-- **Task details**: its kind (Escort is listed but marked: it doesn't run for the player in the code
-  yet), its target (station, item and how many more for Supply; station for Secure and Guard; a
-  hostile ship for a bounty; a role, and for Fleet how many, for Build ship and Fleet), when it is
+- **Task details**: its kind, its target (station, item and how many more for Supply; station for
+  Secure and Guard; a hostile ship for a bounty; a role, and for Fleet how many, for Build ship and
+  Fleet; for Escort, the minutes escorts fly with the ship the player flies), when it is
   done in words and in the project manager's terms, how (its kind's methods, tried in order), who may
   take its contracts (own ships, allied, anyone), whether it runs always or only if not done yet (its
   turn is skipped when its done condition already holds), and, shown as a step of the chosen project,
