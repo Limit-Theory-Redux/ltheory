@@ -627,7 +627,7 @@ impl WgpuCommandExecutor {
 
 /// The value of a future that is already done when made, as wgpu's native
 /// error scopes are (`ErrorScopeGuard::pop`); `None` if it is not.
-fn resolved_now<T>(future: impl std::future::Future<Output = Option<T>>) -> Option<T> {
+pub(super) fn resolved_now<T>(future: impl std::future::Future<Output = Option<T>>) -> Option<T> {
     let mut future = std::pin::pin!(future);
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     match future.as_mut().poll(&mut cx) {
@@ -721,5 +721,57 @@ mod tests {
         let again = ex.resolve_group(1, &gs, &layout);
         assert_eq!(again.serial, first.serial, "the replacement is cached");
         assert_eq!(warned(&ex), 1);
+    }
+
+    /// A texture wgpu rejects (wider than the device allows) is left out, said once, and a
+    /// sampler bound to it gets a default texture in a valid bind group.
+    #[test]
+    #[ignore = "needs a GPU adapter"]
+    fn a_rejected_texture_samples_the_default() {
+        use crate::render::{TexDesc, TexFormat, TexView, ViewDim};
+        let Some(mut ex) = super::super::tests::headless() else {
+            eprintln!("no adapter, skipping");
+            return;
+        };
+        ex.fatal_errors = false;
+        let id = ResourceId(7);
+        ex.execute(RenderCommand::CreateTexture {
+            id,
+            desc: Box::new(TexDesc::d2(16384, 4, TexFormat::RGBA8)),
+            data: None,
+        });
+        assert!(
+            ex.texture_and_desc(id).is_none(),
+            "the rejected texture is left out"
+        );
+        let warned = |ex: &WgpuCommandExecutor| {
+            ex.warned
+                .iter()
+                .filter(|w| w.starts_with("texture ResourceId(7) could not be made"))
+                .count()
+        };
+        assert_eq!(warned(&ex), 1, "{:?}", ex.warned);
+
+        let layout = ex.group_layout(GroupLayoutKey {
+            blocks: Vec::new(),
+            textures: vec![TexSlot {
+                index: 0,
+                dim: TexDim::D2,
+                filterable: true,
+            }],
+        });
+        let mut gs = GroupState::new();
+        gs.textures[0] = Some((TexView::full(id, ViewDim::D2, [16384, 4]), SamplerId(0)));
+        let bound = ex.resolve_group(1, &gs, &layout);
+        assert!(
+            !ex.warned
+                .iter()
+                .any(|w| w.contains("phx-group1 could not be made")),
+            "{:?}",
+            ex.warned
+        );
+        if let Some(error) = sets_cleanly(&ex, &bound.bg) {
+            panic!("the bind group sampling the rejected texture is invalid: {error}");
+        }
     }
 }
