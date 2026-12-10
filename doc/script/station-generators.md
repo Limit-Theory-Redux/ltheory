@@ -1,18 +1,20 @@
 # Station generators: plan
 
-Stations are built today by one legacy generator (`Shared/Generation/Meshes/StationOld`) in plain
-metal, whatever their faction or job, and dock ships at four points round their equator whatever
-their shape. They should be built as ships are (`doc/script/ship-generators.md`): by the faction's
-style, so a faction's stations and ships read as one civilisation's, and by what the station does.
+Stations are built as ships are (`doc/script/ship-generators.md`): by the faction's style, so a
+faction's stations and ships read as one civilisation's, and by what the station does. A style's
+station generator (`StationHull`) builds them; a style without one (Legacy) keeps the old generator
+(`Shared/Generation/Meshes/StationOld`), in plain metal, docking ships at four points round its
+equator.
 
 ## What they share with ships
 
 - **The builder and parts**: `HullBuilder` (lofts, panels, sockets, exhausts, part tags) and
   `HullParts` (greebles, plates, vents, antennas, domes), so details match.
-- **The styles**: each `HullStyleDefs` style gains a `stations` section beside its `kinds`, with the
-  station generator id and params per station kind, and uses the style's `material` (the `ShipHull`
-  shader: plating, paint, windows, inlays, rust) and its options, so an Industrial station is grey
-  plating with orange markings like its haulers, an Alien one grown and lobed like its ships.
+- **The styles**: each `HullStyleDefs` style but Legacy has a `stations` section beside its `kinds`:
+  the station generator id and its params, given the station kind
+  (`HullStyleDefs.stationGenerationOf`). A station takes the style's `material` (the `ShipHull`
+  shader: plating, paint, windows, inlays, rust), so an Industrial station is grey plating with
+  orange markings like its haulers, an Alien one grown and lobed like its ships.
 - **The rulesets**: the feature rules (`Config/Gen/ShipRulesets`) roll windows, markings and wear per
   station design; stations are crewed, so most have lit decks.
 - **The registry**: `HullGenerators` holds the station generators beside the ships' (`station`); the
@@ -36,21 +38,19 @@ Its material is the ships' with a station's layout: windows in decks along the s
 windowed; plates and windows drawn larger (true sizes fall below a pixel at a station's size); the
 paint fuller and the wear lighter; its engine-tagged parts are its lights.
 
-On it, modules by its job:
-
 A station is a core plus modules chosen by its job (`StationEconomyDefs` kinds):
 
 | Kind | Modules |
 |---|---|
-| Power Plant | reactor spheres in containment rings, radiator fins |
-| Refinery | ore hoppers, tank clusters, refining towers |
-| Foundry | smelter blocks with glowing vents, heat radiators |
-| Outpost | a small hub, a mast, a pad |
-| Colony | habitat ring or stacked habitat drums, many lit decks |
+| Power Plant | a reactor sphere in containment rings in place of one end's needles (some at both ends), radiator fins |
+| Refinery | tank clusters round the lower spire (ore works as well) |
+| Foundry | a smelter block and long radiator fins on the upper spire (fabricators, parts factories and shipyards as well) |
+| Outpost | a shorter spire, one deck, one pier |
+| Colony | a second habitat ring and more decks |
 
-Every station has docking bays: the generator marks each bay's mouth and axis (like sockets), and the
-station's `DockingPorts` come from them instead of the generic equator points, so ships glide into
-real bays.
+Every generated station has docking bays: the generator marks each bay's mouth and axis (like
+sockets), and the station's `DockingPorts` come from them instead of the generic equator points, so
+ships glide into real bays.
 
 ## Per style
 
@@ -61,10 +61,12 @@ real bays.
 
 ## Steps
 
-1. Station generators in `HullGenerators` with `legacy-station`; `StationGenerator` builds through
-   it, keeps the cache and takes the generator's docking bays into `DockingPorts`.
-2. A first generator per style for the core and modules, kinds choosing modules; the ships gallery
-   (or a station gallery) to look at them from several sides.
-3. Style material and feature rules on stations; docking bays verified in the economy testbed (ships
-   dock into the bays).
-4. Variety: options per station kind, as for ships.
+1. **Built.** Station generators in `HullGenerators` with `legacy-station`; `StationGenerator` builds
+   through it, keeps the cache and takes the generator's docking bays into `DockingPorts`.
+2. **Built.** One generator (`StationHull`) in each style's form for the core and modules, kinds
+   choosing modules; the ships gallery shows them from several sides (`LTHEORY_GALLERY_STATIONS=1`).
+3. **Built.** Style material and feature rules on stations; ships dock into the bays.
+4. Variety: options per station kind, as for ships. Open: a design varies with its seed (the spire's
+   segments, the decks, a hub, hammerhead or wheel layout, a second ring by chance, the piers and
+   hanging structures) and its kind's modules, but the styles' `stations` sections give no
+   `variants` or `options`.

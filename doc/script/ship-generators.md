@@ -3,14 +3,13 @@
 How ship hulls are made: a registry of hull generators, picked by id, the old ones kept beside new
 ones learned from three prototype pages (flame profiles, industrial fighters, fractal extrusions).
 
-## What there is now
+## What there is
 
-`ShipGenerator` picks a generator by ship type: `ShipFighter.Standard` for a fighter,
-`ShipBasic.Tube` for a basic ship, and for a capital `ShipCapital.Sausage` or, when
-`config.generation.id` is `layered-capital`, `CapitalHullGenerator`. Three near-identical create
-functions build the entity, the rigid body (a convex decomposition of the mesh) and the ship data.
-Only fighters cache their mesh per design; a capital's mesh and collision shape are made again for
-every ship, and a fighter's mount sockets are dropped.
+Every hull comes through the registry below: the old generators under their own ids beside the new
+ones, and one create path for every ship type that builds the entity, the rigid body (a convex
+decomposition of the mesh) and the ship data. A design's mesh, collision shape and mount sockets are
+made once and shared by its ships. Ship kinds are built in their faction's style (`HullStyleDefs`),
+and their weapons go on the hull's sockets (`HullMountDiscovery`).
 
 ## The prototypes, and what is taken from them
 
@@ -30,13 +29,16 @@ from the seed (the pages use `Math.random`), so a design is the same every time.
 - `HullGenerators` (registry): id → generator `{ id, generate(seed, params) → { mesh, sockets, generator } }`.
   Registered: the old ones under their own ids (`legacy-fighter`, `legacy-basic`, `legacy-capital`,
   `layered-capital`) and the new ones (`flame-revolve`, `flame-extrude`, `industrial`,
-  `fractal-extrude`, `hard-surface`, `organic`, `ancient`).
-- `ShipGenerator` builds from `config.generation.id` through the registry; without one it picks by
-  ship type as before, so every existing caller keeps its hull.
+  `fractal-extrude`, `hard-surface`, `organic`, `ancient`, `drone`), beside the station and gate
+  generators (`station`, `legacy-station`, `gate`).
+- `ShipGenerator` builds from `config.generation.id` through the registry; without one it uses the
+  ship type's legacy generator (`legacy-fighter`, `legacy-basic`, `legacy-capital`).
 - One create path for every type: meshes cached per (generator, seed, params), the sockets kept.
-- Building blocks in `Shared/Generation/Hulls`: `FlameProfile`, `FractalOutline`, `HullLoft` (rings
-  of circles, prisms, bevelled slabs or outlines → closed mesh), `HullModifiers` (taper, ribs, dorsal
-  and ventral scale, thickening, chamfer, cylinder clamp, cut), wings, and sockets from hardpoints.
+- Building blocks in `Shared/Generation/Hulls`: `FlameProfile`, `FractalOutline`, `HullShapes`
+  (cross-sections of circles, prisms, bevelled slabs or outlines, chamfer steps, and the modifiers:
+  taper, ribs, dorsal and ventral scale, thickening, cut), `HullBuilder` (rings → closed lofts, wings
+  as panels, sockets), `HullParts` (engines, canopy or bridge, fin, greebles) and `HullCommon`
+  (sockets from hardpoints).
 - The new generators follow the prototypes' maths and defaults (every flame point a ring of its own,
   radius u × 8, the outline about 7 by 10), lengthened to the prototypes' longest (40) so the hulls are
   slender; the mesh is faceted (every triangle its own normal), as the prototypes draw it.
@@ -87,8 +89,11 @@ main body (windows go there and nowhere else), a bridge, a canopy, inlays and en
 
 1. **Built.** Registry with the old generators, one create path with the cache, building blocks, the
    four new generators, the gallery testbed (`LTHEORY_GALLERY_ONLY` picks generators).
-2. Ship kinds use them; fighters' guns on their wing hardpoints; frigates' mounts on their decks.
-3. Stations from `flame-revolve` (later).
+2. **Built.** Ship kinds use them through the styles (`HullStyleDefs`); fighters' guns on their wing
+   hardpoints (on the fore body without wings); frigates' mounts on their decks; the mounts placed on
+   the hull's sockets (`HullMountDiscovery`).
+3. **Built.** Stations, from a station generator of their own (`station`, `StationHull`): see
+   [Station generators](station-generators.md).
 
 ## Sizes
 

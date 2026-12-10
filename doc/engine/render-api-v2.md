@@ -1659,10 +1659,6 @@ halfway to the first capture frame and fails a scene whose log reports a missing
 
 Every render pass is timed on the GPU, keyed by its `RenderPassDesc` label, plus the frame total.
 
-- **GL** (`command_executor_gl_timing.rs`): `glQueryCounter(GL_TIMESTAMP)` at `BeginRenderPass` and
-  `EndRenderPass`, `2 * 128` query objects per frame slot (`MAX_FRAMES_IN_FLIGHT` slots). A slot's results are read at
-  its next `BeginFrame` (after the slot fence, so they are normally ready), and only when
-  `GL_QUERY_RESULT_AVAILABLE` says so for the last query: nothing waits. The immediate renderer uses the same code.
 - **wgpu** (`command_executor_wgpu/gpu_timing.rs`): `Features::TIMESTAMP_QUERY` is requested when the adapter has it
   (`TIMESTAMP_QUERY_INSIDE_ENCODERS` is not needed: `timestamp_writes` on the pass), one query set per slot, resolved
   and copied into a mappable buffer in the frame's last submit, `map_async` right after, read at the slot's next

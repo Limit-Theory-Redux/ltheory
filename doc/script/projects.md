@@ -192,8 +192,9 @@ and saves two screenshots (`LTHEORY_GROUP_SHOTS`).
    the project has ended first.
 5. The player's Projects screen (drop-down lists), and captains' own projects. The player's side is in:
    operations of tasks built and run on the docked Projects screen (`PlayerOperations`,
-   [docked station screens](docked-screens.md#projects)), each step a project of the player's. Captains'
-   own projects are still to come.
+   [docked station screens](docked-screens.md#projects)), each step a project of the player's.
+   Independent captains set their own Build ship projects (`CaptainProjectSystem`, see "Who makes
+   projects").
 
 ## Not now
 

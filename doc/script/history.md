@@ -156,8 +156,9 @@ capital, or the system a breakaway broke away in. It also records the traits tha
 
 ### Remnants
 
-The model keeps what its history leaves behind (`CivModel.remnants`, `CivRemnant`), as data only; the
-live game places none of it yet:
+The model keeps what its history leaves behind (`CivModel.remnants`, `CivRemnant`). In the live
+system, `SignalSystem` places them as signals to find, all but resettled ruins
+([discovery](discovery.md#signals)):
 
 - **ruins:** stations a faction left in a system, because it was driven out, fell or collapsed, with
   the event that caused it. Ruins are marked `resettled` once someone settles among them.
