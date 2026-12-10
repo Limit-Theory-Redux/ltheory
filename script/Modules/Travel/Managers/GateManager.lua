@@ -3,7 +3,7 @@ local Physics = require("Modules.Physics.Components")
 local Travel = require("Modules.Travel.Components")
 local GateEntity = require("Modules.Travel.Entities.GateEntity")
 local GalaxyGates = require("Shared.Galaxy.GalaxyGates")
-local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
+local HullJobs = require("Shared.Generation.Hulls.HullJobs")
 local HullMaterials = require("Shared.Helpers.HullMaterials")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -27,6 +27,8 @@ local GateManager = Class("GateManager", function(self)
     -- The gate hulls made so far, by design, while a gate uses one (weak), and what each came with.
     self.meshes = setmetatable({}, { __mode = "v" })
     self.results = setmetatable({}, { __mode = "k" })
+    -- The hulls being made on the workers (`HullJobs`), by design.
+    self.jobs = {}
 end)
 
 -- The mouth's radius in metres, by the gate's size: a ship of the size's class passes through it.
@@ -58,23 +60,41 @@ function GateManager:gatesOf(galaxy, model)
     return self.gates
 end
 
----The hull of a gate design, made once while a gate uses it.
+local function keyOf(seed, generation)
+    return generation.id .. "|" .. tostring(seed) .. "|" .. HullMaterials.signature(generation.params)
+end
+
+---Starts making the hull of a gate design on a worker (`HullJobs`), unless it is made or on its way.
 ---@param seed integer
 ---@param generation table {id, params, material, features}
----@return Mesh mesh, table result {mesh, mouth, slots, generator}
+function GateManager:requestHull(seed, generation)
+    local key = keyOf(seed, generation)
+    if self.meshes[key] or self.jobs[key] then return end
+    self.jobs[key] = HullJobs.request(generation.id, seed, generation.params)
+end
+
+---The hull of a gate design, made once while a gate uses it: on a worker (`requestHull`), waited for
+---here (inside a task the frames go on meanwhile); only its occlusion is baked here, on the GPU.
+---@param seed integer
+---@param generation table {id, params, material, features}
+---@return Mesh mesh, table result {mouth, slots, generator}
 function GateManager:hullOf(seed, generation)
-    local key = generation.id .. "|" .. tostring(seed) .. "|" .. HullMaterials.signature(generation.params)
+    local key = keyOf(seed, generation)
     local mesh = self.meshes[key]
     if mesh then return mesh, self.results[mesh] end
-    Profiler.Begin("Gen.Gate")
-    local result = HullGenerators:generate(generation.id, seed, generation.params)
-    Profiler.End()
-    FrameScheduler:checkpoint()
+    self:requestHull(seed, generation)
+    local clock = TimeStamp.Now()
+    local result = HullJobs.wait(self.jobs[key])
+    self.jobs[key] = nil
     mesh = result.mesh
+    Log.Debug("GateManager: %s hull of %d vertices, waited %.0f ms", generation.id, mesh:getVertexCount(),
+        clock:getElapsed() * 1000)
     GenUtil.ComputeAO(mesh, (result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
     FrameScheduler:checkpoint()
     local albedo = result.generator and result.generator.albedo
     if albedo and albedo ~= 1 then HullMaterials.scaleAlbedo(mesh, albedo) end
+    -- The record must not refer to its key: LuaJIT would then never free the mesh.
+    result.mesh = nil
     self.meshes[key], self.results[mesh] = mesh, result
     return mesh, result
 end
@@ -196,6 +216,12 @@ end
 ---@return table<integer, Entity> gates
 function GateManager:materialize(game, systemId, model)
     local gates = self:gatesOf(game.galaxy, model)
+    -- Every hull is started first, so the workers make them side by side.
+    for _, gate in ipairs(gates.bySystem[systemId] or {}) do
+        if gate.state ~= "none" then
+            self:requestHull(gate.seed, HullStyles.gateGenerationOf(styleOf(gate, model), gate.size, gate.state))
+        end
+    end
     local built = {}
     for _, gate in ipairs(gates.bySystem[systemId] or {}) do
         if gate.state ~= "none" then
