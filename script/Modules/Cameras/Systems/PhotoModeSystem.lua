@@ -5,35 +5,29 @@ local FreeCameraController = require("Modules.Cameras.Managers.CameraControllers
 local RenderCoreSystem     = require("Modules.Rendering.Systems.RenderCoreSystem")
 local PhysicsComponents    = require("Modules.Physics.Components")
 local CelestialComponents  = require("Modules.CelestialObjects.Components")
+local RenderComp           = require("Modules.Rendering.Components").Render
 local PhotoActions         = require("Input.ActionBindings.PhotoActions")
 local CursorManager        = require("Input.CursorManager")
 local ScaleConfig          = require("Config.Gen.UniverseScaleConfig")
 
--- Vignette strengths to cycle through (nil = the Graphics setting's)
-local VIGNETTES = { false, 0.0, 0.45, 0.8 }
-local VIGNETTE_NAMES = { "Setting", "Off", "Soft", "Strong" }
--- Grain strengths to cycle through
-local GRAINS = { 0, 0.02, 0.045, 0.08 }
-local GRAIN_NAMES = { "Off", "Fine", "Medium", "Heavy" }
+local MAX_CAMERA_DT = 0.1   -- seconds of camera motion one frame moves at most
+local APERTURE_STEP = 1.25  -- per press of the aperture keys
+local EXPOSURE_STEP = 1 / 3 -- stops per press of the exposure keys
+local INFINITY      = 1e12  -- a focus this far is at infinity (world units)
+local NOTE_SECONDS  = 4     -- how long a note (a saved shot) shows
 
-local EXPOSURE_STEP = 2 ^ (1 / 3) -- a third of a stop
-local MAX_CAMERA_DT = 0.1         -- seconds of camera motion one frame moves at most
-local APERTURE_STEP = 1.25
-
-local PANEL_COLOR = Color(0.02, 0.03, 0.05, 0.72)
-local PANEL_BORDER = Color(0.51, 0.92, 1.00, 0.35)
-local LABEL_COLOR = Color(0.55, 0.75, 0.85, 1.0)
-local VALUE_COLOR = Color(0.92, 0.96, 1.0, 1.0)
-local TITLE_COLOR = Color(0.51, 0.92, 1.00, 1.0)
-local NOTE_COLOR = Color(1.0, 0.85, 0.4, 1.0)
-
---- Photo mode: the sim paused, the HUD hidden, a free-fly camera with roll and
---- a field of view of its own, and the post chain's photo look (RenderCoreSystem's
---- `photoFx`): exposure, depth of field with a focus picked on screen, vignette,
---- film grain, letterbox and a colour grade. Enter saves a hi-res screenshot.
+--- Photo mode: a free-fly camera with roll, a lens of its own and a flying speed
+--- of its own (Ctrl + wheel), the sim frozen or in slow motion, the HUD hidden, and
+--- the post chain's photo look (RenderCoreSystem's `photoFx`): exposure, depth of
+--- field with a focus picked on screen, a colour grade with its saturation,
+--- contrast and temperature, vignette, chromatic aberration, film grain and a
+--- frame to crop to. Enter saves a hi-res screenshot.
 ---
---- The game state calls `toggle` on its key, then `handleInput` and `drawPanel`
---- each frame while `isActive`, in place of the flight's input and HUD.
+--- The game state calls `toggle` on its key, then `handleInput` each frame while
+--- `isActive`, in place of the flight's input and HUD. The Gameplay page's Photo
+--- view is its panel: a slider or a switch per setting, through `get` and `set`.
+--- The look stays from one photo session to the next; the lens, the speed and
+--- the focus start from the view each time.
 ---@class PhotoModeSystem
 ---@overload fun(self: PhotoModeSystem): PhotoModeSystem class internal
 ---@overload fun(): PhotoModeSystem class external
@@ -48,17 +42,22 @@ function PhotoModeSystem:registerVars()
     self.film = FilmCamera("PhotoCamera")
     ---@type FreeCameraController|nil the film camera's, made with its entity
     self.controller = nil
+    ---@type Entity|nil what the view was on when photo mode opened (the player's ship)
+    self.subject = nil
     self.wasPaused = false
+    self.subjectWasVisible = nil
     self.panelShown = true
-    self.fov = Config.render.camera.fov
-    self.gradeIndex = 1
-    self.vignetteIndex = 1
-    self.grainIndex = 1
-    self.letterboxIndex = 1
+    ---@type { x: number, y: number, w: number, h: number }|nil the panel's place on screen, window pixels (the Photo view sets it)
+    self.panelRect = nil
+    self.fov = CameraManager:verticalFov(Config.render.camera.fov)
+    self.timeIndex = 1
+    self.lastRunningIndex = #Config.render.photo.timeScales
+    self.showShip = true
+    ---@type table|nil the look's settings (see `defaultLook`), made on the first `enter`
+    self.look = nil
     self.focusLabel = nil
     self.note = nil
     self.noteUntil = 0
-    self.font = nil
 end
 
 ---@return boolean
@@ -70,6 +69,30 @@ end
 ---@param subject Entity|nil what the view was on (the player's ship): the first focus, and the flying speed's scale
 function PhotoModeSystem:toggle(subject)
     if self.active then self:exit() else self:enter(subject) end
+end
+
+--- The look the game has now, from the post settings: the photo look starts from it.
+---@return table
+function PhotoModeSystem:defaultLook()
+    local post = RenderCoreSystem.postSettings
+    local grade = post.colorgrade
+    local gradeIndex = 1
+    for i, name in ipairs(Config.render.photo.grades) do
+        if name == grade.mode then gradeIndex = i end
+    end
+    return {
+        exposure    = 0, -- stops
+        gradeIndex  = gradeIndex,
+        saturation  = grade.saturation,
+        contrast    = grade.contrast,
+        temperature = grade.temperature,
+        vignette    = post.vignette.enable and post.vignette.strength or 0,
+        aberration  = post.aberration.enable and post.aberration.strength or 0,
+        grain       = 0,
+        frameIndex  = 1,
+        dof         = false,
+        aperture    = Config.render.photo.dof.aperture,
+    }
 end
 
 --- Opens photo mode where the active camera is.
@@ -85,8 +108,8 @@ function PhotoModeSystem:enter(subject)
     -- framed at a few hull lengths wants a slow camera, a planet a fast one.
     local focus = subject and self:distanceTo(subject, eye) or nil
     local cfg = Config.render.photo.camera
-    local scale = focus or 1
-    self.controller.moveSpeed = math.max(scale * cfg.speedPerDistance, 1e-4)
+    self.controller.moveSpeed = Math.Clamp((focus or 1) * cfg.speedPerDistance,
+        self.controller.minSpeed, self.controller.maxSpeed)
 
     self.fov = CameraManager:getFov()
     self.film:take()
@@ -94,20 +117,23 @@ function PhotoModeSystem:enter(subject)
     CameraManager:setFovOverride(self.fov)
 
     self.wasPaused = GameState.paused
-    GameState:Pause()
     CursorManager:free()
 
+    self.look = self.look or self:defaultLook()
     local fx = RenderCoreSystem:getPhotoFx()
     fx.active = true
-    fx.exposure = 1.0
     fx.focus = focus or fx.focus
-    fx.aperture = Config.render.photo.dof.aperture
-    fx.maxBlur = Config.render.photo.dof.maxBlur
-    self:applyLook()
     self.focusLabel = subject and "subject" or nil
+
+    -- The ship is drawn in photo mode (first person hides it) unless the player hides it
+    self.subject = subject
+    local render = subject and subject:get(RenderComp)
+    self.subjectWasVisible = render and render:isVisible()
 
     self.active = true
     self.panelShown = true
+    self:applyTime()
+    self:applyLook()
     Log.Info("PhotoModeSystem: on")
 end
 
@@ -117,7 +143,11 @@ function PhotoModeSystem:exit()
     self.active = false
     self.controller:disable()
     self.film:release()
-    if not self.wasPaused then GameState:Unpause() end
+    GameState.timeScale = 1.0
+    if self.wasPaused then GameState:Pause() else GameState:Unpause() end
+    local render = self.subject and self.subject:isValid() and self.subject:get(RenderComp)
+    if render and self.subjectWasVisible ~= nil then render:setVisible(self.subjectWasVisible) end
+    self.subject = nil
     Log.Info("PhotoModeSystem: off")
 end
 
@@ -127,12 +157,16 @@ function PhotoModeSystem:ensureController()
     local entity = self.film:ensure()
     if self.controller and self.controller.entity == entity then return end
     local cfg = Config.render.photo.camera
+    local perMetre = ScaleConfig:toGameUnits(1, "starSystem")
     self.controller = FreeCameraController(entity, {
         moveSpeed        = 1,
         fastMultiplier   = cfg.fastMultiplier,
         slowMultiplier   = cfg.slowMultiplier,
         rollSpeed        = cfg.rollSpeed,
         mouseSensitivity = cfg.mouseSensitivity,
+        speedStep        = cfg.speedStep,
+        minSpeed         = cfg.speedMin * perMetre,
+        maxSpeed         = cfg.speedMax * perMetre,
     })
     -- Not the camera's controller: CameraSystem would drive it with the sim's
     -- frame time, 0 while paused; handleInput drives it with the wall clock's.
@@ -145,17 +179,35 @@ function PhotoModeSystem:reset()
     self.controller = nil
 end
 
---- The look's cycling settings onto `photoFx`.
+--- The look's settings onto `photoFx`, and the ship shown or hidden.
 ---@private
 function PhotoModeSystem:applyLook()
+    if not self.active then return end
     local fx = RenderCoreSystem:getPhotoFx()
-    local photo = Config.render.photo
-    local grade = photo.grades[self.gradeIndex]
-    fx.grade = grade ~= "Setting" and grade or nil
-    local vignette = VIGNETTES[self.vignetteIndex]
-    fx.vignette = vignette or nil
-    fx.grain = GRAINS[self.grainIndex]
-    fx.letterbox = photo.letterboxes[self.letterboxIndex]
+    local photo, look = Config.render.photo, self.look
+    fx.exposure = 2 ^ look.exposure
+    fx.grade = photo.grades[look.gradeIndex]
+    fx.saturation = look.saturation
+    fx.contrast = look.contrast
+    fx.temperature = look.temperature
+    fx.vignette = look.vignette
+    fx.aberration = look.aberration
+    fx.grain = look.grain
+    fx.letterbox = photo.letterboxes[look.frameIndex]
+    fx.dof = look.dof
+    fx.aperture = look.aperture
+    fx.maxBlur = math.max(photo.dof.maxBlur, look.aperture * 1.5)
+    local render = self.subject and self.subject:isValid() and self.subject:get(RenderComp)
+    if render then render:setVisible(self.showShip) end
+end
+
+--- The time setting onto the sim: frozen (paused) or running at its time scale.
+---@private
+function PhotoModeSystem:applyTime()
+    local scale = Config.render.photo.timeScales[self.timeIndex]
+    if scale > 0 then self.lastRunningIndex = self.timeIndex end
+    GameState.timeScale = scale > 0 and scale or 1.0
+    if scale > 0 then GameState:Unpause() else GameState:Pause() end
 end
 
 ---@param list table
@@ -165,26 +217,58 @@ local function nextIndex(list, i)
     return i % #list + 1
 end
 
+--- The first of `steps` above `value`, else the first.
+---@param steps number[]
+---@param value number
+---@return number
+local function nextStep(steps, value)
+    for _, step in ipairs(steps) do
+        if step > value + 1e-6 then return step end
+    end
+    return steps[1]
+end
+
 -- The keys that do one thing per press, in the order they are read
 local PRESS_ACTIONS = {
-    "DepthOfField", "FocusPick", "Grade", "Vignette", "Grain", "Letterbox", "Reset", "HidePanel", "HiResShot",
+    "DepthOfField", "FocusPick", "Grade", "Vignette", "Grain", "Letterbox", "Time", "ShowShip", "Reset",
+    "HidePanel", "HiResShot",
 }
 -- Photo mode's own bindings: the game updates the ones that open and leave it
 -- (Toggle, Cinematic, NextShot) before photo mode reads its keys
 local OWN_ACTIONS = { "Fov", "Exposure", "Aperture" }
 for _, name in ipairs(PRESS_ACTIONS) do OWN_ACTIONS[#OWN_ACTIONS + 1] = name end
 
+--- Whether the mouse is over the panel: the wheel and the mouse buttons are the panel's there.
+---@return boolean
+function PhotoModeSystem:mouseOverPanel()
+    local r = self.panelShown and self.panelRect
+    if not r or not CursorManager:isVisible() then return false end
+    local mp = Input:mouse():position()
+    return mp.x >= r.x and mp.x <= r.x + r.w and mp.y >= r.y and mp.y <= r.y + r.h
+end
+
 --- Photo mode's keys, and its camera's (CameraActions, in its controller).
 ---@param realDt number wall-clock seconds since the last frame (the sim is paused)
 function PhotoModeSystem:handleInput(realDt)
     if not self.active then return end
+    -- The pause key (P) stops and starts the sim here too: the time setting follows it
+    local frozen = Config.render.photo.timeScales[self.timeIndex] == 0
+    if GameState.paused ~= frozen then
+        self.timeIndex = GameState.paused and 1 or self.lastRunningIndex
+        self:applyTime()
+    end
+
+    local overPanel = self:mouseOverPanel()
+    self.controller.wheelBlocked = overPanel
     -- A long frame (the hi-res shot's) must not throw the camera
     self.controller:onInput(math.min(realDt, MAX_CAMERA_DT))
     for _, name in ipairs(OWN_ACTIONS) do PhotoActions[name]:update(realDt) end
 
-    -- The wheel changes the lens: narrower (in) or wider (out)
+    -- The wheel changes the lens, narrower (in) or wider (out); with Ctrl it is the flying speed's
     local wheel = PhotoActions.Fov:get()
-    if math.abs(wheel) > 0.01 then self:zoom(wheel) end
+    if math.abs(wheel) > 0.01 and not overPanel and not self.controller:speedModifierDown() then
+        self:zoom(wheel)
+    end
     if PhotoActions.Exposure:isPressed() then
         self:act(PhotoActions.Exposure:get() > 0 and "ExposureUp" or "ExposureDown")
     end
@@ -192,16 +276,18 @@ function PhotoModeSystem:handleInput(realDt)
         self:act(PhotoActions.Aperture:get() > 0 and "ApertureUp" or "ApertureDown")
     end
     for _, name in ipairs(PRESS_ACTIONS) do
-        if PhotoActions[name]:isPressed() then self:act(name) end
+        -- The middle mouse picks the focus on the scene only
+        if PhotoActions[name]:isPressed() and not (name == "FocusPick" and overPanel and
+                Input:mouse():isPressed(MouseControl.Middle)) then
+            self:act(name)
+        end
     end
 end
 
 --- Narrows (positive notches) or widens the lens.
 ---@param notches number
 function PhotoModeSystem:zoom(notches)
-    local cfg = Config.render.photo.camera
-    self.fov = Math.Clamp(self.fov - notches * cfg.fovStep, cfg.fovMin, cfg.fovMax)
-    CameraManager:setFovOverride(self.fov)
+    self:set("fov", self.fov - notches * Config.render.photo.camera.fovStep)
 end
 
 --- Does what one press of a photo mode key does: `name` is a PhotoActions
@@ -209,38 +295,135 @@ end
 ---@param name string
 function PhotoModeSystem:act(name)
     if not self.active then return end
-    local fx = RenderCoreSystem:getPhotoFx()
-    local photo = Config.render.photo
+    local photo, look = Config.render.photo, self.look
     if name == "ExposureUp" or name == "ExposureDown" then
         local dir = name == "ExposureUp" and 1 or -1
-        fx.exposure = Math.Clamp(fx.exposure * EXPOSURE_STEP ^ dir, 1 / 16, 16)
+        self:set("exposure", look.exposure + dir * EXPOSURE_STEP)
     elseif name == "ApertureUp" or name == "ApertureDown" then
         local dir = name == "ApertureUp" and 1 or -1
-        fx.aperture = Math.Clamp(fx.aperture * APERTURE_STEP ^ dir, 1, photo.dof.apertureMax)
-        fx.maxBlur = math.max(photo.dof.maxBlur, fx.aperture * 1.5)
-        fx.dof = true
+        self:set("aperture", look.aperture * APERTURE_STEP ^ dir)
+        self:set("dof", true)
     elseif name == "DepthOfField" then
-        fx.dof = not fx.dof
+        self:set("dof", not look.dof)
     elseif name == "FocusPick" then
         self:pickFocus()
     elseif name == "Grade" then
-        self.gradeIndex = nextIndex(photo.grades, self.gradeIndex)
+        self:set("grade", nextIndex(photo.grades, look.gradeIndex))
     elseif name == "Vignette" then
-        self.vignetteIndex = nextIndex(VIGNETTES, self.vignetteIndex)
+        self:set("vignette", nextStep(photo.vignettes, look.vignette))
     elseif name == "Grain" then
-        self.grainIndex = nextIndex(GRAINS, self.grainIndex)
+        self:set("grain", nextStep(photo.grains, look.grain))
     elseif name == "Letterbox" then
-        self.letterboxIndex = nextIndex(photo.letterboxes, self.letterboxIndex)
+        self:set("frame", nextIndex(photo.letterboxes, look.frameIndex))
+    elseif name == "Time" then
+        self:set("time", nextIndex(photo.timeScales, self.timeIndex))
+    elseif name == "ShowShip" then
+        self:set("showShip", not self.showShip)
     elseif name == "Reset" then
         self.controller:level()
-        self.fov = Config.render.camera.fov
-        CameraManager:setFovOverride(self.fov)
+        self:set("fov", CameraManager:verticalFov(Config.render.camera.fov))
     elseif name == "HidePanel" then
         self.panelShown = not self.panelShown
     elseif name == "HiResShot" then
         if not RenderCoreSystem:isHiResShotPending() then self:takeHiResShot() end
     else
         Log.Warn("PhotoModeSystem: no action '%s'", name)
+    end
+end
+
+--- Back to the look the game has outside photo mode (the post settings), depth of field off.
+function PhotoModeSystem:resetLook()
+    self.look = self:defaultLook()
+    self:applyLook()
+end
+
+---@return number game units per metre
+local function perMetre()
+    return ScaleConfig:toGameUnits(1, "starSystem")
+end
+
+--- A setting of photo mode, as the panel shows it:
+---  fov (degrees, vertical), roll (degrees, right positive), speed (metres per second),
+---  time (index into Config.render.photo.timeScales), exposure (stops), dof (boolean),
+---  focus (metres, math.huge = infinity), aperture (pixels), grade (index into the grades),
+---  saturation, contrast, temperature, vignette, aberration, grain, frame (index into the
+---  letterboxes), showShip (boolean).
+---@param name string
+---@return number|boolean
+function PhotoModeSystem:get(name)
+    local look = self.look or self:defaultLook()
+    local fx = RenderCoreSystem:getPhotoFx()
+    if name == "fov" then return self.fov
+    elseif name == "roll" then return self.controller and math.deg(self.controller:getRoll()) or 0
+    elseif name == "speed" then return self.controller and self.controller.moveSpeed / perMetre() or 0
+    elseif name == "time" then return self.timeIndex
+    elseif name == "exposure" then return look.exposure
+    elseif name == "dof" then return look.dof
+    elseif name == "focus" then
+        if fx.focus >= INFINITY then return math.huge end
+        return fx.focus / perMetre()
+    elseif name == "aperture" then return look.aperture
+    elseif name == "grade" then return look.gradeIndex
+    elseif name == "frame" then return look.frameIndex
+    elseif name == "showShip" then return self.showShip
+    end
+    return look[name]
+end
+
+-- The look's settings that are plain numbers, with their ranges (a function: the config may change)
+local LOOK_RANGES = {
+    saturation  = function() return 0, 2 end,
+    contrast    = function() return 0.5, 1.5 end,
+    temperature = function() return -1, 1 end,
+    vignette    = function() return 0, 1 end,
+    aberration  = function() return 0, 1 end,
+    grain       = function() return 0, Config.render.photo.grainMax end,
+}
+
+--- Changes a setting (see `get` for the names and units); the value is kept to its range.
+---@param name string
+---@param value number|boolean
+function PhotoModeSystem:set(name, value)
+    local photo, look = Config.render.photo, self.look or self:defaultLook()
+    self.look = look
+    local cam = photo.camera
+    if name == "fov" then
+        self.fov = Math.Clamp(value, cam.fovMin, cam.fovMax)
+        if self.active then CameraManager:setFovOverride(self.fov) end
+    elseif name == "roll" then
+        if self.controller then self.controller:setRoll(math.rad(Math.Clamp(value, -180, 180))) end
+    elseif name == "speed" then
+        if self.controller then
+            self.controller.moveSpeed = Math.Clamp(value, cam.speedMin, cam.speedMax) * perMetre()
+        end
+    elseif name == "time" then
+        self.timeIndex = Math.Clamp(math.floor(value), 1, #photo.timeScales)
+        if self.active then self:applyTime() end
+    elseif name == "exposure" then
+        look.exposure = Math.Clamp(value, -photo.exposureEv, photo.exposureEv)
+    elseif name == "dof" then
+        look.dof = value and true or false
+    elseif name == "focus" then
+        local fx = RenderCoreSystem:getPhotoFx()
+        if value == math.huge or value >= photo.dof.focusMax then
+            fx.focus, self.focusLabel = INFINITY, "infinity"
+        else
+            local m = math.max(value, photo.dof.focusMin)
+            fx.focus, self.focusLabel = m * perMetre(), self:formatDistance(m * perMetre())
+        end
+    elseif name == "aperture" then
+        look.aperture = Math.Clamp(value, 1, photo.dof.apertureMax)
+    elseif name == "grade" then
+        look.gradeIndex = Math.Clamp(math.floor(value), 1, #photo.grades)
+    elseif name == "frame" then
+        look.frameIndex = Math.Clamp(math.floor(value), 1, #photo.letterboxes)
+    elseif name == "showShip" then
+        self.showShip = value and true or false
+    elseif LOOK_RANGES[name] then
+        look[name] = Math.Clamp(value, LOOK_RANGES[name]())
+    else
+        Log.Warn("PhotoModeSystem: no setting '%s'", name)
+        return
     end
     self:applyLook()
 end
@@ -251,7 +434,7 @@ end
 ---@param eye Position
 ---@return number|nil
 function PhotoModeSystem:distanceTo(entity, eye)
-    local center, radius = self:boundsOf(entity)
+    local center = self:boundsOf(entity)
     if not center then return nil end
     -- Its centre: a hull doesn't fill its bounding sphere
     return math.max(center:distance(eye), 1e-6)
@@ -285,7 +468,7 @@ function PhotoModeSystem:pickFocus()
 end
 
 --- Focuses on the nearest body the ray from `eye` along `dir` meets, by its
---- bounding sphere, or at infinity when it meets none.
+--- bounding sphere, or at infinity when it meets none. Turns depth of field on.
 ---@param eye Position
 ---@param dir Vec3f unit
 function PhotoModeSystem:focusAlong(eye, dir)
@@ -293,10 +476,12 @@ function PhotoModeSystem:focusAlong(eye, dir)
 
     -- The nearest bounding sphere the ray meets picks the body. A ship's or a
     -- station's sphere stands well clear of its hull, so the focus goes to the
-    -- depth of its centre along the ray; a planet's surface is its sphere.
+    -- depth of its centre along the ray; a planet's surface is its sphere. A
+    -- hidden ship is not in the picture.
     local best, bestName, bestFocus = math.huge, nil, nil
     local function test(entity, center, radius, name, onSurface)
         if entity == self.film.entity or radius <= 0 then return end
+        if entity == self.subject and not self.showShip then return end
         local rel = center:relativeTo(eye)
         local oc = Vec3f(-rel.x, -rel.y, -rel.z)
         local t = CameraManager:raySphereIntersect(oc, dir, Vec3f(0, 0, 0), radius)
@@ -317,21 +502,21 @@ function PhotoModeSystem:focusAlong(eye, dir)
         end
     end
 
-    fx.dof = true
     if bestFocus then
         fx.focus = bestFocus
         self.focusLabel = string.format("%s, %s", bestName, self:formatDistance(bestFocus))
     else
-        fx.focus = 1e12
+        fx.focus = INFINITY
         self.focusLabel = "infinity"
     end
+    self:set("dof", true)
 end
 
----@private
+--- A distance in world units as metres or kilometres.
 ---@param d number world units
 ---@return string
 function PhotoModeSystem:formatDistance(d)
-    local m = d / ScaleConfig:toGameUnits(1, "starSystem")
+    local m = d / perMetre()
     if m >= 1e9 then return "far" end
     if m >= 1000 then return string.format("%.1f km", m / 1000) end
     return string.format("%.0f m", m)
@@ -358,58 +543,13 @@ end
 ---@param text string
 function PhotoModeSystem:showNote(text)
     self.note = text
-    self.noteUntil = Engine:getTime() + 4
+    self.noteUntil = Engine:getTime() + NOTE_SECONDS
 end
 
---- The controls and the current look, in a panel at the top left (Z hides it).
-function PhotoModeSystem:drawPanel()
-    if not self.active then return end
-    if not self.font then
-        self.font = Font.Load('Exo2Medium', 15)
-        self.lineH = math.floor(self.font:getLineHeight()) + 2
-    end
-    local now = Engine:getTime()
-    local note = self.note and now < self.noteUntil and self.note or nil
-    if not self.panelShown then
-        if note then self.font:draw(note, 16, Window:height() - 16, NOTE_COLOR) end
-        return
-    end
-
-    local fx = RenderCoreSystem:getPhotoFx()
-    local photo = Config.render.photo
-    local letterbox = photo.letterboxes[self.letterboxIndex]
-    local rows = {
-        { "PHOTO MODE", nil },
-        { "Exposure  1 / 2", string.format("%+.1f EV", math.log(fx.exposure) / math.log(2)) },
-        { "Lens  wheel", string.format("%.0f\194\176", self.fov) },
-        { "Depth of field  G", fx.dof and "on" or "off" },
-        { "Focus  F / middle mouse", self.focusLabel or "-" },
-        { "Aperture  3 / 4", string.format("%.1f px", fx.aperture) },
-        { "Grade  C", photo.grades[self.gradeIndex] },
-        { "Vignette  X", VIGNETTE_NAMES[self.vignetteIndex] },
-        { "Grain  N", GRAIN_NAMES[self.grainIndex] },
-        { "Letterbox  L", letterbox > 0 and string.format("%.2f : 1", letterbox) or "off" },
-        { "Level roll, reset lens  R", nil },
-        { "Hi-res shot  Enter", string.format("x%d", photo.shotScale) },
-        { "Fly  WASD, Space, Ctrl, Q / E roll", nil },
-        { "Look  right mouse     Hide  Z     Leave  O", nil },
-    }
-    local pad, w = 12, 360
-    local h = #rows * self.lineH + pad * 2 + (note and self.lineH or 0)
-    local x0, y0 = 16, 16
-    Imm.Rect(x0, y0, w, h, PANEL_COLOR)
-    Imm.Border(1, x0, y0, w, h, PANEL_BORDER)
-    local y = y0 + pad + math.floor(self.lineH * 0.75)
-    for i, row in ipairs(rows) do
-        local label, value = row[1], row[2]
-        self.font:draw(label, x0 + pad, y, i == 1 and TITLE_COLOR or LABEL_COLOR)
-        if value then
-            local vw = self.font:getSize2(value).x
-            self.font:draw(value, x0 + w - pad - vw, y, VALUE_COLOR)
-        end
-        y = y + self.lineH
-    end
-    if note then self.font:draw(note, x0 + pad, y, NOTE_COLOR) end
+---@return string|nil the note to show now (a saved shot's), if any
+function PhotoModeSystem:currentNote()
+    if self.note and Engine:getTime() < self.noteUntil then return self.note end
+    return nil
 end
 
 return PhotoModeSystem()

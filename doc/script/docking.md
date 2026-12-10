@@ -20,13 +20,16 @@ it, glides in, stays with the station while docked, and glides out again.
   4. `Leaving`: the ship glides back to the approach point; then its body is dynamic again, its
      controls go back to its orders (`Nav.unclaim`), the port is freed and the component removed.
   5. `Failed`: the flight to the approach point failed or the station is gone. `release` ends it.
-- **Use.** `DockingSystem:requestDock(ship, station, evict)` (false when no port is free),
+- **Use.** `DockingSystem:requestDock(ship, station, evict, preempt)` (false when no port is free),
   `undock(ship)`, `phaseOf(ship)`, `isDocked(ship)`, `release(ship)`, `countPorts(station)`.
 - **Yielding.** `setYieldRule(rule)` names the docked ships that give their port up. A request with
   `evict` at a station whose ports are all held sends one such ship on its way and takes its port
   (at once for a virtual ship, which leaves at once; on a later request for one that glides out).
   The economy's rule is a ship whose captain has no job, which only waits there for work: traders
   and the player evict, a ship that comes to wait does not.
+- **Priority.** A request with `preempt` at a station whose ports are all held takes the port of
+  the ship farthest off among those still on their way to it (`bumpApproaching`): that ship's docking
+  ends, and it asks again later. The player's requests preempt.
 - **Timing.** The system runs at `PreSim`, before the frame's physics step. A glide takes its path's
   length at `glideSpeed`, within `minGlideS` and `maxGlideS`, eased in and out: `glideSpeed` is the
   glide's average speed, and its peak is 1.5 times that (more when `maxGlideS` cuts a long path

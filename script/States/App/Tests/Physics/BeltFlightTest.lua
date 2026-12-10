@@ -39,9 +39,11 @@ local ROCK_OFFSET   = 200
 local WELL_RADIUS   = 1000
 -- The second scene is this far from the first, along x.
 local SCENE_SPACING = 1e6
--- Control input held for the whole run: full forward thrust, and a turn toward the rock.
+-- Control input held for the whole run: full forward thrust, and a turn toward the rock (the raw axis:
+-- full yaw turns the hull thousands of degrees a second) that bends the course at the ship's top speed
+-- into a circle a little smaller than the rock, so it reaches the rock's surface.
 local THRUST        = 1.0
-local YAW_TO_ROCK   = 0.2
+local YAW_TO_ROCK   = 0.012
 
 -- Free flight (before the hull touches the rock) matches a still rock to this distance.
 local TOLERANCE = 1e-6

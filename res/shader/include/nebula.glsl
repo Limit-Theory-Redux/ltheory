@@ -90,7 +90,18 @@ vec3 nebulaGas(vec3 p, float env, float footprint) {
   vec4 big = noiseAt(nebulaOrigin.xyz + p / nebulaOrigin.w, footprint / nebulaOrigin.w);
   vec3 warp = vec3(big.a - 0.5, big.r - 0.5, big.a - big.r) * 1.5;
   vec4 fine = noiseAt(nebulaDetail.xyz + p / nebulaDetail.w + warp, footprint / nebulaDetail.w);
-  float ridge = smoothstep(0.35, 0.85, mix(big.g, fine.g, 0.65));
+  float creases = mix(big.g, fine.g, 0.65);
+  // The finest filaments, a quarter of the fine ones' cells, fray the creases: only where a
+  // pixel is smaller than those cells (the froxels and the probes are not; further off the
+  // noise's mips would give their mean anyway). The eye in them is the eye in the fine
+  // cells, four times over (the volume repeats every 8 cells of both).
+  float microCell = nebulaDetail.w * 0.25;
+  float m = footprint / microCell;
+  if (m < 1.0) {
+    vec4 micro = noiseAt(nebulaDetail.xyz * 4.0 + p / microCell + warp * 2.0 + 3.3, m);
+    creases += (1.0 - smoothstep(0.3, 1.0, m)) * 0.3 * (micro.g - 0.45);
+  }
+  float ridge = smoothstep(0.35, 0.85, creases);
   // Ragged where the cloud thins out: the large forms eat into its edge
   float body = smoothstep(0.15, 0.75, env * (0.6 + 0.9 * big.r));
   float gas = env * body * mix(1.0, 3.2 * ridge * ridge * ridge, blobWisp);

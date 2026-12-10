@@ -1,4 +1,4 @@
--- DOES NOT WORK USES DEPRICATED WAY OF GETTING KEY
+-- DOES NOT WORK USES DEPRECATED WAY OF GETTING KEY
 local Bindings = require('States.ApplicationBindings')
 
 local AudioTest = require('States.Application')
@@ -10,6 +10,8 @@ local Music = {
 }
 
 local kMoveSpeed = 100.0
+
+local musicVolume = os.getenv('LTHEORY_MUTE') and 0.0 or 1.0
 
 function AudioTest:getTitle()
     return 'Audio Test'
@@ -42,13 +44,16 @@ function AudioTest:onInit()
     -- Sound.Load('cantina', true, true)
 
     SoundManager:init()
+    if os.getenv('LTHEORY_MUTE') then
+        GameState.audio.soundEnabled = false
+    end
 
     self.musicToggle = 0
     self.music = {}
     self.music[0] = Sound.Load(Music.MainTheme, true)
     self.music[1] = Sound.Load(Music.AltTheme, true)
 
-    self.currentlyPlaying = self.audio:play(self.music[self.musicToggle], 1.0, 5000)
+    self.currentlyPlaying = self.audio:play(self.music[self.musicToggle], musicVolume, 5000)
 
     for i = 1, #self.emitters do
         local e = self.emitters[i]
@@ -96,7 +101,7 @@ function AudioTest:onInput()
         -- Fade in alternate music
         self.musicToggle = (self.musicToggle + 1) % 2
 
-        self.currentlyPlaying = self.audio:play(self.music[self.musicToggle], 1.0, 5000)
+        self.currentlyPlaying = self.audio:play(self.music[self.musicToggle], musicVolume, 5000)
     end
 
     if Input:isDown(Button.MouseLeft) then
@@ -218,6 +223,6 @@ end
 
 return AudioTest
 
--- TODO : Push Audio handling from LTheory up into Appliction?
+-- TODO : Push Audio handling from LTheory up into Application?
 -- TODO : Where is CoInitialize being called? I don't see a warning from FMOD
 -- TODO : Pool of sounds with pitch variation

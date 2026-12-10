@@ -298,6 +298,12 @@ impl Renderer {
         self.set_space_haze_intern(strength.max(0.0));
     }
 
+    /// Keep the driver's compiled pipelines in `dir` (the user's files), read back at the next start:
+    /// where the backend has such a cache (Vulkan's); nothing on the others (Metal keeps its own).
+    pub fn set_pipeline_cache_dir(&mut self, dir: &str) {
+        self.set_pipeline_cache_dir_intern(dir);
+    }
+
     /// Set the star's light colour the shaders read (the haze's glow on what
     /// is drawn after the lighting composite: rings, atmospheres) for the
     /// passes that begin from now on (and the open pass).

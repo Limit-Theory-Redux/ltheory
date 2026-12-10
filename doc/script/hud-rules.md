@@ -117,7 +117,7 @@ On the [quick switcher](hud-profile.md#the-quick-switcher), while the rules
 are on, **Auto** is the wheel's first slot. Its hint says what the rules pick
 right now; picking it hands the mode back to them. A bright line marks Auto
 while the rules are in control, and a dotted one the mode in use. A mode
-picked by hand holds as `pickHolds` says; tapping H still goes back to the
+picked by hand holds as `pickHolds` says; tapping X still goes back to the
 mode before.
 
 ## Settings > HUD > Switching

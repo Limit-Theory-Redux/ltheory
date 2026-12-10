@@ -6,6 +6,12 @@ authors.workspace = true
 license.workspace = true
 edition.workspace = true
 
+[[bin]]
+name = "ltr"
+# ltr has no tests. Its test harness would be linked against phx's import library, which
+# `cargo test` leaves in phx's build directory instead of uplifting it to where build.rs looks.
+test = false
+
 [lints]
 workspace = true
 

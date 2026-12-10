@@ -1,0 +1,35 @@
+# Spell check settings for typos: https://github.com/crate-ci/typos
+# Run `typos` to check and `typos -w` to fix.
+
+[files]
+extend-exclude = [
+    # Generated from the Rust sources: fix the spelling there.
+    "engine/lib/phx/script/ffi_gen/",
+    "engine/lib/phx/script/meta/",
+    # Vendored code.
+    "engine/lib/phx/script/lfs_ffi.lua",
+    "script/jit/",
+    # Syllables the name generator combines.
+    "res/grammar/",
+    "*.svg",
+]
+
+[default.extend-words]
+# Level of detail.
+lod = "lod"
+# Time of impact.
+toi = "toi"
+# The "mis-" prefix, as in "mis-typed".
+mis = "mis"
+# A made-up faction name in examples.
+varn = "varn"
+# Short variable names.
+ba = "ba"
+cpy = "cpy"
+fnd = "fnd"
+iy = "iy"
+iz = "iz"
+nd = "nd"
+pn = "pn"
+tbe = "tbe"
+thr = "thr"
