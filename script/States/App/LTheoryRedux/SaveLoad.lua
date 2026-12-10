@@ -184,7 +184,9 @@ return function(LimitTheoryRedux)
     --- New Game from the menu, without stopping the frames: a task (`FrameScheduler`) builds the new
     --- game's world a frame's budget at a time (each body's surface a slice at a time) behind the loading
     --- screen (`loadJob`), the new galaxy turning behind it once it is generated. The history's timelapse,
-    --- when New Game's settings ask for one, plays after it. Returns at once; false when a save or a load
+    --- when New Game's settings ask for one, is the loading screen: the history runs beside the star
+    --- system's bodies and plays as it is made, and the game begins when both the world and the
+    --- timelapse are done (or the timelapse is skipped). Returns at once; false when a save or a load
     --- is under way.
     ---@param seed integer|nil
     ---@param scenario table|nil
@@ -204,6 +206,7 @@ return function(LimitTheoryRedux)
         FrameScheduler:spawn("new game", function()
             -- The galaxy is generated before the star system's bodies: it turns behind the rest.
             SolarSystemVisualizer.onProgress = function(done, total)
+                job.timelapse = self.historyTimelapse
                 if not job.backdrop and self.galaxy then
                     job.backdrop = UIPageLoadingGame.backdropOfGalaxy(self.galaxy, self.galaxySystem, nil, "YOU START IN")
                     job.subtitle = format("%d systems   ·   %d clusters   ·   seed %s", #self.galaxy.systems,
@@ -216,6 +219,16 @@ return function(LimitTheoryRedux)
             local ok, err = xpcall(function()
                 FrameScheduler:nextFrame()
                 self:startGame(seed, scenario, { newGame = true, timelapse = true })
+                -- The world is built; the timelapse plays on to the present, or until it is skipped.
+                local timelapse = self.historyTimelapse
+                if timelapse then
+                    job.timelapse, job.fraction, job.label = timelapse, 1, "Ready"
+                    while not timelapse.done do FrameScheduler:nextFrame() end
+                    self.historyTimelapse = nil
+                    job.timelapse = nil
+                    self:finishStartGame()
+                    GameState:Unpause()
+                end
             end, debug.traceback)
             SolarSystemVisualizer.onProgress = nil
             job.holding = false

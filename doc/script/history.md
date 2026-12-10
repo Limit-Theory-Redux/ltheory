@@ -204,19 +204,29 @@ economy testbeds run one when `LTHEORY_GENESIS_YEARS` asks.
 
 ### The timelapse
 
-New Game shows the history as its loading view. `Genesis` runs the history through
-`Shared.History.Recorder`, which keeps a frame every `historyTimelapseEvery` years (5): each system's
-owner, its rival and whether it is contested, the capitals, each system's stations and the wars on.
-`UI/HistoryTimelapse` plays the frames over `historyTimelapseSeconds` (30) on a `GalaxyMap` of the
-game's galaxy. Systems take their owner's colour, blended between frames. A contested system is
-ringed wide in its rival's colour, and the legend counts them. Capitals are ringed and war fronts
-drawn red. The year, the leading faction's era (from the annals), the largest factions and a ticker of
-the notable events go round the map. A click, Space, Enter or Escape skips to the present, and a
-second one ends it.
+New Game's loading screen is the history's timelapse, playing while the game is built. As soon as the
+galaxy is generated, `LTheoryRedux:beginHistory` starts the history (`Genesis:begin`) as a task of its
+own (`FrameScheduler`), beside the start's task that generates the star system's bodies: the two share
+the frame's budget, and neither stalls a frame. `Shared.History.Recorder` takes a frame every
+`historyTimelapseEvery` years (5) into a list the timelapse plays from as it fills: each system's owner,
+its rival and whether it is contested, the capitals, each system's stations and the wars on.
+`buildScene` waits for the history to end (`Genesis:finish`) before it seeds the system
+(`Genesis:seedFrom`) and the stations are placed.
 
-`LTheoryRedux:startGame` builds the galaxy, the star system, the player's ship and the history, then
-plays the timelapse while the game is paused and its handlers wait. The stations, the player's
-controller, the maps and the scenario (`finishStartGame`) follow when it is done. It plays only for
-a galaxy scenario started from New Game or `LTR_AUTOSTART`, with `historyTimelapse` on; test
-states and captures start straight away. `Testbeds/HistoryTimelapse` plays it on its own, and
-captures it.
+`UI/HistoryTimelapse` plays the frames over `historyTimelapseSeconds` (30) on the galaxy in the map's
+look: turning, hazy, its systems glowing in their owner's colour (blended between frames), a
+territory's links in its colour, contested systems ringed in their rival's, capitals marked, war fronts
+pulsing red. The map's panels go round it: the year and the leading faction's era over a timeline of
+the whole history (how much of it is written, how much has played), the largest factions, and the
+chronicle of the last decades' notable events. It never plays past the last frame written; until the
+annals are compiled at the end, the chronicle tells the turning points by their kind. A drag turns and
+tilts the galaxy; a click, Space, Enter or Escape skips to the present, and a second one begins.
+
+The loading page (`LoadingGame`) draws it in place of its still galaxy, under the page's own progress
+panel. At the present the view moves in on the start system and names it. Once the world is built, the
+page says it is ready and the timelapse plays on to the present (or until it is skipped); then the
+game begins (`finishStartGame`). New Game from the menu and `LTR_AUTOSTART` start this way; test states
+and captures start straight away, without one. `Testbeds/HistoryTimelapse` plays it on its own, its
+history written as it plays, and captures it (`LTHEORY_TIMELAPSE_SHOTS`). `Core/NewGameTest` with
+`LTHEORY_NEWGAME_TIMELAPSE=1` checks it plays while the system is generated and begins the game when
+skipped.
