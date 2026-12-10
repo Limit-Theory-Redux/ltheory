@@ -77,11 +77,11 @@ The sensor's elements show only where the player's ship has a sensor.
   another preset after that starts the profile over from it.
 - **No file:** the picked preset is used. Leaving Settings, or Save, writes the
   file.
-- **A broken file** (not TOML, another format, a version newer than the game's,
-  no usable mode): a warning is logged and the picked preset is used. On the
-  next save its text goes to `hud_backup.toml` before the file is replaced. A
-  file that can't be read as text is never replaced: move it away to save the
-  HUD again.
+- **A broken file** (not TOML, another format, no usable mode): a warning is
+  logged and the picked preset is used. On the next save its text goes to
+  `hud_backup.toml` before the file is replaced. A file that can't be read as
+  text, or that a newer game made (a version newer than the game's), is used
+  the same way but never replaced: move it away to save the HUD again.
 - **Elements the game doesn't know** are left out with a warning, and so is a
   second item for the same element. Numbers are kept within their ranges.
 - **What a file leaves out** comes from its preset: an item without a show (or
