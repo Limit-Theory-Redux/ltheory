@@ -4,6 +4,7 @@ local WorldEvents = require("Shared.Helpers.WorldEvents")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
+local Atlas = require("Modules.Discovery.Managers.Atlas")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 
 local Level = DiscoveryDefs.Level
@@ -58,29 +59,33 @@ function DiscoverySystem:start(game)
     self.rng = RNG.Create(game.seed or 1)
     ---@type GalaxyGraph|nil The game's galaxy: what charts of the systems round the player's outline
     self.galaxy = game.galaxy
-    if not Knowledge.loaded then
+    local loaded = Knowledge.loaded
+    if not loaded then
         local mode = game.scenario and game.scenario.knowledge
             or (game.newGame and GameState.gen.startKnowledge) or "everything"
         Knowledge:begin(mode, DiscoveryThings.home(game.playerShip, game.galaxySystem, model))
     end
-    self:takeUpSystem(game, model)
+    self:takeUpSystem(game, model, not loaded)
 end
 
 ---Takes up the live system (`game.galaxySystem`): whether anyone held it, its signals (placed once per
----visit, from the seed and the history) and its things.
+---visit, from the seed and the history), its things, and what the atlas knows of them (`Atlas:enter`;
+---a visit when the player arrived, not when a save brought them back).
 ---@param game { galaxySystem: integer|nil, seed: integer|nil, scenario: table|nil }
 ---@param model CivModel|nil
-function DiscoverySystem:takeUpSystem(game, model)
+---@param visit boolean
+function DiscoverySystem:takeUpSystem(game, model, visit)
     local civ = model and game.galaxySystem and model.systems[game.galaxySystem]
     -- A system with stations in it is held, whatever its history says.
     local stations = #require("Modules.Spawning.Systems.SpawnerSystem"):getStations()
     self.unheld = stations == 0 and (civ == nil or (civ.owner == nil and (civ.stations or 0) == 0))
     require("Modules.Discovery.Systems.SignalSystem"):start(game, model)
     self:refresh()
+    Atlas:enter(game.galaxySystem, self.things, visit)
 end
 
----Leaves the live system (a jump to another): its signals go, with what was known of it alone and
----the scan, resolve and survey under way in it.
+---Leaves the live system (a jump to another): its signals go, with its last scan and the scan,
+---resolve and survey under way in it; what was known of it stays in the atlas.
 function DiscoverySystem:leaveSystem()
     require("Modules.Discovery.Systems.SignalSystem"):clear()
     Knowledge:leaveSystem()
@@ -95,7 +100,7 @@ function DiscoverySystem:enterSystem(game)
     local model = require("Modules.History").Genesis.last
     model = model and model.model
     Knowledge:learn("system", game.galaxySystem, Level.Located, "passive", "system")
-    self:takeUpSystem(game, model)
+    self:takeUpSystem(game, model, true)
 end
 
 ---Forgets the game's discovery (it ended).
@@ -333,6 +338,7 @@ function DiscoverySystem:scan(ship)
         end
     end
     Knowledge:noteScan(counts)
+    Atlas:noteScanned()
     Log.Info("[Discovery] system scan: %d things in the system, %d newly found", #self.things, found)
     WorldEvents:report("SystemScanned", { found = found })
 end

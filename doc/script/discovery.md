@@ -16,7 +16,7 @@ keys it:
 
 | Space | Key | What |
 |---|---|---|
-| `entity` | the entity's id | stars, planets, moons, stations, zones without a carrier, signals |
+| `entity` | the entity's id | the live system's stars, planets, moons, stations, zones without a carrier, signals |
 | `field` | the ore field's index | ore fields |
 | `system` | the galaxy system's id | star systems of the galaxy |
 
@@ -28,6 +28,9 @@ A record holds its level, when and how it was learned (`start`, `passive`, `scan
 sold, and, while only heard, its search area (`fuzz`: an offset from the true place and a radius).
 `learn` only raises a level (a detection at the same level may narrow the search area) and reports
 `Discovered` (`space`, `key`, `entity`, `what`, `level`, `how`, `first`) when it does.
+
+Entity ids are made anew each time a system is built, so a record by entity id lasts only while its
+system is live: the atlas (below) keeps it across visits.
 
 | Level | The player has | Shown as |
 |---|---|---|
@@ -71,6 +74,49 @@ The HUD strip at the bottom left shows the scan's state, the counts and the surv
 progress; cards tell a first discovery, a located signal, an examined one (its log and credits) and
 a scan's result.
 
+## The atlas
+
+`Atlas` (a manager, one per game) keeps what the player knows of each galaxy system across visits.
+A system's lasting things are keyed by what its generation gives them again on every visit:
+
+| Thing | Atlas key |
+|---|---|
+| star, planet, moon | its kind and the order it was made in: `planet#3` |
+| station | its kind and generation seed: `station:Trade:12345` (a den, one a system: `station:Den`) |
+| lasting signal | the order it was placed in (`Signal.place`): `signal#2` |
+| ore field | its index: `field#1` |
+| zone the generation made | the order it was made in: `zone#1` |
+
+While a system is live, its atlas records are the very tables `Knowledge` keeps by entity id: a
+record made there is taken into the atlas as it is made (`adopt`). Entering a system (`enter`, from
+`DiscoverySystem:takeUpSystem`) keys its things and lays the atlas's records over the new entities;
+leaving it (`Knowledge:leaveSystem`) drops only the entity ids. A transient signal (a distress
+call) and a ship are not kept.
+
+Per system the atlas also keeps the visits (a load is not one), whether the system scan ran there,
+whether the player owns a star chart of it, the keys of the things counted in it (bodies, stations,
+lasting signals, fields, as last seen there) and the signals examined there. A signal placed again
+on a revisit is placed examined (`SignalSystem:place`), so it pays out once.
+
+| State | Meaning |
+|---|---|
+| unvisited | never entered (a star chart may be owned: "Charted") |
+| visited | entered |
+| scanned | entered, and the system scan ran there |
+| surveyed | everything counted is surveyed or better |
+
+**Progress** (`progressOf`) is the share of the counted things known: a located one counts half, a
+surveyed or mapped one whole. The tag (`tagOf`) reads "Unexplored", "Charted", "Explored 64%" or
+"Surveyed"; with discovery off there is none.
+
+**Star charts.** A cartographic agency sells star charts of the unvisited systems linked to the live
+one (`starcharts`). A chart (`Atlas:chart`) teaches where the system lies, and on arrival its bodies
+and stations, located (`bought`).
+
+**Shown.** The map draws a ring round each system (`doc/script/map.md`, *Exploration*), and tags the
+hovered and the selected system; the flight HUD's discovery strip ends in the live system's tag, how
+many of its things are known and a bar.
+
 ## Signals
 
 A signal (`Signal` component) is something to find in the open, with a kind, a place, a radius and
@@ -85,16 +131,18 @@ per game, from the seed and the history:
 
 A ship lost in the system calls for help: a **distress** signal that ends after a while
 (`DISTRESS_S`). Mapping a signal examines it: its credits are paid, its log is read and the place it
-points at is told. Reports `Examined`.
+points at is told. Reports `Examined`. The lasting signals are placed again on every visit, in the
+same order; the atlas keeps which were examined.
 
 ## Selling data: the Cartographic Agency
 
 Every record the player gathered themself (`passive`, `scan`, `resolve`, `survey`, `docked`) is
 worth its kind's price at its level, less what was already sold of it, more for a first discovery
 (`FirstBonus`): a signal, which no one else knows of, or anything surveyed in a system no one ever
-held. The docked **Cartographic Agency** screen sells it all (`DataSold`), buys charts (the
-system's bodies located, or its stations surveyed, or the outlines of the systems linked to the
-known ones) and lists the player's first discoveries.
+held. Data gathered in other systems sells too (the atlas keeps it). The docked **Cartographic
+Agency** screen sells it all (`DataSold`), buys charts (the system's bodies located, or its stations
+surveyed, the outlines of the systems linked to the known ones, or star charts of the unvisited
+systems linked to this one) and lists the player's first discoveries.
 
 ## Everywhere else
 
@@ -114,15 +162,23 @@ away from stops offering itself.
 
 ## Saving
 
-The module's `Save.lua` saves the signals as entities and the knowledge as the `discovery` section:
-the mode, the records (an entity by save reference, a field by index, a system by id), the last
-scan and whether the signals were placed. A save without the section loads with discovery off. A
-record of something the load does not bring back (a storm) is dropped.
+The module's `Save.lua` saves the signals as entities (with their placement index) and the
+knowledge as the `discovery` section: the mode, the records (an entity by save reference, a field by
+index, a system by id), the last scan, whether the signals were placed, and the atlas (each system's
+visits, scan, chart, counted keys, records by key and examined signals). A save without the section
+loads with discovery off. A record of something the load does not bring back (a storm) is dropped.
+A save from before the atlas takes the live system's records into it as the game starts, and counts
+the systems it arrived in as visited.
 
 ## Tests and the testbed
 
 - `Discovery/DiscoveryTest`: the start knowledge, the rules, the labels; passive detection; a scan;
   resolving a heard thing; surveying and examining a signal (its credits); a save and load.
+- `Discovery/AtlasTest`: a planet surveyed, a field located, the scan and a signal examined at home;
+  away, the atlas keeps them by key, no record is left by a dead entity id, home's data still sells,
+  star charts are bought; back home, the knowledge is on the new entities, the signal is still
+  examined and pays nothing again, the progress is the same; and all of it through a save and load.
+  `LTHEORY_ATLAS_SHOTS=<dir>` saves the flight HUD and the map's Exploration mode (rings, tags).
 - `Discovery/DiscoveryMissionsTest`: the query's gate and signal kind, the offers a find makes, an
   untaken offer lapsing out of range, a distress call going cold.
 - `Testbeds/Discovery`: the default scenario knowing only home, with F4 (a ship lost nearby: a
@@ -132,6 +188,6 @@ record of something the load does not bring back (a storm) is dropped.
 
 ## Not now
 
-Other star systems' bodies (only one system is live: the galaxy's systems are known as wholes);
-sensors on the player's ship (the Sensor Testbed's tiers); scanning probes and planetary detail;
+Other star systems' bodies before arriving (only one system is live: a star chart teaches them on
+arrival); sensors on the player's ship (the Sensor Testbed's tiers); scanning probes and planetary detail;
 selling data to factions with their own prices.

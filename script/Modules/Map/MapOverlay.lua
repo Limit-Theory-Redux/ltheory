@@ -10,6 +10,7 @@ local MapSystemInfo = require("Modules.Map.MapSystemInfo")
 local MissionRenderSystem = require("Modules.UI.Systems.MissionRenderSystem")
 local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
+local Atlas = require("Modules.Discovery.Managers.Atlas")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
@@ -136,7 +137,23 @@ function MapOverlay:addLabel(kind, ref, text, size, ax, ay, lx, ly, w, h, color,
     local l = list[n] or {}
     l.kind, l.ref, l.text, l.size, l.dx, l.dy, l.w, l.h = kind, ref, text, size, lx - ax, ly - ay, w, h
     l.color, l.alpha, l.face = color, alpha, face
+    l.tag = nil
     list[n] = l
+end
+
+-- An exploration tag's colour, by its system's state (`Atlas:stateOf`).
+local TAG_COLOR = { unvisited = C.Ink3, visited = C.Cyan, scanned = C.Cyan, surveyed = C.Gold }
+
+---Gives the label just added an exploration tag after its text: "Unexplored", "Explored 64%"...
+---@param system integer
+---@param textW number The label text's width
+function MapOverlay:tagLastLabel(system, textW)
+    local tag = Atlas:tagOf(system)
+    if not tag then return end
+    local l = self.labelList[#self.labelList]
+    local state, charted = Atlas:stateOf(system)
+    l.tag, l.tagDx = tag, textW + 8 * MapStyle.scale
+    l.tagColor = (state == "unvisited" and charted) and C.Warn or TAG_COLOR[state]
 end
 
 ---Draws the labels of the last layout at their anchors' places this frame.
@@ -154,7 +171,12 @@ function MapOverlay:drawLabels()
             local r = l.ref
             x, y = cam:project(r.x, plane + (r.y - plane) * hs, r.z)
         end
-        if x then MapStyle.text(l.text, l.size, x + l.dx, y + l.dy, l.w, l.h, l.color, l.alpha, l.face) end
+        if x then
+            MapStyle.text(l.text, l.size, x + l.dx, y + l.dy, l.w, l.h, l.color, l.alpha, l.face)
+            if l.tag then
+                MapStyle.text(l.tag, l.size - 2, x + l.dx + l.tagDx, y + l.dy + 1, l.w, l.h, l.tagColor, l.alpha, F.Medium)
+            end
+        end
     end
 end
 
@@ -239,7 +261,7 @@ function MapOverlay:draw(w, h)
     if fh > 0 then self:drawFlight(fx, fy, fw) end
     self:drawScale(w, h)
     self:drawMenu(w, h)
-    MapStyle.text("Scroll zoom    Right drag turn    Right click menu    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-6 modes    Q / E tabs    / search    X 2D / 3D    R view"
+    MapStyle.text("Scroll zoom    Right drag turn    Right click menu    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-7 modes    Q / E tabs    / search    X 2D / 3D    R view"
         .. (view.pilot and string.format("    %s autopilot    %s travel drive", ControlsHelp.keysOf(GeneralActions.AutoPilotToggle),
             ControlsHelp.keysOf(ShipActions.TravelDrive)) or ""),
         12, 0, h - 26 * k, w, 18 * k, C.Ink3, 0.9, F.Regular, 0.5)
@@ -349,12 +371,16 @@ function MapOverlay:drawGalaxyLabels(alpha)
         local face = strong and F.Semibold or F.Medium
         local lw, lh = widthOf(name, size, face) + 4, (size + 4) * k
         local lx, ly = x + 15 * k, y - lh * 0.5
-        if not self:place(lx, ly, lw, lh) and not strong then return false end
+        -- The hovered and the selected system's tag, after its name: how far it is explored.
+        local tagged = known and (i == hov or i == sel)
+        local tagW = tagged and widthOf(Atlas:tagOf(i) or "", size - 2, F.Medium) + 8 * k or 0
+        if not self:place(lx, ly, lw + tagW, lh) and not strong then return false end
         local depthA = Math.Clamp(1.25 - 0.3 * math.log(math.max(sc.d[i] / view.camera.dist, 1), 2), 0.35, 1)
         local p = (view.priority[i] or 1)
         local a = alpha * depthA * (strong and 1 or Math.Clamp(0.5 + p * 0.3, 0.5, 0.95))
         local c = (i == sel) and C.Cyan or (strong and C.Ink or C.Ink2)
         self:addLabel("system", i, name, size, x, y, lx, ly, lw + 40, lh, c, a, face)
+        if tagged then self:tagLastLabel(i, lw) end
         return true
     end
     -- The selection, the hovered, the player's system first, then by priority.

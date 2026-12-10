@@ -95,6 +95,8 @@ local MapActions = {
     Mode5 = ActionBinding({ label = "Map mode: Resources", group = "Map", keyboard = { Control.Single(Button.KeyboardKey5) } }),
     ---@type ActionBinding
     Mode6 = ActionBinding({ label = "Map mode: History", group = "Map", keyboard = { Control.Single(Button.KeyboardKey6) } }),
+    ---@type ActionBinding
+    Mode7 = ActionBinding({ label = "Map mode: Exploration", group = "Map", keyboard = { Control.Single(Button.KeyboardKey7) } }),
 
     ---@type ActionBinding
     RotateYaw = ActionBinding({

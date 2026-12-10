@@ -15,6 +15,30 @@ local function resetSystemStyle(out)
     out.rr, out.rg, out.rb, out.ra = 0, 0, 0, 0
 end
 
+-- The exploration ring round a system (`Atlas`), packed over its marker for the point shader (marker +
+-- 16 * code): code 0 is none, else 1 + style * 1001 + the progress in thousandths. Styles: 0 an empty
+-- track (unvisited), 1 visited, 2 charted (unvisited, a chart owned), 3 surveyed; 4 to 7 the same,
+-- faint. A mode that asks for it (`exploration`) shows every known system's ring at full strength;
+-- the others show the visited and charted ones', faint. None with discovery off.
+local function explorationCode(i, known, strong)
+    local Knowledge = require("Modules.Discovery.Managers.Knowledge")
+    if not known or not Knowledge:enabled() then return 0 end
+    local Atlas = require("Modules.Discovery.Managers.Atlas")
+    local state, charted = Atlas:stateOf(i)
+    local style, p
+    if state == "unvisited" then
+        if charted then style, p = 2, 1
+        elseif strong then style, p = 0, 0
+        else return 0 end
+    elseif state == "surveyed" then
+        style, p = 3, 1
+    else
+        style, p = 1, Atlas:progressOf(i) or 0
+    end
+    if not strong then style = style + 4 end
+    return 1 + style * 1001 + math.floor(Math.Clamp(p, 0, 1) * 1000 + 0.5)
+end
+
 local function resetLinkStyle(out)
     out.r, out.g, out.b, out.a = 0.45, 0.58, 0.78, 0.35
     out.width, out.flow, out.dash, out.pulse, out.gradient = 1.2, 0, 0, 0, 0
@@ -65,7 +89,8 @@ return function(MapView)
             buf[f], buf[f + 1], buf[f + 2], buf[f + 3] = d.px[i], d.py[i], d.pz[i], base
             buf[f + 4], buf[f + 5], buf[f + 6], buf[f + 7] = out.r, out.g, out.b, out.a
             buf[f + 8], buf[f + 9], buf[f + 10], buf[f + 11] = out.rr, out.rg, out.rb, out.ra
-            buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = out.size, out.haze, out.marker, out.pulse
+            local explored = explorationCode(i, known, mode.exploration == true)
+            buf[f + 12], buf[f + 13], buf[f + 14], buf[f + 15] = out.size, out.haze, out.marker + 16 * explored, out.pulse
             self.priority[i] = out.size * out.a + (out.marker == 1 and 1 or 0) + (out.ra > 0 and 0.4 or 0)
         end
         -- The route to the selected system, over the mode's links.

@@ -6,6 +6,7 @@ local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
+local Atlas = require("Modules.Discovery.Managers.Atlas")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 local Discovery = require("Modules.Discovery.Components")
 
@@ -18,7 +19,9 @@ local Level = DiscoveryDefs.Level
 ---   battlefields), a hidden cache or two, a beacon, and a faction's founding site;
 --- - while the game runs, a distress call where a ship is lost, which ends after a while.
 ---When the player maps a signal (`Discovered` at mapped) it is examined: what it holds is given (its
----credits paid, a place it points at told) and `Examined` is reported. A save keeps the signals.
+---credits paid, a place it points at told) and `Examined` is reported. A lasting signal is placed
+---again on every visit, in the same order: its placement index (`place`) is its key in the atlas,
+---which keeps whether it was examined, so it gives what it holds once. A save keeps the signals.
 ---@class SignalSystem
 local SignalSystem = Class("SignalSystem", function(self)
     self:registerVars()
@@ -125,6 +128,8 @@ function SignalSystem:place(seed, here, model)
     local year = model and model.year or 0
     local placed = {}
     local function put(name, spec)
+        spec.place = #placed + 1
+        spec.examined = Atlas:wasExamined(here, spec.place)
         placed[#placed + 1] = self:make(name, spec)
         return placed[#placed]
     end
@@ -246,6 +251,7 @@ function SignalSystem:examine(entity)
     local signal = Registry:hasEntity(entity) and entity:get(Discovery.Signal)
     if not signal or signal.examined then return end
     signal.examined = true
+    Atlas:noteExamined(Atlas.here, signal.place)
     local holds = signal.holds or {}
     if (holds.credits or 0) > 0 then
         local AccountManager = require("Modules.Economy.Managers.AccountManager")

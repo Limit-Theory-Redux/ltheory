@@ -154,6 +154,7 @@ The modes:
 | Security | safe green to lawless red, from danger, contest, war and the holder's fleet | war fronts pulsing | hostile ships red, friendly green |
 | Resources | the richest resource's colour, richness as size | dim | asteroid belts and fields by ore |
 | History | ruins, battlefields and fallen capitals the history left (`model.remnants`) | old war fronts | stations by age |
+| Exploration | by the atlas's state: unexplored dim, exploring brightening with progress, charted amber, surveyed gold | dim | the bodies still to survey stand out |
 
 ## What the player knows
 
@@ -170,6 +171,14 @@ there:
 - **The panels**: an uncharted system's panel says so and gives its distance; a located thing's
   panel says how well it is known and that flying close surveys it. The title line counts what the
   last scan found against what is known.
+
+- **Exploration**: a ring round each system shows how far it is explored (`Atlas`): a faint track,
+  the explored share drawn over it from the top, clockwise, in cyan; dashed amber when a star chart
+  of an unvisited system is owned; whole and gold once surveyed. The Exploration mode (`exploration`
+  flag) shows every known system's ring, an unvisited one's an empty track; the other modes show
+  the visited and charted ones', faint. The ring rides on the point's marker in the style texture
+  (`MapBuffer`). The hovered and the selected system's label carries its tag ("Unexplored",
+  "Charted", "Explored 64%", "Surveyed").
 
 The map scans its bodies again when the player's knowledge changes (`Knowledge.version`).
 
@@ -239,7 +248,7 @@ again when the map scans its bodies, not every frame.
 | right drag | turn and tilt |
 | middle drag, WASD | pan |
 | left click | select; double click flies to it (into the system if it is the player's) |
-| 1–6, or the mode rail | map mode |
+| 1–7, or the mode rail | map mode |
 | a legend entry | filter by it (again: clear) |
 | / | search by name; Enter flies to the best match, Escape leaves the search |
 | X, or 2D / 3D | flatten the map, or raise it into 3D |
