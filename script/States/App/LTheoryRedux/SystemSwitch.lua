@@ -368,11 +368,13 @@ return function(LimitTheoryRedux)
     end
 
     --- The entities that are the game's, not the system's: the player, the ship they fly with its
-    --- parts, its crew, the player's missions (running and done; one whose roles stay behind ends as
-    --- its kind says when they are checked again), and the cameras the camera manager holds (the
-    --- player's views and the map's, which their owners keep across systems). A jump keeps them.
+    --- parts and its cargo, its crew, the player's missions (running and done; one whose roles stay
+    --- behind ends as its kind says when they are checked again), and the cameras the camera manager
+    --- holds (the player's views and the map's, which their owners keep across systems). A jump keeps
+    --- them.
     ---@return table<integer, boolean> ids
     function LimitTheoryRedux:gameEntities()
+        local Economy = require('Modules.Economy.Components')
         local keep = {}
         local function withChildren(entity)
             if not entity or keep[entity.id] or not Registry:hasEntity(entity) then return end
@@ -380,6 +382,14 @@ return function(LimitTheoryRedux)
             local children = entity:get(CoreComponents.Children)
             if children then
                 for child in children:iterChildren() do withChildren(child) end
+            end
+            -- Its cargo: the stacks are entities of their own, not its children (cargo taken on in
+            -- the system, ore mined there, is younger than the system).
+            local inventory = entity:get(Economy.Inventory)
+            if inventory then
+                for _, stacks in pairs(inventory:getInventory()) do
+                    for _, stack in pairs(stacks) do withChildren(stack) end
+                end
             end
         end
         withChildren(PlayerManager:getPlayer())
