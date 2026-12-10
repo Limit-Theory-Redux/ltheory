@@ -54,8 +54,6 @@ function DroneSystem:registerVars()
     -- A drone this far past its bay's range from the carrier (metres) breaks off.
     self.leashM = 15000
     self.now = 0
-    ---@type Entity[] Orders cancelled, released once they have ended
-    self.cancelled = {}
     self.serial = 0
 end
 
@@ -66,14 +64,6 @@ end
 ---@param e EventData
 function DroneSystem:onPreSim(e)
     self:update(e:deltaTime())
-end
-
----@param id integer|nil
----@return Entity|nil
-local function alive(id)
-    if not id then return nil end
-    local entity = Entity(id)
-    return Registry:hasEntity(entity) and entity or nil
 end
 
 ---@param entity Entity
@@ -97,7 +87,6 @@ end
 ---@param dt number
 function DroneSystem:update(dt)
     self.now = self.now + (dt or 0)
-    self:releaseCancelled()
     local spawner = require("Modules.Spawning.Systems.SpawnerSystem")
     self.constructs = spawner.constructs
     self.weaponCombat = spawner.hooks and spawner.hooks.weaponCombat
@@ -199,7 +188,7 @@ end
 ---@param bay DroneBayComponent
 function DroneSystem:recallAll(bay)
     for i = #bay.out, 1, -1 do
-        local drone = alive(bay.out[i])
+        local drone = Registry:alive(bay.out[i])
         local component = drone and drone:get(DroneComponents.Drone)
         if component then self:removeDrone(drone, component, true) end
     end
@@ -283,28 +272,12 @@ end
 
 -- Drones ------------------------------------------------------------------------------------------
 
-function DroneSystem:releaseCancelled()
-    local waiting = {}
-    for _, order in ipairs(self.cancelled) do
-        if Registry:hasEntity(order) then
-            if order:get(Nav.Components.OrderStatus):hasEnded() then Nav.release(order) else waiting[#waiting + 1] = order end
-        end
-    end
-    self.cancelled = waiting
-end
-
 ---Ends the drone's order (released once it has ended).
 ---@param component DroneComponent
 function DroneSystem:dropOrder(component)
     local order = component.order
     component.order, component.orderFor = nil, nil
-    if not order or not Registry:hasEntity(order) then return end
-    if order:get(Nav.Components.OrderStatus):hasEnded() then
-        Nav.release(order)
-    else
-        Nav.cancel(order)
-        self.cancelled[#self.cancelled + 1] = order
-    end
+    Nav.cancelAndRelease(order)
 end
 
 ---Gives the drone an order for `key` (its state and target), unless it flies one for it already.
@@ -323,7 +296,7 @@ end
 ---@param docked boolean
 function DroneSystem:removeDrone(drone, component, docked)
     self:dropOrder(component)
-    local carrier = alive(component.carrierId)
+    local carrier = Registry:alive(component.carrierId)
     local bay = carrier and carrier:get(DroneComponents.DroneBay)
     if bay then
         for i = #bay.out, 1, -1 do
@@ -355,12 +328,12 @@ function DroneSystem:updateDrone(drone, component)
     component.nextThinkAt = now + self.droneThinkS * (0.8 + 0.4 * ((drone.id * 2654435761) % 1000) / 1000)
 
     local kind = DroneKinds[component.kind]
-    local carrier = alive(component.carrierId)
+    local carrier = Registry:alive(component.carrierId)
     local bay = carrier and active(carrier) and carrier:get(DroneComponents.DroneBay)
     local pos = body:getPos()
 
     -- What to engage: its pick among the bay's targets (by its slot), else, carrier lost, its own.
-    local target = alive(component.targetId)
+    local target = Registry:alive(component.targetId)
     if target and (destroyed(target) or not bodyOf(target)) then target = nil end
     if bay then
         local leash = (bay.rangeM + self.leashM) * M
@@ -371,7 +344,7 @@ function DroneSystem:updateDrone(drone, component)
             if dx * dx + dy * dy + dz * dz > leash * leash then target = nil end
         end
         if not target and #bay.targets > 0 then
-            target = alive(bay.targets[component.slot % #bay.targets + 1])
+            target = Registry:alive(bay.targets[component.slot % #bay.targets + 1])
             if target and destroyed(target) then target = nil end
         end
         if not target and bay.quietSince and now - bay.quietSince >= bay.quietS then
