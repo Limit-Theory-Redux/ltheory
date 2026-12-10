@@ -221,8 +221,8 @@ pass descriptors, and makes them again when the screen's aspect changes them.
 | `Fog.fill` | `light/fog_fill` | `media`, `haze` (RGBA16F, one of two pairs) | Per froxel: the clouds' and storms' light and everyone's extinction, the haze's own extinction and its share lit by the star and by the nebula |
 | `Fog.segment` | `light/fog_segment` | `segment`, `segmentHaze` | Accumulated within each row of tiles (8 slices) |
 | `Fog.integrate` | `light/fog_integrate` | `fog` (RGBA16F), `sky` (RG16F) | The rows chained from the eye; the haze lit per view ray. `fog` is what `setFogGrid` binds |
-| `Fog.detail` | `light/fog_detail` | `dsBuffer0` (¼ resolution per axis) | Per pixel, the nebulae's and storms' detail the grid can't hold (their gas marched at the pixel's size and at the froxel's, the difference), and the backdrop's terms from `sky`, with the distance it lies at (`dist`, R32F) |
-| `Fog.detailResolve` | `light/fog_detail_resolve` | the detail's history (RGBA16F, one of two, ¼ resolution) | The detail blended with the frames before (reprojected at its distance, kept within this frame's 3x3 neighbourhood): what the composite reads |
+| `Fog.detail` | `light/fog_detail` | its own `march` target (the quality's `detailScale` per axis; with `detailSparse` half that, one pixel of each 2x2 a frame) | Per pixel, the nebulae's and storms' detail the grid can't hold (their gas marched at the pixel's size and at the froxel's, the difference), and the backdrop's terms from `sky`, with the distance it lies at (`dist`, R32F) |
+| `Fog.detailResolve` | `light/fog_detail_resolve` | the detail's history (RGBA16F, one of two, at `detailScale`) | The detail blended with the frames before (reprojected at its distance, kept within this frame's 3x3 neighbourhood; marched sparsely, the three pixels of each 2x2 not marched keep their history): what the composite reads |
 
 - **Inputs.** `light/fog_fill`'s `Params` carry the star's light and direction,
   where the eye sits in the noise volume at the haze's and the nebulae's scales

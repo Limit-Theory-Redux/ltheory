@@ -14,9 +14,9 @@ local meta = {
 ---@field visible boolean
 ---@field align table<AlignHorizontal, AlignVertical>
 ---@field childrenAlign table<AlignHorizontal, AlignVertical>
----@field width number|string|nil `"fill"` (the default: the parent's width), `"fit"` (as wide as the contents), a number of pixels (fixed), or a percentage of the parent's width such as `"50%"`
+---@field width number|string|nil `"fill"` (default: the parent's width), `"fit"` (the contents'), pixels or `"50%"`
 ---@field height number|string|nil the same for the height
----@field scale number|nil a UI scale for the container and everything in it (Gui:setScale): their sizes, paddings, margins and font sizes are design pixels, this many screen pixels each
+---@field scale number|nil a UI scale for it and its contents (Gui:setScale): screen pixels per design pixel
 ---@field widthInLayout number
 ---@field heightInLayout number
 ---@field padding { paddingX: number, paddingY: number }|nil
@@ -29,12 +29,13 @@ local meta = {
 ---@field showContainer boolean
 
 ---@class UIComponentContainerConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean|nil
 ---@field align table<AlignHorizontal, AlignVertical>
 ---@field childrenAlign table<AlignHorizontal, AlignVertical>
----@field width number|string|nil `"fill"` (the default: the parent's width), `"fit"` (as wide as the contents), a number of pixels (fixed), or a percentage of the parent's width such as `"50%"`
+---@field width number|string|nil `"fill"` (default: the parent's width), `"fit"` (the contents'), pixels or `"50%"`
 ---@field height number|string|nil the same for the height
----@field scale number|nil a UI scale for the container and everything in it (Gui:setScale): their sizes, paddings, margins and font sizes are design pixels, this many screen pixels each
+---@field scale number|nil a UI scale for it and its contents (Gui:setScale): screen pixels per design pixel
 ---@field widthInLayout number
 ---@field heightInLayout number
 ---@field padding { paddingX: number, paddingY: number }|nil
@@ -66,7 +67,8 @@ local function sizeOf(size, name)
 
     local percent = type(size) == "string" and tonumber(size:match("^%s*([%d%.]+)%s*%%%s*$"))
     if not percent then
-        error(string.format('UIComponent.Container: %s must be "fill", "fit", a number of pixels or a percentage such as "50%%", not %s',
+        error(string.format('UIComponent.Container: %s must be "fill", "fit", a number of pixels'
+            .. ' or a percentage such as "50%%", not %s',
             name, tostring(size)))
     end
     return "percent", percent
@@ -82,6 +84,7 @@ function Container:new(args)
 
     local newContainer = {}
     newContainer.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         childrenAlign = args.childrenAlign or { AlignHorizontal.Default, AlignVertical.Default },
@@ -99,7 +102,8 @@ function Container:new(args)
             background = args.color and args.color.background
         },
         showContainer = args.showContainer or function() return GameState.debug.metricsEnabled end,
-        showContainerColor = Color((math.random() + math.random(50, 99)) / 100, (math.random() + math.random(50, 99)) / 100, (math.random() + math.random(50, 99)) / 100, .4)
+        showContainerColor = Color((math.random() + math.random(50, 99)) / 100,
+            (math.random() + math.random(50, 99)) / 100, (math.random() + math.random(50, 99)) / 100, .4)
     }
 
     newContainer.render = function(self)

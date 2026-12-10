@@ -1,5 +1,5 @@
 -- The quick switcher for the HUD's modes (see HudProfile). Hold the HUD modes
--- key (H, `GeneralActions.HudModes`) and a wheel of the modes on the switcher
+-- key (X, `GeneralActions.HudModes`) and a wheel of the modes on the switcher
 -- opens round the reticle: move the mouse toward one and let go, or press its
 -- number while the wheel is open, to put it in use. Let go in the middle to
 -- keep the mode as it is. A tap of the key goes back to the mode before. The
@@ -27,7 +27,6 @@
 local HudModeIcons = require("UI.HmGui.Components.Hud.HudModeIcons")
 local HudPainter = require("UI.HmGui.Components.Hud.Sensor.HudPainter")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
-local ApplicationBindings = require("States.ApplicationBindings")
 
 local HudModeSwitcher = {}
 
@@ -210,9 +209,7 @@ function HudModeSwitcher.new(args)
         end
     end
 
-    --- Reads the key, the mouse and the number keys for this frame. The key
-    --- with Ctrl held is time acceleration's (ApplicationBindings.timeAccelDown),
-    --- not the switcher's.
+    --- Reads the key, the mouse and the number keys for this frame.
     function switcher:input()
         clock = clock or TimeStamp.Now()
         local now = clock:getElapsed()
@@ -228,7 +225,7 @@ function HudModeSwitcher.new(args)
                 if Input:isPressed(key) then number = i end
             end
         end
-        self:update(dt, binding:isDown() and not ApplicationBindings.ctrlDown(), delta.x / s, delta.y / s, number)
+        self:update(dt, binding:isDown(), delta.x / s, delta.y / s, number)
     end
 
     -- Drawing, at 1080p places through the painter.

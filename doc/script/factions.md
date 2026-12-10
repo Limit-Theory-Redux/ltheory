@@ -54,8 +54,10 @@ team that is no faction's is an enemy of every other team as before.
     all it holds at a higher share. The fence pays from its own account, so a raid makes no
     credits; a raider whose faction has no den keeps its loot.
 - The ships patrolling one station fly its route as a **wing** ([Formations](formations.md)): the
-  ship whose captain is most senior (patrol experience counting double) leads and flies the route of
-  16 points; later guards take the first slot behind a less senior one. An engagement is a Combat
+  largest hull leads (a capital ship before a frigate before a fighter), and among hulls of one size
+  the ship whose captain is most senior (patrol experience counting double); it flies the route of
+  16 points, and later guards take the first slot behind a smaller hull or a less senior captain. A
+  [battle group](projects.md#battle-groups) flies as a wing of its own. An engagement is a Combat
   order, which takes a wingman out of its slot; it takes its slot again when the fight ends. A
   wingman whose leader leaves leads in its place.
 
@@ -65,3 +67,30 @@ The plan for danger beyond the stations, the kinds of security job and the facti
 [security](security.md).
 
 `Testbeds/Factions` shows it: a trading guild with haulers and fighters, marauders near its lane.
+
+## War fronts
+
+The [history](history.md) says who is at war. The system the player is in is on a **front** where a
+faction holding stations there is at war with the owner of a linked system, a gate between them.
+`WarFrontSystem` finds the fronts each time the player enters a system, after its factions and gates
+are in the scene (`materializeGates`), and fights them live:
+
+- The enemy is the neighbour's owner. Its live faction is the one already here when it holds stations
+  in the system; otherwise it is made as a **visitor** (`SpawnedFaction.visiting`) that keeps no fleet
+  of its own here. Its relations to the factions here are the history's (`Seeder.disposition`), so
+  war is hostility and the weapons, `CombatAgentSystem` and the threat board need nothing more.
+- It sends **strike wings** through the gate (`WarWaveDefs`): a raid of fighters first, then strikes
+  a frigate leads, and every fourth wave a line group a battleship leads. The first comes
+  `firstWaveS` after the player arrives, then one each `waveIntervalS` (give or take `waveJitter`),
+  while fewer than `maxAttackers` of the enemy's ships are in the scene. A wing comes out a few mouth
+  radii in front of the gate and patrols round the defenders' station nearest the gate as one wing
+  (`wingKey`), fighting whatever hostile it meets; its ships are not economic agents.
+- The defenders answer as to any attack: hits make hotspots and threat, and the Secure, Guard and
+  Destroy projects send their ships. They also go on a **war footing** (`SpawnedFaction.warFooting`):
+  their [battle group](projects.md#battle-groups) needs no defense budget, and a one-time war chest
+  pays for its ships.
+- Each wave is a `WarStrike` world event; the HUD shows it as a card.
+
+Nothing of it is saved: entering a system again (a load too) finds its fronts anew.
+
+`Testbeds/WarFront` jumps a Galaxy game to the nearest front and checks the wing comes and fights.

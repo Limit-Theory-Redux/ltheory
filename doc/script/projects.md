@@ -55,6 +55,7 @@ reach it, each with what it needs and what it costs. The first set:
 | **Acquire** | item, quantity, delivered to an owner's hold or station | the quantity is held | as Supply (it is Supply to the owner's place) |
 | **Build ship** | a hull and role, at a shipyard | the ship exists, crewed | order at a shipyard (price); or Supply its parts to the owner's shipyard |
 | **Fleet** | a role and a count | never by itself: it keeps the count (standing) | Build ship, one at a time |
+| **Battle group** | a station and a group (`BattleGroupDefs`) | never by itself: it keeps the group (standing) | muster: assign the owner's free ships of its kinds, Build ship for the rest, one at a time |
 | **Secure** | an area (a station or a hotspot) | its danger below a level for a while | own fighters (assign), hire (post a sweep / defense contract) |
 | **Escort** | a ship and its route | the ship arrives (a ship with no captain's job, the player's: a set time) | own fighter, hire (escort contract) |
 | **Destroy** | a ship or a station | it is gone | own fighters, hire (a destroy contract with an escrowed bounty) |
@@ -138,6 +139,40 @@ station only), **Mine** (Supply: the owner's miners mine it: the contract pays o
 station, own ships only) and **OwnFighters** (Secure: the contract kept to the owner's armed ships).
 Each gives way to hiring after `ownGiveUpS` with no progress. A cautious owner (its person's caution
 over 0.5) tries the hiring methods first (`ProjectMethods.ordered`).
+
+### Battle groups
+
+A battle group is a logical fleet: ships of several hull sizes that work together, assigned to one
+standing **BattleGroup** project (`ProjectDefs`) that keeps them at a station. Its makeup is data
+(`Shared/Definitions/BattleGroupDefs.lua`); the line group is a battleship, two frigates and four
+fighters. Its one method, **MusterGroup**, at the project's pace:
+
+- counts the group's ships by kind: the owner's ships whose captains are assigned to the project
+  (`EconomyAgentComponent.projectId`);
+- assigns the owner's free ships (assigned to no open project) of the kinds it is short of;
+- orders one ship at a time of the first kind still short (a Build ship sub-project funded by the
+  owner); a ship bought for it starts assigned to it (`keepsShips`).
+
+It posts no contract. A captain assigned to an open group takes no job from the planner: when idle,
+it guards the group's station (a patrol with no pay, renewed while the group stands), and the
+group's ships fly one wing of their own, the largest hull leading
+([Factions](factions.md)). The project fails when its station is gone; when it ends, its captains
+are free and think again. One project, a few counts each step, and no planning per ship keep it
+cheap at any number of ships.
+
+Larger hulls take more of the shipyard: a ship kind takes `hullCost` hulls (a battleship 8, a frigate
+3, the rest 1), priced and bought together. A kind's defense `upkeep` is in fighters' (a battleship
+10, a frigate 4). A faction keeps a battle group (`SpawnerSystem:keepBattleGroup`, the kind in
+`battleGroup`) at its best earning station while its defense budget pays the group's upkeep (22
+fighters' for the line group); the rest of the budget keeps fighters beside it, and it gives the
+group up when the budget falls under half of that. A young economy's factions earn far less (a
+fraction of a fighter to a few), so in peace groups come only with the wealth of a large economy. A
+faction at war on a [front](factions.md#war-fronts) in the system keeps one whatever it earns (its
+war footing), and a one-time war chest pays for the group's ships.
+
+`Testbeds/BattleGroup` has a faction keep a line group (its budget taken as paying for it, the
+shipyard kept stocked), checks that the group musters and flies as one wing the battleship leads,
+and saves two screenshots (`LTHEORY_GROUP_SHOTS`).
 
 4. **Secure**, **Guard**, **Escort** and **Destroy** on the same structure, taking over the security
    jobs' posting (`SecurityProjectSystem` opens them, the job board lists their contracts). Done:

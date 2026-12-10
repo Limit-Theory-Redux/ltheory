@@ -1,4 +1,5 @@
 local HistoryTimelapse = require("UI.HistoryTimelapse")
+local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 
 -- What the map knows of the galaxy (doc/script/map.md), read by the map modes: the galaxy
 -- (`GalaxyGraph`), the history's model as it stood when the game began (`CivModel`: owners, holdings,
@@ -54,6 +55,51 @@ function MapData:nameOf(i, s)
     local cluster = s.cluster and self.graph.clusters[s.cluster]
     if cluster and cluster.name then return string.format("%s %d", cluster.name, i) end
     return string.format("System %d", i)
+end
+
+---How well the player knows system `i` (`Knowledge`): mapped with discovery off.
+---@return integer A `DiscoveryDefs.Level`
+function MapData:knownLevel(i)
+    return require("Modules.Discovery.Managers.Knowledge"):levelOf("system", i)
+end
+
+---Whether the player knows system `i`: where it is, its name and its links.
+function MapData:known(i)
+    return self:knownLevel(i) >= DiscoveryDefs.Level.Located
+end
+
+---Whether link `j` shows: one of its ends is known.
+function MapData:linkKnown(j)
+    local l = self.graph.links[j]
+    return self:known(l.a) or self:known(l.b)
+end
+
+---A system's name as the player knows it: its own, or "Unknown star".
+function MapData:label(i)
+    return self:known(i) and self.names[i] or "Unknown star"
+end
+
+---How far system `i` lies from the player's (light years).
+function MapData:distanceFromHere(i)
+    local h = self.here
+    if not h then return nil end
+    return math.sqrt((self.px[i] - self.px[h]) ^ 2 + (self.py[i] - self.py[h]) ^ 2 + (self.pz[i] - self.pz[h]) ^ 2)
+end
+
+---What the history left in system `i` that the player knows of: a charted (surveyed) system's, and
+---the player's own once one of its remnants' signals is located; nil otherwise.
+function MapData:remnantsOf(i)
+    local r = self.remnants[i]
+    if not r then return nil end
+    if self:knownLevel(i) >= DiscoveryDefs.Level.Surveyed then return r end
+    if i == self.here then
+        local Knowledge = require("Modules.Discovery.Managers.Knowledge")
+        local Signal = require("Modules.Discovery.Components").Signal
+        for entity, signal in require("Core.ECS.Registry"):view(Signal) do
+            if signal.year and Knowledge:levelOf("entity", entity.id) >= DiscoveryDefs.Level.Located then return r end
+        end
+    end
+    return nil
 end
 
 ---The history's record of a system, or nil.

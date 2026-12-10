@@ -8,6 +8,14 @@
    this frame holds round the pixel (its 3x3 neighbourhood), so a still view
    converges to a smooth one and a moving one doesn't smear.
 
+   Marched sparsely (`sparse.z`), light/fog_detail covers each 2x2 of this pass's
+   pixels with one of its own, marched through one of the four (`sparse.xy`), a
+   different one each frame. That one blends the new sample with its history as
+   above; the other three keep their reprojected history, kept within what the
+   march holds round the block (its 3x3 texels), and take the block's sample where
+   they have none. Over four frames each pixel is marched through its own ray: the
+   detail at this pass's resolution, for the march's cost.
+
    outColor: light/fog_detail's outColor, accumulated
 ----------------------------------------------------------------------------- */
 
@@ -20,6 +28,7 @@ layout(std140) uniform Params {
     // xyz the eye's move since (world units); w how much of the history to keep (0: none)
     vec4 prevViewProj[4];
     vec4 eyeMove;
+    vec4 sparse;   // xy the pixel of each 2x2 marched this frame (0 or 1 each), z 1 marching sparsely
 };
 
 #group 3
@@ -29,7 +38,10 @@ uniform sampler2D texHistory; // this pass's result the frame before
 
 void main() {
   ivec2 size = textureSize(texCurrent, 0);
-  ivec2 px = clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1);
+  bool sparseMarch = sparse.z > 0.0;
+  ivec2 outPx = ivec2(gl_FragCoord.xy);
+  ivec2 px = clamp(sparseMarch ? outPx / 2 : outPx, ivec2(0), size - 1);
+  bool marched = !sparseMarch || all(equal(outPx % ivec2(2), ivec2(sparse.xy)));
   vec4 current = texelFetch(texCurrent, px, 0);
   outColor = current;
   if (eyeMove.w <= 0.0) return;
@@ -45,7 +57,7 @@ void main() {
   // A history that isn't a number (NaN fails x == x) is dropped: blended in, it would stay forever.
   if (!all(equal(history, history))) return;
 
-  // Kept within what this frame holds round the pixel
+  // Kept within what this frame holds round the pixel (sparsely: round its block)
   vec4 lo = current, hi = current;
   for (int y = -1; y <= 1; y++) {
     for (int x = -1; x <= 1; x++) {
@@ -54,5 +66,6 @@ void main() {
       hi = max(hi, n);
     }
   }
-  outColor = mix(current, clamp(history, lo, hi), eyeMove.w);
+  history = clamp(history, lo, hi);
+  outColor = marched ? mix(current, history, eyeMove.w) : history;
 }

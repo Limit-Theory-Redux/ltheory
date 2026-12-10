@@ -204,6 +204,11 @@ function Renderer:setCamera(view, proj, starDir) end
 ---@param strength number
 function Renderer:setSpaceHaze(strength) end
 
+-- Keep the driver's compiled pipelines in `dir` (the user's files), read back at the next start:
+-- where the backend has such a cache (Vulkan's); nothing on the others (Metal keeps its own).
+---@param dir string
+function Renderer:setPipelineCacheDir(dir) end
+
 -- Set the star's light colour the shaders read (the haze's glow on what
 -- is drawn after the lighting composite: rings, atmospheres) for the
 -- passes that begin from now on (and the open pass).

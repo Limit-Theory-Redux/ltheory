@@ -235,8 +235,8 @@ local function modesPage(resetButton)
     rows[#rows + 1] = UIComponent.MenuCheckbox {
         x = MODE_ROW.switcher, y = MODE_ROW.y,
         toolTip = function()
-            return HudProfile.canBeOnSwitcher(hudMode()) and "On the quick switcher: hold H in flight for a "
-                .. "wheel of its modes, or tap H for the mode before."
+            return HudProfile.canBeOnSwitcher(hudMode()) and "On the quick switcher: hold X in flight for a "
+                .. "wheel of its modes, or tap X for the mode before."
                 or "The quick switcher holds " .. HudProfile.MAX_SWITCHER .. " modes: take one off it first."
         end,
         enabled = function() return HudProfile.canBeOnSwitcher(hudMode()) end,
@@ -437,7 +437,7 @@ local function switchingPage(resetButton)
     }
     rows[#rows + 1] = UIComponent.MenuLabel {
         x = COLUMNS.element, y = 900, h = 30, size = 19, font = "regular", color = C.dim,
-        text = "Hold H in flight: Auto is the wheel's first slot and gives the mode back to the rules."
+        text = "Hold X in flight: Auto is the wheel's first slot and gives the mode back to the rules."
     }
     rows[#rows + 1] = resetButton
     return rows

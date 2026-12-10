@@ -136,10 +136,7 @@ end
 ---@param itemId integer
 ---@return string
 local function itemName(itemId)
-    local definition = Items:getDefinition(itemId)
-    if not definition then return tostring(itemId) end
-    local spaced = definition.name:gsub("(%l)(%u)", "%1 %2"):gsub(",(%S)", ", %1")
-    return spaced
+    return Items:displayName(itemId)
 end
 
 ---@param id integer|nil
@@ -342,8 +339,8 @@ function PlayerTrade:buy(station, itemId, quantity)
     return bought, spent
 end
 
----Sells up to `quantity` of an item at the station's best bid, with a haul contract's fee on top
----where one covers it. Returns what was sold and earned (the fee included).
+---Sells up to `quantity` of an item at the station's best bid, with a haul or recovery contract's
+---fee on top where one covers it. Returns what was sold and earned (the fee included).
 ---@param station Entity
 ---@param itemId integer
 ---@param quantity integer
@@ -355,7 +352,7 @@ function PlayerTrade:sell(station, itemId, quantity)
     if not quote.bestBid then return 0, 0 end
     local held = InventoryManager:count(ship:get(Economy.Inventory), itemId)
     local sold, earned = MarketplaceSystem:sellNow(station, ship, itemId, math.min(quantity, held), quote.bestBid)
-    local fee = ProjectMethods.payHaul(ship, station.id, itemId, sold)
+    local fee = ProjectMethods.payHaul(ship, station.id, itemId, sold) + ProjectMethods.payRecover(ship, station.id, itemId, sold)
     if sold > 0 then Log.Info("Player: sold %d %s for %d (contract fee %d)", sold, itemName(itemId), earned, fee) end
     return sold, earned + fee
 end

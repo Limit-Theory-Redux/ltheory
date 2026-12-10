@@ -10,6 +10,7 @@ local Salvage = require("Modules.Salvage.Components")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local DebrisFieldSystem = require("Modules.Salvage.Systems.DebrisFieldSystem")
 local Items = require("Shared.Registries.Items")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
 
 -- A lost ship's parts that may come through its loss, salvaged from its wreck with its cargo (the
 -- shipyards build hulls from them): the chance each one does, for a hull left whole and one that
@@ -66,7 +67,7 @@ end
 
 ---Destroys every wreck (and its hulk) and forgets the scene.
 function WreckSystem:clear()
-    for _, wreck in ipairs(self.wrecks) do self:remove(wreck) end
+    for _, wreck in ipairs(self.wrecks) do self:remove(wreck, "cleared") end
     self.wrecks, self.hulks, self.constructs = {}, {}, nil
     -- The deaths under way and all they left round the scene go with it.
     require("Modules.Salvage.Systems.DestructionSystem"):clear()
@@ -102,15 +103,17 @@ function WreckSystem:wreck(spec)
             cargo = cargo, integrity = kind.wreckIntegrity }),
         Presence.Components.VirtualBody(spec.position, spec.velocity, spec.rotation, self.drag),
         Presence.Components.Presence("wreck", "virtual"))
+    if spec.record then wreck:add(Salvage.WreckLog(spec.record)) end
     if spec.field then DebrisFieldSystem:adopt(spec.field, wreck) end
     self.wrecks[#self.wrecks + 1] = wreck
-    while #self.wrecks > self.maxWrecks do self:remove(table.remove(self.wrecks, 1)) end
+    while #self.wrecks > self.maxWrecks do self:remove(table.remove(self.wrecks, 1), "aged") end
     -- Left in view: its hulk (or field) is there at once, where the ship was.
     Presence.System:materializeIfSeen(wreck)
     -- Not in view: a field built when its hull broke up is taken down again (presence only takes
     -- down what it built), and built anew when its wreck is seen.
     if spec.field and not Presence.System:bodyOf(wreck) then DebrisFieldSystem:takeDown(spec.field) end
     Log.Debug("[Wreck] %s left at (%.2f, %.2f, %.2f)", name, spec.position.x, spec.position.y, spec.position.z)
+    if spec.record then WorldEvents:report("WreckMade", { wreck = wreck, record = spec.record }) end
     return wreck
 end
 
@@ -182,8 +185,9 @@ end
 
 ---Destroys a wreck and its hulk.
 ---@param wreck Entity
-function WreckSystem:remove(wreck)
+function WreckSystem:remove(wreck, why)
     if not Registry:hasEntity(wreck) then return end
+    WorldEvents:report("WreckGone", { wreck = wreck, why = why or "cleared" })
     Presence.System:forget(wreck)
     self:takeDownHulk(wreck)
     local field = wreck:get(Salvage.Wreck):getField()
@@ -217,7 +221,7 @@ function WreckSystem:update()
             end
             if data:getIntegrity() <= 0 or data:isEmpty() then
                 Log.Debug("[Wreck] %s is gone (%s)", data:getName(), data:getIntegrity() <= 0 and "broken up" or "salvaged")
-                self:remove(wreck)
+                self:remove(wreck, data:getIntegrity() <= 0 and "broken" or "emptied")
             else
                 kept[#kept + 1] = wreck
             end

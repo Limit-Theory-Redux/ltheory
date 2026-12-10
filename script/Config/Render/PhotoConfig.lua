@@ -8,12 +8,25 @@ Config.render.photo = {
         maxBlur   = 18,  -- the most blur, pixels of the screen
         nearScale = 1.0, -- in front of the focus: the lens's own (1)
         apertureMax = 40,
+        -- The focus slider's range, metres (its far end focuses at infinity)
+        focusMin = 1,
+        focusMax = 1e8,
     },
     grainSize = 1.6,       -- film grain size, pixels of the screen
-    -- Letterbox aspect ratios to cycle through (0 = none)
-    letterboxes = { 0, 1.85, 2.39 },
-    -- Colour grades to cycle through (Enums.ColorGrades; nil = the Graphics setting's)
-    grades = { "Setting", "Cinematic", "Space", "Warm", "Cool", "Vibrant", "Bleach", "Neutral" },
+    -- Frames to crop to, aspect ratios (width / height; 0 = the screen's), with their names
+    letterboxes = { 0, 1.85, 2.39, 1.0, 0.8 },
+    letterboxNames = { "Full", "1.85", "2.39", "1:1", "4:5" },
+    -- Colour grades to choose from (Enums.ColorGrades)
+    grades = { "Neutral", "Cinematic", "Space", "Warm", "Cool", "Vibrant", "Bleach" },
+    -- What the look's keys step through (the panel's sliders take any value in between)
+    vignettes = { 0, 0.35, 0.6, 0.9 },
+    grains = { 0, 0.02, 0.045, 0.08 },
+    -- The sliders' ranges
+    exposureEv = 4,        -- stops either way
+    grainMax = 0.12,
+    -- The sim's speed in photo mode (0 = frozen), and the names the panel gives them
+    timeScales = { 0, 0.1, 0.25, 1 },
+    timeNames = { "Frozen", "1/10", "1/4", "Live" },
     -- Hi-res screenshots: how many times the window's resolution (lowered to fit
     -- the 8192 px texture limit), and where they go
     shotScale = 3,
@@ -25,6 +38,11 @@ Config.render.photo = {
         speedPerDistance = 0.5,
         fastMultiplier = 10,
         slowMultiplier = 0.1,
+        -- Ctrl + wheel and the speed slider: the speed's range, metres per second, and how much
+        -- one notch of the wheel changes it
+        speedMin       = 0.5,
+        speedMax       = 3e8,
+        speedStep      = 1.4142,
         rollSpeed      = 1.2, -- radians per second
         mouseSensitivity = 0.0015, -- radians per point of mouse motion (x the Mouse Sensitivity setting)
         fovMin         = 8,   -- degrees

@@ -110,8 +110,14 @@ function SaveGame.begin()
     SaveKeys.reset()
 end
 
----Keys the world generated since `begin` (`SaveKeys.markGenerated`): call it right after the
----generation from the seed, both when a game starts and when one is loaded.
+---Begins another star system's world in a running game (a jump): forgets the old system's keys,
+---keeps what the game made before as the game's (`SaveKeys.beginSystem`).
+function SaveGame.beginSystem()
+    SaveKeys.beginSystem()
+end
+
+---Keys the world generated since `begin` or `beginSystem` (`SaveKeys.markGenerated`): call it right
+---after the generation from the seed, when a game starts, when one is loaded and after a jump.
 function SaveGame.markGenerated()
     SaveKeys.markGenerated()
 end

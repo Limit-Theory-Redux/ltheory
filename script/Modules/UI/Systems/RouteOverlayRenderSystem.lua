@@ -107,8 +107,9 @@ function RouteOverlayRenderSystem:draw(overlay, toScreen, ctx)
         targetX, targetY = project(toScreen, ctx, overlay.targetPos)
         if targetX then
             drawCross(targetX, targetY, TARGET_CROSS_HALF, TARGET_COLOR)
+            -- Under the cross: beside it is where a map puts the target's own name.
             DrawEx.TextAlpha('Unageo-Medium', "TARGET", 9,
-                targetX + TARGET_CROSS_HALF + LABEL_GAP_PX, targetY - 5, 80, 12, 1.0, 0.8, 0.3, 0.9, 0.0, 0.5)
+                targetX - 40, targetY + TARGET_CROSS_HALF + LABEL_GAP_PX, 80, 12, 1.0, 0.8, 0.3, 0.9, 0.5, 0.0)
         end
     end
 
