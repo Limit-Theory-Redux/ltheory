@@ -1,5 +1,5 @@
--- HUD elements that are lines of text: the travel drive and the autopilot's
--- line in the middle, the zone line at the top left, the camera label at the
+-- HUD elements that are lines of text: the travel drive (with its throttle) and
+-- the autopilot's line in the middle, the zone line at the top left, the camera label at the
 -- top (see HudElement for what an element is).
 --
 -- Each is a screen-filling container (a UIComponent.Container fills its parent
@@ -15,6 +15,8 @@
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local ControlsHelp = require("Input.ControlsHelp")
+local ShipActions = require("Input.ActionBindings.ShipActions")
 
 --- The UI scale of HUD text on a screen of `s` window pixels per reference
 --- pixel (the declarations' `drawScale`): its sizes are for a 1080p window and
@@ -46,10 +48,13 @@ local function faded(c, alpha) return Color(c.r, c.g, c.b, c.a * alpha) end
 
 ------------------------------------------------------------------------------
 -- Travel drive text: blinks while charging (faster as it nears 100%), steady
--- while active, fades out when the drive stops. Above it, the autopilot's line.
+-- while active, fades out when the drive stops. Above it, the autopilot's line;
+-- under it, the drive's throttle while it runs.
 
 local BLINK_HZ_START, BLINK_HZ_FULL = 1.0, 4.0
 local DRIVE_FADE_TIME = 0.5 -- seconds
+-- After the player changes the throttle its line shows bright this long, then dims.
+local THROTTLE_BRIGHT_S = 2.0
 
 --- "PlanetEntity(41)" -> "Planet", "SpaceStationEntity(3)" -> "Space station".
 local function targetName(name)
@@ -80,15 +85,15 @@ local AUTOPILOT_LINE_HEIGHT = 34
 
 HudElement.define {
     id = "travel-info", name = "Travel drive and autopilot", kind = "drive",
-    about = "The travel drive's state, and the autopilot's target, distance and time to go.",
-    reads = { "navigation" },
+    about = "The travel drive's state and throttle, and the autopilot's target, distance and time to go.",
+    reads = { "navigation", "flight" },
     anchor = "tc", home = { 960, 262 },
     box = { -565, 2, 565, 92 }, sizedBy = "text", drawScale = textScaleAt,
     text = true,
     news = { "drive" },
     new = function()
         local view
-        local hud = { driveText = "", driveAlpha = 0, autopilot = NO_AUTOPILOT }
+        local hud = { driveText = "", driveAlpha = 0, throttleText = "", throttleAlpha = 0, autopilot = NO_AUTOPILOT }
         local blinkPhase, driveFadeLeft = 0, 0
         local readoutLeft, readoutActive = 0, false
 
@@ -113,6 +118,23 @@ HudElement.define {
                 hud.driveText = ""
                 hud.driveAlpha = 0
             end
+        end
+
+        ---The throttle's line: its share, the speed it gives here and the key that sets it; bright for a
+        ---moment after a change. Not while the autopilot flies: its flight sets the drive's speed itself.
+        ---@param nav HudNavigationFeed
+        ---@param flight HudFlightFeed|nil
+        local function updateThrottle(nav, flight)
+            local state = nav.driveState
+            if not flight or not (state == "charging" or state == "active") or nav.autopilot then
+                hud.throttleText, hud.throttleAlpha = "", 0
+                return
+            end
+            hud.throttleText = string.format("DRIVE SPEED %d%%   ·   UP TO %s/s   ·   %s",
+                math.floor(nav.driveThrottle * 100 + 0.5), UniverseScaleConfig:formatDistance(flight.travelSpeed),
+                ControlsHelp.keysOf(ShipActions.DriveSpeed):upper())
+            local since = Engine:getTime() - nav.throttleChangedAt
+            hud.throttleAlpha = since < THROTTLE_BRIGHT_S and 1 or 0.75
         end
 
         ---@param nav HudNavigationFeed
@@ -189,6 +211,14 @@ HudElement.define {
                     color = function() return Color(1.0, 1.0, 1.0, hud.driveAlpha * view.alpha) end,
                     outline = true,
                 },
+                UIComponent.Text {
+                    visible = function() return hud.throttleText ~= "" end,
+                    text = function() return hud.throttleText end,
+                    font = "Unageo-Medium",
+                    size = 18,
+                    color = function() return Color(0.62, 0.9, 1.0, hud.throttleAlpha) end,
+                    outline = true,
+                },
             },
         }
 
@@ -196,6 +226,7 @@ HudElement.define {
         function element:update(feeds, dt)
             if not feeds.navigation then return end
             updateDrive(feeds.navigation, dt)
+            updateThrottle(feeds.navigation, feeds.flight)
             updateAutopilot(feeds.navigation, dt)
         end
         function element:draw(v)

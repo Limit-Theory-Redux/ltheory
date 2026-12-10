@@ -30,6 +30,25 @@ local MATERIALIZED_KINDS = {
     { marker = CelestialComponents.AsteroidRing, materialize = "_materializeAsteroidRing" },
 }
 
+-- The spheres the bodies are drawn with, made once and shared by every body: tessellated in Lua, a
+-- detailed one took a good part of a frame, twice for each planet. None is changed after it is made.
+local spheres = {}
+
+---The shared sphere `key`, made by `make` the first time.
+---@param key string
+---@param make fun(): Mesh
+---@return Mesh
+local function sphere(key, make)
+    local mesh = spheres[key]
+    if not mesh then
+        mesh = make()
+        spheres[key] = mesh
+    end
+    return mesh
+end
+
+local function detailedSphere() return Primitive.IcoSphere(5) end
+
 --- Add visual representations (meshes, materials, rigid bodies) to the generated celestial
 --- entities that currently have no visual data.
 ---@param physicsWorld Physics The physics world to add rigid bodies to
@@ -119,7 +138,7 @@ end
 ---@param entity Entity
 ---@param physicsWorld Physics
 function SolarSystemVisualizer:_materializeStar(entity, physicsWorld)
-    local mesh = Primitive.IcoSphere(5)
+    local mesh = sphere("detailed", detailedSphere)
 
     -- Animated star material with sun texture
     local material = Materials.Star:instance()
@@ -154,10 +173,14 @@ function SolarSystemVisualizer:_materializePlanet(entity, physicsWorld)
     local seed = seedCmp and seedCmp:getSeed() or 0
     local planetRNG = RNG.Create(seed)
 
-    local mesh = Primitive.IcoSphere(5)
-    local meshAtmo = Primitive.IcoSphere(5, 1.5)
-    meshAtmo:computeNormals()
-    meshAtmo:invert()
+    local mesh = sphere("detailed", detailedSphere)
+    -- The atmosphere: a larger sphere seen from inside.
+    local meshAtmo = sphere("atmosphere", function()
+        local m = Primitive.IcoSphere(5, 1.5)
+        m:computeNormals()
+        m:invert()
+        return m
+    end)
 
     -- Generate procedural planet colors
     local genColor = function(rng)
@@ -240,7 +263,7 @@ function SolarSystemVisualizer:_materializeMoon(entity, physicsWorld)
     local seed = seedCmp and seedCmp:getSeed() or 0
     local moonRNG = RNG.Create(seed)
 
-    local mesh = Primitive.IcoSphere(4)
+    local mesh = sphere("moon", function() return Primitive.IcoSphere(4) end)
 
     -- Moon color palette
     local bodies = {

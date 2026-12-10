@@ -27,6 +27,8 @@ local ffi = require("ffi")
 ---@overload fun(self: TravelSheathSystem): TravelSheathSystem class internal
 ---@overload fun(): TravelSheathSystem class external
 local TravelSheathSystem = Class("TravelSheathSystem", function(self)
+    -- The sheath draws in a jump's lane too (`GameState.lane`).
+    self.runsInLane = true
     self:registerVars()
     self:registerEvents()
 end)

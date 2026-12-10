@@ -12,7 +12,6 @@ Config.render.asteroidDebris = {
         -- most) and how far round the player's ship its rocks are kept (a cube
         -- of lattice cells this many each way; drawn in the sphere inside it)
         Low = {
-            midRocks = { slots = 120,  lods = { 6, 7 } },
             boulders = { slots = 700,  lods = { 6, 7 } },
             rocks    = { slots = 900,  lods = { 7, 8 } },
             gravel   = { slots = 600,  lods = { 8, 8 } },
@@ -21,7 +20,6 @@ Config.render.asteroidDebris = {
             motes = 600, variants = 3, rubblePool = 12, rubbleCells = 2,
         },
         Medium = {
-            midRocks = { slots = 200,  lods = { 5, 7 } },
             boulders = { slots = 1400, lods = { 5, 7 } },
             rocks    = { slots = 1800, lods = { 6, 8 } },
             gravel   = { slots = 1400, lods = { 8, 8 } },
@@ -30,7 +28,6 @@ Config.render.asteroidDebris = {
             motes = 1400, variants = 4, rubblePool = 24, rubbleCells = 3,
         },
         High = {
-            midRocks = { slots = 320,  lods = { 5, 7 } },
             boulders = { slots = 2600, lods = { 5, 6 } },
             rocks    = { slots = 2400, lods = { 6, 8 } },
             gravel   = { slots = 2000, lods = { 8, 8 } },
@@ -48,16 +45,14 @@ Config.render.asteroidDebris = {
     -- shadow map (too small and many to be worth it). A rock this far out should be a few
     -- pixels at most, or its fade shows.
     tiers = {
-        -- The rung between the field's own rocks (from 1 km) and the boulders:
-        -- few, far apart, seen far off
-        { name = "midRocks", cell = 8.0, buckets = 6, radius = { 0.02, 0.07 },     power = 2.0,
-          near = 0.6, density = 0.6 },
-        { name = "boulders", cell = 2.0, buckets = 8, radius = { 0.003, 0.025 },   power = 2.2,
-          near = 0.15, density = 0.8 },
-        { name = "rocks",    cell = 0.5, buckets = 6, radius = { 0.0003, 0.003 },  power = 2.0,
-          near = 0.03, density = 1.0, noShadows = true, rubbleSized = true },
+        -- No debris rock is bigger than about 15 m: it has no body, and a ship flies through it, so a
+        -- bigger one would look solid and not be (the field's own rocks have bodies near the ship).
+        { name = "boulders", cell = 2.0, buckets = 8, radius = { 0.0006, 0.0015 },  power = 2.2,
+          near = 0.15, density = 0.5 },
+        { name = "rocks",    cell = 0.5, buckets = 6, radius = { 0.0003, 0.0012 },  power = 2.0,
+          near = 0.03, density = 0.6, noShadows = true, rubbleSized = true },
         { name = "gravel",   cell = 0.1, buckets = 4, radius = { 0.00005, 0.0005 }, power = 1.6,
-          near = 0.008, density = 1.0, noShadows = true },
+          near = 0.008, density = 0.6, noShadows = true },
         -- Only in rubble pockets (`pocket`): more rocks and gravel, as dense as
         -- the pocket is there. Tiers of the rubble's size (`rubbleSized`) leave
         -- the sphere the rubble is drawn in to it (its rocks are the ones the
@@ -114,6 +109,10 @@ Config.render.asteroidDebris = {
     -- A field's band (AsteroidBeltDataComponent:densityAt) has all its
     -- density from this much of its peak: only its rims thin out
     bandFull = 0.3,
+    -- A field's own density (its rules' `density` aspect, 0.1 to 1 in the standard system) scales the
+    -- tiers' outside rubble pockets: a field of this density draws them at their own density, a
+    -- denser one more (up to every slot), a sparser one fewer.
+    densityReference = 0.5,
 
     -- Clusters: two octaves of world-space noise (lattice sizes in units, a
     -- tier's cell must divide them or divide into them by a whole number) set

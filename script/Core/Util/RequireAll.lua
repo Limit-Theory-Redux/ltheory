@@ -18,7 +18,7 @@ end
 -- Loads generated Lua modules from the path recursively. Calls `declareType` function of each module loader.
 -- Returns:
 -- @results - path to subfolder or module loader table
--- @genFiles - Lua file path to loader table. Used fo later calling of `defineType` functions
+-- @genFiles - Lua file path to loader table. Used for later calling of `defineType` functions
 -- @opaques - array of opaque type names
 -- @structs - array of struct/transparent type names
 function requireAllGenerated(path)

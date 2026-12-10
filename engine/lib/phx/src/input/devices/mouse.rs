@@ -131,7 +131,7 @@ impl MouseState {
 #[luajit_ffi_gen::luajit_ffi]
 impl MouseState {
     pub fn value(&self, control: MouseControl) -> f32 {
-        // TODO: should MouseControl be splitted to MouseButton and MouseAxis? This will require changes in Lua scripts
+        // TODO: should MouseControl be split to MouseButton and MouseAxis? This will require changes in Lua scripts
         if control.is_axis() {
             self.axis_state.value(control as _)
         } else if self.button_state.is_down(control as _) {

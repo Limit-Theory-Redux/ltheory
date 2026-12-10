@@ -20,7 +20,7 @@ function ItemGroup.new(args)
         items = args.items
     }, ItemGroup)
 
-    -- Add New ItemDef to Item Registery
+    -- Add New ItemDef to Item Registry
     Items:new(args.name, self)
 
     return self

@@ -193,7 +193,8 @@ const SLICE_SECONDS: f64 = 0.25;
 ///
 /// Each face is drawn as scissored row slices, each submitted and waited for on its own; the slice
 /// height adapts to the GPU time of the last one, aiming at a share of the step's time and never more
-/// than `SLICE_SECONDS`. A step draws slices until its time is spent and closes its pass; the next
+/// than `SLICE_SECONDS`. A step first waits for the GPU to finish what came before it (the frames
+/// drawn between steps), so their cost is never counted as the slices'. A step draws slices until its time is spent and closes its pass; the next
 /// step opens another on the same face, keeping the rows drawn so far (`LoadOp::Load`), so other
 /// passes (a frame's) can run between steps.
 pub struct TexGenJob {
@@ -242,6 +243,9 @@ impl TexGenJob {
             .get_or_insert_with(|| r.gen_pipeline(&self.desc));
         let target = seconds.clamp(0.001, SLICE_SECONDS);
         let size_f = self.size as f32;
+        // The GPU finishes what came before (a frame drawn meanwhile) first: the step's time and its
+        // slices' are the generation's own, or the frame's cost shrinks every slice to a row.
+        r.wait_for_gpu();
         let started = TimeStamp::now();
         while self.face < K_FACES.len() {
             let face = K_FACES[self.face];

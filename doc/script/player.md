@@ -19,22 +19,33 @@ player goes with the ship when a game ends.
 with docking ports whose hull is within `dockRangeRadii` of its radius. The HUD then shows the dock
 key and the station's name.
 
-- **Dock** (F): asks `DockingSystem` for a free port. The docking's navigation order flies the ship to
+- **Dock** (F): asks `DockingSystem` for a port, before the ships still flying to one (the farthest
+  of them gives its port up and asks again later). The docking's navigation order flies the ship to
   the port's approach point and the glide takes it in, as for an AI ship; the player's manual input
   lets go of the ship meanwhile, as for the autopilot. The flight keys during the approach call it off.
+- **Waiting**: when every port holds a docked ship, the ask waits. A docked ship that only waits for
+  work is sent out for the player, and the ask is made again four times a second until a port is
+  free; then the ship docks without another press. The HUD shows the wait; the undock key, or flying
+  out of reach, calls it off.
 - **Docked**: the ship is held in its port; the cursor is freed and the ship's keys rest, and the
   [docked station screens](docked-screens.md) replace the flight HUD.
 - **Undock** (J, or F again): the ship glides out, and once it is clear the player flies it again.
 
 ## Flying
 
-- **Chase camera**: the cursor's place on screen steers (its offset from the centre sets the turn
-  rate). The system cursor is hidden and kept in the window, recentred when the mode starts, and the
-  HUD draws the aim marker there in the same frame as the view (`PlayerController:aimMarker`), as
+- **Chase camera and first person**: the flight's own cursor steers (its offset from the centre sets the turn rate).
+  Mouse movement moves it across the screen (`PlayerController:moveCursor`, scaled by the Mouse
+  Sensitivity setting); the system cursor is hidden and locked, so the cursor works whatever grab
+  the platform allows (macOS has no confined cursor). It starts at the centre when the mode starts.
+  The HUD draws the aim marker there in the same frame as the view (`PlayerController:aimMarker`), as
   legacy did; a faint line from the centre shows how hard the ship turns, and a fainter ring round
   the centre the dead zone, where the cursor doesn't turn it.
-- **First person, and the travel drive** in every camera mode: mouse movement moves an aim target
-  (`ShipFlightControl`) that drifts back to centre, so a steady movement holds a steady turn.
+  It stays where the mouse put it, so the ship keeps turning toward it until the mouse brings it
+  back. In first person the HUD also draws legacy's crosshair in the centre (three ticks, the ship's
+  nose, where the guns point).
+- **The travel drive** in every camera mode: mouse movement moves an aim target (`ShipFlightControl`)
+  that drifts back to centre, so a steady movement holds a steady turn. The HUD draws legacy's
+  crosshair in the centre and the aim marker where the target points.
 - **Steering response** (`Input/SteeringResponse.lua`), the same in every mode: no turn within a
   dead zone, then a curve that keeps small offsets gentle (the Steering Curve setting, a blend of
   linear and cubic) and the Steering Sensitivity setting's gain. The result follows its target at a
@@ -83,6 +94,35 @@ A sale into a bid that a Supply project's haul contract covers earns the contrac
 out of the project's escrow (`ProjectMethods.payHaul`), as an AI hauler's sale does; for an order, on
 what it sells at once.
 
+## Mining
+
+The ship's mining laser is fired by hand (`PlayerMining`, `MiningSystem:beginManual`): the mine key
+(R) turns it on and off. While it is on it fires along the ship's nose, and the player flies and aims
+the ship. It takes ore from the mineable rock it meets within its reach, the most where it hits one
+of the deposit's veins, so aiming at a vein pays. Its capacitor empties as it fires and refills before
+it fires again. A full hold turns it off.
+
+**Prospecting** (`PlayerProspecting`): the prospect key (G) sends a pulse out from the ship, a ring
+that sweeps out to its reach (`Config.game.mining.prospect`, 8 km). The rocks with ore it passed are
+then marked on the HUD, the nearest two dozen, each with its ore, what is left of it and how far it
+is, for a minute and a half; and what they hold together, each ore's share, is the field's make-up.
+It pulses again after a few seconds.
+
+**The mining panel** (`MiningRenderSystem`, at the bottom left over discovery's strip) shows while
+there is something to show: what the laser does (its ore, what is left in the rock, on a vein or
+off), or the rock ahead it would mine ("R  Mine <ore>", which the HUD's line under the dock prompt
+offers too); the laser's charge and the hold's fill as bars; and the prospect key and the make-up
+the last pulse found.
+
+**Lasers** (`Config.game.mining.lasers`): every ship has the Mk I; the Mk II and Mk III reach further,
+take more ore a second and hold a longer burn. Docked, the Loadout screen refits the ship with one
+(`PlayerMining:fit`), its price paid to the station. The model is saved with the ship
+(`MiningLaserComponent.model`).
+
+**Selling**: iron, silicate and aluminum ore sell to the chain's refineries and ore works, and water
+ice to colonies; copper, beryllium and thorium ore to their sidelines (doc/script/economy.md):
+refineries, ore works and power plants.
+
 ## The fleet
 
 `PlayerFleet` is the player's ships beyond the one they fly:
@@ -105,6 +145,25 @@ what it sells at once.
 - **The list** (`ships`): each ship's name, kind, activity, orders, earnings and cargo. Docked, the
   HUD's station panel shows the shipyard's offers with buy buttons and the fleet with an orders
   button that cycles them.
+
+## Your assets, anywhere
+
+`PlayerAssets` is everything the player owns in the live system as one list: the ship they fly, the
+fleet (`PlayerFleet`) and any station whose owner is the player. Each row has what the views show
+(class, activity, orders, earnings, cargo, hull, distance from the player's ship) and the entity.
+The list is rebuilt at most twice a second, so the HUD and the map can ask for it every frame.
+
+- **Flight HUD** (`AssetsRenderSystem`): while the player owns anything beside their ship, a compact
+  panel at the right under the mission tracker lists it: hull bar, name, distance, orders and
+  activity. It only reads.
+- **The map's Assets panel** (`MapAssets`, the Assets key, K, or its button under Missions): every
+  asset with its hull, activity and distance; a click on a name selects it and flies the view there;
+  a fleet ship's standing orders are toggles (any, trade, mine, patrol, escort; those its kit cannot
+  carry out are dimmed); GO TO sends the autopilot. Pressed in flight, the key opens the map with the
+  panel open, as the Missions key does.
+- **On the map** the player's own ships and stations are drawn in their own colour and named where
+  there is room; own ships show wherever they are (other ships only in contact range), and their
+  right-click menu gives standing orders besides the autopilot.
 
 ## Contracts and projects
 
@@ -201,8 +260,13 @@ player empties stays empty. The screens only read and ask; they don't seed.
 
 ## Testing
 
-`Testbeds/PlayerDocking` runs the main game with its economy, puts the ship by the first station,
-docks there, buys and sells, undocks, and checks each step. `Testbeds/PlayerFleet` docks at the
+`Tests/Player/PlayerMiningTest` points the ship at a rock with ore and checks the prompt, that the
+laser takes ore while the player keeps the controls, more on a vein than off one, that an empty
+capacitor stops it until it refills, that it follows the laser onto another rock, and that a full hold
+turns it off. `Testbeds/PlayerDocking` runs the main game with its economy, puts the ship by the first station,
+docks there, buys and sells, undocks, and checks each step. `Tests/Player/BusyPortsTest` fills that
+station's ports and checks that the player goes before ships still flying in, waits for a port while
+every one holds a docked ship, docks once one frees, and that the undock key calls the wait off. `Testbeds/PlayerFleet` docks at the
 shipyard, buys a hauler and a fighter, gives them trade and escort orders, sets an own-ships Supply
 project, and checks that the hauler trades and the fighter escorts the player, then assigns the
 fighter to a Guard project of the player's and checks that it guards the project's station.

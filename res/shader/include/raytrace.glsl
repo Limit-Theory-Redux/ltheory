@@ -15,7 +15,7 @@ vec3 getCameraRay (vec3 look, vec3 up, vec2 uv, float aspect, float fovyDeg) {
 /* Scatter a ray with uniform sphere sample perturbation + renormalization.
    r : radius of sphere, also 'roughness'
    Constant r in [0, 1] gives Lambertian (0 = mirror, 1 = ideal diffuse)
-   Draw r from an infinte-tail distribution for more interesting BRDFs:
+   Draw r from an infinite-tail distribution for more interesting BRDFs:
      r = roughness * sqrt(-log(1.0 - randf()))
      r = roughness / sqrt(randf()) */
 vec3 rayScatter (vec3 dir, vec2 uv, float r) {

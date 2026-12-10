@@ -138,8 +138,9 @@ end
 ---Build the ship and its armament. Errors (bad recipe, a loadout that does not
 ---fit the hull) are raised after the half-built ship is destroyed again.
 ---@param recipe table see the file header
----@param options { constructManager: ConstructManager|nil, armamentManager: ShipArmamentManager|nil, shipConfig: table|nil }|nil
----shipConfig fields override recipe.ship.config (position, scale, rotation, isKinematic...)
+---@param options { constructManager: ConstructManager|nil, armamentManager: ShipArmamentManager|nil, shipConfig: table|nil, shipHandle: table|nil }|nil
+---shipConfig fields override recipe.ship.config (position, scale, rotation, isKinematic...); with
+---shipHandle the armament goes onto that hull, which is not built (and stays, should the build fail)
 ---@return ArmedShipConstruction
 function ArmedShipBuilder:build(recipe, options)
     assert(type(recipe) == "table", "armed ship construction requires a recipe")
@@ -158,7 +159,7 @@ function ArmedShipBuilder:build(recipe, options)
         for key, value in pairs(options.shipConfig or {}) do
             shipSpec.config[key] = value
         end
-        shipHandle = constructManager:createShip({
+        shipHandle = options.shipHandle or constructManager:createShip({
             seed = seed,
             shipType = shipSpec.shipType,
             config = shipSpec.config,
@@ -227,7 +228,7 @@ function ArmedShipBuilder:build(recipe, options)
         }
     end, debug.traceback)
     if not succeeded then
-        if shipHandle then
+        if shipHandle and shipHandle ~= options.shipHandle then
             constructManager:destroy(shipHandle)
         end
         error(result, 0)

@@ -85,8 +85,9 @@ Config.render.travelFx = {
             density    = 0.7,
             sizeSmall  = 0.005,
             sizeLarge  = 0.04,
-            -- How it is drawn, by `quality` (a graphics setting to be; LTHEORY_GAS_QUALITY overrides
-            -- it for a run):
+            -- How it is drawn, by the Volumetric Quality setting's quality (`quality` for one it has
+            -- none of, as Ultra: the gas at full resolution costs tens of ms where it fills the
+            -- screen; LTHEORY_GAS_QUALITY overrides it for a run):
             --   resolution  1 / this of the screen's is marched, then upsampled by depth
             --   maxSteps    the most steps a ray takes through one ship's gas
             --   stepRadii   a step's length through the gas, in the hull's radius
