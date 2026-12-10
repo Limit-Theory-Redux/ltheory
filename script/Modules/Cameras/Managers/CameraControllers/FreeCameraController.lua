@@ -221,6 +221,25 @@ function FreeCameraController:level()
     self.yaw, self.pitch, self.roll = euler.y, euler.x, euler.z
 end
 
+--- The roll from level, radians: how far the camera's up is turned about its forward from the up
+--- `level` would give it (0 when looking straight up or down).
+---@return number
+function FreeCameraController:getRoll()
+    local rot = self:getRotation()
+    local forward = rot:getForward()
+    if math.abs(forward.y) > 0.999 then return 0 end
+    local level = Quat.FromLook(forward, Vec3f(0, 1, 0))
+    local up, levelUp, levelRight = rot:getUp(), level:getUp(), level:getRight()
+    return math.atan2(up:dot(levelRight), up:dot(levelUp))
+end
+
+--- Rolls the camera to `angle` radians from level (see `getRoll`), keeping its heading.
+---@param angle number
+function FreeCameraController:setRoll(angle)
+    self:level()
+    if angle ~= 0 then self:rotate(0, 0, angle) end
+end
+
 function FreeCameraController:setAngles(yaw, pitch, roll)
     self.yaw = yaw
     self.pitch = pitch

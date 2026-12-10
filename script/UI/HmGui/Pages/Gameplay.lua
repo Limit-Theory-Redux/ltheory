@@ -27,6 +27,9 @@ local SavesView = require("UI.HmGui.Views.Gameplay.Saves")
 Gameplay:addViewToPage(SavesView)
 local SystemMapView = require("UI.HmGui.Views.Gameplay.SystemMap")
 Gameplay:addViewToPage(SystemMapView)
+-- Photo mode's panel, in place of the HUD while photo mode is on
+local PhotoView = require("UI.HmGui.Views.Gameplay.Photo")
+Gameplay:addViewToPage(PhotoView)
 
 local deathTextVisible = false
 
@@ -59,8 +62,11 @@ end
 
 function Gameplay:onPageClose() end
 
+local PhotoModeSystem = require("Modules.Cameras.Systems.PhotoModeSystem")
+
 local buildNumber = UIComponent.Container {
-    visible = function() return not GameState.debug.metricsEnabled end,
+    -- Not over a photo
+    visible = function() return not GameState.debug.metricsEnabled and not PhotoModeSystem:isActive() end,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
     childrenAlign = { AlignHorizontal.Left, AlignVertical.Bottom },
     padding = { 5, 5 },
