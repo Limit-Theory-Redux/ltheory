@@ -306,12 +306,44 @@ local function drawTextPanel(w, h)
     glassPanel(w * 0.28, h - 250, w * 0.44, 206, 1)
 end
 
+---A shade under the page's text, so it reads over the galaxy.
+local function drawShade(w, h)
+    local top = h * SHADE_FROM
+    local strip = (h - top) / SHADE_STRIPS
+    for i = 0, SHADE_STRIPS - 1 do
+        SHADE.a = 0.82 * smooth((i + 0.5) / SHADE_STRIPS)
+        DrawEx.SimpleRect(0, top + i * strip, w, strip + 1, SHADE)
+    end
+end
+
+---A new game's history playing as it is made (`HistoryTimelapse`), in place of the still galaxy: it
+---turns, takes its clicks and keys, and once it reaches the present moves in on the start system and
+---names it.
+local function drawTimelapse(j, timelapse, w, h)
+    local now = Engine:getTime()
+    local dt = math.min(now - (timelapse.drawnAt or now), 0.1)
+    timelapse.drawnAt = now
+    timelapse:handleInput()
+    timelapse:update(dt)
+    local backdrop = j.backdrop
+    timelapse:draw(0, 0, w, h, { focus = backdrop and backdrop.system, hint = false })
+    if backdrop and timelapse.presentFor then
+        backdrop.map = timelapse.map
+        -- Its name plate fades in soon after the present is reached.
+        drawStart(backdrop, FOCUS_AFTER - 0.3 + timelapse.presentFor, math.max(1, h / 720))
+    end
+    drawShade(w, h)
+    drawTextPanel(w, h)
+    timelapse:drawHint(0, 0, w, h, timelapse:atPresent() and (j.fraction or 0) < 1 and "Begin once the system is ready" or nil)
+end
+
 ---Draws the backdrop of the load under way (immediate mode, under the page's own widgets).
 ---@param w number
 ---@param h number
 function LoadingGame.drawBackdrop(w, h)
     DrawEx.SimpleRect(0, 0, w, h, SPACE)
     local j = job()
+    if j and j.timelapse then return drawTimelapse(j, j.timelapse, w, h) end
     local backdrop = j and j.backdrop
     if not backdrop then
         drawTextPanel(w, h)
@@ -378,13 +410,7 @@ function LoadingGame.drawBackdrop(w, h)
     })
     drawStart(backdrop, t, dotScale)
     if factions then drawLegend(backdrop, w, h, dotScale, factionColor) end
-    -- A shade under the page's text, so it reads over the galaxy.
-    local top = h * SHADE_FROM
-    local strip = (h - top) / SHADE_STRIPS
-    for i = 0, SHADE_STRIPS - 1 do
-        SHADE.a = 0.82 * smooth((i + 0.5) / SHADE_STRIPS)
-        DrawEx.SimpleRect(0, top + i * strip, w, strip + 1, SHADE)
-    end
+    drawShade(w, h)
     drawTextPanel(w, h)
 end
 

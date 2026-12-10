@@ -58,11 +58,13 @@ end
 ---   and compile the annals (unless `annals` is false);
 --- - `annals`: compile the annals even without frames;
 --- - `model`: more of `CivModel`'s options;
---- - `onStep`: called with the model after each step (to spread the history over frames).
+--- - `onStep`: called with the model after each step (to spread the history over frames);
+--- - `onModel`: called with the model once it is made, before it runs;
+--- - `frames`: the list the frames go into as they are taken (to play them while the history runs).
 ---@param graph GalaxyGraph|nil
 ---@param seed integer
 ---@param years number
----@param opts { systems: integer|nil, record: number|nil, snapshot: (fun(model: CivModel): table)|nil, annals: boolean|nil, model: table|nil, onStep: (fun(model: CivModel))|nil }|nil
+---@param opts { systems: integer|nil, record: number|nil, snapshot: (fun(model: CivModel): table)|nil, annals: boolean|nil, model: table|nil, onStep: (fun(model: CivModel))|nil, onModel: (fun(model: CivModel))|nil, frames: table[]|nil }|nil
 ---@return CivModel model, table[]|nil frames, Annals|nil annals
 function History.runOnGalaxy(graph, seed, years, opts)
     opts = opts or {}
@@ -76,9 +78,10 @@ function History.runOnGalaxy(graph, seed, years, opts)
         local count = opts.systems or 200
         model:generate(count, History.foundersFor(count))
     end
+    if opts.onModel then opts.onModel(model) end
     local frames, annals
     if opts.record then
-        frames = History.Recorder.run(model, years, opts.record, opts.snapshot)
+        frames = History.Recorder.run(model, years, opts.record, opts.snapshot, opts.frames)
     else
         model:run(years, 1)
     end

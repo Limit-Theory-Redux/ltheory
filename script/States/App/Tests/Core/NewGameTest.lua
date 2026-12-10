@@ -6,8 +6,11 @@
 --
 --   LTHEORY_NEWGAME_SEED     the universe seed (default 7)
 --   LTHEORY_NEWGAME_FRAMES   frames to run the game after it started (default 120)
---   LTHEORY_NEWGAME_TIMELAPSE=1  keep the history's timelapse: the stations must be built before it
---                            plays, and skipping it must not stall a frame
+--   LTHEORY_NEWGAME_TIMELAPSE=1  keep the history's timelapse, the loading screen: it must play while
+--                            the star system is still generated, wait at the present once the world
+--                            is built, and skipping it must begin the game without a stalled frame
+--   LTHEORY_NEWGAME_SHOTS    a folder: with the timelapse, a screenshot while the system is generated
+--                            and one at the present
 local Scenarios = require('Config.Scenarios')
 local SaveGame  = require('Core.Save.SaveGame')
 local Game      = require('States.App.LTheoryRedux')
@@ -20,6 +23,7 @@ local NewGameTest = Subclass("NewGameTest", Game)
 local SEED = tonumber(os.getenv('LTHEORY_NEWGAME_SEED')) or 7
 local FRAMES = tonumber(os.getenv('LTHEORY_NEWGAME_FRAMES')) or 120
 local TIMELAPSE = os.getenv('LTHEORY_NEWGAME_TIMELAPSE') == '1'
+local SHOTS = os.getenv('LTHEORY_NEWGAME_SHOTS')
 -- Frames of the menu before New Game is pressed.
 local MENU_FRAMES = 10
 -- The longest a frame of the generation may take, in milliseconds. A load's frames stay under a
@@ -33,7 +37,50 @@ local LONG_FRAME_MS = 250
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
 scenario.economyDensity = 1
-scenario.historyYears = 100
+scenario.historyYears = TIMELAPSE and 1000 or 100
+
+function NewGameTest:onInit()
+    Game.onInit(self)
+    if SHOTS and TIMELAPSE then self.captureMode = true end
+end
+
+function NewGameTest:captureTick()
+    if not self.shot then return end
+    local path = self.shot
+    self.shot = nil
+    self:captureSave(path)
+    Log.Info("NewGameTest: saved %s", path)
+end
+
+---The timelapse as the loading screen: it plays while the system is generated; once the world is built
+---it waits, then is skipped to the present and begun.
+function NewGameTest:watchTimelapse(job, timelapse)
+    if job.label ~= "Ready" then
+        if job.fraction < 0.9 and timelapse.elapsed > 0 and #timelapse.frames > 1 then
+            self.playedWhileLoading = (self.playedWhileLoading or 0) + 1
+        end
+        if SHOTS and not self.earlyShot and job.fraction > 0.4 then
+            self.earlyShot = true
+            self.shot = string.format("%s/newgame-loading.png", SHOTS)
+        end
+        return
+    end
+    self.readyFrames = (self.readyFrames or 0) + 1
+    if self.readyFrames == 1 then
+        Log.Info("NewGameTest: the world was built %.1f s into the timelapse (%d of %d frames made, complete %s)",
+            timelapse.elapsed, #timelapse.frames, timelapse.total, tostring(timelapse.complete))
+        self:check(#SpawnerSystem:getStations() > 0, "the stations are built while the timelapse waits (%d)", #SpawnerSystem:getStations())
+        self:check(not timelapse.done and self.player == nil, "the game waits for the timelapse")
+    elseif self.readyFrames == 5 then
+        timelapse:skip()
+        self:check(timelapse:atPresent(), "a skip goes to the present")
+    elseif self.readyFrames == 70 then
+        if SHOTS then self.shot = string.format("%s/newgame-present.png", SHOTS) end
+    elseif self.readyFrames == 80 then
+        timelapse:skip()
+        self:check(timelapse.done, "a second skip begins the game")
+    end
+end
 
 function NewGameTest:check(ok, what, ...)
     if ok then
@@ -68,6 +115,7 @@ function NewGameTest:onInput(data)
             self.labels = self.labels + 1
         end
         if job and job.backdrop then self.sawBackdrop = true end
+        if job and job.timelapse then self:watchTimelapse(job, job.timelapse) end
     end
     Game.onInput(self, data)
 
@@ -81,28 +129,13 @@ function NewGameTest:onInput(data)
         GameState.startGame(SEED, scenario)
         self:check(self.loadJob ~= nil and self.loadJob.kind == "new", "New Game runs as a task")
         self:check(self.playerShip == nil, "New Game returns before the world is built")
-    elseif self.phase == "generating" and not self.loadJob and self.historyTimelapse then
-        -- The timelapse plays as the loading view: the world, stations included, is built by now.
-        local stations = #SpawnerSystem:getStations()
-        self:check(stations > 0, "the stations were built before the timelapse (%d)", stations)
-        self.phase, self.skipFrames, self.longestAfterSkip = "timelapse", 0, 0
-    elseif self.phase == "timelapse" then
-        self.skipFrames = self.skipFrames + 1
-        if self.historyTimelapse then
-            -- Skip to the present, then end it (a second skip).
-            if self.skipFrames == 5 or self.skipFrames == 6 then self.historyTimelapse:skip() end
-        else
-            -- The frames after it ended: the scenario and the controller only.
-            self.longestAfterSkip = math.max(self.longestAfterSkip, frameMs)
-            if self.skipFrames > 15 then
-                Log.Info("NewGameTest: after the timelapse, the longest frame took %.0f ms", self.longestAfterSkip)
-                self:check(self.longestAfterSkip < LONGEST_FRAME_MS, "no frame after the timelapse took %d ms or more (%.0f)",
-                    LONGEST_FRAME_MS, self.longestAfterSkip)
-                self:check(self.playerShip ~= nil, "the game started with the player's ship")
-                self.phase, self.framesAfter = "playing", 0
-            end
-        end
     elseif self.phase == "generating" and not self.loadJob then
+        if TIMELAPSE then
+            self:check((self.playedWhileLoading or 0) > 30, "the timelapse played while the system was generated (%d frames)",
+                self.playedWhileLoading or 0)
+            self:check(self.readyFrames ~= nil and self.readyFrames >= 80, "the game began once the timelapse was skipped")
+            self:check(self.historyTimelapse == nil and not GameState.paused, "the timelapse is gone and the game runs")
+        end
         Log.Info("NewGameTest: generated in %.0f ms over %d frames; the longest frame took %.0f ms (after '%s'); %d progress labels",
             self.clock:getElapsed() * 1000, self.generationFrames, self.longest, tostring(self.longestLabel), self.labels)
         self:check(self.playerShip ~= nil, "the game started with the player's ship")

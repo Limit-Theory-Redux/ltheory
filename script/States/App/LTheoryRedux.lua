@@ -275,8 +275,12 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
         -- An auto-started game is a scripted or test run: it writes no autosaves (LTR_AUTOSAVE=1 lets
         -- it), so the player's rotating autosave slots keep their own games.
         self.autosaveOff = os.getenv("LTR_AUTOSAVE") ~= "1"
-        self:startGame(seed or self.autostartSeed or rng:get64(), autostart,
-            { newGame = newGame, timelapse = newGame and not self.autostartScenario and not capture })
+        if newGame and not self.autostartScenario and not capture then
+            -- New Game as the menu starts it: built over frames, its history's timelapse the loading screen.
+            self:newGame(seed or rng:get64(), autostart)
+        else
+            self:startGame(seed or self.autostartSeed or rng:get64(), autostart, { newGame = newGame })
+        end
     else
         -- Menu phase: spawn a star system behind the menu (the legacy
         -- GameView background path is gone; the modern pipeline renders it).
@@ -735,6 +739,12 @@ function LimitTheoryRedux:buildScene(timelapse, load)
     SaveGame.begin()
     self.sceneEntities = {}
     self.sceneConstructs = {}
+    self.historyTimelapse = nil
+    self.historyRun = nil
+    self.wantsTimelapse = timelapse
+    -- A scene without a history of its own must not show the last game's (`Genesis.last`); a load's
+    -- comes back with its save.
+    require("Modules.History").Genesis.last = nil
     self:attachSpawner()
     if self.scenario.galaxy then
         self:generateGalaxy(self.scenario.galaxy, load)
@@ -744,10 +754,6 @@ function LimitTheoryRedux:buildScene(timelapse, load)
     end
     SaveGame.markGenerated()
     self.stations = {}
-    self.historyTimelapse = nil
-    -- A scene without a history of its own must not show the last game's (`Genesis.last`); a load's
-    -- comes back with its save.
-    require("Modules.History").Genesis.last = nil
     if load then return end
     -- New Game runs as a task (`newGame`): its frames are drawn between the steps of the start.
     FrameScheduler:checkpoint()
@@ -755,25 +761,41 @@ function LimitTheoryRedux:buildScene(timelapse, load)
     -- The player owns the ship, with an account and a hold (doc/script/player.md).
     PlayerManager:begin(self.playerShip)
     FrameScheduler:checkpoint()
-    local density = self:economyDensity()
-    if density then
-        -- The universe's history first, which seeds the planned economy from its present: New Game's
-        -- length unless the scenario sets one; none for a test's own start.
-        local years = self.scenario.historyYears or (self.isNewGame and GameState.gen.historyYears) or 0
-        if years > 0 and density > 0 then
-            local gen = GameState.gen
-            local every = timelapse and self.galaxy and gen.historyTimelapse and gen.historyTimelapseEvery or nil
-            local Genesis = require("Modules.History").Genesis
-            Genesis:seed({ seed = self.seed, years = years, galaxy = self.galaxy, systems = gen.historySystems,
-                record = every, settleDifficulty = self.scenario.historySettleDifficulty or gen.historySettleDifficulty })
-            FrameScheduler:checkpoint()
-            local last = Genesis.last
-            if last and last.frames then
-                self.historyTimelapse = HistoryTimelapse(self.galaxy, last.model, last.frames, last.annals,
-                    { seconds = gen.historyTimelapseSeconds })
-            end
-        end
+    -- The universe's history (begun with the galaxy, else now) seeds the planned economy from its
+    -- present, before the stations are placed.
+    local run = self.historyRun or self:beginHistory()
+    self.historyRun = nil
+    if run then
+        local Genesis = require("Modules.History").Genesis
+        Genesis:finish(run)
+        Genesis:seedFrom(run, self.galaxy)
+        if self.historyTimelapse then self.historyTimelapse:finish(run.model, run.annals) end
+        FrameScheduler:checkpoint()
     end
+end
+
+--- Starts the universe's history (`Genesis:begin`) when the game has one: New Game's length unless
+--- the scenario sets one, none for a test's own start or a scenario without stations. In a task it runs
+--- as a task of its own, beside the rest of the start. With New Game's timelapse, its frames are
+--- played as they come (`self.historyTimelapse`).
+---@return GenesisRun|nil
+function LimitTheoryRedux:beginHistory()
+    local density = self:economyDensity()
+    local years = self.scenario.historyYears or (self.isNewGame and GameState.gen.historyYears) or 0
+    if not density or density <= 0 or years <= 0 then return nil end
+    local gen = GameState.gen
+    local every = self.wantsTimelapse and self.galaxy and gen.historyTimelapse and gen.historyTimelapseEvery or nil
+    local frames, timelapse = nil, nil
+    if every then
+        frames = {}
+        timelapse = HistoryTimelapse(self.galaxy, nil, frames, nil, { seconds = gen.historyTimelapseSeconds,
+            total = 1 + math.ceil(years / every), complete = false })
+        self.historyTimelapse = timelapse
+    end
+    return require("Modules.History").Genesis:begin({ seed = self.seed, years = years, galaxy = self.galaxy,
+        systems = gen.historySystems, record = every, frames = frames,
+        onModel = timelapse and function(model) timelapse:setModel(model) end or nil,
+        settleDifficulty = self.scenario.historySettleDifficulty or gen.historySettleDifficulty })
 end
 
 --- Attaches the spawner to the scene: what it makes (stations, ore fields, AI ships) is labelled like
@@ -880,6 +902,9 @@ function LimitTheoryRedux:generateGalaxy(ruleset, load)
         local settings = self.scenario and self.scenario.galaxySettings or GameState.gen.galaxy
         self.galaxy = UniverseManager:createGalaxy(ruleset, galaxySeed, settings)
         self.galaxySystem = self.galaxy.start
+        -- Its history runs beside the star system's bodies (a task of its own, in a task), and its
+        -- timelapse plays as they are made.
+        self.historyRun = self:beginHistory()
     end
     local clock = TimeStamp.Now()
     self.universe = UniverseManager:createGalaxySystem(self.galaxy, self.galaxySystem)

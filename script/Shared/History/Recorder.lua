@@ -23,14 +23,18 @@ function Recorder.snapshot(model)
 end
 
 ---Runs the model `years` more years, a snapshot after every `every` (and one before), and returns them.
+---Into `frames` when given, each as it is taken: a caller running the history over frames (a task) can
+---play the frames while the rest are made.
 ---@param model CivModel
 ---@param years number
 ---@param every number
 ---@param snapshot (fun(model: CivModel): table)|nil A frame of the caller's own instead of `Recorder.snapshot`
+---@param frames table[]|nil
 ---@return table[] frames
-function Recorder.run(model, years, every, snapshot)
+function Recorder.run(model, years, every, snapshot, frames)
     snapshot = snapshot or Recorder.snapshot
-    local frames = { snapshot(model) }
+    frames = frames or {}
+    frames[#frames + 1] = snapshot(model)
     local target = model.year + years
     while model.year < target do
         model:run(math.min(every, target - model.year), 1)
