@@ -28,13 +28,15 @@ Numbers marked *(est.)* are estimates from reading the code and were not measure
   tens of ms)* and is meant to live for the whole session.
 
 **Data passing.**
-- Only `Payload` values cross the boundary (`payload/payload.rs:5-36`): scalars, strings, typed
-  arrays, and `PayloadTable`, an ordered string-keyed map (`payload_table.rs`). `Payload::Lua` (a
+- Only `Payload` values cross the boundary (`payload/payload.rs:5-38`): scalars, strings, typed
+  arrays, `PayloadTable`, an ordered string-keyed map (`payload_table.rs`), and `PayloadArray`, a
+  list of payloads of any types (`payload_array.rs`). `Payload::Lua` (a
   VM-local cache index) is rejected in both directions (`TaskQueue::send_task`, `TaskQueue::task_result`).
 - Send path: `PayloadConverter:valueToPayload` (`script/Core/Util/PayloadConverter.lua`) makes one
   FFI call per scalar or table field. Every number is sent as `F64` (LuaJIT has one number type). A
   sequence of booleans, numbers or strings becomes a typed array, copied twice: Lua table →
-  `ffi.new` → Rust `Vec`; a mixed sequence is rejected. The Payload is moved through the channel,
+  `ffi.new` → Rust `Vec`; any other sequence (of tables, or of mixed values) becomes a
+  `PayloadArray`, one FFI call per item. The Payload is moved through the channel,
   boxed, and handed to `Run` as an integer pointer (`run_task` in `lua_worker.rs`).
   `WorkerFunction.Create` (`script/Core/Util/WorkerFunction.lua`) hands that pointer to the Lua GC,
   converts it into a Lua value, calls the user function, converts the result back and returns a raw

@@ -8,7 +8,9 @@
 -- Camera: right mouse turns, the wheel zooms. LTHEORY_GALLERY_ZOOM, _PITCH and _YAW set where it starts;
 -- LTHEORY_GALLERY_TURN turns the ships; LTHEORY_GALLERY_BURNT shows them burnt out;
 -- LTHEORY_GALLERY_BREAKUP breaks them up; LTHEORY_GALLERY_FIRE sets them burning;
--- LTHEORY_GALLERY_SHIELD strikes their shields; LTHEORY_GALLERY_STATIONS=1 shows the styles' stations.
+-- LTHEORY_GALLERY_SHIELD strikes their shields; LTHEORY_GALLERY_STATIONS=1 shows the styles' stations;
+-- LTHEORY_GALLERY_GATES=<size> shows the styles' gates of that size (1..3), a column per state.
+-- LTHEORY_GALLERY_SHOT=<path> saves a screenshot after a few seconds and quits.
 -- Environment: LTHEORY_GALLERY_ONLY=<id,id,...> shows only those generators; LTHEORY_GALLERY_STYLES=1
 -- shows the hull styles instead (`HullStyleDefs`): a row per style and ship kind, as factions build them;
 -- LTHEORY_GALLERY_ROWS=<n,n,...> keeps only those rows (counted as listed), for a closer look;
@@ -66,6 +68,10 @@ local SHIELD = os.getenv("LTHEORY_GALLERY_SHIELD") == "1"
 -- draw each kind at its size in the game (its hull's scale): the hull material's details are in
 -- metres, so they show at their true size; the spacing follows the largest hull.
 local HULL_SCALE, SPACING_PER_SCALE = 0.01, 3.2
+-- A gate gallery's columns: one design in each of its states.
+local GATE_STATES = { "active", "building", "damaged", "derelict", "closed" }
+-- Save a screenshot to this path after a few seconds, then quit (LTHEORY_GALLERY_SHOT).
+local SHOT = os.getenv("LTHEORY_GALLERY_SHOT")
 
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
@@ -103,7 +109,7 @@ function ShipGeneratorsTestbed:onInit()
     self.world:setLengthUnit(tuning.lengthUnit)
     -- A bright nebula behind the ships, to see their silhouettes against it.
     GameState.gen.nebulaBrightnessScale = 9.5
-    self.skybox = Skybox.Create(SEED)
+    self.skybox = Skybox.Create(SEED, true) -- the star below lights the scene
 
     local star = CelestialEntities.Star(SEED)
     local transform = star:get(PhysicsComponents.Transform)
@@ -147,6 +153,19 @@ function ShipGeneratorsTestbed:onInit()
             end
         end
     end
+    -- The gates instead: a row per style, a column per state, at the size asked for.
+    local gateSize = tonumber(os.getenv("LTHEORY_GALLERY_GATES"))
+    if gateSize then
+        local styleNames = {}
+        for name in pairs(HullStyles.styles) do if name ~= "Legacy" then styleNames[#styleNames + 1] = name end end
+        table.sort(styleNames)
+        for _, styleName in ipairs(styleNames) do
+            self.rows[#self.rows + 1] = { label = styleName .. " gate (active, building, damaged, derelict, closed)",
+                generation = function(column)
+                    return HullStyles.gateGenerationOf(HullStyles.styles[styleName], gateSize, GATE_STATES[column] or "active")
+                end, scale = 0.3, station = true, gate = true }
+        end
+    end
     local ids = HullGenerators:ids()
     local only = os.getenv("LTHEORY_GALLERY_ONLY")
     if only then
@@ -179,10 +198,13 @@ function ShipGeneratorsTestbed:onInit()
             local generation = entry.generation(column)
             local ok, err = pcall(function()
                 if entry.station then
-                    local handle = self.constructs:createStation({ seed = SEED + row * 101 + column, config = {
+                    -- Upright: its spire (z) standing up, tipped a little toward the camera, turned by TURN.
+                    -- A gate's front (-z) faces the camera, turned a little to show its depth.
+                    local rotation = entry.gate and Quat.FromAxisAngle(Vec3f(0, 1, 0), math.pi + 0.55 + TURN)
+                        or Quat.FromAxisAngle(Vec3f(0, 1, 0), 0.6 + TURN) * Quat.FromAxisAngle(Vec3f(1, 0, 0), -math.pi / 2 + 0.25)
+                    local handle = self.constructs:createStation({ seed = SEED + row * 101 + (entry.gate and 0 or column), config = {
                         generation = generation, position = position, scale = entry.scale, isKinematic = true,
-                        -- Upright: its spire (z) standing up, tipped a little toward the camera, turned by TURN.
-                        rotation = Quat.FromAxisAngle(Vec3f(0, 1, 0), 0.6 + TURN) * Quat.FromAxisAngle(Vec3f(1, 0, 0), -math.pi / 2 + 0.25) } })
+                        rotation = rotation } })
                     handle.rigidBody:setScale(handle.rigidBody:getScale() * entry.scale / handle.rigidBody:getBoundingRadius())
                     return
                 end
@@ -196,9 +218,9 @@ function ShipGeneratorsTestbed:onInit()
                 -- Its scale whatever its generator's own mesh size.
                 handle.rigidBody:setScale((entry.scale or HULL_SCALE) / math.max(handle.generatedMesh:getRadius(), 1e-6))
                 -- Burnt out, as a wreck's hulk is, that many seconds ago.
-                if BURNT then handle.root:add(require("Modules.Salvage.Components").Burnt(Engine:getTime() - BURNT)) end
+                if BURNT then handle.root:add(require("Modules.Salvage.Components").Burnt(require("Shared.Helpers.SimClock"):now() - BURNT)) end
                 -- Burning, as a wreck whose hull keeps burning, for that many seconds.
-                if FIRE then require("Modules.Salvage.Systems.FireSystem"):ignite(handle.root, Engine:getTime() + FIRE) end
+                if FIRE then require("Modules.Salvage.Systems.FireSystem"):ignite(handle.root, require("Shared.Helpers.SimClock"):now() + FIRE) end
                 if SHIELD then
                     self.shielded = self.shielded or {}
                     self.shielded[#self.shielded + 1] = handle
@@ -270,6 +292,18 @@ function ShipGeneratorsTestbed:onRender(data)
                 0.9, 0.9, 0.9, 0.9, 0.0, 0.5)
         end
     end)
+end
+
+function ShipGeneratorsTestbed:onPostRender(data)
+    Application.onPostRender(self, data)
+    if not SHOT then return end
+    self.shotFrames = (self.shotFrames or 0) + 1
+    if self.shotFrames == 240 then
+        self:captureSave(SHOT)
+        Log.Info("ShipGeneratorsTestbed: saved %s", SHOT)
+    elseif self.shotFrames > 245 then
+        self:quit()
+    end
 end
 
 return ShipGeneratorsTestbed

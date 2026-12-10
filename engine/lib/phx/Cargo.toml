@@ -31,13 +31,13 @@ nav.workspace = true
 arboard = "3.6"
 chrono = "0.4"
 cli-table = { version = "0.5", default-features = false }
+crc32fast = "1.4"
 crossbeam = "0.8"
 directories = "6.0"
 flate2 = "1.1"
 gilrs = "0.11"
 glam.workspace = true
 glutin = "0.32"
-glutin-winit = "0.5"
 image = "0.25"
 indexmap = "2.14"
 # Default features off: they include cpal-realtime-dbus, which needs libdbus on Linux.
@@ -51,17 +51,15 @@ kira = { version = "0.12", default-features = false, features = [
     "pcm",
 ] }
 libc = "0.2"
-memoffset = "0.9"
 mlua.workspace = true
 notify = "6.1"
 parley = { version = "0.13", default-features = false, features = ["std"] }
 swash = "0.2"
 rapier3d-f64 = { version = "0.22", features = ["simd-stable", "debug-render"] }
-num_cpus = "1.17"
 regex = "1.13"
 serde = { version = "1.0", features = ["derive"] }
-serde_yaml = "0.9"
 thiserror = "2.0"
+toml = { version = "0.8", default-features = false, features = ["parse"] }
 tiny_http = { version = "0.12", optional = true }
 tracing = "0.1"
 tracing-appender = "0.2"
@@ -73,13 +71,15 @@ strum_macros = "0.28"
 tobj = "4.0"
 byteorder = "1.5"
 wgpu = { version = "30", features = ["glsl", "vulkan", "dx12", "naga-ir"] }
-pollster = "0.4"
 # Belt cull worker pool (render/instance_field.rs); already in Cargo.lock via other deps.
 rayon = "1.10"
 
 [dev-dependencies]
 test-log = "0.2"
 criterion.workspace = true
+# The SPIR-V backend for layout_parity's travel_volume test: wgpu turns it on only with its
+# Vulkan backend, which Apple targets don't build. The same naga as wgpu's.
+naga = { version = "30", features = ["spv-out"] }
 
 [[bench]]
 name = "worker"

@@ -21,9 +21,20 @@ def check_backend(backend):
 
 
 def exe(target_dir):
-    """`LTHEORY_EXE`, or the debug build of `ltr` in `target_dir`."""
+    """`LTHEORY_EXE`, or the debug build of `ltr` in `target_dir`. Says which on stderr, and
+    warns when a newer release build sits beside the debug one (timings from debug mislead)."""
     name = "ltr.exe" if os.name == "nt" else "ltr"
-    return Path(os.environ.get("LTHEORY_EXE", Path(target_dir) / "debug" / name))
+    chosen = os.environ.get("LTHEORY_EXE")
+    if chosen:
+        chosen = Path(chosen)
+    else:
+        chosen = Path(target_dir) / "debug" / name
+        release = Path(target_dir) / "release" / name
+        if release.exists() and (not chosen.exists() or release.stat().st_mtime > chosen.stat().st_mtime):
+            print(f"render_validation: {release} is newer than the debug build used here; "
+                  f"set LTHEORY_EXE to measure it", file=sys.stderr)
+    print(f"render_validation: running {chosen}", file=sys.stderr)
+    return chosen
 
 
 def prepare_env(env, backend):

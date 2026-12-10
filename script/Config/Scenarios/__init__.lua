@@ -12,6 +12,10 @@
 --   name         shown in the New Game list
 --   description  one line under the list
 --   ruleset      the star system (default: Rulesets.SinglePlanetWithBelt)
+--   galaxy       a galaxy ruleset (`Rulesets.Galaxies`): the game generates the galaxy (with New
+--                Game's galaxy settings) and starts in its start system, by that system's own ruleset
+--                (`ruleset` is not used then). The game keeps it as game.galaxy, the system as
+--                game.galaxySystem
 --   orbits       planets and moons move along their orbits (default: false)
 --   stations     the stations near planets (default: true)
 --   spawnShip(game)        where the player's ship starts: a Position, or nil
@@ -50,6 +54,7 @@
 ---@field name string
 ---@field description string|nil
 ---@field ruleset Ruleset|nil
+---@field galaxy Ruleset|nil
 ---@field orbits boolean|nil
 ---@field stations boolean|nil
 ---@field spawnShip fun(game: table): Position|nil
@@ -64,6 +69,7 @@
 ---@field teardown fun(game: table)|nil
 
 local ids = {
+    "Galaxy",
     "SinglePlanetWithBelt",
     "StandardSolarSystem",
     "BinaryStarSystem",
@@ -71,6 +77,7 @@ local ids = {
     "Economy",
     "WeaponTestbed",
     "ExplosionShowcase",
+    "DestructionShowcase",
     "SensorTestbed",
     "SpeedFeelTest",
     "ShipShowcase",
@@ -89,9 +96,6 @@ for i, id in ipairs(ids) do
     Scenarios[i] = scenario
 end
 
----The scenario New Game starts with, and the menu background's star system.
-Scenarios.default = Scenarios[1]
-
 ---The scenario with this id (its file name), or nil.
 ---@param id string|nil
 ---@return Scenario|nil
@@ -100,6 +104,23 @@ function Scenarios.find(id)
         if scenario.id == id then
             return scenario
         end
+    end
+    return nil
+end
+
+---The plain single-system scenario: the menu background's star system, the base the testbeds
+---build on, and what a save without a known scenario loads into.
+Scenarios.default = Scenarios.find("SinglePlanetWithBelt")
+
+---The scenario New Game selects first, and LTR_AUTOSTART's when it names none.
+Scenarios.newGame = Scenarios.find("Galaxy")
+
+---The index of `scenario` in this list, or nil.
+---@param scenario Scenario
+---@return integer|nil
+function Scenarios.indexOf(scenario)
+    for i, s in ipairs(Scenarios) do
+        if s == scenario then return i end
     end
     return nil
 end

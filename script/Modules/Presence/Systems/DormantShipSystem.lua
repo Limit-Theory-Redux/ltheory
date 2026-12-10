@@ -8,6 +8,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
 local PresenceComponents = require("Modules.Presence.Components")
 local Rendering = require("Modules.Rendering.Components")
+local JumpEvents = require("Shared.Helpers.JumpEvents")
 
 -- Design: doc/script/presence.md
 
@@ -307,6 +308,30 @@ function DormantShipSystem:legSpeed(ship, target, length)
     return self.minSpeed
 end
 
+---Ends the jump a virtual ship's leg was under, where it is, if it was.
+---@param ship Entity
+---@param dormant DormantComponent
+---@param body RigidBody
+function DormantShipSystem:endJump(ship, dormant, body)
+    if not dormant.jumped then return end
+    dormant.jumped = false
+    JumpEvents:report(JumpEvents.Arrive, ship, body:getPos(), body:getRot():getForward(), true)
+end
+
+---Whether a flown ship would take its travel drive on a leg of `length`: it has one, the
+---autopilot may use it, and the leg is longer than `PlanFlight.driveMinLength` (the flown ships'
+---rule; the leg's estimated time already counts the drive, so it can't decide).
+---@param ship Entity
+---@param length number
+---@return boolean
+function DormantShipSystem:legJumps(ship, length)
+    if not ship:get(ConstructComponents.TravelDrive) or Config.game.autoPilot.enableTravelDrive == false then
+        return false
+    end
+    local PlanFlight = require("Shared.Helpers.PlanFlight")
+    return length > PlanFlight.driveMinLength(ConstructComponents.FlightProfile.ProfileOf(ship))
+end
+
 ---Moves a virtual ship for `dt`: along its head order (a MoveTo) toward the order's goal, done on
 ---arrival; with no order, with the station it waits by.
 ---@param ship Entity
@@ -323,10 +348,13 @@ function DormantShipSystem:move(ship, dormant, dt)
     local spec = order and order:get(Nav.Components.MoveToOrder)
     local running = navOrder and not order:get(Nav.Components.OrderStatus):hasEnded()
     if running and (order:get(Nav.Components.FollowOrder) or order:get(Nav.Components.PatrolOrder)) then
+        self:endJump(ship, dormant, body)
         dormant.anchorId, dormant.offset = nil, nil
         return self:moveAlong(ship, dormant, order, body, dt)
     end
     if not (navOrder and spec) or order:get(Nav.Components.OrderStatus):hasEnded() then
+        -- Its leg dropped without an arrival (the order cancelled): the drive's jump ends here.
+        self:endJump(ship, dormant, body)
         local station = dormant.anchorId and Registry:getEntityById(dormant.anchorId)
         local stationBody = station and bodyOf(station)
         if stationBody and dormant.offset then
@@ -346,18 +374,30 @@ function DormantShipSystem:move(ship, dormant, dt)
     local dx, dy, dz = t.x - p.x, t.y - p.y, t.z - p.z
     local d = math.sqrt(dx * dx + dy * dy + dz * dz)
     local left = d - (goal.safeRange or 0)
+    local nx, ny, nz = d > 1e-9 and dx / d or 0, d > 1e-9 and dy / d or 0, d > 1e-9 and dz / d or 0
     if dormant.orderId ~= order.id then
         dormant.orderId = order.id
         local targetId = spec:getTargetEntityId()
         dormant.speed = self:legSpeed(ship, targetId and Registry:getEntityById(targetId) or t, math.max(left, 0))
+        -- Through a storm the leg takes longer, as a flown ship's drive would.
+        dormant.speed = dormant.speed / require("Modules.Weather.Systems.WeatherSystem"):slowdownAlong(p, t)
+        -- A leg long enough for a flown ship to take its drive is a jump out and, at its end, an
+        -- arrival: reported as a flown ship's drive would, without one.
+        dormant.jumped = self:legJumps(ship, left)
+        if dormant.jumped then
+            JumpEvents:report(JumpEvents.Depart, ship, p, Vec3f(nx, ny, nz), true)
+        end
     end
     local step = dormant.speed * dt
-    local nx, ny, nz = d > 1e-9 and dx / d or 0, d > 1e-9 and dy / d or 0, d > 1e-9 and dz / d or 0
     if left <= step + (goal.arrivalRadius or 0) then
         local stop = math.max(0, d - math.max(left, 0))
         dormant.position = Position(t.x - nx * stop, t.y - ny * stop, t.z - nz * stop)
         body:setPos(dormant.position)
         dormant.orderId, dormant.velocity = nil, nil
+        if dormant.jumped then
+            dormant.jumped = false
+            JumpEvents:report(JumpEvents.Arrive, ship, dormant.position, Vec3f(nx, ny, nz), true)
+        end
         Nav.complete(order)
         return
     end

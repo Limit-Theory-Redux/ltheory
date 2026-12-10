@@ -1,0 +1,173 @@
+-- Design: doc/script/history.md
+
+---Tells a history's events (`CivEvent`) when they are shown: the history keeps data, and text is made
+---only here, from a template per kind. Plain data in, a line out, deterministic.
+---@class HistoryNarrator
+local Narrator = {}
+
+---@param model CivModel
+---@param id integer|nil
+---@return string
+local function factionName(model, id)
+    local faction = id and model.factions[id]
+    return faction and faction.name or "the unclaimed"
+end
+
+---@param model CivModel
+---@param id integer|nil
+---@return string
+local function systemName(model, id)
+    local system = id and model.systems[id]
+    return system and (system.name or ("system " .. system.id)) or "the void"
+end
+
+local TITLES = { founder = "", ruler = "", admiral = "Admiral ", scientist = "", rebel = "" }
+
+---@param model CivModel
+---@param id integer|nil A figure's id
+---@return string
+local function figureName(model, id)
+    local f = id and model.figures[id]
+    if not f then return "someone" end
+    return (TITLES[f.role] or "") .. f.given .. " " .. f.family
+end
+
+-- A template per kind: a function of the model and the event, to a line.
+local TEMPLATES = {
+    founding = function(m, e)
+        return string.format("%s founds %s", figureName(m, e.figures[1]), factionName(m, e.actors[1]))
+    end,
+    colony = function(m, e) return string.format("%s settles %s", factionName(m, e.actors[1]), systemName(m, e.place)) end,
+    firstContact = function(m, e)
+        return string.format("%s and %s meet for the first time", factionName(m, e.actors[1]), factionName(m, e.actors[2]))
+    end,
+    warDeclared = function(m, e)
+        return string.format("%s, under %s, goes to war with %s", factionName(m, e.actors[1]), figureName(m, e.figures[1]),
+            factionName(m, e.actors[2]))
+    end,
+    warEnded = function(m, e)
+        return string.format("the war between %s and %s ends with %s gone", factionName(m, e.actors[1]),
+            factionName(m, e.actors[2]), factionName(m, e.actors[2]))
+    end,
+    treaty = function(m, e)
+        if e.outcome == "terms" then
+            return string.format("%s dictates terms to %s", factionName(m, e.actors[1]), factionName(m, e.actors[2]))
+        end
+        return string.format("%s and %s sign a treaty", factionName(m, e.actors[1]), factionName(m, e.actors[2]))
+    end,
+    conquest = function(m, e)
+        local what = e.outcome == "capital" and "the capital " or ""
+        return string.format("%s takes %s%s from %s for %s", figureName(m, e.figures[1]), what, systemName(m, e.place),
+            factionName(m, e.actors[2]), factionName(m, e.actors[1]))
+    end,
+    foothold = function(m, e)
+        return string.format("%s founds a station in %s's %s", factionName(m, e.actors[1]), factionName(m, e.actors[2]),
+            systemName(m, e.place))
+    end,
+    raid = function(m, e)
+        return string.format("%s raids the stations of %s at %s", factionName(m, e.actors[1]), factionName(m, e.actors[2]),
+            systemName(m, e.place))
+    end,
+    seizure = function(m, e)
+        return string.format("%s seizes the stations of %s at %s for %s", figureName(m, e.figures[1]),
+            factionName(m, e.actors[2]), systemName(m, e.place), factionName(m, e.actors[1]))
+    end,
+    dominance = function(m, e)
+        return string.format("%s comes to rule %s in place of %s", factionName(m, e.actors[1]), systemName(m, e.place),
+            factionName(m, e.actors[2]))
+    end,
+    schism = function(m, e)
+        if e.outcome == "branch" then
+            return string.format("%s's people at %s break away as %s", factionName(m, e.actors[2]), systemName(m, e.place),
+                factionName(m, e.actors[1]))
+        end
+        return string.format("%s leads %s away from %s at %s", figureName(m, e.figures[1]), factionName(m, e.actors[1]),
+            factionName(m, e.actors[2]), systemName(m, e.place))
+    end,
+    collapse = function(m, e)
+        if e.outcome == "capital" then return string.format("with its capital lost, %s falls apart", factionName(m, e.actors[1])) end
+        return string.format("%s collapses", factionName(m, e.actors[1]))
+    end,
+    extinction = function(m, e) return string.format("%s is no more", factionName(m, e.actors[1])) end,
+    discovery = function(m, e)
+        return string.format("%s's discoveries bring %s into its %s", figureName(m, e.figures[1]), factionName(m, e.actors[1]),
+            e.outcome or "next era")
+    end,
+    succession = function(m, e)
+        local how = e.outcome == "heir" and "heir of" or "successor to"
+        return string.format("%s, %s %s, rules %s", figureName(m, e.figures[1]), how, figureName(m, e.figures[2]),
+            factionName(m, e.actors[1]))
+    end,
+    coup = function(m, e)
+        return string.format("%s seizes %s after %s", figureName(m, e.figures[1]), factionName(m, e.actors[1]),
+            figureName(m, e.figures[2]))
+    end,
+    assassination = function(m, e)
+        return string.format("%s of %s is murdered; %s's hand is suspected", figureName(m, e.figures[1]),
+            factionName(m, e.actors[1]), figureName(m, e.figures[2]))
+    end,
+    plague = function(m, e) return string.format("plague strikes %s", systemName(m, e.place)) end,
+}
+
+-- How a side tells the kinds it took part in: the teller is the first actor (`us`) or the second
+-- (`them`, told from the other side). Missing ones fall back to the neutral template.
+local TOLD = {
+    conquest = {
+        us = function(m, e) return string.format("%s wins %s from %s", figureName(m, e.figures[1]), systemName(m, e.place), factionName(m, e.actors[2])) end,
+        them = function(m, e) return string.format("%s falls to %s", systemName(m, e.place), factionName(m, e.actors[1])) end,
+    },
+    warDeclared = {
+        us = function(m, e) return string.format("%s leads us to war against %s", figureName(m, e.figures[1]), factionName(m, e.actors[2])) end,
+        them = function(m, e) return string.format("%s attacks us", factionName(m, e.actors[1])) end,
+    },
+    schism = {
+        us = function(m, e) return string.format("%s frees %s from %s", figureName(m, e.figures[1]), systemName(m, e.place), factionName(m, e.actors[2])) end,
+        them = function(m, e) return string.format("traitors under %s take %s from us", figureName(m, e.figures[1]), systemName(m, e.place)) end,
+    },
+    raid = {
+        us = function(m, e) return string.format("our ships raid %s at %s", factionName(m, e.actors[2]), systemName(m, e.place)) end,
+        them = function(m, e) return string.format("%s raids our stations at %s", factionName(m, e.actors[1]), systemName(m, e.place)) end,
+    },
+    seizure = {
+        us = function(m, e) return string.format("%s drives %s out of %s", figureName(m, e.figures[1]), factionName(m, e.actors[2]), systemName(m, e.place)) end,
+        them = function(m, e) return string.format("we are driven out of %s by %s", systemName(m, e.place), factionName(m, e.actors[1])) end,
+    },
+    treaty = {
+        us = function(m, e) return string.format("peace is made with %s", factionName(m, e.actors[2])) end,
+        them = function(m, e) return string.format("peace is made with %s", factionName(m, e.actors[1])) end,
+    },
+}
+
+-- How each voice frames a line: plain annals, grand, terse.
+local VOICES = {
+    annals = function(year, text) return string.format("In the year %d, %s.", year, text) end,
+    grand = function(year, text) return string.format("Year %d. Let it be remembered: %s!", year, text) end,
+    terse = function(year, text) return string.format("%d: %s.", year, text) end,
+}
+
+local function capitalise(text) return text:sub(1, 1):upper() .. text:sub(2) end
+
+---The event as a line: "Year 1243: the Varn Compact goes to war with the Ithuan League". Told by
+---`teller` (a faction id), it is in that faction's voice, and from its side when it took part.
+---@param model CivModel
+---@param event CivEvent
+---@param teller integer|nil
+---@return string
+function Narrator.line(model, event, teller)
+    local text
+    local told = teller and TOLD[event.kind]
+    if told and event.actors[1] == teller then
+        text = told.us(model, event)
+    elseif told and event.actors[2] == teller then
+        text = told.them(model, event)
+    else
+        local template = TEMPLATES[event.kind]
+        text = template and template(model, event) or event.kind
+    end
+    local faction = teller and model.factions[teller]
+    local voice = faction and faction.culture and VOICES[faction.culture.voice]
+    if voice then return voice(event.year, text) end
+    return string.format("Year %d: %s", event.year, capitalise(text))
+end
+
+return Narrator

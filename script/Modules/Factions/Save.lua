@@ -1,0 +1,75 @@
+local SaveSchema = require("Core.Save.SaveSchema")
+local SaveGame = require("Core.Save.SaveGame")
+local SaveTypes = require("Core.Save.SaveTypes")
+local Factions = require("Modules.Factions.Components")
+
+-- What the Factions module saves. Rules: doc/script/savegame.md
+
+SaveSchema.component(Factions.Faction, {
+    version = 1,
+    required = true,
+    fields = { name = "string", factionType = "number", color = "color", team = "team" },
+})
+
+SaveSchema.component(Factions.FactionMembership, {
+    version = 1,
+    fields = { faction = "entityId" },
+})
+
+SaveSchema.component(Factions.FactionRelations, {
+    version = 1,
+    fields = { dispositions = { idMap = "number" }, baselines = { idMap = "number" } },
+})
+
+-- A combat agent's standing task (its post, its patrol, its ward) is kept; what it is doing at the
+-- moment (its target, its order) it takes up again.
+SaveSchema.component(Factions.CombatAgent, {
+    version = 1,
+    fields = {
+        task = "any", patrol = { list = "position" }, postId = "entityId", wingKey = "string", ward = "entityId",
+        raids = "number",
+    },
+})
+
+-- The doctrine is kept; the manoeuvre in progress is chosen again.
+SaveSchema.component(Factions.CombatTactics, {
+    version = 1,
+    create = function() return Factions.CombatTactics(nil) end,
+    fields = { doctrine = "any" },
+})
+
+-- Threat by station. Danger hotspots fade within minutes and are found again from fresh hits.
+SaveGame.section {
+    id = "factions.threat",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        local Threat = require("Modules.Factions.Systems.ThreatSystem")
+        return {
+            threat = SaveTypes.resolve({ idMap = "number" }).save(Threat.threat, ctx),
+            lastHotspotId = Threat.lastHotspotId,
+        }
+    end,
+    load = function(data, ctx)
+        local Threat = require("Modules.Factions.Systems.ThreatSystem")
+        Threat.threat = SaveTypes.resolve({ idMap = "number" }).load(data.threat or {}, ctx, Threat.threat) or {}
+        Threat.lastHotspotId = data.lastHotspotId or Threat.lastHotspotId
+    end,
+}
+
+SaveGame.section {
+    id = "factions.clock",
+    version = 1,
+    order = -100,
+    save = function()
+        return { time = require("Modules.Factions.Systems.FactionSystem").time }
+    end,
+    load = function(data)
+        local FactionSystem = require("Modules.Factions.Systems.FactionSystem")
+        FactionSystem.time = data.time or FactionSystem.time
+    end,
+}
+
+SaveGame.rng("factions.tactics", function() return require("Modules.Factions.Systems.CombatTacticsSystem").rng end)
+
+return true

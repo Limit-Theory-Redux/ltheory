@@ -184,6 +184,13 @@ function Mesh:splitNormals(minDot) end
 ---@param radius number
 function Mesh:computeAO(r, radius) end
 
+-- The ambient occlusion bake of `compute_ao`, to be run a step at a time
+-- (`MeshBakeJob:step`).
+---@param r Renderer
+---@param radius number
+---@return MeshBakeJob
+function Mesh:aoJob(r, radius) end
+
 ---@param r Renderer
 ---@param sdf Tex3D
 ---@param radius number

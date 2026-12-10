@@ -22,6 +22,20 @@ local function clampAxis(v, limit)
     return Math.Clamp(v, -limit, limit)
 end
 
+---@param shipEntity Entity
+---@return boolean
+local function isDriveActive(shipEntity)
+    local drive = shipEntity:get(ConstructComponents.TravelDrive)
+    return drive ~= nil and drive:isActive()
+end
+
+--- The share of its profile's torque a ship turns with: less while the travel drive is active.
+---@param shipEntity Entity
+---@return number
+local function torqueGain(shipEntity)
+    return isDriveActive(shipEntity) and DRIVE_STEER_GAIN or 1.0
+end
+
 --- Apply one ship's control input as forces and torques.
 ---@param shipEntity Entity
 ---@param input ControlInputComponent
@@ -29,16 +43,13 @@ end
 local function actuate(shipEntity, input, rb)
     local profile = FlightProfileComponent.ProfileOf(shipEntity)
 
-    local drive = shipEntity:get(ConstructComponents.TravelDrive)
-    local driveActive = drive ~= nil and drive:isActive()
-
     local pitch = clampAxis(input:getPitch(), 1)
     local yaw   = clampAxis(input:getYaw(), 1)
     local roll  = clampAxis(input:getRoll(), 1)
     local rot   = rb:getRot()
 
     -- The drive provides the forward force: no thrust or boost on top of it.
-    if not driveActive then
+    if not isDriveActive(shipEntity) then
         local forward = clampAxis(input:getThrustForward(), 1)
         local right   = clampAxis(input:getThrustRight(), 1)
         local up      = clampAxis(input:getThrustUp(), 1)
@@ -56,7 +67,7 @@ local function actuate(shipEntity, input, rb)
     end
 
     if math.max(math.abs(pitch), math.abs(yaw), math.abs(roll)) > 1e-6 then
-        local gain = driveActive and DRIVE_STEER_GAIN or 1.0
+        local gain = torqueGain(shipEntity)
         local localTorque = Vec3f(
             pitch * profile.torquePitch * gain,
             -yaw  * profile.torqueYaw * gain,
@@ -64,6 +75,26 @@ local function actuate(shipEntity, input, rb)
         )
         rb:applyTorque(rot:mulV(localTorque))
     end
+end
+
+--- The pitch, yaw and roll rates a full axis settles the ship at: the torque against the angular
+--- drag at the hull's inertia (less while the travel drive is active). The steady rate grows in
+--- proportion to the axis.
+---@param shipEntity Entity
+---@return number pitchRate, number yawRate, number rollRate Degrees per second; 0s without a rigid body
+function ShipFlightSystem:maxTurnRates(shipEntity)
+    local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if not rb then return 0, 0, 0 end
+    local profile = FlightProfileComponent.ProfileOf(shipEntity)
+    local gain = torqueGain(shipEntity)
+    local inertia = rb:getInertiaLocal()
+    local function rate(torque, axisInertia)
+        if axisInertia <= 0 or profile.angularDrag <= 0 then return 0 end
+        return math.deg(torque * gain / (axisInertia * profile.angularDrag))
+    end
+    return rate(profile.torquePitch, inertia.x), rate(profile.torqueYaw, inertia.y),
+        rate(profile.torqueRoll, inertia.z)
 end
 
 --- Actuate every ship that has a control input and a rigid body.

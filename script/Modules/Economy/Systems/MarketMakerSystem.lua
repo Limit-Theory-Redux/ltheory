@@ -25,6 +25,9 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---their bids. Short of an input, a station bids it up only as far as running the line still pays: a
 ---colony, whose cycles earn a set income, would otherwise pay more for its steel than its cycles earn
 ---and run itself broke, and the chain would lose the buyer at its end.
+---An input only `optional` lines use (RecipeDefs) is bid for from `sidelineBudgetShare` of the budget
+---and what the other bids leave of the rest, and never becomes a Supply project: those lines run on
+---what is brought.
 ---@class MarketMakerSystem
 local MarketMakerSystem = Class("MarketMakerSystem", function(self)
     self:registerVars()
@@ -45,6 +48,8 @@ function MarketMakerSystem:registerVars()
     self.maxReferenceFactor = 4
     -- The share of its balance a station commits to its bids.
     self.bidBudgetShare = 0.8
+    -- The share of that budget kept for the inputs only `optional` lines use, when it buys any.
+    self.sidelineBudgetShare = 0.15
     -- The rations a station keeps in its larder for the crews of the ships that dock (`ProvisionsSystem`
     -- feeds them from it), when it doesn't make rations itself and crews eat
     -- (`Config.game.people.provisions`).
@@ -159,6 +164,24 @@ function MarketMakerSystem:bidCeilings(marketplace, production, needed, bids)
     return ceilings
 end
 
+---What each input is bid at: its bid raised by `premium` (a storm near the station makes the run to
+---it a risk), then clipped to what its lines' cycles can pay (`bidCeilings`, worked out from the
+---raised bids, so the premium shows wherever a line can afford it).
+---@param marketplace MarketplaceComponent
+---@param production ProductionComponent
+---@param needed table<integer, boolean>
+---@param bids table<integer, number> Input item id -> its bid price before premium and ceiling
+---@param premium number 1 for none
+---@return table<integer, number> prices
+function MarketMakerSystem:inputPrices(marketplace, production, needed, bids, premium)
+    local raised = {}
+    for itemId, bid in pairs(bids) do raised[itemId] = math.floor(bid * premium) end
+    local ceilings = self:bidCeilings(marketplace, production, needed, raised)
+    local prices = {}
+    for itemId, bid in pairs(raised) do prices[itemId] = math.min(bid, ceilings[itemId] or math.huge) end
+    return prices
+end
+
 ---@param reference number
 ---@param fill number Stock over target
 ---@return integer
@@ -194,14 +217,23 @@ function MarketMakerSystem:repost(entity, maker)
     -- move (it would only tie its credits up in stock); its other lines (a colony's upkeep, which
     -- makes nothing to sell) keep buying theirs.
     local ProductionSystem = require("Modules.Economy.Systems.ProductionSystem")
-    local needed = {}
+    local needed, chain = {}, {}
     for _, line in ipairs(production:getLines()) do
         if #line.recipe.outputs == 0 or not ProductionSystem:isStocked(entity, production, inventory, line.recipe) then
             for _, stack in ipairs(line.recipe.inputs) do needed[stack.item.id] = true end
         end
+        if not line.recipe.optional then
+            for _, stack in ipairs(line.recipe.inputs) do chain[stack.item.id] = true end
+        end
     end
     local wanted, cost = {}, 0
+    local sideline, sidelineCost = {}, 0
     local fees, feeCost = {}, 0
+    -- A storm near the station makes the run to it a risk: it bids more for its inputs to draw the
+    -- haulers through (`WeatherSystem:premiumAt`).
+    local rbc = entity:get(require("Modules.Physics.Components").RigidBody)
+    local body = rbc and rbc:getRigidBody()
+    local premium = body and 1 + require("Modules.Weather.Systems.WeatherSystem"):premiumAt(body:getPos()) or 1
     -- Its larder: rations for the crews that dock, bought like an input.
     local rationsId = Items.Consumables.Rations.id
     if Config.game.people.provisions and not outputs[rationsId] then
@@ -221,13 +253,17 @@ function MarketMakerSystem:repost(entity, maker)
             bids[itemId] = self:bidPrice(self:referencePrice(marketplace, itemId), stock / target)
         end
     end
-    local ceilings = self:bidCeilings(marketplace, production, needed, bids)
+    local prices = self:inputPrices(marketplace, production, needed, bids, premium)
     for itemId in pairs(inputs) do
         if not needed[itemId] then goto next_input end
         local target = targets[itemId]
         local stock = InventoryManager:count(inventory, itemId)
-        if stock < target then
-            local price = math.min(bids[itemId], ceilings[itemId] or bids[itemId])
+        if stock < target and not chain[itemId] then
+            local price = prices[itemId]
+            sideline[#sideline + 1] = { itemId = itemId, quantity = target - stock, price = price }
+            sidelineCost = sidelineCost + (target - stock) * price
+        elseif stock < target then
+            local price = prices[itemId]
             wanted[#wanted + 1] = { itemId = itemId, quantity = target - stock, price = price }
             cost = cost + (target - stock) * price
             local fill = stock / target
@@ -243,9 +279,19 @@ function MarketMakerSystem:repost(entity, maker)
     end
     -- A station that can't pay for every bid scales them all down alike.
     local budget = AccountManager:balanceOf(entity) * self.bidBudgetShare
-    local scale = cost > budget and budget / cost or 1
+    local sidelineBudget = sidelineCost > 0 and budget * self.sidelineBudgetShare or 0
+    local chainBudget = budget - sidelineBudget
+    local scale = cost > chainBudget and chainBudget / cost or 1
     for _, bid in ipairs(wanted) do
         local quantity = math.floor(bid.quantity * scale)
+        if quantity > 0 then
+            MarketplaceSystem:postBid(entity, entity, bid.itemId, quantity, bid.price, ttl)
+        end
+    end
+    local left = sidelineBudget + math.max(0, chainBudget - cost)
+    local sidelineScale = sidelineCost > left and left / sidelineCost or 1
+    for _, bid in ipairs(sideline) do
+        local quantity = math.floor(bid.quantity * sidelineScale)
         if quantity > 0 then
             MarketplaceSystem:postBid(entity, entity, bid.itemId, quantity, bid.price, ttl)
         end

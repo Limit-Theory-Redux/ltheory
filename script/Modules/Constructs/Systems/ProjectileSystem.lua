@@ -197,11 +197,6 @@ function ProjectileSystem:beginDissipation(projectile)
             and projectile.entity:get(require("Modules.Rendering.Components").PointLight):getIntensity())
         or projectile.lightIntensity
 
-    if projectile.effect then
-        projectile.effect.lifeMax = duration
-        projectile.effect.life = duration
-        projectile.effect.vel = Vec3f()
-    end
     return true
 end
 
@@ -243,10 +238,8 @@ function ProjectileSystem:update(state, dt)
             projectile.dissipationRemaining = projectile.dissipationRemaining - dt
             local fraction = math.max(0,
                 projectile.dissipationRemaining / projectile.dissipationDuration)
-            if projectile.effect then
-                projectile.effect.life = math.max(0, projectile.dissipationRemaining)
-                projectile.effect.vel = Vec3f()
-            end
+            -- Its head fades with it (`ProjectileRenderSystem`).
+            if component then component.fade = fraction end
             if projectile.entity then
                 local pointLight = projectile.entity:get(
                     require("Modules.Rendering.Components").PointLight)
@@ -276,20 +269,8 @@ function ProjectileSystem:update(state, dt)
         local stepDy = endPosition.y - startPosition.y
         local stepDz = endPosition.z - startPosition.z
         local stepDistance = math.sqrt(stepDx * stepDx + stepDy * stepDy + stepDz * stepDz)
-        local effect = projectile.effect
-        if effect then
-            effect.pos = endPosition
-            effect.vel = velocity
-            if stepDistance > EPSILON then
-                effect.dir = Vec3f(
-                    stepDx / stepDistance,
-                    stepDy / stepDistance,
-                    stepDz / stepDistance)
-            end
-            projectile.pulseDistance = (projectile.pulseDistance or 0) + stepDistance
-            effect.dist = projectile.pulseDistance
-            effect.life = math.max(0, component.remainingLifetime)
-        end
+        -- How far it has flown: its streak is never drawn longer (`ProjectileRenderSystem`).
+        component.flown = (component.flown or 0) + stepDistance
 
         -- Hit detection sweeps every live Targetable contact (`refreshContacts`, gathered once a
         -- frame): the closest segment-sphere intersection along this step wins. Guided projectiles
@@ -338,27 +319,23 @@ function ProjectileSystem:update(state, dt)
                 hitPosition.x,
                 hitPosition.y,
                 hitPosition.z)
-            if effect then
-                local hitDistance = stepDistance * bestHitT
-                projectile.pulseDistance = math.max(0,
-                    (projectile.pulseDistance or 0) - stepDistance + hitDistance)
-                effect.pos = Position(hitPosition.x, hitPosition.y, hitPosition.z)
-                effect.dist = projectile.pulseDistance
-            end
             -- Damage the contact actually struck; shields absorb first.
             local impactHealth = bestHitEntity
                 and bestHitEntity:get(require("Modules.Core.Components").Health)
             if impactHealth then
                 local defense = bestHitEntity:get(
                     require("Modules.Constructs.Components").Defense)
+                -- A shot may hit shields harder or softer than hulls (`shieldMultiplier`,
+                -- `hullMultiplier`): the shield takes its share first, the hull what got through.
                 local totalDamage = component:getDamage()
+                local shieldMultiplier = component.shieldMultiplier or 1
                 local absorbed = 0
                 if defense then
-                    absorbed = math.min(defense:getCurrentShield(), totalDamage)
+                    absorbed = math.min(defense:getCurrentShield(), totalDamage * shieldMultiplier)
                     defense:setCurrentShield(defense:getCurrentShield() - absorbed)
                     if absorbed > 0 then require("Modules.Constructs.Systems.ShieldSystem"):absorbed(bestHitEntity.id) end
                 end
-                local remaining = totalDamage - absorbed
+                local remaining = (totalDamage - absorbed / shieldMultiplier) * (component.hullMultiplier or 1)
                 if remaining > 0 then
                     self:applyDamage(component, impactHealth, remaining)
                 end
@@ -466,6 +443,7 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
         intensity = intensity,
         radius = preset.radius,
         duration = preset.duration,
+        kind = shieldUp and "shield" or preset.kind,
     })
     state.lightEffects = state.lightEffects or {}
     table.insert(state.lightEffects, entity)

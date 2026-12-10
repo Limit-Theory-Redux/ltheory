@@ -68,7 +68,6 @@ local ShipActions = {
     ---@type ActionBinding
     ClearTarget = ActionBinding({
         hidden = true, -- not used by the game yet
-        keyboard = { Control.Single(Button.KeyboardG) },
         gamepad = { Control.Single(Button.GamepadEast) },
     }),
 
@@ -98,10 +97,44 @@ local ShipActions = {
     }),
 
     ---@type ActionBinding
+    Salvage = ActionBinding({
+        label = "Salvage wreck (hold)", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardV) },
+        gamepad = { Control.Single(Button.GamepadRightThumb) },
+    }),
+
+    ---@type ActionBinding
+    Mine = ActionBinding({
+        label = "Mine the rock ahead", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardR) },
+    }),
+
+    ---@type ActionBinding
+    Prospect = ActionBinding({
+        label = "Prospect the rocks round you", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardG) },
+    }),
+
+    ---@type ActionBinding
+    SystemScan = ActionBinding({
+        label = "System scan", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardH) },
+    }),
+
+    ---@type ActionBinding
     TravelDrive = ActionBinding({
         label = "Travel drive", group = "Flight",
         keyboard = { Control.Single(Button.KeyboardT) },
         gamepad = { Control.Single(Button.GamepadLeftThumb) },
+    }),
+
+    -- While the travel drive runs the wheel is its throttle, not the chase camera's zoom: flying the
+    -- drive by hand needs its speed at hand, and Ctrl and Shift (the usual modifiers) are flight keys.
+    ---@type ActionBinding
+    DriveSpeed = ActionBinding({
+        label = "Travel drive speed (while it runs)", group = "Flight",
+        mouse = { Control.MouseWheel() },
+        keyboard = { Control.Pair(Button.KeyboardPageUp, Button.KeyboardPageDown) },
     }),
 
     ---@type ActionBinding

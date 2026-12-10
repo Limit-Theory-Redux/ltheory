@@ -9,3 +9,54 @@ Camera controllers live in `script/Modules/Cameras/Managers/CameraControllers/`.
 - **Smoothing.** The camera smooths its offset from the ship, not its world position, with a factor of `1 - exp(-followRate·dt)` (`followRate` 30 a second, so the view turns with the ship rather than about 100 ms after it); its rotation is smoothed the same way. A smoothed world position would trail a ship moving at speed `v` by `v / followRate`, without bound, so a ship at travel-drive speed would run out of view. Smoothing the offset keeps the lag on turns and on changes of the trail, and none from the speed itself.
 - **Speed trail.** The offset grows with the ship's speed `v` by the share `maxLag · min(1, ln(1 + v/vRef) / ln(1 + vTop/vRef))` of the rest distance. `vRef` and `vTop` are `trailReferenceRatio` and `trailTopSpeedRatio` times the ship's flight-profile max speed, and the player's camera sets `vTop` to the travel drive's top speed. Speeds span several decades, from normal flight to the full drive, so a linear trail would either stop growing during normal flight or never show during it. The log curve keeps each decade visible: with the player's settings (`maxLag` 1.5, `vRef` a tenth of max speed, `vTop` 40,000 times it), normal flight at full speed adds about 9 % to the distance, a drive at 200 times about 30 %, and the full drive 50 %. The trail grows with the ship's speed, so it follows the ship's acceleration and the drive's ramps.
 - The speed is the ship's world speed, so a ship carried by a gravity well trails by its speed with the well's body included.
+- **Framing.** The camera looks at a point above the ship rather than at the ship itself, so the ship sits `shipBelow` (0.2) of half the screen's height below its middle, as a chase view frames it, and more of what lies ahead shows above it. The point's height follows the camera's distance and the field of view, so the ship sits there at every zoom, speed and setting.
+
+## Photo mode
+
+`PhotoModeSystem` (`Modules/Cameras/Systems`) is the game's photo mode, on `O` (`PhotoActions`). It pauses the sim, hides the HUD and makes a camera of its own where the view is. Its `FreeCameraController` isn't the camera entity's controller: `PhotoModeSystem:handleInput` drives it with the game's wall-clock frame time, since the sim's is 0 while paused. The same `realDt` drives the cinematic director's `update`. It flies with the free camera's keys and rolls with Q and E. Its speed is a share of the distance to what the view was on, so a camera opened next to a fighter moves slowly and one opened on a planet moves fast. The wheel sets its own field of view through `CameraManager:setFovOverride`. `CameraManager:setSteady` keeps the speed shake off the view.
+
+The look goes through RenderCoreSystem's `photoFx` table, which the post chain reads on top of the player's settings and never saves:
+
+- **Exposure** multiplies the tonemap's exposure, in thirds of a stop (1 and 2).
+- **Depth of field** is the `filter/dof` pass on the scene before the UI is composited (G toggles it, 3 and 4 set the strength). The circle of confusion is a thin lens's: the aperture times `|1 − focus/distance|`, in screen pixels, capped. One pass gathers a golden-angle spiral, so a sharp subject keeps its edge and the background doesn't bleed over it. F, or the middle mouse button, focuses on the nearest body under the cursor by its bounding sphere (planets by their transform's scale).
+- **Colour grade** (C) cycles through the `Enums.ColorGrades` presets, or the setting's own.
+- **Vignette** (X), **film grain** (N) and **letterbox** (L, 1.85 or 2.39 : 1). The grain and the bars are the `filter/film` pass at the end of the chain.
+- **Hi-res screenshot** (Enter): `RenderCoreSystem:requestHiResShot` renders the next frame at `Config.render.photo.shotScale` times the window's size, lowered to fit the 8192 px texture limit, without supersampling. It saves buffer0, the finished image without the HUD or the panel, to `screenshot/photo <date>.png`. That frame reallocates the scene buffers for its size and back afterwards.
+
+For scripted captures, the `Cameras/PhotoCaptureTest` app runs the game with a script on top. `LTHEORY_PHOTO=<frame>[:<actions>]` opens photo mode at a game frame and then does the named actions one per frame: `PhotoModeSystem:act` names, plus the test's own `FocusCenter`, `ZoomIn`/`ZoomOut`, `Orbit:<yaw>;<pitch>;<dolly>` and `~<n>` to wait. The test's header lists them.
+
+## Cinematic camera
+
+`CinematicDirector` (`I`; Tab cuts to the next shot) films the world on its own. Every `scanInterval` seconds it looks over a few component views for subjects and scores them by `Config.render.cinematic.interest`:
+
+- fights: ships with `CombatTactics`, framed with their `CombatAgent` target, scored higher while their weapons fire
+- young explosions
+- ships gliding into or out of a dock
+- ships charging or running their travel drive
+- ships in flight
+- stations and planets, with ringed planets framed with their rings, as scenery
+
+Dormant (virtual) ships are skipped: there is nothing to see of them. The best subject gets the next shot. Its score drops for a few shots after it is filmed, so the film moves on. A much better subject (1.5 times the score) cuts the current shot short once it has run its least length.
+
+A `CinematicShot` is one of four kinds:
+
+- **orbit** circles the subject with an eased sweep and a change of height
+- **flyby** waits off the subject's path ahead of it and turns to watch it pass
+- **chase** rides behind it with a lag on its turns
+- **tracking** holds still far off on a long lens
+
+Shot maths runs in doubles, not `Vec3f`, so the camera doesn't jitter about a ship far from the origin. A new shot eases in from the last one over `blendTime` when its framing is near, and cuts otherwise. The look (`cinematic.look`) adds letterbox bars, grain, a vignette and depth of field focused on the subject.
+
+The director also runs behind the main menu (`cinematic.attractMode`) with `attractLook`, which has no bars over the menu. Render validation captures keep the menu's fixed orbit. `Cameras/PhotoCaptureTest` films the attract mode under a capture too with `LTHEORY_CINEMATIC=1`, and starts the cinematic camera in a game with `LTHEORY_CINEMATIC_GAME=<frame>`. The Battle testbed films its battle on `I`, or from the start with `LTHEORY_CINEMATIC=1`.
+
+## Field of view
+
+The field of view setting (`Config.render.camera.fov`, Settings → Picture) is horizontal, in degrees: how much of the scene shows from side to side. The projection takes a vertical angle, and `CameraManager:getFov` gives the one that spans the setting across the screen's width (`verticalFov`), so a wider window shows more at the sides and the same at the top and bottom, and things show the same size whatever the window's shape. The speed effects' offset (`setFovOffset`) is added to the setting, so it is horizontal too. An override (`setFovOverride`: photo mode's lens, a cinematic shot, the travel lane) is vertical. Every camera mode draws with the same field of view: first person shows things as large as the chase camera does from the same distance (`Tests/Cameras/ViewSizeProbe`).
+
+## Wide-angle correction (Panini projection)
+
+At a wide field of view the plain perspective stretches whatever is near the sides of the screen. The Panini projection (`Shared/Helpers/PaniniProjection.lua`) draws them in instead, as if the view were wrapped round an upright cylinder seen from `distance` behind its axis. Vertical lines stay straight, and the middle keeps its look. Its strength is `Config.render.camera.panini` (Settings → Picture → Wide-Angle Correction): 0 is the plain perspective, 1 the classic Panini.
+
+- The scene is drawn as usual, then `RenderCoreSystem:panini` draws each pixel of the screen from where its direction lands in that frame (`filter/panini`). This happens right after the scene is composited, before bloom and the other screen-space effects, so they work on the image as shown. The image is cropped so the screen stays filled: the screen's corners and the middle of its sides show the frame's.
+- `CameraManager:getPanini` gives the projection's parameters for the frame being drawn, or nil when it is off. It is always off for the map's camera, whose overlay lines up with its own perspective.
+- Whatever places things on the screen by hand maps them through it: `CameraManager:projectDirection` (pass `rendered` for a place in the frame before the pass, as the god rays need), `ScreenProjection` projectors (`ScreenProjection.active` carries it), the sensor HUD and the speed effects. `CameraManager:screenToRay` maps the mouse back (`PaniniProjection.toFrame`).

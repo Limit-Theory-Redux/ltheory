@@ -28,23 +28,20 @@ holds the lean while the turn lasts. Its hull number blinks below 25 %.
 
 ## When your ship's panel shows
 
-Settings > HUD has the choice (`GameState.ui.hudShipPanel`, kept in
-user.ini):
+Your ship's panel is a HUD element (`ship-panel`, see
+[HUD elements](hud-elements.md)) whose news is a hit: your shield or hull
+dropping. The [HUD profile](hud-profile.md) says when it shows; in the Limited
+preset it pops up after a hit.
 
-- **Popup** (the default): hidden until your shield or hull drops (a hit),
-  then shown for the popup time (`GameState.ui.hudPopupTime`, 5 s by default)
-  after the last hit, fading in and out.
-- **Always on**.
-
-The In_Game view feeds the panel every frame from the player's ship: its
-meshes (`RenderComp`), its hull (`Core.Health`), its shield (`Defense`) and
-how fast it turns (from its rotation since the frame before):
+The panel is fed every frame from the `ship` feed (see
+[HUD feeds](hud-feeds.md)): the ship's meshes, its shield and hull, and how
+fast it turns (from its rotation since the frame before). It draws at
+`opacity`, from 0 to 1:
 
 ```lua
 local panel = UIComponent.ShipPanel {
     visible = function() return hudShown end,
-    mode = function() return GameState.ui.hudShipPanel end,
-    popupTime = function() return GameState.ui.hudPopupTime end,
+    opacity = function() return 1 end,
 }
 -- every frame, before rendering
 panel:update({ meshes = meshes, shield = 0.8, hull = 1, turn = { 0, 0.4, 0 } }, dt)

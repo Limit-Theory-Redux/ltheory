@@ -1,16 +1,17 @@
 use std::cell::{Ref, RefMut};
 use std::io::BufReader;
-use std::time::SystemTime;
 
 use glam::{Vec2, Vec3, Vec4};
+use rapier3d_f64::prelude::SharedShape;
 use tobj::LoadError;
 
 use super::{
-    Color, DataFormat, ImmDebugState, LoadOp, PassCmd, PipelineDesc, PixelFormat, RenderPassDesc,
-    Samplers, Tex2D, Tex3D, TexFormat, TexView, VertexLayout,
+    Color, DataFormat, ImmDebugState, LoadOp, PassCmd, PipelineDesc, PipelineId, PixelFormat,
+    RenderPassDesc, Samplers, Tex2D, Tex3D, TexFormat, TexView, VertexLayout,
 };
 use crate::error::Error;
 use crate::math::{Box3, Matrix, Triangle, validate_vec2, validate_vec3};
+use crate::physics::{MeshShapeKind, ShapeCache};
 use crate::render::{Renderer, ResourceHandle, ResourceId, Shader, VertexFormat};
 use crate::rf::Rf;
 use crate::system::*;
@@ -39,52 +40,152 @@ fn compute_pass(
     params: &[u8],
     steps_per_texel: u64,
 ) {
-    let size = output.get_size();
-    let (width, height) = (size.x.max(1), size.y.max(1));
-    let rows_per_band = (BAKE_STEPS_PER_SUBMIT / (width as u64 * steps_per_texel.max(1)))
-        .clamp(1, height as u64) as i32;
+    let mut bands = BakeBands::new(r, shader, output, inputs, params, steps_per_texel);
+    while !bands.step(r, output, None) {}
+}
 
-    let mut pipeline = PipelineDesc::for_shader(shader);
-    pipeline.vertex = VertexLayout::Fullscreen;
-    let pipeline = r.get_pipeline(&pipeline);
+/// A mesh bake's pass (`compute_pass`) drawn band by band, a step at a time:
+/// each step draws bands until its time is spent, so the bake can be spread
+/// over frames. The first band clears the output; later ones keep the bands
+/// drawn before (`LoadOp::Load`), whatever passes ran in between.
+struct BakeBands {
+    pipeline: PipelineId,
+    block_size: usize,
+    params: Vec<u8>,
+    inputs: Vec<TexView>,
+    width: i32,
+    height: i32,
+    rows_per_band: i32,
+    /// The next row to draw.
+    y: i32,
+}
 
-    let block_size = shader.block_size("Params") as usize;
-    assert!(
-        params.len() <= block_size,
-        "mesh compute shader: {} bytes of params for a {block_size}-byte `Params` block",
-        params.len()
-    );
-
-    let clip = std::mem::take(&mut r.data.clip_rect);
-    let mut y = 0;
-    while y < height {
-        let rows = rows_per_band.min(height - y);
-        // The first band's pass finds a fresh texture (cleared on its first
-        // use); later ones keep the bands drawn before.
-        let pass_desc =
-            RenderPassDesc::with_color("Mesh.compute", output.view(), LoadOp::DontCare, [0.0; 4]);
-        r.begin_pass_intern(&pass_desc);
-        r.pass_set_scissor(Some([0, y, width, rows]));
-        r.pass_record("setPipeline", PassCmd::SetPipeline(pipeline));
-        for (slot, view) in inputs.iter().enumerate() {
-            r.data
-                .encoder
-                .set_input(slot, Some((*view, Samplers::Point.id())));
+impl BakeBands {
+    fn new(
+        r: &mut Renderer,
+        shader: &Shader,
+        output: &Tex2D,
+        inputs: &[TexView],
+        params: &[u8],
+        steps_per_texel: u64,
+    ) -> Self {
+        let size = output.get_size();
+        let (width, height) = (size.x.max(1), size.y.max(1));
+        let rows_per_band = (BAKE_STEPS_PER_SUBMIT / (width as u64 * steps_per_texel.max(1)))
+            .clamp(1, height as u64) as i32;
+        let mut pipeline = PipelineDesc::for_shader(shader);
+        pipeline.vertex = VertexLayout::Fullscreen;
+        let pipeline = r.get_pipeline(&pipeline);
+        let block_size = shader.block_size("Params") as usize;
+        assert!(
+            params.len() <= block_size,
+            "mesh compute shader: {} bytes of params for a {block_size}-byte `Params` block",
+            params.len()
+        );
+        Self {
+            pipeline,
+            block_size,
+            params: params.to_vec(),
+            inputs: inputs.to_vec(),
+            width,
+            height,
+            rows_per_band,
+            y: 0,
         }
-        let ptr = r.pass_alloc(block_size as u32);
-        #[allow(unsafe_code)]
-        // SAFETY: `pass_alloc` returns `block_size` writable bytes of ring staging.
-        unsafe {
-            std::ptr::copy_nonoverlapping(params.as_ptr(), ptr, params.len());
-        }
-        r.pass_draw(PassCmd::DrawFullscreen);
-        r.end_pass_intern();
-        if rows < height {
+    }
+
+    /// Draws bands, for about `seconds` (at least one band) or, with `None`,
+    /// all that are left: true once the output is drawn.
+    fn step(&mut self, r: &mut Renderer, output: &Tex2D, seconds: Option<f64>) -> bool {
+        // The GPU finishes what came before (a frame drawn meanwhile) first, so its cost is not
+        // counted as the bands'.
+        if seconds.is_some() {
             r.wait_for_gpu();
         }
-        y += rows;
+        let started = TimeStamp::now();
+        let clip = std::mem::take(&mut r.data.clip_rect);
+        while self.y < self.height {
+            let rows = self.rows_per_band.min(self.height - self.y);
+            let load = if self.y == 0 {
+                LoadOp::Clear
+            } else {
+                LoadOp::Load
+            };
+            let pass_desc =
+                RenderPassDesc::with_color("Mesh.compute", output.view(), load, [0.0; 4]);
+            r.begin_pass_intern(&pass_desc);
+            r.pass_set_scissor(Some([0, self.y, self.width, rows]));
+            r.pass_record("setPipeline", PassCmd::SetPipeline(self.pipeline));
+            for (slot, view) in self.inputs.iter().enumerate() {
+                r.data
+                    .encoder
+                    .set_input(slot, Some((*view, Samplers::Point.id())));
+            }
+            let ptr = r.pass_alloc(self.block_size as u32);
+            #[allow(unsafe_code)]
+            // SAFETY: `pass_alloc` returns `block_size` writable bytes of ring staging.
+            unsafe {
+                std::ptr::copy_nonoverlapping(self.params.as_ptr(), ptr, self.params.len());
+            }
+            r.pass_draw(PassCmd::DrawFullscreen);
+            r.end_pass_intern();
+            self.y += rows;
+            if self.y < self.height || seconds.is_some() {
+                r.wait_for_gpu();
+            }
+            if seconds.is_some_and(|s| started.get_elapsed() >= s) {
+                break;
+            }
+        }
+        r.data.clip_rect = clip;
+        self.y >= self.height
     }
-    r.data.clip_rect = clip;
+
+    fn progress(&self) -> f64 {
+        self.y as f64 / self.height.max(1) as f64
+    }
+}
+
+/// A mesh's ambient occlusion bake (`Mesh:aoJob`) spread over steps
+/// (`step`), so a big hull's bake doesn't stall a frame: the GPU pass is drawn
+/// a few bands a step, and the last step reads the result back into the mesh.
+pub struct MeshBakeJob {
+    mesh: Mesh,
+    bands: BakeBands,
+    output: Tex2D,
+    /// The textures the pass samples, alive while it runs.
+    _inputs: Vec<Tex2D>,
+    done: bool,
+}
+
+#[luajit_ffi_gen::luajit_ffi]
+impl MeshBakeJob {
+    /// Bakes for about `seconds` (at least one band), then returns: true once
+    /// the mesh has its result. Call it again (on a later frame) until then.
+    pub fn step(&mut self, r: &mut Renderer, seconds: f64) -> bool {
+        if self.done {
+            return true;
+        }
+        if self.bands.step(r, &self.output, Some(seconds.max(0.001))) {
+            let result: Vec<f32> = self.output.get_data(r, PixelFormat::Red, DataFormat::Float);
+            store_bake(
+                &mut self.mesh.shared.as_mut().vertex,
+                &result,
+                "ambient occlusion",
+            );
+            self.done = true;
+        }
+        self.done
+    }
+
+    /// How much is done, 0..1.
+    pub fn progress(&self) -> f64 {
+        if self.done {
+            1.0
+        } else {
+            self.bands.progress()
+        }
+    }
 }
 
 /// Write a bake's result to the first texture coordinate of `vertices`. A bake
@@ -127,17 +228,15 @@ struct MeshShared {
     /// `Renderer` to mint a handle from, so this starts `None` and is only
     /// populated the first time `draw_bind` runs.
     handle: Option<ResourceHandle>,
-    uuid: u64,
     version: u64,
     version_buffers: u64,
     version_info: u64,
     info: Computed,
     index: Vec<i32>,
     vertex: Vec<Vertex>,
+    /// Owned by the mesh so they are freed with it; they hold no mesh, so there is no cycle.
+    collision_shapes: ShapeCache,
 }
-
-#[derive(PartialEq, Eq, Hash, Debug, Copy, Clone)]
-pub struct MeshCacheKey(u128);
 
 #[derive(Copy, Clone, Default)]
 #[repr(C)]
@@ -175,15 +274,16 @@ impl MeshShared {
         self.info.radius = f64::sqrt(r2) as f32;
         self.version_info = self.version;
     }
-
-    pub fn get_cache_key(&self) -> MeshCacheKey {
-        MeshCacheKey(((self.uuid as u128) << 64) | self.version as u128)
-    }
 }
 
 impl Mesh {
-    pub fn get_cache_key(&self) -> MeshCacheKey {
-        self.shared.as_ref().get_cache_key()
+    /// The mesh's collision shape of `kind` at `scale`, shared by everything that asks for it
+    /// until the mesh changes.
+    pub(crate) fn collision_shape(&self, kind: MeshShapeKind, scale: f32) -> SharedShape {
+        let shared = &mut *self.shared.as_mut();
+        shared
+            .collision_shapes
+            .get(shared.version, kind, scale, &shared.vertex, &shared.index)
     }
 
     pub fn get_vertex_data(&self) -> Ref<'_, [Vertex]> {
@@ -274,16 +374,9 @@ impl Mesh {
 impl Mesh {
     #[bind(name = "Create")]
     pub fn new() -> Mesh {
-        // Take the first 64 bits of the nanoseconds since unix epoch as a UUID. 2^63 nanoseconds
-        // is 300 years, so we wont ever have any wraparounds of UUIDs.
-        let uuid = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .expect("Time cannot be before Unix epoch")
-            .as_nanos() as u64;
         Mesh {
             shared: Rf::new(MeshShared {
                 handle: None,
-                uuid,
                 version: 1,
                 version_buffers: 0,
                 version_info: 0,
@@ -293,6 +386,7 @@ impl Mesh {
                 },
                 vertex: Vec::new(),
                 index: Vec::new(),
+                collision_shapes: ShapeCache::default(),
             }),
         }
     }
@@ -795,6 +889,14 @@ impl Mesh {
 
     #[bind(name = "ComputeAO")]
     pub fn compute_ao(&mut self, r: &mut Renderer, radius: f32) {
+        let mut job = self.ao_job(r, radius);
+        while !job.step(r, f64::INFINITY) {}
+    }
+
+    /// The ambient occlusion bake of `compute_ao`, to be run a step at a time
+    /// (`MeshBakeJob:step`).
+    pub fn ao_job(&mut self, r: &mut Renderer, radius: f32) -> MeshBakeJob {
+        let mesh = self.clone();
         let this = &mut *self.shared.as_mut();
 
         let s_dim = f64::ceil(f64::sqrt((this.index.len() / 3) as f64)) as usize;
@@ -853,24 +955,22 @@ impl Mesh {
         let mut params = Vec::with_capacity(8);
         params.extend_from_slice(&(s_dim as i32).to_ne_bytes());
         params.extend_from_slice(&radius.to_ne_bytes());
-        compute_pass(
-            r,
-            &shader,
-            &tex_output,
-            &[
-                tex_spoints.view(),
-                tex_snormals.view(),
-                tex_vpoints.view(),
-                tex_vnormals.view(),
-            ],
-            &params,
-            surfels as u64,
-        );
+        let inputs = [
+            tex_spoints.view(),
+            tex_snormals.view(),
+            tex_vpoints.view(),
+            tex_vnormals.view(),
+        ];
+        let bands = BakeBands::new(r, &shader, &tex_output, &inputs, &params, surfels as u64);
 
         r.data.ao_shader = Some(shader);
-
-        let result: Vec<f32> = tex_output.get_data(r, PixelFormat::Red, DataFormat::Float);
-        store_bake(&mut this.vertex, &result, "ambient occlusion");
+        MeshBakeJob {
+            mesh,
+            bands,
+            output: tex_output,
+            _inputs: vec![tex_spoints, tex_snormals, tex_vpoints, tex_vnormals],
+            done: false,
+        }
     }
 
     pub fn compute_occlusion(&mut self, r: &mut Renderer, sdf: &mut Tex3D, radius: f32) {

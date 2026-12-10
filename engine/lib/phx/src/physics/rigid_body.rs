@@ -3,7 +3,6 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, HashSet};
 use std::ptr::NonNull;
-use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use glam::Mat4;
 use rapier3d_f64::prelude as rp;
@@ -332,13 +331,6 @@ impl RigidBody {
             None
         }
     }
-
-    fn shape_cache() -> MutexGuard<'static, ShapeCache> {
-        static INST: OnceLock<Mutex<ShapeCache>> = OnceLock::new();
-        INST.get_or_init(|| Mutex::new(ShapeCache::new()))
-            .lock()
-            .unwrap()
-    }
 }
 
 #[luajit_ffi_gen::luajit_ffi]
@@ -348,7 +340,7 @@ impl RigidBody {
         let shape_type = CollisionShapeType::Box {
             half_extents: Vec3::ONE,
         };
-        let shape = Self::shape_cache().get(1.0, &shape_type);
+        let shape = shape_type.shape(1.0);
         Self::new(1.0, shape_type, shape)
     }
 
@@ -363,14 +355,14 @@ impl RigidBody {
                 f32::max(f32::abs(bounds.upper.z), f32::abs(bounds.lower.z)),
             ),
         };
-        let shape = Self::shape_cache().get(1.0, &shape_type);
+        let shape = shape_type.shape(1.0);
         Self::new(1.0, shape_type, shape)
     }
 
     #[bind(name = "CreateSphere")]
     pub fn new_sphere() -> Box<RigidBody> {
         let shape_type = CollisionShapeType::Sphere { radius: 1.0 };
-        let shape = Self::shape_cache().get(1.0, &shape_type);
+        let shape = shape_type.shape(1.0);
         Self::new(1.0, shape_type, shape)
     }
 
@@ -379,28 +371,28 @@ impl RigidBody {
         let shape_type = CollisionShapeType::Sphere {
             radius: mesh.get_radius(),
         };
-        let shape = Self::shape_cache().get(1.0, &shape_type);
+        let shape = shape_type.shape(1.0);
         Self::new(1.0, shape_type, shape)
     }
 
     #[bind(name = "CreateConvexHullFromMesh")]
     pub fn new_convex_hull_from_mesh(mesh: &mut Mesh) -> Box<RigidBody> {
         let shape_type = CollisionShapeType::ConvexHull { mesh: mesh.clone() };
-        let shape = Self::shape_cache().get(1.0, &shape_type);
+        let shape = shape_type.shape(1.0);
         Self::new(1.0, shape_type, shape)
     }
 
     #[bind(name = "CreateConvexDecompositionFromMesh")]
     pub fn new_convex_decomposition_from_mesh(mesh: &mut Mesh) -> Box<RigidBody> {
         let shape_type = CollisionShapeType::ConvexDecomposition { mesh: mesh.clone() };
-        let shape = Self::shape_cache().get(1.0, &shape_type);
+        let shape = shape_type.shape(1.0);
         Self::new(1.0, shape_type, shape)
     }
 
     #[bind(name = "CreateTrimeshFromMesh")]
     pub fn new_trimesh_from_mesh(mesh: &mut Mesh) -> Box<RigidBody> {
         let shape_type = CollisionShapeType::Trimesh { mesh: mesh.clone() };
-        let shape = Self::shape_cache().get(1.0, &shape_type);
+        let shape = shape_type.shape(1.0);
         Self::new(1.0, shape_type, shape)
     }
 
@@ -464,7 +456,7 @@ impl RigidBody {
             offset: na::Isometry3::from_parts(scaled_pos.to_na().into(), (*rot).to_na()),
         });
 
-        // Set this childs mass to a negligible value.
+        // Set this child's mass to a negligible value.
         child.collider.as_mut().set_mass(0.000001);
 
         // Multiple colliders in Rapier can be attached to a single
@@ -675,6 +667,13 @@ impl RigidBody {
     #[bind(name = "GetVelocityA", out_param = true)]
     pub fn get_angular_velocity(&self) -> Vec3 {
         Vec3::from_na(self.rigid_body.as_ref().angvel())
+    }
+
+    /// The moments of inertia of this object's own collider about its principal axes: its local
+    /// x, y and z axes once its mass is set axis-aligned.
+    #[bind(name = "GetInertiaLocal", out_param = true)]
+    pub fn get_inertia_local(&self) -> Vec3 {
+        Vec3::from_na(&self.collider.as_ref().mass_properties().principal_inertia())
     }
 
     /// Sets the body's linear and angular velocity (world axes), waking it: a body that comes back
@@ -925,7 +924,7 @@ impl RigidBody {
         self.shape_scale = scale;
         self.collider
             .as_mut()
-            .set_shape(Self::shape_cache().get(scale, &self.shape_type));
+            .set_shape(self.shape_type.shape(scale));
 
         // Children keep the same relative position.
         for child in self.children.iter_mut() {

@@ -2,11 +2,11 @@ local libphx = require('libphx').lib
 
 function onDef_Matrix_t(t, mt)
     function mt.__add(a, b)
-        return libphx.Matrix_Sum(a, b)
+        return Core.ManagedObject(libphx.Matrix_Sum(a, b), libphx.Matrix_Free)
     end
 
     function mt.__mul(a, b)
-        return libphx.Matrix_Product(a, b)
+        return Core.ManagedObject(libphx.Matrix_Product(a, b), libphx.Matrix_Free)
     end
 
     function mt.__index.mulBox(m, box)
@@ -57,9 +57,9 @@ function onDef_Matrix_t(t, mt)
         return out
     end
 
-    function mt.__index.getRow(m)
-        local out = Vec4f()
-        libphx.Matrix_GetRow(m, out)
+    function mt.__index.getRow(m, row, out)
+        out = out or Vec4f()
+        libphx.Matrix_GetRow(m, row, out)
         return out
     end
 end

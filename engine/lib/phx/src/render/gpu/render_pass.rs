@@ -244,6 +244,35 @@ impl RenderPass {
         r.pass_record("setPipeline", PassCmd::SetPipeline(PipelineId(pipeline)));
     }
 
+    /// Starts making `pipeline` for this pass's attachments off the render thread, drawing nothing:
+    /// its shaders compile meanwhile, so a later draw with it in a pass like this one does not wait
+    /// on them (or waits only for what is left). For a pipeline that is drawn rarely and late (an
+    /// effect's), warmed early. Pipelines of the fullscreen, `Imm2D` and `Imm3D` layouts (a mesh
+    /// pipeline: `warm_pipeline_meshes`).
+    pub fn warm_pipeline(&self, r: &mut Renderer, pipeline: u32) {
+        self.check(r, "warmPipeline");
+        r.pass_record(
+            "warmPipeline",
+            PassCmd::WarmPipeline {
+                pipeline: PipelineId(pipeline),
+                meshes: false,
+            },
+        );
+    }
+
+    /// `warm_pipeline` for a pipeline of the mesh layout: made for each vertex format of the meshes
+    /// there are (a material's pipeline, before a mesh of it is first drawn).
+    pub fn warm_pipeline_meshes(&self, r: &mut Renderer, pipeline: u32) {
+        self.check(r, "warmPipelineMeshes");
+        r.pass_record(
+            "warmPipelineMeshes",
+            PassCmd::WarmPipeline {
+                pipeline: PipelineId(pipeline),
+                meshes: true,
+            },
+        );
+    }
+
     /// Stage pass input `slot` (0..3, group 3: texture units 12..15). All
     /// staged inputs are bound together before the next draw.
     pub fn set_input(&self, r: &mut Renderer, slot: i32, view: &TexView, sampler: u32) {
@@ -617,6 +646,7 @@ impl Renderer {
         let cmd = PassCmd::SetEnvironment {
             env_map: env.env_map.as_ref().map(|t| t.resource_id()),
             ir_map: env.ir_map.as_ref().map(|t| t.resource_id()),
+            fog_grid: env.fog_grid.as_ref().map(|t| t.resource_id()),
         };
         self.data.encoder.push(cmd);
     }
@@ -647,6 +677,26 @@ impl Renderer {
         camera.view = glam::Mat4::from_cols_array(&view.to_cols_array());
         camera.proj = glam::Mat4::from_cols_array(&proj.to_cols_array());
         camera.star_dir = star_dir;
+        self.rebuild_open_view();
+    }
+
+    /// Set the strength of the space haze the shaders read (the w of
+    /// `ubo_starDir`) for the passes that begin from now on and the open pass.
+    pub fn set_space_haze_intern(&mut self, strength: f32) {
+        self.data.camera.space_haze = strength;
+        self.rebuild_open_view();
+    }
+
+    /// Set the star's light colour the shaders read (`ubo_starLight`) for the
+    /// passes that begin from now on and the open pass.
+    pub fn set_star_light_intern(&mut self, color: Vec3) {
+        self.data.camera.star_light = color;
+        self.rebuild_open_view();
+    }
+
+    /// The open pass's view block from the current camera state (the UI
+    /// transform kept), emitted again.
+    fn rebuild_open_view(&mut self) {
         if self.data.pass.open.is_some() {
             self.imm_flush();
             let pass = &mut self.data.pass;
@@ -669,6 +719,16 @@ impl Renderer {
     ) {
         self.data.environment.env_map = Some(env_map.clone());
         self.data.environment.ir_map = Some(ir_map.clone());
+        if self.data.pass.open.is_some() {
+            self.imm_flush();
+            self.pass_emit_environment();
+        }
+    }
+
+    /// Set the space fog's froxel grid (`fogGrid`, group 0; `None` unbinds it)
+    /// for the passes that begin from now on and the open pass.
+    pub fn set_fog_grid_intern(&mut self, grid: Option<&crate::render::Tex2D>) {
+        self.data.environment.fog_grid = grid.cloned();
         if self.data.pass.open.is_some() {
             self.imm_flush();
             self.pass_emit_environment();

@@ -2,19 +2,34 @@ local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local NameComponent = require("Modules.Core.Components.NameComponent")
+local Physics = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Presence = require("Modules.Presence")
 local Salvage = require("Modules.Salvage.Components")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local DebrisFieldSystem = require("Modules.Salvage.Systems.DebrisFieldSystem")
+local Items = require("Shared.Registries.Items")
+local WorldEvents = require("Shared.Helpers.WorldEvents")
+
+-- A lost ship's parts that may come through its loss, salvaged from its wreck with its cargo (the
+-- shipyards build hulls from them): the chance each one does, for a hull left whole and one that
+-- broke up.
+local PARTS = {
+    { item = "ShipComputer", whole = 0.5, broken = 0.15 },
+    { item = "ShipSensor", whole = 0.5, broken = 0.15 },
+    { item = "ShipEngine,Thruster", whole = 0.3, broken = 0.05 },
+}
 
 -- Design: doc/script/presence.md
 
 ---Keeps the wrecks of lost ships. A wreck is data (`WreckComponent`, a `VirtualBodyComponent` that
 ---drifts on from the ship's last motion, slowed by `drag`) until it is seen: then `PresenceSystem`
 ---has it materialized as a hulk, the ship's hull without weapons or crew, out of the weapons'
----targeting, placed on the wreck's virtual body. Damage to a hulk wears the wreck's integrity; a wreck
----that breaks up (no integrity left) or is salvaged empty is gone. Runs at PostSim, every `checkS`.
+---targeting, placed on the wreck's virtual body; or, for a ship that broke up, as its debris field
+---(`DebrisFieldSystem`) round the virtual body, which loses pieces as it is salvaged. Damage to a
+---hulk wears the wreck's integrity; a wreck that breaks up (no integrity left) or is salvaged empty is
+---gone, and past `maxWrecks` the oldest go. Runs at PostSim, every `checkS`.
 ---@class WreckSystem
 local WreckSystem = Class("WreckSystem", function(self)
     self:registerVars()
@@ -27,6 +42,8 @@ function WreckSystem:registerVars()
     self.untilCheck = 0
     -- The share of a wreck's drift it loses a second.
     self.drag = 0.05
+    -- The most wrecks a system keeps (the oldest go first): bounded for a crowded system.
+    self.maxWrecks = 300
     ---@type ConstructManager|nil The scene's, which builds and takes down the hulks
     self.constructs = nil
     ---@type table<integer, table> Wreck entity id -> its hulk's ConstructManager handle
@@ -50,8 +67,10 @@ end
 
 ---Destroys every wreck (and its hulk) and forgets the scene.
 function WreckSystem:clear()
-    for _, wreck in ipairs(self.wrecks) do self:remove(wreck) end
+    for _, wreck in ipairs(self.wrecks) do self:remove(wreck, "cleared") end
     self.wrecks, self.hulks, self.constructs = {}, {}, nil
+    -- The deaths under way and all they left round the scene go with it.
+    require("Modules.Salvage.Systems.DestructionSystem"):clear()
 end
 
 ---@return Entity[]
@@ -60,21 +79,41 @@ function WreckSystem:getWrecks()
 end
 
 ---Leaves the wreck of a ship of `kind` where it was lost, drifting on as it moved.
----@param spec { kind: string, seed: integer, generation: table|nil, hull: integer|nil, burnUntil: number|nil, name: string, position: Position, velocity: Vec3d|nil, rotation: Quat|nil, cargo: table<integer, integer>|nil }
+---With `field`, the ship broke up: the wreck is its debris field.
+---@param spec { kind: string, seed: integer, generation: table|nil, hull: integer|nil, burnUntil: number|nil, name: string, position: Position, velocity: Vec3d|nil, rotation: Quat|nil, cargo: table<integer, integer>|nil, field: Entity|nil }
 ---@return Entity wreck
 function WreckSystem:wreck(spec)
     local kind = ShipKinds[spec.kind] or {}
     local name = "Wreck of " .. spec.name
+    -- Its cargo, and the parts that came through.
+    local cargo = {}
+    for itemId, quantity in pairs(spec.cargo or {}) do cargo[itemId] = quantity end
+    local rng = RNG.Create(spec.seed or 0)
+    for _, part in ipairs(PARTS) do
+        local item = Items.Equipment[part.item]
+        if item and rng:getUniform() < (spec.field and part.broken or part.whole) then
+            cargo[item.id] = (cargo[item.id] or 0) + 1
+        end
+    end
     local wreck = Entity.Create("Wreck",
         NameComponent(name),
         Salvage.Wreck({ kind = spec.kind, seed = spec.seed, generation = spec.generation, hull = spec.hull,
-            burnUntil = spec.burnUntil,
+            burnUntil = spec.burnUntil, field = spec.field,
             name = name, scrap = kind.scrap,
-            cargo = spec.cargo, integrity = kind.wreckIntegrity }),
+            cargo = cargo, integrity = kind.wreckIntegrity }),
         Presence.Components.VirtualBody(spec.position, spec.velocity, spec.rotation, self.drag),
         Presence.Components.Presence("wreck", "virtual"))
+    if spec.record then wreck:add(Salvage.WreckLog(spec.record)) end
+    if spec.field then DebrisFieldSystem:adopt(spec.field, wreck) end
     self.wrecks[#self.wrecks + 1] = wreck
+    while #self.wrecks > self.maxWrecks do self:remove(table.remove(self.wrecks, 1), "aged") end
+    -- Left in view: its hulk (or field) is there at once, where the ship was.
+    Presence.System:materializeIfSeen(wreck)
+    -- Not in view: a field built when its hull broke up is taken down again (presence only takes
+    -- down what it built), and built anew when its wreck is seen.
+    if spec.field and not Presence.System:bodyOf(wreck) then DebrisFieldSystem:takeDown(spec.field) end
     Log.Debug("[Wreck] %s left at (%.2f, %.2f, %.2f)", name, spec.position.x, spec.position.y, spec.position.z)
+    if spec.record then WorldEvents:report("WreckMade", { wreck = wreck, record = spec.record }) end
     return wreck
 end
 
@@ -83,8 +122,15 @@ end
 ---@param wreck Entity
 ---@return RigidBody|nil
 function WreckSystem:buildHulk(wreck)
-    if not self.constructs then return nil end
     local data = wreck:get(Salvage.Wreck)
+    local field = data:getField()
+    if field then
+        local keel = DebrisFieldSystem:build(field)
+        if not keel then return nil end
+        self.hulks[wreck.id] = { root = DebrisFieldSystem:keelOf(field), rigidBody = keel, field = field }
+        return keel
+    end
+    if not self.constructs then return nil end
     local virtual = wreck:get(Presence.Components.VirtualBody)
     local ok, handle = pcall(function()
         -- Its ship's own hull: the same design (the generator's cache has the mesh) at its size.
@@ -127,6 +173,10 @@ function WreckSystem:takeDownHulk(wreck)
     local handle = self.hulks[wreck.id]
     if not handle then return end
     self.hulks[wreck.id] = nil
+    if handle.field then
+        DebrisFieldSystem:takeDown(handle.field)
+        return
+    end
     local data = Registry:hasEntity(wreck) and wreck:get(Salvage.Wreck)
     local health = handle.root and Registry:hasEntity(handle.root) and handle.root:get(CoreComponents.Health)
     if data and health then data:setIntegrity(health:getCurrentHealth()) end
@@ -135,10 +185,13 @@ end
 
 ---Destroys a wreck and its hulk.
 ---@param wreck Entity
-function WreckSystem:remove(wreck)
+function WreckSystem:remove(wreck, why)
     if not Registry:hasEntity(wreck) then return end
+    WorldEvents:report("WreckGone", { wreck = wreck, why = why or "cleared" })
     Presence.System:forget(wreck)
     self:takeDownHulk(wreck)
+    local field = wreck:get(Salvage.Wreck):getField()
+    if field then DebrisFieldSystem:remove(field) end
     Registry:destroyEntity(wreck)
 end
 
@@ -158,11 +211,17 @@ function WreckSystem:update()
         local data = Registry:hasEntity(wreck) and wreck:get(Salvage.Wreck)
         if data then
             local handle = self.hulks[wreck.id]
-            local health = handle and Registry:hasEntity(handle.root) and handle.root:get(CoreComponents.Health)
+            local health = handle and not handle.field and Registry:hasEntity(handle.root)
+                and handle.root:get(CoreComponents.Health)
             if health then data:setIntegrity(health:getCurrentHealth()) end
+            -- A field loses its pieces as its salvage goes (the smallest first).
+            if data:getField() then
+                DebrisFieldSystem:setShown(data:getField(), data:getShareLeft())
+                if handle then handle.root = DebrisFieldSystem:keelOf(data:getField()) end
+            end
             if data:getIntegrity() <= 0 or data:isEmpty() then
                 Log.Debug("[Wreck] %s is gone (%s)", data:getName(), data:getIntegrity() <= 0 and "broken up" or "salvaged")
-                self:remove(wreck)
+                self:remove(wreck, data:getIntegrity() <= 0 and "broken" or "emptied")
             else
                 kept[#kept + 1] = wreck
             end
@@ -170,6 +229,50 @@ function WreckSystem:update()
     end
     self.wrecks = kept
     self.profiler:stop()
+end
+
+---The salvage laser, while the salvager and the wreck's hulk (or its field's largest piece) are both
+---seen: from the ship's nose onto the side that faces it (the mining laser's look; it does no damage).
+---`job` keeps the laser's entities between calls (an NPC's salvage job, the player's salvage); `on`
+---false takes it down.
+---@param ship Entity
+---@param job table
+---@param wreck Entity|nil
+---@param on boolean
+function WreckSystem:salvageLaser(ship, job, wreck, on)
+    local hulk = on and wreck and self.hulks[wreck.id]
+    local hulkEntity = hulk and hulk.root
+    local hulkBody = hulkEntity and Registry:hasEntity(hulkEntity) and hulkEntity:get(Physics.RigidBody)
+    local shipBody = ship:get(Physics.RigidBody)
+    hulkBody, shipBody = hulkBody and hulkBody:getRigidBody(), shipBody and shipBody:getRigidBody()
+    if not (hulkBody and shipBody) then
+        if job.beam and Registry:hasEntity(job.beam) then Registry:destroyEntity(job.beam) end
+        if job.emitter and Registry:hasEntity(job.emitter) then Registry:destroyEntity(job.emitter) end
+        job.beam, job.emitter = nil, nil
+        return
+    end
+    local p, c = shipBody:getPos(), hulkBody:getPos()
+    local forward = shipBody:getRot():getForward()
+    local r = shipBody:getBoundingRadius()
+    local nose = Position(p.x + forward.x * r, p.y + forward.y * r, p.z + forward.z * r)
+    local dx, dy, dz = p.x - c.x, p.y - c.y, p.z - c.z
+    local d = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-9)
+    local hr = hulkBody:getBoundingRadius() * 0.6
+    local hit = Position(c.x + dx / d * hr, c.y + dy / d * hr, c.z + dz / d * hr)
+    if not job.emitter or not Registry:hasEntity(job.emitter) then
+        job.emitter = Entity.Create("SalvageLaserEmitter", Physics.Transform())
+    end
+    job.emitter:get(Physics.Transform):setPos(nose)
+    if not job.beam or not Registry:hasEntity(job.beam) then
+        local MiningLaser = require("Shared.Definitions.MiningLaserDefs")
+        job.beam = require("Modules.Constructs.Entities").Beam(hulkEntity, {}, {
+            source = job.emitter, target = hulkEntity, effect = MiningLaser.effect,
+            visual = MiningLaser.effect.visual, targetPoint = hit,
+        })
+    end
+    local beam = job.beam:get(require("Modules.Constructs.Components").Beam)
+    beam.targetPoint, beam.baseTargetPoint = hit, hit
+    job.beam:get(Physics.Transform):setPos(hit)
 end
 
 return WreckSystem()

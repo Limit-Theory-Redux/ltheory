@@ -43,18 +43,109 @@ local FAST_BOLT = {
     },
 }
 
+-- A torpedo launcher (large mounts).
+local TORPEDO_L = {
+    key = ProceduralKey.TorpedoL,
+    args = {
+        family = Weapon.Family.Missile, variant = Weapon.Variant.Torpedo, baseWeaponId = Weapon.Type.MissileTorpedo,
+        mountSizeClass = MountSizeClass.L, launcherFamilyId = Weapon.LauncherFamily.Missile,
+    },
+}
+-- Registry weapons, fitted as they are.
+local AUTOCANNON = { weaponId = Weapon.Type.Autocannon }
+local ION_CANNON = { weaponId = Weapon.Type.IonCannon }
+local PARTICLE_BEAM = { weaponId = Weapon.Type.ParticleBeam }
+local ARC_PROJECTOR = { weaponId = Weapon.Type.ArcProjector }
+local SWARM = { weaponId = Weapon.Type.SwarmLauncher }
+local DISRUPTOR = { weaponId = Weapon.Type.Disruptor }
+local FLAK = { weaponId = Weapon.Type.FlakCannon }
+
 ---@type table<string, fun(seed: integer, config: table, loadoutSeed: integer|nil): table>
 local ArmamentRecipes = {}
 
--- A fighter's guns, rolled per ship (its loadout seed, else its design's): burst lasers most often, else a railgun's kinetic slugs or a
--- laser bolt cannon, so a battle shows its weapons' kinds side by side.
-local FIGHTER_GUNS = {
-    { weapon = BURST_LASER, share = 0.45 },
-    { weapon = RAILGUN_M, share = 0.3 },
-    { weapon = FAST_BOLT, share = 0.25 },
+-- Each hull style's weapons (`HullStyleDefs`; a hull without a style takes `Industrial`'s), so a
+-- civilization fights with its own: a fighter's guns rolled per ship from `fighter` (shares sum to
+-- 1), a bomber's launchers, a drone's small guns, a frigate's point defence, heavy and line mounts.
+local DOCTRINES = {
+    -- Working weapons: lasers, kinetic slugs and shells, rockets.
+    Industrial = {
+        fighter = { { weapon = BURST_LASER, share = 0.35 }, { weapon = RAILGUN_M, share = 0.25 },
+            { weapon = AUTOCANNON, share = 0.25 }, { weapon = FAST_BOLT, share = 0.15 } },
+        bomber = ROCKET_M,
+        drone = AUTOCANNON,
+        frigate = { pointDefense = AUTOCANNON, heavy = FAST_PLASMA, line = BURST_LASER },
+    },
+    -- An old empire's energy weapons: lasers, bolts, ion cannon, particle beams and torpedoes.
+    Ancient = {
+        fighter = { { weapon = BURST_LASER, share = 0.4 }, { weapon = FAST_BOLT, share = 0.3 },
+            { weapon = ION_CANNON, share = 0.3 } },
+        bomber = SWARM,
+        drone = FAST_BOLT,
+        frigate = { pointDefense = FAST_BOLT, heavy = PARTICLE_BEAM, line = BURST_LASER },
+    },
+    -- Grown ships: ion orbs, lightning and disruptor waves.
+    Alien = {
+        fighter = { { weapon = ION_CANNON, share = 0.4 }, { weapon = ARC_PROJECTOR, share = 0.3 },
+            { weapon = FAST_BOLT, share = 0.3 } },
+        bomber = SWARM,
+        drone = ARC_PROJECTOR,
+        frigate = { pointDefense = ARC_PROJECTOR, heavy = DISRUPTOR, line = ION_CANNON },
+    },
+    -- Raiders: whatever hits hardest, kinetic first.
+    Crystalline = {
+        fighter = { { weapon = FAST_BOLT, share = 0.3 }, { weapon = RAILGUN_M, share = 0.3 },
+            { weapon = AUTOCANNON, share = 0.2 }, { weapon = ION_CANNON, share = 0.2 } },
+        bomber = ROCKET_M,
+        drone = FLAK,
+        frigate = { pointDefense = FLAK, heavy = TORPEDO_L, line = RAILGUN_M },
+    },
 }
 
----Medium guns (burst lasers, a railgun or a bolt cannon, by the ship's loadout seed) and the banks they fire
+---Arms every style's fighters with one weapon from now on (a registry weapon's `Enums.Weapon.Type`), to
+---show or measure it on its own; nil gives the styles their own guns back.
+---@param weaponId integer|nil
+function ArmamentRecipes.armFightersWith(weaponId)
+    for _, doctrine in pairs(DOCTRINES) do
+        doctrine.ownFighter = doctrine.ownFighter or doctrine.fighter
+        doctrine.fighter = weaponId and { { weapon = { weaponId = weaponId }, share = 1 } } or doctrine.ownFighter
+    end
+end
+
+---Fits every style's frigates' heavy mounts with one weapon from now on (as `armFightersWith`).
+---@param weaponId integer|nil
+function ArmamentRecipes.armHeaviesWith(weaponId)
+    for _, doctrine in pairs(DOCTRINES) do
+        doctrine.ownHeavy = doctrine.ownHeavy or doctrine.frigate.heavy
+        doctrine.frigate.heavy = weaponId and { weaponId = weaponId } or doctrine.ownHeavy
+    end
+end
+
+---The doctrine of a hull's config: its style's, else the industrial one.
+---@param config table
+local function doctrineOf(config)
+    local style = config.generation and config.generation.style
+    return DOCTRINES[style] or DOCTRINES.Industrial
+end
+
+---A loadout entry for a weapon option: a procedural one's key, else a registry weapon's id.
+local function entryOf(option)
+    if option.key then return { generatedKey = option.key } end
+    return { weaponId = option.weaponId }
+end
+
+---The procedural recipes among weapon options (each once), for `proceduralWeapons`.
+local function proceduralOf(options)
+    local list, seen = {}, {}
+    for _, option in ipairs(options) do
+        if option.key and not seen[option.key] then
+            seen[option.key] = true
+            list[#list + 1] = option
+        end
+    end
+    return list
+end
+
+---Medium guns (by its style's doctrine and the ship's loadout seed) and the banks they fire
 ---from: on the hardpoints of a styled hull (`HullStyleDefs`: its sockets name the mounts), else a
 ---mirrored pair found on the top of the fore hull.
 ---@param seed integer The design's
@@ -62,12 +153,13 @@ local FIGHTER_GUNS = {
 ---@param loadoutSeed integer|nil The ship's own, for its guns
 function ArmamentRecipes.Fighter(seed, config, loadoutSeed)
     local roll = RNG.Create((loadoutSeed or seed) + 0x6a7e):getUniform()
-    local gun = FIGHTER_GUNS[1].weapon
-    for _, option in ipairs(FIGHTER_GUNS) do
+    local guns = doctrineOf(config).fighter
+    local gun = guns[1].weapon
+    for _, option in ipairs(guns) do
         if roll < option.share then gun = option.weapon break end
         roll = roll - option.share
     end
-    local key = gun.key
+    local entry = entryOf(gun)
     local mount = function(side)
         return {
             mountId = "fore_" .. side, pairId = Weapon.MountPairId.ForeOuter, zone = MountZone.Fore,
@@ -86,16 +178,16 @@ function ArmamentRecipes.Fighter(seed, config, loadoutSeed)
             specifications = { mount(Weapon.MountSide.Port), mount(Weapon.MountSide.Starboard) },
             options = { minNormalDot = 0.2 },
         },
-        proceduralWeapons = { gun },
+        proceduralWeapons = proceduralOf({ gun }),
         loadout = not styled and {
-            { mountId = "fore_" .. Weapon.MountSide.Port, generatedKey = key },
-            { mountId = "fore_" .. Weapon.MountSide.Starboard, generatedKey = key },
+            { mountId = "fore_" .. Weapon.MountSide.Port, generatedKey = entry.generatedKey, weaponId = entry.weaponId },
+            { mountId = "fore_" .. Weapon.MountSide.Starboard, generatedKey = entry.generatedKey, weaponId = entry.weaponId },
         } or nil,
         loadoutPolicy = styled and {
             mirrorPairs = true,
-            rules = { { when = { mountRole = MountRole.Line }, entry = { generatedKey = key } } },
+            rules = { { when = { mountRole = MountRole.Line }, entry = entry } },
         } or nil,
-        defaultWeapon = { generatedKey = key },
+        defaultWeapon = entry,
         requireLoadoutForAllMounts = false,
         -- The energy its guns fire from (lasers from the laser bank, a railgun from the plasma bank):
         -- without a bank, no shot is ever paid for.
@@ -116,10 +208,12 @@ function ArmamentRecipes.Fighter(seed, config, loadoutSeed)
     }
 end
 
----A pair of medium rocket launchers and the plasma bank they fire from: on the hardpoints of a styled
+---A pair of medium launchers (rockets or swarm missiles, by its style's doctrine) and the plasma bank they fire from: on the hardpoints of a styled
 ---hull, else a mirrored pair found on the top of the fore hull.
 function ArmamentRecipes.Bomber(seed, config)
     local styled = config.generation ~= nil
+    local launcher = doctrineOf(config).bomber
+    local entry = entryOf(launcher)
     local mount = function(side)
         return {
             mountId = "fore_" .. side, pairId = Weapon.MountPairId.ForeOuter, zone = MountZone.Fore,
@@ -136,12 +230,12 @@ function ArmamentRecipes.Bomber(seed, config)
             specifications = { mount(Weapon.MountSide.Port), mount(Weapon.MountSide.Starboard) },
             options = { minNormalDot = 0.2 },
         },
-        proceduralWeapons = { ROCKET_M },
+        proceduralWeapons = proceduralOf({ launcher }),
         loadoutPolicy = {
             mirrorPairs = true,
-            rules = { { when = { mountRole = MountRole.Missile }, entry = { generatedKey = ProceduralKey.RocketM } } },
+            rules = { { when = { mountRole = MountRole.Missile }, entry = entry } },
         },
-        defaultWeapon = { generatedKey = ProceduralKey.RocketM },
+        defaultWeapon = entry,
         requireLoadoutForAllMounts = false,
         capacitors = {
             banks = {
@@ -159,6 +253,7 @@ end
 ---point-defence bolts between them; a laser bank and a plasma bank. Its hull is its style's (whose
 ---sockets must give those pairs) or a layered capital hull.
 function ArmamentRecipes.Frigate(seed, config)
+    local decks = doctrineOf(config).frigate
     local generationConfig = {}
     for key, value in pairs(config) do generationConfig[key] = value end
     -- A style's hull keeps its own generation (with its mount decks); else the layered capital hull.
@@ -183,16 +278,16 @@ function ArmamentRecipes.Frigate(seed, config)
                 socketTolerance = config.generation and 0.003 or nil, requireStructuralSockets = true },
         },
         mountPlacement = { clearanceMultiplier = 0.04, minimumClearanceFraction = 0.02 },
-        proceduralWeapons = { BURST_LASER, FAST_PLASMA, FAST_BOLT },
+        proceduralWeapons = proceduralOf({ decks.pointDefense, decks.heavy, decks.line }),
         loadoutPolicy = {
             mirrorPairs = true,
             rules = {
-                { when = { mountRole = MountRole.PointDefense }, entry = { generatedKey = ProceduralKey.FastBolt } },
-                { when = { mountRole = MountRole.Heavy }, entry = { generatedKey = ProceduralKey.FastPlasma } },
-                { when = { mountRole = MountRole.Line }, entry = { generatedKey = ProceduralKey.BurstLaser } },
+                { when = { mountRole = MountRole.PointDefense }, entry = entryOf(decks.pointDefense) },
+                { when = { mountRole = MountRole.Heavy }, entry = entryOf(decks.heavy) },
+                { when = { mountRole = MountRole.Line }, entry = entryOf(decks.line) },
             },
         },
-        defaultWeapon = { generatedKey = ProceduralKey.BurstLaser },
+        defaultWeapon = entryOf(decks.line),
         requireLoadoutForAllMounts = false,
         tracking = { tier = 3 },
         control = { active = true },
@@ -200,7 +295,7 @@ function ArmamentRecipes.Frigate(seed, config)
             banks = {
                 {
                     id = "laser", groupId = Weapon.CapacitorGroup.Laser,
-                    supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M },
+                    supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M, MountSizeClass.L },
                     maxCharge = 30.0, chargeRate = 20.0,
                 },
                 {
@@ -212,6 +307,41 @@ function ArmamentRecipes.Frigate(seed, config)
             policies = {
                 [Weapon.FireMode.Volley] = { id = Weapon.CapacityPolicy.Burst },
                 [Weapon.FireMode.Sequence] = { id = Weapon.CapacityPolicy.Sustain },
+            },
+        },
+    }
+end
+
+---A drone's pair of small guns (its style's doctrine) on its shoulder sockets (`DroneHull`), and the
+---banks they fire from: small ones, so a drone fights in bursts.
+function ArmamentRecipes.Drone(seed, config)
+    local gun = doctrineOf(config).drone
+    local entry = entryOf(gun)
+    return {
+        seed = seed,
+        ship = { shipType = Enums.ShipType.Fighter, config = config },
+        mountDiscovery = {
+            options = { minNormalDot = 0.2, requireStructuralSockets = true, mirrorTolerance = 0.003, socketTolerance = 0.003 },
+        },
+        proceduralWeapons = proceduralOf({ gun }),
+        loadoutPolicy = {
+            mirrorPairs = true,
+            rules = { { when = { mountRole = MountRole.Line }, entry = entry } },
+        },
+        defaultWeapon = entry,
+        requireLoadoutForAllMounts = false,
+        capacitors = {
+            banks = {
+                {
+                    id = "laser", groupId = Weapon.CapacitorGroup.Laser,
+                    supportedSizeClasses = { MountSizeClass.SM },
+                    maxCharge = 12.0, chargeRate = 8.0,
+                },
+                {
+                    id = "plasma", groupId = Weapon.CapacitorGroup.Plasma,
+                    supportedSizeClasses = { MountSizeClass.SM },
+                    maxCharge = 16.0, chargeRate = 8.0,
+                },
             },
         },
     }

@@ -133,25 +133,30 @@ end
 function PlayerIntel:stations()
     local threats = require("Modules.Factions.Systems.ThreatSystem")
     local list = {}
+    local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
     for _, station in ipairs(markets()) do
-        local at = positionOf(station)
-        local faction = FactionManager:factionOf(station)
-        local marketplace = station:get(Economy.Marketplace)
-        local items = {}
-        for _, orders in ipairs({ marketplace:getBids(), marketplace:getAsks() }) do
-            for _, order in ipairs(orders) do
-                if Registry:hasEntity(order) then items[order:get(Economy.Item):getItem()] = true end
+        -- Only the stations the player knows, as the player knows them (`DiscoveryThings.shownName`).
+        local shown = DiscoveryThings.shownName(station, nameOf(station))
+        if shown then
+            local at = positionOf(station)
+            local faction = FactionManager:factionOf(station)
+            local marketplace = station:get(Economy.Marketplace)
+            local items = {}
+            for _, orders in ipairs({ marketplace:getBids(), marketplace:getAsks() }) do
+                for _, order in ipairs(orders) do
+                    if Registry:hasEntity(order) then items[order:get(Economy.Item):getItem()] = true end
+                end
             end
+            local count = 0
+            for _ in pairs(items) do count = count + 1 end
+            list[#list + 1] = {
+                station = station, name = shown,
+                owner = faction and faction:get(Factions.Faction):getName() or "Independent",
+                hostile = FactionManager:isHostile(nil, faction),
+                distance = at and fromPlayer(at.x, at.y, at.z) or math.huge,
+                threat = threats:threatOf(station), items = count,
+            }
         end
-        local count = 0
-        for _ in pairs(items) do count = count + 1 end
-        list[#list + 1] = {
-            station = station, name = nameOf(station),
-            owner = faction and faction:get(Factions.Faction):getName() or "Independent",
-            hostile = FactionManager:isHostile(nil, faction),
-            distance = at and fromPlayer(at.x, at.y, at.z) or math.huge,
-            threat = threats:threatOf(station), items = count,
-        }
     end
     table.sort(list, function(a, b) return a.distance < b.distance end)
     return list

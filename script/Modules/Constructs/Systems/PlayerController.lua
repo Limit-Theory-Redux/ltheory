@@ -11,10 +11,12 @@ local PhysicsComponents           = require("Modules.Physics.Components")
 local ConstructComponents         = require("Modules.Constructs.Components")
 local RenderComp                  = require("Modules.Rendering.Components").Render
 local AutoPilotSystem             = require("Modules.Constructs.Systems.AutoPilotSystem")
+local ShipFlightSystem            = require("Modules.Constructs.Systems.ShipFlightSystem")
 local ControlOwnerSystem          = require("Modules.Constructs.Systems.ControlOwnerSystem")
 local CursorManager               = require("Input.CursorManager")
 local GeneralActions              = require("Input.ActionBindings.GeneralActions")
 local ShipActions                 = require("Input.ActionBindings.ShipActions")
+local SteeringResponse            = require("Input.SteeringResponse")
 local UserSettings                = require("Shared.UserSettings")
 
 -- Fire input above this stops the travel drive.
@@ -22,17 +24,11 @@ local FIRE_THRESHOLD           = 0.5
 -- Thrust, roll and boost input beyond this takes the controls from the autopilot: a key gives 1,
 -- and the margin keeps a stick that rests off centre from taking them.
 local TAKEOVER_THRESHOLD       = 0.3
--- Aiming dead zones, as fractions of the full axis.
-local AIM_DEAD_ZONE_YAW        = 0.004
-local AIM_DEAD_ZONE_PITCH      = 0.008
--- First person: cursor movement as a fraction of the window accumulates into the aim
--- target (limited to FPS_AIM_LIMIT), which decays toward centre at FPS_AIM_DECAY_RATE per second.
-local FPS_AIM_SENSITIVITY      = 1.0
-local FPS_AIM_LIMIT            = 0.8
-local FPS_AIM_DECAY_RATE       = 6.0
--- Steering while the travel drive is active: window fraction moved to full axis.
-local DRIVE_STEER_SENSITIVITY  = 4.0
-local DRIVE_STEER_DEAD_ZONE    = 0.0001
+-- The travel drive's throttle (`ShipActions.DriveSpeed`): a wheel notch moves it this much, a held key
+-- this many notches a second; it never goes below the least (where the drive still gives a little).
+local THROTTLE_STEP            = 0.05
+local THROTTLE_KEY_NOTCHES_S   = 8
+local THROTTLE_MIN             = 0.1
 
 ---@class PlayerController
 ---@overload fun(shipEntity: Entity, config?: table): PlayerController
@@ -40,6 +36,14 @@ local PlayerController = Class("PlayerController", function(self, shipEntity, co
     config = config or {}
     self.ship = shipEntity
     self.mode = Enums.CameraMode.Chase
+    -- The flight's cursor (chase and first person): its offset from the screen's centre, as shares of the half-width
+    -- and half-height (-1..1, y down). Mouse movement moves it (`moveCursor`), so it works whatever
+    -- the system cursor's grab allows (a locked cursor stays put on every platform).
+    self.cursorX, self.cursorY = 0, 0
+    -- The travel drive's throttle, 0..1 (`ControlInputComponent:setDriveThrottle`), kept between
+    -- engagements, and when the player last changed it (wall-clock seconds), for the HUD.
+    self.driveThrottle = 1
+    self.throttleChangedAt = -math.huge
     self.controllers = {}
     self.cameraEntities = {}
 
@@ -157,6 +161,17 @@ local modeToCamera = {
 
 --- Switch to a camera mode
 ---@param mode integer Enums.CameraMode value
+---Ends the controller with the game it controlled: its cameras are unregistered and destroyed.
+function PlayerController:destroy()
+    for _, name in ipairs({ "PlayerChase", "PlayerFirstPerson", "PlayerOrbit", "PlayerFree", "PlayerRTS" }) do
+        local camera = CameraManager:getCamera(name)
+        for _, own in pairs(self.cameraEntities) do
+            if camera and camera.id == own.id then CameraManager:destroyCamera(name) end
+        end
+    end
+    self.cameraEntities, self.controllers = {}, {}
+end
+
 function PlayerController:setMode(mode)
     -- Disable all controllers
     for _, controller in pairs(self.controllers) do
@@ -186,15 +201,13 @@ function PlayerController:setMode(mode)
 
     -- Manage cursor and ship visibility based on mode
     local renderCmp = self.ship:get(RenderComp)
-    if mode == Enums.CameraMode.FirstPerson then
+    if mode == Enums.CameraMode.FirstPerson or mode == Enums.CameraMode.Chase then
+        -- The flight's own cursor steers (`cursorX`, `cursorY`): it starts at the centre (no turn),
+        -- and the HUD draws the aim marker where it is, in the same frame as the view. The system
+        -- cursor is hidden and locked: only its movement is read. In first person the hull isn't drawn.
         CursorManager:locked()
-        if renderCmp then renderCmp:setVisible(false) end
-    elseif mode == Enums.CameraMode.Chase then
-        -- The cursor's place steers: it starts at the centre (no turn), and the HUD draws the aim
-        -- marker where it is, in the same frame as the view, instead of the system cursor.
-        CursorManager:hiddenConfined()
-        Window:setCursorPosition(Vec2f(Window:width() / 2, Window:height() / 2))
-        if renderCmp then renderCmp:setVisible(true) end
+        self.cursorX, self.cursorY = 0, 0
+        if renderCmp then renderCmp:setVisible(mode == Enums.CameraMode.Chase) end
     else
         CursorManager:free()
         if renderCmp then renderCmp:setVisible(true) end
@@ -246,54 +259,148 @@ function PlayerController:setInputBlocked(blocked)
     self.inputBlocked = blocked
 end
 
+--- The keyboard is typing somewhere else (the map's search): no key reaches the ship, not even the
+--- travel drive's, which is otherwise read while input is blocked.
+---@param typing boolean
+function PlayerController:setTyping(typing)
+    self.typing = typing
+end
+
+--- The travel drive's state ("idle", "charging", "active", ...), and whether the player can engage
+--- or stop it now (the player flies the ship, not the autopilot). Nil without a drive.
+---@return string|nil state
+---@return boolean canToggle
+function PlayerController:driveState()
+    local drive = self.ship:get(ConstructComponents.TravelDrive)
+    if not drive then return nil, false end
+    local input = self.ship:get(ConstructComponents.ControlInput)
+    local manual = input ~= nil and ControlOwnerSystem:ownerOf(self.ship) == Enums.ControlOwner.Manual
+    return drive:getState(), manual and self:isPiloting()
+end
+
+--- Engages an idle travel drive or stops a running one, when the player flies the ship. Applied by
+--- the drive system on its next update.
+function PlayerController:toggleDrive()
+    local state, canToggle = self:driveState()
+    if not state or not canToggle then return end
+    self.ship:get(ConstructComponents.ControlInput):setDriveRequest(state == "idle"
+        and Enums.TravelDriveRequest.Engage
+        or Enums.TravelDriveRequest.Disengage)
+end
+
+--- The travel drive's throttle the player set: the share of the drive's local top speed on a log
+--- scale (1: full speed).
+---@return number
+function PlayerController:getDriveThrottle()
+    return self.driveThrottle
+end
+
+--- When the player last changed the throttle, in wall-clock seconds (`Engine:getTime`).
+---@return number
+function PlayerController:getThrottleChangedAt()
+    return self.throttleChangedAt
+end
+
+--- Sets the travel drive's throttle (clamped to its range).
+---@param throttle number
+function PlayerController:setDriveThrottle(throttle)
+    self.driveThrottle = Math.Clamp(throttle, THROTTLE_MIN, 1)
+    self.throttleChangedAt = Engine:getTime()
+end
+
+--- The travel drive's throttle: while the drive runs, the throttle binding (the wheel, or keys held)
+--- moves it, and the wheel is taken from the chase camera's zoom meanwhile. The ship's input carries
+--- it every frame, so the drive takes it at once and keeps it after the player lets go.
+---@param input ControlInputComponent
+---@param dt number
+function PlayerController:throttleDrive(input, dt)
+    local drive = self.ship:get(ConstructComponents.TravelDrive)
+    local state = drive and drive:getState()
+    local running = (state == "active" or state == "charging") and not self.inputBlocked
+    self.controllers[Enums.CameraMode.Chase].wheelTaken = running
+    if running then
+        local binding = ShipActions.DriveSpeed
+        local def = binding.deviceBindings
+        local notches = binding:readDeviceBindings(def.mouse)
+            + binding:readDeviceBindings(def.keyboard) * THROTTLE_KEY_NOTCHES_S * dt
+        if math.abs(notches) > 1e-4 then self:setDriveThrottle(self.driveThrottle + notches * THROTTLE_STEP) end
+    end
+    input:setDriveThrottle(self.driveThrottle < 1 and self.driveThrottle or nil)
+end
+
+--- Whether the player holds the fire key (not while input is blocked: a click on the map is not a shot).
+---@return boolean
+function PlayerController:fireHeld()
+    return not self.inputBlocked and ShipActions.Fire:get() > FIRE_THRESHOLD
+end
+
 --- Request the travel drive: the toggle key engages an idle drive and stops a running
---- one, and firing stops it. Applied by the drive system on its next update.
+--- one, and firing stops it (not while input is blocked: a click on the map is not a shot).
 ---@param input ControlInputComponent
 function PlayerController:requestDrive(input)
-    local drive = self.ship:get(ConstructComponents.TravelDrive)
-    if not drive then return end
+    if not self.ship:get(ConstructComponents.TravelDrive) then return end
 
-    if ShipActions.TravelDrive:isPressed() then
-        input:setDriveRequest(drive:getState() == "idle"
-            and Enums.TravelDriveRequest.Engage
-            or Enums.TravelDriveRequest.Disengage)
-    end
-    if ShipActions.Fire:get() > FIRE_THRESHOLD then
+    if ShipActions.TravelDrive:isPressed() then self:toggleDrive() end
+    if not self.inputBlocked and ShipActions.Fire:get() > FIRE_THRESHOLD then
         input:setDriveRequest(Enums.TravelDriveRequest.Disengage)
     end
 end
 
---- Mouse steering while the drive is active: by cursor movement in every camera mode.
----@return ControlAxis yaw, ControlAxis pitch
-local function driveSteerAxes()
+--- Mouse aiming under the travel drive (in every camera mode): mouse movement moves an aim target that
+--- drifts back to centre when the mouse stops.
+---@param dt number
+---@param flightCtrl ShipFlightControlComponent
+---@return number yaw, number pitch The aim, -1..1
+local function mouseAim(dt, flightCtrl)
+    local cfg = Config.game.playerFlight
     local delta = Input:mouse():delta()
-    local yaw   = Math.Clamp(delta.x / Window:width() * DRIVE_STEER_SENSITIVITY, -1.0, 1.0)
-    local pitch = Math.Clamp(-delta.y / Window:height() * DRIVE_STEER_SENSITIVITY, -1.0, 1.0)
-    if math.abs(yaw)   < DRIVE_STEER_DEAD_ZONE then yaw   = 0 end
-    if math.abs(pitch) < DRIVE_STEER_DEAD_ZONE then pitch = 0 end
+    -- The Mouse Sensitivity setting scales how far a movement aims.
+    local sensitivity = cfg.aimSensitivity * UserSettings.mouseSensitivityFactor()
+    -- The aim decays toward centre at `aimDecay` while the frame's movement adds to it through the
+    -- frame: the exact step of that, so a steady movement holds the same aim at any frame rate.
+    local k = cfg.aimDecay
+    local decay = math.exp(-k * dt)
+    local spread = k * dt > 1e-9 and (1 - decay) / (k * dt) or 1
+    local yaw = Math.Clamp(flightCtrl:getTargetYaw() * decay + delta.x / Window:width() * sensitivity * spread, -1, 1)
+    local pitch = Math.Clamp(flightCtrl:getTargetPitch() * decay - delta.y / Window:height() * sensitivity * spread, -1, 1)
+    flightCtrl:setTargetYaw(yaw)
+    flightCtrl:setTargetPitch(pitch)
     return yaw, pitch
 end
 
---- First-person aiming: cursor movement accumulates into a target that decays back
---- to centre when the mouse stops.
+--- What a binding reads from the gamepad alone.
+---@param binding ActionBinding
+---@return number
+local function gamepadOnly(binding)
+    local pad = binding.deviceBindings and binding.deviceBindings.gamepad
+    return pad and binding:readDeviceBindings(pad) or 0
+end
+
+--- The yaw and pitch the player asks for, through the steering response (dead zone, the Steering
+--- Curve and Steering Sensitivity settings) but not yet slewed.
 ---@param dt number
----@param flightCtrl ShipFlightControlComponent|nil
----@return ControlAxis yaw, ControlAxis pitch
-local function firstPersonAxes(dt, flightCtrl)
-    if not flightCtrl then return 0, 0 end
+---@param flightCtrl ShipFlightControlComponent
+---@return number yaw, number pitch -1..1
+function PlayerController:steeringTargets(dt, flightCtrl)
+    local cfg = Config.game.playerFlight
+    local yaw, pitch
+    if self:aimsByMovement() then
+        local aimYaw, aimPitch = mouseAim(dt, flightCtrl)
+        yaw = SteeringResponse.target(aimYaw, cfg.aimDeadZone)
+        pitch = SteeringResponse.target(aimPitch, cfg.aimDeadZone)
+    else
+        -- Chase and first person: the cursor's offset from the screen's centre steers (the axes are
+        -- shares of the half-width and the half-height); the dead zone is as wide on screen for both.
+        local yawDeadZone = cfg.chaseDeadZone * Window:height() / Window:width()
+        local yawIn = Math.Clamp(self.cursorX + gamepadOnly(ShipActions.Yaw), -1, 1)
+        local pitchIn = Math.Clamp(gamepadOnly(ShipActions.Pitch) - self.cursorY, -1, 1)
+        yaw = SteeringResponse.target(yawIn, yawDeadZone)
+        pitch = SteeringResponse.target(pitchIn, cfg.chaseDeadZone)
+    end
 
-    local delta = Input:mouse():delta()
-    local sensitivity = FPS_AIM_SENSITIVITY * UserSettings.mouseSensitivityFactor() -- Mouse Sensitivity setting
-    local yaw = Math.Clamp(
-        flightCtrl:getTargetYaw() + delta.x / Window:width() * sensitivity,
-        -FPS_AIM_LIMIT, FPS_AIM_LIMIT)
-    local pitch = Math.Clamp(
-        flightCtrl:getTargetPitch() - delta.y / Window:height() * sensitivity,
-        -FPS_AIM_LIMIT, FPS_AIM_LIMIT)
-
-    local decay = math.exp(-FPS_AIM_DECAY_RATE * dt)
-    flightCtrl:setTargetYaw(yaw * decay)
-    flightCtrl:setTargetPitch(pitch * decay)
+    if cfg.invertYaw then yaw = -yaw end
+    -- The Invert Vertical Look setting is read every frame, so changing it applies straight away.
+    if cfg.invertPitch or GameState.input.invertPitch then pitch = -pitch end
     return yaw, pitch
 end
 
@@ -301,37 +408,65 @@ end
 ---@param dt number
 ---@param input ControlInputComponent
 function PlayerController:writeAxes(dt, input)
-    local drive = self.ship:get(ConstructComponents.TravelDrive)
-    local yaw, pitch
-    if drive and drive:isActive() then
-        yaw, pitch = driveSteerAxes()
-    else
-        if self.mode == Enums.CameraMode.FirstPerson then
-            yaw, pitch = firstPersonAxes(dt, self.ship:get(ConstructComponents.ShipFlightControl))
-        else
-            -- Chase: the cursor's position on screen steers.
-            yaw, pitch = ShipActions.Yaw:get(), ShipActions.Pitch:get()
-        end
-        if math.abs(yaw)   < AIM_DEAD_ZONE_YAW   then yaw   = 0 end
-        if math.abs(pitch) < AIM_DEAD_ZONE_PITCH then pitch = 0 end
-
+    local yaw, pitch, roll = 0, 0, 0
+    local flightCtrl = self.ship:get(ConstructComponents.ShipFlightControl)
+    if flightCtrl then
+        -- The steering, as shares of the turn rate full steering asks for, follows its target at a
+        -- limited rate, so the turn builds up over a moment.
         local cfg = Config.game.playerFlight
-        if cfg.invertYaw   then yaw   = -yaw end
-        -- The Invert Vertical Look setting is read every frame, so changing it applies straight away.
-        if cfg.invertPitch or GameState.input.invertPitch then pitch = -pitch end
+        local rate, returnRate = cfg.slewRate, cfg.slewReturnRate
+        local targetYaw, targetPitch = self:steeringTargets(dt, flightCtrl)
+        local yawShare = SteeringResponse.slew(flightCtrl:getYaw(), targetYaw, rate, returnRate, dt)
+        local pitchShare = SteeringResponse.slew(flightCtrl:getPitch(), targetPitch, rate, returnRate, dt)
+        -- Roll builds up slower, so a tap of a roll key rolls the ship only a little.
+        local rollTarget = SteeringResponse.rollTarget(ShipActions.Roll:get())
+        local rollShare = SteeringResponse.slew(flightCtrl:getRoll(), rollTarget, cfg.rollSlewRate,
+            returnRate, dt)
+        flightCtrl:setYaw(yawShare)
+        flightCtrl:setPitch(pitchShare)
+        flightCtrl:setRoll(rollShare)
+        yaw, pitch, roll = self:turnAxes(yawShare, pitchShare, rollShare)
     end
 
     input:setThrustForward(ShipActions.ThrustZ:get())
     input:setThrustRight(ShipActions.ThrustX:get())
     input:setThrustUp(ShipActions.ThrustY:get())
-    input:setRoll(ShipActions.Roll:get())
+    input:setRoll(roll)
     input:setBoost(ShipActions.Boost:get())
     input:setYaw(yaw)
     input:setPitch(pitch)
 end
 
+--- The yaw, pitch and roll axes that turn the ship at shares of the rates full steering asks for:
+--- the ship's flight profile's pilot turn rate (or `driveTurnRate` under the travel drive) for yaw and
+--- pitch, and `rollRate` for roll. The torque could turn the ship far faster; the axes ask for only
+--- the share of it that gives those rates.
+---@param yawShare number
+---@param pitchShare number
+---@param rollShare number
+---@return ControlAxis yaw, ControlAxis pitch, ControlAxis roll
+function PlayerController:turnAxes(yawShare, pitchShare, rollShare)
+    local cfg = Config.game.playerFlight
+    local drive = self.ship:get(ConstructComponents.TravelDrive)
+    local turnRate = (drive and drive:isActive()) and cfg.driveTurnRate
+        or ConstructComponents.FlightProfile.ProfileOf(self.ship).pilotTurnRate
+    local maxPitchRate, maxYawRate, maxRollRate = ShipFlightSystem:maxTurnRates(self.ship)
+    local function axis(share, rate, maxRate)
+        if maxRate <= 0 then return 0 end
+        return Math.Clamp(share * rate / maxRate, -1, 1)
+    end
+    return axis(yawShare, turnRate, maxYawRate), axis(pitchShare, turnRate, maxPitchRate),
+        axis(rollShare, cfg.rollRate, maxRollRate)
+end
+
+--- Centre the player's steering state on the ship, so steering by hand starts from rest.
+function PlayerController:resetSteering()
+    local flightCtrl = self.ship:get(ConstructComponents.ShipFlightControl)
+    if flightCtrl then flightCtrl:reset() end
+end
+
 --- Whether the player asks for the controls this frame: a thrust, roll, boost, fire or travel-drive
---- key. The cursor doesn't count, since in the chase mode its position steers.
+--- key. The cursor doesn't count, since its position steers.
 ---@return boolean
 local function takesTheControls()
     for _, action in ipairs({ ShipActions.ThrustX, ShipActions.ThrustY, ShipActions.ThrustZ,
@@ -341,15 +476,55 @@ local function takesTheControls()
     return ShipActions.Fire:get() > FIRE_THRESHOLD or ShipActions.TravelDrive:isPressed()
 end
 
---- Where the HUD draws the aim marker: the cursor's place while the chase camera's flight steers by
---- it (piloting by hand, the keys not blocked); nil when there is none to draw.
----@return number|nil x, number|nil y Logical window pixels
+--- Moves the flight's cursor by the mouse's movement this frame, as the system cursor would
+--- move across the window (the Mouse Sensitivity setting scales it), within the window.
+function PlayerController:moveCursor()
+    local delta = Input:mouse():delta()
+    local gain = UserSettings.mouseSensitivityFactor()
+    self.cursorX = Math.Clamp(self.cursorX + 2 * delta.x / Window:physicalWidth() * gain, -1, 1)
+    self.cursorY = Math.Clamp(self.cursorY + 2 * delta.y / Window:physicalHeight() * gain, -1, 1)
+end
+
+--- Whether the mouse steers by moving an aim target that drifts back (`mouseAim`): under the travel
+--- drive; else (the chase and first-person flight) by its cursor's place, which stays where the mouse
+--- put it, so the ship keeps turning toward it.
+---@return boolean
+function PlayerController:aimsByMovement()
+    local drive = self.ship:get(ConstructComponents.TravelDrive)
+    return drive ~= nil and drive:isActive()
+end
+
+--- Whether the camera mode steers by the flight's cursor (`cursorX`, `cursorY`).
+---@return boolean
+function PlayerController:steersByCursor()
+    return self.mode == Enums.CameraMode.Chase or self.mode == Enums.CameraMode.FirstPerson
+end
+
+--- Where the HUD draws the aim marker while the player steers by hand (piloting, the keys not
+--- blocked): in the chase and first-person flight the cursor's place ("cursor"); when the mouse moves an aim target
+--- (`aimsByMovement`), where that target points, as legacy's flight cursor did ("stick"); nil when
+--- there is none to draw.
+---@return number|nil x Logical window pixels
+---@return number|nil y
+---@return "cursor"|"stick"|nil kind
 function PlayerController:aimMarker()
-    if self.mode ~= Enums.CameraMode.Chase or self.inputBlocked or not self:isPiloting() then return nil end
+    if self.inputBlocked or not self:isPiloting() then return nil end
     if ControlOwnerSystem:ownerOf(self.ship) ~= Enums.ControlOwner.Manual then return nil end
-    -- The mouse's position is in physical pixels; the HUD draws in logical ones.
-    local pos, scale = Input:mouse():position(), Window:scaleFactor()
-    return pos.x / scale, pos.y / scale
+    local hw, hh = Window:width() / 2, Window:height() / 2
+    if self:aimsByMovement() then
+        local flightCtrl = self.ship:get(ConstructComponents.ShipFlightControl)
+        if not flightCtrl then return nil end
+        return hw + flightCtrl:getTargetYaw() * hw, hh - flightCtrl:getTargetPitch() * hh, "stick"
+    end
+    if not self:steersByCursor() then return nil end
+    return hw + self.cursorX * hw, hh + self.cursorY * hh, "cursor"
+end
+
+--- The radius round the screen's centre within which the flight's cursor doesn't turn the
+--- ship, for the HUD.
+---@return number radius Logical window pixels
+function PlayerController:aimDeadZoneRadius()
+    return Config.game.playerFlight.chaseDeadZone * Window:height() / 2
 end
 
 --- Whether the player's flight keys (thrust, roll, boost, fire, the drive) take the controls this
@@ -366,6 +541,9 @@ function PlayerController:update(dt)
     for _, binding in pairs(ShipActions) do
         binding:update(dt)
     end
+    if self:steersByCursor() and not self.inputBlocked and not self:aimsByMovement() then
+        self:moveCursor()
+    end
 
     -- The autopilot's order flies the ship while it owns the controls (even with the map open);
     -- the player's keys cancel it, and then fly the ship in this same frame.
@@ -379,11 +557,17 @@ function PlayerController:update(dt)
 
     -- The drive is requested even with the map open (the ship keeps moving), but only from a camera
     -- that flies the ship: an orbit camera's ship is not controlled.
-    if manual and self:isPiloting() then self:requestDrive(input) end
+    if manual and self:isPiloting() and not self.typing then
+        self:requestDrive(input)
+        self:throttleDrive(input, dt)
+    else
+        self.controllers[Enums.CameraMode.Chase].wheelTaken = false
+    end
 
     -- Don't process other input when blocked (map open, menu, etc.)
     if self.inputBlocked then
         if manual then input:clearAxes() end
+        self:resetSteering()
         return
     end
 
@@ -394,12 +578,11 @@ function PlayerController:update(dt)
     end
 
     -- Manual flight only when piloting AND the player owns the controls (not the autopilot)
-    if manual then
-        if self:isPiloting() then
-            self:writeAxes(dt, input)
-        else
-            input:clearAxes()
-        end
+    if manual and self:isPiloting() then
+        self:writeAxes(dt, input)
+    else
+        if manual then input:clearAxes() end
+        self:resetSteering()
     end
 end
 

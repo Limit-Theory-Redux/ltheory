@@ -65,6 +65,39 @@ Config.game = {
     playerFlight = {
         invertYaw   = false,
         invertPitch = false,
+
+        -- How steering input becomes a share of the turn rate full steering asks for
+        -- (Input/SteeringResponse.lua): the ship's flight profile's `pilotTurnRate`, or under the
+        -- travel drive `driveTurnRate` (deg/s).
+        driveTurnRate       = 30,
+        -- The Steering Sensitivity and Steering Curve settings' defaults (GameState.input):
+        -- 0.5 is 1x; 0 is a linear response, 1 a cube.
+        steeringSensitivity = 0.5,
+        steeringCurve       = 0.5,
+        -- Full turns per second the steering follows its target at, at most: a full turn builds
+        -- up over 1 / slewRate seconds, and eases off over 1 / slewReturnRate seconds.
+        slewRate            = 4.0,
+        slewReturnRate      = 8.0,
+        -- Chase camera: the cursor's offset from the screen's centre steers, as a share of the
+        -- half-screen. No turn within this share of the half-height of the centre (on both axes,
+        -- the same distance on screen).
+        chaseDeadZone       = 0.04,
+        -- Roll (Q/E, the triggers): full roll input asks for `rollRate` (deg/s), times the Roll
+        -- Sensitivity setting (its default here, 0.5 is 1x). It builds up at `rollSlewRate` full
+        -- rolls per second and eases off at `slewReturnRate`, so a tap rolls the ship a little and
+        -- holding the key builds the roll up smoothly. No roll within `rollDeadZone` of centre.
+        rollRate            = 72,
+        rollSensitivity     = 0.5,
+        rollSlewRate        = 2.0,
+        rollDeadZone        = 0.05,
+        -- First person, and the travel drive in every camera mode: mouse movement, as a share of
+        -- the window times `aimSensitivity` (and the Mouse Sensitivity setting), moves an aim
+        -- target within -1..1 that the ship turns by. It drifts back to centre at `aimDecay` per
+        -- second, so a steady mouse movement holds a steady turn. No turn within `aimDeadZone` of
+        -- centre.
+        aimSensitivity      = 2.0,
+        aimDecay            = 3.0,
+        aimDeadZone         = 0.02,
     },
 
     -- Physics tuning for ship-scale contacts, set by apps with ship flight.
@@ -90,24 +123,38 @@ Config.game = {
     -- Ship hull geometry (from legacy, indexed by Enums.ShipHulls)
     -- Solo=1, Small=2, Compact=3, Medium=4, Large=5, VeryLarge=6
     shipHulls = {
-        -- Scaled for globalScale 0.0001 (1 game unit = 10km)
-        -- Solo ~50m, Small ~100m, Compact ~150m, Medium ~200m, Large ~300m, VeryLarge ~500m
-        scale  = { 0.005, 0.01, 0.015, 0.02, 0.03, 0.05 },
-        radius = { 0.003, 0.005, 0.008, 0.012, 0.018, 0.025 },
+        -- A hull's radius in game units (1 game unit shows as 10 km): Solo 15 m (a fighter some
+        -- 30 m long), Small 25 m (haulers, miners, bombers), Compact 45 m, Medium 90 m (a frigate),
+        -- Large 400 m and VeryLarge 1 km (capital ships, 800 m to 2 km long)
+        scale  = { 0.0015, 0.0025, 0.0045, 0.009, 0.04, 0.1 },
     },
 
     travelDrive = {
         chargeRequired  = 3.0,     -- seconds holding T to activate
-        rampUpSpeed     = 0.3,
-        rampDownSpeed   = 1.5,
+        -- The traces a drive leaves where a ship jumps out or drops out (DriveTraceSystem): gone in
+        -- `lifeS`, at most `max` kept (the oldest give way)
+        traces          = { lifeS = 150, max = 256 },
+        -- The jump out: the multiplier climbs geometrically from 1 to its cap in 1 / rampUpSpeed
+        -- seconds (a snap: slow off the line, then a whip to full speed)
+        rampUpSpeed     = 1 / 0.35,
+        -- The multiplier falls toward a lower cap with this rate (1/s): the autopilot's braking onto a
+        -- goal, slow enough for the ship to keep turning onto it. With the ship's drag it sets the
+        -- braking time (`TravelDriveMath.brakingTime`), and with that how fast a ship may close on a
+        -- body (`TravelDriveMath.bodyCap`)
+        rampDownSpeed   = 2.0,
+        -- A drive switched off away from a goal (the player's) drops the ship to its normal top speed
+        -- in this many seconds
+        snapOutS        = 0.35,
 
-        -- Max speed multiplier per gravity-well zone; the open-space one is the drive's top multiplier
-        -- (adjusted for higher base thrust)
+        -- The drive's multiplier near a body is the height over its surface covered in a braking time
+        -- (`TravelDriveMath.bodyCap`: every approach takes about as long, a moon's as a star's), at
+        -- least the multiplier here for its zone (at its surface; the drive hands over just above it);
+        -- the open-space one is the most anywhere: about 1 AU/s at the Solo's top speed
         maxSpeedByZone = {
-            [Enums.GravityWellZone.Moon]      = 200,
-            [Enums.GravityWellZone.Planet]    = 2000,
-            [Enums.GravityWellZone.Star]      = 8000,
-            [Enums.GravityWellZone.OpenSpace] = 40000,
+            [Enums.GravityWellZone.Moon]      = 2,
+            [Enums.GravityWellZone.Planet]    = 2,
+            [Enums.GravityWellZone.Star]      = 2,
+            [Enums.GravityWellZone.OpenSpace] = 5e8,
         },
     },
 
@@ -124,6 +171,29 @@ Config.game = {
         wages = false,
     },
 
+    -- The mining lasers a ship is fitted with (`MiningLaserComponent`), from the one every ship has
+    -- (`lasers[1]`) up; the player buys the others at a station (`PlayerMining:fit`, credits). Each:
+    -- how far it reaches, how many units of ore a second it takes on a rock's vein, and its
+    -- capacitor, which empties in `burnS` of firing and, once empty, refills in `rechargeS` before the
+    -- laser fires again. Off a vein it takes `veinFloor` of that rate; it takes the whole rate within
+    -- `veinCos` of a vein's direction.
+    mining = {
+        lasers = {
+            { model = "MkI", name = "Mining Laser Mk I", price = 0,
+              rangeM = 1500, rate = 1.2, burnS = 10, rechargeS = 6 },
+            { model = "MkII", name = "Mining Laser Mk II", price = 15000,
+              rangeM = 2000, rate = 2.0, burnS = 14, rechargeS = 5 },
+            { model = "MkIII", name = "Mining Laser Mk III", price = 45000,
+              rangeM = 2600, rate = 3.2, burnS = 20, rechargeS = 4 },
+        },
+        veinFloor = 0.35,
+        veinCos = 0.85,
+        -- The prospect pulse (`PlayerProspecting`): how far it reaches (metres) and how long it takes
+        -- to sweep out there, how long its finds stay marked and how many (the nearest), and how long
+        -- after one it can pulse again.
+        prospect = { rangeM = 8000, sweepS = 1.5, holdS = 90, most = 24, cooldownS = 8 },
+    },
+
     -- The player in a game with an economy (`PlayerManager`): what they start with, and how close to a
     -- station's hull they can ask to dock.
     player = {
@@ -132,6 +202,12 @@ Config.game = {
         holdCapacity = 120,
         -- Hull radii off a station's surface within which the dock key works.
         dockRangeRadii = 6,
+    },
+
+    -- Saves (`Core/Save`, `States/GameSave`): an autosave every this many minutes of play, into the
+    -- oldest of the rotating autosave slots, written in the background. 0 turns autosaves off.
+    save = {
+        autosaveMinutes = 10,
     },
 
     autoPilot = {

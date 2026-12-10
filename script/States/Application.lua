@@ -10,6 +10,7 @@ local FrameScheduler = require("Shared.Tools.FrameScheduler")
 -- The frame stages a fixed step (`Application.fixedSimStepS`) applies to and runs again (made on first
 -- use: the engine's `FrameStage` is there by then).
 local SIM_STAGES = nil
+local RENDER_STAGES = nil
 
 ---An event of a simulation stage under a fixed step: what an `EventData` answers, with the step as
 ---its time.
@@ -121,9 +122,12 @@ function Application:eventLoop()
     -- are delivered once, as the bus gives them.
     local step = self.fixedSimStepS
     local replay = step and {} or nil
-    if step and not SIM_STAGES then
+    if not SIM_STAGES then
         SIM_STAGES = { [FrameStage.PreSim] = true, [FrameStage.Sim] = true, [FrameStage.PostSim] = true }
+        RENDER_STAGES = { [FrameStage.PreRender] = true, [FrameStage.Render] = true, [FrameStage.PostRender] = true }
     end
+    -- A held simulation (`GameState:HoldSim`) skips its stages from the moment it is held; input
+    -- and rendering run.
     local eventData, payload = EventBus:nextEvent()
     while eventData ~= nil do
         -- EventBus:unsubscribe drops the Lua handler at once, but the bus only
@@ -131,8 +135,20 @@ function Application:eventLoop()
         -- this frame can still deliver events for a tunnel that has no handler.
         local tunnelId = eventData:tunnelId()
         local tunnel = EventTunnels[tunnelId]
+        local stage = tunnel and eventData:frameStage()
+        if tunnel and GameState.simHolds > 0 and SIM_STAGES[stage] then
+            tunnel = nil
+        end
+        -- A held scene (`GameState:HoldScene`): its render stages reach the application alone, and
+        -- what runs whatever the scene.
+        if tunnel and GameState.sceneHolds > 0 and RENDER_STAGES[stage] then
+            local owner = EventTunnelOwners[tunnelId]
+            -- A jump's lane (`GameState.lane`) has the systems that draw the ship's travel run in it.
+            if owner ~= self and not (owner and (owner.runsWithoutScene or (GameState.lane and owner.runsInLane))) then
+                tunnel = nil
+            end
+        end
         if tunnel then
-            local stage = eventData:frameStage()
             if step and SIM_STAGES[stage] then
                 if payload == nil then replay[#replay + 1] = { tunnelId = tunnelId, stage = stage } end
                 self:callTunnel(tunnelId, tunnel, FixedStepEvent(step, stage, tunnelId), payload)
@@ -142,7 +158,7 @@ function Application:eventLoop()
         end
         eventData, payload = EventBus:nextEvent()
     end
-    if replay then
+    if replay and GameState.simHolds == 0 then
         for _ = 2, self.simStepsPerFrame or 1 do
             for _, entry in ipairs(replay) do
                 local tunnel = EventTunnels[entry.tunnelId]
@@ -265,15 +281,13 @@ function Application:onPreRender(data)
     Profiler.SetValue('gcmem', GC.GetMemory())
     Profiler.Begin('App.onPreRender')
 
-    self.timeScale = 1.0
-
     if GameState.paused then
         self.timeScale = 0.0
     else
-        self.timeScale = 1.0
+        self.timeScale = GameState.timeScale
     end
 
-    if Input:isDown(Bindings.TimeAccel) then
+    if Bindings.timeAccelDown() and not self:capturesText() then
         self.timeScale = GameState.debug.timeAccelFactor
     end
 
@@ -433,11 +447,14 @@ function Application:captureTick()
             Window:setSize(CAPTURE_SIZE_X, CAPTURE_SIZE_Y)
         end
     end
-    -- Wall-clock timing over the second half of the run (first half is warmup)
-    local half = math.floor(self.captureFrame / 2)
+    -- Wall-clock timing over the second half of the run (first half is warmup; at least frame 1)
+    local half = math.max(1, math.floor(self.captureFrame / 2))
     if self.frameCount == half then
         self.captureStart = TimeStamp.Now()
-        self.captureAcc = { lastFrame = -1, recv = {}, present = {}, busy = {}, commands = {}, draws = {}, mainWait = {}, gpu = {}, gpuFrame = -1 }
+        self.captureAcc = {
+            lastFrame = -1, recv = {}, present = {}, busy = {}, commands = {}, draws = {}, mainWait = {}, gpu = {},
+            gpuFrame = -1,
+        }
     elseif self.frameCount > half and self.captureAcc then
         -- Per-frame render-thread stats (of the previous completed frame), averaged below
         local acc = self.captureAcc
@@ -472,7 +489,7 @@ function Application:captureTick()
 
     -- RenderCoreSystem's smoothed FPS is derived from the fixed capture dt, so
     -- report real wall-clock frame time measured here instead.
-    local frames = self.frameCount - math.floor(self.captureFrame / 2)
+    local frames = self.frameCount - math.max(1, math.floor(self.captureFrame / 2))
     local ft = frames > 0 and self.captureStart:getElapsed() * 1000 / frames or 0
     local fps = ft > 0 and 1000 / ft or 0
     -- Producer/consumer balance: share of the frame the render thread spent
@@ -494,7 +511,9 @@ function Application:captureTick()
         gpuTop = ffi.string(Renderer:statsGpuSummary(3))
         if gpuTop == '' then gpuTop = 'none' end
     end
-    Log.Info('CAPTURE frame=%d fps=%.1f frametime_ms=%.2f render_thread_ms=%.2f render_recv_wait_ms=%.2f render_idle_pct=%.1f render_exec_ms=%.2f render_present_ms=%.2f main_wait_ms=%.2f commands_per_frame=%d draw_calls=%.0f vertices=%d bound=%s gpu_ms=%.2f gpu_top=%s path=%s',
+    Log.Info('CAPTURE frame=%d fps=%.1f frametime_ms=%.2f render_thread_ms=%.2f render_recv_wait_ms=%.2f'
+        .. ' render_idle_pct=%.1f render_exec_ms=%.2f render_present_ms=%.2f main_wait_ms=%.2f'
+        .. ' commands_per_frame=%d draw_calls=%.0f vertices=%d bound=%s gpu_ms=%.2f gpu_top=%s path=%s',
         self.frameCount, fps, ft, tonumber(Renderer:statsFrameTimeUs()) / 1000,
         recvMs, idlePct, execMs, presentMs, mainWaitMs, median(acc.commands), median(acc.draws),
         tonumber(Renderer:statsVertices()), idlePct >= 15 and 'producer' or 'consumer', gpuMs, gpuTop, self.capturePath)
@@ -512,14 +531,15 @@ function Application:captureSave(path)
         return
     end
     Renderer:sync()
-    Window:beginDraw() -- ScreenCapture measures the open pass target and reads the backbuffer (readSync)
+    Window:beginDraw() -- ScreenCapture reads the open pass target's size of the backbuffer (readSync)
     local tex = Tex2D.ScreenCapture()
     Window:endDraw()
     tex:save(path)
     local ok, rcs = pcall(require, 'Modules.Rendering.Systems.RenderCoreSystem')
     local cs = ok and rcs.getCullStats and rcs:getCullStats()
     if cs then
-        Log.Info('CAPTURE_CULL frame=%d submitted=%d culled=%d visible=%d window=%dx%d physical=%dx%d scale=%.2f path=%s',
+        Log.Info('CAPTURE_CULL frame=%d submitted=%d culled=%d visible=%d'
+            .. ' window=%dx%d physical=%dx%d scale=%.2f path=%s',
             self.frameCount, cs.submitted or -1, cs.culled or -1, cs.visible or -1, Window:width(), Window:height(),
             Window:physicalWidth(), Window:physicalHeight(), Window:scaleFactor(), path)
     end
@@ -540,6 +560,9 @@ end
 function Application:handleAppInput()
     if ShaderErrorOverlay:handleInput() then return true end
 
+    -- While something takes typed text, the hotkeys on letters leave them to it.
+    local typing = self:capturesText()
+
     if Input:isKeyboardAltDown() and Input:isPressed(Button.KeyboardQ) then self:quit() end
     if Input:isPressed(Bindings.Exit) then self:quit() end
 
@@ -553,11 +576,11 @@ function Application:handleAppInput()
 
     if Input:isPressed(Bindings.ToggleFullscreen) then self:toggleFullscreen() end
 
-    if Input:isPressed(Bindings.Pause) and GameState:GetCurrentState() == Enums.GameStates.InGame then
+    if not typing and Input:isPressed(Bindings.Pause) and GameState:GetCurrentState() == Enums.GameStates.InGame then
         self:togglePause()
     end
 
-    if not Gui:hasActiveInput() then
+    if not typing and not Gui:hasActiveInput() then
         if Input:isPressed(Bindings.ToggleWireframe) then
             GameState.debug.physics.drawWireframes = not GameState.debug.physics.drawWireframes
         end
@@ -573,6 +596,13 @@ function Application:handleAppInput()
         GameState.render.uiCanvas:input()
     end
 
+    return false
+end
+
+--- Whether something drawn by the app itself is taking typed text (a text field of the GUI says so
+--- through `Gui:hasActiveInput`): the app's letter hotkeys then stay out of its way.
+---@return boolean
+function Application:capturesText()
     return false
 end
 
@@ -596,13 +626,14 @@ function Application:immediateUI(renderFn)
     Window:beginDraw()
     ClipRect.PushDisabled()
 
-    do
-        renderFn()
-    end
+    -- An error in the drawing is reported and passed on, after the backbuffer's pass is closed:
+    -- a pass left open would end the frame in an engine panic in place of the error.
+    local ok = xpcall(renderFn, ErrorHandler)
 
     -- Close again
     ClipRect.Pop()
     Window:endDraw()
+    if not ok then error("the immediate UI's drawing failed (reported above)", 0) end
 end
 
 return Application

@@ -51,6 +51,10 @@ local function buildSceneStates()
             blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true, depthWrite = false,
             vertex = VertexLayout.Imm3D,
         },
+        --- The star's shadow casters (RenderCoreSystem:starShadows): depth only, both
+        --- faces (thin hull parts and open meshes must block the light too).
+        ---@type PipelineState
+        ShadowCaster = { blend = BlendMode.Disabled, cull = CullFace.None, depthTest = true, depthWrite = true },
         --- The scene state of a blend mode.
         ---@type table<BlendMode, PipelineState>
         Scene = {
@@ -71,6 +75,11 @@ setmetatable(Pipelines, {
 
 -- shader resource id -> state table -> PipelineId
 local cache = {}
+
+--- Told of each pipeline as it is first made, `onCreate(shader, state)` (what the renderer learns
+--- to make ahead, `Render/PipelineManifest`), or nil.
+---@type fun(shader: Shader, state: PipelineState)|nil
+Pipelines.onCreate = nil
 
 --- The `PipelineId` of `shader` drawing with `state`.
 ---@param shader Shader
@@ -94,6 +103,7 @@ function Pipelines.get(shader, state)
     if state.vertex then desc:vertex(state.vertex) end
     pipeline = Pipeline.Get(desc)
     byState[state] = pipeline
+    if Pipelines.onCreate then Pipelines.onCreate(shader, state) end
     return pipeline
 end
 

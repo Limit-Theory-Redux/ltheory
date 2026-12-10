@@ -15,10 +15,11 @@ local function forwardThrust(mass, linearDrag, maxSpeedReal)
     return ScaleConfig:toGameUnits(maxSpeedReal, "starSystem") * mass * linearDrag
 end
 
--- Solo fighter (~50 m hull).
-local SOLO_MAX_SPEED   = 8800 -- m/s
+-- Solo fighter (~50 m hull). A top speed a pilot can fly among rocks and stations with (the travel
+-- drive is for distance), reached in about three seconds (1 / drag is the time constant).
+local SOLO_MAX_SPEED   = 300 -- m/s
 local SOLO_MASS        = 5000
-local SOLO_LINEAR_DRAG = 2.0
+local SOLO_LINEAR_DRAG = 1.0
 local SOLO_ANGULAR_DRAG = 20.0
 -- Torque is tuned by feel. The equilibrium turn rate is torque / (inertia * angularDrag),
 -- with inertia tiny at small globalScale: angularDrag dominates the feel, torque sets
@@ -29,6 +30,10 @@ local SOLO_RIGHT_RATIO = 0.25
 local SOLO_UP_RATIO    = 0.25
 -- Roll torque relative to pitch and yaw.
 local SOLO_ROLL_RATIO  = 0.3
+-- deg/s: the pitch and yaw rate the player's full steering asks for. Far below what the torque
+-- gives (thousands of degrees a second at the hull's inertia), so a piloted ship turns at a rate a
+-- player can aim with, and the torque only sets how quickly it gets there.
+local SOLO_PILOT_TURN_RATE = 90
 -- Ship radii between the hulls, at least, at a stop given in target radii. Above the two radii within
 -- which a ship counts as arrived, so an arrived ship is still clear of the target.
 local SOLO_APPROACH_GAP_RADII = 3
@@ -48,6 +53,7 @@ FlightProfile {
     torqueYaw     = SOLO_TORQUE,
     torqueRoll    = SOLO_TORQUE * SOLO_ROLL_RATIO,
     maxSpeed      = ScaleConfig:toGameUnits(SOLO_MAX_SPEED, "starSystem"),
+    pilotTurnRate = SOLO_PILOT_TURN_RATE,
     approachGapRadii = SOLO_APPROACH_GAP_RADII,
 }
 
@@ -59,7 +65,8 @@ FlightProfile {
 ---@param mass number kg
 ---@param maxSpeedReal number m/s
 ---@param turn number The torque per kilogram, relative to the Solo's (under 1 turns slower)
-local function heavier(id, name, mass, maxSpeedReal, turn)
+---@param pilotTurnRate number deg/s, the pitch and yaw rate a player's full steering asks for
+local function heavier(id, name, mass, maxSpeedReal, turn, pilotTurnRate)
     local thrust = forwardThrust(mass, SOLO_LINEAR_DRAG, maxSpeedReal)
     local torque = SOLO_TORQUE * mass / SOLO_MASS * turn
     FlightProfile {
@@ -75,11 +82,14 @@ local function heavier(id, name, mass, maxSpeedReal, turn)
         torqueYaw     = torque,
         torqueRoll    = torque * SOLO_ROLL_RATIO,
         maxSpeed      = ScaleConfig:toGameUnits(maxSpeedReal, "starSystem"),
+        pilotTurnRate = pilotTurnRate,
         approachGapRadii = SOLO_APPROACH_GAP_RADII,
     }
 end
 
 -- Haulers and miners: heavy, slower, sluggish to turn and to slide.
-heavier(Enums.FlightProfile.Freighter, "Freighter", 20000, 6500, 0.7)
+heavier(Enums.FlightProfile.Freighter, "Freighter", 20000, 220, 0.7, 40)
 -- Frigates: heavier still, the slowest, turning ponderously.
-heavier(Enums.FlightProfile.Warship, "Warship", 40000, 6000, 0.5)
+heavier(Enums.FlightProfile.Warship, "Warship", 40000, 205, 0.5, 25)
+-- Drones: light, the fastest, quick to turn.
+heavier(Enums.FlightProfile.Drone, "Drone", 1200, 360, 1.8, 140)

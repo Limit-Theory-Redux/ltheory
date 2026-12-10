@@ -1,6 +1,7 @@
 // Draw-block variant of pulsehead.glsl for scene passes: the color (xyz) and
 // alpha (w) come from drawUser[0] of the group-2 DrawBlock.
 #include fragment
+#include fog
 #include color
 #include math
 #include draw_block
@@ -16,6 +17,6 @@ void main() {
   a *= 4.0;
   vec3 c = color;
   c *= c / avg(c);
-  outColor = vec4(a * alpha * c, 1.0);
+  outColor = vec4(applyFogLight(a * alpha * c, pos), 1.0);
   FRAGMENT_CORRECT_DEPTH;
 }

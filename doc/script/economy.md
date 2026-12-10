@@ -82,6 +82,21 @@ tiers; a station kind (`StationEconomyDefs`) runs one stage:
 | Shipyard | Solo ship hulls | the parts, steel, glassiron, transparent aluminum |
 | Colony, Outpost | income | steel, energy |
 
+Some stations also run a sideline (`optional` in `RecipeDefs`) on the ores no field of the chain is
+placed for, which the player mines from the belts' rocks:
+
+| Station | Sideline | Makes | From |
+|---|---|---|---|
+| Power Plant | Thorium Reactor | energy cells | thorium ore |
+| Refinery | Copper Refinery | copper | copper ore, energy |
+| Ore Works | Beryl Refinery | aluminum, silicon | beryllium ore, energy |
+| Colony | Colony Wiring | income | copper, energy |
+
+A sideline runs on what is brought to it: its station bids for its inputs only from what the bids of
+its other lines leave of its budget, never asks for them by contract (a Supply project), and the
+planner doesn't count on it (`EconomyPlanner` leaves it out of the chain's rates). Idle, it doesn't
+count against the station's uptime.
+
 Each stage makes about a fifth more than its inputs cost at the start prices. A system plans a
 shipyard and the tiers it builds from when its ruleset's `productionTiers` says so (or it has the
 stations for them anyway: `EconomyPlanner`); its ore fields then hold silicate and aluminum ore too.
@@ -199,6 +214,15 @@ its captain thinks again; one for a ship that is parking takes it out of the doc
   the body and controls go back to the ship's orders. A run that took nothing makes the miner leave
   that rock alone for `badRockS`.
 
+A laser fired by hand (`beginManual`, the player's) is a run that flies nothing and claims nothing:
+it fires along the ship's nose while its capacitor has charge, as far as its reach, and takes ore from
+the mineable rock it meets (`oreHit`), at its laser's rate times how near a vein it hits
+(`veinShare`: all of it within `Config.game.mining.veinCos` of a spot, `veinFloor` away from them).
+The capacitor empties in `burnS` of firing and, once empty, refills in `rechargeS` before the laser
+fires again. The run follows the rock the laser is on, and ends when the hold is full or it is
+finished. The laser's stats are the ship's `MiningLaserComponent`'s (`Config.game.mining.laser` by
+default: 1.5 km, 1.2 units a second on a vein, 10 s of firing, 6 s to refill).
+
 `MiningEffectsSystem` shows it: the laser flickers; sparks flash at the spot; chips of ore break off
 it and drift into the miner; a deposit's rock shrinks to `minRockScale` of its size as it is mined
 out, grows back as it regrows, and tumbles slowly.
@@ -210,10 +234,13 @@ circles and moves on to the spot that faces it.
 
 ## Salvage
 
-A lost ship leaves a wreck (`WreckSystem`) with scrap in its hull (its kind's `scrap`). The job board
-offers the scrap of every wreck to the stations that bid for it (`JobBoardSystem:getSalvage`): a
-foundry melts scrap into iron (`ScrapSmelter`), so the ships a fight destroys go back into the chain.
-A captain whose ship has a mining laser weighs a salvage run like a mining run (`JobPlanner`): it flies
-to where the wreck drifts now, cuts scrap into its hold at `salvageRate` (`EconomyAgentSystem`) until
-its load, a full hold or an empty wreck, and sells it. A wreck salvaged empty is gone. The run works on
-the wreck's data, so it goes on where nobody sees it; a beam on a seen hulk is to come.
+A lost ship leaves a wreck (`WreckSystem`) with scrap in its hull (its kind's `scrap`), the cargo it
+carried and the ship parts that came through its loss (a computer, sensor or thruster). The job board
+offers each item left in every wreck to the stations that bid for it (`JobBoardSystem:getSalvage`): a
+foundry melts scrap into iron (`ScrapSmelter`) and a shipyard's drydock builds hulls from the parts, so
+the ships a fight destroys go back into the chain. A captain whose ship has a mining laser weighs a
+salvage run like a mining run (`JobPlanner`): it flies to where the wreck drifts now, cuts the item
+into its hold at `salvageRate` (`EconomyAgentSystem`) until its load, a full hold or none of it left,
+and sells it. A wreck salvaged empty is gone. The run works on the wreck's data, so it goes on where
+nobody sees it; in view, its laser plays on the hulk or the debris field's largest piece. The player
+salvages by hand (`PlayerSalvageSystem`, `doc/script/presence.md`).

@@ -57,13 +57,18 @@ Config.render.speedFeel = {
         boost  = 0.25,
         travel = 0.45,
     },
-    -- The travel drive overlay (filter/traveldrive.glsl): ring + star streaks
+    -- The travel drive overlay (filter/traveldrive.glsl) and the dust's bubble: a point in front of
+    -- the ship and a circle round it (the "ring", which is not drawn) the dust streams round
     travelDrive = {
         gain  = 0.7,
         ahead = 4,   -- the ring sits this many ship radii in front of the nose
         size  = 1.2, -- and is this many ship radii wide (its radius)
         minRadius = 0.07, -- never smaller on screen (share of its height): a
-                          -- chase camera far behind still shows a ring
+                          -- chase camera far behind still keeps the dust off the ship
+        -- How space bends round the way the ship flies (filter/traveldrive.glsl): 1 lens tunnel,
+        -- 2 vortex, 3 refraction, 4 squeeze, 0 none (LTHEORY_WARP_STYLE overrides it for a run)
+        warpStyle = 3,
+        warpFullMult = 150, -- the drive multiplier at which it bends fully
     },
     -- Leaving travel mode: "expand" = the ring and the bubble grow and fade,
     -- with a blink as the drive drops; "collapse" = they shrink to a point,
@@ -75,13 +80,30 @@ Config.render.speedFeel = {
         blink     = 0.6,  -- the blink's brightness (0: none)
         blinkTime = 0.12, -- seconds for the blink to fade
     },
+    -- The travel drive spooling up over the picture (filter/traveldrive.glsl): the picture
+    -- shimmers round the ship
+    travelBend = {
+        charge = 1.0,     -- the shimmer's strength at a full charge
+    },
+    -- Third person: under the drive only this much of the radial blur is left (the ship and its
+    -- gas stay sharp; the warp round them shows the speed), and space bends round the ship at
+    -- `warp` of the warp's strength (gently, not across the whole view)
+    thirdPerson = {
+        travelBlur = 0.15,
+        warp       = 0.3,
+    },
     -- First person: the camera is in the ship and the middle of the view is
     -- where you look; these multiply the travel overlay, the radial blur and
     -- the ring's size on screen (and with it the dust's bubble)
     firstPerson = {
-        travelDrive = 0.4,
-        radialBlur  = 0.6,
+        travelDrive = 1.0,
+        radialBlur  = 0.25,
         ring        = 0.8,
+        dust        = 0,   -- of the dust's stream under the drive (the view has its own look)
+        -- How the view looks under the drive (filter/traveldrive.glsl): 1 canopy flow and glass,
+        -- 2 glowing ribbons, 3 drifting motes, 4 colour shift, 0 none
+        -- (LTHEORY_WARP_FP_STYLE overrides it for a run)
+        warpStyle   = 1,
     },
     -- Space dust (SpaceDustEntity). Speeds in multiples of the ship's max
     -- speed; a layer with `fadeIn` fades in between those two speeds.
@@ -98,15 +120,20 @@ Config.render.speedFeel = {
             -- Far specks that join when the travel drive takes off (30 km)
             { cell = 3.0, count = 800, widthPx = 1.8, color = { 0.34, 0.36, 0.42 },
               maxSpeed = 25, fadeIn = { 3.5, 6 } },
+            -- Fine motes, a dense stream that only the travel drive shows (10 km)
+            { cell = 1.0, count = 3000, widthPx = 1.0, color = { 0.3, 0.32, 0.38 },
+              maxSpeed = 12, fadeIn = { 4, 8 } },
         },
-        -- Travel mode: long, bright streaks, pushed aside around the ship by
-        -- the drive (all grow with `travel`)
+        -- Travel mode: long, fine streaks in the drive's colours (include/travel_palette), pushed
+        -- aside around the ship by the drive (all grow with `travel`): a wind tunnel round it
         travel = {
             bubbleRadius = 1.3, -- around the drive's ring: x its radius on screen
             curl         = 40,  -- degrees the bubble turns the dust around the ship (0: straight out)
             streakCells  = 0.6, -- streak length, in cubes
-            brightness   = 1.8, -- x the colour
-            width        = 1.25, -- x the width
+            brightness   = 1.1, -- x the colour
+            width        = 0.8, -- x the width
+            left         = 0,   -- of the stream left under the drive in third person (the
+                                -- warp and the ship's sheath show it); first person: firstPerson.dust
         },
     },
 }

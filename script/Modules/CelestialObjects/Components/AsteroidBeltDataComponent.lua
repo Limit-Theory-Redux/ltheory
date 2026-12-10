@@ -1,22 +1,26 @@
 local Component = require("Core.ECS.Component")
 
 ---@class AsteroidBeltDataComponent: Component
----@overload fun(asteroidData: table, orbitRadius: number, width: number): AsteroidBeltDataComponent
-local AsteroidBeltDataComponent = Subclass("AsteroidBeltDataComponent", Component, function(self, asteroidData, orbitRadius, width, lodMesh)
+---@overload fun(asteroidData: table, orbitRadius: number, width: number, lodMesh: LodMesh|nil, inclination: number|nil): AsteroidBeltDataComponent
+local AsteroidBeltDataComponent = Subclass("AsteroidBeltDataComponent", Component, function(self, asteroidData, orbitRadius, width, lodMesh, inclination)
     self:setComponentName("AsteroidBeltData")
 
     self._asteroidData = asteroidData or {}
     self._orbitRadius  = orbitRadius or 0
     self._width        = width or 0
     self._lodMesh      = lodMesh
+    -- The field's plane is turned about +x by this (radians), like
+    -- AsteroidBeltRenderer.generateBeltAsteroids lays the rocks out
+    self._inclination  = inclination or 0
 end)
 
 function AsteroidBeltDataComponent:getAsteroidData()  return self._asteroidData end
 function AsteroidBeltDataComponent:getOrbitRadius()    return self._orbitRadius end
 function AsteroidBeltDataComponent:getWidth()          return self._width end
 function AsteroidBeltDataComponent:getLodMesh()        return self._lodMesh end
+function AsteroidBeltDataComponent:getInclination()    return self._inclination end
 
-function AsteroidBeltDataComponent:setAsteroidData(v)  self._asteroidData = v end
+function AsteroidBeltDataComponent:setAsteroidData(v)  self._asteroidData, self._index, self._buckets = v, nil, nil end
 function AsteroidBeltDataComponent:setOrbitRadius(v)   self._orbitRadius = v end
 function AsteroidBeltDataComponent:setWidth(v)         self._width = v end
 function AsteroidBeltDataComponent:setLodMesh(v)       self._lodMesh = v end
@@ -70,6 +74,45 @@ function AsteroidBeltDataComponent:getAsteroidsInAngleRange(angleMin, angleMax)
         end
     end
     return result
+end
+
+-- Angular buckets of the spatial index
+local BUCKETS = 360
+
+--- The rocks bucketed by their angle round the field's axis, with the extents of
+--- the band they fill, for searches that need only the rocks near a point
+--- (AsteroidFieldSystem). Angles and heights are in the field's own plane (its
+--- rocks lie turned about +x by its inclination): `u` = x and `v` the other
+--- in-plane axis, angle = atan2(v, u). Built on first use.
+---@class AsteroidAngularIndex
+---@field buckets integer[][] rock indices by bucket (1-based, from angle -pi)
+---@field count integer buckets
+---@field minR number the least and most distance of a rock from the axis
+---@field maxR number
+---@field maxH number the most distance of a rock from the plane
+---@field cos number of the inclination
+---@field sin number
+
+---@return AsteroidAngularIndex
+function AsteroidBeltDataComponent:angularIndex()
+    local index = self._index
+    if index then return index end
+    local ci, si = math.cos(self._inclination or 0), math.sin(self._inclination or 0)
+    local buckets = {}
+    for i = 1, BUCKETS do buckets[i] = {} end
+    local minR, maxR, maxH = math.huge, 0, 0
+    for i, a in ipairs(self._asteroidData) do
+        local v = -a.py * si + a.pz * ci
+        local r = math.sqrt(a.px * a.px + v * v)
+        minR, maxR = math.min(minR, r), math.max(maxR, r)
+        maxH = math.max(maxH, math.abs(a.py * ci + a.pz * si))
+        local b = math.floor((math.atan2(v, a.px) + math.pi) / (2 * math.pi) * BUCKETS) % BUCKETS + 1
+        local list = buckets[b]
+        list[#list + 1] = i
+    end
+    index = { buckets = buckets, count = BUCKETS, minR = minR, maxR = maxR, maxH = maxH, cos = ci, sin = si }
+    self._index = index
+    return index
 end
 
 return AsteroidBeltDataComponent

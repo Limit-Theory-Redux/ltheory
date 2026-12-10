@@ -413,6 +413,14 @@ local Ruleset = {
                 max = 0.5,
                 default = 0.1
             },
+            -- What the rocks are made of: a Config.gen.asteroidProfiles name (or table)
+            profile = {
+                type = Enums.Gen.Rule.Weighted,
+                values = {
+                    { value = "Default", weight = 0.5 },
+                    { value = "Icy",     weight = 0.5 },
+                },
+            },
             composition = {
                 type = Enums.Gen.Rule.ByType,
                 types = {
@@ -442,7 +450,7 @@ local Ruleset = {
                 condition = {
                     type = Enums.Gen.Condition.Combined,
                     criteria = {
-                        -- Inner belts around Sun-like stars
+                        -- Belts around Sun-like stars, from the inner system out to the icy reaches
                         {
                             conditions = {
                                 {
@@ -453,18 +461,6 @@ local Ruleset = {
                                 }
                             },
                             min = 1.0,
-                            max = 3.5
-                        },
-                        -- Outer belts around Sun-like stars
-                        {
-                            conditions = {
-                                {
-                                    type = Enums.Gen.Condition.StarType,
-                                    types = {
-                                        [Enums.Gen.StarTypes.MainSequence] = true }
-                                }
-                            },
-                            min = 3.5,
                             max = 15.0
                         },
                         -- For very young systems, belts are more compact
@@ -544,6 +540,15 @@ local Ruleset = {
                 min = 0,
                 max = 15,
                 default = 5
+            },
+            -- What the rocks are made of: a Config.gen.asteroidProfiles name (or table)
+            profile = {
+                type = Enums.Gen.Rule.Weighted,
+                values = {
+                    { value = "Default",   weight = 0.6 },
+                    { value = "MetalRich", weight = 0.2 },
+                    { value = "Rubble",    weight = 0.2 },
+                },
             },
             composition = {
                 type = Enums.Gen.Rule.ByType,

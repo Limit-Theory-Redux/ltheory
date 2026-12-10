@@ -76,14 +76,14 @@ function Timeline.minLength() return driveMinLength end
 function Timeline.release() return driveRelease end
 
 ---One step of the drive's multiplier `m` and the ship's speed `v` over `dt` seconds toward a
----target multiplier: it rises by `(target - 1) · rampUp` per second and falls toward the target
+---target multiplier: it rises geometrically (`TravelDriveMath.rise`) and falls toward the target
 ---exponentially; the speed follows the drive's top speed `speed · m` with the ship's drag.
 ---@return number m
 ---@return number v
 local function driveStep(m, v, target, dt)
     local mNew
     if m < target then
-        mNew = min(target, m + (target - 1) * driveRampUp * dt)
+        mNew = TravelDriveMath.rise(m, target, driveRampUp, dt)
     else
         mNew = target + (m - target) * exp(-driveRampDown * dt)
     end
@@ -116,7 +116,7 @@ local function driveProfile(profile, t0, length, ax, ay, az, ux, uy, uz, beyond,
         times[2], along[2], vmax[1], count = t, s, speed, 2
     end
     for _ = 1, MAX_DRIVE_STEPS do
-        local limit, dt = zoneState(driveOpenCap, ax + ux * s, ay + uy * s, az + uz * s, t, v)
+        local limit, dt = zoneState(driveOpenCap, driveBrakingTime * speed, ax + ux * s, ay + uy * s, az + uz * s, t, v)
         local runLeft = length - s + beyond
         local wanted = TravelDriveMath.brakingMultiplier(runLeft, speed, driveBrakingTime)
         local target = max(1, min(limit, wanted))

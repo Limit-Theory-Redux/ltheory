@@ -32,6 +32,8 @@ pub struct Worker<IN, OUT> {
     next_task_id: TaskId,
     tasks_in_work: usize,
 
+    /// Declared before the channels, so it drops first: dropping an instance joins its thread,
+    /// which can still drain its queue and send results while both channels are alive.
     instances: Vec<WorkerInstance>,
 
     in_sender: Sender<WorkerInData<IN>>,
@@ -40,7 +42,8 @@ pub struct Worker<IN, OUT> {
 
 impl<IN: Send + 'static, OUT: Send + 'static> Worker<IN, OUT> {
     /// Creates custom worker.
-    /// Runs function in a separate thread of each instance.
+    /// Runs function in a separate thread of each instance. The function must return once it
+    /// receives [`WorkerInData::Stop`]: stopping and dropping the worker wait for it to.
     pub fn new<F>(name: &str, instances_count: usize, f: F) -> Self
     where
         F: Fn(Receiver<WorkerInData<IN>>, Sender<WorkerOutData<OUT>>) -> Result<(), TaskQueueError>,
@@ -184,6 +187,18 @@ impl<IN: Send + 'static, OUT: Send + 'static> Worker<IN, OUT> {
     }
 }
 
+/// Sends every instance a stop signal before the instances are dropped, which joins their
+/// threads: without it, dropping a worker that was never stopped waits forever on threads that
+/// are still waiting for input. Tasks already queued are run first. Failing sends are ignored,
+/// they only mean the instances have already exited.
+impl<IN, OUT> Drop for Worker<IN, OUT> {
+    fn drop(&mut self) {
+        for _ in 0..self.instances.len() {
+            let _ = self.in_sender.send(WorkerInData::Stop);
+        }
+    }
+}
+
 /// Tasks being executed right now. The channel lengths are read without synchronisation
 /// with the workers, so the sum can transiently exceed `in_work`: never underflow.
 fn in_progress(in_work: usize, waiting: usize, ready: usize) -> usize {
@@ -233,7 +248,7 @@ impl<IN, OUT> WorkerBase for Worker<IN, OUT> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use test_log::test;
 
@@ -251,10 +266,10 @@ mod tests {
 
         let task_id = worker.send("TestData".into()).expect("Cannot send task");
 
+        // The instance may take the task at any moment, so it counts as waiting or in progress.
         assert_eq!(1, worker.tasks_in_work(), "Tasks in work");
-        assert_eq!(1, worker.tasks_waiting(), "Tasks waiting");
-        assert_eq!(0, worker.tasks_in_progress(), "Tasks in progress");
-        assert_eq!(0, worker.tasks_ready(), "Tasks ready");
+        assert!(worker.tasks_waiting() <= 1, "Tasks waiting");
+        assert!(worker.tasks_in_progress() <= 1, "Tasks in progress");
 
         let (result_task_id, result_data) = worker
             .recv_timeout(Duration::from_secs(5))
@@ -271,9 +286,26 @@ mod tests {
 
         worker.stop().expect("Cannot stop worker");
 
-        std::thread::sleep(RECEIVE_TIMEOUT);
-
+        let start = Instant::now();
+        while !worker.is_finished() && start.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         assert!(worker.is_finished());
+    }
+
+    #[test]
+    fn test_drop_without_stop_finishes() {
+        let (done_sender, done_receiver) = crossbeam::channel::bounded(1);
+        std::thread::spawn(move || {
+            let mut worker: Worker<u32, u32> = Worker::new_native("TestDrop", 2, |d| d);
+            worker.send(1).expect("Cannot send task");
+            drop(worker);
+            let _ = done_sender.send(());
+        });
+        // Well past the instances' receive timeout: a drop that waits on them never finishes.
+        done_receiver
+            .recv_timeout(RECEIVE_TIMEOUT * 4)
+            .expect("Dropping a worker that was not stopped hangs");
     }
 
     #[test]

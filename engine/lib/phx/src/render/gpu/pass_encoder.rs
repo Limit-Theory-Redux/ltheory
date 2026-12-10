@@ -25,6 +25,13 @@ pub type PassInputs = [Option<(TexView, SamplerId)>; MAX_INPUTS];
 #[derive(Debug, Clone)]
 pub enum PassCmd {
     SetPipeline(PipelineId),
+    /// Make the pipeline for this pass's attachments ahead, off the render thread, drawing nothing:
+    /// its shaders compile before it is first drawn with (see `RenderPass::warm_pipeline`). A mesh
+    /// pipeline for each vertex format of the meshes there are when `meshes`.
+    WarmPipeline {
+        pipeline: PipelineId,
+        meshes: bool,
+    },
     /// Bind a material-style bind group (group 1 or any other group).
     SetBindGroup {
         group: u8,
@@ -39,6 +46,7 @@ pub enum PassCmd {
     SetEnvironment {
         env_map: Option<ResourceId>,
         ir_map: Option<ResourceId>,
+        fog_grid: Option<ResourceId>,
     },
     /// Group 2 block: bind `size` bytes at `at` to the draw binding.
     SetDraw {
@@ -196,10 +204,12 @@ impl Default for PassState {
     }
 }
 
-/// The environment cube maps of group 0. The `TexCube`s are held so the
-/// textures outlive the passes that sample them.
+/// The textures of group 0: the environment cube maps and the space fog's
+/// froxel grid. They are held so the textures outlive the passes that sample
+/// them.
 #[derive(Default)]
 pub struct Environment {
     pub env_map: Option<crate::render::TexCube>,
     pub ir_map: Option<crate::render::TexCube>,
+    pub fog_grid: Option<crate::render::Tex2D>,
 }

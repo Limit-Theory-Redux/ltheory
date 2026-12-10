@@ -8,6 +8,8 @@ local HullMaterials = require("Shared.Helpers.HullMaterials")
 local Docking = require("Modules.Docking.Components")
 
 local Materials = require("Shared.Registries.Materials")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
+local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
 
 ---@class StationGenerator
 ---@overload fun(): StationGenerator
@@ -23,7 +25,7 @@ local stationResults = setmetatable({}, { __mode = "k" })
 ---station generator; made once per design.
 ---@param seed integer
 ---@param generation table|nil {id, params, material, features}
----@return Mesh mesh, table result {mesh, ports, generator}
+---@return Mesh mesh, table result {ports, generator}
 local function hullOf(seed, generation)
     local id = generation and generation.id and HullGenerators:get(generation.id) and generation.id or "legacy-station"
     local key = id .. "|" .. tostring(seed) .. "|" .. HullMaterials.signature(generation and generation.params)
@@ -32,14 +34,19 @@ local function hullOf(seed, generation)
     Profiler.Begin('Gen.Station')
     local result = HullGenerators:generate(id, seed, generation and generation.params or {})
     Profiler.End()
+    -- In a task (New Game's), the frames are drawn between the steps of a station's build.
+    FrameScheduler:checkpoint()
     mesh = result.mesh
     if not (result.generator and result.generator.normals) then mesh:computeNormals() end
     -- A station sprawls: occlusion over a third of its radius would darken its whole core.
-    mesh:computeAO((result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
+    GenUtil.ComputeAO(mesh, (result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
+    FrameScheduler:checkpoint()
     local albedo = result.generator and result.generator.albedo
     if albedo and albedo ~= 1 then
         HullMaterials.scaleAlbedo(mesh, albedo)
     end
+    -- The record must not refer to its key: LuaJIT would then never free the mesh.
+    result.mesh = nil
     stationMeshes[key], stationResults[mesh] = mesh, result
     return mesh, result
 end
@@ -96,6 +103,7 @@ function StationGenerator:createStation(seed, config, stats)
     if config.position or config.scale or config.rotation or config.isKinematic ~= nil then
         local rbCmp = entity:get(Physics.RigidBody)
         if rbCmp then
+            FrameScheduler:checkpoint()
             local rb = RigidBody.CreateConvexDecompositionFromMesh(mesh)
 
             if config.isKinematic ~= nil then

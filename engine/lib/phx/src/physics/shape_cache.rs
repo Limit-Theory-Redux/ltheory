@@ -1,3 +1,6 @@
+//! Collision shapes of bodies. A shape built from a mesh is kept by that mesh, so every body made
+//! from the mesh shares it, and it is freed once the mesh and those bodies are gone.
+
 use std::collections::HashMap;
 
 use rapier3d_f64::prelude as rp;
@@ -5,203 +8,289 @@ use rapier3d_f64::prelude::nalgebra as na;
 use tracing::warn;
 
 use crate::engine::catch_expected;
+// A glob, for the vector conversion traits as well.
 use crate::physics::*;
-use crate::render::*;
+use crate::render::{Mesh, Vertex};
 
-#[derive(PartialEq, Eq, Hash, Debug)]
-struct ShapeCacheKey {
-    mesh: MeshCacheKey,
-    scale: u32,
+/// The scale of a shape at its authored size.
+const UNSCALED: f32 = 1.0;
+
+/// Which collision shape is built from a mesh.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum MeshShapeKind {
+    ConvexHull,
+    ConvexDecomposition,
+    Trimesh,
 }
 
-impl ShapeCacheKey {
-    fn new(mesh: MeshCacheKey, scale: f32) -> ShapeCacheKey {
-        ShapeCacheKey {
-            mesh,
-            scale: scale.to_bits(),
-        }
-    }
-}
-
-pub struct ShapeCache {
-    convex_hull_unscaled_cache: HashMap<MeshCacheKey, rp::SharedShape>,
-    trimesh_unscaled_cache: HashMap<MeshCacheKey, rp::SharedShape>,
-
-    convex_hull_cache: HashMap<ShapeCacheKey, rp::SharedShape>,
-    convex_decomposition_cache: HashMap<ShapeCacheKey, rp::SharedShape>,
-    trimesh_cache: HashMap<ShapeCacheKey, rp::SharedShape>,
+/// The shapes built from one version of a mesh, by kind and scale.
+#[derive(Default)]
+pub(crate) struct ShapeCache {
+    version: u64,
+    shapes: HashMap<(MeshShapeKind, u32), rp::SharedShape>,
 }
 
 impl ShapeCache {
-    pub fn new() -> ShapeCache {
-        ShapeCache {
-            convex_hull_unscaled_cache: HashMap::new(),
-            trimesh_unscaled_cache: HashMap::new(),
-            convex_hull_cache: HashMap::new(),
-            convex_decomposition_cache: HashMap::new(),
-            trimesh_cache: HashMap::new(),
-        }
-    }
-
-    // This function retrieves a new rp::SharedShape, either cloned from the existing cache, or
-    // created from the underlying mesh data.
-    /// The convex decomposition of a mesh. The decomposition panics on some degenerate pieces (a
-    /// flat or collapsed part of a generated hull); then the mesh's convex hull stands in, or a
-    /// ball round its vertices if even that fails, so a bad mesh costs collision detail, not the
-    /// game. Those panics are caught quietly (`catch_expected`): the engine's panic hook, which
-    /// reports to Lua as fatal, stays quiet for this thread only.
-    fn convex_decomposition_or_hull(
-        vertices: &[rp::Point<rp::Real>],
-        indices: &[[u32; 3]],
+    /// The shape of `kind` at `scale` for the mesh data at `version`, built on first use. A new
+    /// version drops the shapes of the old one; bodies that use them keep their own reference.
+    pub(crate) fn get(
+        &mut self,
+        version: u64,
+        kind: MeshShapeKind,
+        scale: f32,
+        vertices: &[Vertex],
+        indices: &[i32],
     ) -> rp::SharedShape {
-        if let Ok(shape) =
-            catch_expected(|| rp::SharedShape::convex_decomposition(vertices, indices))
-        {
-            return shape;
+        if self.version != version {
+            self.shapes.clear();
+            self.version = version;
         }
-        warn!(
-            "Convex decomposition failed on a mesh of {} vertices; using its convex hull",
-            vertices.len()
-        );
-        catch_expected(|| rp::SharedShape::convex_hull(vertices))
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| {
-                let radius = vertices
-                    .iter()
-                    .map(|p| p.coords.norm())
-                    .fold(0.0, rp::Real::max);
-                rp::SharedShape::ball(radius.max(1e-6))
-            })
-    }
 
-    pub fn get(&mut self, scale: f32, shape_type: &CollisionShapeType) -> rp::SharedShape {
-        match shape_type {
-            CollisionShapeType::Box { half_extents } => rp::SharedShape::cuboid(
+        let key = (kind, scale.to_bits());
+        if let Some(shape) = self.shapes.get(&key) {
+            return shape.clone();
+        }
+
+        let shape = match kind {
+            // A shape of another size is a scaled copy of the unscaled one, which is cheaper than
+            // building it from the mesh again. For a decomposition that matters most: it is made
+            // once at the authored size and every other scale scales its pieces, because a
+            // decomposition takes hundreds of milliseconds for a station's hull where scaling one
+            // takes microseconds, and ships and stations are made at many scales.
+            _ if scale != UNSCALED => {
+                let unscaled = self.get(version, kind, UNSCALED, vertices, indices);
+                scaled(&unscaled, scale).unwrap_or_else(|| match kind {
+                    // A decomposition's stand-in that no scaling is known for: decompose the
+                    // scaled mesh.
+                    MeshShapeKind::ConvexDecomposition => convex_decomposition_or_hull(
+                        &convert_vertices(scale, vertices),
+                        &convert_indices(indices),
+                    ),
+                    _ => panic!("Scaling a {kind:?} by {scale} failed"),
+                })
+            }
+            MeshShapeKind::ConvexDecomposition => convex_decomposition_or_hull(
+                &convert_vertices(UNSCALED, vertices),
+                &convert_indices(indices),
+            ),
+            MeshShapeKind::ConvexHull => {
+                rp::SharedShape::convex_hull(&convert_vertices(UNSCALED, vertices))
+                    .expect("Convex hull computation failed")
+            }
+            MeshShapeKind::Trimesh => rp::SharedShape::trimesh(
+                convert_vertices(UNSCALED, vertices),
+                convert_indices(indices),
+            ),
+        };
+        self.shapes.insert(key, shape.clone());
+        shape
+    }
+}
+
+impl CollisionShapeType {
+    /// The shape at `scale` times its authored size.
+    pub(crate) fn shape(&self, scale: f32) -> rp::SharedShape {
+        let from_mesh = |mesh: &Mesh, kind| mesh.collision_shape(kind, scale);
+        match self {
+            Self::Box { half_extents } => rp::SharedShape::cuboid(
                 (half_extents.x * scale) as rp::Real,
                 (half_extents.y * scale) as rp::Real,
                 (half_extents.z * scale) as rp::Real,
             ),
-            CollisionShapeType::Sphere { radius } => {
-                rp::SharedShape::ball((radius * scale) as rp::Real)
+            Self::Sphere { radius } => rp::SharedShape::ball((radius * scale) as rp::Real),
+            Self::ConvexHull { mesh } => from_mesh(mesh, MeshShapeKind::ConvexHull),
+            Self::ConvexDecomposition { mesh } => {
+                from_mesh(mesh, MeshShapeKind::ConvexDecomposition)
             }
-            CollisionShapeType::ConvexHull { mesh } => {
-                let mesh_key = mesh.get_cache_key();
-                self.convex_hull_cache
-                    .entry(ShapeCacheKey::new(mesh_key, scale))
-                    .or_insert_with(|| {
-                        // Get the unscaled shape (and generate it if needed).
-                        let unscaled_shape = self
-                            .convex_hull_unscaled_cache
-                            .entry(mesh_key)
-                            .or_insert_with(|| {
-                                let vertices = Self::convert_vertices(1.0, mesh);
-                                rp::SharedShape::convex_hull(&vertices)
-                                    .expect("Convex hull computation failed")
-                            });
-
-                        // Scale the unscaled shape.
-                        if scale != 1.0 {
-                            let scale_factor = rp::Vector::new(
-                                scale as rp::Real,
-                                scale as rp::Real,
-                                scale as rp::Real,
-                            );
-                            rp::SharedShape::new(
-                                unscaled_shape
-                                    .as_convex_polyhedron()
-                                    .unwrap()
-                                    .clone()
-                                    .scaled(&scale_factor)
-                                    .unwrap(),
-                            )
-                        } else {
-                            unscaled_shape.clone()
-                        }
-                    })
-                    .clone()
-            }
-            CollisionShapeType::ConvexDecomposition { mesh } => {
-                let mesh_key = mesh.get_cache_key();
-                self.convex_decomposition_cache
-                    .entry(ShapeCacheKey::new(mesh_key, scale))
-                    .or_insert_with(|| {
-                        let vertices = Self::convert_vertices(scale, mesh);
-                        let indices = Self::convert_indices(mesh);
-                        Self::convex_decomposition_or_hull(&vertices, &indices)
-                    })
-                    .clone()
-            }
-            CollisionShapeType::Trimesh { mesh } => {
-                let mesh_key = mesh.get_cache_key();
-                self.trimesh_cache
-                    .entry(ShapeCacheKey::new(mesh_key, scale))
-                    .or_insert_with(|| {
-                        // Get the unscaled shape (and generate it if needed).
-                        let unscaled_shape = self
-                            .trimesh_unscaled_cache
-                            .entry(mesh_key)
-                            .or_insert_with(|| {
-                                let vertices = Self::convert_vertices(1.0, mesh);
-                                let indices = Self::convert_indices(mesh);
-                                rp::SharedShape::trimesh(vertices, indices)
-                            });
-
-                        // Scale the unscaled shape.
-                        if scale != 1.0 {
-                            let scale_factor = rp::Vector::new(
-                                scale as rp::Real,
-                                scale as rp::Real,
-                                scale as rp::Real,
-                            );
-                            rp::SharedShape::new(
-                                unscaled_shape
-                                    .as_trimesh()
-                                    .unwrap()
-                                    .clone()
-                                    .scaled(&scale_factor),
-                            )
-                        } else {
-                            unscaled_shape.clone()
-                        }
-                    })
-                    .clone()
-            }
+            Self::Trimesh { mesh } => from_mesh(mesh, MeshShapeKind::Trimesh),
         }
     }
+}
 
-    pub fn evict(&mut self, scale: f32, mesh: &Mesh) {
-        let key = ShapeCacheKey::new(mesh.get_cache_key(), scale);
-        self.convex_hull_cache.remove(&key);
-        self.convex_decomposition_cache.remove(&key);
-        self.trimesh_cache.remove(&key);
+/// A uniformly scaled copy of a shape built from a mesh: a convex hull, a trimesh, or a
+/// decomposition's compound of pieces (or the hull or ball that stood in for one). `None` for a
+/// shape no scaling is known for, so the caller can build it from the mesh instead.
+fn scaled(shape: &rp::SharedShape, scale: f32) -> Option<rp::SharedShape> {
+    let real = scale as rp::Real;
+    let factor = rp::Vector::repeat(real);
+    if let Some(hull) = shape.as_convex_polyhedron() {
+        return Some(rp::SharedShape::new(hull.clone().scaled(&factor)?));
     }
-
-    pub fn evict_all(&mut self, mesh: &Mesh) {
-        let mesh_cache_key = mesh.get_cache_key();
-        self.convex_hull_unscaled_cache.remove(&mesh_cache_key);
-        self.trimesh_unscaled_cache.remove(&mesh_cache_key);
+    if let Some(trimesh) = shape.as_trimesh() {
+        return Some(rp::SharedShape::new(trimesh.clone().scaled(&factor)));
     }
-
-    fn convert_vertices(scale: f32, mesh: &Mesh) -> Vec<na::Point3<rp::Real>> {
-        mesh.get_vertex_data()
+    if let Some(compound) = shape.as_compound() {
+        // Each piece scales, and so does where it sits.
+        let parts = compound
+            .shapes()
             .iter()
-            .map(|v| (v.p * scale).to_na_point())
-            .collect()
+            .map(|(iso, part)| {
+                let mut iso = *iso;
+                iso.translation.vector *= real;
+                Some((iso, scaled(part, scale)?))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        return Some(rp::SharedShape::compound(parts));
+    }
+    shape
+        .as_ball()
+        .map(|ball| rp::SharedShape::ball(ball.radius * real))
+}
+
+/// The convex decomposition of a mesh. The decomposition panics on some degenerate pieces (a
+/// flat or collapsed part of a generated hull); then the mesh's convex hull stands in, or a
+/// ball round its vertices if even that fails, so a bad mesh costs collision detail, not the
+/// game. Those panics are caught quietly (`catch_expected`): the engine's panic hook, which
+/// reports to Lua as fatal, stays quiet for this thread only.
+fn convex_decomposition_or_hull(
+    vertices: &[rp::Point<rp::Real>],
+    indices: &[[u32; 3]],
+) -> rp::SharedShape {
+    if let Ok(shape) = catch_expected(|| rp::SharedShape::convex_decomposition(vertices, indices)) {
+        return shape;
+    }
+    warn!(
+        "Convex decomposition failed on a mesh of {} vertices; using its convex hull",
+        vertices.len()
+    );
+    catch_expected(|| rp::SharedShape::convex_hull(vertices))
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| {
+            let radius = vertices
+                .iter()
+                .map(|p| p.coords.norm())
+                .fold(0.0, rp::Real::max);
+            rp::SharedShape::ball(radius.max(1e-6))
+        })
+}
+
+fn convert_vertices(scale: f32, vertices: &[Vertex]) -> Vec<na::Point3<rp::Real>> {
+    vertices
+        .iter()
+        .map(|v| (v.p * scale).to_na_point())
+        .collect()
+}
+
+/// The whole triangles of an index list.
+fn convert_indices(indices: &[i32]) -> Vec<[u32; 3]> {
+    indices
+        .chunks_exact(3)
+        .map(|t| [t[0] as u32, t[1] as u32, t[2] as u32])
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Weak};
+
+    use super::*;
+    use crate::math::Vec3;
+
+    const KINDS: [MeshShapeKind; 3] = [
+        MeshShapeKind::ConvexHull,
+        MeshShapeKind::ConvexDecomposition,
+        MeshShapeKind::Trimesh,
+    ];
+
+    fn tetrahedron() -> Mesh {
+        let mut mesh = Mesh::new();
+        for p in [
+            Vec3::new(1.0, 1.0, 1.0),
+            Vec3::new(-1.0, -1.0, 1.0),
+            Vec3::new(-1.0, 1.0, -1.0),
+            Vec3::new(1.0, -1.0, -1.0),
+        ] {
+            mesh.add_vertex(p.x, p.y, p.z, p.x, p.y, p.z, 0.0, 0.0);
+        }
+        for [a, b, c] in [[0, 1, 2], [0, 3, 1], [0, 2, 3], [1, 3, 2]] {
+            mesh.add_tri(a, b, c);
+        }
+        mesh
     }
 
-    fn convert_indices(mesh: &Mesh) -> Vec<[u32; 3]> {
-        let mesh_indices = mesh.get_index_data();
-        let mesh_indices = &mesh_indices[..mesh_indices.len() - (mesh_indices.len() % 3)];
-        let mut indices: Vec<[u32; 3]> = Vec::with_capacity(mesh_indices.len() / 3);
+    fn watch(shape: &rp::SharedShape) -> Weak<dyn rp::Shape> {
+        Arc::downgrade(&shape.0)
+    }
 
-        for i in 0..mesh_indices.len() / 3 {
-            indices.push([
-                mesh_indices[i * 3] as u32,
-                mesh_indices[i * 3 + 1] as u32,
-                mesh_indices[i * 3 + 2] as u32,
-            ])
+    #[test]
+    fn test_shapes_are_shared_by_kind_and_scale() {
+        let mesh = tetrahedron();
+        for kind in KINDS {
+            for scale in [UNSCALED, 2.0] {
+                let first = mesh.collision_shape(kind, scale);
+                let again = mesh.clone().collision_shape(kind, scale);
+                assert!(Arc::ptr_eq(&first.0, &again.0), "{kind:?} at {scale}");
+            }
+            let unscaled = mesh.collision_shape(kind, UNSCALED);
+            let doubled = mesh.collision_shape(kind, 2.0);
+            let width = |s: &rp::SharedShape| s.compute_local_aabb().extents().x;
+            assert!(
+                (width(&doubled) - 2.0 * width(&unscaled)).abs() < 1e-6,
+                "{kind:?}"
+            );
         }
-        indices
+    }
+
+    #[test]
+    fn test_shapes_are_freed_with_the_mesh_and_its_bodies() {
+        let mut mesh = tetrahedron();
+        let hull_body = RigidBody::new_convex_hull_from_mesh(&mut mesh);
+        let parts_body = RigidBody::new_convex_decomposition_from_mesh(&mut mesh);
+        let trimesh_body = RigidBody::new_trimesh_from_mesh(&mut mesh);
+        let shapes = KINDS.map(|kind| watch(&mesh.collision_shape(kind, UNSCALED)));
+
+        drop(mesh);
+        assert!(shapes.iter().all(|shape| shape.upgrade().is_some()));
+
+        drop((hull_body, parts_body, trimesh_body));
+        assert!(shapes.iter().all(|shape| shape.upgrade().is_none()));
+    }
+
+    /// A decomposition at another scale is the unscaled one's pieces scaled, not the scaled mesh
+    /// decomposed again (a decomposition takes hundreds of milliseconds, scaling one microseconds):
+    /// asking only for the scaled one builds the unscaled one on the way, which stays cached. And
+    /// the scaled one covers the scaled mesh.
+    #[test]
+    fn test_a_decomposition_at_a_scale_is_the_unscaled_one_scaled() {
+        let mesh = Mesh::new_box_sphere(6);
+        let kind = MeshShapeKind::ConvexDecomposition;
+        let (vertices, indices) = (mesh.get_vertex_data(), mesh.get_index_data());
+        let mut cache = ShapeCache::default();
+        let scaled_shape = cache.get(1, kind, 3.0, &vertices, &indices);
+
+        assert!(
+            cache.shapes.contains_key(&(kind, UNSCALED.to_bits())),
+            "a scaled decomposition comes from the unscaled one, which stays cached"
+        );
+        assert!(
+            scaled_shape.as_compound().is_some(),
+            "it stays a compound of pieces"
+        );
+
+        let unscaled_aabb = cache
+            .get(1, kind, UNSCALED, &vertices, &indices)
+            .compute_local_aabb();
+        let scaled_aabb = scaled_shape.compute_local_aabb();
+        for axis in 0..3 {
+            assert!((scaled_aabb.mins[axis] - 3.0 * unscaled_aabb.mins[axis]).abs() < 1e-6);
+            assert!((scaled_aabb.maxs[axis] - 3.0 * unscaled_aabb.maxs[axis]).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn test_changing_the_mesh_replaces_its_shapes() {
+        let mut mesh = tetrahedron();
+        let old = mesh.collision_shape(MeshShapeKind::ConvexHull, UNSCALED);
+        let old_watch = watch(&old);
+        let old_width = old.compute_local_aabb().extents().x;
+        drop(old);
+        assert!(old_watch.upgrade().is_some());
+
+        mesh.scale_uniform(3.0);
+        let new = mesh.collision_shape(MeshShapeKind::ConvexHull, UNSCALED);
+
+        assert!(old_watch.upgrade().is_none());
+        assert!((new.compute_local_aabb().extents().x - 3.0 * old_width).abs() < 1e-6);
     }
 }

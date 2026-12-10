@@ -1,0 +1,298 @@
+#include fragment
+#include math
+#include noise
+
+/* -- Procedural asteroid density -----------------------------------------------
+   Signed distance (negative inside) of one procedural asteroid over [-1,1]^3,
+   one z-slice per pass (`TexGen.Volume`). The body is built from features the
+   generator (AsteroidProcMesh.lua) rolls from the asteroid's seed in Lua and
+   passes as arrays, so a seed gives the same rock on any GPU; only the fine
+   noise is evaluated here.
+
+   Order: domain warp -> base (up to eight turned ellipsoid lobes fused together,
+   rubble spheres) -> large-scale deformation -> facet planes cut it -> craters
+   (bowl, raised rim, ejecta) -> boulders -> fractures (voronoi grooves) and
+   ridges -> fine bumps. The features are rolled in the rock's own units and
+   `frame.x` scales the whole rock into the volume.
+----------------------------------------------------------------------------- */
+
+#define MAX_LOBES    8
+#define MAX_PLANES   16
+#define MAX_RUBBLE   32
+#define MAX_CRATERS  48
+#define MAX_BOULDERS 32
+#define MAX_CHIPS    48
+#define MAX_HOLES    12
+
+// `TexGen.Volume` writes the slice's origin, du and dv into the first three members.
+#group 2
+layout(std140) uniform Params {
+    vec4 genOrigin;
+    vec4 genDu;
+    vec4 genDv;
+    vec4 frame;       // x scale into the volume, y lobes, z lobe smoothing, w large deformation
+    vec4 counts;      // x planes, y rubble spheres, z craters, w boulders
+    vec4 blend;       // x facet bevel, y rubble smoothing, z boulder smoothing, w warp
+    vec4 noiseA;      // x noise seed, y bump amplitude, z bump frequency, w bump octaves
+    vec4 noiseB;      // x fracture depth, y fracture frequency, z fracture width, w ridge height
+    vec4 ridgeA;      // x ridge frequency, y crater ejecta rays, z large deformation frequency, w holes
+    vec4 strata;      // xyz bedding direction, w ledge height (0: none)
+    vec4 strataB;     // x layers per unit, y wobble, z chip smoothing, w chips
+    vec4 lobes[MAX_LOBES * 3];       // per lobe: xyz centre; xyz semi-axes; rotation quaternion
+    vec4 chips[MAX_CHIPS * 2];       // per chip: xyz centre, w reach; xyz scar normal, w depth
+    vec4 crag;        // x crest height, y frequency, z octaves, w sharpness
+    vec4 holes[MAX_HOLES * 2];       // per cave: xyz one end, w radius; xyz the other end
+    vec4 planes[MAX_PLANES];         // xyz normal, w distance from the centre
+    vec4 rubble[MAX_RUBBLE];         // xyz centre, w radius
+    vec4 craters[MAX_CRATERS];       // xyz centre (on the surface), w radius
+    vec4 craterShape[MAX_CRATERS];   // x depth, y rim height, z rim width, w floor (0..1)
+    vec4 boulders[MAX_BOULDERS];     // xyz centre, w radius
+};
+#define origin genOrigin.xyz
+#define du genDu.xyz
+#define dv genDv.xyz
+
+float smin(float a, float b, float k) {
+  if (k <= 0.0) return min(a, b);
+  float h = saturate(0.5 + 0.5 * (b - a) / k);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+float smax(float a, float b, float k) {
+  return -smin(-a, -b, k);
+}
+
+// Ellipsoid distance bound (iq)
+float sdEllipsoid(vec3 p, vec3 r) {
+  float k0 = length(p / r);
+  float k1 = length(p / (r * r));
+  return k0 * (k0 - 1.0) / max(k1, 1e-6);
+}
+
+// Hash without sine (Hoskins): stable for the large lattice coordinates fine noise reaches
+vec3 hash33(vec3 p3) {
+  p3 = fract(p3 * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yxz + 33.33);
+  return fract((p3.xxy + p3.yxx) * p3.zyx);
+}
+
+float vnoise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash33(i + vec3(0, 0, 0)).x, b = hash33(i + vec3(1, 0, 0)).x;
+  float c = hash33(i + vec3(0, 1, 0)).x, d = hash33(i + vec3(1, 1, 0)).x;
+  float e = hash33(i + vec3(0, 0, 1)).x, g = hash33(i + vec3(1, 0, 1)).x;
+  float h = hash33(i + vec3(0, 1, 1)).x, k = hash33(i + vec3(1, 1, 1)).x;
+  return mix(mix(mix(a, b, f.x), mix(c, d, f.x), f.y),
+             mix(mix(e, g, f.x), mix(h, k, f.x), f.y), f.z);
+}
+
+// fBm in [-0.5, 0.5]
+float fbm(vec3 p, int octaves) {
+  float a = 0.0, w = 0.5, tw = 0.0;
+  for (int i = 0; i < 8; i++) {
+    if (i >= octaves) break;
+    a += w * (vnoise(p) - 0.5);
+    tw += w;
+    w *= 0.5;
+    p = p * 2.03 + vec3(17.1, 3.7, 9.2);
+  }
+  return a / max(tw, 1e-6);
+}
+
+// Ridged fBm in [0, 1]: sharp crests where the noise crosses its middle
+float ridged(vec3 p, int octaves) {
+  float a = 0.0, w = 0.5, tw = 0.0;
+  for (int i = 0; i < 6; i++) {
+    if (i >= octaves) break;
+    float n = 1.0 - abs(2.0 * vnoise(p) - 1.0);
+    a += w * n * n;
+    tw += w;
+    w *= 0.5;
+    p = p * 2.1 + vec3(5.3, 11.9, 2.1);
+  }
+  return a / max(tw, 1e-6);
+}
+
+// Ridged multifractal in [0, 1]: each octave weighted by the crest below it, so
+// crests grow sharp spurs and the gullies between them stay smooth
+float ridgedMulti(vec3 p, int octaves, float sharp) {
+  float a = 0.0, w = 1.0, tw = 0.0, prev = 1.0;
+  for (int i = 0; i < 6; i++) {
+    if (i >= octaves) break;
+    float n = pow(1.0 - abs(2.0 * vnoise(p) - 1.0), sharp);
+    a += w * n * prev;
+    tw += w;
+    prev = n;
+    w *= 0.5;
+    p = p * 2.07 + vec3(3.1, 7.7, 1.9);
+  }
+  return a / max(tw, 1e-6);
+}
+
+// Voronoi F2 - F1: ~0 along the cell walls (the fractures' network)
+float voronoiEdge(vec3 p, float s) {
+  vec3 f = floor(p);
+  float d1 = 1e9, d2 = 1e9;
+  for (int x = -1; x <= 1; x++)
+  for (int y = -1; y <= 1; y++)
+  for (int z = -1; z <= 1; z++) {
+    vec3 c = f + vec3(float(x), float(y), float(z));
+    vec3 q = c + hash33(c + s);
+    float d = length(p - q);
+    if (d < d1) { d2 = d1; d1 = d; }
+    else if (d < d2) { d2 = d; }
+  }
+  return d2 - d1;
+}
+
+// The height (in crater radii) a crater adds at normalized distance t from its
+// centre: a bowl with a flattened floor, a raised rim, and ejecta falling off outside.
+float craterProfile(float t, vec4 s, float rays) {
+  float depth = s.x, rimH = s.y, rimW = s.z, floorF = s.w;
+  float cavity = (t * t - 1.0) * depth;
+  float floorH = -depth * (1.0 - 0.6 * floorF);
+  cavity = smax(cavity, floorH, 0.15 * depth);
+  float rimX = min(t - 1.0 - rimW, 0.0);
+  float rim = rimH * rimX * rimX / max(rimW * rimW, 1e-4);
+  float h = smin(cavity, rim, 0.2 * rimW + 0.02);
+  // Ejecta blanket: a thin raised apron with rays, fading by ~2.5 radii
+  float ej = t > 1.0 ? rimH * 0.35 * exp(-3.0 * (t - 1.0)) * (0.6 + 0.4 * rays) : 0.0;
+  return h + ej;
+}
+
+// v turned by the inverse of the unit quaternion r
+vec3 unrotate(vec3 v, vec4 r) {
+  vec3 u = -r.xyz;
+  vec3 t = 2.0 * cross(u, v);
+  return v + r.w * t + cross(u, t);
+}
+
+float density(vec3 p) {
+  float seed = noiseA.x;
+
+  // Domain warp: bends the lobes and plane cuts into a lumpier body
+  vec3 w = vec3(vnoise(p * 1.7 + seed), vnoise(p * 1.7 + seed + 31.7), vnoise(p * 1.7 + seed + 67.3)) - 0.5;
+  vec3 q = p + blend.w * w;
+
+  // Base: turned ellipsoid lobes fused together
+  float d = 1e9;
+  int nLobes = int(frame.y);
+  for (int i = 0; i < MAX_LOBES; i++) {
+    if (i >= nLobes) break;
+    vec3 lp = unrotate(q - lobes[i * 3].xyz, lobes[i * 3 + 2]);
+    d = smin(d, sdEllipsoid(lp, lobes[i * 3 + 1].xyz), frame.z);
+  }
+
+  // Large-scale deformation: swells and hollows a good part of the radius deep
+  if (frame.w > 0.0) {
+    d -= frame.w * 2.0 * fbm(q * ridgeA.z + seed * 0.37, 3);
+  }
+
+  // Crags: ridged crests and gullies across the whole body
+  if (crag.x > 0.0) {
+    d -= crag.x * (ridgedMulti(q * crag.y + seed * 0.71, int(crag.z), crag.w) - 0.35);
+  }
+
+  // Caves and arches: hollows carved into (and through) the rock
+  int nHoles = int(ridgeA.w);
+  for (int i = 0; i < MAX_HOLES; i++) {
+    if (i >= nHoles) break;
+    // A tunnel between two points, its wall wandering by a good part of its radius
+    vec4 a = holes[i * 2];
+    vec3 b = holes[i * 2 + 1].xyz;
+    vec3 ab = b - a.xyz;
+    float t = clamp(dot(q - a.xyz, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+    float wob = a.w * (0.7 * (vnoise(q * 5.0 + float(i) * 4.3) - 0.5) + 0.35 * (vnoise(q * 11.0 + float(i) * 1.7) - 0.5));
+    float r = a.w * (0.75 + 0.5 * sin(t * 3.14159)) + wob;
+    d = smax(d, -(length(q - a.xyz - ab * t) - r), 0.03);
+  }
+
+  // Rubble: spheres stuck together into the body
+  int nRubble = int(counts.y);
+  for (int i = 0; i < MAX_RUBBLE; i++) {
+    if (i >= nRubble) break;
+    vec4 r = rubble[i];
+    d = smin(d, length(q - r.xyz) - r.w, blend.y);
+  }
+
+  // Facets: planes slicing the body (shards and broken fragments)
+  int nPlanes = int(counts.x);
+  for (int i = 0; i < MAX_PLANES; i++) {
+    if (i >= nPlanes) break;
+    vec4 pl = planes[i];
+    // Slightly wavy planes, so faces read as fractured rock, not machined
+    float wav = 0.015 * (vnoise(q * 6.0 + float(i) * 7.1 + seed) - 0.5);
+    d = smax(d, dot(q, pl.xyz) - pl.w + wav, blend.x);
+  }
+
+  // Chips: flat scars where a piece broke off near one point (the plane cuts
+  // only inside the chip's reach), at every size: stepped faces, notched edges
+  int nChips = int(strataB.w);
+  for (int i = 0; i < MAX_CHIPS; i++) {
+    if (i >= nChips) break;
+    vec4 a = chips[i * 2];
+    vec4 b = chips[i * 2 + 1];
+    vec3 rel = q - a.xyz;
+    float above = dot(rel, b.xyz) + b.w;   // > 0 above the scar's plane
+    float inside = a.w - length(rel);      // > 0 within its reach
+    d = smax(d, min(above, inside), strataB.z);
+  }
+
+  // Strata: ledges along the bedding direction, the layers wobbling a little
+  if (strata.w > 0.0) {
+    float x = dot(q, strata.xyz) * strataB.x + strataB.y * (vnoise(q * 2.3 + seed) - 0.5) * 2.0
+            + 0.6 * (vnoise(q * 5.1 + seed * 1.3) - 0.5);
+    float f = fract(x);
+    // A sawtooth with a short riser: flat treads, sharp steps
+    d += strata.w * (smoothstep(0.0, 0.12, f) - f);
+  }
+
+  // Craters
+  int nCraters = int(counts.z);
+  float h = 0.0;
+  for (int i = 0; i < MAX_CRATERS; i++) {
+    if (i >= nCraters) break;
+    vec4 c = craters[i];
+    float t = length(p - c.xyz) / c.w;
+    if (t < 3.5) {
+      vec3 dir = normalize(p - c.xyz + 1e-5);
+      // An irregular outline: the rim wanders in and out around the crater
+      t *= 1.0 + 0.22 * (vnoise(dir * 3.0 + float(i) * 5.7 + seed) - 0.5);
+      float rays = ridgeA.y > 0.0 ? vnoise(dir * 9.0 + float(i) * 3.3) : 0.5;
+      vec4 cs = craterShape[i];
+      cs.y *= 0.6 + 0.8 * vnoise(dir * 4.0 + float(i) * 2.9); // a broken, uneven rim
+      h += craterProfile(t, cs, rays) * c.w;
+    }
+  }
+  d -= h;
+
+  // Boulders sitting on the surface
+  int nBoulders = int(counts.w);
+  for (int i = 0; i < MAX_BOULDERS; i++) {
+    if (i >= nBoulders) break;
+    vec4 b = boulders[i];
+    d = smin(d, length(p - b.xyz) - b.w, blend.z);
+  }
+
+  // Fractures: grooves along voronoi cell walls
+  if (noiseB.x > 0.0) {
+    float e = voronoiEdge(q * noiseB.y, seed);
+    d += noiseB.x * (1.0 - smoothstep(0.0, noiseB.z, e));
+  }
+
+  // Ridges: sharp crests (scarps, layered rock)
+  if (noiseB.w > 0.0) {
+    d -= noiseB.w * (ridged(q * ridgeA.x + seed, 4) - 0.5);
+  }
+
+  // Fine bumps
+  d -= noiseA.y * fbm(q * noiseA.z + seed, int(noiseA.w));
+  return d;
+}
+
+void main() {
+  vec3 p = origin + du * uv.x + dv * uv.y;
+  outColor.x = density(p / frame.x) * frame.x;
+}

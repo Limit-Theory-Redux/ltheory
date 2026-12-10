@@ -31,7 +31,9 @@ cargo run -p ltr -- Testbeds/Sensor
 or pick **Sensor Testbed** under New Game. The player's ship carries a sensor
 and a signature of its own (its power draw, louder and hotter while it scans),
 and takes its hull's size: 8 m for the fighter, 30 m for the frigate, 150 m
-for the capital ship.
+for the capital ship. Its inertia is set with its mass when the ship is built,
+and resizing leaves it as it is, so it turns at every size as in the normal
+game.
 Around it is one setup at a time, each showing one thing; B builds the next
 one around the ship, R the same one again. The star system's star, planet and
 moon have signatures, and belt rocks that come close get one too. The sensor
@@ -96,9 +98,11 @@ say it: a target's name and distance, and what a full scan read.
   planets and stars, and anything already big on screen), and the target in
   brackets with its icon, its distance under them and, once it's identified,
   its name over them. Off screen, the screen's edge glows toward contacts that
-  are unknown (yellow, softly) or hostile (red, with a quicker pulse), a
-  chevron with its icon points to every classed contact, and a white arrow
-  with its distance points to the target.
+  are unknown (yellow, faintly) or hostile (red, brighter, with a quicker
+  pulse): a thin line along the edge with a short glow into the screen. Glows
+  that overlap don't add up past their colour. A chevron with its icon points
+  to every classed contact, and a white arrow with its distance points to the
+  target.
 - **The target panel**, at the bottom right: a hologram circle that fills in
   as the sensor learns more about the target. Static without a contact, a
   yellow blob at T1, its icon at T2, and from T3 its hologram (see
@@ -144,14 +148,22 @@ dashed ring) stays where it was last seen, fading for a ship, and the target
 panel shows the memory grey with scan lines. Objects it has classed don't
 merge into anonymous blobs.
 
-Feed it a `SensorPicture` every frame:
+Feed it the sensor feed (a `SensorPicture`, see [HUD feeds](hud-feeds.md))
+every frame, right after the sensor system has updated:
 
 ```lua
 local hud = UIComponent.SensorHud {}
 -- every frame
-local body = ship:get(PhysicsComponents.RigidBody)
-hud:update(SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp()), dt)
+SensorSystem:update(dt)
+HudFeeds:updateSensor(ship)
+hud:update(HudFeeds.sensor, dt)
 ```
+
+Each of its parts is a HUD element (see [HUD elements](hud-elements.md)) and
+shows as the [HUD profile](hud-profile.md) says, at the place it gives. Only the
+Sensor Testbed scenario hosts it so far. In the Limited preset the radar, the target panel and the contacts in view pop up
+with news (something heard or known better, a new target, a scan, a pulse),
+and the radar shows while it's focused.
 
 A scenario shows its own HUD components by listing them in its `hud` field
 (see `script/Config/Scenarios/__init__.lua`); the In_Game view draws them
@@ -246,4 +258,6 @@ cargo run -p ltr -- SensorSetupsTest
 ```
 
 It exits 0 and logs `SensorSetupsTest: passed`. When a setup or the model
-changes on purpose, update its expectations at the top of the test.
+changes on purpose, update its expectations at the top of the test. It watches
+from the orbit camera, where the mouse doesn't steer the ship, so every setup
+is built facing the same way wherever the cursor is.

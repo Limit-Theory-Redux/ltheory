@@ -39,23 +39,14 @@ function LensFlareSystem:drawAt(worldPos, opts)
     local camTransform = camEntity:get(PhysicsComponents.Transform)
     if not camTransform then return end
     local camPos = camTransform:getPos()
-    local camRot = CameraManager:getViewRot()
 
-    -- Check if light is in front of camera
+    -- Project to screen (in front of the camera only). A light at the camera itself (the camera at a
+    -- star's centre, as while a camera takes its place) has no direction to flare in.
     local rel = worldPos:relativeTo(camPos)
-    local camFwd = camRot:getForward()
-    local dot = rel.x * camFwd.x + rel.y * camFwd.y + rel.z * camFwd.z
-    if dot <= 0 then return end
-
-    -- Project to screen
-    local camRight = camRot:getRight()
-    local camUp = camRot:getUp()
-    local fovRad = math.rad(CameraManager:getFov())
-    local tanHalfFov = math.tan(fovRad / 2)
-    local aspect = Window:width() / Window:height()
-
-    local sx = (rel.x * camRight.x + rel.y * camRight.y + rel.z * camRight.z) / (dot * tanHalfFov * aspect)
-    local sy = (rel.x * camUp.x + rel.y * camUp.y + rel.z * camUp.z) / (dot * tanHalfFov)
+    local dist = rel:length()
+    if not (dist > 1e-6) then return end
+    local sx, sy, along = CameraManager:projectDirection(rel, Window:width() / Window:height())
+    if along <= 0 then return end
 
     -- Normalized screen position [0, 1]
     local screenU = (sx + 1) * 0.5
@@ -65,7 +56,6 @@ function LensFlareSystem:drawAt(worldPos, opts)
     if screenU < -0.5 or screenU > 1.5 or screenV < -0.5 or screenV > 1.5 then return end
 
     local maxDist = opts.maxDist or 5000000
-    local dist = rel:length()
     if dist > maxDist then return end
 
     -- Geometric occlusion: check if any occluder disc covers the light's screen position

@@ -1,0 +1,290 @@
+# HUD profile
+
+The HUD profile says which [HUD elements](hud-elements.md) show, when and where. It
+lives in `hud.toml`, next to `user.ini` in the game's data folder, so the player
+can read it and share it.
+`script/UI/HmGui/Components/Hud/HudProfile.lua` reads and writes it, and
+`HudProfileCheck.lua` beside it checks and tidies what it reads.
+
+The profile holds the HUD's modes (Roaming, Travel, Combat...). Each mode says
+what shows in it; the player switches between them in flight with the
+[quick switcher](#the-quick-switcher), and the profile's
+[rules](hud-rules.md) switch them by themselves.
+
+## The file
+
+```toml
+format = "ltr-hud-profile"
+version = 1
+name = "Limited"
+preset = "limited"
+changed = false
+mode = "roaming"
+order = ["roaming", "travel"]
+
+[modes.roaming]
+name = "Roaming"
+icon = "roaming"
+switcher = true
+items = [
+  { element = "speed-tape", show = "popup", anchor = "ret", x = 960, y = 540, size = 1, text = 1, opacity = 1 },
+]
+
+[modes.travel]
+name = "Travel"
+icon = "travel"
+switcher = true
+items = []
+```
+
+- **The modes:** `modes` holds the HUD's modes and `order` their order: at
+  most 16 (`HudProfile.MAX_MODES`), at most 8 of them on the quick switcher
+  (`MAX_SWITCHER`; with Auto, the number keys 1 to 9). A file with more keeps
+  the first ones in `order`, and logs a warning for the rest.
+- **A mode:** its `name`; its `icon`, one of the HUD mode icons (see
+  `HudModeIcons.NAMES` and the [UI icons README](../../tools/ui-icons/README.md));
+  `switcher`, whether it's on the quick switcher; and its elements as items.
+- **The mode it starts in:** `mode`. Picking a mode while the rules are off
+  (`setMode`: the quick switcher, or Settings' Start in) puts it in use and
+  writes the file, so the game starts in the mode it was left in. The rules'
+  switches, and a pick that holds while they are on, change only the mode in
+  use: `mode` keeps the last pick, at a later save too.
+- **The rules:** `auto`, `pickHolds`, `otherwise`, `conditions` and `rules`
+  say when the HUD switches modes by itself; see [HUD rules](hud-rules.md).
+- **An item:** the element's id and its place (an anchor, a point on the
+  1920 x 1080 reference, a size and a text size; see
+  [HUD elements](hud-elements.md)). An element that follows things in space has
+  no place.
+- **When it shows:** an item's `show` is `"always"`, `"popup"` (while it has
+  news, and the popup time after) or `"hidden"`. See
+  [HUD elements](hud-elements.md) for how a popup fades.
+- **Opacity** is how much the element shows at most, from 0 to 1.
+- **Changed:** `changed` is true once the player has changed the profile from
+  its preset.
+- **The text:** keys are written in a fixed order (the profile's own, then the
+  rest sorted) and each mode's items one to a line, so a file read and written
+  again is the same text.
+- **The TOML:** the engine reads and writes it (`Toml`,
+  `engine/lib/phx/src/engine/payload/payload_toml.rs`), and the file through
+  `File`, so the HUD needs no Lua `io`. `Toml.Decode` and `Toml.Encode`
+  (`engine/lib/phx/script/ffi_ext/Toml.lua`) take and give Lua tables. It
+  reads TOML 1.0 as people write it by hand (comments, any string or number
+  form, dotted keys, `[[...]]` tables), but no dates or times. It's plain
+  data; nothing in the file runs.
+
+### Adding a mode
+
+Settings > HUD adds modes, renames them and deletes them (see below). In code:
+
+```lua
+local id = HudProfile.addMode("Mining", "mining", "scanning", true) -- "mining": a copy of Scanning, on the switcher
+HudProfile.editMode(id, "Asteroids", "trade")  -- the id stays, so rules that show it keep working
+HudProfile.whyKeepMode(id)                     -- nil, or why it can't be deleted
+HudProfile.removeMode(id)
+```
+
+A new mode's id is made from its name (lowercase, `_` for the rest, a number
+added when it's taken, never `auto`, `hidden` or `always`). Its elements
+start as in the mode it copies, or all `"hidden"` or all `"always"` at their
+default places. A name must be new to the profile (whatever the case) and at
+most 40 bytes; a longer one in the file is cut at a whole character
+(`modeNameProblem`). A mode can't be deleted while a rule shows it, while the
+rules are on and Otherwise shows it, or when it's the only mode.
+
+A mode can also be added by writing it into `hud.toml`: a new key in `modes`
+with a name, an icon and its items (an empty list is enough). Add its id to
+`order` to place it; a mode `order` doesn't list comes after the listed ones,
+by id. The elements it doesn't list show as in the preset's first mode. Set
+`changed = true` too, so the file reads as the player's own.
+
+## Presets
+
+A profile starts from a preset (`script/UI/HmGui/Components/Hud/HudPresets.lua`).
+Each preset lists every element, at its default place, in each of its modes,
+all on the quick switcher; the first mode is in use.
+
+- **Off:** one mode, Off: every element hidden.
+- **Full:** one mode, Full: every element, always.
+- **Limited** (the default): five modes. Little shows while roaming (most
+  elements pop up with their news), everything for a fight:
+
+| Element | Roaming | Travel | Scanning | Combat | Docking |
+|---|---|---|---|---|---|
+| Speed tape | popup | always | popup | always | always |
+| Your ship | popup | hidden | hidden | always | popup |
+| Travel drive and autopilot | popup | always | hidden | hidden | hidden |
+| Zone | popup | always | hidden | hidden | popup |
+| Camera | always | always | always | always | always |
+| Tilted radar | popup | hidden | always | always | popup |
+| Target panel | popup | hidden | always | always | always |
+| Edge glow | always | always | always | always | always |
+| Contacts in view | popup | hidden | always | always | hidden |
+| Target brackets | always | hidden | always | always | always |
+| Edge markers | hidden | hidden | always | always | hidden |
+
+## Settings > HUD
+
+Under the preset and the popup time, the tab has two pages: Modes and
+elements (below), and Switching, for the [rules](hud-rules.md).
+
+- **The preset:** the tab picks it, kept in user.ini as `GameState.ui.hudPreset`.
+- **The popup time:** how long a popup stays after its news
+  (`GameState.ui.hudPopupTime`, 5 s by default).
+- **The modes:** a dropdown (`MenuWidgets/ModeDropdown.lua`) with each mode's
+  icon and name, "IN USE" for the mode the HUD is in, and in its list a ring
+  for each mode: solid blue on the quick switcher, dashed grey off it. Picking
+  a mode shows it in the table below ("IN COMBAT"). Beside it:
+  - **Edit** opens the mode's dialog (`Views/MainMenu/HudModeDialog.lua`): its
+    name, its icon, whether it's on the quick switcher, and Delete (dimmed,
+    with why, when the mode can't be deleted).
+  - **+ New mode** opens the same dialog for a new mode, which also picks what
+    it starts from: a copy of a mode (the one picked, at first), Nothing shown
+    or Everything shown. Create shows the new mode in the table. The button is
+    dimmed at 16 modes.
+  - **On the quick switcher** puts the picked mode on the wheel or takes it
+    off; dimmed while the wheel holds 8 others.
+
+  A player's mode is a mode like the others: the rules' "Then show" and
+  Otherwise list it, and on the switcher it joins the wheel.
+- **The elements:** a row for each, with its news and a switch for when it
+  shows in the mode picked. A change marks the profile changed ("Limited, with
+  your changes").
+- **Edit HUD** (bottom right) opens the [HUD layout editor](hud-layout-editor.md)
+  on the mode picked: where its elements sit on the screen and how big they
+  draw. Its changes are kept like the table's.
+- **Import and Export** share modes, with their layouts and rules, as a file or
+  as text; see [Sharing the HUD](hud-share.md). An import is kept like the
+  table's changes.
+- **Back and Reset:** Back's undo puts the profile back as it was when the tab
+  opened. Reset goes back to Limited and the default popup time, and drops the
+  changes.
+
+The sensor's elements show only in the Sensor Testbed: the game's own HUD
+hosts the flight elements.
+
+## The quick switcher
+
+`script/UI/HmGui/Components/Hud/HudModeSwitcher.lua`, in flight while the
+flight HUD shows (not while docked, where the docked screens replace it):
+
+- **Hold X** (the HUD modes key: the action binding `GeneralActions.HudModes`,
+  listed on the Controls screen and in Settings > Keybinding): a wheel of the
+  modes on the switcher opens round the reticle. Move the mouse toward a mode and let go, or press its number while
+  the wheel is open. Letting go in the middle keeps the mode.
+- **Tap X** to go back to the mode before. Tapping again goes back the other
+  way.
+- **The game doesn't pause.** The ship still steers while the wheel is open.
+- **The mode's name** pops up at the top of the screen when the mode changes,
+  then fades.
+- **Auto:** while the [rules](hud-rules.md) are on, the wheel's first slot is
+  Auto, which hands the mode back to them.
+- **One mode:** with fewer than two modes on the switcher (Off, Full), holding
+  X shows the mode's name and no wheel.
+- **Scale:** the wheel follows the UI Scale setting, as the HUD does.
+
+The switcher's `update(dt, down, dx, dy, number)` takes the key, the mouse's
+movement and a number key for one frame; `input()` reads them from the devices.
+
+## Reading and writing
+
+- **The file wins at start.** When the game reads `hud.toml`, its preset becomes
+  the pick, so a lost or reset user.ini doesn't throw the profile away. Picking
+  another preset after that starts the profile over from it.
+- **No file:** the picked preset is used. Leaving Settings, Save, or switching
+  modes by hand writes the file.
+- **A broken file** (not TOML, another format, no usable mode): a warning is
+  logged and the picked preset is used. On the next save its text goes to
+  `hud_backup.toml` before the file is replaced. A file that can't be read as
+  text, or that a newer game made (a version newer than the game's), is used
+  the same way but never replaced: move it away to save the HUD again.
+- **Elements the game doesn't know** are left out with a warning, and so is a
+  second item for the same element. Numbers are kept within their ranges.
+- **Two modes of one name** (in any case) are both kept, with a warning.
+- **What a file leaves out** comes from its preset: an item without a show (or
+  with one the game doesn't know), the elements a mode doesn't list, and a
+  mode's name or icon (else its id and the default icon). A mode that isn't a
+  table, or has no list of items, is left out with a warning; items written
+  as a table instead of a list count as none, with a warning. The file itself
+  is written only when the profile changes, so a hand-edited one keeps its
+  comments and layout until then.
+
+Nothing in the file stops the game.
+
+```lua
+local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
+
+local item = HudProfile.item("zone-line")   -- in the mode in use; nil while it doesn't list it
+local place = item and HudProfile.placeOf(item)
+local show = HudProfile.show("radar")       -- "always", "popup" or "hidden"
+HudProfile.setShow("radar", "always")       -- changes the profile
+HudProfile.show("radar", "combat")          -- in another mode; setShow takes one too
+HudProfile.setPlace("radar", { x = 900, size = 1.2 }, "combat") -- some of a place, kept in range
+HudProfile.setOpacity("radar", 0.8, "combat")
+HudProfile.setMode("combat")                -- puts a mode in use and writes hud.toml
+HudProfile.back()                           -- the mode before
+HudProfile.save()                           -- writes hud.toml if it doesn't hold the profile in use
+```
+
+- **Modes:** `modeIds()`, `mode(id)` (its name, icon, switcher and items),
+  `modeInUse()`, `previousMode()`, `switcherModes()` and
+  `setOnSwitcher(id, on)`. The mode before is kept only while the game runs.
+- **Snapshots:** `snapshot()`, `differsFrom(snapshot)` and `restore(snapshot)`
+  keep and put back the profile as it was, as `hud.toml` would hold it; a mode
+  the rules put in use stays in use. `reset()` starts it over from its preset.
+- **Checking a profile from elsewhere:** `decode(text, check)` and
+  `validate(data, check)` check text or a table as `hud.toml` is checked. The
+  optional `check` names it in the warnings (`from`), collects them (`notes`)
+  and can keep them out of the log (`quiet`). `adopt(profile)` makes a checked
+  profile the one in use, marked changed, keeping the preset picked; the next
+  save writes it. `newModeId(profile, name)` gives a free id for a mode called
+  `name`.
+
+**Elements follow the profile.** `HudProfile.keep(elements, modeId)` sets HUD
+elements' fields (when each shows, its place, size, text size and opacity) from
+a mode's items, the mode in use by default; an element the mode doesn't list is
+hidden. It only sets them again when the profile, the mode or an item changed,
+so hosts call it every frame: the In_Game view for the flight elements,
+`UIComponent.SensorHud` for the sensor's, and the HUD layout editor for the
+mode it edits (see [HUD elements](hud-elements.md)). Every setter marks the
+profile changed, which is how `keep` knows; a new setter has to as well. Fields
+set another way, such as a view's `applyOverrides` (which resets them all), stay
+until the profile next changes, so don't override the fields of elements it keeps.
+
+## Checks
+
+The `HudProfileTest` app checks:
+- that every preset survives writing and reading unchanged and lists every
+  element at its default place;
+- that checking a profile leaves out unknown elements and repeats, keeps numbers
+  in range, and fills in what a file leaves out from its preset;
+- that the file wins when it's read and a later pick starts over, a missing
+  file gets written, a valid one isn't rewritten, a broken one is replaced, and
+  one that isn't text is not;
+- that a changed show is kept and saved, a snapshot puts the profile back, and a
+  reset drops the changes.
+
+The `HudModesTest` app checks:
+- each preset's modes, their names and icons, and what each shows (the table
+  above), and that every mode icon loads;
+- that checking a profile keeps a mode added by hand and `switcher = false`,
+  and fills in a mode's missing name and icon;
+- that putting a mode in use writes `hud.toml`, which keeps it; going back; the
+  switcher's modes; and shows set per mode;
+- the quick switcher, frame by frame on a test profile: a tap goes back, a hold
+  opens the wheel, letting go toward a mode or pressing its number picks it,
+  the middle keeps the mode, and with one mode the name shows.
+
+The `HudCustomModesTest` app checks:
+- adding a mode: its id, its name's problems, its icon, what it starts from,
+  and the limits on modes and on the quick switcher;
+- that a renamed mode keeps its id and the rules that show it;
+- when a mode can't be deleted, and where Otherwise and the mode in use go
+  when it is;
+- that a player's mode is written to `hud.toml` and read back, that a file with
+  too many modes is cut to the limits, and that the wheel shows the mode;
+- Settings' mode dialog: Create, OK, a name's problem, Delete refused and done.
+
+The `TomlTest` app checks the TOML itself.
+
+Test apps have data folders of their own, so the tests never touch the game's
+`hud.toml`.

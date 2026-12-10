@@ -1,0 +1,227 @@
+-- Saves a running game and loads it back through the game's own path, then checks the loaded world
+-- is the saved one: saving it again right after the load gives the same data in every section
+-- (entities, components, economy, history, spawner, generators). The same bytes, but for the rigid
+-- bodies' state: a rotation goes into the physics engine as floats and is normalized there, so it
+-- may come back a float's last digit off, which the comparison allows (`TOLERANCE`). Then the
+-- loaded game runs on for a while, and the test quits with the result. Logs the save's and the
+-- load's timings and sizes.
+--
+-- It starts the Galaxy scenario with its history and the economy at the Normal density, runs it
+-- a few hundred frames (the economy trades, ships fly, some go virtual), then saves and loads.
+--
+-- Environment (all optional):
+--   LTHEORY_SAVE_SEED     the universe seed (default 7)
+--   LTHEORY_SAVE_YEARS    years of history (default 300)
+--   LTHEORY_SAVE_SHIPS    more ships to spawn at the start, round the factions' stations (default 0;
+--                         1500 for a big game)
+--   LTHEORY_SAVE_FRAMES   frames to run before saving (default 600) and after loading (the same)
+--   LTHEORY_SAVE_FIXTURE  a name: also keep the save as res/test/save/<name>.ltrsave, a fixture every
+--                         later game must still load (`Save/SaveFixturesTest`)
+local Registry       = require('Core.ECS.Registry')
+local SaveFile       = require('SaveFile')
+local SaveGame       = require('Core.Save.SaveGame')
+local Scenarios      = require('Config.Scenarios')
+local SpawnerSystem  = require('Modules.Spawning.Systems.SpawnerSystem')
+local Factions       = require('Modules.Factions.Components')
+local GameSave       = require('States.GameSave')
+local Game           = require('States.App.LTheoryRedux')
+
+---@class GameSaveTest: LimitTheoryRedux
+local GameSaveTest = Subclass("GameSaveTest", Game)
+
+local FRAMES = tonumber(os.getenv('LTHEORY_SAVE_FRAMES')) or 600
+local EXTRA_SHIPS = tonumber(os.getenv('LTHEORY_SAVE_SHIPS')) or 0
+local SLOT = "test-game-roundtrip"
+
+local scenario = {}
+for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
+scenario.economyDensity = 1
+scenario.historyYears = tonumber(os.getenv('LTHEORY_SAVE_YEARS')) or 300
+GameSaveTest.autostartScenario = scenario
+GameSaveTest.autostartSeed = tonumber(os.getenv('LTHEORY_SAVE_SEED')) or 7
+
+local function encodeAll()
+    local out = {}
+    for _, s in ipairs((SaveGame.collect())) do out[s.id] = { bytes = SaveFile.encode(s.data), data = s.data } end
+    return out
+end
+
+-- How far apart two saved numbers may be, relative to their size, and still count as the same.
+local TOLERANCE = 1e-6
+
+---The first place two decoded values differ, as a path; nil when they are equal. With `tolerance`,
+---numbers that far apart (relative) count as equal.
+local function firstDifference(a, b, path, tolerance)
+    if rawtype(a) ~= rawtype(b) then return path .. " (" .. rawtype(a) .. " vs " .. rawtype(b) .. ")" end
+    if rawtype(a) ~= "table" then
+        -- -0 and 0 are equal, but saved apart.
+        if a == b and not (a == 0 and 1 / a ~= 1 / b) then return nil end
+        if tolerance and rawtype(a) == "number"
+            and math.abs(a - b) <= tolerance * math.max(1, math.abs(a), math.abs(b)) then
+            return nil
+        end
+        return string.format("%s (%s vs %s)", path, tostring(a), tostring(b))
+    end
+    local keys = {}
+    for k in pairs(a) do keys[#keys + 1] = k end
+    for k in pairs(b) do if a[k] == nil then keys[#keys + 1] = k end end
+    table.sort(keys, function(x, y) return tostring(x) < tostring(y) end)
+    for _, k in ipairs(keys) do
+        local d = firstDifference(a[k], b[k], path .. "." .. tostring(k), tolerance)
+        if d then return d end
+    end
+    return nil
+end
+
+function GameSaveTest:check(ok, what, ...)
+    self.passed, self.failed = self.passed or 0, self.failed or 0
+    if ok then
+        self.passed = self.passed + 1
+    else
+        self.failed = self.failed + 1
+        Log.Warn("GameSaveTest: FAILED: " .. what, ...)
+    end
+end
+
+function GameSaveTest:spawnExtraShips()
+    local owners = {}
+    for _, faction in ipairs(SpawnerSystem:getFactions()) do
+        if faction.entity:get(Factions.Faction):getType() ~= Enums.FactionType.Marauders and #faction.stations > 0 then
+            owners[#owners + 1] = faction
+        end
+    end
+    if #owners == 0 then return end
+    local kinds = { "Hauler", "Miner", "Hauler", "Fighter" }
+    for i = 1, EXTRA_SHIPS do
+        local faction = owners[(i - 1) % #owners + 1]
+        local station = faction.stations[(math.floor((i - 1) / #owners)) % #faction.stations + 1]
+        if Registry:hasEntity(station) then
+            local at = SpawnerSystem:besideStation(station, 40 + i)
+            at = Position(at.x, at.y + ((i % 30) - 15) * 0.04, at.z)
+            SpawnerSystem:spawnAgent({ kind = kinds[(i - 1) % #kinds + 1], owner = faction.leader, position = at })
+        end
+    end
+    Log.Info("GameSaveTest: %d more ships, %d agents in all", EXTRA_SHIPS, #SpawnerSystem:getAgents())
+end
+
+---Right after the save's world is restored, before anything runs: what it saves now must be what
+---was saved.
+function GameSaveTest:restoreSave(save)
+    Game.restoreSave(self, save)
+    if not self.saved then return end
+    local after = encodeAll()
+    local same, count = true, 0
+    for id, before in pairs(self.saved) do
+        count = count + 1
+        local now = after[id]
+        if not now then
+            same = false
+            Log.Warn("GameSaveTest: section %s is missing after the load", id)
+        elseif now.bytes ~= before.bytes then
+            local a, b = SaveFile.decode(before.bytes), SaveFile.decode(now.bytes)
+            local beyond = firstDifference(a, b, id, TOLERANCE)
+            if beyond then
+                same = false
+                Log.Warn("GameSaveTest: section %s differs after the load (%d vs %d bytes): first at %s", id,
+                    #before.bytes, #now.bytes, beyond)
+            else
+                Log.Info("GameSaveTest: section %s is the same within %g (first at %s)", id, TOLERANCE,
+                    tostring(firstDifference(a, b, id)))
+            end
+        end
+    end
+    for id in pairs(after) do
+        if not self.saved[id] then same = false Log.Warn("GameSaveTest: section %s is new after the load", id) end
+    end
+    self:check(same, "every one of the %d sections saves the same data after the load", count)
+    self:check(#self.lastLoad:reportLines() == 0, "the load has nothing to report: %s", table.concat(self.lastLoad:reportLines(), "; "))
+    self.loaded = true
+    self.framesAfter = 0
+end
+
+function GameSaveTest:onPostSim(data)
+    Game.onPostSim(self, data)
+    if not self.playerShip or self.historyTimelapse then return end
+    self.frames = (self.frames or 0) + 1
+    if self.frames == 2 and EXTRA_SHIPS > 0 and not self.loaded then self:spawnExtraShips() end
+    if not self.saveAsked and self.frames >= FRAMES then self.saveAsked = true end
+    if self.loaded then
+        self.framesAfter = self.framesAfter + 1
+        if self.framesAfter >= FRAMES then
+            Log.Info("GameSaveTest: the loaded game ran %d frames, %d ships, %d stations", self.framesAfter,
+                #SpawnerSystem:getAgents(), #SpawnerSystem:getStations())
+            Log.Info("GameSaveTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
+            self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+        end
+    end
+end
+
+-- The longest frame a save and a load cost while they run, in milliseconds: what the player sees
+-- of them. A save must never stop the game for long, nor a load its loading screen: each body's
+-- surface is generated a slice of a frame at a time (a load's frames take 150 to 250 ms at most on
+-- an M1 Air shared with other runs; a body's whole surface in one frame would take 600 ms).
+local LONGEST_SAVE_FRAME_MS = 250
+local LONGEST_LOAD_FRAME_MS = 400
+-- A frame this long is logged, with what the save or load was doing.
+local LONG_FRAME_MS = 250
+
+---Saves and loads the way the menus do, through the frame loop (the input stage runs while the
+---simulation is held): the save is asked for here, so it holds the world from this frame on and
+---what is compared is what it captures.
+function GameSaveTest:onInput(data)
+    local now = Engine:getTime()
+    local frameMs = self.lastFrame and (now - self.lastFrame) * 1000 or 0
+    self.lastFrame = now
+    if self.phase == "saving" or self.phase == "loading" then
+        self.longest[self.phase] = math.max(self.longest[self.phase] or 0, frameMs)
+        if frameMs >= LONG_FRAME_MS then
+            local job = SaveGame.loading or SaveGame.saving
+            Log.Info("GameSaveTest: a frame of %.0f ms while %s (after '%s')", frameMs, self.phase,
+                tostring(job and job.label))
+        end
+    end
+    Game.onInput(self, data)
+    if self.saveAsked and not self.phase then
+        local agents, dormant = #SpawnerSystem:getAgents(), require("Modules.Presence").DormantShips:count()
+        local entities = 0
+        for _ in pairs(Registry.entities) do entities = entities + 1 end
+        Log.Info("GameSaveTest: saving at frame %d: %d entities, %d ships (%d virtual), %d stations", self.frames, entities,
+            agents, dormant, #SpawnerSystem:getStations())
+        self.saved = encodeAll()
+        self.longest = {}
+        self.phase = "saving"
+        self.saveClock = TimeStamp.Now()
+        self:check(self:saveGame(SLOT, { name = "GameSaveTest" }), "the game starts saving")
+    elseif self.phase == "saving" and not self.saveJob then
+        Log.Info("GameSaveTest: saved in %.0f ms of frames; the longest frame took %.0f ms", self.saveClock:getElapsed() * 1000,
+            self.longest.saving or 0)
+        self:check((self.longest.saving or 0) < LONGEST_SAVE_FRAME_MS, "no frame of the save took %d ms or more (%.0f)",
+            LONGEST_SAVE_FRAME_MS, self.longest.saving or 0)
+        local fixture = os.getenv("LTHEORY_SAVE_FIXTURE")
+        if fixture then
+            local from = io.open(GameSave.path(SLOT), "rb")
+            local bytes = from:read("*a")
+            from:close()
+            local to = io.open("./res/test/save/" .. fixture .. SaveGame.EXTENSION, "wb")
+            to:write(bytes)
+            to:close()
+            Log.Info("GameSaveTest: kept the save as the fixture %s (%d bytes)", fixture, #bytes)
+        end
+        self.phase = "loading"
+        self.loadClock = TimeStamp.Now()
+        self:check(self:requestLoad(GameSave.path(SLOT)), "the save starts loading")
+    elseif self.phase == "loading" and not self.loadJob then
+        Log.Info("GameSaveTest: loaded in %.0f ms of frames; the longest frame took %.0f ms", self.loadClock:getElapsed() * 1000,
+            self.longest.loading or 0)
+        self:check(self.loaded == true, "the save loaded: %s", tostring(self.loadError))
+        self:check((self.longest.loading or 0) < LONGEST_LOAD_FRAME_MS, "no frame of the load took %d ms or more (%.0f)",
+            LONGEST_LOAD_FRAME_MS, self.longest.loading or 0)
+        self.phase = "done"
+        if not self.loaded then
+            Log.Info("GameSaveTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
+            self:quit(Core.ExitCode.Failure)
+        end
+    end
+end
+
+return GameSaveTest

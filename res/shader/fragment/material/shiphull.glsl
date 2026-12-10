@@ -22,6 +22,12 @@
 //   * burnt out (a wreck's hulk, per draw: drawUser[0].x 1, .y seconds since): sooted all over,
 //     charred black in patches gathering at the seams, embers in a few hot zones (seam fragments and
 //     cracks in the char) that flicker and cool over half a minute; windows dark, engines cold.
+//   * hull damage (per draw: drawUser[1].x damage 0..1, .y seconds since the last hit, .z its seed):
+//     scorch patches that spread as the damage grows; past a third of it, breaches open in the
+//     worst of them, dark holes with rims glowing hot, brighter for a moment after each hit; windows
+//     in a breach go dark.
+//   * cut faces (tag 7, where a broken hull was cut into pieces): the hull's insides, decks and
+//     girders, dark, glowing white-hot along the break and cooling like embers (burnt age).
 // Sizes are in metres: the mesh is drawn at `scale` game units and a game unit is 10 km, so a detail
 // keeps its size on a small hull and a large one. Positions are the mesh's: radius about 1, nose at
 // -z, tail at +z. The first texture coordinate is the hull's occlusion (scaled by its albedo), as for
@@ -33,6 +39,7 @@
 #define TAG_BODY 3.0
 #define TAG_INLAY 4.0
 #define TAG_ENGINE 5.0
+#define TAG_CUT 7.0
 
 #group 1
 layout(std140) uniform MaterialParams {
@@ -242,6 +249,51 @@ void main() {
     ember = (seam * fragments + cracks) * charred * hot * heat * flicker * detail;
   }
 
+  // Hull damage: scorch, then breaches with hot rims (ships in service; a hulk's char covers it).
+  float breach = 0.0;
+  float damage = burnt ? 0.0 : drawUser[1].x;
+  if (damage > 0.01) {
+    vec3 pm = vertPos.xyz / metre;
+    vec3 off = vec3(drawUser[1].z * 7.31, drawUser[1].z * 3.17, panel.w * 1.9);
+    float n = hullFbm(pm / 10.0 + off);
+    // Scorch: the noise's highs first, spreading down as the damage grows; sooty at its edge.
+    float t = 1.0 - 0.7 * damage;
+    float scorch = smoothstep(t - 0.1, t + 0.05, n + grime * 0.25);
+    diff *= mix(1.0, 0.1 + 0.15 * hullNoise(pm / 1.7 + off), scorch);
+    gloss = mix(gloss, 0.95, scorch * 0.8);
+    // Breaches: past a third of the damage, in a few zones only (broad noise: where it was hit
+    // hardest), in the heart of the scorch there, ragged by finer noise.
+    float b = smoothstep(0.33, 1.0, damage);
+    float zone = smoothstep(0.42, 0.56, hullFbm(pm / 12.0 + off.yzx));
+    float rag = hullNoise(pm / 2.2 + off * 1.3) * 0.08;
+    float tb = 1.0 - 0.4 * b;
+    float m = n + rag - (1.0 - zone) * 0.3;
+    breach = b > 0.0 ? smoothstep(tb, tb + 0.012, m) : 0.0;
+    float rim = b > 0.0 ? smoothstep(tb - 0.04, tb, m) * (1.0 - breach) : 0.0;
+    float fresh = exp(-drawUser[1].y / 0.8);
+    float flicker = 0.8 + 0.2 * sin(drawUser[1].y * 9.0 + n * 31.0);
+    diff = mix(diff, vec3(0.006, 0.005, 0.005), breach);
+    gloss = mix(gloss, 1.0, breach);
+    ember = max(ember, rim * (0.3 + 0.2 * b + 0.8 * fresh) * flicker);
+    // A breach's depths: a dull glow from fires inside, where the hole is deepest.
+    ember = max(ember, breach * smoothstep(tb + 0.03, tb + 0.12, n + rag) * 0.25 * flicker);
+  }
+
+  // Cut faces: the hull's insides where a broken hull came apart (decks, girders), dark; glowing
+  // white-hot along the break at first, cooling like the embers.
+  if (abs(tag - TAG_CUT) < 0.5) {
+    vec3 pm = vertPos.xyz / metre;
+    float deck = step(fract(pm.y / 3.5), 0.12) + step(fract(pm.z / 6.0), 0.08);
+    float girder = step(0.55, hullNoise(pm / 2.5));
+    diff = vec3(0.03, 0.028, 0.026) * (1.0 + 2.0 * min(deck, 1.0)) * (0.6 + 0.4 * girder);
+    gloss = 0.9;
+    float age = burnt ? drawUser[0].y : 0.0;
+    // Glowing in veins (the break's hottest metal), not all over; cooling over a minute or so.
+    float veins = 1.0 - abs(hullFbm(pm / 5.0 + panel.w) * 2.0 - 1.0);
+    float glowing = smoothstep(0.82, 0.95, veins) * exp(-age / 35.0);
+    ember = max(ember, glowing * (0.75 + 0.25 * sin(age * 5.0 + pm.x)));
+  }
+
   // Inlays: panels in the accent colour, worn like the paint.
   if (abs(tag - TAG_INLAY) < 0.5) diff = accentColor.xyz * wear * tone;
 
@@ -256,7 +308,7 @@ void main() {
   // next dark); the unlit ones are dark glass.
   bool lit = false;
   bool station = pattern.w > 0.5;
-  if (windows.w > 0.5 && !burnt && abs(tag - TAG_BODY) < 0.5 && (station ? abs(Nm.z) < 0.5 : abs(Nm.x) > 0.6)) {
+  if (windows.w > 0.5 && !burnt && breach < 0.5 && abs(tag - TAG_BODY) < 0.5 && (station ? abs(Nm.z) < 0.5 : abs(Nm.x) > 0.6)) {
     float cellSize = windows.x * metre;
     vec2 wc;
     float onDeck;
@@ -316,7 +368,8 @@ void main() {
 
   // Embers: emissive where they glow.
   if (ember > 0.12) {
-    c = vec3(1.0, 0.33, 0.07) * ember * 5.0;
+    // Hotter is whiter: a fresh rim or break glows yellow-white, a cooling one deep red.
+    c = mix(vec3(1.0, 0.33, 0.07), vec3(1.0, 0.75, 0.45), smoothstep(0.8, 2.0, ember)) * ember * 5.0;
     material = Material_NoShade;
   }
 

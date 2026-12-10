@@ -1,0 +1,283 @@
+# The map
+
+The in-game map (M) is one instrument for the star system the player is in and the galaxy around it: a
+hologram over an empty, dark field, turned and zoomed like a model on a table. Zooming out from the
+system's orbits, the system shrinks into its star on the galaxy map; zooming into a star goes back
+down. Map modes recolour the same picture by what is known of the galaxy: who owns it, where its
+wealth and trade are, where it is dangerous.
+
+Code: `script/Modules/Map` (the instrument, its camera, its modes and its renderer), shaders
+`res/shader/{vertex,fragment}/map/*.glsl`.
+
+## What it improves on
+
+The original Limit Theory showed its systems as a glowing, layered hologram: light added to light,
+points with halos, lines of light between them. This map keeps that look and fixes what made such
+maps hard to use:
+
+- **One map, not two.** The system and the galaxy are the same camera at different distances, with
+  a continuous zoom between them, from the galaxy down to a ship's hull. Nothing switches screens.
+- **Depth reads.** A 3D galaxy is hard to read from points alone. Every system stands on a faint
+  stalk down to the galactic plane, the plane has a grid that fades out with distance, far things are
+  dimmer than near ones, and points keep a minimum size so nothing vanishes.
+- **Labels never pile up.** Labels are placed by priority (selection, hover, the player's system,
+  capitals, the largest systems), each only where it doesn't overlap a label already placed.
+- **Modes are data.** A mode is a definition that colours systems and links; the renderer does not
+  know any mode. Switching modes cross-fades between the two colourings.
+- **Space is owned, not just dotted.** As strategy maps draw it, a faction's space is a territory on
+  the galactic plane: a muted wash of its colour, a bright border where it meets another or runs out,
+  its name across it. In 3D the territory rises through the galaxy's slab as tinted glass, so a
+  three-dimensional galaxy reads as owned space too.
+- **2D and 3D on the fly.** X (or the 2D/3D buttons) eases the whole map flat onto its plane, seen
+  from above, or raises it back: heights, drop lines, orbits' tilts and volumes all follow one value.
+- **Find things.** Every mode's legend is a filter: a click on an entry (a faction, a wealth band, a
+  resource) keeps its systems in front and steps the rest back. `/` searches systems and factions by
+  name; Enter flies to the best match. A click on a faction's space selects the faction.
+
+## Scale
+
+The galaxy is measured in light years (`GalaxyGraph`), a star system in game units. The map draws
+the system the player is in at the galaxy position of its star, scaled so its outermost orbit is a
+fraction of the typical link length (`Map.systemScale`): an exaggerated scale, so the system and its
+neighbours fit in one view and the zoom between them stays short. Every layer is drawn relative to
+the camera's eye (positions are subtracted in Lua's doubles), so a moon beside its planet holds still
+at the deepest zoom while the galaxy is a thousand light years across.
+
+The closest zoom follows what the view follows (`MapView:nearest`): just outside a body's hull (1.4
+of its radii) when it flies with one, else about a small ship's length from the focus. Flying the
+view to a station or a ship stops at five of its radii, where its model fills about half the view;
+to a planet or moon at eight, or wide enough for what orbits it. A station's or a ship's glyph grows
+with it only to 24 pixels; over the rendered scene it fades out as the model grows past that.
+
+How much of each layer shows follows the camera's distance to its focus:
+
+| Distance | What shows |
+|---|---|
+| above ~40 system radii | the galaxy: systems, links, haze, the galactic grid |
+| ~8–40 system radii | the system's orbits fade in round its star; the galaxy stays |
+| below ~8 system radii | the system: orbits, bodies, stations, ships; the galaxy's point of this system is gone |
+
+The system lies on its plane (the star's): a lit disc out to its outermost orbit, and every planet,
+moon, station and ship stands on a drop line to the plane, with a footprint ring where it lands
+(ships, which are many, have the line only).
+
+Ships at a station (in a port, or holding within three of its radii) lie under its mark: the station
+counts them, in its label ("Power Plant 1 · 3 ships") and in its panel's "Ships here" row. The
+player's ship is always labelled ("You", on the left of its mark, so the body it is at keeps its
+name on the right).
+
+## Views
+
+R (or the buttons at the top right) picks what lies under the hologram in the system:
+
+| View | What |
+|---|---|
+| Hologram | the hologram alone, over its own dark field |
+| Overlay | the system's rendered scene through the map's camera (the game's field of view, so they line up), the hologram over it at reduced strength |
+| Rendered | the rendered scene, with only the orbits, labels, glyphs of stations and ships, and the controls over it |
+
+The scene exists only for the player's system, so zoomed out to the galaxy every view is the
+hologram, and the scene fades in as the system does.
+
+## Drawing
+
+Everything is drawn into the UI pass, additively (light over a dark field), so draw order does not
+matter and no depth buffer is needed. There is one mesh, a unit quad, drawn instanced
+(`pass:drawInstancedIndices`): an instance's index picks its data from a data texture
+(`RGBA32F`, read with `texelFetch`).
+
+| Layer | Instances | Shader | Data |
+|---|---|---|---|
+| backdrop | one full-screen quad | `map/backdrop` | a vignetted deep field, faint scan lines |
+| grid | one plane quad | `map/grid` | rings and spokes round the grid's centre, decade spacing blended by zoom, faded by distance |
+| haze | per system | `map/haze` | a wide soft glow in the mode's colour: territory, wealth or danger as clouds |
+| links | per link | `map/line` | quads expanded in screen space between two systems, with a glow, flow dashes and pulses |
+| stalks | per system | `map/line` | from a system down to the plane, with a tick where it lands |
+| points | per system | `map/point` | a core, a halo and a ring (capital, contested, selected), sized in pixels, dimmed with distance |
+| territory | per system, once a style change | `map/claim`, `map/territory_edge` | into a top-down texture of the plane: a disc per claiming system whose depth is its distance, so the nearest system takes each texel (rounded where claims run out, split where they meet); then its borders |
+| territory floor | one plane quad | `map/territory` | the territory texture: a muted fill, bright borders |
+| territory volumes | one full-screen quad | `map/volume` | a short march through the galaxy's slab reading the same texture: tinted glass, brighter walls |
+| drop lines | per body | `map/stalk` | from a body down to its system's plane |
+| orbits | per orbit | `map/orbit` | circles (inclined, round their parent) as screen-space lines |
+| bodies | per body | `map/body` | stars with a corona, planets as hologram spheres (lit side, rim, latitude lines), stations and ships as glyphs |
+
+A star, planet or moon is a sphere in perspective, not a disc: its quad is the screen's box round
+its outline, and the fragment shader casts the eye's ray at it. Off the view's axis a sphere's
+outline is an ellipse, larger and farther out than a disc of its radius at its depth, and near a
+planet that is most of what the screen shows; the rendered scene draws it so, and the hologram lies
+on it.
+
+The galaxy's texture holds, per system, its position and base size and the current mode's style
+(colour, ring, haze, size); per link, its two systems and its style. A mode switch rewrites the
+styles into the second of two textures and the shaders blend from the old to the new. The system's
+texture is rewritten every frame (bodies and ships move), at most a few thousand texels.
+
+Glow and haze weaken as a galaxy grows (with the square root of its size), so a thousand systems on
+screen add up to light, not to white.
+
+Costs: one draw call per layer, a few KB uploaded per frame, no per-system work in Lua except the
+labels' projections (one pass over the systems a frame, for hover and labels). The galaxy's texture
+is built once when the map opens; the territory's textures when the style changes. Labels are placed
+in a grid of screen cells, so placing them stays about linear in their number.
+
+Measured on an M1 Air at 1920 x 1080, a Huge galaxy of 1000 systems with height (1399 links): the
+map's Lua about 1.1 ms a frame, its GPU time 1.2 to 2.8 ms; the hologram system view (97 bodies)
+1.1 ms of Lua and under 1 ms of GPU. The Overlay and Rendered views add the game's own scene render.
+
+## Modes
+
+A mode (`Modules/Map/Modes`) is a `MapMode` with a name and functions, any of them left out (the
+full list is in `MapMode.lua`: territory, filter matching, named regions and a filtered key's panel
+too):
+
+```lua
+MapMode {
+    name = "Factions",
+    system = function(ctx, s, out) ... end,     -- a galaxy system's style
+    link = function(ctx, link, out) ... end,    -- a galaxy link's style
+    body = function(ctx, entry, out) ... end,   -- a body or ship of the player's system
+    legend = function(ctx) return { { r, g, b, "label" }, ... } end,
+}
+```
+
+`ctx` is the map's data (`MapData`): the galaxy, the history's model as it stood when the game began
+(owners, holdings, wars, remnants), and what is derived from them once, such as security and trade.
+A new mode is one more file in `Modules/Map/Modes`, listed in its `__init__`; nothing else changes.
+
+The modes:
+
+| Mode | Systems | Links | Bodies |
+|---|---|---|---|
+| Physical | by region, brightness by density, binary and trinary stars | by kind (tree, extra, wild) | true colours |
+| Factions | light over their owner's territory, capitals marked, contested ringed in the rival's colour | faint, war fronts red | stations and ships in their faction's colour |
+| Economy | wealth (stations, people, credits) as size and heat | trade lanes by a gravity model of the two ends' wealth over the link's length, flowing | stations by market, haulers and miners |
+| Security | safe green to lawless red, from danger, contest, war and the holder's fleet | war fronts pulsing | hostile ships red, friendly green |
+| Resources | the richest resource's colour, richness as size | dim | asteroid belts and fields by ore |
+| History | ruins, battlefields and fallen capitals the history left (`model.remnants`) | old war fronts | stations by age |
+| Exploration | by the atlas's state: unexplored dim, exploring brightening with progress, charted amber, surveyed gold | dim | the bodies still to survey stand out |
+
+## What the player knows
+
+With discovery on (`doc/script/discovery.md`) the map shows what the player knows, not what is
+there:
+
+- **The galaxy**: a system the player has not charted is a dim star with no name, no owner's colour
+  and no claim; its label ("Unknown star", with its distance) shows only on a strong hover or
+  selection. A link shows once the player knows one of its ends. Search matches known systems only.
+- **The system**: a body, station, field or zone shows once located; until surveyed it carries its
+  kind for a name ("Planet") and no owner. A heard thing is a fuzz ring round its search area and a
+  cross, a located signal a diamond, both with their distance (`DiscoveryRenderSystem.drawMarks`,
+  drawn after the mission marks). Ships show only within contact range of the player's ship.
+- **The panels**: an uncharted system's panel says so and gives its distance; a located thing's
+  panel says how well it is known and that flying close surveys it. The title line counts what the
+  last scan found against what is known.
+
+- **Exploration**: a ring round each system shows how far it is explored (`Atlas`): a faint track,
+  the explored share drawn over it from the top, clockwise, in cyan; dashed amber when a star chart
+  of an unvisited system is owned; whole and gold once surveyed. The Exploration mode (`exploration`
+  flag) shows every known system's ring, an unvisited one's an empty track; the other modes show
+  the visited and charted ones', faint. The ring rides on the point's marker in the style texture
+  (`MapBuffer`). The hovered and the selected system's label carries its tag ("Unexplored",
+  "Charted", "Explored 64%", "Surveyed").
+
+The map scans its bodies again when the player's knowledge changes (`Knowledge.version`).
+
+## Asteroids, assets and layers
+
+- **Ore fields** (`SpawnerSystem.fields`) are entries of their own: a scatter-of-rocks glyph at the
+  field's middle and its extent as a dashed ring on its plane. Selected, the panel gives the ore,
+  the rocks counted round it, how much of their ore is left and the extent; the autopilot flies to
+  its middle. A field shows once located, like the bodies.
+- **Belts and rings** stay soft bands round their parents.
+- **The player's own ships and stations** (`PlayerAssets`) are drawn in their own colour (`OWN`),
+  named where there is room and shown wherever they are. Their panel adds what they do, their
+  orders and their hull; a fleet ship's right-click menu sets its standing orders. The Assets panel
+  (`MapAssets`) under Missions lists them all (`doc/script/player.md`).
+- **Layers**: three toggles over the legend (bottom left) show or hide the asteroids (fields and
+  belts), the player's assets and everyone else's ships (`MapView:toggleLayer`).
+
+## The game menu
+
+The map is one tab of the game menu (`Modules/Map/GameMenu.lua`), whose bar runs across the top of
+the screen in the map's style. Each tab is its own screen; on all but the map, the map dims behind
+it and its controls rest:
+
+| Tab | Key | What it shows | Drawn by |
+|---|---|---|---|
+| Ship | I | the ship's condition and flight, its hold (an item a row: drop or vent a unit or all of it) and its loadout | `Screens/ShipScreen.lua` |
+| Map | M | the galaxy and system map | `MapOverlay` |
+| Strategy | K | the player's assets, the system's factions (their stations, ships, stance toward the player and wars) and its war fronts: the place for fleets and orders as the command layer grows | `Screens/StrategyScreen.lua` |
+| Missions | Y | the active missions (track, drop) and those that ended | `Screens/MissionsScreen.lua` |
+| Codex | L | what the player knows, by kind and level, the galaxy's systems known and the latest discoveries, the first ones marked | `Screens/CodexScreen.lua` |
+
+A tab's key opens the menu on that tab from flight, shows it from any other tab and closes the menu
+from its own. Q and E step through the tabs. Escape opens the pause menu over any tab, and closing
+the pause menu goes back to it. A screen is drawn immediately, its buttons in the overlay's list
+like the map's own (`Screens/ScreenKit.lua` has the pieces). On the map tab, the modes are a rail
+down the left side, the Missions and Assets panels beside it.
+
+Dropping cargo puts it in a canister thrown clear of the ship (`CanisterSystem`, doc/script/player.md);
+venting it destroys it, and venting all of an item asks for a second click.
+
+## The system's overview
+
+While the system shows and nothing is selected, the selection panel's place holds the system's
+overview (`MapSystemInfo`), in sections, each a few rows, bars or swatches in the panel's style:
+
+| Section | What it shows | From |
+|---|---|---|
+| Bodies | the star (its type and luminosity), planets and moons, belts and ore fields (how many not yet surveyed), stations and gates | the map's entries and orbits |
+| Control | the history's owner (and a rival that contests it), then the stations by holder in the history's colours | the history (`MapData:civ`); the entries' factions |
+| Economy | wealth, people and credits | the history (`MapData.wealth`, `civ`) |
+| Security | security, danger, a war front | `MapData.security`, `atWar` |
+| Resources | the galaxy's richness by kind, then each surveyed ore with what its fields' rocks hold now over the most they hold | the galaxy (`resources`, the Resources mode's kinds); `SpawnerSystem.fields` and `.rocks` |
+| Traffic | the ships in contact by stance, as a bar and counts | the entries' stances |
+
+The live sections come from the map's entries, so they hold only what the player knows; the
+galaxy's sections show only in a galaxy (economy only with its history). The facts are gathered
+again when the map scans its bodies, not every frame.
+
+## Controls
+
+| Input | What |
+|---|---|
+| M | open and close the map (the game menu's Map tab) |
+| I, K, Y, L | the game menu's Ship, Strategy, Missions and Codex tabs |
+| Q / E, or the tab bar | the game menu's previous and next tab |
+| scroll | zoom, towards the focus (down to just outside the body the view follows) |
+| right drag | turn and tilt |
+| middle drag, WASD | pan |
+| left click | select; double click flies to it (into the system if it is the player's) |
+| 1–7, or the mode rail | map mode |
+| a legend entry | filter by it (again: clear) |
+| / | search by name; Enter flies to the best match, Escape leaves the search |
+| X, or 2D / 3D | flatten the map, or raise it into 3D |
+| R, or the view buttons | Hologram, Overlay, Rendered |
+| (typing in the search) | the app's hotkeys (pause, HUD, metrics, wireframe, time) and the travel drive leave the letters to it |
+| Tab | fly between the system and the galaxy |
+| Home | the whole galaxy |
+| right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), a fleet ship's standing orders, fly the view to it |
+| the Assets button | the Assets panel beside the mode rail: your ships and stations, their orders, GO TO |
+| N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know (`GalaxyRoute`, ai/inter-system-travel.md) |
+| T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |
+
+The flight strip (bottom right) shows the autopilot's target, or Off, with a button that cancels it,
+and the travel drive's state with a button that engages or stops it. The autopilot's route draws
+over the system: the legs it has left, the part flown, and the target. A click on the map is not a
+shot: it does not stop the travel drive.
+
+## Testing
+
+`Map/MapCaptureTest` (a test app of the game) starts the Galaxy scenario, opens the map and runs a
+script of views over the frames (`LTHEORY_MAP`), with the map's clock stepped evenly, so captures
+show the same views every run. It also logs the map's CPU time (`LTHEORY_MAP_STATS`) and takes the
+galaxy's size from the environment (`LTHEORY_GALAXY_COUNT`, `LTHEORY_GALAXY_DIMS`), and another
+scenario and its economy (`LTHEORY_MAP_SCENARIO`, `LTHEORY_MAP_ECONOMY`, e.g. `SinglePlanetWithBelt`
+and 1 for a system with stations and ships), the years of history to run first
+(`LTHEORY_MAP_HISTORY`, for the history's holders and measures in a galaxy) and what the player knows
+(`LTHEORY_MAP_KNOWLEDGE`). Its script presses the map's own buttons too
+(`autopilot`, `drive`, `menu`). Its header lists the script's actions.
+
+`Testbeds/PlayerAssets` buys the player a hauler, a miner and a fighter, gives them orders and checks
+the assets HUD, the Assets panel, the own ships and ore fields on the map, the orders menu and the
+layers, saving a screenshot of each view (`LTHEORY_ASSETS_SHOTS`).

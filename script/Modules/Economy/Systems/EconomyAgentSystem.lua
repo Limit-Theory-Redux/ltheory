@@ -70,6 +70,8 @@ function EconomyAgentSystem:registerVars()
     end)
     -- How long an escort under standing orders follows before it renews (it renews at once).
     self.followEscortS = 600
+    -- How long a battle group's ship guards its station before it looks at its post again.
+    self.groupGuardS = 300
     self.rng = RNG.FromTime()
     -- Seconds docked before a trade is done, and before an agent without a job looks again.
     self.serviceS = 6
@@ -354,7 +356,9 @@ function EconomyAgentSystem:applyThoughts(values)
         local ship, agent = entry and entry.ship, entry and entry.agent
         if ship and Registry:hasEntity(ship) and PeopleManager:commandOf(ship, Economy.EconomyAgent) == agent then
             local job = self:jobOf(values, base)
-            if job and job.kind == "park" and Presence.DormantShips:isDormant(ship) then
+            if self:groupPost(agent) then
+                -- Assigned to a battle group since it asked: it takes its post (`step`), not the answer.
+            elseif job and job.kind == "park" and Presence.DormantShips:isDormant(ship) then
                 -- Asleep, it waits where it is.
                 if agent.state == State.Idle then self:wait(agent, now, self.idleRetryS, false) end
             elseif job and (job.kind ~= "park" or agent.state == State.Idle) then
@@ -601,9 +605,16 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         -- Under "escort" orders it escorts its owner's ship (`escortWardId`) for as long as the orders
         -- stand and it isn't assigned to a project, paid nothing; else its captain thinks with the
         -- others (`think`): the answer sets the ship off, or, when nothing pays, a ship out in space
-        -- docks to wait and a docked one waits.
+        -- docks to wait and a docked one waits. A ship of a battle group guards the group's station
+        -- before all that, with no thought of other work.
         local ward = self:standingWard(agent)
-        if ward and ship:get(require("Modules.Constructs.Components").WeaponControl) then
+        local post = self:groupPost(agent)
+        local armed = ship:get(require("Modules.Constructs.Components").WeaponControl) ~= nil
+        if post and armed then
+            agent.job = { kind = "patrol", stage = "fight", destination = post.station, group = post.project,
+                payout = 0, duration = self.groupGuardS, claims = {}, score = 0, fee = 0, projectId = post.project }
+            self:startStage(ship, agent, now)
+        elseif ward and armed then
             agent.job = { kind = "escort", stage = "fight", wardId = ward.id, follow = true, payout = 0,
                 duration = self.followEscortS, claims = {}, score = 0, fee = 0 }
             self:startStage(ship, agent, now)
@@ -647,9 +658,15 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         local escortOver = job and job.kind == "escort" and (not ward
             or (job.follow and (self:standingWard(agent) or {}).id ~= job.wardId)
             or (not job.follow and not self:escortable(ward)))
-        if now >= agent.waitUntil or (job and job.kind == "patrol" and not guarded) or escortOver then
+        -- A battle group's ship keeps its post while the group stands there.
+        local post = job and job.group and self:groupPost(agent)
+        if post and post.station == job.destination and now >= agent.waitUntil then
+            agent.waitUntil = now + job.duration
+        end
+        if now >= agent.waitUntil or (job and job.kind == "patrol" and not guarded) or escortOver
+            or (job and job.group and not post) then
             self:endFight(ship, agent)
-        elseif guarded and now >= (agent.nextLookAt or 0) and not self.awaiting[ship.id] then
+        elseif guarded and not job.group and now >= (agent.nextLookAt or 0) and not self.awaiting[ship.id] then
             local combat = ship:get(require("Modules.Factions.Components").CombatAgent)
             agent.nextLookAt = now + self.guardRethinkS
             if combat and not combat.target then self:awaitThought(ship, agent) end
@@ -729,10 +746,23 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
     if not ship:get(CombatAgent) then
         local combat = CombatAgent(task, circleRound(centre, radius, points), postId)
         combat.ward = job.kind == "escort" and job.wardId or nil
+        -- A battle group flies as its own wing, not with the station's other guards.
+        combat.wingKey = job.group and ("group:" .. job.group) or nil
         ship:add(combat)
     end
     agent.waitUntil = now + job.duration
     enter(agent, State.Fighting, agent.activity)
+end
+
+---The post of a ship whose captain is assigned to an open battle group (`BattleGroup` project): the
+---station it guards and the project, or nil.
+---@param agent EconomyAgentComponent
+---@return { station: integer, project: integer }|nil
+function EconomyAgentSystem:groupPost(agent)
+    local project = alive(agent.projectId)
+    local data = project and project:get(require("Modules.Projects.Components.ProjectComponent"))
+    if not (data and data.kind == "BattleGroup" and data:isOpen() and alive(data.target.station)) then return nil end
+    return { station = data.target.station, project = project.id }
 end
 
 ---The ship the agent escorts under standing "escort" orders (`escortWardId`), or nil: none while it
@@ -748,7 +778,8 @@ function EconomyAgentSystem:standingWard(agent)
 end
 
 ---Whether a ship is on, or about to start, the leg an escort protects (cargo to its buyer): loading
----it, leaving port with it, or on its way and not yet in its buyer's port.
+---it, leaving port with it, or on its way and not yet in its buyer's port; for a miner also the way
+---out to its rock and the mining there.
 ---@param ward Entity
 ---@param wardAgent EconomyAgentComponent|nil Its captain's agent (looked up when not given)
 ---@return boolean
@@ -760,6 +791,7 @@ function EconomyAgentSystem:escortable(ward, wardAgent)
     if not job then return false end
     local state = wardAgent.state
     if state == State.Buying or (state == State.Undocking and job.stage == "sell") then return true end
+    if state == State.FlyingToMine or state == State.Mining then return true end
     if state ~= State.DockingToSell then return false end
     local phase = DockingSystem:phaseOf(ward)
     return phase == nil or phase == Enums.DockingPhase.Approaching
@@ -928,50 +960,9 @@ function EconomyAgentSystem:flyToSalvage(ship, agent)
     end
 end
 
----The salvage laser, while the salvager and the wreck's hulk are both seen: from the ship's nose onto
----the hulk's side that faces it (the mining laser's look; it does no damage). Nil `on` takes it down.
----@param ship Entity
----@param job table
----@param wreck Entity|nil
----@param on boolean
-local function salvageLaser(ship, job, wreck, on)
-    local hulk = on and wreck and require("Modules.Salvage.Systems.WreckSystem").hulks[wreck.id]
-    local hulkEntity = hulk and hulk.root
-    local hulkBody = hulkEntity and Registry:hasEntity(hulkEntity) and hulkEntity:get(PhysicsComponents.RigidBody)
-    local shipBody = ship:get(PhysicsComponents.RigidBody)
-    hulkBody, shipBody = hulkBody and hulkBody:getRigidBody(), shipBody and shipBody:getRigidBody()
-    if not (hulkBody and shipBody) then
-        if job.beam and Registry:hasEntity(job.beam) then Registry:destroyEntity(job.beam) end
-        if job.emitter and Registry:hasEntity(job.emitter) then Registry:destroyEntity(job.emitter) end
-        job.beam, job.emitter = nil, nil
-        return
-    end
-    local p, c = shipBody:getPos(), hulkBody:getPos()
-    local forward = shipBody:getRot():getForward()
-    local r = shipBody:getBoundingRadius()
-    local nose = Position(p.x + forward.x * r, p.y + forward.y * r, p.z + forward.z * r)
-    local dx, dy, dz = p.x - c.x, p.y - c.y, p.z - c.z
-    local d = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-9)
-    local hr = hulkBody:getBoundingRadius() * 0.6
-    local hit = Position(c.x + dx / d * hr, c.y + dy / d * hr, c.z + dz / d * hr)
-    if not job.emitter or not Registry:hasEntity(job.emitter) then
-        job.emitter = Entity.Create("SalvageLaserEmitter", PhysicsComponents.Transform())
-    end
-    job.emitter:get(PhysicsComponents.Transform):setPos(nose)
-    if not job.beam or not Registry:hasEntity(job.beam) then
-        local MiningLaser = require("Shared.Definitions.MiningLaserDefs")
-        job.beam = require("Modules.Constructs.Entities").Beam(hulkEntity, {}, {
-            source = job.emitter, target = hulkEntity, effect = MiningLaser.effect,
-            visual = MiningLaser.effect.visual, targetPoint = hit,
-        })
-    end
-    local beam = job.beam:get(require("Modules.Constructs.Components").Beam)
-    beam.targetPoint, beam.baseTargetPoint = hit, hit
-    job.beam:get(PhysicsComponents.Transform):setPos(hit)
-end
-
----Cuts scrap out of the wreck into the hold at `salvageRate`, until the job's quantity, a full hold or
----an empty wreck; then sells it.
+---Cuts the job's item out of the wreck into the hold at `salvageRate` (scrap from its hull, or
+---cargo and parts from its hold), until the job's quantity, a full hold or none of it left in the
+---wreck; then sells it.
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
 ---@param now number
@@ -987,14 +978,15 @@ function EconomyAgentSystem:salvage(ship, agent, now, dt)
         local whole = math.floor(job.cut)
         if whole > 0 then
             job.cut = job.cut - whole
-            local take = math.min(whole, math.floor(data:getScrap()), InventoryManager:getRoomFor(inventory, job.itemId),
+            local take = math.min(whole, InventoryManager:getRoomFor(inventory, job.itemId),
                 job.quantity - InventoryManager:count(inventory, job.itemId))
-            if take > 0 and InventoryManager:add(inventory, job.itemId, take) then data:setScrap(data:getScrap() - take) end
+            take = data:take(job.itemId, take)
+            if take > 0 then InventoryManager:add(inventory, job.itemId, take) end
         end
-        done = InventoryManager:count(inventory, job.itemId) >= job.quantity or data:getScrap() < 1
+        done = InventoryManager:count(inventory, job.itemId) >= job.quantity or data:countOf(job.itemId) < 1
             or InventoryManager:getRoomFor(inventory, job.itemId) <= 0
     end
-    salvageLaser(ship, job, wreck, not done)
+    require("Modules.Salvage.Systems.WreckSystem"):salvageLaser(ship, job, wreck, not done)
     if not done then return end
     dropClaims(job, "wreck:")
     local held = InventoryManager:count(inventory, job.itemId)

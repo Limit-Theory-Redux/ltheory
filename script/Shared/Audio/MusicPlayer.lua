@@ -21,6 +21,8 @@ function MusicPlayer:init()
 end
 
 function MusicPlayer:registerEvents()
+    -- The music plays on while a scene is built (`GameState:HoldScene`).
+    self.runsWithoutScene = true
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
 end
 
@@ -156,8 +158,7 @@ end
 function MusicPlayer:stopTrack(query)
     local track = self:findTrack(query)
     if track and self.currentlyPlaying == track then
-        track:Pause()
-        track:Rewind()
+        track:stop()
         self.currentlyPlaying = nil
     end
 end
@@ -175,24 +176,26 @@ function MusicPlayer:findTrack(query)
     return nil
 end
 
+---Whether the name ends in a supported audio extension. Anything else in the
+---directory must not reach `Sound.Load`, which fails on it.
+---@param fname string
+---@return boolean
+local function isSupportedFile(fname)
+    local name = fname:lower()
+    for _, extension in ipairs(Config.audio.general.supportedFormats) do
+        if name:sub(-#extension) == extension then
+            return true
+        end
+    end
+    return false
+end
+
 ---@private
 ---Scan the music directory for supported formats (fills loadList).
 function MusicPlayer:findMusic()
     for _, fname in ipairs(io.listdirex(Config.paths.soundAmbiance)) do
-        local path = Config.paths.soundAmbiance .. fname
-        local fileUnsupported = false
-
-        for _, supportedFormat in ipairs(Config.audio.general.supportedFormats) do
-            if string.find(path, supportedFormat) then
-                fileUnsupported = false
-                break
-            else
-                fileUnsupported = true
-            end
-        end
-
-        if not fileUnsupported then
-            self.loadList[fname] = path
+        if isSupportedFile(fname) then
+            self.loadList[fname] = Config.paths.soundAmbiance .. fname
 
             -- Track registry for the settings menu (song list).
             if not Enums.SoundtrackNames then Enums.SoundtrackNames = {} end

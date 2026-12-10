@@ -139,7 +139,11 @@ operation's log.
 - **Global market** (`PlayerIntel:market`): each item's best bid and best ask in the system and
   where, the spread and how many markets trade it; the item picked shows each market's prices.
 - **Data & intel** (`PlayerIntel:stations`, `:hotspots`): the markets by distance, with owner,
-  threat and items traded, and the danger hotspots, the most dangerous first.
+  threat and items traded, and the danger hotspots, the most dangerous first. With discovery on, only
+  the stations the player knows.
+- **Cartographic Agency** (`CartographicAgency`, data from `Cartographics`): the exploration data the player can sell, by kind, with SELL
+  ALL; charts to buy (the system's bodies, its stations, the outlines of the systems next to the
+  known ones); the player's first discoveries. With discovery off it says so (`doc/script/discovery.md`).
 
 `Testbeds/DockedScreens` docks at the shipyard, buys two ships and some cargo, opens each built
 screen in turn and checks it draws and reads what it should (`LTHEORY_DOCKED_SHOTS=<dir>` saves a

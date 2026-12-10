@@ -1,0 +1,86 @@
+-- The coarse history of a galaxy's civilizations (doc/script/history.md): the model, its rates and
+-- its processes, plain data that runs anywhere a Lua state does.
+local CivModel = require("Shared.History.CivModel")
+
+local History = {
+    CivModel = CivModel,
+    CivRates = require("Shared.History.CivRates"),
+    NameCulture = require("Shared.History.NameCulture"),
+    Seeder = require("Shared.History.Seeder"),
+    Narrator = require("Shared.History.Narrator"),
+    Annals = require("Shared.History.Annals"),
+    Recorder = require("Shared.History.Recorder"),
+    Processes = {
+        Economy = require("Shared.History.Civ.EconomyProcess"),
+        Investment = require("Shared.History.Civ.InvestmentProcess"),
+        Diplomacy = require("Shared.History.Civ.DiplomacyProcess"),
+        Deployment = require("Shared.History.Civ.DeploymentProcess"),
+        Conflict = require("Shared.History.Civ.ConflictProcess"),
+        Control = require("Shared.History.Civ.ControlProcess"),
+        Events = require("Shared.History.Civ.EventsProcess"),
+        People = require("Shared.History.Civ.PeopleProcess"),
+        Stats = require("Shared.History.Civ.StatsProcess"),
+    },
+}
+
+---A model with the standard processes, in order: the economy, spending, diplomacy, then the systems'
+---part of it (fleets to garrisons and fronts, battles, who controls each system), then events,
+---rulers and the census.
+---@param options table|nil As `CivModel`'s
+---@return CivModel
+function History.standard(options)
+    local model = CivModel(options)
+    model:register(History.Processes.Economy())
+    model:register(History.Processes.Investment())
+    model:register(History.Processes.Diplomacy())
+    model:register(History.Processes.Deployment())
+    model:register(History.Processes.Conflict())
+    model:register(History.Processes.Control())
+    model:register(History.Processes.Events())
+    model:register(History.Processes.People())
+    model:register(History.Processes.Stats())
+    return model
+end
+
+---The factions a galaxy of `count` systems starts with: one for every dozen systems, at least one.
+---@param count integer
+---@return integer
+function History.foundersFor(count)
+    return math.max(1, math.floor(count / 12))
+end
+
+---A history of `years` on a galaxy (`Shared/Galaxy`), or without one on a stand-in disc of
+---`opts.systems` systems (200), with the standard processes and `foundersFor` founders, from `seed`.
+--- - `record`: keep a frame every so many years (`Recorder.run`, with `snapshot` instead of its own),
+---   and compile the annals (unless `annals` is false);
+--- - `annals`: compile the annals even without frames;
+--- - `model`: more of `CivModel`'s options;
+--- - `onStep`: called with the model after each step (to spread the history over frames).
+---@param graph GalaxyGraph|nil
+---@param seed integer
+---@param years number
+---@param opts { systems: integer|nil, record: number|nil, snapshot: (fun(model: CivModel): table)|nil, annals: boolean|nil, model: table|nil, onStep: (fun(model: CivModel))|nil }|nil
+---@return CivModel model, table[]|nil frames, Annals|nil annals
+function History.runOnGalaxy(graph, seed, years, opts)
+    opts = opts or {}
+    local options = { seed = seed }
+    for k, v in pairs(opts.model or {}) do options[k] = v end
+    local model = History.standard(options)
+    model.onStep = opts.onStep
+    if graph then
+        model:fromGalaxy(graph, History.foundersFor(#graph.systems))
+    else
+        local count = opts.systems or 200
+        model:generate(count, History.foundersFor(count))
+    end
+    local frames, annals
+    if opts.record then
+        frames = History.Recorder.run(model, years, opts.record, opts.snapshot)
+    else
+        model:run(years, 1)
+    end
+    if opts.annals or (opts.annals == nil and opts.record) then annals = History.Annals(model):compile() end
+    return model, frames, annals
+end
+
+return History

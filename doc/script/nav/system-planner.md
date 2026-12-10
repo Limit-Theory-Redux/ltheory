@@ -17,11 +17,11 @@ It plans in the frame of the system: bodies on analytic orbits are placed where 
 | `Parent` | Index of the parent body, `-1` for none. A parent comes before its children |
 | `X`, `Y`, `Z` | The position of a body that does not orbit; for a body that orbits, the position it circles when it has no parent |
 | `OrbitRadius` | Orbit radius; zero or less means the body stays where it is. The snapshot writes the radius only for an orbit the scene runs (`OrbitalSystem:runningOrbit`), so a body of a static scene is a fixed one |
-| `Phase`, `AngularSpeed`, `Inclination` | The orbit at the snapshot, as in [orbits](../orbits.md) |
+| `Phase`, `AngularSpeed`, `Inclination`, `Node`, `Periapsis`, `Eccentricity` | The orbit at the snapshot, as in [orbits](../orbits.md); the eccentricity is from 0 to below 1 |
 | `Radius` | The hull's radius, above zero |
 | `SafeRadius` | The radius the path keeps out of, at least `Radius` |
 | `ZoneRadius` | The radius of the body's travel-drive zone (see [Drive](#drive)); zero for no zone |
-| `ZoneCap` | The drive multiplier at the body's centre, at least 1 when the body has a zone |
+| `ZoneCap` | The drive multiplier at the body's surface, at least 1 when the body has a zone |
 
 The position of a body at time `t` is its parent's position at `t` (its own fields without a parent) plus `OrbitMath.offsetAt` of its orbit, the formula that `OrbitComponent` uses too.
 
@@ -154,7 +154,7 @@ With a drive block, a leg is timed as the travel drive flies it, because the dri
 |---|---|
 | `OpenCap` | The drive multiplier in open space, at least 1 |
 | `Charge` | Seconds the drive charges, flown at `speed`; zero or more |
-| `RampUp` | The multiplier rises by `(target − 1) · RampUp` per second |
+| `RampUp` | The multiplier rises geometrically, from 1 to its target in `1 / RampUp` seconds (`TravelDriveMath.rise`) |
 | `RampDown` | The rate of the exponential with which the multiplier falls to a lower target |
 | `MinLength` | The shortest leg flown under the drive, in game units; zero or more |
 

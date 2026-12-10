@@ -17,6 +17,7 @@
 ---@field Depth16 integer
 ---@field Depth24 integer
 ---@field Depth32F integer
+---@field RG11B10F integer Three unsigned floats packed in 32 bits (11, 11 and 10 bits: a 5-bit exponent each, 6, 6 and 5 bits of mantissa), no alpha: HDR color at half the memory of `RGBA16F`, for textures that need no alpha and no negative values.
 TexFormat = {
     R8 = 0,
     R16 = 1,
@@ -33,6 +34,11 @@ TexFormat = {
     Depth16 = 12,
     Depth24 = 13,
     Depth32F = 14,
+    -- Three unsigned floats packed in 32 bits (11, 11 and 10 bits: a 5-bit
+    -- exponent each, 6, 6 and 5 bits of mantissa), no alpha: HDR color at
+    -- half the memory of `RGBA16F`, for textures that need no alpha and no
+    -- negative values.
+    RG11B10F = 15,
 }
 
 ---@param this TexFormat

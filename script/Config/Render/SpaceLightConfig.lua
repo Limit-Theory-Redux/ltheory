@@ -1,0 +1,103 @@
+-- Space lighting: the space fog, the ambient occlusion and the god rays that
+-- RenderCoreSystem's deferred lighting adds (light/fog_fill and
+-- light/fog_integrate, light/ssao and light/godray_* in res/shader/fragment).
+-- The haze's medium itself (its density, how much it can veil, the strength of
+-- the star's glow in it) is in res/shader/include/space_fog.glsl; the fog's
+-- froxel grid (its slices) in res/shader/include/fog_grid.glsl.
+--
+-- For a run, LTHEORY_NO_FOG=1, LTHEORY_NO_AO=1, LTHEORY_NO_GODRAYS=1 and
+-- LTHEORY_NO_CLOUDS=1 turn each off without touching these (A/B captures).
+Config.render.spaceLight = {
+    -- Strength of the space haze, the default of Settings > Graphics > Space
+    -- Haze: 1 is the medium as space_fog.glsl describes it, 0 none, 2 denser
+    haze = 1.0,
+    -- The space fog: the haze, the local clouds and the ion storms in one froxel grid
+    fog = {
+        enable       = true,
+        -- How fine the fog's grid is, and how often it is filled (the Volumetric Quality setting
+        -- picks one, LTHEORY_FOG_QUALITY for a run; `quality` without either): `grid` froxels
+        -- across the screen (down: as the screen's aspect); with `halfRate` each frame fills every
+        -- other slice, the others keep the frame before's;
+        -- `detail` samples per pixel through the nebulae and storms for the detail the grid can't
+        -- hold (0: none), at one pixel per `detailScale` of the screen's across; `detailSparse`
+        -- marches one of each 2x2 of them a frame, in turn (the rest from the frames before)
+        quality      = "high",
+        qualities    = {
+            ultra  = { grid = 160, halfRate = false, detail = 8, detailScale = 2 },
+            high   = { grid = 160, halfRate = false, detail = 8, detailScale = 2, detailSparse = true },
+            medium = { grid = 128, halfRate = true, detail = 4, detailScale = 2, detailSparse = true },
+            low    = { grid = 96, halfRate = true, detail = 0, detailScale = 4 },
+        },
+        wispContrast = 0.9,                  -- how much the nebula wisps thicken and thin the medium (0..1)
+        cellScale    = 6000,                 -- world units per cell of the haze's noise (its finer octaves: halves of it)
+        stormSun     = 0.35,                 -- how much of the star's light the storms' lumps catch
+        history      = 0.85,                 -- how much of the previous frames each froxel keeps (smooths the slices)
+        detailHistory = 0.85,                -- how much of the previous frames the nebulae's and storms' detail keeps
+        historyCut   = 2000,                 -- world units the eye moves in a frame that drop the history (a jump)
+    },
+    -- Screen-space ambient occlusion of the ambient light and planetshine
+    ambientOcclusion = {
+        enable      = true,
+        radius      = 3.0,  -- world units round a point that occlude its sky, at most
+        radiusPerDistance = 0.08, -- and at most this share of its distance from the eye (ships are a hundredth of a unit)
+        strength    = 0.9,  -- how dark full occlusion makes the ambient light (0..1)
+        maxDistance = 1500, -- from the eye; beyond, the radius is under a pixel
+        bias        = 0.05, -- world units behind a surface a tap may lie and still count as open
+    },
+    -- Local nebula and dust clouds (NebulaCloudSystem, in the fog's grid)
+    nebulaClouds = {
+        enable       = true,
+        maxBlobs     = 16,   -- the nearest blobs the fog takes (the shader's array size)
+        glow         = 0.9,  -- how bright the gas glows (per unit of its density, in the star's full light)
+        gasOpacity   = 0.35, -- how much the gas dims what lies behind it (glowing gas is thin)
+        dust         = 0.5,  -- how much dust runs through the gas in lanes (0..1)
+        dustOpacity  = 1.4,  -- how much the dust dims what lies behind it
+        scatter      = 0.6,  -- how much of the star's light the dust scatters toward the eye
+        ambient      = 0.4,  -- how much of the nebula's light it scatters
+        selfShadow   = 0.8,  -- how deep the star's light reaches into a cloud (higher: shallower)
+        wispiness    = 0.8,  -- how much the gas gathers into filaments and sheets (0..1)
+        cellScales   = { 5000, 1200 }, -- world units per noise cell of the large forms and the filaments
+        maxDistance  = 2.0e5, -- beyond this from the eye a cloud is not drawn
+    },
+    -- The star's shadow map: ships, rocks and stations shadowing each other
+    -- (planets and moons shadow by the directional light's analytic occluders)
+    shadows = {
+        enable          = true,
+        size            = 2048,          -- texels per side of each cascade
+        -- Half extent of each cascade round the eye (world units, at most 3):
+        -- ships, stations, and the rocks of asteroid fields (1-50 km)
+        cascades        = { 0.12, 3.0, 40.0 },
+        depthRange      = 150,           -- how far along the light casters are kept (world units, either side)
+        casterMaxRadius = 5,             -- bigger bodies don't cast into the map
+        -- Casters with levels of detail (asteroids spawned as entities) draw, per cascade, the
+        -- coarsest whose grid cell is at most this many texels, and none where they cover
+        -- fewer texels than this
+        casterTexelsPerCell = 2,
+        casterMinTexels  = 4,
+        -- ...never finer than these LODs, however many texels they cover (a big rock in the
+        -- small cascade): rocks spawned as entities (a few, and a caster coarser than the
+        -- drawn rock shades parts of it, so they may use the finest), and the belts' many
+        -- instanced rocks (no finer than the mesh they always cast with)
+        casterFinestLod  = 1,
+        beltCasterFinestLod = 6,
+        normalOffset    = 1.5,           -- a receiver is pushed off its surface by this many texels
+        depthBias       = 1.5,           -- and tested with this much slack (texels)
+        -- The dust of asteroid fields (rings, belts) round the eye, one of the
+        -- space fog's media (light/fog_fill), lit past the map's casters: the
+        -- rocks carve shafts into it, visible from any side (the haze is far
+        -- too thin at this scale). It thins out past the outermost cascade,
+        -- so a ring seen from afar keeps its look. 0 turns it off.
+        shaftDust       = 0.015,         -- its extinction per world unit where a field is densest
+        dustAmbient     = 0.05,          -- how much of the nebula's light it scatters (its shade's floor)
+        dustPhaseMax    = 1.5,           -- the most its forward scattering brightens it toward the star (x its mean)
+    },
+    -- Light shafts from the star past whatever stands in front of it
+    godRays = {
+        enable    = true,
+        glowPower = 2000, -- how tightly the light source hugs the star (a power of the cosine to it)
+        sourceCap = 8,    -- the brightest a source tap counts (one bright pixel can't flood the rays)
+        reach     = 0.95, -- share of the way to the star each texel marches
+        decay     = 0.99, -- falloff per tap of the march
+        strength  = 1.6,  -- of the shafts on the scene
+    },
+}
