@@ -128,6 +128,15 @@ local ShipActions = {
         gamepad = { Control.Single(Button.GamepadLeftThumb) },
     }),
 
+    -- While the travel drive runs the wheel is its throttle, not the chase camera's zoom: flying the
+    -- drive by hand needs its speed at hand, and Ctrl and Shift (the usual modifiers) are flight keys.
+    ---@type ActionBinding
+    DriveSpeed = ActionBinding({
+        label = "Travel drive speed (while it runs)", group = "Flight",
+        mouse = { Control.MouseWheel() },
+        keyboard = { Control.Pair(Button.KeyboardPageUp, Button.KeyboardPageDown) },
+    }),
+
     ---@type ActionBinding
     SquadAttackTarget = ActionBinding({
         hidden = true, -- not used by the game yet

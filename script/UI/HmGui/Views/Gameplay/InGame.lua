@@ -6,6 +6,7 @@ local InGame = UICore.View {
 
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem")
+local TravelDriveSystem   = require("Modules.Constructs.Systems.TravelDriveSystem")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents      = require("Modules.Core.Components")
@@ -18,6 +19,8 @@ local PlayerMining = require("Modules.Player.Managers.PlayerMining")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local Economy = require("Modules.Economy.Components")
 local DockedScreen        = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
+local ControlsHelp        = require("Input.ControlsHelp")
+local ShipActions         = require("Input.ActionBindings.ShipActions")
 
 -- NOTE: in-game input (pause, map, camera, autopilot) is owned by
 -- LimitTheoryRedux:onInput and the PlayerController; the In_Game view only
@@ -41,6 +44,7 @@ local NO_AUTOPILOT = { title = "", distance = "", eta = "", next = "", hint = ""
 --- What the HUD shows this frame; filled in by onUpdate, read by the components.
 local hud = {
     driveText = "", driveAlpha = 0,
+    throttleText = "", throttleAlpha = 0, -- the travel drive's throttle, under its text while it runs
     autopilot = NO_AUTOPILOT, -- the readouts of the autopilot's line
     zoneText = "",
     overlayLines = NO_LINES,
@@ -160,12 +164,11 @@ local function updateSpeedTape(ship, dt)
     local state = drive and drive:getState()
     local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
     local maxSpeed = profile.maxSpeed
-    local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
     speedTape:update({
         speed = ShipFlightSystem:getSpeed(ship),
         maxSpeed = maxSpeed,
         boostSpeed = maxSpeed * BOOST_SPEED_FACTOR,
-        travelSpeed = maxSpeed * GravityWellSystem:getMaxDriveSpeedAt(rb:getPos(), profile),
+        travelSpeed = maxSpeed * TravelDriveSystem:targetMultOf(ship),
         travel = state == "active" or state == "decelerating",
     }, dt)
 end
@@ -178,6 +181,25 @@ local BLINK_HZ_START, BLINK_HZ_FULL = 1.0, 4.0
 local DRIVE_FADE_TIME = 0.5 -- seconds
 
 local blinkPhase, driveFadeLeft = 0, 0
+-- After the player changes the throttle its line shows bright this long, then dims.
+local THROTTLE_BRIGHT_S = 2.0
+
+---The throttle's line: its share, the speed it gives here and the key that sets it; bright for a
+---moment after a change. Not while the autopilot flies: its flight sets the drive's speed itself.
+local function updateThrottle(ship, state)
+    local player = InGame.player
+    if not player or not (state == "charging" or state == "active") or AutoPilotSystem:isActive(ship) then
+        hud.throttleText, hud.throttleAlpha = "", 0
+        return
+    end
+    local throttle = player:getDriveThrottle()
+    local speed = ConstructComponents.FlightProfile.ProfileOf(ship).maxSpeed * TravelDriveSystem:targetMultOf(ship)
+    hud.throttleText = string.format("DRIVE SPEED %d%%   ·   UP TO %s/s   ·   %s",
+        math.floor(throttle * 100 + 0.5), UniverseScaleConfig:formatDistance(speed),
+        ControlsHelp.keysOf(ShipActions.DriveSpeed):upper())
+    local since = Engine:getTime() - player:getThrottleChangedAt()
+    hud.throttleAlpha = since < THROTTLE_BRIGHT_S and 1 or 0.75
+end
 
 local function updateDrive(ship, dt)
     local drive = ship:get(ConstructComponents.TravelDrive)
@@ -200,6 +222,7 @@ local function updateDrive(ship, dt)
         hud.driveText = ""
         hud.driveAlpha = 0
     end
+    updateThrottle(ship, state)
 end
 
 ------------------------------------------------------------------------------
@@ -461,6 +484,14 @@ local travelBlock = UIComponent.Container {
             font = "Unageo-Semibold",
             size = 46,
             color = function() return Color(1.0, 1.0, 1.0, hud.driveAlpha) end,
+            outline = true,
+        },
+        UIComponent.Text {
+            visible = function() return hud.throttleText ~= "" end,
+            text = function() return hud.throttleText end,
+            font = "Unageo-Medium",
+            size = 18,
+            color = function() return Color(0.62, 0.9, 1.0, hud.throttleAlpha) end,
             outline = true,
         },
     },
