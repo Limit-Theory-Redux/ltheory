@@ -2,6 +2,7 @@
 //! from the mesh shares it, and it is freed once the mesh and those bodies are gone.
 
 use std::collections::HashMap;
+use std::sync::{Arc, Weak};
 
 use rapier3d_f64::prelude as rp;
 use rapier3d_f64::prelude::nalgebra as na;
@@ -23,11 +24,14 @@ pub(crate) enum MeshShapeKind {
     Trimesh,
 }
 
-/// The shapes built from one version of a mesh, by kind and scale.
+/// The shapes built from one version of a mesh. The shape at the authored size is kept, since
+/// every other size is made from it. A shape at another size is only shared while a body holds
+/// it: a mesh that outlives its bodies would otherwise keep one shape per size ever asked for.
 #[derive(Default)]
 pub(crate) struct ShapeCache {
     version: u64,
     shapes: HashMap<(MeshShapeKind, u32), rp::SharedShape>,
+    scaled_shapes: HashMap<(MeshShapeKind, u32), Weak<dyn rp::Shape>>,
 }
 
 impl ShapeCache {
@@ -43,12 +47,16 @@ impl ShapeCache {
     ) -> rp::SharedShape {
         if self.version != version {
             self.shapes.clear();
+            self.scaled_shapes.clear();
             self.version = version;
         }
 
         let key = (kind, scale.to_bits());
         if let Some(shape) = self.shapes.get(&key) {
             return shape.clone();
+        }
+        if let Some(shape) = self.scaled_shapes.get(&key).and_then(Weak::upgrade) {
+            return rp::SharedShape(shape);
         }
 
         let shape = match kind {
@@ -82,7 +90,12 @@ impl ShapeCache {
                 convert_indices(indices),
             ),
         };
-        self.shapes.insert(key, shape.clone());
+        if scale == UNSCALED {
+            self.shapes.insert(key, shape.clone());
+        } else {
+            self.scaled_shapes.retain(|_, held| held.strong_count() > 0);
+            self.scaled_shapes.insert(key, Arc::downgrade(&shape.0));
+        }
         shape
     }
 }
@@ -182,8 +195,6 @@ fn convert_indices(indices: &[i32]) -> Vec<[u32; 3]> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Weak};
-
     use super::*;
     use crate::math::Vec3;
 
@@ -275,6 +286,38 @@ mod tests {
         for axis in 0..3 {
             assert!((scaled_aabb.mins[axis] - 3.0 * unscaled_aabb.mins[axis]).abs() < 1e-6);
             assert!((scaled_aabb.maxs[axis] - 3.0 * unscaled_aabb.maxs[axis]).abs() < 1e-6);
+        }
+    }
+
+    /// A mesh that lives on does not keep the shapes of sizes nobody uses any more.
+    #[test]
+    fn test_a_shape_of_another_size_is_freed_with_its_last_body() {
+        let mesh = tetrahedron();
+        for kind in KINDS {
+            let held = mesh.collision_shape(kind, 2.0);
+            let again = mesh.collision_shape(kind, 2.0);
+            assert!(
+                Arc::ptr_eq(&held.0, &again.0),
+                "{kind:?}: shared while held"
+            );
+
+            let gone = watch(&held);
+            drop((held, again));
+            assert!(gone.upgrade().is_none(), "{kind:?}: freed with its holders");
+
+            let rebuilt = mesh.collision_shape(kind, 2.0);
+            assert!(
+                (rebuilt.compute_local_aabb().extents().x
+                    - 2.0
+                        * mesh
+                            .collision_shape(kind, UNSCALED)
+                            .compute_local_aabb()
+                            .extents()
+                            .x)
+                    .abs()
+                    < 1e-6,
+                "{kind:?}: asked for again, it is rebuilt"
+            );
         }
     }
 

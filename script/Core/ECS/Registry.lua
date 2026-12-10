@@ -43,10 +43,26 @@ function Entity:__tostring()
     return format("%s(%d)", self:get(NameComponent):getName(), self.id)
 end
 
--- Handles are created per lookup (views, queries, `getEntityById`), so `==` compares the
--- entities they refer to. Table keys still use the handle itself: key a table by `id`.
+-- Handles are created per lookup (queries, `getEntityById`), so `==` compares the entities they
+-- refer to. Table keys still use the handle itself: key a table by `id`.
 function Entity.__eq(a, b)
     return a.id == b.id
+end
+
+-- The handles that views give out, by id. A view runs many times a frame over the same entities,
+-- and a handle per element each time was the biggest source of Lua garbage. Weak, so a handle
+-- of a destroyed entity goes with its last holder. A handle holds nothing but its id.
+local viewHandles = setmetatable({}, { __mode = "v" })
+
+---@param id EntityId
+---@return Entity
+local function viewHandle(id)
+    local handle = viewHandles[id]
+    if not handle then
+        handle = Entity(id)
+        viewHandles[id] = handle
+    end
+    return handle
 end
 
 ---@generic T
@@ -437,7 +453,7 @@ function Registry:iterEntities(...)
             end
 
             if hasAll then
-                coroutine.yield(Entity(entityId), table.unpack(components))
+                coroutine.yield(viewHandle(entityId), table.unpack(components))
             end
         end
     end)
@@ -460,7 +476,7 @@ function Registry:view(componentType)
         i = i + 1
         if i <= n then
             local comp = dense[i]
-            return Entity(comp:getEntityId()), comp
+            return viewHandle(comp:getEntityId()), comp
         end
     end
 end
