@@ -81,6 +81,7 @@ function HudProfileTest:onInit()
     mode.items[#mode.items + 1] = { element = "no-such-element", anchor = "tl", x = 0, y = 0 }
     mode.items[#mode.items + 1] = { element = "zone-line", show = "always", anchor = "tl", x = 5, y = 5 }
     mode.items[1].size = 99
+    mode.items[1].opacity = 0
     mode.items[2].anchor = "nowhere"
     mode.items[3].show = nil
     mode.items[4].show = "sometimes"
@@ -91,6 +92,7 @@ function HudProfileTest:onInit()
     check(cm and #cm.items == #ELEMENTS, "an unknown element and a repeat are left out, a missing one added")
     check(checked and itemOf(checked, "zone-line").x == 40, "a repeated element keeps its first item")
     check(cm and cm.items[1].size == 4, "size kept in range")
+    check(cm and cm.items[1].opacity == 0.1, "opacity kept from 0.1, so only the show hides an element")
     check(cm and cm.items[2].anchor == "bl", "an unknown anchor falls back to the element's own")
     check(checked and itemOf(checked, "travel-info").show == "popup", "no show: as the preset has it")
     check(checked and itemOf(checked, "zone-line").show == "popup", "an unknown show: as the preset has it")

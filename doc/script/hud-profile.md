@@ -68,7 +68,8 @@ default place:
   opened. Reset goes back to Limited and the default popup time, and drops the
   changes.
 
-The sensor's elements show only where the player's ship has a sensor.
+The sensor's elements show only in the Sensor Testbed: the game's own HUD
+hosts the flight elements.
 
 ## Reading and writing
 

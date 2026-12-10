@@ -21,7 +21,8 @@
 -- An item's place is an anchor and a point on the 1920 x 1080 reference, with a
 -- size and a text size; an element that follows things in space has no place.
 -- Its show is "always", "popup" (while it has news, and the popup time after)
--- or "hidden"; its opacity, how much it shows at most.
+-- or "hidden"; its opacity, how much it shows at most (from 0.1, so only its
+-- show hides it).
 --
 -- The profile comes from a preset (`PRESETS`), the one Settings > HUD picks
 -- (`GameState.ui.hudPreset`, kept in user.ini), changed or not (`changed`).
@@ -95,9 +96,9 @@ local function defaultItem(id, show)
         text = place.text, opacity = 1 }
 end
 
---- How preset `id` shows element `element` ("always" for one it doesn't list).
+--- How preset `id` shows element `element` ("hidden" for one it doesn't list).
 local function presetShow(id, element)
-    return PRESETS[id].shows[element] or "always"
+    return PRESETS[id].shows[element] or "hidden"
 end
 
 --- The name a preset shows in Settings.
@@ -162,7 +163,7 @@ function HudProfile.validate(data)
                         clean.size = number(item.size, 0.25, 4, 1)
                         clean.text = number(item.text, 0.25, 4, 1)
                     end
-                    clean.opacity = number(item.opacity, 0, 1, 1)
+                    clean.opacity = number(item.opacity, 0.1, 1, 1)
                     items[#items + 1] = clean
                 end
             end
