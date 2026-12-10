@@ -107,7 +107,10 @@ function CivModel:changed()
     self.version = self.version + 1
 end
 
----@param process { name: string, step: fun(self: table, model: CivModel, years: number) }
+---A process steps with the model's years (`run`). A `continuous` one also takes steps of a fraction of
+---a year: the live game steps it on each of its ticks, and `run` passes it over when told to
+---(`skipContinuous`), so it is not stepped twice.
+---@param process { name: string, continuous: boolean|nil, step: fun(self: table, model: CivModel, years: number) }
 function CivModel:register(process)
     self.processes[#self.processes + 1] = process
 end
@@ -122,6 +125,9 @@ CivModel.Kind = {
     -- A system's own events: a station founded in another's system, stations raided or seized in a
     -- war, and a system coming under another faction without a war.
     Foothold = "foothold", Raid = "raid", Seizure = "seizure", Dominance = "dominance",
+    -- What the live game wrote into the history (`Modules/Strategy`): a battle fought in a system, a
+    -- station lost in one, and the player's deeds.
+    Battle = "battle", StationLost = "stationLost", Deed = "deed",
 }
 
 ---@class CivFigure
@@ -154,7 +160,7 @@ CivModel.Kind = {
 
 ---Records an event at the current year and returns its id. Data only: `Narrator` tells it when shown.
 ---@param kind string A `CivModel.Kind`
----@param fields { actors: integer[], figures: integer[]|nil, place: integer|nil, outcome: string|nil, magnitude: number|nil, cause: integer|nil }
+---@param fields { actors: integer[], figures: integer[]|nil, place: integer|nil, outcome: string|nil, magnitude: number|nil, cause: integer|nil, who: string|nil }
 ---@return integer id
 function CivModel:record(kind, fields)
     local id = #self.events + 1
@@ -162,7 +168,7 @@ function CivModel:record(kind, fields)
     local figures = fields.figures or {}
     self.events[id] = {
         id = id, year = self.year, kind = kind, actors = fields.actors, figures = figures, place = fields.place,
-        outcome = fields.outcome, magnitude = magnitude, cause = fields.cause,
+        outcome = fields.outcome, magnitude = magnitude, cause = fields.cause, who = fields.who,
     }
     for _, figureId in ipairs(figures) do
         local figure = self.figures[figureId]
@@ -741,10 +747,22 @@ function CivModel:relation(a, b)
     return r
 end
 
----Runs `years` years, a step of `stepYears` at a time.
+---The registered process of a name, or nil.
+---@param name string
+---@return table|nil
+function CivModel:process(name)
+    for _, process in ipairs(self.processes) do
+        if process.name == name then return process end
+    end
+    return nil
+end
+
+---Runs `years` years, a step of `stepYears` at a time; with `skipContinuous`, the continuous processes
+---are left to their caller (`register`).
 ---@param years number
 ---@param stepYears number|nil
-function CivModel:run(years, stepYears)
+---@param skipContinuous boolean|nil
+function CivModel:run(years, stepYears, skipContinuous)
     -- `onStep(model)`, when set, runs after each step: a caller spreading a long history over frames
     -- yields there.
     stepYears = stepYears or 1
@@ -756,12 +774,16 @@ function CivModel:run(years, stepYears)
         local timings = self.timings
         if timings then
             for _, process in ipairs(self.processes) do
-                local t = os.clock()
-                process:step(self, step)
-                timings[process.name] = (timings[process.name] or 0) + os.clock() - t
+                if not (skipContinuous and process.continuous) then
+                    local t = os.clock()
+                    process:step(self, step)
+                    timings[process.name] = (timings[process.name] or 0) + os.clock() - t
+                end
             end
         else
-            for _, process in ipairs(self.processes) do process:step(self, step) end
+            for _, process in ipairs(self.processes) do
+                if not (skipContinuous and process.continuous) then process:step(self, step) end
+            end
         end
         self.year = self.year + step
         if self.onStep then self.onStep(self) end

@@ -1,0 +1,230 @@
+-- Checks the live history's model side (`Shared/Strategy`, `Shared/History/Civ/MarketProcess`,
+-- `Shared/History/Chronicle`) without a game: signals pack, fold and order; a tick's rules write the
+-- live system's holdings, losses, trade and the player's deeds into the model; a year's decisions for
+-- the live system come out and its holdings are put back; the market keeps its prices in range and
+-- trades along a link from the cheap end to the dear one; the same inputs give the same history; and
+-- what a tick costs at 500, 2,000 and 5,000 systems (logged, and held to a budget).
+--
+-- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./target/release/ltr Strategy/StrategyModelTest
+local Application = require("States.Application")
+local History = require("Shared.History")
+local CivModel = require("Shared.History.CivModel")
+local Market = require("Shared.History.Civ.MarketProcess")
+local Chronicle = require("Shared.History.Chronicle")
+local Signals = require("Shared.Strategy.Signals")
+local Mind = require("Shared.Strategy.Mind")
+local StrategyConfig = require("Config.Economy.StrategyConfig")
+
+---@class StrategyModelTest: Application
+local StrategyModelTest = Subclass("StrategyModelTest", Application)
+
+-- What a live tick may cost at 5,000 systems: its market step, and a whole year (ms).
+local MARKET_TICK_MS_5K = 25
+local YEAR_MS_5K = 400
+
+function StrategyModelTest:check(ok, what, ...)
+    if ok then
+        self.passed = self.passed + 1
+    else
+        self.failed = self.failed + 1
+        Log.Warn("StrategyModelTest: FAILED: " .. what, ...)
+    end
+    return ok
+end
+
+---A history of `systems` systems, `years` long, from `seed`.
+local function history(systems, years, seed)
+    local model = History.runOnGalaxy(nil, seed or 7, years, { systems = systems })
+    return model
+end
+
+---The first system held by two factions or more, and its holdings.
+local function sharedSystem(model)
+    for _, s in ipairs(model.systems) do
+        local held = {}
+        for _, h in ipairs(s.holdings) do
+            if h.stations >= 1 then held[#held + 1] = h end
+        end
+        if #held >= 2 then return s, held end
+    end
+    return nil
+end
+
+function StrategyModelTest:signals()
+    local key = Signals.pack(3, 0, 4123)
+    local a, b, c = Signals.unpack(key)
+    self:check(a == 3 and b == 0 and c == 4123, "a key packs and unpacks (%s %s %s)", a, b, c)
+    local sig = Signals()
+    sig:emit("combat.shipLost", 5, 2, 10)
+    sig:emit("combat.shipLost", 1, 2, 10)
+    sig:emit("combat.shipLost", 5, 2, 10)
+    sig:emit("economy.traded", 5, 10, nil, 1200)
+    local w = sig:fold()
+    local lost = w["combat.shipLost"]
+    self:check(#lost.keys == 2 and lost.keys[1] < lost.keys[2], "a fold is in key order (%d keys)", #lost.keys)
+    self:check(lost.counts[2] == 2, "and counts each key's facts (%s)", tostring(lost.counts[2]))
+    self:check(w["economy.traded"].values[1] == 1200, "values add up")
+    self:check(not sig:pending("combat.shipLost"), "a fold empties the counters")
+    self:check(not pcall(sig.emit, sig, "no.such.signal", 1), "an unknown signal is an error")
+end
+
+function StrategyModelTest:rules()
+    local model = history(150, 120, 11)
+    local system, held = sharedSystem(model)
+    if not self:check(system ~= nil, "the history has a system held by two factions") then return end
+    local a, b = held[1].faction, held[2].faction
+    local live = {
+        { faction = a, stations = 2, ships = 5, heldStations = held[1].stations, heldFleet = held[1].fleet, seededStations = 4, seededShips = 10 },
+        { faction = b, stations = 1, ships = 0, heldStations = held[2].stations, heldFleet = held[2].fleet, seededStations = 2, seededShips = 4 },
+    }
+    table.sort(live, function(x, y) return x.faction < y.faction end)
+    local sig = Signals()
+    for _ = 1, 4 do sig:emit("combat.shipLost", a, b, system.id) end
+    sig:emit("combat.stationLost", b, a, system.id)
+    sig:emit("player.shipKill", a, system.id)
+    sig:emit("economy.traded", a, system.id, nil, 100000)
+    local tension = model:relation(a, b).tension
+    local treasury = model.factions[a].treasury
+    local events = #model.events
+    local state = { carry = 0, ticks = 0 }
+    Mind.tick(model, state, { system = system.id, live = live, signals = sig:fold(), years = 0.01, who = "Captain Test" }, StrategyConfig)
+    for _, f in ipairs(live) do
+        local h = model:holding(system, f.faction)
+        local want = f.stations * Mind.stationRatio(f)
+        self:check(h and math.abs(h.stations - want) < 1e-9, "the live system's stations are the model's (faction %d: %.3f, want %.3f)",
+            f.faction, h and h.stations or -1, want)
+    end
+    self:check(model:relation(a, b).tension > tension or model:relation(a, b).tension >= 1, "losses raise the pair's tension")
+    self:check(model.factions[a].treasury > treasury, "trade earns the treasury its tax")
+    local kinds = {}
+    for id = events + 1, #model.events do kinds[model.events[id].kind] = true end
+    self:check(kinds.battle and kinds.stationLost and kinds.deed, "a battle, a lost station and the player's deed are recorded")
+    self:check((model.player.standing[a] or 0) < 0, "the player's kill costs their standing")
+    local lines = Chronicle.lines(model, system.id, 5)
+    local told = table.concat(lines, " | ")
+    self:check(told:find("Captain Test", 1, true) ~= nil, "the chronicle tells the player's deed (%s)", told)
+    self:check(Chronicle.count(model, system.id) >= 3, "the chronicle indexes the system's events")
+    self:check(math.abs(state.carry - 0.01) < 1e-12 and state.ticks == 1, "the tick carries its years")
+
+    -- A year that grows a live holding: decisions out, the holding put back.
+    local liveA = live[1].faction == a and live[1] or live[2]
+    local grow = { name = "grow", step = function(_, m)
+        local h = m:holding(system, a)
+        if h then h.stations, h.fleet = h.stations + 3 * Mind.stationRatio(liveA), h.fleet + 4 * Mind.shipRatio(liveA) end
+    end }
+    -- The year alone with it: the other processes change holdings too.
+    local processes = model.processes
+    model.processes = { grow }
+    local before = model:holding(system, a).stations
+    local decisions = Mind.tick(model, state, { system = system.id, live = live, signals = Signals():fold(), years = 1 }, StrategyConfig)
+    model.processes = processes
+    local expand, fleet
+    for _, d in ipairs(decisions) do
+        if d.kind == "expand" and d.faction == a then expand = d end
+        if d.kind == "fleet" and d.faction == a then fleet = d end
+    end
+    self:check(expand and expand.count >= 3, "a year that grows the live holding decides stations (%s)", expand and expand.count or "none")
+    self:check(fleet and fleet.count >= 4, "and ships (%s)", fleet and fleet.count or "none")
+    self:check(math.abs(model:holding(system, a).stations - before) < 1e-9, "the live holding is put back after the year")
+end
+
+function StrategyModelTest:market()
+    local model = history(300, 100, 5)
+    local m = model.market
+    self:check(m and m.systems == 300 and #m.price == 300 * #Market.Goods, "the history keeps a market of every system's goods")
+    local inRange, prosperous = true, true
+    for i, p in ipairs(m.price) do
+        local g = Market.Goods[(i - 1) % #Market.Goods + 1]
+        if p < g.base * 0.25 - 1e-9 or p > g.base * 5 + 1e-9 or p ~= p then inRange = false end
+    end
+    for _, v in ipairs(m.prosperity) do
+        if v < 0 or v > 1 + 1e-9 or v ~= v then prosperous = false end
+    end
+    self:check(inRange, "prices stay within their range")
+    -- How each good's prices spread: the share of systems at the floor and at the ceiling.
+    local G = #Market.Goods
+    local spread = {}
+    for gi, g in ipairs(Market.Goods) do
+        local low, high, sum, mk, us = 0, 0, 0, 0, 0
+        for id = 1, m.systems do
+            local p = m.price[(id - 1) * G + gi]
+            if p <= g.base * 0.25 + 1e-6 then low = low + 1 end
+            if p >= g.base * 5 - 1e-6 then high = high + 1 end
+            sum = sum + p / g.base
+            mk, us = mk + m.made[(id - 1) * G + gi], us + m.used[(id - 1) * G + gi]
+        end
+        spread[#spread + 1] = string.format("%s %.0f%%/%.0f%% mean %.2f made/used %.2f", g.name, 100 * low / m.systems, 100 * high / m.systems, sum / m.systems, mk / math.max(us, 1e-9))
+        self.clamped = math.max(self.clamped or 0, (low + high) / m.systems)
+    end
+    Log.Info("StrategyModelTest: market at floor/ceiling: %s", table.concat(spread, "; "))
+    self:check(self.clamped <= 0.3, "every good is off its price limits in most systems (worst %.0f%% at a limit)", 100 * self.clamped)
+    self:check(prosperous, "prosperity is a share")
+    -- Two linked systems, one dear in food: food moves to it.
+    local a, b
+    for _, s in ipairs(model.systems) do
+        if #s.links > 0 then a, b = s.id, s.links[1] break end
+    end
+    local FOOD = 4
+    m.stock[(a - 1) * G + FOOD], m.price[(a - 1) * G + FOOD] = 1e6, Market.Goods[FOOD].base * 0.3
+    m.stock[(b - 1) * G + FOOD], m.price[(b - 1) * G + FOOD] = 0, Market.Goods[FOOD].base * 4
+    local process = model:process("market")
+    process:trade(model, m, 0.05)
+    self:check(m.stock[(b - 1) * G + FOOD] > 0 and m.stock[(a - 1) * G + FOOD] < 1e6, "trade carries a good from the cheap end to the dear one")
+    local goods = Market.of(model, a)
+    self:check(goods and #goods == G and goods[1].label == "Ore", "a system's goods read out for the map")
+end
+
+function StrategyModelTest:determinism()
+    local function run()
+        local model = history(200, 80, 3)
+        local sig = Signals()
+        local s = { system = 1, live = {}, signals = sig:fold(), years = 0.75 }
+        local state = { carry = 0, ticks = 0 }
+        for _ = 1, 4 do Mind.tick(model, state, s, StrategyConfig) end
+        local sum = 0
+        for _, p in ipairs(model.market.price) do sum = sum + p end
+        local treasury = 0
+        for _, f in ipairs(model.factions) do treasury = treasury + f.treasury end
+        return #model.events, sum, treasury, model.year
+    end
+    local e1, p1, t1, y1 = run()
+    local e2, p2, t2, y2 = run()
+    self:check(e1 == e2 and p1 == p2 and t1 == t2 and y1 == y2, "the same inputs give the same history (%d/%d events, %.6f/%.6f)", e1, e2, p1, p2)
+    self:check(y1 == 80 + 3, "four ticks of 0.75 years run three whole years (year %d)", y1)
+end
+
+function StrategyModelTest:performance()
+    for _, n in ipairs({ 500, 2000, 5000 }) do
+        local clock = os.clock()
+        local model = history(n, 30, 9)
+        local genS = os.clock() - clock
+        local market = model:process("market")
+        local ticks = 48
+        clock = os.clock()
+        for _ = 1, ticks do market:step(model, 1 / 48) end
+        local tickMs = (os.clock() - clock) * 1000 / ticks
+        clock = os.clock()
+        for _ = 1, 3 do Mind.year(model) end
+        local yearMs = (os.clock() - clock) * 1000 / 3
+        local alive = 0
+        for _, f in ipairs(model.factions) do if f.alive then alive = alive + 1 end end
+        Log.Info("StrategyModelTest: %d systems (%d factions alive): 30 years in %.2f s; a market tick %.2f ms, a year %.1f ms",
+            n, alive, genS, tickMs, yearMs)
+        if n == 5000 then
+            self:check(tickMs <= MARKET_TICK_MS_5K, "a market tick at 5,000 systems within %d ms (%.2f)", MARKET_TICK_MS_5K, tickMs)
+            self:check(yearMs <= YEAR_MS_5K, "a year at 5,000 systems within %d ms (%.1f)", YEAR_MS_5K, yearMs)
+        end
+    end
+end
+
+function StrategyModelTest:onInit()
+    self.passed, self.failed = 0, 0
+    for _, part in ipairs({ "signals", "rules", "market", "determinism", "performance" }) do
+        local ok, err = pcall(self[part], self)
+        self:check(ok, "%s ran (%s)", part, tostring(err))
+    end
+    Log.Info("StrategyModelTest: %d checks passed, %d failed", self.passed, self.failed)
+    self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+return StrategyModelTest

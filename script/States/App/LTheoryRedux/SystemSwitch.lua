@@ -33,6 +33,7 @@ local WeatherSystem = require('Modules.Weather.Systems.WeatherSystem')
 local MissionComponent = require('Modules.Missions').Components.Mission
 local Discovery = require('Modules.Discovery')
 local WarFrontSystem = require('Modules.Factions.Systems.WarFrontSystem')
+local LiveHistorySystem = require('Modules.Strategy.Systems.LiveHistorySystem')
 local PlayerAssets = require('Modules.Player.Managers.PlayerAssets')
 local SaveGame = require('Core.Save.SaveGame')
 local GateManager = require('Modules.Travel.Managers.GateManager')
@@ -424,6 +425,8 @@ return function(LimitTheoryRedux)
         local rbCmp = self.playerShip:get(PhysicsComponents.RigidBody)
         local body = rbCmp and rbCmp:getRigidBody()
         if body then body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0)) end
+        -- The system's last facts go into the history before its stations and ships go.
+        LiveHistorySystem:leave()
 
         self:destroyScene(true)
         -- The old sky is kept, unseen, until the new system has its own: its maps light the ship in
@@ -530,6 +533,8 @@ return function(LimitTheoryRedux)
             self.gates = GateManager:materialize(self, self.galaxySystem, last and last.model)
         end
         WarFrontSystem:enter(self)
+        -- The system's live factions, linked to the history's (`LiveHistorySystem`).
+        LiveHistorySystem:enter(self)
     end
 
     --- The point at the edge of the system the player is in (`galaxySystem`), toward the galaxy's

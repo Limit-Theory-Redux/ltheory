@@ -34,6 +34,7 @@ function CivEconomyProcess:step(model, years)
     local rates = model.rates
     local growth = math.min(1, rates.popGrowth * years)
     local anyWar = next(model.activeWars) ~= nil
+    local prosperity = model.market and model.market.prosperity
     for _, s in ipairs(model.systems) do
         for _, h in ipairs(s.holdings) do
             local faction = model.factions[h.faction]
@@ -41,7 +42,10 @@ function CivEconomyProcess:step(model, years)
                 local supported = h.stations * rates.popPerStation * s.habitability
                 local manned = math.min(1, h.pop / math.max(supported * 0.5, 1e-6))
                 local war = anyWar and faction.wars > 0 and threatened(model, s, h.faction)
-                local output = (rates.eraOutput ^ (faction.era - 1)) * manned * (war and self.warOutput or 1) * years
+                -- What the market gave the system of what it needed (`CivMarketProcess`): a lean year
+                -- costs a little output, a full one adds a little.
+                local fed = prosperity and math.max(0.85, math.min(1.03, 0.85 + 0.15 * prosperity[s.id])) or 1
+                local output = (rates.eraOutput ^ (faction.era - 1)) * manned * (war and self.warOutput or 1) * fed * years
                 s.credits = s.credits + h.stations * rates.stationNet * output
                 faction.treasury = faction.treasury + h.stations * rates.stationTax * output
                 -- People grow toward what the stations support, and leave when there is less.

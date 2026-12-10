@@ -8,6 +8,9 @@ local Economy = require("Modules.Economy.Components")
 local Items = require("Shared.Registries.Items")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
+local Market = require("Shared.History.Civ.MarketProcess")
+local Chronicle = require("Shared.History.Chronicle")
+local Narrator = require("Shared.History.Narrator")
 
 -- The map's overview of the system it shows (doc/script/map.md), in the selection panel's place
 -- while nothing is selected: its star and bodies, who holds it, its economy and security, what it is
@@ -23,6 +26,8 @@ local C, F = MapStyle.Color, MapStyle.Font
 local MAX_HOLDERS = 4
 -- Ore kinds shown at most.
 local MAX_ORES = 4
+-- The market's goods shown, and the chronicle's lines.
+local MAX_GOODS, MAX_CHRONICLE = 3, 3
 
 -- The stances of the traffic, in the order its bar shows them, with their colours (the panel's).
 local STANCES = {
@@ -159,6 +164,14 @@ local function infoOf(overlay)
 end
 
 -- Drawing ------------------------------------------------------------------------------------------
+
+---A line cut to what fits `w` px at `size` (with an ellipsis).
+local function fit(text, w, size)
+    local per = size * 0.52 * MapStyle.scale
+    local most = math.floor(w / per)
+    if #text <= most then return text end
+    return text:sub(1, math.max(1, most - 3)) .. "..."
+end
 
 ---A section's head: its name in small capitals over a faint rule. Returns the y under it.
 local function section(x, y, w, name)
@@ -314,6 +327,34 @@ local function sectionsOf(view, info)
     end
     if not any then traffic[#traffic + 1] = { "text", "No ships in contact" } end
     sections[#sections + 1] = { "TRAFFIC  ·  IN CONTACT", traffic }
+
+    -- The history's market here (`CivMarketProcess`): the goods furthest from their usual price.
+    local goods = d.model and here and d.count > 0 and Market.of(d.model, here)
+    if goods then
+        table.sort(goods, function(a, b)
+            local da, db = math.abs(math.log(a.price / a.base)), math.abs(math.log(b.price / b.base))
+            if da ~= db then return da > db end
+            return a.name < b.name
+        end)
+        local market = {}
+        for i = 1, math.min(MAX_GOODS, #goods) do
+            local g = goods[i]
+            local ratio = g.price / g.base
+            local word = ratio >= 1.25 and "Scarce" or (ratio <= 0.8 and "Plentiful" or "Steady")
+            local c = ratio >= 1.25 and C.DownInk or (ratio <= 0.8 and C.UpInk or nil)
+            market[#market + 1] = { "row", g.label, string.format("%s · %d cr", word, math.floor(g.price + 0.5)), c }
+        end
+        sections[#sections + 1] = { "MARKET", market }
+    end
+    -- Its chronicle: what the history, and the live game since, recorded here.
+    if d.model and here and d.count > 0 and Chronicle.count(d.model, here) > 0 then
+        local lines = {}
+        for _, e in ipairs(Chronicle.events(d.model, here, MAX_CHRONICLE)) do
+            local text = Narrator.line(d.model, e):gsub("^Year (%d+): ", "%1  ")
+            lines[#lines + 1] = { "text", text }
+        end
+        sections[#sections + 1] = { "CHRONICLE", lines }
+    end
     return sections, civ
 end
 
@@ -354,7 +395,7 @@ function MapSystemInfo.draw(overlay, x, y, w, measure)
             elseif kind == "bar" then
                 bar(ix, ly, iw, rowH, r[2], r[3], r[4], r[5])
             elseif kind == "text" then
-                MapStyle.text(r[2], 12, ix, ly, iw, rowH, C.Ink3, 1, F.Italic)
+                MapStyle.text(fit(r[2], iw, 12), 12, ix, ly, iw, rowH, C.Ink3, 1, F.Italic)
             elseif kind == "traffic" then
                 trafficBar(ix, ly + 4 * k, iw, info)
                 ly = ly + 14 * k - rowH

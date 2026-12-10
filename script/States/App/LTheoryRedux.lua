@@ -1055,6 +1055,8 @@ function LimitTheoryRedux:destroyScene(keepShip)
     -- What systems keep about the old world's stations and ships
     require('Modules.Factions.Systems.ThreatSystem'):clear()
     require('Modules.Factions.Systems.WarFrontSystem'):clear()
+    -- The game ends: the live history lets go of it (a jump keeps it, `leaveSystem`).
+    if not keepShip then require('Modules.Strategy.Systems.LiveHistorySystem'):clear() end
     -- Beams, projectiles and effect lights, before the ships they came from
     if self.weaponCombat then
         self.weaponCombat:clear()
