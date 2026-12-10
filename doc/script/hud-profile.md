@@ -56,11 +56,11 @@ The tab's Reset goes back to Limited.
   another preset after that starts the profile over from it.
 - **No file:** the picked preset is used. Leaving Settings, or Save, writes the
   file.
-- **A broken file** (not TOML, another format, a version newer than the game's,
-  no usable mode): a warning is logged and the picked preset is used. On the
-  next save its text goes to `hud_backup.toml` before the file is replaced. A
-  file that can't be read as text is never replaced: move it away to save the
-  HUD again.
+- **A broken file** (not TOML, another format, no usable mode): a warning is
+  logged and the picked preset is used. On the next save its text goes to
+  `hud_backup.toml` before the file is replaced. A file that can't be read as
+  text, or that a newer game made (a version newer than the game's), is used
+  the same way but never replaced: move it away to save the HUD again.
 - **Elements the game doesn't know** are left out with a warning. Numbers are
   kept within their ranges.
 

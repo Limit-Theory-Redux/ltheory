@@ -9,7 +9,7 @@ checks the TOML it's written in.
 - The profile in use: hud.toml wins over user.ini's pick when it's read, a
   later pick starts over, a missing file gets written, a broken one is
   replaced by the picked preset with its text kept in a backup, and one that
-  isn't text is never replaced.
+  isn't text or that a newer game made is never replaced.
   These use a scratch file next to user.ini (`hud_test.toml`), removed again.
 
 Logs "HudProfileTest: N checks passed, M failed"; a failure ends with an error
@@ -130,6 +130,14 @@ function HudProfileTest:onInit()
     local file = assert(io.open(scratch, "rb"))
     check(file:read("*a") == notText, "not text: never replaced")
     file:close()
+
+    local newerText = 'format = "ltr-hud-profile"\nversion = 99\n'
+    writeText(scratch, newerText)
+    os.remove(backup)
+    HudProfile.reload()
+    check(HudProfile.current().preset == "full", "newer: the picked preset")
+    HudProfile.save()
+    check(readText(scratch) == newerText and readText(backup) == nil, "newer: never replaced, no backup")
 
     os.remove(scratch)
     os.remove(backup)
