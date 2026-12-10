@@ -48,7 +48,15 @@ function DiscoveryRenderSystem:listen()
         self.cards[#self.cards + 1] = { eyebrow = "SYSTEM SCAN", title = string.format("%d new signal%s", e.found,
             e.found == 1 and "" or "s"), text = self:countsText() or "" }
     end)
-    self.unsubscribe = function() offDiscovered() offExamined() offScanned() end
+    -- A war front's strike wing coming through its gate (`WarFrontSystem`).
+    local offWar = WorldEvents:subscribe("WarStrike", function(e)
+        local Factions = require("Modules.Factions.Components")
+        local faction = e.attacker:get(Factions.Faction)
+        local name = e.target:get(require("Modules.Core.Components.NameComponent"))
+        self.cards[#self.cards + 1] = { eyebrow = "WAR FRONT", title = string.format("%s %s", faction and faction:getName() or "Enemy", e.wave:lower()),
+            text = string.format("%d ships through the gate, attacking %s", e.ships, name and name:getName() or "a station") }
+    end)
+    self.unsubscribe = function() offDiscovered() offExamined() offScanned() offWar() end
 end
 
 ---Forgets the cards and stops listening (the game ended).
