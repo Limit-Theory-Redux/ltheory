@@ -7,6 +7,7 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local ProjectComponent = require("Modules.Projects.Components.ProjectComponent")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 local ProjectDefs = require("Shared.Definitions.ProjectDefs")
+local BattleGroups = require("Shared.Definitions.BattleGroupDefs")
 
 -- Design: doc/script/projects.md
 
@@ -57,8 +58,8 @@ ProjectMethods.orderWaitS = 300
 
 ---What buys ships for projects (the spawner, which knows the shipyards): `estimate(role)` the price
 ---of one, `count(ownerId, role)` the owner's ships of the role, `order(project, data)` buys one out of
----the project's escrow and spawns it, returning true when it did, `ready()` whether a hull is on hand,
----`parts()` a shipyard and the parts `{ item, count }` one hull takes there.
+---the project's escrow and spawns it, returning true when it did, `ready(role)` whether the hulls one
+---takes are on hand, `parts(role)` a shipyard and the parts `{ item, count }` those hulls take there.
 ---@type table|nil
 local shipyard = nil
 
@@ -252,7 +253,7 @@ local Methods = {
                 data.note = "ship built"
                 ProjectManager:finish(project, "done")
             elseif MarketplaceSystem:now() - data.orderSince > ProjectMethods.orderWaitS and shipyard.parts
-                and shipyard.parts() ~= nil then
+                and shipyard.parts(data.target.role) ~= nil then
                 -- No hull to be had soon: its parts are supplied instead.
                 ProjectMethods.giveUpMethod(data)
             else
@@ -264,9 +265,11 @@ local Methods = {
     -- hull's worth), funded out of the escrow; once the shipyard has a hull on hand the parts' projects
     -- end (their escrow back) and the hull is bought.
     SupplyParts = {
-        usable = function() return shipyard ~= nil and shipyard.parts ~= nil and shipyard.parts() ~= nil end,
+        usable = function(data)
+            return shipyard ~= nil and shipyard.parts ~= nil and shipyard.parts(data.target.role) ~= nil
+        end,
         start = function(project, data)
-            local yard, parts = shipyard.parts()
+            local yard, parts = shipyard.parts(data.target.role)
             local inventory = yard:get(Economy.Inventory)
             for _, part in ipairs(parts) do
                 local have = inventory and InventoryManager:count(inventory, part.item) or 0
@@ -278,7 +281,7 @@ local Methods = {
             data.note = string.format("supplying %d parts to %s", #parts, tostring(yard))
         end,
         step = function(project, data)
-            if not shipyard.ready() then return end
+            if not shipyard.ready(data.target.role) then return end
             for _, childId in ipairs(data.children) do
                 local child = alive(childId)
                 local childData = child and child:get(ProjectComponent)
@@ -311,6 +314,42 @@ local Methods = {
                 ProjectManager:create({ kind = "BuildShip", ownerId = data.ownerId, parentId = project.id,
                     fundFromOwner = true, budget = math.ceil(shipyard.estimate(t.role) * 1.1),
                     target = { role = t.role }, failIf = { "After", time = now + ProjectMethods.orderGiveUpS } })
+            end
+        end,
+    },
+    -- BattleGroup: each step counts the ships assigned to the group by kind, assigns the owner's free
+    -- ships of a kind it is short of (`muster`), and orders one ship at a time of the first kind still
+    -- short, as Fleet does, funded from the owner. Its ships take no contracts: their captains guard
+    -- the station for it (`EconomyAgentSystem:groupPost`).
+    MusterGroup = {
+        usable = function(data) return shipyard ~= nil and BattleGroups[data.target.group or ""] ~= nil end,
+        start = function(project, data) data.nextOrderAt = 0 end,
+        step = function(project, data)
+            if not alive(data.target.station) then
+                data.note = "its station is gone"
+                return ProjectManager:finish(project, "failed")
+            end
+            local def = BattleGroups[data.target.group]
+            local have = ProjectMethods.muster(project, data, def)
+            local building = 0
+            for _, childId in ipairs(data.children) do
+                local child = alive(childId)
+                local childData = child and child:get(ProjectComponent)
+                if childData and childData:isOpen() then building = building + 1 end
+            end
+            local parts, short = {}, nil
+            for _, ships in ipairs(def.ships) do
+                local n = have[ships.kind] or 0
+                parts[#parts + 1] = string.format("%d/%d %s", n, ships.count, ships.kind)
+                if n < ships.count and not short then short = ships.kind end
+            end
+            data.note = table.concat(parts, ", ") .. (building > 0 and ", 1 on order" or "")
+            local now = MarketplaceSystem:now()
+            if short and building == 0 and now >= (data.nextOrderAt or 0) then
+                data.nextOrderAt = now + ProjectMethods.orderEveryS
+                ProjectManager:create({ kind = "BuildShip", ownerId = data.ownerId, parentId = project.id,
+                    fundFromOwner = true, budget = math.ceil(shipyard.estimate(short) * 1.1),
+                    target = { role = short }, failIf = { "After", time = now + ProjectMethods.orderGiveUpS } })
             end
         end,
     },
@@ -595,6 +634,53 @@ function ProjectMethods.childEnded(parent, data, child, status)
     -- A part not supplied in time: the shipyard may still build the hull from what it has.
     if data.method == "SupplyParts" then return end
     if status == "failed" then ProjectMethods.giveUpMethod(data) end
+end
+
+---The ship of a captain's agent: its post (the ship it commands).
+---@param commander Entity
+---@return Entity|nil
+local function shipOf(commander)
+    local ship = require("Modules.People.Managers.PeopleManager"):postOf(commander)
+    return ship and Registry:hasEntity(ship) and ship or nil
+end
+
+---Counts a battle group's ships by kind (the owner's ships whose captains are assigned to it) and
+---assigns the owner's free ships (assigned to no open project) of the kinds it is short of. One pass
+---over the captains, at the project's own pace.
+---@param project Entity
+---@param data ProjectComponent
+---@param def BattleGroupDefinition
+---@return table<string, integer> have Its ships by kind, after mustering
+function ProjectMethods.muster(project, data, def)
+    local wanted = {}
+    for _, ships in ipairs(def.ships) do wanted[ships.kind] = ships.count end
+    local have, free = {}, {}
+    for commander, agent in Registry:view(Economy.EconomyAgent) do
+        local ship = shipOf(commander)
+        local kind = ship and agent.kind
+        if kind and wanted[kind] and ProjectMethods.ownerIdOf(ship) == data.ownerId then
+            if agent.projectId == project.id then
+                have[kind] = (have[kind] or 0) + 1
+            else
+                local other = alive(agent.projectId)
+                local otherData = other and other:get(ProjectComponent)
+                if not (otherData and otherData:isOpen()) then
+                    free[kind] = free[kind] or {}
+                    free[kind][#free[kind] + 1] = { agent = agent, shipId = ship.id }
+                end
+            end
+        end
+    end
+    for kind, count in pairs(wanted) do
+        local list = free[kind] or {}
+        -- The same captains first each time (the order of the registry's view is not).
+        table.sort(list, function(a, b) return a.shipId < b.shipId end)
+        for i = 1, math.min(#list, count - (have[kind] or 0)) do
+            list[i].agent.projectId = project.id
+            have[kind] = (have[kind] or 0) + 1
+        end
+    end
+    return have
 end
 
 ---The open security contracts (patrols, sweeps, escorts), keyed by what their jobs claim
