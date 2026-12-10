@@ -110,9 +110,10 @@ HudElement.SHOWS = {}
 for i, choice in ipairs(SHOW_CHOICES) do HudElement.SHOWS[i] = choice.value end
 -- Seconds a popup takes to fade in, and to fade out after the popup time
 HudElement.FADE_IN, HudElement.FADE_OUT = 0.25, 1.2
--- What a place, a size, a text size and an opacity can be, as hud.toml keeps them
+-- What a place, a size, a text size and an opacity can be, as hud.toml keeps them;
+-- opacity starts at 0.1, so only an element's show hides it
 HudElement.LIMITS = {
-    x = { -1920, 3840 }, y = { -1080, 2160 }, size = { 0.25, 4 }, text = { 0.25, 4 }, opacity = { 0, 1 },
+    x = { -1920, 3840 }, y = { -1080, 2160 }, size = { 0.25, 4 }, text = { 0.25, 4 }, opacity = { 0.1, 1 },
 }
 
 local ANCHOR_CHOICES = { "tl", "tc", "tr", "ml", "mc", "mr", "bl", "bc", "br", "ret" }

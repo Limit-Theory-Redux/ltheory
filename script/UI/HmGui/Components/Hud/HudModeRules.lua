@@ -5,7 +5,8 @@
 -- A mode picked by hand (the quick switcher) holds while the rules are on, as
 -- the profile's `pickHolds` says: until the rules would pick another mode
 -- than they did when it was picked ("situation"), or until Auto is picked
--- ("auto"). Picking Auto hands the mode back to the rules at once.
+-- ("auto"). Picking Auto hands the mode back to the rules at once, and
+-- deleting the mode picked drops the pick at the next update.
 --
 --   local rules = HudModeRules.new()
 --   if rules:update(HudFeeds) then showName(HudProfile.modeInUse()) end -- each frame
@@ -20,6 +21,16 @@ local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
 local HudRules = require("UI.HmGui.Components.Hud.HudRules")
 
 local HudModeRules = {}
+
+--- Starts `runner` over when `rules` isn't the list its memory is for (edited,
+--- a reset, a new preset), and drops its pick by hand when that mode is gone.
+local function forgetStale(runner, rules)
+    if rules ~= runner.rulesRef then
+        if runner.rulesRef then runner:reset() end
+        runner.rulesRef = rules
+    end
+    if runner.manual and not HudProfile.mode(runner.manual.mode) then runner.manual = nil end
+end
 
 --- A new runner for HudProfile's rules.
 function HudModeRules.new()
@@ -70,10 +81,7 @@ function HudModeRules.new()
         self.lastMode = inUse
 
         local rules = HudProfile.rules()
-        if rules ~= self.rulesRef then -- other rules (edited, a reset, a new preset): start over
-            if self.rulesRef then self:reset() end
-            self.rulesRef = rules
-        end
+        forgetStale(self, rules)
         if not self:on() then
             self.manual, self.rulesMode, self.rule = nil, nil, nil
             return false

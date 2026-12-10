@@ -160,8 +160,8 @@ hud:update(HudFeeds.sensor, dt)
 ```
 
 Each of its parts is a HUD element (see [HUD elements](hud-elements.md)) and
-shows as the [HUD profile](hud-profile.md) says, at the place it gives. In the
-Limited preset the radar, the target panel and the contacts in view pop up
+shows as the [HUD profile](hud-profile.md) says, at the place it gives. Only the
+Sensor Testbed scenario hosts it so far. In the Limited preset the radar, the target panel and the contacts in view pop up
 with news (something heard or known better, a new target, a scan, a pulse),
 and the radar shows while it's focused.
 

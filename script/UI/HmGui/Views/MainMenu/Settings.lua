@@ -565,8 +565,11 @@ local function back()
 end
 
 --- Back from the screen (the Back button; in game also Escape): leaves it, or
---- first asks about unsaved changes. With the question open, closes it.
+--- first asks about unsaved changes. With the question open, closes it. While
+--- the HUD layout editor is open it does nothing: the editor takes that
+--- Escape as it draws, later in the frame.
 function SettingsView:back()
+    if HudLayoutEditor.isOpen() then return end
     if confirmBack then
         confirmBack = false
     else
