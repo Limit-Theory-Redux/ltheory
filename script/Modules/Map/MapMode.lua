@@ -19,6 +19,8 @@
 --   regions(data)            named areas drawn across their systems: { { key, label, ids }, ... }
 --   keyInfo(data, key)       the panel for a filtered key: { title, note, lines }
 --   info(data, id)           lines for a selected system's panel: { { label, value }, ... }
+--   exploration              (a flag) every known system's exploration ring at full strength; else
+--                            only the visited and charted systems', faint
 
 ---@class MapModeDef
 ---@field name string
@@ -33,6 +35,7 @@
 ---@field bodyMatches fun(data: MapData, entry: table, key: any): boolean|nil
 ---@field regions fun(data: MapData): table[]|nil
 ---@field keyInfo fun(data: MapData, key: any): table|nil
+---@field exploration boolean|nil Every known system's exploration ring at full strength (`MapBuffer`)
 
 ---@class MapMode: MapModeDef
 local MapMode = Class("MapMode", function(self, def)
