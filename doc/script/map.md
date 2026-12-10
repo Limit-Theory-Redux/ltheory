@@ -229,7 +229,7 @@ it and its controls rest:
 |---|---|---|---|
 | Ship | I | the ship's condition and flight, its hold (an item a row: drop or vent a unit or all of it) and its loadout | `Screens/ShipScreen.lua` |
 | Map | M | the galaxy and system map | `MapOverlay` |
-| Strategy | K | the player's assets, the system's factions (their stations, ships, stance toward the player and wars) and its war fronts: the place for fleets and orders as the command layer grows | `Screens/StrategyScreen.lua` |
+| Command | K | the same map turned to what the player commands: its own modes (below), Hologram and Overlay only, the Assets panel open | `MapOverlay`, `Modules/Map/Command/` |
 | Missions | Y | the active missions (track, drop) and those that ended | `Screens/MissionsScreen.lua` |
 | Codex | L | what the player knows, by kind and level, the galaxy's systems known and the latest discoveries, the first ones marked | `Screens/CodexScreen.lua` |
 
@@ -238,6 +238,27 @@ from its own. Q and E step through the tabs. Escape opens the pause menu over an
 the pause menu goes back to it. A screen is drawn immediately, its buttons in the overlay's list
 like the map's own (`Screens/ScreenKit.lua` has the pieces). On the map tab, the modes are a rail
 down the left side, the Missions and Assets panels beside it.
+
+### Command
+
+Command is the map with another set of modes (`Modules/Map/Command/`, `MapView:useModeSet`, picked by
+the tab's `modes`): the same camera, galaxy to system, the same panels, but every mode about the
+player's assets, in the tab's amber. Each set keeps the mode it showed last, and a filter is dropped
+on the switch (the legends differ). Command offers the Hologram and Overlay views, not Rendered; it
+opens the Assets panel, and leaving it gives back the view and the panel as they were.
+
+| Mode | In the player's system | Legend | Panel | At the galaxy |
+|---|---|---|---|---|
+| Assets | the player's ship, fleet and stations in amber, the rest stepped back; each asset ringed, an armed one with its weapons' reach, a working one with its leg now | assets by standing orders | orders, what it does, hull, cargo, earnings | the system the player is in |
+| Sensors | round each asset the ranges at which its array hears, classes and identifies a frigate; every other ship and station by how well the best asset senses it | ships by tier (unseen, heard, classed, identified) | an asset's array and ranges; another's tier and who senses it | the system the player is in |
+| Heat | every ship from cold to white hot; round each asset how far a heat sensor hears it now, and how far anyone hears its power draw | ships by heat (cold, warm, hot) | heat, and how far it is heard | the system the player is in |
+| Threat | hostiles and their weapons' reach, a line from each to what it fights, danger hotspots, war fronts' gates, assets at risk ringed red | assets at risk, hostiles, danger zones, fronts | an asset's danger and attackers; a hostile's reach and target | Security's |
+| Logistics | the fleet's legs by job, the stations it works with, each asset's ring as bright as its hold is full | the fleet by job | job, goods, margin, hold, earnings | Economy's |
+
+The sensor and heat figures are the sensor model's (`Modules/Sensors/SensorModel.lua`) for stand-in
+inputs (`Command/CommandMarks.lua`): no ship carries a live sensor in play yet, so a sensor is its
+hull's preset by size, a power draw its hull's, and a ship's heat steps up while its travel drive or
+weapons are on or it speeds up or slows down hard, and cools otherwise, as the model heats a ship.
 
 Dropping cargo puts it in a canister thrown clear of the ship (`CanisterSystem`, doc/script/player.md);
 venting it destroys it, and venting all of an item asks for a second click.
@@ -265,7 +286,7 @@ again when the map scans its bodies, not every frame.
 | Input | What |
 |---|---|
 | M | open and close the map (the game menu's Map tab) |
-| I, K, Y, L | the game menu's Ship, Strategy, Missions and Codex tabs |
+| I, K, Y, L | the game menu's Ship, Command, Missions and Codex tabs |
 | Q / E, or the tab bar | the game menu's previous and next tab |
 | scroll | zoom, towards the focus (down to just outside the body the view follows) |
 | right drag | turn and tilt |

@@ -1639,9 +1639,9 @@ function LimitTheoryRedux:toggleMenu(key)
     end
 end
 
---- K: the Strategy tab (the player's assets, the factions and their wars).
+--- K: the Command tab (the map of what the player commands).
 function LimitTheoryRedux:toggleAssets()
-    self:toggleMenu("strategy")
+    self:toggleMenu("command")
 end
 
 --- Y: the Missions tab.

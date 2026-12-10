@@ -273,7 +273,7 @@ return function(MapView)
 
         if keys then
             if MapActions.ToggleScale:isPressed() then self:toggleScale() end
-            if MapActions.View:isPressed() then self:setView(self.view % #VIEWS + 1) end
+            if MapActions.View:isPressed() then self:nextView() end
             if MapActions.Flat:isPressed() then self:setFlat(not self.flat) end
             if MapActions.PrevMode:isPressed() then GameMenu.step(-1) end
             if MapActions.NextMode:isPressed() then GameMenu.step(1) end

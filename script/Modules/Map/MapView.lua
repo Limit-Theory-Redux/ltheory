@@ -20,6 +20,8 @@ local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem"
 local GalaxyRoute = require("Modules.Travel.Managers.GalaxyRoute")
 local MapRenderer = require("Modules.Map.Render.MapRenderer")
 local Modes = require("Modules.Map.Modes")
+local CommandModes = require("Modules.Map.Command")
+local GameMenu = require("Modules.Map.GameMenu")
 local MapStyle = require("Modules.Map.MapStyle")
 local MapOverlay = require("Modules.Map.MapOverlay")
 local CameraEntity = require("Modules.Cameras.Entities").Camera
@@ -131,6 +133,10 @@ local MapView = Class("MapView", function(self, options)
     self.camera = MapCamera()
     self.modes = Modes
     self.mode = (options.model and options.galaxy) and 2 or 1
+    -- The sets of modes the game menu's map tabs show (`GameMenu` tab `modes`): the Map's world
+    -- knowledge and Command's own assets, each keeping the mode it showed last.
+    self.modeSets = { map = { modes = Modes, mode = self.mode }, command = { modes = CommandModes, mode = 1 } }
+    self.modeSet = "map"
     -- Its text and controls: labels, panels, the mode bar, the legend.
     self.overlay = MapOverlay(self)
     self.view = 1
@@ -167,8 +173,9 @@ end
 
 ---Opens the map on the player's system, framing it.
 function MapView:open()
-    -- What the modes cached of the system's ships (their weapons' reach) is made again.
+    -- What the modes cached of the system's ships (their weapons' reach, their heat) is made again.
     require("Modules.Map.Modes.SystemMarks").reset()
+    require("Modules.Map.Command.CommandMarks").reset()
     self.isOpen = true
     self.labelsDirty = true
     self:renderer()
@@ -208,9 +215,53 @@ function MapView:destroy()
     self.cameraEntity = nil
 end
 
----Sets the view (1 hologram, 2 overlay, 3 rendered).
+-- The views each set of modes offers: Command is a hologram over the scene at most, never the scene.
+local SET_VIEWS = { map = { 1, 2, 3 }, command = { 1, 2 } }
+
+---The views (indices into `VIEWS`) the shown set of modes offers.
+---@return integer[]
+function MapView:views()
+    return SET_VIEWS[self.modeSet] or SET_VIEWS.map
+end
+
+---Sets the view (1 hologram, 2 overlay, 3 rendered), when the shown set of modes offers it.
 function MapView:setView(index)
-    self.view = Math.Clamp(index, 1, #VIEWS)
+    for _, i in ipairs(self:views()) do
+        if i == index then self.view = index end
+    end
+end
+
+---The next view the shown set of modes offers, round.
+function MapView:nextView()
+    local views = self:views()
+    for k, i in ipairs(views) do
+        if i == self.view then return self:setView(views[k % #views + 1]) end
+    end
+    self:setView(views[1])
+end
+
+---Shows the set of modes `name` ("map" or "command"), at the mode it showed last; a filter is its
+---legend's and goes. Command opens on the hologram and its assets list; leaving it gives back the view
+---and the list as they were.
+---@param name string
+function MapView:useModeSet(name)
+    if name == self.modeSet or not self.modeSets[name] then return end
+    self.modeSets[self.modeSet].mode = self.mode
+    local set = self.modeSets[name]
+    self.modeSet, self.modes, self.mode = name, set.modes, set.mode
+    self.filter.key = nil
+    if name == "command" then
+        self.viewOutside, self.assetsOutside = self.view, self.overlay.assetsOpen
+        local allowed = false
+        for _, i in ipairs(self:views()) do allowed = allowed or i == self.view end
+        if not allowed then self.view = 1 end
+        self.overlay.assetsOpen = true
+    else
+        if self.viewOutside then self.view = self.viewOutside end
+        if self.assetsOutside ~= nil then self.overlay.assetsOpen = self.assetsOutside end
+        self.viewOutside, self.assetsOutside = nil, nil
+    end
+    if self.data.count > 0 then self.stylesDirty = "fade" end
 end
 
 ---How much of the rendered scene shows under the map now (0: none, the hologram alone).
@@ -947,6 +998,8 @@ end
 function MapView:prepare(dt)
     if not self.isOpen then return end
     self.time = self.time + dt
+    -- The game menu's tab picks the set of modes: the Map's or Command's.
+    self:useModeSet(GameMenu.modeSet())
     local r = self:renderer()
     self.rescanIn = (self.rescanIn or 0) - dt
     -- What the player knows changed: the system's bodies and the galaxy's styles again.

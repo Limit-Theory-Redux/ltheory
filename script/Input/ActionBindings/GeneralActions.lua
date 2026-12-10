@@ -49,7 +49,7 @@ local GeneralActions = {
 
     ---@type ActionBinding
     Assets = ActionBinding({
-        label = "Menu: Strategy (your assets, factions, wars)", group = "Map",
+        label = "Menu: Command (your assets, sensors, threats, logistics)", group = "Map",
         keyboard = { Control.Single(Button.KeyboardK) },
     }),
 

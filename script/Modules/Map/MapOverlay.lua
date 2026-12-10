@@ -267,6 +267,24 @@ function MapOverlay:draw(w, h)
         12, 0, h - 26 * k, w, 18 * k, C.Ink3, 0.9, F.Regular, 0.5)
 end
 
+---Words of `text` in lines no wider than `w` pixels at `size` (an estimate from the size: the map's
+---faces run about half their size a character).
+---@return string[]
+local function wrapText(text, size, w)
+    local perLine = math.max(8, math.floor(w / (size * 0.52 * MapStyle.scale)))
+    local lines, line = {}, ""
+    for word in text:gmatch("%S+") do
+        if line ~= "" and #line + 1 + #word > perLine then
+            lines[#lines + 1] = line
+            line = word
+        else
+            line = line == "" and word or (line .. " " .. word)
+        end
+    end
+    if line ~= "" then lines[#lines + 1] = line end
+    return lines
+end
+
 ---The map's modes, a rail of buttons down the left side under the title (1-6 choose one), its
 ---hint under it; and the views and 2D or 3D at the top right. Returns the rail's width with its gap.
 ---@return number
@@ -277,38 +295,48 @@ function MapOverlay:drawModeBar(w)
     local bw, bh, gap = math.floor(132 * k), math.floor(28 * k), math.floor(4 * k)
     local x0, y0 = math.floor(20 * k), math.floor(96 * k)
     local mp = Input:mouse():position()
-    MapStyle.text("MODE", 10, x0, y0 - 18 * k, bw, 16 * k, C.Ink3, 1, F.Semibold)
+    -- The shown tab's accent: the Map's cyan, Command's amber.
+    local accent, selected = GameMenu.accent(), GameMenu.selectedLook()
+    MapStyle.text(view.modeSet == "command" and "COMMAND" or "MODE", 10, x0, y0 - 18 * k, bw, 16 * k, C.Ink3, 1, F.Semibold)
     for i, m in ipairs(modes) do
         local y = y0 + (i - 1) * (bh + gap)
         local active = i == view.mode
         local over = mp.x >= x0 and mp.x <= x0 + bw and mp.y >= y and mp.y <= y + bh
-        local look = active and MapStyle.Button.Selected or MapStyle.Button.Plain
+        local look = active and selected or MapStyle.Button.Plain
         DrawEx.SimpleRect(x0, y, bw, bh, MapStyle.color(C.Void, 0.75))
         MapStyle.button(x0, y, bw, bh, m.name:upper(), look, over, 11)
-        MapStyle.text(tostring(i), 11, x0 + 8 * k, y, 14 * k, bh, active and C.Cyan or C.Ink3, 1, F.Number)
-        if active then DrawEx.SimpleRect(x0, y + 1, 2 * k, bh - 2, MapStyle.color(C.Cyan)) end
+        MapStyle.text(tostring(i), 11, x0 + 8 * k, y, 14 * k, bh, active and accent or C.Ink3, 1, F.Number)
+        if active then DrawEx.SimpleRect(x0, y + 1, 2 * k, bh - 2, MapStyle.color(accent)) end
         self.ui.buttons[#self.ui.buttons + 1] = { x = x0, y = y, w = bw, h = bh, action = function() view:setMode(i) end }
     end
     local railH = #modes * (bh + gap) - gap
     local mode = modes[view.mode]
+    -- The hint under the rail, as wide as the rail where a panel opens beside it (the Assets panel).
+    local hintLines = 0
     if mode.hint then
-        MapStyle.text(mode.hint, 11, x0, y0 + railH + 6 * k, bw * 2.4, 16 * k, C.Ink3, 1, F.Regular)
+        local hw = self.assetsOpen and bw or bw * 2.4
+        for i, line in ipairs(wrapText(mode.hint, 11, hw)) do
+            MapStyle.text(line, 11, x0, y0 + railH + (6 + 15 * (i - 1)) * k, hw, 16 * k, C.Ink3, 1, F.Regular)
+            hintLines = i
+        end
     end
-    self:place(x0 - 4, y0 - 22 * k, bw + 8, railH + 48 * k)
+    self:place(x0 - 4, y0 - 22 * k, bw + 8, railH + (33 + 15 * math.max(1, hintLines)) * k)
     local y = math.floor(18 * k)
     bh = math.floor(32 * k)
     -- The views, at the top right.
     local vw = math.floor(96 * k)
-    local vx = w - math.floor(24 * k) - #view.VIEWS * vw
-    for i, v in ipairs(view.VIEWS) do
-        local x = vx + (i - 1) * vw
+    local views = view:views()
+    local vx = w - math.floor(24 * k) - #views * vw
+    for slot, i in ipairs(views) do
+        local v = view.VIEWS[i]
+        local x = vx + (slot - 1) * vw
         local active = i == view.view
         local over = mp.x >= x and mp.x <= x + vw and mp.y >= y and mp.y <= y + bh
         DrawEx.SimpleRect(x, y, vw, bh, MapStyle.color(C.Void, 0.75))
-        MapStyle.button(x, y, vw, bh, v.name:upper(), active and MapStyle.Button.Selected or MapStyle.Button.Plain, over, 12)
+        MapStyle.button(x, y, vw, bh, v.name:upper(), active and selected or MapStyle.Button.Plain, over, 12)
         self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = vw, h = bh, action = function() view:setView(i) end }
     end
-    MapStyle.text("R  VIEW", 10, vx, y + bh + 4 * k, #view.VIEWS * vw, 16 * k, C.Ink3, 1, F.Number, 1)
+    MapStyle.text("R  VIEW", 10, vx, y + bh + 4 * k, #views * vw, 16 * k, C.Ink3, 1, F.Number, 1)
     -- 2D or 3D, left of the views.
     local dw = math.floor(44 * k)
     local dx0 = vx - math.floor(12 * k) - 2 * dw
@@ -317,11 +345,11 @@ function MapOverlay:drawModeBar(w)
         local active = (i == 1) == view.flat
         local over = mp.x >= x and mp.x <= x + dw and mp.y >= y and mp.y <= y + bh
         DrawEx.SimpleRect(x, y, dw, bh, MapStyle.color(C.Void, 0.75))
-        MapStyle.button(x, y, dw, bh, label, active and MapStyle.Button.Selected or MapStyle.Button.Plain, over, 12)
+        MapStyle.button(x, y, dw, bh, label, active and selected or MapStyle.Button.Plain, over, 12)
         self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = dw, h = bh, action = function() view:setFlat(i == 1) end }
     end
     MapStyle.text("X", 10, dx0, y + bh + 4 * k, 2 * dw, 16 * k, C.Ink3, 1, F.Number, 1)
-    self:place(dx0 - 4, 10, vx - dx0 + #view.VIEWS * vw + 8, bh + 30 * k)
+    self:place(dx0 - 4, 10, vx - dx0 + #views * vw + 8, bh + 30 * k)
     return bw + math.floor(14 * k)
 end
 
@@ -506,7 +534,7 @@ function MapOverlay:drawLayers(x, y)
         local on = view.layers[layer.key]
         local over = mp.x >= bx and mp.x <= bx + bw and mp.y >= y and mp.y <= y + bh
         DrawEx.SimpleRect(bx, y, bw, bh, MapStyle.color(C.Void, 0.75))
-        MapStyle.button(bx, y, bw, bh, layer.name:upper(), on and MapStyle.Button.Selected or MapStyle.Button.Off, over, 11)
+        MapStyle.button(bx, y, bw, bh, layer.name:upper(), on and GameMenu.selectedLook() or MapStyle.Button.Off, over, 11)
         self.ui.buttons[#self.ui.buttons + 1] = { x = bx, y = y, w = bw, h = bh,
             action = function() view:toggleLayer(layer.key) end }
     end
