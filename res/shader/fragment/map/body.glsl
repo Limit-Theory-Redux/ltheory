@@ -5,6 +5,7 @@
    disc, its corona and faint rays. A planet or moon: a hologram sphere, lit on the side towards the
    star, its rim bright, with latitude and longitude lines that turn with it once it is large enough
    to show them. A station: a turning diamond. A ship: a dart. A gate: a ring with its lights round it.
+   An ore field: a scatter of rocks round a faint ring.
 
    A star, planet or moon is found by the eye's ray through the pixel (`vNdc`): `q` is where the ray
    passes the sphere's centre closest, in radii across the view, so its outline (r = 1) is the one the
@@ -98,6 +99,17 @@ void main() {
     vec2 p = mat2(cos(a), -sin(a), sin(a), cos(a)) * q;
     float d = abs(p.x) + abs(p.y) - 1.0;
     col = base * (band(d, 0.09) * 1.2 + (1.0 - smoothstep(0.0, 0.35, r)) * 0.9 + exp(-r * r * 1.2) * 0.25);
+  } else if (kind > 7.5) {
+    // An ore field: five rocks of different sizes round its middle, in a faint ring.
+    float rocks = 0.0;
+    for (int i = 0; i < 5; i++) {
+      float a = float(i) * 2.399 + seed * 6.28;
+      float d = 0.35 + 0.45 * fract(float(i) * 0.618 + seed);
+      vec2 c = vec2(cos(a), sin(a)) * d;
+      float s = 0.16 + 0.1 * fract(float(i) * 0.37 + seed * 3.0);
+      rocks = max(rocks, 1.0 - smoothstep(s * 0.7, s, length(q - c)));
+    }
+    col = base * (rocks * 1.1 + band(r - 1.0, 0.05) * 0.45 + exp(-r * r * 1.4) * 0.12);
   } else if (kind > 6.5) {
     // A footprint on the system's plane: a ring and a faint floor where a drop line lands.
     col = base * (band(r - 1.0, 0.06) * 0.35 + (1.0 - smoothstep(0.0, 1.0, r)) * 0.04);

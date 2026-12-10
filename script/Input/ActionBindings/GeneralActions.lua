@@ -29,6 +29,12 @@ local GeneralActions = {
     }),
 
     ---@type ActionBinding
+    Assets = ActionBinding({
+        label = "Your assets (on the map)", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardK) },
+    }),
+
+    ---@type ActionBinding
     ReloadShaders = ActionBinding({
         label = "Reload shaders", group = "Debug",
         keyboard = { Control.Single(Button.KeyboardF5) },

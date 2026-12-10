@@ -4,6 +4,8 @@ local MapActions = require("Input.ActionBindings.MapActions")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local ShipActions = require("Input.ActionBindings.ShipActions")
 local MapStyle = require("Modules.Map.MapStyle")
+local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
+local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
 
 local DOUBLE_CLICK_SECONDS = 0.35
 
@@ -139,6 +141,18 @@ return function(MapView)
                     or "Autopilot to it"
                 items[#items + 1] = { action == "engage" and engage or "Cancel autopilot",
                     function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
+            end
+        end
+        -- One of the player's own ships: its standing orders, those it can carry out and has not now.
+        local sel = self.selected and self.selected.entry
+        local asset = sel and sel.own and sel.kind == "ship" and PlayerAssets:rowOf(sel.entity)
+        if asset then
+            for _, o in ipairs(PlayerAssets.ordersFor(asset)) do
+                if o[3] and o[1] ~= asset.orders then
+                    local name = AssetsRenderSystem.OrderNames[o[1]] or o[2]
+                    items[#items + 1] = { "Orders: " .. name:sub(1, 1) .. name:sub(2):lower(),
+                        function() PlayerAssets:setOrders(asset.entity, o[1]) end }
+                end
             end
         end
         if self.selected then

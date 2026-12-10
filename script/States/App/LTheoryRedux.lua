@@ -48,6 +48,8 @@ local RouteOverlayRenderSystem = require('Modules.UI.Systems.RouteOverlayRenderS
 local MissionRenderSystem      = require('Modules.UI.Systems.MissionRenderSystem')
 local DiscoveryRenderSystem    = require('Modules.UI.Systems.DiscoveryRenderSystem')
 local MapMissions              = require('Modules.Map.MapMissions')
+local MapAssets                = require('Modules.Map.MapAssets')
+local AssetsRenderSystem       = require('Modules.UI.Systems.AssetsRenderSystem')
 local DrawEx                   = require('UI.DrawEx')
 local ScreenProjection         = require('Shared.Helpers.ScreenProjection')
 local EntityPosition           = require('Shared.Helpers.EntityPosition')
@@ -1449,9 +1451,14 @@ function LimitTheoryRedux:onRender(data)
             if self.mapMode == 0 and showHud then self:drawAimMarker() end
             -- The tracked mission's mark and the tracker (Settings > HUD > Missions), and the missions'
             -- cards (over the docked screens too).
+            local trackerBottom
             if self.mapMode == 0 and showHud and GameState.ui.hudMissions ~= "off" then
                 MissionRenderSystem:drawFlight(ScreenProjection.active(flightProjector))
-                MissionRenderSystem:drawTracker(Window:width(), Window:height())
+                trackerBottom = MissionRenderSystem:drawTracker(Window:width(), Window:height())
+            end
+            -- The player's assets, under the tracker.
+            if self.mapMode == 0 and showHud then
+                AssetsRenderSystem:drawHud(Window:width(), Window:height(), trackerBottom and trackerBottom + 16 or 96)
             end
             -- What discovery found: the detected things' rings, the signals' marks and its strip.
             if self.mapMode == 0 and showHud then
@@ -1580,6 +1587,16 @@ function LimitTheoryRedux:setMapMode(mode)
 end
 
 --- Y: opens the map with its Missions panel, or opens and closes the panel while the map is open.
+--- The map's Assets panel: opens the map with it, or in the map opens or closes it.
+function LimitTheoryRedux:toggleAssets()
+    if self.mapMode ~= 2 then
+        self:setMapMode(2)
+        MapAssets.setOpen(self:map().overlay, true)
+    else
+        MapAssets.setOpen(self:map().overlay)
+    end
+end
+
 function LimitTheoryRedux:toggleMissions()
     if self.mapMode ~= 2 then
         self:setMapMode(2)
@@ -1654,6 +1671,7 @@ function LimitTheoryRedux:onInput(data)
 
     GeneralActions.CycleMapMode:update(dt)
     GeneralActions.Missions:update(dt)
+    GeneralActions.Assets:update(dt)
     GeneralActions.AutoPilotToggle:update(dt)
     GeneralActions.Regenerate:update(dt)
     GeneralActions.ReloadShaders:update(dt)
@@ -1673,6 +1691,7 @@ function LimitTheoryRedux:onInput(data)
         self:setMapMode(self.mapMode == 0 and 2 or 0)
     end
     if GeneralActions.Missions:isPressed() and not typing then self:toggleMissions() end
+    if GeneralActions.Assets:isPressed() and not typing then self:toggleAssets() end
     if ShipActions.SystemScan:isPressed() and not typing and self.mapMode == 0 then Discovery.System:startScan() end
     if self.playerShip and self.player then
         if ShipActions.Mine:isPressed() and not typing and self.mapMode == 0 then PlayerMining:toggle(self.playerShip) end
