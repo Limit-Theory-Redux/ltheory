@@ -269,7 +269,13 @@ pub(super) fn is_float_format(format: wgpu::TextureFormat) -> bool {
     use wgpu::TextureFormat as F;
     matches!(
         format,
-        F::R16Float | F::Rg16Float | F::Rgba16Float | F::R32Float | F::Rg32Float | F::Rgba32Float
+        F::R16Float
+            | F::Rg16Float
+            | F::Rgba16Float
+            | F::R32Float
+            | F::Rg32Float
+            | F::Rgba32Float
+            | F::Rg11b10Ufloat
     )
 }
 
@@ -293,6 +299,7 @@ pub(super) fn format_bpp(format: wgpu::TextureFormat) -> u32 {
         F::Rg32Float | F::Rgba16Float | F::Rgba16Unorm => 8,
         F::Rgba32Float => 16,
         F::Rgba8Unorm | F::Rgba8UnormSrgb | F::Bgra8Unorm | F::Bgra8UnormSrgb => 4,
+        F::Rg11b10Ufloat => 4,
         _ => 4,
     }
 }

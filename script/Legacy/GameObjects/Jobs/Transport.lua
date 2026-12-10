@@ -2,7 +2,7 @@
   - AI should use pathfinding
     - Pathfinding should be implemented as a query that goes through the current
       system and uses a lazy NavCache component
-    - NavCache must be invalidated upon construction of new transporation
+    - NavCache must be invalidated upon construction of new transportation
       infrastructure
   - getTravelTime should use route:getTravelTime, not Euclidean
   - Should be possible to do bidirectional trade routes, although reasoning

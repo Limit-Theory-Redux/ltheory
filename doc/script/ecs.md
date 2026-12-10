@@ -227,7 +227,7 @@ function MarketplaceSystem:processTrades(marketplace, bids, asks)
             self.marketplaceInventoryCmp = self.marketplaceParentEntity:get(Economy.Inventory)
 ```
 
-#### Here we use helper which was defined in a seperate file. Sometimes we want some additional methods that don´t have to be part of the system itself for cleanliness. Helper files can be defined for that purpose.
+#### Here we use helper which was defined in a separate file. Sometimes we want some additional methods that don´t have to be part of the system itself for cleanliness. Helper files can be defined for that purpose.
 
 ```lua
             Helper.printInventory(self.marketplaceParentEntity, self.marketplaceInventoryCmp)

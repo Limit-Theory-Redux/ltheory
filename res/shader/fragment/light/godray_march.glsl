@@ -11,7 +11,7 @@
    gives nothing, so its shadow streaks away from the star past its edges.
    48 taps, starting at a per-texel random offset (interleaved gradient noise)
    so the steps show as grain, not bands; the upsample (light/godray_apply)
-   smooths the grain.
+   averages the grain over its 3x3 texels.
 ----------------------------------------------------------------------------- */
 
 #group 2

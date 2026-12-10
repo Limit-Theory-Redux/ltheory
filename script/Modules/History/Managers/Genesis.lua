@@ -65,4 +65,27 @@ function Genesis:seed(opts)
     return true
 end
 
+---Seeds the planned economy of the star system just generated (`EconomyLayoutComponent`) from the
+---history that already ran (`last`), for a system the game comes to after its start (a jump): the
+---history's system of the galaxy id `systemId`. The chronicle stays the game's; what the system took
+---from it replaces `last.taken`. False when there is no history or no planned economy.
+---@param systemId integer The galaxy's (and the history's) system id
+---@return boolean seeded
+function Genesis:seedSystem(systemId)
+    local last = self.last
+    if not last or not last.model then return false end
+    local layoutCmp
+    for _, cmp in Registry:view(SpawningComponents.EconomyLayout) do layoutCmp = cmp break end
+    if not layoutCmp then return false end
+    local layout, taken = History.Seeder.seed(last.model, layoutCmp:getLayout(), systemId)
+    layoutCmp:setLayout(layout)
+    last.taken = taken
+    if taken then
+        Log.Info("Genesis: the system is %s (history system %d)%s, %.1f times the planned stations; %d factions",
+            taken.system.name or "unnamed", taken.system.id, taken.settled and ", settled by its neighbours" or "",
+            taken.scale, #taken.factions)
+    end
+    return true
+end
+
 return Genesis()

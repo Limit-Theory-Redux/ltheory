@@ -132,6 +132,9 @@ local function appendBody(values, item, indexOf, zone)
     row[Body.Phase + 1] = orbit and orbit:getPhase() or 0
     row[Body.AngularSpeed + 1] = orbit and orbit:getAngularSpeed() or 0
     row[Body.Inclination + 1] = orbit and orbit:getInclination() or 0
+    row[Body.Node + 1] = orbit and orbit:getNode() or 0
+    row[Body.Periapsis + 1] = orbit and orbit:getPeriapsis() or 0
+    row[Body.Eccentricity + 1] = orbit and orbit:getEccentricity() or 0
     row[Body.Radius + 1] = radius
     row[Body.SafeRadius + 1] = PlannerSnapshot.safeRadius(radius, item.kind)
     row[Body.ZoneRadius + 1] = zone and zone.radius or 0

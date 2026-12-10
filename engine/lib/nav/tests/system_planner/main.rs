@@ -17,7 +17,7 @@ use common::KernelVm;
 use mlua::{Function, Table, Value};
 use nav::{NO_SPEED_CAP, Profile, circle_speed};
 
-const BODY_STRIDE: usize = 12;
+const BODY_STRIDE: usize = 15;
 /// A waypoint is `frame, x, y, z, t, radius, speed, drive, through`.
 const OUT_STRIDE: usize = 9;
 const SYSTEM_FRAME: i32 = -1;
@@ -64,9 +64,9 @@ struct Body {
     inclination: f64,
     radius: f64,
     safe: f64,
-    /// The radius of the body's travel-drive zone, zero for none.
+    /// The radius of the body's travel-drive zone, zero for none: a body with one caps the drive.
     zone_radius: f64,
-    /// The drive multiplier at the body's centre.
+    /// The drive multiplier at the body's surface.
     zone_cap: f64,
 }
 
@@ -150,6 +150,11 @@ fn flatten(bodies: &[Body]) -> Vec<f64> {
             b.safe,
             b.zone_radius,
             b.zone_cap,
+            // The test bodies' orbits are circles tilted about the x axis: no node, periapsis or
+            // eccentricity.
+            0.0,
+            0.0,
+            0.0,
         ]);
     }
     values
@@ -1014,33 +1019,42 @@ const DRIVE: Drive = Drive {
     ramp_down: 1.5,
     min_length: 0.0,
 };
-/// The multiplier the drive is released below, and the braking law's margin and the zone's reach:
-/// the values of `TravelDriveMath`, which `the_zone_cap_is_the_games` holds the kernel's to.
+/// The multiplier the drive is released below, and the braking law's margin: the values of
+/// `TravelDriveMath`, which `the_body_cap_is_the_games` holds the kernel's to.
 const HANDOVER_MULT: f64 = 2.0;
 const BRAKING_LAG_MARGIN: f64 = 4.0;
-const INFLUENCE_RADIUS_FACTOR: f64 = 2.0;
 /// The oracle's step, seconds. The kernel's steps are adaptive and coarser.
 const ORACLE_STEP: f64 = 2e-3;
 /// How far the kernel's drive time may be from the oracle's, as a fraction.
 const DRIVE_TIME_TOLERANCE: f64 = 0.01;
 
-/// The zone cap, written out again from the formula of `doc/script/zones.md`.
-fn zone_cap(open_cap: f64, zone_min: f64, zone_radius: f64, distance: f64) -> f64 {
-    let influence = zone_radius * INFLUENCE_RADIUS_FACTOR;
-    if distance >= influence {
-        return open_cap;
-    }
-    let t = distance / influence;
-    open_cap.min(zone_min + (open_cap - zone_min) * t * t)
+/// The cap one body puts on the drive, written out again from the formula of
+/// `doc/script/zones.md`: the speed that covers the height over its surface in one braking time
+/// (`ramp_length` is the braking time times the planning speed), within `surface_cap` and `open_cap`.
+fn body_cap(
+    open_cap: f64,
+    surface_cap: f64,
+    body_radius: f64,
+    distance: f64,
+    ramp_length: f64,
+) -> f64 {
+    open_cap.min(surface_cap.max((distance - body_radius) / ramp_length))
 }
 
-/// The drive multiplier the zones allow at `point`, `t` seconds in.
-fn zones_allow(bodies: &[Body], point: Vec3, t: f64, drive: Drive) -> f64 {
+/// The drive multiplier the bodies with zones allow at `point`, `t` seconds in, for a ship whose
+/// braking time is `braking_time`.
+fn zones_allow(bodies: &[Body], point: Vec3, t: f64, drive: Drive, braking_time: f64) -> f64 {
     let mut cap = drive.open_cap;
     for (i, body) in bodies.iter().enumerate() {
         if body.zone_radius > 0.0 {
             let d = distance(point, body_position(bodies, i, t));
-            cap = cap.min(zone_cap(drive.open_cap, body.zone_cap, body.zone_radius, d));
+            cap = cap.min(body_cap(
+                drive.open_cap,
+                body.zone_cap,
+                body.radius,
+                d,
+                braking_time * SPEED,
+            ));
         }
     }
     cap
@@ -1089,7 +1103,9 @@ fn drive_run_leg(
     while s < release {
         let point = plus(from, scaled(direction, s));
         let wanted = (length - s + beyond) / (braking_time * SPEED);
-        let target = zones_allow(bodies, point, t, drive).min(wanted).max(1.0);
+        let target = zones_allow(bodies, point, t, drive, braking_time)
+            .min(wanted)
+            .max(1.0);
         m = if m < target {
             target.min(m.max(1.0) * target.powf(drive.ramp_up * ORACLE_STEP))
         } else {
