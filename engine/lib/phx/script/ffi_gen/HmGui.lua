@@ -71,6 +71,8 @@ function Loader.defineType()
             void  HmGui_SetFocus                       (HmGui*, bool focused);
             bool  HmGui_HasFocus                       (HmGui const*);
             bool  HmGui_HasActiveInput                 (HmGui const*);
+            cstr  HmGui_ClipboardText                  (HmGui*);
+            void  HmGui_SetClipboardText               (HmGui*, cstr text);
             void  HmGui_SetMinWidth                    (HmGui const*, float width);
             void  HmGui_SetMinHeight                   (HmGui const*, float height);
             void  HmGui_SetMinSize                     (HmGui const*, float width, float height);
@@ -79,6 +81,10 @@ function Loader.defineType()
             void  HmGui_SetMaxSize                     (HmGui const*, float width, float height);
             void  HmGui_SetScale                       (HmGui const*, float scale);
             void  HmGui_SetPosition                    (HmGui const*, float x, float y);
+            void  HmGui_SetRotation                    (HmGui const*, float degrees);
+            void  HmGui_SetTilt                        (HmGui const*, float back, float turn);
+            void  HmGui_SetTransformOrigin             (HmGui const*, float x, float y);
+            void  HmGui_SetPerspective                 (HmGui const*, float distance);
             void  HmGui_SetFixedWidth                  (HmGui const*, float width);
             void  HmGui_SetFixedHeight                 (HmGui const*, float height);
             void  HmGui_SetFixedSize                   (HmGui const*, float width, float height);
@@ -177,6 +183,8 @@ function Loader.defineType()
                 setFocus                       = libphx.HmGui_SetFocus,
                 hasFocus                       = libphx.HmGui_HasFocus,
                 hasActiveInput                 = libphx.HmGui_HasActiveInput,
+                clipboardText                  = libphx.HmGui_ClipboardText,
+                setClipboardText               = libphx.HmGui_SetClipboardText,
                 setMinWidth                    = libphx.HmGui_SetMinWidth,
                 setMinHeight                   = libphx.HmGui_SetMinHeight,
                 setMinSize                     = libphx.HmGui_SetMinSize,
@@ -185,6 +193,10 @@ function Loader.defineType()
                 setMaxSize                     = libphx.HmGui_SetMaxSize,
                 setScale                       = libphx.HmGui_SetScale,
                 setPosition                    = libphx.HmGui_SetPosition,
+                setRotation                    = libphx.HmGui_SetRotation,
+                setTilt                        = libphx.HmGui_SetTilt,
+                setTransformOrigin             = libphx.HmGui_SetTransformOrigin,
+                setPerspective                 = libphx.HmGui_SetPerspective,
                 setFixedWidth                  = libphx.HmGui_SetFixedWidth,
                 setFixedHeight                 = libphx.HmGui_SetFixedHeight,
                 setFixedSize                   = libphx.HmGui_SetFixedSize,

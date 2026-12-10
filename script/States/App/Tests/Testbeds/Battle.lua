@@ -14,6 +14,8 @@
 --   LTHEORY_BATTLE_FRIGATES   frigates a side, behind the fighters (default 2)
 --   LTHEORY_BATTLE_BOMBERS    bombers a side, between the fighters and the frigates (default 2)
 --   LTHEORY_BATTLE_SECONDS    simulated seconds to run, then quit with a summary (default: until closed)
+--   LTHEORY_BATTLE_SHOT       save a screenshot to this path once the fleets are engaged (at
+--                             LTHEORY_BATTLE_SHOT_AT simulated seconds, default 25)
 --   LTHEORY_BATTLE_REINFORCE  0 to let the fleets wear down instead of replacing losses (default 1)
 --   LTHEORY_BATTLE_HULL       the fighters' hull strength (default: their own), lower for quick kills
 --   LTHEORY_BATTLE_CAMERA     how far the camera follows its ship, in metres (default 4000)
@@ -75,6 +77,8 @@ local SHIPS = tonumber(os.getenv('LTHEORY_BATTLE_SHIPS')) or 20
 local FRIGATES = tonumber(os.getenv('LTHEORY_BATTLE_FRIGATES')) or 2
 local BOMBERS = tonumber(os.getenv('LTHEORY_BATTLE_BOMBERS')) or 2
 local SECONDS = tonumber(os.getenv('LTHEORY_BATTLE_SECONDS'))
+local SHOT = os.getenv('LTHEORY_BATTLE_SHOT')
+local SHOT_AT = tonumber(os.getenv('LTHEORY_BATTLE_SHOT_AT')) or 25
 local REINFORCE = os.getenv('LTHEORY_BATTLE_REINFORCE') ~= '0'
 local HULL = tonumber(os.getenv('LTHEORY_BATTLE_HULL'))
 local CAMERA_M = tonumber(os.getenv('LTHEORY_BATTLE_CAMERA'))
@@ -410,6 +414,16 @@ function BattleTestbed:onInput(data)
         if CinematicDirector:isActive() then CinematicDirector:stop() else CinematicDirector:start() end
     end
     if PhotoActions.NextShot:isPressed() then CinematicDirector:nextShot() end
+end
+
+---@param data EventData
+function BattleTestbed:onPostRender(data)
+    Application.onPostRender(self, data)
+    if SHOT and not self.shotTaken and self.simTime >= SHOT_AT then
+        self.shotTaken = true
+        self:captureSave(SHOT)
+        Log.Info("BattleTestbed: saved %s", SHOT)
+    end
 end
 
 ---@param data EventData

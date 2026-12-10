@@ -16,6 +16,12 @@ on:
 permissions:
   contents: read
 
+# One run per pull request: a newer push cancels the runs still going for an
+# older one, so the runners build only the latest commit.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   run-linters:
     name: Run linters
@@ -30,6 +36,8 @@ jobs:
           rustup component add --toolchain nightly rustfmt
       - name: Format check
         run: cargo +nightly fmt --check
+      - name: Spell check
+        uses: crate-ci/typos@276087d9a4f06398b3e04825487805e2d7375888 # v1.52.2
 
   gen-build-version:
     needs: run-linters
@@ -57,7 +65,7 @@ jobs:
         shell: bash
         run: |
           BRANCH_NAME=${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}
-          echo "BRANCH=${BRANCH_NAME/\//\\\/}" >> $GITHUB_ENV
+          echo "BRANCH=${BRANCH_NAME}" >> $GITHUB_ENV
       - name: Confirm nightly build name
         id: build_name
         run: |
@@ -73,9 +81,16 @@ jobs:
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
           shared-key: "windows"
-      - name: Update build number
+      - name: Stamp build version
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
         run: |
-          sed -i 's/Config.gameVersion = \".*\"/Config.gameVersion = \"${{ needs.gen-build-version.outputs.build }}\"/' "${env:GITHUB_WORKSPACE}/script/Config/Version.lua"
+          version_file=script/Config/Version.lua
+          sed_version=$(printf '%s' "${BUILD_VERSION}" | sed 's/[\/&]/\\&/g')
+          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${sed_version}\"/" "${version_file}"
+          rm "${version_file}.bak"
+          grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
       - name: Build
         shell: bash
         run: |
@@ -112,6 +127,16 @@ jobs:
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
           shared-key: "macos"
+      - name: Stamp build version
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
+        run: |
+          version_file=script/Config/Version.lua
+          sed_version=$(printf '%s' "${BUILD_VERSION}" | sed 's/[\/&]/\\&/g')
+          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${sed_version}\"/" "${version_file}"
+          rm "${version_file}.bak"
+          grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
       - name: Build
         run: |
           export PHX_VERSION="${{ needs.gen-build-version.outputs.build }}"
@@ -142,10 +167,29 @@ jobs:
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
           shared-key: "linux"
+      - name: Stamp build version
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
+        run: |
+          version_file=script/Config/Version.lua
+          sed_version=$(printf '%s' "${BUILD_VERSION}" | sed 's/[\/&]/\\&/g')
+          sed -i.bak "s/Config.gameVersion = \".*\"/Config.gameVersion = \"${sed_version}\"/" "${version_file}"
+          rm "${version_file}.bak"
+          grep -qF "Config.gameVersion = \"${BUILD_VERSION}\"" "${version_file}"
       - name: Build
         run: |
           export PHX_VERSION="${{ needs.gen-build-version.outputs.build }}"
           ./build.sh --run-tests
+      - name: Check the generated Lua bindings are committed
+        run: |
+          changes=$(git status --porcelain --untracked-files=all -- engine/lib/phx/script/ffi_gen engine/lib/phx/script/meta)
+          if [ -n "$changes" ]; then
+            echo "::error::The build changed generated Lua bindings. Build locally and commit engine/lib/phx/script/ffi_gen and engine/lib/phx/script/meta."
+            echo "$changes"
+            git diff --stat -- engine/lib/phx/script/ffi_gen engine/lib/phx/script/meta
+            exit 1
+          fi
       - name: Upload development binaries
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

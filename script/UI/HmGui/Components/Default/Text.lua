@@ -51,6 +51,7 @@ end
 ---@field render fun(self: UIComponentText) renders the text
 
 ---@class UIComponentTextConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean
 ---@field font string
 ---@field size number
@@ -64,7 +65,7 @@ end
 ---@field outline boolean|"halo"|"outline"|nil keeps the text readable on any background (Gui:textOutlined): `true` = a 3 px halo, plus a 1 px outline from `Text.OutlineMinSize`; `"halo"` = the halo alone; `"outline"` = outline and halo at any size; nil/false = plain text
 ---@field outlineColor Color|nil the outline's colour, black by default
 ---@field haloColor Color|nil the halo's colour, black by default (alpha 1 = full strength)
----@field wrap number|nil break the text into lines no wider than this (pixels), between words; a "\n" in the text always starts a new line
+---@field wrap number|nil wrap between words at this width (pixels); a "\n" always starts a new line
 ---@field textAlign AlignHorizontal|nil where each line sits: Left, Right or centred (the default)
 
 ---returns a text object
@@ -77,6 +78,7 @@ function Text:new(args)
 
     local newText = {}
     newText.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         font = args.font or "Unageo-Medium",
         size = args.size or 14,

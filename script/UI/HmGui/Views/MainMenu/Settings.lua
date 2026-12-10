@@ -11,11 +11,20 @@ local InitFiles = require("Legacy.Systems.Files.InitFiles")
 local UserSettings = require("Shared.UserSettings")
 local ControlsHelp = require("Input.ControlsHelp")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
+local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
+local HudModeDialog = require("UI.HmGui.Views.MainMenu.HudModeDialog")
+local HudRuleDialog = require("UI.HmGui.Views.MainMenu.HudRuleDialog")
+local HudLayoutEditor = require("UI.HmGui.Views.MainMenu.HudLayoutEditor")
+local HudExportDialog = require("UI.HmGui.Views.MainMenu.HudExportDialog")
+local HudImportDialog = require("UI.HmGui.Views.MainMenu.HudImportDialog")
+local SettingsHud = require("UI.HmGui.Views.MainMenu.SettingsHud")
+local SettingsHudElements = require("UI.HmGui.Views.MainMenu.SettingsHudElements")
 
 -- The tabs follow the start menu mockups: Interface, Graphics, Audio, Keybinding,
--- in the menu style (UI/HmGui/Styles/MenuStyle.lua), with HUD (when each HUD
--- element shows, after the HUD modes mock) after Interface. Only settings the
--- game acts on are shown. Positions are design pixels inside the panel.
+-- in the menu style (UI/HmGui/Styles/MenuStyle.lua), with HUD (SettingsHud:
+-- the HUD's modes, its elements and the rules that switch its modes) after
+-- Interface. Only settings the game acts on are shown. Positions are design
+-- pixels inside the panel.
 
 -- Supersampling choices (Off, 2x, 4x) as `GameState.render.superSampleRate`
 -- values (the renderer reads it every frame, user.ini keeps it).
@@ -30,25 +39,34 @@ local function getSuperSampleStep()
     return 1
 end
 
--- Settings apply as they change. `savedSettings` is how they were when the
--- screen opened or Save was last pressed: Back offers to save the changes or to
--- undo them (back to `savedSettings`) when they differ.
-local savedSettings
+-- Settings apply as they change. `savedSettings` (and `savedHud`, the HUD
+-- profile) is how they were when the screen opened or Save was last pressed:
+-- Back offers to save the changes or to undo them when they differ.
+local savedSettings, savedHud
 local confirmBack = false
 
 function SettingsView:onInput() end
 function SettingsView:onUpdate(dt) end
 
 function SettingsView:onViewOpen(isPageOpen)
-    savedSettings = UserSettings.snapshot()
+    savedSettings, savedHud = UserSettings.snapshot(), HudProfile.snapshot()
     confirmBack = false
+    SettingsHud.reset()
+    HudRuleDialog.close()
+    HudModeDialog.close()
+    HudExportDialog.close()
+    HudImportDialog.close()
+    HudLayoutEditor.close()
 end
 
---- Leaving the Settings screen saves the settings to user.ini, so they are kept
---- however the game is closed afterwards (not only through the Exit button).
+--- Leaving the Settings screen saves the settings to user.ini (and the HUD
+--- profile to hud.toml), so they are kept however the game is closed
+--- afterwards (not only through the Exit button).
 function SettingsView:onViewClose(isPageClose)
     confirmBack = false
+    HudLayoutEditor.close()
     InitFiles:writeUserInits()
+    HudProfile.save()
 end
 
 local settingsCategory = 1
@@ -70,6 +88,12 @@ end
 ---@return string name the tab's nav title
 function SettingsView:getCategoryName(index)
     return settingsCategoryNames[index]
+end
+
+--- Show page `index` of the HUD tab (see `SettingsHud.PAGES`).
+---@param index integer
+function SettingsView:setHudPage(index)
+    SettingsHud.setPage(index)
 end
 
 -- ROWS
@@ -108,12 +132,17 @@ local function flatten(rows)
     return list
 end
 
-local function resetButton(group)
+---@param group string the `UserSettings.reset` group
+---@param also fun()|nil resets what the tab holds outside user.ini
+local function resetButton(group, also)
     return UIComponent.MenuButton {
         x = 56, y = 950, w = 272, h = 42, size = 25,
         title = "Reset to default",
         toolTip = "Puts the settings on this tab back to their defaults.",
-        callback = function() UserSettings.reset(group) end
+        callback = function()
+            UserSettings.reset(group)
+            if also then also() end
+        end
     }
 end
 
@@ -150,37 +179,57 @@ local interfaceTab = flatten {
         "Shows the names next to planets, stations and asteroids.",
         function() return GameState.ui.showIndicatorNames end,
         function(v) GameState.ui.showIndicatorNames = v end),
+    checkRow(378, 278, "Developer Tools",
+        "Adds developer tools: teleporting and gate jumps in the map's right-click menu,\nand a Debug menu in the pause menu (Escape).",
+        function() return GameState.ui.devTools end,
+        function(v) GameState.ui.devTools = v end),
+    checkRow(378, 336, "Mission Tracker",
+        "The tracked mission's step, and its marker, in flight.\n"
+            .. "Off: no tracker and no marker (the map still shows missions).",
+        function() return GameState.ui.hudMissions ~= "off" end,
+        function(v) GameState.ui.hudMissions = v and "on" or "off" end),
+    checkRow(378, 394, "Tutorials",
+        "Short missions on what you meet first: a dock, a wreck, a contract,\n"
+            .. "each handed the first time it becomes relevant.",
+        function() return GameState.ui.tutorials ~= false end,
+        function(v) GameState.ui.tutorials = v end),
     UIComponent.MenuSlider {
         x = 790, y = 92, label = "Mouse Sensitivity",
-        toolTip = "How far a mouse movement aims: the first-person view, steering under the travel drive,\nand the free and map cameras. 50% is the default.",
+        toolTip = "How far a mouse movement aims: the first-person view, steering under the travel drive,\n"
+            .. "and the free and map cameras. 50% is the default.",
         min = 0.05, max = 1, increment = 0.05, format = percent,
         get = function() return GameState.input.mouseSensitivity end,
         set = function(v) GameState.input.mouseSensitivity = v end
     },
     UIComponent.MenuSlider {
         x = 790, y = 192, label = "Steering Sensitivity",
-        toolTip = "How fast the ship turns, in every flight view: at 50% (the default) the cursor\nat the screen's edge turns a fighter 90° a second; 100% doubles every turn.",
+        toolTip = "How fast the ship turns, in every flight view: at 50% (the default) the cursor\n"
+            .. "at the screen's edge turns a fighter 90° a second; 100% doubles every turn.",
         min = 0.05, max = 1, increment = 0.05, format = percent,
         get = function() return GameState.input.steeringSensitivity end,
         set = function(v) GameState.input.steeringSensitivity = v end
     },
     UIComponent.MenuSlider {
         x = 790, y = 292, label = "Steering Curve",
-        toolTip = "How gentle the steering is near the centre, for fine aiming.\n0% turns in proportion to the cursor's distance; higher keeps small\nmovements slow and still turns fully at the edge.",
+        toolTip = "How gentle the steering is near the centre, for fine aiming.\n"
+            .. "0% turns in proportion to the cursor's distance; higher keeps small\n"
+            .. "movements slow and still turns fully at the edge.",
         min = 0, max = 1, increment = 0.05, format = percent,
         get = function() return GameState.input.steeringCurve end,
         set = function(v) GameState.input.steeringCurve = v end
     },
     UIComponent.MenuSlider {
         x = 790, y = 392, label = "Roll Sensitivity",
-        toolTip = "How fast Q and E (or the triggers) roll the ship: at 50% (the default) a full\nroll takes 5 seconds; 100% doubles the roll rate.",
+        toolTip = "How fast Q and E (or the triggers) roll the ship: at 50% (the default) a full\n"
+            .. "roll takes 5 seconds; 100% doubles the roll rate.",
         min = 0.05, max = 1, increment = 0.05, format = percent,
         get = function() return GameState.input.rollSensitivity end,
         set = function(v) GameState.input.rollSensitivity = v end
     },
     UIComponent.MenuSlider {
         x = 790, y = 492, label = "UI Scale",
-        toolTip = "The size of the in-game HUD. At 100% it fits the window's height.\nThe menus fit themselves to the window.",
+        toolTip = "The size of the in-game HUD. At 100% it fits the window's height.\n"
+            .. "The menus fit themselves to the window.",
         min = 0.5, max = 1.5, increment = 0.05, format = percent,
         get = function() return GameState.ui.hudScale end,
         set = function(v) GameState.ui.hudScale = v end
@@ -200,59 +249,7 @@ local interfaceTab = flatten {
     resetButton("interface"),
 }
 
--- HUD: a table of the HUD's elements, each with when it shows. Popup: while
--- it has news, and the popup time after.
-local HUD_COLUMNS = { element = 101, shows = 760, showsW = 420, right = 1254 }
-
----A HUD element's row: its name, what it is (dim, under it), and its control.
-local function hudRow(y, name, about, control)
-    return {
-        UIComponent.MenuLabel { x = HUD_COLUMNS.element, y = y, h = 40, text = name },
-        UIComponent.MenuLabel {
-            x = HUD_COLUMNS.element, y = y + 40, h = 30, size = 20, font = "regular", color = MenuStyle.color.dim,
-            text = about
-        },
-        control,
-    }
-end
-
-local shipPanelModes = { "popup", "on" }
-
-local hudTab = flatten {
-    UIComponent.MenuLabel { x = HUD_COLUMNS.element, y = 80, size = 34, text = "ELEMENT", color = MenuStyle.color.text },
-    UIComponent.MenuLabel {
-        x = HUD_COLUMNS.shows, y = 80, w = HUD_COLUMNS.showsW, size = 34, align = "center", text = "SHOWS",
-        color = MenuStyle.color.text
-    },
-    UIComponent.MenuRaw {
-        x = HUD_COLUMNS.element, y = 140, w = HUD_COLUMNS.right - HUD_COLUMNS.element, h = 4,
-        fn = function(ctx)
-            Gui:rect()
-            Gui:setFixedSize(HUD_COLUMNS.right - HUD_COLUMNS.element, MenuStyle.line(1, ctx.s))
-            Gui:setBackgroundColor(MenuStyle.color.rule)
-        end
-    },
-    hudRow(176, "Your ship", "Its hologram, shields and hull. News: a hit.", UIComponent.MenuSegmented {
-        x = HUD_COLUMNS.shows, y = 182, w = HUD_COLUMNS.showsW,
-        choices = { "Popup", "Always on" },
-        toolTip = "Popup: shows when you're hit, for the popup time.\nAlways on: always shows.",
-        getIndex = function() return GameState.ui.hudShipPanel == "on" and 2 or 1 end,
-        setIndex = function(i) GameState.ui.hudShipPanel = shipPanelModes[i] end,
-    }),
-    hudRow(286, "Popup time", "How long a popup stays after its news.", UIComponent.MenuSlider {
-        x = HUD_COLUMNS.shows, y = 256, label = "",
-        toolTip = "How long a HUD element that pops up stays after its news.",
-        min = 1, max = 15, increment = 1,
-        format = function(v) return string.format("%d s", math.floor(v + 0.5)) end,
-        get = function() return GameState.ui.hudPopupTime end,
-        set = function(v) GameState.ui.hudPopupTime = v end
-    }),
-    UIComponent.MenuLabel {
-        x = HUD_COLUMNS.element, y = 420, size = 22, font = "regular", color = MenuStyle.color.dim,
-        text = "More HUD elements, and a column per HUD mode, join this table as they're built."
-    },
-    resetButton("hud"),
-}
+local hudTab = SettingsHud.tab(resetButton("hud", HudProfile.reset))
 
 local graphicsTab = flatten {
     dropdownRow(272, 98, 320, "Display Mode", {
@@ -294,9 +291,9 @@ local graphicsTab = flatten {
         end
     },
     UIComponent.MenuSlider {
-        x = 160, y = 330, label = "Vertical Field of View",
-        toolTip = "How much of the scene you see from top to bottom, in degrees.",
-        min = 50, max = 100, increment = 1,
+        x = 160, y = 330, label = "Field of View",
+        toolTip = "How much of the scene you see from side to side, in degrees.\nLower shows things larger, as they are to the eye; 90° is the default.",
+        min = 60, max = 120, increment = 1,
         format = function(v) return string.format("%d°", math.floor(v + 0.5)) end,
         get = function() return GameState.render.fov end,
         set = function(v)
@@ -306,33 +303,35 @@ local graphicsTab = flatten {
     },
     UIComponent.MenuSlider {
         x = 160, y = 436, label = "Space Haze",
-        toolTip = "How thick the haze between you and distant things is:\nhow far planets, stations and ships sink into the nebula's colour.\n100% is the default.",
+        toolTip = "How thick the haze between you and distant things is:\n"
+            .. "how far planets, stations and ships sink into the nebula's colour.\n100% is the default.",
         min = 0, max = 2, increment = 0.05, format = percent,
         get = function() return GameState.render.spaceHaze end,
         set = function(v) GameState.render.spaceHaze = v end
     },
-    checkRow(272, 562, "Vertical Sync",
-        "Waits for the screen's refresh before showing a frame:\nno tearing, but the frame rate is capped to the refresh rate.",
+    checkRow(272, 668, "Vertical Sync",
+        "Waits for the screen's refresh before showing a frame:\n"
+            .. "no tearing, but the frame rate is capped to the refresh rate.",
         function() return GameState.render.vsync end,
         function(v)
             GameState.render.vsync = v
             UserSettings.applyVsync()
         end),
-    checkRow(272, 624, "Smoothing",
+    checkRow(272, 730, "Smoothing",
         "Smooths jagged edges (FXAA). Cheap; supersampling smooths them better.",
         function() return GameState.render.smoothing end,
         function(v)
             GameState.render.smoothing = v
             UserSettings.applyPostFx()
         end),
-    checkRow(272, 686, "Bloom",
+    checkRow(272, 792, "Bloom",
         "The glow around bright light sources.",
         function() return GameState.render.bloom end,
         function(v)
             GameState.render.bloom = v
             UserSettings.applyPostFx()
         end),
-    dropdownRow(272, 642, 320, "Effect Quality", {
+    dropdownRow(972, 214, 260, "Effect Quality", {
         toolTip = "How finely explosions are drawn.\nLower is much cheaper when an explosion fills the screen.",
         selections = names(UserSettings.effectQualities),
         getIndex = function() return GameState.render.effectQuality end,
@@ -347,41 +346,62 @@ local graphicsTab = flatten {
             UserSettings.applyTextureQuality()
         end
     }),
-    dropdownRow(972, 160, 260, "Supersampling", {
+    dropdownRow(972, 156, 260, "Supersampling", {
         toolTip =
-        "Renders the scene at 2x or 4x the screen resolution, for smoother edges.\nCosts frame rate. 4x only fits screens up to 2048 pixels wide; larger screens use 2x.",
+        "Renders the scene at 2x or 4x the screen resolution, for smoother edges.\n"
+            .. "Costs frame rate. 4x only fits screens up to 2048 pixels wide; larger screens use 2x.",
         selections = superSampleNames,
         getIndex = getSuperSampleStep,
         setIndex = function(step) GameState.render.superSampleRate = superSampleRates[step] end
     }),
     -- Speed effects (SpeedFeelSystem reads these every frame)
-    UIComponent.MenuLabel { x = 972, y = 236, h = 40, align = "right", size = 25, text = "SPEED EFFECTS" },
-    speedRow(290, "Field of View", "speedFov",
+    UIComponent.MenuLabel { x = 972, y = 400, h = 40, align = "right", size = 25, text = "SPEED EFFECTS" },
+    speedRow(454, "Field of View", "speedFov",
         "The view widens as you speed up, with a short push when boost\nstarts and when the travel drive engages."),
-    speedRow(344, "Camera Shake", "speedShake",
-        "A rumble while boosting, charging the travel drive and in travel mode,\nand a jolt when boost starts and when the travel drive engages or drops."),
-    speedRow(398, "Motion Blur", "speedBlur",
+    speedRow(508, "Camera Shake", "speedShake",
+        "A rumble while boosting, charging the travel drive and in travel mode,\n"
+            .. "and a jolt when boost starts and when the travel drive engages or drops."),
+    speedRow(562, "Motion Blur", "speedBlur",
         "Blur streaking out from your ship when boosting and in travel mode."),
-    speedRow(452, "Chromatic Aberration", "speedAberration",
+    speedRow(616, "Chromatic Aberration", "speedAberration",
         "A red and blue colour split towards the edges when boosting and in travel mode."),
-    speedRow(506, "Speed Vignette", "speedVignette",
+    speedRow(670, "Speed Vignette", "speedVignette",
         "Darker, round screen edges when boosting and in travel mode."),
-    speedRow(560, "Travel Drive Effect", "speedTravelDrive",
+    speedRow(724, "Travel Drive Effect", "speedTravelDrive",
         "The travel drive's ring in front of the ship, its streaks,\nand the blink when you leave travel mode."),
-    speedRow(614, "Space Dust", "speedDust",
+    speedRow(778, "Space Dust", "speedDust",
         "Specks of dust streaking past, so you can see how fast you fly.\nIn travel mode the drive pushes them aside."),
-    dropdownRow(972, 780, 260, "Asteroid Detail", {
-        toolTip = "Small rocks, gravel and dust round you inside an asteroid field.\nLower draws fewer of them, more simply.",
+    dropdownRow(972, 272, 260, "Volumetric Quality", {
+        toolTip = "How finely the haze, the nebulae, the ion storms and the travel drive's gas are drawn.\n"
+            .. "Ultra draws the nebulae's and storms' detail every frame (sharper while turning),\n"
+            .. "at several times High's cost.",
+        selections = names(UserSettings.volumeQualities),
+        getIndex = function() return GameState.render.volumeQuality end,
+        setIndex = function(index) GameState.render.volumeQuality = index end
+    }),
+    dropdownRow(972, 330, 260, "Asteroid Detail", {
+        toolTip = "Small rocks, gravel and dust round you inside an asteroid field.\n"
+            .. "Lower draws fewer of them, more simply.",
         selections = names(UserSettings.asteroidDetails),
         getIndex = function() return GameState.render.asteroidDetail end,
         setIndex = function(index) GameState.render.asteroidDetail = index end
     }),
     UIComponent.MenuSlider {
-        x = 700, y = 676, label = "Speed Effects Strength",
+        x = 700, y = 832, label = "Speed Effects Strength",
         toolTip = "Scales all the speed effects above together.\n100% is the default.",
         min = 0, max = 2, increment = 0.05, format = percent,
         get = function() return GameState.render.speedIntensity end,
         set = function(v) GameState.render.speedIntensity = v end
+    },
+    UIComponent.MenuSlider {
+        x = 160, y = 542, label = "Wide-Angle Correction",
+        toolTip = "Draws the sides of a wide view in instead of stretching them (the Panini projection):\nstraight up-and-down lines stay straight. 0% is the plain perspective; 50% is the default.",
+        min = 0, max = 1, increment = 0.05, format = percent,
+        get = function() return GameState.render.panini end,
+        set = function(v)
+            GameState.render.panini = v
+            UserSettings.applyFov()
+        end
     },
     resetButton("graphics"),
 }
@@ -494,9 +514,12 @@ local keybindingScroll = UIComponent.ScrollArea {
 }
 
 local keybindingTab = {
-    UIComponent.MenuLabel { x = 101, y = 80, w = 318, size = 34, align = "center", text = "FUNCTION", color = MenuStyle.color.text },
-    UIComponent.MenuLabel { x = 421, y = 80, w = 396, size = 34, align = "center", text = "KEYBOARD & MOUSE", color = MenuStyle.color.text },
-    UIComponent.MenuLabel { x = 819, y = 80, w = 372, size = 34, align = "center", text = "GAMEPAD", color = MenuStyle.color.text },
+    UIComponent.MenuLabel { x = 101, y = 80, w = 318, size = 34, align = "center",
+        text = "FUNCTION", color = MenuStyle.color.text },
+    UIComponent.MenuLabel { x = 421, y = 80, w = 396, size = 34, align = "center",
+        text = "KEYBOARD & MOUSE", color = MenuStyle.color.text },
+    UIComponent.MenuLabel { x = 819, y = 80, w = 372, size = 34, align = "center",
+        text = "GAMEPAD", color = MenuStyle.color.text },
     UIComponent.MenuRaw {
         x = 101, y = 150, w = KEY_TABLE_W, h = KEY_TABLE_H,
         fn = function(ctx)
@@ -527,13 +550,15 @@ local function switchToMainScreen()
 end
 
 local function save()
+    HudLayoutEditor.close()
     InitFiles:writeUserInits()
-    savedSettings = UserSettings.snapshot()
+    HudProfile.save()
+    savedSettings, savedHud = UserSettings.snapshot(), HudProfile.snapshot()
 end
 
 ---Back: straight to the main menu, or first ask about unsaved changes.
 local function back()
-    if savedSettings and UserSettings.differsFrom(savedSettings) then
+    if savedSettings and (UserSettings.differsFrom(savedSettings) or HudProfile.differsFrom(savedHud)) then
         confirmBack = true
     else
         switchToMainScreen()
@@ -541,8 +566,11 @@ local function back()
 end
 
 --- Back from the screen (the Back button; in game also Escape): leaves it, or
---- first asks about unsaved changes. With the question open, closes it.
+--- first asks about unsaved changes. With the question open, closes it. While
+--- the HUD layout editor is open it does nothing: the editor takes that
+--- Escape as it draws, later in the frame.
 function SettingsView:back()
+    if HudLayoutEditor.isOpen() then return end
     if confirmBack then
         confirmBack = false
     else
@@ -574,10 +602,13 @@ local confirmModal = UIComponent.MenuOverlay {
             x = CONFIRM_X, y = CONFIRM_Y, w = CONFIRM_W, h = CONFIRM_H, band = 90,
             contents = {
                 UIComponent.MenuClose { x = CONFIRM_W - 48, y = 6, callback = function() confirmBack = false end },
-                UIComponent.MenuLabel { x = 0, y = 22, w = CONFIRM_W, h = 48, size = 34, align = "center", text = "UNSAVED CHANGES", color = MenuStyle.color.text },
-                UIComponent.MenuLabel { x = 0, y = 118, w = CONFIRM_W, h = 34, size = 25, align = "center", text = "Some settings changed since you last saved." },
+                UIComponent.MenuLabel { x = 0, y = 22, w = CONFIRM_W, h = 48, size = 34, align = "center",
+                    text = "UNSAVED CHANGES", color = MenuStyle.color.text },
+                UIComponent.MenuLabel { x = 0, y = 118, w = CONFIRM_W, h = 34, size = 25, align = "center",
+                    text = "Some settings changed since you last saved." },
                 UIComponent.MenuLabel {
-                    x = 0, y = 152, w = CONFIRM_W, h = 30, size = 20, font = "regular", align = "center", color = MenuStyle.color.dim,
+                    x = 0, y = 152, w = CONFIRM_W, h = 30, size = 20,
+                    font = "regular", align = "center", color = MenuStyle.color.dim,
                     text = "Save them, or undo them and go back."
                 },
                 UIComponent.MenuButton {
@@ -592,6 +623,7 @@ local confirmModal = UIComponent.MenuOverlay {
                     toolTip = "Puts every setting back to how it was\nwhen you opened Settings or last saved.",
                     callback = function()
                         UserSettings.restore(savedSettings)
+                        HudProfile.restore(savedHud)
                         switchToMainScreen()
                     end
                 },
@@ -609,8 +641,10 @@ SettingsView:addContent(UIComponent.MenuScreen {
     contents = {
         UIComponent.MenuSidebar {
             contents = {
-                UIComponent.MenuLabel { x = 0, y = 140, w = MenuStyle.SIDEBAR_WIDTH, h = 70, size = 54, align = "center", text = "SETTINGS", color = MenuStyle.color.text },
-                UIComponent.MenuNav { y = 288, items = navItems, align = "left", itemHeight = 55, size = 28, selected = function() return settingsCategory end },
+                UIComponent.MenuLabel { x = 0, y = 140, w = MenuStyle.SIDEBAR_WIDTH, h = 70, size = 54,
+                    align = "center", text = "SETTINGS", color = MenuStyle.color.text },
+                UIComponent.MenuNav { y = 288, items = navItems, align = "left", itemHeight = 55, size = 28,
+                    selected = function() return settingsCategory end },
                 UIComponent.MenuButton { x = 30, y = 1006, w = 112, h = 36, title = "Back", callback = back },
                 UIComponent.MenuButton {
                     x = 191, y = 1006, w = 112, h = 36, title = "Save",
@@ -624,7 +658,14 @@ SettingsView:addContent(UIComponent.MenuScreen {
             contents = function() return tabs[settingsCategory] or tabs[1] end
         },
         confirmModal,
+        HudRuleDialog.widget,
+        HudModeDialog.widget,
+        HudExportDialog.widget,
+        HudImportDialog.widget,
+        SettingsHudElements.widget,
     }
 })
+-- Settings > HUD > Edit HUD: over the whole window while it's open
+SettingsView:addContent(HudLayoutEditor.widget)
 
 return SettingsView

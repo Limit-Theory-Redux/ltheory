@@ -87,8 +87,9 @@ Two views under one tab strip: **Builder**, where the player builds and starts o
   the project, which goes on). An idle ship has Assign project: every task of the chosen project takes
   the ship, and the project starts if it isn't running (`PlayerOperations:assignOperation`).
 
-A project's name is its first step's. Pickers open a list of choices under the field; numbers
-change with steps either side.
+A project's name is its first step's. A picker opens its list of choices over the screen, under the
+field, or over it when there is more room there; a long list scrolls with the wheel, and a click
+outside the list closes it. Numbers change with steps either side.
 
 **Funds** is the projects' money: what is set aside in pools and the free credits, the net profit of
 what runs and what came back to the player; each running project's pool (put in, sent by other
@@ -138,7 +139,11 @@ operation's log.
 - **Global market** (`PlayerIntel:market`): each item's best bid and best ask in the system and
   where, the spread and how many markets trade it; the item picked shows each market's prices.
 - **Data & intel** (`PlayerIntel:stations`, `:hotspots`): the markets by distance, with owner,
-  threat and items traded, and the danger hotspots, the most dangerous first.
+  threat and items traded, and the danger hotspots, the most dangerous first. With discovery on, only
+  the stations the player knows.
+- **Cartographic Agency** (`CartographicAgency`, data from `Cartographics`): the exploration data the player can sell, by kind, with SELL
+  ALL; charts to buy (the system's bodies, its stations, the outlines of the systems next to the
+  known ones); the player's first discoveries. With discovery off it says so (`doc/script/discovery.md`).
 
 `Testbeds/DockedScreens` docks at the shipyard, buys two ships and some cargo, opens each built
 screen in turn and checks it draws and reads what it should (`LTHEORY_DOCKED_SHOTS=<dir>` saves a
@@ -165,10 +170,14 @@ screens while docked; it hides the flight HUD meanwhile. World labels and the ai
 after the GUI, are hidden too.
 
 The screens are raw HmGui, drawn every frame (immediate mode), since their lists change with the
-market. Sizes are design pixels of a 1920 x 1080 screen; the frame scales them to fit the window,
-enlarged by the UI Scale setting as far as the layout still fits. A clickable piece begins its
-container, asks `Style.hover()` whether the mouse was over it in the last frame, and acts when
-`Style.pressed()` says the left button went down this frame; `Style.button` does both.
+market. Sizes are design pixels of a 1920 x 1080 screen; the frame scales them to fit the window.
+The UI Scale setting can shrink them (more room), but not enlarge them, since the screens fill that
+area. A screen whose content needs more room than it has, as HmGui measured it the frame before,
+shrinks until it fits, so nothing runs off the window. A list or popup that should cover the screen
+rather than push it aside goes on a layer of its own (`Gui:beginLayerBelow`, `Gui:beginLayerAtPos`),
+as the pickers' lists do. A clickable piece begins its container, asks `Style.hover()` whether the
+mouse was over it in the last frame, and acts when `Style.pressed()` says the left button went down
+this frame; `Style.button` does both.
 
 Drawing reads, it doesn't change state. A read that walks the economy (stations and their bids,
 every agent, every project) goes through `DockedCache.get(key, compute, ...)`: the value is kept for
@@ -179,5 +188,15 @@ player makes shows at once. The key names everything the value depends on (`"wan
 
 Write a module with a `draw(ctx)` function that fills the content area, and give its rail entry that
 function in `SECTIONS` (`DockedScreen.lua`). `ctx` carries the station, its name, the market's rows
-(read a few times a second), `notify(text)` for a message and `refresh()` to read the market again
-at once. `DockedScreen.show(name)` opens a built screen by its rail name.
+(read a few times a second), `notify(text)` for a message, `refresh()` to read the market again
+at once, and `width`, the content area's width in design pixels (to size a column that takes what the
+fixed ones leave, and cut its text off there rather than widen the screen). `width` is taken at the
+scale the layout asks for, before any shrink to fit, so a column sized from it doesn't grow as the
+frame shrinks; leave it a few pixels' slack. `DockedScreen.show(name)` opens a built screen by its
+rail name.
+
+What a screen needs is the sum of its widgets' minimums: a widget's fixed size if it has one, else
+its content's. A bare `Gui:rect()` (or shape) with no fixed size asks for 20 pixels a side, which
+adds up across a row of bars or spacers; `Style.rect`, `Style.fill` and `Style.gap` ask for nothing
+along a side that stretches. Fixed widths in a row, with their borders, must add up to no more than
+the row has, or the screen shrinks to fit them.

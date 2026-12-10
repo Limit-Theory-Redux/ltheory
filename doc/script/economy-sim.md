@@ -55,5 +55,6 @@ cargo build --config 'profile.dev.package.nav.opt-level=3'
 
 With it, and the mining effects switched off (the testbed does that: nothing sees them), the default
 star system runs at 8 to 18 times real time on an Apple M1, depending on how much flies at once.
-Every `ltr` run for testing should also set `LTHEORY_BACKGROUND=1`: the window stays behind, the game
-is silent and doesn't write the player's `user.ini`.
+Every `ltr` run for testing should also set `LTHEORY_BACKGROUND=1`: the window stays behind and windowed
+(whatever the player's fullscreen setting) and leaves the cursor where it is, the game is silent and
+doesn't write the player's `user.ini`.

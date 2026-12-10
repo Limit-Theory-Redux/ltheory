@@ -21,7 +21,7 @@ end
 Style.rgb = rgb
 
 -- The docked layouts' palette: deep-space ground, glass panels, a blue hologram accent, green for
--- money in and up, red for money out and down, amber for warnings.
+-- money in and up, red for money out and down, amber for warnings, violet and gold for missions.
 Style.Color = {
     Void = rgb("0a0e13"),
     Rail = rgb("0d141b"),
@@ -47,6 +47,11 @@ Style.Color = {
     WarnDim = rgb("fab219", 0.12),
     Go = rgb("2c7a4c"),
     GoHi = rgb("46a368"),
+    -- Missions: violet marks what a mission asks for, gold its end.
+    Mission = rgb("b48cff"),
+    MissionDim = rgb("b48cff", 0.16),
+    Gold = rgb("f2c46d"),
+    GoldDim = rgb("f2c46d", 0.16),
     Clear = Color(0, 0, 0, 0),
 }
 
@@ -175,8 +180,11 @@ end
 ---@param color Color
 function Style.rect(width, height, color)
     Gui:rect()
-    if width then Gui:setFixedWidth(width) else Gui:setHorizontalAlignment(AlignHorizontal.Stretch) end
-    if height then Gui:setFixedHeight(height) else Gui:setVerticalAlignment(AlignVertical.Stretch) end
+    -- A rect has no content to measure, so HmGui gives it a minimum of 20 pixels a side unless its size
+    -- is fixed. A stretching side is fixed at 0, which stretching overrides, so it asks for no room.
+    Gui:setFixedSize(width or 0, height or 0)
+    if not width then Gui:setHorizontalAlignment(AlignHorizontal.Stretch) end
+    if not height then Gui:setVerticalAlignment(AlignVertical.Stretch) end
     Gui:setBackgroundColor(color)
 end
 
@@ -195,9 +203,11 @@ function Style.gap(width, height)
     Gui:setBackgroundColor(Style.Color.Clear)
 end
 
----Adds space that takes what the parent's other children leave along its layout's direction.
+---Adds space that takes what the parent's other children leave along its layout's direction. It asks
+---for no room of its own (see `Style.rect`), so it never widens its parent.
 function Style.fill()
     Gui:rect()
+    Gui:setFixedSize(0, 0)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setBackgroundColor(Style.Color.Clear)
 end

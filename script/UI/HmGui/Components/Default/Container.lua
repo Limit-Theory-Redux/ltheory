@@ -14,9 +14,12 @@ local meta = {
 ---@field visible boolean
 ---@field align table<AlignHorizontal, AlignVertical>
 ---@field childrenAlign table<AlignHorizontal, AlignVertical>
----@field width number|string|nil `"fill"` (the default: the parent's width), `"fit"` (as wide as the contents), a number of pixels (fixed), or a percentage of the parent's width such as `"50%"`
+---@field width number|string|nil `"fill"` (default: the parent's width), `"fit"` (the contents'), pixels or `"50%"`
 ---@field height number|string|nil the same for the height
----@field scale number|nil a UI scale for the container and everything in it (Gui:setScale): their sizes, paddings, margins and font sizes are design pixels, this many screen pixels each
+---@field scale number|nil a UI scale for it and its contents (Gui:setScale): screen pixels per design pixel
+---@field rotation number|nil degrees it and its contents are drawn turned clockwise (Gui:setRotation)
+---@field tilt number[]|nil { back, turn }: degrees they are tilted away in perspective (Gui:setTilt)
+---@field transformOrigin number[]|nil { x, y }: the point they turn round (Gui:setTransformOrigin)
 ---@field widthInLayout number
 ---@field heightInLayout number
 ---@field padding { paddingX: number, paddingY: number }|nil
@@ -29,12 +32,16 @@ local meta = {
 ---@field showContainer boolean
 
 ---@class UIComponentContainerConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean|nil
 ---@field align table<AlignHorizontal, AlignVertical>
 ---@field childrenAlign table<AlignHorizontal, AlignVertical>
----@field width number|string|nil `"fill"` (the default: the parent's width), `"fit"` (as wide as the contents), a number of pixels (fixed), or a percentage of the parent's width such as `"50%"`
+---@field width number|string|nil `"fill"` (default: the parent's width), `"fit"` (the contents'), pixels or `"50%"`
 ---@field height number|string|nil the same for the height
----@field scale number|nil a UI scale for the container and everything in it (Gui:setScale): their sizes, paddings, margins and font sizes are design pixels, this many screen pixels each
+---@field scale number|nil a UI scale for it and its contents (Gui:setScale): screen pixels per design pixel
+---@field rotation number|nil degrees it and its contents draw turned clockwise (Gui:setRotation); layout stays
+---@field tilt number[]|nil { back, turn }: degrees they are tilted away in perspective (Gui:setTilt)
+---@field transformOrigin number[]|nil { x, y }: the point they turn round from its top left (default: its centre)
 ---@field widthInLayout number
 ---@field heightInLayout number
 ---@field padding { paddingX: number, paddingY: number }|nil
@@ -66,10 +73,25 @@ local function sizeOf(size, name)
 
     local percent = type(size) == "string" and tonumber(size:match("^%s*([%d%.]+)%s*%%%s*$"))
     if not percent then
-        error(string.format('UIComponent.Container: %s must be "fill", "fit", a number of pixels or a percentage such as "50%%", not %s',
+        error(string.format('UIComponent.Container: %s must be "fill", "fit", a number of pixels'
+            .. ' or a percentage such as "50%%", not %s',
             name, tostring(size)))
     end
     return "percent", percent
+end
+
+---Turns the container begun as `state` says: its rotation, tilt and the
+---point they turn round (Gui:setRotation, setTilt, setTransformOrigin).
+local function turn(state)
+    if state.rotation then Gui:setRotation(state.rotation()) end
+    if state.tilt then
+        local tilt = state.tilt()
+        Gui:setTilt(tilt[1] or 0, tilt[2] or 0)
+    end
+    if state.transformOrigin then
+        local origin = state.transformOrigin()
+        Gui:setTransformOrigin(origin[1], origin[2])
+    end
 end
 
 ---returns a container object
@@ -82,6 +104,7 @@ function Container:new(args)
 
     local newContainer = {}
     newContainer.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         childrenAlign = args.childrenAlign or { AlignHorizontal.Default, AlignVertical.Default },
@@ -94,12 +117,16 @@ function Container:new(args)
         heightInLayout = args.heightInLayout,
         layoutType = args.layoutType or GuiLayoutType.Horizontal,
         scale = args.scale,
+        rotation = args.rotation,
+        tilt = args.tilt,
+        transformOrigin = args.transformOrigin,
         contents = args.contents,
         color = {
             background = args.color and args.color.background
         },
         showContainer = args.showContainer or function() return GameState.debug.metricsEnabled end,
-        showContainerColor = Color((math.random() + math.random(50, 99)) / 100, (math.random() + math.random(50, 99)) / 100, (math.random() + math.random(50, 99)) / 100, .4)
+        showContainerColor = Color((math.random() + math.random(50, 99)) / 100,
+            (math.random() + math.random(50, 99)) / 100, (math.random() + math.random(50, 99)) / 100, .4)
     }
 
     newContainer.render = function(self)
@@ -112,6 +139,7 @@ function Container:new(args)
         if self.state.scale then
             Gui:setScale(self.state.scale()) -- before the children: layers begun in it take it too
         end
+        turn(self.state)
 
         if self.state.color().background then
             Gui:setBackgroundColor(self.state.color().background)

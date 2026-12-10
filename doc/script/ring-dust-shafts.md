@@ -44,7 +44,7 @@ That shader reads both layouts: 4 texels per rock (the single-mesh renderer) or 
 |---|---|---|
 | 1 | 0.12 units (1.2 km) | a ship and what touches it |
 | 2 | 3 units (30 km) | stations and ships round the player |
-| 3 | 40 units (400 km) | whole rocks (1–50 km) and their shafts |
+| 3 | 40 units (400 km) | whole rocks (up to 7 km across) and their shafts |
 
 `depthRange` grows to 150 units, so a rock well behind the eye still shades what lies in front of it.
 - The atlas is one square per cascade.

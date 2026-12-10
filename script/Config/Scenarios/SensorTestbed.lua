@@ -9,8 +9,9 @@
 --
 -- Passive contacts update all the time; X (held) scans the target, Z sends a
 -- pulse. The sensor HUD (UIComponent.SensorHud) shows the radar and the
--- target, and the key above Tab focuses the radar (bigger, contacts as icons); the text shows the setup, the settings and the keys, which change
--- the hull, the surroundings, a ship's activity and the model's rules.
+-- target, and the key above Tab focuses the radar (bigger, contacts as icons);
+-- the text shows the setup, the settings and the keys, which change the hull,
+-- the surroundings, a ship's activity and the model's rules.
 -- Regenerate (B) builds the next setup around the ship as it is now, R the same
 -- one again; both clear what the sensor learned.
 --
@@ -30,8 +31,8 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SensorComponents = require("Modules.Sensors.Components")
 local SensorSystem = require("Modules.Sensors.Systems.SensorSystem")
 local SensorModel = require("Modules.Sensors.SensorModel")
-local SensorPicture = require("Modules.Sensors.SensorPicture")
 local SensorTuning = require("Modules.Sensors.SensorTuning")
+local HudFeeds = require("Modules.UI.HudFeeds")
 local Setups = require("Config.Scenarios.SensorTestbedSetups")
 
 -- A star is seen across its whole system: its signature is scaled so that at
@@ -449,6 +450,29 @@ local function tuningInput(game, sensor, dt)
     end
 end
 
+-- The 1 2 3 keys: refit the ship and its sensor as a fighter, frigate or capital ship.
+local function hullInput(game, sensor)
+    local data = game.scenarioData
+    local hullKeys = { Button.KeyboardKey1, Button.KeyboardKey2, Button.KeyboardKey3 }
+    for i, key in ipairs(hullKeys) do
+        if Input:isPressed(key) then
+            data.hull = SensorModel.hullOrder[i]
+            sensor:setDials(SensorModel.hulls[data.hull])
+            fitPlayerShip(game, data.hull)
+        end
+    end
+end
+
+-- The target's next activity, if it is a ship.
+local function nextActivity(sensor)
+    local target = sensor:getTarget()
+    local signature = target and target.kind == "ship" and target.entity:isValid()
+        and target.entity:get(SensorComponents.SensorSignature)
+    if signature then
+        signature:setActivity(nextOf(SensorModel.activities, signature:getActivity()))
+    end
+end
+
 return {
     name = "Sensor Testbed",
     description = "Passive and active sensors on your ship, in six setups (B for the next); X scans, Z pulses.",
@@ -499,8 +523,9 @@ return {
                 end
             end
         end
-        local body = game.playerShip:get(PhysicsComponents.RigidBody)
-        sensorHud:update(SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp()), dt)
+        -- the sensor feed follows the sensor update at once, so the HUD never lags it
+        HudFeeds:updateSensor(game.playerShip)
+        sensorHud:update(HudFeeds.sensor, dt)
         tuningPanel:update(data.tuning.shown
             and { sensor = sensor, hull = data.hull, selected = data.tuning.selected } or nil)
     end,
@@ -522,25 +547,11 @@ return {
         if Input:isPressed(FOCUS_KEY) then sensorHud:toggleFocus() end
         if Input:isPressed(Button.KeyboardR) then buildSetup(game, data.setupIndex) end
 
-        local hullKeys = { Button.KeyboardKey1, Button.KeyboardKey2, Button.KeyboardKey3 }
-        for i, key in ipairs(hullKeys) do
-            if Input:isPressed(key) then
-                data.hull = SensorModel.hullOrder[i]
-                sensor:setDials(SensorModel.hulls[data.hull])
-                fitPlayerShip(game, data.hull)
-            end
-        end
+        hullInput(game, sensor)
         if Input:isPressed(Button.KeyboardKey4) then
             sensor:setSurroundings(nextOf(SensorModel.surroundingsOrder, sensor:getSurroundings()))
         end
-        if Input:isPressed(Button.KeyboardKey5) then
-            local target = sensor:getTarget()
-            local signature = target and target.kind == "ship" and target.entity:isValid()
-                and target.entity:get(SensorComponents.SensorSignature)
-            if signature then
-                signature:setActivity(nextOf(SensorModel.activities, signature:getActivity()))
-            end
-        end
+        if Input:isPressed(Button.KeyboardKey5) then nextActivity(sensor) end
         if Input:isPressed(Button.KeyboardKey6) then
             sensor:setResolutionRule(nextOf(SensorModel.resolutionRules, sensor:getResolutionRule()))
         end
@@ -555,7 +566,8 @@ return {
         { keys = "X (hold)", action = "Scan the target" },
         { keys = "Z", action = "Pulse" },
         { keys = "Tab", action = "Next target (nearest first)" },
-        { keys = "` (above Tab)", action = "Focus the radar: bigger, near top-down, contacts as icons; again to put it back" },
+        { keys = "` (above Tab)",
+            action = "Focus the radar: bigger, near top-down, contacts as icons; again to put it back" },
         { keys = "1 2 3", action = "Hull: fighter, frigate, capital ship" },
         { keys = "4", action = "Surroundings: open space, nebula, debris field, radiation belt" },
         { keys = "5", action = "The target's activity, if it is a ship: idle, thrusting, firing, cloaked" },
@@ -588,8 +600,8 @@ return {
                 sensor:isMerging() and "ON" or "OFF",
                 target and target.kind == "ship" and target.activity and target.activity ~= "idle"
                     and " · TARGET " .. string.upper(SensorModel.activityNames[target.activity]) or ""),
-            "X scan (hold) · Z pulse · Tab target · ` focus radar · 1 2 3 hull · 4 surroundings · 5 activity · 6 rule · 7 merge"
-                .. " · 8 tuning · B next setup · R again",
+            "X scan (hold) · Z pulse · Tab target · ` focus radar · 1 2 3 hull · 4 surroundings"
+                .. " · 5 activity · 6 rule · 7 merge · 8 tuning · B next setup · R again",
         }) do lines[#lines + 1] = line end
         for _, line in ipairs(listenerLines(game, sensor)) do lines[#lines + 1] = line end
         return lines

@@ -9,14 +9,12 @@
 -- flashes it and makes it flicker for a moment. The hull number blinks below
 -- 25 %.
 --
--- When it shows: `mode` "on" always; "popup" while it has news (the shield or
--- the hull dropped: a hit) and for `popupTime` seconds after, fading in and
--- out.
+-- How much it shows is `opacity` (1 by default): the HUD element that hosts
+-- it fades it in and out (see HudElement).
 --
 --   local panel = UIComponent.ShipPanel {
 --       visible = function() return hudShown end,
---       mode = function() return "popup" end,
---       popupTime = function() return 5 end,
+--       opacity = function() return 1 end,
 --   }
 --   -- every frame, before rendering:
 --   panel:update({ meshes = meshes, shield = 0.8, hull = 1, turn = { 0, 0.4, 0 } }, dt)
@@ -31,28 +29,27 @@ local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 ---@field meshes Mesh[] the ship's meshes (its RenderComp's, in its own frame)
 ---@field shield number the shield, 0 to 1 (0 when it has none)
 ---@field hull number the hull, 0 to 1
----@field turn number[]|nil how fast it turns, radians per second about its own axes: { right (pitch), up (yaw), back (roll) }
+---@field turn number[]|nil turn rate (rad/s) about its axes: { right (pitch), up (yaw), back (roll) }
 
 ---@class UIComponentShipPanel: UIComponent
 ---@field state UIComponentState
----@field update fun(self: UIComponentShipPanel, input: ShipPanelInput|nil, dt: number|nil) takes this frame's values; nil hides it
+---@field update fun(self: UIComponentShipPanel, input: ShipPanelInput|nil, dt: number|nil) a nil input hides it
 ---@field render fun(self: UIComponentShipPanel)
----@field isShown fun(self: UIComponentShipPanel): boolean whether it shows now (or is fading)
 
 ---@class UIComponentShipPanelConstructor
 ---@field visible boolean|(fun(): boolean)|nil
 ---@field scale number|(fun(): number)|nil sizes relative to 1080p; default window height / 1080
----@field mode (fun(): string)|nil "on" or "popup" (the default)
----@field popupTime (fun(): number)|nil seconds a popup stays after its news; default 5
+---@field opacity (fun(): number)|nil how much it shows, 0 to 1; default 1
+---@field offset (fun(): number, number)|nil window pixels it draws moved from the bottom left; default 0, 0
 
 local DEG = math.pi / 180
 
 local PANEL = { x = 200, y = 858, r = 128 }     -- the HUD vision's panel, from the bottom left
 local READOUT = { gap = 25, dx = 54, label = 11, value = 23 }
-local LEAN = { max = 14 * DEG, fullTurn = 1.2, ease = 3 } -- the most it leans, at this turn rate (rad/s), and how quickly
+-- the most it leans, at this turn rate (rad/s), and how quickly
+local LEAN = { max = 14 * DEG, fullTurn = 1.2, ease = 3 }
 local HULL_EASE = 7                             -- the hologram's hull follows the real one this quickly
 local HIT = { flash = 0.3, burst = 0.7 }        -- a hit's flash: seconds, and how much of it disturbs the picture
-local FADE = { show = 0.25, hide = 0.6 }        -- seconds to fade in and out
 local FONT, FONT_MIN = "UbuntuBold", 9
 local VIEW = { view = "side", faceGain = 1, edgeGain = 1, edgeAngle = 24 }
 
@@ -80,16 +77,15 @@ local function new(_, args)
         visible = args.visible,
         scale = args.scale or function() return Window:height() / 1080 end,
     }
-    local mode = args.mode or function() return "popup" end
-    local popupTime = args.popupTime or function() return 5 end
+    local opacity = args.opacity or function() return 1 end
+    local offset = args.offset or function() return 0, 0 end
 
     local holo = Hologram.Create()
     ---@type ShipPanelInput|nil
     local input
     local clock = 0
     local last              -- the shield and hull of the frame before
-    local newsAt, hitAt = -math.huge, -math.huge
-    local alpha = 0         -- how much it shows, fading in and out
+    local hitAt = -math.huge
     local hullShown         -- the hull the hologram shows, easing toward the real one
     local lean = { 0, 0, 0 } -- its lean: axis times angle, in its own frame
 
@@ -99,17 +95,13 @@ local function new(_, args)
         clock = clock + dt
         if not input then
             last, hullShown = nil, nil
-            alpha = 0
             return
         end
 
         if last and (input.shield < last.shield - 1e-4 or input.hull < last.hull - 1e-4) then
-            newsAt, hitAt = clock, clock
+            hitAt = clock
         end
         last = { shield = input.shield, hull = input.hull }
-
-        local on = mode() == "on" or clock - newsAt < popupTime()
-        alpha = clamp(alpha + (on and dt / FADE.show or -dt / FADE.hide), 0, 1)
 
         hullShown = hullShown or input.hull
         hullShown = hullShown + (input.hull - hullShown) * math.min(1, dt * HULL_EASE)
@@ -121,15 +113,15 @@ local function new(_, args)
         for i = 1, 3 do lean[i] = lean[i] + (t[i] * want - lean[i]) * k end
     end
 
-    function panel:isShown() return input ~= nil and alpha > 0 end
-
     function panel:render()
+        local alpha = clamp(opacity(), 0, 1)
         if not input or alpha <= 0 or not self.state.visible() then return end
 
         local s = self.state.scale()
-        local W, H = Window:width(), Window:height()
-        local function X(x) return x * s end
-        local function Y(y) return H - 1080 * s + y * s end
+        local H = Window:height()
+        local ox, oy = offset()
+        local function X(x) return ox + x * s end
+        local function Y(y) return oy + H - 1080 * s + y * s end
         local cx, cy, R = X(PANEL.x), Y(PANEL.y), PANEL.r * s
         local c = HologramStyle.color
 

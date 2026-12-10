@@ -1,0 +1,434 @@
+-- HUD feeds: what the player's ship knows, as plain tables, refreshed once a
+-- frame. HUD elements draw from these tables and nothing else: the HUD reads
+-- the ECS here and nowhere else, so an element can show the data its own way
+-- but never more of it than the feed holds.
+--
+-- The feeds, each a fresh table per refresh (read-only for everyone else):
+--   flight      speed and the ranges of the speed tape
+--   ship        hull, shield, the meshes for the hologram, the turn rate
+--   navigation  travel drive, gravity zone, autopilot and its route, docking
+--   view        camera mode, whether the player flies the ship, whether the camera is on it
+--   sensor      the sensor picture
+-- A feed is nil while there is nothing to show (no ship; no meshes; no sensor).
+--
+-- Once `setPlayer` has a player, every feed but the sensor refreshes each frame
+-- before rendering (PreRender), after every simulation stage, so the feeds
+-- hold the state the frame renders. They are game data: they refresh whether
+-- or not any HUD is on screen, and menus or screens over the HUD don't stop
+-- them. While the game is paused the time step is 0. The sensor feed is
+-- refreshed with `updateSensor` right after the sensor system has updated, so
+-- the picture never lags the sensor by a frame.
+--
+-- Events: what just happened, each with the time it last happened, on the
+-- feeds' clock (`time`: simulated seconds; it stands still while the game is
+-- paused). `since(name)` is how long ago, `math.huge` if it hasn't happened.
+-- An event that lasts (a scan, the travel drive at work) happens again at
+-- every refresh while it lasts.
+--   hit      the shield or the hull dropped
+--   speed    the speed moved by a step (`SPEED_STEP` of the top speed): again
+--            and again while it keeps changing
+--   drive    the travel drive charges, travels or slows down, or the
+--            autopilot flies; and once more as either stops
+--   zone     the ship entered another gravity zone
+--   camera   the camera mode changed
+--   contact  the sensor hears something it didn't
+--   tier     the sensor knows something better (a tier from 2 up it hadn't had)
+--   target   a new target
+--   scan     the sensor scans
+--   pulse    the sensor sent a pulse
+--   mode     the HUD's mode changed (noted from outside, with `note`)
+-- A value seen for the first time (a new ship, the first refresh) is no event,
+-- except in the sensor's picture: what it hears, knows and targets is news
+-- the first time too (a first pulse age is not).
+
+local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
+local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem")
+local DockingSystem       = require("Modules.Docking.Systems.DockingSystem")
+local TravelDriveSystem   = require("Modules.Constructs.Systems.TravelDriveSystem")
+local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
+local ConstructComponents = require("Modules.Constructs.Components")
+local CoreComponents      = require("Modules.Core.Components")
+local PhysicsComponents   = require("Modules.Physics.Components")
+local SensorComponents    = require("Modules.Sensors.Components")
+local RenderComp          = require("Modules.Rendering.Components").Render
+local SensorPicture       = require("Modules.Sensors.SensorPicture")
+
+---@class HudFlightFeed
+---@field speed number game units per second
+---@field maxSpeed number top speed without boost
+---@field boostSpeed number top speed at full boost
+---@field travelSpeed number the speed the travel drive heads for here (its throttle, within its cap here)
+---@field travel boolean the travel drive is active or slowing down
+
+---@class HudShipFeed
+---@field meshes Mesh[] the ship's meshes, for its hologram
+---@field shield number 0 to 1 (0 without a shield)
+---@field hull number 0 to 1
+---@field turn number[] how fast it turns about its own x, y and z axes, radians per second
+
+---@class HudNavigationFeed
+---@field driveState string the travel drive: "idle", "charging", "active" or "decelerating"
+---@field driveCharge number how far the travel drive has charged, 0 to 1
+---@field zoneType integer the gravity zone the ship is in (`Enums.GravityWellZone`)
+---@field travelCap number the gravity well's cap on the travel drive's speed multiplier here
+---@field driveThrottle number the travel drive's throttle the player set, 0 to 1
+---@field throttleChangedAt number when the player last changed it (`Engine:getTime`)
+---@field autopilot boolean the autopilot flies the ship
+---@field autopilotTarget string what it flies to: the target entity's name, or "Position"
+---@field autopilotPlanning boolean it is still planning the route
+---@field autopilotEta number seconds to go (0: unknown)
+---@field autopilotDistance number|nil game units to the target's centre or point (nil: unknown)
+---@field autopilotNext number|nil game units to the route's next corner, while more than one is left
+---@field autopilotToGo integer the corners left after the next one (0 without a route)
+---@field dockState string "approaching", "entering", "docked" or "leaving" while docking flies the ship; else "none"
+
+---@class HudViewFeed
+---@field cameraMode integer the camera mode
+---@field cameraName string its name: "FirstPerson", "Chase", "Orbit", "Free" or "RTS"
+---@field piloting boolean the player flies the ship (not a camera flying free)
+---@field onShip boolean the camera is on the ship: flying it, or the orbit camera following it
+
+---@class HudFeeds
+---@field flight HudFlightFeed|nil
+---@field ship HudShipFeed|nil
+---@field navigation HudNavigationFeed|nil
+---@field view HudViewFeed|nil
+---@field sensor SensorPictureData|nil
+---@field time number the feeds' clock: simulated seconds of refreshes
+---@field events table<string, number> each event's last time on the clock
+local HudFeeds = { time = 0, events = {} }
+
+---@class HudFeedsBefore the feeds a refresh earlier (all nil for a new ship)
+---@field flight HudFlightFeed|nil
+---@field ship HudShipFeed|nil
+---@field navigation HudNavigationFeed|nil
+---@field view HudViewFeed|nil
+
+-- A speed event each time the speed has moved this fraction of the top speed
+HudFeeds.SPEED_STEP = 0.02
+
+-- ShipFlightSystem multiplies the thrust by 1 + BOOST_GAIN x boost; with linear drag the
+-- top speed scales with the thrust, so full boost multiplies it by the same factor.
+local BOOST_SPEED_FACTOR = 1 + ShipFlightSystem.BOOST_GAIN
+
+---@param ship Entity
+---@param maxSpeed number its flight profile's top speed
+---@param driveState string
+---@return HudFlightFeed
+local function flightOf(ship, maxSpeed, driveState)
+    return {
+        speed = ShipFlightSystem:getSpeed(ship),
+        maxSpeed = maxSpeed,
+        boostSpeed = maxSpeed * BOOST_SPEED_FACTOR,
+        travelSpeed = maxSpeed * TravelDriveSystem:targetMultOf(ship),
+        travel = driveState == "active" or driveState == "decelerating",
+    }
+end
+
+-- A RenderComp's mesh list ({ mesh, material } pairs) as the meshes alone,
+-- built once per list.
+local meshesOf = setmetatable({}, { __mode = "k" })
+-- The ship's rotation the frame before, to tell how fast it turns.
+local lastRot = {}
+
+--- How fast the ship turns, about its own axes: the rotation since the frame
+--- before (conj(before) * now), as an angle per second.
+---@param ship Entity
+---@param rb RigidBody
+---@param dt number
+---@return number[]
+local function turnOf(ship, rb, dt)
+    local turn = { 0, 0, 0 }
+    local q = rb:getRot()
+    local p = lastRot
+    if p.ship == ship and dt > 0 then
+        local w = p.w * q.w + p.x * q.x + p.y * q.y + p.z * q.z
+        local x = p.w * q.x - p.x * q.w - p.y * q.z + p.z * q.y
+        local y = p.w * q.y + p.x * q.z - p.y * q.w - p.z * q.x
+        local z = p.w * q.z - p.x * q.y + p.y * q.x - p.z * q.w
+        local sign = w < 0 and -2 or 2
+        turn[1], turn[2], turn[3] = sign * x / dt, sign * y / dt, sign * z / dt
+    end
+    p.ship, p.x, p.y, p.z, p.w = ship, q.x, q.y, q.z, q.w
+    return turn
+end
+
+---@param ship Entity
+---@param rb RigidBody
+---@param dt number
+---@return HudShipFeed|nil nil while the ship has no meshes to show
+local function shipOf(ship, rb, dt)
+    local rend = ship:get(RenderComp)
+    local list = rend and rend:getMeshes()
+    if not list or #list == 0 then return nil end
+    local meshes = meshesOf[list]
+    if not meshes then
+        meshes = {}
+        for i, entry in ipairs(list) do meshes[i] = entry.mesh end
+        meshesOf[list] = meshes
+    end
+
+    local health = ship:get(CoreComponents.Health)
+    local defense = ship:get(ConstructComponents.Defense)
+    return {
+        meshes = meshes,
+        shield = defense and defense:getMaxShield() > 0
+            and defense:getCurrentShield() / defense:getMaxShield() or 0,
+        hull = health and health:getCurrentHealth() / math.max(1e-6, health:getMaxHealth()) or 1,
+        turn = turnOf(ship, rb, dt),
+    }
+end
+
+-- `AutoPilotSystem:getRoute`'s table, refilled at each refresh; only distances leave it.
+local route = {}
+
+-- The docking's phases as the navigation feed names them. A failed docking lets the ship go.
+local DOCK_STATES = {
+    [Enums.DockingPhase.Approaching] = "approaching",
+    [Enums.DockingPhase.Entering] = "entering",
+    [Enums.DockingPhase.Docked] = "docked",
+    [Enums.DockingPhase.Leaving] = "leaving",
+}
+
+---@param player PlayerController
+---@param ship Entity its ship
+---@param pos Position the ship's
+---@param drive table|nil the ship's TravelDrive component
+---@param driveState string
+---@param travelCap number
+---@return HudNavigationFeed
+local function navigationOf(player, ship, pos, drive, driveState, travelCap)
+    local charge = 0
+    if driveState == "charging" then
+        charge = math.min(1, drive:getChargeProgress())
+    elseif driveState ~= "idle" then
+        charge = 1
+    end
+    local well = ship:get(PhysicsComponents.GravityWell)
+
+    local feed = {
+        driveState = driveState,
+        driveCharge = charge,
+        zoneType = well and well:getZoneType() or Enums.GravityWellZone.OpenSpace,
+        travelCap = travelCap,
+        driveThrottle = player:getDriveThrottle(),
+        throttleChangedAt = player:getThrottleChangedAt(),
+        autopilot = AutoPilotSystem:isActive(ship),
+        autopilotTarget = "",
+        autopilotPlanning = false,
+        autopilotEta = 0,
+        autopilotDistance = nil,
+        autopilotNext = nil,
+        autopilotToGo = 0,
+        dockState = DOCK_STATES[DockingSystem:phaseOf(ship)] or "none",
+    }
+    if not feed.autopilot then return feed end
+
+    feed.autopilotTarget = AutoPilotSystem:getTargetName(ship)
+    feed.autopilotPlanning = AutoPilotSystem:isPlanning(ship)
+    local progress = AutoPilotSystem:getProgress(ship)
+    feed.autopilotEta = progress and progress.eta or 0
+    -- To the target's centre (or the target point), not to the stop short of it.
+    local targetPos = AutoPilotSystem:getTargetPosition(ship)
+    if targetPos then feed.autopilotDistance = pos:distance(targetPos) end
+    local corners = AutoPilotSystem:getRoute(ship, route)
+    if corners and #corners >= 2 then
+        feed.autopilotNext = pos:distance(corners[1])
+        feed.autopilotToGo = #corners - 1
+    end
+    return feed
+end
+
+---@param player PlayerController
+---@return HudViewFeed
+local function viewOf(player)
+    return {
+        cameraMode = player:getMode(),
+        cameraName = player:getModeName(),
+        piloting = player:isPiloting(),
+        onShip = player:isPiloting() or player:getOrbitTarget() == player:getShip(),
+    }
+end
+
+---@type PlayerController|nil
+local currentPlayer = nil
+local subscribed = false
+
+-- What the events compare with: the ship the feeds follow, the speed at the
+-- last speed event, the sensor's target and the age of its last pulse; per
+-- sensor object, the tier it was heard at and the best tier known (weak keys:
+-- objects come and go).
+local seen = {}
+local heardAt = setmetatable({}, { __mode = "k" })
+local knownAt = setmetatable({}, { __mode = "k" })
+
+local function happened(feeds, name) feeds.events[name] = feeds.time end
+
+---@param nav HudNavigationFeed|nil
+local function driveBusy(nav)
+    return nav ~= nil and (nav.driveState ~= "idle" or nav.autopilot)
+end
+
+local function forgetSensor()
+    seen.target, seen.pulseAge = nil, nil
+    for o in pairs(heardAt) do heardAt[o] = nil end
+    for o in pairs(knownAt) do knownAt[o] = nil end
+end
+
+--- Empties every feed, the sensor too, and forgets every event.
+function HudFeeds:clear()
+    self.flight, self.ship, self.navigation, self.view, self.sensor = nil, nil, nil, nil, nil
+    self.events = {}
+    lastRot.ship = nil
+    seen.ship, seen.speed = nil, nil
+    forgetSensor()
+end
+
+--- Seconds on the feeds' clock since event `name` last happened; `math.huge`
+--- if it hasn't.
+---@param name string
+---@return number
+function HudFeeds:since(name)
+    local at = self.events[name]
+    return at and self.time - at or math.huge
+end
+
+--- Notes event `name` now, for news the feeds don't see themselves: the HUD's
+--- mode changing (`mode`).
+---@param name string
+function HudFeeds:note(name)
+    happened(self, name)
+end
+
+-- A hit: the shield or the hull went down since the last refresh.
+---@param ship HudShipFeed|nil
+---@param shipWas HudShipFeed|nil
+local function noteHit(feeds, ship, shipWas)
+    if not (ship and shipWas) then return end
+    if ship.shield < shipWas.shield - 1e-4 or ship.hull < shipWas.hull - 1e-4 then
+        happened(feeds, "hit")
+    end
+end
+
+-- A speed event each time the speed has moved SPEED_STEP of the top speed
+-- since the last one; a new flight feed starts counting from its speed.
+---@param flight HudFlightFeed|nil
+---@param flightWas HudFlightFeed|nil
+local function noteSpeed(feeds, flight, flightWas)
+    if not flight then return end
+    if seen.speed == nil or not flightWas then seen.speed = flight.speed end
+    if math.abs(flight.speed - seen.speed) > feeds.SPEED_STEP * flight.maxSpeed then
+        seen.speed = flight.speed
+        happened(feeds, "speed")
+    end
+end
+
+-- A drive event while the drive or the autopilot is busy (or was, a refresh
+-- ago), a zone event when the zone type changed.
+---@param nav HudNavigationFeed|nil
+---@param navWas HudNavigationFeed|nil
+local function noteNavigation(feeds, nav, navWas)
+    if driveBusy(nav) or driveBusy(navWas) then happened(feeds, "drive") end
+    if nav and navWas and nav.zoneType ~= navWas.zoneType then happened(feeds, "zone") end
+end
+
+--- Notes the events in the feeds just refreshed (flight, ship, navigation,
+--- view) against `before`: the same feeds a refresh earlier, empty for a new
+--- ship. `update` calls it after each refresh.
+---@param before HudFeedsBefore
+function HudFeeds:noteEvents(before)
+    noteHit(self, self.ship, before.ship)
+    noteSpeed(self, self.flight, before.flight)
+    noteNavigation(self, self.navigation, before.navigation)
+    local view, viewWas = self.view, before.view
+    if view and viewWas and view.cameraMode ~= viewWas.cameraMode then happened(self, "camera") end
+end
+
+--- Notes the sensor's events in `picture`, the sensor feed just refreshed.
+--- `updateSensor` calls it after each refresh.
+---@param picture SensorPictureData
+function HudFeeds:noteSensorEvents(picture)
+    for _, c in ipairs(picture.objects) do
+        local o = c.object
+        if c.reading.tier >= 1 and (heardAt[o] or 0) == 0 then happened(self, "contact") end
+        heardAt[o] = c.reading.tier
+        if c.known >= 2 and c.known > (knownAt[o] or 0) then happened(self, "tier") end
+        knownAt[o] = c.known
+    end
+    local target = picture.target and picture.target.contact.object
+    if target and target ~= seen.target then happened(self, "target") end
+    seen.target = target
+    if picture.scanning then happened(self, "scan") end
+    if seen.pulseAge and picture.pulseAge < seen.pulseAge then happened(self, "pulse") end
+    seen.pulseAge = picture.pulseAge
+end
+
+--- The player whose ship the feeds follow; nil stops the refresh and empties
+--- them. The first player starts the refresh: subscribed once to PreRender and
+--- never unsubscribed, because an event the bus has already queued for a
+--- removed subscription would call a handler that is gone. Without a player
+--- the handler returns at once.
+---@param player PlayerController|nil
+function HudFeeds:setPlayer(player)
+    currentPlayer = player
+    if not player then
+        self:clear()
+        return
+    end
+    if not subscribed then
+        subscribed = true
+        EventBus:subscribe(Event.PreRender, self, function(feeds, data)
+            if currentPlayer then feeds:update(currentPlayer, data:deltaTime()) end
+        end)
+    end
+end
+
+--- Refreshes every feed but the sensor from the player's ship: flight,
+--- navigation and view together, ship while it has meshes; moves the clock on
+--- and notes the events. Without a ship it empties every feed, as `clear` does.
+---@param player PlayerController
+---@param dt number simulated seconds since the last refresh (0 while paused)
+function HudFeeds:update(player, dt)
+    local ship = player:getShip()
+    local rbCmp = ship and ship:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if not rb then
+        self:clear()
+        return
+    end
+    local before = {}
+    if seen.ship == ship then
+        before.flight, before.ship, before.navigation, before.view = self.flight, self.ship, self.navigation, self.view
+    end
+    seen.ship = ship
+    self.time = self.time + dt
+
+    local pos = rb:getPos()
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
+    local travelCap = GravityWellSystem:getMaxDriveSpeedAt(pos, profile)
+    local drive = ship:get(ConstructComponents.TravelDrive)
+    local driveState = drive and drive:getState() or "idle"
+    self.flight = flightOf(ship, profile.maxSpeed, driveState)
+    self.ship = shipOf(ship, rb, dt)
+    self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)
+    self.view = viewOf(player)
+    self:noteEvents(before)
+end
+
+--- Refreshes the sensor feed from the ship's sensor and notes its events: nil
+--- without a sensor, or without a rigid body to point it. Call it right after
+--- the sensor system has updated.
+---@param ship Entity|nil
+function HudFeeds:updateSensor(ship)
+    local sensor = ship and ship:get(SensorComponents.Sensor)
+    local body = sensor and ship:get(PhysicsComponents.RigidBody)
+    if not (body and body:getRigidBody()) then
+        self.sensor = nil
+        forgetSensor()
+        return
+    end
+    self.sensor = SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp())
+    self:noteSensorEvents(self.sensor)
+end
+
+return HudFeeds

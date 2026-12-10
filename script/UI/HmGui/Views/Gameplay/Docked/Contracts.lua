@@ -3,7 +3,8 @@
 -- paying, with who posted each and how it pays the player. Deliveries pay when the player sells the
 -- item to the station's bid (the Commodities screen), bounties when the player's ship hit the target
 -- last before it went, scouting when the player gets to the region first; a patrol, sweep or escort
--- is taken with Take (one at a time) and paid once served. Data: `PlayerContracts`
+-- is taken with Take (one at a time) and paid once served. The others can be tracked (Track): they
+-- become missions (`ContractMissions`, doc/script/missions.md). Data: `PlayerContracts`
 -- (doc/script/player.md).
 --
 -- The other way round, the player can hire escorts for the ship they fly: an Escort project of the
@@ -17,6 +18,7 @@ local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 local ProjectDefs = require("Shared.Definitions.ProjectDefs")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local Look = require("UI.HmGui.Views.Gameplay.Docked.ProjectsLook")
+local ContractMissions = require("Modules.Missions.Sources.ContractMissions")
 
 local C = Style.Color
 local F = Style.Font
@@ -31,9 +33,11 @@ local KINDS = {
     sweep = { "SWEEP", C.Warn, "Take it, then stay at the hotspot for its duration.", true },
     escort = { "ESCORT", C.Warn, "Take it, then keep by the ship until it arrives.", true },
     scout = { "SCOUT", C.Cyan, "Be the first to reach the region." },
+    recover = { "RECOVER", C.Holo, "Find the wreck in the region and sell its cargo there: the fee comes on top, a unit." },
 }
 local COLUMNS = { { "Kind", 120 }, { "Contract", nil }, { "Posted by", 220 }, { "Pay", 170, AlignHorizontal.Right }, { "", 110 } }
-local MAX_ROWS = 14
+-- The contracts listed at most: as many as fit under the Hire an escort panel on a 1080 design height.
+local MAX_ROWS = 13
 
 ---@param ctx DockedContext
 ---@param row PlayerContractRow
@@ -80,6 +84,17 @@ local function contractRow(ctx, row)
         local free = PlayerContracts:current() == nil
         if Style.button("TAKE", 84, 28, free and Style.Button.Primary or Style.Button.Off, 12) then
             if PlayerContracts:accept(row) then ctx.notify("Contract taken: " .. row.text) end
+        end
+    elseif ContractMissions.trackable[row.kind] then
+        -- Followed as a mission: the tracker and the map show where to go.
+        local tracked = ContractMissions.missionOf(row.project) ~= nil
+        if Style.button(tracked and "TRACKED" or "TRACK", 84, 28, tracked and Style.Button.Off or Style.Button.Plain, 12)
+            and not tracked then
+            if ContractMissions.track(row.project, row.kind) then
+                ctx.notify("Tracking: " .. row.text)
+            else
+                ctx.notify("This contract can't be followed now")
+            end
         end
     end
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)

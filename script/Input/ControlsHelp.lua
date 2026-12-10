@@ -28,6 +28,7 @@ local LEGACY_KEYS = {
     { label = "Screenshot", group = "General", buttons = { ApplicationBindings.Screenshot } },
     { label = "Fullscreen", group = "General", buttons = { ApplicationBindings.ToggleFullscreen } },
     { label = "Quit",       group = "General", text = "Alt + Q" }, -- hard-coded in Application:handleAppInput
+    { label = "Speed up time (hold)", group = "Debug", text = "Ctrl + H" }, -- ApplicationBindings.timeAccelDown
 }
 
 --- Names that read better than the split-up enum name.
@@ -140,6 +141,15 @@ local function alternativesText(...)
         end
     end
     return table.concat(texts, ", ")
+end
+
+--- A binding's keyboard and mouse keys as the Controls screen names them ("N", "Left mouse"), for a
+--- button or hint that shows its key.
+---@param binding ActionBinding
+---@return string
+function ControlsHelp.keysOf(binding)
+    local def = binding.deviceBindings
+    return def and alternativesText(def.keyboard, def.mouse) or ""
 end
 
 ---@class ControlsHelpRow

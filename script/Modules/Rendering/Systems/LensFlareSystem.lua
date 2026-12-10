@@ -40,8 +40,11 @@ function LensFlareSystem:drawAt(worldPos, opts)
     if not camTransform then return end
     local camPos = camTransform:getPos()
 
-    -- Project to screen (in front of the camera only)
+    -- Project to screen (in front of the camera only). A light at the camera itself (the camera at a
+    -- star's centre, as while a camera takes its place) has no direction to flare in.
     local rel = worldPos:relativeTo(camPos)
+    local dist = rel:length()
+    if not (dist > 1e-6) then return end
     local sx, sy, along = CameraManager:projectDirection(rel, Window:width() / Window:height())
     if along <= 0 then return end
 
@@ -53,7 +56,6 @@ function LensFlareSystem:drawAt(worldPos, opts)
     if screenU < -0.5 or screenU > 1.5 or screenV < -0.5 or screenV > 1.5 then return end
 
     local maxDist = opts.maxDist or 5000000
-    local dist = rel:length()
     if dist > maxDist then return end
 
     -- Geometric occlusion: check if any occluder disc covers the light's screen position

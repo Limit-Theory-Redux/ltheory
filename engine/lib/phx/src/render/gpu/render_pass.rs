@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glam::{IVec2, Vec3};
+use glam::{IVec2, Mat4, Vec3};
 use tracing::warn;
 
 use super::{
@@ -9,6 +9,8 @@ use super::{
 use crate::math::Matrix;
 use crate::render::{InstanceData, Mesh, Renderer, ScissorUpdate};
 use crate::system::{Metric, Profiler};
+
+mod ui_transform;
 
 pub const MAX_COLOR_ATTACHMENTS: usize = 4;
 
@@ -244,6 +246,35 @@ impl RenderPass {
         r.pass_record("setPipeline", PassCmd::SetPipeline(PipelineId(pipeline)));
     }
 
+    /// Starts making `pipeline` for this pass's attachments off the render thread, drawing nothing:
+    /// its shaders compile meanwhile, so a later draw with it in a pass like this one does not wait
+    /// on them (or waits only for what is left). For a pipeline that is drawn rarely and late (an
+    /// effect's), warmed early. Pipelines of the fullscreen, `Imm2D` and `Imm3D` layouts (a mesh
+    /// pipeline: `warm_pipeline_meshes`).
+    pub fn warm_pipeline(&self, r: &mut Renderer, pipeline: u32) {
+        self.check(r, "warmPipeline");
+        r.pass_record(
+            "warmPipeline",
+            PassCmd::WarmPipeline {
+                pipeline: PipelineId(pipeline),
+                meshes: false,
+            },
+        );
+    }
+
+    /// `warm_pipeline` for a pipeline of the mesh layout: made for each vertex format of the meshes
+    /// there are (a material's pipeline, before a mesh of it is first drawn).
+    pub fn warm_pipeline_meshes(&self, r: &mut Renderer, pipeline: u32) {
+        self.check(r, "warmPipelineMeshes");
+        r.pass_record(
+            "warmPipelineMeshes",
+            PassCmd::WarmPipeline {
+                pipeline: PipelineId(pipeline),
+                meshes: true,
+            },
+        );
+    }
+
     /// Stage pass input `slot` (0..3, group 3: texture units 12..15). All
     /// staged inputs are bound together before the next draw.
     pub fn set_input(&self, r: &mut Renderer, slot: i32, view: &TexView, sampler: u32) {
@@ -380,7 +411,7 @@ impl RenderPass {
     /// the draws that follow.
     pub fn set_ui_transform(&self, r: &mut Renderer, transform: &Matrix) {
         self.check(r, "setUiTransform");
-        r.pass_set_ui_transform(transform.to_cols_array());
+        r.set_ui_transform(Mat4::from_cols_array(&transform.to_cols_array()));
     }
 }
 
@@ -629,13 +660,6 @@ impl Renderer {
         self.data.pass.viewport = viewport;
         self.data.pass.view.set_viewport(viewport, is_window);
         self.data.encoder.push(PassCmd::SetViewport(viewport));
-        self.pass_emit_view();
-    }
-
-    fn pass_set_ui_transform(&mut self, m: [f32; 16]) {
-        self.pass_require_open("setUiTransform");
-        self.imm_flush();
-        self.data.pass.view.m_world_view_ui = m;
         self.pass_emit_view();
     }
 

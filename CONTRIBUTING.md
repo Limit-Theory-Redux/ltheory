@@ -43,7 +43,7 @@ Discussions regarding game systems / programming are held in the programming-dis
 
 ## Documentation
 
-It´s highly recommended you document what you are doing in code. For more generalized documentation & design we use a seperately hosted [Wiki.js Instance](https://wiki.ltredux.org). For wiki editoral access contact [@IllustrisJack](https://github.com/IllustrisJack) directly or a maintainer. A backup repository of the wiki exists [here](https://github.com/Limit-Theory-Redux/wiki).
+It´s highly recommended you document what you are doing in code. For more generalized documentation & design we use a separately hosted [Wiki.js Instance](https://wiki.ltredux.org). For wiki editoral access contact [@IllustrisJack](https://github.com/IllustrisJack) directly or a maintainer. A backup repository of the wiki exists [here](https://github.com/Limit-Theory-Redux/wiki).
 
 # Getting Started
 
@@ -179,3 +179,13 @@ This will essentially run `cargo build && ./target/debug/ltr` in one step. You c
 ## Formatting
 
 Engine code uses `cargo +nightly fmt` to format its code. If you get a linting error in CI, you'll need to run this first to ensure your changes are formatted correctly. The script `./format.sh` is provided for convenience.
+
+## Checks in CI
+
+Besides formatting, every pull request runs these checks. Run them locally before you push:
+
+- **Clippy**: `cargo clippy --all-targets -- -D warnings`, run by `./build.sh --run-tests` on every platform, for pull requests and pushes to `main`. Any warning fails the build, in tests and benches too. Where a lint is wrong for one item, put `#[allow(clippy::<lint>)]` on that item with a comment saying why.
+- **Spelling**: [typos](https://github.com/crate-ci/typos) checks code, comments and docs. Run `typos` to check and `typos -w` to fix. Words and short variable names it wrongly flags go in `_typos.toml`. Install it with `cargo install typos-cli` or from its releases.
+- **Generated bindings**: building `phx` regenerates the Lua bindings in `engine/lib/phx/script/ffi_gen/` and `engine/lib/phx/script/meta/`. Commit them with the Rust change that caused them; the check fails when the build changes them.
+
+A new push to a pull request cancels its runs that are still going, so only the latest commit is built. A cancelled run is not a failure: look at the newest one.

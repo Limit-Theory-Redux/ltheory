@@ -37,6 +37,9 @@ local GalaxyGraph = require('Shared.Galaxy.GalaxyGraph')
 ---@field label (fun(system: GalaxySystem): string|nil)|nil A name to write next to the system
 ---@field focus integer|nil A system to move the view towards (map and side views), `focusAmount` of
 --- the way from the galaxy's middle (0..1, default 1), and to zoom in on by `zoom` (default 1)
+---@field alpha number|nil How much of the map is drawn (0..1, default 1): to fade it in or out
+---@field focusAt number[]|nil A point to move the view towards instead of a system: { x, y, z } in the
+--- galaxy (`focus` takes the system's own)
 ---@field focusAmount number|nil
 ---@field zoom number|nil
 ---@field haze boolean|nil A soft glow of the galaxy behind its systems: wide faint lights over cells of
@@ -280,7 +283,7 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
         tilt = options.tilt or math.rad(60)
     end
     local f = options.focus
-    local focus = f and xs[f] and { xs[f], ys[f], zs and zs[f] } or nil
+    local focus = options.focusAt or (f and xs[f] and { xs[f], ys[f], zs and zs[f] }) or nil
     local project, params = self:projector(xs, ys, zs, x0, y0, w, h, tilt, options.yaw or 0, stretch,
         options.fixedFit, focus, options.focusAmount, options.zoom)
     self.fitIds = nil
@@ -364,14 +367,15 @@ function GalaxyMap:drawInBox(x0, y0, w, h, options)
             local rr, rg, rb, ra = options.ring(s)
             if rr then
                 local ring = math.max(size, 3) * 1.6
-                Imm.Shape(Shape.Ring, x - ring * 3, y - ring * 3, ring * 6, ring * 6, paint(ink, rr, rg, rb, ra or 1), ring * 2.4)
+                Imm.Shape(Shape.Ring, x - ring * 3, y - ring * 3, ring * 6, ring * 6, paint(ink, rr, rg, rb, (ra or 1) * (options.alpha or 1)), ring * 2.4)
             end
         end
         local marker = options.marker and options.marker(s)
         if i == highlight or marker then
             local ring = math.max(size, 3)
-            Imm.Shape(Shape.Ring, x - ring * 3, y - ring * 3, ring * 6, ring * 6, paint(ink, cr[i], cg[i], cb[i], 1), ring * 2.4)
-            if marker == "capital" then DrawEx.Circle(x, y, ring * 0.8, paint(ink, 1, 1, 1, 1)) end
+            local ma = options.alpha or 1
+            Imm.Shape(Shape.Ring, x - ring * 3, y - ring * 3, ring * 6, ring * 6, paint(ink, cr[i], cg[i], cb[i], ma), ring * 2.4)
+            if marker == "capital" then DrawEx.Circle(x, y, ring * 0.8, paint(ink, 1, 1, 1, ma)) end
         end
         ::continue::
     end
@@ -467,10 +471,11 @@ end
 function GalaxyMap:drawMeshes(xs, ys, zs, at, params, options, dot, big)
     local m = self:buildMeshes(xs, ys, zs, at)
     local pass = Renderer:currentPass()
+    local a = options.alpha or 1
     local area = { params.x, params.y, 0, 0 }
     local flat = Cache.Shader('galaxymap', 'ui/galaxymap_flat')
     pass:setPipeline(Pipelines.get(flat, MESH_STATES.lines))
-    meshParams(pass, flat, params, area, 0, 1)
+    meshParams(pass, flat, params, area, 0, a)
     pass:drawMesh(m.lines)
     -- Halos, additive: a small dot's light 4.5 times its size, fainter where the galaxy is thin; a
     -- normal system's 4 times.
@@ -478,9 +483,9 @@ function GalaxyMap:drawMeshes(xs, ys, zs, at, params, options, dot, big)
         local shader = Cache.Shader('galaxymap', 'ui/galaxymap_glow')
         pass:setPipeline(Pipelines.get(shader, MESH_STATES.glow))
         if dot then
-            meshParams(pass, shader, params, area, 2, 1, dot * 2.25 * GLOW_SHRINK, false, 0.22, 0.35, GLOW_PAD)
+            meshParams(pass, shader, params, area, 2, a, dot * 2.25 * GLOW_SHRINK, false, 0.22, 0.35, GLOW_PAD)
         else
-            meshParams(pass, shader, params, area, 2, 1, big * 2 * GLOW_SHRINK, true, 0.8, 0, GLOW_PAD)
+            meshParams(pass, shader, params, area, 2, a, big * 2 * GLOW_SHRINK, true, 0.8, 0, GLOW_PAD)
         end
         pass:drawMesh(m.dots)
     end
@@ -489,9 +494,9 @@ function GalaxyMap:drawMeshes(xs, ys, zs, at, params, options, dot, big)
     -- Dots: a small dot a disc its size across; a normal system's a disc of its size's radius, twice as
     -- bright.
     if dot then
-        meshParams(pass, shader, params, area, 1, 1, dot * 0.5 / 0.75, false, 1, 0, 0, 1)
+        meshParams(pass, shader, params, area, 1, a, dot * 0.5 / 0.75, false, 1, 0, 0, 1)
     else
-        meshParams(pass, shader, params, area, 1, 1, big / 0.75, true, 0.8, 0, 0, 2)
+        meshParams(pass, shader, params, area, 1, a, big / 0.75, true, 0.8, 0, 0, 2)
     end
     pass:drawMesh(m.dots)
 end

@@ -16,7 +16,7 @@ pub struct OptionTest {
 
 #[luajit_ffi(gen_dir = "./tests/out/ffi_gen", meta_dir = "./tests/out/ffi_meta")]
 impl OptionTest {
-    // Primitve types.
+    // Primitive types.
 
     pub fn set_primitive(&mut self, val: Option<u32>) {
         if let Some(val) = val {

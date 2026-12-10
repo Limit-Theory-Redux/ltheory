@@ -12,7 +12,7 @@ local GeneralActions = {
 
     ---@type ActionBinding
     CycleMapMode = ActionBinding({
-        label = "Open / switch map", group = "Map",
+        label = "Menu: Map (open / close)", group = "Map",
         keyboard = { Control.Single(Button.KeyboardM) },
     }),
 
@@ -20,6 +20,37 @@ local GeneralActions = {
     AutoPilotToggle = ActionBinding({
         label = "Autopilot to selection / cancel", group = "Map",
         keyboard = { Control.Single(Button.KeyboardN) },
+    }),
+
+    --- The HUD modes key: hold for the quick switcher's wheel, tap for the mode before
+    ---@type ActionBinding
+    HudModes = ActionBinding({
+        label = "HUD modes: hold for the wheel, tap for the mode before", group = "General",
+        keyboard = { Control.Single(Button.KeyboardX) },
+    }),
+
+    ---@type ActionBinding
+    ShipMenu = ActionBinding({
+        label = "Menu: Ship (cargo, loadout, condition)", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardI) },
+    }),
+
+    ---@type ActionBinding
+    Codex = ActionBinding({
+        label = "Menu: Codex (what you have found)", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardL) },
+    }),
+
+    ---@type ActionBinding
+    Missions = ActionBinding({
+        label = "Menu: Missions", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardY) },
+    }),
+
+    ---@type ActionBinding
+    Assets = ActionBinding({
+        label = "Menu: Strategy (your assets, factions, wars)", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardK) },
     }),
 
     ---@type ActionBinding

@@ -2,6 +2,7 @@
 GameState = {
     state           = Enums.GameStates.Splashscreen, -- previously gamemode
     paused          = false,
+    timeScale       = 1.0,                           -- the sim's speed while not paused (photo mode's slow motion)
     panelActive     = false,                         -- indicates whether MasterControl panel is enabled or not
     skipTitleScreen = false,
 }
@@ -47,8 +48,10 @@ GameState.render = {
     smoothing           = Config.render.postFx.fxaa.enable,
     textureQuality      = Config.render.general.textureQuality,
     effectQuality       = Config.render.general.effectQuality,
+    volumeQuality       = Config.render.general.volumeQuality,
     asteroidDetail      = Config.render.general.asteroidDetail,
     fov                 = Config.render.camera.fov,
+    panini              = Config.render.camera.panini,
     zNear               = Config.render.camera.zNear,
     zFar                = Config.render.camera.zFar,
     thrusterLights      = Config.render.general.thrusterLights,
@@ -89,8 +92,11 @@ GameState.ui = {
 
     drawHud                          = Config.ui.general.drawHud,
     showIndicatorNames               = Config.ui.general.showIndicatorNames,
-    hudShipPanel                     = Config.ui.general.hudShipPanel,
     hudPopupTime                     = Config.ui.general.hudPopupTime,
+    hudPreset                        = Config.ui.general.hudPreset,
+    hudMissions                      = Config.ui.general.hudMissions,
+    tutorials                        = Config.ui.general.tutorials,
+    devTools                         = Config.ui.general.devTools,
 
     -- Trackers
     showTrackers                     = Config.ui.general.showTrackers,
@@ -162,6 +168,7 @@ GameState.gen = {
     uniqueShips           = Config.gen.uniqueShips,
     nebulaBrightnessScale = Config.gen.nebulaBrightnessScale,
     economyDensity        = Config.gen.economyDensity,
+    startKnowledge        = Config.gen.startKnowledge,
     historyYears          = Config.gen.historyYears,
     historySystems        = Config.gen.historySystems,
     historySettleDifficulty = Config.gen.historySettleDifficulty,

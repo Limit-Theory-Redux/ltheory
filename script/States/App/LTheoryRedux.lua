@@ -45,6 +45,12 @@ local CelestialLightingSystem  = require('Modules.Rendering.Systems.CelestialLig
 local LensFlareSystem          = require('Modules.Rendering.Systems.LensFlareSystem')
 local WorldLabelRenderSystem   = require('Modules.UI.Systems.WorldLabelRenderSystem')
 local RouteOverlayRenderSystem = require('Modules.UI.Systems.RouteOverlayRenderSystem')
+local MissionRenderSystem      = require('Modules.UI.Systems.MissionRenderSystem')
+local DiscoveryRenderSystem    = require('Modules.UI.Systems.DiscoveryRenderSystem')
+local GameMenu                 = require('Modules.Map.GameMenu')
+local GalaxyRoute              = require('Modules.Travel.Managers.GalaxyRoute')
+local PlayerAssets             = require('Modules.Player.Managers.PlayerAssets')
+local AssetsRenderSystem       = require('Modules.UI.Systems.AssetsRenderSystem')
 local DrawEx                   = require('UI.DrawEx')
 local ScreenProjection         = require('Shared.Helpers.ScreenProjection')
 local EntityPosition           = require('Shared.Helpers.EntityPosition')
@@ -60,7 +66,6 @@ local UniverseManager          = require('Modules.CelestialObjects.Managers.Univ
 local SolarSystemVisualizer    = require('Modules.CelestialObjects.Managers.SolarSystemVisualizer')
 local CoordinateRebaser        = require('Modules.CelestialObjects.Managers.CoordinateRebaser')
 local OrbitalSystem            = require('Modules.CelestialObjects.Systems.OrbitalSystem')
-local SystemMap                = require('Modules.CelestialObjects.Systems.SystemMap')
 local MapView                  = require('Modules.Map.MapView')
 local Entity                   = require('Core.ECS.Entity')
 local ProjectManager           = require('Modules.Projects.Managers.ProjectManager')
@@ -82,6 +87,15 @@ local PlayerSalvageSystem      = require('Modules.Player.Systems.PlayerSalvageSy
 require('Modules.Player.Systems.PlayerOperationsSystem')
 local _                        = require('Modules.Player.Systems.PlayerContractSystem') -- the player's security contracts
 local _                        = require('Modules.Player.Systems.PlayerFinancesSystem') -- the player's book
+local MissionSystem            = require('Modules.Missions').System -- the player's missions
+local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
+local DevTools                 = require('Shared.Tools.DevTools')
+local GateEntrySystem          = require('Modules.Travel').EntrySystem -- the player's ship through a gate
+local GateManager              = require('Modules.Travel').GateManager -- the live system's gates
+local PlayerArmament           = require('Modules.Player.Managers.PlayerArmament') -- the player's ship's weapons
+local PlayerMining             = require('Modules.Player.Managers.PlayerMining') -- the player's mining laser
+local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
+local MiningRenderSystem       = require('Modules.UI.Systems.MiningRenderSystem')
 local ShipActions              = require('Input.ActionBindings.ShipActions')
 local WeaponCombatSystem       = require('Modules.Constructs.Systems.WeaponCombatSystem')
 local ExplosionEffectSystem    = require('Modules.Constructs.Systems.ExplosionEffectSystem')
@@ -104,6 +118,7 @@ local SaveArchetypes = require('Core.Save.SaveArchetypes')
 local GameSave = require('States.GameSave')
 local FrameScheduler = require('Shared.Tools.FrameScheduler')
 local UIPageLoadingGame = require('UI.HmGui.Pages.LoadingGame')
+local UIPageJumpTransit = require('UI.HmGui.Pages.JumpTransit')
 
 local rng = RNG.FromTime()
 
@@ -210,6 +225,13 @@ function LimitTheoryRedux:onInit()
         self:soundOff()
     end
 
+    -- The pipelines the game draws with are made ahead from here, while the menu shows (every
+    -- material's, the lane's, those the game ships and those earlier runs learned), and the driver's
+    -- compiled pipelines are kept across runs where it keeps them (Vulkan).
+    Renderer:setPipelineCacheDir(Config.paths.files)
+    require('Modules.Travel.Managers.LaneScene').prewarm()
+    RenderCoreSystem:warmLearned()
+
     self:initMainMenu(true)
 end
 
@@ -222,6 +244,7 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
         UIRouter:addPage(UIPageMainMenu)
         UIRouter:addPage(UIPageGameplay)
         UIRouter:addPage(UIPageLoadingGame)
+        UIRouter:addPage(UIPageJumpTransit)
     end
     Input:setCursorVisible(true)
 
@@ -229,7 +252,7 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
     UIPageMainMenu:setView(os.getenv('LTHEORY_CAPTURE') and os.getenv('LTHEORY_CAPTURE_VIEW') or "Title")
 
     -- Straight into a game, skipping the main menu: LTR_AUTOSTART=1 (with
-    -- LTR_SCENARIO=<scenario id>, else the default scenario), or a test state
+    -- LTR_SCENARIO=<scenario id>, else New Game's first scenario), or a test state
     -- that set `autostartScenario` (Testbeds/WeaponSystem, PlanetTest...).
     -- Under LTHEORY_CAPTURE, LTHEORY_CAPTURE_SEED fixes the seed.
     local autostart = isAppInit and self.autostartScenario
@@ -237,19 +260,23 @@ function LimitTheoryRedux:initMainMenu(isAppInit)
         local id = os.getenv("LTR_SCENARIO")
         autostart = Scenarios.find(id)
         if not autostart then
-            if id then Log.Warn("LTR_SCENARIO: there is no scenario '%s', starting the default one", id) end
-            autostart = Scenarios.default
+            if id then Log.Warn("LTR_SCENARIO: there is no scenario '%s', starting New Game's first one", id) end
+            autostart = Scenarios.newGame
         end
     end
     if autostart then
         local capture = os.getenv('LTHEORY_CAPTURE')
         local seed = capture and tonumber(os.getenv('LTHEORY_CAPTURE_SEED'))
         -- LTR_AUTOSTART is New Game without the menu, the history's timelapse included; a test state's
-        -- start is not New Game, and a capture goes straight into the game (Testbeds/HistoryTimelapse
-        -- captures the timelapse).
-        local newGame = not self.autostartScenario
+        -- start is not New Game unless it sets `autostartNewGame` (its history then made without the
+        -- timelapse), and a capture goes straight into the game (Testbeds/HistoryTimelapse captures
+        -- the timelapse).
+        local newGame = not self.autostartScenario or self.autostartNewGame == true
+        -- An auto-started game is a scripted or test run: it writes no autosaves (LTR_AUTOSAVE=1 lets
+        -- it), so the player's rotating autosave slots keep their own games.
+        self.autosaveOff = os.getenv("LTR_AUTOSAVE") ~= "1"
         self:startGame(seed or self.autostartSeed or rng:get64(), autostart,
-            { newGame = newGame, timelapse = newGame and not capture })
+            { newGame = newGame, timelapse = newGame and not self.autostartScenario and not capture })
     else
         -- Menu phase: spawn a star system behind the menu (the legacy
         -- GameView background path is gone; the modern pipeline renders it).
@@ -369,8 +396,13 @@ end
 
 --- Open the in-game pause menu (Escape). The Gameplay page's Paused view
 --- provides Return to Game / Controls / Settings / Back to Main Menu / Exit.
+--- From a map, the map closes under it and opens again when it closes.
 function LimitTheoryRedux:openPauseMenu()
     self.pauseMenuOpen = true
+    if self.mapMode and self.mapMode > 0 then
+        self.pausedFromMap = self.mapMode
+        self:setMapMode(0)
+    end
     GameState:Pause()
     -- Free the cursor (visible, no grab): gameplay runs FPS-style Locked,
     -- which pins the cursor and makes the Paused view unclickable.
@@ -382,6 +414,7 @@ end
 function LimitTheoryRedux:closePauseMenu()
     self.pauseMenuOpen = false
     self.controlsOpen = false
+    self.debugOpen = false
     if self.settingsOpen then
         self.settingsOpen = false
         SettingsView:clearOpenedFrom()
@@ -395,12 +428,30 @@ function LimitTheoryRedux:closePauseMenu()
         self.player:setMode(self.player:getMode())
     end
     if self.dockedView then CursorManager:free() end
+    if self.pausedFromMap then
+        local mode = self.pausedFromMap
+        self.pausedFromMap = nil
+        self:setMapMode(mode)
+    end
 end
 
 --- Show the Controls (help) screen; the game stays paused.
 function LimitTheoryRedux:openControls()
     self.controlsOpen = true
     UIPageGameplay:setView("Controls")
+end
+
+--- Show the developer tools' Debug screen (from the pause menu, while they are on); the game stays
+--- paused.
+function LimitTheoryRedux:openDebug()
+    self.debugOpen = true
+    UIPageGameplay:setView("Debug")
+end
+
+--- Back from the Debug screen to the pause menu.
+function LimitTheoryRedux:closeDebug()
+    self.debugOpen = false
+    UIPageGameplay:setView("Paused")
 end
 
 --- Show the saved games to load (from the pause menu); the game stays paused.
@@ -458,6 +509,9 @@ end
 
 --- Tear down the gameplay scene: what ends a game, before the menu or another game (a load) comes.
 function LimitTheoryRedux:endGame()
+    -- The game ends: no map to go back to.
+    self.pausedFromMap = nil
+    GalaxyRoute:clear()
     self:closePauseMenu()
 
     self:destroyScene()
@@ -479,8 +533,8 @@ function LimitTheoryRedux:endGame()
     self.mapMode = 0
 
     -- What the game's systems made outside the scene: its cameras, the map's, the orders the
-    -- navigation world left, the projects and formations of its factions, the drawers of the plumes,
-    -- jumps, sheaths and shots, and the storms.
+    -- navigation world left, the projects and formations of its factions, the player's missions, the
+    -- drawers of the plumes, jumps, sheaths and shots, and the storms.
     if self.player then self.player:destroy() end
     self.player = nil
     if self.gameMap then self.gameMap:destroy() end
@@ -489,9 +543,19 @@ function LimitTheoryRedux:endGame()
     require("Modules.History").Genesis.last = nil
     Nav.clearOrders()
     ProjectManager:clear()
+    MissionSystem:clear()
+    PlayerAssets:clear()
+    PlayerArmament:clear()
+    Discovery.Signals:clear()
+    Discovery.System:clear()
+    GateEntrySystem:clear()
+    DiscoveryRenderSystem:clear()
+    MissionRenderSystem:clear()
+    PlayerProspecting:clear()
     FormationSystem:clear()
     EngineExhaustSystem:clear()
     JumpEffectSystem:clear()
+    require('Modules.Travel.Systems.GateGuideSystem'):clear()
     TravelSheathSystem:clear()
     ProjectileRenderSystem:clear()
     WeatherSystem:clear()
@@ -536,6 +600,8 @@ end
 function LimitTheoryRedux:startGame(seed, scenario, options)
     -- Everything with a larger id is the game's: what its teardown must leave nothing of (`sweepGame`).
     self.gameSince = tonumber(Guid.Create())
+    -- The star system it starts in began with it (`sweepSystem`, after a jump).
+    self.systemSince = self.gameSince
     setGameScale()
     GameState:SetState(Enums.GameStates.InGame)
 
@@ -548,7 +614,7 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
 
     self.cfg = SceneConfig
     self.scenario = scenario or Scenarios.default
-    self.newGame = options and options.newGame or false
+    self.isNewGame = options and options.newGame or false
     -- Bodies stay at their generated positions unless the scenario has
     -- orbits (see onSim)
     self.staticStarSystem = not self.scenario.orbits
@@ -584,6 +650,9 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     -- The stations are built here, in the start's task, so their hulls and bakes spread over frames
     -- like the bodies'; the timelapse only shows the history.
     self:populateScene()
+    -- The system's gates to its linked systems (a galaxy's), at its edge.
+    GravityWellSystem:collectZones()
+    self:materializeGates()
     if self.historyTimelapse then
         -- The timelapse is the loading view: the game's systems wait, frozen, until it is done.
         GameState:Pause()
@@ -616,11 +685,16 @@ function LimitTheoryRedux:finishStartGame()
     })
     UIViewInGame:setPlayer(self.player)
 
-    -- System maps
-    self.mapState = SystemMap:create()
+    -- The map
     self.gameMap = nil -- made when first opened (`map`)
-    self.mapMode = 0  -- 0=off, 1=2D, 2=the galaxy and system map
+    self.mapMode = 0  -- 0=off, 2=the galaxy and system map
+    ---@type table|nil The autopilot's route overlay, for the map (`updateAutopilotOverlay`)
+    self.routeOverlay = nil
 
+    -- What the player knows: a save's, or the start's (after the stations, which it may name).
+    Discovery.System:start(self)
+    DiscoveryRenderSystem:listen()
+    GateEntrySystem:start(self)
     self:setupScenario()
     self:collectSceneSystems()
 
@@ -635,7 +709,16 @@ end
 --- star is drawn where it is, and the space fog glows round it from anywhere in
 --- the system, where one baked direction would be wrong almost everywhere).
 function LimitTheoryRedux:createSkybox()
-    self.skybox = Skybox.Create(self.seed, self.starEntity ~= nil)
+    self.skybox = Skybox.Create(self:systemSeed(), self.starEntity ~= nil)
+end
+
+--- The seed of the star system the player is in, which its sky is made from: the game's own for the
+--- system it started in (or a scenario without a galaxy), the galaxy's for any other.
+---@return integer
+function LimitTheoryRedux:systemSeed()
+    local graph, id = self.galaxy, self.galaxySystem
+    if not graph or not id or id == graph.start then return self.seed end
+    return graph.systems[id].seed
 end
 
 --- The star system, the player's ship and the universe's history, from the scenario; the stations
@@ -651,19 +734,7 @@ function LimitTheoryRedux:buildScene(timelapse, load)
     SaveGame.begin()
     self.sceneEntities = {}
     self.sceneConstructs = {}
-    -- What the spawner makes (stations, ore fields, AI ships) is labelled like the scene's own things.
-    SpawnerSystem:attach(self.world, self.constructManager, {
-        weaponCombat = self.weaponCombat,
-        onSpawned = function(entity, label, kind)
-            if not label then return end
-            -- A ship docked at a station would cover the station's label with its own.
-            local visible = kind == "ship" and function()
-                local phase = DockingSystem:phaseOf(entity)
-                return phase ~= Enums.DockingPhase.Docked and phase ~= Enums.DockingPhase.Entering
-            end or nil
-            table.insert(self.labeledEntities, { entity = entity, label = label, visible = visible })
-        end,
-    })
+    self:attachSpawner()
     if self.scenario.galaxy then
         self:generateGalaxy(self.scenario.galaxy, load)
     else
@@ -687,7 +758,7 @@ function LimitTheoryRedux:buildScene(timelapse, load)
     if density then
         -- The universe's history first, which seeds the planned economy from its present: New Game's
         -- length unless the scenario sets one; none for a test's own start.
-        local years = self.scenario.historyYears or (self.newGame and GameState.gen.historyYears) or 0
+        local years = self.scenario.historyYears or (self.isNewGame and GameState.gen.historyYears) or 0
         if years > 0 and density > 0 then
             local gen = GameState.gen
             local every = timelapse and self.galaxy and gen.historyTimelapse and gen.historyTimelapseEvery or nil
@@ -702,6 +773,23 @@ function LimitTheoryRedux:buildScene(timelapse, load)
             end
         end
     end
+end
+
+--- Attaches the spawner to the scene: what it makes (stations, ore fields, AI ships) is labelled like
+--- the scene's own things.
+function LimitTheoryRedux:attachSpawner()
+    SpawnerSystem:attach(self.world, self.constructManager, {
+        weaponCombat = self.weaponCombat,
+        onSpawned = function(entity, label, kind)
+            if not label then return end
+            -- A ship docked at a station would cover the station's label with its own.
+            local visible = kind == "ship" and function()
+                local phase = DockingSystem:phaseOf(entity)
+                return phase ~= Enums.DockingPhase.Docked and phase ~= Enums.DockingPhase.Entering
+            end or nil
+            table.insert(self.labeledEntities, { entity = entity, label = label, visible = visible })
+        end,
+    })
 end
 
 --- The share of the system's planned economy the game spawns: the scenario's, else New Game's; nil
@@ -752,7 +840,7 @@ function LimitTheoryRedux:setupScenario()
     UIViewInGame:setScenarioHud(self.scenario.hud)
 end
 
---- Orbits, gravity wells and the maps' entity lists, after the scene changed.
+--- Orbits, gravity wells and the map's bodies, after the scene changed.
 function LimitTheoryRedux:collectSceneSystems()
     -- Orbits are set up only where they run: a static scene's bodies stay at their generated places,
     -- and predictions (the planner's, the wells') take them as fixed.
@@ -762,11 +850,6 @@ function LimitTheoryRedux:collectSceneSystems()
         self.orbiters, self.followers = OrbitalSystem:collectOrbiters(self.universe)
     end
     GravityWellSystem:collectZones()
-    self.mapState._entityListBuilt = false
-    self.mapState._dotCache = nil
-    SystemMap:collectEntities(self.mapState, self.playerShip)
-    -- The maps open on the player's ship
-    SystemMap:selectShip(self.mapState)
     if self.gameMap then self.gameMap:scanBodies() end
 end
 
@@ -926,6 +1009,24 @@ function LimitTheoryRedux:attachNavigation()
     self.navAttached = true
 end
 
+--- Destroys `entity` with its children, its children's subtrees first, each its own step
+--- (`FrameScheduler:checkpoint` between them): a universe's star system, its planets, their moons.
+---@param entity Entity
+local function destroyByParts(entity)
+    local children = entity:get(CoreComponents.Children)
+    if children then
+        local list = {}
+        for child in children:iterChildren() do list[#list + 1] = child end
+        for _, child in ipairs(list) do
+            if Registry:hasEntity(child) then destroyByParts(child) end
+        end
+    end
+    if Registry:hasEntity(entity) then
+        Registry:destroyEntity(entity, Enums.Registry.EntityDestroyMode.DestroyChildren)
+    end
+    FrameScheduler:checkpoint()
+end
+
 --- Remove what a game built: the scenario's things, the stations, the star
 --- system and (unless kept) the player's ship.
 ---@param keepShip boolean|nil
@@ -953,6 +1054,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     SpawnerSystem:clear()
     -- What systems keep about the old world's stations and ships
     require('Modules.Factions.Systems.ThreatSystem'):clear()
+    require('Modules.Factions.Systems.WarFrontSystem'):clear()
     -- Beams, projectiles and effect lights, before the ships they came from
     if self.weaponCombat then
         self.weaponCombat:clear()
@@ -962,11 +1064,15 @@ function LimitTheoryRedux:destroyScene(keepShip)
         self.player:setOrbitTarget(nil)
     end
 
+    -- Run as a task (a jump tears the system down behind its lane), the teardown goes over frames
+    -- (`FrameScheduler:checkpoint`); called directly, at once.
     for i = #(self.sceneEntities or {}), 1, -1 do
         self:removeSceneEntity(self.sceneEntities[i].entity)
+        FrameScheduler:checkpoint()
     end
     for i = #(self.sceneConstructs or {}), 1, -1 do
         self:removeSceneConstruct(self.sceneConstructs[i])
+        FrameScheduler:checkpoint()
     end
 
     for _, station in ipairs(self.stations or {}) do
@@ -975,11 +1081,12 @@ function LimitTheoryRedux:destroyScene(keepShip)
             self.world:removeRigidBody(rbCmp:getRigidBody())
         end
         Registry:destroyEntity(station, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        FrameScheduler:checkpoint()
     end
     self.stations = {}
 
     if self.universe then
-        Registry:destroyEntity(self.universe, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        destroyByParts(self.universe)
         self.universe = nil
     end
 
@@ -1139,21 +1246,18 @@ function LimitTheoryRedux:createPlayerShip(position, shipType, hullIdx, seed, ge
     -- A styled hull is sized as an NPC's of its kind (the Solo hull's scale).
     local hull = generation and Enums.ShipHulls.Solo or hullIdx
 
-    self.playerShipHandle = self.constructManager:createShip({
-        seed = seed,
-        shipType = shipType,
-        config = {
-            position = position,
-            scale = hullCfg.scale[hull],
-            isKinematic = false,
-            -- The Legacy basic and capital generators size the hull by its
-            -- index; the fighter's has its own size
-            hull = (generation or shipType ~= Enums.ShipType.Fighter) and hull or nil,
-            -- Mass, drag and thrust: Solo is the only flight profile so far
-            flightProfile = Enums.FlightProfile.Solo,
-            generation = generation,
-        },
-    })
+    local config = {
+        position = position,
+        scale = hullCfg.scale[hull],
+        isKinematic = false,
+        -- The Legacy basic and capital generators size the hull by its
+        -- index; the fighter's has its own size
+        hull = (generation or shipType ~= Enums.ShipType.Fighter) and hull or nil,
+        -- Mass, drag and thrust: Solo is the only flight profile so far
+        flightProfile = Enums.FlightProfile.Solo,
+        generation = generation,
+    }
+    self.playerShipHandle = self.constructManager:createShip({ seed = seed, shipType = shipType, config = config })
     self.playerShip = self.playerShipHandle.root
     -- A save rebuilds it from its seed and hull (`States/GameSave`).
     self.playerShipHull, self.playerShipStyled = hullIdx, generation ~= nil
@@ -1165,6 +1269,8 @@ function LimitTheoryRedux:createPlayerShip(position, shipType, hullIdx, seed, ge
     self.playerShip:add(ConstructComponents.ControlInput())
     self.playerShip:add(PhysicsComponents.GravityWell(
         ConstructComponents.FlightProfile.ProfileOf(self.playerShip).linearDrag))
+    -- Its weapons, a fighter's for its hull, fired by the player (Fire).
+    PlayerArmament:arm(self.weaponCombat, self.constructManager, self.playerShipHandle, config, seed)
 
     Log.Info("Player ship spawned at (%.1f, %.1f, %.1f)", position.x, position.y, position.z)
 end
@@ -1223,14 +1329,14 @@ function LimitTheoryRedux:spawnStations()
     end
 end
 
---- Fills the autopilot's overlay (target, route, progress) from the player's order and hands it to both
---- maps. Returns it, or nil while the autopilot is off.
+--- Fills the autopilot's overlay (target, route, progress) from the player's order and hands it to the
+--- map. Returns it, or nil while the autopilot is off.
 ---@return table|nil
 function LimitTheoryRedux:updateAutopilotOverlay()
     local ship = self.playerShip
     local targetPos = AutoPilotSystem:getTargetPosition(ship)
     if not targetPos then
-        self.mapState.routeOverlay = nil
+        self.routeOverlay = nil
         if self.gameMap then self.gameMap.routeOverlay = nil end
         return nil
     end
@@ -1241,7 +1347,7 @@ function LimitTheoryRedux:updateAutopilotOverlay()
     overlay.progress = AutoPilotSystem:getProgress(ship)
     overlay.planning = AutoPilotSystem:isPlanning(ship)
     overlay.shipPos = EntityPosition.Get(ship)
-    self.mapState.routeOverlay = overlay
+    self.routeOverlay = overlay
     if self.gameMap then self.gameMap.routeOverlay = overlay end
     return overlay
 end
@@ -1249,9 +1355,28 @@ end
 ---@param data EventData
 function LimitTheoryRedux:onRender(data)
     -- A load builds the world over frames: only the loading screen draws meanwhile.
-    if self.loadJob and self.loadJob.started then
+    -- A jump's lane: the ship under its drive at the wormhole's throat, the next system built unseen.
+    if self.loadJob and self.loadJob.started and self.lane then
+        local now = Engine:getTime()
+        local realDt = self.lastLaneRender and math.min(now - self.lastLaneRender, 0.1) or 0
+        self.lastLaneRender = now
+        self:updateLane(realDt)
+        RenderCoreSystem:render(data)
         self:immediateUI(function()
-            UIPageLoadingGame.drawBackdrop(Window:width(), Window:height())
+            UIPageJumpTransit.drawOverlay(Window:width(), Window:height())
+            Gui:draw()
+        end)
+        return
+    end
+    self.lastLaneRender = nil
+    if self.loadJob and self.loadJob.started then
+        local transit = self.loadJob.kind == "jump"
+        self:immediateUI(function()
+            if transit then
+                UIPageJumpTransit.drawBackdrop(Window:width(), Window:height())
+            else
+                UIPageLoadingGame.drawBackdrop(Window:width(), Window:height())
+            end
             Gui:draw()
         end)
         return
@@ -1309,6 +1434,8 @@ function LimitTheoryRedux:onRender(data)
         end
         self:immediateUI(function()
             map:draw(Window:width(), Window:height())
+            -- A mission's card waits while a game menu's screen covers the map.
+            if not self.pauseMenuOpen and GameMenu.onMap() then MissionRenderSystem:drawCards(Window:width(), Window:height()) end
             -- The pause menu over the map.
             Gui:draw()
         end)
@@ -1353,34 +1480,74 @@ function LimitTheoryRedux:onRender(data)
                 WorldLabelRenderSystem:draw(asteroidLabels, 20000, reserved)
             end
 
-            if self.mapMode == 1 then
-                SystemMap:collectEntities(self.mapState, self.playerShip)
-                SystemMap:draw(self.mapState, 0, 0, Window:width(), Window:height())
-            elseif overlay and showHud and overlay.route and #overlay.route > 0 then
+            if overlay and showHud and overlay.route and #overlay.route > 0 then
                 -- Flight view: a marker on the next waypoint
                 RouteOverlayRenderSystem:drawNextMarker(
                     ScreenProjection.active(flightProjector), overlay.route[1], overlay.shipPos)
             end
             if self.mapMode == 0 and showHud then self:drawAimMarker() end
-            PhotoModeSystem:drawPanel()
+            -- The tracked mission's mark and the tracker (Settings > Interface > Mission Tracker), and the missions'
+            -- cards (over the docked screens too).
+            local trackerBottom
+            if self.mapMode == 0 and showHud and GameState.ui.hudMissions ~= "off" then
+                MissionRenderSystem:drawFlight(ScreenProjection.active(flightProjector))
+                trackerBottom = MissionRenderSystem:drawTracker(Window:width(), Window:height())
+            end
+            -- The player's assets, under the tracker.
+            if self.mapMode == 0 and showHud then
+                AssetsRenderSystem:drawHud(Window:width(), Window:height(), trackerBottom and trackerBottom + 16 or 96)
+            end
+            -- What discovery found: the detected things' rings, the signals' marks and its strip.
+            if self.mapMode == 0 and showHud then
+                local projector = ScreenProjection.active(flightProjector)
+                DiscoveryRenderSystem:drawMarks(ScreenProjection.toScreen, projector, 1)
+                DiscoveryRenderSystem:drawStrip(Window:width(), Window:height())
+                -- Mining: the prospected rocks' marks, the pulse's ring and the mining panel.
+                MiningRenderSystem:drawMarks(ScreenProjection.toScreen, projector)
+                MiningRenderSystem:drawPanel(Window:width(), Window:height())
+            end
+            if not self.hudHidden and not self.pauseMenuOpen and not filming then
+                MissionRenderSystem:drawCards(Window:width(), Window:height())
+                DiscoveryRenderSystem:drawCards(Window:width(), Window:height())
+            end
+            -- Just out of a jump's gate, the throat's light fading into the new system.
+            local fade = self:arrivalFade()
+            if fade > 0 then
+                UIPageJumpTransit.drawArrival(Window:width(), Window:height(), fade)
+            end
         end)
     end
 end
 
--- The chase flight's aim marker: a ring with four ticks where the cursor steers (the system cursor
--- is hidden), a faint line to it from the centre, as long as the turn it asks for, and a fainter ring
--- round the centre where the cursor doesn't turn the ship.
+-- The flight's aim marker (`PlayerController:aimMarker`): a ring with four ticks where the mouse
+-- steers, a faint line to it from the centre, as long as the turn it asks for. In the chase flight it
+-- is the cursor's place, with a fainter ring round the centre where the cursor doesn't turn the ship;
+-- in first person and under the travel drive it is where the aim target points, with legacy's
+-- crosshair in the centre: three ticks, the ship's nose.
 local AIM_COLOR = Color(0.51, 0.92, 1.00, 0.9)
 local AIM_LINE_COLOR = Color(0.51, 0.92, 1.00, 0.25)
 local AIM_DEAD_ZONE_COLOR = Color(0.51, 0.92, 1.00, 0.2)
 local AIM_SIZE = 16
 
---- Draws the chase flight's aim marker, when the player steers by the cursor.
+local CROSSHAIR = { inner = 24, outer = 36, ticks = 3 }
+
+--- Draws the flight's aim marker while the player steers by hand.
 function LimitTheoryRedux:drawAimMarker()
-    local x, y = self.player:aimMarker()
+    local x, y, kind = self.player:aimMarker()
     if not x then return end
     local cx, cy = Window:width() / 2, Window:height() / 2
-    DrawEx.Ring(cx, cy, self.player:aimDeadZoneRadius(), AIM_DEAD_ZONE_COLOR, false)
+    if kind == "cursor" then
+        DrawEx.Ring(cx, cy, self.player:aimDeadZoneRadius(), AIM_DEAD_ZONE_COLOR, false)
+    end
+    -- Legacy's crosshair on the ship's nose: in first person, and round the drive's aim target.
+    if kind ~= "cursor" or self.player.mode == Enums.CameraMode.FirstPerson then
+        for i = 0, CROSSHAIR.ticks - 1 do
+            local angle = -(math.pi / 2 + i / CROSSHAIR.ticks * 2 * math.pi)
+            local dx, dy = math.cos(angle), math.sin(angle)
+            DrawEx.Line(cx + CROSSHAIR.inner * dx, cy + CROSSHAIR.inner * dy,
+                cx + CROSSHAIR.outer * dx, cy + CROSSHAIR.outer * dy, AIM_COLOR, true)
+        end
+    end
     if (x - cx) ^ 2 + (y - cy) ^ 2 > AIM_SIZE * AIM_SIZE then DrawEx.Line(cx, cy, x, y, AIM_LINE_COLOR, true) end
     DrawEx.Ring(x, y, AIM_SIZE, AIM_COLOR, false)
     DrawEx.Line(x - AIM_SIZE, y, x - 2, y, AIM_COLOR, true)
@@ -1408,8 +1575,9 @@ function LimitTheoryRedux:map()
     if not map then
         map = MapView({
             galaxy = self.galaxy, model = model, here = self.galaxySystem, playerShip = self.playerShip,
+            pilot = self:mapPilot(),
         })
-        map.routeOverlay = self.mapState and self.mapState.routeOverlay
+        map.routeOverlay = self.routeOverlay
         self.gameMap = map
         -- Remade while it shows: it opens again.
         if self.mapMode == 2 then map:open() end
@@ -1417,19 +1585,39 @@ function LimitTheoryRedux:map()
     return map
 end
 
---- Opens a map (1: the 2D system map, 2: the galaxy and system map) or, with 0, closes it.
+--- What the map flies the player's ship with: the autopilot and the travel drive (`MapPilot`).
+---@return MapPilot
+function LimitTheoryRedux:mapPilot()
+    return {
+        active = function() return AutoPilotSystem:isActive(self.playerShip) end,
+        target = function()
+            local ap = self.playerShip:get(ConstructComponents.AutoPilot)
+            return ap and ap:isActive() and ap:getTargetEntity() or nil
+        end,
+        targetName = function() return AutoPilotSystem:getTargetName(self.playerShip) end,
+        -- A gate is flown through, which jumps; anything else is flown to.
+        engage = function(entity)
+            if GateManager:isGate(entity) then return GateEntrySystem:flyThrough(entity) end
+            AutoPilotSystem:engage(self.playerShip, entity)
+        end,
+        engagePoint = function(pos) AutoPilotSystem:engage(self.playerShip, pos) end,
+        cancel = function()
+            AutoPilotSystem:disengage(self.playerShip)
+            GalaxyRoute:clear()
+        end,
+        drive = function() return self.player:driveState() end,
+        toggleDrive = function() self.player:toggleDrive() end,
+    }
+end
+
+--- Opens the map (2: the galaxy and system map) or, with 0, closes it.
 ---@param mode integer
 function LimitTheoryRedux:setMapMode(mode)
     local was = self.mapMode
     self.mapMode = mode
-    self.mapState.enabled = (mode == 1)
+    if mode ~= 0 and was == 0 then require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "map" }) end
     if was == 2 and mode ~= 2 and self.gameMap then self.gameMap:close() end
-    if mode == 1 then
-        self.mapState._entityListBuilt = false
-        self.mapState._dotCache = nil
-        SystemMap:collectEntities(self.mapState, self.playerShip)
-        CursorManager:free()
-    elseif mode == 2 then
+    if mode == 2 then
         self:map():open()
         CursorManager:free()
     else
@@ -1437,17 +1625,34 @@ function LimitTheoryRedux:setMapMode(mode)
     end
 end
 
+--- A game menu's key (`GameMenu`): opens the menu on its tab, shows its tab while the menu shows
+--- another, and closes the menu while it shows its own.
+---@param key string The tab's
+function LimitTheoryRedux:toggleMenu(key)
+    if self.mapMode ~= 2 then
+        GameMenu.show(key)
+        self:setMapMode(2)
+    elseif GameMenu.current ~= key then
+        GameMenu.show(key)
+    else
+        self:setMapMode(0)
+    end
+end
+
+--- K: the Strategy tab (the player's assets, the factions and their wars).
+function LimitTheoryRedux:toggleAssets()
+    self:toggleMenu("strategy")
+end
+
+--- Y: the Missions tab.
+function LimitTheoryRedux:toggleMissions()
+    self:toggleMenu("missions")
+end
+
 --- The map's search takes typed text: the app's hotkeys and the ship's keys leave the letters to it.
 ---@return boolean
 function LimitTheoryRedux:capturesText()
     return self.mapMode == 2 and self.gameMap ~= nil and self.gameMap:capturesKeys()
-end
-
---- Whether a map's selection is somewhere the autopilot can go: anything but nothing or the player's own ship.
----@param entry table|nil A map's selected entry
----@return boolean
-function LimitTheoryRedux:isFlyableTarget(entry)
-    return entry ~= nil and entry.entity ~= nil and entry.entity.id ~= self.playerShip.id
 end
 
 ---@param data EventData
@@ -1484,12 +1689,13 @@ function LimitTheoryRedux:onInput(data)
     if self:handleFilmingInput(realDt) then return end
 
     -- Escape toggles the pause menu (Return to Game / Controls / Settings /
-    -- Back to Main Menu / Exit); from the Controls and Settings screens it
-    -- goes back to the pause menu. In a system map it only freezes the sim
-    -- (as P does), so the map stays usable.
+    -- Back to Main Menu / Exit), from flight and from the maps alike; from the
+    -- Controls and Settings screens it goes back to the pause menu.
     if Input:isPressed(ApplicationBindings.Escape) then
         if self.controlsOpen then
             self:closeControls()
+        elseif self.debugOpen then
+            self:closeDebug()
         elseif self.settingsOpen then
             SettingsView:back() -- asks about unsaved changes first, like Back
         elseif self.savesOpen then
@@ -1499,15 +1705,18 @@ function LimitTheoryRedux:onInput(data)
         elseif self:capturesText() then
             -- Escape leaves the map's search, not the map.
             self.gameMap:endSearch(true)
-        elseif self.mapMode > 0 then
-            self:togglePause()
         else
             self:openPauseMenu()
         end
     end
     if self.pauseMenuOpen then return end
+    DevTools:update(self)
 
     GeneralActions.CycleMapMode:update(dt)
+    GeneralActions.Missions:update(dt)
+    GeneralActions.Assets:update(dt)
+    GeneralActions.ShipMenu:update(dt)
+    GeneralActions.Codex:update(dt)
     GeneralActions.AutoPilotToggle:update(dt)
     GeneralActions.Regenerate:update(dt)
     GeneralActions.ReloadShaders:update(dt)
@@ -1522,9 +1731,18 @@ function LimitTheoryRedux:onInput(data)
 
     -- While the map's search is typed into, the keys are its.
     local typing = self:capturesText()
-    if GeneralActions.CycleMapMode:isPressed() and not typing then
-        -- M: the galaxy and system map, then the 2D system map, then the flight view.
-        self:setMapMode(({ [0] = 2, [2] = 1, [1] = 0 })[self.mapMode])
+    -- The game menu's tabs (M the map, back to the flight view from it).
+    if GeneralActions.CycleMapMode:isPressed() and not typing then self:toggleMenu("map") end
+    if GeneralActions.ShipMenu:isPressed() and not typing then self:toggleMenu("ship") end
+    if GeneralActions.Codex:isPressed() and not typing then self:toggleMenu("codex") end
+    if GeneralActions.Missions:isPressed() and not typing then self:toggleMissions() end
+    if GeneralActions.Assets:isPressed() and not typing then self:toggleAssets() end
+    if ShipActions.SystemScan:isPressed() and not typing and self.mapMode == 0 then Discovery.System:startScan() end
+    if self.playerShip and self.player then
+        if ShipActions.Mine:isPressed() and not typing and self.mapMode == 0 then PlayerMining:toggle(self.playerShip) end
+        if ShipActions.Prospect:isPressed() and not typing and self.mapMode == 0 then PlayerProspecting:pulse(self.playerShip) end
+        PlayerMining:update(self.playerShip)
+        PlayerProspecting:update()
     end
 
     if self.mapClosedFrame and self.mapMode == 0 then
@@ -1537,34 +1755,14 @@ function LimitTheoryRedux:onInput(data)
         if ctrl and ctrl:isEnabled() then ctrl:disable() end
         self.player:setInputBlocked(true)
 
-        if self.mapMode == 1 then
-            SystemMap:updateInput(self.mapState, realDt)
+        local map = self:map()
+        local mapTyping = map:capturesKeys()
+        map:input(realDt)
+        -- The search's letters are not the ship's (the travel drive's key is read with the map open).
+        self.player:setTyping(map:capturesKeys())
 
-            if GeneralActions.AutoPilotToggle:isPressed() and self:isFlyableTarget(self.mapState.selected) then
-                local sel = self.mapState.selected
-                if sel.clickPos then
-                    -- A point on a belt keeps its place on the planet it goes round
-                    local frame = sel._clickLocalX and sel._parentEntity or nil
-                    AutoPilotSystem:engage(self.playerShip, sel.clickPos, frame)
-                else
-                    AutoPilotSystem:engage(self.playerShip, sel.entity)
-                end
-                self.mapMode = 0
-                self.mapState.enabled = false
-                self.mapClosedFrame = true
-            end
-        else
-            local map = self:map()
-            local typing = map:capturesKeys()
-            map:input(realDt)
-            -- The search's letters are not the ship's (the travel drive's key is read with the map open).
-            self.player:setTyping(map:capturesKeys())
-
-            if not typing and GeneralActions.AutoPilotToggle:isPressed() and self:isFlyableTarget(map:selectedEntry()) then
-                AutoPilotSystem:engage(self.playerShip, map:selectedEntity())
-                self:setMapMode(0)
-            end
-        end
+        -- The autopilot's key flies to the selection or cancels, and the map stays open to watch.
+        if not mapTyping and GeneralActions.AutoPilotToggle:isPressed() then map:runPilotAction() end
         return
     else
         -- Docked, the cursor is free for the station's market and the ship's keys rest.
@@ -1578,6 +1776,7 @@ function LimitTheoryRedux:onInput(data)
     if GeneralActions.AutoPilotToggle:isPressed() then
         if AutoPilotSystem:isActive(self.playerShip) then
             AutoPilotSystem:disengage(self.playerShip)
+            GalaxyRoute:clear()
         end
     end
 
@@ -1596,12 +1795,13 @@ function LimitTheoryRedux:onInput(data)
     end
 end
 
---- Photo mode (O) and the cinematic camera (I): their keys while one is on,
+--- Photo mode (O) and the cinematic camera (U): their keys while one is on,
 --- in place of the flight's. Escape leaves either. In a map, or with a menu
 --- open, they don't start.
 ---@param realDt number wall-clock seconds since the last frame
 ---@return boolean consumed the frame's input went to photo mode or the cinematic camera
 function LimitTheoryRedux:handleFilmingInput(realDt)
+    self:syncPhotoView()
     PhotoActions.Toggle:update(realDt)
     PhotoActions.Cinematic:update(realDt)
     PhotoActions.NextShot:update(realDt)
@@ -1639,6 +1839,18 @@ function LimitTheoryRedux:handleFilmingInput(realDt)
     return true
 end
 
+--- Photo mode's panel (the Gameplay page's Photo view) in place of the HUD's view while photo mode
+--- is on, and the HUD's back once it is off.
+function LimitTheoryRedux:syncPhotoView()
+    local view = UIPageGameplay:getCurrentView()
+    local name = view and view.name
+    if PhotoModeSystem:isActive() then
+        if name == "In_Game" then UIPageGameplay:setView("Photo") end
+    elseif name == "Photo" then
+        UIPageGameplay:setView("In_Game")
+    end
+end
+
 --- Back to the player's camera mode, its controller and cursor, after filming.
 function LimitTheoryRedux:resumeFlightCamera()
     self.player:setInputBlocked(false)
@@ -1656,6 +1868,7 @@ function LimitTheoryRedux:onPreSim(data)
     MemoryReporter:update(dt)
 
     self.player:update(dt)
+    PlayerArmament:setTrigger(self.mapMode ~= 2 and self.player:fireHeld())
     self:updateDocking()
 end
 
@@ -1776,6 +1989,8 @@ end
 
 -- Saving and loading.
 require('States.App.LTheoryRedux.SaveLoad')(LimitTheoryRedux)
+-- Travelling to another star system.
+require('States.App.LTheoryRedux.SystemSwitch')(LimitTheoryRedux)
 
 function LimitTheoryRedux:soundOn()
     GameState.audio.soundEnabled = true

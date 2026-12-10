@@ -8,6 +8,12 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local NearbyBodies = {
     -- The collision mask that matches every collision group.
     ALL_GROUPS = 0xFFFFFFFF,
+    -- The collision group a jump gate is in, alone (every other body is in all groups): ships collide
+    -- with it, but avoidance does not sense it (`ALL_BUT_GATES`), whose sphere round it would close the
+    -- mouth a ship flies through.
+    GATE_GROUP = 0x40000000,
+    -- The collision mask that matches every body but the gates.
+    ALL_BUT_GATES = 0xBFFFFFFF,
 }
 
 ---One body near a ship.

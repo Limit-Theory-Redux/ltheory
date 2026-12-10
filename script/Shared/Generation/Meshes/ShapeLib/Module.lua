@@ -19,7 +19,7 @@ function Module.ConstructionYard(style)
     -- ring cluster
     -- (joint @ center of shape,
     -- instead of on a poly,
-    -- to guaruntee the shape is perfectly vertical)
+    -- to guarantee the shape is perfectly vertical)
     local radius = 2
     local ring = Cluster.GenerateRingSafe(style, radius)
     local joint = Joint()

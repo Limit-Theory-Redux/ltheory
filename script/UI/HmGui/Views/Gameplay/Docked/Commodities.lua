@@ -31,6 +31,10 @@ local toldExpired = {}
 -- How many of the player's orders the orders panel lists, the newest first.
 local ORDER_ROWS = 5
 
+-- The columns' widths: the groups, the items table and the order form (the book takes the rest), and
+-- the gap between panels.
+local GROUPS_W, ITEMS_W, FORM_W, GAP = 212, 640, 420, 16
+
 -- How many of the market's latest trades the table's lines and the chart show.
 local LINE_TRADES = 30
 local CHART_TRADES = 120
@@ -131,7 +135,7 @@ end
 
 ---@param byGroup table<string, PlayerTradeRow[]>
 local function drawGroups(byGroup)
-    Style.beginPanel(212, nil)
+    Style.beginPanel(GROUPS_W, nil)
     Gui:beginVerticalContainer()
     Gui:setPadding(20, 14)
     Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
@@ -589,7 +593,8 @@ local DEPTH_W = 170
 ---@param color Color the price's colour
 ---@param shade Color the depth bar's
 ---@param side "buy"|"sell" what meeting a row of this side is
-local function drawBookRows(list, depths, deepest, color, shade, side)
+---@param traderW number the trader column's width
+local function drawBookRows(list, depths, deepest, color, shade, side, traderW)
     for i, order in ipairs(list) do
         Gui:beginStackContainer()
         Gui:setFixedHeight(24)
@@ -602,12 +607,15 @@ local function drawBookRows(list, depths, deepest, color, shade, side)
         Gui:setPadding(20, 0)
         Gui:setChildrenVerticalAlignment(AlignVertical.Center)
         Gui:beginStackContainer()
-        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+        Gui:setFixedWidth(traderW)
+        Gui:setVerticalAlignment(AlignVertical.Stretch)
+        Gui:setClipping(true)
         local who = order.owner
         if order.own then who = "You" elseif order.station then who = order.owner .. " (station)" end
         Style.text(who, 13, order.own and C.Cyan or C.Ink, order.own and F.Medium or F.Regular)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:endContainer()
+        Style.fill()
         Style.cell(Style.thousands(order.quantity), 80, 13, C.Ink, F.Number, AlignHorizontal.Right)
         Style.cell(Style.thousands(order.price), 70, 13, color, F.Number, AlignHorizontal.Right)
         Gui:endContainer()
@@ -619,8 +627,13 @@ end
 local BOOK_ROWS = 6
 
 ---@param detail PlayerTradeDetail
-local function drawBook(detail)
+---@param width number the panel's width
+local function drawBook(detail, width)
     Style.beginPanel(nil, nil)
+    -- The trader column takes what the panel has beside the amount and price (and its border and
+    -- padding), less a few pixels' slack, so a long name is cut off instead of widening the panel
+    -- past the window.
+    local traderW = math.max(60, width - 2 - 2 * 20 - 80 - 70 - 8)
     Style.panelHead("Order book", detail.name)
     Style.columnHeads({ { "Trader", nil }, { "Amount", 80, AlignHorizontal.Right }, { "Price", 70, AlignHorizontal.Right } }, 20)
     -- Depth from the best price outwards; offers are shown the dearest first, so the best is next to
@@ -650,7 +663,7 @@ local function drawBook(detail)
     end
     label("OFFERS")
     if #offers == 0 then label("Nobody sells it here.") end
-    drawBookRows(offers, offerDepths, deepest, C.DownInk, C.DownDim, "buy")
+    drawBookRows(offers, offerDepths, deepest, C.DownInk, C.DownDim, "buy", traderW)
     -- The spread between the best bid and ask.
     Gui:beginHorizontalContainer()
     Gui:setFixedHeight(30)
@@ -669,7 +682,7 @@ local function drawBook(detail)
     Gui:endContainer()
     label("REQUESTS")
     if #requests == 0 then label("Nobody buys it here.") end
-    drawBookRows(requests, requestDepths, deepest, C.UpInk, C.UpDim, "sell")
+    drawBookRows(requests, requestDepths, deepest, C.UpInk, C.UpDim, "sell", traderW)
     Style.fill()
     Style.endPanel()
 end
@@ -728,18 +741,20 @@ end
 ---@param ctx DockedContext
 ---@param row PlayerTradeRow
 local function drawOrderForm(ctx, row)
-    Style.beginPanel(420, nil)
+    Style.beginPanel(FORM_W, nil)
     Style.panelHead("Create order", nil)
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setPadding(20, 16)
-    Gui:setSpacing(8)
+    Gui:setSpacing(7)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
 
     Gui:beginHorizontalContainer()
     Gui:setSpacing(0)
+    -- Each tab is half the form's inside (less its border and padding), less the tab's own border.
+    local tabW = (FORM_W - 2 - 2 * 20) / 2 - 2
     for _, side in ipairs({ "buy", "sell" }) do
-        if Style.button(side:upper(), 190, 36, chosen.side == side and Style.Button.Selected or Style.Button.Plain, 14)
+        if Style.button(side:upper(), tabW, 36, chosen.side == side and Style.Button.Selected or Style.Button.Plain, 14)
             and chosen.side ~= side then
             chosen.side, chosen.limit = side, nil
         end
@@ -771,16 +786,16 @@ local function drawOrderForm(ctx, row)
     formControls("Limit price", function()
         -- Steps of about 1% of the price, at least a credit.
         local stepSize = math.max(1, math.floor(limit * 0.01 + 0.5))
-        if Style.button("−", 30, 30, Style.Button.Plain, 14) then chosen.limit = math.max(1, limit - stepSize) end
-        valueBox(limit, 70)
-        if Style.button("+", 30, 30, Style.Button.Plain, 14) then chosen.limit = limit + stepSize end
-        Style.gap(6, 0)
+        if Style.button("−", 28, 30, Style.Button.Plain, 14) then chosen.limit = math.max(1, limit - stepSize) end
+        valueBox(limit, 62)
+        if Style.button("+", 28, 30, Style.Button.Plain, 14) then chosen.limit = limit + stepSize end
+        Style.gap(4, 0)
         local mid = row.bid and row.ask and math.floor((row.bid + row.ask) / 2) or nil
         for _, preset in ipairs({ { "Bid", row.bid }, { "Mid", mid }, { "Ask", row.ask } }) do
             local price = preset[2]
             local look = Style.Button.Off
             if price then look = price == limit and Style.Button.Selected or Style.Button.Plain end
-            if Style.button(preset[1], 40, 30, look, 12) and price then chosen.limit = price end
+            if Style.button(preset[1], 38, 30, look, 12) and price then chosen.limit = price end
         end
     end)
     formControls("Cancel after", function()
@@ -827,7 +842,7 @@ local function drawOrderForm(ctx, row)
 
     local q = e.quantity
     local title = string.format("%s %s", buying and "BUY" or "SELL", q > 0 and Style.thousands(q) or "")
-    if Style.button(title, nil, 46, q > 0 and Style.Button.Primary or Style.Button.Off, 15) and q > 0 then
+    if Style.button(title, nil, 40, q > 0 and Style.Button.Primary or Style.Button.Off, 15) and q > 0 then
         local before = PlayerManager:credits()
         local record = PlayerTrade:place(ctx.station, row.itemId, chosen.side, q, limit, chosen.ttl)
         if record then
@@ -860,6 +875,7 @@ end
 ---@field rows PlayerTradeRow[] Its market, refreshed a few times a second
 ---@field notify fun(text: string) Shows a short message
 ---@field refresh fun() Reads the market again now (after a trade)
+---@field width number The content area's width in design pixels, at the scale the layout asks for
 
 ---Starts a new visit (a new docking): the order form starts again from the market's best price.
 function Commodities.resetVisit()
@@ -886,13 +902,13 @@ function Commodities.draw(ctx)
 
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-    Gui:setSpacing(16)
+    Gui:setSpacing(GAP)
     drawGroups(byGroup)
 
     Gui:beginVerticalContainer()
-    Gui:setFixedWidth(640)
+    Gui:setFixedWidth(ITEMS_W)
     Gui:setVerticalAlignment(AlignVertical.Stretch)
-    Gui:setSpacing(16)
+    Gui:setSpacing(GAP)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
     drawItems(list, ctx.stationName)
     drawMyOrders(ctx, orders)
@@ -900,7 +916,7 @@ function Commodities.draw(ctx)
 
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-    Gui:setSpacing(16)
+    Gui:setSpacing(GAP)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
     if row then
         local detail = Cache.get("detail:" .. ctx.station.id .. ":" .. row.itemId, PlayerTrade.detail, PlayerTrade,
@@ -908,8 +924,8 @@ function Commodities.draw(ctx)
         drawDetail(row, detail)
         Gui:beginHorizontalContainer()
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-        Gui:setSpacing(16)
-        drawBook(detail)
+        Gui:setSpacing(GAP)
+        drawBook(detail, ctx.width - GROUPS_W - ITEMS_W - FORM_W - 3 * GAP)
         drawOrderForm(ctx, row)
         Gui:endContainer()
     else

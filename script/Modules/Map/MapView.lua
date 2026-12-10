@@ -5,16 +5,28 @@ local CoreComponents = require("Modules.Core.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local ConstructsComponents = require("Modules.Constructs.Components")
+local TravelComponents = require("Modules.Travel.Components")
+local GateManager = require("Modules.Travel.Managers.GateManager")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local OrbitMath = require("Shared.Helpers.OrbitMath")
 local MapCamera = require("Modules.Map.MapCamera")
 local MapData = require("Modules.Map.MapData")
+local QueryKinds = require("Shared.Query.QueryKinds")
+local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
+local Knowledge = require("Modules.Discovery.Managers.Knowledge")
+local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
+local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
+local GalaxyRoute = require("Modules.Travel.Managers.GalaxyRoute")
 local MapRenderer = require("Modules.Map.Render.MapRenderer")
 local Modes = require("Modules.Map.Modes")
+local MapStyle = require("Modules.Map.MapStyle")
 local MapOverlay = require("Modules.Map.MapOverlay")
 local CameraEntity = require("Modules.Cameras.Entities").Camera
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local Economy = require("Modules.Economy.Components")
+local Items = require("Shared.Registries.Items")
+local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 
 -- The in-game map (doc/script/map.md): the star system the player is in and the galaxy round it as
 -- one instrument, one camera from a moon's orbit out to the whole galaxy, recoloured by map modes.
@@ -26,6 +38,9 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 --   map:draw(w, h)              -- inside the UI pass
 --   map:selectedEntity()        -- a body or ship the player picked, for the autopilot
 --
+-- With `pilot` in the options (a `MapPilot`) the map flies the ship too: its panel and its flight
+-- strip show the autopilot and the travel drive, with buttons that engage, cancel and toggle them.
+--
 -- Without a galaxy (a scenario of one star system) it is the system alone.
 --
 -- Views (V or the buttons at the top right): the hologram alone; the rendered scene of the system
@@ -36,10 +51,21 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 
 
 -- Smallest size of each kind, pixels.
-local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, player = 5 }
+local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, player = 5, gate = 4.2, field = 9 }
 local NATURAL = {
     star = { 1.0, 0.86, 0.62 }, planet = { 0.42, 0.66, 1.0 }, moon = { 0.66, 0.7, 0.78 },
     station = { 1.0, 0.64, 0.28 }, ship = { 0.45, 0.82, 1.0 }, player = { 0.4, 1.0, 0.62 },
+    field = { 0.86, 0.72, 0.5 },
+}
+-- The player's own ships and stations (`PlayerAssets`), whatever their faction's colour.
+local OWN = { 0.31, 0.84, 0.72 }
+
+-- What the layer toggles show or hide in the system: ore fields and belts, the player's own ships and
+-- stations, and everyone else's ships.
+local LAYERS = {
+    { key = "asteroids", name = "Asteroids" },
+    { key = "own", name = "Your assets" },
+    { key = "traffic", name = "Other ships" },
 }
 
 -- The views: how strong the hologram's backdrop, grid, bodies and orbits are over the rendered scene.
@@ -53,6 +79,10 @@ local SYSTEM_SCALE = 0.16
 -- Seconds between scans for bodies and ships that came or went.
 local RESCAN_SECONDS = 1.0
 local PICK_PX = 16
+-- The closest the view comes to a point it does not follow, game units (about a small ship's length).
+local NEAREST_UNITS = 0.005
+-- How close the view comes to a followed body, in its radii (outside its hull).
+local NEAREST_RADII = 1.4
 
 
 local function smoothstep(a, b, x)
@@ -79,12 +109,25 @@ local function planetColor(entity)
     return { 0.35 + 0.65 * r / m, 0.35 + 0.65 * g / m, 0.35 + 0.65 * b / m }
 end
 
+---What the map flies the player's ship with (the game's autopilot and travel drive).
+---@class MapPilot
+---@field active fun(): boolean whether the autopilot flies the ship
+---@field target fun(): Entity|nil the entity the autopilot flies to (nil while it is off, or flying to a point)
+---@field targetName fun(): string the autopilot's target as the HUD names it
+---@field engage fun(entity: Entity) fly to an entity (through a gate, which jumps)
+---@field engagePoint fun(pos: Position) fly to a point of the system (a discovery mark's)
+---@field cancel fun() hand the controls back
+---@field drive fun(): string|nil, boolean the travel drive's state (nil: none), and whether the player can toggle it
+---@field toggleDrive fun() engage or stop the travel drive
+
 ---@class MapView
 local MapView = Class("MapView", function(self, options)
     options = options or {}
     self.data = MapData(options.galaxy, options.model, options.here)
     self.here = options.here
     self.playerShip = options.playerShip
+    ---@type MapPilot|nil
+    self.pilot = options.pilot
     self.camera = MapCamera()
     self.modes = Modes
     self.mode = (options.model and options.galaxy) and 2 or 1
@@ -93,6 +136,8 @@ local MapView = Class("MapView", function(self, options)
     self.view = 1
     -- The legend's filter (a key of the mode's) and the search's text.
     self.filter = { key = nil, query = "", searching = false }
+    -- The system's layers (`LAYERS`), each shown or hidden.
+    self.layers = { asteroids = true, own = true, traffic = true }
     -- 3D (1) or flat (0): heights above the plane, eased between.
     self.flat, self.heightScale = false, 1
     self.isOpen = false
@@ -122,6 +167,8 @@ end
 
 ---Opens the map on the player's system, framing it.
 function MapView:open()
+    -- What the modes cached of the system's ships (their weapons' reach) is made again.
+    require("Modules.Map.Modes.SystemMarks").reset()
     self.isOpen = true
     self.labelsDirty = true
     self:renderer()
@@ -133,9 +180,9 @@ function MapView:open()
     local d = self.data
     local cx, cy, cz = self:systemCenter()
     if d.count > 0 then
-        self.camera:setRange(self.sysRadius * 1e-6, d.radius * 8)
+        self.camera:setRange(self:nearest(), d.radius * 8)
     else
-        self.camera:setRange(self.sysRadius * 1e-6, self.sysRadius * 40)
+        self.camera:setRange(self:nearest(), self.sysRadius * 40)
     end
     if not self.opened then
         self.camera:set(cx, cy, cz, self.sysRadius * 3.2)
@@ -146,6 +193,8 @@ end
 function MapView:close()
     self.isOpen = false
     self.hovered = nil
+    self.menu = nil
+    self.rightClick = nil
     self:useWorldCamera(false)
 end
 
@@ -212,8 +261,9 @@ local function same(a, b)
     return a ~= nil and b ~= nil and a.id == b.id
 end
 
----An entity's position (a `Position`, in doubles).
+---An entry's position (a `Position`, in doubles): its body's, or a discovery mark's own.
 local function posOf(e)
+    if e.pos then return e.pos end
     if e.rb then return e.rb:getPos() end
     return e.transform:getPos()
 end
@@ -245,6 +295,7 @@ function MapView:scanBodies()
     local stars, planets = 0, 0
     local playerFaction = self.playerShip and FactionManager:factionOf(self.playerShip)
     local historyColor, historyId = self:historyFactionColors()
+    local layers = self.layers
 
     local function add(e)
         if not e then return end
@@ -266,15 +317,103 @@ function MapView:scanBodies()
         if e then e.color = NATURAL.moon end
     end
     for entity in Registry:view(ConstructsComponents.SpaceStation) do
-        local e = add(entryOf(entity, "station", nameOf(entity) or "Station"))
-        if e then e.color = NATURAL.station end
+        local own = PlayerAssets:owns(entity)
+        local e = (layers.own or not own) and add(entryOf(entity, "station", nameOf(entity) or "Station"))
+        if e then
+            e.color = own and OWN or NATURAL.station
+            e.own = own or nil
+        end
+    end
+    -- The gates, charted with the system: where each leads, and its state.
+    local gateByToward = {}
+    for entity in Registry:view(TravelComponents.Gate) do
+        local gate = entity:get(TravelComponents.Gate)
+        local record = GateManager.gates and GateManager.gates.list[gate.gateId]
+        local d = self.data
+        local e = add(entryOf(entity, "gate", "Gate to " .. (d.count > 0 and d.names[gate.toward] or tostring(gate.toward))))
+        if e then
+            e.gateToward, e.gateState = gate.toward, record and record.state or "active"
+            e.color = (MapStyle.GateStates[e.gateState] or MapStyle.GateStates.active).color
+            gateByToward[gate.toward] = e
+        end
     end
     for entity in Registry:view(ConstructsComponents.ShipData) do
         local rb = entity:get(PhysicsComponents.RigidBody)
         if rb and rb:getRigidBody() then
             local kind = same(entity, self.playerShip) and "player" or "ship"
-            local e = add(entryOf(entity, kind, kind == "player" and "You" or (nameOf(entity) or "Ship")))
-            if e then e.color = NATURAL[kind] end
+            local own = kind == "ship" and PlayerAssets:owns(entity)
+            local show = kind == "player" or (own and layers.own) or (not own and layers.traffic)
+            local e = show and add(entryOf(entity, kind, kind == "player" and "You" or (nameOf(entity) or "Ship")))
+            if e then
+                e.color = own and OWN or NATURAL[kind]
+                e.own = own or nil
+            end
+        end
+    end
+    -- The ore fields (`SpawnerSystem.fields`): a mark at the middle of each, its extent a dashed ring,
+    -- and what its rocks hold.
+    if layers.asteroids then
+        local spawner = require("Modules.Spawning.Systems.SpawnerSystem")
+        for index, spec in ipairs(spawner.fields or {}) do
+            local c = spec.centre
+            local def = Items:getDefinition(spec.item)
+            -- "IronOre" reads "Iron Ore".
+            local name = def and def.name and def.name:gsub("(%l)(%u)", "%1 %2") or "Ore"
+            local e = add({
+                kind = "field", fieldIndex = index, pos = Position(c[1], c[2], c[3]), radius = spec.halfExtent or 1,
+                label = name .. " field", itemName = name, color = NATURAL.field,
+                entity = { id = -index }, rocks = 0, ore = 0, oreMax = 0,
+            })
+            e.reach2 = (e.radius * 1.6) ^ 2
+        end
+    end
+
+    -- A ship at a station (in a port, or holding just outside it, within 3 of its radii) lies under
+    -- the station's mark: the station counts it, so its label and panel tell what is there.
+    local stations = {}
+    for _, e in ipairs(entries) do
+        if e.kind == "station" then stations[#stations + 1] = e end
+    end
+    for _, e in ipairs(entries) do
+        if e.kind == "ship" then
+            local p = posOf(e)
+            for _, st in ipairs(stations) do
+                local q, reach = posOf(st), st.radius * 3
+                if (p.x - q.x) ^ 2 + (p.y - q.y) ^ 2 + (p.z - q.z) ^ 2 < reach * reach then
+                    st.shipsHere = st.shipsHere or {}
+                    st.shipsHere[#st.shipsHere + 1] = e
+                    break
+                end
+            end
+        end
+    end
+    for _, st in ipairs(stations) do
+        local count = st.shipsHere and #st.shipsHere or 0
+        st.markLabel = count > 0 and string.format("%s · %d ship%s", st.label, count, count == 1 and "" or "s") or nil
+    end
+
+    -- What each ore field's rocks hold now: the rocks near its middle.
+    local fields = {}
+    for _, e in ipairs(entries) do
+        if e.kind == "field" then fields[#fields + 1] = e end
+    end
+    if #fields > 0 then
+        for _, rock in ipairs(require("Modules.Spawning.Systems.SpawnerSystem").rocks or {}) do
+            local quantity = Registry:hasEntity(rock) and rock:get(Economy.Quantity)
+            local transform = quantity and rock:get(PhysicsComponents.Transform)
+            if transform then
+                local p = transform:getPos()
+                for _, f in ipairs(fields) do
+                    local q = f.pos
+                    if (p.x - q.x) ^ 2 + (p.y - q.y) ^ 2 + (p.z - q.z) ^ 2 <= f.reach2 then
+                        local yield = rock:get(Economy.Yield)
+                        f.rocks = f.rocks + 1
+                        f.ore = f.ore + quantity:getQuantity()
+                        f.oreMax = f.oreMax + (yield and yield:getMaxQuantity() or quantity:getQuantity())
+                        break
+                    end
+                end
+            end
         end
     end
 
@@ -295,7 +434,7 @@ function MapView:scanBodies()
                 end
                 e.factionName = name
             end
-            if e.kind == "player" or (playerFaction and faction and faction.id == playerFaction.id) then
+            if e.kind == "player" or e.own or (playerFaction and faction and faction.id == playerFaction.id) then
                 e.stance = "own"
             elseif FactionManager:isHostile(playerFaction, faction) then
                 e.stance = "hostile"
@@ -315,18 +454,18 @@ function MapView:scanBodies()
             parent = parent and parent:getParent()
             local r = orbit and orbit:getOrbitRadius() or 0
             if parent and r > 0 then
-                local inc = orbit:getInclination() or 0
-                local ux, uy, uz = OrbitMath.offsetAt(1, 0, 0, inc, 0)
-                local vx, vy, vz = OrbitMath.offsetAt(1, math.pi * 0.5, 0, inc, 0)
+                -- The orbit's ellipse, as the body moves on it: centred off its parent, tilted and turned.
+                local centre, u, v = OrbitMath.ellipse(r, orbit:getInclination() or 0, orbit:getNode(),
+                    orbit:getPeriapsis(), orbit:getEccentricity())
                 orbits[#orbits + 1] = {
-                    kind = e.kind, parent = parent, radius = r, u = { ux, uy, uz }, v = { vx, vy, vz }, body = e,
+                    kind = e.kind, parent = parent, radius = r, centre = centre, u = u, v = v, body = e,
                 }
                 e.orbitRadius = r
                 e.parentEntity = parent
             end
         end
     end
-    for _, marker in ipairs({ CelestialComponents.AsteroidBelt, CelestialComponents.AsteroidRing }) do
+    for _, marker in ipairs(layers.asteroids and { CelestialComponents.AsteroidBelt, CelestialComponents.AsteroidRing } or {}) do
         for entity in Registry:view(marker) do
             local beltData = entity:get(CelestialComponents.AsteroidBeltData)
             local parent = entity:get(CoreComponents.Parent)
@@ -346,12 +485,24 @@ function MapView:scanBodies()
     for _, e in ipairs(entries) do
         if e.kind == "star" then origin = e; break end
     end
+    -- An ore field's extent: a dashed ring round its middle, on the system's plane (round the star).
+    local star0 = origin and posOf(origin) or Position(0, 0, 0)
+    for _, e in ipairs(entries) do
+        if e.kind == "field" then
+            local p = e.pos
+            orbits[#orbits + 1] = {
+                kind = "field", parent = nil, radius = e.radius, body = e,
+                centre = { p.x - star0.x, p.y - star0.y, p.z - star0.z }, u = { 1, 0, 0 }, v = { 0, 0, 1 },
+            }
+        end
+    end
     self.originEntry = origin
-    -- How far the system reaches from its star: its farthest body (not ships, which roam) or belt.
+    -- How far the system reaches from its star: its farthest body (not ships, which roam, nor the
+    -- gates at its edge) or belt.
     local o0 = origin and posOf(origin) or Position(0, 0, 0)
     local reach = 1
     for _, e in ipairs(entries) do
-        if e.kind ~= "ship" and e.kind ~= "player" then
+        if e.kind ~= "ship" and e.kind ~= "player" and e.kind ~= "gate" then
             local p = posOf(e)
             reach = math.max(reach, math.sqrt((p.x - o0.x) ^ 2 + (p.y - o0.y) ^ 2 + (p.z - o0.z) ^ 2) + e.radius)
         end
@@ -362,11 +513,19 @@ function MapView:scanBodies()
         reach = math.max(reach, dc + o.radius + (o.width or 0) * 0.5)
     end
     self.systemReach = reach
+    entries, orbits = self:knownOnly(entries, orbits, reach)
     local d = self.data
     self.sysRadius = d.count > 0 and d.medianLink * SYSTEM_SCALE or 1
     self.sysScale = self.sysRadius / reach
-    Log.Debug("MapView: %d bodies, %d orbits, reach %.4g, system radius %.4g ly", #entries, #orbits, reach, self.sysRadius)
+    local counts = {}
+    for _, e in ipairs(entries) do counts[e.kind] = (counts[e.kind] or 0) + 1 end
+    Log.Debug("MapView: %d bodies (%d stations, %d ships, player %s), %d orbits, reach %.4g, system radius %.4g ly",
+        #entries, counts.station or 0, counts.ship or 0, counts.player and "yes" or "no", #orbits, reach, self.sysRadius)
     self.entries, self.orbits = entries, orbits
+    -- Counts the scans: what is made from the entries (the system's legend) is made again.
+    self.scanStamp = (self.scanStamp or 0) + 1
+    ---@type table<integer, table> The system's gates' entries, by the galaxy system each leads to
+    self.gateByToward = gateByToward
     self.labelsDirty = true
     self.originPos = origin and posOf(origin) or Position(0, 0, 0)
     self.rescanIn = RESCAN_SECONDS
@@ -379,6 +538,63 @@ function MapView:scanBodies()
             if same(e.entity, entity) then self.follow = e end
         end
     end
+end
+
+---Of the system's entries and orbits, what the player knows (`Knowledge`; all with discovery off):
+---bodies and stations once located, named once surveyed; other ships only as contacts within
+---`DiscoveryDefs.ContactRange` of the system's reach from the player's ship, and a station's ships only
+---once it is surveyed; an orbit once its body (a belt's parent) is known. The scale is the whole
+---system's: it does not change as the player finds more.
+---@return table[] entries, table[] orbits
+function MapView:knownOnly(entries, orbits, reach)
+    if not Knowledge:enabled() then
+        self.knowledgeVersion = Knowledge.version
+        return entries, orbits
+    end
+    local here = self.playerShip and Registry:hasEntity(self.playerShip) and QueryKinds.positionOf(self.playerShip) or nil
+    local contact = DiscoveryDefs.ContactRange * reach
+    local kept, keep = {}, {}
+    for _, e in ipairs(entries) do
+        local ok
+        if e.kind == "ship" and e.own then
+            -- The player's own ships report in wherever they are.
+            ok = true
+        elseif e.kind == "ship" then
+            local p = posOf(e)
+            ok = here ~= nil and (p.x - here.x) ^ 2 + (p.y - here.y) ^ 2 + (p.z - here.z) ^ 2 <= contact * contact
+        elseif e.kind == "field" then
+            local level = Knowledge:levelOf("field", e.fieldIndex)
+            ok = level >= DiscoveryDefs.Level.Located
+            e.knownLevel = level
+            if ok and level < DiscoveryDefs.Level.Surveyed then
+                e.label, e.itemName = DiscoveryThings.kindName("field"), nil
+            end
+        elseif e.kind == "player" or e.kind == "gate" or e.own then
+            -- The gates are charted: every traveller knows where they are.
+            ok = true
+        else
+            local level = Knowledge:entityLevel(e.entity)
+            ok = level >= DiscoveryDefs.Level.Located
+            e.knownLevel = level
+            if ok and level < DiscoveryDefs.Level.Surveyed then
+                -- Located: its kind, nothing of who it is.
+                e.label = DiscoveryThings.kindName(e.kind, e.entity)
+                e.factionName, e.factionColor, e.factionId, e.stance = nil, nil, nil, nil
+                e.shipsHere, e.markLabel = nil, nil
+            end
+        end
+        if ok then
+            kept[#kept + 1] = e
+            keep[e.entity.id] = true
+        end
+    end
+    local keptOrbits = {}
+    for _, o in ipairs(orbits) do
+        local of = o.body and o.body.entity or o.parent
+        if not of or keep[of.id] then keptOrbits[#keptOrbits + 1] = o end
+    end
+    self.knowledgeVersion = Knowledge.version
+    return kept, keptOrbits
 end
 
 ---The history's factions' colours and ids by name, for the system's factions (made from them).
@@ -441,13 +657,14 @@ function MapView:matchSystems()
     for i = 1, d.count do
         local ok = true
         if key ~= nil then ok = mode.matches ~= nil and mode.matches(d, i, key) end
+        -- Only what the player knows is found.
         if ok and q ~= "" then
-            ok = d.names[i]:lower():find(q, 1, true) ~= nil
+            ok = d:known(i) and d.names[i]:lower():find(q, 1, true) ~= nil
             if not ok then
                 -- Or its owner's name.
                 local c = d:civ(i)
-                local owner = c and c.owner and d:factionName(c.owner)
-                ok = owner ~= nil and owner:lower():find(q, 1, true) ~= nil
+                local owner = d:known(i) and c and c.owner and d:factionName(c.owner)
+                ok = owner and owner:lower():find(q, 1, true) ~= nil
             end
         end
         match[i] = ok
@@ -482,6 +699,13 @@ function MapView:setMode(index)
     if self.data.count > 0 then self.stylesDirty = "fade" end
 end
 
+---Shows or hides a layer of the system (`LAYERS`), at once.
+---@param key string
+function MapView:toggleLayer(key)
+    self.layers[key] = not self.layers[key]
+    self:scanBodies()
+end
+
 -- Selection -----------------------------------------------------------------------------------
 
 ---Selects the entry of `entity` (a body or ship of the system); nothing when it has none.
@@ -501,7 +725,103 @@ end
 ---@return Entity|nil
 function MapView:selectedEntity()
     local s = self.selected
+    if s and s.entry and (s.entry.mark or s.entry.kind == "field") then return nil end
     return s and s.entry and s.entry.entity or nil
+end
+
+---The gate of the player's system that leads to the galaxy's system `id`, or nil.
+---@param id integer
+---@return table|nil entry
+function MapView:gateToward(id)
+    return self.gateByToward and self.gateByToward[id] or nil
+end
+
+---The route of jumps to the selected galaxy system through systems the player knows
+---(`GalaxyRoute.plan`), the player's system first, or nil.
+---@return integer[]|nil
+function MapView:selectedRoute()
+    local s = self.selected
+    if not (s and s.system and self.here and self.data.graph) or s.system == self.here then return nil end
+    return GalaxyRoute.plan(self.data.graph, self.here, s.system)
+end
+
+---What the autopilot flies to for the selection: the selected body or ship, or for a galaxy system
+---the gate of the player's system that leads there, or toward it on the route through known systems.
+---@return Entity|nil
+function MapView:pilotTarget()
+    local entity = self:selectedEntity()
+    if entity then return entity end
+    local s = self.selected
+    local gate = s and s.system and self:gateToward(s.system)
+    if not gate and s and s.system then
+        local route = self:selectedRoute()
+        gate = route and self:gateToward(route[2])
+    end
+    return gate and gate.entity or nil
+end
+
+---Where the autopilot flies for a selected discovery mark: the signal's place, or the middle of where a
+---detected thing may be (as it is now: it narrows as the thing is resolved); nil for anything else or
+---a mark that no longer shows.
+---@return Position|nil
+function MapView:pilotPoint()
+    local s = self.selected
+    if s and s.entry and s.entry.kind == "field" then return s.entry.pos end
+    local mark = s and s.entry and s.entry.mark
+    mark = mark and DiscoveryRenderSystem.markOf(mark.thing)
+    return mark and mark.pos or nil
+end
+
+---Whether the discovery mark of `thing` is selected (`DiscoveryRenderSystem:drawMarks` rings it).
+---@param thing DiscoveryThing
+---@return boolean
+function MapView:isMarkSelected(thing)
+    local s = self.selected
+    local mark = s and s.entry and s.entry.mark
+    return mark ~= nil and DiscoveryThings.same(mark.thing, thing)
+end
+
+---Whether the autopilot's target for the selection is a gate (it is flown through, which jumps).
+---@return boolean
+function MapView:pilotJumps()
+    local entity = self:pilotTarget()
+    return entity ~= nil and entity:get(TravelComponents.Gate) ~= nil
+end
+
+---What the autopilot's key or button does now: "engage" flies to the selection (a body or another
+---ship that the autopilot does not fly to already, or through a gate: one selected, or the one to a
+---selected system), "cancel" hands the controls back (the autopilot flies, to the selection or with
+---nothing else to fly to selected), nil nothing.
+---@return "engage"|"cancel"|nil
+function MapView:pilotAction()
+    local pilot = self.pilot
+    if not pilot then return nil end
+    if self:pilotPoint() then return "engage" end
+    local entity = self:pilotTarget()
+    local active = pilot.active()
+    if entity and not same(entity, self.playerShip) and not (active and same(entity, pilot.target())) then
+        return "engage"
+    end
+    return active and "cancel" or nil
+end
+
+---Does what the autopilot's key or button does now (`pilotAction`).
+function MapView:runPilotAction()
+    local action = self:pilotAction()
+    local point = self:pilotPoint()
+    if action == "engage" and point then
+        self.pilot.engagePoint(point)
+    elseif action == "engage" then
+        -- A system beyond the next: the journey, gate after gate.
+        local route = self:selectedRoute()
+        if route and #route > 2 then
+            GalaxyRoute:begin(route)
+            return
+        end
+        self.pilot.engage(self:pilotTarget())
+    elseif action == "cancel" then
+        self.pilot.cancel()
+    end
 end
 
 ---The selected entry as the old maps gave it (`{ entity = ... }`), or nil.
@@ -513,6 +833,8 @@ end
 local function sameTarget(a, b)
     if not a or not b then return false end
     if a.system then return a.system == b.system end
+    local ma, mb = a.entry and a.entry.mark, b.entry and b.entry.mark
+    if ma or mb then return ma ~= nil and mb ~= nil and DiscoveryThings.same(ma.thing, mb.thing) end
     return a.entry ~= nil and b.entry ~= nil and same(a.entry.entity, b.entry.entity)
 end
 
@@ -547,11 +869,29 @@ function MapView:flyTo(target)
         for _, o in ipairs(self.orbits) do
             if same(o.parent, e.entity) then around = math.max(around, o.radius + (o.width or 0)) end
         end
-        local radius = math.max(e.radius * 8, around * 1.6) * self.sysScale
+        -- Ships and stations fill about half the view; bodies show what orbits them as well.
+        local radii = (e.kind == "ship" or e.kind == "player" or e.kind == "station") and 5 or 8
+        local radius = math.max(e.radius * radii, around * 1.6) * self.sysScale
         if e.kind == "star" then radius = self.sysRadius * 2.4 end
-        cam:flyTo(x, y, z, math.max(radius, self.sysRadius * 1e-5), 1.3)
+        cam:flyTo(x, y, z, math.max(radius, NEAREST_UNITS * self.sysScale), 1.3)
         self.follow = e.kind ~= "star" and e or nil
     end
+end
+
+---A selectable entry for a discovery mark: its kind "signal", its place its own (`pos`).
+---@param mark DiscoveryMark
+---@return table entry
+function MapView:markEntry(mark)
+    local p = mark.pos
+    return { kind = "signal", mark = mark, entity = mark.thing.entity, label = DiscoveryRenderSystem.markText(mark), pos = p,
+        radius = mark.fuzz and mark.fuzz.r or 0, knownLevel = mark.level, wx = p.x, wy = p.y, wz = p.z }
+end
+
+---The closest zoom now, in the map's frame: just outside the followed body, else a small ship's
+---length from the focus.
+function MapView:nearest()
+    local units = math.max(self.follow and self.follow.radius * NEAREST_RADII or 0, NEAREST_UNITS)
+    return units * (self.sysScale or 1)
 end
 
 ---Flies between the system and the galaxy.
@@ -609,6 +949,11 @@ function MapView:prepare(dt)
     self.time = self.time + dt
     local r = self:renderer()
     self.rescanIn = (self.rescanIn or 0) - dt
+    -- What the player knows changed: the system's bodies and the galaxy's styles again.
+    if self.knowledgeVersion ~= Knowledge.version then
+        self.rescanIn = 0
+        self.stylesDirty = self.stylesDirty or "fade"
+    end
     if self.rescanIn <= 0 then self:scanBodies() end
     if self.stylesDirty then self:writeStyles(self.stylesDirty == "fade") end
     r:advance(dt)
@@ -625,6 +970,8 @@ function MapView:prepare(dt)
             f[1], f[2], f[3] = x, y, z
         end
     end
+    local cam = self.camera
+    cam:setRange(self:nearest(), cam.maxDist)
     -- Into 2D or back into 3D, over half a second.
     local target = self.flat and 0 or 1
     self.heightScale = self.heightScale + (target - self.heightScale) * math.min(1, dt * 7)
@@ -717,6 +1064,16 @@ function MapView:pick()
                 end
             end
         end
+        -- Discovery's marks: a located signal, or where a detected thing may be.
+        local bestMark
+        for _, mark in ipairs(DiscoveryRenderSystem.marks()) do
+            local x, y = self:worldToScreen(mark.pos)
+            if x then
+                local dd = (x - mx) ^ 2 + (y - my) ^ 2
+                if dd < bestD then bestMark, bestD = mark, dd end
+            end
+        end
+        if bestMark then best = { entry = self:markEntry(bestMark) } end
     end
     if not best and self.sysAlpha < 0.6 then
         local sc = self.screen
@@ -798,6 +1155,7 @@ end
 
 -- What the overlay (`MapOverlay`) reads of the map's own.
 MapView.VIEWS = VIEWS
+MapView.LAYERS = LAYERS
 MapView.MIN_PX = MIN_PX
 MapView.same = same
 MapView.sameTarget = sameTarget

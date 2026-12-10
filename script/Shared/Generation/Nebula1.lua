@@ -35,7 +35,8 @@ local function generateNebulaIFS(rng, res, starDir)
         label  = 'Nebula.IFS',
         shader = shader,
         size   = res,
-        format = TexFormat.RGBA16F,
+        -- No alpha is read, nor negative values: half the memory of RGBA16F
+        format = TexFormat.RG11B10F,
         params = p,
         -- Nearest, like the LUTs always were: uploading a Tex1D's data resets its
         -- filters (the Linear ones ColorLUT sets before the upload never applied).

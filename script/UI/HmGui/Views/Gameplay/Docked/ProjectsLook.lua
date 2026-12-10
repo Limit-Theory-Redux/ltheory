@@ -101,32 +101,126 @@ function Look.field(label, add, labelWidth)
     Gui:endContainer()
 end
 
--- The picker that is open, by its id: only one opens at a time.
-local openPicker = nil
+-- The open picker, by its id (only one opens at a time), and how far its list is scrolled.
+local picker = { open = nil, scroll = 0 }
+
+local FIELD_H = 28
+local ROW_H = 26
+-- A list's padding and border above and below its rows, and the gap it keeps from the screen's edge.
+local LIST_EXTRA_H = 10
+local SCREEN_MARGIN = 8
+-- The most choices a list shows at once; the wheel scrolls through more.
+local LIST_ROWS = 12
+local WHEEL_ROWS = 3
 
 ---Closes any open picker.
 function Look.closePickers()
-    openPicker = nil
+    picker.open = nil
 end
 
----Adds a picker: a field showing the current choice; clicked, it lists the choices under itself.
----`choices` lists `{ value, label, note }` (a `note` greys the choice out and says why). Returns the
----value picked this frame, or nil.
+---How many rows of a list fit in `room` design pixels.
+---@param room number
+---@return integer
+local function rowsIn(room)
+    return math.floor((room - LIST_EXTRA_H - SCREEN_MARGIN) / ROW_H)
+end
+
+---Adds an open picker's list of choices: one `ROW_H` row each, `rows` at a time, scrolled by the
+---wheel. Returns the value of the choice clicked, if any, and whether the mouse is on the list.
+---@param choices { [1]: any, [2]: string, [3]: string|nil }[]
+---@param width number
+---@param rows integer
+---@return any|nil picked, boolean over
+local function drawList(choices, width, rows)
+    local picked, over = nil, false
+    Gui:beginHorizontalContainer()
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
+    Gui:setMinWidth(width)
+    Gui:setBackgroundColor(C.PanelHi)
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(C.Holo)
+    Gui:setPadding(0, 4)
+    local scrolls = #choices > rows
+    if scrolls and Gui:isMouseOver(FocusType.Scroll) then
+        local wheel = Input:mouse():scroll().y
+        if wheel > 0 then picker.scroll = picker.scroll - WHEEL_ROWS elseif wheel < 0 then picker.scroll = picker.scroll + WHEEL_ROWS end
+    end
+    picker.scroll = math.max(0, math.min(#choices - rows, picker.scroll))
+
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+    Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
+    if #choices == 0 then
+        Gui:beginStackContainer()
+        Gui:setFixedHeight(ROW_H)
+        Gui:setPadding(10, 0)
+        Style.text("Nothing to choose from now.", 12, C.Ink3, F.Regular)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:endContainer()
+    end
+    for i = picker.scroll + 1, math.min(#choices, picker.scroll + rows) do
+        local choice = choices[i]
+        Gui:beginHorizontalContainer()
+        Gui:setFixedHeight(ROW_H)
+        Gui:setPadding(10, 0)
+        Gui:setSpacing(8)
+        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+        -- A greyed-out choice doesn't take the mouse, so the list (under it) gets it.
+        local rowOver = not choice[3] and Style.hover()
+        Gui:setBackgroundColor(rowOver and C.HoloDim or C.Clear)
+        Style.text(choice[2], 13, choice[3] and C.Ink3 or C.Ink, F.Regular)
+        if choice[3] then
+            Style.fill()
+            Style.text(choice[3], 11, C.Ink3, F.Italic)
+        end
+        Gui:endContainer()
+        if rowOver then
+            over = true
+            if Style.pressed() then picked = choice[1] end
+        end
+    end
+    Gui:endContainer()
+
+    -- How far through the choices the rows in view are: a thumb on a track down the right edge.
+    if scrolls then
+        Gui:beginStackContainer()
+        Gui:setFixedSize(4, rows * ROW_H)
+        Gui:setMarginEx(0, 0, 4, 0)
+        Gui:setBackgroundColor(C.Line)
+        Gui:rect()
+        Gui:setPosition(0, rows * ROW_H * picker.scroll / #choices)
+        Gui:setFixedSize(4, math.max(8, rows * ROW_H * rows / #choices))
+        Gui:setBackgroundColor(C.Holo)
+        Gui:endContainer()
+    end
+    Gui:endContainer()
+    -- The rows take the mouse first, so the list has it only between and beside them.
+    return picked, over or Style.hover()
+end
+
+---Adds a picker: a field showing the current choice; clicked, it lists the choices on a layer over
+---the screen, under the field, or over it when there is more room there. A click outside the list
+---closes it. `choices` lists `{ value, label, note }` (a `note` greys the choice out and says why).
+---Returns the value picked this frame, or nil.
 ---@param id string
 ---@param current string the current choice's label
 ---@param choices { [1]: any, [2]: string, [3]: string|nil }[]
 ---@param width number
 ---@return any|nil
 function Look.picker(id, current, choices, width)
-    local picked = nil
-    local open = openPicker == id
-    Gui:beginVerticalContainer()
-    Gui:setFixedWidth(width)
     Gui:beginHorizontalContainer()
-    Gui:setFixedSize(width, 28)
+    Gui:setFixedSize(width, FIELD_H)
     Gui:setPadding(10, 0)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    -- Where the field was last frame in screen pixels (a frame behind while the frame's scale
+    -- changes), and this frame's screen pixels per design pixel, which the list is drawn at: the room
+    -- the list has under and over the field.
+    local pos, scale = Gui:containerPos(), Gui:containerScale()
     local hover = Style.hover()
+    if hover and Style.pressed() then
+        if picker.open == id then picker.open = nil else picker.open, picker.scroll = id, 0 end
+    end
+    local open = picker.open == id
     Gui:setBackgroundColor(hover and C.Raise or C.Void)
     Gui:setBorderWidth(1)
     Gui:setBorderColor(open and C.Holo or C.Line)
@@ -134,47 +228,26 @@ function Look.picker(id, current, choices, width)
     Style.fill()
     Style.icon(open and Style.Icon.CaretDown or Style.Icon.CaretRight, 10, C.Ink2)
     Gui:endContainer()
-    if hover and Style.pressed() then
-        if open then openPicker = nil else openPicker = id end
+    if not open then return nil end
+
+    local wanted = math.max(1, math.min(#choices, LIST_ROWS))
+    local below = rowsIn((Window:height() - pos.y) / scale - FIELD_H)
+    local above = rowsIn(pos.y / scale)
+    local rows
+    if below >= wanted or below >= above then
+        rows = math.max(1, math.min(wanted, below))
+        Gui:beginLayerBelow()
+    else
+        rows = math.max(1, math.min(wanted, above))
+        Gui:beginLayerAtPos(Vec2f(pos.x, pos.y - (rows * ROW_H + LIST_EXTRA_H) * scale))
     end
-    if open then
-        Gui:beginVerticalContainer()
-        Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
-        Gui:setBackgroundColor(C.PanelHi)
-        Gui:setBorderWidth(1)
-        Gui:setBorderColor(C.Holo)
-        Gui:setPadding(0, 4)
-        if #choices == 0 then
-            Gui:beginStackContainer()
-            Gui:setFixedHeight(26)
-            Gui:setPadding(10, 0)
-            Style.text("Nothing to choose from now.", 12, C.Ink3, F.Regular)
-            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:endContainer()
-        end
-        for _, choice in ipairs(choices) do
-            Gui:beginHorizontalContainer()
-            Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
-            Gui:setFixedHeight(26)
-            Gui:setPadding(10, 0)
-            Gui:setSpacing(8)
-            Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-            local over = not choice[3] and Style.hover()
-            Gui:setBackgroundColor(over and C.HoloDim or C.Clear)
-            Style.text(choice[2], 13, choice[3] and C.Ink3 or C.Ink, F.Regular)
-            if choice[3] then
-                Style.fill()
-                Style.text(choice[3], 11, C.Ink3, F.Italic)
-            end
-            Gui:endContainer()
-            if over and Style.pressed() then
-                picked = choice[1]
-                openPicker = nil
-            end
-        end
-        Gui:endContainer()
+    local picked, over = drawList(choices, width, rows)
+    Gui:endLayer()
+    if picked ~= nil then
+        picker.open = nil
+    elseif Style.pressed() and not over and not hover then
+        picker.open = nil
     end
-    Gui:endContainer()
     return picked
 end
 

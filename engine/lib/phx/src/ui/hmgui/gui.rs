@@ -7,8 +7,10 @@ use tracing::warn;
 use super::*;
 use crate::input::*;
 use crate::render::*;
-use crate::rf::Rf;
+use crate::rf::WeakRf;
 use crate::system::*;
+
+mod support;
 
 pub struct HmGui {
     pub(super) renderer: UIRenderer,
@@ -36,252 +38,6 @@ pub struct HmGui {
     /// `None` when no clipboard backend is available, e.g. on a headless Linux CI runner
     /// without an X11/Wayland connection.
     clipboard: Option<Clipboard>,
-}
-
-impl HmGui {
-    pub fn new(r: &mut Renderer, scale_factor: f64) -> Self {
-        Self {
-            renderer: UIRenderer::new(r),
-            screen_size: Default::default(),
-            scale_factor,
-            layers: vec![],
-            layer_index: UNDEFINED_LAYER_INDEX,
-            data: HashMap::with_capacity(128),
-            mouse_over_widget_hash: [0; 2],
-            focus_pos: Vec2::ZERO,
-            active_widget: None,
-            looks: HmGuiLooks::new(),
-            scaled_fonts: HashMap::new(),
-            clipboard: Clipboard::new()
-                .inspect_err(|err| warn!("Cannot create clipboard. Error: {err}"))
-                .ok(),
-        }
-    }
-
-    pub fn clipboard_get_text(&mut self) -> String {
-        self.clipboard
-            .as_mut()
-            .and_then(|clipboard| clipboard.get_text().ok())
-            .unwrap_or_default()
-    }
-
-    pub fn clipboard_set_text(&mut self, text: String) {
-        if let Some(clipboard) = self.clipboard.as_mut() {
-            if let Err(err) = clipboard.set_text(text) {
-                warn!("Cannot set clipboard text. Error: {err}");
-            }
-        }
-    }
-
-    pub fn screen_size(&self) -> Vec2 {
-        self.screen_size
-    }
-
-    pub fn scale_factor(&self) -> f64 {
-        self.scale_factor
-    }
-
-    pub fn set_scale_factor(&mut self, scale_factor: f64) {
-        self.scale_factor = scale_factor;
-    }
-
-    /// `font` at `scale` times its size, rounded to whole pixels per em:
-    /// loaded the first time, then kept.
-    pub(super) fn scaled_font(&mut self, r: &mut Renderer, font: &Font, scale: f32) -> Font {
-        let size = (font.size() * scale).round().max(1.0) as u32;
-        if size as f32 == font.size() {
-            return font.clone();
-        }
-
-        self.scaled_fonts
-            .entry((font.name(), size))
-            .or_insert_with(|| Font::load(r, &font.name(), size))
-            .clone()
-    }
-
-    /// The UI scale of a widget of the current layer: its own `set_scale`
-    /// times its parents' and the layer's.
-    fn scale_of(&self, widget_rf: &Rf<HmGuiWidget>) -> f32 {
-        let mut scale = self.layers[self.layer_index].scale;
-        let mut next = Some(widget_rf.clone());
-        while let Some(widget_rf) = next {
-            let widget = widget_rf.as_ref();
-            scale *= widget.own_scale;
-            next = widget.parent.clone();
-        }
-        scale
-    }
-
-    /// The base layer's root widget. Usable both mid-construction (where it
-    /// matches the current layer while no nested layer has been begun) and
-    /// after `end_gui` (where `layer_index` has been reset to
-    /// [`UNDEFINED_LAYER_INDEX`] but the base layer at index 0 still holds
-    /// the fully laid-out tree).
-    #[inline]
-    pub fn root(&self) -> Rf<HmGuiWidget> {
-        let index = if self.layer_index == UNDEFINED_LAYER_INDEX {
-            0
-        } else {
-            self.layer_index
-        };
-        self.layers[index].root.clone()
-    }
-
-    /// The root widget of a layer (0 = the base layer), for the layout tests
-    /// (which only run on Linux, see `mod tests`).
-    #[cfg(all(test, target_os = "linux"))]
-    pub(super) fn layer_root(&self, index: usize) -> Rf<HmGuiWidget> {
-        self.layers[index].root.clone()
-    }
-
-    #[inline]
-    pub fn container(&self) -> Rf<HmGuiWidget> {
-        self.layers[self.layer_index].container.clone()
-    }
-
-    /// The UI scale of the current container (1 before the first layer).
-    fn current_scale(&self) -> f32 {
-        if self.layer_index == UNDEFINED_LAYER_INDEX {
-            1.0
-        } else {
-            self.scale_of(&self.container())
-        }
-    }
-
-    #[inline]
-    pub fn set_container(&mut self, container: Rf<HmGuiWidget>) {
-        self.layers[self.layer_index].container = container;
-    }
-
-    #[inline]
-    pub fn last(&self) -> Rf<HmGuiWidget> {
-        self.layers[self.layer_index].last.clone()
-    }
-
-    #[inline]
-    pub fn set_last(&mut self, last: Rf<HmGuiWidget>) {
-        self.layers[self.layer_index].last = last;
-    }
-
-    #[inline]
-    pub fn mouse_over_widget_hash(&self) -> u64 {
-        self.mouse_over_widget_hash[FocusType::Mouse as usize]
-    }
-
-    /// Add a new widget into the current container.
-    fn init_widget(&mut self, item: WidgetItem) -> Rf<HmGuiWidget> {
-        let parent_rf = self.container();
-        let mut parent = parent_rf.as_mut();
-        let parent_hash = parent.hash;
-        let parent_container = parent.get_container_item_mut();
-
-        parent_container.children_hash = (parent_container.children_hash).wrapping_add(1);
-
-        let mut widget = HmGuiWidget::new(Some(parent_rf.clone()), item);
-
-        widget.hash = Hash::fnv64_incremental(
-            parent_hash,
-            parent_container.children_hash.to_le_bytes().as_slice(),
-        );
-
-        let widget_rf = Rf::new(widget);
-
-        parent_container.children.push(widget_rf.clone());
-
-        self.set_last(widget_rf.clone());
-
-        widget_rf.clone()
-    }
-
-    /// Add a shape widget (`annulus`, `circle`, `line`, `point`, `ring`,
-    /// `triangle`, `wedge`, and the strokes).
-    fn shape(&mut self, kind: HmGuiShapeKind, color: &Color, glow: bool) {
-        let item = HmGuiShape::new(kind, *color, glow);
-        let _ = self.init_widget(WidgetItem::Shape(item));
-    }
-
-    /// Change the last widget if it is a stroke (`what` names the caller in
-    /// the warning when it is not).
-    fn with_last_stroke(&self, what: &str, f: impl FnOnce(&mut HmGuiShape)) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        match &mut widget.item {
-            WidgetItem::Shape(shape) if shape.kind.is_stroke() => f(shape),
-            _ => warn!("{what}: the last widget is not a stroke"),
-        }
-    }
-
-    /// Change the last widget if it is an image (`what` names the caller in
-    /// the warning when it is not).
-    fn with_last_image(&self, what: &str, f: impl FnOnce(&mut HmGuiImage)) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        match &mut widget.item {
-            WidgetItem::Image(image) => f(image),
-            _ => warn!("{what}: the last widget is not an image"),
-        }
-    }
-
-    /// Change the last widget if it is a text (`what` names the caller in the
-    /// warning when it is not).
-    fn with_last_text(&self, what: &str, f: impl FnOnce(&mut HmGuiText)) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        match &mut widget.item {
-            WidgetItem::Text(text) => f(text),
-            _ => warn!("{what}: the last widget is not a text"),
-        }
-    }
-
-    /// Get persistent readonly data of the widget by its hash if exists.
-    pub fn data(&self, widget_hash: u64) -> Option<&HmGuiData> {
-        self.data.get(&widget_hash)
-    }
-
-    /// Get persistent mutable data of the widget by its hash.
-    /// Add new data entry if it doesn't exist.
-    pub fn data_mut(&mut self, widget_hash: u64) -> &mut HmGuiData {
-        self.data.entry(widget_hash).or_default()
-    }
-
-    /// Calculate if mouse is over the widget. Recursively iterate over container widgets.
-    /// Setting mouse over hash at the end of the method guarantees that the last (top most) widget will get the mouse over flag set.
-    // TODO: take in account container clipping
-    fn check_mouse_over(&mut self, widget_rf: Rf<HmGuiWidget>) {
-        let widget = widget_rf.as_ref();
-        let is_mouse_over = widget.contains_point(self.focus_pos);
-
-        if let WidgetItem::Container(container) = &widget.item {
-            if !container.clip || is_mouse_over {
-                for widget_rf in container.children.iter().rev() {
-                    self.check_mouse_over(widget_rf.clone());
-                }
-            }
-        }
-
-        if !is_mouse_over {
-            return;
-        }
-
-        for i in 0..self.mouse_over_widget_hash.len() {
-            // we need `self.mouse_over_widget_hash[i] == 0` check here to prevent parent container to overwrite
-            // mouse over child situation
-            if widget.mouse_over[i] && self.mouse_over_widget_hash[i] == 0 {
-                self.mouse_over_widget_hash[i] = widget.hash;
-            }
-        }
-    }
-
-    pub fn in_focus(&self, widget: &HmGuiWidget) -> bool {
-        if let Some(hash) = self.active_widget {
-            widget.hash == hash
-        } else {
-            false
-        }
-    }
 }
 
 #[luajit_ffi_gen::luajit_ffi]
@@ -342,7 +98,7 @@ impl HmGui {
             .map(|layer| layer.root.clone())
             .collect();
         for root in layers_root {
-            self.check_mouse_over(root);
+            self.check_mouse_over(root, self.focus_pos);
         }
 
         Profiler::end();
@@ -458,7 +214,13 @@ impl HmGui {
         self.set_last(self.container());
 
         // We always have a parent since since we don't call end_container for root
-        let Some(parent) = self.container().as_ref().parent.clone() else {
+        let Some(parent) = self
+            .container()
+            .as_ref()
+            .parent
+            .as_ref()
+            .and_then(WeakRf::upgrade)
+        else {
             unreachable!()
         };
 
@@ -967,62 +729,61 @@ impl HmGui {
         false
     }
 
+    /// The text on the system clipboard: empty when it holds no text or there
+    /// is no clipboard (as on a headless machine).
+    pub fn clipboard_text(&mut self) -> String {
+        self.clipboard_get_text()
+    }
+
+    /// Puts `text` on the system clipboard. Logs a warning when it can't.
+    pub fn set_clipboard_text(&mut self, text: &str) {
+        self.clipboard_set_text(text.to_string());
+    }
+
     /// The widget is at least this wide (excluding margin and border); a
     /// container or text is wider when its content needs it.
     pub fn set_min_width(&self, width: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.inner_min_size.x = width;
-        widget.min_size_request.x = width;
+        self.with_last(|widget| {
+            widget.inner_min_size.x = width;
+            widget.min_size_request.x = width;
+        });
     }
 
     /// The widget is at least this high (excluding margin and border); a
     /// container or text is higher when its content needs it.
     pub fn set_min_height(&self, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.inner_min_size.y = height;
-        widget.min_size_request.y = height;
+        self.with_last(|widget| {
+            widget.inner_min_size.y = height;
+            widget.min_size_request.y = height;
+        });
     }
 
     /// The widget is at least this big (excluding margin and border); a
     /// container or text is bigger when its content needs it.
     pub fn set_min_size(&self, width: f32, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.inner_min_size = Vec2::new(width, height);
-        widget.min_size_request = Vec2::new(width, height);
+        self.with_last(|widget| {
+            widget.inner_min_size = Vec2::new(width, height);
+            widget.min_size_request = Vec2::new(width, height);
+        });
     }
 
     /// The widget is at most this wide (excluding margin and border), also when
     /// stretched or given a fixed size; a text that is wider is cut and ends
     /// with "…" (like CSS `max-width` with `text-overflow: ellipsis`).
     pub fn set_max_width(&self, width: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.max_size.x = width;
+        self.with_last(|widget| widget.max_size.x = width);
     }
 
     /// The widget is at most this high (excluding margin and border), also when
     /// stretched or given a fixed size.
     pub fn set_max_height(&self, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.max_size.y = height;
+        self.with_last(|widget| widget.max_size.y = height);
     }
 
     /// The widget is at most this big (excluding margin and border); see
     /// `set_max_width`.
     pub fn set_max_size(&self, width: f32, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.max_size = Vec2::new(width, height);
+        self.with_last(|widget| widget.max_size = Vec2::new(width, height));
     }
 
     /// Scale the widget and everything in it, on top of the scale of the
@@ -1041,10 +802,7 @@ impl HmGui {
             return;
         }
 
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.own_scale = scale;
+        self.with_last(|widget| widget.own_scale = scale);
     }
 
     /// Place the widget at (x, y) relative to its parent container's top left
@@ -1054,244 +812,209 @@ impl HmGui {
     /// bigger, and its alignment is not used. Its size is its fixed, percent or
     /// min size; its margins still apply.
     pub fn set_position(&self, x: f32, y: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
+        self.with_last(|widget| widget.position = Some(Vec2::new(x, y)));
+    }
 
-        widget.position = Some(Vec2::new(x, y));
+    /// Turn the widget and everything in it `degrees` clockwise round its
+    /// centre (or `set_transform_origin`). Only its drawing and the mouse
+    /// follow: layout doesn't, so it keeps its place and size and moves
+    /// nothing else. Inside a rotated or tilted widget a clipping container
+    /// clips to the upright rect round where it shows (a clip rect is upright
+    /// on screen), so what it holds can spill past its turned edges; texts and
+    /// images are sampled smoothly; layers begun inside it (dropdown lists,
+    /// tooltips) are not turned.
+    pub fn set_rotation(&self, degrees: f32) {
+        if !degrees.is_finite() {
+            warn!("setRotation: the angle must be a number, not {degrees}");
+            return;
+        }
+        self.with_last(|widget| widget.transform.rotation = degrees);
+    }
+
+    /// Tilt the widget and everything in it away in perspective, like a panel
+    /// seen at an angle: `back` degrees round its horizontal axis (positive
+    /// tips the top away from you), then `turn` round its vertical one
+    /// (positive takes the right side away), after its rotation and round the
+    /// same point, seen from its perspective (`set_perspective`). Each is kept
+    /// within 85 degrees: edge-on, a widget would show as a line the mouse
+    /// can't find. See `set_rotation`.
+    pub fn set_tilt(&self, back: f32, turn: f32) {
+        if !(back.is_finite() && turn.is_finite()) {
+            warn!("setTilt: the angles must be numbers, not {back}, {turn}");
+            return;
+        }
+        self.with_last(|widget| {
+            widget.transform.tilt_back = back.clamp(-MAX_TILT, MAX_TILT);
+            widget.transform.turn = turn.clamp(-MAX_TILT, MAX_TILT);
+        });
+    }
+
+    /// The point the widget rotates and tilts round (`set_rotation`,
+    /// `set_tilt`): `x, y` design pixels from its border box's top left
+    /// corner. Its centre by default.
+    pub fn set_transform_origin(&self, x: f32, y: f32) {
+        if !(x.is_finite() && y.is_finite()) {
+            warn!("setTransformOrigin: the point must be numbers, not {x}, {y}");
+            return;
+        }
+        self.with_last(|widget| widget.transform.origin = Some(Vec2::new(x, y)));
+    }
+
+    /// How far the eye is from the screen when the widget is tilted
+    /// (`set_tilt`), in design pixels: nearer is a stronger perspective. 1100
+    /// by default. Keep it further than the widget reaches from its origin, or
+    /// what tilts past the eye is not drawn.
+    pub fn set_perspective(&self, distance: f32) {
+        if !(distance > 0.0 && distance.is_finite()) {
+            warn!("setPerspective: the distance must be a positive number, not {distance}");
+            return;
+        }
+        self.with_last(|widget| widget.transform.perspective = distance);
     }
 
     pub fn set_fixed_width(&self, width: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.default_size[0] = Length::Fixed(width);
+        self.with_last(|widget| widget.default_size[0] = Length::Fixed(width));
     }
 
     pub fn set_fixed_height(&self, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.default_size[1] = Length::Fixed(height);
+        self.with_last(|widget| widget.default_size[1] = Length::Fixed(height));
     }
 
     pub fn set_fixed_size(&self, width: f32, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.default_size[0] = Length::Fixed(width);
-        widget.default_size[1] = Length::Fixed(height);
+        self.with_last(|widget| {
+            widget.default_size[0] = Length::Fixed(width);
+            widget.default_size[1] = Length::Fixed(height);
+        });
     }
 
     pub fn set_percent_width(&self, width: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.default_size[0] = Length::Percent(width);
+        self.with_last(|widget| widget.default_size[0] = Length::Percent(width));
     }
 
     pub fn set_percent_height(&self, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.default_size[1] = Length::Percent(height);
+        self.with_last(|widget| widget.default_size[1] = Length::Percent(height));
     }
 
     pub fn set_percent_size(&self, width: f32, height: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.default_size[0] = Length::Percent(width);
-        widget.default_size[1] = Length::Percent(height);
+        self.with_last(|widget| {
+            widget.default_size[0] = Length::Percent(width);
+            widget.default_size[1] = Length::Percent(height);
+        });
     }
 
     pub fn set_margin(&self, px: f32, py: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.margin_lower = Vec2::new(px, py);
-        widget.margin_upper = Vec2::new(px, py);
+        self.with_last(|widget| {
+            widget.margin_lower = Vec2::new(px, py);
+            widget.margin_upper = Vec2::new(px, py);
+        });
     }
 
     pub fn set_margin_ex(&self, left: f32, top: f32, right: f32, bottom: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.margin_lower = Vec2::new(left, top);
-        widget.margin_upper = Vec2::new(right, bottom);
+        self.with_last(|widget| {
+            widget.margin_lower = Vec2::new(left, top);
+            widget.margin_upper = Vec2::new(right, bottom);
+        });
     }
 
     pub fn set_margin_left(&self, margin: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.margin_lower.x = margin;
+        self.with_last(|widget| widget.margin_lower.x = margin);
     }
 
     pub fn set_margin_top(&self, margin: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.margin_lower.y = margin;
+        self.with_last(|widget| widget.margin_lower.y = margin);
     }
 
     pub fn set_margin_right(&self, margin: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.margin_upper.x = margin;
+        self.with_last(|widget| widget.margin_upper.x = margin);
     }
 
     pub fn set_margin_bottom(&self, margin: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.margin_upper.y = margin;
+        self.with_last(|widget| widget.margin_upper.y = margin);
     }
 
     pub fn set_border_width(&self, width: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.border_width = width;
+        self.with_last(|widget| widget.border_width = width);
     }
 
     pub fn set_alignment(&self, h: AlignHorizontal, v: AlignVertical) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.alignment = [h.into(), v.into()];
+        self.with_last(|widget| widget.alignment = [h.into(), v.into()]);
     }
 
     pub fn set_horizontal_alignment(&self, align: AlignHorizontal) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.alignment[0] = align.into();
+        self.with_last(|widget| widget.alignment[0] = align.into());
     }
 
     pub fn set_vertical_alignment(&self, align: AlignVertical) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.alignment[1] = align.into();
+        self.with_last(|widget| widget.alignment[1] = align.into());
     }
 
     pub fn set_border_color(&self, color: &Color) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.border_color = *color;
+        self.with_last(|widget| widget.border_color = *color);
     }
 
     /// Set the last widget's background colour: a panel in that colour is
     /// drawn behind its content. Fully transparent, the default, draws none.
     pub fn set_background_color(&self, color: &Color) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.background_color = *color;
+        self.with_last(|widget| widget.background_color = *color);
     }
 
     /// Set how opaque the inside of the last widget's background is, 0 to 1
     /// (default 1); the background's shadow stays. Without a background
     /// colour there is nothing to draw either way.
     pub fn set_opacity(&self, opacity: f32) {
-        let last = self.last();
-        let mut widget = last.as_mut();
-
-        widget.opacity = opacity;
+        self.with_last(|widget| widget.opacity = opacity);
     }
 
     // Container --------------------------------------------------------------
 
     pub fn set_clipping(&self, clip: bool) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.clip = clip;
+        self.with_container(|container| container.clip = clip);
     }
 
     pub fn set_padding(&self, px: f32, py: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.padding_lower = Vec2::new(px, py);
-        container.padding_upper = Vec2::new(px, py);
+        self.with_container(|container| {
+            container.padding_lower = Vec2::new(px, py);
+            container.padding_upper = Vec2::new(px, py);
+        });
     }
 
     pub fn set_padding_ex(&self, left: f32, top: f32, right: f32, bottom: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.padding_lower = Vec2::new(left, top);
-        container.padding_upper = Vec2::new(right, bottom);
+        self.with_container(|container| {
+            container.padding_lower = Vec2::new(left, top);
+            container.padding_upper = Vec2::new(right, bottom);
+        });
     }
 
     pub fn set_padding_left(&self, padding: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.padding_lower.x = padding;
+        self.with_container(|container| container.padding_lower.x = padding);
     }
 
     pub fn set_padding_top(&self, padding: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.padding_lower.y = padding;
+        self.with_container(|container| container.padding_lower.y = padding);
     }
 
     pub fn set_padding_right(&self, padding: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.padding_upper.x = padding;
+        self.with_container(|container| container.padding_upper.x = padding);
     }
 
     pub fn set_padding_bottom(&self, padding: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.padding_upper.y = padding;
+        self.with_container(|container| container.padding_upper.y = padding);
     }
 
     pub fn set_spacing(&self, spacing: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.spacing = spacing;
+        self.with_container(|container| container.spacing = spacing);
     }
 
     pub fn set_children_alignment(&self, h: AlignHorizontal, v: AlignVertical) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.children_alignment = [h.into(), v.into()];
+        self.with_container(|container| container.children_alignment = [h.into(), v.into()]);
     }
 
     pub fn set_children_horizontal_alignment(&self, align: AlignHorizontal) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.children_alignment[0] = align.into();
+        self.with_container(|container| container.children_alignment[0] = align.into());
     }
 
     pub fn set_children_vertical_alignment(&self, align: AlignVertical) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
-
-        container.children_alignment[1] = align.into();
+        self.with_container(|container| container.children_alignment[1] = align.into());
     }
 
     /// Prints widgets hierarchy to the console. For testing.

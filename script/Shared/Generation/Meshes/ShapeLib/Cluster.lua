@@ -148,7 +148,7 @@ end
 
 -- RandomRing (Style style, float r [optional])
 -- Generates on x,y plane
--- Guaruntees safe parametric fn
+-- Guarantees safe parametric fn
 function Cluster.GenerateRingSafe(style, r)
     r = r or 1
     local ring

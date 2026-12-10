@@ -9,6 +9,7 @@ mod look;
 mod shape;
 mod text;
 mod text_line;
+mod transform;
 mod widget;
 
 pub use alignment::*;
@@ -21,6 +22,7 @@ pub use look::*;
 pub use shape::*;
 pub use text::*;
 pub use text_line::*;
+pub use transform::*;
 pub use widget::*;
 
 pub use self::image::*;
@@ -39,6 +41,7 @@ mod tests {
     use super::*;
     use crate::input::Input;
     use crate::render::Renderer;
+    use crate::rf::Rf;
 
     static mut RESOURCES_INITIALIZED: bool = false;
 
@@ -93,11 +96,8 @@ mod tests {
                 expected.0
             );
 
-            for (i, expected_child) in expected_children.iter().enumerate() {
-                let child_widget_rf = container.children[i].clone();
-                let child_widget = child_widget_rf.as_ref();
-
-                check_widget(&child_widget, expected_child);
+            for (child, expected_child) in container.children.iter().zip(expected_children) {
+                check_widget(&child.as_ref(), expected_child);
             }
         } else {
             assert!(
@@ -2153,5 +2153,39 @@ mod tests {
         assert_eq!(sizes[0], Vec2::new(one.max(three), line_box + between));
         assert_eq!(sizes[1], Vec2::new(one_two.max(three), line_box + between));
         assert_eq!(sizes[2], Vec2::new(one_two + 1.0, line_box));
+    }
+
+    #[test]
+    fn test_hmgui_next_frame_frees_the_widgets() {
+        let (mut gui, input, mut r) = init_test();
+
+        gui.begin_gui(300.0, 200.0);
+        gui.begin_vertical_container();
+        gui.begin_stack_container();
+        gui.rect();
+        gui.end_container();
+        gui.begin_layer_below();
+        gui.rect();
+        gui.end_layer();
+        gui.end_container();
+        gui.end_gui(&mut r, &input);
+
+        let child =
+            |widget: &Rf<HmGuiWidget>| widget.as_ref().get_container_item().children[0].clone();
+        let root = gui.layer_root(0);
+        let column = child(&root);
+        let stack = child(&column);
+        let rect = child(&stack);
+        let layer_root = gui.layer_root(1);
+        let layer_rect = child(&layer_root);
+        let widgets = [root, column, stack, rect, layer_root, layer_rect].map(|w| w.downgrade());
+
+        assert!(widgets.iter().all(|widget| widget.upgrade().is_some()));
+
+        gui.begin_gui(300.0, 200.0);
+
+        for (index, widget) in widgets.iter().enumerate() {
+            assert!(widget.upgrade().is_none(), "widget {index} is still alive");
+        }
     }
 }

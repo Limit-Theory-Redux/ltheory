@@ -23,6 +23,7 @@ local meta = {
 ---@field render fun(self: UIComponentSwitch) renders the button
 
 ---@class UIComponentSwitchConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean
 ---@field title string
 ---@field width number
@@ -30,8 +31,8 @@ local meta = {
 ---@field size ResponsiveSize -- if size is defined it will overwrite width, height
 ---@field padding { paddingX: number, paddingY: number }|nil
 ---@field margin { marginX: number, marginY: number }|nil
----@field align { h: AlignHorizontal, v: AlignVertical }|{ h: AlignHorizontal.Default, v: AlignVertical.Default} where the switch sits in its parent
----@field textAlign { h: AlignHorizontal, v: AlignVertical }|{ h: AlignHorizontal.Center, v: AlignVertical.Center} the title's alignment
+---@field align { h: AlignHorizontal, v: AlignVertical } where it sits in its parent (default: Default)
+---@field textAlign { h: AlignHorizontal, v: AlignVertical } the title's alignment (default: Center, Center)
 ---@field color UIComponentSwitchColors
 ---@field font UIComponentFont
 ---@field toolTip string
@@ -58,6 +59,7 @@ function Switch:new(args)
 
     local newSwitch = {}
     newSwitch.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         title = args.title,
         width = args.width or 40,
@@ -79,7 +81,9 @@ function Switch:new(args)
         toolTip = UIComponent.ToolTip { text = args.toolTip },
         sound = args.sound,
         currentValue = args.currentValue or false,
-        callback = args.callback or function() Log.Warn("undefined switch callback function: " .. tostring(args.title)) end
+        callback = args.callback or function()
+            Log.Warn("undefined switch callback function: " .. tostring(args.title))
+        end
     }
 
     newSwitch.render = function(self)

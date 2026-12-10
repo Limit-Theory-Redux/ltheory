@@ -377,6 +377,15 @@ function HmGui:hasFocus() end
 ---@return boolean
 function HmGui:hasActiveInput() end
 
+-- The text on the system clipboard: empty when it holds no text or there
+-- is no clipboard (as on a headless machine).
+---@return string
+function HmGui:clipboardText() end
+
+-- Puts `text` on the system clipboard. Logs a warning when it can't.
+---@param text string
+function HmGui:setClipboardText(text) end
+
 -- The widget is at least this wide (excluding margin and border); a
 -- container or text is wider when its content needs it.
 ---@param width number
@@ -432,6 +441,42 @@ function HmGui:setScale(scale) end
 ---@param x number
 ---@param y number
 function HmGui:setPosition(x, y) end
+
+-- Turn the widget and everything in it `degrees` clockwise round its
+-- centre (or `set_transform_origin`). Only its drawing and the mouse
+-- follow: layout doesn't, so it keeps its place and size and moves
+-- nothing else. Inside a rotated or tilted widget a clipping container
+-- clips to the upright rect round where it shows (a clip rect is upright
+-- on screen), so what it holds can spill past its turned edges; texts and
+-- images are sampled smoothly; layers begun inside it (dropdown lists,
+-- tooltips) are not turned.
+---@param degrees number
+function HmGui:setRotation(degrees) end
+
+-- Tilt the widget and everything in it away in perspective, like a panel
+-- seen at an angle: `back` degrees round its horizontal axis (positive
+-- tips the top away from you), then `turn` round its vertical one
+-- (positive takes the right side away), after its rotation and round the
+-- same point, seen from its perspective (`set_perspective`). Each is kept
+-- within 85 degrees: edge-on, a widget would show as a line the mouse
+-- can't find. See `set_rotation`.
+---@param back number
+---@param turn number
+function HmGui:setTilt(back, turn) end
+
+-- The point the widget rotates and tilts round (`set_rotation`,
+-- `set_tilt`): `x, y` design pixels from its border box's top left
+-- corner. Its centre by default.
+---@param x number
+---@param y number
+function HmGui:setTransformOrigin(x, y) end
+
+-- How far the eye is from the screen when the widget is tilted
+-- (`set_tilt`), in design pixels: nearer is a stronger perspective. 1100
+-- by default. Keep it further than the widget reaches from its origin, or
+-- what tilts past the eye is not drawn.
+---@param distance number
+function HmGui:setPerspective(distance) end
 
 ---@param width number
 function HmGui:setFixedWidth(width) end

@@ -1,13 +1,14 @@
 use std::borrow::BorrowMut;
 
-use glam::Vec2;
+use glam::{Mat3, Vec2};
 
 use super::{
-    Alignment, FocusType, HmGui, HmGuiContainer, HmGuiImage, HmGuiShape, HmGuiText, IDENT, TEXT_CTX,
+    Alignment, FocusType, HmGui, HmGuiContainer, HmGuiImage, HmGuiShape, HmGuiText, HmGuiTransform,
+    IDENT, TEXT_CTX, unproject,
 };
 use crate::input::Input;
 use crate::render::{Color, Renderer, UIRenderer};
-use crate::rf::Rf;
+use crate::rf::WeakRf;
 use crate::ui::hmgui::HmGuiImageLayout;
 
 #[derive(Clone)]
@@ -57,7 +58,9 @@ impl Length {
 
 #[derive(Clone)]
 pub struct HmGuiWidget {
-    pub parent: Option<Rf<HmGuiWidget>>,
+    /// Weak, because the parent's `children` own this widget: a strong link back
+    /// would keep every frame's tree alive. `None` for a layer's root.
+    pub parent: Option<WeakRf<HmGuiWidget>>,
 
     pub hash: u64,
     pub item: WidgetItem,
@@ -99,6 +102,9 @@ pub struct HmGuiWidget {
     /// (and its layer's), from `apply_scale`. Its lengths from Lua are design
     /// pixels times this.
     pub scale: f32,
+    /// Its rotation and tilt (`set_rotation`, `set_tilt`): only its drawing
+    /// and the mouse test follow them, not layout.
+    pub transform: HmGuiTransform,
 
     // Style
     pub border_color: Color,
@@ -114,7 +120,7 @@ pub struct HmGuiWidget {
 }
 
 impl HmGuiWidget {
-    pub fn new(parent: Option<Rf<HmGuiWidget>>, item: WidgetItem) -> Self {
+    pub fn new(parent: Option<WeakRf<HmGuiWidget>>, item: WidgetItem) -> Self {
         Self {
             parent,
 
@@ -136,6 +142,7 @@ impl HmGuiWidget {
             border_width: Default::default(),
             own_scale: 1.0,
             scale: 1.0,
+            transform: HmGuiTransform::default(),
 
             border_color: Color::TRANSPARENT,
             background_color: Color::TRANSPARENT,
@@ -179,6 +186,29 @@ impl HmGuiWidget {
 
     pub fn contains_point(&self, point: Vec2) -> bool {
         contains_point(self.pos, self.size, point)
+    }
+
+    /// Where the widget's rotation and tilt put the window pixels it was laid
+    /// out at, round its origin (its border box's centre by default); `None`
+    /// when it has neither.
+    pub fn transform_matrix(&self) -> Option<Mat3> {
+        if self.transform.is_identity() {
+            return None;
+        }
+        let box_pos = self.pos + self.margin_lower;
+        let box_size = self.size - self.margin_lower - self.margin_upper;
+        let pivot = box_pos + self.transform.origin.unwrap_or(box_size * 0.5);
+        Some(self.transform.matrix(pivot))
+    }
+
+    /// `point` (window pixels) back through the widget's rotation and tilt:
+    /// where it is in the layout's pixels. `None` when it can't be on the
+    /// widget's plane.
+    pub fn untransform(&self, point: Vec2) -> Option<Vec2> {
+        match self.transform_matrix() {
+            Some(h) => unproject(h, point),
+            None => Some(point),
+        }
     }
 
     /// Calculate outer min size that includes margin and border.
@@ -258,6 +288,10 @@ impl HmGuiWidget {
             if let Some(position) = &mut self.position {
                 *position *= scale;
             }
+            if let Some(origin) = &mut self.transform.origin {
+                *origin *= scale;
+            }
+            self.transform.perspective *= scale;
             self.margin_upper *= scale;
             self.margin_lower *= scale;
             if self.border_width > 0.0 {
@@ -413,6 +447,17 @@ impl HmGuiWidget {
     }
 
     pub fn draw(&self, hmgui: &mut HmGui) {
+        match self.transform_matrix() {
+            Some(h) => {
+                hmgui.renderer.begin_transform(h);
+                self.draw_untransformed(hmgui);
+                hmgui.renderer.end_layer();
+            }
+            None => self.draw_untransformed(hmgui),
+        }
+    }
+
+    fn draw_untransformed(&self, hmgui: &mut HmGui) {
         let size = self.inner_size;
 
         if size.x > 0.0 && size.y > 0.0 {
@@ -564,5 +609,28 @@ mod tests {
         // A clear inside still has its shadow
         widget.set_opacity(0.0);
         assert_eq!(backgrounds(&widget), 1);
+    }
+
+    #[test]
+    fn the_mouse_finds_a_rotated_widget_where_it_is_drawn() {
+        let mut widget = HmGuiWidget::new(None, WidgetItem::Rect);
+        widget.pos = Vec2::new(100.0, 100.0);
+        widget.size = Vec2::new(100.0, 20.0);
+        assert_eq!(widget.transform_matrix(), None);
+
+        fn over(widget: &HmGuiWidget, p: Vec2) -> bool {
+            widget
+                .untransform(p)
+                .is_some_and(|p| widget.contains_point(p))
+        }
+
+        // A quarter turn round its centre (150, 110): upright, 20 wide and 100 high
+        widget.transform.rotation = 90.0;
+        assert!(over(&widget, Vec2::new(150.0, 155.0)));
+        assert!(!over(&widget, Vec2::new(190.0, 110.0))); // where its right end was
+
+        // Round its top left corner instead: it hangs down from there
+        widget.transform.origin = Some(Vec2::ZERO);
+        assert!(over(&widget, Vec2::new(90.0, 150.0)));
     }
 }
