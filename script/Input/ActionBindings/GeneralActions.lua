@@ -12,7 +12,7 @@ local GeneralActions = {
 
     ---@type ActionBinding
     CycleMapMode = ActionBinding({
-        label = "Open / close the map", group = "Map",
+        label = "Menu: Map (open / close)", group = "Map",
         keyboard = { Control.Single(Button.KeyboardM) },
     }),
 
@@ -23,14 +23,26 @@ local GeneralActions = {
     }),
 
     ---@type ActionBinding
+    ShipMenu = ActionBinding({
+        label = "Menu: Ship (cargo, loadout, condition)", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardI) },
+    }),
+
+    ---@type ActionBinding
+    Codex = ActionBinding({
+        label = "Menu: Codex (what you have found)", group = "Map",
+        keyboard = { Control.Single(Button.KeyboardL) },
+    }),
+
+    ---@type ActionBinding
     Missions = ActionBinding({
-        label = "Missions (on the map)", group = "Map",
+        label = "Menu: Missions", group = "Map",
         keyboard = { Control.Single(Button.KeyboardY) },
     }),
 
     ---@type ActionBinding
     Assets = ActionBinding({
-        label = "Your assets (on the map)", group = "Map",
+        label = "Menu: Strategy (your assets, factions, wars)", group = "Map",
         keyboard = { Control.Single(Button.KeyboardK) },
     }),
 

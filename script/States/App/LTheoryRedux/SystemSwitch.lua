@@ -11,6 +11,7 @@
 --
 -- Design: ai/inter-system-travel.md
 local UIRouter = require('UI.HmGui.UICore.UIRouter')
+local GalaxyRoute = require("Modules.Travel.Managers.GalaxyRoute")
 local UIPageGameplay = require('UI.HmGui.Pages.Gameplay')
 local UIViewInGame = require('UI.HmGui.Views.Gameplay.InGame')
 local UIPageJumpTransit = require('UI.HmGui.Pages.JumpTransit')
@@ -74,6 +75,8 @@ return function(LimitTheoryRedux)
         if running then return false, running .. " is under way" end
         local here = self.galaxy.systems[self.galaxySystem]
         if not self.galaxy.systems[systemId] then return false, "the galaxy has no system " .. tostring(systemId) end
+        -- The developer tools' jump goes anywhere (`DevTools:jumpTo`).
+        if self.devJumpAnywhere == systemId and systemId ~= self.galaxySystem then return true end
         for _, id in ipairs(here.links) do
             if id == systemId then return true end
         end
@@ -128,6 +131,8 @@ return function(LimitTheoryRedux)
                 Log.Info("Jump: %s to %s in %.0f ms", tostring(from), tostring(systemId), clock:getElapsed() * 1000)
                 UIRouter:setCurrentPage("Gameplay")
                 UIPageGameplay:setView("In_Game")
+                -- A journey of several jumps flies on to its next gate.
+                GalaxyRoute:arrived(systemId)
             else
                 job.error = tostring(err)
                 Log.Warn("Jump to system %s failed: %s", tostring(systemId), job.error)
