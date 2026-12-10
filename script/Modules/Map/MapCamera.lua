@@ -1,7 +1,7 @@
 -- The map's camera (doc/script/map.md): it orbits a focus, at a distance that spans the galaxy down to
--- a moon, turned by a yaw and tilted by a pitch. Positions are in the map's frame (light years, y up;
--- see `MapData`), kept in Lua's doubles; the matrices it makes are relative to its eye, so what is
--- drawn near the eye keeps its precision.
+-- a ship's hull, turned by a yaw and tilted by a pitch. Positions are in the map's frame (light
+-- years, y up; see `MapData`), kept in Lua's doubles; the matrices it makes are relative to its eye,
+-- so what is drawn near the eye keeps its precision.
 --
 -- Zoom, turns and pans ease towards their targets. A flight (`flyTo`) moves the focus and the distance
 -- together along a path through log-distance space that rises over long hops, so going from one

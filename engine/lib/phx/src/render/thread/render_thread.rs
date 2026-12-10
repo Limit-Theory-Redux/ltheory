@@ -52,8 +52,10 @@ impl RenderThread {
     ) -> Self {
         let executor = bundle.map(|bundle| {
             let (width, height) = (bundle.surface_config.width, bundle.surface_config.height);
+            let cache_key = wgpu::util::pipeline_cache_key(&bundle.adapter.get_info());
             let mut executor = WgpuCommandExecutor::with_device(bundle.device, bundle.queue)
                 .with_surface(bundle.surface, bundle.surface_config, width, height);
+            executor.set_pipeline_cache_key(cache_key);
             // Frame pacing follows the GPU: the executor answers a pacing
             // fence when `on_submitted_work_done` fires.
             executor.set_pacing_sender(pacing_fence_tx.clone());

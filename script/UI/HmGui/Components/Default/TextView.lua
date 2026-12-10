@@ -24,6 +24,7 @@ local meta = {
 ---@field showContainer boolean
 
 ---@class UIComponentTextViewConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field visible boolean
 ---@field text string|table<table<string, UIComponentTextViewStyle>|string>
 ---@field editable boolean
@@ -72,7 +73,7 @@ local meta = {
 
 -- build text style from arguments style
 ---@param style UIComponentTextViewStyle
----@param default boolean If true then font family, size and brush will be initialized with default values if they are nil
+---@param default boolean fill in a missing font family, size and brush with their defaults
 ---@return TextStyle
 local function buildStyle(style, default)
     local textStyle = TextStyle.Create()
@@ -251,6 +252,7 @@ function TextView:new(args)
 
     local newTextView = {}
     newTextView.state = UICore.ComponentState {
+        id = args.id,
         visible = args.visible,
         textData = buildTextData(args),
         editable = args.editable or false,
@@ -264,7 +266,8 @@ function TextView:new(args)
         height = args.height,
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         showContainer = args.showContainer or function() return GameState.debug.metricsEnabled end,
-        showContainerColor = Color((math.random() + math.random(50, 99)) / 100, (math.random() + math.random(50, 99)) / 100, (math.random() + math.random(50, 99)) / 100, .4),
+        showContainerColor = Color((math.random() + math.random(50, 99)) / 100,
+            (math.random() + math.random(50, 99)) / 100, (math.random() + math.random(50, 99)) / 100, .4),
         callback = args.callback,
     }
 

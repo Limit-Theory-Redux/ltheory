@@ -29,10 +29,10 @@ local MS_PER_S      = 1000
 -- Relative tolerance between two estimates that are computed the same way.
 local SAME = 1e-9
 
--- Distances, in game units. A flight beyond the drive's shortest leg (about 53 for the test ship, and
--- twice `NEAR` is under it) uses the drive.
+-- Distances, in game units. A flight beyond the drive's shortest leg (about 1.8 for the test ship:
+-- `NavConfig.driveMinLegTimeS` at its top speed, and twice `NEAR` is under it) uses the drive.
 local FAR       = 20000
-local NEAR      = 20
+local NEAR      = 0.5
 local BODY_AT   = 80
 local BODY_RADIUS = 25
 -- The cost zone on the line: its place along it, radius and cost per unit of length.
@@ -224,15 +224,24 @@ function EstimateTest:caseDriveZone()
     local slowed = Nav.estimate(ship.entity, goal)
     self:check(slowed.reachable and slowed.time > clear.time, name .. "a planet's zone on the line slows the drive",
         string.format("%.1f against %.1f", slowed.time, clear.time))
-    -- The zone covers a short stretch; it can't cost more than flying it at top speed, with no drive.
-    local ceiling = clear.time + 2 * FlightScene.WELL_RADIUS * TravelDriveMath.INFLUENCE_RADIUS_FACTOR / profile.maxSpeed
-    self:check(slowed.time < ceiling, name .. "by less than a flight across it at top speed",
+    -- The planet holds the drive at least to its cap where the line passes closest (`TravelDriveMath.bodyCap`):
+    -- the flight can't take longer than the whole line flown at that cap.
+    local drive = Config.game.travelDrive
+    local ramp = TravelDriveMath.rampLength(drive.rampDownSpeed, profile.linearDrag, profile.maxSpeed)
+    local closest = math.sqrt(PLANET_AT.y * PLANET_AT.y + PLANET_AT.z * PLANET_AT.z)
+    local lowest = TravelDriveMath.bodyCap(drive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace],
+        drive.maxSpeedByZone[Enums.GravityWellZone.Planet], PLANET_RADIUS, closest, ramp)
+    local ceiling = FAR * NavConfig.estimateDetourFactor / (profile.maxSpeed * lowest) + clear.time
+    self:check(slowed.time < ceiling, name .. "by less than the line flown at the planet's cap where it passes",
         string.format("%.1f of at most %.1f", slowed.time, ceiling))
     local noDrive = Nav.estimate(Position(0, 0, 0), goal, profile)
     self:check(same(noDrive.time, lawTime(profile, FAR, NavConfig.pointArrival(), false)),
         name .. "a flight with no drive is not slowed by a zone")
+    -- A body caps the drive by the height over it, at any distance: a line leading away from the planet
+    -- is slowed less than one that passes it.
     local behind = Nav.estimate(ship.entity, Position(-FAR, 0, 0))
-    self:check(same(behind.time, clear.time), name .. "a line that misses the zone is not slowed")
+    self:check(behind.time < slowed.time, name .. "a line leading away from the planet is slowed less",
+        string.format("%.1f against %.1f", behind.time, slowed.time))
     FlightScene.despawnWell(self.world, well)
     FlightScene.despawn(self.world, { well.planetBody })
     self:release({ ship })

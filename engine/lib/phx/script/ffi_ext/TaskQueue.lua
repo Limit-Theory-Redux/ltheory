@@ -1,11 +1,8 @@
 local libphx = require('libphx').lib
 local PayloadConverter = require('Core.Util.PayloadConverter')
 
--- Convert a TaskResult pointer into (taskId, value, errorMessage).
-local function unpackTaskResult(taskResult)
-    if taskResult == nil then
-        return nil, nil, nil
-    end
+-- Copy a TaskResult into (taskId, value, errorMessage).
+local function readTaskResult(taskResult)
     local taskId = tonumber(taskResult:taskId())
     local payload = taskResult:payload()
     if payload ~= nil then
@@ -17,6 +14,18 @@ local function unpackTaskResult(taskResult)
     end
     -- worker function returned nil
     return taskId, nil, nil
+end
+
+-- Read an owned TaskResult pointer and free it. Freed as soon as it has been copied, not
+-- whenever the collector gets to it; and only then, because the payload and error point into it.
+local function unpackTaskResult(pointer)
+    local taskResult = Core.ManagedObject(pointer, libphx.TaskResult_Free)
+    if taskResult == nil then
+        return nil, nil, nil
+    end
+    local taskId, value, err = readTaskResult(taskResult)
+    libphx.TaskResult_Free(ffi.gc(taskResult, nil))
+    return taskId, value, err
 end
 
 function onDef_TaskQueue_t(t, mt)

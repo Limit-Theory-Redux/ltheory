@@ -42,6 +42,7 @@
 
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem")
+local TravelDriveSystem   = require("Modules.Constructs.Systems.TravelDriveSystem")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents      = require("Modules.Core.Components")
@@ -54,7 +55,7 @@ local SensorPicture       = require("Modules.Sensors.SensorPicture")
 ---@field speed number game units per second
 ---@field maxSpeed number top speed without boost
 ---@field boostSpeed number top speed at full boost
----@field travelSpeed number top speed with the travel drive, capped by the gravity well here
+---@field travelSpeed number the speed the travel drive heads for here (its throttle, within its cap here)
 ---@field travel boolean the travel drive is active or slowing down
 
 ---@class HudShipFeed
@@ -67,7 +68,9 @@ local SensorPicture       = require("Modules.Sensors.SensorPicture")
 ---@field driveState string the travel drive: "idle", "charging", "active" or "decelerating"
 ---@field driveCharge number how far the travel drive has charged, 0 to 1
 ---@field zoneType integer the gravity zone the ship is in (`Enums.GravityWellZone`)
----@field travelCap number the travel drive's speed multiplier here
+---@field travelCap number the gravity well's cap on the travel drive's speed multiplier here
+---@field driveThrottle number the travel drive's throttle the player set, 0 to 1
+---@field throttleChangedAt number when the player last changed it (`Engine:getTime`)
 ---@field autopilot boolean the autopilot flies the ship
 ---@field autopilotTarget string what it flies to: the target entity's name, or "Position"
 ---@field autopilotPlanning boolean it is still planning the route
@@ -106,16 +109,15 @@ HudFeeds.SPEED_STEP = 0.02
 local BOOST_SPEED_FACTOR = 1 + ShipFlightSystem.BOOST_GAIN
 
 ---@param ship Entity
+---@param maxSpeed number its flight profile's top speed
 ---@param driveState string
----@param travelCap number
 ---@return HudFlightFeed
-local function flightOf(ship, driveState, travelCap)
-    local maxSpeed = ConstructComponents.FlightProfile.ProfileOf(ship).maxSpeed
+local function flightOf(ship, maxSpeed, driveState)
     return {
         speed = ShipFlightSystem:getSpeed(ship),
         maxSpeed = maxSpeed,
         boostSpeed = maxSpeed * BOOST_SPEED_FACTOR,
-        travelSpeed = maxSpeed * travelCap,
+        travelSpeed = maxSpeed * TravelDriveSystem:targetMultOf(ship),
         travel = driveState == "active" or driveState == "decelerating",
     }
 end
@@ -177,13 +179,14 @@ end
 -- `AutoPilotSystem:getRoute`'s table, refilled at each refresh; only distances leave it.
 local route = {}
 
----@param ship Entity
+---@param player PlayerController
+---@param ship Entity its ship
 ---@param pos Position the ship's
 ---@param drive table|nil the ship's TravelDrive component
 ---@param driveState string
 ---@param travelCap number
 ---@return HudNavigationFeed
-local function navigationOf(ship, pos, drive, driveState, travelCap)
+local function navigationOf(player, ship, pos, drive, driveState, travelCap)
     local charge = 0
     if driveState == "charging" then
         charge = math.min(1, drive:getChargeProgress())
@@ -197,6 +200,8 @@ local function navigationOf(ship, pos, drive, driveState, travelCap)
         driveCharge = charge,
         zoneType = well and well:getZoneType() or Enums.GravityWellZone.OpenSpace,
         travelCap = travelCap,
+        driveThrottle = player:getDriveThrottle(),
+        throttleChangedAt = player:getThrottleChangedAt(),
         autopilot = AutoPilotSystem:isActive(ship),
         autopilotTarget = "",
         autopilotPlanning = false,
@@ -380,12 +385,13 @@ function HudFeeds:update(player, dt)
     self.time = self.time + dt
 
     local pos = rb:getPos()
-    local travelCap = GravityWellSystem:getMaxDriveSpeedAt(pos)
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
+    local travelCap = GravityWellSystem:getMaxDriveSpeedAt(pos, profile)
     local drive = ship:get(ConstructComponents.TravelDrive)
     local driveState = drive and drive:getState() or "idle"
-    self.flight = flightOf(ship, driveState, travelCap)
+    self.flight = flightOf(ship, profile.maxSpeed, driveState)
     self.ship = shipOf(ship, rb, dt)
-    self.navigation = navigationOf(ship, pos, drive, driveState, travelCap)
+    self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)
     self.view = viewOf(player)
     self:noteEvents(before)
 end

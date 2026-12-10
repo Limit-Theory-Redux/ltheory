@@ -1,10 +1,62 @@
-use kira::Tween;
-use kira::sound::PlaybackState;
 use kira::sound::static_sound::StaticSoundHandle;
+use kira::sound::streaming::StreamingSoundHandle;
+use kira::sound::{FromFileError, PlaybackState};
 use kira::track::SpatialTrackHandle;
+use kira::{Decibels, Tween};
+use tracing::warn;
 
 use super::convert::{amplitude_to_decibels, linear_tween};
 use crate::math::Position;
+
+/// Kira's control handle of a playing sound.
+pub(crate) enum SoundHandle {
+    Static(StaticSoundHandle),
+    Streaming(StreamingSoundHandle<FromFileError>),
+}
+
+/// The two kinds of handle have the same controls but no common trait.
+macro_rules! forward {
+    ($handle:expr, $method:ident($($arg:expr),*)) => {
+        match $handle {
+            SoundHandle::Static(handle) => handle.$method($($arg),*),
+            SoundHandle::Streaming(handle) => handle.$method($($arg),*),
+        }
+    };
+}
+
+impl SoundHandle {
+    fn state(&self) -> PlaybackState {
+        forward!(self, state())
+    }
+
+    fn position(&self) -> f64 {
+        forward!(self, position())
+    }
+
+    fn set_volume(&mut self, volume: Decibels, tween: Tween) {
+        forward!(self, set_volume(volume, tween))
+    }
+
+    fn pause(&mut self, tween: Tween) {
+        forward!(self, pause(tween))
+    }
+
+    fn resume(&mut self, tween: Tween) {
+        forward!(self, resume(tween))
+    }
+
+    fn stop(&mut self, tween: Tween) {
+        forward!(self, stop(tween))
+    }
+
+    fn seek_to(&mut self, position: f64) {
+        forward!(self, seek_to(position))
+    }
+
+    fn seek_by(&mut self, amount: f64) {
+        forward!(self, seek_by(amount))
+    }
+}
 
 /// The spatial track a 3D sound plays on. Dropping it removes the track and
 /// stops the sound.
@@ -15,14 +67,25 @@ struct EmitterInfo {
 }
 
 pub struct SoundInstance {
-    handle: Option<StaticSoundHandle>,
+    handle: Option<SoundHandle>,
     volume: f64, // keep track of volume because we can't get it from the handle
     emitter_info: Option<EmitterInfo>,
 }
 
+impl Drop for SoundInstance {
+    fn drop(&mut self) {
+        // A streamed sound that fails to decode stops, leaving the reason here.
+        if let Some(SoundHandle::Streaming(handle)) = &mut self.handle {
+            if let Some(err) = handle.pop_error() {
+                warn!("A streamed sound stopped early: {err}");
+            }
+        }
+    }
+}
+
 impl SoundInstance {
-    pub fn new(
-        handle: StaticSoundHandle,
+    pub(crate) fn new(
+        handle: SoundHandle,
         init_volume: f64,
         emitter: Option<(SpatialTrackHandle, Position, Position)>,
     ) -> Self {
@@ -34,6 +97,15 @@ impl SoundInstance {
                 position,
                 audio_origin,
             }),
+        }
+    }
+
+    /// An instance of a sound that could not be played: it is stopped from the start.
+    pub fn silent(volume: f64) -> Self {
+        Self {
+            handle: None,
+            volume,
+            emitter_info: None,
         }
     }
 
@@ -73,7 +145,7 @@ impl SoundInstance {
         if let Some(handle) = &self.handle {
             handle.state() == PlaybackState::Stopped
         } else {
-            false
+            true
         }
     }
 
@@ -112,6 +184,12 @@ impl SoundInstance {
         self.emitter_info = None;
     }
 
+    /// Playback position in seconds.
+    pub fn get_play_pos(&self) -> f64 {
+        self.handle.as_ref().map_or(0.0, SoundHandle::position)
+    }
+
+    /// Continues playback from a position in seconds.
     pub fn set_play_pos(&mut self, position: f64) {
         if let Some(handle) = &mut self.handle {
             handle.seek_to(position);

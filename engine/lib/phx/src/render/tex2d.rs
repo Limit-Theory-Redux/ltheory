@@ -1,5 +1,6 @@
 use glam::IVec2;
 use image::{DynamicImage, GenericImageView, ImageBuffer, ImageReader, Rgba};
+use tracing::warn;
 
 use super::{DataFormat, PixelFormat, TexFormat};
 use crate::render::{
@@ -151,14 +152,33 @@ impl Tex2D {
     }
 
     pub fn screen_capture(r: &mut Renderer) -> Tex2D {
-        let size: IVec2 = r.target_size();
+        // The open target's size, within the backbuffer's: in the frames
+        // after the window is asked for a new size the target already has it
+        // while the backbuffer is still the old size.
+        let target: IVec2 = r.target_size();
+        let backbuffer = r.backbuffer_size();
+        let size = target.min(backbuffer).max(IVec2::ONE);
+        if size != target {
+            warn!(
+                "screen capture: the target is {}x{} but the backbuffer is still {}x{}; capturing {}x{}",
+                target.x, target.y, backbuffer.x, backbuffer.y, size.x, size.y
+            );
+        }
 
-        let region = TexRegion::rect(0, 0, size.x.max(1) as u32, size.y.max(1) as u32);
+        let region = TexRegion::rect(0, 0, size.x as u32, size.y as u32);
         let raw = r.read_texture_sync(ReadSource::Backbuffer, region, TexFormat::RGBA8);
-
-        // Flip vertically (framebuffer readback is bottom-up).
         let stride = (size.x * 4) as usize;
-        let mut buf = vec![0u8; raw.len()];
+        if raw.len() < stride * size.y as usize {
+            warn!(
+                "screen capture: the readback returned {} of {} bytes; the image is left black",
+                raw.len(),
+                stride * size.y as usize
+            );
+        }
+
+        // Flip vertically (framebuffer readback is bottom-up). Rows the read
+        // did not return stay opaque black.
+        let mut buf = [0u8, 0, 0, 255].repeat((size.x * size.y) as usize);
         for y in 0..size.y as usize {
             if let (Some(src), Some(dst_y)) = (
                 raw.get(y * stride..(y + 1) * stride),

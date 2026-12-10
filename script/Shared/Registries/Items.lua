@@ -43,5 +43,16 @@ function Items:getDefinition(id)
     return nil
 end
 
+---An item's name as players read it: the registry keeps names without spaces ("IronOre"), this
+---spaces them again ("Iron Ore"); the id itself for an unknown item.
+---@param id integer
+---@return string
+function Items:displayName(id)
+    local def = self:getDefinition(id)
+    if not def then return tostring(id) end
+    local spaced = def.name:gsub("(%l)(%u)", "%1 %2"):gsub(",(%S)", ", %1")
+    return spaced
+end
+
 ---@return Items
 return Items
