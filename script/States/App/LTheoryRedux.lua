@@ -51,7 +51,6 @@ local GameMenu                 = require('Modules.Map.GameMenu')
 local GalaxyRoute              = require('Modules.Travel.Managers.GalaxyRoute')
 local PlayerAssets             = require('Modules.Player.Managers.PlayerAssets')
 local AssetsRenderSystem       = require('Modules.UI.Systems.AssetsRenderSystem')
-local DrawEx                   = require('UI.DrawEx')
 local ScreenProjection         = require('Shared.Helpers.ScreenProjection')
 local EntityPosition           = require('Shared.Helpers.EntityPosition')
 local AsteroidFieldSystem      = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
@@ -93,6 +92,7 @@ local DevTools                 = require('Shared.Tools.DevTools')
 local GateEntrySystem          = require('Modules.Travel').EntrySystem -- the player's ship through a gate
 local GateManager              = require('Modules.Travel').GateManager -- the live system's gates
 local PlayerArmament           = require('Modules.Player.Managers.PlayerArmament') -- the player's ship's weapons
+local PlayerAim                = require('Modules.Player.Managers.PlayerAim')      -- how the player aims them
 local PlayerMining             = require('Modules.Player.Managers.PlayerMining') -- the player's mining laser
 local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
 local MiningRenderSystem       = require('Modules.UI.Systems.MiningRenderSystem')
@@ -546,6 +546,7 @@ function LimitTheoryRedux:endGame()
     MissionSystem:clear()
     PlayerAssets:clear()
     PlayerArmament:clear()
+    PlayerAim:clear()
     Discovery.Signals:clear()
     Discovery.System:clear()
     GateEntrySystem:clear()
@@ -1488,7 +1489,6 @@ function LimitTheoryRedux:onRender(data)
                 RouteOverlayRenderSystem:drawNextMarker(
                     ScreenProjection.active(flightProjector), overlay.route[1], overlay.shipPos)
             end
-            if self.mapMode == 0 and showHud then self:drawAimMarker() end
             -- The tracked mission's mark and the tracker (Settings > Interface > Mission Tracker), and the missions'
             -- cards (over the docked screens too).
             local trackerBottom
@@ -1520,43 +1520,6 @@ function LimitTheoryRedux:onRender(data)
             end
         end)
     end
-end
-
--- The flight's aim marker (`PlayerController:aimMarker`): a ring with four ticks where the mouse
--- steers, a faint line to it from the centre, as long as the turn it asks for. In the chase flight it
--- is the cursor's place, with a fainter ring round the centre where the cursor doesn't turn the ship;
--- in first person and under the travel drive it is where the aim target points, with legacy's
--- crosshair in the centre: three ticks, the ship's nose.
-local AIM_COLOR = Color(0.51, 0.92, 1.00, 0.9)
-local AIM_LINE_COLOR = Color(0.51, 0.92, 1.00, 0.25)
-local AIM_DEAD_ZONE_COLOR = Color(0.51, 0.92, 1.00, 0.2)
-local AIM_SIZE = 16
-
-local CROSSHAIR = { inner = 24, outer = 36, ticks = 3 }
-
---- Draws the flight's aim marker while the player steers by hand.
-function LimitTheoryRedux:drawAimMarker()
-    local x, y, kind = self.player:aimMarker()
-    if not x then return end
-    local cx, cy = Window:width() / 2, Window:height() / 2
-    if kind == "cursor" then
-        DrawEx.Ring(cx, cy, self.player:aimDeadZoneRadius(), AIM_DEAD_ZONE_COLOR, false)
-    end
-    -- Legacy's crosshair on the ship's nose: in first person, and round the drive's aim target.
-    if kind ~= "cursor" or self.player.mode == Enums.CameraMode.FirstPerson then
-        for i = 0, CROSSHAIR.ticks - 1 do
-            local angle = -(math.pi / 2 + i / CROSSHAIR.ticks * 2 * math.pi)
-            local dx, dy = math.cos(angle), math.sin(angle)
-            DrawEx.Line(cx + CROSSHAIR.inner * dx, cy + CROSSHAIR.inner * dy,
-                cx + CROSSHAIR.outer * dx, cy + CROSSHAIR.outer * dy, AIM_COLOR, true)
-        end
-    end
-    if (x - cx) ^ 2 + (y - cy) ^ 2 > AIM_SIZE * AIM_SIZE then DrawEx.Line(cx, cy, x, y, AIM_LINE_COLOR, true) end
-    DrawEx.Ring(x, y, AIM_SIZE, AIM_COLOR, false)
-    DrawEx.Line(x - AIM_SIZE, y, x - 2, y, AIM_COLOR, true)
-    DrawEx.Line(x, y - AIM_SIZE, x, y - 2, AIM_COLOR, true)
-    DrawEx.Line(x + AIM_SIZE, y, x + 2, y, AIM_COLOR, true)
-    DrawEx.Line(x, y + AIM_SIZE, x, y + 2, AIM_COLOR, true)
 end
 
 --- The galaxy and system map of the game (`Modules/Map`), made on first use from the galaxy, its
@@ -1743,6 +1706,11 @@ function LimitTheoryRedux:onInput(data)
     if ShipActions.SystemScan:isPressed() and not typing and self.mapMode == 0 then Discovery.System:startScan() end
     if self.playerShip and self.player then
         if ShipActions.Mine:isPressed() and not typing and self.mapMode == 0 then PlayerMining:toggle(self.playerShip) end
+        -- Targets: the contact nearest the reticle (again: the next one there), or none.
+        if ShipActions.LockTarget:isPressed() and not typing and self.mapMode == 0 then
+            PlayerAim:targetNearestReticle(self.playerShip)
+        end
+        if ShipActions.ClearTarget:isPressed() and not typing and self.mapMode == 0 then PlayerAim:clearTarget() end
         if ShipActions.Prospect:isPressed() and not typing and self.mapMode == 0 then PlayerProspecting:pulse(self.playerShip) end
         PlayerMining:update(self.playerShip)
         PlayerProspecting:update()
@@ -1871,6 +1839,8 @@ function LimitTheoryRedux:onPreSim(data)
     MemoryReporter:update(dt)
 
     self.player:update(dt)
+    -- The aim follows the cursor the controller just moved; the trigger fires along it.
+    PlayerAim:update(self.player, PlayerArmament.battery, self.world, dt)
     PlayerArmament:setTrigger(self.mapMode ~= 2 and self.player:fireHeld())
     self:updateDocking()
 end

@@ -37,15 +37,14 @@ key and the station's name.
   Mouse movement moves it across the screen (`PlayerController:moveCursor`, scaled by the Mouse
   Sensitivity setting); the system cursor is hidden and locked, so the cursor works whatever grab
   the platform allows (macOS has no confined cursor). It starts at the centre when the mode starts.
-  The HUD draws the aim marker there in the same frame as the view (`PlayerController:aimMarker`), as
-  legacy did; a faint line from the centre shows how hard the ship turns, and a fainter ring round
-  the centre the dead zone, where the cursor doesn't turn it.
+  The aiming reticle (a HUD element, see Aiming below) draws it in the same frame as the view
+  (`PlayerController:aimMarker`); a faint line from the centre shows how hard the ship turns, and a
+  faint dashed ring round the centre the dead zone, where the cursor doesn't turn it.
   It stays where the mouse put it, so the ship keeps turning toward it until the mouse brings it
-  back. In first person the HUD also draws legacy's crosshair in the centre (three ticks, the ship's
-  nose, where the guns point).
+  back. A small caret marks where the ship's nose points.
 - **The travel drive** in every camera mode: mouse movement moves an aim target (`ShipFlightControl`)
-  that drifts back to centre, so a steady movement holds a steady turn. The HUD draws legacy's
-  crosshair in the centre and the aim marker where the target points.
+  that drifts back to centre, so a steady movement holds a steady turn. The reticle's cursor marks
+  where the target points.
 - **Steering response** (`Input/SteeringResponse.lua`), the same in every mode: no turn within a
   dead zone, then a curve that keeps small offsets gentle (the Steering Curve setting, a blend of
   linear and cubic) and the Steering Sensitivity setting's gain. The result follows its target at a
@@ -64,6 +63,44 @@ key and the station's name.
   raw motion too. The Mouse Sensitivity setting scales the aim's movement (not the chase cursor's
   steering, which the Steering settings shape). The orbit and free cameras' sensitivities are
   radians a point of motion (the free camera's times the Mouse Sensitivity setting).
+
+## Aiming
+
+The player's guns are turrets on gimbals (`PlayerArmament`); `PlayerAim` aims them each frame,
+right after the controller has moved the cursor, and the player's battery fires whenever the
+trigger is held, at a target or at nothing (`WeaponBattery:setManualAim`, which makes it think
+every frame).
+
+- **The aim ray** runs from the camera's eye through the flight's cursor (chase and first person),
+  else along the nose. The guns converge on its point at the target's depth; with no target, on
+  what the ray meets (a rock, a hull), else `freeConvergenceM` ahead. Each turret turns toward that
+  point at its own traverse rate within its arcs, and fires along where it points once it is
+  within `fireToleranceDeg` of it (`WeaponTrackingSystem:updateManual`): the reticle's gun pip
+  shows where that is.
+- **Targets**: Tab or the middle mouse button picks the contact nearest the reticle (again: the next
+  one near it), Backspace drops it. Without a picked target the assist takes the hostile contact
+  whose lead lies nearest the aim ray within its cone.
+- **The lead**: for each kind of weapon on the ship, where its shot meets the target, on the target's
+  motion track (`WeaponTrackingSystem:solveIntercept`, the AI's intercept solver). A projectile's
+  lead depends on its speed; a beam's is the target itself; a missile's is its launch intercept.
+- **Aim Assist** (Settings > Interface): its strength (0 off .. 1 full) and its cone. Within the
+  cone a gun's aim is pulled from the ray's point to its lead (`PlayerAim.weightOf`): at full
+  strength within half the cone it aims at the lead itself, fading to the player's own aim at the
+  cone's edge. The cone is scaled per kind of weapon (`coneScale`: a beam's is narrower, a
+  missile's wider).
+- **Beams**: a beam takes the target only when its line passes the target; otherwise it is a free
+  beam that lasts its duration along where its mount points and burns the first contact on its line
+  (`BeamSystem:updateFreeBeam`).
+- **Missiles**: a target kept within the seeker cone (`missile.seekerConeDeg` round the aim ray)
+  for the lock time (`missile.lockS`, or the weapon's `guidance.lockTime`) is locked. A locked
+  missile homes on it; one fired without a lock flies where it was aimed.
+- **The mining laser**, fired by hand (R), points along the aim ray within `mining.gimbalDeg` of the
+  nose, or with the assist on at the rock with ore in its cone (`MiningComponent.aimDirection`).
+
+The numbers are `Config.game.playerAim`. `Tests/Player/AimAssistTest` checks the lead against the
+intercept, that shots at a crossing ship miss with the assist off and hit on its lead or with the
+assist full, free fire, assisted and free beams, the missile lock and the mining laser's gimbal
+(`LTHEORY_AIM_SHOTS=<dir>` saves a screenshot of each phase).
 
 ## Trading
 

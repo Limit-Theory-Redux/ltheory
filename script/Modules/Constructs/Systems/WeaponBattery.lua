@@ -175,6 +175,37 @@ function WeaponBattery:setTriggerHeld(held)
         self.control:setSequenceIndex(1)
     end
     self.manualTrigger = held
+    -- Aimed by hand, the trigger fires at once, with or without a target.
+    if self.manualAim then self.control:setTriggerHeld(held) end
+end
+
+---Aims the battery by hand (the player's: `PlayerAim`), or gives it back to its own targeting (nil).
+---Aimed by hand, its mounts take the aim's target (or none) instead of choosing contacts, its turrets
+---point where the aim asks (`WeaponTrackingSystem:updateManual`), it fires whenever the trigger is
+---held, and it thinks every frame (`everyFrame`). `aim` is read every frame; its fields:
+---`origin`, `dir` (the aim ray), `depth` (how far along it the guns converge without a target),
+---`target` ({ entity, body, id } or nil), `track` (the target's motion track), `leads`, `strength`,
+---`cone` and `lock` ({ locked }: missiles home only on a locked target).
+---@param aim table|nil
+function WeaponBattery:setManualAim(aim)
+    self.manualAim = aim
+    self.everyFrame = aim ~= nil
+    if not aim then return end
+    local target = aim.target
+    local entity, body = target and target.entity, target and target.body
+    if body ~= self.weaponTargetBody then
+        self.weaponTargetEntity, self.weaponTargetBody = entity, body
+        local records = {}
+        if body then records[body] = { entity = entity, body = body, id = target.id } end
+        self.mountTargetEntities, self.contactRecords = records, records
+        local byMount = {}
+        if body then
+            for _, mountId in ipairs(self.mountIds) do byMount[mountId] = body end
+        end
+        self.mountTargetByMount = byMount
+        self.mountSurfaces, self.mountTargetPointSeeds = nil, nil
+    end
+    self.control:setTriggerHeld(self.manualTrigger)
 end
 
 ---Start the firing sequence over and forget the last impacts.
@@ -228,6 +259,8 @@ end
 ---while the AI is off. Runs before the physics step; the AI picks its own
 ---focus after it.
 function WeaponBattery:assignTargets()
+    -- Aimed by hand: the aim chooses (`setManualAim`); the candidates are for its assist.
+    if self.manualAim then return end
     local candidates = self.targetCandidates
     local aiActive = self.control:isActive()
     -- The commander's choice (a fighting job's target), which the mounts take while it is in reach.
@@ -336,6 +369,8 @@ function WeaponBattery:getMountTarget(mountId)
     if record then
         return record.entity, record.body
     end
+    -- Aimed by hand, a mount without a target fires at nothing (a free beam).
+    if self.manualAim then return nil, nil end
     return self.weaponTargetEntity, self.weaponTargetBody
 end
 
@@ -349,9 +384,10 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         "projectile weapons cannot spawn beams")
     local presentation = WeaponRegistry:getPresentation(weapon)
     local beamTargetPoint = solution.targetPoint or solution.position
+    local target = (self:getMountTarget(mount.mountId))
     local entity = ConstructEntities.Beam(shotSerial, {}, {
         source = mount.entity,
-        target = (self:getMountTarget(mount.mountId)),
+        target = target,
         effect = weapon.effect,
         visual = presentation,
         damagePerSecond = WeaponRegistry:getDamagePerSecond(weapon),
@@ -363,7 +399,7 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         swayTime = solution.swayTime,
         swayBasis = solution.swayBasis,
     })
-    table.insert(self.beams, {
+    local beam = {
         entity = entity,
         component = entity:get(ConstructComponents.Beam),
         sourceBody = mount.body,
@@ -374,7 +410,15 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         lightColor = presentation.lightColor,
         lightRadius = presentation.lightRadius,
         lightIntensity = presentation.lightIntensity,
-    })
+    }
+    -- Fired at nothing (aimed by hand): a free beam along where the mount points (`BeamSystem`).
+    if not target and solution.fireDirection then
+        beam.free = true
+        beam.freeDirLocal = mount.body:getRot():inverse():mulV(solution.fireDirection)
+        beam.freeReach = weapon.range
+        beam.sourceShip = self.ship
+    end
+    table.insert(self.beams, beam)
 end
 
 ---WeaponSystem callback: a projectile weapon fired.
@@ -403,6 +447,10 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
         dz * scale + sourceVelocity.z)
 
     local targetEntity, targetBody = self:getMountTarget(mount.mountId)
+    -- Aimed by hand, a guided shot homes only on a locked target; else it flies where it was aimed.
+    if self.manualAim and projectile.guidance and not (self.manualAim.lock and self.manualAim.lock.locked) then
+        targetEntity, targetBody = nil, nil
+    end
     local entity = ConstructEntities.Projectile(shotSerial, {}, {
         source = mount.entity,
         effect = projectile,

@@ -100,6 +100,24 @@ Config.game = {
         aimDeadZone         = 0.02,
     },
 
+    -- Aiming the weapons by hand (Modules/Player/Managers/PlayerAim.lua). The Aim Assist settings
+    -- (GameState.input.aimAssist, aimAssistCone) start at `assist` and `coneDeg`.
+    playerAim = {
+        assist             = 0.5, -- 0 off .. 1 full: how far the guns' aim is pulled to the lead
+        coneDeg            = 4,   -- the assist cone's half-angle round the aim ray
+        coneMinDeg         = 1,
+        coneMaxDeg         = 12,
+        -- The cone per kind of weapon, against the setting's: a beam has no lead to find, a missile seeks.
+        coneScale          = { projectile = 1, beam = 0.8, missile = 1.5 },
+        fireToleranceDeg   = 2,    -- a gun fires once it points within this of where it is asked to
+        freeConvergenceM   = 1500, -- how far ahead the guns converge with nothing under the cursor
+        pickConeDeg        = 25,   -- Target nearest the reticle: within this of the aim ray
+        pickRangeM         = 30000,
+        missile            = { lockS = 1.2, seekerConeDeg = 10 },
+        -- The hand-fired mining laser: it turns this far off the nose; its assist cone, against the setting's.
+        mining             = { gimbalDeg = 20, coneScale = 2.5 },
+    },
+
     -- Physics tuning for ship-scale contacts, set by apps with ship flight.
     physics = (function()
         local ScaleConfig = require("Config.Gen.UniverseScaleConfig")

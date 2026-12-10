@@ -1442,38 +1442,6 @@ function HUD:drawDirPredict(a)
     end
 end
 
-function HUD:drawReticle(a)
-    local cx, cy = self.sx / 2, self.sy / 2
-    do     -- Reticle
-        do -- Central crosshair
-            local c = Config.ui.color.reticle
-            local r1 = 24
-            local r2 = 36
-            local n = 3
-            for i = 0, n - 1 do
-                local angle = -(Math.Pi2 + (i / n) * Math.Tau)
-                local dx, dy = cos(angle), sin(angle)
-                UI.DrawEx.Line(cx + r1 * dx, cy + r1 * dy, cx + r2 * dx, cy + r2 * dy, c, true)
-            end
-        end
-
-        -- Flight mode cursor
-        if not GameState.panelActive then
-            local c = Config.ui.color.ctrlCursor
-            -- Local yaw, pitch = ShipBindings.Yaw:get(), ShipBindings.Pitch:get()
-            local x = cx + 0.5 * self.sx * self.aimX
-            local y = cy - 0.5 * self.sy * self.aimY
-
-            local csize = 16
-            UI.DrawEx.Ring(x, y, csize, c, false)
-            UI.DrawEx.Line(x - csize, y, x - 2, y, c, true)
-            UI.DrawEx.Line(x, y - csize, x, y - 2, c, true)
-            UI.DrawEx.Line(x + csize, y, x + 2, y, c, true)
-            UI.DrawEx.Line(x, y + csize, x, y + 2, c, true)
-        end
-    end
-end
-
 function HUD:drawPlayerSystemIntegrity(a)
     local x, y, sx, sy    = self:getRectGlobal()
     local cx, cy          = sx / 2, sy / 2
@@ -1674,7 +1642,6 @@ function HUD:onInput(state)
             self:controlThrust(e)
             self:controlTurrets(e)
             self:controlBays(e)
-            self:controlTargetLock(e)
         end
         camera:pop()
 
@@ -1780,7 +1747,6 @@ function HUD:onDraw(focus, active)
     if playerShip:isAlive() then
         if GameState.ui.hudStyle == Enums.HudStyles.Minimal then
             self:drawTargets(self.enabled)
-            self:drawReticle(self.enabled)
             self:drawDirPredict(self.enabled)
         elseif GameState.ui.hudStyle ~= Enums.HudStyles.None then
             self:drawSystemText(self.enabled)
@@ -1804,7 +1770,6 @@ function HUD:onDraw(focus, active)
             self:drawPlayerSystemIntegrity(self.enabled)
             self:drawTargetSystemIntegrity(self.enabled)
             self:drawTargets(self.enabled)
-            self:drawReticle(self.enabled)
             self:drawDirPredict(self.enabled)
         end
 
@@ -1926,32 +1891,6 @@ function HUD:controlBays(e)
             bay:aimAt(fallback)
         end
         bay.firing = firing
-    end
-end
-
-function HUD:controlTargetLock(e)
-    -- Lock target under the player ship's reticle
-    if ShipBindings.LockTarget:get() > 0.5 then e:setTarget(self.target) end
-
-    -- Clear any currently locked target
-    if ShipBindings.ClearTarget:get() > 0.5 then e:setTarget(nil) end
-
-    -- Lock the nearest ship that is currently targeting the player's ship
-    if ShipBindings.NearestTarget:get() > 0.5 then
-        local player = self.player
-        local playerShip = player:getControlling()
-        local nearestTargeting = nil
-        local nearestDistance = 1e10
-        for _, targetingShip in ipairs(GameState.world.currentSystem.ships) do
-            if targetingShip:getTarget() == playerShip then
-                local targetingDistance = targetingShip:getDistance(playerShip)
-                if targetingDistance < nearestDistance then
-                    nearestTargeting = targetingShip
-                    nearestDistance = targetingDistance
-                end
-            end
-        end
-        if nearestTargeting then e:setTarget(nearestTargeting) end
     end
 end
 

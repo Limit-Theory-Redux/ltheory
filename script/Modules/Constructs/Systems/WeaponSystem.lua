@@ -1679,8 +1679,11 @@ function WeaponSystem:updateFromTracking(state)
     local sightReasonByMount = {}
     local readyCount = 0
     state.sightHitPosition = nil
+    -- Aimed by hand: the trigger fires with or without a target, at any range, and the player
+    -- answers for what is in the way.
+    local manual = state.manualAim ~= nil
 
-    if not targetBody then
+    if not targetBody and not manual then
         self:releaseStateCapacitorReservation(state)
         state.readyByMount = {}
         state.sightCount = 0
@@ -1714,19 +1717,21 @@ function WeaponSystem:updateFromTracking(state)
         turret.cooldown = coolDown(turret.cooldown, state.deltaTime)
 
         local solution = tracking.solution
-        local aimPosition = tracking.aimPosition or targetBody:getPos()
-        local targetPoint = tracking.targetPoint or targetBody:getPos()
         local sourcePosition = tracking.sourcePosition or mount.body:getPos()
+        local aimPosition = tracking.aimPosition or (targetBody and targetBody:getPos()) or sourcePosition
+        local targetPoint = tracking.targetPoint or (targetBody and targetBody:getPos()) or aimPosition
         local aim = tracking.aim
         local distance = math.sqrt(
             (sourcePosition.x - targetPoint.x) ^ 2
             + (sourcePosition.y - targetPoint.y) ^ 2
             + (sourcePosition.z - targetPoint.z) ^ 2)
-        local inRange = distance <= weapon.range
+        local inRange = manual or distance <= weapon.range
         local hasSight = false
         local sightReason = solution and "none" or "no_solution"
         local sightHitPosition
-        if solution and inRange then
+        if manual then
+            hasSight = solution ~= nil
+        elseif solution and inRange then
             -- LOS validates against THIS mount's engaged contact; role
             -- groups engaging different contacts don't block each other.
             local mountTargetBody = tracking.targetBody or targetBody

@@ -76,8 +76,7 @@ HudRules.VARS = {
         text = "Something has locked on to you." },
     { path = "weapons.capacitor", type = "num", unit = "%", group = "Combat", later = true, needs = "player weapons",
         text = "Your weapons' capacitor charge." },
-    { path = "weapons.firing", type = "bool", group = "Combat", later = true, needs = "player weapons",
-        text = "You're firing." },
+    { path = "weapons.firing", type = "bool", group = "Combat", text = "You're firing." },
 }
 
 --- The events `since(name)` can read: `id`, the `text` Settings shows,
@@ -95,7 +94,7 @@ HudRules.EVENTS = {
     { id = "scan", text = "your sensor scanned", sensor = true },
     { id = "pulse", text = "your sensor sent a pulse", sensor = true },
     { id = "mode", text = "the HUD's mode changed" },
-    { id = "fire", text = "you fired", later = true },
+    { id = "fire", text = "you fired" },
     { id = "lock", text = "something locked on to you", later = true },
     { id = "scanned", text = "someone scanned you", later = true },
 }
@@ -766,6 +765,7 @@ function HudRules.state(feeds, into)
     navigationValues(v, feeds.navigation)
     targetValues(v, feeds.sensor)
     contactValues(v, feeds.sensor)
+    v["weapons.firing"] = feeds.aim ~= nil and feeds.aim.firing
     return state
 end
 

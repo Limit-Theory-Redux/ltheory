@@ -116,6 +116,8 @@ local defaults = {
         steeringSensitivity = Config.game.playerFlight.steeringSensitivity,
         steeringCurve       = Config.game.playerFlight.steeringCurve,
         rollSensitivity     = Config.game.playerFlight.rollSensitivity,
+        aimAssist           = Config.game.playerAim.assist,
+        aimAssistCone       = Config.game.playerAim.coneDeg,
     },
     ui = {
         drawHud            = Config.ui.general.drawHud,
@@ -282,6 +284,7 @@ local groups = {
     interface = {
         { "input", "invertPitch" }, { "input", "mouseSensitivity" },
         { "input", "steeringSensitivity" }, { "input", "steeringCurve" }, { "input", "rollSensitivity" },
+        { "input", "aimAssist" }, { "input", "aimAssistCone" },
         { "ui", "drawHud" }, { "ui", "showIndicatorNames" },
         { "ui", "hudScale" }, { "ui", "cursorStyle" }, { "ui", "hudStyle" }, { "ui", "devTools" },
         { "ui", "hudMissions" }, { "ui", "tutorials" },

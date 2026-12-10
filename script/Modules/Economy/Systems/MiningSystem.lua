@@ -514,7 +514,8 @@ function MiningSystem:updateManualRun(ship, mining, dt)
         if mining.charge <= 0 then mining.recharging = true end
     end
     if not mining.recharging then
-        local fwd, range = rot:getForward(), laser:getRange()
+        -- Where the player aims it (`PlayerAim`), else along the nose.
+        local fwd, range = mining.aimDirection or rot:getForward(), laser:getRange()
         hit, rock = self:oreHit(nose, Position(nose.x + fwd.x * range, nose.y + fwd.y * range, nose.z + fwd.z * range), shipBody)
     end
     if rock and rock.id ~= mining.rock then
