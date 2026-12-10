@@ -138,7 +138,7 @@ function Turret:fire()
     -- rather than the parent. It would allow, for example, data-driven
     -- AI threat analysis by keeping track of which weapons have caused
     -- the most real damage to it, allowing for optimal sub-system
-    -- targetting.
+    -- targeting.
     --print(self:getParent().name)
 
     local rpmDeviation = Config.gen.compTurretPulseStats.weaponRPM - Config.gen.compTurretPulseStats.weaponRPM *

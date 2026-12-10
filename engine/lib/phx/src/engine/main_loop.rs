@@ -88,8 +88,8 @@ impl ApplicationHandler for MainLoop {
                     .set_physical_resolution(size.width, size.height);
                 // Update the cache immediately so we don't try to resize again at the end of the frame.
                 engine.cache.window.resolution = engine.window.resolution.clone();
-                // Safe to drop: another Resized event supersedes it, and the
-                // executor's surface reconfiguration only needs the latest size.
+                // Not blocking here: a resize the full channel turns away is
+                // sent with the next frame's `SwapBuffers`.
                 engine.renderer.try_resize(size.width, size.height);
             }
             WindowEvent::CloseRequested => {
@@ -207,9 +207,14 @@ impl ApplicationHandler for MainLoop {
                     .set_physical_resolution(size.width, size.height);
 
                 engine.cache.window.resolution = engine.window.resolution.clone();
+                // The surface follows the window's physical size.
+                engine.renderer.try_resize(size.width, size.height);
             }
             WindowEvent::Focused(focused) => {
                 engine.window.focused = focused;
+                if focused {
+                    engine.reapply_cursor();
+                }
             }
             WindowEvent::DroppedFile(file) => {
                 engine

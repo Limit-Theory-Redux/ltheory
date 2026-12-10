@@ -23,6 +23,17 @@ SaveSchema.component(Salvage.Wreck, {
     end,
 })
 
+-- What its wreck tells of how a ship was lost; times on the economy's clock, which is saved.
+SaveSchema.component(Salvage.WreckLog, {
+    version = 1,
+    create = function() return Salvage.WreckLog({}) end,
+    fields = {
+        name = "string", kind = "string", faction = "entity", owner = "entity", cargo = { itemMap = "number" },
+        jobKind = "any", jobItem = "item", jobFrom = "entity", jobTo = "entity",
+        killer = "entity", killerName = "any", killerFaction = "entity", lostAt = "number",
+    },
+})
+
 SaveSchema.transient(Salvage.Fire, { entity = true, reason = "a fire on the engine's clock" })
 SaveSchema.transientAll(Salvage, { reason = "on the engine's clock" })
 

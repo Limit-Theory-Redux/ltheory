@@ -14,15 +14,19 @@ Config.render.spaceLight = {
     -- The space fog: the haze, the local clouds and the ion storms in one froxel grid
     fog = {
         enable       = true,
-        -- How fine the fog's grid is, and how often it is filled (LTHEORY_FOG_QUALITY picks one
-        -- for a run): `grid` froxels across the screen (down: as the screen's aspect); with
-        -- `halfRate` each frame fills every other slice, the others keep the frame before's;
-        -- `detail` samples per pixel through the nebulae for the detail the grid can't hold (0: none)
+        -- How fine the fog's grid is, and how often it is filled (the Volumetric Quality setting
+        -- picks one, LTHEORY_FOG_QUALITY for a run; `quality` without either): `grid` froxels
+        -- across the screen (down: as the screen's aspect); with `halfRate` each frame fills every
+        -- other slice, the others keep the frame before's;
+        -- `detail` samples per pixel through the nebulae and storms for the detail the grid can't
+        -- hold (0: none), at one pixel per `detailScale` of the screen's across; `detailSparse`
+        -- marches one of each 2x2 of them a frame, in turn (the rest from the frames before)
         quality      = "high",
         qualities    = {
-            high   = { grid = 160, halfRate = false, detail = 8 },
-            medium = { grid = 128, halfRate = true, detail = 4 },
-            low    = { grid = 96, halfRate = true, detail = 0 },
+            ultra  = { grid = 160, halfRate = false, detail = 8, detailScale = 2 },
+            high   = { grid = 160, halfRate = false, detail = 8, detailScale = 2, detailSparse = true },
+            medium = { grid = 128, halfRate = true, detail = 4, detailScale = 2, detailSparse = true },
+            low    = { grid = 96, halfRate = true, detail = 0, detailScale = 4 },
         },
         wispContrast = 0.9,                  -- how much the nebula wisps thicken and thin the medium (0..1)
         cellScale    = 6000,                 -- world units per cell of the haze's noise (its finer octaves: halves of it)

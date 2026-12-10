@@ -3,6 +3,7 @@ local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local DrawEx              = require("UI.DrawEx")
 local ScreenProjection    = require("Shared.Helpers.ScreenProjection")
+local DiscoveryThings     = require("Modules.Discovery.Managers.DiscoveryThings")
 
 -- A label this far outside the window is still drawn, so one that straddles the edge doesn't pop.
 local LABEL_MARGIN_PX = 100
@@ -46,7 +47,9 @@ function WorldLabelRenderSystem:draw(labeledEntities, moonDistThreshold, reserve
 
         if entry.visible and not entry.visible() then goto next_label end
         local entity = entry.entity
-        local label = entry.label
+        -- What the player knows of it: nothing (no label), its kind, or its name (`DiscoveryThings`).
+        local label = DiscoveryThings.shownName(entity, entry.label)
+        if not label then goto next_label end
 
         local transform = entity:get(PhysicsComponents.Transform)
         if not transform then goto next_label end
