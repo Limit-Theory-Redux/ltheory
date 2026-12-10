@@ -50,6 +50,10 @@ local function copyPosition(position)
     return Position(position.x, position.y, position.z)
 end
 
+-- How far a light given no radius reaches (100 m). The point light shader lights a light with no
+-- radius everywhere, fading only with its distance: a bolt's light would light the system.
+local UNBOUNDED_REACH = require("Config.Gen.UniverseScaleConfig"):toGameUnits(100, "starSystem")
+
 ---@class PointLightSystem
 ---@overload fun(): PointLightSystem
 local PointLightSystem = Class("PointLightSystem", function() end)
@@ -67,6 +71,7 @@ local function appendLight(lights, entity, component, position, source, sourceIn
     end
 
     local radius = math.max(0, (source and source.radius) or component:getRadius())
+    if radius <= 0 then radius = UNBOUNDED_REACH end
     local intensity = math.max(0, (source and source.intensity) or component:getIntensity())
     local color = copyColor((source and source.color) or component:getColor())
     if not color or intensity <= 0 then
