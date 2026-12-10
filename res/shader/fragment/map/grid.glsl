@@ -37,7 +37,8 @@ void main() {
   float centre = exp(-r / (s * 30.0)) * 0.35;
 
   float a = (fine * 0.55 + coarse * 0.9 + major + spoke * 0.22 + centre * 0.25) * depth * edge * mapGrid.z;
-  vec3 col = vec3(0.29, 0.639, 1.0);
+  // The Map's cyan or Command's amber, as the sweep has passed.
+  vec3 col = mapHolo(gl_FragCoord.xy);
   vec3 lit = col * a * 0.24;
   // A system's plane (mapCenter.w, its radius): a lit disc, brighter towards its rim, and the rim,
   // so the plane the orbits lie in reads as a surface.

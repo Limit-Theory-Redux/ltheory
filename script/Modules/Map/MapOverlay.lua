@@ -156,10 +156,12 @@ function MapOverlay:tagLastLabel(system, textW)
     l.tagColor = (state == "unvisited" and charted) and C.Warn or TAG_COLOR[state]
 end
 
----Draws the labels of the last layout at their anchors' places this frame.
+---Draws the labels of the last layout at their anchors' places this frame; behind the sweep between
+---the Map and Command they type on.
 function MapOverlay:drawLabels()
     local view = self.view
     local cam, plane, hs = view.camera, view.data.planeY or 0, view.heightScale
+    local typed = view:chromeIn()
     for _, l in ipairs(self.labelList) do
         local x, y
         if l.kind == "system" then
@@ -172,8 +174,13 @@ function MapOverlay:drawLabels()
             x, y = cam:project(r.x, plane + (r.y - plane) * hs, r.z)
         end
         if x then
-            MapStyle.text(l.text, l.size, x + l.dx, y + l.dy, l.w, l.h, l.color, l.alpha, l.face)
-            if l.tag then
+            local text = l.text
+            if typed < 1 then
+                local n = math.floor(#text * typed + 0.5)
+                text = n < #text and (text:sub(1, n) .. "_") or text
+            end
+            MapStyle.text(text, l.size, x + l.dx, y + l.dy, l.w, l.h, l.color, l.alpha, l.face)
+            if l.tag and typed >= 1 then
                 MapStyle.text(l.tag, l.size - 2, x + l.dx + l.tagDx, y + l.dy + 1, l.w, l.h, l.tagColor, l.alpha, F.Medium)
             end
         end
@@ -202,28 +209,31 @@ function MapOverlay:draw(w, h)
         return
     end
     local sysA = view.sysAlpha or 1
+    -- Behind the sweep between the Map and Command, the panels slide in from the screen's sides.
+    local slide = math.floor((1 - view:chromeIn()) ^ 2 * 220 * k)
+    self.slideX = slide
     -- The fixed pieces first, so the labels keep out of them.
     GameMenu.drawBar(self, w)
     local railW = self:drawModeBar(w, h)
     self:drawTitle(w, h)
     local panelW = math.floor(320 * k)
-    local px, py = w - panelW - math.floor(24 * k), math.floor(96 * k)
+    local px, py = w - panelW - math.floor(24 * k) + slide, math.floor(96 * k)
     local panelH = self:drawPanel(px, py, panelW, true)
     -- Nothing selected in the system: the system's overview in the panel's place.
     local overviewH = (panelH == 0 and sysA > 0.5) and MapSystemInfo.draw(self, px, py, panelW, true) or 0
     if panelH > 0 or overviewH > 0 then
         self:place(px - 6 * k, py - 6 * k, panelW + 12 * k, math.max(panelH, overviewH) + 12 * k)
     end
-    local mx, my, mw = math.floor(20 * k) + railW, math.floor(96 * k), math.floor(380 * k)
+    local mx, my, mw = math.floor(20 * k) + railW - slide, math.floor(96 * k), math.floor(380 * k)
     local missionsH = MapMissions.draw(self, mx, my, mw, true)
     self:place(mx - 6 * k, my - 6 * k, mw + 12 * k, missionsH + 12 * k)
     local ay = my + missionsH + math.floor(10 * k)
     local assetsH = MapAssets.draw(self, mx, ay, mw, true)
     self:place(mx - 6 * k, ay - 6 * k, mw + 12 * k, assetsH + 12 * k)
     local fw, fh = math.floor(300 * k), self:drawFlight(0, 0, 0, true)
-    local fx, fy = w - fw - math.floor(24 * k), h - fh - math.floor(80 * k)
+    local fx, fy = w - fw - math.floor(24 * k) + slide, h - fh - math.floor(80 * k)
     if fh > 0 then self:place(fx - 6 * k, fy - 6 * k, fw + 12 * k, fh + 12 * k) end
-    local lx, lb = math.floor(20 * k), h - math.floor(44 * k)
+    local lx, lb = math.floor(20 * k) - slide, h - math.floor(44 * k)
     local legendH = self:drawLegend(lx, lb, true)
     if legendH > 0 then self:place(lx - 6 * k, lb - legendH - 6 * k, 290 * k, legendH + 12 * k) end
     -- The system's layers, over the legend, while the system shows.
@@ -293,7 +303,7 @@ function MapOverlay:drawModeBar(w)
     local k = MapStyle.scale
     local modes = view.modes
     local bw, bh, gap = math.floor(132 * k), math.floor(28 * k), math.floor(4 * k)
-    local x0, y0 = math.floor(20 * k), math.floor(96 * k)
+    local x0, y0 = math.floor(20 * k) - (self.slideX or 0), math.floor(96 * k)
     local mp = Input:mouse():position()
     -- The shown tab's accent: the Map's cyan, Command's amber.
     local accent, selected = GameMenu.accent(), GameMenu.selectedLook()

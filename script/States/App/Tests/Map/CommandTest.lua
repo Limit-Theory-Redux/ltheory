@@ -136,6 +136,7 @@ function CommandTest:onInput(data)
         elseif self.frames == 6 then
             local map = self:map()
             self:check(GameMenu.current == "command" and GameMenu.onMap(), "K shows the Command tab, on the map")
+            self:check(map:sweepProgress() < 1, "the switch to Command sweeps (%.2f)", map:sweepProgress())
             self:check(map.modeSet == "command" and #map.modes == 5, "Command shows its own modes (%s, %d)", map.modeSet, #map.modes)
             self:check(map.view == 1, "Command leaves the Rendered view for the hologram (%d)", map.view)
             map:setView(3)
@@ -148,6 +149,12 @@ function CommandTest:onInput(data)
             map:setMode(1)
         end
     elseif self.phase == "modes" then
+        -- The sweep into Command, half way.
+        if SHOTS and self.modeIndex == 1 and self.frames == 6 then
+            local map = self:map()
+            Log.Info("CommandTest: sweep at %.2f", map:sweepProgress())
+            self.shot = string.format("%s/command-0-sweep.png", SHOTS)
+        end
         if self.frames < MODE_FRAMES then return end
         local map = self:map()
         if self.frames == MODE_FRAMES then

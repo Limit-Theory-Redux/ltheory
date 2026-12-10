@@ -87,6 +87,7 @@ local MapRenderer = Class("MapRenderer", function(self)
         territory = Cache.Shader("map/grid", "map/territory"),
         edges = Cache.Shader("fullscreen_ndc", "map/territory_edge"),
         volume = Cache.Shader("fullscreen_ndc", "map/volume"),
+        sweep = Cache.Shader("fullscreen_ndc", "map/sweep"),
     }
     self.ParamsType = self.shaders.point:blockType("Params")
     -- The frame's parameters: filled once a layer, copied into each draw's block.
@@ -270,6 +271,9 @@ function MapRenderer:beginFrame(frame)
     p.mapFade.z, p.mapFade.w = -1, 0
     p.mapCounts.w = frame.glow or 1
     p.mapShape.x, p.mapShape.y, p.mapShape.z = frame.heightScale or 1, 0, 0
+    -- The Map <-> Command sweep; at rest past every pixel, in the palette shown.
+    p.mapSweep.x, p.mapSweep.y = frame.sweepRadius or 1e7, frame.sweepWidth or 1
+    p.mapSweep.z, p.mapSweep.w = frame.palette or 0, frame.sweepStrength or 0
 end
 
 ---Draws with `shader` and its group, the shared parameters with the layer's origin, fade and counts.
@@ -317,6 +321,10 @@ end
 ---@field orbitBase integer The texel of the first orbit
 ---@field stalks boolean Draw the galaxy's stalks
 ---@field glow number|nil How strong points' halos and the haze are (1: full), against many systems adding up
+---@field palette number|nil The hologram's palette (0: the Map's cyan, 1: Command's amber) behind the sweep
+---@field sweepRadius number|nil The sweep's front, px from the screen's centre (nil: at rest)
+---@field sweepWidth number|nil How far its light trails behind the front, px
+---@field sweepStrength number|nil How bright its front is (0: none, and no sweep is drawn)
 
 local ORIGIN_ZERO = { 0, 0, 0 }
 local scratchCounts = { 0, 0, 0 }
@@ -405,6 +413,12 @@ function MapRenderer:draw(frame)
             self:submit(pass, s.body, ADDITIVE, sys.groups.body, ORIGIN_ZERO, frame.systemAlpha, counts)
             pass:drawInstancedIndices(self.quad, self:indicesFor(frame.bodies), frame.bodies)
         end
+    end
+
+    -- The sweep's front over everything, only while it runs.
+    if (frame.sweepStrength or 0) > 0.001 then
+        self:submit(pass, s.sweep, VOLUME, nil, ORIGIN_ZERO, 1, nil)
+        pass:drawFullscreen()
     end
 end
 

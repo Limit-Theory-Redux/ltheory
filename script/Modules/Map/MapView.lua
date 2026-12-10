@@ -215,6 +215,9 @@ function MapView:destroy()
     self.cameraEntity = nil
 end
 
+-- How long the sweep takes between the Map and Command, and between Command's modes.
+local SWEEP_SECONDS, MODE_SWEEP_SECONDS = 0.7, 0.25
+
 -- The views each set of modes offers: Command is a hologram over the scene at most, never the scene.
 local SET_VIEWS = { map = { 1, 2, 3 }, command = { 1, 2 } }
 
@@ -250,6 +253,7 @@ function MapView:useModeSet(name)
     local set = self.modeSets[name]
     self.modeSet, self.modes, self.mode = name, set.modes, set.mode
     self.filter.key = nil
+    self:startSweep(SWEEP_SECONDS, true)
     if name == "command" then
         self.viewOutside, self.assetsOutside = self.view, self.overlay.assetsOpen
         local allowed = false
@@ -741,10 +745,41 @@ function MapView:setFilter(key)
     self.stylesDirty = self.stylesDirty or "fade"
 end
 
----Switches to mode `index`, fading from the last.
+---Starts the sweep (`map_params.glsl`): a front out from the screen's centre that re-lays the
+---hologram in the shown set's palette, the chrome sliding in and the labels typing on behind it.
+---@param seconds number
+---@param chrome boolean|nil The panels slide in and the labels type on too (a switch of the set)
+function MapView:startSweep(seconds, chrome)
+    self.sweep = { at = self.time or 0, seconds = seconds, chrome = chrome or false }
+end
+
+---How far the chrome has come in behind the sweep, 0 to 1 (1: in place, also at rest): it starts once
+---the front is a quarter out.
+---@return number
+function MapView:chromeIn()
+    local s = self.sweep
+    if not (s and s.chrome) then return 1 end
+    return smoothstep(0.2, 1, self:sweepProgress())
+end
+
+---How far the sweep has run, 0 to 1 (1: at rest).
+---@return number
+function MapView:sweepProgress()
+    local s = self.sweep
+    if not s then return 1 end
+    local t = ((self.time or 0) - s.at) / s.seconds
+    if t >= 1 then
+        self.sweep = nil
+        return 1
+    end
+    return math.max(0, t)
+end
+
+---Switches to mode `index`, fading from the last (in Command, with a short sweep).
 function MapView:setMode(index)
     if index < 1 or index > #self.modes or index == self.mode then return end
     self.mode = index
+    if self.modeSet == "command" then self:startSweep(MODE_SWEEP_SECONDS) end
     -- A filter belongs to its mode's legend.
     self.filter.key = nil
     if self.data.count > 0 then self.stylesDirty = "fade" end
@@ -1161,6 +1196,18 @@ function MapView:draw(w, h)
     local frame = self.frame or {}
     self.frame = frame
     frame.view, frame.proj, frame.w, frame.h, frame.time = cam.view, cam.proj, w, h, self.time
+    -- The sweep between the Map and Command: its front eases out past the screen's corners.
+    local sweep = self:sweepProgress()
+    frame.palette = self.modeSet == "command" and 1 or 0
+    if sweep < 1 then
+        local eased = 1 - (1 - sweep) ^ 3
+        local reach = 0.5 * math.sqrt(w * w + h * h) * 1.08
+        frame.sweepRadius = eased * reach
+        frame.sweepWidth = h * 0.04
+        frame.sweepStrength = 1 - smoothstep(0.75, 1, sweep)
+    else
+        frame.sweepRadius, frame.sweepWidth, frame.sweepStrength = nil, nil, 0
+    end
     frame.focusDist = cam.dist
     frame.planeY = d.planeY or 0
     frame.hazeRadius = (d.medianLink or 1) * 0.95
