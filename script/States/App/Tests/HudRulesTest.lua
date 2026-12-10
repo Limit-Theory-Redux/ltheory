@@ -11,9 +11,10 @@ HudRulesTest: checks the rules that switch the HUD's modes, without drawing.
   preset has it, the reserved mode id.
 - The rules at work (HudModeRules) on the profile in use: switching, the mode
   event, picks by hand holding until the situation changes or until Auto,
-  back, off, edited rules; the quick switcher's Auto slot; Settings' rule
-  dialog (rows or text only, OK, Delete, a renamed condition). These use a
-  scratch file next to user.ini (`hud_test.toml`), removed again.
+  back, off, edited rules, a picked mode deleted; the quick switcher's Auto
+  slot; Settings' rule dialog (rows or text only, OK, Delete, a renamed
+  condition). These use a scratch file next to user.ini (`hud_test.toml`),
+  removed again.
 
 Logs "HudRulesTest: N checks passed, M failed"; a failure ends with an error
 (exit code 1, `Core.Call`).
@@ -331,6 +332,17 @@ function HudRulesTest:onInit()
     local early = HudModeRules.new()
     early:pick("travel")
     check(not early:update(f) and HudProfile.modeInUse() == "travel", "a pick before the first update holds")
+    HudProfile.setRules({ { when = "drive.state == charging", mode = "travel" } })
+    HudProfile.setPickHolds("auto")
+    runner:update(f)
+    HudProfile.addMode("Mining", "mining", "hidden", true)
+    runner:pick("mining")
+    check(HudProfile.removeMode("mining") and not runner:update(f) and runner:picked() == nil,
+        "a picked mode deleted: the pick dropped")
+    f.navigation.driveState = "charging"
+    check(runner:update(f) and HudProfile.modeInUse() == "travel", "a picked mode deleted: the rules switch again")
+    f.navigation.driveState = "idle"
+    HudProfile.setPickHolds("situation")
 
     -- the quick switcher's Auto
     check(pcall(function() return Tex2D.Load("mode-icon/auto"), Tex2D.Load("mode-icon/auto-glow") end),
