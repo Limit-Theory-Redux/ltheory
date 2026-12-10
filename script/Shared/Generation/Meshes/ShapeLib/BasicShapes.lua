@@ -113,7 +113,7 @@ function BasicShapes.Pyramid()
 
     self
         :addVertex(0, 0, 0)      -- center bottom
-        :addVertex(-0.5, 0, 0.5) -- bottom 4 verticies
+        :addVertex(-0.5, 0, 0.5) -- bottom 4 vertices
         :addVertex(-0.5, 0, -0.5)
         :addVertex(0.5, 0, -0.5)
         :addVertex(0.5, 0, 0.5)
@@ -336,7 +336,7 @@ function BasicShapes.IrregularPrism(rng, res, numV)
     local halfV = numV / 2
 
     -- Generate TWO lists of angles between 0-180 and then add them together
-    -- to guaruntee that no angle > 180, which creates ugly shapes
+    -- to guarantee that no angle > 180, which creates ugly shapes
     local angles = MathUtil.GenerateNumsThatAddToSum(halfV, math.pi, rng)
     if numV % 2 ~= 0 then halfV = halfV + 1 end
     local angles2 = MathUtil.GenerateNumsThatAddToSum(halfV, math.pi, rng)

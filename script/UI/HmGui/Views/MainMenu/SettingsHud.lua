@@ -200,7 +200,7 @@ local function modesPage(resetButton)
     local rows = topRows()
     rows[#rows + 1] = UIComponent.MenuLabel {
         x = COLUMNS.element, y = 286, h = 30, size = 20, font = "regular", color = C.dim,
-        text = "Pick a mode to set what it shows. Its ring puts it on the quick switcher (hold H in flight); "
+        text = "Pick a mode to set what it shows. Its ring puts it on the quick switcher (hold X in flight); "
             .. "a line marks the mode in use."
     }
     rows[#rows + 1] = UIComponent.MenuModeTabs {
@@ -211,9 +211,9 @@ local function modesPage(resetButton)
         picked = hudMode,
         pick = function(id) modeShown = id end,
         setOnSwitcher = HudProfile.setOnSwitcher,
-        toolTip = "Pick a mode to set what it shows below.\nThe line marks the mode in use; in flight, hold H "
+        toolTip = "Pick a mode to set what it shows below.\nThe line marks the mode in use; in flight, hold X "
             .. "for the quick switcher, or tap it for the mode before.",
-        switcherTip = "On the quick switcher (hold H in flight). Click to put this mode on it or take it off.",
+        switcherTip = "On the quick switcher (hold X in flight). Click to put this mode on it or take it off.",
     }
     rows[#rows + 1] = header(COLUMNS.element, 392, "ELEMENT")
     rows[#rows + 1] = header(COLUMNS.news, 392, "NEWS")
@@ -393,7 +393,7 @@ local function switchingPage(resetButton)
     }
     rows[#rows + 1] = UIComponent.MenuLabel {
         x = COLUMNS.element, y = 900, h = 30, size = 19, font = "regular", color = C.dim,
-        text = "Hold H in flight: Auto is the wheel's first slot and gives the mode back to the rules."
+        text = "Hold X in flight: Auto is the wheel's first slot and gives the mode back to the rules."
     }
     rows[#rows + 1] = resetButton
     return rows

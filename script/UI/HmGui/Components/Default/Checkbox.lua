@@ -20,6 +20,7 @@ local meta = {
 ---@field render fun(self: UIComponentCheckbox) renders the checkbox
 
 ---@class UIComponentCheckboxConstructor
+---@field id string|nil unique in its view: its overrides are kept under it (see UICore.ComponentState)
 ---@field checked boolean
 ---@field visible boolean
 ---@field title string
@@ -55,6 +56,7 @@ function Checkbox:new(args)
 
     local newCheckbox = {}
     newCheckbox.state = UICore.ComponentState {
+        id = args.id,
         checked = args.checked or false,
         visible = args.visible,
         title = args.title,
@@ -109,7 +111,8 @@ function Checkbox:new(args)
         end
 
         -- no need for an if check, since we always have a default defined
-        Gui:text(self.state.title(), Cache.Font(self.state.font().name, self.state.font().size), self.state.color().text)
+        Gui:text(self.state.title(), Cache.Font(self.state.font().name, self.state.font().size),
+            self.state.color().text)
         Gui:setAlignment(self.state.textAlign()[1], self.state.textAlign()[2])
 
         Gui:spacer()

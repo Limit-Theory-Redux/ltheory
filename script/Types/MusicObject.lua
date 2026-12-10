@@ -11,10 +11,16 @@ function MusicObject:create(arg)
     end
     -- Log.Debug("MusicObject: create new sound: " .. arg.name)
 
+    -- The engine logs why a file cannot be loaded.
+    local sound = Sound.Load(arg.path, arg.isLooping)
+    if not sound then
+        return
+    end
+
     local object = {}
     object.name = arg.name
     object.path = arg.path
-    object.sound = Sound.Load(arg.path, arg.isLooping)
+    object.sound = sound
     object.volume = arg.volume
     object.instance = nil
     setmetatable(object, MusicObject)

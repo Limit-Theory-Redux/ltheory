@@ -116,7 +116,7 @@ local function driveProfile(profile, t0, length, ax, ay, az, ux, uy, uz, beyond,
         times[2], along[2], vmax[1], count = t, s, speed, 2
     end
     for _ = 1, MAX_DRIVE_STEPS do
-        local limit, dt = zoneState(driveOpenCap, ax + ux * s, ay + uy * s, az + uz * s, t, v)
+        local limit, dt = zoneState(driveOpenCap, driveBrakingTime * speed, ax + ux * s, ay + uy * s, az + uz * s, t, v)
         local runLeft = length - s + beyond
         local wanted = TravelDriveMath.brakingMultiplier(runLeft, speed, driveBrakingTime)
         local target = max(1, min(limit, wanted))

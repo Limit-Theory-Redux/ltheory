@@ -25,7 +25,7 @@ local stationResults = setmetatable({}, { __mode = "k" })
 ---station generator; made once per design.
 ---@param seed integer
 ---@param generation table|nil {id, params, material, features}
----@return Mesh mesh, table result {mesh, ports, generator}
+---@return Mesh mesh, table result {ports, generator}
 local function hullOf(seed, generation)
     local id = generation and generation.id and HullGenerators:get(generation.id) and generation.id or "legacy-station"
     local key = id .. "|" .. tostring(seed) .. "|" .. HullMaterials.signature(generation and generation.params)
@@ -45,6 +45,8 @@ local function hullOf(seed, generation)
     if albedo and albedo ~= 1 then
         HullMaterials.scaleAlbedo(mesh, albedo)
     end
+    -- The record must not refer to its key: LuaJIT would then never free the mesh.
+    result.mesh = nil
     stationMeshes[key], stationResults[mesh] = mesh, result
     return mesh, result
 end

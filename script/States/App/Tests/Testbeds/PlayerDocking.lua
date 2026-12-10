@@ -7,7 +7,8 @@
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr.exe Testbeds/PlayerDocking
 --
--- Environment (optional): LTHEORY_PLAYER_SHOT=<out.png> saves a screenshot while docked.
+-- Environment (optional): LTHEORY_PLAYER_SHOT=<out.png> saves a screenshot while docked, of the
+-- Loadout screen after the refit.
 -- Design: doc/script/player.md
 
 local PhysicsComponents   = require('Modules.Physics.Components')
@@ -59,7 +60,10 @@ function PlayerDocking:onInit()
 end
 
 function PlayerDocking:captureTick()
+    -- A few frames after it was asked for: the screen shown since has been drawn.
     if not self.shotPending then return end
+    self.shotFrames = (self.shotFrames or 0) + 1
+    if self.shotFrames < 5 then return end
     self.shotPending = false
     self:captureSave(SHOT)
 end
@@ -121,6 +125,8 @@ function PlayerDocking:onPreSim(data)
                 self:check(CursorManager:isVisible(), "the cursor is free while docked")
                 self:check(self.player.inputBlocked == true, "the ship's keys rest while docked")
                 self:trade()
+                self:fitLaser()
+                require('UI.HmGui.Views.Gameplay.Docked.DockedScreen').show("Loadout")
                 self:check(#PlayerContracts:open() >= 0, "the contracts open to the player are listed")
                 -- Taken at the frame's end, where captures are (`captureTick`).
                 self.shotPending = SHOT ~= nil
@@ -166,6 +172,25 @@ function PlayerDocking:measureTurn(dt)
         self:check(self.turnSamples[2.0] > 0, "full yaw turns the ship")
         self:finishTest()
     end
+end
+
+---Refits the mining laser with the next model: the player pays its price to the station.
+function PlayerDocking:fitLaser()
+    local PlayerMining = require('Modules.Player.Managers.PlayerMining')
+    local AccountManager = require('Modules.Economy.Managers.AccountManager')
+    local Economy = require('Modules.Economy.Components')
+    local laser = Config.game.mining.lasers[2]
+    local player = PlayerManager:getPlayer()
+    if AccountManager:balanceOf(player) < laser.price then
+        AccountManager:deposit(AccountManager:accountOf(player), laser.price, "test")
+    end
+    local mine, theirs = AccountManager:balanceOf(player), AccountManager:balanceOf(self.station)
+    local ok, why = PlayerMining:fit(self.playerShip, laser.model)
+    self:check(ok, string.format("docked, the player refits the mining laser (%s)", tostring(why)))
+    self:check(self.playerShip:get(Economy.MiningLaser):getModel() == laser.model, "the ship has the new laser")
+    self:check(AccountManager:balanceOf(player) == mine - laser.price
+        and AccountManager:balanceOf(self.station) == theirs + laser.price, "its price is paid to the station")
+    self:check(not PlayerMining:fit(self.playerShip, laser.model), "the same laser isn't fitted twice")
 end
 
 ---Buys a unit of something the station asks, then sells it back to a bid when it has one.

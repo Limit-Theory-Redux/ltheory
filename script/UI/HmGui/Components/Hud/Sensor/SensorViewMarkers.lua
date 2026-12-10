@@ -6,6 +6,7 @@
 
 local SensorText = require("Modules.Sensors.SensorText")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local PaniniProjection = require("Shared.Helpers.PaniniProjection")
 local PhysicsComponents = require("Modules.Physics.Components")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
@@ -24,8 +25,9 @@ local CORNERS = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
 local EDGE = { glow = 160, unknown = 0.45, hostile = 0.7, marker = 34, arrow = 64, icon = 14 }
 
 --- The active camera, for placing things on the screen: where it is, its
---- axes, the tangent of half its view, the world's scale, the screen's middle
---- (window pixels / s) and `s`; nil without one.
+--- axes, the tangent of half its view, its wide-angle correction
+--- (`CameraManager:getPanini`, nil without one), the world's scale, the
+--- screen's middle (window pixels / s) and `s`; nil without a camera.
 local function cameraView(ctx)
     local cam = CameraManager:getActiveCameraEntity()
     local camTransform = cam and cam:get(PhysicsComponents.Transform)
@@ -33,7 +35,8 @@ local function cameraView(ctx)
     local rot = CameraManager:getViewRot()
     return {
         pos = camTransform:getPos(), fwd = rot:getForward(), rgt = rot:getRight(), upv = rot:getUp(),
-        tanHalf = math.tan(math.rad(CameraManager:getFov()) / 2), G = UniverseScaleConfig.globalScale,
+        tanHalf = math.tan(math.rad(CameraManager:getFov()) / 2), panini = CameraManager:getPanini(),
+        G = UniverseScaleConfig.globalScale,
         cx = ctx.W / 2 / ctx.s, cy = ctx.H / 2 / ctx.s, s = ctx.s,
     }
 end
@@ -57,10 +60,16 @@ local function project(view, c)
         lift = dx * upv.x + dy * upv.y + dz * upv.z,
     }
     if m.depth > 0 then
+        -- Where the view shows it (`view.panini`): the same scale both ways, square pixels
         local k = m.depth * view.tanHalf
-        m.px = cx + m.side / k * cy -- the same scale both ways: square pixels
-        m.py = cy - m.lift / k * cy
-        m.size = (c.object.radius or 0) * view.G / k * cy
+        local nx, ny = m.side / k * cy / cx, m.lift / k
+        local grow = 1
+        if view.panini then
+            grow = PaniniProjection.scaleAt(nx, view.panini)
+            nx, ny = PaniniProjection.toScreen(nx, ny, view.panini)
+        end
+        m.px, m.py = cx + nx * cx, cy - ny * cy
+        m.size = (c.object.radius or 0) * view.G / k * cy * grow
     end
     m.onScreen = m.px and m.px > ON_SCREEN_MARGIN and m.px < 2 * cx - ON_SCREEN_MARGIN
         and m.py > ON_SCREEN_MARGIN and m.py < 2 * cy - ON_SCREEN_MARGIN

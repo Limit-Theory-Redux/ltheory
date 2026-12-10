@@ -124,11 +124,11 @@ The sensor's elements show only where the player's ship has a sensor.
 `script/UI/HmGui/Components/Hud/HudModeSwitcher.lua`, in flight while the
 flight HUD shows (not while docked, where the docked screens replace it):
 
-- **Hold H** (the HUD modes key: the action binding `GeneralActions.HudModes`,
+- **Hold X** (the HUD modes key: the action binding `GeneralActions.HudModes`,
   listed on the Controls screen and in Settings > Keybinding): a wheel of the
   modes on the switcher opens round the reticle. Move the mouse toward a mode and let go, or press its number while
   the wheel is open. Letting go in the middle keeps the mode.
-- **Tap H** to go back to the mode before. Tapping again goes back the other
+- **Tap X** to go back to the mode before. Tapping again goes back the other
   way.
 - **The game doesn't pause.** The ship still steers while the wheel is open.
 - **The mode's name** pops up at the top of the screen when the mode changes,
@@ -136,10 +136,8 @@ flight HUD shows (not while docked, where the docked screens replace it):
 - **Auto:** while the [rules](hud-rules.md) are on, the wheel's first slot is
   Auto, which hands the mode back to them.
 - **One mode:** with fewer than two modes on the switcher (Off, Full), holding
-  H shows the mode's name and no wheel.
+  X shows the mode's name and no wheel.
 - **Scale:** the wheel follows the UI Scale setting, as the HUD does.
-
-With Ctrl held, H is time acceleration's (a debug key), not the switcher's.
 
 The switcher's `update(dt, down, dx, dy, number)` takes the key, the mouse's
 movement and a number key for one frame; `input()` reads them from the devices.

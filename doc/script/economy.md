@@ -82,6 +82,21 @@ tiers; a station kind (`StationEconomyDefs`) runs one stage:
 | Shipyard | Solo ship hulls | the parts, steel, glassiron, transparent aluminum |
 | Colony, Outpost | income | steel, energy |
 
+Some stations also run a sideline (`optional` in `RecipeDefs`) on the ores no field of the chain is
+placed for, which the player mines from the belts' rocks:
+
+| Station | Sideline | Makes | From |
+|---|---|---|---|
+| Power Plant | Thorium Reactor | energy cells | thorium ore |
+| Refinery | Copper Refinery | copper | copper ore, energy |
+| Ore Works | Beryl Refinery | aluminum, silicon | beryllium ore, energy |
+| Colony | Colony Wiring | income | copper, energy |
+
+A sideline runs on what is brought to it: its station bids for its inputs only from what the bids of
+its other lines leave of its budget, never asks for them by contract (a Supply project), and the
+planner doesn't count on it (`EconomyPlanner` leaves it out of the chain's rates). Idle, it doesn't
+count against the station's uptime.
+
 Each stage makes about a fifth more than its inputs cost at the start prices. A system plans a
 shipyard and the tiers it builds from when its ruleset's `productionTiers` says so (or it has the
 stations for them anyway: `EconomyPlanner`); its ore fields then hold silicate and aluminum ore too.
@@ -198,6 +213,15 @@ its captain thinks again; one for a ship that is parking takes it out of the doc
 - The run ends when the hold is full, its quantity is taken, the rock is empty or gone, or time is up;
   the body and controls go back to the ship's orders. A run that took nothing makes the miner leave
   that rock alone for `badRockS`.
+
+A laser fired by hand (`beginManual`, the player's) is a run that flies nothing and claims nothing:
+it fires along the ship's nose while its capacitor has charge, as far as its reach, and takes ore from
+the mineable rock it meets (`oreHit`), at its laser's rate times how near a vein it hits
+(`veinShare`: all of it within `Config.game.mining.veinCos` of a spot, `veinFloor` away from them).
+The capacitor empties in `burnS` of firing and, once empty, refills in `rechargeS` before the laser
+fires again. The run follows the rock the laser is on, and ends when the hold is full or it is
+finished. The laser's stats are the ship's `MiningLaserComponent`'s (`Config.game.mining.laser` by
+default: 1.5 km, 1.2 units a second on a vein, 10 s of firing, 6 s to refill).
 
 `MiningEffectsSystem` shows it: the laser flickers; sparks flash at the spot; chips of ore break off
 it and drift into the miner; a deposit's rock shrinks to `minRockScale` of its size as it is mined

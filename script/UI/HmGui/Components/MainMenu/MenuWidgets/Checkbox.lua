@@ -3,12 +3,14 @@ local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local C = MenuStyle.color
 local makeToolTip, widget = Common.makeToolTip, Common.widget
 
----A checkbox: a dark square with a blue square inside when on.
----@param args { x: number, y: number, get: function, set: function, toolTip: string|function|nil }
+---A checkbox: a dark square with a blue square inside when on, `size` design pixels a side (40 by
+---default).
+---@param args { x: number, y: number, size: number|nil, get: function, set: function, toolTip: string|function|nil }
 local function Checkbox(args)
     local toolTip = makeToolTip(args.toolTip)
     return widget(function(self, ctx)
-        MenuStyle.beginAt(ctx, args.x, args.y, 40, 40)
+        local size = args.size or 40
+        MenuStyle.beginAt(ctx, args.x, args.y, size, size)
         local hover = Gui:isMouseOver(FocusType.Mouse)
         Gui:setBackgroundColor(hover and C.boxHover or C.box)
         Gui:setBorderWidth(2)
@@ -16,7 +18,7 @@ local function Checkbox(args)
         if args.get() then
             Gui:rect()
             Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
-            Gui:setFixedSize(22, 22)
+            Gui:setFixedSize(size * 0.55, size * 0.55)
             Gui:setBackgroundColor(C.check)
         end
         Gui:endContainer()

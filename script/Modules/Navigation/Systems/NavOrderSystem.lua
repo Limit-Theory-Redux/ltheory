@@ -578,7 +578,7 @@ local function finishGoal(world, head)
     local rb = bodyOf(ship)
     local arrived = world:getArrived()[head.slot]
     local dist = rb:getPos():distance(goal.targetPos)
-    local zoneMax = GravityWellSystem:getMaxDriveSpeedAt(rb:getPos())
+    local zoneMax = GravityWellSystem:getMaxDriveSpeedAt(rb:getPos(), ConstructComponents.FlightProfile.ProfileOf(ship))
     local atCorners = plan.phase == Phase.Plan
 
     if not atCorners and arrived then

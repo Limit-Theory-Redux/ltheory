@@ -65,6 +65,15 @@ local CameraActions = {
     }),
 
     ---@type ActionBinding
+    Speed = ActionBinding({
+        label = "Flying speed up / down (free camera, photo mode)", group = "Camera",
+        mouse = {
+            Control.Combo(Button.KeyboardControlLeft, Control.MouseWheel()),
+            Control.Combo(Button.KeyboardControlRight, Control.MouseWheel()),
+        },
+    }),
+
+    ---@type ActionBinding
     MouseCapture = ActionBinding({
         label = "Capture mouse (free camera)", group = "Camera",
         mouse = { Control.Single(Button.MouseRight) },

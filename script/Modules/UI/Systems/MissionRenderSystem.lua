@@ -1,0 +1,257 @@
+local DrawEx = require("UI.DrawEx")
+local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local ScreenProjection = require("Shared.Helpers.ScreenProjection")
+local QueryKinds = require("Shared.Query.QueryKinds")
+local MapStyle = require("Modules.Map.MapStyle")
+local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local MissionManager = require("Modules.Missions.Managers.MissionManager")
+local MissionHud = require("Modules.Missions.Managers.MissionHud")
+local MissionSystem = require("Modules.Missions.Systems.MissionSystem")
+
+-- Design: doc/script/missions.md
+
+---Draws the missions over the flight view and the map, immediately (Imm), in the docked screens'
+---style (`MapStyle`): a violet mark where the tracked mission's step points (a diamond with its name
+---and distance, a flag on the screen's edge when it is off the screen, a dashed ring round an area
+---to search), the tracker at the top right (the mission, its step, how far the step is, the steps
+---still hidden), and a card for each notice the mission system gives (a new mission in violet, its
+---end in gold). The marks go through any world-to-screen mapping, so the map draws them too.
+---@class MissionRenderSystem
+local MissionRenderSystem = Class("MissionRenderSystem", function(self)
+    ---@type MissionNotice|nil The card on the screen
+    self.card = nil
+    self.cardAt = 0
+end)
+
+local C, F = MapStyle.Color, MapStyle.Font
+
+local DIAMOND_HALF = 8
+local EDGE_MARGIN = 36
+local RING_SEGMENTS = 72
+-- Seconds a card stays, by its notice's kind, and its fades.
+local CARD_SECONDS = { new = 5, step = 3, ["end"] = 5 }
+local FADE_IN, FADE_OUT = 0.25, 0.6
+
+-- The eyebrow of an end card, by the mission's outcome.
+local OUTCOMES = {
+    complete = "MISSION COMPLETE", failed = "MISSION FAILED", dropped = "MISSION DROPPED",
+    skipped = "TUTORIAL SKIPPED", closed = "CONTRACT CLOSED", cold = "THE TRAIL WENT COLD", lapsed = "OFFER LAPSED",
+}
+
+local SOURCES = { tutorial = "TUTORIAL", lead = "LEAD", contract = "CONTRACT", discovery = "EXPLORATION" }
+
+---The eyebrow of a mission of `source`.
+---@param source string
+---@return string
+function MissionRenderSystem.sourceName(source)
+    return SOURCES[source] or (source or ""):upper()
+end
+
+---What an ended mission's outcome reads as.
+---@param outcome string
+---@return string
+function MissionRenderSystem.outcomeName(outcome)
+    return OUTCOMES[outcome] or ("MISSION " .. tostring(outcome):upper())
+end
+
+local function playerPosition()
+    local ship = PlayerManager:getShip()
+    return ship and QueryKinds.positionOf(ship) or nil
+end
+
+-- Marks ----------------------------------------------------------------------------------------------
+
+local function diamond(x, y, h, color)
+    DrawEx.SimpleTri(x, y - h, x + h, y, x, y + h, color)
+    DrawEx.SimpleTri(x, y - h, x, y + h, x - h, y, color)
+end
+
+local function diamondOutline(x, y, h, color)
+    DrawEx.SimpleLine(x, y - h, x + h, y, color, 1)
+    DrawEx.SimpleLine(x + h, y, x, y + h, color, 1)
+    DrawEx.SimpleLine(x, y + h, x - h, y, color, 1)
+    DrawEx.SimpleLine(x - h, y, x, y - h, color, 1)
+end
+
+-- One position reused for the ring's points.
+local ringPoint
+---A dashed ring of `radius` game units round `centre`, flat in the system's plane.
+local function dashedRing(toScreen, ctx, centre, radius, alpha)
+    ringPoint = ringPoint or Position(0, 0, 0)
+    local px, py
+    for i = 0, RING_SEGMENTS do
+        local a = i / RING_SEGMENTS * 2 * math.pi
+        ringPoint.x, ringPoint.y, ringPoint.z = centre.x + radius * math.cos(a), centre.y, centre.z + radius * math.sin(a)
+        local x, y = toScreen(ctx, ringPoint)
+        if x and px and i % 2 == 1 then DrawEx.SimpleLine(px, py, x, y, MapStyle.color(C.Mission, alpha), 1) end
+        px, py = x, y
+    end
+end
+
+---A mark's label: its name, and its distance from the player's ship under it; right of the mark, or
+---left of it near the window's right edge.
+local function label(x, y, text, distance, alpha)
+    local k = MapStyle.scale
+    local w, gap = 320 * k, (DIAMOND_HALF + 6) * k
+    local left = x + gap + w > Window:width()
+    local lx, ax = left and (x - gap - w) or (x + gap), left and 1 or 0
+    MapStyle.text(text, 12, lx, y - 15 * k, w, 16 * k, C.Mission, alpha, F.Semibold, ax)
+    if distance then MapStyle.text(distance, 11, lx, y + 1 * k, w, 14 * k, C.Ink2, alpha, F.Number, ax) end
+end
+
+---Draws a step's mark through `toScreen(ctx, pos)` (a pixel, or nil when it can't be shown). In the
+---flight view `projector` puts a mark off the screen on its edge; on the map a hidden mark is left out.
+---@param mark MissionMark
+---@param text string
+---@param toScreen fun(ctx: any, pos: Position): number|nil, number|nil
+---@param ctx any
+---@param alpha number|nil
+---@param projector ScreenProjector|nil
+function MissionRenderSystem:drawMark(mark, text, toScreen, ctx, alpha, projector)
+    local pos = mark.position
+    if not pos then return end
+    alpha = alpha or 1
+    local here = playerPosition()
+    local distance = here and UniverseScaleConfig:formatDistance(here:distance(pos)) or nil
+    if mark.radius then dashedRing(toScreen, ctx, pos, mark.radius, 0.7 * alpha) end
+    local x, y = toScreen(ctx, pos)
+    local onScreen = x and (not projector or ScreenProjection.inViewport(projector, x, y, -EDGE_MARGIN))
+    local k = MapStyle.scale
+    if onScreen then
+        local h = DIAMOND_HALF * k
+        diamond(x, y, h * 0.5, MapStyle.color(C.Mission, alpha))
+        diamondOutline(x, y, h, MapStyle.color(C.Mission, 0.9 * alpha))
+        label(x, y, mark.radius and ("Search  " .. text) or text, distance, alpha)
+    elseif projector then
+        local ex, ey, angle = ScreenProjection.edgeOf(projector, pos, EDGE_MARGIN * k)
+        local h = DIAMOND_HALF * k
+        local cx, cy = math.cos(angle), math.sin(angle)
+        -- A flag pointing out of the screen, the mark's distance beside it.
+        DrawEx.SimpleTri(ex + cx * h * 1.6, ey + cy * h * 1.6, ex - cy * h, ey + cx * h, ex + cy * h, ey - cx * h,
+            MapStyle.color(C.Mission, 0.9 * alpha))
+        local tx = ex - cx * 30 * k - 60 * k
+        local ty = ey - cy * 22 * k - 8 * k
+        MapStyle.text(distance or text, 11, tx, ty, 120 * k, 16 * k, C.Mission, alpha, F.Number, 0.5)
+    end
+end
+
+---Draws the tracked mission's mark in the flight view, through the active camera's projector.
+---@param projector ScreenProjector
+function MissionRenderSystem:drawFlight(projector)
+    local mission = MissionSystem:tracked()
+    local line = mission and MissionHud.lineOf(mission)
+    if not (line and line.mark) then return end
+    MapStyle.setWindow(projector.w, projector.h)
+    self:drawMark(line.mark, line.label or "", ScreenProjection.toScreen, projector, 1, projector)
+end
+
+---Draws every active mission's mark through `toScreen(ctx, pos)` (the map), the tracked one brighter.
+---@param toScreen fun(ctx: any, pos: Position): number|nil, number|nil
+---@param ctx any
+---@param alpha number|nil
+function MissionRenderSystem:drawMarks(toScreen, ctx, alpha)
+    local tracked = MissionSystem:tracked()
+    for _, mission in ipairs(MissionManager:active()) do
+        local line = MissionHud.lineOf(mission)
+        if line and line.mark then
+            local bright = tracked ~= nil and tracked.id == mission.id
+            self:drawMark(line.mark, line.label or "", toScreen, ctx, (alpha or 1) * (bright and 1 or 0.45))
+        end
+    end
+end
+
+-- The tracker ------------------------------------------------------------------------------------------
+
+---Draws the tracked mission at the top right of a `w` x `h` screen. Returns the tracker's bottom in
+---design pixels (`MapStyle.scale`), nil when nothing is tracked.
+---@param w number
+---@param h number
+---@return number|nil
+function MissionRenderSystem:drawTracker(w, h)
+    local mission = MissionSystem:tracked()
+    local line = mission and MissionHud.lineOf(mission)
+    if not line then return end
+    MapStyle.setWindow(w, h)
+    local k = MapStyle.scale
+    local tw = math.floor(360 * k)
+    local x, y = w - tw - math.floor(24 * k), math.floor(96 * k)
+    local th = 92 * k + (line.progress and 10 * k or 0) + (line.hidden > 0 and 18 * k or 0)
+    MapStyle.panel(x, y, tw, th, 0.85)
+    DrawEx.SimpleRect(x + 1, y + 14 * k, 2, th - 28 * k, MapStyle.color(C.Mission))
+    local ix, iw = x + 16 * k, tw - 30 * k
+    MapStyle.text("MISSION  ·  " .. MissionRenderSystem.sourceName(line.source), 10, ix, y + 8 * k, iw, 14 * k,
+        C.Mission, 1, F.Semibold)
+    -- The step being done of all of them, the hidden ones counted (the tracker tells how many there are).
+    local total = line.shown + line.hidden
+    MapStyle.text(string.format("%d / %d", math.min(line.done + 1, total), total), 10, ix, y + 8 * k, iw,
+        14 * k, C.Ink3, 1, F.Number, 1)
+    MapStyle.text(line.title, 16, ix, y + 24 * k, iw, 22 * k, C.Ink, 1, F.Semibold)
+    local ly = y + 50 * k
+    if line.step then
+        diamond(ix + 4 * k, ly + 9 * k, 4 * k, MapStyle.color(C.Mission))
+        MapStyle.text(line.step, 13, ix + 14 * k, ly, iw - 14 * k, 18 * k, C.Ink2, 1, F.Medium)
+        local here = playerPosition()
+        if line.mark and line.mark.position and here then
+            MapStyle.text(UniverseScaleConfig:formatDistance(here:distance(line.mark.position)), 11, ix, ly + 18 * k,
+                iw, 14 * k, C.Ink3, 1, F.Number, 1)
+        end
+        ly = ly + 20 * k
+    end
+    if line.progress then
+        ly = ly + 6 * k
+        DrawEx.SimpleRect(ix, ly, iw * 0.7, 3 * k, MapStyle.color(C.MissionDim))
+        DrawEx.SimpleRect(ix, ly, iw * 0.7 * line.progress, 3 * k, MapStyle.color(C.Mission))
+        ly = ly + 4 * k
+    end
+    if line.hidden > 0 then
+        MapStyle.text(string.format("+ %d step%s not yet known", line.hidden, line.hidden == 1 and "" or "s"), 11,
+            ix, ly + 4 * k, iw, 16 * k, C.Ink3, 1, F.Italic)
+    end
+    MapStyle.text("Y  MISSIONS", 10, ix, y + th - 20 * k, iw, 14 * k, C.Ink3, 1, F.Number, 1)
+    return (y + th) / k
+end
+
+-- Cards ----------------------------------------------------------------------------------------------
+
+---Draws the card of the notice on the screen, taking the next one when it is done (none while the
+---player is in a fight: the mission system holds them).
+---@param w number
+---@param h number
+function MissionRenderSystem:drawCards(w, h)
+    local now = Engine:getTime()
+    local card = self.card
+    if card and now - self.cardAt > (CARD_SECONDS[card.kind] or 4) then card = nil end
+    if not card then
+        card = MissionSystem:nextNotice()
+        self.cardAt = now
+    end
+    self.card = card
+    if not card then return end
+    local age, span = now - self.cardAt, CARD_SECONDS[card.kind] or 4
+    local alpha = math.max(0, math.min(1, age / FADE_IN, (span - age) / FADE_OUT))
+    MapStyle.setWindow(w, h)
+    local k = MapStyle.scale
+    local done = card.kind == "end" and card.outcome == "complete"
+    local accent = done and C.Gold or C.Mission
+    local eyebrow = card.kind == "new" and "NEW MISSION" or card.kind == "step" and "STEP DONE"
+        or MissionRenderSystem.outcomeName(card.outcome)
+    local text = card.kind ~= "end" and card.text or nil
+    local cw = math.floor(480 * k)
+    local ch = (text and text ~= "" and 84 or 62) * k
+    local x, y = math.floor((w - cw) * 0.5), math.floor(110 * k)
+    MapStyle.panel(x, y, cw, ch, 0.92 * alpha)
+    if done then DrawEx.SimpleBorder(1, x, y, cw, ch, MapStyle.color(C.Gold, 0.8 * alpha)) end
+    DrawEx.SimpleRect(x + 1, y + 1, cw - 2, 2 * k, MapStyle.color(accent, alpha))
+    MapStyle.text(eyebrow, 11, x, y + 10 * k, cw, 14 * k, accent, alpha, F.Semibold, 0.5)
+    MapStyle.text(card.title, 18, x, y + 26 * k, cw, 24 * k, done and C.Gold or C.Ink, alpha, F.Semibold, 0.5)
+    if text and text ~= "" then
+        MapStyle.text(text, 13, x + 16 * k, y + 54 * k, cw - 32 * k, 20 * k, C.Ink2, alpha, F.Regular, 0.5)
+    end
+end
+
+---Forgets the card on the screen (the game ended).
+function MissionRenderSystem:clear()
+    self.card = nil
+end
+
+return MissionRenderSystem()
