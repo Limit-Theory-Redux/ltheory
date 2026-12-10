@@ -123,8 +123,8 @@ local defaults = {
         hudScale           = Config.ui.general.hudScale,
         cursorStyle        = Config.ui.general.cursorStyle,
         hudStyle           = Config.ui.general.hudStyle,
-        hudShipPanel       = Config.ui.general.hudShipPanel,
         hudPopupTime       = Config.ui.general.hudPopupTime,
+        hudPreset          = Config.ui.general.hudPreset,
         hudMissions        = Config.ui.general.hudMissions,
         tutorials          = Config.ui.general.tutorials,
         devTools           = Config.ui.general.devTools,
@@ -284,9 +284,10 @@ local groups = {
         { "input", "steeringSensitivity" }, { "input", "steeringCurve" }, { "input", "rollSensitivity" },
         { "ui", "drawHud" }, { "ui", "showIndicatorNames" },
         { "ui", "hudScale" }, { "ui", "cursorStyle" }, { "ui", "hudStyle" }, { "ui", "devTools" },
+        { "ui", "hudMissions" }, { "ui", "tutorials" },
     },
     hud = {
-        { "ui", "hudShipPanel" }, { "ui", "hudPopupTime" }, { "ui", "hudMissions" }, { "ui", "tutorials" },
+        { "ui", "hudPopupTime" }, { "ui", "hudPreset" },
     },
     graphics = {
         -- not resX/resY: they are the window's current size (see applyResolution)

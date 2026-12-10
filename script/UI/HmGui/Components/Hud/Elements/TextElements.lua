@@ -5,7 +5,8 @@
 -- Each is a screen-filling container (a UIComponent.Container fills its parent
 -- by default) that places its text with alignment and padding. Every text is
 -- outlined (a halo, plus a 1 px outline from 24 px), so it stays readable in
--- front of a sun or a bright nebula.
+-- front of a sun or a bright nebula. A text's alpha fades its halo and outline
+-- too, so an element fades by its colours' alpha (`view.alpha`).
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -18,6 +19,9 @@ local ShipActions = require("Input.ActionBindings.ShipActions")
 local function textScale()
     return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
 end
+
+--- `c` with its alpha times `alpha`.
+local function faded(c, alpha) return Color(c.r, c.g, c.b, c.a * alpha) end
 
 ------------------------------------------------------------------------------
 -- Travel drive text: blinks while charging (faster as it nears 100%), steady
@@ -58,9 +62,11 @@ local AUTOPILOT_LINE_HEIGHT = 34
 
 HudElement.define {
     id = "travel-info", name = "Travel drive and autopilot", kind = "drive",
+    about = "The travel drive's state and throttle, and the autopilot's target, distance and time to go.",
     reads = { "navigation", "flight" },
     anchor = "tc", home = { 960, 262 },
     text = true,
+    news = { "drive" },
     new = function()
         local view
         local hud = { driveText = "", driveAlpha = 0, throttleText = "", throttleAlpha = 0, autopilot = NO_AUTOPILOT }
@@ -149,7 +155,7 @@ HudElement.define {
                 width = column.width,
                 height = AUTOPILOT_LINE_HEIGHT,
                 align = { AlignHorizontal.Left, AlignVertical.Default },
-                color = AUTOPILOT_COLOR,
+                color = function() return faded(AUTOPILOT_COLOR, view.alpha) end,
                 outline = true,
             }
         end
@@ -175,7 +181,7 @@ HudElement.define {
                     text = function() return hud.driveText end,
                     font = "Unageo-Semibold",
                     size = 46,
-                    color = function() return Color(1.0, 1.0, 1.0, hud.driveAlpha) end,
+                    color = function() return Color(1.0, 1.0, 1.0, hud.driveAlpha * view.alpha) end,
                     outline = true,
                 },
                 UIComponent.Text {
@@ -219,9 +225,11 @@ end
 
 HudElement.define {
     id = "zone-line", name = "Zone", kind = "location",
+    about = "The gravity zone you're in and the travel drive's cap there, top left.",
     reads = { "navigation" },
     anchor = "tl", home = { 40, 30 },
     text = true,
+    news = { "zone" },
     new = function()
         local view
         local zoneText = ""
@@ -236,7 +244,7 @@ HudElement.define {
                     text = function() return zoneText end,
                     font = "UbuntuBold",
                     size = 18,
-                    color = ZONE_COLOR,
+                    color = function() return faded(ZONE_COLOR, view.alpha) end,
                     outline = true,
                 },
             },
@@ -266,9 +274,11 @@ local SWITCH_MESSAGE_TIME, SWITCH_FADE_TIME = 2.0, 0.5 -- seconds
 
 HudElement.define {
     id = "camera-label", name = "Camera", kind = "camera",
+    about = "The camera's name after a switch, and in a camera that doesn't fly the ship.",
     reads = { "view" },
     anchor = "tc", home = { 960, 30 },
     text = true,
+    news = { "camera" },
     new = function()
         local view
         local cameraText, cameraAlpha = "", 0
@@ -285,7 +295,7 @@ HudElement.define {
                     text = function() return cameraText end,
                     font = "Unageo-Medium",
                     size = 20,
-                    color = function() return Color(0.80, 0.88, 0.97, cameraAlpha) end,
+                    color = function() return Color(0.80, 0.88, 0.97, cameraAlpha * view.alpha) end,
                     outline = true,
                 },
             },

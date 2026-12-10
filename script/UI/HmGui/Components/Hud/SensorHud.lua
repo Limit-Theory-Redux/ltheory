@@ -51,15 +51,20 @@
 --   -- on the focus key:
 --   hud:toggleFocus()
 --
--- The sensor HUD is the sensor's HUD elements together, each at its default
--- place (Hud/Elements/SensorElements): the edge glow, the contacts in the view,
--- the target's brackets, the edge markers, the radar and the target panel, drawn
--- in that order. Places and sizes are pixels on a 1920 x 1080 screen and scale
--- with the window height: the radar keeps its place relative to the bottom
--- centre of the screen, the target panel relative to the bottom right corner.
--- What each part draws is in `Hud/Sensor/`.
+-- The sensor HUD is the sensor's HUD elements together (Hud/Elements/
+-- SensorElements): the edge glow, the contacts in the view, the target's
+-- brackets, the edge markers, the radar and the target panel, drawn in that
+-- order. Each shows as the HUD profile's mode says (always, as a popup or
+-- hidden; HudProfile), at the place and opacity it gives; a popup's news are
+-- the HUD feeds' events (HudFeeds), and the radar has news while it's focused.
+-- Places and sizes are pixels on a 1920 x 1080 screen and scale with the window
+-- height: by default the radar keeps its place relative to the bottom centre of
+-- the screen, the target panel relative to the bottom right corner. What each
+-- part draws is in `Hud/Sensor/`.
 
+local HudFeeds = require("Modules.UI.HudFeeds")
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
+local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
 local SensorHudStyle = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 require("UI.HmGui.Components.Hud.Elements.SensorElements") -- defines the sensor elements
 
@@ -97,10 +102,17 @@ local function new(_, args)
         if id == "radar" then radar = elements[i] end
     end
     local feeds = {} -- the sensor feed as the elements read it
+    local lastFeedTime -- popups follow the feeds' clock (`HudFeeds.time`), which their news is on
 
     function hud:update(newPicture, dt)
         feeds.sensor = newPicture
-        for _, element in ipairs(elements) do element:update(feeds, dt) end
+        local feedDt = lastFeedTime and math.max(0, math.min(0.1, HudFeeds.time - lastFeedTime)) or 0
+        lastFeedTime = HudFeeds.time
+        local popupTime = GameState.ui.hudPopupTime
+        for _, element in ipairs(elements) do
+            element:update(feeds, dt)
+            HudElement.presence(element, HudProfile.show(element.manifest.id), HudFeeds, popupTime, feedDt)
+        end
     end
 
     function hud:setFocused(on) radar:setFocused(on) end
@@ -113,7 +125,12 @@ local function new(_, args)
         if not feeds.sensor or not self.state.visible() then return end
         local s = self.state.scale()
         for _, element in ipairs(elements) do
-            element:render(HudElement.view(element.manifest, nil, s))
+            local id = element.manifest.id
+            local alpha = element.shown * HudProfile.opacity(id)
+            if alpha > 0 then
+                local item = HudProfile.item(id)
+                element:render(HudElement.view(element.manifest, item and HudProfile.placeOf(item), s, alpha))
+            end
         end
     end
 

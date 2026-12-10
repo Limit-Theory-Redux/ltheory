@@ -6,7 +6,7 @@ local MissionSources = require("Modules.Missions.Managers.MissionSources")
 ---Tutorials (the `Tutorials` source): short missions handed the first time what they are about
 ---becomes relevant (the first dock, the first wreck reached, the first contract taken), each step an
 ---action to use or a screen to open (`PlayerUsed`). They pay nothing and can't fail; each is handed
----once a game, and none while Settings > HUD > Tutorials is off.
+---once a game, and none while Settings > Interface > Tutorials is off.
 ---@class TutorialMissions
 local TutorialMissions = {}
 

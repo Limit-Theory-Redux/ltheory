@@ -20,10 +20,12 @@ local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 
 HudElement.define {
     id = "speed-tape", name = "Speed tape", kind = "speed",
+    about = "Your speed, on a tape round the reticle.", -- a line for the player
     reads = { "flight" },          -- the feeds it draws from
     anchor = "ret",                -- what its place is measured from
     home = { 960, 540 },           -- where it sits by default, on a 1920 x 1080 screen
     text = true,                   -- it has text, so it takes a text size
+    news = { "speed", "drive" },   -- the HUD feeds' events that give it news
     options = {},                  -- what the player can choose
     new = function(options)
         local element = {}
@@ -61,28 +63,59 @@ a text size:
   draws at, not a scaling of what it drew. So lines stay sharp, and text can keep
   its size while the element grows.
 
-The hosts below place every element at its default place.
+Where each element goes comes from its host (below).
+
+## When it shows
+
+An element shows **always**, as a **popup** or is **hidden**
+(`HudElement.SHOWS`). `HudElement.presence(element, show, feeds, popupTime, dt)`
+works out how much it shows, from 0 to 1, and keeps that in `element.shown`:
+
+- **Always** is 1 and **hidden** 0.
+- **A popup** shows while it has news, and for the popup time after. News is
+  one of the element's `news` events (see [HUD feeds](hud-feeds.md)), or its own
+  `hasNews()` if it has one: the radar has news while it's focused.
+  - It fades in over `HudElement.FADE_IN` seconds (0.25) and out over
+    `FADE_OUT` (1.2) once the popup time has passed.
+  - New news brings it back from where it was.
+  - `dt` is the time on the feeds' clock, so a popup waits while the game is
+    paused.
+
+`HudElement.newsAge(element, feeds)` is how old its latest news is: 0 while it
+has news of its own.
+
+**How an element fades.** It draws at `view.alpha`, how much it shows times the
+place's opacity. HmGui can't fade a whole layer, so each element puts the alpha
+into its own colours. The engine fades outlined text's outline and halo with
+its colour, and the sensor's painter and holograms take an alpha of their own.
 
 ## A host
 
 A view shows elements through `HudElement.component`. It renders an element at
-its place, and only while `visible` says so:
+its place and at `element.shown` times `opacity`, not at all while that is 0,
+and only while `visible` says so:
 
 ```lua
 local tape = HudElement.create("speed-tape")
 view:addContent(HudElement.component(tape, {
     scale = function() return Window:height() / 1080 * GameState.ui.hudScale end,
     visible = function() return hudShown end,
+    opacity = function() return 1 end,
 }))
 -- every frame
 tape:update(HudFeeds, dt)
+HudElement.presence(tape, "popup", HudFeeds, GameState.ui.hudPopupTime, feedsDt)
 ```
 
-The In_Game view hosts the flight elements this way. `UIComponent.SensorHud`
-hosts the sensor's elements at their default places, for the Sensor Testbed.
+The In_Game view hosts the flight elements this way, and
+`UIComponent.SensorHud` the sensor's. Each shows as the
+[HUD profile](hud-profile.md) says, at its place and opacity.
 
 ## Checks
 
 The `HudElementTest` app checks:
 - the place maths: anchors on 16:9 and 21:9, and moves from the default place;
 - that every built-in element has its manifest and takes empty feeds.
+
+The `HudPopupTest` app checks the HUD feeds' events, from feeds and sensor
+pictures it makes up, and how much an element shows for each show and news age.

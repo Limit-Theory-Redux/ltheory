@@ -1486,7 +1486,7 @@ function LimitTheoryRedux:onRender(data)
                     ScreenProjection.active(flightProjector), overlay.route[1], overlay.shipPos)
             end
             if self.mapMode == 0 and showHud then self:drawAimMarker() end
-            -- The tracked mission's mark and the tracker (Settings > HUD > Missions), and the missions'
+            -- The tracked mission's mark and the tracker (Settings > Interface > Mission Tracker), and the missions'
             -- cards (over the docked screens too).
             local trackerBottom
             if self.mapMode == 0 and showHud and GameState.ui.hudMissions ~= "off" then

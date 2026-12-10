@@ -5,7 +5,7 @@
 -- the wreck; selling the cargo at the station pays the contract a unit. Examining the wreck hands a
 -- lead from its log (take its cargo to a buyer, then hunt its killer, those steps hidden) and the
 -- wreck tutorial, whose steps are done as the player uses what they name; it is handed once. With
--- Settings > HUD > Tutorials off a tutorial is not handed; on, it is, and skipping it ends it.
+-- Settings > Interface > Tutorials off a tutorial is not handed; on, it is, and skipping it ends it.
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MISSIONS_SEED   the universe seed (default 7)
