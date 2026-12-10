@@ -33,6 +33,11 @@ function SoundInstance:stop(fadeMillis) end
 -- Releases the spatial track of a 3D sound, which stops the sound.
 function SoundInstance:freeEmitter() end
 
+-- Playback position in seconds.
+---@return number
+function SoundInstance:getPlayPos() end
+
+-- Continues playback from a position in seconds.
 ---@param position number
 function SoundInstance:setPlayPos(position) end
 

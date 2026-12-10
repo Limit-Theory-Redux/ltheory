@@ -16,7 +16,7 @@ pub struct BoxTest {
 #[allow(clippy::boxed_local)]
 #[luajit_ffi(gen_dir = "./tests/out/ffi_gen", meta_dir = "./tests/out/ffi_meta")]
 impl BoxTest {
-    // Primitve types.
+    // Primitive types.
 
     pub fn set_primitive(&mut self, val: Box<u32>) {
         self.val_primitive = *val;

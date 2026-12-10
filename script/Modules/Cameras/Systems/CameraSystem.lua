@@ -5,6 +5,8 @@ local Camera = require("Modules.Cameras.Components")
 
 ---@class CameraSystem
 local CameraSystem = Class("CameraSystem", function(self)
+    -- The cameras follow the ship in a jump's lane too (`GameState.lane`).
+    self.runsInLane = true
     self:registerEvents()
 end)
 

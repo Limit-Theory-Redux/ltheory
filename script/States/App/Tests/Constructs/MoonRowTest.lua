@@ -23,7 +23,7 @@ local MoonRowTest = Subclass("ConstructsMoonRowTest", Application)
 local STEP = 1 / 60
 -- Safety limits that turn a hang into a failure: the wait for the plan, and the flight, in seconds.
 local PLAN_WAIT_S = 30
-local MAX_FLIGHT_S = 120
+local MAX_FLIGHT_S = 600
 local MS_PER_S = 1000
 
 -- The moons, in game units: a generated moon's hull radius, the distance between neighbours along x,

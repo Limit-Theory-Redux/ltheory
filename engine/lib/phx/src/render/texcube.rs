@@ -16,6 +16,9 @@ use crate::system::Bytes;
 /// See `TexCube::gen_ir_map`.
 const CONVOLVE_IRMAP: bool = false;
 
+/// The largest irradiance map `genIRMap` makes: the size its levels were tuned at.
+const IR_MAP_MAX_SIZE: i32 = 2048;
+
 #[derive(Clone)]
 pub struct TexCube {
     shared: Rf<TexCubeShared>,
@@ -301,20 +304,27 @@ impl TexCube {
 
     #[bind(name = "GenIRMap")]
     pub fn gen_ir_map(&mut self, r: &mut Renderer, sample_count: i32) -> TexCube {
-        let mut size = self.get_size();
+        // Shaders read the map at fixed levels, so its levels keep their sizes
+        // however large this cube is: it is at most IR_MAP_MAX_SIZE.
+        let src_size = self.get_size();
+        let size = src_size.min(IR_MAP_MAX_SIZE);
         let pf = self.get_format();
 
-        // Level 0 is a straight copy of this cube (a blit per face); the
-        // other levels are filtered below.
-        let mut result = TexCube::new_desc(r, size, pf, 0, 0);
-        for face in CUBE_FACES {
-            r.copy_texture(
-                self.face_view(face),
-                result.face_view(face),
-                [size as u32, size as u32, 1],
-            );
-        }
-        result.gen_mipmap(r);
+        // Level 0 is a straight copy of this cube (a blit per face) when the
+        // sizes match, else filtered like the other levels below.
+        let result = TexCube::new_desc(r, size, pf, 0, 0);
+        let first_level = if size == src_size {
+            for face in CUBE_FACES {
+                r.copy_texture(
+                    self.face_view(face),
+                    result.face_view(face),
+                    [size as u32, size as u32, 1],
+                );
+            }
+            1
+        } else {
+            0
+        };
 
         let shader =
             r.data.irmap_shader.take().unwrap_or_else(|| {
@@ -376,11 +386,7 @@ impl TexCube {
             tex
         };
 
-        let mut level = 0;
-        while size > 1 {
-            size /= 2;
-            level += 1;
-
+        for level in first_level..levels {
             let mut ggx_width: f64 = level as f64 / levels as f64;
             ggx_width *= ggx_width;
             let sample_tex = if CONVOLVE_IRMAP {

@@ -119,6 +119,8 @@ local HullStyles = {
             Drone = { type = Enums.PlumeType.Afterburner, length = 0.9, width = 1.1 } },
         -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
         stations = { id = "station", params = { form = "industrial", parts = { greebles = 60, plates = 40 } } },
+        -- Its gates: the gate generator in the style's form (`GateHull`).
+        gates = { id = "gate", params = { form = "industrial" } },
         -- Grey-blue plating with orange hazard stripes, warm cabin lights, blue-white drives.
         material = { hullColor = { 0.42, 0.46, 0.52, 0.7 }, accentColor = { 0.95, 0.45, 0.08, 0.6 },
             panel = { 5, 0.25, 0.35, 0 }, windows = { 1.8, 0.45, 2, 1 }, glowColor = { 1.0, 0.75, 0.45, 1.1 },
@@ -193,6 +195,8 @@ local HullStyles = {
             Drone = { type = Enums.PlumeType.Ion, length = 1.6, width = 0.7 } },
         -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
         stations = { id = "station", params = { form = "ancient", parts = { greebles = 60, plates = 40 } } },
+        -- Its gates: the gate generator in the style's form (`GateHull`).
+        gates = { id = "gate", params = { form = "ancient" } },
         material = { hullColor = { 0.33, 0.34, 0.35, 0.85 }, accentColor = { 0.5, 0.2, 0.1, 0.5 },
             panel = { 3.5, 0.18, 0.35, 0 }, windows = { 2.0, 0.2, 1, 1 }, glowColor = { 0.6, 0.8, 1.0, 0.9 },
             engine = { 0.5, 0.75, 1.0, 3.5 }, features = { 1, 1, 0.3, 0.4 }, pattern = { 0, 0.35, 0, 0 } },
@@ -233,6 +237,8 @@ local HullStyles = {
             Fighter = { type = Enums.PlumeType.Bio, length = 1.1, width = 1.1 } },
         -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
         stations = { id = "station", params = { form = "organic", parts = { greebles = 60, plates = 40 } } },
+        -- Its gates: the gate generator in the style's form (`GateHull`).
+        gates = { id = "gate", params = { form = "organic" } },
         -- A dark violet skin in small irregular scales, green bioluminescent pores and drives.
         material = { hullColor = { 0.3, 0.21, 0.4, 0.9 }, accentColor = { 0, 0, 0, 0 },
             panel = { 2.5, 0.06, 0.7, 0 }, windows = { 3.0, 0.3, 3, 2 }, glowColor = { 0.35, 1.0, 0.55, 1.1 },
@@ -269,6 +275,8 @@ local HullStyles = {
             Frigate = { type = Enums.PlumeType.Pulse, length = 1.5, width = 1.0, color = { 0.85, 0.35, 1.0 } } },
         -- Its stations: the station generator in the style's form (`StationHull`), detailed like its ships.
         stations = { id = "station", params = { form = "crystalline", parts = { greebles = 60, plates = 40 } } },
+        -- Its gates: the gate generator in the style's form (`GateHull`).
+        gates = { id = "gate", params = { form = "crystalline" } },
         -- Pale silver in long, fine-seamed plates, cyan lines and lights, cyan drives.
         material = { hullColor = { 0.8, 0.84, 0.92, 0.8 }, accentColor = { 0.25, 0.85, 1.0, 0.4 },
             panel = { 8, 0.15, 0.2, 0 }, windows = { 1.6, 0.5, 1, 1 }, glowColor = { 0.4, 0.9, 1.0, 1.1 },
@@ -331,7 +339,7 @@ local HullStyleDefs = { styles = HullStyles, ruleset = ShipRulesets.StandardShip
 ---@param ruleset table
 function HullStyleDefs.setRuleset(ruleset)
     HullStyleDefs.ruleset = ruleset
-    for _, style in pairs(HullStyles) do style.generations, style.stationGenerations = nil, nil end
+    for _, style in pairs(HullStyles) do style.generations, style.stationGenerations, style.gateGenerations = nil, nil, nil end
 end
 
 ---The style of a faction type (nil for no faction).
@@ -368,6 +376,39 @@ function HullStyleDefs.stationGenerationOf(style, kindName)
         generation = { id = stations.id, params = params, material = style.material, features = features,
             detailScale = stations.detailScale or STATION_DETAIL_SCALE, station = true }
         style.stationGenerations[kindName] = generation
+    end
+    return generation
+end
+
+---The generation of a gate in a style, or nil for a style without gates (it takes the industrial
+---style's): the style's gate generator with the gate's size class and state, its material and the
+---station feature rules (a gate is crewed and lit like a station).
+---@param style HullStyle
+---@param size integer 1..3 (`GalaxyGate.size`)
+---@param state string `GalaxyGate.state`
+---@return table|nil {id, params, material, features}
+function HullStyleDefs.gateGenerationOf(style, size, state)
+    local gates = style.gates or HullStyles.Industrial.gates
+    local key = size .. "|" .. state
+    style.gateGenerations = style.gateGenerations or {}
+    local generation = style.gateGenerations[key]
+    if not generation then
+        local params = {}
+        for k, v in pairs(gates.params or {}) do params[k] = v end
+        params.size, params.state = size, state
+        local ruleset = HullStyleDefs.ruleset
+        local features = {}
+        for _, rules in ipairs({ ruleset.features, ruleset.styles and ruleset.styles[style.name], ruleset.stations }) do
+            for k, v in pairs(rules or {}) do features[k] = v end
+        end
+        -- A derelict's lights are out, and it is worn.
+        if state == "derelict" then
+            features.litShare = { type = Enums.Gen.Rule.Fixed, value = 0 }
+            features.weathering = { type = Enums.Gen.Rule.Fixed, value = 1 }
+        end
+        generation = { id = gates.id, params = params, material = style.material or HullStyles.Industrial.material,
+            features = features, detailScale = gates.detailScale or STATION_DETAIL_SCALE, station = true }
+        style.gateGenerations[key] = generation
     end
     return generation
 end

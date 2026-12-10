@@ -137,7 +137,7 @@ function Bay:fire()
     -- rather than the parent. It would allow, for example, data-driven
     -- AI threat analysis by keeping track of which weapons have caused
     -- the most real damage to it, allowing for optimal sub-system
-    -- targetting.
+    -- targeting.
     local rpmDeviation = Config.gen.compBayPulseStats.weaponRPM - Config.gen.compBayPulseStats.weaponRPM *
         rng:getUniformRange(Config.gen.compTurretPulseStats.weaponRPMDeviation, 0)
     self.cooldown = 60 / rpmDeviation -- 60 seconds / fire rate per minute

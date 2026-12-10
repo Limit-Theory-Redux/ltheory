@@ -50,13 +50,19 @@ local function consumeRequest(drive, input)
 end
 
 --- The drive multiplier to approach while active: the zone cap at the ship's position, lowered by a
---- storm there (`WeatherSystem`) and by the ship's cap.
+--- storm there (`WeatherSystem`), by the pilot's throttle (a share of that on a log scale, so each
+--- step of it is the same factor of speed, near a planet as in open space) and by the ship's cap.
 ---@param input ControlInputComponent|nil
 ---@param rb RigidBody
+---@param profile FlightProfile
 ---@return number
-local function targetMult(input, rb)
+local function targetMult(input, rb, profile)
     local pos = rb:getPos()
-    local target = math.max(1.0, GravityWellSystem:getMaxDriveSpeedAt(pos) * WeatherSystem:driveCapAt(pos))
+    local target = math.max(1.0, GravityWellSystem:getMaxDriveSpeedAt(pos, profile) * WeatherSystem:driveCapAt(pos))
+    local throttle = input and input:getDriveThrottle()
+    if throttle and throttle < 1 then
+        target = math.max(1.0, target ^ math.max(0, throttle))
+    end
     local cap = input and input:getDriveSpeedCap()
     if cap then
         target = math.min(target, math.max(1.0, cap))
@@ -120,7 +126,7 @@ local function updateDrive(dt, drive, input, rb, profile, well)
     elseif state == "active" then
         drive:setActiveTime(drive:getActiveTime() + dt)
 
-        local target = targetMult(input, rb)
+        local target = targetMult(input, rb, profile)
         if currentMult > target then
             -- Exponential approach, exact for any step length.
             currentMult = math.max(target, Math.EMA(currentMult, target, dt, 1.0 / cfg.rampDownSpeed))
@@ -153,6 +159,17 @@ local function updateDrive(dt, drive, input, rb, profile, well)
 
     drive:setCurrentMult(currentMult)
     return moment
+end
+
+--- The multiplier of its top speed a ship's running drive approaches where the ship is now: the zone
+--- cap lowered by the weather, the pilot's throttle and the ship's cap (1 for a ship without a body).
+---@param ship Entity
+---@return number
+function TravelDriveSystem:targetMultOf(ship)
+    local rbCmp = ship:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if not rb then return 1.0 end
+    return targetMult(ship:get(ConstructComponents.ControlInput), rb, ConstructComponents.FlightProfile.ProfileOf(ship))
 end
 
 --- Advance the drive of every ship that has one and controls (a virtual ship, which has none, keeps
