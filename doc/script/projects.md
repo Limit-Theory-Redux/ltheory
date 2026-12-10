@@ -166,7 +166,9 @@ Larger hulls take more of the shipyard: a ship kind takes `hullCost` hulls (a ba
 `battleGroup`) at its best earning station while its defense budget pays the group's upkeep (22
 fighters' for the line group); the rest of the budget keeps fighters beside it, and it gives the
 group up when the budget falls under half of that. A young economy's factions earn far less (a
-fraction of a fighter to a few), so groups come with the wealth of a large economy.
+fraction of a fighter to a few), so in peace groups come only with the wealth of a large economy. A
+faction at war on a [front](factions.md#war-fronts) in the system keeps one whatever it earns (its
+war footing), and a one-time war chest pays for the group's ships.
 
 `Testbeds/BattleGroup` has a faction keep a line group (its budget taken as paying for it, the
 shipyard kept stocked), checks that the group musters and flies as one wing the battleship leads,

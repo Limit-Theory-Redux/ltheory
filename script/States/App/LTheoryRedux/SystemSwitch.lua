@@ -31,6 +31,7 @@ local ProjectileRenderSystem = require('Modules.Constructs.Systems.ProjectileRen
 local WeatherSystem = require('Modules.Weather.Systems.WeatherSystem')
 local MissionComponent = require('Modules.Missions').Components.Mission
 local Discovery = require('Modules.Discovery')
+local WarFrontSystem = require('Modules.Factions.Systems.WarFrontSystem')
 local PlayerAssets = require('Modules.Player.Managers.PlayerAssets')
 local SaveGame = require('Core.Save.SaveGame')
 local GateManager = require('Modules.Travel.Managers.GateManager')
@@ -499,11 +500,14 @@ return function(LimitTheoryRedux)
 
     --- Builds the gates of the system the player is in (`GateManager`), from the galaxy's gate records
     --- and the game's history, at its edge: `gates`, by the system each leads to. None without a galaxy.
+    --- Then finds the war fronts through them (`WarFrontSystem`).
     function LimitTheoryRedux:materializeGates()
         self.gates = {}
-        if not self.galaxy or not self.galaxySystem then return end
-        local last = require("Modules.History").Genesis.last
-        self.gates = GateManager:materialize(self, self.galaxySystem, last and last.model)
+        if self.galaxy and self.galaxySystem then
+            local last = require("Modules.History").Genesis.last
+            self.gates = GateManager:materialize(self, self.galaxySystem, last and last.model)
+        end
+        WarFrontSystem:enter(self)
     end
 
     --- The point at the edge of the system the player is in (`galaxySystem`), toward the galaxy's
