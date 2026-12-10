@@ -40,9 +40,11 @@ items = []
 - **A mode:** its `name`; its `icon`, one of the HUD mode icons (see
   `HudModeIcons.NAMES` and the [UI icons README](../../tools/ui-icons/README.md));
   `switcher`, whether it's on the quick switcher; and its elements as items.
-- **The mode in use:** `mode`. The quick switcher changes it and writes the
-  file, so the game starts in the mode it was left in. The rules' switches
-  don't write it.
+- **The mode it starts in:** `mode`. Picking a mode while the rules are off
+  (`setMode`: the quick switcher, or Settings' Start in) puts it in use and
+  writes the file, so the game starts in the mode it was left in. The rules'
+  switches, and a pick that holds while they are on, change only the mode in
+  use: `mode` keeps the last pick, at a later save too.
 - **The rules:** `auto`, `pickHolds`, `otherwise`, `conditions` and `rules`
   say when the HUD switches modes by itself; see [HUD rules](hud-rules.md).
 - **An item:** the element's id and its place (an anchor, a point on the
@@ -181,8 +183,8 @@ HudProfile.save()                           -- writes hud.toml if it doesn't hol
   `modeInUse()`, `previousMode()`, `switcherModes()` and
   `setOnSwitcher(id, on)`. The mode before is kept only while the game runs.
 - **Snapshots:** `snapshot()`, `differsFrom(snapshot)` and `restore(snapshot)`
-  keep and put back the profile as it was. `reset()` starts it over from its
-  preset.
+  keep and put back the profile as it was, as `hud.toml` would hold it; a mode
+  the rules put in use stays in use. `reset()` starts it over from its preset.
 
 The In_Game view shows each flight element as the mode in use says, at its
 place and opacity, and `UIComponent.SensorHud` the sensor's.
