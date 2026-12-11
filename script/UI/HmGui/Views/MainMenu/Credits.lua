@@ -21,7 +21,7 @@ end
 
 -- The credits (Config/Credits.lua) as lines: a heading per group, then each
 -- run of people with the same role under that role as a subheading.
-local headerOrder = { "BASED ON THE IDEAS & WORKS OF", "MAINTAINERS", "CONTRIBUTORS" }
+local headerOrder = { "BASED ON THE IDEAS & WORKS OF", "CURRENT MAINTAINERS", "CONTRIBUTORS" }
 
 local function creditLines()
     local headers = {}
