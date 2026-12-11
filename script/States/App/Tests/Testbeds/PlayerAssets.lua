@@ -17,6 +17,8 @@ local PlayerManager = require('Modules.Player.Managers.PlayerManager')
 local PlayerFleet   = require('Modules.Player.Managers.PlayerFleet')
 local PlayerAssets  = require('Modules.Player.Managers.PlayerAssets')
 local MapAssets     = require('Modules.Map.MapAssets')
+local MapMissions   = require('Modules.Map.MapMissions')
+local GameMenu      = require('Modules.Map.GameMenu')
 local Game          = require('States.App.LTheoryRedux')
 
 ---@class PlayerAssetsTestbed: LimitTheoryRedux
@@ -130,10 +132,33 @@ local VIEWS = {
         map:openMenu(map.selected, Window:width() * 0.5, Window:height() * 0.4)
     end },
     { at = 7.2, name = "map-menu" },
-    { at = 7.4, run = function(self)
+    { at = 7.3, run = function(self)
+        self:map().menu = nil
+        GameMenu.show("map")
+    end },
+    { at = 7.8, run = function(self)
+        -- On the Map tab, once its panels have slid in (leaving Command gives back the Map's own panels as they were).
         local map = self:map()
-        map.menu = nil
-        MapAssets.setOpen(map.overlay, false)
+        MapAssets.setOpen(map.overlay, true)
+        MapMissions.setOpen(map.overlay, true)
+    end },
+    { at = 8.3, name = "map-panels-open" },
+    { at = 8.5, run = function(self)
+        -- Their keys open the game menu's tabs, so on the map each panel closes with its cross.
+        local map = self:map()
+        for _, which in ipairs({ "assets", "missions" }) do
+            local cross
+            for _, b in ipairs(map.overlay.ui.buttons) do
+                if b.close == which then cross = b end
+            end
+            self:check(cross ~= nil, "the map's " .. which .. " panel has a close cross")
+            if cross then
+                self:check(map:overControls(cross.x + cross.w * 0.5, cross.y + cross.h * 0.5) == cross,
+                    "the " .. which .. " panel's cross is on top under the pointer")
+                cross.action()
+            end
+        end
+        self:check(not map.overlay.assetsOpen and not map.overlay.missionsOpen, "the crosses close both panels")
         local field = entryOf(map, "field")
         self:check(field ~= nil, "the ore fields are on the map")
         if field then
