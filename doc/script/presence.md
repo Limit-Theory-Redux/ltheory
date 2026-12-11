@@ -163,7 +163,9 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
   made virtual, and a virtual one given such an order comes back into the scene to fly it. The mover
   is coarser than the navigation world: a leg flies straight at its estimated speed, a Follow closes
   on the leader rather than holding the slot, and the facing goal is not kept. Navigation treats a
-  virtual ship it flies to as a moving point, not a body to ride on.
+  virtual ship it flies to as a moving point, not a body to ride on. The mover steps a virtual ship
+  every `stepEvery` frames (4), by the time since its last step, taking them in turn by id: each
+  frame moves a share of them, and nobody sees the coarser steps of a ship that isn't drawn.
 - **Docking**: a virtual ship docks at once on arrival and leaves its port at once, with no glide;
   in port it is placed by the port, held, as a docked ship is.
 - **Mining**: a virtual ship's run takes ore at the rate flown runs take it (`MiningSystem:expectedRate`;
