@@ -1,4 +1,5 @@
 local Registry           = require("Core.ECS.Registry")
+local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local QuickProfiler      = require("Shared.Tools.QuickProfiler")
 local CameraManager      = require("Modules.Cameras.Managers.CameraManager")
 local RenderComp         = require("Modules.Rendering.Components").Render
@@ -486,10 +487,13 @@ function RenderCoreSystem:render(data)
 
     -- Refresh the generic ECS light snapshot once per frame. All render passes
     -- (including reusable diagnostics) consume this same snapshot.
+    local t = Engine:getTime()
     PointLightSystem:update(dt)
+    SubscriberProfile:mark("render: lights", t) t = Engine:getTime()
 
     -- Collect what the scene passes draw once (each pass submits its bucket).
     self:buildPassLists()
+    SubscriberProfile:mark("render: pass lists", t) t = Engine:getTime()
     -- What this frame sends to be made ahead (`warm`).
     self.warmLeft = WARM_PER_FRAME
 
@@ -508,6 +512,7 @@ function RenderCoreSystem:render(data)
         pass:finish()
     end
     Profiler.End() -- Render.Opaque
+    SubscriberProfile:mark("render: opaque", t) t = Engine:getTime()
 
     -- Deferred Lighting Pass
     if self.settings.deferredLighting then
@@ -515,6 +520,7 @@ function RenderCoreSystem:render(data)
         self:deferredLighting()
         Profiler.End() -- Render.Lighting.Deferred
     end
+    SubscriberProfile:mark("render: lighting", t) t = Engine:getTime()
 
     -- Additive Pass
     Profiler.Begin('Render.Additive')
@@ -537,6 +543,7 @@ function RenderCoreSystem:render(data)
         pass:finish()
     end
     Profiler.End() -- Render.Alpha
+    SubscriberProfile:mark("render: additive and alpha", t) t = Engine:getTime()
 
     -- The travel drive's glow round the ships under way, over everything drawn so far
     if self.settings.deferredLighting and (#self.travelVolumes > 0 or #self.travelTrails > 0) then
@@ -561,7 +568,9 @@ function RenderCoreSystem:render(data)
 
     local scene, st = self.scene, self.cullStats
     st.submitted, st.visible, st.culled = scene:getSubmitted(), scene:getVisible(), scene:getCulled()
+    SubscriberProfile:count("render: items drawn", tonumber(st.visible))
 
+    SubscriberProfile:mark("render: volumes and rays", t) t = Engine:getTime()
     -- UI Pass
     Profiler.Begin('Render.UI')
     self.currentPass = Enums.RenderingPasses.UI
@@ -876,7 +885,7 @@ function RenderCoreSystem:buildPassLists()
             if rb then
                 -- Its centre, scale and matrix in one call; nothing for a body behind the eye.
                 t = scene:addBody(rb, eye, forward, boundOf(rend:getMeshes()))
-                if collectCasters then
+                if collectCasters and self:mayCastShadow(rb, rbc, rend:getMeshes(), eye) then
                     -- A body behind the eye still shadows what is in front of it.
                     self:addShadowCaster(t or casterTransform(rb, rbc, eye), rend:getMeshes(), rend:getShadowLods())
                 end
@@ -898,6 +907,10 @@ function RenderCoreSystem:buildPassLists()
         end
         ::next_entity::
     end
+    SubscriberProfile:count("render: shadow casters", self.shadowCasters.n)
+    SubscriberProfile:count("render: entity render functions", passRenderFns.n)
+    SubscriberProfile:count("render: scene items", tonumber(scene:getItemCount()))
+    SubscriberProfile:count("render: scene transforms", tonumber(scene:getTransformCount()))
 end
 
 -- How far each mesh reaches from its body's origin (mesh units), cached: the
@@ -915,6 +928,40 @@ local function reachOf(mesh)
         meshReach[mesh] = r
     end
     return r
+end
+
+--- Whether a body can show in the star's shadow map: across the light, within the largest cascade it
+--- covers more than a texel of, the test `starShadows` draws a caster by (with the light's frame of the
+--- last frame, and a texel's slack). Most ships far from the eye cover less than a texel of any
+--- cascade they are in, and are left out before their transform is made. Before the first shadow
+--- frame, every body may.
+---@param rb RigidBody
+---@param rbc RigidBodyComponent
+---@param meshes table the RenderComponent's { mesh, material } list
+---@param eye Position
+---@return boolean
+function RenderCoreSystem:mayCastShadow(rb, rbc, meshes, eye)
+    local frame = self.shadowFrameData
+    if not frame or not frame.count then return true end
+    local reach = 0
+    for mi = 1, #meshes do
+        reach = math.max(reach, reachOf(meshes[mi].mesh))
+    end
+    local radius = reach * rbc:getScale()
+    if radius > Config.render.spaceLight.shadows.casterMaxRadius then return false end
+    local cascade = nil
+    for k = frame.count, 1, -1 do
+        if radius > frame.cascades[k].texel then
+            cascade = frame.cascades[k]
+            break
+        end
+    end
+    if not cascade then return false end
+    rb:getPos(scratchPos)
+    local cx, cy, cz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
+    local limit = cascade.half + radius + 2 * cascade.texel
+    return math.abs(cx * frame.rx + cy * frame.ry + cz * frame.rz) <= limit
+        and math.abs(cx * frame.ux + cy * frame.uy + cz * frame.uz) <= limit
 end
 
 --- Remember an entity's meshes as a caster of the star's shadow, unless it is

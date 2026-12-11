@@ -4,6 +4,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local DrawEx              = require("UI.DrawEx")
 local ScreenProjection    = require("Shared.Helpers.ScreenProjection")
 local DiscoveryThings     = require("Modules.Discovery.Managers.DiscoveryThings")
+local SubscriberProfile   = require("Shared.Tools.SubscriberProfile")
 
 -- A label this far outside the window is still drawn, so one that straddles the edge doesn't pop.
 local LABEL_MARGIN_PX = 100
@@ -13,7 +14,11 @@ local OVERLAP_X_PX, OVERLAP_Y_PX = 110, 14
 -- Reused each frame: the projector, and the labels on screen (`shownCount` of `shown` in use, each
 -- entry kept for the next frame, so a frame with hundreds of ships in view makes no tables).
 local labelProjector = {}
-local shown, drawn = {}, {}
+local shown = {}
+-- The labels drawn this frame by screen cell (`OVERLAP_X_PX` by `OVERLAP_Y_PX`): a label can only
+-- overlap one in its own cell or the eight round it. The cells used are listed to empty them after.
+local cells, usedCells = {}, {}
+local function cellKey(cx, cy) return cx * 65536 + cy end
 
 local function byDistance(a, b) return a.dist < b.dist end
 local NONE = {}
@@ -39,6 +44,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, moonDistThreshold, reserve
 
     local projector = ScreenProjection.active(labelProjector)
     local n = 0
+    local t0 = Engine:getTime()
 
     -- The cheap tests first (where it is on screen), then whether it is shown and what it is called.
     for _, entry in ipairs(labeledEntities) do
@@ -82,8 +88,10 @@ function WorldLabelRenderSystem:draw(labeledEntities, moonDistThreshold, reserve
 
     -- Nearest first; a label that would cover one already drawn is left out (ships at one station,
     -- miners in one field), so what is drawn stays readable. Only a drawn label's text is made.
+    SubscriberProfile:mark("labels: project", t0)
+    t0 = Engine:getTime()
     table.sort(shown, byDistance)
-    local nDrawn = 0
+    local nUsed = 0
     for _, item in ipairs(shown) do
         local free = true
         -- The label's box (as drawn below), clear of the reserved rectangles.
@@ -91,24 +99,50 @@ function WorldLabelRenderSystem:draw(labeledEntities, moonDistThreshold, reserve
         for _, r in ipairs(reserved or NONE) do
             if lx < r.x + r.w and lx + lw > r.x and ly < r.y + r.h and ly + lh > r.y then free = false break end
         end
+        local cx, cy = math.floor(item.x / OVERLAP_X_PX), math.floor(item.y / OVERLAP_Y_PX)
         if free then
-            for k = 1, nDrawn do
-                local other = drawn[k]
-                if math.abs(item.x - other.x) < OVERLAP_X_PX and math.abs(item.y - other.y) < OVERLAP_Y_PX then
-                    free = false
-                    break
+            for ix = cx - 1, cx + 1 do
+                for iy = cy - 1, cy + 1 do
+                    local cell = cells[cellKey(ix, iy)]
+                    if cell then
+                        for k = 1, cell.n do
+                            local other = cell[k]
+                            if math.abs(item.x - other.x) < OVERLAP_X_PX and math.abs(item.y - other.y) < OVERLAP_Y_PX then
+                                free = false
+                                break
+                            end
+                        end
+                    end
+                    if not free then break end
                 end
+                if not free then break end
             end
         end
         if free then
-            nDrawn = nDrawn + 1
-            drawn[nDrawn] = item
+            local key = cellKey(cx, cy)
+            local cell = cells[key]
+            if not cell then
+                cell = { n = 0 }
+                cells[key] = cell
+            end
+            if cell.n == 0 then
+                nUsed = nUsed + 1
+                usedCells[nUsed] = cell
+            end
+            cell.n = cell.n + 1
+            cell[cell.n] = item
             local text = item.label .. " [" .. UniverseScaleConfig:formatDistance(item.dist) .. "]"
             DrawEx.TextAdditive('Unageo-Medium', text, 12, item.x - 50, item.y - 8, 200, 16,
                 1.0, 1.0, 0.5, 0.9, 0.5, 0.5)
         end
     end
-    for k = 1, nDrawn do drawn[k] = nil end
+    for k = 1, nUsed do
+        local cell = usedCells[k]
+        for i = 1, cell.n do cell[i] = nil end
+        cell.n = 0
+        usedCells[k] = nil
+    end
+    SubscriberProfile:mark("labels: place and draw", t0)
 end
 
 --- Draw labels for nearby asteroids from belt components
