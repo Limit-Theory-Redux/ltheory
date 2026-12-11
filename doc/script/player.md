@@ -191,8 +191,16 @@ own there. `FarAssets` first writes their ships (all but the one they fly) and s
 parts, cargo and crews, into a record of that system, as a save writes the world
 (`EntitySerializer` of that part alone). When the player comes back, everything returns after the
 system is built (`FarAssets:enter`): where it was, with what it held and the orders it had. While
-the player is away it waits as it was (working on in the coarse tier is the next step:
-[scale.md](scale.md), step 8).
+the player is away it stays where it was, and each ship goes on earning (orders and losses away
+are the next step: [scale.md](scale.md), step 8).
+
+- **Earning away.** A ship earns at its own rate (`FarAssets:rateOf`): what its books show it made
+  for the player (`EconomyAgentComponent`: earned less its crew's wage shares and its purchases) over
+  its time at work since it `joined`. A ship with less than `minAge` of work is judged by the
+  system's ships of its kind that have worked longer; an escort earns nothing. `FarAssetsSystem`
+  pays the records' rates into the player's account (category `far fleet`) every `settleS` of game
+  time. When the player is back, each ship's books get what it made away, counted before wages so its
+  rate holds.
 
 - **References.** A record names the player and the ship they fly (`game:player`, `game:ship`), so
   ownership, wages and an escort's ward hold. A reference to anything else outside it (a station of
@@ -203,7 +211,8 @@ the player is away it waits as it was (working on in the coarse tier is the next
 - **Testing.** `Core/SystemSwitchTest` buys a hauler with cargo aboard before the first jump. It
   checks that the ship waits in the home system's record while the player is away, and that the
   record goes through a save file. Back home, the ship is in the fleet again, by the yard it was
-  bought at, with its cargo, crew and owner.
+  bought at, with its cargo, crew and owner. Given books of a ship that has earned a while, it pays
+  the player while away and its books show it.
 
 ## Your assets, anywhere
 

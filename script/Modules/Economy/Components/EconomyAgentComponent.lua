@@ -26,6 +26,7 @@ local Component = require("Core.ECS.Component")
 ---@field waitUntil number|nil Simulated seconds, while waiting, docked or fighting
 ---@field resume boolean Whether the job goes on after an undocking or a wait
 ---@field trips integer Jobs finished
+---@field joined number|nil Economy seconds it first worked at (`EconomyAgentSystem`): its rates are over the time since
 ---@field earned number Credits earned, all told
 ---@field spent number Credits spent on purchases, all told
 ---@field earnedBy table<string, number> Credits earned per job kind

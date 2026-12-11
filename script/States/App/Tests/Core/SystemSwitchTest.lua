@@ -6,7 +6,8 @@
 -- frame of the jump took too long; the player knows the system they came to, and its signals are
 -- placed. Back in the first system, the entities and the Lua heap are about where they were on the
 -- first visit. A ship the player bought there before the first jump waits there while they are away
--- (`FarAssets`) and is back on their return, by the yard it was bought at, with its cargo and crew.
+-- (`FarAssets`) and is back on their return, by the yard it was bought at, with its cargo and crew;
+-- given books that earn, it pays the player while away and its books show it when they are back.
 --
 --   LTHEORY_SWITCH_FRAMES   frames to run in each system before jumping on (default 120)
 --   LTHEORY_SWITCH_SHOTS    a folder: screenshots of the first jump's overlay (2.5 s and 6 s into it)
@@ -29,6 +30,7 @@ local PlayerFleet = require('Modules.Player.Managers.PlayerFleet')
 local FarAssets = require('Modules.Player.Managers.FarAssets')
 local PeopleManager = require('Modules.People.Managers.PeopleManager')
 local NameComponent = require('Modules.Core.Components.NameComponent')
+local PlayerFinances = require('Modules.Player.Systems.PlayerFinancesSystem')
 
 ---@class SystemSwitchTest: LimitTheoryRedux
 local SystemSwitchTest = Subclass("SystemSwitchTest", Game)
@@ -182,6 +184,25 @@ function SystemSwitchTest:buyFleetShip()
     self:check(false, "a ship can be bought in the home system")
 end
 
+---Gives the bought ship books of a ship that has earned a while (`FarAssets:rateOf`), so it earns away.
+function SystemSwitchTest:fleetBooks()
+    local f = self.fleet
+    if not f then return end
+    for _, row in ipairs(PlayerFleet:ships()) do
+        if row.name == f.name then
+            local agent = PeopleManager:commandOf(row.ship, Economy.EconomyAgent)
+            if agent then
+                local now = require('Modules.Economy.Systems.MarketplaceSystem'):now()
+                agent.joined, agent.earned, agent.spent = now - 2000, 20000, 0
+                f.agentEarned = agent.earned
+                f.rate = FarAssets:rateOf(row.ship, now)
+            end
+        end
+    end
+    self:check(f.rate ~= nil and f.rate > 0, "the bought ship has an earning rate (%s)", tostring(f.rate))
+    f.book = PlayerFinances.book[FarAssets.category] or 0
+end
+
 ---The bought ship: kept in the home system's record while the player is away, back on their return.
 function SystemSwitchTest:checkFleet()
     local f = self.fleet
@@ -194,6 +215,8 @@ function SystemSwitchTest:checkFleet()
         local record = FarAssets.bySystem[self.home]
         self:check(here == nil and record ~= nil and record.ships >= 1, "away, the bought ship waits in the home system's record (%s)",
             record and record.ships or "none")
+        self:check(record ~= nil and f.rate ~= nil and math.abs(record.rate - f.rate) < 0.02 * f.rate, "earning %.2f credits a second (%.2f)",
+            record and record.rate or 0, f.rate or 0)
         -- The record goes through a save file and back: the trip home brings the ship from that.
         local SaveGame = require('Core.Save.SaveGame')
         local path = Config.paths.files .. "test-far-assets" .. SaveGame.EXTENSION
@@ -210,6 +233,12 @@ function SystemSwitchTest:checkFleet()
     local inventory = here:get(Economy.Inventory)
     local count = f.item and InventoryManager:count(inventory, f.item)
     self:check(count == f.count, "with its cargo (%s of %s)", tostring(count), tostring(f.count))
+    local book = (PlayerFinances.book[FarAssets.category] or 0) - (f.book or 0)
+    local agent = PeopleManager:commandOf(here, Economy.EconomyAgent)
+    local onBooks = agent and f.agentEarned and agent.earned - f.agentEarned or 0
+    Log.Info("SystemSwitchTest: the bought ship made %.0f credits away (%.0f on its books before wages)", book, onBooks)
+    self:check(book > 0, "it paid the player while away (%.1f)", book)
+    self:check(onBooks >= book - 1e-6 and onBooks <= book / 0.5, "and its books show it (%.1f before wages)", onBooks)
     local crew = #PeopleManager:membersOf(here)
     self:check(crew == f.crew and crew > 0, "and its crew (%d of %d)", crew, f.crew)
     local owner = here:get(Economy.Ownership)
@@ -227,6 +256,7 @@ function SystemSwitchTest:jump(to)
     -- The camera the jump is flown in (an `Enums.CameraMode`), when working on how each mode sees it.
     local mode = tonumber(os.getenv('LTHEORY_SWITCH_CAMERA'))
     if mode and self.player then self.player:setMode(mode) end
+    if self.jumps == nil then self:fleetBooks() end
     local ok, why = self:switchSystem(to)
     self:check(ok, "the jump to system %d starts (%s)", to, tostring(why))
     if not ok then return self:finish() end
@@ -327,6 +357,8 @@ function SystemSwitchTest:onInput(data)
     if os.getenv('LTHEORY_SWITCH_ONE') == '1' and self.phase == "away" and self.frames == 100 then
         return self:quit(Core.ExitCode.Success)
     end
+    -- The ship bought at home joins the economy a step after it is bought, well before the jump.
+    if not self.phase and self.frames == math.floor(FRAMES / 2) then self:buyFleetShip() end
     if self.frames < FRAMES then return end
 
     if not self.phase then
@@ -337,7 +369,6 @@ function SystemSwitchTest:onInput(data)
             self.home, self.first.stations, self.first.entities, self.first.heap, #links)
         self:check(#links > 0, "the home system has links")
         if #links == 0 then return self:finish() end
-        self:buyFleetShip()
         self:jump(links[1])
     elseif self.phase == "away" then
         self:jump(self.home)

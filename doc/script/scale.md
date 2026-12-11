@@ -331,16 +331,21 @@ In order; each step is measured with the logs above, by its frame-time spread.
    - **The live history steps every process every tick**, not the rest a whole year once one is
      due, so a war breaks out and a battle moves in the tick it happens, and the live system's
      directives come a few at a time. The genesis keeps stepping by years, its budget.
-   - **On a worker.** The model lives on a worker (`TaskQueue`): a tick sends the folded signals and
-     the live holdings and gets back the directives and a digest for the map and the chronicle; a
-     save asks the worker for the model.
-   - **Quiet systems wait**: a system with no war in or next to it, its people and market settled,
-     is left out of the per-system loops and stepped over its whole wait when something reaches it
-     (its own clock); only once the tick's cost at thousands of systems asks for it.
+   - **On a worker**, once a tick's cost asks for it: the model lives on a worker (`TaskQueue`), a
+     tick sends the folded signals and the live holdings and gets back the directives and a digest
+     for the map and the chronicle, and a save asks the worker for the model. Measured first: a tick
+     steps every process once, whatever its years, so it costs what a year's step costs, a share of a
+     frame for a galaxy of a new game and a few frames' worth at 5,000 systems
+     (`StrategyModelTest`), spread over frames by the scheduler, once every `tickS` of game time.
+   - **Quiet systems wait**, on the same terms: a system with no war in or next to it, its people
+     and market settled, is left out of the per-system loops and stepped over its whole wait when
+     something reaches it (its own clock).
    - **The player's assets far away** keep their identity in the coarse tier: each a record (hull,
      system, cargo, orders), not a share of a holding. First, done: what the player owns in a system
      they leave is kept in that system's record and comes back when they return (`FarAssets`,
-     [player.md](player.md)); it waits there meanwhile. Next, it works on. Orders (fly to a system, trade between two,
+     [player.md](player.md)). Done too: a ship earns away at the rate its own books show (net of
+     purchases and wages, over its time at work), paid into the player's account as the clock runs.
+     Next: orders and losses by the conflict where it is. Orders (fly to a system, trade between two,
      mine, patrol, guard) run by the coarse rules: travel by the links' lengths at its speed, trade by
      the market, losses by the conflict rules where it is. With a data-link delay, an order reaches
      the asset, and its report the player, after the distance's delay.

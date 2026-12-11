@@ -17,6 +17,11 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---and comes back from it when the player enters the system again (`enter`): where it was, with what
 ---it held and the orders it had. While the player is away it waits as it was.
 ---
+---While the player is away, each ship goes on earning at its own rate (`rateOf`): what it made for
+---the player in the system, net of its purchases and its crew's wages, over the time it worked. The
+---player's account gets it as the economy's clock runs (`settle`), and the ship's books show it when
+---the player is back. A stranded escort, or a ship that earned nothing, earns nothing away.
+---
 ---A record refers to the player and the ship they fly by name (`game:player`, `game:ship`), so it
 ---outlives a save and a load (`player.farAssets`); a reference to anything else outside it (a station
 ---of the system, a ship it followed) is not kept, as a save keeps no reference to what it doesn't hold.
@@ -31,6 +36,23 @@ end)
 ---@field ships integer
 ---@field stations integer
 ---@field names string[] The ships' and stations' names, for the player's lists
+---@field work FarAssetsWork[] Each ship's work while away
+---@field rate number Credits a second the ships make together, net (negative: they cost)
+---@field earned number Credits they made since the player left
+---@field paidTo number The economy's time the player's account is paid to
+
+---@class FarAssetsWork
+---@field index integer The ship's commander's index in the record (`EntitySerializer`)
+---@field name string
+---@field rate number Credits a second, net
+---@field keep number The share of what it earns the owner keeps, after wages
+---@field earned number Credits made since the player left
+
+-- A ship is judged by its own books after this many economy seconds of work; a younger one by the
+-- others of its kind in the system.
+FarAssets.minAge = 600
+-- What a far ship's books go under.
+FarAssets.category = "far fleet"
 
 ---Forgets every record (a game ended or another starts).
 function FarAssets:clear()
@@ -87,6 +109,78 @@ function FarAssets:collect()
     return roots, only
 end
 
+---The share of what a ship earns its owner keeps: what is left after its employed crew's wages.
+---@param ship Entity
+---@return number
+local function keepOf(ship)
+    local CrewRoles = require("Shared.Definitions.CrewRoleDefs")
+    local keep = 1
+    if Config.game.people.wages then
+        for _, member in ipairs(PeopleManager:membersOf(ship)) do
+            local role = CrewRoles[member.role]
+            if role and role.share and PeopleManager:employerOf(member.person) then keep = keep - role.share end
+        end
+    end
+    return math.max(0, keep)
+end
+
+---A ship's net credits a second for its owner, from its books (`EconomyAgentComponent`): earned less
+---wages and purchases, over the time it worked; nil while it has worked less than `minAge`.
+---@param agent EconomyAgentComponent
+---@param keep number
+---@param now number
+---@return number|nil
+local function ownRate(agent, keep, now)
+    local age = agent.joined and now - agent.joined or 0
+    if age < FarAssets.minAge then return nil end
+    return (agent.earned * keep - agent.spent) / age
+end
+
+---What a ship of the player's makes a second while away: its own rate, or, new, the mean of the
+---system's ships of its kind that have worked long enough (theirs with this ship's wages); 0 without.
+---@param ship Entity
+---@param now number
+---@return number rate, number keep
+function FarAssets:rateOf(ship, now)
+    local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+    if not agent then return 0, 1 end
+    local keep = keepOf(ship)
+    if agent.orders == "escort" then return 0, keep end
+    local own = ownRate(agent, keep, now)
+    if own then return own, keep end
+    local sum, n = 0, 0
+    for _, other in Registry:view(Economy.EconomyAgent) do
+        if other ~= agent and other.kind == agent.kind then
+            local r = ownRate(other, keep, now)
+            if r then sum, n = sum + r, n + 1 end
+        end
+    end
+    return n > 0 and sum / n or 0, keep
+end
+
+---Pays the player what their far ships made since the last payment (or takes what they cost, while
+---the account holds it).
+---@param now number|nil The economy's time; its clock's by default
+function FarAssets:settle(now)
+    now = now or require("Modules.Economy.Systems.MarketplaceSystem"):now()
+    local player = PlayerManager:getPlayer()
+    local account = player and player:get(Economy.PlayerBankAccount)
+    for _, record in pairs(self.bySystem) do
+        local dt = now - (record.paidTo or now)
+        if dt > 0 and record.rate and record.rate ~= 0 then
+            local credits = record.rate * dt
+            local AccountManager = require("Modules.Economy.Managers.AccountManager")
+            local paid = credits > 0 and AccountManager:deposit(account, credits, FarAssets.category)
+                or credits < 0 and AccountManager:withdraw(account, -credits, FarAssets.category)
+            if paid then
+                record.earned = (record.earned or 0) + credits
+                for _, w in ipairs(record.work or {}) do w.earned = w.earned + w.rate * dt end
+            end
+        end
+        record.paidTo = now
+    end
+end
+
 ---Writes what the player owns in the system they are leaving into its record; the teardown then
 ---destroys it with the system. Nothing is written when they own nothing there.
 ---@param systemId integer
@@ -100,16 +194,30 @@ function FarAssets:leave(systemId)
     local list = EntitySerializer.save(ctx, Registry, { only = only, names = gameNames() })
     local sections = {}
     for _, s in ipairs(list) do sections[s.id] = { version = s.version, data = s.data } end
-    local ships, stations, names = 0, 0, {}
+    local ships, stations, names, work, rate = 0, 0, {}, {}, 0
     local NameComponent = require("Modules.Core.Components.NameComponent")
+    local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
     for _, e in ipairs(roots) do
-        if e:get(ConstructComponents.SpaceStation) then stations = stations + 1 else ships = ships + 1 end
         local name = e:get(NameComponent)
-        names[#names + 1] = name and name:getName() or tostring(e)
+        name = name and name:getName() or tostring(e)
+        names[#names + 1] = name
+        if e:get(ConstructComponents.SpaceStation) then
+            stations = stations + 1
+        else
+            ships = ships + 1
+            local commander = PeopleManager:commanderOf(e)
+            local index = commander and ctx.indexOf[commander.id]
+            if index then
+                local r, keep = self:rateOf(e, now)
+                work[#work + 1] = { index = index, name = name, rate = r, keep = keep, earned = 0 }
+                rate = rate + r
+            end
+        end
     end
-    self.bySystem[systemId] = { sections = sections, ships = ships, stations = stations, names = names }
-    Log.Info("FarAssets: %d ships and %d stations of the player's kept in system %d (%d entities, %d references let go)",
-        ships, stations, systemId, sections[EntitySerializer.ENTITIES].data.count, ctx.report.dangling)
+    self.bySystem[systemId] = { sections = sections, ships = ships, stations = stations, names = names,
+        work = work, rate = rate, earned = 0, paidTo = now }
+    Log.Info("FarAssets: %d ships and %d stations of the player's kept in system %d (%d entities, %d references let go), making %.2f credits a second",
+        ships, stations, systemId, sections[EntitySerializer.ENTITIES].data.count, ctx.report.dangling, rate)
     return #roots
 end
 
@@ -120,6 +228,7 @@ end
 function FarAssets:enter(systemId)
     local record = systemId and self.bySystem[systemId]
     if not record then return {} end
+    self:settle()
     self.bySystem[systemId] = nil
     SaveGame.loadSchemas()
     local ctx = SaveContext("load")
@@ -134,18 +243,31 @@ function FarAssets:enter(systemId)
             spawner.people[#spawner.people + 1] = e
         end
     end
+    -- What each ship made away goes on its books, as earned before wages, so its rate holds.
+    for _, w in ipairs(record.work or {}) do
+        local commander = entities[w.index]
+        local agent = commander and Registry:hasEntity(commander) and commander:get(Economy.EconomyAgent)
+        if agent and w.earned ~= 0 then
+            if w.earned > 0 then
+                agent:addEarnings("away", w.keep > 0 and w.earned / w.keep or w.earned)
+            else
+                agent.spent = agent.spent - w.earned
+            end
+        end
+    end
     local lines = ctx:reportLines()
-    Log.Info("FarAssets: %d ships and %d stations of the player's back in system %d%s", record.ships, record.stations,
-        systemId, #lines > 0 and (" (" .. table.concat(lines, "; ") .. ")") or "")
+    Log.Info("FarAssets: %d ships and %d stations of the player's back in system %d, %.0f credits made away%s", record.ships,
+        record.stations, systemId, record.earned or 0, #lines > 0 and (" (" .. table.concat(lines, "; ") .. ")") or "")
     return entities
 end
 
 ---What the player has in each system they are not in, for their lists.
----@return { system: integer, ships: integer, stations: integer, names: string[] }[]
+---@return { system: integer, ships: integer, stations: integer, names: string[], rate: number, earned: number }[]
 function FarAssets:summary()
     local out = {}
     for system, r in pairs(self.bySystem) do
-        out[#out + 1] = { system = system, ships = r.ships, stations = r.stations, names = r.names }
+        out[#out + 1] = { system = system, ships = r.ships, stations = r.stations, names = r.names, rate = r.rate or 0,
+            earned = r.earned or 0 }
     end
     table.sort(out, function(a, b) return a.system < b.system end)
     return out
