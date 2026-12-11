@@ -40,25 +40,26 @@ Config.render.spaceLight = {
         historyCut   = km(20000),            -- how far the eye moves in a frame that drops the history (a jump)
     },
     -- The sky's light on each kind of surface (light/global), by the material a surface writes:
-    -- Diffuse (rock, planets), Metal (hulls, stations), Ice. `diffuse` scales the sky's light falling
-    -- on it (its irradiance), `reflection` the sky seen in it (blurred by its roughness), `f0` how much
-    -- it reflects looking straight at it (0.04 paint and rock; 1 a metal, its colour tinting what it
-    -- reflects). Planets and rock keep their matte look (no reflection); hulls take the sky's light
-    -- on their shaded side as well as its reflection.
+    -- Diffuse (rock), Metal (bare metal: hulls' scratches, plain metal), Ice, Paint (a hull's coat).
+    -- `diffuse` scales the sky's light falling on it (its irradiance), `reflection` the sky seen in it
+    -- (blurred by its roughness), `f0` how much it reflects looking straight at it: about 0.04 for a
+    -- dielectric (paint, rock, ice), which reflects light as it comes, 1 for a metal, which reflects
+    -- in its own colour. Rock keeps its matte look (no reflection); hulls take the sky's light on
+    -- their shaded side as well as its reflection.
     ambient = {
-        diffuse    = { Diffuse = 2.5,  Metal = 1.5, Ice = 2.5 },
-        reflection = { Diffuse = 0.0,  Metal = 1.0, Ice = 0.5 },
-        f0         = { Diffuse = 0.04, Metal = 1.0, Ice = 0.02 },
+        diffuse    = { Diffuse = 2.5,  Metal = 1.5, Ice = 2.5,  Paint = 2.0 },
+        reflection = { Diffuse = 0.0,  Metal = 1.0, Ice = 0.5,  Paint = 1.0 },
+        f0         = { Diffuse = 0.04, Metal = 1.0, Ice = 0.02, Paint = 0.04 },
         -- The sunlit haze's glow all round a surface (include/space_fog `spaceFogGlowAmbient`):
         -- brightest toward the star, dim but not black on the side turned from it; also seen in
         -- what a surface reflects.
-        haze       = { Diffuse = 1.0,  Metal = 1.0, Ice = 1.0 },
+        haze       = { Diffuse = 1.0,  Metal = 1.0, Ice = 1.0,  Paint = 1.0 },
     },
     -- The star's highlight on each kind of surface (light/directional): `strength` scales the
     -- specular reflection (GGX, by the surface's roughness) added to its diffuse light, `f0` as above
     starSpecular = {
-        strength = { Diffuse = 0.0,  Metal = 0.35, Ice = 0.3 },
-        f0       = { Diffuse = 0.04, Metal = 1.0,  Ice = 0.02 },
+        strength = { Diffuse = 0.0,  Metal = 0.35, Ice = 0.3,  Paint = 0.6 },
+        f0       = { Diffuse = 0.04, Metal = 1.0,  Ice = 0.02, Paint = 0.04 },
     },
     -- Screen-space ambient occlusion of the ambient light and planetshine
     ambientOcclusion = {

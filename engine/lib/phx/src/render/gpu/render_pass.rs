@@ -275,7 +275,7 @@ impl RenderPass {
         );
     }
 
-    /// Stage pass input `slot` (0..3, group 3: texture units 12..15). All
+    /// Stage pass input `slot` (0..5, group 3's samplers). All
     /// staged inputs are bound together before the next draw.
     pub fn set_input(&self, r: &mut Renderer, slot: i32, view: &TexView, sampler: u32) {
         self.check(r, "setInput");

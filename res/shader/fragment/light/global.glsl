@@ -11,8 +11,8 @@ in vec3 worldOrigin;
 in vec3 worldDir;
 
 #group 2
-// The ambient light (the sky's: the nebula's maps) each kind of surface takes, one lane per material
-// id (Diffuse, Metal, Ice, NoShade), from SpaceLightConfig `ambient`:
+// The ambient light (the sky's: the nebula's maps) each kind of surface takes, one lane per lit material
+// (Diffuse, Metal, Ice, Paint), from SpaceLightConfig `ambient`:
 //   ambientDiffuse    the sky's light falling on the surface (its irradiance about the normal);
 //   ambientReflection the sky seen in the surface along the reflected view, blurred by its roughness
 //                     and weighted by how much of it the surface reflects at that angle;
@@ -31,6 +31,7 @@ layout(std140) uniform Params {
 };
 
 #group 3
+uniform sampler2D texAlbedo;    // what each surface scatters (its light is radiance: albedo times light)
 uniform sampler2D texNormalMat;
 uniform sampler2D texDepth;
 uniform sampler2D texAO;        // light/ssao: the share of the sky each point sees
@@ -50,10 +51,12 @@ void main () {
   vec3 V = normalize(pos - eye);
   vec3 R = normalize(reflect(V, N));
 
+  vec3 albedo = texture(texAlbedo, uv).xyz;
   vec3 light = vec3(0.0);
 
-  if (mat == Material_NoShade) {
-    light = vec3(1.0);
+  // Lit by itself (and the backdrop, which nothing was drawn over): its albedo is its light
+  if (mat == Material_NoShade || depth <= 0.0) {
+    light = albedo;
   } else {
     // The ambient occlusion keeps the sky's light out of creases and contact points, so forms read
     // without flattening the dark side.
@@ -62,10 +65,10 @@ void main () {
     float reflection = materialLane(ambientReflection, mat);
     float haze = hazeLightDir.w > 0.5 ? materialLane(ambientHaze, mat) : 0.0;
     if (diffuse > 0.0) {
-      light += diffuse * linear(textureLod(irMap, N, 8.0).xyz) * ao;
+      light += albedo * diffuse * linear(textureLod(irMap, N, 8.0).xyz) * ao;
     }
     if (haze > 0.0) {
-      light += haze * spaceFogGlowAmbient(N, hazeLightDir.xyz, hazeLightColor.rgb) * ao;
+      light += albedo * haze * spaceFogGlowAmbient(N, hazeLightDir.xyz, hazeLightColor.rgb) * ao;
     }
     if (reflection > 0.0) {
       vec2 brdf = envBRDF(max(dot(N, -V), 1e-4), rough);
@@ -73,7 +76,7 @@ void main () {
       vec3 sky = linear(textureLod(envMap, R, rough * envMapBlurMips).xyz);
       // The haze glows in it too: what the eye would see of the haze looking along R
       if (haze > 0.0) sky += haze * spaceFogGlowLight(R, hazeLightDir.xyz, hazeLightColor.rgb);
-      light += reflection * share * sky * ao;
+      light += specularColor(albedo, mat) * reflection * share * sky * ao;
     }
   }
 

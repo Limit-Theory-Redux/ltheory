@@ -20,7 +20,7 @@ function GenDesc:label(label) end
 ---@param bytes_size integer
 function GenDesc:params(bytes, bytes_size) end
 
--- Sampler input `slot` (0..3, group 3).
+-- Sampler input `slot` (0..5, group 3).
 ---@param slot integer
 ---@param view TexView
 ---@param sampler integer

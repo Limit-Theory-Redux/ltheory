@@ -3,18 +3,28 @@
 layout(location = 1) out vec4 outGBuffer1;
 layout(location = 2) out vec4 outGBuffer2;
 
-const float Material_SIZE       = 4.0;
+const float Material_SIZE       = 8.0;
 
-const float Material_Diffuse = 0.0 / Material_SIZE;
-const float Material_Metal   = 1.0 / Material_SIZE;
+const float Material_Diffuse = 0.0 / Material_SIZE;  // rock, ore: a dielectric
+const float Material_Metal   = 1.0 / Material_SIZE;  // bare metal: a conductor, reflecting in its own colour
 const float Material_Ice     = 2.0 / Material_SIZE;
-const float Material_NoShade = 3.0 / Material_SIZE;
+const float Material_NoShade = 3.0 / Material_SIZE;  // lit by itself: its albedo is its light
+const float Material_Paint   = 4.0 / Material_SIZE;  // paint over metal: a dielectric coat
 
-// A material's lane of a per-material vec4 (Diffuse, Metal, Ice, NoShade): its id is a multiple
-// of 1 / Material_SIZE.
+// A lit material's lane of a per-material vec4 (Diffuse, Metal, Ice, Paint): its id is a multiple
+// of 1 / Material_SIZE. NoShade takes no light, so has no lane.
 float materialLane(vec4 lanes, float mat) {
   float i = mat * Material_SIZE;
   return i < 0.5 ? lanes.x : i < 1.5 ? lanes.y : i < 2.5 ? lanes.z : lanes.w;
+}
+
+// The albedo a white surface writes: the lit materials' output scale (shiphull and metal: 3 x 2 pi).
+const float whiteAlbedo = 3.0 * 2.0 * PI;
+
+// The colour a surface reflects light in (its specular colour, the light passes' `albedo` being what
+// it scatters): a metal reflects in its own colour, paint, rock and ice reflect light as it comes.
+vec3 specularColor(vec3 albedo, float mat) {
+  return mat == Material_Metal ? albedo : vec3(whiteAlbedo);
 }
 
 vec2 encodeNormal(vec3 n) {

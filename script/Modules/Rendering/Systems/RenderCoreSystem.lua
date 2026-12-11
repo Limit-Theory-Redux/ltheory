@@ -1112,7 +1112,7 @@ end
 ---@param v Vec4f
 ---@param lanes table<string, number>
 local function packMaterialLanes(v, lanes)
-    v.x, v.y, v.z, v.w = lanes.Diffuse or 0, lanes.Metal or 0, lanes.Ice or 0, lanes.NoShade or 0
+    v.x, v.y, v.z, v.w = lanes.Diffuse or 0, lanes.Metal or 0, lanes.Ice or 0, lanes.Paint or 0
 end
 
 --- The bodies that shade a light (CelestialLightingSystem's LightOccluder list)
@@ -1289,11 +1289,23 @@ function RenderCoreSystem:deferredLighting()
     local shadowView = self:shadowView() -- before the lighting pass opens (a stand-in is cleared in a pass of its own)
     local aoView = ao:mipView(0)
 
+    -- The debug view's white (cleared in a pass of its own, so before the lighting pass opens).
+    -- LTHEORY_LIGHT_VIEW=light shows the light gathered alone (the light passes see a white albedo),
+    -- =albedo the albedo alone (the composite takes it for the light): for judging the lighting
+    -- apart from the surfaces
+    if LIGHT_VIEW and not self.whiteTex then
+        self.whiteTex = Tex2D.Create(1, 1, TexFormat.RGBA16F)
+        self.whiteTex:clear(1, 1, 1, 1)
+    end
+    local albedo = buffer0:mipView(0)
+    if LIGHT_VIEW == 'light' then albedo = self.whiteTex:view() end
+
     -- 1. Global lighting (environment from irMap/envMap), per material (SpaceLightConfig `ambient`)
     local pass = Renderer:beginPass(self:colorPassDesc('Lighting', buffer2, 0, true))
     local globalShader = Cache.Shader('fullscreen_ray', 'light/global')
     pass:setPipeline(Pipelines.get(globalShader, FullscreenState))
-    pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp, -- texNormalMat, texDepth
+    pass:setInputs(albedo, Samplers.LinearClamp,                                  -- texAlbedo
+        normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp,             -- texNormalMat, texDepth
         aoView, Samplers.LinearClamp)                                             -- texAO
     local ambient = Config.render.spaceLight.ambient
     local gp = pass:alloc(globalShader:blockType('Params'))
@@ -1317,8 +1329,8 @@ function RenderCoreSystem:deferredLighting()
     if directional and #directional > 0 then
         local dirShader = Cache.Shader('fullscreen_ray', 'light/directional')
         pass:setPipeline(Pipelines.get(dirShader, FullscreenAdditive))
-        pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp, aoView, Samplers.LinearClamp,
-            shadowView, Samplers.LinearClamp)
+        pass:setInputs(albedo, Samplers.LinearClamp, normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp,
+            aoView, Samplers.LinearClamp, shadowView, Samplers.LinearClamp)
         local DirParams = dirShader:blockType('Params')
         for i, light in ipairs(directional) do
             local p = pass:alloc(DirParams)
@@ -1340,7 +1352,7 @@ function RenderCoreSystem:deferredLighting()
     if #pointLights > 0 then
         local pointShader = Cache.Shader('fullscreen_ray', 'light/point')
         pass:setPipeline(Pipelines.get(pointShader, FullscreenAdditive))
-        pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp)
+        pass:setInputs(albedo, Samplers.LinearClamp, normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp)
         local PointLight = pointShader:blockType('PointLight')
         for _, light in ipairs(pointLights) do
             local renderPos = light.pos:relativeTo(eye)
@@ -1366,23 +1378,12 @@ function RenderCoreSystem:deferredLighting()
         if self.fogDetailTex then self.fogDetailTex.fresh = true end -- and the detail's
     end
 
-    -- The debug view's white (cleared in a pass of its own, so before the composite opens)
-    if LIGHT_VIEW and not self.whiteTex then
-        self.whiteTex = Tex2D.Create(1, 1, TexFormat.RGBA16F)
-        self.whiteTex:clear(1, 1, 1, 1)
-    end
-
-    -- 5. Composite: albedo * lighting, through the fog -> buffer1 (reuse as temp)
+    -- 5. Composite: the light passes' radiance, through the fog -> buffer1 (reuse as temp)
     pass = Renderer:beginPass(self:colorPassDesc('Lighting.composite', buffer1, 0, false))
     local compShader = Cache.Shader('fullscreen_ray', 'light/composite')
     pass:setPipeline(Pipelines.get(compShader, FullscreenState))
-    -- LTHEORY_LIGHT_VIEW=light shows the light gathered alone (white for every albedo), =albedo the
-    -- albedo alone (lit by white everywhere): for judging the lighting apart from the surfaces
     local albedoView, lightingView = buffer0:mipView(0), buffer2:mipView(0)
-    if LIGHT_VIEW then
-        if LIGHT_VIEW == 'light' then albedoView = self.whiteTex:view() end
-        if LIGHT_VIEW == 'albedo' then lightingView = self.whiteTex:view() end
-    end
+    if LIGHT_VIEW == 'albedo' then lightingView = albedoView end
     pass:setInputs(
         albedoView, Samplers.LinearClamp,         -- texAlbedo
         depth, Samplers.LinearClamp,              -- texDepth

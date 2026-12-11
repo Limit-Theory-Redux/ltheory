@@ -21,7 +21,7 @@ layout(std140) uniform Params {
     vec4 shadowF;            // xyz: along the light, toward the scene
     vec4 shadowCascades[3];  // x, y: centre along R, U; z: half extent; w: world units per texel
     vec4 shadowInfo;         // x: cascades (0: off), y: texels per cascade side, z: normal offset, w: depth bias (texels)
-    // The star's specular reflection per material (Diffuse, Metal, Ice, NoShade lanes; SpaceLightConfig
+    // The star's specular reflection per lit material (Diffuse, Metal, Ice, Paint lanes; SpaceLightConfig
     // `starSpecular`): its strength, and the surface's reflectance looking straight at it
     vec4 specular;
     vec4 specularF0;
@@ -72,6 +72,7 @@ vec3 planetshine(vec3 p, vec3 N, vec3 L) {
 }
 
 #group 3
+uniform sampler2D texAlbedo;    // what each surface scatters (its light is radiance: albedo times light)
 uniform sampler2D texNormalMat;
 uniform sampler2D texDepth;
 uniform sampler2D texAO;        // light/ssao: the share of the sky each point sees
@@ -149,8 +150,11 @@ void main () {
     if (spec > 0.0 && NdotL * vis > 0.0) {
       glint = spec * ggxSpecular(N, normalize(eye - p), L, clamp(rough, 0.04, 1.0), materialLane(specularF0, mat));
     }
-    // Planetshine is light from a large part of the sky: occluded like the ambient
-    light += tintedLight * ((NdotL + glint) * vis + planetshine(p, N, L) * ambientOcclusion(uv, depth));
+    // Planetshine is light from a large part of the sky: occluded like the ambient. The highlight is
+    // in the surface's specular colour (a metal's own, white off paint, rock and ice).
+    vec3 albedo = texture(texAlbedo, uv).xyz;
+    light += tintedLight * (albedo * (NdotL * vis + planetshine(p, N, L) * ambientOcclusion(uv, depth))
+      + specularColor(albedo, mat) * glint * vis);
   }
 
   outColor = vec4(light, 1.0);
