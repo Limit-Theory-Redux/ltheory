@@ -163,7 +163,7 @@ to `EconomySetup.equipAsteroid`).
 
 The rocks of a belt or ring that become entities near the player (`AsteroidFieldSystem`) are
 mineable (`ore.mineableBelts`): each holds its ore, as much as its size and richness give
-(`AsteroidFieldSystem.fullOf`: `ore.unitsPerRadius` per unit of radius), and grows back to full in
+(`AsteroidFieldSystem.fullOf`: `ore.unitsPerMetre` per metre of radius), and grows back to full in
 `ore.regrowSeconds` once mined. Such a rock carries a `FieldRock` (its field and its index in the
 field's data):
 

@@ -5,6 +5,7 @@ local Rendering = require("Modules.Rendering.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 local impactMesh
 local impactShader
@@ -63,7 +64,7 @@ local function render(entity, blendMode)
     local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
     m[12], m[13], m[14] = dx, dy, dz
     local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
-    local radius = light:getRadius() > 0 and light:getRadius() or 0.004
+    local radius = light:getRadius() > 0 and light:getRadius() or ScaleConfig:toGameUnits(40, "starSystem")
     local user = d.drawUser
     user[0], user[1], user[2], user[3] = cr, cg, cb, 1.0 -- color, alpha
     user[4] = math.max(radius * SIZE_PER_RADIUS, distance * MIN_ANGULAR_SIZE) -- half size
@@ -87,7 +88,7 @@ return function(seed, config)
         Physics.Transform(),
         Rendering.PointLight(
             config.color or Vec3f(1, 1, 1),
-            config.radius or 0.08,
+            config.radius or ScaleConfig:toGameUnits(800, "starSystem"),
             config.intensity or 1.5),
         Rendering.LightEffect(
             duration,

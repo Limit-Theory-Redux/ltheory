@@ -26,7 +26,7 @@ local function energyHullImpact(color)
         kind = "energy",
         color = color,
         intensity = 6.0,
-        radius = 0.0055, -- game units (55 m)
+        radius = metres(55),
         duration = 0.45,
     }
 end
@@ -36,7 +36,7 @@ local function kineticHullImpact(color)
         kind = "kinetic",
         color = color,
         intensity = 8.0,
-        radius = 0.004, -- game units (40 m)
+        radius = metres(40),
         duration = 0.28,
     }
 end
@@ -47,7 +47,7 @@ local function shieldImpact()
         -- Cyan-white arc: reads as energy dispersing over a barrier.
         color = Color(0.55, 1.4, 2.2, 1.0),
         intensity = 9.0,
-        radius = 0.009, -- game units (90 m)
+        radius = metres(90),
         duration = 0.55,
     }
 end
@@ -57,7 +57,7 @@ ProjectileDefinition {
     name = "Plasma Bolt",
     speed = speed(20000.0), -- 20 km/s
     lifetime = 4.0,
-    scale = 0.005,
+    scale = metres(50),
     visual = {
         kind = Enums.Weapon.Visual.Pulse,
         style = Enums.Weapon.ProjectileStyle.Plasma,
@@ -89,7 +89,7 @@ ProjectileDefinition {
     name = "Laser Bolt",
     speed = speed(30000.0), -- 30 km/s
     lifetime = 3.0,
-    scale = 0.00275,
+    scale = metres(27.5),
     archetype = "laser-bolt",
     shaderKey = "laserbolt",
     visual = {
@@ -123,7 +123,7 @@ ProjectileDefinition {
     name = "Flak Round",
     speed = speed(16000.0), -- 16 km/s: fast enough to catch fighters
     lifetime = 3.0,
-    scale = 0.0018,
+    scale = metres(18),
     visual = {
         kind = Enums.Weapon.Visual.Pulse,
         style = Enums.Weapon.ProjectileStyle.Tracer,
@@ -155,7 +155,7 @@ ProjectileDefinition {
     name = "Rail Slug",
     speed = speed(45000.0), -- 45 km/s hypervelocity slug
     lifetime = 3.0,
-    scale = 0.004,
+    scale = metres(40),
     archetype = "laser-bolt",
     shaderKey = "laserbolt",
     visual = {
@@ -195,7 +195,7 @@ ProjectileDefinition {
     name = "Cannon Shell",
     speed = speed(12000.0), -- 12 km/s
     lifetime = 2.6,
-    scale = 0.0015,
+    scale = metres(15),
     visual = {
         kind = Enums.Weapon.Visual.Pulse,
         style = Enums.Weapon.ProjectileStyle.Tracer,
@@ -229,7 +229,7 @@ ProjectileDefinition {
     name = "Ion Bolt",
     speed = speed(14000.0), -- 14 km/s
     lifetime = 3.2,
-    scale = 0.004,
+    scale = metres(40),
     shieldMultiplier = 3.0,
     hullMultiplier = 0.35,
     visual = {
@@ -265,7 +265,7 @@ ProjectileDefinition {
     name = "Swarm Missile",
     speed = speed(6000.0), -- 6 km/s off the rail
     lifetime = 6.0,
-    scale = 0.0025,
+    scale = metres(25),
     archetype = "missile",
     shaderKey = "missile",
     guidance = {
@@ -311,7 +311,7 @@ ProjectileDefinition {
     name = "Disruptor Wave",
     speed = speed(11000.0), -- 11 km/s
     lifetime = 3.4,
-    scale = 0.006,
+    scale = metres(60),
     shieldMultiplier = 1.4,
     visual = {
         kind = Enums.Weapon.Visual.Pulse,

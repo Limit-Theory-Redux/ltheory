@@ -37,12 +37,14 @@ Config.weapons.targetPriorityByRole = {
     },
 }
 
--- Volumetric death explosions, by the destroyed contact's size class (game
--- units; the impact effects are about 0.2-0.4). WeaponCombatSystem spawns
--- one where a Targetable contact dies.
+-- Volumetric death explosions, by the destroyed contact's size class: size and light reach in
+-- metres. WeaponCombatSystem spawns one where a Targetable contact dies.
+local function metres(m)
+    return require("Config.Gen.UniverseScaleConfig"):toGameUnits(m, "starSystem")
+end
 Config.weapons.deathExplosion = {
-    small   = { size = 0.30, duration = 1.6, lightIntensity = 5.0,  lightRadius = 0.35 },
-    medium  = { size = 0.55, duration = 2.0, lightIntensity = 8.0,  lightRadius = 0.55 },
-    large   = { size = 0.95, duration = 2.4, lightIntensity = 12.0, lightRadius = 0.80 },
-    capital = { size = 1.60, duration = 3.0, lightIntensity = 18.0, lightRadius = 1.20 },
+    small   = { size = metres(3000),  duration = 1.6, lightIntensity = 5.0,  lightRadius = metres(3500) },
+    medium  = { size = metres(5500),  duration = 2.0, lightIntensity = 8.0,  lightRadius = metres(5500) },
+    large   = { size = metres(9500),  duration = 2.4, lightIntensity = 12.0, lightRadius = metres(8000) },
+    capital = { size = metres(16000), duration = 3.0, lightIntensity = 18.0, lightRadius = metres(12000) },
 }
