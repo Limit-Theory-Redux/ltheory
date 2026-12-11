@@ -63,6 +63,24 @@ is a function of the time since the break (`DebrisFieldSystem:place`), so nothin
 a field is out of view and it is built again exactly where it would be. The field's middle follows
 its wreck's virtual body.
 
+The pieces hit the player's ship, and it pushes them aside (`DebrisContactSystem`,
+`Config.game.wreckDebris`):
+
+- **Hits**: every step, the ship's path is swept past each piece of the fields near it, against
+  where the piece's path has it, so a hit counts at any speed (at travel speed a body would pass
+  through a piece in one step). Above a closing speed, the piece's energy is damage: small and
+  capped (wreckage scrapes, it is not a weapon), to the shield first, with sparks. A blast's
+  shrapnel hits the same way, at a lower cap, and is gone in the hit.
+- **Pushing**: only the few pieces nearest the ship are in physics (`DebrisFieldSystem:loosen`), each
+  moving as its path had it, so the ship pushes them and they knock against it. A piece the ship
+  hits is knocked away along the hit. Past the reach, a piece is let go (`settle`): it drifts on
+  from where it was pushed to, as fast and turning as it was, slowing as the pieces do. Its path
+  starts there, so it is never pulled back to the one it had. A wreck's largest piece is its body
+  and is never pushed.
+- **Cost**: a field away from the ship costs one distance check a step, and a piece of a near
+  field one sweep. The bodies are the pieces' own, there are at most `bodies` of them, and nothing
+  is allocated per step. Only the player's ship has pieces round it.
+
 Bounded for a crowded system: at most `maxChunks` pieces are built at once (a field built past that
 gets its largest pieces), taken-down pieces wait in a pool for the next field of the same design
 (`maxPooled`), fields come and go with their wreck's presence (out of view past

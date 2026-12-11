@@ -18,7 +18,9 @@ local HullCutter = require("Shared.Generation.Hulls.HullCutter")
 ---view past that takes pieces back from the built fields farther from the camera, down to their
 ---largest piece; failing that it gets its largest pieces only), piece entities taken down wait in a pool for the next field of the
 ---same hull (`maxPooled`), and salvage takes a field's smallest pieces away first, as its scrap goes.
----Pieces are drawn bodies outside physics: they hit nothing. Moves them at PreRender.
+---Pieces are drawn bodies outside physics, moved at PreRender, except the few `DebrisContactSystem`
+---puts into it round the player's ship (`loosen`): those physics moves, until they are let go
+---(`settle`) and drift on from where they were pushed to.
 ---@class DebrisFieldSystem
 ---@overload fun(self: DebrisFieldSystem): DebrisFieldSystem class internal
 ---@overload fun(): DebrisFieldSystem class external
@@ -56,6 +58,8 @@ function DebrisFieldSystem:registerVars()
     ---@type table<Mesh, Entity[]> Piece entities taken down, by piece mesh
     self.pool = {}
     self.pooled = 0
+    ---@type table<Entity, table> The pieces in physics (`loosen`): each one's motion, by its entity
+    self.looseOf = {}
 end
 
 function DebrisFieldSystem:registerEvents()
@@ -125,6 +129,143 @@ local function middle(data)
     end
     local o, v, t = data.origin, data.velocity, data:getAge()
     return o.x + v.x * t, o.y + v.y * t, o.z + v.z * t
+end
+
+---How fast a field's middle moves (game units a second).
+---@param data DebrisFieldComponent
+---@return number x, number y, number z
+local function middleVelocity(data)
+    local wreck = data.wreckId and Registry:getEntityById(data.wreckId)
+    local virtual = wreck and Registry:hasEntity(wreck) and wreck:get(Presence.Components.VirtualBody)
+    local v = virtual and virtual:getVelocity() or data.velocity
+    return v.x, v.y, v.z
+end
+
+---The seconds since a piece's own path began (the break, or where it was let go, `settle`), and how
+---far out it has spread along that path and kicked round its tumble by now.
+---@return number tau, number out, number kicked
+local function pathTime(motion, t)
+    local tau = t - (motion.t0 or 0)
+    return tau, (1 - math.exp(-SPREAD_DRAG * tau)) / SPREAD_DRAG, KICK_S * (1 - math.exp(-tau / KICK_S))
+end
+
+---Where piece `i` of a built field is (world) and how fast it moves (game units a second), as its
+---own path has it: a piece in physics (`loosen`) is where its body is.
+---@param data DebrisFieldComponent
+---@param i integer
+---@return number x, number y, number z, number vx, number vy, number vz
+function DebrisFieldSystem:pieceMotion(data, i)
+    local motion = data.motions[i]
+    if not motion.ox then
+        local piece = data.pieces[i]
+        local o = data.rotation:mulV(Vec3f(piece.x * data.scale, piece.y * data.scale, piece.z * data.scale))
+        motion.ox, motion.oy, motion.oz = o.x, o.y, o.z
+    end
+    local mx, my, mz = middle(data)
+    local wx, wy, wz = middleVelocity(data)
+    local tau, out = pathTime(motion, data:getAge())
+    local slow = math.exp(-SPREAD_DRAG * tau)
+    return mx + motion.ox + motion.vx * out, my + motion.oy + motion.vy * out, mz + motion.oz + motion.vz * out,
+        wx + motion.vx * slow, wy + motion.vy * slow, wz + motion.vz * slow
+end
+
+---How far from its middle a field's pieces reach at most, along their paths (game units): cached
+---until a piece is let go on a new path.
+---@param data DebrisFieldComponent
+---@return number
+function DebrisFieldSystem:extentOf(data)
+    if data.extent then return data.extent end
+    local extent = 0
+    for i, motion in ipairs(data.motions) do
+        local piece = data.pieces[i]
+        local ox, oy, oz = motion.ox, motion.oy, motion.oz
+        if not ox then ox, oy, oz = piece.x * data.scale, piece.y * data.scale, piece.z * data.scale end
+        local o = math.sqrt(ox * ox + oy * oy + oz * oz)
+        local v = math.sqrt(motion.vx * motion.vx + motion.vy * motion.vy + motion.vz * motion.vz)
+        extent = math.max(extent, o + v / SPREAD_DRAG + data.scale)
+    end
+    data.extent = extent
+    return extent
+end
+
+---Puts piece `i` (not the largest: that is its wreck's body) of a built field into `world`, moving as
+---its path had it, `mass` heavy: from now physics moves it, and things push it.
+---@param data DebrisFieldComponent
+---@param i integer
+---@param world PhysicsWorld
+---@param mass number
+---@param cfg table `Config.game.wreckDebris`
+function DebrisFieldSystem:loosen(data, i, world, mass, cfg)
+    local chunk, motion = data.chunks[i], data.motions[i]
+    local rbc = i > 1 and chunk and not motion.loose and chunk:get(Physics.RigidBody)
+    local rb = rbc and rbc:getRigidBody()
+    if not rb then return end
+    local x, y, z, vx, vy, vz = self:pieceMotion(data, i)
+    local tau = pathTime(motion, data:getAge())
+    local turn = motion.spin + motion.kick * math.exp(-tau / KICK_S)
+    rb:setPos(Position(x, y, z))
+    rb:setMass(mass)
+    rb:setDrag(cfg.drag[1], cfg.drag[2])
+    rb:setRestitution(cfg.restitution)
+    world:addRigidBody(rb)
+    rb:setVelocity(Vec3f(vx, vy, vz), Vec3f(motion.ax * turn, motion.ay * turn, motion.az * turn))
+    motion.loose = world
+    self.looseOf[chunk] = motion
+end
+
+---Takes piece `i` of a field out of physics. With `keep`, it drifts on from where it is, as fast and
+---turning as it is, slowing as the pieces do (a path of its own from now); else it goes back to its path.
+---@param data DebrisFieldComponent
+---@param i integer
+---@param keep boolean
+function DebrisFieldSystem:settle(data, i, keep)
+    local chunk, motion = data.chunks[i], data.motions[i]
+    if not (chunk and motion and motion.loose) then return end
+    local rb = chunk:get(Physics.RigidBody):getRigidBody()
+    if keep then
+        local p, v, w = rb:getPos(), Vec3f(), Vec3f()
+        rb:getVelocity(v)
+        rb:getVelocityA(w)
+        local mx, my, mz = middle(data)
+        local wx, wy, wz = middleVelocity(data)
+        motion.ox, motion.oy, motion.oz = p.x - mx, p.y - my, p.z - mz
+        motion.vx, motion.vy, motion.vz = v.x - wx, v.y - wy, v.z - wz
+        motion.t0, motion.r0 = data:getAge(), rb:getRot()
+        local wl = math.sqrt(w.x * w.x + w.y * w.y + w.z * w.z)
+        if wl > 1e-9 then motion.ax, motion.ay, motion.az = w.x / wl, w.y / wl, w.z / wl end
+        motion.spin, motion.kick = wl, 0
+        data.extent = nil
+    end
+    self:unloose(chunk)
+end
+
+---Takes a piece's body out of physics (it is let go, or taken down).
+---@param chunk Entity
+function DebrisFieldSystem:unloose(chunk)
+    local motion = self.looseOf[chunk]
+    if not motion then return end
+    local rbc = Registry:hasEntity(chunk) and chunk:get(Physics.RigidBody)
+    if rbc then motion.loose:removeRigidBody(rbc:getRigidBody()) end
+    motion.loose, self.looseOf[chunk] = nil, nil
+end
+
+---Lets every piece in physics go, each drifting on from where it is (the player's ship is gone, or the
+---scene ends).
+function DebrisFieldSystem:settleAll()
+    for _, field in ipairs(self.fields) do
+        local data = Registry:hasEntity(field) and field:get(Salvage.DebrisField)
+        if data then
+            for i = 2, #data.chunks do self:settle(data, i, true) end
+        end
+    end
+    for chunk in pairs(self.looseOf) do self:unloose(chunk) end
+end
+
+---Where a field's middle is now (world).
+---@param data DebrisFieldComponent
+---@return number x, number y, number z
+function DebrisFieldSystem.middleOf(data)
+    return middle(data)
 end
 
 ---How many of a field's pieces are shown: its share left, at least its keel.
@@ -224,6 +365,7 @@ end
 
 ---@param chunk Entity
 function DebrisFieldSystem:release(chunk)
+    self:unloose(chunk)
     if not Registry:hasEntity(chunk) then return end
     local render = chunk:get(Rendering.Render)
     local meshes = render and render:getMeshes()
@@ -238,11 +380,13 @@ function DebrisFieldSystem:release(chunk)
     end
 end
 
----Takes a field's pieces down (they wait in the pool); the field stays.
+---Takes a field's pieces down (they wait in the pool); the field stays, its pieces in physics drifting
+---on from where they were pushed to.
 ---@param field Entity
 function DebrisFieldSystem:takeDown(field)
     local data = Registry:hasEntity(field) and field:get(Salvage.DebrisField)
     if not data then return end
+    for i = 2, #data.chunks do self:settle(data, i, true) end
     for _, chunk in ipairs(data.chunks) do self:release(chunk) end
     self.chunkCount = self.chunkCount - #data.chunks
     data.chunks = {}
@@ -286,35 +430,42 @@ local scratchPos, scratchRot = Position(0, 0, 0), Quat.Identity()
 function DebrisFieldSystem:place(data, limit)
     local t = data:getAge()
     local mx, my, mz = middle(data)
-    local out = (1 - math.exp(-SPREAD_DRAG * t)) / SPREAD_DRAG
-    local kicked = KICK_S * (1 - math.exp(-t / KICK_S))
+    -- The pieces' shared path from the break (a piece let go has its own, `settle`).
+    local out0 = (1 - math.exp(-SPREAD_DRAG * t)) / SPREAD_DRAG
+    local kicked0 = KICK_S * (1 - math.exp(-t / KICK_S))
     local rotation, scale = data.rotation, data.scale
     for i = 1, math.min(limit or #data.chunks, #data.chunks) do
         local chunk = data.chunks[i]
         local motion = data.motions[i]
-        -- Where the piece was on the hull, turned as the hull was, and its body: worked out once.
-        if not motion.ox then
-            local piece = data.pieces[i]
-            local o = rotation:mulV(Vec3f(piece.x * scale, piece.y * scale, piece.z * scale))
-            motion.ox, motion.oy, motion.oz = o.x, o.y, o.z
-        end
-        local rb = motion.body
-        if not rb or motion.bodyOf ~= chunk then
-            local rbc = chunk:get(Physics.RigidBody)
-            rb = rbc and rbc:getRigidBody()
-            motion.body, motion.bodyOf = rb, chunk
-        end
-        if rb then
-            scratchPos.x = mx + motion.ox + motion.vx * out
-            scratchPos.y = my + motion.oy + motion.vy * out
-            scratchPos.z = mz + motion.oz + motion.vz * out
-            rb:setPos(scratchPos)
-            -- Its tumble about its axis, then the hull's turn.
-            local half = (motion.spin * t + motion.kick * kicked) * 0.5
-            local sh = math.sin(half)
-            scratchRot.x, scratchRot.y, scratchRot.z, scratchRot.w = motion.ax * sh, motion.ay * sh, motion.az * sh, math.cos(half)
-            scratchRot:iMul(rotation)
-            rb:setRot(scratchRot)
+        -- A piece in physics is where its body is.
+        if not motion.loose then
+            local tau, out, kicked = t, out0, kicked0
+            if motion.t0 then tau, out, kicked = pathTime(motion, t) end
+            -- Where the piece was on the hull, turned as the hull was, and its body: worked out once.
+            if not motion.ox then
+                local piece = data.pieces[i]
+                local o = rotation:mulV(Vec3f(piece.x * scale, piece.y * scale, piece.z * scale))
+                motion.ox, motion.oy, motion.oz = o.x, o.y, o.z
+            end
+            local rb = motion.body
+            if not rb or motion.bodyOf ~= chunk then
+                local rbc = chunk:get(Physics.RigidBody)
+                rb = rbc and rbc:getRigidBody()
+                motion.body, motion.bodyOf = rb, chunk
+            end
+            if rb then
+                scratchPos.x = mx + motion.ox + motion.vx * out
+                scratchPos.y = my + motion.oy + motion.vy * out
+                scratchPos.z = mz + motion.oz + motion.vz * out
+                rb:setPos(scratchPos)
+                -- Its tumble about its axis, then the hull's turn (or its turn when it was let go).
+                local half = (motion.spin * tau + motion.kick * kicked) * 0.5
+                local sh = math.sin(half)
+                scratchRot.x, scratchRot.y, scratchRot.z, scratchRot.w =
+                    motion.ax * sh, motion.ay * sh, motion.az * sh, math.cos(half)
+                scratchRot:iMul(motion.r0 or rotation)
+                rb:setRot(scratchRot)
+            end
         end
     end
 end
