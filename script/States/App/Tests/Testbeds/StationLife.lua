@@ -4,8 +4,8 @@
 --   - it sits on its station's pivot (the station's body placed at its pivot);
 --   - between two samples it turned by the rate that pulls its gravity at its rim (`rateOf`), about the
 --     station's own axis, relative to the station;
--- and of the drones (`StationDroneSystem`) round the station in view: some are flying, all of them
--- near it.
+-- and of the drones (`StationDroneSystem`) round the station in view, except from far off: some are flying,
+-- none farther out than their arcs swing.
 --
 --   LTHEORY_STATION_VIEW=axis   (default) down the station's axis: the rings turn face-on
 --   LTHEORY_STATION_VIEW=side   across the axis
@@ -19,6 +19,7 @@
 local Registry            = require('Core.ECS.Registry')
 local PhysicsComponents   = require('Modules.Physics.Components')
 local ConstructComponents = require('Modules.Constructs.Components')
+local DockingComponents   = require('Modules.Docking.Components')
 local StationMotionSystem = require('Modules.Constructs.Systems.StationMotionSystem')
 local SimClock            = require('Shared.Helpers.SimClock')
 local Scenarios           = require('Config.Scenarios')
@@ -167,7 +168,8 @@ scenario.update = function(game, dt)
             end
         end
     end
-    if data.station and data.frames == SAMPLE_B then
+    -- From far off no drone flies (only the stations near the camera have them)
+    if data.station and data.frames == SAMPLE_B and VIEW ~= 'far' then
         local body = bodyOf(data.station)
         local p, radius = body:getPos(), body:getBoundingRadius()
         local flying, farthest = 0, 0
@@ -182,8 +184,17 @@ scenario.update = function(game, dt)
                 end
             end
         end
-        check(data, flying > 0 and farthest < 1.6, "drones flying round the station: %d, the farthest %.2f radii out",
-            flying, farthest)
+        -- No farther than the arcs swing: 1.12 times the farthest bay from the axis, at a bay's height
+        local reach, height = 0, 0
+        for _, port in ipairs(data.station:get(DockingComponents.DockingPorts):getPorts()) do
+            local a = port.approachRadii
+            reach = math.max(reach, math.sqrt(a.right * a.right + a.up * a.up))
+            height = math.max(height, math.abs(a.forward))
+        end
+        local limit = math.sqrt((reach * 1.12) ^ 2 + height * height) + 0.05
+        check(data, flying > 0 and farthest < limit,
+            "drones flying round the station: %d, the farthest %.2f radii out (the arcs reach %.2f)", flying, farthest,
+            limit)
     end
     if data.frames == LAST_FRAME and not data.reported then
         data.reported = true
