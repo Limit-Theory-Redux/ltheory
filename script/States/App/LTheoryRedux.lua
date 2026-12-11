@@ -55,6 +55,9 @@ local ScreenProjection         = require('Shared.Helpers.ScreenProjection')
 local EntityPosition           = require('Shared.Helpers.EntityPosition')
 local AsteroidFieldSystem      = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local AsteroidSpinSystem       = require('Modules.CelestialObjects.Systems.AsteroidSpinSystem')
+local StationMotionSystem      = require('Modules.Constructs.Systems.StationMotionSystem')
+-- Subscribes itself (PreRender): a station's drones near the camera
+require('Modules.Constructs.Systems.StationDroneSystem')
 local GeneralActions           = require('Input.ActionBindings.GeneralActions')
 local PhotoActions             = require('Input.ActionBindings.PhotoActions')
 local PhotoModeSystem          = require('Modules.Cameras.Systems.PhotoModeSystem')
@@ -539,7 +542,7 @@ function LimitTheoryRedux:endGame()
 
     -- What the game's systems made outside the scene: its cameras, the map's, the orders the
     -- navigation world left, the projects and formations of its factions, the player's missions, the
-    -- drawers of the plumes, jumps, sheaths and shots, and the storms.
+    -- drawers of the plumes, jumps, sheaths and shots, the storms, and the stations' moving parts and drones.
     if self.player then self.player:destroy() end
     self.player = nil
     if self.gameMap then self.gameMap:destroy() end
@@ -566,6 +569,8 @@ function LimitTheoryRedux:endGame()
     TravelSheathSystem:clear()
     ProjectileRenderSystem:clear()
     WeatherSystem:clear()
+    StationMotionSystem:clear()
+    require('Modules.Constructs.Systems.StationDroneSystem'):clear()
     self:sweepGame()
 end
 
@@ -1984,6 +1989,8 @@ function LimitTheoryRedux:onSim(data)
     AsteroidFieldSystem:updatePositions()
     AsteroidSpinSystem:update()
     SubscriberProfile:mark("asteroid positions", t) t = Engine:getTime()
+    StationMotionSystem:update()
+    SubscriberProfile:mark("station motion", t) t = Engine:getTime()
     GravityWellSystem:update(dt, self.world:getSolverSubsteps())
     SubscriberProfile:mark("gravity wells", t) t = Engine:getTime()
 

@@ -45,6 +45,8 @@
 #define TAG_INLAY 4.0
 #define TAG_ENGINE 5.0
 #define TAG_CUT 7.0
+// A light (a station's): 8 plus a twentieth per pattern, 0..9 (`navLight`).
+#define TAG_LIGHT 8.0
 
 #group 1
 layout(std140) uniform MaterialParams {
@@ -86,6 +88,26 @@ float hullFbm(vec3 p) {
   float sum = 0.0, amp = 0.5;
   for (int k = 0; k < 4; k++) { sum += amp * hullNoise(p); p = p * 2.03 + 17.0; amp *= 0.5; }
   return sum / 0.9375;
+}
+
+// A light's glow by its pattern (0..9), on the shaders' time: 0-5 steady in the hull's glow colour;
+// 6 a red beacon and 7 an amber one, each lit 0.6 s of every 2 s (7 a second later); 8 a white strobe,
+// a double flash every 1.5 s; 9 a steady green (a docking bay's guide). Unlit, a light keeps a glint of
+// its colour. Every period divides the hour the time wraps at.
+vec3 navLight(float pattern, vec3 glow) {
+  float t = shaderTime;
+  if (pattern < 5.5) return glow;
+  if (pattern < 7.5) {
+    float on = step(fract((t + (pattern - 6.0)) / 2.0), 0.3);
+    vec3 color = pattern < 6.5 ? vec3(6.0, 0.25, 0.15) : vec3(5.0, 2.2, 0.3);
+    return color * mix(0.04, 1.0, on);
+  }
+  if (pattern < 8.5) {
+    float p = fract(t / 1.5) * 1.5;
+    float on = step(p, 0.06) + step(0.2, p) * step(p, 0.26);
+    return vec3(12.0, 12.0, 13.0) * mix(0.03, 1.0, on);
+  }
+  return vec3(0.3, 4.0, 1.0);
 }
 
 void main() {
@@ -370,6 +392,11 @@ void main() {
   // Engines: the nozzles' faces looking back glow (a station's lights: all their faces).
   if (!burnt && abs(tag - TAG_ENGINE) < 0.5 && (station || Nm.z > 0.5)) {
     c = engine.xyz * engine.w;
+    material = Material_NoShade;
+  }
+  // Lights: all their faces glow, in the pattern their tag picks (`navLight`).
+  if (!burnt && abs(tag - TAG_LIGHT) < 0.5) {
+    c = navLight(floor((tag - TAG_LIGHT) * 20.0 + 0.5), engine.xyz * engine.w);
     material = Material_NoShade;
   }
 

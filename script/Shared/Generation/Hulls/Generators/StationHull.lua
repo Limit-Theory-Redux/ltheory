@@ -233,6 +233,21 @@ local function hardpoints(builder, decks, spireGirth, R, deckShape)
 end
 
 ---A docking pier from `root` out along angle `a` at height `z`, `len` long; marks its port.
+-- A cube of half-size `h` round x, y, z (a light).
+local function cube(builder, x, y, z, h)
+    builder:panel({ x - h, y, z, 0, h, h }, { x + h, y, z, 0, h, h })
+end
+
+-- The pattern of the `i`th of a row of lights: every `every`th a beacon, red and amber by turns.
+local function lightPattern(i, every)
+    if i % every ~= 0 then return HullBuilder.Light.Steady end
+    return (i / every) % 2 == 1 and HullBuilder.Light.Red or HullBuilder.Light.Amber
+end
+
+-- How far a pier's end reaches along the spire, in R: toward -z, toward +z, and to either side of it.
+local PIER_REACH = { truss = { 0.7, 0.7, 1.6 }, shard = { 1.7, 1.7, 1.0 }, stalk = { 1.3, 1.3, 1.1 },
+    bridge = { 3.8, 1.4, 1.3 } }
+
 local function pier(ctx, rootR, a, z, len)
     local builder, form, style, R, rng = ctx.builder, ctx.form, ctx.style, ctx.R, ctx.rng
     local c, s = math.cos(a), math.sin(a)
@@ -338,7 +353,12 @@ function StationHull:generate(seed, params)
     for _, side in ipairs({ -1, 1 }) do
         if not reactorEnds[side] then
             local e = side < 0 and zTop or zBot
-            needle(ctx, { 0, 0, e }, { 0, 0, side }, H * rng:getUniformRange(0.08, 0.12), R * 0.2)
+            local len = H * rng:getUniformRange(0.08, 0.12)
+            needle(ctx, { 0, 0, e }, { 0, 0, side }, len, R * 0.2)
+            -- A strobe on its tip
+            builder:tagged(builder.Tag.Light + HullBuilder.Light.Strobe, function()
+                cube(builder, 0, 0, e + side * len * 0.97, R * 0.06)
+            end)
             local small = rng:getInt(2, 4)
             local er = spireGirth(e) * 0.6
             for i = 1, small do
@@ -400,47 +420,102 @@ function StationHull:generate(seed, params)
         habitats[2] = { z = from + side * H * rng:getUniformRange(0.1, 0.16), r = ringR * rng:getUniformRange(0.55, 0.75),
             tr = tr * 0.8, th = th * 0.8 }
     end
+    -- Each ring turns on its spokes about the spire (a moving part: `StationMotionSystem` spins it):
+    -- how hard it pulls at its rim (g) and which way, from the seed (no draw of the station's own).
+    for k, hab in ipairs(habitats) do
+        local h = RNG.Create(seed + 7919 * k):getUniform()
+        hab.part = builder:part({ 0, 0, hab.z }, { 0, 0, 1 },
+            { kind = "ring", gravity = 0.3 + 0.7 * h, sign = h < 0.5 and 1 or -1 })
+    end
     for _, hab in ipairs(habitats) do
-        builder:tagged(builder.Tag.Body, function() ring(builder, hab.z, hab.r, hab.tr, hab.th, style.ringSides, style.lumpy, style.ringBevel, style.squareRing) end)
-        local inner = girthAt(hab.z) * 0.9
-        for i = 1, spokes do
-            local a = turn + (i - 1) / spokes * math.pi * 2
-            local c, s = math.cos(a), math.sin(a)
-            local a0, a1 = { c * inner, s * inner, hab.z }, { c * (hab.r - hab.tr * 0.8), s * (hab.r - hab.tr * 0.8), hab.z }
-            if style.lumpy then
-                sweep(builder, path(a0, a1, 6, { 0, 0, (i % 2 == 0 and 1 or -1) * hab.r * 0.12 }), R * 0.16, 8)
-            else
-                beam(builder, a0, a1, R * 0.12, R * 0.12)
-            end
-        end
-        if style.ringNeedles then
-            local n = spokes * rng:getInt(2, 4)
-            for i = 1, n do
-                local a = turn + (i - 0.5) / n * math.pi * 2
+        builder:inPart(hab.part, function()
+            builder:tagged(builder.Tag.Body, function() ring(builder, hab.z, hab.r, hab.tr, hab.th, style.ringSides, style.lumpy, style.ringBevel, style.squareRing) end)
+            -- Rooted well inside the hub, so a spoke turning past a deck's flat side never shows its end.
+            local inner = girthAt(hab.z) * 0.7
+            for i = 1, spokes do
+                local a = turn + (i - 1) / spokes * math.pi * 2
                 local c, s = math.cos(a), math.sin(a)
-                for _, side in ipairs({ -1, 1 }) do
-                    if rng:getUniform() < 0.7 then
-                        needle(ctx, { c * hab.r, s * hab.r, hab.z + side * hab.th * 0.8 }, { 0, 0, side },
-                            R * rng:getUniformRange(1.2, 3.0), R * 0.07)
+                local a0, a1 = { c * inner, s * inner, hab.z }, { c * (hab.r - hab.tr * 0.8), s * (hab.r - hab.tr * 0.8), hab.z }
+                if style.lumpy then
+                    sweep(builder, path(a0, a1, 6, { 0, 0, (i % 2 == 0 and 1 or -1) * hab.r * 0.12 }), R * 0.16, 8)
+                else
+                    beam(builder, a0, a1, R * 0.12, R * 0.12)
+                end
+            end
+            if style.ringNeedles then
+                local n = spokes * rng:getInt(2, 4)
+                for i = 1, n do
+                    local a = turn + (i - 0.5) / n * math.pi * 2
+                    local c, s = math.cos(a), math.sin(a)
+                    for _, side in ipairs({ -1, 1 }) do
+                        if rng:getUniform() < 0.7 then
+                            needle(ctx, { c * hab.r, s * hab.r, hab.z + side * hab.th * 0.8 }, { 0, 0, side },
+                                R * rng:getUniformRange(1.2, 3.0), R * 0.07)
+                        end
                     end
                 end
             end
+        end)
+    end
+    -- Docking piers between the spokes, out past the rings: each above or below every ring's plane, clear
+    -- of where the ring, its spokes and its needles turn (`ringReach`); how far a pier's end reaches
+    -- along the spire either way (`PIER_REACH`).
+    local function ringReach(hab)
+        return math.max(hab.th, hab.th * 0.9 + R * 0.6, style.ringNeedles and hab.th * 0.8 + R * 3.0 or 0) + R * 0.3
+    end
+    local function clearOfRings(z, side, lo, hi)
+        for _ = 1, #habitats + 1 do
+            local moved = false
+            for _, hab in ipairs(habitats) do
+                local reach = ringReach(hab)
+                if z + hi > hab.z - reach and z - lo < hab.z + reach then
+                    z = side > 0 and hab.z + reach + lo or hab.z - reach - hi
+                    moved = true
+                end
+            end
+            if not moved then break end
         end
+        return z
     end
-    -- Two bays on the main ring's rim.
-    for _, a in ipairs({ turn + math.pi / spokes, turn + math.pi / spokes + math.pi }) do
-        local c, s = math.cos(a), math.sin(a)
-        local d = ringR + tr + R * 0.4
-        builder:port(c * d, s * d, ringZ, c, s, 0)
-    end
-
-    -- Docking piers between the spokes, out past the ring.
     local piers = outpost and 1 or rng:getInt(1, 3)
+    -- The bays that were on the ring's rim before it turned: the first two of the station's ports (a
+    -- save holds a docked ship's port by its number), now beside the first piers' ends.
+    local firstPort = #builder.ports + 1
+    local sideBays = {}
     for i = 1, piers do
         local a = turn + math.pi / spokes * (i % 2 == 0 and 1 or 0) + (i - 1) / piers * math.pi * 2 + math.pi / (spokes * 2)
-        local zp = hubZ + (i % 2 == 0 and 1 or -1) * hubH * 0.3
-        pier(ctx, hubR * 0.9, a, zp, H * rng:getUniformRange(0.3, 0.42))
+        local side = i % 2 == 0 and 1 or -1
+        local len = H * rng:getUniformRange(0.3, 0.42)
+        local reach = PIER_REACH[style.pier] or PIER_REACH.truss
+        local lo, hi = reach[1] * R, reach[2] * R
+        if style.pier == "stalk" then
+            -- A stalk bows up or down by up to an eighth of its length
+            local bow = len * 0.12 + R * 0.5
+            lo, hi = math.max(lo, bow), math.max(hi, bow)
+        end
+        local zp = clearOfRings(hubZ + side * hubH * 0.3, side, lo, hi)
+        local rootR = girthAt(zp) * 0.9
+        pier(ctx, rootR, a, zp, len)
+        -- Beside the pier's end, either way round the station
+        local c, s = math.cos(a), math.sin(a)
+        local tipR, w = rootR + len, (reach[3] + 0.5) * R
+        for _, way in ipairs({ 1, -1 }) do
+            if #sideBays < 2 and (way == 1 or piers == 1) then
+                sideBays[#sideBays + 1] = { c * tipR - s * w * way, s * tipR + c * w * way, zp, -s * way, c * way, 0 }
+            end
+        end
     end
+    for k = #sideBays, 1, -1 do table.insert(builder.ports, firstPort, sideBays[k]) end
+    -- Green guides round every bay's mouth, on the structure just inside it
+    builder:tagged(builder.Tag.Light + HullBuilder.Light.Green, function()
+        for _, p in ipairs(builder.ports) do
+            local x, y, z = p[1] - p[4] * R * 0.8, p[2] - p[5] * R * 0.8, p[3] - p[6] * R * 0.8
+            local px, py = -p[5], p[4]
+            for _, o in ipairs({ { px, py, 0 }, { -px, -py, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) do
+                cube(builder, x + o[1] * R * 0.55, y + o[2] * R * 0.55, z + o[3] * R * 0.55, R * 0.04)
+            end
+        end
+    end)
 
     -- Structures hanging under the lowest deck.
     local hangers = outpost and 0 or rng:getInt(0, 3)
@@ -475,35 +550,38 @@ function StationHull:generate(seed, params)
                 return math.cos(a) * rr, math.sin(a) * rr, d.z + side * d.h * 0.95, side
             end)
         end
+        -- Steady, every fourth a red or amber beacon (they blink: the hull shader's `navLight`)
         local lights = math.floor(d.r / R * 4)
-        builder:tagged(builder.Tag.Engine, function()
-            for i = 1, lights do
-                local a = (i - 0.5) / lights * math.pi * 2
-                local rr = d.r * 0.88
+        for i = 1, lights do
+            local a = (i - 0.5) / lights * math.pi * 2
+            local rr = d.r * 0.88
+            builder:tagged(builder.Tag.Light + lightPattern(i, 4), function()
                 box(math.cos(a) * rr, math.sin(a) * rr, d.z + d.h * 1.0, R * 0.045, R * 0.045, R * 0.035)
-            end
-        end)
-    end
-    for _, hab in ipairs(habitats) do
-        for _, side in ipairs({ -1, 1 }) do
-            scatter(math.floor(hab.r / R * 3), function(a)
-                local rr = hab.r + rng:getUniformRange(-0.5, 0.5) * hab.tr
-                return math.cos(a) * rr, math.sin(a) * rr, hab.z + side * hab.th * 0.9, side
             end)
         end
-        local lights = math.floor(hab.r / R * 3)
-        builder:tagged(builder.Tag.Engine, function()
+    end
+    for _, hab in ipairs(habitats) do
+        builder:inPart(hab.part, function()
+            for _, side in ipairs({ -1, 1 }) do
+                scatter(math.floor(hab.r / R * 3), function(a)
+                    local rr = hab.r + rng:getUniformRange(-0.5, 0.5) * hab.tr
+                    return math.cos(a) * rr, math.sin(a) * rr, hab.z + side * hab.th * 0.9, side
+                end)
+            end
+            local lights = math.floor(hab.r / R * 3)
             for i = 1, lights do
                 local a = (i - 0.5) / lights * math.pi * 2
                 local rr = hab.r + hab.tr * 0.95
-                box(math.cos(a) * rr, math.sin(a) * rr, hab.z, R * 0.04, R * 0.04, R * 0.04)
+                builder:tagged(builder.Tag.Light + lightPattern(i, 3), function()
+                    box(math.cos(a) * rr, math.sin(a) * rr, hab.z, R * 0.04, R * 0.04, R * 0.04)
+                end)
+            end
+            if style.segment ~= "terrace" then
+                builder:tagged(builder.Tag.Inlay, function()
+                    ring(builder, hab.z - hab.th * 0.95, hab.r, hab.tr * 0.85, R * 0.03, style.ringSides, style.lumpy, style.ringBevel, style.squareRing)
+                end)
             end
         end)
-        if style.segment ~= "terrace" then
-            builder:tagged(builder.Tag.Inlay, function()
-                ring(builder, hab.z - hab.th * 0.95, hab.r, hab.tr * 0.85, R * 0.03, style.ringSides, style.lumpy, style.ringBevel, style.squareRing)
-            end)
-        end
     end
     scatter(math.floor(H / R * 3), function(a)
         local zz = rng:getUniformRange(zTop, zBot)
@@ -586,6 +664,23 @@ function StationHull:generate(seed, params)
         end)
     end
 
+    -- A radar on the top deck's face: a mast, and on it a bar that turns (a moving part at a steady rate).
+    -- On x = 0, where no pair of mounts stands (they're mirrored across it, kept apart from it).
+    if not outpost then
+        local top = decks[1]
+        for _, d in ipairs(decks) do if d.z < top.z then top = d end end
+        local z0 = top.z - top.h
+        local y = (spireGirth(z0) + top.r * 0.85) * 0.5
+        local z1 = z0 - R * 1.1
+        beam(builder, { 0, y, z0 }, { 0, y, z1 }, R * 0.08, R * 0.08)
+        builder:part({ 0, y, z1 }, { 0, 0, 1 }, { kind = "radar", rate = 0.6 }, function()
+            beam(builder, { -R * 0.7, y, z1 - R * 0.08 }, { R * 0.7, y, z1 - R * 0.08 }, R * 0.1, R * 0.32)
+            builder:tagged(builder.Tag.Light + HullBuilder.Light.Red, function()
+                cube(builder, 0, y, z1 - R * 0.3, R * 0.05)
+            end)
+        end)
+    end
+
     local spine = {}
     for _, p in ipairs(profile) do spine[#spine + 1] = { z = p[1], points = section(form, p[2], p[2]) } end
     HullParts:add(builder, spine, seed, params.parts)
@@ -597,7 +692,7 @@ function StationHull:generate(seed, params)
     -- Occlusion over a short reach only: a station sprawls, and a long one would darken its core.
     generator.aoReach = 0.025
     return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(), ports = builder:getPorts(),
-        generator = generator }
+        parts = builder:getParts(), generator = generator }
 end
 
 return StationHull()

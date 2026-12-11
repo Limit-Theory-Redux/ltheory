@@ -2,6 +2,7 @@ local Registry           = require("Core.ECS.Registry")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local QuickProfiler      = require("Shared.Tools.QuickProfiler")
 local CameraManager      = require("Modules.Cameras.Managers.CameraManager")
+local SimClock           = require("Shared.Helpers.SimClock")
 local RenderComp         = require("Modules.Rendering.Components").Render
 local PointLightSystem   = require("Modules.Rendering.Systems.PointLightSystem")
 local LightManager       = require("Modules.Rendering.Managers.LightManager")
@@ -488,6 +489,9 @@ function RenderCoreSystem:render(data)
     -- The haze's strength the shaders read (Settings > Graphics > Space Haze)
     local haze = self.spaceHazeOverride or tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
     Renderer:setSpaceHaze(Math.Clamp(haze, 0, 2))
+    -- The time the shaders animate by (a station's blinking lights): simulated, so it stands still while
+    -- paused; wrapped every hour for float precision (every pattern's period divides it).
+    Renderer:setShaderTime(SimClock:now() % 3600)
 
     -- Refresh the generic ECS light snapshot once per frame. All render passes
     -- (including reusable diagnostics) consume this same snapshot.
