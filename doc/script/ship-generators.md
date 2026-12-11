@@ -95,6 +95,10 @@ from the hull builder's lofts:
 - **Sharing.** One mesh is built for each look and form, and every turret shares it. Its base ring and
   its seat on the hull are the same for every look. Its muzzles are `muzzleReach` ahead, where its
   flashes burst.
+- **Built ahead.** A look takes a few milliseconds to build, so `TurretLooks:warm` builds them all in a
+  `FrameScheduler` task from startup, within the scheduler's budget, before any ship flies.
+- **Occlusion.** Each vertex's occlusion is shaded from the way it faces and its height above the ring,
+  not baked with `Mesh:computeAO`, which waits on the GPU for a frame.
 - **Checks.** `Tests/Constructs/TurretLooksTest` checks every look in every form. To see them all,
   run `LTHEORY_ARSENAL_SHOW=turrets Testbeds/Arsenal`.
 

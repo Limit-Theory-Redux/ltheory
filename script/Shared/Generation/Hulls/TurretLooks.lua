@@ -4,12 +4,16 @@
 -- it fires and as made by those who made its hull. A look's mesh is in the space its mount scales:
 -- about -1 to 1 across, forward -z, up +y, its base ring's middle `SEAT` below its origin, its muzzles
 -- `muzzleReach` ahead of it. One mesh a look and form, shared by every turret.
+-- Its occlusion is shaded from each vertex's way and height, not baked: a bake (`Mesh:computeAO`) waits
+-- on the GPU for a frame, a stall wherever a new look first spawns. Built, a look still takes a few
+-- milliseconds: they are all built ahead (`warm`), within the scheduler's budget, in a task from when
+-- this is first loaded (at the menu, before any ship flies).
 -- Design: doc/script/ship-generators.md
 
 local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
 local HullShapes = require("Shared.Generation.Hulls.HullShapes")
 local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
-local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 local Type = Enums.Weapon.Type
 local Tag = HullBuilder.Tag
@@ -132,6 +136,8 @@ local function parts(builder, form)
             rings[#rings + 1] = { z = p[3], points = points }
         end
         builder:loft(rings, true)
+        -- Built ahead (`warm`), the frame goes on between parts.
+        FrameScheduler:checkpoint()
     end
 
     ---A rod from `a` to `b` ({x, y, z}), `r0` across at `a` and `r1` at `b`, in `steps` lengths.
@@ -318,7 +324,7 @@ end
 
 ---A look's mesh in a form, built once and shared: its base and its weapon, shaded by its occlusion
 ---(`uv.x`, which the hull's metal shades it by), its plating untagged and its emitters in the accent
----(`uv.y`, `HullBuilder.Tag`).
+---(`uv.y`, `HullBuilder.Tag`). Built here if `warm` has not built it yet.
 ---@param look string
 ---@param form string
 ---@return Mesh
@@ -328,17 +334,53 @@ function TurretLooks:mesh(look, form)
     local key = look .. "/" .. form
     local mesh = self.meshes[key]
     if mesh then return mesh end
-    local builder = HullBuilder()
-    local P = parts(builder, form)
-    base(P, form)
-    LOOKS[look].build(P)
-    -- Kept where it was built: the origin the turret turns about, at the scale its mount sets.
-    local far = 0
-    for _, v in ipairs(builder.vertices) do far = math.max(far, v[1] * v[1] + v[2] * v[2] + v[3] * v[3]) end
-    mesh = builder:finish(math.sqrt(far), true, FORM_OF[form].smooth, { x = 0, y = 0, z = 0 })
-    GenUtil.ComputeAO(mesh, 0.5 * mesh:getRadius())
+    mesh = self:build(look, form)
     self.meshes[key] = mesh
     return mesh
 end
 
-return TurretLooks()
+---Builds every look in every form ahead, in a task (`FrameScheduler`): its budget of each frame. Once;
+---the task it runs in.
+---@return FrameTask
+function TurretLooks:warm()
+    if self.warming then return self.warming end
+    self.warming = FrameScheduler:spawn("turret looks", function()
+        for _, look in ipairs(self:looks()) do
+            for _, form in ipairs(TurretLooks.FORMS) do
+                self:mesh(look, form)
+                FrameScheduler:checkpoint()
+            end
+        end
+    end)
+    return self.warming
+end
+
+---A look's mesh in a form, newly built.
+---@param look string
+---@param form string
+---@return Mesh
+function TurretLooks:build(look, form)
+    local builder = HullBuilder()
+    local P = parts(builder, form)
+    base(P, form)
+    LOOKS[look].build(P)
+    FrameScheduler:checkpoint()
+    -- Kept where it was built: the origin the turret turns about, at the scale its mount sets.
+    local far = 0
+    for _, v in ipairs(builder.vertices) do far = math.max(far, v[1] * v[1] + v[2] * v[2] + v[3] * v[3]) end
+    local mesh = builder:finish(math.sqrt(far), true, FORM_OF[form].smooth, { x = 0, y = 0, z = 0 })
+    -- Its occlusion (`uv.x`, which the hull's metal shades it by): the sky's share its way sees, half
+    -- for a face looking down, and darker low on its ring, where it meets the hull.
+    local foot, ring = -TurretLooks.SEAT - 0.18, 0.36
+    for i = 0, mesh:getVertexCount() - 1 do
+        local v = mesh:getVertex(i)
+        local sky = 0.75 + 0.25 * v.ny
+        local low = math.min(math.max((v.py - foot) / ring, 0), 1)
+        v.uvx = sky * (0.55 + 0.45 * low)
+    end
+    return mesh
+end
+
+local looks = TurretLooks()
+looks:warm()
+return looks
