@@ -53,6 +53,10 @@ local EconomyAgentComponent = Subclass("EconomyAgentComponent", Component, funct
     ---@type integer|nil The project its owner assigned it to: while that project is open, its captain
     ---takes the project's contracts only (`JobPlanner`), whatever the standing orders
     self.projectId = nil
+    ---@type integer|nil Its turn among the agents `EconomyAgentSystem` steps in turn
+    self.stepSlot = nil
+    ---@type number|nil When it was last stepped, in simulated seconds
+    self.steppedAt = nil
 end)
 
 ---@return string kind

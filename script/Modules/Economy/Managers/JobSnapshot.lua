@@ -17,6 +17,7 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local People = require("Modules.People.Components")
 local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local contractFaction
 
 -- Design: doc/script/economy.md
@@ -99,7 +100,8 @@ local function placeOf(entity)
     }
 end
 
----The snapshot for the captains of `ships`.
+---The snapshot for the captains of `ships`. Run as a `FrameScheduler` task it yields between its
+---parts, so it may span frames: what is gone by the time it gets there is left out.
 ---@param ships { ship: Entity, agent: EconomyAgentComponent }[]
 ---@param board JobBoardSystem
 ---@param claims table<string, number> The agents' claims now
@@ -127,6 +129,7 @@ function JobSnapshot.build(ships, board, claims, params)
         if rbCmp and rbCmp:getRigidBody() then addStation(entity) end
     end
     s.stations = stations
+    FrameScheduler:checkpoint()
 
     local items, masses = {}, {}
     local function addItem(itemId)
@@ -146,6 +149,7 @@ function JobSnapshot.build(ships, board, claims, params)
         end
     end
     s.bids = bids
+    FrameScheduler:checkpoint()
 
     local trades = {}
     for _, offer in ipairs(board:getTrades()) do
@@ -162,6 +166,7 @@ function JobSnapshot.build(ships, board, claims, params)
         end
     end
     s.trades = trades
+    FrameScheduler:checkpoint()
 
     local mining, rocks, seenRock = {}, {}, {}
     for _, offer in ipairs(board:getMining()) do
@@ -198,6 +203,7 @@ function JobSnapshot.build(ships, board, claims, params)
         end
     end
     s.mining, s.rocks, s.salvage = mining, rocks, salvage
+    FrameScheduler:checkpoint()
 
     local patrols = {}
     for _, offer in ipairs(board:getPatrols()) do
@@ -209,6 +215,7 @@ function JobSnapshot.build(ships, board, claims, params)
         end
     end
     s.patrols = patrols
+    FrameScheduler:checkpoint()
 
     -- Security beyond the stations: each hotspot a place among the rocks, at its centre.
     local sweeps = {}
@@ -241,6 +248,7 @@ function JobSnapshot.build(ships, board, claims, params)
         end
     end
     s.sweeps = sweeps
+    FrameScheduler:checkpoint()
 
     -- The danger hotspots, which captains weigh along their routes.
     local danger = {}
@@ -274,12 +282,19 @@ function JobSnapshot.build(ships, board, claims, params)
         end
     end
     s.hostile, s.marauders, s.victims = hostile, marauders, victims
+    FrameScheduler:checkpoint()
 
     -- The thinking captains' ships.
     local agents, cargo, badRocks = {}, {}, {}
     local driveOn = Config.game.autoPilot.enableTravelDrive ~= false
-    for index, entry in ipairs(ships) do
+    -- A ship gone (or without a hold) since the list was made, while the snapshot waited between
+    -- frames, is left out; `index` counts the ships in it.
+    local index = 0
+    for _, entry in ipairs(ships) do
+        FrameScheduler:checkpoint()
         local ship, agent = entry.ship, entry.agent
+        if not (Registry:hasEntity(ship) and ship:get(Economy.Inventory)) then goto nextShip end
+        index = index + 1
         local pos = EntityPosition.Get(ship)
         local profile = FlightProfile.ProfileOf(ship)
         local inventory = ship:get(Economy.Inventory)
@@ -312,6 +327,7 @@ function JobSnapshot.build(ships, board, claims, params)
         for rockId, untilTime in pairs(agent.badRocks or {}) do
             push(badRocks, L.BadRock, { Agent = index, Rock = rockId, Until = untilTime })
         end
+        ::nextShip::
     end
     s.agents, s.cargo, s.badRocks, s.itemMasses = agents, cargo, badRocks, masses
     return s
