@@ -6,7 +6,8 @@
 -- with the lead half done (its roles, steps, the tracked mission and the offered wreck come back);
 -- docking at the buyer and selling there complete it. The same wreck offers no second lead; notices
 -- wait while the player is in a fight; a lead whose wreck is removed goes cold; a dropped one is
--- dropped. The tutorials are off. Logs each failed check and ends with a failure exit code.
+-- dropped. Only the test's source offers missions. Logs each failed check and ends with a failure
+-- exit code.
 --
 --   LTHEORY_MISSIONS_SEED   the universe seed (default 7)
 
@@ -170,6 +171,11 @@ function MissionsTest:onInit()
     -- The test takes the notices off the queue itself: the HUD's cards leave them.
     require('Modules.UI.Systems.MissionRenderSystem').drawCards = function() end
     register()
+    -- Only the test's own source: the game's (discoveries, wrecks, contracts) would offer missions of
+    -- their own with the system found and the wreck examined, ahead of the test's lead.
+    for name in pairs(MissionSources.sources) do
+        if name ~= "TestWrecks" then MissionSources.sources[name] = nil end
+    end
     self.pacing = SimPacing(TIME_SCALE)
     self.pacing:start()
     Game.onInit(self)
