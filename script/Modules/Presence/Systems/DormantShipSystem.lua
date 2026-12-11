@@ -1,6 +1,7 @@
 local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
+local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PhysicsComponents = require("Modules.Physics.Components")
@@ -36,7 +37,7 @@ local STASHED = {
 ---unless it is fighting (`CombatAgent`), someone's target or ward, or gliding in or out of a port. It
 ---comes back where it is when the camera comes within `wakeRange`, or when a raider picks it as prey or
 ---an escort takes it as its ward (`wake`); its order then flies on from there. At most `maxPerCheck`
----ships go virtual a check (every `checkS`). A virtual ship is stepped every `stepEvery` frames, by
+---ships go virtual a check (every `checkS`, its parts over several frames: `checkStep`). A virtual ship is stepped every `stepEvery` frames, by
 ---the time since its last step (in turn, by its id, so each frame steps a share of them): it is far
 ---from the camera and not drawn, so its moves need not be smooth. Runs at PreSim.
 ---@class DormantShipSystem
@@ -52,6 +53,10 @@ function DormantShipSystem:registerVars()
     self.checkS = 1
     self.untilCheck = 0
     self.maxPerCheck = 100
+    -- The check's sleepers go virtual at most this many a frame (`checkStep`).
+    self.sleepsPerFrame = 25
+    -- The check under way (`checkStep`), nil between checks.
+    self.checking = nil
     -- A virtual ship is stepped every this many frames, by the time since its last step.
     self.stepEvery = 4
     self.frame = 0
@@ -83,6 +88,7 @@ end
 
 ---Wakes every dormant ship and forgets the scene (before it is torn down).
 function DormantShipSystem:clear()
+    self.checking = nil
     local dormant = {}
     for ship in Registry:view(PresenceComponents.Dormant) do dormant[#dormant + 1] = ship end
     for _, ship in ipairs(dormant) do self:wake(ship) end
@@ -98,6 +104,7 @@ function DormantShipSystem:onPreSim(e)
     local every = self.stepEvery
     self.frame = self.frame + 1
     local turn = self.frame % every
+    local t = Engine:getTime()
     for ship, dormant in Registry:view(PresenceComponents.Dormant) do
         local due = (dormant.stepDt or 0) + dt
         if ship.id % every == turn then
@@ -108,10 +115,13 @@ function DormantShipSystem:onPreSim(e)
             dormant.stepDt = due
         end
     end
+    SubscriberProfile:mark("dormant: step", t)
     self.untilCheck = self.untilCheck - dt
-    if self.untilCheck <= 0 then
-        self.untilCheck = self.checkS
-        self:check()
+    if self.checking or self.untilCheck <= 0 then
+        if not self.checking then self.untilCheck = self.checkS end
+        t = Engine:getTime()
+        self:checkStep()
+        SubscriberProfile:mark("dormant: check", t)
     end
     self.profiler:stop()
 end
@@ -172,30 +182,84 @@ local function virtualizable(ship, targeted)
     return ship:get(ConstructComponents.ControlInput) ~= nil
 end
 
----Puts ships to sleep and wakes those the camera comes near.
-function DormantShipSystem:check()
+---Puts ships to sleep and wakes those the camera comes near, a part a frame (`checkPhases`), so no
+---frame has the whole of it: which ships fight or are followed, which virtual ones wake, which may
+---sleep; then the waking come back, and the sleepers go virtual `sleepsPerFrame` a frame. A ship is
+---tested again as it goes to sleep, as frames have passed since it was chosen. Returns whether the
+---check is done.
+---@return boolean
+function DormantShipSystem:checkStep()
+    local c = self.checking
+    if not c then
+        c = { phase = 1, eye = observer(), targeted = {}, economic = {}, waking = {}, sleepers = {}, slept = 0 }
+        self.checking = c
+    end
+    local phase = c.phase
+    c.phase = phase + 1
+    local t = Engine:getTime()
+    if phase == 1 then
+        self:collectTargeted(c)
+        SubscriberProfile:mark("dormant check: fights and followed", t)
+    elseif phase == 2 then
+        self:collectWaking(c)
+        SubscriberProfile:mark("dormant check: waking", t)
+    elseif phase == 3 then
+        self:collectSleepers(c)
+        SubscriberProfile:mark("dormant check: sleepers", t)
+    elseif phase == 4 then
+        for _, ship in ipairs(c.waking) do
+            if Registry:hasEntity(ship) then self:wake(ship) end
+        end
+        SubscriberProfile:mark("dormant check: wake", t)
+    else
+        local sleepers, n = c.sleepers, 0
+        while c.slept < #sleepers and n < self.sleepsPerFrame do
+            c.slept = c.slept + 1
+            local ship = sleepers[c.slept]
+            if Registry:hasEntity(ship) and not ship:get(PresenceComponents.Dormant)
+                and virtualizable(ship, c.targeted) then
+                self:sleep(ship)
+                n = n + 1
+            end
+        end
+        SubscriberProfile:mark("dormant check: sleep", t)
+        if c.slept < #sleepers then
+            c.phase = phase
+            return false
+        end
+        self.checking = nil
+        return true
+    end
+    return false
+end
+
+---Whether a ship is within `range` of the eye (never, with no eye).
+local function within(ship, eye, range)
+    local body = bodyOf(ship)
+    return eye ~= nil and body ~= nil and distance(body:getPos(), eye) <= range
+end
+
+---The economic ships (captains' posts), and the ships that must stay in the scene: in a fight the
+---camera is near, or followed or circled by a ship in it.
+---@param c table the check under way
+function DormantShipSystem:collectTargeted(c)
     local PeopleManager = require("Modules.People.Managers.PeopleManager")
-    local eye = observer()
-    local sleepers, waking = {}, {}
-    local targeted = {}
+    local eye, targeted, economic = c.eye, c.targeted, c.economic
     -- The ships that may go virtual: economic ships (their captains' posts).
-    local economic = {}
     for commander in Registry:view(Economy.EconomyAgent) do
         local ship = PeopleManager:postOf(commander)
         if ship then economic[ship.id] = true end
-    end
-    local function near(ship)
-        local body = bodyOf(ship)
-        return eye ~= nil and body ~= nil and distance(body:getPos(), eye) <= self.sleepRange
     end
     -- A fighting ship and its target or ward are decided together, so neither flips in and out of
     -- the scene: both are in the scene while either is near the camera; else both may be virtual
     -- (their fight goes by rates). A ship that can't be virtual (a station, the player's) keeps one
     -- that fights it in the scene.
+    local range = self.sleepRange
     for attacker, combat in Registry:iterEntities(require("Modules.Factions.Components").CombatAgent) do
-        for _, id in ipairs({ combat.target or false, combat.ward or false }) do
+        for k = 1, 2 do
+            local id = k == 1 and combat.target or combat.ward
             local other = id and Registry:getEntityById(id)
-            if other and (near(attacker) or near(other) or not economic[id]) then
+            if other and (not economic[id] or within(attacker, eye, range) or within(other, eye, range)) then
                 targeted[attacker.id], targeted[id] = true, true
             end
         end
@@ -214,13 +278,24 @@ function DormantShipSystem:check()
             end
         end
     end
+end
+
+---The virtual ships to wake: targeted, flying an order a virtual ship doesn't, or near the camera.
+---@param c table the check under way
+function DormantShipSystem:collectWaking(c)
+    local waking, targeted, eye = c.waking, c.targeted, c.eye
     for ship in Registry:view(PresenceComponents.Dormant) do
-        local body = bodyOf(ship)
-        if targeted[ship.id] or not fliesVirtual(ship)
-            or (eye and body and distance(body:getPos(), eye) <= self.wakeRange) then
+        if targeted[ship.id] or not fliesVirtual(ship) or within(ship, eye, self.wakeRange) then
             waking[#waking + 1] = ship
         end
     end
+end
+
+---Up to `maxPerCheck` ships to put to sleep: economic, awake, virtualizable, far from the camera.
+---@param c table the check under way
+function DormantShipSystem:collectSleepers(c)
+    local PeopleManager = require("Modules.People.Managers.PeopleManager")
+    local sleepers, targeted, eye = c.sleepers, c.targeted, c.eye
     for commander in Registry:view(Economy.EconomyAgent) do
         if #sleepers >= self.maxPerCheck then break end
         local ship = PeopleManager:postOf(commander)
@@ -229,8 +304,6 @@ function DormantShipSystem:check()
             if body and (not eye or distance(body:getPos(), eye) > self.sleepRange) then sleepers[#sleepers + 1] = ship end
         end
     end
-    for _, ship in ipairs(waking) do self:wake(ship) end
-    for _, ship in ipairs(sleepers) do self:sleep(ship) end
 end
 
 ---The station nearest a point, with a body.
@@ -347,6 +420,39 @@ function DormantShipSystem:legJumps(ship, length)
     return length > PlanFlight.driveMinLength(ConstructComponents.FlightProfile.ProfileOf(ship))
 end
 
+-- A virtual ship's goal is worked out again after this long on its leg (seconds), and every step once
+-- it is within `GOAL_NEAR_STEPS` steps of it: far out it only drifts with its target's orbit.
+local GOAL_REFRESH_S, GOAL_NEAR_STEPS = 1, 4
+-- Its body is turned to its heading only when that has turned by more than this (the cosine, about a
+-- degree): nobody sees a virtual ship, and a straight leg is one turn.
+local TURN_COS = 0.9998
+
+---Sets a virtual ship's velocity (kept on its component, given to its body when it wakes), in place.
+---@param dormant DormantComponent
+local function setVelocity(dormant, x, y, z)
+    local v = dormant.velocity
+    if v then
+        v.x, v.y, v.z = x, y, z
+    else
+        dormant.velocity = Vec3f(x, y, z)
+    end
+end
+
+---Turns a virtual ship's body to the unit heading (nx, ny, nz), if it has turned enough since the last.
+---@param dormant DormantComponent
+---@param body RigidBody
+local function face(dormant, body, nx, ny, nz)
+    local f = dormant.facing
+    if f and f.x * nx + f.y * ny + f.z * nz > TURN_COS then return end
+    if f then
+        f.x, f.y, f.z = nx, ny, nz
+    else
+        f = Vec3f(nx, ny, nz)
+        dormant.facing = f
+    end
+    body:setRot(Quat.FromLook(f, Vec3f(0, 1, 0)))
+end
+
 ---Moves a virtual ship for `dt`: along its head order (a MoveTo) toward the order's goal, done on
 ---arrival; with no order, with the station it waits by.
 ---@param ship Entity
@@ -383,7 +489,12 @@ function DormantShipSystem:move(ship, dormant, dt)
         return
     end
     dormant.anchorId, dormant.offset = nil, nil
-    local goal = require("Shared.Helpers.OrderHandlers")[Enums.NavOrderKind.MoveTo].goal(spec, ship)
+    local goal = dormant.goal
+    dormant.goalAge = (dormant.goalAge or 0) + dt
+    if not goal or dormant.orderId ~= order.id or dormant.goalNear or dormant.goalAge >= GOAL_REFRESH_S then
+        goal = require("Shared.Helpers.OrderHandlers")[Enums.NavOrderKind.MoveTo].goal(spec, ship)
+        dormant.goal, dormant.goalAge = goal, 0
+    end
     if not goal then return end
     local p, t = body:getPos(), goal.targetPos
     local dx, dy, dz = t.x - p.x, t.y - p.y, t.z - p.z
@@ -404,11 +515,12 @@ function DormantShipSystem:move(ship, dormant, dt)
         end
     end
     local step = dormant.speed * dt
+    dormant.goalNear = left <= GOAL_NEAR_STEPS * step + (goal.arrivalRadius or 0)
     if left <= step + (goal.arrivalRadius or 0) then
         local stop = math.max(0, d - math.max(left, 0))
         dormant.position = Position(t.x - nx * stop, t.y - ny * stop, t.z - nz * stop)
         body:setPos(dormant.position)
-        dormant.orderId, dormant.velocity = nil, nil
+        dormant.orderId, dormant.velocity, dormant.goal, dormant.goalNear = nil, nil, nil, nil
         if dormant.jumped then
             dormant.jumped = false
             JumpEvents:report(JumpEvents.Arrive, ship, dormant.position, Vec3f(nx, ny, nz), true)
@@ -418,8 +530,8 @@ function DormantShipSystem:move(ship, dormant, dt)
     end
     dormant.position = Position(p.x + nx * step, p.y + ny * step, p.z + nz * step)
     body:setPos(dormant.position)
-    dormant.velocity = Vec3f(nx * dormant.speed, ny * dormant.speed, nz * dormant.speed)
-    if d > 1e-9 then body:setRot(Quat.FromLook(Vec3f(nx, ny, nz), Vec3f(0, 1, 0))) end
+    setVelocity(dormant, nx * dormant.speed, ny * dormant.speed, nz * dormant.speed)
+    if d > 1e-9 then face(dormant, body, nx, ny, nz) end
 end
 
 ---Moves a virtual ship along a Follow order (toward its leader, `followGap` short of it, closing at
@@ -479,8 +591,8 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body, dt)
     local nx, ny, nz = dx / d, dy / d, dz / d
     dormant.position = Position(p.x + nx * step, p.y + ny * step, p.z + nz * step)
     body:setPos(dormant.position)
-    dormant.velocity = Vec3f(nx * speed, ny * speed, nz * speed)
-    body:setRot(Quat.FromLook(Vec3f(nx, ny, nz), Vec3f(0, 1, 0)))
+    setVelocity(dormant, nx * speed, ny * speed, nz * speed)
+    face(dormant, body, nx, ny, nz)
 end
 
 ---A virtual armed ship fights its target by rates: while the target is hostile, armed (a raid's prey

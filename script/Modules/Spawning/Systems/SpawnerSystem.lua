@@ -623,27 +623,66 @@ function SpawnerSystem:onPostSim(data)
     self:upkeepFleets()
 end
 
+-- The ships looked over for a destroyed hull each frame: a share of them, in turn, at least this many.
+local WRECK_SCAN_SHARE, WRECK_SCAN_MIN = 8, 32
+
 ---Takes the ships whose hull was destroyed out of the scene, `wreckS` after it was: their jobs end
 ---(a fight, an economic job, a docking), their weapons and construct are destroyed, and they leave
----the spawner's ships.
+---the spawner's ships. The ships are looked over in turn (a wreck is kept seconds anyway); only the
+---wrecks found are timed every frame.
 ---@param dt number
 function SpawnerSystem:removeWrecks(dt)
-    local kept, removed = {}, false
-    for _, ship in ipairs(self.agents) do
-        local entity = ship.entity
-        local alive = Registry:hasEntity(entity)
-        local health = alive and entity:get(CoreComponents.Health)
-        if alive and health and health:isDestroyed() then
-            ship.wreckFor = (ship.wreckFor or 0) + dt
-            -- Not before its death is over (its last seconds and final blast, `DestructionSystem`).
-            if ship.wreckFor >= self.wreckS and not DestructionSystem:isDying(entity) then
-                self:removeShip(ship)
-                alive = false
+    local agents, wrecks = self.agents, self.wrecks
+    if not wrecks then
+        wrecks = {}
+        self.wrecks = wrecks
+    end
+    local n, gone = #agents, false
+    if n > 0 then
+        local scan = self.wreckScan or 0
+        for _ = 1, math.min(n, math.max(WRECK_SCAN_MIN, math.ceil(n / WRECK_SCAN_SHARE))) do
+            scan = scan % n + 1
+            local ship = agents[scan]
+            local entity = ship.entity
+            if not Registry:hasEntity(entity) then
+                ship.gone, gone = true, true
+            elseif not ship.wreckFor then
+                local health = entity:get(CoreComponents.Health)
+                if health and health:isDestroyed() then
+                    ship.wreckFor = 0
+                    wrecks[#wrecks + 1] = ship
+                end
             end
         end
-        if alive then kept[#kept + 1] = ship else removed = true end
+        self.wreckScan = scan
     end
-    if removed then self.agents = kept end
+    for i = #wrecks, 1, -1 do
+        local ship = wrecks[i]
+        local health = not ship.gone and Registry:hasEntity(ship.entity) and ship.entity:get(CoreComponents.Health)
+        if ship.gone or not Registry:hasEntity(ship.entity) then
+            ship.gone, gone = true, true
+            table.remove(wrecks, i)
+        elseif not (health and health:isDestroyed()) then
+            -- Whole again (repaired): no wreck after all.
+            ship.wreckFor = nil
+            table.remove(wrecks, i)
+        else
+            ship.wreckFor = ship.wreckFor + dt
+            -- Not before its death is over (its last seconds and final blast, `DestructionSystem`).
+            if ship.wreckFor >= self.wreckS and not DestructionSystem:isDying(ship.entity) then
+                self:removeShip(ship)
+                ship.gone, gone = true, true
+                table.remove(wrecks, i)
+            end
+        end
+    end
+    if gone then
+        local kept = {}
+        for _, ship in ipairs(agents) do
+            if not ship.gone then kept[#kept + 1] = ship end
+        end
+        self.agents = kept
+    end
 end
 
 ---Takes the stations whose hull was destroyed (its health at none, or burnt out) out of the economy

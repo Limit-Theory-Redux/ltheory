@@ -1470,13 +1470,19 @@ function LimitTheoryRedux:onRender(data)
         end)
     else
         self.lastMapRender = nil
+        local t = Engine:getTime()
         RenderCoreSystem:render(data)
+        SubscriberProfile:mark("render: scene", t)
 
+        t = Engine:getTime()
         self:immediateUI(function()
             -- The flares go under the HUD and the pause menu
+            local th = Engine:getTime()
             LensFlareSystem:draw(self.starEntity, self.labeledEntities)
             ExplosionEffectSystem:drawFlares()
+            SubscriberProfile:mark("hud: flares", th) th = Engine:getTime()
             Gui:draw()
+            SubscriberProfile:mark("hud: gui", th) th = Engine:getTime()
             -- These draw after Gui:draw, so they'd sit on top of the pause menu,
             -- the Controls screen and the docked screens: hide them while those are open.
             local showHud = not self.hudHidden and not self.pauseMenuOpen and not self.dockedView and not filming
@@ -1489,6 +1495,7 @@ function LimitTheoryRedux:onRender(data)
             if showLabels then
                 WorldLabelRenderSystem:draw(self.labeledEntities, nil, reserved)
             end
+            SubscriberProfile:mark("hud: labels", th) th = Engine:getTime()
 
             local spawned = AsteroidFieldSystem:getSpawnedEntities()
             if #spawned > 0 and showLabels then
@@ -1509,6 +1516,7 @@ function LimitTheoryRedux:onRender(data)
                 WorldLabelRenderSystem:draw(asteroidLabels, 20000, reserved)
             end
 
+            SubscriberProfile:mark("hud: asteroid labels", th) th = Engine:getTime()
             if overlay and showHud and overlay.route and #overlay.route > 0 then
                 -- Flight view: a marker on the next waypoint
                 RouteOverlayRenderSystem:drawNextMarker(
@@ -1544,6 +1552,7 @@ function LimitTheoryRedux:onRender(data)
                 UIPageJumpTransit.drawArrival(Window:width(), Window:height(), fade)
             end
         end)
+        SubscriberProfile:mark("render: hud", t)
     end
 end
 

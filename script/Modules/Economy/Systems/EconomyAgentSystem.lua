@@ -83,6 +83,15 @@ function EconomyAgentSystem:registerVars()
     self.serviceS = 6
     self.idleRetryS = 8
     ---@type Entity[] The ships of the agents stepped this frame, beside `stepAgents`
+    -- Agents are stepped in turn: at most about `stepsPerFrame` a frame, each at least every
+    -- `maxStepStride` frames, with the time since its own last step. A step only checks a wait, a
+    -- docking phase or an arrival and gives orders, so a few frames late is never seen; a salvaging
+    -- ship aims its laser and steps every frame.
+    self.stepsPerFrame = 150
+    self.maxStepStride = 8
+    self.stepFrame = 0
+    self.nextStepSlot = 0
+    self.allAgents = {}
     self.stepShips = {}
     ---@type EconomyAgentComponent[]
     self.stepAgents = {}
@@ -131,6 +140,8 @@ function EconomyAgentSystem:registerVars()
     self.thinkTaskId = nil
     ---@type FrameTask|nil The thinking on the main thread, while it runs
     self.thinkTask = nil
+    ---@type FrameTask|nil The snapshot the next thinking works on, while it is built
+    self.snapshotTask = nil
     self.thinkWorker = nil
 end
 
@@ -148,17 +159,34 @@ function EconomyAgentSystem:update(dt)
     self.profiler:start()
     -- The agents are people who command a ship; the ship is what they decide for. The two lists are
     -- kept from frame to frame (no table per agent each frame).
+    -- This frame's share: the agents whose slot comes up (by last frame's count), and every salvaging
+    -- one; and all of them, for the claims.
+    local all, total = self.allAgents, 0
+    local stride = math.max(1, math.min(self.maxStepStride, math.ceil(#all / self.stepsPerFrame)))
+    self.stepFrame = self.stepFrame + 1
+    local phase = self.stepFrame % stride
     local ships, agents, n = self.stepShips, self.stepAgents, 0
     for commander, agent in Registry:view(Economy.EconomyAgent) do
-        local ship = PeopleManager:postOf(commander)
-        if ship then
-            n = n + 1
-            ships[n], agents[n] = ship, agent
+        total = total + 1
+        all[total] = agent
+        local slot = agent.stepSlot
+        if not slot then
+            slot = self.nextStepSlot
+            self.nextStepSlot = slot + 1
+            agent.stepSlot = slot
+        end
+        if slot % stride == phase or agent.state == State.Salvaging then
+            local ship = PeopleManager:postOf(commander)
+            if ship then
+                n = n + 1
+                ships[n], agents[n] = ship, agent
+            end
         end
     end
     for i = n + 1, #ships do ships[i], agents[i] = nil, nil end
+    for i = total + 1, #all do all[i] = nil end
     local t = clock()
-    self:collectClaims(agents)
+    self:collectClaims(all)
     SubscriberProfile:mark("agents: claims", t)
     t = clock()
     local now = MarketplaceSystem:now()
@@ -166,7 +194,10 @@ function EconomyAgentSystem:update(dt)
     for i = 1, n do
         local ship, agent = ships[i], agents[i]
         if ship:get(PhysicsComponents.RigidBody) and ship:get(Economy.Inventory) then
-            self:step(ship, agent, now, dt)
+            -- The time since its own last step (a frame's on its first).
+            local since = agent.steppedAt and math.max(0, now - agent.steppedAt) or dt
+            agent.steppedAt = now
+            self:step(ship, agent, now, since)
         end
     end
     SubscriberProfile:mark("agents: step", t)
@@ -278,6 +309,19 @@ end
 ---@param now number
 function EconomyAgentSystem:think(now)
     self:collectThoughts()
+    -- The snapshot is built over frames (`FrameScheduler`, within its budget), then thought over.
+    local building = self.snapshotTask
+    if building then
+        if not building:isDone() then return end
+        self.snapshotTask = nil
+        local snapshot = building:getResult()
+        if not snapshot then
+            -- Logged, and the captains think again at the next period.
+            Log.Error("EconomyAgentSystem: the captains' snapshot failed: %s", tostring(building:getError()))
+            return
+        end
+        return self:startThinking(snapshot)
+    end
     if self.thinkTaskId or self.thinkTask or now < self.nextThinkAt or not next(self.awaiting) then return end
     self.nextThinkAt = now + self.thinkPeriodS
 
@@ -291,11 +335,17 @@ function EconomyAgentSystem:think(now)
     end
     if #ships == 0 then return end
     table.sort(ships, function(a, b) return a.ship.id < b.ship.id end)
-    local snapshot = JobSnapshot.build(ships, JobBoardSystem, self.claims or {}, {
+    SubscriberProfile:count("think: ships a snapshot", #ships)
+    self.snapshotTask = FrameScheduler:spawn("captains' snapshot", JobSnapshot.build, ships, JobBoardSystem, self.claims or {}, {
         now = now, dockOverheadS = self.dockOverheadS, minProfit = self.minProfit,
         miningRate = MiningSystem:expectedRate(), miningRunS = self.miningRunS, salvageRate = self.salvageRate,
         maxMinersPerAsteroid = self.maxMinersPerAsteroid, raidS = self.raidS, raidValue = self.raidValue,
     })
+end
+
+---Hands a built snapshot to the thinking: the worker, or a scheduler task.
+---@param snapshot table
+function EconomyAgentSystem:startThinking(snapshot)
     if self.thinkInWorker then
         if not self.thinkWorker then
             self.thinkWorker = TaskQueue:startWorker("JobPlanner", "script/Shared/Economy/JobPlannerWorker.lua", 1)
@@ -325,7 +375,11 @@ function EconomyAgentSystem:collectThoughts()
         values = self.thinkTask:getResult() or {}
         self.thinkTask = nil
     end
-    if values then self:applyThoughts(values) end
+    if values then
+        local t = clock()
+        self:applyThoughts(values)
+        SubscriberProfile:mark("think: apply", t)
+    end
 end
 
 ---Turns each answer into its captain's job: its shares are claimed, and its ship sets off. An
