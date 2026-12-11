@@ -61,6 +61,7 @@ local _                       = require("Modules.Factions.Systems.CombatAgentSys
 local SpawnerSystem           = require("Modules.Spawning.Systems.SpawnerSystem")
 local WreckSystem             = require("Modules.Salvage.Systems.WreckSystem")
 local Presence                = require("Modules.Presence")
+local SubscriberProfile       = require("Shared.Tools.SubscriberProfile")
 local Drones                  = require("Modules.Drones")
 local CoreComponents          = require("Modules.Core.Components")
 local PeopleManager           = require("Modules.People.Managers.PeopleManager")
@@ -265,11 +266,17 @@ function BattleTestbed:onSim(data)
     local dt = math.min(data:deltaTime(), SIM_STEP_S)
     if dt <= 0 then return end
     self.simTime = self.simTime + dt
+    local t = Engine:getTime()
     TravelDriveSystem:update(dt)
+    SubscriberProfile:mark("battle: travel drives", t) t = Engine:getTime()
     ShipFlightSystem:update()
+    SubscriberProfile:mark("battle: flight", t) t = Engine:getTime()
     self.weaponCombat:preUpdate(dt)
+    SubscriberProfile:mark("battle: weapons before physics", t) t = Engine:getTime()
     self.world:update(dt)
+    SubscriberProfile:mark("battle: physics", t) t = Engine:getTime()
     self.weaponCombat:update(dt)
+    SubscriberProfile:mark("battle: weapons", t) t = Engine:getTime()
     -- Maneuver switches, for the status (how often ships change their minds).
     for _, side in ipairs(self.sides) do
         side.switches, side.lastManeuver = side.switches or 0, side.lastManeuver or {}
@@ -288,6 +295,7 @@ function BattleTestbed:onSim(data)
             side.lastManeuver[ship.id] = maneuver
         end
     end
+    SubscriberProfile:mark("battle: status counts", t)
 end
 
 ---What the battle is now, as lines of text.
@@ -371,12 +379,11 @@ end
 
 ---@param data EventData
 function BattleTestbed:onPostSim(data)
-    local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
-    local t = os.clock()
+    local t = Engine:getTime()
     self.weaponCombat:postUpdate(data:deltaTime())
-    SubscriberProfile:mark("battle: shots in flight", t) t = os.clock()
+    SubscriberProfile:mark("battle: shots in flight", t) t = Engine:getTime()
     ExplosionEffectSystem:update(data:deltaTime())
-    SubscriberProfile:mark("battle: explosions", t) t = os.clock()
+    SubscriberProfile:mark("battle: explosions", t) t = Engine:getTime()
     self:upkeep()
     SubscriberProfile:mark("battle: upkeep", t)
     if self.followed and not Registry:hasEntity(self.followed) then self:select(self.selected) end
@@ -432,8 +439,10 @@ function BattleTestbed:onRender(data)
     CelestialLightingSystem:update(self.star)
     RenderCoreSystem:render(data)
     if CinematicDirector:isActive() then return end
+    local t = Engine:getTime()
     local lines = { "Battle testbed (Left/Right: another ship, I: cinematic camera)" }
     for _, line in ipairs(self:statusLines()) do lines[#lines + 1] = line end
+    SubscriberProfile:mark("battle: status lines", t)
     self:immediateUI(function()
         for i, line in ipairs(lines) do
             DrawEx.TextAdditive(HUD_FONT, line, HUD_FONT_SIZE, HUD_X, HUD_Y + (i - 1) * HUD_LINE, 40, 20,

@@ -103,34 +103,25 @@ the budget allows it.
   `LTHEORY_GPU_LOG` (GPU time per pass, `GpuTimingLog`) and `LTHEORY_FRAME_LOG` (frame-time
   percentiles and hitches, `FrameTimeLog`), all in seconds between reports.
 
-## What it costs
+## Where the time goes
 
-`Testbeds/EconomyGame` with `LTHEORY_ECONOMY_SHIPS` extra ships, on an M1 Air (the low end of the
-machines the game runs on, and where these numbers were taken), in background mode
-(which caps the frame rate near 32 fps), Lua time in subscribers per frame:
+Measured with the tools above, the shape of the cost holds whatever the machine; the milliseconds
+don't (numbers from one machine belong in a PR or an issue, next to how they were taken):
 
-| Extra ships | Lua ms a frame | Notes |
-|---|---|---|
-| 0 (about 10 AI ships) | 9.6 | the game's own cost before any extra ships |
-| +150 | 14.5 | |
-| +300 | 20 | |
-| +450 | 24, then ~20 | after stepping virtual ships in turn and drawing only the labels shown |
-
-Frame times at the same counts (`LTHEORY_FRAME_LOG`, two two-minute runs each; background mode
-holds the median near 34 ms):
-
-| Extra ships | p50 | p95 | p99 | worst |
-|---|---|---|---|---|
-| 0 | 34-35 ms | 42-44 ms | 46-49 ms | 48-55 ms |
-| +450 | 38-40 ms | 49-60 ms | 63-72 ms | 75-137 ms |
-
-The spread grows faster than the median: more ships make the slow frames slower, which is what a
-player feels. The GPU timings logged in background mode don't add up (passes sum past the frame),
-so the GPU's share still needs a run with the window shown.
-
-At +450 the far ships (moving them, their captains' economy, their orders) cost about 4 ms: some
-9 µs per ship. The rest of the growth is ships near the touring camera (drawing, labels). Belt rocks
-kept as entities away from any belt cost another 0.55 ms until their spawn radius was put in metres.
+- **Far ships** cost bookkeeping, not motion: moving the virtual ones, their captains' economy and
+  their orders, a few microseconds each. Decisions taken all at once (the dormancy check, the
+  captains' job snapshot) made spikes until they were spread over frames (#633).
+- **Ships near the camera** cost drawing and labels: scene lists, transforms, effects. Bodies that
+  can't reach a shadow cascade are no longer collected as casters (#633).
+- **A fight near the camera** is the hardest part of many ships: its weapons are Lua per shot and per
+  turret (projectiles in flight, turret tracking, firing), far more than its physics or flight. Step
+  10 below.
+- **The history** is cheap per model year and runs within the frame scheduler's budget; its work is
+  stepping at any size (step 8), not raw cost.
+- **Frame-time spread** grows faster than the median as ships are added: the slow frames are what a
+  player feels, so steps are judged by p95, p99 and hitches.
+- **Background mode** (`LTHEORY_BACKGROUND`) throttles the hidden window's presentation: its frame
+  times are not the player's, and the GPU's share needs a run with the window shown.
 
 ## What other games do
 
@@ -305,3 +296,6 @@ In order; each step is measured with the logs above, by its frame-time spread.
    history at any step, quiet systems wait on their next event, the model runs on a worker, and its
    fleets, battles and trade are checked against live systems (the rules of both tiers, above).
 9. **Slowing simulation time evenly**, only if a fight is ever past the budget with all of the above.
+10. **Fights in batches**: projectiles and turret aiming stepped in Rust over arrays (positions,
+    velocities, lifetimes; each turret's lead and slew), with Lua told of hits and kills as events,
+    not visiting each shot and turret every frame.
