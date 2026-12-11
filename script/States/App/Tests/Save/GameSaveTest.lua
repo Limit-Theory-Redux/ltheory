@@ -17,6 +17,8 @@
 --   LTHEORY_SAVE_FRAMES   frames to run before saving (default 600) and after loading (the same)
 --   LTHEORY_SAVE_FIXTURE  a name: also keep the save as res/test/save/<name>.ltrsave, a fixture every
 --                         later game must still load (`Save/SaveFixturesTest`)
+--   LTHEORY_SAVE_JUMP     1: half way to the save the player jumps to a linked system, and the game
+--                         is saved there: the load builds that system, from the save alone
 local Registry       = require('Core.ECS.Registry')
 local SaveFile       = require('SaveFile')
 local SaveGame       = require('Core.Save.SaveGame')
@@ -31,6 +33,7 @@ local GameSaveTest = Subclass("GameSaveTest", Game)
 
 local FRAMES = tonumber(os.getenv('LTHEORY_SAVE_FRAMES')) or 600
 local EXTRA_SHIPS = tonumber(os.getenv('LTHEORY_SAVE_SHIPS')) or 0
+local JUMP = os.getenv('LTHEORY_SAVE_JUMP') == '1'
 local SLOT = "test-game-roundtrip"
 
 local scenario = {}
@@ -139,9 +142,33 @@ function GameSaveTest:restoreSave(save)
     self.framesAfter = 0
 end
 
+---With `JUMP`: half way to the save, the jump to the start system's first link; true while it runs.
+---@return boolean
+function GameSaveTest:jumpStep()
+    if self.jumpedTo then
+        if self.loadJob and not self.loadJob.done then return true end
+        if not self.arrived then
+            self.arrived = true
+            self:check(self.galaxySystem == self.jumpedTo, "the player jumped to system %d (%s)", self.jumpedTo,
+                tostring(self.galaxySystem))
+        end
+        return false
+    end
+    if (self.frames or 0) < math.floor(FRAMES / 2) then return false end
+    local system = self.galaxy and self.galaxySystem and self.galaxy.systems[self.galaxySystem]
+    local to = system and system.links[1]
+    self:check(to ~= nil, "the start system has a link to jump on")
+    local ok, why = false, "no link"
+    if to then ok, why = self:switchSystem(to) end
+    self:check(ok, "the jump to system %s starts (%s)", tostring(to), tostring(why))
+    self.jumpedTo = ok and to or self.galaxySystem
+    return ok
+end
+
 function GameSaveTest:onPostSim(data)
     Game.onPostSim(self, data)
     if not self.playerShip or self.historyTimelapse then return end
+    if JUMP and not self.loaded and self:jumpStep() then return end
     self.frames = (self.frames or 0) + 1
     if self.frames == 2 and EXTRA_SHIPS > 0 and not self.loaded then self:spawnExtraShips() end
     if not self.saveAsked and self.frames >= FRAMES then self.saveAsked = true end
@@ -157,6 +184,10 @@ function GameSaveTest:onPostSim(data)
             local same = true
             for i, f in ipairs(SpawnerSystem:getFactions()) do same = same and (f.history or false) == self.savedHistoryIds[i] end
             self:check(same, "each faction keeps its history's faction")
+            if JUMP then
+                self:check(self.galaxySystem == self.jumpedTo, "the loaded game is in system %d, where it was saved (%s)",
+                    self.jumpedTo, tostring(self.galaxySystem))
+            end
         end
         if self.framesAfter >= FRAMES then
             Log.Info("GameSaveTest: the loaded game ran %d frames, %d ships, %d stations", self.framesAfter,
