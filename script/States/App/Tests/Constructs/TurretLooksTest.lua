@@ -140,6 +140,16 @@ function TurretLooksTest:checkLooks()
                 mesh:getIndexCount() / 3, -e[5], e[4] - e[3], lit)
         end
     end
+    -- A turret on a darker hull gets a darkened mesh of its own (`TurretLoadoutGenerator:meshAt`): the
+    -- shared look stays as it was.
+    local shared = TurretLooks:mesh("laser", "industrial")
+    local before = shared:getVertex(0).uvx
+    local darkened = require("Modules.Constructs.Managers.Generators.TurretLoadoutGenerator"):meshAt("laser",
+        "industrial", 0.5)
+    self:check(not rawequal(darkened, shared) and shared:getVertex(0).uvx == before
+        and math.abs(darkened:getVertex(0).uvx - before * 0.5) < 1e-6,
+        "a turret on a darker hull is darkened, the shared look is not (%.3f, was %.3f; the turret's %.3f)",
+        shared:getVertex(0).uvx, before, darkened:getVertex(0).uvx)
     Log.Info("ConstructsTurretLooksTest: %d meshes, %d triangles in all", #TurretLooks:looks() * #TurretLooks.FORMS,
         triangles)
 
