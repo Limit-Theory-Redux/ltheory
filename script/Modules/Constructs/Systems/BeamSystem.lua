@@ -6,6 +6,7 @@ local CoreComponents = require("Modules.Core.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local RenderingComponents = require("Modules.Rendering.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
+local TimedRayCheck = require("Shared.Helpers.TimedRayCheck")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
 local ffi = require("ffi")
 
@@ -324,23 +325,11 @@ function BeamSystem:update(state, dt)
         -- Damage validation raycasts to the TRUE hull point; sway only
         -- offsets the visual endpoint so beams don't "miss" a target they
         -- are locked onto.
-        local hitValidated, hitReason, hitPosition
-        local known = beam.validation
-        if known and known.target == targetBody and swayTime < known.untilTime then
-            hitValidated, hitReason = known.hitValidated, known.hitReason
-            hitPosition = hitValidated and (baseTargetPoint or targetPoint) or known.hitPosition
-        else
-            hitValidated, hitReason, hitPosition = validateBeam(
-                state,
-                sourceBody,
-                targetBody,
-                sourcePosition,
-                baseTargetPoint or targetPoint)
-            beam.validation = {
-                target = targetBody, untilTime = swayTime + VALIDATE_PERIOD_S,
-                hitValidated = hitValidated, hitReason = hitReason, hitPosition = hitPosition,
-            }
-        end
+        beam.validation = beam.validation or TimedRayCheck(VALIDATE_PERIOD_S)
+        local fresh, hitValidated, hitReason, hitPosition = beam.validation:get(targetBody, swayTime, validateBeam,
+            state, sourceBody, targetBody, sourcePosition, baseTargetPoint or targetPoint)
+        -- A kept hit follows the target: it strikes where the beam points now.
+        if not fresh and hitValidated then hitPosition = baseTargetPoint or targetPoint end
         -- A shield up stops the beam at its bubble: the beam ends there, and strikes there.
         if hitValidated and target then
             local onShield = require("Modules.Constructs.Systems.ShieldSystem"):surface(target.id, sourcePosition,

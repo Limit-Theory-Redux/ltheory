@@ -59,7 +59,7 @@ A faction protects its assets with a fleet of its own, sized by what it can pay:
 
 ## Steps
 
-1. Hotspots in `ThreatSystem` (incidents, danger, decay, attackers; `getHotspots`, `dangerAt`), listed
+1. Hotspots in `ThreatSystem` (incidents, danger, decay, attackers; `getHotspots`, `dangerAlong`), listed
    in the economy sim's summary. Done.
 2. Defense and Sweep jobs on the board (`getSweeps`), planned (`JobPlanner.Kind.Sweep`, the hotspot a
    place among the rocks) and flown as a patrol round the hotspot or the attacker's last sighting,

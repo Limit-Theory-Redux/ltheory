@@ -18,6 +18,7 @@ local PointLightEffectEntity = require("Modules.Constructs.Entities.PointLightEf
 local ProjectileRenderSystem = require("Modules.Constructs.Systems.ProjectileRenderSystem")
 local PhysicsComponents = require("Modules.Physics.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
+local TimedRayCheck = require("Shared.Helpers.TimedRayCheck")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
 local MeshIndexData = require("Shared.Helpers.MeshIndexData")
 local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
@@ -342,17 +343,10 @@ local LINE_OF_SIGHT_PERIOD_S = 0.15
 ---@param turret table The mount's turret component
 ---@return boolean hasSight, string|nil reason, Position|nil hitPosition
 function WeaponSystem:cachedLineOfSight(state, turret, sourceBody, targetBody, sourcePosition, targetPosition)
-    local now = state.targetPointTime or 0
-    local cache = turret.lineOfSightCache
-    if cache and cache.target == targetBody and now < cache.untilTime then
-        return cache.hasSight, cache.reason, cache.hitPosition
-    end
-    local hasSight, reason, hitPosition = self:hasLineOfSight(state.world, sourceBody, targetBody, sourcePosition,
-        targetPosition, state.losObstacles, state.losIgnoreBody)
-    turret.lineOfSightCache = {
-        target = targetBody, untilTime = now + LINE_OF_SIGHT_PERIOD_S,
-        hasSight = hasSight, reason = reason, hitPosition = hitPosition,
-    }
+    turret.lineOfSight = turret.lineOfSight or TimedRayCheck(LINE_OF_SIGHT_PERIOD_S)
+    local _, hasSight, reason, hitPosition = turret.lineOfSight:get(targetBody, state.targetPointTime or 0,
+        self.hasLineOfSight, self, state.world, sourceBody, targetBody, sourcePosition, targetPosition,
+        state.losObstacles, state.losIgnoreBody)
     return hasSight, reason, hitPosition
 end
 

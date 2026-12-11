@@ -2,7 +2,6 @@ local Registry = require("Core.ECS.Registry")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PhysicsComponents = require("Modules.Physics.Components")
-local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local PlayerComponents = require("Modules.Player.Components")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
@@ -82,7 +81,9 @@ function PlayerContractSystem:follow(ship, contract, dt)
     local now = MarketplaceSystem:now()
     local post, reach = self:postOf(contract)
     if not post or now >= contract.expiresAt then return self:drop(ship, contract, "lapsed") end
-    local near = bodyOf(ship):getPos():distance(post) <= reach
+    -- A ship with no body in the world (as it is torn down) is not on its post.
+    local body = bodyOf(ship)
+    local near = body ~= nil and body:getPos():distance(post) <= reach
     if near then contract.onPost = contract.onPost + dt end
     local served
     if contract.kind == "escort" then
@@ -99,18 +100,8 @@ end
 ---@param contract PlayerContractComponent
 function PlayerContractSystem:pay(ship, contract)
     local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
-    local project = Registry:getEntityById(contract.projectId)
-    local data = project and ProjectManager:dataOf(project)
-    local paid = 0
-    if data and data:isOpen() then
-        paid = ProjectManager:pay(project, ship, contract.payout, "patrol")
-    else
-        local owner = Registry:getEntityById(contract.ownerId)
-        paid = owner and math.min(contract.payout, AccountManager:balanceOf(owner)) or 0
-        if paid <= 0 or not AccountManager:transfer(AccountManager:accountOf(owner), AccountManager:accountOf(ship), paid, "patrol") then
-            paid = 0
-        end
-    end
+    local paid = ProjectManager:payContract(Registry:getEntityById(contract.projectId), ship, contract.payout,
+        "patrol", Registry:getEntityById(contract.ownerId))
     Log.Info("Player: %s contract served, paid %d", contract.kind, paid)
     self.lastResult = { kind = contract.kind, paid = paid }
     self:drop(ship, contract, "served")

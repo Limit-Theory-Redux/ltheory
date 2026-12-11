@@ -154,7 +154,7 @@ local function drawList(choices, width, rows)
         Gui:beginStackContainer()
         Gui:setFixedHeight(ROW_H)
         Gui:setPadding(10, 0)
-        Style.text("Nothing to choose from now.", 12, C.Ink3, F.Regular)
+        Style.placeholder("Nothing to choose from now.", nil, 12)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:endContainer()
     end

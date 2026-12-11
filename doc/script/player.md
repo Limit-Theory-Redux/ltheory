@@ -168,7 +168,7 @@ refineries, ore works and power plants.
   asking price, when it has one in stock (`SpawnerSystem:sellShip`); in a system with no shipyard
   every market sells them at `shipCost`. The ship is crewed by the player's employees, owned by the
   player, and joins the economy as an AI captain's: what it earns goes to the player's account.
-- **Standing orders** (`setOrders`, `cycleOrders`; `EconomyAgentComponent.Orders`): `any` work, `trade`
+- **Standing orders** (`setOrders`; `EconomyAgentComponent.Orders`): `any` work, `trade`
   (sales and trade routes), `mine` (mining, salvage, sales), `security` (patrols, sweeps, escorts), or
   `escort`: a fighter escorts the ship the player flies for as long as the orders stand, unpaid. The
   job planner keeps a captain to the kinds its orders allow.

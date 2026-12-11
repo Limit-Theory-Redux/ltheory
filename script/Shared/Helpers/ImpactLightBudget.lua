@@ -7,6 +7,21 @@ local MAX_LIGHTS = 3
 
 -- When each target's lights go out, by target entity id.
 local lit = {}
+-- How often, in seconds, the targets whose lights are all out are forgotten, and when next.
+local SWEEP_S = 2
+local nextSweep = 0
+
+---Forgets the targets whose lights have all gone out.
+---@param now number
+local function sweep(now)
+    for targetId, ends in pairs(lit) do
+        local burning = false
+        for i = 1, #ends do
+            if ends[i] > now then burning = true break end
+        end
+        if not burning then lit[targetId] = nil end
+    end
+end
 
 ---The intensity a new impact light on `targetId` gets (`intensity` dimmed by those already lit),
 ---or nil when the target has its fill; counts the new light in when it gets one.
@@ -17,6 +32,10 @@ local lit = {}
 ---@return number|nil
 function ImpactLightBudget.claim(targetId, intensity, duration, now)
     if not targetId then return intensity end
+    if now >= nextSweep then
+        sweep(now)
+        nextSweep = now + SWEEP_S
+    end
     local ends = lit[targetId]
     if ends then
         for i = #ends, 1, -1 do
@@ -33,7 +52,7 @@ end
 
 ---Forgets every target (a new fight, a new world).
 function ImpactLightBudget.reset()
-    lit = {}
+    lit, nextSweep = {}, 0
 end
 
 return ImpactLightBudget

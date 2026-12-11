@@ -23,7 +23,7 @@ local COLUMNS = { { "Category", nil }, { "In", 150, AlignHorizontal.Right }, { "
 ---The categories' names as the ledger books them, in words.
 local NAMES = {
     sales = "Sales", purchases = "Purchases", ships = "Ships", projects = "Projects",
-    patrol = "Security pay", loot = "Loot", wages = "Wages", income = "Income", freight = "Freight",
+    patrol = "Security pay", loot = "Loot", wages = "Wages", income = "Income",
     harbour = "Harbour fees", taxes = "Taxes", living = "Living", provisions = "Provisions", defense = "Defense",
 }
 

@@ -103,7 +103,7 @@ end
 function CombatTacticsSystem:adopt(ship)
     if ship:get(CombatTactics) then return true end
     -- A virtual ship (`DormantShipSystem`) fights by rates, with no maneuvers.
-    if ship:get(require("Modules.Presence.Components").Dormant) then return false end
+    if require("Modules.Presence").DormantShips:isDormant(ship) then return false end
     local doctrine = self:doctrineOf(ship)
     if not doctrine then return false end
     local tactics = ship:add(CombatTactics(doctrine))

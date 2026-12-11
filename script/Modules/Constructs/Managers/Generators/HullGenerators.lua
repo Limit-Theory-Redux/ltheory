@@ -126,10 +126,6 @@ generators:register({
     id = HullGenerators.Legacy.LayeredCapital,
     generate = function(_, seed, params) return CapitalHullGenerator:generate(seed, params) end,
 })
-generators:register(require("Shared.Generation.Hulls.Generators.FlameRevolveHull"))
-generators:register(require("Shared.Generation.Hulls.Generators.FlameExtrudeHull"))
-generators:register(require("Shared.Generation.Hulls.Generators.IndustrialHull"))
-generators:register(require("Shared.Generation.Hulls.Generators.FractalExtrudeHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.HardSurfaceHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.OrganicHull"))
 generators:register(require("Shared.Generation.Hulls.Generators.AncientHull"))

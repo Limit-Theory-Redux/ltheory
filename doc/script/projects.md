@@ -87,10 +87,9 @@ unexplored branches left unplanned.
 
 Watches conditions and runs consequences, so nothing polls by hand:
 
-- A **condition** is a data predicate over the world: `StockAtLeast(station, item, n)`,
-  `HoldsAtLeast(entity, item, n)`, `Exists(entity)`, `Gone(entity)`, `DangerBelow(area, level, forS)`,
-  `ShipCount(owner, role, n)`, `Before(time)`. Each is checked at its own rate (stock every few
-  seconds, a deadline once), not every frame.
+- A **condition** is a data predicate over the world (`ProjectConditions`): `StockAtLeast(station,
+  item, n)`, `Exists(entity)`, `Gone(entity)`, `After(time)`, `Calm(station or spot, level, forS)`,
+  `Seen(target)`, `Escortable(entity)`, combined with `All`, `Any` and `Not`.
 - A **consequence** runs when a condition turns: release escrow to whoever earned it, refund the rest
   to the owner, mark the project done or failed, wake its parent, start its `next`.
 - Events the world already sends (a ship destroyed, docked, a sale) can turn conditions at once

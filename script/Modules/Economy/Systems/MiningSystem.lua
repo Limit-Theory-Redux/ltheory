@@ -82,13 +82,6 @@ function MiningSystem:onPreSim(e)
     self:update(e:deltaTime())
 end
 
----@param id integer
----@return Entity|nil
-local function alive(id)
-    local entity = Entity(id)
-    return Registry:hasEntity(entity) and entity or nil
-end
-
 ---@param entity Entity
 ---@return RigidBody|nil
 local function bodyOf(entity)
@@ -161,7 +154,7 @@ function MiningSystem:pickSpot(rock, rockBody, from)
     for index, local3 in ipairs(spots) do
         local dir = self:worldDirection(rockBody, local3)
         local score = dir.x * toShip.x + dir.y * toShip.y + dir.z * toShip.z
-        if users[index] and alive(users[index]) then score = score - 10 end
+        if users[index] and Registry:alive(users[index]) then score = score - 10 end
         if score > bestScore then best, bestScore = index, score end
     end
     return best
@@ -351,7 +344,7 @@ end
 ---@param mining MiningComponent
 ---@param dt number
 function MiningSystem:updateRun(ship, mining, dt)
-    local rock = alive(mining.rock)
+    local rock = Registry:alive(mining.rock)
     local rockBody = rock and bodyOf(rock)
     local deposit = rock and rock:get(Economy.Quantity)
     local shipBody = bodyOf(ship)
@@ -359,7 +352,7 @@ function MiningSystem:updateRun(ship, mining, dt)
 
     -- A virtual ship (`DormantShipSystem`, out of the scene) takes ore at the rate runs take it, with
     -- no circle or laser; it glides onto its circle from where it is when it comes back.
-    if ship:get(require("Modules.Presence.Components").Dormant) then
+    if require("Modules.Presence").DormantShips:isDormant(ship) then
         mining.virtual = true
         self:laserOff(mining)
         mining.from, mining.settle = shipBody:getPos(), 0
@@ -635,7 +628,7 @@ function MiningSystem:laserOn(ship, mining, nose, hit)
     if not mining.beam or not Registry:hasEntity(mining.beam) then
         mining.beam = ConstructEntities.Beam(mining.rock, {}, {
             source = mining.emitter,
-            target = alive(mining.rock),
+            target = Registry:alive(mining.rock),
             effect = MiningLaser.effect,
             visual = MiningLaser.effect.visual,
             targetPoint = hit,

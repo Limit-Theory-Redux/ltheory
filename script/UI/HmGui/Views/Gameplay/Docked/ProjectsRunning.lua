@@ -8,7 +8,6 @@
 -- The data is the projects themselves (`ProjectManager`), named and measured by `PlayerOperations`.
 
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
@@ -44,14 +43,6 @@ local VISIBLE_LINES = 25
 local WHEEL_LINES = 3
 -- What Add funds moves into a project's escrow.
 local ADD_FUNDS = 500
-
----@param id integer|nil
----@return Entity|nil
-local function alive(id)
-    if not id then return nil end
-    local entity = Entity(id)
-    return Registry:hasEntity(entity) and entity or nil
-end
 
 ---Shows a project in the drawer, its preset switched to the player's when it is theirs.
 ---@param project Entity
@@ -137,7 +128,7 @@ local function readLines()
     local total = 0
     for _, project in ipairs(ProjectManager:all()) do
         local data = ProjectManager:dataOf(project)
-        local parent = data and data.parentId and alive(data.parentId)
+        local parent = data and data.parentId and Registry:alive(data.parentId)
         if data and not parent and wanted(data) then
             local name = groupName(project, data)
             if not groups[name] then
@@ -155,7 +146,7 @@ local function readLines()
         out[#out + 1] = { project = entry.project, data = entry.data, depth = depth }
         if state.expanded[entry.project.id] then
             for _, childId in ipairs(entry.data.children) do
-                local child = alive(childId)
+                local child = Registry:alive(childId)
                 local childData = child and ProjectManager:dataOf(child)
                 if childData then add({ project = child, data = childData }, depth + 1) end
             end
@@ -361,7 +352,7 @@ local function drawTable(out, total)
         Gui:setFixedHeight(80)
         local empty = "Nothing here."
         if state.preset == "mine" then empty = "None of yours running: start an operation on Builder." end
-        Style.text(empty, 13, C.Ink3, F.Regular)
+        Style.placeholder(empty)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:endContainer()
     end
@@ -427,7 +418,7 @@ end
 ---@param nav table
 local function drawDrawer(ctx, nav)
     Style.beginPanel(420, nil)
-    local project = alive(state.selected)
+    local project = Registry:alive(state.selected)
     local data = project and ProjectManager:dataOf(project)
     if not data then
         Gui:beginStackContainer()
@@ -523,7 +514,7 @@ local function drawDrawer(ctx, nav)
         Style.text(string.format("BREAKDOWN · %d", #data.children), 10, C.Ink3, F.Medium)
         for i, childId in ipairs(data.children) do
             if i > 8 then break end
-            local child = alive(childId)
+            local child = Registry:alive(childId)
             local childData = child and ProjectManager:dataOf(child)
             if childData then
                 Gui:beginHorizontalContainer()

@@ -123,6 +123,16 @@ function Registry:getEntityById(id)
     return Entity(id)
 end
 
+---The entity, while it exists: from a handle to it or its id (`getEntityById`); nil for nil or an
+---entity destroyed.
+---@param entityOrId Entity|EntityId|ffi.cdata*|nil
+---@return Entity|nil
+function Registry:alive(entityOrId)
+    if entityOrId == nil then return nil end
+    if rawtype(entityOrId) == "table" then return self.entities[entityOrId.id] ~= nil and entityOrId or nil end
+    return self:getEntityById(entityOrId)
+end
+
 ---@param entity Entity
 ---@param mode? EntityDestroyMode
 ---@return boolean wasSuccessful

@@ -170,14 +170,14 @@ end
 ---it panics if an agent's body has left.
 ---@param world NavWorldComponent
 local function dropLostAgents(world)
-    local Dormant = require("Modules.Presence").Components.Dormant
+    local DormantShips = require("Modules.Presence").DormantShips
     for slot, shipId in world:slots() do
         local ship = Registry:getEntityById(shipId)
         if not ship then
             world:getNav():removeAgent(slot)
             NavSpeedCaps.forget(slot)
             world:unassign(slot)
-        elseif ship:get(Dormant) or not bodyOf(ship) or not world:getNav():hasBody(slot) then
+        elseif DormantShips:isDormant(ship) or not bodyOf(ship) or not world:getNav():hasBody(slot) then
             -- A ship whose body has left the physics world (gone virtual, its order ended or not),
             -- or left and came back as a new body, leaves the world too: the step reads every
             -- agent's body. Its order attaches it again from the body it has now.
@@ -665,6 +665,8 @@ local NavOrderSystem = Class("NavOrderSystem", function(self)
     end
     self.zones = NavZoneSystem()
     self.rates = NavRateSystem()
+    ---@type Entity[] Orders cancelled by their issuers (`cancelAndRelease`), destroyed once they have ended
+    self.releasing = {}
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
 end)
 
@@ -687,7 +689,7 @@ local function collectHeads(world)
             -- neither a head here nor suspended (its status stays). Its flight starts over, as a
             -- suspended one does: the plan was made where the ship was, and it planned again from
             -- where the mover has taken it when it is back in the scene.
-            if ship and ship:get(require("Modules.Presence").Components.Dormant)
+            if ship and require("Modules.Presence").DormantShips:isDormant(ship)
                 and ship:get(Components.OrderQueue):head() == order.id then
                 local flight = order:get(Components.OrderFlight)
                 if flight.begun then
@@ -720,7 +722,7 @@ local function trackedInScene(order)
     local id = (follow and follow:getLeaderEntityId()) or (orbit and orbit:getTargetEntityId())
     local target = id and Registry:getEntityById(id)
     if not target then return false end
-    return target:get(require("Modules.Presence").Components.Dormant) == nil
+    return not require("Modules.Presence").DormantShips:isDormant(target)
         and bodyOf(target) ~= nil
 end
 
@@ -741,6 +743,7 @@ function NavOrderSystem:update(dt)
     dropLostAgents(world)
 
     local heads = collectHeads(world)
+    self:releaseEnded()
     local zoneSignature = CostZones.signature()
     for _, head in ipairs(heads) do
         head.zoneSignature = zoneSignature
@@ -797,6 +800,33 @@ function NavOrderSystem:cancelAll(world)
             endOrder(world, order, Registry:getEntityById(navOrder:getShipId()), Status.Cancelled)
         end
     end
+    self:releaseEnded()
+end
+
+---Ends an order its issuer no longer wants and destroys it: at once when it has ended, else once
+---this system has ended it (cancelled, at its next update). The issuer forgets the order.
+---@param order Entity|nil
+function NavOrderSystem:cancelAndRelease(order)
+    if not order or not Registry:hasEntity(order) then return end
+    local status = order:get(Components.OrderStatus)
+    if status:hasEnded() then
+        Registry:destroyEntity(order)
+        return
+    end
+    status:requestCancel()
+    self.releasing[#self.releasing + 1] = order
+end
+
+---Destroys the orders given up by their issuers (`cancelAndRelease`) that have ended.
+function NavOrderSystem:releaseEnded()
+    if #self.releasing == 0 then return end
+    local waiting = {}
+    for _, order in ipairs(self.releasing) do
+        if Registry:hasEntity(order) then
+            if order:get(Components.OrderStatus):hasEnded() then Registry:destroyEntity(order) else waiting[#waiting + 1] = order end
+        end
+    end
+    self.releasing = waiting
 end
 
 return NavOrderSystem

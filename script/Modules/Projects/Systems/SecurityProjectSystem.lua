@@ -1,5 +1,4 @@
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local DamageEvents = require("Shared.Helpers.DamageEvents")
 local PhysicsComponents = require("Modules.Physics.Components")
@@ -10,14 +9,6 @@ local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
 local ProjectDefs = require("Shared.Definitions.ProjectDefs")
 
 -- Design: doc/script/projects.md
-
----@param id integer|nil
----@return Entity|nil
-local function alive(id)
-    if not id then return nil end
-    local entity = Entity(id)
-    return Registry:hasEntity(entity) and entity or nil
-end
 
 ---@param entity Entity
 ---@return Position|nil
@@ -149,7 +140,7 @@ function SecurityProjectSystem:check()
     end
     local guardedFactions = {}
     for stationId in pairs(guarded) do
-        local station = alive(stationId)
+        local station = Registry:alive(stationId)
         local faction = station and FactionManager:factionOf(station)
         if faction then guardedFactions[faction.id] = true end
     end
@@ -179,7 +170,7 @@ function SecurityProjectSystem:check()
                 end
             end
             for attackerId, seen in pairs(spot.attackers) do
-                local attacker = alive(attackerId)
+                local attacker = Registry:alive(attackerId)
                 if attacker and not bountied[attackerId] and now - seen.at <= self.bountyWindowS then
                     local budget = math.floor(math.min(self.bountyMax, AccountManager:balanceOf(payer) * self.bountyShare))
                     if budget >= self.bountyMin then
@@ -215,11 +206,11 @@ function SecurityProjectSystem:openEscorts(now, threats)
         local ship = job and job.sellPrice and job.destination and PeopleManager:postOf(commander)
         if ship and not escorted[ship.id] and Registry:hasEntity(ship) and not ship:get(WeaponControl)
             and EconomyAgentSystem:escortable(ship, agent) then
-            local buyer = alive(job.destination)
+            local buyer = Registry:alive(job.destination)
             local from, to = positionOf(ship), buyer and positionOf(buyer)
             local danger = from and to and threats:dangerAlong(from, to) or 0
             -- A miner goes by its rock: out to it, and from it to the buyer.
-            local rock = job.stage == "mine" and alive(job.source)
+            local rock = job.stage == "mine" and Registry:alive(job.source)
             local at = rock and positionOf(rock)
             if at and from and to then danger = math.max(threats:dangerAlong(from, at), threats:dangerAlong(at, to)) end
             if danger >= self.escortDanger then

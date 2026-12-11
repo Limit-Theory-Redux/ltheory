@@ -87,13 +87,19 @@ SaveSchema.component(Economy.Inventory, {
     end,
 })
 
--- The balance; the transaction list is not kept.
+-- The balance and the earning rate; the transaction list is not kept.
 SaveSchema.component(Economy.PlayerBankAccount, {
     version = 1,
     required = true,
     create = function() return Economy.PlayerBankAccount(0) end,
-    save = function(cmp) return { balance = cmp.account.balance } end,
-    load = function(cmp, rec) cmp.account.balance = rec.balance or 0 end,
+    save = function(cmp)
+        local rate, at = cmp:getEarning()
+        return { balance = cmp.account.balance, earningRate = rate ~= 0 and rate or nil, earningAt = at }
+    end,
+    load = function(cmp, rec)
+        cmp.account.balance = rec.balance or 0
+        if rec.earningRate then cmp:setEarning(rec.earningRate, rec.earningAt) end
+    end,
 })
 
 SaveSchema.component(Economy.Marketplace, {
@@ -189,15 +195,14 @@ SaveGame.section {
     save = function(ctx)
         local Accounts = require("Modules.Economy.Managers.AccountManager")
         local idMap = SaveTypes.resolve({ idMap = "any" })
-        return { ledger = idMap.save(Accounts.ledger, ctx), books = idMap.save(Accounts.books, ctx),
-            earnings = idMap.save(Accounts.earnings, ctx) }
+        return { ledger = idMap.save(Accounts.ledger, ctx), books = idMap.save(Accounts.books, ctx) }
     end,
     load = function(data, ctx)
         local Accounts = require("Modules.Economy.Managers.AccountManager")
         local idMap = SaveTypes.resolve({ idMap = "any" })
-        Accounts.ledger = idMap.load(data.ledger or {}, ctx, Accounts.ledger) or {}
+        -- No ledger saved: nothing took it, so it stays unkept.
+        Accounts.ledger = data.ledger and (idMap.load(data.ledger, ctx, Accounts.ledger) or {}) or nil
         Accounts.books = idMap.load(data.books or {}, ctx, Accounts.books) or {}
-        Accounts.earnings = idMap.load(data.earnings or {}, ctx, Accounts.earnings) or {}
     end,
 }
 

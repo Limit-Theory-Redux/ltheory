@@ -94,4 +94,16 @@ function PlayerBankAccount:take(amount)
     self.account.balance = self.account.balance - amount
 end
 
+---What the account's owner earns, credits a second, as of `at` (`AccountManager:earningRate`).
+---@return number rate, number|nil at
+function PlayerBankAccount:getEarning()
+    return self.earningRate or 0, self.earningAt
+end
+
+---@param rate number Credits a second
+---@param at number Simulated seconds
+function PlayerBankAccount:setEarning(rate, at)
+    self.earningRate, self.earningAt = rate, at
+end
+
 return PlayerBankAccount

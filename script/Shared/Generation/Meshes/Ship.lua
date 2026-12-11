@@ -11,7 +11,7 @@ function Ship.ShipFighter(seed, hull, res)
     local rng = RNG.Create(seed)
 
     -- The draw is kept so a seed's hull stays the same; both of its outcomes build the standard
-    -- fighter (`ShipFighter.Surreal` is not in the rotation).
+    -- fighter.
     local _ = rng:choose({ 1, 2 })
     Profiler.Begin('Gen.ShipFighter.Standard')
     local result = ShipFighter.Standard(rng, hull)

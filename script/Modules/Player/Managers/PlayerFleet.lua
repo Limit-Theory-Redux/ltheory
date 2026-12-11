@@ -4,6 +4,7 @@ local NameComponent = require("Modules.Core.Components.NameComponent")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local ConstructComponents = require("Modules.Constructs.Components")
 
 -- Design: doc/script/player.md
 
@@ -15,9 +16,8 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---@class PlayerFleet
 local PlayerFleet = Class("PlayerFleet", function(self) end)
 
--- The kinds a shipyard sells the player, and the orders in the order a button cycles them.
+-- The kinds a shipyard sells the player.
 PlayerFleet.Kinds = { "Hauler", "Miner", "Fighter" }
-PlayerFleet.OrderCycle = { "any", "trade", "mine", "security", "escort" }
 
 ---@return table Spawner (`SpawnerSystem`)
 local function spawner()
@@ -94,7 +94,8 @@ function PlayerFleet:ships()
 end
 
 ---Gives one of the player's ships standing orders (`EconomyAgentComponent.Orders`); "escort" escorts
----the ship the player flies. Its captain takes them at its next choice of work.
+---the ship the player flies, and only an armed ship takes it (an unarmed one could only park). Its
+---captain takes them at its next choice of work.
 ---@param ship Entity
 ---@param orders string
 ---@return boolean
@@ -103,6 +104,7 @@ function PlayerFleet:setOrders(ship, orders)
     local ownership = ship:get(Economy.Ownership)
     if not player or not agent or not ownership or ownership:getOwner() ~= player.id then return false end
     if not Economy.EconomyAgent.Orders[orders] then return false end
+    if orders == "escort" and not ship:get(ConstructComponents.WeaponControl) then return false end
     agent.orders = orders
     agent.escortWardId = orders == "escort" and PlayerManager:getShip() and PlayerManager:getShip().id or nil
     return true
@@ -130,21 +132,6 @@ function PlayerFleet:assignedTo(ship)
     local project = agent and agent.projectId and Registry:getEntityById(agent.projectId)
     local data = project and project:get(require("Modules.Projects.Components.ProjectComponent"))
     return data and data:isOpen() and project.id or nil
-end
-
----Gives the ship the next standing orders in `OrderCycle`.
----@param ship Entity
----@return string|nil orders
-function PlayerFleet:cycleOrders(ship)
-    local agent = agentOf(ship)
-    if not agent then return nil end
-    local index = 1
-    for i, orders in ipairs(PlayerFleet.OrderCycle) do
-        if orders == agent.orders then index = i end
-    end
-    local nextOrders = PlayerFleet.OrderCycle[index % #PlayerFleet.OrderCycle + 1]
-    self:setOrders(ship, nextOrders)
-    return nextOrders
 end
 
 return PlayerFleet()
