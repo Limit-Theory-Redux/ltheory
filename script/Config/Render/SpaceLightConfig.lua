@@ -7,6 +7,10 @@
 --
 -- For a run, LTHEORY_NO_FOG=1, LTHEORY_NO_AO=1, LTHEORY_NO_GODRAYS=1 and
 -- LTHEORY_NO_CLOUDS=1 turn each off without touching these (A/B captures).
+-- Lengths in metres or kilometres, converted to game units here.
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
+local function km(k) return metres(k * 1000) end
 Config.render.spaceLight = {
     -- Strength of the space haze, the default of Settings > Graphics > Space
     -- Haze: 1 is the medium as space_fog.glsl describes it, 0 none, 2 denser
@@ -29,20 +33,20 @@ Config.render.spaceLight = {
             low    = { grid = 96, halfRate = true, detail = 0, detailScale = 4 },
         },
         wispContrast = 0.9,                  -- how much the nebula wisps thicken and thin the medium (0..1)
-        cellScale    = 6000,                 -- world units per cell of the haze's noise (its finer octaves: halves of it)
+        cellScale    = km(60000),            -- per cell of the haze's noise (its finer octaves: halves of it)
         stormSun     = 0.35,                 -- how much of the star's light the storms' lumps catch
         history      = 0.85,                 -- how much of the previous frames each froxel keeps (smooths the slices)
         detailHistory = 0.85,                -- how much of the previous frames the nebulae's and storms' detail keeps
-        historyCut   = 2000,                 -- world units the eye moves in a frame that drop the history (a jump)
+        historyCut   = km(20000),            -- how far the eye moves in a frame that drops the history (a jump)
     },
     -- Screen-space ambient occlusion of the ambient light and planetshine
     ambientOcclusion = {
         enable      = true,
-        radius      = 3.0,  -- world units round a point that occlude its sky, at most
-        radiusPerDistance = 0.08, -- and at most this share of its distance from the eye (ships are a hundredth of a unit)
+        radius      = km(30), -- round a point that occlude its sky, at most
+        radiusPerDistance = 0.08, -- and at most this share of its distance from the eye
         strength    = 0.9,  -- how dark full occlusion makes the ambient light (0..1)
-        maxDistance = 1500, -- from the eye; beyond, the radius is under a pixel
-        bias        = 0.05, -- world units behind a surface a tap may lie and still count as open
+        maxDistance = km(15000), -- from the eye; beyond, the radius is under a pixel
+        bias        = metres(500), -- how far behind a surface a tap may lie and still count as open
     },
     -- Local nebula and dust clouds (NebulaCloudSystem, in the fog's grid)
     nebulaClouds = {
@@ -56,19 +60,19 @@ Config.render.spaceLight = {
         ambient      = 0.4,  -- how much of the nebula's light it scatters
         selfShadow   = 0.8,  -- how deep the star's light reaches into a cloud (higher: shallower)
         wispiness    = 0.8,  -- how much the gas gathers into filaments and sheets (0..1)
-        cellScales   = { 5000, 1200 }, -- world units per noise cell of the large forms and the filaments
-        maxDistance  = 2.0e5, -- beyond this from the eye a cloud is not drawn
+        cellScales   = { km(50000), km(12000) }, -- per noise cell of the large forms and the filaments
+        maxDistance  = km(2.0e6), -- beyond this from the eye a cloud is not drawn
     },
     -- The star's shadow map: ships, rocks and stations shadowing each other
     -- (planets and moons shadow by the directional light's analytic occluders)
     shadows = {
         enable          = true,
         size            = 2048,          -- texels per side of each cascade
-        -- Half extent of each cascade round the eye (world units, at most 3):
+        -- Half extent of each cascade round the eye (at most 3 cascades):
         -- ships, stations, and the rocks of asteroid fields (1-50 km)
-        cascades        = { 0.12, 3.0, 40.0 },
-        depthRange      = 150,           -- how far along the light casters are kept (world units, either side)
-        casterMaxRadius = 5,             -- bigger bodies don't cast into the map
+        cascades        = { km(1.2), km(30), km(400) },
+        depthRange      = km(1500),      -- how far along the light casters are kept (either side)
+        casterMaxRadius = km(50),        -- bigger bodies don't cast into the map
         -- Casters with levels of detail (asteroids spawned as entities) draw, per cascade, the
         -- coarsest whose grid cell is at most this many texels, and none where they cover
         -- fewer texels than this
@@ -87,7 +91,7 @@ Config.render.spaceLight = {
         -- rocks carve shafts into it, visible from any side (the haze is far
         -- too thin at this scale). It thins out past the outermost cascade,
         -- so a ring seen from afar keeps its look. 0 turns it off.
-        shaftDust       = 0.015,         -- its extinction per world unit where a field is densest
+        shaftDust       = 0.0015 / km(1), -- its extinction (0.0015 a km) where a field is densest
         dustAmbient     = 0.05,          -- how much of the nebula's light it scatters (its shade's floor)
         dustPhaseMax    = 1.5,           -- the most its forward scattering brightens it toward the star (x its mean)
     },

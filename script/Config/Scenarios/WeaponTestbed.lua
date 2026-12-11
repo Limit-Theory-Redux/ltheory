@@ -15,6 +15,8 @@
 -- / sequence) and F9 holds the trigger; R or B (Regenerate) brings all drones
 -- back and starts the firing sequence over.
 local Rulesets = require("Config.Gen.Rulesets")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local function km(k) return ScaleConfig:toGameUnits(k * 1000, "starSystem") end
 local PhysicsComponents = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
@@ -480,7 +482,7 @@ local DRONES = {
         maxShield = 800,
         shieldRegen = 40.0,
         scaleMultiplier = 1.0,
-        orbitRadius = 3.2,
+        orbitRadius = km(32),
         orbitSpeed = 0.10,
         phase = 0.0,
     },
@@ -492,7 +494,7 @@ local DRONES = {
         maxShield = 400,
         shieldRegen = 25.0,
         scaleMultiplier = 0.5,
-        orbitRadius = 2.6,
+        orbitRadius = km(26),
         orbitSpeed = -0.16,
         phase = math.pi * 0.66,
     },
@@ -505,7 +507,7 @@ local DRONES = {
         maxShield = 120,
         shieldRegen = 10.0,
         scaleMultiplier = 0.25,
-        orbitRadius = 2.2,
+        orbitRadius = km(22),
         orbitSpeed = 0.24,
         phase = math.pi * 1.33,
     },
@@ -516,25 +518,24 @@ local DRONES = {
         sizeClass = Enums.Target.SizeClass.Small,
         maxHealth = 150,
         scaleMultiplier = 0.15,
-        orbitRadius = 1.8,
+        orbitRadius = km(18),
         orbitSpeed = -0.34,
         phase = math.pi * 0.33,
     },
 }
 local DRONE_RESPAWN_DELAY = 4.0 -- seconds
 
--- Where the capital goes: this far from the player's ship (game units, 1 =
--- 10 km), with this much free space around it (the drone orbits and their
--- hulls); ahead of the ship when there is room there.
-local ANCHOR_DISTANCES = { 5.0, 6.5, 8.0, 12.0 }
-local ANCHOR_CLEARANCE = 4.5
+-- Where the capital goes: this far from the player's ship, with this much free space around it
+-- (the drone orbits and their hulls); ahead of the ship when there is room there.
+local ANCHOR_DISTANCES = { km(50), km(65), km(80), km(120) }
+local ANCHOR_CLEARANCE = km(45)
 local ANCHOR_DIRECTIONS = 96
 local ROCK_RADIUS_FACTOR = 1.5 -- a belt rock's radius, in units of its scale
 local PLANET_RADIUS_FACTOR = 1.2 -- with its atmosphere
 
--- The orbit camera's start around the capital (game units, radians): inside
+-- The orbit camera's start around the capital (distance, radians): inside
 -- the drone orbits, so the beams and shots fly out past the camera
-local CAMERA_DISTANCE = 1.3
+local CAMERA_DISTANCE = km(13)
 local CAMERA_YAW = 2.45 -- off the capital's bow quarter
 local CAMERA_PITCH = 0.35
 

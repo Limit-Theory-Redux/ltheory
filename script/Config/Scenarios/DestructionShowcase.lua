@@ -25,7 +25,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local KINDS = { "Fighter", "Hauler", "Frigate", "Bomber", "Miner", "Station" }
 -- The station: a foundry this many metres across (its radius), at this health.
 local STATION_KIND, STATION_RADIUS_M, STATION_HEALTH = "Foundry", 1500, 20000
-local DISTANCE = 0.06 -- from the player's ship (game units, 1 = 10 km)
+local DISTANCE = require("Config.Gen.UniverseScaleConfig"):toGameUnits(600, "starSystem") -- from the player's ship
 local HIT_S = 1.2
 -- The share of its hull each hit takes.
 local HIT_SHARE = 0.11

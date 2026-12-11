@@ -91,7 +91,7 @@ optional and falls back to `Default`'s:
 | `archetypes` | Shape-family weights per size class |
 | `materials` | Weights of the compositions C/S/M/D, times each archetype's own |
 | `albedo` | Times every surface's brightness |
-| `sizes` | Rock radius (game units): `min`, `max`, and `power` (larger skews small) |
+| `sizes` | Rock radius (metres, converted to game units): `min`, `max`, and `power` (larger skews small) |
 | `detail` | Chips and strata per size class |
 | `ore` | Ore along the field: `regions` per turn, `regionFloor`, `richness` range; `mix` replaces the field's composition |
 | `palette` | Mesh variants per size class the field draws from (`Default`: 8, 8, 6) |

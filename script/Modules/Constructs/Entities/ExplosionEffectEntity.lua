@@ -5,6 +5,7 @@ local Rendering     = require("Modules.Rendering.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines     = require("Render.Pipelines")
 local UserSettings  = require("Shared.UserSettings")
+local ScaleConfig   = require("Config.Gen.UniverseScaleConfig")
 
 local ExplosionEffectComponent =
     require("Modules.Constructs.Components.ExplosionEffectComponent")
@@ -118,7 +119,7 @@ return function(seed, config)
         Physics.Transform(),
         Rendering.PointLight(
             config.lightColor or Color(1.0, 0.55, 0.25, 1.0),
-            config.lightRadius or 1.0,
+            config.lightRadius or ScaleConfig:toGameUnits(150, "starSystem"), -- the component's default
             config.lightIntensity or 3.0),
         ExplosionEffectComponent({
             seed = seed or 0,

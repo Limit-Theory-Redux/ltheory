@@ -14,9 +14,11 @@ local Helpers = require("Config.Scenarios.Helpers")
 -- The size classes, as Config.weapons.deathExplosion has them
 local PRESETS = { "small", "medium", "large", "capital" }
 
-local DISTANCE = 6.0 -- from the player's ship (game units, 1 = 10 km)
--- The orbit camera around the explosion (game units): Jack's testbed camera
-local CAMERA = { distance = 4.0, minDistance = 0.5, maxDistance = 20.0, zoomRatio = 0.15 }
+local function metres(m) return require("Config.Gen.UniverseScaleConfig"):toGameUnits(m, "starSystem") end
+-- From the player's ship; the orbit camera round the explosion starts some seven of the medium
+-- class's fireball sizes out
+local DISTANCE = metres(7000)
+local CAMERA = { distance = metres(4500), minDistance = metres(500), maxDistance = metres(25000), zoomRatio = 0.15 }
 local SCALE_STEP, MIN_SIZE_SCALE, MAX_SIZE_SCALE = 0.25, 0.25, 4.0
 local MIN_DURATION_SCALE, MAX_DURATION_SCALE = 0.5, 3.0
 local SCRUB_SPEED = 0.35 -- seconds of explosion per second held

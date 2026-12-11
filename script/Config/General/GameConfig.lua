@@ -5,6 +5,10 @@ require("Shared.Definitions.MarketTagDefs")
 require("Shared.Definitions.CostProfileDefs")
 require("Shared.Definitions.ApproachSpecDefs")
 
+local function metres(m)
+    return require("Config.Gen.UniverseScaleConfig"):toGameUnits(m, "starSystem")
+end
+
 Config.game = {
     boostCost              = 20,
 
@@ -141,10 +145,10 @@ Config.game = {
     -- Ship hull geometry (from legacy, indexed by Enums.ShipHulls)
     -- Solo=1, Small=2, Compact=3, Medium=4, Large=5, VeryLarge=6
     shipHulls = {
-        -- A hull's radius in game units (1 game unit shows as 10 km): Solo 15 m (a fighter some
-        -- 30 m long), Small 25 m (haulers, miners, bombers), Compact 45 m, Medium 90 m (a frigate),
-        -- Large 400 m and VeryLarge 1 km (capital ships, 800 m to 2 km long)
-        scale  = { 0.0015, 0.0025, 0.0045, 0.009, 0.04, 0.1 },
+        -- A hull's radius: Solo 15 m (a fighter some 30 m long), Small 25 m (haulers, miners,
+        -- bombers), Compact 45 m, Medium 90 m (a frigate), Large 400 m and VeryLarge 1 km (capital
+        -- ships, 800 m to 2 km long)
+        scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000) },
     },
 
     travelDrive = {
