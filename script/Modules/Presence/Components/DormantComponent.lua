@@ -3,7 +3,8 @@ local Component = require("Core.ECS.Component")
 ---Marks a ship as virtual (`DormantShipSystem`): out of the physics scene, the flight and weapon
 ---systems and the view while it is far from the camera, its order flown as data. It holds what the
 ---ship gives up meanwhile, to have it back when it comes back, where it is (kept relative to a
----station while it waits with no order, so it moves with it), and its leg's speed.
+---station while it waits with no order, so it moves with it), and its leg: a line it moves along
+---every frame between decisions.
 ---@class DormantComponent: Component
 ---@field stashed Component[] The flight components taken off the ship
 ---@field battery WeaponBattery|nil Its weapon battery, out of the weapons' run
@@ -19,7 +20,17 @@ local Component = require("Core.ECS.Component")
 ---@field velocity Vec3f|nil How it moves now (given to its body when it comes back)
 ---@field goal table|nil Its MoveTo leg's goal, as last worked out
 ---@field goalAge number|nil Seconds since `goal` was worked out
----@field goalNear boolean|nil It is within a few steps of `goal`: worked out again every step
+---@field body RigidBody|nil Its body (out of the physics world while it is virtual)
+---@field lx number|nil Its leg's start (`DormantShipSystem:setLeg`), x
+---@field ly number|nil Its leg's start, y
+---@field lz number|nil Its leg's start, z
+---@field vx number|nil Its leg's velocity, x
+---@field vy number|nil Its leg's velocity, y
+---@field vz number|nil Its leg's velocity, z
+---@field t0 number|nil When its leg began (the system's clock); nil: no leg, it rests
+---@field tEnd number|nil When its leg ends (nil: it goes on until the next decision)
+---@field legEnded boolean|nil Its leg has ended: it decides this frame
+---@field decideDt number|nil Seconds since its last decision
 ---@field facing Vec3f|nil The heading its body was last turned to
 ---@overload fun(self: DormantComponent): DormantComponent subclass internal
 ---@overload fun(): DormantComponent subclass external

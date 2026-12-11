@@ -288,7 +288,8 @@ In order; each step is measured with the logs above, by its frame-time spread.
 3. **Far ships as dots or impostors** through an `InstanceField`-like path in Rust (cull, pick the
    level by size on screen, one draw per level).
 4. **Paths for far ships** (rule 2), evaluated per frame (later in the vertex shader), with the
-   handover of rule 3, replacing the stepped mover.
+   handover of rule 3, replacing the stepped mover. Done for the straight legs of `DormantShipSystem`
+   (`presence.md`): moved every frame, decided every few frames and at a leg's end.
 5. **Decisions off the frame**: captains and orders decide on events from a time-ordered queue,
    staggered, or under the scheduler's budget; each captain's ship cached instead of looked up
    every frame; no per-order tables built every frame.
