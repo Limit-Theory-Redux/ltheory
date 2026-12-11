@@ -197,6 +197,7 @@ function EconomyAgentSystem:update(dt)
             -- The time since its own last step (a frame's on its first).
             local since = agent.steppedAt and math.max(0, now - agent.steppedAt) or dt
             agent.steppedAt = now
+            agent.joined = agent.joined or now
             self:step(ship, agent, now, since)
         end
     end

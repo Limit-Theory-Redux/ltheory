@@ -159,7 +159,7 @@ SaveSchema.component(Economy.Yield, {
 SaveSchema.component(Economy.EconomyAgent, {
     version = 1,
     fields = {
-        kind = "string", orders = "string", trips = "number", earned = "number", spent = "number",
+        kind = "string", orders = "string", trips = "number", joined = "number", earned = "number", spent = "number",
         earnedBy = "any", escortWardId = "entityId", projectId = "entityId",
     },
     afterLoad = function(cmp)
