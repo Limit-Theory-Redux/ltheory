@@ -3,6 +3,7 @@ local Registry = require("Core.ECS.Registry")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
+local FieldRock = require("Modules.CelestialObjects.Components").FieldRock
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 
 -- Design: doc/script/economy.md
@@ -155,10 +156,12 @@ function JobBoardSystem:refresh()
         end
     end
 
+    -- The economy mines its ore fields; a belt's or ring's rocks are entities only while the player
+    -- is near them (`FieldRock`), so they are the player's to mine.
     local mining = {}
     for rock, _, item, quantity in Registry:iterEntities(Economy.Yield, Economy.Item, Economy.Quantity) do
         local left = quantity:getQuantity()
-        if left > 0 then
+        if left > 0 and not rock:get(FieldRock) then
             for _, bid in ipairs(bids[item:getItem()] or {}) do
                 local production = bid.station:get(Economy.Production)
                 local useRate = production and production:getRates()[item:getItem()] or 0

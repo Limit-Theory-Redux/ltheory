@@ -1,6 +1,7 @@
 local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
 local Economy = require("Modules.Economy.Components")
+local FieldRock = require("Modules.CelestialObjects.Components").FieldRock
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
@@ -181,12 +182,13 @@ local function ownShips(ownerId, accept)
     return n
 end
 
----Whether some rock yields the item (it can be mined).
+---Whether some rock of an ore field yields the item (the economy can mine it; a belt's or ring's rocks
+---near the player, `FieldRock`, come and go with the player).
 ---@param itemId integer
 ---@return boolean
 local function mined(itemId)
-    for _, _, item in Registry:iterEntities(Economy.Yield, Economy.Item) do
-        if item:getItem() == itemId then return true end
+    for rock, _, item in Registry:iterEntities(Economy.Yield, Economy.Item) do
+        if item:getItem() == itemId and not rock:get(FieldRock) then return true end
     end
     return false
 end
