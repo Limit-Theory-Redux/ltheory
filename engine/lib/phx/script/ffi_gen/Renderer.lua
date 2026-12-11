@@ -61,6 +61,7 @@ function Loader.defineType()
             void            Renderer_SetSpaceHaze           (Renderer*, float strength);
             void            Renderer_SetPipelineCacheDir    (Renderer*, cstr dir);
             void            Renderer_SetStarLight           (Renderer*, Vec3f const* color);
+            void            Renderer_SetShaderTime          (Renderer*, float seconds);
             void            Renderer_SetEnvironment         (Renderer*, TexCube const* envMap, TexCube const* irMap);
             void            Renderer_SetFogGrid             (Renderer*, Tex2D const* grid);
             BindGroup*      Renderer_CreateBindGroup        (Renderer*, BindGroupDesc const* desc);
@@ -133,6 +134,7 @@ function Loader.defineType()
                 setSpaceHaze           = libphx.Renderer_SetSpaceHaze,
                 setPipelineCacheDir    = libphx.Renderer_SetPipelineCacheDir,
                 setStarLight           = libphx.Renderer_SetStarLight,
+                setShaderTime          = libphx.Renderer_SetShaderTime,
                 setEnvironment         = libphx.Renderer_SetEnvironment,
                 setFogGrid             = libphx.Renderer_SetFogGrid,
                 createBindGroup        = function(self, desc)

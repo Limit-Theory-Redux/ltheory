@@ -52,6 +52,36 @@ Every station has docking bays: the generator marks each bay's mouth and axis (l
 station's `DockingPorts` come from them instead of the generic equator points, so ships glide into
 real bays.
 
+## Moving parts, lights and drones
+
+A station is not static. `HullBuilder:part(pivot, axis, info, build)` builds a **moving part**. It
+shares the hull's space, size and snapping, but `finish` writes it into a mesh of its own about its
+pivot (`getParts`). Mounts never snap onto a moving part. `StationGenerator` gives each part the
+hull's shading and draws it as a child entity (`StationPartEntity`). The station's body collides as
+the hull with its parts at rest. `StationMotionSystem` turns the parts about the station's axis, in
+closed form from the sim clock:
+
+- **Habitat rings** turn at the rate that pulls 0.3–1 g at their rim (`sqrt(g / r)`), each its own
+  way. Piers keep clear of the space a ring, its spokes and its needles sweep. The two bays that were
+  on the ring's rim now sit beside the first piers' ends, and keep their place in the port list (a
+  save holds a docked ship's port by its number).
+- **A radar** stands on the top deck's face, on `x = 0`, where no mount pair stands. Its bar turns at
+  a steady rate.
+
+**Lights** are tagged `Tag.Light` plus a pattern (`HullBuilder.Light`). The hull shader's `navLight`
+draws each pattern on the shaders' time (`shaderTime`, simulated seconds from `Renderer:setShaderTime`):
+- steady lights;
+- red and amber beacons (every fourth light of a row);
+- white strobes on the spire's tips;
+- green guide lights round every bay.
+
+**Drones** (`StationDroneSystem`) fly between a station's bays, only for the stations near the camera.
+They are bodies drawn only, from a capped pool. Each flies an arc round the station's axis that swings
+out past the piers' ends, and waits out of sight in each bay.
+
+`Testbeds/StationLife` checks the parts' pivots, axes and rates and the drones' flight, and takes
+captures from down the axis, across it or from far off.
+
 ## Per style
 
 - **Industrial**: a truss spine or hub with spokes, boxy modules bolted on, cylinders and tanks.

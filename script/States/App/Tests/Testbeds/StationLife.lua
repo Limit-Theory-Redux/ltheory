@@ -1,0 +1,204 @@
+-- Station life testbed: the nearest station of the default scenario's star system, with its moving
+-- parts (habitat rings, `StationMotionSystem`) checked and in view. The HUD is hidden. Checks, logged as
+-- `[StationLife]` lines and a summary, on every moving part of every station:
+--   - it sits on its station's pivot (the station's body placed at its pivot);
+--   - between two samples it turned by the rate that pulls its gravity at its rim (`rateOf`), about the
+--     station's own axis, relative to the station;
+-- and of the drones (`StationDroneSystem`) round the station in view: some are flying, all of them
+-- near it.
+--
+--   LTHEORY_STATION_VIEW=axis   (default) down the station's axis: the rings turn face-on
+--   LTHEORY_STATION_VIEW=side   across the axis
+--   LTHEORY_STATION_VIEW=far    down the axis from far away (a few dozen radii)
+--   LTHEORY_STATION_DIST=<k>    the camera's distance, in the station's radii
+--   LTHEORY_STATION_SEED=<n>    the system's seed (another station)
+--
+--   LTHEORY_CAPTURE=ring.png LTHEORY_CAPTURE_FRAME=900 LTHEORY_CAPTURE_EXTRA_FRAMES=300,600 \
+--       ./bin/ltr Testbeds/StationLife
+
+local Registry            = require('Core.ECS.Registry')
+local PhysicsComponents   = require('Modules.Physics.Components')
+local ConstructComponents = require('Modules.Constructs.Components')
+local StationMotionSystem = require('Modules.Constructs.Systems.StationMotionSystem')
+local SimClock            = require('Shared.Helpers.SimClock')
+local Scenarios           = require('Config.Scenarios')
+local Game                = require('States.App.LTheoryRedux')
+
+---@class StationLifeTestbed: LimitTheoryRedux
+local StationLife = Subclass("StationLifeTestbed", Game)
+
+local VIEW = os.getenv('LTHEORY_STATION_VIEW') or 'axis'
+local DIST = tonumber(os.getenv('LTHEORY_STATION_DIST'))
+-- Frames at which the parts are sampled, and the last frame (the test then quits).
+local SAMPLE_A, SAMPLE_B, LAST_FRAME = 240, 480, 1500
+-- How far off a part may be: its place (a share of the station's radius) and its angle (radians).
+local PLACE_TOLERANCE, ANGLE_TOLERANCE = 1e-3, 0.02
+
+local scenario = {}
+for key, value in pairs(Scenarios.default) do scenario[key] = value end
+scenario.name = "Station Life Testbed"
+scenario.economyDensity = 1
+
+local function bodyOf(entity)
+    local rb = entity and entity:get(PhysicsComponents.RigidBody)
+    return rb and rb:getRigidBody()
+end
+
+---The station with the most moving parts, the nearest to the player's ship of those, and its parts.
+local function nearestWithParts(game)
+    local partsOf = {}
+    for entity in Registry:view(ConstructComponents.StationPart) do
+        local station = entity:get(ConstructComponents.StationPart).station
+        partsOf[station] = partsOf[station] or {}
+        table.insert(partsOf[station], entity)
+    end
+    local p = bodyOf(game.playerShip):getPos()
+    local best, bestD = nil, math.huge
+    for station in pairs(partsOf) do
+        local body = bodyOf(station)
+        if body then
+            local q = body:getPos()
+            -- The most moving parts first (rings and a radar), then the nearest
+            local d = (q.x - p.x) ^ 2 + (q.y - p.y) ^ 2 + (q.z - p.z) ^ 2 - #partsOf[station] * 1e30
+            if d < bestD then best, bestD = station, d end
+        end
+    end
+    return best, best and partsOf[best] or {}
+end
+
+---The orbit camera on `station`, `k` of its radii away, looking along `dir` (world, unit).
+local function view(game, station, dir, k)
+    local radius = bodyOf(station):getBoundingRadius()
+    local distances = game:orbitDistances(radius)
+    local dist = (DIST or k) * radius
+    distances.distance = dist
+    distances.minDistance = math.min(distances.minDistance, dist)
+    distances.maxDistance = math.max(distances.maxDistance, dist)
+    game:setOrbitFocus(station, distances)
+    game.player:setOrbitAngles(math.atan2(dir.x, dir.z), math.asin(math.max(-1, math.min(1, dir.y))))
+    Log.Info("[StationLife] view %s: radius %.1f, camera %.1f radii away", VIEW, radius, DIST or k)
+end
+
+---A part's turn about its axis relative to its station (radians, -pi..pi), and how far that rotation
+---leans off the axis (the length of its vector part across the axis: 0 when it turns about it alone).
+local function turnOf(part, station)
+    local q = bodyOf(station):getRot():inverse():mul(bodyOf(part):getRot())
+    local a = part:get(ConstructComponents.StationPart).axis
+    local s = q.x * a.x + q.y * a.y + q.z * a.z
+    local lean = math.sqrt((q.x - s * a.x) ^ 2 + (q.y - s * a.y) ^ 2 + (q.z - s * a.z) ^ 2)
+    return 2 * math.atan2(s, q.w), lean
+end
+
+local function wrap(a)
+    return (a + math.pi) % (2 * math.pi) - math.pi
+end
+
+scenario.setup = function(game)
+    if Scenarios.default.setup then Scenarios.default.setup(game) end
+    game.scenarioData.frames = 0
+    game.scenarioData.passed, game.scenarioData.failed = 0, 0
+    game.hudHidden = true
+end
+
+local function check(data, ok, fmt, ...)
+    local line = string.format(fmt, ...)
+    if ok then
+        data.passed = data.passed + 1
+        Log.Info("[StationLife] PASS %s", line)
+    else
+        data.failed = data.failed + 1
+        Log.Warn("[StationLife] FAILED %s", line)
+    end
+end
+
+scenario.update = function(game, dt)
+    local data = game.scenarioData
+    if not data.frames then return end
+    data.frames = data.frames + 1
+    if not data.placed and game.playerShip and data.frames > 30 then
+        local body = bodyOf(game.playerShip)
+        body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+        data.station, data.parts = nearestWithParts(game)
+        local n, stations = 0, {}
+        for entity in Registry:view(ConstructComponents.StationPart) do
+            local st = entity:get(ConstructComponents.StationPart).station
+            n = n + 1
+            stations[st.id] = (stations[st.id] or 0) + 1
+        end
+        for id, count in pairs(stations) do Log.Info("[StationLife] station %s: %d parts", tostring(id), count) end
+        local stationCount = 0
+        for _ in Registry:view(ConstructComponents.SpaceStation) do stationCount = stationCount + 1 end
+        Log.Info("[StationLife] %d parts on %d stations", n, stationCount)
+        check(data, data.station ~= nil, "a station with moving parts: %d parts", #data.parts)
+        if data.station then
+            local rot = bodyOf(data.station):getRot()
+            local axis = rot:mulV(Vec3f(0, 0, 1))
+            local dir = VIEW == 'side' and rot:mulV(Vec3f(1, 0, 0)) or Vec3f(-axis.x, -axis.y, -axis.z)
+            view(game, data.station, dir, VIEW == 'far' and 40 or 2.2)
+        end
+        data.placed = true
+    end
+    if data.station and (data.frames == SAMPLE_A or data.frames == SAMPLE_B) then
+        local t = SimClock:now()
+        local stationBody = bodyOf(data.station)
+        local scale = stationBody:getScale()
+        for i, entity in ipairs(data.parts) do
+            local part = entity:get(ConstructComponents.StationPart)
+            local turn, lean = turnOf(entity, data.station)
+            check(data, lean <= 1e-3, "part %d turns about its station's axis alone: leans %.4f", i, lean)
+            if data.frames == SAMPLE_A then
+                part.sampled = { t = t, turn = turn }
+                local p = stationBody:getPos()
+                local at = stationBody:getRot():mulV(Vec3f(part.pivot.x * scale, part.pivot.y * scale,
+                    part.pivot.z * scale))
+                local q = bodyOf(entity):getPos()
+                local off = math.sqrt((q.x - p.x - at.x) ^ 2 + (q.y - p.y - at.y) ^ 2 + (q.z - p.z - at.z) ^ 2)
+                local radius = stationBody:getBoundingRadius()
+                check(data, off <= PLACE_TOLERANCE * radius, "part %d on its pivot: off by %.4f radii", i,
+                    off / radius)
+            else
+                local rate = StationMotionSystem.rateOf(part, scale)
+                local expected = part.sign * rate * (t - part.sampled.t)
+                local turned = turn - part.sampled.turn
+                local miss = math.abs(wrap(turned - expected))
+                check(data, rate > 0 and miss <= ANGLE_TOLERANCE,
+                    "part %d turns at %.4f rad/s (%.2f g, period %.0f s): turned %.3f rad, expected %.3f",
+                    i, rate, part.gravity, 2 * math.pi / math.max(rate, 1e-9), wrap(turned), wrap(expected))
+            end
+        end
+    end
+    if data.station and data.frames == SAMPLE_B then
+        local body = bodyOf(data.station)
+        local p, radius = body:getPos(), body:getBoundingRadius()
+        local flying, farthest = 0, 0
+        for drone in Registry:view(ConstructComponents.StationDrone) do
+            if drone:get(require('Modules.Rendering.Components').Render):isVisible() then
+                local q = bodyOf(drone):getPos()
+                local d = math.sqrt((q.x - p.x) ^ 2 + (q.y - p.y) ^ 2 + (q.z - p.z) ^ 2) / radius
+                -- Only this station's: another's drones are far off
+                if d < 3 then
+                    flying = flying + 1
+                    farthest = math.max(farthest, d)
+                end
+            end
+        end
+        check(data, flying > 0 and farthest < 1.6, "drones flying round the station: %d, the farthest %.2f radii out",
+            flying, farthest)
+    end
+    if data.frames == LAST_FRAME and not data.reported then
+        data.reported = true
+        Log.Info("[StationLife] StationLifeTest: %d checks passed, %d failed", data.passed, data.failed)
+        if not os.getenv('LTHEORY_CAPTURE') then
+            game:quit(data.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+        end
+    end
+end
+
+scenario.overlayLines = function(game)
+    return { "Station Life Testbed: " .. VIEW }
+end
+
+StationLife.autostartScenario = scenario
+StationLife.autostartSeed = tonumber(os.getenv('LTHEORY_STATION_SEED')) or 1
+
+return StationLife

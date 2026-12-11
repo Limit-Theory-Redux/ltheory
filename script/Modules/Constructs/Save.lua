@@ -38,6 +38,9 @@ SaveSchema.component(Constructs.SpaceStation, { version = 1, fields = {}, incide
 -- Parts of a hull its archetype builds again: turrets are entities of their own (children of the
 -- ship), not saved.
 SaveSchema.transient(Constructs.Turret, { entity = true, reason = "a hull's turret, rebuilt with the hull" })
+SaveSchema.transient(Constructs.StationDrone, { entity = true, reason = "a station's drone, drawn near the camera" })
+SaveSchema.transient(Constructs.StationPart,
+    { entity = true, reason = "a station's moving part, rebuilt with the station" })
 
 -- What is in flight or burning: gone by the time a save loads.
 SaveSchema.transient(Constructs.Projectile, { entity = true, reason = "a shot in flight" })

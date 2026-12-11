@@ -689,6 +689,13 @@ impl Renderer {
         self.rebuild_open_view();
     }
 
+    /// Set the time the shaders animate by (`ubo_starLight.w`) for the passes
+    /// that begin from now on and the open pass.
+    pub fn set_shader_time_intern(&mut self, seconds: f32) {
+        self.data.camera.shader_time = seconds;
+        self.rebuild_open_view();
+    }
+
     /// The open pass's view block from the current camera state (the UI
     /// transform kept), emitted again.
     fn rebuild_open_view(&mut self) {

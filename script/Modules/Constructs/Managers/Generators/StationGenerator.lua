@@ -1,5 +1,6 @@
 local Registry = require("Core.ECS.Registry")
 local SpaceStationEntity = require('Modules.Constructs.Entities.SpaceStationEntity')
+local StationPartEntity = require('Modules.Constructs.Entities.StationPartEntity')
 local StationComponents = require("Modules.Constructs.Components")
 local Physics = require("Modules.Physics.Components")
 
@@ -25,7 +26,7 @@ local stationResults = setmetatable({}, { __mode = "k" })
 ---station generator; made once per design.
 ---@param seed integer
 ---@param generation table|nil {id, params, material, features}
----@return Mesh mesh, table result {ports, generator}
+---@return Mesh mesh, table result {ports, generator, parts, collision}
 local function hullOf(seed, generation)
     local id = generation and generation.id and HullGenerators:get(generation.id) and generation.id or "legacy-station"
     local key = id .. "|" .. tostring(seed) .. "|" .. HullMaterials.signature(generation and generation.params)
@@ -44,6 +45,27 @@ local function hullOf(seed, generation)
     local albedo = result.generator and result.generator.albedo
     if albedo and albedo ~= 1 then
         HullMaterials.scaleAlbedo(mesh, albedo)
+    end
+    -- Its moving parts (habitat rings) shaded alike, and the body it collides as: the hull with its
+    -- parts at rest (a ring is round: where it turns it fills the same space).
+    local parts = result.parts or {}
+    local reach = (result.generator and result.generator.aoReach or 0.3) * mesh:getRadius()
+    for _, part in ipairs(parts) do
+        GenUtil.ComputeAO(part.mesh, reach)
+        if albedo and albedo ~= 1 then HullMaterials.scaleAlbedo(part.mesh, albedo) end
+        FrameScheduler:checkpoint()
+    end
+    if #parts > 0 then
+        -- Copies (`addMesh` copies vertices): `Mesh:clone` hands back the same mesh data.
+        local whole = Mesh.Create()
+        whole:addMesh(mesh)
+        for _, part in ipairs(parts) do
+            local at = Mesh.Create()
+            at:addMesh(part.mesh)
+            at:translate(part.pivot.x, part.pivot.y, part.pivot.z)
+            whole:addMesh(at)
+        end
+        result.collision = whole
     end
     -- The record must not refer to its key: LuaJIT would then never free the mesh.
     result.mesh = nil
@@ -98,13 +120,27 @@ function StationGenerator:createStation(seed, config, stats)
     -- Create entity
     local entity = SpaceStationEntity(seed, meshes, stats)
     applyPorts(entity, result and result.ports)
+    -- Its moving parts, each an entity of its own in the station's material (`StationMotionSystem`)
+    for i, part in ipairs(result and result.parts or {}) do
+        local info = part.info or {}
+        local child = StationPartEntity(entity, { { mesh = part.mesh, material = material } }, {
+            pivot = Vec3f(part.pivot.x, part.pivot.y, part.pivot.z),
+            axis = Vec3f(part.axis.x, part.axis.y, part.axis.z),
+            radius = part.mesh:getRadius(),
+            gravity = info.gravity or 0.5,
+            sign = info.sign or 1,
+            phase = ((tonumber(seed) or 0) * 0.618034 + i * 2.399963) % (2 * math.pi),
+            rate = info.rate,
+        })
+        Registry:attachEntity(entity, child)
+    end
 
     -- Setup physics if configured
     if config.position or config.scale or config.rotation or config.isKinematic ~= nil then
         local rbCmp = entity:get(Physics.RigidBody)
         if rbCmp then
             FrameScheduler:checkpoint()
-            local rb = RigidBody.CreateConvexDecompositionFromMesh(mesh)
+            local rb = RigidBody.CreateConvexDecompositionFromMesh(result and result.collision or mesh)
 
             if config.isKinematic ~= nil then
                 rb:setKinematic(config.isKinematic)

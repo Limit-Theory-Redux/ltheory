@@ -215,6 +215,12 @@ function Renderer:setPipelineCacheDir(dir) end
 ---@param color Vec3f
 function Renderer:setStarLight(color) end
 
+-- Set the time, in seconds, the shaders animate by (`shaderTime`: a
+-- station's blinking lights) for the passes that begin from now on (and
+-- the open pass). Simulated time, kept short (wrapped) for precision.
+---@param seconds number
+function Renderer:setShaderTime(seconds) end
+
 -- Set the environment cube maps (`envMap` and `irMap` of group 0) of the
 -- passes that begin from now on (and of the open pass). Replaces
 -- the old per-shader `envMap`/`irMap` variables.

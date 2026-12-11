@@ -56,19 +56,50 @@ local HullBuilder = Class("HullBuilder", function(self)
     self.exhausts = {}
     -- Docking ports: a bay's mouth {x, y, z} and the way out of it {dx, dy, dz}.
     self.ports = {}
+    -- Moving parts (`part`): each its pivot {x, y, z}, axis {x, y, z} and what the caller says of it.
+    self.parts = {}
 end)
 
 -- What a part is, for the hull material (the second texture coordinate): the main body (where
 -- windows go), a bridge, a canopy, an inlay (in the accent colour), an engine nozzle (its faces
 -- looking back glow), a wing that carries mounts (they snap onto it), or anything else (nacelles,
 -- fittings).
-HullBuilder.Tag = { Hull = 0, Bridge = 1, Canopy = 2, Body = 3, Inlay = 4, Engine = 5, Wing = 6 }
+HullBuilder.Tag = { Hull = 0, Bridge = 1, Canopy = 2, Body = 3, Inlay = 4, Engine = 5, Wing = 6, Light = 8 }
+
+-- A light's pattern, added to `Tag.Light` (the hull shader's `navLight`): steady in the hull's glow, red
+-- and amber beacons, a white strobe, a green guide.
+HullBuilder.Light = { Steady = 0, Red = 6 * 0.05, Amber = 7 * 0.05, Strobe = 8 * 0.05, Green = 9 * 0.05 }
 
 ---@return integer index 0-based, as the mesh counts
 function HullBuilder:vertex(x, y, z, u, v)
     local vertices = self.vertices
-    vertices[#vertices + 1] = { x, y, z, u or 0, v or self.tag or 0 }
+    vertices[#vertices + 1] = { x, y, z, u or 0, v or self.tag or 0, self.partIndex }
     return #vertices - 1
+end
+
+---Builds a moving part (a habitat ring that spins): what `build` adds is left out of the hull's mesh
+---and finished into a mesh of its own, in the same space but about its pivot, turning about `axis`
+---(`getParts`). It still counts for the hull's size and its sockets' snapping: the part at rest is
+---where it is built.
+---@param pivot number[] {x, y, z} where it turns about
+---@param axis number[] {x, y, z} what it turns about (unit)
+---@param info table|nil kept with it (e.g. how fast it turns)
+---@param build fun()|nil what to build into it now (more later with `inPart`)
+---@return integer index the part's, for `inPart`
+function HullBuilder:part(pivot, axis, info, build)
+    self.parts[#self.parts + 1] = { pivot = pivot, axis = axis, info = info or {} }
+    if build then self:inPart(#self.parts, build) end
+    return #self.parts
+end
+
+---Adds what `build` adds to moving part `index` (`part`), built earlier.
+---@param index integer
+---@param build fun()
+function HullBuilder:inPart(index, build)
+    local before = self.partIndex
+    self.partIndex = index
+    build()
+    self.partIndex = before
 end
 
 ---Tags what `build` adds (in its vertices' second texture coordinate: the hull material draws a
@@ -243,8 +274,16 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
     local s = radius / math.max(math.sqrt(far), 1e-9)
 
     local mesh = Mesh.Create()
+    -- The moving parts' meshes, each about its pivot (finished coordinates)
+    local partMeshes, pivots = {}, {}
+    for k, part in ipairs(self.parts) do
+        partMeshes[k] = { mesh = Mesh.Create(), n = 0 }
+        local p = part.pivot
+        pivots[k] = { (p[1] - cx) * s, (p[2] - cy) * s, (p[3] - cz) * s }
+    end
+    local main, origin = { mesh = mesh, n = 0 }, { 0, 0, 0 }
     if flat then
-        local vs, n = self.vertices, 0
+        local vs = self.vertices
         -- The faces' unit normals, and the faces at each vertex (for the auto-smoothing).
         local normals, facesAt = {}, {}
         for i, t in ipairs(self.tris) do
@@ -271,6 +310,10 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         for i, t in ipairs(self.tris) do
             local fn = normals[i]
             if fn then
+                -- A moving part's face goes into its own mesh, about its pivot.
+                local part = vs[t[1] + 1][6]
+                local target, o = main, origin
+                if part then target, o = partMeshes[part], pivots[part] end
                 for k = 1, 3 do
                     local v = vs[t[k] + 1]
                     local nx, ny, nz = fn[1], fn[2], fn[3]
@@ -285,18 +328,56 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
                         local l = math.max(math.sqrt(nx * nx + ny * ny + nz * nz), 1e-12)
                         nx, ny, nz = nx / l, ny / l, nz / l
                     end
-                    mesh:addVertex((v[1] - cx) * s, (v[2] - cy) * s, (v[3] - cz) * s, nx, ny, nz, v[4], v[5])
+                    target.mesh:addVertex((v[1] - cx) * s - o[1], (v[2] - cy) * s - o[2], (v[3] - cz) * s - o[3],
+                        nx, ny, nz, v[4], v[5])
                 end
-                mesh:addTri(n, n + 1, n + 2)
-                n = n + 3
+                target.mesh:addTri(target.n, target.n + 1, target.n + 2)
+                target.n = target.n + 3
             end
         end
-    else
+    elseif #self.parts == 0 then
         for _, v in ipairs(self.vertices) do
             mesh:addVertex((v[1] - cx) * s, (v[2] - cy) * s, (v[3] - cz) * s, 0, 1, 0, v[4], v[5])
         end
         for _, t in ipairs(self.tris) do mesh:addTri(t[1], t[2], t[3]) end
         mesh:computeNormals()
+    else
+        -- Shared vertices: each mesh numbers the ones its faces use
+        local vs, index = self.vertices, {}
+        local function at(target, key, o)
+            local map = index[key]
+            if not map then
+                map = {}
+                index[key] = map
+            end
+            return function(i)
+                local j = map[i]
+                if not j then
+                    local w = vs[i + 1]
+                    target.mesh:addVertex((w[1] - cx) * s - o[1], (w[2] - cy) * s - o[2], (w[3] - cz) * s - o[3],
+                        0, 1, 0, w[4], w[5])
+                    j = target.n
+                    target.n = target.n + 1
+                    map[i] = j
+                end
+                return j
+            end
+        end
+        local mapOf = { [0] = at(main, 0, origin) }
+        for k = 1, #self.parts do mapOf[k] = at(partMeshes[k], k, pivots[k]) end
+        for _, t in ipairs(self.tris) do
+            local key = vs[t[1] + 1][6] or 0
+            local m, target = mapOf[key], key == 0 and main or partMeshes[key]
+            target.mesh:addTri(m(t[1]), m(t[2]), m(t[3]))
+        end
+        mesh:computeNormals()
+        for _, pm in ipairs(partMeshes) do pm.mesh:computeNormals() end
+    end
+    self.finishedParts = {}
+    for k, part in ipairs(self.parts) do
+        local o = pivots[k]
+        self.finishedParts[k] = { mesh = partMeshes[k].mesh, pivot = { x = o[1], y = o[2], z = o[3] },
+            axis = { x = part.axis[1], y = part.axis[2], z = part.axis[3] }, info = part.info }
     end
 
     -- A socket's zone by where it ends up, as mount discovery judges it: past 0.15 of the hull's
@@ -468,6 +549,13 @@ function HullBuilder:getPorts()
     return self.finishedPorts or {}
 end
 
+---The moving parts (after `finish`): each its mesh (about its pivot), pivot {x, y, z} in the finished
+---hull's coordinates, axis {x, y, z} and what `part` was told of it.
+---@return table[]
+function HullBuilder:getParts()
+    return self.finishedParts or {}
+end
+
 ---The exhausts in the finished hull's coordinates (after `finish`): {x, y, z, radius}[].
 ---@return table[]
 function HullBuilder:getExhausts()
@@ -519,6 +607,8 @@ function HullBuilder:finishedFaces(cx, cy, cz, s)
         return faces
     end
     local corners, normals, tags, vs = {}, {}, {}, self.vertices
+    -- A moving part's faces (`part`): nothing snaps onto them (a mount there would be left behind).
+    local moving = {}
     local middles, radii = {}, {}
     for i, t in ipairs(self.tris) do
         local a, b, c = vs[t[1] + 1], vs[t[2] + 1], vs[t[3] + 1]
@@ -540,6 +630,7 @@ function HullBuilder:finishedFaces(cx, cy, cz, s)
             normals[n + 1], normals[n + 2], normals[n + 3] = 0, 0, 0
         end
         tags[i] = a[5]
+        moving[i] = a[6] ~= nil
         local mx, my, mz = (ax + bx + qx) / 3, (ay + by + qy) / 3, (az + bz + qz) / 3
         middles[n + 1], middles[n + 2], middles[n + 3] = mx, my, mz
         radii[i] = math.sqrt(math.max(
@@ -548,7 +639,7 @@ function HullBuilder:finishedFaces(cx, cy, cz, s)
             (qx - mx) ^ 2 + (qy - my) ^ 2 + (qz - mz) ^ 2))
     end
     faces = { cx = cx, cy = cy, cz = cz, s = s, count = #self.tris, corners = corners, normals = normals, tags = tags,
-        middles = middles, radii = radii }
+        moving = moving, middles = middles, radii = radii }
     self.faces = faces
     return faces
 end
@@ -607,13 +698,14 @@ end
 
 ---The point on the hull's surface nearest `x, y, z` (finished coordinates) on a triangle facing
 ---`normal` (within about 63 degrees), and that triangle's normal; the point itself when none faces it.
----With `onTag`, only triangles of the parts with that tag (`HullBuilder.Tag`). Of triangles as near,
+---With `onTag`, only triangles of the parts with that tag (`HullBuilder.Tag`); never a moving part's
+---(`part`). Of triangles as near,
 ---the first added. It looks through the faces' grid outward from the point, cube shell by shell, until
 ---no face it hasn't seen can be nearer.
 ---@return number[] point, number[] normal
 function HullBuilder:snap(x, y, z, normal, cx, cy, cz, s, onTag)
     local faces = self:finishedFaces(cx, cy, cz, s)
-    local corners, normals, tags = faces.corners, faces.normals, faces.tags
+    local corners, normals, tags, moving = faces.corners, faces.normals, faces.tags, faces.moving
     local middles, radii = faces.middles, faces.radii
     local grid = faceGrid(faces)
     local cells, seen, size = grid.cells, grid.seen, grid.size
@@ -636,7 +728,7 @@ function HullBuilder:snap(x, y, z, normal, cx, cy, cz, s, onTag)
                 local nx, ny, nz = normals[n + 1], normals[n + 2], normals[n + 3]
                 local ex, ey, ez = middles[n + 1] - x, middles[n + 2] - y, middles[n + 3] - z
                 local reach = bestDistance + radii[i]
-                if (not onTag or tags[i] == onTag) and nx * mx + ny * my + nz * mz >= 0.45
+                if not moving[i] and (not onTag or tags[i] == onTag) and nx * mx + ny * my + nz * mz >= 0.45
                     and ex * ex + ey * ey + ez * ez <= reach * reach
                 then
                     local k = (i - 1) * 9
