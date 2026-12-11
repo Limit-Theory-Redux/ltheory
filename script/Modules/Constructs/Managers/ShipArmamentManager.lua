@@ -159,7 +159,7 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
             or targetingArgs.autoAcquireEnabled == true)
     end
 
-    local generatedTurrets = self.turretGenerator:create(shipHandle.root, installedMounts)
+    local generatedTurrets = self.turretGenerator:create(shipHandle.root, installedMounts, { style = args.style })
     local turrets = {}
     local turretsById = {}
     for index, generatedTurret in ipairs(generatedTurrets) do
