@@ -2,11 +2,9 @@ local DrawEx = require("UI.DrawEx")
 local MapStyle = require("Modules.Map.MapStyle")
 local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
-local ControlsHelp = require("Input.ControlsHelp")
-local GeneralActions = require("Input.ActionBindings.GeneralActions")
 
 -- The map's Assets panel (doc/script/map.md), at its left under the Missions panel: closed, a button
--- with the count of the player's assets; open (the Assets key, or the button), every ship and station
+-- with the count of the player's assets; open (the button; its cross closes it), every ship and station
 -- the player owns in the system with its hull, what it does and how far it is. A click on a name
 -- selects it on the map and flies the view to it; a fleet ship's row has its standing orders as
 -- toggles (`PlayerAssets.ordersFor`), and every row but the player's own ship a button that sends the
@@ -56,25 +54,29 @@ end
 function MapAssets.draw(overlay, x, y, w, measure)
     local view, k = overlay.view, MapStyle.scale
     local rows = PlayerAssets:list()
-    local key = ControlsHelp.keysOf(GeneralActions.Assets)
     if not overlay.assetsOpen then
         local bh = math.floor(30 * k)
         if measure then return bh end
         DrawEx.SimpleRect(x, y, w * 0.6, bh, MapStyle.color(C.Void, 0.75))
         button(overlay, x, y, w * 0.6, bh, string.format("ASSETS  %d", math.max(#rows - 1, 0)), MapStyle.Button.Plain,
             function() MapAssets.setOpen(overlay, true) end)
-        MapStyle.text(key, 10, x + w * 0.6 + 8 * k, y, 20 * k, bh, C.Ink3, 1, F.Number)
         return bh
     end
     local n = math.min(#rows, MAX_ROWS)
     local rowH = 66 * k
-    local hgt = 40 * k + math.max(n, 1) * rowH + (#rows > n and 18 * k or 0) + (#rows <= 1 and 24 * k or 0) + 30 * k
+    local hgt = 40 * k + math.max(n, 1) * rowH + (#rows > n and 18 * k or 0) + (#rows <= 1 and 24 * k or 0) + 8 * k
     if measure then return hgt end
 
     MapStyle.panel(x, y, w, hgt, 0.92)
     local ly = MapStyle.head(x, y, w - 14 * k, "Your assets",
         string.format("%d ship%s and station%s", math.max(#rows - 1, 0), #rows == 2 and "" or "s", #rows == 2 and "" or "s"),
         C.UpInk)
+    -- Its key opens the game menu's Command tab, so the panel closes with its cross.
+    local s = math.floor(22 * k)
+    local cx, cy = x + w - s - 8 * k, y + math.floor((34 * k - s) * 0.5)
+    MapStyle.close(cx, cy, s)
+    overlay.ui.buttons[#overlay.ui.buttons + 1] = { x = cx, y = cy, w = s, h = s, close = "assets",
+        action = function() MapAssets.setOpen(overlay, false) end }
     local ix, iw = x + 14 * k, w - 28 * k
     local selected = view:selectedEntity()
     for i = 1, n do
@@ -122,7 +124,6 @@ function MapAssets.draw(overlay, x, y, w, measure)
         MapStyle.text("Only the ship you fly. A shipyard sells haulers, miners and fighters.", 12, ix, ly, iw,
             rowH * 0.5, C.Ink3, 1, F.Italic)
     end
-    MapStyle.text(key .. "  CLOSE", 10, ix, y + hgt - 24 * k, iw, 18 * k, C.Ink3, 1, F.Number, 1)
     return hgt
 end
 
