@@ -26,6 +26,13 @@
 --   LTHEORY_BATTLE_SIDES      the two sides' faction types (`Enums.FactionType` names; they build in
 --                             their style), default TradingGuild,Marauders
 --   LTHEORY_CINEMATIC         1 to film the battle with the cinematic camera from the start
+--   LTHEORY_BATTLE_TWIN       1 to fight the same battle a second time far from the camera, where its
+--                             ships go virtual and fight by rates (`DormantShipSystem:fight`), to
+--                             calibrate those against the fight in the scene: no reinforcements, and
+--                             the log reports both battles' sides (ships, hull, shield) until both are
+--                             decided, then quits
+--   LTHEORY_BATTLE_VISIT      with the twin: the camera moves to the twin battle after this many
+--                             simulated seconds, to watch its ships come back into the scene
 -- Camera: right mouse turns, the wheel zooms; I films the battle with the cinematic camera (Tab:
 -- the next shot).
 
@@ -80,7 +87,11 @@ local BOMBERS = tonumber(os.getenv('LTHEORY_BATTLE_BOMBERS')) or 2
 local SECONDS = tonumber(os.getenv('LTHEORY_BATTLE_SECONDS'))
 local SHOT = os.getenv('LTHEORY_BATTLE_SHOT')
 local SHOT_AT = tonumber(os.getenv('LTHEORY_BATTLE_SHOT_AT')) or 25
-local REINFORCE = os.getenv('LTHEORY_BATTLE_REINFORCE') ~= '0'
+local TWIN = os.getenv('LTHEORY_BATTLE_TWIN') == '1'
+local VISIT = tonumber(os.getenv('LTHEORY_BATTLE_VISIT'))
+local REINFORCE = os.getenv('LTHEORY_BATTLE_REINFORCE') ~= '0' and not TWIN
+-- Where the twin battle is from the first, in game units (200 km: far past the virtual ships' range).
+local TWIN_OFFSET = 20
 local HULL = tonumber(os.getenv('LTHEORY_BATTLE_HULL'))
 local CAMERA_M = tonumber(os.getenv('LTHEORY_BATTLE_CAMERA'))
 local SIDES = { Enums.FactionType.TradingGuild, Enums.FactionType.Marauders }
@@ -127,11 +138,23 @@ function BattleTestbed:onInit()
         { name = "guild", leader = guildLeader, start = STARTS[1], ships = {}, lost = 0 },
         { name = "marauders", leader = boss, start = STARTS[2], ships = {}, lost = 0 },
     }
-    for _, side in ipairs(self.sides) do
-        side.kinds = {}
-        for i = 1, SHIPS do self:spawnShip(side, "Fighter", i) end
-        for i = 1, FRIGATES do self:spawnShip(side, "Frigate", i) end
-        for i = 1, BOMBERS do self:spawnShip(side, "Bomber", i) end
+    -- The twin battle (LTHEORY_BATTLE_TWIN): the same fleets, far off, allowed to go virtual.
+    self.twinSides = {}
+    if TWIN then
+        local patrol = {}
+        for i, p in ipairs(self.patrol) do patrol[i] = Position(p.x, p.y, p.z + TWIN_OFFSET) end
+        for i, side in ipairs(self.sides) do
+            self.twinSides[i] = { name = side.name, leader = side.leader, ships = {}, lost = 0, twin = true,
+                start = Position(side.start.x, side.start.y, side.start.z + TWIN_OFFSET), patrol = patrol }
+        end
+    end
+    for _, sides in ipairs({ self.sides, self.twinSides }) do
+        for _, side in ipairs(sides) do
+            side.kinds = {}
+            for i = 1, SHIPS do self:spawnShip(side, "Fighter", i) end
+            for i = 1, FRIGATES do self:spawnShip(side, "Frigate", i) end
+            for i = 1, BOMBERS do self:spawnShip(side, "Bomber", i) end
+        end
     end
 
     self.hits, self.damage = 0, 0
@@ -189,16 +212,17 @@ function BattleTestbed:spawnShip(side, kind, index)
     local outward = side.start.x < 0 and -1 or 1
     local position
     if kind == "Frigate" then
-        position = Position(side.start.x + outward * 0.6, 0, (index - (FRIGATES + 1) / 2) * 0.3)
+        position = Position(side.start.x + outward * 0.6, 0, side.start.z + (index - (FRIGATES + 1) / 2) * 0.3)
     elseif kind == "Bomber" then
-        position = Position(side.start.x + outward * 0.35, 0.1, (index - (BOMBERS + 1) / 2) * 0.12)
+        position = Position(side.start.x + outward * 0.35, 0.1, side.start.z + (index - (BOMBERS + 1) / 2) * 0.12)
     else
         local row, column = math.floor((index - 1) / 10), (index - 1) % 10
-        position = Position(side.start.x + outward * row * 0.04, (column - 4.5) * 0.04, (row % 2) * 0.02)
+        position = Position(side.start.x + outward * row * 0.04, (column - 4.5) * 0.04, side.start.z + (row % 2) * 0.02)
     end
     local ship = SpawnerSystem:spawnAgent({ kind = kind, owner = side.leader, position = position, economy = false })
     side.kinds[ship.id] = kind
-    ship:add(Factions.CombatAgent(Enums.CombatTask.Patrol, self.patrol))
+    ship:add(Factions.CombatAgent(Enums.CombatTask.Patrol, side.patrol or self.patrol))
+    if side.twin then Presence.DormantShips:allow(ship) end
     local health = HULL and kind == "Fighter" and ship:get(CoreComponents.Health)
     if health then
         health:setMaxHealth(HULL)
@@ -209,7 +233,7 @@ end
 
 ---Drops the lost ships from each side and, when reinforcing, replaces them.
 function BattleTestbed:upkeep()
-    for _, side in ipairs(self.sides) do
+    for _, side in ipairs(self:allSides()) do
         local alive, count = {}, { Fighter = 0, Frigate = 0, Bomber = 0 }
         for _, ship in ipairs(side.ships) do
             if Registry:hasEntity(ship) then
@@ -241,6 +265,43 @@ function BattleTestbed:createCamera()
     self.camera:enable()
 end
 
+---Both battles' sides (the twin's after the first's).
+---@return table[]
+function BattleTestbed:allSides()
+    local all = {}
+    for _, side in ipairs(self.sides) do all[#all + 1] = side end
+    for _, side in ipairs(self.twinSides) do all[#all + 1] = side end
+    return all
+end
+
+---One battle's state, as a line: each side's ships (how many virtual), hull and shield left, and
+---when it was decided (a side gone).
+---@param label string
+---@param sides table[]
+---@param clock number The battle's own clock (simulated seconds)
+---@return string, boolean decided
+function BattleTestbed:outcomeLine(label, sides, clock)
+    local parts, decided = {}, false
+    for _, side in ipairs(sides) do
+        local hull, shield, virtual = 0, 0, 0
+        for _, ship in ipairs(side.ships) do
+            if Registry:hasEntity(ship) then
+                local health = ship:get(CoreComponents.Health)
+                local defense = ship:get(require("Modules.Constructs.Components").Defense)
+                hull = hull + (health and health:getCurrentHealth() or 0)
+                shield = shield + (defense and defense:getCurrentShield() or 0)
+                if Presence.DormantShips:isDormant(ship) then virtual = virtual + 1 end
+            end
+        end
+        if #side.ships == 0 then decided = true end
+        parts[#parts + 1] = string.format("%s %d ships (%d virtual), %d lost, hull %.0f, shield %.0f",
+            side.name, #side.ships, virtual, side.lost, hull, shield)
+    end
+    if decided and not sides.decidedAt then sides.decidedAt = clock end
+    return string.format("%s at %.0f s: %s%s", label, clock, table.concat(parts, " | "),
+        sides.decidedAt and string.format(" | decided at %.0f s", sides.decidedAt) or ""), decided
+end
+
 ---@return Entity[]
 function BattleTestbed:ships()
     local list = {}
@@ -263,6 +324,9 @@ end
 
 ---@param data EventData
 function BattleTestbed:onSim(data)
+    -- The scene's step is capped (a slow frame is simulated slower); the virtual ships' isn't
+    -- (`DormantShipSystem` runs by the frame's own time): the twin battle is timed by this clock.
+    self.frameTime = (self.frameTime or 0) + math.max(data:deltaTime(), 0)
     local dt = math.min(data:deltaTime(), SIM_STEP_S)
     if dt <= 0 then return end
     self.simTime = self.simTime + dt
@@ -386,7 +450,24 @@ function BattleTestbed:onPostSim(data)
     SubscriberProfile:mark("battle: explosions", t) t = Engine:getTime()
     self:upkeep()
     SubscriberProfile:mark("battle: upkeep", t)
-    if self.followed and not Registry:hasEntity(self.followed) then self:select(self.selected) end
+    if TWIN and VISIT and self.simTime >= VISIT and not (self.visited and Registry:hasEntity(self.followed)) then
+        -- The camera goes to the twin battle (and stays with it, on another of its ships when the one it
+        -- followed is lost): its ships come back into the scene as it arrives.
+        local found = false
+        for _, side in ipairs(self.twinSides) do
+            for _, ship in ipairs(side.ships) do
+                if not found and Registry:hasEntity(ship) then
+                    found, self.followed = true, ship
+                    self.camera:setTarget(ship)
+                end
+            end
+        end
+        if found and not self.visited then
+            Log.Info("BattleTestbed: the camera visits the twin battle at %.0f s", self.simTime)
+        end
+        self.visited = true
+    end
+    if self.followed and not Registry:hasEntity(self.followed) and not self.visited then self:select(self.selected) end
     if FOLLOW == "Drone" and not (self.followedDrone and Registry:hasEntity(self.followedDrone)) then
         for drone in Registry:view(Drones.Components.Drone) do
             self.followedDrone = drone
@@ -401,6 +482,17 @@ function BattleTestbed:onPostSim(data)
         self.logClock = 0
         for _, line in ipairs(self:statusLines()) do Log.Info("BattleTestbed: %s", line) end
         self.frames, self.lastLogReal = 0, self.realClock:getElapsed()
+        if TWIN then
+            local near, nearDone = self:outcomeLine("in the scene", self.sides, self.simTime)
+            local far, farDone = self:outcomeLine("far off", self.twinSides, self.frameTime or 0)
+            Log.Info("BattleTestbed: %s", near)
+            Log.Info("BattleTestbed: %s", far)
+            if nearDone and farDone then
+                Log.Info("BattleTestbed: both battles decided after %.0f simulated seconds", self.simTime)
+                self:quit()
+                return
+            end
+        end
     end
     if SECONDS and self.simTime >= SECONDS then
         Log.Info("BattleTestbed: done after %.0f simulated seconds", self.simTime)

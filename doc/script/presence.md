@@ -174,18 +174,30 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
 - **Mining**: a virtual ship's run takes ore at the rate flown runs take it (`MiningSystem:expectedRate`;
   virtual runs don't teach it), with no circle or laser.
 - **Waiting**: one that waits with no order waits by the nearest station, moving with it.
-- **Fighting**: fighting ships go virtual too (not while flying maneuvers). A virtual ship flies a
-  Follow order toward its leader or target (a raider its prey, an escort its ward, a wingman its
-  leader), `followGap` short of it and up to `chaseFactor` times its speed, and a Patrol order
+- **Fighting**: fighting ships go virtual too, mid-fight as well, when their whole fight (both ends of
+  every target and ward) is far from the camera: one flying maneuvers trades them for a Follow on its
+  target (`CombatAgentSystem:fightVirtual`), and takes them up again when it comes back. A virtual ship
+  flies a Follow order toward its leader or target (a raider its prey, an escort its ward, a wingman
+  its leader), `followGap` short of it and up to `chaseFactor` times its speed, and a Patrol order
   through its points (round to the first for a loop, done at the last point otherwise). A virtual
-  raider holds up virtual prey as data (the raid is data already). An
-  armed virtual ship fights a hostile armed target within `fightRange` by its kind's `virtualDps`
-  (`ShipKindDefs`), reported as hits are (`DamageEvents`), so the target dies and leaves its wreck as a
-  shot-down ship does, and bounties pay as for hits. A fighting ship and its target or ward are
-  decided together, so neither flips in and out of the scene: both are in the scene while either is
-  within `sleepRange` of the camera, else both may be virtual; one that fights a ship that can't be
-  virtual (a station, the player's) stays in the scene. A ship in the scene that follows or circles a
-  virtual one brings it into the scene (`OrderHandlers`).
+  raider holds up virtual prey as data (the raid is data already). An armed virtual ship fights a
+  hostile armed target within `fightRange` by rates: its kind's `virtualDps` (`ShipKindDefs`) times
+  `hitBySize` for the target's size class (small targets are harder to hit), times its luck (drawn once)
+  and a draw each decision, so a fleet's losses spread over the fight as they do in the scene. The
+  damage takes the target's shield down first, holding off its recharge, and then its hull, reported as
+  hits are (`DamageEvents`), so the target dies and leaves its wreck as a shot-down ship does, and
+  bounties pay as for hits. A fighting ship and its target or ward are decided together, so neither
+  flips in and out of the scene: both are in the scene while either is within `sleepRange` of the
+  camera, else both may be virtual; one that fights a ship that can't be virtual (a station, the
+  player's) stays in the scene. A ship in the scene that follows or circles a virtual one brings it
+  into the scene (`OrderHandlers`). The rates
+  are calibrated against fights in the scene: `Testbeds/Battle` with `LTHEORY_BATTLE_TWIN=1` fights the
+  same battle in the scene and far off at once and logs both, each by its own clock.
+- **Coming back into view**: a virtual ship within `showRange` (80 km) of the camera stays drawn, a dot
+  or a speck at that distance moving along its leg, so a fleet the camera approaches doesn't pop in;
+  farther off it is hidden. The ships a check wakes come back `wakesPerFrame` a frame, the nearest
+  first, so a battle the camera reaches doesn't come back in one frame; each takes up its fight from
+  the hull and shield the rates left it, where its leg had it.
 - **Back in the scene** where it is, when the camera comes within `wakeRange`, when a raider picks it
   as prey or an escort takes it as its ward; its order then flies on from there, a docked one is
   held in its port, a mining one glides onto its circle. It comes back moving as the mover moved it
