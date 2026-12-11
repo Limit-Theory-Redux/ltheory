@@ -28,14 +28,8 @@
 -- LTHEORY_JUMP_VIEW=first watches the player shot from the cockpit instead.
 -- LTHEORY_JUMP_ANGLE=<degrees> turns the side-on view of the player, leave and approach shots round
 -- the ship (+ toward its nose); LTHEORY_JUMP_DROP_S=<seconds> how long the player shot cruises.
--- LTHEORY_TRACE_LIFE=<seconds> shortens the drive traces' life (DriveTraceSystem) for the run, and
--- LTHEORY_TRACE_GAIN=<factor> brightens their paths, to watch their shape; LTHEORY_TRACE_VOLUMES=<n>
--- sets how many trails near the eye are gas (to measure their cost).
--- LTHEORY_JUMP_TIMING=1 logs the mean frame time (`[JumpDrive] frames`) over each second (run
--- without a capture, whose step is fixed): the drive starts at 2 s, charges for 3.
--- LTHEORY_JUMP_ISOLATE=1 shows the ships' own glow alone, for tuning it: no speed effects over the
--- view (warp, blur, dust) and no streams on the hull. With LTHEORY_NO_FOG, LTHEORY_NO_CLOUDS,
--- LTHEORY_NO_GODRAYS, LTHEORY_NO_AO and LTHEORY_NO_WEATHER the scene is bare stars besides.
+-- With LTHEORY_NO_FOG, LTHEORY_NO_CLOUDS, LTHEORY_NO_GODRAYS, LTHEORY_NO_AO and LTHEORY_NO_WEATHER
+-- the scene is bare stars besides the ships. LTHEORY_GPU_LOG=<seconds> logs the GPU's frame time.
 --
 -- Each moment is logged with its frame, so screenshots can be taken at them:
 --   LTHEORY_CAPTURE=shot.png LTHEORY_CAPTURE_FRAME=420 LTHEORY_CAPTURE_EXTRA_FRAMES=200,330 \
@@ -57,27 +51,6 @@ local JumpDrive = Subclass("JumpDriveTestbed", Game)
 local SHOT = os.getenv('LTHEORY_JUMP_SHOT') or 'depart'
 local CLEAN = os.getenv('LTHEORY_JUMP_CLEAN') == '1'
 local FIRST_PERSON = os.getenv('LTHEORY_JUMP_VIEW') == 'first'
-local ISOLATE = os.getenv('LTHEORY_JUMP_ISOLATE') == '1'
-local TIMING = os.getenv('LTHEORY_JUMP_TIMING') == '1'
--- LTHEORY_TRACE_TOGGLE=<n>: the drive trails near the eye as gas, n of them and none by turns
--- every 4 s (`[JumpDrive] trail volumes`), to measure their cost against the same scene.
-local TRACE_TOGGLE = tonumber(os.getenv('LTHEORY_TRACE_TOGGLE'))
--- LTHEORY_TRACE_LIFE=<seconds>: how long the drive traces last this run (to watch a whole life).
-if os.getenv('LTHEORY_TRACE_LIFE') then
-    Config.game.travelDrive.traces.lifeS = tonumber(os.getenv('LTHEORY_TRACE_LIFE'))
-end
--- LTHEORY_TRACE_VOLUMES=<n>: how many drive trails near the eye are gas this run, on every quality
--- (for measuring what they cost).
-if os.getenv('LTHEORY_TRACE_VOLUMES') then
-    for _, q in pairs(Config.render.travelFx.sheath.volume.qualities) do
-        q.maxTrails = tonumber(os.getenv('LTHEORY_TRACE_VOLUMES'))
-    end
-end
--- LTHEORY_TRACE_GAIN=<factor>: the drive paths' strength times this, for looking at their shape.
-if os.getenv('LTHEORY_TRACE_GAIN') then
-    local paths = Config.render.travelFx.sheath.paths
-    paths.strength = paths.strength * tonumber(os.getenv('LTHEORY_TRACE_GAIN'))
-end
 -- Seconds after the setup at which the shot's drive is started.
 local START_S = 2.0
 -- Seconds after its jump out at which the player shot's ship drops out of its drive.
@@ -314,12 +287,6 @@ scenario.update = function(game, dt)
     local data = game.scenarioData
     if not data.t then return end
     if CLEAN then game.hudHidden = true end
-    if ISOLATE then
-        local SpeedFeelSystem = require('Modules.Rendering.Systems.SpeedFeelSystem')
-        if SpeedFeelSystem.game then SpeedFeelSystem:disable() end
-        -- This run only: the hull's streams off beneath the glow.
-        Config.render.travelFx.sheath.volume.lanes = 0
-    end
     -- The star's direction is set once the scene is lit; until then it is straight up.
     local star = CameraManager:getStarDir()
     if data.observer and data.frames >= 10 and math.abs(star.y) < 0.999 then observerView(game, data) end
@@ -335,31 +302,6 @@ scenario.update = function(game, dt)
     dt = math.min(dt, 0.1)
     local before = data.t
     data.t, data.frames = data.t + dt, data.frames + 1
-    if TRACE_TOGGLE then
-        -- The trail volumes on and off by turns, every 4 s: their cost against the same scene.
-        local on = math.floor(data.t / 4) % 2 == 0
-        if on ~= data.traceOn then
-            data.traceOn = on
-            for _, q in pairs(Config.render.travelFx.sheath.volume.qualities) do
-                q.maxTrails = on and TRACE_TOGGLE or 0
-            end
-            Log.Info("[JumpDrive] trail volumes %d at %.1f s", on and TRACE_TOGGLE or 0, data.t)
-        end
-    end
-    if TIMING then
-        -- Whole seconds from the setup: one before the drive starts, then the cruise's.
-        local second = math.floor(data.t)
-        local window = data.timing
-        if not window or window.second ~= second then
-            if window and window.frames > 0 then
-                Log.Info("[JumpDrive] frames %d-%d s: %.2f ms (%d frames)", window.second, window.second + 1,
-                    window.sum / window.frames * 1000, window.frames)
-            end
-            data.timing = { second = second, sum = 0, frames = 0 }
-            window = data.timing
-        end
-        window.sum, window.frames = window.sum + dt, window.frames + 1
-    end
     local drop = START_S + Config.game.travelDrive.chargeRequired + DROP_S
     if SHOT == 'player' and before < drop and data.t >= drop then
         game.playerShip:get(ConstructComponents.ControlInput):setDriveRequest(Enums.TravelDriveRequest.Disengage)

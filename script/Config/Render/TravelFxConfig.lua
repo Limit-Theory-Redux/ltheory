@@ -8,12 +8,10 @@ Config.render.travelFx = {
     -- ... and of its arrival
     arriveColor = { 0.7, 0.85, 1.0 },
 
-    -- The spool-up: its engines flaring, and a gathering glow round the ship (`glow` of the
-    -- strength; 0 leaves the engines alone to show it)
+    -- The spool-up: its engines flaring
     charge = {
-        size     = 3.0,  -- the glow's half size
+        size     = 3.0,  -- how near the eye it fades out (half of it, radii)
         strength = 0.35,
-        glow     = 0,
         flare    = 1.2,  -- the engine flare's half width
     },
     -- The jump out: the faint wake it leaves along the way it goes
@@ -69,11 +67,9 @@ Config.render.travelFx = {
         },
         maxSheaths = 12,
         maxDistance = 600,
-        -- The glowing gas round them (light/travel_volume.glsl), the largest on screen first:
-        -- `style` 1 a turbulent cloud, 2 a bow-shock cone, 0 none (LTHEORY_SHEATH_STYLE overrides
-        -- it for a run); the hull's own streams are drawn at `lanes` of their strength beneath it
+        -- The glowing gas round them (light/travel_volume.glsl), the largest on screen first; the
+        -- hull's own streams are drawn at `lanes` of their strength beneath it
         volume = {
-            style      = 1,
             lanes      = 0.35,
             -- The residual behind the cloud: the gas the ship leaves behind, trailing off over
             -- `length` of the hull's half lengths, at `density` of the cloud's (length 0: none)

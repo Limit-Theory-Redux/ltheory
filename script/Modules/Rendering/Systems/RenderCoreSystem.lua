@@ -190,11 +190,13 @@ function RenderCoreSystem:registerVars()
     -- lo, hi (its field's corners, mesh space), nx, ny, nz (the field's cells), slotX, slotY (where
     -- its slot starts in Shared/Helpers/HullFieldAtlas), steps (the most its gas takes), strength,
     -- stretch (half lengths), dissolve (0..1), ball (0..1: a cocoon round the ship rather than the
-    -- spear) }. `travelVolumeStyle`: 1 cloud, 2 cone. `travelVolumeFields`: the fields' range
-    -- (`low`, `span`, radii).
+    -- spear) }.
     self.travelVolumes   = {}
-    self.travelVolumeFields = { low = -1, span = 5 }
-    self.travelVolumeStyle = 1
+    -- The drive trails near the eye drawn as gas (TravelSheathSystem): { x, y, z (world, the
+    -- trail's point nearest the eye), fx, fy, fz (along it), ux, uy, uz, seed, radius (its ship's),
+    -- lo { back, on, from where the drive engaged }, hi { its length }, steps, strength, stretch (the
+    -- age of its first end), dissolve (of its newest), size (width, radii), density, tubeRadius }.
+    self.travelTrails    = {}
     self.fogVolumeTint   = { 0, 0, 0 }
     self.fogVolumeFlash  = { 1, 1, 1 }
 
@@ -537,7 +539,7 @@ function RenderCoreSystem:render(data)
     Profiler.End() -- Render.Alpha
 
     -- The travel drive's glow round the ships under way, over everything drawn so far
-    if self.settings.deferredLighting and #self.travelVolumes > 0 then
+    if self.settings.deferredLighting and (#self.travelVolumes > 0 or #self.travelTrails > 0) then
         Profiler.Begin('Render.TravelVolumes')
         self:travelVolumesPass()
         Profiler.End() -- Render.TravelVolumes
@@ -1887,16 +1889,10 @@ end
 --- two targets, each keeping the other half from the frame before.
 function RenderCoreSystem:travelVolumesPass()
     local q = self:travelVolumeQuality()
-    -- The drive trails near the eye (nz -1) are soft gas without fine detail: they are marched on
-    -- their own at a quarter of the ships' share of the resolution (`trailResolution` times
-    -- coarser), first, as they lie behind the ships that left them; then the ships' gas.
-    local trails, ships = self.travelTrailList or {}, self.travelShipList or {}
-    self.travelTrailList, self.travelShipList = trails, ships
-    for i = #trails, 1, -1 do trails[i] = nil end
-    for i = #ships, 1, -1 do ships[i] = nil end
-    for _, v in ipairs(self.travelVolumes) do
-        if v.nz == -1 then trails[#trails + 1] = v else ships[#ships + 1] = v end
-    end
+    -- The drive trails near the eye (`travelTrails`) are soft gas without fine detail: they are
+    -- marched on their own at a quarter of the ships' share of the resolution (`trailResolution`
+    -- times coarser), first, as they lie behind the ships that left them; then the ships' gas.
+    local trails, ships = self.travelTrails, self.travelVolumes
     -- Each marched into its own target (or nothing: a texel of clear space), then both put over the
     -- picture in one pass (light/drive_gas_apply).
     local none = self.travelNoGas
@@ -1906,7 +1902,7 @@ function RenderCoreSystem:travelVolumesPass()
         self.travelNoGas = none
     end
     local trailTarget = #trails > 0
-        and self:travelVolumesMarch(trails, q, q.resolution * (q.trailResolution or 2), 'trail', 'TravelTrails')
+        and self:travelVolumesMarch(trails, q, q.resolution * (q.trailResolution or 2), 'trail', 'TravelTrails', true)
         or none
     local shipTarget = #ships > 0 and self:travelVolumesMarch(ships, q, q.resolution, 'ship', 'TravelVolumes') or none
 
@@ -1932,7 +1928,8 @@ end
 ---@param divisor number
 ---@param key string
 ---@param label string The passes' name
-function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label)
+---@param trails boolean|nil `volumes` are drive trails (`travelTrails`), not ships' gas
+function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label, trails)
     local eye = CameraManager:getEye()
     local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
     local w = math.max(1, math.floor(self.ssResX / divisor))
@@ -1975,13 +1972,12 @@ function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label)
         p.volumeShape[b], p.volumeShape[b + 1], p.volumeShape[b + 2] = v.size or 0.5, v.density or 1, v.tubeRadius or 0
     end
     p.volumeCount = n
+    p.trails = trails and 1 or 0
     p.time = Engine:getTime() % 1000
-    p.style = self.travelVolumeStyle
-    p.debug = os.getenv('LTHEORY_GAS_DEBUG') == '1' and 1 or 0
     p.march.x, p.march.y, p.march.z = q.stepRadii, q.skip, q.temporal and (targets.frame % 2) or -1
     p.atlasSize.x, p.atlasSize.y, p.atlasSize.z = HullFieldAtlas.size()
-    local fields = self.travelVolumeFields
-    p.fieldRange.x, p.fieldRange.y = fields.low, fields.span
+    local HullField = require("Shared.Helpers.HullField")
+    p.fieldRange.x, p.fieldRange.y = HullField.LOW, HullField.SPAN
     local residual = Config.render.travelFx.sheath.volume.residual
     p.march.w, p.fieldRange.z = residual.length, residual.density
     -- The structure of space the drive trails light up, anchored to the world: the eye's place in
@@ -2155,23 +2151,15 @@ function RenderCoreSystem:travelDrive()
     local fx = self.motionFx
     if fx.travelDrive <= 0 and fx.travelFlash <= 0 and fx.travelCharge <= 0 then return end
     self:applyFilter('traveldrive', function(p)
-        p.intensity = fx.travelDrive
         p.driveSpeed = fx.driveSpeed
         p.time = Engine:getTime() % 1000 -- keeps the float's precision
         p.aspect = self.resX / self.resY
         p.ringCenter.x, p.ringCenter.y = fx.ringX, 1 - fx.ringY
-        p.ringRadius = fx.ringRadius
         p.flash = fx.travelFlash
         p.ringDistance = fx.ringDistance
         p.charge = fx.travelCharge
         local tc = Config.render.speedFeel.travelDrive
-        if fx.firstPerson then
-            p.style = 0
-            p.fpStyle = tonumber(os.getenv('LTHEORY_WARP_FP_STYLE')) or Config.render.speedFeel.firstPerson.warpStyle
-        else
-            p.style = tonumber(os.getenv('LTHEORY_WARP_STYLE')) or tc.warpStyle
-            p.fpStyle = 0
-        end
+        p.firstPerson = fx.firstPerson and 1 or 0
         -- In third person space bends gently round the ship, not across the whole view.
         p.warp = fx.travelDrive * math.max(0, math.min(1, (fx.driveSpeed - 2) / tc.warpFullMult))
             * (fx.firstPerson and 1 or Config.render.speedFeel.thirdPerson.warp)
