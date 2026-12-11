@@ -41,7 +41,18 @@ key and the station's name.
   (`PlayerController:aimMarker`); a faint line from the centre shows how hard the ship turns, and a
   faint dashed ring round the centre the dead zone, where the cursor doesn't turn it.
   It stays where the mouse put it, so the ship keeps turning toward it until the mouse brings it
-  back. A small caret marks where the ship's nose points.
+  back. A small dot marks where the ship's nose points.
+- **The free cursor** (right click, the gamepad's Select): the cursor lets go of the steering where
+  the aim marker was (`PlayerController:freeCursor`), to point at things and use the HUD
+  (`FlightPointer`). The ship holds its heading; thrust, strafe, the travel drive and the autopilot
+  keep working, and the trigger rests. The marker gives way to the nose's dot, the HUD draws a
+  small pointer, and a faint frame runs round the screen's edge. The ship or station under the
+  pointer gets thin brackets and its name; a click targets it, a right click opens its menu
+  (autopilot to it or cancel, dock when in reach, target it, an own ship's standing orders). A click
+  on the mission tracker, the assets panel or the exploration strip does what its key does (Y, K,
+  the system scan). A right click on empty space, or Esc, steers again from the screen's middle,
+  so the ship doesn't turn toward where the pointer was. The gamepad's right stick moves the
+  pointer and South clicks. `Tests/Player/FlightPointerTest` checks it.
 - **The travel drive** in every camera mode: mouse movement moves an aim target (`ShipFlightControl`)
   that drifts back to centre, so a steady movement holds a steady turn. The reticle's cursor marks
   where the target points.

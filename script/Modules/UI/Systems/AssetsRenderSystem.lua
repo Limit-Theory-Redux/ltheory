@@ -42,9 +42,14 @@ end
 
 ---Draws the panel on a `w` x `h` screen, its top at `top` design pixels (under the mission tracker).
 ---Nothing while the player owns nothing beside their ship.
+---Returns its box in window pixels (nil when there is none).
 ---@param w number
 ---@param h number
 ---@param top number|nil
+---@return number|nil x
+---@return number|nil y
+---@return number|nil width
+---@return number|nil height
 function AssetsRenderSystem:drawHud(w, h, top)
     local rows = PlayerAssets:list()
     local others = {}
@@ -92,6 +97,7 @@ function AssetsRenderSystem:drawHud(w, h, top)
     end
     MapStyle.text(ControlsHelp.keysOf(GeneralActions.Assets) .. "  MANAGE", 10, ix, y + ph - 20 * k, iw, 14 * k,
         C.Ink3, 1, F.Number, 1)
+    return x, y, pw, ph
 end
 
 return AssetsRenderSystem()

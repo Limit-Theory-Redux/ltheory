@@ -102,6 +102,7 @@ local PlayerAim           = require("Modules.Player.Managers.PlayerAim")
 ---@field marker table|nil { x, y, kind, deadZone }: the flight's cursor in window pixels ("cursor") or the
 ---travel drive's aim target ("stick"), and the dead zone's radius; nil while the player doesn't steer by hand
 ---@field nose table { position, forward }: the ship's place and where its nose points
+---@field free boolean the cursor is free of the steering (`FlightPointer`): no marker, the nose shows
 ---@field armed boolean the ship carries weapons
 ---@field firing boolean the trigger is held
 ---@field guns Position|nil where the guns point now, converged
@@ -285,6 +286,7 @@ local function aimOf(player, rb)
     return {
         marker = x and { x = x, y = y, kind = kind, deadZone = kind == "cursor" and player:aimDeadZoneRadius() or 0 },
         nose = { position = Position(pos.x, pos.y, pos.z), forward = rb:getRot():getForward() },
+        free = player:isCursorFree(),
         armed = aim.armed == true, firing = aim.firing == true, guns = aim.guns,
         strength = aim.strength or 0, cone = aim.cone or 0,
         target = aim.target, leads = aim.leads or {}, lock = aim.lock, mining = aim.mining,
