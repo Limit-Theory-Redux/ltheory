@@ -16,7 +16,6 @@
 --
 --   LTHEORY_AIM_SHOTS   a folder: screenshots of each phase
 local Scenarios = require('Config.Scenarios')
-local Registry = require('Core.ECS.Registry')
 local PhysicsComponents = require('Modules.Physics.Components')
 local CoreComponents = require('Modules.Core.Components')
 local ConstructComponents = require('Modules.Constructs.Components')
@@ -30,7 +29,7 @@ local WeaponSystem = require('Modules.Constructs.Systems.WeaponSystem')
 local ScreenProjection = require('Shared.Helpers.ScreenProjection')
 local CameraManager = require('Modules.Cameras.Managers.CameraManager')
 local DormantShipSystem = require('Modules.Presence.Systems.DormantShipSystem')
-local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
+local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local Game = require('States.App.LTheoryRedux')
 
@@ -44,6 +43,8 @@ local FIRE_S = 3.0
 local LOCK_S = Config.game.playerAim.missile.lockS
 -- How far off the ship the lead lies, in the ship's radii: far enough that a shot at the ship misses.
 local LEAD_RADII = 6
+-- The target's design.
+local TARGET_SEED = 4242
 
 -- Its own files (settings, saves, learned pipelines), apart from the player's.
 Config.paths.files = Directory.GetPrefPath(Config.org, 'AimAssistTest')
@@ -104,22 +105,13 @@ local function body(entity)
     return entity:get(PhysicsComponents.RigidBody):getRigidBody()
 end
 
----The undocked Targetable ship other than the player's nearest it.
-function AimAssistTest:otherShip()
+---The test's own target: a fighter of one design (its seed and name), an independent kept out of
+---the economy, beside the player's ship. The same ship every run, whatever traffic the system has.
+function AimAssistTest:ownTarget()
     local p = body(self.playerShip):getPos()
-    local best, bestD
-    for ship in Registry:view(ConstructComponents.ShipData) do
-        local rb = ship.id ~= self.playerShip.id and ship:get(PhysicsComponents.RigidBody)
-        rb = rb and rb:getRigidBody()
-        -- Not docked: the docking places a docked ship at its station each frame, wherever the test
-        -- put it.
-        if rb and ship:get(ConstructComponents.Targetable) and ship:get(CoreComponents.Health)
-            and DockingSystem:phaseOf(ship) == nil then
-            local d = p:distance(rb:getPos())
-            if not bestD or d < bestD then best, bestD = ship, d end
-        end
-    end
-    return best
+    local d = ScaleConfig:toGameUnits(500, "starSystem")
+    return SpawnerSystem:spawnAgent({ kind = "Fighter", name = "Aim Target", seed = TARGET_SEED, economy = false,
+        position = Position(p.x + d, p.y, p.z) })
 end
 
 ---The target's damage taken so far (hull and shield), its health kept far from dying.
@@ -156,11 +148,26 @@ function AimAssistTest:describeBattery()
             local along = cx * f.x + cy * f.y + cz * f.z
             miss = math.sqrt(math.max(0, cx * cx + cy * cy + cz * cz - along * along)) / ScaleConfig:toGameUnits(1, "starSystem")
         end
+        -- Where it was asked to point against the HUD's lead and against its own lead (metres): the
+        -- assist's pull short of its lead, or its lead apart from the HUD's.
+        local toHud, toOwn = -1, -1
+        local hud = PlayerAim.feed and PlayerAim.feed.lead
+        if tracking and tracking.aimPoint and self.target then
+            local a, m = tracking.aimPoint, 1 / ScaleConfig:toGameUnits(1, "starSystem")
+            if hud then
+                local tp = body(self.target):getPos()
+                toHud = math.sqrt((a.x - tp.x - hud.offset.x) ^ 2 + (a.y - tp.y - hud.offset.y) ^ 2
+                    + (a.z - tp.z - hud.offset.z) ^ 2) * m
+            end
+            local own = tracking.targetPoint
+            if own then toOwn = math.sqrt((a.x - own.x) ^ 2 + (a.y - own.y) ^ 2 + (a.z - own.z) ^ 2) * m end
+        end
         parts[#parts + 1] = string.format(
-            "%s: solution %s ready %s range %s sight %s fire %s cooldown %.2f off %.2f° yaw %.1f pitch %.1f miss %.0f m",
+            "%s: solution %s ready %s range %s sight %s fire %s cooldown %.2f off %.2f° yaw %.1f pitch %.1f miss %.0f m;"
+            .. " aim to HUD lead %.0f m, to its own lead %.0f m",
             tostring(mount.mountId), tostring(c.fireSolution ~= nil), tostring(c.ready), tostring(c.inRange),
             tostring(c.hasLineOfSight), tostring(battery.readyByMount and battery.readyByMount[mount.mountId]),
-            c.cooldown or -1, off, math.deg(c.yaw or 0), math.deg(c.pitch or 0), miss)
+            c.cooldown or -1, off, math.deg(c.yaw or 0), math.deg(c.pitch or 0), miss, toHud, toOwn)
     end
     if self.target then
         local m = 1 / ScaleConfig:toGameUnits(1, "starSystem")
@@ -322,7 +329,7 @@ phase {
     end,
     layout = function(self)
         local weapon = self.weapon
-        self.target = self:otherShip()
+        self.target = self:ownTarget()
         -- Awake: a ship far from the camera sleeps and is no target; by the camera from now on, it stays.
         DormantShipSystem:wake(self.target)
         -- Without its pilot: the test moves it (a ship's controls fly it off, its drive away).
