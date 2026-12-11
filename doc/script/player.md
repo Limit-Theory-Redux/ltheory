@@ -241,11 +241,15 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
 
 - **Flight HUD** (`AssetsRenderSystem`): while the player owns anything beside their ship, a compact
   panel at the right under the mission tracker lists it: hull bar, name, distance, orders and
-  activity. It only reads.
+  activity. Under the rows, a line counts what they have in other systems (`FarAssets:counts`), and
+  each ship lost there gets a red line for `alertS` seconds (the panel takes `FarAssets.losses`). It
+  only reads.
 - **The map's Assets panel** (`MapAssets`, the Assets key, K, or its button under Missions): every
   asset with its hull, activity and distance; a click on a name selects it and flies the view there;
   a fleet ship's standing orders are toggles (any, trade, mine, patrol, escort; those its kit cannot
-  carry out are dimmed); GO TO sends the autopilot. Pressed in flight, the key opens the map with the
+  carry out are dimmed); GO TO sends the autopilot. Under them, ELSEWHERE: a row for each other
+  system the player has ships or stations in (`FarAssets:summary`), with the system's name, what is
+  there, what it makes a minute, what it made since the player left, and how many ships were lost. Pressed in flight, the key opens the map with the
   panel open, as the Missions key does.
 - **On the map** the player's own ships and stations are drawn in their own colour and named where
   there is room; own ships show wherever they are (other ships only in contact range), and their
