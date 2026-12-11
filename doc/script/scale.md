@@ -308,9 +308,9 @@ In order; each step is measured with the logs above, by its frame-time spread.
    The design, built in this order:
    - **The check first.** `Strategy/StrategyModelTest` (`stepping`) runs one start on by a year, a
      tick (1/48 year) and a tenth of a tick, and compares the histories: the share of systems with
-     the same owner, and the factions, stations, fleets, people, treasuries, wars and events
-     (`LTHEORY_STRATEGY_STEP_YEARS` sets the span, `LTHEORY_STRATEGY_STEP_ENFORCE=1` holds them to
-     the tolerance).
+     the same owner, and the factions, stations, fleets, people, treasuries, wars declared and events
+     (`LTHEORY_STRATEGY_STEP_YEARS` sets the span, `LTHEORY_STRATEGY_STEP_SEED` the seed). Done, with
+     the next three ([history.md](history.md), "At any step").
    - **Chance as hazard.** A chance event (a colony, a foothold, a secession, a branch, a plague, a
      ruler's death or murder) draws against `chance × years` each step today, so the random numbers
      are spent by the step count and two step sizes part ways at the first draw. Instead, each subject

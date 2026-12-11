@@ -88,8 +88,13 @@ function CivDiplomacyProcess:step(model, years)
             -- Rival rulers carry their grudge into it.
             local ra, rb = model.figures[fa.ruler], model.figures[fb.ruler]
             local grudge = (ra and rb and (ra.rival == rb.id or rb.rival == ra.id)) and 0.3 or 0
-            r.tension = r.tension * rates.tensionDecay ^ years
-                + (count * rates.tensionPerBorder * (aggressionOf(fa) + aggressionOf(fb)) + grudge) * years
+            -- A year's tension is `decay · tension + input`; over `years` it decays and builds by the
+            -- same law in closed form (`input · (1 - decay^years) / (1 - decay)`), so any steps give
+            -- what a year's step gives, and the same tension it settles at.
+            local decay = rates.tensionDecay
+            local input = count * rates.tensionPerBorder * (aggressionOf(fa) + aggressionOf(fb)) + grudge
+            local kept = decay ^ years
+            r.tension = r.tension * kept + input * (decay < 1 and (1 - kept) / (1 - decay) or years)
             if r.tension >= rates.warAt and model.year - r.treaty > self.treatyYears then
                 r.war, r.weariness = true, 0
                 -- What each side goes to war with, for what it loses.
