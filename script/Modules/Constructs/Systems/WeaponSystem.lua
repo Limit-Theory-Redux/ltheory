@@ -19,6 +19,7 @@ local ProjectileRenderSystem = require("Modules.Constructs.Systems.ProjectileRen
 local PhysicsComponents = require("Modules.Physics.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 local TimedRayCheck = require("Shared.Helpers.TimedRayCheck")
+local HullRays = require("Shared.Helpers.HullRays")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
 local MeshIndexData = require("Shared.Helpers.MeshIndexData")
 local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
@@ -337,16 +338,71 @@ local START_INSIDE_SHARE = 0.02
 -- a ray a frame for every mount was a large share of firing.
 local LINE_OF_SIGHT_PERIOD_S = 0.15
 
----`hasLineOfSight` for a mount, kept on its turret component for `LINE_OF_SIGHT_PERIOD_S` while it
----aims at the same target.
+-- Its line of fire is tested against its own hull from this share of its turret's radius out
+-- (past its own barrels' roots, still short of the deck round it).
+local MOUNT_CLEAR_SHARE = 0.25
+
+---What its line of fire, from the mount to where its shots go (`aimPosition`), crosses that it must
+---not fire through: its own ship's hull ("hull") or a ship its battery does not engage, an ally's or
+---a neutral's ("friendly"). Nil when clear, as a gunner holds fire while a friend crosses his
+---sights.
+---
+---Its own hull is tested as drawn (`HullRays`, the battery's `hullMesh`): its collision shape, a
+---convex decomposition, closes round its mounts.
+---@param state table The battery
+---@param sourcePosition Position
+---@param aimPosition Position
+---@param targetBody RigidBody|nil
+---@param mountBody RigidBody|nil The mount's turret, for the size of its barrels' roots
+---@return string|nil reason, Position|nil hitPosition
+function WeaponSystem:lineOfFireBlock(state, sourcePosition, aimPosition, targetBody, mountBody)
+    local world, own = state.world, state.shipBody
+    local hit = RaycastHelper:castSegment(world, sourcePosition, aimPosition, { ignoreBody = own })
+    local body = hit and hit.body
+    if body ~= nil and body ~= NULL_RIGID_BODY and body ~= targetBody then
+        local teams, hostile = state.shipTeams, state.isHostileTeam
+        local team = teams and teams[tonumber(body:getUserId())]
+        if team ~= nil and hostile and not hostile(state.team, team or nil) then
+            return "friendly", hit.position
+        end
+    end
+    if not (own and state.hullMesh) then return nil end
+    local dx, dy, dz = aimPosition.x - sourcePosition.x, aimPosition.y - sourcePosition.y,
+        aimPosition.z - sourcePosition.z
+    local length = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local clear = mountBody and MOUNT_CLEAR_SHARE * mountBody:getBoundingRadius() or 0
+    if length <= clear then return nil end
+    local k = clear / length
+    local from = Position(sourcePosition.x + dx * k, sourcePosition.y + dy * k, sourcePosition.z + dz * k)
+    local across = HullRays.segmentHit(state.hullMesh, own, from, aimPosition)
+    if across then return "hull", across end
+    return nil
+end
+
+---`hasLineOfSight` for a mount, and then its line of fire to `aimPosition` clear (`lineOfFireBlock`).
+---@return boolean hasSight, string|nil reason, Position|nil hitPosition
+function WeaponSystem:sightAndLineOfFire(state, sourceBody, targetBody, sourcePosition, targetPosition, aimPosition)
+    local hasSight, reason, hitPosition = self:hasLineOfSight(state.world, sourceBody, targetBody, sourcePosition,
+        targetPosition, state.losObstacles, state.losIgnoreBody)
+    if hasSight then
+        local blocked, blockedAt = self:lineOfFireBlock(state, sourcePosition, aimPosition or targetPosition,
+            targetBody, sourceBody)
+        if blocked then return false, blocked, blockedAt end
+    end
+    return hasSight, reason, hitPosition
+end
+
+---`hasLineOfSight` for a mount, and its line of fire to `aimPosition` clear (`lineOfFireBlock`), kept
+---on its turret component for `LINE_OF_SIGHT_PERIOD_S` while it aims at the same target.
 ---@param state table The battery
 ---@param turret table The mount's turret component
+---@param aimPosition Position|nil Where its shots go; its target point when nil
 ---@return boolean hasSight, string|nil reason, Position|nil hitPosition
-function WeaponSystem:cachedLineOfSight(state, turret, sourceBody, targetBody, sourcePosition, targetPosition)
+function WeaponSystem:cachedLineOfSight(state, turret, sourceBody, targetBody, sourcePosition, targetPosition,
+                                        aimPosition)
     turret.lineOfSight = turret.lineOfSight or TimedRayCheck(LINE_OF_SIGHT_PERIOD_S)
     local _, hasSight, reason, hitPosition = turret.lineOfSight:get(targetBody, state.targetPointTime or 0,
-        self.hasLineOfSight, self, state.world, sourceBody, targetBody, sourcePosition, targetPosition,
-        state.losObstacles, state.losIgnoreBody)
+        self.sightAndLineOfFire, self, state, sourceBody, targetBody, sourcePosition, targetPosition, aimPosition)
     return hasSight, reason, hitPosition
 end
 
@@ -377,8 +433,10 @@ function WeaponSystem:hasLineOfSight(world, sourceBody, targetBody, sourcePositi
             ignoreBody = ignoreBody or sourceBody,
         })
     local hitBody = hit and hit.body
+    -- Nothing in the way: the point is on the target's drawn hull, where its collision shape (a convex
+    -- decomposition, coarser than the mesh: a station's rings and piers) may not reach.
     if hitBody == nil or hitBody == NULL_RIGID_BODY then
-        return false, "none"
+        return true, "none"
     end
 
     if hitBody == sourceBody then
@@ -1668,7 +1726,7 @@ function WeaponSystem:updateFromTracking(state)
     local readyByMount = {}
     local weaponByMount = {}
     local sightCount = 0
-    local sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0 }
+    local sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0, friendly = 0 }
     local sightByMount = {}
     local sightReasonByMount = {}
     local readyCount = 0
@@ -1735,7 +1793,8 @@ function WeaponSystem:updateFromTracking(state)
                 mount.body,
                 mountTargetBody,
                 sourcePosition,
-                targetPoint)
+                targetPoint,
+                aimPosition)
         elseif solution then
             sightReason = "out_of_range"
         end
@@ -1874,6 +1933,9 @@ function WeaponSystem:updateFromTracking(state)
     state.lastShotOrder = plan.shots
 end
 
+-- A muzzle flash's burst against its turret's scale (its ring is 0.95 of it across, each way).
+local MUZZLE_FLASH_SHARE = 0.4
+
 ---@param state table
 ---@param mount table
 ---@param weapon WeaponDefinition
@@ -1914,9 +1976,14 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
             origin.z + direction.z * muzzleOffset)
     end
 
-    -- The flash itself: a burst and a cone at the muzzle (projectile weapons; a beam is its own).
+    -- The flash itself: a burst and a cone at the barrels' muzzles, as large as the gun's own
+    -- (projectile weapons; a beam is its own).
     if direction and weapon.effect and weapon.effect.kind == Enums.Weapon.Effect.Projectile then
-        ProjectileRenderSystem:addMuzzleFlash(mount.entity, origin, direction, presentation)
+        local gun = mount.body:getScale()
+        local reach = gun * require("Modules.Constructs.Managers.Generators.TurretLoadoutGenerator").MUZZLE_REACH
+        local muzzle = Position(origin.x + direction.x * reach, origin.y + direction.y * reach,
+            origin.z + direction.z * reach)
+        ProjectileRenderSystem:addMuzzleFlash(mount.entity, muzzle, direction, presentation, gun * MUZZLE_FLASH_SHARE)
     end
 
     local entity = PointLightEffectEntity(shotSerial, {
@@ -1959,7 +2026,7 @@ function WeaponSystem:update(state, dt)
         self:releaseStateCapacitorReservation(state)
         state.readyByMount = {}
         state.sightCount = 0
-        state.sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0 }
+        state.sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0, friendly = 0 }
         state.sightByMount = {}
         state.sightReasonByMount = {}
         state.readyCount = 0
@@ -1986,7 +2053,7 @@ function WeaponSystem:update(state, dt)
     local readyByMount = {}
     local weaponByMount = {}
     local sightCount = 0
-    local sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0 }
+    local sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0, friendly = 0 }
     local sightByMount = {}
     local sightReasonByMount = {}
     local readyCount = 0
@@ -2137,7 +2204,8 @@ function WeaponSystem:update(state, dt)
                 body,
                 targetBody,
                 sourcePosition,
-                targetPoint)
+                targetPoint,
+                aimPosition)
         elseif solution ~= nil then
             sightReason = "out_of_range"
         end

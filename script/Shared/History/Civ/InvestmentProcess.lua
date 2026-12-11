@@ -70,8 +70,11 @@ function CivInvestmentProcess:step(model, years)
         local room = {}
         for _, entry in ipairs(held) do
             local s, h = entry[1], entry[2]
+            -- A holding builds a station a year at most: its allowance grows by the years (up to a
+            -- year's, or the step's), so a step of a year and twelve of a month build alike.
+            h.build = math.min((h.build or 0) + years, math.max(1, years))
             if h.stations > 0 then
-                local free = math.min(model:maxStations(s) - s.stations, years)
+                local free = math.min(model:maxStations(s) - s.stations, h.build)
                 if s.owner ~= faction.id then
                     local own = s.owner and model:holding(s, s.owner)
                     free = math.min(free, (own and own.stations or 0) * self.minorityShare - h.stations)
@@ -90,7 +93,7 @@ function CivInvestmentProcess:step(model, years)
             local built = math.min(free, math.floor((faction.treasury - reserve) / rates.stationCost))
             if built <= 0 then break end
             faction.treasury = faction.treasury - built * rates.stationCost
-            h.stations = h.stations + built
+            h.stations, h.build = h.stations + built, h.build - built
             s.stations = s.stations + built
         end
         -- A treasury holds at most `treasuryYears` of tax; the rest flows back to the systems it is in.
@@ -103,9 +106,9 @@ function CivInvestmentProcess:step(model, years)
         -- Settling: a faction with means takes an unowned neighbour now and then, or founds a station
         -- in a neighbour's system.
         if faction.treasury > rates.stationCost then
-            if model.rng:getUniform() < rates.colonizeChance * years then self:settleNeighbour(model, faction, held) end
+            if model:happens(faction, "colonize", rates.colonizeChance, years) then self:settleNeighbour(model, faction, held) end
             local footholds = self.footholdChance * (model:fromOrigin(faction, model.Origin.Insular) and self.insularFootholds or 1)
-            if faction.treasury > rates.stationCost * 2 and model.rng:getUniform() < footholds * years then
+            if faction.treasury > rates.stationCost * 2 and model:happens(faction, "foothold", footholds, years) then
                 self:foothold(model, faction, held)
             end
         end

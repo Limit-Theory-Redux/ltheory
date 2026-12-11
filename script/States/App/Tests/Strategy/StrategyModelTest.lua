@@ -87,8 +87,10 @@ function StrategyModelTest:rules()
     local tension = model:relation(a, b).tension
     local treasury = model.factions[a].treasury
     local events = #model.events
-    local state = { carry = 0, ticks = 0 }
-    Mind.tick(model, state, { system = system.id, live = live, signals = sig:fold(), years = 0.01, who = "Captain Test" }, StrategyConfig)
+    local state = { grown = {}, ticks = 0 }
+    local year = model.year
+    -- The facts alone first (a tick of no time, as a jump writes them), then a tick that steps.
+    Mind.tick(model, state, { system = system.id, live = live, signals = sig:fold(), years = 0, who = "Captain Test" }, StrategyConfig)
     for _, f in ipairs(live) do
         local h = model:holding(system, f.faction)
         local want = f.stations * Mind.stationRatio(f)
@@ -105,13 +107,18 @@ function StrategyModelTest:rules()
     local told = table.concat(lines, " | ")
     self:check(told:find("Captain Test", 1, true) ~= nil, "the chronicle tells the player's deed (%s)", told)
     self:check(Chronicle.count(model, system.id) >= 3, "the chronicle indexes the system's events")
-    self:check(math.abs(state.carry - 0.01) < 1e-12 and state.ticks == 1, "the tick carries its years")
+    Mind.tick(model, state, { system = system.id, live = live, signals = Signals():fold(), years = 0.01 }, StrategyConfig)
+    self:check(math.abs(model.year - year - 0.01) < 1e-12 and state.ticks == 2, "a tick steps the history by its years")
 
     -- A year that grows a live holding: decisions out, the holding put back.
     local liveA = live[1].faction == a and live[1] or live[2]
-    local grow = { name = "grow", step = function(_, m)
+    -- It grows the live holding by three stations and four ships a year.
+    local grow = { name = "grow", step = function(_, m, years)
         local h = m:holding(system, a)
-        if h then h.stations, h.fleet = h.stations + 3 * Mind.stationRatio(liveA), h.fleet + 4 * Mind.shipRatio(liveA) end
+        if h then
+            h.stations = h.stations + 3 * Mind.stationRatio(liveA) * years
+            h.fleet = h.fleet + 4 * Mind.shipRatio(liveA) * years
+        end
     end }
     -- The year alone with it: the other processes change holdings too.
     local processes = model.processes
@@ -127,6 +134,19 @@ function StrategyModelTest:rules()
     self:check(expand and expand.count >= 3, "a year that grows the live holding decides stations (%s)", expand and expand.count or "none")
     self:check(fleet and fleet.count >= 4, "and ships (%s)", fleet and fleet.count or "none")
     self:check(math.abs(model:holding(system, a).stations - before) < 1e-9, "the live holding is put back after the year")
+
+    -- The same growth a tick at a time: carried until it comes to whole stations and ships.
+    model.processes = { grow }
+    local stations, ships = 0, 0
+    local tickState = { grown = {}, ticks = 0 }
+    for _ = 1, 48 do
+        for _, d in ipairs(Mind.tick(model, tickState, { system = system.id, live = live, signals = Signals():fold(), years = 1 / 48 }, StrategyConfig)) do
+            if d.kind == "expand" and d.faction == a then stations = stations + d.count end
+            if d.kind == "fleet" and d.faction == a then ships = ships + d.count end
+        end
+    end
+    model.processes = processes
+    self:check(stations == 3 and ships == 4, "a year of ticks decides the year's stations and ships (%d, %d)", stations, ships)
 end
 
 function StrategyModelTest:market()
@@ -180,7 +200,7 @@ function StrategyModelTest:determinism()
         local model = history(200, 80, 3)
         local sig = Signals()
         local s = { system = 1, live = {}, signals = sig:fold(), years = 0.75 }
-        local state = { carry = 0, ticks = 0 }
+        local state = { grown = {}, ticks = 0 }
         for _ = 1, 4 do Mind.tick(model, state, s, StrategyConfig) end
         local sum = 0
         for _, p in ipairs(model.market.price) do sum = sum + p end
@@ -191,7 +211,7 @@ function StrategyModelTest:determinism()
     local e1, p1, t1, y1 = run()
     local e2, p2, t2, y2 = run()
     self:check(e1 == e2 and p1 == p2 and t1 == t2 and y1 == y2, "the same inputs give the same history (%d/%d events, %.6f/%.6f)", e1, e2, p1, p2)
-    self:check(y1 == 80 + 3, "four ticks of 0.75 years run three whole years (year %d)", y1)
+    self:check(math.abs(y1 - 83) < 1e-9, "four ticks of 0.75 years step the history three years (year %.2f)", y1)
 end
 
 -- The stepped run of `stepping`: its galaxy, the years run before it at a year's step, the years then
@@ -199,17 +219,22 @@ end
 local STEP_SYSTEMS, STEP_START = 200, 150
 local STEP_YEARS = tonumber(os.getenv("LTHEORY_STRATEGY_STEP_YEARS")) or 10
 local STEPS = { 1, 1 / 48, 1 / 480 }
+-- Amounts (systems owned, stations, fleets, people, treasuries) within this share of the year's
+-- history; counts of a few (factions, wars declared, events) within `STEP_COUNT_SHARE` or
+-- `STEP_COUNT_SLACK`, whichever is more: a war a month sooner or later changes what follows it.
 local STEP_TOLERANCE = 0.15
--- Until every process steps alike at any size (doc/script/scale.md, step 8), the differences are
--- logged and not held to the tolerance.
-local STEP_ENFORCED = os.getenv("LTHEORY_STRATEGY_STEP_ENFORCE") == "1"
+local STEP_COUNT_SHARE, STEP_COUNT_SLACK = 1 / 3, 4
+local STEP_COUNTS = { factions = true, wars = true, events = true }
+-- The least share of systems with the same owner as the year's history.
+local STEP_SAME_OWNER = 0.9
+local STEP_SEED = tonumber(os.getenv("LTHEORY_STRATEGY_STEP_SEED")) or 5
 
 ---What a history comes to, for comparing two of them.
 ---@param model CivModel
 ---@param from integer The first event to count
 ---@return table<string, number>
 local function summary(model, from)
-    local out = { factions = 0, stations = 0, fleet = 0, pop = 0, treasury = 0, wars = 0, owned = 0 }
+    local out = { factions = 0, stations = 0, fleet = 0, pop = 0, treasury = 0, wars = 0, owned = 0, at = 0 }
     for _, f in ipairs(model.factions) do
         if f.alive then
             out.factions = out.factions + 1
@@ -221,10 +246,21 @@ local function summary(model, from)
         if sys.owner then out.owned = out.owned + 1 end
         for _, h in ipairs(sys.holdings) do out.pop = out.pop + h.pop end
     end
-    for _ in pairs(model.activeWars) do out.wars = out.wars + 1 end
-    local events = 0
-    for i = from + 1, #model.events do events = events + 1 end
+    for _ in pairs(model.activeWars) do out.at = out.at + 1 end
+    local events, kinds = 0, {}
+    for i = from + 1, #model.events do
+        events = events + 1
+        local kind = model.events[i].kind
+        kinds[kind] = (kinds[kind] or 0) + 1
+        if kind == model.Kind.WarDeclared then out.wars = out.wars + 1 end
+    end
     out.events = events
+    local names = {}
+    for kind in pairs(kinds) do names[#names + 1] = kind end
+    table.sort(names, function(x, y) return tostring(x) < tostring(y) end)
+    local told = {}
+    for _, kind in ipairs(names) do told[#told + 1] = string.format("%s %d", tostring(kind), kinds[kind]) end
+    out.kinds = table.concat(told, " ")
     return out
 end
 
@@ -232,7 +268,7 @@ end
 function StrategyModelTest:stepping()
     local base, owners
     for _, step in ipairs(STEPS) do
-        local model = history(STEP_SYSTEMS, STEP_START, 5)
+        local model = history(STEP_SYSTEMS, STEP_START, STEP_SEED)
         local from = #model.events
         local clock = os.clock()
         model:run(STEP_YEARS, step)
@@ -248,19 +284,28 @@ function StrategyModelTest:stepping()
             for i, sys in ipairs(model.systems) do owners[i] = sys.owner or 0 end
             same = #model.systems
         end
-        local parts, worst = { string.format("same owner %.0f%%", 100 * same / #model.systems) }, 1 - same / #model.systems
+        local parts, worst, worstKey = { string.format("same owner %.0f%%", 100 * same / #model.systems) }, 0, "-"
         for _, key in ipairs({ "factions", "owned", "stations", "fleet", "pop", "treasury", "wars", "events" }) do
             local d = 0
             if base then
-                d = math.abs(sum[key] - base[key]) / math.max(math.abs(base[key]), 1)
-                worst = math.max(worst, d)
+                local off = math.abs(sum[key] - base[key])
+                -- How far off, as a share of what is allowed.
+                if STEP_COUNTS[key] then
+                    d = off / math.max(STEP_COUNT_SHARE * base[key], STEP_COUNT_SLACK)
+                else
+                    d = off / (STEP_TOLERANCE * math.max(math.abs(base[key]), 1))
+                end
+                if d > worst then worst, worstKey = d, key end
             end
             parts[#parts + 1] = string.format("%s %.0f%s", key, sum[key], base and string.format(" (%+.0f%%)", 100 * (sum[key] - base[key]) / math.max(math.abs(base[key]), 1)) or "")
         end
         Log.Info("StrategyModelTest: %d years by %.4g: %s; %.0f ms", STEP_YEARS, step, table.concat(parts, ", "), ms)
-        if base and STEP_ENFORCED then
-            self:check(worst <= STEP_TOLERANCE, "a step of %.4g years comes out within %.0f%% of a year's (worst %.0f%%)",
-                step, 100 * STEP_TOLERANCE, 100 * worst)
+        Log.Info("StrategyModelTest:   events: %s", sum.kinds)
+        if base then
+            self:check(same >= STEP_SAME_OWNER * #model.systems, "a step of %.4g years leaves %.0f%% of the systems to the owner a year's step does (%.0f%%)",
+                step, 100 * STEP_SAME_OWNER, 100 * same / #model.systems)
+            self:check(worst <= 1, "and its history within the tolerance of a year's (worst: %s at %.0f%% of what is allowed)",
+                worstKey, 100 * worst)
         end
         base = base or sum
     end

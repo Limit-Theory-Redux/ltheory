@@ -13,8 +13,12 @@ local DrawBlock
 
 -- The burst's least half size on screen, as a share of its distance (a few pixels at 1080p).
 local MIN_ANGULAR_SIZE = 0.004
--- The burst's half size, in its light's reach.
-local SIZE_PER_RADIUS = 0.75
+-- The burst's half size, in its light's reach: a small flash where it struck (an energy hit's about
+-- 14 m across, a shield's about 22 m, from a ship's gun), its light lighting the hull well past it.
+local SIZE_PER_RADIUS = 0.125
+-- A hit's damage that bursts at that size (a ship's gun), and the least and most a hit's burst is of
+-- it: a heavier hit bursts larger, as the square root of its damage (a heavy cannon's, a torpedo's).
+local SIZE_DAMAGE, SIZE_MIN, SIZE_MAX = 20, 0.6, 3
 
 -- The look of each impact kind (res/shader/fragment/effect/impact_burst.glsl).
 local KIND_INDEX = { energy = 0, kinetic = 1, shield = 2, ion = 3, blast = 4 }
@@ -67,7 +71,7 @@ local function render(entity, blendMode)
     local radius = light:getRadius() > 0 and light:getRadius() or ScaleConfig:toGameUnits(40, "starSystem")
     local user = d.drawUser
     user[0], user[1], user[2], user[3] = cr, cg, cb, 1.0 -- color, alpha
-    user[4] = math.max(radius * SIZE_PER_RADIUS, distance * MIN_ANGULAR_SIZE) -- half size
+    user[4] = math.max(radius * SIZE_PER_RADIUS * (effect.impactScale or 1), distance * MIN_ANGULAR_SIZE) -- half size
     user[5], user[6], user[7] = effect.impactKind or 0, progress, effect.impactSeed or 0
     pass:drawMesh(impactMesh)
 end
@@ -76,8 +80,9 @@ end
 ---billboard sprite whose color/size/duration come from the damage source's
 ---impact definition.
 ---@param seed integer
----@param config table {position, color, intensity, radius, duration, kind} (`kind`: "energy",
----"kinetic", "shield", "ion" or "blast"; default "energy")
+---@param config table {position, color, intensity, radius, duration, kind, damage} (`kind`: "energy",
+---"kinetic", "shield", "ion" or "blast"; default "energy"; `damage` the hit's, its burst's size: a
+---ship's gun's when nil)
 ---@return Entity
 return function(seed, config)
     config = config or {}
@@ -100,6 +105,8 @@ return function(seed, config)
     local effect = entity:get(Rendering.LightEffect)
     effect.impactKind = KIND_INDEX[config.kind or "energy"] or 0
     effect.impactSeed = ((seed or 0) * 0.618034) % 1 * 100
+    effect.impactScale = config.damage
+        and math.max(SIZE_MIN, math.min(SIZE_MAX, math.sqrt(math.max(config.damage, 0) / SIZE_DAMAGE))) or 1
     local transform = entity:get(Physics.Transform)
     transform:setPos(config.position or Position())
     return entity

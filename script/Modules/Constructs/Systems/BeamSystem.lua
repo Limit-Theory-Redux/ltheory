@@ -331,9 +331,10 @@ function BeamSystem:update(state, dt)
         -- A kept hit follows the target: it strikes where the beam points now.
         if not fresh and hitValidated then hitPosition = baseTargetPoint or targetPoint end
         -- A shield up stops the beam at its bubble: the beam ends there, and strikes there.
+        local onShield = nil
         if hitValidated and target then
-            local onShield = require("Modules.Constructs.Systems.ShieldSystem"):surface(target.id, sourcePosition,
-                hitPosition or baseTargetPoint or targetPoint)
+            onShield = require("Modules.Constructs.Systems.ShieldSystem"):surface(target.id, sourcePosition,
+                hitPosition or baseTargetPoint or targetPoint, sourcePosition)
             if onShield then
                 hitPosition = onShield
                 component.targetPoint = onShield
@@ -351,8 +352,8 @@ function BeamSystem:update(state, dt)
         if targetHealth and not targetHealth:isDestroyed()
             and damageDuration > 0 and hitValidated
         then
-            -- Defense shields absorb beam damage first; remainder burns hull.
-            local defense = target and target:get(
+            -- A shield the beam crossed absorbs its damage first; the remainder burns hull.
+            local defense = onShield and target and target:get(
                 require("Modules.Constructs.Components").Defense) or nil
             local rawDamage = component.damagePerSecond * damageDuration
             local absorbed = 0
@@ -378,7 +379,7 @@ function BeamSystem:update(state, dt)
             if tickInterval and damageDuration >= tickInterval then
                 self:spawnImpactEffect(state, component.effect,
                     hitPosition or targetPoint or (targetBody and targetBody:getPos()),
-                    defense and absorbed > 0, target and target.id)
+                    defense and absorbed > 0, target and target.id, rawDamage)
             end
             state.lastBeamImpact = {
                 shotSerial = beam.shotSerial,
@@ -479,7 +480,8 @@ end
 ---@param position Position|Vec3f|nil Hit position
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
 ---@param targetId integer|nil The entity hit (its impact lights are budgeted)
-function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targetId)
+---@param damage number|nil What the beam did since its last flash (the flash's size, `ImpactEffectEntity`)
+function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targetId, damage)
     -- A beam keeps its impacts on itself (`BeamDefs`); its visual may be a laser profile's.
     local impact = effectDef and (effectDef.impact or effectDef.visual and effectDef.visual.impact)
     if not impact or not position then
@@ -507,6 +509,7 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
         radius = preset.radius,
         duration = preset.duration,
         kind = shieldUp and "shield" or preset.kind,
+        damage = damage,
     })
     state.lightEffects = state.lightEffects or {}
     table.insert(state.lightEffects, entity)

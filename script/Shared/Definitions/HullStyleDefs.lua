@@ -374,7 +374,7 @@ function HullStyleDefs.stationGenerationOf(style, kindName)
             for k, v in pairs(rules or {}) do features[k] = v end
         end
         generation = { id = stations.id, params = params, material = style.material, features = features,
-            detailScale = stations.detailScale or STATION_DETAIL_SCALE, station = true }
+            detailScale = stations.detailScale or STATION_DETAIL_SCALE, station = true, style = style.name }
         style.stationGenerations[kindName] = generation
     end
     return generation

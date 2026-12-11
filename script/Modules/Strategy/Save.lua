@@ -1,7 +1,7 @@
 local SaveGame = require("Core.Save.SaveGame")
 
--- What the Strategy module saves: the live history's clock (the years carried to the next tick, the
--- ticks run, the simulated seconds since the last). The history itself is the History module's
+-- What the Strategy module saves: the live history's clock and link (the live system's growth carried
+-- to the next tick, the ticks run, the simulated seconds since the last). The history itself is the History module's
 -- (`history`); the facts of a tick not yet run are not kept. Rules: doc/script/savegame.md
 SaveGame.section {
     id = "strategy.clock",
@@ -9,11 +9,11 @@ SaveGame.section {
     optional = true,
     save = function()
         local live = require("Modules.Strategy.Systems.LiveHistorySystem")
-        return { carry = live.state.carry, ticks = live.state.ticks, elapsed = live.elapsed }
+        return { grown = live.state.grown, ticks = live.state.ticks, elapsed = live.elapsed }
     end,
     load = function(data)
         local live = require("Modules.Strategy.Systems.LiveHistorySystem")
-        live.state.carry, live.state.ticks = data.carry or 0, data.ticks or 0
+        live.state.grown, live.state.ticks = data.grown or {}, data.ticks or 0
         live.elapsed = data.elapsed or 0
     end,
 }
