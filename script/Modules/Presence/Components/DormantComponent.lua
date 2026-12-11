@@ -17,6 +17,7 @@ local Component = require("Core.ECS.Component")
 ---@field jumped boolean|nil That leg is long enough to be a jump (`JumpEvents`): its end is an arrival
 ---@field legKey string|nil The Follow or Patrol leg `speed` is for
 ---@field kindDef table|false|nil Its `ShipKindDefs` entry (false: none), for its fights' rate
+---@field luck number|nil Its fire's factor in fights by rates (`DormantShipSystem:fight`), drawn once
 ---@field velocity Vec3f|nil How it moves now (given to its body when it comes back)
 ---@field goal table|nil Its MoveTo leg's goal, as last worked out
 ---@field goalAge number|nil Seconds since `goal` was worked out

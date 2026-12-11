@@ -23,8 +23,9 @@ local STASHED = {
 
 ---Keeps the AI ships far from the camera as **virtual** ships (`DormantComponent`), the way to 1-2k
 ---ships: a virtual ship's body is out of the physics world, its flight components (`STASHED`) are off
----it, so the flight, travel drive, gravity and navigation systems pass it by, its weapons stop, it is
----no target and it isn't drawn. What it does goes on as data:
+---it, so the flight, travel drive, gravity and navigation systems pass it by, its weapons stop and it
+---is no target; it is drawn only within `showRange` of the camera (a dot or a speck there). What it
+---does goes on as data:
 ---
 --- - **Flight**: the head order of its queue (a MoveTo: a job's leg or a docking's approach) is flown
 ---   by `move` instead of the navigation world: straight at the order's goal, at the speed the
@@ -33,10 +34,12 @@ local STASHED = {
 --- - **Mining**: it takes ore at the rate runs take it (`MiningSystem`);
 --- - **Waiting**: a ship that waits for work with no order waits by the nearest station, moving with it.
 ---
----Any economic ship goes virtual more than `sleepRange` from the camera (any, in a run without one)
----unless it is fighting (`CombatAgent`), someone's target or ward, or gliding in or out of a port. It
----comes back where it is when the camera comes within `wakeRange`, or when a raider picks it as prey or
----an escort takes it as its ward (`wake`); its order then flies on from there. At most `maxPerCheck`
+---Any economic ship (or one `allow`ed) goes virtual more than `sleepRange` from the camera (any, in a
+---run without one) unless its fight, as target or ward, is near the camera, or it is gliding in or out
+---of a port; one flying maneuvers trades them for a Follow on its target and fights by rates (`fight`).
+---It comes back where it is when the camera comes within `wakeRange` (`wakesPerFrame` a frame, the
+---nearest first), or when a raider picks it as prey or an escort takes it as its ward (`wake`); its
+---order then flies on from there. At most `maxPerCheck`
 ---ships go virtual a check (every `checkS`, its parts over several frames: `checkStep`).
 ---
 ---A virtual ship moves along a **leg**: a straight line from where it was, at a velocity, from a start
@@ -60,6 +63,13 @@ function DormantShipSystem:registerVars()
     self.maxPerCheck = 100
     -- The check's sleepers go virtual at most this many a frame (`checkStep`).
     self.sleepsPerFrame = 25
+    -- The check's waking ships come back at most this many a frame, the nearest the camera first, so
+    -- a battle the camera reaches doesn't come back in one frame.
+    self.wakesPerFrame = 10
+    -- A virtual ship within this of the camera stays drawn (a dot or a speck at that distance: it moves
+    -- along its leg every frame), so a fleet in view doesn't pop in when it wakes; farther off it is
+    -- hidden, and costs the renderer nothing.
+    self.showRange = ScaleConfig:toGameUnits(80e3, "starSystem")
     -- The check under way (`checkStep`), nil between checks.
     self.checking = nil
     -- A virtual ship decides every this many frames (by the time since its last decision); it moves
@@ -76,6 +86,16 @@ function DormantShipSystem:registerVars()
     self.followGap = ScaleConfig:toGameUnits(1500, "starSystem")
     -- Armed virtual ships fight a hostile target within this (the tactics range), by their kind's rate.
     self.fightRange = ScaleConfig:toGameUnits(50e3, "starSystem")
+    -- A virtual armed ship's damage a second is its kind's `virtualDps` times this, by the target's
+    -- size class (a big target is easier to hit), calibrated against fights in the scene
+    -- (`Testbeds/Battle`, LTHEORY_BATTLE_TWIN).
+    self.hitBySize = { small = 0.6, medium = 1, large = 1 }
+    -- Fights in the scene are uneven (who gets on whose tail, who misses): a virtual ship's fire is
+    -- its rate times its luck (drawn once, `luckSpread` either side of 1) times a draw each decision
+    -- (`burstSpread` either side of 1), so its targets don't all go down together.
+    self.luckSpread, self.burstSpread = 0.8, 0.5
+    -- Ships that may go virtual though they aren't economic (`allow`), by id.
+    self.allowed = {}
     self.enabled = os.getenv("LTHEORY_NO_DORMANCY") == nil
     ---@type Physics|nil
     self.world = nil
@@ -85,6 +105,12 @@ end
 
 function DormantShipSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
+end
+
+---Lets a ship that isn't economic (a testbed's, a scenario's) go virtual as economic ships do.
+---@param ship Entity
+function DormantShipSystem:allow(ship)
+    self.allowed[ship.id] = true
 end
 
 ---Gives it the scene's physics world and weapons.
@@ -101,6 +127,7 @@ function DormantShipSystem:clear()
     for ship in Registry:view(PresenceComponents.Dormant) do dormant[#dormant + 1] = ship end
     for _, ship in ipairs(dormant) do self:wake(ship) end
     self.world, self.weaponCombat = nil, nil
+    self.allowed = {}
 end
 
 ---@param e EventData
@@ -194,9 +221,12 @@ end
 ---@param targeted table<integer, boolean> The ships a fighting ship has as its target or ward
 ---@return boolean
 local function virtualizable(ship, targeted)
-    if targeted[ship.id] or not fliesVirtual(ship) then return false end
-    -- A fighting ship flying maneuvers (`CombatTactics`) is in a fight that needs the scene.
-    if ship:get(require("Modules.Factions.Components").CombatTactics) then return false end
+    if targeted[ship.id] then return false end
+    -- A ship flying maneuvers (`CombatTactics`, its order a Seek) gives them up for a Follow on its
+    -- target when it goes virtual (`CombatAgentSystem:fightVirtual`): its whole fight is far from the
+    -- camera (`collectTargeted`), and goes on by rates.
+    local tactics = ship:get(require("Modules.Factions.Components").CombatTactics)
+    if not tactics and not fliesVirtual(ship) then return false end
     local Phase = Enums.DockingPhase
     local phase = require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship)
     if phase == Phase.Entering or phase == Phase.Leaving or phase == Phase.Failed then return false end
@@ -228,10 +258,22 @@ function DormantShipSystem:checkStep()
         self:collectSleepers(c)
         SubscriberProfile:mark("dormant check: sleepers", t)
     elseif phase == 4 then
-        for _, ship in ipairs(c.waking) do
-            if Registry:hasEntity(ship) then self:wake(ship) end
+        local waking, n = c.waking, 0
+        c.woken = c.woken or 0
+        while c.woken < #waking and n < self.wakesPerFrame do
+            c.woken = c.woken + 1
+            local ship = waking[c.woken]
+            if Registry:hasEntity(ship) and ship:get(PresenceComponents.Dormant) then
+                self:wake(ship)
+                n = n + 1
+            end
         end
         SubscriberProfile:mark("dormant check: wake", t)
+        if c.woken < #waking then
+            c.phase = phase
+            return false
+        end
+        self:showNear(c.eye)
     else
         local sleepers, n = c.sleepers, 0
         while c.slept < #sleepers and n < self.sleepsPerFrame do
@@ -271,6 +313,9 @@ function DormantShipSystem:collectTargeted(c)
         local ship = PeopleManager:postOf(commander)
         if ship then economic[ship.id] = true end
     end
+    for id in pairs(self.allowed) do
+        if Registry:getEntityById(id) then economic[id] = true else self.allowed[id] = nil end
+    end
     -- A fighting ship and its target or ward are decided together, so neither flips in and out of
     -- the scene: both are in the scene while either is near the camera; else both may be virtual
     -- (their fight goes by rates). A ship that can't be virtual (a station, the player's) keeps one
@@ -305,9 +350,29 @@ end
 ---@param c table the check under way
 function DormantShipSystem:collectWaking(c)
     local waking, targeted, eye = c.waking, c.targeted, c.eye
-    for ship in Registry:view(PresenceComponents.Dormant) do
+    local near = {}
+    for ship, dormant in Registry:view(PresenceComponents.Dormant) do
         if targeted[ship.id] or not fliesVirtual(ship) or within(ship, eye, self.wakeRange) then
             waking[#waking + 1] = ship
+            near[ship] = eye and dormant.position and distance(dormant.position, eye) or 0
+        end
+    end
+    -- The nearest the camera first: they come back a few a frame (`wakesPerFrame`).
+    table.sort(waking, function(a, b) return near[a] < near[b] end)
+end
+
+---Shows the virtual ships within `showRange` of the eye and hides those farther off (with no eye,
+---none is shown). A ship it shows is drawn where its leg has it.
+---@param eye Position|nil
+function DormantShipSystem:showNear(eye)
+    for ship, dormant in Registry:view(PresenceComponents.Dormant) do
+        local show = eye ~= nil and dormant.position ~= nil and distance(dormant.position, eye) <= self.showRange
+        if show == (dormant.hidden == true) then
+            local render = ship:get(Rendering.Render)
+            if render and (dormant.hidden or render:isVisible()) then
+                render:setVisible(show)
+                dormant.hidden = not show
+            end
         end
     end
 end
@@ -317,13 +382,19 @@ end
 function DormantShipSystem:collectSleepers(c)
     local PeopleManager = require("Modules.People.Managers.PeopleManager")
     local sleepers, targeted, eye = c.sleepers, c.targeted, c.eye
-    for commander in Registry:view(Economy.EconomyAgent) do
-        if #sleepers >= self.maxPerCheck then break end
-        local ship = PeopleManager:postOf(commander)
+    local function consider(ship)
         if ship and Registry:hasEntity(ship) and not ship:get(PresenceComponents.Dormant) and virtualizable(ship, targeted) then
             local body = bodyOf(ship)
             if body and (not eye or distance(body:getPos(), eye) > self.sleepRange) then sleepers[#sleepers + 1] = ship end
         end
+    end
+    for commander in Registry:view(Economy.EconomyAgent) do
+        if #sleepers >= self.maxPerCheck then break end
+        consider(PeopleManager:postOf(commander))
+    end
+    for id in pairs(self.allowed) do
+        if #sleepers >= self.maxPerCheck then break end
+        consider(Registry:getEntityById(id))
     end
 end
 
@@ -369,16 +440,20 @@ function DormantShipSystem:sleep(ship)
     if battery and self.weaponCombat:suspendBattery(battery) then dormant.battery = battery end
     local targetable = ship:get(ConstructComponents.Targetable)
     if targetable then targetable:setEnabled(false) end
+    -- Hidden unless the camera is near enough to see it (`showNear` keeps that up to date).
+    local p = body:getPos()
     local render = ship:get(Rendering.Render)
-    if render and render:isVisible() then
+    local eye = observer()
+    if render and render:isVisible() and not (eye and distance(p, eye) <= self.showRange) then
         render:setVisible(false)
         dormant.hidden = true
     end
-    local p = body:getPos()
     dormant.position = Position(p.x, p.y, p.z)
     dormant.body = body
     self.world:removeRigidBody(body)
     ship:add(dormant)
+    -- Its maneuvers, if it flew any, give way to a Follow on its target.
+    require("Modules.Factions.Systems.CombatAgentSystem"):fightVirtual(ship)
     self:anchor(ship, dormant)
 end
 
@@ -653,9 +728,11 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body)
 end
 
 ---A virtual armed ship fights its target by rates: while the target is hostile, armed (a raid's prey
----is held up, not shot) and within `fightRange`, it takes the ship's kind's `virtualDps` a second off
----the target's hull, reported as hits are (`DamageEvents`), so the target is destroyed and its wreck
----left as a shot-down ship's.
+---is held up, not shot) and within `fightRange`, it deals the ship's kind's `virtualDps` a second,
+---times `hitBySize` for the target's size class, its luck and the decision's burst. As a shot in the scene does, the damage takes the
+---target's shield down first (holding off its recharge, `ShieldSystem:absorbed`) and the rest its
+---hull, reported as hits are (`DamageEvents`), so the target is destroyed and its wreck left as a
+---shot-down ship's.
 ---@param ship Entity
 ---@param dormant DormantComponent
 ---@param dt number
@@ -669,10 +746,23 @@ function DormantShipSystem:fight(ship, dormant, dt)
     local a, b = bodyOf(ship), bodyOf(target)
     if not a or not b or distance(a:getPos(), b:getPos()) > self.fightRange then return end
     if dormant.kindDef == nil then dormant.kindDef = self:kindOf(ship) or false end
+    if not dormant.luck then dormant.luck = 1 + (2 * math.random() - 1) * self.luckSpread end
     local dps = dormant.kindDef and dormant.kindDef.virtualDps or 0
     local health = target:get(require("Modules.Core.Components").Health)
     if dps <= 0 or not health or health:isDestroyed() then return end
-    local damage = dps * dt
+    local targetable = target:get(ConstructComponents.Targetable)
+    local size = targetable and targetable:getSizeClass() or "small"
+    local burst = 1 + (2 * math.random() - 1) * self.burstSpread
+    local damage = dps * (self.hitBySize[size] or 1) * dormant.luck * burst * dt
+    local defense = target:get(ConstructComponents.Defense)
+    local shield = defense and defense:getCurrentShield() or 0
+    if shield > 0 then
+        local absorbed = math.min(shield, damage)
+        defense:setCurrentShield(shield - absorbed)
+        require("Modules.Constructs.Systems.ShieldSystem"):absorbed(target.id)
+        damage = damage - absorbed
+    end
+    if damage <= 0 then return end
     health:setCurrentHealth(math.max(0, health:getCurrentHealth() - damage))
     require("Shared.Helpers.DamageEvents"):report(target.id, ship, damage)
 end

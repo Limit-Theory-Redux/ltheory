@@ -86,8 +86,11 @@ the budget allows it.
 
 - **Presence** (`presence.md`): a far ship is data, not a physics construct. `DormantShipSystem`
   flies its head order straight at its estimated speed and steps the virtual ships in turn, a
-  share of them each frame. Virtual ships are not drawn, so the coarser steps don't show; before
-  far ships are drawn (an RTS view, a system map with live ships) they fly paths (rule 2).
+  share of them each frame along straight legs, so a virtual ship within `showRange` of the camera
+  is drawn (a dot there) and moves smoothly. Fights nobody watches go virtual too and are fought by
+  rates (`DormantShipSystem:fight`), shield first, calibrated against the same battle in the scene
+  (`Testbeds/Battle`, `LTHEORY_BATTLE_TWIN=1`); a fight the camera reaches comes back a few ships a
+  frame, nearest first, from the hull and shields the rates left (rule 5).
 - **Workers** (`workers.md`, `doc/engine/lua-workers.md`): the captains' job planning
   (`JobPlannerWorker`), navigation estimates (`NavEstimateWorker`), system planning and hull
   generation run off the main thread.

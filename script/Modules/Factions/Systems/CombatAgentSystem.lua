@@ -118,6 +118,23 @@ function CombatAgentSystem:dropOrder(agent)
     Nav.cancelAndRelease(order)
 end
 
+---A ship that goes virtual mid-fight (`DormantShipSystem`) gives up its maneuvers, which only the
+---scene can fly: it follows its target instead, as a virtual ship does, until it comes back into the
+---scene and takes its maneuvers up again (`decide`).
+---@param ship Entity
+function CombatAgentSystem:fightVirtual(ship)
+    local agent = ship:get(Factions.CombatAgent)
+    if not agent or agent.orderKind ~= "tactics" then return end
+    CombatTacticsSystem:release(ship)
+    self:dropOrder(agent)
+    local target = agent.target and Registry:getEntityById(agent.target)
+    if target then
+        agent.order = Nav.order(ship, Nav.Orders.Follow { target = target, offset = Vec3d(0, 0, -self.followGapM),
+            priority = Nav.Priority.Combat })
+        agent.orderKind = "follow"
+    end
+end
+
 ---Ends the ship's fighting job: its order is dropped and its `CombatAgentComponent` removed.
 ---@param ship Entity
 function CombatAgentSystem:release(ship)
