@@ -125,7 +125,8 @@ end
 ---@param direction Vec3f The line of fire
 ---@param visual table The weapon's visual: `bodyColor`, `headSize`, an optional `muzzleFlash`
 ---       {color, size, length (in sizes), duration}
-function ProjectileRenderSystem:addMuzzleFlash(mount, position, direction, visual)
+---@param size number|nil Its burst's size, the gun's (else the visual's `size`, else its shots')
+function ProjectileRenderSystem:addMuzzleFlash(mount, position, direction, visual, size)
     if not visual then return end
     local flash = visual.muzzleFlash or {}
     local color = flash.color or visual.bodyColor or visual.lightColor
@@ -139,7 +140,7 @@ function ProjectileRenderSystem:addMuzzleFlash(mount, position, direction, visua
         x = position.x, y = position.y, z = position.z,
         dx = direction.x, dy = direction.y, dz = direction.z,
         r = color.r or color.x, g = color.g or color.y, b = color.b or color.z,
-        size = flash.size or math.max(0.0012, (visual.headSize or 0.03) * SIZE_SCALE * 1.4),
+        size = size or flash.size or math.max(0.0012, (visual.headSize or 0.03) * SIZE_SCALE * 1.4),
         length = flash.length or 4,
         duration = flash.duration or 0.09,
         born = Engine:getTime(),

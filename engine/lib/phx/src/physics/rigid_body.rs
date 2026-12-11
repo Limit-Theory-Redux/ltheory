@@ -767,6 +767,22 @@ impl RigidBody {
         self.rigid_body.as_mut().set_soft_ccd_prediction(distance);
     }
 
+    /// How far along a ray, in its own shape's space (its pose left out), the body's shape is first
+    /// met: from `origin` along `dir`, as a share of `dir` up to `max_share`; -1 when it is not. Hollow:
+    /// a ray from inside the shape meets it where it leaves. A body need not be in a world for this
+    /// (a trimesh of a hull, kept to test lines against the hull as it is drawn).
+    pub fn cast_local_ray(&self, origin: &Vec3, dir: &Vec3, max_share: f32) -> f32 {
+        let ray = rp::Ray::new(
+            na::Point3::new(origin.x as f64, origin.y as f64, origin.z as f64),
+            na::Vector3::new(dir.x as f64, dir.y as f64, dir.z as f64),
+        );
+        let collider = self.get_collider_ref();
+        match collider.shape().cast_local_ray(&ray, max_share as f64, false) {
+            Some(t) => t as f32,
+            None => -1.0,
+        }
+    }
+
     /// The id physics queries report for this body; 0 means none.
     // `u64`, not `BodyUserId`: the FFI generator doesn't resolve aliases.
     pub fn get_user_id(&self) -> u64 {

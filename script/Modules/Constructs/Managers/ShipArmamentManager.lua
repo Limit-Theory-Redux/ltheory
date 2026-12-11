@@ -85,14 +85,6 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
     assert(bodyComponent and parentBody,
         "armament installation requires a ship rigid body")
 
-    local placement = args.mountPlacement or {}
-    -- Clearance scales with hull size; the floor is a fraction of hull
-    -- radius (not an absolute unit value) so it stays proportional across
-    -- ship scales.
-    local clearance = math.max(
-        bodyComponent:getRadius() * (placement.clearanceMultiplier or 0.04),
-        bodyComponent:getRadius() * (placement.minimumClearanceFraction or 0.02))
-    local localClearance = clearance / math.max(bodyComponent:getScale(), 0.0001)
     local installedMounts = {}
     local beamMountCount = 0
     local projectileMountCount = 0
@@ -114,11 +106,10 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
             else
                 error("loadout mount has an unsupported effect kind: " .. mount.mountId)
             end
-            mount.bodyLocalPosition = Position(
-                mount.localPosition.x + mount.surfaceNormal.x * localClearance,
-                mount.localPosition.y + mount.surfaceNormal.y * localClearance,
-                mount.localPosition.z + mount.surfaceNormal.z * localClearance)
-            mount.position = bodyComponent:toWorldScaled(mount.bodyLocalPosition)
+            -- On the hull's surface: its turret seats itself there by its own size (TurretLoadoutGenerator).
+            mount.position = bodyComponent:toWorldScaled(mount.localPosition)
+            -- Its turret's size against its size class's (a station's are larger).
+            mount.turretScale = args.turretScale
             table.insert(installedMounts, mount)
         end
     end

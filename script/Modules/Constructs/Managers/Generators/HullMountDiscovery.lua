@@ -514,7 +514,7 @@ local function discoveryKey(mountSpecs, seed, options)
             tostring(spec.surfaceBand), tostring(spec.mountSizeClass), tostring(spec.mountRole), tostring(spec.pairId) }, ",")
     end
     for _, name in ipairs({ "maxAttempts", "minSpacing", "minNormalDot", "requireStructuralSockets", "enforceZoneSide",
-        "minimumFootprintRadius", "mirrorTolerance", "socketTolerance", "minimumForwardClearance" }) do
+        "minimumFootprintRadius", "mirrorTolerance", "socketTolerance", "minimumForwardClearance", "mirrorX" }) do
         parts[#parts + 1] = tostring(options[name])
     end
     parts[#parts + 1] = signature(options.structuralSockets)
@@ -524,7 +524,7 @@ end
 ---@param mesh Mesh Generated hull mesh in local coordinates
 ---@param seed integer Deterministic discovery seed
 ---@param mountSpecs table[] Ordered mount descriptors: {mountId, zone, side, normal?, facing?}
----@param options table|nil {maxAttempts, minSpacing, minNormalDot, structuralSockets, requireStructuralSockets, enforceZoneSide}
+---@param options table|nil {maxAttempts, minSpacing, minNormalDot, structuralSockets, requireStructuralSockets, enforceZoneSide, mirrorX}
 ---@return table[] mounts A copy of the discovery for this mesh, seed, specifications and options, made
 ---once (discovery is deterministic in them)
 function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
@@ -558,6 +558,8 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
     local maxAttempts = options.maxAttempts or 256
     local minNormalDot = options.minNormalDot or 0.35
     local center = mesh:getCenter()
+    -- Pairs mirror about the hull's own plane where it gives one (`mirrorX`), else its box's middle.
+    if options.mirrorX then center = Vec3f(options.mirrorX, center.y, center.z) end
     local transverseRadius = transverseRadiusForMesh(mesh)
     local longitudinalRadius = longitudinalRadiusForMesh(mesh)
     local minimumFootprintRadius = options.minimumFootprintRadius or 0.025

@@ -66,7 +66,10 @@ end
 ---A pair of sockets (port and starboard) from a descriptor, at `x` either side, `y` up, `z` along, its
 ---surface facing `normal` (mirrored in x for the port side).
 ---@param builder HullBuilder
----@param descriptor table {pairId, zone, surfaceBand, mountSizeClass, mountRole}
+---@param descriptor table {pairId, zone, surfaceBand, mountSizeClass, mountRole, facing}: `facing` {x, y, z}
+---(mirrored like `normal`) where its turret rests, at right angles to `normal`; `alternatives`
+---{localPosition, surfaceNormal}[] (the starboard side's) its other places, should the hull stand in
+---its way where it is
 ---@param x number The starboard side's x (positive)
 ---@param y number
 ---@param z number
@@ -88,10 +91,14 @@ function HullCommon:socketPair(builder, descriptor, x, y, z, normal, footprint, 
             mountRole = descriptor.mountRole or Weapon.MountRole.Line,
             localPosition = { sign * x, y, z },
             surfaceNormal = { sign * normal[1], normal[2], normal[3] },
+            -- Where its turret rests (discovery's default, +z, unless given): never along its normal.
+            facing = descriptor.facing and Vec3f(sign * descriptor.facing[1], descriptor.facing[2], descriptor.facing[3]),
             footprintRadius = footprint,
             forwardClearance = footprint * 4,
             clearanceHeight = footprint * 0.5,
             onTag = onTag,
+            -- Its other places, starboard (`HullBuilder:finish` takes the first in the open).
+            alternatives = descriptor.alternatives,
         })
     end
 end

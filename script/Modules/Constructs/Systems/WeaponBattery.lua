@@ -22,6 +22,7 @@ local ConstructEntities = require("Modules.Constructs.Entities")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local Rendering = require("Modules.Rendering.Components")
 
 -- Ships at least this big (bounding radius, metres) test their own hull in their batteries' line of
 -- sight; smaller ones leave it out and rely on their turrets' arcs.
@@ -72,6 +73,11 @@ local WeaponBattery = Class("WeaponBattery", function(self, construction, option
     self.shipBody = construction.shipBody
     self.shipBodyComponent = construction.shipHandle.bodyComponent
     self.radius = math.max(construction.shipRadius or 0, 0.0001)
+    -- Its hull as drawn (its render's first mesh, which its body is built from): what its mounts'
+    -- lines of fire must not cross (`WeaponSystem:lineOfFireBlock`).
+    local render = construction.ship and construction.ship:get(Rendering.Render)
+    local meshes = render and render:getMeshes()
+    self.hullMesh = type(meshes) == "table" and meshes[1] and meshes[1].mesh or nil
 
     -- The state the weapon systems read
     self.capitalBody = construction.shipBody
@@ -350,14 +356,21 @@ function WeaponBattery:assignTargets()
 end
 
 ---Move the turret bodies with the ship (they are kept out of the physics
----world, so nothing else does).
+---world, so nothing else does), each still aimed where its tracking last
+---turned it (its component's yaw and pitch): every frame, while its aim is
+---turned only on the battery's turns.
 function WeaponBattery:syncTurretTransforms()
     local bodyComponent = self.shipBodyComponent
     local parentRotation = self.shipBody:getRot()
     for _, turret in ipairs(self.turrets) do
         turret.body:setPos(bodyComponent:toWorldScaled(
             turret.bodyLocalPosition or turret.localPosition))
-        turret.body:setRot(parentRotation * turret.localRotation)
+        local rotation = parentRotation * turret.localRotation
+        local aim = turret.component
+        if aim and (aim.yaw ~= 0 or aim.pitch ~= 0) then
+            rotation = rotation * Quat.FromEuler(aim.yaw, aim.pitch, 0)
+        end
+        turret.body:setRot(rotation)
     end
 end
 
@@ -469,6 +482,8 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
     shot.seed = (shotSerial * 0.618034) % 1 * 97
     -- The ship that fired it: its own hull is never hit (the mount sits inside its bounds).
     shot.sourceShip = self.ship
+    -- Where it was fired: a shield it left from inside never stops it (`ShieldSystem:surface`).
+    shot.origin = Position(sourcePosition.x, sourcePosition.y, sourcePosition.z)
     -- How hard it hits shields and hulls, against its damage (an ion bolt strips shields).
     shot.shieldMultiplier, shot.hullMultiplier = projectile.shieldMultiplier, projectile.hullMultiplier
     table.insert(self.projectiles, {

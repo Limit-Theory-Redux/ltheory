@@ -5,6 +5,7 @@ local Rendering = require("Modules.Rendering.Components")
 local Constructs = require("Modules.Constructs.Components")
 local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 ---Shields: a ship's shield (`DefenseComponent`) recharges at its rate once it has gone
 ---`RECHARGE_DELAY_S` without a hit, and a hit the shield takes lights a bubble stretched round the
@@ -22,22 +23,32 @@ end)
 -- Seconds without a hit before a shield recharges.
 local RECHARGE_DELAY_S = 4
 -- Seconds a hit shows on the bubble, and the hits it remembers.
-local HIT_S, MAX_HITS = 1, 4
--- The bubble round the hull's box, in half extents (wider across than along, a hull being long).
+local HIT_S, MAX_HITS = 1.2, 4
+-- The bubble round the hull's box, in half extents (wider across than along, a hull being long). A
+-- station's hugs it closer: its hull is round about its spire, its rings and piers reach its box's
+-- sides and its needles its ends, and its box's corners are empty.
 local BUBBLE_ACROSS, BUBBLE_ALONG = 1.6, 1.2
+local STATION_ACROSS, STATION_ALONG = 1.12, 1.08
 local COLOR = { 0.35, 0.8, 1.6 }
+-- A metre, and the bubble past which its sphere is drawn finer (a station's: round at its size).
+local METRE = ScaleConfig:toGameUnits(1, "starSystem")
+local LARGE_BUBBLE = ScaleConfig:toGameUnits(150, "starSystem")
 
-local sphereMesh, shieldShader, DrawBlock
+local sphereMesh, largeSphereMesh, shieldShader, DrawBlock
 local system -- the instance, for the render callback
 
 ---A hull's shield bubble: its centre (world), its axes (right, up, forward) and half extents along
 ---right, up and back, round the hull's box.
-local function bubbleOf(body)
+---@param body RigidBody
+---@param hull Entity The hull's entity (a station's bubble fits it closer)
+local function bubbleOf(body, hull)
     local box = Box3f()
     body:getBoundingBoxLocal(box)
-    local hx = (box.upperx - box.lowerx) / 2 * BUBBLE_ACROSS
-    local hy = (box.uppery - box.lowery) / 2 * BUBBLE_ACROSS
-    local hz = (box.upperz - box.lowerz) / 2 * BUBBLE_ALONG
+    local station = hull:get(Constructs.SpaceStation) ~= nil
+    local across, along = station and STATION_ACROSS or BUBBLE_ACROSS, station and STATION_ALONG or BUBBLE_ALONG
+    local hx = (box.upperx - box.lowerx) / 2 * across
+    local hy = (box.uppery - box.lowery) / 2 * across
+    local hz = (box.upperz - box.lowerz) / 2 * along
     local local0 = Vec3f((box.lowerx + box.upperx) / 2, (box.lowery + box.uppery) / 2, (box.lowerz + box.upperz) / 2)
     local rot, pos = body:getRot(), body:getPos()
     local c = rot:mulV(local0)
@@ -56,13 +67,14 @@ local function render(_, blendMode)
         local last = hits[#hits]
         if body and last and now - last.at < HIT_S then
             if not sphereMesh then
-                sphereMesh = Primitive.IcoSphere(3, 1)
+                sphereMesh = Primitive.IcoSphere(4, 1)
+                largeSphereMesh = Primitive.IcoSphere(5, 1)
                 shieldShader = Cache.Shader("wvp", "effect/shield_draw")
                 DrawBlock = shieldShader:blockType("DrawBlock")
             end
             pass = pass or Renderer:currentPass()
             pass:setPipeline(Pipelines.get(shieldShader, Pipelines.Additive))
-            local b = bubbleOf(body)
+            local b = bubbleOf(body, ship)
             local hx, hy, hz = b.hx, b.hy, b.hz
             local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
             local cx, cy, cz = b.x - eye.x, b.y - eye.y, b.z - eye.z
@@ -75,7 +87,7 @@ local function render(_, blendMode)
             m[8], m[9], m[10], m[11] = -f.x * hz, -f.y * hz, -f.z * hz, 0
             m[12], m[13], m[14], m[15] = cx, cy, cz, 1
             local user = d.drawUser
-            user[0], user[1], user[2], user[3] = COLOR[1], COLOR[2], COLOR[3], 1 - (now - last.at) / HIT_S
+            user[0], user[1], user[2], user[3] = COLOR[1], COLOR[2], COLOR[3], 0
             -- The centre, and the seconds (wrapped) its lattice flickers by.
             user[4], user[5], user[6], user[7] = cx, cy, cz, now % 1000
             for k = 1, MAX_HITS do
@@ -87,7 +99,9 @@ local function render(_, blendMode)
                     user[base], user[base + 1], user[base + 2], user[base + 3] = 0, 0, 1, 1
                 end
             end
-            pass:drawMesh(sphereMesh)
+            -- Its size in metres: its lattice's cells and its hits are as large on any bubble.
+            user[24], user[25], user[26], user[27] = hx, hy, hz, METRE
+            pass:drawMesh(math.max(hx, hy, hz) > LARGE_BUBBLE and largeSphereMesh or sphereMesh)
         end
     end
 end
@@ -115,6 +129,25 @@ function ShieldSystem:absorbed(targetId)
     if targetId then self.lastHitAt[targetId] = self.time end
 end
 
+---How far from its bubble's centre a ship's shield bubble reaches along `direction` (world, any
+---length), and that centre; nil without a body.
+---@param entity Entity
+---@param direction Vec3f
+---@return number|nil reach, Position|nil centre
+function ShieldSystem:bubbleReach(entity, direction)
+    local rbc = entity and entity:get(Physics.RigidBody)
+    local body = rbc and rbc:getRigidBody()
+    if not body then return nil end
+    local b = bubbleOf(body, entity)
+    local l = math.sqrt(direction.x * direction.x + direction.y * direction.y + direction.z * direction.z)
+    if l <= 0 then return nil end
+    local dx, dy, dz = direction.x / l, direction.y / l, direction.z / l
+    local x = (dx * b.r.x + dy * b.r.y + dz * b.r.z) / b.hx
+    local y = (dx * b.u.x + dy * b.u.y + dz * b.u.z) / b.hy
+    local z = (dx * b.f.x + dy * b.f.y + dz * b.f.z) / b.hz
+    return 1 / math.sqrt(x * x + y * y + z * z), Position(b.x, b.y, b.z)
+end
+
 ---A shot struck a ship's shield at `position`: its bubble shows the hit (the recharge is held off by
 ---`absorbed`, where the damage is applied).
 ---@param targetId integer|nil
@@ -138,14 +171,38 @@ function ShieldSystem:hit(targetId, position)
     self.hits[targetId] = hits
 end
 
+---Whether a ship's shield stands between it and a shot fired from `origin`: its shield is up and the
+---shot came from outside its bubble (`surface` is where it stops it).
+---@param targetId integer|nil
+---@param origin Position|Vec3f|nil Where the shot was fired from; outside when nil
+---@return boolean
+function ShieldSystem:guards(targetId, origin)
+    local ship = targetId and Registry:getEntityById(targetId)
+    local defense = ship and ship:get(Constructs.Defense)
+    if not defense or defense:getCurrentShield() <= 0 then return false end
+    local rbc = ship:get(Physics.RigidBody)
+    local body = rbc and rbc:getRigidBody()
+    if not body then return false end
+    if not origin then return true end
+    local b = bubbleOf(body, ship)
+    local dx, dy, dz = origin.x - b.x, origin.y - b.y, origin.z - b.z
+    local x = (dx * b.r.x + dy * b.r.y + dz * b.r.z) / b.hx
+    local y = (dx * b.u.x + dy * b.u.y + dz * b.u.z) / b.hy
+    local z = (dx * b.f.x + dy * b.f.y + dz * b.f.z) / b.hz
+    return x * x + y * y + z * z >= 1
+end
+
 ---Where a shot along the line from `from` through `to` meets a ship's shield bubble (entering it),
----or nil when the ship has no shield up or the line misses the bubble. Shots stop there: a beam ends
----on the bubble, a bolt bursts on it.
+---or nil when the ship has no shield up, the line misses the bubble, or the shot was fired from inside
+---it (`origin`): a shield stops what comes in, not what leaves (its own ship's fire, or a ship's that
+---came inside). Shots stop there: a beam ends on the bubble, a bolt bursts on it, and only there does
+---the shield take their damage.
 ---@param targetId integer|nil
 ---@param from Position|Vec3f
 ---@param to Position|Vec3f
 ---@return Position|nil
-function ShieldSystem:surface(targetId, from, to)
+---@param origin Position|Vec3f|nil Where the shot was fired from
+function ShieldSystem:surface(targetId, from, to, origin)
     if not targetId or not from or not to then return nil end
     local ship = Registry:getEntityById(targetId)
     local defense = ship and ship:get(Constructs.Defense)
@@ -153,12 +210,16 @@ function ShieldSystem:surface(targetId, from, to)
     local rbc = ship:get(Physics.RigidBody)
     local body = rbc and rbc:getRigidBody()
     if not body then return nil end
-    local b = bubbleOf(body)
+    local b = bubbleOf(body, ship)
     -- Into the bubble's frame, scaled so the bubble is the unit sphere.
     local function toUnit(p)
         local dx, dy, dz = p.x - b.x, p.y - b.y, p.z - b.z
         return (dx * b.r.x + dy * b.r.y + dz * b.r.z) / b.hx, (dx * b.u.x + dy * b.u.y + dz * b.u.z) / b.hy,
             -(dx * b.f.x + dy * b.f.y + dz * b.f.z) / b.hz
+    end
+    if origin then
+        local sx, sy, sz = toUnit(origin)
+        if sx * sx + sy * sy + sz * sz < 1 then return nil end
     end
     local ox, oy, oz = toUnit(from)
     local tx, ty, tz = toUnit(to)

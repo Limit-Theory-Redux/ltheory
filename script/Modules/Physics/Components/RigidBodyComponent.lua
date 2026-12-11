@@ -311,27 +311,18 @@ function RigidBodyComponent:toLocal(pos)
     return toLocal:mulPoint(pos:toVec3f())
 end
 
+---A point of the body's own space (unscaled) in the world: turned by its rotation, as its mesh is
+---drawn. (Its local +z is its rotation's z axis: `getForward` is -z.)
 function RigidBodyComponent:toWorld(pos)
     assert(self.rigidBody)
-    local ePos = self:getPos()
-    local eRot = self:getRot()
-    return
-        ePos +
-        eRot:getRight():scale(pos.x) +
-        eRot:getUp():scale(pos.y) +
-        eRot:getForward():scale(pos.z)
+    return self:getPos() + self:getRot():mulV(Vec3f(pos.x, pos.y, pos.z))
 end
 
+---A point of the body's mesh (scaled with the body) in the world, as its mesh is drawn.
 function RigidBodyComponent:toWorldScaled(pos)
     assert(self.rigidBody)
-    local ePos = self:getPos()
-    local eRot = self:getRot()
-    local eScl = self:getScale()
-    return
-        ePos +
-        eRot:getRight():scale(eScl * pos.x) +
-        eRot:getUp():scale(eScl * pos.y) +
-        eRot:getForward():scale(eScl * pos.z)
+    local s = self:getScale()
+    return self:getPos() + self:getRot():mulV(Vec3f(s * pos.x, s * pos.y, s * pos.z))
 end
 
 return RigidBodyComponent

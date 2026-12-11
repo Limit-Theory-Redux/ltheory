@@ -4,6 +4,27 @@
 -- writes the mesh. The nose is at -z (the engine's forward), right is +x, up is +y.
 -- Design: doc/script/ship-generators.md
 
+local HullRays = require("Shared.Helpers.HullRays")
+
+-- How far a socket's view is judged (`HullRays.openness`), a share of the hull's radius, and how
+-- open it must be for its first place to do.
+local OPEN_REACH, OPEN_ENOUGH = 0.4, 0.75
+-- How far apart a socket with other places takes one: in footprints and in the hull's radius, more
+-- than mount discovery asks.
+local SPACING_FOOTPRINTS, SPACING = 2.4, 0.06
+-- How far from mirrored a socket's twin may be for it to take a place (position in the hull's radius,
+-- each part of the normal): inside mount discovery's 0.003.
+local MIRROR_TOLERANCE = 0.002
+-- How far straight off a socket nothing of the hull may stand for its place to rank with the clear
+-- ones (`HullRays.clearOver`), in the hull's radius.
+local CLEAR_OVER = 0.1
+
+---True when `n` {x, y, z} is a facing: near unit length, a number.
+local function unitLength(n)
+    local l = n[1] * n[1] + n[2] * n[2] + n[3] * n[3]
+    return l > 0.25 and l < 4
+end
+
 ---@class HullRing
 ---@field z number
 ---@field points number[][] {x, y} pairs (or {x, y, z} for a point off the ring's z), anticlockwise seen
@@ -187,8 +208,11 @@ end
 ---@param radius number|nil 1 by default
 ---@param flat boolean|nil
 ---@param smoothAngle number|nil
+---@param center table|nil {x, y, z}: the hull's centre where given (the middle of its box on an axis not
+---given). Its mount pairs are mirrored about x = 0, so a hull mirrored about its own axis (a station's
+---spire, its box lopsided by its piers) keeps that axis at x = 0.
 ---@return Mesh mesh, table[] sockets
-function HullBuilder:finish(radius, flat, smoothAngle)
+function HullBuilder:finish(radius, flat, smoothAngle, center)
     radius = radius or 1
     if flat == nil then flat = true end
     local minX, minY, minZ, maxX, maxY, maxZ = math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
@@ -198,6 +222,7 @@ function HullBuilder:finish(radius, flat, smoothAngle)
         minZ, maxZ = math.min(minZ, v[3]), math.max(maxZ, v[3])
     end
     local cx, cy, cz = (minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2
+    if center then cx, cy, cz = center.x or cx, center.y or cy, center.z or cz end
     local far = 0
     for _, v in ipairs(self.vertices) do
         local dx, dy, dz = v[1] - cx, v[2] - cy, v[3] - cz
@@ -275,16 +300,75 @@ function HullBuilder:finish(radius, flat, smoothAngle)
     -- Starboard sockets are snapped onto the surface and their port twins mirrored from them, so a
     -- pair is exactly mirrored (as discovery wants) on a mirrored hull.
     local snapped = {}
+    local function snapAt(socket, p, n)
+        local x = (p[1] - cx) * s
+        if socket.side == Enums.Weapon.MountSide.Port then x = -x end
+        return self:snap(math.abs(x), (p[2] - cy) * s, (p[3] - cz) * s, { math.abs(n[1]), n[2], n[3] }, cx, cy, cz, s, socket.onTag)
+    end
     local function placed(socket)
-        local p = socket.localPosition
-        local n = socket.surfaceNormal or { 0, 1, 0 }
         local twin = socket.side == Enums.Weapon.MountSide.Port and snapped[socket.pairId]
         if twin then
             return { -twin.at[1], twin.at[2], twin.at[3] }, { -twin.normal[1], twin.normal[2], twin.normal[3] }
         end
-        local x = (p[1] - cx) * s
-        if socket.side == Enums.Weapon.MountSide.Port then x = -x end
-        local at, normal = self:snap(math.abs(x), (p[2] - cy) * s, (p[3] - cz) * s, { math.abs(n[1]), n[2], n[3] }, cx, cy, cz, s, socket.onTag)
+        local at, normal = snapAt(socket, socket.localPosition, socket.surfaceNormal or { 0, 1, 0 })
+        -- Its other places in turn (`alternatives`), while the hull hides much of its view: the first
+        -- open enough on both sides, its twin's (snapped on its own side) the mirror of its own (a
+        -- hull's lopsided parts, its piers, mirror nothing) and apart from the sockets before it,
+        -- nothing of the hull straight over it, else the most open of them.
+        if socket.alternatives then
+            local lift = math.max((socket.footprintRadius or 0.05) * s, 0.04 * radius)
+            local reach = (socket.openReach or OPEN_REACH) * radius
+            -- As far apart as mount discovery keeps mounts (twice a footprint, 0.05 of the hull's radius).
+            local spacing = math.max(lift * SPACING_FOOTPRINTS, SPACING * radius)
+            local function view(p, n)
+                local sAt, sNormal = snapAt(socket, p, n)
+                local x = math.abs((p[1] - cx) * s)
+                local pAt, pNormal = self:snap(-x, (p[2] - cy) * s, (p[3] - cz) * s, { -math.abs(n[1]), n[2], n[3] },
+                    cx, cy, cz, s, socket.onTag)
+                -- Mirrored within what mount discovery takes (its tolerance, `ArmamentRecipes`), with room:
+                -- a curved part's faces are split one way on both sides, not mirrored, so its twins'
+                -- normals differ a little.
+                -- A place that snapped to no point or no facing (a sliver's) is none.
+                for _, v in ipairs({ sAt[1], sAt[2], sAt[3], pAt[1], pAt[2], pAt[3] }) do
+                    if v ~= v then return -1 end
+                end
+                if not (unitLength(sNormal) and unitLength(pNormal)) then return -1 end
+                local dx, dy, dz = pAt[1] + sAt[1], pAt[2] - sAt[2], pAt[3] - sAt[3]
+                local tolerance = MIRROR_TOLERANCE * radius
+                if dx * dx + dy * dy + dz * dz > tolerance * tolerance
+                    or math.abs(pNormal[1] + sNormal[1]) > MIRROR_TOLERANCE
+                    or math.abs(pNormal[2] - sNormal[2]) > MIRROR_TOLERANCE
+                    or math.abs(pNormal[3] - sNormal[3]) > MIRROR_TOLERANCE
+                then
+                    return -1
+                end
+                -- Apart from its twin and from the sockets placed before it (either side).
+                if 2 * sAt[1] < spacing then return -1 end
+                for _, other in pairs(snapped) do
+                    local ox, oy, oz = math.abs(other.at[1]) - sAt[1], other.at[2] - sAt[2], other.at[3] - sAt[3]
+                    if ox * ox + oy * oy + oz * oz < spacing * spacing then return -1 end
+                end
+                local open = math.min(HullRays.openness(mesh, sAt, sNormal, lift, reach),
+                    HullRays.openness(mesh, pAt, pNormal, lift, reach))
+                -- Walled in straight over it: below every place that isn't, above none at all.
+                local footLift, over = (socket.footprintRadius or 0) * s, CLEAR_OVER * radius
+                if not (HullRays.clearOver(mesh, sAt, sNormal, footLift, over)
+                        and HullRays.clearOver(mesh, pAt, pNormal, footLift, over)) then
+                    open = open - 0.99
+                end
+                return open, sAt, sNormal
+            end
+            local best = view(socket.localPosition, socket.surfaceNormal or { 0, 1, 0 })
+            if best < OPEN_ENOUGH then
+                for _, other in ipairs(socket.alternatives) do
+                    local open, otherAt, otherNormal = view(other.localPosition, other.surfaceNormal)
+                    if open > best then
+                        best, at, normal = open, otherAt, otherNormal
+                        if open >= OPEN_ENOUGH then break end
+                    end
+                end
+            end
+        end
         snapped[socket.pairId or socket.socketId] = { at = at, normal = normal }
         if socket.side == Enums.Weapon.MountSide.Port then
             return { -at[1], at[2], at[3] }, { -normal[1], normal[2], normal[3] }
@@ -305,6 +389,7 @@ function HullBuilder:finish(radius, flat, smoothAngle)
         local socket = self.sockets[i]
         local copy = {}
         for k, v in pairs(socket) do copy[k] = v end
+        copy.alternatives, copy.openReach = nil, nil
         -- On the hull's surface: mount discovery takes a socket only on a triangle facing its way.
         local at, normal = placed(socket)
         copy.localPosition = Position(at[1], at[2], at[3])
@@ -355,31 +440,74 @@ function HullBuilder:getExhausts()
     return self.finishedExhausts or {}
 end
 
----The closest point to `p` on the triangle a, b, c.
-local function closestOnTriangle(p, a, b, c)
-    local function sub(u, v) return { u[1] - v[1], u[2] - v[2], u[3] - v[3] } end
-    local function dot(u, v) return u[1] * v[1] + u[2] * v[2] + u[3] * v[3] end
-    local function at(o, u, t) return { o[1] + u[1] * t, o[2] + u[2] * t, o[3] + u[3] * t } end
-    local ab, ac, ap = sub(b, a), sub(c, a), sub(p, a)
-    local d1, d2 = dot(ab, ap), dot(ac, ap)
-    if d1 <= 0 and d2 <= 0 then return a end
-    local bp = sub(p, b)
-    local d3, d4 = dot(ab, bp), dot(ac, bp)
-    if d3 >= 0 and d4 <= d3 then return b end
+---The closest point to `px, py, pz` on the triangle a, b, c (each x, y, z).
+local function closestOnTriangle(px, py, pz, ax, ay, az, bx, by, bz, cx, cy, cz)
+    local abx, aby, abz = bx - ax, by - ay, bz - az
+    local acx, acy, acz = cx - ax, cy - ay, cz - az
+    local apx, apy, apz = px - ax, py - ay, pz - az
+    local d1, d2 = abx * apx + aby * apy + abz * apz, acx * apx + acy * apy + acz * apz
+    if d1 <= 0 and d2 <= 0 then return ax, ay, az end
+    local bpx, bpy, bpz = px - bx, py - by, pz - bz
+    local d3, d4 = abx * bpx + aby * bpy + abz * bpz, acx * bpx + acy * bpy + acz * bpz
+    if d3 >= 0 and d4 <= d3 then return bx, by, bz end
     local vc = d1 * d4 - d3 * d2
-    if vc <= 0 and d1 >= 0 and d3 <= 0 then return at(a, ab, d1 / (d1 - d3)) end
-    local cp = sub(p, c)
-    local d5, d6 = dot(ab, cp), dot(ac, cp)
-    if d6 >= 0 and d5 <= d6 then return c end
+    if vc <= 0 and d1 >= 0 and d3 <= 0 then
+        local t = d1 / (d1 - d3)
+        return ax + abx * t, ay + aby * t, az + abz * t
+    end
+    local cpx, cpy, cpz = px - cx, py - cy, pz - cz
+    local d5, d6 = abx * cpx + aby * cpy + abz * cpz, acx * cpx + acy * cpy + acz * cpz
+    if d6 >= 0 and d5 <= d6 then return cx, cy, cz end
     local vb = d5 * d2 - d1 * d6
-    if vb <= 0 and d2 >= 0 and d6 <= 0 then return at(a, ac, d2 / (d2 - d6)) end
+    if vb <= 0 and d2 >= 0 and d6 <= 0 then
+        local t = d2 / (d2 - d6)
+        return ax + acx * t, ay + acy * t, az + acz * t
+    end
     local va = d3 * d6 - d5 * d4
     if va <= 0 and (d4 - d3) >= 0 and (d5 - d6) >= 0 then
-        return at(b, sub(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6)))
+        local t = (d4 - d3) / ((d4 - d3) + (d5 - d6))
+        return bx + (cx - bx) * t, by + (cy - by) * t, bz + (cz - bz) * t
     end
     local denom = 1 / (va + vb + vc)
     local v, w = vb * denom, vc * denom
-    return { a[1] + ab[1] * v + ac[1] * w, a[2] + ab[2] * v + ac[2] * w, a[3] + ab[3] * v + ac[3] * w }
+    return ax + abx * v + acx * w, ay + aby * v + acy * w, az + abz * v + acz * w
+end
+
+---The hull's triangles in finished coordinates (centred on `cx, cy, cz`, scaled by `s`), for `snap`:
+---flat arrays of their corners (9 numbers each), unit normals (3 each; none for a sliver: mount
+---discovery skips triangles of under 1e-6, twice their area) and tags. Made once a finish.
+function HullBuilder:finishedFaces(cx, cy, cz, s)
+    local faces = self.faces
+    if faces and faces.cx == cx and faces.cy == cy and faces.cz == cz and faces.s == s
+        and faces.count == #self.tris
+    then
+        return faces
+    end
+    local corners, normals, tags, vs = {}, {}, {}, self.vertices
+    for i, t in ipairs(self.tris) do
+        local a, b, c = vs[t[1] + 1], vs[t[2] + 1], vs[t[3] + 1]
+        local ax, ay, az = (a[1] - cx) * s, (a[2] - cy) * s, (a[3] - cz) * s
+        local bx, by, bz = (b[1] - cx) * s, (b[2] - cy) * s, (b[3] - cz) * s
+        local qx, qy, qz = (c[1] - cx) * s, (c[2] - cy) * s, (c[3] - cz) * s
+        local k = (i - 1) * 9
+        corners[k + 1], corners[k + 2], corners[k + 3] = ax, ay, az
+        corners[k + 4], corners[k + 5], corners[k + 6] = bx, by, bz
+        corners[k + 7], corners[k + 8], corners[k + 9] = qx, qy, qz
+        local ux, uy, uz = bx - ax, by - ay, bz - az
+        local wx, wy, wz = qx - ax, qy - ay, qz - az
+        local nx, ny, nz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
+        local l = math.sqrt(nx * nx + ny * ny + nz * nz)
+        local n = (i - 1) * 3
+        if l > 2e-6 then
+            normals[n + 1], normals[n + 2], normals[n + 3] = nx / l, ny / l, nz / l
+        else
+            normals[n + 1], normals[n + 2], normals[n + 3] = 0, 0, 0
+        end
+        tags[i] = a[5]
+    end
+    faces = { cx = cx, cy = cy, cz = cz, s = s, count = #self.tris, corners = corners, normals = normals, tags = tags }
+    self.faces = faces
+    return faces
 end
 
 ---The point on the hull's surface nearest `x, y, z` (finished coordinates) on a triangle facing
@@ -387,28 +515,29 @@ end
 ---With `onTag`, only triangles of the parts with that tag (`HullBuilder.Tag`).
 ---@return number[] point, number[] normal
 function HullBuilder:snap(x, y, z, normal, cx, cy, cz, s, onTag)
-    local p, vs = { x, y, z }, self.vertices
-    local best, bestPoint, bestNormal = math.huge, nil, nil
-    local function finished(v) return { (v[1] - cx) * s, (v[2] - cy) * s, (v[3] - cz) * s } end
-    for _, t in ipairs(self.tris) do
+    local faces = self:finishedFaces(cx, cy, cz, s)
+    local corners, normals, tags = faces.corners, faces.normals, faces.tags
+    local mx, my, mz = normal[1], normal[2], normal[3]
+    local best, bestFace, bx, by, bz = math.huge, nil, x, y, z
+    for i = 1, faces.count do
         -- Only onto the part tagged `onTag` when asked (a deck mount onto the body, not onto a fitting
-        -- standing on it).
-        if onTag and vs[t[1] + 1][5] ~= onTag then goto continue end
-        local a, b, c = finished(vs[t[1] + 1]), finished(vs[t[2] + 1]), finished(vs[t[3] + 1])
-        local ux, uy, uz = b[1] - a[1], b[2] - a[2], b[3] - a[3]
-        local wx, wy, wz = c[1] - a[1], c[2] - a[2], c[3] - a[3]
-        local nx, ny, nz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
-        local l = math.sqrt(nx * nx + ny * ny + nz * nz)
-        -- Not onto a sliver: mount discovery skips triangles of under 1e-6 (twice their area).
-        if l > 2e-6 and (nx * normal[1] + ny * normal[2] + nz * normal[3]) / l >= 0.45 then
-            local q = closestOnTriangle(p, a, b, c)
-            local dx, dy, dz = q[1] - x, q[2] - y, q[3] - z
+        -- standing on it); not onto a sliver (its normal none).
+        local n = (i - 1) * 3
+        local nx, ny, nz = normals[n + 1], normals[n + 2], normals[n + 3]
+        if (not onTag or tags[i] == onTag) and nx * mx + ny * my + nz * mz >= 0.45 then
+            local k = (i - 1) * 9
+            local qx, qy, qz = closestOnTriangle(x, y, z,
+                corners[k + 1], corners[k + 2], corners[k + 3],
+                corners[k + 4], corners[k + 5], corners[k + 6],
+                corners[k + 7], corners[k + 8], corners[k + 9])
+            local dx, dy, dz = qx - x, qy - y, qz - z
             local d = dx * dx + dy * dy + dz * dz
-            if d < best then best, bestPoint, bestNormal = d, q, { nx / l, ny / l, nz / l } end
+            if d < best then best, bestFace, bx, by, bz = d, i, qx, qy, qz end
         end
-        ::continue::
     end
-    return bestPoint or p, bestNormal or normal
+    if not bestFace then return { x, y, z }, normal end
+    local n = (bestFace - 1) * 3
+    return { bx, by, bz }, { normals[n + 1], normals[n + 2], normals[n + 3] }
 end
 
 return HullBuilder

@@ -202,10 +202,6 @@ local CAPITAL = {
             requireStructuralSockets = true,
         },
     },
-    mountPlacement = {
-        clearanceMultiplier = 0.04,
-        minimumClearanceFraction = 0.02,
-    },
     proceduralWeapons = {
         {
             key = ProceduralKey.BurstLaser,
