@@ -202,8 +202,9 @@ own there. `FarAssets` first writes their ships (all but the one they fly) and s
 parts, cargo and crews, into a record of that system, as a save writes the world
 (`EntitySerializer` of that part alone). When the player comes back, everything returns after the
 system is built (`FarAssets:enter`): where it was, with what it held and the orders it had. While
-the player is away it stays where it was, and each ship goes on earning and may be lost (orders
-away are the next step: [scale.md](scale.md), step 8).
+the player is away it stays where it was, and each ship goes on earning and may be lost. Each ship
+and station is a record of its own (with its parts, cargo and crew), so each can take orders on its
+own.
 
 - **Earning away.** A ship earns at its own rate (`FarAssets:rateOf`): what its books show it made
   for the player (`EconomyAgentComponent`: earned less its crew's wage shares and its purchases) over
@@ -223,14 +224,25 @@ away are the next step: [scale.md](scale.md), step 8).
   ownership, wages and an escort's ward hold. A reference to anything else outside it (a station of
   the system, a ship it was following) is let go, as a save lets go of what it doesn't hold; the log
   counts them.
-- **Saving.** The records are saved as they are (`player.farAssets`). Their sections keep their
+- **Orders away.** A far ship can be sent to another system (`FarAssets:order`); the map's RECALL
+  sends a system's ships to the player's (`recall`). The order goes by data link through the gates
+  and reaches the ship `linkS` seconds a jump after it is given (20 s a jump), counted on the routes
+  the player knows. Then the ship flies there (`GalaxyRoute.plan`), `jumpS` seconds a jump (180 s:
+  flying to the gate and the lane), earning nothing on the way and at a peaceful system's risk.
+  It arrives in the player's system out of the gate from where it came (at the edge toward it
+  without one). Elsewhere it joins that system's records. A station stays where it is. The HUD
+  tells of each order carried out and each arrival (`takeNotices`).
+- **Saving.** The records are saved as they are (`player.farAssets`), those on their way too. Their sections keep their
   versions, so they migrate as a save's do when they come back.
 - **Testing.** `Core/SystemSwitchTest` buys a hauler with cargo aboard before the first jump. It
   checks that the ship waits in the home system's record while the player is away, and that the
   record goes through a save file. Back home, the ship is in the fleet again, where it was when they
   left, with its cargo, crew and owner. Given books of a ship that has earned a while, it pays
   the player while away and its books show it. A second ship bought with it, its threshold set to
-  0 while away, is lost: it is gone on the return, and the loss is listed.
+  0 while away, is lost: it is gone on the return, and the loss is listed. With
+  `LTHEORY_SWITCH_RECALL=1` the test instead recalls the ship while away (short delays) and checks
+  that it arrives after the link's delay and the jump, out of the gate from home, with its cargo and
+  crew.
 
 ## Your assets, anywhere
 
@@ -249,7 +261,9 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
   a fleet ship's standing orders are toggles (any, trade, mine, patrol, escort; those its kit cannot
   carry out are dimmed); GO TO sends the autopilot. Under them, ELSEWHERE: a row for each other
   system the player has ships or stations in (`FarAssets:summary`), with the system's name, what is
-  there, what it makes a minute, what it made since the player left, and how many ships were lost. Pressed in flight, the key opens the map with the
+  there, what it makes a minute, what it made since the player left, how many ships were lost, and
+  RECALL (or, once ordered, when the order reaches them); then the ships on their way and when they
+  arrive (`FarAssets:journeys`). Pressed in flight, the key opens the map with the
   panel open, as the Missions key does.
 - **On the map** the player's own ships and stations are drawn in their own colour and named where
   there is room; own ships show wherever they are (other ships only in contact range), and their

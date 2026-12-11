@@ -347,7 +347,9 @@ In order; each step is measured with the logs above, by its frame-time spread.
      purchases and wages, over its time at work), paid into the player's account as the clock runs.
      Losses too: at the live economy's measured rate, more where the history says the system is
      fought over. The views show them: the map's Assets panel lists each other system's assets,
-     and the flight HUD counts them and tells of a loss. Next: orders away. Orders (fly to a system, trade between two,
+     and the flight HUD counts them and tells of a loss. Orders too: a far ship flies to another
+     system on an order that reaches it by data link, a delay a jump between it and the player;
+     RECALL brings a system's ships to the player. Orders (fly to a system, trade between two,
      mine, patrol, guard) run by the coarse rules: travel by the links' lengths at its speed, trade by
      the market, losses by the conflict rules where it is. With a data-link delay, an order reaches
      the asset, and its report the player, after the distance's delay.

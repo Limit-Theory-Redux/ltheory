@@ -703,6 +703,7 @@ function LimitTheoryRedux:finishStartGame()
     Discovery.System:start(self)
     DiscoveryRenderSystem:listen()
     GateEntrySystem:start(self)
+    require('Modules.Player.Managers.FarAssets'):setGame(self)
     self:setupScenario()
     self:collectSceneSystems()
 

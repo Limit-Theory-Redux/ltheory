@@ -13,6 +13,8 @@
 --   LTHEORY_SWITCH_FRAMES   frames to run in each system before jumping on (default 120)
 --   LTHEORY_SWITCH_SHOTS    a folder: screenshots of the first jump's overlay (2.5 s and 6 s into it)
 --   LTHEORY_SWITCH_CAMERA   the camera mode the jumps are flown in (an Enums.CameraMode number)
+--   LTHEORY_SWITCH_RECALL   1: away, recall the ship bought at home (`FarAssets:recall`) and check it
+--                           arrives at the gate from home, with its cargo; then end
 --   LTHEORY_SWITCH_ONE      1: quit after the first jump's arrival
 --                           and of the arrival
 local Scenarios = require('Config.Scenarios')
@@ -220,14 +222,15 @@ function SystemSwitchTest:checkFleet()
         if row.name == f.name then here = row.ship end
     end
     if self.target ~= self.home then
-        local record = FarAssets.bySystem[self.home]
-        self:check(here == nil and record ~= nil and record.ships >= 1, "away, the bought ship waits in the home system's record (%s)",
-            record and record.ships or "none")
+        local records = FarAssets.bySystem[self.home] or {}
         local work, doomed
-        for _, w in ipairs(record and record.work or {}) do
-            if w.name == f.name then work = w end
-            if w.name == f.doomed then doomed = w end
+        for _, record in ipairs(records) do
+            for _, w in ipairs(record.work or {}) do
+                if w.name == f.name then work = w end
+                if w.name == f.doomed then doomed = w end
+            end
         end
+        self:check(here == nil and work ~= nil, "away, the bought ship waits in the home system's records (%d)", #records)
         self:check(work ~= nil and f.rate ~= nil and math.abs(work.rate - f.rate) < 0.02 * f.rate, "earning %.2f credits a second (%.2f)",
             work and work.rate or 0, f.rate or 0)
         self:check(work ~= nil and work.threshold > 0 and work.hazard >= 0, "with a loss threshold (%s)", work and work.threshold or "none")
@@ -280,6 +283,53 @@ function SystemSwitchTest:checkFleet()
     local off = math.sqrt((p.x - f.yard.x) ^ 2 + (p.y - f.yard.y) ^ 2 + (p.z - f.yard.z) ^ 2)
     local near = require('Config.Gen.UniverseScaleConfig'):toGameUnits(50e3, "starSystem")
     self:check(off < near, "where it was when the player left (%.0f off, within %.0f)", off, near)
+end
+
+---Away (`LTHEORY_SWITCH_RECALL`): orders the home system's ships here, then waits for the bought one
+---to come out at the gate from home. Returns true while it runs.
+function SystemSwitchTest:recallStep()
+    local f = self.fleet
+    if not f or self.phase ~= "away" then return false end
+    local now = require('Modules.Economy.Systems.MarketplaceSystem'):now()
+    if not self.recall then
+        -- Short delays, for the test: the order and the jump take seconds.
+        FarAssets.linkS, FarAssets.jumpS = 2, 6
+        require('Modules.Player.Systems.FarAssetsSystem').settleS = 0.5
+        local count, reachAt = FarAssets:recall(self.home)
+        -- The second ship may be ordered too: its loss is only found at the next payment.
+        self:check(count >= 1 and reachAt ~= nil, "the bought ship is recalled (%d ordered)", count)
+        self.recall = { at = now, reachAt = reachAt or now, deadline = now + 60 }
+        return true
+    end
+    local here
+    for _, row in ipairs(PlayerFleet:ships()) do
+        if row.name == f.name then here = row.ship end
+    end
+    if not here then
+        if now > self.recall.deadline then
+            self:check(false, "the recalled ship arrives within a minute")
+            self:finish()
+        end
+        return true
+    end
+    local took = now - self.recall.at
+    Log.Info("SystemSwitchTest: the recalled ship arrived after %.1f s (the order reached it after %.1f s)", took,
+        self.recall.reachAt - self.recall.at)
+    self:check(took >= FarAssets.linkS + FarAssets.jumpS - 0.01, "it came after the data link's delay and a jump (%.1f s)", took)
+    local inventory = here:get(Economy.Inventory)
+    local count = f.item and InventoryManager:count(inventory, f.item)
+    self:check(count == f.count, "with its cargo (%s of %s)", tostring(count), tostring(f.count))
+    self:check(#PeopleManager:membersOf(here) == f.crew, "and its crew")
+    local gate = self.gates and self.gates[self.home]
+    local p = here:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    if gate then
+        local mouth, mouthR = GateManager:mouthOf(gate)
+        local off = math.sqrt((p.x - mouth.x) ^ 2 + (p.y - mouth.y) ^ 2 + (p.z - mouth.z) ^ 2)
+        self:check(off < mouthR * 4, "out of the gate from home (%.0f from its mouth, %.0f across)", off, mouthR)
+    end
+    self:check(FarAssets.bySystem[self.home] == nil or #FarAssets:journeys() == 0, "and no longer on its way")
+    self:finish()
+    return true
 end
 
 function SystemSwitchTest:jump(to)
@@ -392,6 +442,7 @@ function SystemSwitchTest:onInput(data)
     end
     -- The ship bought at home joins the economy a step after it is bought, well before the jump.
     if not self.phase and self.frames == math.floor(FRAMES / 2) then self:buyFleetShip() end
+    if os.getenv('LTHEORY_SWITCH_RECALL') == '1' and self.frames >= 10 and self:recallStep() then return end
     if self.frames < FRAMES then return end
 
     if not self.phase then
