@@ -75,7 +75,7 @@ function Atlas:systemOf(id, create)
     if id == nil then return nil end
     local s = self.systems[id]
     if not s and create then
-        s = { visits = 0, scanned = false, charted = false, keys = {}, things = {}, examined = {} }
+        s = { visits = 0, scanned = false, charted = false, keys = {}, things = {}, examined = {}, sites = {} }
         self.systems[id] = s
     end
     return s
@@ -239,6 +239,24 @@ function Atlas:noteExamined(id, place)
     if s then s.examined[place] = true end
 end
 
+---The record of the site of the signal placed `place`-th in system `id` (`SiteSystem`): what is left
+---of each of its pieces, by their index (`gone`; `scrap` and `left`, each cargo slot's units, of one
+---salvaged from). Made when `create` asks.
+---@param id integer|nil
+---@param place integer|nil
+---@param create boolean|nil
+---@return { pieces: table<integer, { gone: boolean|nil, scrap: integer|nil, left: integer[]|nil }> }|nil
+function Atlas:siteOf(id, place, create)
+    local s = place and self:systemOf(id, create)
+    if not s then return nil end
+    local site = s.sites[place]
+    if not site and create then
+        site = { pieces = {} }
+        s.sites[place] = site
+    end
+    return site
+end
+
 ---Whether the signal placed `place`-th in system `id` was examined.
 ---@param id integer|nil
 ---@param place integer|nil
@@ -361,6 +379,22 @@ local function sortedKeys(t)
     return keys
 end
 
+---Its sites' records as saved: each site's place and its pieces' states, in order.
+---@param sites table<integer, table>
+---@return table[]|nil
+local function sitesData(sites)
+    local out = {}
+    for _, place in ipairs(sortedKeys(sites or {})) do
+        local pieces = {}
+        for _, index in ipairs(sortedKeys(sites[place].pieces)) do
+            local p = sites[place].pieces[index]
+            pieces[#pieces + 1] = { index = index, gone = p.gone, scrap = p.scrap, left = p.left }
+        end
+        out[#out + 1] = { place = place, pieces = pieces }
+    end
+    return #out > 0 and out or nil
+end
+
 ---The atlas as plain data, sorted so the same atlas saves the same bytes. `recordData` turns a record
 ---into what is saved of it.
 ---@param recordData fun(record: KnowledgeRecord): table
@@ -378,7 +412,7 @@ function Atlas:data(recordData)
         out[#out + 1] = {
             id = id, visits = s.visits, firstAt = s.firstAt, lastAt = s.lastAt, scanned = s.scanned,
             charted = s.charted, chartHow = s.chartHow, keys = s.keys, things = things,
-            examined = sortedKeys(s.examined),
+            examined = sortedKeys(s.examined), sites = sitesData(s.sites),
         }
     end
     return out
@@ -400,6 +434,18 @@ function Atlas:load(data, record)
                 if r then s.things[t.key] = r end
             end
             for _, place in ipairs(d.examined or {}) do s.examined[place] = true end
+            -- Sites (`siteOf`): none in a save from before them.
+            for _, site in ipairs(type(d.sites) == "table" and d.sites or {}) do
+                if type(site.place) == "number" then
+                    local pieces = {}
+                    for _, p in ipairs(site.pieces or {}) do
+                        if type(p.index) == "number" then
+                            pieces[p.index] = { gone = p.gone == true or nil, scrap = p.scrap, left = p.left }
+                        end
+                    end
+                    s.sites[site.place] = { pieces = pieces }
+                end
+            end
         end
     end
 end
