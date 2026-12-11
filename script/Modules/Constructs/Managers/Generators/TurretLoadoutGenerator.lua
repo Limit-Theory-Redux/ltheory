@@ -33,7 +33,7 @@ local SEAT = TurretLooks.SEAT
 ---@overload fun(): TurretLoadoutGenerator
 local TurretLoadoutGenerator = Class("TurretLoadoutGenerator", function() end)
 
--- A look's mesh in a form at each hull albedo (`turretMeshAt`).
+-- A look's mesh in a form at each hull albedo (`meshAt`).
 local turretMeshes = {}
 
 ---How far ahead of its middle a weapon's turret's muzzles are, in the turret's scale: where its
@@ -51,7 +51,7 @@ end
 ---@param form string
 ---@param albedo number
 ---@return Mesh
-local function turretMeshAt(look, form, albedo)
+function TurretLoadoutGenerator:meshAt(look, form, albedo)
     local mesh = TurretLooks:mesh(look, form)
     if albedo == 1 then return mesh end
     local key = string.format("%s/%s/%.4f", look, form, albedo)
@@ -104,7 +104,7 @@ function TurretLoadoutGenerator:create(parent, mounts, options)
             mount.weaponRef)
         assert(mountWeapon, "missing weapon definition for mount " .. mount.mountId)
         -- Lit like the hull it sits on: its hull's own material (its style's metal and colours).
-        local mesh = turretMeshAt(TurretLooks:lookOf(mountWeapon), form, hullAlbedo)
+        local mesh = self:meshAt(TurretLooks:lookOf(mountWeapon), form, hullAlbedo)
         local material = hullMaterial or Materials.Metal:instance()
         -- Its mount's size class's turret, scaled as its recipe asks (a station's are larger), no
         -- larger than its share of the hull nor than its pad.
