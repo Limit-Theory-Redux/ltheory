@@ -34,8 +34,9 @@ local ELEMENTS = HudProfile.ELEMENTS
 -- Limited's first mode, Roaming
 local LIMITED = {
     ["speed-tape"] = "popup", ["ship-panel"] = "popup", ["travel-info"] = "popup", ["zone-line"] = "popup",
-    ["camera-label"] = "always", radar = "popup", ["target-panel"] = "popup", ["edge-glow"] = "always",
-    ["contacts-in-view"] = "popup", ["target-brackets"] = "always", ["edge-markers"] = "hidden",
+    ["camera-label"] = "always", ["aim-reticle"] = "always", radar = "popup", ["target-panel"] = "popup",
+    ["edge-glow"] = "always", ["contacts-in-view"] = "popup", ["target-brackets"] = "always",
+    ["edge-markers"] = "hidden",
 }
 
 --- The item for element `id` in a profile's mode shown.

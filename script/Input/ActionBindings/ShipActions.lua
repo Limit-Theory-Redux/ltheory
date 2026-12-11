@@ -58,16 +58,19 @@ local ShipActions = {
         gamepad = { Control.GamepadAxis(Button.GamepadRightTrigger) },
     }),
 
+    -- Picks the contact nearest the reticle; again, the next one there (`PlayerAim`).
     ---@type ActionBinding
     LockTarget = ActionBinding({
-        hidden = true, -- not used by the game yet
-        keyboard = { Control.Single(Button.KeyboardT) },
+        label = "Target nearest the reticle (again: next)", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardTab) },
+        mouse = { Control.Single(Button.MouseMiddle) },
         gamepad = { Control.Single(Button.GamepadWest) },
     }),
 
     ---@type ActionBinding
     ClearTarget = ActionBinding({
-        hidden = true, -- not used by the game yet
+        label = "Clear target", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardBackspace) },
         gamepad = { Control.Single(Button.GamepadEast) },
     }),
 

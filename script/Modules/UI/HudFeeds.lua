@@ -9,6 +9,7 @@
 --   navigation  travel drive, gravity zone, autopilot and its route, docking
 --   view        camera mode, whether the player flies the ship, whether the camera is on it
 --   sensor      the sensor picture
+--   aim         the flight's cursor, the weapons' aim, the target and its leads (PlayerAim)
 -- A feed is nil while there is nothing to show (no ship; no meshes; no sensor).
 --
 -- Once `setPlayer` has a player, every feed but the sensor refreshes each frame
@@ -37,6 +38,7 @@
 --   scan     the sensor scans
 --   pulse    the sensor sent a pulse
 --   mode     the HUD's mode changed (noted from outside, with `note`)
+--   fire     the trigger is held on the ship's weapons
 -- A value seen for the first time (a new ship, the first refresh) is no event,
 -- except in the sensor's picture: what it hears, knows and targets is news
 -- the first time too (a first pulse age is not).
@@ -52,6 +54,7 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local SensorComponents    = require("Modules.Sensors.Components")
 local RenderComp          = require("Modules.Rendering.Components").Render
 local SensorPicture       = require("Modules.Sensors.SensorPicture")
+local PlayerAim           = require("Modules.Player.Managers.PlayerAim")
 
 ---@class HudFlightFeed
 ---@field speed number game units per second
@@ -88,12 +91,34 @@ local SensorPicture       = require("Modules.Sensors.SensorPicture")
 ---@field piloting boolean the player flies the ship (not a camera flying free)
 ---@field onShip boolean the camera is on the ship: flying it, or the orbit camera following it
 
+---@class HudAimLead
+---@field kind string "projectile", "beam" or "missile"
+---@field point Position where that weapon's shot meets the target
+---@field weight number how far the assist pulls the aim to it now, 0 to 1
+---@field inRange boolean the point is within the weapon's range
+---@field count integer how many mounts carry the weapon
+
+---@class HudAimFeed
+---@field marker table|nil { x, y, kind, deadZone }: the flight's cursor in window pixels ("cursor") or the
+---travel drive's aim target ("stick"), and the dead zone's radius; nil while the player doesn't steer by hand
+---@field nose table { position, forward }: the ship's place and where its nose points
+---@field armed boolean the ship carries weapons
+---@field firing boolean the trigger is held
+---@field guns Position|nil where the guns point now, converged
+---@field strength number the Aim Assist setting, 0 (off) to 1 (full)
+---@field cone number its cone, radians round the aim ray
+---@field target table|nil { id, name, position, radius, distance, hull, shield, picked, assisted, sizeClass }
+---@field leads HudAimLead[] one per kind of weapon on the ship, the most mounts first
+---@field lock table|nil a missile launcher's lock: { progress 0..1, locked }
+---@field mining table|nil the hand-fired mining laser while it is on: { direction, reach, lasing }
+
 ---@class HudFeeds
 ---@field flight HudFlightFeed|nil
 ---@field ship HudShipFeed|nil
 ---@field navigation HudNavigationFeed|nil
 ---@field view HudViewFeed|nil
 ---@field sensor SensorPictureData|nil
+---@field aim HudAimFeed|nil
 ---@field time number the feeds' clock: simulated seconds of refreshes
 ---@field events table<string, number> each event's last time on the clock
 local HudFeeds = { time = 0, events = {} }
@@ -250,6 +275,22 @@ local function viewOf(player)
     }
 end
 
+---@param player PlayerController
+---@param rb RigidBody the ship's
+---@return HudAimFeed
+local function aimOf(player, rb)
+    local aim = PlayerAim.feed or {}
+    local x, y, kind = player:aimMarker()
+    local pos = rb:getPos()
+    return {
+        marker = x and { x = x, y = y, kind = kind, deadZone = kind == "cursor" and player:aimDeadZoneRadius() or 0 },
+        nose = { position = Position(pos.x, pos.y, pos.z), forward = rb:getRot():getForward() },
+        armed = aim.armed == true, firing = aim.firing == true, guns = aim.guns,
+        strength = aim.strength or 0, cone = aim.cone or 0,
+        target = aim.target, leads = aim.leads or {}, lock = aim.lock, mining = aim.mining,
+    }
+end
+
 ---@type PlayerController|nil
 local currentPlayer = nil
 local subscribed = false
@@ -278,6 +319,7 @@ end
 --- Empties every feed, the sensor too, and forgets every event.
 function HudFeeds:clear()
     self.flight, self.ship, self.navigation, self.view, self.sensor = nil, nil, nil, nil, nil
+    self.aim = nil
     self.events = {}
     lastRot.ship = nil
     seen.ship, seen.speed = nil, nil
@@ -412,6 +454,8 @@ function HudFeeds:update(player, dt)
     self.ship = shipOf(ship, rb, dt)
     self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)
     self.view = viewOf(player)
+    self.aim = aimOf(player, rb)
+    if self.aim.firing and self.aim.armed then happened(self, "fire") end
     self:noteEvents(before)
 end
 

@@ -13,6 +13,7 @@ working when the game systems behind it change.
 | `navigation` | travel drive state and charge; the gravity zone and its travel cap; the autopilot's target, whether it is still planning, its ETA, the distance to the target, the distance to the route's next corner and how many corners follow; the docking's phase (`none` while the player flies) | no ship |
 | `view` | the camera mode and its name, whether the player flies the ship, whether the camera is on the ship (flying it, or the orbit camera following it) | no ship |
 | `sensor` | the sensor picture (`SensorPictureData`, see [Sensors](sensors.md)) | no ship, no sensor, or no rigid body |
+| `aim` | the flight's cursor and dead zone, the nose, where the guns point, the Aim Assist setting, the target (name, distance, shield, hull, picked or found by the assist), the lead of each kind of weapon and its assist weight, a missile lock, the mining laser's aim (`PlayerAim`, see [the player](player.md)) | no ship |
 
 The field lists are the `---@class Hud*Feed` annotations at the top of
 `HudFeeds.lua`.
@@ -73,6 +74,7 @@ a HUD element that pops up when it has news (see [HUD elements](hud-elements.md)
 | `target` | a new target |
 | `scan` | the sensor scans |
 | `pulse` | the sensor sent a pulse |
+| `fire` | the trigger is held on the ship's weapons |
 
 - **The clock:** `HudFeeds.events` holds the time each event last happened,
   on the feeds' clock `HudFeeds.time`. The clock counts simulated seconds, so it

@@ -616,6 +616,118 @@ function WeaponTrackingSystem:pickCacheOf(state, mountId)
     return cache
 end
 
+---The distance between two points.
+local function distance(a, b)
+    local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
+    return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+---Aimed by hand (`state.manualAim`, `WeaponBattery:setManualAim`): every mount points at the aim
+---ray's point at the target's depth (else at the aim's free depth), pulled toward its own lead by
+---the aim's assist (`aim.weightOf`). Its lead is solved from the mount on the aim's track of the
+---target, as the AI's is. A mount fires along where its gun points now, within the turret's limits,
+---once it is within the fire tolerance of where it was asked to point. A beam keeps its target only
+---when its line passes the target; else it is a free beam. `state.gunPoint` is where the guns
+---converge (the HUD's gun pip).
+---@param state table The battery
+---@param dt number
+function WeaponTrackingSystem:updateManual(state, dt)
+    local aim = state.manualAim
+    local component = state.weaponTrackingComponent
+    local target = aim.target
+    local targetBody = target and target.body
+    local track = targetBody and aim.track
+    state.aimStep = (state.aimStep or 0) + 1
+    state.targetPointTime = (state.targetPointTime or 0) + dt
+    local fireTolerance = math.rad(Config.game.playerAim.fireToleranceDeg)
+    local o, d = aim.origin, aim.dir
+    local trackingByMount = {}
+    local byMount = state.mountTargetByMount or {}
+    state.mountTargetByMount = byMount
+    local gx, gy, gz, gn = 0, 0, 0, 0
+    for _, mount in ipairs(state.turrets or {}) do
+        local turret = mount.component
+        local weapon = resolveWeapon(turret)
+        local effect = weapon.effect
+        local isBeam = effect.kind == Enums.Weapon.Effect.Beam
+        local kind = isBeam and "beam" or (effect.guidance and "missile" or "projectile")
+        local source = mount.body:getPos()
+        local sourceVelocity = getBodyVelocity(mount.body)
+        local trackingConfig = getTrackingConfig(weapon, turret, component)
+
+        local lead, time = nil, 0
+        if track then
+            if isBeam then
+                local p = targetBody:getPos()
+                lead = Position(p.x, p.y, p.z)
+            else
+                local solution = self:solveIntercept(source, sourceVelocity, track, Vec3f(0, 0, 0),
+                    targetBody.getScale and targetBody:getScale() or 1, effect.speed, track.config,
+                    weapon.range, self:warmOf(state, mount.mountId))
+                if solution then lead, time = solution.position, solution.time end
+            end
+        end
+        local depth = lead and distance(o, lead) or aim.depth
+        local aimPoint = Position(o.x + d.x * depth, o.y + d.y * depth, o.z + d.z * depth)
+        if lead then
+            local w = aim.weightOf and aim.weightOf(kind, lead) or 0
+            aimPoint = Position(aimPoint.x + (lead.x - aimPoint.x) * w, aimPoint.y + (lead.y - aimPoint.y) * w,
+                aimPoint.z + (lead.z - aimPoint.z) * w)
+        end
+
+        local parentRotation = mount.parentBody and mount.parentBody:getRot() or Quat.Identity()
+        local mountRotation = parentRotation * turret:getLocalRotation()
+        local turned = WeaponSystem:aimTurret(turret, source, aimPoint, dt, weapon, mountRotation, trackingConfig)
+        mount.body:setRot(mountRotation * Quat.FromEuler(turned.yaw, turned.pitch, 0))
+        -- Where the gun points now (`WeaponSystem:directionToAngles` the other way), in the world.
+        local cosPitch = math.cos(turned.pitch)
+        local fireDir = mountRotation:mulV(Vec3f(-math.sin(turned.yaw) * cosPitch, math.sin(turned.pitch),
+            -math.cos(turned.yaw) * cosPitch))
+        local reach = distance(source, aimPoint)
+        local shotPoint = Position(source.x + fireDir.x * reach, source.y + fireDir.y * reach,
+            source.z + fireDir.z * reach)
+        local settled = math.max(math.abs(turned.desiredYaw - turned.yaw), math.abs(turned.desiredPitch - turned.pitch))
+        turret.ready = settled <= math.max(trackingConfig.aimTolerance, fireTolerance)
+        turned.ready = turret.ready
+        gx, gy, gz, gn = gx + shotPoint.x, gy + shotPoint.y, gz + shotPoint.z, gn + 1
+
+        -- The contact this mount fires at: a beam only when its line passes the target.
+        local mountTarget = targetBody
+        if isBeam and targetBody then
+            local c = targetBody:getPos()
+            local along = (c.x - source.x) * fireDir.x + (c.y - source.y) * fireDir.y + (c.z - source.z) * fireDir.z
+            local px, py, pz = source.x + fireDir.x * along, source.y + fireDir.y * along, source.z + fireDir.z * along
+            local miss = math.sqrt((c.x - px) ^ 2 + (c.y - py) ^ 2 + (c.z - pz) ^ 2)
+            if along <= 0 or along > weapon.range or miss > targetBody:getBoundingRadius() then mountTarget = nil end
+        end
+        byMount[mount.mountId] = mountTarget
+        local targetPoint = mountTarget and lead or shotPoint
+        if isBeam and not mountTarget then
+            -- A free beam reaches as far as the weapon does.
+            targetPoint = Position(source.x + fireDir.x * weapon.range, source.y + fireDir.y * weapon.range,
+                source.z + fireDir.z * weapon.range)
+            shotPoint = targetPoint
+        end
+        local solution = {
+            time = time, position = shotPoint, targetPoint = targetPoint, aimAngles = Vec3f(0, 0, 0),
+            swayPhase = 0, swayTime = state.targetPointTime, confidence = 1, model = "manual",
+            fireDirection = fireDir,
+            -- A beam on its target follows the target's centre.
+            targetPointLocal = isBeam and mountTarget and Vec3f(0, 0, 0) or nil,
+        }
+        trackingByMount[mount.mountId] = {
+            weapon = weapon, solution = solution, aimPosition = shotPoint, aim = turned, aimPoint = aimPoint,
+            sourcePosition = source, targetPoint = targetPoint, targetBody = mountTarget,
+            targetEntity = mountTarget and target.entity or nil,
+        }
+    end
+    state.gunPoint = gn > 0 and Position(gx / gn, gy / gn, gz / gn) or nil
+    component.mountSolutions = trackingByMount
+    state.trackingByMount = trackingByMount
+    state.targetPointByMount = {}
+    state.lastTargetPoint = nil
+end
+
 function WeaponTrackingSystem:update(state, dt)
     local control = state.control
     local focusBody = state.weaponTargetBody or state.targetBody
@@ -623,6 +735,7 @@ function WeaponTrackingSystem:update(state, dt)
     if not control or not component then
         return
     end
+    if state.manualAim then return self:updateManual(state, dt) end
 
     -- Multi-target: mounts may carry their own assignments even without a
     -- battery-wide focus. The gate passes if ANY engagement exists.

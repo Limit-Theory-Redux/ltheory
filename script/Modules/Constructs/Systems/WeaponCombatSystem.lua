@@ -358,7 +358,8 @@ function WeaponCombatSystem:update(dt)
     local seenRange = ScaleConfig:toGameUnits(TURRET_SEEN_M, "starSystem")
     for index, battery in ipairs(self.batteries) do
         local t = clock()
-        local turn = (self.weaponFrame + index) % WEAPON_STRIDE == 0
+        -- A battery aimed by hand (the player's) thinks every frame: its aim follows the cursor.
+        local turn = battery.everyFrame or (self.weaponFrame + index) % WEAPON_STRIDE == 0
         -- Turrets follow their ship every frame where they can be seen, else on the battery's turns
         -- (where its shots leave from them).
         local body = battery.shipBody

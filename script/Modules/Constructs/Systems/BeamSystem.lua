@@ -237,6 +237,40 @@ end
 -- every beam was a large share of a battle. The hit point is not kept: it follows the target.
 local VALIDATE_PERIOD_S = 0.1
 
+---A free beam's line this step (one fired at nothing, `beam.free`): from its mount along where the
+---mount points (`beam.freeDirLocal`, in the mount's frame) for its reach, up to the first Targetable
+---contact it crosses (`ProjectileSystem`'s contacts, its own ship left out). Returns its end, and the
+---contact it strikes and where, if any.
+---@param beam table
+---@return Position|nil endpoint, table|nil contact, Position|nil hitPosition
+local function freeBeamLine(beam)
+    local body = beam.sourceBody
+    if not body or not body.getPos then return nil end
+    local source = body:getPos()
+    local dir = body:getRot():mulV(beam.freeDirLocal)
+    local reach = beam.freeReach
+    local finish = Position(source.x + dir.x * reach, source.y + dir.y * reach, source.z + dir.z * reach)
+    local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
+    local contacts = ProjectileSystem.contacts or ProjectileSystem:refreshContacts()
+    local best, bestT
+    for _, contact in ipairs(contacts) do
+        if contact.entity ~= beam.sourceShip and contact.radius > 0
+            and (not contact.health or not contact.health:isDestroyed()) then
+            local cx, cy, cz = contact.x - source.x, contact.y - source.y, contact.z - source.z
+            local along = cx * dir.x + cy * dir.y + cz * dir.z
+            if along > 0 and along < reach + contact.radius then
+                local qx, qy, qz = dir.x * along - cx, dir.y * along - cy, dir.z * along - cz
+                if qx * qx + qy * qy + qz * qz <= contact.radius * contact.radius then
+                    local hit = ProjectileSystem:segmentSphereHit(source, finish, contact.position, contact.radius)
+                    if hit and (not bestT or hit.t < bestT) then best, bestT = { contact = contact, hit = hit }, hit.t end
+                end
+            end
+        end
+    end
+    if best then return best.hit.position, best.contact, best.hit.position end
+    return finish
+end
+
 ---@param state table
 ---@param dt number
 function BeamSystem:update(state, dt)
@@ -246,6 +280,10 @@ function BeamSystem:update(state, dt)
         local beam = state.beams[index]
         local component = beam.component
         local duration = math.min(dt, math.max(0, component.remainingDuration))
+        if beam.free then
+            self:updateFreeBeam(state, beam, index, dt, duration, destroyedTargets, destroyedTargetOrder)
+            goto continue
+        end
         local baseTargetPoint = updateTargetPoint(component)
         local target = component:getTarget()
         local targetHealth = target and target:get(CoreComponents.Health)
@@ -372,12 +410,76 @@ function BeamSystem:update(state, dt)
         then
             state:removeBeam(index)
         end
+        ::continue::
     end
     if state.onTargetDestroyed then
         for _, target in ipairs(destroyedTargetOrder) do
             state:onTargetDestroyed(target)
         end
     end
+end
+
+---A free beam (fired at nothing, `freeBeamLine`): it lasts its duration whatever it meets, follows
+---its mount, and burns the first contact on its line as a targeted beam burns its target (shields
+---first, a damage report each tick, an impact flash each tick).
+---@param state table
+---@param beam table
+---@param index integer
+---@param dt number
+---@param duration number this step's share of the beam's time
+---@param destroyedTargets table
+---@param destroyedTargetOrder Entity[]
+function BeamSystem:updateFreeBeam(state, beam, index, dt, duration, destroyedTargets, destroyedTargetOrder)
+    local component = beam.component
+    local endpoint, contact, hitPosition = freeBeamLine(beam)
+    if endpoint then
+        component.targetPoint = endpoint
+        component.baseTargetPoint = endpoint
+        beam.targetPoint = endpoint
+    end
+    local target = contact and contact.entity
+    local targetHealth = contact and contact.health
+    if target and hitPosition then
+        local onShield = require("Modules.Constructs.Systems.ShieldSystem"):surface(target.id,
+            beam.sourceBody:getPos(), hitPosition)
+        if onShield then
+            hitPosition = onShield
+            component.targetPoint, beam.targetPoint = onShield, onShield
+        end
+    end
+    beam.hitPosition = hitPosition
+    component.hitValidated = target ~= nil
+    updateBeamLightTransform(beam, component, beam.sourceBody and beam.sourceBody:getPos(), component.targetPoint,
+        hitPosition)
+    local damageDuration = getDamageDuration(component, duration)
+    if targetHealth and not targetHealth:isDestroyed() and damageDuration > 0 then
+        local defense = target:get(require("Modules.Constructs.Components").Defense)
+        local rawDamage = component.damagePerSecond * damageDuration
+        local absorbed = 0
+        if defense then
+            absorbed = math.min(defense:getCurrentShield(), rawDamage)
+            defense:setCurrentShield(defense:getCurrentShield() - absorbed)
+            if absorbed > 0 then require("Modules.Constructs.Systems.ShieldSystem"):absorbed(target.id) end
+        end
+        if rawDamage - absorbed > 0 then
+            targetHealth:setCurrentHealth(targetHealth:getCurrentHealth() - (rawDamage - absorbed))
+        end
+        beam.unreported = (beam.unreported or 0) + rawDamage
+        local tick = component.effect and component.effect.tickInterval or 0.25
+        beam.reportIn = (beam.reportIn or 0) - damageDuration
+        if beam.reportIn <= 0 or targetHealth:isDestroyed() then
+            require("Shared.Helpers.DamageEvents"):report(targetHealth:getEntityId(), component:getSource(),
+                beam.unreported)
+            beam.unreported, beam.reportIn = 0, tick
+            self:spawnImpactEffect(state, component.effect, hitPosition, defense and absorbed > 0, target.id)
+        end
+        if targetHealth:isDestroyed() and not destroyedTargets[target] then
+            destroyedTargets[target] = true
+            table.insert(destroyedTargetOrder, target)
+        end
+    end
+    component.remainingDuration = component.remainingDuration - dt
+    if component.remainingDuration <= 0 then state:removeBeam(index) end
 end
 
 ---Spawn a transient impact light at the hit position. Effect data comes
