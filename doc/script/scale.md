@@ -330,7 +330,7 @@ In order; each step is measured with the logs above, by its frame-time spread.
      step: a fine step finds it within the step, a year's step at the year's end.
    - **The live history steps every process every tick**, not the rest a whole year once one is
      due, so a war breaks out and a battle moves in the tick it happens, and the live system's
-     directives come a few at a time. The genesis keeps stepping by years, its budget.
+     directives come a few at a time. The genesis keeps stepping by years, its budget. Done (`Mind.step`).
    - **On a worker.** The model lives on a worker (`TaskQueue`): a tick sends the folded signals and
      the live holdings and gets back the directives and a digest for the map and the chronicle; a
      save asks the worker for the model.

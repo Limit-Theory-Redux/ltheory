@@ -87,8 +87,10 @@ function StrategyModelTest:rules()
     local tension = model:relation(a, b).tension
     local treasury = model.factions[a].treasury
     local events = #model.events
-    local state = { carry = 0, ticks = 0 }
-    Mind.tick(model, state, { system = system.id, live = live, signals = sig:fold(), years = 0.01, who = "Captain Test" }, StrategyConfig)
+    local state = { grown = {}, ticks = 0 }
+    local year = model.year
+    -- The facts alone first (a tick of no time, as a jump writes them), then a tick that steps.
+    Mind.tick(model, state, { system = system.id, live = live, signals = sig:fold(), years = 0, who = "Captain Test" }, StrategyConfig)
     for _, f in ipairs(live) do
         local h = model:holding(system, f.faction)
         local want = f.stations * Mind.stationRatio(f)
@@ -105,13 +107,18 @@ function StrategyModelTest:rules()
     local told = table.concat(lines, " | ")
     self:check(told:find("Captain Test", 1, true) ~= nil, "the chronicle tells the player's deed (%s)", told)
     self:check(Chronicle.count(model, system.id) >= 3, "the chronicle indexes the system's events")
-    self:check(math.abs(state.carry - 0.01) < 1e-12 and state.ticks == 1, "the tick carries its years")
+    Mind.tick(model, state, { system = system.id, live = live, signals = Signals():fold(), years = 0.01 }, StrategyConfig)
+    self:check(math.abs(model.year - year - 0.01) < 1e-12 and state.ticks == 2, "a tick steps the history by its years")
 
     -- A year that grows a live holding: decisions out, the holding put back.
     local liveA = live[1].faction == a and live[1] or live[2]
-    local grow = { name = "grow", step = function(_, m)
+    -- It grows the live holding by three stations and four ships a year.
+    local grow = { name = "grow", step = function(_, m, years)
         local h = m:holding(system, a)
-        if h then h.stations, h.fleet = h.stations + 3 * Mind.stationRatio(liveA), h.fleet + 4 * Mind.shipRatio(liveA) end
+        if h then
+            h.stations = h.stations + 3 * Mind.stationRatio(liveA) * years
+            h.fleet = h.fleet + 4 * Mind.shipRatio(liveA) * years
+        end
     end }
     -- The year alone with it: the other processes change holdings too.
     local processes = model.processes
@@ -127,6 +134,19 @@ function StrategyModelTest:rules()
     self:check(expand and expand.count >= 3, "a year that grows the live holding decides stations (%s)", expand and expand.count or "none")
     self:check(fleet and fleet.count >= 4, "and ships (%s)", fleet and fleet.count or "none")
     self:check(math.abs(model:holding(system, a).stations - before) < 1e-9, "the live holding is put back after the year")
+
+    -- The same growth a tick at a time: carried until it comes to whole stations and ships.
+    model.processes = { grow }
+    local stations, ships = 0, 0
+    local tickState = { grown = {}, ticks = 0 }
+    for _ = 1, 48 do
+        for _, d in ipairs(Mind.tick(model, tickState, { system = system.id, live = live, signals = Signals():fold(), years = 1 / 48 }, StrategyConfig)) do
+            if d.kind == "expand" and d.faction == a then stations = stations + d.count end
+            if d.kind == "fleet" and d.faction == a then ships = ships + d.count end
+        end
+    end
+    model.processes = processes
+    self:check(stations == 3 and ships == 4, "a year of ticks decides the year's stations and ships (%d, %d)", stations, ships)
 end
 
 function StrategyModelTest:market()
@@ -180,7 +200,7 @@ function StrategyModelTest:determinism()
         local model = history(200, 80, 3)
         local sig = Signals()
         local s = { system = 1, live = {}, signals = sig:fold(), years = 0.75 }
-        local state = { carry = 0, ticks = 0 }
+        local state = { grown = {}, ticks = 0 }
         for _ = 1, 4 do Mind.tick(model, state, s, StrategyConfig) end
         local sum = 0
         for _, p in ipairs(model.market.price) do sum = sum + p end
@@ -191,7 +211,7 @@ function StrategyModelTest:determinism()
     local e1, p1, t1, y1 = run()
     local e2, p2, t2, y2 = run()
     self:check(e1 == e2 and p1 == p2 and t1 == t2 and y1 == y2, "the same inputs give the same history (%d/%d events, %.6f/%.6f)", e1, e2, p1, p2)
-    self:check(y1 == 80 + 3, "four ticks of 0.75 years run three whole years (year %d)", y1)
+    self:check(math.abs(y1 - 83) < 1e-9, "four ticks of 0.75 years step the history three years (year %.2f)", y1)
 end
 
 -- The stepped run of `stepping`: its galaxy, the years run before it at a year's step, the years then
