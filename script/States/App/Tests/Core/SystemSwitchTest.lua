@@ -5,7 +5,8 @@
 -- system left nothing behind (`sweepSystem`: not its signals, and the player's missions are kept); no
 -- frame of the jump took too long; the player knows the system they came to, and its signals are
 -- placed. Back in the first system, the entities and the Lua heap are about where they were on the
--- first visit.
+-- first visit. A ship the player bought there before the first jump waits there while they are away
+-- (`FarAssets`) and is back on their return, by the yard it was bought at, with its cargo and crew.
 --
 --   LTHEORY_SWITCH_FRAMES   frames to run in each system before jumping on (default 120)
 --   LTHEORY_SWITCH_SHOTS    a folder: screenshots of the first jump's overlay (2.5 s and 6 s into it)
@@ -24,6 +25,10 @@ local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
 local PlayerManager = require('Modules.Player.Managers.PlayerManager')
 local Items = require('Shared.Registries.Items')
 local Game      = require('States.App.LTheoryRedux')
+local PlayerFleet = require('Modules.Player.Managers.PlayerFleet')
+local FarAssets = require('Modules.Player.Managers.FarAssets')
+local PeopleManager = require('Modules.People.Managers.PeopleManager')
+local NameComponent = require('Modules.Core.Components.NameComponent')
 
 ---@class SystemSwitchTest: LimitTheoryRedux
 local SystemSwitchTest = Subclass("SystemSwitchTest", Game)
@@ -146,6 +151,75 @@ function SystemSwitchTest:checkCargo()
     self:check(listed and cargo[self.cargo.id] == self.cargo.count, "and the player's cargo lists it (%s)", tostring(listed and cargo[self.cargo.id] or cargo))
 end
 
+---Buys the player a hauler at a station of the home system that sells ships, with cargo aboard:
+---what the player owns there, for the jumps to keep (`FarAssets`).
+function SystemSwitchTest:buyFleetShip()
+    PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(1e6)
+    local hull = Items.Constructs["ShipHull,Solo"].id
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        local yard = station.entity
+        if Registry:hasEntity(yard) and #PlayerFleet:offers(yard) > 0 then
+            InventoryManager:add(yard:get(Economy.Inventory), hull, 1)
+            local ship = PlayerFleet:buy(yard, "Hauler")
+            if ship then
+                local inventory = ship:get(Economy.Inventory)
+                local item
+                for id = 1, Items:getItemCount() do
+                    local def = Items:getDefinition(id)
+                    if not item and def and def.group ~= "Virtual" and InventoryManager:getRoomFor(inventory, id) >= 5
+                        and InventoryManager:add(inventory, id, 5) then
+                        item = id
+                    end
+                end
+                local at = yard:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+                self.fleet = { name = ship:get(NameComponent):getName(), item = item, count = item and InventoryManager:count(inventory, item),
+                    crew = #PeopleManager:membersOf(ship), yard = Position(at.x, at.y, at.z) }
+                Log.Info("SystemSwitchTest: bought %s at %s (%d crew)", self.fleet.name, station.kind, self.fleet.crew)
+                return
+            end
+        end
+    end
+    self:check(false, "a ship can be bought in the home system")
+end
+
+---The bought ship: kept in the home system's record while the player is away, back on their return.
+function SystemSwitchTest:checkFleet()
+    local f = self.fleet
+    if not f then return end
+    local here
+    for _, row in ipairs(PlayerFleet:ships()) do
+        if row.name == f.name then here = row.ship end
+    end
+    if self.target ~= self.home then
+        local record = FarAssets.bySystem[self.home]
+        self:check(here == nil and record ~= nil and record.ships >= 1, "away, the bought ship waits in the home system's record (%s)",
+            record and record.ships or "none")
+        -- The record goes through a save file and back: the trip home brings the ship from that.
+        local SaveGame = require('Core.Save.SaveGame')
+        local path = Config.paths.files .. "test-far-assets" .. SaveGame.EXTENSION
+        local ok, err = pcall(SaveGame.save, path, {})
+        local save = ok and SaveGame.read(path)
+        local data = save and SaveGame.sectionData(save, "player.farAssets")
+        self:check(data ~= nil and data.systems ~= nil and #data.systems == 1, "the record is in a save (%s)", tostring(err or (data and "read") or "missing"))
+        if data then SaveGame.sections["player.farAssets"].load(data, nil) end
+        os.remove(path)
+        return
+    end
+    self:check(here ~= nil and FarAssets.bySystem[self.home] == nil, "back home, the bought ship is in the player's fleet again")
+    if not here then return end
+    local inventory = here:get(Economy.Inventory)
+    local count = f.item and InventoryManager:count(inventory, f.item)
+    self:check(count == f.count, "with its cargo (%s of %s)", tostring(count), tostring(f.count))
+    local crew = #PeopleManager:membersOf(here)
+    self:check(crew == f.crew and crew > 0, "and its crew (%d of %d)", crew, f.crew)
+    local owner = here:get(Economy.Ownership)
+    self:check(owner and owner:getOwner() == PlayerManager:getPlayer().id, "and still the player's")
+    local p = here:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    local off = math.sqrt((p.x - f.yard.x) ^ 2 + (p.y - f.yard.y) ^ 2 + (p.z - f.yard.z) ^ 2)
+    local near = require('Config.Gen.UniverseScaleConfig'):toGameUnits(50e3, "starSystem")
+    self:check(off < near, "by the yard it was bought at (%.0f off, within %.0f)", off, near)
+end
+
 function SystemSwitchTest:jump(to)
     self.shipId = self.playerShip.id
     self:loadCargo()
@@ -173,6 +247,7 @@ function SystemSwitchTest:checkArrival()
         "the player flies the same ship")
     self:check(self.lastSystemSweep == 0, "the old system left nothing behind (%s)", tostring(self.lastSystemSweep))
     self:checkCargo()
+    self:checkFleet()
     self:check(self.longest < LONGEST_FRAME_MS, "no frame of the jump took %d ms or more (%.0f)", LONGEST_FRAME_MS, self.longest)
     local Knowledge = Discovery.Knowledge
     self:check(Knowledge:levelOf("system", self.target) >= Level.Located, "the player knows system %d", self.target)
@@ -262,6 +337,7 @@ function SystemSwitchTest:onInput(data)
             self.home, self.first.stations, self.first.entities, self.first.heap, #links)
         self:check(#links > 0, "the home system has links")
         if #links == 0 then return self:finish() end
+        self:buyFleetShip()
         self:jump(links[1])
     elseif self.phase == "away" then
         self:jump(self.home)

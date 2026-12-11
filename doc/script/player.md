@@ -184,6 +184,27 @@ refineries, ore works and power plants.
   HUD's station panel shows the shipyard's offers with buy buttons and the fleet with an orders
   button that cycles them.
 
+## What the player leaves in other systems
+
+A jump tears down the system the player leaves (`LimitTheoryRedux:leaveSystem`), but not what they
+own there. `FarAssets` first writes their ships (all but the one they fly) and stations, with their
+parts, cargo and crews, into a record of that system, as a save writes the world
+(`EntitySerializer` of that part alone). When the player comes back, everything returns after the
+system is built (`FarAssets:enter`): where it was, with what it held and the orders it had. While
+the player is away it waits as it was (working on in the coarse tier is the next step:
+[scale.md](scale.md), step 8).
+
+- **References.** A record names the player and the ship they fly (`game:player`, `game:ship`), so
+  ownership, wages and an escort's ward hold. A reference to anything else outside it (a station of
+  the system, a ship it was following) is let go, as a save lets go of what it doesn't hold; the log
+  counts them.
+- **Saving.** The records are saved as they are (`player.farAssets`). Their sections keep their
+  versions, so they migrate as a save's do when they come back.
+- **Testing.** `Core/SystemSwitchTest` buys a hauler with cargo aboard before the first jump. It
+  checks that the ship waits in the home system's record while the player is away, and that the
+  record goes through a save file. Back home, the ship is in the fleet again, by the yard it was
+  bought at, with its cargo, crew and owner.
+
 ## Your assets, anywhere
 
 `PlayerAssets` is everything the player owns in the live system as one list: the ship they fly, the
