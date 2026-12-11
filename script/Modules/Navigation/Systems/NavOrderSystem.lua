@@ -680,8 +680,13 @@ end
 ---had begun is suspended.
 ---@param world NavWorldComponent
 ---@return OrderHead[]
+-- The heads of this frame (the list and the records are kept from frame to frame: one per order, its
+-- fields set again each frame), so a frame makes no table per ship.
+local heads, headOf = {}, setmetatable({}, { __mode = "k" })
+
 local function collectHeads(world)
-    local heads = {}
+    local DormantShips = require("Modules.Presence").DormantShips
+    local n = 0
     for order, navOrder in Registry:view(Components.NavOrder) do
         if not order:get(Components.OrderStatus):hasEnded() then
             local ship = checkOrder(world, order, navOrder)
@@ -689,7 +694,7 @@ local function collectHeads(world)
             -- neither a head here nor suspended (its status stays). Its flight starts over, as a
             -- suspended one does: the plan was made where the ship was, and it planned again from
             -- where the mover has taken it when it is back in the scene.
-            if ship and require("Modules.Presence").DormantShips:isDormant(ship)
+            if ship and DormantShips:isDormant(ship)
                 and ship:get(Components.OrderQueue):head() == order.id then
                 local flight = order:get(Components.OrderFlight)
                 if flight.begun then
@@ -703,13 +708,22 @@ local function collectHeads(world)
             if ship and not flownByOrders(ship) then detachAgent(world, ship) end
             if ship and flownByOrders(ship) and ship:get(Components.OrderQueue):head() == order.id then
                 resumeOrder(order)
-                heads[#heads + 1] = { order = order, ship = ship, handler = OrderHandlers[navOrder:getKind()],
-                    facing = order:get(Components.FacingGoal) }
+                local head = headOf[order]
+                if not head then
+                    head = {}
+                    headOf[order] = head
+                end
+                head.order, head.ship = order, ship
+                head.handler, head.facing = OrderHandlers[navOrder:getKind()], order:get(Components.FacingGoal)
+                head.slot, head.goal, head.drift, head.zoneSignature = nil, nil, nil, nil
+                n = n + 1
+                heads[n] = head
             elseif ship and order:get(Components.OrderFlight).begun then
                 suspendOrder(world, order, ship)
             end
         end
     end
+    for i = n + 1, #heads do heads[i] = nil end
     return heads
 end
 
