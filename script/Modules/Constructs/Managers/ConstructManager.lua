@@ -75,14 +75,19 @@ function ConstructManager:createStation(args)
     local scope = ConstructionScope(self.registry, self.physicsWorld)
     local ok, result = xpcall(function()
         local root = StationGenerator:createStation(args.seed, config, args.stats)
+        local mesh, hull = StationGenerator:hull(args.seed, config.generation)
         local bodyComponent = root:get(PhysicsComponents.RigidBody)
         assert(bodyComponent and bodyComponent:getRigidBody(), "station generator produced no rigid body")
         scope:trackEntity(root, true)
         scope:addRigidBody(bodyComponent:getRigidBody())
+        -- Its hull and hardpoints, as a ship's handle carries them: its turrets go on them
+        -- (`ArmamentRecipes.Station`).
         return scope:commit({
             root = root,
             bodyComponent = bodyComponent,
             rigidBody = bodyComponent:getRigidBody(),
+            generatedMesh = mesh,
+            structuralSockets = hull and hull.sockets,
             seed = args.seed,
         })
     end, debug.traceback)

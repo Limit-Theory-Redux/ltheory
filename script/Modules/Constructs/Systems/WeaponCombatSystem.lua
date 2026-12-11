@@ -62,6 +62,9 @@ local WeaponCombatSystem = Class("WeaponCombatSystem", function(self, world)
     self.targets = {}
     -- The live contacts in id order, kept from frame to frame (`refreshTargets`).
     self.live = {}
+    -- Every ship's team this frame by its entity id (false: none), the contacts' and the batteries'
+    -- own ships' (the player's has no Targetable): what a mount's line of fire must not cross.
+    self.shipTeams = {}
     self.frame = 0
 end)
 
@@ -363,6 +366,15 @@ function WeaponCombatSystem:preUpdate(dt)
     local live = self:refreshTargets(dt)
     SubscriberProfile:mark("weapons: refresh targets", t)
     hostileMemo = {}
+    local teams = self.shipTeams
+    for id in pairs(teams) do teams[id] = nil end
+    for _, record in ipairs(live) do teams[record.id] = record.team or false end
+    -- A ship that is a contact goes by its contact's team (what the batteries target it as); the
+    -- others (the player's) by their battery's.
+    for _, battery in ipairs(self.batteries) do
+        if teams[battery.ship.id] == nil then teams[battery.ship.id] = battery.team or false end
+        battery.shipTeams, battery.isHostileTeam = teams, hostileTeams
+    end
     -- The live targets in a grid of the longest engagement range, built when a battery chooses.
     local grid, size = nil, 0
     for _, battery in ipairs(self.batteries) do size = math.max(size, battery.engagementRange) end

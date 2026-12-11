@@ -6,6 +6,10 @@ local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager
 
 local HullMaterials = {}
 
+-- The albedo each hull mesh was scaled by (`scaleAlbedo`), for the fittings on it to match. Weak: a
+-- mesh that is gone takes its entry with it.
+local albedos = setmetatable({}, { __mode = "k" })
+
 ---A string of what a value holds, the same for equal content (keys sorted, numbers to 6 digits).
 ---@param value any
 ---@return string
@@ -19,6 +23,14 @@ function HullMaterials.scaleAlbedo(mesh, factor)
         local vertex = mesh:getVertex(i)
         vertex.uvx = vertex.uvx * factor
     end
+    albedos[mesh] = (albedos[mesh] or 1) * factor
+end
+
+---The albedo `mesh` was scaled by (`scaleAlbedo`): 1 when never.
+---@param mesh Mesh
+---@return number
+function HullMaterials.albedoOf(mesh)
+    return albedos[mesh] or 1
 end
 
 function HullMaterials.signature(value)

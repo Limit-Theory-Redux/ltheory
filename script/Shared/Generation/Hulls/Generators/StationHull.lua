@@ -103,6 +103,135 @@ local function needle(ctx, a, dir, len, r)
     end
 end
 
+-- Where round the spire its rim hardpoints may stand, degrees from the side, in turn: its line guns
+-- and its point defence (each pair of them apart from the others), off the corners of a deck's sides
+-- (8, 16 or 24 of them: at a corner a mount would rest on either side, and its twin on the other).
+local LINE_DEG, PD_UP_DEG, PD_DOWN_DEG = { 20, 40, -20, -40 }, { 52, 64 }, { -52, -64 }
+-- Where round a deck's face they may stand instead, any of them.
+local FACE_DEG = { 20, 40, 52, 64, -20, -40, -52, -64 }
+-- Its heavy mounts' places round the spire, degrees (near the side, its pair apart), the first how
+-- it rests; and how far out across a deck's face, from the spire to the face's edge.
+local HEAVY_DEG, HEAVY_ALT_DEG, HEAVY_SHARE = 10, { 10, -10, 25, -25 }, { 0.5, 0.75, 0.3, 0.9 }
+-- How far out a deck's face its heavy mounts may stand, in its radius, where its flat face is smaller.
+local HEAVY_SLOPE = 0.8
+-- Where round a deck's rim its heavy mounts may stand instead, degrees from the side (between the line
+-- guns'), and how far toward its face, in its half height.
+local HEAVY_RIM_DEG, HEAVY_RIM_UP = { 0, 8, -8 }, 0.5
+-- How far up a deck's rim its rim hardpoints stand, in its half height (clear of a terrace's band).
+local RIM_UP = 0.25
+-- How far out across a deck's face they stand when no rim will do, in its face's radius.
+local RIM_FACE_SHARE = { 0.85, 0.65, 0.45 }
+-- The flat face at each end of a deck of each shape (`deck`), in its radius: a drum's end ring, a lens's
+-- and a dome's caps.
+local DECK_FACE = { drum = 0.8, terrace = 0.8, lens = 0.45, dome = math.sqrt(0.15) }
+
+---The station's weapon hardpoints (`ArmamentRecipes.Station`), in mirrored pairs on its decks:
+---  line guns and point defence on a deck's rim, facing out: the hub deck's where its view is open,
+---  else the nearest deck's whose is (a habitat ring round the hub, at its height, faces its rim),
+---  else out on a deck's face on their side;
+---  heavy mounts on the outer faces of the end decks (the hub deck's own faces on a one-deck
+---  outpost), facing along the spire, between the spire and the face's edge, else on the faces of
+---  the decks nearer the hub on that side, else on those decks' rims, facing out. The builder takes
+---  the first place whose view is open enough, else the most open, and drops a pair that is walled
+---  in wherever it stands (`HullBuilder`, `HullRays.openness`).
+---They are placed from the decks alone, drawing nothing from the generator's random stream: a
+---station of a seed keeps the shape it had before it had hardpoints. They are set at angles inside a
+---face of every style's deck section (6, 24, 32 or 48 sides, from 0 or 90 degrees), never on an edge
+---between two: a socket on an edge snaps to either face, and its twin's to the other's mirror.
+---@param builder HullBuilder
+---@param decks table[] {z, r, h}, the hub deck first
+---@param spireGirth fun(z: number): number
+---@param R number The spire's girth scale
+---@param deckShape string The style's deck (`DECK_FACE`)
+local function hardpoints(builder, decks, spireGirth, R, deckShape)
+    local Weapon = Enums.Weapon
+    local MountRole, MountSizeClass, Band = Weapon.MountRole, Weapon.MountSizeClass, Weapon.MountSurfaceBand
+    local hub = decks[1]
+    local pad = R * 0.35
+    -- The decks from the hub out along the spire.
+    local byReach = {}
+    for _, d in ipairs(decks) do byReach[#byReach + 1] = d end
+    table.sort(byReach, function(a, b) return math.abs(a.z - hub.z) < math.abs(b.z - hub.z) end)
+    for _, mount in ipairs({
+        { id = "station_line", degrees = LINE_DEG, size = MountSizeClass.M, role = MountRole.Line, band = Band.Top, side = -1 },
+        { id = "station_pd_up", degrees = PD_UP_DEG, size = MountSizeClass.SM, role = MountRole.PointDefense, band = Band.Top, side = -1 },
+        { id = "station_pd_down", degrees = PD_DOWN_DEG, size = MountSizeClass.SM, role = MountRole.PointDefense, band = Band.Bottom, side = 1 } }) do
+        -- Every deck's rim at each of its angles, the hub's first.
+        local places = {}
+        for _, d in ipairs(byReach) do
+            for _, deg in ipairs(mount.degrees) do
+                local c, s = math.cos(math.rad(deg)), math.sin(math.rad(deg))
+                places[#places + 1] = { localPosition = { d.r * c, d.r * s, d.z - d.h * RIM_UP }, surfaceNormal = { c, s, 0 } }
+            end
+        end
+        -- Last, should a habitat ring close round every rim (an outpost's one deck): the decks' faces
+        -- on its side, out toward their edges, facing along the spire.
+        for _, d in ipairs(byReach) do
+            local outer = d.r * math.max(DECK_FACE[deckShape] or DECK_FACE.drum, HEAVY_SLOPE)
+            for _, share in ipairs(RIM_FACE_SHARE) do
+                for _, deg in ipairs(FACE_DEG) do
+                    local c, s = math.cos(math.rad(deg)), math.sin(math.rad(deg))
+                    places[#places + 1] = { localPosition = { outer * share * c, outer * share * s, d.z + mount.side * d.h },
+                        surfaceNormal = { 0, 0, mount.side } }
+                end
+            end
+        end
+        local first = table.remove(places, 1)
+        HullCommon:socketPair(builder, { pairId = mount.id, surfaceBand = mount.band, mountSizeClass = mount.size,
+                mountRole = mount.role, alternatives = places },
+            first.localPosition[1], first.localPosition[2], first.localPosition[3], first.surfaceNormal, pad, builder.Tag.Body)
+    end
+    -- The end decks' outer faces, the highest (least z) and the lowest; should those be hidden, the
+    -- faces of the decks nearer the hub on that side, each round the spire and out across it.
+    local hc, hs = math.cos(math.rad(HEAVY_DEG)), math.sin(math.rad(HEAVY_DEG))
+    for _, face in ipairs({ { side = -1, id = "station_heavy_top" }, { side = 1, id = "station_heavy_bottom" } }) do
+        local onSide = {}
+        for _, d in ipairs(decks) do
+            if (d.z - hub.z) * face.side >= 0 then onSide[#onSide + 1] = d end
+        end
+        table.sort(onSide, function(a, b) return (a.z - b.z) * face.side > 0 end)
+        local places = {}
+        for k, d in ipairs(onSide) do
+            local z = d.z + face.side * d.h
+            -- Its face where it lies open: past the spire, and past the next deck out along it (its
+            -- face's middle under that deck).
+            local outward = onSide[k - 1]
+            local inner = math.max(spireGirth(z), outward and outward.r * 1.05 or 0)
+            -- Out to its flat face's edge, or on a dome's or a lens's slope round its small cap (a
+            -- socket snaps onto the surface there, its normal tilted out).
+            local outer = d.r * math.max(DECK_FACE[deckShape] or DECK_FACE.drum, HEAVY_SLOPE)
+            -- A deck whose face is no wider than the spire has none to stand on.
+            if outer > inner * 1.4 or (outward and outer > inner + pad * 2) then
+                for _, share in ipairs(HEAVY_SHARE) do
+                    for _, deg in ipairs(HEAVY_ALT_DEG) do
+                        local r = inner + (outer - inner) * share
+                        local c, s = math.cos(math.rad(deg)), math.sin(math.rad(deg))
+                        places[#places + 1] = { localPosition = { r * c, r * s, z }, surfaceNormal = { 0, 0, face.side } }
+                    end
+                end
+            end
+        end
+        -- Last, should fittings stand over every face (a foundry's fins, a refinery's tanks): the decks'
+        -- rims on that side, facing out.
+        for _, d in ipairs(onSide) do
+            for _, deg in ipairs(HEAVY_RIM_DEG) do
+                local c, s = math.cos(math.rad(deg)), math.sin(math.rad(deg))
+                places[#places + 1] = { localPosition = { d.r * c, d.r * s, d.z + face.side * d.h * HEAVY_RIM_UP },
+                    surfaceNormal = { c, s, 0 } }
+            end
+        end
+        local first = table.remove(places, 1)
+        if first then
+            -- Resting outward from the spire: its normal is along it, where a turret rests by default.
+            HullCommon:socketPair(builder, { pairId = face.id, surfaceBand = Band.Top,
+                    mountSizeClass = MountSizeClass.L, mountRole = MountRole.Heavy, facing = { hc, hs, 0 },
+                    alternatives = places },
+                first.localPosition[1], first.localPosition[2], first.localPosition[3], first.surfaceNormal, pad,
+                builder.Tag.Body)
+        end
+    end
+end
+
 ---A docking pier from `root` out along angle `a` at height `z`, `len` long; marks its port.
 local function pier(ctx, rootR, a, z, len)
     local builder, form, style, R, rng = ctx.builder, ctx.form, ctx.style, ctx.R, ctx.rng
@@ -460,7 +589,10 @@ function StationHull:generate(seed, params)
     local spine = {}
     for _, p in ipairs(profile) do spine[#spine + 1] = { z = p[1], points = section(form, p[2], p[2]) } end
     HullParts:add(builder, spine, seed, params.parts)
-    local mesh, sockets = builder:finish(params.radius, true, params.smoothAngle or 30)
+    hardpoints(builder, decks, spireGirth, R, style.deck)
+    -- Centred across on its spire (its box is lopsided by its piers): its hardpoints' pairs mirror
+    -- about it.
+    local mesh, sockets = builder:finish(params.radius, true, params.smoothAngle or 30, { x = 0 })
     local generator = HullCommon:record(self.id, seed, { albedo = params.albedo or 0.15 }, sockets)
     -- Occlusion over a short reach only: a station sprawls, and a long one would darken its core.
     generator.aoReach = 0.025

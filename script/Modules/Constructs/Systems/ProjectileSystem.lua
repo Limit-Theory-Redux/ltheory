@@ -318,11 +318,17 @@ function ProjectileSystem:update(state, dt)
                 end
             end
         end
+        -- A shield up stops the shot at its bubble, wherever in this step it crosses it; till then the
+        -- shot flies on (its contact's sphere, round the hull's farthest reach, is wider than the
+        -- bubble in places).
+        local onShield = nil
+        if bestHit then
+            local Shields = require("Modules.Constructs.Systems.ShieldSystem")
+            onShield = Shields:surface(bestHitEntity.id, startPosition, endPosition, component.origin)
+            if not onShield and Shields:guards(bestHitEntity.id, component.origin) then bestHit = nil end
+        end
         if bestHit then
             local hitPosition = bestHit.position
-            -- A shield up stops the shot at its bubble.
-            local onShield = bestHitEntity and require("Modules.Constructs.Systems.ShieldSystem")
-                :surface(bestHitEntity.id, startPosition, hitPosition)
             if onShield then hitPosition = onShield end
             body:setPos(Position(hitPosition.x, hitPosition.y, hitPosition.z))
             component.previousPosition = Position(
@@ -340,7 +346,7 @@ function ProjectileSystem:update(state, dt)
                 local totalDamage = component:getDamage()
                 local shieldMultiplier = component.shieldMultiplier or 1
                 local absorbed = 0
-                if defense then
+                if defense and onShield then
                     absorbed = math.min(defense:getCurrentShield(), totalDamage * shieldMultiplier)
                     defense:setCurrentShield(defense:getCurrentShield() - absorbed)
                     if absorbed > 0 then require("Modules.Constructs.Systems.ShieldSystem"):absorbed(bestHitEntity.id) end
@@ -352,7 +358,7 @@ function ProjectileSystem:update(state, dt)
                 -- Impact effect: shield shimmer vs hull strike,
                 -- data-driven from the projectile visual.impact def.
                 self:spawnImpactEffect(state, component.visual, hitPosition,
-                    defense and absorbed > 0, bestHitEntity and bestHitEntity.id)
+                    defense and absorbed > 0, bestHitEntity and bestHitEntity.id, totalDamage)
                 state.lastImpact = {
                     shotSerial = projectile.shotSerial,
                     mountId = projectile.mountId,
@@ -418,7 +424,8 @@ end
 ---@param position Position|Vec3f Hit position
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
 ---@param targetId integer|nil The entity hit (its impact lights are budgeted)
-function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, targetId)
+---@param damage number|nil The hit's (its burst's size, `ImpactEffectEntity`)
+function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, targetId, damage)
     local impact = visual and visual.impact
     self.impactDiagCount = (self.impactDiagCount or 0) + 1
     if self.impactDiagCount <= 5 then
@@ -454,6 +461,7 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
         radius = preset.radius,
         duration = preset.duration,
         kind = shieldUp and "shield" or preset.kind,
+        damage = damage,
     })
     state.lightEffects = state.lightEffects or {}
     table.insert(state.lightEffects, entity)

@@ -277,7 +277,6 @@ function ArmamentRecipes.Frigate(seed, config)
             options = { minNormalDot = 0.35, mirrorTolerance = config.generation and 0.003 or 0.0001,
                 socketTolerance = config.generation and 0.003 or nil, requireStructuralSockets = true },
         },
-        mountPlacement = { clearanceMultiplier = 0.04, minimumClearanceFraction = 0.02 },
         proceduralWeapons = proceduralOf({ decks.pointDefense, decks.heavy, decks.line }),
         loadoutPolicy = {
             mirrorPairs = true,
@@ -302,6 +301,66 @@ function ArmamentRecipes.Frigate(seed, config)
                     id = "plasma", groupId = Weapon.CapacitorGroup.Plasma,
                     supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M, MountSizeClass.L },
                     maxCharge = 24.0, chargeRate = 6.0,
+                },
+            },
+            policies = {
+                [Weapon.FireMode.Volley] = { id = Weapon.CapacityPolicy.Burst },
+                [Weapon.FireMode.Sequence] = { id = Weapon.CapacityPolicy.Sustain },
+            },
+        },
+    }
+end
+
+-- A station's turrets, as many times larger than a ship's of their class as a station of
+-- `STATION_TURRET_M` metres radius per time (within those bounds): a ship's few metres of turret are
+-- lost on a hull kilometres across.
+local STATION_TURRET_M, STATION_TURRET_MIN, STATION_TURRET_MAX = 150, 4, 25
+
+---A station's defences, its style's warship weapons (`DOCTRINES` `frigate`) on its hull's hardpoints
+---(`StationHull`): line guns on the hub deck's rim, point defence above and below them, heavy
+---mounts on its end decks; the turrets scaled up with the station, and deep banks to fire from.
+---@param seed integer The station's
+---@param config table Its hull's (`scale` its radius in game units, `generation` its style's)
+function ArmamentRecipes.Station(seed, config)
+    local decks = doctrineOf(config).frigate
+    local radiusM = (config.scale or 0) / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem")
+    return {
+        seed = seed,
+        mountDiscovery = {
+            -- Its hardpoints stand where its hull put them: its mirror is its spire, and a ship's zones
+            -- and sides (fore, aft, port, starboard of a hull's middle) say nothing of a station.
+            -- A pair the hull walls in is none (`HullRays.walledIn`): seeing less than a third of its
+            -- view out 0.4 of its hull's radius, or its hull within 0.1 straight off it, from 0.04
+            -- off its deck at the least.
+            options = { mirrorX = 0, enforceZoneSide = false, minNormalDot = 0.35, requireStructuralSockets = true,
+                mirrorTolerance = 0.003, socketTolerance = 0.003,
+                walledIn = { reach = 0.4, least = 1 / 3, over = 0.1, lift = 0.04 } },
+        },
+        turretScale = math.max(STATION_TURRET_MIN, math.min(STATION_TURRET_MAX, radiusM / STATION_TURRET_M)),
+        proceduralWeapons = proceduralOf({ decks.pointDefense, decks.heavy, decks.line }),
+        loadoutPolicy = {
+            mirrorPairs = true,
+            rules = {
+                { when = { mountRole = MountRole.PointDefense }, entry = entryOf(decks.pointDefense) },
+                { when = { mountRole = MountRole.Heavy }, entry = entryOf(decks.heavy) },
+                { when = { mountRole = MountRole.Line }, entry = entryOf(decks.line) },
+            },
+        },
+        defaultWeapon = entryOf(decks.line),
+        requireLoadoutForAllMounts = false,
+        tracking = { tier = 3 },
+        control = { active = true },
+        capacitors = {
+            banks = {
+                {
+                    id = "laser", groupId = Weapon.CapacitorGroup.Laser,
+                    supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M, MountSizeClass.L },
+                    maxCharge = 90.0, chargeRate = 45.0,
+                },
+                {
+                    id = "plasma", groupId = Weapon.CapacitorGroup.Plasma,
+                    supportedSizeClasses = { MountSizeClass.SM, MountSizeClass.M, MountSizeClass.L },
+                    maxCharge = 72.0, chargeRate = 18.0,
                 },
             },
             policies = {

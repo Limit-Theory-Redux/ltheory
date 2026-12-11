@@ -132,6 +132,15 @@ function StationGenerator:createStation(seed, config, stats)
     return entity
 end
 
+---A station's hull as `createStation` builds it (made once per design): its mesh, and its generator's
+---result (`sockets`, its weapon hardpoints: `StationHull`'s; none on the old generator's).
+---@param seed integer
+---@param generation table|nil {id, params, material, features}
+---@return Mesh mesh, table|nil result {sockets, ports, generator}
+function StationGenerator:hull(seed, generation)
+    return hullOf(seed, generation)
+end
+
 ---Create multiple stations in a cluster
 ---@param baseSeed integer
 ---@param count integer
