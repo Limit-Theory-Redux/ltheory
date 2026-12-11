@@ -543,19 +543,19 @@ local STEPS = {
             "back in first person, the hull hidden again")
         self.player:setMode(Enums.CameraMode.Chase)
         self:check(not self.pauseMenuOpen, "Escape out of photo mode doesn't open the pause menu")
-        tap(K.KeyboardI)
+        tap(K.KeyboardU)
     end },
     { wait = 1.0, run = function(self)
-        self:check(CinematicDirector:isActive(), "I starts the cinematic camera")
+        self:check(CinematicDirector:isActive(), "U starts the cinematic camera")
         self:check(fx().saturation == nil, "the cinematic camera has its own look")
         tap(K.KeyboardTab)
     end },
     { wait = 1.0, run = function(self)
         self:shot("08-cinematic")
-        tap(K.KeyboardI)
+        tap(K.KeyboardU)
     end },
     { wait = 0.5, run = function(self)
-        self:check(not CinematicDirector:isActive(), "I stops the cinematic camera")
+        self:check(not CinematicDirector:isActive(), "U stops the cinematic camera")
         self:finishTest()
     end },
 }

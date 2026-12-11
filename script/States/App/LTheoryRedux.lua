@@ -1482,6 +1482,8 @@ function LimitTheoryRedux:onRender(data)
             ExplosionEffectSystem:drawFlares()
             SubscriberProfile:mark("hud: flares", th) th = Engine:getTime()
             Gui:draw()
+            -- How to leave the cinematic camera, for a moment after it starts.
+            if filming then CinematicDirector:drawHint(Window:width(), Window:height()) end
             SubscriberProfile:mark("hud: gui", th) th = Engine:getTime()
             -- These draw after Gui:draw, so they'd sit on top of the pause menu,
             -- the Controls screen and the docked screens: hide them while those are open.
