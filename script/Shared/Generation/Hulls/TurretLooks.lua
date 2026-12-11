@@ -335,8 +335,10 @@ function TurretLooks:mesh(look, form)
     local mesh = self.meshes[key]
     if mesh then return mesh end
     mesh = self:build(look, form)
-    self.meshes[key] = mesh
-    return mesh
+    -- Built ahead (`warm`), its build may pause between parts while a spawn builds it at once: the
+    -- first one built stays, every turret shares it.
+    self.meshes[key] = self.meshes[key] or mesh
+    return self.meshes[key]
 end
 
 ---Builds every look in every form ahead, in a task (`FrameScheduler`): its budget of each frame. Once;
