@@ -32,7 +32,9 @@ end
 ---@param years number
 function CivEconomyProcess:step(model, years)
     local rates = model.rates
-    local growth = math.min(1, rates.popGrowth * years)
+    -- People close `popGrowth` of the gap to what the stations support a year, compounded over any
+    -- span (a step of a year closes the year's share, two of half a year the same).
+    local growth = 1 - (1 - math.min(1, rates.popGrowth)) ^ years
     local anyWar = next(model.activeWars) ~= nil
     local prosperity = model.market and model.market.prosperity
     for _, s in ipairs(model.systems) do

@@ -21,7 +21,7 @@ end)
 ---@param model CivModel
 ---@param years number
 function CivEventsProcess:step(model, years)
-    local rates, rng = model.rates, model.rng
+    local rates = model.rates
     local alive, owned = model:territory()
     local byFaction = model:holdingsByFaction()
     for _, faction in ipairs(alive) do
@@ -40,7 +40,7 @@ function CivEventsProcess:step(model, years)
             end
             if faction.brokeYears >= rates.collapseYears then
                 model:collapse(faction, model.Kind.Collapse, { magnitude = 1 + #systems })
-            elseif #systems >= 6 and rng:getUniform() < rates.secessionChance * #systems * years then
+            elseif #systems >= 6 and model:happens(faction, "secession", rates.secessionChance * #systems, years) then
                 self:secede(model, faction, systems)
             else
                 self:branchAway(model, faction, held, years)
@@ -48,11 +48,11 @@ function CivEventsProcess:step(model, years)
         end
     end
     -- Each system's chance a year, added up: the whole part strikes, the rest is a draw.
-    local expected = rates.plagueChance * #model.systems * years
-    local strikes = math.floor(expected)
-    if rng:getUniform() < expected - strikes then strikes = strikes + 1 end
-    for _ = 1, strikes do
-        local s = model.systems[rng:getInt(1, #model.systems)]
+    -- Plagues strike the galaxy at a rate by its systems, a few in a long step.
+    local galaxy, span = model.galaxy, years
+    while model:happens(galaxy, "plague", rates.plagueChance * #model.systems, span) do
+        span = 0
+        local s = model.systems[1 + math.floor(model:draw(galaxy) * #model.systems)]
         if s.pop > 0 then
             local toll = s.pop * rates.plagueToll
             for _, h in ipairs(s.holdings) do h.pop = h.pop * (1 - rates.plagueToll) end
@@ -126,30 +126,41 @@ end
 function CivEventsProcess:branchAway(model, faction, held, years)
     local total = 0
     for _, entry in ipairs(held) do total = total + entry[2].stations end
+    -- The branches that could break away, each at a rate by its stations: one hazard for the faction,
+    -- then the branch drawn by its share of the rate.
+    local branches, rate = nil, 0
     for _, entry in ipairs(held) do
         local s, h = entry[1], entry[2]
-        if s.owner ~= faction.id and h.stations >= self.branchStations and h.stations < total
-            and model.rng:getUniform() < self.branchChance * h.stations * years then
+        if s.owner ~= faction.id and h.stations >= self.branchStations and h.stations < total then
             local cutOff = true
             for _, id in ipairs(s.links) do
                 local n = model:holding(model.systems[id], faction.id)
                 if n and n.stations > 0 then cutOff = false break end
             end
             if cutOff then
-                local cause = s.owner and model:relation(faction.id, s.owner).lastEvent or nil
-                local rebel = splitOff(model, faction, h.stations / total, 0.6)
-                h.faction = rebel.id
-                model:setCradle(rebel, s)
-                model:changed()
-                model:tally(s)
-                rebel.foundingEvent = model:record(model.Kind.Schism, { actors = { rebel.id, faction.id }, place = s.id,
-                    outcome = "branch", figures = { rebel.ruler, faction.ruler }, magnitude = 1 + h.stations / 5,
-                    cause = cause })
-                model:relation(faction.id, rebel.id).lastEvent = rebel.foundingEvent
-                return
+                branches = branches or {}
+                branches[#branches + 1] = entry
+                rate = rate + self.branchChance * h.stations
             end
         end
     end
+    if not branches or not model:happens(faction, "branch", rate, years) then return end
+    local pick, entry = model:draw(faction) * rate, branches[#branches]
+    for _, e in ipairs(branches) do
+        pick = pick - self.branchChance * e[2].stations
+        if pick <= 0 then entry = e break end
+    end
+    local s, h = entry[1], entry[2]
+    local cause = s.owner and model:relation(faction.id, s.owner).lastEvent or nil
+    local rebel = splitOff(model, faction, h.stations / total, 0.6)
+    h.faction = rebel.id
+    model:setCradle(rebel, s)
+    model:changed()
+    model:tally(s)
+    rebel.foundingEvent = model:record(model.Kind.Schism, { actors = { rebel.id, faction.id }, place = s.id,
+        outcome = "branch", figures = { rebel.ruler, faction.ruler }, magnitude = 1 + h.stations / 5,
+        cause = cause })
+    model:relation(faction.id, rebel.id).lastEvent = rebel.foundingEvent
 end
 
 return CivEventsProcess

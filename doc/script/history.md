@@ -41,8 +41,33 @@ Every turning point goes into the model's chronicle.
 A process may be **continuous** (`continuous = true`): it can step any span of years, not only a
 whole one. The live history steps those every tick and the rest a year at a time;
 `CivModel:run(years, step, skipContinuous)` leaves them out for a caller that steps them itself.
-Making every process give the same history at any step is under way ([scale.md](scale.md), step 8);
-`Strategy/StrategyModelTest` compares the same start stepped by a year, a tick and a tenth of a tick.
+### At any step
+
+The same start gives the same history stepped by a year, a tick or less ([scale.md](scale.md), step
+8): `Strategy/StrategyModelTest` (`stepping`) runs one start on by a year, a tick (1/48 year) and a
+tenth of a tick, and holds the histories to the same owners in nine systems of ten and their amounts
+and counts within a tolerance. What makes it so:
+
+- **Chance as hazard.** A chance event (a colony, a foothold, a secession, a branch breaking away, a
+  plague, a ruler's death or murder) befalls its subject (a faction, a ruler, the galaxy for plagues)
+  when the sum of its rate over time passes a threshold drawn from a random stream of the subject's
+  and the kind's own (`CivModel:happens`), which is then drawn again. What an event picks at random
+  (a name, a successor, a branch, a system) comes from the subject's stream (`CivModel:draw`). The
+  streams are plain numbers on their subjects, seeded from `streamSeed`, so what befalls one faction
+  doesn't hang on how often the others drew, and a save keeps them. The model's own generator makes
+  the galaxy and its founders only.
+- **Rates in closed form, calibrated by the year.** An amount a year's step changes by a law (a
+  pair's tension decays and builds, people close a share of the gap to what their stations support,
+  a battle takes or wrecks a share of the weaker's stations) changes over any span by the same law
+  compounded: a step of a year gives what it always did, and twelve of a month give the same.
+- **Allowances.** A holding builds a station a year at most: its allowance grows by the years it
+  waits, so fine steps build what a year's step does.
+- **Battles in parts.** A battle's sides wear each other down through the year, so a step longer
+  than a month is fought in parts of a month at most (`battleStep`).
+- **Thresholds every step.** A war at `warAt`, a treaty, an era, a collapse, a system changing hands:
+  checked after every step, so a fine step finds them within the step and a year's at the year's end.
+  That, and the order of the processes within a step, is what still parts a year's step from a fine
+  one: a war a month sooner or later.
 
 ### The market
 
