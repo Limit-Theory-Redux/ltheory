@@ -66,7 +66,7 @@ function SubscriberProfile:mark(name, t0)
     if not self.enabled then return end
     local took = Engine:getTime() - t0
     sections[name] = (sections[name] or 0) + took
-    if took > (worst[name] or 0) then worst[name] = took end
+    if not worst[name] or took > worst[name] then worst[name] = took end
 end
 
 ---Adds `n` to the named count of this frame (things drawn, ships stepped), reported as an average a
