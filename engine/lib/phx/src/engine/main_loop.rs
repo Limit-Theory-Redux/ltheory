@@ -158,6 +158,8 @@ impl ApplicationHandler for MainLoop {
                         .update_mouse(device_id, |state| state.update_scroll_line(x, y));
                 }
                 event::MouseScrollDelta::PixelDelta(p) => {
+                    // Physical pixels: in logical points, a trackpad scrolls the same on any display.
+                    let p = p.to_logical::<f64>(engine.window.resolution.scale_factor());
                     engine.input.update_mouse(device_id, |state| {
                         state.update_scroll_pixel(p.x as f32, p.y as f32)
                     });
