@@ -22,6 +22,12 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---player's account gets it as the economy's clock runs (`settle`), and the ship's books show it when
 ---the player is back. A stranded escort, or a ship that earned nothing, earns nothing away.
 ---
+---A far ship may be lost, as ships are in a live system: at the measured rate of the live economy's
+---losses (`lossPerS`), the more where the history says the system is fought over (`danger`). Each ship
+---has a hazard threshold drawn when the player leaves; once its summed hazard passes it, the ship is
+---lost: it earns no more, the player is told (`losses`), and it and its crew are gone when the player
+---comes back.
+---
 ---A record refers to the player and the ship they fly by name (`game:player`, `game:ship`), so it
 ---outlives a save and a load (`player.farAssets`); a reference to anything else outside it (a station
 ---of the system, a ship it followed) is not kept, as a save keeps no reference to what it doesn't hold.
@@ -40,6 +46,7 @@ end)
 ---@field rate number Credits a second the ships make together, net (negative: they cost)
 ---@field earned number Credits they made since the player left
 ---@field paidTo number The economy's time the player's account is paid to
+---@field lost integer Ships lost since the player left
 
 ---@class FarAssetsWork
 ---@field index integer The ship's commander's index in the record (`EntitySerializer`)
@@ -47,16 +54,53 @@ end)
 ---@field rate number Credits a second, net
 ---@field keep number The share of what it earns the owner keeps, after wages
 ---@field earned number Credits made since the player left
+---@field hazard number Summed loss hazard since the player left
+---@field threshold number The hazard at which it is lost (-log of a uniform draw)
+---@field lost boolean|nil
 
 -- A ship is judged by its own books after this many economy seconds of work; a younger one by the
 -- others of its kind in the system.
 FarAssets.minAge = 600
 -- What a far ship's books go under.
 FarAssets.category = "far fleet"
+-- A ship's chance of being lost a second of game time in a system at peace: the live economy's losses
+-- a day over its fleet (`CivRates.measured`, 24-hour `Testbeds/EconomySim` runs).
+do
+    local measured = require("Shared.History.CivRates").measured
+    FarAssets.lossPerS = measured.shipsLostPerDay / measured.fleetPerSystem / 86400
+end
+-- How much likelier a loss is in a system the history says is contested, or that no faction holds.
+FarAssets.dangerContested = 3
+FarAssets.dangerUnheld = 2
+-- Losses the player has not been told of yet, the oldest first.
+---@type { name: string, system: integer, at: number }[]
+FarAssets.losses = {}
+
+---How much likelier than at peace a far ship is lost in a system (`lossPerS`), from the history.
+---@param systemId integer
+---@return number
+function FarAssets:danger(systemId)
+    local genesis = require("Modules.History").Genesis.last
+    local system = genesis and genesis.model and genesis.model.systems[systemId]
+    if not system then return 1 end
+    if system.contested then return self.dangerContested end
+    if not system.owner then return self.dangerUnheld end
+    return 1
+end
+
+-- A uniform draw in (0, 1) from a seed (a Lehmer step), for the loss thresholds: the same record
+-- gives the same thresholds.
+local STREAM_M = 2147483647
+local function uniform(seed)
+    local x = math.floor(seed) % (STREAM_M - 1) + 1
+    for _ = 1, 3 do x = (x * 48271) % STREAM_M end
+    return x / STREAM_M
+end
 
 ---Forgets every record (a game ended or another starts).
 function FarAssets:clear()
     self.bySystem = {}
+    self.losses = {}
 end
 
 ---The names that stand for the entities a record may refer to outside itself: the player and the
@@ -165,7 +209,7 @@ function FarAssets:settle(now)
     now = now or require("Modules.Economy.Systems.MarketplaceSystem"):now()
     local player = PlayerManager:getPlayer()
     local account = player and player:get(Economy.PlayerBankAccount)
-    for _, record in pairs(self.bySystem) do
+    for system, record in pairs(self.bySystem) do
         local dt = now - (record.paidTo or now)
         if dt > 0 and record.rate and record.rate ~= 0 then
             local credits = record.rate * dt
@@ -174,11 +218,43 @@ function FarAssets:settle(now)
                 or credits < 0 and AccountManager:withdraw(account, -credits, FarAssets.category)
             if paid then
                 record.earned = (record.earned or 0) + credits
-                for _, w in ipairs(record.work or {}) do w.earned = w.earned + w.rate * dt end
+                for _, w in ipairs(record.work or {}) do
+                    if not w.lost then w.earned = w.earned + w.rate * dt end
+                end
             end
         end
+        if dt > 0 then self:risk(system, record, dt, now) end
         record.paidTo = now
     end
+end
+
+---Sums each far ship's loss hazard over `dt` and loses those past their threshold.
+---@param system integer
+---@param record FarAssetsRecord
+---@param dt number
+---@param now number
+function FarAssets:risk(system, record, dt, now)
+    local hazard = self.lossPerS * self:danger(system) * dt
+    for _, w in ipairs(record.work or {}) do
+        if not w.lost and w.threshold then
+            w.hazard = w.hazard + hazard
+            if w.hazard >= w.threshold then
+                w.lost = true
+                record.rate = record.rate - w.rate
+                record.lost = (record.lost or 0) + 1
+                self.losses[#self.losses + 1] = { name = w.name, system = system, at = now }
+                Log.Info("FarAssets: %s was lost in system %d", w.name, system)
+            end
+        end
+    end
+end
+
+---The losses the player has not been told of, taken off the list.
+---@return { name: string, system: integer, at: number }[]
+function FarAssets:takeLosses()
+    local list = self.losses
+    self.losses = {}
+    return list
 end
 
 ---Writes what the player owns in the system they are leaving into its record; the teardown then
@@ -209,13 +285,15 @@ function FarAssets:leave(systemId)
             local index = commander and ctx.indexOf[commander.id]
             if index then
                 local r, keep = self:rateOf(e, now)
-                work[#work + 1] = { index = index, name = name, rate = r, keep = keep, earned = 0 }
+                local u = uniform(systemId * 7919 + index * 104729 + now * 1000)
+                work[#work + 1] = { index = index, name = name, rate = r, keep = keep, earned = 0, hazard = 0,
+                    threshold = -math.log(u) }
                 rate = rate + r
             end
         end
     end
     self.bySystem[systemId] = { sections = sections, ships = ships, stations = stations, names = names,
-        work = work, rate = rate, earned = 0, paidTo = now }
+        work = work, rate = rate, earned = 0, paidTo = now, lost = 0 }
     Log.Info("FarAssets: %d ships and %d stations of the player's kept in system %d (%d entities, %d references let go), making %.2f credits a second",
         ships, stations, systemId, sections[EntitySerializer.ENTITIES].data.count, ctx.report.dangling, rate)
     return #roots
@@ -234,6 +312,16 @@ function FarAssets:enter(systemId)
     local ctx = SaveContext("load")
     for id, name in pairs(gameNames()) do ctx.byKey[name] = id end
     local entities = EntitySerializer.load(ctx, Registry, record.sections)
+    -- The ships lost while the player was away go, and their crews with them.
+    for _, w in ipairs(record.work or {}) do
+        local commander = w.lost and entities[w.index]
+        local ship = commander and Registry:hasEntity(commander) and PeopleManager:postOf(commander)
+        if ship then
+            for _, member in ipairs(PeopleManager:membersOf(ship)) do Registry:destroyEntity(member.person) end
+            Registry:destroyEntity(ship, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        end
+        if commander and Registry:hasEntity(commander) then Registry:destroyEntity(commander) end
+    end
     -- The crews are the spawner's people again (their needs and wages), as when they were hired.
     local spawner = require("Modules.Spawning.Systems.SpawnerSystem")
     local People = require("Modules.People.Components")
@@ -245,7 +333,7 @@ function FarAssets:enter(systemId)
     end
     -- What each ship made away goes on its books, as earned before wages, so its rate holds.
     for _, w in ipairs(record.work or {}) do
-        local commander = entities[w.index]
+        local commander = not w.lost and entities[w.index]
         local agent = commander and Registry:hasEntity(commander) and commander:get(Economy.EconomyAgent)
         if agent and w.earned ~= 0 then
             if w.earned > 0 then
@@ -256,8 +344,8 @@ function FarAssets:enter(systemId)
         end
     end
     local lines = ctx:reportLines()
-    Log.Info("FarAssets: %d ships and %d stations of the player's back in system %d, %.0f credits made away%s", record.ships,
-        record.stations, systemId, record.earned or 0, #lines > 0 and (" (" .. table.concat(lines, "; ") .. ")") or "")
+    Log.Info("FarAssets: %d ships and %d stations of the player's back in system %d (%d lost), %.0f credits made away%s",
+        record.ships - (record.lost or 0), record.stations, systemId, record.lost or 0, record.earned or 0, #lines > 0 and (" (" .. table.concat(lines, "; ") .. ")") or "")
     return entities
 end
 
@@ -266,8 +354,8 @@ end
 function FarAssets:summary()
     local out = {}
     for system, r in pairs(self.bySystem) do
-        out[#out + 1] = { system = system, ships = r.ships, stations = r.stations, names = r.names, rate = r.rate or 0,
-            earned = r.earned or 0 }
+        out[#out + 1] = { system = system, ships = r.ships - (r.lost or 0), stations = r.stations, names = r.names,
+            rate = r.rate or 0, earned = r.earned or 0, lost = r.lost or 0 }
     end
     table.sort(out, function(a, b) return a.system < b.system end)
     return out
