@@ -19,6 +19,7 @@ local Salvage = require('Modules.Salvage.Components')
 local ExplosionEffectComponent = require('Modules.Constructs.Components.ExplosionEffectComponent')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local SimClock = require('Shared.Helpers.SimClock')
+local Game = require('States.App.LTheoryRedux')
 
 ---@class DeathExplosionTest: LimitTheoryRedux
 local DeathExplosionTest = Subclass("DeathExplosionTest", Game)
