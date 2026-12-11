@@ -100,6 +100,18 @@ local function segToOrigin(ax, ay, az, dx, dy, dz)
     return qx * qx + qy * qy + qz * qz, t
 end
 
+---Where along the segment from a to a + d (0..1) it first comes within `r` of the origin, for a segment
+---known to come that close: 0 if a already is. At its closest the segment runs square to the origin,
+---so the direction there says nothing of how fast the two closed; where it first touched does.
+local function firstTouch(ax, ay, az, dx, dy, dz, r)
+    local c = ax * ax + ay * ay + az * az - r * r
+    local a = dx * dx + dy * dy + dz * dz
+    if c <= 0 or a <= 0 then return 0 end
+    local b = ax * dx + ay * dy + az * dz
+    local disc = math.max(0, b * b - a * c)
+    return math.max(0, math.min(1, (-b - math.sqrt(disc)) / a))
+end
+
 ---A piece of `gap` beyond the ship's hull, for a body: kept among the `cap` nearest.
 local function consider(data, i, gap, cap)
     if nc >= cap and gap >= candGap[nc] then return end
@@ -145,6 +157,7 @@ function DebrisContactSystem:step(dt)
     s.metre = ScaleConfig:toGameUnits(1, "starSystem")
     local v = s.vel
     local speed = math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+    self.seenSpeed = speed / s.metre -- the ship's speed (m/s) the last step saw, for tests
 
     nc = 0
     for _, field in ipairs(DebrisFieldSystem.fields) do
@@ -186,9 +199,10 @@ function DebrisContactSystem:fieldContacts(data, cfg)
             local rx, ry, rz = s.px - px, s.py - py, s.pz - pz
             local rvx, rvy, rvz = vel.x - pvx, vel.y - pvy, vel.z - pvz
             local hitR = s.hitR + r
-            local dSq, t = segToOrigin(rx, ry, rz, rvx * dt, rvy * dt, rvz * dt)
+            local dSq = segToOrigin(rx, ry, rz, rvx * dt, rvy * dt, rvz * dt)
             if dSq < hitR * hitR then
-                -- Where it struck: on the piece, toward the ship at its closest.
+                -- Where it struck: on the piece, toward the ship as they first touched.
+                local t = firstTouch(rx, ry, rz, rvx * dt, rvy * dt, rvz * dt, hitR)
                 local qx, qy, qz = rx + rvx * dt * t, ry + rvy * dt * t, rz + rvz * dt * t
                 local ql = math.sqrt(qx * qx + qy * qy + qz * qz)
                 if ql < 1e-12 then

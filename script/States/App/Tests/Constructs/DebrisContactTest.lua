@@ -22,6 +22,7 @@ local Salvage = require('Modules.Salvage.Components')
 local DebrisFieldSystem = require('Modules.Salvage.Systems.DebrisFieldSystem')
 local DebrisContactSystem = require('Modules.Salvage.Systems.DebrisContactSystem')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
+local SimClock = require('Shared.Helpers.SimClock')
 local Game = require('States.App.LTheoryRedux')
 
 ---@class DebrisContactTest: LimitTheoryRedux
@@ -142,21 +143,56 @@ function DebrisContactTest:startPass(index)
     Log.Info("DebrisContactTest: the %s pass, %.0f m/s through the field", pass.name, pass.speed)
 end
 
+---The closest any piece came to the ship this pass, beyond the two touching (metres: below 0, they
+---overlapped), and the ship's speed as measured: for a pass with no hits.
+function DebrisContactTest:closest(pass, body)
+    local field, cfg = self.field, Config.game.wreckDebris
+    local p = body:getPos()
+    if not pass.startAt then pass.startAt, pass.startPos = SimClock:now(), Position(p.x, p.y, p.z) end
+    local elapsed = SimClock:now() - pass.startAt
+    if elapsed > 0 then
+        local s0 = pass.startPos
+        pass.measured = distance(p.x, p.y, p.z, s0.x, s0.y, s0.z) / metre / elapsed
+    end
+    local shipR = self.playerShip:get(Physics.RigidBody):getRadius() * cfg.impact.shipShare
+    for i = 1, #field.chunks do
+        local r = field.motions[i].radius
+        if r then
+            local x, y, z = DebrisFieldSystem:pieceMotion(field, i)
+            local gap = (distance(x, y, z, p.x, p.y, p.z) - r - shipR) / metre
+            if not pass.closest or gap < pass.closest then pass.closest, pass.closestPiece = gap, i end
+        end
+    end
+end
+
 ---Holds the ship's velocity along the line, and ends the pass past the field.
 function DebrisContactTest:flyPass()
     local pass = self.pass
     pass.frames = pass.frames + 1
     local body = self.playerShip:get(Physics.RigidBody):getRigidBody()
+    -- Until the ship is past the keel, it is aimed at where the keel will be as it gets there: the wreck
+    -- drifts, and a line aimed at the start would pass beside it.
+    local p0 = body:getPos()
+    local kx, ky, kz, kvx, kvy, kvz = DebrisFieldSystem:pieceMotion(self.field, 1)
+    local dx, dy, dz = kx - p0.x, ky - p0.y, kz - p0.z
+    if dx * self.dir[1] + dy * self.dir[2] + dz * self.dir[3] > 0 then
+        local t = math.sqrt(dx * dx + dy * dy + dz * dz) / pass.speed
+        dx, dy, dz = dx + kvx * t, dy + kvy * t, dz + kvz * t
+        local d = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-12)
+        self.dir = { dx / d, dy / d, dz / d }
+    end
     local dir = self.dir
     body:setVelocity(Vec3f(dir[1] * pass.speed, dir[2] * pass.speed, dir[3] * pass.speed), Vec3f(0, 0, 0))
     pass.bodies = math.max(pass.bodies, DebrisContactSystem.count)
-    if SHOTS and pass.index == 1 and not pass.shotTaken and pass.frames * pass.speed / 60 >= pass.length * 0.5 then
-        pass.shotTaken = true
-        self.shot = SHOTS .. "/debris-contact.png"
-    end
+    self:closest(pass, body)
     local mx, my, mz = DebrisFieldSystem.middleOf(self.field)
     local p = body:getPos()
     local along = (p.x - mx) * dir[1] + (p.y - my) * dir[2] + (p.z - mz) * dir[3]
+    -- The shot as the cruise pass reaches the field's middle.
+    if SHOTS and pass.index == 1 and not pass.shotTaken and along >= -50 * metre then
+        pass.shotTaken = true
+        self.shot = SHOTS .. "/debris-contact.png"
+    end
     if along * 2 >= pass.length or pass.frames > PASS_WITHIN then self:endPass() end
 end
 
@@ -167,6 +203,10 @@ function DebrisContactTest:endPass()
     hits, damage, shards = hits - pass.hits, damage - pass.damage, shards - pass.shards
     Log.Info("DebrisContactTest: %s pass: %d hits (%d by shrapnel), %.2f damage, at most %d bodies, %.3f ms a frame",
         pass.name, hits, shards, damage, pass.bodies, cpuMs / math.max(pass.frames, 1))
+    Log.Info("DebrisContactTest: %s pass: %d frames, on average %.0f m/s, closest piece %s %.1f m beyond touching",
+        pass.name, pass.frames, pass.measured or 0, tostring(pass.closestPiece), pass.closest or -1)
+    Log.Info("DebrisContactTest: %s pass: the system saw the ship at %.0f m/s", pass.name,
+        DebrisContactSystem.seenSpeed or -1)
     self:check(hits > 0, "%s: pieces hit the ship (%d)", pass.name, hits)
     self:check(damage <= hits * cfg.impact.maxDamage + 1e-9, "%s: each hit's damage is within %.0f (%.2f in %d)",
         pass.name, cfg.impact.maxDamage, damage, hits)
