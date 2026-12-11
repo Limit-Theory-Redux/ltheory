@@ -57,7 +57,9 @@ local function turretMeshAt(look, form, albedo)
     local key = string.format("%s/%s/%.4f", look, form, albedo)
     local darkened = turretMeshes[key]
     if darkened then return darkened end
-    darkened = mesh:clone()
+    -- A copy of its own (`Mesh:clone` shares the mesh's data: darkening it would darken every turret).
+    darkened = Mesh.Create()
+    darkened:addMesh(mesh)
     HullMaterials.scaleAlbedo(darkened, albedo)
     turretMeshes[key] = darkened
     return darkened

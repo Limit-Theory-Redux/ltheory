@@ -140,6 +140,15 @@ function TurretLooksTest:checkLooks()
                 mesh:getIndexCount() / 3, -e[5], e[4] - e[3], lit)
         end
     end
+    -- A turret on a darker hull gets a darkened copy (`TurretLoadoutGenerator`): the shared look stays.
+    local shared = TurretLooks:mesh("laser", "industrial")
+    local before = shared:getVertex(0).uvx
+    local copy = Mesh.Create()
+    copy:addMesh(shared)
+    require("Shared.Helpers.HullMaterials").scaleAlbedo(copy, 0.5)
+    self:check(shared:getVertex(0).uvx == before and math.abs(copy:getVertex(0).uvx - before * 0.5) < 1e-6,
+        "a darkened copy leaves the shared look as it was (%.3f, the copy %.3f)", shared:getVertex(0).uvx,
+        copy:getVertex(0).uvx)
     Log.Info("ConstructsTurretLooksTest: %d meshes, %d triangles in all", #TurretLooks:looks() * #TurretLooks.FORMS,
         triangles)
 
