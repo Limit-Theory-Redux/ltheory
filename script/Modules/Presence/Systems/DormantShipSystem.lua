@@ -37,9 +37,14 @@ local STASHED = {
 ---unless it is fighting (`CombatAgent`), someone's target or ward, or gliding in or out of a port. It
 ---comes back where it is when the camera comes within `wakeRange`, or when a raider picks it as prey or
 ---an escort takes it as its ward (`wake`); its order then flies on from there. At most `maxPerCheck`
----ships go virtual a check (every `checkS`, its parts over several frames: `checkStep`). A virtual ship is stepped every `stepEvery` frames, by
----the time since its last step (in turn, by its id, so each frame steps a share of them): it is far
----from the camera and not drawn, so its moves need not be smooth. Runs at PreSim.
+---ships go virtual a check (every `checkS`, its parts over several frames: `checkStep`).
+---
+---A virtual ship moves along a **leg**: a straight line from where it was, at a velocity, from a start
+---time to an end time (`setLeg`), evaluated every frame, so it moves smoothly on the map and comes back
+---into the scene where the leg has it, at the leg's velocity. Its **decisions** (the order's goal, a
+---leader's or a patrol point's position, a fight) are taken every `decideEvery` frames, in turn by id
+---(each frame takes a share of them), and at once when its leg ends (an arrival is never late). Runs
+---at PreSim.
 ---@class DormantShipSystem
 local DormantShipSystem = Class("DormantShipSystem", function(self)
     self:registerVars()
@@ -57,9 +62,12 @@ function DormantShipSystem:registerVars()
     self.sleepsPerFrame = 25
     -- The check under way (`checkStep`), nil between checks.
     self.checking = nil
-    -- A virtual ship is stepped every this many frames, by the time since its last step.
-    self.stepEvery = 4
+    -- A virtual ship decides every this many frames (by the time since its last decision); it moves
+    -- along its leg every frame.
+    self.decideEvery = 16
     self.frame = 0
+    -- Game seconds since the system began: the legs' clock.
+    self.clock = 0
     -- A virtual ship's leg at no less than this (game units a second), when no estimate can be had.
     self.minSpeed = ScaleConfig:toGameUnits(500, "starSystem")
     -- A virtual follower closes on its target this much faster than the target moves.
@@ -101,21 +109,34 @@ function DormantShipSystem:onPreSim(e)
     self.profiler:start()
     local dt = e:deltaTime()
     local CombatAgent = require("Modules.Factions.Components").CombatAgent
-    local every = self.stepEvery
+    local every = self.decideEvery
     self.frame = self.frame + 1
-    local turn = self.frame % every
+    self.clock = self.clock + dt
+    local clock, turn = self.clock, self.frame % every
     local t = Engine:getTime()
     for ship, dormant in Registry:view(PresenceComponents.Dormant) do
-        local due = (dormant.stepDt or 0) + dt
-        if ship.id % every == turn then
-            dormant.stepDt = 0
+        -- Its leg, where it has it now (held at its end once it ends).
+        local t0 = dormant.t0
+        if t0 then
+            local s, tEnd = clock - t0, dormant.tEnd
+            if tEnd and clock >= tEnd then
+                s = tEnd - t0
+                dormant.legEnded = true
+            end
+            local pos = dormant.position
+            pos.x, pos.y, pos.z = dormant.lx + dormant.vx * s, dormant.ly + dormant.vy * s, dormant.lz + dormant.vz * s
+            dormant.body:setPos(pos)
+        end
+        local due = (dormant.decideDt or 0) + dt
+        if ship.id % every == turn or dormant.legEnded then
+            dormant.decideDt = 0
             self:move(ship, dormant, due)
             if ship:get(CombatAgent) then self:fight(ship, dormant, due) end
         else
-            dormant.stepDt = due
+            dormant.decideDt = due
         end
     end
-    SubscriberProfile:mark("dormant: step", t)
+    SubscriberProfile:mark("dormant: move and decide", t)
     self.untilCheck = self.untilCheck - dt
     if self.checking or self.untilCheck <= 0 then
         if not self.checking then self.untilCheck = self.checkS end
@@ -355,6 +376,7 @@ function DormantShipSystem:sleep(ship)
     end
     local p = body:getPos()
     dormant.position = Position(p.x, p.y, p.z)
+    dormant.body = body
     self.world:removeRigidBody(body)
     ship:add(dormant)
     self:anchor(ship, dormant)
@@ -420,9 +442,12 @@ function DormantShipSystem:legJumps(ship, length)
     return length > PlanFlight.driveMinLength(ConstructComponents.FlightProfile.ProfileOf(ship))
 end
 
--- A virtual ship's goal is worked out again after this long on its leg (seconds), and every step once
--- it is within `GOAL_NEAR_STEPS` steps of it: far out it only drifts with its target's orbit.
-local GOAL_REFRESH_S, GOAL_NEAR_STEPS = 1, 4
+-- A virtual ship's goal is worked out again after this long on its leg (seconds), and when its leg
+-- ends: far out it only drifts with its target's orbit.
+local GOAL_REFRESH_S = 1
+-- A leg's end within this many seconds of flight (at its speed) of the goal is an arrival: the goal
+-- drifts (a station's orbit) while the leg is flown toward where it was.
+local ARRIVE_S = 0.1
 -- Its body is turned to its heading only when that has turned by more than this (the cosine, about a
 -- degree): nobody sees a virtual ship, and a straight leg is one turn.
 local TURN_COS = 0.9998
@@ -436,6 +461,29 @@ local function setVelocity(dormant, x, y, z)
     else
         dormant.velocity = Vec3f(x, y, z)
     end
+end
+
+---Sets a virtual ship's leg: from `p` at velocity (vx, vy, vz), from now for `duration` seconds (for
+---good, with none), where it then stops (`legEnded`). Its velocity is the leg's.
+---@param dormant DormantComponent
+---@param p Position
+---@param duration number|nil
+function DormantShipSystem:setLeg(dormant, p, vx, vy, vz, duration)
+    dormant.lx, dormant.ly, dormant.lz = p.x, p.y, p.z
+    dormant.vx, dormant.vy, dormant.vz = vx, vy, vz
+    dormant.t0 = self.clock
+    dormant.tEnd = duration and self.clock + duration or nil
+    dormant.legEnded = false
+    local pos = dormant.position
+    pos.x, pos.y, pos.z = p.x, p.y, p.z
+    setVelocity(dormant, vx, vy, vz)
+end
+
+---Ends a virtual ship's leg where it is: it rests (no velocity) until a decision gives it another.
+---@param dormant DormantComponent
+local function clearLeg(dormant)
+    dormant.t0, dormant.tEnd, dormant.legEnded = nil, nil, false
+    dormant.velocity = nil
 end
 
 ---Turns a virtual ship's body to the unit heading (nx, ny, nz), if it has turned enough since the last.
@@ -453,14 +501,20 @@ local function face(dormant, body, nx, ny, nz)
     body:setRot(Quat.FromLook(f, Vec3f(0, 1, 0)))
 end
 
----Moves a virtual ship for `dt`: along its head order (a MoveTo) toward the order's goal, done on
----arrival; with no order, with the station it waits by.
+---Decides a virtual ship's leg: along its head order (a MoveTo) toward the order's goal, done on
+---arrival; along a Follow or Patrol (`moveAlong`); with no order, with the station it waits by.
 ---@param ship Entity
 ---@param dormant DormantComponent
----@param dt number
+---@param dt number Seconds since its last decision
 function DormantShipSystem:move(ship, dormant, dt)
-    local body = bodyOf(ship)
+    local body = dormant.body or bodyOf(ship)
     if not body then return end
+    dormant.body = body
+    -- With no leg, where its body is: a port or a mining run may have placed it.
+    if not dormant.t0 then
+        local q, pos = body:getPos(), dormant.position
+        pos.x, pos.y, pos.z = q.x, q.y, q.z
+    end
     local Nav = require("Modules.Navigation")
     local queue = ship:get(Nav.Components.OrderQueue)
     local headId = queue and queue:head()
@@ -471,32 +525,39 @@ function DormantShipSystem:move(ship, dormant, dt)
     if running and (order:get(Nav.Components.FollowOrder) or order:get(Nav.Components.PatrolOrder)) then
         self:endJump(ship, dormant, body)
         dormant.anchorId, dormant.offset = nil, nil
-        return self:moveAlong(ship, dormant, order, body, dt)
+        return self:moveAlong(ship, dormant, order, body)
     end
     if not (navOrder and spec) or order:get(Nav.Components.OrderStatus):hasEnded() then
         -- Its leg dropped without an arrival (the order cancelled): the drive's jump ends here.
         self:endJump(ship, dormant, body)
+        dormant.orderId, dormant.goal = nil, nil
         local station = dormant.anchorId and Registry:getEntityById(dormant.anchorId)
         local stationBody = station and bodyOf(station)
         if stationBody and dormant.offset then
-            local s, o = stationBody:getPos(), dormant.offset
-            dormant.position = Position(s.x + o.x, s.y + o.y, s.z + o.z)
+            -- With the station: where it is by it now, moving as it moves until the next decision.
+            local s, o, v = stationBody:getPos(), dormant.offset, stationBody:getVelocity()
+            self:setLeg(dormant, Position(s.x + o.x, s.y + o.y, s.z + o.z), v.x, v.y, v.z, nil)
             body:setPos(dormant.position)
-            dormant.velocity = stationBody:getVelocity()
-        elseif not dormant.anchorId and not require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) then
-            self:anchor(ship, dormant)
+        else
+            clearLeg(dormant)
+            if not dormant.anchorId and not require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) then
+                self:anchor(ship, dormant)
+            end
         end
         return
     end
     dormant.anchorId, dormant.offset = nil, nil
     local goal = dormant.goal
     dormant.goalAge = (dormant.goalAge or 0) + dt
-    if not goal or dormant.orderId ~= order.id or dormant.goalNear or dormant.goalAge >= GOAL_REFRESH_S then
+    if not goal or dormant.orderId ~= order.id or dormant.legEnded or dormant.goalAge >= GOAL_REFRESH_S then
         goal = require("Shared.Helpers.OrderHandlers")[Enums.NavOrderKind.MoveTo].goal(spec, ship)
         dormant.goal, dormant.goalAge = goal, 0
     end
-    if not goal then return end
-    local p, t = body:getPos(), goal.targetPos
+    if not goal then
+        clearLeg(dormant)
+        return
+    end
+    local p, t = dormant.position, goal.targetPos
     local dx, dy, dz = t.x - p.x, t.y - p.y, t.z - p.z
     local d = math.sqrt(dx * dx + dy * dy + dz * dz)
     local left = d - (goal.safeRange or 0)
@@ -514,13 +575,13 @@ function DormantShipSystem:move(ship, dormant, dt)
             JumpEvents:report(JumpEvents.Depart, ship, p, Vec3f(nx, ny, nz), true)
         end
     end
-    local step = dormant.speed * dt
-    dormant.goalNear = left <= GOAL_NEAR_STEPS * step + (goal.arrivalRadius or 0)
-    if left <= step + (goal.arrivalRadius or 0) then
+    local speed = dormant.speed
+    if left <= speed * ARRIVE_S + (goal.arrivalRadius or 0) then
         local stop = math.max(0, d - math.max(left, 0))
         dormant.position = Position(t.x - nx * stop, t.y - ny * stop, t.z - nz * stop)
         body:setPos(dormant.position)
-        dormant.orderId, dormant.velocity, dormant.goal, dormant.goalNear = nil, nil, nil, nil
+        clearLeg(dormant)
+        dormant.orderId, dormant.goal = nil, nil
         if dormant.jumped then
             dormant.jumped = false
             JumpEvents:report(JumpEvents.Arrive, ship, dormant.position, Vec3f(nx, ny, nz), true)
@@ -528,34 +589,37 @@ function DormantShipSystem:move(ship, dormant, dt)
         Nav.complete(order)
         return
     end
-    dormant.position = Position(p.x + nx * step, p.y + ny * step, p.z + nz * step)
-    body:setPos(dormant.position)
-    setVelocity(dormant, nx * dormant.speed, ny * dormant.speed, nz * dormant.speed)
+    self:setLeg(dormant, p, nx * speed, ny * speed, nz * speed, left / speed)
     if d > 1e-9 then face(dormant, body, nx, ny, nz) end
 end
 
----Moves a virtual ship along a Follow order (toward its leader, `followGap` short of it, closing at
----`chaseFactor` times the leader's speed or at its own leg speed, whichever is more) or a Patrol
----order (through its points in turn, at its leg speed). Neither ends by itself.
+---Decides a virtual ship's leg along a Follow order (toward its leader, `followGap` short of it,
+---closing at `chaseFactor` times the leader's speed or at its own leg speed, whichever is more) or a
+---Patrol order (through its points in turn, at its leg speed). Neither ends by itself.
 ---@param ship Entity
 ---@param dormant DormantComponent
 ---@param order Entity
 ---@param body RigidBody
----@param dt number
-function DormantShipSystem:moveAlong(ship, dormant, order, body, dt)
+function DormantShipSystem:moveAlong(ship, dormant, order, body)
     local Nav = require("Modules.Navigation")
     local follow, patrol = order:get(Nav.Components.FollowOrder), order:get(Nav.Components.PatrolOrder)
-    local p, goal, stop, leader = body:getPos(), nil, 0, nil
+    local p, goal, stop, leader = dormant.position, nil, 0, nil
     if follow then
         leader = Registry:getEntityById(follow:getLeaderEntityId())
         local leaderBody = leader and bodyOf(leader)
-        if not leaderBody then return end
+        if not leaderBody then
+            clearLeg(dormant)
+            return
+        end
         goal, stop = leaderBody:getPos(), self.followGap
     else
         local points = patrol:getPoints()
         local index = patrol:getIndex()
         goal = points[index]
-        if not goal then return end
+        if not goal then
+            clearLeg(dormant)
+            return
+        end
     end
     local dx, dy, dz = goal.x - p.x, goal.y - p.y, goal.z - p.z
     local d = math.sqrt(dx * dx + dy * dy + dz * dz)
@@ -567,31 +631,24 @@ function DormantShipSystem:moveAlong(ship, dormant, order, body, dt)
     local speed = dormant.speed
     local leaderVirtual = leader and leader:get(PresenceComponents.Dormant)
     if leaderVirtual and leaderVirtual.speed then speed = math.max(speed, leaderVirtual.speed * self.chaseFactor) end
-    local step = speed * dt
-    if d - stop <= step then
+    if d - stop <= speed * ARRIVE_S then
         if patrol then
             -- As the order handler takes a patrol on (`OrderHandlers`): the next point, round to the
             -- first for a loop; done at the last point of one that doesn't loop.
             local points = patrol:getPoints()
             if patrol:getIndex() >= #points and not patrol:isLoop() then
-                dormant.legKey, dormant.velocity = nil, nil
+                dormant.legKey = nil
+                clearLeg(dormant)
                 Nav.complete(order)
                 return
             end
             patrol:setIndex(patrol:getIndex() % #points + 1)
         end
-        if d > stop and d > 1e-9 then
-            local k = (d - stop) / d
-            dormant.position = Position(p.x + dx * k, p.y + dy * k, p.z + dz * k)
-            body:setPos(dormant.position)
-        end
-        dormant.velocity = nil
+        clearLeg(dormant)
         return
     end
     local nx, ny, nz = dx / d, dy / d, dz / d
-    dormant.position = Position(p.x + nx * step, p.y + ny * step, p.z + nz * step)
-    body:setPos(dormant.position)
-    setVelocity(dormant, nx * speed, ny * speed, nz * speed)
+    self:setLeg(dormant, p, nx * speed, ny * speed, nz * speed, (d - stop) / speed)
     face(dormant, body, nx, ny, nz)
 end
 
