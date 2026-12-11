@@ -249,6 +249,25 @@ function FarAssets:risk(system, record, dt, now)
     end
 end
 
+---The name of the galaxy's system `id`, from the history (or its number).
+---@param id integer
+---@return string
+function FarAssets:systemName(id)
+    local genesis = require("Modules.History").Genesis.last
+    local system = genesis and genesis.model and genesis.model.systems[id]
+    return system and system.name or ("System " .. tostring(id))
+end
+
+---How many ships and stations the player has away, in how many systems.
+---@return integer ships, integer stations, integer systems
+function FarAssets:counts()
+    local ships, stations, systems = 0, 0, 0
+    for _, r in pairs(self.bySystem) do
+        ships, stations, systems = ships + r.ships - (r.lost or 0), stations + r.stations, systems + 1
+    end
+    return ships, stations, systems
+end
+
 ---The losses the player has not been told of, taken off the list.
 ---@return { name: string, system: integer, at: number }[]
 function FarAssets:takeLosses()
@@ -350,11 +369,12 @@ function FarAssets:enter(systemId)
 end
 
 ---What the player has in each system they are not in, for their lists.
----@return { system: integer, ships: integer, stations: integer, names: string[], rate: number, earned: number }[]
+---@return { system: integer, name: string, ships: integer, stations: integer, names: string[], rate: number, earned: number, lost: integer }[]
 function FarAssets:summary()
     local out = {}
     for system, r in pairs(self.bySystem) do
-        out[#out + 1] = { system = system, ships = r.ships - (r.lost or 0), stations = r.stations, names = r.names,
+        out[#out + 1] = { system = system, name = self:systemName(system), ships = r.ships - (r.lost or 0),
+            stations = r.stations, names = r.names,
             rate = r.rate or 0, earned = r.earned or 0, lost = r.lost or 0 }
     end
     table.sort(out, function(a, b) return a.system < b.system end)

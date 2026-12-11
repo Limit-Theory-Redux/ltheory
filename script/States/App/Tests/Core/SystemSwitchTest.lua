@@ -251,9 +251,13 @@ function SystemSwitchTest:checkFleet()
         for _, row in ipairs(PlayerFleet:ships()) do
             if row.name == f.doomed then gone = false end
         end
+        -- Told on the flight HUD (`AssetsRenderSystem`), which takes the losses, or still waiting for it.
         local told = false
-        for _, loss in ipairs(FarAssets:takeLosses()) do
+        for _, loss in ipairs(FarAssets.losses) do
             if loss.name == f.doomed and loss.system == self.home then told = true end
+        end
+        for _, alert in ipairs(require('Modules.UI.Systems.AssetsRenderSystem').alerts) do
+            if alert.text:find(f.doomed:upper(), 1, true) then told = true end
         end
         self:check(gone and told, "the ship lost away is gone, and the player was told (%s, %s)", tostring(gone), tostring(told))
     end

@@ -2,13 +2,15 @@ local DrawEx = require("UI.DrawEx")
 local MapStyle = require("Modules.Map.MapStyle")
 local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
+local FarAssets = require("Modules.Player.Managers.FarAssets")
 
 -- The map's Assets panel (doc/script/map.md), at its left under the Missions panel: closed, a button
 -- with the count of the player's assets; open (the button; its cross closes it), every ship and station
 -- the player owns in the system with its hull, what it does and how far it is. A click on a name
 -- selects it on the map and flies the view to it; a fleet ship's row has its standing orders as
 -- toggles (`PlayerAssets.ordersFor`), and every row but the player's own ship a button that sends the
--- autopilot there. Drawn immediately in the docked screens' style; its buttons go into the overlay's
+-- autopilot there. Under them, what the player has in other systems (`FarAssets`): a row a system
+-- with its ships and stations, what they make and what was lost there. Drawn immediately in the docked screens' style; its buttons go into the overlay's
 -- (`MapOverlay`) list, which the map's input reads.
 
 local MapAssets = {}
@@ -16,6 +18,47 @@ local MapAssets = {}
 local C, F = MapStyle.Color, MapStyle.Font
 
 local MAX_ROWS = 7
+local MAX_FAR = 4
+
+---A rate of credits a second as credits a minute, signed.
+---@param rate number
+---@return string
+local function perMinute(rate)
+    return string.format("%s%.0f CR/MIN", rate >= 0 and "+" or "", rate * 60)
+end
+
+---The rows of the other systems, from `y`: each system's name, its ships and stations, its rate and
+---what it made and lost since the player left. With `measure` only the height.
+---@param far table[] `FarAssets:summary()`
+local function drawFar(far, x, y, w, k, measure)
+    if #far == 0 then return 0 end
+    local n = math.min(#far, MAX_FAR)
+    local rowH = 40 * k
+    local hgt = 24 * k + n * rowH + (#far > n and 18 * k or 0)
+    if measure then return hgt end
+    DrawEx.SimpleRect(x, y + 4 * k, w, 1, MapStyle.color(C.Line3))
+    MapStyle.text("ELSEWHERE", 10, x, y + 8 * k, w, 14 * k, C.UpInk, 1, F.Semibold)
+    local ly = y + 24 * k
+    for i = 1, n do
+        local r = far[i]
+        local what = {}
+        if r.ships > 0 then what[#what + 1] = string.format("%d ship%s", r.ships, r.ships == 1 and "" or "s") end
+        if r.stations > 0 then what[#what + 1] = string.format("%d station%s", r.stations, r.stations == 1 and "" or "s") end
+        if #what == 0 then what[1] = "nothing left" end
+        MapStyle.text(r.name, 13, x + 10 * k, ly, w - 110 * k, 17 * k, C.Ink, 1, F.Medium)
+        MapStyle.text(perMinute(r.rate), 11, x, ly, w, 17 * k, r.rate >= 0 and C.UpInk or C.DownInk, 1, F.Number, 1)
+        local line = string.format("%s · made %.0f cr", table.concat(what, ", "), r.earned)
+        MapStyle.text(line, 11, x + 10 * k, ly + 17 * k, w - 10 * k, 15 * k, C.Ink3, 1, F.Regular)
+        if r.lost > 0 then
+            MapStyle.text(string.format("%d LOST", r.lost), 11, x, ly + 17 * k, w, 15 * k, C.DownInk, 1, F.Number, 1)
+        end
+        ly = ly + rowH
+    end
+    if #far > n then
+        MapStyle.text(string.format("+ %d more systems", #far - n), 11, x + 10 * k, ly, w, 16 * k, C.Ink3, 1, F.Italic)
+    end
+    return hgt
+end
 
 local function over(x, y, w, h)
     local mp = Input:mouse():position()
@@ -54,17 +97,23 @@ end
 function MapAssets.draw(overlay, x, y, w, measure)
     local view, k = overlay.view, MapStyle.scale
     local rows = PlayerAssets:list()
+    local far = FarAssets:summary()
+    local farShips, farStations = FarAssets:counts()
     if not overlay.assetsOpen then
         local bh = math.floor(30 * k)
         if measure then return bh end
         DrawEx.SimpleRect(x, y, w * 0.6, bh, MapStyle.color(C.Void, 0.75))
-        button(overlay, x, y, w * 0.6, bh, string.format("ASSETS  %d", math.max(#rows - 1, 0)), MapStyle.Button.Plain,
+        button(overlay, x, y, w * 0.6, bh, string.format("ASSETS  %d", math.max(#rows - 1, 0) + farShips + farStations),
+            MapStyle.Button.Plain,
             function() MapAssets.setOpen(overlay, true) end)
         return bh
     end
     local n = math.min(#rows, MAX_ROWS)
     local rowH = 66 * k
-    local hgt = 40 * k + math.max(n, 1) * rowH + (#rows > n and 18 * k or 0) + (#rows <= 1 and 24 * k or 0) + 8 * k
+    local alone = #rows <= 1 and #far == 0
+    local ix, iw = x + 14 * k, w - 28 * k
+    local farH = drawFar(far, ix, 0, iw, k, true)
+    local hgt = 40 * k + math.max(n, 1) * rowH + (#rows > n and 18 * k or 0) + (alone and 24 * k or 0) + farH + 8 * k
     if measure then return hgt end
 
     MapStyle.panel(x, y, w, hgt, 0.92)
@@ -77,7 +126,6 @@ function MapAssets.draw(overlay, x, y, w, measure)
     MapStyle.close(cx, cy, s)
     overlay.ui.buttons[#overlay.ui.buttons + 1] = { x = cx, y = cy, w = s, h = s, close = "assets",
         action = function() MapAssets.setOpen(overlay, false) end }
-    local ix, iw = x + 14 * k, w - 28 * k
     local selected = view:selectedEntity()
     for i = 1, n do
         local row = rows[i]
@@ -120,10 +168,13 @@ function MapAssets.draw(overlay, x, y, w, measure)
     if #rows > n then
         MapStyle.text(string.format("+ %d more", #rows - n), 11, ix + 10 * k, ly, iw, 16 * k, C.Ink3, 1, F.Italic)
     end
-    if #rows <= 1 then
+    if #rows > n then ly = ly + 18 * k end
+    if alone then
         MapStyle.text("Only the ship you fly. A shipyard sells haulers, miners and fighters.", 12, ix, ly, iw,
             rowH * 0.5, C.Ink3, 1, F.Italic)
     end
+    if #rows <= 1 then ly = ly + (alone and 24 * k or 0) end
+    drawFar(far, ix, ly, iw, k)
     return hgt
 end
 

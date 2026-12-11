@@ -4,16 +4,24 @@ local MapStyle = require("Modules.Map.MapStyle")
 local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
+local FarAssets = require("Modules.Player.Managers.FarAssets")
 
 -- Design: doc/script/player.md
 
 ---The player's assets over the flight view, immediately (Imm), in the docked screens' style
 ---(`MapStyle`): a compact panel at the right, under the mission tracker, while the player owns
 ---anything beside the ship they fly. One row a ship or station: its hull as a bar, its name, how far
----it is, and what it does under its standing orders. The panel reads only; the map's Assets panel
----(`MapAssets`, the Assets key) manages them.
+---it is, and what it does under its standing orders. Under them, a line for what the player has in
+---other systems (`FarAssets`), and for `alertS` seconds a line for each ship lost there. The panel
+---reads only; the map's Assets panel (`MapAssets`, the Assets key) manages them.
 ---@class AssetsRenderSystem
-local AssetsRenderSystem = Class("AssetsRenderSystem", function(self) end)
+---@field alerts { text: string, untilT: number }[] Losses being shown
+local AssetsRenderSystem = Class("AssetsRenderSystem", function(self)
+    self.alerts = {}
+end)
+
+-- Seconds a far ship's loss is shown.
+AssetsRenderSystem.alertS = 12
 
 local C, F = MapStyle.Color, MapStyle.Font
 
@@ -41,7 +49,7 @@ function AssetsRenderSystem.distanceText(distance)
 end
 
 ---Draws the panel on a `w` x `h` screen, its top at `top` design pixels (under the mission tracker).
----Nothing while the player owns nothing beside their ship.
+---Nothing while the player owns nothing beside their ship and nothing is lost.
 ---Returns its box in window pixels (nil when there is none).
 ---@param w number
 ---@param h number
@@ -60,13 +68,25 @@ function AssetsRenderSystem:drawHud(w, h, top)
             if row.kind == "station" then stations = stations + 1 else ships = ships + 1 end
         end
     end
-    if #others == 0 then return end
+    -- The losses away, shown a while.
+    local now = Engine:getTime()
+    for _, loss in ipairs(FarAssets:takeLosses()) do
+        self.alerts[#self.alerts + 1] = { text = string.format("%s LOST IN %s", loss.name:upper(),
+            FarAssets:systemName(loss.system):upper()), untilT = now + self.alertS }
+    end
+    for i = #self.alerts, 1, -1 do
+        if self.alerts[i].untilT <= now then table.remove(self.alerts, i) end
+    end
+    local farShips, farStations, farSystems = FarAssets:counts()
+    local away = farShips + farStations > 0
+    if #others == 0 and not away and #self.alerts == 0 then return end
     MapStyle.setWindow(w, h)
     local k = MapStyle.scale
     local n = math.min(#others, MAX_ROWS)
     local pw, rowH = math.floor(300 * k), 36 * k
     local more = #others > n and 16 * k or 0
-    local ph = 30 * k + n * rowH + more + 22 * k
+    local extra = (away and 18 * k or 0) + #self.alerts * 16 * k
+    local ph = 30 * k + n * rowH + more + extra + 22 * k
     local x, y = w - pw - math.floor(24 * k), math.floor((top or 250) * k)
     MapStyle.panel(x, y, pw, ph, 0.8)
     DrawEx.SimpleRect(x + 1, y + 14 * k, 2, ph - 28 * k, MapStyle.color(C.UpInk))
@@ -94,6 +114,19 @@ function AssetsRenderSystem:drawHud(w, h, top)
     end
     if more > 0 then
         MapStyle.text(string.format("+ %d more", #others - n), 11, ix + 10 * k, ly, iw, 14 * k, C.Ink3, 1, F.Italic)
+        ly = ly + more
+    end
+    if away then
+        local what = {}
+        if farShips > 0 then what[#what + 1] = string.format("%d SHIP%s", farShips, farShips == 1 and "" or "S") end
+        if farStations > 0 then what[#what + 1] = string.format("%d STATION%s", farStations, farStations == 1 and "" or "S") end
+        MapStyle.text(string.format("ELSEWHERE  %s IN %d SYSTEM%s", table.concat(what, " · "), farSystems,
+            farSystems == 1 and "" or "S"), 10, ix, ly + 2 * k, iw, 14 * k, C.Ink2, 1, F.Number)
+        ly = ly + 18 * k
+    end
+    for _, alert in ipairs(self.alerts) do
+        MapStyle.text(alert.text, 10, ix, ly, iw, 14 * k, C.DownInk, 1, F.Semibold)
+        ly = ly + 16 * k
     end
     MapStyle.text(ControlsHelp.keysOf(GeneralActions.Assets) .. "  MANAGE", 10, ix, y + ph - 20 * k, iw, 14 * k,
         C.Ink3, 1, F.Number, 1)
