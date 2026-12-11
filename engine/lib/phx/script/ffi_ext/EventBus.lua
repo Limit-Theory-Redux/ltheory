@@ -29,7 +29,12 @@ function onDef_EventBus_t(t, mt)
         if EventTunnelOwners and type(ctxTable) == "table" then EventTunnelOwners[tunnelId] = ctxTable end
         -- Who listens, for the subscriber profile (`Shared/Tools/SubscriberProfile.lua`).
         local who = ctxTable and type(ctxTable) or "-"
-        if who == "table" then who = rawget(ctxTable, "__name") or (getmetatable(ctxTable) and getmetatable(ctxTable).__name) or "App" end
+        if who == "table" then who = rawget(ctxTable, "__name") or (getmetatable(ctxTable) and getmetatable(ctxTable).__name) end
+        if who == nil or who == "-" then
+            -- No class to name it by: the callback's file and line.
+            local info = debug.getinfo(callback, "S")
+            who = info and info.short_src and ((info.short_src:match("([^/]+)%.lua$") or info.short_src) .. "@" .. info.linedefined) or "App"
+        end
         EventTunnelNames[tunnelId] = string.format("%s:%s", tostring(who), tostring(event))
         return tunnelId
     end

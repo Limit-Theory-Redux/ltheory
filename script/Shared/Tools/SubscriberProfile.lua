@@ -12,13 +12,22 @@ local SubscriberProfile = Class("SubscriberProfile", function(self)
 end)
 
 local REPORT_S = 5
-local TOP = 22
+local TOP = 40
 -- How long a single call takes before it is logged as a hitch (seconds).
 local SPIKE_S = 0.05
+-- A section past the top that ran this long at once (ms) is listed too.
+local SPIKE_SECTION_MS = 1
 
 local spent, frames, since = {}, 0, nil
--- Named sections inside a subscriber (`mark`), reported apart.
-local sections = {}
+-- KB each subscriber allocated: the collector is stopped and stepped once a frame (`Application`), so
+-- the heap's growth over a call is what the call allocated (the collector's own step shows negative).
+local allocated = {}
+-- Named counts a frame (`count`), reported as averages.
+local counts = {}
+local count = collectgarbage
+-- Named sections inside a subscriber (`mark`), reported apart, with the longest single mark of each (a
+-- part that runs once a second shows its cost there, not in the average).
+local sections, worst = {}, {}
 
 ---A subscriber's name: its context's class and its event's (`Event`), "App:PostRender".
 ---@param tunnelId integer
@@ -37,9 +46,11 @@ end
 ---@param tunnelId integer
 ---@param tunnel function
 function SubscriberProfile:call(tunnelId, tunnel, ...)
+    local kb = count("count")
     local start = Engine:getTime()
     tunnel(...)
     local took = Engine:getTime() - start
+    allocated[tunnelId] = (allocated[tunnelId] or 0) + (count("count") - kb)
     spent[tunnelId] = (spent[tunnelId] or 0) + took
     -- A single call that takes a frame's worth or more is a hitch: named when it happens.
     if took >= SPIKE_S then
@@ -53,7 +64,18 @@ end
 ---@param t0 number
 function SubscriberProfile:mark(name, t0)
     if not self.enabled then return end
-    sections[name] = (sections[name] or 0) + (Engine:getTime() - t0)
+    local took = Engine:getTime() - t0
+    sections[name] = (sections[name] or 0) + took
+    if took > (worst[name] or 0) then worst[name] = took end
+end
+
+---Adds `n` to the named count of this frame (things drawn, ships stepped), reported as an average a
+---frame; nothing while disabled.
+---@param name string
+---@param n number
+function SubscriberProfile:count(name, n)
+    if not self.enabled then return end
+    counts[name] = (counts[name] or 0) + n
 end
 
 ---Counts a frame, and logs the report when it is due.
@@ -66,18 +88,34 @@ function SubscriberProfile:frame()
     local list, total = {}, 0
     -- Sections are parts of subscribers' time: listed, not added to the total.
     for name, seconds in pairs(sections) do
-        list[#list + 1] = { name = "  section " .. name, ms = seconds * 1000 / frames }
+        list[#list + 1] = { name = "  section " .. name, ms = seconds * 1000 / frames, worst = worst[name] * 1000 }
     end
     for id, seconds in pairs(spent) do
-        list[#list + 1] = { name = nameOf(id), ms = seconds * 1000 / frames }
+        list[#list + 1] = { name = nameOf(id), ms = seconds * 1000 / frames, kb = (allocated[id] or 0) / frames }
         total = total + seconds
     end
     table.sort(list, function(a, b) return a.ms > b.ms end)
     Log.Info("SubscriberProfile: %.2f ms a frame in subscribers over %d frames (wall time)", total * 1000 / frames, frames)
-    for i = 1, math.min(TOP, #list) do
-        Log.Info("SubscriberProfile: %7.3f ms  %s", list[i].ms, list[i].name)
+    local names = {}
+    for name in pairs(counts) do names[#names + 1] = name end
+    table.sort(names)
+    for _, name in ipairs(names) do
+        Log.Info("SubscriberProfile: %9.1f  count %s", counts[name] / frames, name)
     end
-    spent, sections, frames, since = {}, {}, 0, now
+    for i = 1, #list do
+        -- The costliest, and any section with a long single run (a spike in a cheap average).
+        if i > TOP and not (list[i].worst and list[i].worst >= SPIKE_SECTION_MS) then goto next end
+        local kb = list[i].kb
+        if kb then
+            Log.Info("SubscriberProfile: %7.3f ms  %s (%.1f KB allocated)", list[i].ms, list[i].name, kb)
+        elseif list[i].worst then
+            Log.Info("SubscriberProfile: %7.3f ms  %s (at most %.1f ms at once)", list[i].ms, list[i].name, list[i].worst)
+        else
+            Log.Info("SubscriberProfile: %7.3f ms  %s", list[i].ms, list[i].name)
+        end
+        ::next::
+    end
+    spent, sections, worst, allocated, counts, frames, since = {}, {}, {}, {}, {}, 0, now
 end
 
 return SubscriberProfile()
