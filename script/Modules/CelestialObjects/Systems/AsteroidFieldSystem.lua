@@ -19,9 +19,10 @@ local Economy             = require("Modules.Economy.Components")
 ---@class AsteroidFieldSystem
 local AsteroidFieldSystem = {}
 
-local SPAWN_RADIUS    = 50000    -- Spawn entities within this distance
-local DESPAWN_RADIUS  = 80000    -- Remove beyond this (wide hysteresis)
-local TRIMESH_RADIUS  = 1000     -- Upgrade to trimesh collider within this distance
+-- A rock becomes an entity when its surface is within SPAWN_RADIUS of the player (beyond the
+-- pick range, `Config.game.playerAim.pickRangeM`), and leaves the scene past DESPAWN_RADIUS.
+local SPAWN_RADIUS    = ScaleConfig:toGameUnits(50e3, "starSystem")
+local DESPAWN_RADIUS  = ScaleConfig:toGameUnits(80e3, "starSystem")
 local MAX_SPAWNED_TOTAL = 100    -- Max concurrent spawned entities ACROSS ALL belts/rings
 local MAX_SPAWN_PER_UPDATE = 5   -- Max new entities to spawn per update
 local UPDATE_INTERVAL = 1.0      -- Seconds between spawn checks

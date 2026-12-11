@@ -77,13 +77,15 @@ local function body(entity)
     return entity:get(PhysicsComponents.RigidBody):getRigidBody()
 end
 
----The rocks with ore, nearest the player's ship first.
+---The ore field's rocks with ore, nearest the player's ship first: not a belt's (`RingOreTest`'s),
+---which leave the scene as the ship moves off.
 function PlayerMiningTest:oreRocks()
     local p = body(self.playerShip):getPos()
     local rocks = {}
     for rock in Registry:view(CelestialComponents.Asteroid) do
         local q, rb = rock:get(Economy.Quantity), rock:get(PhysicsComponents.RigidBody)
-        if q and q:getQuantity() > 0 and rock:get(Economy.Yield) and rb and rb:getRigidBody() then
+        if q and q:getQuantity() > 0 and rock:get(Economy.Yield) and rb and rb:getRigidBody()
+            and not rock:get(CelestialComponents.FieldRock) then
             rocks[#rocks + 1] = { rock = rock, d = p:distance(rb:getRigidBody():getPos()) }
         end
     end
