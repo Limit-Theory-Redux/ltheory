@@ -294,13 +294,51 @@ In order; each step is measured with the logs above, by its frame-time spread.
    staggered, or under the scheduler's budget; each captain's ship cached instead of looked up
    every frame; no per-order tables built every frame.
 6. **Coarse fights** for fights not seen up close: formula hits per weapon cycle from the same
-   definitions, checked against detailed fights (rule 5).
+   definitions, checked against detailed fights (rule 5). Done for virtual ships
+   (`DormantShipSystem:fight`, calibrated with `Testbeds/Battle`'s twin).
 7. **GPU culling**, for thousands of ships on screen in the RTS view, if CPU culling (step 3) is
    measured short: a compute pass writing indirect draws, with a GPU-chosen draw count where the
    adapter has it (DX12, Vulkan) and one indirect draw per bucket where it doesn't (Metal).
 8. **The history at any step**: every process steps by fractions of a year and gives the same
    history at any step, quiet systems wait on their next event, the model runs on a worker, and its
    fleets, battles and trade are checked against live systems (the rules of both tiers, above).
+   The design, built in this order:
+   - **The check first.** `Strategy/StrategyModelTest` (`stepping`) runs one start on by a year, a
+     tick (1/48 year) and a tenth of a tick, and compares the histories: the share of systems with
+     the same owner, and the factions, stations, fleets, people, treasuries, wars and events
+     (`LTHEORY_STRATEGY_STEP_YEARS` sets the span, `LTHEORY_STRATEGY_STEP_ENFORCE=1` holds them to
+     the tolerance).
+   - **Chance as hazard.** A chance event (a colony, a foothold, a secession, a branch, a plague, a
+     ruler's death or murder) draws against `chance × years` each step today, so the random numbers
+     are spent by the step count and two step sizes part ways at the first draw. Instead, each subject
+     (a faction, a ruler, the galaxy for plagues) keeps a hazard sum and a threshold drawn from a
+     random stream of its own (the model's seed, the subject, the kind of event): a step adds the
+     event's rate times its years to the sum, and the event happens when the sum passes the
+     threshold, which is then drawn again. The same seed gives the same events at any step, within
+     the step; what an event picks at random (a name, a system) comes from the same stream.
+   - **Rates in closed form.** Every amount that changes over time (earnings and tax, people,
+     research, fleets' upkeep and losses, tension and weariness, a battle's losses and takes, the
+     market) changes by its rate times the step, in the closed form where there is one (a growth
+     toward a target by `1 - exp(-k·dt)`, a decay by `exp(-k·dt)`), so two half steps come to one
+     whole step when nothing else changes.
+   - **Thresholds where they are crossed.** A decision that follows from an amount passing a line (a
+     war at `warAt`, a treaty at `peaceAt`, an era at its research, a collapse after `collapseYears`
+     broke, a station once the treasury pays for it, a system changing hands) is checked after every
+     step: a fine step finds it within the step, a year's step at the year's end.
+   - **The live history steps every process every tick**, not the rest a whole year once one is
+     due, so a war breaks out and a battle moves in the tick it happens, and the live system's
+     directives come a few at a time. The genesis keeps stepping by years, its budget.
+   - **On a worker.** The model lives on a worker (`TaskQueue`): a tick sends the folded signals and
+     the live holdings and gets back the directives and a digest for the map and the chronicle; a
+     save asks the worker for the model.
+   - **Quiet systems wait**: a system with no war in or next to it, its people and market settled,
+     is left out of the per-system loops and stepped over its whole wait when something reaches it
+     (its own clock); only once the tick's cost at thousands of systems asks for it.
+   - **The player's assets far away** keep their identity in the coarse tier: each a record (hull,
+     system, cargo, orders), not a share of a holding. Orders (fly to a system, trade between two,
+     mine, patrol, guard) run by the coarse rules: travel by the links' lengths at its speed, trade by
+     the market, losses by the conflict rules where it is. With a data-link delay, an order reaches
+     the asset, and its report the player, after the distance's delay.
 9. **Slowing simulation time evenly**, only if a fight is ever past the budget with all of the above.
 10. **Fights in batches**: projectiles and turret aiming stepped in Rust over arrays (positions,
     velocities, lifetimes; each turret's lead and slew), with Lua told of hits and kills as events,

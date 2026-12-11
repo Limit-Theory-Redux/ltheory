@@ -41,6 +41,8 @@ Every turning point goes into the model's chronicle.
 A process may be **continuous** (`continuous = true`): it can step any span of years, not only a
 whole one. The live history steps those every tick and the rest a year at a time;
 `CivModel:run(years, step, skipContinuous)` leaves them out for a caller that steps them itself.
+Making every process give the same history at any step is under way ([scale.md](scale.md), step 8);
+`Strategy/StrategyModelTest` compares the same start stepped by a year, a tick and a tenth of a tick.
 
 ### The market
 
