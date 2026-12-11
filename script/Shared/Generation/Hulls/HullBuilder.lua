@@ -23,6 +23,13 @@ local MIRROR_TOLERANCE = 0.002
 local CLEAR_OVER = 0.1
 
 ---True when `n` {x, y, z} is a facing: near unit length, a number.
+-- Lets the frame go on in a long build (`FrameScheduler:checkpoint`, in a task on the main thread);
+-- nothing on a hull worker, where the scheduler isn't loaded.
+local function checkpoint()
+    local scheduler = package.loaded["Shared.Tools.FrameScheduler"]
+    if scheduler then scheduler:checkpoint() end
+end
+
 local function unitLength(n)
     local l = n[1] * n[1] + n[2] * n[2] + n[3] * n[3]
     return l > 0.25 and l < 4
@@ -39,6 +46,8 @@ end
 ---@field sockets table[]
 ---@overload fun(self: HullBuilder): HullBuilder class internal
 ---@overload fun(): HullBuilder class external
+-- `snap`'s grid of the faces: about this many faces a cube, and at most this many cubes along a side.
+local GRID_FACES, GRID_MOST = 8, 48
 local HullBuilder = Class("HullBuilder", function(self)
     self.vertices = {}
     self.tris = {}
@@ -328,6 +337,7 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
             -- As far apart as mount discovery keeps mounts (twice a footprint, 0.05 of the hull's radius).
             local spacing = math.max(lift * SPACING_FOOTPRINTS, SPACING * radius)
             local function view(p, n)
+                checkpoint()
                 local sAt, sNormal = snapAt(socket, p, n)
                 local x = math.abs((p[1] - cx) * s)
                 local pAt, pNormal = self:snap(-x, (p[2] - cy) * s, (p[3] - cz) * s, { -math.abs(n[1]), n[2], n[3] },
@@ -499,7 +509,8 @@ end
 
 ---The hull's triangles in finished coordinates (centred on `cx, cy, cz`, scaled by `s`), for `snap`:
 ---flat arrays of their corners (9 numbers each), unit normals (3 each; none for a sliver: mount
----discovery skips triangles of under 1e-6, twice their area) and tags. Made once a finish.
+---discovery skips triangles of under 1e-6, twice their area), the spheres round them (their middles,
+---3 each, and radii) and tags. Made once a finish.
 function HullBuilder:finishedFaces(cx, cy, cz, s)
     local faces = self.faces
     if faces and faces.cx == cx and faces.cy == cy and faces.cz == cz and faces.s == s
@@ -508,6 +519,7 @@ function HullBuilder:finishedFaces(cx, cy, cz, s)
         return faces
     end
     local corners, normals, tags, vs = {}, {}, {}, self.vertices
+    local middles, radii = {}, {}
     for i, t in ipairs(self.tris) do
         local a, b, c = vs[t[1] + 1], vs[t[2] + 1], vs[t[3] + 1]
         local ax, ay, az = (a[1] - cx) * s, (a[2] - cy) * s, (a[3] - cz) * s
@@ -528,8 +540,15 @@ function HullBuilder:finishedFaces(cx, cy, cz, s)
             normals[n + 1], normals[n + 2], normals[n + 3] = 0, 0, 0
         end
         tags[i] = a[5]
+        local mx, my, mz = (ax + bx + qx) / 3, (ay + by + qy) / 3, (az + bz + qz) / 3
+        middles[n + 1], middles[n + 2], middles[n + 3] = mx, my, mz
+        radii[i] = math.sqrt(math.max(
+            (ax - mx) ^ 2 + (ay - my) ^ 2 + (az - mz) ^ 2,
+            (bx - mx) ^ 2 + (by - my) ^ 2 + (bz - mz) ^ 2,
+            (qx - mx) ^ 2 + (qy - my) ^ 2 + (qz - mz) ^ 2))
     end
-    faces = { cx = cx, cy = cy, cz = cz, s = s, count = #self.tris, corners = corners, normals = normals, tags = tags }
+    faces = { cx = cx, cy = cy, cz = cz, s = s, count = #self.tris, corners = corners, normals = normals, tags = tags,
+        middles = middles, radii = radii }
     self.faces = faces
     return faces
 end
@@ -538,25 +557,130 @@ end
 ---`normal` (within about 63 degrees), and that triangle's normal; the point itself when none faces it.
 ---With `onTag`, only triangles of the parts with that tag (`HullBuilder.Tag`).
 ---@return number[] point, number[] normal
+---The faces of `faces` in a grid of cubes (made on first use): each cube's list of the faces whose
+---boxes reach into it, in order, so `snap` looks only at the faces near its point.
+local function faceGrid(faces)
+    if faces.grid then return faces.grid end
+    local corners, count = faces.corners, faces.count
+    local minX, minY, minZ, maxX, maxY, maxZ = math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
+    for k = 1, count * 9, 3 do
+        local x, y, z = corners[k], corners[k + 1], corners[k + 2]
+        if x < minX then minX = x end
+        if x > maxX then maxX = x end
+        if y < minY then minY = y end
+        if y > maxY then maxY = y end
+        if z < minZ then minZ = z end
+        if z > maxZ then maxZ = z end
+    end
+    -- About GRID_FACES faces a cube, along its longest side at most GRID_MOST cubes.
+    local across = math.max(4, math.min(GRID_MOST, math.floor((count / GRID_FACES) ^ (1 / 3) + 0.5)))
+    local size = math.max(maxX - minX, maxY - minY, maxZ - minZ, 1e-9) / across
+    local nx = math.max(1, math.ceil((maxX - minX) / size))
+    local ny = math.max(1, math.ceil((maxY - minY) / size))
+    local nz = math.max(1, math.ceil((maxZ - minZ) / size))
+    local function cell(v, low, n) return math.max(0, math.min(n - 1, math.floor((v - low) / size))) end
+    local cells = {}
+    for i = 1, count do
+        if i % 4096 == 0 then checkpoint() end
+        local k = (i - 1) * 9
+        local ax, ay, az = corners[k + 1], corners[k + 2], corners[k + 3]
+        local bx, by, bz = corners[k + 4], corners[k + 5], corners[k + 6]
+        local qx, qy, qz = corners[k + 7], corners[k + 8], corners[k + 9]
+        for ix = cell(math.min(ax, bx, qx), minX, nx), cell(math.max(ax, bx, qx), minX, nx) do
+            for iy = cell(math.min(ay, by, qy), minY, ny), cell(math.max(ay, by, qy), minY, ny) do
+                for iz = cell(math.min(az, bz, qz), minZ, nz), cell(math.max(az, bz, qz), minZ, nz) do
+                    local key = ix + nx * (iy + ny * iz)
+                    local list = cells[key]
+                    if not list then
+                        list = {}
+                        cells[key] = list
+                    end
+                    list[#list + 1] = i
+                end
+            end
+        end
+    end
+    faces.grid = { minX = minX, minY = minY, minZ = minZ, size = size, nx = nx, ny = ny, nz = nz, cells = cells,
+        seen = {}, pass = 0 }
+    return faces.grid
+end
+
+---The point on the hull's surface nearest `x, y, z` (finished coordinates) on a triangle facing
+---`normal` (within about 63 degrees), and that triangle's normal; the point itself when none faces it.
+---With `onTag`, only triangles of the parts with that tag (`HullBuilder.Tag`). Of triangles as near,
+---the first added. It looks through the faces' grid outward from the point, cube shell by shell, until
+---no face it hasn't seen can be nearer.
+---@return number[] point, number[] normal
 function HullBuilder:snap(x, y, z, normal, cx, cy, cz, s, onTag)
     local faces = self:finishedFaces(cx, cy, cz, s)
     local corners, normals, tags = faces.corners, faces.normals, faces.tags
+    local middles, radii = faces.middles, faces.radii
+    local grid = faceGrid(faces)
+    local cells, seen, size = grid.cells, grid.seen, grid.size
+    local gx, gy, gz = grid.nx, grid.ny, grid.nz
+    grid.pass = grid.pass + 1
+    local pass = grid.pass
     local mx, my, mz = normal[1], normal[2], normal[3]
     local best, bestFace, bx, by, bz = math.huge, nil, x, y, z
-    for i = 1, faces.count do
-        -- Only onto the part tagged `onTag` when asked (a deck mount onto the body, not onto a fitting
-        -- standing on it); not onto a sliver (its normal none).
-        local n = (i - 1) * 3
-        local nx, ny, nz = normals[n + 1], normals[n + 2], normals[n + 3]
-        if (not onTag or tags[i] == onTag) and nx * mx + ny * my + nz * mz >= 0.45 then
-            local k = (i - 1) * 9
-            local qx, qy, qz = closestOnTriangle(x, y, z,
-                corners[k + 1], corners[k + 2], corners[k + 3],
-                corners[k + 4], corners[k + 5], corners[k + 6],
-                corners[k + 7], corners[k + 8], corners[k + 9])
-            local dx, dy, dz = qx - x, qy - y, qz - z
-            local d = dx * dx + dy * dy + dz * dz
-            if d < best then best, bestFace, bx, by, bz = d, i, qx, qy, qz end
+    -- The nearest found so far, as a distance: a triangle whose sphere lies wholly farther is passed by.
+    local bestDistance = math.huge
+
+    local function look(list)
+        for j = 1, #list do
+            local i = list[j]
+            if seen[i] ~= pass then
+                seen[i] = pass
+                -- Only onto the part tagged `onTag` when asked (a deck mount onto the body, not onto a
+                -- fitting standing on it); not onto a sliver (its normal none).
+                local n = (i - 1) * 3
+                local nx, ny, nz = normals[n + 1], normals[n + 2], normals[n + 3]
+                local ex, ey, ez = middles[n + 1] - x, middles[n + 2] - y, middles[n + 3] - z
+                local reach = bestDistance + radii[i]
+                if (not onTag or tags[i] == onTag) and nx * mx + ny * my + nz * mz >= 0.45
+                    and ex * ex + ey * ey + ez * ez <= reach * reach
+                then
+                    local k = (i - 1) * 9
+                    local qx, qy, qz = closestOnTriangle(x, y, z,
+                        corners[k + 1], corners[k + 2], corners[k + 3],
+                        corners[k + 4], corners[k + 5], corners[k + 6],
+                        corners[k + 7], corners[k + 8], corners[k + 9])
+                    local dx, dy, dz = qx - x, qy - y, qz - z
+                    local d = dx * dx + dy * dy + dz * dz
+                    if d < best or (d == best and i < bestFace) then
+                        best, bestFace, bx, by, bz = d, i, qx, qy, qz
+                        bestDistance = math.sqrt(d)
+                    end
+                end
+            end
+        end
+    end
+
+    -- The point's cube (it may lie outside the grid), and how many shells reach the grid's far side.
+    local px = math.floor((x - grid.minX) / size)
+    local py = math.floor((y - grid.minY) / size)
+    local pz = math.floor((z - grid.minZ) / size)
+    local shells = math.max(px, gx - 1 - px, py, gy - 1 - py, pz, gz - 1 - pz, 0)
+    for r = 0, shells do
+        -- A face in no cube seen yet lies at least r - 1 cubes off.
+        if bestDistance < (r - 1) * size then break end
+        for ix = math.max(0, px - r), math.min(gx - 1, px + r) do
+            local edgeX = math.abs(ix - px) == r
+            for iy = math.max(0, py - r), math.min(gy - 1, py + r) do
+                local list
+                if edgeX or math.abs(iy - py) == r then
+                    for iz = math.max(0, pz - r), math.min(gz - 1, pz + r) do
+                        list = cells[ix + gx * (iy + gy * iz)]
+                        if list then look(list) end
+                    end
+                else
+                    for iz = pz - r, pz + r, 2 * r do
+                        if iz >= 0 and iz < gz then
+                            list = cells[ix + gx * (iy + gy * iz)]
+                            if list then look(list) end
+                        end
+                    end
+                end
+            end
         end
     end
     if not bestFace then return { x, y, z }, normal end
