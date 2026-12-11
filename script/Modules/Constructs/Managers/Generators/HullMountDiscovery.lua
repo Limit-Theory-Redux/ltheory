@@ -613,6 +613,26 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
         return true
     end
 
+    ---A mount's rotation on its deck: its up the deck's normal, exactly, and its forward `facing`
+    ---laid into the deck's plane (`Quat.FromLookUp` keeps the look and tilts the up, which would stand
+    ---a turret leaning off a deck its facing isn't square to). Facing straight off the deck, its
+    ---forward is the axis least along the normal, laid in likewise.
+    local function deckRotation(facing, normal)
+        local n = Vec3f(normal.x, normal.y, normal.z):normalize()
+        local function laid(v)
+            local d = v.x * n.x + v.y * n.y + v.z * n.z
+            return Vec3f(v.x - n.x * d, v.y - n.y * d, v.z - n.z * d)
+        end
+        local forward = laid(facing)
+        if forward:length() < 1e-3 then
+            local ax, ay, az = math.abs(n.x), math.abs(n.y), math.abs(n.z)
+            local axis = (ax <= ay and ax <= az) and Vec3f(1, 0, 0)
+                or (ay <= az and Vec3f(0, 1, 0) or Vec3f(0, 0, 1))
+            forward = laid(axis)
+        end
+        return Quat.FromLookUp(forward:normalize(), n)
+    end
+
     local function createMount(spec, candidate, zoneMatch, sideMatch)
         local facing = spec.facing or DEFAULT_FACING
         return {
@@ -624,7 +644,7 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
             surfaceNormal = copyVec3(candidate.surfaceNormal),
             facing = copyVec3(facing),
             localRotation = spec.localRotation
-                or Quat.FromLookUp(facing, candidate.surfaceNormal),
+                or deckRotation(facing, candidate.surfaceNormal),
             zone = spec.zone,
             side = spec.side,
             pairId = spec.pairId,

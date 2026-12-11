@@ -182,12 +182,29 @@ end
 function StationCombatTest:checkLineOfFire(battery)
     local c = body(self.station.entity):getPos()
     local m = battery.turrets[1].body:getPos()
-    -- And straight up off its deck (its mount's normal), clear.
-    local up = (battery.shipBody:getRot() * battery.turrets[1].localRotation):getUp()
-    local reach = ScaleConfig:toGameUnits(2000, "starSystem")
-    local overhead = Position(m.x + up.x * reach, m.y + up.y * reach, m.z + up.z * reach)
-    local clear = WeaponSystem:lineOfFireBlock(battery, m, overhead, nil, battery.turrets[1].body)
-    self:check(clear == nil, "its turrets fire freely off their decks (%s)", tostring(clear))
+    -- Each turret stands square on its deck: its up its mount's normal.
+    local leaning = 0
+    for _, turret in ipairs(battery.turrets) do
+        local u, n = turret.localRotation:getUp(), turret.surfaceNormal
+        if n and u.x * n.x + u.y * n.y + u.z * n.z < 0.999 then leaning = leaning + 1 end
+    end
+    self:check(leaning == 0, "its turrets stand square on their decks (%d of %d leaning)", leaning,
+        #battery.turrets)
+    -- And straight up off each deck (its mount's normal) clear as far as mount discovery keeps it
+    -- (the station recipe's `walledIn`: nothing of the hull within 0.1 of its radius, from 0.04 off
+    -- the deck); beyond that the hull may stand over it, and the guns hold fire across it.
+    local scale = battery.shipBody:getScale()
+    local blocked = {}
+    for i, turret in ipairs(battery.turrets) do
+        local at = turret.body:getPos()
+        local up = (battery.shipBody:getRot() * turret.localRotation):getUp()
+        local lift, over = 0.04 * scale, (0.04 + 0.1) * scale
+        local from = Position(at.x + up.x * lift, at.y + up.y * lift, at.z + up.z * lift)
+        local to = Position(at.x + up.x * over, at.y + up.y * over, at.z + up.z * over)
+        if WeaponSystem:lineOfFireBlock(battery, from, to) then blocked[#blocked + 1] = tostring(turret.mountId or i) end
+    end
+    self:check(#blocked == 0, "its turrets fire freely off their decks (%s)",
+        #blocked == 0 and "all clear" or table.concat(blocked, ", "))
     local across = WeaponSystem:lineOfFireBlock(battery, m, Position(2 * c.x - m.x, 2 * c.y - m.y, 2 * c.z - m.z),
         nil, battery.turrets[1].body)
     self:check(across == "hull", "its turrets hold fire across its own hull (%s)", tostring(across))
