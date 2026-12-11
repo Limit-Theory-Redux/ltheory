@@ -1980,7 +1980,7 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
     -- (projectile weapons; a beam is its own).
     if direction and weapon.effect and weapon.effect.kind == Enums.Weapon.Effect.Projectile then
         local gun = mount.body:getScale()
-        local reach = gun * require("Modules.Constructs.Managers.Generators.TurretLoadoutGenerator").MUZZLE_REACH
+        local reach = gun * require("Modules.Constructs.Managers.Generators.TurretLoadoutGenerator"):muzzleReachOf(weapon)
         local muzzle = Position(origin.x + direction.x * reach, origin.y + direction.y * reach,
             origin.z + direction.z * reach)
         ProjectileRenderSystem:addMuzzleFlash(mount.entity, muzzle, direction, presentation, gun * MUZZLE_FLASH_SHARE)

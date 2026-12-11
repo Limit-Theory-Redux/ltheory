@@ -198,6 +198,8 @@ function ArmedShipBuilder:build(recipe, options)
                 targeting = recipe.targeting,
                 defaultWeapon = defaultWeapon,
                 turretScale = recipe.turretScale,
+                -- Its turrets built in its hull style's form.
+                style = shipSpec.config.generation and shipSpec.config.generation.style,
             })
         return {
             seed = seed,

@@ -79,6 +79,29 @@ how many are lit, decks, bridge windows, canopy, markings, weathering, scratches
 Generators tag what they build in the vertices' second texture coordinate (`HullBuilder.Tag`): the
 main body (windows go there and nowhere else), a bridge, a canopy, inlays and engine nozzles.
 
+## Turrets
+
+A turret is its weapon type's look built in its hull style's form (`Shared/Generation/Hulls/TurretLooks`),
+from the hull builder's lofts:
+
+- **Looks.** Laser emitters (one shape for every laser colour), a ringed bolt barrel, a long charge
+  lance, a plasma chamber and nozzle, ion coils, a particle accelerator, railgun rails, an autocannon's
+  barrels and drum, a flak bore, arc prongs, a disruptor dish, and rocket, torpedo and swarm launchers.
+  A generated weapon looks like the weapon it was generated from (`baseWeaponId`).
+- **Forms.** The form is the style's stations' form: an industrial octagon on a boxy housing, a
+  crystalline hexagon on a faceted spire, an ancient round on a dome, a grown lobe that swells along
+  its tubes.
+- **Accents.** Lenses, coils and emitters are tagged as inlays, so they take the style's accent colour.
+- **Sharing.** One mesh is built for each look and form, and every turret shares it. Its base ring and
+  its seat on the hull are the same for every look. Its muzzles are `muzzleReach` ahead, where its
+  flashes burst.
+- **Built ahead.** A look takes a few milliseconds to build, so `TurretLooks:warm` builds them all in a
+  `FrameScheduler` task from startup, within the scheduler's budget, before any ship flies.
+- **Occlusion.** Each vertex's occlusion is shaded from the way it faces and its height above the ring,
+  not baked with `Mesh:computeAO`, which waits on the GPU for a frame.
+- **Checks.** `Tests/Constructs/TurretLooksTest` checks every look in every form. To see them all,
+  run `LTHEORY_ARSENAL_SHOW=turrets Testbeds/Arsenal`.
+
 ## Phases
 
 1. **Built.** Registry with the old generators, one create path with the cache, building blocks, the
