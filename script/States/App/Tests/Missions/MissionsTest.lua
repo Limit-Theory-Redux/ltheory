@@ -260,7 +260,10 @@ function MissionsTest:offerLead()
     local top = QueryKinds.get("wreck").props.cargoTop.get(self.wreck, Query.context({ player = ship }))
     WorldEvents:report("Examined", { by = ship, entity = self.wreck })
     local leads = missionsOf("TestLead")
-    self:check(#leads == 1, "examining the wreck offers one lead (%d)", #leads)
+    local buyers = top and Query.select({ kind = "station",
+        where = { { "buys", item = top, atLeast = 1 }, { "hostileToPlayer", is = false } } }, Query.context({ player = ship }))
+    self:check(#leads == 1, "examining the wreck offers one lead (%d; its top cargo %s, the field's %s; %d stations buy it)",
+        #leads, tostring(top), tostring(ore), buyers and #buyers or 0)
     self.lead = leads[1]
     if not self.lead then return self:finish() end
     local data = MissionManager:dataOf(self.lead)
