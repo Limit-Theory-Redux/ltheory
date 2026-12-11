@@ -39,6 +39,27 @@ Config.render.spaceLight = {
         detailHistory = 0.85,                -- how much of the previous frames the nebulae's and storms' detail keeps
         historyCut   = km(20000),            -- how far the eye moves in a frame that drops the history (a jump)
     },
+    -- The sky's light on each kind of surface (light/global), by the material a surface writes:
+    -- Diffuse (rock, planets), Metal (hulls, stations), Ice. `diffuse` scales the sky's light falling
+    -- on it (its irradiance), `reflection` the sky seen in it (blurred by its roughness), `f0` how much
+    -- it reflects looking straight at it (0.04 paint and rock; 1 a metal, its colour tinting what it
+    -- reflects). Planets and rock keep their matte look (no reflection); hulls take the sky's light
+    -- on their shaded side as well as its reflection.
+    ambient = {
+        diffuse    = { Diffuse = 2.5,  Metal = 1.5, Ice = 2.5 },
+        reflection = { Diffuse = 0.0,  Metal = 1.0, Ice = 0.5 },
+        f0         = { Diffuse = 0.04, Metal = 1.0, Ice = 0.02 },
+        -- The sunlit haze's glow all round a surface (include/space_fog `spaceFogGlowAmbient`):
+        -- brightest toward the star, dim but not black on the side turned from it; also seen in
+        -- what a surface reflects.
+        haze       = { Diffuse = 1.0,  Metal = 1.0, Ice = 1.0 },
+    },
+    -- The star's highlight on each kind of surface (light/directional): `strength` scales the
+    -- specular reflection (GGX, by the surface's roughness) added to its diffuse light, `f0` as above
+    starSpecular = {
+        strength = { Diffuse = 0.0,  Metal = 0.35, Ice = 0.3 },
+        f0       = { Diffuse = 0.04, Metal = 1.0,  Ice = 0.02 },
+    },
     -- Screen-space ambient occlusion of the ambient light and planetshine
     ambientOcclusion = {
         enable      = true,

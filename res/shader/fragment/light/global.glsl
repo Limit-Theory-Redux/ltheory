@@ -3,11 +3,32 @@
 #include deferred
 #include gamma
 #include math
+#include pbr
 #include space_fog
 
 
 in vec3 worldOrigin;
 in vec3 worldDir;
+
+#group 2
+// The ambient light (the sky's: the nebula's maps) each kind of surface takes, one lane per material
+// id (Diffuse, Metal, Ice, NoShade), from SpaceLightConfig `ambient`:
+//   ambientDiffuse    the sky's light falling on the surface (its irradiance about the normal);
+//   ambientReflection the sky seen in the surface along the reflected view, blurred by its roughness
+//                     and weighted by how much of it the surface reflects at that angle;
+//   ambientF0         the surface's reflectance looking straight at it (0.04 paint and rock, 1 a
+//                     metal whose colour tints what it reflects);
+//   ambientHaze       the sunlit haze's glow round the surface (include/space_fog
+//                     `spaceFogGlowAmbient`), on its diffuse light and in its reflection.
+// hazeLightDir: xyz toward the star (w 1: a star lights the haze); hazeLightColor: its light.
+layout(std140) uniform Params {
+    vec4 ambientDiffuse;
+    vec4 ambientReflection;
+    vec4 ambientF0;
+    vec4 ambientHaze;
+    vec4 hazeLightDir;
+    vec4 hazeLightColor;
+};
 
 #group 3
 uniform sampler2D texNormalMat;
@@ -16,20 +37,14 @@ uniform sampler2D texAO;        // light/ssao: the share of the sky each point s
 
 #include ssao_upsample
 
-// The nebula's ambient light, lifted a little: on its own it leaves a face
-// turned from the star almost black. The ambient occlusion keeps the lift out
-// of creases and contact points, so forms read without flattening the dark.
-const float ambientScale = 2.5;
-
-float roughnessToLOD (float r) {
-  return 8.0 * (pow(2.0, r) - 1.0);
-}
+// The mip of the environment map that blurs it as much as a surface of this roughness does.
+const float envMapBlurMips = 9.0;
 
 void main () {
   vec4 normalMat = texture(texNormalMat, uv);
   float depth = texture(texDepth, uv).x;
   vec3 N = decodeNormal(normalMat.xy);
-  float rough = normalMat.z;
+  float rough = clamp(normalMat.z, 0.0, 1.0);
   float mat = normalMat.w;
   vec3 pos = worldOrigin + depth * normalize(worldDir);
   vec3 V = normalize(pos - eye);
@@ -37,20 +52,29 @@ void main () {
 
   vec3 light = vec3(0.0);
 
-  if (mat == Material_Diffuse) {
-    light += ambientScale * linear(textureLod(irMap, N, 8.0).xyz) * ambientOcclusion(uv, depth);
-  }
-
-  else if (mat == Material_Metal) {
-    #ifdef HIGHQ
-      light += linear(textureLod(irMap, R, roughnessToLOD(rough)).xyz) * ambientOcclusion(uv, depth);
-    #else
-      light += linear(texture(envMap, R).xyz) * ambientOcclusion(uv, depth);
-    #endif
-  }
-
-  else if (mat == Material_NoShade) {
-    light += vec3(1.0);
+  if (mat == Material_NoShade) {
+    light = vec3(1.0);
+  } else {
+    // The ambient occlusion keeps the sky's light out of creases and contact points, so forms read
+    // without flattening the dark side.
+    float ao = ambientOcclusion(uv, depth);
+    float diffuse = materialLane(ambientDiffuse, mat);
+    float reflection = materialLane(ambientReflection, mat);
+    float haze = hazeLightDir.w > 0.5 ? materialLane(ambientHaze, mat) : 0.0;
+    if (diffuse > 0.0) {
+      light += diffuse * linear(textureLod(irMap, N, 8.0).xyz) * ao;
+    }
+    if (haze > 0.0) {
+      light += haze * spaceFogGlowAmbient(N, hazeLightDir.xyz, hazeLightColor.rgb) * ao;
+    }
+    if (reflection > 0.0) {
+      vec2 brdf = envBRDF(max(dot(N, -V), 1e-4), rough);
+      float share = materialLane(ambientF0, mat) * brdf.x + brdf.y;
+      vec3 sky = linear(textureLod(envMap, R, rough * envMapBlurMips).xyz);
+      // The haze glows in it too: what the eye would see of the haze looking along R
+      if (haze > 0.0) sky += haze * spaceFogGlowLight(R, hazeLightDir.xyz, hazeLightColor.rgb);
+      light += reflection * share * sky * ao;
+    }
   }
 
   outColor = vec4(light, 1.0);

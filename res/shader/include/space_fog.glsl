@@ -101,15 +101,39 @@ float fogDepthOf(float d) { return d <= 0.0 ? farPlane : min(d, farPlane); }
 // every angle), tinted by the nebula round the star. light/fog_integrate
 // gathers it along each view ray.
 const float spaceFogGlowStrength = 0.05;
+const float spaceFogGlowG = 0.6;
+
+// The hue the star's light takes in the haze (the nebula round the star).
+vec3 spaceFogGlowTint(vec3 L) {
+  vec3 neb = linear(textureLod(envMap, L, spaceHazeLod + 1.0).xyz);
+  float lum = dot(neb, vec3(0.2126, 0.7152, 0.0722));
+  return lum > 1e-5 ? mix(vec3(1.0), min(neb / lum, vec3(3.0)), 0.95) : vec3(1.0);
+}
 
 vec3 spaceFogGlowLight(vec3 V, vec3 L, vec3 lightColor) {
   float c = dot(V, L);
-  const float g = 0.6;
+  const float g = spaceFogGlowG;
   float lobe = 0.75 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5) + 0.25;
-  vec3 neb = linear(textureLod(envMap, L, spaceHazeLod + 1.0).xyz);
-  float lum = dot(neb, vec3(0.2126, 0.7152, 0.0722));
-  vec3 tint = lum > 1e-5 ? mix(vec3(1.0), min(neb / lum, vec3(3.0)), 0.95) : vec3(1.0);
-  return lightColor * tint * (spaceFogGlowStrength * lobe);
+  return lightColor * spaceFogGlowTint(L) * (spaceFogGlowStrength * lobe);
+}
+
+// The haze's glow seen from a surface facing N, all round it: the light that
+// falls on the surface (its irradiance over pi, as the lighting passes count
+// light). A surface in the sunlit haze sees it glow from every side, brightest
+// toward the star, so even its side turned from the star is lit, dimly. The
+// glow's brightness by direction is the lobe above (a Henyey-Greenstein lobe of
+// mean 1, its Legendre terms (2l + 1) g^l, three quarters of it, plus a quarter
+// even); lit onto a surface (the clamped cosine's terms over pi are 1, 2/3, 1/4
+// for l 0..2; past 1 the odd ones are 0 and the even ones small) it is
+// 1 + 1.5 g mu + (15/32) g^2 (3 mu^2 - 1) with mu = N.L: about 2.2 toward the
+// star, 0.83 sideways and 0.44 turned away at g 0.6. Scaled by how much of the
+// view the haze fills out to the far plane (all of it at the default strength).
+vec3 spaceFogGlowAmbient(vec3 N, vec3 L, vec3 lightColor) {
+  const float g = spaceFogGlowG;
+  float mu = dot(N, L);
+  float shape = 1.0 + 1.5 * g * mu + (15.0 / 32.0) * g * g * (3.0 * mu * mu - 1.0);
+  float filled = 1.0 - exp(-spaceFogDensity * farPlane);
+  return lightColor * spaceFogGlowTint(L) * (spaceFogGlowStrength * max(shape, 0.0) * filled);
 }
 
 #endif

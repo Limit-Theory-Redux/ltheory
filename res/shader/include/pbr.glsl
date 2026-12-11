@@ -41,4 +41,34 @@ float cookTorrance(vec3 L, vec3 position, vec3 N, float R2, float spec) {
   return NL * mix(1.0, speccoef, spec);
 }
 
+/* The star's specular reflection off a surface (GGX microfacets, Smith's
+   height-correlated visibility, Schlick's Fresnel): the radiance it sends to the
+   eye per unit of light arriving, times N.L. `rough` is perceptual roughness
+   (0 mirror, 1 matte), `f0` the reflectance looking straight at it. */
+float ggxSpecular(vec3 N, vec3 V, vec3 L, float rough, float f0) {
+  vec3 H = normalize(L + V);
+  float NL = max(dot(N, L), 0.0);
+  float NV = max(dot(N, V), 1e-4);
+  float NH = max(dot(N, H), 0.0);
+  float VH = max(dot(V, H), 0.0);
+  float a = max(rough * rough, 2e-3);
+  float a2 = a * a;
+  float d = NH * NH * (a2 - 1.0) + 1.0;
+  float D = a2 / (PI * d * d);
+  float vis = 0.5 / max(NL * (NV * (1.0 - a) + a) + NV * (NL * (1.0 - a) + a), 1e-5);
+  float F = f0 + (1.0 - f0) * pow(1.0 - VH, 5.0);
+  return D * vis * F * NL;
+}
+
+/* The share of the environment a surface reflects toward the eye, averaged
+   over its microfacets (Karis's analytic fit of the split-sum environment
+   BRDF): reflectance f0 * x + y. */
+vec2 envBRDF(float NV, float rough) {
+  const vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022);
+  const vec4 c1 = vec4(1.0, 0.0425, 1.04, -0.04);
+  vec4 r = rough * c0 + c1;
+  float a004 = min(r.x * r.x, exp2(-9.28 * NV)) * r.x + r.y;
+  return vec2(-1.04, 1.04) * a004 + r.zw;
+}
+
 #endif
