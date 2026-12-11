@@ -10,6 +10,7 @@ local AsteroidOre         = require("Modules.CelestialObjects.Systems.AsteroidOr
 local AsteroidSpinSystem  = require("Modules.CelestialObjects.Systems.AsteroidSpinSystem")
 local Items               = require("Shared.Registries.Items")
 local EconomySetup        = require("Modules.Economy.Managers.EconomySetup")
+local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 local Economy             = require("Modules.Economy.Components")
 
 --- AsteroidFieldSystem — spawns/despawns asteroid entities based on player distance.
@@ -235,7 +236,8 @@ end
 ---@param a table its entry in the field's asteroid data
 ---@return integer
 function AsteroidFieldSystem.fullOf(a)
-    return math.max(10, math.floor(Config.gen.asteroids.ore.unitsPerRadius * a.scale * (0.3 + (a.richness or 0))))
+    local radiusM = ScaleConfig:toRealMeters(a.scale, "starSystem")
+    return math.max(10, math.floor(Config.gen.asteroids.ore.unitsPerMetre * radiusM * (0.3 + (a.richness or 0))))
 end
 
 --- What a field rock holds at `now`: full unless it was mined, else what was left when its entity

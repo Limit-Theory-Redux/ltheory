@@ -348,7 +348,7 @@ function AsteroidRubbleSystem:impact(rubble, ship, rock, speed, wx, wy, wz)
     local cfg = Config.render.asteroidDebris.rubble.impact
     if speed < cfg.minSpeed or rubble.time - rock.hitAt < cfg.cooldown then return false end
     rock.hitAt = rubble.time
-    local rMeters = rock.radius * 1e4 -- game units (10 km) to metres
+    local rMeters = require("Config.Gen.UniverseScaleConfig"):toRealMeters(rock.radius, "starSystem")
     local mass = cfg.density * 4 / 3 * math.pi * rMeters ^ 3
     local energyMJ = 0.5 * mass * speed * speed / 1e6
     local damage = math.min(cfg.maxDamage, energyMJ * cfg.damagePerMJ)
