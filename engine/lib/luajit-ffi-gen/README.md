@@ -93,7 +93,7 @@ In all other cases types are following these rules:
 - **&str**/**String** is converted to **\*const libc::c_char**
 - all other types are accepted either as **&** or **&mut** into the C wrapper, and are boxed (**Box\<T\>**) as outer
 
-By default all generated Lua code created in the **phx/script/ffi_gen** folder. User can manually set this folder via **LUAJIT_FFI_GEN_DIR** environment variable. Path should be either absolute or relative to the **luajit_ffi_gen** folder.
+By default all generated Lua code created in the **phx/script/ffi_gen** folder. User can manually set this folder via **LUAJIT_FFI_GEN_DIR** environment variable. Path should be either absolute or relative to the folder of the crate being compiled (its `CARGO_MANIFEST_DIR`, read when the macro expands).
 
 ## Usage with the enums
 
@@ -467,7 +467,7 @@ When the Rust code expects a FnOnce/Fn/FnMut trait object, the generated C API e
 
 Procedural macro also generates [Lua definition files](https://luals.github.io/wiki/definition-files/) to support Language Server.
 
-By default all definition files go the **engine/lib/phx/script/meta** folder. This can be changed by setting **LUAJIT_FFI_GEN_DIR** environment variable during compilation.
+By default all definition files go the **engine/lib/phx/script/meta** folder. This can be changed by setting **LUAJIT_FFI_META_DIR** environment variable during compilation (relative like **LUAJIT_FFI_GEN_DIR**).
 
 Path to the definition files is configured in **.luarc.json** file.
 
