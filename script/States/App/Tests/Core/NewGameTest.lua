@@ -9,6 +9,9 @@
 --   LTHEORY_NEWGAME_TIMELAPSE=1  keep the history's timelapse, the loading screen: it must play while
 --                            the star system is still generated, wait at the present once the world
 --                            is built, and skipping it must begin the game without a stalled frame
+--   LTHEORY_NEWGAME_TIMELAPSE=early  the timelapse, skipped as soon as it shows (the history still
+--                            being made): the game must begin once the history and the world are made,
+--                            without the timelapse played
 --   LTHEORY_NEWGAME_SHOTS    a folder: with the timelapse, a screenshot while the system is generated
 --                            and one at the present
 local Scenarios = require('Config.Scenarios')
@@ -16,13 +19,16 @@ local SaveGame  = require('Core.Save.SaveGame')
 local Game      = require('States.App.LTheoryRedux')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local LoadingGame = require('UI.HmGui.Pages.LoadingGame')
+local CinematicDirector = require('Modules.Cameras.Systems.CinematicDirector')
+local PhotoModeSystem = require('Modules.Cameras.Systems.PhotoModeSystem')
 
 ---@class NewGameTest: LimitTheoryRedux
 local NewGameTest = Subclass("NewGameTest", Game)
 
 local SEED = tonumber(os.getenv('LTHEORY_NEWGAME_SEED')) or 7
 local FRAMES = tonumber(os.getenv('LTHEORY_NEWGAME_FRAMES')) or 120
-local TIMELAPSE = os.getenv('LTHEORY_NEWGAME_TIMELAPSE') == '1'
+local EARLY_SKIP = os.getenv('LTHEORY_NEWGAME_TIMELAPSE') == 'early'
+local TIMELAPSE = os.getenv('LTHEORY_NEWGAME_TIMELAPSE') == '1' or EARLY_SKIP
 local SHOTS = os.getenv('LTHEORY_NEWGAME_SHOTS')
 -- Frames of the menu before New Game is pressed.
 local MENU_FRAMES = 10
@@ -55,6 +61,16 @@ end
 ---The timelapse as the loading screen: it plays while the system is generated; once the world is built
 ---it waits, then is skipped to the present and begun.
 function NewGameTest:watchTimelapse(job, timelapse)
+    if EARLY_SKIP then
+        if not self.skippedEarly and not timelapse.complete then
+            self.skippedEarly = true
+            timelapse:skip()
+            self:check(timelapse.skipWanted and not timelapse.done, "a skip while the history is made is kept for later")
+            self:check(timelapse:hintText():find("once the history is made") ~= nil,
+                "the key's text says the skip waits for the history (%s)", timelapse:hintText())
+        end
+        return
+    end
     if job.label ~= "Ready" then
         if job.fraction < 0.9 and timelapse.elapsed > 0 and #timelapse.frames > 1 then
             self.playedWhileLoading = (self.playedWhileLoading or 0) + 1
@@ -130,7 +146,10 @@ function NewGameTest:onInput(data)
         self:check(self.loadJob ~= nil and self.loadJob.kind == "new", "New Game runs as a task")
         self:check(self.playerShip == nil, "New Game returns before the world is built")
     elseif self.phase == "generating" and not self.loadJob then
-        if TIMELAPSE then
+        if EARLY_SKIP then
+            self:check(self.skippedEarly == true, "the timelapse was skipped while the history was made")
+            self:check(self.historyTimelapse == nil and not GameState.paused, "the early skip began the game")
+        elseif TIMELAPSE then
             self:check((self.playedWhileLoading or 0) > 30, "the timelapse played while the system was generated (%d frames)",
                 self.playedWhileLoading or 0)
             self:check(self.readyFrames ~= nil and self.readyFrames >= 80, "the game began once the timelapse was skipped")
@@ -139,6 +158,10 @@ function NewGameTest:onInput(data)
         Log.Info("NewGameTest: generated in %.0f ms over %d frames; the longest frame took %.0f ms (after '%s'); %d progress labels",
             self.clock:getElapsed() * 1000, self.generationFrames, self.longest, tostring(self.longestLabel), self.labels)
         self:check(self.playerShip ~= nil, "the game started with the player's ship")
+        -- The menu's attract camera films behind the menu only: the game begins in flight.
+        self:check(not CinematicDirector:isActive() and not PhotoModeSystem:isActive(),
+            "the game begins in flight, not filming (cinematic %s, photo %s)", tostring(CinematicDirector:isActive()),
+            tostring(PhotoModeSystem:isActive()))
         local stations = #SpawnerSystem:getStations()
         self:check(stations > 0, "the game started with stations (%d)", stations)
         self:check(self.longest < LONGEST_FRAME_MS, "no frame of the generation took %d ms or more (%.0f)",

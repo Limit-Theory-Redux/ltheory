@@ -58,8 +58,9 @@ end
 ---
 ---It plays while the history is still being made (`complete` false): the frames come into `frames` as
 ---they are taken, the model once it is made (`setModel`), and the annals with `finish`; it never plays
----past the last frame made. `skip` jumps to the present (or the last frame made), which it holds for
----`holdSeconds` before it is `done`; a second `skip` there ends it at once.
+---past the last frame made. `skip` jumps to the present, which it holds for `holdSeconds` before it is
+---`done`; a second `skip` there ends it at once. A `skip` while the history is still being made is
+---remembered (`skipWanted`): it ends the moment the history is made, without playing it.
 ---@class HistoryTimelapse
 local HistoryTimelapse = Class("HistoryTimelapse", function(self, graph, model, frames, annals, options)
     options = options or {}
@@ -75,6 +76,8 @@ local HistoryTimelapse = Class("HistoryTimelapse", function(self, graph, model, 
     self.yaw, self.tilt = 0.6, math.rad(40)
     -- Seconds since the present was reached, nil before.
     self.presentFor = nil
+    -- A skip asked for before the history was made: it ends once it is.
+    self.skipWanted = false
 end)
 
 ---The model, once the history made it.
@@ -110,6 +113,9 @@ end
 ---@param dt number Real seconds
 function HistoryTimelapse:update(dt)
     self.elapsed = self.elapsed + dt
+    if self.skipWanted and self.complete then
+        self.elapsed, self.done = self.seconds, true
+    end
     -- Never past the last frame made.
     if not self.complete then self.elapsed = math.min(self.elapsed, self:madeUpTo()) end
     if self:atPresent() then
@@ -119,9 +125,11 @@ function HistoryTimelapse:update(dt)
     if not self.drag then self.yaw = self.yaw + dt * TURN end
 end
 
----Jumps to the present (or the last frame made); at the present, ends.
+---Jumps to the present; at the present, ends. While the history is still being made it jumps to the
+---last frame made and ends once the history is (`skipWanted`).
 function HistoryTimelapse:skip()
     if self:atPresent() then self.done = true end
+    if not self.complete then self.skipWanted = true end
     self.elapsed = math.max(self.elapsed, self.complete and self.seconds or self:madeUpTo())
 end
 
@@ -426,10 +434,11 @@ function HistoryTimelapse:drawChronicle(x, w, frame)
     end
 end
 
----What the key does now, bottom right: skip to the present, or begin.
+---What the key does now, bottom right: skip (once the history is made, while it is being made), or
+---begin. `hint` replaces the text.
 function HistoryTimelapse:drawHint(x, y, w, h, hint)
     local k = MapStyle.scale
-    local text = hint or (self:atPresent() and "Begin" or "Skip to the present")
+    local text = hint or self:hintText()
     local kw, kh = 64 * k, 24 * k
     local tx = x + w - 28 * k
     local ty = y + h - 28 * k - kh
@@ -439,6 +448,14 @@ function HistoryTimelapse:drawHint(x, y, w, h, hint)
     local kx = tx - tw - 10 * k - kw
     DrawEx.SimpleBorder(1, kx, ty, kw, kh, MapStyle.color(C.Line2))
     MapStyle.text("SPACE", 11, kx, ty, kw, kh, C.Ink, 1, F.Number, 0.5)
+end
+
+---What the skip key does now, or what it already did.
+---@return string
+function HistoryTimelapse:hintText()
+    if self.done or self.skipWanted then return "Skipping: starting once the history is made" end
+    if self:atPresent() then return "Begin" end
+    return self.complete and "Skip to the present" or "Skip (starts once the history is made)"
 end
 
 ---Draws the timelapse into the box. `options`: `focus`, a system moved in on once the present is
