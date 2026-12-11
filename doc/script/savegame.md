@@ -32,6 +32,11 @@ Saving (`SaveGame.save(path, options)`):
    the file atomically (to `<path>.tmp`, flushed, then renamed). With `async`, compression and the
    write run on a background thread; the main thread only collects and encodes.
 
+`EntitySerializer` also writes a part of the world on its own (`save(ctx, registry, part)`): only
+the part's entities, with names standing for the few outside it that it refers to, and none of the
+generated world's keys. A context whose `byKey` holds those names loads it into another world
+(`FarAssets`, the player's ships and stations in the systems they are not in).
+
 Loading is two steps, because the world is regenerated, not read:
 
 1. `SaveGame.read(path)` reads and checks the file, and `SaveGame.check(save)` says whether this game

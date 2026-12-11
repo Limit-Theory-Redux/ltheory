@@ -338,7 +338,9 @@ In order; each step is measured with the logs above, by its frame-time spread.
      is left out of the per-system loops and stepped over its whole wait when something reaches it
      (its own clock); only once the tick's cost at thousands of systems asks for it.
    - **The player's assets far away** keep their identity in the coarse tier: each a record (hull,
-     system, cargo, orders), not a share of a holding. Orders (fly to a system, trade between two,
+     system, cargo, orders), not a share of a holding. First, done: what the player owns in a system
+     they leave is kept in that system's record and comes back when they return (`FarAssets`,
+     [player.md](player.md)); it waits there meanwhile. Next, it works on. Orders (fly to a system, trade between two,
      mine, patrol, guard) run by the coarse rules: travel by the links' lengths at its speed, trade by
      the market, losses by the conflict rules where it is. With a data-link delay, an order reaches
      the asset, and its report the player, after the distance's delay.

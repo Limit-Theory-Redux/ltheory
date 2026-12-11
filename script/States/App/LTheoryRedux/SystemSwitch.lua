@@ -5,9 +5,10 @@
 -- from.
 --
 -- What belongs to the game and what to its system: the player, the ship they fly and its crew are
--- the game's and travel with it, and so are their missions and what they know; everything else the
--- system made (its bodies, stations, ships, factions, fields, wrecks, signals, orders and projects) is
--- the system's, and goes with it.
+-- the game's and travel with it, and so are their missions and what they know; the player's other
+-- ships and their stations stay in the system, kept in its record until the player comes back
+-- (`FarAssets`); everything else the system made (its bodies, stations, ships, factions, fields,
+-- wrecks, signals, orders and projects) is the system's, and goes with it.
 --
 -- Design: ai/inter-system-travel.md
 local UIRouter = require('UI.HmGui.UICore.UIRouter')
@@ -35,6 +36,7 @@ local Discovery = require('Modules.Discovery')
 local WarFrontSystem = require('Modules.Factions.Systems.WarFrontSystem')
 local LiveHistorySystem = require('Modules.Strategy.Systems.LiveHistorySystem')
 local PlayerAssets = require('Modules.Player.Managers.PlayerAssets')
+local FarAssets = require('Modules.Player.Managers.FarAssets')
 local SaveGame = require('Core.Save.SaveGame')
 local GateManager = require('Modules.Travel.Managers.GateManager')
 local LaneScene = require('Modules.Travel.Managers.LaneScene')
@@ -425,6 +427,8 @@ return function(LimitTheoryRedux)
         local rbCmp = self.playerShip:get(PhysicsComponents.RigidBody)
         local body = rbCmp and rbCmp:getRigidBody()
         if body then body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0)) end
+        -- What the player owns here is kept in the system's record (`FarAssets`), then goes with it.
+        FarAssets:leave(self.galaxySystem)
         -- The system's last facts go into the history before its stations and ships go.
         LiveHistorySystem:leave()
 
@@ -506,6 +510,8 @@ return function(LimitTheoryRedux)
         self:attachNavigation()
         if job then job.label, job.fraction = "Reading the traffic", 0.75 end
         self:populateScene()
+        -- What the player left here comes back where it was (`FarAssets`).
+        FarAssets:enter(systemId)
         -- The player's weapons in this system's weapon system (the teardown destroyed their battery).
         require('Modules.Player.Managers.PlayerArmament'):rearm(self.weaponCombat)
         FrameScheduler:checkpoint()
