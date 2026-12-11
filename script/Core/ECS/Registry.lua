@@ -11,7 +11,7 @@ local NameComponent     = require("Modules.Core.Components.NameComponent")
 ---@overload fun(self: Entity, id: EntityId): Entity class internal
 ---@overload fun(id: EntityId): Entity class external
 local Entity            = Class("Entity", function(self, id)
-    self.id = id
+    rawset(self, "id", id)
 end)
 
 ---@class ComponentStorage
@@ -43,10 +43,24 @@ function Entity:__tostring()
     return format("%s(%d)", self:get(NameComponent):getName(), self.id)
 end
 
--- Handles are created per lookup (views, queries, `getEntityById`), so `==` compares the
--- entities they refer to. Table keys still use the handle itself: key a table by `id`.
+-- A live entity has one handle, made at its first lookup and kept until it is destroyed (`handleOf`),
+-- so iterating a thousand entities makes no table. `==` compares the entities handles refer to (a
+-- handle kept past its entity's end, and one made for the same id later, are two tables); key a table
+-- by `id` to outlive the entity.
 function Entity.__eq(a, b)
     return a.id == b.id
+end
+
+-- A handle is shared by everyone who looks the entity up: what is written on it would be seen by all.
+-- Writing a field on one is a mistake, told once per field (keep such state in a component).
+local toldFields = {}
+function Entity.__newindex(self, key, value)
+    if not toldFields[key] then
+        toldFields[key] = true
+        Log.Warn("Entity handle %s: field '%s' written on a shared handle\n%s", tostring(rawget(self, "id")),
+            tostring(key), debug.traceback("", 2))
+    end
+    rawset(self, key, value)
 end
 
 ---@generic T
@@ -91,6 +105,8 @@ function Entity:isValid()
 end
 
 function Registry:clear()
+    -- The handle of each live entity looked up so far (`handleOf`).
+    self.handles = {}
     self.entities = {}
     SetLengthMetamethod(self.entities)
     self.components = {}
@@ -109,7 +125,19 @@ function Registry:createEntity()
     local id = tonumber(Guid.Create())
     assert(id < MAX_EXACT_ID, "entity id is too large to be exact as a Lua number")
     self.entities[id] = {}
-    return Entity(id)
+    return self:handleOf(id)
+end
+
+---The live entity's one handle (made at its first lookup).
+---@param id EntityId
+---@return Entity
+function Registry:handleOf(id)
+    local handle = self.handles[id]
+    if not handle then
+        handle = Entity(id)
+        self.handles[id] = handle
+    end
+    return handle
 end
 
 ---Finds an entity by its id, as a number or as the uint64 an engine query returns.
@@ -120,7 +148,7 @@ function Registry:getEntityById(id)
     if self.entities[id] == nil then
         return nil
     end
-    return Entity(id)
+    return self:handleOf(id)
 end
 
 ---The entity, while it exists: from a handle to it or its id (`getEntityById`); nil for nil or an
@@ -196,6 +224,7 @@ function Registry:destroyEntity(entity, mode)
     end
 
     self.entities[entityId] = nil
+    self.handles[entityId] = nil
 
     -- Fire lifecycle hooks last: entity is already unreachable through the
     -- registry, so hooks may freely create/destroy other entities.
@@ -422,35 +451,48 @@ end
 ---@param ... T1, T2, T3, T4, T5
 ---@return fun(): Entity, T1, T2, T3, T4, T5
 function Registry:iterEntities(...)
-    local componentTypes = { ... }
-    if #componentTypes == 0 then
-        return function() end
+    local count = select("#", ...)
+    local primary = count > 0 and self.components[(...)]
+    if not primary then return function() end end
+    local sparse = primary.sparse
+    local id = nil
+    if count == 1 then
+        -- One type: its entities, in its storage's order (no table, no coroutine).
+        return function()
+            local comp
+            id, comp = next(sparse, id)
+            if id ~= nil then return self:handleOf(id), comp end
+        end
     end
-
-    return coroutine.wrap(function()
-        local primaryComponentType = componentTypes[1]
-        local primaryStorage = self.components[primaryComponentType]
-        if not primaryStorage then return end
-
-        for entityId, primaryComponent in pairs(primaryStorage.sparse) do
-            local components = { primaryComponent }
+    -- More: the entities of the first type that have all the others too.
+    local others = {}
+    for i = 2, count do
+        local store = self.components[(select(i, ...))]
+        if not store then return function() end end
+        others[i - 1] = store.sparse
+    end
+    local n, found = count - 1, {}
+    return function()
+        while true do
+            local comp
+            id, comp = next(sparse, id)
+            if id == nil then return nil end
             local hasAll = true
-
-            for i = 2, #componentTypes do
-                local ct = componentTypes[i]
-                local store = self.components[ct]
-                if not store or not store.sparse[entityId] then
+            for i = 1, n do
+                local c = others[i][id]
+                if c == nil then
                     hasAll = false
                     break
                 end
-                components[i] = store.sparse[entityId]
+                found[i] = c
             end
-
             if hasAll then
-                coroutine.yield(Entity(entityId), table.unpack(components))
+                if n == 1 then return self:handleOf(id), comp, found[1] end
+                if n == 2 then return self:handleOf(id), comp, found[1], found[2] end
+                return self:handleOf(id), comp, table.unpack(found, 1, n)
             end
         end
-    end)
+    end
 end
 
 ---@generic T
@@ -470,7 +512,7 @@ function Registry:view(componentType)
         i = i + 1
         if i <= n then
             local comp = dense[i]
-            return Entity(comp:getEntityId()), comp
+            return self:handleOf(comp:getEntityId()), comp
         end
     end
 end
