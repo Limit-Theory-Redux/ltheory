@@ -3,7 +3,6 @@ local Registry            = require("Core.ECS.Registry")
 local Entity              = require("Core.ECS.Entity")
 local QuickProfiler       = require("Shared.Tools.QuickProfiler")
 local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
-local CoreComponents      = require("Modules.Core.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local PhysicsComponents   = require("Modules.Physics.Components")
 local Rendering           = require("Modules.Rendering.Components")
@@ -12,6 +11,7 @@ local AsteroidPockets     = require("Modules.CelestialObjects.Systems.AsteroidPo
 local AsteroidSpinSystem  = require("Modules.CelestialObjects.Systems.AsteroidSpinSystem")
 local AsteroidDebrisSystem = require("Modules.CelestialObjects.Systems.AsteroidDebrisSystem")
 local Pipelines           = require("Render.Pipelines")
+local DebrisImpact        = require("Shared.Helpers.DebrisImpact")
 
 ---Rubble: in a rubble pocket (AsteroidPockets), the rocks round the player's ship
 ---are things it can push aside and that hit it (doc/script/asteroid-debris.md).
@@ -349,39 +349,8 @@ function AsteroidRubbleSystem:impact(rubble, ship, rock, speed, wx, wy, wz)
     if speed < cfg.minSpeed or rubble.time - rock.hitAt < cfg.cooldown then return false end
     rock.hitAt = rubble.time
     local rMeters = require("Config.Gen.UniverseScaleConfig"):toRealMeters(rock.radius, "starSystem")
-    local mass = cfg.density * 4 / 3 * math.pi * rMeters ^ 3
-    local energyMJ = 0.5 * mass * speed * speed / 1e6
-    local damage = math.min(cfg.maxDamage, energyMJ * cfg.damagePerMJ)
-    local Constructs = require("Modules.Constructs.Components")
-    local ShieldSystem = require("Modules.Constructs.Systems.ShieldSystem")
-    local defense = ship:get(Constructs.Defense)
-    local health = ship:get(CoreComponents.Health)
-    local absorbed = 0
-    if defense and damage > 0 then
-        absorbed = math.min(defense:getCurrentShield(), damage)
-        defense:setCurrentShield(defense:getCurrentShield() - absorbed)
-    end
-    local pos = Position(wx, wy, wz)
-    if absorbed > 0 then
-        ShieldSystem:absorbed(ship.id)
-        ShieldSystem:hit(ship.id, pos)
-    end
-    local rest = damage - absorbed
-    if health and rest > 0 and not health:isDestroyed() then
-        health:setCurrentHealth(health:getCurrentHealth() - rest)
-        require("Shared.Helpers.DamageEvents"):report(health:getEntityId(), nil, rest)
-    end
-    -- Sparks where it struck (the transient light expires on its own, PointLightSystem)
-    local s = cfg.spark
-    rubble.sparkSerial = (rubble.sparkSerial or 0) + 1
-    require("Modules.Constructs.Entities.ImpactEffectEntity")(rubble.sparkSerial, {
-        position = pos,
-        color = Color(s.color[1], s.color[2], s.color[3], 1.0),
-        intensity = s.intensity * math.min(2, 0.5 + damage / 40),
-        radius = s.radius,
-        duration = s.duration,
-        kind = absorbed > 0 and "shield" or "kinetic",
-    })
+    local damage = DebrisImpact.damage(cfg, rMeters, speed)
+    DebrisImpact.strike(ship, damage, Position(wx, wy, wz), cfg.spark)
     rubble.hits = rubble.hits + 1
     rubble.damage = rubble.damage + damage
     return speed >= cfg.shatterSpeed
