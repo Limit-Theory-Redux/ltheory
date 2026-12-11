@@ -93,6 +93,7 @@ local GateEntrySystem          = require('Modules.Travel').EntrySystem -- the pl
 local GateManager              = require('Modules.Travel').GateManager -- the live system's gates
 local PlayerArmament           = require('Modules.Player.Managers.PlayerArmament') -- the player's ship's weapons
 local PlayerAim                = require('Modules.Player.Managers.PlayerAim')      -- how the player aims them
+local FlightPointer            = require('Modules.Player.Managers.FlightPointer')  -- the cursor freed in flight
 local PlayerMining             = require('Modules.Player.Managers.PlayerMining') -- the player's mining laser
 local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
 local MiningRenderSystem       = require('Modules.UI.Systems.MiningRenderSystem')
@@ -1530,17 +1531,22 @@ function LimitTheoryRedux:onRender(data)
             local trackerBottom
             if self.mapMode == 0 and showHud and GameState.ui.hudMissions ~= "off" then
                 MissionRenderSystem:drawFlight(ScreenProjection.active(flightProjector))
-                trackerBottom = MissionRenderSystem:drawTracker(Window:width(), Window:height())
+                local bottom, x, y, w, h = MissionRenderSystem:drawTracker(Window:width(), Window:height())
+                trackerBottom = bottom
+                if x then FlightPointer:spot(x, y, w, h, "missions") end
             end
             -- The player's assets, under the tracker.
             if self.mapMode == 0 and showHud then
-                AssetsRenderSystem:drawHud(Window:width(), Window:height(), trackerBottom and trackerBottom + 16 or 96)
+                local x, y, w, h = AssetsRenderSystem:drawHud(Window:width(), Window:height(),
+                    trackerBottom and trackerBottom + 16 or 96)
+                if x then FlightPointer:spot(x, y, w, h, "assets") end
             end
             -- What discovery found: the detected things' rings, the signals' marks and its strip.
             if self.mapMode == 0 and showHud then
                 local projector = ScreenProjection.active(flightProjector)
                 DiscoveryRenderSystem:drawMarks(ScreenProjection.toScreen, projector, 1)
-                DiscoveryRenderSystem:drawStrip(Window:width(), Window:height())
+                local x, y, w, h = DiscoveryRenderSystem:drawStrip(Window:width(), Window:height())
+                if x then FlightPointer:spot(x, y, w, h, "scan") end
                 -- Mining: the prospected rocks' marks, the pulse's ring and the mining panel.
                 MiningRenderSystem:drawMarks(ScreenProjection.toScreen, projector)
                 MiningRenderSystem:drawPanel(Window:width(), Window:height())
@@ -1549,6 +1555,9 @@ function LimitTheoryRedux:onRender(data)
                 MissionRenderSystem:drawCards(Window:width(), Window:height())
                 DiscoveryRenderSystem:drawCards(Window:width(), Window:height())
             end
+            -- The cursor freed in flight: its pointer, the thing under it and the edge's frame.
+            FlightPointer:draw(self.player, Window:width(), Window:height(),
+                self.mapMode == 0 and not self.pauseMenuOpen and not filming)
             -- Just out of a jump's gate, the throat's light fading into the new system.
             local fade = self:arrivalFade()
             if fade > 0 then
@@ -1611,6 +1620,40 @@ function LimitTheoryRedux:mapPilot()
         drive = function() return self.player:driveState() end,
         toggleDrive = function() self.player:toggleDrive() end,
     }
+end
+
+--- What the cursor freed in flight does (`FlightPointer:update`): the HUD panels' keys, the autopilot,
+--- docking and an own ship's orders.
+---@return table
+function LimitTheoryRedux:pointerActions()
+    local actions = self.pointerActionsCache
+    if actions and actions.ship == self.playerShip then return actions end
+    actions = {
+        ship = self.playerShip,
+        pilot = self:mapPilot(),
+        missions = function() self:toggleMissions() end,
+        assets = function() self:toggleAssets() end,
+        scan = function() Discovery.System:startScan() end,
+        isGate = function(entity) return GateManager:isGate(entity) end,
+        dockable = function(entity) return PlayerDockingSystem.inReach == entity end,
+        dock = function() PlayerDockingSystem:dock() end,
+        -- One of the player's own ships: its standing orders, those it can carry out and has not now.
+        ordersFor = function(entity)
+            local asset = PlayerAssets:rowOf(entity)
+            local rows = {}
+            if not (asset and asset.kind == "ship") then return rows end
+            for _, o in ipairs(PlayerAssets.ordersFor(asset)) do
+                if o[3] and o[1] ~= asset.orders then
+                    local name = AssetsRenderSystem.OrderNames[o[1]] or o[2]
+                    rows[#rows + 1] = { "Orders: " .. name:sub(1, 1) .. name:sub(2):lower(),
+                        function() PlayerAssets:setOrders(asset.entity, o[1]) end }
+                end
+            end
+            return rows
+        end,
+    }
+    self.pointerActionsCache = actions
+    return actions
 end
 
 --- Opens the map (2: the galaxy and system map) or, with 0, closes it.
@@ -1708,6 +1751,9 @@ function LimitTheoryRedux:onInput(data)
         elseif self:capturesText() then
             -- Escape leaves the map's search, not the map.
             self.gameMap:endSearch(true)
+        elseif self.mapMode == 0 and self.player and self.player:isCursorFree() then
+            -- Escape steers again with the cursor freed in flight.
+            FlightPointer:close(self.player)
         else
             self:openPauseMenu()
         end
@@ -1779,6 +1825,8 @@ function LimitTheoryRedux:onInput(data)
         self.player:setInputBlocked(self.dockedView == true)
         -- A camera mode applied while docked (a menu closed, say) doesn't hide the market's cursor.
         if self.dockedView and not CursorManager:isVisible() then CursorManager:free() end
+        -- Right click frees the cursor in flight, to point at things and the HUD (`FlightPointer`).
+        if self.playerShip and not typing then FlightPointer:update(self.player, self:pointerActions(), realDt) end
     end
 
     if GeneralActions.AutoPilotToggle:isPressed() then

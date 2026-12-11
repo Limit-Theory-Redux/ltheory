@@ -15,7 +15,7 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---- **The aim ray**: from the camera's eye through the flight's cursor (chase and first person), else
 ---  along the ship's nose. The guns converge on the point of the ray at the target's depth, else on
 ---  what the ray meets (a rock, a hull), else at `freeConvergenceM`.
----- **The target**: the one the player picked (`targetNearestReticle`, `clearTarget`), else the hostile
+---- **The target**: the one the player picked (`targetNearestReticle`, `pick`, `clearTarget`), else the hostile
 ---  contact whose lead point lies nearest the aim ray within the assist cone.
 ---- **The lead**: for each kind of weapon on the ship, where its shot meets the target
 ---  (`WeaponTrackingSystem:solveIntercept` on the target's motion track): a projectile's intercept, a
@@ -283,6 +283,16 @@ function PlayerAim:targetNearestReticle(ship, cone)
     end
     self.picked = ranked[index].entity
     return self.picked
+end
+
+---Picks `entity` as the target (one the player pointed at: `FlightPointer`), while it is a target.
+---@param entity Entity
+---@return boolean picked
+function PlayerAim:pick(entity)
+    local targetable = entity and entity:isValid() and entity:get(ConstructComponents.Targetable)
+    if not (targetable and targetable:isEnabled() and alive(entity)) then return false end
+    self.picked = entity
+    return true
 end
 
 ---Drops the picked target.

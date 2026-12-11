@@ -163,10 +163,14 @@ end
 -- The tracker ------------------------------------------------------------------------------------------
 
 ---Draws the tracked mission at the top right of a `w` x `h` screen. Returns the tracker's bottom in
----design pixels (`MapStyle.scale`), nil when nothing is tracked.
+---design pixels (`MapStyle.scale`), nil when nothing is tracked, and its box in window pixels.
 ---@param w number
 ---@param h number
----@return number|nil
+---@return number|nil bottom
+---@return number|nil x
+---@return number|nil y
+---@return number|nil width
+---@return number|nil height
 function MissionRenderSystem:drawTracker(w, h)
     local mission = MissionSystem:tracked()
     local line = mission and MissionHud.lineOf(mission)
@@ -208,7 +212,7 @@ function MissionRenderSystem:drawTracker(w, h)
             ix, ly + 4 * k, iw, 16 * k, C.Ink3, 1, F.Italic)
     end
     MapStyle.text("Y  MISSIONS", 10, ix, y + th - 20 * k, iw, 14 * k, C.Ink3, 1, F.Number, 1)
-    return (y + th) / k
+    return (y + th) / k, x, y, tw, th
 end
 
 -- Cards ----------------------------------------------------------------------------------------------
