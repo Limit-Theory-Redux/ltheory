@@ -16,6 +16,13 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
+
+-- The sections' clock: read only while subscribers are profiled.
+local PROFILING = SubscriberProfile.enabled
+local function clock()
+    return PROFILING and Engine:getTime() or 0
+end
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local DockingComponents = require("Modules.Docking.Components")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
@@ -150,7 +157,10 @@ function EconomyAgentSystem:update(dt)
         end
     end
     for i = n + 1, #ships do ships[i], agents[i] = nil, nil end
+    local t = clock()
     self:collectClaims(agents)
+    SubscriberProfile:mark("agents: claims", t)
+    t = clock()
     local now = MarketplaceSystem:now()
     currentNow = now
     for i = 1, n do
@@ -159,7 +169,10 @@ function EconomyAgentSystem:update(dt)
             self:step(ship, agent, now, dt)
         end
     end
+    SubscriberProfile:mark("agents: step", t)
+    t = clock()
     self:think(now)
+    SubscriberProfile:mark("agents: think", t)
     self.profiler:stop()
 end
 

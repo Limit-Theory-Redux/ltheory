@@ -36,7 +36,9 @@ local STASHED = {
 ---unless it is fighting (`CombatAgent`), someone's target or ward, or gliding in or out of a port. It
 ---comes back where it is when the camera comes within `wakeRange`, or when a raider picks it as prey or
 ---an escort takes it as its ward (`wake`); its order then flies on from there. At most `maxPerCheck`
----ships go virtual a check (every `checkS`). Runs at PreSim.
+---ships go virtual a check (every `checkS`). A virtual ship is stepped every `stepEvery` frames, by
+---the time since its last step (in turn, by its id, so each frame steps a share of them): it is far
+---from the camera and not drawn, so its moves need not be smooth. Runs at PreSim.
 ---@class DormantShipSystem
 local DormantShipSystem = Class("DormantShipSystem", function(self)
     self:registerVars()
@@ -50,6 +52,9 @@ function DormantShipSystem:registerVars()
     self.checkS = 1
     self.untilCheck = 0
     self.maxPerCheck = 100
+    -- A virtual ship is stepped every this many frames, by the time since its last step.
+    self.stepEvery = 4
+    self.frame = 0
     -- A virtual ship's leg at no less than this (game units a second), when no estimate can be had.
     self.minSpeed = ScaleConfig:toGameUnits(500, "starSystem")
     -- A virtual follower closes on its target this much faster than the target moves.
@@ -89,9 +94,19 @@ function DormantShipSystem:onPreSim(e)
     if not self.world or not self.enabled then return end
     self.profiler:start()
     local dt = e:deltaTime()
+    local CombatAgent = require("Modules.Factions.Components").CombatAgent
+    local every = self.stepEvery
+    self.frame = self.frame + 1
+    local turn = self.frame % every
     for ship, dormant in Registry:view(PresenceComponents.Dormant) do
-        self:move(ship, dormant, dt)
-        if ship:get(require("Modules.Factions.Components").CombatAgent) then self:fight(ship, dormant, dt) end
+        local due = (dormant.stepDt or 0) + dt
+        if ship.id % every == turn then
+            dormant.stepDt = 0
+            self:move(ship, dormant, due)
+            if ship:get(CombatAgent) then self:fight(ship, dormant, due) end
+        else
+            dormant.stepDt = due
+        end
     end
     self.untilCheck = self.untilCheck - dt
     if self.untilCheck <= 0 then
