@@ -28,6 +28,7 @@ local Economy             = require('Modules.Economy.Components')
 local PhysicsComponents   = require('Modules.Physics.Components')
 local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
 local WreckSystem         = require('Modules.Salvage.Systems.WreckSystem')
+local Salvage             = require('Modules.Salvage.Components')
 local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerTrade         = require('Modules.Player.Managers.PlayerTrade')
@@ -119,23 +120,43 @@ local function hold()
     return PlayerManager:getShip():get(Economy.Inventory)
 end
 
----An item a friendly station buys, from the ore fields' items.
+---An item a friendly station buys: one of the ore fields' items, else the lowest item any of them bids
+---for (the market's bids come and go as the economy runs).
 local function itemSomeoneBuys()
+    local ctx = Query.context({ player = PlayerManager:getShip() })
     for _, field in ipairs(SpawnerSystem.fields or {}) do
-        local ctx = Query.context({ player = PlayerManager:getShip() })
         local found = Query.select({ kind = "station",
             where = { { "buys", item = field.item, atLeast = 1 }, { "hostileToPlayer", is = false } } }, ctx)
         if found[1] then return field.item end
     end
-    return nil
+    local lowest = nil
+    for _, station in ipairs(Query.select({ kind = "station", where = { { "hostileToPlayer", is = false } } }, ctx)) do
+        local market = station:get(Economy.Marketplace)
+        for _, bid in ipairs(market and market:getBids() or {}) do
+            local item = Registry:hasEntity(bid) and bid:get(Economy.Item):getItem()
+            if item and (not lowest or item < lowest) then lowest = item end
+        end
+    end
+    return lowest
 end
 
+---A wreck by the player. With `item`, 5 units of it are all it carries (the parts a wreck may keep are
+---taken out), so it is what the lead reads off the wreck.
 local function makeWreck(name, item)
     local at = playerPosition()
     local offset = ScaleConfig:toGameUnits(2e3, "starSystem")
-    return WreckSystem:wreck({ kind = "Hauler", seed = 7, name = name,
+    local wreck = WreckSystem:wreck({ kind = "Hauler", seed = 7, name = name,
         position = Position(at.x + offset, at.y, at.z), velocity = Vec3d(0, 0, 0), rotation = Quat.Identity(),
         cargo = item and { [item] = 5 } or {} })
+    if item then
+        local hold = wreck:get(Salvage.Wreck)
+        local others = {}
+        for other, units in pairs(hold.cargo) do
+            if other ~= item then others[#others + 1] = { other, units } end
+        end
+        for _, entry in ipairs(others) do hold:take(entry[1], entry[2]) end
+    end
+    return wreck
 end
 
 local function missionsOf(kind)
@@ -252,7 +273,7 @@ end
 ---Makes a laden wreck by the player and examines it: the test source offers the lead.
 function MissionsTest:offerLead()
     local ore = itemSomeoneBuys()
-    self:check(ore ~= nil, "a friendly station buys a field's item")
+    self:check(ore ~= nil, "a friendly station buys an item")
     if not ore then return self:finish() end
     self.wreck = makeWreck("Mission Lead", ore)
     local ship = PlayerManager:getShip()
@@ -262,7 +283,7 @@ function MissionsTest:offerLead()
     local leads = missionsOf("TestLead")
     local buyers = top and Query.select({ kind = "station",
         where = { { "buys", item = top, atLeast = 1 }, { "hostileToPlayer", is = false } } }, Query.context({ player = ship }))
-    self:check(#leads == 1, "examining the wreck offers one lead (%d; its top cargo %s, the field's %s; %d stations buy it)",
+    self:check(#leads == 1, "examining the wreck offers one lead (%d; its top cargo %s of %s; %d stations buy it)",
         #leads, tostring(top), tostring(ore), buyers and #buyers or 0)
     self.lead = leads[1]
     if not self.lead then return self:finish() end
