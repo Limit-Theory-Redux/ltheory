@@ -371,7 +371,7 @@ end
 
 function MissionsTest:deliver()
     self:check(currentKind(self.lead) == "Deliver", "docking at the buyer does the Dock step (%s)", tostring(currentKind(self.lead)))
-    self:check(WorldEvents:heard("Traded"), "a Deliver step listens to trades")
+    self:check(MissionSystem.listening.Traded ~= nil, "a Deliver step listens to trades")
     local sold = PlayerTrade:sell(self.buyer, self.item, 1)
     self:check(sold == 1, "the cargo sells at the buyer (%d)", sold)
     local data = MissionManager:dataOf(self.lead)
@@ -400,7 +400,8 @@ function MissionsTest:checkCold()
     self:check(data.status == "cold", "a lead whose wreck is gone goes cold (%s)", data.status)
     self:check(MissionSystem:tracked() == nil, "nothing is left to track")
     self:check(#MissionManager:all(false) == 3, "the ended missions are kept as the done list")
-    self:check(not WorldEvents:heard("Traded"), "with no mission running, nothing listens to trades")
+    -- (Other systems may listen to trades for their own ends: the live history does.)
+    self:check(MissionSystem.listening.Traded == nil, "with no mission running, the missions do not listen to trades")
     self:finish()
 end
 
