@@ -181,7 +181,7 @@ screen('Game > Map > Pause menu > Back', function()
     assert(Game.mapMode == 2, "closing the pause menu goes back to the map")
 end)
 -- The game menu's tabs, each opened by its key's action and shown over the map.
-for _, tab in ipairs({ "ship", "strategy", "missions", "codex", "map" }) do
+for _, tab in ipairs({ "ship", "command", "missions", "codex", "map" }) do
     screen('Game > Menu > ' .. tab, function()
         if Game.mapMode ~= 2 or GameMenu.current ~= tab then Game:toggleMenu(tab) end
         assert(Game.mapMode == 2 and GameMenu.current == tab, "the menu shows the " .. tab .. " tab")

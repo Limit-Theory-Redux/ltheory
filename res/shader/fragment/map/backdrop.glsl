@@ -20,7 +20,7 @@ void main() {
   float r = length(c);
   // The docked screens' ground (Void), lit towards the centre in their hologram blue.
   vec3 deep = vec3(0.039, 0.055, 0.075) * 0.55;
-  vec3 glow = mix(vec3(0.039, 0.055, 0.075), vec3(0.29, 0.639, 1.0), 0.07);
+  vec3 glow = mix(vec3(0.039, 0.055, 0.075), mapHolo(gl_FragCoord.xy), 0.07);
   vec3 col = mix(glow, deep, smoothstep(0.0, 0.85, r));
   col *= 1.0 - 0.55 * smoothstep(0.45, 1.05, r);
   float scan = 0.5 + 0.5 * sin(px.y * 3.14159 * 0.5 + mapOrigin.w * 0.8);

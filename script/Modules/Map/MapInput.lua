@@ -159,6 +159,10 @@ return function(MapView)
                 end
             end
         end
+        -- Command: the active plane to the selection's height.
+        if self:planeShown() and sel then
+            items[#items + 1] = { "Set the plane to its height", function() self:planeAt(sel) end }
+        end
         if self.selected then
             items[#items + 1] = { "Fly the view to it", function() self:flyTo(self.selected) end, MapActions.Focus }
         end
@@ -235,7 +239,13 @@ return function(MapView)
         end
         local cam = self.camera
         local scroll = MapActions.Zoom:get()
-        if math.abs(scroll) > 0.001 then
+        local kb = Input:keyboard()
+        local shift = kb:isDown(KeyboardButton.ShiftLeft) or kb:isDown(KeyboardButton.ShiftRight)
+        if math.abs(scroll) > 0.001 and shift and self:planeShown() then
+            -- Shift + wheel: the active plane up and down (with Ctrl, finer).
+            local fine = kb:isDown(KeyboardButton.ControlLeft) or kb:isDown(KeyboardButton.ControlRight)
+            self:stepPlane(scroll > 0 and 1 or -1, fine)
+        elseif math.abs(scroll) > 0.001 then
             cam:zoom(scroll, 0.25)
             -- Zooming out of a followed body lets it go once the view is wider than its neighbourhood.
         end
@@ -247,7 +257,9 @@ return function(MapView)
         local mp = Input:mouse():position()
         local px, py = mp.x, mp.y
         if MapActions.Drag:isDown() then
-            if self.dragging then cam:turn((px - self.lastX) * 0.006, self.flat and 0 or (py - self.lastY) * 0.006) end
+            -- The 2D map and the tactical camera only turn round the vertical.
+            local tilt = (self.flat or self.cameraMode == "tactical") and 0 or (py - self.lastY) * 0.006
+            if self.dragging then cam:turn((px - self.lastX) * 0.006, tilt) end
             self.dragging = true
         elseif MapActions.Pan:isDown() then
             if self.dragging then
@@ -273,8 +285,8 @@ return function(MapView)
 
         if keys then
             if MapActions.ToggleScale:isPressed() then self:toggleScale() end
-            if MapActions.View:isPressed() then self:setView(self.view % #VIEWS + 1) end
-            if MapActions.Flat:isPressed() then self:setFlat(not self.flat) end
+            if MapActions.View:isPressed() then self:nextView() end
+            if MapActions.Flat:isPressed() then self:cycleCamera() end
             if MapActions.PrevMode:isPressed() then GameMenu.step(-1) end
             if MapActions.NextMode:isPressed() then GameMenu.step(1) end
             if MapActions.Overview:isPressed() then self:overview() end

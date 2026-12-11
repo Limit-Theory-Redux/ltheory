@@ -20,6 +20,7 @@ layout(std140) uniform Params {
   vec4 mapGrid;     // x: grid spacing; y: blend towards the next decade; z: grid alpha; w: stalk alpha
   vec4 mapCenter;   // xyz: the grid's centre relative to the eye; w: a lit disc's radius (0: none)
   vec4 mapShape;    // x: height scale (1: as they are, 0: flat on the plane); y: volume alpha; z: volume half thickness; w: unused
+  vec4 mapSweep;    // x: the sweep's radius, px from the screen's centre; y: its front's width, px; z: the palette behind it (0: the Map's cyan, 1: Command's amber); w: the front's strength
 };
 
 const int MAP_TEX_W = 1024;
@@ -46,6 +47,29 @@ vec3 mapShaped(vec3 p) {
 float mapDepthFade(float dist, float floorValue) {
   float k = dist / max(mapScale.x, 1e-12);
   return clamp(1.15 - 0.32 * log2(max(k, 1.0)), floorValue, 1.0);
+}
+
+/* The switch between the Map and Command (`MapView:sweep`): a front sweeping out from the screen's
+   centre. Behind it the hologram takes the new palette (`mapSweep.z`), ahead of it the old one; at rest
+   the front is past every pixel and its strength 0. Take `px` from gl_FragCoord. */
+const vec3 MAP_CYAN = vec3(0.29, 0.639, 1.0);
+const vec3 MAP_AMBER = vec3(1.0, 0.62, 0.22);
+
+float mapPalette(vec2 px) {
+  float d = length(px - 0.5 * mapScreen.xy);
+  float behind = 1.0 - smoothstep(mapSweep.x - 2.0, mapSweep.x, d);
+  return mix(1.0 - mapSweep.z, mapSweep.z, behind);
+}
+
+vec3 mapHolo(vec2 px) {
+  return mix(MAP_CYAN, MAP_AMBER, mapPalette(px));
+}
+
+/* The front's light at `px`: a bright edge, trailing off behind it. */
+float mapSweepFront(vec2 px) {
+  float d = length(px - 0.5 * mapScreen.xy);
+  float edge = 1.0 - smoothstep(mapSweep.x, mapSweep.x + 2.0, d);
+  return mapSweep.w * edge * exp(-max(mapSweep.x - d, 0.0) / max(mapSweep.y, 1.0));
 }
 
 /* A vertex outside the clip volume: the primitive is dropped. */
