@@ -203,9 +203,16 @@ function SystemSwitchTest:fleetBooks()
                 agent.joined, agent.earned, agent.spent = now - 2000, 20000, 0
                 f.agentEarned = agent.earned
                 f.rate = FarAssets:rateOf(row.ship, now)
-                -- Where it is when the player leaves: where it waits.
-                local at = row.ship:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
-                f.yard = Position(at.x, at.y, at.z)
+                -- Where it is when the player leaves, as its record is written: the game runs on while
+                -- the drive spools, and the ship may fly far meanwhile.
+                local ship, write = row.ship, FarAssets.write
+                FarAssets.write = function(assets, systemId, root, only, at)
+                    if root == ship and Registry:hasEntity(ship) then
+                        local p = ship:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+                        f.yard = Position(p.x, p.y, p.z)
+                    end
+                    return write(assets, systemId, root, only, at)
+                end
             end
         end
     end
@@ -280,6 +287,8 @@ function SystemSwitchTest:checkFleet()
     local owner = here:get(Economy.Ownership)
     self:check(owner and owner:getOwner() == PlayerManager:getPlayer().id, "and still the player's")
     local p = here:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    self:check(f.yard ~= nil, "its place was taken as it was kept")
+    if not f.yard then return end
     local off = math.sqrt((p.x - f.yard.x) ^ 2 + (p.y - f.yard.y) ^ 2 + (p.z - f.yard.z) ^ 2)
     local near = require('Config.Gen.UniverseScaleConfig'):toGameUnits(50e3, "starSystem")
     self:check(off < near, "where it was when the player left (%.0f off, within %.0f)", off, near)
