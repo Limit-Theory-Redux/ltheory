@@ -165,7 +165,7 @@ Config.gen.asteroids = {
 --   archetypes  type weights per size class
 --   materials   weights of the compositions (C/S/M/D), times each type's own
 --   albedo      x every surface's brightness
---   sizes       rock radius (game units): min, max, and power (larger skews small)
+--   sizes       rock radius (metres, converted): min, max, and power (larger skews small)
 --   detail      chips and strata per size class
 --   ore         ore along the field: regions per turn, the share an ore keeps
 --               between its regions, richness range; `mix` ({ item name, weight })

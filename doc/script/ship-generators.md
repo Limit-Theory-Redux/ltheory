@@ -86,7 +86,7 @@ main body (windows go there and nowhere else), a bridge, a canopy, inlays and en
 2. Ship kinds use them; fighters' guns on their wing hardpoints; frigates' mounts on their decks.
 ## Sizes
 
-A hull's radius is `Config.game.shipHulls.scale`, by hull class, in game units (one shows as 10 km):
+A hull's radius is `Config.game.shipHulls.scale`, by hull class, authored in metres and converted to game units:
 Solo 15 m (the player's ship and fighters, some 30 m long), Small 25 m (haulers, miners, bombers),
 Compact 45 m, Medium 90 m (frigates), Large 400 m and VeryLarge 1 km (capital ships, 800 m to 2 km
 long). A station's radius comes from its kind's `radiusM` range (`StationEconomyDefs`), drawn by its

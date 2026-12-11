@@ -43,8 +43,10 @@ When its health runs out, whoever sees it die (`WeaponCombatSystem`) starts its 
 2. **Final blast**: a brief white flash whose light reaches three times the fireball's (the hulls
    round it light up), a shell of the hull's gas flung out (`gas_shell_draw.glsl`: no shockwave in
    vacuum, but the hull's air, fuel and vaporised metal, thick and hot for a moment), three to four
-   hull radii out, more for a hold of gas, and gone within a second; the fireball, a spray of
-   shrapnel (`DebrisSystem`) and a kick to the camera if it is close.
+   hull radii out, more for a hold of gas, and gone within a second; the fireball, three and a half
+   hull radii (shorter and dimmer the smaller the hull is for its size class:
+   `Config.weapons.deathExplosion` holds the largest hull's of each), a spray of shrapnel
+   (`DebrisSystem`) and a kick to the camera if it is close.
 3. **How it ends**: it breaks into a debris field (more often for small craft), or its hull stays,
    burnt out, burning a while or dark. A station burns out; it does not break up.
 

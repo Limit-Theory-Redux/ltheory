@@ -73,7 +73,7 @@ Two guards keep a single bad pixel from spreading:
 - **The nebula's light.** `light/global` lights diffuse surfaces with the nebula's irradiance (`irMap`), lifted 2.5× (`ambientScale`). On its own it leaves a face turned from the star almost black. Metals reflect the environment map.
 - **Ambient occlusion** keeps that lift out of creases and contact points, so forms read without flattening the dark.
   - `light/ssao` works at a quarter of the resolution on each axis: 12 taps in the hemisphere round each normal, compared with the depth buffer.
-  - Its radius is at most 3 world units and at most 8% of the point's distance from the eye, because ships are about a hundredth of a unit.
+  - Its radius is at most 30 km (`radius`) and at most 8% of the point's distance from the eye (`radiusPerDistance`), so up close it stays at a ship's scale.
   - An occluder much farther than the radius counts less, so a ship in front of a distant rock doesn't darken the rock.
   - Direct starlight isn't occluded here; its shadows come from the bodies.
 - **Planetshine.** `CelestialLightingSystem` hands the directional light the planets and moons nearest the camera, each with its centre, radius and albedo.

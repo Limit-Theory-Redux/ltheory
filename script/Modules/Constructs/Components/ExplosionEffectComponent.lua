@@ -1,4 +1,8 @@
 local Component = require("Core.ECS.Component")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+
+-- Without a size or light reach given: a fireball of 100 m radius, lighting 150 m round it.
+local DEFAULT_SIZE_M, DEFAULT_LIGHT_M = 100, 150
 
 ---@class ExplosionEffectComponent: Component
 ---@overload fun(config?: table): ExplosionEffectComponent
@@ -23,7 +27,7 @@ local ExplosionEffectComponent = Subclass("ExplosionEffectComponent", Component,
     ---Deterministic shader seed (per-instance noise variation).
     self.seed = config.seed or 0
     ---World-unit fireball radius (billboard half-extent).
-    self.size = config.size or 10.0
+    self.size = config.size or ScaleConfig:toGameUnits(DEFAULT_SIZE_M, "starSystem")
 
     -- Lifetime state (owned by ExplosionEffectSystem).
     self.age = 0.0
@@ -35,7 +39,7 @@ local ExplosionEffectComponent = Subclass("ExplosionEffectComponent", Component,
     -- Deferred point-light parameters (illumination of nearby hulls).
     self.lightColor = config.lightColor or Color(1.0, 0.55, 0.25, 1.0)
     self.lightIntensity = config.lightIntensity or 3.0
-    self.lightRadius = config.lightRadius or 1.0
+    self.lightRadius = config.lightRadius or ScaleConfig:toGameUnits(DEFAULT_LIGHT_M, "starSystem")
     -- Game units a second: the fireball carries on with the ship that blew up (nil: it stays put).
     self.velocity = config.velocity
 end)

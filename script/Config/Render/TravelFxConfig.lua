@@ -2,6 +2,9 @@
 -- (JumpShockwaveSystem), for every ship: the player's, NPCs' and virtual ships'. Sizes are in ship
 -- radii; times in seconds. The player's own view (the ring, streaks and blink over the screen) is
 -- Config.render.speedFeel's.
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
+local function km(k) return metres(k * 1000) end
 Config.render.travelFx = {
     -- The colour of the drive's light (linear, HDR)
     color      = { 0.45, 0.7, 1.0 },
@@ -25,16 +28,16 @@ Config.render.travelFx = {
     },
 
     -- Far away: an effect is drawn at least this share of its distance across (it stays a point of
-    -- light), and not at all beyond `maxDistance` (game units) or when it would be smaller still.
+    -- light), and not at all beyond `maxDistance` or when it would be smaller still.
     minAngularSize = 0.004,
     -- A streak is never thinner than this share of its distance (it stays a line).
     minWidth       = 0.0015,
-    maxDistance    = 2.0e6,
+    maxDistance    = km(2.0e7),
     -- The most effects drawn in a frame (nearest kept), and the most kept alive at once
     maxDraws    = 96,
     maxEffects  = 256,
     -- A ship with no body radius to go by is sized as this
-    virtualRadius = 0.012,
+    virtualRadius = metres(120),
 
     -- The sheath round a ship under way (TravelSheathSystem): its hull wrapped in light streaming
     -- past it. `inflate` is how far out of the hull it lies; the snap in drags it out behind the ship
@@ -54,11 +57,11 @@ Config.render.travelFx = {
         collapseS  = 0.25,
         -- The drive paths (DriveTraceSystem), soft ribbons of gas along the lines ships flew
         -- (effect/drive_path.glsl): `width` of the ship's radius across, spreading by `spread` of
-        -- it as they age, at `strength`; the structure of space they light up in cells of `cell`
-        -- (world units); drawn `window` of the ship's radii each way from their point nearest the
+        -- it as they age, at `strength`; the structure of space they light up in cells of `cell`;
+        -- drawn `window` of the ship's radii each way from their point nearest the
         -- eye, within `maxDistance` radii, never thinner than `minWidth` of their distance.
         paths = {
-            width = 2.5, spread = 3.0, strength = 0.25, cell = 0.03,
+            width = 2.5, spread = 3.0, strength = 0.25, cell = metres(300),
             window = 1500, maxDistance = 4000, minWidth = 0.002,
             -- Near the eye (within `near` of the ship's radii) a trail is gas in the volume pass
             -- instead, its stretch `nearWindow` radii each way from its point nearest the eye,
@@ -74,13 +77,13 @@ Config.render.travelFx = {
             -- The residual behind the cloud: the gas the ship leaves behind, trailing off over
             -- `length` of the hull's half lengths, at `density` of the cloud's (length 0: none)
             residual   = { length = 4.0, density = 0.3 },
-            -- The ship's size shapes its gas, on a log scale of its radius (world units): at
+            -- The ship's size shapes its gas, on a log scale of its radius: at
             -- `sizeSmall` and below a wedge with a long, thin, fast wake, at `sizeLarge` and above a
             -- blunt bubble with heavy billows and a wider, slower wake
             -- How thick the gas is (x its shape's density): less is fainter and more see-through
             density    = 0.7,
-            sizeSmall  = 0.005,
-            sizeLarge  = 0.04,
+            sizeSmall  = metres(50),
+            sizeLarge  = metres(400),
             -- How it is drawn, by the Volumetric Quality setting's quality (`quality` for one it has
             -- none of, as Ultra: the gas at full resolution costs tens of ms where it fills the
             -- screen; LTHEORY_GAS_QUALITY overrides it for a run):

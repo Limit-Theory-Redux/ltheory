@@ -37,14 +37,17 @@ Config.weapons.targetPriorityByRole = {
     },
 }
 
--- Volumetric death explosions, by the destroyed contact's size class: size and light reach in
--- metres. WeaponCombatSystem spawns one where a Targetable contact dies.
+-- Volumetric death explosions, by the dying hull's size class (DestructionSystem's final blast):
+-- the fireball, its seconds, brightness and light reach (metres) of the largest hull of the class
+-- (3.5 hull radii: 80 m, 180 m and 450 m radius bound small, medium and large; a capital ship is up
+-- to 1 km). A smaller hull's fireball is its own 3.5 radii, as much shorter and dimmer as it is
+-- smaller than the class's largest.
 local function metres(m)
     return require("Config.Gen.UniverseScaleConfig"):toGameUnits(m, "starSystem")
 end
 Config.weapons.deathExplosion = {
-    small   = { size = metres(3000),  duration = 1.6, lightIntensity = 5.0,  lightRadius = metres(3500) },
-    medium  = { size = metres(5500),  duration = 2.0, lightIntensity = 8.0,  lightRadius = metres(5500) },
-    large   = { size = metres(9500),  duration = 2.4, lightIntensity = 12.0, lightRadius = metres(8000) },
-    capital = { size = metres(16000), duration = 3.0, lightIntensity = 18.0, lightRadius = metres(12000) },
+    small   = { size = metres(280),  duration = 1.6, lightIntensity = 5.0,  lightRadius = metres(420) },
+    medium  = { size = metres(630),  duration = 2.0, lightIntensity = 8.0,  lightRadius = metres(945) },
+    large   = { size = metres(1600), duration = 2.4, lightIntensity = 12.0, lightRadius = metres(2400) },
+    capital = { size = metres(3500), duration = 3.0, lightIntensity = 18.0, lightRadius = metres(5250) },
 }

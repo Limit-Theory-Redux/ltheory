@@ -12,6 +12,9 @@
 --   charge  0..1  the travel drive charging
 --   travel  0..1  the travel drive's multiplier on a log scale, 1 at the
 --                 open-space cap (Config.game.travelDrive.maxSpeedByZone)
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
+local function km(k) return metres(k * 1000) end
 Config.render.speedFeel = {
     -- The Settings' defaults: every cue on, strength 100%
     settings = {
@@ -109,13 +112,13 @@ Config.render.speedFeel = {
         layers = {
             -- Close specks, from rest through boost and into travel mode
             -- (cube 3 km wide); they move at up to 5x max speed
-            { cell = 0.3, count = 1100, widthPx = 1.6, color = { 0.3, 0.32, 0.38 },
+            { cell = km(3), count = 1100, widthPx = 1.6, color = { 0.3, 0.32, 0.38 },
               maxSpeed = 5 },
             -- Far specks that join when the travel drive takes off (30 km)
-            { cell = 3.0, count = 800, widthPx = 1.8, color = { 0.34, 0.36, 0.42 },
+            { cell = km(30), count = 800, widthPx = 1.8, color = { 0.34, 0.36, 0.42 },
               maxSpeed = 25, fadeIn = { 3.5, 6 } },
             -- Fine motes, a dense stream that only the travel drive shows (10 km)
-            { cell = 1.0, count = 3000, widthPx = 1.0, color = { 0.3, 0.32, 0.38 },
+            { cell = km(10), count = 3000, widthPx = 1.0, color = { 0.3, 0.32, 0.38 },
               maxSpeed = 12, fadeIn = { 4, 8 } },
         },
         -- Travel mode: long, fine streaks in the drive's colours (include/travel_palette), pushed
