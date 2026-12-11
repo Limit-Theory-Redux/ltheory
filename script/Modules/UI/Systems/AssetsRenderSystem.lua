@@ -12,7 +12,8 @@ local FarAssets = require("Modules.Player.Managers.FarAssets")
 ---(`MapStyle`): a compact panel at the right, under the mission tracker, while the player owns
 ---anything beside the ship they fly. One row a ship or station: its hull as a bar, its name, how far
 ---it is, and what it does under its standing orders. Under them, a line for what the player has in
----other systems (`FarAssets`), and for `alertS` seconds a line for each ship lost there. The panel
+---other systems (`FarAssets`), and for `alertS` seconds a line for each ship lost there and for each
+---order carried out or arrival (`FarAssets:takeNotices`). The panel
 ---reads only; the map's Assets panel (`MapAssets`, the Assets key) manages them.
 ---@class AssetsRenderSystem
 ---@field alerts { text: string, untilT: number }[] Losses being shown
@@ -71,8 +72,12 @@ function AssetsRenderSystem:drawHud(w, h, top)
     -- The losses away, shown a while.
     local now = Engine:getTime()
     for _, loss in ipairs(FarAssets:takeLosses()) do
-        self.alerts[#self.alerts + 1] = { text = string.format("%s LOST IN %s", loss.name:upper(),
-            FarAssets:systemName(loss.system):upper()), untilT = now + self.alertS }
+        self.alerts[#self.alerts + 1] = { text = string.format("%s LOST %s", loss.name:upper(),
+            loss.system and ("IN " .. FarAssets:systemName(loss.system):upper()) or "BETWEEN SYSTEMS"),
+            untilT = now + self.alertS, color = C.DownInk }
+    end
+    for _, notice in ipairs(FarAssets:takeNotices()) do
+        self.alerts[#self.alerts + 1] = { text = notice:upper(), untilT = now + self.alertS, color = C.Ink2 }
     end
     for i = #self.alerts, 1, -1 do
         if self.alerts[i].untilT <= now then table.remove(self.alerts, i) end
@@ -125,7 +130,7 @@ function AssetsRenderSystem:drawHud(w, h, top)
         ly = ly + 18 * k
     end
     for _, alert in ipairs(self.alerts) do
-        MapStyle.text(alert.text, 10, ix, ly, iw, 14 * k, C.DownInk, 1, F.Semibold)
+        MapStyle.text(alert.text, 10, ix, ly, iw, 14 * k, alert.color or C.DownInk, 1, F.Semibold)
         ly = ly + 16 * k
     end
     MapStyle.text(ControlsHelp.keysOf(GeneralActions.Assets) .. "  MANAGE", 10, ix, y + ph - 20 * k, iw, 14 * k,

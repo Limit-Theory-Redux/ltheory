@@ -428,7 +428,7 @@ return function(LimitTheoryRedux)
         local body = rbCmp and rbCmp:getRigidBody()
         if body then body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0)) end
         -- What the player owns here is kept in the system's record (`FarAssets`), then goes with it.
-        FarAssets:leave(self.galaxySystem)
+        FarAssets:leave(self.galaxySystem, self)
         -- The system's last facts go into the history before its stations and ships go.
         LiveHistorySystem:leave()
 
@@ -511,7 +511,7 @@ return function(LimitTheoryRedux)
         if job then job.label, job.fraction = "Reading the traffic", 0.75 end
         self:populateScene()
         -- What the player left here comes back where it was (`FarAssets`).
-        FarAssets:enter(systemId)
+        FarAssets:enter(systemId, self)
         -- The player's weapons in this system's weapon system (the teardown destroyed their battery).
         require('Modules.Player.Managers.PlayerArmament'):rearm(self.weaponCombat)
         FrameScheduler:checkpoint()

@@ -107,8 +107,8 @@ local VIEWS = {
         -- What the player left in another system, as a jump leaves it (its entities are not needed here),
         -- and a ship lost there.
         local other = (self.galaxySystem or 0) + 1
-        FarAssets.bySystem[other] = { sections = {}, ships = 3, stations = 1, names = {}, work = {}, rate = 0.75,
-            earned = 1234, paidTo = require('Modules.Economy.Systems.MarketplaceSystem'):now(), lost = 1 }
+        FarAssets.bySystem[other] = { { sections = {}, ships = 3, stations = 1, names = { "Hauler 98" }, work = {},
+            rate = 0.75, earned = 1234, paidTo = require('Modules.Economy.Systems.MarketplaceSystem'):now(), lost = 1 } }
         FarAssets.losses[#FarAssets.losses + 1] = { name = "Hauler 99", system = other, at = 0 }
         local ships, stations, systems = FarAssets:counts()
         self:check(ships == 2 and stations == 1 and systems == 1, string.format("the far record counts (%d, %d, %d)",

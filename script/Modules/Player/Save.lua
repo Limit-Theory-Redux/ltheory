@@ -1,5 +1,6 @@
 local SaveSchema = require("Core.Save.SaveSchema")
 local SaveGame = require("Core.Save.SaveGame")
+local SaveMigrations = require("Core.Save.SaveMigrations")
 local Player = require("Modules.Player.Components")
 
 -- What the Player module saves: the player's contracts, who the player and the player's ship are,
@@ -38,27 +39,38 @@ SaveGame.section {
     end,
 }
 
--- The records of the player's ships and stations in other systems: each as `EntitySerializer` wrote
--- it, so its sections migrate as a save's do when it comes back.
+-- The records of the player's ships and stations in other systems, and of those flying between
+-- systems on an order: each as `EntitySerializer` wrote it, so its sections migrate as a save's do
+-- when it comes back. Version 2: a record a ship or station.
 SaveGame.section {
     id = "player.farAssets",
-    version = 1,
+    version = 2,
     optional = true,
     save = function()
         local FarAssets = require("Modules.Player.Managers.FarAssets")
-        if not next(FarAssets.bySystem) then return nil end
+        if not next(FarAssets.bySystem) and #FarAssets.travelling == 0 then return nil end
         local systems = {}
-        for system, record in pairs(FarAssets.bySystem) do
-            systems[#systems + 1] = { system = system, record = record }
+        for system, records in pairs(FarAssets.bySystem) do
+            systems[#systems + 1] = { system = system, records = records }
         end
         table.sort(systems, function(a, b) return a.system < b.system end)
-        return { systems = systems }
+        return { systems = systems, travelling = FarAssets.travelling }
     end,
     load = function(data)
         local FarAssets = require("Modules.Player.Managers.FarAssets")
         FarAssets:clear()
-        for _, entry in ipairs(data.systems or {}) do FarAssets.bySystem[entry.system] = entry.record end
+        for _, entry in ipairs(data.systems or {}) do FarAssets.bySystem[entry.system] = entry.records end
+        FarAssets.travelling = data.travelling or {}
     end,
 }
+
+-- Version 1 kept a system's ships and stations in one record: it stays one, its ships unable to take
+-- orders on their own (a record of several).
+SaveMigrations.register("player.farAssets", 1, function(data)
+    for _, entry in ipairs(data.systems or {}) do
+        entry.records, entry.record = { entry.record }, nil
+    end
+    return data
+end)
 
 return true
