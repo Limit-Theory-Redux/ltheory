@@ -191,8 +191,8 @@ own there. `FarAssets` first writes their ships (all but the one they fly) and s
 parts, cargo and crews, into a record of that system, as a save writes the world
 (`EntitySerializer` of that part alone). When the player comes back, everything returns after the
 system is built (`FarAssets:enter`): where it was, with what it held and the orders it had. While
-the player is away it stays where it was, and each ship goes on earning (orders and losses away
-are the next step: [scale.md](scale.md), step 8).
+the player is away it stays where it was, and each ship goes on earning and may be lost (orders
+away are the next step: [scale.md](scale.md), step 8).
 
 - **Earning away.** A ship earns at its own rate (`FarAssets:rateOf`): what its books show it made
   for the player (`EconomyAgentComponent`: earned less its crew's wage shares and its purchases) over
@@ -201,6 +201,12 @@ are the next step: [scale.md](scale.md), step 8).
   pays the records' rates into the player's account (category `far fleet`) every `settleS` of game
   time. When the player is back, each ship's books get what it made away, counted before wages so its
   rate holds.
+- **Losses away.** A far ship is lost at the rate the live economy loses its ships (`lossPerS`: ships
+  lost a day over the fleet, from `CivRates.measured`), times the system's `danger` from the history:
+  3 where the system is contested, 2 where no faction holds it. Each ship draws its hazard threshold
+  when the player leaves and sums its hazard at every payment. Past the threshold, the ship earns no
+  more, the loss waits in `FarAssets.losses` for the player's views (`takeLosses`), and the ship and
+  its crew are gone when the player comes back.
 
 - **References.** A record names the player and the ship they fly (`game:player`, `game:ship`), so
   ownership, wages and an escort's ward hold. A reference to anything else outside it (a station of
@@ -210,9 +216,10 @@ are the next step: [scale.md](scale.md), step 8).
   versions, so they migrate as a save's do when they come back.
 - **Testing.** `Core/SystemSwitchTest` buys a hauler with cargo aboard before the first jump. It
   checks that the ship waits in the home system's record while the player is away, and that the
-  record goes through a save file. Back home, the ship is in the fleet again, by the yard it was
-  bought at, with its cargo, crew and owner. Given books of a ship that has earned a while, it pays
-  the player while away and its books show it.
+  record goes through a save file. Back home, the ship is in the fleet again, where it was when they
+  left, with its cargo, crew and owner. Given books of a ship that has earned a while, it pays
+  the player while away and its books show it. A second ship bought with it, its threshold set to
+  0 while away, is lost: it is gone on the return, and the loss is listed.
 
 ## Your assets, anywhere
 

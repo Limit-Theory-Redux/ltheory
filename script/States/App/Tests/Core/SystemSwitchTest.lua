@@ -6,8 +6,9 @@
 -- frame of the jump took too long; the player knows the system they came to, and its signals are
 -- placed. Back in the first system, the entities and the Lua heap are about where they were on the
 -- first visit. A ship the player bought there before the first jump waits there while they are away
--- (`FarAssets`) and is back on their return, by the yard it was bought at, with its cargo and crew;
--- given books that earn, it pays the player while away and its books show it when they are back.
+-- (`FarAssets`) and is back on their return, where it was, with its cargo and crew;
+-- given books that earn, it pays the player while away and its books show it when they are back. A
+-- second ship bought with it is lost while the player is away: it is gone on their return.
 --
 --   LTHEORY_SWITCH_FRAMES   frames to run in each system before jumping on (default 120)
 --   LTHEORY_SWITCH_SHOTS    a folder: screenshots of the first jump's overlay (2.5 s and 6 s into it)
@@ -177,6 +178,10 @@ function SystemSwitchTest:buyFleetShip()
                 self.fleet = { name = ship:get(NameComponent):getName(), item = item, count = item and InventoryManager:count(inventory, item),
                     crew = #PeopleManager:membersOf(ship), yard = Position(at.x, at.y, at.z) }
                 Log.Info("SystemSwitchTest: bought %s at %s (%d crew)", self.fleet.name, station.kind, self.fleet.crew)
+                InventoryManager:add(yard:get(Economy.Inventory), hull, 1)
+                local doomed = PlayerFleet:buy(yard, "Hauler")
+                self:check(doomed ~= nil, "a second ship is bought")
+                self.fleet.doomed = doomed and doomed:get(NameComponent):getName()
                 return
             end
         end
@@ -196,6 +201,9 @@ function SystemSwitchTest:fleetBooks()
                 agent.joined, agent.earned, agent.spent = now - 2000, 20000, 0
                 f.agentEarned = agent.earned
                 f.rate = FarAssets:rateOf(row.ship, now)
+                -- Where it is when the player leaves: where it waits.
+                local at = row.ship:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+                f.yard = Position(at.x, at.y, at.z)
             end
         end
     end
@@ -215,8 +223,17 @@ function SystemSwitchTest:checkFleet()
         local record = FarAssets.bySystem[self.home]
         self:check(here == nil and record ~= nil and record.ships >= 1, "away, the bought ship waits in the home system's record (%s)",
             record and record.ships or "none")
-        self:check(record ~= nil and f.rate ~= nil and math.abs(record.rate - f.rate) < 0.02 * f.rate, "earning %.2f credits a second (%.2f)",
-            record and record.rate or 0, f.rate or 0)
+        local work, doomed
+        for _, w in ipairs(record and record.work or {}) do
+            if w.name == f.name then work = w end
+            if w.name == f.doomed then doomed = w end
+        end
+        self:check(work ~= nil and f.rate ~= nil and math.abs(work.rate - f.rate) < 0.02 * f.rate, "earning %.2f credits a second (%.2f)",
+            work and work.rate or 0, f.rate or 0)
+        self:check(work ~= nil and work.threshold > 0 and work.hazard >= 0, "with a loss threshold (%s)", work and work.threshold or "none")
+        -- The second ship's luck runs out: it is lost at the next payment.
+        self:check(doomed ~= nil, "the second ship waits there too")
+        if doomed then doomed.threshold = 0 end
         -- The record goes through a save file and back: the trip home brings the ship from that.
         local SaveGame = require('Core.Save.SaveGame')
         local path = Config.paths.files .. "test-far-assets" .. SaveGame.EXTENSION
@@ -229,6 +246,17 @@ function SystemSwitchTest:checkFleet()
         return
     end
     self:check(here ~= nil and FarAssets.bySystem[self.home] == nil, "back home, the bought ship is in the player's fleet again")
+    if f.doomed then
+        local gone = true
+        for _, row in ipairs(PlayerFleet:ships()) do
+            if row.name == f.doomed then gone = false end
+        end
+        local told = false
+        for _, loss in ipairs(FarAssets:takeLosses()) do
+            if loss.name == f.doomed and loss.system == self.home then told = true end
+        end
+        self:check(gone and told, "the ship lost away is gone, and the player was told (%s, %s)", tostring(gone), tostring(told))
+    end
     if not here then return end
     local inventory = here:get(Economy.Inventory)
     local count = f.item and InventoryManager:count(inventory, f.item)
@@ -237,8 +265,9 @@ function SystemSwitchTest:checkFleet()
     local agent = PeopleManager:commandOf(here, Economy.EconomyAgent)
     local onBooks = agent and f.agentEarned and agent.earned - f.agentEarned or 0
     Log.Info("SystemSwitchTest: the bought ship made %.0f credits away (%.0f on its books before wages)", book, onBooks)
-    self:check(book > 0, "it paid the player while away (%.1f)", book)
-    self:check(onBooks >= book - 1e-6 and onBooks <= book / 0.5, "and its books show it (%.1f before wages)", onBooks)
+    -- The second ship, new, earned at the rate of its kind (this one's) until it was lost.
+    self:check(book > 0, "the far ships paid the player while away (%.1f)", book)
+    self:check(onBooks > 0 and onBooks <= book + 1e-6, "and this one's books show its share (%.1f before wages)", onBooks)
     local crew = #PeopleManager:membersOf(here)
     self:check(crew == f.crew and crew > 0, "and its crew (%d of %d)", crew, f.crew)
     local owner = here:get(Economy.Ownership)
@@ -246,7 +275,7 @@ function SystemSwitchTest:checkFleet()
     local p = here:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
     local off = math.sqrt((p.x - f.yard.x) ^ 2 + (p.y - f.yard.y) ^ 2 + (p.z - f.yard.z) ^ 2)
     local near = require('Config.Gen.UniverseScaleConfig'):toGameUnits(50e3, "starSystem")
-    self:check(off < near, "by the yard it was bought at (%.0f off, within %.0f)", off, near)
+    self:check(off < near, "where it was when the player left (%.0f off, within %.0f)", off, near)
 end
 
 function SystemSwitchTest:jump(to)
