@@ -135,7 +135,8 @@ what it sells at once.
 
 The ship's mining laser is fired by hand (`PlayerMining`, `MiningSystem:beginManual`): the mine key
 (R) turns it on and off. While it is on it fires along the ship's nose, and the player flies and aims
-the ship. It takes ore from the mineable rock it meets within its reach, the most where it hits one
+the ship. It takes ore from the mineable rock it meets within its reach (an ore field's, or a belt's
+or ring's: [Mining belts and rings](asteroids.md#mining-belts-and-rings)), the most where it hits one
 of the deposit's veins, so aiming at a vein pays. Its capacitor empties as it fires and refills before
 it fires again. A full hold turns it off.
 

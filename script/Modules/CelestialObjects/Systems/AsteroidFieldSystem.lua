@@ -10,6 +10,7 @@ local AsteroidOre         = require("Modules.CelestialObjects.Systems.AsteroidOr
 local AsteroidSpinSystem  = require("Modules.CelestialObjects.Systems.AsteroidSpinSystem")
 local Items               = require("Shared.Registries.Items")
 local EconomySetup        = require("Modules.Economy.Managers.EconomySetup")
+local Economy             = require("Modules.Economy.Components")
 
 --- AsteroidFieldSystem — spawns/despawns asteroid entities based on player distance.
 --- Nearby asteroids become real entities (physics, selectable, mineable).
@@ -225,7 +226,48 @@ local EVICT_GAP_SQ = 0.25
 --- Despawn a spawned asteroid entity (removes body from the world).
 ---@param entity Entity
 ---@param physicsWorld Physics|nil
-local function despawnAsteroid(entity, physicsWorld)
+-- Simulated seconds now (the economy's clock, which regrowth runs on).
+local function simNow()
+    return require("Modules.Economy.Systems.MarketplaceSystem"):now()
+end
+
+--- What a field rock holds when full: its ore's units by its size and richness.
+---@param a table its entry in the field's asteroid data
+---@return integer
+function AsteroidFieldSystem.fullOf(a)
+    return math.max(10, math.floor(Config.gen.asteroids.ore.unitsPerRadius * a.scale * (0.3 + (a.richness or 0))))
+end
+
+--- What a field rock holds at `now`: full unless it was mined, else what was left when its entity
+--- went, grown back since at the rate a rock grows back (`regrowSeconds` from empty to full).
+---@param a table its entry in the field's asteroid data
+---@param now number simulated seconds
+---@return integer
+function AsteroidFieldSystem.leftOf(a, now)
+    local full = AsteroidFieldSystem.fullOf(a)
+    if not a.left then return full end
+    local grown = a.left + full / Config.gen.asteroids.ore.regrowSeconds * math.max(0, now - (a.leftAt or now))
+    if grown >= full then
+        a.left, a.leftAt = nil, nil
+        return full
+    end
+    return math.floor(grown)
+end
+
+-- Keeps what is left in a rock's entity on its entry in the field's data, before the entity goes.
+local function keepMined(entity, a)
+    local quantity = a and entity:get(Economy.Quantity)
+    if not quantity then return end
+    local left = quantity:getQuantity()
+    if left < AsteroidFieldSystem.fullOf(a) then
+        a.left, a.leftAt = left, simNow()
+    else
+        a.left, a.leftAt = nil, nil
+    end
+end
+
+local function despawnAsteroid(entity, physicsWorld, a)
+    keepMined(entity, a)
     spawnedLods[entity.id] = nil
     local rbCmp = entity:get(PhysicsComponents.RigidBody)
     if rbCmp and rbCmp:getRigidBody() and physicsWorld then
@@ -288,7 +330,7 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
                 local distSq = dx*dx + dy*dy + dz*dz
 
                 if distSq > DESPAWN_RADIUS * DESPAWN_RADIUS then
-                    despawnAsteroid(entity, physicsWorld)
+                    despawnAsteroid(entity, physicsWorld, a)
                     spawned[idx] = nil
                     totalSpawned = totalSpawned - 1
                     a.spawned = false
@@ -315,7 +357,7 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
                 if farthestIdx and farthestDistSq > candidateDistSq[c] * (1.0 / EVICT_GAP_SQ) then
                     local farEntity = spawned[farthestIdx]
                     if farEntity then
-                        despawnAsteroid(farEntity, physicsWorld)
+                        despawnAsteroid(farEntity, physicsWorld, asteroids[farthestIdx])
                         spawned[farthestIdx] = nil
                         totalSpawned = totalSpawned - 1
                         local farA = asteroids[farthestIdx]
@@ -376,14 +418,15 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
                 physicsWorld:addRigidBody(rb)
             end
 
-            -- Mineable when configured: its ore, as much as its size and richness hold,
-            -- worked at its deposit sites
+            -- Mineable when configured: its ore, as much as its size and richness hold, less
+            -- what was mined from it before (grown back since), worked at its deposit sites
             if a.ore and Config.gen.asteroids.ore.mineableBelts then
-                local perRadius = Config.gen.asteroids.ore.unitsPerRadius
-                local quantity = math.max(10, math.floor(perRadius * a.scale * (0.3 + a.richness)))
-                EconomySetup.equipAsteroid(entity, Items:getDefinition(a.ore), quantity, 0, a.rotSeed,
-                    spots)
+                local full = AsteroidFieldSystem.fullOf(a)
+                EconomySetup.equipAsteroid(entity, Items:getDefinition(a.ore), full,
+                    full / Config.gen.asteroids.ore.regrowSeconds, a.rotSeed, spots)
+                entity:get(Economy.Quantity):setQuantity(AsteroidFieldSystem.leftOf(a, simNow()))
             end
+            entity:add(CelestialComponents.FieldRock(beltEntity, idx))
 
             -- Attach to belt entity so map/label systems find it
             Registry:attachEntity(beltEntity, entity)
@@ -656,7 +699,10 @@ end
 function AsteroidFieldSystem:cleanup(physicsWorld)
     spawnedLods = {}
     for beltEntity, spawned in pairs(spawnedAsteroids) do
+        local beltCmp = Registry:hasEntity(beltEntity) and beltEntity:get(CelestialComponents.AsteroidBeltData)
+        local asteroids = beltCmp and beltCmp:getAsteroidData()
         for idx, entity in pairs(spawned) do
+            keepMined(entity, asteroids and asteroids[idx])
             local rbCmp = entity:get(PhysicsComponents.RigidBody)
             if rbCmp and rbCmp:getRigidBody() and physicsWorld then
                 physicsWorld:removeRigidBody(rbCmp:getRigidBody())
@@ -666,6 +712,55 @@ function AsteroidFieldSystem:cleanup(physicsWorld)
     end
     spawnedAsteroids = {}
     totalSpawned = 0
+end
+
+-- A field's spawned rocks (index -> entity), found by the field's id: an Entity is a wrapper, and
+-- another wrapper of the same field is another table key.
+local function spawnedOf(beltEntity)
+    for field, spawned in pairs(spawnedAsteroids) do
+        if field.id == beltEntity.id then return spawned end
+    end
+    return {}
+end
+
+--- The rocks of a field that were mined: { index, left, leftAt, ... } (flat, by index), what its
+--- spawned rocks hold now included.
+---@param beltEntity Entity
+---@return number[]
+function AsteroidFieldSystem:minedOf(beltEntity)
+    local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
+    if not beltCmp then return {} end
+    local asteroids = beltCmp:getAsteroidData()
+    for idx, entity in pairs(spawnedOf(beltEntity)) do
+        if Registry:hasEntity(entity) then keepMined(entity, asteroids[idx]) end
+    end
+    local out = {}
+    for idx, a in ipairs(asteroids) do
+        if a.left then
+            out[#out + 1], out[#out + 2], out[#out + 3] = idx, a.left, a.leftAt or 0
+        end
+    end
+    return out
+end
+
+--- Sets what was mined from a field's rocks (`minedOf`'s list), on the field's data and on the
+--- rocks that are entities now.
+---@param beltEntity Entity
+---@param mined number[]
+function AsteroidFieldSystem:setMined(beltEntity, mined)
+    local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
+    if not beltCmp then return end
+    local asteroids = beltCmp:getAsteroidData()
+    for _, a in ipairs(asteroids) do a.left, a.leftAt = nil, nil end
+    for i = 1, #mined - 2, 3 do
+        local a = asteroids[mined[i]]
+        if a then a.left, a.leftAt = mined[i + 1], mined[i + 2] end
+    end
+    local now = simNow()
+    for idx, entity in pairs(spawnedOf(beltEntity)) do
+        local quantity = Registry:hasEntity(entity) and entity:get(Economy.Quantity)
+        if quantity and asteroids[idx] then quantity:setQuantity(AsteroidFieldSystem.leftOf(asteroids[idx], now)) end
+    end
 end
 
 return AsteroidFieldSystem

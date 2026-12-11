@@ -141,12 +141,16 @@ Config.gen.asteroids = {
             Helium       = { index = 6, gangue = { 0.62, 0.68, 0.74 }, speck = { 0.70, 0.76, 0.82 },
                              stain = { 0.5, 0.55, 0.6 }, stainAmount = 0.0, in_ = { "D", "C" } },
         },
-        -- Rocks of a belt that become entities near the player can be mined (Item,
-        -- Quantity and Yield from their ore). Off: only ore fields are mineable.
-        mineableBelts = false,
+        -- Rocks of a belt or ring that become entities near the player can be mined (Item,
+        -- Quantity and Yield from their ore); what is taken stays taken when the rock goes and
+        -- comes back, and is saved with its field. Off: only ore fields are mineable.
+        mineableBelts = true,
         -- Ore units a mineable belt rock holds per game unit of its radius, times its richness
         -- (at least 10)
         unitsPerRadius = 3000,
+        -- Seconds a mined-out belt rock takes to grow back to full (its regrowth, also while it
+        -- is not an entity)
+        regrowSeconds = 1800,
     },
 }
 

@@ -157,8 +157,27 @@ The vein colours per ore are `ore.looks` (speck, gangue, stain); the instanced s
 tables as constants, indexed by `index`.
 
 The points where veins break the surface are the rock's mining spots (`veinsFor(...).spots`, handed
-to `EconomySetup.equipAsteroid`). Rocks of a belt that become entities near the player are not
-mineable unless `ore.mineableBelts` is on; only ore fields are.
+to `EconomySetup.equipAsteroid`).
+
+### Mining belts and rings
+
+The rocks of a belt or ring that become entities near the player (`AsteroidFieldSystem`) are
+mineable (`ore.mineableBelts`): each holds its ore, as much as its size and richness give
+(`AsteroidFieldSystem.fullOf`: `ore.unitsPerRadius` per unit of radius), and grows back to full in
+`ore.regrowSeconds` once mined. Such a rock carries a `FieldRock` (its field and its index in the
+field's data):
+
+- **Depletion stays.** When the rock's entity goes (the player left), what is left in it is kept on
+  its entry in the field's data (`left`, `leftAt`). When it is made again, it holds that, grown back
+  for the time it was away (`AsteroidFieldSystem.leftOf`).
+- **Saves.** The entity is never saved (`FieldRock` is a transient entity). What was mined is saved
+  with its field, by the field's seed: the `celestial.fieldOre` section (`AsteroidFieldSystem:minedOf`,
+  `setMined`).
+- **The player's to mine.** The economy's miners keep to the ore fields: the job board and the
+  projects' "can it be mined" leave out a `FieldRock`, since one exists only while the player is near.
+
+`Tests/Player/RingOreTest` mines a ring rock, leaves and comes back, and checks the save data and
+the job board.
 
 ## Spin
 
