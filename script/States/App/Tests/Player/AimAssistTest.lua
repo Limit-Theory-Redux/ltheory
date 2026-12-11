@@ -400,6 +400,11 @@ local function firing(name, assist, aimAtLead, expectHits)
         name = name,
         start = function(self)
             GameState.input.aimAssist = assist
+            -- The crossing again, from before the view's middle to past it: carried on from the
+            -- phases before, the target would be far off the side of the view, the cursor held at
+            -- its edge, short of the ship and the lead.
+            self.path.t = -FIRE_S * 0.5
+            self:moveTarget(0)
             self.fire = true
             self.damageBefore = self:damage()
             self.shotsSeen = 0
