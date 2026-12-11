@@ -211,7 +211,7 @@ function MissionsTest:step()
         return
     end
     if self.since and MarketplaceSystem:now() - self.since > PHASE_S then
-        self:check(false, "phase %s ends in time", phase)
+        self:check(false, "phase %s ends in time (%s)", phase, self:where())
         return self:finish()
     end
     if phase == "collect" then
@@ -228,6 +228,25 @@ function MissionsTest:step()
     elseif phase == "cold" then
         if not MissionManager:dataOf(self.watch):isActive() then self:checkCold() end
     end
+end
+
+---Where the player's ship is and what its docking is doing, for a phase that runs out of time.
+---@return string
+function MissionsTest:where()
+    local ship = PlayerManager:getShip()
+    if not ship then return "no ship" end
+    local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
+    local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
+    local p, v = rb:getPos(), rb:getVelocity()
+    local metre = ScaleConfig:toGameUnits(1, "starSystem")
+    local text = string.format("docking phase %s, speed %.1f m/s", tostring(DockingSystem:phaseOf(ship)),
+        math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z) / metre)
+    if self.buyer and Registry:hasEntity(self.buyer) then
+        local b = self.buyer:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+        local d = math.sqrt((p.x - b.x) ^ 2 + (p.y - b.y) ^ 2 + (p.z - b.z) ^ 2)
+        text = text .. string.format(", %.0f m from the buyer", d / metre)
+    end
+    return text
 end
 
 ---Makes a laden wreck by the player and examines it: the test source offers the lead.
