@@ -8,6 +8,7 @@ in vec3 worldOrigin;
 in vec3 worldDir;
 
 #group 3
+uniform sampler2D texAlbedo;    // what each surface scatters (its light is radiance: albedo times light)
 uniform sampler2D texNormalMat;
 uniform sampler2D texDepth;
 
@@ -48,7 +49,7 @@ void main () {
       * radiusAttenuation * radiusAttenuation;
   }
 
-  light *= kPointLightMult;
+  light *= kPointLightMult * texture(texAlbedo, uv).xyz;
 
   outColor = vec4(light, 1.0);
 }

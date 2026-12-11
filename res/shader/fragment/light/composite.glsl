@@ -11,7 +11,7 @@ in vec3 worldDir;
 #group 3
 uniform sampler2D texAlbedo;
 uniform sampler2D texDepth;
-uniform sampler2D texLighting;
+uniform sampler2D texLighting;  // the light passes' radiance: each surface's albedo already lit
 uniform sampler2D texDetail;    // light/fog_detail: the nebulae's detail and the backdrop's terms (downsampled)
 
 const float ambientLightingScale = 1;
@@ -21,7 +21,7 @@ void main() {
   vec3 light = texture(texLighting, uv).xyz;
   float depth = texture(texDepth, uv).x;
 
-  vec3 c = albedo * light;
+  vec3 c = light;
 
   vec3 ambientColor = vec3(0.0025, 0.0025, 0.0025) * ambientLightingScale;
   vec3 ambientLighting = ambientColor * albedo;

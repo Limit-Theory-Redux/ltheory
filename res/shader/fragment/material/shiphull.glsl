@@ -136,6 +136,9 @@ void main() {
     paint = max(paint, 0.92);
   }
   diff = mix(diff, hullColor.xyz * wear, paint);
+  // How much of the surface the paint still coats (scratches cut through it): paint, a dielectric,
+  // reflects light as it comes; the bare metal in its own colour.
+  float coat = paint;
   // Paint is satin, not polished: broad flat sides would mirror the key light.
   gloss = mix(gloss, max(gloss, 0.55), paint);
 
@@ -256,6 +259,7 @@ void main() {
     float scratch = smoothstep(0.93, 0.97, lines) * fade * features.w * (1.0 - seam);
     diff = mix(diff, bare * 1.6, scratch);
     gloss = mix(gloss, 0.2, scratch);
+    coat *= 1.0 - scratch;
   }
 
   // Burnt out: soot, char, and embers in the char that cool.
@@ -373,7 +377,7 @@ void main() {
   c *= 3.0 * radians(360.0);
   c *= uv.x;
 
-  float material = Material_Metal;
+  float material = coat > 0.5 ? Material_Paint : Material_Metal;
   if (lit) {
     c = glowColor.xyz * glowColor.w * (station ? 2.5 : 1.0);
     material = Material_NoShade;

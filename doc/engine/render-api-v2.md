@@ -169,7 +169,7 @@ works the same way with stride alignment rather than 256 alignment.
 | 0 frame/view | `ViewBlock` (ring, dynamic offset) + `envMap`, `irMap` (+1 spare) | pass begin (`Renderer:setCamera/setEnvironment` state) | per pass | UBO 0, units 0–2 |
 | 1 material | `MaterialParams` block (material arena slice) + material textures | `Material` | on material change (sort key) | UBO 4, units 3–9 |
 | 2 draw | `DrawBlock` or shader-declared draw/filter block (ring, dynamic offset); instance data texture | scene list / `pass:alloc` | per draw | UBO 8, units 10–11 |
-| 3 pass inputs | textures produced earlier in the frame (`texDepth`, `texNormalMat`, `src`, ...) | `pass:setInputs` | per fullscreen draw | units 12–15 |
+| 3 pass inputs | textures produced earlier in the frame (`texDepth`, `texNormalMat`, `src`, ...) | `pass:setInputs` | per fullscreen draw | up to 6 samplers |
 
 All sixteen units fit in the GL 3.3 minimum `MAX_TEXTURE_IMAGE_UNITS` (16,
 which is also macOS's limit). Block bindings are `group*4 + k`, which fits the

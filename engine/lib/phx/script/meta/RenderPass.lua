@@ -28,7 +28,7 @@ function RenderPass:warmPipeline(r, pipeline) end
 ---@param pipeline integer
 function RenderPass:warmPipelineMeshes(r, pipeline) end
 
--- Stage pass input `slot` (0..3, group 3: texture units 12..15). All
+-- Stage pass input `slot` (0..5, group 3's samplers). All
 -- staged inputs are bound together before the next draw.
 ---@param r Renderer
 ---@param slot integer
