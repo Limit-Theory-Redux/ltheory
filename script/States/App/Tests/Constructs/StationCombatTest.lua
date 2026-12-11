@@ -54,9 +54,6 @@ local OPEN_REACH, SEES_LEAST, SEES_MOSTLY, CLEAR_OVER = 0.4, 1 / 3, 0.75, 0.1
 -- How far off its deck its view is judged from, at the least (a station's turret stands many times
 -- its footprint), in its hull's radius, as its builder judges it.
 local OPEN_LIFT = 0.04
--- The share of them that may be walled in (a lumpy hull's few decks, its fittings over them all, and
--- no mirrored place clear of them): a few.
-local HIDDEN_MOST = 0.03
 local LOOK_S = 3
 local FIGHT_S = 14
 -- How long the station fires on the player's ship before it fires back.
@@ -248,11 +245,12 @@ phase {
                         fewest = math.min(fewest, #mounts)
                         -- Its view off its deck, past its turret's own footprint (the plating round
                         -- it, its fittings): nothing of its hull standing over it, and a share of its
-                        -- view clear.
+                        -- view clear. (Discovery drops a pair that hasn't: `walledIn`.)
                         local rays = HullRays.of(mesh)
                         for _, mount in ipairs(mounts) do
-                            local p, n, f = mount.localPosition, mount.surfaceNormal, mount.footprintRadius or 0
-                            local open = HullRays.openness(mesh, p, n, math.max(f, OPEN_LIFT), OPEN_REACH)
+                            local p, n = mount.localPosition, mount.surfaceNormal
+                            local f = math.max(mount.footprintRadius or 0, OPEN_LIFT)
+                            local open = HullRays.openness(mesh, p, n, f, OPEN_REACH)
                             local straight = rays:castLocalRay(Vec3f(p.x + n.x * f, p.y + n.y * f, p.z + n.z * f),
                                 Vec3f(n.x * CLEAR_OVER, n.y * CLEAR_OVER, n.z * CLEAR_OVER), 1)
                             views[#views + 1] = open
@@ -279,8 +277,8 @@ phase {
         self:check(fewest >= 6, "each has at least six (%d at the fewest)", fewest == math.huge and 0 or fewest)
         table.sort(views)
         local median = #views > 0 and views[math.floor(#views / 2) + 1] or 0
-        self:check(hidden <= #views * HIDDEN_MOST,
-            "all but a few look out off their decks, nothing of their hull over them and %.0f%% of their view clear (%d of %d hidden)",
+        self:check(hidden == 0,
+            "each looks out off its deck, nothing of its hull over it and %.0f%% of its view clear (%d of %d hidden)",
             SEES_LEAST * 100, hidden, #views)
         self:check(median >= SEES_MOSTLY, "and most see out round them (%.0f%% clear at the median)", median * 100)
     end,

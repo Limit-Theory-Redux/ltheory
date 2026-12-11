@@ -10,6 +10,7 @@
 local HullMountDiscovery = Class("HullMountDiscovery", function() end)
 
 local MeshIndexData = require("Shared.Helpers.MeshIndexData")
+local HullRays = require("Shared.Helpers.HullRays")
 
 local DEFAULT_NORMAL = Vec3f(0, 1, 0)
 local DEFAULT_FACING = Vec3f(0, 0, 1)
@@ -518,13 +519,36 @@ local function discoveryKey(mountSpecs, seed, options)
         parts[#parts + 1] = tostring(options[name])
     end
     parts[#parts + 1] = signature(options.structuralSockets)
+    parts[#parts + 1] = signature(options.walledIn)
     return table.concat(parts, "|")
+end
+
+---`mounts` without those the hull walls in (`HullRays.walledIn` by `rule`, lifted at least `rule.lift`
+---off their decks), nor their pairs' other halves: a turret there could hit nothing.
+---@param mesh Mesh
+---@param mounts table[]
+---@param rule table {reach, least, over, lift}
+---@return table[]
+local function withoutWalledIn(mesh, mounts, rule)
+    local walledPairs, walled = {}, {}
+    for index, mount in ipairs(mounts) do
+        local p, n = mount.localPosition, mount.surfaceNormal
+        if HullRays.walledIn(mesh, p, n, math.max(mount.footprintRadius or 0, rule.lift or 0), rule) then
+            walled[index] = true
+            if mount.pairId then walledPairs[mount.pairId] = true end
+        end
+    end
+    local kept = {}
+    for index, mount in ipairs(mounts) do
+        if not (walled[index] or (mount.pairId and walledPairs[mount.pairId])) then kept[#kept + 1] = mount end
+    end
+    return kept
 end
 
 ---@param mesh Mesh Generated hull mesh in local coordinates
 ---@param seed integer Deterministic discovery seed
 ---@param mountSpecs table[] Ordered mount descriptors: {mountId, zone, side, normal?, facing?}
----@param options table|nil {maxAttempts, minSpacing, minNormalDot, structuralSockets, requireStructuralSockets, enforceZoneSide, mirrorX}
+---@param options table|nil {maxAttempts, minSpacing, minNormalDot, structuralSockets, requireStructuralSockets, enforceZoneSide, mirrorX, walledIn}
 ---@return table[] mounts A copy of the discovery for this mesh, seed, specifications and options, made
 ---once (discovery is deterministic in them)
 function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
@@ -933,6 +957,7 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
         assert(mounts[index], "hull discovery did not produce mount " .. tostring(index))
         orderedMounts[index] = mounts[index]
     end
+    if options.walledIn then return withoutWalledIn(mesh, orderedMounts, options.walledIn) end
     return orderedMounts
 end
 

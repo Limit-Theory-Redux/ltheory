@@ -9,6 +9,9 @@ local HullRays = require("Shared.Helpers.HullRays")
 -- How far a socket's view is judged (`HullRays.openness`), a share of the hull's radius, and how
 -- open it must be for its first place to do.
 local OPEN_REACH, OPEN_ENOUGH = 0.4, 0.75
+-- How open the best of its places must be, else the socket and its twin are dropped: walled in by the
+-- hull, a turret there could hit nothing.
+local OPEN_LEAST = 1 / 3
 -- How far apart a socket with other places takes one: in footprints and in the hull's radius, more
 -- than mount discovery asks.
 local SPACING_FOOTPRINTS, SPACING = 2.4, 0.06
@@ -306,7 +309,10 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         return self:snap(math.abs(x), (p[2] - cy) * s, (p[3] - cz) * s, { math.abs(n[1]), n[2], n[3] }, cx, cy, cz, s, socket.onTag)
     end
     local function placed(socket)
-        local twin = socket.side == Enums.Weapon.MountSide.Port and snapped[socket.pairId]
+        local twin = nil
+        if socket.side == Enums.Weapon.MountSide.Port then twin = snapped[socket.pairId] end
+        -- Its twin dropped: so is it.
+        if twin == false then return nil end
         if twin then
             return { -twin.at[1], twin.at[2], twin.at[3] }, { -twin.normal[1], twin.normal[2], twin.normal[3] }
         end
@@ -314,7 +320,8 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         -- Its other places in turn (`alternatives`), while the hull hides much of its view: the first
         -- open enough on both sides, its twin's (snapped on its own side) the mirror of its own (a
         -- hull's lopsided parts, its piers, mirror nothing) and apart from the sockets before it,
-        -- nothing of the hull straight over it, else the most open of them.
+        -- nothing of the hull straight over it, else the most open of them; and none at all (nor its
+        -- twin) where even that is walled in.
         if socket.alternatives then
             local lift = math.max((socket.footprintRadius or 0.05) * s, 0.04 * radius)
             local reach = (socket.openReach or OPEN_REACH) * radius
@@ -345,15 +352,19 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
                 -- Apart from its twin and from the sockets placed before it (either side).
                 if 2 * sAt[1] < spacing then return -1 end
                 for _, other in pairs(snapped) do
-                    local ox, oy, oz = math.abs(other.at[1]) - sAt[1], other.at[2] - sAt[2], other.at[3] - sAt[3]
-                    if ox * ox + oy * oy + oz * oz < spacing * spacing then return -1 end
+                    if other then -- (not a pair dropped)
+                        local ox, oy, oz = math.abs(other.at[1]) - sAt[1], other.at[2] - sAt[2], other.at[3] - sAt[3]
+                        if ox * ox + oy * oy + oz * oz < spacing * spacing then return -1 end
+                    end
                 end
+                -- Judged where its pair will stand: here and its mirror (its twin is set there).
+                local mAt, mNormal = { -sAt[1], sAt[2], sAt[3] }, { -sNormal[1], sNormal[2], sNormal[3] }
                 local open = math.min(HullRays.openness(mesh, sAt, sNormal, lift, reach),
-                    HullRays.openness(mesh, pAt, pNormal, lift, reach))
+                    HullRays.openness(mesh, mAt, mNormal, lift, reach))
                 -- Walled in straight over it: below every place that isn't, above none at all.
-                local footLift, over = (socket.footprintRadius or 0) * s, CLEAR_OVER * radius
-                if not (HullRays.clearOver(mesh, sAt, sNormal, footLift, over)
-                        and HullRays.clearOver(mesh, pAt, pNormal, footLift, over)) then
+                local over = CLEAR_OVER * radius
+                if not (HullRays.clearOver(mesh, sAt, sNormal, lift, over)
+                        and HullRays.clearOver(mesh, mAt, mNormal, lift, over)) then
                     open = open - 0.99
                 end
                 return open, sAt, sNormal
@@ -367,6 +378,10 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
                         if open >= OPEN_ENOUGH then break end
                     end
                 end
+            end
+            if best < OPEN_LEAST then
+                snapped[socket.pairId or socket.socketId] = false
+                return nil
             end
         end
         snapped[socket.pairId or socket.socketId] = { at = at, normal = normal }
@@ -391,18 +406,27 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         for k, v in pairs(socket) do copy[k] = v end
         copy.alternatives, copy.openReach = nil, nil
         -- On the hull's surface: mount discovery takes a socket only on a triangle facing its way.
+        -- None where the hull walls it in.
         local at, normal = placed(socket)
-        copy.localPosition = Position(at[1], at[2], at[3])
-        copy.zone = zoneAt(at[3])
-        copy.surfaceNormal = Vec3f(normal[1], normal[2], normal[3])
-        -- No smaller than mount discovery takes (a footprint of 0.025, a clearance of 0.05, on a hull
-        -- of radius 1): a pad scaled down with a long hull would otherwise refuse its mount.
-        local r = radius
-        copy.footprintRadius = math.max((socket.footprintRadius or 0.05) * s, 0.04 * r)
-        copy.forwardClearance = math.max((socket.forwardClearance or 0.2) * s, 0.08 * r)
-        copy.clearanceHeight = math.max((socket.clearanceHeight or 0.05) * s, 0.02 * r)
-        sockets[i] = copy
+        if at then
+            copy.localPosition = Position(at[1], at[2], at[3])
+            copy.zone = zoneAt(at[3])
+            copy.surfaceNormal = Vec3f(normal[1], normal[2], normal[3])
+            -- No smaller than mount discovery takes (a footprint of 0.025, a clearance of 0.05, on a hull
+            -- of radius 1): a pad scaled down with a long hull would otherwise refuse its mount.
+            local r = radius
+            copy.footprintRadius = math.max((socket.footprintRadius or 0.05) * s, 0.04 * r)
+            copy.forwardClearance = math.max((socket.forwardClearance or 0.2) * s, 0.08 * r)
+            copy.clearanceHeight = math.max((socket.clearanceHeight or 0.05) * s, 0.02 * r)
+            sockets[i] = copy
+        end
     end
+    -- In the order they were added, without the ones dropped.
+    local kept = {}
+    for i = 1, #self.sockets do
+        if sockets[i] then kept[#kept + 1] = sockets[i] end
+    end
+    sockets = kept
     self.finishedPorts = {}
     for i, p in ipairs(self.ports) do
         self.finishedPorts[i] = { x = (p[1] - cx) * s, y = (p[2] - cy) * s, z = (p[3] - cz) * s, dx = p[4], dy = p[5], dz = p[6] }

@@ -777,7 +777,10 @@ impl RigidBody {
             na::Vector3::new(dir.x as f64, dir.y as f64, dir.z as f64),
         );
         let collider = self.get_collider_ref();
-        match collider.shape().cast_local_ray(&ray, max_share as f64, false) {
+        match collider
+            .shape()
+            .cast_local_ray(&ray, max_share as f64, false)
+        {
             Some(t) => t as f32,
             None => -1.0,
         }

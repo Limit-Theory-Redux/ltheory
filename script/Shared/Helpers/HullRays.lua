@@ -107,4 +107,18 @@ function HullRays.clearOver(mesh, at, normal, lift, over)
     return HullRays.of(mesh):castLocalRay(origin, Vec3f(nx * over, ny * over, nz * over), 1) < 0
 end
 
+---True when the hull `mesh` walls in a turret at `at` facing `normal`, lifted `lift` off its deck: it
+---sees less than `least` of its view out `reach` (`openness`), or something of the hull stands within
+---`over` straight off it (`clearOver`). In the mesh's own coordinates.
+---@param mesh Mesh
+---@param at Vec3f|number[] {x, y, z}
+---@param normal Vec3f|number[] {x, y, z}, unit
+---@param lift number
+---@param rule table {reach, least, over}
+---@return boolean walled, number open The share of its view it sees
+function HullRays.walledIn(mesh, at, normal, lift, rule)
+    local open = HullRays.openness(mesh, at, normal, lift, rule.reach)
+    return open < rule.least or not HullRays.clearOver(mesh, at, normal, lift, rule.over), open
+end
+
 return HullRays

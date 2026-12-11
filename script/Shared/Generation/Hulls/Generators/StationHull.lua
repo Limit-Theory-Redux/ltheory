@@ -132,7 +132,8 @@ local DECK_FACE = { drum = 0.8, terrace = 0.8, lens = 0.45, dome = math.sqrt(0.1
 ---  heavy mounts on the outer faces of the end decks (the hub deck's own faces on a one-deck
 ---  outpost), facing along the spire, between the spire and the face's edge, else on the faces of
 ---  the decks nearer the hub on that side, else on those decks' rims, facing out. The builder takes
----  the first place whose view is open enough, else the most open (`HullBuilder`, `HullRays.openness`).
+---  the first place whose view is open enough, else the most open, and drops a pair that is walled
+---  in wherever it stands (`HullBuilder`, `HullRays.openness`).
 ---They are placed from the decks alone, drawing nothing from the generator's random stream: a
 ---station of a seed keeps the shape it had before it had hardpoints. They are set at angles inside a
 ---face of every style's deck section (6, 24, 32 or 48 sides, from 0 or 90 degrees), never on an edge

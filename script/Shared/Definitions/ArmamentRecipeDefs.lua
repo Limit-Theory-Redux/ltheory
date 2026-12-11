@@ -329,8 +329,12 @@ function ArmamentRecipes.Station(seed, config)
         mountDiscovery = {
             -- Its hardpoints stand where its hull put them: its mirror is its spire, and a ship's zones
             -- and sides (fore, aft, port, starboard of a hull's middle) say nothing of a station.
+            -- A pair the hull walls in is none (`HullRays.walledIn`): seeing less than a third of its
+            -- view out 0.4 of its hull's radius, or its hull within 0.1 straight off it, from 0.04
+            -- off its deck at the least.
             options = { mirrorX = 0, enforceZoneSide = false, minNormalDot = 0.35, requireStructuralSockets = true,
-                mirrorTolerance = 0.003, socketTolerance = 0.003 },
+                mirrorTolerance = 0.003, socketTolerance = 0.003,
+                walledIn = { reach = 0.4, least = 1 / 3, over = 0.1, lift = 0.04 } },
         },
         turretScale = math.max(STATION_TURRET_MIN, math.min(STATION_TURRET_MAX, radiusM / STATION_TURRET_M)),
         proceduralWeapons = proceduralOf({ decks.pointDefense, decks.heavy, decks.line }),
