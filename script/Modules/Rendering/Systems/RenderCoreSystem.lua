@@ -764,6 +764,8 @@ function RenderCoreSystem:renderInOrder(pass, blendMode)
         PointLightSystem:renderDiagnostics(blendMode, eye)
     elseif blendMode == BlendMode.Alpha then
         self:renderPhysicsWireframes(eye)
+        -- Far bodies as dots, under the translucent meshes (an atmosphere covers a dot behind it).
+        self:drawFarDots()
     end
 
     -- Custom render fns are called in every pass (their blend mode isn't
@@ -833,6 +835,7 @@ function RenderCoreSystem:buildPassLists()
     local eye = CameraManager:getEye()
     local forward = CameraManager:getViewRot():getForward()
     local collectCasters = self.settings.deferredLighting and self.settings.starShadows
+    self:setFarDots()
     self.shadowCasters.n = 0
     self.shadowFns.n = 0
 
@@ -907,10 +910,37 @@ function RenderCoreSystem:buildPassLists()
         end
         ::next_entity::
     end
+    SubscriberProfile:count("render: far bodies as dots", tonumber(scene:getDottedCount()))
     SubscriberProfile:count("render: shadow casters", self.shadowCasters.n)
     SubscriberProfile:count("render: entity render functions", passRenderFns.n)
     SubscriberProfile:count("render: scene items", tonumber(scene:getItemCount()))
     SubscriberProfile:count("render: scene transforms", tonumber(scene:getTransformCount()))
+end
+
+--- The scene list's rule for far bodies as dots (`Config.render.farDots`), in the scene pass's pixels
+--- (the supersampled resolution). Off for a jump's lane scene (`only`) and when the config says so.
+function RenderCoreSystem:setFarDots()
+    local cfg = Config.render.farDots
+    if not cfg or not cfg.enabled or self.only or not self.resY then
+        self.scene:setDots(0, 0, 0, 0)
+        return
+    end
+    local passH = self.ssResY or self.resY
+    local ss = passH / self.resY
+    local pxPerUnit = 0.5 * passH / math.tan(math.rad(CameraManager:getFov()) * 0.5)
+    self.scene:setDots(pxPerUnit, cfg.belowPx * ss, cfg.abovePx * ss, cfg.cullPx * ss)
+end
+
+--- The far bodies' dots (`setFarDots`) into the open alpha pass, lit by the star.
+function RenderCoreSystem:drawFarDots()
+    local cfg = Config.render.farDots
+    if not cfg or not cfg.enabled or self.scene:getDotCount() == 0 then return end
+    local light = self.directionalLights and self.directionalLights[1]
+    local c = light and light.color
+    local k = cfg.brightness
+    local r, g, b = (c and c.x or 1) * k, (c and c.y or 1) * k, (c and c.z or 1) * k
+    local ss = (self.ssResY or self.resY or 1) / (self.resY or 1)
+    self.scene:drawDots(Renderer, r, g, b, 1, cfg.footprint, cfg.minPx * ss)
 end
 
 -- How far each mesh reaches from its body's origin (mesh units), cached: the

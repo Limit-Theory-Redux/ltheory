@@ -99,6 +99,11 @@ the budget allows it.
   one draw per mesh per ship. The ships of one hull design (a faction builds a kind of ship in
   `designsPerKind` designs) already share its mesh, collision shape and sockets (`ShipGenerator`
   builds a design once while a ship of it is alive), so drawing them instanced needs no new meshes.
+- **Far bodies are dots** (`Config.render.farDots`, `SceneList:setDots`): a ship, station or rock
+  whose bounding sphere covers a pixel or two gets no transform and no scene items; `addBody`
+  keeps it as a dot of its footprint, lit by the star, and the alpha pass draws the frame's dots in
+  one batch. A body becomes a dot below one radius in pixels and turns back above a larger one, so
+  one at the threshold doesn't flicker.
 - **Measuring**: `LTHEORY_PROFILE_SUBSCRIBERS` (Lua time per system and section, `SubscriberProfile`),
   `LTHEORY_GPU_LOG` (GPU time per pass, `GpuTimingLog`) and `LTHEORY_FRAME_LOG` (frame-time
   percentiles and hitches, `FrameTimeLog`), all in seconds between reports.

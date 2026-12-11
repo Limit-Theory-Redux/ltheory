@@ -15,11 +15,22 @@
 //! The split of `submit` into `prepare` and `emit` exists only so the
 //! per-draw callbacks (Lua) run between them without a C-to-Lua call:
 //! `ffi_ext/SceneList.lua` provides `list:submit(pass, blend, cull)`.
+//!
+//! Far bodies are dots (`setDots`): a body whose bounding sphere covers fewer
+//! pixels than a threshold gets no transform and no items (its meshes would
+//! be a few pixels of sub-pixel triangles); it is kept as a dot instead, and
+//! `drawDots` draws the frame's dots as camera-facing squares of the body's
+//! size. The threshold is lower to become a dot than to stop being one, so a
+//! body at the threshold doesn't flicker between the two.
+
+use std::collections::HashSet;
 
 use glam::{Mat4, Vec3};
 
 use super::{BindGroupId, DRAW_USER_FLOATS, DrawBlock, Material, PassCmd, PipelineId};
-use crate::render::{BlendMode, CameraRenderData, Mesh, Renderer, ResourceId};
+use crate::render::{
+    BlendMode, CameraRenderData, Color, ImmDebugState, Mesh, Renderer, ResourceId,
+};
 use crate::system::Metric;
 
 /// One entity's transform. `repr(C)`: Lua writes it through a pointer
@@ -65,6 +76,19 @@ pub struct SceneStats {
     pub culled: u32,
 }
 
+/// When a far body is a dot (`setDots`); all in pixels of the scene pass.
+#[derive(Debug, Clone, Copy, Default)]
+struct DotRule {
+    /// Pixels per world unit at distance 1 (0: no dots).
+    px_per_unit: f32,
+    /// A body below this radius becomes a dot...
+    below_px: f32,
+    /// ...and stays one until it is above this.
+    above_px: f32,
+    /// A dot below this radius isn't drawn at all.
+    cull_px: f32,
+}
+
 pub struct SceneList {
     transforms: Vec<SceneTransform>,
     items: Vec<SceneItem>,
@@ -81,6 +105,12 @@ pub struct SceneList {
     world_it: Vec<[f32; 16]>,
     world_it_ready: Vec<bool>,
     stats: SceneStats,
+    dot_rule: DotRule,
+    /// This frame's dots: camera-relative centre and radius in pixels.
+    dots: Vec<[f32; 4]>,
+    /// The bodies that are dots this frame, and last frame (the hysteresis).
+    dotted: HashSet<usize>,
+    dotted_last: HashSet<usize>,
 }
 
 impl SceneList {
@@ -95,6 +125,10 @@ impl SceneList {
             world_it: Vec::new(),
             world_it_ready: Vec::new(),
             stats: SceneStats::default(),
+            dot_rule: DotRule::default(),
+            dots: Vec::new(),
+            dotted: HashSet::new(),
+            dotted_last: HashSet::new(),
         }
     }
 
@@ -108,6 +142,37 @@ impl SceneList {
         self.visible.clear();
         self.order.clear();
         self.stats = SceneStats::default();
+        std::mem::swap(&mut self.dotted, &mut self.dotted_last);
+        self.dotted.clear();
+        self.dots.clear();
+    }
+
+    /// Whether the body `key` (camera-relative centre `rel`, bounding radius
+    /// `radius` in world units) is drawn as a dot this frame (`setDots`); a dot
+    /// big enough to see is kept for `drawDots`.
+    pub fn far_dot(&mut self, key: usize, rel: [f32; 3], radius: f32) -> bool {
+        let rule = self.dot_rule;
+        if rule.px_per_unit <= 0.0 || radius <= 0.0 {
+            return false;
+        }
+        let dist = (rel[0] * rel[0] + rel[1] * rel[1] + rel[2] * rel[2]).sqrt();
+        if dist <= radius {
+            return false;
+        }
+        let px = radius * rule.px_per_unit / dist;
+        let limit = if self.dotted_last.contains(&key) {
+            rule.above_px
+        } else {
+            rule.below_px
+        };
+        if px >= limit {
+            return false;
+        }
+        self.dotted.insert(key);
+        if px >= rule.cull_px {
+            self.dots.push([rel[0], rel[1], rel[2], px]);
+        }
+        true
     }
 
     pub fn push_transform(&mut self) -> &mut SceneTransform {
@@ -381,6 +446,62 @@ impl SceneList {
     pub fn get_culled(&self) -> u32 {
         self.stats.culled
     }
+
+    /// Far bodies as dots from the next `addBody` on (see the module docs):
+    /// `px_per_unit` is the scene pass's pixels per world unit at distance 1
+    /// (0 turns dots off); a body whose bounding radius covers fewer than
+    /// `below_px` pixels becomes a dot and stays one until it covers
+    /// `above_px`; a dot under `cull_px` isn't drawn.
+    pub fn set_dots(&mut self, px_per_unit: f32, below_px: f32, above_px: f32, cull_px: f32) {
+        self.dot_rule = DotRule {
+            px_per_unit,
+            below_px,
+            above_px: above_px.max(below_px),
+            cull_px,
+        };
+    }
+
+    /// Bodies that are dots this frame (drawn or too small to draw).
+    pub fn get_dotted_count(&self) -> u32 {
+        self.dotted.len() as u32
+    }
+
+    /// Dots this frame big enough to draw.
+    pub fn get_dot_count(&self) -> u32 {
+        self.dots.len() as u32
+    }
+
+    /// The frame's dots into the open pass: camera-facing squares `scale`
+    /// times as wide as the body's bounding sphere (a hull covers less than its
+    /// sphere), at least `min_px`, in `r, g, b`; a dot narrower than `min_px`
+    /// is fainter by the share of the square it would cover. Depth tested,
+    /// alpha blended.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_dots(
+        &self,
+        r: &mut Renderer,
+        red: f32,
+        green: f32,
+        blue: f32,
+        alpha: f32,
+        scale: f32,
+        min_px: f32,
+    ) {
+        let state = ImmDebugState::default();
+        for d in &self.dots {
+            let width = 2.0 * d[3] * scale;
+            let size = width.max(min_px);
+            let cover = (width / size).powi(2);
+            // Colours are 0..1 here (a star's light can be brighter).
+            let color = Color::new(
+                red.clamp(0.0, 1.0),
+                green.clamp(0.0, 1.0),
+                blue.clamp(0.0, 1.0),
+                (alpha * cover).clamp(0.0, 1.0),
+            );
+            r.imm_debug_point3(state, Vec3::new(d[0], d[1], d[2]), &color, size);
+        }
+    }
 }
 
 /// `list:addTransform()` backend: a zeroed transform with its `index` set.
@@ -396,7 +517,8 @@ pub extern "C" fn SceneList_AddTransform(list: &mut SceneList) -> *mut SceneTran
 /// camera-relative to-world matrix, written into a new transform (what
 /// `SceneList_AddTransform` and three rigid body calls did from Lua). A body
 /// whose bounding sphere (`bound` times its scale, about its position) lies
-/// wholly behind the eye along `forward` gets none: null is returned.
+/// wholly behind the eye along `forward` gets none: null is returned; so does
+/// a body that is a dot this frame (`setDots`).
 #[allow(unsafe_code, non_snake_case, improper_ctypes_definitions)]
 #[unsafe(no_mangle)]
 pub extern "C" fn SceneList_AddBody(
@@ -412,6 +534,10 @@ pub extern "C" fn SceneList_AddBody(
     let (cx, cy, cz) = (rel.x as f32, rel.y as f32, rel.z as f32);
     let scale = body.get_scale();
     if cx * fx + cy * fy + cz * fz < -bound * scale {
+        return std::ptr::null_mut();
+    }
+    // A body a few pixels across is a dot: no transform, no items.
+    if list.far_dot(body as *const _ as usize, [cx, cy, cz], bound * scale) {
         return std::ptr::null_mut();
     }
     let mut world = crate::math::Matrix::identity();
@@ -563,5 +689,40 @@ mod tests {
         list.reset();
         assert_eq!((list.item_count(), list.transform_count()), (0, 0));
         assert_eq!(list.prepare(BlendMode::Disabled, true, &camera()), 0);
+    }
+
+    #[test]
+    fn far_bodies_become_dots_with_hysteresis() {
+        let mut list = SceneList::new();
+        // 1000 px per unit at distance 1: radius 1 at distance 1000 is 1 px.
+        list.set_dots(1000.0, 2.0, 3.0, 0.25);
+        let at = |d: f32| [0.0, 0.0, -d];
+        // 2.5 px: not a dot yet.
+        assert!(!list.far_dot(1, at(400.0), 1.0));
+        // 1.5 px: a dot, drawn.
+        list.reset();
+        assert!(list.far_dot(1, at(1000.0 / 1.5), 1.0));
+        assert_eq!(list.get_dot_count(), 1);
+        // Back at 2.5 px it stays a dot (below 3 px)...
+        list.reset();
+        assert!(list.far_dot(1, at(400.0), 1.0));
+        // ...until it covers 3 px.
+        list.reset();
+        assert!(!list.far_dot(1, at(1000.0 / 3.5), 1.0));
+        // A new body at 2.5 px is a mesh.
+        list.reset();
+        assert!(!list.far_dot(2, at(400.0), 1.0));
+    }
+
+    #[test]
+    fn tiny_dots_are_not_drawn_and_dots_are_off_by_default() {
+        let mut list = SceneList::new();
+        assert!(!list.far_dot(1, [0.0, 0.0, -1.0e6], 1.0));
+        list.set_dots(1000.0, 2.0, 3.0, 0.25);
+        assert!(list.far_dot(1, [0.0, 0.0, -1.0e5], 1.0));
+        assert_eq!(list.get_dot_count(), 0);
+        assert_eq!(list.get_dotted_count(), 1);
+        // Inside its own bound a body is never a dot.
+        assert!(!list.far_dot(3, [0.0, 0.0, -0.5], 1.0));
     }
 }
