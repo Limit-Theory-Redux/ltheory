@@ -34,6 +34,11 @@
 // metal; the second tags parts (3 the main body, 1 bridge, 2 canopy, 4 inlay, 5 engine, 0 anything else).
 
 #define scale (drawScale.x)
+// The metal texture's mean luminance (res/tex2d/metal/01_d, linear)
+#define METAL_MEAN 0.083
+// A paint's colour as the albedo it ends up: 1 over the output's scale (3 x 2 pi) and the default
+// hull `albedo` the occlusion channel carries (0.15)
+#define PAINT_SCALE 0.354
 #define TAG_BRIDGE 1.0
 #define TAG_CANOPY 2.0
 #define TAG_BODY 3.0
@@ -96,14 +101,16 @@ void main() {
   float metre = max(pattern.z, 1.0) / max(scale * 1.0e4, 1e-3);
   float tag = uv.y;
 
-  // Paint over the metal: the paint's colour, still showing the metal's wear (relative to the
-  // metal's brightness: the albedo is scaled up a lot below).
-  float wear = 1.4 * dot(diff, vec3(0.3, 0.6, 0.1));
+  // Paint over the metal: the paint's colour, still showing the metal's wear. The wear is the
+  // metal texture's variation about its mean, not its brightness (a dark texture made every paint
+  // nearly black), and is scaled so a paint ends up the albedo its colour says: the hull's output is
+  // scaled by 3 x 2 pi and its occlusion channel's 0.15 (the hull's `albedo`) below.
+  float wear = dot(diff, vec3(0.3, 0.6, 0.1)) / METAL_MEAN * PAINT_SCALE;
   // A station's metal texture is seen far coarser than a ship's: its blotches are evened out and
   // the paint covers more of it.
   float paint = hullColor.w;
   if (pattern.w > 0.5) {
-    wear = mix(wear, 0.3, 0.6);
+    wear = mix(wear, PAINT_SCALE, 0.6);
     paint = max(paint, 0.92);
   }
   diff = mix(diff, hullColor.xyz * wear, paint);

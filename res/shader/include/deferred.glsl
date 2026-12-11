@@ -10,6 +10,13 @@ const float Material_Metal   = 1.0 / Material_SIZE;
 const float Material_Ice     = 2.0 / Material_SIZE;
 const float Material_NoShade = 3.0 / Material_SIZE;
 
+// A material's lane of a per-material vec4 (Diffuse, Metal, Ice, NoShade): its id is a multiple
+// of 1 / Material_SIZE.
+float materialLane(vec4 lanes, float mat) {
+  float i = mat * Material_SIZE;
+  return i < 0.5 ? lanes.x : i < 1.5 ? lanes.y : i < 2.5 ? lanes.z : lanes.w;
+}
+
 vec2 encodeNormal(vec3 n) {
   return 0.5 * (vec2(atan(n.y, n.x) / PI, n.z) + 1.0);
 }
