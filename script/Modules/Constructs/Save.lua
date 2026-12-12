@@ -43,7 +43,6 @@ SaveSchema.transient(Constructs.StationPart,
     { entity = true, reason = "a station's moving part, rebuilt with the station" })
 
 -- What is in flight or burning: gone by the time a save loads.
-SaveSchema.transient(Constructs.Projectile, { entity = true, reason = "a shot in flight" })
 SaveSchema.transient(Constructs.Beam, { entity = true, reason = "a beam firing" })
 SaveSchema.transient(require("Modules.Constructs.Components.DebrisComponent"), { entity = true, reason = "debris drifting off" })
 SaveSchema.transient(require("Modules.Constructs.Components.ExplosionEffectComponent"), { entity = true, reason = "an explosion" })

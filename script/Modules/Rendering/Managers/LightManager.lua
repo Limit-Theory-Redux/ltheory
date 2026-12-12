@@ -6,7 +6,20 @@
 local LightManager = Class("LightManager", function(self)
     self.pointLights = {}
     self.diagnosticsEnabled = false
+    -- Point lights that are not entities' (`addLightSource`)
+    self.lightSources = {}
 end)
+
+---A source of point lights that are not entities' (shots in flight): PointLightSystem asks it for
+---them each frame, `source:appendLights(lights, append)`, where `append(lights, id, position, color,
+---radius, intensity)` adds one as an entity's light would be.
+---@param source table
+function LightManager:addLightSource(source)
+    for _, known in ipairs(self.lightSources) do
+        if known == source then return end
+    end
+    table.insert(self.lightSources, source)
+end
 
 ---@param lights table[]
 function LightManager:setPointLights(lights)

@@ -18,7 +18,6 @@
 use glam::{DVec3, Vec3};
 
 use crate::math::Position;
-use crate::physics::RigidBody;
 
 const EPSILON: f64 = 1e-6;
 
@@ -391,12 +390,10 @@ impl ShotField {
         Position::from_dvec(self.events.get(i as usize).map_or(DVec3::ZERO, |e| e.to))
     }
 
-    /// Moves `body` to where the shot at `slot` is.
-    #[bind(name = "PlaceBody")]
-    pub fn place_body(&self, slot: u32, body: &mut RigidBody) {
-        if let Some(p) = self.pos.get(slot as usize) {
-            body.set_position(&Position::from_dvec(*p));
-        }
+    /// Where the shot at `slot` is.
+    #[bind(out_param = true)]
+    pub fn get_pos(&self, slot: u32) -> Position {
+        Position::from_dvec(self.pos.get(slot as usize).copied().unwrap_or(DVec3::ZERO))
     }
 
     /// Moves the shot at `slot` to `x, y, z` (where it struck).

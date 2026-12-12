@@ -15,7 +15,6 @@
 ---ConstructManager handle owned by whoever built it.
 local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
-local PhysicsComponents = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ConstructEntities = require("Modules.Constructs.Entities")
@@ -470,36 +469,27 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
     if self.manualAim and projectile.guidance and not (self.manualAim.lock and self.manualAim.lock.locked) then
         targetEntity, targetBody = nil, nil
     end
-    local entity = ConstructEntities.Projectile(shotSerial, {}, {
+    -- A shot is no entity: the shot field flies it, the renderer draws it from its record.
+    local record = ProjectileSystem:newShot({
         source = mount.entity,
-        effect = projectile,
+        -- The ship that fired it: its own hull is never hit (the mount sits inside its bounds).
+        sourceShip = self.ship,
         position = sourcePosition,
         velocity = velocity,
         damage = weapon.damage,
         lifetime = projectile.lifetime,
-        scale = projectile.scale,
         guidance = projectile.guidance,
         targetBody = targetBody,
         targetEntity = targetEntity,
-        bodyMesh = nil,
-    })
-    -- Each shot's own phase for its look's noise (`ProjectileRenderSystem`).
-    local shot = entity:get(ConstructComponents.Projectile)
-    shot.seed = (shotSerial * 0.618034) % 1 * 97
-    -- The ship that fired it: its own hull is never hit (the mount sits inside its bounds).
-    shot.sourceShip = self.ship
-    -- Where it was fired: a shield it left from inside never stops it (`ShieldSystem:surface`).
-    shot.origin = Position(sourcePosition.x, sourcePosition.y, sourcePosition.z)
-    -- How hard it hits shields and hulls, against its damage (an ion bolt strips shields).
-    shot.shieldMultiplier, shot.hullMultiplier = projectile.shieldMultiplier, projectile.hullMultiplier
-    local record = {
-        entity = entity,
-        body = entity:get(PhysicsComponents.RigidBody):getRigidBody(),
-        component = shot,
+        visual = visual,
+        -- Each shot's own phase for its look's noise (`ProjectileRenderSystem`).
+        seed = (shotSerial * 0.618034) % 1 * 97,
+        -- How hard it hits shields and hulls, against its damage (an ion bolt strips shields).
+        shieldMultiplier = projectile.shieldMultiplier,
+        hullMultiplier = projectile.hullMultiplier,
         mountId = mount.mountId,
         shotSerial = shotSerial,
-        lightIntensity = visual.lightIntensity,
-    }
+    })
     table.insert(self.projectiles, record)
     ProjectileSystem:launch(self, record)
 end
@@ -520,10 +510,7 @@ function WeaponBattery:removeProjectile(index)
     if not projectile then
         return
     end
-    ProjectileSystem:release(projectile)
-    if projectile.entity:isValid() then
-        Registry:destroyEntity(projectile.entity, Registry.DESTROY_MODE.DESTROY_CHILDREN)
-    end
+    ProjectileSystem:forget(projectile)
 end
 
 ---ProjectileSystem callback: the shot `record` hit something or ran out.
