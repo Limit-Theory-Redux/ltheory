@@ -37,6 +37,12 @@
 #define scale (drawScale.x)
 // The metal texture's mean luminance (res/tex2d/metal/01_d, linear)
 #define METAL_MEAN 0.083
+// The metres one tile of the metal texture covers: its plates about a metre across, its rivets a few
+// centimetres (on a station, as much larger as its details are drawn)
+#define METAL_TILE_M 3.0
+// How much of the metal texture's own variation shows through the paint: at its true size its plates
+// are smaller than the hull's, and in full they would read as a second, busier plating
+#define METAL_WEAR 0.4
 // A paint's colour as the albedo it ends up: 1 over the output's scale (3 x 2 pi) and the default
 // hull `albedo` the occlusion channel carries (0.15)
 #define PAINT_SCALE 0.354
@@ -117,19 +123,24 @@ void main() {
   // The normal in the mesh's own space (the world normal is mWorldIT's; back through mWorld's
   // transpose): faces, sides and the tail are told apart in the mesh's frame, as positions are.
   vec3 Nm = normalize((transpose(mWorld) * vec4(N, 0.0)).xyz);
-  vec3 uvw = sqrt(scale / 16.0) * abs(vertPos.xyz);
-  vec3 diff = linear(texture(texDiffuse, triplanarCoords(uvw)).xyz);
-  float gloss = 1.0 - texture(texSpec, triplanarCoords(uvw)).x;
-  vec3 bare = diff; // the metal under the paint (scratches show it)
   // Mesh units per metre (of detail: a station's details are drawn larger, true sizes being lost at its size).
   float metre = max(pattern.z, 1.0) / max(scale * 1.0e4, 1e-3);
+  // The metal texture at its true size, `METAL_TILE_M` a tile, whatever the hull's size. Seen from
+  // farther, where a tile is only a few pixels across, it fades to its mean (its last mip): its plates'
+  // differing tones would read as a mosaic over the hull's own plating.
+  vec3 uvw = abs(vertPos.xyz) / (metre * METAL_TILE_M);
+  vec2 uvMetal = triplanarCoords(uvw);
+  float near = 1.0 - smoothstep(1.0 / 32.0, 1.0 / 8.0, length(fwidth(uvw)));
+  vec3 diff = linear(mix(textureLod(texDiffuse, uvMetal, 16.0), texture(texDiffuse, uvMetal), near).xyz);
+  float gloss = 1.0 - mix(textureLod(texSpec, uvMetal, 16.0), texture(texSpec, uvMetal), near).x;
+  vec3 bare = diff; // the metal under the paint (scratches show it)
   float tag = uv.y;
 
   // Paint over the metal: the paint's colour, still showing the metal's wear. The wear is the
   // metal texture's variation about its mean, not its brightness (a dark texture made every paint
   // nearly black), and is scaled so a paint ends up the albedo its colour says: the hull's output is
   // scaled by 3 x 2 pi and its occlusion channel's 0.15 (the hull's `albedo`) below.
-  float wear = dot(diff, vec3(0.3, 0.6, 0.1)) / METAL_MEAN * PAINT_SCALE;
+  float wear = mix(1.0, dot(diff, vec3(0.3, 0.6, 0.1)) / METAL_MEAN, METAL_WEAR) * PAINT_SCALE;
   // A station's metal texture is seen far coarser than a ship's: its blotches are evened out and
   // the paint covers more of it.
   float paint = hullColor.w;

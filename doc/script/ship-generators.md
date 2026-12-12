@@ -87,6 +87,14 @@ paint in the style's colours, markings, rust and scratches, windows, bridge glaz
 inlays and engine glow. Every size is in metres (the draw scale times 10 km), so a detail keeps its
 size on a small hull and a large one.
 
+Under the paint is the metal texture (`res/tex2d/metal/01_*`: colour, gloss and relief), at its true
+size too: 3 m a tile (`METAL_TILE_M`; on a station, times its detail scale), its plates about a metre
+across and its rivets a few centimetres. Its colour shows through the paint at 40% (`METAL_WEAR`): in
+full, its plates, smaller than the hull's, would read as a second plating. Where a tile is only a few
+pixels across it fades to its mean, so no mosaic of its plates' tones covers a hull seen from afar.
+The legacy `Metal` material (a hull without a generated style, turrets) tiles it the same way.
+`Testbeds/HullCloseups` saves close-ups of a fighter and a frigate (`LTHEORY_HULL_KINDS`, `_SHOTS`).
+
 Which of these a design has is rolled from a ship-generation ruleset (`Config/Gen/ShipRulesets`), in
 the rule format of the system rulesets: defaults, then the style's rules, then the kind's (windows and
 how many are lit, decks, bridge windows, canopy, markings, weathering, scratches).
