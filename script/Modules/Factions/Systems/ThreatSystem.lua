@@ -160,6 +160,19 @@ function ThreatSystem:lastAttacker(spot)
     return last
 end
 
+---The danger at a point: the hotspots' within `hotspotRadius` of it (Command's Threat mode rings the
+---assets in danger).
+---@param at Position
+---@return number
+function ThreatSystem:dangerAt(at)
+    local total, r2 = 0, self.hotspotRadius * self.hotspotRadius
+    for _, spot in ipairs(self.hotspots) do
+        local dx, dy, dz = spot.x - at.x, spot.y - at.y, spot.z - at.z
+        if dx * dx + dy * dy + dz * dz <= r2 then total = total + spot.danger end
+    end
+    return total
+end
+
 ---The danger of the hotspots a straight flight from `a` to `b` passes within `hotspotRadius` of.
 ---@param a Position
 ---@param b Position
