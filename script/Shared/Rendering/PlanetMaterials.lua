@@ -7,18 +7,22 @@ local PlanetMaterials = {}
 --- A planet and its atmosphere.
 ---@param matPlanet Material a `PlanetSurface` instance
 ---@param matAtmo Material|nil a `PlanetAtmosphere` instance
----@param gen table `color1..4`, `oceanLevel`, `atmoScale` (the planet's gen options)
+---@param look PlanetLookValues the planet's look (`PlanetLook.draw`)
 --- The radii come from the draw's scale (`drawScale`), so they follow the body
 --- when it is rescaled after creation (Benchmark scales its planet to Earth size).
-function PlanetMaterials.planet(matPlanet, matAtmo, gen)
+function PlanetMaterials.planet(matPlanet, matAtmo, look)
     local p = matPlanet:params()
-    p.color1, p.color2, p.color3, p.color4 = gen.color1, gen.color2, gen.color3, gen.color4
-    p.oceanLevel = gen.oceanLevel
-    p.atmoScale = gen.atmoScale
+    p.colorLow, p.colorHigh, p.colorPeak = look.low, look.high, look.peak
+    p.oceanColor, p.lavaColor, p.cloudColor, p.sky = look.oceanColor, look.lavaColor, look.cloudColor, look.sky
+    p.ocean, p.ice, p.cracks, p.lava, p.clouds = look.ocean, look.ice, look.cracks, look.lava, look.clouds
+    p.air, p.haze, p.relief = look.air, look.haze, look.relief
+    p.style, p.bands, p.storms = look.style, look.bands, look.storms
+    p.atmoScale = look.atmoScale
     matPlanet:commit()
 
     if matAtmo then
-        matAtmo:params().atmoScale = gen.atmoScale
+        local a = matAtmo:params()
+        a.atmoScale, a.sky, a.haze, a.air = look.atmoScale, look.sky, look.haze, look.air
         matAtmo:commit()
     end
 end

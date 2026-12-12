@@ -8,6 +8,8 @@
 local Application         = require('States.Application')
 
 local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
+local PlanetLook = require("Modules.CelestialObjects.PlanetLook")
+local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 local Backdrop = require("Render.Backdrop")
 ---@class PlanetScene: Application
 local PlanetScene          = Subclass("PlanetScene", Application)
@@ -207,33 +209,12 @@ function PlanetScene:createPlanet(seed)
     meshAtmo:computeNormals()
     meshAtmo:invert()
 
-    local genColor = function(rng)
-        local h = rng:getUniformRange(0, 0.5)
-        local l = Math.Saturate(rng:getUniformRange(0.2, 0.3) + 0.05 * rng:getExp())
-        local s = rng:getUniformRange(0.1, 0.3)
-        local c = Color.FromHSL(h, s, l)
-        return Vec3f(c.r, c.g, c.b)
-    end
-
-    self.genOptions = {
-        surfaceFreq  = 4 + planetRNG:getExp(),
-        surfacePower = 1 + 0.5 * planetRNG:getExp(),
-        surfaceCoef  = (planetRNG:getVec4(0.05, 1.00) ^ Vec4f(2, 2, 2, 2)):normalize(),
-        color1       = genColor(planetRNG),
-        color2       = genColor(planetRNG),
-        color3       = genColor(planetRNG),
-        color4       = genColor(planetRNG),
-        oceanLevel   = planetRNG:getUniform() ^ 1.5,
-        cloudLevel   = planetRNG:getUniformRange(-0.2, 0.15),
-        atmoScale    = 1.1,
-    }
-
-    local texSurface = GenUtil.ShaderToTexCube(2048, TexFormat.RGBA16F, 'gen/planet', {
-        seed = planetRNG:getUniform(),
-        freq = self.genOptions.surfaceFreq,
-        power = self.genOptions.surfacePower,
-        coef = self.genOptions.surfaceCoef
-    })
+    -- A rocky world's look, by the shared planet rules (`PlanetLook`).
+    local context = GenerationContext()
+    context:set("planetType", Enums.Gen.PlanetTypes.Rocky)
+    context:set("temperature", 288)
+    self.look = PlanetLook.draw(planetRNG, PlanetLook.body(nil, Enums.Gen.PlanetTypes.Rocky).look, context)
+    local texSurface = PlanetLook.bake(self.look, 2048)
 
     self.matPlanet = Materials.PlanetSurface:instance()
     self.matAtmo = Materials.PlanetAtmosphere:instance()
@@ -243,7 +224,7 @@ function PlanetScene:createPlanet(seed)
         { mesh = meshAtmo, material = self.matAtmo },
     })
 
-    local planetCmp = CelestialComponents.Gen.Planet(self.genOptions)
+    local planetCmp = CelestialComponents.Gen.Planet(self.look)
     self.planet:add(planetCmp)
     self.matPlanet:setTexture("surface", texSurface)
 
@@ -253,7 +234,7 @@ function PlanetScene:createPlanet(seed)
     rb:setKinematic(true)
     rb:setPos(Position(self.planetPos.x, self.planetPos.y, self.planetPos.z))
     rb:setScale(planetRNG:getInt(100, 200))
-    PlanetMaterials.planet(self.matPlanet, self.matAtmo, self.genOptions)
+    PlanetMaterials.planet(self.matPlanet, self.matAtmo, self.look)
 
     -- add rb to physics world
     self.world:addRigidBody(rb)
@@ -628,12 +609,7 @@ function PlanetScene:onRender(data)
             string.format("Camera: (%.1f, %.1f, %.1f)", camPos.x, camPos.y, camPos.z),
             string.format("Orbit: Angle=%.1f° Pitch=%.1f° Radius=%.1f",
                 math.deg(self.orbitAngle), math.deg(self.orbitPitch), self.orbitRadius),
-            string.format("Freq: %.2f | Power: %.2f",
-                self.genOptions.surfaceFreq, self.genOptions.surfacePower
-            ),
-            string.format("Ocean: %.2f | Clouds: %.2f",
-                self.genOptions.oceanLevel, self.genOptions.cloudLevel
-            ),
+            string.format("Ocean: %.2f | Clouds: %.2f | Ice: %.2f", self.look.ocean, self.look.clouds, self.look.ice),
             string.format("Lua Memory: %.2f KB", mem),
             -- GC debug info
             string.format("GC Step Size: %d", GC.debug.stepSize),

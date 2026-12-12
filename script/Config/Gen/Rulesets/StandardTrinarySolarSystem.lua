@@ -38,20 +38,6 @@ Ruleset.planets.aspects.orbitRadius = {
     min = 0.7,
     max = 4.0
 }
-Ruleset.planets.aspects.atmosphere = {
-    type = Enums.Gen.Rule.Chance,
-    value = 0.4,
-    condition = {
-        type = Enums.Gen.Condition.PlanetType,
-        types = {
-            [Enums.Gen.PlanetTypes.Rocky] = { chance = 0.5 },
-            [Enums.Gen.PlanetTypes.GasGiant] = { chance = 0.7 },
-            [Enums.Gen.PlanetTypes.Icy] = { chance = 0.2 },
-            [Enums.Gen.PlanetTypes.Desert] = { chance = 0.0 }
-        }
-    },
-    default = false
-}
 Ruleset.asteroidBelts.count = { type = Enums.Gen.Rule.Chance, value = 0.3 }
 
 return Ruleset

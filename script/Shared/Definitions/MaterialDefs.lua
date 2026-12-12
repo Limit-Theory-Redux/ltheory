@@ -122,8 +122,8 @@ MaterialType {
 
 ---@class Materials
 ---@field PlanetSurface MaterialType
--- Per instance: color1..4, oceanLevel and atmoScale (from the planet's gen options;
--- the shaders derive rPlanet/rAtmo from the draw's scale, so a rescaled body stays right).
+-- Per instance: the planet's look (`PlanetMaterials.planet`: palette, sea, ice, lava, clouds, air,
+-- style); the shaders derive rPlanet/rAtmo from the draw's scale, so a rescaled body stays right.
 MaterialType {
     name     = "PlanetSurface",
     shader   = { "wvp", "material/planet" },
@@ -141,7 +141,7 @@ MaterialType {
 
 ---@class Materials
 ---@field PlanetAtmosphere MaterialType
--- Per instance: atmoScale.
+-- Per instance: atmoScale, and the air's sky, haze and thickness (air).
 MaterialType {
     name   = "PlanetAtmosphere",
     shader = { "wvp", "material/atmosphere" },

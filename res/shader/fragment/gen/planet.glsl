@@ -2,64 +2,181 @@
 #include math
 #include noise
 
+// A planet's surface, baked once into its cube map (`PlanetLook.bake`). Each texel:
+//   x  height: 0.5 is the sea's level (terrain); a band's place in its belt (bands); the deck's
+//      swirl (deck)
+//   y  variation: moisture and rock (terrain); storms (bands); the deck's finer swirl
+//   z  the cloud field (a weather field: fronts, storm cells, latitude bands); the bands' streaks
+//   w  crack lines (an icy crust's cracks, a lava world's glowing rifts)
+// Design: doc/script/planets.md
+
 #group 2
 layout(std140) uniform Params {
     vec4 genLook;   // face data written by TexGen.Cube (must stay the first three members)
     vec4 genUp;
     vec4 genSize;   // x = face size in pixels
-    float seed;
-    float freq;
-    float power;
-    vec4 coef;
+    float seed;     // 0..1
+    float style;    // 0 terrain, 1 bands, 2 deck
+    float craters;  // 0..1
+    float bands;    // belts round a giant
+    float storms;   // 0..1
+    float ocean;    // the share of the surface under its sea
+    float cracks;   // 0..1
 };
 
 #include texcube
 
-float genClouds(vec3 p) {
-  p += 0.5 * vec3(
-    fCellNoise(p, seed + 1.0, 4, 1.3),
-    fCellNoise(p, seed + 5.0, 4, 1.3),
-    fCellNoise(p, seed + 8.0, 4, 1.3));
-  return 0.5 + 0.5 * sin(8.0 * frCellNoise(p, seed + 6.0, 12, 1.4));
+// The seed's own place in the noise.
+vec3 seedOffset() {
+  return 61.0 * noise3(seed * 91.71 + 3.1) + vec3(7.0, 13.0, 29.0);
 }
 
-float genColor(vec3 p) {
-  vec4 z = vec4(p / 4.0 + 0.75, 0.3);
-  float a = 0.0, l = 0.0, w = 1.0;
-  for (int i = 0; i < 24; ++i) {
-    float m = dot(z, z);
-    z = abs(z) / m - vec4(0.4, 0.5, 0.6, 0.4);
-    z += 0.1 * log(1.0e-10 + noise4(float(i) + seed + 58.329));
-    z *= 1.0 + 0.25 * noise(float(i) + seed * 5.0 + 12.0);
-    z = z.yzwx;
-    m = coef.x*z.x*z.x + coef.y*z.y*z.y + coef.z*z.z*z.z + coef.w*z.w*z.w;
-    a += w * exp(-m);
-    w *= 0.85;
-    l = m;
+float fbm(vec3 p, int octaves, float gain) {
+  float a = 0.0, w = 0.5, tw = 0.0;
+  for (int i = 0; i < octaves; ++i) {
+    a += w * smoothNoise(p);
+    tw += w;
+    p = p * 2.03 + vec3(17.1, 5.3, 11.7);
+    w *= gain;
   }
-  return 0.5 + 0.5 * sin(4.0 * a);
+  return a / tw;
 }
 
-float genHeight(vec3 p) {
-  vec4 z = vec4(p / 4.0 + 0.75, 0.3);
-  float a = 0.0, l = 0.0, w = 1.0;
-  for (int i = 0; i < 32; ++i) {
-    float m = dot(z, z);
-    z = abs(z) / m - vec4(0.4, 0.5, 0.6, 0.3);
-    z += 0.1 * log(1.0e-10 + noise4(float(i) + seed));
-    z *= 1.0 + 0.25 * noise(float(i) + seed * 2.0 + 32.0);
-    z = z.yzwx;
-    m = coef.x*z.x*z.x + coef.y*z.y*z.y + coef.z*z.z*z.z + coef.w*z.w*z.w;
-    if (i > 0) {
-      a += w * exp(-abs(m - l));
-      w *= 0.8 + 0.2 * (2.0 * noise(seed + 3.3 * float(i)) - 1.0);
-    }
-    l = m;
+// Ridged noise: sharp crests where the noise crosses its middle, each octave weighted by the last
+// (crests branch from crests, as mountain chains do).
+float ridged(vec3 p, int octaves) {
+  float a = 0.0, w = 0.5, tw = 0.0, prev = 1.0;
+  for (int i = 0; i < octaves; ++i) {
+    float n = 1.0 - abs(2.0 * smoothNoise(p) - 1.0);
+    n *= n;
+    a += w * n * prev;
+    tw += w;
+    prev = n;
+    p = p * 2.1 + vec3(31.7, 2.9, 8.3);
+    w *= 0.5;
   }
-  return gain(pow(0.5 + 0.5 * sin(freq * a), power), 4.0);
+  return a / tw;
+}
+
+// Craters at one scale: a bowl and a raised rim round each, of its own size, some cells without one.
+float craterField(vec3 p, float salt) {
+  vec3 f = floor(p);
+  float h = 0.0;
+  for (int x = -1; x <= 1; ++x)
+  for (int y = -1; y <= 1; ++y)
+  for (int z = -1; z <= 1; ++z) {
+    vec3 c = f + vec3(float(x), float(y), float(z));
+    vec3 r = noise3(noise(vec4(c, salt)) * 113.1);
+    if (r.z < 0.35) continue;
+    float radius = 0.12 + 0.33 * r.x * r.x;
+    float d = length(p - (c + r)) / radius;
+    if (d > 1.6) continue;
+    float bowl = d < 1.0 ? (d * d - 1.0) * 0.8 : 0.0;
+    float rim = exp(-pow2((d - 1.0) * 4.5)) * 0.35;
+    h += (bowl + rim) * radius;
+  }
+  return h;
+}
+
+// The share of a roughly normal height below `v`: where the sea's level sits for its share.
+float levelFor(float share) {
+  share = clamp(share, 0.001, 0.999);
+  return 0.5 + 0.085 * log(share / (1.0 - share));
+}
+
+vec4 terrain(vec3 p, vec3 so) {
+  vec3 q = p * 1.7 + so;
+  // Continents: a domain-warped field, broad basins and steep shelves.
+  vec3 warp = vec3(fbm(q + 1.7, 3, 0.5), fbm(q + 9.2, 3, 0.5), fbm(q + 23.1, 3, 0.5)) - 0.5;
+  float c = fbm(q + 1.6 * warp, 7, 0.52);
+  float level = ocean > 0.0 ? levelFor(ocean) : 0.2;
+  float land = (c - level) / max(0.05, 0.8 - level);
+  // Mountains: ridged chains along the boundaries of low-frequency plates, on land.
+  float plates = 1.0 - abs(2.0 * fbm(q * 0.8 + 40.0 + 0.5 * warp, 3, 0.5) - 1.0);
+  float belt = smoothstep(0.6, 0.95, plates);
+  float mountains = ridged(q * 3.0 + 70.0, 6) * (0.25 + 0.75 * belt);
+  land += mountains * 0.55 * smoothstep(-0.02, 0.12, land);
+  // Craters at two scales.
+  if (craters > 0.0) {
+    land += craters * (0.9 * craterField(p * 6.0 + so, 1.3) + 0.6 * craterField(p * 17.0 + so, 7.7));
+  }
+  float h = land >= 0.0 ? 0.5 + 0.5 * clamp(land, 0.0, 1.0) : 0.5 - 0.5 * clamp(-land * 1.5, 0.0, 1.0);
+  float variation = fbm(q * 2.6 + 90.0 + warp, 5, 0.55);
+  return vec4(h, variation, 0.0, 0.0);
+}
+
+// A giant's bands: latitude bands warped by turbulence, sheared at their jets, with storms.
+vec4 giantBands(vec3 p, vec3 so) {
+  float lat = asin(clamp(p.y, -1.0, 1.0));
+  vec3 q = p * 2.0 + so;
+  float turb = fbm(q * vec3(1.0, 3.0, 1.0), 5, 0.55) - 0.5;
+  float y = lat / (0.5 * PI);
+  float edge = abs(sin(y * bands * 0.5 * PI));
+  float b = y + 0.1 * turb * (0.4 + 1.6 * (1.0 - edge)) / max(1.0, bands * 0.25);
+  float band = 0.5 + 0.5 * sin(b * bands * 0.5 * PI + 3.0 * so.x);
+  // Each band's own shade: some belts darker, some zones paler.
+  band = mix(band, smoothNoise(vec3(floor(b * bands * 0.5) * 3.7, so.y, 0.0)), 0.35);
+  // Storm ovals: one great spot at a mid latitude, small ones along the bands.
+  float lon = atan(p.z, p.x);
+  float spotLat = 0.35 * (so.z > 40.0 ? 1.0 : -1.0), spotLon = so.y;
+  float dl = atan(sin(lon - spotLon), cos(lon - spotLon));
+  float spot = exp(-pow2(dl / 0.22) - pow2((lat - spotLat) / 0.08));
+  float cells = 1.0 - smoothstep(0.0, 0.18, cellNoise(vec3(lon * 3.0, lat * 12.0, so.x), so.z));
+  float stormField = storms * max(spot, 0.6 * cells * smoothstep(0.3, 0.9, fbm(q * 2.0 + 50.0, 2, 0.5)));
+  // Streaks along the flow.
+  float streaks = fbm(vec3(p.x * 3.0, p.y * 60.0, p.z * 3.0) + so, 4, 0.5);
+  return vec4(clamp(band, 0.0, 1.0), stormField, streaks, 0.0);
+}
+
+// A cloud deck: broad swirls sheared by latitude (no surface seen).
+vec4 deck(vec3 p, vec3 so) {
+  float lat = asin(clamp(p.y, -1.0, 1.0));
+  float a = 1.2 * sin(lat * 2.0);
+  vec3 r = vec3(p.x * cos(a) - p.z * sin(a), p.y, p.x * sin(a) + p.z * cos(a));
+  vec3 q = r * 2.0 + so;
+  vec3 warp = vec3(fbm(q, 3, 0.5), fbm(q + 7.3, 3, 0.5), fbm(q + 13.1, 3, 0.5)) - 0.5;
+  float swirl = fbm(q * vec3(1.0, 2.5, 1.0) + 2.0 * warp, 6, 0.55);
+  float fine = fbm(q * 4.0 + 30.0 + warp, 4, 0.5);
+  return vec4(swirl, fine, 0.0, 0.0);
+}
+
+// The cloud field: fronts and storm cells, more cloud at the equator and the sixtieth parallels,
+// less at the thirtieth (where the air sinks), sheared by the latitude's winds.
+float cloudField(vec3 p, vec3 so) {
+  float lat = asin(clamp(p.y, -1.0, 1.0));
+  float a = 0.2 * sin(lat * 6.0);
+  vec3 r = vec3(p.x * cos(a) - p.z * sin(a), p.y, p.x * sin(a) + p.z * cos(a));
+  vec3 q = r * 2.0 + so + 200.0;
+  vec3 warp = vec3(fbm(q, 3, 0.5), fbm(q + 5.2, 3, 0.5), fbm(q + 11.7, 3, 0.5)) - 0.5;
+  // Weather systems (where the cloud is) times their billows (its texture).
+  float systems = fbm(q * 0.9 + 1.2 * warp, 3, 0.5);
+  float billows = fbm(q * 4.0 + 0.8 * warp + 40.0, 5, 0.6);
+  float c = 0.62 * systems + 0.38 * billows;
+  float belts = 0.88 + 0.12 * cos(lat * 6.0);
+  return clamp(0.5 + (c - 0.5) * 1.3 * belts, 0.0, 1.0);
+}
+
+// Crack lines: thin where a warped noise crosses its middle.
+float crackLines(vec3 p, vec3 so) {
+  vec3 q = p * 3.5 + so + 300.0;
+  vec3 warp = vec3(fbm(q, 2, 0.5), fbm(q + 3.3, 2, 0.5), fbm(q + 8.1, 2, 0.5)) - 0.5;
+  float n = abs(2.0 * fbm(q + 0.8 * warp, 4, 0.5) - 1.0);
+  float m = abs(2.0 * fbm(q * 2.3 + 40.0 + warp, 3, 0.5) - 1.0);
+  return max(1.0 - smoothstep(0.0, 0.035, n), 0.6 * (1.0 - smoothstep(0.0, 0.025, m)));
 }
 
 void main() {
   vec3 p = cubeMapDir(uv);
-  outColor = vec4(genHeight(p), genColor(p), genClouds(p), 0.0);
+  vec3 so = seedOffset();
+  vec4 o;
+  if (style > 1.5) {
+    o = deck(p, so);
+  } else if (style > 0.5) {
+    o = giantBands(p, so);
+  } else {
+    o = terrain(p, so);
+    o.z = cloudField(p, so);
+    if (cracks > 0.0) o.w = crackLines(p, so);
+  }
+  outColor = o;
 }

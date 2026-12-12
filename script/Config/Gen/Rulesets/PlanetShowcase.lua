@@ -35,13 +35,20 @@ local Ruleset = {
             size = { type = Enums.Gen.Rule.Range, min = 0.6, max = 2.5 },  -- Earth radii
             type = {
                 type = Enums.Gen.Rule.Weighted,
+                -- Every type alike (their own bodies decide size, air and look).
                 values = {
-                    { value = Enums.Gen.PlanetTypes.Rocky,  weight = 0.5 },
-                    { value = Enums.Gen.PlanetTypes.Icy,    weight = 0.25 },
-                    { value = Enums.Gen.PlanetTypes.Desert, weight = 0.25 },
+                    { value = Enums.Gen.PlanetTypes.Rocky,    weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.Terran,   weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.Ocean,    weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.Desert,   weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.Barren,   weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.Lava,     weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.Toxic,    weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.Icy,      weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.IceGiant, weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.GasGiant, weight = 1 },
                 }
             },
-            atmosphere = { type = Enums.Gen.Rule.Fixed, value = true },
             asteroidRing = { type = Enums.Gen.Rule.Fixed, value = Enums.Gen.AsteroidRingTypes.Rocky },
             temperature = { type = Enums.Gen.Rule.Fixed, value = 288 },    -- 15C, Earth-like
             gravity = { type = Enums.Gen.Rule.Fixed, value = 9.81 },

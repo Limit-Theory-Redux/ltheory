@@ -81,11 +81,19 @@ Enums.Gen.StarTypes = {
 }
 
 ---@enum GenPlanetTypes
+-- Each type's body (size, density, rotation, look) comes from the ruleset's `planets.bodies`
+-- (`Config/Gen/Rulesets/Shared/PlanetBodies`); its name and map colour from `PlanetTypeDefs`.
 Enums.Gen.PlanetTypes = {
-    Rocky = "Rocky",
-    GasGiant = "GasGiant",
-    Icy = "Icy",
-    Desert = "Desert"
+    Rocky = "Rocky",       -- mixed terrain, seas possible
+    Desert = "Desert",     -- dunes and dry basins, thin dusty air
+    Barren = "Barren",     -- airless cratered rock
+    Lava = "Lava",         -- dark crust, glowing cracks and seas, close to its star
+    Ocean = "Ocean",       -- nearly all water, scattered islands, thick clouds
+    Terran = "Terran",     -- rare: green and blue, white clouds
+    Toxic = "Toxic",       -- a thick yellow-brown cloud deck hides the surface
+    Icy = "Icy",           -- white and blue ice, cracks, no liquid
+    IceGiant = "IceGiant", -- blue-green, faint bands
+    GasGiant = "GasGiant", -- banded clouds with storms, no surface
 }
 
 ---@enum GenMoonTypes

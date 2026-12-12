@@ -1,0 +1,131 @@
+# Planets: types, bodies and looks
+
+A planet's type, its body and its look all come from the rulesets (`script/Config/Gen/Rulesets`),
+drawn by `RuleEvaluator` with the planet's generation context. No code path picks a type or a
+colour, so a ruleset alone can retune a type or add one.
+
+## Types
+
+`Enums.Gen.PlanetTypes` lists the types:
+
+| Type | What it is |
+|---|---|
+| Terran | rare: green and brown land, blue sea, white clouds |
+| Ocean | nearly all water, scattered islands, thick clouds |
+| Rocky | mixed terrain, seas when it is warm enough, ice caps when it is cold |
+| Desert | dunes, dry basins and dust, no sea, thin dusty air |
+| Barren | airless grey rock, cratered |
+| Lava | a dark crust, glowing rifts and pools, close to its star |
+| Toxic | a thick yellow-brown cloud deck hides the surface |
+| Icy | white and blue ice crossed by reddish cracks |
+| Ice giant | blue-green, faint bands |
+| Gas giant | belts and zones, storms, no surface |
+
+**Which type a planet is.** The ruleset's `planets.aspects.type` rule chooses it. The standard
+rulesets weigh the types by the starlight the planet gets (`insolation`, Earth's 1), a `Context`
+condition on the luminosity over the orbit's radius squared:
+- scorched (4 and more): lava, barren, desert and toxic worlds;
+- hot: toxic, desert and rocky worlds;
+- temperate (0.35 to 1.6): rocky, desert and ocean worlds, sometimes a Terran one;
+- past the frost line: gas giants, with ice giants and icy worlds;
+- the cold outer system: ice giants and icy worlds.
+
+A range's `weights` name every type: `planetWeights` gives the types it does not name none, since
+a range's weights replace only the ones they name.
+
+**Showing a type.** `Config/UI/PlanetTypes` holds each type's name and colour on the maps (the
+system map's bodies and legend, the map view). It holds presentation only.
+
+## Bodies
+
+Each type's body is a table of rules: `planets.bodies[type]` in the ruleset, else the shared
+`Config/Gen/Rulesets/Shared/PlanetBodies`. `UniverseManager` draws them with the planet's RNG:
+
+| Rule | What it gives |
+|---|---|
+| `size` | Earth radii |
+| `density` | kg/m³; with the size, its gravity |
+| `albedo` | its equilibrium temperature, from the star's light at its orbit |
+| `day` | hours; its size and orbit stretch it |
+| `magnetic`, `atmosphere` | chances |
+
+- A ruleset's own `planets.aspects.atmosphere` decides the atmosphere for every type, if it has
+  one.
+- Close in, a small world loses its air.
+
+The temperature is the body's equilibrium temperature, with no greenhouse warming: Earth's is
+about 255 K.
+
+## Looks
+
+A body's `look` rules (`PlanetLook.draw`) give its look. They are drawn with an RNG of the planet's
+own, so changing a look's rules moves nothing else in the system. The context holds the planet's
+type, size and temperature, so a rule can ask for them: a rocky world's seas and ice caps follow
+its temperature.
+
+| Value | What it is |
+|---|---|
+| `style` | 0 terrain (a surface seen through its air); 1 bands (a giant's belts); 2 deck (a cloud deck) |
+| `palette` | low, high and peak colours (lowlands, highlands, peaks; belts, zones, storms; the deck's shades) |
+| `ocean`, `oceanColor` | the share of the surface under the sea, and the deep sea's colour |
+| `ice` | how far the polar caps reach (snow on high ground with them) |
+| `cracks` | lines across an icy crust |
+| `lava`, `lavaColor` | how much of the low ground glows, and the glow's colour |
+| `clouds`, `cloudColor` | cloud cover, and the clouds' colour |
+| `air`, `sky`, `haze` | its air's thickness, its Rayleigh scattering by colour (Earth's 1, 1, 1), its dust |
+| `relief`, `craters` | the terrain's shading depth, and how cratered it is |
+| `bands`, `storms` | a giant's belts, and its storms |
+
+A world without air draws its look without sky, haze or clouds (`PlanetLook.withoutAir`).
+
+Colours are albedos: real reflectances (basalt, regolith, iron-oxide dust, water ice, ammonia
+and sulphuric-acid clouds), low in saturation. The colour cast comes from the atmosphere's
+scattering and the star's light, and the contrast from the lighting: the terminator, the limb,
+the slopes and their shadows.
+
+The look lives on the planet (`CelestialComponents.Gen.Planet`). `SolarSystemVisualizer` bakes
+it and writes it into the materials (`PlanetMaterials.planet`); the map's planetshine reads its
+albedo (`PlanetLook.albedo`).
+
+## The surface: baked once, shaded per pixel
+
+`gen/planet` bakes the surface into the planet's cube map once, when the planet is drawn. Each
+texel holds:
+- **x**, for terrain: the height, 0.5 at the sea's level.
+  - Continents are a domain-warped field, with broad basins and steep shelves.
+  - Ridged mountain chains run along the boundaries of low-frequency plates, on land only.
+  - Craters come at two scales: a bowl and a raised rim, each of its own size.
+- **x**, for the other styles: a band's place in its belt, or the deck's swirl.
+- **y**: the terrain's variation, a giant's storms (a great spot and small ovals), or the deck's
+  finer swirl.
+- **z**: the cloud field: weather systems times their billows, more cloud at the equator and the
+  sixtieth parallels, less at the thirtieth. For giants, the streaks along the flow.
+- **w**: crack lines (an icy crust's cracks, a lava world's rifts).
+
+`material/planet` shades it each frame:
+- The slope from the map round the point turns the light, and a few steps toward the star give
+  the mountains their shadows.
+- Lowlands, highlands and peaks follow the height and its variation, with bare rock on steep
+  slopes.
+- The sea darkens with depth (light absorbed on its way down and up) and shows the sun's glint.
+- Polar caps reach further over high ground, and over the sea as well.
+- Lava glows on the night side too.
+- The clouds drift along the latitudes, in two layers at their own speeds, and shade the ground
+  beneath them.
+- A giant's bands each drift their own way.
+- Over it all, its air (`atmospherePlanet`) scatters by its `sky`, `haze` and `air`. The
+  atmosphere shell (`material/atmosphere`) draws the same air round the limb.
+
+## Checking it
+
+- `Gen/PlanetTypesTest` checks:
+  - every ruleset against `RulesetValidator`;
+  - that every type appears across many standard systems, each where its rules put it, with
+    bodies that fit their type and looks within their bounds;
+  - that a seed gives the same planets and looks twice.
+- `Testbeds/PlanetGallery` draws:
+  - every type side by side;
+  - one type at six seeds;
+  - one close up.
+
+  `LTHEORY_PLANET_TOUR=<dir>` saves all of them.
