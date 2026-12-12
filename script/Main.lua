@@ -84,6 +84,8 @@ function InitSystem()
         Namespace.LoadInline('UI.HmGui.Pages') -- needs to be loaded in correct order
         Namespace.Load('UI')
 
+        -- LTHEORY_JITV=<file> logs every trace LuaJIT compiles or aborts (jit.v), to find code it can't compile.
+        if os.getenv("LTHEORY_JITV") then require("jit.v").on(os.getenv("LTHEORY_JITV")) end
         jit.opt.start(
             format('maxtrace=%d', Config.jit.tune.maxTrace),
             format('maxrecord=%d', Config.jit.tune.maxRecord),
