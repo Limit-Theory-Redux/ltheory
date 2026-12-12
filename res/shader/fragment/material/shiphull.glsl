@@ -29,6 +29,15 @@
 //     in a breach go dark.
 //   * cut faces (tag 7, where a broken hull was cut into pieces): the hull's insides, decks and
 //     girders, dark, glowing white-hot along the break and cooling like embers (burnt age).
+//   * livery (a ship's): a second paint colour in its style's pattern: countershading (the upper
+//     half), splinter (straight-edged patches), dazzle (bands turning from patch to patch) or mottle.
+//   * age and upkeep (per draw: drawUser[2].x age 0..1, .y upkeep 0..1, .z its seed): what the
+//     years left on it and what was mended. Left unmended: paint faded and chalky on the upper side,
+//     chipped to the bare metal along plate edges, eroded and pitted on the faces looking forward,
+//     sooted and heat-tinted toward the engines, rust and grime, fewer windows lit. Mended: plates
+//     replaced, in fresh paint or bare primer, a patchwork. Large, faint patches of tone on every
+//     hull, the newest too: no hull is one even colour. A turret (drawUser[2].w 1) wears as its ship,
+//     its muzzles sooted and heat-tinted in place of the engines.
 // Sizes are in metres: the mesh is drawn at `scale` game units and a game unit is 10 km, so a detail
 // keeps its size on a small hull and a large one. Positions are the mesh's: radius about 1, nose at
 // -z, tail at +z. The first texture coordinate is the hull's occlusion (scaled by its albedo), as for
@@ -68,6 +77,9 @@ layout(std140) uniform MaterialParams {
                      // z detail scale: plates, windows and decks drawn that many times larger (0 or 1: true size);
                      // w window layout: 0 a ship's (decks across its sides), 1 a station's (decks stacked
                      // along its axis, z, panes round every side)
+  vec4 livery;       // x pattern: 0 none, 1 countershading, 2 splinter, 3 dazzle, 4 mottle; y its size (m);
+                     // z how much of the second colour shows (0..1)
+  vec4 liveryColor;  // rgb the livery's second colour
 };
 uniform sampler2D texDiffuse;
 uniform sampler2D texNormal;
@@ -117,6 +129,51 @@ vec3 navLight(float pattern, vec3 glow) {
   return vec3(0.3, 4.0, 1.0);
 }
 
+// The livery's patterns (`liveryMask`), at `pm` (metres): splinter, dazzle, mottle. They are 3D, so
+// they run on across the hull's faces.
+float liveryPattern(vec3 pm, float kind, float size) {
+  if (kind < 2.5) {
+    // Splinter: straight-edged patches. In each block three random planes cut across it, the colour
+    // turning at each, so the cuts meet at sharp angles.
+    float block = size * 3.0;
+    vec3 c = floor(pm / block);
+    vec3 mid = (c + 0.5) * block;
+    float m = 0.0;
+    for (int i = 0; i < 3; i++) {
+      float k = float(i) * 13.7 + panel.w;
+      vec3 d = normalize(vec3(noise(c + k), noise(c + k + 1.7), noise(c + k + 4.1)) - 0.5 + 1e-3);
+      float o = (noise(c + k + 9.2) - 0.5) * block * 0.6;
+      m += step(o, dot(pm - mid, d));
+    }
+    return mod(m, 2.0);
+  }
+  if (kind < 3.5) {
+    // Dazzle: bands, their direction turning from one large patch to the next.
+    vec3 c = floor(pm / (size * 4.0));
+    vec3 dir = normalize(vec3(noise(c + panel.w) - 0.5, noise(c + panel.w + 5.1) - 0.5,
+                              noise(c + panel.w + 9.7) - 0.5) + 1e-3);
+    return step(0.5, fract(dot(pm, dir) / size));
+  }
+  // Mottle: soft-edged blotches.
+  return smoothstep(0.47, 0.53, hullFbm(pm / size + panel.w));
+}
+
+// The livery's mask at `pm` (metres) on a ship: 1 where its second colour is.
+float liveryMask(vec3 pm) {
+  float kind = livery.x;
+  float size = max(livery.y, 0.5);
+  // Where a pattern's cells are only a few pixels across it is its mean (half of each colour), not
+  // worked out: a hull seen from afar pays nothing for it.
+  float far = smoothstep(0.08, 0.3, length(fwidth(pm / size)));
+  if (kind < 0.5) return 0.0;
+  if (kind < 1.5) {
+    // Countershading: the upper half, its line along the sides gently waving.
+    return step(0.0, vertPos.y + 0.05 * sin(vertPos.z * 7.0 + panel.w));
+  }
+  if (far >= 1.0) return 0.5;
+  return mix(liveryPattern(pm, kind, size), 0.5, far);
+}
+
 void main() {
   fadeOut();
   vec3 N = normalize(normal);
@@ -144,16 +201,36 @@ void main() {
   // A station's metal texture is seen far coarser than a ship's: its blotches are evened out and
   // the paint covers more of it.
   float paint = hullColor.w;
-  if (pattern.w > 0.5) {
+  bool station = pattern.w > 0.5;
+  if (station) {
     wear = mix(wear, PAINT_SCALE, 0.6);
     paint = max(paint, 0.92);
   }
-  diff = mix(diff, hullColor.xyz * wear, paint);
+  // Its age and upkeep: `worn` is what the years left on it unmended, `mended` how much was redone.
+  float age = drawUser[2].x;
+  float upkeep = drawUser[2].y;
+  float wearSeed = drawUser[2].z;
+  float worn = age * (1.0 - 0.75 * upkeep);
+  float mended = age * upkeep;
+  // Where it is, in metres from its middle (of detail, on a station).
+  vec3 pmw = vertPos.xyz / metre;
+  // The paint: the style's colour and, on a ship, its livery's.
+  vec3 paintColor = hullColor.xyz;
+  if (!station) paintColor = mix(paintColor, liveryColor.xyz, liveryMask(pmw) * livery.z);
+  vec3 freshPaint = paintColor;
+  // Faded, chalky paint where the years were left on it: more on the upper side, the most exposed.
+  float faded = worn * (0.45 + 0.35 * max(Nm.y, 0.0));
+  paintColor = mix(paintColor, vec3(dot(paintColor, vec3(0.3, 0.6, 0.1))) * 1.2 + 0.035, faded * 0.85);
+  diff = mix(diff, paintColor * wear, paint);
+  // Large, faint patches of tone over the whole hull, more of them as it ages: no hull is one even colour.
+  float macro = hullFbm(pmw / 30.0 + wearSeed);
+  diff *= (0.94 + 0.12 * macro) * (1.0 - 0.25 * worn * smoothstep(0.45, 0.8, macro));
   // How much of the surface the paint still coats (scratches cut through it): paint, a dielectric,
   // reflects light as it comes; the bare metal in its own colour.
   float coat = paint;
-  // Paint is satin, not polished: broad flat sides would mirror the key light.
+  // Paint is satin, not polished: broad flat sides would mirror the key light. Faded, it is matte.
   gloss = mix(gloss, max(gloss, 0.55), paint);
+  gloss = mix(gloss, max(gloss, 0.85), faded * 0.7);
 
   // Plating, in plate sizes on the face (`q` metres): `cell` names a plate, `edge` is how far the
   // point is from its nearest seam, `groove` which way that seam lies.
@@ -228,9 +305,73 @@ void main() {
     float fine = 1.0 - smoothstep(0.2, 0.6, length(fwidth(uvw)) * 2048.0 / 64.0);
     N = normalize(N + bw * 0.35 * fine);
   }
-  float tone = 1.0 + panel.z * (pattern.w > 0.5 ? 0.5 : 1.0) * (noise(cell + panel.w) - 0.5);
-  diff *= tone * mix(1.0, 0.45, seam) * mix(1.0, 0.8, grime);
+  // Patchwork: plates replaced as it was mended, the more the older and the better kept; in fresh
+  // paint (unfaded, a shade off the rest) or, more often on a hull kept up worse, bare primer (zinc
+  // chromate grey-green or red oxide).
+  bool hullFace = tag < 0.5 || abs(tag - TAG_BODY) < 0.5;
+  if (hullFace && noise(cell + wearSeed * 0.37 + 41.0) < mended * 0.35) {
+    float r = noise(cell + wearSeed * 0.37 + 57.0);
+    if (r < 0.2 + 0.5 * (1.0 - upkeep)) {
+      vec3 primer = mix(vec3(0.36, 0.4, 0.3), vec3(0.4, 0.24, 0.19), step(0.5, noise(cell + wearSeed + 3.3)));
+      diff = primer * wear;
+      gloss = max(gloss, 0.8);
+    } else {
+      diff = freshPaint * wear * (0.9 + 0.2 * noise(cell + wearSeed + 7.9));
+      gloss = mix(gloss, 0.45, 0.6);
+    }
+  }
+  float tone = 1.0 + panel.z * (station ? 0.5 : 1.0) * (noise(cell + panel.w) - 0.5);
+  // Grime along the seams, darker with the years.
+  diff *= tone * mix(1.0, 0.45, seam) * mix(1.0, 0.8 - 0.25 * worn, grime);
   gloss = mix(gloss, 0.9, seam);
+
+  // Chips: the paint knocked off to the bare metal, most along the plates' edges, as the years go
+  // unmended; gone where they would be finer than a pixel.
+  if (paint > 0.0 && worn > 0.0) {
+    float chipFade = 1.0 - smoothstep(0.3, 0.8, length(fwidth(pmw * 5.0)));
+    float rim = 1.0 - smoothstep(seamWidth, seamWidth * 2.5, edge);
+    float chip = smoothstep(0.7, 0.74, hullNoise(pmw * 5.0 + wearSeed) * 0.6 + (rim * 0.3 + 0.12) * worn)
+               * chipFade * (1.0 - seam);
+    diff = mix(diff, bare * 2.0, chip);
+    gloss = mix(gloss, 0.35, chip);
+    coat *= 1.0 - chip;
+  }
+
+  if (drawUser[2].w > 0.5) {
+    // A turret (its mesh forward -z, about -1..1, its muzzles at the front): its barrels' ends
+    // sooted by its shots, however it is kept, more the longer it has fired; their metal tinted by
+    // the heat, straw to blue toward the muzzle.
+    float front = smoothstep(-0.2, -1.0, vertPos.z);
+    float streak = hullNoise(vec3(pmw.x * 2.0, pmw.y * 2.0, pmw.z * 0.3) + wearSeed);
+    float scorch = front * front * (0.4 + 0.6 * streak) * (0.35 + 0.65 * age);
+    diff *= 1.0 - 0.75 * scorch;
+    gloss = mix(gloss, 0.9, scorch * 0.6);
+    float heat = smoothstep(-0.6, -1.0, vertPos.z) * (0.4 + 0.6 * age);
+    vec3 temper = mix(vec3(1.2, 1.0, 0.62), vec3(0.72, 0.72, 1.25), smoothstep(-0.85, -1.0, vertPos.z));
+    diff *= mix(vec3(1.0), temper, heat * 0.6);
+  } else if (!station) {
+    // The faces looking forward meet the dust of space head on: paint worn thin to the metal in
+    // places, and pitted.
+    float erosion = worn * smoothstep(0.3, 0.9, -Nm.z);
+    if (erosion > 0.0) {
+      float thin = erosion * 0.4 * smoothstep(0.4, 0.7, hullFbm(pmw / 1.5 + wearSeed));
+      diff = mix(diff, bare * 1.2, thin);
+      coat *= 1.0 - thin;
+      float pitFade = 1.0 - smoothstep(0.3, 0.8, length(fwidth(pmw * 12.0)));
+      float pits = step(0.9 - 0.12 * erosion, hullNoise(pmw * 12.0 + wearSeed)) * erosion * pitFade;
+      diff *= 1.0 - 0.6 * pits;
+    }
+    // Toward the engines: soot streaking aft, heavier unmended; the tail's metal tinted by heat,
+    // straw to blue.
+    float aft = smoothstep(0.35, 1.0, vertPos.z);
+    float streak = hullNoise(vec3(pmw.x * 0.8, pmw.y * 0.8, pmw.z * 0.06) + wearSeed);
+    float soot = aft * aft * (0.3 + 0.7 * streak) * (0.15 + 0.85 * worn);
+    diff *= 1.0 - 0.7 * soot;
+    gloss = mix(gloss, 0.9, soot * 0.6);
+    float heat = smoothstep(0.82, 1.0, vertPos.z) * (0.3 + 0.7 * age);
+    vec3 temper = mix(vec3(1.2, 1.0, 0.62), vec3(0.72, 0.72, 1.25), smoothstep(0.9, 1.0, vertPos.z));
+    diff *= mix(vec3(1.0), temper, heat * 0.6);
+  }
 
   // Accent markings: a pair of pinstripes along the back, a band behind the nose and one before
   // the tail (painted: shaded like the hull).
@@ -246,12 +387,14 @@ void main() {
   }
 
   // Rust (the accent colour): broad patches broken up by finer noise, gathering at the seams and
-  // running down the sides in streaks; dark brown to orange, rough, with a stain round each patch.
-  if (features.z > 0.0) {
-    vec3 pm = vertPos.xyz / metre;
-    float n = hullFbm(pm / 9.0) * 0.65 + hullFbm(vec3(pm.x, pm.y * 0.15, pm.z) / 3.0) * 0.35;
+  // streaking aft along the hull (space has no down: what runs, runs with the thrust); dark brown to
+  // orange, rough, with a stain round each patch. The design's own, and more as the years go unmended.
+  float weathering = max(features.z, worn * 0.5);
+  if (weathering > 0.0) {
+    vec3 pm = pmw;
+    float n = hullFbm(pm / 9.0) * 0.65 + hullFbm(vec3(pm.x, pm.y, pm.z * 0.15) / 3.0) * 0.35;
     n += grime * 0.22;
-    float t = 1.0 - 0.42 * features.z;
+    float t = 1.0 - 0.42 * weathering;
     float rust = smoothstep(t, t + 0.06, n);
     float stain = smoothstep(t - 0.1, t, n) * (1.0 - rust);
     vec3 rustColor = mix(accentColor.xyz * 0.35, accentColor.xyz * 1.05, hullNoise(pm / 1.3)) * wear;
@@ -262,14 +405,15 @@ void main() {
 
   // Scratches: fine lines through the paint to the bare metal, a direction a plate, sparse; gone
   // where they would be thinner than a pixel.
-  if (features.w > 0.0 && hullColor.w > 0.0) {
+  float scratches = max(features.w, worn * 0.6);
+  if (scratches > 0.0 && hullColor.w > 0.0) {
     float angle = noise(cell + panel.w + 5.3) * 3.14159;
     vec2 dir = vec2(cos(angle), sin(angle));
     float across = dot(q, vec2(-dir.y, dir.x)) * 9.0;
     float along = dot(q, dir) * 0.35;
     float lines = hullNoise(vec3(across, along, cell.x * 3.7 + cell.y * 1.3));
     float fade = 1.0 - smoothstep(0.3, 0.8, fwidth(across));
-    float scratch = smoothstep(0.93, 0.97, lines) * fade * features.w * (1.0 - seam);
+    float scratch = smoothstep(0.93, 0.97, lines) * fade * scratches * (1.0 - seam);
     diff = mix(diff, bare * 1.6, scratch);
     gloss = mix(gloss, 0.2, scratch);
     coat *= 1.0 - scratch;
@@ -353,7 +497,6 @@ void main() {
   // Windows: rows of small panes along the main body's sides, lit in runs (a deck's stretch lit, the
   // next dark); the unlit ones are dark glass.
   bool lit = false;
-  bool station = pattern.w > 0.5;
   if (windows.w > 0.5 && !burnt && breach < 0.5 && abs(tag - TAG_BODY) < 0.5 && (station ? abs(Nm.z) < 0.5 : abs(Nm.x) > 0.6)) {
     float cellSize = windows.x * metre;
     vec2 wc;
@@ -380,7 +523,8 @@ void main() {
     pane *= onDeck * step(0.3, runSeed);
     if (pane * (1.0 - seam) > 0.5) {
       // A station is seen from afar: more of its runs are lit, its strips taller and brighter (below).
-      lit = fract(runSeed * 7.13) < (station ? max(windows.y, 0.6) : windows.y);
+      // A hull left to wear has fewer of its runs lit (decks shut, lights out).
+      lit = fract(runSeed * 7.13) < (station ? max(windows.y, 0.6) : windows.y * (1.0 - 0.6 * worn));
       diff = vec3(0.01, 0.015, 0.02);
       gloss = 0.05;
     }

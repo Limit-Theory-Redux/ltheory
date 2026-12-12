@@ -66,11 +66,16 @@ MaterialType {
     },
 }
 
+-- What the hull's per-draw reads, resolved on its first draw (they load after the materials), so no
+-- draw goes through `require`.
+local Salvage, HullMaterials
+
 ---@class Materials
 ---@field ShipHull MaterialType
 -- A generated hull, procedural over the metal: plating, paint, accent stripes, lit windows and
 -- engine glow (res/shader/fragment/material/shiphull.glsl). Per design: the hull style's colours
--- and the design's seed (`panel.w`), see ShipGenerator; per ship: whether it is burnt out.
+-- and the design's seed (`panel.w`), see ShipGenerator; per ship: whether it is burnt out, its
+-- damage, and its age and upkeep (its wear).
 MaterialType {
     name     = "ShipHull",
     shader   = { "wvp", "material/shiphull" },
@@ -84,6 +89,8 @@ MaterialType {
         engine      = Vec4f(0.4, 0.7, 1.0, 3.5),
         features    = Vec4f(1.0, 1.0, 0.0, 0.3),
         pattern     = Vec4f(0.0, 0.25, 0.0, 0.0),
+        livery      = Vec4f(0.0, 10.0, 0.0, 0.0),
+        liveryColor = Vec4f(0.3, 0.3, 0.3, 0.0),
     },
     textures = {
         texDiffuse = { tex = Cache.Texture('metal/01_d') },
@@ -92,10 +99,15 @@ MaterialType {
     },
     -- drawUser[0]: x 1 for a burnt-out hull (a wreck's hulk), y seconds since it burnt (its embers
     -- cool), 0 for a ship in service. drawUser[1]: x its damage (0..1), y seconds since it was last
-    -- hit, z where its scorch lies (`HullDamageComponent`); 0 for a whole hull.
+    -- hit, z where its scorch lies (`HullDamageComponent`); 0 for a whole hull. drawUser[2]: x its
+    -- age (0..1), y its upkeep (0..1), z where its patches and chips lie, w 1 for a turret (its
+    -- ship's wear, its muzzles scorched; `HullMaterials.wearOf`).
     perDraw  = function(entity, user)
         ---@cast entity Entity
-        local Salvage = require("Modules.Salvage.Components")
+        if not Salvage then
+            Salvage = require("Modules.Salvage.Components")
+            HullMaterials = require("Shared.Helpers.HullMaterials")
+        end
         local burnt = entity:get(Salvage.Burnt)
         if burnt then
             user[0].x, user[0].y = 1, SimClock:now() - burnt:getSince()
@@ -108,6 +120,7 @@ MaterialType {
         else
             user[1].x, user[1].y, user[1].z = 0, 1e4, 0
         end
+        user[2].x, user[2].y, user[2].z, user[2].w = HullMaterials.wearOf(entity)
     end,
 }
 

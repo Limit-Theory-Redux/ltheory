@@ -93,7 +93,27 @@ across and its rivets a few centimetres. Its colour shows through the paint at 4
 full, its plates, smaller than the hull's, would read as a second plating. Where a tile is only a few
 pixels across it fades to its mean, so no mosaic of its plates' tones covers a hull seen from afar.
 The legacy `Metal` material (a hull without a generated style, turrets) tiles it the same way.
-`Testbeds/HullCloseups` saves close-ups of a fighter and a frigate (`LTHEORY_HULL_KINDS`, `_SHOTS`).
+
+A ship's paint has its style's livery over it, a second colour in a pattern (`livery`,
+`liveryColor`): countershading for the Industrial style, splinter for the Ancient, dazzle bands for
+the Crystalline, mottle for the Alien.
+
+Every hull has an age and an upkeep (`HullMaterials.wearOf`, per draw in `drawUser[2]`), from its
+name (the same hull always looks as old) and its owner's faction kind (the Empire keeps its hulls
+up, Marauders hardly at all; independents poorly). Nothing of it is saved: it is worked out on a
+hull's first draw (plain arithmetic on its name's hash) and kept on its render component
+(`materialState`), so it goes with the entity. The years left unmended
+fade the paint (most on the upper side), chip it to the metal along plate edges, darken the seams,
+wear and pit the forward faces, soot the hull toward its engines, add rust and scratches, and leave
+fewer windows lit. The years mended show as replaced plates, in fresh paint or bare primer. The tail
+is tinted by heat however a ship is kept, and every hull, the newest too, has large faint patches
+of tone. Rust streaks run aft, the way the thrust runs, not down. A turret shares its hull's material
+and wears as its ship does (`wearOf` follows its `Parent`), but its barrels' ends are sooted and
+heat-tinted by its shots in place of the engine soot and the forward wear.
+
+`Testbeds/HullCloseups` saves close-ups of a fighter and a frigate (`LTHEORY_HULL_KINDS`, `_SHOTS`),
+in other styles (`_STYLES`), at given ages and upkeeps (`_WEARS`, `age:upkeep` pairs) and distances
+(`_DISTANCES`).
 
 Which of these a design has is rolled from a ship-generation ruleset (`Config/Gen/ShipRulesets`), in
 the rule format of the system rulesets: defaults, then the style's rules, then the kind's (windows and

@@ -124,7 +124,9 @@ local HullStyles = {
         -- Grey-blue plating with orange hazard stripes, warm cabin lights, blue-white drives.
         material = { hullColor = { 0.42, 0.46, 0.52, 0.7 }, accentColor = { 0.95, 0.45, 0.08, 0.6 },
             panel = { 5, 0.25, 0.35, 0 }, windows = { 1.8, 0.45, 2, 1 }, glowColor = { 1.0, 0.75, 0.45, 1.1 },
-            engine = { 0.45, 0.7, 1.0, 3.5 }, features = { 1, 1, 0, 0.35 }, pattern = { 0, 0.25, 0, 0 } },
+            engine = { 0.45, 0.7, 1.0, 3.5 }, features = { 1, 1, 0, 0.35 }, pattern = { 0, 0.25, 0, 0 },
+            -- Countershaded: the upper half a darker steel.
+            livery = { 1, 10, 0.9, 0 }, liveryColor = { 0.2, 0.23, 0.28, 0 } },
         kinds = {
             -- A boxy work drone: a square section, stubby blades.
             Drone = { id = "drone", params = { sides = 4, phase = math.pi / 4, length = { 2.6, 3.0 }, radius = { 0.62, 0.7 },
@@ -199,7 +201,9 @@ local HullStyles = {
         gates = { id = "gate", params = { form = "ancient" } },
         material = { hullColor = { 0.33, 0.34, 0.35, 0.85 }, accentColor = { 0.5, 0.2, 0.1, 0.5 },
             panel = { 3.5, 0.18, 0.35, 0 }, windows = { 2.0, 0.2, 1, 1 }, glowColor = { 0.6, 0.8, 1.0, 0.9 },
-            engine = { 0.5, 0.75, 1.0, 3.5 }, features = { 1, 1, 0.3, 0.4 }, pattern = { 0, 0.35, 0, 0 } },
+            engine = { 0.5, 0.75, 1.0, 3.5 }, features = { 1, 1, 0.3, 0.4 }, pattern = { 0, 0.35, 0, 0 },
+            -- Splinter: straight-edged patches of a darker grey, a navy's.
+            livery = { 2, 12, 0.9, 0 }, liveryColor = { 0.14, 0.15, 0.17, 0 } },
         kinds = {
             -- A smooth octagonal seed with swept blades.
             Drone = { id = "drone", params = { sides = 8, length = { 3.0, 3.4 }, radius = { 0.55, 0.62 }, bulge = 0.45,
@@ -242,7 +246,9 @@ local HullStyles = {
         -- A dark violet skin in small irregular scales, green bioluminescent pores and drives.
         material = { hullColor = { 0.3, 0.21, 0.4, 0.9 }, accentColor = { 0, 0, 0, 0 },
             panel = { 2.5, 0.06, 0.7, 0 }, windows = { 3.0, 0.3, 3, 2 }, glowColor = { 0.35, 1.0, 0.55, 1.1 },
-            engine = { 0.3, 1.0, 0.5, 3.5 }, features = { 1, 1, 0, 0 }, pattern = { 1, 0, 0, 0 } },
+            engine = { 0.3, 1.0, 0.5, 3.5 }, features = { 1, 1, 0, 0 }, pattern = { 1, 0, 0, 0 },
+            -- Mottled, as a grown shell is.
+            livery = { 4, 6, 0.6, 0 }, liveryColor = { 0.2, 0.3, 0.27, 0 } },
         kinds = {
             -- A swollen pod, no blades.
             Drone = { id = "drone", params = { sides = 7, aspect = 0.8, length = { 2.4, 2.8 }, radius = { 0.7, 0.8 }, bulge = 0.7,
@@ -280,7 +286,9 @@ local HullStyles = {
         -- Pale silver in long, fine-seamed plates, cyan lines and lights, cyan drives.
         material = { hullColor = { 0.8, 0.84, 0.92, 0.8 }, accentColor = { 0.25, 0.85, 1.0, 0.4 },
             panel = { 8, 0.15, 0.2, 0 }, windows = { 1.6, 0.5, 1, 1 }, glowColor = { 0.4, 0.9, 1.0, 1.1 },
-            engine = { 0.35, 0.85, 1.0, 3.5 }, features = { 1, 1, 0, 0.15 }, pattern = { 1, 0, 0, 0 } },
+            engine = { 0.35, 0.85, 1.0, 3.5 }, features = { 1, 1, 0, 0.15 }, pattern = { 1, 0, 0, 0 },
+            -- Dazzle: bands that break up its outline.
+            livery = { 3, 6, 0.75, 0 }, liveryColor = { 0.16, 0.17, 0.2, 0 } },
         kinds = {
             -- A three-sided spike with long swept blades.
             Drone = { id = "drone", params = { sides = 3, phase = math.pi / 2, length = { 3.4, 3.9 }, radius = { 0.5, 0.58 },
