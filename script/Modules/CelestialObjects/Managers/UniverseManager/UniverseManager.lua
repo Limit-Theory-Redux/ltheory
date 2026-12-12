@@ -606,11 +606,21 @@ function UniverseManager:_generateMoon(rng, cfg, context)
     end
     context:set("orbitRadius", moonOrbitRadius)
 
-    local giant = planetType == Enums.Gen.PlanetTypes.GasGiant or planetType == Enums.Gen.PlanetTypes.IceGiant
-    local size = giant and mRNG:getUniformRange(0.1, 0.5)
-        or planetType == Enums.Gen.PlanetTypes.Icy and mRNG:getUniformRange(0.05, 0.3)
-        or mRNG:getUniformRange(0.05, 0.2)
+    -- Its type, by its planet's (the ruleset's rule), and its body, by its type's rules.
+    local moonType = cfg.moons.aspects.type
+        and RuleEvaluator.evaluate(mRNG, cfg.moons.aspects.type, context, "moons.aspects.type")
+        or Enums.Gen.MoonTypes.Rocky
+    context:set("moonType", moonType)
+    local body = PlanetLook.moonBody(cfg, moonType)
+    local label = "moons.bodies." .. tostring(moonType)
+    local function draw(key, default)
+        local v = body[key] and RuleEvaluator.evaluate(mRNG, body[key], context, label .. "." .. key)
+        if v == nil then return default end
+        return v
+    end
+    local size = draw("size", 0.1)
     context:set("moonSize", size)
+    local hasAir = draw("atmosphere", false)
 
     context:set("gravity", planetGravity)
     context:set("rotationPeriod", planetRotation)
@@ -620,7 +630,7 @@ function UniverseManager:_generateMoon(rng, cfg, context)
     local moonRelPos, moonElements = orbitPlace(context, orbitalRadiusGame)
     local moonAbsPos = Position(parentPos.x + moonRelPos.x, parentPos.y + moonRelPos.y, parentPos.z + moonRelPos.z)
 
-    moon:add(CoreComponents.Type("Moon"))
+    moon:add(CoreComponents.Type(moonType))
     moon:get(PhysicsComponents.Transform):setScale(self.scaleConfig:earthRadiiToGameUnits(size, "moon"))
     moon:get(PhysicsComponents.Transform):setPos(moonAbsPos)
     moon:add(SpatialComponents.Orbit(orbitalRadiusGame))
@@ -632,6 +642,11 @@ function UniverseManager:_generateMoon(rng, cfg, context)
     if context:get("magneticField") then
         moon:add(CelestialComponents.MagneticField())
     end
+
+    -- Its look, with an RNG of its own: its look's rules move nothing else.
+    local look = PlanetLook.draw(RNG.Create(mSeed + 1), body.look or {}, context, label .. ".look")
+    if not hasAir then PlanetLook.withoutAir(look) end
+    moon:add(CelestialComponents.Gen.Moon(look))
 
     attachZone(self, moon, mRNG, cfg, context, "moon")
     return moon

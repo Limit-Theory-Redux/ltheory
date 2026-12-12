@@ -102,12 +102,12 @@ local function starColor(entity)
     return { 1.0, 0.62 + 0.33 * x, 0.38 + 0.62 * x }
 end
 
----A planet's colour by its type (`Config/UI/PlanetTypes`), or nil.
-local function planetColor(entity)
+---A planet's or a moon's colour by its type (`Config/UI/PlanetTypes`), or nil.
+local function planetColor(entity, moon)
     local t = entity:get(CoreComponents.Type)
     local kind = t and t:getSubtype()
     if not kind then return nil end
-    local c = PlanetTypes.of(kind).color
+    local c = (moon and PlanetTypes.moonOf(kind) or PlanetTypes.of(kind)).color
     return { c[1], c[2], c[3] }
 end
 
@@ -373,7 +373,7 @@ function MapView:scanBodies()
     end
     for entity in Registry:view(CelestialComponents.Moon) do
         local e = add(entryOf(entity, "moon", "Moon"))
-        if e then e.color = NATURAL.moon end
+        if e then e.color = planetColor(entity, true) or NATURAL.moon end
     end
     for entity in Registry:view(ConstructsComponents.SpaceStation) do
         local own = PlayerAssets:owns(entity)

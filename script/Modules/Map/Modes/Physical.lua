@@ -16,6 +16,11 @@ local PLANETS = {}
 for _, shown in ipairs(PlanetTypes.order) do
     PLANETS[shown.type] = { shown.color[1], shown.color[2], shown.color[3], shown.name }
 end
+-- Moons by kind (`Enums.Gen.MoonTypes`), as well.
+local MOONS = {}
+for _, shown in ipairs(PlanetTypes.moons) do
+    MOONS[shown.type] = { shown.color[1], shown.color[2], shown.color[3], shown.name }
+end
 local HABITABLE = { 0.45, 0.95, 0.55, "Habitable zone" }
 local AU = ScaleConfig:toGameUnits(1.496e11, "starSystem")
 
@@ -95,8 +100,8 @@ return MapMode {
         return data.graph.systems[id].region == key
     end,
     body = function(_, entry, out)
-        if entry.kind ~= "planet" then return end
-        local c = PLANETS[subtypeOf(entry)]
+        if entry.kind ~= "planet" and entry.kind ~= "moon" then return end
+        local c = (entry.kind == "moon" and MOONS or PLANETS)[subtypeOf(entry)]
         if c then out.r, out.g, out.b = c[1], c[2], c[3] end
     end,
     bodyMatches = function(_, entry, key)
@@ -129,9 +134,9 @@ return MapMode {
     bodyInfo = function(view, entry)
         if not (entry.entity and entry.entity.get and SystemMarks.alive(entry.entity)) then return nil end
         local lines = {}
-        if entry.kind == "planet" or entry.kind == "star" then
+        if entry.kind == "planet" or entry.kind == "star" or entry.kind == "moon" then
             local kind = subtypeOf(entry)
-            local c = PLANETS[kind]
+            local c = (entry.kind == "moon" and MOONS or PLANETS)[kind]
             if kind then lines[#lines + 1] = { "Kind", c and c[4] or (kind:gsub("(%l)(%u)", "%1 %2")), color = SystemMarks.rgb(c) } end
         end
         local temperature = entry.entity:get(CelestialComponents.Temperature)

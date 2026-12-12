@@ -98,8 +98,11 @@ Enums.Gen.PlanetTypes = {
 
 ---@enum GenMoonTypes
 Enums.Gen.MoonTypes = {
-    Rocky = "Rocky",
-    Icy = "Icy"
+    Rocky = "Rocky",       -- grey and cratered, dark basalt basins, bright ray craters
+    Icy = "Icy",           -- a bright crust of ice crossed by cracks, few craters
+    Volcanic = "Volcanic", -- sulphur plains and glowing vents: a giant's tides heat it
+    Hazy = "Hazy",         -- an orange haze hides its surface
+    Captured = "Captured", -- a small, dark, lumpy rock its planet caught
 }
 
 ---@enum GenAsteroidRingTypes

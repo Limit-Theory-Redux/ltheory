@@ -64,8 +64,17 @@ local Ruleset = {
     moons = {
         count = { type = Enums.Gen.Rule.Range, min = 1, max = 3 },
         aspects = {
-            size = { type = Enums.Gen.Rule.Fixed, value = 0.27 },          -- (the generator sizes moons by planet type)
-            type = { type = Enums.Gen.Rule.Fixed, value = Enums.Gen.MoonTypes.Rocky },
+            -- Every moon type alike (each type's body rules size it, `Shared/MoonBodies`).
+            type = {
+                type = Enums.Gen.Rule.Weighted,
+                values = {
+                    { value = Enums.Gen.MoonTypes.Rocky, weight = 1 },
+                    { value = Enums.Gen.MoonTypes.Icy, weight = 1 },
+                    { value = Enums.Gen.MoonTypes.Volcanic, weight = 1 },
+                    { value = Enums.Gen.MoonTypes.Hazy, weight = 1 },
+                    { value = Enums.Gen.MoonTypes.Captured, weight = 1 },
+                },
+            },
             orbitalRadius = { type = Enums.Gen.Rule.Range, min = 2.5e5, max = 9e5 },  -- km
             inclination = { type = Enums.Gen.Rule.Range, min = 0, max = 10 },
             longitudeOfAscendingNode = { type = Enums.Gen.Rule.Range, min = 0, max = 360 },

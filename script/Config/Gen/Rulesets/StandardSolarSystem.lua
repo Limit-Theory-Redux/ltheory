@@ -11,6 +11,14 @@ local function planetWeights(weights)
     return all
 end
 
+---Moon type weights by name (`Enums.Gen.MoonTypes`), every type not named at 0 (a range's
+---weights replace only the ones it names).
+local function moonWeights(byName)
+    local weights = {}
+    for _, t in pairs(Enums.Gen.MoonTypes) do weights[t] = byName[t] or 0 end
+    return weights
+end
+
 ---@type Ruleset
 local Ruleset = {
     name = "StandardSolarSystem",
@@ -307,51 +315,35 @@ local Ruleset = {
             condition = { type = Enums.Gen.Condition.PlanetCount, ranges = { { min = 0, max = 4 }, { min = 5, max = 8 }, { min = 9, max = 12 } } }
         },
         aspects = {
+            -- By its planet: giants hold icy, volcanic (their tides heat them) and hazy moons; small
+            -- worlds rocky ones; any planet may have caught a small rock.
             type = {
                 type = Enums.Gen.Rule.Weighted,
+                -- Every type a range may weigh (a range weighs only the values listed here).
                 values = {
-                    { value = Enums.Gen.MoonTypes.Rocky, weight = 0.6 },
-                    { value = Enums.Gen.MoonTypes.Icy,   weight = 0.4 }
+                    { value = Enums.Gen.MoonTypes.Rocky, weight = 0.7 },
+                    { value = Enums.Gen.MoonTypes.Icy, weight = 0 },
+                    { value = Enums.Gen.MoonTypes.Volcanic, weight = 0 },
+                    { value = Enums.Gen.MoonTypes.Hazy, weight = 0 },
+                    { value = Enums.Gen.MoonTypes.Captured, weight = 0.3 },
                 },
                 condition = {
                     type = Enums.Gen.Condition.PlanetType,
                     types = {
-                        [Enums.Gen.PlanetTypes.GasGiant] = {
-                            weights = {
-                                [Enums.Gen.MoonTypes.Rocky] = 0.5,
-                                [Enums.Gen.MoonTypes.Icy] = 0.5
-                            }
-                        },
-                        [Enums.Gen.PlanetTypes.Rocky] = {
-                            weights = {
-                                [Enums.Gen.MoonTypes.Rocky] = 0.8,
-                                [Enums.Gen.MoonTypes.Icy] = 0.2
-                            }
-                        },
-                        [Enums.Gen.PlanetTypes.Icy] = {
-                            weights = {
-                                [Enums.Gen.MoonTypes.Rocky] = 0.3,
-                                [Enums.Gen.MoonTypes.Icy] = 0.7
-                            }
-                        },
-                        [Enums.Gen.PlanetTypes.Desert] = {
-                            weights = {
-                                [Enums.Gen.MoonTypes.Rocky] = 0.9,
-                                [Enums.Gen.MoonTypes.Icy] = 0.1
-                            }
-                        },
-                        [Enums.Gen.PlanetTypes.IceGiant] = {
-                            weights = {
-                                [Enums.Gen.MoonTypes.Rocky] = 0.3,
-                                [Enums.Gen.MoonTypes.Icy] = 0.7
-                            }
-                        },
-                        [Enums.Gen.PlanetTypes.Ocean] = {
-                            weights = {
-                                [Enums.Gen.MoonTypes.Rocky] = 0.7,
-                                [Enums.Gen.MoonTypes.Icy] = 0.3
-                            }
-                        },
+                        [Enums.Gen.PlanetTypes.GasGiant] = { weights = moonWeights {
+                            Rocky = 0.15, Icy = 0.35, Volcanic = 0.12, Hazy = 0.08, Captured = 0.3 } },
+                        [Enums.Gen.PlanetTypes.IceGiant] = { weights = moonWeights {
+                            Rocky = 0.15, Icy = 0.45, Volcanic = 0.03, Hazy = 0.05, Captured = 0.32 } },
+                        [Enums.Gen.PlanetTypes.Icy] = { weights = moonWeights {
+                            Rocky = 0.2, Icy = 0.5, Captured = 0.3 } },
+                        [Enums.Gen.PlanetTypes.Ocean] = { weights = moonWeights {
+                            Rocky = 0.65, Icy = 0.1, Captured = 0.25 } },
+                        [Enums.Gen.PlanetTypes.Terran] = { weights = moonWeights { Rocky = 0.75, Captured = 0.25 } },
+                        [Enums.Gen.PlanetTypes.Rocky] = { weights = moonWeights { Rocky = 0.7, Captured = 0.3 } },
+                        [Enums.Gen.PlanetTypes.Desert] = { weights = moonWeights { Rocky = 0.6, Captured = 0.4 } },
+                        [Enums.Gen.PlanetTypes.Barren] = { weights = moonWeights { Rocky = 0.5, Captured = 0.5 } },
+                        [Enums.Gen.PlanetTypes.Toxic] = { weights = moonWeights { Rocky = 0.6, Captured = 0.4 } },
+                        [Enums.Gen.PlanetTypes.Lava] = { weights = moonWeights { Rocky = 0.4, Captured = 0.6 } },
                     }
                 }
             },

@@ -168,69 +168,82 @@ function SolarSystemVisualizer:_materializeStar(entity, physicsWorld)
     physicsWorld:addRigidBody(rb)
 end
 
+-- The atmosphere: a larger sphere seen from inside.
+local function atmosphereSphere()
+    local m = Primitive.IcoSphere(5, 1.5)
+    m:computeNormals()
+    m:invert()
+    return m
+end
+
+---A body's look, as its type's rules drew it when it was generated; a body made without one (a
+---test's, a scenario's) gets its type's look from the shared rules, by its seed.
 ---@param entity Entity
----@param physicsWorld Physics
-function SolarSystemVisualizer:_materializePlanet(entity, physicsWorld)
-    local seedCmp = entity:get(CoreComponents.Seed)
-    local seed = seedCmp and seedCmp:getSeed() or 0
-    local planetRNG = RNG.Create(seed)
-
-    local mesh = sphere("detailed", detailedSphere)
-    -- The atmosphere: a larger sphere seen from inside.
-    local meshAtmo = sphere("atmosphere", function()
-        local m = Primitive.IcoSphere(5, 1.5)
-        m:computeNormals()
-        m:invert()
-        return m
-    end)
-
-    -- Its look, as its type's rules drew it when it was generated; a planet made without one
-    -- (a test's) gets its type's look from the shared rules, by its seed.
-    local genCmp = entity:get(CelestialComponents.Gen.Planet)
+---@param rng RNG
+---@param moon boolean
+---@return PlanetLookValues
+local function lookOf(entity, rng, moon)
+    local Gen = moon and CelestialComponents.Gen.Moon or CelestialComponents.Gen.Planet
+    local genCmp = entity:get(Gen)
     if not genCmp then
         local typeCmp = entity:get(CoreComponents.Type)
-        local planetType = typeCmp and typeCmp:getSubtype() or Enums.Gen.PlanetTypes.Rocky
+        local kind = typeCmp and typeCmp:getSubtype()
         local context = GenerationContext()
-        context:set("planetType", planetType)
-        local body = PlanetLook.body(nil, planetType)
-        genCmp = CelestialComponents.Gen.Planet(PlanetLook.draw(planetRNG, body.look or {}, context))
+        local body
+        if moon then
+            kind = Enums.Gen.MoonTypes[kind] or Enums.Gen.MoonTypes.Rocky
+            context:set("moonType", kind)
+            body = PlanetLook.moonBody(nil, kind)
+        else
+            kind = kind or Enums.Gen.PlanetTypes.Rocky
+            context:set("planetType", kind)
+            body = PlanetLook.body(nil, kind)
+        end
+        local look = PlanetLook.draw(rng, body.look or {}, context)
+        -- A body without air in its type's rules draws none.
+        local air = body.atmosphere
+        if air and air.type == Enums.Gen.Rule.Chance and (air.value or 0) <= 0 then PlanetLook.withoutAir(look) end
+        genCmp = Gen(look)
         entity:add(genCmp)
     end
-    local look = genCmp:getLook()
+    return genCmp:getLook()
+end
 
-    local matPlanet = Materials.PlanetSurface:instance()
-    local matAtmo = Materials.PlanetAtmosphere:instance()
-    matPlanet:setTexture("surface", PlanetLook.bake(look))
-    PlanetMaterials.planet(matPlanet, matAtmo, look)
+---Draws a planet or a moon: its surface baked from its look, its materials, its meshes and its
+---rigid body.
+---@param entity Entity
+---@param physicsWorld Physics
+---@param look PlanetLookValues
+---@param mesh Mesh its surface
+---@param withAir boolean draw its atmosphere's shell
+---@param hull boolean collide with its shape (a lumpy body), not a sphere round it
+function SolarSystemVisualizer:_materializeBody(entity, physicsWorld, look, mesh, withAir, hull)
+    local matSurface = Materials.PlanetSurface:instance()
+    local matAtmo = withAir and Materials.PlanetAtmosphere:instance() or nil
+    matSurface:setTexture("surface", PlanetLook.bake(look))
+    PlanetMaterials.planet(matSurface, matAtmo, look)
 
-    -- Add cloud motion simulation component if not present
-    if not entity:get(CelestialComponents.Simulation.CloudMotion) then
+    -- The time its clouds and bands drift by (a body under no air has none to drift).
+    if (withAir or look.air > 0) and not entity:get(CelestialComponents.Simulation.CloudMotion) then
         entity:add(CelestialComponents.Simulation.CloudMotion(1, 1))
     end
 
-    -- Set meshes on existing RenderComponent or add one
+    local meshes = { { mesh = mesh, material = matSurface } }
+    if matAtmo then meshes[2] = { mesh = sphere("atmosphere", atmosphereSphere), material = matAtmo } end
     local renderCmp = entity:get(RenderComp)
     if renderCmp then
-        renderCmp:setMeshes({
-            { mesh = mesh,     material = matPlanet },
-            { mesh = meshAtmo, material = matAtmo },
-        })
+        renderCmp:setMeshes(meshes)
     else
-        entity:add(RenderComp({
-            { mesh = mesh,     material = matPlanet },
-            { mesh = meshAtmo, material = matAtmo },
-        }))
+        entity:add(RenderComp(meshes))
     end
 
-    -- Setup physics rigid body
     local rbCmp = entity:get(PhysicsComponents.RigidBody)
     if not rbCmp then
         rbCmp = PhysicsComponents.RigidBody()
         entity:add(rbCmp)
     end
-
     local transform = entity:get(PhysicsComponents.Transform)
-    local rb = RigidBody.CreateSphereFromMesh(mesh)
+    local rb = hull and RigidBody.CreateConvexHullFromMesh(mesh) or RigidBody.CreateSphereFromMesh(mesh)
     rb:setKinematic(true)
     rb:setPos(transform:getPos())
     rb:setScale(transform:getScale())
@@ -240,83 +253,23 @@ end
 
 ---@param entity Entity
 ---@param physicsWorld Physics
+function SolarSystemVisualizer:_materializePlanet(entity, physicsWorld)
+    local seedCmp = entity:get(CoreComponents.Seed)
+    local look = lookOf(entity, RNG.Create(seedCmp and seedCmp:getSeed() or 0), false)
+    -- Every planet keeps its atmosphere's shell (its shader draws nothing where there is no air).
+    self:_materializeBody(entity, physicsWorld, look, sphere("detailed", detailedSphere), true, false)
+end
+
+---@param entity Entity
+---@param physicsWorld Physics
 function SolarSystemVisualizer:_materializeMoon(entity, physicsWorld)
     local seedCmp = entity:get(CoreComponents.Seed)
     local seed = seedCmp and seedCmp:getSeed() or 0
-    local moonRNG = RNG.Create(seed)
-
-    local mesh = sphere("moon", function() return Primitive.IcoSphere(4) end)
-
-    -- Moon color palette
-    local bodies = {
-        { highland = Vec3f(0.72, 0.72, 0.72), maria = Vec3f(0.25, 0.25, 0.25) },
-        { highland = Vec3f(0.74, 0.72, 0.68), maria = Vec3f(0.28, 0.27, 0.24) },
-        { highland = Vec3f(0.76, 0.74, 0.70), maria = Vec3f(0.30, 0.28, 0.25) },
-    }
-    local body = moonRNG:choose(bodies)
-
-    local function perturbColor(color, rng, amount)
-        return Vec3f(
-            Math.Clamp(color.x + rng:getUniformRange(-amount, amount), 0, 1),
-            Math.Clamp(color.y + rng:getUniformRange(-amount, amount), 0, 1),
-            Math.Clamp(color.z + rng:getUniformRange(-amount, amount), 0, 1)
-        )
-    end
-
-    local moonOptions = {
-        craterDensity     = 0.1,
-        craterSharpness   = 0.47,
-        mariaAmount       = 0.45,
-        mountainHeight    = 1.0,
-        mountainScale     = 1.0,
-        proceduralBlend   = 0.85,
-        brightRayStrength = 0.40,
-        highlandColor     = perturbColor(body.highland, moonRNG, moonRNG:getUniformRange(0.002, 0.04)),
-        mariaColor        = perturbColor(body.maria, moonRNG, moonRNG:getUniformRange(0.002, 0.06)),
-        heightMult        = 0.045,
-        enableAtmosphere  = false,
-    }
-
-    local texRes = Config.game.moonTexRes or 1024
-    local texSurface = GenUtil.ShaderToTexCube(texRes, TexFormat.RGBA16F, 'gen/moon', {
-        seed              = moonRNG:getUniform(),
-        craterDensity     = moonOptions.craterDensity,
-        craterSharpness   = moonOptions.craterSharpness,
-        mariaAmount       = moonOptions.mariaAmount,
-        mountainHeight    = moonOptions.mountainHeight,
-        mountainScale     = moonOptions.mountainScale,
-        proceduralBlend   = moonOptions.proceduralBlend,
-        brightRayStrength = moonOptions.brightRayStrength,
-    })
-
-    -- Add gen component for shader var lookups
-    entity:add(CelestialComponents.Gen.Moon(moonOptions))
-
-    local matMoon = Materials.MoonSurface:instance()
-    matMoon:setTexture("surface", texSurface)
-    PlanetMaterials.moon(matMoon, moonOptions)
-
-    local renderCmp = entity:get(RenderComp)
-    if renderCmp then
-        renderCmp:setMeshes({ { mesh = mesh, material = matMoon } })
-    else
-        entity:add(RenderComp({ { mesh = mesh, material = matMoon } }))
-    end
-
-    -- Setup physics rigid body
-    local rbCmp = entity:get(PhysicsComponents.RigidBody)
-    if not rbCmp then
-        rbCmp = PhysicsComponents.RigidBody()
-        entity:add(rbCmp)
-    end
-
-    local transform = entity:get(PhysicsComponents.Transform)
-    local rb = RigidBody.CreateSphereFromMesh(mesh)
-    rb:setKinematic(true)
-    rb:setPos(transform:getPos())
-    rb:setScale(transform:getScale())
-    rbCmp:setRigidBody(rb)
-    physicsWorld:addRigidBody(rb)
+    local look = lookOf(entity, RNG.Create(seed), true)
+    local lumpy = look.lumpy or 0
+    local mesh = lumpy > 0 and Primitive.LumpySphere(3, seed, lumpy)
+        or sphere("moon", function() return Primitive.IcoSphere(4) end)
+    self:_materializeBody(entity, physicsWorld, look, mesh, look.air > 0, lumpy > 0)
 end
 
 --- Materialize an asteroid belt with batch rendering

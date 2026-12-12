@@ -22,6 +22,8 @@ layout(std140) uniform Params {
     float storms;   // 0..1
     float ocean;    // the share of the surface under its sea
     float cracks;   // 0..1
+    float maria;    // 0..1: basins of dark basalt that flooded the craters in them
+    float rays;     // 0..1: bright streaks round young craters (written where the cloud field goes)
 };
 
 #include texcube
@@ -96,12 +98,24 @@ vec4 terrain(vec3 p, vec3 so) {
   float belt = smoothstep(0.6, 0.95, plates);
   float mountains = ridged(q * 3.0 + 70.0, 6) * (0.25 + 0.75 * belt);
   land += mountains * 0.55 * smoothstep(-0.02, 0.12, land);
-  // Craters at two scales.
+  // Maria: broad basins, lowered and smoothed (lava filled them and the craters in them).
+  float mare = 0.0;
+  if (maria > 0.0) {
+    float b = fbm(q * 0.7 + 150.0 + 0.6 * warp, 4, 0.5);
+    // From a sixth of the surface (maria 0) to a third and more (maria 1), as fbm spreads.
+    float edge = 0.6 - 0.1 * maria;
+    mare = smoothstep(edge, edge + 0.03, b);
+    land = mix(land, 0.04 + 0.05 * (c - 0.5), mare);
+  }
+  // Craters at two scales; the maria hold only the small, younger ones.
   if (craters > 0.0) {
-    land += craters * (0.9 * craterField(p * 6.0 + so, 1.3) + 0.6 * craterField(p * 17.0 + so, 7.7));
+    land += craters * (0.9 * (1.0 - mare) * craterField(p * 6.0 + so, 1.3)
+                       + 0.6 * craterField(p * 17.0 + so, 7.7));
   }
   float h = land >= 0.0 ? 0.5 + 0.5 * clamp(land, 0.0, 1.0) : 0.5 - 0.5 * clamp(-land * 1.5, 0.0, 1.0);
   float variation = fbm(q * 2.6 + 90.0 + warp, 5, 0.55);
+  // The maria's mark on the ground's shade, below every variation.
+  variation = mix(variation, 0.15 * variation, mare);
   return vec4(h, variation, 0.0, 0.0);
 }
 
@@ -156,6 +170,29 @@ float cloudField(vec3 p, vec3 so) {
   return clamp(0.5 + (c - 0.5) * 1.3 * belts, 0.0, 1.0);
 }
 
+// Ray streaks: bright ejecta thrown out radially by a few young craters, fading with distance.
+float rayField(vec3 p, vec3 so) {
+  float r = 0.0;
+  for (int i = 0; i < 7; ++i) {
+    vec3 c = normalize(noise3(so.x * 0.37 + float(i) * 17.31) * 2.0 - 1.0 + 1e-3);
+    float size = 0.03 + 0.05 * noise(vec4(c, so.y));
+    float d = acos(clamp(dot(p, c), -1.0, 1.0));
+    if (d > 1.4) continue;
+    // Its direction round the crater: the streaks are narrow wedges of it.
+    vec3 t = normalize(cross(c, abs(c.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0)));
+    vec3 b = cross(c, t);
+    vec3 dp = p - c * dot(p, c);
+    float a = atan(dot(dp, b), dot(dp, t));
+    // Streaks of their own widths, broken along their length.
+    float streak = smoothstep(0.5, 0.85, smoothNoise(vec3(a * 9.0, float(i) * 3.1, so.z)))
+      * (0.35 + 0.65 * smoothNoise(vec3(a * 31.0, d * 18.0, float(i) + so.y)));
+    float fade = exp(-d / (7.0 * size)) * smoothstep(size * 0.8, size * 1.6, d);
+    float halo = exp(-pow2(d / (size * 1.6)));
+    r = max(r, max(streak * fade, 0.8 * halo) * (0.4 + 0.6 * noise(vec4(c, so.z))));
+  }
+  return r;
+}
+
 // Crack lines: thin where a warped noise crosses its middle.
 float crackLines(vec3 p, vec3 so) {
   vec3 q = p * 3.5 + so + 300.0;
@@ -175,7 +212,7 @@ void main() {
     o = giantBands(p, so);
   } else {
     o = terrain(p, so);
-    o.z = cloudField(p, so);
+    o.z = rays > 0.0 ? rayField(p, so) : cloudField(p, so);
     if (cracks > 0.0) o.w = crackLines(p, so);
   }
   outColor = o;
