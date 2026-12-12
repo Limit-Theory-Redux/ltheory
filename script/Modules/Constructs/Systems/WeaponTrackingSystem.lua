@@ -17,12 +17,8 @@ local DEFAULT_SAMPLE_RATE = 12.0
 local DEFAULT_VELOCITY_RESPONSE = 0.75
 local DEFAULT_ACCELERATION_RESPONSE = 0.35
 local DEFAULT_PREDICTION_HORIZON = 8.0
-local INTERCEPT_SAMPLES = 24
-local INTERCEPT_ITERATIONS = 20
--- A warm start (the last intercept's time): steps out from it, doubling, to bracket the intercept,
--- then this many halvings; a target's intercept time moves little from one frame to the next.
-local WARM_STEPS = 8
-local WARM_ITERATIONS = 16
+-- The intercept solver's result (`Intercept.Solve`): time, point, next warm time.
+local interceptOut = require("ffi").new("double[5]")
 
 local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
@@ -360,82 +356,6 @@ function WeaponTrackingSystem:predictPosition(track, time, config)
         scale(dampedAcceleration, 0.5 * time)))
 end
 
----Where the track's target point will be, as a function of time alone, for the intercept solver
----(which asks it dozens of times a mount a frame): what does not depend on the time is worked out
----once, and each call is plain arithmetic, making no vectors. The model: the turn (or damped
----acceleration) of the track's centre (`predictPosition`), and the target point carried round by the
----track's spin.
----@return fun(time: number): number, number, number
-local function predictorOf(track, targetPointLocal, targetScale, config)
-    local p, v, a = track.position, track.velocity, track.acceleration
-    local px, py, pz = p.x, p.y, p.z
-    local vx, vy, vz = v.x, v.y, v.z
-    local ax, ay, az = a.x, a.y, a.z
-    local speed = math.sqrt(vx * vx + vy * vy + vz * vz)
-    local along, qx, qy, qz = 0, ax, ay, az
-    local dx, dy, dz = 0, 0, 0
-    if speed > ROOT_EPSILON then
-        dx, dy, dz = vx / speed, vy / speed, vz / speed
-        along = ax * dx + ay * dy + az * dz
-        qx, qy, qz = ax - dx * along, ay - dy * along, az - dz * along
-    end
-    local turnRate = speed > ROOT_EPSILON and math.sqrt(qx * qx + qy * qy + qz * qz) / speed or 0
-    -- The centre's motion: a turn at a steady rate, else damped acceleration.
-    local centre
-    if turnRate >= config.turnRateFloor and turnRate <= config.turnRateLimit then
-        local kx, ky, kz = vy * az - vz * ay, vz * ax - vx * az, vx * ay - vy * ax
-        local kl = math.sqrt(kx * kx + ky * ky + kz * kz)
-        if kl > ROOT_EPSILON then
-            kx, ky, kz = kx / kl, ky / kl, kz / kl
-            local f = along / math.max(speed, ROOT_EPSILON)
-            local wx, wy, wz = vx * f, vy * f, vz * f -- along the velocity
-            local ux, uy, uz = vx - wx, vy - wy, vz - wz -- across it
-            local rx, ry, rz = ky * uz - kz * uy, kz * ux - kx * uz, kx * uy - ky * ux
-            local accelerates = math.abs(along) > ROOT_EPSILON
-            centre = function(t)
-                local angle = turnRate * t
-                local si, co = math.sin(angle) / turnRate, (1 - math.cos(angle)) / turnRate
-                local x = px + wx * t + ux * si + rx * co
-                local y = py + wy * t + uy * si + ry * co
-                local z = pz + wz * t + uz * si + rz * co
-                if accelerates then
-                    local h = 0.5 * along * t * t
-                    x, y, z = x + dx * h, y + dy * h, z + dz * h
-                end
-                return x, y, z
-            end
-        end
-    end
-    if not centre then
-        local damping = config.predictionDamping
-        centre = function(t)
-            local g = t > ROOT_EPSILON and (1 - math.exp(-damping * t)) / damping * 0.5 * t or 0
-            return px + vx * t + ax * g, py + vy * t + ay * g, pz + vz * t + az * g
-        end
-    end
-    -- The target point off the centre, now and carried round by the spin (Rodrigues' rotation).
-    local o = track.rotation and track.rotation:mulV(scale(targetPointLocal, targetScale)) or scale(targetPointLocal, targetScale)
-    local ox, oy, oz = o.x, o.y, o.z
-    local w = track.angularVelocity
-    local spin = w and math.sqrt(w.x * w.x + w.y * w.y + w.z * w.z) or 0
-    if spin <= ROOT_EPSILON then
-        return function(t)
-            local x, y, z = centre(t)
-            return x + ox, y + oy, z + oz
-        end
-    end
-    local kx, ky, kz = w.x / spin, w.y / spin, w.z / spin
-    local cx, cy, cz = ky * oz - kz * oy, kz * ox - kx * oz, kx * oy - ky * ox
-    local kd = kx * ox + ky * oy + kz * oz
-    return function(t)
-        local x, y, z = centre(t)
-        local angle = spin * t
-        local co, si = math.cos(angle), math.sin(angle)
-        local m = kd * (1 - co)
-        return x + ox * co + cx * si + kx * m, y + oy * co + cy * si + ky * m, z + oz * co + cz * si + kz * m
-    end
-end
-
 ---A mount's warm-start record for the intercept solver (its last intercept's time), kept on the battery.
 ---@param state table The battery
 ---@param mountId string
@@ -469,108 +389,22 @@ function WeaponTrackingSystem:solveIntercept(
         return nil
     end
 
-    local predict = predictorOf(track, targetPointLocal, targetScale, config)
-    local ox, oy, oz = origin.x, origin.y, origin.z
-    local svx, svy, svz = originVelocity.x, originVelocity.y, originVelocity.z
-    local cx, cy, cz = predict(0)
-    local initialDistance = math.sqrt((cx - ox) ^ 2 + (cy - oy) ^ 2 + (cz - oz) ^ 2)
-    local physicalTime = initialDistance / projectileSpeed
-    local horizon = math.max(
-        config.predictionHorizon,
-        physicalTime * 1.5,
-        range and range / projectileSpeed or 0)
-    local function residual(time)
-        local x, y, z = predict(time)
-        x, y, z = x - (ox + svx * time), y - (oy + svy * time), z - (oz + svz * time)
-        return math.sqrt(x * x + y * y + z * z) - projectileSpeed * time
-    end
-    local function at(time)
-        local x, y, z = predict(time)
-        return Position(x, y, z)
-    end
-
-    -- Warm: bracket the intercept round the last one's time, and halve the bracket.
-    if warm and warm.time and warm.time > 0 and warm.time < horizon then
-        local t0 = warm.time
-        local r0 = residual(t0)
-        local step = math.max(t0 * 0.05, 1e-3)
-        local lo, hi
-        if r0 > 0 then
-            local t = t0
-            for _ = 1, WARM_STEPS do
-                local nextT = math.min(t + step, horizon)
-                if residual(nextT) <= 0 then lo, hi = t, nextT break end
-                if nextT >= horizon then break end
-                t, step = nextT, step * 2
-            end
-        else
-            local t = t0
-            for _ = 1, WARM_STEPS do
-                local prevT = math.max(t - step, 0)
-                if residual(prevT) > 0 then lo, hi = prevT, t break end
-                if prevT <= 0 then break end
-                t, step = prevT, step * 2
-            end
-        end
-        if lo then
-            for _ = 1, WARM_ITERATIONS do
-                local middle = (lo + hi) * 0.5
-                if residual(middle) > 0 then lo = middle else hi = middle end
-            end
-            local time = (lo + hi) * 0.5
-            warm.time = time
-            return {
-                time = time,
-                position = at(time),
-                confidence = track.confidence,
-                model = "intercept",
-            }
-        end
-    end
-
-    local previousTime = 0
-    local previousResidual = residual(0)
-    local bestTime = 0
-    local bestError = math.abs(previousResidual)
-    local lowerTime
-    local upperTime
-    for sampleIndex = 1, INTERCEPT_SAMPLES do
-        local sampleTime = horizon * sampleIndex / INTERCEPT_SAMPLES
-        local sampleResidual = residual(sampleTime)
-        local sampleError = math.abs(sampleResidual)
-        if sampleError < bestError then
-            bestTime = sampleTime
-            bestError = sampleError
-        end
-        if previousResidual >= 0 and sampleResidual <= 0 then
-            lowerTime = previousTime
-            upperTime = sampleTime
-            break
-        end
-        previousTime = sampleTime
-        previousResidual = sampleResidual
-    end
-
-    local time = bestTime
-    if lowerTime then
-        for _ = 1, INTERCEPT_ITERATIONS do
-            local middleTime = (lowerTime + upperTime) * 0.5
-            if residual(middleTime) > 0 then
-                lowerTime = middleTime
-            else
-                upperTime = middleTime
-            end
-        end
-        time = (lowerTime + upperTime) * 0.5
-    end
-
-    if warm then warm.time = lowerTime and time or nil end
-    local predicted = at(time)
+    -- The aimed point off the track's centre, in world axes (its spin carries it round, `Intercept`).
+    local offset = scale(targetPointLocal, targetScale)
+    if track.rotation then offset = track.rotation:mulV(offset) end
+    local p, v, a, w = track.position, track.velocity, track.acceleration, track.angularVelocity
+    local out = interceptOut
+    local kind = Intercept.Solve(origin.x, origin.y, origin.z, originVelocity.x, originVelocity.y, originVelocity.z,
+        p.x, p.y, p.z, v.x, v.y, v.z, a.x, a.y, a.z, offset.x, offset.y, offset.z,
+        w and w.x or 0, w and w.y or 0, w and w.z or 0, projectileSpeed, config.predictionHorizon, range or 0,
+        config.turnRateFloor, config.turnRateLimit, config.predictionDamping, warm and warm.time or 0, out, 5)
+    if kind == 0 then return nil end
+    if warm then warm.time = out[4] > 0 and out[4] or nil end
     return {
-        time = time,
-        position = predicted,
+        time = out[0],
+        position = Position(out[1], out[2], out[3]),
         confidence = track.confidence,
-        model = lowerTime and "intercept" or "closest-approach",
+        model = kind == 1 and "intercept" or "closest-approach",
     }
 end
 
