@@ -53,13 +53,15 @@ end
 
 local function detailedSphere() return Primitive.IcoSphere(5) end
 
--- A star's corona: a shell this many of its radii round it, seen from outside or inside.
-local CORONA_SCALE = 4.0
-local function coronaSphere()
-    local m = Primitive.IcoSphere(4, CORONA_SCALE)
-    m:computeNormals()
-    m:invert()
-    return m
+-- A star's halo: a shell `scale` of its radii round it (its corona, beams, wind, disc), seen from
+-- outside or inside.
+local function haloSphere(scale)
+    return sphere("halo" .. scale, function()
+        local m = Primitive.IcoSphere(4, scale)
+        m:computeNormals()
+        m:invert()
+        return m
+    end)
 end
 
 --- Add visual representations (meshes, materials, rigid bodies) to the generated celestial
@@ -172,11 +174,18 @@ function SolarSystemVisualizer:_materializeStar(entity, physicsWorld)
     end
     local look = genCmp:getLook()
 
-    local material = Materials.Star:instance()
-    local corona = look.activity > 0 and Materials.StarCorona:instance() or nil
-    PlanetMaterials.star(material, corona, look, CORONA_SCALE)
-    local meshes = { { mesh = mesh, material = material } }
-    if corona then meshes[2] = { mesh = sphere("corona", coronaSphere), material = corona } end
+    -- Its surface, and a shell round it, `halo` of its radii, for its corona, beams, wind or disc; a black
+    -- hole's horizon, disc and the sky it bends are all drawn on its shell.
+    local hole = look.style == 2
+    local material = not hole and Materials.Star:instance() or nil
+    local shell = (hole and Materials.BlackHole
+        or (look.activity > 0 or look.beams > 0 or look.wind > 0 or look.disc > 0) and Materials.StarCorona
+        or nil)
+    shell = shell and shell:instance() or nil
+    PlanetMaterials.star(material, shell, look)
+    local meshes = {}
+    if material then meshes[#meshes + 1] = { mesh = mesh, material = material } end
+    if shell then meshes[#meshes + 1] = { mesh = haloSphere(look.halo), material = shell } end
 
     local renderCmp = entity:get(RenderComp)
     if renderCmp then

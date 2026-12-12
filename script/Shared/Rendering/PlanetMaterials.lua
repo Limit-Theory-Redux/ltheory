@@ -1,5 +1,5 @@
 --- Parameters of the celestial body materials (`PlanetSurface`, `PlanetAtmosphere`,
---- `PlanetRing`, `Star`, `StarCorona`), written once into their `MaterialParams`.
+--- `PlanetRing`, `Star`, `StarCorona`, `BlackHole`), written once into their `MaterialParams`.
 --- The values used to come from the entity's gen component and rigid body
 --- through per-instance shader variables every frame.
 local PlanetMaterials = {}
@@ -43,25 +43,29 @@ function PlanetMaterials.planetRing(matPlanet, normal, innerRadius, outerRadius,
     matPlanet:commit()
 end
 
---- A star's surface and its corona.
----@param matStar Material a `Star` instance
----@param matCorona Material|nil a `StarCorona` instance
+--- A star's surface and the shell round it (its corona, beams, wind or disc; a black hole's lens).
+---@param matStar Material|nil a `Star` instance (none for a black hole)
+---@param matShell Material|nil a `StarCorona` or a `BlackHole` instance
 ---@param look StarLookValues the star's look (`StarLook.draw`)
----@param coronaScale number the corona's shell radius over the star's
-function PlanetMaterials.star(matStar, matCorona, look, coronaScale)
-    -- Its surface brightness by its temperature (T^4, the Sun's 1), on a log scale so a red dwarf
-    -- glows dimmer and a blue star brighter without either leaving the picture's range.
-    local glow = Math.Clamp(1 + 0.4 * math.log10(look.temperature / 5772), 0.45, 1.25)
-    local p = matStar:params()
-    p.color, p.glow = look.color, glow
-    p.granules, p.spots, p.activity, p.limb = look.granules, look.spots, look.activity, look.limb
-    p.style, p.bands, p.seed = look.style, look.bands, look.seed
-    matStar:commit()
-
-    if matCorona then
-        local c = matCorona:params()
-        c.color, c.activity, c.coronaScale, c.seed = look.color, look.activity, coronaScale, look.seed
-        matCorona:commit()
+function PlanetMaterials.star(matStar, matShell, look)
+    if matStar then
+        -- Its surface brightness by its temperature (T^4, the Sun's 1), on a log scale so a red dwarf
+        -- glows dimmer and a blue star brighter without either leaving the picture's range.
+        local glow = Math.Clamp(1 + 0.4 * math.log10(look.temperature / 5772), 0.45, 1.25)
+        local p = matStar:params()
+        p.color, p.glow = look.color, glow
+        p.granules, p.spots, p.activity, p.limb = look.granules, look.spots, look.activity, look.limb
+        p.style, p.bands, p.seed, p.flares = look.style, look.bands, look.seed, look.flares
+        matStar:commit()
+    end
+    if matShell then
+        local c = matShell:params()
+        c.color, c.seed, c.halo = look.color, look.seed, look.halo
+        c.spin, c.tilt, c.disc = look.spin, look.tilt, look.disc
+        if look.style ~= 2 then
+            c.activity, c.beams, c.flares, c.wind = look.activity, look.beams, look.flares, look.wind
+        end
+        matShell:commit()
     end
 end
 

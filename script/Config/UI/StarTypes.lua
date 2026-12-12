@@ -1,5 +1,5 @@
--- How each star type (`Enums.Gen.StarTypes`) is named on the maps, the target panel and the jump card,
--- in this order in legends. Presentation only: which stars a system has, and their colours (their
+-- How each star type (`Enums.Gen.StarTypes`) is named and coloured on the maps, the target panel and
+-- the jump card, in this order in legends. Presentation only: which stars a system has, and their colours (their
 -- black bodies', by their temperatures, `Shared/Rendering/Blackbody`), come from the rulesets.
 local T = Enums.Gen.StarTypes
 local Blackbody = require("Shared.Rendering.Blackbody")
@@ -10,6 +10,8 @@ local Blackbody = require("Shared.Rendering.Blackbody")
 ---@field class string|nil its spectral class letter, with a subclass by temperature (a main-sequence star's)
 ---@field hot number|nil the class's hottest temperature (K): subclass 0
 ---@field cool number|nil its coolest: subclass 9
+---@field special boolean|nil rare and special (marked on the galaxy's map)
+---@field color number[]|nil its colour on the maps, where its black body's would not tell it apart
 
 ---@type StarTypeShown[]
 local ORDER = {
@@ -25,6 +27,11 @@ local ORDER = {
     { type = T.Supergiant, name = "Red supergiant" },
     { type = T.WhiteDwarf, name = "White dwarf" },
     { type = T.BrownDwarf, name = "Brown dwarf" },
+    { type = T.Protostar, name = "Protostar", special = true },
+    { type = T.WolfRayet, name = "Wolf-Rayet star", special = true },
+    { type = T.Pulsar, name = "Pulsar", special = true },
+    { type = T.Magnetar, name = "Magnetar", special = true, color = { 0.85, 0.55, 1.0 } },
+    { type = T.BlackHole, name = "Black hole", special = true, color = { 0.62, 0.4, 1.0 } },
 }
 
 local StarTypes = { order = ORDER }
@@ -56,6 +63,16 @@ end
 function StarTypes.color(kelvin)
     if not kelvin or kelvin <= 0 then return nil end
     return Blackbody.ui(kelvin)
+end
+
+---A star's colour on the maps by its type and temperature: its type's own (a black hole's, a
+---magnetar's), else its black body's.
+---@param starType string|nil
+---@param kelvin number|nil
+---@return number[]|nil
+function StarTypes.colorOf(starType, kelvin)
+    local shown = StarTypes[starType]
+    return shown and shown.color or StarTypes.color(kelvin)
 end
 
 return StarTypes

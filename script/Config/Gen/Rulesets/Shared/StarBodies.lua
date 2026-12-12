@@ -4,14 +4,23 @@
 --
 -- Physical: `temperature` (K, its surface: its colour, by its black body), `radius` (solar radii) and
 -- `mass` (solar masses). Its luminosity follows from them (R^2 T^4, the Sun's 1), and with it where
--- its planets are hot or cold.
+-- its planets are hot or cold; a body with a `luminosity` rule of its own (a neutron star, whose heat
+-- is mostly X-rays; a black hole, its disc) has that instead. A neutron star's or a black hole's
+-- radius is far larger than real (kilometres), so it can be seen.
 --
 -- Look (`look`):
 -- - `style`: 0 a photosphere (granules, spots), 1 bands (a brown dwarf's clouds, glowing dimly);
 -- - `granules` (0..1): the convection cells' size, from fine (a dwarf's) to a few huge ones (a giant's);
 -- - `spots` (0..1): how many dark spots cross its active latitudes;
 -- - `activity` (0..1): its corona and the bright faculae near its limb;
--- - `limb` (0..1): how far its disc darkens toward the edge (cool stars more than hot ones).
+-- - `limb` (0..1): how far its disc darkens toward the edge (cool stars more than hot ones);
+-- - `halo`: the size of the shell round it its corona, beams, wind or disc are drawn on, in its radii;
+-- - `beams` (0..1): a pulsar's two beams' brightness, `spin` their turns a second, `tilt` (0..1) how far
+--   they lean from its spin axis;
+-- - `flares` (0..1): how often and how bright it flares (a magnetar's bursts);
+-- - `wind` (0..1): the glowing nebula its wind has blown round it (a Wolf-Rayet star's);
+-- - `disc` (0..1): the dusty disc round it (a protostar's); a black hole's (style 2) is its accretion disc.
+-- Style 2 is a black hole: its horizon black, its disc's light and the sky bent round it.
 -- Design: doc/script/stars.md
 
 local Rule = Enums.Gen.Rule
@@ -24,6 +33,7 @@ local function range(min, max) return { type = Rule.Range, min = min, max = max 
 local function star(temperature, radius, mass, look)
     look.style = look.style or fixed(0)
     look.bands = look.bands or fixed(0)
+    look.halo = look.halo or fixed(4)
     return {
         temperature = range(temperature[1], temperature[2]),
         radius = range(radius[1], radius[2]),
@@ -71,4 +81,44 @@ return {
         style = fixed(1), bands = range(6, 12),
         granules = fixed(0), spots = fixed(0), activity = range(0, 0.2), limb = range(0.4, 0.6),
     }),
+
+    -- Rare and special.
+    -- A T Tauri star: swollen, spotted and flaring, still in the dusty disc its planets form in.
+    [T.Protostar] = star({ 3500, 5000 }, { 2, 4 }, { 0.5, 2 }, {
+        granules = range(0.3, 0.5), spots = range(0.4, 0.7), activity = range(0.8, 1.0), limb = range(0.6, 0.75),
+        disc = range(0.6, 1.0), halo = fixed(14), flares = range(0.2, 0.5),
+    }),
+    -- Hotter than its colour can show; its wind's nebula many times its size.
+    [T.WolfRayet] = star({ 40000, 120000 }, { 1, 4 }, { 10, 25 }, {
+        granules = range(0.4, 0.6), spots = fixed(0), activity = range(0.8, 1.0), limb = range(0.2, 0.3),
+        wind = range(0.6, 1.0), halo = fixed(40),
+    }),
+    [T.Pulsar] = {
+        temperature = range(300000, 1000000), radius = range(0.004, 0.006), mass = range(1.2, 2.1),
+        luminosity = range(0.001, 0.01),
+        look = {
+            style = fixed(0), bands = fixed(0), granules = fixed(0), spots = fixed(0), limb = fixed(0.1),
+            activity = range(0.3, 0.6), beams = range(0.7, 1.0), spin = range(0.3, 2.5),
+            tilt = range(0.2, 0.6), halo = fixed(300),
+        },
+    },
+    [T.Magnetar] = {
+        temperature = range(500000, 1500000), radius = range(0.004, 0.006), mass = range(1.4, 2.2),
+        luminosity = range(0.01, 0.1),
+        look = {
+            style = fixed(0), bands = fixed(0), granules = fixed(0), spots = fixed(0), limb = fixed(0.1),
+            activity = range(0.8, 1.0), beams = range(0.3, 0.6), spin = range(0.05, 0.2),
+            tilt = range(0.3, 0.7), flares = range(0.6, 1.0), halo = fixed(300),
+        },
+    },
+    -- Its radius its horizon's; its temperature its disc's inner edge's (its light's colour).
+    [T.BlackHole] = {
+        temperature = range(7000, 16000), radius = range(0.06, 0.1), mass = range(5, 30),
+        luminosity = range(0.05, 1.5),
+        look = {
+            style = fixed(2), bands = fixed(0), granules = fixed(0), spots = fixed(0), limb = fixed(0),
+            activity = fixed(0), disc = range(0.5, 1.0), tilt = range(0.05, 0.35), spin = range(0.02, 0.08),
+            halo = fixed(24),
+        },
+    },
 }

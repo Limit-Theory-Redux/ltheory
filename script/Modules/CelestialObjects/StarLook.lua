@@ -10,7 +10,8 @@ local Blackbody = require("Shared.Rendering.Blackbody")
 local StarLook = {}
 
 -- The look's values, drawn in this order (a seed gives the same look).
-local KEYS = { "style", "granules", "spots", "activity", "limb", "bands" }
+local KEYS = { "style", "granules", "spots", "activity", "limb", "bands", "halo", "beams", "spin", "tilt",
+    "flares", "wind", "disc" }
 StarLook.KEYS = KEYS
 
 local SUN_KELVIN = 5772
@@ -33,6 +34,27 @@ function StarLook.luminosity(radius, kelvin)
     return radius * radius * (kelvin / SUN_KELVIN) ^ 4
 end
 
+---A system's age and its first star's type and temperature, by its ruleset's rules (`starSystems.aspects.age`,
+---`stars.aspects.type`, the type's `temperature`), drawn from the system's seed alone: what the galaxy
+---knows of a system before it is built (its map's star classes), and what the system is then built with.
+---@param cfg Ruleset
+---@param seed integer|number the system's (its universe's) seed
+---@param context GenerationContext what is known of the system (its region, ...); the age is set in it
+---@return { age: number, type: string, temperature: number }
+function StarLook.primary(cfg, seed, context)
+    local rng = RNG.Create(RNG.Create(seed):get64() + 0x51A7)
+    local ageRule = cfg.starSystems and cfg.starSystems.aspects and cfg.starSystems.aspects.age
+    local age = ageRule and RuleEvaluator.evaluate(rng, ageRule, context, "starSystems.aspects.age") or 4.6e9
+    context:set("systemAge", age)
+    local typeRule = cfg.stars and cfg.stars.aspects and cfg.stars.aspects.type
+    local starType = typeRule and RuleEvaluator.evaluate(rng, typeRule, context, "stars.aspects.type")
+    starType = starType or Enums.Gen.StarTypes.G
+    local body = StarLook.body(cfg, starType)
+    local label = "stars.bodies." .. tostring(starType) .. ".temperature"
+    local kelvin = body.temperature and RuleEvaluator.evaluate(rng, body.temperature, context, label)
+    return { age = age, type = starType, temperature = kelvin or SUN_KELVIN }
+end
+
 ---Draws a look from `rules` (a type's `look` table of rules) with `rng`, in `context`, for a star at
 ---`kelvin`.
 ---@param rng RNG
@@ -50,6 +72,7 @@ function StarLook.draw(rng, rules, context, kelvin, label)
         local v = rule and RuleEvaluator.evaluate(rng, rule, context, (label or "look") .. "." .. key)
         look[key] = tonumber(v) or 0
     end
+    if look.halo <= 0 then look.halo = 4 end
     look.color = Blackbody.color(kelvin)
     return look
 end

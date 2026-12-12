@@ -11,19 +11,34 @@ local function planetWeights(weights)
     return all
 end
 
----Star type weights by name (`Enums.Gen.StarTypes`), every type not named at 0.
-local function starWeights(byName)
+-- Star type weights by the system's age (`stars.aspects.type`), before the special types.
+local YOUNG_STARS = { M = 0.38, K = 0.18, G = 0.14, F = 0.1, A = 0.08, B = 0.05, O = 0.015,
+    BlueGiant = 0.02, Supergiant = 0.005, BrownDwarf = 0.04 }
+local MIDDLE = { M = 0.42, K = 0.2, G = 0.15, F = 0.07, A = 0.035, B = 0.01, BlueGiant = 0.003,
+    RedGiant = 0.04, Supergiant = 0.002, WhiteDwarf = 0.05, BrownDwarf = 0.03 }
+local OLD_STARS = { M = 0.45, K = 0.2, G = 0.1, F = 0.03, RedGiant = 0.08, WhiteDwarf = 0.1, BrownDwarf = 0.04 }
+-- Its conditions: its age, and where in the galaxy it lies (a galaxy's system only).
+local YOUNG = { type = Enums.Gen.Condition.SystemAge, min = 0, max = 1e9 }
+local MIDDLE_AGED = { type = Enums.Gen.Condition.SystemAge, min = 1e9, max = 8e9 }
+local OLD = { type = Enums.Gen.Condition.SystemAge, min = 8e9, max = 1e11 }
+local FORMING = { type = Enums.Gen.Condition.Region,
+    types = { [Enums.Gen.GalaxyRegions.Arms] = true, [Enums.Gen.GalaxyRegions.Clusters] = true } }
+local INNER = { type = Enums.Gen.Condition.Region,
+    types = { [Enums.Gen.GalaxyRegions.Core] = true, [Enums.Gen.GalaxyRegions.Bar] = true } }
+
+---Star type weights by name (`Enums.Gen.StarTypes`): `base`'s with `extra`'s, every type not named at 0.
+local function starWeights(base, extra)
     local weights = {}
-    for _, t in pairs(Enums.Gen.StarTypes) do weights[t] = byName[t] or 0 end
+    for _, t in pairs(Enums.Gen.StarTypes) do weights[t] = (extra and extra[t]) or base[t] or 0 end
     return weights
 end
 
----Every star type as a weighted rule's values (at 0: its condition's ranges weigh them).
-local function starValues()
+---Every star type as a weighted rule's values, weighed by `base`.
+local function starValues(base)
     local values = {}
     for _, t in ipairs({ "M", "K", "G", "F", "A", "B", "O", "RedGiant", "BlueGiant", "Supergiant", "WhiteDwarf",
-        "BrownDwarf" }) do
-        values[#values + 1] = { value = Enums.Gen.StarTypes[t], weight = 0 }
+        "BrownDwarf", "Protostar", "WolfRayet", "Pulsar", "Magnetar", "BlackHole" }) do
+        values[#values + 1] = { value = Enums.Gen.StarTypes[t], weight = base[t] or 0 }
     end
     return values
 end
@@ -167,27 +182,33 @@ local Ruleset = {
                 type = Enums.Gen.Rule.Fixed,
                 default = Position(0, 0, 0)
             },
-            -- Its type by the system's age: young systems still hold hot, short-lived stars; old ones
-            -- giants and the white dwarfs giants leave. Most stars are red dwarfs, as in the galaxy.
-            -- Each type's temperature, radius and mass: `stars.bodies` (`Shared/StarBodies`).
+            -- Its type by the system's age and where it lies in the galaxy: young systems still hold
+            -- hot, short-lived stars, protostars and Wolf-Rayet stars (most in the arms and clusters,
+            -- where stars form); old ones giants and what dead stars leave: white dwarfs, pulsars,
+            -- magnetars and black holes (most toward the core). Most stars are red dwarfs, as in the
+            -- galaxy. Each type's temperature, radius and mass: `stars.bodies` (`Shared/StarBodies`).
+            -- The system's first star is drawn with its age before the system is built
+            -- (`StarLook.primary`), so the galaxy's map knows it.
             type = {
                 type = Enums.Gen.Rule.Weighted,
-                -- Every type a range may weigh (a range weighs only the values listed here).
-                values = starValues(),
-                -- Without the system's age: a G star.
+                -- Every type, weighed as in a middle-aged system where no criterion matches.
+                values = starValues(MIDDLE),
                 default = Enums.Gen.StarTypes.G,
                 condition = {
-                    type = Enums.Gen.Condition.SystemAge,
-                    ranges = {
-                        { min = 0, max = 1e9, weights = starWeights {
-                            M = 0.38, K = 0.18, G = 0.14, F = 0.1, A = 0.08, B = 0.05, O = 0.015,
-                            BlueGiant = 0.02, Supergiant = 0.005, BrownDwarf = 0.04 } },
-                        { min = 1e9, max = 8e9, weights = starWeights {
-                            M = 0.42, K = 0.2, G = 0.15, F = 0.07, A = 0.035, B = 0.01, BlueGiant = 0.003,
-                            RedGiant = 0.04, Supergiant = 0.002, WhiteDwarf = 0.05, BrownDwarf = 0.03 } },
-                        { min = 8e9, max = 1e11, weights = starWeights {
-                            M = 0.45, K = 0.2, G = 0.1, F = 0.03, RedGiant = 0.08, WhiteDwarf = 0.1,
-                            BrownDwarf = 0.04 } },
+                    type = Enums.Gen.Condition.Combined,
+                    criteria = {
+                        { conditions = { YOUNG, FORMING }, weights = starWeights(YOUNG_STARS, {
+                            Protostar = 0.08, WolfRayet = 0.015 }) },
+                        { conditions = { YOUNG }, weights = starWeights(YOUNG_STARS, {
+                            Protostar = 0.03, WolfRayet = 0.005 }) },
+                        { conditions = { MIDDLE_AGED, INNER }, weights = starWeights(MIDDLE, {
+                            Pulsar = 0.02, Magnetar = 0.004, BlackHole = 0.012 }) },
+                        { conditions = { MIDDLE_AGED }, weights = starWeights(MIDDLE, {
+                            Pulsar = 0.008, Magnetar = 0.001, BlackHole = 0.004 }) },
+                        { conditions = { OLD, INNER }, weights = starWeights(OLD_STARS, {
+                            Pulsar = 0.03, Magnetar = 0.002, BlackHole = 0.025 }) },
+                        { conditions = { OLD }, weights = starWeights(OLD_STARS, {
+                            Pulsar = 0.012, BlackHole = 0.006 }) },
                     }
                 }
             },
@@ -482,7 +503,7 @@ local Ruleset = {
                                     types = {
                                         [Enums.Gen.StarTypes.M] = true, [Enums.Gen.StarTypes.K] = true,
                                         [Enums.Gen.StarTypes.G] = true, [Enums.Gen.StarTypes.F] = true,
-                                        [Enums.Gen.StarTypes.A] = true,
+                                        [Enums.Gen.StarTypes.A] = true, [Enums.Gen.StarTypes.Protostar] = true,
                                     }
                                 }
                             },
@@ -506,20 +527,21 @@ local Ruleset = {
                                     types = {
                                         [Enums.Gen.StarTypes.RedGiant] = true, [Enums.Gen.StarTypes.BlueGiant] = true,
                                         [Enums.Gen.StarTypes.Supergiant] = true, [Enums.Gen.StarTypes.B] = true,
-                                        [Enums.Gen.StarTypes.O] = true }
+                                        [Enums.Gen.StarTypes.O] = true, [Enums.Gen.StarTypes.WolfRayet] = true }
                                 }
                             },
                             min = 5.0,
                             max = 15.0
                         },
-                        -- Round a white dwarf (the debris its giant left) or a brown dwarf: close in
+                        -- Round a dead star (the debris of what it was) or a brown dwarf: close in
                         {
                             conditions = {
                                 {
                                     type = Enums.Gen.Condition.StarType,
                                     types = {
                                         [Enums.Gen.StarTypes.WhiteDwarf] = true,
-                                        [Enums.Gen.StarTypes.BrownDwarf] = true }
+                                        [Enums.Gen.StarTypes.BrownDwarf] = true, [Enums.Gen.StarTypes.Pulsar] = true,
+                                        [Enums.Gen.StarTypes.Magnetar] = true, [Enums.Gen.StarTypes.BlackHole] = true }
                                 }
                             },
                             min = 0.3,

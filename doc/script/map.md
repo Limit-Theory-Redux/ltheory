@@ -157,6 +157,7 @@ The modes:
 | Resources | the richest resource's colour, richness as size | dim | ore fields by ore |
 | History | ruins, battlefields and fallen capitals the history left (`model.remnants`) | old war fronts | dim |
 | Exploration | by the atlas's state: unexplored dim, exploring brightening with progress, charted amber, surveyed gold | dim | the bodies still to survey stand out |
+| Stars | its first star's colour and class, sized by type; protostars, Wolf-Rayet stars, pulsars, magnetars and black holes ringed, pulsars and magnetars pulsing | dim | its stars in their colours, the rest dim; the legend its stars by type |
 
 ### In the player's system
 
@@ -307,7 +308,7 @@ again when the map scans its bodies, not every frame.
 | right drag | turn and tilt |
 | middle drag, WASD | pan |
 | left click | select; double click flies to it (into the system if it is the player's) |
-| 1–7, or the mode rail | map mode |
+| 1–8, or the mode rail | map mode |
 | a legend entry | filter by it (again: clear) |
 | / | search by name; Enter flies to the best match, Escape leaves the search |
 | X, or 2D / 3D / TAC | the camera: flat, free 3D, or tactical |

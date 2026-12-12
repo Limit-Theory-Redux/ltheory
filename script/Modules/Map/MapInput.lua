@@ -16,7 +16,7 @@ local DOUBLE_CLICK_SECONDS = 0.35
 return function(MapView)
     local VIEWS, sameTarget = MapView.VIEWS, MapView.sameTarget
 
-    local MODE_KEYS = { "Mode1", "Mode2", "Mode3", "Mode4", "Mode5", "Mode6", "Mode7" }
+    local MODE_KEYS = { "Mode1", "Mode2", "Mode3", "Mode4", "Mode5", "Mode6", "Mode7", "Mode8" }
 
     -- Keys that type into the search, and what they type.
     local TYPED = { [Button.KeyboardSpace] = " ", [Button.KeyboardMinus] = "-" }
