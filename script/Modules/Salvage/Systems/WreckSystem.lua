@@ -6,6 +6,7 @@ local Physics = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Presence = require("Modules.Presence")
+local RenderComp = require("Modules.Rendering.Components").Render
 local Salvage = require("Modules.Salvage.Components")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local DebrisFieldSystem = require("Modules.Salvage.Systems.DebrisFieldSystem")
@@ -110,8 +111,11 @@ function WreckSystem:wreck(spec)
     if spec.field then DebrisFieldSystem:adopt(spec.field, wreck) end
     self.wrecks[#self.wrecks + 1] = wreck
     while #self.wrecks > self.maxWrecks do self:remove(table.remove(self.wrecks, 1), "aged") end
-    -- Left in view: its hulk (or field) is there at once, where the ship was.
+    -- Left in view: its hulk (or field) is there at once, where the ship was (no fade in).
     Presence.System:materializeIfSeen(wreck)
+    local hulk = self.hulks[wreck.id]
+    local render = hulk and hulk.root and not hulk.field and hulk.root:get(RenderComp)
+    if render then render:appearAtOnce() end
     -- Not in view: a field built when its hull broke up is taken down again (presence only takes
     -- down what it built), and built anew when its wreck is seen.
     if spec.field and not Presence.System:bodyOf(wreck) then DebrisFieldSystem:takeDown(spec.field) end

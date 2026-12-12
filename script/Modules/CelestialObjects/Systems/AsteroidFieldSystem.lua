@@ -406,6 +406,8 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
                 local meshmat = { mesh = mesh, material = material }
                 local render = entity:add(RenderComp({ meshmat }))
                 render:setShadowLods(lods)
+                -- It takes the place of the field's instance of it: no fade in.
+                render:appearAtOnce()
                 spawnedLods[entity.id] = { lods = lods, meshmat = meshmat, scale = a.scale, lod = #lods }
             end
 

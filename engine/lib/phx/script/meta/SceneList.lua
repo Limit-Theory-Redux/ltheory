@@ -63,6 +63,12 @@ function SceneList:getCulled() end
 ---@param cullPx number
 function SceneList:setDots(pxPerUnit, belowPx, abovePx, cullPx) end
 
+-- The body shows at once from the next frame on, without fading in: it
+-- takes the place of something already drawn (a field's rock turned into
+-- a body, a ship's wreck).
+---@param body RigidBody
+function SceneList:showNow(body) end
+
 -- Bodies that are dots this frame (drawn or too small to draw).
 ---@return integer
 function SceneList:getDottedCount() end

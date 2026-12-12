@@ -36,6 +36,7 @@ use std::collections::HashMap;
 use glam::{Mat4, Vec3};
 
 use super::{BindGroupId, DRAW_USER_FLOATS, DrawBlock, Material, PassCmd, PipelineId};
+use crate::physics::RigidBody;
 use crate::render::{
     BlendMode, CameraRenderData, Color, ImmDebugState, Mesh, Renderer, ResourceId,
 };
@@ -229,6 +230,19 @@ impl SceneList {
             self.dots.push([rel[0], rel[1], rel[2], px, dot_alpha]);
         }
         1.0 - p.shown * p.mesh
+    }
+
+    /// `show_now` by key: shown fully as a mesh, as if it had been last frame.
+    pub fn show_key_now(&mut self, key: usize) {
+        self.presence.insert(
+            key,
+            Presence {
+                shown: 1.0,
+                mesh: 1.0,
+                dot: false,
+                frame: self.frame,
+            },
+        );
     }
 
     /// Whether the body `key` is only a dot this frame (`body_fade`, in front
@@ -528,6 +542,13 @@ impl SceneList {
             above_px: above_px.max(below_px),
             cull_px,
         };
+    }
+
+    /// The body shows at once from the next frame on, without fading in: it
+    /// takes the place of something already drawn (a field's rock turned into
+    /// a body, a ship's wreck).
+    pub fn show_now(&mut self, body: &RigidBody) {
+        self.show_key_now(body as *const _ as usize);
     }
 
     /// Bodies that are dots this frame (drawn or too small to draw).
@@ -872,5 +893,15 @@ mod tests {
         list.reset();
         list.body_fade(2, at(1000.0), 1.0, false);
         assert_eq!(list.dots[0][4], 0.5);
+    }
+
+    #[test]
+    fn a_body_shown_now_does_not_fade_in() {
+        let mut list = SceneList::new();
+        list.set_fade(0.1, 0.4);
+        list.reset();
+        list.show_key_now(7);
+        list.reset();
+        assert_eq!(list.body_fade(7, [0.0, 0.0, -10.0], 1.0, false), 0.0);
     }
 }

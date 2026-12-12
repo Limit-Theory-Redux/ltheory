@@ -78,4 +78,18 @@ function RenderComponent:isVisible()
     return self.visibleMesh
 end
 
+---Shows the meshes at once when they are first drawn, without fading in (`Config.render.fade`): for an
+---entity that takes the place of something already drawn (a field's rock, a ship's wreck).
+function RenderComponent:appearAtOnce()
+    self.atOnce = true
+end
+
+---Whether the meshes are to show at once (`appearAtOnce`); asking clears it.
+---@return boolean
+function RenderComponent:takeAppearAtOnce()
+    local atOnce = self.atOnce == true
+    self.atOnce = nil
+    return atOnce
+end
+
 return RenderComponent

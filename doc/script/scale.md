@@ -113,7 +113,9 @@ the budget allows it.
   share goes to the shaders as `drawScale.y`, where the opaque materials drop that share of their
   pixels by a still screen-space dither (`include/fade.glsl`, no blending or sorting, the G-buffer
   intact), and the dot's to its alpha. A body behind the eye keeps its presence, so turning round
-  shows what was there; one not seen for a frame is gone, and fades in if it comes back.
+  shows what was there; one not seen for a frame is gone, and fades in if it comes back. An entity
+  that takes the place of something already drawn shows at once (`RenderComponent:appearAtOnce`,
+  `SceneList:showNow`): a field's rock turned into a body, a ship's wreck.
 - **Measuring**: `LTHEORY_PROFILE_SUBSCRIBERS` (Lua time per system and section, `SubscriberProfile`),
   `LTHEORY_GPU_LOG` (GPU time per pass, `GpuTimingLog`) and `LTHEORY_FRAME_LOG` (frame-time
   percentiles and hitches, `FrameTimeLog`), all in seconds between reports.

@@ -898,6 +898,7 @@ function RenderCoreSystem:buildPassLists(dt)
             local rb = rbc and rbc:getRigidBody()
             local t
             if rb then
+                if rend.atOnce and rend:takeAppearAtOnce() then scene:showNow(rb) end
                 -- Its centre, scale and matrix in one call; nothing for a body behind the eye.
                 t = scene:addBody(rb, eye, forward, boundOf(rend:getMeshes()))
                 if collectCasters and self:mayCastShadow(rb, rbc, rend:getMeshes(), eye) then
