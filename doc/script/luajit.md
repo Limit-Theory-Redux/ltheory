@@ -38,6 +38,11 @@ types.
 - **`debug.getinfo`, `ffi.string` and string building** don't compile or are slow. Keep them on rare branches
   (errors, logging).
 - **Varargs (`...`)** are partly unsupported (`VARG`). Give hot functions fixed parameters.
+- **C functions returning a struct by value** don't compile ("unsupported C function type"). Bindings return copy
+  structs through an out parameter: a method returning its own type with `#[bind(out_param = true)]` gets a Lua
+  wrapper that allocates the result (`Quat.FromEuler(...)` stays as it is).
+- **Engine objects with a finalizer** (`Core.ManagedObject`, `ffi.gc`) made per frame cost a Rust allocation, a
+  free, and an entry in LuaJIT's finalizer table each. Small math values belong in copy structs, not boxed objects.
 
 Aborts like "leaving loop in root trace", "inner loop in root trace" and "loop unroll limit reached" are normal
 in moderation. LuaJIT then starts its trace at the loop instead. They matter when they repeat at one function
