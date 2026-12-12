@@ -520,11 +520,9 @@ function WeaponTrackingSystem:update(state, dt)
 
     -- Multi-target: mounts may carry their own assignments even without a
     -- battery-wide focus. The gate passes if ANY engagement exists.
-    local hasAssignments = false
-    for _, _ in pairs(state.mountTargetByMount or {}) do
-        hasAssignments = true
-        break
-    end
+    -- JIT note: `next` instead of a loop that breaks at once; such a loop never compiles on its own, so the
+    -- function's traces keep aborting at it ("leaving loop in root trace").
+    local hasAssignments = state.mountTargetByMount ~= nil and next(state.mountTargetByMount) ~= nil
     local targetBody = focusBody
     if not targetBody and not hasAssignments then
         local targetKey = nil

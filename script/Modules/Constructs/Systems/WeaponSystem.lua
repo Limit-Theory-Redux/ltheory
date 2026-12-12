@@ -972,14 +972,17 @@ local function getBankById(capacitor, banks, id)
     return nil
 end
 
+-- JIT note: the comparator is made once; a closure made per call is FNEW, which LuaJIT can't compile.
+local function byReservationId(left, right)
+    return tostring(left) < tostring(right)
+end
+
 local function sortedReservationIds(ledger)
     local ids = {}
     for id in pairs(ledger or {}) do
         table.insert(ids, id)
     end
-    table.sort(ids, function(left, right)
-        return tostring(left) < tostring(right)
-    end)
+    table.sort(ids, byReservationId)
     return ids
 end
 
