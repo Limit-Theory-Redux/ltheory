@@ -4,6 +4,14 @@
 --- through per-instance shader variables every frame.
 local PlanetMaterials = {}
 
+-- A ring's seed as the float its shaders read the bits of (`floatBitsToUint`). The seed may be a 64-bit integer
+-- cdata (`RNG:get64`): converted to a Lua number first, never stored into a float field as it is. LuaJIT's ARM64
+-- JIT miscompiled that store (the 64-bit value took over a register still in use and crashed the trace), and
+-- the planet and its ring must turn the same seed into the same float.
+local function ringSeedFloat(seed)
+    return tonumber(seed)
+end
+
 --- A planet or a moon, and its atmosphere.
 ---@param matPlanet Material a `PlanetSurface` instance
 ---@param matAtmo Material|nil a `PlanetAtmosphere` instance
@@ -39,7 +47,7 @@ function PlanetMaterials.planetRing(matPlanet, normal, innerRadius, outerRadius,
     p.ringNormal.x, p.ringNormal.y, p.ringNormal.z = normal.x, normal.y, normal.z
     p.ringInner = innerRadius
     p.ringOuter = outerRadius
-    p.ringSeed = seed
+    p.ringSeed = ringSeedFloat(seed)
     matPlanet:commit()
 end
 
@@ -84,7 +92,7 @@ function PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, planetRad
     -- Up close the band is a volume this thick: far thicker than a real ring,
     -- so flying through it there is a haze for the belt's rocks to sit in.
     p.thickness = (outerRadius - innerRadius) * 0.04
-    p.seed = seed
+    p.seed = ringSeedFloat(seed)
     matRing:commit()
 end
 
