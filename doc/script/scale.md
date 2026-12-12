@@ -134,9 +134,9 @@ don't (numbers from one machine belong in a PR or an issue, next to how they wer
   captains' job snapshot) made spikes until they were spread over frames (#633).
 - **Ships near the camera** cost drawing and labels: scene lists, transforms, effects. Bodies that
   can't reach a shadow cascade are no longer collected as casters (#633).
-- **A fight near the camera** is the hardest part of many ships: its weapons are Lua per shot and per
-  turret (projectiles in flight, turret tracking, firing), far more than its physics or flight. Step
-  10 below.
+- **A fight near the camera** is the hardest part of many ships: its weapons are Lua per turret
+  (turret tracking, firing), far more than its physics or flight. Shots in flight are one batch in
+  Rust (`ShotField`, step 10). Step 10 below.
 - **The history** is cheap per model year and runs within the frame scheduler's budget; its work is
   stepping at any size (step 8), not raw cost.
 - **Frame-time spread** grows faster than the median as ships are added: the slow frames are what a
@@ -369,4 +369,7 @@ In order; each step is measured with the logs above, by its frame-time spread.
 9. **Slowing simulation time evenly**, only if a fight is ever past the budget with all of the above.
 10. **Fights in batches**: projectiles and turret aiming stepped in Rust over arrays (positions,
     velocities, lifetimes; each turret's lead and slew), with Lua told of hits and kills as events,
-    not visiting each shot and turret every frame.
+    not visiting each shot and turret every frame. Shots are done: every battery's shots in flight are
+    one `ShotField` (movement, guidance, the sweep against the frame's contacts, lifetimes), and Lua
+    handles only the hits and expiries it reports (shields, damage, impacts) and places each shot's
+    body. Turret aiming is next; then shots without entities, drawn from the field's arrays.

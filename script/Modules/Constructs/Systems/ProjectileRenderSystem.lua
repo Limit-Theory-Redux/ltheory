@@ -3,6 +3,7 @@ local Entity = require("Core.ECS.Entity")
 local Physics = require("Modules.Physics.Components")
 local Rendering = require("Modules.Rendering.Components")
 local Constructs = require("Modules.Constructs.Components")
+local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
@@ -240,7 +241,7 @@ function ProjectileRenderSystem:render(blendMode)
                 else
                     length = speed * (STREAK_SECONDS[s.style] or 0.04)
                     -- Never longer than the shot has flown.
-                    local flown = component.flown or length
+                    local flown = ProjectileSystem:flown(component) or length
                     length = math.min(length, flown)
                 end
                 if length > 0 then

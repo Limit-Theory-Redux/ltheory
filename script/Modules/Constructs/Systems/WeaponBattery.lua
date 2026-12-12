@@ -20,6 +20,7 @@ local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ConstructEntities = require("Modules.Constructs.Entities")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
+local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Rendering = require("Modules.Rendering.Components")
@@ -486,14 +487,16 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
     shot.origin = Position(sourcePosition.x, sourcePosition.y, sourcePosition.z)
     -- How hard it hits shields and hulls, against its damage (an ion bolt strips shields).
     shot.shieldMultiplier, shot.hullMultiplier = projectile.shieldMultiplier, projectile.hullMultiplier
-    table.insert(self.projectiles, {
+    local record = {
         entity = entity,
         body = entity:get(PhysicsComponents.RigidBody):getRigidBody(),
-        component = entity:get(ConstructComponents.Projectile),
+        component = shot,
         mountId = mount.mountId,
         shotSerial = shotSerial,
         lightIntensity = visual.lightIntensity,
-    })
+    }
+    table.insert(self.projectiles, record)
+    ProjectileSystem:launch(self, record)
 end
 
 ---BeamSystem callback: a beam ended.
@@ -512,8 +515,21 @@ function WeaponBattery:removeProjectile(index)
     if not projectile then
         return
     end
+    ProjectileSystem:release(projectile)
     if projectile.entity:isValid() then
         Registry:destroyEntity(projectile.entity, Registry.DESTROY_MODE.DESTROY_CHILDREN)
+    end
+end
+
+---ProjectileSystem callback: the shot `record` hit something or ran out.
+---@param record table
+function WeaponBattery:removeProjectileRecord(record)
+    local projectiles = self.projectiles
+    for index = #projectiles, 1, -1 do
+        if projectiles[index] == record then
+            self:removeProjectile(index)
+            return
+        end
     end
 end
 
