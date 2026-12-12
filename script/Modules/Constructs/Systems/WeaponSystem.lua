@@ -809,6 +809,8 @@ end
 ---@param weapon table
 ---@param seed number
 ---@return table
+local accuracyRng
+
 function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed)
     assert(sourcePosition and targetPosition and weapon)
     local dx = targetPosition.x - sourcePosition.x
@@ -851,8 +853,10 @@ function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed
     local accuracy = weapon.accuracy or {}
     local spread = math.max(0, accuracy.spread or 0)
     local trackingJitter = math.max(0, accuracy.trackingJitter or 0)
-    local accuracyRng = RNG.Create(seed or 0)
-    assert(accuracyRng, "weapon accuracy could not create a deterministic RNG")
+    -- One generator for every aim, started over from the aim's seed: the values `RNG.Create(seed)`
+    -- gives, without making one an aim.
+    accuracyRng = accuracyRng or RNG.Create(0)
+    accuracyRng:reseed(seed or 0)
     local angleRight = (accuracyRng:getUniform() * 2 - 1) * spread
         + (accuracyRng:getUniform() * 2 - 1) * trackingJitter
     local angleUp = (accuracyRng:getUniform() * 2 - 1) * spread
@@ -1725,15 +1729,19 @@ end
 function WeaponSystem:aimTurret(turret, origin, target, dt, weapon, baseRotation, trackingConfig)
     assert(turret and origin and target and dt >= 0 and weapon)
 
-    local direction = Vec3f(
-        target.x - origin.x,
-        target.y - origin.y,
-        target.z - origin.z
-    )
+    local dx, dy, dz = target.x - origin.x, target.y - origin.y, target.z - origin.z
     if baseRotation then
-        direction = baseRotation:inverse():mulV(direction)
+        -- Into the mount's axes: the base rotation's inverse (its conjugate, a unit quaternion).
+        local qx, qy, qz, qw = -baseRotation.x, -baseRotation.y, -baseRotation.z, baseRotation.w
+        local tx, ty, tz = 2 * (qy * dz - qz * dy), 2 * (qz * dx - qx * dz), 2 * (qx * dy - qy * dx)
+        dx, dy, dz = dx + qw * tx + (qy * tz - qz * ty), dy + qw * ty + (qz * tx - qx * tz),
+            dz + qw * tz + (qx * ty - qy * tx)
     end
-    local rawDesiredYaw, rawDesiredPitch = self:directionToAngles(direction)
+    local rawDesiredYaw, rawDesiredPitch = 0, 0
+    local horizontal = math.sqrt(dx * dx + dz * dz)
+    if horizontal >= ROOT_EPSILON or math.abs(dy) >= ROOT_EPSILON then
+        rawDesiredYaw, rawDesiredPitch = math.atan2(-dx, -dz), math.atan2(dy, horizontal)
+    end
     local desiredYaw = clamp(rawDesiredYaw, turret.yawMin, turret.yawMax)
     local desiredPitch = clamp(rawDesiredPitch, turret.pitchMin, turret.pitchMax)
 

@@ -22,6 +22,14 @@ local interceptOut = require("ffi").new("double[5]")
 -- A track step's result (`Intercept.StepTrack`): position, velocity, acceleration, confidence.
 local stepOut = require("ffi").new("double[10]")
 
+local EMPTY = {}
+
+-- (x, y, z) turned by the unit quaternion (qx, qy, qz, qw).
+local function rotate(qx, qy, qz, qw, x, y, z)
+    local tx, ty, tz = 2 * (qy * z - qz * y), 2 * (qz * x - qx * z), 2 * (qx * y - qy * x)
+    return x + qw * tx + (qy * tz - qz * ty), y + qw * ty + (qz * tx - qx * tz), z + qw * tz + (qx * ty - qy * tx)
+end
+
 local function copyVector(value)
     return Vec3f(value.x, value.y, value.z)
 end
@@ -342,25 +350,37 @@ function WeaponTrackingSystem:getTargetPoint(state, sourcePosition, targetPositi
         -- No known surface: aim at body center.
         return targetPosition, nil, nil
     end
-    local toSource = subtract(sourcePosition, targetPosition)
-    local toSourceLength = length(toSource)
-    local pointOptions = state.targetPointOptions or {}
-    local sampledOptions = {
-        motionAmplitude = pointOptions.motionAmplitude,
-        motionFrequency = pointOptions.motionFrequency,
-        minFacingDot = pointOptions.minFacingDot or 0.15,
-    }
-    if toSourceLength > ROOT_EPSILON then
-        sampledOptions.viewDirection = scale(toSource, 1 / toSourceLength)
+    -- The battery's sampling options, kept and refilled: nothing is made a mount.
+    local options = state.trackingPointOptions
+    if not options then
+        options = { view = Vec3f(0, 0, 0) }
+        state.trackingPointOptions = options
     end
-    local sample = WeaponSystem:sampleTargetPoint(
-        surface,
-        seed,
-        time,
-        sampledOptions,
-        cache)
-    local worldPoint = WeaponSystem:targetPointToWorld(sample, targetBody)
-    return worldPoint, Vec3f(sample.position.x, sample.position.y, sample.position.z), sample
+    local pointOptions = state.targetPointOptions or EMPTY
+    options.motionAmplitude = pointOptions.motionAmplitude
+    options.motionFrequency = pointOptions.motionFrequency
+    options.minFacingDot = pointOptions.minFacingDot or 0.15
+    -- The view (target to source) in the target's own axes, which its surface's normals are in.
+    local q = targetBody.getRot and targetBody:getRot() or nil
+    local dx, dy, dz = sourcePosition.x - targetPosition.x, sourcePosition.y - targetPosition.y,
+        sourcePosition.z - targetPosition.z
+    local toSourceLength = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if toSourceLength > ROOT_EPSILON then
+        dx, dy, dz = dx / toSourceLength, dy / toSourceLength, dz / toSourceLength
+        if q then dx, dy, dz = rotate(-q.x, -q.y, -q.z, q.w, dx, dy, dz) end
+        local view = options.view
+        view.x, view.y, view.z = dx, dy, dz
+        options.viewDirection = view
+    else
+        options.viewDirection = nil
+    end
+    local sample = WeaponSystem:sampleTargetPoint(surface, seed, time, options, cache)
+    -- Into the world: scaled, turned with the target, from its centre.
+    local p = sample.position
+    local s = targetBody.getScale and targetBody:getScale() or 1
+    local wx, wy, wz = p.x * s, p.y * s, p.z * s
+    if q then wx, wy, wz = rotate(q.x, q.y, q.z, q.w, wx, wy, wz) end
+    return Position(targetPosition.x + wx, targetPosition.y + wy, targetPosition.z + wz), p, sample
 end
 
 ---The table where a mount keeps its pick of the target's triangles (`WeaponSystem:sampleTargetPoint`).
