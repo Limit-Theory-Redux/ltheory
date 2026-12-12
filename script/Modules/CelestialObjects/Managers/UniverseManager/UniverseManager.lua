@@ -43,9 +43,12 @@ end
 ---@param seed number
 ---@param known table<string, any>|nil What is known before generation (a galaxy system's density,
 --- habitability, ...: `createGalaxySystem`), put into the generation context for the rules
+---@param world Physics|nil The physics world the bodies made with the universe go in (a ruleset's
+--- override asteroids, which are ore rocks); without one those are left out
 ---@return Entity|nil
-function UniverseManager:createUniverse(ruleset, seed, known)
+function UniverseManager:createUniverse(ruleset, seed, known, world)
     --self.profiler:start()
+    self.overrideWorld = world
     local cfg = self:_resolveRuleset(ruleset)
     local universeSeed = seed or cfg.seed
     if not universeSeed then
@@ -153,23 +156,47 @@ end
 function UniverseManager:_applyOverrides(rng, parent, overrides)
     if not overrides or not parent then return end
     for _, def in ipairs(overrides) do
-        local entity = CelestialEntities[def.type](rng:get64())
-        if not entity then
-            Log.Error("Failed to create entity of type %s", def.type)
-            return
+        local entity = self:_overrideEntity(rng:get64(), def)
+        if entity then self:_overrideComponents(entity, def); Registry:attachEntity(parent, entity) end
+    end
+end
+
+---An override's entity: an `"Asteroid"` with an `item` is an ore rock (`OreField.createRock`: its
+---mesh, body and ore, `quantity` of it, `radius` game units across, 50 when nil); any other type
+---is that celestial entity, at `position`. An unknown type, or a rock without a physics world to
+---put its body in, is warned about and left out.
+---@return Entity|nil
+function UniverseManager:_overrideEntity(seed, def)
+    if def.type == "Asteroid" and def.item then
+        if not self.overrideWorld then
+            Log.Warn("Override asteroid (%s) left out: no physics world for its body", def.item.id or "?")
+            return nil
         end
-        if def.position then
-            entity:get(PhysicsComponents.Transform):setPos(def.position)
+        local OreField = require("Shared.Helpers.OreField")
+        return OreField.createRock(self.overrideWorld, seed, def.position or Position(0, 0, 0), def.radius or 50,
+            def.item, def.quantity or 0)
+    end
+    local make = CelestialEntities[def.type]
+    if not make then
+        Log.Warn("Override of unknown type %s left out", tostring(def.type))
+        return nil
+    end
+    local entity = make(seed)
+    if def.position then
+        entity:get(PhysicsComponents.Transform):setPos(def.position)
+    end
+    return entity
+end
+
+---Adds an override's `components` (by name, from the Core, Spatial and Celestial modules).
+function UniverseManager:_overrideComponents(entity, def)
+    for compName, value in pairs(def.components or {}) do
+        local component = CoreComponents[compName] or SpatialComponents[compName] or CelestialComponents[compName]
+        if component then
+            entity:add(component(value))
+        else
+            Log.Warn("Unknown component %s for entity %s", compName, def.type)
         end
-        for compName, value in pairs(def.components or {}) do
-            local component = CoreComponents[compName] or SpatialComponents[compName] or CelestialComponents[compName]
-            if component then
-                entity:add(component(value))
-            else
-                Log.Warn("Unknown component %s for entity %s", compName, def.type)
-            end
-        end
-        Registry:attachEntity(parent, entity)
     end
 end
 
@@ -431,9 +458,10 @@ function UniverseManager:_generateStar(rng, cfg, context)
     context:set("starRadius", radius)
     context:set("starMass", mass)
     context:set("luminosity", luminosity)
-    local position = cfg.stars.aspects.position
-        and RuleEvaluator.evaluate(starRNG, cfg.stars.aspects.position, context, "stars.aspects.position")
-    context:set("position", position or Position(0, 0, 0))
+    -- A ruleset may leave the star's place out: the system's centre.
+    local position = RuleEvaluator.evaluateOr(starRNG, cfg.stars.aspects.position, context,
+        "stars.aspects.position", Position(0, 0, 0))
+    context:set("position", position)
 
     star:add(CoreComponents.Type(starType))
     star:add(CelestialComponents.Luminosity(luminosity))
@@ -443,12 +471,12 @@ function UniverseManager:_generateStar(rng, cfg, context)
     star:add(CelestialComponents.Gen.Star(StarLook.draw(RNG.Create(starSeed + 1), body.look or {}, context, kelvin,
         label .. ".look")))
 
+    -- The star's place off the system's centre is in AU, as the orbits are (a binary's or trinary's
+    -- stars close round the centre, the planets farther out).
     local parentPos = context:get("parentPosition") or Position(0, 0, 0)
-    local absPos = Position(
-        parentPos.x + context:get("position").x,
-        parentPos.y + context:get("position").y,
-        parentPos.z + context:get("position").z
-    )
+    local offset = context:get("position")
+    local au = self.scaleConfig:auToGameUnits(1, "starSystem")
+    local absPos = Position(parentPos.x + offset.x * au, parentPos.y + offset.y * au, parentPos.z + offset.z * au)
     star:get(PhysicsComponents.Transform):setPos(absPos)
     star:get(PhysicsComponents.Transform):setScale(self.scaleConfig:solarRadiiToGameUnits(radius, "star"))
 

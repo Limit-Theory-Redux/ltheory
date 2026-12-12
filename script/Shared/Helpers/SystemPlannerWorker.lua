@@ -3,8 +3,8 @@
 -- and the time the kernel took. Payload arrays arrive as Lua tables, so they are copied into the
 -- `double[?]` buffers the kernel takes; the buffers are kept between tasks of this worker.
 -- Design: doc/script/nav/system-planner.md
-package.path = package.path .. ';./engine/lib/phx/script/?.lua'
-package.path = package.path .. ';./script/?.lua'
+-- The game's own paths first: a LUA_PATH set for another LuaJIT must not shadow its modules.
+package.path = './engine/lib/phx/script/?.lua;./script/?.lua;' .. package.path
 
 require('Init')
 

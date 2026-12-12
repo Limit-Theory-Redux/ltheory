@@ -2,8 +2,8 @@
 -- A task is a table (see `Run`); the result is a flat array of numbers, `NavEstimate.RESULT_STRIDE`
 -- per goal, so it crosses the payload without nested tables.
 -- Design: doc/script/nav/navigation.md
-package.path = package.path .. ';./engine/lib/phx/script/?.lua'
-package.path = package.path .. ';./script/?.lua'
+-- The game's own paths first: a LUA_PATH set for another LuaJIT must not shadow its modules.
+package.path = './engine/lib/phx/script/?.lua;./script/?.lua;' .. package.path
 
 require('Init')
 

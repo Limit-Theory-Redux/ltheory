@@ -194,8 +194,9 @@ function WeatherSystem:checkScene()
     local stations = stationPoints()
     local key = #stations > 0 and (stations[1].id .. ":" .. #stations) or nil
     if key ~= self.sceneKey then
-        -- The old scene's storms went with its registry; forget them.
-        self.storms, self.calm = {}, {}
+        -- The old scene's storms end: their zones and lights go (those already gone with their
+        -- registry are passed over).
+        self:clear()
         self.sceneKey = key
         if key then
             local seed = 0

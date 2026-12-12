@@ -71,6 +71,13 @@ local GeneralActions = {
         },
     }),
 
+    --- Hides the HUD and shows it again. Not V: holding V salvages a wreck.
+    ---@type ActionBinding
+    ToggleHUD = ActionBinding({
+        label = "Toggle HUD", group = "General",
+        keyboard = { Control.Single(Button.KeyboardBackslash) },
+    }),
+
     ---@type ActionBinding
     QuickSave = ActionBinding({
         label = "Quicksave", group = "Game",

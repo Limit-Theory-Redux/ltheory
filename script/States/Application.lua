@@ -591,7 +591,8 @@ function Application:handleAppInput()
             GameState.debug.metricsEnabled = not GameState.debug.metricsEnabled
         end
 
-        if Input:isPressed(Bindings.ToggleHUD) then self:toggleHUD() end
+        GeneralActions.ToggleHUD:update(0)
+        if GeneralActions.ToggleHUD:isPressed() then self:toggleHUD() end
     end
 
     if GameState.render.uiCanvas ~= nil then

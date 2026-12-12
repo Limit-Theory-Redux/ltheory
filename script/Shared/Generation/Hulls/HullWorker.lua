@@ -4,8 +4,8 @@
 -- result: the generator record, the mouth and the slots as flat x, y, z triples (a payload carries no
 -- sequence of tables). The main state reads the mesh back (`Mesh.FromBytes`) and does what needs the
 -- GPU (the occlusion bake) itself.
-package.path = package.path .. ';./engine/lib/phx/script/?.lua'
-package.path = package.path .. ';./script/?.lua'
+-- The game's own paths first: a LUA_PATH set for another LuaJIT must not shadow its modules.
+package.path = './engine/lib/phx/script/?.lua;./script/?.lua;' .. package.path
 
 require('Init')
 

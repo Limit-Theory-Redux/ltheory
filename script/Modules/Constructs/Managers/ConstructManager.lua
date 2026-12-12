@@ -5,6 +5,7 @@
 ---systems consume; on failure the scope rolls back. destroy()/destroyAll()
 ---tear handles down through their scope.
 local Registry = require("Core.ECS.Registry")
+local CoreComponents = require("Modules.Core.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ConstructionScope = require("Modules.Constructs.Managers.ConstructionScope")
@@ -80,6 +81,11 @@ function ConstructManager:createStation(args)
         assert(bodyComponent and bodyComponent:getRigidBody(), "station generator produced no rigid body")
         scope:trackEntity(root, true)
         scope:addRigidBody(bodyComponent:getRigidBody())
+        -- Its moving parts (`StationPartEntity`, children of the station) go with it.
+        local children = root:get(CoreComponents.Children)
+        if children then
+            for child in children:iterChildren() do scope:trackEntity(child) end
+        end
         -- Its hull and hardpoints, as a ship's handle carries them: its turrets go on them
         -- (`ArmamentRecipes.Station`).
         return scope:commit({
