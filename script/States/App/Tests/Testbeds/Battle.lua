@@ -116,6 +116,9 @@ local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 11
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
 
 function BattleTestbed:onInit()
+    -- Made ahead as the game makes them (`LTheoryRedux`), so a first effect's draw costs what it does there.
+    Renderer:setPipelineCacheDir(Config.paths.files)
+    RenderCoreSystem:warmLearned()
     if WEAPON then
         require("Shared.Definitions.ArmamentRecipeDefs").armFightersWith(
             assert(Enums.Weapon.Type[WEAPON], "no weapon type " .. WEAPON))
