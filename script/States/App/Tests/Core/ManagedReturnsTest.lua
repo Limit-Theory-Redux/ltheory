@@ -73,7 +73,10 @@ function ManagedReturnsTest:onInit()
     self:forget()
 
     local quat = Quat.Identity()
-    self:checkManaged(libphx.Quat_Free, "a quaternion product is freed", function() return quat * quat end)
+    -- Quat is a copy type: a product is a plain value, with no free function to attach.
+    self:forget()
+    local product = quat * quat
+    self:check(ffi.istype("Quat", product) and #self.attached == 0, "a quaternion product is a plain value")
     local matrix = Matrix.Identity()
     self:checkManaged(libphx.Matrix_Free, "a matrix sum is freed", function() return matrix + matrix end)
     self:checkManaged(libphx.Matrix_Free, "a matrix product is freed", function() return matrix * matrix end)

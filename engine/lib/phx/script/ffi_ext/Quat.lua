@@ -1,8 +1,12 @@
 local libphx = require('libphx').lib
 
 function onDef_Quat_t(t, mt)
+    -- The product is a plain Quat value, written by Rust into one Lua allocates: no finalizer, and LuaJIT compiles
+    -- the call (it doesn't compile C functions returning a struct by value).
     function mt.__mul(a, b)
-        return Core.ManagedObject(libphx.Quat_Mul(a, b), libphx.Quat_Free)
+        local out = Quat_t()
+        libphx.Quat_Mul(a, b, out)
+        return out
     end
 
     function mt.__index.getAxisX(q)
