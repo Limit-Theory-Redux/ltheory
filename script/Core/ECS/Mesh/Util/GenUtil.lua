@@ -147,8 +147,8 @@ function GenUtil.ShaderToTexCube(res, fmt, fragShader, args)
 end
 
 ---Bakes a mesh's ambient occlusion (`Mesh:computeAO`). Run in a task (`FrameScheduler`), it is baked
----over frames, `STEP_SECONDS` of each, and the task waits for it: a big hull's bake takes the GPU
----hundreds of milliseconds.
+---over frames, a band of about `STEP_SECONDS` of GPU time each, never waited for, and the task waits
+---for the result: a big hull's bake takes the GPU hundreds of milliseconds.
 ---@param mesh Mesh
 ---@param radius number
 function GenUtil.ComputeAO(mesh, radius)

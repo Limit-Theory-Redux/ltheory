@@ -139,8 +139,14 @@ function StationGenerator:createStation(seed, config, stats)
     if config.position or config.scale or config.rotation or config.isKinematic ~= nil then
         local rbCmp = entity:get(Physics.RigidBody)
         if rbCmp then
+            local collision = result and result.collision or mesh
+            -- A new design's decomposition is built on a thread of its own while the frames go on.
+            if FrameScheduler:inTask() then
+                local job = collision:collisionJob()
+                while not job:poll() do FrameScheduler:nextFrame() end
+            end
             FrameScheduler:checkpoint()
-            local rb = RigidBody.CreateConvexDecompositionFromMesh(result and result.collision or mesh)
+            local rb = RigidBody.CreateConvexDecompositionFromMesh(collision)
 
             if config.isKinematic ~= nil then
                 rb:setKinematic(config.isKinematic)

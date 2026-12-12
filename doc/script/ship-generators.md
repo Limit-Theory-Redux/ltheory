@@ -42,6 +42,21 @@ from the seed (the pages use `Math.random`), so a design is the same every time.
   (`LTHEORY_GALLERY_STYLES=1`), each kind at its size in the game; `LTHEORY_GALLERY_ZOOM`, `_PITCH`,
   `_YAW` and `_TURN` show a hull from every side.
 
+## Built while the frames go on
+
+A new hull design is built in a `FrameScheduler` task, so the game keeps drawing while it is built.
+No step of it holds a frame for long:
+
+- **The hull.** `HullBuilder` lets the frame go on every few thousand faces as it lays them into
+  meshes.
+- **Occlusion.** `GenUtil.ComputeAO` hands the GPU the bake a band a frame and never waits for it
+  (`Mesh:aoJob`). Each band is sized to take a share of `STEP_SECONDS` on the GPU, at the rate
+  measured by the run's first bake. The result is read back without waiting, a few frames later.
+- **The collision shape.** A new design's convex decomposition is built on a thread of its own
+  (`Mesh:collisionJob`). The ship's body is made once it is done; the designs built before have
+  theirs already. Stations do the same.
+- **Outside a task** (`Mesh:computeAO`, a body made at once), these wait as before.
+
 ## Ship classes and styles
 
 `HullStyleDefs` gives each style (a civilisation's way of building: Industrial, Crystalline, Alien,

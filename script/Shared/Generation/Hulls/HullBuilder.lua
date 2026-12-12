@@ -287,6 +287,7 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         -- The faces' unit normals, and the faces at each vertex (for the auto-smoothing).
         local normals, facesAt = {}, {}
         for i, t in ipairs(self.tris) do
+            if i % 2048 == 0 then checkpoint() end
             local a, b, c = vs[t[1] + 1], vs[t[2] + 1], vs[t[3] + 1]
             local ux, uy, uz = b[1] - a[1], b[2] - a[2], b[3] - a[3]
             local wx, wy, wz = c[1] - a[1], c[2] - a[2], c[3] - a[3]
@@ -308,6 +309,7 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         end
         local limit = smoothAngle and math.cos(math.rad(smoothAngle)) or 2
         for i, t in ipairs(self.tris) do
+            if i % 2048 == 0 then checkpoint() end
             local fn = normals[i]
             if fn then
                 -- A moving part's face goes into its own mesh, about its pivot.
@@ -336,10 +338,14 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
             end
         end
     elseif #self.parts == 0 then
-        for _, v in ipairs(self.vertices) do
+        for i, v in ipairs(self.vertices) do
+            if i % 8192 == 0 then checkpoint() end
             mesh:addVertex((v[1] - cx) * s, (v[2] - cy) * s, (v[3] - cz) * s, 0, 1, 0, v[4], v[5])
         end
-        for _, t in ipairs(self.tris) do mesh:addTri(t[1], t[2], t[3]) end
+        for i, t in ipairs(self.tris) do
+            if i % 8192 == 0 then checkpoint() end
+            mesh:addTri(t[1], t[2], t[3])
+        end
         mesh:computeNormals()
     else
         -- Shared vertices: each mesh numbers the ones its faces use
@@ -365,7 +371,8 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         end
         local mapOf = { [0] = at(main, 0, origin) }
         for k = 1, #self.parts do mapOf[k] = at(partMeshes[k], k, pivots[k]) end
-        for _, t in ipairs(self.tris) do
+        for i, t in ipairs(self.tris) do
+            if i % 4096 == 0 then checkpoint() end
             local key = vs[t[1] + 1][6] or 0
             local m, target = mapOf[key], key == 0 and main or partMeshes[key]
             target.mesh:addTri(m(t[1]), m(t[2]), m(t[3]))
@@ -652,6 +659,7 @@ end
 ---boxes reach into it, in order, so `snap` looks only at the faces near its point.
 local function faceGrid(faces)
     if faces.grid then return faces.grid end
+    checkpoint()
     local corners, count = faces.corners, faces.count
     local minX, minY, minZ, maxX, maxY, maxZ = math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
     for k = 1, count * 9, 3 do
