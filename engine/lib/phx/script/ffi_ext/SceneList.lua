@@ -9,7 +9,8 @@ ffi.cdef [[
         float    cx, cy, cz;
         float    scale;
         uint32_t index;
-        uint32_t _pad[3];
+        float    fade;
+        uint32_t _pad[2];
     } SceneTransform;
 
     SceneTransform* SceneList_AddTransform(SceneList*);

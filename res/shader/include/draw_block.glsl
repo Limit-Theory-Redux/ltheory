@@ -11,6 +11,7 @@
      - mWorld   local -> camera-relative world transform (includes the body's scale)
      - mWorldIT inverse transpose of mWorld, for normals
      - drawScale.x  the body's uniform scale (was the `scale` auto-var)
+     - drawScale.y  how far its meshes have faded out, 0 drawn fully (`fade` include)
      - drawUser[7]  per-draw values a material fills in (`MaterialType.perDraw`)
 
    The block must be the first one a shader declares in group 2.
@@ -20,6 +21,6 @@
 layout(std140) uniform DrawBlock {
     mat4 mWorld;
     mat4 mWorldIT;
-    vec4 drawScale;        // x = uniform scale
+    vec4 drawScale;        // x = uniform scale, y = fade
     vec4 drawUser[7];      // material-defined per-draw values
 };

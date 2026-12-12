@@ -42,6 +42,12 @@ Config.render.farDots = {
     footprint = 0.5,   -- the dot's width over the bounding sphere's: a hull covers less than its sphere
     brightness = 0.7,  -- of the star's light: a hull's average lit share, seen from afar
 }
+-- Bodies fade rather than pop (`SceneList:setFade`): a ship, station or rock fades in as it appears
+-- (built, woken), and its mesh and its far dot cross-fade, over `seconds`.
+Config.render.fade = {
+    enabled = true,
+    seconds = 0.4,
+}
 Config.render.renderState = {
     cullFace = false,            -- Used Once in Rendering Pipeline, "Backface Culling"
 }

@@ -29,7 +29,9 @@ function Loader.defineType()
             uint32     SceneList_GetVisible        (SceneList const*);
             uint32     SceneList_GetCulled         (SceneList const*);
             void       SceneList_SetDots           (SceneList*, float pxPerUnit, float belowPx, float abovePx, float cullPx);
+            void       SceneList_ShowNow           (SceneList*, RigidBody const* body);
             uint32     SceneList_GetDottedCount    (SceneList const*);
+            void       SceneList_SetFade           (SceneList*, float dt, float seconds);
             uint32     SceneList_GetDotCount       (SceneList const*);
             void       SceneList_DrawDots          (SceneList const*, Renderer* r, float red, float green, float blue, float alpha, float scale, float minPx);
         ]]
@@ -61,7 +63,9 @@ function Loader.defineType()
                 getVisible        = libphx.SceneList_GetVisible,
                 getCulled         = libphx.SceneList_GetCulled,
                 setDots           = libphx.SceneList_SetDots,
+                showNow           = libphx.SceneList_ShowNow,
                 getDottedCount    = libphx.SceneList_GetDottedCount,
+                setFade           = libphx.SceneList_SetFade,
                 getDotCount       = libphx.SceneList_GetDotCount,
                 drawDots          = libphx.SceneList_DrawDots,
             },
