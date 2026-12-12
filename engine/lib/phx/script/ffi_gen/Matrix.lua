@@ -57,7 +57,7 @@ function Loader.defineType()
             Matrix* Matrix_FromPosRotScale    (Vec3f const* pos, Quat const* rot, float scale);
             Matrix* Matrix_FromPosBasis       (Vec3f const* pos, Vec3f const* x, Vec3f const* y, Vec3f const* z);
             Matrix* Matrix_FromQuat           (Quat const* q);
-            Quat*   Matrix_ToQuat             (Matrix const*);
+            Quat    Matrix_ToQuat             (Matrix const*);
             void    Matrix_Print              (Matrix const*);
             cstr    Matrix_ToString           (Matrix const*);
         ]]
@@ -184,10 +184,7 @@ function Loader.defineType()
                 getUp              = libphx.Matrix_GetUp,
                 getPos             = libphx.Matrix_GetPos,
                 getRow             = libphx.Matrix_GetRow,
-                toQuat             = function(self)
-                    local _instance = libphx.Matrix_ToQuat(self)
-                    return Core.ManagedObject(_instance, libphx.Quat_Free)
-                end,
+                toQuat             = libphx.Matrix_ToQuat,
                 print              = libphx.Matrix_Print,
                 toString           = libphx.Matrix_ToString,
             },
