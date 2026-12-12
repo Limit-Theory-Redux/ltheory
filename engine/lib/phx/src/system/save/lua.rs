@@ -148,7 +148,7 @@ fn write(lua: &Lua, (path, opts): (String, Table)) -> mlua::Result<Value> {
         let compress = entry.get::<Option<bool>>("compress")?.unwrap_or(true);
         let required = entry.get::<Option<bool>>("required")?.unwrap_or(false);
         // `bytes`: data already encoded (`SaveFile.encode`), e.g. by a worker.
-        let data = match entry.get::<Option<mlua::String>>("bytes")? {
+        let data = match entry.get::<Option<mlua::LuaString>>("bytes")? {
             Some(bytes) => bytes.as_bytes().to_vec(),
             None => encode_lua(lua, entry.get::<Value>("data")?, &id)?,
         };
@@ -312,7 +312,7 @@ pub fn module(lua: &Lua) -> mlua::Result<Table> {
     )?;
     m.set(
         "decode",
-        lua.create_function(|lua, s: mlua::String| decode_lua(lua, &s.as_bytes()))?,
+        lua.create_function(|lua, s: mlua::LuaString| decode_lua(lua, &s.as_bytes()))?,
     )?;
     m.set("write", lua.create_function(write)?)?;
     m.set("poll", lua.create_function(poll)?)?;
