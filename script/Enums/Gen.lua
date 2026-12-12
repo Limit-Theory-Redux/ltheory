@@ -74,10 +74,21 @@ Enums.Gen.StarSystemTypes = {
 }
 
 ---@enum GenStarTypes
+-- Each type's body (temperature, radius, mass, look) comes from the ruleset's `stars.bodies`
+-- (`Config/Gen/Rulesets/Shared/StarBodies`); its name from `Config/UI/StarTypes`.
 Enums.Gen.StarTypes = {
-    MainSequence = "MainSequence",
-    RedGiant = "RedGiant",
-    WhiteDwarf = "WhiteDwarf"
+    M = "M",                   -- red dwarf: most stars
+    K = "K",                   -- orange dwarf
+    G = "G",                   -- yellow dwarf, as the Sun
+    F = "F",                   -- yellow-white
+    A = "A",                   -- white
+    B = "B",                   -- blue-white, bright
+    O = "O",                   -- blue, hottest and rarest
+    RedGiant = "RedGiant",     -- an old star swollen to many times its size
+    BlueGiant = "BlueGiant",
+    Supergiant = "Supergiant", -- a red supergiant, near its end
+    WhiteDwarf = "WhiteDwarf", -- a dead star's hot, tiny core
+    BrownDwarf = "BrownDwarf", -- too small to shine as a star: dim, red, banded
 }
 
 ---@enum GenPlanetTypes

@@ -1,6 +1,8 @@
 local PlanetLook = require("Modules.CelestialObjects.PlanetLook")
 local PlanetBodies = require("Config.Gen.Rulesets.Shared.PlanetBodies")
 local MoonBodies = require("Config.Gen.Rulesets.Shared.MoonBodies")
+local StarBodies = require("Config.Gen.Rulesets.Shared.StarBodies")
+local StarLook = require("Modules.CelestialObjects.StarLook")
 
 --- Checks rulesets (`Config/Gen/Rulesets`) for what generation would trip over or never reach:
 --- rules without a known type or condition, planet types without a body or a look, and planet
@@ -88,6 +90,33 @@ function RulesetValidator.moonTypesDrawn(ruleset)
     return typesDrawn(rule)
 end
 
+---The star types a ruleset's star type rule can draw (a G star without one).
+---@param ruleset Ruleset
+---@return table<string, boolean>
+function RulesetValidator.starTypesDrawn(ruleset)
+    local rule = ruleset.stars and ruleset.stars.aspects and ruleset.stars.aspects.type
+    if not rule then return { [Enums.Gen.StarTypes.G] = true } end
+    return typesDrawn(rule)
+end
+
+---Checks a star's body: its temperature, radius and mass rules, and its look's.
+local function checkStarBody(body, label, problems)
+    for _, key in ipairs({ "temperature", "radius", "mass" }) do
+        if isRule(body[key]) then
+            checkRule(body[key], label .. "." .. key, problems)
+        else
+            problems[#problems + 1] = string.format("%s: no %s", label, key)
+        end
+    end
+    if type(body.look) ~= "table" then
+        problems[#problems + 1] = string.format("%s: no look", label)
+        return
+    end
+    for _, key in ipairs(StarLook.KEYS) do
+        if body.look[key] then checkRule(body.look[key], label .. ".look." .. key, problems) end
+    end
+end
+
 ---Checks a body's rules and its look: every rule well formed, the look with what every look needs.
 local function checkBody(body, label, problems)
     for key, rule in pairs(body) do
@@ -141,15 +170,24 @@ function RulesetValidator.validate(ruleset, name)
         end
         checkBody(PlanetLook.moonBody(ruleset, moonType), label, problems)
     end
+    for starType in pairs(RulesetValidator.starTypesDrawn(ruleset)) do
+        local label = string.format("%s.stars.bodies.%s", name, tostring(starType))
+        local own = ruleset.stars and ruleset.stars.bodies and ruleset.stars.bodies[starType]
+        if not (own or StarBodies[starType]) then
+            problems[#problems + 1] = string.format("%s: no body for this type", label)
+        end
+        checkStarBody(StarLook.body(ruleset, starType), label, problems)
+    end
     return problems
 end
 
 ---Checks every star system ruleset in `rulesets` (a `Config/Gen/Rulesets` table: the entries with a
----`planets` section) and that every planet and moon type is drawn by one of them, the showcases aside.
+---`planets` section) and that every planet, moon and star type is drawn by one of them, the showcases
+---aside.
 ---@param rulesets table<string, Ruleset>
 ---@return string[]
 function RulesetValidator.validateAll(rulesets)
-    local problems, drawn, moonsDrawn = {}, {}, {}
+    local problems, drawn, moonsDrawn, starsDrawn = {}, {}, {}, {}
     local names = {}
     for name, ruleset in pairs(rulesets) do
         if type(ruleset) == "table" and ruleset.planets then names[#names + 1] = name end
@@ -161,6 +199,7 @@ function RulesetValidator.validateAll(rulesets)
         if not name:find("Showcase") then
             for t in pairs(RulesetValidator.planetTypesDrawn(ruleset)) do drawn[t] = true end
             for t in pairs(RulesetValidator.moonTypesDrawn(ruleset)) do moonsDrawn[t] = true end
+            for t in pairs(RulesetValidator.starTypesDrawn(ruleset)) do starsDrawn[t] = true end
         end
     end
     local types = {}
@@ -174,6 +213,12 @@ function RulesetValidator.validateAll(rulesets)
     table.sort(moonTypes)
     for _, t in ipairs(moonTypes) do
         if not moonsDrawn[t] then problems[#problems + 1] = string.format("moon type %s: no ruleset draws it", t) end
+    end
+    local starTypes = {}
+    for _, t in pairs(Enums.Gen.StarTypes) do starTypes[#starTypes + 1] = t end
+    table.sort(starTypes)
+    for _, t in ipairs(starTypes) do
+        if not starsDrawn[t] then problems[#problems + 1] = string.format("star type %s: no ruleset draws it", t) end
     end
     return problems
 end

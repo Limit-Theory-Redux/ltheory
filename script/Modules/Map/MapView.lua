@@ -5,6 +5,7 @@ local CoreComponents = require("Modules.Core.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local PlanetTypes = require("Config.UI.PlanetTypes")
+local StarTypes = require("Config.UI.StarTypes")
 local ConstructsComponents = require("Modules.Constructs.Components")
 local TravelComponents = require("Modules.Travel.Components")
 local GateManager = require("Modules.Travel.Managers.GateManager")
@@ -93,13 +94,10 @@ local function smoothstep(a, b, x)
     return t * t * (3 - 2 * t)
 end
 
----A star's colour from its surface temperature (a rough black body), or nil.
+---A star's colour: its black body's at its surface temperature (`Config/UI/StarTypes`), or nil.
 local function starColor(entity)
     local t = entity:get(CelestialComponents.Temperature)
-    local k = t and t:getTemperature()
-    if not k or k <= 0 then return nil end
-    local x = Math.Clamp((k - 3000) / 9000, 0, 1)
-    return { 1.0, 0.62 + 0.33 * x, 0.38 + 0.62 * x }
+    return StarTypes.color(t and t:getTemperature())
 end
 
 ---A planet's or a moon's colour by its type (`Config/UI/PlanetTypes`), or nil.

@@ -1,4 +1,5 @@
 local Items = require("Shared.Registries.Items")
+local SunBody = require("Config.Gen.Rulesets.Shared.SunBody")
 
 local Ruleset = {
     name = "Test: 2 Asteroids + Player Ship",
@@ -13,10 +14,10 @@ local Ruleset = {
     },
     stars = {
         count = { type = Enums.Gen.Rule.Fixed, value = 1 },
+        -- The Sun, its values fixed (`Shared/SunBody`).
+        bodies = { [Enums.Gen.StarTypes.G] = SunBody },
         aspects = {
-            type = { type = Enums.Gen.Rule.Fixed, value = "MainSequence" },
-            mass = { type = Enums.Gen.Rule.Fixed, value = 1.0 },      -- Solar mass
-            luminosity = { type = Enums.Gen.Rule.Fixed, value = 1.0 } -- Solar luminosity
+            type = { type = Enums.Gen.Rule.Fixed, value = Enums.Gen.StarTypes.G },
         }
     },
     planets = {

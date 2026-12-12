@@ -1,5 +1,5 @@
 --- Parameters of the celestial body materials (`PlanetSurface`, `PlanetAtmosphere`,
---- `PlanetRing`), written once into their `MaterialParams`.
+--- `PlanetRing`, `Star`, `StarCorona`), written once into their `MaterialParams`.
 --- The values used to come from the entity's gen component and rigid body
 --- through per-instance shader variables every frame.
 local PlanetMaterials = {}
@@ -41,6 +41,28 @@ function PlanetMaterials.planetRing(matPlanet, normal, innerRadius, outerRadius,
     p.ringOuter = outerRadius
     p.ringSeed = seed
     matPlanet:commit()
+end
+
+--- A star's surface and its corona.
+---@param matStar Material a `Star` instance
+---@param matCorona Material|nil a `StarCorona` instance
+---@param look StarLookValues the star's look (`StarLook.draw`)
+---@param coronaScale number the corona's shell radius over the star's
+function PlanetMaterials.star(matStar, matCorona, look, coronaScale)
+    -- Its surface brightness by its temperature (T^4, the Sun's 1), on a log scale so a red dwarf
+    -- glows dimmer and a blue star brighter without either leaving the picture's range.
+    local glow = Math.Clamp(1 + 0.4 * math.log10(look.temperature / 5772), 0.45, 1.25)
+    local p = matStar:params()
+    p.color, p.glow = look.color, glow
+    p.granules, p.spots, p.activity, p.limb = look.granules, look.spots, look.activity, look.limb
+    p.style, p.bands, p.seed = look.style, look.bands, look.seed
+    matStar:commit()
+
+    if matCorona then
+        local c = matCorona:params()
+        c.color, c.activity, c.coronaScale, c.seed = look.color, look.activity, coronaScale, look.seed
+        matCorona:commit()
+    end
 end
 
 --- The procedural band of a planetary ring.

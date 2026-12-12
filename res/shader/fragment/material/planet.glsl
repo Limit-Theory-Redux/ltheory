@@ -223,7 +223,8 @@ void main() {
         lit = mix(lit, mix(mu0, ls, single) * surge * terminator, regolith);
     }
     float ringT = ringTransmittance(pos - origin, L);
-    vec3 sun = vec3(kExposure) * ringT * nebulaLightTint(L, spaceLightTint);
+    // The star's light: its black body's colour (Renderer:setStarLight, 1.5 for the Sun's brightness).
+    vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringT * nebulaLightTint(L, spaceLightTint);
     vec3 color = albedo * lit * shadow * sun;
 
     // The sun's glint on the sea.
