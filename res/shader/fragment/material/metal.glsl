@@ -8,6 +8,9 @@
 #include fade
 
 #define scale (drawScale.x)
+// The metres one tile of the metal texture covers (as on a generated hull, shiphull.glsl): the mesh is
+// drawn at `scale` game units, and a game unit is 10 km
+#define METAL_TILE_M 3.0
 
 // const vec4 paintAttrib = vec4(0.01, 2.0, 0.5, 0.0);
 // const vec4 paintColor = vec4(3.0 * 0.1, 3.0 * 0.6, 3.0 * 1.0, 1.0);
@@ -27,7 +30,7 @@ uniform sampler2D texSpec;
 void main() {
   fadeOut();
   vec3 N = normalize(normal);
-  vec3 uvw = sqrt(scale / 16.0) * abs(vertPos.xyz);
+  vec3 uvw = abs(vertPos.xyz) * (scale * 1.0e4 / METAL_TILE_M);
   vec3 diff = linear(texture(texDiffuse, triplanarCoords(uvw)).xyz);
   float gloss = 1.0 - texture(texSpec, triplanarCoords(uvw)).x;
 
