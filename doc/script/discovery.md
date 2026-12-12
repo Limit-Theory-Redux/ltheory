@@ -134,6 +134,11 @@ A ship lost in the system calls for help: a **distress** signal that ends after 
 points at is told. Reports `Examined`. The lasting signals are placed again on every visit, in the
 same order; the atlas keeps which were examined.
 
+A remnant, a founding site or a cache is also a place: what it describes is there to fly to and
+salvage (the wrecks of a battle, a station's wreckage or ruins, sealed canisters). Its signal carries
+the site's spec (`Signal.site`: its age, how much was lost and who lost it), and `SiteSystem` makes it
+as the player comes near: [Signal sites](sites.md).
+
 ## Selling data: the Cartographic Agency
 
 Every record the player gathered themself (`passive`, `scan`, `resolve`, `survey`, `docked`) is
@@ -165,7 +170,8 @@ away from stops offering itself.
 The module's `Save.lua` saves the signals as entities (with their placement index) and the
 knowledge as the `discovery` section: the mode, the records (an entity by save reference, a field by
 index, a system by id), the last scan, whether the signals were placed, and the atlas (each system's
-visits, scan, chart, counted keys, records by key and examined signals). A save without the section
+visits, scan, chart, counted keys, records by key, examined signals and what is left of the signals'
+sites, an optional field). A save without the section
 loads with discovery off. A record of something the load does not bring back (a storm) is dropped.
 A save from before the atlas takes the live system's records into it as the game starts, and counts
 the systems it arrived in as visited.

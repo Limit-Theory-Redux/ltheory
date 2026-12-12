@@ -14,6 +14,10 @@ return {
         StandardGalaxy = require("Config.Gen.Rulesets.Galaxy.StandardGalaxy"),
         StandardGalaxy3D = require("Config.Gen.Rulesets.Galaxy.StandardGalaxy3D"),
     },
+    -- What a signal's site holds (`Modules/Sites/Managers/SiteGenerators`).
+    Sites = {
+        Standard = require("Config.Gen.Rulesets.Sites.StandardSites"),
+    },
     Tests = {
         TwoAsteroidsOnePlayerShip = require("Config.Gen.Rulesets.Tests.TwoAsteroidsOnePlayerShip")
     }

@@ -9,6 +9,13 @@
 
 local HullCutter = {}
 
+-- Lets the frame go on in a long cut (`FrameScheduler:checkpoint`, in a task on the main thread: a
+-- station's hull, a signal site's): nothing outside one.
+local function checkpoint()
+    local scheduler = package.loaded["Shared.Tools.FrameScheduler"]
+    if scheduler then scheduler:checkpoint() end
+end
+
 -- The hull material's tag for a cut face (the second texture coordinate).
 HullCutter.TAG_CUT = 7
 -- Tries per seed when spreading them.
@@ -78,6 +85,7 @@ function HullCutter.cut(mesh, count, seed)
     -- Triangle centres.
     local cx, cy, cz = {}, {}, {}
     for t = 1, triCount do
+        if t % 4096 == 0 then checkpoint() end
         local a, b, c = indices[t * 3 - 2], indices[t * 3 - 1], indices[t * 3]
         cx[t] = (px[a] + px[b] + px[c]) / 3
         cy[t] = (py[a] + py[b] + py[c]) / 3
@@ -104,8 +112,12 @@ function HullCutter.cut(mesh, count, seed)
     -- Each triangle to its nearest seed; who owns each directed edge (by position).
     local cellOf, owner = {}, {}
     local keys = {}
-    for i = 1, #px do keys[i] = key(px[i], py[i], pz[i]) end
+    for i = 1, #px do
+        keys[i] = key(px[i], py[i], pz[i])
+        if i % 4096 == 0 then checkpoint() end
+    end
     for t = 1, triCount do
+        if t % 4096 == 0 then checkpoint() end
         local best, bestD = 1, math.huge
         for s = 1, count do
             local dx, dy, dz = cx[t] - sx[s], cy[t] - sy[s], cz[t] - sz[s]
@@ -123,6 +135,7 @@ function HullCutter.cut(mesh, count, seed)
     local cells = {}
     for s = 1, count do cells[s] = { tris = {}, torn = {}, mx = 0, my = 0, mz = 0 } end
     for t = 1, triCount do
+        if t % 4096 == 0 then checkpoint() end
         local cell = cells[cellOf[t]]
         cell.tris[#cell.tris + 1] = t
         cell.mx, cell.my, cell.mz = cell.mx + cx[t], cell.my + cy[t], cell.mz + cz[t]
@@ -136,6 +149,7 @@ function HullCutter.cut(mesh, count, seed)
 
     local pieces = {}
     for _, cell in ipairs(cells) do
+        checkpoint()
         local n = #cell.tris
         if n > 0 then
             local ox, oy, oz = cell.mx / n, cell.my / n, cell.mz / n
