@@ -151,7 +151,9 @@ return {
             like(FIGHTER, { label = "Behind a rock", dist = 11000, bearing = 0 }),
             like(FIGHTER, { label = "Cloaked", dist = 11000, bearing = 40, activity = "cloak", hot = 1 }),
             like(FIGHTER, { label = "Running cold", dist = 11000, bearing = 70, mw = 1 }),
-            like(FIGHTER, { label = "Firing", dist = 25000, bearing = 100, activity = "firing", hot = 1 }),
+            -- square to the planet, so its disc is never behind it, however big the planet
+            like(FIGHTER, { label = "Firing", toward = "planet", offset = 90, dist = 25000, activity = "firing",
+                hot = 1 }),
             like(FIGHTER, { label = "Firing, in the star's glare", toward = "star", dist = 25000,
                 activity = "firing", hot = 1 }),
             like(FIGHTER, { label = "In front of the planet", toward = "planet", dist = 11000 }),
