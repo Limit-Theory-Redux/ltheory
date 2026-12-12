@@ -1237,6 +1237,14 @@ function RenderCoreSystem:setDirectionalLights(lights)
     self.directionalLights = lights
 end
 
+--- The scene's share of the sky's light (SpaceLightConfig `ambientScale`), over every material's
+--- weights: the wormhole lane lowers it while it runs. Nil restores the config's.
+---@param diffuse number|nil
+---@param reflection number|nil
+function RenderCoreSystem:setAmbientScale(diffuse, reflection)
+    self.ambientScaleDiffuse, self.ambientScaleReflection = diffuse, reflection
+end
+
 --- The local nebula and dust clouds' blobs nearest the eye, for the space fog's grid
 --- (NebulaCloudSystem:blobsNear); nil or empty for none.
 ---@param blobs NebulaRenderBlob[]|nil
@@ -1316,6 +1324,13 @@ function RenderCoreSystem:deferredLighting()
     local gp = pass:alloc(globalShader:blockType('Params'))
     packMaterialLanes(gp.ambientDiffuse, ambient.diffuse)
     packMaterialLanes(gp.ambientReflection, ambient.reflection)
+    -- The scene's share of it (`setAmbientScale`), over every material's weights
+    local scale = Config.render.spaceLight.ambientScale
+    local sd = self.ambientScaleDiffuse or scale.diffuse
+    local sr = self.ambientScaleReflection or scale.reflection
+    local d, r = gp.ambientDiffuse, gp.ambientReflection
+    d.x, d.y, d.z, d.w = d.x * sd, d.y * sd, d.z * sd, d.w * sd
+    r.x, r.y, r.z, r.w = r.x * sr, r.y * sr, r.z * sr, r.w * sr
     packMaterialLanes(gp.ambientF0, ambient.f0)
     packMaterialLanes(gp.ambientHaze, ambient.haze)
     -- The star that lights the haze (the first directional light)

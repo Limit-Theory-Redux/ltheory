@@ -55,6 +55,11 @@ Config.render.spaceLight = {
         -- what a surface reflects.
         haze       = { Diffuse = 1.0,  Metal = 1.0, Ice = 1.0,  Paint = 1.0 },
     },
+    -- The whole scene's share of the sky's light, over every material's weights above: `diffuse` and
+    -- `reflection` scale theirs. 1 in a star system; a scene whose sky glows all round (the wormhole
+    -- lane) lowers it while it runs (`RenderCoreSystem:setAmbientScale`), or the sky would light
+    -- every face alike and a hull would read flat.
+    ambientScale = { diffuse = 1.0, reflection = 1.0 },
     -- The star's highlight on each kind of surface (light/directional): `strength` scales the
     -- specular reflection (GGX, by the surface's roughness) added to its diffuse light, `f0` as above
     starSpecular = {
