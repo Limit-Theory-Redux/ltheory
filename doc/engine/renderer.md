@@ -237,7 +237,9 @@ pass descriptors, and makes them again when the screen's aspect changes them.
   at the mip of the froxel's size, so noise finer than a froxel gives its mean.
 - **History.** The `media` and `haze` atlases come in two pairs that swap each
   frame. The fill samples each froxel at a different depth in its slice every
-  frame (`grid.z`, golden-ratio steps) and blends it with the other pair: the
+  frame (`grid.z`, golden-ratio steps, offset per froxel by interleaved gradient
+  noise so that neighbours never sample alike and no patch of a cloud brightens
+  and dims as one) and blends it with the other pair: the
   same point in space where the previous frame's grid had it (`packFogHistory`:
   that frame's view-projection rows and the eye's move since). It keeps
   `fog.history` (0.85) of it, drops the history when the eye jumps more than
@@ -256,12 +258,13 @@ pass descriptors, and makes them again when the screen's aspect changes them.
   `include/storm.glsl`). Each pixel marches at its own offset along the steps
   (interleaved gradient noise), moved on each frame by the golden ratio;
   `Fog.detailResolve` blends each frame with the ones before (`fog.detailHistory`,
-  0.85, of the reprojected history, clamped to the min and max of this frame's
+  0.9, of the reprojected history, clamped to the min and max of this frame's
   3x3 neighbourhood), so a still view converges to a smooth one within a few
   frames and a turning one doesn't smear. The history is dropped with the
   grid's (an eye jump, the fog switched off) and when the resolution changes.
 - **The composite.** A surface takes `c * a + rgb` from the grid at its depth,
-  then the detail (upsampled by depth, as joint bilateral over 4x4 texels). The
+  then the detail (upsampled by depth, as joint bilateral over 4x4 texels with a
+  tent 1.5 texels out). The
   backdrop is the nebula itself, which the haze does not hide: it is veiled by
   `spaceSkyHaze` instead, dimmed only by the clouds and storms (`sky.g`), and the
   nebula's colour the haze added (`sky.r` times `spaceFogColor`) is taken back

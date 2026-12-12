@@ -36,7 +36,7 @@ Config.render.spaceLight = {
         cellScale    = km(60000),            -- per cell of the haze's noise (its finer octaves: halves of it)
         stormSun     = 0.35,                 -- how much of the star's light the storms' lumps catch
         history      = 0.85,                 -- how much of the previous frames each froxel keeps (smooths the slices)
-        detailHistory = 0.85,                -- how much of the previous frames the nebulae's and storms' detail keeps
+        detailHistory = 0.9,                 -- how much of the previous frames the nebulae's and storms' detail keeps
         historyCut   = km(20000),            -- how far the eye moves in a frame that drops the history (a jump)
     },
     -- The sky's light on each kind of surface (light/global), by the material a surface writes:
