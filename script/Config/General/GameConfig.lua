@@ -502,7 +502,7 @@ Config.game = {
                 { "Polymer Composite", 0.5 },
                 -- Metal goods (tools, fittings, appliances) wear out and
                 -- are replaced: a steady draw on the ores behind them
-                { "Aluminium", 2 }, { "Iron", 1.5 }, { "Copper", 1.5 }, { "Steel", 1.5 },
+                { "Aluminium", 8 }, { "Iron", 6 }, { "Copper", 6 }, { "Steel", 6 },
             },
             room   = 1.1,
             grow   = 0.005,

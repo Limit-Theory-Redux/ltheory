@@ -692,6 +692,8 @@ end
 ---@return CargoOrder[]
 local function fill(lines, budget)
     table.sort(lines, function(a, b)
+        -- Imports: the emptiest shelf first, whatever its goods cost
+        if a.need and b.need and a.need ~= b.need then return a.need > b.need end
         if a.worth ~= b.worth then return a.worth > b.worth end
         return a.id < b.id
     end)
@@ -723,22 +725,22 @@ end
 ---@param made table<integer, boolean>
 local function importRun(ledgers, neighbours, made)
     local f = Config.game.freight
-    local best, bestLines, bestWorth = nil, nil, 0
+    local best, bestLines, bestEmpty = nil, nil, 0
     for _, ledger in ipairs(ledgers) do
-        local lines, worth = {}, 0
+        local lines, empty = {}, 0
         for id in pairs(ledger.target) do
             if not made[id] then
                 local target = targetOf(ledger, id) or 0
                 local held = ledger.stock[id] or 0
                 if held < target * f.importBelow then
                     local units = math.floor(target * f.importTo - held)
-                    local w = units * priceOf(id)
-                    lines[#lines + 1] = { id = id, units = units, worth = w }
-                    worth = worth + w
+                    local short = units / (target * f.importTo)
+                    lines[#lines + 1] = { id = id, units = units, worth = units * priceOf(id), need = short }
+                    empty = empty + short
                 end
             end
         end
-        if worth > bestWorth then best, bestLines, bestWorth = ledger, lines, worth end
+        if empty > bestEmpty then best, bestLines, bestEmpty = ledger, lines, empty end
     end
     if not best or not bestLines then return end
     for _, order in ipairs(fill(bestLines, budget(best))) do

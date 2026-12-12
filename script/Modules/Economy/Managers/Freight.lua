@@ -56,13 +56,16 @@ local function priceOf(id)
     return def and def.startEquilibriumPrice or Config.game.trade.defaultPrice
 end
 
---- Fill a run from candidate lines `{ id, units, worth }`: the biggest worth
---- first, until the budget is spent (each line cut to what is left of it).
+--- Fill a run from candidate lines `{ id, units, worth, need }`: the
+--- emptiest (`need`, imports) or else the biggest worth first, until the
+--- budget is spent (each line cut to what is left of it).
 ---@param lines table[]
 ---@param budget number
 ---@return CargoOrder[]
 local function fill(lines, budget)
     table.sort(lines, function(a, b)
+        -- Imports: the emptiest shelf first, whatever its goods cost
+        if a.need and b.need and a.need ~= b.need then return a.need > b.need end
         if a.worth ~= b.worth then return a.worth > b.worth end
         return a.id < b.id
     end)
@@ -101,8 +104,10 @@ function Freight.budget(rng)
     return rng:getUniformRange(b[1], b[2])
 end
 
---- An import run: the station that most needs what the system cannot make,
---- and the goods for it; nil when no station is short. The ores of the
+--- An import run: the station that most needs what the system cannot make
+--- (the emptiest shelves, not the dearest: a refinery out of a cheap ore is
+--- as stopped as one out of a dear one), and the goods for it; nil when no
+--- station is short. The ores of the
 --- system's own belts are the miners' to bring, never imported.
 ---@param stations StationEntity[]
 ---@param rng RNG
@@ -111,12 +116,12 @@ end
 function Freight.importRun(stations, rng, localOres)
     local made = Freight.madeIn(stations)
     for id in pairs(localOres or {}) do made[id] = true end
-    local best, bestLines, bestWorth = nil, nil, 0
+    local best, bestLines, bestEmpty = nil, nil, 0
     for _, station in ipairs(stations) do
         if lawful(station) then
             local stock = station:get(Economy.Stock)
             ---@cast stock StockComponent
-            local lines, worth = {}, 0
+            local lines, empty = {}, 0
             for _, row in ipairs(StationTradeSystem:listing(station)) do
                 local id = row.item.id
                 -- (not a part a rebuild order is waiting for: the order
@@ -126,13 +131,13 @@ function Freight.importRun(stations, rng, localOres)
                     local held = stock:count(id)
                     if held < target * cfg().importBelow then
                         local units = math.floor(target * cfg().importTo - held)
-                        local w = units * priceOf(id)
-                        lines[#lines + 1] = { id = id, units = units, worth = w }
-                        worth = worth + w
+                        local short = units / (target * cfg().importTo)
+                        lines[#lines + 1] = { id = id, units = units, worth = units * priceOf(id), need = short }
+                        empty = empty + short
                     end
                 end
             end
-            if worth > bestWorth then best, bestLines, bestWorth = station, lines, worth end
+            if empty > bestEmpty then best, bestLines, bestEmpty = station, lines, empty end
         end
     end
     if not best or not bestLines then return nil, nil end
