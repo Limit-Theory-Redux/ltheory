@@ -16,6 +16,8 @@ local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMe
 local AsteroidOre         = require("Modules.CelestialObjects.Systems.AsteroidOre")
 local NebulaCloudSystem   = require("Modules.CelestialObjects.Systems.NebulaCloudSystem")
 local SpatialComponents   = require("Modules.Spatial.Components")
+local PlanetLook          = require("Modules.CelestialObjects.PlanetLook")
+local GenerationContext   = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 
 ---@class SolarSystemVisualizer
 local SolarSystemVisualizer = {}
@@ -182,44 +184,24 @@ function SolarSystemVisualizer:_materializePlanet(entity, physicsWorld)
         return m
     end)
 
-    -- Generate procedural planet colors
-    local genColor = function(rng)
-        local h = rng:getUniformRange(0, 0.5)
-        local l = Math.Saturate(rng:getUniformRange(0.2, 0.3) + 0.05 * rng:getExp())
-        local s = rng:getUniformRange(0.1, 0.3)
-        local c = Color.FromHSL(h, s, l)
-        return Vec3f(c.r, c.g, c.b)
+    -- Its look, as its type's rules drew it when it was generated; a planet made without one
+    -- (a test's) gets its type's look from the shared rules, by its seed.
+    local genCmp = entity:get(CelestialComponents.Gen.Planet)
+    if not genCmp then
+        local typeCmp = entity:get(CoreComponents.Type)
+        local planetType = typeCmp and typeCmp:getSubtype() or Enums.Gen.PlanetTypes.Rocky
+        local context = GenerationContext()
+        context:set("planetType", planetType)
+        local body = PlanetLook.body(nil, planetType)
+        genCmp = CelestialComponents.Gen.Planet(PlanetLook.draw(planetRNG, body.look or {}, context))
+        entity:add(genCmp)
     end
-
-    local genOptions = {
-        surfaceFreq  = 4 + planetRNG:getExp(),
-        surfacePower = 1 + 0.5 * planetRNG:getExp(),
-        surfaceCoef  = (planetRNG:getVec4(0.05, 1.00) ^ Vec4f(2, 2, 2, 2)):normalize(),
-        color1       = genColor(planetRNG),
-        color2       = genColor(planetRNG),
-        color3       = genColor(planetRNG),
-        color4       = genColor(planetRNG),
-        oceanLevel   = planetRNG:getUniform() ^ 1.5,
-        cloudLevel   = planetRNG:getUniformRange(-0.2, 0.15),
-        atmoScale    = 1.1,
-    }
-
-    local texRes = Config.game.planetTexRes or 1024
-    local texSurface = GenUtil.ShaderToTexCube(texRes, TexFormat.RGBA16F, 'gen/planet', {
-        seed  = planetRNG:getUniform(),
-        freq  = genOptions.surfaceFreq,
-        power = genOptions.surfacePower,
-        coef  = genOptions.surfaceCoef
-    })
+    local look = genCmp:getLook()
 
     local matPlanet = Materials.PlanetSurface:instance()
     local matAtmo = Materials.PlanetAtmosphere:instance()
-    matPlanet:setTexture("surface", texSurface)
-    PlanetMaterials.planet(matPlanet, matAtmo, genOptions)
-
-    -- Add gen component for shader var lookups
-    local planetGenCmp = CelestialComponents.Gen.Planet(genOptions)
-    entity:add(planetGenCmp)
+    matPlanet:setTexture("surface", PlanetLook.bake(look))
+    PlanetMaterials.planet(matPlanet, matAtmo, look)
 
     -- Add cloud motion simulation component if not present
     if not entity:get(CelestialComponents.Simulation.CloudMotion) then

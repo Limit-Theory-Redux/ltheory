@@ -17,18 +17,30 @@
 
 #group 1
 layout(std140) uniform MaterialParams {
-  vec3 color1;
+  vec3 colorLow;     // its palette (`PlanetLook`): lowlands, belts, the deck's shadow
   float heightMult;
-  vec3 color2;
-  float oceanLevel;
-  vec3 color3;
-  float atmoScale;  // atmosphere radius / planet radius
-  vec3 color4;
-  float _pad0;
+  vec3 colorHigh;    // highlands, zones, the deck's swirls
+  float ocean;       // the share of its surface under the sea
+  vec3 colorPeak;    // peaks and bare rock, storms
+  float atmoScale;   // atmosphere radius / planet radius
+  vec3 oceanColor;   // the deep sea's colour
+  float ice;         // how far its polar caps reach (and snow on high ground)
+  vec3 lavaColor;    // the glow of its lava
+  float lava;        // how much of its low ground glows
+  vec3 cloudColor;
+  float clouds;      // cloud cover
+  vec3 sky;          // its air's Rayleigh scattering by colour
+  float air;         // how thick its air is (0: none)
   vec3 ringNormal;   // the plane of the planet's ring (world), if it has one
   float ringInner;   // its radii (world units); ringOuter 0: no ring
   float ringOuter;
   float ringSeed;    // the ring's seed: the same structure as its shader draws
+  float haze;        // its air's dust and droplets
+  float relief;      // the depth of its terrain's shading
+  float style;       // 0 terrain, 1 bands, 2 deck
+  float bands;       // belts round a giant
+  float storms;
+  float cracks;      // crack lines across an icy crust
 };
 
 // The sunlight left past the planet's ring: the ray from this point toward the
@@ -51,67 +63,32 @@ float ringTransmittance(vec3 p, vec3 L) {
 }
 uniform samplerCube surface;
 
-const float kSpecular = 1.0;
-const vec3 kOceanColor = vec3(0.01, 0.13, 0.20);
+// Albedo to the light the planet's pixels are drawn at, under its star's full light.
+const float kExposure = 1.5;
+const vec3 kIce = vec3(0.78, 0.8, 0.84);
 
-// Terrain height from noise
-float heightFn(float h, int octaves, float roughness) {
-    float total = 1.0;
-    float tw = 0.0;
-    float f = PI;
-    float w = 1.0;
-    float off = 17.371;
-
-    for (int i = 0; i < octaves; ++i) {
-        total += w * (0.5 + 0.5 * sin(f * h + off));
-        tw += w;
-        w *= roughness;
-        f *= 2.0;
-        off += 2.3337;
-    }
-    total /= tw;
-    return 1.0 - exp(-2.0 * pow2(max(0.0, total - 0.5)));
+// The share of a roughly normal field below its level: where a cover's edge sits (as gen/planet).
+float levelFor(float share) {
+  share = clamp(share, 0.001, 0.999);
+  return 0.5 + 0.085 * log(share / (1.0 - share));
 }
 
-// Shadow visibility along ray to sun
-float visibility(vec3 p, int octaves, float roughness, float offset, float radius, float strength) {
-    vec3 toStar = -starDir;
-    const float samples = 8.0;
-    float v = 0.0;
-    for (float i = 0.0; i < samples; ++i) {
-        vec3 sp = normalize(mix(p, toStar, radius * (i + 1.0) / samples));
-        float h = heightFn(texture(surface, sp).x, octaves, roughness);
-        float rh = h - (offset + (length(sp) - 1.0));
-        v += exp(-strength * heightMult * max(0.0, rh));
-    }
-    return v / samples;
+// A direction turned about the planet's axis by `angle` (winds: the clouds and a giant's bands
+// drift along the latitudes).
+vec3 turned(vec3 p, float angle) {
+  float c = cos(angle), s = sin(angle);
+  return vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
 }
 
-// Sample cloud texture with zonal wind (east-west flow)
-float getCloudLayer(vec3 samplePos, float layerSpeed, float scale, float t) {
-    float r = length(samplePos);
-    float theta = acos(clamp(samplePos.y / r, -1.0, 1.0));  // Polar angle
-    float phi = atan(samplePos.z, samplePos.x);  // Azimuth
-
-    phi += layerSpeed * t;  // Zonal wind
-
-    // Light turbulence in azimuth
-    float turb = sin(samplePos.x * 3.0 + t * 0.3) * 0.01 +
-                 cos(samplePos.z * 2.5 + t * 0.25) * 0.01;
-    phi += turb;
-
-    // Rebuild direction
-    float sinTheta = sin(theta);
-    vec3 cloudDir = vec3(
-        sinTheta * cos(phi),
-        cos(theta),
-        sinTheta * sin(phi)
-    ) * r;
-
-    cloudDir = normalize(samplePos + (cloudDir - samplePos) * scale);
-
-    float tex = texture(surface, cloudDir).z;
-    return pow(tex, 1.4);  // Sharpen clouds
+// The cloud cover's density at `p`: two layers of the cloud field, drifting at their own speeds.
+float cloudDensity(vec3 p, float t) {
+  float lat = asin(clamp(p.y, -1.0, 1.0));
+  float wind = 0.6 + 0.4 * cos(lat * 6.0);
+  float a = texture(surface, turned(p, wind * t * 0.0012)).z;
+  float b = texture(surface, turned(p.zyx * vec3(1.0, 1.0, -1.0), wind * t * 0.0007)).z;
+  float field = 0.7 * a + 0.3 * b;
+  float level = levelFor(1.0 - clouds);
+  return smoothstep(level - 0.05, level + 0.12, field) * smoothstep(0.0, 0.05, clouds);
 }
 
 void main() {
@@ -119,66 +96,133 @@ void main() {
     vec3 N = normalize(normal);
     vec3 V = normalize(pos - eye);
     float NL = dot(N, L);
-    float light = mix(exp(-max(0.0, pow(max(0.0, 1.0 - NL), 4.0))), 1.0, 0.01);
+    // The star's direction in the planet's own frame (its surface map turns with it).
+    mat3 toLocal = transpose(mat3(mWorldIT));
+    vec3 Lp = normalize(toLocal * L);
+    vec3 n0 = normalize(vertPos);
+    float lat = asin(clamp(n0.y, -1.0, 1.0));
 
-    // Sample terrain map
-    vec4 map = texture(surface, vertPos);
-    float h1 = heightFn(map.x, 9, 0.70);
-    float h2 = heightFn(map.x, 3, 0.20);
+    vec4 map = texture(surface, n0);
+    vec3 albedo;
+    vec3 emission = vec3(0.0);
+    vec3 Nb = N;          // the normal its terrain turns the light by
+    float sea = 0.0;
+    float cover = 0.0;    // cloud over it
+    float shadow = 1.0;   // its clouds' and mountains' shadow
 
-    // Base terrain color
-    vec3 color = mix(color1, color2, h1);
-    color = 1.0 - exp(-pow2(4.0 * color));
-    color *= visibility(vertPos, 9, 0.70, h1, 0.002, 2.0);
-    color = mix(color, kOceanColor, 1.0 - exp(-sqrt(16.0 * max(0.0, h2 - 0.8))));
+    if (style > 1.5) {
+        // A cloud deck: broad swirls drifting with the wind, nothing beneath seen.
+        vec4 m = texture(surface, turned(n0, time * 0.0004));
+        albedo = mix(colorLow, colorHigh, smoothstep(0.32, 0.68, m.x));
+        albedo = mix(albedo, colorPeak, 0.6 * smoothstep(0.5, 0.75, m.y));
+    } else if (style > 0.5) {
+        // A giant's bands, each drifting its own way along its latitude.
+        float y = lat / (0.5 * PI);
+        float jet = cos(y * max(1.0, bands) * 0.5 * PI);
+        vec4 m = texture(surface, turned(n0, jet * time * 0.0006));
+        albedo = mix(colorLow, colorHigh, smoothstep(0.15, 0.85, m.x));
+        albedo = mix(albedo, colorPeak, smoothstep(0.1, 0.6, m.y));
+        albedo *= 0.94 + 0.12 * m.z;
+    } else {
+        // Terrain: its height above the sea (0.5), its variation, crack lines.
+        float h = map.x;
+        float land = saturate((h - 0.5) * 2.0);
+        float depth = saturate((0.5 - h) * 2.0);
+        sea = ocean > 0.0 ? step(h, 0.5) : 0.0;
 
-    // Multi-layer clouds
-    float cloudSpeedMod = 0.01;
-    float cloud1 = getCloudLayer(vertPos, 0.012, 1.0, time * cloudSpeedMod);
-    float cloud2 = getCloudLayer(vertPos, 0.007, 0.85, time * 1.3 * cloudSpeedMod);
-    float cloud3 = getCloudLayer(vertPos, 0.003, 0.7, time * 0.7 * cloudSpeedMod);
+        // The terrain's slope, from the map round the point: it turns the light (the relief).
+        float e = 1.5 / float(textureSize(surface, 0).x);
+        vec3 up = abs(n0.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+        vec3 t1 = normalize(cross(up, n0));
+        vec3 t2 = cross(n0, t1);
+        float h1 = texture(surface, normalize(n0 + e * t1)).x;
+        float h2 = texture(surface, normalize(n0 + e * t2)).x;
+        float floorH = ocean > 0.0 ? 0.5 : 0.0;
+        vec2 grad = vec2(max(h1, floorH) - max(h, floorH), max(h2, floorH) - max(h, floorH)) / e;
+        float k = 0.012 * relief * heightMult;
+        vec3 nb = normalize(n0 - k * (grad.x * t1 + grad.y * t2));
+        Nb = normalize(mat3(mWorldIT) * nb);
+        float slope = length(grad) * 0.004;
 
-    float clouds = (1.0 - cloud1) * 0.35 + (1.0 - cloud2) * 0.30 + (1.0 - cloud3) * 0.25;
-    clouds = pow(clouds, 1.1);
+        // The ground: lowlands to highlands to peaks, bare rock on steep slopes, its variation.
+        float v = map.y;
+        vec3 ground = mix(colorLow, colorHigh, smoothstep(0.0, 0.45, land + 0.35 * (v - 0.5)));
+        ground = mix(ground, colorPeak, smoothstep(0.45, 0.85, land + 0.2 * (v - 0.5)));
+        ground = mix(ground, colorPeak * 0.85, smoothstep(0.25, 0.6, slope));
+        ground *= 0.82 + 0.36 * v;
+        // Cracks across an icy crust: darker, reddish lines.
+        ground = mix(ground, colorLow * vec3(0.55, 0.42, 0.32), cracks * map.w);
 
-    // Latitude-based coverage
-    float latitude = abs(vertPos.y);
-    float latitudeVariation = smoothstep(0.3, 0.7, latitude);
-    clouds = mix(clouds, clouds * 1.2, latitudeVariation * 0.3);
+        // The sea: deeper, darker (light absorbed on its way down and up), paler over the shelves.
+        vec3 shallow = mix(oceanColor * 3.0, colorLow, 0.25);
+        vec3 water = mix(shallow, oceanColor, 1.0 - exp(-depth * 14.0));
+        albedo = mix(ground, water, sea);
 
-    // Cloud density
-    float cloudDensity = smoothstep(0.15, 0.65, clouds);
-    cloudDensity = pow(cloudDensity, 0.9);
-    cloudDensity *= 0.7;
+        // Ice: polar caps, reaching further over high ground, over the sea as well.
+        if (ice > 0.0) {
+            float edge = 1.0 - ice;
+            float polar = abs(n0.y) + 0.08 * (v - 0.5) + 0.45 * ice * land;
+            float iceMask = smoothstep(edge - 0.03, edge + 0.05, polar);
+            albedo = mix(albedo, kIce, iceMask);
+            sea *= 1.0 - iceMask;
+        }
 
-    // Cloud shading
-    vec3 cloudColor = vec3(0.98, 1.0, 1.02);
-    float cloudThickness = cloudDensity * 2.0;
-    float cloudShadow = 1.0 - cloudThickness * 0.2;
-    cloudShadow = max(0.85, cloudShadow);
+        // Lava: the low ground and the rifts glow; the crust round them is dark.
+        if (lava > 0.0) {
+            float pool = 1.0 - smoothstep(lava * 0.2, lava * 0.2 + 0.04, land);
+            float rift = map.w;
+            float glow = max(pool * (0.4 + 0.6 * v), rift * 0.8) * smoothstep(0.25, 0.75, v + 0.3 * rift);
+            emission = lavaColor * glow * 0.7;
+            albedo *= 1.0 - 0.7 * max(pool, rift);
+        }
 
-    float cloudNL = max(0.0, NL);
-    vec3 cloudLit = cloudColor * (0.8 + 0.5 * cloudNL);
+        // Mountains' shadows toward the star: a few steps along its direction over the map.
+        float NLp = dot(n0, Lp);
+        if (relief > 0.0 && NLp > -0.05) {
+            float occ = 0.0;
+            for (int i = 1; i <= 5; ++i) {
+                float d = 0.0025 * float(i);
+                vec3 sp = normalize(n0 + Lp * d);
+                float rise = d * max(0.02, NLp) * 40.0 / relief;
+                occ = max(occ, saturate((max(texture(surface, sp).x, floorH) - max(h, floorH) - rise) * 12.0));
+            }
+            shadow *= 1.0 - 0.75 * occ;
+        }
+    }
 
-    // Subtle rim lighting
-    float fresnel = pow(1.0 - saturate(dot(N, -V)), 4.0);
-    cloudLit += vec3(0.2, 0.25, 0.3) * fresnel * cloudDensity * 0.8;
+    // Clouds, and their shadows on the ground beneath (the cloud toward the star).
+    if (clouds > 0.0) {
+        cover = cloudDensity(n0, time);
+        float shade = cloudDensity(normalize(n0 + Lp * 0.012), time);
+        shadow *= 1.0 - 0.55 * shade * (1.0 - cover);
+    }
 
-    vec3 ambient = vec3(0.22, 0.25, 0.28);
-    cloudLit += ambient;
-
-    // Blend clouds
-    float finalCloudAlpha = clamp(cloudDensity * 1.2, 0.0, 0.8);
-    color = mix(color * cloudShadow, cloudLit, finalCloudAlpha);
-
-    // Atmosphere
+    // Lit: the terrain's slope against the star, softened at the terminator by the air.
+    float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, NL);
+    float lit = max(0.0, dot(Nb, L)) * terminator;
     float ringT = ringTransmittance(pos - origin, L);
-    // The nebula's light from the sky round this point: what lights the night
-    // side, faintly, in the nebula's colour (broad: a blurred mip, so none of
-    // the nebula's structure maps onto the planet).
-    vec3 skyLight = linear(textureLod(irMap, N, 5.0).xyz);
-    color = color * light * ringT * nebulaLightTint(L, spaceLightTint) + color * skyLight * 0.4;
-    vec4 atmo = atmosphereDefault(V, eye - origin, rPlanet, rAtmo);
+    vec3 sun = vec3(kExposure) * ringT * nebulaLightTint(L, spaceLightTint);
+    vec3 color = albedo * lit * shadow * sun;
+
+    // The sun's glint on the sea.
+    if (sea > 0.0) {
+        vec3 R = reflect(-L, N);
+        float glint = pow(max(0.0, dot(R, -V)), 120.0) * 0.35 + pow(max(0.0, dot(R, -V)), 16.0) * 0.04;
+        color += sun * glint * sea * (1.0 - cover) * terminator * shadow;
+    }
+
+    // The clouds over it, lit with a soft edge (light through their tops past the terminator).
+    float cloudLight = smoothstep(-0.12, 0.45, NL) * (0.75 + 0.25 * max(0.0, NL));
+    color = mix(color, cloudColor * cloudLight * sun, cover);
+
+    // The nebula's light from the sky round this point: what lights the night side, faintly, in
+    // the nebula's colour (broad: a blurred mip, so none of the nebula's structure maps onto it).
+    vec3 skyLight = linear(textureLod(irMap, N, 8.0).xyz);
+    color += mix(albedo, cloudColor, cover) * skyLight * 0.4;
+    // Lava glows on the night side as well, through its clouds.
+    color += emission * (1.0 - 0.7 * cover);
+
+    vec4 atmo = atmospherePlanet(V, eye - origin, rPlanet, rAtmo, sky, haze, air);
     color = atmo.xyz + color * (1.0 - atmo.w);
 
     FRAGMENT_CORRECT_DEPTH;

@@ -1,0 +1,107 @@
+local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
+local GenUtil = require("Shared.Generation.Meshes.GenUtil")
+local PlanetBodies = require("Config.Gen.Rulesets.Shared.PlanetBodies")
+
+--- A planet's look: drawn from its type's look rules (`planets.bodies[type].look`, see
+--- `Config/Gen/Rulesets/Shared/PlanetBodies`) when the planet is generated, baked into its surface
+--- cube map (`gen/planet`) and written into its materials (`PlanetMaterials.planet`) when it is drawn.
+--- Design: doc/script/planets.md
+local PlanetLook = {}
+
+-- The look's values, drawn in this order (a seed gives the same look), and the kind of each.
+local KEYS = {
+    { "style", "number" }, { "palette", "palette" }, { "ocean", "number" }, { "oceanColor", "color" },
+    { "ice", "number" }, { "cracks", "number" }, { "lava", "number" }, { "lavaColor", "color" },
+    { "clouds", "number" }, { "cloudColor", "color" }, { "air", "number" }, { "sky", "color" },
+    { "haze", "number" }, { "relief", "number" }, { "craters", "number" }, { "bands", "number" },
+    { "storms", "number" },
+}
+PlanetLook.KEYS = KEYS
+
+local Styles = { Terrain = 0, Bands = 1, Deck = 2 }
+PlanetLook.Styles = Styles
+
+---The body rules of a planet type: the ruleset's `planets.bodies`, else the shared ones
+---(`Config/Gen/Rulesets/Shared/PlanetBodies`); a type neither knows is drawn as a rocky world.
+---@param cfg Ruleset|nil
+---@param planetType string
+---@return table
+function PlanetLook.body(cfg, planetType)
+    local bodies = cfg and cfg.planets and cfg.planets.bodies or PlanetBodies
+    return bodies[planetType] or PlanetBodies[planetType] or PlanetBodies[Enums.Gen.PlanetTypes.Rocky]
+end
+
+---A colour from a rule's result: { r, g, b }, or a weighted entry's `{ low = { r, g, b } }`.
+local function color(v)
+    if type(v) == "table" and v.low and not v[1] then v = v.low end
+    if type(v) ~= "table" then return Vec3f(0, 0, 0) end
+    return Vec3f(v[1] or 0, v[2] or 0, v[3] or 0)
+end
+
+---Draws a look from `rules` (a type's `look` table of rules) with `rng`, in `context` (the
+---planet's generation context: its type, temperature and size steer the rules that ask for them).
+---@param rng RNG
+---@param rules table<string, Rule>
+---@param context GenerationContext
+---@param label string|nil the rules' name in messages, e.g. "planets.bodies.Rocky.look"
+---@return PlanetLookValues
+function PlanetLook.draw(rng, rules, context, label)
+    ---@class PlanetLookValues
+    local look = { seed = rng:getUniform() }
+    for _, entry in ipairs(KEYS) do
+        local key, kind = entry[1], entry[2]
+        local rule = rules[key]
+        local v = rule and RuleEvaluator.evaluate(rng, rule, context, (label or "look") .. "." .. key)
+        if kind == "number" then
+            look[key] = tonumber(v) or 0
+        elseif kind == "color" then
+            look[key] = color(v)
+        else
+            local p = type(v) == "table" and v or {}
+            look.low, look.high, look.peak = color(p.low), color(p.high), color(p.peak)
+        end
+    end
+    -- Nudges within the palette, so two worlds of one palette differ.
+    local shade = 0.85 + 0.3 * rng:getUniform()
+    look.low, look.high, look.peak = look.low * shade, look.high * shade, look.peak * shade
+    look.atmoScale = 1.1
+    return look
+end
+
+---A look under no air: no sky, haze or clouds (a world whose atmosphere its star stripped, or that
+---never had one).
+---@param look PlanetLookValues
+---@return PlanetLookValues
+function PlanetLook.withoutAir(look)
+    look.air, look.haze, look.clouds = 0, 0, 0
+    return look
+end
+
+---The surface's cube map (`gen/planet`): height, variation, cloud field and crack lines.
+---@param look PlanetLookValues
+---@param res integer|nil face size (default `Config.game.planetTexRes`, else 1024)
+---@return TexCube
+function PlanetLook.bake(look, res)
+    res = res or Config.game.planetTexRes or 1024
+    return GenUtil.ShaderToTexCube(res, TexFormat.RGBA16F, 'gen/planet', {
+        seed = look.seed, style = look.style, craters = look.craters, bands = look.bands,
+        storms = look.storms, ocean = look.ocean, cracks = math.max(look.cracks, look.lava),
+    })
+end
+
+---How the planet reflects the star's light, as one colour (its planetshine): its ground by its
+---palette, under its sea, ice and clouds.
+---@param look PlanetLookValues
+---@return Vec3f
+function PlanetLook.albedo(look)
+    local ground = (look.low + look.high) * 0.5
+    if look.style ~= Styles.Terrain then ground = (look.low + look.high + look.peak) * (1 / 3) end
+    local sea = Math.Saturate(look.ocean)
+    local c = ground * (1 - sea) + look.oceanColor * sea
+    local ice = Math.Saturate(look.ice * 0.6)
+    c = c * (1 - ice) + Vec3f(0.8, 0.82, 0.85) * ice
+    local cloud = Math.Saturate(look.clouds * 0.8)
+    return c * (1 - cloud) + look.cloudColor * cloud
+end
+
+return PlanetLook

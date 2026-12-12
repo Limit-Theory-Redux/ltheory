@@ -4,6 +4,7 @@ local SpatialComponents = require("Modules.Spatial.Components")
 local CoreComponents = require("Modules.Core.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
+local PlanetTypes = require("Config.UI.PlanetTypes")
 local ConstructsComponents = require("Modules.Constructs.Components")
 local TravelComponents = require("Modules.Travel.Components")
 local GateManager = require("Modules.Travel.Managers.GateManager")
@@ -101,14 +102,13 @@ local function starColor(entity)
     return { 1.0, 0.62 + 0.33 * x, 0.38 + 0.62 * x }
 end
 
+---A planet's colour by its type (`Config/UI/PlanetTypes`), or nil.
 local function planetColor(entity)
-    local gen = entity:get(CelestialComponents.Gen.Planet)
-    local c1, c2 = gen and gen.color1, gen and gen.color2
-    if not c1 or not c2 then return nil end
-    local r, g, b = (c1.x + c2.x) * 0.5, (c1.y + c2.y) * 0.5, (c1.z + c2.z) * 0.5
-    local m = math.max(r, g, b, 0.05)
-    -- Bright enough to read as light.
-    return { 0.35 + 0.65 * r / m, 0.35 + 0.65 * g / m, 0.35 + 0.65 * b / m }
+    local t = entity:get(CoreComponents.Type)
+    local kind = t and t:getSubtype()
+    if not kind then return nil end
+    local c = PlanetTypes.of(kind).color
+    return { c[1], c[2], c[3] }
 end
 
 ---What the map flies the player's ship with (the game's autopilot and travel drive).

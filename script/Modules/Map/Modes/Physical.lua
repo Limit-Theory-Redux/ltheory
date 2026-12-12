@@ -4,19 +4,18 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local CoreComponents = require("Modules.Core.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local SpatialComponents = require("Modules.Spatial.Components")
+local PlanetTypes = require("Config.UI.PlanetTypes")
 
 -- The galaxy as it is: systems coloured by the part of the galaxy they lie in, brighter where it is
 -- dense, binary and trinary stars marked; links by kind. In the player's system, planets by their kind
--- (rocky, desert, icy, gas giant), the star's habitable zone (where its light would keep water liquid)
+-- (`Config/UI/PlanetTypes`), the star's habitable zone (where its light would keep water liquid)
 -- as a green band, and each body's year and temperature in its panel.
 
--- Planets by kind (`Enums.Gen.PlanetTypes`): colour and name.
-local PLANETS = {
-    Rocky = { 0.78, 0.66, 0.55, "Rocky" },
-    Desert = { 1.0, 0.78, 0.45, "Desert" },
-    Icy = { 0.62, 0.9, 1.0, "Icy" },
-    GasGiant = { 1.0, 0.6, 0.36, "Gas giant" },
-}
+-- Planets by kind (`Enums.Gen.PlanetTypes`): colour and name, as `Config/UI/PlanetTypes` shows them.
+local PLANETS = {}
+for _, shown in ipairs(PlanetTypes.order) do
+    PLANETS[shown.type] = { shown.color[1], shown.color[2], shown.color[3], shown.name }
+end
 local HABITABLE = { 0.45, 0.95, 0.55, "Habitable zone" }
 local AU = ScaleConfig:toGameUnits(1.496e11, "starSystem")
 
@@ -117,7 +116,8 @@ return MapMode {
     systemLegend = function(view)
         local counts = SystemMarks.count(view, function(e) return e.kind == "planet" and subtypeOf(e) or nil end)
         local list = {}
-        for _, kind in ipairs({ "Rocky", "Desert", "Icy", "GasGiant" }) do
+        for _, shown in ipairs(PlanetTypes.order) do
+            local kind = shown.type
             local c = PLANETS[kind]
             if counts[kind] then list[#list + 1] = { c[1], c[2], c[3], c[4], key = kind, count = counts[kind] } end
         end

@@ -11,6 +11,7 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 local RulesetValidator = require("Modules.CelestialObjects.Managers.UniverseManager.RulesetValidator")
 local PositionCalculator = require("Modules.CelestialObjects.Managers.UniverseManager.PositionCalculator")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local PlanetLook = require("Modules.CelestialObjects.PlanetLook")
 local Items = require("Shared.Registries.Items")
 
 ---@class UniverseManager
@@ -31,7 +32,7 @@ end
 ---@param name string
 ---@param ruleset Ruleset
 function UniverseManager:registerRuleset(name, ruleset)
-    RulesetValidator.validate(ruleset)
+    for _, problem in ipairs(RulesetValidator.validate(ruleset, name)) do Log.Warn("Ruleset: %s", problem) end
     self.rulesets[name] = ruleset
     ruleset.name = name
 end
@@ -291,32 +292,24 @@ function UniverseManager:_calculateOrbits(rng, rule, count)
 end
 
 --- Compute gravity and mass for a celestial body
----@param size number
----@param bodyType string
+---@param size number Earth radii
+---@param density number kg/m^3
 ---@return number, number
-local function computeGravity(size, bodyType)
+local function computeGravity(size, density)
     local G = 6.67430e-11
     local earthRadius = 6.371e6
     local radius = size * earthRadius
-    local density = bodyType == Enums.Gen.PlanetTypes.Rocky and 5500
-        or bodyType == Enums.Gen.PlanetTypes.Desert and 5500
-        or bodyType == Enums.Gen.PlanetTypes.Icy and 2000
-        or bodyType == Enums.Gen.PlanetTypes.GasGiant and 1300
-        or 5500
     local mass = density * (4 / 3) * math.pi * radius ^ 3
     local gravity = (G * mass) / (radius ^ 2) / 9.81
     return math.max(0.05, math.min(5.0, gravity)), mass
 end
 
 --- Compute rotation period
----@param bodyType string
+---@param basePeriod number hours: the body's day before its size and orbit stretch it
 ---@param size number
 ---@param orbitRadius number
 ---@return number
-local function computeRotationPeriod(bodyType, size, orbitRadius)
-    local basePeriod = bodyType == Enums.Gen.PlanetTypes.GasGiant and 10
-        or bodyType == Enums.Gen.PlanetTypes.Icy and 50
-        or 24
+local function computeRotationPeriod(basePeriod, size, orbitRadius)
     return math.max(8, math.min(100, basePeriod / math.max(1.0, size) * (1 + orbitRadius * 0.1)))
 end
 
@@ -358,34 +351,17 @@ local function orbitPlace(context, semiMajorAxis)
     return PositionCalculator.orbitalPosition(semiMajorAxis, elements), elements
 end
 
---- Compute temperature
----@param starLuminosity number
----@param orbitRadius number
----@param planetType string
+--- A body's equilibrium temperature (K): the starlight it takes in, given back as heat over its
+--- whole surface (no greenhouse warming).
+---@param starLuminosity number in suns
+---@param orbitRadius number AU
+---@param albedo number the share of the light it reflects
 ---@return number
-local function computeTemperature(starLuminosity, orbitRadius, planetType)
+local function computeTemperature(starLuminosity, orbitRadius, albedo)
     local sigma = 5.6704e-8
-    local AU = 1.496e11
-    local distance = orbitRadius * AU
-    local albedo = planetType == Enums.Gen.PlanetTypes.Rocky and 0.3
-        or planetType == Enums.Gen.PlanetTypes.Desert and 0.3
-        or planetType == Enums.Gen.PlanetTypes.Icy and 0.6
-        or planetType == Enums.Gen.PlanetTypes.GasGiant and 0.5
-        or 0.3
-    local solarConstant = 1361
-    local luminosityFactor = starLuminosity * solarConstant
-    local temp = ((1 - albedo) * luminosityFactor / (16 * math.pi * sigma * (distance ^ 2))) ^ 0.25
-    return math.max(100, math.min(500, temp))
-end
-
---- Determine if a body has a magnetic field
----@param bodyType string
----@param size number
----@return boolean
-local function hasMagneticField(bodyType, size)
-    return (bodyType == Enums.Gen.PlanetTypes.Rocky and size > 0.5)
-        or bodyType == Enums.Gen.PlanetTypes.GasGiant
-        or (bodyType == Enums.Gen.PlanetTypes.Icy and size > 0.3)
+    local flux = 1361 * starLuminosity / math.max(1e-4, orbitRadius * orbitRadius) -- W/m^2
+    local temp = ((1 - albedo) * flux / (4 * sigma)) ^ 0.25
+    return math.max(20, math.min(3000, temp))
 end
 
 --- Attach a spatial zone to an entity
@@ -475,24 +451,27 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
     end
 
     local orbitRadius = context:get("orbitRadius") or 1.0
+    local starLuminosity = context:get("luminosity") or 1.0
+    -- The starlight it gets, Earth's 1: where its type's rules place it (hot, temperate, past the frost line).
+    context:set("insolation", starLuminosity / math.max(0.01, orbitRadius * orbitRadius))
     local planetType = RuleEvaluator.evaluate(pRNG, cfg.planets.aspects.type, context, "planets.aspects.type") or Enums.Gen.PlanetTypes.Rocky
     context:set("planetType", planetType)
 
-    local size
-    if planetType == Enums.Gen.PlanetTypes.Rocky or planetType == Enums.Gen.PlanetTypes.Desert then
-        size = math.min(2.0, math.max(0.5, (0.5 + orbitRadius * 0.3) * pRNG:getUniformRange(0.8, 1.2)))
-    elseif planetType == Enums.Gen.PlanetTypes.Icy then
-        size = math.min(5.0, math.max(1.0, (1.0 + orbitRadius * 0.5) * pRNG:getUniformRange(0.8, 1.3)))
-    elseif planetType == Enums.Gen.PlanetTypes.GasGiant then
-        size = math.min(10.0, math.max(5.0, (6.0 + orbitRadius * 0.3) * pRNG:getUniformRange(0.85, 1.15)))
-    else
-        size = 1.0
+    -- Its body, by its type's rules.
+    local body = PlanetLook.body(cfg, planetType)
+    local label = "planets.bodies." .. tostring(planetType)
+    local function draw(key, default)
+        local v = body[key] and RuleEvaluator.evaluate(pRNG, body[key], context, label .. "." .. key)
+        if v == nil then return default end
+        return v
     end
+    local size = draw("size", 1.0)
     context:set("planetSize", size)
+    local density, albedo, day = draw("density", 5500), draw("albedo", 0.3), draw("day", 24)
 
-    local gravity, _ = computeGravity(size, planetType)
+    local gravity, _ = computeGravity(size, density)
     context:set("gravity", gravity)
-    local period = computeRotationPeriod(planetType, size, orbitRadius)
+    local period = computeRotationPeriod(day, size, orbitRadius)
     context:set("rotationPeriod", period)
 
     -- Without the ruleset's aspects, the system's stability bounds the orbit's tilt and stretch.
@@ -505,8 +484,7 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
         or 15.0
     resolveOrbitalParams(pRNG, cfg, context, "planet", { 0, maxInc }, { 0, math.min(0.2, ecc) })
 
-    local starLuminosity = context:get("luminosity") or 1.0
-    local temp = computeTemperature(starLuminosity, orbitRadius, planetType)
+    local temp = computeTemperature(starLuminosity, orbitRadius, albedo)
     context:set("temperature", temp)
 
     local orbitalRadiusGame = self.scaleConfig:auToGameUnits(orbitRadius, "starSystem")
@@ -538,17 +516,29 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
         )
     end
 
-    if hasMagneticField(planetType, size) then
+    if draw("magnetic", false) then
         planet:add(CelestialComponents.MagneticField())
     end
-    -- Close-in planets lose atmospheres (< 0.2 AU for rocky, always for desert)
-    local hasAtmosphere = RuleEvaluator.evaluate(pRNG, cfg.planets.aspects.atmosphere, context, "planets.aspects.atmosphere")
-    if hasAtmosphere and orbitRadius < 0.2 and planetType ~= Enums.Gen.PlanetTypes.GasGiant then
-        hasAtmosphere = false -- too close to star, atmosphere stripped
+    -- Close in, a small world's air is stripped by its star (a giant keeps its own). A ruleset's
+    -- own atmosphere aspect decides for every type (a showcase's planet always has one).
+    local hasAtmosphere
+    if cfg.planets.aspects.atmosphere then
+        hasAtmosphere = RuleEvaluator.evaluate(pRNG, cfg.planets.aspects.atmosphere, context, "planets.aspects.atmosphere")
+    else
+        hasAtmosphere = draw("atmosphere", false)
+    end
+    if hasAtmosphere and orbitRadius < 0.2 and size < 3 then
+        hasAtmosphere = false
     end
     if hasAtmosphere then
         planet:add(CelestialComponents.Atmosphere())
     end
+
+    -- Its look, by its type's look rules, with an RNG of its own (a look's rules can change
+    -- without moving the rest of the system). A world without air has no sky and no clouds.
+    local look = PlanetLook.draw(RNG.Create(pSeed + 1), body.look or {}, context, label .. ".look")
+    if not hasAtmosphere then PlanetLook.withoutAir(look) end
+    planet:add(CelestialComponents.Gen.Planet(look))
 
     attachZone(self, planet, pRNG, cfg, context, "planet")
 
@@ -616,7 +606,8 @@ function UniverseManager:_generateMoon(rng, cfg, context)
     end
     context:set("orbitRadius", moonOrbitRadius)
 
-    local size = planetType == Enums.Gen.PlanetTypes.GasGiant and mRNG:getUniformRange(0.1, 0.5)
+    local giant = planetType == Enums.Gen.PlanetTypes.GasGiant or planetType == Enums.Gen.PlanetTypes.IceGiant
+    local size = giant and mRNG:getUniformRange(0.1, 0.5)
         or planetType == Enums.Gen.PlanetTypes.Icy and mRNG:getUniformRange(0.05, 0.3)
         or mRNG:getUniformRange(0.05, 0.2)
     context:set("moonSize", size)

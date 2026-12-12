@@ -66,6 +66,7 @@ return {
 ---@class PlanetRules
 ---@field count Rule
 ---@field aspects { orbitRadius: Rule, size: Rule, type: Rule, atmosphere: Rule, asteroidRing: Rule, temperature: Rule, gravity: Rule, rotationPeriod: Rule, eccentricity: Rule, magneticField: Rule, inclination: Rule }
+---@field bodies? table<string, table> each type's body and look rules (default `Shared/PlanetBodies`)
 
 ---@class MoonRules
 ---@field count Rule

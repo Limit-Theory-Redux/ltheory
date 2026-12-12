@@ -115,7 +115,7 @@ vec4 atmosphere(
   float rPlanet,
   float rAtmos,
   vec3 kRlh,
-  float kMie,
+  vec3 kMie,
   float shRlh,
   float shMie,
   float g)
@@ -208,9 +208,31 @@ vec4 atmosphereDefault(vec3 rd, vec3 ro, float rPlanet, float rAtmo) {
     1.0,
     rAtmo / rPlanet,
     kRayleigh,
-    kMie,
+    vec3(kMie),
     atmoScale * hRayleigh,
     atmoScale * hMie,
+    pMie
+  );
+}
+
+// A planet's own atmosphere (its look, `PlanetLook`): Rayleigh scattering by `sky` (Earth's
+// 1, 1, 1), Mie by `haze` (dust and droplets: a paler limb, a glow round the sun, tinted toward
+// `sky`'s warmth), both by `air` (its thickness, 0: none, and nothing drawn).
+vec4 atmospherePlanet(vec3 rd, vec3 ro, float rPlanet, float rAtmo, vec3 sky, float haze, float air) {
+  if (air <= 0.0) return vec4(0.0);
+  float atmoScale = (rAtmo - rPlanet) / rAtmo;
+  vec3 dust = mix(vec3(1.0), sky / max(1e-3, max(sky.x, max(sky.y, sky.z))), 0.5);
+  return atmosphere(
+    rd,
+    ro / rPlanet,
+    starDir,
+    22.0,
+    1.0,
+    rAtmo / rPlanet,
+    kRayleigh * sky * (0.45 * air),
+    kMie * (0.05 + 0.6 * haze) * air * dust,
+    atmoScale * hRayleigh,
+    atmoScale * hMie * (1.0 + 2.0 * haze),
     pMie
   );
 }
