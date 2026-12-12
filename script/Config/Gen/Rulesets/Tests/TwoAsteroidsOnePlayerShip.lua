@@ -7,6 +7,7 @@ local Ruleset = {
     starSystems = {
         count = { type = Enums.Gen.Rule.Fixed, value = 1 },
         aspects = {
+            type = { type = Enums.Gen.Rule.Fixed, value = Enums.Gen.StarSystemTypes.Single },
             age = { type = Enums.Gen.Rule.Fixed, value = 4.6e9 },         -- Default: 4.6 billion years
             metallicity = { type = Enums.Gen.Rule.Fixed, value = 0.02 },  -- Default metallicity
             stability = { type = Enums.Gen.Rule.Fixed, value = "Stable" } -- Default stability
@@ -45,7 +46,7 @@ local Ruleset = {
             inclination = { type = Enums.Gen.Rule.Fixed, value = 0 }
         }
     },
-    rings = {
+    asteroidRings = {
         count = { type = Enums.Gen.Rule.Fixed, value = 0 },
         aspects = {
             composition = { type = Enums.Gen.Rule.Fixed, value = "None" },
@@ -63,27 +64,11 @@ local Ruleset = {
     starZoneRadius = { type = Enums.Gen.Rule.Fixed, value = 1.5e11 }, -- Default star zone radius
     overrides = {
         starSystem = {
-            {
-                type = "Asteroid",
-                position = Position(10000, -5000, 0),
-                components = {
-                    ItemComponent = Items.RawMaterials.SilicateOre,
-                    QuantityComponent = 50000
-                }
-            },
-            {
-                type = "Asteroid",
-                position = Position(-8000, 3000, 0),
-                components = {
-                    ItemComponent = Items.RawMaterials.IronOre,
-                    QuantityComponent = 50000
-                }
-            },
-            {
-                type = "Spaceship",
-                position = Position(1000, 2000, 0),
-                components = {}
-            }
+            -- Two ore rocks (`UniverseManager:_overrideEntity`); a scenario places the player's ship.
+            { type = "Asteroid", position = Position(10000, -5000, 0), item = Items.RawMaterials.SilicateOre,
+                quantity = 50000 },
+            { type = "Asteroid", position = Position(-8000, 3000, 0), item = Items.RawMaterials.IronOre,
+                quantity = 50000 }
         }
     }
 }

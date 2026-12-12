@@ -890,7 +890,7 @@ end
 --- Generate the universe through UniverseManager + SolarSystemVisualizer.
 ---@param ruleset Ruleset
 function LimitTheoryRedux:generateUniverse(ruleset)
-    self.universe = UniverseManager:createUniverse(ruleset, self.seed)
+    self.universe = UniverseManager:createUniverse(ruleset, self.seed, nil, self.world)
     self:materializeUniverse()
 end
 
