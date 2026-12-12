@@ -2,8 +2,8 @@
 -- worker thread, off the main thread. A task is a snapshot (see `JobPlanner`); the result is a flat
 -- array of numbers, `JobPlanner.Layout.Result.Stride` per agent.
 -- Design: doc/script/economy.md
-package.path = package.path .. ';./engine/lib/phx/script/?.lua'
-package.path = package.path .. ';./script/?.lua'
+-- The game's own paths first: a LUA_PATH set for another LuaJIT must not shadow its modules.
+package.path = './engine/lib/phx/script/?.lua;./script/?.lua;' .. package.path
 
 require('Init')
 

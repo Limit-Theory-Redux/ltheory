@@ -1,8 +1,6 @@
-package.path = package.path .. ';./engine/lib/phx/script/?.lua'
-package.path = package.path .. ';./script/?.lua'
-package.path = package.path .. ';./script/?/__init__.lua'
-package.path = package.path .. ';./script/?.ext.lua'
-package.path = package.path .. ';./script/?.ffi.lua'
+-- The game's own paths first: a LUA_PATH set for another LuaJIT must not shadow its modules.
+package.path = './engine/lib/phx/script/?.lua;./script/?.lua;./script/?/__init__.lua;'
+    .. './script/?.ext.lua;./script/?.ffi.lua;' .. package.path
 
 require('Init')
 local ErrorHandler = require('Core.Util.ErrorHandler')
