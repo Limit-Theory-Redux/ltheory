@@ -21,7 +21,6 @@ local RaycastHelper = require("Shared.Helpers.RaycastHelper")
 local TimedRayCheck = require("Shared.Helpers.TimedRayCheck")
 local HullRays = require("Shared.Helpers.HullRays")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
-local MeshIndexData = require("Shared.Helpers.MeshIndexData")
 local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
 local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
 local ROOT_EPSILON = 0.000001
@@ -112,41 +111,115 @@ local function triangleData(p0, p1, p2)
     }
 end
 
+-- A hull's target surface (its triangles, by area) is built a slice a frame and kept per mesh (ships
+-- of a design share their hull's mesh): reading a big hull at once would stall the frame its ship
+-- first becomes a target. Work is checked against the slice's deadline every this many steps.
+local SURFACE_CHECK_EVERY = 64
+local surfaceOfMesh = setmetatable({}, { __mode = "k" })
+local surfaceBuildOf = setmetatable({}, { __mode = "k" })
+local surfaceBuilds = {}
+
+local function newSurfaceBuild(mesh)
+    assert(mesh and mesh.getVertexCount and mesh.getIndexCount,
+        "target surface sampling requires a generated mesh")
+    return {
+        mesh = mesh, stage = 1, i = 0, vertices = {}, surface = {}, totalArea = 0,
+        vertexCount = mesh:getVertexCount(), indexCount = mesh:getIndexCount(),
+    }
+end
+
+---Advances a surface build (vertices, then indices, then triangles) until `deadline` (an
+---`Engine:getTime()`; nil: to the end). Returns whether it is done.
+local function advanceSurfaceBuild(b, deadline)
+    local mesh, n = b.mesh, 0
+    local function due()
+        n = n + 1
+        return deadline and n % SURFACE_CHECK_EVERY == 0 and Engine:getTime() > deadline
+    end
+    if b.stage == 1 then
+        local vertices = b.vertices
+        for index = b.i, b.vertexCount - 1 do
+            local vertex = mesh:getVertex(index)
+            vertices[index] = Vec3f(vertex.px, vertex.py, vertex.pz)
+            if due() then b.i = index + 1 return false end
+        end
+        b.stage, b.i = 2, 0
+        b.indices = ffi.new("int[?]", math.max(1, b.indexCount))
+    end
+    if b.stage == 2 then
+        local indices = b.indices
+        for index = b.i, b.indexCount - 1 do
+            indices[index] = mesh:getIndex(index)
+            if due() then b.i = index + 1 return false end
+        end
+        b.stage, b.i = 3, 0
+    end
+    local vertices, indices, surface = b.vertices, b.indices, b.surface
+    for index = b.i, b.indexCount - 3, 3 do
+        local p0 = vertices[tonumber(indices[index])]
+        local p1 = vertices[tonumber(indices[index + 1])]
+        local p2 = vertices[tonumber(indices[index + 2])]
+        if p0 and p1 and p2 then
+            local triangle = triangleData(p0, p1, p2)
+            if triangle then
+                triangle.index = #surface + 1
+                surface[#surface + 1] = triangle
+                b.totalArea = b.totalArea + triangle.area
+            end
+        end
+        if due() then b.i = index + 3 return false end
+    end
+    assert(#surface > 0 and b.totalArea > ROOT_EPSILON,
+        "target surface sampling requires non-degenerate mesh triangles")
+    surface.totalArea = b.totalArea
+    return true
+end
+
+local function finishSurfaceBuild(b, index)
+    surfaceOfMesh[b.mesh], surfaceBuildOf[b.mesh] = b.surface, nil
+    table.remove(surfaceBuilds, index)
+end
+
+---A hull's target surface, built at once (or the one already built).
 ---@param mesh Mesh
 ---@return table[] surface triangles
 function WeaponSystem:buildTargetSurface(mesh)
-    assert(mesh and mesh.getVertexCount and mesh.getIndexCount,
-        "target surface sampling requires a generated mesh")
-
-    local vertices = {}
-    for index = 0, mesh:getVertexCount() - 1 do
-        local vertex = mesh:getVertex(index)
-        vertices[index] = Vec3f(vertex.px, vertex.py, vertex.pz)
+    local surface = surfaceOfMesh[mesh]
+    if surface then return surface end
+    local b = surfaceBuildOf[mesh] or newSurfaceBuild(mesh)
+    advanceSurfaceBuild(b, nil)
+    for index = #surfaceBuilds, 1, -1 do
+        if surfaceBuilds[index] == b then table.remove(surfaceBuilds, index) end
     end
+    surfaceOfMesh[mesh], surfaceBuildOf[mesh] = b.surface, nil
+    return b.surface
+end
 
-    local surface = {}
-    local totalArea = 0
-    local indexCount = mesh:getIndexCount()
-    MeshIndexData.read(mesh, function(indices)
-        for index = 0, indexCount - 3, 3 do
-            local p0 = vertices[tonumber(indices[index])]
-            local p1 = vertices[tonumber(indices[index + 1])]
-            local p2 = vertices[tonumber(indices[index + 2])]
-            if p0 and p1 and p2 then
-                local triangle = triangleData(p0, p1, p2)
-                if triangle then
-                    triangle.index = #surface + 1
-                    table.insert(surface, triangle)
-                    totalArea = totalArea + triangle.area
-                end
-            end
-        end
-    end)
+---A hull's target surface if it is built; else nil, and it is built over the next frames
+---(`pumpTargetSurfaces`).
+---@param mesh Mesh
+---@return table[]|nil
+function WeaponSystem:targetSurfaceOf(mesh)
+    local surface = surfaceOfMesh[mesh]
+    if surface then return surface end
+    if not surfaceBuildOf[mesh] then
+        local b = newSurfaceBuild(mesh)
+        surfaceBuildOf[mesh] = b
+        surfaceBuilds[#surfaceBuilds + 1] = b
+    end
+    return nil
+end
 
-    assert(#surface > 0 and totalArea > ROOT_EPSILON,
-        "target surface sampling requires non-degenerate mesh triangles")
-    surface.totalArea = totalArea
-    return surface
+---Builds the waiting target surfaces for at most `seconds` of this frame.
+---@param seconds number
+function WeaponSystem:pumpTargetSurfaces(seconds)
+    if #surfaceBuilds == 0 then return end
+    local deadline = Engine:getTime() + seconds
+    while surfaceBuilds[1] do
+        if not advanceSurfaceBuild(surfaceBuilds[1], deadline) then return end
+        finishSurfaceBuild(surfaceBuilds[1], 1)
+        if Engine:getTime() > deadline then return end
+    end
 end
 
 -- A cached pick is kept while the shooter's view of the target turns by less than this (the cosine,
