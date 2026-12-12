@@ -1,5 +1,6 @@
 mod bit;
 mod box3;
+mod intercept;
 mod intersect;
 mod line_segment;
 mod math;
@@ -16,6 +17,7 @@ mod triangle;
 
 pub use bit::*;
 pub use box3::*;
+pub use intercept::*;
 pub use intersect::*;
 pub use line_segment::*;
 pub use math::*;
