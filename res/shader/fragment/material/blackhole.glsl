@@ -51,8 +51,8 @@ void main() {
   vec3 n = normalize(vec3(tilt * sin(seed * 6.2832), 1.0, tilt * cos(seed * 6.2832)));
   vec3 t1 = normalize(cross(n, vec3(0.0, 0.0, 1.0)));
   vec3 t2 = cross(n, t1);
-  float rin = 3.0;
-  float rout = halo * 0.75;
+  float rInner = 3.0;
+  float rOuter = halo * 0.75;
 
   vec3 light = vec3(0.0);
   float alpha = 0.0;
@@ -72,21 +72,21 @@ void main() {
     if (s0 * s1 < 0.0) {
       vec3 q = mix(prev, p, s0 / (s0 - s1));
       float rq = length(q);
-      if (rq > rin && rq < rout) {
+      if (rq > rInner && rq < rOuter) {
         // Turning faster inward (r^-3/2), its gas streaked along its orbits.
         float angle = atan(dot(q, t2), dot(q, t1));
-        float turn = time * spin * 6.2832 * pow(rin / rq, 1.5);
+        float turn = time * spin * 6.2832 * pow(rInner / rq, 1.5);
         float swirl = smoothNoise(vec3(rq * 1.3, (angle - turn) * 2.5, seed * 10.0))
           * (0.6 + 0.4 * smoothNoise(vec3(rq * 4.0, (angle - turn) * 9.0, seed * 3.0)));
         // Hotter inward (r^-3/4): white-hot at the inner edge, orange-red outward.
-        float heat = pow(rin / rq, 0.75);
+        float heat = pow(rInner / rq, 0.75);
         vec3 col = mix(vec3(1.0, 0.32, 0.08), mix(color, vec3(1.0), 0.35), heat);
         // The side turning toward the eye brighter (Doppler beaming).
         float beta = 0.5 / sqrt(rq);
         float toward = dot(normalize(cross(n, q)), -normalize(v));
         float beam = pow(max(0.05, 1.0 + 1.6 * beta * toward), 3.0);
         float dens = disc * (0.35 + 0.65 * swirl)
-          * smoothstep(rin, rin * 1.25, rq) * (1.0 - smoothstep(rout * 0.55, rout, rq));
+          * smoothstep(rInner, rInner * 1.25, rq) * (1.0 - smoothstep(rOuter * 0.55, rOuter, rq));
         float a = clamp(dens * 0.95, 0.0, 1.0);
         light += (1.0 - alpha) * col * heat * beam * dens * 1.6;
         alpha += (1.0 - alpha) * a;

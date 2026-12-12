@@ -158,14 +158,14 @@ void main() {
       float t = -dot(ro, n) / dn;
       if (t > 0.0 && t < tHit) {
         float r = length(ro + rd * t);
-        float rin = 1.8;
-        float rout = halo * 0.9;
-        if (r > rin && r < rout) {
+        float rInner = 1.8;
+        float rOuter = halo * 0.9;
+        if (r > rInner && r < rOuter) {
           // Rings and gaps, where planets are forming.
           float ring = 0.6 + 0.4 * sin(r * 1.7 + smoothNoise(vec3(r * 0.5, seed * 9.0, 0.0)) * 4.0);
           float gaps = smoothstep(0.2, 0.5, smoothNoise(vec3(r * 0.9, seed * 3.0, 1.0)));
           float lit = 1.0 / (0.3 + r * 0.25);
-          float edges = smoothstep(rin, rin * 1.5, r) * (1.0 - smoothstep(rout * 0.6, rout, r));
+          float edges = smoothstep(rInner, rInner * 1.5, r) * (1.0 - smoothstep(rOuter * 0.6, rOuter, r));
           // Seen edge-on, through more dust.
           float view = min(4.0, 1.0 / max(0.15, abs(dn)));
           c += color * vec3(0.9, 0.6, 0.38) * disc * ring * gaps * lit * edges * view * 0.25;
