@@ -32,8 +32,10 @@ local SiteSystem, Atlas = Sites.System, Discovery.Atlas
 local SiteTest = Subclass("SiteTest", Game)
 
 local scenario = {}
-for key, value in pairs(Scenarios.default) do scenario[key] = value end
-scenario.economyDensity = 1
+-- A galaxy's system: the atlas keeps what is left of a site by its system.
+for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
+scenario.economyDensity = 0.3
+scenario.historyYears = 100
 scenario.knowledge = "home"
 SiteTest.autostartScenario = scenario
 SiteTest.autostartSeed = 7
@@ -237,7 +239,8 @@ function SiteTest:checkSite(k, signal)
     self:check(wrecks >= k.wrecks, "%s: at least %d wrecks (%d)", k.kind, k.wrecks, wrecks)
     self:check(canisters >= (k.canisters or 0), "%s: at least %d canisters (%d)", k.kind, k.canisters or 0, canisters)
     self:check(not k.station or stations == 1, "%s: one station broken up (%d)", k.kind, stations)
-    self:check(reach > 0 and reach < 10000, "%s: its pieces within 10 km of its middle (%.0f m)", k.kind, reach)
+    -- A site of one piece has it at its middle.
+    self:check(reach < 10000, "%s: its pieces within 10 km of its middle (%.0f m)", k.kind, reach)
 end
 
 ---Salvages a wreck of the site empty, takes a unit from a canister, then sends the ship away.
@@ -335,10 +338,12 @@ end
 ---What is left of the sites, saved and loaded, is the same.
 function SiteTest:checkRecord()
     local function recordData(r) return { level = r.level, what = r.what } end
+    -- Loading clears the atlas, the system it is in too (the game enters it again).
+    local here = Atlas.here
     local function sitesOf()
         local out = {}
         for i = 1, #KINDS do
-            local site = Atlas:siteOf(Atlas.here, PLACE + i)
+            local site = Atlas:siteOf(here, PLACE + i)
             local pieces = {}
             for index, p in pairs(site and site.pieces or {}) do
                 local left = {}
@@ -352,7 +357,7 @@ function SiteTest:checkRecord()
         return out
     end
     local before = sitesOf()
-    self:check(Atlas.here ~= nil and before[1] ~= "", "the sites have records in the atlas")
+    self:check(here ~= nil and before[1] ~= "", "the sites have records in the atlas")
     local data = Atlas:data(recordData)
     Atlas:load(data, function(d) return { level = d.level, what = d.what } end)
     local after = sitesOf()
