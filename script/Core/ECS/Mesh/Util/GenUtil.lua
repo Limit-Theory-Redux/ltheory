@@ -66,22 +66,8 @@ local function buildParams(shader, args)
     return p
 end
 
--- A one texel black texture (alpha 1): what a sampler without a bound texture reads.
-local blackTex
-local function black()
-    if not blackTex then
-        blackTex = Tex2D.Create(1, 1, TexFormat.RGBA16F)
-        blackTex:clear(0, 0, 0, 1)
-    end
-    return blackTex
-end
-
 --- Sampler inputs of generating shaders that declare any, by fragment shader.
---- `gen/moon` blends a photographic base texture (`baseMoonTex`) that is not
---- shipped; the sampler always read black, and still does.
-local defaultInputs = {
-    ['gen/moon'] = function() return { { black():view(), Samplers.Point } } end,
-}
+local defaultInputs = {}
 
 ---Creates a Tex3D from a fullscreen generating shader (`TexGen.Volume`): one
 ---pass per z-slice over [-1,1]^3.

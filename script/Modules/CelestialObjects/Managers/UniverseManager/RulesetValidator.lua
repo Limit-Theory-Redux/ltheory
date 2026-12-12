@@ -1,5 +1,6 @@
 local PlanetLook = require("Modules.CelestialObjects.PlanetLook")
 local PlanetBodies = require("Config.Gen.Rulesets.Shared.PlanetBodies")
+local MoonBodies = require("Config.Gen.Rulesets.Shared.MoonBodies")
 
 --- Checks rulesets (`Config/Gen/Rulesets`) for what generation would trip over or never reach:
 --- rules without a known type or condition, planet types without a body or a look, and planet
@@ -40,23 +41,27 @@ local function checkRule(rule, label, problems)
     end
 end
 
----The planet types a ruleset's planet type rule can draw: those of its values with a weight
----anywhere (unconditioned, or in one of its condition's ranges).
----@param ruleset Ruleset
+---The values a type rule can draw: those with a weight anywhere (unconditioned, or in one of its
+---condition's ranges, criteria or types).
+---@param rule Rule|nil
 ---@return table<string, boolean>
-function RulesetValidator.planetTypesDrawn(ruleset)
+local function typesDrawn(rule)
     local drawn = {}
-    local rule = ruleset.planets and ruleset.planets.aspects and ruleset.planets.aspects.type
     if not rule then return drawn end
     if rule.type == Enums.Gen.Rule.Fixed then
         if rule.value then drawn[rule.value] = true end
         return drawn
     end
-    local ranges = rule.condition and (rule.condition.ranges or rule.condition.criteria)
+    local cases = {}
+    local condition = rule.condition
+    if condition then
+        for _, c in ipairs(condition.ranges or condition.criteria or {}) do cases[#cases + 1] = c end
+        for _, c in pairs(condition.types or {}) do cases[#cases + 1] = c end
+    end
     for _, v in ipairs(rule.values or {}) do
-        if ranges then
-            for _, range in ipairs(ranges) do
-                local w = range.weights and range.weights[v.value]
+        if #cases > 0 then
+            for _, case in ipairs(cases) do
+                local w = case.weights and case.weights[v.value]
                 if w == nil then w = v.weight end
                 if (w or 0) > 0 then drawn[v.value] = true end
             end
@@ -65,6 +70,42 @@ function RulesetValidator.planetTypesDrawn(ruleset)
         end
     end
     return drawn
+end
+
+---The planet types a ruleset's planet type rule can draw.
+---@param ruleset Ruleset
+---@return table<string, boolean>
+function RulesetValidator.planetTypesDrawn(ruleset)
+    return typesDrawn(ruleset.planets and ruleset.planets.aspects and ruleset.planets.aspects.type)
+end
+
+---The moon types a ruleset's moon type rule can draw (a rocky moon without one).
+---@param ruleset Ruleset
+---@return table<string, boolean>
+function RulesetValidator.moonTypesDrawn(ruleset)
+    local rule = ruleset.moons and ruleset.moons.aspects and ruleset.moons.aspects.type
+    if not rule then return { [Enums.Gen.MoonTypes.Rocky] = true } end
+    return typesDrawn(rule)
+end
+
+---Checks a body's rules and its look: every rule well formed, the look with what every look needs.
+local function checkBody(body, label, problems)
+    for key, rule in pairs(body) do
+        if key ~= "look" and isRule(rule) then checkRule(rule, label .. "." .. key, problems) end
+    end
+    local look = body.look
+    if type(look) ~= "table" then
+        problems[#problems + 1] = string.format("%s: no look", label)
+        return
+    end
+    for _, entry in ipairs(PlanetLook.KEYS) do
+        local key = entry[1]
+        if look[key] then
+            checkRule(look[key], label .. ".look." .. key, problems)
+        elseif key == "style" or key == "palette" then
+            problems[#problems + 1] = string.format("%s.look: no %s", label, key)
+        end
+    end
 end
 
 ---Checks one ruleset. Returns its problems (empty when it has none).
@@ -90,33 +131,25 @@ function RulesetValidator.validate(ruleset, name)
         if not (own or PlanetBodies[planetType]) then
             problems[#problems + 1] = string.format("%s: no body for this type", label)
         end
-        local body = PlanetLook.body(ruleset, planetType)
-        for key, rule in pairs(body) do
-            if key ~= "look" and isRule(rule) then checkRule(rule, label .. "." .. key, problems) end
+        checkBody(PlanetLook.body(ruleset, planetType), label, problems)
+    end
+    for moonType in pairs(RulesetValidator.moonTypesDrawn(ruleset)) do
+        local label = string.format("%s.moons.bodies.%s", name, tostring(moonType))
+        local own = ruleset.moons and ruleset.moons.bodies and ruleset.moons.bodies[moonType]
+        if not (own or MoonBodies[moonType]) then
+            problems[#problems + 1] = string.format("%s: no body for this type", label)
         end
-        local look = body.look
-        if type(look) ~= "table" then
-            problems[#problems + 1] = string.format("%s: no look", label)
-        else
-            for _, entry in ipairs(PlanetLook.KEYS) do
-                local key = entry[1]
-                if look[key] then
-                    checkRule(look[key], label .. ".look." .. key, problems)
-                elseif key == "style" or key == "palette" then
-                    problems[#problems + 1] = string.format("%s.look: no %s", label, key)
-                end
-            end
-        end
+        checkBody(PlanetLook.moonBody(ruleset, moonType), label, problems)
     end
     return problems
 end
 
 ---Checks every star system ruleset in `rulesets` (a `Config/Gen/Rulesets` table: the entries with a
----`planets` section) and that every planet type is drawn by one of them, the showcase aside.
+---`planets` section) and that every planet and moon type is drawn by one of them, the showcases aside.
 ---@param rulesets table<string, Ruleset>
 ---@return string[]
 function RulesetValidator.validateAll(rulesets)
-    local problems, drawn = {}, {}
+    local problems, drawn, moonsDrawn = {}, {}, {}
     local names = {}
     for name, ruleset in pairs(rulesets) do
         if type(ruleset) == "table" and ruleset.planets then names[#names + 1] = name end
@@ -127,6 +160,7 @@ function RulesetValidator.validateAll(rulesets)
         for _, p in ipairs(RulesetValidator.validate(ruleset, name)) do problems[#problems + 1] = p end
         if not name:find("Showcase") then
             for t in pairs(RulesetValidator.planetTypesDrawn(ruleset)) do drawn[t] = true end
+            for t in pairs(RulesetValidator.moonTypesDrawn(ruleset)) do moonsDrawn[t] = true end
         end
     end
     local types = {}
@@ -134,6 +168,12 @@ function RulesetValidator.validateAll(rulesets)
     table.sort(types)
     for _, t in ipairs(types) do
         if not drawn[t] then problems[#problems + 1] = string.format("planet type %s: no ruleset draws it", t) end
+    end
+    local moonTypes = {}
+    for _, t in pairs(Enums.Gen.MoonTypes) do moonTypes[#moonTypes + 1] = t end
+    table.sort(moonTypes)
+    for _, t in ipairs(moonTypes) do
+        if not moonsDrawn[t] then problems[#problems + 1] = string.format("moon type %s: no ruleset draws it", t) end
     end
     return problems
 end

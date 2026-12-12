@@ -122,8 +122,8 @@ MaterialType {
 
 ---@class Materials
 ---@field PlanetSurface MaterialType
--- Per instance: the planet's look (`PlanetMaterials.planet`: palette, sea, ice, lava, clouds, air,
--- style); the shaders derive rPlanet/rAtmo from the draw's scale, so a rescaled body stays right.
+-- Per instance: a planet's or a moon's look (`PlanetMaterials.planet`: palette, sea, ice, lava,
+-- clouds, air, style); the shaders derive rPlanet/rAtmo from the draw's scale, so a rescaled body stays right.
 MaterialType {
     name     = "PlanetSurface",
     shader   = { "wvp", "material/planet" },
@@ -135,7 +135,8 @@ MaterialType {
     -- drawUser[0].x: the time of the cloud motion
     perDraw  = function(entity, user)
         ---@cast entity Entity
-        user[0].x = entity:get(CelestialComponents.Simulation.CloudMotion):getTime()
+        local motion = entity:get(CelestialComponents.Simulation.CloudMotion)
+        user[0].x = motion and motion:getTime() or 0
     end,
 }
 
@@ -167,19 +168,6 @@ MaterialType {
         ---@cast entity Entity
         user[0].x = entity:get(CelestialComponents.Simulation.PlanetaryRingMotion):getTime()
     end,
-}
-
----@class Materials
----@field MoonSurface MaterialType
--- Per instance: highlandColor and mariaColor.
-MaterialType {
-    name     = "MoonSurface",
-    shader   = { "wvp", "material/moon" },
-    state    = { blend = BlendMode.Disabled },
-    defaults = { heightMult = 0.03, enableAtmosphere = 0.0 },
-    textures = {
-        surface = { sampler = Samplers.LinearMipClamp }, -- set per moon
-    },
 }
 
 ---@class Materials

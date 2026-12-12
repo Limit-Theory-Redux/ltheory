@@ -1,5 +1,5 @@
 -- A cube generated a step at a time over frames (`TexGen.CubeJob`, as a load or New Game generates
--- a body's surface) is the cube generated at once (`TexGen.Cube`): generates a moon surface both
+-- a body's surface) is the cube generated at once (`TexGen.Cube`): generates a body's surface both
 -- ways, the stepped one in tiny steps across real frames (each step closes its face pass and the
 -- next opens it again, the frames' own passes in between), and compares every face texel for
 -- texel, and a level of the mip chain. Then the same for a mesh's ambient occlusion bake
@@ -29,13 +29,13 @@ local function aoMesh()
 end
 
 local function options()
-    local shader = Cache.Shader('fullscreen_ndc', 'gen/moon')
+    local shader = Cache.Shader('fullscreen_ndc', 'gen/planet')
     return {
         label  = 'TexGenJobTest',
         shader = shader,
         size   = SIZE,
         format = TexFormat.RGBA16F,
-        params = GenUtil.buildParams(shader, { seed = 0.37, craterDensity = 0.6, mariaAmount = 0.4 }),
+        params = GenUtil.buildParams(shader, { seed = 0.37, craters = 0.6, maria = 0.4 }),
         mips   = true,
     }
 end

@@ -8,11 +8,8 @@ local function Billboard(u0, v0, u1, v1)
     return self
 end
 
--- Sphere from tessellated icosahedron
--- n = number of tessellation passes; default is 1
--- NOTE : Mesh size is exponential in n; should never need more than 5 or 6!
-local function IcoSphere(n, radius)
-    radius = radius or 1.0
+---The unit icosphere as a PolyMesh, tessellated `n` times.
+local function IcoSphereMesh(n)
     local p = (1.0 + sqrt(5)) / 2.0
     local self = PolyMesh()
         :addVertex(0, p, 1):addVertex(0, p, -1):addVertex(0, -p, 1):addVertex(0, -p, -1)
@@ -24,9 +21,55 @@ local function IcoSphere(n, radius)
         :addTri(4, 3, 10):addTri(4, 10, 8):addTri(8, 10, 6):addTri(0, 8, 6):addTri(0, 6, 7)
 
     for i = 1, n or 1 do self:tessellate() end
-    self:spherize()
+    return self:spherize()
+end
+
+-- Sphere from tessellated icosahedron
+-- n = number of tessellation passes; default is 1
+-- NOTE : Mesh size is exponential in n; should never need more than 5 or 6!
+local function IcoSphere(n, radius)
+    radius = radius or 1.0
+    local self = IcoSphereMesh(n)
     self:scale(radius, radius, radius)
     local mesh = self:getMesh()
+    mesh:computeNormals()
+    return mesh
+end
+
+-- A sphere stretched and pushed in and out by a few broad bumps: a small body its gravity never
+-- rounded. The same seed gives the same shape; `lumpy` (0..1) is how far from round it is. Its
+-- largest radius is 1.
+---@param n integer tessellation passes (as IcoSphere's)
+---@param seed integer
+---@param lumpy number
+---@return Mesh
+local function LumpySphere(n, seed, lumpy)
+    local rng = RNG.Create(seed)
+    -- Its axes: longest along x, as a captured rock's often is.
+    local ay, az = 1 - lumpy * rng:getUniformRange(0.4, 1.2), 1 - lumpy * rng:getUniformRange(0.8, 1.6)
+    local bumps = {}
+    for i = 1, 9 do
+        local x, y, z = rng:getUniformRange(-1, 1), rng:getUniformRange(-1, 1), rng:getUniformRange(-1, 1)
+        local l = math.max(1e-3, sqrt(x * x + y * y + z * z))
+        bumps[i] = {
+            x / l, y / l, z / l,
+            rng:getUniformRange(-1, 1) * (i <= 3 and 0.6 or 0.3), -- its height (a dent below 0)
+            rng:getUniformRange(3, 9),                             -- its sharpness
+        }
+    end
+    local poly = IcoSphereMesh(n)
+    local maxR = 0
+    for i = 1, poly:getVertexCount() do
+        local v = poly:getVertex(i - 1)
+        local r = 1
+        for _, b in ipairs(bumps) do
+            r = r + lumpy * b[4] * math.exp(-b[5] * (1 - (v.x * b[1] + v.y * b[2] + v.z * b[3])))
+        end
+        v.x, v.y, v.z = v.x * r, v.y * r * ay, v.z * r * az
+        maxR = math.max(maxR, sqrt(v.x * v.x + v.y * v.y + v.z * v.z))
+    end
+    poly:scale(1 / maxR, 1 / maxR, 1 / maxR)
+    local mesh = poly:getMesh()
     mesh:computeNormals()
     return mesh
 end
@@ -66,5 +109,6 @@ end
 return {
     Billboard = Billboard,
     IcoSphere = IcoSphere,
+    LumpySphere = LumpySphere,
     Ring = Ring
 }

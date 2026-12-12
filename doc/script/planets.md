@@ -1,6 +1,6 @@
-# Planets: types, bodies and looks
+# Planets and moons: types, bodies and looks
 
-A planet's type, its body and its look all come from the rulesets (`script/Config/Gen/Rulesets`),
+A planet's or a moon's type, its body and its look all come from the rulesets (`script/Config/Gen/Rulesets`),
 drawn by `RuleEvaluator` with the planet's generation context. No code path picks a type or a
 colour, so a ruleset alone can retune a type or add one.
 
@@ -87,6 +87,35 @@ The look lives on the planet (`CelestialComponents.Gen.Planet`). `SolarSystemVis
 it and writes it into the materials (`PlanetMaterials.planet`); the map's planetshine reads its
 albedo (`PlanetLook.albedo`).
 
+## Moons
+
+Moons are drawn as planets are, with looks of their own. Their types (`Enums.Gen.MoonTypes`):
+
+| Type | What it is |
+|---|---|
+| Rocky | grey and cratered, dark basalt basins (maria), bright ray craters |
+| Icy | a bright crust of ice crossed by cracks, few craters |
+| Volcanic | sulphur plains and glowing vents: its giant's tides heat it |
+| Hazy | an orange haze hides its surface |
+| Captured | a small, dark, lumpy rock its planet caught |
+
+The ruleset's `moons.aspects.type` rule chooses the type by its planet's (a `PlanetType`
+condition):
+- giants hold icy, volcanic and hazy moons;
+- small worlds hold rocky ones;
+- any planet may have caught a small rock.
+
+Each type's body is `moons.bodies[type]`, else the shared `Config/Gen/Rulesets/Shared/MoonBodies`:
+- its `size` (by its planet's, `planetSize`), `density` and `atmosphere`;
+- its look, a planet's look values plus three of its own:
+  - `maria`: broad, smooth basins of dark basalt, which hold only small, young craters;
+  - `rays`: bright streaks round young craters;
+  - `lumpy`: how far its shape is from a sphere.
+
+A lumpy moon's mesh is its own (`Primitive.LumpySphere`, by its seed): stretched and pushed in and
+out by a few broad bumps, and it collides with its convex hull. `Config/UI/PlanetTypes` holds the
+moon types' names and colours on the maps as well.
+
 ## The surface: baked once, shaded per pixel
 
 `gen/planet` bakes the surface into the planet's cube map once, when the planet is drawn. Each
@@ -99,7 +128,8 @@ texel holds:
 - **y**: the terrain's variation, a giant's storms (a great spot and small ovals), or the deck's
   finer swirl.
 - **z**: the cloud field: weather systems times their billows, more cloud at the equator and the
-  sixtieth parallels, less at the thirtieth. For giants, the streaks along the flow.
+  sixtieth parallels, less at the thirtieth. For giants, the streaks along the flow. For a body
+  with ray craters (and so no clouds), the rays.
 - **w**: crack lines (an icy crust's cracks, a lava world's rifts).
 
 `material/planet` shades it each frame:
@@ -110,6 +140,8 @@ texel holds:
 - The sea darkens with depth (light absorbed on its way down and up) and shows the sun's glint.
 - Polar caps reach further over high ground, and over the sea as well.
 - Lava glows on the night side too.
+- An airless body's regolith scatters the light back toward the star (Lommel-Seeliger): its disk
+  is lit evenly to the limb, and brighter still opposite the star (the opposition surge).
 - The clouds drift along the latitudes, in two layers at their own speeds, and shade the ground
   beneath them.
 - A giant's bands each drift their own way.
@@ -120,12 +152,13 @@ texel holds:
 
 - `Gen/PlanetTypesTest` checks:
   - every ruleset against `RulesetValidator`;
-  - that every type appears across many standard systems, each where its rules put it, with
-    bodies that fit their type and looks within their bounds;
-  - that a seed gives the same planets and looks twice.
+  - that every planet and moon type appears across many standard systems, each where its rules
+    put it, with bodies that fit their type and looks within their bounds;
+  - that a seed gives the same planets, moons and looks twice.
 - `Testbeds/PlanetGallery` draws:
   - every type side by side;
   - one type at six seeds;
-  - one close up.
+  - one close up;
+  - every moon type at two seeds, and each close up.
 
   `LTHEORY_PLANET_TOUR=<dir>` saves all of them.

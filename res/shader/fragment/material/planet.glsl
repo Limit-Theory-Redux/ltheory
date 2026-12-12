@@ -41,6 +41,7 @@ layout(std140) uniform MaterialParams {
   float bands;       // belts round a giant
   float storms;
   float cracks;      // crack lines across an icy crust
+  float rays;        // bright streaks round young craters (in the map's cloud channel: no clouds with them)
 };
 
 // The sunlight left past the planet's ring: the ray from this point toward the
@@ -140,7 +141,9 @@ void main() {
         float floorH = ocean > 0.0 ? 0.5 : 0.0;
         vec2 grad = vec2(max(h1, floorH) - max(h, floorH), max(h2, floorH) - max(h, floorH)) / e;
         float k = 0.012 * relief * heightMult;
-        vec3 nb = normalize(n0 - k * (grad.x * t1 + grad.y * t2));
+        // About the mesh's own normal: a lumpy body's shape turns the light as well.
+        vec3 nLocal = normalize(toLocal * N);
+        vec3 nb = normalize(nLocal - k * (grad.x * t1 + grad.y * t2));
         Nb = normalize(mat3(mWorldIT) * nb);
         float slope = length(grad) * 0.004;
 
@@ -152,6 +155,8 @@ void main() {
         ground *= 0.82 + 0.36 * v;
         // Cracks across an icy crust: darker, reddish lines.
         ground = mix(ground, colorLow * vec3(0.55, 0.42, 0.32), cracks * map.w);
+        // Ray streaks: fresh, bright ejecta over everything round young craters.
+        if (rays > 0.0) ground = mix(ground, colorPeak * 1.8, saturate(rays * map.z * 1.5));
 
         // The sea: deeper, darker (light absorbed on its way down and up), paler over the shelves.
         vec3 shallow = mix(oceanColor * 3.0, colorLow, 0.25);
@@ -171,7 +176,9 @@ void main() {
         if (lava > 0.0) {
             float pool = 1.0 - smoothstep(lava * 0.2, lava * 0.2 + 0.04, land);
             float rift = map.w;
-            float glow = max(pool * (0.4 + 0.6 * v), rift * 0.8) * smoothstep(0.25, 0.75, v + 0.3 * rift);
+            // Rifts across the crust where much of it is molten; scattered vents where little is.
+            float glow = max(pool * (0.4 + 0.6 * v), rift * 0.8 * smoothstep(0.15, 0.35, lava))
+                * smoothstep(0.25, 0.75, v + 0.3 * rift);
             emission = lavaColor * glow * 0.7;
             albedo *= 1.0 - 0.7 * max(pool, rift);
         }
@@ -199,7 +206,22 @@ void main() {
 
     // Lit: the terrain's slope against the star, softened at the terminator by the air.
     float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, NL);
-    float lit = max(0.0, dot(Nb, L)) * terminator;
+    float mu0 = max(0.0, dot(Nb, L));
+    float lit = mu0 * terminator;
+    // An airless body's regolith scatters light back toward the star (Lommel-Seeliger): its disk
+    // lit evenly to the limb, not darkened as a smooth sphere's, and brighter still when the star
+    // is behind the eye (the opposition surge).
+    float regolith = 1.0 - smoothstep(0.0, 0.1, air);
+    if (regolith > 0.0) {
+        float mu = max(0.0, dot(Nb, -V));
+        float ls = 2.0 * mu0 / (mu0 + mu + 1e-4);
+        float phase = acos(clamp(dot(L, -V), -1.0, 1.0));
+        float surge = 1.0 + 0.25 * exp(-phase / 0.08);
+        // Dark regolith scatters once (Lommel-Seeliger); bright ice many times, nearer Lambert.
+        float bright = dot(albedo, vec3(0.3, 0.59, 0.11));
+        float single = 0.75 * (1.0 - smoothstep(0.1, 0.5, bright));
+        lit = mix(lit, mix(mu0, ls, single) * surge * terminator, regolith);
+    }
     float ringT = ringTransmittance(pos - origin, L);
     vec3 sun = vec3(kExposure) * ringT * nebulaLightTint(L, spaceLightTint);
     vec3 color = albedo * lit * shadow * sun;
@@ -217,7 +239,7 @@ void main() {
 
     // The nebula's light from the sky round this point: what lights the night side, faintly, in
     // the nebula's colour (broad: a blurred mip, so none of the nebula's structure maps onto it).
-    vec3 skyLight = linear(textureLod(irMap, N, 8.0).xyz);
+    vec3 skyLight = linear(textureLod(irMap, N, 10.0).xyz);
     color += mix(albedo, cloudColor, cover) * skyLight * 0.4;
     // Lava glows on the night side as well, through its clouds.
     color += emission * (1.0 - 0.7 * cover);

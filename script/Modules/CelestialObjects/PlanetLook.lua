@@ -1,10 +1,12 @@
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenUtil = require("Shared.Generation.Meshes.GenUtil")
 local PlanetBodies = require("Config.Gen.Rulesets.Shared.PlanetBodies")
+local MoonBodies = require("Config.Gen.Rulesets.Shared.MoonBodies")
 
---- A planet's look: drawn from its type's look rules (`planets.bodies[type].look`, see
---- `Config/Gen/Rulesets/Shared/PlanetBodies`) when the planet is generated, baked into its surface
---- cube map (`gen/planet`) and written into its materials (`PlanetMaterials.planet`) when it is drawn.
+--- A planet's or a moon's look: drawn from its type's look rules (`planets.bodies[type].look`, see
+--- `Config/Gen/Rulesets/Shared/PlanetBodies`; `moons.bodies`, `MoonBodies`) when the body is generated,
+--- baked into its surface cube map (`gen/planet`) and written into its materials
+--- (`PlanetMaterials.planet`) when it is drawn.
 --- Design: doc/script/planets.md
 local PlanetLook = {}
 
@@ -14,7 +16,7 @@ local KEYS = {
     { "ice", "number" }, { "cracks", "number" }, { "lava", "number" }, { "lavaColor", "color" },
     { "clouds", "number" }, { "cloudColor", "color" }, { "air", "number" }, { "sky", "color" },
     { "haze", "number" }, { "relief", "number" }, { "craters", "number" }, { "bands", "number" },
-    { "storms", "number" },
+    { "storms", "number" }, { "maria", "number" }, { "rays", "number" }, { "lumpy", "number" },
 }
 PlanetLook.KEYS = KEYS
 
@@ -29,6 +31,16 @@ PlanetLook.Styles = Styles
 function PlanetLook.body(cfg, planetType)
     local bodies = cfg and cfg.planets and cfg.planets.bodies or PlanetBodies
     return bodies[planetType] or PlanetBodies[planetType] or PlanetBodies[Enums.Gen.PlanetTypes.Rocky]
+end
+
+---The body rules of a moon type: the ruleset's `moons.bodies`, else the shared ones
+---(`Config/Gen/Rulesets/Shared/MoonBodies`); a type neither knows is drawn as a rocky moon.
+---@param cfg Ruleset|nil
+---@param moonType string
+---@return table
+function PlanetLook.moonBody(cfg, moonType)
+    local bodies = cfg and cfg.moons and cfg.moons.bodies or MoonBodies
+    return bodies[moonType] or MoonBodies[moonType] or MoonBodies[Enums.Gen.MoonTypes.Rocky]
 end
 
 ---A colour from a rule's result: { r, g, b }, or a weighted entry's `{ low = { r, g, b } }`.
@@ -77,7 +89,8 @@ function PlanetLook.withoutAir(look)
     return look
 end
 
----The surface's cube map (`gen/planet`): height, variation, cloud field and crack lines.
+---The surface's cube map (`gen/planet`): height, variation, cloud field (or ray streaks) and crack
+---lines.
 ---@param look PlanetLookValues
 ---@param res integer|nil face size (default `Config.game.planetTexRes`, else 1024)
 ---@return TexCube
@@ -86,6 +99,7 @@ function PlanetLook.bake(look, res)
     return GenUtil.ShaderToTexCube(res, TexFormat.RGBA16F, 'gen/planet', {
         seed = look.seed, style = look.style, craters = look.craters, bands = look.bands,
         storms = look.storms, ocean = look.ocean, cracks = math.max(look.cracks, look.lava),
+        maria = look.maria or 0, rays = look.rays or 0,
     })
 end
 
@@ -95,6 +109,8 @@ end
 ---@return Vec3f
 function PlanetLook.albedo(look)
     local ground = (look.low + look.high) * 0.5
+    local maria = Math.Saturate((look.maria or 0) * 0.5)
+    ground = ground * (1 - maria) + look.low * maria
     if look.style ~= Styles.Terrain then ground = (look.low + look.high + look.peak) * (1 / 3) end
     local sea = Math.Saturate(look.ocean)
     local c = ground * (1 - sea) + look.oceanColor * sea

@@ -7,7 +7,7 @@
 1. [Zones and gravity wells](zones.md)
 1. [Travel and weather](travel-and-weather.md)
 1. [Orbits](orbits.md)
-1. [Planets: types, bodies and looks](planets.md)
+1. [Planets and moons: types, bodies and looks](planets.md)
 1. [Galaxy: star systems, links and clusters](galaxy.md)
 1. [History: a universe's past, and its present](history.md)
 1. [Strategy: the live history](strategy.md)

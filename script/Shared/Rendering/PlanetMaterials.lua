@@ -1,13 +1,13 @@
 --- Parameters of the celestial body materials (`PlanetSurface`, `PlanetAtmosphere`,
---- `PlanetRing`, `MoonSurface`), written once into their `MaterialParams`.
+--- `PlanetRing`), written once into their `MaterialParams`.
 --- The values used to come from the entity's gen component and rigid body
 --- through per-instance shader variables every frame.
 local PlanetMaterials = {}
 
---- A planet and its atmosphere.
+--- A planet or a moon, and its atmosphere.
 ---@param matPlanet Material a `PlanetSurface` instance
 ---@param matAtmo Material|nil a `PlanetAtmosphere` instance
----@param look PlanetLookValues the planet's look (`PlanetLook.draw`)
+---@param look PlanetLookValues the body's look (`PlanetLook.draw`)
 --- The radii come from the draw's scale (`drawScale`), so they follow the body
 --- when it is rescaled after creation (Benchmark scales its planet to Earth size).
 function PlanetMaterials.planet(matPlanet, matAtmo, look)
@@ -17,6 +17,7 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.ocean, p.ice, p.cracks, p.lava, p.clouds = look.ocean, look.ice, look.cracks, look.lava, look.clouds
     p.air, p.haze, p.relief = look.air, look.haze, look.relief
     p.style, p.bands, p.storms = look.style, look.bands, look.storms
+    p.rays = look.rays or 0
     p.atmoScale = look.atmoScale
     matPlanet:commit()
 
@@ -40,16 +41,6 @@ function PlanetMaterials.planetRing(matPlanet, normal, innerRadius, outerRadius,
     p.ringOuter = outerRadius
     p.ringSeed = seed
     matPlanet:commit()
-end
-
---- A moon.
----@param matMoon Material a `MoonSurface` instance
----@param gen table `highlandColor`, `mariaColor` (the moon's gen options)
-function PlanetMaterials.moon(matMoon, gen)
-    local p = matMoon:params()
-    p.highlandColor = gen.highlandColor
-    p.mariaColor = gen.mariaColor
-    matMoon:commit()
 end
 
 --- The procedural band of a planetary ring.
