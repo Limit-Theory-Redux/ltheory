@@ -42,6 +42,11 @@ LaneScene.APPROACH_SECONDS = 2.5
 local LANE_SPEED = 2000
 -- The renderer's settings the lane turns off while it runs.
 local LANE_OFF = { "godRays", "starShadows" }
+-- The lane's violet fill (`light`), from behind the eye: the light the space fog and the gas scatter.
+local FILL = { 1.6, 1.3, 2.6 }
+-- The lane's key light (`light`), near white, from above, one side and a little ahead: one side of
+-- the hull lit and the other in shade, so its form reads and its paint shows its own colours.
+local KEY = { 2.0, 1.95, 1.85 }
 -- The gas the ship flies through in the lane (the space fog's clouds, `RenderCoreSystem:setNebulaBlobs`):
 -- how many blobs, how far ahead and behind they run and how far out from the lane (ship radii), their
 -- size, and how dense.
@@ -49,6 +54,10 @@ local GAS = { count = 12, ahead = 160, behind = 30, out = { 4, 20 }, size = { 6,
 -- The space haze in the lane (`RenderCoreSystem.spaceHazeOverride`): thin, there is no system's dust
 -- round it; the gas's glow scales with it.
 local LANE_HAZE = 0.4
+-- The scene's share of the sky's light in the lane (`RenderCoreSystem:setAmbientScale`): its sky
+-- glows all round, and at a system's share it lit every face of the hull alike; the hull is lit by
+-- the lane's lights instead. Eased in over the entry, out over the plunge.
+local LANE_AMBIENT = { diffuse = 0.25, reflection = 0.5 }
 -- The light the gas glows in (the scene's star light): the throat's, kept moderate.
 local GAS_LIGHT = { 0.9, 1.0, 1.3 }
 -- The gas's colours: the travel drive's (include/travel_palette), deep and hot.
@@ -154,12 +163,12 @@ function LaneScene:begin(ship, job, keep)
     self:setDrawn(keep)
     RenderCoreSystem.spaceHazeOverride = LANE_HAZE
     RenderCoreSystem:setDustFields({})
-    -- The lane's lights (`light` sets them every frame): the fill from behind, the throat's.
+    -- The lane's lights (`light` sets them every frame): the fill from behind, the throat's, the key.
     self.starDir = Vec3f(0, 0, 0)
-    self.lights = {
-        { dir = Vec3f(0, 0, 0), color = Vec3f(1.6, 1.3, 2.6), occluders = {}, distance = 1e12, radius = 1e9 },
-        { dir = Vec3f(0, 0, 0), color = Vec3f(0, 0, 0), occluders = {}, distance = 1e12, radius = 1e9 },
-    }
+    local function lane(r, g, b)
+        return { dir = Vec3f(0, 0, 0), color = Vec3f(r, g, b), occluders = {}, distance = 1e12, radius = 1e9 }
+    end
+    self.lights = { lane(FILL[1], FILL[2], FILL[3]), lane(0, 0, 0), lane(KEY[1], KEY[2], KEY[3]) }
     -- No light shafts or star shadows in the lane: there is no system round it (and the
     -- frames it saves go to building the next one).
     self.settings = {}
@@ -176,6 +185,7 @@ function LaneScene:begin(ship, job, keep)
     self.approachAt = nil
     -- A lens set already (photo mode's) is left alone.
     self.ownFov = CameraManager.fovOverride == nil
+    self:ambient(0)
     self:light()
     GameState.lane = self
     Log.Info("Lane: the ship enters the lane")
@@ -312,7 +322,17 @@ function LaneScene:restoreScene()
     RenderCoreSystem:setOnly(nil)
     RenderCoreSystem:setNebulaBlobs({})
     RenderCoreSystem.spaceHazeOverride = nil
+    RenderCoreSystem:setAmbientScale(nil, nil)
     self:restoreSettings()
+end
+
+---The scene's share of the sky's light, `share` of the way from a system's to the lane's
+---(`LANE_AMBIENT`): 0 at its start and end, 1 through the crossing.
+---@param share number 0..1
+function LaneScene:ambient(share)
+    local scale = Config.render.spaceLight.ambientScale
+    RenderCoreSystem:setAmbientScale(scale.diffuse + (LANE_AMBIENT.diffuse - scale.diffuse) * share,
+        scale.reflection + (LANE_AMBIENT.reflection - scale.reflection) * share)
 end
 
 ---The way the throat lies from the eye: along the lane, or through the portal round the arrival gate's
@@ -428,6 +448,7 @@ function LaneScene:update(dt, entry, leave)
     -- The haze eases over to the system's own as the lane's gas thins out in the plunge.
     local own = tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
     RenderCoreSystem.spaceHazeOverride = own + (LANE_HAZE - own) * self:gasLeft()
+    self:ambient(math.min(1, entry) * self:gasLeft())
     self:light()
     -- The gas streams past faster as the ship closes in and plunges.
     self:moveGas(dt, (6 + 10 * self.progress) * (0.2 + 0.8 * math.min(1, entry)) * (1 + 3 * leave))
@@ -535,6 +556,14 @@ function LaneScene:light()
     local strength = 3 + 4 * self.progress + 6 * self.leave
     front.dir.x, front.dir.y, front.dir.z = -a.x, -a.y, -a.z
     front.color.x, front.color.y, front.color.z = 0.85 * strength, 0.95 * strength, 1.25 * strength
+    -- The key, travelling down, to the ship's left and back along the lane (from above, the right and
+    -- a little ahead). Right is the lane's axis across its up.
+    local rx, ry, rz = a.y * u.z - a.z * u.y, a.z * u.x - a.x * u.z, a.x * u.y - a.y * u.x
+    local kx, ky, kz = -0.7 * u.x - 0.55 * rx - 0.3 * a.x, -0.7 * u.y - 0.55 * ry - 0.3 * a.y,
+        -0.7 * u.z - 0.55 * rz - 0.3 * a.z
+    local kl = math.max(math.sqrt(kx * kx + ky * ky + kz * kz), 1e-6)
+    local key = self.lights[3]
+    key.dir.x, key.dir.y, key.dir.z = kx / kl, ky / kl, kz / kl
     RenderCoreSystem:setDirectionalLights(self.lights)
 end
 
