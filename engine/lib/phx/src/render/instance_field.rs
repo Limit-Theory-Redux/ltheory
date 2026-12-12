@@ -12,6 +12,13 @@
 //! expressions in the same order as the Lua loop, so the LOD choices are
 //! bit-identical to it.
 //!
+//! LOD switches cross-fade (`setLodBlend`): an asteroid just above a level's
+//! threshold, within the blend band, is listed in that level and in the next
+//! coarser one, each with a fade code in its index's top 8 bits (`FADE_SHIFT`;
+//! the index keeps the low 24). The shader (`wvp_instanced_asteroid`) keeps
+//! complementary shares of the pixels by a still dither, so each pixel comes
+//! from one of the two meshes and the switch is a soft one, without state.
+//!
 //! Threading: the chunks may be split over a small rayon pool. Workers only
 //! fill their own per-chunk lists; the calling thread joins them and merges
 //! in chunk order, applying the draw cap in that order, so the output is
@@ -36,6 +43,13 @@ const LOD_PX_MIN_SQ: [f64; LOD_COUNT] = [1024.0, 256.0, 64.0, 16.0, 4.0, 1.0, 0.
 /// behind the camera are skipped.
 const CONE_COS_MIN: f64 = -0.3;
 
+/// Bit position of the fade code in a listed index (`setLodBlend`): codes 1..127
+/// keep the pixels whose dither is under code / 128 (the finer level coming
+/// in), 129..255 those at or over (code - 128) / 128 (the coarser going out).
+pub const FADE_SHIFT: u32 = 24;
+/// The asteroid index bits of a listed index.
+pub const INDEX_MASK: u32 = (1 << FADE_SHIFT) - 1;
+
 /// Default minimum field size to split over workers.
 const DEFAULT_PARALLEL_MIN: usize = 20_000;
 
@@ -49,6 +63,11 @@ struct CullParams {
     px_per_unit_sq: f64,
     render_dist_sq: f64,
     lod_count: usize,
+    /// Squared-size factor of the LOD cross-fade band (1: none).
+    lod_blend: f64,
+    /// Bit `l`: levels `l` and `l + 1` have different meshes (only then is a
+    /// switch between them cross-faded).
+    blend_mask: u32,
 }
 
 /// One chunk's survivors, in iteration order: asteroid index and LOD.
@@ -132,8 +151,24 @@ impl FieldData {
                 li += 1;
             }
             if dist_sq * LOD_PX_MIN_SQ[li] <= s2ppu && li < p.lod_count {
-                out.index.push(i);
-                out.lod.push(li as u8);
+                // Just above its level's threshold: both levels, cross-faded.
+                let edge = dist_sq * LOD_PX_MIN_SQ[li];
+                if p.lod_blend > 1.0
+                    && li + 1 < p.lod_count
+                    && p.blend_mask >> li & 1 != 0
+                    && s2ppu < edge * p.lod_blend
+                    && out.index.len() + 1 < limit
+                {
+                    let share = (s2ppu / edge - 1.0) / (p.lod_blend - 1.0);
+                    let code = ((share * 128.0) as u32).clamp(1, 127);
+                    out.index.push(i | code << FADE_SHIFT);
+                    out.lod.push(li as u8);
+                    out.index.push(i | (128 + code) << FADE_SHIFT);
+                    out.lod.push((li + 1) as u8);
+                } else {
+                    out.index.push(i);
+                    out.lod.push(li as u8);
+                }
             }
         }
     }
@@ -170,6 +205,8 @@ pub struct InstanceField {
     /// LODs in order of first appearance in the merged stream.
     lod_order: Vec<u8>,
     lod_count: usize,
+    lod_blend: f64,
+    blend_mask: u32,
     workers: usize,
     parallel_min: usize,
 }
@@ -184,6 +221,10 @@ impl InstanceField {
     ) -> Self {
         let n = scales.len();
         assert!(pos.len() >= n * 3, "InstanceField: pos too short");
+        assert!(
+            n <= INDEX_MASK as usize + 1,
+            "InstanceField: too many instances for the fade code"
+        );
         assert!(!chunk_offsets.is_empty(), "InstanceField: no chunk offsets");
         let chunks = chunk_offsets.len() - 1;
         assert!(
@@ -221,6 +262,8 @@ impl InstanceField {
             lists: Default::default(),
             lod_order: Vec::new(),
             lod_count: LOD_COUNT,
+            lod_blend: 1.0,
+            blend_mask: 0,
             workers: 0,
             parallel_min: DEFAULT_PARALLEL_MIN,
         }
@@ -251,6 +294,8 @@ impl InstanceField {
             px_per_unit_sq,
             render_dist_sq,
             lod_count: self.lod_count,
+            lod_blend: self.lod_blend,
+            blend_mask: self.blend_mask,
         };
         for &s in spawned {
             if let Some(f) = self.spawned.get_mut(s as usize) {
@@ -344,6 +389,16 @@ impl InstanceField {
     /// higher level are skipped.
     pub fn set_lod_count(&mut self, count: u32) {
         self.lod_count = (count as usize).min(LOD_COUNT);
+    }
+
+    /// LOD switches cross-fade over a band of `px_factor` times the level's
+    /// threshold in pixels (1 or less: none; see the module docs), those whose
+    /// bit is set in `mask` (bit `l`: levels `l` and `l + 1` have different
+    /// meshes).
+    pub fn set_lod_blend(&mut self, px_factor: f32, mask: u32) {
+        let f = px_factor.max(1.0) as f64;
+        self.lod_blend = f * f;
+        self.blend_mask = mask;
     }
 
     /// 0-based indices of asteroids that are real entities and are not drawn
@@ -608,6 +663,40 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn lod_switches_cross_fade_with_complementary_codes() {
+        let (mut f, _, _) = make_belt(4000, 9);
+        f.set_lod_blend(1.25, u32::MAX);
+        let eye = [2.0e5, 0.0, 0.0];
+        let fwd = [0.0, 0.0, 1.0];
+        let n = f.cull_field(eye, fwd, [0.0; 3], ppu(), 1.0e14, 1_000_000, &[]);
+        assert!(n > 0);
+        // Every faded entry has its partner one level coarser, the two shares adding to one.
+        let mut faded = 0;
+        for l in 0..LOD_COUNT - 1 {
+            for &v in f.indices(l) {
+                // The finer level's entry, coming in (an entry over 128 is a partner going out).
+                let code = v >> FADE_SHIFT;
+                if code == 0 || code >= 128 {
+                    continue;
+                }
+                faded += 1;
+                let partner = (v & INDEX_MASK) | (128 + code) << FADE_SHIFT;
+                assert!(f.indices(l + 1).contains(&partner));
+            }
+        }
+        assert!(faded > 0);
+        // Without the band the same rocks are listed once each.
+        let mut listed = f.indices(0).len();
+        for l in 1..LOD_COUNT {
+            listed += f.indices(l).len();
+        }
+        f.set_lod_blend(1.0, u32::MAX);
+        let m = f.cull_field(eye, fwd, [0.0; 3], ppu(), 1.0e14, 1_000_000, &[]);
+        assert_eq!(m + faded, listed);
+        assert!((0..LOD_COUNT).all(|l| f.indices(l).iter().all(|&v| v >> FADE_SHIFT == 0)));
     }
 
     #[test]

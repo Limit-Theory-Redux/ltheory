@@ -6,7 +6,10 @@
    AsteroidSpinSystem gives it once it is an entity (spinClock wraps at a cycle
    every period divides). texel 0's w is its tint jitter (-1..1), texel 1's w
    its ore (AsteroidOre look index + 1, 0 none), texel 2's w its richness. The
-   draw's variant surface (`surfA..C`) goes on to the fragment stage.
+   draw's variant surface (`surfA..C`) goes on to the fragment stage. The index's
+   top 8 bits are a level-of-detail cross-fade code (InstanceField::FADE_SHIFT),
+   passed on as `vertFade`: > 0 keep the pixels whose dither is under it, < 0
+   those at or over its magnitude, 0 all.
 ----------------------------------------------------------------------------- */
 
 #include vertex
@@ -27,10 +30,13 @@ out vec4 vSurfA;
 out vec4 vSurfB;
 out vec4 vSurfC;
 out vec4 vVeinXform;
+flat out float vertFade;
 
 void main() {
   VS_BEGIN
-  int t = int(instanceIndex) * 5;
+  uint code = instanceIndex >> 24u;
+  vertFade = code == 0u ? 0.0 : (code < 128u ? float(code) / 128.0 : -float(code - 128u) / 128.0);
+  int t = int(instanceIndex & 0xFFFFFFu) * 5;
   int W = textureSize(instanceDataTex, 0).x;
   ivec2 base = ivec2(t % W, t / W);
   vec4 c0 = texelFetch(instanceDataTex, base, 0);
