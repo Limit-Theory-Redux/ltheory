@@ -66,6 +66,10 @@ MaterialType {
     },
 }
 
+-- What the hull's per-draw reads, resolved on its first draw (they load after the materials), so no
+-- draw goes through `require`.
+local Salvage, HullMaterials
+
 ---@class Materials
 ---@field ShipHull MaterialType
 -- A generated hull, procedural over the metal: plating, paint, accent stripes, lit windows and
@@ -100,7 +104,10 @@ MaterialType {
     -- ship's wear, its muzzles scorched; `HullMaterials.wearOf`).
     perDraw  = function(entity, user)
         ---@cast entity Entity
-        local Salvage = require("Modules.Salvage.Components")
+        if not Salvage then
+            Salvage = require("Modules.Salvage.Components")
+            HullMaterials = require("Shared.Helpers.HullMaterials")
+        end
         local burnt = entity:get(Salvage.Burnt)
         if burnt then
             user[0].x, user[0].y = 1, SimClock:now() - burnt:getSince()
@@ -113,7 +120,7 @@ MaterialType {
         else
             user[1].x, user[1].y, user[1].z = 0, 1e4, 0
         end
-        user[2].x, user[2].y, user[2].z, user[2].w = require("Shared.Helpers.HullMaterials").wearOf(entity)
+        user[2].x, user[2].y, user[2].z, user[2].w = HullMaterials.wearOf(entity)
     end,
 }
 

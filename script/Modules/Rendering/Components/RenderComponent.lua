@@ -5,6 +5,8 @@ local Component = require("Core.ECS.Component")
 ---@field material Material
 
 ---@class RenderComponent: Component
+---@field materialState table|nil what its material's `perDraw` keeps for this entity between draws,
+---made on its first draw (a hull's wear, `HullMaterials.wearOf`); goes with the entity
 ---@overload fun(self: RenderComponent, meshesOrRenderFn: MeshWithMaterial[]|function): RenderComponent subclass internal
 ---@overload fun(meshesOrRenderFn: MeshWithMaterial[]|function): RenderComponent subclass external
 local RenderComponent = Subclass("RenderComponent", Component, function(self, meshesOrRenderFn)

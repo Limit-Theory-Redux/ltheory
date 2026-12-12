@@ -120,65 +120,103 @@ local UPKEEP_OF = {
 -- Independents' (no faction) upkeep.
 local UPKEEP_INDEPENDENT = 0.35
 
--- The wear of each hull drawn so far, by entity id (`wearOf`); emptied when it grows large.
-local wears, wearCount = {}, 0
+-- The modules `wearOf` reads, resolved on its first call (not at load: they load after the
+-- materials), so no draw goes through `require`.
+local Rendering, CoreComponents, NameComponent, Constructs, Economy, Factions, FactionManager
+
+local function bindModules()
+    Rendering = require("Modules.Rendering.Components")
+    CoreComponents = require("Modules.Core.Components")
+    NameComponent = require("Modules.Core.Components.NameComponent")
+    Constructs = require("Modules.Constructs.Components")
+    Economy = require("Modules.Economy.Components")
+    Factions = require("Modules.Factions.Components")
+    FactionManager = require("Modules.Factions.Managers.FactionManager")
+end
+
+-- A Park-Miller step (exact in a double: 48271 x 2^31 is under 2^53) and the uniform 0..1 it gives.
+local function nextHash(h) return (h * 48271) % 2147483647 end
+local function uniform(h) return h / 2147483647 end
+
+---A hull's own wear, worked out once: from its name and its owner's faction kind.
+---@param entity Entity
+---@param weapon number 1 for a turret, else 0
+---@return table wear { age, upkeep, seed, weapon }
+local function hullWearOf(entity, weapon)
+    local named = entity:get(NameComponent)
+    local name = named and named:getName() or tostring(entity.id)
+    local h = 7
+    for i = 1, #name do h = (h * 31 + name:byte(i)) % 2147483647 end
+    h = nextHash(nextHash(h + 1))
+    -- Most hulls are some years old; a few new, a few very old.
+    local age = uniform(h) ^ 0.8
+    local faction = FactionManager:factionOf(entity)
+    if not faction then
+        local ownership = entity:get(Economy.Ownership)
+        faction = ownership and FactionManager:factionOf(ownership:getOwner())
+    end
+    local data = faction and faction:get(Factions.Faction)
+    local base = data and UPKEEP_OF[data:getType()] or UPKEEP_INDEPENDENT
+    h = nextHash(h)
+    local upkeep = math.max(0, math.min(1, base + (uniform(h) - 0.5) * 0.3))
+    h = nextHash(h)
+    return { age, upkeep, uniform(h) * 1000, weapon }
+end
 
 ---A hull's age and upkeep, for its wear (`Materials.ShipHull`'s `drawUser[2]`): from its name (the
 ---same hull always looks as old) and its owner's faction kind (how well it is kept up), each
 ---varied a little per hull. Nothing of it is saved: a loaded game's hulls look as old as before.
+---Kept on its render component (`materialState`), so it goes with the entity. A turret's is its
+---ship's (by reference: a ship's set later reaches its guns), taken again only if its ship changes;
+---a turret on no ship has its own.
 ---@param entity Entity
 ---@return number age 0 new .. 1 as old as hulls get
 ---@return number upkeep 0 neglected .. 1 kept spotless
 ---@return number seed 0 .. 1000: where its patches and chips lie
----@return number weapon 1 for a turret (worn as the ship it sits on, its muzzles scorched), else 0
+---@return number weapon 1 for a turret (its muzzles scorched), else 0
 function HullMaterials.wearOf(entity)
-    local wear = wears[entity.id]
-    if wear then return wear[1], wear[2], wear[3], wear[4] end
-    -- A turret: its ship's (not kept: the ship's may be set later); one on no ship, its own.
-    local Constructs = require("Modules.Constructs.Components")
-    local weapon = entity:get(Constructs.Turret) and 1 or 0
-    if weapon == 1 then
-        local CoreComponents = require("Modules.Core.Components")
-        local Registry = require("Core.ECS.Registry")
+    if not Rendering then bindModules() end
+    local render = entity:get(Rendering.Render)
+    local state = render and render.materialState
+    if state then
+        if not state.ship then return state[1], state[2], state[3], state[4] end
         local parent = entity:get(CoreComponents.Parent)
-        local ship = parent and Registry:alive(parent:getParent())
-        if ship and ship ~= entity then
-            local age, upkeep, seed = HullMaterials.wearOf(ship)
-            return age, upkeep, (seed + 17.3) % 1000, 1
+        if parent and parent:getParent() == state.ship then
+            local of = state.of
+            return of[1], of[2], (of[3] + 17.3) % 1000, 1
         end
     end
-    local NameComponent = require("Modules.Core.Components.NameComponent")
-    local named = entity:get(NameComponent)
-    local name = named and named:getName() or tostring(entity.id)
-    local hash = 7
-    for i = 1, #name do hash = (hash * 31 + name:byte(i)) % 2147483647 end
-    local rng = RNG.Create(hash)
-    -- Most hulls are some years old; a few new, a few very old.
-    local age = rng:getUniform() ^ 0.8
-    local FactionManager = require("Modules.Factions.Managers.FactionManager")
-    local faction = FactionManager:factionOf(entity)
-    if not faction then
-        local Economy = require("Modules.Economy.Components")
-        local ownership = entity:get(Economy.Ownership)
-        faction = ownership and FactionManager:factionOf(ownership:getOwner())
+    -- Its first draw, or a turret moved to another ship.
+    if entity:get(Constructs.Turret) then
+        local parent = entity:get(CoreComponents.Parent)
+        local ship = parent and parent:getParent()
+        local shipRender = ship and ship ~= entity and ship:get(Rendering.Render)
+        if shipRender then
+            HullMaterials.wearOf(ship)
+            local of = shipRender.materialState
+            if of then
+                if render then render.materialState = { ship = ship, of = of } end
+                return of[1], of[2], (of[3] + 17.3) % 1000, 1
+            end
+        end
+        state = hullWearOf(entity, 1)
+    else
+        state = hullWearOf(entity, 0)
     end
-    local Factions = require("Modules.Factions.Components")
-    local data = faction and faction:get(Factions.Faction)
-    local base = data and UPKEEP_OF[data:getType()] or UPKEEP_INDEPENDENT
-    local upkeep = math.max(0, math.min(1, base + rng:getUniformRange(-0.15, 0.15)))
-    wear = { age, upkeep, rng:getUniformRange(0, 1000), weapon }
-    if wearCount > 4096 then wears, wearCount = {}, 0 end
-    wears[entity.id], wearCount = wear, wearCount + 1
-    return wear[1], wear[2], wear[3], wear[4]
+    if render then render.materialState = state end
+    return state[1], state[2], state[3], state[4]
 end
 
----Sets a hull's age and upkeep (a testbed's, or a hull just repaired), its seed kept.
+---Sets a hull's age and upkeep (a testbed's, or a hull just repaired), its seed kept; its turrets
+---follow it.
 ---@param entity Entity
 ---@param age number 0..1
 ---@param upkeep number 0..1
 function HullMaterials.setWear(entity, age, upkeep)
-    local _, _, seed, weapon = HullMaterials.wearOf(entity)
-    wears[entity.id] = { age, upkeep, seed, weapon }
+    HullMaterials.wearOf(entity)
+    local render = entity:get(Rendering.Render)
+    local state = render and render.materialState
+    if state and not state.ship then state[1], state[2] = age, upkeep end
 end
 
 return HullMaterials

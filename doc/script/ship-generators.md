@@ -100,7 +100,9 @@ the Crystalline, mottle for the Alien.
 
 Every hull has an age and an upkeep (`HullMaterials.wearOf`, per draw in `drawUser[2]`), from its
 name (the same hull always looks as old) and its owner's faction kind (the Empire keeps its hulls
-up, Marauders hardly at all; independents poorly). Nothing of it is saved. The years left unmended
+up, Marauders hardly at all; independents poorly). Nothing of it is saved: it is worked out on a
+hull's first draw (plain arithmetic on its name's hash) and kept on its render component
+(`materialState`), so it goes with the entity. The years left unmended
 fade the paint (most on the upper side), chip it to the metal along plate edges, darken the seams,
 wear and pit the forward faces, soot the hull toward its engines, add rust and scratches, and leave
 fewer windows lit. The years mended show as replaced plates, in fresh paint or bare primer. The tail

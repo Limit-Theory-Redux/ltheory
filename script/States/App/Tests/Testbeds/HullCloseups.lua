@@ -65,7 +65,9 @@ do
                     SHOT_LIST[#SHOT_LIST + 1] = { style = style, kind = kind, wear = wear or nil, radii = radii }
                 end
                 if TURRETS then
-                    SHOT_LIST[#SHOT_LIST + 1] = { style = style, kind = kind, wear = wear or nil, radii = 3.5, turret = true }
+                    SHOT_LIST[#SHOT_LIST + 1] = {
+                        style = style, kind = kind, wear = wear or nil, radii = 3.5, turret = true,
+                    }
                 end
             end
         end

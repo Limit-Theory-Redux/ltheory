@@ -129,16 +129,9 @@ vec3 navLight(float pattern, vec3 glow) {
   return vec3(0.3, 4.0, 1.0);
 }
 
-// The livery's mask at `pm` (metres) on a ship: 1 where its second colour is. The patterns are 3D, so
+// The livery's patterns (`liveryMask`), at `pm` (metres): splinter, dazzle, mottle. They are 3D, so
 // they run on across the hull's faces.
-float liveryMask(vec3 pm) {
-  float kind = livery.x;
-  float size = max(livery.y, 0.5);
-  if (kind < 0.5) return 0.0;
-  if (kind < 1.5) {
-    // Countershading: the upper half, its line along the sides gently waving.
-    return step(0.0, vertPos.y + 0.05 * sin(vertPos.z * 7.0 + panel.w));
-  }
+float liveryPattern(vec3 pm, float kind, float size) {
   if (kind < 2.5) {
     // Splinter: straight-edged patches. In each block three random planes cut across it, the colour
     // turning at each, so the cuts meet at sharp angles.
@@ -163,6 +156,22 @@ float liveryMask(vec3 pm) {
   }
   // Mottle: soft-edged blotches.
   return smoothstep(0.47, 0.53, hullFbm(pm / size + panel.w));
+}
+
+// The livery's mask at `pm` (metres) on a ship: 1 where its second colour is.
+float liveryMask(vec3 pm) {
+  float kind = livery.x;
+  float size = max(livery.y, 0.5);
+  // Where a pattern's cells are only a few pixels across it is its mean (half of each colour), not
+  // worked out: a hull seen from afar pays nothing for it.
+  float far = smoothstep(0.08, 0.3, length(fwidth(pm / size)));
+  if (kind < 0.5) return 0.0;
+  if (kind < 1.5) {
+    // Countershading: the upper half, its line along the sides gently waving.
+    return step(0.0, vertPos.y + 0.05 * sin(vertPos.z * 7.0 + panel.w));
+  }
+  if (far >= 1.0) return 0.5;
+  return mix(liveryPattern(pm, kind, size), 0.5, far);
 }
 
 void main() {
