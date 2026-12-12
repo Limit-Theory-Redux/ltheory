@@ -12,8 +12,10 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 ---record, `HullBuilder:exhaust`) shows a plume out of each, back along its tail, in its hull
 ---material's engine colour, as long and as bright as its forward thrust. The record's `plume` (its
 ---hull style's, `HullStyleDefs`) picks the drive's look (`Enums.PlumeType`) and stretches or narrows
----it; a hull without one burns chemical. One render entity draws them all, additively, at the end of
----the alpha pass; plumes too small to see are skipped. Burnt hulks show none.
+---it; a hull without one burns chemical. Each plume is a glowing volume, ray-marched in a box round
+---it (`effect/engine_plume_draw`) with as many steps as its size on screen asks. One render entity
+---draws them all, additively, at the end of the alpha pass; plumes too small to see are skipped.
+---Burnt hulks show none.
 ---@class EngineExhaustSystem
 ---@overload fun(self: EngineExhaustSystem): EngineExhaustSystem class internal
 ---@overload fun(): EngineExhaustSystem class external
@@ -26,6 +28,8 @@ end)
 -- A plume's length in nozzle radii, idle and at full thrust; its half width in nozzle radii.
 local LENGTH_IDLE, LENGTH_FULL = 5, 36
 local HALF_WIDTH = 2.0
+-- Ray-march steps through a plume's volume: a far plume's fewest, a plume filling the view's most.
+local MIN_STEPS, MAX_STEPS = 4, 16
 -- Plumes whose nozzle covers less than this share of the distance to the eye are skipped.
 local MIN_ANGULAR_SIZE = 0.0004
 -- Colour for a hull without an engine colour (a legacy hull's material).
@@ -54,8 +58,8 @@ end
 local function render(_, blendMode)
     if blendMode ~= BlendMode.Alpha then return end
     if not plumeMesh then
-        plumeMesh = Primitive.Billboard(-1, -1, 1, 1)
-        plumeShader = Cache.Shader("billboard/axis_draw", "effect/engine_plume_draw")
+        plumeMesh = Primitive.Cube()
+        plumeShader = Cache.Shader("wvp", "effect/engine_plume_draw")
         DrawBlock = plumeShader:blockType("DrawBlock")
     end
     local eye = CameraManager:getEye()
@@ -105,23 +109,27 @@ local function render(_, blendMode)
                     local length = radius * (LENGTH_IDLE + (LENGTH_FULL - LENGTH_IDLE) * throttle) * lengthScale
                     local o = rot:mulV(Vec3f(e.x * scale, e.y * scale, e.z * scale))
                     local half = length * 0.5
+                    local width = radius * HALF_WIDTH * widthScale
                     local d = pass:alloc(DrawBlock)
                     local m = d.mWorld
-                    -- The billboard's z axis along the tail; its centre half the plume out.
+                    -- The box round the plume (`Primitive.Cube`, -1..1): its z axis along the tail, its
+                    -- centre half the plume out, its x and y across it, each scaled by its half size.
                     local ax, ay, az = 0, 1, 0
                     if math.abs(back.y) > 0.9 then ax, ay, az = 1, 0, 0 end
                     local rx, ry, rz = ay * back.z - az * back.y, az * back.x - ax * back.z, ax * back.y - ay * back.x
                     local rl = math.sqrt(rx * rx + ry * ry + rz * rz)
                     rx, ry, rz = rx / rl, ry / rl, rz / rl
                     local ux, uy, uz = back.y * rz - back.z * ry, back.z * rx - back.x * rz, back.x * ry - back.y * rx
-                    m[0], m[1], m[2], m[3] = rx, ry, rz, 0
-                    m[4], m[5], m[6], m[7] = ux, uy, uz, 0
-                    m[8], m[9], m[10], m[11] = back.x, back.y, back.z, 0
+                    m[0], m[1], m[2], m[3] = rx * width, ry * width, rz * width, 0
+                    m[4], m[5], m[6], m[7] = ux * width, uy * width, uz * width, 0
+                    m[8], m[9], m[10], m[11] = back.x * half, back.y * half, back.z * half, 0
                     m[12], m[13], m[14], m[15] = dx + o.x + back.x * half, dy + o.y + back.y * half, dz + o.z + back.z * half, 1
                     local user = d.drawUser
                     user[0], user[1], user[2], user[3] = color[1], color[2], color[3], throttle
-                    user[4], user[5], user[6] = radius * HALF_WIDTH * widthScale, half, now
-                    user[8], user[9] = plume.type, shipSeed
+                    user[4], user[5], user[6] = width, half, now
+                    -- Ray-march steps by the plume's size on screen: a few for a far one.
+                    local span = math.max(length, width * 2) / math.max(distance, 1e-9)
+                    user[8], user[9], user[10] = plume.type, shipSeed, math.min(MAX_STEPS, math.ceil(MIN_STEPS + span * 30))
                     pass:drawMesh(plumeMesh)
                 end
             end

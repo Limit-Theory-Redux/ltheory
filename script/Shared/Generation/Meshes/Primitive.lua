@@ -8,6 +8,22 @@ local function Billboard(u0, v0, u1, v1)
     return self
 end
 
+---A box from -1 to 1 on every axis: eight corners, six faces (wound outwards), no normals or uvs
+---(a volume's bounds, `EngineExhaustSystem`'s plumes).
+local function Cube()
+    local self = Mesh.Create()
+    for i = 0, 7 do
+        self:addVertex(i % 2 == 0 and -1 or 1, math.floor(i / 2) % 2 == 0 and -1 or 1, i < 4 and -1 or 1, 0, 0, 0, 0, 0)
+    end
+    self:addQuad(0, 2, 3, 1) -- z -1
+    self:addQuad(4, 5, 7, 6) -- z 1
+    self:addQuad(0, 1, 5, 4) -- y -1
+    self:addQuad(2, 6, 7, 3) -- y 1
+    self:addQuad(0, 4, 6, 2) -- x -1
+    self:addQuad(1, 3, 7, 5) -- x 1
+    return self
+end
+
 ---The unit icosphere as a PolyMesh, tessellated `n` times.
 local function IcoSphereMesh(n)
     local p = (1.0 + sqrt(5)) / 2.0
@@ -108,6 +124,7 @@ end
 
 return {
     Billboard = Billboard,
+    Cube = Cube,
     IcoSphere = IcoSphere,
     LumpySphere = LumpySphere,
     Ring = Ring
