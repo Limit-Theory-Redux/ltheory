@@ -215,8 +215,9 @@ function AimAssistTest:trackMisses()
     local c = body(self.target):getPos()
     self.lastAt = self.lastAt or {}
     for _, shot in ipairs(PlayerArmament.battery.projectiles) do
-        local b = shot.body
-        local at = b and b:getPos()
+        -- A copy: the shot's own `pos` moves with it.
+        local p = shot.pos
+        local at = p and Position(p.x, p.y, p.z)
         if at then
             local from = self.lastAt[shot] or at
             local sx, sy, sz = at.x - from.x, at.y - from.y, at.z - from.z

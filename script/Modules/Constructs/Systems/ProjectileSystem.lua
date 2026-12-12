@@ -71,10 +71,84 @@ end
 local Components = {
     Core = require("Modules.Core.Components"),
     Constructs = require("Modules.Constructs.Components"),
-    Rendering = require("Modules.Rendering.Components"),
 }
+local LightManager = require("Modules.Rendering.Managers.LightManager")
+local EMPTY = {}
 
 local SHOT_HIT, SHOT_EXPIRED = 1, 2
+
+---A shot: what it does and how it looks. It is no entity: while it flies, where it is and how it
+---moves are the shot field's (`slot`); its record (`ProjectileSystem:newShot`) keeps where it is.
+---@class Shot
+---@field source Entity|nil the mount that fired it
+---@field sourceShip Entity|nil that mount's ship: never hit
+---@field velocity Vec3f its velocity (a guided shot's kept up to date while it steers)
+---@field damage number
+---@field lifetime number seconds it flies
+---@field guidance table|nil the effect's guidance: it homes on `targetEntity`
+---@field guidanceFuel number|nil seconds it steers
+---@field targetBody RigidBody|nil
+---@field targetEntity Entity|nil
+---@field visual table the effect's visual
+---@field dissipationDuration number seconds it fades where it stopped
+---@field origin Position where it was fired: a shield it left from inside never stops it
+---@field shieldMultiplier number|nil how hard it hits shields, against its damage
+---@field hullMultiplier number|nil and hulls
+---@field seed number its look's noise phase (`ProjectileRenderSystem`)
+---@field slot integer|nil its slot in the shot field while it flies
+---@field fade number|nil 1 to 0 as it fades
+local Shot = {}
+Shot.__index = Shot
+
+function Shot:getDamage()
+    return self.damage
+end
+
+function Shot:getSource()
+    return self.source
+end
+
+---A shot's record: the shot (`component`), where it is (`pos`, updated from the field), its light
+---(`light`), what it was fired from (`mountId`, `shotSerial`), and, once launched, its battery and
+---slot. Every record is in `ProjectileSystem.shots` from `launch` until its battery removes it.
+---@param config table source, sourceShip, position, velocity, damage, lifetime, guidance, targetBody,
+---  targetEntity, visual, seed, shieldMultiplier, hullMultiplier, mountId, shotSerial
+---@return table
+function ProjectileSystem:newShot(config)
+    local visual = config.visual or {}
+    local p = config.position
+    local guidance = config.guidance
+    local shot = setmetatable({
+        source = config.source,
+        sourceShip = config.sourceShip,
+        velocity = config.velocity,
+        damage = config.damage or 0,
+        lifetime = config.lifetime or 0,
+        guidance = guidance,
+        guidanceFuel = guidance and guidance.fuelLifetime or nil,
+        targetBody = config.targetBody,
+        targetEntity = config.targetEntity,
+        visual = visual,
+        dissipationDuration = math.max(0, visual.dissipationDuration or 0),
+        origin = Position(p.x, p.y, p.z),
+        shieldMultiplier = config.shieldMultiplier,
+        hullMultiplier = config.hullMultiplier,
+        seed = config.seed or 0,
+    }, Shot)
+    local pos = Position(p.x, p.y, p.z)
+    return {
+        component = shot,
+        pos = pos,
+        light = {
+            color = visual.lightColor,
+            radius = visual.lightRadius or 0,
+            intensity = visual.lightIntensity or 1,
+            base = visual.lightIntensity or 1,
+        },
+        mountId = config.mountId,
+        shotSerial = config.shotSerial,
+    }
+end
 
 ---The shots in flight of every battery, stepped as one batch (`ShotField`: movement, guidance,
 ---the sweep against the contacts, lifetimes); each live shot's record by its slot there.
@@ -83,21 +157,29 @@ function ProjectileSystem:field()
     if not self.shotField then
         self.shotField = ShotField.Create()
         self.shotOf = {}
+        self.shots = {}
+        LightManager:addLightSource(self)
     end
     return self.shotField
 end
 
----A battery's new shot (`WeaponBattery:spawnProjectile`'s record) flies from now on: into the field,
----with what it hits and how it homes.
+---Every shot, flying or fading, of every battery (records, see `newShot`): read it, don't keep it.
+---@return table[]
+function ProjectileSystem:allShots()
+    return self.shots or EMPTY
+end
+
+---A battery's new shot (`newShot`'s record) flies from now on: into the field, with what it hits and
+---how it homes.
 ---@param battery WeaponBattery
----@param record table its `entity`, `body` and `component`
+---@param record table
 function ProjectileSystem:launch(battery, record)
     local field = self:field()
     local c = record.component
-    local p, v = record.body:getPos(), c.velocity
+    local p, v = record.pos, c.velocity
     local guidance = c.guidance
     local target = c.targetEntity
-    local slot = field:add(p.x, p.y, p.z, v.x, v.y, v.z, c.remainingLifetime,
+    local slot = field:add(p.x, p.y, p.z, v.x, v.y, v.z, c.lifetime,
         c.source and c.source.id or 0, c.sourceShip and c.sourceShip.id or 0,
         guidance and target and target.id or 0, guidance and guidance.proximityRadius or 0)
     if guidance then
@@ -108,6 +190,9 @@ function ProjectileSystem:launch(battery, record)
     record.slot, record.battery = slot, battery
     c.slot = slot
     self.shotOf[slot] = record
+    local shots = self.shots
+    shots[#shots + 1] = record
+    record.index = #shots
 end
 
 ---A shot leaves the field (it is gone, or it fades where it stopped).
@@ -122,8 +207,49 @@ function ProjectileSystem:release(record)
     if record.component then record.component.slot = nil end
 end
 
+---A shot is gone (its battery removed it): out of the field and of `shots`.
+---@param record table
+function ProjectileSystem:forget(record)
+    self:release(record)
+    local shots, i = self.shots, record.index
+    if shots and i and shots[i] == record then
+        local last = shots[#shots]
+        shots[i], last.index = last, i
+        shots[#shots] = nil
+    end
+    record.index = nil
+end
+
+---Every shot gone at once (the system is left): each battery drops its own, and the field starts
+---empty.
+function ProjectileSystem:clear()
+    local shots = self.shots
+    if shots then
+        for i = #shots, 1, -1 do
+            local record = shots[i]
+            if record and record.battery then record.battery:removeProjectileRecord(record) end
+        end
+    end
+    self.shotField, self.shotOf, self.shots, self.contacts, self.contactById = nil, nil, nil, nil, nil
+end
+
+---The lights of the shots (`LightManager:addLightSource`): each at its shot, dimming as it fades.
+---@param lights table[]
+---@param append function
+function ProjectileSystem:appendLights(lights, append)
+    local shots = self.shots
+    if not shots then return end
+    for i = 1, #shots do
+        local record = shots[i]
+        local light = record.light
+        if light.color then
+            append(lights, record.shotSerial or 0, record.pos, light.color, light.radius, light.intensity, 1, 1)
+        end
+    end
+end
+
 ---How far a shot in flight has flown (nil once it has stopped).
----@param component ProjectileComponent
+---@param component Shot
 ---@return number|nil
 function ProjectileSystem:flown(component)
     return component.slot and self.shotField and self.shotField:getFlown(component.slot)
@@ -164,7 +290,7 @@ end
 ---A shot stopped (it struck, or ran out): it fades where it is, or is gone.
 ---@param record table
 local function stop(self, record)
-    if record.slot then self.shotField:placeBody(record.slot, record.body) end
+    if record.slot then self.shotField:getPos(record.slot, record.pos) end
     self:release(record)
     if not self:beginDissipation(record) then
         record.battery:removeProjectileRecord(record)
@@ -189,7 +315,6 @@ local function strike(self, field, i, record, entity)
     if not onShield and Shields:guards(entity.id, component.origin) then return false, false end
     local hitPosition = onShield or at
     field:setPos(record.slot, hitPosition.x, hitPosition.y, hitPosition.z)
-    field:placeBody(record.slot, record.body)
     if not impactHealth then return true, false end
     local defense = entity:get(Components.Constructs.Defense)
     -- A shot may hit shields harder or softer than hulls (`shieldMultiplier`, `hullMultiplier`).
@@ -247,7 +372,7 @@ function ProjectileSystem:step(dt)
     end
 end
 
----A battery's shots after the batch step: those in flight move their body to where they are (a
+---A battery's shots after the batch step: those in flight take where they are from the field (a
 ---guided one its velocity too, for its streak); those fading dim and are gone when done.
 ---@param state WeaponBattery
 ---@param dt number
@@ -260,19 +385,19 @@ function ProjectileSystem:update(state, dt)
         if projectile.dissipating then
             projectile.dissipationRemaining = projectile.dissipationRemaining - dt
             local fraction = math.max(0, projectile.dissipationRemaining / projectile.dissipationDuration)
-            -- Its head fades with it (`ProjectileRenderSystem`).
-            if component then component.fade = fraction end
-            local pointLight = projectile.entity and projectile.entity:get(Components.Rendering.PointLight)
-            if pointLight then pointLight:setIntensity((projectile.lightBaseIntensity or 0) * fraction) end
+            -- Its head and its light fade with it (`ProjectileRenderSystem`, `appendLights`).
+            component.fade = fraction
+            local light = projectile.light
+            light.intensity = light.base * fraction
             if projectile.dissipationRemaining <= 0 then state:removeProjectile(index) end
         elseif projectile.slot and field then
-            field:placeBody(projectile.slot, projectile.body)
+            field:getPos(projectile.slot, projectile.pos)
             if component.guidance then field:getVelocity(projectile.slot, component.velocity) end
         end
     end
 end
 
-
+---A shot that stopped begins to fade where it is, if its look fades; false if it is simply gone.
 ---@param projectile table
 ---@return boolean
 function ProjectileSystem:beginDissipation(projectile)
@@ -280,8 +405,7 @@ function ProjectileSystem:beginDissipation(projectile)
         return true
     end
 
-    local component = projectile.component
-    local duration = component and component.dissipationDuration or 0
+    local duration = projectile.component.dissipationDuration
     if duration <= 0 then
         return false
     end
@@ -289,12 +413,6 @@ function ProjectileSystem:beginDissipation(projectile)
     projectile.dissipating = true
     projectile.dissipationDuration = duration
     projectile.dissipationRemaining = duration
-    projectile.lightBaseIntensity = projectile.lightBaseIntensity
-        or (projectile.entity
-            and projectile.entity:get(require("Modules.Rendering.Components").PointLight)
-            and projectile.entity:get(require("Modules.Rendering.Components").PointLight):getIntensity())
-        or projectile.lightIntensity
-
     return true
 end
 
@@ -378,7 +496,7 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
 end
 
 
----@param projectile ProjectileComponent
+---@param projectile Shot
 ---@param health HealthComponent
 ---@return boolean
 ---Apply damage to health. `amount` overrides the projectile's own damage
