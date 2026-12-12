@@ -21,7 +21,7 @@ signal (registered with `SiteGenerators.register`; a kind without one has no sit
 
 | Kind | Pieces |
 | --- | --- |
-| `battlefield` | Both sides' losses, each side's line a third of the way out: fighters, bombers and a frigate, whole hulks and hulls broken up. The more was lost the more there are; the older, the more of them broken and drifted. |
+| `battlefield` | Both sides' losses, each side's line a third of the way out: fighters, bombers and a frigate, whole hulks and hulls broken up. The more was lost the more there are; the older, the fewer left and the more of them broken and drifted. |
 | `wreckage` | A station of the first side broken up and scattered, most of it gone, with one to three of its ships and one or two of its enemy's. |
 | `ruins`, `cradle` | A station left behind: its pieces barely drifted apart, its lights out and its hull weathered, some pieces gone; a hauler or two. |
 | `cache` | Sealed canisters round a gutted hauler. |
@@ -29,6 +29,26 @@ signal (registered with `SiteGenerators.register`; a kind without one has no sit
 A piece is a ship's whole hull (`hulk`), a ship's hull broken up (`broken`), a station's hull broken
 up (`station`) or a `canister`; each has its style, its hull's seed, its place and turn from the
 site's middle, what share of its pieces is left, how far they drifted, and its cargo, in a set order.
+
+### What a site holds: the site ruleset
+
+The generators lay a site out; what it holds comes from the site ruleset
+(`Config/Gen/Rulesets/Sites/StandardSites.lua`, `Rulesets.Sites.Standard`). Its rules are drawn by
+`RuleEvaluator` with the site's own RNG, so the same site holds the same on every visit.
+
+- **Context.** The rules read the site's spec: its `age`, the `amount` lost and its `sizeM`
+  (`Condition.Context`). A broken station's rules also read its `station` kind.
+- **Per kind** (`kinds`):
+  - a battlefield's `losses` (more for a bigger loss), the share `left` (less the older it is), the
+    site's own side's share and the chance a ship is `broken`;
+  - wreckage's and ruins' `station` kind and the share of it `left`, the ships or haulers left round it;
+  - a cache's `canisters` and how many kinds of goods the first holds. `cradle` takes the ruins' rules.
+- **Shared:**
+  - the `goods` a hold or a cache may have, by weight;
+  - the chance a lost ship's hold was kept (`holdKept`, smaller the older the site is);
+  - a broken station's radius by its kind (`stationRadiusM`).
+- **Layout stays in the generators:** where each piece is, how it is turned, and how far a broken
+  hull's pieces drift with the years.
 
 ## Making and taking down
 

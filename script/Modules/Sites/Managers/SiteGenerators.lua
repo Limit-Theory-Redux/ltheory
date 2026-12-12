@@ -1,9 +1,14 @@
 -- What a signal's site holds, by its kind: a generator turns a site's spec into its pieces, from the
 -- site's seed alone, so the same site lays out the same way on every visit. Generators are registered
--- by kind, as the hull generators are; a kind without one has no site.
+-- by kind, as the hull generators are; a kind without one has no site. What a site holds (how many
+-- of what was lost are left, how broken, what holds still carry) comes from the site ruleset
+-- (`Rulesets.Sites.Standard`, drawn by `RuleEvaluator`); a generator lays it out.
 -- Design: doc/script/sites.md
 
 local Items = require("Shared.Registries.Items")
+local Rulesets = require("Config.Gen.Rulesets")
+local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
+local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 
 ---A site's spec (`SignalComponent.site`): what the spawner reads.
 ---@class SiteSpec
@@ -42,9 +47,40 @@ local SiteGenerators = { kinds = {} }
 
 ---Registers the generator of a kind of site.
 ---@param kind string
----@param generate fun(spec: SiteSpec, rng: RNG): SitePieceSpec[]
+---@param generate fun(spec: SiteSpec, rng: RNG, rules: SiteRules): SitePieceSpec[]
 function SiteGenerators.register(kind, generate)
     SiteGenerators.kinds[kind] = generate
+end
+
+---A site's rules: its kind's (`Rulesets.Sites.Standard.kinds`) and the shared ones, each drawn
+---(`draw`) with the site's spec as its context.
+---@class SiteRules
+---@field kind table<string, Rule> Its kind's rules
+---@field shared table The ruleset (`goods`, `holdKept`, `stationRadiusM`)
+---@field context GenerationContext `age`, `amount`, `sizeM`; a broken station's `station`
+local SiteRules = {}
+SiteRules.__index = SiteRules
+
+---Draws its kind's rule `name` (or a shared one with `shared`).
+---@param rng RNG
+---@param name string
+---@param shared boolean|nil
+---@return any
+function SiteRules:draw(rng, name, shared)
+    local rule = (shared and self.shared or self.kind)[name]
+    return RuleEvaluator.evaluate(rng, rule, self.context, name)
+end
+
+---The rules of `spec`'s site.
+---@param spec SiteSpec
+---@return SiteRules
+function SiteGenerators.rulesOf(spec)
+    local ruleset = Rulesets.Sites.Standard
+    local context = GenerationContext()
+    context:set("age", spec.age or 0)
+    context:set("amount", spec.amount or 1)
+    context:set("sizeM", spec.sizeM or 0)
+    return setmetatable({ kind = ruleset.kinds[spec.kind] or {}, shared = ruleset, context = context }, SiteRules)
 end
 
 ---Whether a kind of signal has a site.
@@ -60,13 +96,13 @@ end
 function SiteGenerators.generate(spec)
     local generate = SiteGenerators.kinds[spec.kind]
     if not generate then return {} end
-    return generate(spec, RNG.Create(spec.seed))
+    return generate(spec, RNG.Create(spec.seed), SiteGenerators.rulesOf(spec))
 end
 
 -- Helpers -------------------------------------------------------------------------------------------
 
----How weathered a site of `age` years is, 0 (fresh) to 1 (as old as sites get): the older, the fewer
----and the more drifted its pieces.
+---How weathered a site of `age` years is, 0 (fresh) to 1 (as old as sites get): the older, the more
+---drifted its pieces.
 local function weathering(age)
     return math.min(1, (age or 0) / 400)
 end
@@ -82,21 +118,13 @@ local function turn(rng)
     return { rng:getUniformRange(0, 2 * math.pi), rng:getUniformRange(-0.6, 0.6), rng:getUniformRange(-math.pi, math.pi) }
 end
 
--- Goods a cache or a hold may still have: `group`'s `key` (`Items`), and how many units at most.
-local GOODS = {
-    { group = "Equipment", key = "ShipComputer", most = 2 },
-    { group = "Equipment", key = "ShipSensor", most = 2 },
-    { group = "RefinedMaterials", key = "Steel", most = 40 },
-    { group = "Miscellaneous", key = "EnergyCell", most = 60 },
-    { group = "Miscellaneous", key = "RadioactiveIsotopes", most = 12 },
-}
-
----`count` kinds of goods, in a set order.
-local function goods(rng, count, plenty)
+---`count` kinds of goods (the ruleset's `goods`), in a set order; `plenty` scales their units.
+---@param rules SiteRules
+local function goods(rng, rules, count, plenty)
     local list, taken = {}, {}
     for _ = 1, count do
-        local g = GOODS[rng:getInt(1, #GOODS)]
-        local group = Items[g.group]
+        local g = rules:draw(rng, "goods", true)
+        local group = g and Items[g.group]
         local item = group and group[g.key]
         if item and not taken[item.id] then
             taken[item.id] = true
@@ -106,49 +134,53 @@ local function goods(rng, count, plenty)
     return list
 end
 
----A ship of `side` lost at `at`: a hulk, or its hull broken up (`breakShare` the chance), weathered by `w`.
-local function lostShip(rng, side, ship, at, w, breakShare, name)
-    local broken = rng:getUniform() < breakShare
+---A ship of `side` lost at `at`: a hulk, or its hull broken up (its kind's `broken` rule), weathered by
+---`w`, its hold kept as the ruleset's `holdKept` has it.
+---@param rules SiteRules
+local function lostShip(rng, rules, side, ship, at, w, name)
+    local broken = rules:draw(rng, "broken") == true
     return {
         what = broken and "broken" or "hulk", ship = ship, style = side.style, seed = rng:get31(),
         name = name or string.format("%s %s", side.name or "a lost", ship:lower()),
         at = at, turn = turn(rng),
         share = broken and math.max(0.25, 1 - w * rng:getUniformRange(0.3, 0.7)) or nil,
         spread = broken and (1 + w * 2) or nil,
-        cargo = rng:getUniform() < 0.3 * (1 - w) and goods(rng, 1, 0.5) or {},
+        cargo = rules:draw(rng, "holdKept", true) == true and goods(rng, rules, 1, 0.5) or {},
     }
 end
 
----A station of `side`'s broken up at the site's middle: its builders' kind, sized from its kind.
-local function brokenStation(rng, side, spec, share, spread, name)
-    local kinds = { "Outpost", "Refinery", "Foundry", "Colony" }
-    local radii = { Outpost = { 400, 700 }, Refinery = { 600, 900 }, Foundry = { 600, 900 }, Colony = { 700, 1000 } }
-    local kind = kinds[rng:getInt(1, #kinds)]
-    local r = radii[kind]
+---A station of `side`'s broken up at the site's middle, `spread` as far as a fresh break: its kind's
+---`station` (the builders' kind of station, sized by the ruleset's `stationRadiusM`) with its kind's
+---`left` share of its pieces.
+---@param rules SiteRules
+local function brokenStation(rng, rules, side, spec, spread, name)
+    local kind = rules:draw(rng, "station")
+    rules.context:set("station", kind)
+    local r = rules:draw(rng, "stationRadiusM", true)
     return {
-        what = "station", station = kind, radiusM = rng:getUniformRange(r[1], r[2]), style = side.style, seed = rng:get31(),
-        name = name, at = { 0, 0, 0 }, turn = turn(rng), share = share, spread = spread,
-        scrap = 300, cargo = goods(rng, 2, 1 - weathering(spec.age) * 0.7),
+        what = "station", station = kind, radiusM = rng:getUniformRange(r[1], r[2]), style = side.style,
+        seed = rng:get31(), name = name, at = { 0, 0, 0 }, turn = turn(rng), share = rules:draw(rng, "left"),
+        spread = spread, scrap = 300, cargo = goods(rng, rules, 2, 1 - weathering(spec.age) * 0.7),
     }
 end
 
 -- Kinds ---------------------------------------------------------------------------------------------
 
--- Both sides' losses spread over the fight's area: each side's line, wrecks scattered between them,
--- fighters most, a few heavier hulls.
-SiteGenerators.register("battlefield", function(spec, rng)
+-- Both sides' losses spread over the fight's area: each side's line, wrecks scattered between them.
+SiteGenerators.register("battlefield", function(spec, rng, rules)
     local w = weathering(spec.age)
     local pieces = {}
-    local losses = math.min(18, math.max(6, math.floor(6 + 4 * (spec.amount or 1) * (1 - w * 0.5))))
+    local losses = math.max(1, math.floor(rules:draw(rng, "losses") * rules:draw(rng, "left") + 0.5))
+    local own = math.ceil(losses * rules:draw(rng, "ownShare"))
     for s, side in ipairs(spec.sides) do
         -- Each side's line, a third of the way out from the middle, facing the other's.
         local lx = (s == 1 and -1 or 1) * spec.sizeM * 0.3
-        local n = s == 1 and math.ceil(losses * 0.6) or math.floor(losses * 0.4)
+        local n = s == 1 and own or (s == 2 and losses - own or 0)
         for i = 1, n do
             local ships = side.ships
             local ship = ships[(i - 1) % #ships + 1]
             local at = scatter(rng, spec.sizeM * 0.45, lx, 0, 0, 0.7)
-            pieces[#pieces + 1] = lostShip(rng, side, ship, at, w, 0.5 + w * 0.3)
+            pieces[#pieces + 1] = lostShip(rng, rules, side, ship, at, w)
         end
     end
     return pieces
@@ -156,15 +188,14 @@ end)
 
 -- A station wrecked in a war: broken up and scattered, most of it gone, its defenders' and attackers'
 -- ships round it.
-SiteGenerators.register("wreckage", function(spec, rng)
+SiteGenerators.register("wreckage", function(spec, rng, rules)
     local w = weathering(spec.age)
     local own = spec.sides[1]
-    local pieces = { brokenStation(rng, own, spec, rng:getUniformRange(0.35, 0.55) * (1 - w * 0.3), 1.2 + w,
-        string.format("%s station", own.name or "a lost")) }
+    local pieces = { brokenStation(rng, rules, own, spec, 1.2 + w, string.format("%s station", own.name or "a lost")) }
     for s, side in ipairs(spec.sides) do
-        for _ = 1, rng:getInt(1, s == 1 and 3 or 2) do
+        for _ = 1, rules:draw(rng, s == 1 and "ownShips" or "otherShips") do
             local ship = side.ships[rng:getInt(1, #side.ships)]
-            pieces[#pieces + 1] = lostShip(rng, side, ship, scatter(rng, spec.sizeM * 0.8, 0, 0, 0, 0.6), w, 0.7)
+            pieces[#pieces + 1] = lostShip(rng, rules, side, ship, scatter(rng, spec.sizeM * 0.8, 0, 0, 0, 0.6), w)
         end
     end
     return pieces
@@ -172,30 +203,34 @@ end)
 
 -- A station left behind: whole in its shape but dark, its pieces barely drifted apart and some of them
 -- gone; a hauler or two left at it.
-SiteGenerators.register("ruins", function(spec, rng)
+local function ruins(spec, rng, rules)
     local w = weathering(spec.age)
     local own = spec.sides[1]
-    local pieces = { brokenStation(rng, own, spec, rng:getUniformRange(0.72, 0.88) * (1 - w * 0.15), 0.02 + 0.04 * w,
-        string.format("%s station", own.name or "a lost")) }
-    for _ = 1, rng:getInt(0, 2) do
-        pieces[#pieces + 1] = lostShip(rng, own, "Hauler", scatter(rng, spec.sizeM * 0.6, 0, 0, 0, 0.8), w, 0.3)
+    local name = string.format("%s station", own.name or "a lost")
+    local pieces = { brokenStation(rng, rules, own, spec, 0.02 + 0.04 * w, name) }
+    for _ = 1, rules:draw(rng, "haulers") do
+        pieces[#pieces + 1] = lostShip(rng, rules, own, "Hauler", scatter(rng, spec.sizeM * 0.6, 0, 0, 0, 0.8), w)
     end
     return pieces
-end)
-
+end
+SiteGenerators.register("ruins", ruins)
 -- Where a faction first rose: a small station left, as ruins are.
-SiteGenerators.register("cradle", SiteGenerators.kinds.ruins)
+SiteGenerators.register("cradle", ruins)
 
 -- Sealed canisters hidden in the debris of a broken hauler.
-SiteGenerators.register("cache", function(spec, rng)
+SiteGenerators.register("cache", function(spec, rng, rules)
     local own = spec.sides[1]
-    local pieces = { lostShip(rng, own, "Hauler", { 0, 0, 0 }, 0.5, 1, "a gutted hauler") }
-    pieces[1].share, pieces[1].spread = 0.6, 1.5
-    for i = 1, rng:getInt(2, 4) do
+    local hauler = {
+        what = "broken", ship = "Hauler", style = own.style, seed = rng:get31(), name = "a gutted hauler",
+        at = { 0, 0, 0 }, turn = turn(rng), share = 0.6, spread = 1.5, cargo = {},
+    }
+    local pieces = { hauler }
+    local first = rules:draw(rng, "firstGoods")
+    for i = 1, rules:draw(rng, "canisters") do
         pieces[#pieces + 1] = {
             what = "canister", style = own.style, seed = rng:get31(), name = "Sealed cache",
             at = scatter(rng, spec.sizeM * 0.5, 0, 0, 0, 0.5), turn = turn(rng),
-            cargo = goods(rng, i == 1 and 2 or 1, 1),
+            cargo = goods(rng, rules, i == 1 and first or 1, 1),
         }
     end
     return pieces
