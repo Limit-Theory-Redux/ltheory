@@ -373,15 +373,28 @@ function Application:onPostRender(data)
         -- one long pause. So the budget grows with each frame the cycle has run
         -- (`spreadFrames`), and with the overshoot above the threshold for a heap that allocates fast. A small
         -- heap finishes its cycle inside the base budget and pays no more.
+        --
+        -- Past one margin of overshoot the cap gives way: the budget grows with the overshoot without limit. If
+        -- the game allocates faster than the capped budget collects, the heap would otherwise grow for good (and
+        -- with it the Rust memory that finalizers free). Longer frames are the price; the heap stays bounded.
         local GC_BUDGET_MS, GC_BUDGET_MAX_MS, GC_BUDGET_GROWTH_MS, GC_CHUNK_KB = 2, 16, 2, 32
         local overshoot = math.max(0, currentMem - self.gcThresholdKB)
-        local pressure = math.min(1, overshoot / marginFor(self.gcThresholdKB))
+        local pressure = overshoot / marginFor(self.gcThresholdKB)
         local budgetMs = math.min(GC_BUDGET_MAX_MS, GC_BUDGET_MS + GC_BUDGET_GROWTH_MS * GC.debug.spreadFrames
-            + (GC_BUDGET_MAX_MS - GC_BUDGET_MS) * pressure)
+            + (GC_BUDGET_MAX_MS - GC_BUDGET_MS) * math.min(1, pressure))
+        if pressure > 1 then
+            budgetMs = GC_BUDGET_MAX_MS * pressure
+            if not self.gcBehindWarned then
+                self.gcBehindWarned = true
+                Log.Warn("GC is behind the allocation rate: heap %.0f MB, %.1fx its margin over the threshold; "
+                    .. "stepping %.0f ms a frame until it catches up", currentMem / 1024, pressure, budgetMs)
+            end
+        end
 
         local done = GC.StepFor(budgetMs, GC_CHUNK_KB)
         if done then
             self.cleaning = false
+            self.gcBehindWarned = false
             -- Re-baseline the adaptive threshold after a completed
             -- collect: memory now sits at the post-collect level; the
             -- next drain should only fire when the heap GROWS beyond
