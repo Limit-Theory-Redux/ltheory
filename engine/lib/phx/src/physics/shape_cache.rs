@@ -163,7 +163,8 @@ impl ShapeCache {
                         // rather than work it out twice
                         if let Some(pending) = self.convex_decomposition_pending.remove(&mesh_key) {
                             if let Ok(shape) = pending.recv() {
-                                self.convex_decomposition_unscaled_cache.insert(mesh_key, shape);
+                                self.convex_decomposition_unscaled_cache
+                                    .insert(mesh_key, shape);
                             }
                         }
                         let unscaled_shape = self
@@ -243,7 +244,9 @@ impl ShapeCache {
     /// milliseconds for a ship hull: off the main thread it costs no frame.
     pub fn request_convex_decomposition(&mut self, mesh: &Mesh) {
         let mesh_key = mesh.get_cache_key();
-        if self.convex_decomposition_unscaled_cache.contains_key(&mesh_key)
+        if self
+            .convex_decomposition_unscaled_cache
+            .contains_key(&mesh_key)
             || self.convex_decomposition_pending.contains_key(&mesh_key)
         {
             return;
@@ -262,7 +265,10 @@ impl ShapeCache {
     /// it now costs nothing. A finished request is taken into the cache here.
     pub fn convex_decomposition_ready(&mut self, mesh: &Mesh) -> bool {
         let mesh_key = mesh.get_cache_key();
-        if self.convex_decomposition_unscaled_cache.contains_key(&mesh_key) {
+        if self
+            .convex_decomposition_unscaled_cache
+            .contains_key(&mesh_key)
+        {
             return true;
         }
         let Some(pending) = self.convex_decomposition_pending.get(&mesh_key) else {
@@ -271,7 +277,8 @@ impl ShapeCache {
         match pending.try_recv() {
             Ok(shape) => {
                 self.convex_decomposition_pending.remove(&mesh_key);
-                self.convex_decomposition_unscaled_cache.insert(mesh_key, shape);
+                self.convex_decomposition_unscaled_cache
+                    .insert(mesh_key, shape);
                 true
             }
             Err(mpsc::TryRecvError::Empty) => false,
