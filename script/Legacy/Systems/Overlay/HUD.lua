@@ -1661,7 +1661,7 @@ end
 
 function HUD:onUpdate(state)
     if not GameState.paused then
-        if Input:isPressed(Bindings.ToggleHUD) then
+        if require('Input.ActionBindings.GeneralActions').ToggleHUD:isPressed() then
             GameState.ui.hudStyle = GameState.ui.hudStyle + 1
             if GameState.ui.hudStyle > Enums.HudStyles.Tight then
                 GameState.ui.hudStyle = Enums.HudStyles.None
