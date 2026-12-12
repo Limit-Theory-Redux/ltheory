@@ -12,8 +12,8 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 ---record, `HullBuilder:exhaust`) shows a plume out of each, back along its tail, in its hull
 ---material's engine colour, as long and as bright as its forward thrust. The record's `plume` (its
 ---hull style's, `HullStyleDefs`) picks the drive's look (`Enums.PlumeType`) and stretches or narrows
----it; a hull without one burns chemical. One render entity draws them all in the additive pass;
----plumes too small to see are skipped. Burnt hulks show none.
+---it; a hull without one burns chemical. One render entity draws them all, additively, at the end of
+---the alpha pass; plumes too small to see are skipped. Burnt hulks show none.
 ---@class EngineExhaustSystem
 ---@overload fun(self: EngineExhaustSystem): EngineExhaustSystem class internal
 ---@overload fun(): EngineExhaustSystem class external
@@ -48,8 +48,11 @@ local function largestRadius(meta)
     return largest
 end
 
+-- Drawn in the alpha pass, after its translucent meshes (`RenderCoreSystem`'s render fns come last
+-- there), though additive: none of those meshes writes depth, so a ring or an atmosphere drawn after
+-- a plume would paint over it even where the plume is in front.
 local function render(_, blendMode)
-    if blendMode ~= BlendMode.Additive then return end
+    if blendMode ~= BlendMode.Alpha then return end
     if not plumeMesh then
         plumeMesh = Primitive.Billboard(-1, -1, 1, 1)
         plumeShader = Cache.Shader("billboard/axis_draw", "effect/engine_plume_draw")
