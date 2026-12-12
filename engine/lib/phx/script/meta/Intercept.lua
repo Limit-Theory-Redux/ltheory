@@ -47,3 +47,39 @@ Intercept = {}
 ---@param out_size integer
 ---@return integer
 function Intercept.Solve(ox, oy, oz, ovx, ovy, ovz, px, py, pz, vx, vy, vz, ax, ay, az, offx, offy, offz, wx, wy, wz, shotSpeed, horizon, range, turnFloor, turnLimit, damping, warm, out, out_size) end
+
+-- Steps a contact's motion track over `dt` (seconds since its last step): the track was at
+-- `p`, with velocity `v`, acceleration `a` and `confidence`; the contact is now at `c` and
+-- measured moving at `m` (used when `dt` is too short to difference). The velocity is the
+-- finite difference filtered by `velocity_response`, the acceleration likewise by
+-- `acceleration_response` (both a sample at `sample_rate`); the confidence rises when the
+-- contact is where the track's motion model (see `solve`) put it and falls when not.
+--
+-- Writes the position, velocity and acceleration (x, y, z each) and the confidence into `out`
+-- (10).
+---@param px number
+---@param py number
+---@param pz number
+---@param vx number
+---@param vy number
+---@param vz number
+---@param ax number
+---@param ay number
+---@param az number
+---@param confidence number
+---@param cx number
+---@param cy number
+---@param cz number
+---@param mx number
+---@param my number
+---@param mz number
+---@param dt number
+---@param velocityResponse number
+---@param accelerationResponse number
+---@param sampleRate number
+---@param turnFloor number
+---@param turnLimit number
+---@param damping number
+---@param out number[]
+---@param out_size integer
+function Intercept.StepTrack(px, py, pz, vx, vy, vz, ax, ay, az, confidence, cx, cy, cz, mx, my, mz, dt, velocityResponse, accelerationResponse, sampleRate, turnFloor, turnLimit, damping, out, out_size) end

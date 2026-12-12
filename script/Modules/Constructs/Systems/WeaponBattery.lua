@@ -558,6 +558,9 @@ function WeaponBattery:onTargetDestroyed(entity)
     if entity and self.contactTracks then
         self.contactTracks[tostring(entity.id)] = nil
     end
+    if entity then
+        require("Modules.Constructs.Systems.WeaponTrackingSystem"):forgetContact(tostring(entity.id))
+    end
 end
 
 ---Forget the effect lights that have expired.

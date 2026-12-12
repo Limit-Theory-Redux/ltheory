@@ -270,11 +270,156 @@ impl Intercept {
             None => put(best_t, 0.0, INTERCEPT_CLOSEST),
         }
     }
+
+    /// Steps a contact's motion track over `dt` (seconds since its last step): the track was at
+    /// `p`, with velocity `v`, acceleration `a` and `confidence`; the contact is now at `c` and
+    /// measured moving at `m` (used when `dt` is too short to difference). The velocity is the
+    /// finite difference filtered by `velocity_response`, the acceleration likewise by
+    /// `acceleration_response` (both a sample at `sample_rate`); the confidence rises when the
+    /// contact is where the track's motion model (see `solve`) put it and falls when not.
+    ///
+    /// Writes the position, velocity and acceleration (x, y, z each) and the confidence into `out`
+    /// (10).
+    #[allow(clippy::too_many_arguments)]
+    pub fn step_track(
+        px: f64,
+        py: f64,
+        pz: f64,
+        vx: f64,
+        vy: f64,
+        vz: f64,
+        ax: f64,
+        ay: f64,
+        az: f64,
+        confidence: f64,
+        cx: f64,
+        cy: f64,
+        cz: f64,
+        mx: f64,
+        my: f64,
+        mz: f64,
+        dt: f64,
+        velocity_response: f64,
+        acceleration_response: f64,
+        sample_rate: f64,
+        turn_floor: f64,
+        turn_limit: f64,
+        damping: f64,
+        out: &mut [f64],
+    ) {
+        if out.len() < 10 {
+            return;
+        }
+        let (p, v, a) = (
+            DVec3::new(px, py, pz),
+            DVec3::new(vx, vy, vz),
+            DVec3::new(ax, ay, az),
+        );
+        let c = DVec3::new(cx, cy, cz);
+        let stepped = dt > ROOT_EPSILON;
+        let finite = if stepped {
+            (c - p) / dt
+        } else {
+            DVec3::new(mx, my, mz)
+        };
+        let raw = if stepped {
+            (finite - v) / dt
+        } else {
+            DVec3::ZERO
+        };
+        let vr = (velocity_response * dt * sample_rate).clamp(0.0, 1.0);
+        let ar = (acceleration_response * dt * sample_rate).clamp(0.0, 1.0);
+        let predicted = Predictor::new(
+            p,
+            v,
+            a,
+            DVec3::ZERO,
+            DVec3::ZERO,
+            turn_floor,
+            turn_limit,
+            damping,
+        )
+        .at(dt);
+        let residual = (c - predicted).length();
+        let expected = (finite.length() * dt.max(ROOT_EPSILON) * 2.0).max(0.05);
+        let delta = if residual <= expected { 0.045 } else { -0.08 };
+        let v = v + (finite - v) * vr;
+        let a = a + (raw - a) * ar;
+        out[..10].copy_from_slice(&[
+            c.x,
+            c.y,
+            c.z,
+            v.x,
+            v.y,
+            v.z,
+            a.x,
+            a.y,
+            a.z,
+            (confidence + delta).clamp(0.0, 1.0),
+        ]);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn step_track_follows_a_steady_contact() {
+        // A contact moving at 100 m/s along x, stepped at 60 Hz from a still track at its place.
+        let (mut p, mut v, mut a, mut confidence) = ([0.0; 3], [0.0; 3], [0.0; 3], 0.2);
+        let mut out = [0.0; 10];
+        let dt = 1.0 / 60.0;
+        for i in 1..=120 {
+            let x = 100.0 * dt * i as f64;
+            Intercept::step_track(
+                p[0], p[1], p[2], v[0], v[1], v[2], a[0], a[1], a[2], confidence, x, 0.0, 0.0,
+                100.0, 0.0, 0.0, dt, 0.75, 0.35, 12.0, 0.0005, 8.0, 0.35, &mut out,
+            );
+            p.copy_from_slice(&out[0..3]);
+            v.copy_from_slice(&out[3..6]);
+            a.copy_from_slice(&out[6..9]);
+            confidence = out[9];
+        }
+        assert!((v[0] - 100.0).abs() < 0.5, "velocity {v:?}");
+        assert!(a[0].abs() < 1.0, "acceleration {a:?}");
+        assert!(confidence > 0.99, "confidence {confidence}");
+    }
+
+    #[test]
+    fn step_track_loses_confidence_against_its_motion() {
+        // The track moves at 100 m/s along +x; the contact turns up half a metre back along -x,
+        // further from where the track put it than twice the step it took.
+        let mut out = [0.0; 10];
+        Intercept::step_track(
+            0.0,
+            0.0,
+            0.0,
+            100.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.5,
+            -0.5,
+            0.0,
+            0.0,
+            100.0,
+            0.0,
+            0.0,
+            1.0 / 60.0,
+            0.75,
+            0.35,
+            12.0,
+            0.0005,
+            8.0,
+            0.35,
+            &mut out,
+        );
+        assert!((out[9] - 0.42).abs() < 1e-9, "confidence {}", out[9]);
+        assert_eq!(&out[0..3], &[-0.5, 0.0, 0.0]);
+    }
 
     fn solve_straight(warm: f64) -> (u32, [f64; 5]) {
         let mut out = [0.0; 5];

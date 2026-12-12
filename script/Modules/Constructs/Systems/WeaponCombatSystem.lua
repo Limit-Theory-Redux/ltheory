@@ -419,6 +419,7 @@ function WeaponCombatSystem:update(dt)
     -- over, and a Sequence may fire a turret for each frame of the turn (`WeaponSystem`), so the fire
     -- rate is the weapons', and the cost is spread. Its turrets follow its ship every frame.
     self.weaponFrame = (self.weaponFrame or 0) + 1
+    WeaponTrackingSystem:advance(dt)
     local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
     local seenRange = ScaleConfig:toGameUnits(TURRET_SEEN_M, "starSystem")
     for index, battery in ipairs(self.batteries) do
@@ -513,6 +514,7 @@ function WeaponCombatSystem:clear()
     end
     self.targets = {}
     self.live = {}
+    WeaponTrackingSystem:clear()
 end
 
 return WeaponCombatSystem
