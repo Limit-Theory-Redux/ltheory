@@ -29,6 +29,14 @@ function InstanceField:setWorkers(workers) end
 ---@param count integer
 function InstanceField:setLodCount(count) end
 
+-- LOD switches cross-fade over a band of `px_factor` times the level's
+-- threshold in pixels (1 or less: none; see the module docs), those whose
+-- bit is set in `mask` (bit `l`: levels `l` and `l + 1` have different
+-- meshes).
+---@param pxFactor number
+---@param mask integer
+function InstanceField:setLodBlend(pxFactor, mask) end
+
 -- 0-based indices of asteroids that are real entities and are not drawn
 -- by the next `Cull` (none for an empty set). Copied.
 ---@param spawned integer[]

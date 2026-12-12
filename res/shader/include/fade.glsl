@@ -7,11 +7,9 @@
    Usage: #include draw_block, then #include fade; call fadeOut() first in main.
 ----------------------------------------------------------------------------- */
 
+#include dither
+
 void fadeOut() {
   float fade = drawScale.y;
-  if (fade > 0.0) {
-    // Interleaved gradient noise: even, and still from frame to frame.
-    float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    if (n < fade) discard;
-  }
+  if (fade > 0.0 && ditherAt(gl_FragCoord.xy) < fade) discard;
 }

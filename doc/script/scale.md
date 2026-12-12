@@ -116,6 +116,10 @@ the budget allows it.
   shows what was there; one not seen for a frame is gone, and fades in if it comes back. An entity
   that takes the place of something already drawn shows at once (`RenderComponent:appearAtOnce`,
   `SceneList:showNow`): a field's rock turned into a body, a ship's wreck.
+  An asteroid field's rocks switch level of detail the same way, without state: a rock just above a
+  level's threshold (`Config.render.belt.lodBlend`) is listed in both levels with complementary fade
+  codes in its index's top bits (`InstanceField:setLodBlend`), and the shader keeps each mesh's share of
+  the pixels by the same dither, so each pixel comes from one of the two.
 - **Measuring**: `LTHEORY_PROFILE_SUBSCRIBERS` (Lua time per system and section, `SubscriberProfile`),
   `LTHEORY_GPU_LOG` (GPU time per pass, `GpuTimingLog`) and `LTHEORY_FRAME_LOG` (frame-time
   percentiles and hitches, `FrameTimeLog`), all in seconds between reports.

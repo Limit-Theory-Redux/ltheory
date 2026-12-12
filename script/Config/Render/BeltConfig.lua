@@ -18,4 +18,7 @@ Config.render.belt = {
     -- The most rocks one belt or ring draws per frame (nearest chunks first);
     -- the GPU's vertex budget is the real limit, the cull is cheap.
     maxDrawnPerFrame = 20000,
+    -- A rock switching level of detail cross-fades its two meshes while it is within this factor of the
+    -- switch's size in pixels (1: switches at once). InstanceField:setLodBlend.
+    lodBlend = 1.2,
 }
