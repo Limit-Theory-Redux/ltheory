@@ -16,7 +16,7 @@ additive	farplane	starbg	1	0	T	F	-	-	-
 additive	asteroid_debris_mote	effect/asteroid_debris_mote	1	0	T	F	-	-	-
 additive	billboard/quad_draw	effect/projectile_head	1	0	T	F	-	-	-
 additive	billboard/axis_draw	effect/projectile_tail	1	0	T	F	-	-	-
-additive	billboard/axis_draw	effect/engine_plume_draw	1	0	T	F	-	-	-
+alpha	billboard/axis_draw	effect/engine_plume_draw	1	0	T	F	-	-	-
 additive	dust_streak	effect/dust_streak	1	0	T	F	-	-	-
 opaque	wvp	material/star	0	0	T	T	-	-	-
 opaque	wvp	material/shiphull	0	0	T	T	-	-	-
