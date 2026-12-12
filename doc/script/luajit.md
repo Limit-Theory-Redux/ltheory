@@ -6,9 +6,9 @@ find more.
 
 ## Where the JIT is on
 
-- **Windows and Linux**: on.
-- **macOS on Apple Silicon**: off unless `LTHEORY_JIT=1` (see `script/Init.lua`). The JIT works there since
-  LuaJIT 210.7.5, but stays opt-in while its effect on hitches (mostly the garbage collector's steps) is checked.
+On every platform. `LTHEORY_JIT=0` turns it off (see `script/Init.lua`), to compare against the interpreter or to
+rule out a JIT bug. On macOS on Apple Silicon the JIT needs LuaJIT 210.7.5 or later: older versions put machine code
+next to the interpreter, where macOS leaves no free memory, and every trace failed to allocate.
 
 Both modes must work. Write code that's correct interpreted and compiles well.
 

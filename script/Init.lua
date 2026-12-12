@@ -13,14 +13,14 @@ jit = require('jit')
 lfs = require('lfs_ffi')
 
 --[[
-    The JIT stays off on macOS ARM64 unless LTHEORY_JIT=1. LuaJIT compiles there (it places machine code
-    anywhere in memory instead of next to its interpreter), but the game's Lua aborts and blacklists so
-    many traces that frames cost more than interpreted. LTHEORY_JIT=1 turns it on to measure and tune that.
+    The JIT is on everywhere. LTHEORY_JIT=0 turns it off, to compare against the interpreter or to rule out a
+    JIT bug: both modes must work. On macOS ARM64 the JIT needs LuaJIT 210.7.5 or later, which places machine
+    code anywhere in memory instead of next to its interpreter (see doc/script/luajit.md).
 
     Relevant context:
     * https://github.com/LuaJIT/LuaJIT/issues/285
 ]]
-if jit and ffi.os == "OSX" and ffi.arch == "arm64" and os.getenv("LTHEORY_JIT") ~= "1" then
+if jit and os.getenv("LTHEORY_JIT") == "0" then
     jit.off()
 end
 
