@@ -346,6 +346,9 @@ function WeaponCombatSystem:holdsLostTarget(battery)
     return false
 end
 
+-- Seconds a frame given to building the hulls' target surfaces (`WeaponSystem:pumpTargetSurfaces`).
+local SURFACE_BUILD_S = 0.001
+
 ---Before the physics step: target candidates and per-mount targets. (The turrets are put on their
 ---ships after the step, `update`, which is what aiming and drawing read; target choice reads the
 ---mounts where the last step left them.)
@@ -362,7 +365,10 @@ function WeaponCombatSystem:preUpdate(dt)
             battery:destroy()
         end
     end
-        local t = clock()
+    local t = clock()
+    -- Hull target surfaces waiting to be built get a slice of the frame.
+    WeaponSystem:pumpTargetSurfaces(SURFACE_BUILD_S)
+    SubscriberProfile:mark("weapons: target surfaces", t) t = clock()
     local live = self:refreshTargets(dt)
     SubscriberProfile:mark("weapons: refresh targets", t)
     hostileMemo = {}

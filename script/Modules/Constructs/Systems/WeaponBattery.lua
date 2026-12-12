@@ -240,25 +240,30 @@ function WeaponBattery:getCapacitorSummary()
     return summary
 end
 
----The surface triangles and target-point seed of a contact, once: weapons aim
----at points on a ship's hull rather than at its centre. Contacts without a
----generated mesh are aimed at their centre.
+---The surface triangles and target-point seed of a contact: weapons aim at points on a ship's hull
+---rather than at its centre. A hull's surface is built over a few frames the first time a ship of its
+---design is a target (`WeaponSystem:targetSurfaceOf`); till then, and for contacts without a
+---generated mesh, they aim at its centre.
 ---@param candidate table a target candidate record (cached by WeaponCombatSystem)
 local function resolveTargetShape(candidate)
     if candidate.shapeResolved then
         return
     end
-    candidate.shapeResolved = true
     local entity = candidate.entity
+    if not candidate.targetPointSeed then
+        -- Same seed TargetGenerator gives its targets
+        local seedComponent = entity:get(CoreComponents.Seed)
+        local pointRng = RNG.Create(seedComponent and seedComponent:getSeed() or candidate.id)
+        candidate.targetPointSeed = pointRng:getInt(0, 2147483646)
+    end
     local shipData = entity:get(ConstructComponents.ShipData)
     local mesh = shipData and shipData:getGeneratedMesh()
     if mesh then
-        candidate.surface = WeaponSystem:buildTargetSurface(mesh)
+        candidate.surface = WeaponSystem:targetSurfaceOf(mesh)
+        candidate.shapeResolved = candidate.surface ~= nil
+    else
+        candidate.shapeResolved = true
     end
-    -- Same seed TargetGenerator gives its targets
-    local seedComponent = entity:get(CoreComponents.Seed)
-    local pointRng = RNG.Create(seedComponent and seedComponent:getSeed() or candidate.id)
-    candidate.targetPointSeed = pointRng:getInt(0, 2147483646)
 end
 
 ---Spread the mounts over the contacts (each mount picks the best contact for
