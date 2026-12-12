@@ -327,6 +327,13 @@ function Application:onRender(data)
     Profiler.End()
 end
 
+-- GC headroom above the baseline: half the heap, at least 8 MB. A fixed 8 MB on a heap of 100 MB or more
+-- started a new cycle almost at once after each one ended, so the whole heap was marked over and over.
+local GC_MARGIN_KB = 8192
+local function marginFor(heapKB)
+    return math.max(GC_MARGIN_KB, heapKB * 0.5)
+end
+
 function Application:onPostRender(data)
     Profiler.SetValue('gcmem', GC.GetMemory())
     Profiler.Begin('App.onPostRender')
@@ -345,9 +352,8 @@ function Application:onPostRender(data)
     -- to currentMem + margin, so the heap is always BELOW it, cleaning
     -- never starts, GC.Step never runs, and the Lua heap grows unbounded
     -- (measured ~30 MB/s -> 3 GB in minutes).
-    local GC_MARGIN_KB = 8192 -- 8 MB of headroom above the baseline
     if self.gcAdaptive and self.gcThresholdKB == 0 then
-        self.gcThresholdKB = currentMem + GC_MARGIN_KB
+        self.gcThresholdKB = currentMem + marginFor(currentMem)
     end
 
     -- Start cleaning if memory exceeds threshold
@@ -359,31 +365,21 @@ function Application:onPostRender(data)
     if self.cleaning then
         Profiler.Begin('GC.Step')
 
-        -- Adaptive step size (KB of GC work per frame).
+        -- GC work a frame is bounded by time (`GC.StepFor`), not by an amount of memory. Steps sized in KB
+        -- became long pauses on a large heap: LuaJIT does GC work in proportion to the KB asked, in one go.
         --
-        -- Old policy: stepSize = max(1000, ceil(growth/10)) capped at
-        -- 10000 - only ~10% of the allocation rate, so the heap climbed
-        -- past the threshold until the 5x-emergency fired a synchronous
-        -- full collect (measured 303 ms pause in-game). That emergency
-        -- full GC is the frame-killing spike.
-        --
-        -- v2 (overshoot/4) drained too hard: with a large overshoot it
-        -- stepped ~32 MB/frame, a constant ~35 ms tax every frame.
-        --
-        -- v3: drain a FRACTION of the overshoot per frame (1/16, capped
-        -- at 10 MB/frame). The heap pins near the threshold, the drain is
-        -- spread over many frames at a bounded per-frame cost, and the
-        -- synchronous full collect is gone entirely.
-        local overshoot = currentMem - self.gcThresholdKB
-        local stepSize
-        if overshoot > 0 then
-            stepSize = math.ceil(overshoot / 16)
-        else
-            stepSize = 1000
-        end
-        stepSize = math.min(stepSize, 10000)
+        -- A cycle must still end within a few frames. Its last step (LuaJIT's atomic phase) can't be split, and
+        -- it re-scans every table written while the cycle ran, so a cycle spread over dozens of frames ends in
+        -- one long pause. So the budget grows with each frame the cycle has run
+        -- (`spreadFrames`), and with the overshoot above the threshold for a heap that allocates fast. A small
+        -- heap finishes its cycle inside the base budget and pays no more.
+        local GC_BUDGET_MS, GC_BUDGET_MAX_MS, GC_BUDGET_GROWTH_MS, GC_CHUNK_KB = 2, 16, 2, 32
+        local overshoot = math.max(0, currentMem - self.gcThresholdKB)
+        local pressure = math.min(1, overshoot / marginFor(self.gcThresholdKB))
+        local budgetMs = math.min(GC_BUDGET_MAX_MS, GC_BUDGET_MS + GC_BUDGET_GROWTH_MS * GC.debug.spreadFrames
+            + (GC_BUDGET_MAX_MS - GC_BUDGET_MS) * pressure)
 
-        local done = GC.Step(stepSize)
+        local done = GC.StepFor(budgetMs, GC_CHUNK_KB)
         if done then
             self.cleaning = false
             -- Re-baseline the adaptive threshold after a completed
@@ -391,7 +387,8 @@ function Application:onPostRender(data)
             -- next drain should only fire when the heap GROWS beyond
             -- it again (by the margin), not on the very next frame.
             if self.gcAdaptive then
-                self.gcThresholdKB = GC.GetMemory() + GC_MARGIN_KB
+                local heap = GC.GetMemory()
+                self.gcThresholdKB = heap + marginFor(heap)
             end
         end
 
