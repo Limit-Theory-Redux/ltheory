@@ -20,6 +20,7 @@ local TargetGenerator = Class("TargetGenerator", function() end)
 ---@field rotation Quat|nil
 ---@field isKinematic boolean|nil
 ---@field collidable boolean|nil
+---@field deferShape boolean|nil work the collision shape out off the main thread (ShipGenerator)
 ---@field team string|nil
 ---@field role string|nil
 ---@field archetype string|nil
@@ -59,6 +60,7 @@ function TargetGenerator:create(seed, config)
         scale = config.scale,
         rotation = config.rotation,
         isKinematic = config.isKinematic ~= false,
+        deferShape = config.deferShape,
     }, stats)
     entity:add(ConstructComponents.Targetable(
         config.team or "debug",

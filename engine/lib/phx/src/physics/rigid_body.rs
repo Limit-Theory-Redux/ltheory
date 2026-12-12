@@ -369,6 +369,20 @@ impl RigidBody {
         Self::new(1.0, shape_type, shape)
     }
 
+    /// Start working out the mesh's convex decomposition on a worker
+    /// thread (CreateConvexDecompositionFromMesh blocks for it otherwise).
+    #[bind(name = "RequestConvexDecomposition")]
+    pub fn request_convex_decomposition(mesh: &mut Mesh) {
+        Self::shape_cache().request_convex_decomposition(mesh);
+    }
+
+    /// Whether CreateConvexDecompositionFromMesh would find the mesh's
+    /// decomposition worked out already, and so cost nothing now.
+    #[bind(name = "ConvexDecompositionReady")]
+    pub fn convex_decomposition_ready(mesh: &mut Mesh) -> bool {
+        Self::shape_cache().convex_decomposition_ready(mesh)
+    }
+
     #[bind(name = "CreateTrimeshFromMesh")]
     pub fn new_trimesh_from_mesh(mesh: &mut Mesh) -> Box<RigidBody> {
         let shape_type = CollisionShapeType::Trimesh { mesh: mesh.clone() };

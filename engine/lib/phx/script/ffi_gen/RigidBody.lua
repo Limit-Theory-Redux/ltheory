@@ -24,6 +24,8 @@ function Loader.defineType()
             RigidBody*       RigidBody_CreateSphereFromMesh              (Mesh* mesh);
             RigidBody*       RigidBody_CreateConvexHullFromMesh          (Mesh* mesh);
             RigidBody*       RigidBody_CreateConvexDecompositionFromMesh (Mesh* mesh);
+            void             RigidBody_RequestConvexDecomposition        (Mesh* mesh);
+            bool             RigidBody_ConvexDecompositionReady          (Mesh* mesh);
             RigidBody*       RigidBody_CreateTrimeshFromMesh             (Mesh* mesh);
             RigidBody const* RigidBody_GetParentBody                     (RigidBody const*);
             void             RigidBody_ApplyForce                        (RigidBody*, Vec3f const* force);
@@ -96,6 +98,8 @@ function Loader.defineType()
                 local _instance = libphx.RigidBody_CreateConvexDecompositionFromMesh(mesh)
                 return Core.ManagedObject(_instance, libphx.RigidBody_Free)
             end,
+            RequestConvexDecomposition        = libphx.RigidBody_RequestConvexDecomposition,
+            ConvexDecompositionReady          = libphx.RigidBody_ConvexDecompositionReady,
             CreateTrimeshFromMesh             = function(mesh)
                 local _instance = libphx.RigidBody_CreateTrimeshFromMesh(mesh)
                 return Core.ManagedObject(_instance, libphx.RigidBody_Free)

@@ -157,6 +157,23 @@ local function applyGeneratedShipData(entity, shipType, config, generated, mesh,
     end
 end
 
+--- The ship's body. Its collision shape is the hull cut into convex pieces,
+--- which takes a few hundred milliseconds the first time a hull mesh is
+--- seen. With `deferShape` (a ship arriving mid-flight) that work goes to a
+--- worker thread instead, and until it is done a ship of that hull gets the
+--- hull's one convex hull (a little fuller round its hollows), costing no
+--- frame.
+---@param mesh Mesh
+---@param config table
+---@return RigidBody
+local function shipBody(mesh, config)
+    if config.deferShape and not RigidBody.ConvexDecompositionReady(mesh) then
+        RigidBody.RequestConvexDecomposition(mesh)
+        return RigidBody.CreateConvexHullFromMesh(mesh)
+    end
+    return RigidBody.CreateConvexDecompositionFromMesh(mesh)
+end
+
 local function setupShipPhysics(entity, mesh, config, seed, shipType)
     if config.position or config.scale or config.rotation or config.isKinematic ~= nil then
         local rbCmp = entity:get(Physics.RigidBody)
@@ -164,7 +181,7 @@ local function setupShipPhysics(entity, mesh, config, seed, shipType)
             local rb = Repro.during(
                 string.format("ship physics: type %s, hull %s, seed %s", tostring(shipType),
                     tostring(config.hull), tostring(seed)),
-                function() return RigidBody.CreateConvexDecompositionFromMesh(mesh) end)
+                function() return shipBody(mesh, config) end)
 
             if config.isKinematic then
                 rb:setKinematic(true)
@@ -194,6 +211,7 @@ end
 ---@field scale number|nil
 ---@field rotation Quat|nil
 ---@field isKinematic boolean|nil
+---@field deferShape boolean|nil work the collision shape out off the main thread (shipBody)
 
 ---Create a Fighter ship with automatic mesh generation
 ---@param seed integer

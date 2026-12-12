@@ -63,6 +63,7 @@ local Demand = require("Modules.Economy.Managers.Demand")
 ---@field spawnCount integer
 ---@field mining table
 ---@field byEntity table<Entity, table>
+---@field populating boolean|nil filling a new system (the loading screen is up)
 ---@overload fun(game: Meridian): NpcSystem
 local NpcSystem = Class("NpcSystem", function(self, game)
     ---@cast self NpcSystem
@@ -665,6 +666,9 @@ function NpcSystem:spawn(role, position, seed, overrides)
     local faction = (named and Factions.polity(named)) and named or Factions.here(kind)
     local game = self.game
     local sizeClass = SIZE_CLASS[stats.sizeClass] or Enums.Target.SizeClass.Medium
+    -- A ship arriving mid-flight works its collision shape out off the main
+    -- thread (ShipGenerator); the loading screen can wait for it
+    local deferShape = not self.populating
 
     local ok, result = pcall(function()
         local record = { faction = faction, role = role }
@@ -684,6 +688,7 @@ function NpcSystem:spawn(role, position, seed, overrides)
                     position = Position(position.x, position.y, position.z),
                     scale = stats.scale,
                     isKinematic = true,
+                    deferShape = deferShape,
                 },
             })
             construction.shipBody:setCollidable(true)
@@ -707,6 +712,7 @@ function NpcSystem:spawn(role, position, seed, overrides)
                 position = Position(position.x, position.y, position.z),
                 scale = stats.scale,
                 isKinematic = true,
+                deferShape = deferShape,
                 collidable = true,
                 maxHealth = stats.maxHealth,
                 maxShield = stats.maxShield,
@@ -967,6 +973,7 @@ function NpcSystem:populate(level, seed)
     for _, role in ipairs(ROLES) do totalWanted = totalWanted + (level.npcs[role] or 0) end
     local spawned = 0
     local ls = package.loaded["UI.LoadingScreen"]
+    self.populating = true
     for _, role in ipairs(ROLES) do
         for _ = 1, level.npcs[role] or 0 do
             local spot = self:startingSpot(role)
@@ -977,6 +984,7 @@ function NpcSystem:populate(level, seed)
             end
         end
     end
+    self.populating = false
     local counts = {}
     for _, record in ipairs(self.records) do
         counts[record.role] = (counts[record.role] or 0) + 1

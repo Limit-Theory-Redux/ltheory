@@ -26,6 +26,17 @@ function RigidBody.CreateConvexHullFromMesh(mesh) end
 ---@return RigidBody
 function RigidBody.CreateConvexDecompositionFromMesh(mesh) end
 
+-- Start working out the mesh's convex decomposition on a worker
+-- thread (CreateConvexDecompositionFromMesh blocks for it otherwise).
+---@param mesh Mesh
+function RigidBody.RequestConvexDecomposition(mesh) end
+
+-- Whether CreateConvexDecompositionFromMesh would find the mesh's
+-- decomposition worked out already, and so cost nothing now.
+---@param mesh Mesh
+---@return boolean
+function RigidBody.ConvexDecompositionReady(mesh) end
+
 ---@param mesh Mesh
 ---@return RigidBody
 function RigidBody.CreateTrimeshFromMesh(mesh) end

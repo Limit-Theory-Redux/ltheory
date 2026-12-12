@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::mpsc;
 
 use rapier3d_f64::prelude as rp;
 use rapier3d_f64::prelude::nalgebra as na;
@@ -28,6 +29,8 @@ pub struct ShapeCache {
 
     convex_hull_cache: HashMap<ShapeCacheKey, rp::SharedShape>,
     convex_decomposition_cache: HashMap<ShapeCacheKey, rp::SharedShape>,
+    /// Decompositions being worked out on the thread pool (`request_convex_decomposition`).
+    convex_decomposition_pending: HashMap<MeshCacheKey, mpsc::Receiver<rp::SharedShape>>,
     trimesh_cache: HashMap<ShapeCacheKey, rp::SharedShape>,
 }
 
@@ -98,6 +101,7 @@ impl ShapeCache {
             trimesh_unscaled_cache: HashMap::new(),
             convex_hull_cache: HashMap::new(),
             convex_decomposition_cache: HashMap::new(),
+            convex_decomposition_pending: HashMap::new(),
             trimesh_cache: HashMap::new(),
         }
     }
@@ -155,6 +159,13 @@ impl ShapeCache {
                 self.convex_decomposition_cache
                     .entry(ShapeCacheKey::new(mesh_key, scale))
                     .or_insert_with(|| {
+                        // Being worked out on the pool already: wait for it
+                        // rather than work it out twice
+                        if let Some(pending) = self.convex_decomposition_pending.remove(&mesh_key) {
+                            if let Ok(shape) = pending.recv() {
+                                self.convex_decomposition_unscaled_cache.insert(mesh_key, shape);
+                            }
+                        }
                         let unscaled_shape = self
                             .convex_decomposition_unscaled_cache
                             .entry(mesh_key)
@@ -225,6 +236,51 @@ impl ShapeCache {
         let mesh_cache_key = mesh.get_cache_key();
         self.convex_hull_unscaled_cache.remove(&mesh_cache_key);
         self.trimesh_unscaled_cache.remove(&mesh_cache_key);
+    }
+
+    /// Start working out the mesh's convex decomposition on the thread pool,
+    /// unless it is known or under way. It can take a few hundred
+    /// milliseconds for a ship hull: off the main thread it costs no frame.
+    pub fn request_convex_decomposition(&mut self, mesh: &Mesh) {
+        let mesh_key = mesh.get_cache_key();
+        if self.convex_decomposition_unscaled_cache.contains_key(&mesh_key)
+            || self.convex_decomposition_pending.contains_key(&mesh_key)
+        {
+            return;
+        }
+        let vertices = Self::convert_vertices(1.0, mesh);
+        let indices = Self::convert_indices(mesh);
+        let (sender, receiver) = mpsc::channel();
+        rayon::spawn(move || {
+            // The receiver may be gone (the cache dropped it): nothing to do
+            let _ = sender.send(Self::convex_decomposition_or_fallback(&vertices, &indices));
+        });
+        self.convex_decomposition_pending.insert(mesh_key, receiver);
+    }
+
+    /// Whether the mesh's convex decomposition is known, so a body made from
+    /// it now costs nothing. A finished request is taken into the cache here.
+    pub fn convex_decomposition_ready(&mut self, mesh: &Mesh) -> bool {
+        let mesh_key = mesh.get_cache_key();
+        if self.convex_decomposition_unscaled_cache.contains_key(&mesh_key) {
+            return true;
+        }
+        let Some(pending) = self.convex_decomposition_pending.get(&mesh_key) else {
+            return false;
+        };
+        match pending.try_recv() {
+            Ok(shape) => {
+                self.convex_decomposition_pending.remove(&mesh_key);
+                self.convex_decomposition_unscaled_cache.insert(mesh_key, shape);
+                true
+            }
+            Err(mpsc::TryRecvError::Empty) => false,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                // The worker died: the next request starts again
+                self.convex_decomposition_pending.remove(&mesh_key);
+                false
+            }
+        }
     }
 
     fn convert_vertices(scale: f32, mesh: &Mesh) -> Vec<na::Point3<rp::Real>> {
