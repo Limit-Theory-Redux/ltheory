@@ -61,7 +61,9 @@ return {
 
 ---@class StarRules
 ---@field count Rule
----@field aspects { type: Rule, mass: Rule, luminosity: Rule }
+---@field aspects { type: Rule, position: Rule }
+---@field bodies? table<string, table> each type's temperature, radius, mass and look rules
+---(default `Shared/StarBodies`)
 
 ---@class PlanetRules
 ---@field count Rule
@@ -70,7 +72,8 @@ return {
 
 ---@class MoonRules
 ---@field count Rule
----@field aspects { size: Rule, type: Rule, orbitalRadius: Rule, inclination: Rule }
+---@field aspects { type: Rule, orbitalRadius: Rule, inclination: Rule }
+---@field bodies? table<string, table> each type's body and look rules (default `Shared/MoonBodies`)
 
 ---@class RingRules
 ---@field count Rule

@@ -5,6 +5,7 @@ local CoreComponents = require("Modules.Core.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local SpatialComponents = require("Modules.Spatial.Components")
 local PlanetTypes = require("Config.UI.PlanetTypes")
+local StarTypes = require("Config.UI.StarTypes")
 
 -- The galaxy as it is: systems coloured by the part of the galaxy they lie in, brighter where it is
 -- dense, binary and trinary stars marked; links by kind. In the player's system, planets by their kind
@@ -134,10 +135,15 @@ return MapMode {
     bodyInfo = function(view, entry)
         if not (entry.entity and entry.entity.get and SystemMarks.alive(entry.entity)) then return nil end
         local lines = {}
-        if entry.kind == "planet" or entry.kind == "star" or entry.kind == "moon" then
+        if entry.kind == "planet" or entry.kind == "moon" then
             local kind = subtypeOf(entry)
             local c = (entry.kind == "moon" and MOONS or PLANETS)[kind]
             if kind then lines[#lines + 1] = { "Kind", c and c[4] or (kind:gsub("(%l)(%u)", "%1 %2")), color = SystemMarks.rgb(c) } end
+        elseif entry.kind == "star" then
+            local temperature = entry.entity:get(CelestialComponents.Temperature)
+            local kelvin = temperature and temperature:getTemperature()
+            lines[#lines + 1] = { "Kind", StarTypes.label(subtypeOf(entry), kelvin),
+                color = SystemMarks.rgb(StarTypes.color(kelvin)) }
         end
         local temperature = entry.entity:get(CelestialComponents.Temperature)
         local kelvin = temperature and temperature:getTemperature()

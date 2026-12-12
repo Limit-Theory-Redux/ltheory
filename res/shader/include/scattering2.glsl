@@ -222,7 +222,7 @@ vec4 atmospherePlanet(vec3 rd, vec3 ro, float rPlanet, float rAtmo, vec3 sky, fl
   if (air <= 0.0) return vec4(0.0);
   float atmoScale = (rAtmo - rPlanet) / rAtmo;
   vec3 dust = mix(vec3(1.0), sky / max(1e-3, max(sky.x, max(sky.y, sky.z))), 0.5);
-  return atmosphere(
+  vec4 a = atmosphere(
     rd,
     ro / rPlanet,
     starDir,
@@ -235,6 +235,9 @@ vec4 atmospherePlanet(vec3 rd, vec3 ro, float rPlanet, float rAtmo, vec3 sky, fl
     atmoScale * hMie * (1.0 + 2.0 * haze),
     pMie
   );
+  // In the star's light: its black body's colour (Renderer:setStarLight, 1.5 for the Sun's brightness).
+  a.xyz *= ubo_starLight.xyz / 1.5;
+  return a;
 }
 
 #endif

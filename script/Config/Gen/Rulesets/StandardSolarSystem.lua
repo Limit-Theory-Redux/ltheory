@@ -11,6 +11,23 @@ local function planetWeights(weights)
     return all
 end
 
+---Star type weights by name (`Enums.Gen.StarTypes`), every type not named at 0.
+local function starWeights(byName)
+    local weights = {}
+    for _, t in pairs(Enums.Gen.StarTypes) do weights[t] = byName[t] or 0 end
+    return weights
+end
+
+---Every star type as a weighted rule's values (at 0: its condition's ranges weigh them).
+local function starValues()
+    local values = {}
+    for _, t in ipairs({ "M", "K", "G", "F", "A", "B", "O", "RedGiant", "BlueGiant", "Supergiant", "WhiteDwarf",
+        "BrownDwarf" }) do
+        values[#values + 1] = { value = Enums.Gen.StarTypes[t], weight = 0 }
+    end
+    return values
+end
+
 ---Moon type weights by name (`Enums.Gen.MoonTypes`), every type not named at 0 (a range's
 ---weights replace only the ones it names).
 local function moonWeights(byName)
@@ -150,44 +167,30 @@ local Ruleset = {
                 type = Enums.Gen.Rule.Fixed,
                 default = Position(0, 0, 0)
             },
+            -- Its type by the system's age: young systems still hold hot, short-lived stars; old ones
+            -- giants and the white dwarfs giants leave. Most stars are red dwarfs, as in the galaxy.
+            -- Each type's temperature, radius and mass: `stars.bodies` (`Shared/StarBodies`).
             type = {
-                type = Enums.Gen.Rule.Fixed,
-                value = Enums.Gen.StarTypes.MainSequence,
+                type = Enums.Gen.Rule.Weighted,
+                -- Every type a range may weigh (a range weighs only the values listed here).
+                values = starValues(),
+                -- Without the system's age: a G star.
+                default = Enums.Gen.StarTypes.G,
                 condition = {
                     type = Enums.Gen.Condition.SystemAge,
                     ranges = {
-                        { min = 1e9, max = 5e9,  value = Enums.Gen.StarTypes.MainSequence },
-                        { min = 5e9, max = 8e9,  value = Enums.Gen.StarTypes.RedGiant },
-                        { min = 8e9, max = 10e9, value = Enums.Gen.StarTypes.WhiteDwarf }
+                        { min = 0, max = 1e9, weights = starWeights {
+                            M = 0.38, K = 0.18, G = 0.14, F = 0.1, A = 0.08, B = 0.05, O = 0.015,
+                            BlueGiant = 0.02, Supergiant = 0.005, BrownDwarf = 0.04 } },
+                        { min = 1e9, max = 8e9, weights = starWeights {
+                            M = 0.42, K = 0.2, G = 0.15, F = 0.07, A = 0.035, B = 0.01, BlueGiant = 0.003,
+                            RedGiant = 0.04, Supergiant = 0.002, WhiteDwarf = 0.05, BrownDwarf = 0.03 } },
+                        { min = 8e9, max = 1e11, weights = starWeights {
+                            M = 0.45, K = 0.2, G = 0.1, F = 0.03, RedGiant = 0.08, WhiteDwarf = 0.1,
+                            BrownDwarf = 0.04 } },
                     }
                 }
             },
-            mass = {
-                type = Enums.Gen.Rule.Range,
-                min = 0.8,
-                max = 2.0,
-                condition = {
-                    type = Enums.Gen.Condition.StarType,
-                    types = {
-                        [Enums.Gen.StarTypes.MainSequence] = { min = 0.8, max = 1.5 },
-                        [Enums.Gen.StarTypes.RedGiant] = { min = 1.0, max = 2.0 },
-                        [Enums.Gen.StarTypes.WhiteDwarf] = { min = 0.8, max = 1.2 }
-                    }
-                }
-            },
-            luminosity = {
-                type = Enums.Gen.Rule.Range,
-                min = 0.1,
-                max = 100,
-                condition = {
-                    type = Enums.Gen.Condition.StarMass,
-                    ranges = {
-                        { min = 0.8, max = 1.2, minLuminosity = 0.1,  maxLuminosity = 2.0 },
-                        { min = 1.2, max = 1.6, minLuminosity = 2.0,  maxLuminosity = 20.0 },
-                        { min = 1.6, max = 2.0, minLuminosity = 20.0, maxLuminosity = 100.0 }
-                    }
-                }
-            }
         }
     },
     planets = {
@@ -471,13 +474,15 @@ local Ruleset = {
                 condition = {
                     type = Enums.Gen.Condition.Combined,
                     criteria = {
-                        -- Belts around Sun-like stars, from the inner system out to the icy reaches
+                        -- Belts around dwarf stars, from the inner system out to the icy reaches
                         {
                             conditions = {
                                 {
                                     type = Enums.Gen.Condition.StarType,
                                     types = {
-                                        [Enums.Gen.StarTypes.MainSequence] = true
+                                        [Enums.Gen.StarTypes.M] = true, [Enums.Gen.StarTypes.K] = true,
+                                        [Enums.Gen.StarTypes.G] = true, [Enums.Gen.StarTypes.F] = true,
+                                        [Enums.Gen.StarTypes.A] = true,
                                     }
                                 }
                             },
@@ -493,17 +498,32 @@ local Ruleset = {
                             min = 0.5,
                             max = 5.0
                         },
-                        -- Around giant stars, belts are pushed outward
+                        -- Around giant and hot stars, belts are pushed outward
                         {
                             conditions = {
                                 {
                                     type = Enums.Gen.Condition.StarType,
                                     types = {
-                                        [Enums.Gen.StarTypes.RedGiant] = true }
+                                        [Enums.Gen.StarTypes.RedGiant] = true, [Enums.Gen.StarTypes.BlueGiant] = true,
+                                        [Enums.Gen.StarTypes.Supergiant] = true, [Enums.Gen.StarTypes.B] = true,
+                                        [Enums.Gen.StarTypes.O] = true }
                                 }
                             },
                             min = 5.0,
                             max = 15.0
+                        },
+                        -- Round a white dwarf (the debris its giant left) or a brown dwarf: close in
+                        {
+                            conditions = {
+                                {
+                                    type = Enums.Gen.Condition.StarType,
+                                    types = {
+                                        [Enums.Gen.StarTypes.WhiteDwarf] = true,
+                                        [Enums.Gen.StarTypes.BrownDwarf] = true }
+                                }
+                            },
+                            min = 0.3,
+                            max = 4.0
                         }
                     }
                 }

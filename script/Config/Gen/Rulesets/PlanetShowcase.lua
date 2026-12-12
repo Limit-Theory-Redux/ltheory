@@ -1,4 +1,5 @@
 local Items = require("Shared.Registries.Items")
+local SunBody = require("Config.Gen.Rulesets.Shared.SunBody")
 
 --- PlanetShowcase: one planet to look at, different per seed (the Planet
 --- Showcase scenario; was the PlanetTest state). One star, one planet of a
@@ -18,14 +19,14 @@ local Ruleset = {
     },
     stars = {
         count = { type = Enums.Gen.Rule.Fixed, value = 1 },
+        -- The Sun, its values fixed (`Shared/SunBody`).
+        bodies = { [Enums.Gen.StarTypes.G] = SunBody },
         aspects = {
             position = {
                 type = Enums.Gen.Rule.Fixed,
                 default = Position(0, 0, 0)
             },
-            type = { type = Enums.Gen.Rule.Fixed, value = Enums.Gen.StarTypes.MainSequence },
-            mass = { type = Enums.Gen.Rule.Fixed, value = 1.0 },
-            luminosity = { type = Enums.Gen.Rule.Fixed, value = 1.0 }
+            type = { type = Enums.Gen.Rule.Fixed, value = Enums.Gen.StarTypes.G },
         }
     },
     planets = {

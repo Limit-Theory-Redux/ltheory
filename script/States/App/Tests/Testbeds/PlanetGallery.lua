@@ -5,13 +5,16 @@
 --   seeds  one type at six seeds (LTHEORY_PLANET_TYPE)
 --   close  one type close up, its limb and terminator (LTHEORY_PLANET_TYPE)
 --   moons  every moon type (`Enums.Gen.MoonTypes`, `Shared/MoonBodies`) at two seeds
+--   stars  every star type (`Enums.Gen.StarTypes`, `Shared/StarBodies`), as `Config/UI/StarTypes`
+--          orders them
 -- LTHEORY_PLANET_TOUR=<dir> saves the grid at three seeds, each type's seeds and close-up, the moons
--- at two seeds and each moon type's close-up into <dir> (grid_<seed>.png, <type>_seeds.png,
--- <type>_close.png, moons_<seed>.png, moon_<type>_close.png) and quits.
+-- at two seeds and each moon type's close-up, the stars and each star type's close-up into <dir>
+-- (grid_<seed>.png, <type>_seeds.png, <type>_close.png, moons_<seed>.png, moon_<type>_close.png,
+-- stars.png, star_<type>_close.png) and quits.
 --
 -- Launch: ./bin/ltr Testbeds/PlanetGallery
 -- Camera: right mouse turns, the wheel zooms. Keys: numpad 6 4 next / previous type (close-up),
--- numpad 5 the grid, numpad 0 the type's seeds, numpad 8 the moons.
+-- numpad 5 the grid, numpad 0 the type's seeds, numpad 8 the moons, numpad 2 the stars.
 -- Environment: LTHEORY_PLANET_SEED=<n> (1), LTHEORY_PLANET_VIEW=grid|seeds|close,
 -- LTHEORY_PLANET_TYPE=<type> (Rocky), LTHEORY_PLANET_TEMPERATURE=<K> the temperature its rules see,
 -- LTHEORY_PLANET_YAW=<radians> the close-up's camera round the planet, LTHEORY_PLANET_SKY=<seed> the sky
@@ -28,6 +31,7 @@ local SolarSystemVisualizer   = require("Modules.CelestialObjects.Managers.Solar
 local RuleEvaluator           = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext       = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 local PlanetLook              = require("Modules.CelestialObjects.PlanetLook")
+local StarLook                = require("Modules.CelestialObjects.StarLook")
 local CelestialLightingSystem = require("Modules.Rendering.Systems.CelestialLightingSystem")
 local RenderCoreSystem        = require("Modules.Rendering.Systems.RenderCoreSystem")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
@@ -39,6 +43,7 @@ local _                       = require("Modules.Cameras.Systems.CameraSystem")
 local Skybox                  = require("Shared.Generation.Skybox")
 local ScaleConfig             = require("Config.Gen.UniverseScaleConfig")
 local PlanetTypes             = require("Config.UI.PlanetTypes")
+local StarTypes               = require("Config.UI.StarTypes")
 
 ---@class PlanetGalleryTestbed: Application
 local PlanetGalleryTestbed = Subclass("PlanetGalleryTestbed", Application)
@@ -83,7 +88,57 @@ function PlanetGalleryTestbed:place(planetType, seed, pos, res, moon)
     self.shown[#self.shown + 1] = entity
 end
 
+---A star of `starType` at `seed`: its temperature and look drawn by its type's rules, materialized at
+---`pos`, its radius the gallery's.
+function PlanetGalleryTestbed:placeStar(starType, seed, pos)
+    local rng = RNG.Create(seed * 7919 + #starType)
+    local body = StarLook.body(nil, starType)
+    local context = GenerationContext()
+    context:set("starType", starType)
+    local kelvin = RuleEvaluator.evaluate(rng, body.temperature, context, starType .. ".temperature") or 5772
+    local look = StarLook.draw(rng, body.look or {}, context, kelvin, starType)
+
+    local entity = CelestialEntities.Star(seed)
+    entity:add(CoreComponents.Type(starType))
+    entity:add(CelestialComponents.Temperature(kelvin))
+    entity:add(CelestialComponents.Gen.Star(look))
+    local t = entity:get(PhysicsComponents.Transform)
+    t:setPos(pos)
+    t:setScale(RADIUS)
+    SolarSystemVisualizer:materializeEntity(entity, self.world)
+    self.shown[#self.shown + 1] = entity
+    return kelvin
+end
+
+function PlanetGalleryTestbed:showStars(seed)
+    self:clearScene()
+    self.view, self.seed = "stars", seed
+    local order = StarTypes.order
+    local columns = 6
+    self.starLabels = {}
+    for i, shown in ipairs(order) do
+        local c, r = (i - 1) % columns, math.floor((i - 1) / columns)
+        local pos = Position((c - (columns - 1) / 2) * SPACING, (0.5 - r) * SPACING, 0)
+        local kelvin = self:placeStar(shown.type, seed, pos)
+        self.starLabels[#self.starLabels + 1] = string.format("%s %d K", StarTypes.label(shown.type, kelvin), kelvin)
+    end
+    self.camera:setAngles(0, 0)
+    self.camera:setDistances({ distance = SPACING * columns * 0.95, minDistance = RADIUS * 1.05, maxDistance = 200,
+        zoomRatio = 0.15 })
+end
+
+function PlanetGalleryTestbed:showStar(starType)
+    self:clearScene()
+    self.view, self.planetType, self.moon, self.starView = "close", starType, false, true
+    local kelvin = self:placeStar(starType, self.firstSeed, Position(0, 0, 0))
+    self.starLabels = { string.format("%s %d K", StarTypes.label(starType, kelvin), kelvin) }
+    self.camera:setAngles(0.3, 0.15)
+    self.camera:setDistances({ distance = RADIUS * 2.6, minDistance = RADIUS * 1.05, maxDistance = 200,
+        zoomRatio = 0.15 })
+end
+
 function PlanetGalleryTestbed:clearScene()
+    self.starView = false
     for _, e in ipairs(self.shown or {}) do
         if e:isValid() then
             local rbCmp = e:get(PhysicsComponents.RigidBody)
@@ -192,6 +247,10 @@ function PlanetGalleryTestbed:onInit()
         for _, shown in ipairs(PlanetTypes.moons) do
             self.tour[#self.tour + 1] = { view = "close", type = shown.type, moon = true }
         end
+        self.tour[#self.tour + 1] = { view = "stars", seed = 1 }
+        for _, shown in ipairs(StarTypes.order) do
+            self.tour[#self.tour + 1] = { view = "star", type = shown.type }
+        end
         self.tourStep = 0
         self:nextTourStep()
         return
@@ -202,6 +261,7 @@ function PlanetGalleryTestbed:onInit()
     if view == "seeds" then self:showSeeds(planetType)
     elseif view == "close" then self:showClose(planetType)
     elseif view == "moons" then self:showMoons(self.firstSeed)
+    elseif view == "stars" then self:showStars(self.firstSeed)
     else self:showGrid(self.firstSeed) end
 end
 
@@ -216,6 +276,8 @@ function PlanetGalleryTestbed:nextTourStep()
     self.tourFrame = 0
     if step.view == "grid" then self:showGrid(step.seed)
     elseif step.view == "moons" then self:showMoons(step.seed)
+    elseif step.view == "stars" then self:showStars(step.seed)
+    elseif step.view == "star" then self:showStar(step.type)
     elseif step.view == "seeds" then self:showSeeds(step.type)
     else self:showClose(step.type, step.moon) end
 end
@@ -244,6 +306,8 @@ function PlanetGalleryTestbed:onInput(data)
         self:showSeeds(current)
     elseif Input:isPressed(Button.KeyboardNumpad8) then
         self:showMoons(self.firstSeed)
+    elseif Input:isPressed(Button.KeyboardNumpad2) then
+        self:showStars(self.firstSeed)
     end
 end
 
@@ -264,6 +328,13 @@ function PlanetGalleryTestbed:onRender(data)
         local names = {}
         for _, shown in ipairs(PlanetTypes.moons) do names[#names + 1] = shown.name end
         lines = { string.format("Moons, seeds %d and %d", self.seed, self.seed + 1), table.concat(names, ", ") }
+    elseif self.view == "stars" then
+        lines = { "Stars" }
+        for i = 1, #self.starLabels, 6 do
+            lines[#lines + 1] = table.concat(self.starLabels, ", ", i, math.min(i + 5, #self.starLabels))
+        end
+    elseif self.starView then
+        lines = { "Planet gallery: " .. self.starLabels[1] }
     elseif self.moon then
         local name = PlanetTypes.moonOf(self.planetType).name
         lines = { string.format("Planet gallery: %s, seed %d", name, self.firstSeed) }
@@ -289,6 +360,8 @@ function PlanetGalleryTestbed:onPostRender(data)
         local step = self.tour[self.tourStep]
         local name = step.view == "grid" and string.format("grid_%d", step.seed)
             or step.view == "moons" and string.format("moons_%d", step.seed)
+            or step.view == "stars" and "stars"
+            or step.view == "star" and string.format("star_%s_close", step.type)
             or string.format("%s%s_%s", step.moon and "moon_" or "", step.type, step.view)
         self:captureSave(string.format("%s/%s.png", self.tourDir, name))
         self:nextTourStep()

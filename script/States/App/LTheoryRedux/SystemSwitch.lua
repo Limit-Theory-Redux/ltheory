@@ -211,8 +211,11 @@ return function(LimitTheoryRedux)
         if not ok then error(err, 0) end
         job.fraction, job.label = 1, "Ready"
         -- What the crossing charted of the new system, for the overlay's card.
-        local temperature = self.starEntity and self.starEntity:get(require('Modules.CelestialObjects.Components').Temperature)
-        job.charted = { star = UIPageJumpTransit.starClass(temperature and temperature:getTemperature()),
+        local star = self.starEntity
+        local temperature = star and star:get(require('Modules.CelestialObjects.Components').Temperature)
+        local starType = star and star:get(require('Modules.Core.Components').Type)
+        job.charted = { star = UIPageJumpTransit.starClass(temperature and temperature:getTemperature(),
+            starType and starType:getSubtype()),
             planets = #(self.planets or {}), belts = #(self.beltEntities or {}) }
         -- The throat opens onto the new system, through its arrival gate, once the system has been
         -- drawn once behind the lane; the scene runs again (the world still holds still).

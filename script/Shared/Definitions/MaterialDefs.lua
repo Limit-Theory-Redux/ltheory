@@ -172,32 +172,29 @@ MaterialType {
 
 ---@class Materials
 ---@field Star MaterialType
+-- Per instance: the star's look (`PlanetMaterials.star`: its black body's colour, glow, granules,
+-- spots, activity, limb darkening, style).
 MaterialType {
     name     = "Star",
     shader   = { "wvp", "material/star" },
     state    = { blend = BlendMode.Disabled },
-    textures = {
-        sunTex = { tex = Cache.Texture('surface/2k_sun') },
-    },
-    -- drawUser[0].x: time, [0].y: starTemp, [1].xyz: starTint
-    perDraw  = function(entity, user)
-        ---@cast entity Entity
-        local CoreComponents = require("Modules.Core.Components")
+    -- drawUser[0].x: time
+    perDraw  = function(_, user)
         user[0].x = Engine:getTime()
+    end,
+}
 
-        local lumCmp = entity:get(CelestialComponents.Luminosity)
-        local luminosity = lumCmp and lumCmp:getLuminosity() or 1.0
-        user[0].y = 1.0 + math.log(math.max(0.1, luminosity)) * 0.3
-
-        local typeCmp = entity:get(CoreComponents.Type)
-        local starType = typeCmp and typeCmp:getSubtype() or "MainSequence"
-        if starType == "RedGiant" then
-            user[1].x, user[1].y, user[1].z = 1.0, 0.3, 0.1
-        elseif starType == "WhiteDwarf" then
-            user[1].x, user[1].y, user[1].z = 0.8, 0.85, 1.0
-        else
-            user[1].x, user[1].y, user[1].z = 1.0, 0.85, 0.6
-        end
+---@class Materials
+---@field StarCorona MaterialType
+-- Per instance: the star's colour, activity and the shell's size (`PlanetMaterials.star`); drawn on a
+-- shell round the star, added to what is behind it.
+MaterialType {
+    name     = "StarCorona",
+    shader   = { "wvp", "material/starcorona" },
+    state    = { blend = BlendMode.Additive },
+    -- drawUser[0].x: time
+    perDraw  = function(_, user)
+        user[0].x = Engine:getTime()
     end,
 }
 

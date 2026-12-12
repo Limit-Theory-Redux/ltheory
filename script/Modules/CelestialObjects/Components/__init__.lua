@@ -33,7 +33,8 @@ return {
     Gen = {
         Planet = require("Modules.CelestialObjects.Components.Gen.PlanetGenComponent"),
         PlanetRing = require("Modules.CelestialObjects.Components.Gen.PlanetRingGenComponent"),
-        Moon = require("Modules.CelestialObjects.Components.Gen.MoonGenComponent")
+        Moon = require("Modules.CelestialObjects.Components.Gen.MoonGenComponent"),
+        Star = require("Modules.CelestialObjects.Components.Gen.StarGenComponent"),
     },
 
     Simulation = {

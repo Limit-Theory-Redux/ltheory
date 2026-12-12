@@ -12,6 +12,7 @@ local RulesetValidator = require("Modules.CelestialObjects.Managers.UniverseMana
 local PositionCalculator = require("Modules.CelestialObjects.Managers.UniverseManager.PositionCalculator")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PlanetLook = require("Modules.CelestialObjects.PlanetLook")
+local StarLook = require("Modules.CelestialObjects.StarLook")
 local Items = require("Shared.Registries.Items")
 
 ---@class UniverseManager
@@ -402,21 +403,35 @@ function UniverseManager:_generateStar(rng, cfg, context)
         return nil
     end
 
-    local aspects = {
-        { key = "starType",   rule = cfg.stars.aspects.type,       label = "stars.aspects.type",      default = Enums.Gen.StarTypes.MainSequence },
-        { key = "starMass",   rule = cfg.stars.aspects.mass,       label = "stars.aspects.mass",      default = 1.0 },
-        { key = "luminosity", rule = cfg.stars.aspects.luminosity, label = "stars.aspects.luminosity", default = 1.0 },
-        { key = "position",   rule = cfg.stars.aspects.position,   label = "stars.aspects.position",  default = Position(0, 0, 0) }
-    }
-
-    for _, aspect in ipairs(aspects) do
-        local val = RuleEvaluator.evaluate(starRNG, aspect.rule, context, aspect.label) or aspect.default
-        context:set(aspect.key, val)
+    -- Its type (the ruleset's rule), then its body by its type's rules: its temperature, radius and
+    -- mass; its luminosity follows from its radius and temperature.
+    local starType = RuleEvaluator.evaluate(starRNG, cfg.stars.aspects.type, context, "stars.aspects.type")
+        or Enums.Gen.StarTypes.G
+    context:set("starType", starType)
+    local body = StarLook.body(cfg, starType)
+    local label = "stars.bodies." .. tostring(starType)
+    local function draw(key, default)
+        local v = body[key] and RuleEvaluator.evaluate(starRNG, body[key], context, label .. "." .. key)
+        if v == nil then return default end
+        return v
     end
+    local kelvin, radius, mass = draw("temperature", 5772), draw("radius", 1), draw("mass", 1)
+    local luminosity = StarLook.luminosity(radius, kelvin)
+    context:set("starTemperature", kelvin)
+    context:set("starRadius", radius)
+    context:set("starMass", mass)
+    context:set("luminosity", luminosity)
+    local position = cfg.stars.aspects.position
+        and RuleEvaluator.evaluate(starRNG, cfg.stars.aspects.position, context, "stars.aspects.position")
+    context:set("position", position or Position(0, 0, 0))
 
-    star:add(CoreComponents.Type(context:get("starType")))
-    star:add(CelestialComponents.Luminosity(context:get("luminosity")))
-    star:get(PhysicsComponents.Mass):setMass(context:get("starMass"))
+    star:add(CoreComponents.Type(starType))
+    star:add(CelestialComponents.Luminosity(luminosity))
+    star:add(CelestialComponents.Temperature(kelvin))
+    star:get(PhysicsComponents.Mass):setMass(mass)
+    -- Its look, with an RNG of its own: its look's rules move nothing else.
+    star:add(CelestialComponents.Gen.Star(StarLook.draw(RNG.Create(starSeed + 1), body.look or {}, context, kelvin,
+        label .. ".look")))
 
     local parentPos = context:get("parentPosition") or Position(0, 0, 0)
     local absPos = Position(
@@ -425,7 +440,7 @@ function UniverseManager:_generateStar(rng, cfg, context)
         parentPos.z + context:get("position").z
     )
     star:get(PhysicsComponents.Transform):setPos(absPos)
-    star:get(PhysicsComponents.Transform):setScale(self.scaleConfig:getStarRadius(context:get("starMass")))
+    star:get(PhysicsComponents.Transform):setScale(self.scaleConfig:solarRadiiToGameUnits(radius, "star"))
 
     attachZone(self, star, starRNG, cfg, context, "star")
     return star

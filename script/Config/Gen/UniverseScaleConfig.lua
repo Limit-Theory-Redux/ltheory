@@ -106,15 +106,6 @@ function UniverseScaleConfig:kmToGameUnits(km, objectType)
     return self:toGameUnits(meters, objectType or "moon")
 end
 
----Get star radius in game units from mass (rough approximation)
----@param massInSolarMasses number Star mass in solar masses
----@return gameunit radius Radius in game units
-function UniverseScaleConfig:getStarRadius(massInSolarMasses)
-    -- Rough approximation: R ∝ M^0.8 for main sequence stars
-    local radiusInSolarRadii = massInSolarMasses ^ 0.8
-    return self:solarRadiiToGameUnits(radiusInSolarRadii, "star")
-end
-
 ---Convert game units back to real meters
 function UniverseScaleConfig:toRealMeters(gameUnits, objectType)
     local typeScale = self.objectScales[objectType] or 1.0

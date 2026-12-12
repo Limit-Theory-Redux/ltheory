@@ -17,6 +17,8 @@ local AsteroidOre         = require("Modules.CelestialObjects.Systems.AsteroidOr
 local NebulaCloudSystem   = require("Modules.CelestialObjects.Systems.NebulaCloudSystem")
 local SpatialComponents   = require("Modules.Spatial.Components")
 local PlanetLook          = require("Modules.CelestialObjects.PlanetLook")
+local StarLook            = require("Modules.CelestialObjects.StarLook")
+local RuleEvaluator       = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext   = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 
 ---@class SolarSystemVisualizer
@@ -50,6 +52,15 @@ local function sphere(key, make)
 end
 
 local function detailedSphere() return Primitive.IcoSphere(5) end
+
+-- A star's corona: a shell this many of its radii round it, seen from outside or inside.
+local CORONA_SCALE = 4.0
+local function coronaSphere()
+    local m = Primitive.IcoSphere(4, CORONA_SCALE)
+    m:computeNormals()
+    m:invert()
+    return m
+end
 
 --- Add visual representations (meshes, materials, rigid bodies) to the generated celestial
 --- entities that currently have no visual data.
@@ -142,14 +153,36 @@ end
 function SolarSystemVisualizer:_materializeStar(entity, physicsWorld)
     local mesh = sphere("detailed", detailedSphere)
 
-    -- Animated star material with sun texture
+    -- Its look, as its type's rules drew it when it was generated; a star made without one (a
+    -- test's, a scenario's) gets its type's look from the shared rules, by its seed.
+    local genCmp = entity:get(CelestialComponents.Gen.Star)
+    if not genCmp then
+        local seedCmp = entity:get(CoreComponents.Seed)
+        local rng = RNG.Create(seedCmp and seedCmp:getSeed() or 0)
+        local typeCmp = entity:get(CoreComponents.Type)
+        local starType = Enums.Gen.StarTypes[typeCmp and typeCmp:getSubtype()] or Enums.Gen.StarTypes.G
+        local context = GenerationContext()
+        context:set("starType", starType)
+        local body = StarLook.body(nil, starType)
+        local temperature = entity:get(CelestialComponents.Temperature)
+        local kelvin = temperature and temperature:getTemperature()
+            or RuleEvaluator.evaluate(rng, body.temperature, context, "star.temperature") or 5772
+        genCmp = CelestialComponents.Gen.Star(StarLook.draw(rng, body.look or {}, context, kelvin))
+        entity:add(genCmp)
+    end
+    local look = genCmp:getLook()
+
     local material = Materials.Star:instance()
+    local corona = look.activity > 0 and Materials.StarCorona:instance() or nil
+    PlanetMaterials.star(material, corona, look, CORONA_SCALE)
+    local meshes = { { mesh = mesh, material = material } }
+    if corona then meshes[2] = { mesh = sphere("corona", coronaSphere), material = corona } end
 
     local renderCmp = entity:get(RenderComp)
     if renderCmp then
-        renderCmp:setMeshes({ { mesh = mesh, material = material } })
+        renderCmp:setMeshes(meshes)
     else
-        entity:add(RenderComp({ { mesh = mesh, material = material } }))
+        entity:add(RenderComp(meshes))
     end
 
     -- Create kinematic rigid body for raycasting/interaction
