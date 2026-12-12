@@ -233,9 +233,11 @@ end
 ---drifted apart as `spread` asks.
 local function breakUp(piece, mesh, material, position, rotation, scale, age)
     local DebrisFieldSystem = require("Modules.Salvage.Systems.DebrisFieldSystem")
-    local field = DebrisFieldSystem:breakUp(pose(position, rotation, scale, mesh:getRadius() * scale), mesh, material, piece.seed)
+    -- Broken long ago: built cold (its pieces' embers and cut faces cool from when it broke).
+    local brokeAt = SimClock:now() - math.max(age, 1) * AGE_S
+    local field = DebrisFieldSystem:breakUp(pose(position, rotation, scale, mesh:getRadius() * scale), mesh, material,
+        piece.seed, brokeAt)
     local data = field:get(Salvage.DebrisField)
-    data.brokeAt = SimClock:now() - math.max(age, 1) * AGE_S
     -- Drifted as far apart as it asks; a piece that barely drifted barely turns.
     local spread = piece.spread or 1
     local turning = math.min(1, spread)

@@ -67,13 +67,14 @@ function DebrisFieldSystem:registerEvents()
 end
 
 ---Breaks a hull up where its body is: a field of its pieces, built at once (it is in view: it just
----exploded there).
+---exploded there, or broke `brokeAt`, long ago, and its pieces are cold).
 ---@param body RigidBody The hull's
 ---@param mesh Mesh The hull's
 ---@param material Material The hull's
 ---@param seed integer
+---@param brokeAt number|nil When it broke (`SimClock`); now by default
 ---@return Entity field
-function DebrisFieldSystem:breakUp(body, mesh, material, seed)
+function DebrisFieldSystem:breakUp(body, mesh, material, seed, brokeAt)
     local rng = RNG.Create(seed)
     local scale = body:getScale()
     local metres = body:getBoundingRadius() / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem")
@@ -101,7 +102,7 @@ function DebrisFieldSystem:breakUp(body, mesh, material, seed)
     local p, v = body:getPos(), body:getVelocity()
     local field = Entity.Create("DebrisField", Salvage.DebrisField({
         pieces = pieces, motions = motions, material = material, scale = scale, rotation = rotation,
-        origin = Position(p.x, p.y, p.z), velocity = Vec3d(v.x, v.y, v.z),
+        origin = Position(p.x, p.y, p.z), velocity = Vec3d(v.x, v.y, v.z), brokeAt = brokeAt,
     }))
     self.fields[#self.fields + 1] = field
     self:build(field)
