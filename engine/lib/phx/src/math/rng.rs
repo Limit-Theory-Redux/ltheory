@@ -93,6 +93,13 @@ impl Rng {
         self.init();
     }
 
+    /// Starts the generator over from `seed`: the sequence `Create(seed)` gives, without making
+    /// one.
+    pub fn reseed(&mut self, seed: u64) {
+        self.seed = seed;
+        self.init();
+    }
+
     /// The generator's whole state (its seed and position) as 48 hex digits, for a
     /// save: `set_state` continues the sequence exactly where it was.
     pub fn get_state(&self) -> String {
