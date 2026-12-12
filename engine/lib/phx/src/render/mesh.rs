@@ -1,5 +1,7 @@
 use std::cell::{Ref, RefMut};
 use std::io::BufReader;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, TryRecvError};
 
 use glam::{Vec2, Vec3, Vec4};
 use rapier3d_f64::prelude::SharedShape;
@@ -7,11 +9,12 @@ use tobj::LoadError;
 
 use super::{
     Color, DataFormat, ImmDebugState, LoadOp, PassCmd, PipelineDesc, PipelineId, PixelFormat,
-    RenderPassDesc, Samplers, Tex2D, Tex3D, TexFormat, TexView, VertexLayout,
+    ReadSource, ReadbackTicket, RenderPassDesc, Samplers, Tex2D, Tex3D, TexFormat, TexView,
+    VertexLayout, view_region,
 };
 use crate::error::Error;
 use crate::math::{Box3, Matrix, Triangle, validate_vec2, validate_vec3};
-use crate::physics::{MeshShapeKind, ShapeCache};
+use crate::physics::{MeshShapeKind, ShapeCache, decomposition_of};
 use crate::render::{Renderer, ResourceHandle, ResourceId, Shader, VertexFormat};
 use crate::rf::Rf;
 use crate::system::*;
@@ -24,6 +27,28 @@ const OCCLUSION_SDF_SAMPLES: u64 = 1024;
 /// submission the GPU can cut it off partway, and the texels it never reached
 /// keep whatever the memory held before.
 const BAKE_STEPS_PER_SUBMIT: u64 = 1 << 28;
+
+/// The steps of the band a timed bake measures the GPU's rate with (once in a
+/// run, `bake_rate`): small, so a slow GPU doesn't stall a frame long on it.
+const BAKE_CALIBRATION_STEPS: u64 = 1 << 22;
+
+/// The share of a timed step's time one band is sized to take on the GPU, at
+/// its measured rate (`bake_rate`).
+const BAKE_BAND_SHARE: f64 = 0.5;
+
+/// The bands of a timed bake the GPU may have in hand at once: more wait for
+/// one of them to finish.
+const BAKE_BANDS_IN_FLIGHT: usize = 2;
+
+/// Shader steps a second the GPU draws a bake at, measured by the run's first
+/// bake (`f64` bits; 0 until then).
+static BAKE_RATE: AtomicU64 = AtomicU64::new(0);
+
+/// `BAKE_RATE`, once a bake has measured it.
+fn known_bake_rate() -> Option<f64> {
+    let rate = f64::from_bits(BAKE_RATE.load(Ordering::Relaxed));
+    (rate > 0.0).then_some(rate)
+}
 
 /// The compute-style mesh baking shaders, as fullscreen passes: `inputs` are
 /// sampled with nearest filtering (they hold data, not images), `params` fill
@@ -41,7 +66,7 @@ fn compute_pass(
     steps_per_texel: u64,
 ) {
     let mut bands = BakeBands::new(r, shader, output, inputs, params, steps_per_texel);
-    while !bands.step(r, output, None) {}
+    bands.finish(r, output);
 }
 
 /// A mesh bake's pass (`compute_pass`) drawn band by band, a step at a time:
@@ -55,9 +80,15 @@ struct BakeBands {
     inputs: Vec<TexView>,
     width: i32,
     height: i32,
+    /// The most rows a band may hold (`BAKE_STEPS_PER_SUBMIT`).
     rows_per_band: i32,
+    /// Shader steps a row costs.
+    steps_per_row: u64,
     /// The next row to draw.
     y: i32,
+    /// A one-texel read after each band of a timed bake still on the GPU: it
+    /// is ready once its band is drawn.
+    in_flight: Vec<ReadbackTicket>,
 }
 
 impl BakeBands {
@@ -71,8 +102,8 @@ impl BakeBands {
     ) -> Self {
         let size = output.get_size();
         let (width, height) = (size.x.max(1), size.y.max(1));
-        let rows_per_band = (BAKE_STEPS_PER_SUBMIT / (width as u64 * steps_per_texel.max(1)))
-            .clamp(1, height as u64) as i32;
+        let steps_per_row = width as u64 * steps_per_texel.max(1);
+        let rows_per_band = (BAKE_STEPS_PER_SUBMIT / steps_per_row).clamp(1, height as u64) as i32;
         let mut pipeline = PipelineDesc::for_shader(shader);
         pipeline.vertex = VertexLayout::Fullscreen;
         let pipeline = r.get_pipeline(&pipeline);
@@ -90,55 +121,112 @@ impl BakeBands {
             width,
             height,
             rows_per_band,
+            steps_per_row,
             y: 0,
+            in_flight: Vec::new(),
         }
     }
 
-    /// Draws bands, for about `seconds` (at least one band) or, with `None`,
-    /// all that are left: true once the output is drawn.
-    fn step(&mut self, r: &mut Renderer, output: &Tex2D, seconds: Option<f64>) -> bool {
-        // The GPU finishes what came before (a frame drawn meanwhile) first, so its cost is not
-        // counted as the bands'.
-        if seconds.is_some() {
-            r.wait_for_gpu();
-        }
-        let started = TimeStamp::now();
+    /// Draws `rows` rows from the next one, the first band clearing the output.
+    fn draw_band(&mut self, r: &mut Renderer, output: &Tex2D, rows: i32) {
+        let rows = rows.clamp(1, (self.height - self.y).max(1));
         let clip = std::mem::take(&mut r.data.clip_rect);
+        let load = if self.y == 0 {
+            LoadOp::Clear
+        } else {
+            LoadOp::Load
+        };
+        let pass_desc = RenderPassDesc::with_color("Mesh.compute", output.view(), load, [0.0; 4]);
+        r.begin_pass_intern(&pass_desc);
+        r.pass_set_scissor(Some([0, self.y, self.width, rows]));
+        r.pass_record("setPipeline", PassCmd::SetPipeline(self.pipeline));
+        for (slot, view) in self.inputs.iter().enumerate() {
+            r.data
+                .encoder
+                .set_input(slot, Some((*view, Samplers::Point.id())));
+        }
+        let ptr = r.pass_alloc(self.block_size as u32);
+        #[allow(unsafe_code)]
+        // SAFETY: `pass_alloc` returns `block_size` writable bytes of ring staging.
+        unsafe {
+            std::ptr::copy_nonoverlapping(self.params.as_ptr(), ptr, self.params.len());
+        }
+        r.pass_draw(PassCmd::DrawFullscreen);
+        r.end_pass_intern();
+        r.data.clip_rect = clip;
+        self.y += rows;
+    }
+
+    /// Draws all the bands left, each finished on the GPU before the next. A
+    /// run's first bake measures the GPU's rate here (`BAKE_RATE`), at no cost
+    /// to a bake that waits anyway.
+    fn finish(&mut self, r: &mut Renderer, output: &Tex2D) {
+        if known_bake_rate().is_none() && self.y < self.height {
+            self.measure_rate(r, output, self.rows_per_band);
+        }
         while self.y < self.height {
-            let rows = self.rows_per_band.min(self.height - self.y);
-            let load = if self.y == 0 {
-                LoadOp::Clear
-            } else {
-                LoadOp::Load
-            };
-            let pass_desc =
-                RenderPassDesc::with_color("Mesh.compute", output.view(), load, [0.0; 4]);
-            r.begin_pass_intern(&pass_desc);
-            r.pass_set_scissor(Some([0, self.y, self.width, rows]));
-            r.pass_record("setPipeline", PassCmd::SetPipeline(self.pipeline));
-            for (slot, view) in self.inputs.iter().enumerate() {
-                r.data
-                    .encoder
-                    .set_input(slot, Some((*view, Samplers::Point.id())));
-            }
-            let ptr = r.pass_alloc(self.block_size as u32);
-            #[allow(unsafe_code)]
-            // SAFETY: `pass_alloc` returns `block_size` writable bytes of ring staging.
-            unsafe {
-                std::ptr::copy_nonoverlapping(self.params.as_ptr(), ptr, self.params.len());
-            }
-            r.pass_draw(PassCmd::DrawFullscreen);
-            r.end_pass_intern();
-            self.y += rows;
-            if self.y < self.height || seconds.is_some() {
+            self.draw_band(r, output, self.rows_per_band);
+            if self.y < self.height {
                 r.wait_for_gpu();
             }
-            if seconds.is_some_and(|s| started.get_elapsed() >= s) {
-                break;
-            }
         }
-        r.data.clip_rect = clip;
-        self.y >= self.height
+        self.in_flight.clear();
+    }
+
+    /// Draws a band of `rows` rows alone on the GPU (the frames before it
+    /// finished first), and keeps the rate it was drawn at (`BAKE_RATE`).
+    fn measure_rate(&mut self, r: &mut Renderer, output: &Tex2D, rows: i32) -> f64 {
+        r.wait_for_gpu();
+        let started = TimeStamp::now();
+        let rows = rows.clamp(1, self.height - self.y);
+        self.draw_band(r, output, rows);
+        r.wait_for_gpu();
+        let rate = (rows as u64 * self.steps_per_row) as f64 / started.get_elapsed().max(1e-4);
+        BAKE_RATE.store(rate.to_bits(), Ordering::Relaxed);
+        tracing::debug!("mesh bakes: the GPU draws {rate:.3e} shader steps a second");
+        rate
+    }
+
+    /// The GPU's bake rate (`BAKE_RATE`), measured first if no bake did yet,
+    /// with a band of `BAKE_CALIBRATION_STEPS`: that band stalls the frame it
+    /// is in, so a run's blocking bakes (`finish`) measure it when they can.
+    fn bake_rate(&mut self, r: &mut Renderer, output: &Tex2D) -> f64 {
+        if let Some(rate) = known_bake_rate() {
+            return rate;
+        }
+        let rows = (BAKE_CALIBRATION_STEPS / self.steps_per_row).clamp(1, self.rows_per_band as u64)
+            as i32;
+        self.measure_rate(r, output, rows)
+    }
+
+    /// Draws the next band of a bake spread over frames, without waiting for
+    /// the GPU: a band sized to take `BAKE_BAND_SHARE` of `seconds` on it, while
+    /// fewer than `BAKE_BANDS_IN_FLIGHT` are still drawn. True once every band
+    /// is drawn and finished.
+    fn step_timed(&mut self, r: &mut Renderer, output: &Tex2D, seconds: f64) -> bool {
+        self.in_flight.retain(|fence| !fence.ready());
+        if self.y >= self.height {
+            return self.in_flight.is_empty();
+        }
+        if self.in_flight.len() >= BAKE_BANDS_IN_FLIGHT {
+            return false;
+        }
+        let rate = self.bake_rate(r, output);
+        if self.y >= self.height {
+            return true;
+        }
+        let rows = ((rate * seconds * BAKE_BAND_SHARE) as u64 / self.steps_per_row)
+            .clamp(1, self.rows_per_band as u64) as i32;
+        let last = (self.y + rows).min(self.height) - 1;
+        self.draw_band(r, output, rows);
+        let view = output.view();
+        let fence = r.read_texture_async(
+            ReadSource::Texture(view.tex),
+            view_region(&view, 0, last, 1, 1),
+            TexFormat::R32F,
+        );
+        self.in_flight.push(fence);
+        false
     }
 
     fn progress(&self) -> f64 {
@@ -147,35 +235,79 @@ impl BakeBands {
 }
 
 /// A mesh's ambient occlusion bake (`Mesh:aoJob`) spread over steps
-/// (`step`), so a big hull's bake doesn't stall a frame: the GPU pass is drawn
-/// a few bands a step, and the last step reads the result back into the mesh.
+/// (`step`), so a big hull's bake doesn't stall a frame: each step hands the
+/// GPU a band of the pass without waiting for it, and the result is read back
+/// into the mesh once the GPU has drawn them all.
 pub struct MeshBakeJob {
     mesh: Mesh,
     bands: BakeBands,
     output: Tex2D,
     /// The textures the pass samples, alive while it runs.
     _inputs: Vec<Tex2D>,
+    /// The read of the result, once every band is drawn.
+    result: Option<ReadbackTicket>,
     done: bool,
+}
+
+impl MeshBakeJob {
+    /// Stores `result` in the mesh: the job is done.
+    fn store(&mut self, result: &[f32]) {
+        store_bake(
+            &mut self.mesh.shared.as_mut().vertex,
+            result,
+            "ambient occlusion",
+        );
+        self.done = true;
+    }
+
+    /// Finishes the bake now, waiting for the GPU.
+    fn finish(&mut self, r: &mut Renderer) {
+        self.bands.finish(r, &self.output);
+        let result: Vec<f32> = self.output.get_data(r, PixelFormat::Red, DataFormat::Float);
+        self.store(&result);
+    }
 }
 
 #[luajit_ffi_gen::luajit_ffi]
 impl MeshBakeJob {
-    /// Bakes for about `seconds` (at least one band), then returns: true once
-    /// the mesh has its result. Call it again (on a later frame) until then.
+    /// Hands the GPU the next part of the bake, sized to take about `seconds`
+    /// on it, and returns without waiting: true once the mesh has its result.
+    /// Call it again on a later frame until then. The first bake of a run
+    /// measures the GPU first, which stalls that one frame briefly.
     pub fn step(&mut self, r: &mut Renderer, seconds: f64) -> bool {
         if self.done {
             return true;
         }
-        if self.bands.step(r, &self.output, Some(seconds.max(0.001))) {
-            let result: Vec<f32> = self.output.get_data(r, PixelFormat::Red, DataFormat::Float);
-            store_bake(
-                &mut self.mesh.shared.as_mut().vertex,
-                &result,
-                "ambient occlusion",
-            );
-            self.done = true;
+        if let Some(ticket) = &self.result {
+            if !ticket.ready() {
+                return false;
+            }
+            if ticket.failed() {
+                // The read failed: read again, waiting for it.
+                self.result = None;
+                self.finish(r);
+                return true;
+            }
+            let data = ticket.data();
+            let result: Vec<f32> = data
+                .as_slice()
+                .chunks_exact(4)
+                .map(|b| f32::from_ne_bytes([b[0], b[1], b[2], b[3]]))
+                .collect();
+            self.result = None;
+            self.store(&result);
+            return true;
         }
-        self.done
+        if self.bands.step_timed(r, &self.output, seconds.max(0.001)) {
+            let view = self.output.view();
+            let size = self.output.get_size();
+            self.result = Some(r.read_texture_async(
+                ReadSource::Texture(view.tex),
+                view_region(&view, 0, 0, size.x, size.y),
+                TexFormat::R32F,
+            ));
+        }
+        false
     }
 
     /// How much is done, 0..1.
@@ -184,6 +316,43 @@ impl MeshBakeJob {
             1.0
         } else {
             self.bands.progress()
+        }
+    }
+}
+
+/// A mesh's convex decomposition built on a thread of its own (`Mesh:collisionJob`): the mesh
+/// keeps it once built, so a body made from it then (`RigidBody.CreateConvexDecompositionFromMesh`)
+/// doesn't build it on the frame.
+pub struct CollisionShapeJob {
+    mesh: Mesh,
+    version: u64,
+    /// The shape, once its thread has built it; none when there is nothing to wait for.
+    shape: Option<Receiver<SharedShape>>,
+}
+
+#[luajit_ffi_gen::luajit_ffi]
+impl CollisionShapeJob {
+    /// True once the mesh keeps the decomposition (or its thread failed, and a body made from the
+    /// mesh builds it itself). Never blocks: poll it once a frame.
+    pub fn poll(&mut self) -> bool {
+        let Some(shape) = &self.shape else {
+            return true;
+        };
+        match shape.try_recv() {
+            Ok(shape) => {
+                self.mesh.keep_collision_shape(
+                    self.version,
+                    MeshShapeKind::ConvexDecomposition,
+                    shape,
+                );
+                self.shape = None;
+                true
+            }
+            Err(TryRecvError::Empty) => false,
+            Err(TryRecvError::Disconnected) => {
+                self.shape = None;
+                true
+            }
         }
     }
 }
@@ -279,6 +448,22 @@ impl MeshShared {
 impl Mesh {
     /// The mesh's collision shape of `kind` at `scale`, shared by everything that asks for it
     /// until the mesh changes.
+    /// Keeps `shape` as the mesh's unscaled shape of `kind`, built for its data at `version`:
+    /// dropped if the mesh changed since.
+    fn keep_collision_shape(&self, version: u64, kind: MeshShapeKind, shape: SharedShape) {
+        let shared = &mut *self.shared.as_mut();
+        if shared.version == version {
+            shared.collision_shapes.keep(version, kind, shape);
+        }
+    }
+
+    /// Whether the mesh has its unscaled shape of `kind` built.
+    #[cfg(test)]
+    pub(crate) fn collision_shapes_have(&self, kind: MeshShapeKind) -> bool {
+        let shared = &*self.shared.as_ref();
+        shared.collision_shapes.has(shared.version, kind, 1.0)
+    }
+
     pub(crate) fn collision_shape(&self, kind: MeshShapeKind, scale: f32) -> SharedShape {
         let shared = &mut *self.shared.as_mut();
         shared
@@ -887,10 +1072,36 @@ impl Mesh {
         }
     }
 
+    /// Builds the mesh's convex decomposition on a thread of its own, unless it
+    /// is built: poll the job (`CollisionShapeJob:poll`) until it is done, then
+    /// make the body. A body made before then builds the shape itself.
+    pub fn collision_job(&self) -> CollisionShapeJob {
+        let shared = &*self.shared.as_ref();
+        let version = shared.version;
+        let kind = MeshShapeKind::ConvexDecomposition;
+        let shape = (!shared.collision_shapes.has(version, kind, 1.0))
+            .then(|| {
+                let build = decomposition_of(&shared.vertex, &shared.index);
+                let (tx, rx) = std::sync::mpsc::channel();
+                std::thread::Builder::new()
+                    .name("convex-decomposition".into())
+                    .spawn(move || {
+                        let _ = tx.send(build());
+                    })
+                    .ok()
+                    .map(|_| rx)
+            })
+            .flatten();
+        CollisionShapeJob {
+            mesh: self.clone(),
+            version,
+            shape,
+        }
+    }
+
     #[bind(name = "ComputeAO")]
     pub fn compute_ao(&mut self, r: &mut Renderer, radius: f32) {
-        let mut job = self.ao_job(r, radius);
-        while !job.step(r, f64::INFINITY) {}
+        self.ao_job(r, radius).finish(r);
     }
 
     /// The ambient occlusion bake of `compute_ao`, to be run a step at a time
@@ -969,6 +1180,7 @@ impl Mesh {
             bands,
             output: tex_output,
             _inputs: vec![tex_spoints, tex_snormals, tex_vpoints, tex_vnormals],
+            result: None,
             done: false,
         }
     }

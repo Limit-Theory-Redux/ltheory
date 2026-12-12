@@ -157,6 +157,12 @@ local function build(seed, shipType, config, stats)
     if config.position or config.scale or config.rotation or config.isKinematic ~= nil then
         local rbCmp = entity:get(Physics.RigidBody)
         if rbCmp then
+            -- A new design's decomposition is built on a thread of its own while the frames go on;
+            -- a design built before has it already.
+            if FrameScheduler:inTask() then
+                local job = mesh:collisionJob()
+                while not job:poll() do FrameScheduler:nextFrame() end
+            end
             FrameScheduler:checkpoint()
             local rb = RigidBody.CreateConvexDecompositionFromMesh(mesh)
             if config.isKinematic then rb:setKinematic(true) end

@@ -87,6 +87,36 @@ impl ShapeCache {
     }
 }
 
+impl ShapeCache {
+    /// Whether the shape of `kind` at `scale` for the mesh data at `version` is built.
+    pub(crate) fn has(&self, version: u64, kind: MeshShapeKind, scale: f32) -> bool {
+        self.version == version && self.shapes.contains_key(&(kind, scale.to_bits()))
+    }
+
+    /// Keeps `shape`, built elsewhere (`CollisionShapeJob`), as the unscaled shape of `kind` for the
+    /// mesh data at `version`, the mesh's current version.
+    pub(crate) fn keep(&mut self, version: u64, kind: MeshShapeKind, shape: rp::SharedShape) {
+        if self.version != version {
+            self.shapes.clear();
+            self.version = version;
+        }
+        self.shapes.insert((kind, UNSCALED.to_bits()), shape);
+    }
+}
+
+/// The unscaled convex decomposition of a mesh's `vertices` and `indices`, as `ShapeCache::get`
+/// builds it: for a build on another thread.
+pub(crate) fn decomposition_of(
+    vertices: &[Vertex],
+    indices: &[i32],
+) -> impl FnOnce() -> rp::SharedShape + Send + 'static {
+    let (vertices, indices) = (
+        convert_vertices(UNSCALED, vertices),
+        convert_indices(indices),
+    );
+    move || convex_decomposition_or_hull(&vertices, &indices)
+}
+
 impl CollisionShapeType {
     /// The shape at `scale` times its authored size.
     pub(crate) fn shape(&self, scale: f32) -> rp::SharedShape {
@@ -245,6 +275,47 @@ mod tests {
 
         drop((hull_body, parts_body, trimesh_body));
         assert!(shapes.iter().all(|shape| shape.upgrade().is_none()));
+    }
+
+    /// Waits for a mesh's decomposition job, as a task polls it a frame at a time.
+    fn wait_for(job: &mut crate::render::CollisionShapeJob) {
+        let started = std::time::Instant::now();
+        while !job.poll() {
+            assert!(
+                started.elapsed().as_secs() < 30,
+                "the decomposition never came"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    /// A decomposition built on its thread is the one the mesh's bodies get, and a mesh that has
+    /// one has nothing to wait for; one built for data the mesh no longer has is dropped.
+    #[test]
+    fn test_a_decomposition_built_on_a_thread_is_kept_by_its_mesh() {
+        let mesh = Mesh::new_box_sphere(4);
+        let kind = MeshShapeKind::ConvexDecomposition;
+        let mut job = mesh.collision_job();
+        wait_for(&mut job);
+        let built = mesh.collision_shape(kind, UNSCALED);
+        assert!(mesh.collision_shapes_have(kind));
+        assert!(
+            mesh.collision_job().poll(),
+            "a mesh with its decomposition has nothing to wait for"
+        );
+        assert!(Arc::ptr_eq(
+            &built.0,
+            &mesh.collision_shape(kind, UNSCALED).0
+        ));
+
+        let mut changed = Mesh::new_box_sphere(4);
+        let mut stale = changed.collision_job();
+        changed.add_vertex(0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0);
+        wait_for(&mut stale);
+        assert!(
+            !changed.collision_shapes_have(kind),
+            "kept for data the mesh no longer has"
+        );
     }
 
     /// A decomposition at another scale is the unscaled one's pieces scaled, not the scaled mesh
